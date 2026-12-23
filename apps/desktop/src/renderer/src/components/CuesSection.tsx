@@ -2318,12 +2318,18 @@ function Editing({
       ? markHandGrids(asked, settings, (id) => (id === cue.contentId ? draft : keptNow.get(id)))
       : asked
     saveEcho.expectSave(sent)
+    let wroteOver = (_written: string[]) => {}
     const result = await askToApply(programsOfSave(sent))
       .then(() => {
-        savingOverAutoSavedGrid(sent.map((r) => r.contentId))
+        wroteOver = savingOverAutoSavedGrid(sent.map((r) => r.contentId))
         return window.api.cues.save(sent)
       })
       .catch(() => null)
+    wroteOver(
+      result === null
+        ? []
+        : sent.map((r) => r.contentId).filter((id) => !result.skipped.includes(id)),
+    )
     setSaveFailed(result === null)
     if (result === null) {
       saveEcho.forgetSaves()

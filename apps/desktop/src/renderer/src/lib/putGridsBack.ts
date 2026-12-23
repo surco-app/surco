@@ -123,8 +123,14 @@ async function draftWaysBack(
     if (queued !== null) {
       if (queuedAsLeft(queued, left)) {
         // Still waiting for the program to close: taking the save out of the queue is the undo.
-        await window.api.cues.undo(contentId)
-        savingOverAutoSavedGrid([contentId])
+        const wroteOver = savingOverAutoSavedGrid([contentId])
+        try {
+          await window.api.cues.undo(contentId)
+        } catch (error) {
+          wroteOver([])
+          throw error
+        }
+        wroteOver([contentId])
         back.push(contentId)
       } else skipped.push(contentId)
       continue

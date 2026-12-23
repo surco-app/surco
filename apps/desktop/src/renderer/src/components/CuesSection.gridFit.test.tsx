@@ -2577,6 +2577,37 @@ describe('undoing what the DJ did after Cuadrar saved', () => {
     expect(view.save).toHaveBeenCalledTimes(2)
   })
 
+  // A save that did not write leaves the track on what Cuadrar saved, so its way back still holds.
+  it.each([
+    [
+      'refused',
+      (view: ReturnType<typeof savingLikeTheApp>) =>
+        view.save.mockRejectedValueOnce(new Error('locked')),
+    ],
+    [
+      'turned away for the track',
+      (view: ReturnType<typeof savingLikeTheApp>) =>
+        view.save.mockResolvedValueOnce({ skipped: ['103'] }),
+    ],
+  ])('keeps the way back to the grid before Cuadrar after a save %s', async (_, failing) => {
+    const view = savingLikeTheApp()
+    await squared(view)
+    nudge()
+    await waitFor(() => expect(screen.getByTestId('cues-unsaved')).toBeInTheDocument())
+    failing(view)
+    fireEvent.click(screen.getByTestId('cues-save'))
+    await waitFor(() => expect(view.save).toHaveBeenCalledTimes(2))
+    await settled()
+    undoKey()
+    await waitFor(() => expect(screen.queryByTestId('cues-unsaved')).toBeNull())
+    expect(screen.getByTestId('cues-step-back')).toBeEnabled()
+    undoKey()
+    await waitFor(() => expect(view.save).toHaveBeenCalledTimes(3))
+    expect(view.save.mock.calls[2][0][0].grid?.anchorMs).toBeCloseTo(0, 0)
+    await waitFor(() => expect(view.written()).toBe(2))
+    await waitFor(() => expect(screen.getByTestId('cues-step-back')).toBeDisabled())
+  })
+
   it('leaves nothing of Cuadrar to undo once the quit dialog saved the track', async () => {
     const view = savingLikeTheApp()
     await squared(view)

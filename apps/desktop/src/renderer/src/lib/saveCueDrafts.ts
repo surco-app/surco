@@ -115,9 +115,10 @@ export async function saveCueDrafts(
   keepAutoSaveTried(reqs)
   // A new save starts over, as one from the editor does.
   for (const r of reqs) keepQueueRefused(r.contentId, false)
+  let wroteOver = (_written: string[]) => {}
   const saved = await askToApply(programs)
     .then(() => {
-      savingOverAutoSavedGrid(reqs.map((r) => r.contentId))
+      wroteOver = savingOverAutoSavedGrid(reqs.map((r) => r.contentId))
       return window.api.cues.save(reqs, restores)
     })
     .then(
@@ -127,6 +128,7 @@ export async function saveCueDrafts(
       },
       () => false,
     )
+  wroteOver(saved ? reqs.map((r) => r.contentId).filter((id) => !skipped.has(id)) : [])
   if (!saved) return programs.length === 1 ? { ok: false, program: programs[0] } : { ok: false }
   // Read again, a track main turned away shows the notice that says why it was not written.
   for (const id of skipped) void client.invalidateQueries({ queryKey: trackCuesQuery(id).queryKey })

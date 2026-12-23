@@ -29,12 +29,32 @@ export function forgetAutoSavedGrid(contentId?: string): void {
 }
 
 // Saved again since, by the DJ or by any other way, the track holds work newer than what Auto
-// saved: taken back then, the old grid would be written over it. Not this undo's own save,
-// whose way back stays for a save that failed to be tried again.
+// saved: taken back then, the old grid would be written over it. While such a save is under way
+// the way back is held, as it may yet write; it goes once one of them wrote the track, and
+// comes back when none did, the track still holding what Auto saved. Not this undo's own
+// save, whose way back stays for a save that failed to be tried again.
 let undoing: AutoSavedGrid | null = null
-export function savingOverAutoSavedGrid(contentIds: string[]): void {
-  if (kept && kept !== undoing && contentIds.includes(kept.contentId))
-    forgetAutoSavedGrid(kept.contentId)
+const held = new Map<string, number>()
+const wroteOver = new Set<string>()
+export function savingOverAutoSavedGrid(contentIds: string[]): (written: string[]) => void {
+  if (!kept || kept === undoing || !contentIds.includes(kept.contentId)) return () => {}
+  const contentId = kept.contentId
+  held.set(contentId, (held.get(contentId) ?? 0) + 1)
+  tell()
+  let settled = false
+  return (written) => {
+    if (settled) return
+    settled = true
+    if (written.includes(contentId)) wroteOver.add(contentId)
+    const left = (held.get(contentId) ?? 1) - 1
+    if (left > 0) {
+      held.set(contentId, left)
+      return
+    }
+    held.delete(contentId)
+    if (wroteOver.delete(contentId)) forgetAutoSavedGrid(contentId)
+    tell()
+  }
 }
 
 export function useAutoSavedGrid(contentId: string): boolean {
@@ -43,7 +63,7 @@ export function useAutoSavedGrid(contentId: string): boolean {
       listeners.add(listener)
       return () => listeners.delete(listener)
     },
-    () => kept?.contentId === contentId,
+    () => kept?.contentId === contentId && !held.has(contentId),
   )
 }
 
@@ -60,7 +80,7 @@ export async function undoAutoSavedGrid(
   savable: (contentId: string) => boolean,
 ): Promise<PutBack> {
   const saved = kept
-  if (!saved) return { back: [], skipped: [], failed: false }
+  if (!saved || held.has(saved.contentId)) return { back: [], skipped: [], failed: false }
   const done = surcoSavesGrid(saved.contentId)
   undoing = saved
   try {
