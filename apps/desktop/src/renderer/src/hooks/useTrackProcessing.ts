@@ -432,6 +432,36 @@ export function useTrackProcessing({
       settings?.importFields,
     )
 
+  // The single point where the Default format setting becomes a real format. It has
+  // to happen here, per track: 'source' is meaningless to the main process, and
+  // sending `undefined` would make it read the setting itself and see 'source' too.
+  // The Editor already seeds the rule into any format it sends, so a format
+  // received here is explicit and must travel untouched; only the branch that read
+  // the setting applies keep. processAll pins the batch decision via the parameter.
+  const jobFormatOf = (
+    track: TrackItem,
+    formatOverride: FormatSetting | undefined,
+    keepMp3: boolean | undefined,
+    formatChosen: boolean | undefined,
+    keepLibraryFormat: boolean | undefined,
+  ) => {
+    const pickedFormat = formatOverride ?? settings?.outputFormat ?? 'aiff'
+    const keep = keepMp3 ?? (formatOverride === undefined && (settings?.keepMp3Sources ?? false))
+    // An imported track keeps its own format unless the user picked one by hand, which
+    // is what formatOverride carries (see the comment above) except in a batch: that
+    // pins the setting as an override too, so it says whether the pick was by hand.
+    const jobFormat = resolveJobFormat(
+      pickedFormat,
+      track.inputPath,
+      'aiff',
+      keep,
+      isLibraryTrack(track),
+      formatChosenFor(track, formatChosen ?? formatOverride !== undefined, !!keepLibraryFormat),
+      cachedSpectrumOf(queryClient, track.inputPath)?.codec,
+    )
+    return { pickedFormat, keep, jobFormat }
+  }
+
   // The conversion itself, with no batch bracketing — processAll's loop calls this
   // directly (never the exported processOne below) so a run of any size still produces
   // exactly one begin/end pair, not one per track.
@@ -453,7 +483,13 @@ export function useTrackProcessing({
       const ready = await readyTrack(id)
       if (typeof ready === 'string') return ready
       const track = ready
-      const pickedFormat = formatOverride ?? settings?.outputFormat ?? 'aiff'
+      const { pickedFormat, keep, jobFormat } = jobFormatOf(
+        track,
+        formatOverride,
+        keepMp3,
+        formatChosen,
+        keepLibraryFormat,
+      )
       // 'source' promises to keep each file in its own format; a file whose format
       // resolveJobFormat can't express (Surco imports .opus/.ogg/.oga/.aac/.mp4,
       // none of which have an OutputFormat) has nothing to keep it as. Converting it
@@ -471,25 +507,6 @@ export function useTrackProcessing({
         onFormatSkipped?.(track.listLabel)
         return 'skipped'
       }
-      // The single point where the Default format setting becomes a real format. It has
-      // to happen here, per track: 'source' is meaningless to the main process, and
-      // sending `undefined` would make it read the setting itself and see 'source' too.
-      // The Editor already seeds the rule into any format it sends, so a format
-      // received here is explicit and must travel untouched; only the branch that read
-      // the setting applies keep. processAll pins the batch decision via the parameter.
-      const keep = keepMp3 ?? (formatOverride === undefined && (settings?.keepMp3Sources ?? false))
-      // An imported track keeps its own format unless the user picked one by hand, which
-      // is what formatOverride carries (see the comment above) except in a batch: that
-      // pins the setting as an override too, so it says whether the pick was by hand.
-      const jobFormat = resolveJobFormat(
-        pickedFormat,
-        track.inputPath,
-        'aiff',
-        keep,
-        isLibraryTrack(track),
-        formatChosenFor(track, formatChosen ?? formatOverride !== undefined, !!keepLibraryFormat),
-        cachedSpectrumOf(queryClient, track.inputPath)?.codec,
-      )
       // A library track converted to another format is copied out of the library unless
       // Replace in library is picked: main writes it as a loose job with that destination.
       const copy = copyOutOfLibrary(track, jobFormat, destinationOverride)
@@ -752,16 +769,25 @@ export function useTrackProcessing({
     },
   )
 
-  const askToCloseReached = useStableCallback(async (ids: string[]): Promise<void> => {
-    // A replaced file is read too (its cues are copied to the new one), so the programs that
-    // hold IT must close as well: Serato 5 only writes cues into the file when it quits.
-    const paths = ids.flatMap((id) => {
-      const track = tracksRef.current.find((t) => t.id === id)
-      return track ? [track.inputPath, ...(track.replacesPath ? [track.replacesPath] : [])] : []
-    })
-    const programs = await window.api.conversionPrograms(paths).catch(() => [])
-    if (programs.length > 0) await askToApply(programs).catch(() => {})
-  })
+  const askToCloseReached = useStableCallback(
+    async (ids: string[], copies: (track: TrackItem) => boolean): Promise<void> => {
+      // A replaced file is read too (its cues are copied to the new one), so the programs that
+      // hold IT must close as well: Serato 5 only writes cues into the file when it quits.
+      // A copy out of the library writes nothing a program reads, nor is added to one, so
+      // "applies when rekordbox closes" would be false for it.
+      const reached = ids.flatMap((id) => {
+        const track = tracksRef.current.find((t) => t.id === id)
+        return track && !copies(track) ? [track] : []
+      })
+      if (reached.length === 0) return
+      const paths = reached.flatMap((track) => [
+        track.inputPath,
+        ...(track.replacesPath ? [track.replacesPath] : []),
+      ])
+      const programs = await window.api.conversionPrograms(paths).catch(() => [])
+      if (programs.length > 0) await askToApply(programs).catch(() => {})
+    },
+  )
 
   // The Editor's convert button and ⌘⏎ call this directly — the only entry point that
   // reaches a conversion without going through processAll's loop. ffmpeg.ts records a
@@ -782,7 +808,15 @@ export function useTrackProcessing({
       keepMp3?: boolean,
       lossyReplaceConfirmed?: boolean,
     ): Promise<BatchOutcome> => {
-      await askToCloseReached([id])
+      await askToCloseReached(
+        [id],
+        (track) =>
+          !!copyOutOfLibrary(
+            track,
+            jobFormatOf(track, formatOverride, keepMp3, undefined, undefined).jobFormat,
+            destinationOverride,
+          ),
+      )
       window.api.beginConversionBatch()
       try {
         return await runOne(
@@ -1029,7 +1063,16 @@ export function useTrackProcessing({
           updateTrack(t.id, { skipReason: undefined })
       }
       batchingRef.current = true
-      await askToCloseReached(ids)
+      await askToCloseReached(
+        ids,
+        (track) =>
+          !!copyOutOfLibrary(
+            track,
+            jobFormatOf(track, pinnedFormat, pinnedKeep, formatOverride !== undefined, loose)
+              .jobFormat,
+            destination,
+          ),
+      )
       // A fresh run: let main forget any "apply to the rest" conflict choice the last batch
       // left, so this one starts asking again rather than reusing a stale decision.
       window.api.beginConversionBatch()

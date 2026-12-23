@@ -3536,6 +3536,60 @@ describe('useTrackProcessing', () => {
         expect(job.copyOutOfLibrary).toBeUndefined()
       })
 
+      // A copy writes nothing a program reads, so "applies when rekordbox closes" was false.
+      describe('before the run', () => {
+        const asked = async (
+          run: (r: ReturnType<typeof useTrackProcessing>) => Promise<unknown>,
+        ) => {
+          const conversionPrograms = vi
+            .fn<Api['conversionPrograms']>()
+            .mockResolvedValue(['rekordbox'])
+          const askToApply = vi.fn().mockResolvedValue({})
+          setApi({
+            processTrack: vi.fn().mockResolvedValue({ outputPath: '/m/a.mp3', inPlace: false }),
+            conversionPrograms,
+            dj: { askToApply },
+          })
+          const tracks = [rekordboxAiff()]
+          const { result } = renderHook(
+            () => useTrackProcessing({ tracks, settings: null, updateTrack: vi.fn() }),
+            { wrapper: withClient() },
+          )
+          await act(async () => {
+            await run(result.current)
+          })
+          return { conversionPrograms, askToApply }
+        }
+
+        it('asks no program to close for one track copied next to the original', async () => {
+          const { conversionPrograms, askToApply } = await asked((r) =>
+            r.processOne('a', 'mp3', undefined, undefined, 'beside'),
+          )
+          expect(conversionPrograms).not.toHaveBeenCalled()
+          expect(askToApply).not.toHaveBeenCalled()
+        })
+
+        it('still asks for one track replaced in the library', async () => {
+          const { conversionPrograms, askToApply } = await asked((r) =>
+            r.processOne('a', 'mp3', undefined, undefined, 'library'),
+          )
+          expect(conversionPrograms).toHaveBeenCalledWith(['/m/a.aiff'])
+          expect(askToApply).toHaveBeenCalledWith(['rekordbox'])
+        })
+
+        it('asks no program to close for a selection of library tracks copied', async () => {
+          const { conversionPrograms } = await asked((r) => r.processAll([rekordboxAiff()], 'mp3'))
+          expect(conversionPrograms).not.toHaveBeenCalled()
+        })
+
+        it('still asks for a selection of library tracks replaced', async () => {
+          const { conversionPrograms } = await asked((r) =>
+            r.processAll([rekordboxAiff()], 'mp3', undefined, 'library'),
+          )
+          expect(conversionPrograms).toHaveBeenCalledWith(['/m/a.aiff'])
+        })
+      })
+
       it('sends Replace in library as the library job it always was', async () => {
         const job = await copyJob('library')
         expect(job).toMatchObject({ library: true, format: 'mp3', musicPersistentId: 'P1' })
