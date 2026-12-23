@@ -821,14 +821,10 @@ async function libraryHoldOf(
     return { hold, doubted: hold === 'unverified' }
   }
   const changesFormat = !formatMatchesInput(loose.format, job.inputPath)
-  if (
-    !changesFormat ||
-    loose.inPlaceWrite ||
-    sentToMusic(job, settings, deps.platform, loose.format)
-  )
-    return none
+  if (!changesFormat || loose.inPlaceWrite) return none
   // A format change leaves the download's original untouched in the output folder, so only a
-  // DJ program that lists the file makes it a library track. Doubt proves nothing about a
+  // DJ program that lists the file makes it a library track. Sent to Music it is read all the
+  // same: the conversion repointed the program to Music's file, a Replace nobody picked. Doubt proves nothing about a
   // download (an unreadable library, a closed Music whose saved library has a track of that
   // name, normal when buying the FLAC of something owned as an MP3), and Music is not asked.
   // The doubt is still reported: a source the setting removes after output no longer stays.

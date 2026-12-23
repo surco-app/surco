@@ -2143,6 +2143,19 @@ describe('runProcessTrack — a loose file a library turns out to use', () => {
       expect(result.outputPath).toBe('/in/A - T.aiff')
       leftTheLibraryAlone(deps, result)
     })
+
+    // Sent to Music the conversion still repointed rekordbox from the FLAC to Music's file, a
+    // Replace in library nobody picked; the copy the menu showed adds no Music entry either.
+    it('writes a copy, with no Music entry, when the run sends the track to Music', async () => {
+      const deps = listedDeps({ platform: 'darwin' })
+      const result = await runProcessTrack(loose({ addToAppleMusic: true }), deps)
+
+      expect(deps.libraryHolds).toHaveBeenCalledWith('/in/song.flac', {}, false)
+      expect(deps.addToAppleMusic).not.toHaveBeenCalled()
+      expect(result.outputPath).toBe('/out/House/A - T.aiff')
+      expect(result.libraryHeld).toBe('listed')
+      leftTheLibraryAlone(deps, result)
+    })
   })
 
   // A library that can't be read, or a closed Music whose saved library has a track of that
