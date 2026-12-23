@@ -1,6 +1,6 @@
 import { TriangleAlert } from 'lucide-react'
 import type React from 'react'
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { losesTraktorCues } from '../../../shared/outputFormats'
 import type { NormalizeConfig, OutputFormat } from '../../../shared/types'
@@ -84,10 +84,12 @@ export function NormalizeSection({
   // conversion just finished (not on mount — flipping back to a done track must not
   // yank the view), scroll it into view or most users never see it. Same reveal
   // pattern as NormalizeControls' mode switch.
-  // The plan card reads the same measurement the waveform legend uses (one shared
+  // The plan card reads the same measurement the figures under the wave use (one shared
   // query, so no second decode) and only for a single selected track: in multi the
   // anchor's figures would masquerade as the batch's.
   const { data: planLoudness } = useTrackLoudness(item.inputPath, !isMulti && value.mode !== 'none')
+  // Shared by the preview and the pair so swapping one for the other keeps the wave's height.
+  const waveSplit = useState(false)
   const compareRef = useRef<HTMLDivElement>(null)
   const mounted = useRef(false)
   useEffect(() => {
@@ -167,6 +169,7 @@ export function NormalizeSection({
               clipDb={clipDb}
               normalize={value}
               trimShade={trimShade}
+              splitState={waveSplit}
             />
           )}
           {compare && item.outputPath && (
@@ -176,6 +179,7 @@ export function NormalizeSection({
                 outputPath={item.outputPath}
                 enabled
                 clipDb={clipDb}
+                splitState={waveSplit}
               />
             </div>
           )}

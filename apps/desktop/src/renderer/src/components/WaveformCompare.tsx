@@ -8,6 +8,7 @@ import type {
   WaveformResult,
   WaveformScan,
 } from '../../../shared/types'
+import { useAnimatedNumber } from '../hooks/useAnimatedNumber'
 import { useSkeletonHandoff } from '../hooks/useSkeletonHandoff'
 import { useThemeRgb } from '../hooks/useThemeRgb'
 import { useTrackLoudness } from '../hooks/useTrackLoudness'
@@ -16,7 +17,7 @@ import { useWaveformWindow, windowFor } from '../hooks/useWaveformWindow'
 import { formatTime, timeTicks } from '../lib/duration'
 import { formatUpTo } from '../lib/numberFormat'
 import { formatDb, predictNormalized } from '../lib/quality'
-import { clippedCount, drawWaveform, previewPeaks } from '../lib/waveform'
+import { clippedCount, drawOutline, drawWaveform, previewPeaks } from '../lib/waveform'
 import { Tooltip } from './Tooltip'
 import { WaveformSkeleton } from './WaveformSkeleton'
 import { ZoomStepper } from './ZoomStepper'
@@ -50,13 +51,17 @@ const BASE_RASTER_MAX = 32640
 // while a re-render (an auto-match tick) resettled the layout, smeared across the app.
 const BASE_RASTER_HIRES_CAP = 4096
 
+// How long the preview takes to grow or shrink into the option just picked: enough for the
+// eye to follow which way the wave went.
+const GAIN_MS = 240
+
 // The ×N chip's text: pinch zoom makes the factor continuous, so round to what
 // the eye needs — tenths under ×10, whole steps above ("×3.4", "×27").
 export function zoomLabel(zoom: number, language: string): string {
   return `×${zoom >= 10 ? Math.round(zoom) : formatUpTo(zoom, 1, language)}`
 }
 
-// The colour key the legends' dots repeat: the converted file keeps the player's
+// The colour key the fade slider's dots repeat: the converted file keeps the player's
 // accent, the source goes to the faint ink so "louder than before" reads as accent fringes
 // growing past it in the overlaid view. Theme tokens, so both follow a theme switch.
 export function useWaveColors(): { after: string; before: string } {
@@ -66,6 +71,8 @@ export function useWaveColors(): { after: string; before: string } {
 }
 
 type CompareView = 'side' | 'overlay'
+
+type SplitState = [boolean, React.Dispatch<React.SetStateAction<boolean>>]
 
 interface StripData {
   wave: (WaveformResult & Partial<WaveformScan>) | null | undefined
@@ -99,33 +106,123 @@ function useStripData(path: string, enabled: boolean): StripData {
   return { wave, loading: enabled && !peaks, loudness }
 }
 
-function Legend({
-  testid,
-  color,
-  label,
-  loudness,
+interface Level {
+  lufs: number
+  truePeakDb: number
+}
+
+function measuredLevel(loudness: LoudnessResult | null | undefined): Level | null {
+  return loudness ? { lufs: loudness.integratedLufs, truePeakDb: loudness.truePeakDb } : null
+}
+
+// Rounded before the sign is chosen, so a hair either side of zero reads 0.0 and not -0.0.
+function formatGain(db: number, language: string): string {
+  const rounded = Math.round(db * 10) / 10 || 0
+  return `${rounded > 0 ? '+' : ''}${formatDb(rounded, language)}`
+}
+
+// Volume, peak and gain, before and after. Every value has a cell of its own width and the
+// line is laid out even with nothing measured, so no option can wrap or resize it.
+function Figures({
+  before,
+  after,
 }: {
-  testid: string
-  color: string
-  label: string
-  loudness: LoudnessResult | null | undefined
+  before: Level | null
+  after: Level | null
 }): React.JSX.Element {
-  const { i18n } = useTranslation()
+  const { t: tr, i18n } = useTranslation()
+  // A silent file measures -∞, which is no level to compare.
+  const known =
+    before && after && [before, after].every((l) => Number.isFinite(l.lufs + l.truePeakDb))
+      ? { before, after }
+      : null
+  const change = (label: string, key: keyof Level, unit: string): React.JSX.Element => (
+    <span className="whitespace-nowrap">
+      {label}{' '}
+      <span className="inline-block w-[4.5ch] text-right">
+        {known && formatDb(known.before[key], i18n.language)}
+      </span>
+      {' → '}
+      <span className="inline-block w-[4.5ch] text-right font-medium text-fg">
+        {known && formatDb(known.after[key], i18n.language)}
+      </span>{' '}
+      {unit}
+    </span>
+  )
   return (
-    <span
-      data-testid={testid}
-      className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-label"
+    <div
+      data-testid="waveform-figures"
+      className={`flex min-w-0 flex-wrap gap-x-3 gap-y-0.5 text-label tabular-nums text-fg-dim ${known ? '' : 'invisible'}`}
     >
-      <span
-        aria-hidden="true"
-        className="h-1.5 w-1.5 shrink-0 rounded-full"
-        style={{ background: color }}
-      />
-      <span className="whitespace-nowrap font-medium text-fg-dim">{label}</span>
-      {loudness && (
-        <span className="whitespace-nowrap tabular-nums text-fg-dim">
-          {`${formatDb(loudness.integratedLufs, i18n.language)} LUFS · ${formatDb(loudness.truePeakDb, i18n.language)} dBTP`}
+      {change(tr('player.volume'), 'lufs', 'LUFS')}
+      {change(tr('editor.loudnessPeakLabel'), 'truePeakDb', 'dBTP')}
+      <span className="whitespace-nowrap">
+        {tr('editor.waveformGain')}{' '}
+        <span className="inline-block w-[5ch] text-right font-medium text-fg">
+          {known && (
+            <span data-testid="waveform-gain-delta">
+              {formatGain(known.after.lufs - known.before.lufs, i18n.language)}
+            </span>
+          )}
         </span>
+        {' dB'}
+      </span>
+    </div>
+  )
+}
+
+// The one place the section draws its wave, shared by the preview and the before/after pair
+// so swapping one for the other moves nothing. The wave goes first and everything under it
+// has a fixed size. The two groups under it share a line when the panel is wide enough;
+// where they break depends on the panel alone, never on the option.
+function WaveSlot({
+  before,
+  after,
+  controls,
+  children,
+}: {
+  before: Level | null
+  after: Level | null
+  controls: React.ReactNode
+  children: React.ReactNode
+}): React.JSX.Element {
+  return (
+    <div data-testid="normalize-wave-slot">
+      {children}
+      <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1">
+        <Figures before={before} after={after} />
+        <div className="flex h-7 min-w-0 grow basis-96 items-center gap-2">{controls}</div>
+      </div>
+    </div>
+  )
+}
+
+// Audacity-style L/R lanes. Its room stays when there is nothing to split.
+function SplitToggle({
+  available,
+  split,
+  onToggle,
+}: {
+  available: boolean
+  split: boolean
+  onToggle: () => void
+}): React.JSX.Element {
+  const { t: tr } = useTranslation()
+  return (
+    <span className="flex h-5 w-5 shrink-0">
+      {available && (
+        <button
+          type="button"
+          data-testid="waveform-split"
+          aria-label={tr('editor.waveformSplit')}
+          aria-pressed={split}
+          onClick={onToggle}
+          className={`press flex h-5 w-5 items-center justify-center rounded ${
+            split ? 'bg-[var(--color-panel-2)] text-fg' : 'text-fg-dim hover:text-fg'
+          }`}
+        >
+          <Rows2 className="h-3 w-3" aria-hidden="true" />
+        </button>
       )}
     </span>
   )
@@ -136,10 +233,10 @@ export function Strip({
   loading,
   color,
   clipDb,
+  gainDb = 0,
   limitDb,
   marks = true,
   split = false,
-  background,
   raster = CANVAS_W,
   zoom = 1,
   onZoomChange,
@@ -152,15 +249,19 @@ export function Strip({
 }: StripData & {
   color: string
   clipDb?: number
-  // The preview's limiter line: bars clamp to it and the clamped ones paint red.
+  // The gain the wave is drawn with. A change is animated; the hover readout quotes the
+  // settled level from the start.
+  gainDb?: number
+  // The preview's limiter line: bars clamp to it, what it holds back paints red at their
+  // tips, and the untouched wave is traced over the result.
   limitDb?: number
   // The legend toggle: false keeps the limiter clamp but paints no red.
   marks?: boolean
   // Audacity-style stacked L/R lanes, one per decoded channel — only honored when
-  // the wave actually carries channel lanes, so a mono file stays a single wave.
+  // the wave actually carries channel lanes and no preview is up, since the prediction is
+  // mono. The strip is taller whenever it is on, lanes or not, so its height only ever
+  // changes from the toggle.
   split?: boolean
-  // A second envelope drawn behind in the muted grey — the original under a preview.
-  background?: WaveformResult | null
   raster?: number
   // rekordbox-style stretch factor: the strip grows to zoom× the panel width inside
   // a horizontal scroller. Still the same decoded buckets, just drawn wider.
@@ -196,21 +297,17 @@ export function Strip({
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const hiResRef = useRef<HTMLCanvasElement>(null)
   const handoff = useSkeletonHandoff(loading, !loading && !!wave)
-  const backgroundColor = useWaveColors().before
+  const outlineColor = `rgba(${useThemeRgb('--color-fg')}, 0.75)`
+  const shownGainDb = useAnimatedNumber(gainDb, GAIN_MS)
   const clipColor = `rgba(${useThemeRgb('--color-danger')}, 0.95)`
   // The deep zoom's real detail: past ×8, re-decode the visible window of this
   // file at full fidelity and draw it on the viewport canvas below. Skipped for
-  // the composed views (split lanes, preview-over-original) — those stay on the
+  // the composed views (split lanes, the preview) — those stay on the
   // stretched overview, and their work happens at shallow zoom anyway. Declared
   // up here because the base-draw effect below reads it: past the raster cap the
   // base cannot draw the wave right, so it draws nothing at all.
   const hiResActive =
-    !!inputPath &&
-    !!wave &&
-    zoom > HIRES_MIN_ZOOM &&
-    !(split && wave.channels?.length === 2) &&
-    !background &&
-    limitDb === undefined
+    !!inputPath && !!wave && zoom > HIRES_MIN_ZOOM && !split && limitDb === undefined
   const scrollRef = useRef<HTMLDivElement>(null)
   // The cursor's position over the strip, as a 0..1 ratio (for the bucket/time math)
   // plus the raw x (for the readout's placement). Null while the pointer is away.
@@ -241,36 +338,45 @@ export function Strip({
         canvas.getContext('2d')?.clearRect(0, 0, canvas.width, canvas.height)
         return
       }
-      if (background)
-        drawWaveform(canvas, background.peaks, { color: backgroundColor, rms: background.rms })
+      // Scaled here and not in the props, so a moving gain costs one repaint per frame and
+      // no new wave for React to compare. With no limiter to clamp it, a wave on its way
+      // back to the original must not spill out of its lane.
+      const gain = 10 ** (shownGainDb / 20)
+      const scaled = (values: number[]): number[] =>
+        gain === 1
+          ? values
+          : values.map((v) => (limitDb === undefined ? Math.min(1, v * gain) : v * gain))
       // With no dB line dialed in, the red marks come from the decoder's true-clipping
       // flags — drawWaveform only consults them when clipDb/limitDb are absent.
-      const lanes = split && wave.channels?.length === 2 ? wave.channels : null
+      const lanes =
+        split && limitDb === undefined && wave.channels?.length === 2 ? wave.channels : null
       if (lanes) {
         // Each lane is that channel's own envelope and clip flags, so a clip living
         // in one channel only reads there — same as Audacity's two rows.
         lanes.forEach((lane, i) => {
-          drawWaveform(canvas, lane.peaks, {
+          drawWaveform(canvas, scaled(lane.peaks), {
             color,
             clipColor,
             clipDb,
             clipped: lane.clipped,
             marks,
-            clear: i === 0 && !background,
+            clear: i === 0,
             lane: { index: i, count: lanes.length },
           })
         })
       } else {
-        drawWaveform(canvas, wave.peaks, {
+        drawWaveform(canvas, scaled(wave.peaks), {
           color,
           clipColor,
           clipDb,
           clipped: wave.clipped,
           limitDb,
+          limitMarks: 'tip',
           marks,
-          rms: wave.rms,
-          clear: !background,
+          // A decode cached before the RMS layer existed carries peaks alone.
+          rms: wave.rms && scaled(wave.rms),
         })
+        if (limitDb !== undefined) drawOutline(canvas, wave.peaks, outlineColor)
       }
     }
     frame = requestAnimationFrame(paint)
@@ -280,13 +386,13 @@ export function Strip({
   }, [
     wave,
     color,
-    backgroundColor,
+    outlineColor,
     clipColor,
     clipDb,
+    shownGainDb,
     limitDb,
     marks,
     split,
-    background,
     raster,
     zoom,
     tall,
@@ -338,9 +444,6 @@ export function Strip({
     el.addEventListener('wheel', onWheel, { passive: false })
     return () => el.removeEventListener('wheel', onWheel)
   }, [onZoomChange])
-  // Splitting halves each channel's room, so the strip grows by half in return:
-  // every lane keeps roughly the mono wave's readable height, like Audacity's rows.
-  const splitActive = split && wave?.channels?.length === 2
   // The visible slice of the strip, as 0..1 fractions of the track — what the deep
   // zoom's viewport canvas draws and what the windowed re-decode is asked for.
   // rAF-throttled off the native scroll so a flick costs one state write per frame.
@@ -471,7 +574,7 @@ export function Strip({
   const readout = ((): { time: string; db: string; over: boolean } | null => {
     if (!hover || !wave || wave.peaks.length === 0) return null
     const idx = Math.min(wave.peaks.length - 1, Math.floor(hover.ratio * wave.peaks.length))
-    const amp = wave.peaks[idx]
+    const amp = wave.peaks[idx] * 10 ** (gainDb / 20)
     const markDb = limitDb ?? clipDb
     // The displayed level honors the preview's limiter, like the drawn bar does.
     const shown = limitDb !== undefined ? Math.min(amp, 10 ** (limitDb / 20)) : amp
@@ -519,8 +622,10 @@ export function Strip({
             hiResActive ? BASE_RASTER_HIRES_CAP : BASE_RASTER_MAX,
             Math.round(raster * zoom),
           )}
-          height={splitActive ? CANVAS_H * 1.5 : tall ? CANVAS_H * 2 : CANVAS_H}
-          className={`block w-full rounded-lg ${splitActive ? 'h-36' : tall ? 'h-48' : 'h-24'}`}
+          // Splitting halves each channel's room, so the strip grows by half in return:
+          // every lane keeps roughly the mono wave's readable height, like Audacity's rows.
+          height={split ? CANVAS_H * 1.5 : tall ? CANVAS_H * 2 : CANVAS_H}
+          className={`block w-full rounded-lg ${split ? 'h-36' : tall ? 'h-48' : 'h-24'}`}
         />
         {/* The deep zoom's detail canvas: absolutely positioned IN CONTENT
             coordinates at the exact window it depicts (left/width are set in the
@@ -592,7 +697,7 @@ export function Strip({
               style={{ left: hover.x }}
             />
             {/* Inside the strip, not above it: the scroller clips vertical overflow
-                when zoomed, and floating over the legends read as part of them. */}
+                when zoomed. */}
             <span
               data-testid="waveform-hover"
               // whitespace-nowrap keeps the chip one line at the strip's edges: an
@@ -616,18 +721,17 @@ export function Strip({
   )
 }
 
-// The red counterpart to the legends' colour dots, shown only when the wave actually
-// pokes over the ceiling: it names the dB line the red bars mark, so the color isn't
-// a mystery — and a clean track never warns. It doubles as the switch for the marks:
-// a busy vinyl rip can paint mostly red, so a click hides them, another brings them
-// back — the label stays up either way so the way back is obvious.
+// Shown only when the wave actually pokes over the ceiling: it names the dB line the red
+// marks stand for, so the color isn't a mystery — and a clean track never warns. It doubles
+// as the switch for the marks: a busy vinyl rip can paint mostly red, so a click hides them,
+// another brings them back — the label stays up either way so the way back is obvious.
 function ClippedFlag({
-  wave,
+  count,
   clipDb,
   active,
   onToggle,
 }: {
-  wave: (WaveformResult & Partial<WaveformScan>) | null | undefined
+  count: number
   // The ceiling the marks measure against; absent, the marks are the decoder's
   // true-clipping flags instead.
   clipDb?: number
@@ -635,20 +739,6 @@ function ClippedFlag({
   onToggle: () => void
 }): React.JSX.Element | null {
   const { t: tr, i18n } = useTranslation()
-  // Memoized for the same reason the preview envelopes above are: both branches walk all
-  // 8192 buckets (and allocate an intermediate array doing it), and this renders inside
-  // the strip, which re-renders on every pointer move across the wave and on every
-  // keystroke in the normalize controls. The walk only depends on the envelope and the
-  // ceiling, neither of which a mousemove changes.
-  const count = useMemo(
-    () =>
-      !wave
-        ? 0
-        : clipDb !== undefined
-          ? clippedCount(wave.peaks, clipDb)
-          : (wave.clipped?.filter(Boolean).length ?? 0),
-    [wave, clipDb],
-  )
   if (count === 0) return null
   return (
     <button
@@ -683,16 +773,20 @@ function ClippedFlag({
 function OverlayStrip({
   before,
   after,
+  fade,
+  split,
 }: {
   before: StripData
   after: StripData
+  fade: number
+  // It draws no lanes, but keeps their height: only the split toggle may change it.
+  split: boolean
 }): React.JSX.Element {
-  const { t: tr } = useTranslation()
   const canvasRef = useRef<HTMLCanvasElement>(null)
-  const [fade, setFade] = useState(0.5)
   const colors = useWaveColors()
   const handoff = useSkeletonHandoff(before.loading || after.loading, !!before.wave && !!after.wave)
   const accent = useThemeRgb('--color-accent')
+  // biome-ignore lint/correctness/useExhaustiveDependencies: split only feeds the canvas height attribute in JSX, but changing that attribute wipes the bitmap — the effect must re-run to redraw it.
   useEffect(() => {
     const canvas = canvasRef.current
     if (!canvas || !before.wave || !after.wave) return
@@ -702,7 +796,7 @@ function OverlayStrip({
       rms: after.wave.rms,
       clear: false,
     })
-  }, [before.wave, after.wave, fade, colors.before, accent])
+  }, [before.wave, after.wave, fade, split, colors.before, accent])
   return (
     <div data-testid="waveform-overlay">
       <div className="relative rounded-lg bg-[var(--color-field)]">
@@ -711,52 +805,29 @@ function OverlayStrip({
           data-testid="waveform-overlay-canvas"
           {...handoff}
           width={OVERLAY_W}
-          height={CANVAS_H}
-          className="block h-24 w-full rounded-lg"
+          height={split ? CANVAS_H * 1.5 : CANVAS_H}
+          className={`block w-full rounded-lg ${split ? 'h-36' : 'h-24'}`}
         />
         {(before.loading || after.loading) && (
           <WaveformSkeleton testid="waveform-compare-loading" />
         )}
-      </div>
-      <div className="mt-1.5 flex items-center justify-center gap-2">
-        <span
-          aria-hidden="true"
-          className="h-1.5 w-1.5 shrink-0 rounded-full"
-          style={{ background: colors.before }}
-        />
-        <input
-          type="range"
-          data-testid="waveform-overlay-fade"
-          aria-label={tr('editor.waveformFade')}
-          aria-valuetext={tr('normalize.fadeValue', { pct: Math.round(fade * 100) })}
-          min={0}
-          max={1}
-          step={0.01}
-          value={fade}
-          onChange={(e) => setFade(Number(e.target.value))}
-          className="player-volume-range h-1 w-32 cursor-pointer"
-        />
-        <span
-          aria-hidden="true"
-          className="h-1.5 w-1.5 shrink-0 rounded-full"
-          style={{ background: colors.after }}
-        />
       </div>
     </div>
   )
 }
 
 // The source's wave alone, for before a conversion exists: the same strip, figures
-// and clip marks as the comparison, so the normalization controls above are tuned
-// against what the file actually looks like instead of blind. With Loudness or Peak
-// dialed in it goes one further: the original drops behind in grey and the predicted
-// post-normalization envelope draws in front — a preview of the dials' outcome.
+// and clip marks as the comparison, so the normalization controls are tuned against
+// what the file actually looks like instead of blind. With Loudness or Peak dialed in
+// it goes one further: the wave becomes the predicted post-normalization envelope, with
+// the original traced over it — a preview of the dials' outcome.
 export function WaveformSolo({
   inputPath,
   enabled,
   clipDb,
   normalize,
   trimShade,
+  splitState,
 }: {
   inputPath: string
   enabled: boolean
@@ -767,17 +838,20 @@ export function WaveformSolo({
   // The staged trim's dropped head/tail, dimmed over the wave (same as the other
   // sections) so the loudness view shows which audio the export leaves out.
   trimShade?: { startFrac?: number; endFrac?: number }
+  // Held by a parent that swaps this for the before/after pair, so the swap keeps the height.
+  splitState?: SplitState
 }): React.JSX.Element {
   const { t: tr, i18n } = useTranslation()
   const colors = useWaveColors()
   const source = useStripData(inputPath, enabled)
-  // Where the conversion will actually land, from the measurement already fetched
-  // for the ORIGINAL row. The PREVIEW legend used to print the DIALS (target and
-  // ceiling) as if they were the outcome — wrong whenever the target is reachable
-  // linearly, where the peak lands well below the ceiling (Broadcast −23 on a hot
-  // master predicts −12.4 dBTP while the row claimed −1.0). One prediction source
-  // also retires the separate estimate line the section carried above the wave.
-  const predicted = source.loudness ? predictNormalized(normalize, source.loudness) : null
+  // Where the conversion will actually land, not the dials: whenever the target is reachable
+  // linearly, the peak lands well below the ceiling (Broadcast −23 on a hot master peaks at
+  // −12.4 dBTP, not at −1.0).
+  const before = measuredLevel(source.loudness)
+  const after =
+    normalize.mode === 'none' || !source.loudness
+      ? before
+      : predictNormalized(normalize, source.loudness)
   // The clip marks' switch (the ClippedFlag legend). Per-mount state: a track flip
   // remounts the editor, and marks defaulting back on is the safe reading.
   const [marks, setMarks] = useState(true)
@@ -786,170 +860,68 @@ export function WaveformSolo({
   const [zoom, setZoom] = useState(1)
   // The split L/R view. Per-mount like the rest: the mono overview is the default
   // reading and a track flip starts back there.
-  const [split, setSplit] = useState(false)
+  const ownSplit = useState(false)
+  const [split, setSplit] = splitState ?? ownSplit
   const preview = useMemo(
     () => (source.wave ? previewPeaks(source.wave.peaks, normalize, source.loudness) : null),
     [source.wave, normalize, source.loudness],
   )
-  // The preview scales the source envelope by the mode's linear gain; scale its RMS body
-  // by the same factor so the two-layer draw keeps its core (rms ≤ peaks holds, both
-  // scaled alike). Without it the preview would fall back to a peaks-only outline.
-  // Guarded on rms too, not just the wave: a decode cached by a version that predates
-  // the RMS layer carries peaks alone, and mapping over the missing array threw before
-  // the section could render at all.
-  // Memoized alongside `wave` above: this maps all 8192 RMS values and hands the result
-  // to a second canvas, so an unmemoized rebuild both allocated the array and repainted
-  // the preview strip on every render — and NormalizeControls commits per keystroke, so
-  // that was two passes and a full repaint for each digit typed into the LUFS target.
-  const previewWave = useMemo(
-    () =>
-      preview && source.wave?.rms
-        ? {
-            peaks: preview.peaks,
-            rms: source.wave.rms.map((r) => r * 10 ** (preview.gainDb / 20)),
-            durationSec: source.wave.durationSec,
-          }
-        : null,
-    [preview, source.wave],
+  // Memoized because it walks all 8192 buckets, and this renders on every keystroke in the
+  // normalize controls.
+  const clipped = useMemo(() => {
+    if (!source.wave) return 0
+    if (preview) return clippedCount(preview.peaks, preview.limitDb)
+    if (clipDb !== undefined) return clippedCount(source.wave.peaks, clipDb)
+    return source.wave.clipped?.filter(Boolean).length ?? 0
+  }, [source.wave, preview, clipDb])
+  const controls = (
+    <>
+      {/* It appears while the dialed values push peaks over the red line (the loudness
+          ceiling, or digital clipping for peak mode) — dial back until it goes, and the
+          optimal value found itself. */}
+      <span className="flex min-w-0 flex-1">
+        <ClippedFlag
+          count={clipped}
+          clipDb={preview ? preview.limitDb : clipDb}
+          active={marks}
+          onToggle={() => setMarks((m) => !m)}
+        />
+      </span>
+      <SplitToggle
+        available={!preview && source.wave?.channels?.length === 2}
+        split={split}
+        onToggle={() => setSplit((s) => !s)}
+      />
+      <ZoomStepper
+        label={zoomLabel(zoom, i18n.language)}
+        onOut={() => setZoom((z) => Math.max(1, z / 2))}
+        onIn={() => setZoom((z) => Math.min(ZOOM_MAX, z * 2))}
+        onReset={() => setZoom(1)}
+        outDisabled={zoom <= 1}
+        inDisabled={zoom >= ZOOM_MAX}
+        resetDisabled={zoom <= 1}
+        labels={{
+          out: tr('editor.waveformZoomOut'),
+          in: tr('editor.waveformZoomIn'),
+          reset: tr('editor.waveformZoomReset'),
+        }}
+        testids={{
+          out: 'waveform-zoom-out',
+          in: 'waveform-zoom-in',
+          reset: 'waveform-zoom-reset',
+        }}
+      />
+    </>
   )
   return (
     <div data-testid="waveform-solo" className="mt-3">
-      <div className="mb-1.5 flex min-w-0 items-start justify-between gap-3">
-        {/* Original and Preview stack, one per line: comparing two runs of
-            dot-separated figures on the same line is a chore, but aligned in
-            two rows the same columns (loudness · peak) sit under each other and
-            the before/after reads down. Off a preview it collapses to the single
-            Original line. */}
-        {previewWave && preview ? (
-          <div className="flex min-w-0 flex-col gap-1">
-            <Legend
-              testid="waveform-source"
-              color={colors.before}
-              label={tr('editor.waveformSource')}
-              loudness={source.loudness}
-            />
-            <span
-              data-testid="waveform-preview"
-              className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-label"
-            >
-              <span
-                aria-hidden="true"
-                className="h-1.5 w-1.5 shrink-0 rounded-full"
-                style={{ background: colors.after }}
-              />
-              <span className="whitespace-nowrap font-medium text-fg-dim">
-                {tr('editor.waveformPreview')}
-              </span>
-              <span className="whitespace-nowrap tabular-nums text-fg-dim">
-                {predicted
-                  ? `${formatDb(predicted.lufs, i18n.language)} LUFS · ${formatDb(predicted.truePeakDb, i18n.language)} dBTP`
-                  : normalize.mode === 'loudness'
-                    ? `${formatDb(normalize.targetLufs, i18n.language)} LUFS · ${formatDb(normalize.truePeakDb, i18n.language)} dBTP`
-                    : `${formatDb(normalize.peakDb, i18n.language)} dBFS`}
-              </span>
-              {predicted && (
-                <span className="shrink-0 text-fg-faint">{tr('normalize.predictionEstimate')}</span>
-              )}
-              {/* The felt number, on its own chip: how hard the conversion pushes,
-                  the single figure worth reading at a glance. Signed and toned so a
-                  boost (up, accent) and a cut (down, muted) read apart without the
-                  digits — trailing the targets as one more "· −16.5 dB" it hid. */}
-              <span
-                data-testid="waveform-gain-delta"
-                className={`shrink-0 whitespace-nowrap rounded-full px-1.5 py-0.5 text-label font-medium tabular-nums ${
-                  preview.gainDb >= 0
-                    ? 'bg-[var(--color-accent)]/15 text-[var(--color-accent)]'
-                    : 'bg-[var(--color-panel-2)] text-fg-muted'
-                }`}
-              >
-                {`${preview.gainDb >= 0 ? '+' : ''}${formatDb(preview.gainDb, i18n.language)} dB`}
-              </span>
-              {/* The same switch as the plain view, counting on the PREDICTED wave: it
-                  appears while the dialed values push peaks over the mode's red line
-                  (the loudness ceiling, or digital clipping for peak mode) — dial back
-                  until it goes, and the optimal value found itself. */}
-              <ClippedFlag
-                wave={previewWave}
-                clipDb={preview.limitDb}
-                active={marks}
-                onToggle={() => setMarks((m) => !m)}
-              />
-            </span>
-          </div>
-        ) : (
-          <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1">
-            <Legend
-              testid="waveform-source"
-              color={colors.after}
-              label={tr('editor.waveformSource')}
-              loudness={source.loudness}
-            />
-            <ClippedFlag
-              wave={source.wave}
-              clipDb={clipDb}
-              active={marks}
-              onToggle={() => setMarks((m) => !m)}
-            />
-          </div>
-        )}
-        <span className="flex shrink-0 items-center gap-0.5">
-          {/* Audacity-style L/R lanes, only when the decoder shipped them (stereo
-              file, scan succeeded) and the strip shows the real wave — the preview's
-              predicted envelope is mono, so the toggle hides while it is up. */}
-          {!previewWave && source.wave?.channels?.length === 2 && (
-            <button
-              type="button"
-              data-testid="waveform-split"
-              aria-label={tr('editor.waveformSplit')}
-              aria-pressed={split}
-              onClick={() => setSplit((s) => !s)}
-              className={`press mr-1 flex h-5 w-5 items-center justify-center rounded ${
-                split ? 'bg-[var(--color-panel-2)] text-fg' : 'text-fg-dim hover:text-fg'
-              }`}
-            >
-              <Rows2 className="h-3 w-3" aria-hidden="true" />
-            </button>
-          )}
-          <ZoomStepper
-            label={zoomLabel(zoom, i18n.language)}
-            onOut={() => setZoom((z) => Math.max(1, z / 2))}
-            onIn={() => setZoom((z) => Math.min(ZOOM_MAX, z * 2))}
-            onReset={() => setZoom(1)}
-            outDisabled={zoom <= 1}
-            inDisabled={zoom >= ZOOM_MAX}
-            resetDisabled={zoom <= 1}
-            labels={{
-              out: tr('editor.waveformZoomOut'),
-              in: tr('editor.waveformZoomIn'),
-              reset: tr('editor.waveformZoomReset'),
-            }}
-            testids={{
-              out: 'waveform-zoom-out',
-              in: 'waveform-zoom-in',
-              reset: 'waveform-zoom-reset',
-            }}
-          />
-        </span>
-      </div>
-      {previewWave && preview ? (
-        <Strip
-          wave={previewWave}
-          loading={source.loading}
-          loudness={source.loudness}
-          color={colors.after}
-          marks={marks}
-          limitDb={preview.limitDb}
-          background={source.wave}
-          raster={OVERLAY_W}
-          zoom={zoom}
-          onZoomChange={setZoom}
-          trimShade={trimShade}
-        />
-      ) : (
+      <WaveSlot before={before} after={after} controls={controls}>
         <Strip
           {...source}
           color={colors.after}
           clipDb={clipDb}
+          gainDb={preview?.gainDb}
+          limitDb={preview?.limitDb}
           marks={marks}
           split={split}
           raster={OVERLAY_W}
@@ -958,30 +930,35 @@ export function WaveformSolo({
           inputPath={inputPath}
           trimShade={trimShade}
         />
-      )}
+      </WaveSlot>
     </div>
   )
 }
 
-// The source and converted files compared — side by side or overlaid, the legends
-// (colour dot, label, measured figures) staying up in either view.
+// The source and converted files compared — side by side or overlaid, the measured
+// figures of both staying up in either view.
 export function WaveformCompare({
   inputPath,
   outputPath,
   enabled,
   clipDb,
+  splitState,
 }: {
   inputPath: string
   outputPath: string
   enabled: boolean
   clipDb?: number
+  // Held by a parent that swaps this for the preview, so the swap keeps the height.
+  splitState?: SplitState
 }): React.JSX.Element {
   const { t: tr } = useTranslation()
   const colors = useWaveColors()
   const [view, setView] = useState<CompareView>('side')
   // Split L/R lanes for the side-by-side strips. Not offered overlaid: that view
   // already stacks two envelopes, and four lanes would be unreadable.
-  const [split, setSplit] = useState(false)
+  const ownSplit = useState(false)
+  const [split, setSplit] = splitState ?? ownSplit
+  const [fade, setFade] = useState(0.5)
   const before = useStripData(inputPath, enabled)
   const after = useStripData(outputPath, enabled)
   const viewButton = (id: CompareView, label: string, Icon: typeof Columns2): React.JSX.Element => (
@@ -999,53 +976,66 @@ export function WaveformCompare({
       <Tooltip label={label} align="end" />
     </button>
   )
+  const controls = (
+    <>
+      <span className="flex min-w-0 flex-1">
+        {view === 'overlay' && (
+          <div className="flex min-w-0 items-center gap-2">
+            <span
+              aria-hidden="true"
+              className="h-1.5 w-1.5 shrink-0 rounded-full"
+              style={{ background: colors.before }}
+            />
+            <input
+              type="range"
+              data-testid="waveform-overlay-fade"
+              aria-label={tr('editor.waveformFade')}
+              aria-valuetext={tr('normalize.fadeValue', { pct: Math.round(fade * 100) })}
+              min={0}
+              max={1}
+              step={0.01}
+              value={fade}
+              onChange={(e) => setFade(Number(e.target.value))}
+              className="player-volume-range h-1 w-32 cursor-pointer"
+            />
+            <span
+              aria-hidden="true"
+              className="h-1.5 w-1.5 shrink-0 rounded-full"
+              style={{ background: colors.after }}
+            />
+          </div>
+        )}
+      </span>
+      <SplitToggle
+        available={
+          view === 'side' &&
+          (before.wave?.channels?.length === 2 || after.wave?.channels?.length === 2)
+        }
+        split={split}
+        onToggle={() => setSplit((s) => !s)}
+      />
+      <div className="flex shrink-0 gap-0.5 rounded-md bg-[var(--color-field)] p-0.5">
+        {viewButton('side', tr('editor.waveformViewSide'), Columns2)}
+        {viewButton('overlay', tr('editor.waveformViewOverlay'), Layers2)}
+      </div>
+    </>
+  )
   return (
     <div data-testid="waveform-compare" className="mt-3">
-      <div className="mb-1.5 flex items-center justify-between gap-3">
-        <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1">
-          <Legend
-            testid="waveform-before"
-            color={colors.before}
-            label={tr('editor.waveformBefore')}
-            loudness={before.loudness}
-          />
-          <Legend
-            testid="waveform-after"
-            color={colors.after}
-            label={tr('editor.waveformAfter')}
-            loudness={after.loudness}
-          />
-        </div>
-        <div className="flex shrink-0 items-center gap-1.5">
-          {view === 'side' &&
-            (before.wave?.channels?.length === 2 || after.wave?.channels?.length === 2) && (
-              <button
-                type="button"
-                data-testid="waveform-split"
-                aria-label={tr('editor.waveformSplit')}
-                aria-pressed={split}
-                onClick={() => setSplit((s) => !s)}
-                className={`press flex h-5 w-5 items-center justify-center rounded ${
-                  split ? 'bg-[var(--color-panel-2)] text-fg' : 'text-fg-dim hover:text-fg'
-                }`}
-              >
-                <Rows2 className="h-3 w-3" aria-hidden="true" />
-              </button>
-            )}
-          <div className="flex shrink-0 gap-0.5 rounded-md bg-[var(--color-field)] p-0.5">
-            {viewButton('side', tr('editor.waveformViewSide'), Columns2)}
-            {viewButton('overlay', tr('editor.waveformViewOverlay'), Layers2)}
+      <WaveSlot
+        before={measuredLevel(before.loudness)}
+        after={measuredLevel(after.loudness)}
+        controls={controls}
+      >
+        {view === 'side' ? (
+          <div data-testid="waveform-side" className="grid grid-cols-2 gap-2">
+            <Strip {...before} color={colors.before} clipDb={clipDb} split={split} />
+            <Strip {...after} color={colors.after} clipDb={clipDb} split={split} />
           </div>
-        </div>
-      </div>
-      {view === 'side' ? (
-        <div data-testid="waveform-side" className="grid grid-cols-2 gap-2">
-          <Strip {...before} color={colors.before} clipDb={clipDb} split={split} />
-          <Strip {...after} color={colors.after} clipDb={clipDb} split={split} />
-        </div>
-      ) : (
-        <OverlayStrip before={before} after={after} />
-      )}
+        ) : (
+          <OverlayStrip before={before} after={after} fade={fade} split={split} />
+        )}
+      </WaveSlot>
     </div>
   )
 }

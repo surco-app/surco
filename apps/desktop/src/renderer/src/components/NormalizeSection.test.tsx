@@ -385,16 +385,12 @@ describe('NormalizeSection measured figures', () => {
       // The estimate only renders with a mode active — mode 'none' has nothing to predict.
       { mode: 'loudness', targetLufs: -14, truePeakDb: -1, peakDb: -1 },
     )
-    // The estimate lives in the wave's PREVIEW legend now — ORIGINAL/PREVIEW were
-    // already the section's before/after vocabulary, and a separate line above the
-    // wave was a second narrator that could even disagree with it (the legend used
-    // to print the dials, not the outcome). Target -14 from -8.6 is -5.4 dB of gain,
-    // landing the 0.2 dBTP peak at -5.2.
-    const preview = await screen.findByTestId('waveform-preview', undefined, {
+    // Target -14 from -8.6 is -5.4 dB of gain, landing the 0.2 dBTP peak at -5.2.
+    const figures = await screen.findByTestId('waveform-figures')
+    await waitFor(() => expect(figures).toHaveTextContent('Volume -8.6 → -14.0 LUFS'), {
       timeout: 3000,
     })
-    expect(preview).toHaveTextContent('-14.0 LUFS')
-    expect(preview).toHaveTextContent('-5.2 dBTP')
+    expect(figures).toHaveTextContent('Peak 0.2 → -5.2 dBTP')
     expect(screen.queryByTestId('normalize-measured-pill')).not.toBeInTheDocument()
     expect(screen.queryByTestId('normalize-prediction')).not.toBeInTheDocument()
   })

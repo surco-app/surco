@@ -19,7 +19,7 @@ interface Props {
 // The sentence the prediction was always able to say and never did. predictNormalized
 // already knows whether this track's gained peaks would cross the ceiling (`limited`) —
 // the exact fact a user emailed about after watching his files land sometimes ON the
-// ceiling and sometimes under it. The figures live in the waveform legend below; this
+// ceiling and sometimes under it. The figures live under the wave; this
 // card owns the mechanism: constant gain, or gain plus the limiter holding the overs.
 // Accent edge when the limiter will engage, the calm "good" edge when it will not.
 export function NormalizePlan({
