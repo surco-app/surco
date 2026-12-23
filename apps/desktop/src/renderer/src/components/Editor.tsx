@@ -893,8 +893,9 @@ export const Editor = memo(function Editor({
   const [destination, setDestination] = useState(
     () => rememberedDestination ?? seedDestination(isLibraryRow(item), format === 'flac'),
   )
-  // Whether the destination was picked by hand. A batch only carries a hand pick: without
-  // one each track goes where Settings say, which is not always where the open track does.
+  // Whether the destination was picked by hand. A batch only carries a hand pick: without one
+  // a loose track goes where Settings say, which is not always where the open track does, and
+  // a selection of library tracks is copied next to the originals (see runDestination).
   const [destinationPicked, setDestinationPicked] = useState(rememberedDestination !== undefined)
   // Waits for the track to be alone again: an answer landing while several are selected would
   // otherwise be taken as seen and never seed. The destination follows the format it was
@@ -2557,6 +2558,8 @@ export const Editor = memo(function Editor({
               jobAudio(track, normalizeCfg, declickCfg, { normalize, declick })
             const [trackFormat] = batchFormats([t], batchPick, audio)
             if (!trackFormat) return []
+            // A copy out of the library moves no entry: main makes no program follow it.
+            if (copyOutOfLibrary(t, trackFormat, batchPick.destination)) return []
             const place = batchWritePlace(t, batchPick, audio(t))
             if (!place) return []
             if (!place.inPlace)
@@ -2616,6 +2619,7 @@ export const Editor = memo(function Editor({
     moved: isMulti
       ? selectionMoved
       : !replacedFile &&
+          !copyOutOfLibrary(item, format, destination) &&
           (willEditInPlace
             ? pathMoves(item.inputPath, item.outputName?.trim() || defaultOutputName, format)
             : inSourceFolder || sameSeratoLibrary(item.inputPath, landingDir(item, format, false)))

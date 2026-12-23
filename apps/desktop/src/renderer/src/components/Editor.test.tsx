@@ -2682,6 +2682,45 @@ describe('Editor multi-select', () => {
     expect(screen.queryByTestId('convert-serato-stars-note')).toBeNull()
   })
 
+  // A library track copied to MP3 leaves the library alone: main makes no program follow the
+  // copy, so Serato keeps its entry, and its stars, on the original. Replace moves it.
+  describe('a Serato library track converted to MP3', () => {
+    const held = (id: string) =>
+      item({
+        id,
+        inputPath: `/s/${id}.wav`,
+        fileName: id,
+        programs: ['serato'],
+        meta: { title: 'T', artist: 'A' },
+      })
+    const pickMp3 = () => {
+      fireEvent.click(screen.getByTestId('process-format-toggle'))
+      fireEvent.click(screen.getByTestId('process-format-mp3'))
+      fireEvent.click(screen.getByTestId('process-format-toggle'))
+    }
+
+    it('stays quiet for one track copied next to the original, and warns once Replace is picked', async () => {
+      seratoHolds('/s/a.wav')
+      renderEditor(held('a'), 'wav', { syncSerato: true })
+      pickMp3()
+      await new Promise((r) => setTimeout(r, 50))
+      expect(screen.queryByTestId('convert-serato-stars-note')).toBeNull()
+      fireEvent.click(screen.getByTestId('process-destination-library'))
+      expect(await screen.findByTestId('convert-serato-stars-note')).toBeInTheDocument()
+    })
+
+    it('stays quiet for a selection copied next to the originals, and warns once Replace is picked', async () => {
+      seratoHolds('/s/a.wav')
+      const a = held('a')
+      renderEditor(a, 'wav', { syncSerato: true, selectedTracks: [a, held('b')] })
+      pickMp3()
+      await new Promise((r) => setTimeout(r, 50))
+      expect(screen.queryByTestId('convert-serato-stars-note')).toBeNull()
+      fireEvent.click(screen.getByTestId('process-destination-library'))
+      expect(await screen.findByTestId('convert-serato-stars-note')).toBeInTheDocument()
+    })
+  })
+
   // A loose file Serato lists, converted into the output folder: Sync Serato moves Serato onto
   // the new file all the same, so the stars go even though the row was never marked as held.
   it('warns that Serato loses the stars when a loose file it lists is converted to the output folder', async () => {
