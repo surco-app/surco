@@ -149,6 +149,16 @@ describe('NormalizePicker Custom', () => {
     expectLit('custom')
   })
 
+  // The mode comes from the option picked last, not from the one the section opened with.
+  it('restores the mode of an option picked after mounting in another', () => {
+    const onChange = mount(streaming)
+    press('normalize-option-peak')
+    press('normalize-option-none')
+    press('normalize-option-custom')
+    expect(onChange).toHaveBeenLastCalledWith({ ...config, mode: 'peak' })
+    expectLit('custom')
+  })
+
   it('falls back to loudness from Off when no mode was used yet', () => {
     const onChange = mount(config)
     press('normalize-option-custom')

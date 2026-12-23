@@ -40,7 +40,8 @@ export function NormalizePicker({ value, onChange }: Props): React.JSX.Element {
   if (value.mode !== 'none' && value.mode !== lastMode) setLastMode(value.mode)
   const mode = value.mode === 'none' ? lastMode : value.mode
   // Custom is remembered with the mode and numbers it was picked over: a value with others
-  // is read on its own, and Custom lights again if those same ones come back.
+  // is read on its own, and Custom lights again if those same ones come back, unless another
+  // option was picked in between.
   const [custom, setCustom] = useState<string | null>(null)
   const lit = !off && custom === numbersOf(value) ? 'custom' : optionOf(value)
 

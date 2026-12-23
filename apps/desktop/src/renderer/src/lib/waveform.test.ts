@@ -362,4 +362,15 @@ describe('drawOutline', () => {
       expect(amp).toBeCloseTo(wave[x])
     })
   })
+
+  // drawWaveform draws whole bars until they pass two pixels; an outline that started to
+  // interpolate before that would cut across the corners of the bars it is meant to trace.
+  it('steps with the bars while they are at most two pixels wide', () => {
+    const { points } = traced(8, [0.2, 1, 0.5, 0.75])
+    const tops = points.slice(0, 8).map(([, y]) => (50 - y) / 48)
+    const bars = [0.2, 0.2, 1, 1, 0.5, 0.5, 0.75, 0.75]
+    tops.forEach((amp, x) => {
+      expect(amp).toBeCloseTo(bars[x])
+    })
+  })
 })

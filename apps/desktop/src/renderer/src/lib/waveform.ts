@@ -292,7 +292,7 @@ function strikeClips(
 
 // The envelope as a 1 px line along both edges, so one wave can be read over another
 // without covering it. Same geometry as drawWaveform, one point per pixel column: the
-// column's max, or with fewer peaks than pixels the same interpolation, so it stays on
+// column's max, or once a bucket passes two pixels the same interpolation, so it stays on
 // the wave under it when zoomed in. It never clears: it is drawn on top.
 export function drawOutline(canvas: HTMLCanvasElement, peaks: number[], color: string): void {
   const ctx = canvas.getContext('2d')
@@ -301,12 +301,12 @@ export function drawOutline(canvas: HTMLCanvasElement, peaks: number[], color: s
   const mid = canvas.height / 2
   const halfH = mid - 2
   const columns = Array.from({ length: w }, (_, x) => {
-    if (peaks.length < w) {
+    if (peaks.length < w / 2) {
       const pos = ((x + 0.5) / w) * peaks.length - 0.5
       return betweenBuckets(pos, peaks.length).of(peaks)
     }
     const first = Math.floor((x * peaks.length) / w)
-    const last = Math.floor(((x + 1) * peaks.length) / w)
+    const last = Math.max(first + 1, Math.floor(((x + 1) * peaks.length) / w))
     let max = 0
     for (let i = first; i < last; i++) if (peaks[i] > max) max = peaks[i]
     return max
