@@ -2521,6 +2521,46 @@ describe('undoing what the DJ did after Cuadrar saved', () => {
     })
   }
 
+  // The DJ tries the grid a step or two to the side after Cuadrar and goes back on it: that is
+  // when he most wants the grid he had before Cuadrar, and the way back was gone with his first
+  // step, Undo greyed out.
+  it('goes on to the grid it had before Cuadrar once the steps taken after it are undone', async () => {
+    const view = savingLikeTheApp()
+    await squared(view)
+    nudge()
+    nudge()
+    await waitFor(() => expect(screen.getByTestId('cues-unsaved')).toBeInTheDocument())
+    undoKey()
+    undoKey()
+    await waitFor(() => expect(screen.queryByTestId('cues-unsaved')).toBeNull())
+    expect(view.save).toHaveBeenCalledTimes(1)
+    expect(screen.getByTestId('cues-step-back')).toBeEnabled()
+    undoKey()
+    await waitFor(() => expect(view.save).toHaveBeenCalledTimes(2))
+    expect(view.save.mock.calls[1][0][0].grid?.anchorMs).toBeCloseTo(0, 0)
+    await waitFor(() => expect(view.written()).toBe(2))
+    await waitFor(() => expect(screen.getByTestId('cues-step-back')).toBeDisabled())
+  })
+
+  // The steps are newer than Cuadrar's save: taking the save back first would write the old
+  // grid over a draft the DJ is still working, and leave his steps to undo on top of it.
+  it.each([
+    ['the undo key', undoKey],
+    ['the undo button', () => fireEvent.click(screen.getByTestId('cues-step-back'))],
+  ])('takes back a step of the draft with %s and writes nothing', async (_, undo) => {
+    const view = savingLikeTheApp()
+    await squared(view)
+    nudge()
+    nudge()
+    await waitFor(() => expect(screen.getByTestId('cues-unsaved')).toBeInTheDocument())
+    undo()
+    await settled()
+    expect(view.save).toHaveBeenCalledTimes(1)
+    expect(screen.queryByTestId('cues-not-back')).toBeNull()
+    expect(screen.getByTestId('cues-unsaved')).toBeInTheDocument()
+    expect(screen.getByTestId('cues-step-back')).toBeEnabled()
+  })
+
   // Saved by the DJ since, the track holds his work: Cuadrar's way back would write over it.
   it('leaves nothing of Cuadrar to undo once the DJ saved the track himself', async () => {
     const view = savingLikeTheApp()
