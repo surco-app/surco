@@ -590,6 +590,46 @@ describe('redoing the way back of a grid Cuadrar saved', () => {
     expect(save).toHaveBeenCalledTimes(1)
   })
 
+  // rekordbox refuses a save with a notice: the save resolved, the track still reads as the undo
+  // left it, and the redo is there to be tried again, as the undo is.
+  it('keeps the redo when the program did not take its save', async () => {
+    const { client, save } = await undone()
+    save.mockImplementationOnce(async () => ({ skipped: [] }))
+    const put = await redoAutoSavedGrid(client, settings, all)
+    expect(put.back).toEqual([])
+    expect(put.failed).toBe(true)
+    expect((await redoAutoSavedGrid(client, settings, all)).back).toEqual(['201'])
+    expect(save).toHaveBeenCalledTimes(3)
+  })
+
+  // The way back is of the last track Cuadrar saved: a redo left on another one would write
+  // its grid, long after, over whatever the DJ saved there since.
+  it('leaves nothing to redo when Cuadrar saved another track while the undo went through', async () => {
+    const reads: Record<string, TrackCues> = { '201': leftRead('201') }
+    const save = vi.fn<Api['cues']['save']>(async (reqs) => {
+      for (const { contentId } of reqs) reads[contentId] = backRead(contentId)
+      keepAutoSavedGrid(itemOf('202'))
+      return { skipped: [] }
+    })
+    const { client } = setup(reads, {}, save)
+    keepAutoSavedGrid(itemOf('201'))
+    expect((await undoAutoSavedGrid(client, settings, all)).back).toEqual(['201'])
+    expect(await redoAutoSavedGrid(client, settings, all)).toEqual(nothing)
+    expect(save).toHaveBeenCalledTimes(1)
+  })
+
+  it('leaves the way back of another track Cuadrar saved while the redo went through', async () => {
+    const { client, save, reads } = await undone()
+    reads['202'] = leftRead('202')
+    save.mockImplementationOnce(async (reqs) => {
+      for (const { contentId } of reqs) reads[contentId] = leftRead(contentId)
+      keepAutoSavedGrid(itemOf('202'))
+      return { skipped: [] }
+    })
+    expect((await redoAutoSavedGrid(client, settings, all)).back).toEqual(['201'])
+    expect((await undoAutoSavedGrid(client, settings, all)).back).toEqual(['202'])
+  })
+
   // Cuadrar's save had rewritten the track's entry in To review, and the undo put the one before
   // back: redone, the entry says again what Cuadrar's save left.
   it('gives the entry in To review back as Cuadrar’s save left it', async () => {

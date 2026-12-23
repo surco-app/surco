@@ -48,8 +48,9 @@ export function forgetUndoneAutoSavedGrid(contentId: string): void {
 // the way back is held, as it may yet write; it goes once one of them wrote the track, and
 // comes back when none did, the track still holding what Auto saved. Not this undo's own
 // save, whose way back stays for a save that failed to be tried again. The redo goes and is
-// held the same way; its own save leaves the way back kept anew once it wrote.
+// held the same way, and stays through its own save too: the program may yet refuse it.
 let undoing: AutoSavedGrid | null = null
+let redoing: Undone | null = null
 const held = new Map<string, number>()
 const wroteOver = new Set<string>()
 export function savingOverAutoSavedGrid(contentIds: string[]): (written: string[]) => void {
@@ -57,6 +58,7 @@ export function savingOverAutoSavedGrid(contentIds: string[]): (written: string[
   if (
     contentId === undefined ||
     (kept !== null && kept === undoing) ||
+    (undone !== null && undone === redoing) ||
     !contentIds.includes(contentId)
   )
     return () => {}
@@ -118,8 +120,11 @@ export async function undoAutoSavedGrid(
     const back = put.back.includes(saved.contentId)
     const review = back && saved.review ? await reviewNow(client, saved.review) : undefined
     if (back && saved.review) await restoreGridReview(client, saved.review)
+    // Cuadrar may have saved another track meanwhile: the way back is that one's now, and a
+    // redo left here beside it would never be forgotten.
+    const last = kept === saved
     if (back || put.skipped.includes(saved.contentId)) forgetAutoSavedGrid(saved.contentId)
-    if (back) {
+    if (back && last) {
       undone = { saved, redo: redoOf(saved), review }
       tell()
     }
@@ -139,14 +144,19 @@ export async function redoAutoSavedGrid(
   if (!was || held.has(was.saved.contentId)) return { back: [], skipped: [], failed: false }
   const { contentId } = was.saved
   const done = surcoSavesGrid(contentId)
+  redoing = was
   try {
     const put = await putGridsBack(client, settings, savable, [was.redo])
+    const last = undone === was
     if (put.back.includes(contentId)) {
+      // Kept before the entry is given back: the track holds Cuadrar's grid by now, whatever
+      // comes of To review.
+      if (last) keepAutoSavedGrid(was.saved)
       if (was.review) await restoreGridReview(client, was.review)
-      keepAutoSavedGrid(was.saved)
-    } else if (put.skipped.includes(contentId)) forgetAutoSavedGrid(contentId)
+    } else if (last && put.skipped.includes(contentId)) forgetAutoSavedGrid(contentId)
     return put
   } finally {
+    redoing = null
     done()
   }
 }
