@@ -638,7 +638,7 @@ describe('WaveformSolo', () => {
       cancelAnalysis: vi.fn(),
       waveform: vi.fn().mockResolvedValue(wave),
       waveformScan: vi.fn().mockResolvedValue(null),
-      loudness: vi.fn().mockResolvedValue(null),
+      loudness: vi.fn().mockResolvedValue({ integratedLufs: -9, truePeakDb: 0 }),
     }
     renderWithQuery(
       <WaveformSolo
@@ -658,7 +658,7 @@ describe('WaveformSolo', () => {
       cancelAnalysis: vi.fn(),
       waveform: vi.fn().mockResolvedValue(wave),
       waveformScan: vi.fn().mockResolvedValue(null),
-      loudness: vi.fn().mockResolvedValue(null),
+      loudness: vi.fn().mockResolvedValue({ integratedLufs: -9, truePeakDb: 0 }),
     }
     renderWithQuery(
       <WaveformSolo

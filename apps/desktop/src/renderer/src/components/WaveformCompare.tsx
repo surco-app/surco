@@ -788,10 +788,7 @@ export function WaveformSolo({
   // reading and a track flip starts back there.
   const [split, setSplit] = useState(false)
   const preview = useMemo(
-    () =>
-      source.wave
-        ? previewPeaks(source.wave.peaks, normalize, source.loudness?.integratedLufs)
-        : null,
+    () => (source.wave ? previewPeaks(source.wave.peaks, normalize, source.loudness) : null),
     [source.wave, normalize, source.loudness],
   )
   // The preview scales the source envelope by the mode's linear gain; scale its RMS body

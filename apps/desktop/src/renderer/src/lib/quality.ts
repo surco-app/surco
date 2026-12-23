@@ -209,6 +209,16 @@ export function formatPercent(fraction: number, language: string): string {
   return `${formatFixed(fraction * 100, 1, language)}%`
 }
 
+// The peak the section offers to raise a track to, and the least room under it that is
+// worth offering: below a decibel the change is barely audible.
+export const SUGGESTED_PEAK_DB = -1
+export const MIN_HEADROOM_DB = 1
+
+export function headroomDb(measured: { truePeakDb: number | null }): number | null {
+  const peak = measured.truePeakDb
+  return peak === null || !Number.isFinite(peak) ? null : SUGGESTED_PEAK_DB - peak
+}
+
 // Where the track lands after normalization, without converting it. A user was
 // re-converting the same FLAC over and over just to read the resulting numbers: both
 // modes apply a CONSTANT gain, so the outcome is arithmetic on figures the analysis

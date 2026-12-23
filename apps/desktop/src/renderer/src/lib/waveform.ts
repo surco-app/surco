@@ -40,17 +40,18 @@ export function clippedCount(peaks: number[], clipDb: number): number {
 
 // The normalization preview: the envelope after the mode's linear gain, plus the dB
 // line its limiter would hold (drawWaveform's limitDb clamps and marks the bars that
-// hit it). Loudness needs the measured integrated LUFS to size the gain; peak mode
-// only needs the decode itself. Null when there is nothing honest to predict.
+// hit it). The gain comes from the loudness measurements in both modes, never from the
+// wave: its low-rate decode tops out under the file's real peak. Null when there is
+// nothing honest to predict.
 export function previewPeaks(
   peaks: number[],
   cfg: NormalizeConfig,
-  integratedLufs: number | null | undefined,
+  measured: { integratedLufs: number | null; truePeakDb: number | null } | null | undefined,
 ): { peaks: number[]; limitDb: number; gainDb: number } | null {
   if (cfg.mode === 'peak') {
-    const max = peaks.reduce((m, p) => (p > m ? p : m), 0)
-    if (max <= 0) return null
-    const gainDb = cfg.peakDb - 20 * Math.log10(max)
+    const truePeakDb = measured?.truePeakDb
+    if (truePeakDb == null || !Number.isFinite(truePeakDb)) return null
+    const gainDb = cfg.peakDb - truePeakDb
     const gain = 10 ** (gainDb / 20)
     // The red line is digital clipping, not the target: scaling the loudest sample
     // TO the target means nothing ever exceeds the target by construction. Against
@@ -58,10 +59,14 @@ export function previewPeaks(
     return { peaks: peaks.map((p) => p * gain), limitDb: 0, gainDb }
   }
   if (cfg.mode === 'loudness') {
+    const integratedLufs = measured?.integratedLufs
     if (integratedLufs == null || !Number.isFinite(integratedLufs)) return null
-    const gainDb = cfg.targetLufs - integratedLufs
+    // The same clamps as predictNormalized, so a target typed out of range previews
+    // what the conversion will actually do.
+    const gainDb = Math.min(-5, Math.max(-70, cfg.targetLufs)) - integratedLufs
     const gain = 10 ** (gainDb / 20)
-    return { peaks: peaks.map((p) => p * gain), limitDb: cfg.truePeakDb, gainDb }
+    const limitDb = Math.min(0, Math.max(-9, cfg.truePeakDb))
+    return { peaks: peaks.map((p) => p * gain), limitDb, gainDb }
   }
   return null
 }
@@ -77,7 +82,9 @@ export function previewPeaks(
 // follows the decoder's per-bucket true-clipping flags instead — the envelope can't
 // tell a pinned sample from loud mastering, only the native-rate scan can. `marks:
 // false` keeps the clamp but paints everything the base color — the legend's
-// toggle switches the red off without un-limiting the drawn outcome. `lane` confines
+// toggle switches the red off without un-limiting the drawn outcome. `limitMarks:
+// 'tip'` reddens only the ends of the clamped bars instead of striking the lane, so
+// the preview keeps its wave readable when the limiter holds most of it. `lane` confines
 // the mirrored wave to one horizontal slice of the canvas — the split L/R view is
 // two calls stacking Audacity-style lanes on the one raster.
 export function drawWaveform(
@@ -91,6 +98,7 @@ export function drawWaveform(
     clipped?: boolean[]
     lane?: { index: number; count: number }
     limitDb?: number
+    limitMarks?: 'line' | 'tip'
     marks?: boolean
     // The per-bucket RMS body (same grid as peaks). Present, the strip draws
     // Audacity-style two layers: the translucent peak outline plus this solid
@@ -126,7 +134,11 @@ export function drawWaveform(
   // recoloured bar: a red bar barely taller than its blue neighbours hides in a
   // hot passage, while a line crossing the whole lane reads from across the room —
   // Audacity's red cursor lines. Collected during the wave pass, drawn on top after.
-  const clipXs: number[] = []
+  const clips: ClipMark[] = []
+  const tips = opts.limitMarks === 'tip' && limitLin !== null
+  const mark = (x: number, amp: number, raw: number): void => {
+    clips.push({ x, amp, over: limitLin === null ? 0 : Math.max(0, raw - limitLin) })
+  }
   const isOver = (i: number): boolean =>
     opts.marks !== false &&
     (limitLin !== null
@@ -158,9 +170,11 @@ export function drawWaveform(
           ctx.fillRect(x, mid - core, 1, core * 2)
         }
       }
-      if (isOver(nearest)) clipXs.push(x)
+      // A tip belongs to a clamped column, and between two buckets only this one knows
+      // whether it was; the full-height strike keeps following the nearest bucket.
+      if (tips ? opts.marks !== false && amp < raw : isOver(nearest)) mark(x, amp, raw)
     }
-    strikeClips(ctx, clipXs, mid, halfH, 1, clipColor)
+    strikeClips(ctx, clips, mid, halfH, 1, clipColor, tips)
     return
   }
   // More buckets than pixels — the overview at any normal width, where 8192 buckets
@@ -177,6 +191,7 @@ export function drawWaveform(
     const colRms = new Float64Array(cols)
     const colCount = new Float64Array(cols)
     const colClip = new Uint8Array(cols)
+    const colRaw = new Float64Array(cols)
     for (let i = first; i < last; i++) {
       const col = Math.min(cols - 1, Math.floor((i - from) * barW))
       const amp = limitLin !== null ? Math.min(peaks[i], limitLin) : peaks[i]
@@ -187,6 +202,7 @@ export function drawWaveform(
         colCount[col]++
       }
       if (isOver(i)) colClip[col] = 1
+      if (peaks[i] > colRaw[col]) colRaw[col] = peaks[i]
     }
     ctx.fillStyle = baseColor
     for (let col = 0; col < cols; col++) {
@@ -201,8 +217,8 @@ export function drawWaveform(
         if (core > 0.5) ctx.fillRect(col, mid - core, 1, core * 2)
       }
     }
-    for (let col = 0; col < cols; col++) if (colClip[col]) clipXs.push(col)
-    strikeClips(ctx, clipXs, mid, halfH, 1, clipColor)
+    for (let col = 0; col < cols; col++) if (colClip[col]) mark(col, colPeak[col], colRaw[col])
+    strikeClips(ctx, clips, mid, halfH, 1, clipColor, tips)
     return
   }
   const bw = Math.max(barW - 0.5, 0.5)
@@ -219,29 +235,76 @@ export function drawWaveform(
         ctx.fillRect(x, mid - core, bw, core * 2)
       }
     }
-    if (isOver(i)) clipXs.push(x)
+    if (isOver(i)) mark(x, amp, peaks[i])
   }
-  strikeClips(ctx, clipXs, mid, halfH, bw, clipColor)
+  strikeClips(ctx, clips, mid, halfH, bw, clipColor, tips)
+}
+
+interface ClipMark {
+  x: number
+  // The height of the bar as drawn, and how far past the limiter's line it would have gone.
+  amp: number
+  over: number
 }
 
 // The clip lines struck over the drawn wave: one full-lane-height red line per
 // flagged bucket, coalescing adjacent flags so a run of clipped buckets paints one
 // solid band instead of a moiré of hairlines. Width tracks the bar so a zoomed-in
-// clip stays a visible mark, not a sub-pixel sliver.
+// clip stays a visible mark, not a sub-pixel sliver. With `tips`, each mark is instead
+// the two outer ends of its clamped bar, longer the more the limiter holds back.
 function strikeClips(
   ctx: CanvasRenderingContext2D,
-  xs: number[],
+  marks: ClipMark[],
   mid: number,
   halfH: number,
   barW: number,
   color: string,
+  tips: boolean,
 ): void {
-  if (xs.length === 0) return
+  if (marks.length === 0) return
   ctx.fillStyle = color
   const top = mid - halfH - 2
   const height = (halfH + 2) * 2
   const lineW = Math.max(barW, 1)
-  for (const x of xs) ctx.fillRect(x, top, lineW, height)
+  for (const { x, amp, over } of marks) {
+    if (!tips) {
+      ctx.fillRect(x, top, lineW, height)
+      continue
+    }
+    const bar = amp * halfH
+    const tip = Math.min(bar, halfH * Math.min(0.23, 0.04 + over * 0.6))
+    ctx.fillRect(x, mid - bar, lineW, tip)
+    ctx.fillRect(x, mid + bar - tip, lineW, tip)
+  }
+}
+
+// The envelope as a 1 px line along both edges, so one wave can be read over another
+// without covering it. Same geometry as drawWaveform, one point per pixel column taking
+// the column's max. It never clears: it is drawn on top.
+export function drawOutline(canvas: HTMLCanvasElement, peaks: number[], color: string): void {
+  const ctx = canvas.getContext('2d')
+  if (!ctx || peaks.length === 0) return
+  const w = canvas.width
+  const mid = canvas.height / 2
+  const halfH = mid - 2
+  const columns = Array.from({ length: w }, (_, x) => {
+    const first = Math.floor((x * peaks.length) / w)
+    const last = Math.max(first + 1, Math.floor(((x + 1) * peaks.length) / w))
+    let max = 0
+    for (let i = first; i < last; i++) if (peaks[i] > max) max = peaks[i]
+    return max
+  })
+  ctx.strokeStyle = color
+  ctx.lineWidth = 1
+  for (const side of [-1, 1]) {
+    ctx.beginPath()
+    columns.forEach((amp, x) => {
+      const y = mid + side * amp * halfH
+      if (x === 0) ctx.moveTo(x + 0.5, y)
+      else ctx.lineTo(x + 0.5, y)
+    })
+    ctx.stroke()
+  }
 }
 
 // A synthetic amplitude envelope for the decode placeholder. Real music swells and

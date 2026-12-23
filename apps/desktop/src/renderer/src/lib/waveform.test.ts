@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { NormalizeConfig } from '../../../shared/types'
-import { clippedCount, drawWaveform, previewPeaks, skeletonPeaks } from './waveform'
+import { clippedCount, drawOutline, drawWaveform, previewPeaks, skeletonPeaks } from './waveform'
 
 const cfg = (over: Partial<NormalizeConfig>): NormalizeConfig => ({
   mode: 'none',
@@ -10,17 +10,22 @@ const cfg = (over: Partial<NormalizeConfig>): NormalizeConfig => ({
   ...over,
 })
 
+const loud = (integratedLufs: number | null, truePeakDb: number | null = -6) => ({
+  integratedLufs,
+  truePeakDb,
+})
+
 // The pre-conversion preview: what the envelope would look like after normalizing,
 // computed from the decoded peaks and the measured loudness — a linear gain to the
 // target, drawn against the mode's own ceiling (the limiter line).
 describe('previewPeaks', () => {
   it('returns null when normalization is off', () => {
-    expect(previewPeaks([0.5], cfg({}), -20)).toBeNull()
+    expect(previewPeaks([0.5], cfg({}), loud(-20))).toBeNull()
   })
 
   it('scales the envelope by the gain to the loudness target', () => {
     // -20 LUFS to -14 LUFS = +6 dB ≈ ×1.995
-    const out = previewPeaks([0.1, 0.2], cfg({ mode: 'loudness' }), -20)
+    const out = previewPeaks([0.1, 0.2], cfg({ mode: 'loudness' }), loud(-20))
     expect(out?.limitDb).toBe(-1)
     expect(out?.gainDb).toBeCloseTo(6, 5)
     expect(out?.peaks[0]).toBeCloseTo(0.1995, 3)
@@ -29,11 +34,13 @@ describe('previewPeaks', () => {
 
   it('needs the loudness measurement for the loudness mode', () => {
     expect(previewPeaks([0.5], cfg({ mode: 'loudness' }), null)).toBeNull()
-    expect(previewPeaks([0.5], cfg({ mode: 'loudness' }), Number.NEGATIVE_INFINITY)).toBeNull()
+    expect(
+      previewPeaks([0.5], cfg({ mode: 'loudness' }), loud(Number.NEGATIVE_INFINITY)),
+    ).toBeNull()
   })
 
   it('scales the loudest peak exactly to the peak target', () => {
-    const out = previewPeaks([0.5, 0.25], cfg({ mode: 'peak', peakDb: 0 }), null)
+    const out = previewPeaks([0.5, 0.25], cfg({ mode: 'peak', peakDb: 0 }), loud(-12, -6.0206))
     expect(out?.gainDb).toBeCloseTo(6.0206, 3)
     expect(out?.peaks[0]).toBeCloseTo(1, 5)
     expect(out?.peaks[1]).toBeCloseTo(0.5, 5)
@@ -45,12 +52,37 @@ describe('previewPeaks', () => {
   // feedback that finds the optimal value — dial the target up, red appears where
   // the output would clip, back off until it is gone.
   it('marks the peak preview against digital clipping, not the target', () => {
-    expect(previewPeaks([0.5], cfg({ mode: 'peak', peakDb: -1 }), null)?.limitDb).toBe(0)
-    expect(previewPeaks([0.5], cfg({ mode: 'peak', peakDb: 1.8 }), null)?.limitDb).toBe(0)
+    expect(previewPeaks([0.5], cfg({ mode: 'peak', peakDb: -1 }), loud(-12, -6))?.limitDb).toBe(0)
+    expect(previewPeaks([0.5], cfg({ mode: 'peak', peakDb: 1.8 }), loud(-12, -6))?.limitDb).toBe(0)
   })
 
   it('returns null for a silent decode in peak mode', () => {
-    expect(previewPeaks([0, 0], cfg({ mode: 'peak' }), null)).toBeNull()
+    const silent = loud(Number.NEGATIVE_INFINITY, Number.NEGATIVE_INFINITY)
+    expect(previewPeaks([0, 0], cfg({ mode: 'peak' }), silent)).toBeNull()
+  })
+
+  // The wave is a low-rate decode whose maximum falls short of the file's real peak. Sizing
+  // the gain from it would promise more than the conversion, which gains from the true peak.
+  it('sizes the peak gain from the measured peak, never from the wave', () => {
+    const out = previewPeaks([0.4], cfg({ mode: 'peak', peakDb: -1 }), loud(-18.8, -5.5))
+    expect(out?.gainDb).toBeCloseTo(4.5)
+  })
+
+  it('needs the measured peak for the peak mode', () => {
+    expect(previewPeaks([0.4], cfg({ mode: 'peak' }), null)).toBeNull()
+    expect(previewPeaks([0.4], cfg({ mode: 'peak' }), loud(-12, null))).toBeNull()
+  })
+
+  // The conversion clamps what loudnorm rejects, so a target typed out of range must not
+  // preview a gain that no file will ever get.
+  it('clamps the loudness target and ceiling as the conversion does', () => {
+    const out = previewPeaks(
+      [0.4],
+      cfg({ mode: 'loudness', targetLufs: -2, truePeakDb: -20 }),
+      loud(-10, -3),
+    )
+    expect(out?.gainDb).toBeCloseTo(5)
+    expect(out?.limitDb).toBe(-9)
   })
 })
 
@@ -204,5 +236,90 @@ describe('drawWaveform column reduction', () => {
     const peaks = Array.from({ length: 40 }, (_, i) => (i % 2 === 0 ? 0.9 : 0.2))
     drawWaveform(canvas, peaks, { color: BLUE })
     expect(fills.length).toBeGreaterThan(1000)
+  })
+})
+
+// The preview shows what the limiter holds back without hiding the wave under it: a
+// full-height strike on every clamped bar turns a loud target into a solid red block.
+describe('drawWaveform limiter marks', () => {
+  const RED = 'rgba(247, 118, 142, 0.95)'
+  const HEIGHT = 144
+
+  function redFills(count: number, opts: Parameters<typeof drawWaveform>[2]) {
+    const fills: { x: number; y: number; h: number; color: string }[] = []
+    const ctx = {
+      fillStyle: '',
+      clearRect: () => {},
+      fillRect(x: number, y: number, _w: number, h: number) {
+        fills.push({ x, y, h, color: String(ctx.fillStyle) })
+      },
+    }
+    const canvas = {
+      width: 600,
+      height: HEIGHT,
+      getContext: () => ctx,
+    } as unknown as HTMLCanvasElement
+    const peaks = new Array<number>(count).fill(0.1)
+    peaks[Math.floor(count / 2)] = 1
+    drawWaveform(canvas, peaks, opts)
+    return fills.filter((f) => f.color === RED)
+  }
+
+  // One bucket count per drawing path: reduced, one bar per bucket, and interpolated.
+  for (const count of [2400, 400, 40]) {
+    it(`paints only the outer ends of a clamped bar over ${count} buckets`, () => {
+      const red = redFills(count, { limitDb: -6, limitMarks: 'tip' })
+      expect(red.length).toBeGreaterThan(0)
+      const limit = 10 ** (-6 / 20) * (HEIGHT / 2 - 2)
+      for (const f of red) expect(f.h).toBeLessThan(limit)
+      expect(red.some((f) => Math.abs(f.y - (HEIGHT / 2 - limit)) < 1e-6)).toBe(true)
+      expect(red.some((f) => Math.abs(f.y + f.h - (HEIGHT / 2 + limit)) < 1e-6)).toBe(true)
+    })
+
+    it(`strikes the whole lane by default over ${count} buckets`, () => {
+      const red = redFills(count, { limitDb: -6 })
+      expect(red.length).toBeGreaterThan(0)
+      for (const f of red) expect(f.h).toBeCloseTo(HEIGHT)
+    })
+
+    it(`paints no red with the marks off over ${count} buckets`, () => {
+      expect(redFills(count, { limitDb: -6, limitMarks: 'tip', marks: false })).toHaveLength(0)
+      expect(redFills(count, { limitDb: -6, marks: false })).toHaveLength(0)
+    })
+  }
+
+  // Zoomed past the data, a column between a loud bucket and a quiet one sits under the line
+  // even when the loud one is its nearest: red there would claim a limiter that never acted.
+  it('reddens no interpolated column that stays under the limit', () => {
+    const red = redFills(40, { limitDb: -1, limitMarks: 'tip' })
+    const limit = 10 ** (-1 / 20) * (HEIGHT / 2 - 2)
+    expect(red.length).toBeGreaterThan(0)
+    for (const f of red) {
+      const edge = f.y < HEIGHT / 2 ? HEIGHT / 2 - f.y : f.y + f.h - HEIGHT / 2
+      expect(edge).toBeCloseTo(limit)
+    }
+  })
+})
+
+// The original drawn as a line over the result, so both stay readable in one lane.
+describe('drawOutline', () => {
+  it('traces both edges with one point per pixel column, keeping each column maximum', () => {
+    const points: [number, number][] = []
+    let strokes = 0
+    const ctx = {
+      strokeStyle: '',
+      lineWidth: 0,
+      beginPath: () => {},
+      moveTo: (x: number, y: number) => points.push([x, y]),
+      lineTo: (x: number, y: number) => points.push([x, y]),
+      stroke: () => strokes++,
+    }
+    const canvas = { width: 4, height: 100, getContext: () => ctx } as unknown as HTMLCanvasElement
+    drawOutline(canvas, [0.1, 1, 0.5, 0.2, 0, 0, 0.25, 0.1], 'red')
+    expect(ctx.strokeStyle).toBe('red')
+    expect(ctx.lineWidth).toBe(1)
+    expect(strokes).toBe(2)
+    expect(points.map(([, y]) => y)).toEqual([2, 26, 50, 38, 98, 74, 50, 62])
+    expect(points.map(([x]) => x)).toEqual([0.5, 1.5, 2.5, 3.5, 0.5, 1.5, 2.5, 3.5])
   })
 })

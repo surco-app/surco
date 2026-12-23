@@ -13,6 +13,7 @@ import {
   gradeLufs,
   gradeNoiseFloor,
   gradeTruePeak,
+  headroomDb,
   isLosslessContainer,
   isLowResCover,
   isTranscode,
@@ -465,5 +466,22 @@ describe('predictNormalized', () => {
     expect(
       predictNormalized(cfg(), { integratedLufs: Number.NEGATIVE_INFINITY, truePeakDb: -1 }),
     ).toBeNull()
+  })
+})
+
+// What the section offers to raise a track by: the room left under the suggested peak,
+// which is the most it can gain without the limiter touching it.
+describe('headroomDb', () => {
+  it('is the room between the measured peak and the suggested peak', () => {
+    expect(headroomDb({ truePeakDb: -5.5 })).toBeCloseTo(4.5)
+  })
+
+  it('goes negative for a track already over the suggested peak', () => {
+    expect(headroomDb({ truePeakDb: 0.3 })).toBeCloseTo(-1.3)
+  })
+
+  it('has nothing to say without a finite peak', () => {
+    expect(headroomDb({ truePeakDb: Number.NEGATIVE_INFINITY })).toBeNull()
+    expect(headroomDb({ truePeakDb: null })).toBeNull()
   })
 })
