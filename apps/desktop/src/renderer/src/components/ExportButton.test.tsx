@@ -1324,7 +1324,7 @@ describe('ExportButton library copy', () => {
         outputFormat: 'mp3' as const,
         destination: 'beside' as const,
         destinations: ['beside', 'folder', 'library'] as const,
-        sourceFormat: 'AIFF',
+        sourceFormats: ['AIFF'],
       }
 
       it('offers Next to the original, checked, then the output folder and Replace in library', () => {

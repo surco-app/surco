@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next'
 import { FORMAT_SETTINGS, OUTPUT_FORMATS } from '../../../shared/outputFormats'
 import type { FormatSetting, LibraryCopyAction, OutputFormat } from '../../../shared/types'
 import type { Destination } from '../lib/destination'
+import { replaceNote } from '../lib/exportLabel'
 import { ignoreDisabledClick } from '../lib/menuStep'
 import { SPLIT_ITEM, SPLIT_MENU } from './SplitButton'
 
@@ -17,7 +18,7 @@ export function FormatDestinationMenu({
   exportedFormat,
   destination,
   destinations,
-  sourceFormat,
+  sourceFormats = [],
   onPickFormat,
   onPickDestination,
   clearAfter = false,
@@ -38,7 +39,7 @@ export function FormatDestinationMenu({
   exportedFormat: OutputFormat | null | undefined
   destination: Destination
   destinations: readonly Destination[]
-  sourceFormat?: string
+  sourceFormats?: readonly string[]
   onPickFormat: (format: FormatSetting) => void
   onPickDestination: (destination: Destination) => void
   clearAfter?: boolean
@@ -56,7 +57,7 @@ export function FormatDestinationMenu({
   // A library track's menu: what it can do besides converting, after its destination.
   libraryActions?: { revealPath?: string; onExportCollection: () => void; onDone: () => void }
 }): React.JSX.Element {
-  const { t: tr } = useTranslation()
+  const { t: tr, i18n } = useTranslation()
   const libraryHeadingId = useId()
   const formatHeadingId = useId()
   const destinationHeadingId = useId()
@@ -187,7 +188,7 @@ export function FormatDestinationMenu({
                     data-testid="process-destination-library-note"
                     className="text-label font-normal text-warn"
                   >
-                    {tr('editor.menuReplaceNote', { format: sourceFormat })}
+                    {replaceNote(tr, i18n.language, sourceFormats)}
                   </span>
                 </span>
               ) : (

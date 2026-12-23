@@ -32,6 +32,7 @@ import {
   eligibleForBatch,
   formatChosenFor,
   holdsLooseTrack,
+  runDestination,
   summarizeBatch,
 } from '../lib/batch'
 import { mapWithConcurrency } from '../lib/concurrency'
@@ -1019,11 +1020,12 @@ export function useTrackProcessing({
         settings?.outputFormat ?? 'aiff',
         settings?.keepMp3Sources ?? false,
       )
+      const loose = holdsLooseTrack(targets)
+      const destination = runDestination(loose, destinationOverride)
       // A destination override IS the overwrite decision for the whole run (its facet
       // set includes overwriteOriginal), so the setting-derived pin only applies when
       // no destination was picked.
-      const pinnedOverwrite = destinationOverride ? undefined : settings?.overwriteOriginal
-      const loose = holdsLooseTrack(targets)
+      const pinnedOverwrite = destination ? undefined : settings?.overwriteOriginal
       cancelBatchRef.current = false
       runningIdsRef.current = ids
       for (const t of tracksRef.current) {
@@ -1062,7 +1064,7 @@ export function useTrackProcessing({
             pinnedFormat,
             normalizeOverride,
             pinnedOverwrite,
-            destinationOverride,
+            destination,
             declickOverride,
             pinnedKeep,
             formatOverride !== undefined,

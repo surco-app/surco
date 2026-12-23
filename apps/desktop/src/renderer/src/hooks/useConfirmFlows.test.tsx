@@ -1372,7 +1372,7 @@ describe('useConfirmFlows two buttons', () => {
     const { flows, opened, processAll } = setup([rekordboxFlac], {
       settings: { backupPolicy: 'never' } as Settings,
     })
-    flows.askConvertAll([rekordboxFlac], 'mp3')
+    flows.askConvertAll([rekordboxFlac], 'mp3', undefined, 'library')
     expect(opened).toHaveLength(1)
     expect(processAll).not.toHaveBeenCalled()
     opened[0].onConfirm()
@@ -1380,10 +1380,28 @@ describe('useConfirmFlows two buttons', () => {
       [rekordboxFlac],
       'mp3',
       undefined,
-      undefined,
+      'library',
       undefined,
       false,
       true,
+    )
+  })
+
+  // With no pick a selection of library tracks is copied next to the originals, as its menu
+  // shows: the masters stay, so there is no loss to ask about.
+  it('copies a library batch with no pick next to the originals without asking', () => {
+    const { flows, opened, processAll } = setup([rekordboxFlac], {
+      settings: { backupPolicy: 'never' } as Settings,
+    })
+    flows.askConvertAll([rekordboxFlac], 'mp3')
+    expect(opened).toHaveLength(0)
+    expect(processAll).toHaveBeenCalledWith(
+      [rekordboxFlac],
+      'mp3',
+      undefined,
+      'beside',
+      undefined,
+      false,
     )
   })
 

@@ -112,7 +112,7 @@ describe.skipIf(process.platform !== 'darwin')('Convert an Apple Music playlist 
     seeded = seedMusic(library)
     surco = await openSurco({ settings: { outputDir: output }, destination: 'folder' })
     await surco.importPlaylist(seeded.friday.persistentId, 'Friday')
-    await surco.convertAll('confirm', 'aiff')
+    await surco.convertAll('confirm', 'aiff', 'library')
   }, 120_000)
 
   it('converts each file in its own folder, one AIFF in place of the original', () => {

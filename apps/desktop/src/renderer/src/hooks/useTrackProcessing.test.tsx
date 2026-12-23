@@ -3714,6 +3714,27 @@ describe('useTrackProcessing', () => {
       })
       expect(processTrack.mock.calls[0][0]).toMatchObject({ library: true, format: 'aiff' })
     })
+
+    // The menu of a library selection starts from Next to the original, as one track's does:
+    // a batch with no pick replaced every FLAC a crate used.
+    it('copies a selection of library tracks next to the originals when no destination was picked', async () => {
+      const processTrack = vi.fn<Api['processTrack']>(async (job) => ({
+        outputPath: job.inputPath,
+        inPlace: false,
+      }))
+      setApi({ processTrack })
+      const tracks = [rekordboxFlac()]
+      const { result } = renderHook(
+        () => useTrackProcessing({ tracks, settings: null, updateTrack: vi.fn() }),
+        { wrapper: withClient() },
+      )
+      await act(async () => {
+        await result.current.processAll(tracks, 'aiff')
+      })
+      const job = processTrack.mock.calls[0][0]
+      expect(job).toMatchObject({ copyOutOfLibrary: true, convertBesideOriginal: true })
+      expect(job.library).toBeUndefined()
+    })
   })
 
   // Review Focus 2: pressed before main's answer reached the row, the job went as a loose one

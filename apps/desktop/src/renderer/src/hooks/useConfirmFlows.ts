@@ -23,7 +23,7 @@ import type {
 } from '../../../shared/types'
 import type { StaleLibraryCopy } from '../lib/appleMusicLibrary'
 import { baseName } from '../lib/baseName'
-import { eligibleForBatch, formatChosenFor, holdsLooseTrack } from '../lib/batch'
+import { eligibleForBatch, formatChosenFor, holdsLooseTrack, runDestination } from '../lib/batch'
 import { deriveTagPatches } from '../lib/deriveTags'
 import {
   copyOutOfLibrary,
@@ -672,10 +672,12 @@ export function useConfirmFlows({
     targets: TrackItem[],
     format?: FormatSetting,
     normalize?: NormalizeConfig,
-    destination?: Destination,
+    picked?: Destination,
     declick?: DeclickConfig,
     again = false,
   ): void {
+    const loose = holdsLooseTrack(targets)
+    const destination = runDestination(loose, picked)
     const pick: RunPick = {
       format,
       destination,
@@ -686,7 +688,7 @@ export function useConfirmFlows({
         settings?.outputFormat ?? 'aiff',
         settings?.keepMp3Sources ?? false,
       ),
-      loose: holdsLooseTrack(targets),
+      loose,
     }
     // The editor's one-shot destination pick decides whether this run rewrites
     // sources; only without one does the live setting. An override away from

@@ -282,14 +282,17 @@ export function exportDestination({
       formatMatchesInput(format, item.inputPath),
       jobAudio(item, normalizeCfg, declickCfg, { normalize, declick }),
     )
-  const batchDestination = destinationPicked
-    ? destination
-    : toDestination(
-        addToAppleMusic && macOS,
-        formatPick === 'flac',
-        overwriteOriginal,
-        convertBesideOriginal,
-      )
+  // Replace in library is no row of the loose menu a selection with a loose track shows, so
+  // carried into it the run reads Settings, and so does the menu.
+  const batchDestination =
+    destinationPicked && destination !== 'library'
+      ? destination
+      : toDestination(
+          addToAppleMusic && macOS,
+          formatPick === 'flac',
+          overwriteOriginal,
+          convertBesideOriginal,
+        )
   return {
     library,
     willEditInPlace,

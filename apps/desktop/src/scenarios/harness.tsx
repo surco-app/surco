@@ -134,6 +134,7 @@ import { onAppliesLater } from '../renderer/src/lib/appliesLater'
 import { acceptReviewPatch } from '../renderer/src/lib/autoMatch'
 import type { BatchOutcome, BatchSummary } from '../renderer/src/lib/batch'
 import {
+  type Destination,
   fromDestination,
   type SettingsDestination,
   toDestination,
@@ -1468,7 +1469,13 @@ function searchResultOf(release: Release): SearchResult {
 export interface Scenario {
   tracks: () => TrackItem[]
   drop: (...paths: string[]) => Promise<void>
-  convertAll: (answer?: 'confirm' | 'cancel', format?: FormatSetting) => Promise<void>
+  // The destination is the editor's hand pick, as App hands it on: a selection of library
+  // tracks converted with none is copied next to the originals.
+  convertAll: (
+    answer?: 'confirm' | 'cancel',
+    format?: FormatSetting,
+    destination?: Destination,
+  ) => Promise<void>
   importPlaylist: (
     persistentId: string,
     name: string,
@@ -2079,10 +2086,10 @@ export async function openSurco(options: ScenarioOptions): Promise<Scenario> {
         missing: entries.filter((e) => e.path === null).length,
       }
     },
-    convertAll: async (answer = 'confirm', format) => {
+    convertAll: async (answer = 'confirm', format, destination) => {
       running = undefined
       const asked = prompts.length
-      act(() => result.current.confirmFlows.askConvertAll(tracks(), format))
+      act(() => result.current.confirmFlows.askConvertAll(tracks(), format, undefined, destination))
       await waitFor(() => expect(running !== undefined || prompts.length > asked).toBe(true))
       if (!running && answer === 'confirm') act(() => prompts[prompts.length - 1].onConfirm())
       await act(async () => {

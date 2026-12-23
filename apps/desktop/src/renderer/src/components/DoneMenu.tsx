@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next'
 import { FORMAT_SETTINGS } from '../../../shared/outputFormats'
 import type { FormatSetting, OutputFormat } from '../../../shared/types'
 import type { Destination } from '../lib/destination'
-import { exportButtonLabel } from '../lib/exportLabel'
+import { exportButtonLabel, replaceNote } from '../lib/exportLabel'
 import { ignoreDisabledClick } from '../lib/menuStep'
 import { FORMATS } from './ExportButton'
 import { SPLIT_ITEM, SPLIT_MENU, useSplitMenu } from './SplitButton'
@@ -23,7 +23,7 @@ interface DoneMenuProps {
   destination: Destination
   destinations: readonly Destination[]
   // The source file's short format name, which Replace in library says it removes.
-  sourceFormat?: string
+  sourceFormats?: readonly string[]
   revealPath?: string | null
   music?: { label: string; busy: boolean; onAdd: () => void }
   onProcess: (format: FormatSetting) => void
@@ -49,7 +49,7 @@ export function DoneMenu({
   incompleteReason,
   destination,
   destinations,
-  sourceFormat,
+  sourceFormats = [],
   revealPath,
   music,
   onProcess,
@@ -57,7 +57,7 @@ export function DoneMenu({
   onSelectDestination,
   onExportCollection,
 }: DoneMenuProps): React.JSX.Element {
-  const { t: tr } = useTranslation()
+  const { t: tr, i18n } = useTranslation()
   const { open, setOpen, ref, toggleRef, menuRef, onMenuKeyDown, keyed } = useSplitMenu()
   const formatHeadingId = useId()
   const destinationHeadingId = useId()
@@ -172,7 +172,7 @@ export function DoneMenu({
                         data-testid="process-destination-library-note"
                         className="text-label font-normal text-warn"
                       >
-                        {tr('editor.menuReplaceNote', { format: sourceFormat })}
+                        {replaceNote(tr, i18n.language, sourceFormats)}
                       </span>
                     </span>
                   ) : (

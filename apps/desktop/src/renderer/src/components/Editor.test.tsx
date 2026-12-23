@@ -11288,6 +11288,102 @@ describe('Editor two buttons', () => {
     })
   })
 
+  // Single y multi homogéneos: a selection of library tracks converted to another format gets
+  // the one track's rows and default, so a batch Convert no longer retires every AIFF it holds.
+  describe('a selection of library tracks', () => {
+    const rb = (id: string, ext = 'aiff') =>
+      item({
+        id,
+        inputPath: `/m/${id}.${ext}`,
+        fileName: `${id}.${ext}`,
+        programs: ['rekordbox'],
+        meta: { title: 'T', artist: 'A' },
+      })
+    const openMenu = () => fireEvent.click(screen.getByTestId('process-format-toggle'))
+    const pickMp3 = () => {
+      openMenu()
+      fireEvent.click(screen.getByTestId('process-format-mp3'))
+      openMenu()
+    }
+
+    it('offers the copy next to the originals, checked, once the format changes', () => {
+      const a = rb('a')
+      renderEditor(a, 'aiff', { selectedTracks: [a, rb('b')], outputDir: '/out' })
+      openMenu()
+      expect(screen.queryByTestId('process-destination-beside')).toBeNull()
+      fireEvent.click(screen.getByTestId('process-format-mp3'))
+      openMenu()
+      expect(screen.getByTestId('process-destination-beside')).toHaveAttribute(
+        'aria-checked',
+        'true',
+      )
+      expect(screen.getByTestId('process-destination-folder')).toHaveAttribute(
+        'aria-checked',
+        'false',
+      )
+      expect(screen.getByTestId('process-destination-library-note')).toHaveTextContent(
+        /^Removes the AIFF$/,
+      )
+      expect(screen.queryByTestId('process-destination-appleMusic')).toBeNull()
+      expect(screen.queryByTestId('process-destination-overwrite')).toBeNull()
+      expect(screen.getByTestId('process-btn')).toHaveTextContent(/^Convert$/)
+    })
+
+    // The note says what Replace removes, and over a WAV and an AIFF that is both.
+    it('says Replace once Replace in library is picked, naming every format it removes', () => {
+      const a = rb('a')
+      const { onDestinationChange } = renderEditor(a, 'aiff', {
+        selectedTracks: [a, rb('b', 'wav')],
+      })
+      pickMp3()
+      expect(screen.getByTestId('process-destination-library-note')).toHaveTextContent(
+        /^Removes the AIFF and WAV files$/,
+      )
+      fireEvent.click(screen.getByTestId('process-destination-library'))
+      expect(onDestinationChange).toHaveBeenLastCalledWith('library', true)
+      expect(screen.getByTestId('process-btn')).toHaveTextContent(/^Replace$/)
+    })
+
+    // A loose pick carried from another track is no row of this menu: the run makes the copy
+    // next to the originals, so that is what the menu marks.
+    it('marks Next to the original over a carried pick the library menu lacks', () => {
+      const a = rb('a')
+      renderEditor(a, 'aiff', {
+        selectedTracks: [a, rb('b')],
+        rememberedPick: { destination: 'overwrite' },
+      })
+      pickMp3()
+      expect(screen.getByTestId('process-destination-beside')).toHaveAttribute(
+        'aria-checked',
+        'true',
+      )
+    })
+
+    // Beside a loose track the menu is the loose one, which has no Replace in library: carried
+    // into it, nothing was checked while the loose track went where Settings say.
+    it('marks where Settings send the loose track when Replace in library is carried beside it', () => {
+      const a = rb('a')
+      const loose = item({
+        id: 'b',
+        inputPath: '/m/b.wav',
+        fileName: 'b.wav',
+        meta: { title: 'T', artist: 'A' },
+      })
+      renderEditor(a, 'aiff', {
+        selectedTracks: [a, loose],
+        addToAppleMusic: false,
+        outputDir: '/out',
+        rememberedPick: { destination: 'library' },
+      })
+      openMenu()
+      expect(screen.queryByTestId('process-destination-library')).toBeNull()
+      expect(screen.getByTestId('process-destination-folder')).toHaveAttribute(
+        'aria-checked',
+        'true',
+      )
+    })
+  })
+
   // Main read on disk that a library uses the loose file: it is a library track like one a
   // program listed.
   it('gives a loose row main found a library using the same button', () => {

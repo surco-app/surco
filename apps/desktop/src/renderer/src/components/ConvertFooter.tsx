@@ -108,6 +108,8 @@ interface ConvertFooterProps {
   // offers, pre-filtered by the editor (platform, configured overwrite).
   destination: Destination
   destinations: readonly Destination[]
+  // The files Replace in library removes for a selection: each library track it converts.
+  replacedSources?: readonly string[]
   // The track, or every track selected, is one a library uses: the button wears the library
   // menu, with only the destinations the editor offers it.
   library?: boolean
@@ -194,6 +196,7 @@ export function ConvertFooter({
   narrow,
   destination,
   destinations,
+  replacedSources = [],
   library = false,
   neverToMusic = false,
   format,
@@ -349,15 +352,27 @@ export function ConvertFooter({
   // the left-out line under the button says it.
   const batchCount = readyCount ?? selectedCount
   const batchSome = batchCount < selectedCount
+  // Replace in library picked over library tracks says Replace, as one track's button does.
+  const batchReplaces = destination === 'library' && destinations.includes('library')
   const batchLabel = isMulti
-    ? tr(batchUpdates ? 'editor.update' : 'editor.convertAction')
+    ? tr(
+        batchUpdates
+          ? 'editor.update'
+          : batchReplaces
+            ? 'editor.replaceAction'
+            : 'editor.convertAction',
+      )
     : undefined
   const batchName =
     isMulti && batchSome
-      ? tr(batchUpdates ? 'header.updateSomeSelected' : 'header.convertSomeSelected', {
-          ready: batchCount,
-          total: selectedCount,
-        })
+      ? tr(
+          batchUpdates
+            ? 'header.updateSomeSelected'
+            : batchReplaces
+              ? 'header.replaceSomeSelected'
+              : 'header.convertSomeSelected',
+          { ready: batchCount, total: selectedCount },
+        )
       : undefined
   // The label stays first, so it can still be read in full when the button truncates it.
   const batchTip =
@@ -378,9 +393,15 @@ export function ConvertFooter({
   const aacSource = !isMulti && gradedExt(item.inputPath, spectrum?.codec) === 'aac'
   const formatName = (f: OutputFormat | null): string =>
     f === 'alac' && aacSource ? 'M4A' : (f ?? '').toUpperCase()
-  // The file Replace in library removes, named by its extension: an .m4a is an M4A, ALAC or not.
-  const sourceKept = keptFormatOf(item.inputPath)
-  const sourceFormat = sourceKept === 'alac' ? 'M4A' : sourceKept?.toUpperCase()
+  // The files Replace in library removes, named by their extension: an .m4a is an M4A, ALAC or
+  // not. Each format once, in the selection's order.
+  const removedName = (path: string): string | undefined => {
+    const kept = keptFormatOf(path)
+    return kept === 'alac' ? 'M4A' : kept?.toUpperCase()
+  }
+  const sourceFormats = [
+    ...new Set((isMulti ? replacedSources : [item.inputPath]).flatMap((p) => removedName(p) ?? [])),
+  ]
   const lossyToLossless =
     !isMulti &&
     isLosslessContainer(format) &&
@@ -765,7 +786,7 @@ export function ConvertFooter({
                   incompleteReason={incompleteReason}
                   destination={destination}
                   destinations={destinations}
-                  sourceFormat={sourceFormat}
+                  sourceFormats={sourceFormats}
                   revealPath={addedToMusic ? null : revealPath}
                   music={
                     musicOffered && !musicPrimary && onAddToAppleMusic
@@ -844,7 +865,7 @@ export function ConvertFooter({
               destination={destination}
               destinations={destinations}
               library={library}
-              sourceFormat={sourceFormat}
+              sourceFormats={sourceFormats}
               revealPath={isMulti ? undefined : item.inputPath}
               onExportCollection={onExportCollection}
               label={batchLabel}

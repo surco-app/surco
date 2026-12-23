@@ -11,7 +11,13 @@ import { isLibraryTrack } from '../../../shared/trackOrigin'
 import type { CustomField, FormatSetting, OutputFormat, TrackMetadata } from '../../../shared/types'
 import type { TrackItem } from '../types'
 import type { AppleMusicIndex } from './appleMusicLibrary'
-import { type Destination, isLibraryRow, looseFacets, plannedWrite } from './destination'
+import {
+  type Destination,
+  isLibraryRow,
+  LIBRARY_DESTINATIONS,
+  looseFacets,
+  plannedWrite,
+} from './destination'
 import { isDialStale, isStale } from './dirty'
 import { missingRequired, missingRequiredOf } from './fields'
 import { missingSummary } from './missingSummary'
@@ -216,6 +222,19 @@ export function formatChosenFor(
 export const holdsLooseTrack = (tracks: readonly TrackItem[]): boolean =>
   tracks.some((t) => !isLibraryRow(t))
 
+// The destination a run goes under, the one its menu shows checked. A selection of library
+// tracks has the library button's picks, Next to the original first, so a pick it does not
+// show (a loose one carried over from another track) is that default: carried, a hand-picked
+// Output folder made copies with no row saying so. Beside a loose track the menu is the loose
+// one, which has no Replace in library, so without a pick of its own the run reads Settings.
+export function runDestination(
+  looseInSelection: boolean,
+  pick: Destination | undefined,
+): Destination | undefined {
+  if (looseInSelection) return pick === 'library' ? undefined : pick
+  return pick !== undefined && LIBRARY_DESTINATIONS.includes(pick) ? pick : 'beside'
+}
+
 interface TrackPlan {
   format: OutputFormat
   sameFormat: boolean
@@ -243,14 +262,19 @@ function planOf(track: TrackItem, pick: BatchPick, audio: AudioProcessing): Trac
     formatChosenFor(track, pick.formatByHand, !!pick.looseInSelection),
     pick.codecOf?.(track.inputPath),
   )
-  const facets = looseFacets(pick.destination) ?? settings
+  // A loose track is itself the loose track of its run.
+  const destination = runDestination(
+    !isLibraryRow(track) || !!pick.looseInSelection,
+    pick.destination,
+  )
+  const facets = looseFacets(destination) ?? settings
   const write = plannedWrite({
     track,
     format,
     picked: facets,
     settings,
     macOS: pick.macOS,
-    destination: pick.destination,
+    destination,
   })
   const beside = !write.library && facets.convertBesideOriginal && !facets.overwriteOriginal
   if (keep && format !== pick.format && beside && !processesAudio(audio)) return null

@@ -114,6 +114,7 @@ import {
   holdsLooseTrack,
   leftOutNote,
   offersSourceFormat,
+  runDestination,
 } from '../lib/batch'
 import {
   type CopyFacts,
@@ -128,6 +129,7 @@ import { copySentence } from '../lib/copySentence'
 import type { AutoMarkTarget } from '../lib/cueAutoMark'
 import { deriveTagPatches } from '../lib/deriveTags'
 import {
+  copyOutOfLibrary,
   DESTINATIONS,
   type Destination,
   exportDestination,
@@ -1624,14 +1626,11 @@ export const Editor = memo(function Editor({
   // travel along in their own place and format.
   const looseInSelection = isMulti && holdsLooseTrack(multiTracks)
   const libraryButton = isMulti ? multiTracks.length > 0 && !looseInSelection : isLibraryRow(item)
-  // The library button has no destination in the track's own format, which updates it where it
-  // is. Converted, one track offers the copy's places and Replace in library.
-  const offeredDestinations = !libraryButton
-    ? destinationChoices
-    : !isMulti && !formatMatchesInput(format, item.inputPath)
-      ? LIBRARY_DESTINATIONS
-      : []
   const noMusicOffer = neverToMusic(isMulti ? multiTracks : [item])
+  // Where a selection's run goes, the one the menu marks (see runDestination).
+  const selectionRun = isMulti
+    ? runDestination(looseInSelection, destinationPicked ? destination : undefined)
+    : undefined
   // The selection's m4a analyses, watched so the batch is read again as each one lands: an
   // m4a's codec decides whether the keep setting holds it, and no other file's does.
   const selectionCodecs = joinedCodecs(
@@ -1652,7 +1651,7 @@ export const Editor = memo(function Editor({
     () => ({
       format: formatPick,
       formatByHand: batchFormatPicked,
-      ...(destinationPicked && { destination }),
+      ...(selectionRun && { destination: selectionRun }),
       looseInSelection,
       settings: {
         outputFormat,
@@ -1668,8 +1667,7 @@ export const Editor = memo(function Editor({
     [
       formatPick,
       batchFormatPicked,
-      destinationPicked,
-      destination,
+      selectionRun,
       looseInSelection,
       outputFormat,
       keepMp3Sources,
@@ -1720,6 +1718,26 @@ export const Editor = memo(function Editor({
       ),
     [batchReady, batchPick, normalizeCfg, declickCfg, normalize, declick],
   )
+  // The files Replace in library would remove: each library track the run converts to another
+  // format. A selection with none has nothing to copy out, so it offers no destination.
+  const replacedSources = useMemo(
+    () =>
+      batchReady.flatMap((t) => {
+        const [trackFormat] = batchFormats([t], batchPick, (track) =>
+          jobAudio(track, normalizeCfg, declickCfg, { normalize, declick }),
+        )
+        return trackFormat && copyOutOfLibrary(t, trackFormat, 'beside') ? [t.inputPath] : []
+      }),
+    [batchReady, batchPick, normalizeCfg, declickCfg, normalize, declick],
+  )
+  // The library button has no destination in the track's own format, which updates it where it
+  // is. Converted, one track or a selection of them offers the copy's places and Replace in
+  // library.
+  const offeredDestinations = !libraryButton
+    ? destinationChoices
+    : (isMulti ? replacedSources.length > 0 : !formatMatchesInput(format, item.inputPath))
+      ? LIBRARY_DESTINATIONS
+      : []
   const offerSource = useMemo(
     () => offersSourceFormat(multiTracks, formatPick),
     [multiTracks, formatPick],
@@ -2500,7 +2518,7 @@ export const Editor = memo(function Editor({
     staleTime: Number.POSITIVE_INFINITY,
   })
   const facetsPicked = isMulti && !batchPick.destination ? null : picked
-  // The destination the run sends: the open track's, or the selection's hand pick.
+  // The destination the run sends: the open track's, or the selection's run.
   const sentDestination = isMulti ? batchPick.destination : destination
   const musicPicked = facetsPicked ? facetsPicked.addToAppleMusic : addToAppleMusic
   const { keepOutputCopy } = appSettings
@@ -3226,8 +3244,9 @@ export const Editor = memo(function Editor({
           sameFormat={formatMatchesInput(format, item.inputPath)}
           addsToMusic={addsToMusic}
           upToDate={upToDate}
-          destination={isMulti ? batchDestination : destination}
+          destination={isMulti ? (selectionRun ?? batchDestination) : destination}
           destinations={offeredDestinations}
+          replacedSources={replacedSources}
           library={libraryButton}
           neverToMusic={noMusicOffer}
           format={isMulti ? formatPick : format}

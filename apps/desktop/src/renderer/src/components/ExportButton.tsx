@@ -102,9 +102,9 @@ interface ExportButtonProps {
   // The button of a track a library uses: its menu holds the formats, the destinations the
   // editor offers it (none in its own format), the collection export and the file itself.
   library?: boolean
-  // The source file's format as short names spell it (AIFF, M4A), which Replace in library
-  // says it removes.
-  sourceFormat?: string
+  // The formats of the files Replace in library removes, as short names spell them (AIFF,
+  // M4A): the source's for one track, each converted library track's for a selection.
+  sourceFormats?: readonly string[]
   revealPath?: string
   onExportCollection?: () => void
   onProcess: (format: FormatSetting) => void
@@ -156,7 +156,7 @@ export function ExportButton({
   destination,
   destinations,
   library = false,
-  sourceFormat,
+  sourceFormats,
   revealPath,
   onExportCollection,
   onProcess,
@@ -424,7 +424,7 @@ export function ExportButton({
               exportedFormat={exportedFormat}
               destination={destination}
               destinations={destinations}
-              sourceFormat={sourceFormat}
+              sourceFormats={sourceFormats}
               onPickFormat={pick}
               onPickDestination={pickDestination}
               libraryActions={libraryActions}
@@ -610,7 +610,7 @@ export function ExportButton({
             exportedFormat={exportedFormat}
             destination={destination}
             destinations={destinations}
-            sourceFormat={sourceFormat}
+            sourceFormats={sourceFormats}
             onPickFormat={pick}
             onPickDestination={pickDestination}
             clearAfter={clearAfter}
