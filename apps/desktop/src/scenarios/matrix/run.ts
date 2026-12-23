@@ -91,9 +91,9 @@ function destinationSettings(cell: Cell): Partial<Settings> {
 const sameFormat = (cell: Cell, source: string): boolean =>
   SAME_FORMAT[cell.target].includes(extname(source).toLowerCase())
 
-// Every cell's track is listed in the seeded libraries, so it is a library track and has no
-// destination: in its own format it is updated where it is, in another it is written in its
-// own folder and the old file retired, ALAC too. A conversion sent to Music lands where Music
+// Every cell's track is listed in the seeded libraries, so it is a library track converted
+// with Replace in library: in its own format it is updated where it is, in another it is
+// written in its own folder and the old file retired, ALAC too. A conversion sent to Music lands where Music
 // files it, as before. A loose cell's track is in no library, so it goes to its destination.
 const inPlace = (cell: Cell, source: string): boolean =>
   !cell.loose && (sameFormat(cell, source) || !toMusic(cell))
@@ -328,13 +328,19 @@ export async function runFixture(
     for (const [i, cell] of group.cells.entries()) {
       if (cell.edit?.title) surco.editMeta(names[i], { title: cell.edit.title })
       if (cell.edit?.rename) surco.patchTrack(names[i], { outputName: cell.edit.rename })
+      // The libraries' answer may land after the press, and a library track converted to
+      // another format is a copy unless Replace in library is picked: the matrix measures the
+      // Replace, so the row knows it is held and the run picks it.
+      if (!cell.loose) surco.patchTrack(names[i], { held: 'listed' })
     }
     if (first.quality === 'trim') await surco.trimDetectedSilence()
     if (first.update)
       for (const [i, s] of sources.entries())
         updated[i] = await surco.updateLibraryCopy(names[i], { path: s.path, program: 'rekordbox' })
-    else if (toMusic(first)) for (const name of names) await surco.convertInEditor(name)
-    else await surco.convertAll('confirm', first.target)
+    else if (toMusic(first))
+      for (const name of names)
+        await surco.convertInEditor(name, 'convert', first.loose ? undefined : 'library')
+    else await surco.convertAll('confirm', first.target, first.loose ? undefined : 'library')
     await surco.settled()
     hooks.afterSettled?.(set, written)
     if (first.state === 'open') {

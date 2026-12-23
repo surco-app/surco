@@ -1459,9 +1459,11 @@ export interface Scenario {
   reviewNotice: (dropped: string[]) => ReturnType<typeof pendingGroups>
   openListReview: () => Promise<() => MusicReview>
   // 'convert' is the body's plain press; 'replace' is Replace picked for the Apple Music copy.
+  // The destination is the menu's pick, as App hands it on; with none the run takes Settings'.
   convertInEditor: (
     fileName: string,
     press?: 'convert' | 'replace',
+    pick?: Destination,
   ) => Promise<{ replaces: boolean; target: ReplaceCandidate | null }>
   // The editor's Update on the library copy the open row stands for, as App wires it.
   updateLibraryCopy: (fileName: string, copy: LibraryCopyRef) => Promise<BatchOutcome>
@@ -1772,7 +1774,7 @@ export async function openSurco(options: ScenarioOptions): Promise<Scenario> {
       return mountReview(source, 'all')
     },
     openMusicReview: (filter = 'all') => mountReview(musicSource, filter),
-    convertInEditor: async (fileName, press = 'convert') => {
+    convertInEditor: async (fileName, press = 'convert', pick) => {
       const id = trackNamed(fileName).id
       await waitFor(() => expect(result.current.view.libraryIndex).not.toBeNull())
       const editor = renderHook(() => {
@@ -1808,12 +1810,14 @@ export async function openSurco(options: ScenarioOptions): Promise<Scenario> {
         )
       const offered = editor.result.current.replaceTarget
       const replaces = !!offered && !isAmbiguousCandidate(offered)
-      const destination = toDestination(
-        settings.addToAppleMusic,
-        settings.outputFormat === 'flac',
-        settings.overwriteOriginal,
-        settings.convertBesideOriginal,
-      )
+      const destination =
+        pick ??
+        toDestination(
+          settings.addToAppleMusic,
+          settings.outputFormat === 'flac',
+          settings.overwriteOriginal,
+          settings.convertBesideOriginal,
+        )
       await act(async () => {
         const open = tracks().find((t) => t.id === id) as TrackItem
         if (press === 'replace') {
