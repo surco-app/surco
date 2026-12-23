@@ -289,7 +289,9 @@ interface Props {
   onChange: (patch: Partial<TrackItem>) => void
   // onStarted fires once the run commits (after any overwrite confirm), so ⌘⏎ advances only
   // past a track whose run actually started.
-  onProcess: (format: OutputFormat, onStarted?: () => void) => void
+  // The destination is set only when the run must go under another than the menu's (see
+  // runLibraryAction).
+  onProcess: (format: OutputFormat, onStarted?: () => void, destination?: Destination) => void
   // What the body does to a library copy of this track: Update its tags or Replace it with
   // this file. The user picks it and App remembers it; the copy's verdict can't tell which.
   libraryCopyAction?: LibraryCopyAction
@@ -2475,9 +2477,10 @@ export const Editor = memo(function Editor({
       return
     }
     // Stamped before the convert runs, so the convert writes over that copy instead of adding
-    // a second one beside it.
+    // a second one beside it. A library track's convert stays the library one it always was:
+    // copied next to the original, the copy would leave the stamped copy where it was.
     onChange(replaceCopyPatch(libraryTarget, item.inputPath))
-    onProcess(format, onStarted)
+    onProcess(format, onStarted, isLibraryRow(item) ? 'library' : undefined)
   }
   // An in-place update or a re-export outranks the library action on the body, and ⌘⏎ must
   // do what the body says, so the run is handed over only when the body acts on the copy.
@@ -2503,6 +2506,11 @@ export const Editor = memo(function Editor({
     onLibraryRunChange?.((onStarted) => runLibraryRef.current(copyAction, onStarted))
     return () => onLibraryRunChange?.(null)
   }, [bodyActsOnCopy, copyAction, onLibraryRunChange])
+  // While the body acts on that copy a library track's file goes nowhere the menu could pick:
+  // Next to the original or Replace in library named a file the press never writes. Convert
+  // in the copy's rows brings them back. Replace in library is then never on the body while
+  // the body acts on the copy, so the body and ⌘⏎ always run the same thing.
+  const shownDestinations = libraryButton && bodyActsOnCopy ? [] : offeredDestinations
   // The files a selection's tracks leave behind. Each conversion moves the library entry off
   // its file onto the new one, unless it replaces another file (that one moves instead): a
   // track written elsewhere always lands on another path, though Serato follows it only
@@ -3249,7 +3257,7 @@ export const Editor = memo(function Editor({
           addsToMusic={addsToMusic}
           upToDate={upToDate}
           destination={isMulti ? (selectionRun ?? batchDestination) : destination}
-          destinations={offeredDestinations}
+          destinations={shownDestinations}
           replacedSources={replacedSources}
           library={libraryButton}
           neverToMusic={noMusicOffer}

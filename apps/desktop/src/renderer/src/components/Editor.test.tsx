@@ -8734,6 +8734,8 @@ describe('Editor Apple Music library section', () => {
       waves = {},
       outputDir,
       replacesPath,
+      heldHere,
+      rememberedPick,
     }: {
       // 'streaming' holds the track with no file, as a streaming entry does.
       rekordbox?: Copy | 'other' | 'streaming'
@@ -8779,6 +8781,9 @@ describe('Editor Apple Music library section', () => {
       >
       outputDir?: string
       replacesPath?: string
+      // Main read that a library uses the open file, so it wears the library button.
+      heldHere?: TrackItem['held']
+      rememberedPick?: React.ComponentProps<typeof Editor>['rememberedPick']
     }): Record<string, unknown> {
       setApi(music ? 'darwin' : 'win32')
       const api = window.api as unknown as Record<string, unknown>
@@ -8889,10 +8894,12 @@ describe('Editor Apple Music library section', () => {
           duration: hereDuration,
           copyFilled,
           replacesPath,
+          held: heldHere,
           meta: { title: 'Strobe', artist: 'deadmau5' },
         },
         'wav',
         {
+          rememberedPick,
           libraryIndex: index === undefined ? (music ? ownedWithId : owned) : index,
           libraryLoading,
           showLoudness: true,
@@ -9739,6 +9746,65 @@ describe('Editor Apple Music library section', () => {
       fireEvent.click(screen.getByTestId('process-btn'))
       expect(rendered.onUpdateLibraryCopy).not.toHaveBeenCalled()
       expect(rendered.onProcess).toHaveBeenCalled()
+    })
+
+    // A library file converted to another format while the body acts on another program's
+    // copy: Next to the original or Replace in library on the menu said where a file would go
+    // that the press never writes, since it updates or replaces that copy instead.
+    describe('on a library track in another format', () => {
+      const libraryRow = (over: Parameters<typeof renderWithPrograms>[0] = {}) =>
+        renderWithPrograms({
+          rekordbox: sameRekordboxCopy,
+          hereDuration: 95,
+          identicalPair: true,
+          heldHere: 'listed',
+          rememberedPick: { format: 'mp3' },
+          ...over,
+        })
+
+      it('shows no destination while the body acts on the copy, and Next to the original once Convert is picked', async () => {
+        libraryRow()
+        await readyBody()
+        expect(screen.getByTestId('process-btn')).toHaveTextContent(/^Update$/)
+        fireEvent.click(screen.getByTestId('process-format-toggle'))
+        expect(screen.queryByTestId('process-destination-beside')).toBeNull()
+        expect(screen.queryByTestId('process-destination-library')).toBeNull()
+        fireEvent.click(screen.getByTestId('library-copy-convert'))
+        fireEvent.click(screen.getByTestId('process-format-toggle'))
+        expect(screen.getByTestId('process-destination-beside')).toHaveAttribute(
+          'aria-checked',
+          'true',
+        )
+        expect(screen.getByTestId('process-destination-library')).toBeInTheDocument()
+      })
+
+      // Only the library button loses them: a loose file's menu kept its destinations beside
+      // the copy's rows before the copy out of the library existed, and nothing asked to change it.
+      it('keeps the destinations of a loose file whose body acts on the copy', async () => {
+        libraryRow({ heldHere: undefined })
+        await readyBody()
+        fireEvent.click(screen.getByTestId('process-format-toggle'))
+        expect(screen.getByTestId('process-destination-folder')).toBeInTheDocument()
+      })
+
+      // ⌘⏎ runs the copy's action when the body acts on it, so the body must say that action
+      // and not the Replace in library remembered for the track.
+      it('says on the body the copy action ⌘⏎ runs, over a remembered Replace in library', async () => {
+        libraryRow({ rememberedPick: { format: 'mp3', destination: 'library' } })
+        await readyBody()
+        expect(rendered.onLibraryRunChange.mock.calls.at(-1)?.[0]).toBeTypeOf('function')
+        expect(screen.getByTestId('process-btn')).toHaveTextContent(/^Update$/)
+      })
+
+      // The copy's Replace stays what it was before the copy out of the library existed: the
+      // converted file takes the copy's place and the library's, never a copy beside the AIFF
+      // that leaves the copy where it was.
+      it('replaces the copy as a library conversion, not as a copy next to the original', async () => {
+        libraryRow({ libraryCopyAction: 'replace' })
+        await readyBody()
+        fireEvent.click(screen.getByTestId('process-btn'))
+        expect(rendered.onProcess).toHaveBeenCalledWith('mp3', undefined, 'library')
+      })
     })
 
     // Replace puts a new file in place of the Serato copy, and Serato keeps its stars only on

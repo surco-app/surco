@@ -4444,17 +4444,19 @@ export default function App(): React.JSX.Element {
   const onCancelSelected = useStableCallback(() => {
     if (selected) cancelOne(selected.id)
   })
-  const onProcessSelected = useStableCallback((_format?: OutputFormat, onStarted?: () => void) => {
-    if (selected)
-      void convertSelected(
-        selected.id,
-        editorFormatRef.current ?? undefined,
-        editorNormalizeRef.current ?? undefined,
-        editorDestinationRef.current ?? undefined,
-        editorDeclickRef.current ?? undefined,
-        onStarted,
-      )
-  })
+  const onProcessSelected = useStableCallback(
+    (_format?: OutputFormat, onStarted?: () => void, destination?: Destination) => {
+      if (selected)
+        void convertSelected(
+          selected.id,
+          editorFormatRef.current ?? undefined,
+          editorNormalizeRef.current ?? undefined,
+          destination ?? editorDestinationRef.current ?? undefined,
+          editorDeclickRef.current ?? undefined,
+          onStarted,
+        )
+    },
+  )
   const onAddSelectedToAppleMusic = useStableCallback(() => {
     if (selected) void addTrackToAppleMusic(selected.id)
   })
