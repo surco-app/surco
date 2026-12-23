@@ -234,6 +234,8 @@ export const defaults: Settings = {
   listReviewIgnored: [],
   donateNudgeDismissed: false,
   donateNudgeLastShown: '',
+  donateNudgeMilestone: 0,
+  donationOpenedAt: '',
   silenceInPlaceWarning: false,
   silenceLossyWarning: false,
   lastSeenChangelogVersion: '',
@@ -263,6 +265,8 @@ export const LOCAL_KEYS = [
   'hasSeenOnboarding',
   'conversionCount',
   'firstConversionAt',
+  // Read against conversionCount, which is this machine's.
+  'donateNudgeMilestone',
   'stats',
   'commandUsage',
   // Group keys of this Mac's Music library; another Mac's library has other entries.
@@ -630,6 +634,7 @@ const INTERNAL_ONLY_KEYS = [
   'stats',
   'conversionCount',
   'firstConversionAt',
+  'donationOpenedAt',
   'beatportUsername',
   'beatportPassword',
   // A switch no control shows: neither the window nor a restored config may turn it on.
@@ -689,10 +694,12 @@ const MACHINE_PATH_KEYS = [
 // switch would make the next launch delete every vector while the engine stays ready.
 // An output device id names hardware of this Mac, so a backup from another one cannot carry it,
 // and neither can the headphones, whose channels and device are those of this Mac's interface.
+// The donation milestone goes with this machine's conversion count, which a restore keeps too.
 const MACHINE_STATE_KEYS = [
   'similarSound',
   'audioOutput',
   'headphones',
+  'donateNudgeMilestone',
 ] as const satisfies readonly (keyof Settings)[]
 
 // A backup comes from an install that already ran, so one without the active flow is read as a
@@ -746,6 +753,11 @@ export function recordConversion(): void {
     conversionCount: cur.conversionCount + 1,
     ...(cur.firstConversionAt ? {} : { firstConversionAt: new Date().toISOString() }),
   })
+}
+
+// The app never learns whether a payment went through, so opening the page is what counts.
+export function recordDonationOpened(): void {
+  saveSettings({ donationOpenedAt: new Date().toISOString() })
 }
 
 // The lifetime tallies next to conversionCount. `by` crosses the IPC boundary from

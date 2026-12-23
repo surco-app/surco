@@ -2805,10 +2805,13 @@
     "apply": "Bei {{count}} entfernen"
   },
   "donateNudge": {
-    "title": "Dein Surco bisher",
-    "pitch": "Surco ist gratis, ohne Werbung und ohne Tracking. Wenn es dir weiter Zeit spart, hilft eine kleine Spende, dass das so bleibt.",
+    "pitch": "Ich bin Vicent und entwickle Surco. Wenn es dir Zeit spart, kannst du mir helfen, es weiter auszubauen.",
+    "amount": "Betrag",
+    "other": "Andere",
+    "donate": "Spenden",
+    "donateAmount": "{{amount}} spenden",
     "dontShowAgain": "Nicht mehr anzeigen",
-    "later": "Vielleicht später"
+    "later": "Jetzt nicht"
   },
   "feedback": {
     "title": "Feedback senden",
@@ -2839,7 +2842,8 @@
   },
   "whatsNew": {
     "title": "Neuigkeiten",
-    "ok": "Alles klar"
+    "ok": "Alles klar",
+    "support": "Surco unterstützen"
   },
   "confirm": {
     "fillNone": "Kein Dateiname passt zu einem bekannten Muster, es gibt also nichts zu füllen.",

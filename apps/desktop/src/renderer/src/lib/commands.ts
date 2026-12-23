@@ -1,4 +1,5 @@
 import { autoMatchAvailable } from '../../../shared/autoMatch'
+import { DONATE_URL } from '../../../shared/donate'
 import { resolveJobFormat } from '../../../shared/format'
 import { isLibraryTrack } from '../../../shared/trackOrigin'
 import type {
@@ -13,7 +14,6 @@ import i18n from '../i18n'
 import type { TrackItem } from '../types'
 import { canAddToAppleMusic } from './appleMusic'
 import { type Destination, isLibraryRow, neverToMusic } from './destination'
-import { DONATE_URL } from './donate'
 import { openFeedback } from './feedback'
 import { flushPendingEdits } from './pendingEdits'
 import { suspectTracks } from './triage'
