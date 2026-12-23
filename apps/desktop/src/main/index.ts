@@ -137,6 +137,7 @@ import { AUDIO_ONLY_NAMESPACES } from './carriedAnalysis'
 import { clipboardHasImage, readClipboardImage, writeClipboardImage } from './clipboardImage'
 import { createQuitIntent, handleGuardedClose } from './closeToQuit'
 import { writeCommentToFile } from './commentFileWrite'
+import { convertAudioArgs } from './convertAudioArgs'
 import { type CopiesProgram, registerCopiesIpc, restoreProgramCopy } from './copiesIpc'
 import type { CoverSource } from './cover'
 import { createCoverMemo, hasCoverSource, prepareProcessedCover } from './cover'
@@ -2971,32 +2972,8 @@ function registerIpc(): void {
       seratoWriting,
       trackTmp: tmpManifest.track,
       untrackTmp: tmpManifest.untrack,
-      convertAudio: async (
-        input,
-        output,
-        format,
-        meta,
-        coverPath,
-        normalize,
-        removeCover,
-        onChild,
-        onTmp,
-        declick,
-        trim,
-        clearExtras,
-        foreignRemoved,
-        // Forwarded, not dropped: this adapter used to stop at foreignRemoved, so the path
-        // the conversion supersedes never reached ffmpeg and the repoint fell back to the
-        // file being converted — a FLAC in a download folder rekordbox has never indexed.
-        // Measured from the user's log 15/09: from= named the FLAC and the lookup found
-        // zero rows.
-        replacesPath,
-        keepOverwritten,
-        rewritesSource,
-        keepAudio,
-        reviewAgainst,
-        copyOutOfLibrary,
-      ) => {
+      convertAudio: async (...args) => {
+        const [input, output, , meta] = args
         const track = meta.artist && meta.title ? `${meta.artist} - ${meta.title}` : job.outputName
         // The quality knobs are global preferences, so they're read here (at job time)
         // rather than threaded through every renderer job.
@@ -3010,36 +2987,19 @@ function registerIpc(): void {
           'activity.convert',
           () =>
             convertAudio(
-              input,
-              output,
-              format,
-              meta,
-              coverPath,
-              normalize,
-              removeCover,
-              {
-                mp3Quality: s.mp3Quality,
-                bitDepth: s.outputBitDepth,
-                sampleRate: s.outputSampleRate,
-                flacCompression: s.flacCompression,
-              },
-              onChild,
-              onTmp,
-              // Resolved here like the quality knobs, with the platform folded in:
-              // the setting can ride a synced settings folder onto a non-Mac, where
-              // the Finder header would be pure downside.
-              s.flacFinderCovers && process.platform === 'darwin',
-              declick,
-              trim,
-              clearExtras,
-              foreignRemoved,
-              replacesPath,
-              () => activeConversions.isCancelled(job.id),
-              keepOverwritten,
-              rewritesSource,
-              keepAudio,
-              reviewAgainst,
-              copyOutOfLibrary,
+              ...convertAudioArgs(args, {
+                quality: {
+                  mp3Quality: s.mp3Quality,
+                  bitDepth: s.outputBitDepth,
+                  sampleRate: s.outputSampleRate,
+                  flacCompression: s.flacCompression,
+                },
+                // Resolved here like the quality knobs, with the platform folded in:
+                // the setting can ride a synced settings folder onto a non-Mac, where
+                // the Finder header would be pure downside.
+                finderCovers: s.flacFinderCovers && process.platform === 'darwin',
+                isCancelled: () => activeConversions.isCancelled(job.id),
+              }),
             ).then(async (result) => {
               tagsAfter = await snapshotTagsInWorker(output)
               return result

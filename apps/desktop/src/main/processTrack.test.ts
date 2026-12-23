@@ -1898,6 +1898,8 @@ describe('runProcessTrack — a library track copied out of the library', () => 
       ...over,
     })
 
+  const REPLACES_PATH_ARG = 13
+
   const leftTheLibraryAlone = (deps: ProcessTrackDeps) => {
     expect(deps.removeRenamedOriginal).not.toHaveBeenCalled()
     expect(deps.librariesKeepingOriginal).not.toHaveBeenCalled()
@@ -1911,7 +1913,7 @@ describe('runProcessTrack — a library track copied out of the library', () => 
     expect(deps.findAppleMusicEntry).not.toHaveBeenCalled()
     expect(deps.allowMedia).not.toHaveBeenCalledWith('/lib/Old Song.mp3')
     const call = vi.mocked(deps.convertAudio).mock.calls[0]
-    expect(call[13]).toBeUndefined()
+    expect(call[REPLACES_PATH_ARG]).toBeUndefined()
     expect(call.at(-1)).toBe(true)
   }
 
