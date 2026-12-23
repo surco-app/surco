@@ -2842,7 +2842,8 @@
   },
   "whatsNew": {
     "title": "Neuigkeiten",
-    "ok": "Alles klar"
+    "ok": "Alles klar",
+    "support": "Surco unterstützen"
   },
   "confirm": {
     "fillNone": "Kein Dateiname passt zu einem bekannten Muster, es gibt also nichts zu füllen.",

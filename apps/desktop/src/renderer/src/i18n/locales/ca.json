@@ -2842,7 +2842,8 @@
   },
   "whatsNew": {
     "title": "Novetats",
-    "ok": "Entesos"
+    "ok": "Entesos",
+    "support": "Donar suport a Surco"
   },
   "confirm": {
     "fillNone": "Cap nom no encaixa amb un patró conegut, així que no hi ha res per omplir.",

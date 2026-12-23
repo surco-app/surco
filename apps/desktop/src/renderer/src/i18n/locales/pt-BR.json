@@ -2842,7 +2842,8 @@
   },
   "whatsNew": {
     "title": "Novidades",
-    "ok": "Entendi"
+    "ok": "Entendi",
+    "support": "Apoiar o Surco"
   },
   "confirm": {
     "fillNone": "Nenhum nome segue um padrão conhecido, então não há nada para preencher.",

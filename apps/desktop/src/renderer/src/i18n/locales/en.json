@@ -2842,7 +2842,8 @@
   },
   "whatsNew": {
     "title": "What's new",
-    "ok": "Got it"
+    "ok": "Got it",
+    "support": "Support Surco"
   },
   "confirm": {
     "fillNone": "None of the file names match a known pattern, so there is nothing to fill.",

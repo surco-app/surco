@@ -2842,7 +2842,8 @@
   },
   "whatsNew": {
     "title": "Nouveautés",
-    "ok": "Compris"
+    "ok": "Compris",
+    "support": "Soutenir Surco"
   },
   "confirm": {
     "fillNone": "Aucun nom de fichier ne correspond à un motif connu, donc il n’y a rien à remplir.",

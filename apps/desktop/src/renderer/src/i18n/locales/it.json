@@ -2842,7 +2842,8 @@
   },
   "whatsNew": {
     "title": "Novità",
-    "ok": "Ho capito"
+    "ok": "Ho capito",
+    "support": "Sostieni Surco"
   },
   "confirm": {
     "fillNone": "Nessun nome corrisponde a uno schema conosciuto, quindi non c'è niente da compilare.",
