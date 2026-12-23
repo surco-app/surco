@@ -1091,7 +1091,7 @@
     "menuOverwriteNote": "Überschreibt die Datei",
     "menuReplaceInLibrary": "In der Bibliothek ersetzen",
     "menuReplaceNote": "Entfernt die {{format}}-Datei",
-    "menuReplaceNoteSeveral": "Entfernt die {{formats}}-Dateien",
+    "menuReplaceNoteSeveral": "Entfernt die Dateien {{formats}}",
     "update": "Aktualisieren",
     "add": "Hinzufügen",
     "upToDate": "Keine Änderungen",

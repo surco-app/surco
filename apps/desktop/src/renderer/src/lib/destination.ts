@@ -100,8 +100,8 @@ export function looseFacets(
 // Where a library track converted to another format is copied, or undefined when the job is
 // no copy: Replace in library picked, the format kept, or a loose track. Main writes the copy
 // as a loose track with that destination and leaves the library alone (copyOutOfLibrary on
-// the job). A job with no destination stays the library one: a batch sends one only when it
-// was picked by hand, and its menu offers a library track none yet.
+// the job). A job with no destination stays the library one: the editor always sends one for
+// a library track, and a batch sends the one runDestination gives it.
 export function copyOutOfLibrary(
   track: Pick<TrackItem, 'inputPath' | 'programs' | 'fromAppleMusic' | 'held'>,
   format: OutputFormat,
