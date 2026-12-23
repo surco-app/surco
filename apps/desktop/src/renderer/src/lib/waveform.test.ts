@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { NormalizeConfig } from '../../../shared/types'
 import { clippedCount, drawOutline, drawWaveform, previewPeaks, skeletonPeaks } from './waveform'
 
@@ -61,8 +61,9 @@ describe('previewPeaks', () => {
     expect(previewPeaks([0, 0], cfg({ mode: 'peak' }), silent)).toBeNull()
   })
 
-  // The wave is a low-rate decode whose maximum falls short of the file's real peak. Sizing
-  // the gain from it would promise more than the conversion, which gains from the true peak.
+  // The section quotes every figure from one measured peak, truePeakDb. The wave is a
+  // low-rate decode whose maximum falls short of it, so a gain sized from the wave would
+  // disagree with the numbers beside it.
   it('sizes the peak gain from the measured peak, never from the wave', () => {
     const out = previewPeaks([0.4], cfg({ mode: 'peak', peakDb: -1 }), loud(-18.8, -5.5))
     expect(out?.gainDb).toBeCloseTo(4.5)
@@ -245,7 +246,17 @@ describe('drawWaveform limiter marks', () => {
   const RED = 'rgba(247, 118, 142, 0.95)'
   const HEIGHT = 144
 
-  function redFills(count: number, opts: Parameters<typeof drawWaveform>[2]) {
+  function spike(count: number): number[] {
+    const peaks = new Array<number>(count).fill(0.1)
+    peaks[Math.floor(count / 2)] = 1
+    return peaks
+  }
+
+  function redFills(
+    count: number,
+    opts: Parameters<typeof drawWaveform>[2],
+    peaks: number[] = spike(count),
+  ) {
     const fills: { x: number; y: number; h: number; color: string }[] = []
     const ctx = {
       fillStyle: '',
@@ -259,8 +270,6 @@ describe('drawWaveform limiter marks', () => {
       height: HEIGHT,
       getContext: () => ctx,
     } as unknown as HTMLCanvasElement
-    const peaks = new Array<number>(count).fill(0.1)
-    peaks[Math.floor(count / 2)] = 1
     drawWaveform(canvas, peaks, opts)
     return fills.filter((f) => f.color === RED)
   }
@@ -299,27 +308,58 @@ describe('drawWaveform limiter marks', () => {
       expect(edge).toBeCloseTo(limit)
     }
   })
+
+  // The length is the only thing telling a limiter that grazes a peak from one that
+  // flattens it, and the cap keeps the second from swallowing the bar.
+  it('grows the tip with the excess, up to its cap', () => {
+    const tip = (peak: number): number => {
+      const peaks = new Array<number>(400).fill(0.1)
+      peaks[200] = peak
+      return redFills(400, { limitDb: -6, limitMarks: 'tip' }, peaks)[0].h
+    }
+    const halfH = HEIGHT / 2 - 2
+    expect(tip(0.55)).toBeGreaterThan(0)
+    expect(tip(0.65)).toBeGreaterThan(tip(0.55))
+    expect(tip(1)).toBeCloseTo(halfH * 0.23)
+    expect(tip(2)).toBeCloseTo(halfH * 0.23)
+  })
 })
 
 // The original drawn as a line over the result, so both stay readable in one lane.
 describe('drawOutline', () => {
-  it('traces both edges with one point per pixel column, keeping each column maximum', () => {
+  function traced(width: number, peaks: number[]) {
     const points: [number, number][] = []
-    let strokes = 0
+    const strokes = vi.fn()
     const ctx = {
       strokeStyle: '',
       lineWidth: 0,
       beginPath: () => {},
       moveTo: (x: number, y: number) => points.push([x, y]),
       lineTo: (x: number, y: number) => points.push([x, y]),
-      stroke: () => strokes++,
+      stroke: strokes,
     }
-    const canvas = { width: 4, height: 100, getContext: () => ctx } as unknown as HTMLCanvasElement
-    drawOutline(canvas, [0.1, 1, 0.5, 0.2, 0, 0, 0.25, 0.1], 'red')
+    const canvas = { width, height: 100, getContext: () => ctx } as unknown as HTMLCanvasElement
+    drawOutline(canvas, peaks, 'red')
+    return { points, strokes, ctx }
+  }
+
+  it('traces both edges with one point per pixel column, keeping each column maximum', () => {
+    const { points, strokes, ctx } = traced(4, [0.1, 1, 0.5, 0.2, 0, 0, 0.25, 0.1])
     expect(ctx.strokeStyle).toBe('red')
     expect(ctx.lineWidth).toBe(1)
-    expect(strokes).toBe(2)
+    expect(strokes).toHaveBeenCalledTimes(2)
     expect(points.map(([, y]) => y)).toEqual([2, 26, 50, 38, 98, 74, 50, 62])
     expect(points.map(([x]) => x)).toEqual([0.5, 1.5, 2.5, 3.5, 0.5, 1.5, 2.5, 3.5])
+  })
+
+  // Zoomed past its data the result is interpolated between bucket centres; a stepped
+  // original over it would read as a difference the conversion does not make.
+  it('follows the interpolated wave when there are fewer peaks than pixels', () => {
+    const { points } = traced(8, [0.2, 1])
+    const tops = points.slice(0, 8).map(([, y]) => (50 - y) / 48)
+    const wave = [0.2, 0.2, 0.3, 0.5, 0.7, 0.9, 1, 1]
+    tops.forEach((amp, x) => {
+      expect(amp).toBeCloseTo(wave[x])
+    })
   })
 })

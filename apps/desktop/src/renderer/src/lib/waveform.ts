@@ -1,4 +1,5 @@
 import type { NormalizeConfig } from '../../../shared/types'
+import { clampLoudnessTargets } from './quality'
 
 // Tokyo Night's dark red, for a caller that hands no clipColor of its own.
 const CLIP_COLOR = 'rgba(247, 118, 142, 0.95)'
@@ -41,8 +42,8 @@ export function clippedCount(peaks: number[], clipDb: number): number {
 // The normalization preview: the envelope after the mode's linear gain, plus the dB
 // line its limiter would hold (drawWaveform's limitDb clamps and marks the bars that
 // hit it). The gain comes from the loudness measurements in both modes, never from the
-// wave: its low-rate decode tops out under the file's real peak. Null when there is
-// nothing honest to predict.
+// wave: the section quotes every figure from one measured peak, and the wave's low-rate
+// decode tops out under it. Null when there is nothing honest to predict.
 export function previewPeaks(
   peaks: number[],
   cfg: NormalizeConfig,
@@ -61,14 +62,27 @@ export function previewPeaks(
   if (cfg.mode === 'loudness') {
     const integratedLufs = measured?.integratedLufs
     if (integratedLufs == null || !Number.isFinite(integratedLufs)) return null
-    // The same clamps as predictNormalized, so a target typed out of range previews
-    // what the conversion will actually do.
-    const gainDb = Math.min(-5, Math.max(-70, cfg.targetLufs)) - integratedLufs
+    const { targetLufs, ceilingDb } = clampLoudnessTargets(cfg)
+    const gainDb = targetLufs - integratedLufs
     const gain = 10 ** (gainDb / 20)
-    const limitDb = Math.min(0, Math.max(-9, cfg.truePeakDb))
-    return { peaks: peaks.map((p) => p * gain), limitDb, gainDb }
+    return { peaks: peaks.map((p) => p * gain), limitDb: ceilingDb, gainDb }
   }
   return null
+}
+
+// Where a pixel falls between two bucket centres, for a strip with fewer buckets than
+// pixels: the bucket nearest to it, and the value of any per-bucket array right there.
+function betweenBuckets(
+  pos: number,
+  count: number,
+): { nearest: number; of: (values: number[]) => number } {
+  const i0 = Math.max(0, Math.min(count - 1, Math.floor(pos)))
+  const i1 = Math.min(count - 1, i0 + 1)
+  const t = Math.min(1, Math.max(0, pos - i0))
+  return {
+    nearest: t < 0.5 ? i0 : i1,
+    of: (values) => values[i0] * (1 - t) + values[i1] * t,
+  }
 }
 
 // Draws the mirrored peak-bar strip onto the canvas's own raster (scaled by CSS to
@@ -130,8 +144,8 @@ export function drawWaveform(
   if (span <= 0) return
   const barW = w / span
   const halfH = laneH / 2 - 2
-  // Clip marks paint as full-height vertical lines struck over the wave, not as a
-  // recoloured bar: a red bar barely taller than its blue neighbours hides in a
+  // By default ('line') clip marks paint as full-height vertical lines struck over the
+  // wave, not as a recoloured bar: a red bar barely taller than its blue neighbours hides in a
   // hot passage, while a line crossing the whole lane reads from across the room —
   // Audacity's red cursor lines. Collected during the wave pass, drawn on top after.
   const clips: ClipMark[] = []
@@ -149,22 +163,18 @@ export function drawWaveform(
   // Upsampling (fewer buckets than pixels — a deep zoom outrunning its data):
   // one rectangle per bucket reads as a wall of fat blocks, so draw per-pixel
   // columns linearly interpolated between bucket centres instead — a soft
-  // envelope the eye reads as "coarse", not broken. Clip marks follow the
-  // nearest bucket.
+  // envelope the eye reads as "coarse", not broken.
   if (barW > 2) {
     for (let x = 0; x < w; x++) {
       const pos = from + ((x + 0.5) / w) * span - 0.5
-      const i0 = Math.max(0, Math.min(peaks.length - 1, Math.floor(pos)))
-      const i1 = Math.min(peaks.length - 1, i0 + 1)
-      const t = Math.min(1, Math.max(0, pos - i0))
-      const raw = peaks[i0] * (1 - t) + peaks[i1] * t
-      const nearest = t < 0.5 ? i0 : i1
+      const at = betweenBuckets(pos, peaks.length)
+      const raw = at.of(peaks)
       const amp = limitLin !== null ? Math.min(raw, limitLin) : raw
       const bar = Math.max(amp * halfH, 0.5)
       ctx.fillStyle = baseColor
       ctx.fillRect(x, mid - bar, 1, bar * 2)
       if (rms) {
-        const core = Math.min(rms[i0] * (1 - t) + rms[i1] * t, amp) * halfH
+        const core = Math.min(at.of(rms), amp) * halfH
         if (core > 0.5) {
           ctx.fillStyle = coreColor
           ctx.fillRect(x, mid - core, 1, core * 2)
@@ -172,7 +182,7 @@ export function drawWaveform(
       }
       // A tip belongs to a clamped column, and between two buckets only this one knows
       // whether it was; the full-height strike keeps following the nearest bucket.
-      if (tips ? opts.marks !== false && amp < raw : isOver(nearest)) mark(x, amp, raw)
+      if (tips ? opts.marks !== false && amp < raw : isOver(at.nearest)) mark(x, amp, raw)
     }
     strikeClips(ctx, clips, mid, halfH, 1, clipColor, tips)
     return
@@ -272,6 +282,8 @@ function strikeClips(
       continue
     }
     const bar = amp * halfH
+    // The approved mockup's tip, 2 px plus 0.6 of the excess up to 12 px on its 52 px
+    // half-height, kept as fractions of the lane so it scales with the raster.
     const tip = Math.min(bar, halfH * Math.min(0.23, 0.04 + over * 0.6))
     ctx.fillRect(x, mid - bar, lineW, tip)
     ctx.fillRect(x, mid + bar - tip, lineW, tip)
@@ -279,8 +291,9 @@ function strikeClips(
 }
 
 // The envelope as a 1 px line along both edges, so one wave can be read over another
-// without covering it. Same geometry as drawWaveform, one point per pixel column taking
-// the column's max. It never clears: it is drawn on top.
+// without covering it. Same geometry as drawWaveform, one point per pixel column: the
+// column's max, or with fewer peaks than pixels the same interpolation, so it stays on
+// the wave under it when zoomed in. It never clears: it is drawn on top.
 export function drawOutline(canvas: HTMLCanvasElement, peaks: number[], color: string): void {
   const ctx = canvas.getContext('2d')
   if (!ctx || peaks.length === 0) return
@@ -288,8 +301,12 @@ export function drawOutline(canvas: HTMLCanvasElement, peaks: number[], color: s
   const mid = canvas.height / 2
   const halfH = mid - 2
   const columns = Array.from({ length: w }, (_, x) => {
+    if (peaks.length < w) {
+      const pos = ((x + 0.5) / w) * peaks.length - 0.5
+      return betweenBuckets(pos, peaks.length).of(peaks)
+    }
     const first = Math.floor((x * peaks.length) / w)
-    const last = Math.max(first + 1, Math.floor(((x + 1) * peaks.length) / w))
+    const last = Math.floor(((x + 1) * peaks.length) / w)
     let max = 0
     for (let i = first; i < last; i++) if (peaks[i] > max) max = peaks[i]
     return max

@@ -219,6 +219,18 @@ export function headroomDb(measured: { truePeakDb: number | null }): number | nu
   return peak === null || !Number.isFinite(peak) ? null : SUGGESTED_PEAK_DB - peak
 }
 
+// The same clamps ffmpeg enforces (loudnorm rejects I outside [-70,-5], TP outside [-9,0]),
+// so a target typed out of range shows what the conversion will actually do.
+export function clampLoudnessTargets(cfg: NormalizeConfig): {
+  targetLufs: number
+  ceilingDb: number
+} {
+  return {
+    targetLufs: Math.min(-5, Math.max(-70, cfg.targetLufs)),
+    ceilingDb: Math.min(0, Math.max(-9, cfg.truePeakDb)),
+  }
+}
+
 // Where the track lands after normalization, without converting it. A user was
 // re-converting the same FLAC over and over just to read the resulting numbers: both
 // modes apply a CONSTANT gain, so the outcome is arithmetic on figures the analysis
@@ -259,10 +271,7 @@ export function predictNormalized(
     return { lufs: lufs + gain, truePeakDb: cfg.peakDb, limited: false, gainDb: gain }
   }
 
-  // Same clamps ffmpeg enforces (loudnorm rejects I outside [-70,-5], TP outside [-9,0]),
-  // so a target typed out of range predicts what the conversion will actually do.
-  const target = Math.min(-5, Math.max(-70, cfg.targetLufs))
-  const ceiling = Math.min(0, Math.max(-9, cfg.truePeakDb))
+  const { targetLufs: target, ceilingDb: ceiling } = clampLoudnessTargets(cfg)
   const gain = target - lufs
   const linearPeak = peak + gain
   // reachesTargetLinearly, restated: when the gained peak would clear the ceiling, the
