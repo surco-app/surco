@@ -22,6 +22,8 @@ interface DoneMenuProps {
   incompleteReason?: string
   destination: Destination
   destinations: readonly Destination[]
+  // The source file's short format name, which Replace in library says it removes.
+  sourceFormat?: string
   revealPath?: string | null
   music?: { label: string; busy: boolean; onAdd: () => void }
   onProcess: (format: FormatSetting) => void
@@ -47,6 +49,7 @@ export function DoneMenu({
   incompleteReason,
   destination,
   destinations,
+  sourceFormat,
   revealPath,
   music,
   onProcess,
@@ -67,6 +70,7 @@ export function DoneMenu({
     tagsOnly,
     stale: false,
     done: false,
+    replacesLibrary: destination === 'library' && destinations.includes('library'),
   })
 
   function run(action: () => void): void {
@@ -161,7 +165,19 @@ export function DoneMenu({
                     d === destination ? 'font-medium text-[var(--color-accent)]' : ''
                   }`}
                 >
-                  {tr(`settings.destinations.${d}`)}
+                  {d === 'library' ? (
+                    <span className="flex flex-col">
+                      {tr('editor.menuReplaceInLibrary')}
+                      <span
+                        data-testid="process-destination-library-note"
+                        className="text-label font-normal text-warn"
+                      >
+                        {tr('editor.menuReplaceNote', { format: sourceFormat })}
+                      </span>
+                    </span>
+                  ) : (
+                    tr(`settings.destinations.${d}`)
+                  )}
                 </button>
               ))}
             </fieldset>

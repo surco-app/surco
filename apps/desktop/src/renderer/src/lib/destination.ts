@@ -33,6 +33,12 @@ export const DESTINATIONS: SettingsDestination[] = ['folder', 'appleMusic', 'bes
 // would add the same song a second time, and Edit the original is what Replace does.
 export const LIBRARY_DESTINATIONS: readonly Destination[] = ['beside', 'folder', 'library']
 
+// Whether the button offers a pick for this track: a library track its own picks, a loose one
+// any but Replace in library. A pick remembered or made before main answered may be neither.
+export function offersDestination(d: Destination, libraryRow: boolean): boolean {
+  return libraryRow ? LIBRARY_DESTINATIONS.includes(d) : d !== 'library'
+}
+
 // Maps the radio choice onto the stored booleans: Apple Music keeps its own imported
 // copy, so choosing it drops the output-folder one. Beside-original writes its copy next
 // to the source and does not add it to Apple Music. Overwrite rewrites the source

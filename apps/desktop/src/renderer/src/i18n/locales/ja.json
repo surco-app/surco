@@ -1088,6 +1088,8 @@
     "formatToggle": "フォーマット、{{format}}",
     "menuDestination": "保存先",
     "menuOverwriteNote": "ファイルを上書きします",
+    "menuReplaceInLibrary": "ライブラリで置き換え",
+    "menuReplaceNote": "{{format}} を削除します",
     "update": "更新",
     "add": "追加",
     "upToDate": "変更なし",

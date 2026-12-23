@@ -1088,6 +1088,8 @@
     "formatToggle": "Formato, {{format}}",
     "menuDestination": "Destino",
     "menuOverwriteNote": "Sobrescribe el archivo",
+    "menuReplaceInLibrary": "Sustituir en la biblioteca",
+    "menuReplaceNote": "Elimina el {{format}}",
     "update": "Actualizar",
     "add": "Añadir",
     "upToDate": "Sin cambios",

@@ -11150,6 +11150,144 @@ describe('Editor two buttons', () => {
     expect(screen.getByTestId('show-file')).toBeInTheDocument()
   })
 
+  // The DJ picked MP3 on an AIFF rekordbox uses to send it on, and Convert retired the AIFF
+  // (23/12). Another format offers a destination again: a copy next to the original unless the
+  // DJ picks Replace in library, whose note names the file it removes.
+  describe('converted to another format', () => {
+    const rb = () =>
+      edited({ id: 'a', inputPath: '/m/a.aiff', fileName: 'a.aiff', programs: ['rekordbox'] })
+    const pickMp3 = () => {
+      fireEvent.click(screen.getByTestId('process-format-toggle'))
+      fireEvent.click(screen.getByTestId('process-format-mp3'))
+      fireEvent.click(screen.getByTestId('process-format-toggle'))
+    }
+
+    it('offers the copy next to the original, checked, the output folder and Replace in library', () => {
+      renderEditor(rb(), 'aiff', { addToAppleMusic: true, outputDir: '/out' })
+      fireEvent.click(screen.getByTestId('process-format-toggle'))
+      expect(screen.queryByTestId('process-destination-beside')).toBeNull()
+      fireEvent.click(screen.getByTestId('process-format-mp3'))
+      fireEvent.click(screen.getByTestId('process-format-toggle'))
+      expect(screen.getByTestId('process-destination-beside')).toHaveAttribute(
+        'aria-checked',
+        'true',
+      )
+      expect(screen.getByTestId('process-destination-folder')).toHaveAttribute(
+        'aria-checked',
+        'false',
+      )
+      expect(screen.getByTestId('process-destination-library-note')).toHaveTextContent(
+        /^Removes the AIFF$/,
+      )
+      expect(screen.queryByTestId('process-destination-appleMusic')).toBeNull()
+      expect(screen.queryByTestId('process-destination-overwrite')).toBeNull()
+      expect(screen.getByTestId('export-collection')).toBeInTheDocument()
+      expect(screen.getByTestId('process-btn')).toHaveTextContent(/^Convert$/)
+    })
+
+    // The note names the file by its extension: an .m4a is an M4A whether it holds ALAC or AAC.
+    it('names an m4a the M4A it removes', () => {
+      renderEditor(
+        edited({ id: 'a', inputPath: '/m/a.m4a', fileName: 'a.m4a', programs: ['rekordbox'] }),
+        'aiff',
+      )
+      pickMp3()
+      expect(screen.getByTestId('process-destination-library-note')).toHaveTextContent(
+        /^Removes the M4A$/,
+      )
+    })
+
+    // What the editor reports is what App converts with, so Settings' own destination (Apple
+    // Music here, the output folder there) must not reach the copy unless the DJ picks it.
+    it('reports Next to the original as the destination, whatever Settings say', () => {
+      for (const settings of [
+        { addToAppleMusic: true },
+        { addToAppleMusic: false, outputDir: '/out' },
+        { overwriteOriginal: true },
+      ]) {
+        const { onDestinationChange } = renderEditor(rb(), 'aiff', settings)
+        expect(onDestinationChange).toHaveBeenLastCalledWith('beside')
+        cleanup()
+      }
+    })
+
+    it('says Replace once Replace in library is picked, and reports the pick', () => {
+      const { onDestinationChange } = renderEditor(rb(), 'aiff')
+      pickMp3()
+      fireEvent.click(screen.getByTestId('process-destination-library'))
+      expect(onDestinationChange).toHaveBeenLastCalledWith('library', true)
+      expect(screen.getByTestId('process-btn')).toHaveTextContent(/^Replace$/)
+    })
+
+    it('hides the destination again back in the track format', () => {
+      renderEditor(rb(), 'aiff')
+      pickMp3()
+      fireEvent.click(screen.getByTestId('process-format-aiff'))
+      fireEvent.click(screen.getByTestId('process-format-toggle'))
+      expect(screen.queryByTestId('process-destination-beside')).toBeNull()
+      expect(screen.queryByTestId('process-destination-library')).toBeNull()
+      expect(screen.getByTestId('process-btn')).toHaveTextContent(/^Update$/)
+    })
+
+    // The pick is the track's, like its format: opened again, it starts from the copy.
+    it('starts again from Next to the original when the track is loaded again', () => {
+      const { onDestinationChange, remount } = renderEditor(rb(), 'aiff')
+      pickMp3()
+      fireEvent.click(screen.getByTestId('process-destination-library'))
+      remount()
+      expect(onDestinationChange).toHaveBeenLastCalledWith('beside')
+      pickMp3()
+      expect(screen.getByTestId('process-destination-beside')).toHaveAttribute(
+        'aria-checked',
+        'true',
+      )
+    })
+
+    // A pick remembered from before (Edit the original while the row was loose) is no choice
+    // the library button offers: the track starts from the copy instead.
+    it('starts from Next to the original over a remembered pick the library button lacks', () => {
+      const { onDestinationChange } = renderEditor(rb(), 'aiff', {
+        rememberedPick: { destination: 'overwrite' },
+      })
+      expect(onDestinationChange).toHaveBeenLastCalledWith('beside')
+      cleanup()
+      const loose = renderEditor(
+        edited({ id: 'a', inputPath: '/m/a.aiff', fileName: 'a.aiff' }),
+        'aiff',
+        { addToAppleMusic: false, outputDir: '/out', rememberedPick: { destination: 'library' } },
+      )
+      expect(loose.onDestinationChange).toHaveBeenLastCalledWith('folder')
+    })
+
+    // The format picked by hand stays when main answers, but the destination it had was the
+    // loose button's: the library button starts from its own copy.
+    it('moves to Next to the original when main answers after a format was picked', () => {
+      const { onDestinationChange, rerenderItem } = renderEditor(
+        edited({ id: 'a', inputPath: '/m/a.aiff', fileName: 'a.aiff' }),
+        'aiff',
+        { addToAppleMusic: false, outputDir: '/out' },
+      )
+      fireEvent.click(screen.getByTestId('process-format-toggle'))
+      fireEvent.click(screen.getByTestId('process-format-mp3'))
+      rerenderItem(edited({ id: 'a', inputPath: '/m/a.aiff', fileName: 'a.aiff', held: 'listed' }))
+      expect(onDestinationChange).toHaveBeenLastCalledWith('beside')
+      expect(screen.getByTestId('process-format-current')).toHaveTextContent('MP3')
+    })
+
+    // Main answered after the editor opened: the copy is the default from then on, not the
+    // Settings destination the loose button was seeded with.
+    it('moves to Next to the original when main answers that a library uses the file', () => {
+      const { onDestinationChange, rerenderItem } = renderEditor(
+        edited({ id: 'a', inputPath: '/m/a.aiff', fileName: 'a.aiff' }),
+        'aiff',
+        { addToAppleMusic: false, outputDir: '/out' },
+      )
+      expect(onDestinationChange).toHaveBeenLastCalledWith('folder')
+      rerenderItem(edited({ id: 'a', inputPath: '/m/a.aiff', fileName: 'a.aiff', held: 'listed' }))
+      expect(onDestinationChange).toHaveBeenLastCalledWith('beside')
+    })
+  })
+
   // Main read on disk that a library uses the loose file: it is a library track like one a
   // program listed.
   it('gives a loose row main found a library using the same button', () => {

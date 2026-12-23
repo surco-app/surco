@@ -17,6 +17,7 @@ export function FormatDestinationMenu({
   exportedFormat,
   destination,
   destinations,
+  sourceFormat,
   onPickFormat,
   onPickDestination,
   clearAfter = false,
@@ -37,6 +38,7 @@ export function FormatDestinationMenu({
   exportedFormat: OutputFormat | null | undefined
   destination: Destination
   destinations: readonly Destination[]
+  sourceFormat?: string
   onPickFormat: (format: FormatSetting) => void
   onPickDestination: (destination: Destination) => void
   clearAfter?: boolean
@@ -51,7 +53,7 @@ export function FormatDestinationMenu({
     replaceable: boolean
     onPick: (action: LibraryCopyAction | undefined) => void
   }
-  // A library track's menu: it has no destination, and these take the destination's place.
+  // A library track's menu: what it can do besides converting, after its destination.
   libraryActions?: { revealPath?: string; onExportCollection: () => void; onDone: () => void }
 }): React.JSX.Element {
   const { t: tr } = useTranslation()
@@ -147,38 +149,6 @@ export function FormatDestinationMenu({
           ))}
         </fieldset>
       )}
-      {libraryActions && (
-        <div className="mt-1 border-t border-[var(--color-line)] pt-1">
-          <button
-            type="button"
-            data-testid="export-collection"
-            role="menuitem"
-            onClick={() => {
-              libraryActions.onDone()
-              libraryActions.onExportCollection()
-            }}
-            className={`${SPLIT_ITEM} justify-start gap-2 whitespace-nowrap`}
-          >
-            <Disc3 className="h-3.5 w-3.5 shrink-0 text-fg-dim" aria-hidden="true" />
-            {tr('editor.exportCollection')}
-          </button>
-          {revealPath && (
-            <button
-              type="button"
-              data-testid="show-file"
-              role="menuitem"
-              onClick={() => {
-                libraryActions.onDone()
-                window.api.reveal(revealPath)
-              }}
-              className={`${SPLIT_ITEM} justify-start gap-2`}
-            >
-              <FolderOpen className="h-3.5 w-3.5 shrink-0 text-fg-dim" aria-hidden="true" />
-              {tr('editor.showFile')}
-            </button>
-          )}
-        </div>
-      )}
       {destinations.length > 0 && (
         <fieldset aria-labelledby={destinationHeadingId} className="min-w-0">
           <p
@@ -210,12 +180,54 @@ export function FormatDestinationMenu({
                     {tr('editor.menuOverwriteNote')}
                   </span>
                 </span>
+              ) : d === 'library' ? (
+                <span className="flex flex-col">
+                  {tr('editor.menuReplaceInLibrary')}
+                  <span
+                    data-testid="process-destination-library-note"
+                    className="text-label font-normal text-warn"
+                  >
+                    {tr('editor.menuReplaceNote', { format: sourceFormat })}
+                  </span>
+                </span>
               ) : (
                 tr(`settings.destinations.${d}`)
               )}
             </button>
           ))}
         </fieldset>
+      )}
+      {libraryActions && (
+        <div className="mt-1 border-t border-[var(--color-line)] pt-1">
+          <button
+            type="button"
+            data-testid="export-collection"
+            role="menuitem"
+            onClick={() => {
+              libraryActions.onDone()
+              libraryActions.onExportCollection()
+            }}
+            className={`${SPLIT_ITEM} justify-start gap-2 whitespace-nowrap`}
+          >
+            <Disc3 className="h-3.5 w-3.5 shrink-0 text-fg-dim" aria-hidden="true" />
+            {tr('editor.exportCollection')}
+          </button>
+          {revealPath && (
+            <button
+              type="button"
+              data-testid="show-file"
+              role="menuitem"
+              onClick={() => {
+                libraryActions.onDone()
+                window.api.reveal(revealPath)
+              }}
+              className={`${SPLIT_ITEM} justify-start gap-2`}
+            >
+              <FolderOpen className="h-3.5 w-3.5 shrink-0 text-fg-dim" aria-hidden="true" />
+              {tr('editor.showFile')}
+            </button>
+          )}
+        </div>
       )}
       {/* Last and set apart: it is no choice of format or place but what happens to the
           list once the batch ends, and it stays open so the mark shows what was switched. */}

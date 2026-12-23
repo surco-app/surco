@@ -1088,6 +1088,8 @@
     "formatToggle": "Format, {{format}}",
     "menuDestination": "Destinació",
     "menuOverwriteNote": "Sobreescriu el fitxer",
+    "menuReplaceInLibrary": "Substituir a la biblioteca",
+    "menuReplaceNote": "Elimina el fitxer {{format}}",
     "update": "Actualitzar",
     "add": "Afegir",
     "upToDate": "Sense canvis",

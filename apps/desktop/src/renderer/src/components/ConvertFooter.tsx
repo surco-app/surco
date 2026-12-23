@@ -24,7 +24,7 @@ import { type CleanupOffer, cleanupCount } from '../hooks/useConfirmFlows'
 import type { StaleLibraryCopy } from '../lib/appleMusicLibrary'
 import type { Destination } from '../lib/destination'
 import { openFeedback } from '../lib/feedback'
-import type { LibraryCopyOffer } from '../lib/libraryCopy'
+import { keptFormatOf, type LibraryCopyOffer } from '../lib/libraryCopy'
 import { formatUpTo } from '../lib/numberFormat'
 import { isMacOS } from '../lib/platform'
 import { gradedExt, isLosslessContainer, isLossyContainer } from '../lib/quality'
@@ -108,7 +108,8 @@ interface ConvertFooterProps {
   // offers, pre-filtered by the editor (platform, configured overwrite).
   destination: Destination
   destinations: readonly Destination[]
-  // The track, or every track selected, is one a library uses: the button has no destination.
+  // The track, or every track selected, is one a library uses: the button wears the library
+  // menu, with only the destinations the editor offers it.
   library?: boolean
   // Every track is a library one Music does not list, which nothing here adds to Music.
   neverToMusic?: boolean
@@ -377,6 +378,9 @@ export function ConvertFooter({
   const aacSource = !isMulti && gradedExt(item.inputPath, spectrum?.codec) === 'aac'
   const formatName = (f: OutputFormat | null): string =>
     f === 'alac' && aacSource ? 'M4A' : (f ?? '').toUpperCase()
+  // The file Replace in library removes, named by its extension: an .m4a is an M4A, ALAC or not.
+  const sourceKept = keptFormatOf(item.inputPath)
+  const sourceFormat = sourceKept === 'alac' ? 'M4A' : sourceKept?.toUpperCase()
   const lossyToLossless =
     !isMulti &&
     isLosslessContainer(format) &&
@@ -760,7 +764,8 @@ export function ConvertFooter({
                   incomplete={incomplete}
                   incompleteReason={incompleteReason}
                   destination={destination}
-                  destinations={library ? [] : destinations}
+                  destinations={destinations}
+                  sourceFormat={sourceFormat}
                   revealPath={addedToMusic ? null : revealPath}
                   music={
                     musicOffered && !musicPrimary && onAddToAppleMusic
@@ -839,6 +844,7 @@ export function ConvertFooter({
               destination={destination}
               destinations={destinations}
               library={library}
+              sourceFormat={sourceFormat}
               revealPath={isMulti ? undefined : item.inputPath}
               onExportCollection={onExportCollection}
               label={batchLabel}
