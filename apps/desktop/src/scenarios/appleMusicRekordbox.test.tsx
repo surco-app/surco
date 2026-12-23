@@ -72,7 +72,10 @@ describe.skipIf(process.platform !== 'darwin')(
         comment: 'Peak time',
         genre: '',
       })
-      recognised = (await surco.convertInEditor('Show Me Love.mp3')).replaces
+      // Music and rekordbox list the MP3, and in another format a library track is copied
+      // unless Replace in library is picked: the flow here is that Replace, both following.
+      surco.patchTrack('Show Me Love.mp3', { held: 'listed' })
+      recognised = (await surco.convertInEditor('Show Me Love.mp3', 'convert', 'library')).replaces
       row = rekordboxRow(db, '900001')
     }, 120_000)
 
