@@ -4389,6 +4389,47 @@ describe('useTrackProcessing retryVerification', () => {
     })
   })
 
+  // The retry runs the job again as the run sent it: a Replace in library picked for the run
+  // that failed came back as a copy next to the original, the master never replaced.
+  it('runs a library track replaced by the run again as a Replace, not as a copy', async () => {
+    const processTrack = vi
+      .fn<Api['processTrack']>()
+      .mockResolvedValue({ outputPath: '/m/a.mp3', inPlace: false })
+    setApi({
+      processTrack,
+      retryVerification: vi.fn<Api['retryVerification']>().mockResolvedValue('rerun-job'),
+    })
+    const tracks = [
+      track({
+        id: 'a',
+        inputPath: '/m/a.aiff',
+        fileName: 'a.aiff',
+        programs: ['rekordbox'],
+        format: 'mp3',
+      }),
+    ]
+    const hook = renderHook(
+      () =>
+        useTrackProcessing({
+          tracks,
+          settings: null,
+          updateTrack: vi.fn(),
+          rememberedPick: () => undefined,
+        }),
+      { wrapper: withClient() },
+    )
+    await act(async () => {
+      await hook.result.current.processAll(tracks, 'mp3', undefined, 'library')
+    })
+    await act(async () => {
+      await hook.result.current.retryVerification('a')
+    })
+    expect(processTrack).toHaveBeenCalledTimes(2)
+    const retried = processTrack.mock.calls[1][0]
+    expect(retried).toMatchObject({ library: true, format: 'mp3' })
+    expect(retried.copyOutOfLibrary).toBeUndefined()
+  })
+
   it('asks to close the programs a retry writes to before main hands them the repoint again', async () => {
     const calls: string[] = []
     const askToApply = vi.fn().mockImplementation(async () => {

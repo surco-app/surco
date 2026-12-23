@@ -245,6 +245,9 @@ export function useTrackProcessing({
   // Set by cancelBatch to break the convert-all loop between tracks.
   const cancelBatchRef = useRef(false)
   const tagsOnlyRuns = useRef(new Set<string>())
+  // The destination each track's last job ran under, the batch's or the editor's, so a retry
+  // runs that job again: the pick remembered per track is only the editor's hand pick.
+  const ranDestinations = useRef(new Map<string, Destination | undefined>())
   // The ids the current run started with — cancelBatch also asks main to kill any
   // of these whose encode is already in flight, since the flag above only stops
   // ones not yet started (see main/activeConversions.ts).
@@ -578,6 +581,7 @@ export function useTrackProcessing({
       const withCover = await withMusicCover(track, updateTrack)
       const replacesPath = track.replaceDone ? undefined : track.replacesPath
       const reviewAgainst = replacesPath ? undefined : await formerCopyOf(track)
+      ranDestinations.current.set(id, destinationOverride)
       let moved = false
       try {
         const result = await convertTouchingMusic(
@@ -1179,7 +1183,9 @@ export function useTrackProcessing({
     const pick = rememberedPick?.(id)
     // The editor's library button copies next to the original unless another pick was made
     // by hand, and only a hand pick is remembered: a retry with none must not retire the master.
-    const destination = pick?.destination ?? (track && isLibraryRow(track) ? 'beside' : undefined)
+    const destination = ranDestinations.current.has(id)
+      ? ranDestinations.current.get(id)
+      : (pick?.destination ?? (track && isLibraryRow(track) ? 'beside' : undefined))
     await processOne(id, pick?.format ?? track?.format, undefined, undefined, destination)
   })
 
