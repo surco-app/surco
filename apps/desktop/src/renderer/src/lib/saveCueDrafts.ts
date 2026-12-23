@@ -6,6 +6,7 @@ import type { SaveCuesRequest } from '../../../shared/types'
 import { trackCuesQuery } from '../hooks/useTrackCues'
 import { askToApply } from './appliesLater'
 import { askTraktorCanSave } from './askTraktorCanSave'
+import { savingOverAutoSavedGrid } from './autoSavedGrid'
 import { forgetStaleDrafts } from './cueDrafts'
 import { cueProgramOf, programsOfSave, storedBy } from './cuePrograms'
 import {
@@ -115,7 +116,10 @@ export async function saveCueDrafts(
   // A new save starts over, as one from the editor does.
   for (const r of reqs) keepQueueRefused(r.contentId, false)
   const saved = await askToApply(programs)
-    .then(() => window.api.cues.save(reqs, restores))
+    .then(() => {
+      savingOverAutoSavedGrid(reqs.map((r) => r.contentId))
+      return window.api.cues.save(reqs, restores)
+    })
     .then(
       (result) => {
         skipped = new Set(result.skipped)

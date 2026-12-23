@@ -7,7 +7,7 @@ import type { Api } from '../../../preload/api'
 import { startDraft } from '../../../shared/cueDraft'
 import { type CueFlow, MY_FLOW, ONE_AT_32 } from '../../../shared/cueFlows'
 import { checkOfAudit } from '../../../shared/gridAudit'
-import type { GridFit } from '../../../shared/gridEdit'
+import { type GridFit, gridBeats } from '../../../shared/gridEdit'
 import type { GridReviewEntry } from '../../../shared/gridReview'
 import type { QueuedCues, RekordboxQueueApplied, TrackCues } from '../../../shared/types'
 import '../i18n'
@@ -25,6 +25,7 @@ import {
 } from '../lib/cueSession'
 import { judgeAuto } from '../lib/gridAdjust'
 import { GRID_BEFORE_HOLD_MS } from '../lib/gridBeforeShown'
+import { saveAllCueDrafts } from '../lib/saveCueDrafts'
 import { SettingsProvider } from '../lib/settingsContext'
 import { installApi } from '../test/api'
 import { saveAllItem } from '../test/cueSaveAll'
@@ -2476,5 +2477,87 @@ describe('Cuadrar saving its fit as the app saves it', () => {
     await new Promise((r) => setTimeout(r, 80))
     grids.stop()
     expect(grids.seen).toEqual(['fitted', 'read'])
+  })
+})
+
+describe('undoing what the DJ did after Cuadrar saved', () => {
+  const squared = async (view: ReturnType<typeof savingLikeTheApp>) => {
+    await ready()
+    await waitFor(() => expect(fitButton()).toHaveAttribute('data-needs-fix', 'true'))
+    fireEvent.click(fitButton())
+    await waitFor(() => expect(view.written()).toBe(1))
+    await waitFor(() => expect(screen.getByTestId('cues-step-back')).toBeEnabled())
+    await new Promise((r) => setTimeout(r, 60))
+    fireEvent.click(screen.getByTestId('section-maximize'))
+    await waitFor(() => expect(toldBy('cues-grid-auto')).toBe('adjusted'))
+  }
+  const press = (key: string, mods: Record<string, boolean>) => {
+    const editor = document.activeElement ?? screen.getByTestId('cues-editor')
+    fireEvent.keyDown(editor, { key, ...mods })
+    fireEvent.keyUp(editor, { key, ...mods })
+  }
+  const nudge = () => press('ArrowRight', { altKey: true })
+  const undoKey = () => press('z', { metaKey: true })
+  const settled = () => act(() => new Promise((r) => setTimeout(r, 80)))
+  // From the DJ's own save on, the track reads as that save wrote it, so it counts as taken.
+  const holdsWhatTheDjSaved = (view: ReturnType<typeof savingLikeTheApp>) => {
+    const reads = window.api.cues.trackCues
+    window.api.cues.trackCues = vi.fn<Api['cues']['trackCues']>(async (id) => {
+      const read = await reads(id)
+      const req = view.save.mock.calls[1]?.[0][0]
+      if (!read || !req?.grid || view.written() < 2) return read
+      return {
+        ...read,
+        grid: gridBeats(req.grid, read.durationMs),
+        cues: req.wanted.map((w, i) => ({
+          id: w.id ?? `c${i}`,
+          ms: w.ms,
+          kind: w.kind,
+          color: w.color,
+        })),
+        fingerprint: 'f2',
+        gridFingerprint: 'g2',
+      }
+    })
+  }
+
+  // Saved by the DJ since, the track holds his work: Cuadrar's way back would write over it.
+  it('leaves nothing of Cuadrar to undo once the DJ saved the track himself', async () => {
+    const view = savingLikeTheApp()
+    holdsWhatTheDjSaved(view)
+    await squared(view)
+    nudge()
+    await waitFor(() => expect(screen.getByTestId('cues-unsaved')).toBeInTheDocument())
+    fireEvent.click(screen.getByTestId('cues-save'))
+    await waitFor(() => expect(view.written()).toBe(2))
+    await settled()
+    expect(screen.getByTestId('cues-step-back')).toBeDisabled()
+    undoKey()
+    await settled()
+    expect(view.save).toHaveBeenCalledTimes(2)
+  })
+
+  it('leaves nothing of Cuadrar to undo once the quit dialog saved the track', async () => {
+    const view = savingLikeTheApp()
+    await squared(view)
+    nudge()
+    await waitFor(() => expect(screen.getByTestId('cues-unsaved')).toBeInTheDocument())
+    await act(() =>
+      saveAllCueDrafts(view.client, {
+        cueFlows: KEPT,
+        cueLettersByTime: false,
+        cueFlowToRekordbox: false,
+        cueFlowToTraktor: false,
+        cueFlowToEngine: false,
+        cueFlowToSerato: false,
+        cueFlowToVirtualdj: false,
+      }),
+    )
+    await waitFor(() => expect(view.written()).toBe(2))
+    await settled()
+    expect(screen.getByTestId('cues-step-back')).toBeDisabled()
+    undoKey()
+    await settled()
+    expect(view.save).toHaveBeenCalledTimes(2)
   })
 })

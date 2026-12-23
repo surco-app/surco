@@ -5,6 +5,7 @@ import { editableGridOf } from '../../../shared/gridEdit'
 import { type GridLeft, readsAsLeft } from '../../../shared/gridReview'
 import type { TrackCueRow } from '../../../shared/types'
 import { queuedCuesQuery, trackCuesQuery } from '../hooks/useTrackCues'
+import { savingOverAutoSavedGrid } from './autoSavedGrid'
 import { cueDraftKey, forgetDrafts, type GridBefore, keepDraft, keptDrafts } from './cueSession'
 import type { TwinSettings } from './cueTwins'
 import { saveCueDrafts } from './saveCueDrafts'
@@ -123,6 +124,7 @@ async function draftWaysBack(
       if (queuedAsLeft(queued, left)) {
         // Still waiting for the program to close: taking the save out of the queue is the undo.
         await window.api.cues.undo(contentId)
+        savingOverAutoSavedGrid([contentId])
         back.push(contentId)
       } else skipped.push(contentId)
       continue

@@ -121,6 +121,7 @@ import { askTraktorCanSave } from '../lib/askTraktorCanSave'
 import {
   forgetAutoSavedGrid,
   keepAutoSavedGrid,
+  savingOverAutoSavedGrid,
   undoAutoSavedGrid,
   useAutoSavedGrid,
 } from '../lib/autoSavedGrid'
@@ -2323,7 +2324,10 @@ function Editing({
       : asked
     saveEcho.expectSave(sent)
     const result = await askToApply(programsOfSave(sent))
-      .then(() => window.api.cues.save(sent))
+      .then(() => {
+        savingOverAutoSavedGrid(sent.map((r) => r.contentId))
+        return window.api.cues.save(sent)
+      })
       .catch(() => null)
     setSaveFailed(result === null)
     if (result === null) {

@@ -6,7 +6,7 @@ import { type Adjusted, restoreGridReview, surcoSavesGrid } from './gridReviewAc
 import { type PutBack, putGridsBack } from './putGridsBack'
 
 // A save leaves the editor no step to undo, so the way back from a grid Auto saved by itself is
-// kept here, for the last track only: it is the DJ's newest action.
+// kept here, for the last track only, and for as long as it is the track's last save.
 // review is the entry the track had in To review before Auto saved over a grid Surco had
 // adjusted: taken back, the track holds that grid again and the entry has to say so.
 export type AutoSavedGrid = GridBefore & { review?: Adjusted }
@@ -26,6 +26,15 @@ export function forgetAutoSavedGrid(contentId?: string): void {
   if (!kept || (contentId !== undefined && kept.contentId !== contentId)) return
   kept = null
   tell()
+}
+
+// Saved again since, by the DJ or by any other way, the track holds work newer than what Auto
+// saved: taken back then, the old grid would be written over it. Not this undo's own save,
+// whose way back stays for a save that failed to be tried again.
+let undoing: AutoSavedGrid | null = null
+export function savingOverAutoSavedGrid(contentIds: string[]): void {
+  if (kept && kept !== undoing && contentIds.includes(kept.contentId))
+    forgetAutoSavedGrid(kept.contentId)
 }
 
 export function useAutoSavedGrid(contentId: string): boolean {
@@ -53,6 +62,7 @@ export async function undoAutoSavedGrid(
   const saved = kept
   if (!saved) return { back: [], skipped: [], failed: false }
   const done = surcoSavesGrid(saved.contentId)
+  undoing = saved
   try {
     const put = await putGridsBack(client, settings, savable, [saved])
     if (put.back.includes(saved.contentId) && saved.review)
@@ -61,6 +71,7 @@ export async function undoAutoSavedGrid(
       forgetAutoSavedGrid(saved.contentId)
     return put
   } finally {
+    undoing = null
     done()
   }
 }

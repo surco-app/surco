@@ -6,6 +6,7 @@ import { startDraft } from '../../../shared/cueDraft'
 import { type EditableGrid, editableGridOf, gridBeats } from '../../../shared/gridEdit'
 import type { QueuedCues, TrackCues } from '../../../shared/types'
 import { installApi, testSettings } from '../test/api'
+import { forgetAutoSavedGrid, keepAutoSavedGrid, undoAutoSavedGrid } from './autoSavedGrid'
 import {
   autoMarkAnswered,
   cueDraftKey,
@@ -66,7 +67,10 @@ const queuedLeft: QueuedCues = {
   gridFingerprint: 'g0',
 }
 
-afterEach(resetCueSession)
+afterEach(() => {
+  resetCueSession()
+  forgetAutoSavedGrid()
+})
 
 // The track once the program took the way back: the old grid and cues, as it stores them.
 const backRead = (contentId: string): TrackCues => ({
@@ -172,6 +176,20 @@ describe('putting back the grids Surco saved', () => {
     expect(undo).toHaveBeenCalledTimes(1)
     expect(undo).toHaveBeenCalledWith('201')
     expect(save).not.toHaveBeenCalled()
+  })
+
+  // Whatever that waiting save was, the track no longer holds what Cuadrar saved there last:
+  // its way back would put an old grid over what came after.
+  it('leaves no way back of a grid Cuadrar saved on the track whose waiting save it dropped', async () => {
+    const { client, undo } = setup({}, { '201': queuedLeft })
+    keepAutoSavedGrid(itemOf('201'))
+    await putGridsBack(client, settings, all, [itemOf('201')])
+    expect(await undoAutoSavedGrid(client, settings, all)).toEqual({
+      back: [],
+      skipped: [],
+      failed: false,
+    })
+    expect(undo).toHaveBeenCalledTimes(1)
   })
 
   it.each([
