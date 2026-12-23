@@ -135,6 +135,7 @@ import {
   fromDestination,
   isLibraryRow,
   landsOnlyInMusic,
+  looseFacets,
   neverToMusic,
   toDestination,
 } from '../lib/destination'
@@ -984,8 +985,17 @@ export const Editor = memo(function Editor({
   }, [outputFormat, addToAppleMusic, overwriteOriginal, convertBesideOriginal, keepMp3Sources])
   // The facets the picked destination means, replacing the raw Settings reads below
   // so the in-place warnings, the button label and the membership badge all describe
-  // the conversion the button will actually run.
-  const picked = fromDestination(destination)
+  // the conversion the button will actually run. Replace in library stands for no facets:
+  // that conversion reads Settings.
+  const settingsPicked = fromDestination(
+    toDestination(
+      addToAppleMusic && isMacOS(),
+      format === 'flac',
+      overwriteOriginal,
+      convertBesideOriginal,
+    ),
+  )
+  const picked = looseFacets(destination) ?? settingsPicked
   // Overwrite is offered as a one-shot pick too: retagging one file in place shouldn't
   // need a Settings change, and the convert confirmations still ask before rewriting.
   const destinationChoices = DESTINATIONS.filter((d) => d !== 'appleMusic' || isMacOS())
@@ -1711,11 +1721,11 @@ export const Editor = memo(function Editor({
   const batchAddsToMusic = useMemo(
     () =>
       isMulti &&
-      fromDestination(batchDestination).addToAppleMusic &&
+      (looseFacets(batchDestination)?.addToAppleMusic ?? (addToAppleMusic && isMacOS())) &&
       multiTracks.some(
         (t) => !t.fromAppleMusic && libraryMembership(t, 'appleMusic', libraryIndex) === 'no',
       ),
-    [isMulti, batchDestination, multiTracks, libraryIndex],
+    [isMulti, batchDestination, multiTracks, libraryIndex, addToAppleMusic],
   )
   // A selection goes quiet on the rule one track does, asked of every track it holds: an
   // edit, a fill or a rename on any one of them is something the batch would write. Each

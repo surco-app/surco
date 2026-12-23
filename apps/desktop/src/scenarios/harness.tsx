@@ -133,7 +133,11 @@ import { musicEntries } from '../renderer/src/lib/appleMusicSource'
 import { onAppliesLater } from '../renderer/src/lib/appliesLater'
 import { acceptReviewPatch } from '../renderer/src/lib/autoMatch'
 import type { BatchOutcome, BatchSummary } from '../renderer/src/lib/batch'
-import { type Destination, fromDestination, toDestination } from '../renderer/src/lib/destination'
+import {
+  fromDestination,
+  type SettingsDestination,
+  toDestination,
+} from '../renderer/src/lib/destination'
 import {
   type LibraryCopyRef,
   pickLibraryCopy,
@@ -175,7 +179,7 @@ export type ConflictChoice = 'overwrite' | 'keepBoth' | 'skip'
 
 export interface ScenarioOptions {
   settings: Partial<Settings>
-  destination?: Destination
+  destination?: SettingsDestination
   onConflict?: (outputName: string) => ConflictChoice
   verify?: boolean
   sabotage?: Sabotage

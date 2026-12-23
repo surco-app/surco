@@ -42,7 +42,7 @@ import { openRekordboxDb } from '../main/rekordboxDb'
 import { writeRekordboxExportFixture } from '../main/rekordboxExportFixture'
 import { isRekordboxRunning } from '../main/rekordboxProcess'
 import { USB_PROGRAM_VIEW } from '../renderer/src/components/UsbExportModal'
-import type { Destination } from '../renderer/src/lib/destination'
+import type { SettingsDestination } from '../renderer/src/lib/destination'
 import type { UsbExportEvent, UsbPlanResult, UsbStartResult, UsbWarning } from '../shared/types'
 import { registerUsb, STAGED_XML, type StickList, sticks, stickVolume } from './djPrograms/usb'
 import { music } from './fakeMusic'
@@ -224,7 +224,7 @@ const mp3Of = (flac: string) => flac.replace(/\.flac$/, '.mp3')
 async function convert(
   lib: { db: string },
   paths: string[],
-  destination: Destination,
+  destination: SettingsDestination,
   djAsk?: DjAsk,
 ): Promise<Scenario> {
   const surco = await openSurco({

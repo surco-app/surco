@@ -36,7 +36,13 @@ import {
 } from '../lib/batch'
 import { mapWithConcurrency } from '../lib/concurrency'
 import { coverSourceOf } from '../lib/coverSource'
-import { type Destination, fromDestination, isLibraryRow } from '../lib/destination'
+import {
+  copyOutOfLibrary,
+  type Destination,
+  fromDestination,
+  isLibraryRow,
+  looseFacets,
+} from '../lib/destination'
 import { exportedPatch } from '../lib/export'
 import { missingRequiredOf, requiredFieldsOf } from '../lib/fields'
 import { clearHiddenProvenance, sanitizeMeta } from '../lib/hygiene'
@@ -475,9 +481,6 @@ export function useTrackProcessing({
       // An imported track keeps its own format unless the user picked one by hand, which
       // is what formatOverride carries (see the comment above) except in a batch: that
       // pins the setting as an override too, so it says whether the pick was by hand.
-      // A library track has no destination: main updates it where it is, or converts it in
-      // its own folder, so none of the destination facets travel with it.
-      const library = isLibraryRow(track)
       const jobFormat = resolveJobFormat(
         pickedFormat,
         track.inputPath,
@@ -487,11 +490,17 @@ export function useTrackProcessing({
         formatChosenFor(track, formatChosen ?? formatOverride !== undefined, !!keepLibraryFormat),
         cachedSpectrumOf(queryClient, track.inputPath)?.codec,
       )
+      // A library track converted to another format is copied out of the library unless
+      // Replace in library is picked: main writes it as a loose job with that destination.
+      const copy = copyOutOfLibrary(track, jobFormat, destinationOverride)
+      // Otherwise a library track has no destination: main updates it where it is, or
+      // converts it in its own folder, so none of the destination facets travel with it.
+      const library = isLibraryRow(track) && !copy
       // A destination override expands to the full facet set: main falls back to
       // Settings per facet, so sending only the changed flag would mix the pick with
       // whatever the settings say for the rest. The explicit overwrite pin still wins
       // (a batch pinned it before the destination existed as an override).
-      const destination = destinationOverride ? fromDestination(destinationOverride) : undefined
+      const destination = copy ? fromDestination(copy) : looseFacets(destinationOverride)
       const overwriteOriginal =
         overwriteOverride ?? destination?.overwriteOriginal ?? settings?.overwriteOriginal
       const keptBesideOriginal =
@@ -588,16 +597,19 @@ export function useTrackProcessing({
                         !!settings?.addToAppleMusic &&
                         !!settings.keepOutputCopy)),
                   convertBesideOriginal: destination?.convertBesideOriginal,
+                  ...(copy && { copyOutOfLibrary: true as const }),
                 }),
             previousOutputPath: track.outputPath,
             previousOutputIdentity: track.outputIdentity,
-            musicPersistentId: track.musicPersistentId,
+            // A copy never touches the Music entry nor the playlists staged on the library
+            // row: they stay staged for a later Update or Replace.
+            musicPersistentId: copy ? undefined : track.musicPersistentId,
             // Where the copy being replaced lives, so rekordbox repoints from the path it
             // has indexed rather than from a download folder it has never seen.
             replacesPath,
             reviewAgainst,
             replacesLabel: track.replacesLabel,
-            ...jobPlaylists(track),
+            ...(!copy && jobPlaylists(track)),
             programs: track.programs,
           },
           !!settings?.addToAppleMusic,
@@ -1124,7 +1136,10 @@ export function useTrackProcessing({
     if (answer !== 'rerun-job') return
     const track = tracksRef.current.find((t) => t.id === id)
     const pick = rememberedPick?.(id)
-    await processOne(id, pick?.format ?? track?.format, undefined, undefined, pick?.destination)
+    // The editor's library button copies next to the original unless another pick was made
+    // by hand, and only a hand pick is remembered: a retry with none must not retire the master.
+    const destination = pick?.destination ?? (track && isLibraryRow(track) ? 'beside' : undefined)
+    await processOne(id, pick?.format ?? track?.format, undefined, undefined, destination)
   })
 
   return {

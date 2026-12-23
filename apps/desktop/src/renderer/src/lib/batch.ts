@@ -11,7 +11,7 @@ import { isLibraryTrack } from '../../../shared/trackOrigin'
 import type { CustomField, FormatSetting, OutputFormat, TrackMetadata } from '../../../shared/types'
 import type { TrackItem } from '../types'
 import type { AppleMusicIndex } from './appleMusicLibrary'
-import { type Destination, fromDestination, isLibraryRow, plannedWrite } from './destination'
+import { type Destination, isLibraryRow, looseFacets, plannedWrite } from './destination'
 import { isDialStale, isStale } from './dirty'
 import { missingRequired, missingRequiredOf } from './fields'
 import { missingSummary } from './missingSummary'
@@ -243,8 +243,15 @@ function planOf(track: TrackItem, pick: BatchPick, audio: AudioProcessing): Trac
     formatChosenFor(track, pick.formatByHand, !!pick.looseInSelection),
     pick.codecOf?.(track.inputPath),
   )
-  const facets = pick.destination ? fromDestination(pick.destination) : settings
-  const write = plannedWrite({ track, format, picked: facets, settings, macOS: pick.macOS })
+  const facets = looseFacets(pick.destination) ?? settings
+  const write = plannedWrite({
+    track,
+    format,
+    picked: facets,
+    settings,
+    macOS: pick.macOS,
+    destination: pick.destination,
+  })
   const beside = !write.library && facets.convertBesideOriginal && !facets.overwriteOriginal
   if (keep && format !== pick.format && beside && !processesAudio(audio)) return null
   return {

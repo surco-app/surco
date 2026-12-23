@@ -818,6 +818,32 @@ describe('useConfirmFlows single-track overwrite', () => {
   })
 })
 
+// The MP3 question is about the master a Replace retires under "Never". A copy out of the
+// library leaves the master where it is, so asking about losing it would be a false alarm.
+describe('useConfirmFlows single library track to MP3', () => {
+  const never = { backupPolicy: 'never' } as Settings
+  const rb = track('a', { inputPath: '/m/a.aiff', programs: ['rekordbox'] })
+  beforeEach(() => installApi())
+
+  it('copies next to the original without asking about the master', () => {
+    const { flows, opened } = setup([rb], { settings: never })
+    const run = vi.fn()
+    flows.askConvertOne(run, { destination: 'beside', track: rb, format: 'mp3' })
+    expect(opened).toHaveLength(0)
+    expect(run).toHaveBeenCalledWith(undefined)
+  })
+
+  it('asks before Replace in library retires the master for an MP3', () => {
+    const { flows, opened } = setup([rb], { settings: never })
+    const run = vi.fn()
+    flows.askConvertOne(run, { destination: 'library', track: rb, format: 'mp3' })
+    expect(opened).toHaveLength(1)
+    expect(run).not.toHaveBeenCalled()
+    opened[0].onConfirm()
+    expect(run).toHaveBeenCalledWith(true)
+  })
+})
+
 describe('useConfirmFlows do not ask again', () => {
   // The two convert warnings guard files on disk, so they stay, but a DJ who has read them
   // once must be able to stop seeing them for good, across restarts.

@@ -249,7 +249,7 @@ import {
   useUnsavedCueTracks,
 } from './lib/cueSession'
 import { deriveTagPatches } from './lib/deriveTags'
-import { type Destination, fromDestination } from './lib/destination'
+import { type Destination, looseFacets } from './lib/destination'
 import { createDragDepth } from './lib/dragDepth'
 import { onFeedbackRequested } from './lib/feedback'
 import { missingRequiredOf, requiredFieldsOf } from './lib/fields'
@@ -1461,9 +1461,9 @@ export default function App(): React.JSX.Element {
   // Music is asked under the word the next job carries: the picked destination, or Settings.
   const { reask: reaskLibraryHolds } = useLibraryHeld({
     tracks,
-    askMusic: editorDestinationPickRef.current
-      ? fromDestination(editorDestinationPickRef.current).addToAppleMusic
-      : !!settings?.addToAppleMusic,
+    askMusic:
+      looseFacets(editorDestinationPickRef.current ?? undefined)?.addToAppleMusic ??
+      !!settings?.addToAppleMusic,
     first: tracks.find((t) => t.id === selectedId)?.inputPath,
     onHolds: (holds) => {
       if (

@@ -25,7 +25,7 @@ import type { StaleLibraryCopy } from '../lib/appleMusicLibrary'
 import { baseName } from '../lib/baseName'
 import { eligibleForBatch, formatChosenFor, holdsLooseTrack } from '../lib/batch'
 import { deriveTagPatches } from '../lib/deriveTags'
-import { type Destination, fromDestination, isLibraryRow, plannedWrite } from '../lib/destination'
+import { type Destination, isLibraryRow, looseFacets, plannedWrite } from '../lib/destination'
 import { sourceTrashedPatch } from '../lib/export'
 import { requiredFieldsOf } from '../lib/fields'
 import { mp3QualityLabel } from '../lib/quality'
@@ -92,7 +92,7 @@ function trackRun(track: TrackItem, pick: RunPick, settings: Settings | null) {
     overwriteOriginal: settings?.overwriteOriginal ?? false,
     convertBesideOriginal: settings?.convertBesideOriginal ?? false,
   }
-  const facets = pick.destination ? fromDestination(pick.destination) : stored
+  const facets = looseFacets(pick.destination) ?? stored
   const macOS = window.api.platform === 'darwin'
   const write = plannedWrite({
     track,
@@ -100,6 +100,7 @@ function trackRun(track: TrackItem, pick: RunPick, settings: Settings | null) {
     picked: facets,
     settings: { ...stored, outputDir: settings?.outputDir ?? '' },
     macOS,
+    destination: pick.destination,
   })
   // A loose file in its own format sent anywhere but its own place gets a new file: the
   // output folder's copy, or the one beside it.
