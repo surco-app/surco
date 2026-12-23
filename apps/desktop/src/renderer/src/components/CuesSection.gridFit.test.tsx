@@ -23,6 +23,7 @@ import {
   resetCueSession,
   unsavedCueTracks,
 } from '../lib/cueSession'
+import { releaseHeldFocus } from '../lib/focusHold'
 import { judgeAuto } from '../lib/gridAdjust'
 import { GRID_BEFORE_HOLD_MS } from '../lib/gridBeforeShown'
 import { saveAllCueDrafts } from '../lib/saveCueDrafts'
@@ -61,6 +62,7 @@ const ON_BEAT: GridFit = { bpm: 120, firstMs: 0 }
 
 afterEach(() => {
   cleanup()
+  releaseHeldFocus()
   resetEditorSections()
   resetCueSession()
   forgetAutoSavedGrid()
@@ -2309,8 +2311,10 @@ function savingLikeTheApp(fit: GridFit = LATE) {
   let writes = 0
   let trackRead: Promise<void> | null = null
   let writing: Promise<void> = Promise.resolve()
+  // Plain waits, in no act of their own: one still open when a test opens its own, and closed
+  // before it, leaves React holding every later render back, and the next tests mount nothing.
   const write = async () => {
-    await act(() => new Promise((r) => setTimeout(r, 20)))
+    await new Promise((r) => setTimeout(r, 20))
     waiting = null
     writes++
     let landed = () => {}
@@ -2319,7 +2323,7 @@ function savingLikeTheApp(fit: GridFit = LATE) {
     })
     void view.client.invalidateQueries({ queryKey: ['rekordbox-queued-cues'] })
     void view.client.invalidateQueries({ queryKey: ['rekordbox-track-cues'] })
-    await act(() => new Promise((r) => setTimeout(r, 20)))
+    await new Promise((r) => setTimeout(r, 20))
     landed()
     trackRead = null
   }
@@ -2486,6 +2490,200 @@ describe('Cuadrar saving its fit as the app saves it', () => {
     await new Promise((r) => setTimeout(r, 80))
     grids.stop()
     expect(grids.seen).toEqual(['fitted', 'read'])
+  })
+})
+
+// Chromium runs its focus fixup on a focused button that turns disabled: the page's focus is
+// then the body, with no blur told.
+const focusFixedUpAsChromium = () => {
+  const real = Object.getOwnPropertyDescriptor(Document.prototype, 'activeElement')?.get
+  return vi.spyOn(document, 'activeElement', 'get').mockImplementation(function (this: Document) {
+    const active = real?.call(this) as Element | null
+    return active instanceof HTMLButtonElement && active.disabled ? this.body : active
+  })
+}
+
+describe('the focus through the editors Cuadrar’s save mounts anew', () => {
+  const pressFromKeys = (button: HTMLElement) => {
+    act(() => button.focus())
+    fireEvent.keyDown(button, { key: 'Enter' })
+    fireEvent.click(button)
+    fireEvent.keyUp(button, { key: 'Enter' })
+  }
+  const squaredFromKeys = async (view: ReturnType<typeof savingLikeTheApp>) => {
+    await ready()
+    await waitFor(() => expect(fitButton()).toHaveAttribute('data-needs-fix', 'true'))
+    const pressedIn = screen.getByTestId('cues-editor')
+    pressFromKeys(fitButton())
+    await waitFor(() => expect(view.written()).toBe(1))
+    await new Promise((r) => setTimeout(r, 80))
+    expect(screen.getByTestId('cues-editor')).not.toBe(pressedIn)
+  }
+
+  // The DJ squares the folded editor from the keyboard and goes on with its keys: with the focus
+  // left on the page, the editor's keys reached nobody and Tab started again from the top.
+  it.each([
+    ['as jsdom keeps it', () => () => {}],
+    ['as Chromium fixes it up', () => focusFixedUpAsChromium().mockRestore],
+  ])('gives Cuadrar its focus back once the save mounted the editor anew, %s', async (_, as) => {
+    const restore = as()
+    try {
+      const view = savingLikeTheApp()
+      await squaredFromKeys(view)
+      expect(document.activeElement).toBe(fitButton())
+    } finally {
+      restore()
+    }
+  })
+
+  // Full screen the editor's keys take Enter and Space, so Cuadrar is pressed there with the
+  // pointer, which Chromium leaves focused.
+  it('gives it back on full screen too', async () => {
+    const view = savingLikeTheApp()
+    await ready()
+    fireEvent.click(screen.getByTestId('section-maximize'))
+    await waitFor(() => expect(screen.getByTestId('cues-grid-auto')).toBeEnabled())
+    const pressedIn = screen.getByTestId('cues-editor')
+    act(() => screen.getByTestId('cues-grid-auto').focus())
+    fireEvent.click(screen.getByTestId('cues-grid-auto'))
+    await waitFor(() => expect(view.written()).toBe(1))
+    await new Promise((r) => setTimeout(r, 80))
+    expect(screen.getByTestId('cues-editor')).not.toBe(pressedIn)
+    expect(document.activeElement).toBe(screen.getByTestId('cues-grid-auto'))
+  })
+
+  // Moved to the list or a field while the save ran, the focus is the DJ's choice.
+  it.each([
+    ['a row of the list', 'button'],
+    ['a text field', 'input'],
+  ])('leaves the focus on %s the DJ moved to while the save ran', async (_, tag) => {
+    const view = savingLikeTheApp()
+    await ready()
+    await waitFor(() => expect(fitButton()).toHaveAttribute('data-needs-fix', 'true'))
+    const elsewhere = document.createElement(tag)
+    document.body.appendChild(elsewhere)
+    pressFromKeys(fitButton())
+    act(() => elsewhere.focus())
+    await waitFor(() => expect(view.written()).toBe(1))
+    await new Promise((r) => setTimeout(r, 80))
+    expect(elsewhere).toHaveFocus()
+    elsewhere.remove()
+  })
+
+  it('leaves the focus on the list the DJ moved to between the editors the save mounted', async () => {
+    const view = savingLikeTheApp()
+    await ready()
+    await waitFor(() => expect(fitButton()).toHaveAttribute('data-needs-fix', 'true'))
+    const row = document.createElement('button')
+    document.body.appendChild(row)
+    const pressedIn = screen.getByTestId('cues-editor')
+    pressFromKeys(fitButton())
+    await waitFor(() => expect(screen.getByTestId('cues-editor')).not.toBe(pressedIn))
+    act(() => row.focus())
+    await waitFor(() => expect(view.written()).toBe(1))
+    await new Promise((r) => setTimeout(r, 80))
+    expect(row).toHaveFocus()
+    row.remove()
+  })
+
+  // Undo pressed on its button after Cuadrar has nothing left to undo once it wrote the old grid
+  // back: the editor keeps the focus, for its keys, and not the page.
+  it('hands the focus to the editor when the button it was on is off after the save', async () => {
+    const view = savingLikeTheApp()
+    await squaredFromKeys(view)
+    await waitFor(() => expect(screen.getByTestId('cues-step-back')).toBeEnabled())
+    pressFromKeys(screen.getByTestId('cues-step-back'))
+    await waitFor(() => expect(view.written()).toBe(2))
+    await new Promise((r) => setTimeout(r, 80))
+    expect(screen.getByTestId('cues-step-back')).toBeDisabled()
+    expect(screen.getByTestId('cues-editor')).toHaveFocus()
+  })
+})
+
+describe('redoing Cuadrar’s save after ⌘Z took it back', () => {
+  const press = (key: string, mods: Record<string, boolean>) => {
+    const editor = document.activeElement ?? screen.getByTestId('cues-editor')
+    fireEvent.keyDown(editor, { key, ...mods })
+    fireEvent.keyUp(editor, { key, ...mods })
+  }
+  const undoKey = () => press('z', { metaKey: true })
+  const redoKey = () => press('z', { metaKey: true, shiftKey: true })
+  const settled = () => new Promise((r) => setTimeout(r, 80))
+  const undone = async (view: ReturnType<typeof savingLikeTheApp>) => {
+    await ready()
+    await waitFor(() => expect(fitButton()).toHaveAttribute('data-needs-fix', 'true'))
+    fireEvent.click(fitButton())
+    await waitFor(() => expect(view.written()).toBe(1))
+    await waitFor(() => expect(screen.getByTestId('cues-step-back')).toBeEnabled())
+    await new Promise((r) => setTimeout(r, 60))
+    fireEvent.click(screen.getByTestId('section-maximize'))
+    await waitFor(() => expect(toldBy('cues-grid-auto')).toBe('adjusted'))
+    undoKey()
+    await waitFor(() => expect(view.written()).toBe(2))
+    await waitFor(() => expect(screen.getByTestId('cues-step-back')).toBeDisabled())
+    await settled()
+  }
+
+  // The DJ compares the grid before Cuadrar with Cuadrar's and wants Cuadrar's after all: with
+  // ⌘Z gone over a save, ⌘⇧Z did nothing and he had to press Cuadrar and wait for it again.
+  it('writes Cuadrar’s grid again with ⌘⇧Z, and leaves ⌘Z to take it back once more', async () => {
+    const view = savingLikeTheApp()
+    await undone(view)
+    redoKey()
+    await waitFor(() => expect(view.save).toHaveBeenCalledTimes(3))
+    expect(view.save.mock.calls[2][0][0].grid?.anchorMs).toBeCloseTo(46, 0)
+    await waitFor(() => expect(view.written()).toBe(3))
+    await waitFor(() => expect(screen.getByTestId('cues-step-back')).toBeEnabled())
+    expect(screen.queryByTestId('cues-not-back')).toBeNull()
+    undoKey()
+    await waitFor(() => expect(view.save).toHaveBeenCalledTimes(4))
+    expect(view.save.mock.calls[3][0][0].grid?.anchorMs).toBeCloseTo(0, 0)
+    await waitFor(() => expect(view.written()).toBe(4))
+    await settled()
+  })
+
+  // Changed since in the program, the track holds the DJ's later work: the redo would write over it.
+  it('writes nothing with ⌘⇧Z on a track that changed after the ⌘Z', async () => {
+    const view = savingLikeTheApp()
+    await undone(view)
+    const reads = window.api.cues.trackCues
+    window.api.cues.trackCues = vi.fn<Api['cues']['trackCues']>(async (id) => {
+      const read = await reads(id)
+      return read && { ...read, cues: [...read.cues, { id: 'm', ms: 90000, kind: 0, color: null }] }
+    })
+    redoKey()
+    await waitFor(() => expect(screen.getByTestId('cues-not-back')).toBeInTheDocument())
+    await settled()
+    expect(view.save).toHaveBeenCalledTimes(2)
+  })
+
+  // An edit after the ⌘Z is newer than Cuadrar's save, as with any redo: thrown away with
+  // Discard, ⌘⇧Z still wrote Cuadrar's grid back over the track.
+  it('forgets the redo once the DJ edits the draft after the ⌘Z', async () => {
+    const view = savingLikeTheApp()
+    await undone(view)
+    press('ArrowRight', { altKey: true })
+    await waitFor(() => expect(screen.getByTestId('cues-unsaved')).toBeInTheDocument())
+    fireEvent.click(screen.getByTestId('cues-undo'))
+    await waitFor(() => expect(screen.queryByTestId('cues-unsaved')).toBeNull())
+    act(() => screen.getByTestId('cues-editor').focus())
+    redoKey()
+    await settled()
+    expect(view.save).toHaveBeenCalledTimes(2)
+  })
+
+  // Steps of the draft to redo come first, as ⌘Z takes them before the save.
+  it('redoes a step of the draft with ⌘⇧Z before anything is written', async () => {
+    const view = savingLikeTheApp()
+    await undone(view)
+    press('ArrowRight', { altKey: true })
+    await waitFor(() => expect(screen.getByTestId('cues-unsaved')).toBeInTheDocument())
+    undoKey()
+    await waitFor(() => expect(screen.queryByTestId('cues-unsaved')).toBeNull())
+    redoKey()
+    await waitFor(() => expect(screen.getByTestId('cues-unsaved')).toBeInTheDocument())
+    await settled()
+    expect(view.save).toHaveBeenCalledTimes(2)
   })
 })
 

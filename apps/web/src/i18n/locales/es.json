@@ -630,6 +630,14 @@
     "copied": "¡Copiado!",
     "note": "Homebrew: solo macOS. Windows y Linux, desde el botón de descarga."
   },
+  "support": {
+    "title": "Apoya Surco",
+    "pitch": "Soy Vicent y hago Surco. Si te ahorra tiempo, puedes ayudarme a que siga creciendo.",
+    "amount": "Importe",
+    "other": "Otro",
+    "donate": "Donar",
+    "donateAmount": "Donar {{amount}}"
+  },
   "faq": {
     "kicker": "Preguntas",
     "title": "Antes de descargar",

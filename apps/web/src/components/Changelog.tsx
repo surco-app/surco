@@ -6,6 +6,7 @@ import Header from './Header'
 import Kicker from './Kicker'
 import Reveal from './Reveal'
 import ScrollProgress from './ScrollProgress'
+import SupportSurco from './SupportSurco'
 
 // Items are plain strings historically; newer ones carry the exact patch they
 // shipped in ({text, in}) so the desktop "what's new" popup can filter by version.
@@ -150,6 +151,8 @@ export default function Changelog() {
             </Reveal>
           </section>
         ))}
+
+        <SupportSurco location="changelog" />
 
         {older.length > 0 && (
           <section className={`${ROW} py-16 sm:py-20`}>

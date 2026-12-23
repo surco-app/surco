@@ -2811,10 +2811,13 @@
     "apply": "Treure en {{count}}"
   },
   "donateNudge": {
-    "title": "El teu Surco fins ara",
-    "pitch": "Surco és gratis i no té anuncis ni seguiment. Si et continua estalviant temps, un petit donatiu ajuda que continuï així.",
+    "pitch": "Soc Vicent i faig Surco. Si t'estalvia temps, em pots ajudar a fer que continuï creixent.",
+    "amount": "Import",
+    "other": "Un altre",
+    "donate": "Fer un donatiu",
+    "donateAmount": "Donar {{amount}}",
     "dontShowAgain": "No tornar-ho a mostrar",
-    "later": "Potser més tard"
+    "later": "Ara no"
   },
   "feedback": {
     "title": "Enviar comentaris",
@@ -2845,7 +2848,8 @@
   },
   "whatsNew": {
     "title": "Novetats",
-    "ok": "Entesos"
+    "ok": "Entesos",
+    "support": "Donar suport a Surco"
   },
   "confirm": {
     "fillNone": "Cap nom no encaixa amb un patró conegut, així que no hi ha res per omplir.",

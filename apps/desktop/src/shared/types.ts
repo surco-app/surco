@@ -471,6 +471,11 @@ export interface Settings {
   // appeared (ISO date, '' = never), which lib/donateNudge gates on.
   donateNudgeDismissed: boolean
   donateNudgeLastShown: string
+  // The last conversion milestone the modal was shown for, so each one asks once.
+  donateNudgeMilestone?: number
+  // When a donation page was last opened from the app (ISO date). Written by the main
+  // process as the link leaves, whichever button it came from.
+  donationOpenedAt?: string
   silenceInPlaceWarning: boolean
   silenceLossyWarning: boolean
   // The app version whose changelog the user last saw ('' = never stamped), which

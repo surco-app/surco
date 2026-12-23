@@ -3,7 +3,7 @@ import '@testing-library/jest-dom/vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import '../i18n'
-import { DONATE_URL, PAYPAL_ME_URL } from '../lib/donate'
+import { DONATE_URL, donateUrl } from '../../../shared/donate'
 import { DonateNudgeModal } from './DonateNudgeModal'
 
 // The nudge now mounts a confetti canvas; stub matchMedia so these tests stay about the
@@ -28,37 +28,37 @@ describe('DonateNudgeModal', () => {
     expect(screen.getByTestId('donate-nudge-time')).toHaveTextContent('one workday')
   })
 
-  it('links the donate button to the PayPal page in an external tab', () => {
+  // Fifteen comes chosen so a donor can say yes without deciding a figure first.
+  it('opens PayPal with 15 euros unless another amount is chosen', () => {
     render(<DonateNudgeModal conversionCount={10} onClose={vi.fn()} />)
     const cta = screen.getByTestId('donate-nudge-cta')
-    expect(cta).toHaveAttribute('href', DONATE_URL)
+    expect(cta).toHaveAttribute('href', donateUrl('15'))
     expect(cta).toHaveAttribute('target', '_blank')
+    expect(cta).toHaveTextContent('15')
+    fireEvent.click(screen.getByTestId('donate-amount-30'))
+    expect(cta).toHaveAttribute('href', donateUrl('30'))
+    expect(cta).toHaveTextContent('30')
   })
 
-  // Same fee-free alternative as the Stats tab: users who want every euro to arrive
-  // send it friend-to-friend, so the nudge must show that route too.
-  it('offers the fee-free paypal.me route under the donate button', () => {
+  it('leaves the amount to the PayPal page when the donor picks another one', () => {
     render(<DonateNudgeModal conversionCount={10} onClose={vi.fn()} />)
-    const link = screen.getByTestId('donate-nudge-paypal-me')
-    expect(link).toHaveAttribute('href', PAYPAL_ME_URL)
-    expect(link).toHaveAttribute('target', '_blank')
-    expect(link).toHaveTextContent('paypal.me/vicentgozalbes')
+    fireEvent.click(screen.getByTestId('donate-amount-other'))
+    expect(screen.getByTestId('donate-nudge-cta')).toHaveAttribute('href', DONATE_URL)
   })
 
-  // Closing normally must stay cheap and repeatable; only the explicit checkbox
+  // Closing normally must stay cheap and repeatable; only the explicit «don't show again»
   // silences the nudge forever — that promise is the whole reason it's not nagware.
-  it('closes without dismissing unless the checkbox is ticked', () => {
+  it('closes without silencing the next milestone', () => {
     const onClose = vi.fn()
     render(<DonateNudgeModal conversionCount={10} onClose={onClose} />)
     fireEvent.click(screen.getByTestId('donate-nudge-close'))
     expect(onClose).toHaveBeenCalledWith(false)
   })
 
-  it('reports the permanent dismissal when the checkbox is ticked on close', () => {
+  it('silences it for good in one click', () => {
     const onClose = vi.fn()
     render(<DonateNudgeModal conversionCount={10} onClose={onClose} />)
     fireEvent.click(screen.getByTestId('donate-nudge-dismiss'))
-    fireEvent.click(screen.getByTestId('donate-nudge-close'))
     expect(onClose).toHaveBeenCalledWith(true)
   })
 })

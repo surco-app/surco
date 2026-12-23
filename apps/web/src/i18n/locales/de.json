@@ -630,6 +630,14 @@
     "copied": "Kopiert!",
     "note": "Homebrew gibt es nur für macOS. Windows und Linux über den Download-Button."
   },
+  "support": {
+    "title": "Unterstütze Surco",
+    "pitch": "Ich bin Vicent und entwickle Surco. Wenn es dir Zeit spart, kannst du mir helfen, es weiter auszubauen.",
+    "amount": "Betrag",
+    "other": "Andere",
+    "donate": "Spenden",
+    "donateAmount": "{{amount}} spenden"
+  },
   "faq": {
     "kicker": "FAQ",
     "title": "Bevor du es herunterlädst",

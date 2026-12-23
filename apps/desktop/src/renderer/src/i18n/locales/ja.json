@@ -2811,10 +2811,13 @@
     "apply": "{{count}} を削除"
   },
   "donateNudge": {
-    "title": "これまでの Surco",
-    "pitch": "Surco は無料で広告やトラッキングがありません。時間を節約できるなら、少額の寄付でサポートできます。",
+    "pitch": "Surco を開発している Vicent です。時間の節約に役立っていたら、開発を応援してください。",
+    "amount": "金額",
+    "other": "その他",
+    "donate": "寄付する",
+    "donateAmount": "{{amount}} を寄付",
     "dontShowAgain": "今後表示しない",
-    "later": "後で"
+    "later": "今はしない"
   },
   "feedback": {
     "title": "フィードバックを送る",
@@ -2845,7 +2848,8 @@
   },
   "whatsNew": {
     "title": "新機能",
-    "ok": "了解"
+    "ok": "了解",
+    "support": "Surco を応援"
   },
   "confirm": {
     "fillNone": "ファイル名が既知のパターンに一致しないため、入力できる項目がありません。",

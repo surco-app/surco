@@ -22351,13 +22351,17 @@ describe('App donate nudge', () => {
     })
 
   function eligible(over: Partial<Settings> = {}): Settings {
-    return settings({ conversionCount: 50, firstConversionAt: '2026-01-01T00:00:00.000Z', ...over })
+    return settings({
+      conversionCount: 120,
+      firstConversionAt: '2026-01-01T00:00:00.000Z',
+      ...over,
+    })
   }
 
   // An eligible profile that just converted a selection: the nudge rides that moment of
   // value (not app launch), so a successful run is what reveals it. The convert path
-  // produces a real output, the api returns the eligible profile both at load and on the
-  // re-read, and the draw is forced to land.
+  // produces a real output and the api returns the eligible profile both at load and on the
+  // re-read.
   async function convertOnEligibleProfile(over: Record<string, unknown> = {}): Promise<void> {
     setApi({
       getSettings: vi.fn().mockResolvedValue(eligible()),
@@ -22374,24 +22378,25 @@ describe('App donate nudge', () => {
 
   // The nudge moved off app launch onto the moment of value: opening Surco is when the
   // user wants to work, not be asked for money. An eligible profile that just launched
-  // and hasn't converted anything yet must see nothing, even when the draw would land.
+  // and hasn't converted anything yet must see nothing.
   it('does not appear on launch before any conversion', async () => {
-    vi.spyOn(Math, 'random').mockReturnValue(0.01)
     setApi({ getSettings: vi.fn().mockResolvedValue(eligible()) })
     await renderApp()
     await flush()
     expect(screen.queryByTestId('donate-nudge-count')).toBeNull()
   })
 
-  // After a conversion lands, the occasional "what Surco saved you" summary appears — and
-  // the showing is stamped immediately, so the cooldown holds even if the app quits right
+  // After a conversion lands, the "what Surco saved you" summary of the milestone appears — and
+  // the showing is stamped immediately, so the milestone stays asked even if the app quits right
   // after. The count reads the re-read profile, so it reflects the conversion just done.
-  it('shows the stats summary after a conversion when the draw lands and stamps the showing', async () => {
-    vi.spyOn(Math, 'random').mockReturnValue(0.01)
+  it('shows the stats summary after a conversion past a milestone and stamps the showing', async () => {
     const saveSettings = vi.fn().mockResolvedValue(eligible())
     await convertOnEligibleProfile({ saveSettings })
-    expect(await screen.findByTestId('donate-nudge-count')).toHaveTextContent('50')
-    expect(saveSettings).toHaveBeenCalledWith({ donateNudgeLastShown: expect.any(String) })
+    expect(await screen.findByTestId('donate-nudge-count')).toHaveTextContent('120')
+    expect(saveSettings).toHaveBeenCalledWith({
+      donateNudgeLastShown: expect.any(String),
+      donateNudgeMilestone: 100,
+    })
     await flush()
   })
 
@@ -22399,7 +22404,6 @@ describe('App donate nudge', () => {
   // same moment of value as the Editor's convert button, so it must reveal the nudge too —
   // otherwise a keyboard user converting one track at a time would never see it.
   it('shows the nudge after a single convert via the process-current shortcut', async () => {
-    vi.spyOn(Math, 'random').mockReturnValue(0.01)
     setApi({
       getSettings: vi.fn().mockResolvedValue(eligible()),
       readTags: vi.fn().mockResolvedValue({ title: 'T', artist: 'A' }),
@@ -22410,27 +22414,25 @@ describe('App donate nudge', () => {
     const rows = await addTwoTracks()
     fireEvent.click(rows[0])
     fireEvent.keyDown(document.body, { key: 'Enter', ctrlKey: true })
-    expect(await screen.findByTestId('donate-nudge-count')).toHaveTextContent('50')
+    expect(await screen.findByTestId('donate-nudge-count')).toHaveTextContent('120')
     await flush()
   })
 
-  // "No volver a mostrar" is a promise: ticking it must persist, not just close.
-  it('persists the permanent dismissal from the checkbox', async () => {
-    vi.spyOn(Math, 'random').mockReturnValue(0.01)
+  // "No volver a mostrar" is a promise: clicking it must persist, not just close.
+  it('persists the permanent dismissal', async () => {
     const saveSettings = vi.fn().mockResolvedValue(eligible())
     await convertOnEligibleProfile({ saveSettings })
     await screen.findByTestId('donate-nudge-dismiss')
     fireEvent.click(screen.getByTestId('donate-nudge-dismiss'))
-    fireEvent.click(screen.getByTestId('donate-nudge-close'))
     expect(saveSettings).toHaveBeenCalledWith({ donateNudgeDismissed: true })
     expect(screen.queryByTestId('donate-nudge-count')).toBeNull()
     await flush()
   })
 
-  // The other side of "random, every now and then": most conversions show nothing.
-  it('stays away when the draw misses', async () => {
-    vi.spyOn(Math, 'random').mockReturnValue(0.9)
-    await convertOnEligibleProfile()
+  // Between two milestones, conversions just convert.
+  it('stays away once the milestone has been asked', async () => {
+    const asked = eligible({ donateNudgeMilestone: 100 })
+    await convertOnEligibleProfile({ getSettings: vi.fn().mockResolvedValue(asked) })
     await screen.findByTestId('batch-summary')
     expect(screen.queryByTestId('donate-nudge-count')).toBeNull()
     await flush()

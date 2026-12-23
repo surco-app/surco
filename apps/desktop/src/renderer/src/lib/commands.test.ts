@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
+import { DONATE_URL } from '../../../shared/donate'
 import { SHORTCUT_DEFAULTS } from '../../../shared/shortcutDefaults'
 import type { Settings, SourceNode } from '../../../shared/types'
 import type { TrackItem } from '../types'
@@ -14,7 +15,6 @@ import {
   runCommand,
   trackLabel,
 } from './commands'
-import { DONATE_URL } from './donate'
 import { holdPendingEdit } from './pendingEdits'
 import { isClaimable } from './spaceClaim'
 
