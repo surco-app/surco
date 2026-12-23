@@ -52,3 +52,13 @@ De arriba abajo:
 - Con gesto real en la app compilada: la posición de la onda es idéntica en todas las opciones, y las dos filas caben al ancho del editor en los 8 idiomas.
 - La ganancia anunciada coincide con la medida en el archivo convertido.
 - Los tests de la tarjeta del plan, el scroll automático y los textos de ayuda del editor cambian porque desaparece lo que comprueban; se listan antes del commit.
+
+## Cambios al construirlo
+
+- La sugerencia y Pico usan el pico de muestra, el mismo con el que la conversión calcula la ganancia. Con el pico real se anunciaban 3,5 dB y salían 4,3. La frase del hallazgo ya no da el pico, para no enseñar dos distintos.
+- La frase del limitador no dice «en rojo»: lo explica la leyenda de la onda, que solo sale si hay algo marcado.
+- Con recorte, el pico es el de la parte que se conserva. Con reparación de clics o un desplazamiento DC real no hay sugerencia.
+- La sugerencia desmarca «Canales por separado».
+- Un clic en una opción solo cambia la pista. En Ajustes se guarda lo que se afina a mano.
+- Volver a la opción con la que se convirtió recupera el antes y el después.
+- Con varias pistas se mantiene el aviso de cues en ALAC.
