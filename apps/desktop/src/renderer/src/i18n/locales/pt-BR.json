@@ -1852,6 +1852,15 @@
       "loudness": "Volume",
       "peak": "Pico"
     },
+    "option": {
+      "peak": "Pico −1"
+    },
+    "picker": {
+      "target": "Alvo",
+      "ceiling": "Teto",
+      "perChannel": "Canais separados",
+      "removeDc": "Remover DC"
+    },
     "preset": {
       "streaming": "Streaming −14",
       "club": "Club −9",

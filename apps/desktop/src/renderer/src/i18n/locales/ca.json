@@ -1852,6 +1852,15 @@
       "loudness": "Sonoritat",
       "peak": "Pic"
     },
+    "option": {
+      "peak": "Pic −1"
+    },
+    "picker": {
+      "target": "Objectiu",
+      "ceiling": "Sostre",
+      "perChannel": "Canals per separat",
+      "removeDc": "Treure DC"
+    },
     "preset": {
       "streaming": "Streaming −14",
       "club": "Club −9",

@@ -1852,6 +1852,15 @@
       "loudness": "Loudness",
       "peak": "Pic"
     },
+    "option": {
+      "peak": "Pic −1"
+    },
+    "picker": {
+      "target": "Cible",
+      "ceiling": "Plafond",
+      "perChannel": "Canaux séparés",
+      "removeDc": "Retirer le DC"
+    },
     "preset": {
       "streaming": "Streaming −14",
       "club": "Club −9",

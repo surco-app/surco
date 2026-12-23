@@ -1852,6 +1852,15 @@
       "loudness": "ラウドネス",
       "peak": "ピーク"
     },
+    "option": {
+      "peak": "ピーク −1"
+    },
+    "picker": {
+      "target": "目標",
+      "ceiling": "上限",
+      "perChannel": "チャンネル別",
+      "removeDc": "DCを除去"
+    },
     "preset": {
       "streaming": "ストリーミング −14",
       "club": "クラブ −9",

@@ -1852,6 +1852,15 @@
       "loudness": "Loudness",
       "peak": "Picco"
     },
+    "option": {
+      "peak": "Picco −1"
+    },
+    "picker": {
+      "target": "Obiettivo",
+      "ceiling": "Tetto",
+      "perChannel": "Canali separati",
+      "removeDc": "Rimuovi DC"
+    },
     "preset": {
       "streaming": "Streaming −14",
       "club": "Club −9",

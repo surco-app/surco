@@ -1852,6 +1852,15 @@
       "loudness": "Sonoridad",
       "peak": "Pico"
     },
+    "option": {
+      "peak": "Pico −1"
+    },
+    "picker": {
+      "target": "Objetivo",
+      "ceiling": "Techo",
+      "perChannel": "Canales por separado",
+      "removeDc": "Quitar DC"
+    },
     "preset": {
       "streaming": "Streaming −14",
       "club": "Club −9",

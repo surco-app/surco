@@ -1852,6 +1852,15 @@
       "loudness": "Lautheit",
       "peak": "Peak"
     },
+    "option": {
+      "peak": "Peak −1"
+    },
+    "picker": {
+      "target": "Ziel",
+      "ceiling": "Obergrenze",
+      "perChannel": "Kanäle getrennt",
+      "removeDc": "DC entfernen"
+    },
     "preset": {
       "streaming": "Streaming −14",
       "club": "Club −9",
