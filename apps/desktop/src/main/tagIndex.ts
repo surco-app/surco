@@ -66,8 +66,11 @@ async function deleted(
   if (await dangling(path)) return false
   for (let at = dirname(path); ; at = dirname(at)) {
     try {
-      const { dev } = await stat(mounts && at.length > mountPoint.length ? mountPoint : at)
-      return !mounts || dev !== (await stat(mounts)).dev
+      const answering = await stat(at)
+      if (!mounts) return true
+      // Every folder up to the one that answers was asked first, for the link among them.
+      const { dev } = at.length > mountPoint.length ? await stat(mountPoint) : answering
+      return dev !== (await stat(mounts)).dev
     } catch (error) {
       if (!notThere(error) || dirname(at) === at || (await dangling(at))) return false
     }

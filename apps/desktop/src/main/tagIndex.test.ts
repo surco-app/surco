@@ -523,6 +523,22 @@ describe('fileStamp', () => {
     expect(await stampWith(disk(devs), noLink)(path)).toBe(stamp)
   })
 
+  // A folder of one drive that is a link into a share: with the share away the link leads
+  // nowhere, though the drive it sits on is mounted and answers.
+  it.each([
+    ['in a folder below the link', '/Volumes/SSD/Music/Techno/a.mp3'],
+    ['at the top of the link', '/Volumes/SSD/Music/a.mp3'],
+  ])(
+    'cannot tell of a file %s a mounted drive keeps to a share that is not mounted',
+    async (_case, path) => {
+      const devs = { '/Volumes': 1, '/Volumes/SSD': 7 }
+      const linkAt = async (at: string): Promise<void> => {
+        if (at !== '/Volumes/SSD/Music') await noLink()
+      }
+      expect(await stampWith(disk(devs), linkAt)(path)).toBeNull()
+    },
+  )
+
   // The collection reaches the drive through a link kept on the system disk: the link is
   // there, the folder it points at is not, and every file read as deleted lost its tags.
   it('cannot tell of a file reached through a link to a drive that is not mounted', async () => {
