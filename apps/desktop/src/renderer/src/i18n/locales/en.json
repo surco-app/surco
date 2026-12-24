@@ -1835,6 +1835,8 @@
       "removeBoth": "Removes {{start}} from the start and {{end}} from the end.",
       "removeStart": "Removes {{start}} from the start.",
       "removeEnd": "Removes {{end}} from the end.",
+      "removeEndAt": "Removes everything after {{at}}.",
+      "removeBothAt": "Removes {{start}} from the start and everything after {{at}}.",
       "foundBoth": "There is {{start}} of silence at the start and {{end}} at the end.",
       "foundStart": "There is {{start}} of silence at the start.",
       "foundEnd": "There is {{end}} of silence at the end.",

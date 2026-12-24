@@ -66,6 +66,8 @@ const WITHOUT_EXPLANATORY_COLON = [
   'trim.line.foundBoth',
   'trim.line.foundStart',
   'trim.line.foundEnd',
+  'trim.line.removeEndAt',
+  'trim.line.removeBothAt',
   'trim.nothing',
   'trim.cueWarningShort',
   'normalize.presetHint.streaming',

@@ -1835,6 +1835,8 @@
       "removeBoth": "Entfernt {{start}} vom Anfang und {{end}} vom Ende.",
       "removeStart": "Entfernt {{start}} vom Anfang.",
       "removeEnd": "Entfernt {{end}} vom Ende.",
+      "removeEndAt": "Entfernt alles ab {{at}}.",
+      "removeBothAt": "Entfernt {{start}} vom Anfang und alles ab {{at}}.",
       "foundBoth": "{{start}} Stille am Anfang und {{end}} am Ende.",
       "foundStart": "{{start}} Stille am Anfang.",
       "foundEnd": "{{end}} Stille am Ende.",

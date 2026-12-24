@@ -1835,6 +1835,8 @@
       "removeBoth": "Treu {{start}} de l'inici i {{end}} del final.",
       "removeStart": "Treu {{start}} de l'inici.",
       "removeEnd": "Treu {{end}} del final.",
+      "removeEndAt": "Treu tot a partir de {{at}}.",
+      "removeBothAt": "Treu {{start}} de l'inici i tot a partir de {{at}}.",
       "foundBoth": "Hi ha {{start}} de silenci a l'inici i {{end}} al final.",
       "foundStart": "Hi ha {{start}} de silenci a l'inici.",
       "foundEnd": "Hi ha {{end}} de silenci al final.",

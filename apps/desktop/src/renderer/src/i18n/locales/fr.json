@@ -1835,6 +1835,8 @@
       "removeBoth": "Retire {{start}} au début et {{end}} à la fin.",
       "removeStart": "Retire {{start}} au début.",
       "removeEnd": "Retire {{end}} à la fin.",
+      "removeEndAt": "Retire tout à partir de {{at}}.",
+      "removeBothAt": "Retire {{start}} au début et tout à partir de {{at}}.",
       "foundBoth": "Il y a {{start}} de silence au début et {{end}} à la fin.",
       "foundStart": "Il y a {{start}} de silence au début.",
       "foundEnd": "Il y a {{end}} de silence à la fin.",

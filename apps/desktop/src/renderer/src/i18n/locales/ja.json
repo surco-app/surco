@@ -1835,6 +1835,8 @@
       "removeBoth": "先頭から {{start}}、末尾から {{end}} をカットします。",
       "removeStart": "先頭から {{start}} をカットします。",
       "removeEnd": "末尾から {{end}} をカットします。",
+      "removeEndAt": "{{at}} 以降をカットします。",
+      "removeBothAt": "先頭から {{start}} と {{at}} 以降をカットします。",
       "foundBoth": "先頭に {{start}}、末尾に {{end}} の無音があります。",
       "foundStart": "先頭に {{start}} の無音があります。",
       "foundEnd": "末尾に {{end}} の無音があります。",

@@ -129,27 +129,35 @@ function lineSeconds(seconds: number, language: string): string {
   return `${formatFixed(seconds, seconds < 0.05 ? 3 : 1, language)}\u00a0s`
 }
 
+// The minutes and seconds the player shows, with the tenth when asked for.
+function clock(seconds: number, tenths: boolean, language: string): string {
+  if (!tenths) return formatTime(seconds)
+  const ms = Math.round(seconds * 1000)
+  const tenth = Math.floor((ms % 1000) / 100) / 10
+  return `${formatTime(ms / 1000)}${formatFixed(tenth, 1, language).slice(1)}`
+}
+
 const CUE_WARNING = 'col-start-1 row-start-1 inline-flex items-center gap-1.5'
 const LINE_ROW = 'col-start-1 row-start-1 flex items-center gap-x-2'
 const LINE_ACTION = 'shrink-0 whitespace-nowrap rounded-md px-2 py-1'
 const WIDEST: Amounts = { start: 888.8, end: 888.8, side: 'Both' }
-const WIDEST_TIME = '8:88:88'
 
 // What the conversion will take from each end, or the silence there is to take, with the one
 // press that takes it or undoes it. A cut that is set speaks before a suggestion: only the
 // cut will happen. Its room is that of its longest texts from the start, so neither the wave
 // landing nor going from suggestion to cut moves the lanes under it.
 function TrimLine({
-  cut,
+  range,
   found,
   durationSec,
   idle,
   onApply,
   onClear,
 }: {
-  cut: Amounts
+  range: TrimRange
   // The detected silence, null when there is none or it is not known.
   found: Amounts | null
+  // Zero when it is not known.
   durationSec: number
   // What it says with nothing cut and nothing found, null while that is not known.
   idle: string | null
@@ -171,13 +179,33 @@ function TrimLine({
       </span>
     </>
   )
+  const cut = cutAmounts(range, durationSec)
+  const widestTime = `8:88:88${formatFixed(0.8, 1, i18n.language).slice(1)}`
+  const removed = (): React.ReactNode => {
+    if (durationSec > 0) {
+      const after = Math.max(0, durationSec - cut.start - cut.end)
+      // Whole seconds that read the same would say that nothing changes.
+      const tenths = formatTime(durationSec) === formatTime(after)
+      return removal(
+        cut,
+        clock(durationSec, tenths, i18n.language),
+        clock(after, tenths, i18n.language),
+      )
+    }
+    // Without the length there is no telling how much the end loses, only from where.
+    if (range.endSec === undefined) return sentence('remove', cut)
+    return tr(cut.start > 0 ? 'trim.line.removeBothAt' : 'trim.line.removeEndAt', {
+      start: lineSeconds(cut.start, i18n.language),
+      at: clock(range.endSec, true, i18n.language),
+    })
+  }
   const applyLabel = ({ start, end, side }: Amounts): string =>
     side === 'Both'
       ? tr('trim.line.applyBoth')
       : tr('trim.line.apply', { seconds: lineSeconds(start + end, i18n.language) })
-  const clearLabel = ({ side }: Amounts): string =>
-    tr(side === 'Both' ? 'trim.line.clearBoth' : 'trim.line.clear')
-  const isCut = cut.side !== null
+  const clearLabel = (both: boolean): string => tr(both ? 'trim.line.clearBoth' : 'trim.line.clear')
+  const endCut = durationSec > 0 ? cut.end > 0 : range.endSec !== undefined
+  const isCut = cut.start > 0 || endCut
   function clear(): void {
     // With nothing to offer afterwards the button goes, and would take the focus with it.
     if (!found) rowRef.current?.focus()
@@ -186,8 +214,8 @@ function TrimLine({
   return (
     <div className="mb-1.5 grid min-h-6 text-xs tabular-nums">
       <div data-testid="trim-line-sizer" aria-hidden="true" className={`invisible ${LINE_ROW}`}>
-        <span className="min-w-0">{removal(WIDEST, WIDEST_TIME, WIDEST_TIME)}</span>
-        <span className={LINE_ACTION}>{clearLabel(WIDEST)}</span>
+        <span className="min-w-0">{removal(WIDEST, widestTime, widestTime)}</span>
+        <span className={LINE_ACTION}>{clearLabel(true)}</span>
       </div>
       <div data-testid="trim-line-sizer" aria-hidden="true" className={`invisible ${LINE_ROW}`}>
         <span className="min-w-0">{sentence('found', WIDEST)}</span>
@@ -195,15 +223,7 @@ function TrimLine({
       </div>
       <div ref={rowRef} tabIndex={-1} className={LINE_ROW}>
         <span data-testid="trim-line" className="min-w-0 text-fg-muted">
-          {isCut
-            ? removal(
-                cut,
-                formatTime(durationSec),
-                formatTime(Math.max(0, durationSec - cut.start - cut.end)),
-              )
-            : found
-              ? sentence('found', found)
-              : idle}
+          {isCut ? removed() : found ? sentence('found', found) : idle}
         </span>
         {(isCut || found) && (
           <button
@@ -212,7 +232,7 @@ function TrimLine({
             onClick={isCut ? clear : onApply}
             className={`press ${LINE_ACTION} text-[var(--color-accent)] hover:bg-[var(--color-hover)]`}
           >
-            {isCut ? clearLabel(cut) : found && applyLabel(found)}
+            {isCut ? clearLabel(cut.start > 0 && endCut) : found && applyLabel(found)}
           </button>
         )}
       </div>
@@ -1073,8 +1093,8 @@ export function TrimSection({
     onChange(cleaned.startSec === undefined && cleaned.endSec === undefined ? undefined : cleaned)
   }
 
-  // Reset is per side now: clearing "the trim" wholesale threw away the cut at the
-  // other end of the track, which the user had just dialled in by hand.
+  // The lane's button and its key clear that side alone: the cut at the other end may have
+  // been dialled in by hand. Clearing both is the line's action, which says so.
   function clearSide(which: Side): void {
     if (!value) return
     const next: TrimRange = { ...value }
@@ -1203,9 +1223,11 @@ export function TrimSection({
       ? tr('trim.row.nothing')
       : tr('trim.row.unknown')
 
-  // Failed (null), there is no wave to measure but a cut already set still applies.
-  const lineDurationSec = wave === null ? (trackDurationSec ?? 0) : durationSec
-  const lineReady = lineDurationSec > 0
+  // A cut already set applies whether or not the wave is there to measure, so until then the
+  // track's own length speaks. One that falls short of the end cut would hide it: unknown.
+  const claimedSec = trackDurationSec ?? 0
+  const lineDurationSec =
+    durationSec > 0 ? durationSec : claimedSec > (value?.endSec ?? 0) ? claimedSec : 0
 
   const laneProps = (which: Side): React.ComponentProps<typeof Lane> => {
     const lane = which === 'start' ? startLane : endLane
@@ -1264,7 +1286,8 @@ export function TrimSection({
         title={tr('trim.title')}
         open={open}
         onToggle={onToggle}
-        help={tr('trim.hint')}
+        help={`${tr('trim.hint')} ${tr('trim.cueWarning')}`}
+        helpDescription={tr('trim.hint')}
         summary={rowSentence}
         summaryTestId="trim-row-sentence"
         summaryMuted={!value}
@@ -1274,10 +1297,10 @@ export function TrimSection({
           {(loading || wave) && (
             <>
               <TrimLine
-                cut={cutAmounts(lineReady ? (shown ?? {}) : {}, lineDurationSec)}
+                range={shown ?? {}}
                 found={suggestion ? cutAmounts(suggestion, durationSec) : null}
                 durationSec={lineDurationSec}
-                idle={wave && lineReady ? tr('trim.nothing') : null}
+                idle={durationSec > 0 ? tr('trim.nothing') : null}
                 onApply={applySuggestion}
                 onClear={() => onChange(undefined)}
               />

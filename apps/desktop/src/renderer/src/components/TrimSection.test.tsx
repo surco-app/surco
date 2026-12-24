@@ -769,9 +769,8 @@ describe('TrimSection', () => {
     expect(screen.getByTestId('trim-line')).toHaveTextContent(
       'Removes 9.7 s from the start and 9.7 s from the end.',
     )
-    // Reset belongs to a lane: clearing the head must leave the tail cut alone —
-    // one button for "the trim" used to throw away work at the other end of the
-    // track that the user had just dialled in by hand.
+    // The lane's own button clears that lane alone: the cut at the other end may have been
+    // dialled in by hand. Clearing both is the line's action, whose label says so.
     fireEvent.click(screen.getByTestId('trim-clear-start'))
     expect(onChange).toHaveBeenCalledWith({ endSec: 90.3 })
   })
@@ -1502,7 +1501,7 @@ describe('trim line', () => {
     )
     const reserved = (): string[] =>
       screen.getAllByTestId('trim-line-sizer').map((el) => el.outerHTML)
-    const { rerender } = render(section({ value: { startSec: 9.9 }, durationSec: 100 }))
+    const { rerender } = render(section({ durationSec: 100 }))
     expect(line()).toBeEmptyDOMElement()
     expect(screen.queryByTestId('trim-line-action')).not.toBeInTheDocument()
     const empty = reserved()
@@ -1527,6 +1526,72 @@ describe('trim line', () => {
     expect(line()).toHaveTextContent('Removes 2.5 s from the end. 1:40 → 1:37')
     fireEvent.click(action())
     expect(onChange).toHaveBeenCalledWith(undefined)
+  })
+
+  // Nothing about a cut that is already set waits for the wave.
+  it('states a staged cut at once while the wave is read, and can remove it', () => {
+    const onChange = vi.fn()
+    ;(window as unknown as { api: { waveform: unknown } }).api.waveform = vi.fn(
+      () => new Promise(() => {}),
+    )
+    const value = { startSec: 0.8, endSec: 97.5 }
+    render(section({ value, durationSec: 100, onChange }))
+    expect(screen.getByTestId('trim-skeleton')).toBeInTheDocument()
+    expect(line()).toHaveTextContent(
+      'Removes 0.8 s from the start and 2.5 s from the end. 1:40 → 1:36',
+    )
+    fireEvent.click(action())
+    expect(onChange).toHaveBeenCalledExactlyOnceWith(undefined)
+  })
+
+  // Without the length of the track there is no "how much" for the end, only where.
+  it.each<[string, { startSec?: number; endSec?: number }, string, string]>([
+    ['the start', { startSec: 0.8 }, 'Removes 0.8 s from the start.', 'Remove the cut'],
+    ['the end', { endSec: 97.5 }, 'Removes everything after 1:37.5.', 'Remove the cut'],
+    [
+      'both ends',
+      { startSec: 0.8, endSec: 97.5 },
+      'Removes 0.8 s from the start and everything after 1:37.5.',
+      'Remove both cuts',
+    ],
+  ])(
+    'states a cut on %s without durations when the length is not known',
+    async (_, value, text, label) => {
+      const onChange = vi.fn()
+      ;(window as unknown as { api: { waveform: unknown } }).api.waveform = vi
+        .fn()
+        .mockResolvedValue(null)
+      render(section({ value, onChange }))
+      expect(line().textContent?.replace(/\u00a0/g, ' ')).toBe(text)
+      await screen.findByTestId('trim-wave-failed', undefined, { timeout: 3000 })
+      expect(line().textContent?.replace(/\u00a0/g, ' ')).toBe(text)
+      expect(action()).toHaveTextContent(label)
+      fireEvent.click(action())
+      expect(onChange).toHaveBeenCalledExactlyOnceWith(undefined)
+    },
+  )
+
+  // The length in the tags can fall short of the audio's; an end cut past it is still set.
+  it('does not lose an end cut that lies past the length the track claims', () => {
+    ;(window as unknown as { api: { waveform: unknown } }).api.waveform = vi.fn(
+      () => new Promise(() => {}),
+    )
+    render(section({ value: { endSec: 97.5 }, durationSec: 97 }))
+    expect(line()).toHaveTextContent('Removes everything after 1:37.5.')
+  })
+
+  // "3:20 → 3:20" beside a cut reads as if nothing happened.
+  it('writes both durations with tenths when they read the same in whole seconds', async () => {
+    wave(200.8, false, false)
+    await act(() => i18n.changeLanguage('es'))
+    render(section({ value: { endSec: 200.3 } }))
+    await lanes()
+    expect(line()).toHaveTextContent('Quita 0,5 s del final. 3:20,8 → 3:20,3')
+  })
+
+  it('holds room for the durations with their tenths', () => {
+    render(section())
+    expect(screen.getAllByTestId('trim-line-sizer')[0]).toHaveTextContent('8:88:88.8 → 8:88:88.8')
   })
 
   // The button is the same one through a press, so the keyboard stays on it.
@@ -1573,6 +1638,19 @@ describe('trim line', () => {
     await lanes()
     expect(screen.queryByTestId('trim-detected-pill')).not.toBeInTheDocument()
     expect(screen.queryByTestId('trim-row-sentence')).not.toBeInTheDocument()
+  })
+})
+
+describe('trim help', () => {
+  // Nothing else in the section says that the cues follow the cut.
+  it('explains in the title help what the cut does to the Traktor cues, without describing the button with it', () => {
+    render(section({ open: false }))
+    const help = screen.getByTestId('section-help')
+    expect(help).toHaveTextContent(i18n.t('trim.hint'))
+    expect(help).toHaveTextContent(i18n.t('trim.cueWarning'))
+    expect(screen.getByRole('button', { name: 'Silence trim' })).toHaveAccessibleDescription(
+      i18n.t('trim.hint'),
+    )
   })
 })
 
