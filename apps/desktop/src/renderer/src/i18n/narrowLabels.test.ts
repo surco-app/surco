@@ -44,6 +44,15 @@ describe('labels in narrow slots fit whole in every language, so none is cut or 
       expect(columns(title), title).toBeLessThanOrEqual(columns('Nombre de salida'))
     })
 
+    // At 197 px the options go in two columns of 97 px in small type, where the Italian word
+    // takes 83 of the 89 px inside; a longer one would leave its segment.
+    it(`keeps every word of the ${lang} volume options inside its segment`, () => {
+      const { mode, option, preset } = strings.normalize
+      const labels = [mode.none, option.peak, preset.streaming, preset.club, preset.custom]
+      for (const word of labels.flatMap((label) => label.split(' ')))
+        expect(columns(word), word).toBeLessThanOrEqual(columns('Personalizzato'))
+    })
+
     it(`keeps the ${lang} review field header on one line like «Field»`, () => {
       const header = strings.musicReview.detail.field
       expect(columns(header), header).toBeLessThanOrEqual(columns('Field'))
