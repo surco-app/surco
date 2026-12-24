@@ -52,13 +52,6 @@ export function needsAnalysis(track: Pick<TrackItem, 'spectrum'>): boolean {
   return !track.spectrum || awaitsSignal(track.spectrum)
 }
 
-// The tracks a "analyze quality" sweep should measure: those with no spectrum yet that
-// aren't already being analyzed (by a hover prefetch or an earlier worker), so the run
-// never double-spawns ffmpeg for the same file.
-export function tracksToAnalyze(tracks: TrackItem[], inFlight: ReadonlySet<string>): TrackItem[] {
-  return tracks.filter((t) => !t.spectrum && !inFlight.has(t.id))
-}
-
 // The list filter, split into independent dimensions so a DJ can stack one choice from
 // each at once ("not in Apple Music" + "good" + "WAV" + "unconverted") instead of being
 // forced to pick a single bucket. Each axis is nullable — null means "no constraint on

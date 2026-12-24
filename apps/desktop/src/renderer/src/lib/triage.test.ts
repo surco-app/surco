@@ -31,7 +31,6 @@ import {
   sourceFormat,
   suspectTracks,
   trackQuality,
-  tracksToAnalyze,
 } from './triage'
 
 // The list filter is per-axis now; this keeps the cases reading "filter the list by X" the
@@ -149,29 +148,6 @@ describe('trackQuality', () => {
     const track = withSpectrum({ cutoffHz: 16000, sampleRateHz: 44100, hasKnee: true, codec })
     ;(track as { inputPath: string }).inputPath = '/x/song.m4a'
     expect(trackQuality(track)).toBe(verdict)
-  })
-})
-
-describe('tracksToAnalyze', () => {
-  const t = (id: string, over: Partial<TrackItem> = {}): TrackItem => ({ id, ...over }) as TrackItem
-
-  it('picks only tracks without a spectrum that are not already in flight', () => {
-    const tracks = [
-      t('done', {
-        spectrum: { cutoffHz: 20000, sampleRateHz: 44100, processed: false },
-      }),
-      t('flying'),
-      t('fresh'),
-    ]
-    const targets = tracksToAnalyze(tracks, new Set(['flying']))
-    expect(targets.map((x) => x.id)).toEqual(['fresh'])
-  })
-
-  it('returns nothing once every track is analyzed', () => {
-    const tracks = [
-      t('a', { spectrum: { cutoffHz: 20000, sampleRateHz: 44100, processed: false } }),
-    ]
-    expect(tracksToAnalyze(tracks, new Set())).toEqual([])
   })
 })
 
