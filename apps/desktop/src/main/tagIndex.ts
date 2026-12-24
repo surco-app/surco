@@ -1,3 +1,4 @@
+import type { Stats } from 'node:fs'
 import { readFile, rename, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import { SMART_EXCLUDED_FIELDS } from '../shared/smartList'
@@ -6,19 +7,46 @@ import { sourceStat } from './sourceStat'
 
 // Every track of every library is stamped at launch, four at a time: through the shared queue,
 // so a NAS never holds every libuv thread for the whole sweep.
-export async function fileStamp(path: string): Promise<string | 'gone' | null> {
-  try {
-    const { mtimeMs, size } = await sourceStat(path)
-    return `${mtimeMs}:${size}`
-  } catch (error) {
-    const { code } = error as NodeJS.ErrnoException
-    if (code !== 'ENOENT' && code !== 'ENOTDIR') return null
-    // A drive that is not mounted fails the same way, its mount point gone or left behind
-    // empty: only a folder that answers tells the file itself was deleted.
-    return sourceStat(dirname(path)).then(
-      () => 'gone',
-      () => null,
-    )
+export const fileStamp = stampWith(sourceStat)
+
+export function stampWith(
+  stat: (path: string) => Promise<Pick<Stats, 'dev' | 'mtimeMs' | 'size'>>,
+): (path: string) => Promise<string | 'gone' | null> {
+  return async (path) => {
+    try {
+      const { mtimeMs, size } = await stat(path)
+      return `${mtimeMs}:${size}`
+    } catch (error) {
+      if (!notThere(error)) return null
+      return (await deleted(path, stat)) ? 'gone' : null
+    }
+  }
+}
+
+const notThere = (error: unknown): boolean => {
+  const { code } = error as NodeJS.ErrnoException
+  return code === 'ENOENT' || code === 'ENOTDIR'
+}
+
+// Where the system mounts drives and shares, on macOS and on Linux.
+const MOUNTS = /^\/(?:Volumes|media|mnt|run\/media)(?=\/)/
+
+// A stat fails the same way for a deleted file and for every file of a drive that is not
+// mounted. The nearest folder above that answers tells them apart: under a place drives are
+// mounted in, it must be on a device other than that place's own, or it is the place itself or
+// a mount point left behind empty by a bad eject. Anywhere else the disk is there to say so.
+async function deleted(
+  path: string,
+  stat: (path: string) => Promise<Pick<Stats, 'dev'>>,
+): Promise<boolean> {
+  const mounts = MOUNTS.exec(path)?.[0]
+  for (let at = dirname(path); ; at = dirname(at)) {
+    try {
+      const { dev } = await stat(at)
+      return !mounts || dev !== (await stat(mounts)).dev
+    } catch (error) {
+      if (!notThere(error) || dirname(at) === at) return false
+    }
   }
 }
 

@@ -3,7 +3,13 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import type { TrackMetadata } from '../shared/types'
-import { createTagIndex, fileStamp, forgetConverted, type TagIndexDeps } from './tagIndex'
+import {
+  createTagIndex,
+  fileStamp,
+  forgetConverted,
+  stampWith,
+  type TagIndexDeps,
+} from './tagIndex'
 
 async function fileIn(): Promise<string> {
   return join(await mkdtemp(join(tmpdir(), 'surco-tagindex-')), 'tag-index.json')
@@ -396,7 +402,67 @@ describe('fileStamp', () => {
     expect(await fileStamp(await fileIn())).toBe('gone')
   })
 
-  it('cannot tell of a file whose folder is not there either', async () => {
-    expect(await fileStamp(join(await fileIn(), 'Techno', 'a.aiff'))).toBeNull()
+  // Its whole folder deleted, the file is as gone as one deleted alone: kept, it stayed in
+  // every smart list its tags had put it in.
+  it('tells a file gone whose folder was deleted with it', async () => {
+    expect(await fileStamp(join(await fileIn(), 'Techno', 'a.aiff'))).toBe('gone')
+  })
+
+  // What answers at each path, by the device it is on; any other path is not there.
+  const disk = (devs: Record<string, number>) => async (path: string) => {
+    const dev = devs[path]
+    if (dev === undefined) throw Object.assign(new Error('ENOENT'), { code: 'ENOENT' })
+    return { dev, mtimeMs: 1, size: 5 }
+  }
+
+  it.each<[string, string, Record<string, number>, 'gone' | null]>([
+    [
+      'a file deleted from a folder of a mounted drive',
+      '/Volumes/USB/Music/a.mp3',
+      { '/Volumes': 1, '/Volumes/USB': 7, '/Volumes/USB/Music': 7 },
+      'gone',
+    ],
+    [
+      'a file whose folder was deleted from a mounted drive',
+      '/Volumes/USB/Music/Techno/a.mp3',
+      { '/Volumes': 1, '/Volumes/USB': 7, '/Volumes/USB/Music': 7 },
+      'gone',
+    ],
+    [
+      'a file deleted from the top of a mounted drive',
+      '/Volumes/USB/a.mp3',
+      { '/Volumes': 1, '/Volumes/USB': 7 },
+      'gone',
+    ],
+    ['a file of a drive that is not mounted', '/Volumes/USB/Music/a.mp3', { '/Volumes': 1 }, null],
+    [
+      'a file at the top of a drive ejected badly, its mount point left behind empty',
+      '/Volumes/USB/a.mp3',
+      { '/Volumes': 1, '/Volumes/USB': 1 },
+      null,
+    ],
+    [
+      'a file in a folder of a drive whose mount point was left behind',
+      '/Volumes/USB/Music/a.mp3',
+      { '/Volumes': 1, '/Volumes/USB': 1 },
+      null,
+    ],
+    [
+      'a file of a drive Linux no longer mounts',
+      '/media/dj/USB/a.mp3',
+      { '/media': 1, '/media/dj': 1 },
+      null,
+    ],
+  ])('%s', async (_case, path, devs, stamp) => {
+    expect(await stampWith(disk(devs))(path)).toBe(stamp)
+  })
+
+  it('cannot tell while the folders above do not answer', async () => {
+    const hung = async (): Promise<never> => {
+      throw Object.assign(new Error('ETIMEDOUT'), { code: 'ETIMEDOUT' })
+    }
+    const stat = async (path: string) =>
+      path === '/Volumes/NAS/Music/a.mp3' ? disk({})(path) : hung()
+    expect(await stampWith(stat)('/Volumes/NAS/Music/a.mp3')).toBeNull()
   })
 })
