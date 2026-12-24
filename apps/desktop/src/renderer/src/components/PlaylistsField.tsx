@@ -11,7 +11,7 @@ import { playlistIdsUnder } from '../lib/playlistEdits'
 import { type PopoverPlacement, popoverPlacement } from '../lib/popoverPlacement'
 import { type PlaylistOption, targetKey } from '../lib/rekordboxPlaylists'
 import { SOURCE_PROGRAMS } from '../lib/sourcePrograms'
-import { FIELD_CELL_CLASS, FIELD_LABEL_CLASS, FIELD_STACKED_ROW_CLASS } from './Field'
+import { FIELD_ROW_CLASS, FIELD_STACKED_LABEL_CLASS } from './Field'
 import { chosenIdsOf, PlaylistTree, type Token } from './PlaylistTree'
 import { LIBRARY_ICON } from './SourceIcons'
 import { Tooltip } from './Tooltip'
@@ -148,17 +148,17 @@ function TreeField({
   const app = tr(`sources.${library}`)
   const Icon = LIBRARY_ICON[library]
   return (
-    <div data-testid={fieldTestId(library, testId)} className={`group ${FIELD_STACKED_ROW_CLASS}`}>
+    <div data-testid={fieldTestId(library, testId)} className={FIELD_ROW_CLASS}>
       <label
         htmlFor={disabled === 'unconfirmed' ? undefined : buttonId}
         data-testid="playlists-field-label"
-        className={FIELD_LABEL_CLASS}
+        className={FIELD_STACKED_LABEL_CLASS}
       >
         <Icon size={12} />
         <span aria-hidden="true">{app}</span>
         <span className="sr-only">{label}</span>
       </label>
-      <div ref={rootRef} className={`relative ${FIELD_CELL_CLASS}`}>
+      <div ref={rootRef} className="relative min-w-0">
         {/* Until the collection is confirmed nothing here can be picked: the field was a
             dead box whose sentence about where to set it up was cut off. A short button
             takes the DJ to that program's settings, the sentence kept for hover. */}
@@ -167,7 +167,7 @@ function TreeField({
             type="button"
             data-testid="playlists-set-up"
             onClick={() => openSettings('programs', library)}
-            className="press flex h-[34px] compact:h-[26px] w-full items-center pl-[9px] text-left text-sm text-[var(--color-accent)] hover:underline"
+            className="press flex h-[34px] compact:h-[30px] w-full items-center pl-[11px] text-left text-sm text-[var(--color-accent)] hover:underline"
           >
             <Tooltip label={tr('editor.playlists.unconfirmed')} />
             {tr('editor.playlists.setUp')}
@@ -184,10 +184,10 @@ function TreeField({
             disabled={disabled !== undefined}
             aria-busy={disabled === 'reading' || undefined}
             onClick={() => setOpen((v) => !v)}
-            className={`flex h-[34px] compact:h-[26px] w-full items-center gap-2 rounded-md border px-2 text-left text-sm outline-none transition-colors focus-visible:border-[var(--color-accent)] disabled:cursor-not-allowed disabled:opacity-40 ${
+            className={`flex h-[34px] compact:h-[30px] w-full items-center gap-2 rounded-lg border px-2.5 text-left text-sm outline-none transition-colors focus-visible:border-[var(--color-accent)] focus-visible:shadow-none disabled:cursor-not-allowed disabled:opacity-40 ${
               open
                 ? 'border-[var(--color-accent)] bg-[var(--color-field)]'
-                : 'border-transparent enabled:group-hover:border-[var(--color-line-strong)] enabled:group-hover:bg-[var(--color-field-rest)]'
+                : 'border-[var(--color-line-strong)] bg-[var(--color-field-rest)] enabled:hover:bg-[var(--color-hover)]/50'
             }`}
           >
             {tokens.length > 0 ? (

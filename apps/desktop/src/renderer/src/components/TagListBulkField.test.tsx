@@ -368,14 +368,12 @@ describe('the text box above the chips', () => {
     fireEvent.change(box, { target: { value } })
   }
 
-  it('marks where to write while nothing is typed, as the other empty rows do', () => {
+  it('shows its box while nothing is typed, as every other field does', () => {
     renderField()
-    const box = screen.getByTestId('field-grouping')
-    const mark = screen.getByTestId('field-blank-grouping')
-    expect(mark).toHaveAttribute('aria-hidden', 'true')
-    expect(mark.parentElement).toBe(box.parentElement)
-    fireEvent.change(box, { target: { value: 'B' } })
-    expect(screen.queryByTestId('field-blank-grouping')).toBeNull()
+    expect(screen.getByTestId('field-grouping')).toHaveClass(
+      'border-[var(--color-line-strong)]',
+      'bg-[var(--color-field-rest)]',
+    )
   })
 
   // Aiming at a chip of the tenth track and missing it took the focus and the scroll up.

@@ -35,16 +35,22 @@ const WIDTH_CLASS: Record<FieldWidth, string> = {
 
 // The box grows its right padding with the buttons inside it, never its width.
 const BUTTON_SLOT = ['right-1.5', 'right-7', 'right-12.5']
-const BUTTON_PADDING = ['pr-2', 'pr-7', 'pr-14', 'pr-20']
+const BUTTON_PADDING = ['', 'pr-7', 'pr-14', 'pr-20']
 
-// The form is a list of label, value and a thin line. The box waits, already taking its place,
-// until the pointer is on the row or the caret in it, so nothing moves when it shows. The colour of
-// the text is not eased: a cut text changes hands with the one drawn over it at once.
+// The colour of the text is not eased: a cut text changes hands with the one drawn over it at once.
 const BOX_CLASS =
-  'peer block w-full rounded-md border border-transparent pl-2 outline-none transition-[background-color,border-color] placeholder:text-fg-faint group-hover:border-[var(--color-line-strong)] focus:border-[var(--color-accent)]'
-const WRITABLE_CLASS = 'group-hover:bg-[var(--color-field-rest)] focus:bg-[var(--color-field)]'
-const ROW_TEXT_CLASS = 'py-1.5 text-sm compact:py-0.5'
-export const FIELD_BOX_CLASS = `${BOX_CLASS} ${WRITABLE_CLASS} ${ROW_TEXT_CLASS}`
+  'block w-full border outline-none transition-[background-color,border-color] placeholder:text-fg-faint focus:border-[var(--color-accent)]'
+
+// Every field shows its box at rest, so an empty one reads as a place to write. The app's focus
+// ring is left out: around a box it would reach the next one in the compact form.
+const FIELD_BOX_BASE_CLASS = `${BOX_CLASS} rounded-lg border-[var(--color-line-strong)] bg-[var(--color-field-rest)] px-2.5 py-1.5 text-sm focus-visible:shadow-none compact:py-1`
+const FIELD_HOVER_CLASS = 'hover:bg-[var(--color-hover)]/50 focus:bg-[var(--color-field)]'
+export const FIELD_BOX_CLASS = `${FIELD_BOX_BASE_CLASS} ${FIELD_HOVER_CLASS}`
+
+// The title and the artist read as the name of the track, so their box waits, already taking its
+// place, until the pointer is on them or the caret in them.
+const HEADING_BOX_CLASS = `${BOX_CLASS} rounded-md border-transparent px-2 group-hover:border-[var(--color-line-strong)]`
+const HEADING_HOVER_CLASS = 'group-hover:bg-[var(--color-field-rest)] focus:bg-[var(--color-field)]'
 
 const HEADING_TYPE_CLASS = {
   title: 'text-xl leading-6 compact:text-base compact:leading-[22px]',
@@ -59,32 +65,23 @@ const HEADING_TEXT_CLASS = {
 // scrolled to the top nothing of the eighth shows in it. A scroll bar would take width from the
 // text and break its lines elsewhere than at rest.
 const COMMENT_BOX_CLASS =
-  'field-sizing-content max-h-[calc(7lh+12px)] min-h-[34px] resize-none pb-1 compact:max-h-[calc(7lh+6px)] compact:min-h-0 compact:pb-0.5 [scrollbar-width:none]'
+  'field-sizing-content max-h-[calc(7lh+12px)] min-h-[34px] resize-none pb-1 compact:max-h-[calc(7lh+10px)] compact:min-h-0 [scrollbar-width:none]'
 
-// The two tracks of the form's list, taken by each row so its line crosses both. Below 24rem
-// the label goes above its value.
-export const FIELD_ROW_CLASS =
-  'border-b border-[var(--color-line)] last:border-b-0 beside:col-span-2 beside:grid beside:grid-cols-subgrid beside:py-0'
-export const FIELD_STACKED_ROW_CLASS = `${FIELD_ROW_CLASS} pt-2 pb-1 compact:pt-1 compact:pb-0.5`
+// The gap between fields, wider where a label sits above its box, so it reads with that box and
+// not with the one before it.
+export const FIELD_GAP_CLASS = 'gap-y-4 beside:gap-y-2 compact:gap-y-2 compact:beside:gap-y-1'
+
+// The two tracks of the form's list, taken by each row so every label shares one and every box
+// the other. Below 24rem the label goes above its box.
+export const FIELD_ROW_CLASS = 'beside:col-span-2 beside:grid beside:grid-cols-subgrid'
 
 export const FIELD_LABEL_CLASS =
-  'flex min-w-0 items-center gap-1.5 text-xs font-medium text-fg-dim beside:min-h-[34px] compact:beside:min-h-[26px] beside:max-w-32 beside:self-start'
+  'flex min-w-0 items-center gap-1.5 text-xs font-medium text-fg-dim beside:min-h-[34px] compact:beside:min-h-[30px] beside:max-w-32 beside:self-start'
+export const FIELD_STACKED_LABEL_CLASS = `${FIELD_LABEL_CLASS} mb-1.5 compact:mb-0.5 beside:mb-0`
 
-// Out by the padding of the box while the label is above, so the value starts under it.
-export const FIELD_CELL_CLASS = '-ml-[9px] min-w-0 beside:ml-0'
-export const FIELD_CHIPS_CLASS = '-mt-1 pb-1.5 pl-[9px]'
-
-// An empty row has nothing else to say it takes text, since its box waits for the pointer: a
-// dotted stretch of line where the value would start.
-export function BlankMark({ name }: { name: string }): React.JSX.Element {
-  return (
-    <span
-      data-testid={`field-blank-${name}`}
-      aria-hidden="true"
-      className="pointer-events-none absolute top-[1.35rem] left-[9px] w-8 border-b border-dotted border-fg-faint transition-opacity group-hover:opacity-0 peer-focus:opacity-0 compact:top-[1.1rem]"
-    />
-  )
-}
+// The chips bring their own gap from the box; the one after them is wider than between fields,
+// so they read with the box above.
+export const FIELD_CHIPS_CLASS = 'pb-1'
 
 // A title is one line however it is drawn: a break inside it is a space, and one at an end,
 // which copying a whole line brings along, is nothing.
@@ -105,7 +102,7 @@ export function focusFieldBeside(from: HTMLElement, step: 1 | -1): void {
   fields[fields.indexOf(from) + step]?.focus()
 }
 
-// With no box in sight at rest, a click anywhere on the row writes in it. The row a field
+// A click that misses the box, on its label or between its chips, writes in it. The row a field
 // shares answers for the one under the pointer, and what a menu draws outside it is not its own.
 export function focusRowField(e: React.MouseEvent<HTMLElement>): void {
   const row = e.currentTarget
@@ -455,7 +452,7 @@ export const Field = memo(function Field({
   const buttonLine = wraps
     ? 'bottom-full'
     : multiline
-      ? 'top-1.5 compact:top-0.5'
+      ? 'top-1.5 compact:top-1'
       : 'top-1/2 -translate-y-1/2'
   const requiredDot = invalid && (
     <span
@@ -473,12 +470,10 @@ export const Field = memo(function Field({
   ) : (
     <label
       htmlFor={inputId}
-      className={`${FIELD_LABEL_CLASS} ${readOnly ? '' : 'cursor-text'} ${
-        inline
-          ? 'min-h-[34px] whitespace-nowrap compact:min-h-[26px]'
-          : width
-            ? 'min-h-[34px] whitespace-nowrap compact:min-h-[26px] beside:whitespace-normal'
-            : ''
+      className={`${width ? FIELD_LABEL_CLASS : FIELD_STACKED_LABEL_CLASS} ${
+        readOnly ? '' : 'cursor-text'
+      } ${width ? 'min-h-[34px] whitespace-nowrap compact:min-h-[30px]' : ''} ${
+        width && !inline ? 'beside:whitespace-normal' : ''
       }`}
     >
       {label}
@@ -555,9 +550,13 @@ export const Field = memo(function Field({
       if (dirty.current) commitTyped(draft)
     },
   }
-  const boxClass = `${BOX_CLASS} ${
-    readOnly ? 'cursor-default group-hover:border-dashed' : WRITABLE_CLASS
-  } ${heading ? HEADING_TEXT_CLASS[heading] : ROW_TEXT_CLASS} ${BUTTON_PADDING[boxButtons]}`
+  const boxClass = `${
+    heading
+      ? `${HEADING_BOX_CLASS} ${HEADING_TEXT_CLASS[heading]} ${
+          readOnly ? 'cursor-default group-hover:border-dashed' : HEADING_HOVER_CLASS
+        }`
+      : `${FIELD_BOX_BASE_CLASS} ${readOnly ? 'cursor-default border-dashed' : FIELD_HOVER_CLASS}`
+  } ${BUTTON_PADDING[boxButtons]}`
   const control = (
     <>
       <span
@@ -580,7 +579,6 @@ export const Field = memo(function Field({
           <input {...boxProps} className={`truncate ${boxClass}`} />
         )}
         {heading && requiredDot}
-        {!heading && !readOnly && !placeholder && draft === '' && <BlankMark name={name} />}
         {/* A text box cannot end in an ellipsis, so while it is not being written in the same
             text is drawn over it cut to its lines, broken where the box breaks it. */}
         {drawnCut && (
@@ -588,10 +586,10 @@ export const Field = memo(function Field({
             data-testid={`field-cut-${name}`}
             aria-hidden="true"
             dir="auto"
-            className={`pointer-events-none absolute inset-x-px top-px pl-2 break-words whitespace-pre-wrap tabular-nums ${
+            className={`pointer-events-none absolute inset-x-px top-px break-words whitespace-pre-wrap tabular-nums ${
               wraps
-                ? `my-0.5 line-clamp-2 ${HEADING_TYPE_CLASS.title} ${draft === '' ? '' : 'font-semibold'}`
-                : 'mt-1.5 line-clamp-7 text-sm compact:mt-0.5'
+                ? `my-0.5 line-clamp-2 px-2 ${HEADING_TYPE_CLASS.title} ${draft === '' ? '' : 'font-semibold'}`
+                : 'mt-1.5 line-clamp-7 px-2.5 text-sm compact:mt-1'
             } ${draft === '' ? 'text-fg-faint' : ''} ${BUTTON_PADDING[boxButtons]}`}
           >
             {draft || shownPlaceholder}
@@ -794,10 +792,10 @@ export const Field = memo(function Field({
       <div
         data-field-row
         onMouseDown={focusRowField}
-        className={`group ${readOnly ? '' : 'cursor-text'} ${FIELD_STACKED_ROW_CLASS}`}
+        className={`group ${readOnly ? '' : 'cursor-text'} ${FIELD_ROW_CLASS}`}
       >
         {labelEl}
-        <div className={FIELD_CELL_CLASS}>{control}</div>
+        <div className="min-w-0">{control}</div>
       </div>
     )
   }
@@ -829,10 +827,10 @@ export const Field = memo(function Field({
     <div
       data-field-row
       onMouseDown={focusRowField}
-      className={`group flex flex-wrap items-start gap-x-2 ${readOnly ? '' : 'cursor-text'} ${FIELD_ROW_CLASS}`}
+      className={`group flex flex-wrap items-start gap-x-2 gap-y-2 compact:gap-y-1 ${readOnly ? '' : 'cursor-text'} ${FIELD_ROW_CLASS}`}
     >
       {labelEl}
-      <div className="contents beside:flex beside:min-w-0 beside:flex-wrap beside:items-start beside:gap-x-3">
+      <div className="contents beside:flex beside:min-w-0 beside:flex-wrap beside:items-start beside:gap-x-3 beside:gap-y-2 compact:beside:gap-y-1">
         {column}
         {trailing}
       </div>

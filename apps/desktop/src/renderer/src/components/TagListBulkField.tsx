@@ -17,12 +17,10 @@ import {
 import { holdPendingEdit } from '../lib/pendingEdits'
 import type { TrackItem } from '../types'
 import {
-  BlankMark,
   FIELD_BOX_CLASS,
-  FIELD_CELL_CLASS,
   FIELD_CHIPS_CLASS,
-  FIELD_LABEL_CLASS,
-  FIELD_STACKED_ROW_CLASS,
+  FIELD_ROW_CLASS,
+  FIELD_STACKED_LABEL_CLASS,
   focusFieldBeside,
   focusRowField,
 } from './Field'
@@ -129,16 +127,16 @@ export function TagListBulkField({
     }
   }, [latestAdd])
   return (
-    <div data-testid={`${list.key}-bulk`} className={FIELD_STACKED_ROW_CLASS}>
+    <div data-testid={`${list.key}-bulk`} className={FIELD_ROW_CLASS}>
       {/* Only this part writes in the box when clicked: under it, a press that misses a chip of
           some track would take the focus and the scroll away from it. */}
       {/* biome-ignore lint/a11y/noStaticElementInteractions: a pointer-only reach to the box inside, which the keyboard has of its own */}
       <div
         data-field-row
         onMouseDown={focusRowField}
-        className="group cursor-text beside:col-span-2 beside:grid beside:grid-cols-subgrid"
+        className="cursor-text beside:col-span-2 beside:grid beside:grid-cols-subgrid"
       >
-        <span id={`${baseId}-label`} className={FIELD_LABEL_CLASS}>
+        <span id={`${baseId}-label`} className={FIELD_STACKED_LABEL_CLASS}>
           {label}
           {invalid && (
             <span
@@ -148,38 +146,35 @@ export function TagListBulkField({
             />
           )}
         </span>
-        <div className={FIELD_CELL_CLASS}>
+        <div className="min-w-0">
           <fieldset
             aria-labelledby={`${baseId}-label`}
             aria-describedby={invalid ? `${baseId}-required` : undefined}
             className="min-w-0"
           >
-            <span className="relative block">
-              <input
-                data-testid={`field-${list.key}`}
-                aria-labelledby={`${baseId}-label`}
-                dir="auto"
-                value={draft}
-                onChange={(e) => type(e.target.value)}
-                onBlur={addDraft}
-                onKeyDown={(e) => {
-                  if (
-                    e.key !== 'Enter' ||
-                    e.metaKey ||
-                    e.ctrlKey ||
-                    e.altKey ||
-                    e.shiftKey ||
-                    e.nativeEvent.isComposing
-                  )
-                    return
-                  e.preventDefault()
-                  addDraft()
-                  focusFieldBeside(e.currentTarget, 1)
-                }}
-                className={`truncate pr-2 ${FIELD_BOX_CLASS}`}
-              />
-              {draft === '' && <BlankMark name={list.key} />}
-            </span>
+            <input
+              data-testid={`field-${list.key}`}
+              aria-labelledby={`${baseId}-label`}
+              dir="auto"
+              value={draft}
+              onChange={(e) => type(e.target.value)}
+              onBlur={addDraft}
+              onKeyDown={(e) => {
+                if (
+                  e.key !== 'Enter' ||
+                  e.metaKey ||
+                  e.ctrlKey ||
+                  e.altKey ||
+                  e.shiftKey ||
+                  e.nativeEvent.isComposing
+                )
+                  return
+                e.preventDefault()
+                addDraft()
+                focusFieldBeside(e.currentTarget, 1)
+              }}
+              className={`truncate ${FIELD_BOX_CLASS}`}
+            />
             <div className={FIELD_CHIPS_CLASS}>
               {summaryTags.length === 0 && list.key === 'genre' ? (
                 <ChipSlot testId="suggestion-slot-genre" />
@@ -205,7 +200,7 @@ export function TagListBulkField({
           )}
         </div>
       </div>
-      <div className="mb-1.5 border-l-2 beside:col-start-2 beside:ml-[9px] border-[var(--color-line-strong)] pl-2.5">
+      <div className="mb-1 ml-[5px] border-l-2 beside:col-start-2 border-[var(--color-line-strong)] pl-2.5">
         <button
           type="button"
           data-testid={`${list.key}-per-track-toggle`}
