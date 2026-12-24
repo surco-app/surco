@@ -48,6 +48,22 @@ function goToStart({ scroller, section }: { scroller: HTMLElement; section: HTML
   scroller.scrollTop += section.getBoundingClientRect().top - scroller.getBoundingClientRect().top
 }
 
+function shows({ strip, scroller }: { strip: HTMLElement; scroller: HTMLElement }): boolean {
+  const view = scroller.getBoundingClientRect()
+  const at = strip.getBoundingClientRect()
+  return at.top >= view.top - 1 && at.bottom <= view.bottom + 1
+}
+
+// The stuck strip of the section being read is the first that shows; the ones before it are out.
+export function headerInView(): HTMLElement | undefined {
+  return [...document.querySelectorAll<HTMLElement>(`${SCROLLER} [data-section-header]`)].find(
+    (header) => {
+      const place = placeOf(header)
+      return place !== null && shows(place)
+    },
+  )
+}
+
 // The strip of a section scrolled past waits at the section's foot, so the browser's own scroll
 // to a control in it shows the end of the section. This goes to its start.
 export function focusInStrip(control: HTMLElement): void {
@@ -68,8 +84,5 @@ export function focusInStrip(control: HTMLElement): void {
 export function returnFocusToStrip(control: HTMLElement): void {
   control.focus({ preventScroll: true })
   const place = placeOf(control)
-  if (!place) return
-  const view = place.scroller.getBoundingClientRect()
-  const strip = place.strip.getBoundingClientRect()
-  if (strip.top < view.top - 1 || strip.bottom > view.bottom + 1) goToStart(place)
+  if (place && !shows(place)) goToStart(place)
 }
