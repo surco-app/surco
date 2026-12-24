@@ -89,7 +89,7 @@ export function wavesWritten(ops: QueueOp[], result: BatchResult): string[] {
 // waits at most for the job under way there, not for every background pass queued.
 export function todayWavesRunner(deps: {
   ffmpegPath: string
-  properties: (path: string) => Promise<{ sampleRateHz: number }>
+  properties: (path: string) => Promise<{ sampleRateHz: number; codec: string }>
   duration: (path: string) => Promise<number | null>
   shift: (path: string, sampleRate: number) => Promise<number>
   work: (job: OwnAnalysisJob) => Promise<AnalysisWaves | null>
@@ -102,6 +102,7 @@ export function todayWavesRunner(deps: {
       input: file,
       ffmpegPath: deps.ffmpegPath,
       sampleRate: props.sampleRateHz,
+      codec: props.codec,
       shiftMs: await deps.shift(file, props.sampleRateHz),
       durationMs: Math.round(seconds * 1000),
     })

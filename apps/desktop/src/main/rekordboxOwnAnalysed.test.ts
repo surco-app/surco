@@ -818,7 +818,7 @@ describe('ownAnalysisRunner', () => {
     const order: string[] = []
     const deps = {
       ffmpegPath: '/bin/ffmpeg',
-      properties: vi.fn(async () => ({ sampleRateHz: 96000 })),
+      properties: vi.fn(async () => ({ sampleRateHz: 96000, codec: 'flac' })),
       duration: vi.fn(async (): Promise<number | null> => 300.5),
       shift: vi.fn(async () => 26),
       limit: vi.fn(async (task: () => Promise<OwnAnalysisRun | null>) => {
@@ -842,6 +842,7 @@ describe('ownAnalysisRunner', () => {
       input: '/m/a.flac',
       ffmpegPath: '/bin/ffmpeg',
       sampleRate: 96000,
+      codec: 'flac',
       shiftMs: 26,
       durationMs: 300500,
     })
@@ -856,7 +857,9 @@ describe('ownAnalysisRunner', () => {
       expect(await run('/m/a.flac')).toBeNull()
       expect(deps.work).not.toHaveBeenCalled()
     }
-    const { deps, run } = runner({ properties: vi.fn(async () => ({ sampleRateHz: 0 })) })
+    const { deps, run } = runner({
+      properties: vi.fn(async () => ({ sampleRateHz: 0, codec: '' })),
+    })
     expect(await run('/m/a.flac')).toBeNull()
     expect(deps.work).not.toHaveBeenCalled()
   })

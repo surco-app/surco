@@ -136,7 +136,11 @@ const DECODE_TIMEOUT_MS = 120_000
 // Each channel cut at full scale before the downmix, as rekordbox's decode does: an MP3 or M4A
 // often decodes past it, and the wave heights hang from the track's peak. A float file can also
 // hold a sample that is not a number or is infinite, and one would spoil every filter after it.
-const FULL_SCALE = "aeval='if(isnan(val(ch))+isinf(val(ch)),0,clip(val(ch),-1,1))':c=same"
+// The samples within it are answered first because aeval works each expression out per sample.
+const FULL_SCALE =
+  "aeval='if(between(val(ch),-1,1),val(ch),if(isnan(val(ch))+isinf(val(ch)),0,clip(val(ch),-1,1)))':c=same"
+// Samples stored as integers can do neither, and the cut takes seconds on a long file.
+const INTEGER_CODEC = /^(pcm_[su]\d|flac$|alac$)/
 
 async function timelineEnd(input: string, ext: string): Promise<TimelineEnd | null> {
   if (ext === '.mp3') {
@@ -254,6 +258,8 @@ export interface OwnAnalysisJob {
   input: string
   ffmpegPath: string
   sampleRate: number
+  // As ffprobe names it.
+  codec?: string
   shiftMs: number
   durationMs: number
 }
@@ -297,10 +303,14 @@ export async function runOwnAnalysis(
 async function wavesOf(job: OwnAnalysisJob, end: TimelineEnd) {
   const rate = Math.min(job.sampleRate, WAVE_MAX_RATE)
   const timeline = rekordboxTimeline(rate, job.shiftMs, end)
-  const decoded = await decodeMono(job.input, job.ffmpegPath, rate, timeline.lead, job.durationMs, [
-    '-af',
-    FULL_SCALE,
-  ])
+  const decoded = await decodeMono(
+    job.input,
+    job.ffmpegPath,
+    rate,
+    timeline.lead,
+    job.durationMs,
+    INTEGER_CODEC.test(job.codec ?? '') ? [] : ['-af', FULL_SCALE],
+  )
   if (!decoded) return null
   const length = timeline.length(decoded.end - timeline.lead)
   const placed = padded(decoded.pcm, length)
