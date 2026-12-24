@@ -56,6 +56,7 @@
 
 **Files:** Modify `components/MatchingSection.tsx`, `components/OutputNameSection.tsx`, `components/PropertiesReadout.tsx`, `components/WaveformCompare.tsx`, locales; tests.
 
+- [ ] Volume, seen in the real app: with Peak at -1 already on and `peakPerChannel` checked, the finding must not offer the same gain again; the two checkboxes stay together at 447 and 548 px instead of one floating right and the other dropping to its own line.
 - [ ] Failing tests: `matching-search` precedes the partners and its results sit in an overlay that does not change the section's height; `regenerate-output-name` and `customize-output-name` show their words; `pcm_s16le`, `pcm_s24be` and `pcm_f32le` read "PCM" and other codecs stay; with mode none each figure prints once and its slot keeps the width it has with an option on.
 - [ ] Implement, run the related tests, commit.
 
@@ -66,7 +67,16 @@
 - [ ] Failing tests: title and artist render in `metadata-heading` whatever their place in `fields`, and only when visible; the other fields keep the given order; playlists render in `metadata-playlists` after every tag; a long title wraps to two lines with that height reserved for a short one; empty title and artist show their name as placeholder; restore, the insert menu, genre chips, mixed values, numbering and custom fields still work in the heading and in the rows; Tab follows the visual order.
 - [ ] Implement, run the form, field, playlist, Editor and i18n tests, commit.
 
-### Task 6: Comprobación
+### Task 6: Cinta de título
+
+**Files:** Modify `components/SectionHeader.tsx`, `components/SectionGroupHeading.tsx`, `components/Editor.tsx`, the section roots that carry `border-t`, `index.css` for one new tone token in both themes; tests.
+
+- [ ] Failing tests: every editor section's header sits in `section-strip`, edge to edge; no section root keeps a divider line; the group heading has no line; Settings and any other user of `SectionHeader` look as before.
+- [ ] The strip is sticky inside the editor's scroller and opaque, above the section's own content and under menus, tooltips and the maximized view. Focusing a control by keyboard never leaves it hidden under the strip (`scroll-padding-top`). A maximized section shows one header.
+- [ ] Folding while the strip is stuck leaves that section's strip in view. Compact density keeps its tighter rhythm. Title text and tone meet AA contrast in both themes.
+- [ ] Implement, run the header, Editor, Settings and i18n tests, commit.
+
+### Task 7: Comprobación
 
 - [ ] Guide texts in `apps/web` and `docs/funcionalidades.md` that describe the old sections.
 - [ ] Built app, es and de, dark and light, 1440x900 and 1080x620: position and height constant with real clicks, one track, several tracks, L/R, zoom. Look at every capture.
