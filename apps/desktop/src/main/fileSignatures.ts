@@ -9,6 +9,9 @@ export interface FileSignatures {
   mtimeOf: (path: string, queue?: StatQueue) => Promise<number>
   // Always the disk's date: for work about to be computed or written from the file now.
   fresh: (path: string) => Promise<number>
+  // The disk's date as well, asked behind the interface's own reads, for background work over
+  // many files; the changes it finds are told together.
+  current: (path: string) => Promise<number>
   // Whether the file changed or went away since its date was last seen; asked before a write.
   changed: (path: string) => Promise<boolean>
   // Whether the file's date is remembered: a file Surco has read, taken as there without
@@ -85,6 +88,12 @@ export function createFileSignatures(deps: Deps): FileSignatures {
     if (changed.length > 0 || gone.length > 0) deps.onChanged({ changed, gone })
   }
 
+  const noticed: string[] = []
+  const tellNoticed = async (): Promise<void> => {
+    const changed = noticed.splice(0)
+    if (changed.length > 0) deps.onChanged({ changed, gone: [] })
+  }
+
   const checkLater = (path: string): void => {
     if (verified.has(path) || queued.has(path)) return
     queued.add(path)
@@ -115,6 +124,14 @@ export function createFileSignatures(deps: Deps): FileSignatures {
     async fresh(path) {
       const mtimeMs = (await deps.stat(path, AHEAD)).mtimeMs
       if (record(path, mtimeMs)) deps.onChanged({ changed: [path], gone: [] })
+      return mtimeMs
+    },
+    async current(path) {
+      const mtimeMs = (await deps.verifyStat(path)).mtimeMs
+      if (record(path, mtimeMs)) {
+        noticed.push(path)
+        if (noticed.length === 1) deps.defer(tellNoticed)
+      }
       return mtimeMs
     },
     async changed(path) {

@@ -23,7 +23,7 @@ describe('tagIndexDeps', () => {
   it('reads the tags without the cover the import read extracts and caches', async () => {
     readMeta.mockResolvedValue({ tags: tags('Techno'), cover: 'data:image/jpeg;base64,AAAA' })
     readMetaLight.mockResolvedValue({ tags: tags('Techno'), cover: null, partial: true })
-    const deps = tagIndexDeps({ fresh: async () => 1 })
+    const deps = tagIndexDeps({ current: async () => 1 })
     expect(await deps.read('/m/a.aiff')).toEqual(tags('Techno'))
     expect(readMeta).not.toHaveBeenCalled()
   })
@@ -39,7 +39,7 @@ describe('tagIndexDeps', () => {
       tags: tags(cached[remembered] ?? onDisk.genre),
     }))
     const deps = tagIndexDeps({
-      fresh: async () => {
+      current: async () => {
         remembered = onDisk.date
         return remembered
       },
@@ -48,7 +48,7 @@ describe('tagIndexDeps', () => {
   })
 
   it('reads nothing of a file that failed to read or is gone', async () => {
-    const deps = tagIndexDeps({ fresh: async () => 1 })
+    const deps = tagIndexDeps({ current: async () => 1 })
     readMetaLight.mockResolvedValueOnce({ tags: {}, failed: true })
     expect(await deps.read('/m/a.aiff')).toBeNull()
     readMetaLight.mockResolvedValueOnce({ tags: {}, failed: true, missing: true })

@@ -136,6 +136,32 @@ describe('fileSignatures', () => {
     expect(await signatures.mtimeOf('/nas/a.wav')).toBe(200)
   })
 
+  // The tag index asks for every file it reads, thousands at a launch after a retag elsewhere:
+  // ahead of the queue they would hold the interface's own reads back, and told one by one
+  // they would be thousands of events to the window.
+  it('asks the current date the gentle way and tells the changes it found in one go', async () => {
+    const { signatures, onChanged, stat, verifyStat, verify } = setup(
+      { '/nas/a.wav': 100, '/nas/b.wav': 100, '/nas/c.wav': 100 },
+      { '/nas/a.wav': 200, '/nas/b.wav': 300, '/nas/c.wav': 100 },
+    )
+
+    expect(await signatures.current('/nas/a.wav')).toBe(200)
+    expect(await signatures.current('/nas/b.wav')).toBe(300)
+    expect(await signatures.current('/nas/c.wav')).toBe(100)
+
+    expect(stat).not.toHaveBeenCalled()
+    expect(verifyStat).toHaveBeenCalledTimes(3)
+    expect(onChanged).not.toHaveBeenCalled()
+    expect(await signatures.mtimeOf('/nas/a.wav')).toBe(200)
+    await verify()
+    expect(onChanged).toHaveBeenCalledExactlyOnceWith({
+      changed: ['/nas/a.wav', '/nas/b.wav'],
+      gone: [],
+    })
+    await verify()
+    expect(verifyStat).toHaveBeenCalledTimes(3)
+  })
+
   it('keeps a remembered date when the disk cannot be asked for another reason', async () => {
     const { signatures, onChanged, verify, verifyStat } = setup({ '/nas/a.wav': 100 })
     verifyStat.mockRejectedValueOnce(Object.assign(new Error('timeout'), { code: 'ETIMEDOUT' }))

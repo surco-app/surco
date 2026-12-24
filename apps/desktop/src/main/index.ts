@@ -681,7 +681,7 @@ const smartListStore = createSmartListStore(
 )
 const tagIndex = createTagIndex(
   join(app.getPath('userData'), 'tag-index.json'),
-  tagIndexDeps({ fresh: (path) => fileSignatures.fresh(path) }),
+  tagIndexDeps({ current: (path) => fileSignatures.current(path) }),
 )
 // Built with the DJ table inside registerIpc; the queue watches below fire only after that.
 let smartSync: SmartSync | null = null
