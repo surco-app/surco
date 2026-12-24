@@ -463,6 +463,34 @@ describe('createSmartSync', () => {
     expect(fakes.rekordbox.playlists.get('rekordbox-1')).toEqual(['/m/house.mp3', '/m/techno.mp3'])
   })
 
+  // The dialog of the first list counted on the tags from before, and the list saved came out
+  // with other tracks than the count had said.
+  it('counts, in the rules dialog, on the tags written while there was no list', async () => {
+    const { store, deps } = await setup(['rekordbox'])
+    store.remove('house')
+    const onDisk = { ...TAGS }
+    const stamps: Record<string, string> = { '/m/house.mp3': '1:1', '/m/techno.mp3': '1:1' }
+    const dir = await mkdtemp(join(tmpdir(), 'surco-smartsync-'))
+    const index = createTagIndex(join(dir, 'tag-index.json'), {
+      stamp: async (path) => stamps[path] ?? null,
+      read: async (path) => onDisk[path] ?? null,
+      write: async () => {},
+    })
+    const sync = createSmartSync({ ...deps, index })
+    const rules = {
+      match: 'all' as const,
+      rules: [{ field: 'genre', op: 'has' as const, value: 'House' }],
+    }
+    await sync.previewCounts(rules)
+    await vi.waitFor(async () => expect(await sync.previewCounts(rules)).toEqual({ rekordbox: 1 }))
+    onDisk['/m/techno.mp3'] = { genre: 'House' } as TrackMetadata
+    stamps['/m/techno.mp3'] = '2:1'
+    await sync.run(undefined, ['/m/techno.mp3'])
+    // Pending while they are read, like any track not seen yet, and never the old count.
+    expect(await sync.previewCounts(rules)).toEqual({ rekordbox: null })
+    await vi.waitFor(async () => expect(await sync.previewCounts(rules)).toEqual({ rekordbox: 2 }))
+  })
+
   // Launch checks every track against the disk, but not while there is no list to match.
   it('checks every track against the disk for the first list made after a launch without one', async () => {
     const { fakes, store, deps } = await setup(['rekordbox'])

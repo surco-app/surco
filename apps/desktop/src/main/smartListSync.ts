@@ -955,6 +955,15 @@ export function createSmartSync(deps: SmartSyncDeps): SmartSync {
     async previewCounts(rules) {
       const counts: SmartListCounts = {}
       const separators = deps.separators()
+      // Written while there was no list, and so not read by any pass: forgotten once the saved
+      // index is in, they are read with the tracks not seen yet, the count pending meanwhile.
+      if (owed.paths.size > 0) {
+        const paths = [...owed.paths]
+        owed.paths.clear()
+        await index.unseen([])
+        index.forget(paths)
+        for (const path of paths) tried.delete(nfc(path))
+      }
       for (const program of editable()) {
         try {
           const collection = lastCollections.get(program) ?? (await collectionOf(program))?.paths
