@@ -56,7 +56,7 @@ function CoverActionButton({
       disabled={disabled && !explained}
       aria-disabled={explained || undefined}
       aria-label={label}
-      className={`press pointer-events-auto rounded-lg p-1 text-on-scrim @[26rem]:p-1.5 compact:@[26rem]:p-1 transition-colors ${
+      className={`press pointer-events-auto rounded-lg p-1 text-on-scrim transition-colors ${
         disabled
           ? 'cursor-not-allowed opacity-40'
           : danger
@@ -64,10 +64,7 @@ function CoverActionButton({
             : 'hover:bg-on-scrim/20'
       } ${className}`}
     >
-      <Icon
-        className="h-3.5 w-3.5 @[26rem]:h-4 @[26rem]:w-4 compact:@[26rem]:h-3.5 compact:@[26rem]:w-3.5"
-        aria-hidden="true"
-      />
+      <Icon className="h-3.5 w-3.5" aria-hidden="true" />
       {explained ? (
         <Tooltip label={disabledReason} scope="cover" />
       ) : (
@@ -303,7 +300,7 @@ export function CoverPicker({
   const coverActions = (
     // The scrim is decorative and lets pointer events through; only the buttons take
     // them, so the rest of the strip still passes clicks to the zoom/drag image beneath.
-    <div className="pointer-events-none absolute inset-x-0 bottom-0 flex items-center rounded-b-xl bg-gradient-to-t from-scrim/75 via-scrim/40 to-transparent px-1 pt-5 pb-1 @[26rem]:gap-1 @[26rem]:px-2 @[26rem]:pt-7 @[26rem]:pb-2 compact:@[26rem]:gap-0 compact:@[26rem]:px-1 opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100">
+    <div className="pointer-events-none absolute inset-x-0 bottom-0 flex items-center rounded-b-xl bg-gradient-to-t from-scrim/75 via-scrim/40 to-transparent px-1 pt-5 pb-1 opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100">
       {ownCover && (
         <CoverActionButton
           testid="cover-copy"
@@ -444,11 +441,9 @@ export function CoverPicker({
         setCoverDragging(false)
       }}
       onDrop={onCoverDrop}
-      // In a narrow editor the well shrinks to a 96px thumbnail with its image stepper and
-      // resolution beside it, like the header of Music's Get Info, instead of a 160px block
-      // with everything stacked under it that pushed the first field half a screen down.
-      // From 26rem up it is the full well again, stacked as before.
-      className="flex shrink-0 items-center gap-4 self-start @[26rem]:block"
+      // Below 17rem the title and the artist do not fit beside the cover and go under it, so its
+      // image stepper and resolution take the free room at its side.
+      className="flex shrink-0 items-center gap-4 self-start @[17rem]:block"
     >
       <input
         ref={coverInputRef}
@@ -464,7 +459,7 @@ export function CoverPicker({
       {displayCover ? (
         <div
           {...handoff}
-          className="group relative w-24 shrink-0 @[26rem]:w-32 compact:@[26rem]:w-24"
+          className="group relative w-24 shrink-0 @[26rem]:w-28 compact:@[26rem]:w-24"
         >
           {/* The button opens the artwork big; the img inside keeps its own drag-out
               gesture (an actual drag suppresses the click, so the two don't fight). */}
@@ -491,7 +486,7 @@ export function CoverPicker({
                 e.preventDefault()
                 window.api.startCoverDrag(coverDragPath.current)
               }}
-              className={`h-24 w-24 rounded-xl object-cover bg-[var(--color-field)] @[26rem]:h-32 @[26rem]:w-32 compact:@[26rem]:h-24 compact:@[26rem]:w-24 outline outline-1 -outline-offset-1 outline-on-scrim/10 ${
+              className={`h-24 w-24 rounded-xl object-cover bg-[var(--color-field)] @[26rem]:h-28 @[26rem]:w-28 compact:@[26rem]:h-24 compact:@[26rem]:w-24 outline outline-1 -outline-offset-1 outline-on-scrim/10 ${
                 coverDragging ? 'ring-2 ring-[var(--color-accent)]' : ''
               }`}
             />
@@ -502,12 +497,12 @@ export function CoverPicker({
         <div
           data-testid="cover-skeleton"
           aria-hidden="true"
-          className="skeleton-sweep h-24 w-24 shrink-0 rounded-xl bg-[var(--color-panel-2)] @[26rem]:h-32 @[26rem]:w-32 compact:@[26rem]:h-24 compact:@[26rem]:w-24"
+          className="skeleton-sweep h-24 w-24 shrink-0 rounded-xl bg-[var(--color-panel-2)] @[26rem]:h-28 @[26rem]:w-28 compact:@[26rem]:h-24 compact:@[26rem]:w-24"
         />
       ) : (
         <div
           {...handoff}
-          className="group relative w-24 shrink-0 @[26rem]:w-32 compact:@[26rem]:w-24"
+          className="group relative w-24 shrink-0 @[26rem]:w-28 compact:@[26rem]:w-24"
         >
           <button
             ref={pickRef}
@@ -516,7 +511,7 @@ export function CoverPicker({
             aria-describedby={coversDiffer ? coversDifferId : undefined}
             onClick={() => coverInputRef.current?.click()}
             aria-label={coverDragging ? tr('editor.coverDropActive') : tr('editor.coverDrop')}
-            className={`flex h-24 w-24 flex-col items-center justify-center gap-2 rounded-xl bg-[var(--color-field)] p-2 text-center text-xs outline outline-1 -outline-offset-1 transition-colors @[26rem]:h-32 @[26rem]:w-32 compact:@[26rem]:h-24 compact:@[26rem]:w-24 ${
+            className={`flex h-24 w-24 flex-col items-center justify-center gap-2 rounded-xl bg-[var(--color-field)] p-2 text-center text-xs outline outline-1 -outline-offset-1 transition-colors @[26rem]:h-28 @[26rem]:w-28 compact:@[26rem]:h-24 compact:@[26rem]:w-24 ${
               coverDragging
                 ? 'text-[var(--color-accent)] outline-[var(--color-accent)]'
                 : 'text-fg-faint outline-[var(--color-line)] hover:text-fg-dim'
@@ -543,7 +538,7 @@ export function CoverPicker({
             ) : (
               <>
                 <ImageIcon className="h-7 w-7" strokeWidth={1.5} aria-hidden="true" />
-                <span aria-hidden="true" className="hidden @[26rem]:block">
+                <span aria-hidden="true" className="hidden @[17rem]:block">
                   {coverDragging ? tr('editor.coverDropActive') : tr('editor.coverDrop')}
                 </span>
               </>
@@ -557,9 +552,9 @@ export function CoverPicker({
           {coverActions}
         </div>
       )}
-      <div className="flex min-w-0 flex-col items-start gap-1.5 @[26rem]:items-stretch @[26rem]:gap-0">
+      <div className="flex min-w-0 flex-col items-start gap-1.5 @[17rem]:items-stretch @[17rem]:gap-0">
         {!displayCover && !coversLabel && !readingTags && (
-          <p aria-hidden="true" className="text-xs text-fg-faint @[26rem]:hidden">
+          <p aria-hidden="true" className="text-xs text-fg-faint @[17rem]:hidden">
             {coverDragging ? tr('editor.coverDropActive') : tr('editor.coverDrop')}
           </p>
         )}
@@ -567,7 +562,7 @@ export function CoverPicker({
         {!readingTags && coverChoices.length > (displayCover ? 1 : 0) && (
           <div
             data-testid="cover-image-picker"
-            className="flex items-center gap-2 @[26rem]:mt-1.5 @[26rem]:justify-center"
+            className="flex items-center gap-2 @[17rem]:mt-1.5 @[17rem]:justify-center"
           >
             <button
               type="button"
@@ -639,7 +634,7 @@ export function CoverPicker({
         {displayCover && (
           <div
             data-testid="cover-resolution"
-            className="flex min-h-[1lh] items-center gap-1.5 text-label @[26rem]:mt-1.5 @[26rem]:justify-center"
+            className="flex min-h-[1lh] items-center gap-1.5 text-label @[17rem]:mt-1.5 @[17rem]:justify-center"
           >
             {coverDims && (
               <>

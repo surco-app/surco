@@ -11,9 +11,15 @@ const SECTION_SUBHEAD = 'text-label font-medium text-fg-dim'
 export function SectionSubhead({
   children,
   className = '',
+  id,
 }: {
   children: React.ReactNode
   className?: string
+  id?: string
 }): React.JSX.Element {
-  return <h4 className={`${SECTION_SUBHEAD} ${className}`}>{children}</h4>
+  return (
+    <h4 id={id} className={`${SECTION_SUBHEAD} ${className}`}>
+      {children}
+    </h4>
+  )
 }

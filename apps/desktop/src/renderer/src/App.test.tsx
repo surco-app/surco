@@ -7,6 +7,7 @@ import { type QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import {
   act,
   cleanup,
+  configure,
   createEvent,
   fireEvent,
   render,
@@ -299,6 +300,10 @@ vi.mock('./lib/changelog', () => ({
     ]
   },
 }))
+
+// The title is a text box of two lines, whose value the DOM holds as text: a query by text
+// looks for what the app shows of a track, not for what is being written in the form.
+configure({ defaultIgnore: 'script, style, textarea' })
 
 afterEach(cleanup)
 

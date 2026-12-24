@@ -1,6 +1,6 @@
-import { Braces, ChevronDown, Undo2 } from 'lucide-react'
+import { Braces, ChevronDown, Lock, Undo2 } from 'lucide-react'
 import type React from 'react'
-import { memo, useEffect, useId, useRef, useState } from 'react'
+import { memo, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { csvHas, toggleCsv } from '../../../shared/csv'
 import { useKeyedChange } from '../hooks/useKeyedChange'
@@ -28,31 +28,67 @@ const COMMIT_DEBOUNCE_MS = 200
 // Sized for the longest value each tag holds: "128.5" in a short box, "C# minor" in a word
 // one, a hyphenated ISRC in a medium one.
 const WIDTH_CLASS: Record<FieldWidth, string> = {
-  short: 'w-[4.5rem]',
+  short: 'w-20',
   word: 'w-28',
   medium: 'w-40',
 }
 
 // The box grows its right padding with the buttons inside it, never its width.
 const BUTTON_SLOT = ['right-1.5', 'right-7', 'right-12.5']
-export const FIELD_BOX_CLASS =
-  'w-full rounded-lg border px-2.5 py-1.5 text-sm outline-none compact:py-1 placeholder:text-fg-faint border-[var(--color-line-strong)] bg-[var(--color-field-rest)] transition-colors focus:border-[var(--color-accent)] focus:bg-[var(--color-field)]'
+const BUTTON_PADDING = ['pr-2', 'pr-7', 'pr-14', 'pr-20']
 
-export const FIELD_LABEL_BESIDE_CLASS =
-  'mb-1.5 compact:mb-0.5 beside:col-start-1 beside:mb-0 beside:min-h-[34px] compact:beside:min-h-[30px] beside:max-w-32 beside:flex-row-reverse beside:justify-start beside:text-right'
+// The form is a list of label, value and a thin line. The box waits, already taking its place,
+// until the pointer is on the row or the caret in it, so nothing moves when it shows.
+const BOX_CLASS =
+  'peer block w-full rounded-md border border-transparent pl-2 outline-none transition-colors placeholder:text-fg-faint group-hover:border-[var(--color-line-strong)] focus:border-[var(--color-accent)]'
+const WRITABLE_CLASS = 'group-hover:bg-[var(--color-field-rest)] focus:bg-[var(--color-field)]'
+const ROW_TEXT_CLASS = 'py-1.5 text-sm compact:py-0.5'
+export const FIELD_BOX_CLASS = `${BOX_CLASS} ${WRITABLE_CLASS} ${ROW_TEXT_CLASS}`
 
-const BUTTON_PADDING = ['', 'pr-8', 'pr-14', 'pr-20']
+const HEADING_TYPE_CLASS = {
+  title: 'text-xl leading-6 font-semibold compact:text-base compact:leading-[22px]',
+  artist: 'text-base leading-6 compact:text-sm compact:leading-5',
+}
+const HEADING_TEXT_CLASS = {
+  title: `max-h-[calc(2lh+6px)] resize-none overflow-y-auto py-0.5 placeholder:font-normal [field-sizing:content] [scrollbar-width:none] ${HEADING_TYPE_CLASS.title}`,
+  artist: `truncate py-0.5 text-fg-muted ${HEADING_TYPE_CLASS.artist}`,
+}
+
+// The two tracks of the form's list, taken by each row so its line crosses both. Below 24rem
+// the label goes above its value.
+export const FIELD_ROW_CLASS =
+  'border-b border-[var(--color-line)] last:border-b-0 beside:col-span-2 beside:grid beside:grid-cols-subgrid beside:py-0'
+export const FIELD_STACKED_ROW_CLASS = `${FIELD_ROW_CLASS} pt-2 pb-1 compact:pt-1 compact:pb-0.5`
+
+export const FIELD_LABEL_CLASS =
+  'flex min-w-0 items-center gap-1.5 text-xs font-medium text-fg-dim beside:min-h-[34px] compact:beside:min-h-[26px] beside:max-w-32 beside:self-start'
+
+// Out by the padding of the box while the label is above, so the value starts under it.
+export const FIELD_CELL_CLASS = '-ml-[9px] min-w-0 beside:ml-0'
+export const FIELD_CHIPS_CLASS = '-mt-1 pb-1.5 pl-[9px]'
+
+const TEXT_BOXES = 'input[data-testid^="field-"]:not([type]), textarea[data-testid^="field-"]'
 
 // The field-* text boxes in DOM order are the set Enter steps through. Field draws its input
 // with no type; a checkbox such as Compilation, or any other control, takes no text, so a
 // Return that landed on it would stop the walk there.
 export function focusFieldBeside(from: HTMLElement, step: 1 | -1): void {
-  const fields = Array.from(
-    document.querySelectorAll<HTMLElement>(
-      'input[data-testid^="field-"]:not([type]), textarea[data-testid^="field-"]',
-    ),
-  )
+  const fields = Array.from(document.querySelectorAll<HTMLElement>(TEXT_BOXES))
   fields[fields.indexOf(from) + step]?.focus()
+}
+
+// With no box in sight at rest, a click anywhere on the row writes in it. The row a field
+// shares answers for the one under the pointer, and what a menu draws outside it is not its own.
+export function focusRowField(e: React.MouseEvent<HTMLElement>): void {
+  const row = e.currentTarget
+  const at = e.target as HTMLElement
+  if (e.button !== 0 || !row.contains(at) || at.closest('[data-field-row]') !== row) return
+  if (at.closest('button, input, textarea, [data-menu]')) return
+  const box = row.querySelector<HTMLInputElement | HTMLTextAreaElement>(TEXT_BOXES)
+  if (!box) return
+  e.preventDefault()
+  box.focus()
+  box.setSelectionRange(box.value.length, box.value.length)
 }
 
 interface FieldProps {
@@ -65,6 +101,8 @@ interface FieldProps {
   onRevert?: () => boolean
   width?: FieldWidth
   multiline?: boolean
+  // Drawn beside the cover, large and under no label: its name shows in grey while it is empty.
+  heading?: 'title' | 'artist'
   // Joined onto a row after another bounded field: the label sits beside the box instead of
   // in the form's label column.
   inline?: boolean
@@ -108,6 +146,7 @@ export const Field = memo(function Field({
   onRevert,
   width,
   multiline,
+  heading,
   inline,
   trailing,
   required,
@@ -146,6 +185,9 @@ export const Field = memo(function Field({
   const [valuesOpen, setValuesOpen] = useState(false)
   const valuesKeyed = useKeyedChange(valuesOpen)
   const [valueCut, setValueCut] = useState(false)
+  const wraps = heading === 'title'
+  const shownPlaceholder =
+    heading && !placeholderTooltip ? [label, placeholder].filter(Boolean).join(' · ') : placeholder
   const suggestionsHandoff = useSkeletonHandoff(
     !!suggesting && !(suggestions && suggestions.length > 0),
     !!suggestions && suggestions.length > 0,
@@ -243,8 +285,23 @@ export const Field = memo(function Field({
     keepMixedAtFocus.current = true
     commit(next)
   }
+  // The title keeps two lines, and a longer one says it goes on.
+  const [titleCut, setTitleCut] = useState(false)
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the text shown is the trigger to measure again, not a value read in the body.
+  useLayoutEffect(() => {
+    const box = inputRef.current
+    if (!wraps || !box) return
+    const measure = () => setTitleCut(box.scrollHeight > box.clientHeight + 1)
+    measure()
+    if (typeof ResizeObserver === 'undefined') return
+    const ro = new ResizeObserver(measure)
+    ro.observe(box)
+    return () => ro.disconnect()
+  }, [wraps, draft, shownPlaceholder])
   const typed = useRef(value)
-  function onType(next: string): void {
+  function onType(text: string): void {
+    // A title is one line however it is drawn, so a pasted break becomes a space.
+    const next = wraps ? text.replace(/\s*[\r\n]+\s*/g, ' ') : text
     dirty.current = true
     typed.current = next
     setDraft(next)
@@ -296,6 +353,10 @@ export const Field = memo(function Field({
       if (openFromKeyboard()) e.preventDefault()
       return
     }
+    if (wraps && e.key === 'Enter' && (e.shiftKey || e.altKey) && !e.metaKey && !e.ctrlKey) {
+      e.preventDefault()
+      return
+    }
     if (
       e.key !== 'Enter' ||
       multiline ||
@@ -333,41 +394,46 @@ export const Field = memo(function Field({
   const hasMenu =
     insertSources !== undefined &&
     (insertable.length > 0 || draft.trim() !== '' || !!cleanResult || !!formatResult || !!restore)
-  // The buttons inside the box fill slots from the right: the menu or the mixed-values
-  // chevron (one needs a single track, the other several), then the format braces, then
-  // the restore arrow, so the ones already there keep their place when another appears.
-  const edgeButton = hasMenu || listsValues
-  // A short box is sized for its value alone (a year, a BPM): its arrow sits outside it, left
-  // of the label or, for a field joined onto a row, after the box. Laid over the free space
-  // rather than taking any, so neither the box nor the label column moves when it comes.
-  const restoreBeside = width === 'short' && !!restore
-  const restoreAtLabel = restoreBeside && !inline
-  const buttonCount = [edgeButton, !!formatAction, !!restore && !restoreBeside].filter(
-    Boolean,
-  ).length
-  const labelPlace = inline
-    ? 'min-h-[34px] compact:min-h-[30px] flex-row-reverse whitespace-nowrap'
-    : width
-      ? 'min-h-[34px] compact:min-h-[30px] beside:col-start-1 beside:self-start beside:max-w-32 beside:flex-row-reverse beside:justify-start beside:text-right'
-      : FIELD_LABEL_BESIDE_CLASS
-  const labelTag = (
+  // The buttons inside the box fill slots from the right: the menu, the mixed-values chevron
+  // or the lock (one needs a single track, the others several), then the format braces, then
+  // the restore arrow, so the ones already there keep their place when another appears. Over
+  // the title they stand on top of the box, where they take no room from its two lines.
+  const edgeButton = hasMenu || listsValues || !!readOnly
+  const buttonCount = [edgeButton, !!formatAction, !!restore].filter(Boolean).length
+  const buttonLine = wraps
+    ? 'bottom-full'
+    : multiline
+      ? 'top-1.5 compact:top-0.5'
+      : 'top-1/2 -translate-y-1/2'
+  const requiredDot = invalid && (
+    <span
+      data-testid={`field-required-${name}`}
+      aria-hidden="true"
+      className={`h-1.5 w-1.5 rounded-full bg-warn ${
+        heading ? 'pointer-events-none absolute top-1/2 -left-2 -translate-y-1/2' : 'shrink-0'
+      }`}
+    />
+  )
+  const labelEl = heading ? (
+    <label htmlFor={inputId} className="sr-only">
+      {label}
+    </label>
+  ) : (
     <label
       htmlFor={inputId}
-      className={`flex items-center gap-1.5 text-xs font-medium text-fg-dim ${
-        restoreAtLabel ? 'beside:flex-row-reverse' : labelPlace
+      className={`${FIELD_LABEL_CLASS} ${readOnly ? '' : 'cursor-text'} ${
+        inline
+          ? 'min-h-[34px] whitespace-nowrap compact:min-h-[26px]'
+          : width
+            ? 'min-h-[34px] whitespace-nowrap compact:min-h-[26px] beside:whitespace-normal'
+            : ''
       }`}
     >
       {label}
       {/* A required field that's still empty isn't an error the user made — it's a
             calm "you'll need this before converting" cue. Reserve danger-red for true
             mistakes and mark the gap with an amber dot, the app's own attention colour. */}
-      {invalid && (
-        <span
-          data-testid={`field-required-${name}`}
-          aria-hidden="true"
-          className="h-1.5 w-1.5 rounded-full bg-warn"
-        />
-      )}
+      {requiredDot}
     </label>
   )
   const restoreButton = restore && (
@@ -395,12 +461,8 @@ export const Field = memo(function Field({
         restore.onRestore()
         inputRef.current?.focus()
       }}
-      className={`press rounded p-1 text-fg-faint opacity-0 transition-opacity hover:bg-[var(--color-hover)] hover:text-fg focus-visible:opacity-100 group-focus-within:opacity-100 group-hover:opacity-100 ${
-        restoreBeside
-          ? `absolute top-1/2 -translate-y-1/2 ${inline ? 'left-full ml-1' : 'right-full mr-1'}`
-          : `absolute ${multiline ? 'top-1.5' : 'top-1/2 -translate-y-1/2'} ${
-              BUTTON_SLOT[Number(edgeButton) + Number(!!formatAction)]
-            }`
+      className={`press rounded p-1 text-fg-faint opacity-0 transition-opacity hover:bg-[var(--color-hover)] hover:text-fg focus-visible:opacity-100 group-focus-within:opacity-100 group-hover:opacity-100 absolute ${buttonLine} ${
+        BUTTON_SLOT[Number(edgeButton) + Number(!!formatAction)]
       }`}
     >
       <Undo2 className="h-3.5 w-3.5" aria-hidden="true" />
@@ -411,16 +473,6 @@ export const Field = memo(function Field({
         </span>
       )}
     </button>
-  )
-  const labelEl = restoreAtLabel ? (
-    <div className={`flex items-center ${labelPlace}`}>
-      <span className="relative flex">
-        {labelTag}
-        {restoreButton}
-      </span>
-    </div>
-  ) : (
-    labelTag
   )
   const boxProps = {
     ref: inputRef,
@@ -434,7 +486,7 @@ export const Field = memo(function Field({
     dir: 'auto',
     spellCheck: width || name === 'catalogNumber' || name === 'isrc' ? false : undefined,
     readOnly,
-    placeholder,
+    placeholder: shownPlaceholder,
     onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
       onType(e.target.value),
     onKeyDown,
@@ -442,26 +494,32 @@ export const Field = memo(function Field({
       mixedAtFocus.current = !!mixed
     },
     onBlur: () => {
+      if (wraps && inputRef.current) inputRef.current.scrollTop = 0
       if (dirty.current) commitTyped(draft)
     },
   }
-  // An empty field should recede, not punch a dark hole in the panel: the fill
-  // sits a hair above the panel (not the heavy near-black --color-field), the
-  // border defines the input, and focus brings the accent ring + surface up.
-  // A column of empty Album/Year/Genre boxes used to read as heavy black slabs
-  // that dominated the form; now they wait quietly until you engage one.
-  const boxClass = `${FIELD_BOX_CLASS} ${readOnly ? 'border-dashed' : 'hover:bg-[var(--color-hover)]/50'} ${BUTTON_PADDING[buttonCount]}`
+  const boxClass = `${BOX_CLASS} ${
+    readOnly ? 'cursor-default group-hover:border-dashed' : WRITABLE_CLASS
+  } ${heading ? HEADING_TEXT_CLASS[heading] : ROW_TEXT_CLASS} ${
+    BUTTON_PADDING[wraps ? Number(!!readOnly) : buttonCount]
+  }`
   const control = (
     <>
       <span
         ref={valuesRef}
-        className={`relative block ${width ? WIDTH_CLASS[width] : 'beside:col-start-2'}`}
+        className={`relative block ${width ? WIDTH_CLASS[width] : ''}`}
         onPointerEnter={() => {
           const input = inputRef.current
-          setValueCut(!!input && input.scrollWidth > input.clientWidth)
+          setValueCut(!!input && (titleCut || input.scrollWidth > input.clientWidth))
         }}
       >
-        {multiline ? (
+        {wraps ? (
+          <textarea
+            rows={1}
+            {...boxProps}
+            className={`${boxClass} ${titleCut && draft !== '' ? 'not-focus:text-transparent' : ''}`}
+          />
+        ) : multiline ? (
           <textarea
             rows={1}
             {...boxProps}
@@ -469,6 +527,37 @@ export const Field = memo(function Field({
           />
         ) : (
           <input {...boxProps} className={`truncate ${boxClass}`} />
+        )}
+        {heading && requiredDot}
+        {/* An empty row has nothing else to say it takes text, since its box waits for the
+            pointer: a dotted stretch of line where the value would start. */}
+        {!heading && !readOnly && !placeholder && draft === '' && (
+          <span
+            data-testid={`field-blank-${name}`}
+            aria-hidden="true"
+            className="pointer-events-none absolute top-[1.35rem] left-[9px] w-8 border-b border-dotted border-fg-faint transition-opacity group-hover:opacity-0 peer-focus:opacity-0 compact:top-[1.1rem]"
+          />
+        )}
+        {/* A text box cannot end in an ellipsis, so while it is not being written in the same
+            text is drawn over it cut to its two lines. */}
+        {titleCut && draft !== '' && (
+          <span
+            data-testid={`field-cut-${name}`}
+            aria-hidden="true"
+            dir="auto"
+            className={`pointer-events-none absolute inset-x-px top-px line-clamp-2 pl-2 peer-focus:hidden ${
+              HEADING_TYPE_CLASS.title
+            } ${BUTTON_PADDING[Number(!!readOnly)]} my-0.5`}
+          >
+            {draft}
+          </span>
+        )}
+        {readOnly && (
+          <Lock
+            data-testid={`field-locked-${name}`}
+            className="pointer-events-none absolute top-1/2 right-2 h-3 w-3 -translate-y-1/2 text-fg-faint"
+            aria-hidden="true"
+          />
         )}
         {/* The placeholder is cut with an ellipsis in a narrow form; the tooltip keeps it whole. */}
         {(mixed || readOnly) && placeholderTooltip && placeholder && (
@@ -541,7 +630,7 @@ export const Field = memo(function Field({
             )}
           </>
         )}
-        {!restoreAtLabel && restoreButton}
+        {restoreButton}
         {formatAction && (
           <button
             type="button"
@@ -550,7 +639,7 @@ export const Field = memo(function Field({
             aria-disabled={formatAction.disabled || undefined}
             tabIndex={-1}
             onClick={formatAction.disabled ? undefined : formatAction.onApply}
-            className={`press absolute top-1/2 -translate-y-1/2 rounded p-1 text-fg-faint opacity-0 transition-opacity focus-visible:opacity-100 ${
+            className={`press absolute ${buttonLine} rounded p-1 text-fg-faint opacity-0 transition-opacity focus-visible:opacity-100 ${
               formatAction.disabled
                 ? 'cursor-not-allowed group-focus-within:opacity-40 group-hover:opacity-40'
                 : 'hover:bg-[var(--color-hover)] hover:text-fg group-focus-within:opacity-100 group-hover:opacity-100'
@@ -577,7 +666,7 @@ export const Field = memo(function Field({
             inputRef={inputRef}
             triggerRef={insertTriggerRef}
             onChange={commit}
-            firstLine={multiline}
+            line={wraps ? 'above' : multiline ? 'first' : undefined}
           />
         )}
       </span>
@@ -600,7 +689,7 @@ export const Field = memo(function Field({
           of the real one, so the detected value swaps in without popping into empty space.
           Drops out the moment a real suggestion arrives (or the probe fails → no chip). */}
       {suggesting && !(suggestions && suggestions.length > 0) && (
-        <span className={`mt-1.5 flex ${width ? '' : 'beside:col-start-2 beside:mt-0'}`}>
+        <span className="flex pt-0.5 pb-1.5 pl-[9px]">
           <span
             data-testid={`suggestion-loading-${name}`}
             aria-hidden="true"
@@ -609,7 +698,7 @@ export const Field = memo(function Field({
         </span>
       )}
       {audioDerived && !suggesting && !(suggestions && suggestions.length > 0) && (
-        <span className={`mt-1.5 flex ${width ? '' : 'beside:col-start-2 beside:mt-0'}`}>
+        <span className="flex pt-0.5 pb-1.5 pl-[9px]">
           <span
             data-testid={`suggestion-slot-${name}`}
             aria-hidden="true"
@@ -620,7 +709,7 @@ export const Field = memo(function Field({
       {suggestions && suggestions.length > 0 && (
         <div
           data-testid={`suggestions-${name}`}
-          className={width ? '' : 'beside:col-start-2 beside:-mt-1.5'}
+          className={FIELD_CHIPS_CLASS}
           {...suggestionsHandoff}
         >
           <SuggestionChips
@@ -645,40 +734,68 @@ export const Field = memo(function Field({
       )}
     </>
   )
+  if (heading) {
+    return (
+      // biome-ignore lint/a11y/noStaticElementInteractions: a pointer-only reach to the box inside, which the keyboard has of its own
+      <div
+        data-field-row
+        onMouseDown={focusRowField}
+        className={`group ${readOnly ? '' : 'cursor-text'} ${
+          wraps ? 'flex min-h-[78px] flex-col justify-end pt-6 compact:min-h-[74px]' : ''
+        }`}
+      >
+        {labelEl}
+        {control}
+      </div>
+    )
+  }
   if (!width) {
     return (
       // A wrapping <label> would fold the { } menu button and every chip into the input's
       // accessible name, so the label points at the input by id and the rest sits beside it.
-      // From 24rem the field's parts join the form's two-track grid directly (contents), so
-      // every label shares one column and every input the other; the chips sit under their
-      // input.
-      <div className="group block beside:contents">
+      // biome-ignore lint/a11y/noStaticElementInteractions: a pointer-only reach to the box inside, which the keyboard has of its own
+      <div
+        data-field-row
+        onMouseDown={focusRowField}
+        className={`group ${readOnly ? '' : 'cursor-text'} ${FIELD_STACKED_ROW_CLASS}`}
+      >
         {labelEl}
-        {control}
+        <div className={FIELD_CELL_CLASS}>{control}</div>
       </div>
     )
   }
   // A bounded field keeps its box and chips in one column of its own width, so a detected
   // BPM chip stays under the BPM box when other short fields follow it on the row.
   const column = (
-    <div data-testid={`field-column-${name}`} className="relative flex w-min shrink-0 flex-col">
+    <div data-testid={`field-column-${name}`} className="relative flex w-min max-w-full flex-col">
       {control}
     </div>
   )
   if (inline) {
     return (
-      <div className="group flex items-start gap-2">
+      // biome-ignore lint/a11y/noStaticElementInteractions: a pointer-only reach to the box inside, which the keyboard has of its own
+      <div
+        data-field-row
+        onMouseDown={focusRowField}
+        className="group flex max-w-full flex-wrap items-start gap-x-2"
+      >
         {labelEl}
         {column}
       </div>
     )
   }
   // The first field of a row: its label takes the form's label column and the fields that
-  // follow it (trailing) line up beside its box, wrapping when the column runs out.
+  // follow it (trailing) line up beside its box, wrapping when the column runs out. With no
+  // label column they wrap from the start of the row.
   return (
-    <div className="group flex items-start gap-2 beside:contents">
+    // biome-ignore lint/a11y/noStaticElementInteractions: a pointer-only reach to the box inside, which the keyboard has of its own
+    <div
+      data-field-row
+      onMouseDown={focusRowField}
+      className={`group flex flex-wrap items-start gap-x-2 ${readOnly ? '' : 'cursor-text'} ${FIELD_ROW_CLASS}`}
+    >
       {labelEl}
-      <div className="flex min-w-0 flex-wrap items-start gap-x-3 gap-y-2 beside:col-start-2">
+      <div className="contents beside:flex beside:min-w-0 beside:flex-wrap beside:items-start beside:gap-x-3">
         {column}
         {trailing}
       </div>

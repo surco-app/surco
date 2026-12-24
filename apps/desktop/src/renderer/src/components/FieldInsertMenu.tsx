@@ -38,7 +38,8 @@ interface Props {
   // Held by the field, which opens the menu with ↓ from the end of its box.
   triggerRef: React.RefObject<HTMLButtonElement | null>
   onChange: (value: string) => void
-  firstLine?: boolean
+  // Where its button stands in a box of several lines: on the first one, or on top of the box.
+  line?: 'first' | 'above'
 }
 
 // In-field actions menu: inserts the current value of another metadata field at
@@ -50,6 +51,8 @@ interface Props {
 // is captured on the trigger's mousedown, while the input still has focus (the
 // click itself blurs it); when the input wasn't focused at all the value appends
 // at the end, which matches the common intent.
+const BUTTON_LINE = { first: 'top-1.5 compact:top-0.5', above: 'bottom-full' }
+
 export function FieldInsertMenu({
   fieldName,
   sources,
@@ -60,7 +63,7 @@ export function FieldInsertMenu({
   inputRef,
   triggerRef,
   onChange,
-  firstLine,
+  line,
 }: Props): React.JSX.Element | null {
   const { t: tr } = useTranslation()
   const [open, setOpen] = useState(false)
@@ -193,7 +196,7 @@ export function FieldInsertMenu({
         ref={triggerRef}
         type="button"
         data-testid={`field-insert-${fieldName}`}
-        data-first-line={firstLine ? 'true' : 'false'}
+        data-first-line={line === 'first' ? 'true' : 'false'}
         aria-haspopup="menu"
         aria-expanded={open}
         aria-label={tr('editor.fieldActions')}
@@ -211,7 +214,7 @@ export function FieldInsertMenu({
           }
           setOpen(!open)
         }}
-        className={`absolute right-1.5 ${firstLine ? 'top-1.5' : 'top-1/2 -translate-y-1/2'} press rounded p-1 text-fg-faint transition-opacity hover:bg-[var(--color-hover)] hover:text-fg focus-visible:opacity-100 group-focus-within:opacity-100 group-hover:opacity-100 ${
+        className={`absolute right-1.5 ${line ? BUTTON_LINE[line] : 'top-1/2 -translate-y-1/2'} press rounded p-1 text-fg-faint transition-opacity hover:bg-[var(--color-hover)] hover:text-fg focus-visible:opacity-100 group-focus-within:opacity-100 group-hover:opacity-100 ${
           open ? 'opacity-100' : 'opacity-0'
         }`}
       >

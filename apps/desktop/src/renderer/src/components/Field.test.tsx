@@ -525,9 +525,9 @@ describe('Field restore arrow', () => {
     vi.useRealTimers()
   })
 
-  // A short box is sized for a year or a BPM: the arrow inside it would leave room for two
-  // digits, and growing the box when the arrow comes would move the controls around it.
-  it('puts the arrow of a short box beside its label, leaving the box to the value', () => {
+  // The box of a year or a BPM keeps room for its arrow from the start, so nothing around it
+  // moves when the arrow comes and no field after it on the row is covered.
+  it('keeps the arrow of a short box inside it', () => {
     const onRestore = vi.fn()
     render(
       <Field
@@ -540,7 +540,7 @@ describe('Field restore arrow', () => {
       />,
     )
     const arrow = screen.getByTestId('field-restore-year')
-    expect(screen.getByTestId('field-column-year')).not.toContainElement(arrow)
+    expect(screen.getByTestId('field-column-year')).toContainElement(arrow)
     expect(screen.getByTestId('field-year')).toHaveAccessibleName('Year')
     fireEvent.click(arrow)
     expect(onRestore).toHaveBeenCalledTimes(1)
@@ -1683,5 +1683,167 @@ describe('Field spellcheck', () => {
   it('leaves it to the browser for a title', () => {
     render(<Field name="title" label="Title" value="Hello" onChange={vi.fn()} />)
     expect(screen.getByTestId('field-title')).not.toHaveAttribute('spellcheck')
+  })
+})
+
+// The row has no box until the pointer or the caret is in it, so its whole width answers.
+describe('Field row', () => {
+  const press = (el: Element): boolean => fireEvent.mouseDown(el, { button: 0 })
+  const row = (name: string): HTMLElement =>
+    screen.getByTestId(`field-${name}`).closest('[data-field-row]') as HTMLElement
+
+  it('writes in its box wherever the row is clicked, with the caret at the end', () => {
+    render(<Field name="album" label="Album" value="Pray" onChange={vi.fn()} />)
+    const box = screen.getByTestId('field-album') as HTMLInputElement
+    expect(press(row('album'))).toBe(false)
+    expect(box).toHaveFocus()
+    expect(box.selectionStart).toBe(4)
+  })
+
+  it('leaves its buttons, its chips and the menu it opens elsewhere alone', () => {
+    render(
+      <Field
+        name="album"
+        label="Album"
+        value="Pray"
+        onChange={vi.fn()}
+        suggestions={['Pray']}
+        insertSources={[{ key: 'title', label: 'Title', value: 'Song' }]}
+      />,
+    )
+    expect(press(screen.getByTestId('chip-Pray'))).toBe(true)
+    expect(press(screen.getByTestId('field-insert-album'))).toBe(true)
+    fireEvent.click(screen.getByTestId('field-insert-album'))
+    expect(press(screen.getByTestId('field-insert-menu'))).toBe(true)
+  })
+
+  it('answers for the field under the pointer when two share the row', () => {
+    render(
+      <Field
+        name="bpm"
+        label="BPM"
+        value="134"
+        onChange={vi.fn()}
+        width="short"
+        trailing={
+          <Field name="key" label="Key" value="8A" onChange={vi.fn()} width="word" inline />
+        }
+      />,
+    )
+    press(screen.getByText('Key'))
+    expect(screen.getByTestId('field-key')).toHaveFocus()
+    press(row('bpm'))
+    expect(screen.getByTestId('field-bpm')).toHaveFocus()
+  })
+
+  // With no box at rest an empty row looked like a missing value and not like a place to write.
+  it('marks where to write while it is empty, unless it cannot be written in', () => {
+    const { rerender } = render(<Field name="album" label="Album" value="" onChange={vi.fn()} />)
+    expect(screen.getByTestId('field-blank-album')).toHaveAttribute('aria-hidden', 'true')
+    rerender(<Field name="album" label="Album" value="Pray" onChange={vi.fn()} />)
+    expect(screen.queryByTestId('field-blank-album')).toBeNull()
+    rerender(<Field name="album" label="Album" value="" onChange={vi.fn()} readOnly />)
+    expect(screen.queryByTestId('field-blank-album')).toBeNull()
+    rerender(<Field name="album" label="Album" value="" onChange={vi.fn()} mixed placeholder="≠" />)
+    expect(screen.queryByTestId('field-blank-album')).toBeNull()
+  })
+
+  // The dashed box said it; without boxes a lock does, so it is not left to the colour.
+  it('wears a lock when it cannot be written in', () => {
+    render(<Field name="quality" label="Quality" value="Good" onChange={vi.fn()} readOnly />)
+    expect(screen.getByTestId('field-locked-quality')).toHaveAttribute('aria-hidden', 'true')
+  })
+})
+
+describe('Field in the heading', () => {
+  const heading = (over: Partial<React.ComponentProps<typeof Field>> = {}) => (
+    <Field name="title" label="Title" value="" onChange={vi.fn()} heading="title" {...over} />
+  )
+
+  it('shows its name in grey while it is empty, and keeps it as its accessible name', () => {
+    render(heading())
+    expect(screen.getByTestId('field-title')).toHaveAttribute('placeholder', 'Title')
+    expect(screen.getByRole('textbox', { name: 'Title' })).toBeInTheDocument()
+    expect(screen.queryByTestId('field-blank-title')).toBeNull()
+  })
+
+  // No label is in sight there, so a bare «5 values» would not say of what.
+  it('names itself beside a count of differing values, and shows the values alone', () => {
+    const { rerender } = render(heading({ mixed: true, placeholder: '5 values' }))
+    expect(screen.getByTestId('field-title')).toHaveAttribute('placeholder', 'Title · 5 values')
+    rerender(heading({ mixed: true, placeholder: 'One · Two', placeholderTooltip: true }))
+    expect(screen.getByTestId('field-title')).toHaveAttribute('placeholder', 'One · Two')
+  })
+
+  it('wraps a long title, but Enter still moves on and no line break gets in', () => {
+    vi.useFakeTimers()
+    const onChange = vi.fn()
+    render(
+      <div>
+        {heading({ onChange })}
+        <Field name="artist" label="Artist" value="" onChange={vi.fn()} heading="artist" />
+      </div>,
+    )
+    const title = screen.getByTestId('field-title')
+    expect(title.tagName).toBe('TEXTAREA')
+    expect(screen.getByTestId('field-artist').tagName).toBe('INPUT')
+    title.focus()
+    fireEvent.change(title, { target: { value: 'Pray\nW.I.P.' } })
+    expect(title).toHaveValue('Pray W.I.P.')
+    expect(fireEvent.keyDown(title, { key: 'Enter', shiftKey: true })).toBe(false)
+    expect(fireEvent.keyDown(title, { key: 'Enter', metaKey: true })).toBe(true)
+    fireEvent.keyDown(title, { key: 'Enter' })
+    expect(onChange).toHaveBeenCalledWith('Pray W.I.P.')
+    expect(screen.getByTestId('field-artist')).toHaveFocus()
+    vi.useRealTimers()
+  })
+
+  // Two lines are kept for every title, so a longer one says it goes on and gives it all on hover.
+  it('tells of a title longer than its two lines and shows it whole on hover', () => {
+    vi.useFakeTimers()
+    const heights = [
+      vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(72),
+      vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(52),
+    ]
+    const whole = 'Tina Cousins - Pray (W.I.P. In The Church Mix) [Remastered Extended Version]'
+    render(heading({ value: whole }))
+    expect(screen.getByTestId('field-cut-title')).toHaveAttribute('aria-hidden', 'true')
+    const box = screen.getByTestId('field-title').parentElement as HTMLElement
+    fireEvent.pointerEnter(box)
+    box.dispatchEvent(new MouseEvent('pointermove', { clientX: 10, clientY: 10 }))
+    act(() => vi.advanceTimersByTime(400))
+    expect(screen.getByRole('tooltip')).toHaveTextContent(whole)
+    for (const h of heights) h.mockRestore()
+    vi.useRealTimers()
+  })
+
+  // The artist and everything under it stay where they are from one track to the next.
+  it('keeps the room of two lines for a short title as for a long one', () => {
+    const { rerender } = render(heading({ value: 'Pray' }))
+    const row = screen.getByTestId('field-title').closest('[data-field-row]') as HTMLElement
+    const short = row.className
+    expect(short).toMatch(/\bmin-h-\[78px\]/)
+    rerender(heading({ value: 'Tina Cousins - Pray (W.I.P. In The Church Mix)' }))
+    expect(row.className).toBe(short)
+  })
+
+  it('says nothing of a title that fits', () => {
+    render(heading({ value: 'Pray' }))
+    expect(screen.queryByTestId('field-cut-title')).toBeNull()
+  })
+
+  it('keeps the required mark, the restore arrow, the menu and the braces', () => {
+    render(
+      heading({
+        invalid: true,
+        required: true,
+        restore: { value: 'Pray', onRestore: vi.fn() },
+        insertSources: [{ key: 'artist', label: 'Artist', value: 'Tina' }],
+        formatAction: { onApply: vi.fn(), disabled: false },
+      }),
+    )
+    for (const id of ['required', 'restore', 'insert', 'format'])
+      expect(screen.getByTestId(`field-${id}-title`)).toBeInTheDocument()
+    expect(screen.getByTestId('field-title')).toHaveAccessibleDescription()
   })
 })

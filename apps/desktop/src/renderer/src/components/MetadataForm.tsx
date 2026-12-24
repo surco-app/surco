@@ -6,8 +6,9 @@ import { commonValue } from '../lib/bulkEdit'
 import { buildFieldSpecs, type FieldSpec } from '../lib/fieldSpecs'
 import type { TrackItem } from '../types'
 import { CoverPicker } from './CoverPicker'
-import { Field } from './Field'
+import { FIELD_LABEL_CLASS, FIELD_ROW_CLASS, Field } from './Field'
 import { PlaylistsBulkField, PlaylistsField } from './PlaylistsField'
+import { SectionSubhead } from './SectionSubhead'
 import { StarRating } from './StarRating'
 import { TagListBulkField } from './TagListBulkField'
 
@@ -22,7 +23,7 @@ export { buildFieldSpecs }
 // group render and any future caller draw a field the same way.
 function renderField(
   f: FieldSpec,
-  row: { inline?: boolean; trailing?: React.ReactNode } = {},
+  row: { inline?: boolean; trailing?: React.ReactNode; heading?: 'title' | 'artist' } = {},
 ): React.JSX.Element {
   if (f.playlists) {
     return f.playlists.multi ? (
@@ -61,7 +62,8 @@ function renderField(
   }
   if (f.key === 'compilation') {
     return (
-      <label className="flex items-center gap-2">
+      <label className={`flex items-center gap-2 ${FIELD_ROW_CLASS}`}>
+        <span className={`${FIELD_LABEL_CLASS} min-h-[34px] compact:min-h-[26px]`}>{f.label}</span>
         <input
           type="checkbox"
           data-testid="field-compilation"
@@ -71,9 +73,8 @@ function renderField(
           }}
           checked={f.value === '1'}
           onChange={(e) => f.onChange(e.target.checked ? '1' : '')}
-          className="h-4 w-4 shrink-0 accent-[var(--color-accent)]"
+          className="ml-[9px] h-4 w-4 shrink-0 accent-[var(--color-accent)] beside:self-center"
         />
-        <span className="text-xs font-medium text-fg-dim">{f.label}</span>
       </label>
     )
   }
@@ -89,6 +90,7 @@ function renderField(
       onRevert={f.onRevert}
       width={f.width}
       multiline={f.multiline}
+      heading={row.heading}
       inline={row.inline}
       trailing={row.trailing}
       insertSources={f.insertSources}
@@ -129,6 +131,8 @@ function toRows(fields: FieldSpec[]): FieldSpec[][] {
   return rows
 }
 
+const HEADING = ['title', 'artist'] as const
+
 interface MetadataFormProps {
   item: TrackItem
   isMulti: boolean
@@ -144,9 +148,11 @@ interface MetadataFormProps {
 }
 
 // The metadata form body: the cover well with the rating under it (one stamp for the whole
-// selection in multi) and the fields — a flat list in the user's own order, rendered inline
-// in the editor's single scroll (no inner scroller) so browsing never fights a second
-// scroll region, fed pre-resolved field specs.
+// selection in multi) and, beside it, the title and the artist, which say what track this is
+// wherever Settings places them. Under them the rest of the fields, a flat list in the user's
+// own order, and the playlists of each program. Rendered inline in the editor's single scroll
+// (no inner scroller) so browsing never fights a second scroll region, fed pre-resolved field
+// specs.
 export function MetadataForm({
   item,
   isMulti,
@@ -162,13 +168,25 @@ export function MetadataForm({
 }: MetadataFormProps): React.JSX.Element {
   const { t: tr } = useTranslation()
   const ratingLabelId = useId()
+  const playlistsLabelId = useId()
+  const heading = HEADING.flatMap((key) => {
+    const spec = fields.find((f) => f.key === key)
+    return spec ? [{ key, spec }] : []
+  })
+  const playlists = fields.filter((f) => f.playlists)
+  const rows = toRows(fields.filter((f) => !f.playlists && !heading.some((h) => h.spec === f)))
   const sharedRating = isMulti && selectedTracks ? commonValue(selectedTracks, 'rating') : undefined
   return (
     <div className="mt-4 @container">
-      <div className="flex flex-col gap-5 @[26rem]:flex-row @[26rem]:gap-7 compact:@[26rem]:gap-5">
+      {/* As tall as the cover with its stepper and resolution, which come and go with the
+          release found and the artwork read: the fields are under it now and would jump. */}
+      <div
+        data-testid="metadata-card"
+        className="flex flex-col @[17rem]:min-h-[173px] @[17rem]:flex-row @[17rem]:gap-2.5 @[26rem]:min-h-[189px] compact:@[26rem]:min-h-[173px]"
+      >
         {/* The artwork column: the cover and, under it, the rating, both facts about the
-            record rather than fields to type, so the fields column opens on the first one. */}
-        <div className="flex shrink-0 flex-col items-start gap-3 @[26rem]:items-center">
+            record rather than fields to type. */}
+        <div className="flex shrink-0 flex-col items-start gap-2 @[17rem]:items-center">
           <CoverPicker
             item={item}
             isMulti={isMulti}
@@ -203,19 +221,33 @@ export function MetadataForm({
           </div>
         </div>
 
-        {/* One column in the user's order, labels to the left of their inputs the way a
-            macOS inspector lays out a form, so a value gets the column's full width instead of
-            half of it ("Head Horny's & Migu"). The label track is as wide as the longest
-            label, capped so a long custom name wraps instead of starving the inputs. Below
-            24rem an input beside its label is narrower than the value it holds, so the labels
-            go back on top and each input gets the column's full width. The column stops at
-            48rem: past that an input only moves its end further from its label. */}
-        <div className="@container min-w-0 flex-1">
-          <div className="grid max-w-[48rem] grid-cols-1 gap-y-4 beside:grid-cols-[auto_minmax(0,1fr)] beside:gap-x-3 beside:gap-y-2 compact:gap-y-2 compact:beside:gap-y-1">
-            {toRows(fields).map(([f, ...rest]) =>
-              f.width ? (
-                <Fragment key={f.key}>
-                  {renderField(f, {
+        {/* Title and artist keep the same height whatever they hold, so changing track moves
+            nothing under them. Out by the padding of their boxes when the cover is above. */}
+        {heading.length > 0 && (
+          <div data-testid="metadata-heading" className="-ml-[9px] min-w-0 flex-1 @[17rem]:ml-0">
+            {heading.map(({ key, spec }) => (
+              <Fragment key={key}>{renderField(spec, { heading: key })}</Fragment>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* One column in the user's order, labels to the left of their values the way a macOS
+          inspector lays out a form. The label track is as wide as the longest label, capped so a
+          long custom name wraps instead of starving the values, and the playlists share it.
+          Below 24rem a value beside its label has less room than what it holds, so the labels
+          go back on top. The column stops at 48rem: past that a value only moves its end
+          further from its label. */}
+      <div
+        data-testid="metadata-rows"
+        className="mt-3 grid max-w-[48rem] grid-cols-1 beside:grid-cols-[auto_minmax(0,1fr)] beside:gap-x-2 compact:mt-2"
+      >
+        {rows.map(([f, ...rest]) => (
+          <Fragment key={f.key}>
+            {renderField(
+              f,
+              f.width
+                ? {
                     trailing: [
                       ...rest.map((r) => (
                         <Fragment key={r.key}>{renderField(r, { inline: true })}</Fragment>
@@ -227,25 +259,36 @@ export function MetadataForm({
                               type="button"
                               data-testid="number-tracks-btn"
                               onClick={f.action.onApply}
-                              className="press h-[26px] self-center rounded-md border border-[var(--color-line-strong)] bg-[var(--color-panel-2)] px-2 text-label text-fg-muted transition-colors hover:text-fg"
+                              className="press my-1 h-[26px] rounded-md border border-[var(--color-line-strong)] bg-[var(--color-panel-2)] px-2 text-label text-fg-muted transition-colors hover:text-fg compact:my-0.5 compact:h-[22px]"
                             >
                               {f.action.label}
                             </button>,
                           ]
                         : []),
                     ],
-                  })}
-                </Fragment>
-              ) : f.key === 'compilation' ? (
-                <div key={f.key} className="flex beside:col-start-2">
-                  {renderField(f)}
-                </div>
-              ) : (
-                <Fragment key={f.key}>{renderField(f)}</Fragment>
-              ),
+                  }
+                : {},
             )}
+          </Fragment>
+        ))}
+        {/* Which lists the track is in is no tag of its file, so the programs go together
+            under all of them. */}
+        {playlists.length > 0 && (
+          // biome-ignore lint/a11y/useSemanticElements: a fieldset lays out its legend and content apart from the grid the rows share with the ones above
+          <div
+            role="group"
+            data-testid="metadata-playlists"
+            aria-labelledby={playlistsLabelId}
+            className="pt-4 beside:col-span-2 beside:grid beside:grid-cols-subgrid compact:pt-2"
+          >
+            <SectionSubhead id={playlistsLabelId} className="beside:col-span-2">
+              {tr('editor.playlists.group')}
+            </SectionSubhead>
+            {playlists.map((f) => (
+              <Fragment key={f.key}>{renderField(f)}</Fragment>
+            ))}
           </div>
-        </div>
+        )}
       </div>
     </div>
   )

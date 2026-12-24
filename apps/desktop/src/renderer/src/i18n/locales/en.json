@@ -1285,6 +1285,7 @@
     "resultsCount_other": "{{count}} results",
     "suggestedStatus": "Suggested: {{title}}",
     "playlists": {
+      "group": "Playlists",
       "placeholder": "Add to a playlist",
       "count_one": "In {{count}} playlist",
       "count_other": "In {{count}} playlists",

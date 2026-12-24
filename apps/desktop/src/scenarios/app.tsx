@@ -233,7 +233,7 @@ export async function openApp(
       fireEvent.click(row)
       await waitFor(
         () => {
-          const field = screen.getByTestId('field-title') as HTMLInputElement
+          const field = screen.getByTestId('field-title') as HTMLTextAreaElement
           if (field.value !== title) throw new Error(`scenario: the editor never opened ${title}`)
         },
         { timeout: 30_000 },
