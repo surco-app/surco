@@ -2,7 +2,7 @@ import type { Stats } from 'node:fs'
 import { readFile, rename, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import { SMART_EXCLUDED_FIELDS } from '../shared/smartList'
-import type { TrackMetadata } from '../shared/types'
+import type { ProcessResult, TrackMetadata } from '../shared/types'
 import { sourceStat } from './sourceStat'
 
 // Every track of every library is stamped at launch, four at a time: through the shared queue,
@@ -223,10 +223,16 @@ export function createTagIndex(
 
 // A conversion may land on another file the index already holds (a library copy replaced from
 // an original elsewhere): the pass after the batch reads only what the index has not seen.
+// "Apple Music only" has no output of its own, and tells instead where Music copied the file.
 export function forgetConverted(
   index: Pick<TagIndex, 'forget'>,
   job: { inputPath: string },
-  result: { outputPath: string; skipped?: boolean },
+  result: Pick<
+    ProcessResult,
+    'outputPath' | 'skipped' | 'musicLandedPath' | 'replacementLandedPath'
+  >,
 ): void {
-  if (!result.skipped) index.forget([job.inputPath, result.outputPath])
+  if (result.skipped) return
+  const written = [result.outputPath, result.musicLandedPath, result.replacementLandedPath]
+  index.forget([job.inputPath, ...written.filter((path): path is string => !!path)])
 }

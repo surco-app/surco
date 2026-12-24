@@ -378,6 +378,26 @@ describe('forgetConverted', () => {
     ])
   })
 
+  // "Apple Music only" leaves no output of its own: the file is where Music copied it, over
+  // the library copy the index already holds with its old tags.
+  it.each(['musicLandedPath', 'replacementLandedPath'] as const)(
+    'forgets the file Music copied over, told as %s',
+    async (landed) => {
+      const index = await indexed(['/in/a.wav', '/Music/a.aiff'])
+      const forget = vi.spyOn(index, 'forget')
+      forgetConverted(
+        index,
+        { inputPath: '/in/a.wav' },
+        { outputPath: '', [landed]: '/Music/a.aiff' },
+      )
+      expect(await index.unseen(['/in/a.wav', '/Music/a.aiff'])).toEqual([
+        '/in/a.wav',
+        '/Music/a.aiff',
+      ])
+      expect(forget).toHaveBeenCalledWith(['/in/a.wav', '/Music/a.aiff'])
+    },
+  )
+
   it('keeps both files of a conversion that was skipped, which wrote neither', async () => {
     const index = await indexed(['/in/a.wav', '/Music/a.aiff'])
     forgetConverted(
