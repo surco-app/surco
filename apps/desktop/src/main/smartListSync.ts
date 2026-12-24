@@ -697,7 +697,9 @@ export function createSmartSync(deps: SmartSyncDeps): SmartSync {
   // What the passes that ran with no list were asked to read. The index may hold those files
   // all the same, read for the counts of the rules dialog or for lists since removed, and the
   // first list would match on the tags from before.
-  const owed = { every: false, paths: new Set<string>() }
+  // The check of every track stays owed to each program until a pass has read it: one that is
+  // closed, or whose drive is unplugged, when the check runs is checked once it answers.
+  const owed = { every: new Set<DjProgram>(), paths: new Set<string>() }
 
   const pass = async (
     only: Set<string> | null,
@@ -707,7 +709,7 @@ export function createSmartSync(deps: SmartSyncDeps): SmartSync {
     const programs = editable().filter((program) => !among || among.has(program))
     // With nothing to write and nothing to delete, a pass would only read the collections.
     if (store.all().length === 0 && programs.every((p) => store.buried(p).length === 0)) {
-      owed.every ||= asked.every
+      if (asked.every) for (const program of programs) owed.every.add(program)
       for (const path of asked.paths) owed.paths.add(path)
       return
     }
@@ -715,17 +717,17 @@ export function createSmartSync(deps: SmartSyncDeps): SmartSync {
     const sweep = among ? asked : { ...asked, paths: new Set([...asked.paths, ...owed.paths]) }
     // The check of every track owed is minutes on a NAS, and the list just saved would show
     // nowhere in the tree until it ended: this pass makes it, and a pass after it checks them.
-    const late = !among && owed.every && !asked.every
-    if (!among) {
-      owed.every = false
-      owed.paths.clear()
-    }
+    const late = among || asked.every ? [] : programs.filter((program) => owed.every.has(program))
+    if (!among) owed.paths.clear()
+    if (sweep.every) for (const program of programs) owed.every.add(program)
     if (!sweep.every && sweep.paths.size > 0) await index.refresh([...sweep.paths])
     const views = new Map<DjProgram, ProgramView>()
     for (const program of programs) {
       try {
         const view = await viewOf(program, sweep)
-        if (view) views.set(program, view)
+        if (!view) continue
+        views.set(program, view)
+        if (sweep.every) owed.every.delete(program)
       } catch (error) {
         console.warn(`smart lists: ${program} unreadable`, error)
       }
@@ -746,8 +748,10 @@ export function createSmartSync(deps: SmartSyncDeps): SmartSync {
       }
     })
     if (state.wrote) deps.changed()
-    if (late)
-      run(undefined, 'all').catch((error) => console.warn('smart lists: late check failed', error))
+    if (late.length > 0)
+      run(undefined, 'all', late).catch((error) =>
+        console.warn('smart lists: late check failed', error),
+      )
   }
 
   let tail: Promise<void> | null = null

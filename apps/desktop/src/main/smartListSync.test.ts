@@ -561,6 +561,54 @@ describe('createSmartSync', () => {
     release()
   })
 
+  // The program closed or its drive unplugged when the first list is saved: the check owed
+  // read nothing of it, and once it answered the list filled with the tags of the session before.
+  it('still owes the check of every track to a program that could not be read when it ran', async () => {
+    const { fakes, store, deps } = await setup(['rekordbox'])
+    store.remove('house')
+    const refreshed: number[] = []
+    const sync = createSmartSync({
+      ...deps,
+      index: { ...fakeIndex(), refresh: async (paths) => void refreshed.push(paths.length) },
+    })
+    await sync.run(undefined, 'all')
+    fakes.rekordbox.program.read.available = () => false
+    const made = store.save({
+      name: 'House',
+      match: 'all',
+      rules: [{ field: 'genre', op: 'has', value: 'House' }],
+    })
+    await sync.run([made.id])
+    await sync.run()
+    expect(refreshed).toEqual([])
+    fakes.rekordbox.program.read.available = () => true
+    await sync.run()
+    await vi.waitFor(() => expect(refreshed).toEqual([fakes.rekordbox.collection.length]))
+    await sync.run()
+    await sync.run()
+    expect(refreshed).toEqual([fakes.rekordbox.collection.length])
+  })
+
+  it('still owes the check of every track to a program whose read threw', async () => {
+    const { fakes, deps } = await setup(['rekordbox'])
+    const refreshed: number[] = []
+    let fail = true
+    const sync = createSmartSync({
+      ...deps,
+      index: {
+        ...fakeIndex(),
+        refresh: async (paths) => {
+          if (fail) throw new Error('drive went away')
+          refreshed.push(paths.length)
+        },
+      },
+    })
+    await sync.run(undefined, 'all')
+    fail = false
+    await sync.run()
+    await vi.waitFor(() => expect(refreshed).toEqual([fakes.rekordbox.collection.length]))
+  })
+
   it('makes a follow-up pass full when any call during a pass asks for a full one', async () => {
     const { deps } = await setup(['rekordbox'])
     const refreshed: string[][] = []
