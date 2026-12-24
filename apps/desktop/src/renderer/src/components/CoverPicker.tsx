@@ -441,6 +441,8 @@ export function CoverPicker({
       }}
       onDragLeave={(e) => {
         e.stopPropagation()
+        // Crossing from one part of the cover to another is not leaving it.
+        if (e.currentTarget.contains(e.relatedTarget as Node | null)) return
         setCoverDragging(false)
       }}
       onDrop={onCoverDrop}
@@ -527,12 +529,14 @@ export function CoverPicker({
                 : 'text-fg-faint outline-[var(--color-line)] hover:text-fg-dim'
             }`}
           >
+            {/* A drag swaps what is in here under the pointer, so none of it takes the pointer: the
+                swap would read as leaving the well and undo itself. */}
             {coversLabel && !coverDragging ? (
               <>
                 <span
                   data-testid="cover-stack"
                   aria-hidden="true"
-                  className={`relative h-12 w-16 ${stepsCovers ? '@[17rem]:hidden' : ''}`}
+                  className={`pointer-events-none relative h-12 w-16 ${stepsCovers ? '@[17rem]:hidden' : ''}`}
                 >
                   {distinctCovers.slice(0, 3).map((uri, i) => (
                     <img
@@ -548,7 +552,7 @@ export function CoverPicker({
                 {/* It gives way to the actions, as the resolution does. */}
                 <span
                   aria-hidden="true"
-                  className="leading-tight transition-opacity group-focus-within:opacity-0 group-hover:opacity-0"
+                  className="pointer-events-none leading-tight transition-opacity group-focus-within:opacity-0 group-hover:opacity-0"
                 >
                   {coversLabel}
                 </span>
@@ -558,7 +562,7 @@ export function CoverPicker({
                 {/* The small well holds one of the two: the text, or with the stepper over it the
                     picture until an image is dragged in. */}
                 <ImageIcon
-                  className={`h-7 w-7 shrink-0 ${
+                  className={`pointer-events-none h-7 w-7 shrink-0 ${
                     stepsCovers
                       ? coverDragging
                         ? '@[17rem]:hidden'
@@ -570,7 +574,7 @@ export function CoverPicker({
                 />
                 <span
                   aria-hidden="true"
-                  className={`hidden text-label leading-tight ${
+                  className={`pointer-events-none hidden text-label leading-tight ${
                     stepsCovers && !coverDragging ? '@[17rem]:hidden' : '@[17rem]:block'
                   }`}
                 >

@@ -1055,6 +1055,27 @@ describe('CoverPicker with its stepper over the cover', () => {
     expect(picture).toHaveClass(small)
   })
 
+  // What the drag swaps lay under the pointer, so the swap itself read as leaving the well and
+  // undid it, over and over.
+  it('keeps the drop text while the image moves inside the cover', () => {
+    show({})
+    const zone = screen.getByTestId('cover-dropzone')
+    const well = screen.getByTestId('cover-pick')
+    for (const content of well.children) expect(content).toHaveClass('pointer-events-none')
+    const invited = () => well.getAttribute('aria-label')
+    const rest = invited()
+    fireEvent.dragOver(well)
+    const over = invited()
+    expect(over).not.toBe(rest)
+    // jsdom has no DragEvent, and fireEvent leaves out where the pointer goes.
+    const leaveTo = (relatedTarget: Element) =>
+      new MouseEvent('dragleave', { bubbles: true, relatedTarget })
+    fireEvent(well, leaveTo(screen.getByTestId('cover-next')))
+    expect(invited()).toBe(over)
+    fireEvent(zone, leaveTo(document.body))
+    expect(invited()).toBe(rest)
+  })
+
   it('draws the text alone in the small empty well with nothing to step through', () => {
     renderPicker()
     const well = screen.getByTestId('cover-pick')
