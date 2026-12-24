@@ -736,6 +736,8 @@
     "cuesAria_other": "{{count}} hot cues",
     "cuesAriaPending_one": "{{count}} hot cue en attente de rekordbox",
     "cuesAriaPending_other": "{{count}} hot cues en attente de rekordbox",
+    "plays_one": "{{count}} lecture",
+    "plays_other": "{{count}} lectures",
     "backup": "Revenir à l’original… (copie du {{when}})",
     "label": "Morceaux",
     "noArtist": "Sans artiste",

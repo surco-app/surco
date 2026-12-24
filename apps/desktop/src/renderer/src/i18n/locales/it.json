@@ -736,6 +736,8 @@
     "cuesAria_other": "{{count}} hot cue",
     "cuesAriaPending_one": "{{count}} hot cue in attesa di rekordbox",
     "cuesAriaPending_other": "{{count}} hot cue in attesa di rekordbox",
+    "plays_one": "{{count}} riproduzione",
+    "plays_other": "{{count}} riproduzioni",
     "backup": "Torna all'originale… (copia del {{when}})",
     "label": "Brani",
     "noArtist": "Senza artista",

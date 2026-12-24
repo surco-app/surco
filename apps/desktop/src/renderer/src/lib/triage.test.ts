@@ -979,6 +979,20 @@ describe('sortTracks', () => {
     ])
   })
 
+  // A track without a count was never played, so it is noise under this order either way: it
+  // must not head the least played ones as if it had a 0.
+  it('sorts by plays with the most played first and the ones without a count last both ways', () => {
+    const list = [mk({ id: 'three' }), mk({ id: 'none' }), mk({ id: 'most' })]
+    const playsOf = new Map([
+      ['three', 3],
+      ['most', 41],
+    ])
+    const order = (dir: 'asc' | 'desc') =>
+      sortTracks(list, 'plays', dir, undefined, undefined, playsOf).map((t) => t.id)
+    expect(order('asc')).toEqual(['most', 'three', 'none'])
+    expect(order('desc')).toEqual(['three', 'most', 'none'])
+  })
+
   it('keeps the list as it is when no track has a date added to sort by', () => {
     const list = [mk({ id: 'b' }), mk({ id: 'a' })]
     expect(sortTracks(list, 'dateAdded', 'desc').map((t) => t.id)).toEqual(['b', 'a'])
@@ -1726,14 +1740,19 @@ describe('initialSortDir', () => {
     ['best', Date.parse('2026-11-30')],
     ['worst', Date.parse('2018-02-01')],
   ])
+  const playsOf = new Map([
+    ['best', 41],
+    ['worst', 3],
+  ])
 
-  // Picking one of these sorts is asking for the newest, the best rated, the fastest, the best
-  // and the loudest, so that row has to be the first one the DJ sees, whatever sign the sort
+  // Picking one of these sorts is asking for the newest, the most played, the best rated, the
+  // fastest, the best and the loudest, so that row has to be the first one the DJ sees, whatever sign the sort
   // keeps its values in.
-  it.each(['dateAdded', 'rating', 'bpm', 'quality', 'loudness'] as const)(
+  it.each(['dateAdded', 'plays', 'rating', 'bpm', 'quality', 'loudness'] as const)(
     'puts the best track at the top when %s is first picked',
     (sort) => {
-      const top = sortTracks([worst, best], sort, initialSortDir(sort), addedOf)[0]
+      const dir = initialSortDir(sort)
+      const top = sortTracks([worst, best], sort, dir, addedOf, undefined, playsOf)[0]
       expect(top.id).toBe('best')
     },
   )

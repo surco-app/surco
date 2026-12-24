@@ -110,6 +110,13 @@ describe('sessionView', () => {
       expect(parseSessionView({ filters: { attention } })?.filters.attention).toBeNull()
   })
 
+  it('keeps the plays sort on reopen instead of falling back to the import order', () => {
+    expect(parseSessionView({ sortBy: 'plays', sortDir: 'asc' })).toMatchObject({
+      sortBy: 'plays',
+      sortDir: 'asc',
+    })
+  })
+
   it('keeps the loudness sort on reopen instead of falling back to the import order', () => {
     expect(parseSessionView({ sortBy: 'loudness', sortDir: 'desc' })).toMatchObject({
       sortBy: 'loudness',

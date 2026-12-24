@@ -3790,6 +3790,7 @@ export default function App(): React.JSX.Element {
         sortDir,
         playlistScope?.addedOf,
         fitScores,
+        playlistScope?.playsOf,
       ),
       separatorBefore: found.separatorBefore,
       hidesNone: filtered.length === scopeRows.length,
@@ -3814,6 +3815,7 @@ export default function App(): React.JSX.Element {
     similarTo,
     playlistScope?.separatorBefore,
     playlistScope?.addedOf,
+    playlistScope?.playsOf,
     fitScores,
   ])
   // Fit is a new question whenever the reference deck holds another track, so the order held for
@@ -8128,6 +8130,7 @@ export default function App(): React.JSX.Element {
                                 columns={inPlayer}
                                 playerColumns={playerColumns}
                                 addedOf={playlistScope?.addedOf}
+                                playsOf={playlistScope?.playsOf}
                                 tracks={visibleRows}
                                 selectedId={selectedKey}
                                 selectedIds={selectedKeySet}

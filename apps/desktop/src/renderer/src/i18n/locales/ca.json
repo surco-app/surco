@@ -736,6 +736,8 @@
     "cuesAria_other": "{{count}} hot cues",
     "cuesAriaPending_one": "{{count}} hot cue esperant rekordbox",
     "cuesAriaPending_other": "{{count}} hot cues esperant rekordbox",
+    "plays_one": "{{count}} reproducció",
+    "plays_other": "{{count}} reproduccions",
     "backup": "Tornar a l'original… (còpia del {{when}})",
     "label": "Pistes",
     "noArtist": "Sense artista",

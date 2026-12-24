@@ -736,6 +736,8 @@
     "cuesAria_other": "{{count}} hot cues",
     "cuesAriaPending_one": "{{count}} hot cue waiting for rekordbox",
     "cuesAriaPending_other": "{{count}} hot cues waiting for rekordbox",
+    "plays_one": "{{count}} play",
+    "plays_other": "{{count}} plays",
     "backup": "Back to the original… (backup from {{when}})",
     "label": "Tracks",
     "noArtist": "No artist",

@@ -736,6 +736,8 @@
     "cuesAria_other": "{{count}} hot cues",
     "cuesAriaPending_one": "{{count}} hot cue esperando a rekordbox",
     "cuesAriaPending_other": "{{count}} hot cues esperando a rekordbox",
+    "plays_one": "{{count}} reproducción",
+    "plays_other": "{{count}} reproducciones",
     "backup": "Volver al original… (copia del {{when}})",
     "label": "Pistas",
     "noArtist": "Sin artista",

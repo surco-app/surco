@@ -736,6 +736,8 @@
     "cuesAria_other": "ホットキュー {{count}} 個",
     "cuesAriaPending_one": "rekordbox への書き込み待ちのホットキュー {{count}} 個",
     "cuesAriaPending_other": "rekordbox への書き込み待ちのホットキュー {{count}} 個",
+    "plays_one": "再生回数 {{count}} 回",
+    "plays_other": "再生回数 {{count}} 回",
     "backup": "元に戻す… ({{when}} のバックアップ)",
     "label": "トラック",
     "noArtist": "アーティストなし",

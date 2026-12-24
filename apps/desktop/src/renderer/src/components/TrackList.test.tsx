@@ -210,6 +210,7 @@ function renderList(
     removesRows,
     playerColumns,
     addedOf,
+    playsOf,
     backupAtByPath,
     matchingIds,
     noteOf,
@@ -255,6 +256,7 @@ function renderList(
       widths: Partial<Record<PlayerColumnId, number>>
     }
     addedOf?: ReadonlyMap<string, number>
+    playsOf?: ReadonlyMap<string, number>
     backupAtByPath?: ReadonlyMap<string, number>
     matchingIds?: ReadonlySet<string>
     noteOf?: (t: TrackItem) => GridNote | GridNote[] | undefined
@@ -320,6 +322,7 @@ function renderList(
       fitOf={fitOf}
       playerColumns={playerColumns}
       addedOf={addedOf}
+      playsOf={playsOf}
       backupAtByPath={backupAtByPath}
       matchingIds={matchingIds}
       noteOf={noteOf}
@@ -1646,6 +1649,35 @@ describe('TrackList', () => {
     expect(screen.getByTestId('track-duration-slot')).toHaveTextContent(
       new Intl.DateTimeFormat(i18n.language, { dateStyle: 'short' }).format(added),
     )
+  })
+
+  // Sorted by plays, the number beside each title is what explains the order. A track without a
+  // count shows the dash, since a 0 would claim something its program never said.
+  it('draws the plays beside each title, named in full, and a dash without a count', () => {
+    renderList([track({ id: 'a' }), track({ id: 'b' }), track({ id: 'c' })], null, [], {
+      sortBy: 'plays',
+      sortDir: 'asc',
+      playsOf: new Map([
+        ['a', 41],
+        ['b', 1],
+      ]),
+    })
+    const [many, one, none] = screen.getAllByTestId('track-duration-slot')
+    expect(many).toHaveTextContent(/^41×$/)
+    expect(within(many).getByRole('img', { name: '41 plays' })).toBeInTheDocument()
+    expect(one).toHaveTextContent(/^1×$/)
+    expect(within(one).getByRole('img', { name: '1 play' })).toBeInTheDocument()
+    expect(none).toHaveTextContent(/^–$/)
+  })
+
+  it('leaves the plays out of the figures a click walks when no track has any', () => {
+    renderList([track({ id: 'a', duration: 287, lufs: -8 })], null, [], {
+      sortBy: 'loudness',
+      sortDir: 'desc',
+      playsOf: new Map(),
+    })
+    fireEvent.click(screen.getByTestId('track-figure'))
+    expect(screen.getByTestId('track-duration-slot')).toHaveTextContent(/^4:47$/)
   })
 
   it('paints a row opened from rekordbox complete while its file is still being read', () => {
