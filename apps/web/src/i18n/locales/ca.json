@@ -210,8 +210,8 @@
             "d": "El seu tall és el format, no una tara. Es jutja amb la seva pròpia escala i surt net si ho és."
           },
           {
-            "t": "Lectura per colors",
-            "s": "Sonoritat, pics, dinàmica, balanç i soroll de fons, en colors.",
+            "t": "Avisos en color",
+            "s": "Sonoritat, pics, dinàmica, balanç i soroll de fons, amb color on cal mirar.",
             "d": "LUFS, pic real, dinàmica, balanç L/R i soroll de fons."
           },
           {
@@ -857,7 +857,7 @@
         ],
         "points": [
           "Copia i enganxa metadades entre pistes des del menú contextual. ⌘Z desfà fins a vint passos.",
-          "Els camps obligatoris es marquen en vermell si estan buits.",
+          "Els camps obligatoris porten un punt ambre si estan buits.",
           "Les seccions de l'editor es pleguen, es reordenen i s'amaguen a Configuració → Seccions."
         ],
         "shot": "editor-ca.webp",
@@ -1001,7 +1001,7 @@
           },
           {
             "lead": "Escolta el resultat.",
-            "text": "«Escoltar el resultat» alterna sense talls entre la pista reparada i l'original, perquè sentis si s'ha endut una mica de música."
+            "text": "Amb la reparació triada, el botó de reproduir prepara la pista reparada. Al costat canvies entre aquesta i l'original sense talls, perquè sentis si s'ha endut una mica de música."
           },
           {
             "lead": "Retalla el silenci.",
@@ -1093,7 +1093,7 @@
           },
           {
             "lead": "Aplica-la.",
-            "text": "El botó de regenerar de l'editor l'aplica a una pista o a tota la selecció. Si no t'hi vols amoïnar, una opció l'aplica sola en convertir."
+            "text": "A «Nom de sortida», «Restablir» l'aplica a la pista. Amb diverses seleccionades, un botó l'aplica a totes. Si no t'hi vols amoïnar, una opció l'aplica sola en convertir."
           }
         ],
         "points": [
@@ -3540,7 +3540,7 @@
           },
           {
             "title": "Tria les seves playlists",
-            "text": "A l'editor, el camp «Playlists d'Engine DJ» diu a quines playlists entra cada pista, encara que Engine no la tingui."
+            "text": "A l'editor, la fila «Engine DJ» del grup «Playlists» diu a quines playlists entra cada pista, encara que Engine no la tingui."
           },
           {
             "title": "Prem «Convertir»",

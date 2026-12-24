@@ -210,8 +210,8 @@
             "d": "Il suo taglio è il formato, non una magagna. Viene giudicato sulla sua scala e risulta pulito se lo è."
           },
           {
-            "t": "Lettura a colori",
-            "s": "Loudness, picchi, dinamica, bilanciamento e rumore di fondo, a colori.",
+            "t": "Avvisi a colori",
+            "s": "Loudness, picchi, dinamica, bilanciamento e rumore di fondo, con il colore dove serve guardare.",
             "d": "LUFS, true peak, dinamica, bilanciamento L/R e rumore di fondo."
           },
           {
@@ -857,7 +857,7 @@
         ],
         "points": [
           "Copia e incolla i metadati tra brani dal menu contestuale. ⌘Z annulla fino a venti passaggi.",
-          "I campi obbligatori diventano rossi se sono vuoti.",
+          "I campi obbligatori hanno un punto ambra se sono vuoti.",
           "Le sezioni dell'editor si comprimono, si riordinano e si nascondono in Impostazioni → Sezioni."
         ],
         "shot": "editor-it.webp",
@@ -1001,7 +1001,7 @@
           },
           {
             "lead": "Ascolta il risultato.",
-            "text": "«Ascolta il risultato» passa senza stacchi dal brano riparato all'originale, così senti se si è portato via un po' di musica."
+            "text": "Scelta la riparazione, il pulsante di riproduzione prepara il brano riparato. Lì accanto passi da questo all'originale senza stacchi, così senti se si è portata via un po' di musica."
           },
           {
             "lead": "Taglia il silenzio.",
@@ -1093,7 +1093,7 @@
           },
           {
             "lead": "Applicalo.",
-            "text": "Il pulsante di rigenerazione dell'editor lo applica a un brano o a tutta la selezione. Se preferisci non pensarci, un'impostazione lo applica da sola alla conversione."
+            "text": "In «Nome in uscita», «Ripristina» lo applica al brano. Con più brani selezionati, un pulsante lo applica a tutti. Se preferisci non pensarci, un'impostazione lo applica da sola alla conversione."
           }
         ],
         "points": [
@@ -3540,7 +3540,7 @@
           },
           {
             "title": "Scegli le loro playlist",
-            "text": "Nell'editor, il campo «Playlist di Engine DJ» dice in quali playlist entra ogni brano, anche se Engine non ce l'ha ancora."
+            "text": "Nell'editor, la riga «Engine DJ» del gruppo «Playlist» dice in quali playlist entra ogni brano, anche se Engine non ce l'ha ancora."
           },
           {
             "title": "Premi «Converti»",

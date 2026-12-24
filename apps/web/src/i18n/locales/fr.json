@@ -210,8 +210,8 @@
             "d": "Sa coupure, c’est le format, pas une faille. Il est noté sur sa propre échelle et ressort propre quand il l’est."
           },
           {
-            "t": "Lecture en couleurs",
-            "s": "Loudness, crêtes, dynamique, balance et bruit de fond, en couleurs.",
+            "t": "Alertes en couleur",
+            "s": "Loudness, crêtes, dynamique, balance et bruit de fond, avec de la couleur là où il faut regarder.",
             "d": "LUFS, true peak, dynamique, balance G/D et bruit de fond."
           },
           {
@@ -857,7 +857,7 @@
         ],
         "points": [
           "Copie et colle les métadonnées d’un morceau à l’autre depuis le menu contextuel. ⌘Z annule jusqu’à vingt étapes.",
-          "Les champs obligatoires passent au rouge quand ils sont vides.",
+          "Les champs obligatoires portent un point ambre quand ils sont vides.",
           "Les sections de l’éditeur se replient, se réordonnent et se masquent dans Réglages → Sections."
         ],
         "shot": "editor-fr.webp",
@@ -1001,7 +1001,7 @@
           },
           {
             "lead": "Écoute le résultat.",
-            "text": "« Écouter le résultat » bascule sans coupure entre le morceau réparé et l’original, pour entendre si la réparation a emporté de la musique."
+            "text": "Une fois la réparation choisie, le bouton de lecture prépare le morceau réparé. Juste à côté, tu passes de celui-ci à l’original sans coupure, pour entendre si la réparation a emporté de la musique."
           },
           {
             "lead": "Rogne le silence.",
@@ -1095,7 +1095,7 @@
           },
           {
             "lead": "Applique-le.",
-            "text": "Le bouton régénérer de l’éditeur l’applique à un morceau ou à toute la sélection. Si tu préfères ne pas y penser, un réglage l’applique à la conversion."
+            "text": "Dans « Nom de sortie », « Réinitialiser » l’applique au morceau. Avec plusieurs morceaux sélectionnés, un bouton l’applique à tous. Si tu préfères ne pas y penser, un réglage l’applique à la conversion."
           }
         ],
         "points": [
@@ -3542,7 +3542,7 @@
           },
           {
             "title": "Choisis leurs playlists",
-            "text": "Dans l’éditeur, le champ « Playlists Engine DJ » indique dans quelles playlists va chaque morceau, même si Engine ne l’a pas encore."
+            "text": "Dans l’éditeur, la ligne « Engine DJ » du groupe « Playlists » indique dans quelles playlists va chaque morceau, même si Engine ne l’a pas encore."
           },
           {
             "title": "Clique sur « Convertir »",

@@ -210,8 +210,8 @@
             "d": "O corte dele é o formato, não uma falha: é avaliado na sua própria escala e sai limpo quando está."
           },
           {
-            "t": "Leitura por cores",
-            "s": "Loudness, picos, dinâmica, balanço e piso de ruído, em cores.",
+            "t": "Avisos em cores",
+            "s": "Loudness, picos, dinâmica, balanço e piso de ruído, com cor onde é preciso olhar.",
             "d": "LUFS, true peak, dinâmica, balanço L/R e piso de ruído."
           },
           {
@@ -857,7 +857,7 @@
         ],
         "points": [
           "Copie e cole metadados entre faixas pelo menu de contexto. ⌘Z desfaz até vinte passos.",
-          "Os campos obrigatórios ficam vermelhos quando estão vazios.",
+          "Os campos obrigatórios mostram um ponto âmbar quando estão vazios.",
           "As seções do editor se recolhem, se reordenam e se ocultam em Ajustes → Seções."
         ],
         "shot": "editor-pt-BR.webp",
@@ -1001,7 +1001,7 @@
           },
           {
             "lead": "Ouça o resultado.",
-            "text": "“Ouvir o resultado” alterna sem cortes entre a faixa reparada e a original, para você ouvir se a reparação levou um pouco de música junto."
+            "text": "Com a reparação escolhida, o botão de reproduzir prepara a faixa reparada. Ao lado você alterna entre ela e a original sem cortes, para ouvir se a reparação levou um pouco de música junto."
           },
           {
             "lead": "Corte o silêncio.",
@@ -1093,7 +1093,7 @@
           },
           {
             "lead": "Aplique.",
-            "text": "O botão de regenerar do editor aplica o modelo a uma faixa ou à seleção toda. Se preferir não pensar nisso, um ajuste aplica sozinho ao converter."
+            "text": "Em “Nome de saída”, “Redefinir” aplica o modelo à faixa. Com várias selecionadas, um botão aplica a todas. Se preferir não pensar nisso, um ajuste aplica sozinho ao converter."
           }
         ],
         "points": [
@@ -3540,7 +3540,7 @@
           },
           {
             "title": "Escolha as playlists",
-            "text": "No editor, o campo “Playlists Engine DJ” diz em quais playlists cada faixa entra, inclusive se o Engine ainda não a tem."
+            "text": "No editor, a linha “Engine DJ” do grupo “Playlists” diz em quais playlists cada faixa entra, inclusive se o Engine ainda não a tem."
           },
           {
             "title": "Clique em “Converter”",

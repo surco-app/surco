@@ -210,8 +210,8 @@
             "d": "Sein Cutoff ist das Format, kein Fehler. Es wird auf seiner eigenen Skala bewertet und kommt sauber heraus, wenn es sauber ist."
           },
           {
-            "t": "Farbcodierte Werte",
-            "s": "Lautheit, Peaks, Dynamik, Balance und Grundrauschen, farbcodiert.",
+            "t": "Hinweise in Farbe",
+            "s": "Lautheit, Peaks, Dynamik, Balance und Grundrauschen, mit Farbe, wo du hinschauen solltest.",
             "d": "LUFS, True Peak, Dynamik, L/R-Balance und Grundrauschen."
           },
           {
@@ -857,7 +857,7 @@
         ],
         "points": [
           "Kopiere Metadaten über das Kontextmenü von einem Track zum anderen. ⌘Z macht bis zu zwanzig Schritte rückgängig.",
-          "Pflichtfelder werden rot, wenn sie leer sind.",
+          "Pflichtfelder zeigen einen gelben Punkt, wenn sie leer sind.",
           "Die Editor-Abschnitte klappst du ein, ordnest sie um oder blendest sie aus unter Einstellungen → Abschnitte."
         ],
         "shot": "editor-de.webp",
@@ -1001,7 +1001,7 @@
           },
           {
             "lead": "Hör dir das Ergebnis an.",
-            "text": "„Ergebnis anhören“ wechselt ohne Lücke zwischen reparierter und originaler Fassung, damit du hörst, ob Musik mit verschwunden ist."
+            "text": "Hast du eine Reparatur gewählt, rendert der Abspielknopf die reparierte Fassung. Daneben wechselst du ohne Lücke zwischen ihr und dem Original, damit du hörst, ob Musik mit verschwunden ist."
           },
           {
             "lead": "Kürze die Stille.",
@@ -1095,7 +1095,7 @@
           },
           {
             "lead": "Wende sie an.",
-            "text": "Der Button zum Neu-Erzeugen im Editor wendet sie auf einen Track oder die ganze Auswahl an. Willst du nicht daran denken, wendet eine Einstellung sie beim Konvertieren an."
+            "text": "Unter „Ausgabename“ wendet „Zurücksetzen“ sie auf den Track an. Sind mehrere ausgewählt, wendet ein Button sie auf alle an. Willst du nicht daran denken, wendet eine Einstellung sie beim Konvertieren an."
           }
         ],
         "points": [
@@ -3542,7 +3542,7 @@
           },
           {
             "title": "Wähle ihre Playlists",
-            "text": "Im Editor legt das Feld „Playlists in Engine DJ“ fest, in welche Playlists jeder Track kommt, auch wenn Engine ihn noch nicht hat."
+            "text": "Im Editor legt die Zeile „Engine DJ“ in der Gruppe „Playlists“ fest, in welche Playlists jeder Track kommt, auch wenn Engine ihn noch nicht hat."
           },
           {
             "title": "Klicke auf „Konvertieren“",
