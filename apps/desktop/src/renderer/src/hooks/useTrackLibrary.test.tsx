@@ -3464,6 +3464,35 @@ describe('useTrackLibrary while the cache is still being asked', () => {
     expect(row('/m/150.wav').loadingMeta).toBe(true)
   })
 
+  // The App holds a removed row for its undo. The saved edit is used up by the answer, so one
+  // still to be written when the row went would come back without it.
+  it.each(['before', 'after'] as const)(
+    'gives back a removed row with its saved edit, the undo coming %s the next write',
+    async (when) => {
+      const { result, asks, reads, row, add } = setupAsks()
+      const late = '/m/18.wav'
+      await add(paths, { [late]: { meta: { ...emptyMetadata(), title: 'Saved' } } })
+      await asks[0].answer(asks[0].paths)
+      await asks[1].answer(asks[1].paths)
+      const held = row(late)
+      expect(held.loadingMeta).toBe(true)
+      act(() => {
+        result.current.holdTracks([held])
+        result.current.removeTracks([held.id])
+      })
+      if (when === 'after')
+        await act(async () => {
+          await new Promise((r) => setTimeout(r, 1050))
+        })
+      act(() => result.current.restoreTracks([held], [18]))
+      for (const read of reads) await read.finish()
+
+      await waitFor(() => expect(row(late).loadingMeta).toBe(false), { timeout: 2000 })
+      expect(row(late).meta.title).toBe('Saved')
+      expect(reads).toHaveLength(0)
+    },
+  )
+
   // expandPaths reports a loose file, or a folder, at a time, and each report is an import of
   // its own: thousands of them asked the cache at once, with nothing left to put first.
   it('asks about streamed files a few at a time, the ones on screen first', async () => {

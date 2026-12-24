@@ -389,6 +389,8 @@ export function useTrackLibrary({
   // that late call reached no row at all — measured in the app, imported tracks arrived
   // with no Apple Music identity and no format protection.
   const pendingSeed = useRef(new Map<string, Partial<TrackItem>>())
+  // Rows out of the list that an undo can bring back, with the writes they get meanwhile.
+  const heldRows = useRef(new Map<string, TrackItem>())
   const metaPatchBuffer = useRef(new Map<string, (t: TrackItem) => TrackItem>())
   const metaFlushTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const metaFlushScheduled = useRef(false)
@@ -433,6 +435,10 @@ export function useTrackLibrary({
       if (applier) patched[i] = applier(patched[i])
     }
     tracksRef.current = patched
+    for (const [id, applier] of appliers) {
+      const held = heldRows.current.get(id)
+      if (held) heldRows.current.set(id, applier(held))
+    }
     setTracks((prev) => prev.map((t) => appliers.get(t.id)?.(t) ?? t))
     const loaded = loadedPending.current
     loadedPending.current = []
@@ -1542,7 +1548,6 @@ export function useTrackLibrary({
   // repaints. The replacement flow does exactly that — it stamps the copy to supersede and
   // converts immediately — and without this the conversion ran against the unstamped
   // track, adding a second Apple Music entry and leaving rekordbox on the old file.
-  const heldRows = useRef(new Map<string, TrackItem>())
   const updateTrack = useCallback((id: string, patch: Partial<TrackItem>): void => {
     const held = heldRows.current.get(id)
     if (held) heldRows.current.set(id, patchedTrack(held, patch))
@@ -1711,6 +1716,7 @@ export function useTrackLibrary({
   // positions[i] is where rows[i] stood when it left. They go back smallest first. A position
   // past the end of the list as it is now (rows added or moved meanwhile) puts the row last.
   const restoreTracks = useStableCallback((rows: TrackItem[], positions?: number[]): void => {
+    flushMetaPatches()
     const { paths, inFiles } = crateByPath()
     const given = rows.map((t, i) => ({ row: t, at: positions?.[i] ?? Number.MAX_SAFE_INTEGER }))
     // A row of the gesture that is back already does not go in again. Positions count the
