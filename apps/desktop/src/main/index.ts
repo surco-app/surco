@@ -409,7 +409,8 @@ import { leftAloneAmong } from './surcoLeavesAlone'
 import { surcoSeparatorFile } from './surcoSeparator'
 import { createSurcoTrash } from './surcoTrash'
 import { snapshotTagsInWorker, tagChangeDetail } from './tagChanges'
-import { createTagIndex, fileStamp } from './tagIndex'
+import { createTagIndex } from './tagIndex'
+import { tagIndexDeps } from './tagIndexWiring'
 import { sendLogsTo } from './threadLog'
 import { createTmpManifest } from './tmpManifest'
 import { traktorCueSource } from './traktorCueSource'
@@ -678,13 +679,10 @@ const smartListStore = createSmartListStore(
   join(app.getPath('userData'), 'smart-lists.json'),
   (program) => smartListLibrary(getSettings(), program),
 )
-const tagIndex = createTagIndex(join(app.getPath('userData'), 'tag-index.json'), {
-  stamp: fileStamp,
-  read: async (path) => {
-    const meta = await readMeta(path)
-    return meta.failed || meta.missing ? null : meta.tags
-  },
-})
+const tagIndex = createTagIndex(
+  join(app.getPath('userData'), 'tag-index.json'),
+  tagIndexDeps({ fresh: (path) => fileSignatures.fresh(path) }),
+)
 // Built with the DJ table inside registerIpc; the queue watches below fire only after that.
 let smartSync: SmartSync | null = null
 const syncSmartLists = (only?: string[], paths?: string[] | 'all'): void => {
