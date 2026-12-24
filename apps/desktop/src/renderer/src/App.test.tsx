@@ -1349,6 +1349,7 @@ describe('App Engine DJ cues', () => {
 
   // The DJ asks which tracks they play most: the order answers it and the number beside each
   // title is what makes the order believable.
+  // The harness's Engine stands in for any program here: the real one gives no plays.
   it('puts the most played track of a playlist first and shows its count', async () => {
     openEngine({
       dj: djReads({
