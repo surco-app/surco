@@ -526,6 +526,8 @@
     "undoneMeta_other": "Metadatos restaurados en {{count}} pistas",
     "redoneMeta_one": "Edición de metadatos rehecha en {{count}} pista",
     "redoneMeta_other": "Edición de metadatos rehecha en {{count}} pistas",
+    "undoneTrim": "Recorte recuperado",
+    "redoneTrim": "Recorte quitado de nuevo",
     "metaReadFailed_one": "No se pudieron leer los metadatos de {{count}} archivo, así que solo se muestra su nombre.",
     "metaReadFailed_other": "No se pudieron leer los metadatos de {{count}} archivos, así que solo se muestran sus nombres.",
     "appliesLater": "Se aplica al cerrar {{program}}",

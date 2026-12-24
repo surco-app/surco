@@ -526,6 +526,8 @@
     "undoneMeta_other": "Metadados restaurados em {{count}} faixas",
     "redoneMeta_one": "Edição de metadados refeita em {{count}} faixa",
     "redoneMeta_other": "Edição de metadados refeita em {{count}} faixas",
+    "undoneTrim": "Corte restaurado",
+    "redoneTrim": "Corte removido de novo",
     "metaReadFailed_one": "Não foi possível ler as tags de {{count}} arquivo, então só o nome dele aparece.",
     "metaReadFailed_other": "Não foi possível ler as tags de {{count}} arquivos, então só os nomes deles aparecem.",
     "appliesLater": "Aplicado quando o {{program}} fechar",

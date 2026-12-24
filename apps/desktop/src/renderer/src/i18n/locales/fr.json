@@ -526,6 +526,8 @@
     "undoneMeta_other": "Métadonnées restaurées sur {{count}} morceaux",
     "redoneMeta_one": "Modification de métadonnées rétablie sur {{count}} morceau",
     "redoneMeta_other": "Modification de métadonnées rétablie sur {{count}} morceaux",
+    "undoneTrim": "Rognage rétabli",
+    "redoneTrim": "Rognage supprimé à nouveau",
     "metaReadFailed_one": "Impossible de lire les tags de {{count}} fichier, seul son nom est affiché.",
     "metaReadFailed_other": "Impossible de lire les tags de {{count}} fichiers, seuls leurs noms sont affichés.",
     "appliesLater": "S'applique à la fermeture de {{program}}",

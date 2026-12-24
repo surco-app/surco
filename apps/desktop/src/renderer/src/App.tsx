@@ -442,7 +442,7 @@ import {
   suspectTracks,
   type TrackSort,
 } from './lib/triage'
-import { detectTrim } from './lib/trim'
+import { detectTrim, losesCut } from './lib/trim'
 import { isRunning } from './lib/usbExport'
 import { connectUsbExportFeed, usbExportStore, useUsbExportState } from './lib/usbExportStore'
 import { DEFAULT_SEARCH_PROVIDERS, viewPrefsOf } from './lib/viewPrefs'
@@ -4397,6 +4397,8 @@ export default function App(): React.JSX.Element {
     // A patch that sets the match flags is a release applied or a clear, never a retag.
     const automatic = 'matched' in patch || patch.copyFilled || patch.appleMusicFilled
     if (patch.meta && !automatic) markHandEdited([{ id: selected.id, meta: patch.meta }])
+    // Losing a cut is a step ⌘Z takes back; moving one is not, or every nudge would be one.
+    if ('trim' in patch && losesCut(selected.trim, patch.trim)) recordMetaUndo([selected.id])
     updateTrack(selected.id, patch)
   })
   // Converting a single track is the donate nudge's moment of value, so every entry
@@ -6811,7 +6813,8 @@ export default function App(): React.JSX.Element {
   // runs this alone: its card names a tag edit, never another notice's action.
   const undoTags = useStableCallback(() => {
     const count = metaUndo.undo()
-    if (count > 0) setNotice(tr('notices.undoneMeta', { count }))
+    if (count > 0)
+      setNotice(metaUndo.wasTrim() ? tr('notices.undoneTrim') : tr('notices.undoneMeta', { count }))
   })
   // ⌘Z: a notice still offering its own Undo (Reviewed) comes first, since it is what the DJ
   // just did and can read on screen; otherwise the tag undo above.
@@ -6822,7 +6825,8 @@ export default function App(): React.JSX.Element {
   })
   const redoMeta = useStableCallback(() => {
     const count = metaUndo.redo()
-    if (count > 0) setNotice(tr('notices.redoneMeta', { count }))
+    if (count > 0)
+      setNotice(metaUndo.wasTrim() ? tr('notices.redoneTrim') : tr('notices.redoneMeta', { count }))
   })
   // Accepts the selected track's pending 'review' suggestion straight from the list, applying
   // the stored release exactly like clicking it in the editor. A no-op when there's nothing to
