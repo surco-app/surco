@@ -263,6 +263,26 @@ describe('SuggestionChips', () => {
     height.mockRestore()
   })
 
+  // React stops the whole window after fifty renders in a row, and a selection of a few hundred
+  // tracks can hold more genres than that.
+  it('gives up one chip at most, however many the row holds and however tall it stays', () => {
+    overflow.visibleCount = 1
+    let tall = 20
+    const height = vi
+      .spyOn(HTMLElement.prototype, 'offsetHeight', 'get')
+      .mockImplementation(() => tall)
+    const many = Array.from({ length: 65 }, (_, i) => `G${i}`)
+    const applied = (s: string): boolean => s.startsWith('G')
+    const { rerender } = render(
+      <SuggestionChips suggestions={many} isOn={applied} onPick={() => {}} />,
+    )
+    tall = 40
+    rerender(<SuggestionChips suggestions={[...many, 'Acid']} isOn={applied} onPick={() => {}} />)
+    expect(screen.getByTestId('chip-G63')).toBeInTheDocument()
+    expect(screen.getByTestId('chip-more')).toHaveTextContent('+2')
+    height.mockRestore()
+  })
+
   // A row left open on another track opens by itself, so the genres landing later would still
   // push the form down. They wait behind "+N" until this track's row is opened by hand.
   it('keeps late suggestions behind "+N" when the row was left open on another track', () => {

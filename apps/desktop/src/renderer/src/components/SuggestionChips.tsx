@@ -118,7 +118,7 @@ export function SuggestionChips({
   const [firstKey] = useState(arrivalKey)
   const heldCount = useRef(0)
   const heldHeight = useRef(0)
-  const [givenUp, setGivenUp] = useState(0)
+  const [cededIn, setCededIn] = useState<string | null>(null)
   const atFirst = !late && arrivalKey === firstKey
   if (lead.key !== listKey) {
     const kept =
@@ -150,7 +150,7 @@ export function SuggestionChips({
     Math.max(
       visibleCount,
       appliedShown ? lastApplied + 1 : 0,
-      atFirst ? 0 : heldCount.current - givenUp,
+      atFirst ? 0 : heldCount.current - (cededIn === listKey ? 1 : 0),
     ),
   )
   const foldable = chips.length > foldedCount
@@ -160,12 +160,13 @@ export function SuggestionChips({
     if (atFirst) heldCount.current = shownCount > visibleCount ? shownCount : 0
   })
   // The "+N" that comes with the late ones needs room of its own: where the last line has none
-  // it takes the place of a chip instead of opening another line.
+  // it takes the place of one chip instead of opening another line. One chip, once a list: that
+  // is all it needs, and giving up more until the row fits could render without end.
   useLayoutEffect(() => {
     const height = containerRef.current?.offsetHeight ?? 0
     if (atFirst) heldHeight.current = height
-    else if (!expanded && heldCount.current - givenUp > visibleCount && height > heldHeight.current)
-      setGivenUp(givenUp + 1)
+    else if (!expanded && heldCount.current > visibleCount && height > heldHeight.current)
+      setCededIn(listKey)
   })
   // Pressing "+N" unmounts it, so focus would fall to the body. Land it on the first chip
   // the expansion revealed, which is where the keyboard user was heading anyway.
