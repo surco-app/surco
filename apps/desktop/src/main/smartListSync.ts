@@ -694,14 +694,35 @@ export function createSmartSync(deps: SmartSyncDeps): SmartSync {
     return done
   }
 
+  // What the passes that ran with no list were asked to read. The index may hold those files
+  // all the same, read for the counts of the rules dialog or for lists since removed, and the
+  // first list would match on the tags from before.
+  const owed = { every: false, paths: new Set<string>() }
+
   const pass = async (
     only: Set<string> | null,
-    sweep: Sweep,
+    asked: Sweep,
     among: Set<DjProgram> | null,
   ): Promise<void> => {
     const programs = editable().filter((program) => !among || among.has(program))
     // With nothing to write and nothing to delete, a pass would only read the collections.
-    if (store.all().length === 0 && programs.every((p) => store.buried(p).length === 0)) return
+    if (store.all().length === 0 && programs.every((p) => store.buried(p).length === 0)) {
+      owed.every ||= asked.every
+      for (const path of asked.paths) owed.paths.add(path)
+      return
+    }
+    // A pass of some programs only would leave the others unread.
+    const sweep = among
+      ? asked
+      : {
+          every: asked.every || owed.every,
+          unseen: asked.unseen,
+          paths: new Set([...asked.paths, ...owed.paths]),
+        }
+    if (!among) {
+      owed.every = false
+      owed.paths.clear()
+    }
     if (!sweep.every && sweep.paths.size > 0) await index.refresh([...sweep.paths])
     const views = new Map<DjProgram, ProgramView>()
     for (const program of programs) {

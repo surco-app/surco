@@ -435,6 +435,64 @@ describe('createSmartSync', () => {
     expect(refreshed).toEqual([])
   })
 
+  // A pass with no list reads nothing, yet the index may hold those files already: the rules
+  // dialog reads the collection for its counts, and the index outlives the lists it was read for.
+  it('reads, for the first list, the files whose tags were written while there was none', async () => {
+    const { fakes, store, deps } = await setup(['rekordbox'])
+    store.remove('house')
+    const onDisk = { ...TAGS }
+    const stamps: Record<string, string> = { '/m/house.mp3': '1:1', '/m/techno.mp3': '1:1' }
+    const dir = await mkdtemp(join(tmpdir(), 'surco-smartsync-'))
+    const index = createTagIndex(join(dir, 'tag-index.json'), {
+      stamp: async (path) => stamps[path] ?? null,
+      read: async (path) => onDisk[path] ?? null,
+      write: async () => {},
+    })
+    const sync = createSmartSync({ ...deps, index })
+    const rules = {
+      match: 'all' as const,
+      rules: [{ field: 'genre', op: 'has' as const, value: 'House' }],
+    }
+    await sync.previewCounts(rules)
+    await vi.waitFor(() => expect(deps.indexed).toHaveBeenCalled())
+    onDisk['/m/techno.mp3'] = { genre: 'House' } as TrackMetadata
+    stamps['/m/techno.mp3'] = '2:1'
+    await sync.run(undefined, ['/m/techno.mp3'])
+    const made = store.save({ name: 'House', ...rules })
+    await sync.run([made.id])
+    expect(fakes.rekordbox.playlists.get('rekordbox-1')).toEqual(['/m/house.mp3', '/m/techno.mp3'])
+  })
+
+  // Launch checks every track against the disk, but not while there is no list to match.
+  it('checks every track against the disk for the first list made after a launch without one', async () => {
+    const { fakes, store, deps } = await setup(['rekordbox'])
+    store.remove('house')
+    const dir = await mkdtemp(join(tmpdir(), 'surco-smartsync-'))
+    const file = join(dir, 'tag-index.json')
+    const before = createTagIndex(file, {
+      stamp: async () => '1:1',
+      read: async (path) => TAGS[path] ?? null,
+    })
+    await before.refresh(['/m/house.mp3', '/m/techno.mp3'])
+    await before.flush()
+    const index = createTagIndex(file, {
+      stamp: async (path) => (path === '/m/techno.mp3' ? '2:1' : '1:1'),
+      read: async () => ({ genre: 'House' }) as TrackMetadata,
+      write: async () => {},
+    })
+    const sync = createSmartSync({ ...deps, index })
+    await sync.run(undefined, 'all')
+    const rules = {
+      match: 'all' as const,
+      rules: [{ field: 'genre', op: 'has' as const, value: 'House' }],
+    }
+    // The rules dialog, which every new list goes through, reads the index kept from before.
+    await sync.previewCounts(rules)
+    const made = store.save({ name: 'House', ...rules })
+    await sync.run([made.id])
+    expect(fakes.rekordbox.playlists.get('rekordbox-1')).toEqual(['/m/house.mp3', '/m/techno.mp3'])
+  })
+
   it('makes a follow-up pass full when any call during a pass asks for a full one', async () => {
     const { deps } = await setup(['rekordbox'])
     const refreshed: string[][] = []
