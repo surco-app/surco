@@ -118,15 +118,18 @@ function measuredLevel(loudness: LoudnessResult | null | undefined): Level | nul
 }
 
 // Volume, peak and gain, before and after. Every value has a cell of its own width and the
-// line is laid out even with nothing measured, so no option can wrap or resize it.
+// line is laid out even with nothing measured, so no option can wrap or resize it. A track
+// left untouched reads each figure once, with the room of the arrow and the result after it.
 function Figures({
   before,
   after,
   predicted,
+  untouched,
 }: {
   before: Level | null
   after: Level | null
   predicted: boolean
+  untouched: boolean
 }): React.JSX.Element {
   const { t: tr, i18n } = useTranslation()
   // A silent file measures -∞, which is no level to compare.
@@ -137,14 +140,26 @@ function Figures({
   const change = (label: string, key: keyof Level, unit: string): React.JSX.Element => (
     <span className="whitespace-nowrap">
       {label}{' '}
-      <span className="inline-block w-[4.5ch] text-right">
+      <span
+        className={`inline-block w-[4.5ch] text-right ${untouched ? 'font-medium text-fg' : ''}`}
+      >
         {known && formatDb(known.before[key], i18n.language)}
       </span>
-      {' → '}
-      <span className="inline-block w-[4.5ch] text-right font-medium text-fg">
-        {known && formatDb(known.after[key], i18n.language)}
-      </span>{' '}
-      {unit}
+      {untouched ? (
+        <>
+          {' '}
+          {unit}
+          <span aria-hidden="true" className="inline-block w-[7ch]" />
+        </>
+      ) : (
+        <>
+          <span className="inline-block w-[2.5ch] text-center">{' → '}</span>
+          <span className="inline-block w-[4.5ch] text-right font-medium text-fg">
+            {known && formatDb(known.after[key], i18n.language)}
+          </span>{' '}
+          {unit}
+        </>
+      )}
     </span>
   )
   const estimate = predicted && known ? tr('normalize.predictionEstimate') : undefined
@@ -183,12 +198,15 @@ function WaveSlot({
   before,
   after,
   predicted = false,
+  untouched = false,
   controls,
   children,
 }: {
   before: Level | null
   after: Level | null
   predicted?: boolean
+  // No option is on: before and after are the same file.
+  untouched?: boolean
   controls: React.ReactNode
   children: React.ReactNode
 }): React.JSX.Element {
@@ -196,7 +214,7 @@ function WaveSlot({
     <div data-testid="normalize-wave-slot">
       {children}
       <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1">
-        <Figures before={before} after={after} predicted={predicted} />
+        <Figures before={before} after={after} predicted={predicted} untouched={untouched} />
         <div className="flex h-7 min-w-0 grow basis-96 items-center gap-2">{controls}</div>
       </div>
     </div>
@@ -983,6 +1001,7 @@ export function WaveformSolo({
         before={before}
         after={after}
         predicted={normalize.mode !== 'none'}
+        untouched={normalize.mode === 'none'}
         controls={controls}
       >
         <Strip
