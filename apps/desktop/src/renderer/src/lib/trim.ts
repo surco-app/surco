@@ -111,11 +111,3 @@ export function detectTrim(wave: { peaks: number[]; durationSec: number }): Trim
   if (durationSec - endSec >= MIN_TRIM_SEC) trim.endSec = Number(endSec.toFixed(2))
   return trim.startSec === undefined && trim.endSec === undefined ? undefined : trim
 }
-
-// Whether an edit drops a cut that was set, at either end, rather than moving or adding one.
-export function losesCut(before: TrimRange | undefined, after: TrimRange | undefined): boolean {
-  return (
-    (before?.startSec !== undefined && after?.startSec === undefined) ||
-    (before?.endSec !== undefined && after?.endSec === undefined)
-  )
-}

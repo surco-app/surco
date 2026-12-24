@@ -526,8 +526,6 @@
     "undoneMeta_other": "Metadata restored on {{count}} tracks",
     "redoneMeta_one": "Metadata edit redone on {{count}} track",
     "redoneMeta_other": "Metadata edit redone on {{count}} tracks",
-    "undoneTrim": "Trim restored",
-    "redoneTrim": "Trim removed again",
     "metaReadFailed_one": "Couldn't read the tags of {{count}} file, so only its file name is shown.",
     "metaReadFailed_other": "Couldn't read the tags of {{count}} files, so only their file names are shown.",
     "appliesLater": "Applies when {{program}} closes",

@@ -526,8 +526,6 @@
     "undoneMeta_other": "{{count}} トラックのメタデータを復元しました",
     "redoneMeta_one": "{{count}} トラックのメタデータ編集をやり直しました",
     "redoneMeta_other": "{{count}} トラックのメタデータ編集をやり直しました",
-    "undoneTrim": "トリミングを元に戻しました",
-    "redoneTrim": "トリミングを再び取り消しました",
     "metaReadFailed_one": "{{count}} 件のファイルのタグを読み取れなかったため、ファイル名のみ表示しています。",
     "metaReadFailed_other": "{{count}} 件のファイルのタグを読み取れなかったため、ファイル名のみ表示しています。",
     "appliesLater": "{{program}} を閉じると適用されます",
