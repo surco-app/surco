@@ -1467,6 +1467,24 @@ describe('Files and the source playlists keep their own tracks', () => {
     ])
   })
 
+  // The dial the row got since wins, yet the file still has what the last session wrote into it.
+  it('keeps what the file carries when the row already had a dial of its own', async () => {
+    const { result } = setup()
+    await act(async () => {
+      await result.current.openSourcePlaylist(entries(['/m/a.aiff']), 'rekordbox')
+    })
+    await waitFor(() => expect(result.current.tracks[0]?.loadingMeta).toBeFalsy())
+    const declick = { mode: 'off', noise: 'medium' } as const
+    const inputBaked = { noise: { value: 'medium' as const, at: 1 } }
+    act(() => result.current.updateTrack(result.current.tracks[0].id, { declick }))
+    await act(async () => {
+      await result.current.addPaths(['/m/a.aiff'], {
+        '/m/a.aiff': { meta: tags({ title: 'Saved' }), declick, inputBaked },
+      })
+    })
+    expect(result.current.tracks[0]).toMatchObject({ declick, inputBaked })
+  })
+
   // The same restore for a row a playlist loaded first: its Discogs cover must reach the
   // conversion as the URL, or a file with no art of its own is converted with none.
   it('sends the Discogs cover of a session row a playlist had loaded to the conversion as the URL', async () => {

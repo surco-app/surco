@@ -606,8 +606,10 @@ export function useTrackLibrary({
       return { inFiles: true }
     }
     restoredEdits.current.delete(t.inputPath)
+    // What the file carries is not an edit the row's own could replace.
+    const inputBaked = t.inputBaked ?? saved.inputBaked
     if (hasStagedEdits(t) || t.normalize !== undefined || t.declick !== undefined)
-      return { inFiles: true }
+      return { inFiles: true, ...(inputBaked && { inputBaked }) }
     return {
       ...restoredPatch(saved),
       ...mergedOrigin(t, fromLegacy(saved)),
