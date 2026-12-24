@@ -1,9 +1,9 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Verification } from '../../../shared/verification'
 import type { TrackItem } from '../types'
 import { autoRetiredFile } from './autoRetiredFile'
 import { isStale, trackSignature } from './dirty'
-import { exportedPatch, sourceTrashedPatch } from './export'
+import { exportedPatch, restoredBackupPatch, sourceTrashedPatch } from './export'
 import { hasStagedEdits } from './sessionEdits'
 
 function track(over: Partial<TrackItem> = {}): TrackItem {
@@ -473,5 +473,49 @@ describe('sourceTrashedPatch', () => {
     expect(moved.meta.title).toBe('Edited')
     expect(isStale(moved)).toBe(true)
     expect(hasStagedEdits(moved)).toBe(true)
+  })
+})
+
+// A backup puts older audio back under the same path, so what the row knew of the file it
+// replaced stops being true, unless the backup was taken after that audio was written.
+describe('restoredBackupPatch', () => {
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+  const loud = { mode: 'loudness' as const, targetLufs: -9, truePeakDb: -1, peakDb: -1 }
+  const rewrittenAt = (t: TrackItem, now: number, normalize = loud): TrackItem => {
+    vi.useFakeTimers({ now })
+    return {
+      ...t,
+      ...exportedPatch(t, { outputPath: t.inputPath, inPlace: true }, normalize),
+    }
+  }
+
+  it('forgets the loudness the restored original never had, so the next update applies it', () => {
+    const done = rewrittenAt(track(), 1000)
+    expect({ ...done, ...restoredBackupPatch(done, 200, 900) }.inputBaked).toBeUndefined()
+  })
+
+  // Tags updated later keep the audio, and so does the backup taken by that update.
+  it('remembers it when the backup was taken by a later update of the tags', () => {
+    const done = rewrittenAt(rewrittenAt(track(), 1000), 5000)
+    expect({ ...done, ...restoredBackupPatch(done, 200, 4900) }.inputBaked?.normalize).toEqual(loud)
+  })
+
+  it('forgets it when the backup held another loudness', () => {
+    const done = rewrittenAt(rewrittenAt(track(), 1000), 5000, { ...loud, targetLufs: -14 })
+    expect({ ...done, ...restoredBackupPatch(done, 200, 4900) }.inputBaked).toBeUndefined()
+  })
+
+  // Placed on the file the first cut had shortened, its seconds fall elsewhere on the whole one.
+  it('clears a trim placed on audio of another length', () => {
+    const t = track({ duration: 197, trim: { startSec: 1 } })
+    expect({ ...t, ...restoredBackupPatch(t, 200, 900) }.trim).toBeUndefined()
+  })
+
+  it('keeps the trim when the restored audio is as long', () => {
+    const t = track({ duration: 200, trim: { startSec: 1 } })
+    expect({ ...t, ...restoredBackupPatch(t, 200, 900) }.trim).toEqual({ startSec: 1 })
+    expect({ ...t, ...restoredBackupPatch(t, undefined, 900) }.trim).toEqual({ startSec: 1 })
   })
 })

@@ -697,6 +697,8 @@ export interface AppliedRelease {
 export interface BakedDials {
   normalize?: NormalizeConfig
   declick?: DeclickConfig
+  // When they were written: a backup of the file taken earlier does not have them.
+  at?: number
 }
 
 export interface SessionEdit extends TrackOrigin {

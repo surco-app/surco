@@ -191,12 +191,13 @@ describe('session store', () => {
     const inputBaked = {
       normalize: { mode: 'peak' as const, targetLufs: -14, truePeakDb: -1, peakDb: -0.5 },
       declick: { mode: 'soft' as const, noise: 'medium' as const },
+      at: 1_700_000_000_000,
     }
     saveLastSession([kept], { [kept]: edit({ inputBaked }) })
     expect((await loadLastSession()).edits[kept].inputBaked).toEqual(inputBaked)
     saveLastSession([kept], {
       [kept]: edit({
-        inputBaked: { normalize: { mode: 'loud' }, declick: 'max' } as never,
+        inputBaked: { normalize: { mode: 'loud' }, declick: 'max', at: 'now' } as never,
       }),
     })
     expect((await loadLastSession()).edits[kept].inputBaked).toEqual({})

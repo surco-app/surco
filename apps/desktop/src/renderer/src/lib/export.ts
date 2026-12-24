@@ -1,8 +1,30 @@
+import { sameDeclick } from '../../../shared/declick'
 import { fullDateOf } from '../../../shared/tagFields'
-import type { DeclickConfig, NormalizeConfig, ProcessResult } from '../../../shared/types'
+import type {
+  BakedDials,
+  DeclickConfig,
+  NormalizeConfig,
+  ProcessResult,
+} from '../../../shared/types'
 import type { TrackItem } from '../types'
-import { signatureHasTrim, trackSignature, withoutSignatureTrim } from './dirty'
+import { sameNormalize, signatureHasTrim, trackSignature, withoutSignatureTrim } from './dirty'
 import { parseFileName } from './filename'
+
+// An update that asks for the same dials again writes none of them (see normalizeForJob), so
+// they keep the time they were first written.
+function bakedDials(
+  had: BakedDials | undefined,
+  normalize: NormalizeConfig | undefined,
+  declick: DeclickConfig | undefined,
+): BakedDials {
+  const same =
+    had &&
+    (had.normalize && normalize
+      ? sameNormalize(had.normalize, normalize)
+      : had.normalize === normalize) &&
+    (had.declick && declick ? sameDeclick(had.declick, declick) : had.declick === declick)
+  return same ? had : { normalize, declick, at: Date.now() }
+}
 
 // The track-state patch applied when an export finishes. After an in-place export
 // the source file was rewritten — and possibly renamed — so the track must point
@@ -27,7 +49,7 @@ export function exportedPatch(
   // the next Update — eating the start of the track — so it is dropped. Only when a trim
   // was actually staged — otherwise nothing shifted and the field must stay untouched.
   const settledTrack = followsOutput && track.trim ? { ...track, trim: undefined } : track
-  const baked = followsOutput && { inputBaked: { normalize, declick } }
+  const baked = followsOutput && { inputBaked: bakedDials(track.inputBaked, normalize, declick) }
   // "Apple Music only": no file was kept in the output folder, so the track records no
   // outputPath and is flagged added — the editor then shows the Apple-Music confirmation
   // instead of a "Show file" that would point at nothing.
@@ -140,5 +162,26 @@ export function sourceTrashedPatch(track: TrackItem): Partial<TrackItem> {
       processedSignature: withoutSignatureTrim(processedSignature),
       ...(diskSignature && { diskSignature: withoutSignatureTrim(diskSignature) }),
     }),
+  }
+}
+
+// A probe of the same audio in the same format can differ by a frame or two.
+const SAME_LENGTH_SEC = 0.1
+
+// A backup went back over the file the row reads. One taken before the dials were written does
+// not have them, and a trim placed on audio of another length says nothing about this one.
+export function restoredBackupPatch(
+  track: TrackItem,
+  duration: number | undefined,
+  backedUpAt: number,
+): Partial<TrackItem> {
+  const bakedAt = track.inputBaked?.at
+  const otherLength =
+    track.duration !== undefined &&
+    duration !== undefined &&
+    Math.abs(track.duration - duration) > SAME_LENGTH_SEC
+  return {
+    ...(bakedAt !== undefined && backedUpAt < bakedAt && { inputBaked: undefined }),
+    ...(track.trim && otherLength && { trim: undefined }),
   }
 }

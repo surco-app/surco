@@ -251,6 +251,7 @@ import {
 import { deriveTagPatches } from './lib/deriveTags'
 import { type Destination, looseFacets } from './lib/destination'
 import { createDragDepth } from './lib/dragDepth'
+import { restoredBackupPatch } from './lib/export'
 import { onFeedbackRequested } from './lib/feedback'
 import { missingRequiredOf, requiredFieldsOf } from './lib/fields'
 import { parseFileName } from './lib/filename'
@@ -4211,10 +4212,16 @@ export default function App(): React.JSX.Element {
   )
   const onRestoreFromTrash = useStableCallback(async (entry: TrashEntry): Promise<void> => {
     try {
+      // Taken before the restore: the folder watcher can read the new length first, and the old
+      // one is what tells a trim placed on other audio.
+      const row = tracksRef.current.find((tr) => tr.inputPath === entry.originalPath)
       const { restoredTo } = await window.api.trashRestore(entry.id)
       // A row that still points at the restored path describes the file again.
-      const row = tracksRef.current.find((tr) => tr.inputPath === restoredTo)
-      if (row) await refreshTrackFromDisk(row.id, restoredTo)
+      if (row) {
+        await refreshTrackFromDisk(row.id, restoredTo)
+        const duration = tracksRef.current.find((tr) => tr.id === row.id)?.duration
+        updateTrack(row.id, restoredBackupPatch(row, duration, entry.trashedAt))
+      }
       setNotice(tr('trash.restored', { name: entry.name }))
     } catch (e) {
       setNotice(
