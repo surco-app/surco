@@ -215,14 +215,21 @@ export function losesLaterTrim(track: TrackItem): boolean {
 // A probe of the same audio in the same format can differ by a frame or two.
 const SAME_LENGTH_SEC = 0.1
 
+// Whether two lengths cannot be of the same audio. One not known says nothing.
+export function otherLength(
+  before: number | null | undefined,
+  now: number | null | undefined,
+): boolean {
+  return before != null && now != null && Math.abs(before - now) > SAME_LENGTH_SEC
+}
+
 // The file under the row holds other audio when its length changed: a cut placed on the old one
 // and the filters it carried say nothing about this one.
 export function replacedAudioPatch(
   track: TrackItem,
   duration: number | null | undefined,
 ): Partial<TrackItem> {
-  if (track.duration === undefined || duration == null) return {}
-  if (Math.abs(track.duration - duration) <= SAME_LENGTH_SEC) return {}
+  if (!otherLength(track.duration, duration)) return {}
   const { processedSignature, diskSignature } = track
   return {
     ...(track.inputBaked && { inputBaked: {} }),

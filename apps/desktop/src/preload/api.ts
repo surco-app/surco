@@ -227,10 +227,16 @@ export interface Api {
     paths: string[],
     edits: Record<string, SessionEdit>,
     view?: unknown,
+    baked?: SessionData['baked'],
   ) => Promise<void>
   // The same write, blocking until main has it on disk: for the page going away, when an
   // async message might never be handled.
-  saveLastSessionSync: (paths: string[], edits: Record<string, SessionEdit>, view?: unknown) => void
+  saveLastSessionSync: (
+    paths: string[],
+    edits: Record<string, SessionEdit>,
+    view?: unknown,
+    baked?: SessionData['baked'],
+  ) => void
   loadPreviousSession: () => Promise<SessionData | null>
   clearPreviousSession: () => Promise<void>
   getSettings: () => Promise<Settings>

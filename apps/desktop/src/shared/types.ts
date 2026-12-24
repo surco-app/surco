@@ -755,8 +755,13 @@ export interface SessionEdit extends TrackOrigin {
   // track: without them a reopened session converted with the Settings defaults.
   normalize?: NormalizeConfig
   declick?: DeclickConfig
-  // Saved with the dials above, or a reopened row would run them again on a file that has them.
-  inputBaked?: BakedDials
+}
+
+// What a file carries, edited or not, and the length it had: at reopening, another length means
+// other audio, which has none of it and does not fit a cut placed on the old one.
+export interface SessionBaked {
+  dials: BakedDials
+  duration?: number
 }
 
 // What the session store round-trips: the loaded source paths (the reopen offer)
@@ -767,6 +772,7 @@ export interface SessionData {
   paths: string[]
   edits: Record<string, SessionEdit>
   view?: unknown
+  baked?: Record<string, SessionBaked>
 }
 
 // An auto-match verdict kept per file: the search, title and providers it was reached

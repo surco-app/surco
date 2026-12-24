@@ -1,8 +1,8 @@
 import { useEffect, useRef } from 'react'
-import type { SessionData, SessionEdit } from '../../../shared/types'
+import type { SessionBaked, SessionData, SessionEdit } from '../../../shared/types'
 import { type AppStore, useAppStore } from '../lib/appStore'
 import { flushPendingEdits } from '../lib/pendingEdits'
-import { sessionEdits } from '../lib/sessionEdits'
+import { sessionBaked, sessionEdits } from '../lib/sessionEdits'
 import {
   parseSessionView,
   type SessionPlayback,
@@ -23,6 +23,7 @@ interface Params {
   // access and metadata reads.
   addPaths: (paths: string[], restore?: Record<string, SessionEdit>) => Promise<void>
   seedRestoredEdits: (edits: Record<string, SessionEdit>) => void
+  seedRestoredBaked: (baked: Record<string, SessionBaked>) => void
   store: AppStore
   withdrawOffer: boolean
   // The anchor track's source path, saved so the reopen lands where the user left off.
@@ -59,6 +60,7 @@ export function useSessionPersistence({
   tracksRef,
   addPaths,
   seedRestoredEdits,
+  seedRestoredBaked,
   store,
   withdrawOffer,
   selectedPath,
@@ -96,6 +98,7 @@ export function useSessionPersistence({
     // Measured in the app, that dropped the edits for every track but one — the covers,
     // the Apple Music identity and the format protection with them.
     seedRestoredEdits(session.edits)
+    if (session.baked) seedRestoredBaked(session.baked)
     // The list view comes back only with the list it was saved with, so it is applied here
     // and never at launch: a fresh drop starts from the plain list.
     const view = parseSessionView(session.view)
@@ -188,12 +191,18 @@ export function useSessionPersistence({
   const sessionSaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const writeSettled = useStableCallback(
     (
-      save: (paths: string[], edits: Record<string, SessionEdit>, view: SessionView) => void,
+      save: (
+        paths: string[],
+        edits: Record<string, SessionEdit>,
+        view: SessionView,
+        baked: Record<string, SessionBaked>,
+      ) => void,
     ): void => {
       const settled = tracksRef.current.filter((t) => t.inFiles)
       if (settled.some((t) => t.loadingMeta)) return
       const paths = settled.map((t) => t.inputPath)
       const edits = sessionEdits(settled)
+      const baked = sessionBaked(settled)
       const view = {
         ...sessionViewOf(
           store.getState(),
@@ -203,10 +212,10 @@ export function useSessionPersistence({
         ),
         ...tracksListView(),
       }
-      const sig = JSON.stringify({ paths, edits, view })
+      const sig = JSON.stringify({ paths, edits, view, baked })
       if (sig === savedSessionSig.current) return
       savedSessionSig.current = sig
-      save(paths, edits, view)
+      save(paths, edits, view, baked)
     },
   )
   const selectedPathRef = useRef(selectedPath)
@@ -233,8 +242,8 @@ export function useSessionPersistence({
     if (sessionSaveTimer.current) clearTimeout(sessionSaveTimer.current)
     sessionSaveTimer.current = setTimeout(() => {
       sessionSaveTimer.current = null
-      writeSettled((paths, edits, view) => {
-        const saved = window.api.saveLastSession(paths, edits, view)
+      writeSettled((paths, edits, view, baked) => {
+        const saved = window.api.saveLastSession(paths, edits, view, baked)
         if (paths.length > 0) return
         void saved
           .then(() => window.api.loadPreviousSession())

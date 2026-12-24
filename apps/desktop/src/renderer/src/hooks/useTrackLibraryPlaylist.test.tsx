@@ -8,6 +8,7 @@ import type { Release, TrackMetadata } from '../../../shared/types'
 import { coverSourceOf, keepCoverArg } from '../lib/coverSource'
 import { trackSignature } from '../lib/dirty'
 import { buildReleaseMeta } from '../lib/release'
+import { hasStagedEdits } from '../lib/sessionEdits'
 import { resetEditorSections, useMaximizedSection } from './useEditorSections'
 import { useTrackLibrary } from './useTrackLibrary'
 
@@ -174,6 +175,70 @@ describe('a file changed under its row', () => {
     const { row, onTrimReplaced } = await changedTo(200.05)
     expect(onTrimReplaced).not.toHaveBeenCalled()
     expect(row).toMatchObject({ trim, inputBaked })
+  })
+})
+
+// The last session says what each file carries, with the length it had: the row reopens knowing
+// it, and nothing else about it changes.
+describe('what a reopened file carries', () => {
+  const dials = { noise: { value: 'medium' as const, at: 1 } }
+  const reopened = async (
+    duration: number | null | Error,
+    edit?: { meta: TrackMetadata; trim: { startSec: number } },
+  ) => {
+    const onTrimReplaced = vi.fn()
+    const read = { tags: tags({ title: 'New' }), duration, cover: null, foreignTags: [] }
+    const readMeta = vi.fn(async () => {
+      if (duration instanceof Error) throw duration
+      return read
+    })
+    const { result, fireChanged } = setup({ readMeta }, { onTrimReplaced })
+    act(() => result.current.seedRestoredBaked({ '/m/a.aiff': { dials, duration: 200 } }))
+    await act(async () => {
+      await result.current.addPaths(['/m/a.aiff'], edit && { '/m/a.aiff': edit })
+    })
+    return {
+      result,
+      row: () => result.current.tracks[0],
+      fireChanged,
+      readMeta,
+      read,
+      onTrimReplaced,
+    }
+  }
+
+  it('comes back alone, leaving the tags of the file and the row as just dropped', async () => {
+    const { row } = await reopened(200.05)
+    expect(row().inputBaked).toEqual(dials)
+    expect(row().meta.title).toBe('New')
+    expect(row().status).toBe('idle')
+    expect(hasStagedEdits(row())).toBe(false)
+  })
+
+  it('is ignored, with the cut, for a file replaced while Surco was closed', async () => {
+    const edit = { meta: tags({ title: 'Saved' }), trim: { startSec: 2 } }
+    const { row, onTrimReplaced } = await reopened(204, edit)
+    expect(row().inputBaked).toBeUndefined()
+    expect(row().trim).toBeUndefined()
+    expect(row().meta.title).toBe('Saved')
+    expect(onTrimReplaced).toHaveBeenCalledExactlyOnceWith('New')
+  })
+
+  // A read can answer that it failed or throw outright (the main process gone away).
+  it.each([
+    ['answers with none', null],
+    ['throws', new Error('EIO')],
+  ])('waits for the first read that gives a length when one %s', async (_, first) => {
+    const edit = { meta: tags({ title: 'Saved' }), trim: { startSec: 2 } }
+    const { row, fireChanged, readMeta, read } = await reopened(first, edit)
+    expect(row()).toMatchObject({ inputBaked: dials, trim: edit.trim })
+    readMeta.mockResolvedValue({ ...read, duration: 204 })
+    await act(async () => {
+      fireChanged({ changed: ['/m/a.aiff'], gone: [] })
+      await new Promise((r) => setTimeout(r, 0))
+    })
+    expect(row().inputBaked).toEqual({})
+    expect(row().trim).toBeUndefined()
   })
 })
 
@@ -1539,14 +1604,15 @@ describe('Files and the source playlists keep their own tracks', () => {
     })
     await waitFor(() => expect(result.current.tracks[0]?.loadingMeta).toBeFalsy())
     const declick = { mode: 'off', noise: 'medium' } as const
-    const inputBaked = { noise: { value: 'medium' as const, at: 1 } }
+    const dials = { noise: { value: 'medium' as const, at: 1 } }
     act(() => result.current.updateTrack(result.current.tracks[0].id, { declick }))
+    act(() => result.current.seedRestoredBaked({ '/m/a.aiff': { dials } }))
     await act(async () => {
       await result.current.addPaths(['/m/a.aiff'], {
-        '/m/a.aiff': { meta: tags({ title: 'Saved' }), declick, inputBaked },
+        '/m/a.aiff': { meta: tags({ title: 'Saved' }), declick },
       })
     })
-    expect(result.current.tracks[0]).toMatchObject({ declick, inputBaked })
+    expect(result.current.tracks[0]).toMatchObject({ declick, inputBaked: dials })
   })
 
   // The same restore for a row a playlist loaded first: its Discogs cover must reach the

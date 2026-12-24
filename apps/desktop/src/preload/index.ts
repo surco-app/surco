@@ -115,13 +115,15 @@ const api: Api = {
     paths: string[],
     edits: Record<string, SessionEdit>,
     view?: unknown,
-  ): Promise<void> => ipcRenderer.invoke('session:set', paths, edits, view),
+    baked?: SessionData['baked'],
+  ): Promise<void> => ipcRenderer.invoke('session:set', paths, edits, view, baked),
   saveLastSessionSync: (
     paths: string[],
     edits: Record<string, SessionEdit>,
     view?: unknown,
+    baked?: SessionData['baked'],
   ): void => {
-    ipcRenderer.sendSync('session:set-sync', paths, edits, view)
+    ipcRenderer.sendSync('session:set-sync', paths, edits, view, baked)
   },
   loadPreviousSession: (): Promise<SessionData | null> =>
     ipcRenderer.invoke('session:get-previous'),

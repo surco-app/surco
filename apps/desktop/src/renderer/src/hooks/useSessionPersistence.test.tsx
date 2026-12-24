@@ -19,16 +19,20 @@ async function offer(session: SessionData) {
     getLastSession: vi.fn<Api['getLastSession']>().mockResolvedValue(session),
     saveLastSession,
     loadPreviousSession: vi.fn<Api['loadPreviousSession']>().mockResolvedValue(null),
+    expandPaths: vi.fn(async (paths: string[]) => paths),
     clearPreviousSession: vi.fn<Api['clearPreviousSession']>().mockResolvedValue(undefined),
   }
   const store = createAppStore()
   const showTracks = vi.fn()
+  const seedRestoredEdits = vi.fn()
+  const seedRestoredBaked = vi.fn()
   renderHook(() =>
     useSessionPersistence({
       tracks: [],
       tracksRef: { current: [] },
-      addPaths: vi.fn(),
-      seedRestoredEdits: vi.fn(),
+      addPaths: vi.fn().mockResolvedValue(undefined),
+      seedRestoredEdits,
+      seedRestoredBaked,
       store,
       withdrawOffer: false,
       selectedPath: null,
@@ -41,7 +45,14 @@ async function offer(session: SessionData) {
     }),
   )
   await waitFor(() => expect(store.getState().toasts).toHaveLength(1))
-  return { store, toast: store.getState().toasts[0], saveLastSession, showTracks }
+  return {
+    store,
+    toast: store.getState().toasts[0],
+    saveLastSession,
+    showTracks,
+    seedRestoredEdits,
+    seedRestoredBaked,
+  }
 }
 
 const withEdits: SessionData = {
@@ -50,6 +61,59 @@ const withEdits: SessionData = {
 }
 
 describe('useSessionPersistence', () => {
+  // What a file carries travels beside the edits: it is seeded before the rows exist, like
+  // them, and a session with nothing else to say is offered and dropped as before.
+  it('hands what the files carry to the rows it reopens', async () => {
+    const baked = { '/music/a.wav': { dials: { noise: { value: 'medium', at: 1 } }, duration: 9 } }
+    const { toast, seedRestoredBaked, seedRestoredEdits } = await offer({
+      paths: ['/music/a.wav'],
+      edits: {},
+      baked: baked as never,
+    })
+    toast.action?.onAction()
+    await waitFor(() => expect(seedRestoredBaked).toHaveBeenCalledExactlyOnceWith(baked))
+    expect(seedRestoredEdits).toHaveBeenCalledWith({})
+  })
+
+  it('saves what an unedited file carries beside the edits', async () => {
+    vi.useFakeTimers()
+    const saveLastSession = vi.fn<Api['saveLastSession']>().mockResolvedValue(undefined)
+    ;(window as unknown as { api: Partial<Api> }).api = {
+      loadPreviousSession: vi.fn<Api['loadPreviousSession']>().mockResolvedValue(null),
+      getLastSession: vi.fn<Api['getLastSession']>().mockResolvedValue({ paths: [], edits: {} }),
+      saveLastSession,
+    }
+    const inputBaked = { noise: { value: 'medium' as const, at: 1 } }
+    const row = { id: 'a', inputPath: '/music/a.wav', inFiles: true, meta: emptyMetadata() }
+    const tracks = [{ ...row, duration: 200, inputBaked } as TrackItem]
+    renderHook(() =>
+      useSessionPersistence({
+        tracks,
+        tracksRef: { current: tracks },
+        addPaths: vi.fn(),
+        seedRestoredEdits: vi.fn(),
+        seedRestoredBaked: vi.fn(),
+        store: createAppStore(),
+        withdrawOffer: false,
+        selectedPath: null,
+        selectedPaths: [],
+        selectRestored: vi.fn(),
+        tracksListView: () => null,
+        showTracks: vi.fn(),
+        playbackPosition: () => null,
+        resumePlayback: vi.fn(),
+      }),
+    )
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1_000)
+    })
+    vi.useRealTimers()
+    expect(saveLastSession.mock.lastCall?.[1]).toEqual({})
+    expect(saveLastSession.mock.lastCall?.[3]).toEqual({
+      '/music/a.wav': { dials: inputBaked, duration: 200 },
+    })
+  })
+
   it('keeps a paths-only session when the offer ages out unseen, since the window can paint late', async () => {
     const { store, toast, saveLastSession } = await offer({ paths: ['/music/a.wav'], edits: {} })
     expect(toast.duration).toBeGreaterThan(0)
@@ -95,6 +159,7 @@ describe('useSessionPersistence', () => {
         tracksRef: { current: tracks },
         addPaths: vi.fn(),
         seedRestoredEdits: vi.fn(),
+        seedRestoredBaked: vi.fn(),
         store: createAppStore(),
         withdrawOffer: false,
         selectedPath: null,
@@ -114,6 +179,7 @@ describe('useSessionPersistence', () => {
       ['/music/files.wav'],
       {},
       sessionViewOf(createAppStore().getState(), null, null, []),
+      {},
     )
   })
 
@@ -139,6 +205,7 @@ describe('useSessionPersistence', () => {
         tracksRef: { current: tracks },
         addPaths: vi.fn(),
         seedRestoredEdits: vi.fn(),
+        seedRestoredBaked: vi.fn(),
         store: createAppStore(),
         withdrawOffer: false,
         selectedPath: null,
@@ -161,6 +228,7 @@ describe('useSessionPersistence', () => {
       ['/music/a.wav'],
       {},
       sessionViewOf(createAppStore().getState(), null, null, []),
+      {},
     )
     expect(saveLastSession).not.toHaveBeenCalled()
   })
@@ -187,6 +255,7 @@ describe('useSessionPersistence', () => {
           tracksRef,
           addPaths: vi.fn(),
           seedRestoredEdits: vi.fn(),
+          seedRestoredBaked: vi.fn(),
           store,
           withdrawOffer: false,
           selectedPath: null,
@@ -266,6 +335,7 @@ describe('useSessionPersistence', () => {
         tracksRef: { current: tracks },
         addPaths: vi.fn(),
         seedRestoredEdits: vi.fn(),
+        seedRestoredBaked: vi.fn(),
         store,
         withdrawOffer: false,
         selectedPath: null,
@@ -289,6 +359,7 @@ describe('useSessionPersistence', () => {
       ['/music/a.wav'],
       {},
       sessionViewOf(store.getState(), null, null, []),
+      {},
     )
     expect(saveLastSession.mock.lastCall?.[2]).toMatchObject({
       filters: { library: 'notInLibrary' },
@@ -313,6 +384,7 @@ describe('useSessionPersistence', () => {
         tracksRef: { current: tracks },
         addPaths: vi.fn(),
         seedRestoredEdits: vi.fn(),
+        seedRestoredBaked: vi.fn(),
         store,
         withdrawOffer: false,
         selectedPath: null,
@@ -336,6 +408,7 @@ describe('useSessionPersistence', () => {
       ['/music/a.wav'],
       {},
       sessionViewOf(store.getState(), null, null, []),
+      {},
     )
     expect(saveLastSession.mock.lastCall?.[2]).toMatchObject({ played: ['/music/a.wav'] })
   })
@@ -367,6 +440,7 @@ describe('useSessionPersistence', () => {
         tracksRef: { current: tracks },
         addPaths: vi.fn(),
         seedRestoredEdits: vi.fn(),
+        seedRestoredBaked: vi.fn(),
         store,
         withdrawOffer: false,
         selectedPath: null,
@@ -405,6 +479,7 @@ describe('useSessionPersistence', () => {
           tracksRef: { current: tracks },
           addPaths: vi.fn(),
           seedRestoredEdits: vi.fn(),
+          seedRestoredBaked: vi.fn(),
           store,
           withdrawOffer: false,
           selectedPath,
@@ -456,6 +531,7 @@ describe('useSessionPersistence', () => {
           tracksRef: { current: tracks },
           addPaths: vi.fn(),
           seedRestoredEdits: vi.fn(),
+          seedRestoredBaked: vi.fn(),
           store,
           withdrawOffer: false,
           selectedPath,
@@ -508,6 +584,7 @@ describe('useSessionPersistence', () => {
         tracksRef: { current: tracks },
         addPaths: vi.fn(),
         seedRestoredEdits: vi.fn(),
+        seedRestoredBaked: vi.fn(),
         store: createAppStore(),
         withdrawOffer: false,
         selectedPath: '/music/a.wav',
@@ -546,6 +623,7 @@ describe('useSessionPersistence', () => {
         tracksRef: { current: [] },
         addPaths: vi.fn(),
         seedRestoredEdits: vi.fn(),
+        seedRestoredBaked: vi.fn(),
         store: createAppStore(),
         withdrawOffer: false,
         selectedPath: null,
@@ -579,6 +657,7 @@ describe('useSessionPersistence', () => {
         tracksRef: { current: [] },
         addPaths: vi.fn(),
         seedRestoredEdits: vi.fn(),
+        seedRestoredBaked: vi.fn(),
         store,
         withdrawOffer: false,
         selectedPath: null,
@@ -619,6 +698,7 @@ describe('useSessionPersistence', () => {
           tracksRef: { current: tracks },
           addPaths,
           seedRestoredEdits: vi.fn(),
+          seedRestoredBaked: vi.fn(),
           store,
           withdrawOffer: false,
           selectedPath: null,
@@ -718,6 +798,7 @@ describe('useSessionPersistence', () => {
             tracksRef,
             addPaths,
             seedRestoredEdits: vi.fn(),
+            seedRestoredBaked: vi.fn(),
             store: createAppStore(),
             withdrawOffer: false,
             selectedPath: null,
@@ -739,7 +820,7 @@ describe('useSessionPersistence', () => {
         await vi.advanceTimersByTimeAsync(1_000)
       })
       vi.useRealTimers()
-      expect(window.api.saveLastSession).toHaveBeenLastCalledWith([], {}, expect.anything())
+      expect(window.api.saveLastSession).toHaveBeenLastCalledWith([], {}, expect.anything(), {})
       expect(result.current.canReopen()).toBe(true)
       await act(async () => result.current.reopen())
       expect(addPaths).toHaveBeenCalledWith(cleared.paths, cleared.edits)

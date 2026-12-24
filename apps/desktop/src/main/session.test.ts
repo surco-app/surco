@@ -183,12 +183,11 @@ describe('session store', () => {
     expect(bad.declick).toBeUndefined()
   })
 
-  // Read as "already applied", a hand-edited value would leave out a filter the file needs.
-  it('round-trips the dials a file already carries and drops malformed ones', async () => {
-    const dir = app.getPath('userData')
-    const kept = join(dir, 'kept.wav')
+  // Kept apart from the edits, so a row nobody edited is not saved as one.
+  it('round-trips what the files already carry and drops malformed entries', async () => {
+    const kept = join(app.getPath('userData'), 'kept.wav')
     writeFileSync(kept, 'x')
-    const inputBaked = {
+    const dials = {
       normalize: {
         value: { mode: 'peak' as const, targetLufs: -14, truePeakDb: -1, peakDb: -0.5 },
         at: 1_700_000_000_000,
@@ -196,20 +195,25 @@ describe('session store', () => {
       clicks: { value: 'soft' as const, at: 1_700_000_000_000 },
       noise: { value: 'medium' as const, at: 1_700_000_005_000 },
     }
-    saveLastSession([kept], { [kept]: edit({ inputBaked }) })
-    expect((await loadLastSession()).edits[kept].inputBaked).toEqual(inputBaked)
-    saveLastSession([kept], {
-      [kept]: edit({
-        inputBaked: {
+    saveLastSession([kept], {}, undefined, { [kept]: { dials, duration: 200.5 } })
+    expect(await loadLastSession()).toEqual({
+      paths: [kept],
+      edits: {},
+      baked: { [kept]: { dials, duration: 200.5 } },
+    })
+    saveLastSession([kept], {}, undefined, {
+      [kept]: {
+        dials: {
           normalize: { value: { mode: 'loud' }, at: 1 },
           clicks: { value: 'max', at: 1 },
           noise: { value: 'medium', at: 'now' },
         } as never,
-      }),
+        duration: 'long' as never,
+      },
     })
-    expect((await loadLastSession()).edits[kept].inputBaked).toEqual({})
-    saveLastSession([kept], { [kept]: edit({ inputBaked: 'yes' as never }) })
-    expect((await loadLastSession()).edits[kept].inputBaked).toBeUndefined()
+    expect((await loadLastSession()).baked).toEqual({ [kept]: { dials: {} } })
+    saveLastSession([kept], {}, undefined, { [kept]: 'yes' as never })
+    expect((await loadLastSession()).baked).toBeUndefined()
   })
 
   // The next release applied reads it field by field, so a hand-edited value that is not

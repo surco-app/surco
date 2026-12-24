@@ -1,5 +1,5 @@
 import { withLegacy } from '../../../shared/sessionLegacy'
-import type { SessionEdit } from '../../../shared/types'
+import type { SessionBaked, SessionEdit } from '../../../shared/types'
 import type { TrackItem } from '../types'
 import { trackSignature } from './dirty'
 import { mergedOrigin } from './trackPrograms'
@@ -21,6 +21,17 @@ export function sessionEdits(tracks: TrackItem[]): Record<string, SessionEdit> {
     tracks
       .filter((t) => hasStagedEdits(t) || t.normalize !== undefined || t.declick !== undefined)
       .map((t) => [t.inputPath, sessionEdit(t)]),
+  )
+}
+
+// What the files carry, edited or not: a file already rewritten reopens as if just dropped, and
+// the Settings loudness or repair would run on it again. Apart from the edits, which would bring
+// back an unedited row's old tags over newer ones. A row with a cut goes too, for its length.
+export function sessionBaked(tracks: TrackItem[]): Record<string, SessionBaked> {
+  return Object.fromEntries(
+    tracks
+      .filter((t) => t.inputBaked || t.trim)
+      .map((t) => [t.inputPath, { dials: t.inputBaked ?? {}, duration: t.duration }]),
   )
 }
 
@@ -58,6 +69,5 @@ function sessionEdit(track: TrackItem): SessionEdit {
   if (track.trim) edit.trim = track.trim
   if (track.normalize) edit.normalize = track.normalize
   if (track.declick) edit.declick = track.declick
-  if (track.inputBaked) edit.inputBaked = track.inputBaked
   return withLegacy(edit)
 }
