@@ -39,6 +39,7 @@ describe('withQualityTag', () => {
   it.each([
     ['not analyzed yet', undefined],
     ['analyzed without a cutoff', analyzed({ cutoffHz: null })],
+    ['silent from end to end', analyzed({ silent: true })],
   ])('keeps the file value when the track is %s', (_, spectrum) => {
     expect(withQualityTag(meta, { inputPath: '/a.flac', spectrum }, true).quality).toBe('Doubtful')
   })
@@ -53,5 +54,13 @@ describe('withCachedQualityTag', () => {
     const track = { inputPath: '/a.flac' }
     expect(withCachedQualityTag(meta, track, client, ['quality']).quality).toBe('Reprocessed')
     expect(withCachedQualityTag(meta, track, client, undefined).quality).toBe('Doubtful')
+  })
+
+  it('writes no verdict on a file the loudness found no signal in', () => {
+    const client = new QueryClient()
+    client.setQueryData(['spectrumVerdict', '/a.flac'], analyzed({ cutoffHz: 22050 }))
+    client.setQueryData(['loudness', '/a.flac'], { integratedLufs: -70, truePeakDb: null })
+    const tagged = withCachedQualityTag(meta, { inputPath: '/a.flac' }, client, ['quality'])
+    expect(tagged.quality).toBe('Doubtful')
   })
 })

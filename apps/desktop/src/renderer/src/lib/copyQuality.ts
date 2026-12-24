@@ -12,7 +12,7 @@ export type CopyQuality = {
 // Null when nothing was measured: the review says so instead of guessing.
 export function copyQuality(row: TrackItem | undefined): CopyQuality {
   const spectrum = row?.spectrum
-  if (!row || !spectrum || spectrum.cutoffHz === null) return null
+  if (!row || !spectrum || spectrum.cutoffHz === null || spectrum.silent) return null
   const ext = gradedExt(row.inputPath, spectrum.codec)
   return {
     verdict: qualityVerdict(

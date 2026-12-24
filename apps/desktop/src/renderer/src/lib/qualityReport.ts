@@ -23,7 +23,8 @@ const REPORT_RAMP: Ramp = spectrumRampTable(
   [REPORT.panel, REPORT.accent, REPORT.warn].map(parseColor),
 )
 
-export function reportVerdictColor(verdict: Verdict): string {
+export function reportVerdictColor(verdict: Verdict | 'silent'): string {
+  if (verdict === 'silent') return REPORT.fgDim
   if (verdict === 'good') return REPORT.good
   if (verdict === 'warn' || verdict === 'processed') return REPORT.warn
   return REPORT.danger
@@ -71,7 +72,7 @@ interface QualityReportInput {
   heading: string
   // Short technical line under the heading: extension, sample rate.
   facts: string
-  verdict: Verdict
+  verdict: Verdict | 'silent'
   verdictLabel: string
   // The cutoff/highs pill text drawn on the spectrogram's marker line.
   cutoffLabel: string | null

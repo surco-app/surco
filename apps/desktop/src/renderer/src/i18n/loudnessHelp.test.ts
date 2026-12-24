@@ -32,14 +32,16 @@ describe('loudness help copy', () => {
   // The quoted bands have to be the ones lib/quality.ts colours the pills with, or the
   // copy would tell the user one thing while the dot beside the number says another.
   it('quotes the same thresholds the pills grade against', () => {
-    expect(editor.loudnessRangeLufs).toContain('-16')
-    expect(editor.loudnessRangeLufs).toContain('-8')
-    expect(editor.loudnessRangeRange).toContain('6 LU')
     for (const locale of LOCALES) {
+      expect(locale.editor.loudnessRangeLufs).toMatch(/-16\D+-8 LUFS/)
+      expect(locale.editor.loudnessRangePeak).toContain('-1 dBTP')
+      expect(locale.editor.loudnessRangeRange).toMatch(/(^|\D)3 LU/)
+      expect(locale.editor.loudnessRangeDc).toMatch(/0[.,]2/)
+      expect(locale.editor.loudnessRangeNoise).toContain('-45 dB')
       expect(locale.editor.loudnessRangeCrest).toMatch(/(^|\D)8 dB/)
       expect(locale.editor.loudnessRangeCrest).not.toContain('12')
+      expect(locale.editor.loudnessRangeBalance).toMatch(/(^|\D)1 dB/)
     }
-    expect(editor.loudnessRangeBalance).toContain('1 dB')
   })
 
   // The other half of the request: say plainly when nothing in the app will change a

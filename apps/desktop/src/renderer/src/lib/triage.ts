@@ -22,12 +22,14 @@ import { gradedExt, isLowResCover, isTranscode, qualityVerdict, type Verdict } f
 // verdict to show, and both leave the row blank. 'transcoded' is a fake-lossless: a
 // lossy cut hidden in a lossless container — the editor's headline verdict, promoted
 // to the row so the deception is spottable without opening the track.
-export type TrackQuality = Verdict | 'unanalyzed' | 'transcoded' | 'damaged'
+// 'silent' is a file with no signal, which has nothing to judge and sits in no quality filter.
+export type TrackQuality = Verdict | 'unanalyzed' | 'transcoded' | 'damaged' | 'silent'
 
 export function trackQuality(track: Pick<TrackItem, 'inputPath' | 'spectrum'>): TrackQuality {
   const s = track.spectrum
   if (s?.damaged) return 'damaged'
   if (!s || s.cutoffHz === null) return 'unanalyzed'
+  if (s.silent) return 'silent'
   // Transcode outranks the plain 'bad' grade the same way it does in the editor: a codec
   // knee in a .flac/.wav/.aiff means the file lies about its format, which is the headline.
   // Needs the extension, so it reads inputPath — the spectrum alone can't tell the container.

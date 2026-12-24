@@ -142,6 +142,25 @@ describe('seedCachedAnalyses', () => {
     expect(client.getQueryData(['loudness', '/m/a.wav'])).toBeUndefined()
   })
 
+  // The number alone reads the same for silence and for a track under the gate, and the row
+  // must not call good quality a file with nothing in it.
+  it('reads the whole stored loudness of a track at the gate, and of no other', async () => {
+    const client = new QueryClient()
+    const whole = { integratedLufs: -70, truePeakDb: null }
+    const loudness = vi.fn().mockResolvedValue(whole)
+    setApi({
+      loadCachedAnalyses: vi
+        .fn()
+        .mockResolvedValue({ '/m/a.wav': { lufs: -10.3 }, '/m/s.wav': { lufs: -70 } }),
+      loudness,
+    })
+
+    await seedCachedAnalyses(client, ['/m/a.wav', '/m/s.wav'])
+
+    await vi.waitFor(() => expect(client.getQueryData(['loudness', '/m/s.wav'])).toEqual(whole))
+    expect(loudness).toHaveBeenCalledExactlyOnceWith('/m/s.wav', 'low')
+  })
+
   // A path with no cached entry either family must be left untouched — no placeholder,
   // no empty object — so the normal lazy probe still runs for it exactly like today.
   it('leaves a cache miss unset so the normal lazy probe still runs', async () => {

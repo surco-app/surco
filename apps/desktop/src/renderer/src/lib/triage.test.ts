@@ -55,6 +55,23 @@ describe('trackQuality', () => {
     expect(trackQuality(withSpectrum())).toBe('unanalyzed')
   })
 
+  // Nothing plays in it, so its highs reaching the top say nothing: neither good nor suspect.
+  it('has no verdict on a track with no signal, and no filter calls it good', () => {
+    const silent = withSpectrum({ cutoffHz: 22050, hasKnee: false, silent: true })
+    expect(trackQuality(silent)).toBe('silent')
+    expect(trackQuality(withSpectrum({ cutoffHz: 22050, silent: true, damaged: true }))).toBe(
+      'damaged',
+    )
+    expect(by([silent], { quality: 'good' })).toEqual([])
+    expect(by([silent], { quality: 'suspect' })).toEqual([])
+    expect(by([silent], { quality: 'unanalyzed' })).toEqual([])
+    expect(qualityCounts([{ ...silent, meta: {} } as TrackItem])).toMatchObject({
+      good: 0,
+      suspect: 0,
+      unanalyzed: 0,
+    })
+  })
+
   it('stays unanalyzed when the cutoff analysis was inconclusive', () => {
     // A null cutoff means the spectrogram rendered but the cutoff pass failed — there
     // is no verdict to show, and needsSpectrum won't re-queue it, so the badge stays blank.

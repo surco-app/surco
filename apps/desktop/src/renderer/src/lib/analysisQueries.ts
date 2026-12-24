@@ -1,4 +1,5 @@
 import { type QueryClient, type QueryFunctionContext, queryOptions } from '@tanstack/react-query'
+import { GATED_LUFS } from './quality'
 
 // The one definition of a per-path analysis cache entry: a probe keyed by its name and
 // the input path, run once per file. Every probe hook (properties, loudness, spectrogram,
@@ -151,6 +152,11 @@ export async function seedCachedAnalyses(client: QueryClient, paths: string[]): 
         ) {
           client.setQueryData(['loudnessVerdict', path], hit.lufs)
         }
+        // Only the whole entry, kept on disk, tells silence from a track that is just quiet.
+        if (hit.lufs !== undefined && hit.lufs <= GATED_LUFS)
+          void client.prefetchQuery(
+            analysisOptions('loudness', path, () => window.api.loudness(path, 'low')),
+          )
       }
     }
   } catch {

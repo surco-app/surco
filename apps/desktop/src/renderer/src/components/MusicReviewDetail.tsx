@@ -532,7 +532,7 @@ function CopyQualityCell({ row }: { row: TrackItem | undefined }) {
   if (q === null)
     return (
       <span data-testid="list-review-copy-quality" className="text-fg-faint">
-        {t('listReview.detail.unanalyzed')}
+        {t(row?.spectrum?.silent ? 'editor.qualityNoAudio' : 'listReview.detail.unanalyzed')}
       </span>
     )
   const tone =

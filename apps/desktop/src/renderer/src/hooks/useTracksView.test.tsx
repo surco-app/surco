@@ -10,6 +10,7 @@ import { HEAVY_PROBE_GC_MS } from '../lib/analysisQueries'
 import * as appleMusicLibrary from '../lib/appleMusicLibrary'
 import * as duplicates from '../lib/duplicates'
 import { createQueryClient } from '../lib/queryClient'
+import { trackQuality } from '../lib/triage'
 import type { TrackItem } from '../types'
 import * as snapshot from './tracksSnapshot'
 import { spectrogramOptions } from './useSpectrogram'
@@ -384,6 +385,24 @@ describe('useTracksView', () => {
 
     expect(result.current.tracksView[0].lufs).toBe(-7.2)
     expect(result.current.tracksView[0]).not.toHaveProperty('loudness')
+  })
+
+  it('tells the row of a track the loudness found no signal in, and keeps its view stable', async () => {
+    const client = new QueryClient()
+    const verdict = { cutoffHz: 22050, sampleRateHz: 44100, processed: false, hasKnee: false }
+    client.setQueryData(['spectrumVerdict', '/music/a.wav'], verdict)
+    const { result, rerender } = setup([track('a')], client)
+    expect(trackQuality(result.current.tracksView[0])).toBe('good')
+
+    await act(async () => {
+      client.setQueryData(['loudness', '/music/a.wav'], { integratedLufs: -70, truePeakDb: null })
+      await new Promise(requestAnimationFrame)
+    })
+
+    const [view] = result.current.tracksView
+    expect(trackQuality(view)).toBe('silent')
+    rerender({ tracks: [track('a')] })
+    expect(result.current.tracksView[0].spectrum).toBe(view.spectrum)
   })
 
   // A reopened library hydrates verdicts only, never the images, so a verdict on its own

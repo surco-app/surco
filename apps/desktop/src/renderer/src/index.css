@@ -1279,6 +1279,9 @@ button:hover > .process-fill {
 .is-primary [data-testid="track-quality"][data-tone="danger"] {
   background: color-mix(in srgb, var(--color-danger) 20%, var(--color-panel));
 }
+.is-primary [data-testid="track-quality"][data-tone="neutral"] {
+  background: var(--color-panel-2);
+}
 /* Conversion progress is the same story and the one that costs most: the stage label and its
    sweep bar are accent-coloured, and accent on the dark selection fill measures 2.12. The row
    the DJ is watching — the track open in the editor — was the only one showing no progress at

@@ -5,6 +5,7 @@ import type {
   SpectrumVerdict,
   WaveVerdict,
 } from '../../../shared/types'
+import { withSignal } from '../lib/quality'
 import type { TrackItem } from '../types'
 import { spectrogramOptions, spectrumVerdictKey } from './useSpectrogram'
 import { scanVerdictKey, waveVerdictKey } from './useWaveform'
@@ -49,17 +50,17 @@ function readSlot(inputPath: string, at: (key: readonly unknown[]) => Query | un
   const data = (at(spectrumVerdictKey(inputPath))?.state.data ?? q?.state.data) as
     | SpectrumVerdict
     | undefined
+  const loudness = at(['loudness', inputPath])?.state.data as LoudnessResult | null | undefined
   return {
     spectrum: {
-      data,
+      data: withSignal(data, loudness),
       fetching: q?.state.fetchStatus === 'fetching',
     },
     wave: at(waveVerdictKey(inputPath))?.state.data as WaveVerdict | undefined,
     scan: at(scanVerdictKey(inputPath))?.state.data as ScanVerdict | undefined,
     lufs:
       (at(['loudnessVerdict', inputPath])?.state.data as number | undefined) ??
-      (at(['loudness', inputPath])?.state.data as LoudnessResult | null | undefined)
-        ?.integratedLufs,
+      loudness?.integratedLufs,
   }
 }
 

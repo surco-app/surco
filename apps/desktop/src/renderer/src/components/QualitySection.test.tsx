@@ -1403,7 +1403,7 @@ describe('facts line under the spectrogram', () => {
       bitsUsage: 'full',
       bitsLowPct: 99.6,
     })
-    await screen.findByTestId('quality-facts')
+    await screen.findByTestId('quality-spectrum')
     expect(labels()).toEqual([
       i18n.t('editor.qualityFactNoCut'),
       i18n.t('editor.qualityFactHiRes', { rate: '48 kHz' }),
@@ -1429,7 +1429,7 @@ describe('facts line under the spectrogram', () => {
       },
       '/m/a.flac',
     )
-    await screen.findByTestId('quality-facts')
+    await screen.findByTestId('quality-spectrum')
     expect(labels()).toEqual([
       i18n.t('editor.qualityFactCut', { cutoff: '16.0 kHz' }),
       i18n.t('editor.qualityFactUpsampled'),
@@ -1471,7 +1471,7 @@ describe('facts line under the spectrogram', () => {
       resolution: 'unknown',
       bitsUsage: 'unknown',
     })
-    await screen.findByTestId('quality-facts')
+    await screen.findByTestId('quality-spectrum')
     expect(labels()).toEqual([
       i18n.t('editor.qualityFactRegenerated'),
       i18n.t('editor.qualityFactResolutionUnknown'),
@@ -1486,7 +1486,158 @@ describe('facts line under the spectrogram', () => {
       hasKnee: false,
       flatShelf: true,
     })
-    await screen.findByTestId('quality-facts')
+    await screen.findByTestId('quality-spectrum')
     expect(labels()).toEqual([i18n.t('editor.qualityFactShelf')])
+  })
+})
+
+// A file with nothing in it has every band equally empty, which read as highs that reach the
+// top: it said good quality of no audio at all.
+describe('a track with no signal', () => {
+  const BLANK = {
+    image: '',
+    cutoffHz: 22050,
+    sampleRateHz: 44100,
+    processed: false,
+    hasKnee: false,
+    fineStepDb: 0,
+  }
+  const NOTHING = {
+    integratedLufs: -70,
+    truePeakDb: null,
+    lra: 0,
+    channelBalanceDb: null,
+    dcOffset: 0,
+    crestDb: null,
+    noiseFloorDb: null,
+  }
+
+  function mount(loudness: () => Promise<unknown>, showLoudness = true, spectrum = BLANK) {
+    const exportQualityReport = vi.fn().mockResolvedValue('/tmp/r.png')
+    ;(window as unknown as { api: unknown }).api = {
+      spectrogram: vi.fn().mockResolvedValue(spectrum),
+      loudness,
+      exportQualityReport,
+      cancelAnalysis: vi.fn(),
+      peekAnalysis: async () => null,
+    }
+    render(
+      <QueryClientProvider client={createQueryClient()}>
+        <QualitySection
+          item={track()}
+          showSpectrum
+          showLoudness={showLoudness}
+          normalize={OFF}
+          open
+          onToggle={vi.fn()}
+          onShowLoudnessHelp={vi.fn()}
+        />
+      </QueryClientProvider>,
+    )
+  }
+
+  it.each([true, false])(
+    'says there is no audio, with a neutral mark (volume figures shown: %s)',
+    async (showLoudness) => {
+      mount(async () => NOTHING, showLoudness)
+      const badge = await screen.findByTestId('quality-badge')
+      expect(badge).toHaveTextContent('No audio')
+      expect(badge).toHaveAttribute('data-tone', 'neutral')
+      expect(screen.getByTestId('quality-status')).toHaveTextContent('Audio quality: No audio')
+      expect(screen.getByTestId('quality-silent')).toHaveAttribute('data-tone', 'neutral')
+      expect(screen.queryByTestId('quality-evidence')).not.toBeInTheDocument()
+      expect(screen.getByTestId('quality-spectrum')).not.toHaveTextContent('22 kHz')
+      expect(document.querySelector('[data-grade]')).toBeNull()
+    },
+  )
+
+  it('says so in the saved report too', async () => {
+    reportInputs.length = 0
+    mount(async () => NOTHING)
+    await screen.findByText('No audio')
+    fireEvent.click(await enabledReport())
+    await waitFor(() => expect(reportInputs).toHaveLength(1))
+    expect(reportInputs[0]).toMatchObject({
+      verdict: 'silent',
+      verdictLabel: 'No audio',
+      cutoffLabel: null,
+      notes: [],
+    })
+  })
+
+  it('gives no verdict while it does not know yet, so none is taken back', async () => {
+    mount(() => new Promise(() => {}))
+    await screen.findByTestId('quality-spectrum')
+    expect(screen.queryByTestId('quality-badge')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('quality-evidence')).not.toBeInTheDocument()
+    expect(screen.getByTestId('quality-spectrum')).not.toHaveTextContent('22 kHz')
+  })
+
+  it('keeps the verdict of a very quiet track', async () => {
+    mount(async () => ({ ...NOTHING, truePeakDb: -68.3 }))
+    expect(await screen.findByTestId('quality-badge')).toHaveTextContent('Good quality')
+  })
+
+  it('does not measure the volume of a track with highs just to know this', async () => {
+    const loudness = vi.fn(async () => NOTHING)
+    mount(loudness, false, { ...BLANK, fineStepDb: 4 })
+    expect(await screen.findByTestId('quality-badge')).toHaveTextContent('Good quality')
+    expect(loudness).not.toHaveBeenCalled()
+  })
+})
+
+// The row under the spectrum landed with the analysis and pushed the volume 24 px down.
+describe('the room of the notes under the spectrum', () => {
+  async function rowOf(outputSampleRate: 'source' | 'corrected', showHints = true) {
+    let analysed: (value: unknown) => void = () => {}
+    ;(window as unknown as { api: unknown }).api = {
+      spectrogram: () =>
+        new Promise((resolve) => {
+          analysed = resolve
+        }),
+      cancelAnalysis: vi.fn(),
+      peekAnalysis: async () => null,
+    }
+    render(
+      <QueryClientProvider client={createQueryClient()}>
+        <QualitySection
+          item={track()}
+          showSpectrum
+          showLoudness={false}
+          normalize={OFF}
+          open
+          onToggle={vi.fn()}
+          onShowLoudnessHelp={vi.fn()}
+          showHints={showHints}
+          outputSampleRate={outputSampleRate}
+        />
+      </QueryClientProvider>,
+    )
+    const room = () =>
+      ['quality-facts', 'quality-plan-line'].map((id) => screen.queryByTestId(id)?.className)
+    await screen.findByTestId('spectrum-loading')
+    const waiting = room()
+    await act(async () => {
+      analysed({ image: '', cutoffHz: 21000, sampleRateHz: 44100, processed: false })
+    })
+    await screen.findByTestId('spectrogram')
+    return { waiting, landed: room() }
+  }
+
+  it('is kept from the skeleton on, with or without anything to say', async () => {
+    for (const hints of [true, false]) {
+      const { waiting, landed } = await rowOf('source', hints)
+      expect(waiting[0]).toContain('min-h-')
+      expect(landed).toEqual(waiting)
+      cleanup()
+    }
+  })
+
+  it('counts the line of the rate plan only where a plan can come', async () => {
+    const { waiting, landed } = await rowOf('corrected')
+    expect(waiting[1]).toContain('min-h-')
+    expect(landed).toEqual(waiting)
+    cleanup()
+    expect((await rowOf('source')).waiting[1]).toBeUndefined()
   })
 })

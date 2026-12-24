@@ -14,6 +14,7 @@ import {
   gradeLufs,
   gradeNoiseFloor,
   gradeTruePeak,
+  hasNoSignal,
   headroomDb,
   isLosslessContainer,
   isLowResCover,
@@ -22,6 +23,7 @@ import {
   MIN_COVER_PX,
   predictNormalized,
   qualityVerdict,
+  roundDb,
 } from './quality'
 
 describe('qualityVerdict', () => {
@@ -367,8 +369,11 @@ describe('gradeLra', () => {
     expect(gradeLra(6)).toBe('good')
   })
 
-  it('warns a moderately compressed track', () => {
-    expect(gradeLra(4)).toBe('warn')
+  // 49 % of 10,854 real tracks sit between 3 and 6 LU, which is how club music is mastered.
+  it('says nothing about the 3 to 6 LU half a library has', () => {
+    expect(gradeLra(5.9)).toBe('good')
+    expect(gradeLra(4)).toBe('good')
+    expect(gradeLra(3)).toBe('good')
   })
 
   it('flags a flat, brick-walled range as bad (the loudness-war signature)', () => {
@@ -616,8 +621,63 @@ describe('grades follow the figure on screen', () => {
     expect(gradeTruePeak(-0.96)).toBe('good')
     expect(gradeLufs(-16.04)).toBe('good')
     expect(gradeLufs(-7.96)).toBe('good')
-    expect(gradeLra(5.96)).toBe('good')
+    expect(gradeLra(2.96)).toBe('good')
     expect(gradeBalance(0.96)).toBe('warn')
     expect(gradeNoiseFloor(-44.96)).toBe('good')
+  })
+
+  it('judges the half just before a limit by the tenth it prints as', () => {
+    expect(gradeNoiseFloor(-44.95)).toBe('good')
+    expect(gradeNoiseFloor(-44.94)).toBe('warn')
+    expect(gradeNoiseFloor(-29.95)).toBe('warn')
+    expect(gradeNoiseFloor(-29.94)).toBe('bad')
+    expect(gradeLufs(-16.05)).toBe('warn')
+    expect(gradeLufs(-16.04)).toBe('good')
+    expect(gradeLufs(-7.95)).toBe('good')
+    expect(gradeLufs(-7.94)).toBe('warn')
+    expect(gradeLufs(-20.05)).toBe('bad')
+    expect(gradeLufs(-20.04)).toBe('warn')
+    expect(gradeLufs(-5.95)).toBe('warn')
+    expect(gradeLufs(-5.94)).toBe('bad')
+    expect(gradeTruePeak(-0.95)).toBe('good')
+    expect(gradeTruePeak(-0.94)).toBe('warn')
+    expect(gradeTruePeak(0.05)).toBe('bad')
+    expect(gradeLra(2.95)).toBe('good')
+    expect(gradeLra(2.94)).toBe('bad')
+    expect(gradeCrest(7.95)).toBe('good')
+    expect(gradeBalance(0.95)).toBe('warn')
+    expect(gradeBalance(0.94)).toBe('good')
+    expect(gradeBalance(2.95)).toBe('bad')
+    expect(gradeBalance(2.94)).toBe('warn')
+  })
+
+  it('rounds every hundredth to the tenth on screen', () => {
+    for (let n = -9000; n <= 9000; n++) {
+      const value = n / 100
+      const shown = Number(formatDb(value, 'en'))
+      if (roundDb(value) !== (shown || 0)) expect(roundDb(value), String(value)).toBe(shown || 0)
+    }
+    expect(roundDb(-Infinity)).toBe(-Infinity)
+    expect(Object.is(roundDb(-0.04), 0)).toBe(true)
+  })
+
+  // The help says good is under 0.2 %, so what reads 0.2 % is not.
+  it('judges a DC offset by the percentage it shows', () => {
+    const shown = (offset: number) => formatPercent(offset, 'en')
+    expect([shown(0.0015), gradeDcOffset(0.0015)]).toEqual(['0.2%', 'warn'])
+    expect([shown(0.0014), gradeDcOffset(0.0014)]).toEqual(['0.1%', 'good'])
+    expect([shown(0.0095), gradeDcOffset(0.0095)]).toEqual(['1.0%', 'bad'])
+    expect([shown(0.0094), gradeDcOffset(0.0094)]).toEqual(['0.9%', 'warn'])
+  })
+})
+
+describe('hasNoSignal', () => {
+  it('is true only for a peak that was measured and is nothing', () => {
+    expect(hasNoSignal({ truePeakDb: -Infinity })).toBe(true)
+    // The disk cache is JSON, which writes -Infinity as null.
+    expect(hasNoSignal({ truePeakDb: null as unknown as number })).toBe(true)
+    expect(hasNoSignal({ truePeakDb: -83.4 })).toBe(false)
+    expect(hasNoSignal(null)).toBe(false)
+    expect(hasNoSignal(undefined)).toBe(false)
   })
 })
