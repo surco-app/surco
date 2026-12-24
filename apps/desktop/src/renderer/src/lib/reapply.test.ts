@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { DeclickConfig, NormalizeConfig } from '../../../shared/types'
 import type { TrackItem } from '../types'
+import { isNormalizeStale } from './dirty'
 import { exportedPatch, sourceTrashedPatch } from './export'
 import { declickApplied, declickForJob, normalizeApplied, normalizeForJob } from './reapply'
 
@@ -249,6 +250,16 @@ describe('a dial already baked into the file the row reads', () => {
       ...exportedPatch(t, { outputPath: '/out/a.wav', inPlace: false }, none, off),
     }
     expect(asks({ ...copied, ...sourceTrashedPatch(copied) })).toEqual(nothing)
+  })
+
+  // The file went out at its own level, so the next update still owes it the loudness, and the
+  // row says so instead of reading as done.
+  it('is not on record when the loudness could not be measured', () => {
+    const t = track({ normalize: loudness })
+    const result = { outputPath: t.inputPath, inPlace: true, normalizeSkipped: true }
+    const skipped = { ...t, ...exportedPatch(t, result, loudness, noise) }
+    expect(asks(skipped)).toEqual({ normalize: 'loudness', declick: off })
+    expect(isNormalizeStale(skipped, loudness)).toBe(true)
   })
 
   it('leaves the noise out when only the click repair changes, and the other way round', () => {

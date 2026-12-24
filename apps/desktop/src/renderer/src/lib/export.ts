@@ -69,8 +69,14 @@ export function exportedPatch(
   const settledTrack = followsOutput && track.trim ? { ...track, trim: undefined } : track
   const lastCopy =
     !followsOutput && result.outputPath === track.outputPath ? track.outputBaked : undefined
-  const outputBaked = bakedDials(track, lastCopy, normalize, declick)
-  const baked = { outputBaked, ...(followsOutput && { inputBaked: outputBaked }) }
+  // A loudness that could not be measured was left out, so the file still owes it.
+  const level =
+    result.normalizeSkipped && normalize ? { ...normalize, mode: 'none' as const } : normalize
+  const outputBaked = bakedDials(track, lastCopy, level, declick)
+  const baked = {
+    outputBaked,
+    ...(followsOutput && { inputBaked: outputBaked }),
+  }
   // "Apple Music only": no file was kept in the output folder, so the track records no
   // outputPath and is flagged added — the editor then shows the Apple-Music confirmation
   // instead of a "Show file" that would point at nothing.
@@ -101,7 +107,7 @@ export function exportedPatch(
       ...(track.replacesPath && result.musicPersistentId && { replaceDone: true as const }),
       stage: undefined,
       processedSignature: trackSignature(settledTrack),
-      processedNormalize: normalize,
+      processedNormalize: level,
       processedDeclick: declick,
       // The staged state was just written out (here, into the Apple Music copy), so
       // nothing is at risk anymore: the session store stops persisting this track
@@ -150,7 +156,7 @@ export function exportedPatch(
     ...(track.replacesPath && result.musicPersistentId && { replaceDone: true as const }),
     stage: undefined,
     processedSignature: trackSignature(settledTrack),
-    processedNormalize: normalize,
+    processedNormalize: level,
     processedDeclick: declick,
     // The staged state now lives in the converted file, so nothing is at risk
     // anymore: the session store stops persisting this track and the reopen offer
