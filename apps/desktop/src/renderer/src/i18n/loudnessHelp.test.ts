@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { GOOD_LIMITS } from '../lib/quality'
 import ca from './locales/ca.json'
 import de from './locales/de.json'
 import en from './locales/en.json'
@@ -29,18 +30,21 @@ describe('loudness help copy', () => {
     }
   })
 
-  // The quoted bands have to be the ones lib/quality.ts colours the pills with, or the
-  // copy would tell the user one thing while the dot beside the number says another.
-  it('quotes the same thresholds the pills grade against', () => {
-    for (const locale of LOCALES) {
-      expect(locale.editor.loudnessRangeLufs).toMatch(/-16\D+-8 LUFS/)
-      expect(locale.editor.loudnessRangePeak).toContain('-1 dBTP')
-      expect(locale.editor.loudnessRangeRange).toMatch(/(^|\D)3 LU/)
-      expect(locale.editor.loudnessRangeDc).toMatch(/0[.,]2/)
-      expect(locale.editor.loudnessRangeNoise).toContain('-45 dB')
-      expect(locale.editor.loudnessRangeCrest).toMatch(/(^|\D)8 dB/)
-      expect(locale.editor.loudnessRangeCrest).not.toContain('12')
-      expect(locale.editor.loudnessRangeBalance).toMatch(/(^|\D)1 dB/)
+  // The copy writes the limits out by hand, so each is looked up here from the ones that
+  // colour the figures: with one of the two changed alone, the help would say one thing
+  // and the mark beside the number another.
+  it('quotes the same thresholds the figures are graded against', () => {
+    const { lufs, truePeak, range, crest, balance, dcPercent, noise } = GOOD_LIMITS
+    const quotes = (limit: number, unit: string): RegExp =>
+      new RegExp(`(^|[^\\d.,-])${String(limit).replace('.', '[.,]')}\\s?${unit}`)
+    for (const { editor } of LOCALES) {
+      expect(editor.loudnessRangeLufs).toMatch(new RegExp(`${lufs.min}\\D+${lufs.max} LUFS`))
+      expect(editor.loudnessRangePeak).toMatch(quotes(truePeak, 'dBTP'))
+      expect(editor.loudnessRangeRange).toMatch(quotes(range, 'LU'))
+      expect(editor.loudnessRangeCrest).toMatch(quotes(crest, 'dB'))
+      expect(editor.loudnessRangeBalance).toMatch(quotes(balance, 'dB'))
+      expect(editor.loudnessRangeDc).toMatch(quotes(dcPercent, '%'))
+      expect(editor.loudnessRangeNoise).toMatch(quotes(noise, 'dB'))
     }
   })
 

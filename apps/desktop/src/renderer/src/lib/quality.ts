@@ -203,12 +203,23 @@ export const WIDEST_DB = 88.8
 // limit is judged as the limit the help gives.
 export type Grade = 'good' | 'warn' | 'bad'
 
+// Where each figure stops being good, the limits the help quotes.
+export const GOOD_LIMITS = {
+  lufs: { min: -16, max: -8 },
+  truePeak: -1,
+  range: 3,
+  crest: 8,
+  balance: 1,
+  dcPercent: 0.2,
+  noise: -45,
+}
+
 // A true peak over 0 dBFS clips once the file is re-encoded to a lossy codec or
 // played through a DAC; the last dB of headroom is where inter-sample peaks bite.
 export function gradeTruePeak(dbtp: number): Grade {
   const shown = roundDb(dbtp)
   if (shown > 0) return 'bad'
-  if (shown > -1) return 'warn'
+  if (shown > GOOD_LIMITS.truePeak) return 'warn'
   return 'good'
 }
 
@@ -218,7 +229,7 @@ export function gradeTruePeak(dbtp: number): Grade {
 export function gradeLufs(lufs: number): Grade {
   const shown = roundDb(lufs)
   if (shown < -20 || shown > -6) return 'bad'
-  if (shown < -16 || shown > -8) return 'warn'
+  if (shown < GOOD_LIMITS.lufs.min || shown > GOOD_LIMITS.lufs.max) return 'warn'
   return 'good'
 }
 
@@ -226,7 +237,7 @@ export function gradeLufs(lufs: number): Grade {
 // loudness-war signature of heavy compression. No middle band, as with the crest factor:
 // 49 % of 10,854 measured tracks sit between 3 and 6 LU.
 export function gradeLra(lra: number): Grade {
-  return roundDb(lra) < 3 ? 'bad' : 'good'
+  return roundDb(lra) < GOOD_LIMITS.range ? 'bad' : 'good'
 }
 
 // Left/right level difference in dB: a tightly matched pair is fine, a few dB is
@@ -234,7 +245,7 @@ export function gradeLra(lra: number): Grade {
 export function gradeBalance(diffDb: number): Grade {
   const shown = roundDb(diffDb)
   if (shown >= 3) return 'bad'
-  if (shown >= 1) return 'warn'
+  if (shown >= GOOD_LIMITS.balance) return 'warn'
   return 'good'
 }
 
@@ -243,7 +254,7 @@ export function gradeBalance(diffDb: number): Grade {
 export function gradeDcOffset(offset: number): Grade {
   const shown = roundDb(offset * 100)
   if (shown >= 1) return 'bad'
-  if (shown >= 0.2) return 'warn'
+  if (shown >= GOOD_LIMITS.dcPercent) return 'warn'
   return 'good'
 }
 
@@ -253,7 +264,7 @@ export function gradeDcOffset(offset: number): Grade {
 // and a warning that fires on more than half a library warns of nothing.
 export function gradeCrest(crestDb: number): Grade {
   const shown = roundDb(crestDb)
-  return shown < 8 ? 'bad' : 'good'
+  return shown < GOOD_LIMITS.crest ? 'bad' : 'good'
 }
 
 // Noise floor in dB, lower (more negative) is cleaner. Graded leniently — a
@@ -262,7 +273,7 @@ export function gradeCrest(crestDb: number): Grade {
 export function gradeNoiseFloor(floorDb: number): Grade {
   const shown = roundDb(floorDb)
   if (shown > -30) return 'bad'
-  if (shown > -45) return 'warn'
+  if (shown > GOOD_LIMITS.noise) return 'warn'
   return 'good'
 }
 
