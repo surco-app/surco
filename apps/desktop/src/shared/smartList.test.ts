@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import type { DjProgram } from './djProgram'
 import {
   matchesSmartList,
   type SmartList,
@@ -9,6 +10,7 @@ import {
   smartNumberProblem,
   smartOpsFor,
   smartPlaylistIds,
+  smartPlaylistIdsLeaving,
 } from './smartList'
 import type { TrackMetadata } from './types'
 
@@ -234,6 +236,50 @@ describe('smartPlaylistIds', () => {
     ]
     expect([...smartPlaylistIds(lists, 'rekordbox', ['traktor'])]).toEqual([])
     expect([...smartPlaylistIds(lists, 'traktor', ['traktor'])]).toEqual(['t1'])
+  })
+})
+
+describe('smartPlaylistIdsLeaving', () => {
+  const list = (links: SmartList['links']): SmartList[] => [
+    { id: 'a', name: 'A', match: 'all', rules: [], links },
+  ]
+
+  // The list is alive in the destination: carried there, the playlist it left in the other
+  // program would be made a second time under the same name, fixed beside the one Surco fills.
+  it.each<[string, SmartList['links'], DjProgram[], string[]]>([
+    [
+      'its playlist in the destination',
+      { rekordbox: { playlistId: 'p1' }, traktor: { playlistId: 't1' } },
+      ['traktor'],
+      ['p1'],
+    ],
+    [
+      'its create waiting in the destination',
+      { rekordbox: { playlistId: 'p1' }, traktor: { opId: 'q1' } },
+      ['traktor'],
+      ['p1'],
+    ],
+    [
+      'the source synced, whatever the destination holds',
+      { rekordbox: { playlistId: 'p1' } },
+      ['rekordbox'],
+      ['p1'],
+    ],
+    ['nothing of it in the destination', { rekordbox: { playlistId: 'p1' } }, ['traktor'], []],
+    [
+      'its playlist deleted in the destination',
+      { rekordbox: { playlistId: 'p1' }, traktor: { dropped: true } },
+      ['traktor'],
+      [],
+    ],
+    [
+      "neither program synced, both playlists the DJ's own",
+      { rekordbox: { playlistId: 'p1' }, traktor: { playlistId: 't1' } },
+      [],
+      [],
+    ],
+  ])('%s', (_case, links, synced, stays) => {
+    expect([...smartPlaylistIdsLeaving(list(links), 'rekordbox', 'traktor', synced)]).toEqual(stays)
   })
 })
 

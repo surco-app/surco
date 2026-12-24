@@ -224,3 +224,23 @@ export function smartPlaylistIds(
     }),
   )
 }
+
+// The playlists of one program a transfer to another leaves behind: the ones Surco's lists own
+// there, and the one a list left there while its sync was off when the list is alive where the
+// transfer goes. Carried, that one would be made again under the list's own name, fixed, beside
+// the playlist Surco fills.
+export function smartPlaylistIdsLeaving(
+  lists: readonly SmartList[],
+  from: DjProgram,
+  to: DjProgram,
+  synced: readonly DjProgram[],
+): Set<string> {
+  const alive = lists.filter((list) => {
+    const there = list.links[to]
+    return there !== undefined && ('playlistId' in there || 'opId' in there)
+  })
+  return new Set([
+    ...smartPlaylistIds(lists, from, synced),
+    ...(synced.includes(to) ? smartPlaylistIds(alive, from, [from]) : []),
+  ])
+}

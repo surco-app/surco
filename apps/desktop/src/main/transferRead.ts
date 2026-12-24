@@ -26,7 +26,8 @@ export interface TransferReadDeps {
   // Whether the destination can add a file it does not hold yet, asked once per plan.
   addsOn: (to: DjProgram, paths: string[]) => Promise<(path: string) => PlanRefusal | null>
   platform: string
-  smartListIds: (program: DjProgram) => ReadonlySet<string>
+  // The playlists of the source that Surco's smart lists keep from travelling to the destination.
+  smartListIds: (from: DjProgram, to: DjProgram) => ReadonlySet<string>
   // How long a disk is waited on for a file before its tracks are told as not answering.
   diskBoundMs?: number
 }
@@ -253,7 +254,7 @@ export async function readTransfer(
   const { tracks: paths, playlists } = await selection(
     req,
     deps.read[from],
-    deps.smartListIds(from),
+    deps.smartListIds(from, to),
     turn,
   )
   const onDisk: string[] = []
