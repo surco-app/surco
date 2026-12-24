@@ -1466,6 +1466,7 @@ export default function App(): React.JSX.Element {
       noticeOnPathsAdded(paths)
     },
     filesOpen: browser.source === null,
+    replaceLowResCover,
   })
   const quitTrackOf = useStableCallback((path: string) => {
     const track = tracksRef.current.find((t) => t.inputPath === path)

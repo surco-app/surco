@@ -7,7 +7,7 @@ import type { Api } from '../../../preload/api'
 import { emptyMetadata } from '../../../shared/metadata'
 import type { LegacyOrigin } from '../../../shared/sessionLegacy'
 import { isFrom } from '../../../shared/trackOrigin'
-import type { NormalizeConfig, SessionEdit } from '../../../shared/types'
+import type { MetaRead, NormalizeConfig, SessionEdit } from '../../../shared/types'
 import { clearedTrackPatch } from '../lib/autoMatch'
 import { createPriorityLimit } from '../lib/concurrency'
 import { coverSourceOf } from '../lib/coverSource'
@@ -3678,7 +3678,16 @@ describe('useTrackLibrary edits made while the file is read', () => {
   const fileArt = { thumbUrl: 'surco://cover/file.jpg', width: 600, height: 600 }
   const picked = { coverUrl: 'blob:picked', coverPath: '/art/picked.jpg', coverRemoved: false }
 
-  function setupRead(from: 'cache' | 'file' | 'unreadable') {
+  function setupRead(
+    from: 'cache' | 'file' | 'unreadable',
+    {
+      replaceLowResCover = false,
+      ...over
+    }: Partial<MetaRead> & {
+      partial?: boolean
+      replaceLowResCover?: boolean
+    } = {},
+  ) {
     let land: () => void = () => {}
     const read = {
       tags: { ...emptyMetadata(), title: 'Tagged', album: 'File album', genre: 'House' },
@@ -3686,6 +3695,7 @@ describe('useTrackLibrary edits made while the file is read', () => {
       cover: fileArt,
       foreignTags: [{ name: 'SERATO', value: 'x' }],
       partial: false,
+      ...over,
     }
     setApi({
       readMetaCached: vi.fn<Api['readMetaCached']>(() =>
@@ -3710,6 +3720,7 @@ describe('useTrackLibrary edits made while the file is read', () => {
         onDuplicatesSkipped: vi.fn(),
         onNoAudioFound: vi.fn(),
         onMetaReadFailed: vi.fn(),
+        replaceLowResCover,
       }),
     )
     const editThenLand = async (
@@ -3795,6 +3806,152 @@ describe('useTrackLibrary edits made while the file is read', () => {
     })
 
     expect(result.current.tracks[0].coverUrl).toBe('surco://cover/new.jpg')
+  })
+
+  // A row still loading shows no art, so a release clicked on it brings its own. On a row already
+  // read the art of the file stays, and the next export would write the release's over it.
+  describe('a release clicked before the art of the file was known', () => {
+    const release = { coverUrl: 'https://art/release.jpg' }
+    const clicked = () => ({
+      ...release,
+      coverPicked: true,
+      matched: true,
+      appliedRelease: {
+        before: {},
+        wrote: {},
+        cover: { before: {}, wrote: { url: release.coverUrl } },
+      },
+    })
+
+    it.each(['cache', 'file'] as const)('leaves the art of the file (%s)', async (from) => {
+      const { editThenLand } = setupRead(from)
+      const row = await editThenLand(clicked)
+
+      expect(row).toMatchObject({ coverUrl: fileArt.thumbUrl, matched: true })
+      expect(row.coverPicked).toBeFalsy()
+    })
+
+    it('puts its image on a file with no art', async () => {
+      const { editThenLand } = setupRead('file', { cover: null })
+
+      expect(await editThenLand(clicked)).toMatchObject({ ...release, coverPicked: true })
+    })
+
+    it.each([
+      [true, release.coverUrl],
+      [false, fileArt.thumbUrl],
+    ])('replaces a small art only when Settings asks for it (%s)', async (replace, shown) => {
+      const small = { ...fileArt, width: 200, height: 200 }
+      const { editThenLand } = setupRead('file', { cover: small, replaceLowResCover: replace })
+
+      expect((await editThenLand(clicked)).coverUrl).toBe(shown)
+    })
+
+    it('leaves a large art though Settings replaces the small ones', async () => {
+      const { editThenLand } = setupRead('file', { replaceLowResCover: true })
+
+      expect((await editThenLand(clicked)).coverUrl).toBe(fileArt.thumbUrl)
+    })
+
+    it('keeps the cover picked after the release', async () => {
+      const { editThenLand } = setupRead('file')
+
+      expect(await editThenLand(() => ({ ...clicked(), ...picked }))).toMatchObject(picked)
+    })
+
+    it('replaces the cover saved last session, which was not the one of the file', async () => {
+      const { editThenLand } = setupRead('file')
+      const row = await editThenLand(clicked, {
+        meta: emptyMetadata(),
+        coverUrl: 'https://art/saved.jpg',
+      })
+
+      expect(row.coverUrl).toBe(release.coverUrl)
+    })
+
+    it('replaces the art of the file when the DJ had taken it off', async () => {
+      const { editThenLand } = setupRead('file')
+      const row = await editThenLand(() => ({ ...clicked(), coverRemoved: true }))
+
+      expect(row.coverUrl).toBe(release.coverUrl)
+    })
+
+    it('leaves the art of the file when the first read left it for later', async () => {
+      const { result, editThenLand } = setupRead('cache', { cover: null, partial: true })
+      const row = await editThenLand(clicked)
+      expect(row.coverUrl).toBe(release.coverUrl)
+      window.api.readMeta = vi.fn<Api['readMeta']>().mockResolvedValue({
+        tags: emptyMetadata(),
+        duration: 180,
+        cover: fileArt,
+        foreignTags: [],
+      })
+      await act(() => result.current.completeTrackMeta(row.id))
+
+      expect(result.current.tracks[0]).toMatchObject({
+        coverUrl: fileArt.thumbUrl,
+        metaPartial: false,
+      })
+      expect(result.current.tracks[0].coverPicked).toBeFalsy()
+    })
+
+    const artAppears = () => {
+      window.api.readMeta = vi.fn<Api['readMeta']>().mockResolvedValue({
+        tags: emptyMetadata(),
+        duration: 180,
+        cover: fileArt,
+        foreignTags: [],
+      })
+    }
+
+    it('keeps the release cover restored from last session, chosen with the art in view', async () => {
+      const { result, editThenLand } = setupRead('cache', { cover: null, partial: true })
+      const { matched, appliedRelease } = clicked()
+      const row = await editThenLand(() => ({}), {
+        meta: emptyMetadata(),
+        ...release,
+        coverPicked: true,
+        matched,
+        appliedRelease,
+      })
+      artAppears()
+      await act(() => result.current.completeTrackMeta(row.id))
+
+      expect(result.current.tracks[0]).toMatchObject({ ...release, metaPartial: false })
+    })
+
+    it.each([
+      ['clicked before', clicked, {}],
+      ['clicked after', () => ({}), clicked()],
+    ])(
+      'keeps it on a file read without art that is given one later (%s)',
+      async (_, before, after) => {
+        const { result, editThenLand } = setupRead('file', { cover: null })
+        const row = await editThenLand(before)
+        act(() => result.current.updateTrack(row.id, after))
+        artAppears()
+        await act(async () => void (await result.current.refreshChangedTrack(row.id)))
+
+        expect(result.current.tracks[0]).toMatchObject({
+          ...release,
+          embeddedCover: fileArt.thumbUrl,
+        })
+      },
+    )
+
+    it('leaves the art of a file that could only be read at the second try', async () => {
+      const { result, editThenLand } = setupRead('unreadable')
+      const row = await editThenLand(clicked)
+      window.api.readMeta = vi.fn<Api['readMeta']>().mockResolvedValue({
+        tags: emptyMetadata(),
+        duration: 180,
+        cover: fileArt,
+        foreignTags: [],
+      })
+      await act(async () => void (await result.current.rereadTrackMeta(row.id)))
+
+      expect(result.current.tracks[0].coverUrl).toBe(fileArt.thumbUrl)
+    })
   })
 
   it('leaves empty a track cleared meanwhile, the tags only the file has included', async () => {

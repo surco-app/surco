@@ -27,10 +27,11 @@ import { diskMeta } from '../lib/listReviewEntries'
 import { newTrackPaths } from '../lib/newTracks'
 import { trackIdOfKey } from '../lib/playlistView'
 import {
+  artOverRelease,
   clearedUnread,
+  coverOver,
   mergeReadMeta,
   originUnder,
-  ownCover,
   restoredUnder,
 } from '../lib/readMerge'
 import { withReviewedFields } from '../lib/reviewedFields'
@@ -179,6 +180,8 @@ interface Params {
   // the list shows them immediately instead of waiting on each track's own lazy probe.
   onPathsAdded?: (paths: string[]) => void
   filesOpen?: boolean
+  // The setting that lets a release replace a small cover the file carries.
+  replaceLowResCover?: boolean
 }
 
 // Tracks that appeared in a watched folder after it was loaded, waiting on the user to
@@ -279,9 +282,12 @@ export function useTrackLibrary({
   onMusicFilesGone,
   onPathsAdded,
   filesOpen = true,
+  replaceLowResCover = false,
 }: Params): TrackLibrary {
   const filesOpenRef = useRef(filesOpen)
   filesOpenRef.current = filesOpen
+  const replaceLowResCoverRef = useRef(replaceLowResCover)
+  replaceLowResCoverRef.current = replaceLowResCover
   const listedBySource = useRef(new Set<string>())
   const checkingDisk = useRef(new Map<string, Promise<Set<string>>>())
   // The playlist files the disk was found to lack, until the playlist is opened again.
@@ -882,6 +888,11 @@ export function useTrackLibrary({
   const wantsLightRead = (base: TrackItem): boolean =>
     !!base.sourcePreview?.coverUrl || (base.programs?.length ?? 0) > 0
 
+  const reading = (saved?: SessionEdit): { savedCover: boolean; replaceLowRes: boolean } => ({
+    savedCover: !!(saved?.coverUrl || saved?.coverPath || saved?.coverRemoved),
+    replaceLowRes: replaceLowResCoverRef.current,
+  })
+
   async function loadTrackMeta(base: TrackItem): Promise<boolean> {
     const row = pending.current.get(base.id)
     if (row) {
@@ -924,7 +935,7 @@ export function useTrackLibrary({
         ...t,
         ...patch,
         ...restoredUnder(base, t, restored),
-        ...ownCover(t),
+        ...coverOver({}, t, { ...reading(saved), known: false }),
         ...(savedOrigin && originUnder(base, t, savedOrigin)),
         meta: saved ? mergeReadMeta(base.meta, t.meta, saved.meta) : t.meta,
         ...clearedUnread(t),
@@ -1035,7 +1046,7 @@ export function useTrackLibrary({
       ...replacedAudioPatch(t, duration, durationWithTags),
       ...patch,
       ...restoredUnder(base, t, restored),
-      ...ownCover(t),
+      ...coverOver(patch, t, { ...reading(saved), known: !read.partial && !failed }),
       ...(savedOrigin && originUnder(base, t, savedOrigin)),
       // A read that succeeded clears the mark a failed one left; a degraded read sets
       // it, so the row says so instead of looking like a file with no tags.
@@ -1171,14 +1182,24 @@ export function useTrackLibrary({
       if (!read || read.failed) return
       const { cover, foreignTags } = read
       enqueueMetaPatch(id, (t) => {
-        const adopted = t.coverUrl === undefined && !t.coverRemoved ? cover?.thumbUrl : undefined
+        const art = {
+          embeddedCover: cover?.thumbUrl ?? t.embeddedCover,
+          embeddedCoverDims:
+            cover && cover.width > 0 ? { w: cover.width, h: cover.height } : t.embeddedCoverDims,
+        }
+        const overReleased =
+          !!t.releasedUnread && artOverRelease(art, t, replaceLowResCoverRef.current)
+        const adopted =
+          (t.coverUrl === undefined && !t.coverRemoved) || overReleased
+            ? cover?.thumbUrl
+            : undefined
         return {
           ...t,
           metaPartial: false,
           foreignTags,
-          embeddedCover: cover?.thumbUrl ?? t.embeddedCover,
-          embeddedCoverDims:
-            cover && cover.width > 0 ? { w: cover.width, h: cover.height } : t.embeddedCoverDims,
+          ...art,
+          ...(overReleased && { coverPicked: undefined }),
+          releasedUnread: undefined,
           ...(adopted && {
             coverUrl: adopted,
             ...(t.processedSignature && {

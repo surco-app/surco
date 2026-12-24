@@ -2,6 +2,7 @@ import { LIBRARY_PROGRAMS } from '../../../shared/djProgram'
 import type { TrackOrigin } from '../../../shared/trackOrigin'
 import type { MetaTextKey, TrackMetadata } from '../../../shared/types'
 import type { TrackItem } from '../types'
+import { isLowResCover } from './quality'
 import { mergedOrigin } from './trackPrograms'
 
 // A slow metadata read (cloud/network folder) can resolve after the user has already
@@ -66,12 +67,41 @@ export function originUnder(imported: TrackItem, live: TrackItem, saved: TrackOr
   })
 }
 
+type FileArt = Pick<TrackItem, 'embeddedCover' | 'embeddedCoverDims'>
+
+// Whether the file's art goes back over the cover a release brought: the editor leaves the art
+// of a row already read where it is, except a small one when Settings replaces those (see
+// selectTrack).
+export function artOverRelease(art: FileArt, live: TrackItem, replaceLowRes: boolean): boolean {
+  const { coverUrl, coverPath, appliedRelease } = live
+  const wrote = appliedRelease?.cover?.wrote
+  if (!wrote || coverUrl !== wrote.url || coverPath !== wrote.path) return false
+  const { embeddedCover, embeddedCoverDims: dims } = art
+  return !!embeddedCover && !(replaceLowRes && !!dims && isLowResCover(dims.w, dims.h))
+}
+
 // The cover the DJ picked or took off, which no read replaces. A pick the file already carries
-// is the file's art, and follows it.
-export function ownCover(live: TrackItem): Partial<TrackItem> {
+// is the file's art, and follows it. So does the one of a release clicked before the file was
+// read, which looked to have no art; the row remembers it while the art stays unknown. Over a
+// cover saved last session the release's stands: that one was not the file's.
+export function coverOver(
+  art: FileArt,
+  live: TrackItem,
+  read: { known: boolean; savedCover: boolean; replaceLowRes: boolean },
+): Partial<TrackItem> {
   const { coverUrl, coverPath, coverRemoved, coverPicked, embeddedCover } = live
+  const releasedUnread =
+    !coverRemoved && (live.releasedUnread || (!!live.loadingMeta && !read.savedCover))
+  if (releasedUnread && artOverRelease(art, live, read.replaceLowRes))
+    return { coverPicked: undefined, releasedUnread: undefined }
   if (!coverRemoved && !(coverPicked && coverUrl !== embeddedCover)) return {}
-  return { coverUrl, coverPath, coverRemoved, coverPicked }
+  return {
+    coverUrl,
+    coverPath,
+    coverRemoved,
+    coverPicked,
+    releasedUnread: (releasedUnread && !read.known) || undefined,
+  }
 }
 
 // "Clear all" on a row whose file was still unread empties what the file turns out to hold,
