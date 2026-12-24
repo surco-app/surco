@@ -232,7 +232,11 @@ describe('useSmartTree', () => {
     client.setQueryData(['source-playlist', 'rekordbox', 'p1'], [])
     client.setQueryData(['source-playlist', 'traktor', 'p9'], [])
     changed()
-    expect(client.getQueryState(['source-playlist', 'rekordbox', 'p9'])?.isInvalidated).toBe(true)
+    await waitFor(() =>
+      expect(client.getQueryState(['source-playlist', 'rekordbox', 'p9'])?.isInvalidated).toBe(
+        true,
+      ),
+    )
     expect(client.getQueryState(['source-playlist', 'rekordbox', 'p1'])?.isInvalidated).toBe(false)
     expect(client.getQueryState(['source-playlist', 'traktor', 'p9'])?.isInvalidated).toBe(false)
   })
@@ -245,7 +249,26 @@ describe('useSmartTree', () => {
     await waitFor(() => expect(client.getQueryData(['smart-lists'])).toEqual([BASES]))
     client.setQueryData(['source-playlist', 'rekordbox', 'p9'], [])
     changed()
+    await waitFor(() => expect(api.smartLists.list).toHaveBeenCalledTimes(2))
+    await act(async () => {})
     expect(client.getQueryState(['source-playlist', 'rekordbox', 'p9'])?.isInvalidated).toBe(false)
+  })
+
+  // The DJ saves a list named like the playlist that is open: the sync takes that playlist for
+  // the list and fills it, and the lists read before the sync know of no link to it.
+  it('reads again the playlist a list took in the sync that is being told', async () => {
+    const { api, client, changed } = setUp()
+    await waitFor(() => expect(client.getQueryData(['smart-lists'])).toEqual([BASES]))
+    client.setQueryData(['source-playlist', 'rekordbox', 'p4'], [])
+    vi.mocked(api.smartLists.list).mockResolvedValue([
+      { ...BASES, links: { rekordbox: { playlistId: 'p4' } } },
+    ])
+    changed()
+    await waitFor(() =>
+      expect(client.getQueryState(['source-playlist', 'rekordbox', 'p4'])?.isInvalidated).toBe(
+        true,
+      ),
+    )
   })
 })
 

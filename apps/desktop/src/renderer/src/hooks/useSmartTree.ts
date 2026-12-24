@@ -94,19 +94,21 @@ export function useSmartTree(
   useEffect(
     () =>
       window.api.smartLists.onChanged(() => {
-        // Only the lists' own playlists, one of which may be open: a re-read of a playlist the
-        // DJ is reordering would send its rows back a step. What a list left in a program that
-        // is not synced is such a playlist too.
-        const lists = queryClient.getQueryData<SmartList[]>(SMART_LISTS_KEY) ?? []
-        const synced = syncedPrograms()
-        for (const program of synced) {
-          for (const playlistId of smartPlaylistIds(lists, program, synced))
-            void queryClient.invalidateQueries({
-              queryKey: ['source-playlist', program, playlistId],
-            })
-        }
-        void queryClient.invalidateQueries({ queryKey: SMART_LISTS_KEY })
         void queryClient.invalidateQueries({ queryKey: ['source-tree'] })
+        // The lists first: the playlist a list took in this very sync is in none read before it.
+        void queryClient.invalidateQueries({ queryKey: SMART_LISTS_KEY }).then(() => {
+          // Only the lists' own playlists, one of which may be open: a re-read of a playlist the
+          // DJ is reordering would send its rows back a step. What a list left in a program that
+          // is not synced is such a playlist too.
+          const lists = queryClient.getQueryData<SmartList[]>(SMART_LISTS_KEY) ?? []
+          const synced = syncedPrograms()
+          for (const program of synced) {
+            for (const playlistId of smartPlaylistIds(lists, program, synced))
+              void queryClient.invalidateQueries({
+                queryKey: ['source-playlist', program, playlistId],
+              })
+          }
+        })
       }),
     [queryClient, syncedPrograms],
   )
