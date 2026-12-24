@@ -47,6 +47,7 @@ export function cachedSpectrumOf(
     client.getQueryData<SpectrumResult>(spectrogramOptions(inputPath).queryKey) ??
       client.getQueryData<SpectrumVerdict>(spectrumVerdictKey(inputPath)),
     client.getQueryData<LoudnessResult | null>(analysisKey('loudness', inputPath)),
+    client.getQueryData<number>(['loudnessVerdict', inputPath]),
   )
 }
 
@@ -57,5 +58,10 @@ export function useCachedSpectrum(inputPath: string): SpectrumVerdict | undefine
     ...analysisOptions('loudness', inputPath, () => window.api.loudness(inputPath, 'low')),
     enabled: false,
   }).data
-  return withSignal(full ?? (verdict as SpectrumVerdict | undefined), loudness)
+  const lufs = useQuery({ queryKey: ['loudnessVerdict', inputPath], queryFn: skipToken }).data
+  return withSignal(
+    full ?? (verdict as SpectrumVerdict | undefined),
+    loudness,
+    lufs as number | undefined,
+  )
 }

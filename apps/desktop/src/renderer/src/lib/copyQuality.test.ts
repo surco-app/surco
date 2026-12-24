@@ -21,6 +21,9 @@ describe('copyQuality', () => {
     expect(copyQuality(at('/a.aiff', { cutoffHz: null }))).toBeNull()
     expect(copyQuality(undefined)).toBeNull()
     expect(copyQuality(at('/a.aiff', { cutoffHz: 22050, silent: true }))).toBeNull()
+    const blank = { cutoffHz: 22050, hasKnee: false, fineStepDb: 0 }
+    expect(copyQuality(at('/a.aiff', blank))).toBeNull()
+    expect(copyQuality(at('/a.aiff', { ...blank, silent: false }))).not.toBeNull()
   })
 
   it('reads the verdict the editor shows, on the container of the file', () => {

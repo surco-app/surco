@@ -1809,8 +1809,9 @@ export interface SpectrumResult {
   // Share of content samples whose lowest byte is non-zero, 0-100.
   bitsLowPct?: number
   damaged?: boolean
-  // The file has no signal at all, so nothing above is a verdict on it. No spectrum pass can
-  // tell; the renderer adds it from the measured loudness (withSignal) and it is never cached.
+  // Whether the file has no signal at all, so nothing above is a verdict on it. No spectrum pass
+  // can tell; the renderer adds it from the measured loudness (withSignal), only where the
+  // spectrum looks blank, and it is never cached. Absent on one of those, it is not known yet.
   silent?: boolean
 }
 

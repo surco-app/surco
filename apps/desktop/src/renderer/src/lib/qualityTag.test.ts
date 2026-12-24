@@ -56,6 +56,23 @@ describe('withCachedQualityTag', () => {
     expect(withCachedQualityTag(meta, track, client, undefined).quality).toBe('Doubtful')
   })
 
+  // Converting in the moment between the two reads wrote Good into a silent file.
+  it.each([
+    ['not measured yet', undefined],
+    ['that failed', null],
+  ])('writes no verdict on a blank spectrum with a loudness %s', (_, loudness) => {
+    const client = new QueryClient()
+    client.setQueryData(
+      ['spectrumVerdict', '/a.flac'],
+      analyzed({ cutoffHz: 22050, fineStepDb: 0 }),
+    )
+    if (loudness === null) client.setQueryData(['loudness', '/a.flac'], null)
+    const tag = () => withCachedQualityTag(meta, { inputPath: '/a.flac' }, client, ['quality'])
+    expect(tag().quality).toBe('Doubtful')
+    client.setQueryData(['loudnessVerdict', '/a.flac'], -10.2)
+    expect(tag().quality).toBe('Good')
+  })
+
   it('writes no verdict on a file the loudness found no signal in', () => {
     const client = new QueryClient()
     client.setQueryData(['spectrumVerdict', '/a.flac'], analyzed({ cutoffHz: 22050 }))

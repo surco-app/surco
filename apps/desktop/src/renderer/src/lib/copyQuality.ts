@@ -1,5 +1,5 @@
 import type { TrackItem } from '../types'
-import { gradedExt, isTranscode, qualityVerdict, type Verdict } from './quality'
+import { awaitsSignal, gradedExt, isTranscode, qualityVerdict, type Verdict } from './quality'
 
 export type CopyQuality = {
   verdict: Verdict
@@ -12,7 +12,8 @@ export type CopyQuality = {
 // Null when nothing was measured: the review says so instead of guessing.
 export function copyQuality(row: TrackItem | undefined): CopyQuality {
   const spectrum = row?.spectrum
-  if (!row || !spectrum || spectrum.cutoffHz === null || spectrum.silent) return null
+  if (!row || !spectrum || spectrum.cutoffHz === null) return null
+  if (spectrum.silent || awaitsSignal(spectrum)) return null
   const ext = gradedExt(row.inputPath, spectrum.codec)
   return {
     verdict: qualityVerdict(

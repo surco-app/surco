@@ -1,6 +1,7 @@
 import { isCancelledError, useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { analysisOptions } from '../lib/analysisQueries'
+import { needsAnalysis } from '../lib/triage'
 import type { TrackItem } from '../types'
 import { spectrogramOptions } from './useSpectrogram'
 import { useSweepGate } from './useSweepGate'
@@ -159,7 +160,7 @@ export function useQualityAnalysis({ targetsRef, onErrors, onMeasured }: Params)
   const sweepTargets = useCallback(
     (background: boolean): TrackItem[] =>
       sweepCandidates(background).filter(
-        (t) => (!t.spectrum || pendingRef.current.has(t.id)) && !measuredRef.current.has(t.id),
+        (t) => (needsAnalysis(t) || pendingRef.current.has(t.id)) && !measuredRef.current.has(t.id),
       ),
     [sweepCandidates],
   )

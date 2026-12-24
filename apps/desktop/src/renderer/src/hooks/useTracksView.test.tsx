@@ -387,6 +387,26 @@ describe('useTracksView', () => {
     expect(result.current.tracksView[0]).not.toHaveProperty('loudness')
   })
 
+  it('holds the verdict of a blank spectrum until a loudness says there is music', async () => {
+    const client = new QueryClient()
+    const blank = { cutoffHz: 22050, sampleRateHz: 44100, processed: false, hasKnee: false }
+    const landed = async (key: string, data: unknown) => {
+      await act(async () => {
+        client.setQueryData([key, '/music/a.wav'], data)
+        await new Promise((r) => setTimeout(r, LIST_REFRESH_MS + 50))
+      })
+    }
+    client.setQueryData(['spectrumVerdict', '/music/a.wav'], { ...blank, fineStepDb: 0 })
+    const { result } = setup([track('a')], client)
+    const quality = () => trackQuality(result.current.tracksView[0])
+    expect(quality()).toBe('unanalyzed')
+    await landed('loudness', null)
+    expect(quality()).toBe('unanalyzed')
+    // A reopened session has only the number, which is enough above the gate.
+    await landed('loudnessVerdict', -10.3)
+    expect(quality()).toBe('good')
+  })
+
   it('tells the row of a track the loudness found no signal in, and keeps its view stable', async () => {
     const client = new QueryClient()
     const verdict = { cutoffHz: 22050, sampleRateHz: 44100, processed: false, hasKnee: false }

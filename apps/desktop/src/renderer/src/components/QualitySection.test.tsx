@@ -1512,7 +1512,11 @@ describe('a track with no signal', () => {
     noiseFloorDb: null,
   }
 
-  function mount(loudness: () => Promise<unknown>, showLoudness = true, spectrum = BLANK) {
+  function mount(
+    loudness: () => Promise<unknown>,
+    showLoudness = true,
+    spectrum: Omit<typeof BLANK, 'fineStepDb'> & { fineStepDb?: number } = BLANK,
+  ) {
     const exportQualityReport = vi.fn().mockResolvedValue('/tmp/r.png')
     ;(window as unknown as { api: unknown }).api = {
       spectrogram: vi.fn().mockResolvedValue(spectrum),
@@ -1571,6 +1575,40 @@ describe('a track with no signal', () => {
     expect(screen.queryByTestId('quality-badge')).not.toBeInTheDocument()
     expect(screen.queryByTestId('quality-evidence')).not.toBeInTheDocument()
     expect(screen.getByTestId('quality-spectrum')).not.toHaveTextContent('22 kHz')
+  })
+
+  it.each([
+    ['resolves empty', async () => null],
+    ['fails', () => Promise.reject(new Error('EIO'))],
+  ])('gives no verdict on a blank spectrum when the loudness %s', async (_, loudness) => {
+    mount(loudness, false)
+    expect(await screen.findByTestId('quality-no-cutoff', {}, { timeout: 5000 })).toHaveTextContent(
+      'no quality verdict',
+    )
+    expect(screen.queryByTestId('quality-badge')).not.toBeInTheDocument()
+    expect(screen.getByTestId('quality-save-report')).toBeDisabled()
+  })
+
+  // An analysis from before the steepest step was kept. Its picture is still there, and one
+  // of nothing weighs 411 bytes against the hundreds of KB of music.
+  describe('analyzed by an older version', () => {
+    const old = (bytes: number) => ({
+      ...BLANK,
+      fineStepDb: undefined,
+      image: `data:image/png;base64,${'A'.repeat(bytes)}`,
+    })
+
+    it('is told by its empty picture, with the volume figures hidden too', async () => {
+      mount(async () => NOTHING, false, old(548))
+      expect(await screen.findByTestId('quality-badge')).toHaveTextContent('No audio')
+    })
+
+    it('is not measured again when the picture has something in it', async () => {
+      const loudness = vi.fn(async () => NOTHING)
+      mount(loudness, false, old(17_000))
+      expect(await screen.findByTestId('quality-badge')).toHaveTextContent('Good quality')
+      expect(loudness).not.toHaveBeenCalled()
+    })
   })
 
   it('keeps the verdict of a very quiet track', async () => {

@@ -437,6 +437,7 @@ import {
   holdOrder,
   initialSortDir,
   matchesFilter,
+  needsAnalysis,
   outsideFilter,
   qualityCounts,
   searchMatcher,
@@ -6978,7 +6979,7 @@ export default function App(): React.JSX.Element {
   // unanalysed tracks and the button re-enables. O(N), memoised over the visible set.
   const allAnalyzed = useMemo(
     () =>
-      visibleTracks.every((t) => Boolean(t.spectrum)) &&
+      !visibleTracks.some(needsAnalysis) &&
       gridChecks.done >= gridEntries.length &&
       libraryCopyVerdicts.done >= libraryCopyVerdicts.total,
     [

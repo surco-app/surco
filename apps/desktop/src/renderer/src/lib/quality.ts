@@ -111,26 +111,47 @@ export function hasNoSignal(
   return !!loudness && !Number.isFinite(loudness.truePeakDb ?? -Infinity)
 }
 
+// A picture with nothing in it is 411 bytes of PNG; one second of a lone tone already takes
+// 2 KB, and music takes hundreds.
+const EMPTY_PICTURE_CHARS = 1000
+
 // Empty bands are all alike, so silence reads as highs that reach the top. So does a track the
-// probed stretches fell between the music of, which is why only the loudness settles it.
-export function mayBeSilent(spectrum: SpectrumVerdict): boolean {
-  return spectrum.fineStepDb === 0 && !spectrum.hasKnee && !spectrum.processed
+// probed stretches fell between the music of, which is why only the loudness settles it. An
+// analysis from before the steepest step was kept is told by its picture, where it has one.
+function looksBlank(spectrum: SpectrumVerdict & { image?: string }): boolean {
+  if (spectrum.hasKnee || spectrum.processed) return false
+  const { fineStepDb, image, cutoffHz, sampleRateHz } = spectrum
+  if (fineStepDb !== undefined) return fineStepDb === 0
+  const top = Math.min(sampleRateHz / 2, PROBED_CEILING_HZ)
+  return !!image && image.length < EMPTY_PICTURE_CHARS && cutoffHz !== null && cutoffHz >= top
 }
 
-const silentTwins = new WeakMap<SpectrumVerdict, SpectrumVerdict>()
+// Whether the spectrum may be of nothing at all and no loudness has settled it, so there is no
+// verdict yet.
+export function awaitsSignal(spectrum: SpectrumVerdict): boolean {
+  return spectrum.silent === undefined && looksBlank(spectrum)
+}
 
-// The spectrum with what the loudness knows of it. The same object every time, since the list
-// compares verdicts by identity.
+const settled = new WeakMap<SpectrumVerdict, Map<boolean, SpectrumVerdict>>()
+
+// The spectrum with what the loudness knows of it, from its whole measurement or, in a reopened
+// session, from the integrated number alone, which only says there is music when it is above
+// the gate. One that never looked blank comes back untouched. The same object every time,
+// since the list compares verdicts by identity.
 export function withSignal<T extends SpectrumVerdict>(
   spectrum: T | undefined,
   loudness: LoudnessResult | null | undefined,
+  lufs?: number,
 ): T | undefined {
-  if (!spectrum || !hasNoSignal(loudness)) return spectrum
-  const known = silentTwins.get(spectrum) as T | undefined
-  if (known) return known
-  const twin = { ...spectrum, silent: true }
-  silentTwins.set(spectrum, twin)
-  return twin
+  if (!spectrum) return spectrum
+  const silent = hasNoSignal(loudness)
+  if (!silent && !awaitsSignal(spectrum)) return spectrum
+  if (!silent && !loudness && !(lufs !== undefined && lufs > GATED_LUFS)) return spectrum
+  const twins = settled.get(spectrum) ?? new Map<boolean, SpectrumVerdict>()
+  settled.set(spectrum, twins)
+  const twin = twins.get(silent) ?? { ...spectrum, silent }
+  twins.set(silent, twin)
+  return twin as T
 }
 
 // A sample rate as its nominal name, "44,1 kHz" or "96 kHz", rather than a measured

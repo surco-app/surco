@@ -11,6 +11,7 @@ import { useSpectrogram } from '../hooks/useSpectrogram'
 import { useTrackLoudness } from '../hooks/useTrackLoudness'
 import { cleanIpcError, errorKeyOf } from '../lib/ipcError'
 import {
+  awaitsSignal,
   cutoffLabel,
   formatKHz,
   formatSampleRate,
@@ -19,7 +20,6 @@ import {
   hasNoSignal,
   isLossyContainer,
   isTranscode,
-  mayBeSilent,
   qualityVerdict,
   type Verdict,
 } from '../lib/quality'
@@ -159,17 +159,19 @@ export function QualitySection({
       ? errorKeyOf(cleanIpcError(spectrumQuery.error.message))
       : null
   // A spectrum that may be of nothing at all needs the loudness to say so, shown or not.
-  const blank = !!measured && mayBeSilent(measured)
+  const blank = !!measured && awaitsSignal(measured)
   const wantsLoudness = open && (showLoudness || (showSpectrum && blank))
   useDiskCacheSeed('loudness', item.inputPath, wantsLoudness)
   const loudnessQuery = useTrackLoudness(item.inputPath, wantsLoudness)
   const loudness = loudnessQuery.data
   const silent = hasNoSignal(loudness)
   // Until that answer lands there is no verdict, so "Good quality" is never said and taken back.
+  // One that failed leaves the spectrum as unreadable as a failed cutoff.
   const undecided = blank && loudness === undefined && !loudnessQuery.isError
+  const unread = blank && !loudness
   // Every band of an empty file is alike, so none of its readings are kept, only its picture.
   const spectrum: SpectrumResult | undefined =
-    measured && (silent || undecided)
+    measured && (silent || unread)
       ? {
           image: measured.image,
           imageTopHz: measured.imageTopHz,

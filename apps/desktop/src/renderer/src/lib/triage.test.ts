@@ -23,6 +23,7 @@ import {
   matchesFilter,
   matchesSearch,
   NO_FACTS,
+  needsAnalysis,
   outsideFilter,
   qualityCounts,
   searchMatcher,
@@ -70,6 +71,25 @@ describe('trackQuality', () => {
       suspect: 0,
       unanalyzed: 0,
     })
+  })
+
+  // Said good while only the spectrum was read, the verdict was taken back a moment later.
+  it('waits for the loudness on a blank spectrum, and only on one', () => {
+    const blank = { cutoffHz: 22050, hasKnee: false, fineStepDb: 0 }
+    expect(trackQuality(withSpectrum(blank))).toBe('unanalyzed')
+    expect(by([withSpectrum(blank)], { quality: 'good' })).toEqual([])
+    expect(needsAnalysis(withSpectrum(blank))).toBe(true)
+    const heard = withSpectrum({ ...blank, silent: false })
+    expect(trackQuality(heard)).toBe('good')
+    expect(needsAnalysis(heard)).toBe(false)
+    for (const spectrum of [
+      { ...blank, fineStepDb: 0.15 },
+      { ...blank, fineStepDb: undefined },
+      { cutoffHz: null },
+    ])
+      expect(needsAnalysis(withSpectrum(spectrum))).toBe(false)
+    expect(trackQuality(withSpectrum({ ...blank, fineStepDb: 0.15 }))).toBe('good')
+    expect(needsAnalysis(withSpectrum())).toBe(true)
   })
 
   it('stays unanalyzed when the cutoff analysis was inconclusive', () => {

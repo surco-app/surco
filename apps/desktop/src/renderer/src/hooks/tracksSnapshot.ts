@@ -51,16 +51,17 @@ function readSlot(inputPath: string, at: (key: readonly unknown[]) => Query | un
     | SpectrumVerdict
     | undefined
   const loudness = at(['loudness', inputPath])?.state.data as LoudnessResult | null | undefined
+  const lufs =
+    (at(['loudnessVerdict', inputPath])?.state.data as number | undefined) ??
+    loudness?.integratedLufs
   return {
     spectrum: {
-      data: withSignal(data, loudness),
+      data: withSignal(data, loudness, lufs),
       fetching: q?.state.fetchStatus === 'fetching',
     },
     wave: at(waveVerdictKey(inputPath))?.state.data as WaveVerdict | undefined,
     scan: at(scanVerdictKey(inputPath))?.state.data as ScanVerdict | undefined,
-    lufs:
-      (at(['loudnessVerdict', inputPath])?.state.data as number | undefined) ??
-      loudness?.integratedLufs,
+    lufs,
   }
 }
 

@@ -14,12 +14,19 @@ import type { RowFit } from '../hooks/useFitScores'
 import type { TrackItem } from '../types'
 import type { CopyVerdict } from './bestCopy'
 import { foldText } from './normalizeText'
-import { gradedExt, isLowResCover, isTranscode, qualityVerdict, type Verdict } from './quality'
+import {
+  awaitsSignal,
+  gradedExt,
+  isLowResCover,
+  isTranscode,
+  qualityVerdict,
+  type Verdict,
+} from './quality'
 
 // The per-track quality verdict surfaced as a row badge, so a whole dropped folder
 // can be triaged at a glance instead of opening each track. 'unanalyzed' covers both
-// "spectrum not measured yet" and "cutoff pass was inconclusive" — neither has a
-// verdict to show, and both leave the row blank. 'transcoded' is a fake-lossless: a
+// "spectrum not measured yet" and "cutoff pass was inconclusive", and a blank spectrum whose
+// loudness is not known — none has a verdict to show, and all leave the row blank. 'transcoded' is a fake-lossless: a
 // lossy cut hidden in a lossless container — the editor's headline verdict, promoted
 // to the row so the deception is spottable without opening the track.
 // 'silent' is a file with no signal, which has nothing to judge and sits in no quality filter.
@@ -30,12 +37,19 @@ export function trackQuality(track: Pick<TrackItem, 'inputPath' | 'spectrum'>): 
   if (s?.damaged) return 'damaged'
   if (!s || s.cutoffHz === null) return 'unanalyzed'
   if (s.silent) return 'silent'
+  if (awaitsSignal(s)) return 'unanalyzed'
   // Transcode outranks the plain 'bad' grade the same way it does in the editor: a codec
   // knee in a .flac/.wav/.aiff means the file lies about its format, which is the headline.
   // Needs the extension, so it reads inputPath — the spectrum alone can't tell the container.
   const ext = gradedExt(track.inputPath ?? '', s.codec)
   if (isTranscode(ext, s.cutoffHz, s.hasKnee, s.processed)) return 'transcoded'
   return qualityVerdict(s.cutoffHz, s.sampleRateHz, s.processed, s.hasKnee, ext)
+}
+
+// Whether a sweep still has something to read before this track can have a verdict: its
+// spectrum, or the loudness that tells whether a blank one is of silence.
+export function needsAnalysis(track: Pick<TrackItem, 'spectrum'>): boolean {
+  return !track.spectrum || awaitsSignal(track.spectrum)
 }
 
 // The tracks a "analyze quality" sweep should measure: those with no spectrum yet that
