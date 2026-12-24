@@ -100,7 +100,7 @@
       "destinationReplace": "La sessione sostituirà «{{name}}».",
       "loadFailed": "Non è stato possibile leggere {{names}}, resta fuori",
       "empty": "Le playlist scelte non hanno nessun brano con cui creare una sessione",
-      "refused": "Non è stato possibile scrivere la sessione. Leggi l'avviso e riprova"
+      "refused": "Non è stato possibile scrivere la sessione."
     },
     "band": {
       "title": "Sessione automatica",
@@ -1767,12 +1767,13 @@
       "medium": "Abbassa il fruscio in modo netto. Per la maggior parte dei dischi usati.",
       "strong": "Lo abbassa al massimo. Per dischi molto consumati."
     },
+    "helpEntry": "{{name}}. {{text}}",
     "estimatePill": "~{{count}} clic",
     "estimateNonePill": "Nessun clic",
     "finding": {
       "none": "Nessun clic trovato.",
-      "together_one": "Un clic intorno a {{time}}.",
-      "together_other": "Circa {{count}} clic, tutti intorno a {{time}}.",
+      "single": "Un clic intorno a {{time}}.",
+      "together": "Circa {{count}} clic, tutti intorno a {{time}}.",
       "spread": "Circa {{count}} clic sparsi nel brano.",
       "hear_one": "Ascolta il clic",
       "hear_other": "Ascolta i clic"
@@ -1782,6 +1783,7 @@
     "unscanned": "Analizzati i primi {{minutes}} minuti. I clic successivi non vengono segnati.",
     "preview": "Ascolta il risultato",
     "previewHint": "Genera questo brano con la riparazione applicata, così puoi confrontarlo con l'originale mentre suona. Il brano intero, così puoi controllare la riparazione su ogni clic.",
+    "loadFailed": "Non è stato possibile caricare l'audio.",
     "previewFailed": "Non è stato possibile generare l'anteprima.",
     "rendering": "{{percent}} %",
     "cancel": "Annulla la generazione",

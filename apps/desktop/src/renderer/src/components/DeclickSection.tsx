@@ -1,6 +1,6 @@
 import { Loader2, Pause, Play, X } from 'lucide-react'
 import type React from 'react'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { declickFilter } from '../../../shared/declick'
 import { losesTraktorCues } from '../../../shared/outputFormats'
@@ -21,6 +21,7 @@ import { SectionBody } from './SectionBody'
 import { SectionHeader } from './SectionHeader'
 import { SectionPill } from './SectionPill'
 import { Tooltip } from './Tooltip'
+import { returnFocusTo } from './useFocusTrap'
 import { Strip, useWaveColors, ZOOM_MAX, zoomLabel } from './WaveformCompare'
 import { WaveOverview } from './WaveOverview'
 import { ZoomStepper } from './ZoomStepper'
@@ -153,11 +154,18 @@ export function DeclickSection({
   playingRef.current = ab.playing
 
   useEffect(() => {
+    if (ab.failed) playOnLoadRef.current = false
     if (!ab.ready || !playOnLoadRef.current) return
     playOnLoadRef.current = false
-    // A render outlasts the moment it was asked for: a section folded meanwhile stays silent.
-    if (open) ab.play()
-  }, [ab.ready, ab.play, open])
+    // A render outlasts the moment it was asked for: a section folded meanwhile, or a wave
+    // gone with a wider selection, stays silent.
+    if (solo) ab.play()
+  }, [ab.ready, ab.failed, ab.play, solo])
+
+  // A wider selection takes the pause off the screen and gives Space to the mini-player.
+  useEffect(() => {
+    if (isMulti) ab.pause()
+  }, [isMulti, ab.pause])
 
   useEffect(() => window.api.onDeclickPreviewProgress(setProgress), [])
 
@@ -211,6 +219,18 @@ export function DeclickSection({
     setProgress(0)
   }, [])
 
+  // The switch leaves the row when a render starts and cancel when it ends. The focus one of
+  // them had goes to play, which never leaves; React sends no blur for a removed element, so
+  // the last one focused is still the one here.
+  const playRef = useRef<HTMLButtonElement>(null)
+  const rowFocusRef = useRef<Element | null>(null)
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `rendering` is what swaps the row's controls.
+  useLayoutEffect(() => {
+    if (!rowFocusRef.current || rowFocusRef.current.isConnected) return
+    rowFocusRef.current = null
+    returnFocusTo(playRef.current)
+  }, [rendering])
+
   const marks = useMemo(
     () => clickMarks(clicks?.marks ?? [], durationSec, view),
     [clicks, durationSec, view],
@@ -248,7 +268,7 @@ export function DeclickSection({
   //
   // Nothing to repair is no exception: there is still a wave and a cursor on it, so the
   // key plays the original from there. Only a selection, which shows no wave, leaves it to the
-  // mini-player.
+  // mini-player, whatever the mode.
   const playPause = (): void => {
     if (loaded) {
       if (ab.playing) ab.pause()
@@ -264,9 +284,9 @@ export function DeclickSection({
   const spaceRef = useRef<() => void>(() => {})
   spaceRef.current = playPause
   useEffect(() => {
-    if (!open || (!repairs && isMulti)) return
+    if (!solo) return
     return claimKeys({ play: () => spaceRef.current() })
-  }, [open, repairs, isMulti])
+  }, [solo])
 
   // The overlay lives INSIDE the zoomed strip, so its own width is already the zoomed
   // width of the whole track — the ratio across it is the fraction of the track, at any
@@ -334,7 +354,10 @@ export function DeclickSection({
   const findingText = !finding
     ? undefined
     : finding.kind === 'together'
-      ? tr('declick.finding.together', { count, time: formatTime(finding.atSec) })
+      ? tr(count === 1 ? 'declick.finding.single' : 'declick.finding.together', {
+          count,
+          time: formatTime(finding.atSec),
+        })
       : tr(`declick.finding.${finding.kind}`, { count })
   // The clicks are in the original, so that is the version heard, rendered preview or not.
   const hear = (): void => {
@@ -350,21 +373,19 @@ export function DeclickSection({
   const playLabel = tr(
     willRender ? 'declick.preview' : ab.playing ? 'declick.pause' : 'declick.play',
   )
-  const waiting = loaded && !ab.ready
+  const blocked = ab.loading || (rendering && !loaded)
 
+  const explain = (name: string, text: string): string =>
+    tr('declick.helpEntry', { name: tr(name), text: tr(text) })
   const help = [
-    `${tr('declick.clicksLabel')}.`,
-    tr('declick.modeHint.off'),
-    ...MODES.filter((m) => m !== 'off').flatMap((m) => [
-      `${tr(`declick.mode.${m}`)}.`,
-      tr(`declick.modeHint.${m}`),
-    ]),
-    `${tr('declick.noiseLabel')}.`,
-    tr('declick.noiseHint.off'),
-    ...NOISE_MODES.filter((m) => m !== 'off').flatMap((m) => [
-      `${tr(`declick.noiseMode.${m}`)}.`,
-      tr(`declick.noiseHint.${m}`),
-    ]),
+    explain('declick.clicksLabel', 'declick.modeHint.off'),
+    ...MODES.filter((m) => m !== 'off').map((m) =>
+      explain(`declick.mode.${m}`, `declick.modeHint.${m}`),
+    ),
+    explain('declick.noiseLabel', 'declick.noiseHint.off'),
+    ...NOISE_MODES.filter((m) => m !== 'off').map((m) =>
+      explain(`declick.noiseMode.${m}`, `declick.noiseHint.${m}`),
+    ),
   ].join(' ')
 
   return (
@@ -381,6 +402,7 @@ export function DeclickSection({
         sectionId="declick"
         maximizable
         help={help}
+        helpDescription={tr('declick.hint')}
         summary={mixed ? tr('declick.row.mixed') : rowSentence}
         summaryTestId="declick-row-sentence"
         summaryMuted={mixed || !repairs}
@@ -545,15 +567,27 @@ export function DeclickSection({
                       // wraps): a dusty side carries dozens of marks, and a fat hit box
                       // would carpet the wave — every attempt to place the cursor would
                       // land on a mark instead, making the track unscrubbable.
-                      className="pointer-events-auto absolute inset-y-0 w-[3px] -translate-x-1/2 cursor-pointer"
+                      // As notches, only they take the pointer: the wave between them looks
+                      // bare, and there a press places the cursor.
+                      className={`absolute inset-y-0 w-[3px] -translate-x-1/2 ${
+                        value.mode === 'off'
+                          ? 'pointer-events-auto cursor-pointer'
+                          : 'pointer-events-none'
+                      }`}
                       style={{ left: `${m.pct}%` }}
                     >
                       {value.mode === 'off' ? (
                         <span className="pointer-events-none absolute inset-y-0 left-1/2 w-px -translate-x-1/2 bg-warn" />
                       ) : (
                         <>
-                          <span className="pointer-events-none absolute top-0 left-1/2 h-2 w-0.5 -translate-x-1/2 bg-good" />
-                          <span className="pointer-events-none absolute bottom-0 left-1/2 h-2 w-0.5 -translate-x-1/2 bg-good" />
+                          <span
+                            data-testid="declick-notch"
+                            className="pointer-events-auto absolute top-0 left-1/2 h-2 w-0.5 -translate-x-1/2 cursor-pointer bg-good"
+                          />
+                          <span
+                            data-testid="declick-notch"
+                            className="pointer-events-auto absolute bottom-0 left-1/2 h-2 w-0.5 -translate-x-1/2 cursor-pointer bg-good"
+                          />
                         </>
                       )}
                     </button>
@@ -570,9 +604,10 @@ export function DeclickSection({
                   />
                 )}
               </Strip>
-              {/* Its room is kept unzoomed: the zoom buttons sit under it, and the first press
-                  would move them away from the pointer. */}
-              <div data-testid="declick-overview-slot" className="min-h-6.5">
+              {/* The height of the overview with its margin, zoomed or not: the zoom buttons sit
+                  under it, and the first press would move them away from the pointer. flow-root
+                  keeps that margin inside. */}
+              <div data-testid="declick-overview-slot" className="flow-root h-6.5">
                 {zoom > 1 && wave && (
                   <WaveOverview
                     wave={wave}
@@ -587,7 +622,37 @@ export function DeclickSection({
               </div>
               {/* One height in every state, so nothing under it moves while a render runs,
                   lands or fails. */}
-              <div data-testid="declick-listen" className="mt-1.5 flex h-7 items-center gap-2">
+              {/* biome-ignore lint/a11y/noStaticElementInteractions: only follows which of its controls has the focus */}
+              <div
+                data-testid="declick-listen"
+                className="mt-1.5 flex h-7 items-center gap-1"
+                onFocus={(e) => {
+                  rowFocusRef.current = e.target
+                }}
+                onBlur={() => {
+                  rowFocusRef.current = null
+                }}
+              >
+                {/* In place through a render too, since the original may be sounding. Off with
+                    aria-disabled: a native disabled would drop the focus the press left on it. */}
+                <button
+                  ref={playRef}
+                  type="button"
+                  data-testid={willRender ? 'declick-render' : 'declick-play'}
+                  aria-disabled={blocked || undefined}
+                  onClick={blocked ? undefined : playPause}
+                  aria-label={playLabel}
+                  className="press flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-fg-muted transition-colors hover:bg-[var(--color-hover)] hover:text-fg aria-disabled:opacity-40"
+                >
+                  {ab.loading ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                  ) : ab.playing ? (
+                    <Pause className="h-3.5 w-3.5" aria-hidden="true" />
+                  ) : (
+                    <Play className="h-3.5 w-3.5" aria-hidden="true" />
+                  )}
+                  <Tooltip label={willRender ? tr('declick.previewHint') : playLabel} />
+                </button>
                 {rendering ? (
                   <div
                     data-testid="declick-rendering"
@@ -616,25 +681,6 @@ export function DeclickSection({
                   </div>
                 ) : (
                   <div className="flex min-w-0 flex-1 items-center gap-1">
-                    {/* aria-disabled while the audio loads: a native disabled would drop the
-                        focus that is on it from the press that asked for it. */}
-                    <button
-                      type="button"
-                      data-testid={willRender ? 'declick-render' : 'declick-play'}
-                      aria-disabled={waiting || undefined}
-                      onClick={waiting ? undefined : playPause}
-                      aria-label={playLabel}
-                      className="press flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-fg-muted transition-colors hover:bg-[var(--color-hover)] hover:text-fg aria-disabled:opacity-40"
-                    >
-                      {waiting ? (
-                        <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
-                      ) : ab.playing ? (
-                        <Pause className="h-3.5 w-3.5" aria-hidden="true" />
-                      ) : (
-                        <Play className="h-3.5 w-3.5" aria-hidden="true" />
-                      )}
-                      <Tooltip label={willRender ? tr('declick.previewHint') : playLabel} />
-                    </button>
                     {(count ?? 0) > 0 ? (
                       <button
                         type="button"
@@ -736,12 +782,21 @@ export function DeclickSection({
             </p>
           )}
           {!isMulti && (
-            <Notice text={tr('declick.previewFailed')} testid="declick-failed" shown={failed} />
+            <Notice
+              texts={[
+                { testid: 'declick-load-failed', text: tr('declick.loadFailed') },
+                { testid: 'declick-failed', text: tr('declick.previewFailed') },
+              ]}
+              shown={ab.failed ? 'declick-load-failed' : failed ? 'declick-failed' : null}
+            />
           )}
           {/* A selection has no wave to hold still, so there the warning takes room only
               when it applies. */}
           {losesTraktorCues(format) && (!isMulti || repairs) && (
-            <Notice text={tr('declick.cueWarning')} testid="declick-cue-warning" shown={repairs} />
+            <Notice
+              texts={[{ testid: 'declick-cue-warning', text: tr('declick.cueWarning') }]}
+              shown={repairs ? 'declick-cue-warning' : null}
+            />
           )}
         </div>
       </SectionBody>
@@ -749,29 +804,31 @@ export function DeclickSection({
   )
 }
 
-// A notice a pick or a render brings. Its room is there before it: the section may close a
-// scrolling editor, where getting shorter would clamp the scroll and move the wave.
+// The line where one of `texts` may show. Its room is there before any does: the section may
+// close a scrolling editor, where getting shorter would clamp the scroll and move the wave.
 function Notice({
-  text,
-  testid,
+  texts,
   shown,
 }: {
-  text: string
-  testid: string
-  shown: boolean
+  texts: { testid: string; text: string }[]
+  shown: string | null
 }): React.JSX.Element {
+  const notice = texts.find((t) => t.testid === shown)
   return (
     <div className="mt-2 grid text-xs text-warn">
-      <span
-        data-testid="declick-notice-sizer"
-        aria-hidden="true"
-        className="invisible col-start-1 row-start-1"
-      >
-        {text}
-      </span>
-      {shown && (
-        <p data-testid={testid} className="col-start-1 row-start-1">
-          {text}
+      {texts.map((t) => (
+        <span
+          key={t.testid}
+          data-testid="declick-notice-sizer"
+          aria-hidden="true"
+          className="invisible col-start-1 row-start-1"
+        >
+          {t.text}
+        </span>
+      ))}
+      {notice && (
+        <p data-testid={notice.testid} className="col-start-1 row-start-1">
+          {notice.text}
         </p>
       )}
     </div>

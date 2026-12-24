@@ -100,7 +100,7 @@
       "destinationReplace": "A sessão substituirá “{{name}}”.",
       "loadFailed": "{{names}} não pôde ser lido e fica de fora",
       "empty": "As playlists escolhidas não têm nenhuma faixa para montar uma sessão",
-      "refused": "Não foi possível gravar a sessão. Veja o aviso e tente de novo"
+      "refused": "Não foi possível gravar a sessão."
     },
     "band": {
       "title": "Sessão automática",
@@ -1767,12 +1767,13 @@
       "medium": "Baixa o chiado com clareza. Para a maioria dos discos usados.",
       "strong": "Baixa ao máximo. Para discos muito gastos."
     },
+    "helpEntry": "{{name}}. {{text}}",
     "estimatePill": "~{{count}} cliques",
     "estimateNonePill": "Sem cliques",
     "finding": {
       "none": "Nenhum clique encontrado.",
-      "together_one": "Um clique perto de {{time}}.",
-      "together_other": "Cerca de {{count}} cliques, todos perto de {{time}}.",
+      "single": "Um clique perto de {{time}}.",
+      "together": "Cerca de {{count}} cliques, todos perto de {{time}}.",
       "spread": "Cerca de {{count}} cliques espalhados pela faixa.",
       "hear_one": "Ouvir o clique",
       "hear_other": "Ouvir os cliques"
@@ -1782,6 +1783,7 @@
     "unscanned": "Analisados os primeiros {{minutes}} minutos; cliques posteriores não são marcados.",
     "preview": "Ouvir o resultado",
     "previewHint": "Renderiza esta faixa com o reparo aplicado, para você comparar com o original enquanto toca. A faixa inteira, para conferir o reparo em cada clique.",
+    "loadFailed": "Não foi possível carregar o áudio.",
     "previewFailed": "Não foi possível renderizar a prévia.",
     "rendering": "{{percent}}%",
     "cancel": "Cancelar a renderização",

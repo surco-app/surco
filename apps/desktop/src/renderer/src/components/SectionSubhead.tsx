@@ -1,7 +1,7 @@
 import type React from 'react'
 
 // The one typography for a caption that opens a group WITHIN a section — Properties'
-// "Audio"/"File", Loudness' "Loudness", Metadata's "Identity", Declick/Trim's wave labels.
+// "Audio"/"File", Loudness' "Loudness", Metadata's "Identity", Trim's wave labels, Declick's ladders.
 // Sentence case like the captions in macOS panels: tracked capitals read as a web page.
 // Exported as a class string (not only a component) because a couple of sites need the
 // heading on a different element — Metadata's group caption is a semantic <h3> — and both

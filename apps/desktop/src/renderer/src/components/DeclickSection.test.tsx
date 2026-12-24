@@ -49,6 +49,7 @@ class FakeAudio {
   onloadedmetadata: (() => void) | null = null
   ontimeupdate: (() => void) | null = null
   onended: (() => void) | null = null
+  onerror: (() => void) | null = null
   load = vi.fn<() => void>()
   removeAttribute = vi.fn<(name: string) => void>()
   // Bound per instance so `paused` tracks this element, and resolving like the real
@@ -279,11 +280,21 @@ describe('DeclickSection', () => {
     render(section({ value: { mode: 'strong', noise: 'soft' } }))
     expect(screen.queryByTestId('declick-mode-hint')).not.toBeInTheDocument()
     expect(screen.queryByTestId('declick-noise-hint')).not.toBeInTheDocument()
-    const help = screen.getByTestId('section-help')
+    fireEvent.focusIn(screen.getByTestId('section-help'))
+    const help = screen.getByRole('tooltip')
     for (const step of ['off', 'soft', 'standard', 'strong'])
       expect(help).toHaveTextContent(i18n.t(`declick.modeHint.${step}`))
     for (const step of ['off', 'soft', 'medium', 'strong'])
       expect(help).toHaveTextContent(i18n.t(`declick.noiseHint.${step}`))
+  })
+
+  // The header is on the way to everything in the section: read out in full, the eight steps
+  // would be heard on every pass of the focus.
+  it('describes the header with one sentence', () => {
+    render(section())
+    expect(
+      screen.getByRole('button', { name: i18n.t('declick.title') }),
+    ).toHaveAccessibleDescription(i18n.t('declick.hint'))
   })
 
   it('marks clicks already found on disk before its live probe answers', async () => {
@@ -1053,6 +1064,14 @@ describe('DeclickSection finding', () => {
     )
   })
 
+  // Japanese has one plural form, so a plural key alone would say "about 1".
+  it('counts a single click without rounding it, in any language', () => {
+    for (const lng of ['ca', 'de', 'en', 'es', 'fr', 'it', 'ja', 'pt-BR'])
+      expect(i18n.t('declick.finding.single', { lng, time: '4:20' }), lng).not.toMatch(
+        /about|unos|uns|rund|environ|circa|cerca de 1|約/i,
+      )
+  })
+
   it('says a single click is one', async () => {
     answerClicks([42])
     render(section())
@@ -1085,7 +1104,7 @@ describe('DeclickSection finding', () => {
   // Measured over 10,808 tracks: neither the count nor the spread tells dust from music.
   it('never says what the clicks are nor suggests repairing them, in any language', async () => {
     for (const lng of ['ca', 'de', 'en', 'es', 'fr', 'it', 'ja', 'pt-BR']) {
-      const said = ['none', 'together', 'spread', 'hear']
+      const said = ['none', 'single', 'together', 'spread', 'hear']
         .map((k) => i18n.t(`declick.finding.${k}`, { lng, count: 9, time: '4:20' }))
         .join(' ')
       expect(said, lng).not.toMatch(
@@ -1153,7 +1172,9 @@ describe('DeclickSection layout', () => {
       expect(follows(last, await screen.findByTestId(id))).toBe(true)
   })
 
-  it('keeps the listening row and its height through idle, render, preview and failure', async () => {
+  // What holds the wave and everything under it still: the same four blocks in every state,
+  // two of them with one exact height that their content lives inside of.
+  it('keeps the same blocks through idle, render, failure, preview and zoom', async () => {
     let answer: (out: { path: string } | null) => void = () => {}
     ;(window.api.declickPreview as ReturnType<typeof vi.fn>).mockImplementation(
       () =>
@@ -1162,27 +1183,37 @@ describe('DeclickSection layout', () => {
         }),
     )
     const { rerender } = render(section())
-    const height = (): string | undefined =>
-      [...screen.getByTestId('declick-listen').classList].find((c) => /^h-/.test(c))
-    const fixed = height()
-    expect(fixed).toBeDefined()
-    expect(screen.getByTestId('declick-play')).toBeInTheDocument()
-    rerender(section({ value: { mode: 'standard', noise: 'off' } }))
-    expect(height()).toBe(fixed)
-    await act(async () => fireEvent.click(screen.getByTestId('declick-render')))
+    await screen.findByTestId('declick-playhead')
     const row = screen.getByTestId('declick-listen')
-    expect(within(row).getByTestId('declick-rendering')).toBeInTheDocument()
-    expect(within(row).getByTestId('declick-cancel')).toBeInTheDocument()
-    expect(within(row).getByTestId('waveform-zoom-in')).toBeInTheDocument()
-    expect(height()).toBe(fixed)
+    const slot = screen.getByTestId('declick-overview-slot')
+    const blocks = [...(row.parentElement?.children ?? [])]
+    const rowClass = row.className
+    const slotClass = slot.className
+    for (const el of [row, slot]) {
+      expect([...el.classList].some((c) => /^h-[\d.]+$/.test(c))).toBe(true)
+      expect([...el.classList].some((c) => /^(min|max)-h-/.test(c))).toBe(false)
+    }
+    const still = (): void => {
+      expect([...(row.parentElement?.children ?? [])]).toEqual(blocks)
+      expect(row.className).toBe(rowClass)
+      expect(slot.className).toBe(slotClass)
+    }
+    rerender(section({ value: { mode: 'standard', noise: 'off' } }))
+    still()
+    await act(async () => fireEvent.click(screen.getByTestId('declick-render')))
+    for (const id of ['declick-rendering', 'declick-cancel', 'waveform-zoom-in'])
+      expect(within(row).getByTestId(id)).toBeInTheDocument()
+    still()
     await act(async () => answer(null))
     expect(screen.getByTestId('declick-failed')).toBeInTheDocument()
-    expect(within(row).getByTestId('declick-render')).toBeInTheDocument()
-    expect(height()).toBe(fixed)
+    still()
     await act(async () => fireEvent.click(screen.getByTestId('declick-render')))
     await act(async () => answer({ path: '/tmp/repaired.wav' }))
     expect(within(row).getByTestId('declick-ab')).toBeInTheDocument()
-    expect(height()).toBe(fixed)
+    still()
+    fireEvent.click(screen.getByTestId('waveform-zoom-in'))
+    expect(within(slot).getByTestId('declick-overview')).toBeInTheDocument()
+    still()
   })
 
   // Two versions with words of different length share the switch: its place is that of the
@@ -1207,7 +1238,11 @@ describe('DeclickSection layout', () => {
   it('keeps the room of the notices a pick brings', () => {
     render(section({ format: 'alac' }))
     const kept = screen.getAllByTestId('declick-notice-sizer').map((el) => el.textContent)
-    expect(kept).toEqual([i18n.t('declick.previewFailed'), i18n.t('declick.cueWarning')])
+    expect(kept).toEqual([
+      i18n.t('declick.loadFailed'),
+      i18n.t('declick.previewFailed'),
+      i18n.t('declick.cueWarning'),
+    ])
   })
 })
 
@@ -1221,6 +1256,19 @@ describe('DeclickSection marks', () => {
     rerender(section({ value: { mode: 'soft', noise: 'off' } }))
     for (const m of screen.getAllByTestId('declick-mark'))
       expect(m).toHaveAttribute('data-repaired', 'true')
+  })
+
+  // Between its notches a mark draws nothing, and a press on what looks like bare wave has to
+  // place the cursor, not start the audio.
+  it('takes the pointer only on the notches while a click mode is on', async () => {
+    render(section({ value: { mode: 'soft', noise: 'off' } }))
+    const [mark] = await screen.findAllByTestId('declick-mark')
+    expect(mark).toHaveClass('pointer-events-none')
+    const notches = within(mark).getAllByTestId('declick-notch')
+    expect(notches).toHaveLength(2)
+    for (const notch of notches) expect(notch).toHaveClass('pointer-events-auto')
+    await act(async () => fireEvent.click(notches[0]))
+    expect(seekSpy).toHaveBeenLastCalledWith(10)
   })
 
   // A mark is there to be heard: with nothing loaded yet it used to move only the cursor.
@@ -1301,6 +1349,103 @@ describe('DeclickSection listening row', () => {
     expect(screen.queryByTestId('declick-ab')).not.toBeInTheDocument()
     expect(screen.getByTestId('declick-render')).toBeInTheDocument()
     expect(elements).toHaveLength(0)
+  })
+
+  const pendingRender = (): ((out: { path: string } | null) => void) => {
+    let answer: (out: { path: string } | null) => void = () => {}
+    ;(window.api.declickPreview as ReturnType<typeof vi.fn>).mockReturnValue(
+      new Promise((r) => {
+        answer = r
+      }),
+    )
+    return (out) => answer(out)
+  }
+
+  // The original may be sounding while the repair renders; it needs a pause on screen.
+  it('keeps play and pause at hand during a render while the original is loaded', async () => {
+    pendingRender()
+    render(section({ value: { mode: 'standard', noise: 'off' } }))
+    await act(async () => fireEvent.click(await screen.findByTestId('declick-hear')))
+    await act(async () => loadPair())
+    await act(async () => fireEvent.click(screen.getByTestId('declick-ab')))
+    const row = screen.getByTestId('declick-listen')
+    expect(within(row).getByTestId('declick-rendering')).toBeInTheDocument()
+    pause.mockClear()
+    const button = within(row).getByTestId('declick-play')
+    expect(button).toHaveAccessibleName(i18n.t('declick.pause'))
+    await act(async () => fireEvent.click(button))
+    expect(pause).toHaveBeenCalled()
+    expect(button).toHaveAccessibleName(i18n.t('declick.play'))
+  })
+
+  it('keeps the focus on play from the press that starts a render to its end', async () => {
+    const answer = pendingRender()
+    render(section({ value: { mode: 'standard', noise: 'off' } }))
+    const button = await screen.findByTestId('declick-render')
+    button.focus()
+    await act(async () => fireEvent.click(button))
+    expect(document.activeElement).toBe(button)
+    fireEvent.click(button)
+    expect(window.api.declickPreview).toHaveBeenCalledTimes(1)
+    await act(async () => answer({ path: '/tmp/repaired.wav' }))
+    expect(document.activeElement).toBe(screen.getByTestId('declick-play'))
+  })
+
+  it('hands the focus to play when the switch or cancel goes away under it', async () => {
+    pendingRender()
+    render(section({ value: { mode: 'standard', noise: 'off' } }))
+    await act(async () => fireEvent.click(await screen.findByTestId('declick-hear')))
+    await act(async () => loadPair())
+    screen.getByTestId('declick-ab').focus()
+    await act(async () => fireEvent.click(screen.getByTestId('declick-ab')))
+    expect(document.activeElement).toBe(screen.getByTestId('declick-play'))
+    screen.getByTestId('declick-cancel').focus()
+    fireEvent.click(screen.getByTestId('declick-cancel'))
+    expect(document.activeElement).toBe(screen.getByTestId('declick-play'))
+  })
+
+  it('leaves the focus alone when it is somewhere else', async () => {
+    const answer = pendingRender()
+    render(section({ value: { mode: 'standard', noise: 'off' } }))
+    await act(async () => fireEvent.click(await screen.findByTestId('declick-render')))
+    const ladder = screen.getByTestId('declick-noise-off')
+    screen.getByTestId('declick-cancel').focus()
+    ladder.focus()
+    await act(async () => answer({ path: '/tmp/repaired.wav' }))
+    expect(document.activeElement).toBe(ladder)
+  })
+
+  it('says the audio would not load and lets play try again', async () => {
+    render(section())
+    await act(async () => fireEvent.click(screen.getByTestId('declick-play')))
+    const button = screen.getByTestId('declick-play')
+    expect(button).toHaveAttribute('aria-disabled', 'true')
+    act(() => elements[0].onerror?.())
+    expect(button).not.toHaveAttribute('aria-disabled')
+    expect(screen.getByTestId('declick-load-failed')).toHaveTextContent(
+      i18n.t('declick.loadFailed'),
+    )
+    play.mockClear()
+    await act(async () => fireEvent.click(button))
+    expect(play).toHaveBeenCalled()
+    expect(screen.queryByTestId('declick-load-failed')).not.toBeInTheDocument()
+    expect(elements[0].src).toBe(mediaUrl('/in/track.wav'))
+  })
+
+  // A selection shows no wave, so there is nothing here for Space to act on, whatever the mode.
+  it('leaves Space to the mini-player for a selection with a mode on', () => {
+    render(section({ value: { mode: 'standard', noise: 'off' }, selectedCount: 3 }))
+    expect(runKeyClaim('play')).toBe(false)
+    expect(window.api.declickPreview).not.toHaveBeenCalled()
+  })
+
+  it('falls silent when the selection grows, since its controls leave the screen', async () => {
+    const { rerender } = render(section())
+    await act(async () => fireEvent.click(screen.getByTestId('declick-play')))
+    await act(async () => loadPair())
+    pause.mockClear()
+    rerender(section({ selectedCount: 3 }))
+    expect(pause).toHaveBeenCalled()
   })
 
   it('has no wave, finding or listening row for a selection', () => {

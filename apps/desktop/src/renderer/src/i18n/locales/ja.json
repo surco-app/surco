@@ -100,7 +100,7 @@
       "destinationReplace": "セッションが「{{name}}」を置き換えます。",
       "loadFailed": "{{names}} を読み込めなかったため除外します",
       "empty": "選んだプレイリストにはセッションを作れるトラックがありません",
-      "refused": "セッションを書き込めませんでした。通知を確認してもう一度お試しください"
+      "refused": "セッションを書き込めませんでした。"
     },
     "band": {
       "title": "自動セッション",
@@ -1767,12 +1767,13 @@
       "medium": "ヒス音をはっきりと低減します。使用頻度の高いレコード向け。",
       "strong": "最も低減します。摩耗が激しいレコード向け。"
     },
+    "helpEntry": "{{name}}。{{text}}",
     "estimatePill": "~{{count}} クリック音",
     "estimateNonePill": "クリック音なし",
     "finding": {
       "none": "クリック音は見つかりませんでした。",
-      "together_one": "{{time}} 付近にクリック音が {{count}} 個。",
-      "together_other": "{{time}} 付近に約 {{count}} 個のクリック音。",
+      "single": "{{time}} 付近にクリック音が 1 つ。",
+      "together": "約 {{count}} 個のクリック音、すべて {{time}} 付近。",
       "spread": "トラック全体に約 {{count}} 個のクリック音。",
       "hear_one": "クリック音を聞く",
       "hear_other": "クリック音を聞く"
@@ -1782,6 +1783,7 @@
     "unscanned": "最初の {{minutes}} 分を分析しました。それ以降のクリックはマークされません。",
     "preview": "結果を聞く",
     "previewHint": "修復を適用してこのトラックをレンダリングし、再生中に元の音と比較できます。全体トラックなので、クリックごとに修復を確認できます。",
+    "loadFailed": "音声を読み込めませんでした。",
     "previewFailed": "プレビューのレンダリングに失敗しました。",
     "rendering": "{{percent}}%",
     "cancel": "レンダリングをキャンセル",
