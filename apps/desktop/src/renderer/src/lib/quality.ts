@@ -121,14 +121,30 @@ const EMPTY_PICTURE_CHARS = 1000
 const FINE_STEP_MIN_RATE_HZ = 29_500
 
 // Empty bands are all alike, so silence reads as highs that reach the top. So does a track the
-// probed stretches fell between the music of, which is why only the loudness settles it. An
-// analysis from before the steepest step was kept is told by its picture, where it has one.
+// probed stretches fell between the music of, which is why only the loudness settles it. Where
+// the steepest step cannot tell, below that rate or in an analysis from before it was kept, the
+// picture does, or what was kept of it.
 function looksBlank(spectrum: SpectrumVerdict & { image?: string }): boolean {
   if (spectrum.hasKnee || spectrum.processed) return false
-  const { fineStepDb, image, cutoffHz, sampleRateHz } = spectrum
-  if (fineStepDb !== undefined && sampleRateHz >= FINE_STEP_MIN_RATE_HZ) return fineStepDb === 0
-  const top = Math.min(sampleRateHz / 2, PROBED_CEILING_HZ)
-  return !!image && image.length < EMPTY_PICTURE_CHARS && cutoffHz !== null && cutoffHz >= top
+  if (spectrum.blankPicture) return true
+  const { fineStepDb, image } = spectrum
+  if (fineStepDb !== undefined && !stepIsBlind(spectrum)) return fineStepDb === 0
+  return !!image && image.length < EMPTY_PICTURE_CHARS && reachesTop(spectrum)
+}
+
+function stepIsBlind({ sampleRateHz }: SpectrumVerdict): boolean {
+  return sampleRateHz < FINE_STEP_MIN_RATE_HZ
+}
+
+function reachesTop({ cutoffHz, sampleRateHz }: SpectrumVerdict): boolean {
+  return cutoffHz !== null && cutoffHz >= Math.min(sampleRateHz / 2, PROBED_CEILING_HZ)
+}
+
+// What the list keeps of a spectrum once its picture is let go, with the word of the picture
+// where nothing else says it was empty.
+export function listVerdict(spectrum: SpectrumResult): SpectrumVerdict {
+  const { image: _image, ...verdict } = spectrum
+  return looksBlank(spectrum) && !looksBlank(verdict) ? { ...verdict, blankPicture: true } : verdict
 }
 
 // Whether the spectrum may be of nothing at all and no loudness has settled it, so there is no
@@ -150,17 +166,32 @@ export function withSignal<T extends SpectrumVerdict>(
   lufs?: number,
 ): T | undefined {
   if (!spectrum) return spectrum
+  // A reopened session has no picture to ask, but a number at the gate is reason enough to wait.
+  const mute =
+    !loudness &&
+    lufs !== undefined &&
+    lufs <= GATED_LUFS &&
+    !('image' in spectrum) &&
+    stepIsBlind(spectrum) &&
+    reachesTop(spectrum)
+  const read = mute ? twinOf(spectrum, 'mute', { blankPicture: true }) : spectrum
   const silent = hasNoSignal(loudness)
-  if (!silent && !awaitsSignal(spectrum)) return spectrum
+  if (!silent && !awaitsSignal(read)) return read
   const known = silent || !!loudness || (lufs !== undefined && lufs > GATED_LUFS)
-  if (!known && loudness === undefined) return spectrum
+  if (!known && loudness === undefined) return read
+  return known
+    ? twinOf(read, `${silent}`, { silent })
+    : twinOf(read, 'unread', { signalUnread: true })
+}
+
+function twinOf<T extends SpectrumVerdict>(
+  spectrum: T,
+  state: string,
+  known: Partial<SpectrumVerdict>,
+): T {
   const twins = settled.get(spectrum) ?? new Map<string, SpectrumVerdict>()
   settled.set(spectrum, twins)
-  const state = known ? `${silent}` : 'unread'
-  const twin = twins.get(state) ?? {
-    ...spectrum,
-    ...(known ? { silent } : { signalUnread: true }),
-  }
+  const twin = twins.get(state) ?? { ...spectrum, ...known }
   twins.set(state, twin)
   return twin as T
 }

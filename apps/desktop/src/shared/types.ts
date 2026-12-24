@@ -1816,6 +1816,9 @@ export interface SpectrumResult {
   // The loudness was asked and gave no result, so a blank spectrum stays without a verdict and
   // there is nothing left to measure in this session. Added and kept like silent.
   signalUnread?: boolean
+  // The picture was let go and had nothing in it, where nothing else here can say so
+  // (listVerdict). Added by the renderer and never cached, like silent.
+  blankPicture?: boolean
 }
 
 // Everything the list reads off a spectrum: the whole result but the ~300 KB image,

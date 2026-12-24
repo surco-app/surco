@@ -6,6 +6,7 @@ import type { RowFit } from '../hooks/useFitScores'
 import type { TrackItem, TrackStatus } from '../types'
 import type { CopyVerdict } from './bestCopy'
 import * as normalizeText from './normalizeText'
+import { listVerdict, withSignal } from './quality'
 import {
   type AutoMarkKind,
   attentionOffered,
@@ -99,6 +100,34 @@ describe('trackQuality', () => {
     for (const rate of [22050, 24000, 29000])
       expect(needsAnalysis(low(rate)), `${rate}`).toBe(false)
     for (const rate of [32000, 44100]) expect(needsAnalysis(low(rate)), `${rate}`).toBe(true)
+  })
+
+  // Its picture is the only thing that tells silence from music there, and the list holds none.
+  it('waits for the loudness on a low-rate file whose picture is empty, and only on one', () => {
+    const low = { cutoffHz: 11025, sampleRateHz: 22050, processed: false, hasKnee: false }
+    const verdict = (image: string) =>
+      ({ spectrum: listVerdict({ ...low, fineStepDb: 0, image }) }) as TrackItem
+    const silent = verdict('x'.repeat(411))
+    expect(trackQuality(silent)).toBe('unanalyzed')
+    expect(needsAnalysis(silent)).toBe(true)
+    const music = verdict('x'.repeat(200_000))
+    expect(trackQuality(music)).toBe('good')
+    expect(needsAnalysis(music)).toBe(false)
+  })
+
+  // A reopened session has the verdict without its picture, and the integrated number alone.
+  it('waits for the peak on a reopened low-rate file with nothing above the gate', () => {
+    const reopened = {
+      cutoffHz: 11025,
+      sampleRateHz: 22050,
+      processed: false,
+      hasKnee: false,
+      fineStepDb: 0,
+    }
+    const at = (lufs?: number) => ({ spectrum: withSignal(reopened, undefined, lufs) }) as TrackItem
+    expect(trackQuality(at(-70))).toBe('unanalyzed')
+    expect(trackQuality(at(-10))).toBe('good')
+    expect(trackQuality(at())).toBe('good')
   })
 
   // A loudness that cannot be read never will be this session, and "Analyze all" stayed lit for it.
