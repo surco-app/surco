@@ -1062,6 +1062,23 @@ describe('the wave slot', () => {
     )
   })
 
+  // The copy can differ with no option on (a cut, a repair, an MP3), so what it reads decides.
+  it('reads once only the figures a converted copy left as they were', async () => {
+    serve()
+    const measured = (integratedLufs: number, truePeakDb: number) => ({
+      integratedLufs,
+      truePeakDb,
+    })
+    window.api.loudness = vi.fn(async (path: string) =>
+      path === '/m/a.wav' ? measured(-9.7, -0.44) : measured(-9.74, -1.2),
+    ) as never
+    renderWithQuery(pair())
+    const figures = await screen.findByTestId('waveform-figures')
+    await waitFor(() =>
+      expect(figures).toHaveTextContent(/^Volume -9\.7 LUFS\s*Peak -0\.4 → -1\.2 dBTP/),
+    )
+  })
+
   // Zoom sits at the end of its row, so a neighbour that vanished would drag it along.
   it('keeps the split toggle in place, dimmed, while a preview has no lanes to split', async () => {
     serve()
