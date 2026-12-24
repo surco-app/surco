@@ -43,6 +43,9 @@ export interface SmartSync {
   // collection checked against the disk, as at launch; without it, only the tracks the index has
   // not seen yet. programs: the only programs read and written.
   run(only?: string[], paths?: string[] | 'all', programs?: DjProgram[]): Promise<void>
+  // Files whose write may land after the pass that reads them next: the pass after that one
+  // reads them once more.
+  readAgain(paths: string[]): void
   followEdit(program: DjProgram, edit: RekordboxPlaylistEdit, result: RekordboxEditResult): void
   remove(list: SmartList): Promise<void>
   previewCounts(rules: SmartListRules): Promise<SmartListCounts>
@@ -701,6 +704,9 @@ export function createSmartSync(deps: SmartSyncDeps): SmartSync {
   // closed, or whose drive is unplugged, when the check runs is checked once it answers.
   const owed = { every: new Set<DjProgram>(), paths: new Set<string>() }
 
+  // Read by a pass and owed to the next: see readAgain.
+  const again = new Set<string>()
+
   // The pass after one that left the check owed pays it, to the programs that are owed it and
   // to no other: joined to a pass already waiting, a check asked as one of every track became
   // one of every program's, minutes of a NAS each time while one program could not be read.
@@ -727,6 +733,11 @@ export function createSmartSync(deps: SmartSyncDeps): SmartSync {
     const late =
       paying || among || asked.every ? [] : programs.filter((program) => owed.every.has(program))
     if (!among) owed.paths.clear()
+    for (const path of again) {
+      if (!sweep.paths.has(path)) continue
+      again.delete(path)
+      owed.paths.add(path)
+    }
     if (sweep.every) for (const program of programs) owed.every.add(program)
     if (!sweep.every && sweep.paths.size > 0) await index.refresh([...sweep.paths])
     const views = new Map<DjProgram, ProgramView>()
@@ -866,6 +877,10 @@ export function createSmartSync(deps: SmartSyncDeps): SmartSync {
 
   return {
     run,
+
+    readAgain(paths) {
+      for (const path of paths) again.add(path)
+    },
 
     // A rename or a move written now, of a list's playlist or of a folder above one, is followed
     // by a pass at once; a queued one once it is written, the list then found under the parent

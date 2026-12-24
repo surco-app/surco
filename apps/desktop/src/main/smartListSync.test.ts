@@ -387,6 +387,24 @@ describe('createSmartSync', () => {
     }
   })
 
+  // A fix Music did not answer for may land after the pass that followed it, which then saw
+  // the file as it was: the pass after reads it once more, and no pass after that one.
+  it('reads once more, in the pass after, a file whose write may land late', async () => {
+    const { deps } = await setup()
+    const refreshed: string[][] = []
+    const sync = createSmartSync({
+      ...deps,
+      index: { ...fakeIndex(), refresh: async (paths) => void refreshed.push(paths) },
+    })
+    sync.readAgain(['/m/house.mp3'])
+    await sync.run(undefined, ['/m/house.mp3'])
+    expect(refreshed).toEqual([['/m/house.mp3']])
+    await sync.run(undefined, [])
+    expect(refreshed).toEqual([['/m/house.mp3'], ['/m/house.mp3']])
+    await sync.run(undefined, [])
+    expect(refreshed).toHaveLength(2)
+  })
+
   it('reads again only the files whose tags were saved, not every track of every collection', async () => {
     const { deps } = await setup()
     const refreshed: string[][] = []

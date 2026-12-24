@@ -21,6 +21,9 @@ export interface ApplyDeps {
   prepare: (file: string) => Promise<PreparedRewrite>
   // The files a run changed, told once it ends: the smart lists read their tags again.
   tagsWritten?: (paths: string[]) => void
+  // The files of the fixes Music did not answer for, told before tagsWritten: it may write
+  // them after this batch has ended.
+  tagsUnanswered?: (paths: string[]) => void
 }
 
 export interface ApplyHooks {
@@ -160,6 +163,8 @@ export async function applyMusicFixes(
       ? [o.path]
       : [],
   )
+  const unanswered = outcomes.flatMap((o) => (o.path && o.music.includes('failed') ? [o.path] : []))
+  if (unanswered.length > 0) deps.tagsUnanswered?.(unanswered)
   if (written.length > 0) deps.tagsWritten?.(written)
   return outcomes
 }

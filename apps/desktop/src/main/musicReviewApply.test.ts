@@ -85,6 +85,22 @@ describe('applyMusicFixes', () => {
     expect(tagsWritten.mock.calls).toEqual([[['/m/A.mp3']]])
   })
 
+  // Music may take the value after the batch has ended: the read made at its end sees the
+  // file as it was, and nothing reads it again before the next launch.
+  it('tells apart the files Music did not answer for, to be read once more later', async () => {
+    const tagsUnanswered = vi.fn()
+    const d = deps({
+      locate: vi.fn(async (pid: string) => `/m/${pid}.mp3`),
+      setField: vi.fn(async (pid: string) => {
+        if (pid === 'A') throw new Error('AppleEvent timed out')
+        return 'set' as const
+      }),
+      tagsUnanswered,
+    })
+    await applyMusicFixes([fix('A', 'genre'), fix('B')], d)
+    expect(tagsUnanswered.mock.calls).toEqual([[['/m/A.mp3']]])
+  })
+
   it('writes the fields of one track in a single pass', async () => {
     const d = deps({ rewrite: vi.fn().mockResolvedValue({ outcomes: ['written', 'written'] }) })
     await applyMusicFixes([fix('A'), fix('A', 'genre')], d)

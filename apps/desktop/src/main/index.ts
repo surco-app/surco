@@ -2332,6 +2332,7 @@ function registerIpc(): void {
     followLibrarySize,
     allowMedia: (path) => mediaAccess.allow(path),
     tagsWritten: syncSmartListsWritten,
+    tagsUnanswered: (paths) => smartSync?.readAgain(paths),
   })
   const allowMedia = (paths: string[]) => mediaAccess.allowAll(paths)
   const rekordboxCollectionNow = () =>
