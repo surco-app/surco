@@ -100,7 +100,7 @@
       "destinationReplace": "La sessió substituirà «{{name}}».",
       "loadFailed": "{{names}} no s'ha pogut llegir i es deixa fora",
       "empty": "Les playlists triades no tenen cap pista amb què muntar una sessió",
-      "refused": "No s'ha pogut escriure la sessió. Mira l'avís i torna-ho a provar"
+      "refused": "No s'ha pogut escriure la sessió."
     },
     "band": {
       "title": "Sessió automàtica",
@@ -1767,14 +1767,23 @@
       "medium": "Baixa el buf clarament. Per a la majoria de discos usats.",
       "strong": "El baixa al màxim. Per a discos molt gastats."
     },
+    "helpEntry": "{{name}}. {{text}}",
     "estimatePill": "~{{count}} clics",
     "estimateNonePill": "Sense clics",
-    "waveTitle": "Clics trobats",
+    "finding": {
+      "none": "No s'han trobat clics.",
+      "single": "Un clic a prop de {{time}}.",
+      "together": "Uns {{count}} clics, tots a prop de {{time}}.",
+      "spread": "Uns {{count}} clics repartits per la pista.",
+      "hear_one": "Escoltar el clic",
+      "hear_other": "Escoltar els clics"
+    },
     "markLabel": "Saltar al clic del segon {{sec}}",
     "playheadLabel": "Posició de reproducció",
     "unscanned": "S'han analitzat els primers {{minutes}} minuts. Els clics posteriors no es marquen.",
     "preview": "Escoltar el resultat",
     "previewHint": "Renderitza aquesta pista amb la reparació aplicada perquè la puguis comparar amb l'original mentre sona. Tota la pista, així pots revisar la reparació a cada clic.",
+    "loadFailed": "No s'ha pogut carregar l'àudio.",
     "previewFailed": "No s'ha pogut renderitzar la previsualització.",
     "rendering": "{{percent}} %",
     "cancel": "Cancel·lar el renderitzat",

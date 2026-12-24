@@ -100,7 +100,7 @@
       "destinationReplace": "La sesión sustituirá a «{{name}}».",
       "loadFailed": "{{names}} no se pudo leer y se deja fuera",
       "empty": "Las playlists elegidas no tienen ninguna pista con la que montar una sesión",
-      "refused": "No se pudo escribir la sesión. Mira el aviso y vuelve a intentarlo"
+      "refused": "No se pudo escribir la sesión."
     },
     "band": {
       "title": "Sesión automática",
@@ -1767,14 +1767,23 @@
       "medium": "Baja el soplido claramente. Para la mayoría de discos usados.",
       "strong": "Lo baja al máximo. Para discos muy gastados."
     },
+    "helpEntry": "{{name}}. {{text}}",
     "estimatePill": "~{{count}} clics",
     "estimateNonePill": "Sin clics",
-    "waveTitle": "Clics encontrados",
+    "finding": {
+      "none": "No se han encontrado clics.",
+      "single": "Un clic cerca de {{time}}.",
+      "together": "Unos {{count}} clics, todos cerca de {{time}}.",
+      "spread": "Unos {{count}} clics repartidos por la pista.",
+      "hear_one": "Oír el clic",
+      "hear_other": "Oír los clics"
+    },
     "markLabel": "Saltar al clic del segundo {{sec}}",
     "playheadLabel": "Posición de reproducción",
     "unscanned": "Analizados los primeros {{minutes}} minutos; los clics posteriores no se marcan.",
     "preview": "Escuchar el resultado",
     "previewHint": "Renderiza esta pista con la reparación aplicada para que puedas compararla con el original mientras suena. La pista entera, así puedes revisar la reparación en cada clic.",
+    "loadFailed": "No se ha podido cargar el audio.",
     "previewFailed": "No se ha podido renderizar la previsualización.",
     "rendering": "{{percent}} %",
     "cancel": "Cancelar el renderizado",

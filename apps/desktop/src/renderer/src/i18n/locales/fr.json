@@ -100,7 +100,7 @@
       "destinationReplace": "La session remplacera « {{name}} ».",
       "loadFailed": "{{names}} n’a pas pu être lu et reste de côté",
       "empty": "Les playlists choisies n’ont aucun morceau pour composer une session",
-      "refused": "La session n’a pas pu être écrite. Regarde l’avis et réessaie"
+      "refused": "La session n’a pas pu être écrite."
     },
     "band": {
       "title": "Session automatique",
@@ -1767,14 +1767,23 @@
       "medium": "Baisse nettement le souffle. Pour la plupart des disques usagés.",
       "strong": "Le baisse au maximum. Pour les disques très usés."
     },
+    "helpEntry": "{{name}}. {{text}}",
     "estimatePill": "~{{count}} clics",
     "estimateNonePill": "Aucun clic",
-    "waveTitle": "Clics détectés",
+    "finding": {
+      "none": "Aucun clic trouvé.",
+      "single": "Un clic vers {{time}}.",
+      "together": "Environ {{count}} clics, tous vers {{time}}.",
+      "spread": "Environ {{count}} clics répartis dans le morceau.",
+      "hear_one": "Écouter le clic",
+      "hear_other": "Écouter les clics"
+    },
     "markLabel": "Aller au clic à {{sec}} s",
     "playheadLabel": "Position de lecture",
     "unscanned": "Les {{minutes}} premières minutes ont été analysées ; les clics suivants ne sont pas marqués.",
     "preview": "Écouter le résultat",
     "previewHint": "Rend ce morceau avec la réparation appliquée, pour le comparer à l’original pendant la lecture. Le morceau entier, afin de vérifier la réparation sur chaque clic.",
+    "loadFailed": "Impossible de charger l’audio.",
     "previewFailed": "Impossible de générer l’aperçu.",
     "rendering": "{{percent}} %",
     "cancel": "Annuler le rendu",

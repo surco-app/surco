@@ -100,7 +100,7 @@
       "destinationReplace": "The session will replace “{{name}}”.",
       "loadFailed": "{{names}} could not be read and is left out",
       "empty": "The chosen playlists have no track to build a session with",
-      "refused": "The session could not be written. Check the notice and try again"
+      "refused": "The session could not be written."
     },
     "band": {
       "title": "Automatic session",
@@ -1767,14 +1767,23 @@
       "medium": "Lowers the hiss clearly. For most used records.",
       "strong": "Lowers it the most. For badly worn records."
     },
+    "helpEntry": "{{name}}. {{text}}",
     "estimatePill": "~{{count}} clicks",
     "estimateNonePill": "No clicks",
-    "waveTitle": "Clicks found",
+    "finding": {
+      "none": "No clicks found.",
+      "single": "One click near {{time}}.",
+      "together": "About {{count}} clicks, all near {{time}}.",
+      "spread": "About {{count}} clicks spread across the track.",
+      "hear_one": "Hear the click",
+      "hear_other": "Hear the clicks"
+    },
     "markLabel": "Jump to the click at {{sec}} s",
     "playheadLabel": "Playhead position",
     "unscanned": "Analysed the first {{minutes}} minutes; clicks after that are not marked.",
     "preview": "Hear the result",
     "previewHint": "Renders this track with the repair applied, so you can compare it against the original while it plays. The full track, so you can check the repair at every click.",
+    "loadFailed": "Could not load the audio.",
     "previewFailed": "Could not render the preview.",
     "rendering": "{{percent}}%",
     "cancel": "Cancel the render",

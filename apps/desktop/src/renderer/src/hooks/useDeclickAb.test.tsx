@@ -244,6 +244,27 @@ describe('useDeclickAb', () => {
     expect(repaired.src).toContain('repaired.wav')
   })
 
+  // A file that never loads must not leave the transport waiting for it.
+  it('stops loading and says so when a leg fails, until the next play', async () => {
+    const { result } = renderHook(() => useDeclickAb('/music/a.wav', '/tmp/repaired.wav'))
+    expect(result.current.loading).toBe(true)
+    act(() => created[0].onerror?.())
+    expect(result.current.loading).toBe(false)
+    expect(result.current.failed).toBe(true)
+    await act(async () => result.current.play())
+    expect(result.current.loading).toBe(true)
+    expect(result.current.failed).toBe(false)
+  })
+
+  it('stops loading, with no failure, when a conversion takes the file meanwhile', () => {
+    const { result } = renderHook(() => useDeclickAb('/music/a.wav', '/tmp/repaired.wav'))
+    act(() => {
+      stopAuditionsOf('/music/a.wav')
+    })
+    expect(result.current.loading).toBe(false)
+    expect(result.current.failed).toBe(false)
+  })
+
   it('lets go of both legs when nothing is repaired and both play the original', () => {
     renderHook(() => useDeclickAb('/music/a.wav', '/music/a.wav'))
     act(() => {

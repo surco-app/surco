@@ -341,6 +341,33 @@ describe('SectionHeader description', () => {
     )
   })
 
+  it('describes the button with the short help when there is one, and shows the whole one', () => {
+    render(
+      <SectionHeader
+        title="LOUDNESS"
+        open
+        onToggle={() => {}}
+        help="Every step at length"
+        helpDescription="Explains the section"
+      />,
+    )
+    expect(screen.getByRole('button', { name: 'LOUDNESS' })).toHaveAccessibleDescription(
+      'Explains the section',
+    )
+    const note = screen.getByTestId('section-help')
+    expect(note).toHaveTextContent('Every step at length')
+    expect(note).not.toHaveTextContent('Explains the section')
+    act(() => note.focus())
+    expect(document.activeElement).toBe(note)
+    expect(screen.getByRole('tooltip')).toHaveTextContent('Every step at length')
+  })
+
+  // Where the header already says it all, the note would be one more stop with nothing new.
+  it('adds no tab stop for a help the header already reads out', () => {
+    render(<SectionHeader title="LOUDNESS" open onToggle={() => {}} help="Explains the section" />)
+    expect(screen.getByTestId('section-help')).not.toHaveAttribute('tabindex')
+  })
+
   it('describes the button with the status and then the help', () => {
     render(
       <SectionHeader

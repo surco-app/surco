@@ -25,6 +25,9 @@ interface SectionHeaderProps {
   // than a paragraph under it: the explanation is read once and the two lines it
   // cost were charged on every visit, pushing the actual work down the panel.
   help?: string
+  // What the fold button is described with when `help` is too long to hear on every focus. The
+  // whole help is then a stop of its own, or only a pointer would reach it.
+  helpDescription?: string
   // Which section this header belongs to. Always set: the ⌘[ / ⌘] jumps find headers by
   // it. Whether the section earns a maximize toggle is a separate question — see
   // `maximizable`, which used to be conflated with this and started offering the button
@@ -85,6 +88,7 @@ export function SectionHeader({
   summaryMuted,
   right,
   help,
+  helpDescription,
   sectionId,
   maximizable,
   bodyId,
@@ -296,16 +300,22 @@ export function SectionHeader({
           )}
         </div>
         <div className="flex min-h-6 shrink-0 items-center gap-x-3">
+          {helpDescription && (
+            <span id={helpId} hidden>
+              {helpDescription}
+            </span>
+          )}
           {help && (
             <span
               data-testid="section-help"
               role="note"
+              tabIndex={helpDescription ? 0 : undefined}
               className="relative flex h-5 w-5 shrink-0 items-center justify-center text-fg-dim after:absolute after:-inset-0.5 after:content-[''] hover:text-fg-muted"
             >
               <Info className="h-3 w-3" aria-hidden="true" />
               {/* The sentence is the note's content for a screen reader, and the
               tooltip's label for a pointer — one source, both audiences. */}
-              <span id={helpId} className="sr-only">
+              <span id={helpDescription ? undefined : helpId} className="sr-only">
                 {help}
               </span>
               <Tooltip label={help} />

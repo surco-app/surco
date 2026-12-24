@@ -100,7 +100,7 @@
       "destinationReplace": "Die Session ersetzt „{{name}}“.",
       "loadFailed": "{{names}} konnte nicht gelesen werden und bleibt draußen",
       "empty": "Die gewählten Playlists enthalten keinen Track für eine Session",
-      "refused": "Die Session konnte nicht geschrieben werden. Prüfe die Meldung und versuche es erneut"
+      "refused": "Die Session konnte nicht geschrieben werden."
     },
     "band": {
       "title": "Automatische Session",
@@ -1767,14 +1767,23 @@
       "medium": "Senkt das Rauschen deutlich. Für die meisten gebrauchten Platten.",
       "strong": "Senkt es am stärksten. Für stark abgenutzte Platten."
     },
+    "helpEntry": "{{name}}. {{text}}",
     "estimatePill": "~{{count}} Knackser",
     "estimateNonePill": "Keine Knackser",
-    "waveTitle": "Gefundene Knackser",
+    "finding": {
+      "none": "Keine Knackser gefunden.",
+      "single": "Ein Knackser bei etwa {{time}}.",
+      "together": "Rund {{count}} Knackser, alle bei etwa {{time}}.",
+      "spread": "Rund {{count}} Knackser über den Track verteilt.",
+      "hear_one": "Knackser anhören",
+      "hear_other": "Knackser anhören"
+    },
     "markLabel": "Zum Knackser bei {{sec}} s springen",
     "playheadLabel": "Wiedergabeposition",
     "unscanned": "Die ersten {{minutes}} Minuten wurden analysiert; spätere Knackser werden nicht markiert.",
     "preview": "Ergebnis anhören",
     "previewHint": "Rendert diesen Track mit angewandter Reparatur, damit du ihn beim Abspielen mit dem Original vergleichen kannst. Der ganze Track, damit du die Reparatur an jedem Knackser prüfen kannst.",
+    "loadFailed": "Das Audio konnte nicht geladen werden.",
     "previewFailed": "Die Vorschau konnte nicht gerendert werden.",
     "rendering": "{{percent}} %",
     "cancel": "Rendern abbrechen",
