@@ -151,6 +151,7 @@ import {
 } from './tags'
 import { TEMPO_SAMPLE_RATE } from './tempo'
 import { tmpName } from './tmp'
+import { audioShare } from './trailingTags'
 import type { NmlPatch } from './traktorNml'
 import { digestCodec, type PcmDigest, pcmDigest, pcmTimeoutMs } from './verifyPcm'
 import { WAVEFORM_BUCKETS, WAVEFORM_SAMPLE_RATE } from './waveform'
@@ -853,11 +854,11 @@ export async function peekMeta(
 // the next call rather than serving the degraded result forever).
 async function readMetaUncached(input: string, full = true): Promise<MetaRead | null> {
   try {
-    const { stdout } = await run(
+    const { stdout, stderr } = await run(
       ffprobePath,
       [
         '-v',
-        'error',
+        'warning',
         '-show_entries',
         'format=duration,format_name:format_tags:stream_tags:stream=codec_type,width,height',
         '-of',
@@ -882,7 +883,12 @@ async function readMetaUncached(input: string, full = true): Promise<MetaRead | 
     const tagLib = await runInWorker<TagLibRead>({ type: 'tagLibRead', file: input })
     withTagLibRead(input, tags, tagLib)
     const reviewRaw = reviewRawOf(tags, reviewRawFromProbe(data), () => tagLib.reviewRaw)
-    const duration = Number.isFinite(seconds) ? seconds : await measureDurationByDecoding(input)
+    const estimated = String(stderr).includes(BITRATE_ESTIMATE)
+    const duration = !Number.isFinite(seconds)
+      ? await measureDurationByDecoding(input)
+      : estimated
+        ? seconds * (await audioShare(input))
+        : seconds
     // Read through ffmpeg, not the ffprobe JSON above: the bundled ffprobe (4.4.1) hides a
     // WAV's ID3 TXXX frames, so foreignTagsFromProbe(data) would miss them. readForeignTags
     // runs its own ffmpeg pass (best-effort) that surfaces them on every container.
