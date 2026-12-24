@@ -128,6 +128,8 @@ interface PendingRow {
   base: TrackItem
   disk: DiskImport
   asked?: boolean
+  // Selected or on screen: written as soon as the cache gives its tags.
+  watched?: boolean
   counted?: boolean
   reading?: boolean
   // Tells the addPaths that made the row that the cache has nothing more to say about it.
@@ -220,7 +222,9 @@ interface TrackLibrary {
   heldTrack: (id: string) => TrackItem | undefined
   dropHeldTracks: (ids: string[]) => void
   restoreTracks: (rows: TrackItem[], positions?: number[]) => void
+  // For the rows the DJ is looking at; readNext puts rows first without that urgency.
   prioritizeReads: (ids: string[]) => void
+  readNext: (ids: string[]) => void
   openSourcePlaylist: (
     entries: SourcePlaylistEntry[],
     source: PlaylistSource,
@@ -312,8 +316,6 @@ export function useTrackLibrary({
   const pending = useRef(new Map<string, PendingRow>())
   const disks = useRef(new Map<string, DiskImport>())
   const readSlot = useRef(createPriorityLimit(READ_CONCURRENCY))
-  // The rows last asked for first: their tags are written as soon as the cache gives them.
-  const askedFirst = useRef<ReadonlySet<string>>(new Set())
   // Tracks the watcher found in a loaded folder, parked until the user accepts the prompt.
   const [pendingNew, setPendingNew] = useState<PendingNew | null>(null)
   // The offer as last merged, kept beside the state and changed with it. Taking it reads
@@ -664,9 +666,7 @@ export function useTrackLibrary({
       void readSlot.current.run(row.base.id, () => readImported(row))
     }
     askCache(disk)
-    const wanted = landed.some((r) => askedFirst.current.has(r.base.id))
-    if (wanted) askedFirst.current = new Set()
-    if (wanted || disk.asks.size === 0) flushMetaPatches()
+    if (disk.asks.size === 0 || landed.some((r) => r.watched)) flushMetaPatches()
     endImportOn(disk)
   }
 
@@ -1763,10 +1763,17 @@ export function useTrackLibrary({
     onClearRef.current(cleared)
   }
 
-  const prioritizeReads = useCallback((ids: string[]): void => {
-    askedFirst.current = new Set(ids)
-    readSlot.current.prioritize(ids)
-  }, [])
+  const readNext = useCallback((ids: string[]): void => readSlot.current.prioritize(ids), [])
+  const prioritizeReads = useCallback(
+    (ids: string[]): void => {
+      for (const id of ids) {
+        const row = pending.current.get(id)
+        if (row) row.watched = true
+      }
+      readNext(ids)
+    },
+    [readNext],
+  )
 
   // Stops an import mid-flight: the reads already running finish (their results are
   // worth keeping) and nothing further is asked or read. Gives the rows that never got
@@ -1814,6 +1821,7 @@ export function useTrackLibrary({
     dropHeldTracks,
     restoreTracks,
     prioritizeReads,
+    readNext,
     openSourcePlaylist,
     updateTrack,
     stageTrack,

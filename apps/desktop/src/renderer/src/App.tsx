@@ -1325,6 +1325,7 @@ export default function App(): React.JSX.Element {
     dropHeldTracks,
     restoreTracks,
     prioritizeReads,
+    readNext,
     openSourcePlaylist,
     updateTrack,
     stageTrack,
@@ -3263,11 +3264,7 @@ export default function App(): React.JSX.Element {
   const playlistIds = playlistScope?.ids
   const playlistPathOf = playlistScope?.pathOf
   const playlistContentOf = playlistScope?.contentOf
-  usePlaylistReadPriority(
-    browser.playlist?.id ?? null,
-    playlistScope?.tracks ?? [],
-    prioritizeReads,
-  )
+  usePlaylistReadPriority(browser.playlist?.id ?? null, playlistScope?.tracks ?? [], readNext)
   const filesView = useMemo(() => tracksView.filter(inFiles), [tracksView])
   // A source with no playlist applied yet (none picked, or its entries still loading) shows
   // nothing: the working list's rows there read as tracks of that library.

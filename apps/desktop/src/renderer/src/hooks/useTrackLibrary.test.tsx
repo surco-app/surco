@@ -3434,6 +3434,36 @@ describe('useTrackLibrary while the cache is still being asked', () => {
     expect(over).toBe(true)
   })
 
+  it('writes at once the rows of every scroll step, not only of the last one', async () => {
+    const { result, asks, row, add } = setupAsks()
+    await add(paths)
+    const [, second] = asks
+    const seen = ['/m/150.wav', '/m/120.wav', second.paths[0]]
+    for (const path of seen) act(() => result.current.prioritizeReads([row(path).id]))
+    const next = asks.length
+    await asks[0].answer(asks[0].paths)
+    expect(asks[next].paths.slice(0, 2)).toEqual(['/m/120.wav', '/m/150.wav'])
+    await asks[next].answer(asks[next].paths)
+    expect(row('/m/150.wav').loadingMeta).toBe(false)
+    await second.answer(second.paths)
+
+    expect(row(second.paths[0]).loadingMeta).toBe(false)
+  })
+
+  // Opening a playlist puts all of it first: written at once like a row on screen, each call
+  // to the cache would re-render the App.
+  it('puts the rows of a playlist first without a write for each answer', async () => {
+    const { result, asks, row, add } = setupAsks()
+    await add(paths)
+    act(() => result.current.readNext(['/m/150.wav', '/m/151.wav'].map((p) => row(p).id)))
+    const next = asks.length
+    await asks[0].answer(asks[0].paths)
+    expect(asks[next].paths.slice(0, 2)).toEqual(['/m/150.wav', '/m/151.wav'])
+    await asks[next].answer(asks[next].paths)
+
+    expect(row('/m/150.wav').loadingMeta).toBe(true)
+  })
+
   // expandPaths reports a loose file, or a folder, at a time, and each report is an import of
   // its own: thousands of them asked the cache at once, with nothing left to put first.
   it('asks about streamed files a few at a time, the ones on screen first', async () => {
