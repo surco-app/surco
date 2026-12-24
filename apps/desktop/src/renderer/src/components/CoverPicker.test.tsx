@@ -5,6 +5,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import type React from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Api } from '../../../preload/api'
+import type { Release } from '../../../shared/types'
 import i18n from '../i18n'
 import type { TrackItem } from '../types'
 import { CoverPicker } from './CoverPicker'
@@ -1001,5 +1002,38 @@ describe('CoverPicker multi-select with different artwork', () => {
   it('keeps the plain empty well when no track has artwork', () => {
     renderMulti([undefined, undefined])
     expect(screen.queryByTestId('cover-stack')).toBeNull()
+  })
+})
+
+describe('CoverPicker with its stepper over the cover', () => {
+  const release = {
+    images: [{ uri: 'http://img/1.jpg' }, { uri: 'http://img/2.jpg' }],
+  } as unknown as Release
+  const show = (over: Partial<TrackItem>) =>
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <CoverPicker
+          item={item(over)}
+          isMulti={false}
+          selectedTracks={undefined}
+          release={release}
+          coverDims={null}
+          setCoverDims={vi.fn()}
+          onChange={vi.fn()}
+        />
+      </QueryClientProvider>,
+    )
+
+  // What lies over the cover lets the pointer through to it. The dialog is drawn in place, so
+  // inside of it every click on the big artwork landed on the form behind. fireEvent does not
+  // read pointer-events, so the place is what is checked.
+  it('keeps the big artwork out of what lets the pointer through', () => {
+    show({ coverUrl: 'http://img/1.jpg' })
+    fireEvent.click(screen.getByTestId('cover-zoom'))
+    const dialog = screen.getByTestId('cover-lightbox')
+    const over = screen.getByTestId('cover-image-picker').parentElement as HTMLElement
+    expect(over.className).toContain('pointer-events-none')
+    expect(over).not.toContainElement(dialog)
+    expect(dialog.parentElement?.parentElement).toBe(screen.getByTestId('cover-dropzone'))
   })
 })

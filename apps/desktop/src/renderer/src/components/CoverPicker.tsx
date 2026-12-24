@@ -623,30 +623,6 @@ export function CoverPicker({
             </button>
           </div>
         )}
-        <ModalExit>
-          {lightboxOpen && displayCover && (
-            <CoverLightbox
-              src={displayCover}
-              // Mirrors coverSourceOf: only when the shown cover is the file's own
-              // embedded thumbnail does the audio file hold a better original.
-              fullResFrom={
-                !isMulti && displayCover === item.embeddedCover ? item.inputPath : undefined
-              }
-              // Same gate and stepper as the well's inline arrows, so the lightbox can
-              // browse the file's art and the release's images and close on whichever.
-              nav={
-                coverChoices.length > 1
-                  ? {
-                      position: coverChoices.findIndex((c) => c.uri === displayCover) + 1,
-                      count: coverChoices.length,
-                      onStep: pickCoverImage,
-                    }
-                  : undefined
-              }
-              onClose={() => setLightboxOpen(false)}
-            />
-          )}
-        </ModalExit>
         {displayCover && (
           <div
             data-testid="cover-resolution"
@@ -676,6 +652,31 @@ export function CoverPicker({
           </div>
         )}
       </div>
+      {/* Drawn in place, so out of what lets the pointer through to the cover. */}
+      <ModalExit>
+        {lightboxOpen && displayCover && (
+          <CoverLightbox
+            src={displayCover}
+            // Mirrors coverSourceOf: only when the shown cover is the file's own
+            // embedded thumbnail does the audio file hold a better original.
+            fullResFrom={
+              !isMulti && displayCover === item.embeddedCover ? item.inputPath : undefined
+            }
+            // Same gate and stepper as the well's inline arrows, so the lightbox can
+            // browse the file's art and the release's images and close on whichever.
+            nav={
+              coverChoices.length > 1
+                ? {
+                    position: coverChoices.findIndex((c) => c.uri === displayCover) + 1,
+                    count: coverChoices.length,
+                    onStep: pickCoverImage,
+                  }
+                : undefined
+            }
+            onClose={() => setLightboxOpen(false)}
+          />
+        )}
+      </ModalExit>
     </div>
   )
 }
