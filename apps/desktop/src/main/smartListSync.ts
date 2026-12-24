@@ -704,8 +704,11 @@ export function createSmartSync(deps: SmartSyncDeps): SmartSync {
   // closed, or whose drive is unplugged, when the check runs is checked once it answers.
   const owed = { every: new Set<DjProgram>(), paths: new Set<string>() }
 
-  // Read by a pass and owed to the next: see readAgain.
+  // Read by a pass and owed to the next: see readAgain. Kept apart from what is owed above,
+  // which the rules dialog reads for its counts: read then, before the late write landed, the
+  // file would not be read again.
   const again = new Set<string>()
+  const readNext = new Set<string>()
 
   // The pass after one that left the check owed pays it, to the programs that are owed it and
   // to no other: joined to a pass already waiting, a check asked as one of every track became
@@ -727,12 +730,17 @@ export function createSmartSync(deps: SmartSyncDeps): SmartSync {
       return
     }
     // A pass of some programs only would leave the others unread.
-    const sweep = among ? asked : { ...asked, paths: new Set([...asked.paths, ...owed.paths]) }
-    if (!among) owed.paths.clear()
+    const sweep = among
+      ? asked
+      : { ...asked, paths: new Set([...asked.paths, ...owed.paths, ...readNext]) }
+    if (!among) {
+      owed.paths.clear()
+      readNext.clear()
+    }
     for (const path of again) {
       if (!sweep.paths.has(path)) continue
       again.delete(path)
-      owed.paths.add(path)
+      readNext.add(path)
     }
     if (sweep.every) for (const program of programs) owed.every.add(program)
     if (!sweep.every && sweep.paths.size > 0) await index.refresh([...sweep.paths])

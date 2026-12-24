@@ -405,6 +405,28 @@ describe('createSmartSync', () => {
     expect(refreshed).toHaveLength(2)
   })
 
+  // The rules dialog opened right after the fix read the file for its counts, before Music
+  // had written: that spent the read owed, and the tags stayed as they were until a launch.
+  it('still reads the file once more in the pass after when the rules dialog counted meanwhile', async () => {
+    const { deps } = await setup()
+    const refreshed: string[][] = []
+    const sync = createSmartSync({
+      ...deps,
+      index: { ...fakeIndex(), refresh: async (paths) => void refreshed.push(paths) },
+    })
+    sync.readAgain(['/m/house.mp3'])
+    await sync.run(undefined, ['/m/house.mp3'])
+    await sync.previewCounts({
+      match: 'all',
+      rules: [{ field: 'genre', op: 'has', value: 'House' }],
+    })
+    refreshed.length = 0
+    await sync.run(undefined, [])
+    expect(refreshed).toEqual([['/m/house.mp3']])
+    await sync.run(undefined, [])
+    expect(refreshed).toHaveLength(1)
+  })
+
   it('reads again only the files whose tags were saved, not every track of every collection', async () => {
     const { deps } = await setup()
     const refreshed: string[][] = []
