@@ -54,6 +54,28 @@ describe('selectionStatus', () => {
     expect(selectionStatus(tracks[0], undefined, true).batch).toBeUndefined()
   })
 
+  // Left out of every plain batch, it kept the button dimmed over a selection with nothing left
+  // to do, and Convert again never came up.
+  it('counts a track pending only for a loudness that cannot be measured as done', () => {
+    const loudness = { mode: 'loudness' as const, targetLufs: -9, truePeakDb: -1, peakDb: -1 }
+    const converted = track({
+      id: 'a',
+      status: 'done',
+      normalize: loudness,
+      processedNormalize: loudness,
+    })
+    const silent = track({
+      id: 'b',
+      status: 'done',
+      normalize: loudness,
+      processedNormalize: { ...loudness, mode: 'none' },
+      normalizeUnmeasured: loudness,
+    })
+    expect(selectionStatus(converted, [converted, silent], false).showDone).toBe(true)
+    const quieter = { ...silent, normalize: { ...loudness, targetLufs: -14 } }
+    expect(selectionStatus(converted, [converted, quieter], false).showDone).toBe(false)
+  })
+
   // The source is the only copy until the result was re-read, so the clean-up offer waits.
   it('the original is not offered for cleanup unless verified', () => {
     const base = { id: 'a', status: 'done', outputPath: '/out/a.aiff' } as const
