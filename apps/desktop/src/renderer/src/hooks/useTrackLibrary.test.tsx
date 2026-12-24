@@ -3415,6 +3415,25 @@ describe('useTrackLibrary while the cache is still being asked', () => {
     expect(onMetaReadFailed).toHaveBeenCalledExactlyOnceWith(1)
   })
 
+  it('lets the import go on while someone else is still reading one of its files', async () => {
+    const { result, reads, row, fireChanged } = setupAsks()
+    let over = false
+    await act(async () => {
+      void result.current.addPaths(['/m/0.wav']).then(() => {
+        over = true
+      })
+      await settle()
+    })
+    await act(async () => {
+      fireChanged({ changed: ['/m/0.wav'], gone: [] })
+      await settle()
+    })
+
+    expect(reads).toHaveLength(1)
+    expect(row('/m/0.wav').loadingMeta).toBe(true)
+    expect(over).toBe(true)
+  })
+
   // expandPaths reports a loose file, or a folder, at a time, and each report is an import of
   // its own: thousands of them asked the cache at once, with nothing left to put first.
   it('asks about streamed files a few at a time, the ones on screen first', async () => {
