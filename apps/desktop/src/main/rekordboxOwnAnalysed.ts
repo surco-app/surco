@@ -321,7 +321,7 @@ export function analyseAdditions(deps: {
 // would take the decodes of the track the DJ is looking at.
 export function ownAnalysisRunner(deps: {
   ffmpegPath: string
-  properties: (path: string) => Promise<{ sampleRateHz: number }>
+  properties: (path: string) => Promise<{ sampleRateHz: number; codec: string }>
   duration: (path: string) => Promise<number | null>
   shift: (path: string, sampleRate: number) => Promise<number>
   limit: (task: () => Promise<OwnAnalysisRun | null>) => Promise<OwnAnalysisRun | null>
@@ -337,6 +337,7 @@ export function ownAnalysisRunner(deps: {
         input: path,
         ffmpegPath: deps.ffmpegPath,
         sampleRate: props.sampleRateHz,
+        codec: props.codec,
         shiftMs: await deps.shift(path, props.sampleRateHz),
         durationMs: Math.round(seconds * 1000),
       })

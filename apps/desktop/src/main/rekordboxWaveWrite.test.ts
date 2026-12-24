@@ -451,7 +451,7 @@ describe("today's waveform of a relocated save", () => {
 
   const runnerDeps = (over = {}) => ({
     ffmpegPath: '/ffmpeg',
-    properties: vi.fn(async () => ({ sampleRateHz: 44100 })),
+    properties: vi.fn(async () => ({ sampleRateHz: 44100, codec: 'pcm_s16le' })),
     duration: vi.fn(async () => 30.5),
     shift: vi.fn(async () => 12),
     work: vi.fn(async () => todayWaves()),
@@ -466,6 +466,7 @@ describe("today's waveform of a relocated save", () => {
       input: file,
       ffmpegPath: '/ffmpeg',
       sampleRate: 44100,
+      codec: 'pcm_s16le',
       shiftMs: 12,
       durationMs: 30500,
     })

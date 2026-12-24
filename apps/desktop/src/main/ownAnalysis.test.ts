@@ -365,6 +365,34 @@ describe('runOwnAnalysis', () => {
     expect(loud).toEqual(cut)
   })
 
+  // The cut takes seconds on a long file, and samples stored as integers can neither pass full
+  // scale nor hold NaN.
+  it.each([
+    ['pcm_s16le', false],
+    ['pcm_s24be', false],
+    ['pcm_u8', false],
+    ['flac', false],
+    ['alac', false],
+    ['pcm_f32le', true],
+    ['pcm_f64be', true],
+    ['mp3', true],
+    ['aac', true],
+    ['', true],
+    [undefined, true],
+  ])('cuts the decode of a %s file at full scale: %s', async (codec, cut) => {
+    vi.mocked(spawnBackgroundDecode).mockClear()
+    await runAnalysisWaves({
+      input: encode('spike-codec.wav', '-t', '2'),
+      ffmpegPath: FF,
+      sampleRate: 44100,
+      codec,
+      shiftMs: 0,
+      durationMs: 2000,
+    })
+    const [[, args]] = vi.mocked(spawnBackgroundDecode).mock.calls
+    expect(args.some((arg) => arg.includes('clip('))).toBe(cut)
+  })
+
   // rekordbox's seek index is only known for a LAME CBR MP3, which the whole analysis needs;
   // the waves of a track rekordbox already analysed need only the decode and its codec delay,
   // so a VBR or other encoder's MP3 relocated onto today's audio still gets today's wave.
