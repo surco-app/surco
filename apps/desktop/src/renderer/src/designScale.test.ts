@@ -373,8 +373,6 @@ const NOT_A_MENU = new Set([
 const OPENS_AT_ONCE = new Set([
   'components/CueDeck.tsx: cues-pad-colours',
   'components/CuesSection.tsx: cues-menu',
-  // Fills as you type, so it answers each keystroke and not a press on a control.
-  'components/MatchingSection.tsx: matching-results',
   'components/MetaMoreMenu.tsx: meta-more-submenu',
   'components/SourceTree.tsx: source-tree-menu',
   'components/SourceTree.tsx: source-tree-take-to-programs',
