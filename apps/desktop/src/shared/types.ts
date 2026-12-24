@@ -1813,6 +1813,9 @@ export interface SpectrumResult {
   // can tell; the renderer adds it from the measured loudness (withSignal), only where the
   // spectrum looks blank, and it is never cached. Absent on one of those, it is not known yet.
   silent?: boolean
+  // The loudness was asked and gave no result, so a blank spectrum stays without a verdict and
+  // there is nothing left to measure in this session. Added and kept like silent.
+  signalUnread?: boolean
 }
 
 // Everything the list reads off a spectrum: the whole result but the ~300 KB image,

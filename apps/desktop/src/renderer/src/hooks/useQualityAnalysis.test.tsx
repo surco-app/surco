@@ -80,7 +80,13 @@ describe('useQualityAnalysis', () => {
     const spectrogram = vi.fn().mockResolvedValue(spectrum)
     const loudness = vi.fn().mockResolvedValue(null)
     setApi({ spectrogram, loudness })
-    const blank = { cutoffHz: 22050, hasKnee: false, processed: false, fineStepDb: 0 }
+    const blank = {
+      cutoffHz: 22050,
+      sampleRateHz: 44100,
+      hasKnee: false,
+      processed: false,
+      fineStepDb: 0,
+    }
     const targetsRef = {
       current: [
         track('a', { spectrum: blank as SpectrumResult }),

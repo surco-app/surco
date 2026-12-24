@@ -91,6 +91,28 @@ describe('trackQuality', () => {
     expect(needsAnalysis(withSpectrum())).toBe(true)
   })
 
+  // The fine bands start at 13 kHz, so a low-rate file measures none and its step is 0 with
+  // music in it. Four of them are the fewest that hold a step.
+  it('does not take a file too low in rate for the fine bands for a blank one', () => {
+    const low = (sampleRateHz: number) =>
+      withSpectrum({ cutoffHz: sampleRateHz / 2, sampleRateHz, hasKnee: false, fineStepDb: 0 })
+    for (const rate of [22050, 24000, 29000])
+      expect(needsAnalysis(low(rate)), `${rate}`).toBe(false)
+    for (const rate of [32000, 44100]) expect(needsAnalysis(low(rate)), `${rate}`).toBe(true)
+  })
+
+  // A loudness that cannot be read never will be this session, and "Analyze all" stayed lit for it.
+  it('counts a blank spectrum whose loudness gave no result as tried, with no verdict', () => {
+    const tried = withSpectrum({
+      cutoffHz: 22050,
+      hasKnee: false,
+      fineStepDb: 0,
+      signalUnread: true,
+    })
+    expect(needsAnalysis(tried)).toBe(false)
+    expect(trackQuality(tried)).toBe('unanalyzed')
+  })
+
   it('stays unanalyzed when the cutoff analysis was inconclusive', () => {
     // A null cutoff means the spectrogram rendered but the cutoff pass failed — there
     // is no verdict to show, and needsSpectrum won't re-queue it, so the badge stays blank.

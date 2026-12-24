@@ -115,13 +115,17 @@ export function hasNoSignal(
 // 2 KB, and music takes hundreds.
 const EMPTY_PICTURE_CHARS = 1000
 
+// The fine bands go from 13 kHz up in steps of 500 Hz (main/cutoff.ts) and a step takes four of
+// them, so below this rate fineStepDb is 0 whatever the file holds.
+const FINE_STEP_MIN_RATE_HZ = 29_500
+
 // Empty bands are all alike, so silence reads as highs that reach the top. So does a track the
 // probed stretches fell between the music of, which is why only the loudness settles it. An
 // analysis from before the steepest step was kept is told by its picture, where it has one.
 function looksBlank(spectrum: SpectrumVerdict & { image?: string }): boolean {
   if (spectrum.hasKnee || spectrum.processed) return false
   const { fineStepDb, image, cutoffHz, sampleRateHz } = spectrum
-  if (fineStepDb !== undefined) return fineStepDb === 0
+  if (fineStepDb !== undefined && sampleRateHz >= FINE_STEP_MIN_RATE_HZ) return fineStepDb === 0
   const top = Math.min(sampleRateHz / 2, PROBED_CEILING_HZ)
   return !!image && image.length < EMPTY_PICTURE_CHARS && cutoffHz !== null && cutoffHz >= top
 }
@@ -132,12 +136,13 @@ export function awaitsSignal(spectrum: SpectrumVerdict): boolean {
   return spectrum.silent === undefined && looksBlank(spectrum)
 }
 
-const settled = new WeakMap<SpectrumVerdict, Map<boolean, SpectrumVerdict>>()
+const settled = new WeakMap<SpectrumVerdict, Map<string, SpectrumVerdict>>()
 
 // The spectrum with what the loudness knows of it, from its whole measurement or, in a reopened
 // session, from the integrated number alone, which only says there is music when it is above
-// the gate. One that never looked blank comes back untouched. The same object every time,
-// since the list compares verdicts by identity.
+// the gate. One whose loudness was read and gave nothing is marked as tried. One that never
+// looked blank comes back untouched. The same object every time, since the list compares
+// verdicts by identity.
 export function withSignal<T extends SpectrumVerdict>(
   spectrum: T | undefined,
   loudness: LoudnessResult | null | undefined,
@@ -146,11 +151,16 @@ export function withSignal<T extends SpectrumVerdict>(
   if (!spectrum) return spectrum
   const silent = hasNoSignal(loudness)
   if (!silent && !awaitsSignal(spectrum)) return spectrum
-  if (!silent && !loudness && !(lufs !== undefined && lufs > GATED_LUFS)) return spectrum
-  const twins = settled.get(spectrum) ?? new Map<boolean, SpectrumVerdict>()
+  const known = silent || !!loudness || (lufs !== undefined && lufs > GATED_LUFS)
+  if (!known && loudness === undefined) return spectrum
+  const twins = settled.get(spectrum) ?? new Map<string, SpectrumVerdict>()
   settled.set(spectrum, twins)
-  const twin = twins.get(silent) ?? { ...spectrum, silent }
-  twins.set(silent, twin)
+  const state = known ? `${silent}` : 'unread'
+  const twin = twins.get(state) ?? {
+    ...spectrum,
+    ...(known ? { silent } : { signalUnread: true }),
+  }
+  twins.set(state, twin)
   return twin as T
 }
 
