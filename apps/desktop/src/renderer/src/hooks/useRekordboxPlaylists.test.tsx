@@ -337,8 +337,9 @@ describe('usePlaylistsSpec', () => {
   })
 
   // Until Surco's lists are known a Surco list would show as a plain playlist to tick, and an
-  // edit then would add the track to it or take it out: the field waits, as for its tree.
-  it('does not offer playlists before the smart lists are known', async () => {
+  // edit then would add the track to it or take it out: the field waits, as for its tree, in a
+  // row already drawn so that the answer pushes nothing under it down.
+  it('offers no playlist before the smart lists are known', async () => {
     let answer: (lists: SmartList[]) => void = () => {}
     const hook = spec(
       'engine',
@@ -348,9 +349,12 @@ describe('usePlaylistsSpec', () => {
       }),
     )
     await new Promise((resolve) => setTimeout(resolve, 50))
-    expect(hook.result.current).toBeUndefined()
+    expect(hook.result.current).toMatchObject({ disabled: 'reading', tree: [], options: [] })
+    act(() => hook.result.current?.single.onChange([{ id: '7', name: 'Friday' }]))
+    expect(changed).not.toHaveBeenCalled()
     await act(async () => answer([]))
-    await waitFor(() => expect(hook.result.current).toBeDefined())
+    await waitFor(() => expect(hook.result.current?.disabled).toBeUndefined())
+    expect(hook.result.current?.options.map((o) => o.id)).toEqual(['7', '9'])
   })
 
   it('lets a track Engine DJ does not have yet be sent to its playlists, since converting adds it to the collection', async () => {

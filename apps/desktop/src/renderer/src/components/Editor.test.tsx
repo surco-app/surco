@@ -1554,7 +1554,7 @@ describe('Editor BPM field', () => {
 })
 
 describe('Editor rekordbox Playlists field', () => {
-  it('stays absent while the membership loads, so a token picked then cannot shrink the track playlists to itself', async () => {
+  it('keeps its row but takes no pick while the membership loads, so a token picked then cannot shrink the track playlists to itself', async () => {
     rekordboxApiWith(vi.fn<ProgramReads['membership']>(() => new Promise(() => {})))
     renderEditor({ id: 'a' }, 'wav', { visibleFields: ['rekordboxPlaylists'] })
     await waitFor(() => expect(window.api.dj.tree).toHaveBeenCalledWith('rekordbox'))
@@ -1562,7 +1562,10 @@ describe('Editor rekordbox Playlists field', () => {
       expect(window.api.dj.membership).toHaveBeenCalledWith('rekordbox', expect.anything()),
     )
     await act(async () => {})
-    expect(screen.queryByTestId('playlists-field')).toBeNull()
+    const row = screen.getByTestId('playlists-summary')
+    expect(row).toBeDisabled()
+    fireEvent.click(row)
+    expect(screen.queryByTestId('playlists-popover')).toBeNull()
   })
 
   it('appears with the playlists the track already holds once options and membership resolve', async () => {
@@ -1571,7 +1574,7 @@ describe('Editor rekordbox Playlists field', () => {
     )
     renderEditor({ id: 'a' }, 'wav', { visibleFields: ['rekordboxPlaylists'] })
     expect(await screen.findByTestId('playlists-field')).toBeInTheDocument()
-    expect(screen.getByTestId('playlists-where')).toHaveTextContent('Makina')
+    expect(await screen.findByTestId('playlists-where')).toHaveTextContent('Makina')
   })
 
   it('writes the picked playlist to the track as its chosen set', async () => {
@@ -1579,7 +1582,8 @@ describe('Editor rekordbox Playlists field', () => {
     const { onChange } = renderEditor({ id: 'a' }, 'wav', {
       visibleFields: ['rekordboxPlaylists'],
     })
-    fireEvent.click(await screen.findByTestId('playlists-summary'))
+    await waitFor(() => expect(screen.getByTestId('playlists-summary')).toBeEnabled())
+    fireEvent.click(screen.getByTestId('playlists-summary'))
     fireEvent.click(screen.getByTestId('playlists-check-3000'))
     expect(onChange).toHaveBeenCalledWith({
       playlists: { rekordbox: { targets: [{ id: '3000', name: 'Makina' }], base: [] } },
@@ -2969,7 +2973,8 @@ describe('Editor multi-select', () => {
       vi.fn<ProgramReads['membership']>().mockResolvedValue({ '/music/a.wav': ['3000'] }),
     )
     const { onChangeTracksPlaylists } = renderMulti({ visibleFields: ['rekordboxPlaylists'] })
-    fireEvent.click(await screen.findByTestId('playlists-summary'))
+    await waitFor(() => expect(screen.getByTestId('playlists-summary')).toBeEnabled())
+    fireEvent.click(screen.getByTestId('playlists-summary'))
     fireEvent.click(screen.getByTestId('playlists-check-3000'))
     expect(onChangeTracksPlaylists).toHaveBeenCalledWith([
       {

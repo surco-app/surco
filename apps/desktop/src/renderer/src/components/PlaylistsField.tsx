@@ -180,7 +180,8 @@ function TreeField({
             aria-expanded={open}
             aria-haspopup="dialog"
             aria-describedby={tokens.length > 0 ? `${countId} ${whereId}` : countId}
-            disabled={disabled === 'checking'}
+            disabled={disabled === 'checking' || disabled === 'reading'}
+            aria-busy={disabled === 'reading' || undefined}
             onClick={() => setOpen((v) => !v)}
             className={`flex h-[34px] compact:h-[26px] w-full items-center gap-2 rounded-md border px-2 text-left text-sm outline-none transition-colors focus-visible:border-[var(--color-accent)] disabled:cursor-not-allowed disabled:opacity-40 ${
               open
@@ -223,7 +224,7 @@ function TreeField({
               </>
             ) : (
               <span id={countId} className="min-w-0 flex-1 truncate text-fg-faint">
-                {tr('editor.playlists.placeholder')}
+                {disabled !== 'reading' && tr('editor.playlists.placeholder')}
               </span>
             )}
             <ChevronDown size={12} className="shrink-0 text-fg-faint" aria-hidden="true" />

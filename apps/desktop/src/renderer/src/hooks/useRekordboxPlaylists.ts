@@ -45,18 +45,29 @@ export function useLibraryAvailable(library: PlaylistLibrary): boolean {
   return useProgramsAvailable()[library] ?? false
 }
 
+const treeQuery = (enabled: boolean, library: PlaylistLibrary) => ({
+  queryKey: ['source-tree', library],
+  queryFn: SOURCE_READ[library].tree,
+  enabled,
+  staleTime: Number.POSITIVE_INFINITY,
+})
+
 export function useRekordboxPlaylistTree(
   enabled: boolean,
   library: PlaylistLibrary = 'rekordbox',
 ): SourceNode[] | undefined {
-  const { data } = useQuery({
-    queryKey: ['source-tree', library],
-    queryFn: SOURCE_READ[library].tree,
-    enabled,
-    staleTime: Number.POSITIVE_INFINITY,
-  })
-  return data
+  return useQuery(treeQuery(enabled, library)).data
 }
+
+// The row a program will fill, drawn from the start so its answer never pushes the form down.
+const readingSpec = (library: PlaylistLibrary): PlaylistsSpec => ({
+  library,
+  disabled: 'reading',
+  tree: [],
+  options: [],
+  single: { value: [], onChange: () => {} },
+  bulk: { states: [], onToggle: () => {} },
+})
 
 export function useRekordboxPlaylistOptions(
   enabled: boolean,
@@ -128,7 +139,7 @@ export function usePlaylistsSpec(
 ): PlaylistsSpec | undefined {
   const { item, tracks, onChange, onChangeTracks, copyPathOf } = opts
   const shown = useLibraryAvailable(library) && opts.shown
-  const fullTree = useRekordboxPlaylistTree(shown, library)
+  const { data: fullTree, isError: unreadable } = useQuery(treeQuery(shown, library))
   const allOptions = useRekordboxPlaylistOptions(shown, library)
   const surco = useSmartPlaylistIds(library)
   const tree = useMemo(
@@ -171,7 +182,8 @@ export function usePlaylistsSpec(
   })
   const copy = copyPathOf && copyOf(item, library, copyPathOf)
   return useMemo(() => {
-    if (!shown || !tree || !options || !membership) return undefined
+    if (!shown || (unreadable && !tree)) return undefined
+    if (!tree || !options || !membership) return readingSpec(library)
     const copyIn = copyPathOf && ((t: TrackItem) => copyOf(t, library, copyPathOf))
     const copies = tracks.map((t) => copyIn?.(t))
     const isBulk = tracks.length > 1
@@ -225,6 +237,7 @@ export function usePlaylistsSpec(
     copyPathOf,
     gated,
     shown,
+    unreadable,
     tree,
     options,
     membership,

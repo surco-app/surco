@@ -23,8 +23,9 @@ export interface InsertSource {
   value: string
 }
 
-// 'checking' while the collection check runs, 'unconfirmed' once it answered no.
-export type PlaylistsDisabled = 'unconfirmed' | 'checking'
+// 'reading' until the program's playlists and the track's own are in, 'checking' while the
+// collection check runs, 'unconfirmed' once it answered no.
+export type PlaylistsDisabled = 'unconfirmed' | 'checking' | 'reading'
 
 export interface PlaylistsSpec {
   library: PlaylistLibrary
