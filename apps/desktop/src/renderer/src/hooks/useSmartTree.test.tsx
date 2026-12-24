@@ -4,11 +4,9 @@ import { act, renderHook, waitFor } from '@testing-library/react'
 import type React from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import type { SmartList, SmartListRules } from '../../../shared/smartList'
-import type { Settings } from '../../../shared/types'
 import { createQueryClient } from '../lib/queryClient'
-import { SettingsProvider } from '../lib/settingsContext'
-import { installApi, stubApi, testSettings } from '../test/api'
-import { useSmartPlaylistIds, useSmartTree } from './useSmartTree'
+import { installApi, testSettings } from '../test/api'
+import { useSmartTree } from './useSmartTree'
 
 const RULES: SmartListRules = { match: 'all', rules: [{ field: 'bpm', op: 'gt', value: '135' }] }
 
@@ -255,29 +253,5 @@ describe('useSmartTree', () => {
         true,
       ),
     )
-  })
-})
-
-// Until the settings are read every program looks unsynced, and a list's playlist like one of
-// the DJ's own: answered then, a picker offered it for a moment.
-describe('useSmartPlaylistIds', () => {
-  it('waits for the settings before saying which playlists are Surco lists', async () => {
-    const api = installApi({
-      smartLists: { ...stubApi().smartLists, list: vi.fn(async () => [BASES]) },
-    })
-    const client = createQueryClient()
-    let settings: Partial<Settings> | null = null
-    const wrapper = ({ children }: { children: React.ReactNode }) => (
-      <QueryClientProvider client={client}>
-        <SettingsProvider settings={settings}>{children}</SettingsProvider>
-      </QueryClientProvider>
-    )
-    const hook = renderHook(() => useSmartPlaylistIds('rekordbox'), { wrapper })
-    await waitFor(() => expect(api.smartLists.list).toHaveBeenCalled())
-    await act(async () => {})
-    expect(hook.result.current).toBeUndefined()
-    settings = { syncRekordbox: true }
-    hook.rerender()
-    expect([...(hook.result.current ?? [])]).toEqual(['p9'])
   })
 })

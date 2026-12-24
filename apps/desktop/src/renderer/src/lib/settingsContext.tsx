@@ -325,10 +325,6 @@ function resolveSettings(settings: Partial<Settings> | null): ResolvedSettings {
 // that don't care about settings) still reads sane values instead of throwing.
 const SettingsContext = createContext<ResolvedSettings>(DEFAULTS)
 
-// Whether the values are the DJ's own rather than the defaults of the first frames. True with
-// no provider, like the defaults a component rendered without one reads.
-const SettingsLoadedContext = createContext(true)
-
 // App mounts one provider around its tree; the value is memoized on the settings
 // identity so consumers re-render exactly when the settings object App holds changes —
 // the same cadence the old per-prop plumbing had.
@@ -352,15 +348,7 @@ export function SettingsProvider({
     seeded.current = sectionsKey
     seedEditorSections(value.editorSections)
   }, [sectionsKey, value.editorSections])
-  return (
-    <SettingsLoadedContext.Provider value={settings !== null}>
-      <SettingsContext.Provider value={value}>{children}</SettingsContext.Provider>
-    </SettingsLoadedContext.Provider>
-  )
-}
-
-export function useSettingsLoaded(): boolean {
-  return useContext(SettingsLoadedContext)
+  return <SettingsContext.Provider value={value}>{children}</SettingsContext.Provider>
 }
 
 export function useAppSettings(): ResolvedSettings {

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { act, renderHook, waitFor } from '@testing-library/react'
+import { renderHook, waitFor } from '@testing-library/react'
 import type React from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import { emptyMetadata } from '../../../shared/metadata'
@@ -137,51 +137,6 @@ describe('useVersionCopyPlaylists', () => {
         }),
       { wrapper },
     )
-    await waitFor(() => expect(onChange).toHaveBeenCalled())
-    expect(onChange).toHaveBeenCalledWith({
-      playlists: { rekordbox: { targets: [{ id: '3001', name: 'Bases' }], base: [] } },
-      copyPlaylistsFilled: ['rekordbox'],
-    })
-  })
-
-  // Until the settings are read every program looks unsynced: staged then, the list's playlist
-  // went with the rest.
-  it('stages nothing until the settings say which programs are synced', async () => {
-    const membership = vi.fn<ProgramReads['membership']>(async () => ({
-      '/r/strobe.mp3': ['3000', '3001'],
-    }))
-    programs(membership, undefined, [
-      {
-        id: 's',
-        name: 'Makina',
-        match: 'all',
-        rules: [{ field: 'genre', op: 'has', value: 'Makina' }],
-        links: { rekordbox: { playlistId: '3000' } },
-      },
-    ])
-    const client = new QueryClient()
-    let settings: { syncRekordbox: boolean } | null = null
-    const onChange = vi.fn()
-    const hook = renderHook(
-      () =>
-        useVersionCopyPlaylists({
-          item: track(),
-          copies: { rekordbox: '/r/strobe.mp3' },
-          onChange,
-        }),
-      {
-        wrapper: ({ children }: { children: React.ReactNode }) => (
-          <QueryClientProvider client={client}>
-            <SettingsProvider settings={settings}>{children}</SettingsProvider>
-          </QueryClientProvider>
-        ),
-      },
-    )
-    await waitFor(() => expect(membership).toHaveBeenCalled())
-    await act(async () => {})
-    expect(onChange).not.toHaveBeenCalled()
-    settings = { syncRekordbox: true }
-    hook.rerender()
     await waitFor(() => expect(onChange).toHaveBeenCalled())
     expect(onChange).toHaveBeenCalledWith({
       playlists: { rekordbox: { targets: [{ id: '3001', name: 'Bases' }], base: [] } },

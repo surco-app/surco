@@ -13,7 +13,7 @@ import {
 import type { Settings } from '../../../shared/types'
 import type { SmartListModalProps } from '../components/SmartListModal'
 import type { SourceTree } from '../components/SourceTree'
-import { useAppSettings, useSettingsLoaded } from '../lib/settingsContext'
+import { useAppSettings } from '../lib/settingsContext'
 
 type TreeSmart = NonNullable<React.ComponentProps<typeof SourceTree>['smart']>
 
@@ -42,32 +42,22 @@ const logRefusal = (what: string) => (error: unknown) =>
   window.api.logError(`smart list ${what} refused: ${String(error)}`)
 
 // The playlists Surco's lists own in one program, kept out of every picker that adds tracks;
-// undefined until the lists and the settings are read, so a picker can wait rather than offer
-// one of them.
+// undefined until the lists are read, so a picker can wait rather than offer one of them.
 export function useSmartPlaylistIds(program: DjProgram | null): ReadonlySet<string> | undefined {
   const { data } = useQuery(smartListsQuery)
   const synced = useSyncedPrograms()
   return useMemo(
     () =>
-      data === undefined || synced === undefined
-        ? undefined
-        : program
-          ? smartPlaylistIds(data, program, synced)
-          : NONE,
+      data === undefined ? undefined : program ? smartPlaylistIds(data, program, synced) : NONE,
     [data, program, synced],
   )
 }
 
-// The programs Surco keeps its smart lists up to date in; undefined until the settings are
-// read, when the defaults would say none.
-export function useSyncedPrograms(): DjProgram[] | undefined {
+// The programs Surco keeps its smart lists up to date in.
+export function useSyncedPrograms(): DjProgram[] {
   const settings = useAppSettings()
-  const loaded = useSettingsLoaded()
   const key = DJ_PROGRAMS.filter((p) => settings[DJ_REACH_SETTINGS[p].sync]).join()
-  return useMemo(
-    () => (!loaded ? undefined : key === '' ? [] : (key.split(',') as DjProgram[])),
-    [key, loaded],
-  )
+  return useMemo(() => (key === '' ? [] : (key.split(',') as DjProgram[])), [key])
 }
 
 const draftOf = (list: SmartList) => ({
