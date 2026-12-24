@@ -98,7 +98,7 @@
           {
             "t": "Scegli tu dove finisce",
             "s": "Una cartella, accanto all'originale, Apple Music, rekordbox, Engine DJ, Traktor, Serato o VirtualDJ.",
-            "d": "Una cartella, accanto all'originale o Apple Music. E in rekordbox, Engine DJ, Traktor, Serato e VirtualDJ scegli se il brano viene aggiornato o anche aggiunto. Un brano che il tuo programma DJ usa già non ha destinazione. Surco lo aggiorna dov'è."
+            "d": "Una cartella, accanto all'originale o Apple Music. E in rekordbox, Engine DJ, Traktor, Serato e VirtualDJ scegli se il brano viene aggiornato o anche aggiunto. Un brano che il tuo programma DJ o Apple Music usa già, nel suo stesso formato, non ha destinazione. Surco lo aggiorna dov'è. Se lo converti in un altro formato, «Accanto all'originale» e «Cartella di destinazione» fanno una copia e lasciano la libreria com'è. «Sostituisci nella libreria» scambia il brano con il file nuovo."
           },
           {
             "t": "Frequenza automatica",
@@ -115,7 +115,7 @@
           {
             "t": "Discogs, Bandcamp, Deezer, Beatport, MusicBrainz e Apple Music",
             "s": "Cerca artista, album, anno, BPM, tonalità, etichetta e numero di catalogo in sei fonti.",
-            "d": "Artista, album, anno, BPM e tonalità. Etichetta e numero di catalogo arrivano da Discogs, Beatport e MusicBrainz, e Beatport aggiunge il mix e l'ISRC. Se su Discogs niente corrisponde per artista e titolo, Surco prova con l’album dei tag."
+            "d": "Artista, album, anno, BPM e tonalità. Etichetta e numero di catalogo arrivano da Discogs, Beatport e MusicBrainz, e Beatport aggiunge il mix e l'ISRC. Se su Discogs niente corrisponde per artista e titolo, Surco prova con l’album dei tag. Con il clic destro su un brano lo cerchi su ogni fonte attiva, oltre che su Google. Se ha già la sua uscita Discogs, «Apri su Discogs» ti ci porta direttamente."
           },
           {
             "t": "Abbina il disco intero",
@@ -257,9 +257,14 @@
             "d": "Le apri in Surco con le loro cartelle e nel loro ordine, con la forma d'onda e i cue di rekordbox su ogni brano. E le organizzi da qui. Crei, rinomini ed elimini playlist e cartelle, le sposti trascinandole, aggiungi, togli e riordini i brani, e nell'editor scegli in quali playlist sta ognuno. Se rekordbox è aperto, le modifiche aspettano che tu lo chiuda. «Tutti i brani» è in cima, con tutta la tua collezione, anche quello che non è in nessuna playlist, e si apre se non scegli un'altra lista. Poi c'è «Aggiunti di recente», con quello che hai messo nella collezione negli ultimi 30 giorni. Se non usi rekordbox o Apple Music, nascondi quella sorgente. E se hai la tracklist di un set, la incolli su una playlist con «Incolla tracklist…» e Surco cerca ogni riga nella tua collezione, ti mostra cosa ha trovato e mette i brani nell'ordine del set. Anche in Traktor, Serato e VirtualDJ."
           },
           {
-            "t": "Rinumera",
+            "t": "Le liste smart di Surco",
+            "s": "Una lista da regole sui tuoi tag, che il tuo programma DJ vede come una playlist normale.",
+            "d": "Con «Nuova lista smart» crei una lista da regole sui tag dei tuoi file, come raggruppamento, genere, BPM, tonalità o valutazione. Si tiene aggiornata da sola e compare come una playlist normale in ogni programma DJ che Surco aggiorna, che sia rekordbox, Traktor, Engine DJ, Serato o VirtualDJ. Ogni programma riceve solo i brani che ha già nella sua collezione. Le regole leggono i tag del file, non ciò che cambi solo dentro il programma. Se il programma è aperto, aspetta che tu lo chiuda."
+          },
+          {
+            "t": "Salva quest'ordine",
             "s": "Salva nella playlist del tuo programma DJ l’ordine in cui hai la lista.",
-            "d": "Nel Player, la colonna «#» numera i brani di una playlist e un clic lì torna al suo ordine. Ordina la lista come vuoi e, con clic destro su «#», «Rinumera» scrive quell’ordine nella playlist di rekordbox, Traktor, Engine DJ, Serato o VirtualDJ."
+            "d": "Nel Player, la colonna «#» numera i brani di una playlist e un clic lì torna al suo ordine. Ordina la lista come vuoi e, con clic destro su «#», «Salva quest'ordine» scrive quell’ordine nella playlist di rekordbox, Traktor, Engine DJ, Serato o VirtualDJ. È anche in fondo al menu di ordinamento della Lista."
           },
           {
             "t": "Sessione automatica",
@@ -279,7 +284,7 @@
           {
             "t": "Cue di rekordbox",
             "s": "Metti hot cue sulla forma d'onda di rekordbox, a mano o con il tuo flusso di marcatura.",
-            "d": "Hot cue dalla A alla H e CALL, sulla forma d'onda e sulla griglia di rekordbox. Li trascini, si agganciano alla battuta o al beat e puoi annullare. Ingrandendo la forma d'onda vedi ogni beat nel dettaglio, misurato dall'audio stesso, e Play suona all'istante. Scegli un flusso, come Mix in 64, Mix in 32 o uno tuo fatto a blocchi o imparato dalla tua collezione, e passando il mouse sulla forma d'onda vedi in trasparenza cosa metterebbe. Un clic lo piazza e ti dice cosa non ci sta. «Marcatura automatica» ti propone dove parte ogni brano, anche su più brani alla volta. Impara il tuo modo di marcare dai cue che hai già messo e da quelli che salvi, e separa ciò che vede sicuro da ciò che è dubbio. E se metti i CALL in rekordbox, Surco mette gli hot cue del tuo flusso quando lo chiudi. Su un brano che rekordbox non ha ancora analizzato lavori sulla griglia di Surco, e quando rekordbox lo analizza i tuoi cue si allineano alla sua. Le lettere seguono l'ordine del brano, e se per te ogni lettera è un pad fisso, lo disattivi in Impostazioni. Se lo stesso brano è in Traktor, Engine DJ, Serato o VirtualDJ, quando salvi il flusso arriva anche lì, posato sulla sua griglia e con i suoi cue. Vengono scritti in rekordbox con una copia di sicurezza prima."
+            "d": "Hot cue dalla A alla H e CALL, sulla forma d'onda e sulla griglia di rekordbox. Li trascini, si agganciano alla battuta o al beat e puoi annullare. Ingrandendo la forma d'onda vedi ogni beat nel dettaglio, misurato dall'audio stesso, e Play suona all'istante. Scegli un flusso, come Entrata e drop, Mix in 64 o uno tuo fatto a blocchi o imparato dalla tua collezione, e passando il mouse sulla forma d'onda vedi in trasparenza cosa metterebbe. Un clic lo piazza e ti dice cosa non ci sta. «Marcatura automatica» ti propone dove parte ogni brano, anche su più brani alla volta. Impara il tuo modo di marcare dai cue che hai già messo e da quelli che salvi, e separa ciò che vede sicuro da ciò che è dubbio. Se togli una proposta con la sua ✕, non te la ripropone su quel brano. E se metti i CALL in rekordbox, Surco mette gli hot cue del tuo flusso quando lo chiudi. Su un brano che rekordbox non ha ancora analizzato lavori sulla griglia di Surco, e quando rekordbox lo analizza i tuoi cue si allineano alla sua. Le lettere seguono l'ordine del brano, e se per te ogni lettera è un pad fisso, lo disattivi in Impostazioni. In Impostazioni → Cue, «Copia link» o «Esporta file…» mandano un flusso a un altro DJ, che lo aggiunge ai suoi senza sostituirne nessuno. Se lo stesso brano è in Traktor, Engine DJ, Serato o VirtualDJ, quando salvi il flusso arriva anche lì, posato sulla sua griglia e con i suoi cue. Vengono scritti in rekordbox con una copia di sicurezza prima."
           },
           {
             "t": "Cue sbagliati",
@@ -289,12 +294,12 @@
           {
             "t": "La griglia, al suo posto",
             "s": "Correggi la griglia di un brano a mano o con «Allinea», e il filtro «Griglia sbagliata» ti dice quali.",
-            "d": "Con la sezione dei cue ingrandita sposti la griglia, cambi il BPM, metti il primo tempo sulla testina o premi «Allinea», che la allinea ai beat, e vedi quanto devia qui e alla fine del brano. Puoi anche trascinarla sulla forma d'onda con ⌥, e con «Calamita sul colpo» si aggancia alla cassa. «Fissa» (G) la blocca sul beat più vicino alla testina, o proprio sulla testina con ⇧. Un secondo punto lontano dal primo conta i beat tra i due e ricava il BPM esatto, e in rekordbox un terzo apre un tratto con il suo tempo. Sei controlli sotto la forma d'onda dell'intero brano ti dicono se resta sulla cassa per tutto il pezzo, e premendone uno la testina va su quel beat. «Allinea» dà la stessa risposta da qualsiasi punto del brano e prende la cassa dalla griglia analizzata dal tuo programma, quindi non la sposta mai di mezzo tempo sul controtempo. Viene salvata in rekordbox, Traktor ed Engine DJ, e in rekordbox anche a tratti con il loro tempo. Il filtro «Griglia sbagliata» trova i brani la cui griglia non cade sui beat. In Traktor ed Engine DJ, per ora, per WAV, AIFF e FLAC, e in Traktor anche per gli MP3 creati con iTunes. Surco blocca la griglia che salva, e salva anche sopra una griglia già bloccata nel programma. «Allinea» misura la regolazione prima di toccare la griglia e la cambia solo se migliora. Se no, la lascia e ti dice perché. Con più brani selezionati, «Allinea N brani» salva in una volta le griglie che migliorano e lascia intatte quelle dubbie. Finiscono tutte in «Da rivedere», dove puoi annullare qualsiasi regolazione. «Allinea» c'è anche nell'editor dei cue piccolo. Dopo l'allineamento, l'onda disegna sotto la griglia di prima."
+            "d": "Con la sezione dei cue ingrandita sposti la griglia, cambi il BPM, metti il primo tempo sulla testina o premi «Allinea», che la allinea ai beat, e vedi quanto devia qui e alla fine del brano. Puoi anche trascinarla sulla forma d'onda con ⌥, e con «Calamita sul colpo» si aggancia alla cassa. «Fissa» (G) la blocca sul beat più vicino alla testina, o proprio sulla testina con ⇧. Un secondo punto lontano dal primo conta i beat tra i due e ricava il BPM esatto, e in rekordbox un terzo apre un tratto con il suo tempo. Sei controlli sotto la forma d'onda dell'intero brano ti dicono se resta sulla cassa per tutto il pezzo, e premendone uno la testina va su quel beat. «Allinea» dà la stessa risposta da qualsiasi punto del brano. Nell'editor corregge una griglia che era fuori di mezzo battito, sul levare, quando la cassa si sente chiara. Con più brani non lo fa da solo e ti lascia il brano per l'editor. Viene salvata in rekordbox, Traktor ed Engine DJ, e in rekordbox anche a tratti con il loro tempo. Il filtro «Griglia sbagliata» trova i brani la cui griglia non cade sui beat. In Traktor ed Engine DJ, per ora, per WAV, AIFF e FLAC, e in Traktor anche per gli MP3 creati con iTunes. Surco blocca la griglia che salva, e salva anche sopra una griglia già bloccata nel programma. «Allinea» misura la regolazione prima di toccare la griglia e la cambia solo se migliora. Se no, la lascia e ti dice perché. Con più brani selezionati, «Allinea N brani» salva in una volta le griglie che migliorano e lascia intatte quelle dubbie. Finiscono tutte in «Da rivedere», dove puoi annullare qualsiasi regolazione. «Rivedi» ti porta uno a uno su quelli lasciati intatti, con la griglia che propone, se c'è, disegnata sulla forma d'onda. Con A la accetti e con D la lasci com'è. Passa da sola al successivo e ⌘Z annulla l'ultima decisione. «Allinea» c'è anche nell'editor dei cue piccolo. Quando premi «Allinea», la griglia scivola da dov'era fino al suo posto. Quella di prima si vede un attimo e se ne va, e torna finché tieni il puntatore su «Allinea». ⌘Z annulla un «Allinea» già salvato, anche se dopo hai toccato altro."
           },
           {
             "t": "La tua collezione di rekordbox",
-            "s": "Quando converti, il brano resta lo stesso in rekordbox, con le sue playlist e i suoi cue.",
-            "d": "Quando converti, il brano resta lo stesso in rekordbox, con le sue playlist, i suoi cue point e la sua cronologia, e cambiare i tag non cambia il nome del file. Si attiva in Impostazioni e fa prima una copia di sicurezza. Se rekordbox è aperto, aspetta che tu lo chiuda."
+            "s": "Se sostituisci un brano con un altro formato, resta lo stesso in rekordbox, con le sue playlist e i suoi cue.",
+            "d": "Se sostituisci un brano con un altro formato, resta lo stesso in rekordbox, con le sue playlist, i suoi cue point e la sua cronologia, e cambiare i tag non cambia il nome del file. Si attiva in Impostazioni e fa prima una copia di sicurezza. Se rekordbox è aperto, aspetta che tu lo chiuda."
           },
           {
             "t": "Una chiavetta USB per i tuoi CDJ",
@@ -334,7 +339,7 @@
           {
             "t": "Le tue liste di VirtualDJ",
             "s": "Organizza le tue liste di VirtualDJ e mettici gli hot cue con lo stesso editor.",
-            "d": "Le apri in Surco con le loro cartelle e le organizzi come quelle di rekordbox, anche incollando una tracklist o con una sessione automatica. Metti gli hot cue ai loro brani con lo stesso editor, «Marcatura automatica» compresa. I CALL no, perché VirtualDJ riceve solo hot cue, e la griglia è quella analizzata da VirtualDJ. Quando converti, VirtualDJ segue il nuovo brano con i suoi cue e le sue liste, e se non lo aveva, Surco lo aggiunge. Su macOS le esporti anche su una chiavetta USB per i tuoi CDJ. Surco salva una copia prima di scrivere, che ripristini da Copie, e con VirtualDJ aperto le modifiche aspettano che tu lo chiuda. Su Windows è in beta."
+            "d": "Le apri in Surco con le loro cartelle e le organizzi come quelle di rekordbox, anche incollando una tracklist o con una sessione automatica. Metti gli hot cue ai loro brani con lo stesso editor, «Marcatura automatica» compresa. I CALL no, perché VirtualDJ riceve solo hot cue, e la griglia è quella analizzata da VirtualDJ. Se sostituisci un brano con un altro formato, VirtualDJ segue quello nuovo con i suoi cue e le sue liste. E se non aveva il brano, Surco lo aggiunge quando lo converti. Su macOS le esporti anche su una chiavetta USB per i tuoi CDJ. Surco salva una copia prima di scrivere, che ripristini da Copie, e con VirtualDJ aperto le modifiche aspettano che tu lo chiuda. Su Windows è in beta."
           },
           {
             "t": "File per rekordbox, Serato e M3U8",
@@ -381,7 +386,7 @@
           {
             "t": "Intesa con Auto, A o B",
             "s": "Ogni brano della lista riceve un voto da 0 a 100 % rispetto al deck che scegli.",
-            "d": "Intesa confronta ogni brano con un deck. Parte da «No», e scegliendo Auto, A o B si accende. In Auto è il Master, o quello che ha un brano, e con A o B lo fissi tu. Il voto conta se è una base o un vocale, la tonalità, quanto si deve spostare il tempo, se suonano simili e se li metti già insieme. Se il brano del deck ha una lunga salita prima del drop, conta anche se l'altro ne ha una simile. Una coppia salvata vale 100 %. Ordina la lista per Intesa e salgono quelli che si abbinano meglio."
+            "d": "Intesa confronta ogni brano con un deck. Parte da «No», e scegliendo Auto, A o B si accende. In Auto è il Master, o quello che ha un brano, e con A o B lo fissi tu. Il voto conta se è una base o un vocale, la tonalità, quanto si deve spostare il tempo, se suonano simili e se li metti già insieme. Se il brano del deck ha una lunga salita prima del drop, conta anche se l'altro ne ha una simile. Una coppia salvata vale 100 %. Ordina la lista per Intesa e salgono quelli che si abbinano meglio. Il filtro che metti nella Lista resta attivo nel Player, in vista e con una ✕ per toglierlo."
           },
           {
             "t": "Basi e vocali",
@@ -433,7 +438,7 @@
           {
             "t": "Grouping di Apple Music",
             "s": "Scrive il grouping dove Apple Music lo legge.",
-            "d": "Lo scrive nel suo frame, invisibile a quasi tutti gli strumenti."
+            "d": "Lo scrive nel suo frame, invisibile a quasi tutti gli strumenti. Su Mac, il grouping che metti in Music arriva anche nel file se il file non ne ha, anche nei WAV, così lo leggono i tuoi programmi DJ e le liste smart di Surco. Solo con Music aperto, e non ne sovrascrive mai uno già scritto."
           },
           {
             "t": "I tuoi download, sempre aggiornati",

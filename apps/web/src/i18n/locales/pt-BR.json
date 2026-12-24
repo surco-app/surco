@@ -98,7 +98,7 @@
           {
             "t": "Você escolhe onde vai parar",
             "s": "Uma pasta, ao lado do original, Apple Music, rekordbox, Engine DJ, Traktor, Serato ou VirtualDJ.",
-            "d": "Uma pasta, ao lado do original ou Apple Music. E no rekordbox, no Engine DJ, no Traktor, no Serato e no VirtualDJ você escolhe se a faixa é atualizada ou também adicionada. Uma faixa que o seu software de DJ já usa não tem destino. O Surco a atualiza onde ela está."
+            "d": "Uma pasta, ao lado do original ou Apple Music. E no rekordbox, no Engine DJ, no Traktor, no Serato e no VirtualDJ você escolhe se a faixa é atualizada ou também adicionada. Uma faixa que o seu software de DJ ou o Apple Music já usa, no mesmo formato, não tem destino. O Surco a atualiza onde ela está. Se você a converte para outro formato, “Ao lado do original” e “Pasta de saída” fazem uma cópia e deixam sua biblioteca como está. “Substituir na biblioteca” troca a faixa pelo arquivo novo."
           },
           {
             "t": "Taxa de amostragem automática",
@@ -115,7 +115,7 @@
           {
             "t": "Discogs, Bandcamp, Deezer, Beatport, MusicBrainz, Apple Music",
             "s": "Busca artista, álbum, ano, BPM, tom, selo e catálogo em seis fontes.",
-            "d": "Artista, álbum, ano, BPM e tom. Selo e número de catálogo vêm do Discogs, do Beatport e do MusicBrainz, e o Beatport acrescenta o mix e o ISRC. Se nada no Discogs bate por artista e título, o Surco tenta com o álbum das tags."
+            "d": "Artista, álbum, ano, BPM e tom. Selo e número de catálogo vêm do Discogs, do Beatport e do MusicBrainz, e o Beatport acrescenta o mix e o ISRC. Se nada no Discogs bate por artista e título, o Surco tenta com o álbum das tags. Com o botão direito sobre uma faixa você a busca em cada fonte ativa, além do Google. Se ela já tem o seu lançamento do Discogs, “Abrir no Discogs” leva você direto a ele."
           },
           {
             "t": "Associa um release inteiro",
@@ -257,9 +257,14 @@
             "d": "Abra-as no Surco com suas pastas e na sua ordem, com a onda e os cues do rekordbox em cada faixa. E organize-as daqui. Crie, renomeie e apague playlists e pastas, mova-as arrastando, adicione, remova e reordene faixas, e escolha no editor em quais playlists cada faixa está. Se o rekordbox estiver aberto, as mudanças esperam você fechá-lo. “Todas as faixas” vem primeiro, com a sua coleção inteira, inclusive o que não está em nenhuma playlist, e abre se você não escolher outra lista. Depois vem “Adicionadas recentemente”, com o que você adicionou à coleção nos últimos 30 dias. Se você não usa rekordbox ou Apple Music, oculte essa fonte. E se você tem a tracklist de um set, cole-a numa playlist com “Colar tracklist…” e o Surco procura cada linha na sua coleção, mostra o que encontrou e adiciona as faixas na ordem do set. No Traktor, no Serato e no VirtualDJ também."
           },
           {
-            "t": "Renumerar",
+            "t": "Listas inteligentes do Surco",
+            "s": "Uma lista por regras sobre as suas tags, que o seu programa de DJ vê como uma playlist normal.",
+            "d": "Com “Nova lista inteligente” você cria uma lista por regras sobre as tags dos seus arquivos, como agrupamento, gênero, BPM, tom ou avaliação. Ela se mantém atualizada sozinha e aparece como uma playlist normal em cada programa de DJ que o Surco atualiza, seja rekordbox, Traktor, Engine DJ, Serato ou VirtualDJ. Cada programa recebe só as faixas que já tem na coleção dele. As regras leem as tags do arquivo, não o que você muda só dentro do programa. Se o programa estiver aberto, ela espera você fechá-lo."
+          },
+          {
+            "t": "Salvar esta ordem",
             "s": "Salva na playlist do seu programa de DJ a ordem em que a lista está.",
-            "d": "No Player, a coluna “#” numera as faixas de uma playlist e um clique nela volta à sua ordem. Ordene a lista como quiser e, com clique direito em “#”, “Renumerar” grava essa ordem na playlist do rekordbox, Traktor, Engine DJ, Serato ou VirtualDJ."
+            "d": "No Player, a coluna “#” numera as faixas de uma playlist e um clique nela volta à sua ordem. Ordene a lista como quiser e, com clique direito em “#”, “Salvar esta ordem” grava essa ordem na playlist do rekordbox, Traktor, Engine DJ, Serato ou VirtualDJ. Também está no fim do menu de ordenação da Lista."
           },
           {
             "t": "Sessão automática",
@@ -279,7 +284,7 @@
           {
             "t": "Cues do rekordbox",
             "s": "Coloque hot cues sobre a onda do rekordbox, à mão ou com o seu fluxo.",
-            "d": "Hot cues de A a H e CALLs, sobre a onda e a grade do rekordbox. Arraste-os, eles se encaixam no compasso ou no tempo, e você pode desfazer. Ao ampliar a onda você vê cada batida em detalhe, medida no próprio áudio, e o Play começa na hora. Escolha um fluxo, como Mix in 64, Mix in 32 ou um seu, montado com blocos ou aprendido da sua coleção, e passar o mouse sobre a onda mostra uma sombra do que ele colocaria. Um clique o coloca e diz o que não cabe. O Marcar automático sugere onde cada faixa explode, em várias de uma vez também. Ele aprende seu jeito de marcar com os cues que você já colocou e os que você salva, e separa o que vê como certo do que é duvidoso. E se você marcar os CALLs no rekordbox, o Surco coloca os hot cues do seu fluxo quando você o fecha. Numa faixa que o rekordbox ainda não analisou você trabalha sobre a grade do Surco, e quando o rekordbox a analisa, seus cues passam para a grade dele. As letras seguem a ordem da faixa, e se cada letra for um pad fixo para você, desative isso em Ajustes. Se a mesma faixa estiver no Traktor, no Engine DJ, no Serato ou no VirtualDJ, salvar coloca o fluxo lá também, sobre a grade dele e em volta dos cues dele. Gravado no rekordbox depois de um backup."
+            "d": "Hot cues de A a H e CALLs, sobre a onda e a grade do rekordbox. Arraste-os, eles se encaixam no compasso ou no tempo, e você pode desfazer. Ao ampliar a onda você vê cada batida em detalhe, medida no próprio áudio, e o Play começa na hora. Escolha um fluxo, como Entrada e drop, Mix in 64 ou um seu, montado com blocos ou aprendido da sua coleção, e passar o mouse sobre a onda mostra uma sombra do que ele colocaria. Um clique o coloca e diz o que não cabe. O Marcar automático sugere onde cada faixa explode, em várias de uma vez também. Ele aprende seu jeito de marcar com os cues que você já colocou e os que você salva, e separa o que vê como certo do que é duvidoso. Se você tira uma proposta com o ✕ dela, ela não é proposta de novo nessa faixa. E se você marcar os CALLs no rekordbox, o Surco coloca os hot cues do seu fluxo quando você o fecha. Numa faixa que o rekordbox ainda não analisou você trabalha sobre a grade do Surco, e quando o rekordbox a analisa, seus cues passam para a grade dele. As letras seguem a ordem da faixa, e se cada letra for um pad fixo para você, desative isso em Ajustes. Em Ajustes → Cues, “Copiar link” ou “Exportar arquivo…” mandam um fluxo para outro DJ, que o adiciona aos dele sem substituir nenhum. Se a mesma faixa estiver no Traktor, no Engine DJ, no Serato ou no VirtualDJ, salvar coloca o fluxo lá também, sobre a grade dele e em volta dos cues dele. Gravado no rekordbox depois de um backup."
           },
           {
             "t": "Cues errados",
@@ -289,12 +294,12 @@
           {
             "t": "A grade no lugar",
             "s": "Corrija a grade de uma faixa à mão ou com “Alinhar”, e o filtro “Grade errada” mostra quais.",
-            "d": "Com a seção de cues maximizada, você move a grade, muda o BPM, põe o primeiro tempo no cursor ou clica em “Alinhar”, que a encaixa nas batidas, e vê quanto ela se desvia aqui e no fim da faixa. Você também arrasta a grade sobre a onda com ⌥, e “Ímã na batida” gruda ela no bumbo. “Fixar” (G) prende a grade na batida mais próxima do cursor, ou exatamente no cursor com ⇧. Um segundo alfinete longe do primeiro conta as batidas entre os dois e dá o BPM exato, e no rekordbox um terceiro abre um trecho com tempo próprio. Seis verificações embaixo da onda da faixa inteira dizem se ela continua sobre o bumbo ao longo da música, e clicar numa leva o cursor até essa batida. O “Alinhar” dá a mesma resposta de qualquer ponto da faixa e pega o bumbo da grade que o seu programa analisou, então nunca desloca a grade meio tempo para o contratempo. Ela é salva no rekordbox, no Traktor e no Engine DJ, e no rekordbox também em trechos com tempo próprio. O filtro “Grade errada” separa as faixas cuja grade não cai nas batidas. No Traktor e no Engine DJ, por enquanto, para WAV, AIFF e FLAC, e no Traktor também para MP3 criados com o iTunes. O Surco deixa travada a grade que salva e também salva por cima de uma que já estava travada no programa. “Alinhar” mede o ajuste antes de mexer na grade e só a muda se ela ficar melhor. Se não, deixa como está e diz por quê. Com várias faixas selecionadas, “Alinhar N faixas” salva de uma vez as grades que melhoram e não mexe nas duvidosas. Todas ficam em “Para revisar”, onde você desfaz qualquer ajuste. “Alinhar” também está no editor de cues pequeno. Depois de alinhar, a onda desenha a grade de antes por baixo."
+            "d": "Com a seção de cues maximizada, você move a grade, muda o BPM, põe o primeiro tempo no cursor ou clica em “Alinhar”, que a encaixa nas batidas, e vê quanto ela se desvia aqui e no fim da faixa. Você também arrasta a grade sobre a onda com ⌥, e “Ímã na batida” gruda ela no bumbo. “Fixar” (G) prende a grade na batida mais próxima do cursor, ou exatamente no cursor com ⇧. Um segundo alfinete longe do primeiro conta as batidas entre os dois e dá o BPM exato, e no rekordbox um terceiro abre um trecho com tempo próprio. Seis verificações embaixo da onda da faixa inteira dizem se ela continua sobre o bumbo ao longo da música, e clicar numa leva o cursor até essa batida. O “Alinhar” dá a mesma resposta de qualquer ponto da faixa. No editor ele corrige uma grade que estava meio tempo fora, no contratempo, quando o bumbo se ouve claro. Com várias faixas ele não faz isso sozinho e deixa a faixa para o editor. Ela é salva no rekordbox, no Traktor e no Engine DJ, e no rekordbox também em trechos com tempo próprio. O filtro “Grade errada” separa as faixas cuja grade não cai nas batidas. No Traktor e no Engine DJ, por enquanto, para WAV, AIFF e FLAC, e no Traktor também para MP3 criados com o iTunes. O Surco deixa travada a grade que salva e também salva por cima de uma que já estava travada no programa. “Alinhar” mede o ajuste antes de mexer na grade e só a muda se ela ficar melhor. Se não, deixa como está e diz por quê. Com várias faixas selecionadas, “Alinhar N faixas” salva de uma vez as grades que melhoram e não mexe nas duvidosas. Todas ficam em “Para revisar”, onde você desfaz qualquer ajuste. “Revisar” leva você uma a uma pelas que ficaram sem mexer, com a grade que ele propõe, se houver, desenhada sobre a onda. Com A você aceita e com D deixa como está. Ele passa sozinho para a seguinte e ⌘Z desfaz a última. “Alinhar” também está no editor de cues pequeno. Ao apertar “Alinhar”, a grade desliza de onde estava até o seu lugar. A de antes aparece por um instante e some, e volta enquanto você deixa o ponteiro sobre “Alinhar”. ⌘Z desfaz um “Alinhar” já salvo, mesmo que você tenha mexido em algo depois."
           },
           {
             "t": "Sua coleção do rekordbox",
-            "s": "Ao converter, a faixa continua a mesma no rekordbox, com suas playlists e cues.",
-            "d": "Depois de converter, a faixa continua sendo a mesma faixa no rekordbox, com suas playlists, cue points e histórico, e editar as tags nunca renomeia o arquivo. Ative em Ajustes. Faz um backup antes, e se o rekordbox estiver aberto espera você fechá-lo."
+            "s": "Ao substituir uma faixa por outro formato, ela continua a mesma no rekordbox, com playlists e cues.",
+            "d": "Se você substitui uma faixa por outro formato, ela continua sendo a mesma faixa no rekordbox, com suas playlists, cue points e histórico, e editar as tags nunca renomeia o arquivo. Ative em Ajustes. Faz um backup antes, e se o rekordbox estiver aberto espera você fechá-lo."
           },
           {
             "t": "Um pendrive para os seus CDJs",
@@ -334,7 +339,7 @@
           {
             "t": "Suas listas do VirtualDJ",
             "s": "Organize suas listas do VirtualDJ e coloque hot cues com o mesmo editor.",
-            "d": "Abra-as no Surco com suas pastas e organize-as como as playlists do rekordbox, também colando uma tracklist ou com uma sessão automática. Coloque hot cues nas faixas delas com o mesmo editor, Marcar automático incluído. Pontos CALL não, porque o VirtualDJ só recebe hot cues, e a grade é a que o VirtualDJ analisou. Ao converter, o VirtualDJ segue a faixa nova com seus cues e suas listas, e se ele não a tinha, o Surco a adiciona. No macOS você também pode exportá-las para um pendrive para os seus CDJs. O Surco guarda uma cópia antes de gravar, que você restaura em Cópias, e com o VirtualDJ aberto as mudanças esperam você fechá-lo. No Windows está em beta."
+            "d": "Abra-as no Surco com suas pastas e organize-as como as playlists do rekordbox, também colando uma tracklist ou com uma sessão automática. Coloque hot cues nas faixas delas com o mesmo editor, Marcar automático incluído. Pontos CALL não, porque o VirtualDJ só recebe hot cues, e a grade é a que o VirtualDJ analisou. Se você substitui uma faixa por outro formato, o VirtualDJ segue a nova com seus cues e suas listas. E se ele não tinha a faixa, o Surco a adiciona ao convertê-la. No macOS você também pode exportá-las para um pendrive para os seus CDJs. O Surco guarda uma cópia antes de gravar, que você restaura em Cópias, e com o VirtualDJ aberto as mudanças esperam você fechá-lo. No Windows está em beta."
           },
           {
             "t": "Arquivos para rekordbox, Serato, M3U8",
@@ -381,7 +386,7 @@
           {
             "t": "Encaixe com Auto, A ou B",
             "s": "Cada faixa da lista recebe uma nota de 0 a 100 % em relação ao deck que você escolher.",
-            "d": "O Encaixe compara cada faixa com um deck. Começa em “Desligado”, e ao escolher Auto, A ou B ele liga. Em Auto é o Master, ou o que tiver faixa, e com A ou B você o fixa. A nota conta se é uma base ou uma cantada, o tom, quanto é preciso mover o tempo, se soam parecido e se você já toca as duas juntas. Se a faixa do deck tem uma subida longa antes do drop, também conta se a outra tem uma parecida. Um par salvo vale 100 %. Ordene a lista por Encaixe e sobem as que combinam melhor."
+            "d": "O Encaixe compara cada faixa com um deck. Começa em “Desligado”, e ao escolher Auto, A ou B ele liga. Em Auto é o Master, ou o que tiver faixa, e com A ou B você o fixa. A nota conta se é uma base ou uma cantada, o tom, quanto é preciso mover o tempo, se soam parecido e se você já toca as duas juntas. Se a faixa do deck tem uma subida longa antes do drop, também conta se a outra tem uma parecida. Um par salvo vale 100 %. Ordene a lista por Encaixe e sobem as que combinam melhor. O filtro que você põe na Lista continua ativo no Player, à vista e com um ✕ para tirar."
           },
           {
             "t": "Bases e cantadas",
@@ -433,7 +438,7 @@
           {
             "t": "Agrupamento do Apple Music",
             "s": "Grava o agrupamento onde o Apple Music o lê.",
-            "d": "Ele grava isso no seu próprio frame, invisível para quase todas as outras ferramentas."
+            "d": "Ele grava isso no seu próprio frame, invisível para quase todas as outras ferramentas. No Mac, o agrupamento que você põe no Music chega também ao arquivo quando o arquivo não tem nenhum, WAV incluído, para que seus programas de DJ e as listas inteligentes do Surco o leiam. Só com o Music aberto, e nunca substitui um já gravado."
           },
           {
             "t": "Seus downloads em dia",
