@@ -163,24 +163,43 @@ export function SmartListModal({
   // The name check reads every program's tree: a second Enter while it runs would save the
   // list twice.
   const saving = useRef(false)
+  // Shown, unlike the guard above: a dialog closed while main saves would save the list all
+  // the same, so there is no leaving it until main answers.
+  const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState(false)
+  const mounted = useRef(true)
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+    }
+  }, [])
+  const stay = (): void => {
+    saving.current = false
+    setBusy(false)
+  }
   async function save(): Promise<void> {
     if (!valid || saving.current) return
     saving.current = true
+    setBusy(true)
     setFailed(false)
     if (await nameTaken(typed).catch(() => false)) {
-      saving.current = false
+      stay()
       setTaken(typed)
       return
     }
     try {
       await onSave({ name: typed, match, rules })
     } catch {
-      saving.current = false
+      stay()
       setFailed(true)
       return
     }
-    onClose()
+    // Gone meanwhile, this close would shut whatever dialog was opened after it.
+    if (mounted.current) onClose()
+  }
+  const close = (): void => {
+    if (!busy) onClose()
   }
 
   // The refusal takes the counts' place in the row: beside five of them it would be cut short.
@@ -188,7 +207,7 @@ export function SmartListModal({
 
   return (
     <ModalShell
-      onClose={onClose}
+      onClose={close}
       backdropTestId="smart-backdrop"
       dialogTestId="smart-modal"
       label={tr('sources.smart.title')}
@@ -375,7 +394,13 @@ export function SmartListModal({
         ) : (
           <span className="flex-1" />
         )}
-        <button type="button" data-testid="smart-cancel" onClick={onClose} className={LINK}>
+        <button
+          type="button"
+          data-testid="smart-cancel"
+          disabled={busy}
+          onClick={close}
+          className={LINK}
+        >
           {tr('common.cancel')}
         </button>
         <button

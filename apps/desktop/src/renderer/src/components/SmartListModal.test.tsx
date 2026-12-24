@@ -36,7 +36,7 @@ function renderModal(
   const onClose = vi.fn()
   const onPreview = vi.fn()
   const onIncomplete = vi.fn()
-  render(
+  const { unmount } = render(
     <SmartListModal
       initial={over.initial}
       counts={over.counts ?? {}}
@@ -50,7 +50,7 @@ function renderModal(
       onClose={onClose}
     />,
   )
-  return { onSave, onClose, onPreview, onIncomplete }
+  return { onSave, onClose, onPreview, onIncomplete, unmount }
 }
 
 const optionsOf = (testid: string): string[] => {
@@ -227,6 +227,48 @@ describe('SmartListModal', () => {
     expect(onClose).not.toHaveBeenCalled()
     await act(async () => done())
     expect(onClose).toHaveBeenCalledTimes(1)
+  })
+
+  // Closed while main was saving, the list was saved all the same, and the close the save
+  // made on ending shut whatever dialog the DJ had opened next, with what was typed in it.
+  it('cannot be cancelled while the save is on its way, and can again once it is refused', async () => {
+    let refuse = (_: Error) => {}
+    const { onClose } = renderModal({
+      initial: LIST,
+      onSave: () => new Promise<void>((_, reject) => (refuse = reject)),
+    })
+    fireEvent.click(screen.getByTestId('smart-save'))
+    await act(async () => {})
+    expect(screen.getByTestId('smart-cancel')).toBeDisabled()
+    fireEvent.click(screen.getByTestId('smart-backdrop'))
+    expect(onClose).not.toHaveBeenCalled()
+
+    await act(async () => refuse(new Error('unreadable')))
+    expect(screen.getByTestId('smart-cancel')).toBeEnabled()
+    fireEvent.click(screen.getByTestId('smart-cancel'))
+    expect(onClose).toHaveBeenCalledTimes(1)
+  })
+
+  it('can be cancelled again once the name is found taken on saving', async () => {
+    renderModal({ initial: LIST, nameTaken: async () => true })
+    fireEvent.click(screen.getByTestId('smart-save'))
+    await waitFor(() =>
+      expect(screen.getByTestId('smart-name')).toHaveAttribute('aria-invalid', 'true'),
+    )
+    expect(screen.getByTestId('smart-cancel')).toBeEnabled()
+  })
+
+  it('does not close anything once it is gone when its save ends', async () => {
+    let done = () => {}
+    const { onClose, unmount } = renderModal({
+      initial: LIST,
+      onSave: () => new Promise<void>((resolve) => (done = resolve)),
+    })
+    fireEvent.click(screen.getByTestId('smart-save'))
+    await act(async () => {})
+    unmount()
+    await act(async () => done())
+    expect(onClose).not.toHaveBeenCalled()
   })
 
   it('saves on a second try once the name found taken is changed', async () => {
