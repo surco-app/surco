@@ -1,6 +1,6 @@
 # Secciones del editor: el resultado a la vista y nada se mueve
 
-Continúa [Igualar volumen](2026-12-23-volumen-onda-fija-design.md). Boceto aprobado: https://claude.ai/artifact/VdTHzS5C35LyU9tNngZrBv. Metadatos queda fuera hasta elegir su forma.
+Continúa [Igualar volumen](2026-12-23-volumen-onda-fija-design.md). Boceto aprobado: https://claude.ai/artifact/VdTHzS5C35LyU9tNngZrBv. Metadatos: forma B de https://claude.ai/artifact/GVRo5GZkx9gJYGtih4jmT5, elegida el 24/12.
 
 ## Por qué
 
@@ -39,3 +39,12 @@ Una línea: «Quita 3,6 s del final. 7:08 → 7:04» con **Quitar el corte**, o 
 - Nombre de salida: «Restablecer» y «Cambiar patrón» con palabras en lugar de iconos.
 - Propiedades: el códec PCM se escribe «PCM», no «pcm_s16le».
 - Igualar volumen: con «No», una sola cifra en vez de «-9,7 → -9,7», sin mover las demás.
+
+## Metadatos
+
+- Ficha: carátula a la izquierda y, a su lado, Título en grande y Artista debajo, siempre ahí aunque en Ajustes no sean los primeros. Un campo oculto no aparece. Estrellas bajo la carátula.
+- El título baja a dos líneas antes de cortarse y ese alto está reservado, así que cambiar de pista no mueve nada.
+- El resto de campos, en el orden exacto de Ajustes, en filas de etiqueta, valor y línea fina, sin caja. La caja aparece al pasar el ratón y al escribir. Vacíos, Título y Artista enseñan su nombre en gris.
+- Los campos cortos seguidos comparten fila, como hoy.
+- Las playlists de cada programa van en su grupo, debajo.
+- Siguen igual: restaurar, menú «…», sugerencias de género, varios valores, numerar pistas, campos propios, densidad compacta y teclado.

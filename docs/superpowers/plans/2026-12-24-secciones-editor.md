@@ -59,7 +59,14 @@
 - [ ] Failing tests: `matching-search` precedes the partners and its results sit in an overlay that does not change the section's height; `regenerate-output-name` and `customize-output-name` show their words; `pcm_s16le`, `pcm_s24be` and `pcm_f32le` read "PCM" and other codecs stay; with mode none each figure prints once and its slot keeps the width it has with an option on.
 - [ ] Implement, run the related tests, commit.
 
-### Task 5: Comprobación
+### Task 5: Metadatos en ficha
+
+**Files:** Modify `components/MetadataForm.tsx`, `components/Field.tsx`, the playlist fields, the form skeleton if any, locales; tests.
+
+- [ ] Failing tests: title and artist render in `metadata-heading` whatever their place in `fields`, and only when visible; the other fields keep the given order; playlists render in `metadata-playlists` after every tag; a long title wraps to two lines with that height reserved for a short one; empty title and artist show their name as placeholder; restore, the insert menu, genre chips, mixed values, numbering and custom fields still work in the heading and in the rows; Tab follows the visual order.
+- [ ] Implement, run the form, field, playlist, Editor and i18n tests, commit.
+
+### Task 6: Comprobación
 
 - [ ] Guide texts in `apps/web` and `docs/funcionalidades.md` that describe the old sections.
 - [ ] Built app, es and de, dark and light, 1440x900 and 1080x620: position and height constant with real clicks, one track, several tracks, L/R, zoom. Look at every capture.
