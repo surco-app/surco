@@ -1027,7 +1027,6 @@
     "loudnessPeakHint": "True peak (dBTP). L'istante più alto del segnale",
     "loudnessRangeHint": "Loudness range (LU). La differenza tra le parti piano e quelle forti",
     "loudnessGroupLoudness": "Loudness",
-    "loudnessGroupSignal": "Segnale",
     "loudnessCrestLabel": "Dinamica",
     "loudnessCrestHint": "Fattore di cresta (dB). L'impatto tra i picchi e il livello medio",
     "loudnessBalanceLabel": "Bilanciamento",

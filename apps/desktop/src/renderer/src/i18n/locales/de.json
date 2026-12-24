@@ -1027,7 +1027,6 @@
     "loudnessPeakHint": "True Peak (dBTP). Der lauteste Moment des Signals",
     "loudnessRangeHint": "Lautheitsbereich (LU): der Abstand zwischen leisen und lauten Passagen",
     "loudnessGroupLoudness": "Lautheit",
-    "loudnessGroupSignal": "Signal",
     "loudnessCrestLabel": "Dynamik",
     "loudnessCrestHint": "Crest-Faktor (dB). Der Punch zwischen den Peaks und dem Durchschnittspegel",
     "loudnessBalanceLabel": "Balance",

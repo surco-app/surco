@@ -1027,7 +1027,6 @@
     "loudnessPeakHint": "True peak (dBTP). The loudest instant of the signal",
     "loudnessRangeHint": "Loudness range (LU). The spread between quiet and loud parts",
     "loudnessGroupLoudness": "Loudness",
-    "loudnessGroupSignal": "Signal",
     "loudnessCrestLabel": "Dynamics",
     "loudnessCrestHint": "Crest factor (dB). The punch between peaks and the average level",
     "loudnessBalanceLabel": "Balance",

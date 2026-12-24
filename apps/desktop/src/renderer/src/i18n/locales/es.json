@@ -1027,7 +1027,6 @@
     "loudnessPeakHint": "Pico real (dBTP). El instante más alto de la señal",
     "loudnessRangeHint": "Rango de sonoridad (LU). La diferencia entre las partes suaves y las fuertes",
     "loudnessGroupLoudness": "Sonoridad",
-    "loudnessGroupSignal": "Señal",
     "loudnessCrestLabel": "Dinámica",
     "loudnessCrestHint": "Factor de cresta (dB). La pegada entre los picos y el nivel medio",
     "loudnessBalanceLabel": "Balance",

@@ -1027,7 +1027,6 @@
     "loudnessPeakHint": "トゥルーピーク（dBTP）。信号の最大瞬間音量",
     "loudnessRangeHint": "ラウドネスレンジ（LU）。静かな部分と大きい部分の広がり",
     "loudnessGroupLoudness": "ラウドネス",
-    "loudnessGroupSignal": "シグナル",
     "loudnessCrestLabel": "ダイナミクス",
     "loudnessCrestHint": "クレストファクター（dB）。ピークと平均レベル間のパンチ感",
     "loudnessBalanceLabel": "バランス",
