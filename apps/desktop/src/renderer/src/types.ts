@@ -1,6 +1,7 @@
 import type { TrackOrigin } from '../../shared/trackOrigin'
 import type {
   AppliedRelease,
+  BakedDials,
   DeclickConfig,
   ForeignTag,
   LibraryHold,
@@ -200,6 +201,10 @@ export interface TrackItem extends TrackOrigin {
   // The click repair the last export actually applied, same staleness contract
   // as processedNormalize.
   processedDeclick?: DeclickConfig
+  // What the file at inputPath already carries, set when the row starts reading a file an
+  // export wrote. processedNormalize and processedDeclick describe the last output instead,
+  // which may be a copy elsewhere.
+  inputBaked?: BakedDials
   // Snapshot (via trackSignature) of the state some file already carries: stamped
   // from the pure file read when the import lands and re-stamped when a conversion
   // writes the tags out. The live state diverging from it means the user has staged

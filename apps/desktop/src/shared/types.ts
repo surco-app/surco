@@ -692,6 +692,13 @@ export interface AppliedRelease {
 // forced quit never loses metadata the user staged but hadn't converted yet. Keyed
 // by the track's source path in the session file and overlaid onto the fresh file
 // read when the next launch reopens the session.
+// The loudness and click repair already written into a file. They stay with the file whatever
+// its row goes through (a failed update, a move, a later copy), so no job runs them again on it.
+export interface BakedDials {
+  normalize?: NormalizeConfig
+  declick?: DeclickConfig
+}
+
 export interface SessionEdit extends TrackOrigin {
   meta: TrackMetadata
   outputName?: string

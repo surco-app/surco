@@ -107,15 +107,16 @@ function normalizeEffect(cfg: NormalizeConfig): string {
   return 'none'
 }
 
+export function sameNormalize(a: NormalizeConfig, b: NormalizeConfig): boolean {
+  return normalizeEffect(a) === normalizeEffect(b)
+}
+
 // Whether the converted file was made with other normalization settings, whatever the track's
 // status: one being converted again, or whose new conversion failed, still holds the old
 // file. A track converted before the applied config was recorded is treated as unchanged,
 // like the missing-snapshot case above.
 export function normalizeChanged(track: TrackItem, current: NormalizeConfig): boolean {
-  return (
-    track.processedNormalize !== undefined &&
-    normalizeEffect(track.processedNormalize) !== normalizeEffect(current)
-  )
+  return track.processedNormalize !== undefined && !sameNormalize(track.processedNormalize, current)
 }
 
 // The normalization half of staleness: dialing a different target after an export

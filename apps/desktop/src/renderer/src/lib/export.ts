@@ -27,6 +27,7 @@ export function exportedPatch(
   // the next Update — eating the start of the track — so it is dropped. Only when a trim
   // was actually staged — otherwise nothing shifted and the field must stay untouched.
   const settledTrack = followsOutput && track.trim ? { ...track, trim: undefined } : track
+  const baked = followsOutput && { inputBaked: { normalize, declick } }
   // "Apple Music only": no file was kept in the output folder, so the track records no
   // outputPath and is flagged added — the editor then shows the Apple-Music confirmation
   // instead of a "Show file" that would point at nothing.
@@ -48,6 +49,7 @@ export function exportedPatch(
         movedFrom: [...(track.movedFrom ?? []), track.inputPath],
       }),
       ...(settledTrack !== track && { trim: settledTrack.trim }),
+      ...baked,
       ...(result.supersededPath && {
         supersededPath: result.supersededPath,
         supersededTrashed: undefined,
@@ -80,6 +82,7 @@ export function exportedPatch(
         movedFrom: [...(track.movedFrom ?? []), track.inputPath],
       }),
     ...(settledTrack !== track && { trim: settledTrack.trim }),
+    ...baked,
     // The conversion's automatic Apple Music step already put the current metadata
     // in the library (add or sync), so the footer must show the added state rather
     // than offer an add that would duplicate the song. Conditional so a conversion
@@ -122,13 +125,16 @@ export function sourceTrashedPatch(track: TrackItem): Partial<TrackItem> {
   if (!output || output === track.inputPath) return { originalTrashed: true }
   // What was cut into the copy is what it was converted with, not what is staged now: a trim
   // staged since a copy that was not cut still fits it.
-  const { processedSignature, diskSignature } = track
+  const { processedSignature, processedNormalize, processedDeclick, diskSignature } = track
   const cut = processedSignature !== undefined && signatureHasTrim(processedSignature)
   return {
     originalTrashed: true,
     inputPath: output,
     fileName: parseFileName(output).fileName,
     movedFrom: [...(track.movedFrom ?? []), track.inputPath],
+    ...((processedNormalize || processedDeclick) && {
+      inputBaked: { normalize: processedNormalize, declick: processedDeclick },
+    }),
     ...(cut && {
       trim: undefined,
       processedSignature: withoutSignatureTrim(processedSignature),
