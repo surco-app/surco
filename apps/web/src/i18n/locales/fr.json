@@ -720,7 +720,7 @@
     "metaDescription": "Surco pas à pas : importer des morceaux, les taguer depuis Discogs, Bandcamp, Deezer, Beatport, MusicBrainz et Apple Music, analyser le spectre, convertir, poser des cues et tout envoyer vers Apple Music, rekordbox, Engine DJ, Traktor, Serato ou VirtualDJ.",
     "kicker": "Guide",
     "title": "Comment utiliser Surco",
-    "lede": "Du moment où tu déposes tes morceaux jusqu’à ce qu’ils soient prêts à jouer, en seize étapes courtes.",
+    "lede": "Du moment où tu déposes tes morceaux jusqu’à ce qu’ils soient prêts à jouer, en vingt-deux étapes courtes.",
     "tocLabel": "Dans ce guide",
     "shotPlaceholder": "Capture bientôt disponible",
     "outroTitle": "Prêt à l’essayer",
@@ -1137,6 +1137,71 @@
         "shotCaption": "Envoyer le morceau vers Apple Music ou exporter la collection."
       },
       {
+        "id": "listas",
+        "group": "out",
+        "title": "Crée des listes intelligentes",
+        "s": "Des listes par règles sur les tags de tes fichiers, que ton logiciel DJ voit comme une playlist normale",
+        "body": [
+          "Elles vivent dans l’arborescence de chaque logiciel DJ que Surco tient à jour. Choisis d’abord « Mettre à jour » pour ce logiciel dans Réglages → Logiciels DJ."
+        ],
+        "steps": [
+          {
+            "lead": "Appuie sur « Nouvelle liste intelligente ».",
+            "text": "Le bouton est à côté de « Nouvelle playlist », au-dessus de l’arborescence, et dans le menu d’un dossier."
+          },
+          {
+            "lead": "Pose les règles.",
+            "text": "Choisis un champ, comme Regroupement, Genre ou Année, et ce qu’il doit respecter. Décide si les morceaux doivent respecter toutes les règles ou au moins une. En dessous, tu vois combien entrent dans chaque logiciel."
+          },
+          {
+            "lead": "Crée la liste.",
+            "text": "Surco l’écrit comme une playlist normale, un crate dans Serato. Une clé USB ou un CDJ la lisent sans rien savoir des règles."
+          }
+        ],
+        "points": [
+          "Elle se met à jour toute seule quand Surco enregistre des tags, au démarrage et quand tu fermes ton logiciel DJ.",
+          "Les règles lisent les tags du fichier, pas la base de ton logiciel. Une liste réunit des morceaux que le logiciel a déjà et n’en ajoute jamais d’autres.",
+          "Les règles commandent. Ce que tu ajoutes ou retires à la main dans cette playlist, dans le logiciel, revient à ce qu’elles disent.",
+          "Dans le menu de la liste, tu as « Modifier les règles… », « Dupliquer » et « Supprimer », qui la retire de tous les logiciels."
+        ],
+        "shot": "listas-fr.webp",
+        "shotCaption": "Les règles d’une liste intelligente. En dessous, Surco compte les morceaux qui entrent dans rekordbox."
+      },
+      {
+        "id": "rejilla",
+        "group": "out",
+        "title": "Cale la grille",
+        "s": "« Caler » amène la grille de rekordbox, Traktor ou Engine DJ sur les temps, sur un morceau ou sur plusieurs",
+        "body": [
+          "Choisis un morceau dans une playlist de ton logiciel. La section Cues dessine sa grille sur la forme d’onde."
+        ],
+        "steps": [
+          {
+            "lead": "Appuie sur « Caler ».",
+            "text": "Surco amène la grille sur les temps, avec tes cues. Au survol du bouton, tu vois à combien de ms des temps elle était et à combien elle est maintenant."
+          },
+          {
+            "lead": "Annule avec ⌘Z.",
+            "text": "Sans autres modifications en attente, la grille calée est enregistrée aussitôt. ⌘Z la remet comme avant, avec ses cues."
+          },
+          {
+            "lead": "Cales-en plusieurs d’un coup.",
+            "text": "Avec plusieurs morceaux sélectionnés, le bloc « Grille » propose, par exemple, « Caler 12 morceaux ». Il cale et enregistre les sûrs et laisse les douteux intacts dans « À vérifier », avec leur motif."
+          },
+          {
+            "lead": "Passe en revue ceux mis de côté.",
+            "text": "« Vérifier » te les montre un par un, avec la proposition de Surco sur la grille de ton logiciel. A l’accepte et D laisse le morceau tel quel. Ça passe tout seul au suivant, et ⌘Z annule la dernière décision."
+          }
+        ],
+        "points": [
+          "« Caler » ne touche pas une grille déjà sur les temps.",
+          "Le filtre « Grille fausse » réunit les morceaux à côté des temps.",
+          "Dans « À vérifier », « Rétablir » annule un calage déjà enregistré."
+        ],
+        "shot": "rejilla-fr.webp",
+        "shotCaption": "« Caler » a mesuré le morceau et répond que la grille était déjà sur les temps, donc il n’y touche pas."
+      },
+      {
         "id": "rekordbox",
         "group": "out",
         "title": "Pose tes cues",
@@ -1147,11 +1212,11 @@
         "steps": [
           {
             "lead": "Choisis un flux.",
-            "text": "Plusieurs sont fournis, comme Mix in 64 ou Entrée et drop, et dans Réglages › Cues Surco apprend le tien à partir des cues que tu as déjà."
+            "text": "Plusieurs sont fournis, et une nouvelle installation démarre sur Entrée et drop. Dans Réglages › Cues, tu crées le tien ou Surco l’apprend à partir de tes cues."
           },
           {
             "lead": "Clique là où le morceau décolle.",
-            "text": "Le flux pose le reste en comptant à rebours. Quand tu ouvres un morceau sans cues, Marquage auto te propose ce point tout seul et tu l’acceptes avec Entrée."
+            "text": "Le flux pose le reste. Ou appuie sur Marquage auto, qui cherche ces points et pose les cues. Un ⌘Z enlève tout."
           },
           {
             "lead": "Enregistre.",
@@ -1159,13 +1224,13 @@
           }
         ],
         "points": [
-          "Marquage auto propose, il ne décide pas. Les propositions sûres ont un trait plein et les douteuses un trait pointillé.",
-          "Avec plusieurs morceaux sélectionnés, tu les marques et les enregistres tous d’un coup.",
+          "Une proposition de Marquage auto que tu retires avec son ✕ ne revient plus sur ce morceau.",
+          "Dans Réglages › Cues, « Copier le lien » et « Exporter le fichier… » passent ton flux à un autre DJ, qui l’ajoute aux siens.",
           "Engine DJ, Traktor, Serato et VirtualDJ ne reçoivent que les hot cues. Dans Traktor, ils vont sur les boutons 2 à 8, car le 1 est sa grille.",
           "Le filtre « Cues mal placés » sort les morceaux avec un cue à côté du temps et, dans rekordbox, aussi hors du 1 de la mesure ou dans un silence."
         ],
         "shot": "rekordbox-fr.webp",
-        "shotCaption": "Marquage auto suggère où le morceau décolle, avec ton flux prêt à accepter."
+        "shotCaption": "Le menu « Flux » ouvert à côté de Marquage auto, avec les flux fournis et les cues que chacun pose."
       },
       {
         "id": "llevar",

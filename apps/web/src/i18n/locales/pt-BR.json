@@ -720,7 +720,7 @@
     "metaDescription": "Surco passo a passo: importar faixas, etiquetar pelo Discogs, Bandcamp, Deezer, Beatport, MusicBrainz e Apple Music, analisar o espectro, converter, marcar cues e levar tudo para Apple Music, rekordbox, Engine DJ, Traktor, Serato ou VirtualDJ.",
     "kicker": "Guia",
     "title": "Como usar o Surco",
-    "lede": "De soltar suas faixas até deixá-las prontas para tocar, em dezesseis passos curtos.",
+    "lede": "De soltar suas faixas até deixá-las prontas para tocar, em vinte e dois passos curtos.",
     "tocLabel": "Neste guia",
     "shotPlaceholder": "Captura de tela em breve",
     "outroTitle": "Pronto para experimentar",
@@ -1135,6 +1135,71 @@
         "shotCaption": "Mandando a faixa para o Apple Music ou exportando a coleção."
       },
       {
+        "id": "listas",
+        "group": "out",
+        "title": "Crie listas inteligentes",
+        "s": "Listas por regras sobre as tags dos seus arquivos, que o seu programa de DJ vê como uma playlist normal",
+        "body": [
+          "Elas ficam na árvore de cada programa de DJ que o Surco mantém atualizado. Antes, escolha “Atualizar” para esse programa em Ajustes → Programas de DJ."
+        ],
+        "steps": [
+          {
+            "lead": "Clique em “Nova lista inteligente”.",
+            "text": "Fica ao lado de “Nova playlist”, acima da árvore, e no menu de uma pasta."
+          },
+          {
+            "lead": "Defina as regras.",
+            "text": "Escolha um campo, como Agrupamento, Gênero ou Ano, e o que ele deve cumprir. Decida se as faixas precisam cumprir todas as regras ou alguma. Embaixo você vê quantas entram em cada programa."
+          },
+          {
+            "lead": "Crie a lista.",
+            "text": "O Surco a escreve como uma playlist normal, um crate no Serato. Um pendrive ou um CDJ leem a lista sem saber nada de regras."
+          }
+        ],
+        "points": [
+          "Ela se atualiza sozinha quando o Surco salva tags, ao abrir e quando você fecha o seu programa de DJ.",
+          "As regras leem as tags do arquivo, não o banco do seu programa. Uma lista reúne faixas que o programa já tem e nunca adiciona outras.",
+          "As regras mandam. O que você adicionar ou remover à mão nessa playlist dentro do programa volta a ficar como elas dizem.",
+          "No menu da lista você tem “Editar regras…”, “Duplicar” e “Apagar”, que a remove de todos os programas."
+        ],
+        "shot": "listas-pt-BR.webp",
+        "shotCaption": "As regras de uma lista inteligente. Embaixo, o Surco conta as faixas que entram no rekordbox."
+      },
+      {
+        "id": "rejilla",
+        "group": "out",
+        "title": "Alinhe a grade",
+        "s": "“Alinhar” leva a grade do rekordbox, Traktor ou Engine DJ para as batidas, em uma faixa ou em várias",
+        "body": [
+          "Escolha uma faixa de uma playlist do seu programa. A seção Cues desenha a grade sobre a forma de onda."
+        ],
+        "steps": [
+          {
+            "lead": "Clique em “Alinhar”.",
+            "text": "O Surco leva a grade para as batidas, com os seus cues. Com o mouse sobre o botão você vê a quantos ms das batidas ela estava e a quantos está agora."
+          },
+          {
+            "lead": "Desfaça com ⌘Z.",
+            "text": "Sem outras alterações pendentes, a grade alinhada é salva na hora. ⌘Z deixa tudo como estava, com os cues."
+          },
+          {
+            "lead": "Alinhe várias de uma vez.",
+            "text": "Com várias faixas selecionadas, o bloco “Grade” oferece, por exemplo, “Alinhar 12 faixas”. Ele alinha e salva as seguras e deixa as duvidosas sem tocar em “Para revisar”, com o motivo."
+          },
+          {
+            "lead": "Revise as que ficaram de fora.",
+            "text": "“Revisar” mostra uma por uma, com a sugestão do Surco sobre a grade do seu programa. A aceita e D deixa a faixa como está. Ele passa sozinho para a próxima, e ⌘Z desfaz a última decisão."
+          }
+        ],
+        "points": [
+          "“Alinhar” não mexe em uma grade que já está nas batidas.",
+          "O filtro “Grade errada” reúne as faixas fora das batidas.",
+          "Em “Para revisar”, “Voltar atrás” desfaz um alinhamento já salvo."
+        ],
+        "shot": "rejilla-pt-BR.webp",
+        "shotCaption": "“Alinhar” mediu a faixa e responde que a grade já estava nas batidas, então não mexe nela."
+      },
+      {
         "id": "rekordbox",
         "group": "out",
         "title": "Marque seus cues",
@@ -1145,11 +1210,11 @@
         "steps": [
           {
             "lead": "Escolha um fluxo.",
-            "text": "Vários já vêm prontos, como Mix in 64 ou Entrada e drop, e em Ajustes › Cues o Surco aprende o seu a partir dos cues que você já tem."
+            "text": "Vários já vêm prontos e uma instalação nova começa em Entrada e drop. Em Ajustes › Cues você cria o seu ou o Surco aprende com os seus cues."
           },
           {
             "lead": "Clique no drop.",
-            "text": "O fluxo coloca o resto contando para trás. Ao abrir uma faixa sem cues, Marcar automático sugere esse ponto sozinho e você aceita com Return."
+            "text": "O fluxo coloca o resto. Ou clique em Marcar automático, que procura esses pontos e coloca os cues. Um ⌘Z tira tudo."
           },
           {
             "lead": "Salve.",
@@ -1157,13 +1222,13 @@
           }
         ],
         "points": [
-          "Marcar automático sugere, não decide. As sugestões seguras têm linha contínua e as duvidosas, tracejada.",
-          "Com várias faixas selecionadas, você marca e salva todas de uma vez.",
+          "Uma sugestão do Marcar automático que você remove com o ✕ não volta a aparecer nessa faixa.",
+          "Em Ajustes › Cues, “Copiar link” e “Exportar arquivo…” passam o seu fluxo para outro DJ, que o adiciona aos dele.",
           "Engine DJ, Traktor, Serato e VirtualDJ recebem só os hot cues. No Traktor eles vão nos botões 2 a 8, porque o 1 é da grade.",
           "O filtro “Cues errados” mostra as faixas com algum cue fora da batida e, no rekordbox, também fora do 1 do compasso ou num silêncio."
         ],
         "shot": "rekordbox-pt-BR.webp",
-        "shotCaption": "Marcar automático sugere onde a faixa explode, com o seu fluxo pronto para aceitar."
+        "shotCaption": "O menu “Fluxo” aberto ao lado de Marcar automático, com os fluxos de série e os cues que cada um coloca."
       },
       {
         "id": "llevar",

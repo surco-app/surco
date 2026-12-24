@@ -720,7 +720,7 @@
     "metaDescription": "Guia de Surco pas a pas. Importa pistes, etiqueta-les des de Discogs, Bandcamp, Deezer, Beatport, MusicBrainz i Apple Music, analitza l'espectre, converteix, marca cues i porta-ho tot a Apple Music, rekordbox, Engine DJ, Traktor, Serato o VirtualDJ.",
     "kicker": "Guia",
     "title": "Com fer servir Surco",
-    "lede": "De deixar anar les pistes a tenir-les a punt per punxar, en setze passos curts.",
+    "lede": "De deixar anar les pistes a tenir-les a punt per punxar, en vint-i-dos passos curts.",
     "tocLabel": "En aquesta guia",
     "shotPlaceholder": "Captura properament",
     "outroTitle": "A punt per provar-ho",
@@ -1135,6 +1135,71 @@
         "shotCaption": "Enviar la pista a Apple Music o exportar la col·lecció."
       },
       {
+        "id": "listas",
+        "group": "out",
+        "title": "Crea llistes intel·ligents",
+        "s": "Llistes per regles sobre les etiquetes dels teus fitxers, que el teu programa de DJ veu com una playlist normal",
+        "body": [
+          "Viuen a l'arbre de cada programa de DJ que Surco posa al dia. Tria abans «Actualitzar» per a aquest programa a Configuració → Programes de DJ."
+        ],
+        "steps": [
+          {
+            "lead": "Prem «Nova llista intel·ligent».",
+            "text": "És al costat de «Nova playlist», a dalt de l'arbre, i al menú d'una carpeta."
+          },
+          {
+            "lead": "Posa les regles.",
+            "text": "Tria un camp, com Agrupació, Gènere o Any, i què ha de complir. Decideix si valen les pistes que compleixen totes les regles o alguna. A sota veus quantes n'entren a cada programa."
+          },
+          {
+            "lead": "Crea la llista.",
+            "text": "Surco l'escriu com una playlist normal, un crate a Serato. Un USB o un CDJ la llegeixen sense saber res de regles."
+          }
+        ],
+        "points": [
+          "Es posa al dia sola quan Surco desa etiquetes, en arrencar i quan tanques el teu programa de DJ.",
+          "Les regles llegeixen les etiquetes del fitxer, no la base del teu programa. Una llista reuneix pistes que el programa ja té i mai en dona d'alta d'altres.",
+          "Les regles manen. El que afegeixis o treguis a mà en aquesta playlist dins del programa torna a quedar com diuen.",
+          "Al menú de la llista tens «Editar les regles…», «Duplicar» i «Esborrar», que la treu de tots els programes."
+        ],
+        "shot": "listas-ca.webp",
+        "shotCaption": "Les regles d'una llista intel·ligent. A sota, Surco compta les pistes que entren a rekordbox."
+      },
+      {
+        "id": "rejilla",
+        "group": "out",
+        "title": "Quadra la graella",
+        "s": "«Quadrar» porta la graella de rekordbox, Traktor o Engine DJ als cops, en una pista o en moltes",
+        "body": [
+          "Tria una pista d'una playlist del teu programa. La secció Cues en dibuixa la graella sobre l'ona."
+        ],
+        "steps": [
+          {
+            "lead": "Prem «Quadrar».",
+            "text": "Surco porta la graella als cops, amb els teus cues. Amb el ratolí sobre el botó veus a quants ms dels cops anava i a quants va ara."
+          },
+          {
+            "lead": "Desfés amb ⌘Z.",
+            "text": "Sense altres canvis pendents, la graella quadrada es desa a l'instant. ⌘Z la deixa com estava, amb els seus cues."
+          },
+          {
+            "lead": "Quadra'n diverses de cop.",
+            "text": "Amb diverses pistes seleccionades, el bloc «Graella» ofereix, per exemple, «Quadrar 12 pistes». Quadra i desa les segures i deixa les dubtoses sense tocar a «Per revisar», amb el seu motiu."
+          },
+          {
+            "lead": "Repassa les apartades.",
+            "text": "«Repassar» te les ensenya d'una en una, amb la proposta de Surco sobre la graella del teu programa. A l'accepta i D la deixa com està. Passa sola a la següent i ⌘Z desfà l'última."
+          }
+        ],
+        "points": [
+          "«Quadrar» no toca una graella que ja va amb els cops.",
+          "El filtre «Graella malament» reuneix les pistes fora dels cops.",
+          "A «Per revisar», «Tornar enrere» desfà una quadratura ja desada."
+        ],
+        "shot": "rejilla-ca.webp",
+        "shotCaption": "«Quadrar» ha mesurat la pista i respon que la graella ja anava amb els cops, així que no la toca."
+      },
+      {
         "id": "rekordbox",
         "group": "out",
         "title": "Marca els teus cues",
@@ -1145,11 +1210,11 @@
         "steps": [
           {
             "lead": "Tria un flux.",
-            "text": "N'hi ha diversos de fets, com Mix in 64 o Entrada i drop, i a Configuració › Cues Surco aprèn el teu a partir dels cues que ja tens."
+            "text": "N'hi ha diversos de fets i una instal·lació nova comença amb Entrada i drop. A Configuració › Cues crees el teu o Surco l'aprèn dels teus cues."
           },
           {
             "lead": "Fes clic on esclata la pista.",
-            "text": "El flux posa la resta comptant enrere. En obrir una pista sense cues, «Marcar automàticament» et proposa aquest punt sol i l'acceptes amb Retorn."
+            "text": "El flux posa la resta. O prem «Marcar automàticament», que busca aquests punts i col·loca els cues. Un ⌘Z ho treu tot."
           },
           {
             "lead": "Desa.",
@@ -1157,13 +1222,13 @@
           }
         ],
         "points": [
-          "«Marcar automàticament» proposa i no decideix. Les propostes segures surten amb línia contínua i les dubtoses amb línia discontínua.",
-          "Amb diverses pistes seleccionades les marques i les deses totes de cop.",
+          "Una proposta de «Marcar automàticament» que treus amb la seva ✕ no torna a sortir en aquesta pista.",
+          "A Configuració › Cues, «Copiar l'enllaç» i «Exportar el fitxer…» passen el teu flux a un altre DJ, que l'afegeix als seus.",
           "Engine DJ, Traktor, Serato i VirtualDJ només reben els hot cues. A Traktor van als botons del 2 al 8, perquè l'1 és la seva graella.",
           "El filtre «Cues malament» et mostra les pistes amb algun cue fora del cop i, a rekordbox, també fora de l'1 del compàs o en un silenci."
         ],
         "shot": "rekordbox-ca.webp",
-        "shotCaption": "«Marcar automàticament» proposa on esclata la pista, amb el teu flux a punt per acceptar."
+        "shotCaption": "El menú «Flux» obert al costat de «Marcar automàticament», amb els fluxos de sèrie i els cues que posa cadascun."
       },
       {
         "id": "llevar",
