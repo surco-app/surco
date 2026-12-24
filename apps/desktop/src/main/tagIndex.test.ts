@@ -82,6 +82,41 @@ describe('createTagIndex', () => {
     expect(index.tagsOf('/a')).toBe('unknown')
   })
 
+  // A drive unmounted or asleep at launch fails every stat: the tags read before stay, or every
+  // smart list would ignore the drive's tracks until the next launch reads them all again.
+  it('keeps the tags it knows of a file whose stamp cannot be read', async () => {
+    const stamps: Record<string, string | null> = { '/nas/a': '1:1' }
+    const { deps, reads } = fakeDeps(stamps)
+    const file = await fileIn()
+    const index = createTagIndex(file, deps)
+    await index.refresh(['/nas/a'])
+    stamps['/nas/a'] = null
+    await index.refresh(['/nas/a'])
+    expect(index.tagsOf('/nas/a')).toEqual(tags('/nas/a'))
+    await index.flush()
+    stamps['/nas/a'] = '1:1'
+    const restarted = createTagIndex(file, deps)
+    await restarted.refresh(['/nas/a'])
+    expect(restarted.tagsOf('/nas/a')).toEqual(tags('/nas/a'))
+    expect(reads).toEqual(['/nas/a'])
+  })
+
+  it('keeps the tags it knows of a file whose stamp throws', async () => {
+    let fail = false
+    const deps: TagIndexDeps = {
+      stamp: async () => {
+        if (fail) throw new Error('EIO')
+        return '1:1'
+      },
+      read: async (p) => tags(p),
+    }
+    const index = createTagIndex(await fileIn(), deps)
+    await index.refresh(['/a'])
+    fail = true
+    await index.refresh(['/a'])
+    expect(index.tagsOf('/a')).toEqual(tags('/a'))
+  })
+
   it('marks unreadable files unknown', async () => {
     const { deps } = fakeDeps({ '/a': '1:1' }, ['/a'])
     const index = createTagIndex(await fileIn(), deps)

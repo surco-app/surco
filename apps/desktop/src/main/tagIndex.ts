@@ -133,6 +133,9 @@ export function createTagIndex(
     } catch {
       tags = null
     }
+    // A drive unmounted or asleep fails every stat: what was read before stays, or its tracks
+    // would be unknown to every list until the next launch reads them all again.
+    if (stamp === null && entries.has(key(path))) return
     entries.set(key(path), { stamp, tags })
     dirty = true
   }
