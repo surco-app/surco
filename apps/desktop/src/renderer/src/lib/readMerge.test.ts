@@ -54,24 +54,33 @@ describe('mergeReadMeta', () => {
 })
 
 describe('coverOver', () => {
+  const cover = { url: 'blob:release', path: '/art/release.jpg' }
+  const live = {
+    coverUrl: cover.url,
+    coverPath: cover.path,
+    releasedUnread: true,
+    appliedRelease: { before: {}, wrote: {}, cover: { before: {}, wrote: cover } },
+  } as unknown as TrackItem
+  const read = { known: true, restored: {}, replaceLowRes: false }
+
   // An export reads the path before the art of the file: one left behind would be written.
   it('leaves no path of the release cover once the art of the file is back', () => {
-    const cover = { url: 'blob:release', path: '/art/release.jpg' }
-    const live = {
-      coverUrl: cover.url,
-      coverPath: cover.path,
-      releasedUnread: true,
-      appliedRelease: { before: {}, wrote: {}, cover: { before: {}, wrote: cover } },
-    } as unknown as TrackItem
-    const over = coverOver({ embeddedCover: 'surco://cover/file.jpg' }, live, {
-      known: true,
-      restored: {},
-      replaceLowRes: false,
-    })
+    const over = coverOver({ embeddedCover: 'surco://cover/file.jpg' }, live, read)
 
     expect({ ...live, ...over }).toMatchObject({
       coverUrl: 'surco://cover/file.jpg',
       coverPath: undefined,
     })
+  })
+
+  it('brings back the art of a row already read with the path it came from', () => {
+    const row = { embeddedCover: 'surco://cover/music.jpg', coverPath: '/art/music.jpg' }
+    const restored = { ...live }
+    const over = coverOver(row, { ...row, coverUrl: row.embeddedCover } as TrackItem, {
+      ...read,
+      restored,
+    })
+
+    expect(over).toMatchObject({ coverUrl: row.embeddedCover, coverPath: row.coverPath })
   })
 })

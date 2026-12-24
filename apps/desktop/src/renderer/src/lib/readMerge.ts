@@ -83,7 +83,8 @@ export function coverOfRelease({ coverUrl, coverPath, appliedRelease }: TrackIte
   return !!wrote && coverUrl === wrote.url && coverPath === wrote.path
 }
 
-type FileArt = Pick<TrackItem, 'embeddedCover' | 'embeddedCoverDims'>
+// The art of a file with no picture is Apple Music's, which comes from a file of its own.
+type FileArt = Pick<TrackItem, 'embeddedCover' | 'embeddedCoverDims' | 'coverPath'>
 
 // Whether the file's art goes back over the cover a release brought: the editor leaves the art
 // of a row already read where it is, except a small one when Settings replaces those (see
@@ -114,7 +115,7 @@ export function coverOver(
   if (releasedUnread && artOverRelease(art, row, read.replaceLowRes))
     return {
       coverUrl: art.embeddedCover,
-      coverPath: undefined,
+      coverPath: art.coverPath,
       coverPicked: undefined,
       releasedUnread: undefined,
     }

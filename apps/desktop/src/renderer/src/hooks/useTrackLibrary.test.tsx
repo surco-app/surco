@@ -4023,6 +4023,45 @@ describe('useTrackLibrary edits made while the file is read', () => {
         })
       })
 
+      // The file has no picture, so the export takes Music's from its own file: sent to the audio
+      // file for it, it ended with no cover while the row showed one.
+      it.each([
+        ['clicked now', 'before the read'],
+        ['saved', 'before the read'],
+        ['saved', 'over the row read'],
+      ])(
+        'leaves the art Music holds, with the file it comes from (%s, %s)',
+        async (cover, when) => {
+          const saved = cover === 'saved' ? await savedBy('cache') : undefined
+          const { result } = setupRead('file')
+          window.api.expandPaths = async (files) => files
+          let land: () => void = () => {}
+          window.api.readMeta = vi.fn<Api['readMeta']>(
+            () =>
+              new Promise((resolve) => {
+                land = () =>
+                  resolve({ tags: emptyMetadata(), duration: 180, cover: null, foreignTags: [] })
+              }),
+          )
+          const music = { coverUrl: 'surco://cover/music.jpg', coverPath: '/art/music.jpg' }
+          await act(async () => {
+            if (saved && when === 'before the read')
+              result.current.seedRestoredEdits({ [path]: saved })
+            await result.current.openSourcePlaylist(
+              [{ path, separator: false, meta: music }],
+              'appleMusic',
+            )
+          })
+          if (!saved) act(() => result.current.updateTrack(result.current.tracks[0].id, clicked()))
+          await act(async () => land())
+          await waitFor(() => expect(result.current.tracks[0].loadingMeta).toBe(false))
+          if (when === 'over the row read')
+            await act(() => result.current.addPaths([path], saved && { [path]: saved }))
+
+          expect(coverSourceOf(result.current.tracks[0])).toEqual(music)
+        },
+      )
+
       it('keeps the release on a file with no art', async () => {
         const saved = await savedBy('cache')
         const row = await setupRead('file', { cover: null }).editThenLand(() => ({}), saved)
