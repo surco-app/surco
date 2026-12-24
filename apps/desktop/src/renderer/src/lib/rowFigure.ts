@@ -27,6 +27,16 @@ export function figureOfSort(sort: TrackSort, has: PlaylistFigures): RowFigure {
   return stopsOf(has).find((figure) => figure === sort) ?? 'duration'
 }
 
+// A clicked figure outlives the playlist it was clicked in, so it only counts where the open one
+// has values for it.
+export function rowFigureOf(
+  clicked: RowFigure | undefined,
+  sort: TrackSort,
+  has: PlaylistFigures,
+): RowFigure {
+  return clicked && stopsOf(has).includes(clicked) ? clicked : figureOfSort(sort, has)
+}
+
 export function nextFigure(figure: RowFigure, has: PlaylistFigures): RowFigure {
   const stops = stopsOf(has)
   return stops[(stops.indexOf(figure) + 1) % stops.length]

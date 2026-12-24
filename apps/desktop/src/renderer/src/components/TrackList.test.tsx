@@ -1633,6 +1633,30 @@ describe('TrackList', () => {
     expect(screen.getByTestId('track-duration-slot')).toHaveTextContent(/^124$/)
   })
 
+  // A click on one playlist must not leave the next one, opened under the same sort, with a dash
+  // on every row because its program gives no such value.
+  it.each([
+    ['plays', { playsOf: new Map([['a', 41]]) }, { playsOf: new Map() }, /^41×$/],
+    [
+      'date added',
+      { addedOf: new Map([['a', new Date(2026, 11, 12).getTime()]]) },
+      { addedOf: new Map() },
+      /26$/,
+    ],
+  ])('drops the clicked %s in a playlist without any', (_name, having, lacking, shown) => {
+    const sorted = { sortBy: 'loudness', sortDir: 'desc' } as const
+    const { rerender } = renderList([track({ id: 'a', duration: 287, lufs: -8 })], 'a', ['a'], {
+      ...sorted,
+      ...having,
+    })
+    const slot = () => screen.getByTestId('track-duration-slot')
+    const sortedValue = slot().textContent
+    fireEvent.click(screen.getByTestId('track-figure'))
+    expect(slot()).toHaveTextContent(shown)
+    rerender({ ...sorted, ...lacking })
+    expect(slot().textContent).toBe(sortedValue)
+  })
+
   it('draws the rating as stars and the date added from the playlist', () => {
     const added = new Date(2026, 11, 12).getTime()
     renderList([track({ id: 'a', meta: { rating: '4' } })], null, [], {

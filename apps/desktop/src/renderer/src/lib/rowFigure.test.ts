@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { figureOfSort, nextFigure } from './rowFigure'
+import { figureOfSort, nextFigure, rowFigureOf } from './rowFigure'
 
 const ALL = { addedDates: true, plays: true }
 
@@ -40,6 +40,20 @@ describe('figureOfSort', () => {
 
   it('keeps the duration when sorted by plays in a list nobody has played', () => {
     expect(figureOfSort('plays', { addedDates: true, plays: false })).toBe('duration')
+  })
+})
+
+describe('rowFigureOf', () => {
+  it('keeps the figure the DJ clicked to over the one the sort brings', () => {
+    expect(rowFigureOf('year', 'bpm', ALL)).toBe('year')
+    expect(rowFigureOf('plays', 'bpm', ALL)).toBe('plays')
+    expect(rowFigureOf(undefined, 'bpm', ALL)).toBe('bpm')
+  })
+
+  // The click was made on another playlist: holding to it here would leave a dash on every row.
+  it('goes back to the value of the sort where the playlist has none for the clicked figure', () => {
+    expect(rowFigureOf('plays', 'bpm', { addedDates: true, plays: false })).toBe('bpm')
+    expect(rowFigureOf('dateAdded', 'bpm', { addedDates: false, plays: true })).toBe('bpm')
   })
 })
 

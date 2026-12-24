@@ -76,7 +76,7 @@ import {
   setDraggedRows,
 } from '../lib/reorderDrag'
 import { rowDisplay } from '../lib/rowDisplay'
-import { figureOfSort, nextFigure, type RowFigure } from '../lib/rowFigure'
+import { nextFigure, type RowFigure, rowFigureOf } from '../lib/rowFigure'
 import { rowTextCut } from '../lib/rowTextCut'
 import { type ClickMods, rowAfterRemoval } from '../lib/selection'
 import { hasStagedEdits } from '../lib/sessionEdits'
@@ -2108,10 +2108,12 @@ export const TrackList = memo(function TrackList({
   const order = `${sortBy}|${sortDir}|${sortPicks}`
   const [picked, setPicked] = useState<{ order: string; figure: RowFigure } | null>(null)
   if (picked !== null && picked.order !== order) setPicked(null)
-  const addedDates = addedOf !== undefined
+  const addedDates = (addedOf?.size ?? 0) > 0
   const hasPlays = (playsOf?.size ?? 0) > 0
-  const figure =
-    picked?.order === order ? picked.figure : figureOfSort(sortBy, { addedDates, plays: hasPlays })
+  const figure = rowFigureOf(picked?.order === order ? picked.figure : undefined, sortBy, {
+    addedDates,
+    plays: hasPlays,
+  })
   const cycleFigure = useCallback(
     () => setPicked({ order, figure: nextFigure(figure, { addedDates, plays: hasPlays }) }),
     [order, figure, addedDates, hasPlays],

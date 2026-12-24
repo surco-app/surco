@@ -1746,8 +1746,8 @@ describe('initialSortDir', () => {
   ])
 
   // Picking one of these sorts is asking for the newest, the most played, the best rated, the
-  // fastest, the best and the loudest, so that row has to be the first one the DJ sees, whatever sign the sort
-  // keeps its values in.
+  // fastest, the best and the loudest, so that row has to be the first one the DJ sees, whatever
+  // sign the sort keeps its values in.
   it.each(['dateAdded', 'plays', 'rating', 'bpm', 'quality', 'loudness'] as const)(
     'puts the best track at the top when %s is first picked',
     (sort) => {
