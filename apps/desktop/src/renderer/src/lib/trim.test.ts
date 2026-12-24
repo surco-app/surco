@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { detectOnsets, detectTrim, pairOnsets, refineOnset, trimThresholdDb } from './trim'
+import {
+  detectOnsets,
+  detectTrim,
+  losesCut,
+  pairOnsets,
+  refineOnset,
+  trimThresholdDb,
+} from './trim'
 
 // 200 buckets over 100 s → 0.5 s per bucket, coarse but plenty for a suggestion
 // the user refines with the handles.
@@ -173,5 +180,20 @@ describe('pairOnsets', () => {
     )
     expect(Math.abs(music(a) - music(b))).toBeLessThanOrEqual(2)
     expect((b?.startSec ?? 0) - (a?.startSec ?? 0)).toBeCloseTo(5, 0)
+  })
+})
+
+// Only a dropped cut is a step of the undo: a nudge moves it a millisecond at a time.
+describe('losesCut', () => {
+  it.each([
+    [{ startSec: 1, endSec: 90 }, undefined, true],
+    [{ startSec: 1, endSec: 90 }, { endSec: 90 }, true],
+    [{ startSec: 1, endSec: 90 }, { startSec: 1 }, true],
+    [{ startSec: 1 }, { startSec: 1.001 }, false],
+    [{ startSec: 1 }, { startSec: 1, endSec: 90 }, false],
+    [undefined, { startSec: 1 }, false],
+    [undefined, undefined, false],
+  ])('from %o to %o is %s', (before, after, lost) => {
+    expect(losesCut(before, after)).toBe(lost)
   })
 })

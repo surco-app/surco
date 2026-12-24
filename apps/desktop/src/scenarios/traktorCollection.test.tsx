@@ -73,7 +73,7 @@ describe('Replace a record kept in Traktor and find it still there, cues and all
     await surco.select('Record')
     await openSection('editor-trim')
     fireEvent.click(await screen.findByTestId('trim-apply-start', undefined, { timeout: 30_000 }))
-    await screen.findByTestId('trim-cuts')
+    await screen.findByText(/^Removes .* from the start\./)
     // Traktor lists the file, so it wears the library button, in its own format until AIFF
     // is picked. Replace in library converts it in its own folder, the FLAC kept in the
     // backups, with no Edit the original question to answer.

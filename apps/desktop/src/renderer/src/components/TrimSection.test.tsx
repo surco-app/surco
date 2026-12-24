@@ -196,16 +196,11 @@ describe('TrimSection', () => {
   })
 
   // The detection only suggests — nothing is staged until a scissors marker is
-  // clicked, and each side stages alone, so "only the end" is one click. The
-  // finding itself rides the header as a pill, the app's one convention for
-  // analysis results (like the quality section's verdict).
-  it('pills the detected silence and stages each side from its scissors marker', async () => {
+  // clicked, and each side stages alone, so "only the end" is one click.
+  it('stages each side from its scissors marker', async () => {
     const onChange = vi.fn()
     render(section({ onChange }))
     const start = await screen.findByTestId('trim-apply-start', undefined, { timeout: 3000 })
-    expect(screen.getByTestId('trim-detected-pill')).toHaveTextContent(
-      '9.9 s from the start · 9.9 s from the end',
-    )
     expect(onChange).not.toHaveBeenCalled()
     fireEvent.click(start)
     expect(onChange).toHaveBeenCalledWith({ startSec: 9.9 })
@@ -268,9 +263,10 @@ describe('TrimSection', () => {
       .fn()
       .mockResolvedValue(musicOnlyWave())
     render(section())
-    const detected = await screen.findByTestId('trim-detected', undefined, { timeout: 3000 })
-    expect(detected).toHaveTextContent('No leading or trailing silence detected.')
-    expect(screen.queryByTestId('trim-detected-pill')).not.toBeInTheDocument()
+    expect(await screen.findByText('No leading or trailing silence detected.')).toBe(
+      screen.getByTestId('trim-line'),
+    )
+    expect(screen.queryByTestId('trim-line-action')).not.toBeInTheDocument()
     expect(screen.queryByTestId('trim-apply-start')).not.toBeInTheDocument()
   })
 
@@ -770,11 +766,11 @@ describe('TrimSection', () => {
       await screen.findByTestId('trim-shade-start', undefined, { timeout: 3000 }),
     ).toBeInTheDocument()
     expect(screen.getByTestId('trim-shade-end')).toBeInTheDocument()
-    expect(screen.getByTestId('trim-cuts')).toHaveTextContent('9.7 s from the start')
-    expect(screen.getByTestId('trim-cuts')).toHaveTextContent('9.7 s from the end')
-    // Reset belongs to a lane: clearing the head must leave the tail cut alone —
-    // one button for "the trim" used to throw away work at the other end of the
-    // track that the user had just dialled in by hand.
+    expect(screen.getByTestId('trim-line')).toHaveTextContent(
+      'Removes 9.7 s from the start and 9.7 s from the end.',
+    )
+    // The lane's own button clears that lane alone: the cut at the other end may have been
+    // dialled in by hand. Clearing both is the line's action, whose label says so.
     fireEvent.click(screen.getByTestId('trim-clear-start'))
     expect(onChange).toHaveBeenCalledWith({ endSec: 90.3 })
   })
@@ -1252,7 +1248,7 @@ describe('TrimSection', () => {
       .fn()
       .mockResolvedValue(musicOnlyWave())
     const { rerender } = render(section())
-    await screen.findByTestId('trim-detected', undefined, { timeout: 3000 })
+    await screen.findByText('No leading or trailing silence detected.')
     rerender(section({ open: false }))
     expect(screen.getByTestId('trim-row-sentence')).toHaveTextContent('No silence to remove')
   })
@@ -1411,49 +1407,317 @@ describe('TrimSection', () => {
   })
 })
 
-// The trim already computes everything the user fears losing — the cut seconds,
-// the new duration, the cue re-anchoring — but showed only a terse warning. The
-// plan card states the outcome, and the yellow
-// line stays for users who turned hints off.
-describe('trim plan card', () => {
-  it('states the cut in seconds and the new duration', async () => {
-    render(section({ value: { startSec: 0.8, endSec: 97.5 }, showHints: true }))
-    const plan = await screen.findByTestId('trim-plan', undefined, { timeout: 3000 })
-    expect(plan).toHaveTextContent('0.8 s')
-    expect(plan).toHaveTextContent('2.5 s')
-    expect(plan).toHaveTextContent('1:40')
-    expect(plan).toHaveTextContent('1:36')
+// The one line over the waves: what the conversion will do to each end, or what silence
+// there is, with the press that takes it or undoes it.
+describe('trim line', () => {
+  const lanes = (): Promise<HTMLElement> =>
+    screen.findByTestId('trim-lanes', undefined, { timeout: 3000 })
+  const line = (): HTMLElement => screen.getByTestId('trim-line')
+  const action = (): HTMLElement => screen.getByTestId('trim-line-action')
+  const wave = (durationSec: number, quietHead: boolean, quietTail: boolean): void => {
+    const peaks = Array.from({ length: 200 }, (_, i) =>
+      (quietHead && i < 20) || (quietTail && i >= 180) ? 0.0005 : 0.3,
+    )
+    ;(window as unknown as { api: { waveform: unknown } }).api.waveform = vi
+      .fn()
+      .mockResolvedValue({ peaks, rms: peaks, durationSec })
+  }
+
+  afterEach(async () => {
+    await act(() => i18n.changeLanguage('en'))
   })
 
-  it('words a start-only cut without a phantom end cut', async () => {
-    render(section({ value: { startSec: 1.2 }, showHints: true }))
-    const plan = await screen.findByTestId('trim-plan', undefined, { timeout: 3000 })
-    expect(plan).toHaveTextContent('1.2 s')
-    expect(plan).not.toHaveTextContent('from the end')
-    expect(plan).toHaveTextContent('1:38')
+  it('says how much goes from the end and the duration before and after', async () => {
+    wave(428.2, false, false)
+    await act(() => i18n.changeLanguage('es'))
+    render(section({ value: { endSec: 424.6 } }))
+    await lanes()
+    expect(line()).toHaveTextContent('Quita 3,6 s del final. 7:08 → 7:04')
+    expect(action()).toHaveTextContent('Quitar el corte')
   })
 
-  it('explains that Traktor cues and the beatgrid ride the cut', async () => {
-    render(section({ value: { startSec: 0.8, endSec: 97.5 }, showHints: true }))
-    const plan = await screen.findByTestId('trim-plan', undefined, { timeout: 3000 })
-    expect(plan).toHaveTextContent('Traktor cues')
-    // The card absorbs the old yellow warning; saying "re-encodes, cues move"
-    // twice would be noise.
-    expect(screen.queryByTestId('trim-cue-warning')).not.toBeInTheDocument()
+  it('names both ends when both are cut, and its action clears both', async () => {
+    const onChange = vi.fn()
+    render(section({ value: { startSec: 0.8, endSec: 97.5 }, onChange }))
+    await lanes()
+    expect(line()).toHaveTextContent(
+      'Removes 0.8 s from the start and 2.5 s from the end. 1:40 → 1:36',
+    )
+    expect(action()).toHaveTextContent('Remove both cuts')
+    fireEvent.click(action())
+    expect(onChange).toHaveBeenCalledExactlyOnceWith(undefined)
+  })
+
+  it('says where the silence is and applies every suggestion', async () => {
+    const onChange = vi.fn()
+    render(section({ onChange }))
+    await lanes()
+    expect(line()).toHaveTextContent('There is 9.9 s of silence at the start and 9.9 s at the end.')
+    expect(line()).not.toHaveTextContent('→')
+    expect(action()).toHaveTextContent('Trim both')
+    fireEvent.click(action())
+    expect(onChange).toHaveBeenCalledExactlyOnceWith({ startSec: 9.9, endSec: 90.1 })
+  })
+
+  it('says how much its action trims when only one end is silent', async () => {
+    const onChange = vi.fn()
+    wave(100, false, true)
+    render(section({ onChange }))
+    await lanes()
+    expect(line()).toHaveTextContent('There is 9.9 s of silence at the end.')
+    expect(action()).toHaveTextContent('Trim 9.9 s')
+    fireEvent.click(action())
+    expect(onChange).toHaveBeenCalledExactlyOnceWith({ endSec: 90.1 })
+  })
+
+  // The line speaks for what will happen, and only the cut that is set will.
+  it('states only the cut that is set while the other end still has its suggestion', async () => {
+    const onChange = vi.fn()
+    render(section({ value: { startSec: 9.9 }, onChange }))
+    await lanes()
+    expect(line()).toHaveTextContent('Removes 9.9 s from the start. 1:40 → 1:30')
+    expect(action()).toHaveTextContent('Remove the cut')
+    expect(screen.getByTestId('trim-apply-end')).toBeInTheDocument()
+    expect(screen.queryByTestId('trim-apply-start')).not.toBeInTheDocument()
+    fireEvent.click(action())
+    expect(onChange).toHaveBeenCalledExactlyOnceWith(undefined)
+  })
+
+  // To one decimal a cut of a few milliseconds, which the tight zoom is there to place,
+  // read as removing nothing.
+  it('writes a cut under a tenth to the millisecond', async () => {
+    render(section({ value: { startSec: 0.02 } }))
+    await lanes()
+    expect(line()).toHaveTextContent('Removes 0.020 s from the start.')
+  })
+
+  it('stays empty while the wave is read, holding the same room', async () => {
+    let decoded: (wave: WaveformResult) => void = () => {}
+    ;(window as unknown as { api: { waveform: unknown } }).api.waveform = vi.fn(
+      () =>
+        new Promise((resolve) => {
+          decoded = resolve
+        }),
+    )
+    const reserved = (): string[] =>
+      screen.getAllByTestId('trim-line-sizer').map((el) => el.outerHTML)
+    const { rerender } = render(section({ durationSec: 100 }))
+    expect(line()).toBeEmptyDOMElement()
+    expect(screen.queryByTestId('trim-line-action')).not.toBeInTheDocument()
+    const empty = reserved()
+    expect(empty).toHaveLength(2)
+    await act(async () => decoded(noisyEndsWave()))
+    await lanes()
+    expect(line()).not.toBeEmptyDOMElement()
+    expect(reserved()).toEqual(empty)
+    rerender(section())
+    expect(reserved()).toEqual(empty)
+  })
+
+  // The cut is still applied when the file is converted, and with no lanes this is the only
+  // place left to see it and take it off.
+  it('still states a staged cut, and can remove it, when the wave could not be read', async () => {
+    const onChange = vi.fn()
+    ;(window as unknown as { api: { waveform: unknown } }).api.waveform = vi
+      .fn()
+      .mockResolvedValue(null)
+    render(section({ value: { endSec: 97.5 }, durationSec: 100, onChange }))
+    await screen.findByTestId('trim-wave-failed', undefined, { timeout: 3000 })
+    expect(line()).toHaveTextContent('Removes 2.5 s from the end. 1:40 → 1:37')
+    fireEvent.click(action())
+    expect(onChange).toHaveBeenCalledWith(undefined)
+  })
+
+  // Nothing about a cut that is already set waits for the wave.
+  it('states a staged cut at once while the wave is read, and can remove it', () => {
+    const onChange = vi.fn()
+    ;(window as unknown as { api: { waveform: unknown } }).api.waveform = vi.fn(
+      () => new Promise(() => {}),
+    )
+    const value = { startSec: 0.8, endSec: 97.5 }
+    render(section({ value, durationSec: 100, onChange }))
+    expect(screen.getByTestId('trim-skeleton')).toBeInTheDocument()
+    expect(line()).toHaveTextContent(
+      'Removes 0.8 s from the start and 2.5 s from the end. 1:40 → 1:36',
+    )
+    fireEvent.click(action())
+    expect(onChange).toHaveBeenCalledExactlyOnceWith(undefined)
+  })
+
+  // Without the length of the track there is no "how much" for the end, only where.
+  it.each<[string, { startSec?: number; endSec?: number }, string, string]>([
+    ['the start', { startSec: 0.8 }, 'Removes 0.8 s from the start.', 'Remove the cut'],
+    ['the end', { endSec: 97.5 }, 'Removes everything after 1:37.5.', 'Remove the cut'],
+    [
+      'both ends',
+      { startSec: 0.8, endSec: 97.5 },
+      'Removes 0.8 s from the start and everything after 1:37.5.',
+      'Remove both cuts',
+    ],
+  ])(
+    'states a cut on %s without durations when the length is not known',
+    async (_, value, text, label) => {
+      const onChange = vi.fn()
+      ;(window as unknown as { api: { waveform: unknown } }).api.waveform = vi
+        .fn()
+        .mockResolvedValue(null)
+      render(section({ value, onChange }))
+      expect(line().textContent?.replace(/\u00a0/g, ' ')).toBe(text)
+      await screen.findByTestId('trim-wave-failed', undefined, { timeout: 3000 })
+      expect(line().textContent?.replace(/\u00a0/g, ' ')).toBe(text)
+      expect(action()).toHaveTextContent(label)
+      fireEvent.click(action())
+      expect(onChange).toHaveBeenCalledExactlyOnceWith(undefined)
+    },
+  )
+
+  // The length in the tags can fall short of the audio's; an end cut past it is still set.
+  it('does not lose an end cut that lies past the length the track claims', () => {
+    ;(window as unknown as { api: { waveform: unknown } }).api.waveform = vi.fn(
+      () => new Promise(() => {}),
+    )
+    render(section({ value: { endSec: 97.5 }, durationSec: 97 }))
+    expect(line()).toHaveTextContent('Removes everything after 1:37.5.')
+  })
+
+  // "3:20 → 3:20" beside a cut reads as if nothing happened.
+  it('writes both durations with tenths when they read the same in whole seconds', async () => {
+    wave(200.8, false, false)
+    await act(() => i18n.changeLanguage('es'))
+    render(section({ value: { endSec: 200.3 } }))
+    await lanes()
+    expect(line()).toHaveTextContent('Quita 0,5 s del final. 3:20,8 → 3:20,3')
+  })
+
+  it('holds room for the durations with their tenths', () => {
+    render(section())
+    expect(screen.getAllByTestId('trim-line-sizer')[0]).toHaveTextContent('8:88:88.8 → 8:88:88.8')
+  })
+
+  // The button is the same one through a press, so the keyboard stays on it.
+  it('keeps the focus on the action when a press turns it into the opposite one', async () => {
+    const { rerender } = render(section())
+    await lanes()
+    const button = action()
+    button.focus()
+    rerender(section({ value: { startSec: 9.9, endSec: 90.1 } }))
+    expect(action()).toBe(button)
+    expect(button).toHaveFocus()
+  })
+
+  // With no silence to offer the action goes with the cut it removed; the focus dropped to
+  // the page and the next Tab started from the top of the window.
+  it('leaves the focus on the line when removing the cut leaves nothing to offer', async () => {
+    wave(100, false, false)
+    let rerender: (ui: React.JSX.Element) => void = () => {}
+    const onChange = vi.fn(() => rerender(section({ onChange })))
+    ;({ rerender } = render(section({ value: { startSec: 2 }, onChange })))
+    await lanes()
+    action().focus()
+    fireEvent.click(action())
+    expect(screen.queryByTestId('trim-line-action')).not.toBeInTheDocument()
+    expect(document.activeElement).toContainElement(line())
+    expect(document.body).not.toHaveFocus()
+  })
+
+  // Applying from the line moves the cut, and a lane panned away would not show it.
+  it('brings a panned lane back onto the cut it applies', async () => {
+    let rerender: (ui: React.JSX.Element) => void = () => {}
+    const onChange = vi.fn((value) => rerender(section({ value, onChange })))
+    ;({ rerender } = render(section({ onChange })))
+    await lanes()
+    for (let i = 0; i < 10; i++) {
+      fireEvent.wheel(screen.getByTestId('trim-overlay-start'), { deltaX: 300, deltaY: 0 })
+    }
+    fireEvent.click(action())
+    expect(screen.getByTestId('trim-handle-start')).toBeInTheDocument()
+  })
+
+  it('says it once with the section open, with no pill beside the title', async () => {
+    render(section())
+    await lanes()
+    expect(screen.queryByTestId('trim-detected-pill')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('trim-row-sentence')).not.toBeInTheDocument()
+  })
+})
+
+describe('trim help', () => {
+  // Nothing else in the section says that the cues follow the cut.
+  it('explains in the title help what the cut does to the Traktor cues, without describing the button with it', () => {
+    render(section({ open: false }))
+    const help = screen.getByTestId('section-help')
+    expect(help).toHaveTextContent(i18n.t('trim.hint'))
+    expect(help).toHaveTextContent(i18n.t('trim.cueWarning'))
+    expect(screen.getByRole('button', { name: 'Silence trim' })).toHaveAccessibleDescription(
+      i18n.t('trim.hint'),
+    )
+  })
+})
+
+describe('trim layout', () => {
+  const inOrder = (...ids: string[]): void => {
+    const all = ids.map((id) => screen.getByTestId(id))
+    for (const [i, el] of all.slice(1).entries()) {
+      expect(
+        all[i].compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING,
+        `${ids[i]} before ${ids[i + 1]}`,
+      ).toBeTruthy()
+    }
+  }
+
+  // The wave is what the cut is decided on, so it comes first and its controls under it.
+  it('puts the controls of each lane under its own wave', async () => {
+    render(section())
+    await screen.findByTestId('trim-lanes', undefined, { timeout: 3000 })
+    inOrder('trim-line', 'trim-lane-start', 'trim-controls-start', 'trim-cue-slot')
+    inOrder('trim-lane-end', 'trim-controls-end', 'trim-cue-slot')
+  })
+
+  // A control that comes and goes would move the ones beside it under the pointer.
+  it('keeps every control in place whatever is cut, off while it does not apply', async () => {
+    ;(window as unknown as { api: { waveform: unknown } }).api.waveform = vi
+      .fn()
+      .mockResolvedValue(musicOnlyWave())
+    const ids = (): (string | null)[] =>
+      [...screen.getByTestId('trim-controls-start').querySelectorAll('[data-testid]')].map((el) =>
+        el.getAttribute('data-testid'),
+      )
+    const { rerender } = render(section())
+    await screen.findByTestId('trim-lanes', undefined, { timeout: 3000 })
+    const idle = ids()
+    expect(idle).toEqual([
+      'trim-nudge-back-start',
+      'trim-cut-time-start',
+      'trim-nudge-forward-start',
+      'trim-audition-start',
+      'trim-clear-start',
+      'trim-zoom-out-start',
+      'trim-context-start',
+      'trim-zoom-in-start',
+    ])
+    expect(screen.getByTestId('trim-nudge-back-start')).toBeDisabled()
+    expect(screen.getByTestId('trim-audition-start')).toBeDisabled()
+    expect(screen.getByTestId('trim-clear-start')).toBeDisabled()
+    rerender(section({ value: { startSec: 2 } }))
+    expect(ids()).toEqual(idle)
+    expect(screen.getByTestId('trim-clear-start')).toBeEnabled()
   })
 
   // Only ALAC drops the Traktor cues on the re-encode; an amber warning on the formats
   // that re-anchor them teaches the DJ to skip past the one that matters.
-  it('falls back to the terse cue warning when hints are off and the format drops the cues', async () => {
-    const { rerender } = render(
-      section({ value: { startSec: 0.8, endSec: 97.5 }, showHints: false, format: 'alac' }),
-    )
-    await screen.findByTestId('trim-lane-start', undefined, { timeout: 3000 })
-    expect(screen.queryByTestId('trim-plan')).not.toBeInTheDocument()
+  it('warns about the cues only for a cut in ALAC, holding its line in every format', async () => {
+    const value = { startSec: 0.8, endSec: 97.5 }
+    const { rerender } = render(section({ value, format: 'alac' }))
+    await screen.findByTestId('trim-lanes', undefined, { timeout: 3000 })
     expect(screen.getByTestId('trim-cue-warning')).toHaveTextContent(i18n.t('trim.cueWarningShort'))
+    const reserved = screen.getByTestId('trim-cue-sizer').outerHTML
     for (const format of ['mp3', 'aiff', 'flac', 'wav'] as const) {
-      rerender(section({ value: { startSec: 0.8, endSec: 97.5 }, showHints: false, format }))
+      rerender(section({ value, format }))
       expect(screen.queryByTestId('trim-cue-warning')).not.toBeInTheDocument()
+      expect(screen.getByTestId('trim-cue-sizer').outerHTML).toBe(reserved)
     }
+    rerender(section({ format: 'alac' }))
+    expect(screen.queryByTestId('trim-cue-warning')).not.toBeInTheDocument()
+    expect(screen.getByTestId('trim-cue-sizer').outerHTML).toBe(reserved)
   })
 })

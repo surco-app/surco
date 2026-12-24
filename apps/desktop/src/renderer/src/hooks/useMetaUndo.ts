@@ -43,6 +43,9 @@ function fieldsOf(t: TrackItem, cover: boolean): Fields {
     matchProvider: t.matchProvider,
     appliedRelease: t.appliedRelease,
     cleaned: t.cleaned,
+    // The staged silence trim, so losing a cut placed by hand is a step ⌘Z takes back. Kept
+    // by reference, which is how a restore tells it from a trim set since.
+    trim: t.trim,
     // The "clear all" intents ride the same snapshot as the fields they clear alongside:
     // metaCleared/coverRemoved wipe the rating and art on convert, foreignRemoved marks the
     // inspector's foreign tags for deletion. Undoing a clear must revert these too, or ⌘Z
@@ -117,6 +120,8 @@ interface MetaUndo {
   // leaves everything as it is, and the false it returns tells the caller nothing was taken
   // back.
   revert: (group: string) => boolean
+  // Whether the last undo or redo moved the trim and no tag, for the notice to name it.
+  wasTrim: () => boolean
   canUndo: () => boolean
   canRedo: () => boolean
   heldCovers: () => (string | undefined)[]
@@ -138,7 +143,7 @@ function coversOf(entries: MetaSnapshot[][]): (string | undefined)[] {
 
 // The session-scoped undo stack for tag operations (fill-all, find & replace, clear,
 // paste, derive, release applies, auto-match, accepted reviews and cover changes).
-// Only metadata, its match flags and, when asked, the artwork are recorded — file
+// Only metadata, its match flags, the staged trim and, when asked, the artwork are recorded — file
 // operations and conversions are not undoable, so this deliberately isn't a general
 // history. Kept in a ref: recording must never re-render the list mid-operation, and
 // the command registry reads canUndo lazily at fire time.
@@ -155,6 +160,7 @@ export function useMetaUndo(
   const topGroup = useRef<string | undefined>(undefined)
   const redoStack = useRef<MetaSnapshot[][]>([])
   const unsettled = useRef<MetaSnapshot[]>([])
+  const trimOnly = useRef(false)
   // The redo a grouped step dropped, kept while that step is the one revert can take back:
   // the write never happened as far as the DJ is concerned, so its redo comes back with it.
   const displaced = useRef<{ entry: MetaSnapshot[]; redo: MetaSnapshot[][] } | null>(null)
@@ -258,6 +264,9 @@ export function useMetaUndo(
           after: pick(s.before, keys),
         })
       }
+      trimOnly.current = [...patches.values()].every((patch) =>
+        Object.keys(patch).every((key) => key === 'trim'),
+      )
       if (inverse.length > 0) to.current.push(inverse)
       if (flipped.length > 0) flip.report(flipped)
       // Judged against the rows as the patches leave them: revert keeps no inverse step, so
@@ -331,6 +340,7 @@ export function useMetaUndo(
   )
   const canUndo = useCallback(() => stack.current.length > 0, [])
   const canRedo = useCallback(() => redoStack.current.length > 0, [])
+  const wasTrim = useCallback(() => trimOnly.current, [])
 
-  return { record, undo, redo, revert, canUndo, canRedo, heldCovers: stacked }
+  return { record, undo, redo, revert, wasTrim, canUndo, canRedo, heldCovers: stacked }
 }

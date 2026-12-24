@@ -23127,6 +23127,52 @@ describe('App metadata undo', () => {
     takeShortcutUndo()
   })
 
+  // "Remove both cuts" drops two positions that may have been placed by hand, in one press.
+  // Placing a cut is no step of its own: only losing one is.
+  it('brings both cuts of a track back with ⌘Z, and one lane at a time when cleared apart', async () => {
+    const peaks = Array.from({ length: 200 }, () => 0.3)
+    setApi({
+      pickFiles: vi.fn().mockResolvedValue(['/music/a.wav']),
+      readTags: vi.fn().mockResolvedValue({ title: 'Imported Title', artist: 'Artist' }),
+      waveform: vi.fn().mockResolvedValue({ peaks, rms: peaks, durationSec: 100 }),
+    })
+    await renderApp()
+    fireEvent.click(await screen.findByTestId('add-files'))
+    await screen.findByText('Imported Title')
+    const trim = await screen.findByTestId('editor-trim')
+    const header = within(trim).getAllByRole('button')[0]
+    if (header.getAttribute('aria-expanded') !== 'true') fireEvent.click(header)
+    const place = async (side: string, sec: string): Promise<void> => {
+      const field = await screen.findByTestId(`trim-cut-time-${side}`, undefined, { timeout: 3000 })
+      fireEvent.change(field, { target: { value: sec } })
+      fireEvent.keyDown(field, { key: 'Enter' })
+    }
+    await place('start', '1.234')
+    await place('end', '97.5')
+    const undo = (): void => {
+      fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true })
+    }
+    const times = (): string[] =>
+      ['start', 'end'].map(
+        (side) => (screen.getByTestId(`trim-cut-time-${side}`) as HTMLInputElement).value,
+      )
+    expect(times()).toEqual(['1.234', '97.500'])
+
+    fireEvent.click(screen.getByTestId('trim-line-action'))
+    await waitFor(() => expect(times()).toEqual(['0.000', '100.000']))
+    undo()
+    await waitFor(() => expect(times()).toEqual(['1.234', '97.500']))
+    expect(await screen.findByText(i18n.t('notices.undoneTrim'))).toBeInTheDocument()
+
+    fireEvent.click(screen.getByTestId('trim-clear-start'))
+    fireEvent.click(screen.getByTestId('trim-clear-end'))
+    await waitFor(() => expect(times()).toEqual(['0.000', '100.000']))
+    undo()
+    await waitFor(() => expect(times()).toEqual(['0.000', '97.500']))
+    undo()
+    await waitFor(() => expect(times()).toEqual(['1.234', '97.500']))
+  })
+
   // What was typed after the clear is the newer step, so it goes first and the clear second;
   // undoing the clear past the typing would leave the user unable to reach either.
   it('takes back a title typed after a clear before the clear itself', async () => {

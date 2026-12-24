@@ -28,10 +28,18 @@ import { detectOnsets, detectTrim, refineOnset, trimThresholdDb } from '../lib/t
 import { drawWaveform } from '../lib/waveform'
 import { SectionBody } from './SectionBody'
 import { SectionHeader } from './SectionHeader'
-import { SectionPill } from './SectionPill'
 import { SectionSubhead } from './SectionSubhead'
 import { Tooltip } from './Tooltip'
-import { LANE_H, LANE_H_TALL, laneHeightClass, TrimSkeleton, useTallLanes } from './TrimSkeleton'
+import {
+  LANE_CAPTION,
+  LANE_CONTROLS,
+  LANE_H,
+  LANE_H_TALL,
+  LANE_ZOOM,
+  laneHeightClass,
+  TrimSkeleton,
+  useTallLanes,
+} from './TrimSkeleton'
 import { useWaveColors } from './WaveformCompare'
 import { ZoomStepper } from './ZoomStepper'
 
@@ -83,7 +91,6 @@ interface Props {
   onChange: (trim: TrimRange | undefined) => void
   inputPath: string
   format: OutputFormat
-  showHints?: boolean
   durationSec?: number
 }
 
@@ -103,44 +110,132 @@ function cutSeconds(seconds: number, language: string): string {
   return `${formatFixed(seconds, 1, language)} s`
 }
 
-function cutAmounts(
-  range: TrimRange,
-  durationSec: number,
-): { start: number; end: number; side: 'Both' | 'Start' | 'End' | null } {
+interface Amounts {
+  start: number
+  end: number
+  side: 'Both' | 'Start' | 'End' | null
+}
+
+function cutAmounts(range: TrimRange, durationSec: number): Amounts {
   const start = range.startSec ?? 0
   const end = range.endSec !== undefined && durationSec > 0 ? durationSec - range.endSec : 0
   const side = start > 0 && end > 0 ? 'Both' : start > 0 ? 'Start' : end > 0 ? 'End' : null
   return { start, end, side }
 }
 
-// The plan card: the outcome of the staged cut in plain numbers. While inline
-// explanations are on it replaces the terse cue warning, and the didactic line under
-// the numbers tells the same fact the warning compressed: cues and beatgrid re-anchor
-// to the cut.
-function TrimPlan({
-  value,
+// To the millisecond under the tenth that would print as 0.0, a cut the tight lanes are there
+// to place. The space never breaks, so the wrapped line keeps each figure with its unit.
+function lineSeconds(seconds: number, language: string): string {
+  return `${formatFixed(seconds, seconds < 0.05 ? 3 : 1, language)}\u00a0s`
+}
+
+// The minutes and seconds the player shows, with the tenth when asked for.
+function clock(seconds: number, tenths: boolean, language: string): string {
+  if (!tenths) return formatTime(seconds)
+  const ms = Math.round(seconds * 1000)
+  const tenth = Math.floor((ms % 1000) / 100) / 10
+  return `${formatTime(ms / 1000)}${formatFixed(tenth, 1, language).slice(1)}`
+}
+
+const CUE_WARNING = 'col-start-1 row-start-1 inline-flex items-center gap-1.5'
+const LINE_ROW = 'col-start-1 row-start-1 flex items-center gap-x-2'
+const LINE_ACTION = 'shrink-0 whitespace-nowrap rounded-md px-2 py-1'
+const WIDEST: Amounts = { start: 888.8, end: 888.8, side: 'Both' }
+
+// What the conversion will take from each end, or the silence there is to take, with the one
+// press that takes it or undoes it. A cut that is set speaks before a suggestion: only the
+// cut will happen. Its room is that of its longest texts from the start, so neither the wave
+// landing nor going from suggestion to cut moves the lanes under it.
+function TrimLine({
+  range,
+  found,
   durationSec,
+  idle,
+  onApply,
+  onClear,
 }: {
-  value: TrimRange
+  range: TrimRange
+  // The detected silence, null when there is none or it is not known.
+  found: Amounts | null
+  // Zero when it is not known.
   durationSec: number
+  // What it says with nothing cut and nothing found, null while that is not known.
+  idle: string | null
+  onApply: () => void
+  onClear: () => void
 }): React.JSX.Element {
   const { t: tr, i18n } = useTranslation()
-  const { start: startCut, end: endCut, side } = cutAmounts(value, durationSec)
+  const rowRef = useRef<HTMLDivElement>(null)
+  const sentence = (kind: 'remove' | 'found', { start, end, side }: Amounts): string =>
+    tr(`trim.line.${kind}${side}`, {
+      start: lineSeconds(start, i18n.language),
+      end: lineSeconds(end, i18n.language),
+    })
+  const removal = (amounts: Amounts, from: string, to: string): React.JSX.Element => (
+    <>
+      {sentence('remove', amounts)}{' '}
+      <span className="whitespace-nowrap">
+        {from} → {to}
+      </span>
+    </>
+  )
+  const cut = cutAmounts(range, durationSec)
+  const widestTime = `8:88:88${formatFixed(0.8, 1, i18n.language).slice(1)}`
+  const removed = (): React.ReactNode => {
+    if (durationSec > 0) {
+      const after = Math.max(0, durationSec - cut.start - cut.end)
+      // Whole seconds that read the same would say that nothing changes.
+      const tenths = formatTime(durationSec) === formatTime(after)
+      return removal(
+        cut,
+        clock(durationSec, tenths, i18n.language),
+        clock(after, tenths, i18n.language),
+      )
+    }
+    // Without the length there is no telling how much the end loses, only from where.
+    if (range.endSec === undefined) return sentence('remove', cut)
+    return tr(cut.start > 0 ? 'trim.line.removeBothAt' : 'trim.line.removeEndAt', {
+      start: lineSeconds(cut.start, i18n.language),
+      at: clock(range.endSec, true, i18n.language),
+    })
+  }
+  const applyLabel = ({ start, end, side }: Amounts): string =>
+    side === 'Both'
+      ? tr('trim.line.applyBoth')
+      : tr('trim.line.apply', { seconds: lineSeconds(start + end, i18n.language) })
+  const clearLabel = (both: boolean): string => tr(both ? 'trim.line.clearBoth' : 'trim.line.clear')
+  const endCut = durationSec > 0 ? cut.end > 0 : range.endSec !== undefined
+  const isCut = cut.start > 0 || endCut
+  function clear(): void {
+    // With nothing to offer afterwards the button goes, and would take the focus with it.
+    if (!found) rowRef.current?.focus()
+    onClear()
+  }
   return (
-    <div
-      data-testid="trim-plan"
-      className="mt-3 rounded-lg border border-[var(--color-line)] border-l-[3px] border-l-[var(--color-accent)] bg-[var(--color-field)] px-3 py-2.5"
-    >
-      <p className="text-label font-medium text-fg-dim">{tr('trim.planHead')}</p>
-      <p className="mt-1 text-xs leading-relaxed text-fg tabular-nums">
-        {tr(`trim.plan${side ?? 'Start'}`, {
-          start: cutSeconds(startCut, i18n.language),
-          end: cutSeconds(endCut, i18n.language),
-          from: formatTime(durationSec),
-          to: formatTime(Math.max(0, durationSec - startCut - endCut)),
-        })}
-      </p>
-      <p className="mt-0.5 text-label text-fg-muted">{tr('trim.planCues')}</p>
+    <div className="mb-1.5 grid min-h-6 text-xs tabular-nums">
+      <div data-testid="trim-line-sizer" aria-hidden="true" className={`invisible ${LINE_ROW}`}>
+        <span className="min-w-0">{removal(WIDEST, widestTime, widestTime)}</span>
+        <span className={LINE_ACTION}>{clearLabel(true)}</span>
+      </div>
+      <div data-testid="trim-line-sizer" aria-hidden="true" className={`invisible ${LINE_ROW}`}>
+        <span className="min-w-0">{sentence('found', WIDEST)}</span>
+        <span className={LINE_ACTION}>{applyLabel(WIDEST)}</span>
+      </div>
+      <div ref={rowRef} tabIndex={-1} className={LINE_ROW}>
+        <span data-testid="trim-line" className="min-w-0 text-fg-muted">
+          {isCut ? removed() : found ? sentence('found', found) : idle}
+        </span>
+        {(isCut || found) && (
+          <button
+            type="button"
+            data-testid="trim-line-action"
+            onClick={isCut ? clear : onApply}
+            className={`press ${LINE_ACTION} text-[var(--color-accent)] hover:bg-[var(--color-hover)]`}
+          >
+            {isCut ? clearLabel(cut.start > 0 && endCut) : found && applyLabel(found)}
+          </button>
+        )}
+      </div>
     </div>
   )
 }
@@ -335,140 +430,8 @@ function Lane({
 
   return (
     <div className="min-w-0 flex-1">
-      {/* Wrap, don't clip: at a narrow editor width the label + nudges + audition/clear +
-          zoom stepper don't all fit across half the panel, and a nowrap row pushed the last
-          control (the zoom +) off the right edge. Letting the row wrap drops whatever doesn't
-          fit onto a second line instead. The lane label never shrinks: truncated to make room
-          it read as a lone "S" or "E", so the controls wrap before the label gives way. The
-          nudge trio (arrows + time field) is boxed as one unit so it never splits mid-cluster;
-          audition/clear and the zoom stepper are already single units. */}
-      <div
-        data-testid={`trim-controls-${side}`}
-        className="mb-1 flex flex-wrap items-center gap-x-1.5 gap-y-1.5"
-        {...handoff}
-      >
-        <SectionSubhead className="shrink-0 grow">
-          {tr(side === 'start' ? 'trim.laneStart' : 'trim.laneEnd')}
-        </SectionSubhead>
-        {/* The cut's own time, and the place to set it: type the second you want,
-            or step it a frame at a time with the arrows either side — the same nudge
-            the field's arrow keys do, for the hand that stays on the mouse. Boxed so the
-            arrows never wrap away from the field they nudge. */}
-        <span className="flex shrink-0 items-center gap-1.5">
-          <button
-            type="button"
-            data-testid={`trim-nudge-back-${side}`}
-            aria-label={tr('trim.nudgeBack')}
-            disabled={cutSec === undefined && suggestionSec === undefined}
-            onClick={() => onKeyStep(-fineStepSec)}
-            className="press relative flex h-7 w-5 shrink-0 items-center justify-center rounded-md border border-[var(--color-line)] text-fg-muted hover:bg-[var(--color-hover)] hover:text-fg disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-fg-muted"
-          >
-            <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
-            <Tooltip label={tr('trim.nudgeBack')} />
-          </button>
-          <input
-            data-testid={`trim-cut-time-${side}`}
-            type="text"
-            inputMode="decimal"
-            aria-label={tr(side === 'start' ? 'trim.handleStartTime' : 'trim.handleEndTime')}
-            value={timeText ?? formatFixed(cut, 3, i18n.language)}
-            onChange={(e) => setTimeText(e.target.value)}
-            onBlur={commitTime}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') {
-                e.preventDefault()
-                commitTime()
-              }
-              // Mid-typing the field is a text box: the arrows walk the caret, and
-              // Escape drops the typed text and shows the cut again.
-              if (timeText !== null) {
-                if (e.key === 'Escape') {
-                  e.stopPropagation()
-                  setTimeText(null)
-                }
-                return
-              }
-              // The arrows nudge from the field, where the value is. Left/right move
-              // the cut the way it reads on the wave — earlier is left, later is right
-              // — and up/down do the same, so whichever pair the hand reaches for works.
-              if (e.key === 'ArrowUp' || e.key === 'ArrowRight') {
-                e.preventDefault()
-                onKeyStep(e.shiftKey ? COARSE_STEP_SEC : fineStepSec)
-              }
-              if (e.key === 'ArrowDown' || e.key === 'ArrowLeft') {
-                e.preventDefault()
-                onKeyStep(e.shiftKey ? -COARSE_STEP_SEC : -fineStepSec)
-              }
-            }}
-            className="h-7 w-[72px] shrink-0 rounded-md border border-[var(--color-input-border)] bg-transparent px-1.5 text-center text-label tabular-nums text-fg-muted outline-none focus:border-accent focus:text-fg"
-          />
-          <button
-            type="button"
-            data-testid={`trim-nudge-forward-${side}`}
-            aria-label={tr('trim.nudgeForward')}
-            disabled={cutSec === undefined && suggestionSec === undefined}
-            onClick={() => onKeyStep(fineStepSec)}
-            className="press relative flex h-7 w-5 shrink-0 items-center justify-center rounded-md border border-[var(--color-line)] text-fg-muted hover:bg-[var(--color-hover)] hover:text-fg disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-fg-muted"
-          >
-            <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
-            <Tooltip label={tr('trim.nudgeForward')} />
-          </button>
-        </span>
-        {/* This cut's own actions: hear it, clear it. They used to sit in a row above
-            BOTH lanes, so the "hear the end" button lived a panel away from the end
-            it played. */}
-        <span className="flex shrink-0 items-center gap-1">
-          <button
-            type="button"
-            data-testid={`trim-audition-${side}`}
-            aria-label={tr(side === 'start' ? 'trim.auditionStart' : 'trim.auditionEnd')}
-            disabled={cutSec === undefined && suggestionSec === undefined}
-            onClick={onAudition}
-            className="press relative flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-[var(--color-line)] text-fg-muted hover:bg-[var(--color-hover)] hover:text-fg disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-fg-muted"
-          >
-            {auditing ? (
-              <Square className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
-            ) : (
-              <Volume2 className="h-3.5 w-3.5" aria-hidden="true" />
-            )}
-            <Tooltip label={tr(side === 'start' ? 'trim.auditionStart' : 'trim.auditionEnd')} />
-          </button>
-          <button
-            type="button"
-            data-testid={`trim-clear-${side}`}
-            aria-label={tr('trim.clearSide')}
-            disabled={cutSec === undefined}
-            onClick={onClear}
-            className="press relative flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-[var(--color-line)] text-fg-muted hover:bg-[var(--color-hover)] hover:text-fg disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-fg-muted"
-          >
-            <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-            <Tooltip label={tr('trim.clearSide')} />
-          </button>
-        </span>
-        {/* The one zoom control the whole app shares. Note the ORDER: less on the
-            left, more on the right — the same as everywhere else, even though a
-            tighter trim context makes the NUMBER smaller (±15 s → ±2 s). This lane
-            used to order its buttons by that number, which put "closer" on the
-            opposite side from the compare strip's. */}
-        <ZoomStepper
-          label={`±${contextSec < 1 ? contextSec : contextSec.toFixed(0)}s`}
-          onOut={() => onContextChange(contextIndex + 1)}
-          onIn={() => onContextChange(contextIndex - 1)}
-          onReset={() => onContextChange(DEFAULT_CONTEXT_INDEX)}
-          outDisabled={contextIndex >= contextCount - 1}
-          inDisabled={contextIndex <= 0}
-          resetDisabled={contextIndex === DEFAULT_CONTEXT_INDEX && !panned}
-          labels={{
-            out: tr('trim.contextWiden'),
-            in: tr('trim.contextNarrow'),
-            reset: tr('trim.contextReset'),
-          }}
-          testids={{
-            out: `trim-zoom-out-${side}`,
-            in: `trim-zoom-in-${side}`,
-            reset: `trim-context-${side}`,
-          }}
-        />
+      <div className={LANE_CAPTION} {...handoff}>
+        <SectionSubhead>{tr(side === 'start' ? 'trim.laneStart' : 'trim.laneEnd')}</SectionSubhead>
       </div>
       {/* The field sits on the box, not the canvas, and the skeleton draws it too: on arrival
           the wave and its handles fade in while the box itself stays put. */}
@@ -606,6 +569,133 @@ function Lane({
           )}
         </div>
       </div>
+      {/* Wrap, don't clip: at a narrow editor width they don't all fit across half the panel.
+          The nudge trio (arrows + time field) is boxed as one unit so it never splits
+          mid-cluster; audition/clear and the zoom stepper are already single units. Every unit
+          keeps its width in every state, so what wraps depends on the panel alone. */}
+      <div data-testid={`trim-controls-${side}`} className={LANE_CONTROLS} {...handoff}>
+        {/* The cut's own time, and the place to set it: type the second you want,
+            or step it a frame at a time with the arrows either side — the same nudge
+            the field's arrow keys do, for the hand that stays on the mouse. Boxed so the
+            arrows never wrap away from the field they nudge. */}
+        <span className="flex shrink-0 items-center gap-1.5">
+          <button
+            type="button"
+            data-testid={`trim-nudge-back-${side}`}
+            aria-label={tr('trim.nudgeBack')}
+            disabled={cutSec === undefined && suggestionSec === undefined}
+            onClick={() => onKeyStep(-fineStepSec)}
+            className="press relative flex h-7 w-5 shrink-0 items-center justify-center rounded-md border border-[var(--color-line)] text-fg-muted hover:bg-[var(--color-hover)] hover:text-fg disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-fg-muted"
+          >
+            <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
+            <Tooltip label={tr('trim.nudgeBack')} />
+          </button>
+          <input
+            data-testid={`trim-cut-time-${side}`}
+            type="text"
+            inputMode="decimal"
+            aria-label={tr(side === 'start' ? 'trim.handleStartTime' : 'trim.handleEndTime')}
+            value={timeText ?? formatFixed(cut, 3, i18n.language)}
+            onChange={(e) => setTimeText(e.target.value)}
+            onBlur={commitTime}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault()
+                commitTime()
+              }
+              // Mid-typing the field is a text box: the arrows walk the caret, and
+              // Escape drops the typed text and shows the cut again.
+              if (timeText !== null) {
+                if (e.key === 'Escape') {
+                  e.stopPropagation()
+                  setTimeText(null)
+                }
+                return
+              }
+              // The arrows nudge from the field, where the value is. Left/right move
+              // the cut the way it reads on the wave — earlier is left, later is right
+              // — and up/down do the same, so whichever pair the hand reaches for works.
+              if (e.key === 'ArrowUp' || e.key === 'ArrowRight') {
+                e.preventDefault()
+                onKeyStep(e.shiftKey ? COARSE_STEP_SEC : fineStepSec)
+              }
+              if (e.key === 'ArrowDown' || e.key === 'ArrowLeft') {
+                e.preventDefault()
+                onKeyStep(e.shiftKey ? -COARSE_STEP_SEC : -fineStepSec)
+              }
+            }}
+            className="h-7 w-[72px] shrink-0 rounded-md border border-[var(--color-input-border)] bg-transparent px-1.5 text-center text-label tabular-nums text-fg-muted outline-none focus:border-accent focus:text-fg"
+          />
+          <button
+            type="button"
+            data-testid={`trim-nudge-forward-${side}`}
+            aria-label={tr('trim.nudgeForward')}
+            disabled={cutSec === undefined && suggestionSec === undefined}
+            onClick={() => onKeyStep(fineStepSec)}
+            className="press relative flex h-7 w-5 shrink-0 items-center justify-center rounded-md border border-[var(--color-line)] text-fg-muted hover:bg-[var(--color-hover)] hover:text-fg disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-fg-muted"
+          >
+            <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+            <Tooltip label={tr('trim.nudgeForward')} />
+          </button>
+        </span>
+        {/* This cut's own actions: hear it, clear it. They used to sit in a row above
+            BOTH lanes, so the "hear the end" button lived a panel away from the end
+            it played. */}
+        <span className="flex shrink-0 items-center gap-1">
+          <button
+            type="button"
+            data-testid={`trim-audition-${side}`}
+            aria-label={tr(side === 'start' ? 'trim.auditionStart' : 'trim.auditionEnd')}
+            disabled={cutSec === undefined && suggestionSec === undefined}
+            onClick={onAudition}
+            className="press relative flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-[var(--color-line)] text-fg-muted hover:bg-[var(--color-hover)] hover:text-fg disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-fg-muted"
+          >
+            {auditing ? (
+              <Square className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
+            ) : (
+              <Volume2 className="h-3.5 w-3.5" aria-hidden="true" />
+            )}
+            <Tooltip label={tr(side === 'start' ? 'trim.auditionStart' : 'trim.auditionEnd')} />
+          </button>
+          <button
+            type="button"
+            data-testid={`trim-clear-${side}`}
+            aria-label={tr('trim.clearSide')}
+            disabled={cutSec === undefined}
+            onClick={onClear}
+            className="press relative flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-[var(--color-line)] text-fg-muted hover:bg-[var(--color-hover)] hover:text-fg disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-fg-muted"
+          >
+            <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+            <Tooltip label={tr('trim.clearSide')} />
+          </button>
+        </span>
+        {/* The one zoom control the whole app shares. Note the ORDER: less on the
+            left, more on the right — the same as everywhere else, even though a
+            tighter trim context makes the NUMBER smaller (±15 s → ±2 s). This lane
+            used to order its buttons by that number, which put "closer" on the
+            opposite side from the compare strip's. */}
+        <span className={LANE_ZOOM}>
+          <ZoomStepper
+            label={`±${contextSec < 1 ? contextSec : contextSec.toFixed(0)}s`}
+            onOut={() => onContextChange(contextIndex + 1)}
+            onIn={() => onContextChange(contextIndex - 1)}
+            onReset={() => onContextChange(DEFAULT_CONTEXT_INDEX)}
+            outDisabled={contextIndex >= contextCount - 1}
+            inDisabled={contextIndex <= 0}
+            resetDisabled={contextIndex === DEFAULT_CONTEXT_INDEX && !panned}
+            labels={{
+              out: tr('trim.contextWiden'),
+              in: tr('trim.contextNarrow'),
+              reset: tr('trim.contextReset'),
+            }}
+            testids={{
+              out: `trim-zoom-out-${side}`,
+              in: `trim-zoom-in-${side}`,
+              reset: `trim-context-${side}`,
+            }}
+          />
+        </span>
+      </div>
     </div>
   )
 }
@@ -622,7 +712,6 @@ export function TrimSection({
   onChange,
   inputPath,
   format,
-  showHints = true,
   durationSec: trackDurationSec,
 }: Props): React.JSX.Element {
   const { t: tr, i18n } = useTranslation()
@@ -712,8 +801,6 @@ export function TrimSection({
   const shown = draft ?? value
   const startSec = shown?.startSec ?? 0
   const endSec = shown?.endSec ?? durationSec
-  const cutStart = startSec > 0
-  const cutEnd = durationSec > 0 && endSec < durationSec
 
   // The lane's window is FRAMED, not tracked. It is placed once — around the cut the
   // section opens on (confirmed, else suggested, else the track's edge) — and then
@@ -1006,14 +1093,28 @@ export function TrimSection({
     onChange(cleaned.startSec === undefined && cleaned.endSec === undefined ? undefined : cleaned)
   }
 
-  // Reset is per side now: clearing "the trim" wholesale threw away the cut at the
-  // other end of the track, which the user had just dialled in by hand.
+  // The lane's button and its key clear that side alone: the cut at the other end may have
+  // been dialled in by hand. Clearing both is the line's action, which says so.
   function clearSide(which: Side): void {
     if (!value) return
     const next: TrimRange = { ...value }
     if (which === 'start') delete next.startSec
     else delete next.endSec
     onChange(next.startSec === undefined && next.endSec === undefined ? undefined : next)
+  }
+
+  // The detection proposes both cuts at once, so applying it is one action for the whole
+  // track rather than one per side. It fills only the sides still uncut: a cut the user
+  // placed by hand is theirs.
+  function applySuggestion(): void {
+    if (!suggestion) return
+    commit(
+      {
+        startSec: value?.startSec ?? suggestion.startSec,
+        endSec: value?.endSec ?? suggestion.endSec,
+      },
+      true,
+    )
   }
 
   function release(): void {
@@ -1068,21 +1169,17 @@ export function TrimSection({
     nudge,
     audition,
     clearSide,
-    suggestion,
-    onChange,
+    applySuggestion,
     zoomTo,
     contextIndex,
-    value,
   })
   actionsRef.current = {
     nudge,
     audition,
     clearSide,
-    suggestion,
-    onChange,
+    applySuggestion,
     zoomTo,
     contextIndex,
-    value,
   }
   useEffect(() => {
     if (!open) return
@@ -1106,43 +1203,9 @@ export function TrimSection({
         actionsRef.current.zoomTo('end', actionsRef.current.contextIndex.end - 1),
       'trim-end-zoom-out': () =>
         actionsRef.current.zoomTo('end', actionsRef.current.contextIndex.end + 1),
-      // The detection proposes both cuts at once, so applying it is one action for the
-      // whole track rather than one per side. It fills only the sides still uncut: a cut
-      // the user placed by hand is theirs.
-      'trim-apply': () => {
-        const found = actionsRef.current.suggestion
-        if (!found) return
-        const placed = actionsRef.current.value
-        actionsRef.current.onChange({
-          ...found,
-          ...(placed?.startSec !== undefined && { startSec: placed.startSec }),
-          ...(placed?.endSec !== undefined && { endSec: placed.endSec }),
-        })
-      },
+      'trim-apply': () => actionsRef.current.applySuggestion(),
     })
   }, [open])
-
-  const cuts = [
-    cutStart ? tr('trim.cutStart', { seconds: cutSeconds(startSec, i18n.language) }) : undefined,
-    cutEnd
-      ? tr('trim.cutEnd', { seconds: cutSeconds(durationSec - endSec, i18n.language) })
-      : undefined,
-  ].filter(Boolean)
-  // The detection's finding, worn on the header like the quality section's verdict
-  // pill while the section is open; folded, the row sentence already says it.
-  const detectedCut = suggestion ? cutAmounts(suggestion, durationSec) : undefined
-  const detected = detectedCut
-    ? [
-        detectedCut.start > 0
-          ? tr('trim.cutStart', { seconds: cutSeconds(detectedCut.start, i18n.language) })
-          : undefined,
-        detectedCut.end > 0
-          ? tr('trim.cutEnd', { seconds: cutSeconds(detectedCut.end, i18n.language) })
-          : undefined,
-      ]
-        .filter(Boolean)
-        .join(' · ')
-    : undefined
 
   const rowDurationSec = wave?.durationSec ?? trackDurationSec ?? 0
   const {
@@ -1159,6 +1222,12 @@ export function TrimSection({
     : wave
       ? tr('trim.row.nothing')
       : tr('trim.row.unknown')
+
+  // A cut already set applies whether or not the wave is there to measure, so until then the
+  // track's own length speaks. One that falls short of the end cut would hide it: unknown.
+  const claimedSec = trackDurationSec ?? 0
+  const lineDurationSec =
+    durationSec > 0 ? durationSec : claimedSec > (value?.endSec ?? 0) ? claimedSec : 0
 
   const laneProps = (which: Side): React.ComponentProps<typeof Lane> => {
     const lane = which === 'start' ? startLane : endLane
@@ -1217,49 +1286,24 @@ export function TrimSection({
         title={tr('trim.title')}
         open={open}
         onToggle={onToggle}
-        help={tr('trim.hint')}
+        help={`${tr('trim.hint')} ${tr('trim.cueWarning')}`}
+        helpDescription={tr('trim.hint')}
         summary={rowSentence}
         summaryTestId="trim-row-sentence"
         summaryMuted={!value}
-        right={
-          !value && detected && open ? (
-            <SectionPill tone="neutral" testid="trim-detected-pill">
-              {detected}
-            </SectionPill>
-          ) : undefined
-        }
       />
       <SectionBody open={open}>
         <div className="mt-4">
           {(loading || wave) && (
             <>
-              {/* Only the summary of what will be cut. The per-side actions (hear
-                  this cut, clear this cut) moved INTO the lane they act on — up here
-                  they were an "end" button sitting a panel away from the end. */}
-              {/* Holds its line even when it has nothing to say (a suggestion, no cut yet):
-                  collapsing to nothing moved the lanes down under the pointer the moment
-                  the first scissors staged a cut. */}
-              <div className="mb-1.5 flex min-h-4 min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
-                {shown ? (
-                  <span
-                    data-testid="trim-cuts"
-                    className="min-w-0 truncate text-label tabular-nums text-fg-dim"
-                  >
-                    <span className="font-medium">{tr('trim.cutsLabel')}</span>
-                    {` ${cuts.join(' · ')}`}
-                  </span>
-                ) : (
-                  wave &&
-                  !suggestion && (
-                    <span
-                      data-testid="trim-detected"
-                      className="min-w-0 truncate text-label text-fg-dim"
-                    >
-                      {tr('trim.nothing')}
-                    </span>
-                  )
-                )}
-              </div>
+              <TrimLine
+                range={shown ?? {}}
+                found={suggestion ? cutAmounts(suggestion, durationSec) : null}
+                durationSec={lineDurationSec}
+                idle={durationSec > 0 ? tr('trim.nothing') : null}
+                onApply={applySuggestion}
+                onClear={() => onChange(undefined)}
+              />
               {wave === null ? (
                 // The decode failed (a moved or damaged file): said once, in place of
                 // the lanes, rather than a skeleton that keeps promising a wave.
@@ -1267,8 +1311,8 @@ export function TrimSection({
                   {tr('trim.waveFailed')}
                 </p>
               ) : loading || !wave || durationSec <= 0 ? (
-                // The two-lane placeholder: mirrors the START/END split with its control
-                // rows and fixed-height waves, so the real lanes swap in without a jump.
+                // The two-lane placeholder: mirrors the START/END split with its
+                // fixed-height waves and control rows, so the real lanes swap in without a jump.
                 // Each wave sits in a positioned h-24 box (the skeleton is absolute
                 // h-full; bare, it once resolved against the scroll pane and painted a
                 // full-window wave behind the whole app).
@@ -1282,26 +1326,28 @@ export function TrimSection({
                   <Lane {...laneProps('end')} />
                 </div>
               )}
-              {/* The warning matters,
-                  but it was two lines of yellow prose under every trim. With hints
-                  on, the plan card states the whole outcome instead; with hints
-                  off, the short line states the consequence and the full sentence
-                  rides its tooltip. */}
-              {value && showHints && durationSec > 0 ? (
-                <TrimPlan value={value} durationSec={durationSec} />
-              ) : (
-                value &&
-                losesTraktorCues(format) && (
+              {/* Its line is there in every format and before any cut, so staging one moves
+                  nothing. Short on the line, with the full sentence in its tooltip. */}
+              <div data-testid="trim-cue-slot" className="mt-2 grid text-label">
+                <span
+                  data-testid="trim-cue-sizer"
+                  aria-hidden="true"
+                  className={`invisible ${CUE_WARNING}`}
+                >
+                  <TriangleAlert className="h-3 w-3 shrink-0" />
+                  {tr('trim.cueWarningShort')}
+                </span>
+                {value && losesTraktorCues(format) && (
                   <p
                     data-testid="trim-cue-warning"
-                    className="relative mt-2 inline-flex items-center gap-1.5 text-label text-warn"
+                    className={`relative justify-self-start text-warn ${CUE_WARNING}`}
                   >
                     <TriangleAlert className="h-3 w-3 shrink-0" aria-hidden="true" />
                     {tr('trim.cueWarningShort')}
                     <Tooltip label={tr('trim.cueWarning')} />
                   </p>
-                )
-              )}
+                )}
+              </div>
             </>
           )}
         </div>
