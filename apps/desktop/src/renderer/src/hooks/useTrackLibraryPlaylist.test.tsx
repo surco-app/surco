@@ -1324,6 +1324,19 @@ describe('the light read of a rekordbox row', () => {
     ])
   })
 
+  it('reads light again a row put back before its file was read', async () => {
+    const readMetaLight = vi.fn<Api['readMetaLight']>(() => new Promise(() => {}))
+    const readMeta = vi.fn<Api['readMeta']>().mockResolvedValue(full)
+    const { result } = setup({ readMetaLight, readMeta })
+    await act(async () => void result.current.openSourcePlaylist([entry], 'rekordbox'))
+    const rows = [...result.current.tracks]
+    act(() => result.current.removeTracks([rows[0].id], true))
+    await act(async () => result.current.restoreTracks(rows))
+
+    expect(readMetaLight).toHaveBeenCalledTimes(2)
+    expect(readMeta).not.toHaveBeenCalled()
+  })
+
   it('leaves the read of a row on screen alone when its library already paints it', async () => {
     const readMeta = vi.fn<Api['readMeta']>().mockResolvedValue(full)
     const { result } = setup({

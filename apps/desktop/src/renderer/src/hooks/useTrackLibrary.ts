@@ -1763,9 +1763,12 @@ export function useTrackLibrary({
     }
     tracksRef.current = restore(tracksRef.current)
     setTracks(restore)
-    // Merged against the name parse, as an import's read is: what was typed on it stays.
+    // Merged against the row as an import makes it: whatever was done to it since stays.
     for (const t of back)
-      if (t.loadingMeta) void loadTrackMeta({ ...t, meta: newTrack(t.inputPath).meta })
+      if (t.loadingMeta) {
+        const { id, sourcePreview, programs } = t
+        void loadTrackMeta({ ...newTrack(t.inputPath), id, sourcePreview, programs })
+      }
   })
 
   function clearTracks(): void {

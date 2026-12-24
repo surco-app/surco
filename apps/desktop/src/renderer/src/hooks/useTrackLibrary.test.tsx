@@ -4002,7 +4002,7 @@ describe('useTrackLibrary a row whose cached tags are still to be written', () =
 })
 
 describe('useTrackLibrary a row removed before its file was read', () => {
-  it('keeps what was typed on it when it is put back', async () => {
+  function setupRemoved() {
     let land: () => void = () => {}
     setApi({
       readMeta: vi.fn<Api['readMeta']>(
@@ -4030,18 +4030,51 @@ describe('useTrackLibrary a row removed before its file was read', () => {
         onMetaReadFailed: vi.fn(),
       }),
     )
-    await act(() => result.current.addPaths(['/m/a.wav']))
-    const { id, meta } = result.current.tracks[0]
-    act(() => result.current.updateTrack(id, { meta: { ...meta, album: 'Typed' } }))
-    const removed = [...result.current.tracks]
-    act(() => result.current.removeTracks([id]))
-    act(() => result.current.restoreTracks(removed))
-    await act(async () => {
-      land()
-      await new Promise((r) => setTimeout(r, 0))
-    })
+    return async (edit: (row: TrackItem) => Partial<TrackItem>, saved?: SessionEdit) => {
+      await act(() => result.current.addPaths(['/m/a.wav'], saved && { '/m/a.wav': saved }))
+      const { id } = result.current.tracks[0]
+      act(() => result.current.updateTrack(id, edit(result.current.tracks[0])))
+      const removed = [...result.current.tracks]
+      act(() => result.current.removeTracks([id]))
+      act(() => {
+        if (saved) result.current.seedRestoredEdits({ '/m/a.wav': saved })
+        result.current.restoreTracks(removed)
+      })
+      await act(async () => {
+        land()
+        await new Promise((r) => setTimeout(r, 0))
+      })
+      await waitFor(() => expect(result.current.tracks[0].loadingMeta).toBe(false))
+      return result.current.tracks[0]
+    }
+  }
 
-    await waitFor(() => expect(result.current.tracks[0].loadingMeta).toBe(false))
-    expect(result.current.tracks[0].meta).toMatchObject({ title: 'Tagged', album: 'Typed' })
+  it('keeps what was typed on it when it is put back', async () => {
+    const editRemoveAndPutBack = setupRemoved()
+    const row = await editRemoveAndPutBack(({ meta }) => ({ meta: { ...meta, album: 'Typed' } }))
+
+    expect(row.meta).toMatchObject({ title: 'Tagged', album: 'Typed' })
+  })
+
+  it('keeps the cut, name and playlists set before it left over the edits saved last session', async () => {
+    const editRemoveAndPutBack = setupRemoved()
+    const now = { rekordbox: { targets: [{ id: 'now', name: 'Now' }], base: [] } }
+    const before = { rekordbox: { targets: [{ id: 'old', name: 'Old' }], base: [] } }
+    const row = await editRemoveAndPutBack(
+      () => ({ trim: { startSec: 2 }, outputName: 'Now', playlists: now }),
+      {
+        meta: { ...emptyMetadata(), title: 'Saved' },
+        trim: { startSec: 1 },
+        outputName: 'Before',
+        playlists: before,
+      },
+    )
+
+    expect(row).toMatchObject({
+      trim: { startSec: 2 },
+      outputName: 'Now',
+      playlists: now,
+      meta: { title: 'Saved' },
+    })
   })
 })
