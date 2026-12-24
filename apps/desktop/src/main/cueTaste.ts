@@ -48,10 +48,14 @@ interface Saved {
   machine?: string
 }
 
-function parse(text: string | null): Saved {
+// The taste is opened as the app starts, and the next save writes the whole file again: one the
+// system will not hand over or that no longer parses is kept next to it, for a person to mend,
+// and Surco learns again from the collection.
+function open(store: QueueStore): Saved {
   const empty: Saved = { profile: null, edits: [], sinceLearn: 0 }
-  if (!text) return empty
   try {
+    const text = store.read()
+    if (!text) return empty
     const saved = { ...empty, ...(JSON.parse(text) as Saved) }
     return {
       ...saved,
@@ -62,7 +66,12 @@ function parse(text: string | null): Saved {
       })),
     }
   } catch (err) {
-    log.warn(`cue taste unreadable, starting empty: ${String(err)}`)
+    log.warn(`cue taste unreadable, set aside as .unreadable: ${String(err)}`)
+    try {
+      store.setAside()
+    } catch (aside) {
+      log.warn(`cue taste could not be set aside: ${String(aside)}`)
+    }
     return empty
   }
 }
@@ -119,11 +128,8 @@ function flowFacts(collection: CollectionMarks) {
   }
 }
 
-export function createCueTaste(
-  store: Pick<QueueStore, 'read' | 'write'>,
-  deps: CueTasteDeps,
-): CueTaste {
-  let saved = parse(store.read())
+export function createCueTaste(store: QueueStore, deps: CueTasteDeps): CueTaste {
+  let saved = open(store)
   const machine = saved.machine ?? (deps.newId ?? randomUUID)()
   saved = { ...saved, machine }
   let learning: Promise<CueProfile> | null = null
