@@ -1103,10 +1103,12 @@ ocupa el sitio de «+N», recuerda por campo si se dejó abierta (entre pistas y
 Surco) y las pastillas por añadir ya no llevan «+» delante: el borde punteado lo dice.
 Desde v1.48.0 lo tecleado en la caja de Género o Agrupación con varias pistas se añade a todas
 también sin Intro ni salir del campo, antes de un comando como ⌘⏎ o ⌘Z, al cambiar la selección o
-cuando la caja desaparece (`addDraft`, `holdPendingEdit`, `TagListBulkField.tsx:106-121`).
+cuando la caja desaparece (`addDraft`, `holdPendingEdit`, `TagListBulkField.tsx:113-128`).
 
-**Cada campo, en su caja.** Bajo la carátula, todos los campos del editor enseñan siempre su caja,
-también vacíos, con el nombre a su izquierda o, en un panel estrecho, encima. El título y el
+**Cada campo, en su caja.** Bajo la carátula, los campos en los que se escribe y los de playlists
+enseñan siempre su caja, también vacíos, con el nombre a su izquierda o, en un panel estrecho,
+encima. No la llevan Recopilatorio, que es una casilla, ni un programa sin configurar, que solo
+enseña el enlace «Configurar». El título y el
 artista van en grande junto a la carátula y solo enseñan la suya al pasar el ratón o al escribir;
 vacíos, muestran su nombre en gris (`FIELD_BOX_CLASS` y `HEADING_BOX_CLASS`, `Field.tsx`).
 
