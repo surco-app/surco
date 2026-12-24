@@ -13,6 +13,7 @@ import {
 import type { Settings } from '../../../shared/types'
 import type { SmartListModalProps } from '../components/SmartListModal'
 import type { SourceTree } from '../components/SourceTree'
+import { useStableCallback } from './useStableCallback'
 
 type TreeSmart = NonNullable<React.ComponentProps<typeof SourceTree>['smart']>
 
@@ -65,14 +66,32 @@ export function useSmartTree(
 ): { smart: TreeSmart | undefined; modal: SmartListModalProps | null } {
   const queryClient = useQueryClient()
   const { data: lists } = useQuery(smartListsQuery)
+  const syncedPrograms = useStableCallback((): DjProgram[] =>
+    DJ_PROGRAMS.filter((p) => settings?.[DJ_REACH_SETTINGS[p].sync] === true),
+  )
   // A sync writes playlists into every program, so each tree is read again, not only this one.
   useEffect(
     () =>
       window.api.smartLists.onChanged(() => {
-        void queryClient.invalidateQueries({ queryKey: SMART_LISTS_KEY })
         void queryClient.invalidateQueries({ queryKey: ['source-tree'] })
+        // The lists first: the playlist a list took in this very sync is in none read before it.
+        void queryClient.invalidateQueries({ queryKey: SMART_LISTS_KEY }).then(() => {
+          // Only the lists' own playlists, one of which may be open: a re-read of a playlist the
+          // DJ is reordering would send its rows back a step. What a list left in a program that
+          // is not synced is such a playlist too.
+          const programs = syncedPrograms()
+          for (const list of queryClient.getQueryData<SmartList[]>(SMART_LISTS_KEY) ?? []) {
+            for (const program of programs) {
+              const link = list.links[program]
+              if (link && 'playlistId' in link)
+                void queryClient.invalidateQueries({
+                  queryKey: ['source-playlist', program, link.playlistId],
+                })
+            }
+          }
+        })
       }),
-    [queryClient],
+    [queryClient, syncedPrograms],
   )
 
   const synced = program !== null && settings?.[DJ_REACH_SETTINGS[program].sync] === true
@@ -181,14 +200,17 @@ export function useSmartTree(
           ),
         onPreview: askCounts,
         onIncomplete: dropCounts,
-        onSave: (draft) => {
-          window.api.smartLists
-            .save(
+        onSave: async (draft) => {
+          try {
+            await window.api.smartLists.save(
               'list' in editing
                 ? { ...draftOf(editing.list), ...draft }
                 : { ...draft, placeIn: editing.place },
             )
-            .catch(logRefusal('save'))
+          } catch (error) {
+            logRefusal('save')(error)
+            throw error
+          }
         },
         onClose: () => {
           dropCounts()

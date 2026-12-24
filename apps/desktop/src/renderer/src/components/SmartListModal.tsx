@@ -36,7 +36,8 @@ export interface SmartListModalProps {
   nameTaken(name: string): Promise<boolean>
   onPreview(rules: SmartListRules): void
   onIncomplete(): void
-  onSave(list: { name: string } & SmartListRules): void
+  // Rejects when main could not save: the dialog stays open with what was typed.
+  onSave(list: { name: string } & SmartListRules): void | Promise<void>
   onClose(): void
 }
 
@@ -159,21 +160,57 @@ export function SmartListModal({
     return withOp({ ...rule, field }, ops.includes(rule.op) ? rule.op : ops[0])
   }
 
+  // The name check reads every program's tree: a second Enter while it runs would save the
+  // list twice.
+  const saving = useRef(false)
+  // From the save sent to main until it answers there is no leaving: closed then, the list
+  // would be saved all the same. Before that, during the name check, Cancel gives the save up.
+  const [busy, setBusy] = useState(false)
+  // The refusal is of what was sent: it goes, and the counts come back, once that changes.
+  const [refused, setRefused] = useState<{ name: string; asked: SmartListRules } | null>(null)
+  const failed = refused?.name === typed && refused.asked === asked
+  const left = useRef(false)
+  useEffect(() => {
+    left.current = false
+    return () => {
+      left.current = true
+    }
+  }, [])
   async function save(): Promise<void> {
-    if (!valid) return
-    if (await nameTaken(typed).catch(() => false)) {
+    if (!valid || saving.current) return
+    saving.current = true
+    setRefused(null)
+    const isTaken = await nameTaken(typed).catch(() => false)
+    if (left.current) return
+    if (isTaken) {
+      saving.current = false
       setTaken(typed)
       return
     }
-    onSave({ name: typed, match, rules })
+    setBusy(true)
+    try {
+      await onSave({ name: typed, match, rules })
+    } catch {
+      saving.current = false
+      setBusy(false)
+      setRefused({ name: typed, asked })
+      return
+    }
+    // Gone meanwhile, this close would shut whatever dialog was opened after it.
+    if (!left.current) onClose()
+  }
+  const close = (): void => {
+    if (busy) return
+    left.current = true
     onClose()
   }
 
-  const shown = DJ_PROGRAMS.filter((p) => counts[p] !== undefined)
+  // The refusal takes the counts' place in the row: beside five of them it would be cut short.
+  const shown = failed ? [] : DJ_PROGRAMS.filter((p) => counts[p] !== undefined)
 
   return (
     <ModalShell
-      onClose={onClose}
+      onClose={close}
       backdropTestId="smart-backdrop"
       dialogTestId="smart-modal"
       label={tr('sources.smart.title')}
@@ -349,8 +386,24 @@ export function SmartListModal({
             </span>
           )
         })}
-        <span className="flex-1" />
-        <button type="button" data-testid="smart-cancel" onClick={onClose} className={LINK}>
+        {failed ? (
+          <p
+            role="alert"
+            data-testid="smart-save-failed"
+            className="line-clamp-2 min-w-0 flex-1 text-xs text-danger"
+          >
+            {tr('sources.editVirtualdj.refused.writeFailed')}
+          </p>
+        ) : (
+          <span className="flex-1" />
+        )}
+        <button
+          type="button"
+          data-testid="smart-cancel"
+          disabled={busy}
+          onClick={close}
+          className={LINK}
+        >
           {tr('common.cancel')}
         </button>
         <button

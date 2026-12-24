@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { copyFileSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { DJ_PROGRAMS, type DjProgram } from '../shared/djProgram'
 import type { SmartLink, SmartList, SmartListRules } from '../shared/smartList'
 
@@ -82,9 +82,23 @@ export function createSmartListStore(
   file: string,
   libraryOf: (program: DjProgram) => string = () => '',
 ): SmartListStore {
+  // Why the last read gave nothing though the file is there: it could not be read (an antivirus
+  // holding it), or it holds no JSON. Both read as an empty store, so a damaged file never
+  // blocks the app, and neither is written over as if the store were empty.
+  let held: unknown = null
+  let corrupt = false
   const read = (): { lists: StoredList[]; tombstones: Tombstone[] } => {
+    let text: string
+    corrupt = false
     try {
-      const data = JSON.parse(readFileSync(file, 'utf8')) as Record<string, unknown>
+      text = readFileSync(file, 'utf8')
+      held = null
+    } catch (error) {
+      held = (error as NodeJS.ErrnoException).code === 'ENOENT' ? null : error
+      return { lists: [], tombstones: [] }
+    }
+    try {
+      const data = JSON.parse(text) as Record<string, unknown>
       return {
         lists: Array.isArray(data.lists)
           ? data.lists
@@ -102,11 +116,18 @@ export function createSmartListStore(
           : [],
       }
     } catch {
+      corrupt = true
       return { lists: [], tombstones: [] }
     }
   }
   const load = (): StoredList[] => read().lists
-  const write = (lists: StoredList[], tombstones = read().tombstones): void => {
+  const write = (lists: StoredList[], kept?: Tombstone[]): void => {
+    // The lists at hand came from a read that failed: written, they would replace every list
+    // the file holds and leave their playlists in the programs with no list.
+    if (held !== null) throw held
+    const tombstones = kept ?? read().tombstones
+    if (held !== null) throw held
+    if (corrupt) copyFileSync(file, `${file}.unreadable`)
     const tmp = `${file}.tmp`
     writeFileSync(tmp, JSON.stringify({ version: 1, lists, tombstones } satisfies StoreFile))
     renameSync(tmp, file)
