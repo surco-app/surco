@@ -17,6 +17,7 @@ import {
 import { holdPendingEdit } from '../lib/pendingEdits'
 import type { TrackItem } from '../types'
 import {
+  BlankMark,
   FIELD_BOX_CLASS,
   FIELD_CELL_CLASS,
   FIELD_CHIPS_CLASS,
@@ -128,125 +129,131 @@ export function TagListBulkField({
     }
   }, [latestAdd])
   return (
-    // biome-ignore lint/a11y/noStaticElementInteractions: a pointer-only reach to the box inside, which the keyboard has of its own
-    <div
-      data-field-row
-      onMouseDown={focusRowField}
-      className={`group cursor-text ${FIELD_STACKED_ROW_CLASS}`}
-      data-testid={`${list.key}-bulk`}
-    >
-      <span id={`${baseId}-label`} className={FIELD_LABEL_CLASS}>
-        {label}
-        {invalid && (
-          <span
-            data-testid={`field-required-${list.key}`}
-            aria-hidden="true"
-            className="h-1.5 w-1.5 rounded-full bg-warn"
-          />
-        )}
-      </span>
-      <div className={FIELD_CELL_CLASS}>
-        <fieldset
-          aria-labelledby={`${baseId}-label`}
-          aria-describedby={invalid ? `${baseId}-required` : undefined}
-          className="min-w-0"
-        >
-          <input
-            data-testid={`field-${list.key}`}
-            aria-labelledby={`${baseId}-label`}
-            dir="auto"
-            value={draft}
-            onChange={(e) => type(e.target.value)}
-            onBlur={addDraft}
-            onKeyDown={(e) => {
-              if (
-                e.key !== 'Enter' ||
-                e.metaKey ||
-                e.ctrlKey ||
-                e.altKey ||
-                e.shiftKey ||
-                e.nativeEvent.isComposing
-              )
-                return
-              e.preventDefault()
-              addDraft()
-              focusFieldBeside(e.currentTarget, 1)
-            }}
-            className={`truncate pr-2 ${FIELD_BOX_CLASS}`}
-          />
-          <div className={FIELD_CHIPS_CLASS}>
-            <SuggestionChips
-              suggestions={summaryTags}
-              foldKey={list.key}
-              isOn={(tag) => stateOf(tag) === 'all'}
-              isPartial={(tag) => stateOf(tag) === 'some'}
-              partialOf={{ count: stateOf.count, total: tracks.length }}
-              onPick={(tag) => onChangeTracks(toggleTagListAll(tracks, list, tag))}
-            />
-          </div>
-        </fieldset>
-        {invalid && (
-          <span id={`${baseId}-required`} className="sr-only">
-            {tr('editor.requiredEmpty')}
-          </span>
-        )}
-        <div className="mb-1.5 ml-[9px] cursor-default border-l-2 border-[var(--color-line-strong)] pl-2.5">
-          <button
-            type="button"
-            data-testid={`${list.key}-per-track-toggle`}
-            aria-expanded={open}
-            aria-controls={`${baseId}-rows`}
-            onClick={() => setOpen((v) => !v)}
-            className="flex w-full items-center gap-1.5 py-0.5 text-label text-fg-muted transition-colors hover:text-fg"
-          >
-            <ChevronRight
-              className={`h-3 w-3 shrink-0 text-fg-faint transition-transform ${open ? 'rotate-90' : ''}`}
+    <div data-testid={`${list.key}-bulk`} className={FIELD_STACKED_ROW_CLASS}>
+      {/* Only this part writes in the box when clicked: under it, a press that misses a chip of
+          some track would take the focus and the scroll away from it. */}
+      {/* biome-ignore lint/a11y/noStaticElementInteractions: a pointer-only reach to the box inside, which the keyboard has of its own */}
+      <div
+        data-field-row
+        onMouseDown={focusRowField}
+        className="group cursor-text beside:col-span-2 beside:grid beside:grid-cols-subgrid"
+      >
+        <span id={`${baseId}-label`} className={FIELD_LABEL_CLASS}>
+          {label}
+          {invalid && (
+            <span
+              data-testid={`field-required-${list.key}`}
               aria-hidden="true"
+              className="h-1.5 w-1.5 rounded-full bg-warn"
             />
-            <span>{tr('editor.groupingPerTrack')}</span>
-          </button>
-          {open && (
-            <div id={`${baseId}-rows`} className="mt-1.5 flex flex-col gap-[7px]">
-              {tracks.map((t) => (
-                <fieldset key={t.id} aria-labelledby={`${baseId}-${t.id}`} className="min-w-0">
-                  <div
-                    id={`${baseId}-${t.id}`}
-                    data-testid={`${list.key}-track-${t.id}`}
-                    className="flex min-w-0 items-center gap-1.5 text-label text-fg-faint"
-                  >
-                    {t.meta.trackNumber && (
-                      <span className="shrink-0 rounded bg-[var(--color-panel-2)] px-1 py-px text-label font-semibold text-fg-dim">
-                        {t.meta.trackNumber}
-                      </span>
-                    )}
-                    <span className="truncate">{t.meta.title || t.listLabel}</span>
-                  </div>
-                  <SuggestionChips
-                    scope={t.id}
-                    dim
-                    suggestions={sortedAs(tags, order.rows[t.id])}
-                    isOn={(tag) => csvHas(t.meta[list.key] ?? '', tag, list.whole, list.separator)}
-                    onPick={(tag) =>
-                      onChangeTracks([
-                        {
-                          id: t.id,
-                          meta: {
-                            [list.key]: toggleCsv(
-                              t.meta[list.key] ?? '',
-                              tag,
-                              list.whole,
-                              list.separator,
-                            ),
-                          },
-                        },
-                      ])
-                    }
-                  />
-                </fieldset>
-              ))}
+          )}
+        </span>
+        <div className={FIELD_CELL_CLASS}>
+          <fieldset
+            aria-labelledby={`${baseId}-label`}
+            aria-describedby={invalid ? `${baseId}-required` : undefined}
+            className="min-w-0"
+          >
+            <span className="relative block">
+              <input
+                data-testid={`field-${list.key}`}
+                aria-labelledby={`${baseId}-label`}
+                dir="auto"
+                value={draft}
+                onChange={(e) => type(e.target.value)}
+                onBlur={addDraft}
+                onKeyDown={(e) => {
+                  if (
+                    e.key !== 'Enter' ||
+                    e.metaKey ||
+                    e.ctrlKey ||
+                    e.altKey ||
+                    e.shiftKey ||
+                    e.nativeEvent.isComposing
+                  )
+                    return
+                  e.preventDefault()
+                  addDraft()
+                  focusFieldBeside(e.currentTarget, 1)
+                }}
+                className={`truncate pr-2 ${FIELD_BOX_CLASS}`}
+              />
+              {draft === '' && <BlankMark name={list.key} />}
+            </span>
+            <div className={FIELD_CHIPS_CLASS}>
+              <SuggestionChips
+                suggestions={summaryTags}
+                foldKey={list.key}
+                isOn={(tag) => stateOf(tag) === 'all'}
+                isPartial={(tag) => stateOf(tag) === 'some'}
+                partialOf={{ count: stateOf.count, total: tracks.length }}
+                onPick={(tag) => onChangeTracks(toggleTagListAll(tracks, list, tag))}
+              />
             </div>
+          </fieldset>
+          {invalid && (
+            <span id={`${baseId}-required`} className="sr-only">
+              {tr('editor.requiredEmpty')}
+            </span>
           )}
         </div>
+      </div>
+      <div className="mb-1.5 border-l-2 beside:col-start-2 beside:ml-[9px] border-[var(--color-line-strong)] pl-2.5">
+        <button
+          type="button"
+          data-testid={`${list.key}-per-track-toggle`}
+          aria-expanded={open}
+          aria-controls={`${baseId}-rows`}
+          onClick={() => setOpen((v) => !v)}
+          className="flex w-full items-center gap-1.5 py-0.5 text-label text-fg-muted transition-colors hover:text-fg"
+        >
+          <ChevronRight
+            className={`h-3 w-3 shrink-0 text-fg-faint transition-transform ${open ? 'rotate-90' : ''}`}
+            aria-hidden="true"
+          />
+          <span>{tr('editor.groupingPerTrack')}</span>
+        </button>
+        {open && (
+          <div id={`${baseId}-rows`} className="mt-1.5 flex flex-col gap-[7px]">
+            {tracks.map((t) => (
+              <fieldset key={t.id} aria-labelledby={`${baseId}-${t.id}`} className="min-w-0">
+                <div
+                  id={`${baseId}-${t.id}`}
+                  data-testid={`${list.key}-track-${t.id}`}
+                  className="flex min-w-0 items-center gap-1.5 text-label text-fg-faint"
+                >
+                  {t.meta.trackNumber && (
+                    <span className="shrink-0 rounded bg-[var(--color-panel-2)] px-1 py-px text-label font-semibold text-fg-dim">
+                      {t.meta.trackNumber}
+                    </span>
+                  )}
+                  <span className="truncate">{t.meta.title || t.listLabel}</span>
+                </div>
+                <SuggestionChips
+                  scope={t.id}
+                  dim
+                  suggestions={sortedAs(tags, order.rows[t.id])}
+                  isOn={(tag) => csvHas(t.meta[list.key] ?? '', tag, list.whole, list.separator)}
+                  onPick={(tag) =>
+                    onChangeTracks([
+                      {
+                        id: t.id,
+                        meta: {
+                          [list.key]: toggleCsv(
+                            t.meta[list.key] ?? '',
+                            tag,
+                            list.whole,
+                            list.separator,
+                          ),
+                        },
+                      },
+                    ])
+                  }
+                />
+              </fieldset>
+            ))}
+          </div>
+        )}
       </div>
     </div>
   )
