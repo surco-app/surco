@@ -152,4 +152,54 @@ describe('createPriorityLimit', () => {
     await Promise.all(all)
     expect(started).toEqual(['a', 'b'])
   })
+
+  // A row of a new import is on screen before the disk cache says whether its file has to be
+  // read, so what is asked for first then has to hold once the read is queued.
+  it('keeps the turn given to a key before its work was queued', async () => {
+    const limit = createPriorityLimit(1)
+    const started: string[] = []
+    let releaseFirst: () => void = () => {}
+    const first = limit.run('first', () => new Promise<void>((r) => (releaseFirst = r)))
+    limit.reserve(['a', 'b', 'c'])
+    limit.prioritize(['c'])
+    const rest = ['a', 'b', 'c'].map((k) =>
+      limit.run(k, async () => {
+        started.push(k)
+      }),
+    )
+    releaseFirst()
+    await Promise.all([first, ...rest])
+    expect(started).toEqual(['c', 'a', 'b'])
+  })
+
+  it('starts the work that is ready while a key ahead of it is only reserved', async () => {
+    const limit = createPriorityLimit(1)
+    limit.reserve(['held'])
+    const started: string[] = []
+    const work = ['a', 'b'].map((k) =>
+      limit.run(k, async () => {
+        started.push(k)
+      }),
+    )
+    await Promise.all(work)
+    expect(started).toEqual(['a', 'b'])
+    await limit.run('c', async () => {
+      started.push('c')
+    })
+    expect(started).toEqual(['a', 'b', 'c'])
+  })
+
+  it('lists the reserved keys in the order of the queue until they run or are given up', async () => {
+    const limit = createPriorityLimit(1)
+    limit.reserve(['a', 'b', 'c', 'd'])
+    limit.prioritize(['d', 'b'])
+    const mine = new Set(['a', 'b', 'd'])
+    expect(limit.reserved(mine, 2)).toEqual(['d', 'b'])
+    expect(limit.reserved(mine, 9)).toEqual(['d', 'b', 'a'])
+
+    limit.unreserve(new Set(['b']))
+    await limit.run('d', async () => {})
+
+    expect(limit.reserved(mine, 9)).toEqual(['a'])
+  })
 })
