@@ -55,7 +55,7 @@ describe('followingAll, the one follower handed to every place Engine DJ’s was
     ['a conversion', /runProcessTrack\(job, \{[\s\S]*?followLibrarySize,/],
     [
       'an original restored over its replacement',
-      /registerTrashIpc\(surcoTrash, mediaAccess, \{ followEngineSize, followVirtualdjSize \}\)/,
+      /registerTrashIpc\(surcoTrash, mediaAccess, \{\s+followEngineSize,\s+followVirtualdjSize,/,
     ],
     ['a damage repair', /damageDeps\(\{[\s\S]*?followEngineSize,\s+followVirtualdjSize,/],
   ])('hands VirtualDJ the rewrites of %s', (_place, wiring) => {

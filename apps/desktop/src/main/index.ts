@@ -3581,7 +3581,11 @@ function registerIpc(): void {
   })
   transferRunner = transfer.runner
   forgetTransferReads = transfer.forget
-  registerTrashIpc(surcoTrash, mediaAccess, { followEngineSize, followVirtualdjSize })
+  registerTrashIpc(surcoTrash, mediaAccess, {
+    followEngineSize,
+    followVirtualdjSize,
+    tagsWritten: syncSmartListsWritten,
+  })
   registerFeedbackIpc()
 
   // Restarts into the already-downloaded update. Paired with the update:downloaded
