@@ -3000,16 +3000,18 @@ describe('useTrackLibrary while the cache is still being asked', () => {
   function setupAsks() {
     const asks: {
       paths: string[]
+      onScreen: boolean
       answered: boolean
       answer: (known: string[], over?: object) => Promise<void>
     }[] = []
     const reads: { path: string; finish: (over?: object) => Promise<void> }[] = []
     const { fireChanged, fireBatch } = setApi({
       readMetaCached: vi.fn<Api['readMetaCached']>(
-        (rows) =>
+        (rows, onScreen = false) =>
           new Promise((resolve) => {
             const ask = {
               paths: rows.map((r) => r.path),
+              onScreen,
               answered: false,
               answer: (known: string[], over?: object) =>
                 act(async () => {
@@ -3107,6 +3109,59 @@ describe('useTrackLibrary while the cache is still being asked', () => {
     expect(row('/m/199.wav').loadingMeta).toBe(true)
   })
 
+  // Measured on a NAS (24/12): both calls under way took 9 s, and only then was the screen asked about.
+  it('asks about the rows that come on screen at once, though every call of the disk is under way', async () => {
+    const { result, asks, row, add } = setupAsks()
+    await add(paths)
+    const background = asks.length
+    act(() => result.current.prioritizeReads(['/m/150.wav', '/m/149.wav'].map((p) => row(p).id)))
+
+    expect(asks.slice(background)).toMatchObject([
+      { paths: ['/m/150.wav', '/m/149.wav'], onScreen: true },
+    ])
+    expect(asks.slice(0, background).map((a) => a.onScreen)).toEqual([false, false])
+    await asks[background].answer(asks[background].paths)
+
+    expect(row('/m/150.wav').meta.title).toBe('cached /m/150.wav')
+    expect(asks).toHaveLength(background + 1)
+  })
+
+  it('asks again, ahead this time, about a row that comes on screen with its call under way', async () => {
+    const { result, asks, reads, row, add } = setupAsks()
+    await add(paths)
+    const background = asks.length
+    act(() => result.current.prioritizeReads([row('/m/3.wav').id]))
+    act(() => result.current.prioritizeReads([row('/m/3.wav').id]))
+
+    expect(asks.slice(background)).toMatchObject([{ paths: ['/m/3.wav'], onScreen: true }])
+    await asks[background].answer([])
+    expect(reads.map((r) => r.path)).toEqual(['/m/3.wav'])
+    await asks[0].answer(['/m/3.wav'])
+    await reads[0].finish()
+
+    expect(reads.filter((r) => r.path === '/m/3.wav')).toHaveLength(1)
+    await waitFor(() => expect(row('/m/3.wav').loadingMeta).toBe(false), { timeout: 2000 })
+    expect(row('/m/3.wav').meta.title).toBe('read /m/3.wav')
+  })
+
+  it('does not end the import while the rows on screen are still being asked about', async () => {
+    const { result, asks, reads, row, add, onMetaReadFailed } = setupAsks()
+    await add(paths.slice(0, 40))
+    act(() => result.current.prioritizeReads([row('/m/39.wav').id]))
+    const [first, second, onScreen] = asks
+    await first.answer(first.paths.slice(1))
+    await second.answer(second.paths)
+    await asks[3].answer(asks[3].paths)
+    await reads[0].finish({ failed: true })
+
+    expect(result.current.importProgress).not.toBeNull()
+    await onScreen.answer([])
+    await reads[1].finish({ failed: true })
+
+    expect(result.current.importProgress).toBeNull()
+    expect(onMetaReadFailed).toHaveBeenCalledExactlyOnceWith(2)
+  })
+
   it('reads the rows on screen first when they came on screen before the cache answered', async () => {
     const { result, asks, reads, row, add } = setupAsks()
     await add(paths)
@@ -3115,9 +3170,9 @@ describe('useTrackLibrary while the cache is still being asked', () => {
     await asks[0].answer([])
     expect(reads[0].path).toBe(late)
 
-    act(() => result.current.prioritizeReads([row('/m/150.wav').id]))
-    const next = asks.length
     await asks[1].answer([])
+    const next = asks.length
+    act(() => result.current.prioritizeReads([row('/m/150.wav').id]))
     expect(asks[next].paths[0]).toBe('/m/150.wav')
     const before = reads.length
     await asks[next].answer([])
@@ -3437,17 +3492,15 @@ describe('useTrackLibrary while the cache is still being asked', () => {
   it('writes at once the rows of every scroll step, not only of the last one', async () => {
     const { result, asks, row, add } = setupAsks()
     await add(paths)
-    const [, second] = asks
+    const second = asks[1]
     const seen = ['/m/150.wav', '/m/120.wav', second.paths[0]]
     for (const path of seen) act(() => result.current.prioritizeReads([row(path).id]))
-    const next = asks.length
     await asks[0].answer(asks[0].paths)
-    expect(asks[next].paths.slice(0, 2)).toEqual(['/m/120.wav', '/m/150.wav'])
-    await asks[next].answer(asks[next].paths)
-    expect(row('/m/150.wav').loadingMeta).toBe(false)
-    await second.answer(second.paths)
-
-    expect(row(second.paths[0]).loadingMeta).toBe(false)
+    for (const [step, path] of seen.entries()) {
+      expect(row(path).loadingMeta).toBe(true)
+      await asks[2 + step].answer([path])
+      expect(row(path).loadingMeta).toBe(false)
+    }
   })
 
   // Opening a playlist puts all of it first: written at once like a row on screen, each call
@@ -3500,11 +3553,11 @@ describe('useTrackLibrary while the cache is still being asked', () => {
     await stream(paths)
     expect(result.current.tracks).toHaveLength(paths.length)
     expect(underWay().length).toBeLessThanOrEqual(32)
-    act(() => result.current.prioritizeReads([row('/m/150.wav').id]))
     const next = asks.length
+    act(() => result.current.prioritizeReads([row('/m/150.wav').id]))
+    expect(asks[next].paths).toEqual(['/m/150.wav'])
     await asks[0].answer(asks[0].paths)
-    expect(asks[next].paths[0]).toBe('/m/150.wav')
-    expect(underWay().length).toBeLessThanOrEqual(32)
+    expect(underWay().length).toBeLessThanOrEqual(33)
     await answerFrom(1)
 
     expect(asks.flatMap((a) => a.paths).toSorted()).toEqual(paths.toSorted())

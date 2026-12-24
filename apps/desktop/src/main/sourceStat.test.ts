@@ -31,9 +31,11 @@ vi.mock('node:fs/promises', async (importOriginal) => {
   }
 })
 
-import { peekAnalysis } from './analysisCache'
+import { configureFileSignatures, peekAnalysis } from './analysisCache'
 import { expandPaths } from './expand'
+import { peekMeta } from './ffmpeg'
 import { createFileLength } from './fileLength'
+import { createFileSignatures } from './fileSignatures'
 import { resolvePlayable } from './playback'
 import { loadLastSession, saveLastSession } from './session'
 import { onSystemDisk, sourceStat } from './sourceStat'
@@ -69,6 +71,30 @@ describe('stats of the tracks on disk', () => {
     await peekAnalysis('readmeta-v5', mine, { urgent: true })
     await opening
     expect(counter.order.indexOf(mine)).toBeLessThanOrEqual(3)
+    expect(counter.max).toBeLessThanOrEqual(3)
+  })
+
+  // Measured on a new profile over a NAS (24/12): the tags of the rows on screen came 9 s after
+  // they were asked for, behind the dates of the whole collection their verdicts need.
+  it('asks about a row on screen ahead of the verdicts of the whole collection, its own among them', async () => {
+    configureFileSignatures(
+      createFileSignatures({
+        load: () => ({}),
+        save: () => {},
+        stat: sourceStat,
+        verifyStat: sourceStat,
+        onChanged: () => {},
+        defer: () => {},
+      }),
+    )
+    const verdicts = Promise.all(paths.map((p) => peekAnalysis('spectrogram', p)))
+    const [onScreen, offScreen] = [paths[30], paths[20]]
+    const asked = [peekMeta(offScreen, true), peekMeta(onScreen, true, { urgent: true })]
+    await Promise.all([verdicts, ...asked])
+    configureFileSignatures(null)
+
+    expect(counter.order.indexOf(onScreen)).toBe(3)
+    expect(counter.order.indexOf(offScreen)).toBeGreaterThan(20)
     expect(counter.max).toBeLessThanOrEqual(3)
   })
 

@@ -50,9 +50,9 @@ const AUDIO_EXT = /\.(wav|flac|aif|aiff|mp3|m4a|mp4|aac|ogg|oga|opus)$/i
 const READ_CONCURRENCY = 6
 
 // How many files the disk cache is asked about in one call, and how many calls a disk has
-// under way. A network disk answered one file every 28 ms, and a row that comes on screen
-// waits for the calls under way: about a screenful between them keeps that under a second.
-// Two, so one file the disk never answers about does not stop the rest.
+// under way. A network disk answered one file every 28 ms. Two calls, so one file the disk
+// never answers about does not stop the rest. The rows that come on screen do not wait for
+// either: they are asked about on their own, ahead of these.
 const CACHE_BATCH = 16
 const ASKS_PER_DISK = 2
 
@@ -116,8 +116,8 @@ function patchedRow(rows: TrackItem[], id: string, patch: Partial<TrackItem>): T
 // on its own: one that stopped answering holds back nothing that is on another.
 interface DiskImport {
   key: string
-  // The calls to the cache under way, oldest first.
-  asks: Set<symbol>
+  // The calls to the cache under way, oldest first, and whether each is for rows on screen.
+  asks: Map<symbol, boolean>
   done: number
   total: number
   failed: Set<string>
@@ -612,7 +612,7 @@ export function useTrackLibrary({
     const key = diskOf(path)
     const known = disks.current.get(key)
     if (known) return known
-    const disk: DiskImport = { key, asks: new Set(), done: 0, total: 0, failed: new Set() }
+    const disk: DiskImport = { key, asks: new Map(), done: 0, total: 0, failed: new Set() }
     disks.current.set(key, disk)
     return disk
   }
@@ -630,31 +630,50 @@ export function useTrackLibrary({
   // One queue for every import: a folder walk makes an import per folder and per loose file,
   // and asked by each on its own, thousands of files went out at once and none could go first.
   function askCache(disk: DiskImport): void {
-    while (disk.asks.size < ASKS_PER_DISK) {
+    while ([...disk.asks.values()].filter((onScreen) => !onScreen).length < ASKS_PER_DISK) {
       const rows = unasked(disk, CACHE_BATCH)
       if (rows.length === 0) return
-      void askAbout(disk, rows)
+      void askAbout(disk, rows, false)
     }
   }
+
+  // Asked again when a call is already asking: that one waits its turn behind whatever else
+  // wants the disk, minutes on a big collection. The first answer to come fills the row.
+  const askOnScreen = useStableCallback((ids: string[]): void => {
+    const rows = ids.flatMap((id) => pending.current.get(id) ?? []).filter((r) => !r.watched)
+    for (const row of rows) row.watched = true
+    const held = new Set(
+      readSlot.current.reserved(new Set(rows.map((r) => r.base.id)), rows.length),
+    )
+    const waiting = rows.filter((r) => held.has(r.base.id))
+    for (const disk of new Set(waiting.map((r) => r.disk)))
+      void askAbout(
+        disk,
+        waiting.filter((r) => r.disk === disk),
+        true,
+      )
+  })
 
   // A file is read once, not once per launch or per tab: the ones whose read is already on
   // disk skip the queue and the import's count, and are written together. One by one, a
   // reopened collection of 8,000 read for over a minute.
-  async function askAbout(disk: DiskImport, rows: PendingRow[]): Promise<void> {
+  async function askAbout(disk: DiskImport, rows: PendingRow[], onScreen: boolean): Promise<void> {
     const ask = Symbol()
-    disk.asks.add(ask)
+    disk.asks.set(ask, onScreen)
     for (const row of rows) row.asked = true
     const known = await window.api
       .readMetaCached(
         rows.map(({ base }) => ({ path: base.inputPath, light: wantsLightRead(base) })),
+        onScreen,
       )
       // Left out of the answer, the files are read.
       .catch((): Awaited<ReturnType<typeof window.api.readMetaCached>> => ({}))
     // A call overtaken by a later one may never come back: it stops counting as under way,
-    // and its rows are filled if it does.
+    // and its rows are filled if it does. One for rows on screen and one behind it are
+    // answered in any order, so neither says anything of the other.
     if (disk.asks.has(ask))
-      for (const earlier of disk.asks) {
-        disk.asks.delete(earlier)
+      for (const [earlier, forScreen] of disk.asks) {
+        if (forScreen === onScreen) disk.asks.delete(earlier)
         if (earlier === ask) break
       }
     // Only the rows whose place is still held: one removed or cancelled meanwhile, or read by
@@ -1772,13 +1791,10 @@ export function useTrackLibrary({
   const readNext = useCallback((ids: string[]): void => readSlot.current.prioritize(ids), [])
   const prioritizeReads = useCallback(
     (ids: string[]): void => {
-      for (const id of ids) {
-        const row = pending.current.get(id)
-        if (row) row.watched = true
-      }
       readNext(ids)
+      askOnScreen(ids)
     },
-    [readNext],
+    [readNext, askOnScreen],
   )
 
   // Stops an import mid-flight: the reads already running finish (their results are

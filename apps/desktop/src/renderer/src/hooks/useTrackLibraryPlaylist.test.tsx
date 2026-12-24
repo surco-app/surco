@@ -1853,7 +1853,7 @@ describe('a playlist whose files were read before', () => {
       await result.current.openSourcePlaylist([withArt], 'rekordbox')
     })
 
-    expect(readMetaCached).toHaveBeenCalledWith([{ path: '/m/a.aiff', light: true }])
+    expect(readMetaCached).toHaveBeenCalledWith([{ path: '/m/a.aiff', light: true }], false)
     expect(result.current.tracks[0].metaPartial).toBe(true)
   })
 })

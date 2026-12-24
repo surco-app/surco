@@ -516,6 +516,16 @@ describe('audio:metaCached', () => {
     ])
   })
 
+  it('asks for the rows on screen ahead of the background work on the same disk', async () => {
+    vi.mocked(peekMeta).mockResolvedValue(null)
+
+    await handlerFor('audio:metaCached')({}, [{ path: '/m/a.flac', light: true }], true)
+
+    expect(vi.mocked(peekMeta)).toHaveBeenCalledExactlyOnceWith('/m/a.flac', true, {
+      urgent: true,
+    })
+  })
+
   // Each cached read is a file read whole into memory, ~470 KB for a track carrying
   // Traktor's TRAKTOR4 blob. Started all at once for a DJ's 8,272-row "Todas las pistas",
   // their buffers came to ~3.9 GB and the main process died (15/11/2026).

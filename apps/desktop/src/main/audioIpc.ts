@@ -216,26 +216,32 @@ export function registerAudioIpc(allowMedia: (path: string) => void): void {
   // kept the list reading for minutes. A miss is left out and never read here. A few
   // entries are read at a time: each is a whole file in memory, and thousands at once
   // (8,272 Traktor tracks carrying ~470 KB each) exhausted the main process.
-  ipcMain.handle('audio:metaCached', async (_e, rows: { path: string; light: boolean }[]) => {
-    const hits = new Map<string, unknown>()
-    let next = 0
-    const worker = async (): Promise<void> => {
-      while (next < rows.length) {
-        const { path, light } = rows[next++]
-        const read = await peekMeta(path, light)
-        if (!read) continue
-        const meta = withSettingsDate(read)
-        if (!meta.cover) {
-          hits.set(path, meta)
-          continue
+  // The rows on screen go ahead of what is asked of the same disk in the background.
+  ipcMain.handle(
+    'audio:metaCached',
+    async (_e, rows: { path: string; light: boolean }[], onScreen?: boolean) => {
+      const hits = new Map<string, unknown>()
+      let next = 0
+      const worker = async (): Promise<void> => {
+        while (next < rows.length) {
+          const { path, light } = rows[next++]
+          const read = await (onScreen
+            ? peekMeta(path, light, { urgent: true })
+            : peekMeta(path, light))
+          if (!read) continue
+          const meta = withSettingsDate(read)
+          if (!meta.cover) {
+            hits.set(path, meta)
+            continue
+          }
+          const thumbUrl = await coverThumbUrlFor(meta.cover.thumbUrl)
+          hits.set(path, { ...meta, cover: { ...meta.cover, thumbUrl } })
         }
-        const thumbUrl = await coverThumbUrlFor(meta.cover.thumbUrl)
-        hits.set(path, { ...meta, cover: { ...meta.cover, thumbUrl } })
       }
-    }
-    await Promise.all(Array.from({ length: META_CACHED_READS_AT_ONCE }, worker))
-    return Object.fromEntries(hits)
-  })
+      await Promise.all(Array.from({ length: META_CACHED_READS_AT_ONCE }, worker))
+      return Object.fromEntries(hits)
+    },
+  )
 
   ipcMain.handle('audio:cover', async (_e, inputPath: string) => {
     const cover = await extractCover(inputPath)
