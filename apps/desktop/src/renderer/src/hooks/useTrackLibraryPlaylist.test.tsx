@@ -140,6 +140,40 @@ describe('files found gone after a playlist opened', () => {
   })
 })
 
+// The DJ put another rip in the file's place: what was measured on the old audio says nothing
+// about the new one. Tags written by another program leave the audio, and its length, alone.
+describe('a file changed under its row', () => {
+  const trim = { startSec: 2 }
+  const inputBaked = { noise: { value: 'medium' as const, at: 1 } }
+  const changedTo = async (duration: number) => {
+    const read = { tags: tags({ title: 'A' }), duration: 200, cover: null, foreignTags: [] }
+    const readMeta = vi.fn().mockResolvedValue(read)
+    const { result, fireChanged } = setup({ readMeta })
+    await act(async () => {
+      await result.current.addPaths(['/m/a.aiff'])
+    })
+    act(() => result.current.updateTrack(result.current.tracks[0].id, { trim, inputBaked }))
+    readMeta.mockResolvedValue({ ...read, duration })
+    await act(async () => {
+      fireChanged({ changed: ['/m/a.aiff'], gone: [] })
+      await new Promise((r) => setTimeout(r, 0))
+    })
+    return result.current.tracks[0]
+  }
+
+  it('forgets the cut and the filters of audio of another length', async () => {
+    const row = await changedTo(204)
+    expect(row.duration).toBe(204)
+    expect(row.trim).toBeUndefined()
+    expect(row.inputBaked).toBeUndefined()
+  })
+
+  it('keeps them when the audio is as long as it was', async () => {
+    const row = await changedTo(200.05)
+    expect(row).toMatchObject({ trim, inputBaked })
+  })
+})
+
 describe('opening a source playlist', () => {
   const entries = (paths: string[]) => paths.map((path) => ({ path, separator: false, meta: {} }))
 

@@ -17,6 +17,7 @@ import type {
 import { appleMusicFillPatch, fillFromAppleMusic } from '../lib/appleMusicFill'
 import { createPriorityLimit } from '../lib/concurrency'
 import { trackSignature, withSignatureCover, withSignatureMeta } from '../lib/dirty'
+import { replacedAudioPatch } from '../lib/export'
 import { parseFileName } from '../lib/filename'
 import { REVIEW_WRITE_FIELDS } from '../lib/incompleteReview'
 import { diskMeta } from '../lib/listReviewEntries'
@@ -726,6 +727,7 @@ export function useTrackLibrary({
       query: s.query,
       queryTyped: false,
       duration: duration ?? undefined,
+      lengthUnread: undefined,
       foreignTags,
       // The file's own art wins; Music's copy fills the gap for the files that carry
       // none — over half a real library, almost all WAVs, which imported with an empty
@@ -785,6 +787,7 @@ export function useTrackLibrary({
     })
     enqueueMetaPatch(base.id, (t) => ({
       ...t,
+      ...replacedAudioPatch(t, duration),
       ...patch,
       ...(savedOrigin && mergedOrigin(t, savedOrigin)),
       // A read that succeeded clears the mark a failed one left; a degraded read sets
@@ -971,6 +974,7 @@ export function useTrackLibrary({
           ...t,
           listLabel: s.title || fileName,
           duration: duration ?? undefined,
+          lengthUnread: undefined,
           embeddedCover: cover?.thumbUrl,
           coverUrl: cover?.thumbUrl,
           embeddedCoverDims:

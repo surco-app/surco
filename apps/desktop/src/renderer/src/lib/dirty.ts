@@ -1,6 +1,6 @@
 import { sameDeclick } from '../../../shared/declick'
 import { LIBRARY_PROGRAMS } from '../../../shared/djProgram'
-import type { DeclickConfig, NormalizeConfig } from '../../../shared/types'
+import type { DeclickConfig, NormalizeConfig, TrimRange } from '../../../shared/types'
 import type { TrackItem } from '../types'
 import { TRACK_PROGRAMS } from './trackPrograms'
 
@@ -73,8 +73,9 @@ export function withSignatureCover(signature: string, coverUrl: string): string 
   return JSON.stringify([meta, outputName, coverProxy(coverUrl), ...rest])
 }
 
-export function signatureHasTrim(signature: string): boolean {
-  return (JSON.parse(signature) as unknown[])[4] !== null
+export function signatureTrim(signature: string): TrimRange | undefined {
+  const trim = (JSON.parse(signature) as unknown[])[4] as [number | null, number | null] | null
+  return trim ? { startSec: trim[0] ?? undefined, endSec: trim[1] ?? undefined } : undefined
 }
 
 export function withoutSignatureTrim(signature: string): string {
