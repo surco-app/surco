@@ -663,9 +663,7 @@ describe('Editor cues section', () => {
     expect(column).not.toHaveAttribute('inert')
     expect(() => fireEvent.keyDown(window, { key: 'Escape' })).not.toThrow()
     expect(document.querySelector('[data-maximize-for="cues"]')).toBeNull()
-    expect(document.activeElement).toBe(
-      document.querySelector('[data-section-header="properties"]'),
-    )
+    expect(document.activeElement).toBe(document.querySelector('[data-section-header="form"]'))
   })
 
   it('heads the full cue editor with the rekordbox artwork when the file carries none, as the list row does', async () => {
@@ -6921,6 +6919,32 @@ describe('Editor Apple Music library section', () => {
     modifiedMs: null,
     tagFormats: [],
   }
+
+  // The library section sits above Metadata, so a jump that did not know the focus was in
+  // Metadata went back up to it from the title or the album.
+  it('jumps on from a metadata field, not back up to the library section', () => {
+    setApi('darwin')
+    renderEditor({ id: 'a', meta: { title: 'Strobe', artist: 'deadmau5' } }, 'wav', {
+      libraryIndex: owned,
+      visibleFields: ['album'],
+    })
+    const landed = (): string | undefined =>
+      (document.activeElement as HTMLElement).dataset.sectionHeader
+    screen.getByTestId('field-album').focus()
+    act(() => {
+      runKeyClaim('section-next')
+    })
+    expect(landed()).toBe('properties')
+    screen.getByTestId('field-album').focus()
+    act(() => {
+      runKeyClaim('section-prev')
+    })
+    expect(landed()).toBe('library')
+    act(() => {
+      runKeyClaim('section-next')
+    })
+    expect(landed()).toBe('form')
+  })
 
   // The library section exists so a DJ doesn't re-import a song they already own; on macOS it
   // checks the live title/artist against the same library snapshot the list and filter
