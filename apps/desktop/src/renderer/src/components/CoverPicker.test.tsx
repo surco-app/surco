@@ -1036,4 +1036,17 @@ describe('CoverPicker with its stepper over the cover', () => {
     expect(over).not.toContainElement(dialog)
     expect(dialog.parentElement?.parentElement).toBe(screen.getByTestId('cover-dropzone'))
   })
+
+  // The colour of the outline alone said that the image can be let go there.
+  it('shows the drop text in an empty well while an image is over it', () => {
+    show({})
+    const hidden = 'compact:@[17rem]:hidden'
+    const well = screen.getByTestId('cover-pick')
+    const text = well.querySelector('span') as HTMLElement
+    expect(text).toHaveClass(hidden)
+    fireEvent.dragOver(screen.getByTestId('cover-dropzone'))
+    expect(text).toHaveTextContent('Drop')
+    expect(text).not.toHaveClass(hidden)
+    expect(well.querySelector('svg')).toHaveClass(hidden)
+  })
 })

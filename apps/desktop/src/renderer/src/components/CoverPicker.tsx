@@ -548,10 +548,15 @@ export function CoverPicker({
               </>
             ) : (
               <>
-                <ImageIcon className="h-7 w-7" strokeWidth={1.5} aria-hidden="true" />
+                {/* With the stepper there is room for one of the two: the text while an image is over. */}
+                <ImageIcon
+                  className={`h-7 w-7 ${stepsCovers && coverDragging ? 'compact:@[17rem]:hidden' : ''}`}
+                  strokeWidth={1.5}
+                  aria-hidden="true"
+                />
                 <span
                   aria-hidden="true"
-                  className={`hidden @[17rem]:block ${stepsCovers ? 'compact:@[17rem]:hidden' : ''}`}
+                  className={`hidden @[17rem]:block ${stepsCovers && !coverDragging ? 'compact:@[17rem]:hidden' : ''}`}
                 >
                   {coverDragging ? tr('editor.coverDropActive') : tr('editor.coverDrop')}
                 </span>
