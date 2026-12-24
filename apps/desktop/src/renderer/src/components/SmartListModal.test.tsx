@@ -249,6 +249,23 @@ describe('SmartListModal', () => {
     expect(onClose).toHaveBeenCalledTimes(1)
   })
 
+  // The name check waits behind the reads of every program's tree, seconds on a NAS: the DJ who
+  // cancels meanwhile has changed their mind, and the list must not be saved behind their back.
+  it('can be cancelled during the name check, and then saves nothing', async () => {
+    let answer = (_: boolean) => {}
+    const { onSave, onClose } = renderModal({
+      initial: LIST,
+      nameTaken: () => new Promise<boolean>((resolve) => (answer = resolve)),
+    })
+    fireEvent.click(screen.getByTestId('smart-save'))
+    expect(screen.getByTestId('smart-cancel')).toBeEnabled()
+    fireEvent.click(screen.getByTestId('smart-cancel'))
+    expect(onClose).toHaveBeenCalledTimes(1)
+    await act(async () => answer(false))
+    expect(onSave).not.toHaveBeenCalled()
+    expect(onClose).toHaveBeenCalledTimes(1)
+  })
+
   it('can be cancelled again once the name is found taken on saving', async () => {
     renderModal({ initial: LIST, nameTaken: async () => true })
     fireEvent.click(screen.getByTestId('smart-save'))

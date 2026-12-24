@@ -163,43 +163,44 @@ export function SmartListModal({
   // The name check reads every program's tree: a second Enter while it runs would save the
   // list twice.
   const saving = useRef(false)
-  // Shown, unlike the guard above: a dialog closed while main saves would save the list all
-  // the same, so there is no leaving it until main answers.
+  // From the save sent to main until it answers there is no leaving: closed then, the list
+  // would be saved all the same. Before that, during the name check, Cancel gives the save up.
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState(false)
-  const mounted = useRef(true)
+  const left = useRef(false)
   useEffect(() => {
-    mounted.current = true
+    left.current = false
     return () => {
-      mounted.current = false
+      left.current = true
     }
   }, [])
-  const stay = (): void => {
-    saving.current = false
-    setBusy(false)
-  }
   async function save(): Promise<void> {
     if (!valid || saving.current) return
     saving.current = true
-    setBusy(true)
     setFailed(false)
-    if (await nameTaken(typed).catch(() => false)) {
-      stay()
+    const isTaken = await nameTaken(typed).catch(() => false)
+    if (left.current) return
+    if (isTaken) {
+      saving.current = false
       setTaken(typed)
       return
     }
+    setBusy(true)
     try {
       await onSave({ name: typed, match, rules })
     } catch {
-      stay()
+      saving.current = false
+      setBusy(false)
       setFailed(true)
       return
     }
     // Gone meanwhile, this close would shut whatever dialog was opened after it.
-    if (mounted.current) onClose()
+    if (!left.current) onClose()
   }
   const close = (): void => {
-    if (!busy) onClose()
+    if (busy) return
+    left.current = true
+    onClose()
   }
 
   // The refusal takes the counts' place in the row: beside five of them it would be cut short.
