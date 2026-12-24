@@ -1037,16 +1037,28 @@ describe('CoverPicker with its stepper over the cover', () => {
     expect(dialog.parentElement?.parentElement).toBe(screen.getByTestId('cover-dropzone'))
   })
 
-  // The colour of the outline alone said that the image can be let go there.
-  it('shows the drop text in an empty well while an image is over it', () => {
+  // Cut by the well, the picture was a few pixels wide and the last line of the text lay under
+  // the actions, so in the small well each is drawn only where there is room for it.
+  it('draws the picture or the text in the small empty well, never both', () => {
     show({})
-    const hidden = 'compact:@[17rem]:hidden'
+    const small = '@[17rem]:hidden'
     const well = screen.getByTestId('cover-pick')
+    const picture = well.querySelector('svg')
     const text = well.querySelector('span') as HTMLElement
-    expect(text).toHaveClass(hidden)
+    expect(picture).toHaveClass('shrink-0')
+    expect(picture).not.toHaveClass(small)
+    expect(text).toHaveClass(small)
+    // The colour of the outline alone said that the image can be let go there.
     fireEvent.dragOver(screen.getByTestId('cover-dropzone'))
     expect(text).toHaveTextContent('Drop')
-    expect(text).not.toHaveClass(hidden)
-    expect(well.querySelector('svg')).toHaveClass(hidden)
+    expect(text).not.toHaveClass(small)
+    expect(picture).toHaveClass(small)
+  })
+
+  it('draws the text alone in the small empty well with nothing to step through', () => {
+    renderPicker()
+    const well = screen.getByTestId('cover-pick')
+    expect(well.querySelector('svg')).toHaveClass('@[17rem]:hidden', 'compact:@[26rem]:hidden')
+    expect(well.querySelector('span')).not.toHaveClass('@[17rem]:hidden')
   })
 })
