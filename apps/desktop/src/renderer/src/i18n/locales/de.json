@@ -341,6 +341,7 @@
       "directionNeedsField": "Nach einem Feld sortieren, um die Richtung zu wählen",
       "rating": "Sterne",
       "dateAdded": "Hinzugefügt",
+      "plays": "Wiedergaben",
       "loudness": "Lautheit",
       "album": "Album"
     },
@@ -870,6 +871,7 @@
       "bitrate": "kbps",
       "sampleRate": "kHz",
       "dateAdded": "Hinzugefügt",
+      "plays": "Wiederg.",
       "menu": "Spalten",
       "restore": "Standardspalten wiederherstellen"
     },
@@ -893,6 +895,7 @@
       "bitrate": "Bitrate",
       "sampleRate": "Abtastrate",
       "dateAdded": "Hinzugefügt am",
+      "plays": "Wiedergaben",
       "fit": "Passung"
     },
     "fit": {

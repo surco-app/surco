@@ -1668,6 +1668,7 @@ describe('TrackList', () => {
     expect(one).toHaveTextContent(/^1×$/)
     expect(within(one).getByRole('img', { name: '1 play' })).toBeInTheDocument()
     expect(none).toHaveTextContent(/^–$/)
+    expect(hoverTooltip(within(many).getByTestId('track-figure'))).toBe('Plays')
   })
 
   it('leaves the plays out of the figures a click walks when no track has any', () => {
@@ -2132,12 +2133,12 @@ describe('TrackList in columns', () => {
       player: true,
       columns: true,
       playerColumns: {
-        shown: shownColumns(['year', 'rating', 'fileType', 'dateAdded', 'preview']),
+        shown: shownColumns(['year', 'rating', 'fileType', 'dateAdded', 'plays', 'preview']),
         widths: {},
       },
     })
     const row = screen.getByTestId('track-row')
-    for (const column of ['year', 'fileType', 'dateAdded'])
+    for (const column of ['year', 'fileType', 'dateAdded', 'plays'])
       expect(cell(row, column)).toHaveClass('min-w-0', 'truncate')
     expect(cell(row, 'rating')).toHaveClass('min-w-0', 'overflow-hidden')
     expect(cell(row, 'preview')).toHaveClass('min-w-0', 'overflow-hidden')
@@ -2596,6 +2597,7 @@ describe('TrackList in columns', () => {
         'bitrate',
         'sampleRate',
         'dateAdded',
+        'plays',
         'fit',
       ])
       renderList([track({ id: 'a' })], null, [], {
@@ -2650,6 +2652,20 @@ describe('TrackList in columns', () => {
       } finally {
         await i18n.changeLanguage('en')
       }
+    })
+
+    // The name over the column already says what it counts, so the number goes bare. A 0 would
+    // claim the program counted none, when it said nothing.
+    it('shows the plays as a bare number whatever the sort, and nothing without a count', () => {
+      renderList([track({ id: 'a' }), track({ id: 'b' })], null, [], {
+        player: true,
+        columns: true,
+        playerColumns: picked(['title', 'cover', 'plays']),
+        playsOf: new Map([['a', 41]]),
+      })
+      const [a, b] = screen.getAllByTestId('track-row')
+      expect(cell(a, 'plays')).toHaveTextContent(/^41$/)
+      expect(cell(b, 'plays')).toBeEmptyDOMElement()
     })
 
     // Probing a file costs an ffprobe: the list only asks when a file column is on.

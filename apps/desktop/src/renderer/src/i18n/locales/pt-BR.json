@@ -341,6 +341,7 @@
       "directionNeedsField": "Ordene por um campo para escolher a direção",
       "rating": "Estrelas",
       "dateAdded": "Adicionada",
+      "plays": "Reproduções",
       "loudness": "Volume",
       "album": "Álbum"
     },
@@ -870,6 +871,7 @@
       "bitrate": "kbps",
       "sampleRate": "kHz",
       "dateAdded": "Adicionada",
+      "plays": "Reprod.",
       "menu": "Colunas",
       "restore": "Restaurar as colunas padrão"
     },
@@ -893,6 +895,7 @@
       "bitrate": "Taxa de bits",
       "sampleRate": "Taxa de amostragem",
       "dateAdded": "Data de adição",
+      "plays": "Reproduções",
       "fit": "Encaixe"
     },
     "fit": {

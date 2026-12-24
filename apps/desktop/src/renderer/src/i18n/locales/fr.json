@@ -341,6 +341,7 @@
       "directionNeedsField": "Triez par un champ pour choisir le sens",
       "rating": "Étoiles",
       "dateAdded": "Ajoutée",
+      "plays": "Lectures",
       "loudness": "Loudness",
       "album": "Album"
     },
@@ -870,6 +871,7 @@
       "bitrate": "kbps",
       "sampleRate": "kHz",
       "dateAdded": "Ajoutée",
+      "plays": "Lectures",
       "menu": "Colonnes",
       "restore": "Rétablir les colonnes par défaut"
     },
@@ -893,6 +895,7 @@
       "bitrate": "Débit",
       "sampleRate": "Fréquence d’échantillonnage",
       "dateAdded": "Date d’ajout",
+      "plays": "Lectures",
       "fit": "Accord"
     },
     "fit": {

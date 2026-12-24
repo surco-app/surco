@@ -9,6 +9,7 @@ import {
   Calendar,
   CalendarPlus,
   CaseSensitive,
+  CirclePlay,
   Clock,
   Copy,
   Disc3,
@@ -112,6 +113,7 @@ interface Props {
   sortBy: TrackSort
   setSortBy: (v: TrackSort) => void
   hasAddedDates?: boolean
+  hasPlays?: boolean
   sortDir: 'asc' | 'desc'
   toggleSortDir: () => void
   // The whole order a name's first click is about to change, held by App, which owns it, and
@@ -300,6 +302,7 @@ const RIGHT_ALIGNED: ReadonlySet<PlayerColumnId> = new Set<PlayerColumnId>([
   'bitrate',
   'sampleRate',
   'dateAdded',
+  'plays',
   'fit',
 ])
 
@@ -473,6 +476,7 @@ export function TrackListHeader({
   sortBy,
   setSortBy,
   hasAddedDates = false,
+  hasPlays = false,
   sortDir,
   toggleSortDir,
   holdSort,
@@ -718,6 +722,12 @@ export function TrackListHeader({
             label: tr('sidebar.sort.dateAdded'),
             icon: CalendarPlus,
             disabled: !hasAddedDates,
+          },
+          {
+            value: 'plays',
+            label: tr('sidebar.sort.plays'),
+            icon: CirclePlay,
+            disabled: !hasPlays,
           },
           ...(renumber && !player
             ? [
@@ -1025,7 +1035,8 @@ export function TrackListHeader({
                 sortDir={sortDir}
                 disabled={
                   (sort === 'fit' && !(fit?.on && deckALoaded)) ||
-                  (sort === 'dateAdded' && !hasAddedDates)
+                  (sort === 'dateAdded' && !hasAddedDates) ||
+                  (sort === 'plays' && !hasPlays)
                 }
                 onPress={() => {
                   clickedName.current = id

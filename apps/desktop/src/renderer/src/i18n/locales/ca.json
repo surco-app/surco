@@ -341,6 +341,7 @@
       "directionNeedsField": "Ordena per un camp per triar el sentit",
       "rating": "Estrelles",
       "dateAdded": "Afegida",
+      "plays": "Reproduccions",
       "loudness": "Sonoritat",
       "album": "Àlbum"
     },
@@ -870,6 +871,7 @@
       "bitrate": "kbps",
       "sampleRate": "kHz",
       "dateAdded": "Afegida",
+      "plays": "Reprod.",
       "menu": "Columnes",
       "restore": "Restablir les columnes per defecte"
     },
@@ -893,6 +895,7 @@
       "bitrate": "Taxa de bits",
       "sampleRate": "Freqüència de mostreig",
       "dateAdded": "Data d’addició",
+      "plays": "Reproduccions",
       "fit": "Encaix"
     },
     "fit": {

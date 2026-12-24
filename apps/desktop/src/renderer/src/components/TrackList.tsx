@@ -1498,6 +1498,12 @@ const TrackRow = memo(function TrackRow({
             {addedText}
           </span>
         )
+      case 'plays':
+        return (
+          <span key={id} data-testid="row-col-plays" className={OPTIONAL_FIGURE}>
+            {plays}
+          </span>
+        )
       case 'fit':
         return (
           <span key={id} data-testid="row-col-fit" className="flex justify-end">
@@ -2483,7 +2489,7 @@ export const TrackList = memo(function TrackList({
         columns={columns}
         layout={playerColumns}
         addedAt={columns || figure === 'dateAdded' ? addedOf?.get(t.id) : undefined}
-        plays={figure === 'plays' ? playsOf?.get(t.id) : undefined}
+        plays={columns || figure === 'plays' ? playsOf?.get(t.id) : undefined}
         position={positions?.[i]}
         onSelect={select}
         onActivate={onActivate}

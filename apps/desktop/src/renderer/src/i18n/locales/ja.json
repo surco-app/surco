@@ -341,6 +341,7 @@
       "directionNeedsField": "項目で並べ替えると順序を選べます",
       "rating": "星",
       "dateAdded": "追加",
+      "plays": "再生回数",
       "loudness": "ラウドネス",
       "album": "アルバム"
     },
@@ -870,6 +871,7 @@
       "bitrate": "kbps",
       "sampleRate": "kHz",
       "dateAdded": "追加",
+      "plays": "再生",
       "menu": "列",
       "restore": "デフォルトの列に戻す"
     },
@@ -893,6 +895,7 @@
       "bitrate": "ビットレート",
       "sampleRate": "サンプルレート",
       "dateAdded": "追加日",
+      "plays": "再生回数",
       "fit": "相性"
     },
     "fit": {

@@ -3313,6 +3313,7 @@ export default function App(): React.JSX.Element {
   )
   const {
     hasAddedDates,
+    hasPlays,
     sortBy,
     listedCount,
     filesAway,
@@ -8000,6 +8001,7 @@ export default function App(): React.JSX.Element {
                             sortBy={sortBy}
                             setSortBy={setSortBy}
                             hasAddedDates={hasAddedDates}
+                            hasPlays={hasPlays}
                             sortDir={sortDir}
                             toggleSortDir={toggleSortDir}
                             holdSort={holdSort}

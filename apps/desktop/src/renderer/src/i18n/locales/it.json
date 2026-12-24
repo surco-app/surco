@@ -341,6 +341,7 @@
       "directionNeedsField": "Ordina per un campo per scegliere il verso",
       "rating": "Stelle",
       "dateAdded": "Aggiunto",
+      "plays": "Riproduzioni",
       "loudness": "Loudness",
       "album": "Album"
     },
@@ -870,6 +871,7 @@
       "bitrate": "kbps",
       "sampleRate": "kHz",
       "dateAdded": "Aggiunto",
+      "plays": "Riprod.",
       "menu": "Colonne",
       "restore": "Ripristina le colonne predefinite"
     },
@@ -893,6 +895,7 @@
       "bitrate": "Bitrate",
       "sampleRate": "Frequenza di campionamento",
       "dateAdded": "Data di aggiunta",
+      "plays": "Riproduzioni",
       "fit": "Intesa"
     },
     "fit": {
