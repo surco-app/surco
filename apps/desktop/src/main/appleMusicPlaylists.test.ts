@@ -606,6 +606,7 @@ describe('buildEntriesScript', () => {
     ]) {
       expect(script).toContain(`${field} of theTrack`)
     }
+    expect(script).toContain('rating kind of theTrack, played count of theTrack}')
     expect(writtenFields(script).slice(10)).toEqual(['""', '(item 11 of theRow)'])
   })
 })
