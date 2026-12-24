@@ -3171,6 +3171,25 @@ describe('Editor multi-select', () => {
     expect(screen.queryByTestId('cues-section')).toBeNull()
   })
 
+  it('heads every section of a selection with a strip, the ones with nothing to fold too', () => {
+    renderMulti({
+      loudness: true,
+      rekordboxCue: { contentId: '103', path: '/music/a.wav', label: 'a' },
+      onCueAutoMarkAll: vi.fn(),
+      onCuePhrasesAll: async () => ({ done: 0, skipped: 0, comments: [] }),
+      cueTargets: [{ contentId: '103', path: '/music/a.wav', label: 'a' }],
+    })
+    for (const id of [
+      'metadata-block',
+      'properties-single-only',
+      'quality-single-only',
+      'cues-multi',
+      'trim-multi',
+      'output-multi',
+    ])
+      expect(within(screen.getByTestId(id)).getByTestId('section-strip')).toBeInTheDocument()
+  })
+
   // A header off for lack of a single track stays focusable so its reason can be reached,
   // and the jump stops on it instead of skipping it; the next press moves on.
   it('stops on a header that is off for lack of a single track and moves past it', () => {
@@ -11027,6 +11046,12 @@ describe('Editor section groups', () => {
     expect(scroller.style.scrollPaddingTop).toBe('40px')
     act(() => screen.getByTestId('field-album').blur())
     expect(scroller.style.scrollPaddingTop).toBe('68px')
+  })
+
+  it('heads the notice that takes the place of the file name with a strip too', () => {
+    renderEditor({ id: 'a', inputPath: '/music/a.wav' }, 'mp3', { overwriteOriginal: true })
+    const notice = within(screen.getByTestId('overwrite-notice'))
+    expect(notice.getByTestId('section-strip')).toBeInTheDocument()
   })
 
   it('shows one header and no strip in a maximized section, which has no other to be told from', () => {
