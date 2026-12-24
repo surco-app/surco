@@ -9,9 +9,13 @@ const TOP_HEIGHT = 31
 const PWV2_TOP_HEIGHT = 15
 const TOP_WHITENESS = 7
 
-// Measured on rekordbox 7's analysis of the spike WAV (fixtures/anlz/wav): the detail height
-// is the entry's peak squared, and floor(36.48 × peak²) gives 15 912 of its 15 915 entries.
-const DETAIL_GAIN = 36.48
+// The detail height is the entry's peak squared over the track's own, so every track reaches the
+// top: floor(31.4875 × (peak ÷ track's peak)²) gives 99.9 % of the entries rekordbox wrote for
+// tracks from 0 to -5.4 dB, and the spike WAV's (fixtures/anlz/wav).
+const DETAIL_GAIN = 31.4875
+// rekordbox stretches even two bits of noise to the top. Surco does not: under this peak PWV4, on
+// its fixed scale, draws nothing, and the noise stays flat at the gain a full-scale track has.
+const AUDIBLE_PEAK = 1 / 127
 // rekordbox's preview filter is unknown. Its previews keep the kick's attack and drop its low
 // tail, which a 4th-order high-pass at 140 Hz approximates best among the curves tried
 // (correlation 0.87 with the fixture's PWAV). Even silent columns are drawn at height 2.
@@ -131,8 +135,14 @@ const whiteness = (energy: number, high: number, silent: number): number =>
 const entryCount = (samples: number, sampleRate: number): number =>
   Math.ceil((samples * ENTRIES_PER_SECOND) / sampleRate)
 
-const detailHeight = (peak: number): number =>
-  Math.min(TOP_HEIGHT, Math.floor(DETAIL_GAIN * peak * peak))
+const trackPeak = (pcm: Float32Array): number => {
+  let peak = 0
+  for (const x of pcm) peak = Math.max(peak, Math.abs(x))
+  return peak
+}
+
+const detailHeight = (peak: number, top: number): number =>
+  Math.min(TOP_HEIGHT, Math.floor(DETAIL_GAIN * (peak / (top < AUDIBLE_PEAK ? 1 : top)) ** 2))
 
 const previewHeight = (peak: number, top: number): number =>
   Math.min(top, PREVIEW_FLOOR + Math.floor(PREVIEW_GAIN * peak * peak))
@@ -142,6 +152,7 @@ export function monoWaves(
   sampleRate: number,
 ): { pwav: Buffer; pwv2: Buffer; pwv3: Buffer } {
   const n = pcm.length
+  const top = trackPeak(pcm)
   const entries = entryCount(n, sampleRate)
   const detail = Buffer.alloc(entries)
   const pwav = Buffer.alloc(PWAV_COLUMNS)
@@ -165,7 +176,8 @@ export function monoWaves(
   let smallPeak = 0
 
   const closeEntry = () => {
-    detail[entry] = (whiteness(energy, high, SILENT_DETAIL_WHITENESS) << 5) | detailHeight(peak)
+    detail[entry] =
+      (whiteness(energy, high, SILENT_DETAIL_WHITENESS) << 5) | detailHeight(peak, top)
     peak = 0
     energy = 0
     high = 0
@@ -253,6 +265,7 @@ export function colourWaves(
   sampleRate: number,
 ): { pwv4: Buffer; pwv5: Buffer; pwv6: Buffer; pwv7: Buffer; pwvc: Buffer } {
   const n = pcm.length
+  const top = trackPeak(pcm)
   const entries = entryCount(n, sampleRate)
   const columns = COLOUR_PREVIEW_COLUMNS
   const perEntry = () => new Float64Array(entries)
@@ -335,7 +348,7 @@ export function colourWaves(
       heard > 0
         ? sums.map((v) => Math.floor((TOP_COLOUR * v) / length))
         : [SILENT_COLOUR, SILENT_COLOUR, SILENT_COLOUR]
-    pwv5.writeUInt16BE(cueWaveWord(r, g, b, detailHeight(peak[e])), e * 2)
+    pwv5.writeUInt16BE(cueWaveWord(r, g, b, detailHeight(peak[e], top)), e * 2)
     for (let k = 0; k < 3; k++)
       pwv7[e * 3 + k] = Math.min(TOP_BAND, Math.floor(BAND_GAIN[k] * level[k][e]))
   }

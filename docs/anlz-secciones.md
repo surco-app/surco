@@ -100,6 +100,8 @@ Las columnas son `[floor(c × n / 400), floor((c + 1) × n / 400))` sobre las n 
 
 **no se sabe: la regla de altura de rekordbox.** No es un nivel de la columna. En la intro, solo bombo, las columnas alternan 2 y 12 a 18 aunque todas tienen parte de un bombo. Una columna que empieza 231 muestras después del golpe vale 14, a 847 vale 4 y a 1036 vale 2. En la pausa, con nivel constante (PWV3 máximo 4), PWAV va de 3 a 12 con blancura 0, como si el acorde se submuestreara. Probé pico, RMS, media del valor absoluto y logaritmo de la columna, máximo y media de las entradas de PWV3 con cualquier ancho y desfase, submuestreo del audio y de PWV3, subventanas cortas, retardos de −1500 a +3000 muestras y pasaaltos de orden 2 a 8 entre 60 y 2000 Hz. Lo mejor es un pasaaltos de 4.º orden a 140 Hz (dos biquads Butterworth iguales) y `min(31, 2 + floor(64 × pico²))` sobre el pico de la columna filtrada, que llega a una correlación de 0,87 con el fixture (el pico sin filtrar se queda en 0,82). Por eso el test de `anlzWaves` exige 0,85 en PWAV y 0,99 en PWV3.
 
+**El nivel de la pista sí cuenta aquí.** PWAV y PWV2 no se estiran como PWV3. En una pista real con el pico mono a −5,4 dB rekordbox no pasa de altura 5 en ninguna de las 400 columnas, con el PWV3 llegando a 31. Por eso Surco no los escala. La curva de arriba sale de la pista sintética y en música real se queda alta. En 29 pistas reales la altura media de Surco es 1,89 veces la de rekordbox en PWAV y 1,29 en PWV2 (mediana). Lo que mejor sigue a rekordbox en música es el RMS de los graves de la columna, `2 + floor(78 × RMS de 40 a 300 Hz)`, que en las pistas de ajuste baja la diferencia media de unos 11 a unos 2, pero empeora la pista sintética (correlación de 0,87 a 0,76), así que la regla sigue sin conocerse y Surco no cambia estas dos secciones.
+
 **Aproximación de la blancura que escribe Surco, en PWAV y PWV3, que no es la regla de rekordbox:** `min(7, floor(7 × raíz(E₂₆₀ / E)))`, donde E es la energía de la ventana y E₂₆₀ la que pasa un pasaaltos Butterworth de 2.º orden a 260 Hz. Una ventana sin energía vale 7 en PWV3 y 5 en PWAV, como el silencio de los fixtures. Acierta el 61 % de las entradas de PWV3 y el 66 % de las columnas de PWAV, y en torno al 90 % de las dos queda a un paso o menos.
 
 ## PWV2, vista previa diminuta
@@ -150,9 +152,9 @@ Un byte por entrada, altura en los 5 bits bajos y blancura en los 3 altos, como 
 
 **derivable: el número de entradas es `ceil(muestras × 150 / sampleRate)`** sobre la línea de tiempo decodificada, con la última entrada parcial. Lo fijan el WAV (4 679 010 × 150 / 44 100 = 15 915 justas) y el MP3 (4 681 728 / 294 = 15 924,2, y rekordbox escribe 15 925, así que redondea hacia arriba y no trunca).
 
-**derivable para la altura:** `min(31, floor(36,48 × pico²))` con el pico absoluto de las 294 muestras de la entrada da 15 912 de las 15 915 entradas del WAV, con una correlación de 0,99995. Las tres que fallan están en el borde, seguramente por la cuantización a 16 bits. La blancura es la aproximación descrita en PWAV.
+**derivable para la altura:** `min(31, floor(31,4875 × (pico / pico de la pista)²))`, con el pico absoluto de las 294 muestras de la entrada y el pico absoluto de la mezcla mono de toda la pista. Cada pista llega así a 31. Da 15 914 de las 15 915 entradas del WAV, y en 51 pistas reales a 44,1 y 48 kHz con el pico mono entre 0 y −5,4 dB acierta más del 99,8 % de las entradas de cada una (83 % en una de 96 kHz, que Surco dibuja a 48 kHz). La blancura es la aproximación descrita en PWAV.
 
-La misma ganancia vale para los otros dos análisis del mismo audio. Sin decodificador en el test, se compara la onda de `spikeAudio(44100)` con el PWV3 del MP3 y del M4A desplazada un número entero de entradas. El mejor desfase es 8 entradas en MP3 y 3 en M4A, los 2257 y 1024 muestras de retardo de cada códec redondeados (7,7 y 3,5 entradas). Ahí la correlación es 0,937 y 0,900, por debajo del WAV porque el desfase real no es entero. La altura media de rekordbox entre la de Surco da 0,9998 en MP3 y 0,9997 en M4A, así que la escala es la misma y no hay que ajustarla por códec.
+La misma regla vale para los otros dos análisis del mismo audio. Sin decodificador en el test, se compara la onda de `spikeAudio(44100)` con el PWV3 del MP3 y del M4A desplazada un número entero de entradas. El mejor desfase es 8 entradas en MP3 y 3 en M4A, los 2257 y 1024 muestras de retardo de cada códec redondeados (7,7 y 3,5 entradas). Ahí la correlación es 0,937 y 0,900, por debajo del WAV porque el desfase real no es entero. La altura media de rekordbox entre la de Surco da 0,9998 en MP3 y 0,9997 en M4A, así que la escala es la misma y no hay que ajustarla por códec.
 
 **derivable: dónde va el audio en la línea de tiempo de las ondas.** rekordbox dibuja sobre todo lo que da su decodificador, no sobre el audio sin huecos que ffmpeg le da a Surco. Delante va el desfase del códec, `lead = round(shiftMs × sampleRate / 1000)` con el `shiftMs` de `rekordboxShiftMs` (0 en WAV, AIFF, FLAC y ALAC; 1024 muestras en el M4A; 1152 + 576 + 529 = 2257 en el MP3). Detrás, el final depende del códec.
 
@@ -168,7 +170,9 @@ Lo que falta hasta ese final es silencio. Con n = 4 679 010 da 4 679 010 muestra
 
 **Tope de 20 minutos.** El análisis propio deja fuera el audio de más de 20 minutos según la sonda, y además corta las dos decodificaciones (la de la rejilla y la de las ondas) en cuanto pasan de 20 minutos de muestras a su frecuencia, diga lo que diga la sonda. Una cabecera que declara menos duración de la real no puede llenar la memoria del proceso de la app; ese análisis no guarda nada.
 
-Medición de quien dirige el plan, en solo lectura sobre 404 análisis reales de rekordbox: en todas las pistas el máximo de PWV3 es 31, y la altura media va de 4,5 (percentil 5) a 9,4 (mediana) y 16,0 (percentil 95). Es lo que da una ganancia fija, sin normalizar cada pista a su nivel.
+En los 2447 análisis reales mirados el máximo de PWV3 es 31, y en 404 de ellos la altura media va de 4,5 (percentil 5) a 9,4 (mediana) y 16,0 (percentil 95). Aquí se concluyó antes que eso lo da una ganancia fija, y era un error. Con ganancia fija una pista floja no llegaría a 31. La ganancia fija de 36,48 que salía del fixture es 31,49 / 0,9291², porque el pico de esa pista es 0,9291, y dejaba una pista a −5,4 dB a la cuarta parte de la altura de rekordbox.
+
+**Casi silencio.** rekordbox también estira el ruido. Dos análisis reales de un segundo, sin nada dibujado en PWV4, tienen en PWV3 solo las alturas 0, 7 y 31, que son 0, 1 y 2 pasos de 16 bits sobre un pico de 2. Surco no lo hace a propósito, para no dibujar ruido como música. Si el pico de la pista no llega a 1/127, que es donde el primer byte de PWV4 vale 0, PWV3 y PWV5 se quedan con la ganancia de una pista a tope y salen a 0. Entre −5,4 dB y ese límite no hay audio medido, solo dos análisis reales con el pico hacia −7,7 dB que también llegan a 31.
 
 ## PQT2, rejilla extendida (EXT)
 
@@ -219,7 +223,7 @@ Cabecera de 24 bytes.
 
 Un u16 por entrada, con el rojo en los bits 15 a 13, verde en 12 a 10, azul en 9 a 7, altura en 6 a 2 (0 a 31), y los bits 1 y 0 a cero. Coincide con Deep Symmetry y con `colorWave`. Los fixtures empiezan con `ff80` (blanco, altura 0) en el silencio inicial.
 
-**Altura derivable:** es la de PWV3, `min(31, floor(36,48 × pico²))`. Coincide con la de PWV3 del fixture en el 95 % de las entradas y la correlación con el PWV5 del WAV es 0,994.
+**Altura derivable:** es la de PWV3, escalada al pico de la pista. Coincide con la de PWV3 del fixture en el 95 % de las entradas y la correlación con el PWV5 del WAV es 0,994.
 
 **El color no es la regla de rekordbox, es una aproximación medida.** Lo que muestran los fixtures:
 
@@ -253,7 +257,7 @@ Lo que dicen los fixtures de cada byte, con la aproximación que escribe Surco y
 | 4 | medios | `floor(255,5 × RMS de 250 a 2500 Hz)` | 0,938 |
 | 5 | agudos | `floor(623,7 × RMS sobre 5000 Hz)` | 0,961 |
 
-Los bytes 3, 4 y 5 son graves, medios y agudos, como las tres bandas de PWV7 y la lectura de rojo, verde y azul de beat-link. Los bytes 0 y 2 son alturas de toda la señal y de los graves.
+Los bytes 3, 4 y 5 son graves, medios y agudos, como las tres bandas de PWV7 y la lectura de rojo, verde y azul de beat-link. Los bytes 0 y 2 son alturas de toda la señal y de los graves. La escala es fija y no depende del pico de la pista. En 29 pistas reales de 0 a −5,4 dB la altura media del byte 0 de Surco es 1,00 veces la de rekordbox (de 0,97 a 1,07). En música real el byte 4 de Surco se queda en 0,66 y el 3 se pasa a 1,13 (medianas), sin regla mejor demostrada.
 
 **no se sabe:** por qué el byte 1 vale 0 en seis columnas con audio. Son columnas con solo un trozo corto de bombo (106 a unas 260 muestras de 3899), al principio o al final; una columna con 1016 muestras de cola ya lleva su valor. Tampoco por qué la columna 16, sin audio, lleva 66 en el byte 3; el bombo empieza 141 muestras después de que acabe la columna, así que rekordbox mide ese byte con una ventana que se sale de la columna. Surco no reproduce ninguno de los dos.
 

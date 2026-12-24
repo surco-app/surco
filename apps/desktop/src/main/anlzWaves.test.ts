@@ -46,6 +46,9 @@ function nearWhiteness(mine: Buffer, theirs: Buffer): number {
   return near / a.length
 }
 
+const ditherAt = (peak: number) =>
+  Float32Array.from({ length: 44100 * 5 }, (_, i) => (((i * 7919) % 5) - 2) * (peak / 2))
+
 function bestLag(
   mine: number[],
   theirs: number[],
@@ -129,6 +132,34 @@ describe('monoWaves', () => {
     expect(mine.every((v) => v <= 0x0f)).toBe(true)
     const gap = mine.reduce((sum, v, i) => sum + Math.abs(v - theirs[i]), 0) / mine.length
     expect(gap).toBeLessThan(PWV2_MAX_MEAN_GAP)
+  })
+
+  // rekordbox takes every track to the top: in 2447 real analyses the tallest entry is 31.
+  it('draws the detail of a quiet track as tall as the same track at full level', () => {
+    const full = spikeAudio(44100)
+    const quiet = monoWaves(
+      full.map((x) => x / 4),
+      44100,
+    )
+    expect(quiet.pwv3).toEqual(monoWaves(full, 44100).pwv3)
+    expect(Math.max(...heights(quiet.pwv3))).toBe(31)
+  })
+
+  // Its previews keep the level: of a track 5 dB down rekordbox draws no column past 5 of 31.
+  it('leaves the previews of a quiet track lower, as rekordbox does', () => {
+    const full = monoWaves(spikeAudio(44100), 44100)
+    const quiet = monoWaves(
+      spikeAudio(44100).map((x) => x / 4),
+      44100,
+    )
+    expect(mean(heights(quiet.pwav))).toBeLessThan(mean(heights(full.pwav)) / 3)
+    expect(mean(heights(quiet.pwv2))).toBeLessThan(mean(heights(full.pwv2)) / 3)
+  })
+
+  it('keeps two bits of noise flat instead of stretching it into a wave', () => {
+    const heard = monoWaves(ditherAt(0.01), 44100)
+    expect(Math.max(...heights(heard.pwv3))).toBe(31)
+    expect(heights(monoWaves(ditherAt(2 / 32768), 44100).pwv3).every((h) => h === 0)).toBe(true)
   })
 
   it('writes a flat wave for silence instead of failing, white as rekordbox draws it', () => {
@@ -267,6 +298,16 @@ describe('colourWaves', () => {
     expect(header(w.pwv6)).toEqual(header(sectionOf(twoEx, 'PWV6')))
     expect(header(w.pwv7)).toEqual(header(sectionOf(twoEx, 'PWV7')))
     expect(header(w.pwvc)).toEqual(header(sectionOf(twoEx, 'PWVC')))
+  })
+
+  it('draws the colour detail of a quiet track as tall as the same track at full level', () => {
+    const quiet = colourWaves(
+      spikeAudio(44100).map((x) => x / 4),
+      44100,
+    )
+    expect(wordHeights(quiet.pwv5)).toEqual(wordHeights(spike().pwv5))
+    const noise = colourWaves(ditherAt(2 / 32768), 44100)
+    expect(wordHeights(noise.pwv5).every((h) => h === 0)).toBe(true)
   })
 
   it('reads back through the reader the cue editor uses', () => {
