@@ -26492,6 +26492,43 @@ describe('App Copias music files', () => {
     expect(processTrack.mock.calls[2][0].normalize?.mode).not.toBe('none')
   })
 
+  it('tells of a cut that goes because the file restored is of another length', async () => {
+    const read = { tags: { title: 'T', artist: 'A' }, duration: 200, cover: null, foreignTags: [] }
+    const readMeta = vi.fn().mockResolvedValue(read)
+    setApi({
+      getLastSession: vi.fn<Api['getLastSession']>().mockResolvedValue({
+        paths: ['/music/a.wav'],
+        edits: {
+          '/music/a.wav': {
+            meta: { ...emptyMetadata(), title: 'T', artist: 'A' },
+            trim: { startSec: 2 },
+          },
+        },
+      }),
+      expandPaths: vi.fn(async (paths: string[]) => paths),
+      readMeta,
+      trashList: vi.fn().mockResolvedValue([
+        {
+          id: 'e1',
+          name: 'a.wav',
+          originalPath: '/music/a.wav',
+          storedPath: '/ud/trash/items/e1-a.wav',
+          bytes: 1024,
+          trashedAt: 1,
+          reason: 'replaced',
+        },
+      ]),
+      trashRestore: vi.fn().mockResolvedValue({ restoredTo: '/music/a.wav' }),
+    })
+    await renderApp()
+    fireEvent.click(await screen.findByTestId('last-session-action'))
+    await screen.findAllByTestId('track-row')
+    readMeta.mockResolvedValue({ ...read, duration: 204 })
+    runMenu('backups')
+    fireEvent.click(await screen.findByTestId('trash-restore'))
+    await screen.findByText(i18n.t('notices.trimReplaced', { name: 'T' }))
+  })
+
   // The row is unedited, so nothing of it was saved but what its file carries: without that the
   // Settings loudness ran again on a file that already had it.
   it('does not apply the Settings loudness again to a file reopened with the session', async () => {

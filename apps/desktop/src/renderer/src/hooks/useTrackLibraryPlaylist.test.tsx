@@ -171,6 +171,26 @@ describe('a file changed under its row', () => {
     expect(row.inputBaked).toEqual({})
   })
 
+  // A share that dropped for one read must not make the next one pass for the same audio.
+  it('still tells another length after a read that gave none', async () => {
+    const read = { tags: tags({ title: 'A' }), duration: 200, cover: null, foreignTags: [] }
+    const readMeta = vi.fn().mockResolvedValue(read)
+    const { result, fireChanged } = setup({ readMeta })
+    await act(async () => {
+      await result.current.addPaths(['/m/a.aiff'])
+    })
+    act(() => result.current.updateTrack(result.current.tracks[0].id, { trim, inputBaked }))
+    for (const duration of [null, 204]) {
+      expect(result.current.tracks[0]).toMatchObject({ trim, inputBaked })
+      readMeta.mockResolvedValue({ ...read, duration })
+      await act(async () => {
+        fireChanged({ changed: ['/m/a.aiff'], gone: [] })
+        await new Promise((r) => setTimeout(r, 0))
+      })
+    }
+    expect(result.current.tracks[0].trim).toBeUndefined()
+  })
+
   it('keeps them when the audio is as long as it was', async () => {
     const { row, onTrimReplaced } = await changedTo(200.05)
     expect(onTrimReplaced).not.toHaveBeenCalled()
