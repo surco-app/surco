@@ -526,8 +526,6 @@
     "undoneMeta_other": "Metadades restaurades en {{count}} pistes",
     "redoneMeta_one": "Edició de metadades refeta en {{count}} pista",
     "redoneMeta_other": "Edició de metadades refeta en {{count}} pistes",
-    "undoneTrim": "Retall recuperat",
-    "redoneTrim": "Retall tret de nou",
     "metaReadFailed_one": "No s'han pogut llegir les metadades de {{count}} fitxer, així que només se'n mostra el nom.",
     "metaReadFailed_other": "No s'han pogut llegir les metadades de {{count}} fitxers, així que només se'n mostren els noms.",
     "appliesLater": "S'aplica en tancar {{program}}",

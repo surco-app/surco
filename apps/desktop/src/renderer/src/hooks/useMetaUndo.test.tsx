@@ -89,53 +89,6 @@ describe('useMetaUndo', () => {
     expect(restored.inLibraryResolved).toBe(true)
   })
 
-  it('brings back a trim, tells it from a tag step, and takes it off again on redo', () => {
-    const trim = { startSec: 1.2, endSec: 97 }
-    const { result } = setup([track('a', { title: 'T' }, { trim })])
-    act(() => {
-      result.current.record(result.current.tracks)
-      result.current.setTracks((prev) => prev.map((t) => ({ ...t, trim: undefined })))
-    })
-    act(() => {
-      result.current.undo()
-    })
-    expect(result.current.tracks[0].trim).toEqual(trim)
-    expect(result.current.wasTrim()).toBe(true)
-    act(() => {
-      result.current.redo()
-    })
-    expect(result.current.tracks[0].trim).toBeUndefined()
-    act(() => {
-      result.current.record(result.current.tracks)
-      result.current.setTracks((prev) =>
-        prev.map((t) => ({ ...t, meta: { ...t.meta, title: 'U' } })),
-      )
-    })
-    act(() => {
-      result.current.undo()
-    })
-    expect(result.current.wasTrim()).toBe(false)
-  })
-
-  // A tag edit undone later must not take with it a trim the DJ set since.
-  it('leaves a trim set after a tag edit where it is when the edit is undone', () => {
-    const { result } = setup([track('a', { title: 'Before' })])
-    act(() => {
-      result.current.record(result.current.tracks)
-      result.current.setTracks((prev) =>
-        prev.map((t) => ({ ...t, meta: { ...t.meta, title: 'After' } })),
-      )
-    })
-    act(() => {
-      result.current.setTracks((prev) => prev.map((t) => ({ ...t, trim: { startSec: 2 } })))
-    })
-    act(() => {
-      result.current.undo()
-    })
-    expect(result.current.tracks[0].meta.title).toBe('Before')
-    expect(result.current.tracks[0].trim).toEqual({ startSec: 2 })
-  })
-
   // A clear also drops the hand-edit mark so the sweep may refill the emptied track. Undoing
   // it must bring the mark back, or the sweep matches the track and overwrites the very
   // hand edits the undo just restored.

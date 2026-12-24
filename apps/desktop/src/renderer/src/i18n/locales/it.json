@@ -526,8 +526,6 @@
     "undoneMeta_other": "Metadati ripristinati in {{count}} brani",
     "redoneMeta_one": "Modifica dei metadati ripetuta in {{count}} brano",
     "redoneMeta_other": "Modifica dei metadati ripetuta in {{count}} brani",
-    "undoneTrim": "Taglio ripristinato",
-    "redoneTrim": "Taglio tolto di nuovo",
     "metaReadFailed_one": "Non è stato possibile leggere i metadati di {{count}} file, quindi viene mostrato solo il suo nome.",
     "metaReadFailed_other": "Non è stato possibile leggere i metadati di {{count}} file, quindi vengono mostrati solo i loro nomi.",
     "appliesLater": "Si applica alla chiusura di {{program}}",

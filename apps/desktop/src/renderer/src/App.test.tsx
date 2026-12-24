@@ -43,6 +43,7 @@ import type { SimilarStatus } from '../../shared/similar'
 import { type ReplacedEntry, TO_REVIEW_ID } from '../../shared/toReview'
 import type {
   ActivityEvent,
+  ProcessResult,
   ProgramCopies,
   RekordboxEditResult,
   RekordboxQueueApplied,
@@ -23127,51 +23128,60 @@ describe('App metadata undo', () => {
     takeShortcutUndo()
   })
 
-  // "Remove both cuts" drops two positions that may have been placed by hand, in one press.
-  // Placing a cut is no step of its own: only losing one is.
-  it('brings both cuts of a track back with ⌘Z, and one lane at a time when cleared apart', async () => {
-    const peaks = Array.from({ length: 200 }, () => 0.3)
-    setApi({
-      pickFiles: vi.fn().mockResolvedValue(['/music/a.wav']),
-      readTags: vi.fn().mockResolvedValue({ title: 'Imported Title', artist: 'Artist' }),
-      waveform: vi.fn().mockResolvedValue({ peaks, rms: peaks, durationSec: 100 }),
-    })
-    await renderApp()
-    fireEvent.click(await screen.findByTestId('add-files'))
-    await screen.findByText('Imported Title')
-    const trim = await screen.findByTestId('editor-trim')
-    const header = within(trim).getAllByRole('button')[0]
-    if (header.getAttribute('aria-expanded') !== 'true') fireEvent.click(header)
-    const place = async (side: string, sec: string): Promise<void> => {
-      const field = await screen.findByTestId(`trim-cut-time-${side}`, undefined, { timeout: 3000 })
-      fireEvent.change(field, { target: { value: sec } })
-      fireEvent.keyDown(field, { key: 'Enter' })
-    }
-    await place('start', '1.234')
-    await place('end', '97.5')
-    const undo = (): void => {
-      fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true })
-    }
-    const times = (): string[] =>
-      ['start', 'end'].map(
-        (side) => (screen.getByTestId(`trim-cut-time-${side}`) as HTMLInputElement).value,
+  // A cut is only right for the audio it was placed on. Once the file has been rewritten with
+  // another one baked in, an older cut back on the track would cut the music again on the next
+  // Update, so ⌘Z and redo leave cuts alone, during the conversion as well as after it.
+  it.each(['after', 'during'])(
+    'stages no older cut with ⌘Z or redo %s an in-place conversion',
+    async (when) => {
+      const peaks = Array.from({ length: 200 }, () => 0.3)
+      let finish: (result: ProcessResult) => void = () => {}
+      const processTrack = vi.fn<Api['processTrack']>(
+        () =>
+          new Promise((resolve) => {
+            finish = resolve
+          }),
       )
-    expect(times()).toEqual(['1.234', '97.500'])
+      setApi({
+        pickFiles: vi.fn().mockResolvedValue(['/music/a.wav']),
+        readTags: vi.fn().mockResolvedValue({ title: 'Imported Title', artist: 'Artist' }),
+        waveform: vi.fn().mockResolvedValue({ peaks, rms: peaks, durationSec: 100 }),
+        processTrack,
+      })
+      await renderApp()
+      fireEvent.click(await screen.findByTestId('add-files'))
+      await screen.findByText('Imported Title')
+      const header = within(await screen.findByTestId('editor-trim')).getAllByRole('button')[0]
+      if (header.getAttribute('aria-expanded') !== 'true') fireEvent.click(header)
+      const start = async (): Promise<HTMLInputElement> =>
+        (await screen.findByTestId('trim-cut-time-start', undefined, {
+          timeout: 3000,
+        })) as HTMLInputElement
+      const place = async (sec: string): Promise<void> => {
+        fireEvent.change(await start(), { target: { value: sec } })
+        fireEvent.keyDown(await start(), { key: 'Enter' })
+      }
+      const undoAndRedo = async (): Promise<void> => {
+        for (const shiftKey of [false, true, false]) {
+          fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true, shiftKey })
+          await act(async () => {})
+        }
+      }
+      await place('1.234')
+      fireEvent.click(screen.getByTestId('trim-line-action'))
+      await waitFor(async () => expect((await start()).value).toBe('0.000'))
+      if (when === 'after') await place('2.5')
 
-    fireEvent.click(screen.getByTestId('trim-line-action'))
-    await waitFor(() => expect(times()).toEqual(['0.000', '100.000']))
-    undo()
-    await waitFor(() => expect(times()).toEqual(['1.234', '97.500']))
-    expect(await screen.findByText(i18n.t('notices.undoneTrim'))).toBeInTheDocument()
-
-    fireEvent.click(screen.getByTestId('trim-clear-start'))
-    fireEvent.click(screen.getByTestId('trim-clear-end'))
-    await waitFor(() => expect(times()).toEqual(['0.000', '100.000']))
-    undo()
-    await waitFor(() => expect(times()).toEqual(['0.000', '97.500']))
-    undo()
-    await waitFor(() => expect(times()).toEqual(['1.234', '97.500']))
-  })
+      runMenu('process-all')
+      await waitFor(() => expect(processTrack).toHaveBeenCalled())
+      if (when === 'during') await undoAndRedo()
+      await act(async () => finish({ outputPath: '/music/a.wav', inPlace: true }))
+      await waitFor(async () => expect((await start()).value).toBe('0.000'))
+      if (when === 'after') await undoAndRedo()
+      expect((await start()).value).toBe('0.000')
+      expect(screen.queryByTestId('trim-line-action')).not.toBeInTheDocument()
+    },
+  )
 
   // What was typed after the clear is the newer step, so it goes first and the clear second;
   // undoing the clear past the typing would leave the user unable to reach either.

@@ -526,8 +526,6 @@
     "undoneMeta_other": "Metadaten in {{count}} Tracks wiederhergestellt",
     "redoneMeta_one": "Metadaten-Änderung in {{count}} Track wiederholt",
     "redoneMeta_other": "Metadaten-Änderung in {{count}} Tracks wiederholt",
-    "undoneTrim": "Schnitt wiederhergestellt",
-    "redoneTrim": "Schnitt wieder entfernt",
     "metaReadFailed_one": "Die Tags von {{count}} Datei konnten nicht gelesen werden, daher wird nur ihr Dateiname angezeigt.",
     "metaReadFailed_other": "Die Tags von {{count}} Dateien konnten nicht gelesen werden, daher werden nur ihre Dateinamen angezeigt.",
     "appliesLater": "Wird übernommen, wenn {{program}} geschlossen wird",
