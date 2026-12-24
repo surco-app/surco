@@ -102,7 +102,6 @@ function traktor() {
       ]),
     ) as TransferRunDeps['read'],
     smartListIds: () => new Set(),
-    replacing: () => {},
     meta: async () => META,
     facts: async () => null,
     copies: async () => [],

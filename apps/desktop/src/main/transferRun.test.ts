@@ -102,7 +102,6 @@ function setup(world: Partial<World> = {}, saved: { text: string | null } = { te
   }
   const queued: QueueOp[] = []
   const enqueued: QueueOp[][] = []
-  const replacing = vi.fn()
   const events: TransferEvent[] = []
   const dropMany: { ids: string[]; pending: unknown }[] = []
   const hold = vi.fn<(on: boolean) => void>()
@@ -176,7 +175,6 @@ function setup(world: Partial<World> = {}, saved: { text: string | null } = { te
       ]),
     ) as TransferRunDeps['read'],
     smartListIds: () => new Set(w.surco),
-    replacing,
     meta: async () => META,
     facts: async (path, meta) =>
       ({ path, meta }) as unknown as Awaited<ReturnType<TransferRunDeps['facts']>>,
@@ -219,7 +217,6 @@ function setup(world: Partial<World> = {}, saved: { text: string | null } = { te
   }
   return {
     runner,
-    replacing,
     deps,
     w,
     queued,
@@ -956,28 +953,6 @@ describe('createTransferRunner', () => {
     const all = enqueued.flatMap((ops) => edits(ops))
     expect(all).not.toContainEqual(expect.objectContaining({ kind: 'delete' }))
     expect(all).toContainEqual(expect.objectContaining({ kind: 'create', name: 'Peak' }))
-  })
-
-  // With the destination's sync off the playlist a smart list left there is the DJ's, and so
-  // replaced. In Serato and VirtualDJ the new one takes the same id: still linked, the list
-  // filled it by its rules once the sync was on again, and the tracks brought over were gone.
-  it('tells of each playlist it replaces, so a smart list linked to it lets go', async () => {
-    const tree: SourceNode[] = [
-      { id: 'p9', name: 'Peak', kind: 'playlist' },
-      { id: 'p3', name: 'Warm', kind: 'playlist' },
-    ]
-    const { runner, replacing, apply } = setup({ tree })
-    await runner.start(
-      plan({
-        playlists: [
-          { path: ['Peak'], tracks: ['/m/a.mp3'], replaces: true },
-          { path: ['Warm'], tracks: ['/m/a.mp3'], replaces: false },
-        ],
-      }),
-      'virtualdj',
-    )
-    await apply('virtualdj')
-    expect(replacing.mock.calls).toEqual([['virtualdj', 'p9']])
   })
 
   it('keeps a playlist whose deletion was refused rather than making a second one', async () => {

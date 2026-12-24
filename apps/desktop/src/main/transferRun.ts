@@ -43,10 +43,6 @@ export interface TransferRunDeps {
   read: Record<DjProgram, Pick<DjReadMain, 'tree'>>
   // The playlists Surco's own smart lists own in a program: never replaced or filled here.
   smartListIds: (program: DjProgram) => ReadonlySet<string>
-  // A playlist about to be deleted for the travelling one to take its place. A smart list may
-  // still be linked to it where its program is not synced, and in Serato and VirtualDJ the new
-  // playlist takes the old id: the list would fill it by its rules once synced again.
-  replacing: (program: DjProgram, playlistId: string) => void
   meta: (path: string) => Promise<RekordboxMeta | null>
   facts: (path: string, meta: RekordboxMeta) => Promise<ContentFacts | null>
   copies: (program: DjProgram) => Promise<LibraryCopy[]>
@@ -352,7 +348,6 @@ export function createTransferRunner(deps: TransferRunDeps): TransferRunner {
     for (const p of r.playlists) {
       const id = p.replaces ? playlistAt(tree, p.path, surco) : undefined
       if (!id) continue
-      deps.replacing(r.to, id)
       const op = edit({ kind: 'delete', playlistId: id }, p.path[p.path.length - 1])
       r.ops[op.id] = { kind: 'delete', playlist: p.path, folder: false }
       ops.push(op)
