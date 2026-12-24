@@ -409,7 +409,7 @@ import { leftAloneAmong } from './surcoLeavesAlone'
 import { surcoSeparatorFile } from './surcoSeparator'
 import { createSurcoTrash } from './surcoTrash'
 import { snapshotTagsInWorker, tagChangeDetail } from './tagChanges'
-import { createTagIndex } from './tagIndex'
+import { createTagIndex, forgetConverted } from './tagIndex'
 import { tagIndexDeps } from './tagIndexWiring'
 import { sendLogsTo } from './threadLog'
 import { createTmpManifest } from './tmpManifest'
@@ -3231,7 +3231,7 @@ function registerIpc(): void {
             }),
     }).then((result) => {
       followConversion(matchingStore, job, result, existsSync)
-      if (!result.skipped) tagIndex.forget([job.inputPath])
+      forgetConverted(tagIndex, job, result)
       keepReplacedForReview(
         replacedStore,
         job,

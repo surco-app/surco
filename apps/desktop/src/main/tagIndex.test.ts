@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import type { TrackMetadata } from '../shared/types'
-import { createTagIndex, type TagIndexDeps } from './tagIndex'
+import { createTagIndex, forgetConverted, type TagIndexDeps } from './tagIndex'
 
 async function fileIn(): Promise<string> {
   return join(await mkdtemp(join(tmpdir(), 'surco-tagindex-')), 'tag-index.json')
@@ -328,5 +328,36 @@ describe('createTagIndex', () => {
     }
     await createTagIndex(await fileIn(), deps).refresh([nfd])
     expect(seen).toEqual([nfd, nfd])
+  })
+})
+
+// The pass after a batch reads only the files the index has not seen.
+describe('forgetConverted', () => {
+  const indexed = async (paths: string[]) => {
+    const index = createTagIndex(
+      await fileIn(),
+      fakeDeps({ '/in/a.wav': '1:1', '/Music/a.aiff': '1:1' }).deps,
+    )
+    await index.refresh(paths)
+    return index
+  }
+
+  it('forgets the file a conversion wrote over, so its new tags are read', async () => {
+    const index = await indexed(['/in/a.wav', '/Music/a.aiff'])
+    forgetConverted(index, { inputPath: '/in/a.wav' }, { outputPath: '/Music/a.aiff' })
+    expect(await index.unseen(['/in/a.wav', '/Music/a.aiff'])).toEqual([
+      '/in/a.wav',
+      '/Music/a.aiff',
+    ])
+  })
+
+  it('keeps both files of a conversion that was skipped, which wrote neither', async () => {
+    const index = await indexed(['/in/a.wav', '/Music/a.aiff'])
+    forgetConverted(
+      index,
+      { inputPath: '/in/a.wav' },
+      { outputPath: '/Music/a.aiff', skipped: true },
+    )
+    expect(await index.unseen(['/in/a.wav', '/Music/a.aiff'])).toEqual([])
   })
 })

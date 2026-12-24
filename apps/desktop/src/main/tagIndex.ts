@@ -181,3 +181,13 @@ export function createTagIndex(
     },
   }
 }
+
+// A conversion may land on another file the index already holds (a library copy replaced from
+// an original elsewhere): the pass after the batch reads only what the index has not seen.
+export function forgetConverted(
+  index: Pick<TagIndex, 'forget'>,
+  job: { inputPath: string },
+  result: { outputPath: string; skipped?: boolean },
+): void {
+  if (!result.skipped) index.forget([job.inputPath, result.outputPath])
+}
