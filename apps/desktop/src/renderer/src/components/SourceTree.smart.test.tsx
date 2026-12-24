@@ -30,6 +30,7 @@ function setup({ canCreate = true, editable = true, crates = false } = {}) {
   }
   const smart = {
     idsHere: new Set(['bm']),
+    staysFor: () => new Set(['bm']),
     canCreate,
     onCreate: vi.fn(),
     onEdit: vi.fn(),
@@ -227,6 +228,7 @@ describe('SourceTree with Surco smart lists', () => {
         takeTargets={['traktor']}
         smart={{
           idsHere: new Set(['bm']),
+          staysFor: () => new Set(['bm']),
           canCreate: true,
           onCreate: vi.fn(),
           onEdit: vi.fn(),
@@ -273,5 +275,73 @@ describe('SourceTree with Surco smart lists', () => {
     expect(smart.onCreate).not.toHaveBeenCalled()
     openMenu('bases')
     expect(screen.queryByTestId('source-tree-new-smart-inside')).toBeNull()
+  })
+
+  // Engine DJ is not synced, so the playlist a list left there is the DJ's own; but the list
+  // is alive in Traktor, and main leaves the playlist out of a transfer there: offered, the
+  // modal opened on a plan with nothing in it and no word of why.
+  describe('a playlist a list left here, with the list alive in another program', () => {
+    function left(takeTargets: ('traktor' | 'rekordbox')[]) {
+      const onTakeTo = vi.fn()
+      render(
+        <SourceTree
+          width={236}
+          title="Engine DJ"
+          source="engine"
+          nodes={[
+            { id: 'sets', name: 'Sets', kind: 'folder', count: 1, children: [NODES[3]] },
+            NODES[1],
+            NODES[3],
+          ]}
+          failed={false}
+          selectedId={null}
+          onSelect={vi.fn()}
+          onTakeTo={onTakeTo}
+          takeTargets={takeTargets}
+          smart={{
+            idsHere: new Set(),
+            staysFor: (to) => new Set(to === 'traktor' ? ['house'] : []),
+            canCreate: false,
+            onCreate: vi.fn(),
+            onEdit: vi.fn(),
+            onRename: vi.fn(),
+            onDuplicate: vi.fn(),
+            onDelete: vi.fn(),
+            nameRefused: () => false,
+            nameTaken: async () => false,
+          }}
+        />,
+      )
+      return onTakeTo
+    }
+    const offered = (id: string) => {
+      openMenu(id)
+      fireEvent.click(screen.getByTestId('source-tree-take-to'))
+      return within(screen.getByTestId('source-tree-take-to-programs'))
+        .getAllByRole('menuitem')
+        .map((el) => el.getAttribute('data-testid'))
+    }
+
+    it('is offered only the programs it would travel to', () => {
+      left(['traktor', 'rekordbox'])
+      expect(offered('house')).toEqual(['source-tree-take-to-rekordbox'])
+      fireEvent.keyDown(screen.getByTestId('source-tree-menu'), { key: 'Escape' })
+      expect(offered('sets')).toEqual(['source-tree-take-to-rekordbox'])
+      fireEvent.keyDown(screen.getByTestId('source-tree-menu'), { key: 'Escape' })
+      expect(offered('bm')).toEqual([
+        'source-tree-take-to-traktor',
+        'source-tree-take-to-rekordbox',
+      ])
+    })
+
+    it('is not offered to be taken anywhere when that program is the only other one', () => {
+      left(['traktor'])
+      for (const id of ['house', 'sets']) {
+        openMenu(id)
+        expect(screen.queryByTestId('source-tree-take-to')).not.toBeInTheDocument()
+        const menu = screen.queryByTestId('source-tree-menu')
+        if (menu) fireEvent.keyDown(menu, { key: 'Escape' })
+      }
+    })
   })
 })

@@ -20,7 +20,9 @@ const BASES: SmartList = {
   links: { rekordbox: { playlistId: 'p9' }, traktor: { opId: 'op1' } },
 }
 
-function setUp(over: { syncRekordbox?: boolean; syncSerato?: boolean } = {}) {
+function setUp(
+  over: { syncRekordbox?: boolean; syncSerato?: boolean; syncTraktor?: boolean } = {},
+) {
   let changed: () => void = () => {}
   let indexed: () => void = () => {}
   const preview = vi.fn()
@@ -50,6 +52,7 @@ function setUp(over: { syncRekordbox?: boolean; syncSerato?: boolean } = {}) {
     ...testSettings,
     syncRekordbox: over.syncRekordbox ?? true,
     syncSerato: over.syncSerato ?? false,
+    syncTraktor: over.syncTraktor ?? false,
   }
   const hook = renderHook(() => useSmartTree('rekordbox', settings), { wrapper })
   return { api, client, hook, preview, changed: () => changed(), indexed: () => indexed() }
@@ -60,6 +63,17 @@ describe('useSmartTree', () => {
     const { hook } = setUp()
     await waitFor(() => expect(hook.result.current.smart?.idsHere.has('p9')).toBe(true))
     expect(hook.result.current.smart?.idsHere.size).toBe(1)
+  })
+
+  // Main leaves such a playlist out of a transfer: the tree has to know not to offer it.
+  it('names the playlist a list left where the program does not sync as staying behind on a transfer to where the list is alive', async () => {
+    const { api, hook } = setUp({ syncRekordbox: false, syncTraktor: true })
+    await waitFor(() => expect(api.smartLists.list).toHaveBeenCalled())
+    await waitFor(() =>
+      expect([...(hook.result.current.smart?.staysFor('traktor') ?? [])]).toEqual(['p9']),
+    )
+    expect([...(hook.result.current.smart?.staysFor('engine') ?? [])]).toEqual([])
+    expect(hook.result.current.smart?.idsHere.size).toBe(0)
   })
 
   // With the sync off Surco no longer keeps that playlist up to date, so it is the DJ's again.
