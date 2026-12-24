@@ -770,15 +770,18 @@ export const Editor = memo(function Editor({
   }, [maximized, setMaximized])
   // Without the maximized section the column is shorter and the browser moves its scroll, so the
   // place is taken as the section leaves, before the scroll event tells the new one, and given
-  // back as it lands.
+  // back as it lands. A section the track cannot show draws no overlay: the column is the DJ's
+  // again and what they scroll there is the place, so the one kept is dropped. No list of
+  // dependencies, since the overlay goes with neither of the two changing.
   const leftPlace = useRef<number | null>(null)
   useLayoutEffect(() => {
-    if (maximized !== null) {
-      leftPlace.current ??= editorPlace.scrollTop
+    if (maximized !== null || maximizeMotion.leaving !== null) {
+      const drawn = maximizeMotion.overlayRef.current !== null
+      leftPlace.current = drawn ? (leftPlace.current ?? editorPlace.scrollTop) : null
       return
     }
     const el = scrollRef.current
-    if (!el || leftPlace.current === null || maximizeMotion.leaving !== null) return
+    if (!el || leftPlace.current === null) return
     const place = leftPlace.current
     leftPlace.current = null
     el.scrollTop = place
@@ -790,7 +793,7 @@ export const Editor = memo(function Editor({
       if (el.scrollTop === landed) el.scrollTop = place
       el.style.overflowAnchor = ''
     })
-  }, [scrollRef, maximized, maximizeMotion.leaving])
+  })
   // The overlay is a modal dialog: opening it takes the focus inside (the section moved out of
   // the column, so its focused control is gone), and closing it hands the focus back to the
   // maximize button once the section has landed back in the column, after any exit motion.
@@ -809,12 +812,14 @@ export const Editor = memo(function Editor({
     maximizedReturn.current = null
     const left = document.activeElement
     if (left && left !== document.body && left.isConnected) return
+    const button = document.querySelector<HTMLElement>(`[data-maximize-for="${back}"]`)
+    if (button) returnFocusToStrip(button)
     // The section may be gone with its button (Cues on a track that lost its rekordbox cues):
-    // the editor's first section header is then where the focus lands.
-    const target =
-      document.querySelector<HTMLElement>(`[data-maximize-for="${back}"]`) ??
-      document.querySelector<HTMLElement>('[data-shortcut-scope="editor"] [data-section-header]')
-    if (target) returnFocusToStrip(target)
+    // the editor's first section header then takes the focus, without moving what the DJ reads.
+    else
+      document
+        .querySelector<HTMLElement>('[data-shortcut-scope="editor"] [data-section-header]')
+        ?.focus({ preventScroll: true })
   }, [maximized, maximizeMotion.leaving, maximizeMotion.overlayRef])
   // The column goes inert only while the overlay is really drawn: a maximized section the
   // current track cannot show (Cues on a track with no rekordbox cues) draws none, and an

@@ -632,10 +632,12 @@ describe('Editor cues section', () => {
     )
   })
 
-  // The cue editor can vanish while it is maximized (the track loses its rekordbox cues): with
-  // no overlay drawn the column must stay usable, and Escape must still clear the maximized
-  // state and leave the focus on the editor rather than on nothing.
-  it('leaves the editor usable when the maximized cue editor goes away under it', async () => {
+  const scrollTo = (top: number): void => {
+    const scroller = screen.getByTestId('editor-scroll')
+    scroller.scrollTop = top
+    fireEvent.scroll(scroller)
+  }
+  const loseMaximizedCues = async (): Promise<void> => {
     honourInert()
     Object.assign((window as unknown as { api: { cues: object } }).api.cues, {
       trackCues: vi.fn<Api['cues']['trackCues']>().mockResolvedValue({
@@ -655,15 +657,46 @@ describe('Editor cues section', () => {
       rekordboxCue: { contentId: '103', path: '/music/a.wav', label: 'a' },
     })
     await waitFor(() => expect(screen.getByTestId('cue-wave')).toBeInTheDocument())
+    scrollTo(900)
     fireEvent.click(within(screen.getByTestId('cues-section')).getByTestId('section-maximize'))
     await screen.findByTestId('section-maximized-overlay')
+    scrollTo(300)
     rerenderCue(undefined)
     expect(screen.queryByTestId('section-maximized-overlay')).toBeNull()
+  }
+
+  // The cue editor can vanish while it is maximized (the track loses its rekordbox cues): with
+  // no overlay drawn the column must stay usable, and Escape must still clear the maximized
+  // state and leave the focus on the editor rather than on nothing.
+  it('leaves the editor usable when the maximized cue editor goes away under it', async () => {
+    await loseMaximizedCues()
     const column = screen.getByTestId('editor-scroll').closest('[data-shortcut-scope="editor"]')
     expect(column).not.toHaveAttribute('inert')
+    scrollTo(500)
+    // The first header is up above what the DJ reads: taking the focus must not bring it down.
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: Element,
+    ) {
+      return (this as HTMLElement).dataset.testid === 'editor-scroll'
+        ? new DOMRect(0, 100, 400, 600)
+        : new DOMRect(0, -400, 400, 40)
+    })
+    onTestFinished(() => {
+      vi.restoreAllMocks()
+    })
     expect(() => fireEvent.keyDown(window, { key: 'Escape' })).not.toThrow()
+    expect(screen.getByTestId('editor-scroll').scrollTop).toBe(500)
     expect(document.querySelector('[data-maximize-for="cues"]')).toBeNull()
     expect(document.activeElement).toBe(document.querySelector('[data-section-header="form"]'))
+  })
+
+  it('comes back from a section to where it was maximized, not to where the lost cue editor was', async () => {
+    await loseMaximizedCues()
+    scrollTo(500)
+    fireEvent.click(within(screen.getByTestId('editor-trim')).getByTestId('section-maximize'))
+    scrollTo(200)
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(screen.getByTestId('editor-scroll').scrollTop).toBe(500)
   })
 
   it('heads the full cue editor with the rekordbox artwork when the file carries none, as the list row does', async () => {
@@ -10898,6 +10931,22 @@ describe('Editor maximized section motion', () => {
     expect(document.activeElement).toBe(document.querySelector('[data-maximize-for="trim"]'))
   })
 
+  it('keeps the place the DJ maximized from when they change their mind mid-way', () => {
+    renderEditor({ id: 'a' })
+    const scroller = screen.getByTestId('editor-scroll')
+    scroller.scrollTop = 900
+    fireEvent.scroll(scroller)
+    const overlay = maximizeTrim()
+    scroller.scrollTop = 300
+    fireEvent.scroll(scroller)
+    fireEvent.click(within(overlay).getByTestId('section-maximize'))
+    fireEvent.click(within(overlay).getByTestId('section-maximize'))
+    fireEvent.click(within(overlay).getByTestId('section-maximize'))
+    act(() => animations.at(-1)?.anim.onfinish?.())
+    expect(screen.queryByTestId('section-maximized-overlay')).toBeNull()
+    expect(scroller.scrollTop).toBe(900)
+  })
+
   it('turns back from wherever it is when the DJ changes their mind mid-way', () => {
     renderEditor({ id: 'a' })
     const overlay = maximizeTrim()
@@ -11094,6 +11143,18 @@ describe('Editor section groups', () => {
     it('leaves the editor where the DJ was reading, halfway down the section', () => {
       place(new DOMRect(0, 100, 400, 40), new DOMRect(0, -100, 400, 700))
       expect(maximizeAndBack(900).scrollTop).toBe(900)
+    })
+
+    it('leaves alone a scroll the DJ makes before the place is set again on the next frame', () => {
+      const frames: FrameRequestCallback[] = []
+      place(new DOMRect(0, 100, 400, 40), new DOMRect(0, -100, 400, 700))
+      vi.spyOn(window, 'requestAnimationFrame').mockImplementation((run) => frames.push(run))
+      const scroller = maximizeAndBack(900)
+      scroller.scrollTop = 950
+      act(() => {
+        for (const run of frames) run(0)
+      })
+      expect(scroller.scrollTop).toBe(950)
     })
 
     it('goes to the section when its button would hold the focus out of view', () => {
