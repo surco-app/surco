@@ -605,3 +605,19 @@ describe('keptPart', () => {
     expect(keptPart({}, 10)).toBeUndefined()
   })
 })
+
+// The help gives each limit with the decimal the figure shows, so a figure that reads as the
+// limit has to be judged as the limit: 7.96 prints «8.0 dB», which the help calls good.
+describe('grades follow the figure on screen', () => {
+  it('judges a figure that prints as its limit like the limit', () => {
+    expect(gradeCrest(7.96)).toBe('good')
+    expect(gradeCrest(7.94)).toBe('bad')
+    expect(gradeTruePeak(0.04)).toBe('warn')
+    expect(gradeTruePeak(-0.96)).toBe('good')
+    expect(gradeLufs(-16.04)).toBe('good')
+    expect(gradeLufs(-7.96)).toBe('good')
+    expect(gradeLra(5.96)).toBe('good')
+    expect(gradeBalance(0.96)).toBe('warn')
+    expect(gradeNoiseFloor(-44.96)).toBe('good')
+  })
+})

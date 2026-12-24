@@ -157,14 +157,16 @@ export const WIDEST_DB = 88.8
 // so the verdict is readable without understanding the number. Tuned for a
 // DJ/streaming library rather than mastering, and deliberately lenient in the
 // middle band. -Infinity (silence) falls out correctly: no peak is good, no
-// loudness is bad.
+// loudness is bad. Every one but the DC offset judges the tenth on screen, so a figure
+// that reads as its limit is judged as the limit the help gives.
 export type Grade = 'good' | 'warn' | 'bad'
 
 // A true peak over 0 dBFS clips once the file is re-encoded to a lossy codec or
 // played through a DAC; the last dB of headroom is where inter-sample peaks bite.
 export function gradeTruePeak(dbtp: number): Grade {
-  if (dbtp > 0) return 'bad'
-  if (dbtp > -1) return 'warn'
+  const shown = roundDb(dbtp)
+  if (shown > 0) return 'bad'
+  if (shown > -1) return 'warn'
   return 'good'
 }
 
@@ -172,24 +174,27 @@ export function gradeTruePeak(dbtp: number): Grade {
 // edges are a touch quiet/hot, and the extremes mean a broken-quiet rip or a
 // brick-walled master.
 export function gradeLufs(lufs: number): Grade {
-  if (lufs < -20 || lufs > -6) return 'bad'
-  if (lufs < -16 || lufs > -8) return 'warn'
+  const shown = roundDb(lufs)
+  if (shown < -20 || shown > -6) return 'bad'
+  if (shown < -16 || shown > -8) return 'warn'
   return 'good'
 }
 
 // Loudness range is the soft-to-loud spread; a near-zero range is the
 // loudness-war signature of heavy compression.
 export function gradeLra(lra: number): Grade {
-  if (lra < 3) return 'bad'
-  if (lra < 6) return 'warn'
+  const shown = roundDb(lra)
+  if (shown < 3) return 'bad'
+  if (shown < 6) return 'warn'
   return 'good'
 }
 
 // Left/right level difference in dB: a tightly matched pair is fine, a few dB is
 // a noticeable lean, more is a clear imbalance (often a misaligned cartridge).
 export function gradeBalance(diffDb: number): Grade {
-  if (diffDb >= 3) return 'bad'
-  if (diffDb >= 1) return 'warn'
+  const shown = roundDb(diffDb)
+  if (shown >= 3) return 'bad'
+  if (shown >= 1) return 'warn'
   return 'good'
 }
 
@@ -206,15 +211,17 @@ export function gradeDcOffset(offset: number): Grade {
 // toward the RMS. There is no middle band: 62 % of 10,853 measured tracks sit under 12 dB,
 // and a warning that fires on more than half a library warns of nothing.
 export function gradeCrest(crestDb: number): Grade {
-  return crestDb < 8 ? 'bad' : 'good'
+  const shown = roundDb(crestDb)
+  return shown < 8 ? 'bad' : 'good'
 }
 
 // Noise floor in dB, lower (more negative) is cleaner. Graded leniently — a
 // continuously loud track has little quiet to measure, so only a clearly audible
 // floor is flagged.
 export function gradeNoiseFloor(floorDb: number): Grade {
-  if (floorDb > -30) return 'bad'
-  if (floorDb > -45) return 'warn'
+  const shown = roundDb(floorDb)
+  if (shown > -30) return 'bad'
+  if (shown > -45) return 'warn'
   return 'good'
 }
 
