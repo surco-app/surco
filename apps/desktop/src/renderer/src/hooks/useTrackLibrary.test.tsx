@@ -7,11 +7,14 @@ import type { Api } from '../../../preload/api'
 import { emptyMetadata } from '../../../shared/metadata'
 import type { LegacyOrigin } from '../../../shared/sessionLegacy'
 import { isFrom } from '../../../shared/trackOrigin'
-import type { SessionEdit } from '../../../shared/types'
+import type { NormalizeConfig, SessionEdit } from '../../../shared/types'
+import { clearedTrackPatch } from '../lib/autoMatch'
 import { createPriorityLimit } from '../lib/concurrency'
 import { coverSourceOf } from '../lib/coverSource'
 import { isStale, trackSignature } from '../lib/dirty'
 import { discardPlaylistEdits, playlistsEdit } from '../lib/rekordboxPlaylists'
+import { hasStagedEdits } from '../lib/sessionEdits'
+import type { TrackItem } from '../types'
 import { useTrackLibrary } from './useTrackLibrary'
 
 // The real queue, kept in reach: what a cancel leaves in it shows nowhere in the hook.
@@ -3291,5 +3294,211 @@ describe('useTrackLibrary while the cache is still being asked', () => {
 
     await waitFor(() => expect(result.current.tracks[0].meta.title).toBe('read /m/0.wav'))
     expect(result.current.importProgress).toBeNull()
+  })
+})
+
+// The row takes edits while its file is read, for as long as a network disk needs. The tags
+// typed meanwhile already stood over the read; the rest of what the DJ did was lost to it.
+describe('useTrackLibrary edits made while the file is read', () => {
+  const path = '/m/a.wav'
+  const fileArt = { thumbUrl: 'surco://cover/file.jpg', width: 600, height: 600 }
+  const picked = { coverUrl: 'blob:picked', coverPath: '/art/picked.jpg', coverRemoved: false }
+
+  function setupRead(from: 'cache' | 'file' | 'unreadable') {
+    let land: () => void = () => {}
+    const read = {
+      tags: { ...emptyMetadata(), title: 'Tagged', album: 'File album', genre: 'House' },
+      duration: 180,
+      cover: fileArt,
+      foreignTags: [{ name: 'SERATO', value: 'x' }],
+      partial: false,
+    }
+    setApi({
+      readMetaCached: vi.fn<Api['readMetaCached']>(() =>
+        from === 'cache'
+          ? new Promise((resolve) => (land = () => resolve({ [path]: read })))
+          : Promise.resolve({}),
+      ),
+      readMeta: vi.fn<Api['readMeta']>(
+        () =>
+          new Promise((resolve, reject) => {
+            land = () => (from === 'unreadable' ? reject(new Error('unreadable')) : resolve(read))
+          }),
+      ),
+    })
+    const { result } = renderHook(() =>
+      useTrackLibrary({
+        setSelection: vi.fn(),
+        onForget: vi.fn(),
+        onRemove: vi.fn(),
+        onClear: vi.fn(),
+        onMetaLoaded: vi.fn(),
+        onDuplicatesSkipped: vi.fn(),
+        onNoAudioFound: vi.fn(),
+        onMetaReadFailed: vi.fn(),
+      }),
+    )
+    const editThenLand = async (
+      edit: (row: TrackItem) => Partial<TrackItem>,
+      saved?: SessionEdit,
+    ): Promise<TrackItem> => {
+      await act(async () => {
+        void result.current.addPaths([path], saved && { [path]: saved })
+        await new Promise((r) => setTimeout(r, 0))
+      })
+      const row = result.current.tracks[0]
+      expect(row.loadingMeta).toBe(true)
+      act(() => result.current.updateTrack(row.id, edit(row)))
+      await act(async () => {
+        land()
+        await new Promise((r) => setTimeout(r, 0))
+      })
+      expect(result.current.tracks[0].loadingMeta).toBe(false)
+      return result.current.tracks[0]
+    }
+    return { result, editThenLand }
+  }
+
+  it.each(['cache', 'file'] as const)('keeps a cover picked meanwhile (%s)', async (from) => {
+    const { editThenLand } = setupRead(from)
+    const row = await editThenLand(() => ({ ...picked, coverPicked: true }))
+
+    expect(row).toMatchObject({ ...picked, coverPicked: true, embeddedCover: fileArt.thumbUrl })
+    expect(hasStagedEdits(row)).toBe(true)
+  })
+
+  it.each(['cache', 'file'] as const)('keeps the cover removed meanwhile (%s)', async (from) => {
+    const { editThenLand } = setupRead(from)
+    const row = await editThenLand(() => ({
+      coverUrl: undefined,
+      coverPath: undefined,
+      coverRemoved: true,
+    }))
+
+    expect(row.coverRemoved).toBe(true)
+    expect(row.coverUrl).toBeUndefined()
+  })
+
+  it('takes the cover of the file when the DJ touched something else', async () => {
+    const { editThenLand } = setupRead('file')
+    const row = await editThenLand(() => ({ outputName: 'Mine' }))
+
+    expect(row).toMatchObject({ coverUrl: fileArt.thumbUrl, outputName: 'Mine' })
+  })
+
+  it('keeps a picked cover when the file is read again after changing outside Surco', async () => {
+    const { result, editThenLand } = setupRead('file')
+    const row = await editThenLand(() => ({ ...picked, coverPicked: true }))
+    window.api.readMeta = vi.fn<Api['readMeta']>().mockResolvedValue({
+      tags: { ...emptyMetadata(), title: 'New' },
+      duration: 180,
+      cover: { ...fileArt, thumbUrl: 'surco://cover/new.jpg' },
+      foreignTags: [],
+    })
+    await act(async () => {
+      await result.current.refreshChangedTrack(row.id)
+    })
+
+    expect(result.current.tracks[0]).toMatchObject({
+      ...picked,
+      embeddedCover: 'surco://cover/new.jpg',
+    })
+  })
+
+  // Once an export wrote the pick into the file, the file's art is the pick.
+  it('follows the art of a file that already carries the picked cover', async () => {
+    const { result, editThenLand } = setupRead('file')
+    const row = await editThenLand(() => ({}))
+    act(() => result.current.updateTrack(row.id, { coverPicked: true }))
+    window.api.readMeta = vi.fn<Api['readMeta']>().mockResolvedValue({
+      tags: emptyMetadata(),
+      duration: 180,
+      cover: { ...fileArt, thumbUrl: 'surco://cover/new.jpg' },
+      foreignTags: [],
+    })
+    await act(async () => {
+      await result.current.refreshChangedTrack(row.id)
+    })
+
+    expect(result.current.tracks[0].coverUrl).toBe('surco://cover/new.jpg')
+  })
+
+  it('leaves empty a track cleared meanwhile, the tags only the file has included', async () => {
+    const { editThenLand } = setupRead('file')
+    const row = await editThenLand(clearedTrackPatch)
+
+    expect(row.meta).toMatchObject({ title: '', album: '', genre: '' })
+    expect(row).toMatchObject({ metaCleared: true, foreignRemoved: ['SERATO'] })
+    expect(row.coverUrl).toBeUndefined()
+  })
+
+  it.each(['cache', 'file'] as const)(
+    'keeps what was done meanwhile over the edits saved last session (%s)',
+    async (from) => {
+      const dial = (targetLufs: number): NormalizeConfig => ({
+        mode: 'loudness',
+        targetLufs,
+        truePeakDb: -1,
+        peakDb: -1,
+      })
+      const { editThenLand } = setupRead(from)
+      const row = await editThenLand(
+        () => ({
+          ...picked,
+          coverPicked: true,
+          normalize: dial(-9),
+          trim: { startSec: 2 },
+          outputName: 'Now',
+          playlists: { rekordbox: { targets: [{ id: 'now', name: 'Now' }], base: [] } },
+        }),
+        {
+          meta: { ...emptyMetadata(), title: 'Saved' },
+          coverUrl: 'https://art/saved.jpg',
+          normalize: dial(-14),
+          declick: { mode: 'strong', noise: 'off' },
+          trim: { startSec: 1 },
+          outputName: 'Before',
+          playlists: { rekordbox: { targets: [{ id: 'old', name: 'Old' }], base: [] } },
+        },
+      )
+
+      expect(row).toMatchObject({
+        ...picked,
+        meta: { title: 'Saved' },
+        normalize: dial(-9),
+        declick: { mode: 'strong', noise: 'off' },
+        trim: { startSec: 2 },
+        outputName: 'Now',
+        playlists: { rekordbox: { targets: [{ id: 'now' }] } },
+      })
+    },
+  )
+
+  // Another version's playlists are staged by Surco, not by the DJ, whose saved pick stands.
+  it('restores the saved playlists over the ones Surco lent meanwhile', async () => {
+    const { editThenLand } = setupRead('file')
+    const row = await editThenLand(
+      () => ({
+        copyPlaylistsFilled: ['rekordbox'],
+        playlists: { rekordbox: { targets: [{ id: 'lent', name: 'Lent' }], base: [] } },
+      }),
+      {
+        meta: emptyMetadata(),
+        playlists: { rekordbox: { targets: [{ id: 'old', name: 'Old' }], base: [] } },
+      },
+    )
+
+    expect(row.playlists?.rekordbox?.targets).toEqual([{ id: 'old', name: 'Old' }])
+  })
+
+  it('keeps what was done meanwhile over the saved edits when the file cannot be read', async () => {
+    const { editThenLand } = setupRead('unreadable')
+    const row = await editThenLand(() => ({ ...picked, coverPicked: true, outputName: 'Now' }), {
+      meta: emptyMetadata(),
+      coverUrl: 'https://art/saved.jpg',
+      outputName: 'Before',
+    })
+
+    expect(row).toMatchObject({ ...picked, outputName: 'Now', metaReadFailed: true })
   })
 })

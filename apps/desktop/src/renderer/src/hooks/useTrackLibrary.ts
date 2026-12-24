@@ -25,7 +25,13 @@ import { REVIEW_WRITE_FIELDS } from '../lib/incompleteReview'
 import { diskMeta } from '../lib/listReviewEntries'
 import { newTrackPaths } from '../lib/newTracks'
 import { trackIdOfKey } from '../lib/playlistView'
-import { mergeReadMeta } from '../lib/readMerge'
+import {
+  clearedUnread,
+  mergeReadMeta,
+  originUnder,
+  ownCover,
+  restoredUnder,
+} from '../lib/readMerge'
 import { withReviewedFields } from '../lib/reviewedFields'
 import { searchFromTags } from '../lib/search'
 import { deselect, type Selection } from '../lib/selection'
@@ -781,12 +787,15 @@ export function useTrackLibrary({
       }
       const { dials, duration } = takeRestored(path, undefined, saved, base.fileName)
       if (dials) Object.assign(patch, { inputBaked: dials, duration })
-      if (saved) Object.assign(patch, restoredPatch(saved))
+      const restored = saved ? restoredPatch(saved) : {}
       enqueueMetaPatch(base.id, (t) => ({
         ...t,
         ...patch,
-        ...(savedOrigin && mergedOrigin(t, savedOrigin)),
+        ...restoredUnder(base, t, restored),
+        ...ownCover(t),
+        ...(savedOrigin && originUnder(base, t, savedOrigin)),
         meta: saved ? mergeReadMeta(base.meta, t.meta, saved.meta) : t.meta,
+        ...clearedUnread(t),
       }))
       return false
     }
@@ -866,7 +875,7 @@ export function useTrackLibrary({
     if (notInFile.length > 0 && patch.diskSignature)
       patch.notInFile = { signature: patch.diskSignature, fields: notInFile }
     if (readMeta !== ownMeta && patch.diskSignature) patch.fillSignature = patch.diskSignature
-    if (saved) Object.assign(patch, restoredPatch(saved))
+    const restored = saved ? restoredPatch(saved) : {}
     // The row paints from embeddedCover, so a cover restored from the session has to
     // land there too — otherwise reopening showed the placeholder in the crate while the
     // editor showed the art, for every track whose cover came from the library rather
@@ -884,6 +893,7 @@ export function useTrackLibrary({
     loadedPending.current.push({
       ...base,
       ...patch,
+      ...restored,
       ...(savedOrigin && mergedOrigin(base, savedOrigin)),
       meta: finalMeta,
     })
@@ -893,7 +903,9 @@ export function useTrackLibrary({
       ...t,
       ...replacedAudioPatch(t, duration, durationWithTags),
       ...patch,
-      ...(savedOrigin && mergedOrigin(t, savedOrigin)),
+      ...restoredUnder(base, t, restored),
+      ...ownCover(t),
+      ...(savedOrigin && originUnder(base, t, savedOrigin)),
       // A read that succeeded clears the mark a failed one left; a degraded read sets
       // it, so the row says so instead of looking like a file with no tags.
       ...(failed ? { metaReadFailed: true } : t.metaReadFailed ? { metaReadFailed: false } : {}),
@@ -904,6 +916,7 @@ export function useTrackLibrary({
           : {}),
       ...(t.queryTyped && { query: t.query, queryTyped: true }),
       meta: mergeReadMeta(base.meta, t.meta, finalMeta),
+      ...clearedUnread(t, foreignTags),
     }))
     // Reported like a thrown failure so the batch's aggregate notice counts it: the
     // read degraded, whether or not it raised on the way.
