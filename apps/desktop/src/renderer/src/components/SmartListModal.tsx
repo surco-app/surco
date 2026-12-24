@@ -159,9 +159,14 @@ export function SmartListModal({
     return withOp({ ...rule, field }, ops.includes(rule.op) ? rule.op : ops[0])
   }
 
+  // The name check reads every program's tree: a second Enter while it runs would save the
+  // list twice.
+  const saving = useRef(false)
   async function save(): Promise<void> {
-    if (!valid) return
+    if (!valid || saving.current) return
+    saving.current = true
     if (await nameTaken(typed).catch(() => false)) {
+      saving.current = false
       setTaken(typed)
       return
     }

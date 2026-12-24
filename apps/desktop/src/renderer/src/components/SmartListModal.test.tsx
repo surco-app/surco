@@ -156,6 +156,34 @@ describe('SmartListModal', () => {
     expect(onClose).not.toHaveBeenCalled()
   })
 
+  // The save waits for main to say the name is free, which reads every program's tree: a second
+  // press meanwhile would save a second list of the same name, and a second playlist of it.
+  it('saves the list once when Save is pressed again before the name check answers', async () => {
+    const answers: ((taken: boolean) => void)[] = []
+    const nameTaken = vi.fn(() => new Promise<boolean>((answer) => answers.push(answer)))
+    const { onSave, onClose } = renderModal({ initial: LIST, nameTaken })
+    fireEvent.click(screen.getByTestId('smart-save'))
+    fireEvent.click(screen.getByTestId('smart-save'))
+    await act(async () => {
+      for (const answer of answers) answer(false)
+    })
+    expect(onSave).toHaveBeenCalledTimes(1)
+    expect(onClose).toHaveBeenCalledTimes(1)
+  })
+
+  it('saves on a second try once the name found taken is changed', async () => {
+    const nameTaken = vi.fn(async (name: string) => name === 'Warm')
+    const { onSave } = renderModal({ initial: LIST, nameTaken })
+    type('smart-name', 'Warm')
+    fireEvent.click(screen.getByTestId('smart-save'))
+    await waitFor(() =>
+      expect(screen.getByTestId('smart-name')).toHaveAttribute('aria-invalid', 'true'),
+    )
+    type('smart-name', 'Warm up')
+    fireEvent.click(screen.getByTestId('smart-save'))
+    await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1))
+  })
+
   it('marks a number that is not one, and a range that ends below its start, and does not save', () => {
     renderModal({ initial: LIST })
     pick('smart-rule-0-field', 'bpm')
