@@ -41,44 +41,47 @@ const COLOUR_ENTRIES_BEFORE = 4
 const COLOUR_ENTRIES_AFTER = 2
 const TOP_COLOUR = 7
 const SILENT_COLOUR = 7
-// PWV7, PWV6 and the band bytes of PWV4 hear the same three bands: the break's chord at 220 Hz
-// shows in rekordbox's lows as well as its mids, so the two bands overlap.
+// PWV7 and PWV6 hear the same three bands: the break's chord at 220 Hz shows in rekordbox's lows
+// as well as its mids, so the two bands overlap.
 const BAND_LOW_HZ = 300
 const BAND_MID_FROM_HZ = 250
-const BAND_MID_TO_HZ = 2500
-const BAND_HIGH_HZ = 5000
-// PWV7 is each band's peak with an instant attack and an exponential release, linear in the
-// amplitude: the lows hang on for 170 ms after a kick, the mids 70 ms, the hat's highs 20 ms.
-const BAND_RELEASE_MS = [170, 70, 20]
-const BAND_GAIN = [129, 282, 89.7]
-// The M4A's mids reach 127 and no fixture goes past it.
+const BAND_MID_TO_HZ = 1200
+const BAND_HIGH_FROM_HZ = 2800
+const BAND_HIGH_TO_HZ = 9600
+// PWV7 is each band's peak with an instant attack and an exponential release, 127 at full scale
+// whatever the track's level, times the band's own gain, which PWVC keeps.
+const BAND_RELEASE_MS = [170, 78, 43]
 const TOP_BAND = 127
 // PWV6 averages each band over its column after smoothing it (one pole, 60, 60 and 20 ms), which
 // is why rekordbox draws a kick's tail column taller than its attack.
 const PREVIEW_BAND_SMOOTHING_MS = [60, 60, 20]
-const PREVIEW_BAND_GAIN = [161.7, 431.4, 953]
 const COLOUR_PREVIEW_COLUMNS = 1200
+// Every PWV6 band has the same mean, and its tallest column, the three bands stacked, is 127.
+const PREVIEW_STACK = 127
+// A band's gain takes its peak to the top, or stops where its preview's mean would pass these
+// (fitted): a steady band is held lower than one of short peaks. 2420 real analyses keep PWVC
+// within these limits.
+const PREVIEW_BAND_CEILING = [6.04e-3, 5.2e-3, 2.89e-3]
+const BAND_GAIN_LIMITS = [
+  [0.8, 3],
+  [0.8, 3],
+  [0.8, 5],
+]
 // PWV4's six bytes per column: the column's peak, 255 minus its low band's peak (0 when the
 // column draws nothing), the low band's peak, the peak below 120 Hz, and the mids' and highs' RMS.
 const PWV4_PEAK_GAIN = 123.1
 const PWV4_LOW_GAIN = 133.1
 const PWV4_LOW_COMPLEMENT_GAIN = 128.2
+const PWV4_MID_TO_HZ = 2500
+const PWV4_HIGH_HZ = 5000
 const PWV4_SUB_HZ = 120
 const PWV4_SUB_GAIN = 152
 const PWV4_MID_GAIN = 255.5
 const PWV4_HIGH_GAIN = 623.7
 const TOP_BYTE = 255
-// PWVC is not derivable (docs/anlz-secciones.md): a ruling, scale over the 99th percentile of each
-// PWV7 band, kept within the limits 2420 real analyses show, and the top limit for a silent band.
-const PWVC_SCALE = [10100, 10764, 9350]
-const PWVC_LIMITS = [
-  [80, 300],
-  [80, 300],
-  [80, 500],
-]
 
 // These biquads are only stable below Nyquist: at 8 kHz the 5 kHz high band ran away and pinned
-// every entry at the top. Holding an edge at 0.45 × the rate changes nothing from 11.1 kHz up.
+// every entry at the top. Holding an edge at 0.45 × the rate changes nothing from 21.4 kHz up.
 const MAX_CUTOFF_SHARE = 0.45
 
 class Biquad {
@@ -249,15 +252,41 @@ const threeBands = (
   midFrom: number,
   midTo: number,
   high: number,
+  highTo?: number,
 ) => [
   [new Biquad('low', low, sampleRate)],
   [new Biquad('high', midFrom, sampleRate), new Biquad('low', midTo, sampleRate)],
-  [new Biquad('high', high, sampleRate)],
+  [
+    new Biquad('high', high, sampleRate),
+    ...(highTo ? [new Biquad('low', highTo, sampleRate)] : []),
+  ],
 ]
 
-function percentile99(values: number[]): number {
-  const sorted = [...values].sort((a, b) => a - b)
-  return sorted[Math.ceil(0.99 * sorted.length) - 1]
+// 127 at full scale. The highs go by their energy and bend before the top.
+const bandHeight = (k: number, level: number): number =>
+  k === 2 ? TOP_BAND * Math.tanh(2 * level * level) : Math.min(TOP_BAND, TOP_BAND * level)
+
+// The gain of each band of PWV7, which PWVC keeps, and of PWV6, off the preview's columns and the
+// tallest each band gets.
+function bandGains(preview: Float64Array[], tallest: number[]) {
+  const means = preview.map((band) => band.reduce((sum, v) => sum + v, 0) / band.length)
+  let stack = 0
+  for (let c = 0; c < COLOUR_PREVIEW_COLUMNS; c++)
+    stack = Math.max(
+      stack,
+      preview.reduce((sum, band, k) => (means[k] > 0 ? sum + band[c] / means[k] : sum), 0),
+    )
+  return means.map((mean, k) => {
+    const [bottom, top] = BAND_GAIN_LIMITS[k]
+    if (mean === 0) return { detail: top, preview: 0 }
+    const even = PREVIEW_STACK / stack / mean
+    const ceiling = PREVIEW_BAND_CEILING[k] * even
+    const held = Math.min(top, Math.max(bottom, ceiling))
+    return {
+      detail: Math.min(held, TOP_BAND / tallest[k]),
+      preview: (even * held) / ceiling,
+    }
+  })
 }
 
 export function colourWaves(
@@ -288,7 +317,19 @@ export function colourWaves(
     COLOUR_HIGH_HZ,
     COLOUR_HIGH_HZ,
   )
-  const bands = threeBands(sampleRate, BAND_LOW_HZ, BAND_MID_FROM_HZ, BAND_MID_TO_HZ, BAND_HIGH_HZ)
+  const bands = threeBands(
+    sampleRate,
+    BAND_LOW_HZ,
+    BAND_MID_FROM_HZ,
+    BAND_MID_TO_HZ,
+    BAND_HIGH_FROM_HZ,
+    BAND_HIGH_TO_HZ,
+  )
+  const columnMidBand = [
+    new Biquad('high', BAND_MID_FROM_HZ, sampleRate),
+    new Biquad('low', PWV4_MID_TO_HZ, sampleRate),
+  ]
+  const columnHighBand = new Biquad('high', PWV4_HIGH_HZ, sampleRate)
   const sub = new Biquad('low', PWV4_SUB_HZ, sampleRate)
   const release = BAND_RELEASE_MS.map((ms) => Math.exp(-1000 / (ms * sampleRate)))
   const smoothing = PREVIEW_BAND_SMOOTHING_MS.map((ms) => 1 - Math.exp(-1000 / (ms * sampleRate)))
@@ -328,10 +369,22 @@ export function colourWaves(
     if (low > columnLow[column]) columnLow[column] = low
     const s = Math.abs(sub.step(x))
     if (s > columnSub[column]) columnSub[column] = s
-    columnMid[column] += band[1] * band[1]
-    columnHigh[column] += band[2] * band[2]
+    columnMid[column] += filtered(columnMidBand, x) ** 2
+    columnHigh[column] += columnHighBand.step(x) ** 2
     columnLength[column]++
   }
+
+  for (let c = 0; c < columns; c++)
+    if (columnLength[c] > 0) for (const s of columnSmooth) s[c] /= columnLength[c]
+  const gains = bandGains(
+    columnSmooth,
+    level.map((band, k) =>
+      bandHeight(
+        k,
+        band.reduce((a, b) => Math.max(a, b), 0),
+      ),
+    ),
+  )
 
   const pwv5 = Buffer.alloc(entries * 2)
   const pwv7 = Buffer.alloc(entries * 3)
@@ -350,7 +403,7 @@ export function colourWaves(
         : [SILENT_COLOUR, SILENT_COLOUR, SILENT_COLOUR]
     pwv5.writeUInt16BE(cueWaveWord(r, g, b, detailHeight(peak[e], top)), e * 2)
     for (let k = 0; k < 3; k++)
-      pwv7[e * 3 + k] = Math.min(TOP_BAND, Math.floor(BAND_GAIN[k] * level[k][e]))
+      pwv7[e * 3 + k] = Math.min(TOP_BAND, Math.floor(gains[k].detail * bandHeight(k, level[k][e])))
   }
 
   const pwv6 = Buffer.alloc(columns * 3)
@@ -358,8 +411,7 @@ export function colourWaves(
   const byte = (gain: number, v: number) => Math.min(TOP_BYTE, Math.floor(gain * v))
   for (let c = 0; c < columns; c++) {
     const length = columnLength[c]
-    for (let k = 0; k < 3; k++)
-      pwv6[c * 3 + k] = length === 0 ? 0 : byte(PREVIEW_BAND_GAIN[k], columnSmooth[k][c] / length)
+    for (let k = 0; k < 3; k++) pwv6[c * 3 + k] = byte(gains[k].preview, columnSmooth[k][c])
     const drawn = byte(PWV4_PEAK_GAIN, columnPeak[c])
     pwv4[c * 6] = drawn
     pwv4[c * 6 + 1] =
@@ -374,14 +426,7 @@ export function colourWaves(
   pwvc.write('PWVC', 0, 'latin1')
   pwvc.writeUInt32BE(14, 4)
   pwvc.writeUInt32BE(pwvc.length, 8)
-  for (let k = 0; k < 3; k++) {
-    const p99 = percentile99(Array.from({ length: entries }, (_, e) => pwv7[e * 3 + k]))
-    const [bottom, top] = PWVC_LIMITS[k]
-    pwvc.writeUInt16BE(
-      p99 > 0 ? Math.min(top, Math.max(bottom, Math.round(PWVC_SCALE[k] / p99))) : top,
-      14 + k * 2,
-    )
-  }
+  for (let k = 0; k < 3; k++) pwvc.writeUInt16BE(Math.round(100 * gains[k].detail), 14 + k * 2)
 
   return {
     pwv4: section('PWV4', [6, columns, 0], pwv4),

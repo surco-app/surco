@@ -291,17 +291,19 @@ Cabecera de 24 bytes.
 
 Tres bytes por entrada, uno por banda. Medido con la pista, en la intro (solo bombo, 45 a 185 Hz) la media es 30 / 13 / 0; en la pausa (solo el acorde, 220 a 330 Hz) 32 / 66 / 0; en las partes completas, con el charles, la tercera sube a 0,8. Así que el orden es graves, medios, agudos. El máximo en los fixtures es 127 (los medios del M4A); en WAV 106, 122 y 27.
 
-**Aproximación que escribe Surco, que no es la regla conocida de rekordbox.** Cada banda es un pico con ataque instantáneo y caída exponencial, lineal en amplitud. Tras el bombo, los graves de rekordbox caen alrededor de un 8 % por entrada aunque el audio ya sea silencio, y las tres bandas se solapan: el acorde de 220 Hz de la pausa sale en graves (unos 31) y en medios (unos 65).
+**Lo que escribe Surco.** Cada banda es un pico con ataque instantáneo y caída exponencial. Tras el bombo, los graves de rekordbox caen alrededor de un 8 % por entrada aunque el audio ya sea silencio, y las bandas se solapan: el acorde de 220 Hz de la pausa sale en graves (unos 31) y en medios (unos 65).
 
-| Banda | Filtro (2.º orden) | Caída | Ganancia | Correlación con WAV |
+| Banda | Filtro (2.º orden) | Caída | Altura antes de la ganancia | Correlación con WAV |
 |---|---|---|---|---|
-| graves | pasabajos a 300 Hz | 170 ms | 129 | 0,9935 |
-| medios | 250 a 2500 Hz | 70 ms | 282 | 0,9962 |
-| agudos | pasaaltos a 5000 Hz | 20 ms | 89,7 | 0,963 |
+| graves | pasabajos a 300 Hz | 170 ms | `127 × envolvente` | 0,994 |
+| medios | 250 a 1200 Hz | 78 ms | `127 × envolvente` | 0,994 |
+| agudos | 2800 a 9600 Hz | 43 ms | `127 × tanh(2 × envolvente²)` | 0,988 |
 
-Valor `min(127, floor(ganancia × envolvente))`, con la envolvente máxima dentro de la entrada. Silencio es 0, 0, 0. Las ganancias salen del WAV y se contrastan sin tocarlas con MP3 y M4A, tras el desfase entero del códec (8 y 3 o 4 entradas): MP3 0,984, 0,989 y 0,943; M4A 0,962, 0,971 y 0,872 (el AAC apaga los agudos). La altura media de rekordbox entre la de Surco da 1,012, 1,023 y 1,013 en MP3 y 1,002, 1,023 y 0,990 en M4A, así que la escala es la misma. Lo mismo para la altura de PWV5: 0,966 y 0,902, y 0,999 en los dos. Ese contraste solo fija las ganancias. Los bordes de banda, las caídas y suavizados (de PWV7 y PWV6) y la ventana de color de PWV5 no los limita ninguna segunda pista, porque MP3 y M4A son el mismo audio y salen de esta sola pista sintética. La banda de agudos (pasaaltos a 5000 Hz) y la azul de PWV5 (pasaaltos a 2000 Hz) no tienen borde superior, así que en ficheros de 88,2 y 96 kHz siguen hasta Nyquist y suman lo que haya por encima de 22 kHz. Por debajo de 11,1 kHz, en cambio, cada borde se limita a 0,45 × la frecuencia de muestreo, porque estos filtros dejan de ser estables al acercarse a Nyquist (a 8 kHz el pasaaltos de 5000 Hz se disparaba y dejaba los agudos fijos en 127).
+El valor es `min(127, floor(ganancia × altura))`, con la envolvente máxima dentro de la entrada y la ganancia de la banda, que es la que guarda PWVC en centésimas (ver PWVC). La altura sin la ganancia no depende del pico de la pista. Está comprobado en 52 pistas reales, donde el PWV7 de rekordbox entre su PWVC da la altura media de esa fórmula a menos del 5 % en graves y medios, también a −5,4 dB. Los agudos van con la energía y se doblan al acercarse al tope, y son la banda menos exacta (altura media de Surco 0,92 veces la de rekordbox, mediana).
 
-Umbrales del test: 0,99, 0,99 y 0,95 con el WAV; con pérdida 0,98, 0,98 y 0,93 (MP3) y 0,95, 0,96 y 0,86 (M4A), y la altura de PWV5 0,95 y 0,89; altura media a menos del 5 %. A 48 y 96 kHz la misma señal da el mismo dibujo (correlación de más de 0,997 y altura media a menos del 3,5 %), porque filtros, caídas y ventanas van en hercios y segundos. La prueba de frecuencias usa un tono de 7 kHz en lugar del charles, que es ruido generado muestra a muestra y por eso es otro sonido a cada frecuencia (con el ruido, los agudos a 96 kHz salen un 9 % más altos, por la energía entre 22 y 48 kHz).
+Los filtros y las caídas se ajustaron con 23 pistas reales y la sintética, y se comprobaron en otras 29. Antes salían solo de la pista sintética, con los medios hasta 2500 Hz, los agudos desde 5000 Hz sin borde superior y ganancias fijas, y en esas 29 pistas los medios salían 1,93 veces más altos que en rekordbox. Contrastado con MP3 y M4A, tras el desfase entero del códec (8 y 3 o 4 entradas), la correlación es 0,983, 0,987 y 0,969 en MP3 y 0,962, 0,974 y 0,895 en M4A (el AAC apaga los agudos), y la altura media queda a menos del 5 %. La de PWV5 es 0,966 y 0,902. La azul de PWV5 (pasaaltos a 2000 Hz) no tiene borde superior, así que en ficheros de 88,2 y 96 kHz sigue hasta Nyquist. Por debajo de unos 21 kHz de muestreo cada borde se limita a 0,45 × la frecuencia, porque estos filtros dejan de ser estables al acercarse a Nyquist (a 8 kHz el pasaaltos de 5000 Hz de PWV4 se disparaba).
+
+Umbrales del test: 0,99, 0,99 y 0,98 con el WAV; con pérdida 0,98, 0,98 y 0,93 (MP3) y 0,95, 0,96 y 0,86 (M4A), y la altura de PWV5 0,95 y 0,89; altura media a menos del 5 %. A 48 y 96 kHz la misma señal da el mismo dibujo (correlación de más de 0,997 y altura media a menos del 3,5 %, salvo los agudos, que por ir con la energía llegan al 6,6 %), porque filtros, caídas y ventanas van en hercios y segundos. La prueba de frecuencias usa un tono de 7 kHz en lugar del charles, que es ruido generado muestra a muestra y por eso es otro sonido a cada frecuencia (con el ruido, los agudos a 96 kHz salen un 9 % más altos, por la energía entre 22 y 48 kHz).
 
 ## PWV6, vista previa en tres bandas (2EX)
 
@@ -316,7 +318,9 @@ Tres bytes por columna, en el mismo orden de bandas que PWV7 y a otra escala (m�
 
 No es una reducción de PWV7: la columna del bombo vale 19 en graves y la de su cola 26, aunque la cola tiene menos nivel. Un suavizado con subida lenta lo reproduce.
 
-**Aproximación que escribe Surco:** las tres bandas de PWV7, con `|x|` suavizado por un polo de 60, 60 y 20 ms, media de la columna, ganancias 161,7, 431,4 y 953, y `min(255, floor(...))`. Correlación con el WAV 0,933, 0,990 y 0,926; umbrales 0,92, 0,99 y 0,92.
+**derivable: la escala.** Las tres bandas tienen la misma media en cada pista, y la columna más alta, sumadas las tres, vale 126 o 127. Las dos cosas se cumplen a la vez en 1928 de los 1971 análisis reales en los que ninguna ganancia toca un límite de PWVC. Cuando la ganancia de una banda choca con un límite de PWVC, su media se aparta en esa proporción: con los graves a 80 queda por encima, y los agudos del WAV, a 500, se quedan en 1,0 frente a 17,2.
+
+**Lo que escribe Surco:** las tres bandas de PWV7, con `|x|` suavizado por un polo de 60, 60 y 20 ms, media de la columna, y esa escala. Correlación con el WAV 0,929, 0,990 y 0,928; umbrales 0,92, 0,99 y 0,92.
 
 ## PWVC (2EX)
 
@@ -325,16 +329,19 @@ Cabecera de 14 bytes, cuerpo de 6.
 | Desplazamiento | Tamaño | Valor | Significado |
 |---|---|---|---|
 | 12 | u16 | 0 | |
-| 14 | u16 | WAV 101, MP3 104, M4A 103 | desconocido |
-| 16 | u16 | WAV 227, MP3 232, M4A 232 | desconocido |
-| 18 | u16 | 500 en los tres | desconocido |
+| 14 | u16 | WAV 101, MP3 104, M4A 103 | ganancia de los graves de PWV7 |
+| 16 | u16 | WAV 227, MP3 232, M4A 232 | ganancia de los medios |
+| 18 | u16 | 500 en los tres | ganancia de los agudos |
 
-No recuerdo que Deep Symmetry documente esta sección. Según los fixtures, el tercer valor no cambia entre códecs, y los dos primeros sí, y más en los códecs con pérdida, como una medida de nivel del audio; no dependen de la rejilla, que es la misma salvo el desfase. Que 227 coincida con el número de golpes del WAV es casualidad, porque MP3 y M4A tienen también 227 golpes y dicen 232. Probé el máximo de cada banda de PWV7 (106, 122, 27 en WAV), sumas de bandas (máximo de graves + medios 228, de las tres 229), los máximos de PWV6, PWV5 y PWV3, y el pico y el RMS del audio (pico 0,929, RMS 0,170, −15,4 dBFS). Ninguno da 101 y 227 a la vez en los tres ficheros; el máximo de graves de PWV7 menos 5 da 101, 104 y 103, pero es una sola pista y no explica el segundo valor.
+No recuerdo que Deep Symmetry documente esta sección.
 
-**no derivable del audio y la rejilla: se sabe el formato (cabecera de 14 con un u16 a cero, tres u16), que el tercero vale 500 en los tres códecs y que los dos primeros dependen del audio decodificado y no de la rejilla; no se sabe qué miden ni con qué escala.**
+**Son las ganancias por banda ya aplicadas a PWV7, en centésimas** (graves, medios, agudos). Dividir el PWV7 de rekordbox entre su PWVC deja los graves en la misma escala en todas las pistas (dispersión del 1,2 %, frente al 27 % sin dividir). Los tres van acotados a [80, 300], [80, 300] y [80, 500].
 
-Medición posterior de quien dirige el plan, en solo lectura sobre 2420 análisis reales de rekordbox. Los tres u16 están acotados a [80, 300], [80, 300] y [80, 500], y se comportan como una ganancia de dibujo por banda (graves, medios, agudos, el orden de PWV7). Ninguna estadística de PWV7 los explica; la que mejor se ajusta es el percentil 99 de cada banda, y aun así con una dispersión del 23 al 39 %.
+**La regla que escribe Surco.** La ganancia de una banda es la menor de dos:
 
-**Aproximación que escribe Surco, que no es la regla de rekordbox:** para cada banda, `clamp(round(C / p99), mín, máx)`, donde `p99` es el percentil 99 de esa banda en el PWV7 que escribe Surco, `C` vale 10 100, 10 764 y 9350, y los límites son [80, 300], [80, 300] y [80, 500]. Si `p99` es 0 se escribe el límite superior de la banda. `p99` es el valor de rango `ceil(0,99 × entradas)` de la banda ordenada, contando todas las entradas.
+- La que lleva su altura máxima a 127, `127 / máximo`.
+- La que deja la media de su vista previa en un techo, `C × nivel / media`. `media` es la de la banda suavizada de PWV6 sin ganancia, `nivel` es la media común que le toca a PWV6, y `C` vale 0,00604, 0,0052 y 0,00289. Es la que se acota a los límites de arriba.
 
-Con la pista, Surco escribe 104, 116 y 500. Los fixtures dicen 101, 227 y 500 (WAV), 104, 232 y 500 (MP3) y 103, 232 y 500 (M4A): a 3, 0 y 1 del primero, a unos 111 a 116 del segundo y exacto el tercero. La misma regla sobre el PWV7 del propio rekordbox da 104, 113 y 500, así que la distancia del segundo es de la regla y no del PWV7 de Surco. El test solo comprueba que los tres caen dentro de sus límites, también con audio saturado y en silencio.
+La primera se ve en los datos: con el audio delante, la ganancia de rekordbox por el máximo de los medios da 126 o 127 en casi todas las pistas. La forma de la segunda es un ajuste. Una banda en silencio lleva el límite superior.
+
+En las 29 pistas de comprobación la diferencia media con rekordbox es 2,3 centésimas (mediana; antes 70). Con la pista sintética, Surco escribe 103, 227 y 500, y los fixtures dicen 101, 227 y 500 (WAV), 104, 232 y 500 (MP3) y 103, 232 y 500 (M4A). El test pide menos del 5 % con el WAV.
