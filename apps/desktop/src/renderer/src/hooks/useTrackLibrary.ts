@@ -117,8 +117,9 @@ function patchedRow(rows: TrackItem[], id: string, patch: Partial<TrackItem>): T
 // on its own: one that stopped answering holds back nothing that is on another.
 interface DiskImport {
   key: string
-  // The calls to the cache under way, oldest first, and whether each is for rows on screen.
-  asks: Map<symbol, boolean>
+  // The calls to the cache under way, oldest first. The ones for rows on screen are not among
+  // them: one that never answered would hold the import open with nothing left to overtake it.
+  asks: Set<symbol>
   done: number
   total: number
   failed: Set<string>
@@ -620,7 +621,7 @@ export function useTrackLibrary({
     const key = diskOf(path)
     const known = disks.current.get(key)
     if (known) return known
-    const disk: DiskImport = { key, asks: new Map(), done: 0, total: 0, failed: new Set() }
+    const disk: DiskImport = { key, asks: new Set(), done: 0, total: 0, failed: new Set() }
     disks.current.set(key, disk)
     return disk
   }
@@ -638,7 +639,7 @@ export function useTrackLibrary({
   // One queue for every import: a folder walk makes an import per folder and per loose file,
   // and asked by each on its own, thousands of files went out at once and none could go first.
   function askCache(disk: DiskImport): void {
-    while ([...disk.asks.values()].filter((onScreen) => !onScreen).length < ASKS_PER_DISK) {
+    while (disk.asks.size < ASKS_PER_DISK) {
       const rows = unasked(disk, CACHE_BATCH)
       if (rows.length === 0) return
       void askAbout(disk, rows, false)
@@ -667,7 +668,7 @@ export function useTrackLibrary({
   // reopened collection of 8,000 read for over a minute.
   async function askAbout(disk: DiskImport, rows: PendingRow[], onScreen: boolean): Promise<void> {
     const ask = Symbol()
-    disk.asks.set(ask, onScreen)
+    if (!onScreen) disk.asks.add(ask)
     for (const row of rows) row.asked = true
     const known = await window.api
       .readMetaCached(
@@ -677,11 +678,10 @@ export function useTrackLibrary({
       // Left out of the answer, the files are read.
       .catch((): Awaited<ReturnType<typeof window.api.readMetaCached>> => ({}))
     // A call overtaken by a later one may never come back: it stops counting as under way,
-    // and its rows are filled if it does. One for rows on screen and one behind it are
-    // answered in any order, so neither says anything of the other.
+    // and its rows are filled if it does.
     if (disk.asks.has(ask))
-      for (const [earlier, forScreen] of disk.asks) {
-        if (forScreen === onScreen) disk.asks.delete(earlier)
+      for (const earlier of disk.asks) {
+        disk.asks.delete(earlier)
         if (earlier === ask) break
       }
     // Only the rows whose place is still held: one removed or cancelled meanwhile, or read by

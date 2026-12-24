@@ -3166,7 +3166,9 @@ describe('useTrackLibrary while the cache is still being asked', () => {
     expect(asks.slice(before)).toMatchObject([{ onScreen: false }])
   })
 
-  it('does not end the import while the rows on screen are still being asked about', async () => {
+  // Only a later call for rows on screen could tell it was lost, and once every row is asked about
+  // none comes: the pill stayed for good, and the files that failed were never told.
+  it('ends the import though a call for rows on screen never answers', async () => {
     const { result, asks, reads, row, add, onMetaReadFailed } = setupAsks()
     await add(paths.slice(0, 40))
     act(() => result.current.prioritizeReads([row('/m/39.wav').id]))
@@ -3174,14 +3176,13 @@ describe('useTrackLibrary while the cache is still being asked', () => {
     await first.answer(first.paths.slice(1))
     await second.answer(second.paths)
     await asks[3].answer(asks[3].paths)
+    expect(result.current.importProgress).not.toBeNull()
     await reads[0].finish({ failed: true })
 
-    expect(result.current.importProgress).not.toBeNull()
-    await onScreen.answer([])
-    await reads[1].finish({ failed: true })
-
     expect(result.current.importProgress).toBeNull()
-    expect(onMetaReadFailed).toHaveBeenCalledExactlyOnceWith(2)
+    expect(onMetaReadFailed).toHaveBeenCalledExactlyOnceWith(1)
+    await onScreen.answer(onScreen.paths)
+    expect(row('/m/39.wav').loadingMeta).toBe(false)
   })
 
   it('reads the rows on screen first when they came on screen before the cache answered', async () => {
