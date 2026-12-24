@@ -1,6 +1,7 @@
 import type { TrackOrigin } from '../../shared/trackOrigin'
 import type {
   AppliedRelease,
+  BakedDials,
   DeclickConfig,
   ForeignTag,
   LibraryHold,
@@ -200,6 +201,15 @@ export interface TrackItem extends TrackOrigin {
   // The click repair the last export actually applied, same staleness contract
   // as processedNormalize.
   processedDeclick?: DeclickConfig
+  // What the file at inputPath already carries, set when the row starts reading a file an
+  // export wrote. processedNormalize and processedDeclick describe the last output instead,
+  // which may be a copy elsewhere.
+  inputBaked?: BakedDials
+  // The same for the file at outputPath, which the row reads once its original is gone.
+  outputBaked?: BakedDials
+  // Set while `duration` was worked out and not read from the file the row points at: the
+  // first read that differs is that file's own length, not a sign of other audio.
+  lengthUnread?: boolean
   // Snapshot (via trackSignature) of the state some file already carries: stamped
   // from the pure file read when the import lands and re-stamped when a conversion
   // writes the tags out. The live state diverging from it means the user has staged

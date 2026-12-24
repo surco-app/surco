@@ -591,6 +591,9 @@ export interface TrashEntry {
   // file of `over` bytes that write left, and undo is the move back, kept with whatever this
   // restore sets aside in its turn.
   engine?: { shift: EngineMoveShift; over: number; undo: EngineMoveShift }
+  // The filters already written into this file, known when a restore set it aside: its row
+  // forgets them with the file, and going back to it must not run them again.
+  baked?: BakedDials
 }
 
 export interface EngineMoveShift {
@@ -688,6 +691,21 @@ export interface AppliedRelease {
   releaseDate?: string
 }
 
+// A dial written into a file, and when: a backup of the file taken earlier does not have it.
+export interface BakedDial<T> {
+  value: T
+  at: number
+}
+
+// The loudness and vinyl repair already written into a file. They stay with the file whatever
+// its row goes through (a failed update, a move, a later copy), so no job runs them again on
+// it. Each filter apart, since an update may write one and leave out another the file has.
+export interface BakedDials {
+  normalize?: BakedDial<NormalizeConfig>
+  clicks?: BakedDial<DeclickMode>
+  noise?: BakedDial<NoiseMode>
+}
+
 // One track's editable state, persisted alongside the session paths so a crash or
 // forced quit never loses metadata the user staged but hadn't converted yet. Keyed
 // by the track's source path in the session file and overlaid onto the fresh file
@@ -736,6 +754,8 @@ export interface SessionEdit extends TrackOrigin {
   // track: without them a reopened session converted with the Settings defaults.
   normalize?: NormalizeConfig
   declick?: DeclickConfig
+  // Saved with the dials above, or a reopened row would run them again on a file that has them.
+  inputBaked?: BakedDials
 }
 
 // What the session store round-trips: the loaded source paths (the reopen offer)

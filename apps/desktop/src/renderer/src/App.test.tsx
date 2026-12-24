@@ -26439,6 +26439,59 @@ describe('App Copias music files', () => {
     runMenu('process-all')
     await waitFor(() => expect(processTrack).toHaveBeenCalled())
   })
+  // The original back from Backups never had the loudness, yet the row still took it as written:
+  // the next update left the track at its old level without a word.
+  it('applies the loudness again after the original is restored from Backups', async () => {
+    const trashRestore = vi
+      .fn<Api['trashRestore']>()
+      .mockResolvedValue({ restoredTo: '/music/a.wav' })
+    const normalize = { mode: 'loudness', targetLufs: -9, truePeakDb: -1, peakDb: -1 } as const
+    const processTrack = vi.fn().mockResolvedValue({ outputPath: '/music/a.wav', inPlace: true })
+    setApi({
+      getSettings: vi
+        .fn()
+        .mockResolvedValue(settings({ outputFormat: 'wav', overwriteOriginal: true, normalize })),
+      pickFiles: vi.fn().mockResolvedValue(['/music/a.wav']),
+      readTags: vi.fn().mockResolvedValue({ title: 'T', artist: 'A' }),
+      trashList: vi.fn().mockResolvedValue([
+        {
+          id: 'e1',
+          name: 'a.wav',
+          originalPath: '/music/a.wav',
+          storedPath: '/ud/trash/items/e1-a.wav',
+          bytes: 1024,
+          trashedAt: Date.now() - 1000,
+          reason: 'replaced',
+        },
+      ]),
+      trashRestore,
+      processTrack,
+    })
+    await renderApp()
+    fireEvent.click((await addOneTrack())[0])
+    const convertEdited = async (title: string, times: number): Promise<void> => {
+      fireEvent.change(await screen.findByTestId('field-title'), { target: { value: title } })
+      fireEvent.click(await screen.findByTestId('process-btn'))
+      const ok = screen.queryByTestId('confirm-ok')
+      if (ok) fireEvent.click(ok)
+      await waitFor(() => expect(processTrack).toHaveBeenCalledTimes(times))
+      await screen.findByTestId('export-success')
+    }
+    await convertEdited('First', 1)
+    await convertEdited('Second', 2)
+    expect(processTrack.mock.calls[1][0].normalize.mode).toBe('none')
+
+    runMenu('backups')
+    fireEvent.click(await screen.findByTestId('trash-restore'))
+    await screen.findByText(i18n.t('trash.restored', { name: 'a.wav' }))
+    expect(trashRestore).toHaveBeenCalledWith('e1', undefined, {
+      normalize: { value: normalize, at: expect.any(Number) },
+    })
+    fireEvent.keyDown(window, { key: 'Escape' })
+    await convertEdited('Third', 3)
+    expect(processTrack.mock.calls[2][0].normalize?.mode).not.toBe('none')
+  })
+
   // Deleting a backup for good that fails (the file is locked, the disk went away) used to
   // close the confirm and do nothing, so the user believed the copy was gone.
   it('says so when deleting one backup for good fails', async () => {

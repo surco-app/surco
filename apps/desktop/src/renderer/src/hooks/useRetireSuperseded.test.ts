@@ -2,6 +2,7 @@
 import { renderHook, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Api } from '../../../preload/api'
+import { trackSignature } from '../lib/dirty'
 import type { TrackItem } from '../types'
 import { useRetireSuperseded } from './useRetireSuperseded'
 
@@ -28,12 +29,27 @@ function setup(
   const updateTrack = vi.fn()
   const removeTracks = vi.fn()
   const reportTrashFailure = vi.fn()
+  const onTrimDropped = vi.fn()
   const hook = renderHook(
     ({ list }) =>
-      useRetireSuperseded({ tracks: list, updateTrack, removeTracks, reportTrashFailure }),
+      useRetireSuperseded({
+        tracks: list,
+        updateTrack,
+        removeTracks,
+        reportTrashFailure,
+        onTrimDropped,
+      }),
     { initialProps: { list: tracks } },
   )
-  return { retireSuperseded, updateTrack, removeTracks, reportTrashFailure, logInfo, hook }
+  return {
+    retireSuperseded,
+    updateTrack,
+    removeTracks,
+    reportTrashFailure,
+    onTrimDropped,
+    logInfo,
+    hook,
+  }
 }
 
 afterEach(() => vi.restoreAllMocks())
@@ -63,6 +79,7 @@ describe('useRetireSuperseded', () => {
         updateTrack,
         removeTracks,
         reportTrashFailure: vi.fn(),
+        onTrimDropped: vi.fn(),
       }),
     )
     expect(retireSuperseded).toHaveBeenCalled()
@@ -193,6 +210,20 @@ describe('useRetireSuperseded', () => {
         movedFrom: [replaced.supersededPath],
       }),
     )
+  })
+
+  it('says so when a cut placed after the conversion goes with the original', async () => {
+    const cut = {
+      ...replaced,
+      inputPath: replaced.supersededPath,
+      outputPath: '/Users/v/Music/Surco/T - A.wav',
+      listLabel: 'A',
+      trim: { startSec: 3 },
+    } as TrackItem
+    const late = { ...cut, processedSignature: trackSignature(cut), trim: { startSec: 5 } }
+    const { onTrimDropped, updateTrack } = setup([late])
+    await waitFor(() => expect(onTrimDropped).toHaveBeenCalledExactlyOnceWith('A'))
+    expect(updateTrack).toHaveBeenCalledWith('t1', expect.objectContaining({ trim: undefined }))
   })
 
   it('retires each file once, however often the list re-renders before the mark lands', async () => {

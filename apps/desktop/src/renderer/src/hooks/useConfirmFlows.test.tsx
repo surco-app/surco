@@ -5,6 +5,7 @@ import type { Api } from '../../../preload/api'
 import { emptyMetadata } from '../../../shared/metadata'
 import type { Settings } from '../../../shared/types'
 import i18n from '../i18n'
+import { trackSignature } from '../lib/dirty'
 import { installApi, oneByOne, type TrashOne } from '../test/api'
 import type { TrackItem } from '../types'
 import { trackRun, useConfirmFlows } from './useConfirmFlows'
@@ -711,6 +712,34 @@ describe('useConfirmFlows clean up previous files', () => {
     )
   })
 
+  // The cut placed after the conversion never reached the copy and cannot: its seconds were
+  // chosen on the original that just went. Said, or the DJ believes it is still waiting.
+  it('says so when a cut placed after the conversion goes with the original', async () => {
+    installApi({
+      trashFiles: oneByOne(vi.fn<TrashOne>().mockResolvedValue({ where: 'trash' })),
+      keepsTrash: vi.fn().mockResolvedValue(true),
+    })
+    const cut = track('a', {
+      status: 'done',
+      outputPath: '/out/Artist - a.aiff',
+      trim: { startSec: 3 },
+    })
+    const done = { ...cut, processedSignature: trackSignature(cut) }
+    const ask = async (t: TrackItem) => {
+      const notify = vi.fn()
+      const updateTrack = vi.fn()
+      const { flows, opened } = setup([t], { updateTrack, notify })
+      await flows.askCleanUp(t, { originalPath: '/a.wav', superseded: [], staleMusicCopy: null })
+      opened[0].onConfirm()
+      await waitFor(() => expect(updateTrack).toHaveBeenCalled())
+      return notify
+    }
+    expect(await ask({ ...done, trim: { startSec: 5 } })).toHaveBeenCalledExactlyOnceWith(
+      i18n.t('notices.trimDropped', { name: done.listLabel }),
+    )
+    expect(await ask(done)).not.toHaveBeenCalled()
+  })
+
   it('moves a row whose file the old library copy took with it to its converted copy', async () => {
     installApi({
       trashFiles: oneByOne(vi.fn<TrashOne>().mockResolvedValue({ where: 'trash' })),
@@ -1100,6 +1129,12 @@ describe('useConfirmFlows lossy in-place re-encode', () => {
       outputPath: '/a.mp3',
       status: 'done',
       processedNormalize: { mode: 'peak', targetLufs: -14, truePeakDb: -1, peakDb: -1 },
+      inputBaked: {
+        normalize: {
+          value: { mode: 'peak', targetLufs: -14, truePeakDb: -1, peakDb: -1 },
+          at: 1,
+        },
+      },
     })
     const { flows, opened } = setup([mp3], {
       settings: {

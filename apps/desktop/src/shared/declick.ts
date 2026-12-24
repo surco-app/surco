@@ -7,13 +7,13 @@ export const DEFAULT_DECLICK: DeclickConfig = { mode: 'off', noise: 'off' }
 
 const MODES = ['off', 'soft', 'standard', 'strong'] as const
 
-function isMode(value: unknown): value is DeclickMode {
+export function isDeclickMode(value: unknown): value is DeclickMode {
   return typeof value === 'string' && MODES.includes(value as DeclickMode)
 }
 
 const NOISE_MODES = ['off', 'soft', 'medium', 'strong'] as const
 
-function isNoiseMode(value: unknown): value is NoiseMode {
+export function isNoiseMode(value: unknown): value is NoiseMode {
   return typeof value === 'string' && NOISE_MODES.includes(value as NoiseMode)
 }
 
@@ -21,10 +21,10 @@ function isNoiseMode(value: unknown): value is NoiseMode {
 // the noise ladder holds a bare mode string (which keeps its mode, no noise reduction),
 // and a short-lived dev shape stored {mode, sensitivity} — its mode survives.
 export function parseDeclick(value: unknown): DeclickConfig | undefined {
-  if (isMode(value)) return { mode: value, noise: 'off' }
+  if (isDeclickMode(value)) return { mode: value, noise: 'off' }
   if (typeof value === 'object' && value !== null) {
     const { mode, noise } = value as { mode?: unknown; noise?: unknown }
-    if (isMode(mode)) return { mode, noise: isNoiseMode(noise) ? noise : 'off' }
+    if (isDeclickMode(mode)) return { mode, noise: isNoiseMode(noise) ? noise : 'off' }
   }
   return undefined
 }

@@ -1,6 +1,6 @@
 import { sameDeclick } from '../../../shared/declick'
 import { LIBRARY_PROGRAMS } from '../../../shared/djProgram'
-import type { DeclickConfig, NormalizeConfig } from '../../../shared/types'
+import type { DeclickConfig, NormalizeConfig, TrimRange } from '../../../shared/types'
 import type { TrackItem } from '../types'
 import { TRACK_PROGRAMS } from './trackPrograms'
 
@@ -73,8 +73,9 @@ export function withSignatureCover(signature: string, coverUrl: string): string 
   return JSON.stringify([meta, outputName, coverProxy(coverUrl), ...rest])
 }
 
-export function signatureHasTrim(signature: string): boolean {
-  return (JSON.parse(signature) as unknown[])[4] !== null
+export function signatureTrim(signature: string): TrimRange | undefined {
+  const trim = (JSON.parse(signature) as unknown[])[4] as [number | null, number | null] | null
+  return trim ? { startSec: trim[0] ?? undefined, endSec: trim[1] ?? undefined } : undefined
 }
 
 export function withoutSignatureTrim(signature: string): string {
@@ -107,15 +108,16 @@ function normalizeEffect(cfg: NormalizeConfig): string {
   return 'none'
 }
 
+export function sameNormalize(a: NormalizeConfig, b: NormalizeConfig): boolean {
+  return normalizeEffect(a) === normalizeEffect(b)
+}
+
 // Whether the converted file was made with other normalization settings, whatever the track's
 // status: one being converted again, or whose new conversion failed, still holds the old
 // file. A track converted before the applied config was recorded is treated as unchanged,
 // like the missing-snapshot case above.
 export function normalizeChanged(track: TrackItem, current: NormalizeConfig): boolean {
-  return (
-    track.processedNormalize !== undefined &&
-    normalizeEffect(track.processedNormalize) !== normalizeEffect(current)
-  )
+  return track.processedNormalize !== undefined && !sameNormalize(track.processedNormalize, current)
 }
 
 // The normalization half of staleness: dialing a different target after an export

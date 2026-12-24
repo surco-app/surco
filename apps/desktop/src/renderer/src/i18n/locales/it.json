@@ -463,6 +463,7 @@
     "notAudioSkipped_one": "{{count}} file non è audio ed è stato omesso",
     "notAudioSkipped_other": "{{count}} file non sono audio e sono stati omessi",
     "noAudioFound": "Non è stato trovato audio in quello che hai rilasciato. Controlla che la cartella sia leggibile e contenga formati compatibili.",
+    "trimDropped": "Il tuo ultimo taglio su «{{name}}» è stato scartato. La copia mantiene quello della conversione.",
     "normalizeSkipped": "Non è stato possibile misurare la loudness di «{{name}}», quindi è stato convertito senza normalizzare.",
     "normalizeSkippedMany": "Non è stato possibile misurare la loudness di {{count}} brani, quindi sono stati convertiti senza normalizzare.",
     "keptAsIs": "«{{name}}» resta così com'è perché «Lascia MP3 e M4A come sono» è attivo con «Accanto all'originale».",

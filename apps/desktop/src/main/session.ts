@@ -3,10 +3,11 @@ import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { app, nativeImage } from 'electron'
 import log from 'electron-log/main'
-import { parseDeclick } from '../shared/declick'
+import { isDeclickMode, isNoiseMode, parseDeclick } from '../shared/declick'
 import { normalizeTrim } from '../shared/trim'
 import type {
   AppliedRelease,
+  BakedDials,
   NormalizeConfig,
   NormalizeMode,
   SessionData,
@@ -109,6 +110,16 @@ function sanitizePlaylists(raw: unknown): SessionEdit['playlists'] {
   return kept as SessionEdit['playlists']
 }
 
+// Read as "already in the file", an unknown value would leave out a filter the file needs.
+function sanitizeBaked({ normalize, clicks, noise }: BakedDials): BakedDials {
+  const dated = (dial: { at: number } | undefined): boolean => typeof dial?.at === 'number'
+  return {
+    ...(dated(normalize) && isNormalizeConfig(normalize?.value) && { normalize }),
+    ...(dated(clicks) && isDeclickMode(clicks?.value) && { clicks }),
+    ...(dated(noise) && isNoiseMode(noise?.value) && { noise }),
+  }
+}
+
 // An edit written by this app is well-formed, but the file is hand-editable and old
 // versions wrote no edits at all — anything that isn't the expected shape degrades to
 // "no staged edits for this track" instead of poisoning the restore.
@@ -157,6 +168,8 @@ function sanitizeEdit(raw: unknown, previews: Map<string, ResolvedCover>): Sessi
   const declick = parseDeclick(edit.declick)
   if (declick) edit.declick = declick
   else delete edit.declick
+  if (isPlainObject(edit.inputBaked)) edit.inputBaked = sanitizeBaked(edit.inputBaked)
+  else delete edit.inputBaked
   // Sessions written before the beatgrid feature was removed still carry a
   // beatgrid key; drop it so the stale grid never rides the restore.
   delete (edit as Record<string, unknown>).beatgrid

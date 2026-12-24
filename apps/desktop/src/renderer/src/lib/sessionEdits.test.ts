@@ -81,6 +81,15 @@ describe('sessionEdits', () => {
     expect(edits['/music/a.wav'].declick).toEqual({ mode: 'strong', noise: 'off' })
   })
 
+  // The dial comes back tomorrow on a file already rewritten with it: without this the first
+  // conversion of the reopened row would run the noise reduction a second time.
+  it('saves what the file already carries along with the dials', () => {
+    const inputBaked = { noise: { value: 'medium' as const, at: 1 } }
+    const done = track({ declick: { mode: 'off', noise: 'medium' }, inputBaked })
+    done.diskSignature = trackSignature(done)
+    expect(sessionEdits([done])['/music/a.wav'].inputBaked).toEqual(inputBaked)
+  })
+
   it('skips tracks with no disk snapshot', () => {
     expect(sessionEdits([track({ diskSignature: undefined })])).toEqual({})
   })

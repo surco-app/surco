@@ -140,6 +140,40 @@ describe('files found gone after a playlist opened', () => {
   })
 })
 
+// The DJ put another rip in the file's place: what was measured on the old audio says nothing
+// about the new one. Tags written by another program leave the audio, and its length, alone.
+describe('a file changed under its row', () => {
+  const trim = { startSec: 2 }
+  const inputBaked = { noise: { value: 'medium' as const, at: 1 } }
+  const changedTo = async (duration: number) => {
+    const read = { tags: tags({ title: 'A' }), duration: 200, cover: null, foreignTags: [] }
+    const readMeta = vi.fn().mockResolvedValue(read)
+    const { result, fireChanged } = setup({ readMeta })
+    await act(async () => {
+      await result.current.addPaths(['/m/a.aiff'])
+    })
+    act(() => result.current.updateTrack(result.current.tracks[0].id, { trim, inputBaked }))
+    readMeta.mockResolvedValue({ ...read, duration })
+    await act(async () => {
+      fireChanged({ changed: ['/m/a.aiff'], gone: [] })
+      await new Promise((r) => setTimeout(r, 0))
+    })
+    return result.current.tracks[0]
+  }
+
+  it('forgets the cut and the filters of audio of another length', async () => {
+    const row = await changedTo(204)
+    expect(row.duration).toBe(204)
+    expect(row.trim).toBeUndefined()
+    expect(row.inputBaked).toBeUndefined()
+  })
+
+  it('keeps them when the audio is as long as it was', async () => {
+    const row = await changedTo(200.05)
+    expect(row).toMatchObject({ trim, inputBaked })
+  })
+})
+
 describe('opening a source playlist', () => {
   const entries = (paths: string[]) => paths.map((path) => ({ path, separator: false, meta: {} }))
 
@@ -1465,6 +1499,24 @@ describe('Files and the source playlists keep their own tracks', () => {
         declick: { mode: 'strong', noise: 'off' },
       }),
     ])
+  })
+
+  // The dial the row got since wins, yet the file still has what the last session wrote into it.
+  it('keeps what the file carries when the row already had a dial of its own', async () => {
+    const { result } = setup()
+    await act(async () => {
+      await result.current.openSourcePlaylist(entries(['/m/a.aiff']), 'rekordbox')
+    })
+    await waitFor(() => expect(result.current.tracks[0]?.loadingMeta).toBeFalsy())
+    const declick = { mode: 'off', noise: 'medium' } as const
+    const inputBaked = { noise: { value: 'medium' as const, at: 1 } }
+    act(() => result.current.updateTrack(result.current.tracks[0].id, { declick }))
+    await act(async () => {
+      await result.current.addPaths(['/m/a.aiff'], {
+        '/m/a.aiff': { meta: tags({ title: 'Saved' }), declick, inputBaked },
+      })
+    })
+    expect(result.current.tracks[0]).toMatchObject({ declick, inputBaked })
   })
 
   // The same restore for a row a playlist loaded first: its Discogs cover must reach the

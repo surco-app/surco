@@ -54,9 +54,16 @@
 
 ### Task 4: Matching, Nombre de salida, Propiedades e Igualar volumen
 
-**Files:** Modify `components/MatchingSection.tsx`, `components/OutputNameSection.tsx`, `components/PropertiesReadout.tsx`, `components/WaveformCompare.tsx`, locales; tests.
+**Files:** Modify `components/MatchingSection.tsx`, `components/OutputNameSection.tsx`, `components/PropertiesReadout.tsx`, `components/WaveformCompare.tsx`, `components/NormalizeFinding.tsx`, `components/QualitySection.tsx`, `components/LoudnessSkeleton.tsx`, `components/LoudnessHelpModal.tsx`, `lib/quality.ts`, locales; tests.
 
 - [ ] Volume, seen in the real app: with Peak at -1 already on and `peakPerChannel` checked, the finding must not offer the same gain again; the two checkboxes stay together at 447 and 548 px instead of one floating right and the other dropping to its own line.
+- [ ] Audio quality, seen in the real app and measured on 10,854 of the user's tracks:
+  - Range loses its amber step (49 % of tracks hit it): only below 3 LU is flagged. Help text in the 8 locales.
+  - `roundDb` rounds negative halves the way `formatDb` prints them (-44.95 shows "-45.0" and is graded as -45.0); test both sides of every limit, negative halves included.
+  - `gradeDcOffset` grades the percentage it shows: what reads "0.2 %" gets the grade the help gives 0.2 %.
+  - A track with no signal at all never says "Good quality" nor "highs ≥ 22 kHz": there is nothing to judge, so it says there is no audio, with a neutral mark. A quiet track is not a silent one.
+  - The section keeps its height when the first analysis lands (it grew 24 px: 563 to 587, and 603 to 627 when narrow); the row under the spectrum is reserved from the skeleton on.
+  - The comment at `LoudnessHelpModal.tsx:51` claims copy and marks cannot drift apart; say only what is true.
 - [ ] Failing tests: `matching-search` precedes the partners and its results sit in an overlay that does not change the section's height; `regenerate-output-name` and `customize-output-name` show their words; `pcm_s16le`, `pcm_s24be` and `pcm_f32le` read "PCM" and other codecs stay; with mode none each figure prints once and its slot keeps the width it has with an option on.
 - [ ] Implement, run the related tests, commit.
 

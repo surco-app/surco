@@ -183,6 +183,35 @@ describe('session store', () => {
     expect(bad.declick).toBeUndefined()
   })
 
+  // Read as "already applied", a hand-edited value would leave out a filter the file needs.
+  it('round-trips the dials a file already carries and drops malformed ones', async () => {
+    const dir = app.getPath('userData')
+    const kept = join(dir, 'kept.wav')
+    writeFileSync(kept, 'x')
+    const inputBaked = {
+      normalize: {
+        value: { mode: 'peak' as const, targetLufs: -14, truePeakDb: -1, peakDb: -0.5 },
+        at: 1_700_000_000_000,
+      },
+      clicks: { value: 'soft' as const, at: 1_700_000_000_000 },
+      noise: { value: 'medium' as const, at: 1_700_000_005_000 },
+    }
+    saveLastSession([kept], { [kept]: edit({ inputBaked }) })
+    expect((await loadLastSession()).edits[kept].inputBaked).toEqual(inputBaked)
+    saveLastSession([kept], {
+      [kept]: edit({
+        inputBaked: {
+          normalize: { value: { mode: 'loud' }, at: 1 },
+          clicks: { value: 'max', at: 1 },
+          noise: { value: 'medium', at: 'now' },
+        } as never,
+      }),
+    })
+    expect((await loadLastSession()).edits[kept].inputBaked).toEqual({})
+    saveLastSession([kept], { [kept]: edit({ inputBaked: 'yes' as never }) })
+    expect((await loadLastSession()).edits[kept].inputBaked).toBeUndefined()
+  })
+
   // The next release applied reads it field by field, so a hand-edited value that is not
   // the known shape reads as "no release remembered" rather than breaking that apply.
   it('round-trips what the applied release wrote and drops a malformed one', async () => {

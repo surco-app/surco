@@ -1,23 +1,12 @@
 import type { AudioProcessing } from '../../../shared/audioProcessing'
-import { DEFAULT_DECLICK, declickFilter } from '../../../shared/declick'
+import { DEFAULT_DECLICK } from '../../../shared/declick'
 import type { DeclickConfig, NormalizeConfig, Settings } from '../../../shared/types'
 import type { TrackItem } from '../types'
-import { isDeclickStale, isNormalizeStale } from './dirty'
+import { sameNormalize } from './dirty'
 
-// True once an in-place export rewrote the source and repointed the track at it
-// (exportedPatch sets inputPath to outputPath): the file the next job would read is
-// the one the filters were already baked into. A real conversion leaves inputPath on
-// the untouched original, so its next export must apply everything from scratch.
-function readsItsOwnExport(track: TrackItem): boolean {
-  return (
-    track.status === 'done' &&
-    track.outputPath !== undefined &&
-    track.inputPath === track.outputPath
-  )
-}
-
-// The filters that alter samples are baked into an in-place export, so re-sending them
-// on the next Update would run them a second time over audio that already has them —
+// The filters that alter samples are baked into the file once a row reads what an export
+// wrote (inputBaked: an in-place export, or a copy whose original is gone), so re-sending
+// them on the next Update would run them a second time over audio that already has them —
 // and force a re-encode where a metadata-only edit could have been a stream copy
 // (planConversion's copyOk), costing a generation on lossy formats for nothing.
 //
@@ -26,9 +15,9 @@ function readsItsOwnExport(track: TrackItem): boolean {
 // which would re-apply exactly the filter being skipped.
 //
 // A filter still goes out when the file doesn't already carry it: the export wrote a
-// separate copy, or the user dialed something different (the stale checks), which is
-// the deliberate re-apply that must keep working. Re-applying then measures the
-// current file, so a new target lands on that target instead of stacking gain.
+// separate copy and the row stayed on its untouched original, or the user dialed something
+// different, which is the deliberate re-apply that must keep working. Re-applying then
+// measures the current file, so a new target lands on that target instead of stacking gain.
 
 // Which normalization this track is actually converted with, before the skip below
 // decides whether to re-send it. types.ts calls track.normalize "the normalization
@@ -47,7 +36,7 @@ function readsItsOwnExport(track: TrackItem): boolean {
 // useTrackProcessing is not an oversight: the JOB omits it, because main applies
 // `job.normalize ?? settings.normalize` itself (processTrack.ts) and sending the
 // resolved value would erase the distinction between "the user picked this" and "nothing
-// was picked". The RECORD passes it, because it has to describe what main actually ran,
+// was picked". The RECORD (normalizeApplied) passes it, because it has to describe what main actually ran,
 // fallback included, or the stale checks compare against a conversion that never happened.
 export function normalizeFor(
   track: TrackItem,
@@ -69,10 +58,9 @@ export function normalizeForJob(
   track: TrackItem,
   current: NormalizeConfig | undefined,
 ): NormalizeConfig | undefined {
-  const applied = track.processedNormalize
-  if (!applied || applied.mode === 'none') return current
-  if (!readsItsOwnExport(track)) return current
-  if (current && isNormalizeStale(track, current)) return current
+  const applied = track.inputBaked?.normalize?.value
+  if (!applied) return current
+  if (current && !sameNormalize(applied, current)) return current
   return { ...applied, mode: 'none' }
 }
 
@@ -80,11 +68,34 @@ export function declickForJob(
   track: TrackItem,
   current: DeclickConfig | undefined,
 ): DeclickConfig | undefined {
-  const applied = track.processedDeclick
-  if (!applied || declickFilter(applied) === null) return current
-  if (!readsItsOwnExport(track)) return current
-  if (current && isDeclickStale(track, current)) return current
-  return DEFAULT_DECLICK
+  const { clicks, noise } = track.inputBaked ?? {}
+  if (!clicks && !noise) return current
+  if (!current) return DEFAULT_DECLICK
+  return {
+    mode: clicks?.value === current.mode ? 'off' : current.mode,
+    noise: noise?.value === current.noise ? 'off' : current.noise,
+  }
+}
+
+// The dial a conversion is recorded with. With no pick a file that carries one is sent none, so
+// it stays at the one it carries whatever the Settings default says by now.
+export function normalizeApplied(
+  track: TrackItem,
+  pick: NormalizeConfig | undefined,
+  fallback: NormalizeConfig | undefined,
+): NormalizeConfig | undefined {
+  return normalizeFor(track, pick, track.inputBaked?.normalize?.value ?? fallback)
+}
+
+export function declickApplied(
+  track: TrackItem,
+  pick: DeclickConfig | undefined,
+  fallback: DeclickConfig | undefined,
+): DeclickConfig | undefined {
+  const { clicks, noise } = track.inputBaked ?? {}
+  const carried =
+    clicks || noise ? { mode: clicks?.value ?? 'off', noise: noise?.value ?? 'off' } : undefined
+  return declickFor(track, pick, carried ?? fallback)
 }
 
 export function jobAudio(

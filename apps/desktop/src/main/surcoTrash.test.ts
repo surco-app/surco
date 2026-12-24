@@ -142,6 +142,15 @@ describe('restoring', () => {
     expect(left.map((e) => e.reason)).toEqual(['restored-over'])
   })
 
+  // Restored in its turn, the file set aside must not have its noise reduced a second time.
+  it('keeps with the file it sets aside what was already written into it', async () => {
+    const original = song('Track.aiff', 100)
+    const entry = await trash.stash(original, 'replaced')
+    const baked = { noise: { value: 'medium' as const, at: 1 } }
+    await trash.restore(entry?.id as string, baked)
+    expect((await trash.list())[0].baked).toEqual(baked)
+  })
+
   // Setting the occupant aside must not make room under the cap: the room would come
   // out of the oldest entry, and that can be the very copy being restored.
   it('restores a copy that the occupant alone would push past the cap', async () => {

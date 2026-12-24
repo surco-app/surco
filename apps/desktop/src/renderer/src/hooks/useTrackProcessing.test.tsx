@@ -4371,6 +4371,38 @@ describe('useTrackProcessing retryVerification', () => {
     expect(processTrack).toHaveBeenCalledTimes(1)
   })
 
+  // The retry has no pick, so a file that carries a loudness is sent none: recorded with the
+  // default Settings holds by now, it read as brought to a level nobody applied.
+  it('records the loudness the file carries, not a default changed since', async () => {
+    const loud = { mode: 'loudness' as const, targetLufs: -9, truePeakDb: -1, peakDb: -1 }
+    const processTrack = vi
+      .fn<Api['processTrack']>()
+      .mockResolvedValue({ outputPath: '/m/a.wav', inPlace: true })
+    setApi({
+      processTrack,
+      retryVerification: vi.fn<Api['retryVerification']>().mockResolvedValue('rerun-job'),
+    })
+    const inputBaked = { normalize: { value: loud, at: 1 } }
+    const updateTrack = vi.fn()
+    const hook = renderHook(
+      () =>
+        useTrackProcessing({
+          tracks: [track({ id: 'a', status: 'done', inputBaked })],
+          settings: { normalize: { ...loud, targetLufs: -14 } } as Settings,
+          updateTrack,
+        }),
+      { wrapper: withClient() },
+    )
+    await act(async () => {
+      await hook.result.current.retryVerification('a')
+    })
+    expect(processTrack.mock.calls[0][0].normalize?.mode).toBe('none')
+    expect(updateTrack).toHaveBeenCalledWith(
+      'a',
+      expect.objectContaining({ inputBaked, processedNormalize: loud }),
+    )
+  })
+
   // A library track copied next to the original by the editor's default pick has no pick
   // remembered: its retry writes the copy again, never the Replace that retires the master.
   it('converts a library track copied out again as a copy when no pick is remembered', async () => {
