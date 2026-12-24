@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { retireDecision } from '../lib/autoRetiredFile'
 import { baseName } from '../lib/baseName'
+import { copyReplaced } from '../lib/copyReplaced'
 import { losesLaterTrim, sourceTrashedPatch } from '../lib/export'
 import { isMacOS, isWindows } from '../lib/platform'
 import type { TrackItem } from '../types'
@@ -67,10 +68,6 @@ export function useRetireSuperseded({
         updateTrack(track.id, { supersededKept: true })
         continue
       }
-      const patch: Partial<TrackItem> =
-        path === track.inputPath
-          ? { supersededTrashed: true, ...sourceTrashedPatch(track) }
-          : { supersededTrashed: true }
       const name = baseName(path).replace(/\.[^.]+$/, '')
       const label = track.replacesLabel ?? ''
       const musicNames = label.split(' - ').map((_, i, parts) => parts.slice(i).join(' - '))
@@ -79,7 +76,11 @@ export function useRetireSuperseded({
       )
       window.api
         .retireSuperseded(path, titles)
-        .then((done) => {
+        .then(async (done) => {
+          const patch: Partial<TrackItem> =
+            done === 'retired' && path === track.inputPath
+              ? { supersededTrashed: true, ...sourceTrashedPatch(track, await copyReplaced(track)) }
+              : { supersededTrashed: true }
           if (gone.current) return
           if (done !== 'retired') kept('a DJ library or Apple Music uses it, or could not be asked')
           updateTrack(track.id, done === 'retired' ? patch : { supersededKept: true })

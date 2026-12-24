@@ -884,11 +884,9 @@ async function readMetaUncached(input: string, full = true): Promise<MetaRead | 
     withTagLibRead(input, tags, tagLib)
     const reviewRaw = reviewRawOf(tags, reviewRawFromProbe(data), () => tagLib.reviewRaw)
     const estimated = String(stderr).includes(BITRATE_ESTIMATE)
-    const duration = !Number.isFinite(seconds)
-      ? await measureDurationByDecoding(input)
-      : estimated
-        ? seconds * (await audioShare(input))
-        : seconds
+    const measurable = Number.isFinite(seconds)
+    const share = measurable && estimated ? await audioShare(input) : 1
+    const duration = measurable ? seconds * share : await measureDurationByDecoding(input)
     // Read through ffmpeg, not the ffprobe JSON above: the bundled ffprobe (4.4.1) hides a
     // WAV's ID3 TXXX frames, so foreignTagsFromProbe(data) would miss them. readForeignTags
     // runs its own ffmpeg pass (best-effort) that surfaces them on every container.
@@ -903,6 +901,7 @@ async function readMetaUncached(input: string, full = true): Promise<MetaRead | 
     return {
       tags,
       duration,
+      ...(share < 1 && { durationWithTags: seconds }),
       cover,
       foreignTags,
       ...(reviewRaw && { reviewRaw }),

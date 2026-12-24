@@ -34,6 +34,7 @@ import {
   mkdirSync,
   mkdtempSync,
   realpathSync,
+  renameSync,
   symlinkSync,
   writeFileSync,
 } from 'node:fs'
@@ -41,6 +42,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { ipcMain } from 'electron'
 import type { LibraryRemoveOutcome } from '../shared/types'
+import { fileIdentity } from './inplace'
 import { setLibraryBackupRoot } from './libraryBackups'
 import type { MediaAccess } from './mediaAccess'
 import { configureBackupStore, configureOriginalKeeper } from './originalKeeper'
@@ -423,6 +425,23 @@ describe('files:sameFile', () => {
     writeFileSync(a, 'x')
     registerShellIpc(fakeMediaAccess([]), unused, free)
     expect(await handlerFor('files:sameFile')({}, a, a)).toBe(false)
+  })
+})
+
+describe('files:identity', () => {
+  it('changes when another file takes the path, and only for a path the app handed out', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'surco-identity-'))
+    const copy = join(dir, 'a.wav')
+    const other = join(dir, 'b.wav')
+    writeFileSync(copy, 'x')
+    writeFileSync(other, 'y')
+    registerShellIpc(fakeMediaAccess([copy]), unused, free)
+    const identity = () => handlerFor('files:identity')({}, copy)
+    const first = await identity()
+    expect(first).toBe(await fileIdentity(copy))
+    renameSync(other, copy)
+    expect(await identity()).not.toBe(first)
+    expect(await handlerFor('files:identity')({}, dir)).toBeUndefined()
   })
 })
 

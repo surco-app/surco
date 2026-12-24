@@ -1292,6 +1292,7 @@ function scenarioApi(
     trashHolds: (paths) => invokeMain('shell:trashHolds', paths),
     keepsTrash: (path) => invokeMain('shell:keepsTrash', path),
     sameFile: (a, b) => invokeMain('files:sameFile', a, b),
+    fileIdentity: (path) => invokeMain('files:identity', path),
     retireSuperseded: (path, titles) => invokeMain('shell:retireSuperseded', path, titles),
     // Only the log line saying why an old file was kept; there is no main log to write to.
     logInfo: () => {},

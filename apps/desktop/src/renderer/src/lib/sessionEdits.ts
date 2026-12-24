@@ -31,7 +31,10 @@ export function sessionBaked(tracks: TrackItem[]): Record<string, SessionBaked> 
   return Object.fromEntries(
     tracks
       .filter((t) => t.inputBaked || t.trim)
-      .map((t) => [t.inputPath, { dials: t.inputBaked ?? {}, duration: t.duration }]),
+      .map((t) => [
+        t.inputPath,
+        { dials: t.inputBaked ?? {}, duration: t.lengthUnread ? undefined : t.duration },
+      ]),
   )
 }
 

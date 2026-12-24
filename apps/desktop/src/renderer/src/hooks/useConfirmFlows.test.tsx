@@ -712,8 +712,38 @@ describe('useConfirmFlows clean up previous files', () => {
         inputPath: '/out/Artist - a.aiff',
         fileName: 'Artist - a',
         movedFrom: ['/a.wav'],
+        lengthUnread: true,
       }),
     )
+  })
+
+  it('takes no record from a copy someone replaced before its original went', async () => {
+    const fileIdentity = vi.fn().mockResolvedValue('1:2')
+    installApi({
+      trashFiles: oneByOne(vi.fn<TrashOne>().mockResolvedValue({ where: 'trash' })),
+      keepsTrash: vi.fn().mockResolvedValue(true),
+      fileIdentity,
+    })
+    const outputBaked = { noise: { value: 'medium' as const, at: 1 } }
+    const moved = async (outputIdentity: string) => {
+      const updateTrack = vi.fn()
+      const a = track('a', {
+        status: 'done',
+        outputPath: '/out/Artist - a.aiff',
+        outputIdentity,
+        outputBaked,
+      })
+      const { flows, opened } = setup([a], { updateTrack })
+      await flows.askCleanUp(a, { originalPath: '/a.wav', superseded: [], staleMusicCopy: null })
+      opened[0].onConfirm()
+      await waitFor(() => expect(updateTrack).toHaveBeenCalled())
+      return updateTrack.mock.calls[0][1].inputBaked
+    }
+    expect(await moved('1:1')).toEqual({})
+    expect(await moved('1:2')).toEqual(outputBaked)
+    fileIdentity.mockRejectedValue(new Error('EIO'))
+    expect(await moved('1:1')).toEqual(outputBaked)
+    expect(fileIdentity).toHaveBeenCalledWith('/out/Artist - a.aiff')
   })
 
   // The cut placed after the conversion never reached the copy and cannot: its seconds were

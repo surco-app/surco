@@ -890,6 +890,9 @@ export interface ForeignTag {
 export interface MetaRead {
   tags: TrackMetadata
   duration: number | null
+  // The length an MP3 with no frame count reads with the tags at its end counted as audio, as
+  // it was read before they were left out: a row or a session can still hold that one.
+  durationWithTags?: number
   cover: CoverRead | null
   foreignTags: ForeignTag[]
   // The review fields as the file spells them, only where that differs from the trimmed

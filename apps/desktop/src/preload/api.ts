@@ -519,6 +519,8 @@ export interface Api {
   // Whether two paths are one file on disk, as a file opened through a symlinked folder and
   // the path a library indexed for it.
   sameFile: (a: string, b: string) => Promise<boolean>
+  // What tells the file at a path from another put there later (see inplace.ts fileIdentity).
+  fileIdentity: (path: string) => Promise<string | undefined>
   // The file a format change superseded, once its check came back ok: 'used' leaves it where
   // it is because a library still uses it, or one could not be read. `titles` are the names
   // an Apple Music entry on it may carry.

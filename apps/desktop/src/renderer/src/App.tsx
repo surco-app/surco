@@ -4243,8 +4243,8 @@ export default function App(): React.JSX.Element {
       // A row that still points at the restored path describes the file again.
       if (row) {
         await refreshTrackFromDisk(row.id, restoredTo)
-        const duration = tracksRef.current.find((tr) => tr.id === row.id)?.duration
-        const patch = restoredBackupPatch(row, duration, entry)
+        const now = tracksRef.current.find((tr) => tr.id === row.id)
+        const patch = restoredBackupPatch(row, now?.duration, entry, now?.durationWithTags)
         if ('trim' in patch) reportTrimReplaced(row.listLabel)
         updateTrack(row.id, patch)
       }

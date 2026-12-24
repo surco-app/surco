@@ -18,14 +18,21 @@ const replaced = {
 
 function setup(
   tracks: TrackItem[],
-  { answer = 'retired' as 'retired' | 'used', fails = false, platform = 'darwin' } = {},
+  {
+    answer = 'retired' as 'retired' | 'used',
+    fails = false,
+    platform = 'darwin',
+    identity = '',
+  } = {},
 ) {
   const retireSuperseded = vi.fn<Api['retireSuperseded']>(async () => {
     if (fails) throw new Error('EBUSY')
     return answer
   })
   const logInfo = vi.fn<Api['logInfo']>()
-  ;(window as unknown as { api: unknown }).api = { retireSuperseded, platform, logInfo }
+  const fileIdentity = async () => identity
+  const api = { retireSuperseded, platform, logInfo, fileIdentity }
+  ;(window as unknown as { api: unknown }).api = api
   const updateTrack = vi.fn()
   const removeTracks = vi.fn()
   const reportTrashFailure = vi.fn()
@@ -212,7 +219,22 @@ describe('useRetireSuperseded', () => {
         inputPath: '/Users/v/Music/Surco/T - A.wav',
         fileName: 'T - A',
         movedFrom: [replaced.supersededPath],
+        lengthUnread: true,
       }),
+    )
+  })
+
+  it('takes no record from a copy someone replaced before its original was retired', async () => {
+    const source = {
+      ...replaced,
+      inputPath: replaced.supersededPath,
+      outputPath: '/Users/v/Music/Surco/T - A.wav',
+      outputIdentity: '1:1',
+      outputBaked: { noise: { value: 'medium', at: 1 } },
+    } as TrackItem
+    const { updateTrack } = setup([source], { identity: '1:2' })
+    await waitFor(() =>
+      expect(updateTrack).toHaveBeenCalledWith('t1', expect.objectContaining({ inputBaked: {} })),
     )
   })
 

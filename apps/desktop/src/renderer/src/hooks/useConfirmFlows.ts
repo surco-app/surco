@@ -24,6 +24,7 @@ import type {
 import type { StaleLibraryCopy } from '../lib/appleMusicLibrary'
 import { baseName } from '../lib/baseName'
 import { eligibleForBatch, formatChosenFor, holdsLooseTrack, runDestination } from '../lib/batch'
+import { copyReplaced } from '../lib/copyReplaced'
 import { deriveTagPatches } from '../lib/deriveTags'
 import {
   copyOutOfLibrary,
@@ -546,8 +547,8 @@ export function useConfirmFlows({
     })
   }
 
-  function followCopy(track: TrackItem): void {
-    const patch = sourceTrashedPatch(track)
+  async function followCopy(track: TrackItem): Promise<void> {
+    const patch = sourceTrashedPatch(track, await copyReplaced(track))
     updateTrack(track.id, patch)
     if (patch.inputPath) refreshLength(track.id, patch.inputPath)
     if (losesLaterTrim(track)) onTrimDropped(track.listLabel)
@@ -590,7 +591,7 @@ export function useConfirmFlows({
       })
       const going: { path: string; gone: () => void }[] = []
       if (originalPath && left.includes(originalPath) && !kept.has(originalPath))
-        going.push({ path: originalPath, gone: () => followCopy(track) })
+        going.push({ path: originalPath, gone: () => void followCopy(track) })
       for (const { path, trackId } of superseded) {
         if (!left.includes(path) || kept.has(path)) continue
         going.push({ path, gone: () => updateTrack(trackId, { supersededTrashed: true }) })
@@ -627,7 +628,7 @@ export function useConfirmFlows({
           (res) => {
             if (res?.location) {
               for (const t of tracksRef.current) {
-                if (t.inputPath === res.location) followCopy(t)
+                if (t.inputPath === res.location) void followCopy(t)
               }
             }
             onOldMusicCopyRemoved()

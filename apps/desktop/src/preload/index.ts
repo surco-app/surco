@@ -407,6 +407,8 @@ const api: Api = {
     ipcRenderer.invoke('shell:trashHolds', paths),
   keepsTrash: (path: string): Promise<boolean> => ipcRenderer.invoke('shell:keepsTrash', path),
   sameFile: (a: string, b: string): Promise<boolean> => ipcRenderer.invoke('files:sameFile', a, b),
+  fileIdentity: (path: string): Promise<string | undefined> =>
+    ipcRenderer.invoke('files:identity', path),
   retireSuperseded: (path: string, titles: string[]): Promise<'retired' | 'used'> =>
     ipcRenderer.invoke('shell:retireSuperseded', path, titles),
   trashList: (): Promise<TrashEntry[]> => ipcRenderer.invoke('trash:list'),

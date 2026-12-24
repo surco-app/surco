@@ -424,7 +424,21 @@ describe('sourceTrashedPatch', () => {
       inputPath: '/out/Till I Come.aiff',
       fileName: 'Till I Come',
       movedFrom: ['/music/old name.wav'],
+      lengthUnread: true,
     })
+  })
+
+  // Someone put another file where the copy was. What Surco wrote is not in it, and taken as if
+  // it were, the next conversion leaves the loudness and the repair out.
+  it('takes no record from a copy that is no longer the file Surco wrote', () => {
+    const t = track({ inputBaked: { clicks: { value: 'strong', at: 1 } } })
+    const result = { outputPath: '/out/a.wav', inPlace: false }
+    const copied = {
+      ...t,
+      ...exportedPatch(t, result, undefined, { mode: 'off', noise: 'medium' }),
+    }
+    expect({ ...copied, ...sourceTrashedPatch(copied) }.inputBaked).toEqual(copied.outputBaked)
+    expect({ ...copied, ...sourceTrashedPatch(copied, true) }.inputBaked).toEqual({})
   })
 
   it('only marks the source gone when there is no copy elsewhere', () => {
@@ -576,6 +590,16 @@ describe('restoredBackupPatch', () => {
   it('clears a trim placed on audio of another length', () => {
     const t = track({ duration: 197, trim: { startSec: 1 } })
     expect({ ...t, ...restoredBackupPatch(t, 200, { trashedAt: 900 }) }.trim).toBeUndefined()
+  })
+
+  // An MP3 with no Xing header read before the tags at its end were left out of its length.
+  it('keeps a trim when only the tags at the end tell the two lengths apart', () => {
+    const t = track({ duration: 230, trim: { startSec: 1 } })
+    const back = (withTags?: number) => restoredBackupPatch(t, 200, { trashedAt: 900 }, withTags)
+    expect('trim' in back(230)).toBe(false)
+    expect('trim' in back(231)).toBe(false)
+    expect('trim' in back(210)).toBe(true)
+    expect('trim' in back()).toBe(true)
   })
 
   it('leaves nothing pending for a trim it clears', () => {

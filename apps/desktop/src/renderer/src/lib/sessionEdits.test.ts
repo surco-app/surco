@@ -101,6 +101,13 @@ describe('sessionEdits', () => {
     })
   })
 
+  // Worked out from the original, it is not the length of the file: kept as such, the copy
+  // would come back as other audio and lose what it carries.
+  it('leaves out a length nobody has read from the file yet', () => {
+    const moved = { ...track(), duration: 197, lengthUnread: true as const, inputBaked: {} }
+    expect(sessionBaked([moved])['/music/a.wav'].duration).toBeUndefined()
+  })
+
   it('skips tracks with no disk snapshot', () => {
     expect(sessionEdits([track({ diskSignature: undefined })])).toEqual({})
   })
