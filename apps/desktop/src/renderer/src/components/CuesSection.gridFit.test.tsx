@@ -2248,7 +2248,7 @@ describe('Auto splitting a grid of one tempo', () => {
     expect(gridReviews.add).not.toHaveBeenCalled()
     expect(gridReviews.accept).not.toHaveBeenCalled()
     expect(toldBy('cues-fit-grid')).toBe('split')
-    expect(fitButton()).toHaveAccessibleDescription('Aligning it splits it into stretches')
+    expect(fitButton()).toHaveAccessibleDescription('Not saved. Look at it first')
     fireEvent.click(screen.getByTestId('cues-save'))
     await waitFor(() => expect(save).toHaveBeenCalledTimes(1))
     expect(save.mock.calls[0][0][0].grid?.zones?.length).toBeGreaterThan(0)

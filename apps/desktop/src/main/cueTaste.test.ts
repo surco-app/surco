@@ -28,11 +28,17 @@ vi.mock('../shared/autoCue', async (importOriginal) => {
 
 function memoryStore(text: string | null = null) {
   let saved = text
+  const aside: (string | null)[] = []
   return {
     read: () => saved,
     write: (t: string) => {
       saved = t
     },
+    setAside: () => {
+      aside.push(saved)
+      saved = null
+    },
+    aside,
   }
 }
 
@@ -396,6 +402,59 @@ describe('createCueTaste', () => {
     expect(taste.profile()).toBeNull()
     taste.record(track('a'), false)
     expect(taste.edits().count).toBe(1)
+  })
+
+  // What the DJ taught is in that file: the next save would write over it, and a person could
+  // still mend what is kept next to it.
+  it('keeps a damaged file aside instead of writing over it', () => {
+    const store = memoryStore('{not json')
+    createCueTaste(store, deps()).record(track('a'), false)
+    expect(store.aside).toEqual(['{not json'])
+  })
+
+  // The taste is opened as the app starts: a file the system will not hand over must cost the
+  // DJ what Surco learned, never the launch.
+  it('starts without a file that cannot be read, and keeps it aside', () => {
+    const store = memoryStore('kept')
+    const taste = createCueTaste(
+      {
+        ...store,
+        read: () => {
+          if (store.aside.length === 0) throw new Error('EACCES')
+          return store.read()
+        },
+      },
+      deps(),
+    )
+    expect(taste.profile()).toBeNull()
+    expect(store.aside).toEqual(['kept'])
+    taste.record(track('a'), false)
+    expect(taste.edits().count).toBe(1)
+  })
+
+  // What stops the read stops the move as well, often for a moment only: the file may be whole,
+  // and a save would write an empty taste over all the DJ taught.
+  it('starts when the file cannot be moved aside, and writes nothing over it', () => {
+    const store = memoryStore('{not json')
+    const taste = createCueTaste(
+      {
+        ...store,
+        setAside: () => {
+          throw new Error('EPERM')
+        },
+      },
+      deps(),
+    )
+    expect(taste.profile()).toBeNull()
+    taste.record(track('a'), false)
+    expect(taste.edits().count).toBe(1)
+    expect(store.read()).toBe('{not json')
+  })
+
+  it('leaves a readable file where it is', () => {
+    const store = memoryStore(JSON.stringify({ version: 1, profile: null, edits: [] }))
+    createCueTaste(store, deps())
+    expect(store.aside).toEqual([])
   })
 
   it('renames edits saved under a library id, so the same track edited again does not count twice', () => {

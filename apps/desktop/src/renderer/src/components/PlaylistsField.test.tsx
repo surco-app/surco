@@ -204,6 +204,42 @@ describe('PlaylistsField for Traktor and Engine DJ', () => {
 describe('PlaylistsField while the collection is checked', () => {
   // Set up is only for a collection known not to be confirmed. While the check runs the
   // field stays the field, dimmed, so nothing claims it is not set up and nothing jumps.
+  it('is not announced as loading once the playlists turned out unreadable', () => {
+    render(
+      <PlaylistsField
+        disabled="unreadable"
+        label="Playlists"
+        tree={[]}
+        options={[]}
+        value={[]}
+        onChange={vi.fn()}
+      />,
+    )
+    const row = screen.getByTestId('playlists-summary')
+    expect(row).toBeDisabled()
+    expect(row).not.toHaveAttribute('aria-busy')
+    expect(row.textContent).toBe('')
+  })
+
+  // "Add to a playlist" before the answer reads as a track in none, and it may be in eight.
+  it('says nothing about the playlists of a track while they are being read', () => {
+    render(
+      <PlaylistsField
+        disabled="reading"
+        label="Playlists"
+        tree={[]}
+        options={[]}
+        value={[]}
+        onChange={vi.fn()}
+      />,
+    )
+    const row = screen.getByTestId('playlists-summary')
+    expect(row).toBeDisabled()
+    expect(row).toHaveAttribute('aria-busy', 'true')
+    expect(row).toHaveTextContent('')
+    expect(row.textContent).toBe('')
+  })
+
   it('keeps the dimmed field, not Set up, while the check is running', () => {
     render(
       <PlaylistsField

@@ -341,6 +341,7 @@
       "directionNeedsField": "Sort by a field to choose the direction",
       "rating": "Stars",
       "dateAdded": "Added",
+      "plays": "Plays",
       "loudness": "Loudness",
       "album": "Album"
     },
@@ -736,6 +737,8 @@
     "cuesAria_other": "{{count}} hot cues",
     "cuesAriaPending_one": "{{count}} hot cue waiting for rekordbox",
     "cuesAriaPending_other": "{{count}} hot cues waiting for rekordbox",
+    "plays_one": "{{count}} play",
+    "plays_other": "{{count}} plays",
     "backup": "Back to the original… (backup from {{when}})",
     "label": "Tracks",
     "noArtist": "No artist",
@@ -868,6 +871,7 @@
       "bitrate": "kbps",
       "sampleRate": "kHz",
       "dateAdded": "Added",
+      "plays": "Plays",
       "menu": "Columns",
       "restore": "Restore Default Columns"
     },
@@ -891,6 +895,7 @@
       "bitrate": "Bitrate",
       "sampleRate": "Sample Rate",
       "dateAdded": "Date Added",
+      "plays": "Plays",
       "fit": "Fit"
     },
     "fit": {
@@ -1465,7 +1470,7 @@
         "cueJump": "A cue would move {{ms}} ms",
         "noBetter": "Aligning it does not improve it",
         "inEditor": "Align it in the editor",
-        "split": "Aligning it splits it into stretches",
+        "splitLaid": "Not saved. Look at it first",
         "locked": "Locked in {{program}}",
         "unsaved": "{{program}} did not save the change",
         "off": "Off the beats",

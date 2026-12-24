@@ -20,8 +20,9 @@ export function gridAsideReason(
   if (reason.kind === 'cueJump')
     return tr('editor.cues.gridBatch.cueJump', { ms: Math.round(Math.abs(reason.ms)) })
   if (reason.kind === 'noBetter') return tr('editor.cues.gridBatch.noBetter')
-  if (reason.kind === 'editor') return tr('editor.cues.gridBatch.inEditor')
-  if (reason.kind === 'split') return tr('editor.cues.gridBatch.split')
+  // A grid Cuadrar would split asks the DJ for the same thing: how Surco lays it is not theirs to read.
+  if (reason.kind === 'editor' || reason.kind === 'split')
+    return tr('editor.cues.gridBatch.inEditor')
   if (reason.kind === 'locked') return tr('editor.cues.gridBatch.locked', { program })
   if (reason.kind === 'unsaved') return tr('editor.cues.gridBatch.unsaved', { program })
   if (reason.kind === 'otherAudio') return tr('editor.cues.gridBatch.otherAudio', { program })

@@ -26,7 +26,7 @@ import {
   focusFieldBeside,
   focusRowField,
 } from './Field'
-import { SuggestionChips } from './SuggestionChips'
+import { ChipSlot, SuggestionChips } from './SuggestionChips'
 
 interface TagListBulkFieldProps {
   label: string
@@ -181,14 +181,21 @@ export function TagListBulkField({
               {draft === '' && <BlankMark name={list.key} />}
             </span>
             <div className={FIELD_CHIPS_CLASS}>
-              <SuggestionChips
-                suggestions={summaryTags}
-                foldKey={list.key}
-                isOn={(tag) => stateOf(tag) === 'all'}
-                isPartial={(tag) => stateOf(tag) === 'some'}
-                partialOf={{ count: stateOf.count, total: tracks.length }}
-                onPick={(tag) => onChangeTracks(toggleTagListAll(tracks, list, tag))}
-              />
+              {summaryTags.length === 0 && list.key === 'genre' ? (
+                <ChipSlot testId="suggestion-slot-genre" />
+              ) : (
+                <SuggestionChips
+                  suggestions={summaryTags}
+                  foldKey={list.key}
+                  key={selection}
+                  late={order.summary.length === 0}
+                  arrival={presets.join('\n')}
+                  isOn={(tag) => stateOf(tag) === 'all'}
+                  isPartial={(tag) => stateOf(tag) === 'some'}
+                  partialOf={{ count: stateOf.count, total: tracks.length }}
+                  onPick={(tag) => onChangeTracks(toggleTagListAll(tracks, list, tag))}
+                />
+              )}
             </div>
           </fieldset>
           {invalid && (

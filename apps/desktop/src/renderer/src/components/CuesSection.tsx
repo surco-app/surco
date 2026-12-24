@@ -2696,6 +2696,9 @@ function Editing({
   }, [unsavedShown])
   // What Cuadrar says beside it. How far off the beats the grid reads is the check already
   // taken on opening the track, so it is told before any press without measuring anything more.
+  // Only a press hands over the grid it replaced: Accept leaves the split for Cuadrar to lay.
+  const splitLaid =
+    autoSaid?.before === undefined ? undefined : draftGridEdited(state) ? 'draft' : 'saved'
   const gridViewWhile = (measuringNow: boolean) =>
     gridResultView(tr, i18n.language, cue.contentId, {
       result: said,
@@ -2710,6 +2713,7 @@ function Editing({
         (unsavedSays ?? fineUnsavedSays) &&
         tr('editor.cues.gridBatch.unsaved', { program: LIBRARY_NAME[programOf(cue.contentId)] }),
       decided: reviewDecided,
+      splitLaid,
     })
   // The judgement waits for a fresh reading of the grid, so the button shows it is working and
   // a second press meanwhile starts no second judgement. The verdict comes back only while the

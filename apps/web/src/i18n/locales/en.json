@@ -720,7 +720,7 @@
     "metaDescription": "Surco step by step: import tracks, tag from Discogs, Bandcamp, Deezer, Beatport, MusicBrainz and Apple Music, analyze the spectrum, convert, mark cues and take it to Apple Music, rekordbox, Engine DJ, Traktor, Serato or VirtualDJ.",
     "kicker": "Guide",
     "title": "How to use Surco",
-    "lede": "From dropping your tracks to having them ready to play, in sixteen short steps.",
+    "lede": "From dropping your tracks to having them ready to play, in twenty-two short steps.",
     "tocLabel": "In this guide",
     "shotPlaceholder": "Screenshot coming soon",
     "outroTitle": "Ready to try it",
@@ -1135,6 +1135,71 @@
         "shotCaption": "Sending the track to Apple Music or exporting the collection."
       },
       {
+        "id": "listas",
+        "group": "out",
+        "title": "Build smart lists",
+        "s": "Lists built from rules on your files' tags, which your DJ software sees as a normal playlist",
+        "body": [
+          "They live in the tree of each DJ program Surco keeps up to date. First choose “Update” for that program in Settings → DJ software."
+        ],
+        "steps": [
+          {
+            "lead": "Press “New smart list”.",
+            "text": "It sits next to “New playlist”, above the tree, and in a folder's menu."
+          },
+          {
+            "lead": "Set the rules.",
+            "text": "Pick a field, like Grouping, Genre or Year, and what it must meet, and whether all the rules count or any of them. Below you see how many tracks go into each program."
+          },
+          {
+            "lead": "Create the list.",
+            "text": "Surco writes it as a normal playlist, a crate in Serato. A USB stick or a CDJ reads it knowing nothing of rules."
+          }
+        ],
+        "points": [
+          "It keeps itself up to date when Surco saves tags, on launch and when you close your DJ program.",
+          "Rules read the file's tags, not your program's database. A list gathers tracks the program already has and never adds others.",
+          "The rules win. Whatever you add or remove by hand in that playlist inside the program goes back to what they say.",
+          "The list's menu has “Edit rules…”, “Duplicate” and “Delete”, which removes it from every program."
+        ],
+        "shot": "listas-en.webp",
+        "shotCaption": "The rules of a smart list. Below, Surco counts the tracks that go into rekordbox."
+      },
+      {
+        "id": "rejilla",
+        "group": "out",
+        "title": "Align the grid",
+        "s": "“Align” moves the rekordbox, Traktor or Engine DJ grid onto the beats, on one track or on many",
+        "body": [
+          "Pick a track from one of your program's playlists. The Cues section draws its grid over the waveform."
+        ],
+        "steps": [
+          {
+            "lead": "Press “Align”.",
+            "text": "Surco moves the grid onto the beats, with your cues. Hover the button to see how many ms off the beats it was and how many it is now."
+          },
+          {
+            "lead": "Undo with ⌘Z.",
+            "text": "With no other pending changes, the aligned grid is saved right away. ⌘Z puts it back as it was, cues included."
+          },
+          {
+            "lead": "Align several at once.",
+            "text": "With several tracks selected, the “Grid” block offers, say, “Align 12 tracks”. It aligns and saves the sure ones and leaves the doubtful ones untouched in “To review”, with the reason."
+          },
+          {
+            "lead": "Go through the ones set aside.",
+            "text": "“Review” shows them one by one, with Surco's proposal over your program's grid. A accepts it and D keeps the track as it is. It moves on by itself, and ⌘Z undoes the last one."
+          }
+        ],
+        "points": [
+          "“Align” leaves alone a grid that is already on the beats.",
+          "The “Bad grid” filter gathers the tracks that are off the beats.",
+          "In “To review”, “Put back” undoes an alignment already saved."
+        ],
+        "shot": "rejilla-en.webp",
+        "shotCaption": "“Align” has measured the track and answers that the grid was already on the beats, so it leaves it alone."
+      },
+      {
         "id": "rekordbox",
         "group": "out",
         "title": "Mark your cues",
@@ -1145,11 +1210,11 @@
         "steps": [
           {
             "lead": "Pick a flow.",
-            "text": "Several come ready-made, like Mix in 64 or Start and drop, and in Settings › Cues Surco learns yours from the cues you already have."
+            "text": "Several come ready-made and a new install starts on Start and drop. In Settings › Cues you build your own or Surco learns it from your cues."
           },
           {
             "lead": "Click where the track drops.",
-            "text": "The flow places the rest, counting back. When a track without cues opens, Auto mark suggests that point on its own and you accept it with Return."
+            "text": "The flow places the rest. Or press Auto mark, which finds those points and places the cues. One ⌘Z takes it all away."
           },
           {
             "lead": "Save.",
@@ -1157,13 +1222,13 @@
           }
         ],
         "points": [
-          "Auto mark suggests, it doesn't decide. Sure suggestions show a solid line and doubtful ones a dashed line.",
-          "With several tracks selected you mark and save them all at once.",
+          "An Auto mark suggestion you remove with its ✕ doesn't come back on that track.",
+          "In Settings › Cues, “Copy link” and “Export file…” hand your flow to another DJ, who adds it to theirs.",
           "Engine DJ, Traktor, Serato and VirtualDJ get the hot cues only. In Traktor they go on buttons 2 to 8, since 1 is its grid.",
           "“Bad cues” finds cues off the beat and, in rekordbox, in silence or off the bar’s first beat."
         ],
         "shot": "rekordbox-en.webp",
-        "shotCaption": "Auto mark suggests where the track drops, with your flow ready to accept."
+        "shotCaption": "The “Flow” menu open next to Auto mark, with the built-in flows and the cues each one places."
       },
       {
         "id": "llevar",

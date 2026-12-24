@@ -86,6 +86,8 @@ export function registerAppleMusicIpc(
     followLibrarySize?: Rewritten
     allowMedia?: (path: string) => void
     libraryHolds?: (path: string) => Promise<LibraryHold>
+    tagsWritten?: (paths: string[]) => void
+    tagsUnanswered?: (paths: string[]) => void
   } = {},
 ): { musicReads: ReturnType<typeof createConcurrencyLimiter> } {
   // The whole-library snapshot the renderer matches the crate against to flag which
@@ -153,6 +155,8 @@ export function registerAppleMusicIpc(
             trackTmp && untrackTmp ? { track: trackTmp, untrack: untrackTmp } : undefined,
             deps.followLibrarySize,
           ),
+        ...(deps.tagsWritten && { tagsWritten: deps.tagsWritten }),
+        ...(deps.tagsUnanswered && { tagsUnanswered: deps.tagsUnanswered }),
       },
       {
         isCancelled: () => fixesCancelled,

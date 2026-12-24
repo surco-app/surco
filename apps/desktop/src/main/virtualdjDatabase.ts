@@ -22,6 +22,7 @@ export interface VirtualdjSong {
   key: string
   lengthSeconds: number | null
   firstSeen: number | null
+  playCount: number | null
   secondsPerBeat: number | null
   phaseSeconds: number | null
   pois: VirtualdjPoi[]
@@ -85,6 +86,7 @@ function parseSong(open: string, body: string): VirtualdjSong | null {
     key: attr(tags, 'Key'),
     lengthSeconds: number(attr(infos, 'SongLength')),
     firstSeen: number(attr(infos, 'FirstSeen')),
+    playCount: number(attr(infos, 'PlayCount')),
     secondsPerBeat: number(attr(scan, 'Bpm')) ?? number(attr(tags, 'Bpm')),
     phaseSeconds: number(attr(scan, 'Phase')) ?? beatgridSeconds,
     pois,

@@ -23,8 +23,10 @@ export interface InsertSource {
   value: string
 }
 
-// 'checking' while the collection check runs, 'unconfirmed' once it answered no.
-export type PlaylistsDisabled = 'unconfirmed' | 'checking'
+// 'reading' until the program's playlists and the track's own are in, 'checking' while the
+// collection check runs, 'unconfirmed' once it answered no, 'unreadable' when the track's own
+// playlists could not be read.
+export type PlaylistsDisabled = 'unconfirmed' | 'checking' | 'reading' | 'unreadable'
 
 export interface PlaylistsSpec {
   library: PlaylistLibrary
@@ -106,6 +108,8 @@ export interface FieldSpec {
   // yet, but the field shows a placeholder chip so the real one doesn't pop in cold.
   suggesting?: boolean
   audioDerived?: boolean
+  // Its suggestions may land after the track is on screen, so their line is kept.
+  reserveSuggestions?: boolean
   insertSources?: InsertSource[]
   cleanResult?: string
   formatResult?: string
@@ -463,6 +467,7 @@ export function buildFieldSpecs({
               ((def.key === 'bpm' && detectedBpm === undefined) ||
                 (def.key === 'key' && detectedKey === undefined)),
             audioDerived: def.key === 'bpm' || def.key === 'key',
+            reserveSuggestions: def.key === 'genre',
             tagList: tagListFor(def.key, genreTags, groupingTags),
           },
         ]

@@ -196,6 +196,53 @@ describe('Field suggestion loading chip', () => {
     expect(screen.getByTestId('suggestion-slot-bpm')).toBeInTheDocument()
   })
 
+  // The genres of a release land seconds after the track opens. With no place kept for them the
+  // line they take pushed every field under it down while the DJ was reaching for one.
+  it('keeps the suggestion line reserved for the genres a release will bring', () => {
+    const { rerender } = render(
+      <Field name="genre" label="Genre" value="" onChange={() => {}} reserveSuggestions />,
+    )
+    const slot = screen.getByTestId('suggestion-slot-genre')
+    const kept = (slot.closest('[data-chip-line]') as HTMLElement).className
+    rerender(
+      <Field
+        name="genre"
+        label="Genre"
+        value=""
+        onChange={() => {}}
+        reserveSuggestions
+        suggestions={['Trance']}
+      />,
+    )
+    expect(screen.queryByTestId('suggestion-slot-genre')).toBeNull()
+    expect(screen.getByTestId('suggestions-genre').className).toBe(kept)
+  })
+
+  it('lets the genres that land late take the kept line and no more', () => {
+    const { rerender } = render(
+      <Field
+        name="genre"
+        label="Genre"
+        value="House, Trance"
+        onChange={() => {}}
+        reserveSuggestions
+      />,
+    )
+    window.localStorage.setItem('surco.chips.open.genre', '1')
+    rerender(
+      <Field
+        name="genre"
+        label="Genre"
+        value="House, Trance"
+        onChange={() => {}}
+        reserveSuggestions
+        suggestions={['House', 'Trance']}
+      />,
+    )
+    window.localStorage.removeItem('surco.chips.open.genre')
+    expect(screen.getByTestId('field-suggestions')).toHaveAttribute('data-expanded', 'false')
+  })
+
   it('never shows the reserved slot together with the loading chip or the detected chips', () => {
     const { rerender } = render(
       <Field name="bpm" label="BPM" value="" onChange={() => {}} audioDerived suggesting />,

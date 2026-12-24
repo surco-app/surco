@@ -48,22 +48,37 @@ interface Saved {
   machine?: string
 }
 
-function parse(text: string | null): Saved {
+// The taste is opened as the app starts, and the next save writes the whole file again: one the
+// system will not hand over or that no longer parses is kept next to it, for a person to mend,
+// and Surco learns again from the collection.
+function open(store: QueueStore): { saved: Saved; kept: boolean } {
   const empty: Saved = { profile: null, edits: [], sinceLearn: 0 }
-  if (!text) return empty
   try {
+    const text = store.read()
+    if (!text) return { saved: empty, kept: true }
     const saved = { ...empty, ...(JSON.parse(text) as Saved) }
     return {
-      ...saved,
-      edits: saved.edits.map((e) => ({
-        ...e,
-        key: fingerprintOf(e.candidates),
-        candidates: roundedCandidates(e.candidates),
-      })),
+      saved: {
+        ...saved,
+        edits: saved.edits.map((e) => ({
+          ...e,
+          key: fingerprintOf(e.candidates),
+          candidates: roundedCandidates(e.candidates),
+        })),
+      },
+      kept: true,
     }
   } catch (err) {
-    log.warn(`cue taste unreadable, starting empty: ${String(err)}`)
-    return empty
+    log.warn(`cue taste unreadable, set aside as .unreadable: ${String(err)}`)
+    try {
+      store.setAside()
+      return { saved: empty, kept: true }
+    } catch (aside) {
+      // Whatever held the file from being read holds it from being moved too, an antivirus or a
+      // sync client for a moment as likely as not: nothing is written over it this session.
+      log.warn(`cue taste could not be set aside, not saved this session: ${String(aside)}`)
+      return { saved: empty, kept: false }
+    }
   }
 }
 
@@ -119,17 +134,17 @@ function flowFacts(collection: CollectionMarks) {
   }
 }
 
-export function createCueTaste(
-  store: Pick<QueueStore, 'read' | 'write'>,
-  deps: CueTasteDeps,
-): CueTaste {
-  let saved = parse(store.read())
+export function createCueTaste(store: QueueStore, deps: CueTasteDeps): CueTaste {
+  const opened = open(store)
+  let saved = opened.saved
   const machine = saved.machine ?? (deps.newId ?? randomUUID)()
   saved = { ...saved, machine }
   let learning: Promise<CueProfile> | null = null
   let asked = false
   let hurry = (): void => {}
-  const save = () => store.write(JSON.stringify({ version: 1, ...saved }))
+  const save = () => {
+    if (opened.kept) store.write(JSON.stringify({ version: 1, ...saved }))
+  }
   const now = deps.now ?? (() => new Date())
 
   const othersEdits = (): TasteTrack[] => {

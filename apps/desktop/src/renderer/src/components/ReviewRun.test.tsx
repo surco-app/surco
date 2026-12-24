@@ -175,9 +175,7 @@ describe('ReviewRunHeader', () => {
       />,
     )
     expect(screen.getByTestId('review-run-position')).toHaveTextContent('3 de 11')
-    expect(screen.getByTestId('review-run-pill')).toHaveAccessibleName(
-      'Cuadrarla la parte en tramos',
-    )
+    expect(screen.getByTestId('review-run-pill')).toHaveAccessibleName('Cuádrala en el editor')
     expect(screen.getByTestId('review-run-name')).toHaveTextContent('Track 101')
     expect(screen.getByTestId('review-run-exit')).toHaveAccessibleName('Salir del repaso (Esc)')
   })
@@ -189,9 +187,7 @@ describe('ReviewRunHeader', () => {
     )
     expect(screen.getByTestId('review-run-pill')).toHaveTextContent('Cuádrala en el editor47 ms')
     rerender(<ReviewRunHeader {...head({ entry: asideEntry('101', { kind: 'split' }) })} />)
-    expect(screen.getByTestId('review-run-pill')).toHaveTextContent(
-      /^Cuadrarla la parte en tramos$/,
-    )
+    expect(screen.getByTestId('review-run-pill')).toHaveTextContent(/^Cuádrala en el editor$/)
     rerender(
       <ReviewRunHeader {...head({ entry: asideEntry('101', { kind: 'cueJump', ms: -48 }) })} />,
     )

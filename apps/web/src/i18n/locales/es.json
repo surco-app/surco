@@ -720,7 +720,7 @@
     "metaDescription": "Guía de Surco paso a paso: importar pistas, etiquetar desde Discogs, Bandcamp, Deezer, Beatport, MusicBrainz y Apple Music, analizar el espectro, convertir, marcar cues y llevarlo a Apple Music, rekordbox, Engine DJ, Traktor, Serato o VirtualDJ.",
     "kicker": "Guía",
     "title": "Cómo usar Surco",
-    "lede": "De soltar tus pistas a tenerlas listas para pinchar, en dieciséis pasos cortos.",
+    "lede": "De soltar tus pistas a tenerlas listas para pinchar, en veintidós pasos cortos.",
     "tocLabel": "En esta guía",
     "shotPlaceholder": "Captura próximamente",
     "outroTitle": "Listo para probarlo",
@@ -1135,6 +1135,71 @@
         "shotCaption": "Enviar la pista a Apple Music o exportar la colección."
       },
       {
+        "id": "listas",
+        "group": "out",
+        "title": "Crea listas inteligentes",
+        "s": "Listas por reglas sobre las etiquetas de tus archivos, que tu programa de DJ ve como una playlist normal",
+        "body": [
+          "Viven en el árbol de cada programa de DJ que Surco pone al día. Elige antes «Actualizar» para ese programa en Ajustes → Programas de DJ."
+        ],
+        "steps": [
+          {
+            "lead": "Pulsa «Nueva lista inteligente».",
+            "text": "Está junto a «Nueva playlist», arriba del árbol, y en el menú de una carpeta."
+          },
+          {
+            "lead": "Pon las reglas.",
+            "text": "Elige un campo, como Agrupación, Género o Año, y lo que debe cumplir, y si valen todas las reglas o alguna. Debajo ves cuántas pistas entran en cada programa."
+          },
+          {
+            "lead": "Crea la lista.",
+            "text": "Surco la escribe como una playlist normal, un crate en Serato. Un USB o un CDJ la leen sin saber de reglas."
+          }
+        ],
+        "points": [
+          "Se pone al día sola cuando Surco guarda etiquetas, al arrancar y al cerrar tu programa de DJ.",
+          "Las reglas leen las etiquetas del archivo, no la base de tu programa, y una lista nunca da de alta pistas.",
+          "Las reglas mandan. Lo que añadas o quites a mano en esa playlist desde tu programa se deshace.",
+          "El menú de la lista tiene «Editar reglas…», «Duplicar» y «Borrar», que la quita de todos los programas."
+        ],
+        "shot": "listas-es.webp",
+        "shotCaption": "Las reglas de una lista inteligente. Debajo, Surco cuenta las pistas que entran en rekordbox."
+      },
+      {
+        "id": "rejilla",
+        "group": "out",
+        "title": "Cuadra la rejilla",
+        "s": "«Cuadrar» lleva la rejilla de rekordbox, Traktor o Engine DJ a los golpes, en una pista o en muchas",
+        "body": [
+          "Elige una pista de una playlist de tu programa. La sección Cues dibuja su rejilla sobre la onda."
+        ],
+        "steps": [
+          {
+            "lead": "Pulsa «Cuadrar».",
+            "text": "Surco lleva la rejilla a los golpes, con tus cues. Con el ratón sobre el botón ves a cuántos ms de los golpes iba y a cuántos va ahora."
+          },
+          {
+            "lead": "Deshaz con ⌘Z.",
+            "text": "Sin otros cambios pendientes, la rejilla cuadrada se guarda al momento. ⌘Z la deja como estaba, con sus cues."
+          },
+          {
+            "lead": "Cuadra varias a la vez.",
+            "text": "Con varias pistas seleccionadas, el bloque «Rejilla» ofrece, por ejemplo, «Cuadrar 12 pistas». Cuadra y guarda las seguras y deja las dudosas sin tocar en «Para revisar», con su motivo."
+          },
+          {
+            "lead": "Repasa las apartadas.",
+            "text": "«Repasar» te las enseña una a una, con la propuesta de Surco sobre la rejilla de tu programa. A la acepta y D la deja como está. Pasa sola a la siguiente y ⌘Z deshace la última."
+          }
+        ],
+        "points": [
+          "«Cuadrar» no toca una rejilla que ya va con los golpes.",
+          "El filtro «Rejilla mal» reúne las pistas fuera de los golpes.",
+          "En «Para revisar», «Volver a la anterior» deshace un cuadre ya guardado."
+        ],
+        "shot": "rejilla-es.webp",
+        "shotCaption": "«Cuadrar» ha medido la pista y responde que la rejilla ya iba con los golpes, así que no la toca."
+      },
+      {
         "id": "rekordbox",
         "group": "out",
         "title": "Marca tus cues",
@@ -1145,11 +1210,11 @@
         "steps": [
           {
             "lead": "Elige un flujo.",
-            "text": "Vienen varios hechos, como Mix in 64 o Entrada y drop, y en Ajustes › Cues Surco aprende el tuyo de los cues que tienes."
+            "text": "Vienen varios hechos y una instalación nueva empieza en Entrada y drop. En Ajustes › Cues creas el tuyo o Surco lo aprende de tus cues."
           },
           {
             "lead": "Haz clic donde rompe la pista.",
-            "text": "El flujo pone el resto contando hacia atrás. En una pista sin cues, Auto marcar te lo propone y lo aceptas con Intro."
+            "text": "El flujo pone el resto. O pulsa Auto marcar, que busca esos puntos y coloca los cues. ⌘Z lo quita todo."
           },
           {
             "lead": "Guarda.",
@@ -1157,13 +1222,13 @@
           }
         ],
         "points": [
-          "Auto marcar propone y no decide. Las propuestas seguras salen con línea continua y las dudosas con discontinua.",
-          "Con varias pistas seleccionadas las marcas y las guardas todas de una vez.",
+          "La propuesta de Auto marcar que quitas con su ✕ no vuelve a salir en esa pista.",
+          "En Ajustes › Cues, «Copiar enlace» y «Exportar archivo…» pasan tu flujo a otro DJ, que lo suma a los suyos.",
           "Engine DJ, Traktor, Serato y VirtualDJ reciben solo los hot cues. En Traktor van en los botones 2 a 8, porque el 1 es su rejilla.",
           "«Cues mal» encuentra cues fuera del golpe y, en rekordbox, en silencio o fuera del 1 del compás."
         ],
         "shot": "rekordbox-es.webp",
-        "shotCaption": "Auto marcar propone dónde rompe la pista, con tu flujo listo para aceptar."
+        "shotCaption": "El menú «Flujo» abierto junto a Auto marcar, con los flujos de serie y los cues que pone cada uno."
       },
       {
         "id": "llevar",

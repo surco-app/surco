@@ -42,6 +42,8 @@ export interface OverlayLayers {
   pasteTracklist: PasteTracklistOpening | null
   sessionWizard: SessionWizardOpening | null
   transferModal: TransferOpening | null
+  // The rules dialog of a smart list, open.
+  smartList: object | null
 }
 
 export interface OverlayOpen {
@@ -58,6 +60,7 @@ export function overlayOpenOf({
   pasteTracklist,
   sessionWizard,
   transferModal,
+  smartList,
 }: OverlayLayers): OverlayOpen {
   const overlayOpen =
     activeModal !== null ||
@@ -66,7 +69,8 @@ export function overlayOpenOf({
     usbModal !== null ||
     pasteTracklist !== null ||
     sessionWizard !== null ||
-    transferModal !== null
+    transferModal !== null ||
+    smartList !== null
   return { overlayOpen }
 }
 

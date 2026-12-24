@@ -409,7 +409,8 @@ import { leftAloneAmong } from './surcoLeavesAlone'
 import { surcoSeparatorFile } from './surcoSeparator'
 import { createSurcoTrash } from './surcoTrash'
 import { snapshotTagsInWorker, tagChangeDetail } from './tagChanges'
-import { createTagIndex, fileStamp } from './tagIndex'
+import { createTagIndex, forgetConverted } from './tagIndex'
+import { tagIndexDeps } from './tagIndexWiring'
 import { sendLogsTo } from './threadLog'
 import { createTmpManifest } from './tmpManifest'
 import { traktorCueSource } from './traktorCueSource'
@@ -678,18 +679,16 @@ const smartListStore = createSmartListStore(
   join(app.getPath('userData'), 'smart-lists.json'),
   (program) => smartListLibrary(getSettings(), program),
 )
-const tagIndex = createTagIndex(join(app.getPath('userData'), 'tag-index.json'), {
-  stamp: fileStamp,
-  read: async (path) => {
-    const meta = await readMeta(path)
-    return meta.failed || meta.missing ? null : meta.tags
-  },
-})
+const tagIndex = createTagIndex(
+  join(app.getPath('userData'), 'tag-index.json'),
+  tagIndexDeps({ current: (path) => fileSignatures.current(path) }),
+)
 // Built with the DJ table inside registerIpc; the queue watches below fire only after that.
 let smartSync: SmartSync | null = null
 const syncSmartLists = (only?: string[], paths?: string[] | 'all'): void => {
   smartSync?.run(only, paths).catch((err) => log.warn(`smart lists did not sync: ${String(err)}`))
 }
+const syncSmartListsWritten = (paths: string[]): void => syncSmartLists(undefined, paths)
 // onClosed fires just before the watch may apply the program's queue. Waiting for the queue to
 // settle usually lets this run read a queued create's playlist; when the apply starts later,
 // the create keeps waiting and the next trigger links it.
@@ -2332,6 +2331,8 @@ function registerIpc(): void {
     untrackTmp: tmpManifest.untrack,
     followLibrarySize,
     allowMedia: (path) => mediaAccess.allow(path),
+    tagsWritten: syncSmartListsWritten,
+    tagsUnanswered: (paths) => smartSync?.readAgain(paths),
   })
   const allowMedia = (paths: string[]) => mediaAccess.allowAll(paths)
   const rekordboxCollectionNow = () =>
@@ -2919,6 +2920,7 @@ function registerIpc(): void {
         engine: engineCueQueue.queuedRepoints(),
         traktor: traktorCueQueue.queuedRepoints(),
       }),
+      tagsWritten: syncSmartListsWritten,
     }),
   )
 
@@ -2949,6 +2951,7 @@ function registerIpc(): void {
       hostFor: (sender) => hostFor(BrowserWindow.fromWebContents(sender), sender),
       sessions,
       followLibrarySize,
+      tagsWritten: syncSmartListsWritten,
       rootLibraries,
     }),
     beginMoment: moments.begin,
@@ -3233,7 +3236,7 @@ function registerIpc(): void {
             }),
     }).then((result) => {
       followConversion(matchingStore, job, result, existsSync)
-      if (!result.skipped) tagIndex.forget([job.inputPath])
+      forgetConverted(tagIndex, job, result)
       keepReplacedForReview(
         replacedStore,
         job,
@@ -3577,7 +3580,11 @@ function registerIpc(): void {
   })
   transferRunner = transfer.runner
   forgetTransferReads = transfer.forget
-  registerTrashIpc(surcoTrash, mediaAccess, { followEngineSize, followVirtualdjSize })
+  registerTrashIpc(surcoTrash, mediaAccess, {
+    followEngineSize,
+    followVirtualdjSize,
+    tagsWritten: syncSmartListsWritten,
+  })
   registerFeedbackIpc()
 
   // Restarts into the already-downloaded update. Paired with the update:downloaded

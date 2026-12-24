@@ -615,6 +615,20 @@ describe('TrackListHeader layout', () => {
     )
   })
 
+  // Without a single play the sort would leave the list as it was, so the option says beforehand
+  // that there is nothing to rank by.
+  it('sorts by plays where the list has them, and says it cannot where it has none', () => {
+    const setSortBy = vi.fn()
+    renderHeader({ setSortBy, hasPlays: true })
+    fireEvent.click(screen.getByTestId('track-sort'))
+    fireEvent.click(screen.getByTestId('track-sort-option-plays'))
+    expect(setSortBy).toHaveBeenCalledWith('plays')
+    cleanup()
+    renderHeader({ setSortBy: vi.fn(), hasAddedDates: true })
+    fireEvent.click(screen.getByTestId('track-sort'))
+    expect(screen.getByTestId('track-sort-option-plays')).toHaveAttribute('aria-disabled', 'true')
+  })
+
   // The stars are read like any rating column, so they sort the list too.
   it('sorts the list by stars', () => {
     const setSortBy = vi.fn()
@@ -877,6 +891,7 @@ describe('TrackListHeader in the player', () => {
       'loudness',
       'rating',
       'dateAdded',
+      'plays',
     ])
     expect(options('genre')).toContain('genre')
   })
@@ -1496,6 +1511,28 @@ describe('TrackListHeader columns menu', () => {
     expect(screen.getByTestId('view-menu-fileType')).toHaveTextContent('File Type')
   })
 
+  // The full word does not fit over a column of two digits, so the name is cut short there and
+  // written whole in the menu, where the DJ looks for it. Its figures end on the right, so it does.
+  it('names the plays in full in the menu and short over their figures', async () => {
+    await i18n.changeLanguage('es')
+    try {
+      const { onColumnsChange } = renderHeader({
+        player: true,
+        playerColumns: { shown: toggleColumn(DEFAULT_COLUMNS, 'plays'), widths: {} },
+      })
+      const name = screen.getByTestId('list-column-plays')
+      expect(name).toHaveTextContent(/^Reprod\.$/)
+      expect(name).toHaveAttribute('data-align', 'right')
+      fireEvent.contextMenu(name)
+      const item = screen.getByTestId('view-menu-plays')
+      expect(item).toHaveTextContent('Reproducciones')
+      fireEvent.click(item)
+      expect(onColumnsChange).toHaveBeenCalledWith({ shown: DEFAULT_COLUMNS, widths: {} })
+    } finally {
+      await i18n.changeLanguage('en')
+    }
+  })
+
   // Without the title or the cover a row is no longer a track the DJ can recognise.
   it('keeps the title and the artwork on, dimmed and inert', () => {
     const { onColumnsChange } = renderHeader({ player: true })
@@ -1568,7 +1605,14 @@ describe('TrackListHeader columns menu', () => {
     let shown = DEFAULT_COLUMNS
     for (const id of ['preview', 'album', 'label', 'remixer', 'mixName', 'year', 'rating'] as const)
       shown = toggleColumn(shown, id)
-    for (const id of ['comment', 'fileType', 'bitrate', 'sampleRate', 'dateAdded'] as const)
+    for (const id of [
+      'comment',
+      'fileType',
+      'bitrate',
+      'sampleRate',
+      'dateAdded',
+      'plays',
+    ] as const)
       shown = toggleColumn(shown, id)
     const widths = { album: 160 }
     renderHeader({ player: true, playerColumns: { shown, widths } })
@@ -1601,7 +1645,7 @@ describe('TrackListHeader columns menu', () => {
       expect(name.tagName).toBe('SPAN')
       expect(name).toHaveTextContent(i18n.t(`trackList.columns.${id}`))
     }
-    for (const id of ['album', 'year', 'rating', 'fileType', 'dateAdded'] as const) {
+    for (const id of ['album', 'year', 'rating', 'fileType', 'dateAdded', 'plays'] as const) {
       cleanup()
       renderHeader({
         player: true,
@@ -1814,6 +1858,19 @@ describe('TrackListHeader fits a column on a double-click', () => {
     expect(setSortBy).not.toHaveBeenCalled()
     changeHeader({ playerColumns: { shown, widths: {} }, hasAddedDates: true })
     expect(screen.getByTestId('list-column-dateAdded')).not.toHaveAttribute('aria-disabled')
+  })
+
+  it('disables the plays name where no row has a count, and sorts from it where one does', () => {
+    const shown = toggleColumn(DEFAULT_COLUMNS, 'plays')
+    const { setSortBy } = renderWithSort({ sortBy: 'name', sortDir: 'asc' })
+    changeHeader({ playerColumns: { shown, widths: {} }, hasPlays: false })
+    expect(screen.getByTestId('list-column-plays')).toHaveAttribute('aria-disabled', 'true')
+    fireEvent.click(screen.getByTestId('list-column-plays'), { detail: 1 })
+    expect(setSortBy).not.toHaveBeenCalled()
+    changeHeader({ playerColumns: { shown, widths: {} }, hasPlays: true })
+    expect(screen.getByTestId('list-column-plays')).not.toHaveAttribute('aria-disabled')
+    fireEvent.click(screen.getByTestId('list-column-plays'), { detail: 1 })
+    expect(setSortBy).toHaveBeenCalledWith('plays')
   })
 
   // Setting a canvas font parses it: once per row made a fit over a long playlist pay that for

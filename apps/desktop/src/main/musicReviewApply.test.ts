@@ -52,6 +52,55 @@ describe('applyMusicFixes', () => {
     ])
   })
 
+  // A grouping or a year the review fills is no field the DJ libraries follow, so nothing else
+  // tells the smart lists. Music writes the file itself when it takes a value.
+  it('tells which files it changed once the run ends, so the smart lists read them again', async () => {
+    const tagsWritten = vi.fn()
+    const d = deps({
+      locate: vi.fn(async (pid: string) => `/m/${pid}.mp3`),
+      setField: vi.fn(async (pid: string) => (pid === 'C' ? 'mismatch' : 'set')),
+      rewrite: vi.fn(async (file: string) => ({
+        outcomes: [file === '/m/B.mp3' ? ('unchanged' as const) : ('written' as const)],
+      })),
+      tagsWritten,
+    })
+    await applyMusicFixes([fix('A', 'grouping'), fix('B', 'year'), fix('C')], d)
+    expect(tagsWritten.mock.calls).toEqual([[['/m/A.mp3', '/m/B.mp3']]])
+  })
+
+  // AppleScript timed out after Music had already taken the value and rewritten the file.
+  it('tells of the file of a track whose only field Music did not answer for, which it may have written', async () => {
+    const tagsWritten = vi.fn()
+    const d = deps({
+      locate: vi.fn(async (pid: string) => `/m/${pid}.mp3`),
+      setField: vi.fn(async (pid: string) => {
+        if (pid === 'A') throw new Error('AppleEvent timed out')
+        return 'mismatch' as const
+      }),
+      tagsWritten,
+    })
+    const [timedOut, refused] = await applyMusicFixes([fix('A', 'genre'), fix('B')], d)
+    expect(timedOut).toMatchObject({ path: '/m/A.mp3', music: ['failed'], file: 'skipped' })
+    expect(refused.path).toBeUndefined()
+    expect(tagsWritten.mock.calls).toEqual([[['/m/A.mp3']]])
+  })
+
+  // Music may take the value after the batch has ended: the read made at its end sees the
+  // file as it was, and nothing reads it again before the next launch.
+  it('tells apart the files Music did not answer for, to be read once more later', async () => {
+    const tagsUnanswered = vi.fn()
+    const d = deps({
+      locate: vi.fn(async (pid: string) => `/m/${pid}.mp3`),
+      setField: vi.fn(async (pid: string) => {
+        if (pid === 'A') throw new Error('AppleEvent timed out')
+        return 'set' as const
+      }),
+      tagsUnanswered,
+    })
+    await applyMusicFixes([fix('A', 'genre'), fix('B')], d)
+    expect(tagsUnanswered.mock.calls).toEqual([[['/m/A.mp3']]])
+  })
+
   it('writes the fields of one track in a single pass', async () => {
     const d = deps({ rewrite: vi.fn().mockResolvedValue({ outcomes: ['written', 'written'] }) })
     await applyMusicFixes([fix('A'), fix('A', 'genre')], d)

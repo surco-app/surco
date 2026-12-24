@@ -720,7 +720,7 @@
     "metaDescription": "Surco Schritt für Schritt: Tracks importieren, mit Discogs, Bandcamp, Deezer, Beatport, MusicBrainz und Apple Music taggen, das Spektrum analysieren, konvertieren, Cues setzen und alles zu Apple Music, rekordbox, Engine DJ, Traktor, Serato oder VirtualDJ bringen.",
     "kicker": "Anleitung",
     "title": "So nutzt du Surco",
-    "lede": "Vom Reinziehen deiner Tracks, bis sie bereit zum Auflegen sind, in sechzehn kurzen Schritten.",
+    "lede": "Vom Reinziehen deiner Tracks, bis sie bereit zum Auflegen sind, in zweiundzwanzig kurzen Schritten.",
     "tocLabel": "In dieser Anleitung",
     "shotPlaceholder": "Screenshot folgt bald",
     "outroTitle": "Bereit zum Ausprobieren",
@@ -1137,6 +1137,71 @@
         "shotCaption": "Den Track an Apple Music schicken oder die Sammlung exportieren."
       },
       {
+        "id": "listas",
+        "group": "out",
+        "title": "Leg intelligente Listen an",
+        "s": "Listen nach Regeln über die Tags deiner Dateien, die deine DJ-Software als normale Playlist sieht",
+        "body": [
+          "Sie leben im Baum jedes DJ-Programms, das Surco aktuell hält. Wähle vorher unter Einstellungen → DJ-Software für dieses Programm „Aktualisieren“."
+        ],
+        "steps": [
+          {
+            "lead": "Drück „Neue intelligente Liste“.",
+            "text": "Der Button liegt neben „Neue Playlist“, über dem Baum, und im Menü eines Ordners."
+          },
+          {
+            "lead": "Leg die Regeln fest.",
+            "text": "Wähle ein Feld, etwa Gruppierung, Genre oder Jahr, und was es erfüllen muss. Entscheide, ob Tracks alle Regeln erfüllen müssen oder eine. Darunter siehst du, wie viele in jedes Programm kommen."
+          },
+          {
+            "lead": "Erstelle die Liste.",
+            "text": "Surco schreibt sie als normale Playlist, in Serato als Crate. Ein USB-Stick oder ein CDJ liest sie, ohne etwas von Regeln zu wissen."
+          }
+        ],
+        "points": [
+          "Sie hält sich selbst aktuell, wenn Surco Tags speichert, beim Start und wenn du deine DJ-Software schließt.",
+          "Die Regeln lesen die Tags der Datei, nicht die Datenbank deines Programms. Eine Liste sammelt Tracks, die das Programm schon hat, und fügt nie andere hinzu.",
+          "Die Regeln gewinnen. Was du in dieser Playlist im Programm von Hand hinzufügst oder entfernst, wird wieder so, wie sie es sagen.",
+          "Im Menü der Liste findest du „Regeln bearbeiten…“, „Duplizieren“ und „Löschen“, das sie aus allen Programmen entfernt."
+        ],
+        "shot": "listas-de.webp",
+        "shotCaption": "Die Regeln einer intelligenten Liste. Darunter zählt Surco die Tracks, die in rekordbox hineinkommen."
+      },
+      {
+        "id": "rejilla",
+        "group": "out",
+        "title": "Richte das Raster aus",
+        "s": "„Ausrichten“ legt das Raster von rekordbox, Traktor oder Engine DJ auf die Beats, bei einem Track oder bei vielen",
+        "body": [
+          "Wähle einen Track aus einer Playlist deines Programms. Der Abschnitt Cues zeichnet sein Raster über die Wellenform."
+        ],
+        "steps": [
+          {
+            "lead": "Drück „Ausrichten“.",
+            "text": "Surco legt das Raster auf die Beats, mitsamt deinen Cues. Mit der Maus über dem Button siehst du, wie viele ms es neben den Beats lag und wie viele es jetzt sind."
+          },
+          {
+            "lead": "Mach es mit ⌘Z rückgängig.",
+            "text": "Ohne andere offene Änderungen wird das ausgerichtete Raster sofort gespeichert. ⌘Z stellt es wieder her, mit seinen Cues."
+          },
+          {
+            "lead": "Richte mehrere auf einmal aus.",
+            "text": "Sind mehrere Tracks ausgewählt, bietet der Block „Raster“ zum Beispiel „12 Tracks ausrichten“ an. Er richtet die sicheren aus und speichert sie, und die unsicheren bleiben unberührt in „Zu prüfen“, mit ihrem Grund."
+          },
+          {
+            "lead": "Geh die zurückgestellten durch.",
+            "text": "„Prüfen“ zeigt sie dir einen nach dem anderen, mit dem Vorschlag von Surco über dem Raster deines Programms. A übernimmt ihn, und D lässt den Track, wie er ist. Danach geht es von selbst weiter, und ⌘Z macht die letzte Entscheidung rückgängig."
+          }
+        ],
+        "points": [
+          "„Ausrichten“ lässt ein Raster in Ruhe, das schon auf den Beats liegt.",
+          "Der Filter „Raster falsch“ sammelt die Tracks neben den Beats.",
+          "In „Zu prüfen“ macht „Zurücksetzen“ ein schon gespeichertes Ausrichten rückgängig."
+        ],
+        "shot": "rejilla-de.webp",
+        "shotCaption": "„Ausrichten“ hat den Track gemessen und meldet, dass das Raster schon auf den Beats lag, also bleibt es unberührt."
+      },
+      {
         "id": "rekordbox",
         "group": "out",
         "title": "Setz deine Cues",
@@ -1147,11 +1212,11 @@
         "steps": [
           {
             "lead": "Wähle einen Ablauf.",
-            "text": "Mehrere Abläufe sind schon fertig, etwa Mix in 64 oder Start und Drop, und unter Einstellungen › Cues lernt Surco deinen aus den Cues, die du schon hast."
+            "text": "Mehrere Abläufe sind schon fertig, und eine neue Installation startet mit Start und Drop. Unter Einstellungen › Cues baust du deinen eigenen, oder Surco lernt ihn aus deinen Cues."
           },
           {
             "lead": "Klick auf den Drop.",
-            "text": "Der Ablauf setzt den Rest rückwärts zählend. Öffnest du einen Track ohne Cues, schlägt Auto-Markieren die Stelle von selbst vor, und du bestätigst mit Return."
+            "text": "Der Ablauf setzt den Rest. Oder drück Auto-Markieren, das diese Stellen sucht und die Cues setzt. Ein ⌘Z nimmt alles wieder weg."
           },
           {
             "lead": "Speichere.",
@@ -1159,13 +1224,13 @@
           }
         ],
         "points": [
-          "Auto-Markieren schlägt vor und entscheidet nicht. Sichere Vorschläge haben eine durchgezogene, unsichere eine gestrichelte Linie.",
-          "Mit mehreren ausgewählten Tracks markierst und speicherst du alle auf einmal.",
+          "Einen Vorschlag von Auto-Markieren, den du mit seinem ✕ entfernst, bekommst du bei diesem Track nicht wieder.",
+          "Unter Einstellungen › Cues geben „Link kopieren“ und „Datei exportieren…“ deinen Ablauf an andere DJs weiter, die ihn zu ihren eigenen hinzufügen.",
           "Engine DJ, Traktor, Serato und VirtualDJ bekommen nur die Hot Cues. In Traktor liegen sie auf den Tasten 2 bis 8, weil die 1 sein Raster ist.",
           "Der Filter „Cues falsch“ zeigt dir die Tracks, bei denen ein Cue neben dem Beat liegt, und in rekordbox auch nicht auf der 1 des Takts oder in einer Stille."
         ],
         "shot": "rekordbox-de.webp",
-        "shotCaption": "Auto-Markieren schlägt vor, wo der Track droppt, mit deinem Ablauf bereit zum Annehmen."
+        "shotCaption": "Das Menü „Ablauf“ offen neben Auto-Markieren, mit den mitgelieferten Abläufen und den Cues, die jeder setzt."
       },
       {
         "id": "llevar",

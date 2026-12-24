@@ -3313,6 +3313,7 @@ export default function App(): React.JSX.Element {
   )
   const {
     hasAddedDates,
+    hasPlays,
     sortBy,
     listedCount,
     filesAway,
@@ -3790,6 +3791,7 @@ export default function App(): React.JSX.Element {
         sortDir,
         playlistScope?.addedOf,
         fitScores,
+        playlistScope?.playsOf,
       ),
       separatorBefore: found.separatorBefore,
       hidesNone: filtered.length === scopeRows.length,
@@ -3814,6 +3816,7 @@ export default function App(): React.JSX.Element {
     similarTo,
     playlistScope?.separatorBefore,
     playlistScope?.addedOf,
+    playlistScope?.playsOf,
     fitScores,
   ])
   // Fit is a new question whenever the reference deck holds another track, so the order held for
@@ -7395,6 +7398,10 @@ export default function App(): React.JSX.Element {
       setPasteTracklist(null)
       return
     }
+    if (smartTree.modal) {
+      if (!smartTree.saving) smartTree.modal.onClose()
+      return
+    }
     if (sessionWizard) {
       if (!sessionRun.busy) setSessionWizard(null)
       return
@@ -7432,6 +7439,7 @@ export default function App(): React.JSX.Element {
     pasteTracklist,
     sessionWizard,
     transferModal,
+    smartList: smartTree.modal,
   })
   overlayOpenRef.current = overlayOpen
 
@@ -7998,6 +8006,7 @@ export default function App(): React.JSX.Element {
                             sortBy={sortBy}
                             setSortBy={setSortBy}
                             hasAddedDates={hasAddedDates}
+                            hasPlays={hasPlays}
                             sortDir={sortDir}
                             toggleSortDir={toggleSortDir}
                             holdSort={holdSort}
@@ -8128,6 +8137,7 @@ export default function App(): React.JSX.Element {
                                 columns={inPlayer}
                                 playerColumns={playerColumns}
                                 addedOf={playlistScope?.addedOf}
+                                playsOf={playlistScope?.playsOf}
                                 tracks={visibleRows}
                                 selectedId={selectedKey}
                                 selectedIds={selectedKeySet}

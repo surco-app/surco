@@ -210,6 +210,7 @@ function renderList(
     removesRows,
     playerColumns,
     addedOf,
+    playsOf,
     backupAtByPath,
     matchingIds,
     noteOf,
@@ -255,6 +256,7 @@ function renderList(
       widths: Partial<Record<PlayerColumnId, number>>
     }
     addedOf?: ReadonlyMap<string, number>
+    playsOf?: ReadonlyMap<string, number>
     backupAtByPath?: ReadonlyMap<string, number>
     matchingIds?: ReadonlySet<string>
     noteOf?: (t: TrackItem) => GridNote | GridNote[] | undefined
@@ -320,6 +322,7 @@ function renderList(
       fitOf={fitOf}
       playerColumns={playerColumns}
       addedOf={addedOf}
+      playsOf={playsOf}
       backupAtByPath={backupAtByPath}
       matchingIds={matchingIds}
       noteOf={noteOf}
@@ -1630,6 +1633,30 @@ describe('TrackList', () => {
     expect(screen.getByTestId('track-duration-slot')).toHaveTextContent(/^124$/)
   })
 
+  // A click on one playlist must not leave the next one, opened under the same sort, with a dash
+  // on every row because its program gives no such value.
+  it.each([
+    ['plays', { playsOf: new Map([['a', 41]]) }, { playsOf: new Map() }, /^41×$/],
+    [
+      'date added',
+      { addedOf: new Map([['a', new Date(2026, 11, 12).getTime()]]) },
+      { addedOf: new Map() },
+      /26$/,
+    ],
+  ])('drops the clicked %s in a playlist without any', (_name, having, lacking, shown) => {
+    const sorted = { sortBy: 'loudness', sortDir: 'desc' } as const
+    const { rerender } = renderList([track({ id: 'a', duration: 287, lufs: -8 })], 'a', ['a'], {
+      ...sorted,
+      ...having,
+    })
+    const slot = () => screen.getByTestId('track-duration-slot')
+    const sortedValue = slot().textContent
+    fireEvent.click(screen.getByTestId('track-figure'))
+    expect(slot()).toHaveTextContent(shown)
+    rerender({ ...sorted, ...lacking })
+    expect(slot().textContent).toBe(sortedValue)
+  })
+
   it('draws the rating as stars and the date added from the playlist', () => {
     const added = new Date(2026, 11, 12).getTime()
     renderList([track({ id: 'a', meta: { rating: '4' } })], null, [], {
@@ -1646,6 +1673,36 @@ describe('TrackList', () => {
     expect(screen.getByTestId('track-duration-slot')).toHaveTextContent(
       new Intl.DateTimeFormat(i18n.language, { dateStyle: 'short' }).format(added),
     )
+  })
+
+  // Sorted by plays, the number beside each title is what explains the order. A track without a
+  // count shows the dash, since a 0 would claim something its program never said.
+  it('draws the plays beside each title, named in full, and a dash without a count', () => {
+    renderList([track({ id: 'a' }), track({ id: 'b' }), track({ id: 'c' })], null, [], {
+      sortBy: 'plays',
+      sortDir: 'asc',
+      playsOf: new Map([
+        ['a', 41],
+        ['b', 1],
+      ]),
+    })
+    const [many, one, none] = screen.getAllByTestId('track-duration-slot')
+    expect(many).toHaveTextContent(/^41×$/)
+    expect(within(many).getByRole('img', { name: '41 plays' })).toBeInTheDocument()
+    expect(one).toHaveTextContent(/^1×$/)
+    expect(within(one).getByRole('img', { name: '1 play' })).toBeInTheDocument()
+    expect(none).toHaveTextContent(/^–$/)
+    expect(hoverTooltip(within(many).getByTestId('track-figure'))).toBe('Plays')
+  })
+
+  it('leaves the plays out of the figures a click walks when no track has any', () => {
+    renderList([track({ id: 'a', duration: 287, lufs: -8 })], null, [], {
+      sortBy: 'loudness',
+      sortDir: 'desc',
+      playsOf: new Map(),
+    })
+    fireEvent.click(screen.getByTestId('track-figure'))
+    expect(screen.getByTestId('track-duration-slot')).toHaveTextContent(/^4:47$/)
   })
 
   it('paints a row opened from rekordbox complete while its file is still being read', () => {
@@ -2100,12 +2157,12 @@ describe('TrackList in columns', () => {
       player: true,
       columns: true,
       playerColumns: {
-        shown: shownColumns(['year', 'rating', 'fileType', 'dateAdded', 'preview']),
+        shown: shownColumns(['year', 'rating', 'fileType', 'dateAdded', 'plays', 'preview']),
         widths: {},
       },
     })
     const row = screen.getByTestId('track-row')
-    for (const column of ['year', 'fileType', 'dateAdded'])
+    for (const column of ['year', 'fileType', 'dateAdded', 'plays'])
       expect(cell(row, column)).toHaveClass('min-w-0', 'truncate')
     expect(cell(row, 'rating')).toHaveClass('min-w-0', 'overflow-hidden')
     expect(cell(row, 'preview')).toHaveClass('min-w-0', 'overflow-hidden')
@@ -2564,6 +2621,7 @@ describe('TrackList in columns', () => {
         'bitrate',
         'sampleRate',
         'dateAdded',
+        'plays',
         'fit',
       ])
       renderList([track({ id: 'a' })], null, [], {
@@ -2618,6 +2676,20 @@ describe('TrackList in columns', () => {
       } finally {
         await i18n.changeLanguage('en')
       }
+    })
+
+    // The name over the column already says what it counts, so the number goes bare. A 0 would
+    // claim the program counted none, when it said nothing.
+    it('shows the plays as a bare number whatever the sort, and nothing without a count', () => {
+      renderList([track({ id: 'a' }), track({ id: 'b' })], null, [], {
+        player: true,
+        columns: true,
+        playerColumns: picked(['title', 'cover', 'plays']),
+        playsOf: new Map([['a', 41]]),
+      })
+      const [a, b] = screen.getAllByTestId('track-row')
+      expect(cell(a, 'plays')).toHaveTextContent(/^41$/)
+      expect(cell(b, 'plays')).toBeEmptyDOMElement()
     })
 
     // Probing a file costs an ffprobe: the list only asks when a file column is on.

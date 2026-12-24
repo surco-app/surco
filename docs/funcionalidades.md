@@ -3377,11 +3377,12 @@ sí las tienen (`isNew`, `recencyOf`, `lib/sessionCandidates.ts:36-75`). Desde v
 alta cuenta en los cinco programas. rekordbox la da como texto y Traktor, Engine DJ, Serato y
 VirtualDJ como instante, que antes se ignoraba (`dateAdded`, `rekordboxPlaylists.ts:129`;
 `addedAt`, `traktorPlaylists.ts:111`, `enginePlaylists.ts:132`, `seratoLibrary.ts:167`,
-`virtualdjLibrary.ts:205`). Las escuchas las dan rekordbox y, desde v1.41.0, Traktor
-(`PLAYCOUNT`, `traktorPlaylists.ts:113`); Engine DJ, Serato y VirtualDJ no. Las estrellas, rekordbox,
-Traktor y Engine DJ (`rekordboxPlaylists.ts:125`, `traktorPlaylists.ts:107`,
-`enginePlaylists.ts:129`). En Serato y VirtualDJ, sin escuchas ni estrellas, una pista es nueva
-solo por su fecha de alta, y el gusto no pesa, así que deciden tempo, tono y combos.
+`virtualdjLibrary.ts:205`). Las escuchas las dan rekordbox, Traktor (desde v1.41.0), Serato y
+VirtualDJ (`playCount`; el campo de cada uno, en §12, «Orden por reproducciones»); Engine DJ no.
+Las estrellas, rekordbox, Traktor y Engine DJ (`rekordboxPlaylists.ts:125`, `traktorPlaylists.ts:107`,
+`enginePlaylists.ts:129`). En Serato y VirtualDJ, sin estrellas, el gusto sale solo de las
+escuchas, que también dicen si es nueva una pista sin fecha de alta. Si ninguna tiene
+escuchas, el gusto no pesa y deciden tempo, tono y combos.
 
 **El resultado.** La playlist se llama «Sesión del 9-11» con un número si ya existe en esa
 carpeta (`sessionDateLabel`, `uniqueName`, `shared/sessionName.ts`). Se crea y se llena; si el
@@ -3709,8 +3710,8 @@ programa los guardará, en rekordbox redondeados al milisegundo (`wholeMs`, `:22
 juicio y en la pista no espera nada más por guardar, Auto guarda en el acto y la pista lleva el
 aviso «Surco cuadró esta rejilla el …» con «Volver a la anterior» (`autoFit`,
 `CuesSection.tsx:2155-2190`; `GridReviewNotice.tsx:71`; `40f56decc`). Un ajuste que partiría en
-tramos una rejilla de un solo tempo se pinta sin guardar, con el motivo «Cuadrarla la parte en
-tramos», y el DJ decide si lo guarda (`splitsOneTempo`, `lib/gridAdjust.ts:55`;
+tramos una rejilla de un solo tempo se pinta sin guardar, y el botón dice «Sin guardar.
+Mírala antes», y el DJ decide si lo guarda (`splitsOneTempo`, `lib/gridAdjust.ts:55`;
 `CuesSection.tsx:2171-2174`).
 
 **Clavar** (nuevo en v1.31.0). «Clavar» o la tecla G fija la rejilla en el golpe medido más
@@ -3847,7 +3848,7 @@ el ajuste no la mejora o si la fila de la rejilla no se puede editar en esa pist
 medir, pista sin analizar, varias zonas fuera de rekordbox; `gridGate`, `lib/gridGate.ts`).
 Desde v1.53.0 también se apartan una rejilla que el DJ bloqueó en rekordbox y Surco nunca escribió
 («Bloqueada en rekordbox», leída de nuevo antes de decidir, `cueGridBatch.ts:95-107`) y un ajuste
-que partiría en tramos una rejilla de un solo tempo («Cuadrarla la parte en tramos»,
+que partiría en tramos una rejilla de un solo tempo («Cuádrala en el editor», el mismo texto que el motivo anterior,
 `adjustGrid`, `gridAdjust.ts:85-87`), que el DJ ve en el editor.
 
 **El lote guarda** (v1.53.0). Hasta v1.52.x cada ajuste quedaba como borrador hasta «Guardar».
@@ -4147,11 +4148,11 @@ de inicio, y de las condiciones posibles se queda con la que reproduce los hot c
 con menos diferencias (`learnFlowFromTrack`, `shared/learnFlow.ts:383`; `flowFromTrack`,
 `lib/cueExample.ts:104`). Solo probado en tests (`learnFlowFromTrack.test.ts`).
 
-**Cinco flujos más y el de serie** (v1.54.0). Vienen once flujos: Mix in 64, Mix in 32, Mix in
-64 ×3, Mi flujo, Un cue a 32, Solo CALL y, nuevos, Solo drops (un CALL en cada drop), Frases de
+**Cinco flujos más y el de serie** (v1.54.0). El menú ofrece ocho flujos: Mix in 64, Mix in 32, Mix in
+64 ×3 y, nuevos, Solo drops (un CALL en cada drop), Frases de
 rekordbox (un CALL en cada drop y un hot cue donde empieza el outro), Después del drop (hot cue 16
 compases después), Entrada y drop (inicio y 16 compases antes) y Entrada y salida (inicio, antes
-del drop y donde empieza el outro) (`cueFlows.builtIn`, `shared/cueFlows.ts`; `1cede91af`). La marca
+del drop y donde empieza el outro) (`BUNDLED_FLOWS`, `shared/cueFlows.ts`; `1cede91af`). La marca
 del outro sale del análisis de frases de rekordbox y el menú lo avisa con la etiqueta «rekordbox»;
 ningún cue de estos flujos cae después de que acabe la música (`d558928b8`, `45ba64e4f`). Una
 instalación nueva empieza en Entrada y drop; una que ya tenía ajustes sigue en su flujo, y unos
@@ -4195,7 +4196,7 @@ probados en la colección de Vicent.
   sus reglas en frases y sus colores, y ofrece «Abrir en Surco», «Descargar archivo» y, si no se
   abre, «Descarga Surco»; un enlace roto lleva a «Maneras de marcar» (`apps/web/src/components/SharedFlow.tsx`).
   La página `/maneras-de-marcar` (`/marking-ways` en inglés), enlazada en la cabecera, el pie y la
-  sección de cues de la home, lista los once flujos de serie con su onda, para abrirlos en Surco
+  sección de cues de la home, lista los ocho flujos de serie con su onda, para abrirlos en Surco
   (`MARKING_WAYS`, `apps/web/src/lib/markingWays.ts:15`; `nav.ts:34`), y pide que le manden los
   enlaces propios; los que lleguen se añaden a mano.
 
@@ -5662,13 +5663,16 @@ está también al pie del menú de orden de Lista sobre una playlist (§12, «Ot
 **Columnas a elegir** (v1.51.0). Con clic derecho en los nombres de las columnas del reproductor
 sale «Columnas»: Vista previa y Carátula; Título, Artista, Álbum, Género, Sello, Remixer, Nombre del
 mix y Año; Tiempo, BPM, Tono, Puntuación y Comentarios; Tipo de archivo (la extensión), Tasa de bits y
-Frecuencia de muestreo; Fecha de adición y Encaje. Título y Carátula no se quitan, y «Restablecer las columnas por
+Frecuencia de muestreo; Fecha de adición, Reproducciones y Encaje. Título y Carátula no se quitan, y «Restablecer las columnas por
 defecto» vuelve a las de serie (`MENU_GROUPS`, `LOCKED`, `DEFAULT_COLUMNS`, `lib/playerColumns.ts`;
 `TrackListHeader.tsx`). Doble clic en el nombre de una columna de texto la ajusta a lo que contienen
 sus filas, el Título con las marcas que lleva detrás (`fitColumn`, `TrackListHeader.tsx`;
 `lib/columnLayout.ts`). Las columnas elegidas y los anchos ajustados se guardan en los ajustes. Fecha de adición
 se atenúa en las listas cuyas filas no tienen fecha, y una fecha sin hora se lee como ese día local,
-el que muestra rekordbox. kbps y kHz se leen del archivo solo cuando la fila ha salido en pantalla.
+el que muestra rekordbox. Reproducciones, que en la cabecera se lee «Reprod.», va apagada de serie, lleva la
+cifra sola a la derecha, ordena con un clic en su nombre y deja la celda vacía en una pista sin
+reproducciones; si no las tiene ninguna, el nombre se atenúa (`row-col-plays`, `TrackList.tsx`; `hasPlays`,
+`lib/playlistView.ts`). kbps y kHz se leen del archivo solo cuando la fila ha salido en pantalla.
 Vista previa, la onda de cada fila, va encendida de serie salvo para quien apagó las ondas de la lista.
 
 ### Rendimiento
@@ -5943,14 +5947,24 @@ avanzar deja de retenerlo, así que uno colgado no deja el Mac despierto toda la
   rekordbox y Traktor solo guardan el día; Engine DJ, Serato y VirtualDJ, también la hora. La
   opción sale desactivada donde la lista no tiene fechas, como la lista de trabajo, y las
   pistas sin álbum o sin fecha van al final en los dos sentidos.
+- **Orden por reproducciones.** «Reproducciones» va detrás de «Añadida» y ordena por las veces
+  que el programa de la playlist cuenta como reproducida cada pista, con las más reproducidas
+  arriba (`sortTracks`, `lib/triage.ts`; `playsOf`, `lib/playlistView.ts`). Cada biblioteca enseña las
+  suyas, sin sumarlas, y Surco no las cambia al enseñarlas. Salen de `DJPlayCount` en rekordbox
+  (`rekordboxPlaylists.ts`), `PLAYCOUNT` en Traktor (`traktorPlaylists.ts`), `utpc` de `database V2`
+  en Serato (`seratoDatabase.ts`), `PlayCount` de `Infos` en VirtualDJ (`virtualdjDatabase.ts`) y las
+  reproducciones de la pista en Apple Music (`appleMusicPlaylists.ts`). **Engine DJ no las da**, así que ahí
+  la opción sale desactivada, como en cualquier lista sin ninguna pista reproducida. Una pista sin
+  reproducciones no se enseña como 0 y va al final en los dos sentidos.
 - **Orden por sonoridad** (v1.41.0). «Sonoridad» ordena por la loudness integrada medida
   (LUFS), de la más baja a la más alta o al revés (`loudness`, `triage.ts:556`;
   `TrackListHeader.tsx:376`). Lee la medida guardada en la caché de análisis, sin medir nada
   al ordenar (`audioIpc.ts`, `tracksSnapshot.ts`), así que las pistas sin medir van al final en
   los dos sentidos.
 - **El valor del orden en cada fila** (v1.55.0). El hueco de la duración, a la derecha de cada fila
-  de Lista, enseña el valor por el que se ordena: duración, BPM, año, estrellas, sonoridad o fecha
-  de alta; con otro orden (título, artista, tonalidad, formato, calidad…) sigue la duración, porque
+  de Lista, enseña el valor por el que se ordena: duración, BPM, año, estrellas, sonoridad, fecha
+  de alta o reproducciones, estas como `41×`; con otro orden (título, artista, tonalidad, formato,
+  calidad…) sigue la duración, porque
   la segunda línea de la fila ya dice la tonalidad, el formato y la calidad (`figureOfSort`,
   `CYCLE`, `lib/rowFigure.ts:6-14`). Un clic en ese valor, en cualquier fila, pasa todas las filas
   al siguiente de la vuelta sin cambiar la selección, y un tooltip dice cuál es (`data-row-figure`,
@@ -5958,7 +5972,8 @@ avanzar deja de retenerlo, así que uno colgado no deja el Mac despierto toda la
   hasta que cambia el orden, y volver a elegir el orden que ya estaba trae su valor
   (`TrackList.tsx:2081-2092`). Una pista sin ese dato lleva «–»; la duración aún sin leer deja el
   hueco vacío, para no parpadear mientras llegan (`figureMissing`, `:1346-1355`). La fecha de alta
-  solo entra en la vuelta en las listas que tienen fechas. En el modo Reproductor, con sus columnas,
+  solo entra en la vuelta en las listas que tienen fechas, y las reproducciones, en las que tienen
+  alguna. En el modo Reproductor, con sus columnas,
   no aplica.
 - **«Guardar este orden» en Lista** (v1.55.0). Sobre una playlist de un programa de DJ, el menú de
   orden de Lista acaba, tras una línea, con «Guardar este orden», que escribe en la playlist del

@@ -319,6 +319,38 @@ describe('applemusic:applyFixes', () => {
     ])
     expect(followLibrarySize).toHaveBeenCalledWith(file, 'audio'.length)
   })
+
+  it('tells the smart lists which files the run changed', async () => {
+    handlers.clear()
+    Object.defineProperty(process, 'platform', { value: 'darwin', configurable: true })
+    const file = join(mkdtempSync(join(tmpdir(), 'surco-fixes-')), 'c.aiff')
+    writeFileSync(file, 'audio')
+    appleMusicEntryLocation.mockReset().mockResolvedValue(file)
+    setAppleMusicField.mockReset().mockResolvedValue('set')
+    const tagsWritten = vi.fn()
+    const { registerAppleMusicIpc } = await import('./appleMusicIpc')
+    registerAppleMusicIpc({ tagsWritten })
+    await handlers.get('applemusic:applyFixes')?.({ sender: { isDestroyed: () => true } }, [
+      { persistentId: 'PID', field: 'grouping', from: '', to: 'Bases' },
+    ])
+    expect(tagsWritten).toHaveBeenCalledWith([file])
+  })
+
+  it('tells the smart lists of the file of a fix Music did not answer for', async () => {
+    handlers.clear()
+    Object.defineProperty(process, 'platform', { value: 'darwin', configurable: true })
+    const file = join(mkdtempSync(join(tmpdir(), 'surco-fixes-')), 'c.aiff')
+    writeFileSync(file, 'audio')
+    appleMusicEntryLocation.mockReset().mockResolvedValue(file)
+    setAppleMusicField.mockReset().mockRejectedValue(new Error('AppleEvent timed out'))
+    const tagsUnanswered = vi.fn()
+    const { registerAppleMusicIpc } = await import('./appleMusicIpc')
+    registerAppleMusicIpc({ tagsUnanswered })
+    await handlers.get('applemusic:applyFixes')?.({ sender: { isDestroyed: () => true } }, [
+      { persistentId: 'PID', field: 'grouping', from: '', to: 'Bases' },
+    ])
+    expect(tagsUnanswered).toHaveBeenCalledWith([file])
+  })
 })
 
 // Measured on 30/10: Music rewrites the entry's file the moment a tag is set on it, so the

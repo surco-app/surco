@@ -29,13 +29,14 @@ function renderModal(
     counts?: SmartListCounts
     nameRefused?: (name: string) => boolean
     nameTaken?: (name: string) => Promise<boolean>
+    onSave?: () => Promise<void>
   } = {},
 ) {
-  const onSave = vi.fn()
+  const onSave = vi.fn(over.onSave)
   const onClose = vi.fn()
   const onPreview = vi.fn()
   const onIncomplete = vi.fn()
-  render(
+  const { unmount } = render(
     <SmartListModal
       initial={over.initial}
       counts={over.counts ?? {}}
@@ -49,7 +50,7 @@ function renderModal(
       onClose={onClose}
     />,
   )
-  return { onSave, onClose, onPreview, onIncomplete }
+  return { onSave, onClose, onPreview, onIncomplete, unmount }
 }
 
 const optionsOf = (testid: string): string[] => {
@@ -68,6 +69,14 @@ const pick = (testid: string, value: string): void => {
 
 const type = (testid: string, value: string): void => {
   fireEvent.change(screen.getByTestId(testid), { target: { value } })
+}
+
+// Enter in a field submits the form inside the dialog; an event fired on the dialog itself
+// never reaches it.
+const submit = (): void => {
+  const form = screen.getByTestId('smart-modal').querySelector('form')
+  if (!form) throw new Error('the dialog has no form')
+  fireEvent.submit(form)
 }
 
 const LIST: SmartList = {
@@ -123,7 +132,7 @@ describe('SmartListModal', () => {
     expect(screen.getByTestId('smart-save')).toBeEnabled()
   })
 
-  it('marks a name a synced program would refuse and does not save it', () => {
+  it('marks a name a synced program would refuse and does not save it', async () => {
     const { onSave } = renderModal({ initial: LIST, nameRefused: (name) => name.includes('/') })
     const field = screen.getByTestId('smart-name')
     expect(field).not.toHaveAttribute('aria-invalid', 'true')
@@ -131,7 +140,9 @@ describe('SmartListModal', () => {
     expect(field).toHaveAttribute('aria-invalid', 'true')
     expect(field).toHaveAccessibleName('Name not accepted by a program you sync')
     expect(screen.getByTestId('smart-save')).toBeDisabled()
-    fireEvent.submit(screen.getByTestId('smart-modal'))
+    submit()
+    // The save answers after its name check, never within the submit itself.
+    await act(async () => {})
     expect(onSave).not.toHaveBeenCalled()
     type('smart-name', 'Bases makina')
     expect(field).not.toHaveAttribute('aria-invalid', 'true')
@@ -140,7 +151,7 @@ describe('SmartListModal', () => {
 
   // Engine DJ, Serato and VirtualDJ refuse a second playlist of a name in one folder.
   it('marks a name another playlist has where the list goes and does not save it', async () => {
-    const nameTaken = vi.fn(async (name: string) => name === 'Warm')
+    const nameTaken = vi.fn(async (name: string) => name === 'Warm' || name === 'Peak')
     const { onSave, onClose } = renderModal({ initial: LIST, nameTaken })
     const field = screen.getByTestId('smart-name')
     type('smart-name', ' Warm ')
@@ -150,10 +161,164 @@ describe('SmartListModal', () => {
     type('smart-name', 'Bases makina')
     expect(field).not.toHaveAttribute('aria-invalid', 'true')
     type('smart-name', 'Warm')
-    fireEvent.submit(screen.getByTestId('smart-modal'))
+    submit()
     await waitFor(() => expect(field).toHaveAttribute('aria-invalid', 'true'))
     expect(onSave).not.toHaveBeenCalled()
     expect(onClose).not.toHaveBeenCalled()
+    // A name not asked about yet, saved before the DJ stops typing: the save asks itself.
+    type('smart-name', 'Peak')
+    expect(field).not.toHaveAttribute('aria-invalid', 'true')
+    submit()
+    await waitFor(() => expect(field).toHaveAttribute('aria-invalid', 'true'))
+    expect(onSave).not.toHaveBeenCalled()
+    expect(onClose).not.toHaveBeenCalled()
+  })
+
+  // The save waits for main to say the name is free, which reads every program's tree: a second
+  // press meanwhile would save a second list of the same name, and a second playlist of it.
+  it('saves the list once when Save is pressed again before the name check answers', async () => {
+    const answers: ((taken: boolean) => void)[] = []
+    const nameTaken = vi.fn(() => new Promise<boolean>((answer) => answers.push(answer)))
+    const { onSave, onClose } = renderModal({ initial: LIST, nameTaken })
+    fireEvent.click(screen.getByTestId('smart-save'))
+    fireEvent.click(screen.getByTestId('smart-save'))
+    await act(async () => {
+      for (const answer of answers) answer(false)
+    })
+    expect(onSave).toHaveBeenCalledTimes(1)
+    expect(onClose).toHaveBeenCalledTimes(1)
+  })
+
+  // Closed before main answered, a save main could not write took the rules typed with it and
+  // told the DJ nothing: the list just never showed.
+  it('stays open with the rules typed and says so when the save is refused', async () => {
+    let fail = true
+    const { onSave, onClose } = renderModal({
+      initial: LIST,
+      counts: { rekordbox: 3 },
+      onSave: async () => {
+        if (fail) throw new Error('smart-lists.json unreadable')
+      },
+    })
+    type('smart-name', 'Warm up')
+    fireEvent.click(screen.getByTestId('smart-save'))
+    expect(await screen.findByTestId('smart-save-failed')).toHaveTextContent(
+      "Couldn't save the change. The lists are as they were",
+    )
+    expect(onClose).not.toHaveBeenCalled()
+    expect(screen.getByTestId('smart-name')).toHaveValue('Warm up')
+    expect(screen.queryByTestId('smart-count-rekordbox')).toBeNull()
+
+    fail = false
+    fireEvent.click(screen.getByTestId('smart-save'))
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1))
+    expect(onSave).toHaveBeenCalledTimes(2)
+  })
+
+  // The refusal stood over the counts while the DJ changed what was refused, saying of the
+  // new rules what was only true of the old.
+  it.each([
+    ['name', () => type('smart-name', 'Warm')],
+    ['rules', () => fireEvent.click(screen.getByTestId('smart-match-all'))],
+  ])('drops the refusal and shows the counts again once the %s change', async (_what, edit) => {
+    renderModal({
+      initial: LIST,
+      counts: { rekordbox: 3 },
+      onSave: async () => {
+        throw new Error('smart-lists.json unreadable')
+      },
+    })
+    fireEvent.click(screen.getByTestId('smart-save'))
+    await screen.findByTestId('smart-save-failed')
+    edit()
+    expect(screen.queryByTestId('smart-save-failed')).toBeNull()
+    expect(screen.getByTestId('smart-count-rekordbox')).toBeInTheDocument()
+  })
+
+  it('closes only once the save is done', async () => {
+    let done = () => {}
+    const { onClose } = renderModal({
+      initial: LIST,
+      onSave: () => new Promise<void>((resolve) => (done = resolve)),
+    })
+    fireEvent.click(screen.getByTestId('smart-save'))
+    await act(async () => {})
+    fireEvent.click(screen.getByTestId('smart-save'))
+    expect(onClose).not.toHaveBeenCalled()
+    await act(async () => done())
+    expect(onClose).toHaveBeenCalledTimes(1)
+  })
+
+  // Closed while main was saving, the list was saved all the same, and the close the save
+  // made on ending shut whatever dialog the DJ had opened next, with what was typed in it.
+  it('cannot be cancelled while the save is on its way, and can again once it is refused', async () => {
+    let refuse = (_: Error) => {}
+    const { onClose } = renderModal({
+      initial: LIST,
+      onSave: () => new Promise<void>((_, reject) => (refuse = reject)),
+    })
+    fireEvent.click(screen.getByTestId('smart-save'))
+    await act(async () => {})
+    expect(screen.getByTestId('smart-cancel')).toBeDisabled()
+    fireEvent.click(screen.getByTestId('smart-backdrop'))
+    expect(onClose).not.toHaveBeenCalled()
+
+    await act(async () => refuse(new Error('unreadable')))
+    expect(screen.getByTestId('smart-cancel')).toBeEnabled()
+    fireEvent.click(screen.getByTestId('smart-cancel'))
+    expect(onClose).toHaveBeenCalledTimes(1)
+  })
+
+  // The name check waits behind the reads of every program's tree, seconds on a NAS: the DJ who
+  // cancels meanwhile has changed their mind, and the list must not be saved behind their back.
+  it('can be cancelled during the name check, and then saves nothing', async () => {
+    let answer = (_: boolean) => {}
+    const { onSave, onClose } = renderModal({
+      initial: LIST,
+      nameTaken: () => new Promise<boolean>((resolve) => (answer = resolve)),
+    })
+    fireEvent.click(screen.getByTestId('smart-save'))
+    expect(screen.getByTestId('smart-cancel')).toBeEnabled()
+    fireEvent.click(screen.getByTestId('smart-cancel'))
+    expect(onClose).toHaveBeenCalledTimes(1)
+    await act(async () => answer(false))
+    expect(onSave).not.toHaveBeenCalled()
+    expect(onClose).toHaveBeenCalledTimes(1)
+  })
+
+  it('can be cancelled again once the name is found taken on saving', async () => {
+    renderModal({ initial: LIST, nameTaken: async () => true })
+    fireEvent.click(screen.getByTestId('smart-save'))
+    await waitFor(() =>
+      expect(screen.getByTestId('smart-name')).toHaveAttribute('aria-invalid', 'true'),
+    )
+    expect(screen.getByTestId('smart-cancel')).toBeEnabled()
+  })
+
+  it('does not close anything once it is gone when its save ends', async () => {
+    let done = () => {}
+    const { onClose, unmount } = renderModal({
+      initial: LIST,
+      onSave: () => new Promise<void>((resolve) => (done = resolve)),
+    })
+    fireEvent.click(screen.getByTestId('smart-save'))
+    await act(async () => {})
+    unmount()
+    await act(async () => done())
+    expect(onClose).not.toHaveBeenCalled()
+  })
+
+  it('saves on a second try once the name found taken is changed', async () => {
+    const nameTaken = vi.fn(async (name: string) => name === 'Warm')
+    const { onSave } = renderModal({ initial: LIST, nameTaken })
+    type('smart-name', 'Warm')
+    fireEvent.click(screen.getByTestId('smart-save'))
+    await waitFor(() =>
+      expect(screen.getByTestId('smart-name')).toHaveAttribute('aria-invalid', 'true'),
+    )
+    type('smart-name', 'Warm up')
+    fireEvent.click(screen.getByTestId('smart-save'))
+    await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1))
   })
 
   it('marks a number that is not one, and a range that ends below its start, and does not save', () => {

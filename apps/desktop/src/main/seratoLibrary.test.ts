@@ -232,6 +232,19 @@ describe('the Serato tab', () => {
     ])
   })
 
+  it('carries how many times Serato played a track, so the playlist can show it', () => {
+    const base = mkdtempSync(join(tmpdir(), 'surco-serato-library-'))
+    const dir = seratoFolder(join(base, 'Music'), [])
+    writeFileSync(
+      join(dir, 'database V2'),
+      track({ pfil: 'a.mp3' }, [frame('utpc', Uint8Array.from([0, 0, 0, 7]))]),
+    )
+    const library = readSeratoLibrary([{ dir, root: '/' }])
+    expect(seratoPlaylist(library, ALL_TRACKS_ID, NOW).map((e) => e.meta)).toEqual([
+      { playCount: 7 },
+    ])
+  })
+
   it('gives every crate row a link id the edit can resolve', () => {
     const base = mkdtempSync(join(tmpdir(), 'surco-serato-library-'))
     const dir = seratoFolder(join(base, 'Music'), [{ pfil: 'a.mp3' }])

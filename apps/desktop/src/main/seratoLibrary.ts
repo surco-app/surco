@@ -170,6 +170,7 @@ function metaOf(track: SeratoLibraryTrack | undefined): AppleMusicTrackMeta {
   if (bpm > 0) meta.bpm = String(Number(bpm.toFixed(2)))
   if (track?.key) meta.key = track.key
   if (track?.addedAt) meta.addedAt = track.addedAt * 1000
+  if (track?.playCount) meta.playCount = track.playCount
   return meta
 }
 

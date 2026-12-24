@@ -1,23 +1,87 @@
-import { readFile, rename, writeFile } from 'node:fs/promises'
+import type { Stats } from 'node:fs'
+import { lstat, readFile, rename, writeFile } from 'node:fs/promises'
+import { dirname } from 'node:path'
 import { SMART_EXCLUDED_FIELDS } from '../shared/smartList'
-import type { TrackMetadata } from '../shared/types'
+import type { ProcessResult, TrackMetadata } from '../shared/types'
 import { sourceStat } from './sourceStat'
 
 // Every track of every library is stamped at launch, four at a time: through the shared queue,
 // so a NAS never holds every libuv thread for the whole sweep.
-export async function fileStamp(path: string): Promise<string | null> {
-  try {
-    const { mtimeMs, size } = await sourceStat(path)
-    return `${mtimeMs}:${size}`
-  } catch {
-    return null
+export const fileStamp = stampWith(sourceStat)
+
+export function stampWith(
+  stat: (path: string) => Promise<Pick<Stats, 'dev' | 'mtimeMs' | 'size'>>,
+  linkAt: (path: string) => Promise<unknown> = lstat,
+): (path: string) => Promise<string | 'gone' | null> {
+  return async (path) => {
+    try {
+      const { mtimeMs, size } = await stat(path)
+      return `${mtimeMs}:${size}`
+    } catch (error) {
+      if (!notThere(error)) return null
+      return (await deleted(path, stat, linkAt)) ? 'gone' : null
+    }
+  }
+}
+
+const notThere = (error: unknown): boolean => {
+  const { code } = error as NodeJS.ErrnoException
+  return code === 'ENOENT' || code === 'ENOTDIR'
+}
+
+// Where the system mounts drives and shares, on macOS and on Linux.
+const MOUNTS = /^\/(?:Volumes|media|mnt|run\/media)(?=\/)/
+
+// A stat fails the same way for a deleted file and for every file of a drive that is not
+// mounted. The nearest folder above that answers tells them apart. Under a place drives are
+// mounted in, the folder a drive would be mounted at must be on a device other than the
+// place's own: on the same one it is missing, or left behind empty by a bad eject, or a plain
+// folder of the drive's name with what was written to it while the drive was away. A file
+// deleted from a plain folder kept under such a place, or reached as /Volumes/Macintosh HD,
+// is never told gone for that: its tags are kept, the cheap mistake. Anywhere else the disk is
+// there to say so, unless the way to the file goes through a link that leads nowhere: what it
+// points at may be a drive that is not mounted, and the folder the link sits in says nothing
+// of that drive. A drive Linux mounts outside those places, once unmounted, still reads as
+// files deleted.
+async function deleted(
+  path: string,
+  stat: (path: string) => Promise<Pick<Stats, 'dev'>>,
+  linkAt: (path: string) => Promise<unknown>,
+): Promise<boolean> {
+  const mounts = MOUNTS.exec(path)?.[0]
+  // Linux mounts a user's drives one folder further down, under the user's name.
+  const mountDepth = mounts === '/media' || mounts === '/run/media' ? 2 : 1
+  const mountPoint = mounts
+    ? `${mounts}/${path
+        .slice(mounts.length + 1)
+        .split('/')
+        .slice(0, mountDepth)
+        .join('/')}`
+    : ''
+  const dangling = (at: string): Promise<boolean> =>
+    linkAt(at).then(
+      () => true,
+      () => false,
+    )
+  if (await dangling(path)) return false
+  for (let at = dirname(path); ; at = dirname(at)) {
+    try {
+      const answering = await stat(at)
+      if (!mounts) return true
+      // Every folder up to the one that answers was asked first, for the link among them.
+      const { dev } = at.length > mountPoint.length ? await stat(mountPoint) : answering
+      return dev !== (await stat(mounts)).dev
+    } catch (error) {
+      if (!notThere(error) || dirname(at) === at || (await dangling(at))) return false
+    }
   }
 }
 
 export type IndexedTags = TrackMetadata | 'unknown'
 
 export interface TagIndexDeps {
-  stamp(path: string): Promise<string | null>
+  // 'gone': the file is not there though its folder is. null: the disk could not tell.
+  stamp(path: string): Promise<string | 'gone' | null>
   read(path: string): Promise<TrackMetadata | null>
   write?(file: string, text: string): Promise<void>
 }
@@ -122,18 +186,23 @@ export function createTagIndex(
   }
 
   const refreshOne = async (path: string): Promise<void> => {
-    let stamp: string | null = null
+    let stamp: string | 'gone' | null = null
     let tags: TrackMetadata | null = null
     try {
       stamp = await deps.stamp(path)
       const known = entries.get(key(path))
-      if (known && known.stamp === stamp && (stamp === null || known.tags !== null)) return
+      const kept = stamp === 'gone' ? null : stamp
+      if (known && known.stamp === kept && (kept === null || known.tags !== null)) return
       // A failed read is not kept as the answer: the next refresh tries again, in case it was transient.
-      if (stamp !== null) tags = ruleFields(await deps.read(path))
+      if (kept !== null) tags = ruleFields(await deps.read(path))
     } catch {
       tags = null
     }
-    entries.set(key(path), { stamp, tags })
+    // A drive unmounted or asleep fails every stat: what was read before stays, or its tracks
+    // would be unknown to every list until the next launch reads them all again. A file known
+    // gone keeps nothing, or it would enter every new list its old tags match.
+    if (stamp === null && entries.has(key(path))) return
+    entries.set(key(path), { stamp: stamp === 'gone' ? null : stamp, tags })
     dirty = true
   }
 
@@ -177,4 +246,20 @@ export function createTagIndex(
       return run
     },
   }
+}
+
+// A conversion may land on another file the index already holds (a library copy replaced from
+// an original elsewhere): the pass after the batch reads only what the index has not seen.
+// "Apple Music only" has no output of its own, and tells instead where Music copied the file.
+export function forgetConverted(
+  index: Pick<TagIndex, 'forget'>,
+  job: { inputPath: string },
+  result: Pick<
+    ProcessResult,
+    'outputPath' | 'skipped' | 'musicLandedPath' | 'replacementLandedPath'
+  >,
+): void {
+  if (result.skipped) return
+  const written = [result.outputPath, result.musicLandedPath, result.replacementLandedPath]
+  index.forget([job.inputPath, ...written.filter((path): path is string => !!path)])
 }

@@ -76,7 +76,7 @@ import {
   setDraggedRows,
 } from '../lib/reorderDrag'
 import { rowDisplay } from '../lib/rowDisplay'
-import { figureOfSort, nextFigure, type RowFigure } from '../lib/rowFigure'
+import { nextFigure, type RowFigure, rowFigureOf } from '../lib/rowFigure'
 import { rowTextCut } from '../lib/rowTextCut'
 import { type ClickMods, rowAfterRemoval } from '../lib/selection'
 import { hasStagedEdits } from '../lib/sessionEdits'
@@ -132,6 +132,9 @@ interface Props {
   // When each track went into the open playlist, by track id (lib/playlistView), for the
   // Date Added column.
   addedOf?: ReadonlyMap<string, number>
+  // How many times its program counts each track as played, by track id. A track with no count
+  // has no entry.
+  playsOf?: ReadonlyMap<string, number>
   // The effective key bindings (defaults + the user's overrides), read by the row to
   // resolve Shift+F10 (or whatever it's been rebound to) to the track-menu command.
   bindings: Map<string, Chord>
@@ -442,6 +445,7 @@ interface RowProps {
   columns: boolean
   layout: PlayerColumns
   addedAt?: number
+  plays?: number
   position?: number
   onSelect: (id: string, mods: ClickMods) => void
   onActivate: (track: TrackItem) => void
@@ -557,6 +561,8 @@ const FIGURE_WIDTH: Record<RowFigure, string> = {
   loudness: 'min-w-[34px]',
   rating: 'min-w-[60px]',
   dateAdded: 'min-w-[52px]',
+  // Four digits and the ×: a list where one track passes 999 plays still lines up.
+  plays: 'min-w-[38px]',
 }
 
 // These columns give way when the list is narrow, so their text cuts inside the cell.
@@ -612,6 +618,7 @@ const TrackRow = memo(function TrackRow({
   columns,
   layout,
   addedAt,
+  plays,
   position,
   onSelect,
   onActivate,
@@ -1343,6 +1350,14 @@ const TrackRow = memo(function TrackRow({
         return t.lufs !== undefined && formatDb(t.lufs, i18n.language)
       case 'dateAdded':
         return addedText
+      case 'plays':
+        return (
+          plays !== undefined && (
+            <span role="img" aria-label={tr('trackList.plays', { count: plays })}>
+              {plays}×
+            </span>
+          )
+        )
     }
   }
   const shownFigure = figureShown()
@@ -1482,6 +1497,12 @@ const TrackRow = memo(function TrackRow({
         return (
           <span key={id} data-testid="row-col-dateAdded" className={OPTIONAL_FIGURE}>
             {addedText}
+          </span>
+        )
+      case 'plays':
+        return (
+          <span key={id} data-testid="row-col-plays" className={OPTIONAL_FIGURE}>
+            {plays}
           </span>
         )
       case 'fit':
@@ -2034,6 +2055,7 @@ export const TrackList = memo(function TrackList({
   columns = false,
   playerColumns = DEFAULT_PLAYER_COLUMNS,
   addedOf,
+  playsOf,
   bindings,
   onSelect,
   onActivate,
@@ -2087,11 +2109,15 @@ export const TrackList = memo(function TrackList({
   const order = `${sortBy}|${sortDir}|${sortPicks}`
   const [picked, setPicked] = useState<{ order: string; figure: RowFigure } | null>(null)
   if (picked !== null && picked.order !== order) setPicked(null)
-  const figure =
-    picked?.order === order ? picked.figure : figureOfSort(sortBy, addedOf !== undefined)
+  const addedDates = (addedOf?.size ?? 0) > 0
+  const hasPlays = (playsOf?.size ?? 0) > 0
+  const figure = rowFigureOf(picked?.order === order ? picked.figure : undefined, sortBy, {
+    addedDates,
+    plays: hasPlays,
+  })
   const cycleFigure = useCallback(
-    () => setPicked({ order, figure: nextFigure(figure, addedOf !== undefined) }),
-    [order, figure, addedOf],
+    () => setPicked({ order, figure: nextFigure(figure, { addedDates, plays: hasPlays }) }),
+    [order, figure, addedDates, hasPlays],
   )
   const [refocusId, setRefocusId] = useState<string | null>(null)
   useEffect(() => {
@@ -2466,6 +2492,7 @@ export const TrackList = memo(function TrackList({
         columns={columns}
         layout={playerColumns}
         addedAt={columns || figure === 'dateAdded' ? addedOf?.get(t.id) : undefined}
+        plays={columns || figure === 'plays' ? playsOf?.get(t.id) : undefined}
         position={positions?.[i]}
         onSelect={select}
         onActivate={onActivate}
