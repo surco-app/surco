@@ -44,6 +44,10 @@ export function holdStripOnFold(header: Element): void {
   if (slid > 1) place.scroller.scrollTop -= slid
 }
 
+function goToStart({ scroller, section }: { scroller: HTMLElement; section: HTMLElement }): void {
+  scroller.scrollTop += section.getBoundingClientRect().top - scroller.getBoundingClientRect().top
+}
+
 // The strip of a section scrolled past waits at the section's foot, so the browser's own scroll
 // to a control in it shows the end of the section. This goes to its start.
 export function focusInStrip(control: HTMLElement): void {
@@ -56,5 +60,16 @@ export function focusInStrip(control: HTMLElement): void {
   const view = place.scroller.getBoundingClientRect()
   const start = place.section.getBoundingClientRect().top
   const end = start + place.strip.getBoundingClientRect().height
-  if (start < view.top - 1 || end > view.bottom + 1) place.scroller.scrollTop += start - view.top
+  if (start < view.top - 1 || end > view.bottom + 1) goToStart(place)
+}
+
+// Hands the focus back to a control the DJ left, which is no jump: the view stays halfway down
+// the section, where they were reading, as long as the strip that holds the control shows.
+export function returnFocusToStrip(control: HTMLElement): void {
+  control.focus({ preventScroll: true })
+  const place = placeOf(control)
+  if (!place) return
+  const view = place.scroller.getBoundingClientRect()
+  const strip = place.strip.getBoundingClientRect()
+  if (strip.top < view.top - 1 || strip.bottom > view.bottom + 1) goToStart(place)
 }

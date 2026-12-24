@@ -11037,6 +11037,46 @@ describe('Editor section groups', () => {
     expect(overlay.queryByTestId('section-strip')).toBeNull()
   })
 
+  describe('back from a maximized section', () => {
+    const place = (strip: DOMRect, section: DOMRect): void => {
+      vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
+        this: Element,
+      ) {
+        const { testid } = (this as HTMLElement).dataset
+        if (testid === 'editor-scroll') return new DOMRect(0, 100, 400, 600)
+        if (testid === 'section-strip') return strip
+        if (testid === 'editor-trim') return section
+        return new DOMRect(0, 0, 0, 0)
+      })
+      onTestFinished(() => {
+        vi.restoreAllMocks()
+      })
+    }
+    // The column is a section shorter while one is maximized, and the browser moves its scroll.
+    const maximizeAndBack = (from: number): HTMLElement => {
+      renderEditor({ id: 'a' })
+      const scroller = screen.getByTestId('editor-scroll')
+      scroller.scrollTop = from
+      fireEvent.scroll(scroller)
+      fireEvent.click(within(screen.getByTestId('editor-trim')).getByTestId('section-maximize'))
+      scroller.scrollTop = 300
+      fireEvent.scroll(scroller)
+      fireEvent.keyDown(window, { key: 'Escape' })
+      expect(document.activeElement).toBe(document.querySelector('[data-maximize-for="trim"]'))
+      return scroller
+    }
+
+    it('leaves the editor where the DJ was reading, halfway down the section', () => {
+      place(new DOMRect(0, 100, 400, 40), new DOMRect(0, -100, 400, 700))
+      expect(maximizeAndBack(900).scrollTop).toBe(900)
+    })
+
+    it('goes to the section when its button would hold the focus out of view', () => {
+      place(new DOMRect(0, 1200, 400, 40), new DOMRect(0, 1200, 400, 700))
+      expect(maximizeAndBack(900).scrollTop).toBe(900 + 1100)
+    })
+  })
+
   it('opens the audio phase right before the first audio section', () => {
     renderEditor({ id: 'a' })
     // The heading sits immediately above Silence trim (the first audio section in

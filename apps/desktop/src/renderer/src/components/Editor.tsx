@@ -191,7 +191,7 @@ import { declickFor, jobAudio, normalizeFor } from '../lib/reapply'
 import type { PlaylistsEdit } from '../lib/rekordboxPlaylists'
 import { bestMatch, buildReleaseMeta, type ReleaseMetaPatch, titleWithMix } from '../lib/release'
 import { LIBRARY_NAME } from '../lib/reviewLibraries'
-import { focusInStrip, keepRoomForStrips } from '../lib/sectionStrip'
+import { keepRoomForStrips, returnFocusToStrip } from '../lib/sectionStrip'
 import { selectionStatus } from '../lib/selectionStatus'
 import { useAppSettings } from '../lib/settingsContext'
 import { matchStatKey } from '../lib/stats'
@@ -768,6 +768,29 @@ export const Editor = memo(function Editor({
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [maximized, setMaximized])
+  // Without the maximized section the column is shorter and the browser moves its scroll, so the
+  // place is taken as the section leaves, before the scroll event tells the new one, and given
+  // back as it lands.
+  const leftPlace = useRef<number | null>(null)
+  useLayoutEffect(() => {
+    if (maximized !== null) {
+      leftPlace.current ??= editorPlace.scrollTop
+      return
+    }
+    const el = scrollRef.current
+    if (!el || leftPlace.current === null || maximizeMotion.leaving !== null) return
+    const place = leftPlace.current
+    leftPlace.current = null
+    el.scrollTop = place
+    const landed = el.scrollTop
+    // The cue header fills its controls in a second pass: until the next frame the column may be
+    // too short for the place, and the browser would scroll by what the strip grows.
+    el.style.overflowAnchor = 'none'
+    requestAnimationFrame(() => {
+      if (el.scrollTop === landed) el.scrollTop = place
+      el.style.overflowAnchor = ''
+    })
+  }, [scrollRef, maximized, maximizeMotion.leaving])
   // The overlay is a modal dialog: opening it takes the focus inside (the section moved out of
   // the column, so its focused control is gone), and closing it hands the focus back to the
   // maximize button once the section has landed back in the column, after any exit motion.
@@ -791,7 +814,7 @@ export const Editor = memo(function Editor({
     const target =
       document.querySelector<HTMLElement>(`[data-maximize-for="${back}"]`) ??
       document.querySelector<HTMLElement>('[data-shortcut-scope="editor"] [data-section-header]')
-    if (target) focusInStrip(target)
+    if (target) returnFocusToStrip(target)
   }, [maximized, maximizeMotion.leaving, maximizeMotion.overlayRef])
   // The column goes inert only while the overlay is really drawn: a maximized section the
   // current track cannot show (Cues on a track with no rekordbox cues) draws none, and an
