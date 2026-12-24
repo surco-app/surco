@@ -1,7 +1,7 @@
 import { fullDateOf } from '../../../shared/tagFields'
 import type { DeclickConfig, NormalizeConfig, ProcessResult } from '../../../shared/types'
 import type { TrackItem } from '../types'
-import { trackSignature } from './dirty'
+import { signatureHasTrim, trackSignature, withoutSignatureTrim } from './dirty'
 import { parseFileName } from './filename'
 
 // The track-state patch applied when an export finishes. After an in-place export
@@ -18,6 +18,15 @@ export function exportedPatch(
   normalize?: NormalizeConfig,
   declick?: DeclickConfig,
 ): Partial<TrackItem> {
+  // A removed source went to Originals, so the row follows the output as it follows a
+  // rewritten file; the old path would read a file that is no longer there. "Apple Music
+  // only" moves it to the copy Music landed.
+  const followsOutput = result.inPlace || !!result.sourceRetired || !!result.musicLandedPath
+  // The export baked the staged trim into the file the row follows: the new inputPath
+  // already starts at the cut. Left staged, the trim would re-cut the already-cut file on
+  // the next Update — eating the start of the track — so it is dropped. Only when a trim
+  // was actually staged — otherwise nothing shifted and the field must stay untouched.
+  const settledTrack = followsOutput && track.trim ? { ...track, trim: undefined } : track
   // "Apple Music only": no file was kept in the output folder, so the track records no
   // outputPath and is flagged added — the editor then shows the Apple-Music confirmation
   // instead of a "Show file" that would point at nothing.
@@ -38,6 +47,7 @@ export function exportedPatch(
         fileName: parseFileName(result.musicLandedPath).fileName,
         movedFrom: [...(track.movedFrom ?? []), track.inputPath],
       }),
+      ...(settledTrack !== track && { trim: settledTrack.trim }),
       ...(result.supersededPath && {
         supersededPath: result.supersededPath,
         supersededTrashed: undefined,
@@ -45,26 +55,17 @@ export function exportedPatch(
       supersededKept: undefined,
       ...(track.replacesPath && result.musicPersistentId && { replaceDone: true as const }),
       stage: undefined,
-      processedSignature: trackSignature(track),
+      processedSignature: trackSignature(settledTrack),
       processedNormalize: normalize,
       processedDeclick: declick,
       // The staged state was just written out (here, into the Apple Music copy), so
       // nothing is at risk anymore: the session store stops persisting this track
       // and the reopen offer may expire freely again.
-      diskSignature: trackSignature(track),
+      diskSignature: trackSignature(settledTrack),
       fileDate: fullDateOf(track.meta.year) || undefined,
       cleaned: undefined,
     }
   }
-  // A removed source went to Originals, so the row follows the output as it follows a
-  // rewritten file; the old path would read a file that is no longer there.
-  const followsOutput = result.inPlace || !!result.sourceRetired
-  // An in-place export baked the staged trim into the rewritten source: the new
-  // inputPath already starts at the cut. Left staged, the trim would re-cut the
-  // already-cut file on the next Update — eating the start of the track — so it
-  // is dropped. Only when a trim was actually staged — otherwise nothing shifted
-  // and the field must stay untouched.
-  const settledTrack = followsOutput && track.trim ? { ...track, trim: undefined } : track
   return {
     status: 'done',
     outputPath: result.outputPath,
@@ -119,10 +120,19 @@ export function exportedPatch(
 export function sourceTrashedPatch(track: TrackItem): Partial<TrackItem> {
   const output = track.outputPath
   if (!output || output === track.inputPath) return { originalTrashed: true }
+  // What was cut into the copy is what it was converted with, not what is staged now: a trim
+  // staged since a copy that was not cut still fits it.
+  const { processedSignature, diskSignature } = track
+  const cut = processedSignature !== undefined && signatureHasTrim(processedSignature)
   return {
     originalTrashed: true,
     inputPath: output,
     fileName: parseFileName(output).fileName,
     movedFrom: [...(track.movedFrom ?? []), track.inputPath],
+    ...(cut && {
+      trim: undefined,
+      processedSignature: withoutSignatureTrim(processedSignature),
+      ...(diskSignature && { diskSignature: withoutSignatureTrim(diskSignature) }),
+    }),
   }
 }

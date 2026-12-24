@@ -2,8 +2,9 @@ import { describe, expect, it } from 'vitest'
 import type { Verification } from '../../../shared/verification'
 import type { TrackItem } from '../types'
 import { autoRetiredFile } from './autoRetiredFile'
-import { trackSignature } from './dirty'
+import { isStale, trackSignature } from './dirty'
 import { exportedPatch, sourceTrashedPatch } from './export'
+import { hasStagedEdits } from './sessionEdits'
 
 function track(over: Partial<TrackItem> = {}): TrackItem {
   return {
@@ -351,6 +352,35 @@ describe('exportedPatch', () => {
     expect(patch.movedFrom).toEqual(['/lib/Till I Come.aiff'])
     expect(autoRetiredFile({ ...t, ...patch, status: 'done' })).toBe('/lib/Till I Come.aiff')
   })
+
+  // Music's copy was made with the cut, so the row now reads a file that already starts at it:
+  // left staged, the next conversion would take the first seconds of the music.
+  it('clears the staged trim when the row moves to the cut file Music landed', () => {
+    const t = track({ inputPath: '/lib/Till I Come.aiff', trim: { startSec: 3 } })
+    const done = {
+      ...t,
+      ...exportedPatch(t, {
+        outputPath: '',
+        inPlace: false,
+        addedToMusicOnly: true,
+        musicLandedPath: '/Music/Media/ATB/Till I Come.wav',
+      }),
+    }
+    expect(done.trim).toBeUndefined()
+    expect(isStale(done)).toBe(false)
+    expect(hasStagedEdits(done)).toBe(false)
+  })
+
+  // The row stays on the untouched original, and every later conversion of it needs the cut.
+  it('keeps the staged trim when Apple Music only left the row on its original', () => {
+    const t = track({ trim: { startSec: 3 } })
+    const done = {
+      ...t,
+      ...exportedPatch(t, { outputPath: '', inPlace: false, addedToMusicOnly: true }),
+    }
+    expect(done.trim).toEqual({ startSec: 3 })
+    expect(isStale(done)).toBe(false)
+  })
 })
 
 // A row left on a source that went to the Trash keeps the editor, the player and every probe
@@ -399,5 +429,49 @@ describe('sourceTrashedPatch', () => {
     expect(
       sourceTrashedPatch(track({ status: 'done', outputPath: '/music/old name.wav' })),
     ).toEqual({ originalTrashed: true })
+  })
+
+  const converted = (over: Partial<TrackItem>): TrackItem => {
+    const t = track(over)
+    return { ...t, ...exportedPatch(t, { outputPath: '/out/Till I Come.aiff', inPlace: false }) }
+  }
+
+  // The copy was written with the cut: applied again to it, the cut eats the music.
+  it('clears a trim the converted copy already carries', () => {
+    const done = converted({ trim: { startSec: 3, endSec: 200 } })
+    const moved = { ...done, ...sourceTrashedPatch(done) }
+    expect(moved.inputPath).toBe('/out/Till I Come.aiff')
+    expect(moved.trim).toBeUndefined()
+    expect(isStale(moved)).toBe(false)
+    expect(hasStagedEdits(moved)).toBe(false)
+  })
+
+  // Its seconds were chosen on the whole original, which is gone: on the cut copy they fall
+  // somewhere else.
+  it('clears a trim changed after the copy was cut', () => {
+    const done = { ...converted({ trim: { startSec: 3 } }), trim: { startSec: 5 } }
+    expect({ ...done, ...sourceTrashedPatch(done) }.trim).toBeUndefined()
+  })
+
+  it('leaves nothing to update when the trim had been taken off after the copy was cut', () => {
+    const done = { ...converted({ trim: { startSec: 3 } }), trim: undefined }
+    expect(isStale({ ...done, ...sourceTrashedPatch(done) })).toBe(false)
+  })
+
+  // The copy is as long as the original was, so a cut it never got still means what it says.
+  it('keeps a trim staged after a copy that was not cut', () => {
+    const done = { ...converted({}), trim: { startSec: 3 } }
+    const moved = { ...done, ...sourceTrashedPatch(done) }
+    expect(moved.trim).toEqual({ startSec: 3 })
+    expect(isStale(moved)).toBe(true)
+  })
+
+  it('keeps a tag edit pending when it clears the trim', () => {
+    const done = converted({ trim: { startSec: 3 } })
+    const edited = { ...done, meta: { ...done.meta, title: 'Edited' } }
+    const moved = { ...edited, ...sourceTrashedPatch(edited) }
+    expect(moved.meta.title).toBe('Edited')
+    expect(isStale(moved)).toBe(true)
+    expect(hasStagedEdits(moved)).toBe(true)
   })
 })

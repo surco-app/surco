@@ -73,6 +73,15 @@ export function withSignatureCover(signature: string, coverUrl: string): string 
   return JSON.stringify([meta, outputName, coverProxy(coverUrl), ...rest])
 }
 
+export function signatureHasTrim(signature: string): boolean {
+  return (JSON.parse(signature) as unknown[])[4] !== null
+}
+
+export function withoutSignatureTrim(signature: string): string {
+  const [meta, outputName, cover, coverPath, , ...rest] = JSON.parse(signature) as unknown[]
+  return JSON.stringify([meta, outputName, cover, coverPath, null, ...rest])
+}
+
 // Only a done track can be stale: idle/processing/error already show a convert
 // button. A done track with no snapshot (shouldn't happen) is treated as fresh.
 export function isStale(track: TrackItem): boolean {
