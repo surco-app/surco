@@ -38,12 +38,12 @@ const BUTTON_SLOT = ['right-1.5', 'right-7', 'right-12.5']
 const BUTTON_PADDING = ['', 'pr-7', 'pr-14', 'pr-20']
 
 // The colour of the text is not eased: a cut text changes hands with the one drawn over it at once.
+// The app's focus ring is left out: around a box it would reach the next one in the compact form.
 const BOX_CLASS =
-  'block w-full border outline-none transition-[background-color,border-color] placeholder:text-fg-faint focus:border-[var(--color-accent)]'
+  'block w-full border outline-none transition-[background-color,border-color] placeholder:text-fg-faint focus:border-[var(--color-accent)] focus-visible:shadow-none'
 
-// Every field shows its box at rest, so an empty one reads as a place to write. The app's focus
-// ring is left out: around a box it would reach the next one in the compact form.
-const FIELD_BOX_BASE_CLASS = `${BOX_CLASS} rounded-lg border-[var(--color-line-strong)] bg-[var(--color-field-rest)] px-2.5 py-1.5 text-sm focus-visible:shadow-none compact:py-1`
+// Every field shows its box at rest, so an empty one reads as a place to write.
+const FIELD_BOX_BASE_CLASS = `${BOX_CLASS} rounded-lg border-[var(--color-line-strong)] bg-[var(--color-field-rest)] px-2.5 py-1.5 text-sm compact:py-1`
 const FIELD_HOVER_CLASS = 'hover:bg-[var(--color-hover)]/50 focus:bg-[var(--color-field)]'
 export const FIELD_BOX_CLASS = `${FIELD_BOX_BASE_CLASS} ${FIELD_HOVER_CLASS}`
 

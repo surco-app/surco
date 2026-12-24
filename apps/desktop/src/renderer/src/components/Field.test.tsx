@@ -1758,11 +1758,18 @@ describe('Field box', () => {
 
   // The app's own focus ring is wide enough to reach the next field in the compact form.
   it('says it has the focus with its border and not with the ring', () => {
-    render(<Field name="album" label="Album" value="" onChange={vi.fn()} />)
-    expect(screen.getByTestId('field-album')).toHaveClass(
-      'focus:border-[var(--color-accent)]',
-      'focus-visible:shadow-none',
+    render(
+      <>
+        <Field name="title" label="Title" value="" onChange={vi.fn()} heading="title" />
+        <Field name="artist" label="Artist" value="" onChange={vi.fn()} heading="artist" />
+        <Field name="album" label="Album" value="" onChange={vi.fn()} />
+      </>,
     )
+    for (const name of ['title', 'artist', 'album'])
+      expect(screen.getByTestId(`field-${name}`), name).toHaveClass(
+        'focus:border-[var(--color-accent)]',
+        'focus-visible:shadow-none',
+      )
   })
 
   it('draws the box of a field that cannot be written in dashed', () => {
