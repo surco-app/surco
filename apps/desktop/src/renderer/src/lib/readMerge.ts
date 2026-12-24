@@ -46,7 +46,8 @@ const MATCH_FIELDS: ReadonlySet<string> = new Set<keyof TrackItem>([
 // The session's saved edit goes over the file, but not over what was done to the row while it
 // was read: that is newer than both. A match made or cleared meanwhile takes the place of the
 // whole saved one, hand edits included: field by field, the two mixed. A confidence alone is no
-// match: the sweep writes it with the ones it leaves for the DJ to review.
+// match: the sweep writes it with the ones it leaves for the DJ to review, which go when the
+// saved row was matched or typed on, as the sweep leaves such a row alone once loaded.
 export function restoredUnder(
   imported: TrackItem,
   live: TrackItem,
@@ -57,12 +58,16 @@ export function restoredUnder(
   const rematched =
     touched('metaCleared') ||
     [...MATCH_FIELDS].some((field) => field !== 'matchConfidence' && touched(field))
-  return Object.fromEntries(
+  const under: Partial<TrackItem> = Object.fromEntries(
     Object.entries(restored).filter(([field]) => {
       if (rematched && (field === 'handEdited' || MATCH_FIELDS.has(field))) return false
       return !DJ_FIELDS.has(field) || !touched(field)
     }),
   )
+  const settled = restored.matched || restored.autoMatched || restored.handEdited
+  if (rematched || !settled) return under
+  const { matchConfidence } = restored
+  return { ...under, matchReview: false, reviewMatch: undefined, matchConfidence }
 }
 
 // The same for the playlists, except the ones Surco lent from another version of the track.

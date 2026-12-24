@@ -4182,20 +4182,59 @@ describe('useTrackLibrary edits made while the file is read', () => {
         expect(field).toBeFalsy()
     })
 
-    // The sweep leaves a doubtful match for the DJ to judge: nothing is applied to the row.
-    it('stays when the sweep only leaves a match to review meanwhile', async () => {
-      const { editThenLand } = setupRead('file')
-      const row = await editThenLand(() => ({ matchConfidence: 0.4, matchReview: true }), saved)
+    // The sweep leaves a doubtful match for the DJ to judge: nothing is applied to the row, and a
+    // row already matched or typed on is never given one, so it goes.
+    const review = (): Partial<TrackItem> => ({
+      matchConfidence: 0.4,
+      matchReview: true,
+      reviewMatch: {} as TrackItem['reviewMatch'],
+    })
+    const reviewOf = (row: TrackItem) => [!!row.matchReview, row.reviewMatch, row.matchConfidence]
 
-      const { matched, autoMatched, matchConfidence, matchProvider, handEdited } = saved
-      expect(row).toMatchObject({
-        matched,
-        autoMatched,
-        matchConfidence,
-        matchProvider,
-        handEdited,
-        appliedRelease: saved.appliedRelease,
-      })
+    it.each(['cache', 'unreadable'] as const)(
+      'stays, without the suggestion the sweep left meanwhile (%s)',
+      async (from) => {
+        const row = await setupRead(from).editThenLand(review, saved)
+
+        const { matched, autoMatched, matchProvider, handEdited, appliedRelease } = saved
+        expect(row).toMatchObject({
+          matched,
+          autoMatched,
+          matchProvider,
+          handEdited,
+          appliedRelease,
+        })
+        expect(reviewOf(row)).toEqual([false, undefined, 0.9])
+      },
+    )
+
+    it.each([{ matched: true }, { autoMatched: true }, { handEdited: true }])(
+      'takes the suggestion off a row saved with %o and no confidence',
+      async (mark) => {
+        const { meta } = saved
+        const row = await setupRead('file').editThenLand(review, { meta, ...mark })
+
+        expect(reviewOf(row)).toEqual([false, undefined, undefined])
+      },
+    )
+
+    it('leaves the confidence of a release picked meanwhile, not the saved one', async () => {
+      const row = await setupRead('file').editThenLand(
+        () => ({
+          ...review(),
+          matched: true,
+          appliedRelease: { before: {}, wrote: { title: 'Now' } },
+        }),
+        saved,
+      )
+
+      expect(row.matchConfidence).toBe(0.4)
+    })
+
+    it('leaves the suggestion on a row saved with neither a match nor a hand edit', async () => {
+      const row = await setupRead('file').editThenLand(review, { meta: saved.meta })
+
+      expect(reviewOf(row)).toEqual([true, {}, 0.4])
     })
 
     it('stays when only a field was typed meanwhile', async () => {
