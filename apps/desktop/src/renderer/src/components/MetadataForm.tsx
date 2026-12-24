@@ -119,6 +119,7 @@ function renderField(
       tagList={f.tagList}
       suggesting={f.suggesting}
       audioDerived={f.audioDerived}
+      reserveSuggestions={f.reserveSuggestions}
     />
   )
 }

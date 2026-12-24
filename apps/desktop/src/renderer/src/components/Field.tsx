@@ -15,7 +15,7 @@ import { menuItems, menuStep } from '../lib/menuStep'
 import { holdPendingEdit } from '../lib/pendingEdits'
 import { FieldInsertMenu, type InsertSource } from './FieldInsertMenu'
 import { showOption } from './Select'
-import { SuggestionChips } from './SuggestionChips'
+import { ChipSlot, SuggestionChips } from './SuggestionChips'
 import { Tooltip } from './Tooltip'
 
 // How long typing pauses before the edit is committed to the global track array. Each
@@ -152,6 +152,9 @@ interface FieldProps {
   // chip until the real one lands, so it doesn't pop into empty space.
   suggesting?: boolean
   audioDerived?: boolean
+  // Suggestions may land seconds after the track opens (a release's genres): their line is
+  // kept from the start.
+  reserveSuggestions?: boolean
   insertSources?: InsertSource[]
   cleanResult?: string
   formatResult?: string
@@ -188,6 +191,7 @@ export const Field = memo(function Field({
   tagList,
   suggesting,
   audioDerived,
+  reserveSuggestions,
   insertSources,
   cleanResult,
   formatResult,
@@ -216,6 +220,7 @@ export const Field = memo(function Field({
   const wraps = heading === 'title'
   const shownPlaceholder =
     heading && !placeholderTooltip ? [label, placeholder].filter(Boolean).join(' · ') : placeholder
+  const [suggestionsLate] = useState(!!reserveSuggestions && !suggestions?.length)
   const suggestionsHandoff = useSkeletonHandoff(
     !!suggesting && !(suggestions && suggestions.length > 0),
     !!suggestions && suggestions.length > 0,
@@ -728,24 +733,15 @@ export const Field = memo(function Field({
       {/* Detecting the audio suggestion (BPM/Key): a placeholder chip in the exact shape
           of the real one, so the detected value swaps in without popping into empty space.
           Drops out the moment a real suggestion arrives (or the probe fails → no chip). */}
-      {suggesting && !(suggestions && suggestions.length > 0) && (
-        <span className="flex pt-0.5 pb-1.5 pl-[9px]">
-          <span
-            data-testid={`suggestion-loading-${name}`}
-            aria-hidden="true"
-            className="skeleton-sweep h-[18px] w-11 rounded-full border border-[var(--color-line-strong)] bg-[var(--color-panel-2)]"
-          />
-        </span>
-      )}
-      {audioDerived && !suggesting && !(suggestions && suggestions.length > 0) && (
-        <span className="flex pt-0.5 pb-1.5 pl-[9px]">
-          <span
-            data-testid={`suggestion-slot-${name}`}
-            aria-hidden="true"
-            className="block h-[18px] w-11"
-          />
-        </span>
-      )}
+      {(suggesting || audioDerived || reserveSuggestions) &&
+        !(suggestions && suggestions.length > 0) && (
+          <div data-chip-line className={FIELD_CHIPS_CLASS}>
+            <ChipSlot
+              testId={`suggestion-${suggesting ? 'loading' : 'slot'}-${name}`}
+              loading={suggesting}
+            />
+          </div>
+        )}
       {suggestions && suggestions.length > 0 && (
         <div
           data-testid={`suggestions-${name}`}
@@ -759,6 +755,7 @@ export const Field = memo(function Field({
               tagList ? csvHas(draft, s, tagList.whole, tagList.separator) : draft === s
             }
             audioDerived={audioDerived}
+            late={suggestionsLate}
             onPick={(s) =>
               !(audioDerived && draft === s) &&
               pick(

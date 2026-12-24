@@ -106,6 +106,8 @@ export interface FieldSpec {
   // yet, but the field shows a placeholder chip so the real one doesn't pop in cold.
   suggesting?: boolean
   audioDerived?: boolean
+  // Its suggestions may land after the track is on screen, so their line is kept.
+  reserveSuggestions?: boolean
   insertSources?: InsertSource[]
   cleanResult?: string
   formatResult?: string
@@ -463,6 +465,7 @@ export function buildFieldSpecs({
               ((def.key === 'bpm' && detectedBpm === undefined) ||
                 (def.key === 'key' && detectedKey === undefined)),
             audioDerived: def.key === 'bpm' || def.key === 'key',
+            reserveSuggestions: def.key === 'genre',
             tagList: tagListFor(def.key, genreTags, groupingTags),
           },
         ]
