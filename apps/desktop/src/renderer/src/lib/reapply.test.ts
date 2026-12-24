@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { DeclickConfig, NormalizeConfig } from '../../../shared/types'
 import type { TrackItem } from '../types'
 import { exportedPatch, sourceTrashedPatch } from './export'
-import { declickForJob, normalizeForJob } from './reapply'
+import { declickApplied, declickForJob, normalizeApplied, normalizeForJob } from './reapply'
 
 const loudness: NormalizeConfig = {
   mode: 'loudness',
@@ -228,5 +228,71 @@ describe('a dial already baked into the file the row reads', () => {
     const t = track()
     const musicOnly = { outputPath: '', inPlace: false, addedToMusicOnly: true }
     expect(asks({ ...t, ...exportedPatch(t, musicOnly, loudness, noise) })).toEqual(everything)
+  })
+
+  const inPlace = (t: TrackItem, n?: NormalizeConfig, d?: DeclickConfig): TrackItem => ({
+    ...t,
+    ...exportedPatch(t, { outputPath: t.inputPath, inPlace: true }, n, d),
+  })
+  const off: DeclickConfig = { mode: 'off', noise: 'off' }
+
+  // Off only leaves the filter out of the next pass: it cannot give back what one already took.
+  it('stays on record after the dial was turned off and the file updated', () => {
+    const silenced = inPlace(exportedInPlace(loudness, noise), none, off)
+    expect(asks(silenced)).toEqual(nothing)
+  })
+
+  it('stays on record in a copy made with the dial off, once its original is gone', () => {
+    const t = exportedInPlace(loudness, noise)
+    const copied = {
+      ...t,
+      ...exportedPatch(t, { outputPath: '/out/a.wav', inPlace: false }, none, off),
+    }
+    expect(asks({ ...copied, ...sourceTrashedPatch(copied) })).toEqual(nothing)
+  })
+
+  it('leaves the noise out when only the click repair changes, and the other way round', () => {
+    const t = exportedInPlace(undefined, { mode: 'standard', noise: 'medium' })
+    expect(declickForJob(t, { mode: 'strong', noise: 'medium' })).toEqual({
+      mode: 'strong',
+      noise: 'off',
+    })
+    expect(declickForJob(t, { mode: 'standard', noise: 'strong' })).toEqual({
+      mode: 'off',
+      noise: 'strong',
+    })
+  })
+
+  it('keeps the noise on record when an update wrote only a new click repair', () => {
+    const t = exportedInPlace(undefined, { mode: 'standard', noise: 'medium' })
+    const updated = inPlace(t, undefined, { mode: 'strong', noise: 'medium' })
+    expect(declickForJob(updated, { mode: 'strong', noise: 'medium' })).toEqual(off)
+  })
+})
+
+// The settings a job was sent with no pick of its own fall to the Settings default, except on
+// a file that already carries one, which is asked for nothing: what is recorded is that one.
+describe('the dial recorded for a job with no pick', () => {
+  const quieter: NormalizeConfig = { ...loudness, targetLufs: -14 }
+
+  it('is the default on a file that carries none', () => {
+    expect(normalizeApplied(track(), undefined, quieter)).toEqual(quieter)
+    expect(declickApplied(track(), undefined, { mode: 'soft', noise: 'off' })).toEqual({
+      mode: 'soft',
+      noise: 'off',
+    })
+  })
+
+  it('is the one the file carries, not a default changed since', () => {
+    const t = exportedInPlace(loudness, { mode: 'off', noise: 'medium' })
+    expect(normalizeApplied(t, undefined, quieter)).toEqual(loudness)
+    expect(declickApplied(t, undefined, { mode: 'strong', noise: 'strong' })).toEqual({
+      mode: 'off',
+      noise: 'medium',
+    })
+  })
+
+  it('is the pick whenever there is one', () => {
+    expect(normalizeApplied(exportedInPlace(loudness), quieter, loudness)).toEqual(quieter)
   })
 })

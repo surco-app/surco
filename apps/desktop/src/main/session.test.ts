@@ -189,15 +189,22 @@ describe('session store', () => {
     const kept = join(dir, 'kept.wav')
     writeFileSync(kept, 'x')
     const inputBaked = {
-      normalize: { mode: 'peak' as const, targetLufs: -14, truePeakDb: -1, peakDb: -0.5 },
-      declick: { mode: 'soft' as const, noise: 'medium' as const },
-      at: 1_700_000_000_000,
+      normalize: {
+        value: { mode: 'peak' as const, targetLufs: -14, truePeakDb: -1, peakDb: -0.5 },
+        at: 1_700_000_000_000,
+      },
+      clicks: { value: 'soft' as const, at: 1_700_000_000_000 },
+      noise: { value: 'medium' as const, at: 1_700_000_005_000 },
     }
     saveLastSession([kept], { [kept]: edit({ inputBaked }) })
     expect((await loadLastSession()).edits[kept].inputBaked).toEqual(inputBaked)
     saveLastSession([kept], {
       [kept]: edit({
-        inputBaked: { normalize: { mode: 'loud' }, declick: 'max', at: 'now' } as never,
+        inputBaked: {
+          normalize: { value: { mode: 'loud' }, at: 1 },
+          clicks: { value: 'max', at: 1 },
+          noise: { value: 'medium', at: 'now' },
+        } as never,
       }),
     })
     expect((await loadLastSession()).edits[kept].inputBaked).toEqual({})

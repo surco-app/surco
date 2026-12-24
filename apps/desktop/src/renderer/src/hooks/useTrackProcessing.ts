@@ -51,7 +51,15 @@ import { keptFormatOf, type LibraryCopyRef } from '../lib/libraryCopy'
 import { musicMayBeBack } from '../lib/musicMayBeBack'
 import { renderOutputName } from '../lib/outputName'
 import { withCachedQualityTag } from '../lib/qualityTag'
-import { declickFor, declickForJob, jobAudio, normalizeFor, normalizeForJob } from '../lib/reapply'
+import {
+  declickApplied,
+  declickFor,
+  declickForJob,
+  jobAudio,
+  normalizeApplied,
+  normalizeFor,
+  normalizeForJob,
+} from '../lib/reapply'
 import { SOURCE_PROGRAMS, sourceCollectionOptions } from '../lib/sourcePrograms'
 import { jobPlaylists } from '../lib/trackPrograms'
 import { settleVerification } from '../lib/verificationBuffer'
@@ -665,8 +673,8 @@ export function useTrackProcessing({
         const patch = exportedPatch(
           track,
           result,
-          normalizeFor(track, normalizeOverride, settings?.normalize),
-          declickFor(track, declickOverride, settings?.declick),
+          normalizeApplied(track, normalizeOverride, settings?.normalize),
+          declickApplied(track, declickOverride, settings?.declick),
         )
         // Main found a library using a file the job did not mark and kept it in its folder.
         // The row says so in a state of its own, and from now on wears the library button.

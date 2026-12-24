@@ -205,6 +205,8 @@ export interface TrackItem extends TrackOrigin {
   // export wrote. processedNormalize and processedDeclick describe the last output instead,
   // which may be a copy elsewhere.
   inputBaked?: BakedDials
+  // The same for the file at outputPath, which the row reads once its original is gone.
+  outputBaked?: BakedDials
   // Snapshot (via trackSignature) of the state some file already carries: stamped
   // from the pure file read when the import lands and re-stamped when a conversion
   // writes the tags out. The live state diverging from it means the user has staged

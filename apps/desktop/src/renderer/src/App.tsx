@@ -4220,7 +4220,7 @@ export default function App(): React.JSX.Element {
       if (row) {
         await refreshTrackFromDisk(row.id, restoredTo)
         const duration = tracksRef.current.find((tr) => tr.id === row.id)?.duration
-        updateTrack(row.id, restoredBackupPatch(row, duration, entry.trashedAt))
+        updateTrack(row.id, restoredBackupPatch(row, duration, entry))
       }
       setNotice(tr('trash.restored', { name: entry.name }))
     } catch (e) {

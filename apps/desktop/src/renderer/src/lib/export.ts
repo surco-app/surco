@@ -1,29 +1,47 @@
-import { sameDeclick } from '../../../shared/declick'
+import { DEFAULT_DECLICK } from '../../../shared/declick'
 import { fullDateOf } from '../../../shared/tagFields'
 import type {
+  BakedDial,
   BakedDials,
   DeclickConfig,
   NormalizeConfig,
   ProcessResult,
+  TrashEntry,
 } from '../../../shared/types'
 import type { TrackItem } from '../types'
 import { sameNormalize, signatureHasTrim, trackSignature, withoutSignatureTrim } from './dirty'
 import { parseFileName } from './filename'
+import { declickForJob, normalizeForJob } from './reapply'
 
-// An update that asks for the same dials again writes none of them (see normalizeForJob), so
-// they keep the time they were first written.
+function bake<T>(
+  had: BakedDial<T> | undefined,
+  lastCopy: BakedDial<T> | undefined,
+  sent: T | undefined,
+  same: (a: T, b: T) => boolean = Object.is,
+): BakedDial<T> | undefined {
+  if (sent === undefined) return had
+  return lastCopy && same(lastCopy.value, sent) ? lastCopy : { value: sent, at: Date.now() }
+}
+
+// What the file just written carries: what the one it was made from had, plus the filters the
+// job ran. One left out changes nothing, since it cannot take back what an earlier pass did.
+// A copy written again over the last one keeps the time of the first that had each dial, or a
+// backup of that one would pass for a file without them.
 function bakedDials(
-  had: BakedDials | undefined,
-  normalize: NormalizeConfig | undefined,
-  declick: DeclickConfig | undefined,
+  track: TrackItem,
+  lastCopy: BakedDials | undefined,
+  dial: NormalizeConfig | undefined,
+  repair: DeclickConfig | undefined,
 ): BakedDials {
-  const same =
-    had &&
-    (had.normalize && normalize
-      ? sameNormalize(had.normalize, normalize)
-      : had.normalize === normalize) &&
-    (had.declick && declick ? sameDeclick(had.declick, declick) : had.declick === declick)
-  return same ? had : { normalize, declick, at: Date.now() }
+  const had = track.inputBaked
+  const normalize = normalizeForJob(track, dial)
+  const { mode, noise } = declickForJob(track, repair) ?? DEFAULT_DECLICK
+  const level = normalize?.mode === 'none' ? undefined : normalize
+  return {
+    normalize: bake(had?.normalize, lastCopy?.normalize, level, sameNormalize),
+    clicks: bake(had?.clicks, lastCopy?.clicks, mode === 'off' ? undefined : mode),
+    noise: bake(had?.noise, lastCopy?.noise, noise === 'off' ? undefined : noise),
+  }
 }
 
 // The track-state patch applied when an export finishes. After an in-place export
@@ -49,7 +67,10 @@ export function exportedPatch(
   // the next Update — eating the start of the track — so it is dropped. Only when a trim
   // was actually staged — otherwise nothing shifted and the field must stay untouched.
   const settledTrack = followsOutput && track.trim ? { ...track, trim: undefined } : track
-  const baked = followsOutput && { inputBaked: bakedDials(track.inputBaked, normalize, declick) }
+  const lastCopy =
+    !followsOutput && result.outputPath === track.outputPath ? track.outputBaked : undefined
+  const outputBaked = bakedDials(track, lastCopy, normalize, declick)
+  const baked = { outputBaked, ...(followsOutput && { inputBaked: outputBaked }) }
   // "Apple Music only": no file was kept in the output folder, so the track records no
   // outputPath and is flagged added — the editor then shows the Apple-Music confirmation
   // instead of a "Show file" that would point at nothing.
@@ -147,16 +168,14 @@ export function sourceTrashedPatch(track: TrackItem): Partial<TrackItem> {
   if (!output || output === track.inputPath) return { originalTrashed: true }
   // What was cut into the copy is what it was converted with, not what is staged now: a trim
   // staged since a copy that was not cut still fits it.
-  const { processedSignature, processedNormalize, processedDeclick, diskSignature } = track
+  const { processedSignature, diskSignature } = track
   const cut = processedSignature !== undefined && signatureHasTrim(processedSignature)
   return {
     originalTrashed: true,
     inputPath: output,
     fileName: parseFileName(output).fileName,
     movedFrom: [...(track.movedFrom ?? []), track.inputPath],
-    ...((processedNormalize || processedDeclick) && {
-      inputBaked: { normalize: processedNormalize, declick: processedDeclick },
-    }),
+    ...(track.outputBaked && { inputBaked: track.outputBaked }),
     ...(cut && {
       trim: undefined,
       processedSignature: withoutSignatureTrim(processedSignature),
@@ -173,15 +192,21 @@ const SAME_LENGTH_SEC = 0.1
 export function restoredBackupPatch(
   track: TrackItem,
   duration: number | undefined,
-  backedUpAt: number,
+  { trashedAt }: Pick<TrashEntry, 'trashedAt'>,
 ): Partial<TrackItem> {
-  const bakedAt = track.inputBaked?.at
+  const { normalize, clicks, noise } = track.inputBaked ?? {}
   const otherLength =
     track.duration !== undefined &&
     duration !== undefined &&
     Math.abs(track.duration - duration) > SAME_LENGTH_SEC
   return {
-    ...(bakedAt !== undefined && backedUpAt < bakedAt && { inputBaked: undefined }),
+    ...(track.inputBaked && {
+      inputBaked: {
+        ...(normalize && normalize.at <= trashedAt && { normalize }),
+        ...(clicks && clicks.at <= trashedAt && { clicks }),
+        ...(noise && noise.at <= trashedAt && { noise }),
+      },
+    }),
     ...(track.trim && otherLength && { trim: undefined }),
   }
 }

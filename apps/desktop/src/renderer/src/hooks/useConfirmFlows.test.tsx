@@ -1101,7 +1101,10 @@ describe('useConfirmFlows lossy in-place re-encode', () => {
       status: 'done',
       processedNormalize: { mode: 'peak', targetLufs: -14, truePeakDb: -1, peakDb: -1 },
       inputBaked: {
-        normalize: { mode: 'peak', targetLufs: -14, truePeakDb: -1, peakDb: -1 },
+        normalize: {
+          value: { mode: 'peak', targetLufs: -14, truePeakDb: -1, peakDb: -1 },
+          at: 1,
+        },
       },
     })
     const { flows, opened } = setup([mp3], {

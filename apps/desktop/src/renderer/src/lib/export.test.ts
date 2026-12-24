@@ -483,39 +483,76 @@ describe('restoredBackupPatch', () => {
     vi.useRealTimers()
   })
   const loud = { mode: 'loudness' as const, targetLufs: -9, truePeakDb: -1, peakDb: -1 }
+  const quieter = { ...loud, targetLufs: -14 }
+  const noise = { mode: 'off' as const, noise: 'medium' as const }
   const rewrittenAt = (t: TrackItem, now: number, normalize = loud): TrackItem => {
     vi.useFakeTimers({ now })
     return {
       ...t,
-      ...exportedPatch(t, { outputPath: t.inputPath, inPlace: true }, normalize),
+      ...exportedPatch(t, { outputPath: t.inputPath, inPlace: true }, normalize, noise),
     }
   }
+  const restored = (t: TrackItem, trashedAt: number): TrackItem => ({
+    ...t,
+    ...restoredBackupPatch(t, t.duration, { trashedAt }),
+  })
 
-  it('forgets the loudness the restored original never had, so the next update applies it', () => {
-    const done = rewrittenAt(track(), 1000)
-    expect({ ...done, ...restoredBackupPatch(done, 200, 900) }.inputBaked).toBeUndefined()
+  it('forgets what the restored original never had, so the next update applies it', () => {
+    expect(restored(rewrittenAt(track(), 1000), 900).inputBaked).toEqual({})
   })
 
   // Tags updated later keep the audio, and so does the backup taken by that update.
   it('remembers it when the backup was taken by a later update of the tags', () => {
     const done = rewrittenAt(rewrittenAt(track(), 1000), 5000)
-    expect({ ...done, ...restoredBackupPatch(done, 200, 4900) }.inputBaked?.normalize).toEqual(loud)
+    expect(restored(done, 4900).inputBaked).toEqual(done.inputBaked)
+    expect(done.inputBaked?.normalize?.value).toEqual(loud)
   })
 
-  it('forgets it when the backup held another loudness', () => {
-    const done = rewrittenAt(rewrittenAt(track(), 1000), 5000, { ...loud, targetLufs: -14 })
-    expect({ ...done, ...restoredBackupPatch(done, 200, 4900) }.inputBaked).toBeUndefined()
+  // The second update sent the loudness alone, so its backup already had the noise reduction:
+  // forgotten with the rest, the denoiser took from the music a second time.
+  it('forgets only the dial written after the backup', () => {
+    const done = rewrittenAt(rewrittenAt(track(), 1000), 5000, quieter)
+    expect(restored(done, 4900).inputBaked).toEqual({ noise: { value: 'medium', at: 1000 } })
+  })
+
+  it('knows when a copy got its dials once the original is in the Trash', () => {
+    vi.useFakeTimers({ now: 1000 })
+    const t = track()
+    const copied = {
+      ...t,
+      ...exportedPatch(t, { outputPath: '/out/a.wav', inPlace: false }, loud, noise),
+    }
+    const moved = { ...copied, ...sourceTrashedPatch(copied) }
+    expect(restored(moved, 900).inputBaked).toEqual({})
+    expect(restored(moved, 1100).inputBaked).toEqual(moved.inputBaked)
+  })
+
+  // Written again from the original over the last copy, the noise reduction is the same one the
+  // copy set aside already had.
+  it('dates a dial of a copy from the first copy that had it', () => {
+    const copyAt = (t: TrackItem, now: number): TrackItem => {
+      vi.useFakeTimers({ now })
+      const result = { outputPath: '/out/a.wav', inPlace: false }
+      return { ...t, ...exportedPatch(t, result, loud, noise) }
+    }
+    const copied = copyAt(copyAt(track(), 1000), 5000)
+    const moved = { ...copied, ...sourceTrashedPatch(copied) }
+    expect(restored(moved, 4900).inputBaked).toEqual(moved.inputBaked)
   })
 
   // Placed on the file the first cut had shortened, its seconds fall elsewhere on the whole one.
   it('clears a trim placed on audio of another length', () => {
     const t = track({ duration: 197, trim: { startSec: 1 } })
-    expect({ ...t, ...restoredBackupPatch(t, 200, 900) }.trim).toBeUndefined()
+    expect({ ...t, ...restoredBackupPatch(t, 200, { trashedAt: 900 }) }.trim).toBeUndefined()
   })
 
   it('keeps the trim when the restored audio is as long', () => {
     const t = track({ duration: 200, trim: { startSec: 1 } })
-    expect({ ...t, ...restoredBackupPatch(t, 200, 900) }.trim).toEqual({ startSec: 1 })
-    expect({ ...t, ...restoredBackupPatch(t, undefined, 900) }.trim).toEqual({ startSec: 1 })
+    expect({ ...t, ...restoredBackupPatch(t, 200, { trashedAt: 900 }) }.trim).toEqual({
+      startSec: 1,
+    })
+    expect({ ...t, ...restoredBackupPatch(t, undefined, { trashedAt: 900 }) }.trim).toEqual({
+      startSec: 1,
+    })
   })
 })
