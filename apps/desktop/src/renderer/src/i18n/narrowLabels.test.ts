@@ -27,6 +27,16 @@ describe('labels in narrow slots fit whole in every language, so none is cut or 
       expect(columns(inEditor), inEditor).toBeLessThanOrEqual(columns(noBetter))
     })
 
+    // They share the title's line, 395 px wide at the narrowest editor. The Spanish and the French
+    // ones, the widest, take about 360 px of it.
+    it(`keeps the ${lang} output name actions on their title's line`, () => {
+      const { outputName, regenerate, changePattern } = strings.editor
+      const line = outputName + regenerate + changePattern
+      expect(columns(line), line).toBeLessThanOrEqual(
+        columns('Nom de sortieRéinitialiserChanger le modèle'),
+      )
+    })
+
     it(`keeps the ${lang} review field header on one line like «Field»`, () => {
       const header = strings.musicReview.detail.field
       expect(columns(header), header).toBeLessThanOrEqual(columns('Field'))

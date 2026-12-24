@@ -16,7 +16,7 @@ interface Props {
   // pattern-derived name when auto-apply is on (App computes which).
   defaultOutputName: string
   // Settings → Naming: when on, the pattern applies automatically, so the manual
-  // "Regenerate from metadata" button is redundant and hidden (the pencil stays).
+  // Reset button is redundant and hidden (the pencil stays).
   autoApply: boolean
   willEditInPlace: boolean
   inSourceFolder: boolean
@@ -70,27 +70,29 @@ export function OutputNameSection({
         // folded, the header keeps only the summary of what will be written.
         right={
           open && (
-            <span className="flex items-center gap-1.5">
+            <span className="flex items-center gap-1">
               {!autoApply && (
                 <button
                   type="button"
                   data-testid="regenerate-output-name"
-                  aria-label={tr('editor.regenerate')}
+                  aria-description={tr('editor.regenerateHint')}
                   onClick={onRegenerateName}
-                  className="press group relative flex h-7 w-7 items-center justify-center rounded-md text-fg-dim hover:bg-[var(--color-hover)] hover:text-fg"
+                  className="press relative flex h-6 items-center gap-1.5 rounded-md px-1.5 text-xs whitespace-nowrap text-fg-dim hover:bg-[var(--color-hover)] hover:text-fg"
                 >
-                  <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+                  <RefreshCw className="h-3 w-3 shrink-0" aria-hidden="true" />
+                  {tr('editor.regenerate')}
                   <Tooltip label={tr('editor.regenerateHint')} align="end" />
                 </button>
               )}
               <button
                 type="button"
                 data-testid="customize-output-name"
-                aria-label={tr('editor.regenerateCustom')}
+                aria-description={tr('editor.regenerateCustom')}
                 onClick={onOpenRename}
-                className="press group relative flex h-7 w-7 items-center justify-center rounded-md text-fg-dim hover:bg-[var(--color-hover)] hover:text-fg"
+                className="press relative flex h-6 items-center gap-1.5 rounded-md px-1.5 text-xs whitespace-nowrap text-fg-dim hover:bg-[var(--color-hover)] hover:text-fg"
               >
-                <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                <Pencil className="h-3 w-3 shrink-0" aria-hidden="true" />
+                {tr('editor.changePattern')}
                 <Tooltip label={tr('editor.regenerateCustom')} align="end" />
               </button>
             </span>
