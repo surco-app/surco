@@ -30,17 +30,23 @@ describe('LoudnessHelpModal', () => {
     }
   })
 
-  // The readout tells the grades apart by shape as well as colour (round, triangle,
-  // square) so a colour-blind reader can still see the verdict. The legend that explains
-  // them kept three identical dots, which is the one place the shapes had to match.
-  it('draws each grade in the legend with the shape the readout uses', async () => {
+  // The readout tells the grades apart by shape as well as colour (triangle, square) so a
+  // colour-blind reader can still see the verdict. The legend that explains them kept
+  // identical dots, which is the one place the shapes had to match.
+  it('draws each marked grade in the legend with the shape the readout uses', async () => {
     const { GRADE_MARK } = await import('./LoudnessReadout')
     render(<LoudnessHelpModal onClose={vi.fn()} />)
-    for (const grade of ['good', 'warn', 'bad'] as const) {
+    for (const grade of ['warn', 'bad'] as const) {
       expect(screen.getByTestId(`loudness-help-grade-${grade}`)).toHaveAttribute(
         'data-shape',
         GRADE_MARK[grade].shape,
       )
     }
+  })
+  // A good figure has no mark in the readout, so a dot here would explain a sign the
+  // reader never finds.
+  it('explains no mark for a good figure, since the readout draws none', () => {
+    render(<LoudnessHelpModal onClose={vi.fn()} />)
+    expect(screen.queryByTestId('loudness-help-grade-good')).not.toBeInTheDocument()
   })
 })

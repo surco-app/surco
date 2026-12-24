@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest'
 import { QueryClientProvider } from '@tanstack/react-query'
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { NormalizeConfig, SpectrumResult } from '../../../shared/types'
 import { spectrogramOptions } from '../hooks/useSpectrogram'
@@ -380,6 +380,10 @@ describe('QualitySection analysis gating', () => {
     expect(await screen.findByTestId('loudness-failed')).toHaveTextContent(
       'The volume of this track could not be measured.',
     )
+    // The two big figures hold their place, empty, so the section reads the same.
+    const main = screen.getByTestId('loudness-main')
+    expect(within(main).getByTestId('loudness-pill-lufs')).toHaveTextContent('–')
+    expect(within(main).getByTestId('loudness-pill-peak')).toHaveTextContent('–')
   })
 
   // The image drew but no cutoff could be read (a silent or ungradeable file): no badge,
@@ -1326,7 +1330,22 @@ describe('bit depth verdict and corrected-rate plan', () => {
     expect(plan).toHaveTextContent('44.1 kHz')
   })
 
-  it('shows no rewrite card when the policy is off or the verdict clears the file', async () => {
+  // A bordered card gave a side note more weight than the verdict above it.
+  it('says the rewrite in one line of plain text, not a card', async () => {
+    renderSection(
+      { ...base, sampleRateHz: 48000, resolution: 'upsampled' },
+      '/m/a.flac',
+      true,
+      'corrected',
+    )
+    const plan = await screen.findByTestId('quality-convert-plan')
+    expect(plan.tagName).toBe('P')
+    expect(plan.childElementCount).toBe(0)
+    expect(plan.className).not.toMatch(/\b(border|bg-|rounded)/)
+    expect(plan).toHaveTextContent("On convert, 48 kHz → 44.1 kHz, the audio's real rate")
+  })
+
+  it('shows no rewrite line when the policy is off or the verdict clears the file', async () => {
     renderSection(
       { ...base, sampleRateHz: 48000, resolution: 'upsampled' },
       '/m/a.flac',

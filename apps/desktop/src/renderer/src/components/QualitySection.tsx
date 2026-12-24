@@ -58,9 +58,9 @@ const qualityCaption: Record<Verdict, string> = {
 
 type FactTone = 'good' | 'warn' | 'danger' | 'neutral'
 
-// The facts line shares the loudness rows' marks, so the whole section speaks one visual
-// language: a reassurance or a plain fact is the quiet dot, a suspicion the amber triangle,
-// a proven problem the red square.
+// The facts line shares the loudness figures' marks for what needs a look, so the whole
+// section speaks one visual language: a suspicion is the amber triangle, a proven problem the
+// red square. The quiet dot is its own, for a reassurance or a plain fact.
 const FACT_MARK = {
   good: GRADE_MARK.good,
   neutral: GRADE_MARK.good,
@@ -527,36 +527,31 @@ export function QualitySection({
                       ))}
                     </div>
                   )}
-                  {/* The corrected-rate plan card: what the policy will do to THIS
-                      file, said before it happens and beside the verdict that
-                      decided it. Same visual family as the normalize and trim plans,
-                      and hints-gated like both of them. */}
+                  {/* The corrected-rate plan: what the policy will do to THIS file, said
+                      before it happens and beside the verdict that decided it. One plain
+                      line, since it follows from that verdict and must not outweigh it,
+                      and hints-gated like the other plans. */}
                   {showHints &&
                     outputSampleRate === 'corrected' &&
                     spectrum.resolution === 'upsampled' && (
-                      <div
+                      <p
                         data-testid="quality-convert-plan"
-                        className="mt-3 rounded-lg border border-[var(--color-line)] border-l-[3px] border-l-[var(--color-accent)] bg-[var(--color-field)] px-3 py-2.5"
+                        className="mt-2 text-xs text-fg-dim tabular-nums"
                       >
-                        <p className="text-label font-medium text-fg-dim">
-                          {tr('editor.qualityConvertHead')}
-                        </p>
-                        <p className="mt-1 text-xs leading-relaxed text-fg tabular-nums">
-                          {tr('editor.qualityConvertRate', {
-                            from: formatSampleRate(spectrum.sampleRateHz, i18n.language),
-                            to: formatSampleRate(44100, i18n.language),
-                          })}
-                        </p>
-                        <p className="mt-0.5 text-label text-fg-muted">
-                          {tr('editor.qualityConvertRateSub')}
-                        </p>
-                      </div>
+                        {tr('editor.qualityConvertRate', {
+                          from: formatSampleRate(spectrum.sampleRateHz, i18n.language),
+                          to: formatSampleRate(44100, i18n.language),
+                        })}
+                      </p>
                     )}
                 </div>
               </div>
             ) : null)}
           {showLoudness &&
-            (loudness ? (
+            // Measuring (undefined): show the placeholders so the figures don't pop into
+            // empty space, gated on the same conditions the measure is. A failed measure
+            // resolves null, and the readout says so with its figures empty.
+            (loudness !== undefined ? (
               <LoudnessReadout
                 loudness={loudness}
                 levels={levels}
@@ -565,18 +560,7 @@ export function QualitySection({
                 handoff={loudnessHandoff}
               />
             ) : (
-              // Measuring (undefined): show the pill placeholders so the figures don't pop
-              // into empty space. A failed measure resolves null and says so, rather than
-              // leaving an empty gap where the figures were. Gated on the same conditions
-              // the measure is, so a closed/multi section shows nothing.
-              open &&
-              (loudness === undefined ? (
-                <LoudnessSkeleton />
-              ) : (
-                <p data-testid="loudness-failed" className="mt-3 text-xs text-fg-dim">
-                  {tr('editor.loudnessFailed')}
-                </p>
-              ))
+              open && <LoudnessSkeleton />
             ))}
         </div>
       </SectionBody>

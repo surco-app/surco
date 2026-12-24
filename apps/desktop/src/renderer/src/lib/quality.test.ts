@@ -300,11 +300,15 @@ describe('gradeCrest', () => {
     expect(gradeCrest(12)).toBe('good')
   })
 
-  it('warns a track that is getting squashed', () => {
-    expect(gradeCrest(10)).toBe('warn')
+  // 62 % of 10,853 real tracks sit under 12 dB: a mark on more than half a library is how
+  // club music is mastered, not a warning.
+  it('says nothing about the 8 to 12 dB most club masters have', () => {
+    expect(gradeCrest(11.6)).toBe('good')
+    expect(gradeCrest(8)).toBe('good')
   })
 
   it('flags a brick-walled, lifeless crest as bad', () => {
+    expect(gradeCrest(7.9)).toBe('bad')
     expect(gradeCrest(6)).toBe('bad')
   })
 })
@@ -599,5 +603,21 @@ describe('keptPart', () => {
   it('is nothing to narrow without a cut', () => {
     expect(keptPart(undefined, 10)).toBeUndefined()
     expect(keptPart({}, 10)).toBeUndefined()
+  })
+})
+
+// The help gives each limit with the decimal the figure shows, so a figure that reads as the
+// limit has to be judged as the limit: 7.96 prints «8.0 dB», which the help calls good.
+describe('grades follow the figure on screen', () => {
+  it('judges a figure that prints as its limit like the limit', () => {
+    expect(gradeCrest(7.96)).toBe('good')
+    expect(gradeCrest(7.94)).toBe('bad')
+    expect(gradeTruePeak(0.04)).toBe('warn')
+    expect(gradeTruePeak(-0.96)).toBe('good')
+    expect(gradeLufs(-16.04)).toBe('good')
+    expect(gradeLufs(-7.96)).toBe('good')
+    expect(gradeLra(5.96)).toBe('good')
+    expect(gradeBalance(0.96)).toBe('warn')
+    expect(gradeNoiseFloor(-44.96)).toBe('good')
   })
 })

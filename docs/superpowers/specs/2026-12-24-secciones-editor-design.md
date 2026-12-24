@@ -48,3 +48,13 @@ Una línea: «Quita 3,6 s del final. 7:08 → 7:04» con **Quitar el corte**, o 
 - Los campos cortos seguidos comparten fila, como hoy.
 - Las playlists de cada programa van en su grupo, debajo.
 - Siguen igual: restaurar, menú «…», sugerencias de género, varios valores, numerar pistas, campos propios, densidad compacta y teclado.
+
+## Distinguir las secciones
+
+Forma C de https://claude.ai/artifact/2icKB7xwywUAGjQcu7JkmJ, elegida el 24/12.
+
+- El título de cada sección va en una cinta de tono más claro, de lado a lado del editor, sin línea ni esquinas. Desaparece la línea entre secciones.
+- La cinta se queda arriba mientras se recorre su sección, opaca, y la siguiente la empuja.
+- Plegadas, las cintas se apilan con un hilo de fondo entre ellas.
+- «Audio» y «Salida» pasan a rótulo pequeño, sin línea, por debajo de los títulos en peso.
+- La onda de Cues no cambia: rekordbox estira cada onda a su pico (2.447 de 2.447 análisis llegan al tope), así que el volumen no la altera.

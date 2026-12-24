@@ -46,8 +46,8 @@ export function LoudnessHelpModal({ onClose }: Props): React.JSX.Element {
             figures meant nothing without a target to compare them to, and there was no
             way to tell which ones a setting could still fix (loudness, true peak, DC,
             balance) from the ones baked into the master (range, dynamics, noise floor).
-            The ranges are the same thresholds lib/quality.ts colours the pills with, so
-            the copy and the dots cannot drift apart. */}
+            The ranges are the same thresholds lib/quality.ts grades the figures with, so
+            the copy and the marks cannot drift apart. */}
         {METRICS.map((m) => (
           <p key={m}>
             <span className="font-medium text-fg">{tr(`editor.loudness${m}Label`)}</span>{' '}
@@ -67,7 +67,7 @@ export function LoudnessHelpModal({ onClose }: Props): React.JSX.Element {
           </p>
         ))}
         <p className="flex flex-wrap items-center gap-x-4 gap-y-1.5 border-t border-[var(--color-line)] pt-3">
-          {(['good', 'warn', 'bad'] as const).map((grade) => (
+          {(['warn', 'bad'] as const).map((grade) => (
             <span key={grade} className="inline-flex items-center gap-1.5">
               <span
                 data-testid={`loudness-help-grade-${grade}`}
