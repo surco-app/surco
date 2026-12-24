@@ -341,6 +341,23 @@ describe('SectionHeader description', () => {
     )
   })
 
+  it('describes the button with the short help when there is one, and shows the whole one', () => {
+    render(
+      <SectionHeader
+        title="LOUDNESS"
+        open
+        onToggle={() => {}}
+        help="Every step at length"
+        helpDescription="Explains the section"
+      />,
+    )
+    expect(screen.getByRole('button', { name: 'LOUDNESS' })).toHaveAccessibleDescription(
+      'Explains the section',
+    )
+    fireEvent.focusIn(screen.getByTestId('section-help'))
+    expect(screen.getByRole('tooltip')).toHaveTextContent('Every step at length')
+  })
+
   it('describes the button with the status and then the help', () => {
     render(
       <SectionHeader
