@@ -67,7 +67,7 @@ export function LoudnessHelpModal({ onClose }: Props): React.JSX.Element {
           </p>
         ))}
         <p className="flex flex-wrap items-center gap-x-4 gap-y-1.5 border-t border-[var(--color-line)] pt-3">
-          {(['good', 'warn', 'bad'] as const).map((grade) => (
+          {(['warn', 'bad'] as const).map((grade) => (
             <span key={grade} className="inline-flex items-center gap-1.5">
               <span
                 data-testid={`loudness-help-grade-${grade}`}

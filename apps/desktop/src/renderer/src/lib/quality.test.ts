@@ -300,11 +300,15 @@ describe('gradeCrest', () => {
     expect(gradeCrest(12)).toBe('good')
   })
 
-  it('warns a track that is getting squashed', () => {
-    expect(gradeCrest(10)).toBe('warn')
+  // 62 % of 10,853 real tracks sit under 12 dB: a mark on more than half a library is how
+  // club music is mastered, not a warning.
+  it('says nothing about the 8 to 12 dB most club masters have', () => {
+    expect(gradeCrest(11.6)).toBe('good')
+    expect(gradeCrest(8)).toBe('good')
   })
 
   it('flags a brick-walled, lifeless crest as bad', () => {
+    expect(gradeCrest(7.9)).toBe('bad')
     expect(gradeCrest(6)).toBe('bad')
   })
 })

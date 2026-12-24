@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { LoudnessResult, NormalizeConfig } from '../../../shared/types'
 import '../i18n'
 import { LoudnessReadout } from './LoudnessReadout'
+import { LoudnessSkeleton } from './LoudnessSkeleton'
 
 afterEach(cleanup)
 
@@ -25,7 +26,8 @@ const off: NormalizeConfig = { ...club, mode: 'none' }
 function Readout({
   samplePeakDb = null,
   ...props
-}: Omit<React.ComponentProps<typeof LoudnessReadout>, 'levels'> & {
+}: Omit<React.ComponentProps<typeof LoudnessReadout>, 'levels' | 'loudness'> & {
+  loudness: LoudnessResult
   samplePeakDb?: number | null
 }): React.JSX.Element {
   return <LoudnessReadout levels={{ ...props.loudness, samplePeakDb }} {...props} />
@@ -188,7 +190,7 @@ describe('LoudnessReadout silent channel', () => {
 // The verdict was colour alone (the dot and the figure) and its explanation sits in a
 // hover tooltip no keyboard or screen reader reaches: a colour-blind user saw three
 // identical dots, and assistive tech read a bare number with no judgement. Each cell now
-// names its grade in text and draws each grade in its own shape.
+// names its grade in text and draws each flagged grade in its own shape.
 describe('LoudnessReadout verdict without colour', () => {
   const mixed: LoudnessResult = { ...loud, integratedLufs: -12, truePeakDb: -0.5, lra: 2 }
 
@@ -201,13 +203,17 @@ describe('LoudnessReadout verdict without colour', () => {
     ).toBeInTheDocument()
   })
 
-  it('draws each grade in a different shape', () => {
+  it('draws each flagged grade in its own shape', () => {
     render(<Readout loudness={mixed} normalize={off} onShowHelp={vi.fn()} />)
-    const shapes = ['lufs', 'peak', 'range'].map((id) =>
-      screen.getByTestId(`loudness-grade-mark-${id}`).getAttribute('data-shape'),
-    )
-    expect(shapes.every(Boolean)).toBe(true)
-    expect(new Set(shapes).size).toBe(3)
+    expect(screen.getByTestId('loudness-grade-mark-peak')).toHaveAttribute('data-shape', 'triangle')
+    expect(screen.getByTestId('loudness-grade-mark-range')).toHaveAttribute('data-shape', 'square')
+  })
+
+  // A mark on every figure is a mark on none: the eye should land only on what needs it.
+  it('draws no mark beside a good figure', () => {
+    render(<Readout loudness={mixed} normalize={off} onShowHelp={vi.fn()} />)
+    expect(screen.queryByTestId('loudness-grade-mark-lufs')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('loudness-grade-mark-balance')).not.toBeInTheDocument()
   })
 
   it('grades each figure on its own pill, so a warning peak is not lost among good ones', () => {
@@ -238,22 +244,110 @@ describe('LoudnessReadout integrated row', () => {
   })
 })
 
-describe('LoudnessReadout flat rows', () => {
-  it('separates the figures with hairlines instead of boxing each one on a filled backing', () => {
+// Volume and true peak are what a DJ acts on; the rest is context. Seven equal rows made
+// the reader look for the two that matter.
+describe('LoudnessReadout two big figures', () => {
+  const ids = (testid: string): (string | null)[] =>
+    [...screen.getByTestId(testid).querySelectorAll('[data-testid^="loudness-pill-"]')].map((el) =>
+      el.getAttribute('data-testid'),
+    )
+
+  it('leads with volume and peak and keeps the other five small', () => {
     render(<Readout loudness={loud} normalize={off} onShowHelp={vi.fn()} />)
-    const rows = screen.getByTestId('loudness-rows')
-    expect(rows.className).not.toContain('bg-[var(--color-line)]')
-    expect(rows.className).not.toContain('rounded')
-    const row = screen.getByTestId('loudness-pill-lufs')
-    expect(row.className).not.toContain('bg-[var(--color-field)]')
-    expect(row.className).toContain('border-b')
-    expect(row.className).toContain('border-[var(--color-line)]')
+    expect(ids('loudness-main')).toEqual(['loudness-pill-lufs', 'loudness-pill-peak'])
+    expect(ids('loudness-rest')).toEqual([
+      'loudness-pill-range',
+      'loudness-pill-crest',
+      'loudness-pill-balance',
+      'loudness-pill-dc',
+      'loudness-pill-noise',
+    ])
   })
 
-  it('draws hairlines only between rows: the last row bottom rule is clipped away', () => {
-    render(<Readout loudness={loud} normalize={off} onShowHelp={vi.fn()} />)
-    const rows = screen.getByTestId('loudness-rows')
-    expect(rows.className).toContain('-mb-px')
-    expect(rows.parentElement?.className).toContain('overflow-hidden')
+  it('puts the channel without signal among the small figures', () => {
+    render(
+      <Readout
+        loudness={{ ...loud, channelBalanceDb: null, silentChannel: 'left' }}
+        normalize={off}
+        onShowHelp={vi.fn()}
+      />,
+    )
+    expect(screen.getByTestId('loudness-rest')).toContainElement(
+      screen.getByTestId('loudness-silent-channel'),
+    )
+  })
+
+  // The disk cache is JSON, which writes -Infinity as null: a silent track reopened from it
+  // must read as it did when it was measured, not as a peak that needs a look.
+  it.each([
+    ['just measured', -Infinity],
+    ['read from the disk cache', null as unknown as number],
+  ])('keeps both big figures for a silent track %s', (_, silent) => {
+    render(
+      <Readout
+        loudness={{ ...loud, integratedLufs: silent, truePeakDb: silent, crestDb: null }}
+        normalize={club}
+        onShowHelp={vi.fn()}
+      />,
+    )
+    expect(ids('loudness-main')).toEqual(['loudness-pill-lufs', 'loudness-pill-peak'])
+    expect(screen.getByTestId('loudness-pill-lufs')).toHaveTextContent('-∞ LUFS')
+    expect(screen.getByTestId('loudness-pill-lufs')).toHaveAttribute('data-grade', 'bad')
+    expect(screen.getByTestId('loudness-pill-peak')).toHaveTextContent('-∞ dBTP')
+    expect(screen.getByTestId('loudness-pill-peak')).toHaveAttribute('data-grade', 'good')
+  })
+
+  it('keeps both big figures, empty and unjudged, when the measurement failed', () => {
+    render(<LoudnessReadout loudness={null} levels={null} normalize={club} onShowHelp={vi.fn()} />)
+    for (const id of ['lufs', 'peak']) {
+      const pill = screen.getByTestId(`loudness-pill-${id}`)
+      expect(screen.getByTestId('loudness-main')).toContainElement(pill)
+      expect(pill).toHaveTextContent('–')
+      expect(pill).not.toHaveAttribute('data-grade')
+    }
+    expect(screen.getByTestId('loudness-failed')).toBeInTheDocument()
+    expect(screen.queryByTestId('loudness-peak-note')).not.toBeInTheDocument()
+  })
+})
+
+describe('LoudnessReadout peak over 0', () => {
+  it('says in words what a peak over 0 can do', () => {
+    render(<Readout loudness={{ ...loud, truePeakDb: 0.4 }} normalize={off} onShowHelp={vi.fn()} />)
+    expect(screen.getByTestId('loudness-peak-note')).toHaveTextContent('Over 0, it can distort')
+    expect(screen.getByTestId('loudness-grade-mark-peak')).toHaveAttribute('data-shape', 'square')
+  })
+
+  it('keeps the line, empty, for a peak at 0 or under, so the next track does not move', () => {
+    render(<Readout loudness={{ ...loud, truePeakDb: 0 }} normalize={off} onShowHelp={vi.fn()} />)
+    expect(screen.queryByTestId('loudness-peak-note')).not.toBeInTheDocument()
+    expect(screen.getByTestId('loudness-peak-note-line')).toBeEmptyDOMElement()
+  })
+})
+
+// jsdom has no layout, so the heights are held by the classes both draw with.
+describe('LoudnessSkeleton', () => {
+  it('stands in the very frame the figures arrive in, so nothing moves when they land', () => {
+    const frame = (ids: string[]): string[] =>
+      ids.map((id) => screen.getByTestId(id).getAttribute('class') ?? '')
+    const blocks = ['loudness-head', 'loudness-main', 'loudness-peak-note-line', 'loudness-rest']
+    render(<Readout loudness={loud} normalize={club} onShowHelp={vi.fn()} />)
+    const readout = frame(['loudness-readout', ...blocks])
+    const cells = (id: string): number => screen.getByTestId(id).childElementCount
+    const counts = [cells('loudness-main'), cells('loudness-rest')]
+    cleanup()
+    render(<LoudnessSkeleton />)
+    expect(frame(['loudness-skeleton', ...blocks])).toEqual(readout)
+    expect([cells('loudness-main'), cells('loudness-rest')]).toEqual(counts)
+  })
+
+  it('reserves the small figures by height, so a mono track with fewer keeps the section still', () => {
+    render(
+      <Readout
+        loudness={{ ...loud, channelBalanceDb: null, crestDb: null, noiseFloorDb: null }}
+        normalize={off}
+        onShowHelp={vi.fn()}
+      />,
+    )
+    expect(screen.getByTestId('loudness-rest').className).toContain('grid-rows-[repeat(')
   })
 })

@@ -35,7 +35,10 @@ describe('loudness help copy', () => {
     expect(editor.loudnessRangeLufs).toContain('-16')
     expect(editor.loudnessRangeLufs).toContain('-8')
     expect(editor.loudnessRangeRange).toContain('6 LU')
-    expect(editor.loudnessRangeCrest).toContain('12 dB')
+    for (const locale of LOCALES) {
+      expect(locale.editor.loudnessRangeCrest).toMatch(/(^|\D)8 dB/)
+      expect(locale.editor.loudnessRangeCrest).not.toContain('12')
+    }
     expect(editor.loudnessRangeBalance).toContain('1 dB')
   })
 
