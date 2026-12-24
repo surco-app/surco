@@ -3071,7 +3071,6 @@ export const Editor = memo(function Editor({
                           onChange={(trim) => onChange({ trim })}
                           inputPath={item.inputPath}
                           format={format}
-                          showHints={showEditorHints}
                           durationSec={item.duration}
                         />
                       )
