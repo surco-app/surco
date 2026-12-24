@@ -1,4 +1,14 @@
+import { existsSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
+import appCa from '../../../desktop/src/renderer/src/i18n/locales/ca.json'
+import appDe from '../../../desktop/src/renderer/src/i18n/locales/de.json'
+import appEn from '../../../desktop/src/renderer/src/i18n/locales/en.json'
+import appEs from '../../../desktop/src/renderer/src/i18n/locales/es.json'
+import appFr from '../../../desktop/src/renderer/src/i18n/locales/fr.json'
+import appIt from '../../../desktop/src/renderer/src/i18n/locales/it.json'
+import appJa from '../../../desktop/src/renderer/src/i18n/locales/ja.json'
+import appPtBR from '../../../desktop/src/renderer/src/i18n/locales/pt-BR.json'
 import ca from './locales/ca.json'
 import de from './locales/de.json'
 import en from './locales/en.json'
@@ -113,4 +123,97 @@ describe('the guide teaches the player, the one screen where a DJ hears two trac
       expect((player as Section & { shot?: string }).shot).toBe(`reproductor-${lang}.webp`)
     },
   )
+})
+
+const WITH_APP = [
+  ['es', es, appEs, 'veintidós'],
+  ['en', en, appEn, 'twenty-two'],
+  ['de', de, appDe, 'zweiundzwanzig'],
+  ['fr', fr, appFr, 'vingt-deux'],
+  ['pt-BR', ptBR, appPtBR, 'vinte e dois'],
+  ['ja', ja, appJa, '22'],
+  ['ca', ca, appCa, 'vint-i-dos'],
+  ['it', itIT, appIt, 'ventidue'],
+] as const
+
+const told = (section: Section | undefined) =>
+  section
+    ? [
+        section.title,
+        section.s,
+        ...section.body,
+        ...(section.steps ?? []).flatMap((st) => [st.lead, st.text]),
+        ...section.points,
+      ].join(' ')
+    : ''
+
+// A reader looks for the word the guide gives them on the button itself: a paraphrase, or the
+// name of another language, sends them hunting for a control that is not there.
+describe('the guide teaches the grid before the cues that sit on it', () => {
+  it.each(WITH_APP)('%s aligns the grid right before marking cues', (lang, locale) => {
+    const ids = sections(locale).map((s) => s.id)
+    const grid = sections(locale).find((s) => s.id === 'rejilla')
+    expect(grid?.group).toBe('out')
+    expect(ids.indexOf('rejilla')).toBe(ids.indexOf('rekordbox') - 1)
+    expect((grid as Section & { shot?: string }).shot).toBe(`rejilla-${lang}.webp`)
+  })
+
+  it.each(WITH_APP)(
+    '%s names the align button, the batch, To review and the quick review as the app does',
+    (_, locale, app) => {
+      const text = told(sections(locale).find((s) => s.id === 'rejilla'))
+      const cues = app.editor.cues
+      expect(text).toContain(cues.grid.fit)
+      expect(text).toContain(cues.gridBatch.adjust_other.replace('{{count}}', '12'))
+      expect(text).toContain(app.sources.toReview)
+      expect(text).toContain(cues.reviewRun.start)
+      expect(text).toContain(cues.gridReview.back)
+      expect(text).toContain(app.sidebar.filter.badGrid)
+    },
+  )
+})
+
+describe('the cue section tells Auto mark and the flows as v1.55 ships them', () => {
+  it.each(WITH_APP)(
+    '%s names the flow a new install starts on and the two ways to share one',
+    (_, locale, app) => {
+      const text = told(sections(locale).find((s) => s.id === 'rekordbox'))
+      expect(text).toContain(app.cueFlows.builtIn['entrada-y-drop'])
+      expect(text).toContain(app.editor.cues.auto.button)
+      expect(text).toContain(app.settings.cueFlows.copyLink)
+      expect(text).toContain(app.settings.cueFlows.exportFile)
+      expect(text).toContain('✕')
+    },
+  )
+})
+
+describe('the guide teaches the smart lists where the playlists are organised', () => {
+  it.each(WITH_APP)('%s builds a smart list right after the DJ programs', (lang, locale, app) => {
+    const ids = sections(locale).map((s) => s.id)
+    const lists = sections(locale).find((s) => s.id === 'listas')
+    expect(lists?.group).toBe('out')
+    expect(ids.indexOf('listas')).toBe(ids.indexOf('exportar') + 1)
+    expect((lists as Section & { shot?: string }).shot).toBe(`listas-${lang}.webp`)
+    const text = told(lists)
+    expect(text).toContain(app.sources.smart.new)
+    expect(text).toContain(app.sources.tree.newPlaylist)
+    expect(text).toContain(app.settings.djReach.update)
+    expect(text).toContain(app.settings.tabs.programs)
+    expect(text).toContain(app.sources.smart.editRules)
+  })
+})
+
+describe('what the guide promises on its way in', () => {
+  // A section with no file shows "screenshot coming soon" on the published page.
+  it.each(WITH_APP)('%s has a screenshot on disk for every section', (_, locale) => {
+    const missing = sections(locale)
+      .map((s) => (s as Section & { shot: string }).shot)
+      .filter((shot) => !existsSync(resolve(__dirname, '../../public/guide', shot)))
+    expect(missing).toEqual([])
+  })
+
+  it.each(WITH_APP)('%s counts the steps it has', (_, locale, _app, count) => {
+    expect(sections(locale).length).toBe(22)
+    expect((locale as { guide: { lede: string } }).guide.lede).toContain(count)
+  })
 })

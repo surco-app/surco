@@ -125,8 +125,14 @@ node guide-shots.mjs [sectionId ...] [--lang es,en]  # /guia walkthrough
 - `use-case-shots.mjs` marks the settings each recipe names; `recipe-labels.mjs` names
   them in languages the website does not carry, through the app catalogues.
 - `guide-shots.mjs` plays every scene on the reference track (Tina Cousins, Pray, on the
-  NAS) and needs the network for the live search. The rekordbox scene runs on an APFS
-  clone of this Mac's collection and never saves; conversions go to a throwaway profile.
+  NAS) and needs the network for the live search. The rekordbox scenes run on an APFS
+  clone of this Mac's collection and never save; conversions go to a throwaway profile.
+  The grid and cue scenes (`rejilla`, `rekordbox`) share one launch and change nothing:
+  Cuadrar leaves the reference track's grid alone and the flow menu is only opened. The
+  smart list scene (`listas`) shows rekordbox still counting, since the number needs the
+  tags of the whole collection read off the NAS (over half an hour on a new profile), and
+  cancels the dialog. Every scene launches with Music hidden, so no profile copies
+  Music's Grouping into the audio files.
 
 ## Worst-case data (break-ui)
 
