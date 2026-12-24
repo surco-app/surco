@@ -202,6 +202,115 @@ describe('SuggestionChips', () => {
     expect(screen.getByTestId('chip-more')).toHaveTextContent('+2')
   })
 
+  // The value above already names every applied genre. A release that lands seconds after the
+  // track opens must not push the fields under it down to repeat them on a second line.
+  it('stays on one line when the suggestions arrive after the track is on screen', () => {
+    overflow.visibleCount = 1
+    const applied = (s: string): boolean => s === 'Cierre' || s === 'Trance'
+    const { rerender } = render(
+      <SuggestionChips suggestions={['Acid']} isOn={applied} onPick={() => {}} />,
+    )
+    rerender(
+      <SuggestionChips
+        suggestions={['Acid', 'Cierre', 'Trance']}
+        isOn={applied}
+        onPick={() => {}}
+      />,
+    )
+    expect(screen.getByTestId('chip-Cierre')).toBeInTheDocument()
+    expect(screen.getByTestId('chip-more')).toHaveTextContent('+2')
+    cleanup()
+    render(
+      <SuggestionChips late suggestions={['Cierre', 'Trance']} isOn={applied} onPick={() => {}} />,
+    )
+    expect(screen.getByTestId('chip-more')).toHaveTextContent('+1')
+  })
+
+  it('keeps the lines it already had when more suggestions arrive', () => {
+    overflow.visibleCount = 1
+    const applied = (s: string): boolean => s === 'Cierre' || s === 'Trance'
+    const { rerender } = render(
+      <SuggestionChips suggestions={['Cierre', 'Trance']} isOn={applied} onPick={() => {}} />,
+    )
+    rerender(
+      <SuggestionChips
+        suggestions={['Cierre', 'Trance', 'Acid']}
+        isOn={applied}
+        onPick={() => {}}
+      />,
+    )
+    expect(screen.getByTestId('chip-Trance')).toBeInTheDocument()
+  })
+
+  // The "+N" that comes with the late ones takes room too: on a full last line it wrapped to a
+  // line of its own and pushed the form down all the same.
+  it('gives the "+N" the place of a chip when it would take one more line', () => {
+    overflow.visibleCount = 1
+    const height = vi
+      .spyOn(HTMLElement.prototype, 'offsetHeight', 'get')
+      .mockImplementation(function (this: HTMLElement) {
+        return Math.ceil(this.querySelectorAll('button').length / 2) * 20
+      })
+    const applied = (s: string): boolean => s !== 'Acid'
+    const four = ['Bases', 'Cierre', 'House', 'Trance']
+    const { rerender } = render(
+      <SuggestionChips suggestions={four} isOn={applied} onPick={() => {}} />,
+    )
+    rerender(<SuggestionChips suggestions={[...four, 'Acid']} isOn={applied} onPick={() => {}} />)
+    expect(screen.getByTestId('chip-House')).toBeInTheDocument()
+    expect(screen.queryByTestId('chip-Trance')).toBeNull()
+    expect(screen.getByTestId('chip-more')).toHaveTextContent('+2')
+    height.mockRestore()
+  })
+
+  // React stops the whole window after fifty renders in a row, and a selection of a few hundred
+  // tracks can hold more genres than that.
+  it('gives up one chip at most, however many the row holds and however tall it stays', () => {
+    overflow.visibleCount = 1
+    let tall = 20
+    const height = vi
+      .spyOn(HTMLElement.prototype, 'offsetHeight', 'get')
+      .mockImplementation(() => tall)
+    const many = Array.from({ length: 65 }, (_, i) => `G${i}`)
+    const applied = (s: string): boolean => s.startsWith('G')
+    const { rerender } = render(
+      <SuggestionChips suggestions={many} isOn={applied} onPick={() => {}} />,
+    )
+    tall = 40
+    rerender(<SuggestionChips suggestions={[...many, 'Acid']} isOn={applied} onPick={() => {}} />)
+    expect(screen.getByTestId('chip-G63')).toBeInTheDocument()
+    expect(screen.getByTestId('chip-more')).toHaveTextContent('+2')
+    height.mockRestore()
+  })
+
+  // A row left open on another track opens by itself, so the genres landing later would still
+  // push the form down. They wait behind "+N" until this track's row is opened by hand.
+  it('keeps late suggestions behind "+N" when the row was left open on another track', () => {
+    overflow.visibleCount = 1
+    window.localStorage.setItem('surco.chips.open.genre', '1')
+    const { rerender } = render(
+      <SuggestionChips
+        foldKey="genre"
+        suggestions={['A', 'B']}
+        isOn={() => false}
+        onPick={() => {}}
+      />,
+    )
+    expect(screen.getByTestId('chip-B')).toBeInTheDocument()
+    rerender(
+      <SuggestionChips
+        foldKey="genre"
+        suggestions={['A', 'B', 'C', 'D']}
+        isOn={() => false}
+        onPick={() => {}}
+      />,
+    )
+    expect(screen.getByTestId('chip-B')).toBeInTheDocument()
+    expect(screen.queryByTestId('chip-C')).toBeNull()
+    fireEvent.click(screen.getByTestId('chip-more'))
+    expect(screen.getByTestId('chip-D')).toBeInTheDocument()
+  })
+
   // Someone with a fixed list of their own genres opens the row to see them all. There was
   // no way to close it again when the form needed the room.
   it('folds the row again from the chip that takes the place of "+N"', () => {

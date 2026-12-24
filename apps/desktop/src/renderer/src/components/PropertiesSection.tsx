@@ -8,6 +8,7 @@ import { PropertiesReadout } from './PropertiesReadout'
 import { PropertiesSkeleton } from './PropertiesSkeleton'
 import { SectionBody } from './SectionBody'
 import { SectionHeader } from './SectionHeader'
+import { SECTION_ROOT } from './SectionStrip'
 
 interface Props {
   item: TrackItem
@@ -38,7 +39,7 @@ export function PropertiesSection({ item, open, onToggle }: Props): React.JSX.El
       ].join(' · ')
     : ''
   return (
-    <div className="mt-6 border-t border-[var(--color-line)] pt-6 compact:mt-3 compact:pt-3">
+    <div className={SECTION_ROOT}>
       <SectionHeader
         sectionId="properties"
         title={tr('editor.propertiesTitle')}

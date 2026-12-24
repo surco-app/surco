@@ -45,18 +45,32 @@ export function useLibraryAvailable(library: PlaylistLibrary): boolean {
   return useProgramsAvailable()[library] ?? false
 }
 
+const treeQuery = (enabled: boolean, library: PlaylistLibrary) => ({
+  queryKey: ['source-tree', library],
+  queryFn: SOURCE_READ[library].tree,
+  enabled,
+  staleTime: Number.POSITIVE_INFINITY,
+})
+
 export function useRekordboxPlaylistTree(
   enabled: boolean,
   library: PlaylistLibrary = 'rekordbox',
 ): SourceNode[] | undefined {
-  const { data } = useQuery({
-    queryKey: ['source-tree', library],
-    queryFn: SOURCE_READ[library].tree,
-    enabled,
-    staleTime: Number.POSITIVE_INFINITY,
-  })
-  return data
+  return useQuery(treeQuery(enabled, library)).data
 }
+
+// The row a program will fill, drawn from the start so its answer never pushes the form down.
+const blankSpec = (
+  library: PlaylistLibrary,
+  disabled: 'reading' | 'unreadable',
+): PlaylistsSpec => ({
+  library,
+  disabled,
+  tree: [],
+  options: [],
+  single: { value: [], onChange: () => {} },
+  bulk: { states: [], onToggle: () => {} },
+})
 
 export function useRekordboxPlaylistOptions(
   enabled: boolean,
@@ -73,15 +87,15 @@ export function useRekordboxMembership(
   paths: string[],
   enabled: boolean,
   library: PlaylistLibrary = 'rekordbox',
-): Membership | undefined {
+): { data: Membership | undefined; isError: boolean } {
   const key = useMemo(() => [...new Set(paths)].sort(), [paths])
-  const { data } = useQuery({
+  const { data, isError } = useQuery({
     queryKey: [SOURCE_PROGRAMS[library].membershipKey, key],
     queryFn: readMembershipOf(library, key),
     enabled: enabled && key.length > 0,
     staleTime: Number.POSITIVE_INFINITY,
   })
-  return data
+  return { data, isError }
 }
 
 export function useOfferPlaylistFields(
@@ -128,7 +142,7 @@ export function usePlaylistsSpec(
 ): PlaylistsSpec | undefined {
   const { item, tracks, onChange, onChangeTracks, copyPathOf } = opts
   const shown = useLibraryAvailable(library) && opts.shown
-  const fullTree = useRekordboxPlaylistTree(shown, library)
+  const { data: fullTree, isError: unreadable } = useQuery(treeQuery(shown, library))
   const allOptions = useRekordboxPlaylistOptions(shown, library)
   const surco = useSmartPlaylistIds(library)
   const tree = useMemo(
@@ -151,7 +165,11 @@ export function usePlaylistsSpec(
   )
   // Without Surco's lists in the base too: a playlist the field never offers would read as
   // one the DJ unticked, and the edit would take the track out of it.
-  const fullMembership = useRekordboxMembership(paths, shown, library)
+  const { data: fullMembership, isError: trackUnreadable } = useRekordboxMembership(
+    paths,
+    shown,
+    library,
+  )
   const membership = useMemo(
     () =>
       fullMembership && surco && surco.size > 0
@@ -171,7 +189,9 @@ export function usePlaylistsSpec(
   })
   const copy = copyPathOf && copyOf(item, library, copyPathOf)
   return useMemo(() => {
-    if (!shown || !tree || !options || !membership) return undefined
+    if (!shown || (unreadable && !tree)) return undefined
+    if (!membership && trackUnreadable) return blankSpec(library, 'unreadable')
+    if (!tree || !options || !membership) return blankSpec(library, 'reading')
     const copyIn = copyPathOf && ((t: TrackItem) => copyOf(t, library, copyPathOf))
     const copies = tracks.map((t) => copyIn?.(t))
     const isBulk = tracks.length > 1
@@ -225,6 +245,8 @@ export function usePlaylistsSpec(
     copyPathOf,
     gated,
     shown,
+    unreadable,
+    trackUnreadable,
     tree,
     options,
     membership,

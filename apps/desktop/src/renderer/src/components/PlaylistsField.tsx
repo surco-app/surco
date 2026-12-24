@@ -91,7 +91,7 @@ function TreePopover({
       role="dialog"
       aria-label={tr('editor.playlists.options', { app })}
       style={{ maxHeight: place?.maxHeight }}
-      className={`${FLOAT_SURFACE} animate-pop-flat absolute right-0 left-0 z-20 flex flex-col overflow-hidden ${
+      className={`${FLOAT_SURFACE} animate-pop-flat absolute right-0 left-0 z-30 flex flex-col overflow-hidden ${
         place?.side === 'up' ? 'bottom-full mb-1 origin-bottom' : 'top-full mt-1 origin-top'
       }`}
     >
@@ -144,6 +144,7 @@ function TreeField({
   }, [open])
 
   const parts = whereParts(tree, tokens)
+  const unknown = disabled === 'reading' || disabled === 'unreadable'
   const app = tr(`sources.${library}`)
   const Icon = LIBRARY_ICON[library]
   return (
@@ -180,7 +181,8 @@ function TreeField({
             aria-expanded={open}
             aria-haspopup="dialog"
             aria-describedby={tokens.length > 0 ? `${countId} ${whereId}` : countId}
-            disabled={disabled === 'checking'}
+            disabled={disabled !== undefined}
+            aria-busy={disabled === 'reading' || undefined}
             onClick={() => setOpen((v) => !v)}
             className={`flex h-[34px] compact:h-[26px] w-full items-center gap-2 rounded-md border px-2 text-left text-sm outline-none transition-colors focus-visible:border-[var(--color-accent)] disabled:cursor-not-allowed disabled:opacity-40 ${
               open
@@ -223,7 +225,7 @@ function TreeField({
               </>
             ) : (
               <span id={countId} className="min-w-0 flex-1 truncate text-fg-faint">
-                {tr('editor.playlists.placeholder')}
+                {!unknown && tr('editor.playlists.placeholder')}
               </span>
             )}
             <ChevronDown size={12} className="shrink-0 text-fg-faint" aria-hidden="true" />

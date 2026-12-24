@@ -139,14 +139,27 @@ describe('useSmartTree', () => {
     act(() => hook.result.current.smart?.onDelete('p9'))
     act(() => hook.result.current.smart?.onEdit('p9'))
     act(() => hook.result.current.modal?.onPreview(RULES))
-    act(() => hook.result.current.modal?.onSave({ name: 'Bases', ...RULES }))
+    act(() => void hook.result.current.modal?.onSave({ name: 'Bases', ...RULES })?.catch(() => {}))
     await waitFor(() => expect(logError).toHaveBeenCalledTimes(5))
+  })
+
+  it('tells the dialog of a save main refused, so it can stay open', async () => {
+    const { api, hook } = setUp()
+    api.logError = vi.fn()
+    api.smartLists.save = vi.fn(async () => {
+      throw new Error('refused')
+    })
+    await waitFor(() => expect(hook.result.current.smart?.idsHere.has('p9')).toBe(true))
+    act(() => hook.result.current.smart?.onEdit('p9'))
+    await expect(hook.result.current.modal?.onSave({ name: 'Bases', ...RULES })).rejects.toThrow(
+      'refused',
+    )
   })
 
   it('creates a list in the folder it was asked from', () => {
     const { api, hook } = setUp()
     act(() => hook.result.current.smart?.onCreate('f2'))
-    act(() => hook.result.current.modal?.onSave({ name: 'Nueva', ...RULES }))
+    act(() => void hook.result.current.modal?.onSave({ name: 'Nueva', ...RULES }))
     expect(api.smartLists.save).toHaveBeenCalledWith({
       name: 'Nueva',
       ...RULES,
@@ -205,5 +218,52 @@ describe('useSmartTree', () => {
     changed()
     expect(client.getQueryState(['source-tree', 'traktor'])?.isInvalidated).toBe(true)
     expect(client.getQueryState(['smart-lists'])?.isInvalidated).toBe(true)
+  })
+
+  // A sync that took a track out of a list's playlist left it on screen in the open playlist
+  // until the DJ opened another and came back.
+  it('reads the playlist of a list again when main changes it, and no playlist of the DJ', async () => {
+    const { client, hook, changed } = setUp()
+    await waitFor(() => expect(hook.result.current.smart?.idsHere.has('p9')).toBe(true))
+    client.setQueryData(['source-playlist', 'rekordbox', 'p9'], [])
+    client.setQueryData(['source-playlist', 'rekordbox', 'p1'], [])
+    client.setQueryData(['source-playlist', 'traktor', 'p9'], [])
+    changed()
+    await waitFor(() =>
+      expect(client.getQueryState(['source-playlist', 'rekordbox', 'p9'])?.isInvalidated).toBe(
+        true,
+      ),
+    )
+    expect(client.getQueryState(['source-playlist', 'rekordbox', 'p1'])?.isInvalidated).toBe(false)
+    expect(client.getQueryState(['source-playlist', 'traktor', 'p9'])?.isInvalidated).toBe(false)
+  })
+
+  // With a program's sync off what a list left there is the DJ's playlist: read again while
+  // the DJ reorders it, its rows went back a step though the sync wrote somewhere else.
+  it('does not read again the playlist a list left in a program that is not synced', async () => {
+    const { api, client, changed } = setUp({ syncRekordbox: false })
+    await waitFor(() => expect(client.getQueryData(['smart-lists'])).toEqual([BASES]))
+    client.setQueryData(['source-playlist', 'rekordbox', 'p9'], [])
+    changed()
+    await waitFor(() => expect(api.smartLists.list).toHaveBeenCalledTimes(2))
+    await act(async () => {})
+    expect(client.getQueryState(['source-playlist', 'rekordbox', 'p9'])?.isInvalidated).toBe(false)
+  })
+
+  // The DJ saves a list named like the playlist that is open: the sync takes that playlist for
+  // the list and fills it, and the lists read before the sync know of no link to it.
+  it('reads again the playlist a list took in the sync that is being told', async () => {
+    const { api, client, changed } = setUp()
+    await waitFor(() => expect(client.getQueryData(['smart-lists'])).toEqual([BASES]))
+    client.setQueryData(['source-playlist', 'rekordbox', 'p4'], [])
+    vi.mocked(api.smartLists.list).mockResolvedValue([
+      { ...BASES, links: { rekordbox: { playlistId: 'p4' } } },
+    ])
+    changed()
+    await waitFor(() =>
+      expect(client.getQueryState(['source-playlist', 'rekordbox', 'p4'])?.isInvalidated).toBe(
+        true,
+      ),
+    )
   })
 })

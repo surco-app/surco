@@ -167,6 +167,14 @@ describe('buildFieldSpecs (single mode)', () => {
     expect(specs.find((s) => s.key === 'artist')?.invalid).toBe(true)
   })
 
+  // Only a release brings suggestions after the track is on screen; the grouping's own are the
+  // user's list, there from the start or never.
+  it('keeps a line for the genres still to come, and none for a field that will bring no more', () => {
+    const specs = buildFieldSpecs(params({ genreChips: [] }))
+    expect(specs.find((s) => s.key === 'genre')?.reserveSuggestions).toBe(true)
+    expect(specs.find((s) => s.key === 'grouping')?.reserveSuggestions).toBe(false)
+  })
+
   it('offers genre and grouping chips, and the detected bpm/key as suggestions', () => {
     const detectedBpm = { bpm: 127.6 } as BpmResult
     const detectedKey = { camelot: '8A', name: 'A minor' } as KeyResult

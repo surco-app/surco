@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 import type { ForeignTag } from '../../../shared/types'
 import { SectionBody } from './SectionBody'
 import { SectionHeader } from './SectionHeader'
+import { SECTION_ROOT } from './SectionStrip'
 import { Tooltip } from './Tooltip'
 
 interface ForeignTagsInspectorProps {
@@ -31,10 +32,7 @@ export function ForeignTagsInspector({
   if (foreignTags.length === 0) return null
 
   return (
-    <div
-      data-testid="foreign-tags-toggle"
-      className="mt-6 border-t border-[var(--color-line)] pt-6 compact:mt-3 compact:pt-3"
-    >
+    <div data-testid="foreign-tags-toggle" className={SECTION_ROOT}>
       <SectionHeader
         sectionId="otherTags"
         title={tr('editor.otherTagsTitle')}

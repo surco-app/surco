@@ -20,6 +20,7 @@ import { DeclickControls, MODES, NOISE_MODES, NoiseControls } from './DeclickCon
 import { SectionBody } from './SectionBody'
 import { SectionHeader } from './SectionHeader'
 import { SectionPill } from './SectionPill'
+import { SECTION_ROOT } from './SectionStrip'
 import { Tooltip } from './Tooltip'
 import { returnFocusTo } from './useFocusTrap'
 import { Strip, useWaveColors, ZOOM_MAX, zoomLabel } from './WaveformCompare'
@@ -407,10 +408,7 @@ export function DeclickSection({
   ].join(' ')
 
   return (
-    <div
-      data-testid="editor-declick"
-      className="mt-6 border-t border-[var(--color-line)] pt-6 compact:mt-3 compact:pt-3"
-    >
+    <div data-testid="editor-declick" className={SECTION_ROOT}>
       <SectionHeader
         title={tr('declick.title')}
         open={open}

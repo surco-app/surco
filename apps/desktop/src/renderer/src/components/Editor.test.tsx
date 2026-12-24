@@ -632,10 +632,12 @@ describe('Editor cues section', () => {
     )
   })
 
-  // The cue editor can vanish while it is maximized (the track loses its rekordbox cues): with
-  // no overlay drawn the column must stay usable, and Escape must still clear the maximized
-  // state and leave the focus on the editor rather than on nothing.
-  it('leaves the editor usable when the maximized cue editor goes away under it', async () => {
+  const scrollTo = (top: number): void => {
+    const scroller = screen.getByTestId('editor-scroll')
+    scroller.scrollTop = top
+    fireEvent.scroll(scroller)
+  }
+  const loseMaximizedCues = async (): Promise<void> => {
     honourInert()
     Object.assign((window as unknown as { api: { cues: object } }).api.cues, {
       trackCues: vi.fn<Api['cues']['trackCues']>().mockResolvedValue({
@@ -655,17 +657,46 @@ describe('Editor cues section', () => {
       rekordboxCue: { contentId: '103', path: '/music/a.wav', label: 'a' },
     })
     await waitFor(() => expect(screen.getByTestId('cue-wave')).toBeInTheDocument())
+    scrollTo(900)
     fireEvent.click(within(screen.getByTestId('cues-section')).getByTestId('section-maximize'))
     await screen.findByTestId('section-maximized-overlay')
+    scrollTo(300)
     rerenderCue(undefined)
     expect(screen.queryByTestId('section-maximized-overlay')).toBeNull()
+  }
+
+  // The cue editor can vanish while it is maximized (the track loses its rekordbox cues): with
+  // no overlay drawn the column must stay usable, and Escape must still clear the maximized
+  // state and leave the focus on the editor rather than on nothing.
+  it('leaves the editor usable when the maximized cue editor goes away under it', async () => {
+    await loseMaximizedCues()
     const column = screen.getByTestId('editor-scroll').closest('[data-shortcut-scope="editor"]')
     expect(column).not.toHaveAttribute('inert')
+    scrollTo(500)
+    // The first header is up above what the DJ reads: taking the focus must not bring it down.
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: Element,
+    ) {
+      return (this as HTMLElement).dataset.testid === 'editor-scroll'
+        ? new DOMRect(0, 100, 400, 600)
+        : new DOMRect(0, -400, 400, 40)
+    })
+    onTestFinished(() => {
+      vi.restoreAllMocks()
+    })
     expect(() => fireEvent.keyDown(window, { key: 'Escape' })).not.toThrow()
+    expect(screen.getByTestId('editor-scroll').scrollTop).toBe(500)
     expect(document.querySelector('[data-maximize-for="cues"]')).toBeNull()
-    expect(document.activeElement).toBe(
-      document.querySelector('[data-section-header="properties"]'),
-    )
+    expect(document.activeElement).toBe(document.querySelector('[data-section-header="form"]'))
+  })
+
+  it('comes back from a section to where it was maximized, not to where the lost cue editor was', async () => {
+    await loseMaximizedCues()
+    scrollTo(500)
+    fireEvent.click(within(screen.getByTestId('editor-trim')).getByTestId('section-maximize'))
+    scrollTo(200)
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(screen.getByTestId('editor-scroll').scrollTop).toBe(500)
   })
 
   it('heads the full cue editor with the rekordbox artwork when the file carries none, as the list row does', async () => {
@@ -1554,7 +1585,7 @@ describe('Editor BPM field', () => {
 })
 
 describe('Editor rekordbox Playlists field', () => {
-  it('stays absent while the membership loads, so a token picked then cannot shrink the track playlists to itself', async () => {
+  it('keeps its row but takes no pick while the membership loads, so a token picked then cannot shrink the track playlists to itself', async () => {
     rekordboxApiWith(vi.fn<ProgramReads['membership']>(() => new Promise(() => {})))
     renderEditor({ id: 'a' }, 'wav', { visibleFields: ['rekordboxPlaylists'] })
     await waitFor(() => expect(window.api.dj.tree).toHaveBeenCalledWith('rekordbox'))
@@ -1562,7 +1593,10 @@ describe('Editor rekordbox Playlists field', () => {
       expect(window.api.dj.membership).toHaveBeenCalledWith('rekordbox', expect.anything()),
     )
     await act(async () => {})
-    expect(screen.queryByTestId('playlists-field')).toBeNull()
+    const row = screen.getByTestId('playlists-summary')
+    expect(row).toBeDisabled()
+    fireEvent.click(row)
+    expect(screen.queryByTestId('playlists-popover')).toBeNull()
   })
 
   it('appears with the playlists the track already holds once options and membership resolve', async () => {
@@ -1571,7 +1605,7 @@ describe('Editor rekordbox Playlists field', () => {
     )
     renderEditor({ id: 'a' }, 'wav', { visibleFields: ['rekordboxPlaylists'] })
     expect(await screen.findByTestId('playlists-field')).toBeInTheDocument()
-    expect(screen.getByTestId('playlists-where')).toHaveTextContent('Makina')
+    expect(await screen.findByTestId('playlists-where')).toHaveTextContent('Makina')
   })
 
   it('writes the picked playlist to the track as its chosen set', async () => {
@@ -1579,7 +1613,8 @@ describe('Editor rekordbox Playlists field', () => {
     const { onChange } = renderEditor({ id: 'a' }, 'wav', {
       visibleFields: ['rekordboxPlaylists'],
     })
-    fireEvent.click(await screen.findByTestId('playlists-summary'))
+    await waitFor(() => expect(screen.getByTestId('playlists-summary')).toBeEnabled())
+    fireEvent.click(screen.getByTestId('playlists-summary'))
     fireEvent.click(screen.getByTestId('playlists-check-3000'))
     expect(onChange).toHaveBeenCalledWith({
       playlists: { rekordbox: { targets: [{ id: '3000', name: 'Makina' }], base: [] } },
@@ -2969,7 +3004,8 @@ describe('Editor multi-select', () => {
       vi.fn<ProgramReads['membership']>().mockResolvedValue({ '/music/a.wav': ['3000'] }),
     )
     const { onChangeTracksPlaylists } = renderMulti({ visibleFields: ['rekordboxPlaylists'] })
-    fireEvent.click(await screen.findByTestId('playlists-summary'))
+    await waitFor(() => expect(screen.getByTestId('playlists-summary')).toBeEnabled())
+    fireEvent.click(screen.getByTestId('playlists-summary'))
     fireEvent.click(screen.getByTestId('playlists-check-3000'))
     expect(onChangeTracksPlaylists).toHaveBeenCalledWith([
       {
@@ -3171,6 +3207,25 @@ describe('Editor multi-select', () => {
     renderMulti()
     expect(screen.queryByTestId('cues-single-only')).toBeNull()
     expect(screen.queryByTestId('cues-section')).toBeNull()
+  })
+
+  it('heads every section of a selection with a strip, the ones with nothing to fold too', () => {
+    renderMulti({
+      loudness: true,
+      rekordboxCue: { contentId: '103', path: '/music/a.wav', label: 'a' },
+      onCueAutoMarkAll: vi.fn(),
+      onCuePhrasesAll: async () => ({ done: 0, skipped: 0, comments: [] }),
+      cueTargets: [{ contentId: '103', path: '/music/a.wav', label: 'a' }],
+    })
+    for (const id of [
+      'metadata-block',
+      'properties-single-only',
+      'quality-single-only',
+      'cues-multi',
+      'trim-multi',
+      'output-multi',
+    ])
+      expect(within(screen.getByTestId(id)).getByTestId('section-strip')).toBeInTheDocument()
   })
 
   // A header off for lack of a single track stays focusable so its reason can be reached,
@@ -6922,6 +6977,32 @@ describe('Editor Apple Music library section', () => {
     tagFormats: [],
   }
 
+  // The library section sits above Metadata, so a jump that did not know the focus was in
+  // Metadata went back up to it from the title or the album.
+  it('jumps on from a metadata field, not back up to the library section', () => {
+    setApi('darwin')
+    renderEditor({ id: 'a', meta: { title: 'Strobe', artist: 'deadmau5' } }, 'wav', {
+      libraryIndex: owned,
+      visibleFields: ['album'],
+    })
+    const landed = (): string | undefined =>
+      (document.activeElement as HTMLElement).dataset.sectionHeader
+    screen.getByTestId('field-album').focus()
+    act(() => {
+      runKeyClaim('section-next')
+    })
+    expect(landed()).toBe('properties')
+    screen.getByTestId('field-album').focus()
+    act(() => {
+      runKeyClaim('section-prev')
+    })
+    expect(landed()).toBe('library')
+    act(() => {
+      runKeyClaim('section-next')
+    })
+    expect(landed()).toBe('form')
+  })
+
   // The library section exists so a DJ doesn't re-import a song they already own; on macOS it
   // checks the live title/artist against the same library snapshot the list and filter
   // read, so the section can never disagree with the row's in-library state.
@@ -7398,19 +7479,6 @@ describe('Editor Apple Music library section', () => {
     expect(section.compareDocumentPosition(metadata) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(
       Node.DOCUMENT_POSITION_FOLLOWING,
     )
-  })
-
-  it('separates the metadata form from the library section only when that section shows', () => {
-    setApi('darwin')
-    renderEditor({ id: 'a', meta: { title: 'Strobe', artist: 'deadmau5' } }, 'wav', {
-      libraryIndex: owned,
-    })
-    expect(screen.getByTestId('metadata-block')).toHaveAttribute('data-separated', 'true')
-    cleanup()
-    renderEditor({ id: 'a', meta: { title: 'Unknown', artist: 'Nobody' } }, 'wav', {
-      libraryIndex: null,
-    })
-    expect(screen.getByTestId('metadata-block')).toHaveAttribute('data-separated', 'false')
   })
 
   it('leaves the library section out when it is hidden in the layout', () => {
@@ -10868,6 +10936,22 @@ describe('Editor maximized section motion', () => {
     expect(document.activeElement).toBe(document.querySelector('[data-maximize-for="trim"]'))
   })
 
+  it('keeps the place the DJ maximized from when they change their mind mid-way', () => {
+    renderEditor({ id: 'a' })
+    const scroller = screen.getByTestId('editor-scroll')
+    scroller.scrollTop = 900
+    fireEvent.scroll(scroller)
+    const overlay = maximizeTrim()
+    scroller.scrollTop = 300
+    fireEvent.scroll(scroller)
+    fireEvent.click(within(overlay).getByTestId('section-maximize'))
+    fireEvent.click(within(overlay).getByTestId('section-maximize'))
+    fireEvent.click(within(overlay).getByTestId('section-maximize'))
+    act(() => animations.at(-1)?.anim.onfinish?.())
+    expect(screen.queryByTestId('section-maximized-overlay')).toBeNull()
+    expect(scroller.scrollTop).toBe(900)
+  })
+
   it('turns back from wherever it is when the DJ changes their mind mid-way', () => {
     renderEditor({ id: 'a' })
     const overlay = maximizeTrim()
@@ -10982,6 +11066,106 @@ describe('Editor section groups', () => {
     expect(audio[1].compareDocumentPosition(trim) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     spy.mockRestore()
     expect(errors.flat().join(' ')).not.toContain('same key')
+  })
+
+  // The line between sections was the one between rows, so it parted nothing. The strip does it.
+  it('heads every section with a strip and draws no line between them', () => {
+    renderEditor({ id: 'a' }, 'wav', { showLoudness: true })
+    const scroller = screen.getByTestId('editor-scroll')
+    const headers = scroller.querySelectorAll('[data-section-header]')
+    expect(headers.length).toBeGreaterThan(4)
+    for (const header of headers) {
+      const strip = header.closest('[data-testid="section-strip"]')
+      expect(strip).not.toBeNull()
+      expect(strip?.parentElement).not.toHaveClass('border-t')
+    }
+    expect(within(screen.getByTestId('metadata-block')).getByTestId('section-strip')).toBeVisible()
+    expect(screen.queryByTestId('group-rule')).toBeNull()
+  })
+
+  it('keeps the room of the strip over the section the focus moves to', () => {
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      if (this.dataset.testid !== 'section-strip') return 0
+      return this.querySelector('[data-section-header="quality"]') ? 68 : 40
+    })
+    onTestFinished(() => {
+      vi.restoreAllMocks()
+    })
+    renderEditor({ id: 'a' }, 'wav', { showLoudness: true, visibleFields: ['album'] })
+    const scroller = screen.getByTestId('editor-scroll')
+    expect(scroller.style.scrollPaddingTop).toBe('68px')
+    act(() => screen.getByTestId('field-album').focus())
+    expect(scroller.style.scrollPaddingTop).toBe('40px')
+    act(() => screen.getByTestId('field-album').blur())
+    expect(scroller.style.scrollPaddingTop).toBe('68px')
+  })
+
+  it('heads the notice that takes the place of the file name with a strip too', () => {
+    renderEditor({ id: 'a', inputPath: '/music/a.wav' }, 'mp3', { overwriteOriginal: true })
+    const notice = within(screen.getByTestId('overwrite-notice'))
+    expect(notice.getByTestId('section-strip')).toBeInTheDocument()
+  })
+
+  it('shows one header and no strip in a maximized section, which has no other to be told from', () => {
+    renderEditor({ id: 'a' })
+    fireEvent.click(within(screen.getByTestId('editor-trim')).getByTestId('section-maximize'))
+    const overlay = within(screen.getByTestId('section-maximized-overlay'))
+    expect(overlay.getAllByTestId('section-title')).toHaveLength(1)
+    expect(overlay.queryByTestId('section-strip')).toBeNull()
+  })
+
+  describe('back from a maximized section', () => {
+    const place = (strip: DOMRect, section: DOMRect): void => {
+      vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
+        this: Element,
+      ) {
+        const { testid } = (this as HTMLElement).dataset
+        if (testid === 'editor-scroll') return new DOMRect(0, 100, 400, 600)
+        if (testid === 'section-strip') return strip
+        if (testid === 'editor-trim') return section
+        return new DOMRect(0, 0, 0, 0)
+      })
+      onTestFinished(() => {
+        vi.restoreAllMocks()
+      })
+    }
+    // The column is a section shorter while one is maximized, and the browser moves its scroll.
+    const maximizeAndBack = (from: number): HTMLElement => {
+      renderEditor({ id: 'a' })
+      const scroller = screen.getByTestId('editor-scroll')
+      scroller.scrollTop = from
+      fireEvent.scroll(scroller)
+      fireEvent.click(within(screen.getByTestId('editor-trim')).getByTestId('section-maximize'))
+      scroller.scrollTop = 300
+      fireEvent.scroll(scroller)
+      fireEvent.keyDown(window, { key: 'Escape' })
+      expect(document.activeElement).toBe(document.querySelector('[data-maximize-for="trim"]'))
+      return scroller
+    }
+
+    it('leaves the editor where the DJ was reading, halfway down the section', () => {
+      place(new DOMRect(0, 100, 400, 40), new DOMRect(0, -100, 400, 700))
+      expect(maximizeAndBack(900).scrollTop).toBe(900)
+    })
+
+    it('leaves alone a scroll the DJ makes before the place is set again on the next frame', () => {
+      const frames: FrameRequestCallback[] = []
+      place(new DOMRect(0, 100, 400, 40), new DOMRect(0, -100, 400, 700))
+      vi.spyOn(window, 'requestAnimationFrame').mockImplementation((run) => frames.push(run))
+      const scroller = maximizeAndBack(900)
+      scroller.scrollTop = 950
+      act(() => {
+        for (const run of frames) run(0)
+      })
+      expect(scroller.scrollTop).toBe(950)
+    })
+
+    it('goes to the section when its button would hold the focus out of view', () => {
+      place(new DOMRect(0, 1200, 400, 40), new DOMRect(0, 1200, 400, 700))
+      expect(maximizeAndBack(900).scrollTop).toBe(900 + 1100)
+    })
   })
 
   it('opens the audio phase right before the first audio section', () => {
@@ -11695,6 +11879,13 @@ describe('Editor on a track opened from a selection', () => {
     expect(button).toHaveTextContent('12')
     fireEvent.click(button)
     expect(back).toHaveBeenCalledTimes(1)
+  })
+
+  // Inside the scroller it stood at the same top as the title strips and covered them.
+  it('stands over the scroller, clear of the title strips that stick to its top', () => {
+    renderEditor({ id: 'a' }, 'wav', { backToSelection: { count: 12, back: vi.fn() } })
+    const button = screen.getByTestId('editor-back-to-selection')
+    expect(screen.getByTestId('editor-scroll')).not.toContainElement(button)
   })
 
   it('offers no way back on a track selected by itself', () => {

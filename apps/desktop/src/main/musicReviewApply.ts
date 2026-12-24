@@ -19,6 +19,11 @@ export interface ApplyDeps {
   locate: (persistentId: string) => Promise<string>
   exists: (path: string) => Promise<boolean>
   prepare: (file: string) => Promise<PreparedRewrite>
+  // The files a run changed, told once it ends: the smart lists read their tags again.
+  tagsWritten?: (paths: string[]) => void
+  // The files of the fixes Music did not answer for, told before tagsWritten: it may write
+  // them after this batch has ended.
+  tagsUnanswered?: (paths: string[]) => void
 }
 
 export interface ApplyHooks {
@@ -87,7 +92,15 @@ async function applyTrack(
       return { persistentId, fixes, music, file: 'skipped', written: [] }
     }
     const kept = await prepared?.keep()
-    return { persistentId, fixes, music, file: 'skipped', written: [], backupId: kept?.id }
+    return {
+      persistentId,
+      path: path || undefined,
+      fixes,
+      music,
+      file: 'skipped',
+      written: [],
+      backupId: kept?.id,
+    }
   }
   if (!prepared)
     return { persistentId, fixes, music, file: 'missing', path: path || undefined, written: [] }
@@ -143,5 +156,15 @@ export async function applyMusicFixes(
     )
     report(outcomes.length)
   }
+  // Music rewrites the entry's file itself the moment it takes a value, and may have taken
+  // one it did not answer for.
+  const written = outcomes.flatMap((o) =>
+    o.path && (o.written.length > 0 || o.music.includes('set') || o.music.includes('failed'))
+      ? [o.path]
+      : [],
+  )
+  const unanswered = outcomes.flatMap((o) => (o.path && o.music.includes('failed') ? [o.path] : []))
+  if (unanswered.length > 0) deps.tagsUnanswered?.(unanswered)
+  if (written.length > 0) deps.tagsWritten?.(written)
   return outcomes
 }

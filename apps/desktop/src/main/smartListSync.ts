@@ -43,6 +43,9 @@ export interface SmartSync {
   // collection checked against the disk, as at launch; without it, only the tracks the index has
   // not seen yet. programs: the only programs read and written.
   run(only?: string[], paths?: string[] | 'all', programs?: DjProgram[]): Promise<void>
+  // Files whose write may land after the pass that reads them next: the pass after that one
+  // reads them once more.
+  readAgain(paths: string[]): void
   followEdit(program: DjProgram, edit: RekordboxPlaylistEdit, result: RekordboxEditResult): void
   remove(list: SmartList): Promise<void>
   previewCounts(rules: SmartListRules): Promise<SmartListCounts>
@@ -694,24 +697,73 @@ export function createSmartSync(deps: SmartSyncDeps): SmartSync {
     return done
   }
 
+  // What the passes that ran with no list were asked to read. The index may hold those files
+  // all the same, read for the counts of the rules dialog or for lists since removed, and the
+  // first list would match on the tags from before.
+  // The check of every track stays owed to each program until a pass has read it: one that is
+  // closed, or whose drive is unplugged, when the check runs is checked once it answers.
+  const owed = { every: new Set<DjProgram>(), paths: new Set<string>() }
+
+  // Read by a pass and owed to the next: see readAgain. Kept apart from what is owed above,
+  // which the rules dialog reads for its counts: read then, before the late write landed, the
+  // file would not be read again.
+  const again = new Set<string>()
+  const readNext = new Set<string>()
+
+  // The pass after one that left the check owed pays it, to the programs that are owed it and
+  // to no other: joined to a pass already waiting, a check asked as one of every track became
+  // one of every program's, minutes of a NAS each time while one program could not be read.
+  let payOwed = false
+
   const pass = async (
     only: Set<string> | null,
-    sweep: Sweep,
+    asked: Sweep,
     among: Set<DjProgram> | null,
   ): Promise<void> => {
+    const paying = payOwed
+    payOwed = false
     const programs = editable().filter((program) => !among || among.has(program))
     // With nothing to write and nothing to delete, a pass would only read the collections.
-    if (store.all().length === 0 && programs.every((p) => store.buried(p).length === 0)) return
+    if (store.all().length === 0 && programs.every((p) => store.buried(p).length === 0)) {
+      if (asked.every) for (const program of programs) owed.every.add(program)
+      for (const path of asked.paths) owed.paths.add(path)
+      return
+    }
+    // A pass of some programs only would leave the others unread.
+    const sweep = among
+      ? asked
+      : { ...asked, paths: new Set([...asked.paths, ...owed.paths, ...readNext]) }
+    if (!among) {
+      owed.paths.clear()
+      readNext.clear()
+    }
+    for (const path of again) {
+      if (!sweep.paths.has(path)) continue
+      again.delete(path)
+      readNext.add(path)
+    }
+    if (sweep.every) for (const program of programs) owed.every.add(program)
     if (!sweep.every && sweep.paths.size > 0) await index.refresh([...sweep.paths])
     const views = new Map<DjProgram, ProgramView>()
     for (const program of programs) {
       try {
-        const view = await viewOf(program, sweep)
-        if (view) views.set(program, view)
+        const every = sweep.every || (paying && owed.every.has(program))
+        const view = await viewOf(program, every ? { ...sweep, every } : sweep)
+        if (!view) continue
+        views.set(program, view)
+        if (every) owed.every.delete(program)
       } catch (error) {
         console.warn(`smart lists: ${program} unreadable`, error)
       }
     }
+    // The check of every track owed is minutes on a NAS, and the list just saved would show
+    // nowhere in the tree until it ended: this pass makes it, and a pass after it checks them.
+    // Only to the programs read just now: one that cannot be read stays owed, with no pass of
+    // its own behind every pass until it can.
+    const late =
+      paying || among || asked.every
+        ? []
+        : [...views.keys()].filter((program) => owed.every.has(program))
     const state = { wrote: false }
     await exclusive(async () => {
       for (const [program, view] of views) {
@@ -728,6 +780,12 @@ export function createSmartSync(deps: SmartSyncDeps): SmartSync {
       }
     })
     if (state.wrote) deps.changed()
+    if (late.length > 0) {
+      payOwed = true
+      run(undefined, [], late).catch((error) =>
+        console.warn('smart lists: late check failed', error),
+      )
+    }
   }
 
   let tail: Promise<void> | null = null
@@ -832,6 +890,10 @@ export function createSmartSync(deps: SmartSyncDeps): SmartSync {
   return {
     run,
 
+    readAgain(paths) {
+      for (const path of paths) again.add(path)
+    },
+
     // A rename or a move written now, of a list's playlist or of a folder above one, is followed
     // by a pass at once; a queued one once it is written, the list then found under the parent
     // it was moved to, or by its name.
@@ -844,12 +906,19 @@ export function createSmartSync(deps: SmartSyncDeps): SmartSync {
         return link && 'playlistId' in link && link.playlistId === edit.playlistId
       })
       const link = list?.links[program]
-      if (list && link && 'playlistId' in link && edit.kind === 'moveNode')
-        store.setLink(list.id, program, {
-          playlistId: edit.playlistId,
-          parentId: edit.parentId,
-          ...(link.refusedName !== undefined && { refusedName: link.refusedName }),
-        })
+      if (list && link && 'playlistId' in link && edit.kind === 'moveNode') {
+        // The program has written the move by now: a store that cannot be written must not
+        // turn it into a failed one. The pass below finds the playlist where it went.
+        try {
+          store.setLink(list.id, program, {
+            playlistId: edit.playlistId,
+            parentId: edit.parentId,
+            ...(link.refusedName !== undefined && { refusedName: link.refusedName }),
+          })
+        } catch (error) {
+          console.warn(`smart list ${list.id}: ${program} move not kept`, error)
+        }
+      }
       const linkedHere = store.all().some((l) => {
         const link = l.links[program]
         return link !== undefined && 'playlistId' in link
@@ -934,6 +1003,15 @@ export function createSmartSync(deps: SmartSyncDeps): SmartSync {
     async previewCounts(rules) {
       const counts: SmartListCounts = {}
       const separators = deps.separators()
+      // Written while there was no list, and so not read by any pass: forgotten once the saved
+      // index is in, they are read with the tracks not seen yet, the count pending meanwhile.
+      if (owed.paths.size > 0) {
+        const paths = [...owed.paths]
+        owed.paths.clear()
+        await index.unseen([])
+        index.forget(paths)
+        for (const path of paths) tried.delete(nfc(path))
+      }
       for (const program of editable()) {
         try {
           const collection = lastCollections.get(program) ?? (await collectionOf(program))?.paths

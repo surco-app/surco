@@ -123,6 +123,39 @@ describe('applyListFixes', () => {
     expect(out[1].error).toBe('locked')
   })
 
+  // A grouping or a year the review fills is no field the DJ libraries follow, so nothing else
+  // tells the smart lists: their rules kept matching the tags from before until the next launch.
+  it('tells which files it changed once the run ends, so the smart lists read them again', async () => {
+    const tagsWritten = vi.fn()
+    const d = deps({
+      exists: vi.fn(async (p: string) => p !== '/m/gone.aiff'),
+      rewrite: vi.fn(async (p: string) => ({
+        outcomes: [p === '/m/same.aiff' ? ('unchanged' as const) : ('written' as const)],
+      })),
+      tagsWritten,
+    })
+    await applyListFixes(
+      {
+        fixes: [
+          fix('/m/a.aiff', 'grouping'),
+          fix('/m/gone.aiff'),
+          fix('/m/same.aiff'),
+          fix('/m/b.aiff', 'year'),
+        ],
+        music: {},
+      },
+      d,
+    )
+    expect(tagsWritten.mock.calls).toEqual([[['/m/a.aiff', '/m/b.aiff']]])
+  })
+
+  it('tells of no file when the run changed none', async () => {
+    const tagsWritten = vi.fn()
+    const d = deps({ exists: vi.fn().mockResolvedValue(false), tagsWritten })
+    await applyListFixes({ fixes: [fix('/m/gone.aiff')], music: {} }, d)
+    expect(tagsWritten).not.toHaveBeenCalled()
+  })
+
   // A compromised renderer could otherwise rewrite any file the OS user can touch.
   it('refuses a path the app never handed to the renderer', async () => {
     const d = deps({ allowed: (p) => p !== '/etc/hosts' })

@@ -387,6 +387,46 @@ describe('createSmartSync', () => {
     }
   })
 
+  // A fix Music did not answer for may land after the pass that followed it, which then saw
+  // the file as it was: the pass after reads it once more, and no pass after that one.
+  it('reads once more, in the pass after, a file whose write may land late', async () => {
+    const { deps } = await setup()
+    const refreshed: string[][] = []
+    const sync = createSmartSync({
+      ...deps,
+      index: { ...fakeIndex(), refresh: async (paths) => void refreshed.push(paths) },
+    })
+    sync.readAgain(['/m/house.mp3'])
+    await sync.run(undefined, ['/m/house.mp3'])
+    expect(refreshed).toEqual([['/m/house.mp3']])
+    await sync.run(undefined, [])
+    expect(refreshed).toEqual([['/m/house.mp3'], ['/m/house.mp3']])
+    await sync.run(undefined, [])
+    expect(refreshed).toHaveLength(2)
+  })
+
+  // The rules dialog opened right after the fix read the file for its counts, before Music
+  // had written: that spent the read owed, and the tags stayed as they were until a launch.
+  it('still reads the file once more in the pass after when the rules dialog counted meanwhile', async () => {
+    const { deps } = await setup()
+    const refreshed: string[][] = []
+    const sync = createSmartSync({
+      ...deps,
+      index: { ...fakeIndex(), refresh: async (paths) => void refreshed.push(paths) },
+    })
+    sync.readAgain(['/m/house.mp3'])
+    await sync.run(undefined, ['/m/house.mp3'])
+    await sync.previewCounts({
+      match: 'all',
+      rules: [{ field: 'genre', op: 'has', value: 'House' }],
+    })
+    refreshed.length = 0
+    await sync.run(undefined, [])
+    expect(refreshed).toEqual([['/m/house.mp3']])
+    await sync.run(undefined, [])
+    expect(refreshed).toHaveLength(1)
+  })
+
   it('reads again only the files whose tags were saved, not every track of every collection', async () => {
     const { deps } = await setup()
     const refreshed: string[][] = []
@@ -433,6 +473,237 @@ describe('createSmartSync', () => {
     expect(fakes.rekordbox.collectionCalls).toBe(0)
     expect(fakes.traktor.collectionCalls).toBe(0)
     expect(refreshed).toEqual([])
+  })
+
+  // A pass with no list reads nothing, yet the index may hold those files already: the rules
+  // dialog reads the collection for its counts, and the index outlives the lists it was read for.
+  it('reads, for the first list, the files whose tags were written while there was none', async () => {
+    const { fakes, store, deps } = await setup(['rekordbox'])
+    store.remove('house')
+    const onDisk = { ...TAGS }
+    const stamps: Record<string, string> = { '/m/house.mp3': '1:1', '/m/techno.mp3': '1:1' }
+    const dir = await mkdtemp(join(tmpdir(), 'surco-smartsync-'))
+    const index = createTagIndex(join(dir, 'tag-index.json'), {
+      stamp: async (path) => stamps[path] ?? null,
+      read: async (path) => onDisk[path] ?? null,
+      write: async () => {},
+    })
+    const sync = createSmartSync({ ...deps, index })
+    const rules = {
+      match: 'all' as const,
+      rules: [{ field: 'genre', op: 'has' as const, value: 'House' }],
+    }
+    await sync.previewCounts(rules)
+    await vi.waitFor(() => expect(deps.indexed).toHaveBeenCalled())
+    onDisk['/m/techno.mp3'] = { genre: 'House' } as TrackMetadata
+    stamps['/m/techno.mp3'] = '2:1'
+    await sync.run(undefined, ['/m/techno.mp3'])
+    const made = store.save({ name: 'House', ...rules })
+    await sync.run([made.id])
+    expect(fakes.rekordbox.playlists.get('rekordbox-1')).toEqual(['/m/house.mp3', '/m/techno.mp3'])
+  })
+
+  // The dialog of the first list counted on the tags from before, and the list saved came out
+  // with other tracks than the count had said.
+  it('counts, in the rules dialog, on the tags written while there was no list', async () => {
+    const { store, deps } = await setup(['rekordbox'])
+    store.remove('house')
+    const onDisk = { ...TAGS }
+    const stamps: Record<string, string> = { '/m/house.mp3': '1:1', '/m/techno.mp3': '1:1' }
+    const dir = await mkdtemp(join(tmpdir(), 'surco-smartsync-'))
+    const index = createTagIndex(join(dir, 'tag-index.json'), {
+      stamp: async (path) => stamps[path] ?? null,
+      read: async (path) => onDisk[path] ?? null,
+      write: async () => {},
+    })
+    const sync = createSmartSync({ ...deps, index })
+    const rules = {
+      match: 'all' as const,
+      rules: [{ field: 'genre', op: 'has' as const, value: 'House' }],
+    }
+    await sync.previewCounts(rules)
+    await vi.waitFor(async () => expect(await sync.previewCounts(rules)).toEqual({ rekordbox: 1 }))
+    onDisk['/m/techno.mp3'] = { genre: 'House' } as TrackMetadata
+    stamps['/m/techno.mp3'] = '2:1'
+    await sync.run(undefined, ['/m/techno.mp3'])
+    // Pending while they are read, like any track not seen yet, and never the old count.
+    expect(await sync.previewCounts(rules)).toEqual({ rekordbox: null })
+    await vi.waitFor(async () => expect(await sync.previewCounts(rules)).toEqual({ rekordbox: 2 }))
+  })
+
+  // Launch checks every track against the disk, but not while there is no list to match.
+  it('checks every track against the disk for the first list made after a launch without one', async () => {
+    const { fakes, store, deps } = await setup(['rekordbox'])
+    store.remove('house')
+    const dir = await mkdtemp(join(tmpdir(), 'surco-smartsync-'))
+    const file = join(dir, 'tag-index.json')
+    const before = createTagIndex(file, {
+      stamp: async () => '1:1',
+      read: async (path) => TAGS[path] ?? null,
+    })
+    await before.refresh(['/m/house.mp3', '/m/techno.mp3'])
+    await before.flush()
+    const index = createTagIndex(file, {
+      stamp: async (path) => (path === '/m/techno.mp3' ? '2:1' : '1:1'),
+      read: async () => ({ genre: 'House' }) as TrackMetadata,
+      write: async () => {},
+    })
+    const sync = createSmartSync({ ...deps, index })
+    await sync.run(undefined, 'all')
+    const rules = {
+      match: 'all' as const,
+      rules: [{ field: 'genre', op: 'has' as const, value: 'House' }],
+    }
+    // The rules dialog, which every new list goes through, reads the index kept from before.
+    await sync.previewCounts(rules)
+    const made = store.save({ name: 'House', ...rules })
+    await sync.run([made.id])
+    // In the pass after the one that made the list, which no longer waits for the check.
+    await vi.waitFor(() =>
+      expect(fakes.rekordbox.playlists.get('rekordbox-1')).toEqual([
+        '/m/house.mp3',
+        '/m/techno.mp3',
+      ]),
+    )
+  })
+
+  // A stat of every track is minutes on a NAS: waited for, the list the DJ just saved showed
+  // nowhere in the tree all that time.
+  it('makes the first list before checking every track against the disk as a launch without one left owed', async () => {
+    const { fakes, store, deps } = await setup(['rekordbox'])
+    store.remove('house')
+    const events: string[] = []
+    let release = () => {}
+    const held = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const sync = createSmartSync({
+      ...deps,
+      index: {
+        ...fakeIndex(),
+        refresh: async (paths) => {
+          events.push(`refresh ${paths.length}`)
+          if (paths.length === fakes.rekordbox.collection.length) await held
+        },
+      },
+    })
+    await sync.run(undefined, 'all')
+    const made = store.save({
+      name: 'House',
+      match: 'all',
+      rules: [{ field: 'genre', op: 'has', value: 'House' }],
+    })
+    await sync.run([made.id])
+    expect(store.get(made.id)?.links.rekordbox).toEqual(
+      expect.objectContaining({ playlistId: 'rekordbox-1' }),
+    )
+    await vi.waitFor(() => expect(events).toEqual([`refresh ${fakes.rekordbox.collection.length}`]))
+    release()
+  })
+
+  // The program closed or its drive unplugged when the first list is saved: the check owed
+  // read nothing of it, and once it answered the list filled with the tags of the session before.
+  it('still owes the check of every track to a program that could not be read when it ran', async () => {
+    const { fakes, store, deps } = await setup(['rekordbox'])
+    store.remove('house')
+    const refreshed: number[] = []
+    const sync = createSmartSync({
+      ...deps,
+      index: { ...fakeIndex(), refresh: async (paths) => void refreshed.push(paths.length) },
+    })
+    await sync.run(undefined, 'all')
+    fakes.rekordbox.program.read.available = () => false
+    const made = store.save({
+      name: 'House',
+      match: 'all',
+      rules: [{ field: 'genre', op: 'has', value: 'House' }],
+    })
+    await sync.run([made.id])
+    await sync.run()
+    expect(refreshed).toEqual([])
+    fakes.rekordbox.program.read.available = () => true
+    await sync.run()
+    await vi.waitFor(() => expect(refreshed).toEqual([fakes.rekordbox.collection.length]))
+    await sync.run()
+    await sync.run()
+    expect(refreshed).toEqual([fakes.rekordbox.collection.length])
+  })
+
+  // Serato synced and its drive unplugged all session: the check it is owed joined a pass
+  // already waiting and became a check of every track of every program, a stat of each file
+  // of the NAS every time a pass fell during another.
+  it('checks every track only in the program that is owed it when its pass joins one waiting', async () => {
+    const { fakes, store, deps } = await setup(['rekordbox', 'serato'])
+    store.remove('house')
+    fakes.rekordbox.collection = ['/m/house.mp3', '/m/techno.mp3', '/m/trance.mp3']
+    const full: number[] = []
+    const sync = createSmartSync({
+      ...deps,
+      index: { ...fakeIndex(), refresh: async (paths) => void full.push(paths.length) },
+    })
+    await sync.run(undefined, 'all')
+    fakes.serato.program.read.available = () => false
+    const made = store.save({
+      name: 'House',
+      match: 'all',
+      rules: [{ field: 'genre', op: 'has', value: 'House' }],
+    })
+    await sync.run([made.id])
+    await vi.waitFor(() => expect(full).toEqual([3]))
+    for (let i = 0; i < 3; i++) {
+      void sync.run()
+      await Promise.all([sync.run(), sync.run()])
+      await sync.run(undefined, [])
+    }
+    expect(full).toEqual([3])
+  })
+
+  // Serato synced and its drive unplugged all session: every pass ran a second one behind it
+  // to pay a check that could not be paid.
+  it('runs no pass of its own for a check owed to a program it could not read', async () => {
+    const { fakes, store, deps } = await setup(['rekordbox', 'serato'])
+    store.remove('house')
+    const sync = createSmartSync(deps)
+    await sync.run(undefined, 'all')
+    let asked = 0
+    fakes.serato.program.read.available = () => {
+      asked += 1
+      return false
+    }
+    const made = store.save({
+      name: 'House',
+      match: 'all',
+      rules: [{ field: 'genre', op: 'has', value: 'House' }],
+    })
+    const settled = () => new Promise((resolve) => setTimeout(resolve, 20))
+    await sync.run([made.id])
+    await settled()
+    const before = asked
+    for (let i = 0; i < 3; i++) {
+      await sync.run(undefined, [])
+      await settled()
+    }
+    expect(asked - before).toBe(3)
+  })
+
+  it('still owes the check of every track to a program whose read threw', async () => {
+    const { fakes, deps } = await setup(['rekordbox'])
+    const refreshed: number[] = []
+    let fail = true
+    const sync = createSmartSync({
+      ...deps,
+      index: {
+        ...fakeIndex(),
+        refresh: async (paths) => {
+          if (fail) throw new Error('drive went away')
+          refreshed.push(paths.length)
+        },
+      },
+    })
+    await sync.run(undefined, 'all')
+    fail = false
+    await sync.run()
+    await vi.waitFor(() => expect(refreshed).toEqual([fakes.rekordbox.collection.length]))
   })
 
   it('makes a follow-up pass full when any call during a pass asks for a full one', async () => {
@@ -736,6 +1007,34 @@ describe('createSmartSync', () => {
       parentId: 'Sets',
       parentPath: ['Sets'],
     })
+  })
+
+  // The move is written in the program by then: a store that cannot be written must not make
+  // the tree tell the DJ it failed.
+  it('answers with what the program wrote when the store cannot follow a move', async () => {
+    const { fakes, store, deps } = await setup(['serato'])
+    const serato = fakes.serato
+    serato.answer = renameByName(serato)
+    serato.tree.push(
+      { id: 'House', name: 'House', kind: 'playlist' },
+      { id: 'Sets', name: 'Sets', kind: 'folder', children: [] },
+    )
+    store.setLink('house', 'serato', { playlistId: 'House', parentId: 'root' })
+    const sync = createSmartSync({
+      ...deps,
+      store: {
+        ...store,
+        setLink: () => {
+          throw new Error('smart-lists.json unreadable')
+        },
+      },
+    })
+    const table = followingSmartMoves(deps.table, sync.followEdit)
+    const result = await table.serato.edit?.save(
+      { kind: 'moveNode', playlistId: 'House', parentId: 'Sets', beforeId: null },
+      undefined,
+    )
+    expect(result).toEqual(expect.objectContaining({ applied: true }))
   })
 
   // The name the program refused stays refused wherever the crate goes, or every pass after the
