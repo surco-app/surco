@@ -117,7 +117,8 @@ export function createFileSignatures(deps: Deps): FileSignatures {
         const date = deps
           .stat(path, queue)
           .then(({ mtimeMs }) => {
-            record(path, mtimeMs)
+            // Asked twice, the file may have changed between the two answers.
+            if (record(path, mtimeMs)) deps.onChanged({ changed: [path], gone: [] })
             return mtimeMs
           })
           .finally(() => asking.delete(path))
