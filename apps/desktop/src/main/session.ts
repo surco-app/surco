@@ -157,6 +157,14 @@ function sanitizeEdit(raw: unknown, previews: Map<string, ResolvedCover>): Sessi
   const declick = parseDeclick(edit.declick)
   if (declick) edit.declick = declick
   else delete edit.declick
+  if (isPlainObject(edit.inputBaked)) {
+    const { normalize, declick: bakedDeclick } = edit.inputBaked
+    const baked = parseDeclick(bakedDeclick)
+    edit.inputBaked = {
+      ...(isNormalizeConfig(normalize) && { normalize }),
+      ...(baked && { declick: baked }),
+    }
+  } else delete edit.inputBaked
   // Sessions written before the beatgrid feature was removed still carry a
   // beatgrid key; drop it so the stale grid never rides the restore.
   delete (edit as Record<string, unknown>).beatgrid

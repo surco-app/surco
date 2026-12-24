@@ -743,6 +743,8 @@ export interface SessionEdit extends TrackOrigin {
   // track: without them a reopened session converted with the Settings defaults.
   normalize?: NormalizeConfig
   declick?: DeclickConfig
+  // Saved with the dials above, or a reopened row would run them again on a file that has them.
+  inputBaked?: BakedDials
 }
 
 // What the session store round-trips: the loaded source paths (the reopen offer)

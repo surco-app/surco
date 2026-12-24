@@ -646,6 +646,7 @@ export function useTrackLibrary({
     if (saved.trim) patch.trim = saved.trim
     if (saved.normalize) patch.normalize = saved.normalize
     if (saved.declick) patch.declick = saved.declick
+    if (saved.inputBaked) patch.inputBaked = saved.inputBaked
     return patch
   }
 

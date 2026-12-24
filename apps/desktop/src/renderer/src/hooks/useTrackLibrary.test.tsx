@@ -1650,11 +1650,13 @@ describe('useTrackLibrary foreign tags', () => {
           meta: { title: 'Restored' } as never,
           normalize,
           declick: { mode: 'strong', noise: 'off' },
+          inputBaked: { normalize },
         },
       }),
     )
 
     expect(result.current.tracks[0]?.normalize).toEqual(normalize)
+    expect(result.current.tracks[0]?.inputBaked).toEqual({ normalize })
     expect(result.current.tracks[0]?.declick).toEqual({
       mode: 'strong',
       noise: 'off',
