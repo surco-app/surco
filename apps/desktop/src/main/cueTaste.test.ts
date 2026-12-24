@@ -432,7 +432,9 @@ describe('createCueTaste', () => {
     expect(taste.edits().count).toBe(1)
   })
 
-  it('starts even when the file cannot be moved aside', () => {
+  // What stops the read stops the move as well, often for a moment only: the file may be whole,
+  // and a save would write an empty taste over all the DJ taught.
+  it('starts when the file cannot be moved aside, and writes nothing over it', () => {
     const store = memoryStore('{not json')
     const taste = createCueTaste(
       {
@@ -444,6 +446,9 @@ describe('createCueTaste', () => {
       deps(),
     )
     expect(taste.profile()).toBeNull()
+    taste.record(track('a'), false)
+    expect(taste.edits().count).toBe(1)
+    expect(store.read()).toBe('{not json')
   })
 
   it('leaves a readable file where it is', () => {
