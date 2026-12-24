@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import Database from 'better-sqlite3-multiple-ciphers'
 import { ALL_TRACKS_ID } from '../shared/allTracks'
@@ -17,6 +17,8 @@ import type {
   TrackCues,
 } from '../shared/types'
 import { engineCuesOf, readEnginePerformance } from './engineCues'
+import { openEngineFile } from './engineFile'
+import { type EnginePlays, enginePlaysKey, readEnginePlays } from './enginePlays'
 import { engineRowFinder } from './engineRows'
 import {
   type ChainedList,
@@ -32,9 +34,6 @@ export { chainOrder }
 
 export type EngineDb = Database.Database
 
-const WAL_HEADER = 2
-const ROLLBACK_HEADER = 1
-
 export function engineDatabasePath(libraryDir: string): string {
   return join(libraryDir, 'Database2', 'm.db')
 }
@@ -43,13 +42,7 @@ export function openEngineDb(libraryDir: string): EngineDb | null {
   if (!libraryDir) return null
   const file = engineDatabasePath(libraryDir)
   if (!existsSync(file)) return null
-  if (existsSync(`${file}-wal`)) return new Database(file, { readonly: true, fileMustExist: true })
-  const bytes = readFileSync(file)
-  if (bytes[18] !== WAL_HEADER || bytes[19] !== WAL_HEADER)
-    return new Database(file, { readonly: true, fileMustExist: true })
-  bytes[18] = ROLLBACK_HEADER
-  bytes[19] = ROLLBACK_HEADER
-  return new Database(bytes, { readonly: true })
+  return openEngineFile(file)
 }
 
 // Folds what SQLite still keeps beside m.db into it: the frames of its -wal, and the
@@ -238,6 +231,8 @@ interface EntityRow extends Linked {
   key: number | null
   albumArtId: number | null
   dateAdded: number | null
+  originUuid: string | null
+  originTrackId: number | null
 }
 
 function bpmText(row: EntityRow): string | undefined {
@@ -245,7 +240,7 @@ function bpmText(row: EntityRow): string | undefined {
   return bpm && bpm > 0 ? String(Number(bpm.toFixed(2))) : undefined
 }
 
-function metaOf(row: EntityRow): AppleMusicTrackMeta {
+function metaOf(row: EntityRow, plays: EnginePlays): AppleMusicTrackMeta {
   const meta: AppleMusicTrackMeta = {}
   const bpm = bpmText(row)
   if (bpm) meta.bpm = bpm
@@ -253,6 +248,8 @@ function metaOf(row: EntityRow): AppleMusicTrackMeta {
   const key = keyName(row.key)
   if (key) meta.key = key
   if (row.dateAdded && row.dateAdded > 0) meta.addedAt = row.dateAdded * 1000
+  const played = plays.get(enginePlaysKey(row.originUuid, row.originTrackId))
+  if (played) meta.playCount = played
   return meta
 }
 
@@ -309,7 +306,7 @@ function coverFiles(
 }
 
 const ROW_FIELDS =
-  't.id AS trackId, t.path, t.title, t.artist, t.length, t.bpm, t.bpmAnalyzed, t.rating, t.key, t.albumArtId, t.dateAdded'
+  't.id AS trackId, t.path, t.title, t.artist, t.length, t.bpm, t.bpmAnalyzed, t.rating, t.key, t.albumArtId, t.dateAdded, t.originDatabaseUuid AS originUuid, t.originTrackId'
 
 function recentSince(now: Date): number {
   return new Date(now.getFullYear(), now.getMonth(), now.getDate() - 30).getTime() / 1000
@@ -428,6 +425,7 @@ export function readEnginePlaylist(
     rows.flatMap((r) => (r.path && r.albumArtId ? [r.albumArtId] : [])),
     artDir,
   )
+  const plays = readEnginePlays(libraryDir)
   return rows.map((r) => {
     const link = linked && { linkId: String(r.id) }
     if (!r.path) return { path: null, separator: false, meta: {}, ...link }
@@ -447,7 +445,7 @@ export function readEnginePlaylist(
     return {
       path: resolve(libraryDir, r.path),
       separator: false,
-      meta: metaOf(r),
+      meta: metaOf(r, plays),
       contentId,
       preview,
       ...link,

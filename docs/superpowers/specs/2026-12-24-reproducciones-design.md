@@ -60,11 +60,12 @@ Ya usa `playCount` para el gusto y, cuando faltan fechas, para saber qué es nue
 
 Hecho en rekordbox, Traktor, Serato, VirtualDJ y Apple Music. Serato y VirtualDJ se leen bien en las bibliotecas reales de sus tests, con una pista reproducida en cada una. La columna `playCount` de 2.419 pistas de Music tarda 1 ms por la vía de la base de datos; la vía que pregunta a Music no se ha medido.
 
-**Engine DJ, pendiente.** Reproducir hasta 18 segundos en Engine 5.3.0 para Mac no dejó nada en `hm.db`, ni al cerrar. No prueba que no lo haga con más tiempo. Falta saber:
+**Engine DJ.** Andrea, que lo pidió, confirma que el historial del equipo pasa al ordenador al sincronizar el SSD. Se suman las filas de `HistorylistEntity` de `hm.db`, sin las sesiones con `isDeleted`. La pista casa con la de la biblioteca por `originDatabaseUuid` y `originTrackId`, el par con el que Engine une sus propias tablas. La que no casa se queda sin cifra, nunca con la de otra.
 
-- Si Engine en el ordenador apunta lo que suena, o si el historial solo llega de los equipos Denon.
-- Cómo casa la tabla `Track` de `hm.db` con la de la biblioteca. Se supone que por `originDatabaseUuid` y `originTrackId`.
-- Si repetir una pista en la misma sesión crea otra entrada, y si las sesiones con `isDeleted` cuentan.
+Sin comprobar en un historial real:
+
+- Que las filas llegadas de un SSD lleven el origen de la biblioteca del ordenador.
+- Que repetir una pista en la misma sesión añada otra fila. La tabla lo permite.
 
 ## Pruebas
 
