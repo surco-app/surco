@@ -2331,6 +2331,7 @@ function registerIpc(): void {
     untrackTmp: tmpManifest.untrack,
     followLibrarySize,
     allowMedia: (path) => mediaAccess.allow(path),
+    tagsWritten: syncSmartListsWritten,
   })
   const allowMedia = (paths: string[]) => mediaAccess.allowAll(paths)
   const rekordboxCollectionNow = () =>
@@ -3578,7 +3579,11 @@ function registerIpc(): void {
   })
   transferRunner = transfer.runner
   forgetTransferReads = transfer.forget
-  registerTrashIpc(surcoTrash, mediaAccess, { followEngineSize, followVirtualdjSize })
+  registerTrashIpc(surcoTrash, mediaAccess, {
+    followEngineSize,
+    followVirtualdjSize,
+    tagsWritten: syncSmartListsWritten,
+  })
   registerFeedbackIpc()
 
   // Restarts into the already-downloaded update. Paired with the update:downloaded

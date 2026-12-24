@@ -52,6 +52,22 @@ describe('applyMusicFixes', () => {
     ])
   })
 
+  // A grouping or a year the review fills is no field the DJ libraries follow, so nothing else
+  // tells the smart lists. Music writes the file itself when it takes a value.
+  it('tells which files it changed once the run ends, so the smart lists read them again', async () => {
+    const tagsWritten = vi.fn()
+    const d = deps({
+      locate: vi.fn(async (pid: string) => `/m/${pid}.mp3`),
+      setField: vi.fn(async (pid: string) => (pid === 'C' ? 'mismatch' : 'set')),
+      rewrite: vi.fn(async (file: string) => ({
+        outcomes: [file === '/m/B.mp3' ? ('unchanged' as const) : ('written' as const)],
+      })),
+      tagsWritten,
+    })
+    await applyMusicFixes([fix('A', 'grouping'), fix('B', 'year'), fix('C')], d)
+    expect(tagsWritten.mock.calls).toEqual([[['/m/A.mp3', '/m/B.mp3']]])
+  })
+
   it('writes the fields of one track in a single pass', async () => {
     const d = deps({ rewrite: vi.fn().mockResolvedValue({ outcomes: ['written', 'written'] }) })
     await applyMusicFixes([fix('A'), fix('A', 'genre')], d)
