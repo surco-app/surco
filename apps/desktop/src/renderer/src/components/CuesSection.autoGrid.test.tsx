@@ -1266,7 +1266,7 @@ describe('Accept with a fit that splits a grid of one tempo', () => {
     expect(save).not.toHaveBeenCalled()
     expect(toldBy('cues-fit-grid')).toBe('split')
     expect(screen.getByTestId('cues-fit-grid')).toHaveAccessibleDescription(
-      'Aligning it splits it into stretches',
+      'Align it in the editor',
     )
     undo()
     expect(placed()).toEqual([])
