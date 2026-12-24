@@ -1,9 +1,26 @@
-import { existsSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { mkdtemp, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+
+const held = vi.hoisted(() => ({ code: null as string | null }))
+vi.mock('node:fs', async (original) => {
+  const fs = await original<typeof import('node:fs')>()
+  return {
+    ...fs,
+    readFileSync: ((...args: Parameters<typeof fs.readFileSync>) => {
+      if (held.code) throw Object.assign(new Error(held.code), { code: held.code })
+      return fs.readFileSync(...args)
+    }) as typeof fs.readFileSync,
+  }
+})
+
 import { createSmartListStore } from './smartListStore'
+
+afterEach(() => {
+  held.code = null
+})
 
 async function fileIn(): Promise<string> {
   return join(await mkdtemp(join(tmpdir(), 'surco-smartstore-')), 'smart-lists.json')
@@ -42,6 +59,34 @@ describe('createSmartListStore', () => {
     const file = await fileIn()
     await writeFile(file, '{nope')
     expect(createSmartListStore(file).all()).toEqual([])
+  })
+
+  // An antivirus holding the file on Windows fails one read. Taken for an empty store, the next
+  // save wrote that one list over every other and over what their playlists are.
+  it('refuses to save over a file it could not read, so one failed read never erases every list', async () => {
+    const file = await fileIn()
+    const store = createSmartListStore(file)
+    store.save(draft('a'))
+    store.save(draft('b', 'Techno'))
+    held.code = 'EBUSY'
+    expect(store.all()).toEqual([])
+    expect(() => store.save(draft('c', 'Trance'))).toThrow('EBUSY')
+    held.code = null
+    expect(store.all().map((l) => l.id)).toEqual(['a', 'b'])
+  })
+
+  it('keeps a file it cannot parse beside the one it writes, so its lists can be recovered', async () => {
+    const file = await fileIn()
+    await writeFile(file, '{"version":1,"lists":[{"id":"a","name":"Hou')
+    createSmartListStore(file).save(draft('b', 'Techno'))
+    expect(readFileSync(`${file}.unreadable`, 'utf8')).toBe(
+      '{"version":1,"lists":[{"id":"a","name":"Hou',
+    )
+    expect(
+      createSmartListStore(file)
+        .all()
+        .map((l) => l.id),
+    ).toEqual(['b'])
   })
 
   it('remove returns the list so its playlists can be deleted', async () => {
