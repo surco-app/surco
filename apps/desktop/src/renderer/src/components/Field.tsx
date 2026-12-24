@@ -54,6 +54,11 @@ const HEADING_TEXT_CLASS = {
   artist: `truncate py-0.5 text-fg-muted ${HEADING_TYPE_CLASS.artist}`,
 }
 
+// Seven whole lines at most. Its bottom padding is the gap a line leaves above its letters, so
+// scrolled to the top nothing of the eighth shows in it.
+const COMMENT_BOX_CLASS =
+  'field-sizing-content max-h-[calc(7lh+12px)] min-h-[34px] resize-none pb-1 compact:max-h-[calc(7lh+6px)] compact:min-h-0 compact:pb-0.5'
+
 // The two tracks of the form's list, taken by each row so its line crosses both. Below 24rem
 // the label goes above its value.
 export const FIELD_ROW_CLASS =
@@ -307,19 +312,20 @@ export const Field = memo(function Field({
     keepMixedAtFocus.current = true
     commit(next)
   }
-  // The title keeps two lines, and a longer one says it goes on.
-  const [titleCut, setTitleCut] = useState(false)
+  // The title keeps two lines and a comment grows to seven, and a longer one says it goes on.
+  const lines = wraps || !!multiline
+  const [textCut, setTextCut] = useState(false)
   // biome-ignore lint/correctness/useExhaustiveDependencies: the text shown is the trigger to measure again, not a value read in the body.
   useLayoutEffect(() => {
     const box = inputRef.current
-    if (!wraps || !box) return
-    const measure = () => setTitleCut(box.scrollHeight > box.clientHeight + 1)
+    if (!lines || !box) return
+    const measure = () => setTextCut(box.scrollHeight > box.clientHeight + 1)
     measure()
     if (typeof ResizeObserver === 'undefined') return
     const ro = new ResizeObserver(measure)
     ro.observe(box)
     return () => ro.disconnect()
-  }, [wraps, draft, shownPlaceholder])
+  }, [lines, draft, shownPlaceholder])
   const typed = useRef(value)
   function onType(text: string): void {
     const next = wraps ? oneLine(text) : text
@@ -436,6 +442,7 @@ export const Field = memo(function Field({
   // the title they stand on top of the box, where they take no room from its two lines.
   const edgeButton = hasMenu || listsValues || !!readOnly
   const buttonCount = [edgeButton, !!formatAction, !!restore].filter(Boolean).length
+  const boxButtons = wraps ? Number(!!readOnly) : buttonCount
   const buttonLine = wraps
     ? 'bottom-full'
     : multiline
@@ -530,15 +537,13 @@ export const Field = memo(function Field({
       mixedAtFocus.current = !!mixed
     },
     onBlur: () => {
-      if (wraps && inputRef.current) inputRef.current.scrollTop = 0
+      if (lines && inputRef.current) inputRef.current.scrollTop = 0
       if (dirty.current) commitTyped(draft)
     },
   }
   const boxClass = `${BOX_CLASS} ${
     readOnly ? 'cursor-default group-hover:border-dashed' : WRITABLE_CLASS
-  } ${heading ? HEADING_TEXT_CLASS[heading] : ROW_TEXT_CLASS} ${
-    BUTTON_PADDING[wraps ? Number(!!readOnly) : buttonCount]
-  }`
+  } ${heading ? HEADING_TEXT_CLASS[heading] : ROW_TEXT_CLASS} ${BUTTON_PADDING[boxButtons]}`
   const control = (
     <>
       <span
@@ -546,20 +551,18 @@ export const Field = memo(function Field({
         className={`relative block ${width ? WIDTH_CLASS[width] : ''}`}
         onPointerEnter={() => {
           const input = inputRef.current
-          setValueCut(!!input && (titleCut || input.scrollWidth > input.clientWidth))
+          setValueCut(!!input && ((wraps && textCut) || input.scrollWidth > input.clientWidth))
         }}
       >
-        {wraps ? (
+        {lines ? (
           <textarea
             rows={1}
             {...boxProps}
-            className={`${boxClass} ${titleCut ? 'not-focus:text-transparent not-focus:placeholder:text-transparent' : ''}`}
-          />
-        ) : multiline ? (
-          <textarea
-            rows={1}
-            {...boxProps}
-            className={`max-h-40 resize-none field-sizing-content ${boxClass}`}
+            className={`${boxClass} ${multiline ? COMMENT_BOX_CLASS : ''} ${
+              textCut
+                ? 'not-focus:overflow-hidden not-focus:text-transparent not-focus:placeholder:text-transparent'
+                : ''
+            }`}
           />
         ) : (
           <input {...boxProps} className={`truncate ${boxClass}`} />
@@ -567,15 +570,17 @@ export const Field = memo(function Field({
         {heading && requiredDot}
         {!heading && !readOnly && !placeholder && draft === '' && <BlankMark name={name} />}
         {/* A text box cannot end in an ellipsis, so while it is not being written in the same
-            text is drawn over it cut to its two lines, broken where the box breaks it. */}
-        {titleCut && (
+            text is drawn over it cut to its lines, broken where the box breaks it. */}
+        {textCut && (
           <span
             data-testid={`field-cut-${name}`}
             aria-hidden="true"
             dir="auto"
-            className={`pointer-events-none absolute inset-x-px top-px line-clamp-2 pl-2 break-words whitespace-pre-wrap peer-focus:hidden ${
-              HEADING_TYPE_CLASS.title
-            } ${draft === '' ? 'text-fg-faint' : 'font-semibold'} ${BUTTON_PADDING[Number(!!readOnly)]} my-0.5`}
+            className={`pointer-events-none absolute inset-x-px top-px pl-2 break-words whitespace-pre-wrap peer-focus:hidden ${
+              wraps
+                ? `my-0.5 line-clamp-2 ${HEADING_TYPE_CLASS.title} ${draft === '' ? '' : 'font-semibold'}`
+                : 'mt-1.5 line-clamp-7 text-sm compact:mt-0.5'
+            } ${draft === '' ? 'text-fg-faint' : ''} ${BUTTON_PADDING[boxButtons]}`}
           >
             {draft || shownPlaceholder}
           </span>

@@ -1755,6 +1755,39 @@ describe('Field row', () => {
   })
 })
 
+describe('Field of several lines', () => {
+  const comment = 'Samples "Night Train"\n\n1996 The copyright in this sound recording'
+  const field = (
+    <Field name="comment" label="Comment" value={comment} onChange={vi.fn()} multiline />
+  )
+
+  // Cut through the middle of a line it looked broken, and nothing said that it went on.
+  it('ends in an ellipsis at rest when it is longer than its box, and scrolls once written in', () => {
+    const heights = [
+      vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(300),
+      vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(150),
+    ]
+    render(field)
+    for (const h of heights) h.mockRestore()
+    const box = screen.getByTestId('field-comment')
+    const cut = screen.getByTestId('field-cut-comment')
+    expect(cut).toHaveAttribute('aria-hidden', 'true')
+    expect(cut).toHaveClass('absolute', 'line-clamp-7', 'peer-focus:hidden')
+    expect(cut.textContent).toBe(comment)
+    expect(box).toHaveClass('not-focus:text-transparent', 'not-focus:overflow-hidden')
+    box.focus()
+    box.scrollTop = 40
+    box.blur()
+    expect(box.scrollTop).toBe(0)
+  })
+
+  it('draws nothing over a comment that fits', () => {
+    render(field)
+    expect(screen.queryByTestId('field-cut-comment')).toBeNull()
+    expect(screen.getByTestId('field-comment')).not.toHaveClass('not-focus:text-transparent')
+  })
+})
+
 describe('Field in the heading', () => {
   const heading = (over: Partial<React.ComponentProps<typeof Field>> = {}) => (
     <Field name="title" label="Title" value="" onChange={vi.fn()} heading="title" {...over} />
@@ -1917,7 +1950,7 @@ describe('Field in the heading', () => {
     const inFlow = (row: Element) =>
       [row, ...row.querySelectorAll('*')]
         .filter((e) => !e.closest('.absolute, .sr-only'))
-        .map((e) => `${e.tagName} ${e.className}`.replace(/\S*text-transparent/g, '').trim())
+        .map((e) => `${e.tagName} ${e.className}`.replace(/not-focus:\S+/g, '').trim())
     const { rerender } = render(heading({ value: 'Pray' }))
     const row = screen.getByTestId('field-title').closest('[data-field-row]') as HTMLElement
     const short = inFlow(row)
