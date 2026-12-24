@@ -560,6 +560,7 @@ export function stubApi({ cues, ...over }: ApiOverrides = {}): Api {
     // and a test that wants it says so.
     keepsTrash: async () => true,
     sameFile: async (a, b) => a === b,
+    fileIdentity: async () => undefined,
     retireSuperseded: async () => 'retired',
     trashList: async () => [],
     trashRestore: async () => ({ restoredTo: '' }),

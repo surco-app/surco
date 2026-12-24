@@ -320,7 +320,7 @@ type RowVerdict = Exclude<TrackQuality, 'unanalyzed'>
 // can't be mistaken for the round conversion-status light on the cover corner (both share the
 // green/amber/red palette). good stays a quiet check; red is kept for the measured defects
 // (bad, transcoded) and a possible reprocessing is a suspicion, so it takes amber.
-type RowTone = 'good' | 'warn' | 'danger'
+type RowTone = 'good' | 'warn' | 'danger' | 'neutral'
 
 const qualityTone: Record<RowVerdict, RowTone> = {
   good: 'good',
@@ -329,12 +329,13 @@ const qualityTone: Record<RowVerdict, RowTone> = {
   processed: 'warn',
   transcoded: 'danger',
   damaged: 'danger',
+  silent: 'neutral',
 }
 
 // Solid shapes, not outlined icons: two 12px outlines side by side (sparkle and verdict)
 // read as clutter. Each shape is sized to the same optical weight so a column of them
 // scans evenly, and the shape alone tells the verdicts apart for colour-blind users:
-// circle good, triangle suspicion, square measured defect. The colour sits on the wrapper
+// circle good, triangle suspicion, square measured defect, bar nothing to judge. The colour sits on the wrapper
 // and the shape paints currentColor, so it always matches the pill's label.
 const qualityShape: Record<RowTone, React.JSX.Element> = {
   good: <circle cx="6" cy="6" r="3.5" />,
@@ -342,6 +343,7 @@ const qualityShape: Record<RowTone, React.JSX.Element> = {
     <path d="M6 1.4 10.8 10H1.2Z" strokeLinejoin="round" strokeWidth="1.2" stroke="currentColor" />
   ),
   danger: <rect x="2" y="2" width="8" height="8" rx="1.8" />,
+  neutral: <rect x="1.5" y="5" width="9" height="2" rx="1" />,
 }
 
 const qualityLabel: Record<RowVerdict, string> = {
@@ -351,12 +353,13 @@ const qualityLabel: Record<RowVerdict, string> = {
   processed: 'editor.qualityProcessed',
   transcoded: 'editor.qualityTranscode',
   damaged: 'editor.qualityDamaged',
+  silent: 'editor.qualityNoAudio',
 }
 
 // The same verdict as a colour stripe down the row's left edge: ambient, scannable severity
 // you read without parsing the small glyph at the right. good is deliberately absent: a clean
-// file needs no mark, so a page of good rows stays calm.
-const stripeClass: Record<Exclude<RowTone, 'good'>, string> = {
+// file needs no mark, so a page of good rows stays calm. Nor does neutral warn of anything.
+const stripeClass: Partial<Record<RowTone, string>> = {
   warn: 'bg-warn',
   danger: 'bg-danger',
 }
@@ -1691,12 +1694,12 @@ const TrackRow = memo(function TrackRow({
           {/* Severity stripe at the left edge: ambient, scannable — a page of rows shows which
               ones want attention before you read a single glyph. Hidden on the primary row,
               whose solid-accent fill already owns that edge. */}
-          {!primary && quality !== 'unanalyzed' && qualityTone[quality] !== 'good' && (
+          {!primary && quality !== 'unanalyzed' && stripeClass[qualityTone[quality]] && (
             <span
               aria-hidden="true"
               data-testid="track-quality-stripe"
               data-tone={qualityTone[quality]}
-              className={`absolute top-1/2 left-0 h-6 w-[3px] -translate-y-1/2 rounded-r-full ${stripeClass[qualityTone[quality] as Exclude<RowTone, 'good'>]}`}
+              className={`absolute top-1/2 left-0 h-6 w-[3px] -translate-y-1/2 rounded-r-full ${stripeClass[qualityTone[quality]]}`}
             />
           )}
           {columns && (

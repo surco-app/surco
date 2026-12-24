@@ -2971,6 +2971,23 @@ describe('TrackList quality badge', () => {
     expect(screen.getByTestId('track-quality')).toHaveAttribute('data-quality', 'transcoded')
   })
 
+  // Its bands reach the top because all of them are empty: the row called it good quality.
+  it('tells a track with no signal apart from a good one, with a mark and no stripe', () => {
+    renderList([
+      track({
+        id: 'a',
+        inputPath: '/music/a.wav',
+        spectrum: { ...spectrum(22050), hasKnee: false, silent: true },
+      }),
+    ])
+    const pill = screen.getByTestId('track-quality')
+    expect(pill).toHaveAttribute('data-quality', 'silent')
+    expect(pill).toHaveAttribute('data-tone', 'neutral')
+    expect(pill.querySelector('svg')).not.toBeNull()
+    expect(screen.getByTestId('track-quality-label')).toHaveTextContent('No audio')
+    expect(screen.queryByTestId('track-quality-stripe')).not.toBeInTheDocument()
+  })
+
   it('shows a possible reprocessing as an amber suspicion, never as the red of a measured defect', () => {
     renderList([
       track({

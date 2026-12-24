@@ -77,6 +77,11 @@ export function exportedPatch(
     followsOutput && track.trim
       ? { ...track, trim: undefined, duration: lengthOfCut(track.duration, track.trim) }
       : track
+  const lengthLeft = {
+    trim: settledTrack.trim,
+    duration: settledTrack.duration,
+    lengthUnread: true as const,
+  }
   const lastCopy =
     !followsOutput && result.outputPath === track.outputPath ? track.outputBaked : undefined
   // A loudness that could not be measured was left out, so the file still owes it.
@@ -107,7 +112,7 @@ export function exportedPatch(
         fileName: parseFileName(result.musicLandedPath).fileName,
         movedFrom: [...(track.movedFrom ?? []), track.inputPath],
       }),
-      ...(settledTrack !== track && { trim: settledTrack.trim, duration: settledTrack.duration }),
+      ...(settledTrack !== track && { ...lengthLeft }),
       ...baked,
       ...(result.supersededPath && {
         supersededPath: result.supersededPath,
@@ -141,7 +146,7 @@ export function exportedPatch(
       result.outputPath !== track.inputPath && {
         movedFrom: [...(track.movedFrom ?? []), track.inputPath],
       }),
-    ...(settledTrack !== track && { trim: settledTrack.trim, duration: settledTrack.duration }),
+    ...(settledTrack !== track && { ...lengthLeft }),
     ...baked,
     // The conversion's automatic Apple Music step already put the current metadata
     // in the library (add or sync), so the footer must show the added state rather
@@ -181,7 +186,8 @@ export function exportedPatch(
 
 // The row's source went to the Trash: with a converted copy elsewhere the row follows it, as an
 // in-place export follows its rewritten file, so nothing keeps asking for the file that is gone.
-export function sourceTrashedPatch(track: TrackItem): Partial<TrackItem> {
+// `replaced` is copyReplaced's answer: what Surco wrote is not in a file put there since.
+export function sourceTrashedPatch(track: TrackItem, replaced = false): Partial<TrackItem> {
   const output = track.outputPath
   if (!output || output === track.inputPath) return { originalTrashed: true }
   // What was cut into the copy is what it was converted with, not what is staged now: a trim
@@ -193,7 +199,8 @@ export function sourceTrashedPatch(track: TrackItem): Partial<TrackItem> {
     inputPath: output,
     fileName: parseFileName(output).fileName,
     movedFrom: [...(track.movedFrom ?? []), track.inputPath],
-    ...(track.outputBaked && { inputBaked: track.outputBaked }),
+    lengthUnread: true,
+    ...(track.outputBaked && { inputBaked: replaced ? {} : track.outputBaked }),
     ...(cut && {
       trim: undefined,
       duration: lengthOfCut(track.duration, cut),
@@ -215,12 +222,16 @@ export function losesLaterTrim(track: TrackItem): boolean {
 // A probe of the same audio in the same format can differ by a frame or two.
 const SAME_LENGTH_SEC = 0.1
 
-// Whether two lengths cannot be of the same audio. One not known says nothing.
+// Whether two lengths cannot be of the same audio. One not known says nothing, and up to
+// `nowWithTags` the tags at the end of the file explain a longer one (MetaRead.durationWithTags).
 export function otherLength(
   before: number | null | undefined,
   now: number | null | undefined,
+  nowWithTags?: number,
 ): boolean {
-  return before != null && now != null && Math.abs(before - now) > SAME_LENGTH_SEC
+  if (before == null || now == null) return false
+  const longest = Math.max(now, nowWithTags ?? now)
+  return before < now - SAME_LENGTH_SEC || before > longest + SAME_LENGTH_SEC
 }
 
 // The file under the row holds other audio when its length changed: a cut placed on the old one
@@ -228,8 +239,9 @@ export function otherLength(
 export function replacedAudioPatch(
   track: TrackItem,
   duration: number | null | undefined,
+  durationWithTags?: number,
 ): Partial<TrackItem> {
-  if (!otherLength(track.duration, duration)) return {}
+  if (track.lengthUnread || !otherLength(track.duration, duration, durationWithTags)) return {}
   const { processedSignature, diskSignature } = track
   return {
     ...(track.inputBaked && { inputBaked: {} }),
@@ -248,10 +260,11 @@ export function restoredBackupPatch(
   track: TrackItem,
   duration: number | undefined,
   { trashedAt, baked }: Pick<TrashEntry, 'trashedAt' | 'baked'>,
+  durationWithTags?: number,
 ): Partial<TrackItem> {
   const { normalize, clicks, noise } = track.inputBaked ?? {}
   return {
-    ...replacedAudioPatch(track, duration),
+    ...replacedAudioPatch(track, duration, durationWithTags),
     ...(track.normalizeUnmeasured && { normalizeUnmeasured: undefined }),
     inputBaked: baked ?? {
       ...(normalize && normalize.at <= trashedAt && { normalize }),

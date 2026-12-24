@@ -61,6 +61,32 @@ describe('PropertiesReadout repeated facts', () => {
     expect(screen.queryByTestId('property-channels')).toBeNull()
   })
 
+  // The byte order and the sample type are ffmpeg's own names, and the depth has its row.
+  it.each(['pcm_s16le', 'pcm_s24be', 'pcm_f32le'])('writes the codec %s as PCM', (codec) => {
+    render(
+      <PropertiesReadout
+        properties={{ ...props, codec, container: 'wav' }}
+        fileName="x"
+        inputPath="/x/x.wav"
+        duration={404}
+      />,
+    )
+    expect(screen.getByTestId('property-codec')).toHaveTextContent(/PCM$/)
+  })
+
+  // Telephone codecs that share the prefix but are lossy, so they are not the PCM of a WAV.
+  it('leaves the other codecs as they are named', () => {
+    render(
+      <PropertiesReadout
+        properties={{ ...props, codec: 'pcm_alaw', container: 'wav' }}
+        fileName="x"
+        inputPath="/x/x.wav"
+        duration={404}
+      />,
+    )
+    expect(screen.getByTestId('property-codec')).toHaveTextContent('pcm_alaw')
+  })
+
   // An .m4a can hold AAC or ALAC; there the codec is the one fact Kind cannot tell.
   it('keeps the codec when it tells something the kind does not', () => {
     render(

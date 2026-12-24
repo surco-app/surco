@@ -437,6 +437,7 @@ import {
   holdOrder,
   initialSortDir,
   matchesFilter,
+  needsAnalysis,
   outsideFilter,
   qualityCounts,
   searchMatcher,
@@ -4243,8 +4244,8 @@ export default function App(): React.JSX.Element {
       // A row that still points at the restored path describes the file again.
       if (row) {
         await refreshTrackFromDisk(row.id, restoredTo)
-        const duration = tracksRef.current.find((tr) => tr.id === row.id)?.duration
-        const patch = restoredBackupPatch(row, duration, entry)
+        const now = tracksRef.current.find((tr) => tr.id === row.id)
+        const patch = restoredBackupPatch(row, now?.duration, entry, now?.durationWithTags)
         if ('trim' in patch) reportTrimReplaced(row.listLabel)
         updateTrack(row.id, patch)
       }
@@ -6978,7 +6979,7 @@ export default function App(): React.JSX.Element {
   // unanalysed tracks and the button re-enables. O(N), memoised over the visible set.
   const allAnalyzed = useMemo(
     () =>
-      visibleTracks.every((t) => Boolean(t.spectrum)) &&
+      !visibleTracks.some(needsAnalysis) &&
       gridChecks.done >= gridEntries.length &&
       libraryCopyVerdicts.done >= libraryCopyVerdicts.total,
     [

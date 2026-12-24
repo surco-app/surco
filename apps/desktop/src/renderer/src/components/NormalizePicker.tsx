@@ -186,13 +186,16 @@ export function NormalizePicker({ value, onChange }: Props): React.JSX.Element {
             />
           </div>
         </div>
-        {checkbox(
-          'peakPerChannel',
-          'normalize-peak-per-channel',
-          tr('normalize.picker.perChannel'),
-          off || mode !== 'peak',
-        )}
-        {checkbox('removeDcOffset', 'normalize-remove-dc', tr('normalize.picker.removeDc'), off)}
+        {/* One item of the row, so they drop to the next line together or not at all. */}
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+          {checkbox(
+            'peakPerChannel',
+            'normalize-peak-per-channel',
+            tr('normalize.picker.perChannel'),
+            off || mode !== 'peak',
+          )}
+          {checkbox('removeDcOffset', 'normalize-remove-dc', tr('normalize.picker.removeDc'), off)}
+        </div>
       </div>
     </div>
   )

@@ -292,9 +292,10 @@ describe('LoudnessReadout two big figures', () => {
     )
     expect(ids('loudness-main')).toEqual(['loudness-pill-lufs', 'loudness-pill-peak'])
     expect(screen.getByTestId('loudness-pill-lufs')).toHaveTextContent('-∞ LUFS')
-    expect(screen.getByTestId('loudness-pill-lufs')).toHaveAttribute('data-grade', 'bad')
     expect(screen.getByTestId('loudness-pill-peak')).toHaveTextContent('-∞ dBTP')
-    expect(screen.getByTestId('loudness-pill-peak')).toHaveAttribute('data-grade', 'good')
+    // Nothing plays, so there is nothing to judge: not even the range, which reads 0.
+    for (const id of ['lufs', 'peak', 'range'])
+      expect(screen.getByTestId(`loudness-pill-${id}`)).not.toHaveAttribute('data-grade')
   })
 
   it('keeps both big figures, empty and unjudged, when the measurement failed', () => {

@@ -661,7 +661,7 @@ describe('NormalizeSection finding', () => {
     const figures = screen.getByTestId('waveform-figures')
     expect(figures).toHaveTextContent('Gain +6.0 dB')
     // -8.0 with the 0.5 dB the true peak had over the samples of the whole file.
-    expect(figures).toHaveTextContent('→ -1.5 dBTP')
+    expect(figures).toHaveTextContent('Peak -1.5 dBTP')
     // The head would clip, but it is not in the file being made.
     expect(screen.queryByTestId('waveform-clipped')).not.toBeInTheDocument()
   })

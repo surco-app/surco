@@ -118,7 +118,9 @@ function measuredLevel(loudness: LoudnessResult | null | undefined): Level | nul
 }
 
 // Volume, peak and gain, before and after. Every value has a cell of its own width and the
-// line is laid out even with nothing measured, so no option can wrap or resize it.
+// line is laid out even with nothing measured, so no option can wrap or resize it. A
+// figure that reads the same before and after is written once, with the room of the arrow and
+// the result after it.
 function Figures({
   before,
   after,
@@ -134,19 +136,32 @@ function Figures({
     before && after && [before, after].every((l) => Number.isFinite(l.lufs + l.truePeakDb))
       ? { before, after }
       : null
-  const change = (label: string, key: keyof Level, unit: string): React.JSX.Element => (
-    <span className="whitespace-nowrap">
-      {label}{' '}
-      <span className="inline-block w-[4.5ch] text-right">
-        {known && formatDb(known.before[key], i18n.language)}
+  const change = (label: string, key: keyof Level, unit: string): React.JSX.Element => {
+    const from = known && formatDb(known.before[key], i18n.language)
+    const to = known && formatDb(known.after[key], i18n.language)
+    const same = from !== null && from === to
+    return (
+      <span className="whitespace-nowrap">
+        {label}{' '}
+        <span className={`inline-block w-[4.5ch] text-right ${same ? 'font-medium text-fg' : ''}`}>
+          {from}
+        </span>
+        {same ? (
+          <>
+            {' '}
+            {unit}
+            <span aria-hidden="true" className="inline-block w-[7ch]" />
+          </>
+        ) : (
+          <>
+            <span className="inline-block w-[2.5ch] text-center">{' → '}</span>
+            <span className="inline-block w-[4.5ch] text-right font-medium text-fg">{to}</span>{' '}
+            {unit}
+          </>
+        )}
       </span>
-      {' → '}
-      <span className="inline-block w-[4.5ch] text-right font-medium text-fg">
-        {known && formatDb(known.after[key], i18n.language)}
-      </span>{' '}
-      {unit}
-    </span>
-  )
+    )
+  }
   const estimate = predicted && known ? tr('normalize.predictionEstimate') : undefined
   return (
     // biome-ignore lint/a11y/useSemanticElements: a fieldset is for form controls; the role only lets the line carry its name and description.

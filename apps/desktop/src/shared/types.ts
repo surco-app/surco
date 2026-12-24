@@ -890,6 +890,9 @@ export interface ForeignTag {
 export interface MetaRead {
   tags: TrackMetadata
   duration: number | null
+  // The length an MP3 with no frame count reads with the tags at its end counted as audio, as
+  // it was read before they were left out: a row or a session can still hold that one.
+  durationWithTags?: number
   cover: CoverRead | null
   foreignTags: ForeignTag[]
   // The review fields as the file spells them, only where that differs from the trimmed
@@ -1806,6 +1809,10 @@ export interface SpectrumResult {
   // Share of content samples whose lowest byte is non-zero, 0-100.
   bitsLowPct?: number
   damaged?: boolean
+  // Whether the file has no signal at all, so nothing above is a verdict on it. No spectrum pass
+  // can tell; the renderer adds it from the measured loudness (withSignal), only where the
+  // spectrum looks blank, and it is never cached. Absent on one of those, it is not known yet.
+  silent?: boolean
 }
 
 // Everything the list reads off a spectrum: the whole result but the ~300 KB image,

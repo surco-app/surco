@@ -9,6 +9,7 @@ import { coverSourceOf, keepCoverArg } from '../lib/coverSource'
 import { trackSignature } from '../lib/dirty'
 import { buildReleaseMeta } from '../lib/release'
 import { hasStagedEdits } from '../lib/sessionEdits'
+import type { TrackItem } from '../types'
 import { resetEditorSections, useMaximizedSection } from './useEditorSections'
 import { useTrackLibrary } from './useTrackLibrary'
 
@@ -146,7 +147,11 @@ describe('files found gone after a playlist opened', () => {
 describe('a file changed under its row', () => {
   const trim = { startSec: 2 }
   const inputBaked = { noise: { value: 'medium' as const, at: 1 } }
-  const changedTo = async (duration: number) => {
+  const changedTo = async (
+    duration: number,
+    durationWithTags?: number,
+    over: Partial<TrackItem> = {},
+  ) => {
     const read = { tags: tags({ title: 'A' }), duration: 200, cover: null, foreignTags: [] }
     const readMeta = vi.fn().mockResolvedValue(read)
     const onTrimReplaced = vi.fn()
@@ -154,8 +159,10 @@ describe('a file changed under its row', () => {
     await act(async () => {
       await result.current.addPaths(['/m/a.aiff'])
     })
-    act(() => result.current.updateTrack(result.current.tracks[0].id, { trim, inputBaked }))
-    readMeta.mockResolvedValue({ ...read, duration })
+    act(() =>
+      result.current.updateTrack(result.current.tracks[0].id, { trim, inputBaked, ...over }),
+    )
+    readMeta.mockResolvedValue({ ...read, duration, durationWithTags })
     await act(async () => {
       fireChanged({ changed: ['/m/a.aiff'], gone: [] })
       await new Promise((r) => setTimeout(r, 0))
@@ -191,6 +198,21 @@ describe('a file changed under its row', () => {
     expect(result.current.tracks[0].trim).toBeUndefined()
   })
 
+  // Read before the tags at the end were left out of the length, the row holds a longer one.
+  it('keeps them when the tags at the end explain the longer length it had', async () => {
+    const { row, onTrimReplaced } = await changedTo(180, 200)
+    expect(onTrimReplaced).not.toHaveBeenCalled()
+    expect(row).toMatchObject({ trim, inputBaked, duration: 180 })
+    const other = await changedTo(180, 190)
+    expect(other.row.trim).toBeUndefined()
+  })
+
+  it('compares nothing with a length worked out from another file', async () => {
+    const { row } = await changedTo(204, undefined, { lengthUnread: true })
+    expect(row).toMatchObject({ trim, inputBaked, duration: 204 })
+    expect(row.lengthUnread).toBeUndefined()
+  })
+
   it('keeps them when the audio is as long as it was', async () => {
     const { row, onTrimReplaced } = await changedTo(200.05)
     expect(onTrimReplaced).not.toHaveBeenCalled()
@@ -205,9 +227,16 @@ describe('what a reopened file carries', () => {
   const reopened = async (
     duration: number | null | Error,
     edit?: { meta: TrackMetadata; trim: { startSec: number } },
+    durationWithTags?: number,
   ) => {
     const onTrimReplaced = vi.fn()
-    const read = { tags: tags({ title: 'New' }), duration, cover: null, foreignTags: [] }
+    const read = {
+      tags: tags({ title: 'New' }),
+      duration,
+      durationWithTags,
+      cover: null,
+      foreignTags: [],
+    }
     const readMeta = vi.fn(async () => {
       if (duration instanceof Error) throw duration
       return read
@@ -244,6 +273,13 @@ describe('what a reopened file carries', () => {
     expect(onTrimReplaced).toHaveBeenCalledExactlyOnceWith('New')
   })
 
+  it('is kept, with the cut, when the length saved had the tags at the end in it', async () => {
+    const edit = { meta: tags({ title: 'Saved' }), trim: { startSec: 2 } }
+    const { row, onTrimReplaced } = await reopened(180, edit, 200)
+    expect(row()).toMatchObject({ inputBaked: dials, trim: edit.trim })
+    expect(onTrimReplaced).not.toHaveBeenCalled()
+  })
+
   // A read can answer that it failed or throw outright (the main process gone away).
   it.each([
     ['answers with none', null],
@@ -277,9 +313,12 @@ describe('the length of a copy the row moved to', () => {
       await result.current.addPaths(['/m/a.aiff'])
     })
     const { id } = result.current.tracks[0]
-    act(() => result.current.updateTrack(id, { duration: 190, coverUrl: 'blob:new' }))
+    act(() =>
+      result.current.updateTrack(id, { duration: 190, lengthUnread: true, coverUrl: 'blob:new' }),
+    )
     await act(() => result.current.refreshLengthFromDisk(id, '/m/a.aiff'))
     expect(result.current.tracks[0]).toMatchObject({ duration: 200, coverUrl: 'blob:new' })
+    expect(result.current.tracks[0].lengthUnread).toBeUndefined()
     readMeta.mockRejectedValue(new Error('ENOENT'))
     await act(() => result.current.refreshLengthFromDisk(id, '/m/a.aiff'))
     expect(result.current.tracks[0].duration).toBeUndefined()

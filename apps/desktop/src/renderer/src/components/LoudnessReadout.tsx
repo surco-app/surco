@@ -15,6 +15,7 @@ import {
   gradeLufs,
   gradeNoiseFloor,
   gradeTruePeak,
+  hasNoSignal,
   predictNormalized,
 } from '../lib/quality'
 import { SectionSubhead } from './SectionSubhead'
@@ -92,6 +93,8 @@ export function LoudnessReadout({
   handoff,
 }: Props): React.JSX.Element {
   const { t: tr, i18n } = useTranslation()
+  // Nothing plays in a silent track: its -70 LUFS and its 0 LU are no fault of a master.
+  const silent = hasNoSignal(loud)
   const figure = (
     id: string,
     label: string,
@@ -100,7 +103,16 @@ export function LoudnessReadout({
     hint: string,
     estimate: string | null = null,
     testid = `loudness-pill-${id}`,
-  ): Figure => ({ id, testid, label, value, unit, grade, hint, estimate })
+  ): Figure => ({
+    id,
+    testid,
+    label,
+    value,
+    unit,
+    grade: silent ? null : grade,
+    hint,
+    estimate,
+  })
   // Where the conversion will land, from the figures already measured — the same
   // prediction the Normalize section draws under its preview wave, so the two readings
   // of the same pending conversion cannot disagree. Null while normalization is off.

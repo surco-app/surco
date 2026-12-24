@@ -1,18 +1,22 @@
 import { Clock, Play, Search, X } from 'lucide-react'
 import type React from 'react'
-import { useId, useMemo, useRef, useState } from 'react'
+import { useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import { keyIn } from '../../../shared/camelot'
 import type { PairSuggestion } from '../../../shared/matchingSuggestions'
 import type { CollectionTrack } from '../../../shared/types'
 import { useFocusAfterRemoval } from '../hooks/useFocusAfterRemoval'
+import { FLOAT_SURFACE } from '../lib/floatSurface'
 import { lastInputWasKeyboard } from '../lib/inputModality'
+import { LAYER } from '../lib/layers'
 import type { MatchingPartner } from '../lib/matchingPartners'
 import { menuItems, menuStep } from '../lib/menuStep'
 import { foldText } from '../lib/normalizeText'
 import { useAppSettings } from '../lib/settingsContext'
 import { PILL_TEXT } from './ListRow'
 import { SuggestionActions, TrackLine } from './MatchingSuggestions'
+import { type MenuPlacement, placeMenu } from './menuPlacement'
 import { SectionBody } from './SectionBody'
 import { SectionHeader } from './SectionHeader'
 import { MatchingIcon } from './SourceIcons'
@@ -160,6 +164,42 @@ export function MatchingSection({
     if (e.key === 'Enter') stop.click()
     else next.focus()
   }
+  function inSearch(target: EventTarget | null): boolean {
+    return (
+      target instanceof Node &&
+      !!(searchRef.current?.contains(target) || resultsRef.current?.contains(target))
+    )
+  }
+  // Fixed to the window, since the scrolling editor would cut them, so they are placed again
+  // as the field moves under them. Out of the scroller's sight there is no field to hang from.
+  const listed = open && results.length > 0
+  const [pos, setPos] = useState<MenuPlacement | null>(null)
+  // biome-ignore lint/correctness/useExhaustiveDependencies: each keystroke measures again, since the editor may have grown above the field
+  useLayoutEffect(() => {
+    if (!listed) return
+    const field = inputRef.current?.closest('label')
+    if (!field) return
+    const place = (): void => setPos(placeMenu(field.getBoundingClientRect()))
+    place()
+    const onScroll = (e: Event): void => {
+      if (!(e.target instanceof Node) || !e.target.contains(field)) return
+      const at = field.getBoundingClientRect()
+      const seen = e.target instanceof Element ? e.target.getBoundingClientRect() : null
+      if (seen && (at.bottom <= seen.top || at.top >= seen.bottom)) setQuery('')
+      else place()
+    }
+    const onPointerDown = (e: PointerEvent): void => {
+      if (!inSearch(e.target)) setQuery('')
+    }
+    window.addEventListener('resize', place)
+    window.addEventListener('scroll', onScroll, true)
+    window.addEventListener('pointerdown', onPointerDown, true)
+    return () => {
+      window.removeEventListener('resize', place)
+      window.removeEventListener('scroll', onScroll, true)
+      window.removeEventListener('pointerdown', onPointerDown, true)
+    }
+  }, [listed, query])
   function pickResult(track: CollectionTrack): void {
     setQuery('')
     onAdd(track)
@@ -179,6 +219,106 @@ export function MatchingSection({
       <SectionBody open={open}>
         {/* biome-ignore lint/a11y/noStaticElementInteractions: the keys belong to the rows inside, walked in one place */}
         <div ref={bodyRef} onKeyDown={onStopKeyDown} onFocus={handoff.forget}>
+          {/* The results' blur bubbles here too, portaled as they are. ⌘Tab to another app is
+              also a blur, and the DJ comes back to the search they left, as a macOS search
+              field keeps it. */}
+          {/* biome-ignore lint/a11y/noStaticElementInteractions: it only hears the focus leave the field and its results */}
+          <div
+            ref={searchRef}
+            className="mt-4"
+            onBlur={(e) => {
+              if (document.hasFocus() && !inSearch(e.relatedTarget)) setQuery('')
+            }}
+          >
+            <label className="flex items-center gap-2 rounded-md border border-[var(--color-input-border)] bg-[var(--color-field)] px-2.5 py-1.5 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-[var(--color-accent)]">
+              <Search size={14} className="shrink-0 text-fg-faint" aria-hidden="true" />
+              <input
+                ref={inputRef}
+                data-testid="matching-search"
+                role="combobox"
+                aria-autocomplete="list"
+                aria-controls={listed ? resultsId : undefined}
+                aria-expanded={listed}
+                aria-label={tr('editor.matchingSearch', { program })}
+                placeholder={tr('editor.matchingSearch', { program })}
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.nativeEvent.isComposing) return
+                  if (e.key === 'Escape' && query !== '') {
+                    e.stopPropagation()
+                    setQuery('')
+                    return
+                  }
+                  if (e.key === 'Escape' && onLeave) {
+                    e.preventDefault()
+                    e.stopPropagation()
+                    onLeave()
+                    return
+                  }
+                  if (e.key === 'Enter' && results.length > 0) {
+                    e.preventDefault()
+                    e.stopPropagation()
+                    pickResult(results[0])
+                    return
+                  }
+                  // ⌥↓ stays the step to the next track, as in every field of the editor.
+                  if (e.key !== 'ArrowDown' || e.altKey || e.metaKey || e.ctrlKey || e.shiftKey)
+                    return
+                  const first = stops()[0]
+                  if (!first) return
+                  e.preventDefault()
+                  e.stopPropagation()
+                  first.focus()
+                }}
+                className="min-w-0 flex-1 bg-transparent text-sm text-fg outline-none focus-visible:shadow-none placeholder:text-fg-faint"
+              />
+            </label>
+            {listed &&
+              pos &&
+              createPortal(
+                <div
+                  ref={resultsRef}
+                  id={resultsId}
+                  role="listbox"
+                  // Portaled out of the column, whose ⌘[ and ⌘] must still work from a result.
+                  data-shortcut-scope="editor"
+                  data-testid="matching-results"
+                  aria-label={tr('editor.matchingSearch', { program })}
+                  // A press on its scrollbar is not one that leaves the search.
+                  onMouseDown={(e) => {
+                    if (e.target === e.currentTarget) e.preventDefault()
+                  }}
+                  style={{
+                    zIndex: LAYER.overlay,
+                    top: pos.top,
+                    bottom: pos.bottom,
+                    left: pos.left,
+                    width: pos.minWidth,
+                    maxHeight: pos.maxHeight,
+                  }}
+                  className={`fixed flex flex-col overflow-y-auto ${FLOAT_SURFACE}`}
+                >
+                  {results.map((track) => (
+                    <button
+                      key={track.contentId}
+                      type="button"
+                      role="option"
+                      aria-selected={false}
+                      data-testid="matching-result"
+                      data-matching-stop="result"
+                      tabIndex={-1}
+                      onClick={() => pickResult(track)}
+                      className={`press flex w-full min-w-0 shrink-0 flex-col px-3 py-1.5 text-left hover:bg-[var(--color-hover)] ${INSET_RING}`}
+                    >
+                      <span className="truncate text-sm text-fg">{track.title}</span>
+                      <span className="truncate text-xs text-fg-dim">{track.artist}</span>
+                    </button>
+                  ))}
+                </div>,
+                document.body,
+              )}
+          </div>
           {pairSelection && (
             <button
               type="button"
@@ -190,7 +330,7 @@ export function MatchingSection({
                 count: pairSelection.count,
               })}
               onClick={() => pairSelection.onPair?.()}
-              className="press relative mt-4 flex items-center gap-2 rounded-md border border-[var(--color-input-border)] bg-[var(--color-field)] px-2.5 py-1 text-sm text-fg hover:bg-[var(--color-hover)] aria-disabled:opacity-40 aria-disabled:hover:bg-[var(--color-field)]"
+              className="press relative mt-3 flex items-center gap-2 rounded-md border border-[var(--color-input-border)] bg-[var(--color-field)] px-2.5 py-1 text-sm text-fg hover:bg-[var(--color-hover)] aria-disabled:opacity-40 aria-disabled:hover:bg-[var(--color-field)]"
             >
               <MatchingIcon size={14} className="shrink-0 text-[var(--color-accent)]" />
               {tr('editor.matchingPairSelection')}
@@ -299,84 +439,6 @@ export function MatchingSection({
               </div>
             </div>
           )}
-          <div ref={searchRef} className="mt-3 flex flex-col gap-1.5">
-            <label className="flex items-center gap-2 rounded-md border border-[var(--color-input-border)] bg-[var(--color-field)] px-2.5 py-1.5 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-[var(--color-accent)]">
-              <Search size={14} className="shrink-0 text-fg-faint" aria-hidden="true" />
-              <input
-                ref={inputRef}
-                data-testid="matching-search"
-                role="combobox"
-                aria-autocomplete="list"
-                aria-controls={results.length > 0 ? resultsId : undefined}
-                aria-expanded={results.length > 0}
-                aria-label={tr('editor.matchingSearch', { program })}
-                placeholder={tr('editor.matchingSearch', { program })}
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.nativeEvent.isComposing) return
-                  if (e.key === 'Escape' && query !== '') {
-                    e.stopPropagation()
-                    setQuery('')
-                    return
-                  }
-                  if (e.key === 'Escape' && onLeave) {
-                    e.preventDefault()
-                    e.stopPropagation()
-                    onLeave()
-                    return
-                  }
-                  if (e.key === 'Enter' && results.length > 0) {
-                    e.preventDefault()
-                    e.stopPropagation()
-                    pickResult(results[0])
-                    return
-                  }
-                  // ⌥↓ stays the step to the next track, as in every field of the editor.
-                  if (e.key !== 'ArrowDown' || e.altKey || e.metaKey || e.ctrlKey || e.shiftKey)
-                    return
-                  const first = stops()[0]
-                  if (!first) return
-                  e.preventDefault()
-                  e.stopPropagation()
-                  first.focus()
-                }}
-                // ⌘Tab to another app blurs the field too, and the DJ comes back to the
-                // search they left, as a macOS search field keeps it.
-                onBlur={(e) => {
-                  if (!document.hasFocus()) return
-                  if (!searchRef.current?.contains(e.relatedTarget)) setQuery('')
-                }}
-                className="min-w-0 flex-1 bg-transparent text-sm text-fg outline-none focus-visible:shadow-none placeholder:text-fg-faint"
-              />
-            </label>
-            {results.length > 0 && (
-              <div
-                ref={resultsRef}
-                id={resultsId}
-                role="listbox"
-                aria-label={tr('editor.matchingSearch', { program })}
-                className="flex flex-col overflow-hidden rounded-lg border border-[var(--color-line)]"
-              >
-                {results.map((track) => (
-                  <button
-                    key={track.contentId}
-                    type="button"
-                    role="option"
-                    aria-selected={false}
-                    data-testid="matching-result"
-                    data-matching-stop="result"
-                    tabIndex={-1}
-                    onClick={() => pickResult(track)}
-                    className={`press flex w-full min-w-0 flex-col px-3 py-1.5 text-left hover:bg-[var(--color-hover)] ${INSET_RING}`}
-                  >
-                    <span className="truncate text-sm text-fg">{track.title}</span>
-                    <span className="truncate text-xs text-fg-dim">{track.artist}</span>
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
         </div>
       </SectionBody>
     </div>

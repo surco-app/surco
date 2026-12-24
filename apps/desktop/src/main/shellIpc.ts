@@ -6,7 +6,7 @@ import log from 'electron-log/main'
 import type { LibraryProgram } from '../shared/djProgram'
 import { errorWithKey } from '../shared/errorKeys'
 import type { LibraryHold, MusicEntryRef, TrashHold, TrashOutcome } from '../shared/types'
-import { isSameFile } from './inplace'
+import { fileIdentity, isSameFile } from './inplace'
 import { libraryBackupRoot } from './libraryBackups'
 import type { MediaAccess } from './mediaAccess'
 import { currentBackupPolicy } from './originalKeeper'
@@ -213,6 +213,10 @@ export function registerShellIpc(
     if (!mediaAccess.isAllowed(a)) return false
     return isSameFile(a, b)
   })
+  // Whether a copy is still the file Surco wrote there, under the same allowlist.
+  ipcMain.handle('files:identity', (_e, path: string) =>
+    mediaAccess.isAllowed(path) ? fileIdentity(path) : undefined,
+  )
   ipcMain.handle('clipboard:write', (_e, text: string) => clipboard.writeText(text))
   // The log path is resolved here (not sent by the renderer) so this can't be
   // used to reveal arbitrary files.

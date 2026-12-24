@@ -109,12 +109,13 @@ export function CoverPlaceholder({
   )
 }
 
-export type PillTone = 'good' | 'warn' | 'danger'
+export type PillTone = 'good' | 'warn' | 'danger' | 'neutral'
 
 export const PILL_TONE: Record<PillTone, string> = {
   good: 'bg-good/15 text-[var(--color-good-label)]',
   warn: 'bg-warn/20 text-[var(--color-warn-label)]',
   danger: 'bg-danger/20 text-[var(--color-danger-label)]',
+  neutral: 'bg-[var(--color-panel-2)] text-fg-dim',
 }
 
 // The stylesheet keys the selected row's opaque pill off each list's testid and data-tone.

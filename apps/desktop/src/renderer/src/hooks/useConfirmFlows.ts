@@ -24,6 +24,7 @@ import type {
 import type { StaleLibraryCopy } from '../lib/appleMusicLibrary'
 import { baseName } from '../lib/baseName'
 import { eligibleForBatch, formatChosenFor, holdsLooseTrack, runDestination } from '../lib/batch'
+import { copyReplaced } from '../lib/copyReplaced'
 import { deriveTagPatches } from '../lib/deriveTags'
 import {
   copyOutOfLibrary,
@@ -546,11 +547,14 @@ export function useConfirmFlows({
     })
   }
 
-  function followCopy(track: TrackItem): void {
-    const patch = sourceTrashedPatch(track)
+  async function followCopy(track: TrackItem): Promise<void> {
+    const replaced = await copyReplaced(track)
+    // Asking takes a stat, and a cut placed meanwhile has to be said to go.
+    const now = tracksRef.current.find((t) => t.id === track.id) ?? track
+    const patch = sourceTrashedPatch(now, replaced)
     updateTrack(track.id, patch)
     if (patch.inputPath) refreshLength(track.id, patch.inputPath)
-    if (losesLaterTrim(track)) onTrimDropped(track.listLabel)
+    if (losesLaterTrim(now)) onTrimDropped(now.listLabel)
   }
 
   // This offer is never automatic: three runs on 15/09 looked like a correct replacement and
@@ -590,7 +594,7 @@ export function useConfirmFlows({
       })
       const going: { path: string; gone: () => void }[] = []
       if (originalPath && left.includes(originalPath) && !kept.has(originalPath))
-        going.push({ path: originalPath, gone: () => followCopy(track) })
+        going.push({ path: originalPath, gone: () => void followCopy(track) })
       for (const { path, trackId } of superseded) {
         if (!left.includes(path) || kept.has(path)) continue
         going.push({ path, gone: () => updateTrack(trackId, { supersededTrashed: true }) })
@@ -627,7 +631,7 @@ export function useConfirmFlows({
           (res) => {
             if (res?.location) {
               for (const t of tracksRef.current) {
-                if (t.inputPath === res.location) followCopy(t)
+                if (t.inputPath === res.location) void followCopy(t)
               }
             }
             onOldMusicCopyRemoved()

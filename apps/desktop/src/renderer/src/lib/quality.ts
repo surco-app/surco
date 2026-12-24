@@ -1,5 +1,11 @@
 import { PROBED_CEILING_HZ } from '../../../shared/spectrum'
-import type { Mp3Quality, NormalizeConfig, TrimRange } from '../../../shared/types'
+import type {
+  LoudnessResult,
+  Mp3Quality,
+  NormalizeConfig,
+  SpectrumVerdict,
+  TrimRange,
+} from '../../../shared/types'
 import { formatFixed, formatUpTo } from './numberFormat'
 
 // Three-step lossless verdict (green/amber/red), banded on the absolute cutoff
@@ -94,6 +100,60 @@ export function isTranscode(
   return cutoffHz < GOOD_CUTOFF_HZ
 }
 
+// The integrated loudness ebur128 gives anything under its absolute gate, silence included.
+export const GATED_LUFS = -70
+
+// Whether every sample of the file is zero. A very quiet track still has a peak. The disk
+// cache is JSON, which turns the -Infinity of silence into null.
+export function hasNoSignal(
+  loudness: Pick<LoudnessResult, 'truePeakDb'> | null | undefined,
+): boolean {
+  return !!loudness && !Number.isFinite(loudness.truePeakDb ?? -Infinity)
+}
+
+// A picture with nothing in it is 411 bytes of PNG; one second of a lone tone already takes
+// 2 KB, and music takes hundreds.
+const EMPTY_PICTURE_CHARS = 1000
+
+// Empty bands are all alike, so silence reads as highs that reach the top. So does a track the
+// probed stretches fell between the music of, which is why only the loudness settles it. An
+// analysis from before the steepest step was kept is told by its picture, where it has one.
+function looksBlank(spectrum: SpectrumVerdict & { image?: string }): boolean {
+  if (spectrum.hasKnee || spectrum.processed) return false
+  const { fineStepDb, image, cutoffHz, sampleRateHz } = spectrum
+  if (fineStepDb !== undefined) return fineStepDb === 0
+  const top = Math.min(sampleRateHz / 2, PROBED_CEILING_HZ)
+  return !!image && image.length < EMPTY_PICTURE_CHARS && cutoffHz !== null && cutoffHz >= top
+}
+
+// Whether the spectrum may be of nothing at all and no loudness has settled it, so there is no
+// verdict yet.
+export function awaitsSignal(spectrum: SpectrumVerdict): boolean {
+  return spectrum.silent === undefined && looksBlank(spectrum)
+}
+
+const settled = new WeakMap<SpectrumVerdict, Map<boolean, SpectrumVerdict>>()
+
+// The spectrum with what the loudness knows of it, from its whole measurement or, in a reopened
+// session, from the integrated number alone, which only says there is music when it is above
+// the gate. One that never looked blank comes back untouched. The same object every time,
+// since the list compares verdicts by identity.
+export function withSignal<T extends SpectrumVerdict>(
+  spectrum: T | undefined,
+  loudness: LoudnessResult | null | undefined,
+  lufs?: number,
+): T | undefined {
+  if (!spectrum) return spectrum
+  const silent = hasNoSignal(loudness)
+  if (!silent && !awaitsSignal(spectrum)) return spectrum
+  if (!silent && !loudness && !(lufs !== undefined && lufs > GATED_LUFS)) return spectrum
+  const twins = settled.get(spectrum) ?? new Map<boolean, SpectrumVerdict>()
+  settled.set(spectrum, twins)
+  const twin = twins.get(silent) ?? { ...spectrum, silent }
+  twins.set(silent, twin)
+  return twin as T
+}
+
 // A sample rate as its nominal name, "44,1 kHz" or "96 kHz", rather than a measured
 // frequency's one fixed decimal.
 export function formatSampleRate(hz: number, language: string): string {
@@ -138,10 +198,13 @@ export function formatDb(value: number, language: string): string {
   return formatFixed(value, 1, language)
 }
 
-// The tenth formatDb shows, for what is decided or signed by the figure on screen. A hair
-// either side of zero gives 0, never -0.
+const TENTHS = new Intl.NumberFormat('en', { maximumFractionDigits: 1, useGrouping: false })
+
+// The tenth formatDb shows, for what is decided or signed by the figure on screen, rounded by
+// the same formatter: Math.round takes -44.95 to -44.9, which prints as -45.0. A hair either
+// side of zero gives 0, never -0.
 export function roundDb(value: number): number {
-  return Math.round(value * 10) / 10 || 0
+  return Number.isFinite(value) ? Number(TENTHS.format(value)) || 0 : value
 }
 
 // A change of level, always signed: "+4.5", "-2.0", "0.0".
@@ -157,16 +220,27 @@ export const WIDEST_DB = 88.8
 // so the verdict is readable without understanding the number. Tuned for a
 // DJ/streaming library rather than mastering, and deliberately lenient in the
 // middle band. -Infinity (silence) falls out correctly: no peak is good, no
-// loudness is bad. Every one but the DC offset judges the tenth on screen, so a figure
-// that reads as its limit is judged as the limit the help gives.
+// loudness is bad. Every one judges the tenth on screen, so a figure that reads as its
+// limit is judged as the limit the help gives.
 export type Grade = 'good' | 'warn' | 'bad'
+
+// Where each figure stops being good, the limits the help quotes.
+export const GOOD_LIMITS = {
+  lufs: { min: -16, max: -8 },
+  truePeak: -1,
+  range: 3,
+  crest: 8,
+  balance: 1,
+  dcPercent: 0.2,
+  noise: -45,
+}
 
 // A true peak over 0 dBFS clips once the file is re-encoded to a lossy codec or
 // played through a DAC; the last dB of headroom is where inter-sample peaks bite.
 export function gradeTruePeak(dbtp: number): Grade {
   const shown = roundDb(dbtp)
   if (shown > 0) return 'bad'
-  if (shown > -1) return 'warn'
+  if (shown > GOOD_LIMITS.truePeak) return 'warn'
   return 'good'
 }
 
@@ -176,17 +250,15 @@ export function gradeTruePeak(dbtp: number): Grade {
 export function gradeLufs(lufs: number): Grade {
   const shown = roundDb(lufs)
   if (shown < -20 || shown > -6) return 'bad'
-  if (shown < -16 || shown > -8) return 'warn'
+  if (shown < GOOD_LIMITS.lufs.min || shown > GOOD_LIMITS.lufs.max) return 'warn'
   return 'good'
 }
 
 // Loudness range is the soft-to-loud spread; a near-zero range is the
-// loudness-war signature of heavy compression.
+// loudness-war signature of heavy compression. No middle band, as with the crest factor:
+// 49 % of 10,854 measured tracks sit between 3 and 6 LU.
 export function gradeLra(lra: number): Grade {
-  const shown = roundDb(lra)
-  if (shown < 3) return 'bad'
-  if (shown < 6) return 'warn'
-  return 'good'
+  return roundDb(lra) < GOOD_LIMITS.range ? 'bad' : 'good'
 }
 
 // Left/right level difference in dB: a tightly matched pair is fine, a few dB is
@@ -194,15 +266,16 @@ export function gradeLra(lra: number): Grade {
 export function gradeBalance(diffDb: number): Grade {
   const shown = roundDb(diffDb)
   if (shown >= 3) return 'bad'
-  if (shown >= 1) return 'warn'
+  if (shown >= GOOD_LIMITS.balance) return 'warn'
   return 'good'
 }
 
 // DC offset as a fraction of full scale: digital rips are usually near zero, so
 // anything past ~1% points to a biased capture worth fixing.
 export function gradeDcOffset(offset: number): Grade {
-  if (offset >= 0.01) return 'bad'
-  if (offset >= 0.002) return 'warn'
+  const shown = roundDb(offset * 100)
+  if (shown >= 1) return 'bad'
+  if (shown >= GOOD_LIMITS.dcPercent) return 'warn'
   return 'good'
 }
 
@@ -212,7 +285,7 @@ export function gradeDcOffset(offset: number): Grade {
 // and a warning that fires on more than half a library warns of nothing.
 export function gradeCrest(crestDb: number): Grade {
   const shown = roundDb(crestDb)
-  return shown < 8 ? 'bad' : 'good'
+  return shown < GOOD_LIMITS.crest ? 'bad' : 'good'
 }
 
 // Noise floor in dB, lower (more negative) is cleaner. Graded leniently — a
@@ -221,7 +294,7 @@ export function gradeCrest(crestDb: number): Grade {
 export function gradeNoiseFloor(floorDb: number): Grade {
   const shown = roundDb(floorDb)
   if (shown > -30) return 'bad'
-  if (shown > -45) return 'warn'
+  if (shown > GOOD_LIMITS.noise) return 'warn'
   return 'good'
 }
 

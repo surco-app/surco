@@ -88,12 +88,21 @@ describe('NormalizeFinding', () => {
     expect(status).toHaveTextContent('Applied')
   })
 
-  // Each channel then takes its own gain, which is not the one offered.
-  it('is not applied while the channels are taken separately', () => {
+  // The target is set and the loudest channel reaches it, so no gain is missing.
+  it('is applied with the channels taken separately too', () => {
     const { onApply } = show(-5.5, { ...OFF, mode: 'peak', peakPerChannel: true })
-    fireEvent.click(screen.getByRole('button', { name: 'Raise 4.5 dB' }))
-    expect(onApply).toHaveBeenCalledOnce()
-    expect(screen.getByRole('status')).toBeEmptyDOMElement()
+    const action = screen.getByRole('button', { name: 'Applied' })
+    expect(action).toHaveAttribute('aria-disabled', 'true')
+    fireEvent.click(action)
+    expect(onApply).not.toHaveBeenCalled()
+    expect(screen.getByRole('status')).toHaveTextContent('Applied')
+  })
+
+  it('still offers it over another peak with the channels taken separately', () => {
+    show(-5.5, { ...OFF, mode: 'peak', peakDb: -2, peakPerChannel: true })
+    expect(screen.getByRole('button', { name: 'Raise 4.5 dB' })).not.toHaveAttribute(
+      'aria-disabled',
+    )
   })
 
   it('holds both words of the action, so being applied does not resize it', () => {

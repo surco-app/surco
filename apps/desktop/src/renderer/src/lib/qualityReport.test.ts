@@ -47,6 +47,7 @@ describe('reportVerdictColor', () => {
     expect(reportVerdictColor('warn')).toBe('#e0af68')
     expect(reportVerdictColor('bad')).toBe('#f7768e')
     expect(reportVerdictColor('processed')).toBe('#e0af68')
+    expect(reportVerdictColor('silent')).toBe('#9aa5ce')
   })
 })
 

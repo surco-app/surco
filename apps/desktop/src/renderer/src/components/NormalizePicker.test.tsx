@@ -331,6 +331,17 @@ describe('NormalizePicker detail row', () => {
     expect(screen.getByTestId('normalize-peak-per-channel')).toBeEnabled()
   })
 
+  // At 447 px one floated at the right and the other fell alone to a line of its own.
+  it('moves both boxes to the next line together when they do not fit', () => {
+    mount(streaming)
+    const boxes = ['normalize-peak-per-channel', 'normalize-remove-dc'].map((id) =>
+      screen.getByTestId(id).closest('label'),
+    )
+    const pair = boxes[0]?.parentElement
+    expect([...(pair?.children ?? [])]).toEqual(boxes)
+    expect(pair?.parentElement).toBe(screen.getByTestId('normalize-detail'))
+  })
+
   // A box that cannot be ticked has to look it, and only once: under Off the whole row is
   // already dimmed, and a second dim would all but erase it.
   it('dims per-channel on its own only while the rest of the row is in use', () => {

@@ -75,6 +75,11 @@ export interface TrackItem extends TrackOrigin {
   // Total length in seconds, probed when the file is added. Undefined when the
   // probe failed or has not run yet, so the row simply omits the time.
   duration?: number
+  // MetaRead.durationWithTags of the same read.
+  durationWithTags?: number
+  // The row moved to another file and `duration` was worked out from the one it had: shown, but
+  // compared with nothing and not saved until the file is read.
+  lengthUnread?: true
   sourcePreview?: SourcePreview
   inFiles?: boolean
   coverUrl?: string

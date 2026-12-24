@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { GOOD_LIMITS } from '../lib/quality'
 import ca from './locales/ca.json'
 import de from './locales/de.json'
 import en from './locales/en.json'
@@ -29,17 +30,22 @@ describe('loudness help copy', () => {
     }
   })
 
-  // The quoted bands have to be the ones lib/quality.ts colours the pills with, or the
-  // copy would tell the user one thing while the dot beside the number says another.
-  it('quotes the same thresholds the pills grade against', () => {
-    expect(editor.loudnessRangeLufs).toContain('-16')
-    expect(editor.loudnessRangeLufs).toContain('-8')
-    expect(editor.loudnessRangeRange).toContain('6 LU')
-    for (const locale of LOCALES) {
-      expect(locale.editor.loudnessRangeCrest).toMatch(/(^|\D)8 dB/)
-      expect(locale.editor.loudnessRangeCrest).not.toContain('12')
+  // The copy writes the limits out by hand, so each is looked up here from the ones that
+  // colour the figures: with one of the two changed alone, the help would say one thing
+  // and the mark beside the number another.
+  it('quotes the same thresholds the figures are graded against', () => {
+    const { lufs, truePeak, range, crest, balance, dcPercent, noise } = GOOD_LIMITS
+    const quotes = (limit: number, unit: string): RegExp =>
+      new RegExp(`(^|[^\\d.,-])${String(limit).replace('.', '[.,]')}\\s?${unit}`)
+    for (const { editor } of LOCALES) {
+      expect(editor.loudnessRangeLufs).toMatch(new RegExp(`${lufs.min}\\D+${lufs.max} LUFS`))
+      expect(editor.loudnessRangePeak).toMatch(quotes(truePeak, 'dBTP'))
+      expect(editor.loudnessRangeRange).toMatch(quotes(range, 'LU'))
+      expect(editor.loudnessRangeCrest).toMatch(quotes(crest, 'dB'))
+      expect(editor.loudnessRangeBalance).toMatch(quotes(balance, 'dB'))
+      expect(editor.loudnessRangeDc).toMatch(quotes(dcPercent, '%'))
+      expect(editor.loudnessRangeNoise).toMatch(quotes(noise, 'dB'))
     }
-    expect(editor.loudnessRangeBalance).toContain('1 dB')
   })
 
   // The other half of the request: say plainly when nothing in the app will change a

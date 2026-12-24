@@ -27,6 +27,32 @@ describe('labels in narrow slots fit whole in every language, so none is cut or 
       expect(columns(inEditor), inEditor).toBeLessThanOrEqual(columns(noBetter))
     })
 
+    // They share the title's line from 368 px up, where they show (OutputNameSection). The Spanish and the French
+    // ones, the widest, take about 360 px of it.
+    it(`keeps the ${lang} output name actions on their title's line`, () => {
+      const { outputName, regenerate, changePattern } = strings.editor
+      const line = outputName + regenerate + changePattern
+      expect(columns(line), line).toBeLessThanOrEqual(
+        columns('Nom de sortieRéinitialiserChanger le modèle'),
+      )
+    })
+
+    // Below that width only the icons stay beside it, and at 197 px, the narrowest editor, they
+    // leave the Spanish title 4 px to spare.
+    it(`keeps the ${lang} output name title whole beside the two icons`, () => {
+      const title = strings.editor.outputName
+      expect(columns(title), title).toBeLessThanOrEqual(columns('Nombre de salida'))
+    })
+
+    // At 197 px the options go in two columns of 97 px in small type, where the Italian word
+    // takes 83 of the 89 px inside; a longer one would leave its segment.
+    it(`keeps every word of the ${lang} volume options inside its segment`, () => {
+      const { mode, option, preset } = strings.normalize
+      const labels = [mode.none, option.peak, preset.streaming, preset.club, preset.custom]
+      for (const word of labels.flatMap((label) => label.split(' ')))
+        expect(columns(word), word).toBeLessThanOrEqual(columns('Personalizzato'))
+    })
+
     it(`keeps the ${lang} review field header on one line like «Field»`, () => {
       const header = strings.musicReview.detail.field
       expect(columns(header), header).toBeLessThanOrEqual(columns('Field'))

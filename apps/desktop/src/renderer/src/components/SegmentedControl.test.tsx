@@ -307,11 +307,15 @@ describe('SegmentedControl in a narrow panel', () => {
   // A row that does not fit used to wrap and leave its last option alone on a second line
   // ("Benutzerdefiniert" under three presets). It lays out as an even grid of two rows
   // instead, and goes back to one row as soon as the panel is wide enough.
-  function withWidths(natural: number, available: number) {
+  function withWidths(natural: number, available: number, each: number[] = []) {
     const offset = vi
       .spyOn(HTMLElement.prototype, 'offsetWidth', 'get')
       .mockImplementation(function (this: HTMLElement) {
-        return this.dataset.testid === 'seg-measure' ? natural : 0
+        if (this.dataset.testid === 'seg-measure') return natural
+        const row = this.parentElement
+        return row?.dataset.testid === 'seg-measure'
+          ? (each[[...row.children].indexOf(this)] ?? 0)
+          : 0
       })
     const client = vi
       .spyOn(HTMLElement.prototype, 'clientWidth', 'get')
@@ -345,6 +349,82 @@ describe('SegmentedControl in a narrow panel', () => {
     expect(group.style.gridTemplateColumns).toBe('repeat(2, minmax(0, 1fr))')
     restore()
   })
+
+  // The volume options of the editor, in the widths San Francisco gives their labels.
+  it.each<[string, number[], Record<number, [columns: number, tight: boolean]>]>([
+    [
+      'ca',
+      [19, 39, 94, 51, 84],
+      { 197: [2, true], 260: [2, false], 320: [2, false], 395: [3, false], 438: [3, false] },
+    ],
+    [
+      'de',
+      [25, 51, 94, 51, 79],
+      { 197: [2, true], 260: [2, false], 320: [2, false], 395: [3, false], 438: [3, false] },
+    ],
+    [
+      'en',
+      [21, 51, 94, 51, 50],
+      { 197: [2, true], 260: [2, false], 320: [2, false], 395: [3, false], 438: [1, false] },
+    ],
+    [
+      'es',
+      [19, 47, 94, 51, 91],
+      { 197: [2, true], 260: [2, false], 320: [2, false], 395: [3, false], 438: [3, false] },
+    ],
+    [
+      'fr',
+      [64, 39, 94, 51, 83],
+      { 197: [2, true], 260: [2, false], 320: [2, false], 395: [3, false], 438: [3, false] },
+    ],
+    [
+      'it',
+      [19, 55, 94, 51, 95],
+      { 197: [2, true], 260: [2, false], 320: [2, false], 395: [3, false], 438: [3, false] },
+    ],
+    [
+      'ja',
+      [27, 59, 121, 62, 54],
+      { 197: [2, true], 260: [2, true], 320: [2, false], 395: [2, false], 438: [3, false] },
+    ],
+    [
+      'pt-BR',
+      [65, 47, 94, 51, 91],
+      { 197: [2, true], 260: [2, false], 320: [2, false], 395: [3, false], 438: [3, false] },
+    ],
+  ])(
+    'gives the %s volume options only the columns their longest label fits in',
+    (_, labels, at) => {
+      const natural = labels.reduce((sum, w) => sum + w + 32, 0) + 2 * (labels.length - 1)
+      const options = labels.map((_, i) => `o${i}`)
+      for (const [room, [columns, tight]] of Object.entries(at)) {
+        const restore = withWidths(
+          natural,
+          Number(room),
+          labels.map((w) => w + 32),
+        )
+        render(
+          <div>
+            <SegmentedControl
+              options={options}
+              value="o0"
+              onChange={vi.fn()}
+              testidPrefix="seg"
+              labelFor={(id) => id}
+              label="Volume"
+            />
+          </div>,
+        )
+        const group = screen.getByRole('group', { name: 'Volume' })
+        expect(group.style.gridTemplateColumns, room).toBe(
+          columns === 1 ? '' : `repeat(${columns}, minmax(0, 1fr))`,
+        )
+        expect(screen.getByTestId('seg-o0').classList.contains('text-xs'), room).toBe(tight)
+        restore()
+        cleanup()
+      }
+    },
+  )
 
   it('keeps one row while it fits', () => {
     const restore = withWidths(300, 353)

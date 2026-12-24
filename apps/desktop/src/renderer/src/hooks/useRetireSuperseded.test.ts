@@ -18,14 +18,21 @@ const replaced = {
 
 function setup(
   tracks: TrackItem[],
-  { answer = 'retired' as 'retired' | 'used', fails = false, platform = 'darwin' } = {},
+  {
+    answer = 'retired' as 'retired' | 'used',
+    fails = false,
+    platform = 'darwin',
+    identity = '',
+  } = {},
 ) {
   const retireSuperseded = vi.fn<Api['retireSuperseded']>(async () => {
     if (fails) throw new Error('EBUSY')
     return answer
   })
   const logInfo = vi.fn<Api['logInfo']>()
-  ;(window as unknown as { api: unknown }).api = { retireSuperseded, platform, logInfo }
+  const fileIdentity = vi.fn(async () => identity)
+  const api = { retireSuperseded, platform, logInfo, fileIdentity }
+  ;(window as unknown as { api: unknown }).api = api
   const updateTrack = vi.fn()
   const removeTracks = vi.fn()
   const reportTrashFailure = vi.fn()
@@ -51,6 +58,7 @@ function setup(
     onTrimDropped,
     refreshLength,
     logInfo,
+    fileIdentity,
     hook,
   }
 }
@@ -212,7 +220,22 @@ describe('useRetireSuperseded', () => {
         inputPath: '/Users/v/Music/Surco/T - A.wav',
         fileName: 'T - A',
         movedFrom: [replaced.supersededPath],
+        lengthUnread: true,
       }),
+    )
+  })
+
+  it('takes no record from a copy someone replaced before its original was retired', async () => {
+    const source = {
+      ...replaced,
+      inputPath: replaced.supersededPath,
+      outputPath: '/Users/v/Music/Surco/T - A.wav',
+      outputIdentity: '1:1',
+      outputBaked: { noise: { value: 'medium', at: 1 } },
+    } as TrackItem
+    const { updateTrack } = setup([source], { identity: '1:2' })
+    await waitFor(() =>
+      expect(updateTrack).toHaveBeenCalledWith('t1', expect.objectContaining({ inputBaked: {} })),
     )
   })
 
@@ -229,6 +252,26 @@ describe('useRetireSuperseded', () => {
     await waitFor(() => expect(onTrimDropped).toHaveBeenCalledExactlyOnceWith('A'))
     expect(refreshLength).toHaveBeenCalledExactlyOnceWith('t1', late.outputPath)
     expect(updateTrack).toHaveBeenCalledWith('t1', expect.objectContaining({ trim: undefined }))
+  })
+
+  it('says so when the cut was placed while the copy was being looked at', async () => {
+    const cut = {
+      ...replaced,
+      inputPath: replaced.supersededPath,
+      outputPath: '/Users/v/Music/Surco/T - A.wav',
+      outputIdentity: '1:1',
+      outputBaked: { noise: { value: 'medium', at: 1 } },
+      listLabel: 'A',
+      trim: { startSec: 3 },
+    } as TrackItem
+    const done = { ...cut, processedSignature: trackSignature(cut) }
+    const { fileIdentity, onTrimDropped, hook } = setup([done])
+    let answer: (identity: string) => void = () => {}
+    fileIdentity.mockReturnValue(new Promise<string>((resolve) => (answer = resolve)))
+    await waitFor(() => expect(fileIdentity).toHaveBeenCalled())
+    hook.rerender({ list: [{ ...done, trim: { startSec: 5 } }] })
+    answer('1:1')
+    await waitFor(() => expect(onTrimDropped).toHaveBeenCalledExactlyOnceWith('A'))
   })
 
   it('retires each file once, however often the list re-renders before the mark lands', async () => {

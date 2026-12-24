@@ -2,7 +2,7 @@ import type { MusicOp } from '../../../shared/types'
 import { PLACE_ORDER, type VerifyPlace } from '../../../shared/verification'
 import type { TrackItem } from '../types'
 import { autoRetiredFile } from './autoRetiredFile'
-import { isDialStale, isStale } from './dirty'
+import { isDialStale, isStale, onlyUnmeasured } from './dirty'
 import { supersededFile } from './supersededFile'
 
 // A stranded file and the track whose replacement stranded it, so trashing it marks
@@ -75,7 +75,9 @@ export function selectionStatus(
   const multiTracks = selectedTracks ?? []
   const showDone = isMulti
     ? multiTracks.length > 0 &&
-      multiTracks.every((t) => t.status === 'done' && !isStale(t) && !isDialStale(t))
+      multiTracks.every(
+        (t) => onlyUnmeasured(t) || (t.status === 'done' && !isStale(t) && !isDialStale(t)),
+      )
     : done
   const revealPath = isMulti ? multiTracks.find((t) => t.outputPath)?.outputPath : item.outputPath
   // "Apple Music only": the conversion left no file in the output folder, so a finished

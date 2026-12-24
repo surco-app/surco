@@ -51,11 +51,8 @@ export function NormalizeFinding({ samplePeakDb, value, onApply }: Props): React
   // same room could be told different things.
   const gainDb = headroom === null ? null : roundDb(headroom)
   const offered = gainDb !== null && gainDb >= MIN_HEADROOM_DB
-  const applied =
-    offered &&
-    value.mode === 'peak' &&
-    !value.peakPerChannel &&
-    roundDb(value.peakDb) === SUGGESTED_PEAK_DB
+  // Whether the channels go together or not, the loudest one ends at the target.
+  const applied = offered && value.mode === 'peak' && roundDb(value.peakDb) === SUGGESTED_PEAK_DB
   const widest = db(WIDEST_DB)
   return (
     <div data-testid="normalize-finding-row" className="relative grid text-xs tabular-nums">

@@ -46,8 +46,8 @@ export function LoudnessHelpModal({ onClose }: Props): React.JSX.Element {
             figures meant nothing without a target to compare them to, and there was no
             way to tell which ones a setting could still fix (loudness, true peak, DC,
             balance) from the ones baked into the master (range, dynamics, noise floor).
-            The ranges are the same thresholds lib/quality.ts grades the figures with, so
-            the copy and the marks cannot drift apart. */}
+            Each language writes out by hand the limits lib/quality.ts grades with, and
+            i18n/loudnessHelp.test.ts holds the copy to them. */}
         {METRICS.map((m) => (
           <p key={m}>
             <span className="font-medium text-fg">{tr(`editor.loudness${m}Label`)}</span>{' '}

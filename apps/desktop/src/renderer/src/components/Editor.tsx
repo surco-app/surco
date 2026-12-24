@@ -196,7 +196,7 @@ import { useAppSettings } from '../lib/settingsContext'
 import { matchStatKey } from '../lib/stats'
 import { supersededFile } from '../lib/supersededFile'
 import { proposeAlbumClean } from '../lib/textClean'
-import type { AutoMarkKind } from '../lib/triage'
+import { type AutoMarkKind, needsAnalysis } from '../lib/triage'
 import { fileHoldsTrack } from '../lib/upToDate'
 import { discogsReleasePage, type WebSearchTarget, webSearchTargets } from '../lib/webSearch'
 import type { FieldCleanup, TrackItem } from '../types'
@@ -1596,7 +1596,7 @@ export const Editor = memo(function Editor({
     [groupingSeparator],
   )
   // Default to the file's own name so converting keeps it; the metadata-derived name is
-  // opt-in via the "Regenerate from metadata" button below — unless auto-apply is on, where
+  // opt-in via the Reset button below — unless auto-apply is on, where
   // it derives live from the pattern (falling back to the file name for sparse metadata).
   const defaultOutputName = patternName(item, resolvedMeta, autoApplyFilename, filenameFormat)
   // Where the export writes, worked out as main plans it (plannedWrite), so the in-place
@@ -1773,7 +1773,8 @@ export const Editor = memo(function Editor({
       multiTracks.every((t) => {
         if (!autoApplyFilename) return fileHoldsTrack(t, t.fileName, asciiFileNames)
         const spectrum = cachedSpectrumOf(queryClient, t.inputPath)
-        if (qualityAuto && !spectrum && filenameFormat.includes('{quality}')) return false
+        if (qualityAuto && needsAnalysis({ spectrum }) && filenameFormat.includes('{quality}'))
+          return false
         const meta = withQualityTag(
           effectiveMeta(t, customFields),
           { inputPath: t.inputPath, spectrum },

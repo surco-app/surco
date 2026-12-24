@@ -23,6 +23,7 @@ import {
   matchesFilter,
   matchesSearch,
   NO_FACTS,
+  needsAnalysis,
   outsideFilter,
   qualityCounts,
   searchMatcher,
@@ -53,6 +54,42 @@ const withSpectrum = (spectrum?: Partial<SpectrumResult>): TrackItem =>
 describe('trackQuality', () => {
   it('is unanalyzed before the spectrum has been measured', () => {
     expect(trackQuality(withSpectrum())).toBe('unanalyzed')
+  })
+
+  // Nothing plays in it, so its highs reaching the top say nothing: neither good nor suspect.
+  it('has no verdict on a track with no signal, and no filter calls it good', () => {
+    const silent = withSpectrum({ cutoffHz: 22050, hasKnee: false, silent: true })
+    expect(trackQuality(silent)).toBe('silent')
+    expect(trackQuality(withSpectrum({ cutoffHz: 22050, silent: true, damaged: true }))).toBe(
+      'damaged',
+    )
+    expect(by([silent], { quality: 'good' })).toEqual([])
+    expect(by([silent], { quality: 'suspect' })).toEqual([])
+    expect(by([silent], { quality: 'unanalyzed' })).toEqual([])
+    expect(qualityCounts([{ ...silent, meta: {} } as TrackItem])).toMatchObject({
+      good: 0,
+      suspect: 0,
+      unanalyzed: 0,
+    })
+  })
+
+  // Said good while only the spectrum was read, the verdict was taken back a moment later.
+  it('waits for the loudness on a blank spectrum, and only on one', () => {
+    const blank = { cutoffHz: 22050, hasKnee: false, fineStepDb: 0 }
+    expect(trackQuality(withSpectrum(blank))).toBe('unanalyzed')
+    expect(by([withSpectrum(blank)], { quality: 'good' })).toEqual([])
+    expect(needsAnalysis(withSpectrum(blank))).toBe(true)
+    const heard = withSpectrum({ ...blank, silent: false })
+    expect(trackQuality(heard)).toBe('good')
+    expect(needsAnalysis(heard)).toBe(false)
+    for (const spectrum of [
+      { ...blank, fineStepDb: 0.15 },
+      { ...blank, fineStepDb: undefined },
+      { cutoffHz: null },
+    ])
+      expect(needsAnalysis(withSpectrum(spectrum))).toBe(false)
+    expect(trackQuality(withSpectrum({ ...blank, fineStepDb: 0.15 }))).toBe('good')
+    expect(needsAnalysis(withSpectrum())).toBe(true)
   })
 
   it('stays unanalyzed when the cutoff analysis was inconclusive', () => {

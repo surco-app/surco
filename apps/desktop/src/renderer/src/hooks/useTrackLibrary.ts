@@ -622,10 +622,11 @@ export function useTrackLibrary({
     duration: number | null | undefined,
     saved: SessionEdit | undefined,
     name: string,
+    durationWithTags?: number,
   ): { saved: SessionEdit | undefined; dials?: BakedDials; duration?: number } {
     const held = restoredBaked.current.get(path)
     restoredBaked.current.delete(path)
-    if (!held || !otherLength(held.duration, duration)) return { saved, ...held }
+    if (!held || !otherLength(held.duration, duration, durationWithTags)) return { saved, ...held }
     if (!saved?.trim) return { saved }
     onTrimReplacedRef.current?.(name)
     return { saved: { ...saved, trim: undefined } }
@@ -636,7 +637,13 @@ export function useTrackLibrary({
       if (edit) restoredEdits.current.set(t.inputPath, edit)
       return { inFiles: true }
     }
-    const { saved, dials } = takeRestored(t.inputPath, t.duration, edit, t.listLabel)
+    const { saved, dials } = takeRestored(
+      t.inputPath,
+      t.lengthUnread ? undefined : t.duration,
+      edit,
+      t.listLabel,
+      t.durationWithTags,
+    )
     // What the file carries is not an edit the row's own could replace.
     const inputBaked = t.inputBaked ?? dials
     const carried = { inFiles: true, ...(inputBaked && { inputBaked }) }
@@ -741,11 +748,18 @@ export function useTrackLibrary({
     edit: SessionEdit | undefined,
   ): boolean {
     const path = base.inputPath
-    const { tags, duration, cover, foreignTags, failed, missing, reviewRaw, fileDate } = read
+    const { tags, duration, durationWithTags, cover, foreignTags } = read
+    const { failed, missing, reviewRaw, fileDate } = read
     if (missing) importMissing.current.add(base.id)
     const s = searchFromTags(parseFileName(path), tags)
     const live = tracksRef.current.find((t) => t.id === base.id)
-    const { saved, ...held } = takeRestored(path, duration, edit, s.title || base.fileName)
+    const { saved, ...held } = takeRestored(
+      path,
+      duration,
+      edit,
+      s.title || base.fileName,
+      durationWithTags,
+    )
     const savedOrigin = saved && fromLegacy(saved)
     // Whatever Music knows that this file does not. Consumed once, like the restored
     // edit above: a later start-over must rebuild from the file alone.
@@ -764,6 +778,7 @@ export function useTrackLibrary({
       // A read that gives none leaves the last one known, or the next would pass for the same
       // audio whatever it is.
       duration: duration ?? held.duration ?? live?.duration,
+      ...(duration !== null && { durationWithTags, lengthUnread: undefined }),
       ...(held.dials && { inputBaked: held.dials }),
       foreignTags,
       // The file's own art wins; Music's copy fills the gap for the files that carry
@@ -822,11 +837,11 @@ export function useTrackLibrary({
       ...(savedOrigin && mergedOrigin(base, savedOrigin)),
       meta: finalMeta,
     })
-    if (live && 'trim' in replacedAudioPatch(live, duration))
+    if (live && 'trim' in replacedAudioPatch(live, duration, durationWithTags))
       onTrimReplacedRef.current?.(live.listLabel)
     enqueueMetaPatch(base.id, (t) => ({
       ...t,
-      ...replacedAudioPatch(t, duration),
+      ...replacedAudioPatch(t, duration, durationWithTags),
       ...patch,
       ...(savedOrigin && mergedOrigin(t, savedOrigin)),
       // A read that succeeded clears the mark a failed one left; a degraded read sets
@@ -1005,7 +1020,7 @@ export function useTrackLibrary({
   // next export strip a cover the user has since put back.
   const refreshTrackFromDisk = useStableCallback(async (id: string, path: string) => {
     try {
-      const { tags, duration, cover } = await window.api.readMeta(path)
+      const { tags, duration, durationWithTags, cover } = await window.api.readMeta(path)
       const { fileName } = parseFileName(path)
       const s = searchFromTags(parseFileName(path), tags)
       enqueueMetaPatch(id, (t) => {
@@ -1013,6 +1028,8 @@ export function useTrackLibrary({
           ...t,
           listLabel: s.title || fileName,
           duration: duration ?? undefined,
+          durationWithTags,
+          lengthUnread: undefined,
           embeddedCover: cover?.thumbUrl,
           coverUrl: cover?.thumbUrl,
           embeddedCoverDims:
@@ -1032,7 +1049,7 @@ export function useTrackLibrary({
     } catch {
       // Cosmetic: the row keeps the values it already had. Not the length, which was the old
       // file's or worked out from it: the next read would take this one for other audio.
-      updateTrack(id, { duration: undefined })
+      updateTrack(id, { duration: undefined, lengthUnread: undefined })
     }
   })
 
@@ -1040,7 +1057,11 @@ export function useTrackLibrary({
   // is read: what the DJ staged since the copy, its cover included, is still on the row.
   const refreshLengthFromDisk = useStableCallback(async (id: string, path: string) => {
     const read = await window.api.readMetaLight(path).catch(() => null)
-    updateTrack(id, { duration: read?.duration ?? undefined })
+    updateTrack(id, {
+      duration: read?.duration ?? undefined,
+      durationWithTags: read?.durationWithTags,
+      lengthUnread: undefined,
+    })
   })
 
   const patchReviewedFields = useCallback(

@@ -1,13 +1,16 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest'
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, render, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import '../i18n'
 import type { TrackMetadata } from '../../../shared/types'
+import i18n from '../i18n'
 import type { TrackItem } from '../types'
 import { OutputNameSection } from './OutputNameSection'
 
-afterEach(cleanup)
+afterEach(async () => {
+  cleanup()
+  await i18n.changeLanguage('en')
+})
 
 const meta: TrackMetadata = {
   title: 'Title',
@@ -62,6 +65,31 @@ describe('OutputNameSection', () => {
     renderSection(false)
     expect(screen.getByTestId('regenerate-output-name')).toBeInTheDocument()
     expect(screen.getByTestId('customize-output-name')).toBeInTheDocument()
+  })
+
+  // Two bare icons said neither what each did nor which was which.
+  it('says what each action does in words, with the whole sentence in its description', async () => {
+    await i18n.changeLanguage('es')
+    renderSection(false)
+    const reset = screen.getByRole('button', { name: 'Restablecer' })
+    expect(reset).toBe(screen.getByTestId('regenerate-output-name'))
+    expect(reset).toHaveTextContent('Restablecer')
+    expect(reset).toHaveAccessibleDescription(i18n.t('editor.regenerateHint'))
+    const pattern = screen.getByRole('button', { name: 'Cambiar patrón' })
+    expect(pattern).toBe(screen.getByTestId('customize-output-name'))
+    expect(pattern).toHaveTextContent('Cambiar patrón')
+    expect(pattern).toHaveAccessibleDescription(i18n.t('editor.regenerateCustom'))
+  })
+
+  // At 197 px the two words squeezed the title to nothing and ran out of the editor. jsdom lays
+  // nothing out, so the classes stand for it; narrowLabels.test.ts holds the widths.
+  it('drops the words, not the title nor the names, where the header is too narrow for them', () => {
+    renderSection(false)
+    expect(screen.getByTestId('editor-output-name')).toHaveClass('@container')
+    for (const word of ['Reset', 'Change pattern']) {
+      const button = screen.getByRole('button', { name: word })
+      expect(within(button).getByText(word)).toHaveClass('sr-only', '@[23rem]:not-sr-only')
+    }
   })
 
   // With auto-apply on the pattern already fills the name, so a manual Regenerate is

@@ -16,7 +16,7 @@ import { canAddToAppleMusic } from './appleMusic'
 import { type Destination, isLibraryRow, neverToMusic } from './destination'
 import { openFeedback } from './feedback'
 import { flushPendingEdits } from './pendingEdits'
-import { suspectTracks } from './triage'
+import { needsAnalysis, suspectTracks } from './triage'
 
 // The palette's section for a command, Raycast-style: a fixed set of buckets so 47
 // commands read as six short lists instead of one wall. 'tracks' is reserved for the
@@ -1070,7 +1070,7 @@ export function buildCommands(deps: CommandDeps): Command[] {
       group: 'library',
       title: tr('commands.analyzeQuality'),
       hint: hintFor('analyze-quality'),
-      enabled: analysis ? true : !visibleTracks.every((t) => Boolean(t.spectrum)),
+      enabled: analysis ? true : visibleTracks.some(needsAnalysis),
       run: () => {
         if (analysis) cancelAnalysis()
         else analyzeAllQuality()

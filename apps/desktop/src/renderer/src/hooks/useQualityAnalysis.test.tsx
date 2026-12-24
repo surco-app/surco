@@ -74,6 +74,28 @@ describe('useQualityAnalysis', () => {
     expect(measured).toEqual(['/music/a.wav', '/music/c.wav'])
   })
 
+  // Its row has no verdict until the loudness is in, and the hover that read the spectrum
+  // never asks for it.
+  it('measures the loudness of a track whose blank spectrum was read on its own', async () => {
+    const spectrogram = vi.fn().mockResolvedValue(spectrum)
+    const loudness = vi.fn().mockResolvedValue(null)
+    setApi({ spectrogram, loudness })
+    const blank = { cutoffHz: 22050, hasKnee: false, processed: false, fineStepDb: 0 }
+    const targetsRef = {
+      current: [
+        track('a', { spectrum: blank as SpectrumResult }),
+        track('b', { spectrum: { ...blank, fineStepDb: 0.2 } as SpectrumResult }),
+      ],
+    }
+    const { result } = renderHook(() => useQualityAnalysis({ targetsRef }), {
+      wrapper: wrapper(),
+    })
+    act(() => result.current.analyzeAllQuality())
+    await waitFor(() => expect(result.current.analysis).toBeNull())
+    expect(loudness.mock.calls.map((c) => c[0])).toEqual(['/music/a.wav'])
+    expect(spectrogram).not.toHaveBeenCalled()
+  })
+
   // Opening a playlist hands the sweep every track in it. One whose verdict the list already
   // holds still needs its wave and scan for the silence and clipping filters, but redoing its
   // spectrum cost 2.4 s a track and re-measured an 8000-track library the night had covered.

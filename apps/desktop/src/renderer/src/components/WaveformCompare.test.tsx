@@ -466,8 +466,8 @@ describe('WaveformSolo', () => {
     ;(window as unknown as { api: unknown }).api = { waveform, loudness, cancelAnalysis: vi.fn() }
     renderWithQuery(<WaveformSolo inputPath="/m/a.wav" enabled clipDb={-1} normalize={CFG_NONE} />)
     const solo = await screen.findByTestId('waveform-solo')
-    await waitFor(() => expect(solo).toHaveTextContent('Volume -7.4 → -7.4 LUFS'))
-    expect(solo).toHaveTextContent('Peak 0.2 → 0.2 dBTP')
+    await waitFor(() => expect(solo).toHaveTextContent('Volume -7.4 LUFS'))
+    expect(solo).toHaveTextContent('Peak 0.2 dBTP')
     // The solo strip is the open track's own wave — the one the user is looking at — so it
     // decodes at 'urgent', preempting the selected track's own 'high' passes as well as sweeps.
     expect(waveform).toHaveBeenCalledWith('/m/a.wav', 'urgent')
@@ -1013,12 +1013,18 @@ describe('the wave slot', () => {
     const slot = screen.getByTestId('normalize-wave-slot')
     const [waveBox, under] = [...slot.children]
     const figures = screen.getByTestId('waveform-figures')
+    // Two figures and their arrow, or one figure and the room they would take.
+    const cells = (figure: Element): number =>
+      [...figure.querySelectorAll('span')]
+        .map((el) => Number(/w-\[([\d.]+)ch\]/.exec(el.className)?.[1] ?? 0))
+        .reduce((sum, ch) => sum + ch, 0)
     return [
       waveBox.querySelector('canvas')?.className ?? '',
       under.className,
-      ...[figures, ...figures.querySelectorAll('*:not(.hidden)')]
-        .filter((el) => el.getAttribute('data-testid') !== 'waveform-gain-delta')
-        .map((el) => el.className.replace('invisible', '').trim()),
+      figures.className.replace('invisible', '').trim(),
+      ...[...figures.children]
+        .filter((el) => !el.classList.contains('hidden'))
+        .map((el) => `${el.className} ${cells(el)}ch`),
       ...[...under.children].map((el) => el.className.replace('invisible', '').trim()),
     ]
   }
@@ -1035,7 +1041,6 @@ describe('the wave slot', () => {
   })
 
   it.each([
-    ['no option', CFG_NONE, '-18.8 LUFS', '-5.5 dBTP', '0.0 dB'],
     ['peak −1', PEAK, '-13.5 LUFS', '-0.2 dBTP', '+5.3 dB'],
     ['club', CLUB, '-9.0 LUFS', '-1.0 dBTP', '+9.8 dB'],
   ])('reads where the track lands with %s', async (_, normalize, lufs, peak, gain) => {
@@ -1045,6 +1050,33 @@ describe('the wave slot', () => {
     await waitFor(() => expect(figures).toHaveTextContent(`Volume -18.8 → ${lufs}`))
     expect(figures).toHaveTextContent(`Peak -5.5 → ${peak}`)
     expect(figures).toHaveTextContent(`Gain ${gain}`)
+  })
+
+  // Nothing is going to change, so an arrow between two equal figures says nothing.
+  it('reads each figure once with no option on', async () => {
+    serve()
+    renderWithQuery(solo(CFG_NONE))
+    const figures = await screen.findByTestId('waveform-figures')
+    await waitFor(() =>
+      expect(figures).toHaveTextContent(/^Volume -18\.8 LUFS\s*Peak -5\.5 dBTP\s*Gain 0\.0 dB$/),
+    )
+  })
+
+  // The copy can differ with no option on (a cut, a repair, an MP3), so what it reads decides.
+  it('reads once only the figures a converted copy left as they were', async () => {
+    serve()
+    const measured = (integratedLufs: number, truePeakDb: number) => ({
+      integratedLufs,
+      truePeakDb,
+    })
+    window.api.loudness = vi.fn(async (path: string) =>
+      path === '/m/a.wav' ? measured(-9.7, -0.44) : measured(-9.74, -1.2),
+    ) as never
+    renderWithQuery(pair())
+    const figures = await screen.findByTestId('waveform-figures')
+    await waitFor(() =>
+      expect(figures).toHaveTextContent(/^Volume -9\.7 LUFS\s*Peak -0\.4 → -1\.2 dBTP/),
+    )
   })
 
   // Zoom sits at the end of its row, so a neighbour that vanished would drag it along.

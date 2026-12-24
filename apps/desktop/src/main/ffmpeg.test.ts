@@ -2599,8 +2599,12 @@ describe('readMeta length of an MP3 with no frame count', () => {
     for (const [name, parts] of Object.entries(variants)) {
       const file = join(testDir, `noxing-${name}.mp3`)
       writeFileSync(file, Buffer.concat(parts))
-      expect(Math.abs(((await readMeta(file)).duration as number) - plain), name).toBeLessThan(0.01)
+      const read = await readMeta(file)
+      expect(Math.abs((read.duration as number) - plain), name).toBeLessThan(0.01)
+      // What a read from before this correction gave, for a row that still holds it.
+      expect(read.durationWithTags, name).toBeGreaterThan(plain)
     }
+    expect((await readMeta(bare)).durationWithTags).toBeUndefined()
   })
 })
 
