@@ -3398,6 +3398,23 @@ describe('useTrackLibrary while the cache is still being asked', () => {
     expect(result.current.importProgress).toBeNull()
   })
 
+  // Files reported as changed, and conversions, read a row before its cache answer: it is
+  // still a file of the import whose tags could not be read.
+  it('reports a file of the import that someone else read and could not', async () => {
+    const { result, asks, reads, add, fireChanged, onMetaReadFailed } = setupAsks()
+    await add(['/m/0.wav', '/m/1.wav'])
+    await act(async () => {
+      fireChanged({ changed: ['/m/0.wav'], gone: [] })
+      await settle()
+    })
+    expect(result.current.importProgress).toEqual({ done: 0, total: 1 })
+    await asks[0].answer(['/m/1.wav'])
+    await reads[0].finish({ failed: true })
+
+    expect(result.current.importProgress).toBeNull()
+    expect(onMetaReadFailed).toHaveBeenCalledExactlyOnceWith(1)
+  })
+
   // expandPaths reports a loose file, or a folder, at a time, and each report is an import of
   // its own: thousands of them asked the cache at once, with nothing left to put first.
   it('asks about streamed files a few at a time, the ones on screen first', async () => {

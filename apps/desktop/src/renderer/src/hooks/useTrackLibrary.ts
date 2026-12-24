@@ -861,6 +861,8 @@ export function useTrackLibrary({
       // Whoever reads the row takes it: a cache answer still on its way is older than this read.
       readSlot.current.unreserve(new Set([base.id]))
       row.reading = true
+      if (!row.counted) countReads([row])
+      answeredFor(row)
     }
     const ok = await readTrackMeta(base)
     if (row && pending.current.get(base.id) === row) settle(row, ok)
