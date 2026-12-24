@@ -503,6 +503,9 @@ export function useTrackLibrary({
       const joining = new Set(
         toFiles ? audio.filter((p) => existing.has(p) && !alreadyInFiles.has(p)) : [],
       )
+      // A row whose tags are still to be written looks unread, and the edit would wait for
+      // a read that is over.
+      if (joining.size > 0) flushMetaPatches()
       const joined = new Map(
         tracksRef.current
           .filter((t) => joining.has(t.inputPath))
@@ -915,7 +918,9 @@ export function useTrackLibrary({
           ? { metaFileMissing: false }
           : {}),
       ...(t.queryTyped && { query: t.query, queryTyped: true }),
-      meta: mergeReadMeta(base.meta, t.meta, finalMeta),
+      // Against the read the row holds by now: one can land between the start of this read
+      // and its end, and its tags, compared with an older base, would pass for typed ones.
+      meta: mergeReadMeta(diskMeta(t) ?? base.meta, t.meta, finalMeta),
       ...clearedUnread(t, foreignTags),
     }))
     // Reported like a thrown failure so the batch's aggregate notice counts it: the
@@ -992,6 +997,7 @@ export function useTrackLibrary({
     return completion
   }
   const completeTrackMeta = useStableCallback((id: string): Promise<void> => {
+    flushMetaPatches()
     const current = tracksRef.current.find((t) => t.id === id)
     if (!current?.metaPartial) return completing.current.get(id) ?? Promise.resolve()
     const queued = !completing.current.has(id)
@@ -1003,6 +1009,7 @@ export function useTrackLibrary({
   const completeTracksMeta = useStableCallback((ids: string[]): void => {
     const waiting = ids.filter((id) => !completing.current.has(id))
     if (waiting.length === 0) return
+    flushMetaPatches()
     const byId = new Map(tracksRef.current.map((t) => [t.id, t]))
     const queued = waiting.filter((id) => byId.get(id)?.metaPartial)
     for (const id of queued) void completeRow(byId.get(id) as TrackItem, true)
@@ -1226,6 +1233,8 @@ export function useTrackLibrary({
     source: PlaylistSource,
     { fillLoaded = false, reread = false }: { fillLoaded?: boolean; reread?: boolean } = {},
   ): Promise<number> {
+    // A row whose tags are still to be written looks unread below, and would get no fill.
+    flushMetaPatches()
     // Compared composed: the NAS stores names decomposed while a drop is composed, and one
     // file under both spellings must stay the one row that holds the user's edits. Outputs
     // count as loaded too, as for the folder watcher: a conversion that is not in place
@@ -1625,7 +1634,9 @@ export function useTrackLibrary({
     }
     tracksRef.current = restore(tracksRef.current)
     setTracks(restore)
-    for (const t of back) if (t.loadingMeta) void loadTrackMeta(t)
+    // Merged against the name parse, as an import's read is: what was typed on it stays.
+    for (const t of back)
+      if (t.loadingMeta) void loadTrackMeta({ ...t, meta: newTrack(t.inputPath).meta })
   })
 
   function clearTracks(): void {

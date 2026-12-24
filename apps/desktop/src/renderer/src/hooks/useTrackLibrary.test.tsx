@@ -3502,3 +3502,172 @@ describe('useTrackLibrary edits made while the file is read', () => {
     expect(row).toMatchObject({ ...picked, outputName: 'Now', metaReadFailed: true })
   })
 })
+
+// While an import runs, what the cache answered waits up to a second to be written. A reader
+// that takes the row in that second sees one whose tags were never read.
+describe('useTrackLibrary a row whose cached tags are still to be written', () => {
+  const cachedRead = (over: object = {}) => ({
+    tags: { ...emptyMetadata(), title: 'Old', album: 'Old album' },
+    duration: 180,
+    cover: null,
+    foreignTags: [],
+    partial: false,
+    ...over,
+  })
+
+  // The first answer is written at once and opens the window; the second is caught inside it.
+  async function setupWaiting(over: object = {}, fromPlaylist = false) {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] })
+    const answers: (() => void)[] = []
+    const reads: ((title: string) => void)[] = []
+    const { fireChanged } = setApi({
+      readMetaCached: vi.fn<Api['readMetaCached']>(
+        (rows) =>
+          new Promise((resolve) => {
+            answers.push(() =>
+              resolve(Object.fromEntries(rows.map((r) => [r.path, cachedRead(over)]))),
+            )
+          }),
+      ),
+      readMeta: vi.fn<Api['readMeta']>(
+        () =>
+          new Promise((resolve) => {
+            reads.push((title) =>
+              resolve(cachedRead({ tags: { ...emptyMetadata(), title, album: title } })),
+            )
+          }),
+      ),
+    })
+    const { result } = renderHook(() =>
+      useTrackLibrary({
+        setSelection: vi.fn(),
+        onForget: vi.fn(),
+        onRemove: vi.fn(),
+        onClear: vi.fn(),
+        onMetaLoaded: vi.fn(),
+        onDuplicatesSkipped: vi.fn(),
+        onNoAudioFound: vi.fn(),
+        onMetaReadFailed: vi.fn(),
+      }),
+    )
+    const tick = (ms = 0) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)))
+    const paths = Array.from({ length: 200 }, (_, i) => `/m/${i}.wav`)
+    act(() => {
+      if (fromPlaylist)
+        void result.current.openSourcePlaylist(
+          paths.map((path) => ({ path, separator: false, meta: {} })),
+          'rekordbox',
+        )
+      else void result.current.addPaths(paths)
+    })
+    await tick()
+    const opening = answers.length
+    for (const answer of answers.slice()) answer()
+    await tick()
+    for (const answer of answers.slice(opening)) answer()
+    await tick()
+    const cached = vi.mocked(window.api.readMetaCached).mock.calls[opening][0][0].path
+    const row = () => {
+      const found = result.current.tracks.find((t) => t.inputPath === cached)
+      if (!found) throw new Error('the row is gone')
+      return found
+    }
+    expect(row().loadingMeta).toBe(true)
+    return { result, reads, fireChanged, tick, cached, row }
+  }
+
+  it('takes the new tags of a file reported as changed, not the cached ones as if typed', async () => {
+    const { reads, fireChanged, tick, cached, row } = await setupWaiting()
+    act(() => fireChanged({ changed: [cached], gone: [] }))
+    await tick()
+    reads[0]('New')
+    await tick()
+
+    expect(row().meta).toMatchObject({ title: 'New', album: 'New' })
+    expect(hasStagedEdits(row())).toBe(false)
+  })
+
+  it('reads the rest of a light row that was opened', async () => {
+    const { result, reads, tick, row } = await setupWaiting({ partial: true })
+    act(() => void result.current.completeTrackMeta(row().id))
+    await tick()
+
+    expect(reads).toHaveLength(1)
+  })
+
+  it('reads the rest of the light rows that were selected', async () => {
+    const { result, reads, tick, row } = await setupWaiting({ partial: true })
+    act(() => result.current.completeTracksMeta([row().id]))
+    await tick()
+
+    expect(reads).toHaveLength(1)
+  })
+
+  it('restores the saved edit of a playlist row that a reopened session brings to Files', async () => {
+    const { result, tick, cached, row } = await setupWaiting({}, true)
+    const meta = { ...emptyMetadata(), title: 'Saved' }
+    act(() => void result.current.addPaths([cached], { [cached]: { meta } }))
+    await tick(2000)
+
+    expect(row()).toMatchObject({ inFiles: true, meta: { title: 'Saved' } })
+  })
+
+  it('fills the gaps of a row when its rekordbox playlist opens', async () => {
+    const { result, tick, cached, row } = await setupWaiting()
+    act(() => {
+      void result.current.openSourcePlaylist(
+        [{ path: cached, separator: false, meta: { bpm: '128' } }],
+        'rekordbox',
+        { fillLoaded: true },
+      )
+    })
+    await tick()
+
+    expect(row().meta).toMatchObject({ title: 'Old', bpm: '128' })
+  })
+})
+
+describe('useTrackLibrary a row removed before its file was read', () => {
+  it('keeps what was typed on it when it is put back', async () => {
+    let land: () => void = () => {}
+    setApi({
+      readMeta: vi.fn<Api['readMeta']>(
+        () =>
+          new Promise((resolve) => {
+            land = () =>
+              resolve({
+                tags: { ...emptyMetadata(), title: 'Tagged', album: 'File' },
+                duration: 1,
+                cover: null,
+                foreignTags: [],
+              })
+          }),
+      ),
+    })
+    const { result } = renderHook(() =>
+      useTrackLibrary({
+        setSelection: vi.fn(),
+        onForget: vi.fn(),
+        onRemove: vi.fn(),
+        onClear: vi.fn(),
+        onMetaLoaded: vi.fn(),
+        onDuplicatesSkipped: vi.fn(),
+        onNoAudioFound: vi.fn(),
+        onMetaReadFailed: vi.fn(),
+      }),
+    )
+    await act(() => result.current.addPaths(['/m/a.wav']))
+    const { id, meta } = result.current.tracks[0]
+    act(() => result.current.updateTrack(id, { meta: { ...meta, album: 'Typed' } }))
+    const removed = [...result.current.tracks]
+    act(() => result.current.removeTracks([id]))
+    act(() => result.current.restoreTracks(removed))
+    await act(async () => {
+      land()
+      await new Promise((r) => setTimeout(r, 0))
+    })
+
+    await waitFor(() => expect(result.current.tracks[0].loadingMeta).toBe(false))
+    expect(result.current.tracks[0].meta).toMatchObject({ title: 'Tagged', album: 'Typed' })
+  })
+})
