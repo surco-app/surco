@@ -77,33 +77,47 @@ export function originUnder(imported: TrackItem, live: TrackItem, saved: TrackOr
   })
 }
 
+// Whether the cover the row shows is the one its release brought.
+export function coverOfRelease({ coverUrl, coverPath, appliedRelease }: TrackItem): boolean {
+  const wrote = appliedRelease?.cover?.wrote
+  return !!wrote && coverUrl === wrote.url && coverPath === wrote.path
+}
+
 type FileArt = Pick<TrackItem, 'embeddedCover' | 'embeddedCoverDims'>
 
 // Whether the file's art goes back over the cover a release brought: the editor leaves the art
 // of a row already read where it is, except a small one when Settings replaces those (see
 // selectTrack).
 export function artOverRelease(art: FileArt, live: TrackItem, replaceLowRes: boolean): boolean {
-  const { coverUrl, coverPath, appliedRelease } = live
-  const wrote = appliedRelease?.cover?.wrote
-  if (!wrote || coverUrl !== wrote.url || coverPath !== wrote.path) return false
+  if (!coverOfRelease(live)) return false
   const { embeddedCover, embeddedCoverDims: dims } = art
   return !!embeddedCover && !(replaceLowRes && !!dims && isLowResCover(dims.w, dims.h))
 }
 
 // The cover the DJ picked or took off, which no read replaces. A pick the file already carries
 // is the file's art, and follows it. So does the one of a release clicked before the file was
-// read, which looked to have no art; the row remembers it while the art stays unknown. Over a
-// cover saved last session the release's stands: that one was not the file's.
+// read, which looked to have no art; the row remembers it while the art stays unknown, and the
+// saved session too. Over any other cover saved last session the release's stands: that one was
+// not the file's.
 export function coverOver(
   art: FileArt,
   live: TrackItem,
-  read: { known: boolean; savedCover: boolean; replaceLowRes: boolean },
+  read: { known: boolean; restored: Partial<TrackItem>; replaceLowRes: boolean },
 ): Partial<TrackItem> {
-  const { coverUrl, coverPath, coverRemoved, coverPicked, embeddedCover } = live
-  const releasedUnread =
-    !coverRemoved && (live.releasedUnread || (!!live.loadingMeta && !read.savedCover))
-  if (releasedUnread && artOverRelease(art, live, read.replaceLowRes))
-    return { coverPicked: undefined, releasedUnread: undefined }
+  const { restored } = read
+  const ownCover = live.coverRemoved || (live.coverPicked && live.coverUrl !== live.embeddedCover)
+  const row = restored.releasedUnread && !ownCover ? { ...live, ...restored } : live
+  const { coverUrl, coverPath, coverRemoved, coverPicked, embeddedCover } = row
+  const savedCover =
+    !restored.releasedUnread && !!(restored.coverUrl || restored.coverPath || restored.coverRemoved)
+  const releasedUnread = !coverRemoved && (row.releasedUnread || (!!row.loadingMeta && !savedCover))
+  if (releasedUnread && artOverRelease(art, row, read.replaceLowRes))
+    return {
+      coverUrl: art.embeddedCover,
+      coverPath: undefined,
+      coverPicked: undefined,
+      releasedUnread: undefined,
+    }
   if (!coverRemoved && !(coverPicked && coverUrl !== embeddedCover)) return {}
   return {
     coverUrl,

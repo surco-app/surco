@@ -13,7 +13,7 @@ import { createPriorityLimit } from '../lib/concurrency'
 import { coverSourceOf } from '../lib/coverSource'
 import { isStale, trackSignature } from '../lib/dirty'
 import { discardPlaylistEdits, playlistsEdit } from '../lib/rekordboxPlaylists'
-import { hasStagedEdits } from '../lib/sessionEdits'
+import { hasStagedEdits, sessionEdits } from '../lib/sessionEdits'
 import type { TrackItem } from '../types'
 import { useTrackLibrary } from './useTrackLibrary'
 
@@ -3877,6 +3877,18 @@ describe('useTrackLibrary edits made while the file is read', () => {
       expect(row.coverUrl).toBe(release.coverUrl)
     })
 
+    it('replaces the saved cover too when the file is only read at the second try', async () => {
+      const { result, editThenLand } = setupRead('unreadable')
+      const row = await editThenLand(clicked, {
+        meta: emptyMetadata(),
+        coverUrl: 'https://art/saved.jpg',
+      })
+      artAppears()
+      await act(async () => void (await result.current.rereadTrackMeta(row.id)))
+
+      expect(result.current.tracks[0].coverUrl).toBe(release.coverUrl)
+    })
+
     it('leaves the art of the file when the first read left it for later', async () => {
       const { result, editThenLand } = setupRead('cache', { cover: null, partial: true })
       const row = await editThenLand(clicked)
@@ -3939,6 +3951,121 @@ describe('useTrackLibrary edits made while the file is read', () => {
         })
       },
     )
+
+    // Surco closed with the art still unknown: taken for a chosen cover on reopening, the next
+    // export wrote it over the art of the file.
+    describe('when Surco reopens before the art was known', () => {
+      const savedBy = async (from: 'cache' | 'unreadable'): Promise<SessionEdit> => {
+        const { result, editThenLand } = setupRead(from, { cover: null, partial: true })
+        await editThenLand(clicked)
+        const saved = JSON.parse(JSON.stringify(sessionEdits(result.current.tracks)))[path]
+        cleanup()
+        return saved
+      }
+
+      it.each([
+        ['cache', 'cache'],
+        ['cache', 'file'],
+        ['unreadable', 'file'],
+      ] as const)('leaves the art of the file (%s, then %s)', async (first, then) => {
+        const saved = await savedBy(first)
+        expect(saved.coverUrl).toBe(release.coverUrl)
+        const row = await setupRead(then).editThenLand(() => ({}), saved)
+
+        expect(row).toMatchObject({ coverUrl: fileArt.thumbUrl, matched: true })
+        expect([row.coverPath, row.coverPicked, row.releasedUnread]).toEqual([
+          undefined,
+          undefined,
+          undefined,
+        ])
+      })
+
+      it('leaves the art of the file when it is again left for later', async () => {
+        const saved = await savedBy('cache')
+        const { result, editThenLand } = setupRead('cache', { cover: null, partial: true })
+        const row = await editThenLand(() => ({}), saved)
+        expect(row.coverUrl).toBe(release.coverUrl)
+        artAppears()
+        await act(() => result.current.completeTrackMeta(row.id))
+
+        expect(result.current.tracks[0].coverUrl).toBe(fileArt.thumbUrl)
+      })
+
+      it.each([
+        ['whole', fileArt, false],
+        ['light', null, true],
+      ])('leaves the art of a row a playlist had already read (%s)', async (_, cover, partial) => {
+        const saved = await savedBy('cache')
+        const { result } = setupRead('file')
+        window.api.expandPaths = async (files) => files
+        window.api.readMetaLight = vi.fn<Api['readMetaLight']>().mockResolvedValue({
+          tags: emptyMetadata(),
+          duration: 180,
+          cover,
+          foreignTags: [],
+          partial,
+        })
+        await act(async () => {
+          await result.current.openSourcePlaylist(
+            [{ path, separator: false, meta: {} }],
+            'rekordbox',
+          )
+        })
+        await waitFor(() => expect(result.current.tracks[0].loadingMeta).toBe(false))
+        await act(() => result.current.addPaths([path], { [path]: saved }))
+        artAppears()
+        await act(() => result.current.completeTrackMeta(result.current.tracks[0].id))
+
+        expect(result.current.tracks[0]).toMatchObject({
+          inFiles: true,
+          matched: true,
+          coverUrl: fileArt.thumbUrl,
+        })
+      })
+
+      it('keeps the release on a file with no art', async () => {
+        const saved = await savedBy('cache')
+        const row = await setupRead('file', { cover: null }).editThenLand(() => ({}), saved)
+
+        expect(row).toMatchObject({ ...release, coverPicked: true })
+      })
+
+      it('keeps the release over a small art when Settings asks for it', async () => {
+        const saved = await savedBy('cache')
+        const { editThenLand } = setupRead('file', {
+          cover: { ...fileArt, width: 200, height: 200 },
+          replaceLowResCover: true,
+        })
+
+        expect((await editThenLand(() => ({}), saved)).coverUrl).toBe(release.coverUrl)
+      })
+
+      it('keeps a cover picked while the reopened row loads', async () => {
+        const saved = await savedBy('cache')
+        const row = await setupRead('file').editThenLand(
+          () => ({ ...picked, coverPicked: true }),
+          saved,
+        )
+
+        expect(row).toMatchObject({ ...picked, coverPicked: true })
+      })
+
+      it('leaves the art when another release is clicked while the reopened row loads', async () => {
+        const saved = await savedBy('cache')
+        const other = 'https://art/other.jpg'
+        const row = await setupRead('file').editThenLand(
+          () => ({
+            coverUrl: other,
+            coverPicked: true,
+            matched: true,
+            appliedRelease: { before: {}, wrote: {}, cover: { before: {}, wrote: { url: other } } },
+          }),
+          saved,
+        )
+
+        expect(row.coverUrl).toBe(fileArt.thumbUrl)
+      })
+    })
 
     it('leaves the art of a file that could only be read at the second try', async () => {
       const { result, editThenLand } = setupRead('unreadable')

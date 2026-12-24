@@ -2,6 +2,7 @@ import { withLegacy } from '../../../shared/sessionLegacy'
 import type { SessionBaked, SessionEdit } from '../../../shared/types'
 import type { TrackItem } from '../types'
 import { trackSignature } from './dirty'
+import { coverOfRelease } from './readMerge'
 import { mergedOrigin } from './trackPrograms'
 
 // The editable state worth surviving a crash: everything the user can change in the
@@ -59,6 +60,7 @@ function sessionEdit(track: TrackItem): SessionEdit {
   Object.assign(edit, mergedOrigin({}, track))
   if (track.coverRemoved) edit.coverRemoved = true
   if (track.coverPicked) edit.coverPicked = true
+  if (track.releasedUnread && coverOfRelease(track)) edit.releasedUnread = true
   if (track.copyFilled) edit.copyFilled = true
   if (track.copyPlaylistsFilled?.length) edit.copyPlaylistsFilled = track.copyPlaylistsFilled
   if (track.metaCleared) edit.metaCleared = true

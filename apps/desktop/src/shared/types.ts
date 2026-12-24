@@ -723,6 +723,9 @@ export interface SessionEdit extends TrackOrigin {
   coverRemoved?: boolean
   // A cover the DJ chose by hand, which a library copy found after the relaunch leaves alone.
   coverPicked?: boolean
+  // The cover is one a release brought before the art of the file was known: the file's own
+  // goes back over it once read.
+  releasedUnread?: boolean
   // The library copy already lent its fields and its playlists, once: an empty field after
   // that is the DJ's choice, and a restored session must not fill it again.
   copyFilled?: boolean

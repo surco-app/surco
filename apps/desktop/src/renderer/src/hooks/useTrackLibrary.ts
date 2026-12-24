@@ -830,8 +830,15 @@ export function useTrackLibrary({
     if (!saved) return carried
     restoredEdits.current.delete(t.inputPath)
     if (hasStagedEdits(t) || t.normalize !== undefined || t.declick !== undefined) return carried
+    const restored = restoredPatch(saved)
     return {
-      ...restoredPatch(saved),
+      ...restored,
+      ...(saved.releasedUnread &&
+        coverOver(t, t, {
+          known: !t.metaPartial && !t.metaReadFailed,
+          restored,
+          replaceLowRes: replaceLowResCoverRef.current,
+        })),
       ...mergedOrigin(t, fromLegacy(saved)),
       ...(!t.embeddedCover && libraryArt(saved.coverUrl) && { embeddedCover: saved.coverUrl }),
       meta: saved.meta,
@@ -854,6 +861,7 @@ export function useTrackLibrary({
     if (saved.fromAppleMusic) patch.fromAppleMusic = true
     if (saved.coverRemoved) patch.coverRemoved = true
     if (saved.coverPicked) patch.coverPicked = true
+    if (saved.releasedUnread) patch.releasedUnread = true
     if (saved.copyFilled) patch.copyFilled = true
     if (saved.copyPlaylistsFilled) patch.copyPlaylistsFilled = saved.copyPlaylistsFilled
     if (saved.metaCleared) patch.metaCleared = true
@@ -887,11 +895,6 @@ export function useTrackLibrary({
   // art is read once the row comes on screen (readCoversOnScreen).
   const wantsLightRead = (base: TrackItem): boolean =>
     !!base.sourcePreview?.coverUrl || (base.programs?.length ?? 0) > 0
-
-  const reading = (saved?: SessionEdit): { savedCover: boolean; replaceLowRes: boolean } => ({
-    savedCover: !!(saved?.coverUrl || saved?.coverPath || saved?.coverRemoved),
-    replaceLowRes: replaceLowResCoverRef.current,
-  })
 
   async function loadTrackMeta(base: TrackItem): Promise<boolean> {
     const row = pending.current.get(base.id)
@@ -935,7 +938,11 @@ export function useTrackLibrary({
         ...t,
         ...patch,
         ...restoredUnder(base, t, restored),
-        ...coverOver({}, t, { ...reading(saved), known: false }),
+        ...coverOver({}, t, {
+          known: false,
+          restored: restoredUnder(base, t, restored),
+          replaceLowRes: replaceLowResCoverRef.current,
+        }),
         ...(savedOrigin && originUnder(base, t, savedOrigin)),
         meta: saved ? mergeReadMeta(base.meta, t.meta, saved.meta) : t.meta,
         ...clearedUnread(t),
@@ -1046,7 +1053,11 @@ export function useTrackLibrary({
       ...replacedAudioPatch(t, duration, durationWithTags),
       ...patch,
       ...restoredUnder(base, t, restored),
-      ...coverOver(patch, t, { ...reading(saved), known: !read.partial && !failed }),
+      ...coverOver(patch, t, {
+        known: !read.partial && !failed,
+        restored: restoredUnder(base, t, restored),
+        replaceLowRes: replaceLowResCoverRef.current,
+      }),
       ...(savedOrigin && originUnder(base, t, savedOrigin)),
       // A read that succeeded clears the mark a failed one left; a degraded read sets
       // it, so the row says so instead of looking like a file with no tags.
