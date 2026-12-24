@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
+import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import ffmpegStatic from 'ffmpeg-static'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 
 vi.mock('electron', async () => (await import('./electronFake')).electronFake())
@@ -205,5 +207,54 @@ describe.skipIf(process.platform !== 'darwin')(
       expect(aiffs).toHaveLength(1)
       expect(listFiles(run.output)).toEqual([])
     })
+  },
+)
+
+// Two seconds of silence, then the music: a cut made twice takes two seconds of the music.
+const LEAD_IN = 'aevalsrc=if(lt(t\\,2)\\,0\\,0.4*sin(2*PI*220*t)):s=44100:d=20'
+
+function decoded(path: string): Buffer {
+  return execFileSync(
+    ffmpegStatic as unknown as string,
+    ['-v', 'error', '-i', path, '-ac', '1', '-f', 's16le', '-'],
+    { maxBuffer: 64 * 1024 * 1024 },
+  )
+}
+
+describe.skipIf(process.platform !== 'darwin')(
+  'Update the tags of a Music track after its silence was cut',
+  () => {
+    it('leaves the audio Music plays as the first conversion wrote it', async () => {
+      const root = scenarioDir('music-row-cut')
+      const wav = makeTrack(join(root, 'Music', 'Show Me Love.wav'), {
+        title: 'Show Me Love',
+        artist: 'Robin S',
+        lavfi: LEAD_IN,
+      })
+      music.reset()
+      music.state.mediaFolder = join(root, 'Media')
+      const entry = music.addEntry({ location: wav, title: 'Show Me Love', artist: 'Robin S' })
+      const friday = music.addPlaylist({ name: 'Friday', entries: [entry.persistentId] })
+      const surco = await openSurco({
+        settings: { outputDir: scenarioDir('music-row-cut-out') },
+        destination: 'appleMusic',
+      })
+      await surco.importPlaylist(friday.persistentId, 'Friday')
+      await surco.trimDetectedSilence()
+      const cutAt = surco.rows()[0].trim?.startSec ?? 0
+      expect(cutAt).toBeGreaterThan(1.5)
+      const whole = decoded(wav).length
+      await surco.convertAll('confirm', 'aiff', 'library')
+      const landed = surco.rows()[0].inputPath
+      expect(landed.startsWith(music.state.mediaFolder)).toBe(true)
+      const first = decoded(landed)
+      expect((whole - first.length) / 2 / 44100).toBeCloseTo(cutAt, 1)
+
+      surco.editMeta('Show Me Love.aiff', { genre: 'House' })
+      await surco.convertAll('confirm', 'aiff', 'library')
+      expect(surco.errors).toEqual([])
+      expect(surco.summary()).toMatchObject({ converted: 1, failed: 0 })
+      expect(decoded(surco.rows()[0].inputPath).equals(first)).toBe(true)
+    }, 120_000)
   },
 )
