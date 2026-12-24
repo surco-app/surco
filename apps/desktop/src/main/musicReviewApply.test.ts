@@ -68,6 +68,23 @@ describe('applyMusicFixes', () => {
     expect(tagsWritten.mock.calls).toEqual([[['/m/A.mp3', '/m/B.mp3']]])
   })
 
+  // AppleScript timed out after Music had already taken the value and rewritten the file.
+  it('tells of the file of a track whose only field Music did not answer for, which it may have written', async () => {
+    const tagsWritten = vi.fn()
+    const d = deps({
+      locate: vi.fn(async (pid: string) => `/m/${pid}.mp3`),
+      setField: vi.fn(async (pid: string) => {
+        if (pid === 'A') throw new Error('AppleEvent timed out')
+        return 'mismatch' as const
+      }),
+      tagsWritten,
+    })
+    const [timedOut, refused] = await applyMusicFixes([fix('A', 'genre'), fix('B')], d)
+    expect(timedOut).toMatchObject({ path: '/m/A.mp3', music: ['failed'], file: 'skipped' })
+    expect(refused.path).toBeUndefined()
+    expect(tagsWritten.mock.calls).toEqual([[['/m/A.mp3']]])
+  })
+
   it('writes the fields of one track in a single pass', async () => {
     const d = deps({ rewrite: vi.fn().mockResolvedValue({ outcomes: ['written', 'written'] }) })
     await applyMusicFixes([fix('A'), fix('A', 'genre')], d)

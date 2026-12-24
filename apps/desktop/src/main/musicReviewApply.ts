@@ -89,7 +89,15 @@ async function applyTrack(
       return { persistentId, fixes, music, file: 'skipped', written: [] }
     }
     const kept = await prepared?.keep()
-    return { persistentId, fixes, music, file: 'skipped', written: [], backupId: kept?.id }
+    return {
+      persistentId,
+      path: path || undefined,
+      fixes,
+      music,
+      file: 'skipped',
+      written: [],
+      backupId: kept?.id,
+    }
   }
   if (!prepared)
     return { persistentId, fixes, music, file: 'missing', path: path || undefined, written: [] }
@@ -145,9 +153,12 @@ export async function applyMusicFixes(
     )
     report(outcomes.length)
   }
-  // Music rewrites the entry's file itself the moment it takes a value.
+  // Music rewrites the entry's file itself the moment it takes a value, and may have taken
+  // one it did not answer for.
   const written = outcomes.flatMap((o) =>
-    o.path && (o.written.length > 0 || o.music.includes('set')) ? [o.path] : [],
+    o.path && (o.written.length > 0 || o.music.includes('set') || o.music.includes('failed'))
+      ? [o.path]
+      : [],
   )
   if (written.length > 0) deps.tagsWritten?.(written)
   return outcomes
