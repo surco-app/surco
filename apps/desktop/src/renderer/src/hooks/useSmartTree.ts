@@ -15,6 +15,7 @@ import type { Settings } from '../../../shared/types'
 import type { SmartListModalProps } from '../components/SmartListModal'
 import type { SourceTree } from '../components/SourceTree'
 import { useAppSettings, useSettingsLoaded } from '../lib/settingsContext'
+import { useStableCallback } from './useStableCallback'
 
 type TreeSmart = NonNullable<React.ComponentProps<typeof SourceTree>['smart']>
 
@@ -86,25 +87,28 @@ export function useSmartTree(
 ): { smart: TreeSmart | undefined; modal: SmartListModalProps | null } {
   const queryClient = useQueryClient()
   const { data: lists } = useQuery(smartListsQuery)
+  const syncedPrograms = useStableCallback((): DjProgram[] =>
+    DJ_PROGRAMS.filter((p) => settings?.[DJ_REACH_SETTINGS[p].sync] === true),
+  )
   // A sync writes playlists into every program, so each tree is read again, not only this one.
   useEffect(
     () =>
       window.api.smartLists.onChanged(() => {
         // Only the lists' own playlists, one of which may be open: a re-read of a playlist the
-        // DJ is reordering would send its rows back a step.
-        for (const list of queryClient.getQueryData<SmartList[]>(SMART_LISTS_KEY) ?? []) {
-          for (const program of DJ_PROGRAMS) {
-            const link = list.links[program]
-            if (link && 'playlistId' in link)
-              void queryClient.invalidateQueries({
-                queryKey: ['source-playlist', program, link.playlistId],
-              })
-          }
+        // DJ is reordering would send its rows back a step. What a list left in a program that
+        // is not synced is such a playlist too.
+        const lists = queryClient.getQueryData<SmartList[]>(SMART_LISTS_KEY) ?? []
+        const synced = syncedPrograms()
+        for (const program of synced) {
+          for (const playlistId of smartPlaylistIds(lists, program, synced))
+            void queryClient.invalidateQueries({
+              queryKey: ['source-playlist', program, playlistId],
+            })
         }
         void queryClient.invalidateQueries({ queryKey: SMART_LISTS_KEY })
         void queryClient.invalidateQueries({ queryKey: ['source-tree'] })
       }),
-    [queryClient],
+    [queryClient, syncedPrograms],
   )
 
   const synced = program !== null && settings?.[DJ_REACH_SETTINGS[program].sync] === true

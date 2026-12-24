@@ -236,6 +236,17 @@ describe('useSmartTree', () => {
     expect(client.getQueryState(['source-playlist', 'rekordbox', 'p1'])?.isInvalidated).toBe(false)
     expect(client.getQueryState(['source-playlist', 'traktor', 'p9'])?.isInvalidated).toBe(false)
   })
+
+  // With a program's sync off what a list left there is the DJ's playlist: read again while
+  // the DJ reorders it, its rows went back a step though the sync wrote somewhere else.
+  it('does not read again the playlist a list left in a program that is not synced', async () => {
+    const { api, client, changed } = setUp({ syncRekordbox: false, syncTraktor: true })
+    await waitFor(() => expect(api.smartLists.list).toHaveBeenCalled())
+    await waitFor(() => expect(client.getQueryData(['smart-lists'])).toEqual([BASES]))
+    client.setQueryData(['source-playlist', 'rekordbox', 'p9'], [])
+    changed()
+    expect(client.getQueryState(['source-playlist', 'rekordbox', 'p9'])?.isInvalidated).toBe(false)
+  })
 })
 
 // Until the settings are read every program looks unsynced, and a list's playlist like one of
