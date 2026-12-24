@@ -46,6 +46,9 @@ function nearWhiteness(mine: Buffer, theirs: Buffer): number {
   return near / a.length
 }
 
+const ditherAt = (peak: number) =>
+  Float32Array.from({ length: 44100 * 5 }, (_, i) => (((i * 7919) % 5) - 2) * (peak / 2))
+
 function bestLag(
   mine: number[],
   theirs: number[],
@@ -131,6 +134,46 @@ describe('monoWaves', () => {
     expect(gap).toBeLessThan(PWV2_MAX_MEAN_GAP)
   })
 
+  // rekordbox takes every track to the top: in 2447 real analyses the tallest entry is 31.
+  it('draws the detail of a quiet track as tall as the same track at full level', () => {
+    const full = spikeAudio(44100)
+    const quiet = monoWaves(
+      full.map((x) => x / 4),
+      44100,
+    )
+    expect(quiet.pwv3).toEqual(monoWaves(full, 44100).pwv3)
+    expect(Math.max(...heights(quiet.pwv3))).toBe(31)
+  })
+
+  // Its previews keep the level: of a track 5 dB down rekordbox draws no column past 5 of 31.
+  it('leaves the previews of a quiet track lower, as rekordbox does', () => {
+    const full = monoWaves(spikeAudio(44100), 44100)
+    const quiet = monoWaves(
+      spikeAudio(44100).map((x) => x / 4),
+      44100,
+    )
+    expect(mean(heights(quiet.pwav))).toBeLessThan(mean(heights(full.pwav)) / 3)
+    expect(mean(heights(quiet.pwv2))).toBeLessThan(mean(heights(full.pwv2)) / 3)
+  })
+
+  it('keeps two bits of noise flat instead of stretching it into a wave', () => {
+    const heard = monoWaves(ditherAt(0.01), 44100)
+    expect(Math.max(...heights(heard.pwv3))).toBe(31)
+    expect(heights(monoWaves(ditherAt(2 / 32768), 44100).pwv3).every((h) => h === 0)).toBe(true)
+  })
+
+  it.each([
+    [0.008, 0, 0],
+    [0.0083, 1, 31],
+  ])(
+    'draws the detail of a track peaking at %f only if the colour preview draws anything of it',
+    (peak, preview, detail) => {
+      const pcm = ditherAt(peak)
+      expect(Math.max(...band(colourWaves(pcm, 44100).pwv4, 6, 0))).toBe(preview)
+      expect(Math.max(...heights(monoWaves(pcm, 44100).pwv3))).toBe(detail)
+    },
+  )
+
   it('writes a flat wave for silence instead of failing, white as rekordbox draws it', () => {
     const w = monoWaves(new Float32Array(44100 * 5), 44100)
     expect(body(w.pwv3).every((v) => v === 0xe0)).toBe(true)
@@ -159,24 +202,29 @@ const PWV5_MIN_HEIGHT_CORRELATION = 0.99
 // The colour rule is an approximation (docs/anlz-secciones.md): red, green and blue land within one
 // step of rekordbox's in 97.7, 93.1 and 96.9 % of the entries.
 const PWV5_MIN_COLOUR_NEAR = [0.97, 0.92, 0.96]
-// Lows and mids reach 0.9935 and 0.9962; the highs follow the hat's noise and reach 0.963.
-const PWV7_MIN_CORRELATION = [0.99, 0.99, 0.95]
-// 0.933, 0.990 and 0.926: the preview's smoothing is fitted, not known.
+// Lows, mids and highs reach 0.994, 0.994 and 0.988.
+const PWV7_MIN_CORRELATION = [0.99, 0.99, 0.98]
+// 0.929, 0.990 and 0.928: the preview's smoothing is fitted, not known.
 const PWV6_MIN_CORRELATION = [0.92, 0.99, 0.92]
 // Byte by byte 0.994, 0.967, 0.996, 0.941, 0.938 and 0.961 (what each byte holds is in the document).
 const PWV4_MIN_CORRELATION = [0.99, 0.96, 0.99, 0.93, 0.93, 0.95]
-// After the codec's lag, the MP3 reaches 0.966 in PWV5 and 0.984, 0.989 and 0.943 per band; the
-// M4A 0.902, and 0.962, 0.972 and 0.872, its AAC dulling the highs.
+// After the codec's lag, the MP3 reaches 0.966 in PWV5 and 0.983, 0.987 and 0.969 per band; the
+// M4A 0.902, and 0.962, 0.974 and 0.895, its AAC dulling the highs.
 const LOSSY_COLOUR_MIN_CORRELATION = {
   mp3: { pwv5: 0.95, pwv7: [0.98, 0.98, 0.93] },
   m4a: { pwv5: 0.89, pwv7: [0.95, 0.96, 0.86] },
 }
 // Against the 44.1 kHz rendering the lowest is the highs' 0.998, the sampled 7 kHz tone's peaks.
 const COLOUR_RATE_MIN_CORRELATION = 0.99
-// The previews average whole columns, so the sampled tone's peaks wash out: PWV6 and PWV4 reach
-// 0.9996 or more, and every colour lands within one step of the 44.1 kHz one.
-const RATE_PREVIEW_MIN_CORRELATION = 0.999
+// The highs go by energy, which doubles in their height what the sampled peak differs: 6.6 %.
+const MAX_HIGHS_RATE_DRIFT = 0.08
+// The previews average whole columns, so the sampled tone's peaks wash out: PWV4 reaches 0.9996 or
+// more, PWV6 0.998, its mids being no taller than 19 here, and every colour lands within one step
+// of the 44.1 kHz one.
+const RATE_PREVIEW_MIN_CORRELATION = { pwv4: 0.999, pwv6: 0.997 }
 const RATE_MIN_COLOUR_NEAR = 0.999
+// 103, 227 and 500 against rekordbox's 101, 227 and 500.
+const PWVC_MAX_DRIFT = 0.05
 const PWVC_LIMITS = [
   [80, 300],
   [80, 300],
@@ -269,6 +317,114 @@ describe('colourWaves', () => {
     expect(header(w.pwvc)).toEqual(header(sectionOf(twoEx, 'PWVC')))
   })
 
+  it('draws the colour detail of a quiet track as tall as the same track at full level', () => {
+    const quiet = colourWaves(
+      spikeAudio(44100).map((x) => x / 4),
+      44100,
+    )
+    expect(wordHeights(quiet.pwv5)).toEqual(wordHeights(spike().pwv5))
+    const noise = colourWaves(ditherAt(2 / 32768), 44100)
+    expect(wordHeights(noise.pwv5).every((h) => h === 0)).toBe(true)
+  })
+
+  it('gives each band of the three-band detail the gain rekordbox gave it, and says so in PWVC', () => {
+    const theirs = pwvc(sectionOf(anlzFixture('wav', '2EX'), 'PWVC'))
+    pwvc(spike().pwvc).forEach((v, k) => {
+      expect(Math.abs(v / theirs[k] - 1)).toBeLessThan(PWVC_MAX_DRIFT)
+    })
+    const quiet = colourWaves(
+      spikeAudio(44100).map((x) => x / 2),
+      44100,
+    )
+    expect(Math.abs(pwvc(quiet.pwvc)[0] / pwvc(spike().pwvc)[0] / 2 - 1)).toBeLessThan(0.01)
+    expect(
+      Math.abs(mean(band(quiet.pwv7, 3, 0)) / mean(band(spike().pwv7, 3, 0)) - 1),
+    ).toBeLessThan(0.01)
+  })
+
+  // Past its limit (3 times in the lows and mids, 5 in the highs) a band stays as low as it sounds.
+  it('stops raising a band at the limits rekordbox keeps, so a faint band is not drawn as a loud one', () => {
+    const faint = colourWaves(
+      spikeAudio(44100).map((x) => x / 16),
+      44100,
+    )
+    expect(pwvc(faint.pwvc)).toEqual(PWVC_LIMITS.map(([, top]) => top))
+    expect(Math.max(...band(faint.pwv7, 3, 0))).toBeLessThan(32)
+    expect(mean(band(faint.pwv6, 3, 0))).toBeLessThan(mean(band(spike().pwv6, 3, 0)) / 3)
+  })
+
+  it('evens the bands of the preview and stacks its tallest column to the top, as rekordbox does', () => {
+    // A pulse in each band, apart in time and none past PWVC's limits.
+    const pulses = [
+      [0.4, 80, 0],
+      [0.3, 550, 0.15],
+      [0.3, 5000, 0.3],
+    ]
+    const w = colourWaves(
+      Float32Array.from({ length: 44100 * 8 }, (_, i) => {
+        const t = i / 44100
+        return pulses.reduce(
+          (sum, [level, hz, at]) =>
+            sum + level * Math.sin(2 * Math.PI * hz * t) * Math.exp(-6 * ((t + 1 - at) % 0.5)),
+          0,
+        )
+      }),
+      44100,
+    )
+    const [low, mid, high] = [0, 1, 2].map((k) => band(w.pwv6, 3, k))
+    const stacked = low.map((v, c) => v + mid[c] + high[c])
+    expect(Math.abs(mean(low) / mean(mid) - 1)).toBeLessThan(0.02)
+    expect(Math.abs(mean(low) / mean(high) - 1)).toBeLessThan(0.02)
+    expect(Math.max(...stacked)).toBeGreaterThanOrEqual(124)
+    expect(Math.max(...stacked)).toBeLessThanOrEqual(127)
+    const theirs = sectionOf(anlzFixture('wav', '2EX'), 'PWV6')
+    for (const k of [0, 1])
+      expect(Math.abs(mean(band(spike().pwv6, 3, k)) / mean(band(theirs, 3, k)) - 1)).toBeLessThan(
+        MAX_GAIN_DRIFT,
+      )
+  })
+
+  it('takes a band of short peaks to the top and no further, so its hits are not cut flat', () => {
+    const hits = colourWaves(
+      Float32Array.from({ length: 44100 * 8 }, (_, i) => {
+        const t = i / 44100
+        return 0.5 * Math.sin(2 * Math.PI * 80 * t) * Math.exp(-60 * (t % 1))
+      }),
+      44100,
+    )
+    const lows = band(hits.pwv7, 3, 0)
+    expect(Math.max(...lows)).toBeGreaterThanOrEqual(125)
+    expect(lows.filter((v) => v === 127).length).toBeLessThanOrEqual(8)
+  })
+
+  // Its bytes are on a scale of their own, apart from the bands of the other two waves.
+  it('keeps the mids of the colour preview up to 2.5 kHz', () => {
+    const mids = (hz: number) => {
+      const pcm = Float32Array.from(
+        { length: 44100 },
+        (_, i) => 0.3 * Math.sin((2 * Math.PI * hz * i) / 44100),
+      )
+      return mean(band(colourWaves(pcm, 44100).pwv4, 6, 4))
+    }
+    expect(mids(2000) / mids(800)).toBeGreaterThan(0.7)
+  })
+
+  it('draws the highs by their energy, so a hat twice as strong stands four times taller', () => {
+    const tone = (level: number) =>
+      Float32Array.from(
+        { length: 44100 },
+        (_, i) => level * Math.sin((2 * Math.PI * 5000 * i) / 44100),
+      )
+    const raw = (level: number) => {
+      const w = colourWaves(tone(level), 44100)
+      return (mean(band(w.pwv7, 3, 2)) * 100) / pwvc(w.pwvc)[2]
+    }
+    const ratio = raw(0.2) / raw(0.1)
+    expect(ratio).toBeGreaterThan(3.6)
+    expect(ratio).toBeLessThan(4.4)
+    expect(raw(1) / raw(0.5)).toBeLessThan(2.5)
+  })
+
   it('reads back through the reader the cue editor uses', () => {
     const w = spike()
     const ext = anlzFile(encodePpth('x.wav'), w.pwv5)
@@ -356,17 +512,20 @@ describe('colourWaves', () => {
         const x = a.slice(0, n)
         const y = theirs[k].slice(0, n)
         expect(correlation(x, y)).toBeGreaterThan(COLOUR_RATE_MIN_CORRELATION)
-        expect(Math.abs(mean(x) / mean(y) - 1)).toBeLessThan(MAX_GAIN_DRIFT)
+        expect(Math.abs(mean(x) / mean(y) - 1)).toBeLessThan(
+          k === 3 ? MAX_HIGHS_RATE_DRIFT : MAX_GAIN_DRIFT,
+        )
       })
       const previews: [Buffer, Buffer, number][] = [
         ...[0, 1, 2].map((k): [Buffer, Buffer, number] => [mine.pwv6, reference.pwv6, k]),
         ...[0, 1, 2, 3, 4, 5].map((k): [Buffer, Buffer, number] => [mine.pwv4, reference.pwv4, k]),
       ]
       for (const [a, b, k] of previews) {
-        const width = a === mine.pwv4 ? 6 : 3
+        const section = a === mine.pwv4 ? 'pwv4' : 'pwv6'
+        const width = section === 'pwv4' ? 6 : 3
         const x = band(a, width, k)
         const y = band(b, width, k)
-        expect(correlation(x, y)).toBeGreaterThan(RATE_PREVIEW_MIN_CORRELATION)
+        expect(correlation(x, y)).toBeGreaterThan(RATE_PREVIEW_MIN_CORRELATION[section])
         expect(Math.abs(mean(x) / mean(y) - 1)).toBeLessThan(MAX_GAIN_DRIFT)
       }
       const n = Math.min(body(mine.pwv5).length, body(reference.pwv5).length) / 2
@@ -489,7 +648,8 @@ describe('colourWaves', () => {
     band(quiet.pwv4, 6, 1).forEach((v, c) => {
       if (quietDrawn[c] > 0) expect(loudComplement[c]).toBeLessThanOrEqual(v)
     })
-    expect(Math.max(...band(loud.pwv7, 3, 0))).toBe(127)
+    // Steady lows get rekordbox's smallest gain, 0.8, so clipped ones stand at 0.8 × 127.
+    expect(Math.max(...band(loud.pwv7, 3, 0))).toBe(101)
     pwvc(loud.pwvc).forEach((v, k) => {
       expect(v).toBeGreaterThanOrEqual(PWVC_LIMITS[k][0])
       expect(v).toBeLessThanOrEqual(PWVC_LIMITS[k][1])
