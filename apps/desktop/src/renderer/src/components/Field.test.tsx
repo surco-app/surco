@@ -1733,7 +1733,52 @@ describe('Field spellcheck', () => {
   })
 })
 
-// The row has no box until the pointer or the caret is in it, so its whole width answers.
+describe('Field box', () => {
+  const REST = ['border-[var(--color-line-strong)]', 'bg-[var(--color-field-rest)]']
+
+  // Rows told apart by a line, with the box only under the pointer, read as cramped text and
+  // not as places to write: every field shows its box, and only the title and artist go without.
+  it('shows its box at rest, empty or not, and leaves the title and the artist without one', () => {
+    render(
+      <>
+        <Field name="album" label="Album" value="" onChange={vi.fn()} />
+        <Field name="year" label="Year" value="1998" onChange={vi.fn()} width="short" />
+        <Field name="comment" label="Comment" value="" onChange={vi.fn()} multiline />
+        <Field name="title" label="Title" value="Pray" onChange={vi.fn()} heading="title" />
+        <Field name="artist" label="Artist" value="Tina" onChange={vi.fn()} heading="artist" />
+      </>,
+    )
+    for (const name of ['album', 'year', 'comment'])
+      expect(screen.getByTestId(`field-${name}`), name).toHaveClass(...REST)
+    for (const name of ['title', 'artist']) {
+      expect(screen.getByTestId(`field-${name}`), name).toHaveClass('border-transparent')
+      for (const c of REST) expect(screen.getByTestId(`field-${name}`), name).not.toHaveClass(c)
+    }
+  })
+
+  // The app's own focus ring is wide enough to reach the next field in the compact form.
+  it('says it has the focus with its border and not with the ring', () => {
+    render(
+      <>
+        <Field name="title" label="Title" value="" onChange={vi.fn()} heading="title" />
+        <Field name="artist" label="Artist" value="" onChange={vi.fn()} heading="artist" />
+        <Field name="album" label="Album" value="" onChange={vi.fn()} />
+      </>,
+    )
+    for (const name of ['title', 'artist', 'album'])
+      expect(screen.getByTestId(`field-${name}`), name).toHaveClass(
+        'focus:border-[var(--color-accent)]',
+        'focus-visible:shadow-none',
+      )
+  })
+
+  it('draws the box of a field that cannot be written in dashed', () => {
+    render(<Field name="quality" label="Quality" value="Good" onChange={vi.fn()} readOnly />)
+    expect(screen.getByTestId('field-quality')).toHaveClass('border-dashed', ...REST)
+  })
+})
+
+// A click that misses the box by a little, on the label or between chips, still writes in it.
 describe('Field row', () => {
   const press = (el: Element): boolean => fireEvent.mouseDown(el, { button: 0 })
   const row = (name: string): HTMLElement =>
@@ -1783,19 +1828,7 @@ describe('Field row', () => {
     expect(screen.getByTestId('field-bpm')).toHaveFocus()
   })
 
-  // With no box at rest an empty row looked like a missing value and not like a place to write.
-  it('marks where to write while it is empty, unless it cannot be written in', () => {
-    const { rerender } = render(<Field name="album" label="Album" value="" onChange={vi.fn()} />)
-    expect(screen.getByTestId('field-blank-album')).toHaveAttribute('aria-hidden', 'true')
-    rerender(<Field name="album" label="Album" value="Pray" onChange={vi.fn()} />)
-    expect(screen.queryByTestId('field-blank-album')).toBeNull()
-    rerender(<Field name="album" label="Album" value="" onChange={vi.fn()} readOnly />)
-    expect(screen.queryByTestId('field-blank-album')).toBeNull()
-    rerender(<Field name="album" label="Album" value="" onChange={vi.fn()} mixed placeholder="≠" />)
-    expect(screen.queryByTestId('field-blank-album')).toBeNull()
-  })
-
-  // The dashed box said it; without boxes a lock does, so it is not left to the colour.
+  // A dashed border alone is easy to miss, so a lock says it too.
   it('wears a lock when it cannot be written in', () => {
     render(<Field name="quality" label="Quality" value="Good" onChange={vi.fn()} readOnly />)
     expect(screen.getByTestId('field-locked-quality')).toHaveAttribute('aria-hidden', 'true')
@@ -1855,7 +1888,6 @@ describe('Field in the heading', () => {
     render(heading())
     expect(screen.getByTestId('field-title')).toHaveAttribute('placeholder', 'Title')
     expect(screen.getByRole('textbox', { name: 'Title' })).toBeInTheDocument()
-    expect(screen.queryByTestId('field-blank-title')).toBeNull()
   })
 
   // No label is in sight there, so a bare «5 values» would not say of what.

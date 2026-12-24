@@ -72,6 +72,16 @@ const open = () => fireEvent.click(summary())
 const visiblePlaylists = () =>
   screen.queryAllByTestId(/^playlists-check-/).map((el) => el.getAttribute('data-testid'))
 
+// It stands under the text fields of the form, so without their box it would not look like a control.
+it('shows the same box at rest as the text fields', () => {
+  render(<Harness initial={[]} />)
+  expect(summary()).toHaveClass(
+    'border-[var(--color-line-strong)]',
+    'bg-[var(--color-field-rest)]',
+    'focus-visible:shadow-none',
+  )
+})
+
 describe('PlaylistsField for Traktor and Engine DJ', () => {
   it('enters like every other dropdown, growing from the edge its trigger is on', () => {
     render(

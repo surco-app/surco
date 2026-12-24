@@ -42,7 +42,7 @@ interface Props {
   line?: 'first' | 'above'
 }
 
-const BUTTON_LINE = { first: 'top-1.5 compact:top-0.5', above: 'bottom-full' }
+const BUTTON_LINE = { first: 'top-1.5 compact:top-1', above: 'bottom-full' }
 
 // In-field actions menu: inserts the current value of another metadata field at
 // the caret ("add the year to the title" without retyping), and fixes the value's

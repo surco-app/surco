@@ -6,7 +6,7 @@ import { commonValue } from '../lib/bulkEdit'
 import { buildFieldSpecs, type FieldSpec } from '../lib/fieldSpecs'
 import type { TrackItem } from '../types'
 import { CoverPicker } from './CoverPicker'
-import { FIELD_LABEL_CLASS, FIELD_ROW_CLASS, Field } from './Field'
+import { FIELD_GAP_CLASS, FIELD_LABEL_CLASS, FIELD_ROW_CLASS, Field } from './Field'
 import { PlaylistsBulkField, PlaylistsField } from './PlaylistsField'
 import { SectionSubhead } from './SectionSubhead'
 import { StarRating } from './StarRating'
@@ -24,10 +24,10 @@ function CompilationRow({ f }: { f: FieldSpec }): React.JSX.Element {
   const id = useId()
   return (
     <div className={`flex items-center gap-2 ${FIELD_ROW_CLASS}`}>
-      <span className={`${FIELD_LABEL_CLASS} min-h-[34px] compact:min-h-[26px]`}>
+      <span className={`${FIELD_LABEL_CLASS} min-h-[34px] compact:min-h-[30px]`}>
         <label htmlFor={id}>{f.label}</label>
       </span>
-      <span className="ml-[9px] flex shrink-0 beside:self-center">
+      <span className="flex shrink-0 beside:self-center">
         <input
           id={id}
           type="checkbox"
@@ -193,7 +193,7 @@ export function MetadataForm({
       <div data-testid="metadata-card" className="flex flex-col @[17rem]:flex-row @[17rem]:gap-2.5">
         {/* The artwork column: the cover and, under it, the rating, both facts about the
             record rather than fields to type. */}
-        <div className="flex shrink-0 flex-col items-start gap-2 @[17rem]:items-center compact:gap-0.5">
+        <div className="flex shrink-0 flex-col items-start gap-2 @[17rem]:items-center compact:gap-1.5">
           <CoverPicker
             item={item}
             isMulti={isMulti}
@@ -239,15 +239,15 @@ export function MetadataForm({
         )}
       </div>
 
-      {/* One column in the user's order, labels to the left of their values the way a macOS
+      {/* One column in the user's order, labels to the left of their boxes the way a macOS
           inspector lays out a form. The label track is as wide as the longest label, capped so a
-          long custom name wraps instead of starving the values, and the playlists share it.
-          Below 24rem a value beside its label has less room than what it holds, so the labels
-          go back on top. The column stops at 48rem: past that a value only moves its end
+          long custom name wraps instead of starving the boxes, and the playlists share it.
+          Below 24rem a box beside its label is narrower than the value it holds, so the labels
+          go back on top. The column stops at 48rem: past that a box only moves its end
           further from its label. */}
       <div
         data-testid="metadata-rows"
-        className="mt-4 grid max-w-[48rem] grid-cols-1 beside:grid-cols-[auto_minmax(0,1fr)] beside:gap-x-2 compact:mt-1.5"
+        className={`mt-[18px] grid max-w-[48rem] grid-cols-1 beside:grid-cols-[auto_minmax(0,1fr)] beside:gap-x-2 compact:mt-3 ${FIELD_GAP_CLASS}`}
       >
         {rows.map(([f, ...rest]) => (
           <Fragment key={f.key}>
@@ -266,7 +266,7 @@ export function MetadataForm({
                               type="button"
                               data-testid="number-tracks-btn"
                               onClick={f.action.onApply}
-                              className="press my-1 h-[26px] rounded-md border border-[var(--color-line-strong)] bg-[var(--color-panel-2)] px-2 text-label text-fg-muted transition-colors hover:text-fg compact:my-0.5 compact:h-[22px]"
+                              className="press my-1 h-[26px] rounded-md border border-[var(--color-line-strong)] bg-[var(--color-panel-2)] px-2 text-label text-fg-muted transition-colors hover:text-fg compact:my-0.5"
                             >
                               {f.action.label}
                             </button>,
@@ -286,7 +286,7 @@ export function MetadataForm({
             role="group"
             data-testid="metadata-playlists"
             aria-labelledby={playlistsLabelId}
-            className="pt-4 beside:col-span-2 beside:grid beside:grid-cols-subgrid compact:pt-1.5"
+            className={`grid grid-cols-1 pt-2 beside:col-span-2 beside:grid-cols-subgrid ${FIELD_GAP_CLASS}`}
           >
             <SectionSubhead id={playlistsLabelId} className="beside:col-span-2">
               {tr('editor.playlists.group')}
