@@ -2973,3 +2973,302 @@ describe('useTrackLibrary queued reads and earlier renders', () => {
     ])
   })
 })
+
+// On a network disk, asking the cache about a whole collection took over a minute, and no row
+// had its tags until then: not even the one selected, whatever was on screen.
+describe('useTrackLibrary while the cache is still being asked', () => {
+  const paths = Array.from({ length: 200 }, (_, i) => `/m/${i}.wav`)
+  const readOf = (title: string) => ({
+    tags: { ...emptyMetadata(), title },
+    duration: 180,
+    cover: null,
+    foreignTags: [],
+    partial: false,
+  })
+  const settle = () => new Promise((r) => setTimeout(r, 0))
+
+  function setupAsks() {
+    const asks: { paths: string[]; answer: (known: string[]) => Promise<void> }[] = []
+    const reads: { path: string; finish: (over?: object) => Promise<void> }[] = []
+    const { fireChanged } = setApi({
+      readMetaCached: vi.fn<Api['readMetaCached']>(
+        (rows) =>
+          new Promise((resolve) => {
+            asks.push({
+              paths: rows.map((r) => r.path),
+              answer: (known) =>
+                act(async () => {
+                  resolve(Object.fromEntries(known.map((p) => [p, readOf(`cached ${p}`)])))
+                  await settle()
+                }),
+            })
+          }),
+      ),
+      readMeta: vi.fn<Api['readMeta']>(
+        (path) =>
+          new Promise((resolve) => {
+            reads.push({
+              path,
+              finish: (over) =>
+                act(async () => {
+                  resolve({ ...readOf(`read ${path}`), ...over })
+                  await settle()
+                }),
+            })
+          }),
+      ),
+    })
+    const onMetaReadFailed = vi.fn()
+    let writes = 0
+    let last: unknown
+    const { result } = renderHook(() => {
+      const library = useTrackLibrary({
+        setSelection: vi.fn(),
+        onForget: vi.fn(),
+        onRemove: vi.fn(),
+        onClear: vi.fn(),
+        onMetaLoaded: vi.fn(),
+        onDuplicatesSkipped: vi.fn(),
+        onNoAudioFound: vi.fn(),
+        onMetaReadFailed,
+      })
+      if (library.tracks !== last) writes++
+      last = library.tracks
+      return library
+    })
+    const row = (path: string) => {
+      const found = result.current.tracks.find((t) => t.inputPath === path)
+      if (!found) throw new Error(`no row for ${path}`)
+      return found
+    }
+    const add = (files: string[], edits?: Record<string, SessionEdit>) =>
+      act(async () => {
+        void result.current.addPaths(files, edits)
+        await settle()
+      })
+    return { result, asks, reads, row, add, fireChanged, onMetaReadFailed, writes: () => writes }
+  }
+
+  it('shows the tags of the rows on screen as soon as the cache can be asked about them', async () => {
+    const { result, asks, row, add } = setupAsks()
+    await add(paths)
+    expect(asks).toHaveLength(1)
+    expect(asks[0].paths).not.toContain('/m/150.wav')
+    act(() => result.current.prioritizeReads([row('/m/150.wav').id, row('/m/149.wav').id]))
+
+    await asks[0].answer(asks[0].paths)
+    expect(asks[1].paths.slice(0, 2)).toEqual(['/m/150.wav', '/m/149.wav'])
+    await asks[1].answer(asks[1].paths)
+
+    expect(row('/m/150.wav').meta.title).toBe('cached /m/150.wav')
+    expect(row('/m/199.wav').loadingMeta).toBe(true)
+  })
+
+  it('reads the rows on screen first when they came on screen before the cache answered', async () => {
+    const { result, asks, reads, row, add } = setupAsks()
+    await add(paths)
+    const late = asks[0].paths[asks[0].paths.length - 1]
+    act(() => result.current.prioritizeReads([row(late).id]))
+    await asks[0].answer([])
+    expect(reads[0].path).toBe(late)
+
+    act(() => result.current.prioritizeReads([row('/m/150.wav').id]))
+    await asks[1].answer([])
+    expect(asks[2].paths[0]).toBe('/m/150.wav')
+    const before = reads.length
+    await asks[2].answer([])
+    await reads[0].finish()
+
+    expect(reads.slice(before).map((r) => r.path)).toEqual(['/m/150.wav'])
+  })
+
+  it('writes a collection whose files are all known in a handful of renders', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] })
+    const { result, writes } = setupAsks()
+    window.api.readMetaCached = vi.fn<Api['readMetaCached']>(async (rows) => {
+      await new Promise((r) => setTimeout(r, 5))
+      return Object.fromEntries(rows.map((r) => [r.path, readOf(r.path)]))
+    })
+    const many = Array.from({ length: 2000 }, (_, i) => `/big/${i}.wav`)
+    await act(async () => {
+      void result.current.addPaths(many)
+      await vi.advanceTimersByTimeAsync(0)
+    })
+    const before = writes()
+    for (let i = 0; i < 500 && result.current.tracks.some((t) => t.loadingMeta); i++)
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(5)
+      })
+
+    expect(result.current.tracks.every((t) => !t.loadingMeta)).toBe(true)
+    expect(window.api.readMeta).not.toHaveBeenCalled()
+    expect(result.current.importProgress).toBeNull()
+    expect(writes() - before).toBeLessThanOrEqual(3)
+  })
+
+  it('keeps the read of a file that changed over the older answer the cache gives later', async () => {
+    const { asks, reads, row, add, fireChanged } = setupAsks()
+    await add(['/m/0.wav'])
+    await act(async () => {
+      fireChanged({ changed: ['/m/0.wav'], gone: [] })
+      await settle()
+    })
+    await asks[0].answer(['/m/0.wav'])
+    expect(row('/m/0.wav').loadingMeta).toBe(true)
+    await reads[0].finish()
+
+    expect(row('/m/0.wav').meta.title).toBe('read /m/0.wav')
+    expect(reads).toHaveLength(1)
+  })
+
+  // A conversion reads a changed file on the spot, outside the import's queue.
+  it('keeps the read a conversion made of a row over the answer the cache gives later', async () => {
+    const { result, asks, reads, row, add } = setupAsks()
+    await add(['/m/0.wav'])
+    act(() => void result.current.refreshChangedTrack(row('/m/0.wav').id))
+    await reads[0].finish({ duration: 200 })
+    await asks[0].answer(['/m/0.wav'])
+
+    expect(row('/m/0.wav')).toMatchObject({ duration: 200, meta: { title: 'read /m/0.wav' } })
+    expect(reads).toHaveLength(1)
+  })
+
+  it('does not read again a file read meanwhile when the cache did not know it', async () => {
+    const { result, asks, reads, add, fireChanged } = setupAsks()
+    await add(['/m/0.wav'])
+    await act(async () => {
+      fireChanged({ changed: ['/m/0.wav'], gone: [] })
+      await settle()
+    })
+    await reads[0].finish()
+    await asks[0].answer([])
+
+    expect(reads).toHaveLength(1)
+    expect(result.current.importProgress).toBeNull()
+  })
+
+  it('keeps what the DJ typed before the cache answered', async () => {
+    const { result, asks, row, add } = setupAsks()
+    await add(['/m/0.wav'])
+    const { id, meta } = row('/m/0.wav')
+    act(() => result.current.updateTrack(id, { meta: { ...meta, album: 'Typed' } }))
+    await asks[0].answer(['/m/0.wav'])
+
+    expect(row('/m/0.wav').meta).toMatchObject({ title: 'cached /m/0.wav', album: 'Typed' })
+  })
+
+  it('stops asking when cancelled, and keeps only the rows that have their tags', async () => {
+    const { result, asks, reads, add } = setupAsks()
+    await add(paths)
+    const known = asks[0].paths.slice(0, 4)
+    await asks[0].answer(known)
+    act(() => result.current.cancelImport())
+    await asks[1].answer(asks[1].paths)
+    const started = reads.length
+    for (const r of reads.slice()) await r.finish()
+
+    expect(asks).toHaveLength(2)
+    expect(reads).toHaveLength(started)
+    expect(result.current.importProgress).toBeNull()
+    expect(result.current.tracks.map((t) => t.inputPath)).toEqual([
+      ...known,
+      ...reads.map((r) => r.path),
+    ])
+  })
+
+  it('ends the import that follows one cancelled while the cache was being asked', async () => {
+    const { result, asks, reads, add } = setupAsks()
+    await add(paths)
+    act(() => result.current.cancelImport())
+    await add(['/other/new.wav'])
+    await asks[0].answer(asks[0].paths)
+    await asks[1].answer([])
+    expect(result.current.importProgress).toEqual({ done: 0, total: 1 })
+    await reads[0].finish()
+
+    expect(result.current.importProgress).toBeNull()
+    expect(result.current.tracks.map((t) => t.meta.title)).toEqual(['read /other/new.wav'])
+  })
+
+  it('shows the first tags read at once, not a window after the cache said it had none', async () => {
+    vi.useFakeTimers({ toFake: ['performance'] })
+    const { asks, reads, row, add } = setupAsks()
+    await add(['/m/0.wav', '/m/1.wav'])
+    await asks[0].answer([])
+    await reads[0].finish()
+
+    expect(row('/m/0.wav').meta.title).toBe('read /m/0.wav')
+    expect(row('/m/1.wav').loadingMeta).toBe(true)
+  })
+
+  it('does not ask about rows removed meanwhile, and reads one put back with its saved edit', async () => {
+    const { result, asks, reads, row, add } = setupAsks()
+    const saved = { meta: { ...emptyMetadata(), title: 'Saved' } } as SessionEdit
+    await add(paths, { '/m/0.wav': saved })
+    const gone = result.current.tracks.filter((t) => t.inputPath !== '/m/1.wav')
+    const first = row('/m/0.wav')
+    act(() => result.current.removeTracks(gone.map((t) => t.id)))
+    await asks[0].answer(['/m/0.wav', '/m/1.wav'])
+    expect(asks).toHaveLength(1)
+    expect(result.current.tracks.map((t) => t.meta.title)).toEqual(['cached /m/1.wav'])
+
+    act(() => result.current.restoreTracks([first]))
+    await reads[0].finish()
+
+    await waitFor(() => expect(row('/m/0.wav').meta.title).toBe('Saved'))
+  })
+
+  it('does not ask about a row removed on its own meanwhile', async () => {
+    const { result, asks, row, add } = setupAsks()
+    await add(paths)
+    act(() => result.current.removeTrack(row('/m/199.wav').id))
+    for (let i = 0; i < asks.length; i++) await asks[i].answer(asks[i].paths)
+
+    expect(asks.flatMap((a) => a.paths)).not.toContain('/m/199.wav')
+    expect(result.current.tracks.every((t) => !t.loadingMeta)).toBe(true)
+  })
+
+  it('counts one import, and reports its failures once, while part of it is still unasked', async () => {
+    const { result, asks, reads, add, onMetaReadFailed } = setupAsks()
+    await add(paths)
+    const [failing] = asks[0].paths
+    await asks[0].answer(asks[0].paths.slice(1))
+    expect(result.current.importProgress).toEqual({ done: 0, total: 1 })
+    await reads[0].finish({ failed: true })
+    expect(reads[0].path).toBe(failing)
+    expect(result.current.importProgress).not.toBeNull()
+    expect(onMetaReadFailed).not.toHaveBeenCalled()
+
+    for (let i = 1; i < asks.length; i++) await asks[i].answer(asks[i].paths)
+
+    expect(result.current.importProgress).toBeNull()
+    expect(onMetaReadFailed).toHaveBeenCalledExactlyOnceWith(1)
+  })
+
+  it('keeps one row, read once, for a file added again before the cache answered', async () => {
+    const { result, asks, reads, add } = setupAsks()
+    await add(['/m/0.wav'])
+    await add(['/m/0.wav'])
+    await asks[0].answer([])
+    await reads[0].finish()
+
+    expect(asks).toHaveLength(1)
+    expect(reads).toHaveLength(1)
+    await waitFor(() =>
+      expect(result.current.tracks.map((t) => t.meta.title)).toEqual(['read /m/0.wav']),
+    )
+  })
+
+  // The cache answer also writes cover thumbnails, so a full disk can make it fail.
+  it('reads the files themselves when the cache cannot answer', async () => {
+    const { result, reads, add } = setupAsks()
+    window.api.readMetaCached = vi
+      .fn<Api['readMetaCached']>()
+      .mockRejectedValue(new Error('ENOSPC'))
+    await add(['/m/0.wav'])
+    await reads[0]?.finish()
+
+    await waitFor(() => expect(result.current.tracks[0].meta.title).toBe('read /m/0.wav'))
+    expect(result.current.importProgress).toBeNull()
+  })
+})
