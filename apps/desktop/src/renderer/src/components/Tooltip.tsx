@@ -254,8 +254,13 @@ export function Tooltip({
     if ((target.getAttribute('aria-label') ?? target.textContent?.trim()) === label) return
     const before = target.getAttribute('aria-describedby')
     target.setAttribute('aria-describedby', before ? `${before} ${id}` : id)
+    // Only its own id goes: the control may have changed the rest while the hint was up.
     return () => {
-      if (before) target.setAttribute('aria-describedby', before)
+      const rest = (target.getAttribute('aria-describedby') ?? '')
+        .split(' ')
+        .filter((part) => part && part !== id)
+        .join(' ')
+      if (rest) target.setAttribute('aria-describedby', rest)
       else target.removeAttribute('aria-describedby')
     }
   }, [visible, id, label])
