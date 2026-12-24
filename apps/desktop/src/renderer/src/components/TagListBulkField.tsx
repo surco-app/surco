@@ -176,8 +176,8 @@ export function TagListBulkField({
               className={`truncate ${FIELD_BOX_CLASS}`}
             />
             <div className={FIELD_CHIPS_CLASS}>
-              {summaryTags.length === 0 && list.key === 'genre' ? (
-                <ChipSlot testId="suggestion-slot-genre" />
+              {summaryTags.length === 0 ? (
+                <ChipSlot testId={`suggestion-slot-${list.key}`} />
               ) : (
                 <SuggestionChips
                   suggestions={summaryTags}

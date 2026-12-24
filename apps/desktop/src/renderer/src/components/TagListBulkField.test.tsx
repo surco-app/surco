@@ -116,6 +116,26 @@ describe('TagListBulkField with genres that arrive late', () => {
     expect(screen.getByTestId('chip-Trance')).toBeInTheDocument()
   })
 
+  // With no tag anywhere the first one typed opened its line and pushed the form down.
+  it('keeps the line of the grouping while no track has any, for the first one added', () => {
+    const grouping = (value: string) => (
+      <TagListBulkField
+        label="Grouping"
+        list={GROUPING_TAGS}
+        presets={[]}
+        tracks={['1', '2'].map((id) => track(id, { grouping: value }))}
+        onChangeTracks={() => {}}
+      />
+    )
+    const { rerender } = render(grouping(''))
+    expect(screen.getByTestId('suggestion-slot-grouping')).toBeInTheDocument()
+    rerender(grouping('Bases'))
+    expect(screen.queryByTestId('suggestion-slot-grouping')).toBeNull()
+    expect(screen.getByTestId('chip-Bases')).toBeInTheDocument()
+    rerender(grouping(''))
+    expect(screen.getByTestId('suggestion-slot-grouping')).toBeInTheDocument()
+  })
+
   it('leaves them behind "+N" in a row left open before, until it is opened here', () => {
     overflow.visibleCount = 1
     window.localStorage.setItem('surco.chips.open.genre', '1')
