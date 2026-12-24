@@ -10,7 +10,10 @@ import type { MatchingPartner } from '../lib/matchingPartners'
 import { SettingsProvider } from '../lib/settingsContext'
 import { MatchingSection } from './MatchingSection'
 
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  vi.restoreAllMocks()
+})
 
 const TAKE: MatchingPartner = {
   contentId: '2',
@@ -185,6 +188,91 @@ describe('MatchingSection', () => {
     search('acid')
     fireEvent.blur(screen.getByTestId('matching-search'))
     expect(screen.queryByTestId('matching-result')).not.toBeInTheDocument()
+  })
+
+  // With the partners first, the field moved with how many there were.
+  it('puts the search above the partners and the suggestions', () => {
+    setup([TAKE], true, [suggest(COLLECTION[2], 3)])
+    const follows = (id: string) =>
+      screen.getByTestId('matching-search').compareDocumentPosition(screen.getByTestId(id)) &
+      Node.DOCUMENT_POSITION_FOLLOWING
+    expect(follows('matching-partner')).toBeTruthy()
+    expect(follows('matching-suggested')).toBeTruthy()
+  })
+
+  describe('floating results', () => {
+    const at = (top: number) =>
+      vi
+        .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+        .mockReturnValue(new DOMRect(300, top, 400, 30))
+    const list = () => screen.getByTestId('matching-results')
+
+    it('draws them over what follows, so the partners do not move while typing', () => {
+      setup([TAKE])
+      const section = screen.getByTestId('matching-section')
+      const before = section.querySelectorAll('*').length
+      search('e')
+      expect(section.querySelectorAll('*')).toHaveLength(before)
+      expect(section).not.toContainElement(list())
+      expect(list()).toHaveClass('fixed')
+    })
+
+    it('hangs them from the field, as wide as it', () => {
+      at(100)
+      setup([])
+      search('e')
+      expect(list()).toHaveStyle({ top: '134px', left: '300px', width: '400px' })
+    })
+
+    // Fixed to the window, nothing scrolls it back into sight from past the edge.
+    it('opens them upwards from a field at the bottom of the window', () => {
+      at(window.innerHeight - 40)
+      setup([])
+      search('e')
+      expect(list()).toHaveStyle({ bottom: '44px' })
+      expect(list().style.top).toBe('')
+      expect(Number.parseInt(list().style.maxHeight, 10)).toBeLessThan(window.innerHeight - 40)
+      expect(list()).toHaveClass('overflow-y-auto')
+    })
+
+    it('follows the field when the editor scrolls, and closes once it scrolls out of sight', () => {
+      const rect = at(100)
+      setup([])
+      const editor = document.createElement('div')
+      editor.getBoundingClientRect = () => new DOMRect(0, 50, 900, 600)
+      document.body.append(editor)
+      search('e')
+      rect.mockReturnValue(new DOMRect(300, 70, 400, 30))
+      fireEvent.scroll(editor)
+      expect(list()).toHaveStyle({ top: '104px' })
+      rect.mockReturnValue(new DOMRect(300, 0, 400, 30))
+      fireEvent.scroll(editor)
+      expect(screen.queryByTestId('matching-results')).not.toBeInTheDocument()
+      editor.remove()
+    })
+
+    it('closes them with a click anywhere else, even with the focus on a result', () => {
+      setup([])
+      const field = screen.getByTestId('matching-search')
+      field.focus()
+      search('e')
+      fireEvent.keyDown(field, { key: 'ArrowDown' })
+      fireEvent.pointerDown(screen.getAllByTestId('matching-result')[0])
+      expect(list()).toBeInTheDocument()
+      fireEvent.pointerDown(document.body)
+      expect(screen.queryByTestId('matching-results')).not.toBeInTheDocument()
+      expect(field).toHaveValue('')
+    })
+
+    it('closes them when the focus leaves from a result', () => {
+      setup([])
+      const field = screen.getByTestId('matching-search')
+      field.focus()
+      search('e')
+      fireEvent.keyDown(field, { key: 'ArrowDown' })
+      fireEvent.blur(screen.getAllByTestId('matching-result')[0])
+      expect(screen.queryByTestId('matching-results')).not.toBeInTheDocument()
+    })
   })
 
   it('does not take the focus when a track opens, so the editor shortcuts keep working', () => {
