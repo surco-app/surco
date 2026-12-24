@@ -182,7 +182,7 @@ export function MatchingSection({
     const place = (): void => setPos(placeMenu(field.getBoundingClientRect()))
     place()
     const onScroll = (e: Event): void => {
-      if (inSearch(e.target)) return
+      if (!(e.target instanceof Node) || !e.target.contains(field)) return
       const at = field.getBoundingClientRect()
       const seen = e.target instanceof Element ? e.target.getBoundingClientRect() : null
       if (seen && (at.bottom <= seen.top || at.top >= seen.bottom)) setQuery('')
@@ -281,6 +281,8 @@ export function MatchingSection({
                   ref={resultsRef}
                   id={resultsId}
                   role="listbox"
+                  // Portaled out of the column, whose ⌘[ and ⌘] must still work from a result.
+                  data-shortcut-scope="editor"
                   data-testid="matching-results"
                   aria-label={tr('editor.matchingSearch', { program })}
                   // A press on its scrollbar is not one that leaves the search.

@@ -238,9 +238,8 @@ describe('MatchingSection', () => {
     it('follows the field when the editor scrolls, and closes once it scrolls out of sight', () => {
       const rect = at(100)
       setup([])
-      const editor = document.createElement('div')
+      const editor = screen.getByTestId('matching-section').parentElement as HTMLElement
       editor.getBoundingClientRect = () => new DOMRect(0, 50, 900, 600)
-      document.body.append(editor)
       search('e')
       rect.mockReturnValue(new DOMRect(300, 70, 400, 30))
       fireEvent.scroll(editor)
@@ -248,7 +247,25 @@ describe('MatchingSection', () => {
       rect.mockReturnValue(new DOMRect(300, 0, 400, 30))
       fireEvent.scroll(editor)
       expect(screen.queryByTestId('matching-results')).not.toBeInTheDocument()
-      editor.remove()
+    })
+
+    it('stays open when something else on the page scrolls', () => {
+      at(100)
+      setup([])
+      const list2 = document.createElement('div')
+      list2.getBoundingClientRect = () => new DOMRect(0, 400, 200, 300)
+      document.body.append(list2)
+      search('e')
+      fireEvent.scroll(list2)
+      expect(list()).toBeInTheDocument()
+      list2.remove()
+    })
+
+    // ⌘[ and ⌘] step between sections from anywhere the editor's scope covers.
+    it('keeps the editor shortcuts with the focus on a result', () => {
+      setup([])
+      search('e')
+      expect(list()).toHaveAttribute('data-shortcut-scope', 'editor')
     })
 
     it('closes them with a click anywhere else, even with the focus on a result', () => {
