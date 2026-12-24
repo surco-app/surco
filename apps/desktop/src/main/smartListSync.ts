@@ -712,13 +712,10 @@ export function createSmartSync(deps: SmartSyncDeps): SmartSync {
       return
     }
     // A pass of some programs only would leave the others unread.
-    const sweep = among
-      ? asked
-      : {
-          every: asked.every || owed.every,
-          unseen: asked.unseen,
-          paths: new Set([...asked.paths, ...owed.paths]),
-        }
+    const sweep = among ? asked : { ...asked, paths: new Set([...asked.paths, ...owed.paths]) }
+    // The check of every track owed is minutes on a NAS, and the list just saved would show
+    // nowhere in the tree until it ended: this pass makes it, and a pass after it checks them.
+    const late = !among && owed.every && !asked.every
     if (!among) {
       owed.every = false
       owed.paths.clear()
@@ -749,6 +746,8 @@ export function createSmartSync(deps: SmartSyncDeps): SmartSync {
       }
     })
     if (state.wrote) deps.changed()
+    if (late)
+      run(undefined, 'all').catch((error) => console.warn('smart lists: late check failed', error))
   }
 
   let tail: Promise<void> | null = null

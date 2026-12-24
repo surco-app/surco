@@ -518,7 +518,47 @@ describe('createSmartSync', () => {
     await sync.previewCounts(rules)
     const made = store.save({ name: 'House', ...rules })
     await sync.run([made.id])
-    expect(fakes.rekordbox.playlists.get('rekordbox-1')).toEqual(['/m/house.mp3', '/m/techno.mp3'])
+    // In the pass after the one that made the list, which no longer waits for the check.
+    await vi.waitFor(() =>
+      expect(fakes.rekordbox.playlists.get('rekordbox-1')).toEqual([
+        '/m/house.mp3',
+        '/m/techno.mp3',
+      ]),
+    )
+  })
+
+  // A stat of every track is minutes on a NAS: waited for, the list the DJ just saved showed
+  // nowhere in the tree all that time.
+  it('makes the first list before checking every track against the disk as a launch without one left owed', async () => {
+    const { fakes, store, deps } = await setup(['rekordbox'])
+    store.remove('house')
+    const events: string[] = []
+    let release = () => {}
+    const held = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const sync = createSmartSync({
+      ...deps,
+      index: {
+        ...fakeIndex(),
+        refresh: async (paths) => {
+          events.push(`refresh ${paths.length}`)
+          if (paths.length === fakes.rekordbox.collection.length) await held
+        },
+      },
+    })
+    await sync.run(undefined, 'all')
+    const made = store.save({
+      name: 'House',
+      match: 'all',
+      rules: [{ field: 'genre', op: 'has', value: 'House' }],
+    })
+    await sync.run([made.id])
+    expect(store.get(made.id)?.links.rekordbox).toEqual(
+      expect.objectContaining({ playlistId: 'rekordbox-1' }),
+    )
+    await vi.waitFor(() => expect(events).toEqual([`refresh ${fakes.rekordbox.collection.length}`]))
+    release()
   })
 
   it('makes a follow-up pass full when any call during a pass asks for a full one', async () => {
