@@ -396,8 +396,8 @@ pistas que Surco mide como upsampleadas desde 44.1 kHz (mismo detector que el
 veredicto, §4.3) se reescriben a 44.1; hi-res confirmado, no verificable y 44.1
 nativo salen intactos. Se resuelve una sola vez por conversión
 (`ffmpeg.ts:1818-1830`) con una sonda ligera (`measureResolution`,
-`ffmpeg.ts:2568`), y la tarjeta «Al convertir» del análisis de calidad avisa en
-la propia pista antes de tocar nada. Solo aplica a recodificaciones, como la
+`ffmpeg.ts:2568`), y una línea del análisis de calidad («Al convertir, 96 kHz → 44,1 kHz,
+la frecuencia real del audio») avisa en la propia pista antes de tocar nada. Solo aplica a recodificaciones, como la
 profundidad.
 
 **El remuestreo no apaga los agudos.** Normalizar pasa por 192 kHz y vuelve, y una
@@ -681,7 +681,7 @@ de caída a 21 kHz sobre ruido blanco plano — su propio rolloff IIR —, errab
 
 Dos firmas dan veredicto: joroba y sierra de banda fina (SBR/HE-AAC).
 Las dos salen como **«Posible reprocesado»**, en ámbar: es una sospecha medida,
-no una prueba (`QualitySection.tsx:37-44`).
+no una prueba (`QualitySection.tsx:45-52`).
 
 **El estante plano ya no da veredicto.** La octava alta plana (1,3 dB de rango,
 `hfShelf.ts:30`) saltaba en masters de club muy limitados y en los barridos no
@@ -726,11 +726,11 @@ que nadie había analizado:
 | `upsampled` | La energía se derrumba sobre el muro: contenido de 44.1 kHz en un envase hi-res. |
 | `unknown` | Una sonda no se pudo leer, o no hay nada que leer arriba. Se dice en voz alta en vez de disfrazarlo de aprobado. |
 
-La UI enseña las tres respuestas relevantes como una línea neutra, sin color ni
-badge: un upsample no es un defecto, suena igual (`QualitySection.tsx:249-257`,
-`:379-386`, claves `qualityUpsampled`, `qualityHiRes`,
+La UI enseña las tres respuestas relevantes como un dato bajo el espectrograma, sin
+badge: un upsample no es un defecto, suena igual, y solo lleva la marca ámbar
+(`RESOLUTION_FACT`, `QualitySection.tsx:92-99`, `:342-350`, claves `qualityUpsampled`, `qualityHiRes`,
 `qualityResolutionUnknown`). El texto dice lo medido y nada más: «Sin contenido
-por encima de 22 kHz: probablemente reescalado desde 44,1 kHz». Desde v1.41.0 la línea de
+por encima de 22 kHz. Probablemente reescalado desde 44,1 kHz». Desde v1.41.0 la línea de
 `hires` tampoco califica el fichero y dice «Hay contenido real por encima de 22 kHz. Este
 archivo a 96 kHz no viene de calidad CD (44,1 kHz)», sin el «Hi-res auténtico» de antes, y
 un test prohíbe en los ocho idiomas «auténtico», «genuino», «verdadero» y sus equivalentes
@@ -771,7 +771,7 @@ Bandas absolutas, no relativas a Nyquist: ~20.5 kHz es lossless, ~18.5–19 la
 clase 192 kbps, ~16 el clásico 128 re-empaquetado. Calificar contra Nyquist
 penalizaba a los ficheros de 48 kHz por el mismo audio (`lib/quality.ts:4-11`).
 
-**Colores del badge del editor** (`QualitySection.tsx:37-44`, `:322-334`):
+**Colores del badge del editor** (`QualitySection.tsx:45-52`, `:383-392`):
 
 | Badge | Color | Cuándo |
 |---|---|---|
@@ -801,8 +801,8 @@ siempre `good` (`lib/quality.ts:39`): su corte es el formato, no una tara.
 Medirlo contra la línea lossless ponía «Revisar» sobre 320 sanos y enseñaba al
 usuario a desconfiar de ficheros que eran exactamente lo que decían ser
 (`lib/quality.ts:23-29`). Lo que recibe es una línea neutra junto al badge verde,
-no un veredicto: «Corte del códec en ~X, normal en un archivo con pérdida»
-(`qualityEvidenceLossy`, `QualitySection.tsx:156-161`, `:220-225`).
+no un veredicto: «Corte de códec en ~X, normal en un archivo con pérdida»
+(`qualityEvidenceLossy`, `QualitySection.tsx:83-84`, `:279-284`).
 
 Cuidado al redactar la web: **«Fuente con pérdidas» es el badge del fake lossless,
 no el del MP3 sano.** El MP3 sano sale verde.
@@ -810,18 +810,18 @@ no el del MP3 sano.** El MP3 sano sale verde.
 **El veredicto enseña la medida que lo sostiene, y nada más.** Bajo la etiqueta
 va una sola línea con lo medido: dónde está el corte, cuántas subidas hay entre
 qué frecuencias, dónde está el valle y hasta dónde sube la joroba, o la caída
-máxima por kHz del caso sano (`QualitySection.tsx:183-240`, claves
+máxima por kHz del caso sano (`QualitySection.tsx:242-300`, claves
 `qualityEvidence*`). Desde v1.0 los textos se reescribieron para afirmar solo lo
 que el detector mide: desaparecieron las líneas de «por qué» y frases como «donde
 un espectro natural solo baja», «relleno sintético» o «agudos sintéticos». Las
 sospechas dicen «posibles agudos regenerados». Con «Explicaciones en línea»
 apagado queda una línea por hallazgo: se ocultan la línea tranquilizadora del caso
-sano y las líneas didácticas de los bits (`QualitySection.tsx:241-243`, `:400-415`).
+sano y las líneas didácticas de los bits (`QualitySection.tsx:302`, `:364-378`).
 El informe PNG usa las mismas líneas que la sección.
 
 **Una línea de datos cortos** (v1.54.0). Bajo el espectrograma, lo medido se lee en una sola línea
-de datos cortos con la marca de las filas de loudness (punto tranquilo, triángulo ámbar o cuadrado
-rojo): el códec («Sin corte de códec», «Corte de códec en ~16 kHz», «Posibles agudos regenerados»,
+de datos cortos, cada uno con su marca (punto tranquilo, o el triángulo ámbar y el cuadrado rojo de
+las cifras de loudness): el códec («Sin corte de códec», «Corte de códec en ~16 kHz», «Posibles agudos regenerados»,
 «Agudos planos, no concluyente», «Por debajo de ~20 kHz»), la frecuencia («96 kHz reales»,
 «Probablemente reescalado», «Alta resolución sin verificar») y los bits («24 bits reales», «16 bits
 rellenados», «24 bits sin verificar»). Cada dato lleva en su tooltip y para el lector de pantalla la
@@ -832,7 +832,7 @@ tranquilizador solo con «Explicaciones en línea» (`facts`, `CODEC_FACT`, `RES
 **Archivo dañado** (nuevo en v1.17.0). Si el fichero deja de decodificarse antes de su
 duración declarada, el análisis lo marca dañado en vez de graduarlo como sano
 (`sourceDamaged`, `main/ffmpeg.ts:1458`), con el badge «Archivo dañado» en el editor
-(`editor.qualityDamaged`, `QualitySection.tsx:356`) y su propio filtro «Dañadas» en la
+(`editor.qualityDamaged`, `QualitySection.tsx:384`) y su propio filtro «Dañadas» en la
 lista (`QualityFilterBar.tsx:41`). No cuenta como sospechoso ni entra en el barrido de
 tirar los falsos, así que un rip roto nunca acaba en la papelera como fake
 (`triage.ts:16`, `:540`). Al convertirlo, el pie avisa de que la copia también saldrá
@@ -849,13 +849,16 @@ con pérdida a un formato sin pérdida, el pie avisa de que no recupera calidad
 
 Loudness integrada, true peak, LRA, dinámica, balance L/R, offset de DC y suelo
 de ruido, medidas en una sola pasada sobre el fichero completo
-(`ffmpeg.ts:1659-1690`). Los umbrales de color están afinados para biblioteca de
-DJ, no para masterización (`lib/quality.ts:81-84`).
+(`ffmpeg.ts:1659-1690`). Volumen y pico van en grande y el resto en pequeño debajo
+(`LoudnessReadout.tsx`). Solo lleva marca la cifra que hay que mirar, triángulo ámbar o
+cuadrado rojo. Los umbrales están afinados para biblioteca de DJ, no para masterización
+(`GOOD_LIMITS`, `lib/quality.ts:289-297`): la dinámica se marca por debajo de 8 dB y el rango
+por debajo de 3 LU, los dos en rojo y sin paso ámbar.
 
 **Canal sin señal** (v1.41.0). Cuando un canal de un estéreo es silencio digital y el otro
-suena, el balance no se puede medir; antes la fila de balance desaparecía sin más, y ahora
-dice en rojo «Izquierdo sin señal» o «Derecho sin señal» (`silentChannelOf`,
-`ffmpeg.ts:3294`; `loudness-silent-channel`, `LoudnessReadout.tsx:167`). El dato es opcional en la
+suena, el balance no se puede medir; antes el balance desaparecía sin más, y ahora
+dice, con la marca roja, «Izquierdo sin señal» o «Derecho sin señal» (`silentChannelOf`,
+`ffmpeg.ts:3294`; `loudness-silent-channel`, `LoudnessReadout.tsx:202-215`). El dato es opcional en la
 caché (`silentChannel?`, `shared/types.ts:1630`), así que una pista medida antes de v1.41.0 no lo trae
 hasta que se vuelve a medir, y la versión de la caché de loudness no se subió, así que nadie
 reanaliza su biblioteca por esto (`d56577970`).
@@ -888,7 +891,7 @@ un defecto: suena igual) y una línea «Declara 24 bits, pero el audio es de 16 
 rellenado». Con explicaciones activas se añaden el porqué («casi ninguna muestra
 usa el byte bajo en el primer minuto») y lo que hará «Corregido»; la línea «El
 byte bajo se usa en el N % del primer minuto: no hay relleno» y la de «no se pudo
-verificar» solo salen con explicaciones (`QualitySection.tsx:330-334`, `:392-415`,
+verificar» solo salen con explicaciones (`QualitySection.tsx:351-378`, `:392`,
 claves `qualityBits*`). El resultado viaja en el análisis cacheado (namespace
 `spectrogram-mono-v30`, `audioIpc.ts:70`) y alimenta la profundidad «corregido»
 del convert (§2).
@@ -944,7 +947,7 @@ muestras, un transitorio musical eleva todo el entorno (`clickDetect.ts:2-13`).
 Calibración honesta, citada del código: los clics sintéticos de 2 y 9 muestras se
 cuentan exactos, dos tracks comerciales limpios cuentan cero, y **los clics
 enterrados bajo pasajes densos se pierden parcialmente** (≈enmascarados también
-al oído) — por eso la UI lo llama *estimación de clics audibles*.
+al oído) — por eso la UI dice *unos N clics* y no una cuenta exacta (`declick.finding.*`).
 
 Escaneo limitado a 8 minutos; más allá el renderer sabe dónde paró el análisis,
 porque *«las marcas dibujadas sobre la onda no deben insinuar una cola limpia que
@@ -989,15 +992,17 @@ Micro-fade de 20 ms en cada borde cortado: un corte a través de ruido de
 superficie no es silencio digital, y un escalón ahí hace clic
 (`shared/trim.ts:36-39`).
 
-**Nota «Tras el corte».** Antes de convertir, una tarjeta dice cuánto se va por
-cada lado y con qué duración queda la pista, y añade que el corte recodifica el
-audio y que los cues y el beatgrid de Traktor se mueven con él, así que todo
-sigue cayendo en el mismo golpe (`TrimSection.tsx:99-116`, claves `trim.plan*`).
-El aviso enumera los cuatro formatos que conservan los cues: MP3, AIFF, FLAC y
-WAV; solo ALAC los pierde. Nació diciendo «WAV los pierde», la misma celda ya
-corregida en el aviso de conversión y reintroducida aquí por una clave nueva; lo
-pinado ahora es `trim.planCues` dentro del propio guard
-(`cueWarning.test.ts:48-57`), que ya cubría `cueWarning` y no la veía.
+**La línea sobre las ondas.** Dice cuánto silencio hay en cada lado («Hay 3,6 s de
+silencio al final.») y a su lado ofrece quitarlo («Recortar 3,6 s», «Recortar ambos»).
+Con un corte puesto dice cuánto se va y con qué duración queda la pista («Quita 3,6 s
+del final. 7:08 → 7:04»), y la acción pasa a «Quitar el corte» (`TrimLine`,
+`TrimSection.tsx:150-242`, claves `trim.line.*`). Que el corte recodifica el audio y
+recoloca los cues y el beatgrid de Traktor lo cuenta la ayuda de la sección
+(`trim.hint` y `trim.cueWarning`, `:1287`; test «trim help», `TrimSection.test.tsx`), que
+enumera los cuatro formatos que los conservan: MP3, AIFF, FLAC y WAV. Solo ALAC los
+pierde, y solo con esa salida y un corte puesto sale además un aviso bajo las ondas
+(`trim-cue-warning`, `trim.cueWarningShort`, `:1338-1347`). `cueWarning.test.ts:37-50`
+impide que cualquiera de los dos textos diga que alguno de esos cuatro los pierde.
 
 ---
 
@@ -1075,7 +1080,7 @@ seleccionadas salen atenuadas en el menú de la fila y no salen en el del editor
 
 **Formato del título en el campo** (v1.35.0). Con un formato de título configurado y una sola
 pista, el campo Título lleva un botón `{ }` que aparece al pasar el ratón y aplica el formato
-(`Field.tsx:297`). Se apaga si el título ya lo lleva o está vacío. Un campo vacío del patrón ya
+(`Field.tsx:679`). Se apaga si el título ya lo lleva o está vacío. Un campo vacío del patrón ya
 no deja puntuación suelta en el título ni en el nombre del archivo, que con un punto delante
 quedaba oculto en macOS (`BARE_SEPARATOR`, `lib/outputName.ts:29`).
 
@@ -1119,7 +1124,7 @@ enseña los mismos campos en el orden que el usuario eligió (`multiSpecs`,
   orden en que las filas se ven en la lista, no el de la biblioteca; el comando de la paleta
   «Numerar pistas en orden de lista» hace lo mismo (`numberTracks`, `App.tsx:4175-4187`).
 - **Puntuar todas.** Las estrellas bajo la carátula valen para toda la selección y enseñan la
-  puntuación común si la hay (`MetadataForm.tsx:183-191`).
+  puntuación común si la hay (`MetadataForm.tsx:211-228`).
 - **Pegar metadatos sobre la selección.** Pegar los de una pista copiada en varias pega solo los
   campos del lanzamiento de la lista de arriba, sin el comentario, que en cada pista empieza con su
   propio recuento de frases, y la carátula; un ⌘Z lo devuelve todo (`onPasteMetaAll`,
@@ -1137,7 +1142,8 @@ los lista con cuántas pistas tiene cada uno y deja elegir uno para toda la sele
 distintas hay en la selección, o cuántas de las N pistas llevan una (`CoverPicker.tsx:128-130`).
 
 **Comentario en varias líneas** (v1.43.0). El campo Comentario es una caja que conserva los
-saltos de línea y crece con ellos hasta un tope, con su propio desplazamiento después
+saltos de línea y crece con ellos hasta siete líneas. Más allá se desplaza mientras se escribe y,
+en reposo, acaba en puntos suspensivos
 (`multiline`, `lib/fields.ts:38`; `<textarea>` en `Field.tsx:270-275`). Retorno parte la línea,
 como en cualquier caja de varias líneas de macOS; en los demás campos Retorno sigue guardando y
 pasando al siguiente (`onKeyDown`, `Field.tsx:163-173`).
@@ -1180,7 +1186,7 @@ comentario Vorbis; `shared/tagFields.ts:229`, `tags.ts:306`, `tags.ts:843`). Con
 Ajustes → Campos, Surco lo rellena con el veredicto de la lista, siempre en inglés para que
 una regla escrita en una máquina case con la etiqueta de otra: Good, Doubtful, Low quality,
 Reprocessed, Lossy o Damaged (`lib/qualityTag.ts:11-27`). Una pista sin analizar no lo
-cambia. En el editor se ve con borde discontinuo y no se escribe a mano mientras «Auto»
+cambia. En el editor se ve con un candado y no se escribe a mano mientras «Auto»
 esté encendido (`Field.tsx`). Sirve también en el nombre del fichero como `{quality}`.
 
 **Campos propios.** En Ajustes → Campos el usuario añade campos con nombre y clave,
@@ -2938,7 +2944,8 @@ porque Surco no leía su colección; desde v1.41.0 la lee entera, título, artis
 (`engineReads.test.ts`), no en un Engine DJ real. Los títulos en alfabetos no latinos no se
 emparejan solos; desde v1.46.0 se pueden buscar a mano desde su línea.
 
-**El campo Playlists.** En el editor, «Playlists» elige en qué playlists de rekordbox está
+**El campo Playlists.** En el editor, el grupo «Playlists», debajo del resto de campos, tiene una
+fila por programa (`metadata-playlists`, `MetadataForm.tsx`). La de rekordbox elige en qué playlists está
 cada pista, también sobre varias a la vez, y puede crear una playlist nueva al escribir
 (`PlaylistsField.tsx`). Se escribe al convertir o actualizar la pista; desde v1.45.0, si el
 programa ya tiene una copia de la misma grabación, el campo actúa sobre esa copia al momento (ver
@@ -2955,7 +2962,7 @@ playlist en la que ya estaba. Una playlist abierta se relee también solo despu�
 (`useTrackProcessing.ts`; escenario `scenarios/libraryRowPlaylists.test.tsx`).
 
 **Campos Playlists de Traktor y Engine DJ** (nuevo en v1.16.0). Cada biblioteca tiene su
-propio campo «Playlists» en el editor, igual que rekordbox, escrito por la cola de cada
+propia fila en el grupo «Playlists» del editor, igual que rekordbox, escrita por la cola de cada
 programa. Si la pista no estaba en la biblioteca, se da de alta al convertirla, con el campo
 relleno o, con el programa en «Actualizar y añadir», también sin playlist: en Engine DJ
 (`planEngineTrackPlaylists`, `engineTrackPlaylists.ts:106`) y en Traktor solo si el fichero
@@ -3169,8 +3176,8 @@ el bloque entero. «Crear playlist» hace con ellas una playlist del programa. D
 separador entre cada bloque en rekordbox, Traktor y VirtualDJ, con el separador del DJ o el de
 Surco (ver «Separadores» en «Organizar rekordbox desde Surco»); Serato y Engine DJ crean la playlist
 sin separadores (`blockRefs`, `shared/separatorRefs.ts:5-13`; `onCreate`, `App.tsx:7120-7145`). La sección «Matching» del editor lista las parejas de la pista elegida y salta a
-una, un buscador siempre a la vista (v1.39.0, antes tras un enlace «Añadir») busca otra pista
-en la colección y «Quitar» deshace la pareja (`MatchingSection.tsx:48`); en la lista, las
+una, un buscador siempre a la vista encima de ellas (v1.39.0, antes tras un enlace «Añadir») busca otra pista
+en la colección y «Quitar» deshace la pareja (`MatchingSection.tsx:57`); en la lista, las
 parejas de la pista elegida llevan los dos anillos de rekordbox, y con dos pistas seleccionadas
 el menú ofrece «Hacer matching». Desde v1.39.0, con tres o más seleccionadas en la pestaña de
 un programa de DJ el menú las guarda como un bloque, con la primera en pantalla de cabeza y las
@@ -3182,27 +3189,27 @@ borra la pareja en rekordbox como lo hace rekordbox (`addMatching`, `removeMatch
 un programa de DJ, la sección Matching del editor habla por todas. Lista solo las parejas que
 comparten todas, y elegir una pista en el buscador o quitar una pareja lo hace en cada una
 (`sharedPartners`, `lib/matchingPartners.ts:109`; `sharedMatchingPartners`, `removeSharedPartner`,
-`addSharedPartner`, `App.tsx:4547-4601`). Encima, el botón «Emparejar entre sí» las empareja como
+`addSharedPartner`, `App.tsx:4547-4601`). Entre el buscador y las parejas, el botón «Emparejar entre sí» las empareja como
 lo haría el menú de la fila, una pareja con dos, un bloque con más o la fusión de los bloques que
 ya tengan, y se queda atenuado con «Ya están emparejadas entre sí» cuando no cambiaría nada
 (`selectionPlan`, `pairSelection`, `App.tsx:4604-4631`; `matching-pair-selection`,
-`MatchingSection.tsx:186-201`). Con varias pistas no salen sugerencias ni «Suenan parecido».
+`MatchingSection.tsx:320-336`). Con varias pistas no salen sugerencias ni «Suenan parecido».
 
 **El buscador nombra el programa** (v1.48.0). El campo dice «Buscar en rekordbox», «Buscar en
 Traktor» y así según la pestaña, donde antes decía siempre rekordbox (`editor.matchingSearch`,
-`MatchingSection.tsx:445`; `program`, `App.tsx:4638`, `:4670`).
+`MatchingSection.tsx:235-241`; `program`, `App.tsx:4638`, `:4670`).
 
 **Parejas que esperan a rekordbox** (v1.48.0). Una pareja hecha con rekordbox abierto sale ya
 entre las parejas de la pista, atenuada y con un reloj que dice «Se guarda al cerrar rekordbox»,
 y deshacerla la saca de la cola sin esperar a rekordbox (`partnersOf`, `queued`,
-`lib/matchingPartners.ts:64-100`; `editor.matchingQueued`, `MatchingSection.tsx:226-240`). Con
+`lib/matchingPartners.ts:64-100`; `editor.matchingQueued`, `MatchingSection.tsx:362-371`). Con
 varias pistas, una pareja que aún espera en alguna sale como pendiente para todas. Descartar una
 sugerencia o quitar una pareja desde el editor lleva Deshacer en el aviso, como en la lista
 (`notices.suggestionDismissed`, `App.tsx:4386`; `notices.matchingRemoved`, `App.tsx:4088`).
 
 **«Probar la mezcla»** (v1.49.0). En la sección Matching del editor, cada sugerencia de «Las pinchas
 juntas a menudo» lleva un ▶ que abre el modo Reproductor con la pista del editor en el deck A y la
-sugerencia en el B (`TryButton`, `MatchingSection.tsx:28-50`, `:283`; `tryPair`, `App.tsx:5255-5265`;
+sugerencia en el B (`TryButton`, `MatchingSection.tsx:33-55`, `:421`; `tryPair`, `App.tsx:5255-5265`;
 `tryMix`, `hooks/useMixDecks.ts`). Una pareja que el programa no lista con id propio no se carga. Ver
 «Modo Reproductor» en §12.
 
@@ -5771,8 +5778,8 @@ avanzar deja de retenerlo, así que uno colgado no deja el Mac despierto toda la
 - **Errores traducidos:** los errores del proceso principal y los títulos de sus
   diálogos salen en el idioma del usuario, no en castellano fijo (`main/i18n.ts`).
 - **El editor dice qué hará al convertir.** Recorte, clics y volumen plegados
-  muestran una frase con lo que pasará en la conversión, más su pastilla (corte
-  total, estimación de clics, modo y techo). Tras convertir, un solo enlace ofrece
+  muestran una frase con lo que pasará en la conversión, y la de clics también una pastilla
+  con los que se estiman. Tras convertir, un solo enlace ofrece
   limpiar a la vez el original, los ficheros sustituidos y la copia vieja de Apple
   Music. Desde el 30/11 (v1.46.0) el botón dice una sola palabra, con una pista y con una
   selección: «Convertir», «Actualizar», «Añadir» o «Sustituir» (`exportButtonLabel`,
