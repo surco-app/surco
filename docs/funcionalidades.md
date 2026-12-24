@@ -1080,7 +1080,7 @@ seleccionadas salen atenuadas en el menú de la fila y no salen en el del editor
 
 **Formato del título en el campo** (v1.35.0). Con un formato de título configurado y una sola
 pista, el campo Título lleva un botón `{ }` que aparece al pasar el ratón y aplica el formato
-(`Field.tsx:679`). Se apaga si el título ya lo lleva o está vacío. Un campo vacío del patrón ya
+(`Field.tsx:677`). Se apaga si el título ya lo lleva o está vacío. Un campo vacío del patrón ya
 no deja puntuación suelta en el título ni en el nombre del archivo, que con un punto delante
 quedaba oculto en macOS (`BARE_SEPARATOR`, `lib/outputName.ts:29`).
 
@@ -1104,6 +1104,11 @@ Surco) y las pastillas por añadir ya no llevan «+» delante: el borde punteado
 Desde v1.48.0 lo tecleado en la caja de Género o Agrupación con varias pistas se añade a todas
 también sin Intro ni salir del campo, antes de un comando como ⌘⏎ o ⌘Z, al cambiar la selección o
 cuando la caja desaparece (`addDraft`, `holdPendingEdit`, `TagListBulkField.tsx:106-121`).
+
+**Cada campo, en su caja.** Bajo la carátula, todos los campos del editor enseñan siempre su caja,
+también vacíos, con el nombre a su izquierda o, en un panel estrecho, encima. El título y el
+artista van en grande junto a la carátula y solo enseñan la suya al pasar el ratón o al escribir;
+vacíos, muestran su nombre en gris (`FIELD_BOX_CLASS` y `HEADING_BOX_CLASS`, `Field.tsx`).
 
 **«Comentario» con varias pistas** (v1.33.0). Comentario se ofrece también en el editor de
 varias pistas, para escribir uno para todas o vaciarlo en todas a la vez, por ejemplo la nota de
@@ -1186,7 +1191,7 @@ comentario Vorbis; `shared/tagFields.ts:229`, `tags.ts:306`, `tags.ts:843`). Con
 Ajustes → Campos, Surco lo rellena con el veredicto de la lista, siempre en inglés para que
 una regla escrita en una máquina case con la etiqueta de otra: Good, Doubtful, Low quality,
 Reprocessed, Lossy o Damaged (`lib/qualityTag.ts:11-27`). Una pista sin analizar no lo
-cambia. En el editor se ve con un candado y no se escribe a mano mientras «Auto»
+cambia. En el editor se ve con un candado y el borde de la caja a trazos, y no se escribe a mano mientras «Auto»
 esté encendido (`Field.tsx`). Sirve también en el nombre del fichero como `{quality}`.
 
 **Campos propios.** En Ajustes → Campos el usuario añade campos con nombre y clave,
