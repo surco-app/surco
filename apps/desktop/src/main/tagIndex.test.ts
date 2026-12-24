@@ -1,6 +1,6 @@
-import { mkdtemp, readFile, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import type { TrackMetadata } from '../shared/types'
 import {
@@ -435,6 +435,10 @@ describe('fileStamp', () => {
     return { dev, mtimeMs: 1, size: 5 }
   }
 
+  const noLink = async (): Promise<never> => {
+    throw Object.assign(new Error('ENOENT'), { code: 'ENOENT' })
+  }
+
   it.each<[string, string, Record<string, number>, 'gone' | null]>([
     [
       'a file deleted from a folder of a mounted drive',
@@ -474,7 +478,23 @@ describe('fileStamp', () => {
       null,
     ],
   ])('%s', async (_case, path, devs, stamp) => {
-    expect(await stampWith(disk(devs))(path)).toBe(stamp)
+    expect(await stampWith(disk(devs), noLink)(path)).toBe(stamp)
+  })
+
+  // The collection reaches the drive through a link kept on the system disk: the link is
+  // there, the folder it points at is not, and every file read as deleted lost its tags.
+  it('cannot tell of a file reached through a link to a drive that is not mounted', async () => {
+    const link = join(dirname(await fileIn()), 'NAS')
+    await symlink('/Volumes/surco-test-not-mounted/Music', link)
+    expect(await fileStamp(join(link, 'Techno', 'a.aiff'))).toBeNull()
+    expect(await fileStamp(join(link, 'a.aiff'))).toBeNull()
+  })
+
+  it('tells a file gone from a folder reached through a link that answers', async () => {
+    const dir = dirname(await fileIn())
+    await mkdir(join(dir, 'Music'))
+    await symlink(join(dir, 'Music'), join(dir, 'NAS'))
+    expect(await fileStamp(join(dir, 'NAS', 'a.aiff'))).toBe('gone')
   })
 
   it('cannot tell while the folders above do not answer', async () => {
@@ -483,6 +503,6 @@ describe('fileStamp', () => {
     }
     const stat = async (path: string) =>
       path === '/Volumes/NAS/Music/a.mp3' ? disk({})(path) : hung()
-    expect(await stampWith(stat)('/Volumes/NAS/Music/a.mp3')).toBeNull()
+    expect(await stampWith(stat, noLink)('/Volumes/NAS/Music/a.mp3')).toBeNull()
   })
 })

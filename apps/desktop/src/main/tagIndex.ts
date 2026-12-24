@@ -1,5 +1,5 @@
 import type { Stats } from 'node:fs'
-import { readFile, rename, writeFile } from 'node:fs/promises'
+import { lstat, readFile, rename, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import { SMART_EXCLUDED_FIELDS } from '../shared/smartList'
 import type { ProcessResult, TrackMetadata } from '../shared/types'
@@ -11,6 +11,7 @@ export const fileStamp = stampWith(sourceStat)
 
 export function stampWith(
   stat: (path: string) => Promise<Pick<Stats, 'dev' | 'mtimeMs' | 'size'>>,
+  linkAt: (path: string) => Promise<unknown> = lstat,
 ): (path: string) => Promise<string | 'gone' | null> {
   return async (path) => {
     try {
@@ -18,7 +19,7 @@ export function stampWith(
       return `${mtimeMs}:${size}`
     } catch (error) {
       if (!notThere(error)) return null
-      return (await deleted(path, stat)) ? 'gone' : null
+      return (await deleted(path, stat, linkAt)) ? 'gone' : null
     }
   }
 }
@@ -34,18 +35,28 @@ const MOUNTS = /^\/(?:Volumes|media|mnt|run\/media)(?=\/)/
 // A stat fails the same way for a deleted file and for every file of a drive that is not
 // mounted. The nearest folder above that answers tells them apart: under a place drives are
 // mounted in, it must be on a device other than that place's own, or it is the place itself or
-// a mount point left behind empty by a bad eject. Anywhere else the disk is there to say so.
+// a mount point left behind empty by a bad eject. Anywhere else the disk is there to say so,
+// unless the way to the file goes through a link that leads nowhere: what it points at may be
+// a drive that is not mounted, and the folder the link sits in says nothing of that drive.
+// A drive Linux mounts outside those places, once unmounted, still reads as files deleted.
 async function deleted(
   path: string,
   stat: (path: string) => Promise<Pick<Stats, 'dev'>>,
+  linkAt: (path: string) => Promise<unknown>,
 ): Promise<boolean> {
   const mounts = MOUNTS.exec(path)?.[0]
+  const dangling = (at: string): Promise<boolean> =>
+    linkAt(at).then(
+      () => true,
+      () => false,
+    )
+  if (await dangling(path)) return false
   for (let at = dirname(path); ; at = dirname(at)) {
     try {
       const { dev } = await stat(at)
       return !mounts || dev !== (await stat(mounts)).dev
     } catch (error) {
-      if (!notThere(error) || dirname(at) === at) return false
+      if (!notThere(error) || dirname(at) === at || (await dangling(at))) return false
     }
   }
 }
