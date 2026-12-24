@@ -113,6 +113,7 @@ describe('parseVirtualdjDatabase', () => {
       key: '',
       lengthSeconds: null,
       firstSeen: null,
+      playCount: null,
       secondsPerBeat: null,
       phaseSeconds: null,
       pois: [],

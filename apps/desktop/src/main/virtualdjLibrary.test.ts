@@ -124,6 +124,21 @@ describe('readVirtualdjLibrary', () => {
     expect(read('<Infos SongLength="0" />\r\n')).toBeUndefined()
   })
 
+  const metaWith = (extra: string) =>
+    virtualdjPlaylist(
+      readVirtualdjLibrary(local(library([song('/x.mp3', undefined, extra)]))),
+      ALL_TRACKS_ID,
+    )[0].meta
+
+  it('carries how many times VirtualDJ played a song, so the playlist can show it', () => {
+    expect(metaWith('<Infos PlayCount="7" />\r\n').playCount).toBe(7)
+  })
+
+  it('claims no play count for a song never played, so absent never reads as zero plays', () => {
+    for (const extra of ['', '<Infos PlayCount="0" />\r\n', '<Infos PlayCount="x" />\r\n'])
+      expect(metaWith(extra)).not.toHaveProperty('playCount')
+  })
+
   it('gives a list its tracks in the order of the panel, each one a VirtualDJ track with its bpm and key', () => {
     const entries = virtualdjPlaylist(readVirtualdjLibrary(local(fixture)), 'Surco prueba')
     expect(entries.map((e) => e.path)).toEqual([
@@ -136,7 +151,7 @@ describe('readVirtualdjLibrary', () => {
     expect(entries[1]).toEqual({
       path: '/Music/Serato Pruebas/Pray.flac',
       separator: false,
-      meta: { bpm: '133.99', key: 'Ebm', addedAt: 1_794_393_662_000 },
+      meta: { bpm: '133.99', key: 'Ebm', addedAt: 1_794_393_662_000, playCount: 1 },
       contentId: 'virtualdj:/Music/Serato Pruebas/Pray.flac',
       linkId: '1:%2FMusic%2FSerato%20Pruebas%2FPray.flac',
     })

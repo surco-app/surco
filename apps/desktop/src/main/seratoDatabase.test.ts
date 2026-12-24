@@ -103,10 +103,29 @@ describe('parseSeratoDatabase', () => {
     expect(lengths({ tlen: '6:xx' })).toBeUndefined()
   })
 
+  const plays = (utpc: number[]) =>
+    parseSeratoDatabase(
+      concat([VERSION, track({ pfil: 'a.mp3' }, [frame('utpc', Uint8Array.from(utpc))])]),
+    )[0]
+
+  it('reads utpc as a big-endian u32, since decoding it as text would give a wrong play count', () => {
+    expect(plays([0, 0, 1, 2]).playCount).toBe(258)
+  })
+
+  it('claims no play count for a track never played or one whose utpc cannot be read', () => {
+    for (const read of [plays([0, 0, 0, 0]), plays([0, 7])]) {
+      expect(read.path).toBe('a.mp3')
+      expect(read).not.toHaveProperty('playCount')
+    }
+    expect(parseSeratoDatabase(concat([VERSION, track({ pfil: 'a.mp3' })]))[0]).not.toHaveProperty(
+      'playCount',
+    )
+  })
+
   it('reads the database Serato DJ Pro 5 wrote', () => {
     expect(parseSeratoDatabase(bytes(DATABASE_V2))).toEqual(
       ['mp3', 'aiff', 'm4a', 'flac', 'wav'].map((ext) =>
-        PRAY(ext, ext === 'mp3' ? 428.33 : 428.25),
+        ext === 'mp3' ? { ...PRAY(ext, 428.33), playCount: 1 } : PRAY(ext),
       ),
     )
   })
