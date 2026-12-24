@@ -63,7 +63,12 @@ const draftOf = (list: SmartList) => ({
 export function useSmartTree(
   program: DjProgram | null,
   settings: Settings | null,
-): { smart: TreeSmart | undefined; modal: SmartListModalProps | null } {
+): {
+  smart: TreeSmart | undefined
+  modal: SmartListModalProps | null
+  // The dialog's save is on its way to main: closed now, the list would be saved all the same.
+  saving: boolean
+} {
   const queryClient = useQueryClient()
   const { data: lists } = useQuery(smartListsQuery)
   const syncedPrograms = useStableCallback((): DjProgram[] =>
@@ -107,6 +112,8 @@ export function useSmartTree(
   }, [lists, program, synced])
 
   const [editing, setEditing] = useState<Editing | null>(null)
+  const shown = useRef(false)
+  const [saving, setSaving] = useState(false)
   const [counts, setCounts] = useState<SmartListCounts>({})
   // Each ask or drop of the counts takes a number; an answer that comes back after a newer
   // one was asked, or after the rules broke, is not shown.
@@ -152,6 +159,7 @@ export function useSmartTree(
   const smart = useMemo((): TreeSmart | undefined => {
     if (!program) return undefined
     const open = (next: Editing): void => {
+      shown.current = true
       dropCounts()
       setEditing(next)
     }
@@ -201,6 +209,9 @@ export function useSmartTree(
         onPreview: askCounts,
         onIncomplete: dropCounts,
         onSave: async (draft) => {
+          // Closed during the name check, by Cancel or by Escape: the DJ gave the save up.
+          if (!shown.current) return
+          setSaving(true)
           try {
             await window.api.smartLists.save(
               'list' in editing
@@ -210,14 +221,17 @@ export function useSmartTree(
           } catch (error) {
             logRefusal('save')(error)
             throw error
+          } finally {
+            setSaving(false)
           }
         },
         onClose: () => {
+          shown.current = false
           dropCounts()
           setEditing(null)
         },
       }
     : null
 
-  return { smart, modal }
+  return { smart, modal, saving }
 }
