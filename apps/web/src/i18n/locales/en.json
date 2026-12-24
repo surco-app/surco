@@ -98,7 +98,7 @@
           {
             "t": "You choose where it lands",
             "s": "A folder, beside the original, Apple Music, rekordbox, Engine DJ, Traktor, Serato or VirtualDJ.",
-            "d": "A folder, beside the original or Apple Music. And in rekordbox, Engine DJ, Traktor, Serato and VirtualDJ you choose whether the track gets updated or added too. A track your DJ software already uses has no destination. Surco updates it where it is."
+            "d": "A folder, beside the original or Apple Music. And in rekordbox, Engine DJ, Traktor, Serato and VirtualDJ you choose whether the track gets updated or added too. A track your DJ software or Apple Music already uses, kept in its own format, has no destination. Surco updates it where it is. Convert it to another format and “Next to the original” and “Output folder” make a copy and leave your library as it is. “Replace in library” swaps the track for the new file."
           },
           {
             "t": "Automatic sample rate",
@@ -115,7 +115,7 @@
           {
             "t": "Discogs, Bandcamp, Deezer, Beatport, MusicBrainz, Apple Music",
             "s": "Finds artist, album, year, BPM, key, label and catalogue number across six sources.",
-            "d": "Artist, album, year, BPM and key. Label and catalogue number come from Discogs, Beatport and MusicBrainz, and Beatport adds the mix and the ISRC. When nothing on Discogs matches by artist and title, Surco tries the album in the tags."
+            "d": "Artist, album, year, BPM and key. Label and catalogue number come from Discogs, Beatport and MusicBrainz, and Beatport adds the mix and the ISRC. When nothing on Discogs matches by artist and title, Surco tries the album in the tags. Right-click a track to search for it on every source you have enabled, as well as on Google. If it already has its Discogs release, “Open on Discogs” takes you straight to it."
           },
           {
             "t": "Matches a whole release",
@@ -257,9 +257,14 @@
             "d": "Open them in Surco with their folders and in their order, with rekordbox's waveform and cues on every track. And organise them from here. Create, rename and delete playlists and folders, drag them to move them, add, remove and reorder tracks, and pick in the editor which playlists each track is in. If rekordbox is open, the changes wait for you to close it. «All tracks» comes first, with your whole collection, including what is in no playlist, and it opens when you pick no other list. Then comes «Recently added», with what you added to the collection in the last 30 days. If you don't use rekordbox or Apple Music, hide that source. And if you have a set's tracklist, paste it onto a playlist with “Paste tracklist…” and Surco looks each line up in your collection, shows you what it found and adds the tracks in the set's order. In Traktor, Serato and VirtualDJ too."
           },
           {
-            "t": "Renumber track order",
+            "t": "Surco smart lists",
+            "s": "A list built from rules on your tags, which your DJ program sees as a normal playlist.",
+            "d": "“New smart list” builds a list from rules on your files' tags, such as grouping, genre, BPM, key or rating. It keeps itself up to date and shows up as a normal playlist in every DJ program Surco updates, be it rekordbox, Traktor, Engine DJ, Serato or VirtualDJ. Each program gets only the tracks it already has in its collection. The rules read the file's tags, not what you change only inside the program. If the program is open, it waits for you to close it."
+          },
+          {
+            "t": "Save this order",
             "s": "Saves the order your list shows into your DJ program's playlist.",
-            "d": "In the Player, the “#” column numbers a playlist's tracks and a click on it goes back to its order. Sort the list however you like, then right-click “#” and “Renumber track order” writes that order into the rekordbox, Traktor, Engine DJ, Serato or VirtualDJ playlist."
+            "d": "In the Player, the “#” column numbers a playlist's tracks and a click on it goes back to its order. Sort the list however you like, then right-click “#” and “Save this order” writes that order into the rekordbox, Traktor, Engine DJ, Serato or VirtualDJ playlist. It is also at the end of the List's sort menu."
           },
           {
             "t": "Automatic session",
@@ -279,7 +284,7 @@
           {
             "t": "rekordbox cues",
             "s": "Set hot cues on rekordbox's waveform, by hand or with your marking flow.",
-            "d": "Hot cues A to H and CALLs, on rekordbox's waveform and grid. Drag them, they snap to the bar or the beat, and you can undo. Zooming in shows every beat in detail, measured from the audio itself, and Play starts at once. Pick a flow, like Mix in 64, Mix in 32 or one of your own built from blocks or learned from your collection, and hovering over the waveform shows a ghost of what it would place. One click places it and tells you what doesn't fit. Auto mark suggests where each track drops, on several at once too. It learns how you mark from the cues you already placed and the ones you save, and sets what it's sure of apart from what it doubts. And if you mark the CALLs in rekordbox, Surco places your flow's hot cues when you close it. On a track rekordbox hasn't analyzed yet you work on Surco's grid, and once rekordbox analyzes it, your cues move onto its own. Letters follow track order, and if each letter is a fixed pad for you, turn it off in Settings. If the same track is in Traktor, Engine DJ, Serato or VirtualDJ, saving places the flow there too, on its grid and around its cues. Written to rekordbox after a backup."
+            "d": "Hot cues A to H and CALLs, on rekordbox's waveform and grid. Drag them, they snap to the bar or the beat, and you can undo. Zooming in shows every beat in detail, measured from the audio itself, and Play starts at once. Pick a flow, like Start and drop, Mix in 64 or one of your own built from blocks or learned from your collection, and hovering over the waveform shows a ghost of what it would place. One click places it and tells you what doesn't fit. Auto mark suggests where each track drops, on several at once too. It learns how you mark from the cues you already placed and the ones you save, and sets what it's sure of apart from what it doubts. Take a suggestion off with its ✕ and it is not suggested on that track again. And if you mark the CALLs in rekordbox, Surco places your flow's hot cues when you close it. On a track rekordbox hasn't analyzed yet you work on Surco's grid, and once rekordbox analyzes it, your cues move onto its own. Letters follow track order, and if each letter is a fixed pad for you, turn it off in Settings. In Settings → Cues, “Copy link” or “Export file…” send a flow to another DJ, who adds it to their own without replacing any. If the same track is in Traktor, Engine DJ, Serato or VirtualDJ, saving places the flow there too, on its grid and around its cues. Written to rekordbox after a backup."
           },
           {
             "t": "Bad cues",
@@ -289,12 +294,12 @@
           {
             "t": "The grid, in place",
             "s": "Fix a track's beat grid by hand or with Align, and the “Bad grid” filter tells you which ones.",
-            "d": "With the cues section maximized you move the grid, change the BPM, put the downbeat at the playhead or hit “Align”, which fits it to the beats, and see how far it is off here and at the end of the track. You can also drag it on the wave with ⌥, and “Snap to the kick” sticks it to the kick. “Pin” (G) fixes it on the beat nearest the playhead, or right at the playhead with ⇧. A second pin far from the first counts the beats between them and gives the exact BPM, and in rekordbox a third one opens a stretch with its own tempo. Six checks under the whole-track wave tell you whether it stays on the kick all through the track, and clicking one takes the playhead to that beat. “Align” gives the same answer from anywhere in the track and takes the kick from the grid your program analyzed, so it never shifts the grid half a beat onto the offbeat. It saves to rekordbox, Traktor and Engine DJ, and in rekordbox also in stretches with their own tempo. The “Bad grid” filter pulls out the tracks whose grid misses the beats. In Traktor and Engine DJ, for now, for WAV, AIFF and FLAC, and in Traktor also for MP3s made with iTunes. Surco leaves the grid it saves locked, and also saves over one that was already locked in the program. “Align” measures the fit before touching the grid and only changes it when it gets better. If not, it leaves the grid and tells you why. With several tracks selected, “Align N tracks” saves at once the grids that get better and leaves the doubtful ones untouched. They all go to “To review”, where you can put any adjustment back. “Align” is also in the small cue editor. After aligning, the wave draws the old grid underneath."
+            "d": "With the cues section maximized you move the grid, change the BPM, put the downbeat at the playhead or hit “Align”, which fits it to the beats, and see how far it is off here and at the end of the track. You can also drag it on the wave with ⌥, and “Snap to the kick” sticks it to the kick. “Pin” (G) fixes it on the beat nearest the playhead, or right at the playhead with ⇧. A second pin far from the first counts the beats between them and gives the exact BPM, and in rekordbox a third one opens a stretch with its own tempo. Six checks under the whole-track wave tell you whether it stays on the kick all through the track, and clicking one takes the playhead to that beat. “Align” gives the same answer from anywhere in the track. In the editor it fixes a grid that sat half a beat off, on the offbeat, when the kick is clear. With several tracks it does not do that by itself and leaves the track for the editor. It saves to rekordbox, Traktor and Engine DJ, and in rekordbox also in stretches with their own tempo. The “Bad grid” filter pulls out the tracks whose grid misses the beats. In Traktor and Engine DJ, for now, for WAV, AIFF and FLAC, and in Traktor also for MP3s made with iTunes. Surco leaves the grid it saves locked, and also saves over one that was already locked in the program. “Align” measures the fit before touching the grid and only changes it when it gets better. If not, it leaves the grid and tells you why. With several tracks selected, “Align N tracks” saves at once the grids that get better and leaves the doubtful ones untouched. They all go to “To review”, where you can put any adjustment back. “Review” takes you one by one through the ones it left untouched, with the grid it suggests, when there is one, drawn over the waveform. A accepts it and D leaves it as it is. It moves on by itself, and ⌘Z undoes the last one. “Align” is also in the small cue editor. When you press “Align”, the grid slides from where it was to its place. The old one shows for a moment and goes, and comes back while you keep the pointer on “Align”. ⌘Z undoes an “Align” that is already saved, even after you touched something else."
           },
           {
             "t": "Your rekordbox collection",
-            "s": "After converting, the track stays the same in rekordbox, with its playlists and cues.",
-            "d": "After converting, the track is still the same track in rekordbox, with its playlists, cue points and history, and editing its tags never renames the file. Turn it on in Settings. It backs up first, and if rekordbox is open it waits for you to close it."
+            "s": "Replace a track with another format and it stays the same in rekordbox, with its playlists and cues.",
+            "d": "Replace a track with another format and it is still the same track in rekordbox, with its playlists, cue points and history, and editing its tags never renames the file. Turn it on in Settings. It backs up first, and if rekordbox is open it waits for you to close it."
           },
           {
             "t": "A USB stick for your CDJs",
@@ -334,7 +339,7 @@
           {
             "t": "Your VirtualDJ lists",
             "s": "Organise your VirtualDJ lists and set hot cues with the same editor.",
-            "d": "Open them in Surco with their folders and organise them like your rekordbox playlists, pasting a tracklist or building an automatic session too. Set hot cues on their tracks with the same editor, Auto mark included. Not CALL points, since VirtualDJ takes only hot cues, and the grid is the one VirtualDJ analysed. When you convert, VirtualDJ follows the new track with its cues and its lists, and if it didn’t have it, Surco adds it. On macOS you can also export them to a USB stick for your CDJs. Surco keeps a copy before writing that you restore from Backups, and while VirtualDJ is open the changes wait for you to close it. On Windows it is in beta."
+            "d": "Open them in Surco with their folders and organise them like your rekordbox playlists, pasting a tracklist or building an automatic session too. Set hot cues on their tracks with the same editor, Auto mark included. Not CALL points, since VirtualDJ takes only hot cues, and the grid is the one VirtualDJ analysed. Replace a track with another format and VirtualDJ follows the new one with its cues and its lists. And if it didn’t have the track, Surco adds it when you convert it. On macOS you can also export them to a USB stick for your CDJs. Surco keeps a copy before writing that you restore from Backups, and while VirtualDJ is open the changes wait for you to close it. On Windows it is in beta."
           },
           {
             "t": "Files for rekordbox, Serato, M3U8",
@@ -381,7 +386,7 @@
           {
             "t": "Fit with Auto, A or B",
             "s": "Every track in the list gets a score from 0 to 100% against the deck you choose.",
-            "d": "Fit compares each track with one deck. It starts on “Off”, and picking Auto, A or B turns it on. In Auto it is the Master, or whichever has a track, and with A or B you fix it yourself. The score counts whether it is an instrumental or a vocal, the key, how far the tempo has to move, whether they sound alike and whether you already play them together. If the deck track has a long build before the drop, it also counts whether the other has a similar one. A saved pair is worth 100%. Sort the list by Fit and the best matches rise."
+            "d": "Fit compares each track with one deck. It starts on “Off”, and picking Auto, A or B turns it on. In Auto it is the Master, or whichever has a track, and with A or B you fix it yourself. The score counts whether it is an instrumental or a vocal, the key, how far the tempo has to move, whether they sound alike and whether you already play them together. If the deck track has a long build before the drop, it also counts whether the other has a similar one. A saved pair is worth 100%. Sort the list by Fit and the best matches rise. The filter you set in the List stays on in the Player, in view and with a ✕ to remove it."
           },
           {
             "t": "Instrumentals and vocals",
@@ -433,7 +438,7 @@
           {
             "t": "Apple Music grouping",
             "s": "Writes the grouping where Apple Music reads it.",
-            "d": "It writes that into its own frame, invisible to almost every other tool."
+            "d": "It writes that into its own frame, invisible to almost every other tool. On a Mac, the grouping you set in Music also reaches the file when the file has none, WAV included, so your DJ programs and Surco's smart lists can read it. Only while Music is open, and it never overwrites one already written."
           },
           {
             "t": "Your downloads, kept current",

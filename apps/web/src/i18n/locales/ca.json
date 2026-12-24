@@ -98,7 +98,7 @@
           {
             "t": "Tu tries on va a parar",
             "s": "Una carpeta, al costat de l'original, Apple Music, rekordbox, Engine DJ, Traktor, Serato o VirtualDJ.",
-            "d": "Una carpeta, al costat de l'original o Apple Music. I a rekordbox, Engine DJ, Traktor, Serato i VirtualDJ tries si la pista s'actualitza o també s'hi afegeix. Una pista que ja fa servir el teu programa de DJ no té destinació. Surco l'actualitza allà on és."
+            "d": "Una carpeta, al costat de l'original o Apple Music. I a rekordbox, Engine DJ, Traktor, Serato i VirtualDJ tries si la pista s'actualitza o també s'hi afegeix. Una pista que ja fa servir el teu programa de DJ o Apple Music, en el seu mateix format, no té destinació. Surco l'actualitza allà on és. Si la converteixes a un altre format, «Al costat de l'original» i «Carpeta de sortida» en fan una còpia i deixen la biblioteca com està. «Substituir a la biblioteca» canvia la pista pel fitxer nou."
           },
           {
             "t": "Freqüència automàtica",
@@ -115,7 +115,7 @@
           {
             "t": "Discogs, Bandcamp, Deezer, Beatport, MusicBrainz i Apple Music",
             "s": "Cerca artista, àlbum, any, BPM, tonalitat, segell i catàleg en sis fonts.",
-            "d": "Artista, àlbum, any, BPM i tonalitat. El segell i el catàleg vénen de Discogs, Beatport i MusicBrainz, i Beatport hi afegeix el mix i l'ISRC. Si a Discogs res no coincideix per artista i títol, Surco prova amb l’àlbum de l’etiqueta."
+            "d": "Artista, àlbum, any, BPM i tonalitat. El segell i el catàleg vénen de Discogs, Beatport i MusicBrainz, i Beatport hi afegeix el mix i l'ISRC. Si a Discogs res no coincideix per artista i títol, Surco prova amb l’àlbum de l’etiqueta. Amb clic dret sobre una pista la cerques a cada font que tinguis activa, a més de a Google. Si ja té el seu disc de Discogs, «Obrir a Discogs» t'hi porta directament."
           },
           {
             "t": "Aparella el disc sencer",
@@ -257,9 +257,14 @@
             "d": "Les obres a Surco amb les seves carpetes i en el seu ordre, amb l'ona i els cues de rekordbox a cada pista. I les organitzes des d'aquí. Crees, canvies el nom i esborres playlists i carpetes, les mous arrossegant-les, afegeixes, treus i reordenes pistes, i a l'editor tries a quines playlists és cadascuna. Si rekordbox és obert, els canvis esperen que el tanquis. «Totes les pistes» va la primera, amb tota la col·lecció, també el que no és a cap playlist, i és la que s'obre si no en tries cap altra. Després va «Afegides recentment», amb el que has posat a la col·lecció els últims 30 dies. Si no fas servir rekordbox o Apple Music, n'amagues la font. I si tens el tracklist d'una sessió, l'enganxes sobre una playlist amb «Enganxar tracklist…» i Surco cerca cada línia a la teva col·lecció, t'ensenya el que ha trobat i hi posa les pistes en l'ordre del set. També a Traktor, Serato i VirtualDJ."
           },
           {
-            "t": "Renumera",
+            "t": "Llistes intel·ligents de Surco",
+            "s": "Una llista per regles sobre les teves etiquetes, que el teu programa DJ veu com una playlist normal.",
+            "d": "Amb «Nova llista intel·ligent» crees una llista per regles sobre les etiquetes dels teus fitxers, com ara Agrupació, gènere, BPM, tonalitat o puntuació. Es manté al dia sola i apareix com una playlist normal a cada programa DJ que Surco actualitza, sigui rekordbox, Traktor, Engine DJ, Serato o VirtualDJ. Cada programa rep només les pistes que ja té a la seva col·lecció. Les regles llegeixen les etiquetes del fitxer, no el que canviïs només dins del programa. Si el programa és obert, espera que el tanquis."
+          },
+          {
+            "t": "Desa aquest ordre",
             "s": "Desa a la playlist del teu programa DJ l’ordre en què tens la llista.",
-            "d": "Al Reproductor, la columna «#» numera les pistes d’una playlist i un clic hi torna al seu ordre. Ordena la llista com vulguis i, amb clic dret a «#», «Renumera» escriu aquest ordre a la playlist de rekordbox, Traktor, Engine DJ, Serato o VirtualDJ."
+            "d": "Al Reproductor, la columna «#» numera les pistes d’una playlist i un clic hi torna al seu ordre. Ordena la llista com vulguis i, amb clic dret a «#», «Desa aquest ordre» escriu aquest ordre a la playlist de rekordbox, Traktor, Engine DJ, Serato o VirtualDJ. També és al final del menú d’ordre de Llista."
           },
           {
             "t": "Sessió automàtica",
@@ -279,7 +284,7 @@
           {
             "t": "Cues de rekordbox",
             "s": "Posa hot cues sobre l'ona de rekordbox, a mà o amb el teu flux de marcatge.",
-            "d": "Hot cues de la A a la H i CALL, sobre l'ona i la graella de rekordbox. Els arrossegues, s'ajusten al compàs o al cop i pots desfer. Quan amplies l'ona veus cada cop amb detall, mesurat del mateix àudio, i el Play sona a l'instant. Tries un flux, com Mix in 64, Mix in 32 o un de teu fet per blocs o après de la teva col·lecció, i quan passes el ratolí per l'ona veus en transparent el que hi posaria. Un clic el col·loca i et diu el que no hi cap. «Marcar automàticament» et proposa on trenca cada pista, també en diverses alhora. Aprèn la teva manera de marcar dels cues que ja has posat i dels que deses, i separa el que veu segur del que és dubtós. I si marques els CALL a rekordbox, Surco hi posa els hot cues del teu flux quan el tanques. En una pista que rekordbox encara no ha analitzat treballes sobre la graella de Surco, i quan rekordbox l'analitza, els teus cues s'ajusten a la seva. Les lletres segueixen l'ordre de la pista, i si per a tu cada lletra és un pad fix, ho desactives a Configuració. Si la mateixa pista és a Traktor, Engine DJ, Serato o VirtualDJ, quan deses el flux també hi arriba, posat amb la seva graella i els seus cues. S'escriuen a rekordbox amb una còpia de seguretat abans."
+            "d": "Hot cues de la A a la H i CALL, sobre l'ona i la graella de rekordbox. Els arrossegues, s'ajusten al compàs o al cop i pots desfer. Quan amplies l'ona veus cada cop amb detall, mesurat del mateix àudio, i el Play sona a l'instant. Tries un flux, com Entrada i drop, Mix in 64 o un de teu fet per blocs o après de la teva col·lecció, i quan passes el ratolí per l'ona veus en transparent el que hi posaria. Un clic el col·loca i et diu el que no hi cap. «Marcar automàticament» et proposa on trenca cada pista, també en diverses alhora. Aprèn la teva manera de marcar dels cues que ja has posat i dels que deses, i separa el que veu segur del que és dubtós. Si treus una proposta amb la seva ✕, no te la torna a proposar en aquella pista. I si marques els CALL a rekordbox, Surco hi posa els hot cues del teu flux quan el tanques. En una pista que rekordbox encara no ha analitzat treballes sobre la graella de Surco, i quan rekordbox l'analitza, els teus cues s'ajusten a la seva. Les lletres segueixen l'ordre de la pista, i si per a tu cada lletra és un pad fix, ho desactives a Configuració. A Configuració → Cues, «Copiar l'enllaç» o «Exportar el fitxer…» envien un flux a un altre DJ, que l'afegeix als seus sense trepitjar-ne cap. Si la mateixa pista és a Traktor, Engine DJ, Serato o VirtualDJ, quan deses el flux també hi arriba, posat amb la seva graella i els seus cues. S'escriuen a rekordbox amb una còpia de seguretat abans."
           },
           {
             "t": "Cues malament",
@@ -289,12 +294,12 @@
           {
             "t": "La graella, al seu lloc",
             "s": "Corregeix la graella d'una pista a mà o amb «Quadrar», i el filtre «Graella malament» et diu quines.",
-            "d": "Amb la secció de cues maximitzada mous la graella, canvies el BPM, poses el primer temps al capçal o prems «Quadrar», que la quadra amb els cops, i veus quant es desvia aquí i al final de la pista. També l'arrossegues sobre l'ona amb ⌥, i amb «Imant al cop» s'enganxa al bombo. «Clavar» (G) la fixa al cop més proper al capçal, o just al capçal amb ⇧. Un segon clau lluny del primer compta els cops entre tots dos i en treu el BPM exacte, i a rekordbox un tercer obre un tram amb el seu propi tempo. Sis comprovacions sota l'ona de tota la pista et diuen si continua sobre el bombo al llarg del tema, i si en prems una el capçal va a aquell cop. «Quadrar» dona la mateixa resposta des de qualsevol punt de la pista i pren el bombo de la graella que va analitzar el teu programa, així que mai no la desplaça mig temps cap al contratemps. Es desa a rekordbox, Traktor i Engine DJ, i a rekordbox també per trams amb el seu propi tempo. El filtre «Graella malament» treu les pistes amb la graella fora dels cops. A Traktor i Engine DJ, de moment, per a WAV, AIFF i FLAC, i a Traktor també per als MP3 creats amb iTunes. Surco deixa bloquejada la graella que desa, i també desa sobre una que ja estigués bloquejada al programa. «Quadrar» mesura l'ajust abans de tocar la graella i només la canvia si queda millor. Si no, la deixa i et diu per què. Amb diverses pistes seleccionades, «Quadrar N pistes» desa d'una vegada les graelles que milloren i deixa sense tocar les dubtoses. Totes queden a «Per revisar», on tornes qualsevol ajust a com estava. «Quadrar» també és a l'editor de cues petit. Després de quadrar, l'ona dibuixa a sota la graella d'abans."
+            "d": "Amb la secció de cues maximitzada mous la graella, canvies el BPM, poses el primer temps al capçal o prems «Quadrar», que la quadra amb els cops, i veus quant es desvia aquí i al final de la pista. També l'arrossegues sobre l'ona amb ⌥, i amb «Imant al cop» s'enganxa al bombo. «Clavar» (G) la fixa al cop més proper al capçal, o just al capçal amb ⇧. Un segon clau lluny del primer compta els cops entre tots dos i en treu el BPM exacte, i a rekordbox un tercer obre un tram amb el seu propi tempo. Sis comprovacions sota l'ona de tota la pista et diuen si continua sobre el bombo al llarg del tema, i si en prems una el capçal va a aquell cop. «Quadrar» dona la mateixa resposta des de qualsevol punt de la pista. A l'editor corregeix una graella que anava mig cop fora, sobre el contratemps, quan el bombo se sent clar. Amb diverses pistes no ho fa pel seu compte i te la deixa per a l'editor. Es desa a rekordbox, Traktor i Engine DJ, i a rekordbox també per trams amb el seu propi tempo. El filtre «Graella malament» treu les pistes amb la graella fora dels cops. A Traktor i Engine DJ, de moment, per a WAV, AIFF i FLAC, i a Traktor també per als MP3 creats amb iTunes. Surco deixa bloquejada la graella que desa, i també desa sobre una que ja estigués bloquejada al programa. «Quadrar» mesura l'ajust abans de tocar la graella i només la canvia si queda millor. Si no, la deixa i et diu per què. Amb diverses pistes seleccionades, «Quadrar N pistes» desa d'una vegada les graelles que milloren i deixa sense tocar les dubtoses. Totes queden a «Per revisar», on tornes qualsevol ajust a com estava. «Repassar» et porta una a una per les que ha deixat sense tocar, amb la graella que proposa, si n'hi ha, dibuixada sobre l'ona. Amb A l'acceptes i amb D la deixes com està. Passa sola a la següent i ⌘Z desfà l'última. «Quadrar» també és a l'editor de cues petit. En prémer «Quadrar», la graella llisca des d'on era fins al seu lloc. La d'abans es veu un moment i se'n va, i torna mentre deixes el ratolí sobre «Quadrar». ⌘Z desfà un «Quadrar» ja desat, encara que hagis tocat alguna cosa després."
           },
           {
             "t": "La teva col·lecció de rekordbox",
-            "s": "Quan converteixes, la pista continua sent la mateixa a rekordbox, amb les seves playlists i els seus cues.",
-            "d": "Quan converteixes, la pista continua sent la mateixa a rekordbox, amb les playlists, els cue points i l'historial, i canviar-ne les etiquetes no canvia el nom del fitxer. S'activa a Configuració i fa una còpia de seguretat abans. Si rekordbox és obert, espera que el tanquis."
+            "s": "Si substitueixes una pista per un altre format, continua sent la mateixa a rekordbox, amb playlists i cues.",
+            "d": "Si substitueixes una pista per un altre format, continua sent la mateixa a rekordbox, amb les playlists, els cue points i l'historial, i canviar-ne les etiquetes no canvia el nom del fitxer. S'activa a Configuració i fa una còpia de seguretat abans. Si rekordbox és obert, espera que el tanquis."
           },
           {
             "t": "Un USB per als teus CDJ",
@@ -334,7 +339,7 @@
           {
             "t": "Les teves llistes de VirtualDJ",
             "s": "Organitza les teves llistes de VirtualDJ i posa-hi hot cues amb el mateix editor.",
-            "d": "Les obres a Surco amb les seves carpetes i les organitzes com les de rekordbox, també enganxant-hi un tracklist o amb una sessió automàtica. Poses hot cues a les seves pistes amb el mateix editor, «Marcar automàticament» inclòs. Els CALL no, perquè VirtualDJ només rep hot cues, i la graella és la que va analitzar VirtualDJ. Quan converteixes, VirtualDJ segueix la pista nova amb els seus cues i les seves llistes, i si no la tenia, Surco l'hi afegeix. A macOS també les exportes a un USB per als teus CDJ. Surco desa una còpia abans d'escriure, que restaures des de Còpies, i amb VirtualDJ obert els canvis esperen que el tanquis. A Windows és en beta."
+            "d": "Les obres a Surco amb les seves carpetes i les organitzes com les de rekordbox, també enganxant-hi un tracklist o amb una sessió automàtica. Poses hot cues a les seves pistes amb el mateix editor, «Marcar automàticament» inclòs. Els CALL no, perquè VirtualDJ només rep hot cues, i la graella és la que va analitzar VirtualDJ. Si substitueixes una pista per un altre format, VirtualDJ segueix la nova amb els seus cues i les seves llistes. I si no tenia la pista, Surco l'hi afegeix quan la converteixes. A macOS també les exportes a un USB per als teus CDJ. Surco desa una còpia abans d'escriure, que restaures des de Còpies, i amb VirtualDJ obert els canvis esperen que el tanquis. A Windows és en beta."
           },
           {
             "t": "Fitxers per a rekordbox, Serato i M3U8",
@@ -381,7 +386,7 @@
           {
             "t": "Encaix amb Auto, A o B",
             "s": "Cada pista de la llista porta una nota de 0 a 100 % davant del deck que triïs.",
-            "d": "Encaix compara cada pista amb un deck. Comença en «No», i en triar Auto, A o B s'encén. En Auto és el Master, o el que tingui pista, i amb A o B el fixes tu. La nota compta si és una base o una vocal, el to, quant cal moure el tempo, si sonen semblant i si ja les punxes juntes. Si la pista del deck té una pujada llarga abans del drop, també compta si l'altra en té una de semblant. Una parella desada val 100 %. Ordena la llista per Encaix i pugen les que millor lliguen."
+            "d": "Encaix compara cada pista amb un deck. Comença en «No», i en triar Auto, A o B s'encén. En Auto és el Master, o el que tingui pista, i amb A o B el fixes tu. La nota compta si és una base o una vocal, el to, quant cal moure el tempo, si sonen semblant i si ja les punxes juntes. Si la pista del deck té una pujada llarga abans del drop, també compta si l'altra en té una de semblant. Una parella desada val 100 %. Ordena la llista per Encaix i pugen les que millor lliguen. El filtre que poses a Llista continua posat al Reproductor, a la vista i amb una ✕ per treure'l."
           },
           {
             "t": "Bases i vocals",
@@ -433,7 +438,7 @@
           {
             "t": "Grouping d'Apple Music",
             "s": "Escriu el grouping allà on Apple Music el llegeix.",
-            "d": "L'escriu al seu propi frame, invisible per a gairebé totes les eines."
+            "d": "L'escriu al seu propi frame, invisible per a gairebé totes les eines. Al Mac, el grouping que poses a Music arriba també al fitxer si el fitxer no en té cap, també en WAV, perquè el llegeixin els teus programes DJ i les llistes intel·ligents de Surco. Només amb Music obert, i mai no en trepitja un de ja escrit."
           },
           {
             "t": "Les teves baixades, al dia",
