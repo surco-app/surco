@@ -2950,8 +2950,8 @@ function registerIpc(): void {
       hostFor: (sender) => hostFor(BrowserWindow.fromWebContents(sender), sender),
       sessions,
       followLibrarySize,
-      rootLibraries,
       tagsWritten: syncSmartListsWritten,
+      rootLibraries,
     }),
     beginMoment: moments.begin,
   })
@@ -3579,11 +3579,7 @@ function registerIpc(): void {
   })
   transferRunner = transfer.runner
   forgetTransferReads = transfer.forget
-  registerTrashIpc(surcoTrash, mediaAccess, {
-    followEngineSize,
-    followVirtualdjSize,
-    tagsWritten: syncSmartListsWritten,
-  })
+  registerTrashIpc(surcoTrash, mediaAccess, { followEngineSize, followVirtualdjSize })
   registerFeedbackIpc()
 
   // Restarts into the already-downloaded update. Paired with the update:downloaded

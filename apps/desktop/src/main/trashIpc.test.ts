@@ -42,18 +42,6 @@ describe('trash:restore', () => {
     })
   })
 
-  // The file is back with the tags it had before, which the smart lists match on.
-  it('tells the smart lists which file was restored', async () => {
-    const tagsWritten = vi.fn()
-    handlers.clear()
-    registerTrashIpc({ restore } as unknown as SurcoTrash, { allow: vi.fn() } as never, {
-      tagsWritten,
-    })
-    restore.mockResolvedValue({ restoredTo: '/m/c.aiff' })
-    await handlers.get('trash:restore')?.(null, 'b1', 'undo')
-    expect(tagsWritten).toHaveBeenCalledWith(['/m/c.aiff'])
-  })
-
   it('tells Engine DJ the size of the file the original was restored over', async () => {
     restore.mockResolvedValue({ restoredTo: '/m/c.aiff', displaced })
     await handlers.get('trash:restore')?.(null, 'b1', 'undo')
