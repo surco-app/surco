@@ -23,6 +23,12 @@ interface Props {
 // full row while the short fixed facts pack two-up.
 type PropRow = { id: string; label: string; value: string; full?: string; wide?: boolean }
 
+// ffprobe names plain PCM by its sample type and byte order (pcm_s16le), which say nothing to
+// a DJ. pcm_alaw and its kind are lossy codecs that only share the prefix.
+function codecName(codec: string): string {
+  return /^pcm_[suf]\d/.test(codec) ? 'PCM' : codec
+}
+
 // The technical facts ffprobe reads off the source, formatted for a human (kHz, Bit,
 // kbps, MB) and grouped into Audio / File so a DJ can vet a rip. Each row drops out
 // when its value is empty rather than printing a blank line.
@@ -66,7 +72,11 @@ export function PropertiesReadout({
       label: tr('editor.propertiesGroupAudio'),
       rows: [
         row('kind', tr('editor.propKind'), kind),
-        row('codec', tr('editor.propCodec'), p.codec.toUpperCase() === kind ? '' : p.codec),
+        row(
+          'codec',
+          tr('editor.propCodec'),
+          p.codec.toUpperCase() === kind ? '' : codecName(p.codec),
+        ),
         row(
           'sampleRate',
           tr('editor.propSampleRate'),
