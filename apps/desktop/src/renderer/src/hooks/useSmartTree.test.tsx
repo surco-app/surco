@@ -155,14 +155,27 @@ describe('useSmartTree', () => {
     act(() => hook.result.current.smart?.onDelete('p9'))
     act(() => hook.result.current.smart?.onEdit('p9'))
     act(() => hook.result.current.modal?.onPreview(RULES))
-    act(() => hook.result.current.modal?.onSave({ name: 'Bases', ...RULES }))
+    act(() => void hook.result.current.modal?.onSave({ name: 'Bases', ...RULES })?.catch(() => {}))
     await waitFor(() => expect(logError).toHaveBeenCalledTimes(5))
+  })
+
+  it('tells the dialog of a save main refused, so it can stay open', async () => {
+    const { api, hook } = setUp()
+    api.logError = vi.fn()
+    api.smartLists.save = vi.fn(async () => {
+      throw new Error('refused')
+    })
+    await waitFor(() => expect(hook.result.current.smart?.idsHere.has('p9')).toBe(true))
+    act(() => hook.result.current.smart?.onEdit('p9'))
+    await expect(hook.result.current.modal?.onSave({ name: 'Bases', ...RULES })).rejects.toThrow(
+      'refused',
+    )
   })
 
   it('creates a list in the folder it was asked from', () => {
     const { api, hook } = setUp()
     act(() => hook.result.current.smart?.onCreate('f2'))
-    act(() => hook.result.current.modal?.onSave({ name: 'Nueva', ...RULES }))
+    act(() => void hook.result.current.modal?.onSave({ name: 'Nueva', ...RULES }))
     expect(api.smartLists.save).toHaveBeenCalledWith({
       name: 'Nueva',
       ...RULES,

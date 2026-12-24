@@ -36,7 +36,8 @@ export interface SmartListModalProps {
   nameTaken(name: string): Promise<boolean>
   onPreview(rules: SmartListRules): void
   onIncomplete(): void
-  onSave(list: { name: string } & SmartListRules): void
+  // Rejects when main could not save: the dialog stays open with what was typed.
+  onSave(list: { name: string } & SmartListRules): void | Promise<void>
   onClose(): void
 }
 
@@ -162,19 +163,28 @@ export function SmartListModal({
   // The name check reads every program's tree: a second Enter while it runs would save the
   // list twice.
   const saving = useRef(false)
+  const [failed, setFailed] = useState(false)
   async function save(): Promise<void> {
     if (!valid || saving.current) return
     saving.current = true
+    setFailed(false)
     if (await nameTaken(typed).catch(() => false)) {
       saving.current = false
       setTaken(typed)
       return
     }
-    onSave({ name: typed, match, rules })
+    try {
+      await onSave({ name: typed, match, rules })
+    } catch {
+      saving.current = false
+      setFailed(true)
+      return
+    }
     onClose()
   }
 
-  const shown = DJ_PROGRAMS.filter((p) => counts[p] !== undefined)
+  // The refusal takes the counts' place in the row: beside five of them it would be cut short.
+  const shown = failed ? [] : DJ_PROGRAMS.filter((p) => counts[p] !== undefined)
 
   return (
     <ModalShell
@@ -354,7 +364,17 @@ export function SmartListModal({
             </span>
           )
         })}
-        <span className="flex-1" />
+        {failed ? (
+          <p
+            role="alert"
+            data-testid="smart-save-failed"
+            className="line-clamp-2 min-w-0 flex-1 text-xs text-danger"
+          >
+            {tr('sources.editVirtualdj.refused.writeFailed')}
+          </p>
+        ) : (
+          <span className="flex-1" />
+        )}
         <button type="button" data-testid="smart-cancel" onClick={onClose} className={LINK}>
           {tr('common.cancel')}
         </button>

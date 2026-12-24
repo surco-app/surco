@@ -868,12 +868,19 @@ export function createSmartSync(deps: SmartSyncDeps): SmartSync {
         return link && 'playlistId' in link && link.playlistId === edit.playlistId
       })
       const link = list?.links[program]
-      if (list && link && 'playlistId' in link && edit.kind === 'moveNode')
-        store.setLink(list.id, program, {
-          playlistId: edit.playlistId,
-          parentId: edit.parentId,
-          ...(link.refusedName !== undefined && { refusedName: link.refusedName }),
-        })
+      if (list && link && 'playlistId' in link && edit.kind === 'moveNode') {
+        // The program has written the move by now: a store that cannot be written must not
+        // turn it into a failed one. The pass below finds the playlist where it went.
+        try {
+          store.setLink(list.id, program, {
+            playlistId: edit.playlistId,
+            parentId: edit.parentId,
+            ...(link.refusedName !== undefined && { refusedName: link.refusedName }),
+          })
+        } catch (error) {
+          console.warn(`smart list ${list.id}: ${program} move not kept`, error)
+        }
+      }
       const linkedHere = store.all().some((l) => {
         const link = l.links[program]
         return link !== undefined && 'playlistId' in link

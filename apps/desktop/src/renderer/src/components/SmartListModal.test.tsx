@@ -29,9 +29,10 @@ function renderModal(
     counts?: SmartListCounts
     nameRefused?: (name: string) => boolean
     nameTaken?: (name: string) => Promise<boolean>
+    onSave?: () => Promise<void>
   } = {},
 ) {
-  const onSave = vi.fn()
+  const onSave = vi.fn(over.onSave)
   const onClose = vi.fn()
   const onPreview = vi.fn()
   const onIncomplete = vi.fn()
@@ -185,6 +186,46 @@ describe('SmartListModal', () => {
       for (const answer of answers) answer(false)
     })
     expect(onSave).toHaveBeenCalledTimes(1)
+    expect(onClose).toHaveBeenCalledTimes(1)
+  })
+
+  // Closed before main answered, a save main could not write took the rules typed with it and
+  // told the DJ nothing: the list just never showed.
+  it('stays open with the rules typed and says so when the save is refused', async () => {
+    let fail = true
+    const { onSave, onClose } = renderModal({
+      initial: LIST,
+      counts: { rekordbox: 3 },
+      onSave: async () => {
+        if (fail) throw new Error('smart-lists.json unreadable')
+      },
+    })
+    type('smart-name', 'Warm up')
+    fireEvent.click(screen.getByTestId('smart-save'))
+    expect(await screen.findByTestId('smart-save-failed')).toHaveTextContent(
+      "Couldn't save the change. The lists are as they were",
+    )
+    expect(onClose).not.toHaveBeenCalled()
+    expect(screen.getByTestId('smart-name')).toHaveValue('Warm up')
+    expect(screen.queryByTestId('smart-count-rekordbox')).toBeNull()
+
+    fail = false
+    fireEvent.click(screen.getByTestId('smart-save'))
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1))
+    expect(onSave).toHaveBeenCalledTimes(2)
+  })
+
+  it('closes only once the save is done', async () => {
+    let done = () => {}
+    const { onClose } = renderModal({
+      initial: LIST,
+      onSave: () => new Promise<void>((resolve) => (done = resolve)),
+    })
+    fireEvent.click(screen.getByTestId('smart-save'))
+    await act(async () => {})
+    fireEvent.click(screen.getByTestId('smart-save'))
+    expect(onClose).not.toHaveBeenCalled()
+    await act(async () => done())
     expect(onClose).toHaveBeenCalledTimes(1)
   })
 

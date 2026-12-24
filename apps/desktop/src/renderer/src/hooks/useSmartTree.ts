@@ -226,14 +226,17 @@ export function useSmartTree(
           ),
         onPreview: askCounts,
         onIncomplete: dropCounts,
-        onSave: (draft) => {
-          window.api.smartLists
-            .save(
+        onSave: async (draft) => {
+          try {
+            await window.api.smartLists.save(
               'list' in editing
                 ? { ...draftOf(editing.list), ...draft }
                 : { ...draft, placeIn: editing.place },
             )
-            .catch(logRefusal('save'))
+          } catch (error) {
+            logRefusal('save')(error)
+            throw error
+          }
         },
         onClose: () => {
           dropCounts()

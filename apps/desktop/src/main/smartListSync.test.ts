@@ -912,6 +912,34 @@ describe('createSmartSync', () => {
     })
   })
 
+  // The move is written in the program by then: a store that cannot be written must not make
+  // the tree tell the DJ it failed.
+  it('answers with what the program wrote when the store cannot follow a move', async () => {
+    const { fakes, store, deps } = await setup(['serato'])
+    const serato = fakes.serato
+    serato.answer = renameByName(serato)
+    serato.tree.push(
+      { id: 'House', name: 'House', kind: 'playlist' },
+      { id: 'Sets', name: 'Sets', kind: 'folder', children: [] },
+    )
+    store.setLink('house', 'serato', { playlistId: 'House', parentId: 'root' })
+    const sync = createSmartSync({
+      ...deps,
+      store: {
+        ...store,
+        setLink: () => {
+          throw new Error('smart-lists.json unreadable')
+        },
+      },
+    })
+    const table = followingSmartMoves(deps.table, sync.followEdit)
+    const result = await table.serato.edit?.save(
+      { kind: 'moveNode', playlistId: 'House', parentId: 'Sets', beforeId: null },
+      undefined,
+    )
+    expect(result).toEqual(expect.objectContaining({ applied: true }))
+  })
+
   // The name the program refused stays refused wherever the crate goes, or every pass after the
   // move would ask for it again.
   it('keeps the name a program refused on a Serato crate moved from Surco', async () => {
