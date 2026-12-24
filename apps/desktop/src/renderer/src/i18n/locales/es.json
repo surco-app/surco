@@ -1769,7 +1769,14 @@
     },
     "estimatePill": "~{{count}} clics",
     "estimateNonePill": "Sin clics",
-    "waveTitle": "Clics encontrados",
+    "finding": {
+      "none": "No se han encontrado clics.",
+      "together_one": "Un clic cerca de {{time}}.",
+      "together_other": "Unos {{count}} clics, todos cerca de {{time}}.",
+      "spread": "Unos {{count}} clics repartidos por la pista.",
+      "hear_one": "Oír el clic",
+      "hear_other": "Oír los clics"
+    },
     "markLabel": "Saltar al clic del segundo {{sec}}",
     "playheadLabel": "Posición de reproducción",
     "unscanned": "Analizados los primeros {{minutes}} minutos; los clics posteriores no se marcan.",

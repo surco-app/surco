@@ -1769,7 +1769,14 @@
     },
     "estimatePill": "~{{count}} clicks",
     "estimateNonePill": "No clicks",
-    "waveTitle": "Clicks found",
+    "finding": {
+      "none": "No clicks found.",
+      "together_one": "One click near {{time}}.",
+      "together_other": "About {{count}} clicks, all near {{time}}.",
+      "spread": "About {{count}} clicks spread across the track.",
+      "hear_one": "Hear the click",
+      "hear_other": "Hear the clicks"
+    },
     "markLabel": "Jump to the click at {{sec}} s",
     "playheadLabel": "Playhead position",
     "unscanned": "Analysed the first {{minutes}} minutes; clicks after that are not marked.",

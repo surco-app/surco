@@ -1769,7 +1769,14 @@
     },
     "estimatePill": "~{{count}} Knackser",
     "estimateNonePill": "Keine Knackser",
-    "waveTitle": "Gefundene Knackser",
+    "finding": {
+      "none": "Keine Knackser gefunden.",
+      "together_one": "Ein Knackser bei etwa {{time}}.",
+      "together_other": "Rund {{count}} Knackser, alle bei etwa {{time}}.",
+      "spread": "Rund {{count}} Knackser über den Track verteilt.",
+      "hear_one": "Knackser anhören",
+      "hear_other": "Knackser anhören"
+    },
     "markLabel": "Zum Knackser bei {{sec}} s springen",
     "playheadLabel": "Wiedergabeposition",
     "unscanned": "Die ersten {{minutes}} Minuten wurden analysiert; spätere Knackser werden nicht markiert.",

@@ -1769,7 +1769,14 @@
     },
     "estimatePill": "~{{count}} クリック音",
     "estimateNonePill": "クリック音なし",
-    "waveTitle": "クリック音検出",
+    "finding": {
+      "none": "クリック音は見つかりませんでした。",
+      "together_one": "{{time}} 付近にクリック音が {{count}} 個。",
+      "together_other": "{{time}} 付近に約 {{count}} 個のクリック音。",
+      "spread": "トラック全体に約 {{count}} 個のクリック音。",
+      "hear_one": "クリック音を聞く",
+      "hear_other": "クリック音を聞く"
+    },
     "markLabel": "{{sec}} 秒のクリックへジャンプ",
     "playheadLabel": "再生ヘッド位置",
     "unscanned": "最初の {{minutes}} 分を分析しました。それ以降のクリックはマークされません。",

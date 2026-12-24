@@ -1769,7 +1769,14 @@
     },
     "estimatePill": "~{{count}} clics",
     "estimateNonePill": "Sense clics",
-    "waveTitle": "Clics trobats",
+    "finding": {
+      "none": "No s'han trobat clics.",
+      "together_one": "Un clic a prop de {{time}}.",
+      "together_other": "Uns {{count}} clics, tots a prop de {{time}}.",
+      "spread": "Uns {{count}} clics repartits per la pista.",
+      "hear_one": "Escoltar el clic",
+      "hear_other": "Escoltar els clics"
+    },
     "markLabel": "Saltar al clic del segon {{sec}}",
     "playheadLabel": "Posició de reproducció",
     "unscanned": "S'han analitzat els primers {{minutes}} minuts. Els clics posteriors no es marquen.",

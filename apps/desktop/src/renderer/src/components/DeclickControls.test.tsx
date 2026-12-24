@@ -85,3 +85,20 @@ describe('DeclickControls inline explanations', () => {
     )
   })
 })
+
+// The editor reads each ladder as one row, label first, and keeps the explanations in the
+// section's help; Settings keeps the label above and the hint below.
+describe('DeclickControls in a row', () => {
+  it('leaves the explanations out of the row, even with the hints on', () => {
+    render(
+      <>
+        <DeclickControls value="soft" onChange={() => {}} inline />
+        <NoiseControls value="soft" onChange={() => {}} inline />
+      </>,
+    )
+    expect(screen.queryByTestId('declick-mode-hint')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('declick-noise-hint')).not.toBeInTheDocument()
+    expect(screen.getByRole('group', { name: 'Clicks' })).toBeInTheDocument()
+    expect(screen.getByRole('group', { name: 'Background noise' })).toBeInTheDocument()
+  })
+})
