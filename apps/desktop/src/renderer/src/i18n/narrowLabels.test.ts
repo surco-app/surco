@@ -53,6 +53,14 @@ describe('labels in narrow slots fit whole in every language, so none is cut or 
         expect(columns(word), word).toBeLessThanOrEqual(columns('Personalizzato'))
     })
 
+    // Both vinyl rows go in two columns of 97 px at the narrowest editor, 81 px inside, where
+    // «Standard», the widest, takes 59 px in the same type the other row has.
+    it(`keeps the ${lang} vinyl options whole and in one size at the narrowest editor`, () => {
+      const { mode, noiseMode } = strings.declick
+      for (const label of [...Object.values(mode), ...Object.values(noiseMode)])
+        expect(columns(label), label).toBeLessThanOrEqual(columns('Désactivé'))
+    })
+
     it(`keeps the ${lang} review field header on one line like «Field»`, () => {
       const header = strings.musicReview.detail.field
       expect(columns(header), header).toBeLessThanOrEqual(columns('Field'))
