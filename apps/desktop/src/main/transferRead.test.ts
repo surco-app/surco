@@ -166,16 +166,6 @@ describe('readTransfer', () => {
     expect(plan.playlists.map((p) => p.path)).toEqual([['House', 'Old', 'Classics']])
   })
 
-  // Which of the source's playlists stay behind also depends on what the lists have where
-  // the transfer goes.
-  it('asks for the Surco lists of the source as seen from the destination', async () => {
-    const deps = fakeDeps({ traktor })
-    const asked = vi.fn(() => new Set<string>())
-    deps.smartListIds = asked
-    await readTransfer({ from: 'traktor', to: 'rekordbox', playlistIds: ['house'] }, deps)
-    expect(asked).toHaveBeenCalledWith('traktor', 'rekordbox')
-  })
-
   // HISTORY is Traktor's log of what was played, not a playlist the DJ made.
   it('Traktor history never travels', async () => {
     const plan = await readTransfer(

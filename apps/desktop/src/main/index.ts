@@ -69,7 +69,7 @@ import { insideFolder } from '../shared/format'
 import { MEDIA_SCHEME } from '../shared/media'
 import { resolveBindings } from '../shared/shortcutDefaults'
 import { chordToAccelerator } from '../shared/shortcuts'
-import { smartPlaylistIds, smartPlaylistIdsLeaving } from '../shared/smartList'
+import { smartPlaylistIds } from '../shared/smartList'
 import type {
   CoverExportJob,
   DuplicateReplaceOutcome,
@@ -3538,8 +3538,8 @@ function registerIpc(): void {
         virtualdjRoots: async () => (await transferRoots()).virtualdj,
       }),
       platform: process.platform,
-      smartListIds: (from, to) =>
-        smartPlaylistIdsLeaving(smartListStore.all(), from, to, smartListPrograms()),
+      smartListIds: (program) =>
+        smartPlaylistIds(smartListStore.all(), program, smartListPrograms()),
     },
     run: {
       queue: (program) => {
