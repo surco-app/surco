@@ -561,7 +561,8 @@ const FIGURE_WIDTH: Record<RowFigure, string> = {
   loudness: 'min-w-[34px]',
   rating: 'min-w-[60px]',
   dateAdded: 'min-w-[52px]',
-  plays: 'min-w-[34px]',
+  // Four digits and the ×: a list where one track passes 999 plays still lines up.
+  plays: 'min-w-[38px]',
 }
 
 // These columns give way when the list is narrow, so their text cuts inside the cell.
