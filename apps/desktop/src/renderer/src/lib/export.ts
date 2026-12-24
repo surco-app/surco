@@ -202,6 +202,14 @@ export function sourceTrashedPatch(track: TrackItem): Partial<TrackItem> {
   }
 }
 
+// Whether sourceTrashedPatch drops a cut the copy never got: one placed after the copy was made
+// with another.
+export function losesLaterTrim(track: TrackItem): boolean {
+  const { processedSignature, trim } = track
+  const cut = processedSignature && signatureTrim(processedSignature)
+  return !!trim && !!cut && (trim.startSec !== cut.startSec || trim.endSec !== cut.endSec)
+}
+
 // A probe of the same audio in the same format can differ by a frame or two.
 const SAME_LENGTH_SEC = 0.1
 

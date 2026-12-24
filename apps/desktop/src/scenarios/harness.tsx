@@ -1683,6 +1683,7 @@ export async function openSurco(options: ScenarioOptions): Promise<Scenario> {
         updateTrack: library.updateTrack,
         removeTracks: library.removeTracks,
         reportTrashFailure: (fileName) => errors.push(`retire failed: ${fileName}`),
+        onTrimDropped: (name) => errors.push(`trim dropped: ${name}`),
       })
       const quality = useQualityAnalysis({
         targetsRef: library.tracksRef,

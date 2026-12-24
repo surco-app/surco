@@ -2545,11 +2545,15 @@ export default function App(): React.JSX.Element {
   const reportRetireFailure = useStableCallback((fileName: string) =>
     setAppError({ kind: 'trash', detail: fileName }),
   )
+  const reportTrimDropped = useStableCallback((name: string) =>
+    setNotice(tr('notices.trimDropped', { name })),
+  )
   useRetireSuperseded({
     tracks,
     updateTrack,
     removeTracks,
     reportTrashFailure: reportRetireFailure,
+    onTrimDropped: reportTrimDropped,
   })
 
   const {

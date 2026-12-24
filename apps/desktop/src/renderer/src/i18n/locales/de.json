@@ -463,6 +463,7 @@
     "notAudioSkipped_one": "{{count}} Datei ist kein Audio und wurde übersprungen",
     "notAudioSkipped_other": "{{count}} Dateien sind kein Audio und wurden übersprungen",
     "noAudioFound": "Kein Audio im abgelegten Inhalt gefunden. Prüfe, ob der Ordner lesbar ist und unterstützte Formate enthält.",
+    "trimDropped": "Dein letzter Schnitt an „{{name}}“ wurde verworfen. Die Kopie behält den Schnitt von der Konvertierung.",
     "normalizeSkipped": "Die Lautheit von „{{name}}“ konnte nicht gemessen werden: ohne Normalisierung konvertiert.",
     "normalizeSkippedMany": "Die Lautheit von {{count}} Tracks konnte nicht gemessen werden: ohne Normalisierung konvertiert.",
     "keptAsIs": "„{{name}}“ bleibt, wie es ist, weil „MP3- und M4A-Dateien behalten“ mit „Neben dem Original“ aktiv ist.",

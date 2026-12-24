@@ -33,7 +33,7 @@ import {
   looseFacets,
   plannedWrite,
 } from '../lib/destination'
-import { sourceTrashedPatch } from '../lib/export'
+import { losesLaterTrim, sourceTrashedPatch } from '../lib/export'
 import { requiredFieldsOf } from '../lib/fields'
 import { mp3QualityLabel } from '../lib/quality'
 import { jobAudio } from '../lib/reapply'
@@ -542,6 +542,11 @@ export function useConfirmFlows({
     })
   }
 
+  function followCopy(track: TrackItem): void {
+    updateTrack(track.id, sourceTrashedPatch(track))
+    if (losesLaterTrim(track)) notify(tr('notices.trimDropped', { name: track.listLabel }))
+  }
+
   // This offer is never automatic: three runs on 15/09 looked like a correct replacement and
   // were not, and an automatic delete in any of them would have destroyed the only copy.
   // The one exception lives apart (useRetireSuperseded): a file a format change superseded,
@@ -577,12 +582,12 @@ export function useConfirmFlows({
         const hold = holds[i]
         if (hold) held.push({ name: baseName(path), held: hold })
       })
-      const going: { path: string; patch: Partial<TrackItem>; id: string }[] = []
+      const going: { path: string; gone: () => void }[] = []
       if (originalPath && left.includes(originalPath) && !kept.has(originalPath))
-        going.push({ path: originalPath, patch: sourceTrashedPatch(track), id: track.id })
+        going.push({ path: originalPath, gone: () => followCopy(track) })
       for (const { path, trackId } of superseded) {
         if (!left.includes(path) || kept.has(path)) continue
-        going.push({ path, patch: { supersededTrashed: true }, id: trackId })
+        going.push({ path, gone: () => updateTrack(trackId, { supersededTrashed: true }) })
       }
       const results =
         going.length === 0
@@ -593,11 +598,11 @@ export function useConfirmFlows({
                 permanentConfirmed: confirmsPermanent(keeps[files.indexOf(path)], settings),
               })),
             )
-      going.forEach(({ path, patch, id }, i) => {
+      going.forEach(({ path, gone }, i) => {
         const result = results[i]
         if (result.where === 'kept') held.push({ name: baseName(path), held: result.held })
         else if (result.where === 'failed') reportTrashFailure(baseName(path))
-        else updateTrack(id, patch)
+        else gone()
       })
       reportKept(held)
     }
@@ -616,7 +621,7 @@ export function useConfirmFlows({
           (res) => {
             if (res?.location) {
               for (const t of tracksRef.current) {
-                if (t.inputPath === res.location) updateTrack(t.id, sourceTrashedPatch(t))
+                if (t.inputPath === res.location) followCopy(t)
               }
             }
             onOldMusicCopyRemoved()

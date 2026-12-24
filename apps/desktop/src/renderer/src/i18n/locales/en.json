@@ -463,6 +463,7 @@
     "notAudioSkipped_one": "{{count}} file isn't audio and was skipped",
     "notAudioSkipped_other": "{{count}} files aren't audio and were skipped",
     "noAudioFound": "No audio found in what you dropped. Check the folder is readable and holds supported formats.",
+    "trimDropped": "Your last trim on “{{name}}” was dropped. The copy keeps the one it was converted with.",
     "normalizeSkipped": "Couldn't measure the loudness of “{{name}}”, so it was converted without normalization.",
     "normalizeSkippedMany": "Couldn't measure the loudness of {{count}} tracks, so they were converted without normalization.",
     "keptAsIs": "“{{name}}” stays as it is because “Keep MP3 and M4A files as they are” is on with “Next to the original”.",
