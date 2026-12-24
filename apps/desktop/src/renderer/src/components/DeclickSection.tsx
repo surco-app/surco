@@ -142,7 +142,8 @@ export function DeclickSection({
   const [preview, setPreview] = useState<string | null>(null)
   const [rendering, setRendering] = useState(false)
   const [progress, setProgress] = useState(0)
-  const [failed, setFailed] = useState(false)
+  // The latest thing that went wrong, the one the DJ is owed an answer about.
+  const [failure, setFailure] = useState<'load' | 'render' | null>(null)
   // The original on its own, with no render to compare it against: all there is to play with
   // nothing to repair, and where the clicks are heard before a repair is rendered. Loaded only
   // on that first press, like the render: most tracks are never listened to here.
@@ -162,10 +163,14 @@ export function DeclickSection({
     if (solo) ab.play()
   }, [ab.ready, ab.failed, ab.play, solo])
 
-  // A wider selection takes the pause off the screen and gives Space to the mini-player.
+  // Folding the section or widening the selection takes the pause off the screen.
   useEffect(() => {
-    if (isMulti) ab.pause()
-  }, [isMulti, ab.pause])
+    if (!solo) ab.pause()
+  }, [solo, ab.pause])
+
+  useEffect(() => {
+    setFailure((was) => (ab.failed ? 'load' : was === 'load' ? null : was))
+  }, [ab.failed])
 
   useEffect(() => window.api.onDeclickPreviewProgress(setProgress), [])
 
@@ -187,7 +192,7 @@ export function DeclickSection({
       playOnLoadRef.current = false
       setRendering(false)
       setProgress(0)
-      setFailed(false)
+      setFailure(null)
     }
   }, [value.mode, value.noise, inputPath])
 
@@ -196,14 +201,14 @@ export function DeclickSection({
   const render = useCallback(async (): Promise<void> => {
     const gen = ++renderGen.current
     setRendering(true)
-    setFailed(false)
+    setFailure(null)
     setProgress(0)
     const out = await window.api.declickPreview(inputPath, value)
     if (gen !== renderGen.current) return
     setRendering(false)
     if (!out) {
       playOnLoadRef.current = false
-      setFailed(true)
+      setFailure('render')
       return
     }
     // The original left playing during the render hands over to the repaired version.
@@ -250,6 +255,19 @@ export function DeclickSection({
     },
     [ab, loaded, playOriginal],
   )
+  // Where the areas of two marks overlap, the press belongs to the nearer one, not to the one
+  // painted on top. A press from the keyboard has no position and is the focused mark's own.
+  const markLayerRef = useRef<HTMLDivElement>(null)
+  const jumpFrom = (e: React.MouseEvent, own: number): void => {
+    const rect = markLayerRef.current?.getBoundingClientRect()
+    if (e.detail === 0 || !rect || rect.width === 0) {
+      jump(own)
+      return
+    }
+    const pressed = ((e.clientX - rect.left) / rect.width) * durationSec
+    const away = (sec: number): number => Math.abs(sec - pressed)
+    jump(marks.reduce((best, m) => (away(m.sec) < away(best) ? m.sec : best), own))
+  }
   const skip = useCallback(() => {
     const next = nextClick(clicks?.marks ?? [], ab.at)
     if (next !== null) jump(next)
@@ -548,7 +566,11 @@ export function DeclickSection({
                     accessibility tree, and a control inside a control leaves a press
                     ambiguous. The layer lets bare wave through to the slider below; only
                     the marks themselves take the pointer. */}
-                <div className="pointer-events-none absolute inset-0">
+                <div
+                  ref={markLayerRef}
+                  data-testid="declick-mark-layer"
+                  className="pointer-events-none absolute inset-0 overflow-hidden"
+                >
                   {marks.map((m) => (
                     <button
                       key={m.sec}
@@ -562,13 +584,13 @@ export function DeclickSection({
                       // milliseconds, so "put the cursor near it" would be useless — the
                       // whole point of marking one is to hear that exact click.
                       onPointerDown={(e) => e.stopPropagation()}
-                      onClick={() => jump(m.sec)}
+                      onClick={(e) => jumpFrom(e, m.sec)}
                       // Deliberately narrow (3px, barely wider than the 1px line it
                       // wraps): a dusty side carries dozens of marks, and a fat hit box
                       // would carpet the wave — every attempt to place the cursor would
                       // land on a mark instead, making the track unscrubbable.
-                      // As notches, only they take the pointer: the wave between them looks
-                      // bare, and there a press places the cursor.
+                      // As notches, only the wave's edges around them take the pointer: between
+                      // them it looks bare, and there a press places the cursor.
                       className={`absolute inset-y-0 w-[3px] -translate-x-1/2 ${
                         value.mode === 'off'
                           ? 'pointer-events-auto cursor-pointer'
@@ -582,12 +604,16 @@ export function DeclickSection({
                         <>
                           <span
                             data-testid="declick-notch"
-                            className="pointer-events-auto absolute top-0 left-1/2 h-2 w-0.5 -translate-x-1/2 cursor-pointer bg-good"
-                          />
+                            className="pointer-events-auto absolute top-0 left-1/2 h-3 w-2 -translate-x-1/2 cursor-pointer"
+                          >
+                            <span className="absolute top-0 left-1/2 h-2 w-0.5 -translate-x-1/2 bg-good" />
+                          </span>
                           <span
                             data-testid="declick-notch"
-                            className="pointer-events-auto absolute bottom-0 left-1/2 h-2 w-0.5 -translate-x-1/2 cursor-pointer bg-good"
-                          />
+                            className="pointer-events-auto absolute bottom-0 left-1/2 h-3 w-2 -translate-x-1/2 cursor-pointer"
+                          >
+                            <span className="absolute bottom-0 left-1/2 h-2 w-0.5 -translate-x-1/2 bg-good" />
+                          </span>
                         </>
                       )}
                     </button>
@@ -783,11 +809,18 @@ export function DeclickSection({
           )}
           {!isMulti && (
             <Notice
+              statusTestid="declick-failure-status"
               texts={[
                 { testid: 'declick-load-failed', text: tr('declick.loadFailed') },
                 { testid: 'declick-failed', text: tr('declick.previewFailed') },
               ]}
-              shown={ab.failed ? 'declick-load-failed' : failed ? 'declick-failed' : null}
+              shown={
+                failure === 'load'
+                  ? 'declick-load-failed'
+                  : failure === 'render'
+                    ? 'declick-failed'
+                    : null
+              }
             />
           )}
           {/* A selection has no wave to hold still, so there the warning takes room only
@@ -809,9 +842,13 @@ export function DeclickSection({
 function Notice({
   texts,
   shown,
+  statusTestid,
 }: {
   texts: { testid: string; text: string }[]
   shown: string | null
+  // Reads the text out when it arrives, for one that answers no press of the moment. The region
+  // is mounted from the start: one that appears together with its text is not announced.
+  statusTestid?: string
 }): React.JSX.Element {
   const notice = texts.find((t) => t.testid === shown)
   return (
@@ -826,11 +863,13 @@ function Notice({
           {t.text}
         </span>
       ))}
-      {notice && (
-        <p data-testid={notice.testid} className="col-start-1 row-start-1">
-          {notice.text}
-        </p>
-      )}
+      <div
+        data-testid={statusTestid}
+        role={statusTestid ? 'status' : undefined}
+        className="col-start-1 row-start-1"
+      >
+        {notice && <p data-testid={notice.testid}>{notice.text}</p>}
+      </div>
     </div>
   )
 }

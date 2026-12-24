@@ -1198,6 +1198,10 @@ describe('DeclickSection layout', () => {
       expect(row.className).toBe(rowClass)
       expect(slot.className).toBe(slotClass)
     }
+    await act(async () => fireEvent.click(screen.getByTestId('declick-play')))
+    act(() => elements[0].onerror?.())
+    expect(screen.getByTestId('declick-load-failed')).toBeInTheDocument()
+    still()
     rerender(section({ value: { mode: 'standard', noise: 'off' } }))
     still()
     await act(async () => fireEvent.click(screen.getByTestId('declick-render')))
@@ -1269,6 +1273,29 @@ describe('DeclickSection marks', () => {
     for (const notch of notches) expect(notch).toHaveClass('pointer-events-auto')
     await act(async () => fireEvent.click(notches[0]))
     expect(seekSpy).toHaveBeenLastCalledWith(10)
+  })
+
+  // The area that takes the pointer is wider than the notch drawn, so on a dusty side those of
+  // two neighbours overlap and the one painted last would take every press between them.
+  it('plays the mark nearest to the press when two notches overlap', async () => {
+    answerClicks([10, 11])
+    render(section({ value: { mode: 'soft', noise: 'off' } }))
+    const marks = await screen.findAllByTestId('declick-mark')
+    stubWidth(screen.getByTestId('declick-mark-layer'), 960)
+    const last = within(marks[1]).getAllByTestId('declick-notch')[0]
+    await act(async () => fireEvent.click(last, { clientX: 41, detail: 1 }))
+    expect(seekSpy).toHaveBeenLastCalledWith(10)
+    await act(async () => fireEvent.click(last, { clientX: 43, detail: 1 }))
+    expect(seekSpy).toHaveBeenLastCalledWith(11)
+  })
+
+  it('plays the focused mark from the keyboard, which has no position', async () => {
+    answerClicks([10, 11])
+    render(section({ value: { mode: 'soft', noise: 'off' } }))
+    const marks = await screen.findAllByTestId('declick-mark')
+    stubWidth(screen.getByTestId('declick-mark-layer'), 960)
+    await act(async () => fireEvent.click(marks[1], { clientX: 0, detail: 0 }))
+    expect(seekSpy).toHaveBeenLastCalledWith(11)
   })
 
   // A mark is there to be heard: with nothing loaded yet it used to move only the cursor.
@@ -1430,6 +1457,46 @@ describe('DeclickSection listening row', () => {
     expect(play).toHaveBeenCalled()
     expect(screen.queryByTestId('declick-load-failed')).not.toBeInTheDocument()
     expect(elements[0].src).toBe(mediaUrl('/in/track.wav'))
+  })
+
+  // The older failure still stands (that file never loaded), but what the DJ just asked for is
+  // the render, and that is the answer owed.
+  it('tells the latest failure when a render fails after the original did', async () => {
+    const answer = pendingRender()
+    render(section({ value: { mode: 'standard', noise: 'off' } }))
+    await act(async () => fireEvent.click(await screen.findByTestId('declick-hear')))
+    act(() => elements[0].onerror?.())
+    expect(screen.getByTestId('declick-load-failed')).toBeInTheDocument()
+    await act(async () => fireEvent.click(screen.getByTestId('declick-ab')))
+    expect(screen.queryByTestId('declick-load-failed')).not.toBeInTheDocument()
+    await act(async () => answer(null))
+    expect(screen.getByTestId('declick-failed')).toBeInTheDocument()
+    expect(screen.queryByTestId('declick-load-failed')).not.toBeInTheDocument()
+    await act(async () => fireEvent.click(screen.getByTestId('declick-play')))
+    act(() => elements[0].onerror?.())
+    expect(screen.getByTestId('declick-load-failed')).toBeInTheDocument()
+    expect(screen.queryByTestId('declick-failed')).not.toBeInTheDocument()
+  })
+
+  // A live region added together with its text is not read out, so it is there from the start.
+  it('announces a failure in a region that was already there', async () => {
+    render(section())
+    const status = screen.getByTestId('declick-failure-status')
+    expect(status).toHaveAttribute('role', 'status')
+    expect(status).toBeEmptyDOMElement()
+    await act(async () => fireEvent.click(screen.getByTestId('declick-play')))
+    act(() => elements[0].onerror?.())
+    expect(screen.getByTestId('declick-failure-status')).toBe(status)
+    expect(status).toHaveTextContent(i18n.t('declick.loadFailed'))
+  })
+
+  it('falls silent when the section is folded, since its pause leaves the screen', async () => {
+    const { rerender } = render(section())
+    await act(async () => fireEvent.click(screen.getByTestId('declick-play')))
+    await act(async () => loadPair())
+    pause.mockClear()
+    rerender(section({ open: false }))
+    expect(pause).toHaveBeenCalled()
   })
 
   // A selection shows no wave, so there is nothing here for Space to act on, whatever the mode.
