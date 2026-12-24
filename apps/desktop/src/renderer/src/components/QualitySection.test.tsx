@@ -670,7 +670,8 @@ describe('QualitySection verdict caption', () => {
   })
 
   // The verdict lands late: after the button in the row, it pushed it along under the pointer.
-  it('puts the verdict before the save image button, which then never moves for it', async () => {
+  // Where they are drawn is measured in a browser; this holds the order in the page.
+  it('puts the verdict before the save image button in the page', async () => {
     renderSection({ image: '', cutoffHz: 22000, sampleRateHz: 44100, processed: false })
     const badge = await screen.findByTestId('quality-badge')
     expect(
