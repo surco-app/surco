@@ -589,6 +589,35 @@ describe('createSmartSync', () => {
     expect(refreshed).toEqual([fakes.rekordbox.collection.length])
   })
 
+  // Serato synced and its drive unplugged all session: the check it is owed joined a pass
+  // already waiting and became a check of every track of every program, a stat of each file
+  // of the NAS every time a pass fell during another.
+  it('checks every track only in the program that is owed it when its pass joins one waiting', async () => {
+    const { fakes, store, deps } = await setup(['rekordbox', 'serato'])
+    store.remove('house')
+    fakes.rekordbox.collection = ['/m/house.mp3', '/m/techno.mp3', '/m/trance.mp3']
+    const full: number[] = []
+    const sync = createSmartSync({
+      ...deps,
+      index: { ...fakeIndex(), refresh: async (paths) => void full.push(paths.length) },
+    })
+    await sync.run(undefined, 'all')
+    fakes.serato.program.read.available = () => false
+    const made = store.save({
+      name: 'House',
+      match: 'all',
+      rules: [{ field: 'genre', op: 'has', value: 'House' }],
+    })
+    await sync.run([made.id])
+    await vi.waitFor(() => expect(full).toEqual([3]))
+    for (let i = 0; i < 3; i++) {
+      void sync.run()
+      await Promise.all([sync.run(), sync.run()])
+      await sync.run(undefined, [])
+    }
+    expect(full).toEqual([3])
+  })
+
   it('still owes the check of every track to a program whose read threw', async () => {
     const { fakes, deps } = await setup(['rekordbox'])
     const refreshed: number[] = []
