@@ -210,8 +210,8 @@
             "d": "Sa coupure, c’est le format, pas une faille. Il est noté sur sa propre échelle et ressort propre quand il l’est."
           },
           {
-            "t": "Lecture en couleurs",
-            "s": "Loudness, crêtes, dynamique, balance et bruit de fond, en couleurs.",
+            "t": "Alertes en couleur",
+            "s": "Loudness, crêtes, dynamique, balance et bruit de fond, avec de la couleur là où il faut regarder.",
             "d": "LUFS, true peak, dynamique, balance G/D et bruit de fond."
           },
           {
@@ -278,8 +278,8 @@
           },
           {
             "t": "Sonnent pareil",
-            "s": "Trouve dans ta collection les morceaux qui sonnent comme celui que tu as ouvert.",
-            "d": "Tu l’actives dans Réglages avec « Trouver des morceaux qui sonnent pareil ». Surco télécharge YAMNet, un modèle de son de Google d’environ 31 Mo, et écoute ta musique en arrière-plan. La section Matching de la fiche montre les morceaux les plus proches, avec leur tonalité et leur BPM marqués quand ils se mixent. Un morceau chanté fait d’abord remonter des instrumentaux, et un instrumental des morceaux chantés. Avec un clic droit, « Trouver des similaires » trie la liste par son. Il ne cherche que parmi tes morceaux, pas dans un catalogue, et tout reste sur ton ordinateur."
+            "s": "Trouve dans ta collection les morceaux qui sonnent comme celui que tu choisis.",
+            "d": "Tu l’actives dans Réglages avec « Trouver des morceaux qui sonnent pareil ». Surco télécharge YAMNet, un modèle de son de Google d’environ 31 Mo, et écoute ta musique en arrière-plan. Avec un clic droit sur un morceau de ton logiciel DJ ou d’Apple Music, « Trouver des similaires » remplit la liste avec les plus proches et marque la tonalité de ceux qui se mixent. Un morceau chanté fait d’abord remonter des instrumentaux, et un instrumental des morceaux chantés. Il ne cherche que parmi tes morceaux, pas dans un catalogue, et tout reste sur ton ordinateur."
           },
           {
             "t": "Cues rekordbox",
@@ -661,7 +661,7 @@
       },
       {
         "q": "Est-ce qu’il garde les cues ?",
-        "a": "Ceux de Traktor, oui. Ils survivent entre MP3, AIFF, FLAC et WAV dans toutes les combinaisons, car Surco lit l’arbre que Traktor stocke dans le fichier et le réécrit dans le format cible. Seul l’ALAC les perd, car il n’a nulle part où les garder. Ceux de rekordbox, d’Engine DJ et de VirtualDJ vivent dans leur bibliothèque et suivent le morceau si tu mets à jour cette bibliothèque à la conversion. Si tu rognes le silence, les cues se déplacent avec, beatgrid compris (il est réancré par phase pour que la grille ne dérive pas), et ce qui ne peut pas être réancré de façon fiable est abandonné plutôt que de pointer au mauvais endroit. Surco te prévient avant de convertir."
+        "a": "Ceux de Traktor, oui. Ils survivent entre MP3, AIFF, FLAC et WAV dans toutes les combinaisons, car Surco lit l’arbre que Traktor stocke dans le fichier et le réécrit dans le format cible. Seul l’ALAC les perd, car il n’a nulle part où les garder. Ceux de rekordbox, d’Engine DJ et de VirtualDJ vivent dans leur bibliothèque et suivent le morceau si tu mets à jour cette bibliothèque à la conversion. Si tu rognes le silence, les cues se déplacent avec, beatgrid compris (il est réancré par phase pour que la grille ne dérive pas), et ce qui ne peut pas être réancré de façon fiable est abandonné plutôt que de pointer au mauvais endroit. L’aide de « Rognage du silence » t’explique que les cues se déplacent avec la coupe."
       },
       {
         "q": "Je peux rogner le silence de mes rips ?",
@@ -857,7 +857,7 @@
         ],
         "points": [
           "Copie et colle les métadonnées d’un morceau à l’autre depuis le menu contextuel. ⌘Z annule jusqu’à vingt étapes.",
-          "Les champs obligatoires passent au rouge quand ils sont vides.",
+          "Les champs obligatoires portent un point ambre quand ils sont vides.",
           "Les sections de l’éditeur se replient, se réordonnent et se masquent dans Réglages → Sections."
         ],
         "shot": "editor-fr.webp",
@@ -1001,7 +1001,7 @@
           },
           {
             "lead": "Écoute le résultat.",
-            "text": "« Écouter le résultat » bascule sans coupure entre le morceau réparé et l’original, pour entendre si la réparation a emporté de la musique."
+            "text": "Une fois la réparation choisie, le bouton de lecture prépare le morceau réparé. Juste à côté, tu passes de celui-ci à l’original sans coupure, pour entendre si la réparation a emporté de la musique."
           },
           {
             "lead": "Rogne le silence.",
@@ -1095,7 +1095,7 @@
           },
           {
             "lead": "Applique-le.",
-            "text": "Le bouton régénérer de l’éditeur l’applique à un morceau ou à toute la sélection. Si tu préfères ne pas y penser, un réglage l’applique à la conversion."
+            "text": "Dans « Nom de sortie », « Réinitialiser » l’applique au morceau. Avec plusieurs morceaux sélectionnés, un bouton l’applique à tous. Si tu préfères ne pas y penser, un réglage l’applique à la conversion."
           }
         ],
         "points": [
@@ -3542,7 +3542,7 @@
           },
           {
             "title": "Choisis leurs playlists",
-            "text": "Dans l’éditeur, le champ « Playlists Engine DJ » indique dans quelles playlists va chaque morceau, même si Engine ne l’a pas encore."
+            "text": "Dans l’éditeur, la ligne « Engine DJ » du groupe « Playlists » indique dans quelles playlists va chaque morceau, même si Engine ne l’a pas encore."
           },
           {
             "title": "Clique sur « Convertir »",

@@ -651,6 +651,35 @@ describe('QualitySection verdict caption', () => {
     expect(screen.queryByTestId('quality-badge')).toBeNull()
   })
 
+  // At the narrowest editor the badge is only a dot, and a dot says nothing to a screen reader.
+  it('describes the section with its verdict and its padding', async () => {
+    renderSection({
+      image: '',
+      cutoffHz: 22000,
+      sampleRateHz: 44100,
+      processed: false,
+      hasKnee: false,
+      bitsUsage: 'padded16',
+    })
+    await screen.findByTestId('quality-bits-pill')
+    expect(
+      screen.getByRole('button', { name: i18n.t('editor.qualityTitle') }),
+    ).toHaveAccessibleDescription(
+      `${i18n.t('editor.qualityGood')} ${i18n.t('editor.qualityBitsPill')}`,
+    )
+  })
+
+  // The verdict lands late: after the button in the row, it pushed it along under the pointer.
+  // Where they are drawn is measured in a browser; this holds the order in the page.
+  it('puts the verdict before the save image button in the page', async () => {
+    renderSection({ image: '', cutoffHz: 22000, sampleRateHz: 44100, processed: false })
+    const badge = await screen.findByTestId('quality-badge')
+    expect(
+      badge.compareDocumentPosition(screen.getByTestId('quality-save-report')) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+  })
+
   it('flags regenerated highs with a Reprocessed badge, not Bad quality over cutoff boilerplate', async () => {
     // The enhancer hump reaches past the good line, so a "full spectrum" view under
     // a "Bad quality" badge reads as a contradiction. The processed case gets its

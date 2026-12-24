@@ -210,8 +210,8 @@
             "d": "Il suo taglio è il formato, non una magagna. Viene giudicato sulla sua scala e risulta pulito se lo è."
           },
           {
-            "t": "Lettura a colori",
-            "s": "Loudness, picchi, dinamica, bilanciamento e rumore di fondo, a colori.",
+            "t": "Avvisi a colori",
+            "s": "Loudness, picchi, dinamica, bilanciamento e rumore di fondo, con il colore dove serve guardare.",
             "d": "LUFS, true peak, dinamica, bilanciamento L/R e rumore di fondo."
           },
           {
@@ -278,8 +278,8 @@
           },
           {
             "t": "Suonano simili",
-            "s": "Trova nella tua collezione i brani che suonano come quello che hai aperto.",
-            "d": "Lo attivi in Impostazioni con «Trova brani che suonano simili». Surco scarica YAMNet, un modello sonoro di Google di circa 31 MB, e ascolta la tua musica in background. Nella sezione Matching della scheda compaiono i brani più vicini, con tonalità e BPM segnati quando si mixano. Un brano cantato porta prima strumentali, e uno strumentale brani cantati. Con il clic destro, «Trova simili» ordina la lista per suono. Cerca solo tra i tuoi brani, non in un catalogo, e tutto resta sul tuo computer."
+            "s": "Trova nella tua collezione i brani che suonano come quello che scegli.",
+            "d": "Lo attivi in Impostazioni con «Trova brani che suonano simili». Surco scarica YAMNet, un modello sonoro di Google di circa 31 MB, e ascolta la tua musica in background. Con il clic destro su un brano del tuo programma DJ o di Apple Music, «Trova simili» riempie la lista con i più vicini e segna la tonalità di quelli che si mixano. Un brano cantato porta prima strumentali, e uno strumentale brani cantati. Cerca solo tra i tuoi brani, non in un catalogo, e tutto resta sul tuo computer."
           },
           {
             "t": "Cue di rekordbox",
@@ -661,7 +661,7 @@
       },
       {
         "q": "Conserva i cue point?",
-        "a": "Quelli di Traktor sì. Si conservano tra MP3, AIFF, FLAC e WAV in qualsiasi combinazione, perché Surco legge l'albero che Traktor salva dentro il file e lo riscrive nel formato di destinazione. Si perdono solo in ALAC, che non ha dove salvarlo. Quelli di rekordbox, Engine DJ e VirtualDJ vivono nella loro libreria e seguono il brano se aggiorni quella libreria quando converti. Se tagli il silenzio, i cue si riposizionano da soli in base a quello che hai tagliato (griglia compresa, che viene riancorata per fase così non va fuori tempo), e se qualcosa non si può riposizionare con certezza viene scartato invece di restare nel posto sbagliato. Surco te lo dice prima di convertire."
+        "a": "Quelli di Traktor sì. Si conservano tra MP3, AIFF, FLAC e WAV in qualsiasi combinazione, perché Surco legge l'albero che Traktor salva dentro il file e lo riscrive nel formato di destinazione. Si perdono solo in ALAC, che non ha dove salvarlo. Quelli di rekordbox, Engine DJ e VirtualDJ vivono nella loro libreria e seguono il brano se aggiorni quella libreria quando converti. Se tagli il silenzio, i cue si riposizionano da soli in base a quello che hai tagliato (griglia compresa, che viene riancorata per fase così non va fuori tempo), e se qualcosa non si può riposizionare con certezza viene scartato invece di restare nel posto sbagliato. L'aiuto di «Taglio del silenzio» ti spiega che i cue si spostano con il taglio."
       },
       {
         "q": "Posso tagliare il silenzio dei miei rip?",
@@ -857,7 +857,7 @@
         ],
         "points": [
           "Copia e incolla i metadati tra brani dal menu contestuale. ⌘Z annulla fino a venti passaggi.",
-          "I campi obbligatori diventano rossi se sono vuoti.",
+          "I campi obbligatori hanno un punto ambra se sono vuoti.",
           "Le sezioni dell'editor si comprimono, si riordinano e si nascondono in Impostazioni → Sezioni."
         ],
         "shot": "editor-it.webp",
@@ -1001,7 +1001,7 @@
           },
           {
             "lead": "Ascolta il risultato.",
-            "text": "«Ascolta il risultato» passa senza stacchi dal brano riparato all'originale, così senti se si è portato via un po' di musica."
+            "text": "Scelta la riparazione, il pulsante di riproduzione prepara il brano riparato. Lì accanto passi da questo all'originale senza stacchi, così senti se si è portata via un po' di musica."
           },
           {
             "lead": "Taglia il silenzio.",
@@ -1093,7 +1093,7 @@
           },
           {
             "lead": "Applicalo.",
-            "text": "Il pulsante di rigenerazione dell'editor lo applica a un brano o a tutta la selezione. Se preferisci non pensarci, un'impostazione lo applica da sola alla conversione."
+            "text": "In «Nome in uscita», «Ripristina» lo applica al brano. Con più brani selezionati, un pulsante lo applica a tutti. Se preferisci non pensarci, un'impostazione lo applica da sola alla conversione."
           }
         ],
         "points": [
@@ -3540,7 +3540,7 @@
           },
           {
             "title": "Scegli le loro playlist",
-            "text": "Nell'editor, il campo «Playlist di Engine DJ» dice in quali playlist entra ogni brano, anche se Engine non ce l'ha ancora."
+            "text": "Nell'editor, la riga «Engine DJ» del gruppo «Playlist» dice in quali playlist entra ogni brano, anche se Engine non ce l'ha ancora."
           },
           {
             "title": "Premi «Converti»",

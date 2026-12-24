@@ -4828,6 +4828,17 @@ describe('CuesSection while the track loads', () => {
     expect(within(skeleton).getByTestId('cues-skeleton-detail')).toBeInTheDocument()
   })
 
+  // The flow, Auto mark and Cuadrar take a line or two of the folded header: held only by a
+  // short block, they pushed the wave and every section under it down as the track was read.
+  it('holds the line of the folded header its controls will take, word for word', async () => {
+    setup(null, READ, reading)
+    await screen.findByTestId('cues-skeleton')
+    const line = within(screen.getByTestId('cues-header-room')).getByTestId('cues-skeleton-line')
+    expect(line).toHaveTextContent('Auto mark')
+    expect(line).toHaveTextContent('Align')
+    expect(line).toHaveAttribute('aria-hidden', 'true')
+  })
+
   it('gives way to the real editor the moment the track arrives', async () => {
     let arrive: (read: TrackCues) => void = () => {}
     blowUp()

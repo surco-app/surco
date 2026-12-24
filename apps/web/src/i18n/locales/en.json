@@ -210,8 +210,8 @@
             "d": "Its cut is the format, not a flaw: it is graded on its own scale and comes out clean when it is."
           },
           {
-            "t": "Colour-coded read",
-            "s": "Loudness, peaks, dynamics, balance and noise floor, colour-coded.",
+            "t": "Flagged in colour",
+            "s": "Loudness, peaks, dynamics, balance and noise floor, with colour where you need to look.",
             "d": "LUFS, true peak, dynamics, L/R balance and noise floor."
           },
           {
@@ -278,8 +278,8 @@
           },
           {
             "t": "Sound alike",
-            "s": "Find the tracks in your collection that sound like the one you have open.",
-            "d": "Turn it on in Settings with “Find tracks that sound alike”. Surco downloads YAMNet, a sound model from Google of about 31 MB, and listens to your music in the background. The sheet's Matching section shows the closest tracks, with their key and BPM marked when they mix. A sung track brings up instrumentals first, and an instrumental brings up sung ones. Right-click and “Find similar” sorts the list by sound. It only looks through your own tracks, not a catalogue, and everything stays on your computer."
+            "s": "Find the tracks in your collection that sound like the one you pick.",
+            "d": "Turn it on in Settings with “Find tracks that sound alike”. Surco downloads YAMNet, a sound model from Google of about 31 MB, and listens to your music in the background. Right-click a track from your DJ program or Apple Music and “Find similar” fills the list with the closest ones, marking the key of those that mix. A sung track brings up instrumentals first, and an instrumental brings up sung ones. It only looks through your own tracks, not a catalogue, and everything stays on your computer."
           },
           {
             "t": "rekordbox cues",
@@ -661,7 +661,7 @@
       },
       {
         "q": "Does it keep cue points?",
-        "a": "Traktor's do. They survive between MP3, AIFF, FLAC and WAV in any combination, because Surco reads the tree Traktor stores inside the file and writes it back in the target format. Only ALAC loses them, because it has nowhere to keep it. rekordbox, Engine DJ and VirtualDJ cues live in their library and stay with the track if you update that library when you convert. If you trim silence, the cues shift by what you cut, the beatgrid included (it's re-anchored by phase so it doesn't drift), and anything that can't be re-anchored reliably is dropped rather than left pointing at the wrong beat. Surco warns you before you convert."
+        "a": "Traktor's do. They survive between MP3, AIFF, FLAC and WAV in any combination, because Surco reads the tree Traktor stores inside the file and writes it back in the target format. Only ALAC loses them, because it has nowhere to keep it. rekordbox, Engine DJ and VirtualDJ cues live in their library and stay with the track if you update that library when you convert. If you trim silence, the cues shift by what you cut, the beatgrid included (it's re-anchored by phase so it doesn't drift), and anything that can't be re-anchored reliably is dropped rather than left pointing at the wrong beat. The help in “Silence trim” tells you the cues move with the cut."
       },
       {
         "q": "Can I trim the silence off my rips?",
@@ -857,7 +857,7 @@
         ],
         "points": [
           "Copy and paste metadata between tracks from the context menu. ⌘Z undoes up to twenty steps.",
-          "Required fields turn red when they're empty.",
+          "Required fields show an amber dot when they're empty.",
           "The editor sections fold, reorder and hide in Settings → Sections."
         ],
         "shot": "editor-en.webp",
@@ -1001,7 +1001,7 @@
           },
           {
             "lead": "Hear the result.",
-            "text": "“Hear the result” switches with no gap between the repaired track and the original, so you can hear whether it took some music with it."
+            "text": "With a repair picked, the play button renders the repaired track. Next to it you switch between that and the original with no gap, so you can hear whether it took some music with it."
           },
           {
             "lead": "Trim the silence.",
@@ -1093,7 +1093,7 @@
           },
           {
             "lead": "Apply it.",
-            "text": "The editor's regenerate button applies it to one track or the whole selection. If you'd rather not think about it, a setting applies it on conversion."
+            "text": "Under “Output name”, “Reset” applies it to the track. With several selected, one button applies it to all of them. If you'd rather not think about it, a setting applies it on conversion."
           }
         ],
         "points": [
@@ -3540,7 +3540,7 @@
           },
           {
             "title": "Pick its playlists",
-            "text": "In the editor, the “Engine DJ playlists” field says which playlists each track goes into, even if Engine doesn't have it yet."
+            "text": "In the editor, the “Engine DJ” row of the “Playlists” group says which playlists each track goes into, even if Engine doesn't have it yet."
           },
           {
             "title": "Click “Convert”",

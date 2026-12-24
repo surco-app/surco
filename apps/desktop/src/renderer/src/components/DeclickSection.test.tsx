@@ -185,6 +185,9 @@ describe('DeclickSection', () => {
     rerender(section({ value: { mode: 'off', noise: 'off' }, open: false }))
     expect(screen.getByTestId('declick-row-sentence')).toHaveTextContent(/^Off$/)
     expect(screen.getByTestId('declick-estimate-pill')).toHaveTextContent('~23 clicks')
+    expect(
+      screen.getByRole('button', { name: i18n.t('declick.title') }),
+    ).toHaveAccessibleDescription(/~23 clicks/)
   })
 
   // Open, the finding right under the header gives the same count.

@@ -210,8 +210,8 @@
             "d": "Sein Cutoff ist das Format, kein Fehler. Es wird auf seiner eigenen Skala bewertet und kommt sauber heraus, wenn es sauber ist."
           },
           {
-            "t": "Farbcodierte Werte",
-            "s": "Lautheit, Peaks, Dynamik, Balance und Grundrauschen, farbcodiert.",
+            "t": "Hinweise in Farbe",
+            "s": "Lautheit, Peaks, Dynamik, Balance und Grundrauschen, mit Farbe, wo du hinschauen solltest.",
             "d": "LUFS, True Peak, Dynamik, L/R-Balance und Grundrauschen."
           },
           {
@@ -278,8 +278,8 @@
           },
           {
             "t": "Klingt ähnlich",
-            "s": "Findet die Tracks deiner Sammlung, die wie der geöffnete klingen.",
-            "d": "Du schaltest es in den Einstellungen mit „Tracks finden, die ähnlich klingen“ ein. Surco lädt YAMNet, ein Klangmodell von Google mit etwa 31 MB, und hört deine Musik im Hintergrund an. Im Bereich Matching der Karte stehen die ähnlichsten Tracks, Tonart und BPM markiert, wenn sie sich mixen lassen. Ein gesungener Track bringt zuerst Instrumentals, ein Instrumental zuerst gesungene Tracks. Per Rechtsklick sortiert „Ähnliche suchen“ die Liste nach Klang. Es sucht nur unter deinen Tracks, nicht in einem Katalog, und alles bleibt auf deinem Computer."
+            "s": "Findet die Tracks deiner Sammlung, die wie der gewählte klingen.",
+            "d": "Du schaltest es in den Einstellungen mit „Tracks finden, die ähnlich klingen“ ein. Surco lädt YAMNet, ein Klangmodell von Google mit etwa 31 MB, und hört deine Musik im Hintergrund an. Per Rechtsklick auf einen Track aus deinem DJ-Programm oder Apple Music füllt „Ähnliche suchen“ die Liste mit den ähnlichsten und markiert die Tonart derer, die sich mixen lassen. Ein gesungener Track bringt zuerst Instrumentals, ein Instrumental zuerst gesungene Tracks. Es sucht nur unter deinen Tracks, nicht in einem Katalog, und alles bleibt auf deinem Computer."
           },
           {
             "t": "rekordbox-Cues",
@@ -661,7 +661,7 @@
       },
       {
         "q": "Bleiben die Cue-Points erhalten?",
-        "a": "Die von Traktor schon. Sie bleiben zwischen MP3, AIFF, FLAC und WAV in jeder Kombination erhalten, weil Surco den Baum liest, den Traktor in der Datei ablegt, und ihn im Zielformat zurückschreibt. Nur bei ALAC gehen sie verloren, weil es keinen Platz dafür hat. Die von rekordbox, Engine DJ und VirtualDJ liegen in deren Bibliothek und bleiben beim Track, wenn du diese Bibliothek beim Konvertieren aktualisierst. Kürzt du Stille, wandern die Cues mit, das Beatgrid eingeschlossen (es wird über die Phase neu verankert, damit das Raster nicht verrutscht), und was sich nicht verlässlich neu verankern lässt, wird verworfen, statt auf den falschen Beat zu zeigen. Surco warnt dich, bevor du konvertierst."
+        "a": "Die von Traktor schon. Sie bleiben zwischen MP3, AIFF, FLAC und WAV in jeder Kombination erhalten, weil Surco den Baum liest, den Traktor in der Datei ablegt, und ihn im Zielformat zurückschreibt. Nur bei ALAC gehen sie verloren, weil es keinen Platz dafür hat. Die von rekordbox, Engine DJ und VirtualDJ liegen in deren Bibliothek und bleiben beim Track, wenn du diese Bibliothek beim Konvertieren aktualisierst. Kürzt du Stille, wandern die Cues mit, das Beatgrid eingeschlossen (es wird über die Phase neu verankert, damit das Raster nicht verrutscht), und was sich nicht verlässlich neu verankern lässt, wird verworfen, statt auf den falschen Beat zu zeigen. Die Hilfe bei „Stille kürzen“ sagt dir, dass die Cues mit dem Schnitt wandern."
       },
       {
         "q": "Kann ich die Stille aus meinen Rips kürzen?",
@@ -857,7 +857,7 @@
         ],
         "points": [
           "Kopiere Metadaten über das Kontextmenü von einem Track zum anderen. ⌘Z macht bis zu zwanzig Schritte rückgängig.",
-          "Pflichtfelder werden rot, wenn sie leer sind.",
+          "Pflichtfelder zeigen einen gelben Punkt, wenn sie leer sind.",
           "Die Editor-Abschnitte klappst du ein, ordnest sie um oder blendest sie aus unter Einstellungen → Abschnitte."
         ],
         "shot": "editor-de.webp",
@@ -1001,7 +1001,7 @@
           },
           {
             "lead": "Hör dir das Ergebnis an.",
-            "text": "„Ergebnis anhören“ wechselt ohne Lücke zwischen reparierter und originaler Fassung, damit du hörst, ob Musik mit verschwunden ist."
+            "text": "Hast du eine Reparatur gewählt, rendert der Abspielknopf die reparierte Fassung. Daneben wechselst du ohne Lücke zwischen ihr und dem Original, damit du hörst, ob Musik mit verschwunden ist."
           },
           {
             "lead": "Kürze die Stille.",
@@ -1095,7 +1095,7 @@
           },
           {
             "lead": "Wende sie an.",
-            "text": "Der Button zum Neu-Erzeugen im Editor wendet sie auf einen Track oder die ganze Auswahl an. Willst du nicht daran denken, wendet eine Einstellung sie beim Konvertieren an."
+            "text": "Unter „Ausgabename“ wendet „Zurücksetzen“ sie auf den Track an. Sind mehrere ausgewählt, wendet ein Button sie auf alle an. Willst du nicht daran denken, wendet eine Einstellung sie beim Konvertieren an."
           }
         ],
         "points": [
@@ -3542,7 +3542,7 @@
           },
           {
             "title": "Wähle ihre Playlists",
-            "text": "Im Editor legt das Feld „Playlists in Engine DJ“ fest, in welche Playlists jeder Track kommt, auch wenn Engine ihn noch nicht hat."
+            "text": "Im Editor legt die Zeile „Engine DJ“ in der Gruppe „Playlists“ fest, in welche Playlists jeder Track kommt, auch wenn Engine ihn noch nicht hat."
           },
           {
             "title": "Klicke auf „Konvertieren“",

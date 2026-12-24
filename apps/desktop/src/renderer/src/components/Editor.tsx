@@ -191,7 +191,7 @@ import { declickFor, jobAudio, normalizeFor } from '../lib/reapply'
 import type { PlaylistsEdit } from '../lib/rekordboxPlaylists'
 import { bestMatch, buildReleaseMeta, type ReleaseMetaPatch, titleWithMix } from '../lib/release'
 import { LIBRARY_NAME } from '../lib/reviewLibraries'
-import { keepRoomForStrips, returnFocusToStrip } from '../lib/sectionStrip'
+import { headerInView, keepRoomForStrips, returnFocusToStrip } from '../lib/sectionStrip'
 import { selectionStatus } from '../lib/selectionStatus'
 import { useAppSettings } from '../lib/settingsContext'
 import { matchStatKey } from '../lib/stats'
@@ -815,11 +815,9 @@ export const Editor = memo(function Editor({
     const button = document.querySelector<HTMLElement>(`[data-maximize-for="${back}"]`)
     if (button) returnFocusToStrip(button)
     // The section may be gone with its button (Cues on a track that lost its rekordbox cues):
-    // the editor's first section header then takes the focus, without moving what the DJ reads.
-    else
-      document
-        .querySelector<HTMLElement>('[data-shortcut-scope="editor"] [data-section-header]')
-        ?.focus({ preventScroll: true })
+    // the header in view then takes the focus. One out of sight would take the next Space too,
+    // and fold a section the DJ cannot see.
+    else headerInView()?.focus({ preventScroll: true })
   }, [maximized, maximizeMotion.leaving, maximizeMotion.overlayRef])
   // The column goes inert only while the overlay is really drawn: a maximized section the
   // current track cannot show (Cues on a track with no rekordbox cues) draws none, and an

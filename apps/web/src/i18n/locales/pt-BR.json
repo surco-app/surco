@@ -210,8 +210,8 @@
             "d": "O corte dele é o formato, não uma falha: é avaliado na sua própria escala e sai limpo quando está."
           },
           {
-            "t": "Leitura por cores",
-            "s": "Loudness, picos, dinâmica, balanço e piso de ruído, em cores.",
+            "t": "Avisos em cores",
+            "s": "Loudness, picos, dinâmica, balanço e piso de ruído, com cor onde é preciso olhar.",
             "d": "LUFS, true peak, dinâmica, balanço L/R e piso de ruído."
           },
           {
@@ -278,8 +278,8 @@
           },
           {
             "t": "Soam parecido",
-            "s": "Encontra na sua coleção as faixas que soam como a que você tem aberta.",
-            "d": "Você ativa em Ajustes com “Buscar faixas que soam parecido”. O Surco baixa o YAMNet, um modelo de som do Google com uns 31 MB, e escuta sua música em segundo plano. A seção Matching da ficha mostra as faixas mais parecidas, com tom e BPM marcados quando mixam. Uma faixa cantada traz primeiro instrumentais, e uma instrumental traz faixas cantadas. Com o clique direito, “Buscar parecidas” ordena a lista pelo som. Ele só busca entre as suas faixas, não num catálogo, e tudo fica no seu computador."
+            "s": "Encontra na sua coleção as faixas que soam como a que você escolher.",
+            "d": "Você ativa em Ajustes com “Buscar faixas que soam parecido”. O Surco baixa o YAMNet, um modelo de som do Google com uns 31 MB, e escuta sua música em segundo plano. Com o clique direito numa faixa do seu programa de DJ ou do Apple Music, “Buscar parecidas” enche a lista com as mais parecidas e marca o tom das que mixam. Uma faixa cantada traz primeiro instrumentais, e uma instrumental traz faixas cantadas. Ele só busca entre as suas faixas, não num catálogo, e tudo fica no seu computador."
           },
           {
             "t": "Cues do rekordbox",
@@ -661,7 +661,7 @@
       },
       {
         "q": "Ele mantém os cue points?",
-        "a": "Os do Traktor, sim. Eles sobrevivem entre MP3, AIFF, FLAC e WAV em qualquer combinação, porque o Surco lê a árvore que o Traktor guarda dentro do arquivo e a regrava no formato de destino. Só o ALAC os perde, porque não tem onde guardá-los. Os do rekordbox, do Engine DJ e do VirtualDJ vivem na biblioteca de cada um e continuam com a faixa se você atualiza essa biblioteca ao converter. Se você corta silêncio, os cues se movem junto, beatgrid incluído (ele é reancorado pela fase para a grade não escorregar), e o que não puder ser reposicionado com segurança é descartado em vez de ficar no lugar errado. O Surco avisa antes de você converter."
+        "a": "Os do Traktor, sim. Eles sobrevivem entre MP3, AIFF, FLAC e WAV em qualquer combinação, porque o Surco lê a árvore que o Traktor guarda dentro do arquivo e a regrava no formato de destino. Só o ALAC os perde, porque não tem onde guardá-los. Os do rekordbox, do Engine DJ e do VirtualDJ vivem na biblioteca de cada um e continuam com a faixa se você atualiza essa biblioteca ao converter. Se você corta silêncio, os cues se movem junto, beatgrid incluído (ele é reancorado pela fase para a grade não escorregar), e o que não puder ser reposicionado com segurança é descartado em vez de ficar no lugar errado. A ajuda de “Corte de silêncio” explica que os cues se movem com o corte."
       },
       {
         "q": "Dá para cortar o silêncio dos meus rips?",
@@ -857,7 +857,7 @@
         ],
         "points": [
           "Copie e cole metadados entre faixas pelo menu de contexto. ⌘Z desfaz até vinte passos.",
-          "Os campos obrigatórios ficam vermelhos quando estão vazios.",
+          "Os campos obrigatórios mostram um ponto âmbar quando estão vazios.",
           "As seções do editor se recolhem, se reordenam e se ocultam em Ajustes → Seções."
         ],
         "shot": "editor-pt-BR.webp",
@@ -1001,7 +1001,7 @@
           },
           {
             "lead": "Ouça o resultado.",
-            "text": "“Ouvir o resultado” alterna sem cortes entre a faixa reparada e a original, para você ouvir se a reparação levou um pouco de música junto."
+            "text": "Com a reparação escolhida, o botão de reproduzir prepara a faixa reparada. Ao lado você alterna entre ela e a original sem cortes, para ouvir se a reparação levou um pouco de música junto."
           },
           {
             "lead": "Corte o silêncio.",
@@ -1093,7 +1093,7 @@
           },
           {
             "lead": "Aplique.",
-            "text": "O botão de regenerar do editor aplica o modelo a uma faixa ou à seleção toda. Se preferir não pensar nisso, um ajuste aplica sozinho ao converter."
+            "text": "Em “Nome de saída”, “Redefinir” aplica o modelo à faixa. Com várias selecionadas, um botão aplica a todas. Se preferir não pensar nisso, um ajuste aplica sozinho ao converter."
           }
         ],
         "points": [
@@ -3540,7 +3540,7 @@
           },
           {
             "title": "Escolha as playlists",
-            "text": "No editor, o campo “Playlists Engine DJ” diz em quais playlists cada faixa entra, inclusive se o Engine ainda não a tem."
+            "text": "No editor, a linha “Engine DJ” do grupo “Playlists” diz em quais playlists cada faixa entra, inclusive se o Engine ainda não a tem."
           },
           {
             "title": "Clique em “Converter”",

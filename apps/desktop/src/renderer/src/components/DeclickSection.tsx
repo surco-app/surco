@@ -422,14 +422,15 @@ export function DeclickSection({
         summary={mixed ? tr('declick.row.mixed') : rowSentence}
         summaryTestId="declick-row-sentence"
         summaryMuted={mixed || !repairs}
-        right={
-          // Open, the finding right under the header says it.
+        // Open, the finding right under the header says it.
+        state={
           estimate && !open ? (
             <SectionPill tone="neutral" testid="declick-estimate-pill" numeric>
               {estimate}
             </SectionPill>
-          ) : undefined
+          ) : null
         }
+        stateLabel={estimate}
       />
       <SectionBody open={open}>
         <div className="mt-4">

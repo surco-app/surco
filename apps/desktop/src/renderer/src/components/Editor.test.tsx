@@ -673,13 +673,17 @@ describe('Editor cues section', () => {
     const column = screen.getByTestId('editor-scroll').closest('[data-shortcut-scope="editor"]')
     expect(column).not.toHaveAttribute('inert')
     scrollTo(500)
-    // The first header is up above what the DJ reads: taking the focus must not bring it down.
+    // Properties is being read, its strip stuck, with Metadata up out of sight: a header the DJ
+    // cannot see would take the next Space and fold its section instead of playing.
     vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
       this: Element,
     ) {
-      return (this as HTMLElement).dataset.testid === 'editor-scroll'
-        ? new DOMRect(0, 100, 400, 600)
-        : new DOMRect(0, -400, 400, 40)
+      if ((this as HTMLElement).dataset.testid === 'editor-scroll')
+        return new DOMRect(0, 100, 400, 600)
+      if (this.querySelector('[data-section-header="form"]')) return new DOMRect(0, -400, 400, 40)
+      if (this.querySelector('[data-section-header="properties"]'))
+        return new DOMRect(0, 100, 400, 40)
+      return new DOMRect(0, 500, 400, 40)
     })
     onTestFinished(() => {
       vi.restoreAllMocks()
@@ -687,7 +691,9 @@ describe('Editor cues section', () => {
     expect(() => fireEvent.keyDown(window, { key: 'Escape' })).not.toThrow()
     expect(screen.getByTestId('editor-scroll').scrollTop).toBe(500)
     expect(document.querySelector('[data-maximize-for="cues"]')).toBeNull()
-    expect(document.activeElement).toBe(document.querySelector('[data-section-header="form"]'))
+    expect(document.activeElement).toBe(
+      document.querySelector('[data-section-header="properties"]'),
+    )
   })
 
   it('comes back from a section to where it was maximized, not to where the lost cue editor was', async () => {
