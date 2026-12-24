@@ -17,10 +17,36 @@ import { TagListBulkField } from './TagListBulkField'
 export type { FieldSpec }
 export { buildFieldSpecs }
 
-// One field: the compilation checkbox writes the exact '1' the TCMP/COMPILATION tag needs
-// (a yes/no fact, not free text; in a mixed selection the box shows indeterminate and
-// ticking stamps '1' on every track); every other field is a text Field. Pulled out so both the
-// group render and any future caller draw a field the same way.
+// The box writes the exact '1' the TCMP/COMPILATION tag needs (a yes/no fact, not free text; in a
+// mixed selection it shows indeterminate and ticking stamps '1' on every track). The row crosses
+// the form, so only the box and its name take the click.
+function CompilationRow({ f }: { f: FieldSpec }): React.JSX.Element {
+  const id = useId()
+  return (
+    <div className={`flex items-center gap-2 ${FIELD_ROW_CLASS}`}>
+      <span className={`${FIELD_LABEL_CLASS} min-h-[34px] compact:min-h-[26px]`}>
+        <label htmlFor={id}>{f.label}</label>
+      </span>
+      <span className="ml-[9px] flex shrink-0 beside:self-center">
+        <input
+          id={id}
+          type="checkbox"
+          data-testid="field-compilation"
+          // indeterminate exists only as a DOM property, so it is set through the ref.
+          ref={(el) => {
+            if (el) el.indeterminate = !!f.mixed
+          }}
+          checked={f.value === '1'}
+          onChange={(e) => f.onChange(e.target.checked ? '1' : '')}
+          className="h-4 w-4 accent-[var(--color-accent)]"
+        />
+      </span>
+    </div>
+  )
+}
+
+// One field, whatever draws it. Pulled out so both the group render and any future caller draw a
+// field the same way.
 function renderField(
   f: FieldSpec,
   row: { inline?: boolean; trailing?: React.ReactNode; heading?: 'title' | 'artist' } = {},
@@ -61,22 +87,7 @@ function renderField(
     )
   }
   if (f.key === 'compilation') {
-    return (
-      <label className={`flex items-center gap-2 ${FIELD_ROW_CLASS}`}>
-        <span className={`${FIELD_LABEL_CLASS} min-h-[34px] compact:min-h-[26px]`}>{f.label}</span>
-        <input
-          type="checkbox"
-          data-testid="field-compilation"
-          // indeterminate exists only as a DOM property, so it is set through the ref.
-          ref={(el) => {
-            if (el) el.indeterminate = !!f.mixed
-          }}
-          checked={f.value === '1'}
-          onChange={(e) => f.onChange(e.target.checked ? '1' : '')}
-          className="ml-[9px] h-4 w-4 shrink-0 accent-[var(--color-accent)] beside:self-center"
-        />
-      </label>
-    )
+    return <CompilationRow f={f} />
   }
   return (
     <Field

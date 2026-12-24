@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest'
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import type React from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { GROUPING_TAGS } from '../lib/bulkEdit'
@@ -186,6 +186,19 @@ describe('MetadataForm', () => {
     renderForm([spec('compilation')])
     expect(screen.getByTestId('field-compilation')).not.toBePartiallyChecked()
     expect(screen.getByTestId('field-compilation')).not.toBeChecked()
+  })
+
+  // The row crosses the whole form, so a stray click far from the box marked the track.
+  it('ticks the compilation only from its box and its name', () => {
+    const onChange = vi.fn()
+    renderForm([{ ...spec('compilation'), onChange }])
+    const box = screen.getByRole('checkbox', { name: 'compilation' })
+    fireEvent.click(screen.getByText('compilation').parentElement as HTMLElement)
+    fireEvent.click(box.parentElement as HTMLElement)
+    expect(onChange).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByText('compilation'))
+    fireEvent.click(box)
+    expect(onChange).toHaveBeenCalledTimes(2)
   })
 
   // Pairing any two short fields that happened to follow each other put "Disc no." beside
