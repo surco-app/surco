@@ -10092,6 +10092,70 @@ describe('App source playlists', () => {
     expect(edit).not.toHaveBeenCalled()
   })
 
+  describe('the smart list dialog and Escape', () => {
+    const openRules = async (smartLists: Partial<Api['smartLists']>) => {
+      await openFactory({
+        getSettings: vi.fn().mockResolvedValue(settings({ syncRekordbox: true })),
+        smartLists: { ...stubApi().smartLists, ...smartLists },
+      })
+      fireEvent.click(await screen.findByTestId('source-tree-new-smart'))
+      await screen.findByTestId('smart-modal')
+      fireEvent.change(screen.getByTestId('smart-name'), { target: { value: 'Peak' } })
+      fireEvent.change(screen.getByTestId('smart-rule-0-value'), { target: { value: 'Trance' } })
+    }
+
+    // Every other dialog of the app leaves with Escape; this one stayed, and Cancel was the
+    // only way out.
+    it('closes with Escape like Cancel', async () => {
+      await openRules({})
+      fireEvent.keyDown(window, { key: 'Escape' })
+      await waitFor(() => expect(screen.queryByTestId('smart-modal')).not.toBeInTheDocument())
+    })
+
+    it('closes with Escape during the name check and saves nothing when it answers', async () => {
+      let answer = (_: boolean) => {}
+      const save = vi.fn<Api['smartLists']['save']>()
+      await openRules({
+        nameTaken: () => new Promise<boolean>((resolve) => (answer = resolve)),
+        save,
+      })
+      fireEvent.click(screen.getByTestId('smart-save'))
+      fireEvent.keyDown(window, { key: 'Escape' })
+      await act(async () => answer(false))
+      await waitFor(() => expect(screen.queryByTestId('smart-modal')).not.toBeInTheDocument())
+      expect(save).not.toHaveBeenCalled()
+    })
+
+    // The save is on its way to main: closed then, the list would be saved all the same.
+    it('stays open on Escape while the save is on its way, and closes once it is done', async () => {
+      let done = () => {}
+      const save = vi.fn<Api['smartLists']['save']>(
+        () => new Promise((resolve) => (done = () => resolve({} as never))),
+      )
+      await openRules({ nameTaken: async () => false, save })
+      fireEvent.click(screen.getByTestId('smart-save'))
+      await waitFor(() => expect(save).toHaveBeenCalledTimes(1))
+      fireEvent.keyDown(window, { key: 'Escape' })
+      await act(async () => {})
+      expect(screen.getByTestId('smart-modal')).toBeInTheDocument()
+      expect(screen.getByTestId('smart-modal').closest('[inert]')).toBeNull()
+      await act(async () => done())
+      await waitFor(() => expect(screen.queryByTestId('smart-modal')).not.toBeInTheDocument())
+    })
+
+    it('closes the open field menu first, and the dialog with the next Escape', async () => {
+      await openRules({})
+      fireEvent.click(screen.getByTestId('smart-rule-0-field'))
+      const list = await screen.findByTestId('smart-rule-0-field-listbox')
+      fireEvent.keyDown(list, { key: 'Escape' })
+      expect(screen.queryByTestId('smart-rule-0-field-listbox')).not.toBeInTheDocument()
+      expect(screen.getByTestId('smart-modal')).toBeInTheDocument()
+      expect(screen.getByTestId('smart-modal').closest('[inert]')).toBeNull()
+      fireEvent.keyDown(window, { key: 'Escape' })
+      await waitFor(() => expect(screen.queryByTestId('smart-modal')).not.toBeInTheDocument())
+    })
+  })
+
   it('says the change waits and re-reads the playlist when rekordbox stays open', async () => {
     const load = vi.fn<ProgramReads['playlist']>().mockResolvedValue(FACTORY_ENTRIES)
     const edit = vi

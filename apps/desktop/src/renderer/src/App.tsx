@@ -7398,6 +7398,10 @@ export default function App(): React.JSX.Element {
       setPasteTracklist(null)
       return
     }
+    if (smartTree.modal) {
+      if (!smartTree.saving) smartTree.modal.onClose()
+      return
+    }
     if (sessionWizard) {
       if (!sessionRun.busy) setSessionWizard(null)
       return

@@ -156,6 +156,32 @@ describe('useSmartTree', () => {
     )
   })
 
+  // Escape reaches the dialog through App, which asks here whether it may close it.
+  it('says the save is on its way from when it is sent until main answers', async () => {
+    const { api, hook } = setUp()
+    let done = () => {}
+    api.smartLists.save = vi.fn(
+      () => new Promise<SmartList>((resolve) => (done = () => resolve(BASES))),
+    )
+    await waitFor(() => expect(hook.result.current.smart?.idsHere.has('p9')).toBe(true))
+    act(() => hook.result.current.smart?.onEdit('p9'))
+    expect(hook.result.current.saving).toBe(false)
+    act(() => void hook.result.current.modal?.onSave({ name: 'Bases', ...RULES }))
+    expect(hook.result.current.saving).toBe(true)
+    await act(async () => done())
+    expect(hook.result.current.saving).toBe(false)
+  })
+
+  it('saves nothing for a dialog closed before its save was sent', async () => {
+    const { api, hook } = setUp()
+    await waitFor(() => expect(hook.result.current.smart?.idsHere.has('p9')).toBe(true))
+    act(() => hook.result.current.smart?.onEdit('p9'))
+    const modal = hook.result.current.modal
+    act(() => modal?.onClose())
+    await act(async () => void (await modal?.onSave({ name: 'Bases', ...RULES })))
+    expect(api.smartLists.save).not.toHaveBeenCalled()
+  })
+
   it('creates a list in the folder it was asked from', () => {
     const { api, hook } = setUp()
     act(() => hook.result.current.smart?.onCreate('f2'))
