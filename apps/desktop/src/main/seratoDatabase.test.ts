@@ -113,7 +113,7 @@ describe('parseSeratoDatabase', () => {
   })
 
   it('claims no play count for a track never played or one whose utpc cannot be read', () => {
-    for (const read of [plays([0, 0, 0, 0]), plays([0, 7])]) {
+    for (const read of [plays([0, 0, 0, 0]), plays([0, 7]), plays([0, 0, 0, 7, 0])]) {
       expect(read.path).toBe('a.mp3')
       expect(read).not.toHaveProperty('playCount')
     }
