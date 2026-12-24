@@ -788,19 +788,24 @@ export function DeclickSection({
               </div>
             </div>
           )}
-          <div
-            className={`grid grid-cols-[max-content_minmax(0,1fr)] items-center gap-x-4 gap-y-1.5 ${isMulti ? '' : 'mt-3'}`}
-          >
-            <DeclickControls
-              value={value.mode}
-              onChange={(mode) => onChange({ ...value, mode })}
-              inline
-            />
-            <NoiseControls
-              value={value.noise}
-              onChange={(noise) => onChange({ ...value, noise })}
-              inline
-            />
+          {/* Below 18rem the longest label («Hintergrundrauschen») leaves the options less than
+              two columns of their longest word, so it goes above them. */}
+          <div className={`@container ${isMulti ? '' : 'mt-3'}`}>
+            <div
+              data-testid="declick-ladders"
+              className="grid grid-cols-1 items-center gap-x-4 gap-y-1.5 @[18rem]:grid-cols-[max-content_minmax(0,1fr)]"
+            >
+              <DeclickControls
+                value={value.mode}
+                onChange={(mode) => onChange({ ...value, mode })}
+                inline
+              />
+              <NoiseControls
+                value={value.noise}
+                onChange={(noise) => onChange({ ...value, noise })}
+                inline
+              />
+            </div>
           </div>
           {!isMulti && unscanned && (
             <p data-testid="declick-unscanned" className="mt-2 text-xs text-fg-dim">

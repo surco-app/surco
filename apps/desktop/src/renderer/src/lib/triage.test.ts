@@ -6,6 +6,7 @@ import type { RowFit } from '../hooks/useFitScores'
 import type { TrackItem, TrackStatus } from '../types'
 import type { CopyVerdict } from './bestCopy'
 import * as normalizeText from './normalizeText'
+import { listVerdict, withSignal } from './quality'
 import {
   type AutoMarkKind,
   attentionOffered,
@@ -31,7 +32,6 @@ import {
   sourceFormat,
   suspectTracks,
   trackQuality,
-  tracksToAnalyze,
 } from './triage'
 
 // The list filter is per-axis now; this keeps the cases reading "filter the list by X" the
@@ -92,6 +92,56 @@ describe('trackQuality', () => {
     expect(needsAnalysis(withSpectrum())).toBe(true)
   })
 
+  // The fine bands start at 13 kHz, so a low-rate file measures none and its step is 0 with
+  // music in it. Four of them are the fewest that hold a step.
+  it('does not take a file too low in rate for the fine bands for a blank one', () => {
+    const low = (sampleRateHz: number) =>
+      withSpectrum({ cutoffHz: sampleRateHz / 2, sampleRateHz, hasKnee: false, fineStepDb: 0 })
+    for (const rate of [22050, 24000, 29000])
+      expect(needsAnalysis(low(rate)), `${rate}`).toBe(false)
+    for (const rate of [32000, 44100]) expect(needsAnalysis(low(rate)), `${rate}`).toBe(true)
+  })
+
+  // Its picture is the only thing that tells silence from music there, and the list holds none.
+  it('waits for the loudness on a low-rate file whose picture is empty, and only on one', () => {
+    const low = { cutoffHz: 11025, sampleRateHz: 22050, processed: false, hasKnee: false }
+    const verdict = (image: string) =>
+      ({ spectrum: listVerdict({ ...low, fineStepDb: 0, image }) }) as TrackItem
+    const silent = verdict('x'.repeat(411))
+    expect(trackQuality(silent)).toBe('unanalyzed')
+    expect(needsAnalysis(silent)).toBe(true)
+    const music = verdict('x'.repeat(200_000))
+    expect(trackQuality(music)).toBe('good')
+    expect(needsAnalysis(music)).toBe(false)
+  })
+
+  // A reopened session has the verdict without its picture, and the integrated number alone.
+  it('waits for the peak on a reopened low-rate file with nothing above the gate', () => {
+    const reopened = {
+      cutoffHz: 11025,
+      sampleRateHz: 22050,
+      processed: false,
+      hasKnee: false,
+      fineStepDb: 0,
+    }
+    const at = (lufs?: number) => ({ spectrum: withSignal(reopened, undefined, lufs) }) as TrackItem
+    expect(trackQuality(at(-70))).toBe('unanalyzed')
+    expect(trackQuality(at(-10))).toBe('good')
+    expect(trackQuality(at())).toBe('good')
+  })
+
+  // A loudness that cannot be read never will be this session, and "Analyze all" stayed lit for it.
+  it('counts a blank spectrum whose loudness gave no result as tried, with no verdict', () => {
+    const tried = withSpectrum({
+      cutoffHz: 22050,
+      hasKnee: false,
+      fineStepDb: 0,
+      signalUnread: true,
+    })
+    expect(needsAnalysis(tried)).toBe(false)
+    expect(trackQuality(tried)).toBe('unanalyzed')
+  })
+
   it('stays unanalyzed when the cutoff analysis was inconclusive', () => {
     // A null cutoff means the spectrogram rendered but the cutoff pass failed — there
     // is no verdict to show, and needsSpectrum won't re-queue it, so the badge stays blank.
@@ -149,29 +199,6 @@ describe('trackQuality', () => {
     const track = withSpectrum({ cutoffHz: 16000, sampleRateHz: 44100, hasKnee: true, codec })
     ;(track as { inputPath: string }).inputPath = '/x/song.m4a'
     expect(trackQuality(track)).toBe(verdict)
-  })
-})
-
-describe('tracksToAnalyze', () => {
-  const t = (id: string, over: Partial<TrackItem> = {}): TrackItem => ({ id, ...over }) as TrackItem
-
-  it('picks only tracks without a spectrum that are not already in flight', () => {
-    const tracks = [
-      t('done', {
-        spectrum: { cutoffHz: 20000, sampleRateHz: 44100, processed: false },
-      }),
-      t('flying'),
-      t('fresh'),
-    ]
-    const targets = tracksToAnalyze(tracks, new Set(['flying']))
-    expect(targets.map((x) => x.id)).toEqual(['fresh'])
-  })
-
-  it('returns nothing once every track is analyzed', () => {
-    const tracks = [
-      t('a', { spectrum: { cutoffHz: 20000, sampleRateHz: 44100, processed: false } }),
-    ]
-    expect(tracksToAnalyze(tracks, new Set())).toEqual([])
   })
 })
 

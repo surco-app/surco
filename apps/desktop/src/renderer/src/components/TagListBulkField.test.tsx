@@ -198,7 +198,7 @@ describe('TagListBulkField', () => {
     renderField()
     const root = screen.getByTestId('grouping-bulk')
     const label = within(root).getByText('Grouping')
-    expect(label.parentElement).toBe(root)
+    expect(label.parentElement).toBe(root.firstElementChild)
     expect(root).not.toHaveTextContent('editor.groupingAllTracks')
   })
 
@@ -295,6 +295,32 @@ describe('the text box above the chips', () => {
   function typed(box: HTMLElement, value: string) {
     fireEvent.change(box, { target: { value } })
   }
+
+  it('marks where to write while nothing is typed, as the other empty rows do', () => {
+    renderField()
+    const box = screen.getByTestId('field-grouping')
+    const mark = screen.getByTestId('field-blank-grouping')
+    expect(mark).toHaveAttribute('aria-hidden', 'true')
+    expect(mark.parentElement).toBe(box.parentElement)
+    fireEvent.change(box, { target: { value: 'B' } })
+    expect(screen.queryByTestId('field-blank-grouping')).toBeNull()
+  })
+
+  // Aiming at a chip of the tenth track and missing it took the focus and the scroll up.
+  it('writes in its box where its row is clicked, and not from the tracks under it', () => {
+    renderField()
+    fireEvent.click(screen.getByTestId('grouping-per-track-toggle'))
+    const box = screen.getByTestId('field-grouping')
+    for (const at of [
+      screen.getByTestId('grouping-track-a2'),
+      screen.getByTestId('grouping-per-track-toggle').parentElement as HTMLElement,
+    ]) {
+      expect(fireEvent.mouseDown(at, { button: 0 })).toBe(true)
+      expect(box).not.toHaveFocus()
+    }
+    fireEvent.mouseDown(screen.getByText('Grouping'), { button: 0 })
+    expect(box).toHaveFocus()
+  })
 
   it('adds what is typed to every track on Enter and empties the box', () => {
     const { onChangeTracks } = renderField()

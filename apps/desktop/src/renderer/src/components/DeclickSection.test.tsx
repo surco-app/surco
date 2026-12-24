@@ -1515,6 +1515,16 @@ describe('DeclickSection listening row', () => {
     expect(pause).toHaveBeenCalled()
   })
 
+  // Beside «Hintergrundrauschen» the options were left 76 px at the narrowest editor and
+  // «Standard» left its column, in small type on one row only. Above them it leaves both rows
+  // the section's whole width.
+  it('puts each label above its options until both fit side by side', () => {
+    render(section())
+    const ladders = screen.getByTestId('declick-ladders')
+    expect(ladders.parentElement).toHaveClass('@container')
+    expect(ladders).toHaveClass('grid-cols-1', '@[18rem]:grid-cols-[max-content_minmax(0,1fr)]')
+  })
+
   it('has no wave, finding or listening row for a selection', () => {
     render(section({ selectedCount: 3 }))
     for (const id of ['declick-finding', 'declick-listen', 'declick-marks'])

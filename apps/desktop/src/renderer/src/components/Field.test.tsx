@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest'
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { useState } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import '../i18n'
@@ -525,9 +525,9 @@ describe('Field restore arrow', () => {
     vi.useRealTimers()
   })
 
-  // A short box is sized for a year or a BPM: the arrow inside it would leave room for two
-  // digits, and growing the box when the arrow comes would move the controls around it.
-  it('puts the arrow of a short box beside its label, leaving the box to the value', () => {
+  // The box of a year or a BPM keeps room for its arrow from the start, so nothing around it
+  // moves when the arrow comes and no field after it on the row is covered.
+  it('keeps the arrow of a short box inside it', () => {
     const onRestore = vi.fn()
     render(
       <Field
@@ -540,7 +540,7 @@ describe('Field restore arrow', () => {
       />,
     )
     const arrow = screen.getByTestId('field-restore-year')
-    expect(screen.getByTestId('field-column-year')).not.toContainElement(arrow)
+    expect(screen.getByTestId('field-column-year')).toContainElement(arrow)
     expect(screen.getByTestId('field-year')).toHaveAccessibleName('Year')
     fireEvent.click(arrow)
     expect(onRestore).toHaveBeenCalledTimes(1)
@@ -1683,5 +1683,321 @@ describe('Field spellcheck', () => {
   it('leaves it to the browser for a title', () => {
     render(<Field name="title" label="Title" value="Hello" onChange={vi.fn()} />)
     expect(screen.getByTestId('field-title')).not.toHaveAttribute('spellcheck')
+  })
+})
+
+// The row has no box until the pointer or the caret is in it, so its whole width answers.
+describe('Field row', () => {
+  const press = (el: Element): boolean => fireEvent.mouseDown(el, { button: 0 })
+  const row = (name: string): HTMLElement =>
+    screen.getByTestId(`field-${name}`).closest('[data-field-row]') as HTMLElement
+
+  it('writes in its box wherever the row is clicked, with the caret at the end', () => {
+    render(<Field name="album" label="Album" value="Pray" onChange={vi.fn()} />)
+    const box = screen.getByTestId('field-album') as HTMLInputElement
+    expect(press(row('album'))).toBe(false)
+    expect(box).toHaveFocus()
+    expect(box.selectionStart).toBe(4)
+  })
+
+  it('leaves its buttons, its chips and the menu it opens elsewhere alone', () => {
+    render(
+      <Field
+        name="album"
+        label="Album"
+        value="Pray"
+        onChange={vi.fn()}
+        suggestions={['Pray']}
+        insertSources={[{ key: 'title', label: 'Title', value: 'Song' }]}
+      />,
+    )
+    expect(press(screen.getByTestId('chip-Pray'))).toBe(true)
+    expect(press(screen.getByTestId('field-insert-album'))).toBe(true)
+    fireEvent.click(screen.getByTestId('field-insert-album'))
+    expect(press(screen.getByTestId('field-insert-menu'))).toBe(true)
+  })
+
+  it('answers for the field under the pointer when two share the row', () => {
+    render(
+      <Field
+        name="bpm"
+        label="BPM"
+        value="134"
+        onChange={vi.fn()}
+        width="short"
+        trailing={
+          <Field name="key" label="Key" value="8A" onChange={vi.fn()} width="word" inline />
+        }
+      />,
+    )
+    press(screen.getByText('Key'))
+    expect(screen.getByTestId('field-key')).toHaveFocus()
+    press(row('bpm'))
+    expect(screen.getByTestId('field-bpm')).toHaveFocus()
+  })
+
+  // With no box at rest an empty row looked like a missing value and not like a place to write.
+  it('marks where to write while it is empty, unless it cannot be written in', () => {
+    const { rerender } = render(<Field name="album" label="Album" value="" onChange={vi.fn()} />)
+    expect(screen.getByTestId('field-blank-album')).toHaveAttribute('aria-hidden', 'true')
+    rerender(<Field name="album" label="Album" value="Pray" onChange={vi.fn()} />)
+    expect(screen.queryByTestId('field-blank-album')).toBeNull()
+    rerender(<Field name="album" label="Album" value="" onChange={vi.fn()} readOnly />)
+    expect(screen.queryByTestId('field-blank-album')).toBeNull()
+    rerender(<Field name="album" label="Album" value="" onChange={vi.fn()} mixed placeholder="≠" />)
+    expect(screen.queryByTestId('field-blank-album')).toBeNull()
+  })
+
+  // The dashed box said it; without boxes a lock does, so it is not left to the colour.
+  it('wears a lock when it cannot be written in', () => {
+    render(<Field name="quality" label="Quality" value="Good" onChange={vi.fn()} readOnly />)
+    expect(screen.getByTestId('field-locked-quality')).toHaveAttribute('aria-hidden', 'true')
+  })
+})
+
+describe('Field of several lines', () => {
+  const comment = 'Samples "Night Train"\n\n1996 The copyright in this sound recording'
+  const field = (
+    <Field name="comment" label="Comment" value={comment} onChange={vi.fn()} multiline />
+  )
+
+  // Cut through the middle of a line it looked broken, and nothing said that it went on.
+  it('ends in an ellipsis at rest when it is longer than its box, and scrolls once written in', () => {
+    const heights = [
+      vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(300),
+      vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(150),
+    ]
+    render(field)
+    for (const h of heights) h.mockRestore()
+    const box = screen.getByTestId('field-comment')
+    const cut = screen.getByTestId('field-cut-comment')
+    expect(cut).toHaveAttribute('aria-hidden', 'true')
+    // Figures as wide as the box draws them, and no scroll bar in it, or the lines break elsewhere.
+    expect(cut).toHaveClass('absolute', 'line-clamp-7', 'tabular-nums')
+    expect(box).toHaveClass('[scrollbar-width:none]')
+    expect(cut.textContent).toBe(comment)
+    expect(box).toHaveClass('text-transparent', 'overflow-y-hidden')
+    act(() => box.focus())
+    expect(screen.queryByTestId('field-cut-comment')).toBeNull()
+    expect(box).not.toHaveClass('text-transparent')
+    expect(box).not.toHaveClass('overflow-y-hidden')
+    box.scrollTop = 40
+    // Another app in front: the box blurs and is still the one written in.
+    fireEvent.blur(box)
+    expect(box).toHaveFocus()
+    expect(box.scrollTop).toBe(40)
+    expect(screen.queryByTestId('field-cut-comment')).toBeNull()
+    act(() => box.blur())
+    expect(box.scrollTop).toBe(0)
+    expect(screen.getByTestId('field-cut-comment')).toBeInTheDocument()
+  })
+
+  it('draws nothing over a comment that fits', () => {
+    render(field)
+    expect(screen.queryByTestId('field-cut-comment')).toBeNull()
+    expect(screen.getByTestId('field-comment')).not.toHaveClass('text-transparent')
+  })
+})
+
+describe('Field in the heading', () => {
+  const heading = (over: Partial<React.ComponentProps<typeof Field>> = {}) => (
+    <Field name="title" label="Title" value="" onChange={vi.fn()} heading="title" {...over} />
+  )
+
+  it('shows its name in grey while it is empty, and keeps it as its accessible name', () => {
+    render(heading())
+    expect(screen.getByTestId('field-title')).toHaveAttribute('placeholder', 'Title')
+    expect(screen.getByRole('textbox', { name: 'Title' })).toBeInTheDocument()
+    expect(screen.queryByTestId('field-blank-title')).toBeNull()
+  })
+
+  // No label is in sight there, so a bare «5 values» would not say of what.
+  it('names itself beside a count of differing values, and shows the values alone', () => {
+    const { rerender } = render(heading({ mixed: true, placeholder: '5 values' }))
+    expect(screen.getByTestId('field-title')).toHaveAttribute('placeholder', 'Title · 5 values')
+    rerender(heading({ mixed: true, placeholder: 'One · Two', placeholderTooltip: true }))
+    expect(screen.getByTestId('field-title')).toHaveAttribute('placeholder', 'One · Two')
+  })
+
+  const breakInput = (inputType: string, data: string | null = null) =>
+    new InputEvent('beforeinput', { inputType, data, bubbles: true, cancelable: true })
+
+  // Typed in through the browser's own command, which is what leaves the caret after the text
+  // and lets ⌘Z take the paste back.
+  function insertsText(): ReturnType<typeof vi.fn> {
+    const insert = vi.fn((_: string, __: boolean, text: string) => {
+      const box = document.activeElement as HTMLTextAreaElement
+      box.setRangeText(text, box.selectionStart, box.selectionEnd, 'end')
+      fireEvent.input(box)
+      return true
+    })
+    Object.defineProperty(document, 'execCommand', { value: insert, configurable: true })
+    return insert
+  }
+
+  it.each([
+    ['at the end', 'Pray\n', 'Tina Pray Mix', 9],
+    ['at both ends, with their spaces', ' \r\n Pray \n\n', 'Tina Pray Mix', 9],
+    ['in the middle', 'Pray \r\n  Again', 'Tina Pray Again Mix', 15],
+    ['of nothing but breaks', '\n\n', 'Tina  Mix', 5],
+  ])('pastes a text with breaks %s as one line, with the caret after it', (_, text, whole, at) => {
+    const insert = insertsText()
+    render(heading({ value: 'Tina  Mix' }))
+    const title = screen.getByTestId('field-title') as HTMLTextAreaElement
+    title.focus()
+    title.setSelectionRange(5, 5)
+    expect(fireEvent(title, breakInput('insertFromPaste', text))).toBe(false)
+    expect(title).toHaveValue(whole)
+    expect(title.selectionStart).toBe(at)
+    for (const [command, , given] of insert.mock.calls)
+      expect([command, given]).toEqual(['insertText', expect.not.stringMatching(/^\s|\s$|[\r\n]/)])
+  })
+
+  it('leaves a paste of one line to the browser', () => {
+    const insert = insertsText()
+    render(heading({ value: 'Tina' }))
+    const title = screen.getByTestId('field-title')
+    expect(fireEvent(title, breakInput('insertFromPaste', ' Pray '))).toBe(true)
+    expect(insert).not.toHaveBeenCalled()
+  })
+
+  it('drops the breaks at the ends of a text that reaches the box by any other way', () => {
+    render(heading())
+    const title = screen.getByTestId('field-title')
+    fireEvent.change(title, { target: { value: 'Pray\n' } })
+    expect(title).toHaveValue('Pray')
+    fireEvent.change(title, { target: { value: 'Pray ' } })
+    expect(title).toHaveValue('Pray ')
+  })
+
+  it('inserts a comment of two lines as one, with the caret after it', async () => {
+    const onChange = vi.fn()
+    render(
+      heading({
+        value: 'Pray',
+        onChange,
+        insertSources: [{ key: 'comment', label: 'Comment', value: 'Side A\nPromo\n' }],
+      }),
+    )
+    fireEvent.click(screen.getByTestId('field-insert-title'))
+    fireEvent.click(screen.getByTestId('field-insert-option-comment'))
+    expect(onChange).toHaveBeenCalledExactlyOnceWith('PraySide A Promo')
+    const title = screen.getByTestId('field-title') as HTMLTextAreaElement
+    await waitFor(() => expect(title).toHaveFocus())
+    expect(title.selectionStart).toBe('PraySide A Promo'.length)
+  })
+
+  it.each([
+    ['cleanResult', 'field-insert-option-clean'],
+    ['formatResult', 'field-insert-option-title-format'],
+  ])('writes no break from the %s of the menu', (prop, id) => {
+    const onChange = vi.fn()
+    render(heading({ value: 'Pray\nMix', onChange, insertSources: [], [prop]: 'Pray\nAgain' }))
+    fireEvent.click(screen.getByTestId('field-insert-title'))
+    fireEvent.click(screen.getByTestId(id))
+    expect(onChange).toHaveBeenCalledExactlyOnceWith('Pray Again')
+  })
+
+  it('wraps a long title, but Enter still moves on and no line break gets in', () => {
+    vi.useFakeTimers()
+    const onChange = vi.fn()
+    render(
+      <div>
+        {heading({ onChange })}
+        <Field name="artist" label="Artist" value="" onChange={vi.fn()} heading="artist" />
+      </div>,
+    )
+    const title = screen.getByTestId('field-title')
+    expect(title.tagName).toBe('TEXTAREA')
+    expect(screen.getByTestId('field-artist').tagName).toBe('INPUT')
+    title.focus()
+    fireEvent.change(title, { target: { value: 'Pray\nW.I.P.' } })
+    expect(title).toHaveValue('Pray W.I.P.')
+    for (const inputType of ['insertLineBreak', 'insertParagraph'])
+      expect(fireEvent(title, breakInput(inputType)), inputType).toBe(false)
+    expect(fireEvent(title, breakInput('insertText', 'a'))).toBe(true)
+    // A Return with a modifier may be a command of the app, so the key itself goes on.
+    for (const held of ['metaKey', 'ctrlKey', 'shiftKey', 'altKey'])
+      expect(fireEvent.keyDown(title, { key: 'Enter', [held]: true }), held).toBe(true)
+    fireEvent.keyDown(title, { key: 'Enter' })
+    expect(onChange).toHaveBeenCalledWith('Pray W.I.P.')
+    expect(screen.getByTestId('field-artist')).toHaveFocus()
+    vi.useRealTimers()
+  })
+
+  // Two lines are kept for every title, so a longer one says it goes on and gives it all on hover.
+  it('tells of a title longer than its two lines and shows it whole on hover', () => {
+    vi.useFakeTimers()
+    const heights = [
+      vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(72),
+      vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(52),
+    ]
+    const whole = 'Tina Cousins - Pray (W.I.P. In The Church Mix) [Remastered Extended Version]'
+    render(heading({ value: whole }))
+    expect(screen.getByTestId('field-cut-title')).toHaveAttribute('aria-hidden', 'true')
+    const box = screen.getByTestId('field-title').parentElement as HTMLElement
+    fireEvent.pointerEnter(box)
+    box.dispatchEvent(new MouseEvent('pointermove', { clientX: 10, clientY: 10 }))
+    act(() => vi.advanceTimersByTime(400))
+    expect(screen.getByRole('tooltip')).toHaveTextContent(whole)
+    for (const h of heights) h.mockRestore()
+    vi.useRealTimers()
+  })
+
+  // Several long titles of a selection were cut at the second line with nothing to say so.
+  it('tells of differing titles longer than its two lines too', () => {
+    const heights = [
+      vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(72),
+      vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(52),
+    ]
+    const whole = 'Pray (W.I.P. In The Church Mix) · Mysterious Times · Forever'
+    render(heading({ mixed: true, placeholder: whole, placeholderTooltip: true }))
+    expect(screen.getByTestId('field-cut-title')).toHaveTextContent(whole)
+    for (const h of heights) h.mockRestore()
+  })
+
+  // The artist and everything under it stay where they are from one track to the next.
+  it('keeps the room of two lines for a short title as for a long one', () => {
+    const inFlow = (row: Element) =>
+      [row, ...row.querySelectorAll('*')]
+        .filter((e) => !e.closest('.absolute, .sr-only'))
+        .map((e) =>
+          `${e.tagName} ${e.className}`
+            .replace(/(\S*text-transparent|overflow-y-hidden)/g, '')
+            .trim(),
+        )
+    const { rerender } = render(heading({ value: 'Pray' }))
+    const row = screen.getByTestId('field-title').closest('[data-field-row]') as HTMLElement
+    const short = inFlow(row)
+    // Its buttons, two lines of 24 px, the padding and the border.
+    expect(row).toHaveClass('min-h-[78px]')
+    const heights = [
+      vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(72),
+      vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(52),
+    ]
+    rerender(heading({ value: 'Tina Cousins - Pray (W.I.P. In The Church Mix) [Extended]' }))
+    for (const h of heights) h.mockRestore()
+    expect(screen.getByTestId('field-cut-title')).toBeInTheDocument()
+    expect(inFlow(row)).toEqual(short)
+  })
+
+  it('says nothing of a title that fits', () => {
+    render(heading({ value: 'Pray' }))
+    expect(screen.queryByTestId('field-cut-title')).toBeNull()
+  })
+
+  it('keeps the required mark, the restore arrow, the menu and the braces', () => {
+    render(
+      heading({
+        invalid: true,
+        required: true,
+        restore: { value: 'Pray', onRestore: vi.fn() },
+        insertSources: [{ key: 'artist', label: 'Artist', value: 'Tina' }],
+        formatAction: { onApply: vi.fn(), disabled: false },
+      }),
+    )
+    for (const id of ['required', 'restore', 'insert', 'format'])
+      expect(screen.getByTestId(`field-${id}-title`)).toBeInTheDocument()
+    expect(screen.getByTestId('field-title')).toHaveAccessibleDescription()
   })
 })

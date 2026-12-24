@@ -1285,6 +1285,7 @@
     "resultsCount_other": "{{count}} 件の結果",
     "suggestedStatus": "提案：{{title}}",
     "playlists": {
+      "group": "プレイリスト",
       "placeholder": "プレイリストに追加",
       "count_one": "{{count}} 個のプレイリストに登録",
       "count_other": "{{count}} 個のプレイリストに登録",

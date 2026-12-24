@@ -10,7 +10,7 @@ import { HEAVY_PROBE_GC_MS } from '../lib/analysisQueries'
 import * as appleMusicLibrary from '../lib/appleMusicLibrary'
 import * as duplicates from '../lib/duplicates'
 import { createQueryClient } from '../lib/queryClient'
-import { trackQuality } from '../lib/triage'
+import { needsAnalysis, trackQuality } from '../lib/triage'
 import type { TrackItem } from '../types'
 import * as snapshot from './tracksSnapshot'
 import { spectrogramOptions } from './useSpectrogram'
@@ -400,8 +400,10 @@ describe('useTracksView', () => {
     const { result } = setup([track('a')], client)
     const quality = () => trackQuality(result.current.tracksView[0])
     expect(quality()).toBe('unanalyzed')
+    expect(needsAnalysis(result.current.tracksView[0])).toBe(true)
     await landed('loudness', null)
     expect(quality()).toBe('unanalyzed')
+    expect(needsAnalysis(result.current.tracksView[0])).toBe(false)
     // A reopened session has only the number, which is enough above the gate.
     await landed('loudnessVerdict', -10.3)
     expect(quality()).toBe('good')

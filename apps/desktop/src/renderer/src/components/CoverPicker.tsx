@@ -56,7 +56,7 @@ function CoverActionButton({
       disabled={disabled && !explained}
       aria-disabled={explained || undefined}
       aria-label={label}
-      className={`press pointer-events-auto rounded-lg p-1 text-on-scrim @[26rem]:p-1.5 compact:@[26rem]:p-1 transition-colors ${
+      className={`press pointer-events-auto rounded-lg p-1 text-on-scrim transition-colors ${
         disabled
           ? 'cursor-not-allowed opacity-40'
           : danger
@@ -64,10 +64,7 @@ function CoverActionButton({
             : 'hover:bg-on-scrim/20'
       } ${className}`}
     >
-      <Icon
-        className="h-3.5 w-3.5 @[26rem]:h-4 @[26rem]:w-4 compact:@[26rem]:h-3.5 compact:@[26rem]:w-3.5"
-        aria-hidden="true"
-      />
+      <Icon className="h-3.5 w-3.5" aria-hidden="true" />
       {explained ? (
         <Tooltip label={disabledReason} scope="cover" />
       ) : (
@@ -303,7 +300,7 @@ export function CoverPicker({
   const coverActions = (
     // The scrim is decorative and lets pointer events through; only the buttons take
     // them, so the rest of the strip still passes clicks to the zoom/drag image beneath.
-    <div className="pointer-events-none absolute inset-x-0 bottom-0 flex items-center rounded-b-xl bg-gradient-to-t from-scrim/75 via-scrim/40 to-transparent px-1 pt-5 pb-1 @[26rem]:gap-1 @[26rem]:px-2 @[26rem]:pt-7 @[26rem]:pb-2 compact:@[26rem]:gap-0 compact:@[26rem]:px-1 opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100">
+    <div className="pointer-events-none absolute inset-x-0 bottom-0 flex items-center rounded-b-xl bg-gradient-to-t from-scrim/75 via-scrim/40 to-transparent px-1 pt-5 pb-1 opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100">
       {ownCover && (
         <CoverActionButton
           testid="cover-copy"
@@ -393,6 +390,9 @@ export function CoverPicker({
     return choices
   }, [release, originalCover])
 
+  // Without a cover even a single choice needs its arrow, as the only way in.
+  const stepsCovers = !readingTags && coverChoices.length > (displayCover ? 1 : 0)
+
   // Switches the cover among the picker's choices (the original plus the release's
   // images). It only swaps the artwork, leaving the rest of the metadata untouched.
   function pickCoverImage(delta: number): void {
@@ -441,14 +441,14 @@ export function CoverPicker({
       }}
       onDragLeave={(e) => {
         e.stopPropagation()
+        // Crossing from one part of the cover to another is not leaving it.
+        if (e.currentTarget.contains(e.relatedTarget as Node | null)) return
         setCoverDragging(false)
       }}
       onDrop={onCoverDrop}
-      // In a narrow editor the well shrinks to a 96px thumbnail with its image stepper and
-      // resolution beside it, like the header of Music's Get Info, instead of a 160px block
-      // with everything stacked under it that pushed the first field half a screen down.
-      // From 26rem up it is the full well again, stacked as before.
-      className="flex shrink-0 items-center gap-4 self-start @[26rem]:block"
+      // Below 17rem the title and the artist do not fit beside the cover and go under it, so its
+      // image stepper and resolution take the free room at its side.
+      className="relative flex shrink-0 items-center gap-4 self-start @[17rem]:block"
     >
       <input
         ref={coverInputRef}
@@ -464,7 +464,8 @@ export function CoverPicker({
       {displayCover ? (
         <div
           {...handoff}
-          className="group relative w-24 shrink-0 @[26rem]:w-32 compact:@[26rem]:w-24"
+          data-cover-well
+          className="group relative w-24 shrink-0 @[26rem]:w-28 compact:@[26rem]:w-24"
         >
           {/* The button opens the artwork big; the img inside keeps its own drag-out
               gesture (an actual drag suppresses the click, so the two don't fight). */}
@@ -491,7 +492,7 @@ export function CoverPicker({
                 e.preventDefault()
                 window.api.startCoverDrag(coverDragPath.current)
               }}
-              className={`h-24 w-24 rounded-xl object-cover bg-[var(--color-field)] @[26rem]:h-32 @[26rem]:w-32 compact:@[26rem]:h-24 compact:@[26rem]:w-24 outline outline-1 -outline-offset-1 outline-on-scrim/10 ${
+              className={`h-24 w-24 rounded-xl object-cover bg-[var(--color-field)] @[26rem]:h-28 @[26rem]:w-28 compact:@[26rem]:h-24 compact:@[26rem]:w-24 outline outline-1 -outline-offset-1 outline-on-scrim/10 ${
                 coverDragging ? 'ring-2 ring-[var(--color-accent)]' : ''
               }`}
             />
@@ -502,12 +503,13 @@ export function CoverPicker({
         <div
           data-testid="cover-skeleton"
           aria-hidden="true"
-          className="skeleton-sweep h-24 w-24 shrink-0 rounded-xl bg-[var(--color-panel-2)] @[26rem]:h-32 @[26rem]:w-32 compact:@[26rem]:h-24 compact:@[26rem]:w-24"
+          className="skeleton-sweep h-24 w-24 shrink-0 rounded-xl bg-[var(--color-panel-2)] @[26rem]:h-28 @[26rem]:w-28 compact:@[26rem]:h-24 compact:@[26rem]:w-24"
         />
       ) : (
         <div
           {...handoff}
-          className="group relative w-24 shrink-0 @[26rem]:w-32 compact:@[26rem]:w-24"
+          data-cover-well
+          className="group relative w-24 shrink-0 @[26rem]:w-28 compact:@[26rem]:w-24"
         >
           <button
             ref={pickRef}
@@ -516,15 +518,26 @@ export function CoverPicker({
             aria-describedby={coversDiffer ? coversDifferId : undefined}
             onClick={() => coverInputRef.current?.click()}
             aria-label={coverDragging ? tr('editor.coverDropActive') : tr('editor.coverDrop')}
-            className={`flex h-24 w-24 flex-col items-center justify-center gap-2 rounded-xl bg-[var(--color-field)] p-2 text-center text-xs outline outline-1 -outline-offset-1 transition-colors @[26rem]:h-32 @[26rem]:w-32 compact:@[26rem]:h-24 compact:@[26rem]:w-24 ${
+            className={`flex h-24 w-24 flex-col items-center justify-center gap-1 rounded-xl bg-[var(--color-field)] p-2 text-center text-xs ${
+              stepsCovers ? '@[17rem]:pt-8' : ''
+            } ${
+              // Clear of the actions, which show at its foot under the pointer.
+              coversLabel && !coverDragging ? '' : '@[17rem]:px-1 @[17rem]:pb-7'
+            } outline outline-1 -outline-offset-1 transition-colors @[26rem]:h-28 @[26rem]:w-28 compact:@[26rem]:h-24 compact:@[26rem]:w-24 ${
               coverDragging
                 ? 'text-[var(--color-accent)] outline-[var(--color-accent)]'
                 : 'text-fg-faint outline-[var(--color-line)] hover:text-fg-dim'
             }`}
           >
+            {/* A drag swaps what is in here under the pointer, so none of it takes the pointer: the
+                swap would read as leaving the well and undo itself. */}
             {coversLabel && !coverDragging ? (
               <>
-                <span data-testid="cover-stack" aria-hidden="true" className="relative h-12 w-16">
+                <span
+                  data-testid="cover-stack"
+                  aria-hidden="true"
+                  className={`pointer-events-none relative h-12 w-16 ${stepsCovers ? '@[17rem]:hidden' : ''}`}
+                >
                   {distinctCovers.slice(0, 3).map((uri, i) => (
                     <img
                       key={uri}
@@ -536,14 +549,35 @@ export function CoverPicker({
                     />
                   ))}
                 </span>
-                <span aria-hidden="true" className="leading-tight">
+                {/* It gives way to the actions, as the resolution does. */}
+                <span
+                  aria-hidden="true"
+                  className="pointer-events-none leading-tight transition-opacity group-focus-within:opacity-0 group-hover:opacity-0"
+                >
                   {coversLabel}
                 </span>
               </>
             ) : (
               <>
-                <ImageIcon className="h-7 w-7" strokeWidth={1.5} aria-hidden="true" />
-                <span aria-hidden="true" className="hidden @[26rem]:block">
+                {/* The small well holds one of the two: the text, or with the stepper over it the
+                    picture until an image is dragged in. */}
+                <ImageIcon
+                  className={`pointer-events-none h-7 w-7 shrink-0 ${
+                    stepsCovers
+                      ? coverDragging
+                        ? '@[17rem]:hidden'
+                        : ''
+                      : '@[17rem]:hidden @[26rem]:block compact:@[26rem]:hidden'
+                  }`}
+                  strokeWidth={1.5}
+                  aria-hidden="true"
+                />
+                <span
+                  aria-hidden="true"
+                  className={`pointer-events-none hidden text-label leading-tight ${
+                    stepsCovers && !coverDragging ? '@[17rem]:hidden' : '@[17rem]:block'
+                  }`}
+                >
                   {coverDragging ? tr('editor.coverDropActive') : tr('editor.coverDrop')}
                 </span>
               </>
@@ -557,24 +591,26 @@ export function CoverPicker({
           {coverActions}
         </div>
       )}
-      <div className="flex min-w-0 flex-col items-start gap-1.5 @[26rem]:items-stretch @[26rem]:gap-0">
+      {/* From 17rem up it lies over the artwork, on the scrim that keeps it legible on any cover: the
+          stepper on top, where an empty well makes room for it, and the resolution where the
+          actions show, which take its place while the pointer or the focus is on the cover. */}
+      <div className="flex min-w-0 flex-col items-start gap-1.5 @[17rem]:pointer-events-none @[17rem]:absolute @[17rem]:inset-0 @[17rem]:items-center @[17rem]:justify-between @[17rem]:p-1">
         {!displayCover && !coversLabel && !readingTags && (
-          <p aria-hidden="true" className="text-xs text-fg-faint @[26rem]:hidden">
+          <p aria-hidden="true" className="text-xs text-fg-faint @[17rem]:hidden">
             {coverDragging ? tr('editor.coverDropActive') : tr('editor.coverDrop')}
           </p>
         )}
-        {/* Without a cover even a single choice needs its arrow, as the only way in. */}
-        {!readingTags && coverChoices.length > (displayCover ? 1 : 0) && (
+        {stepsCovers && (
           <div
             data-testid="cover-image-picker"
-            className="flex items-center gap-2 @[26rem]:mt-1.5 @[26rem]:justify-center"
+            className="flex items-center gap-2 @[17rem]:pointer-events-auto @[17rem]:z-10 @[17rem]:mt-0 @[17rem]:gap-0.5 @[17rem]:rounded-md @[17rem]:bg-scrim/75"
           >
             <button
               type="button"
               data-testid="cover-prev"
               aria-label={tr('editor.coverPrev')}
               onClick={() => pickCoverImage(-1)}
-              className="press flex h-6 w-6 items-center justify-center rounded-md text-fg-dim hover:bg-[var(--color-hover)] hover:text-fg"
+              className="press flex h-6 w-6 items-center justify-center rounded-md text-fg-dim hover:bg-[var(--color-hover)] hover:text-fg @[17rem]:text-on-scrim @[17rem]:hover:bg-on-scrim/20 @[17rem]:hover:text-on-scrim"
             >
               <ChevronLeft className="h-3 w-3" aria-hidden="true" />
             </button>
@@ -589,7 +625,7 @@ export function CoverPicker({
                   <span
                     data-testid="cover-image-count"
                     aria-hidden="true"
-                    className="text-label tabular-nums text-fg-dim"
+                    className="text-label tabular-nums text-fg-dim @[17rem]:text-on-scrim"
                   >
                     {`${pos}/${total}`}
                   </span>
@@ -606,40 +642,18 @@ export function CoverPicker({
               data-testid="cover-next"
               aria-label={tr('editor.coverNext')}
               onClick={() => pickCoverImage(1)}
-              className="press flex h-6 w-6 items-center justify-center rounded-md text-fg-dim hover:bg-[var(--color-hover)] hover:text-fg"
+              className="press flex h-6 w-6 items-center justify-center rounded-md text-fg-dim hover:bg-[var(--color-hover)] hover:text-fg @[17rem]:text-on-scrim @[17rem]:hover:bg-on-scrim/20 @[17rem]:hover:text-on-scrim"
             >
               <ChevronRight className="h-3 w-3" aria-hidden="true" />
             </button>
           </div>
         )}
-        <ModalExit>
-          {lightboxOpen && displayCover && (
-            <CoverLightbox
-              src={displayCover}
-              // Mirrors coverSourceOf: only when the shown cover is the file's own
-              // embedded thumbnail does the audio file hold a better original.
-              fullResFrom={
-                !isMulti && displayCover === item.embeddedCover ? item.inputPath : undefined
-              }
-              // Same gate and stepper as the well's inline arrows, so the lightbox can
-              // browse the file's art and the release's images and close on whichever.
-              nav={
-                coverChoices.length > 1
-                  ? {
-                      position: coverChoices.findIndex((c) => c.uri === displayCover) + 1,
-                      count: coverChoices.length,
-                      onStep: pickCoverImage,
-                    }
-                  : undefined
-              }
-              onClose={() => setLightboxOpen(false)}
-            />
-          )}
-        </ModalExit>
         {displayCover && (
           <div
             data-testid="cover-resolution"
-            className="flex min-h-[1lh] items-center gap-1.5 text-label @[26rem]:mt-1.5 @[26rem]:justify-center"
+            className={`flex min-h-[1lh] items-center gap-1.5 whitespace-nowrap text-label @[17rem]:mt-auto @[17rem]:gap-1 @[17rem]:rounded-md @[17rem]:px-1 @[17rem]:transition-opacity @[17rem]:in-[[data-cover-well]:focus-within~*]:opacity-0 @[17rem]:in-[[data-cover-well]:hover~*]:opacity-0 ${
+              coverDims ? '@[17rem]:bg-scrim/75' : ''
+            }`}
           >
             {coverDims && (
               <>
@@ -650,8 +664,9 @@ export function CoverPicker({
                     isLowResCover(coverDims.w, coverDims.h) ? 'bg-warn' : 'bg-good'
                   }`}
                 />
-                <span className="tabular-nums text-fg-dim">
-                  {coverDims.w} × {coverDims.h} px
+                <span className="tabular-nums text-fg-dim @[17rem]:text-on-scrim">
+                  {coverDims.w} × {coverDims.h}
+                  <span className="hidden @[26rem]:inline compact:hidden"> px</span>
                 </span>
                 {/* The dot's amber is the only visual cue, so a low-res cover is also named. */}
                 {isLowResCover(coverDims.w, coverDims.h) && (
@@ -662,6 +677,31 @@ export function CoverPicker({
           </div>
         )}
       </div>
+      {/* Drawn in place, so out of what lets the pointer through to the cover. */}
+      <ModalExit>
+        {lightboxOpen && displayCover && (
+          <CoverLightbox
+            src={displayCover}
+            // Mirrors coverSourceOf: only when the shown cover is the file's own
+            // embedded thumbnail does the audio file hold a better original.
+            fullResFrom={
+              !isMulti && displayCover === item.embeddedCover ? item.inputPath : undefined
+            }
+            // Same gate and stepper as the well's inline arrows, so the lightbox can
+            // browse the file's art and the release's images and close on whichever.
+            nav={
+              coverChoices.length > 1
+                ? {
+                    position: coverChoices.findIndex((c) => c.uri === displayCover) + 1,
+                    count: coverChoices.length,
+                    onStep: pickCoverImage,
+                  }
+                : undefined
+            }
+            onClose={() => setLightboxOpen(false)}
+          />
+        )}
+      </ModalExit>
     </div>
   )
 }

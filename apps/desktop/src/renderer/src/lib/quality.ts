@@ -3,6 +3,7 @@ import type {
   LoudnessResult,
   Mp3Quality,
   NormalizeConfig,
+  SpectrumResult,
   SpectrumVerdict,
   TrimRange,
 } from '../../../shared/types'
@@ -115,15 +116,35 @@ export function hasNoSignal(
 // 2 KB, and music takes hundreds.
 const EMPTY_PICTURE_CHARS = 1000
 
+// The fine bands go from 13 kHz up in steps of 500 Hz (main/cutoff.ts) and a step takes four of
+// them, so below this rate fineStepDb is 0 whatever the file holds.
+const FINE_STEP_MIN_RATE_HZ = 29_500
+
 // Empty bands are all alike, so silence reads as highs that reach the top. So does a track the
-// probed stretches fell between the music of, which is why only the loudness settles it. An
-// analysis from before the steepest step was kept is told by its picture, where it has one.
+// probed stretches fell between the music of, which is why only the loudness settles it. Where
+// the steepest step cannot tell, below that rate or in an analysis from before it was kept, the
+// picture does, or what was kept of it.
 function looksBlank(spectrum: SpectrumVerdict & { image?: string }): boolean {
   if (spectrum.hasKnee || spectrum.processed) return false
-  const { fineStepDb, image, cutoffHz, sampleRateHz } = spectrum
-  if (fineStepDb !== undefined) return fineStepDb === 0
-  const top = Math.min(sampleRateHz / 2, PROBED_CEILING_HZ)
-  return !!image && image.length < EMPTY_PICTURE_CHARS && cutoffHz !== null && cutoffHz >= top
+  if (spectrum.blankPicture) return true
+  const { fineStepDb, image } = spectrum
+  if (fineStepDb !== undefined && !stepIsBlind(spectrum)) return fineStepDb === 0
+  return !!image && image.length < EMPTY_PICTURE_CHARS && reachesTop(spectrum)
+}
+
+function stepIsBlind({ sampleRateHz }: SpectrumVerdict): boolean {
+  return sampleRateHz < FINE_STEP_MIN_RATE_HZ
+}
+
+function reachesTop({ cutoffHz, sampleRateHz }: SpectrumVerdict): boolean {
+  return cutoffHz !== null && cutoffHz >= Math.min(sampleRateHz / 2, PROBED_CEILING_HZ)
+}
+
+// What the list keeps of a spectrum once its picture is let go, with the word of the picture
+// where nothing else says it was empty.
+export function listVerdict(spectrum: SpectrumResult): SpectrumVerdict {
+  const { image: _image, ...verdict } = spectrum
+  return looksBlank(spectrum) && !looksBlank(verdict) ? { ...verdict, blankPicture: true } : verdict
 }
 
 // Whether the spectrum may be of nothing at all and no loudness has settled it, so there is no
@@ -132,26 +153,66 @@ export function awaitsSignal(spectrum: SpectrumVerdict): boolean {
   return spectrum.silent === undefined && looksBlank(spectrum)
 }
 
-const settled = new WeakMap<SpectrumVerdict, Map<boolean, SpectrumVerdict>>()
+const settled = new WeakMap<SpectrumVerdict, Map<string, SpectrumVerdict>>()
 
 // The spectrum with what the loudness knows of it, from its whole measurement or, in a reopened
 // session, from the integrated number alone, which only says there is music when it is above
-// the gate. One that never looked blank comes back untouched. The same object every time,
-// since the list compares verdicts by identity.
+// the gate. One whose loudness was read and gave nothing is marked as tried. One that never
+// looked blank comes back untouched. The same object every time, since the list compares
+// verdicts by identity.
 export function withSignal<T extends SpectrumVerdict>(
   spectrum: T | undefined,
   loudness: LoudnessResult | null | undefined,
   lufs?: number,
 ): T | undefined {
   if (!spectrum) return spectrum
+  // A reopened session has no picture to ask, but a number at the gate is reason enough to wait.
+  const mute =
+    !loudness &&
+    lufs !== undefined &&
+    lufs <= GATED_LUFS &&
+    !('image' in spectrum) &&
+    stepIsBlind(spectrum) &&
+    reachesTop(spectrum)
+  const read = mute ? twinOf(spectrum, 'mute', { blankPicture: true }) : spectrum
   const silent = hasNoSignal(loudness)
-  if (!silent && !awaitsSignal(spectrum)) return spectrum
-  if (!silent && !loudness && !(lufs !== undefined && lufs > GATED_LUFS)) return spectrum
-  const twins = settled.get(spectrum) ?? new Map<boolean, SpectrumVerdict>()
+  if (!silent && !awaitsSignal(read)) return read
+  const known = silent || !!loudness || (lufs !== undefined && lufs > GATED_LUFS)
+  if (!known && loudness === undefined) return read
+  return known
+    ? twinOf(read, `${silent}`, { silent })
+    : twinOf(read, 'unread', { signalUnread: true })
+}
+
+function twinOf<T extends SpectrumVerdict>(
+  spectrum: T,
+  state: string,
+  known: Partial<SpectrumVerdict>,
+): T {
+  const twins = settled.get(spectrum) ?? new Map<string, SpectrumVerdict>()
   settled.set(spectrum, twins)
-  const twin = twins.get(silent) ?? { ...spectrum, silent }
-  twins.set(silent, twin)
+  const twin = twins.get(state) ?? { ...spectrum, ...known }
+  twins.set(state, twin)
   return twin as T
+}
+
+// What can be read off a spectrum once the loudness is known. Every band of an empty file is
+// alike, so nothing but its picture is kept while the loudness finds no signal or cannot say.
+export function readableSpectrum(
+  measured: SpectrumResult,
+  loudness: LoudnessResult | null | undefined,
+): SpectrumResult {
+  if (!hasNoSignal(loudness) && !(awaitsSignal(measured) && !loudness)) return measured
+  const { image, imageTopHz, sampleRateHz, codec, damaged } = measured
+  return {
+    image,
+    imageTopHz,
+    sampleRateHz,
+    codec,
+    damaged,
+    processed: false,
+    cutoffHz: null,
+  }
 }
 
 // A sample rate as its nominal name, "44,1 kHz" or "96 kHz", rather than a measured

@@ -230,7 +230,7 @@ export function SegmentedControl<T extends string>({
         {options.map((id) => (
           <span
             key={id}
-            className={`rounded-md bg-[var(--color-panel-2)] ${segmentX} ${stretch} ${segmentType} text-center text-fg shadow-[inset_0_0_0_1px_var(--color-line-strong)]`}
+            className={`rounded-md bg-[var(--color-panel-2)] ${segmentX} ${stretch} ${segmentType} flex items-center justify-center text-center text-fg shadow-[inset_0_0_0_1px_var(--color-line-strong)]`}
           >
             {labelFor(id)}
           </span>

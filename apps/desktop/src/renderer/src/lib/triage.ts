@@ -47,16 +47,11 @@ export function trackQuality(track: Pick<TrackItem, 'inputPath' | 'spectrum'>): 
 }
 
 // Whether a sweep still has something to read before this track can have a verdict: its
-// spectrum, or the loudness that tells whether a blank one is of silence.
+// spectrum, or the loudness that tells whether a blank one is of silence. A loudness that gave
+// no result was read all the same.
 export function needsAnalysis(track: Pick<TrackItem, 'spectrum'>): boolean {
-  return !track.spectrum || awaitsSignal(track.spectrum)
-}
-
-// The tracks a "analyze quality" sweep should measure: those with no spectrum yet that
-// aren't already being analyzed (by a hover prefetch or an earlier worker), so the run
-// never double-spawns ffmpeg for the same file.
-export function tracksToAnalyze(tracks: TrackItem[], inFlight: ReadonlySet<string>): TrackItem[] {
-  return tracks.filter((t) => !t.spectrum && !inFlight.has(t.id))
+  const s = track.spectrum
+  return !s || (awaitsSignal(s) && !s.signalUnread)
 }
 
 // The list filter, split into independent dimensions so a DJ can stack one choice from
