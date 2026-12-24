@@ -473,6 +473,16 @@ describe('SegmentedControl in a narrow panel', () => {
   })
 })
 
+// When a neighbour takes two lines every segment grows to its height, and the raised copy wrote
+// its label at the top while the button keeps it in the middle.
+describe('SegmentedControl raised label', () => {
+  it('centres its label in the segment as the button does', () => {
+    renderControl()
+    for (const copy of screen.getByTestId('seg-highlight').children)
+      expect(copy).toHaveClass('flex', 'items-center', 'justify-center')
+  })
+})
+
 describe('SegmentedControl with an option off', () => {
   // The cue editor keeps Bar in view but off while the grid is Surco's own: hiding it would
   // hide that a bar exists at all, and picking it would place marks on bars nobody counted.
