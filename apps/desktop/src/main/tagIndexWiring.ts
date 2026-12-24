@@ -1,4 +1,4 @@
-import { readMeta } from './ffmpeg'
+import { readMetaLight } from './ffmpeg'
 import { fileStamp, type TagIndexDeps } from './tagIndex'
 
 export interface TagIndexEnv {
@@ -14,7 +14,9 @@ export function tagIndexDeps(env: TagIndexEnv): TagIndexDeps {
     // then, kept under the new stamp for good.
     read: async (path) => {
       await env.fresh(path)
-      const meta = await readMeta(path)
+      // Without the cover: the import read extracts one per track and keeps it in the analysis
+      // cache, and a rule reads none.
+      const meta = await readMetaLight(path)
       return meta.failed || meta.missing ? null : meta.tags
     },
   }
