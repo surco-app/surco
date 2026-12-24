@@ -2998,20 +2998,31 @@ describe('useTrackLibrary while the cache is still being asked', () => {
   const settle = () => new Promise((r) => setTimeout(r, 0))
 
   function setupAsks() {
-    const asks: { paths: string[]; answer: (known: string[]) => Promise<void> }[] = []
+    const asks: {
+      paths: string[]
+      answered: boolean
+      answer: (known: string[], over?: object) => Promise<void>
+    }[] = []
     const reads: { path: string; finish: (over?: object) => Promise<void> }[] = []
-    const { fireChanged } = setApi({
+    const { fireChanged, fireBatch } = setApi({
       readMetaCached: vi.fn<Api['readMetaCached']>(
         (rows) =>
           new Promise((resolve) => {
-            asks.push({
+            const ask = {
               paths: rows.map((r) => r.path),
-              answer: (known) =>
+              answered: false,
+              answer: (known: string[], over?: object) =>
                 act(async () => {
-                  resolve(Object.fromEntries(known.map((p) => [p, readOf(`cached ${p}`)])))
+                  ask.answered = true
+                  resolve(
+                    Object.fromEntries(
+                      known.map((p) => [p, over ?? readOf(`cached ${p}`)]),
+                    ) as never,
+                  )
                   await settle()
                 }),
-            })
+            }
+            asks.push(ask)
           }),
       ),
       readMeta: vi.fn<Api['readMeta']>(
@@ -3056,19 +3067,41 @@ describe('useTrackLibrary while the cache is still being asked', () => {
         void result.current.addPaths(files, edits)
         await settle()
       })
-    return { result, asks, reads, row, add, fireChanged, onMetaReadFailed, writes: () => writes }
+    // Answers every call there is, and the ones each answer brings, from the first given on.
+    const answerFrom = async (first: number, known = (path: string) => !!path) => {
+      for (let i = first; i < asks.length; i++) await asks[i].answer(asks[i].paths.filter(known))
+    }
+    const stream = (files: string[]) =>
+      act(async () => {
+        for (const file of files) fireBatch([file])
+        await settle()
+      })
+    const underWay = () => asks.filter((a) => !a.answered).flatMap((a) => a.paths)
+    return {
+      result,
+      asks,
+      reads,
+      row,
+      add,
+      stream,
+      answerFrom,
+      underWay,
+      fireChanged,
+      onMetaReadFailed,
+      writes: () => writes,
+    }
   }
 
   it('shows the tags of the rows on screen as soon as the cache can be asked about them', async () => {
     const { result, asks, row, add } = setupAsks()
     await add(paths)
-    expect(asks).toHaveLength(1)
-    expect(asks[0].paths).not.toContain('/m/150.wav')
+    const next = asks.length
+    expect(asks.flatMap((a) => a.paths)).not.toContain('/m/150.wav')
     act(() => result.current.prioritizeReads([row('/m/150.wav').id, row('/m/149.wav').id]))
 
     await asks[0].answer(asks[0].paths)
-    expect(asks[1].paths.slice(0, 2)).toEqual(['/m/150.wav', '/m/149.wav'])
-    await asks[1].answer(asks[1].paths)
+    expect(asks[next].paths.slice(0, 2)).toEqual(['/m/150.wav', '/m/149.wav'])
+    await asks[next].answer(asks[next].paths)
 
     expect(row('/m/150.wav').meta.title).toBe('cached /m/150.wav')
     expect(row('/m/199.wav').loadingMeta).toBe(true)
@@ -3083,10 +3116,11 @@ describe('useTrackLibrary while the cache is still being asked', () => {
     expect(reads[0].path).toBe(late)
 
     act(() => result.current.prioritizeReads([row('/m/150.wav').id]))
+    const next = asks.length
     await asks[1].answer([])
-    expect(asks[2].paths[0]).toBe('/m/150.wav')
+    expect(asks[next].paths[0]).toBe('/m/150.wav')
     const before = reads.length
-    await asks[2].answer([])
+    await asks[next].answer([])
     await reads[0].finish()
 
     expect(reads.slice(before).map((r) => r.path)).toEqual(['/m/150.wav'])
@@ -3173,11 +3207,12 @@ describe('useTrackLibrary while the cache is still being asked', () => {
     const known = asks[0].paths.slice(0, 4)
     await asks[0].answer(known)
     act(() => result.current.cancelImport())
-    await asks[1].answer(asks[1].paths)
+    const asked = asks.length
+    for (const ask of asks.slice(1)) await ask.answer(ask.paths)
     const started = reads.length
     for (const r of reads.slice()) await r.finish()
 
-    expect(asks).toHaveLength(2)
+    expect(asks).toHaveLength(asked)
     expect(reads).toHaveLength(started)
     expect(result.current.importProgress).toBeNull()
     expect(result.current.tracks.map((t) => t.inputPath)).toEqual([
@@ -3204,9 +3239,10 @@ describe('useTrackLibrary while the cache is still being asked', () => {
     const { result, asks, reads, add } = setupAsks()
     await add(paths)
     act(() => result.current.cancelImport())
+    const mine = asks.length
     await add(['/other/new.wav'])
     await asks[0].answer(asks[0].paths)
-    await asks[1].answer([])
+    await asks[mine].answer([])
     expect(result.current.importProgress).toEqual({ done: 0, total: 1 })
     await reads[0].finish()
 
@@ -3232,8 +3268,10 @@ describe('useTrackLibrary while the cache is still being asked', () => {
     const gone = result.current.tracks.filter((t) => t.inputPath !== '/m/1.wav')
     const first = row('/m/0.wav')
     act(() => result.current.removeTracks(gone.map((t) => t.id)))
+    const asked = asks.length
     await asks[0].answer(['/m/0.wav', '/m/1.wav'])
-    expect(asks).toHaveLength(1)
+    await asks[1].answer(asks[1].paths)
+    expect(asks).toHaveLength(asked)
     expect(result.current.tracks.map((t) => t.meta.title)).toEqual(['cached /m/1.wav'])
 
     act(() => result.current.restoreTracks([first]))
@@ -3267,6 +3305,172 @@ describe('useTrackLibrary while the cache is still being asked', () => {
 
     expect(result.current.importProgress).toBeNull()
     expect(onMetaReadFailed).toHaveBeenCalledExactlyOnceWith(1)
+  })
+
+  // A network disk that stops answering used to leave its own import waiting, and no other.
+  it('finishes an import on one disk while another disk never answers', async () => {
+    const { result, asks, reads, row, add, onMetaReadFailed } = setupAsks()
+    await add(paths.map((p) => `/Volumes/NAS${p}`))
+    const hung = asks.length
+    await add(['/m/a.wav', '/m/b.wav'])
+    await asks[hung].answer(['/m/a.wav'])
+    expect(row('/m/a.wav').meta.title).toBe('cached /m/a.wav')
+    expect(result.current.importProgress).toEqual({ done: 0, total: 1 })
+    await reads[0].finish({ failed: true })
+
+    expect(result.current.importProgress).toBeNull()
+    expect(onMetaReadFailed).toHaveBeenCalledExactlyOnceWith(1)
+  })
+
+  it('goes on past files the disk never answers about, and still takes a late answer', async () => {
+    const { result, asks, reads, row, add, answerFrom } = setupAsks()
+    await add(paths)
+    const [stuck] = asks
+    const unknown = asks[1].paths[0]
+    await answerFrom(1, (path) => path !== unknown)
+    await reads[0].finish()
+
+    expect(reads[0].path).toBe(unknown)
+    expect(result.current.importProgress).toBeNull()
+    expect(result.current.tracks.filter((t) => t.loadingMeta).map((t) => t.inputPath)).toEqual(
+      stuck.paths,
+    )
+
+    await stuck.answer(stuck.paths)
+    expect(row(stuck.paths[0]).meta.title).toBe(`cached ${stuck.paths[0]}`)
+  })
+
+  it('asks no more at once after a late answer than before it', async () => {
+    const { asks, add, underWay } = setupAsks()
+    await add(paths)
+    await asks[1].answer(asks[1].paths)
+    await asks[0].answer(asks[0].paths)
+
+    expect(underWay().length).toBeLessThanOrEqual(32)
+  })
+
+  it('keeps the import open while its last files are being asked about', async () => {
+    const { result, asks, reads, add, onMetaReadFailed } = setupAsks()
+    await add(paths.slice(0, 20))
+    await asks[0].answer(asks[0].paths.slice(1))
+    await reads[0].finish({ failed: true })
+    expect(result.current.importProgress).not.toBeNull()
+    expect(onMetaReadFailed).not.toHaveBeenCalled()
+    await asks[1].answer(asks[1].paths)
+
+    expect(result.current.importProgress).toBeNull()
+    expect(onMetaReadFailed).toHaveBeenCalledExactlyOnceWith(1)
+  })
+
+  it('says nothing of the failures of an import that was cancelled', async () => {
+    const { result, asks, reads, add, onMetaReadFailed } = setupAsks()
+    await add(paths.slice(0, 20))
+    await asks[0].answer(asks[0].paths.slice(1))
+    await reads[0].finish({ failed: true })
+    act(() => result.current.cancelImport())
+    await asks[1].answer(asks[1].paths)
+
+    expect(onMetaReadFailed).not.toHaveBeenCalled()
+  })
+
+  it('does not read in its turn a file that was read while it waited', async () => {
+    const { result, asks, reads, row, add } = setupAsks()
+    await add(paths.slice(0, 8))
+    await asks[0].answer([])
+    expect(reads).toHaveLength(6)
+    act(() => void result.current.refreshChangedTrack(row('/m/7.wav').id))
+    for (let i = reads.length - 1; i >= 0; i--) await reads[i].finish()
+    for (const read of reads.slice(7)) await read.finish()
+
+    expect(reads.filter((r) => r.path === '/m/7.wav')).toHaveLength(1)
+    expect(result.current.importProgress).toBeNull()
+  })
+
+  it('counts once a file read twice at the same time', async () => {
+    const { result, asks, reads, row, add } = setupAsks()
+    await add(['/m/0.wav', '/m/1.wav'])
+    await asks[0].answer([])
+    act(() => void result.current.refreshChangedTrack(row('/m/0.wav').id))
+    for (const read of reads.filter((r) => r.path === '/m/0.wav')) await read.finish()
+    expect(result.current.importProgress?.total).toBe(2)
+    await reads[1].finish()
+
+    expect(result.current.importProgress).toBeNull()
+  })
+
+  // expandPaths reports a loose file, or a folder, at a time, and each report is an import of
+  // its own: thousands of them asked the cache at once, with nothing left to put first.
+  it('asks about streamed files a few at a time, the ones on screen first', async () => {
+    const { result, asks, row, stream, answerFrom, underWay } = setupAsks()
+    await stream(paths)
+    expect(result.current.tracks).toHaveLength(paths.length)
+    expect(underWay().length).toBeLessThanOrEqual(32)
+    act(() => result.current.prioritizeReads([row('/m/150.wav').id]))
+    const next = asks.length
+    await asks[0].answer(asks[0].paths)
+    expect(asks[next].paths[0]).toBe('/m/150.wav')
+    expect(underWay().length).toBeLessThanOrEqual(32)
+    await answerFrom(1)
+
+    expect(asks.flatMap((a) => a.paths).toSorted()).toEqual(paths.toSorted())
+    expect(result.current.tracks.every((t) => !t.loadingMeta)).toBe(true)
+  })
+
+  it('counts the streamed files as one import', async () => {
+    const { result, reads, stream, answerFrom, onMetaReadFailed } = setupAsks()
+    await stream(paths.slice(0, 40))
+    await answerFrom(0, () => false)
+    expect(result.current.importProgress?.total).toBe(40)
+    for (let i = 0; i < reads.length; i++) await reads[i].finish({ failed: true })
+
+    expect(result.current.importProgress).toBeNull()
+    expect(onMetaReadFailed).toHaveBeenCalledExactlyOnceWith(40)
+  })
+
+  it('drops the unread rows of a cancelled import even if the disk never answers', async () => {
+    const { result } = setupAsks()
+    let over = false
+    await act(async () => {
+      void result.current.addPaths(paths).then(() => {
+        over = true
+      })
+      await settle()
+    })
+    act(() => result.current.cancelImport())
+    await act(settle)
+
+    expect(result.current.tracks).toEqual([])
+    expect(over).toBe(true)
+  })
+
+  it('drops the unread rows of an open playlist when the list is cleared', async () => {
+    const { result } = setupAsks()
+    window.api.expandPaths = vi.fn<Api['expandPaths']>(async (files) => files)
+    await act(async () => {
+      void result.current.openSourcePlaylist(
+        [{ path: '/m/0.wav', separator: false, meta: {} }],
+        'rekordbox',
+      )
+      await settle()
+    })
+    act(() => result.current.clearTracks())
+
+    expect(result.current.tracks).toEqual([])
+  })
+
+  it('reads a file the cache holds something unusable for, with its saved edit', async () => {
+    const { result, asks, reads, row, add } = setupAsks()
+    await add(['/m/0.wav', '/m/1.wav'], {
+      '/m/0.wav': { meta: { ...emptyMetadata(), title: 'Saved' } },
+    })
+    await asks[0].answer(asks[0].paths, {})
+    expect(result.current.importProgress).toEqual({ done: 0, total: 2 })
+    await reads[0].finish()
+    await reads[1].finish()
+
+    expect(result.current.importProgress).toBeNull()
+    expect(row('/m/0.wav').meta.title).toBe('Saved')
+    expect(row('/m/1.wav').meta.title).toBe('read /m/1.wav')
   })
 
   it('keeps one row, read once, for a file added again before the cache answered', async () => {

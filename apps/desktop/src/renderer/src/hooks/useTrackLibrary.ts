@@ -19,6 +19,7 @@ import type {
 import { appleMusicFillPatch, fillFromAppleMusic } from '../lib/appleMusicFill'
 import { createPriorityLimit } from '../lib/concurrency'
 import { trackSignature, withSignatureCover, withSignatureMeta } from '../lib/dirty'
+import { diskOf } from '../lib/diskOf'
 import { otherLength, replacedAudioPatch } from '../lib/export'
 import { parseFileName } from '../lib/filename'
 import { REVIEW_WRITE_FIELDS } from '../lib/incompleteReview'
@@ -48,10 +49,12 @@ const AUDIO_EXT = /\.(wav|flac|aif|aiff|mp3|m4a|mp4|aac|ogg|oga|opus)$/i
 // ffprobe, so an unbounded drop of a full crate would flood the main process.
 const READ_CONCURRENCY = 6
 
-// How many files the disk cache is asked about at a time. A network disk answered one every
-// 28 ms, and a row that comes on screen waits for the ask in flight: about a screenful keeps
-// that under a second, and still fills the eight stats the main process runs at once.
-const CACHE_BATCH = 32
+// How many files the disk cache is asked about in one call, and how many calls a disk has
+// under way. A network disk answered one file every 28 ms, and a row that comes on screen
+// waits for the calls under way: about a screenful between them keeps that under a second.
+// Two, so one file the disk never answers about does not stop the rest.
+const CACHE_BATCH = 16
+const ASKS_PER_DISK = 2
 
 // How long finished metadata reads wait to be written to the crate together. Short enough
 // that a row's tags land with no visible lag, long enough to fold a burst of replies.
@@ -107,6 +110,28 @@ function patchedRow(rows: TrackItem[], id: string, patch: Partial<TrackItem>): T
   if (!row) return rows
   const next = patchedTrack(row, patch)
   return next === row ? rows : rows.map((t) => (t === row ? next : t))
+}
+
+// The part of the running imports that is on one disk. Each disk is asked, counted and ended
+// on its own: one that stopped answering holds back nothing that is on another.
+interface DiskImport {
+  key: string
+  // The calls to the cache under way, oldest first.
+  asks: Set<symbol>
+  done: number
+  total: number
+  failed: Set<string>
+}
+
+// A row whose tags an import has still to bring.
+interface PendingRow {
+  base: TrackItem
+  disk: DiskImport
+  asked?: boolean
+  counted?: boolean
+  reading?: boolean
+  // Tells the addPaths that made the row that the cache has nothing more to say about it.
+  onAnswered?: () => void
 }
 
 interface Params {
@@ -279,21 +304,16 @@ export function useTrackLibrary({
       }
     return pathIndex.current
   }
-  // Import progress, accumulated across overlapping drops via refs (the React state is just
-  // the render mirror): each drop bumps the total, each finished read bumps done, and the
-  // pair resets to null once everything in flight has landed — like the auto-match sweep.
+  // The render mirror of what the disks count between them (see DiskImport): null once
+  // everything in flight has landed, like the auto-match sweep.
   const [importProgress, setImportProgress] = useState<{ done: number; total: number } | null>(null)
-  // Bumped by every cancel. Read inside the read loop like the analyze and auto-match
-  // sweeps read their flags: importing is the longest operation in the app (thousands of
-  // files on a NAS, one tag read each) and was the only one with no way out. Each import
-  // keeps the value it started under, so the next import cannot wake a cancelled queue
-  // back up, and a cancelled read landing late cannot count toward the next progress.
-  const importGeneration = useRef(0)
+  // Every row still waiting for its tags, whichever import brought it. A cancel empties it, so
+  // a cancelled answer or read landing late finds no row of its own to fill or to count.
+  const pending = useRef(new Map<string, PendingRow>())
+  const disks = useRef(new Map<string, DiskImport>())
   const readSlot = useRef(createPriorityLimit(READ_CONCURRENCY))
   // The rows last asked for first: their tags are written as soon as the cache gives them.
   const askedFirst = useRef<ReadonlySet<string>>(new Set())
-  // Imports still asking the cache what it holds, which may yet add reads to the count.
-  const asking = useRef(0)
   // Tracks the watcher found in a loaded folder, parked until the user accepts the prompt.
   const [pendingNew, setPendingNew] = useState<PendingNew | null>(null)
   // The offer as last merged, kept beside the state and changed with it. Taking it reads
@@ -315,12 +335,6 @@ export function useTrackLibrary({
   // notice discounts them — and consumes the set, one import at a time. See addPaths.
   const streamedPaths = useRef(new Set<string>())
   const backgroundCompletions = useRef(0)
-  const importDone = useRef(0)
-  const importTotal = useRef(0)
-  // Failed metadata reads in the in-flight batch, reported once when it settles so a
-  // 300-file drop yields one "couldn't read N" notice rather than a toast per file.
-  const importFailed = useRef(new Set<string>())
-  const importMissing = useRef(new Set<string>())
   // removeTrack must keep a stable identity (memoized rows depend on it) while App's
   // registry-cleanup callback is recreated every render; the ref bridges the two.
   const onRemoveRef = useRef(onRemove)
@@ -384,6 +398,14 @@ export function useTrackLibrary({
   // auto-match sweep it feeds reads the row back by id, and before the flush it found the
   // file-name guess, probed with it and then discarded the verdict as stale.
   const loadedPending = useRef<TrackItem[]>([])
+  const countedReads = useCallback((): { done: number; total: number } | null => {
+    const counting = [...disks.current.values()].filter((d) => d.total > 0)
+    if (counting.length === 0) return null
+    return {
+      done: counting.reduce((sum, d) => sum + d.done, 0),
+      total: counting.reduce((sum, d) => sum + d.total, 0),
+    }
+  }, [])
   const flushMetaPatches = useCallback((): void => {
     if (metaFlushTimer.current) clearTimeout(metaFlushTimer.current)
     metaFlushTimer.current = null
@@ -393,7 +415,7 @@ export function useTrackLibrary({
     lastMetaFlush.current = performance.now()
     if (progressPending.current) {
       progressPending.current = false
-      setImportProgress({ done: importDone.current, total: importTotal.current })
+      setImportProgress(countedReads())
     }
     const appliers = metaPatchBuffer.current
     if (appliers.size === 0) return
@@ -413,7 +435,7 @@ export function useTrackLibrary({
     const loaded = loadedPending.current
     loadedPending.current = []
     for (const t of loaded) onMetaLoadedRef.current(t)
-  }, [])
+  }, [countedReads])
   // At most one write per window. The first read after a quiet spell flushes in a
   // microtask, so a lone read (or a batch resolving in the same tick) lands as before and
   // settles within the act() that awaited it. Reads landing right after a write wait for
@@ -424,7 +446,7 @@ export function useTrackLibrary({
   const scheduleMetaFlush = useCallback((): void => {
     if (metaFlushScheduled.current) return
     metaFlushScheduled.current = true
-    const importing = asking.current > 0 || importTotal.current > 0
+    const importing = [...disks.current.values()].some((d) => d.asks.size > 0 || d.total > 0)
     const span = importing || backgroundCompletions.current > 0 ? IMPORT_FLUSH_MS : META_FLUSH_MS
     const wait = lastMetaFlush.current + span - performance.now()
     if (wait <= 0) queueMicrotask(flushMetaPatches)
@@ -558,109 +580,177 @@ export function useTrackLibrary({
     // here after dedup, so this is the one bump for the lifetime "loaded" tally.
     window.api.recordStat('imported', bases.length)
     setSelection((s) => (s.anchor ? s : { ids: [bases[0].id], anchor: bases[0].id }))
-    const generation = importGeneration.current
-    const rows = new Map(bases.map((b) => [b.id, b]))
-    const reads: Promise<void>[] = []
     // The rows wait in the read queue from the start, so the ones on screen are asked about
     // and read first even though which files need a read is not known yet.
-    readSlot.current.reserve([...rows.keys()])
-    asking.current += 1
-    let batch = readSlot.current.reserved(rows, CACHE_BATCH)
-    while (batch.length > 0) {
-      // A file is read once, not once per launch or per tab: the ones whose read is already
-      // on disk skip the queue and the import's count, and are written together. One by one,
-      // a reopened collection of 8,000 read for over a minute.
-      const known = await window.api
-        .readMetaCached(
-          batch.map((id) => {
-            const base = rows.get(id) as TrackItem
-            return { path: base.inputPath, light: wantsLightRead(base) }
-          }),
-        )
-        // Left out of the answer, the files are read: a throw here would hold the count open.
-        .catch((): Awaited<ReturnType<typeof window.api.readMetaCached>> => ({}))
-      if (generation !== importGeneration.current) break
-      // Only the rows whose place is still held: one removed meanwhile, or read by someone
-      // else, is no longer this answer's to fill.
-      const answered = readSlot.current
-        .reserved(new Set(batch), batch.length)
-        .map((id) => rows.get(id) as TrackItem)
-      const onDisk = answered.filter((b) => known[b.inputPath])
-      readSlot.current.unreserve(new Set(onDisk.map((b) => b.id)))
-      for (const base of onDisk)
-        landRead(base, known[base.inputPath], takeRestoredEdit(base.inputPath))
-      if (onDisk.some((b) => askedFirst.current.has(b.id))) {
-        askedFirst.current = new Set()
-        flushMetaPatches()
+    readSlot.current.reserve(bases.map((b) => b.id))
+    const touched = new Set<DiskImport>()
+    const answered = new Promise<void>((resolve) => {
+      let left = bases.length
+      const onAnswered = (): void => {
+        left -= 1
+        if (left === 0) resolve()
       }
-      const toRead = answered.filter((b) => !known[b.inputPath])
-      if (toRead.length > 0) {
-        importTotal.current += toRead.length
-        // The pill shows at once; after that its count rides the writes, like the tags.
-        if (importTotal.current === toRead.length)
-          setImportProgress({ done: 0, total: importTotal.current })
-        else {
-          progressPending.current = true
-          scheduleMetaFlush()
-        }
+      for (const base of bases) {
+        const disk = diskFor(base.inputPath)
+        touched.add(disk)
+        pending.current.set(base.id, { base, disk, onAnswered })
       }
-      for (const base of toRead)
-        reads.push(readSlot.current.run(base.id, () => readImported(base, generation)))
-      batch = readSlot.current.reserved(rows, CACHE_BATCH)
-    }
-    if (generation === importGeneration.current) {
-      asking.current -= 1
-      if (!endImportWhenRead()) flushMetaPatches()
-    } else readSlot.current.unreserve(new Set(rows.keys()))
-    void Promise.all(reads).then(() => {
-      if (generation === importGeneration.current) return
-      // The rows this import added that never got their tags read. A cancel drops them:
-      // they carry nothing but a filename, and leaving them would put rows in the crate
-      // that look like tracks with no metadata. Rows already read are finished work and
-      // stay — cancel means "stop working", not "undo". Dropped only once every worker has
-      // settled, so a row is never removed while its own read is still running and about to
-      // patch it.
-      flushMetaPatches()
-      const dropped = new Set(
-        tracksRef.current.filter((t) => t.loadingMeta && rows.has(t.id)).map((t) => t.id),
-      )
-      if (dropped.size === 0) return
-      tracksRef.current = tracksRef.current.filter((t) => !dropped.has(t.id))
-      setTracks((prev) => prev.filter((t) => !dropped.has(t.id)))
     })
+    for (const disk of touched) askCache(disk)
+    await answered
   }
 
-  async function readImported(base: TrackItem, generation: number): Promise<void> {
-    // Checked before the read, not after: the point is to not start the ones still
-    // queued behind the handful already in flight.
-    if (generation !== importGeneration.current) return
-    const present = isInCrate(base.id)
-    const ok = present ? await loadTrackMeta(base) : true
-    if (generation !== importGeneration.current) return
-    if (!ok) importFailed.current.add(base.id)
-    importDone.current += 1
-    progressPending.current = true
-    if (!endImportWhenRead()) scheduleMetaFlush()
+  function diskFor(path: string): DiskImport {
+    const key = diskOf(path)
+    const known = disks.current.get(key)
+    if (known) return known
+    const disk: DiskImport = { key, asks: new Set(), done: 0, total: 0, failed: new Set() }
+    disks.current.set(key, disk)
+    return disk
   }
+
+  function unasked(disk: DiskImport, count: number): PendingRow[] {
+    const has = (id: string): boolean => {
+      const row = pending.current.get(id)
+      return row?.disk === disk && !row.asked
+    }
+    return readSlot.current
+      .reserved({ has }, count)
+      .map((id) => pending.current.get(id) as PendingRow)
+  }
+
+  // One queue for every import: a folder walk makes an import per folder and per loose file,
+  // and asked by each on its own, thousands of files went out at once and none could go first.
+  function askCache(disk: DiskImport): void {
+    while (disk.asks.size < ASKS_PER_DISK) {
+      const rows = unasked(disk, CACHE_BATCH)
+      if (rows.length === 0) return
+      void askAbout(disk, rows)
+    }
+  }
+
+  // A file is read once, not once per launch or per tab: the ones whose read is already on
+  // disk skip the queue and the import's count, and are written together. One by one, a
+  // reopened collection of 8,000 read for over a minute.
+  async function askAbout(disk: DiskImport, rows: PendingRow[]): Promise<void> {
+    const ask = Symbol()
+    disk.asks.add(ask)
+    for (const row of rows) row.asked = true
+    const known = await window.api
+      .readMetaCached(
+        rows.map(({ base }) => ({ path: base.inputPath, light: wantsLightRead(base) })),
+      )
+      // Left out of the answer, the files are read.
+      .catch((): Awaited<ReturnType<typeof window.api.readMetaCached>> => ({}))
+    // A call overtaken by a later one may never come back: it stops counting as under way,
+    // and its rows are filled if it does.
+    if (disk.asks.has(ask))
+      for (const earlier of disk.asks) {
+        disk.asks.delete(earlier)
+        if (earlier === ask) break
+      }
+    // Only the rows whose place is still held: one removed or cancelled meanwhile, or read by
+    // someone else, is no longer this answer's to fill.
+    const open = readSlot.current
+      .reserved(new Set(rows.map((r) => r.base.id)), rows.length)
+      .map((id) => pending.current.get(id) as PendingRow)
+    const landed = open.filter((row) => landCached(row.base, known[row.base.inputPath]))
+    readSlot.current.unreserve(new Set(landed.map((r) => r.base.id)))
+    for (const row of landed) settle(row)
+    const toRead = open.filter((row) => !landed.includes(row))
+    if (toRead.length > 0) countReads(toRead)
+    for (const row of toRead) {
+      answeredFor(row)
+      void readSlot.current.run(row.base.id, () => readImported(row))
+    }
+    askCache(disk)
+    const wanted = landed.some((r) => askedFirst.current.has(r.base.id))
+    if (wanted) askedFirst.current = new Set()
+    if (wanted || disk.asks.size === 0) flushMetaPatches()
+    endImportOn(disk)
+  }
+
+  // False leaves the file to be read: the cache did not know it, or held something that is no
+  // read, which must not take the rest of its batch down with it.
+  function landCached(
+    base: TrackItem,
+    read: (MetaRead & { partial: boolean }) | undefined,
+  ): boolean {
+    if (!read) return false
+    const edit = takeRestoredEdit(base.inputPath)
+    try {
+      landRead(base, read, edit)
+      return true
+    } catch {
+      if (edit) restoredEdits.current.set(base.inputPath, edit)
+      return false
+    }
+  }
+
+  function countReads(rows: PendingRow[]): void {
+    const shown = countedReads() !== null
+    for (const row of rows) {
+      row.counted = true
+      row.disk.total += 1
+    }
+    // The pill shows at once; after that its count rides the writes, like the tags.
+    if (!shown) setImportProgress(countedReads())
+    else {
+      progressPending.current = true
+      scheduleMetaFlush()
+    }
+  }
+
+  async function readImported(row: PendingRow): Promise<void> {
+    // Cancelled, removed or read by someone else while it was queued.
+    if (pending.current.get(row.base.id) !== row) return
+    if (isInCrate(row.base.id)) await loadTrackMeta(row.base)
+    else settle(row)
+  }
+
+  function answeredFor(row: PendingRow): void {
+    row.onAnswered?.()
+    row.onAnswered = undefined
+  }
+
+  // The row waits for nothing more from its import: its tags are in, or it is gone.
+  function settle(row: PendingRow, ok = true): void {
+    const { base, disk } = row
+    pending.current.delete(base.id)
+    readSlot.current.unreserve(new Set([base.id]))
+    answeredFor(row)
+    if (!row.counted) return
+    disk.done += 1
+    if (!ok) disk.failed.add(base.id)
+    progressPending.current = true
+    if (!endImportOn(disk)) scheduleMetaFlush()
+  }
+
+  const settleAll = useStableCallback((ids: string[]): void => {
+    const rows = ids.flatMap((id) => pending.current.get(id) ?? [])
+    readSlot.current.unreserve(new Set(rows.map((r) => r.base.id)))
+    for (const row of rows) settle(row)
+  })
 
   // Not while the cache is still being asked: the reads known so far can all be done with
   // most of the import ahead, and the pill would come and go and the failures be told in parts.
-  function endImportWhenRead(): boolean {
-    if (asking.current > 0 || importTotal.current === 0) return false
-    if (importDone.current < importTotal.current) return false
-    importDone.current = 0
-    importTotal.current = 0
+  function endImportOn(disk: DiskImport): boolean {
+    if (disks.current.get(disk.key) !== disk) return false
+    if (disk.total === 0 || disk.done < disk.total) return false
+    if (disk.asks.size > 0) return false
+    const { failed: failedIds } = disk
+    disk.done = 0
+    disk.total = 0
+    disk.failed = new Set()
     progressPending.current = false
-    setImportProgress(null)
+    setImportProgress(countedReads())
     // The import is done: whatever reads are still waiting on the window land with
     // the pill's end, not a moment after it.
     flushMetaPatches()
-    const failedRows = tracksRef.current.filter((t) => importFailed.current.has(t.id))
+    if (failedIds.size === 0) return true
+    const failedRows = tracksRef.current.filter((t) => failedIds.has(t.id))
     // A file that is gone is not a file whose tags could not be read; its row says so.
-    const missing = failedRows.filter((t) => importMissing.current.has(t.id)).length
-    const failed = failedRows.length - missing
-    importFailed.current = new Set()
-    importMissing.current = new Set()
+    const failed = failedRows.filter((t) => !t.metaFileMissing).length
     if (failed > 0) onMetaReadFailedRef.current(failed)
     return true
   }
@@ -766,9 +856,19 @@ export function useTrackLibrary({
     !!base.sourcePreview?.coverUrl || (base.programs?.length ?? 0) > 0
 
   async function loadTrackMeta(base: TrackItem): Promise<boolean> {
+    const row = pending.current.get(base.id)
+    if (row) {
+      // Whoever reads the row takes it: a cache answer still on its way is older than this read.
+      readSlot.current.unreserve(new Set([base.id]))
+      row.reading = true
+    }
+    const ok = await readTrackMeta(base)
+    if (row && pending.current.get(base.id) === row) settle(row, ok)
+    return ok
+  }
+
+  async function readTrackMeta(base: TrackItem): Promise<boolean> {
     const path = base.inputPath
-    // Whoever reads the row takes it: a cache answer still on its way is older than this read.
-    readSlot.current.unreserve(new Set([base.id]))
     const saved = takeRestoredEdit(path)
     try {
       const read = wantsLightRead(base)
@@ -812,7 +912,6 @@ export function useTrackLibrary({
     const path = base.inputPath
     const { tags, duration, durationWithTags, cover, foreignTags } = read
     const { failed, missing, reviewRaw, fileDate } = read
-    if (missing) importMissing.current.add(base.id)
     const s = searchFromTags(parseFileName(path), tags)
     const live = tracksRef.current.find((t) => t.id === base.id)
     const { saved, ...held } = takeRestored(
@@ -1538,12 +1637,12 @@ export function useTrackLibrary({
         ignoredPaths.current.add(removed.inputPath)
         if (removed.outputPath) ignoredPaths.current.add(removed.outputPath)
         if (!stays) {
-          readSlot.current.unreserve(new Set([id]))
+          settleAll([id])
           onRemoveRef.current([removed])
         }
       }
     },
-    [setSelection],
+    [setSelection, settleAll],
   )
 
   // Drops a subset of rows from the list (the selection, or the filtered-visible set) —
@@ -1573,10 +1672,10 @@ export function useTrackLibrary({
         ignoredPaths.current.add(track.inputPath)
         if (track.outputPath) ignoredPaths.current.add(track.outputPath)
       }
-      readSlot.current.unreserve(new Set(removed.map((t) => t.id)))
+      settleAll(removed.map((t) => t.id))
       onRemoveRef.current(removed)
     },
-    [setSelection],
+    [setSelection, settleAll],
   )
 
   // A row read under a date remembered from last launch shows the file as it was then; the
@@ -1643,7 +1742,7 @@ export function useTrackLibrary({
     const cleared = tracksRef.current
     // An import still reading is reading for a crate that no longer exists: without
     // this the pill kept counting toward a total whose rows had just been emptied out.
-    cancelImport()
+    const unread = stopImports()
     offerPending(null)
     // Emptying the list is a context change like an import: drop any full-window maximized
     // view now, so it can't linger on the store and re-open over the next crate's still-
@@ -1653,6 +1752,7 @@ export function useTrackLibrary({
     void window.api.unwatchFolders()
     if (filesOpenRef.current && cleared.some((t) => listedIn(listedBySource.current, t))) {
       removeTracks(cleared.map((t) => t.id))
+      dropUnread(unread)
       return
     }
     setTracks([])
@@ -1667,17 +1767,32 @@ export function useTrackLibrary({
   }, [])
 
   // Stops an import mid-flight: the reads already running finish (their results are
-  // worth keeping), nothing further is picked off the queue, and the rows that never
-  // got read are dropped by the settle handler in addPaths.
-  function cancelImport(): void {
-    importGeneration.current += 1
-    asking.current = 0
-    importDone.current = 0
-    importTotal.current = 0
-    importFailed.current = new Set()
-    importMissing.current = new Set()
+  // worth keeping) and nothing further is asked or read. Gives the rows that never got
+  // their tags read.
+  function stopImports(): Set<string> {
+    const unread = new Set<string>()
+    for (const [id, row] of pending.current) {
+      if (!row.reading) unread.add(id)
+      answeredFor(row)
+    }
+    pending.current.clear()
+    disks.current.clear()
+    readSlot.current.unreserve(unread)
     progressPending.current = false
     setImportProgress(null)
+    return unread
+  }
+
+  // The rows that never got their tags read carry nothing but a filename, and leaving them
+  // would put rows in the crate that look like tracks with no metadata. Rows already read are
+  // finished work and stay — cancel means "stop working", not "undo".
+  function dropUnread(unread: ReadonlySet<string>): void {
+    tracksRef.current = tracksRef.current.filter((t) => !unread.has(t.id))
+    setTracks((prev) => prev.filter((t) => !unread.has(t.id)))
+  }
+
+  function cancelImport(): void {
+    dropUnread(stopImports())
   }
 
   return {
