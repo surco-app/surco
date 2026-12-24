@@ -10143,6 +10143,40 @@ describe('App source playlists', () => {
       await waitFor(() => expect(screen.queryByTestId('smart-modal')).not.toBeInTheDocument())
     })
 
+    // The dialog was no layer for the shortcuts: with the focus on one of its buttons the
+    // arrows stepped the selection of the list behind it.
+    describe.each([
+      ['one of its buttons', 'smart-cancel'],
+      ['the name field', 'smart-name'],
+    ])('with the focus on %s', (_where, testid) => {
+      it.each([
+        ['⌘A', { key: 'a', metaKey: true }],
+        ['the down arrow', { key: 'ArrowDown' }],
+        ['the up arrow', { key: 'ArrowUp' }],
+        ['space', { key: ' ' }],
+        ['delete', { key: 'Backspace' }],
+        ['forward delete', { key: 'Delete' }],
+      ])('leaves the list behind alone on %s', async (_key, press) => {
+        const edit = vi.fn<ProgramReads['editPlaylist']>().mockResolvedValue({ applied: true })
+        await openFactory({
+          getSettings: vi.fn().mockResolvedValue(settings({ syncRekordbox: true })),
+          dj: djReads({ rekordbox: { editPlaylist: edit } }),
+        })
+        fireEvent.click(screen.getAllByTestId('track-row')[1])
+        const before = selectedRowIndexes()
+        fireEvent.click(await screen.findByTestId('source-tree-new-smart'))
+        await screen.findByTestId('smart-modal')
+        const held = screen.getByTestId(testid)
+        held.focus()
+        fireEvent.keyDown(held, press)
+        await act(async () => {})
+        expect(selectedRowIndexes()).toEqual(before)
+        expect(screen.queryByTestId('confirm-ok')).not.toBeInTheDocument()
+        expect(screen.queryByTestId('player')).not.toBeInTheDocument()
+        expect(edit).not.toHaveBeenCalled()
+      })
+    })
+
     it('closes the open field menu first, and the dialog with the next Escape', async () => {
       await openRules({})
       fireEvent.click(screen.getByTestId('smart-rule-0-field'))

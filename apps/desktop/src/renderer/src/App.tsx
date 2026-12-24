@@ -7439,6 +7439,7 @@ export default function App(): React.JSX.Element {
     pasteTracklist,
     sessionWizard,
     transferModal,
+    smartList: smartTree.modal,
   })
   overlayOpenRef.current = overlayOpen
 

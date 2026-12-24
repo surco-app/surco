@@ -15,6 +15,7 @@ const closed: OverlayLayers = {
   pasteTracklist: null,
   sessionWizard: null,
   transferModal: null,
+  smartList: null,
 }
 
 describe('overlayOpenOf', () => {
@@ -33,6 +34,7 @@ describe('overlayOpenOf', () => {
       { usbModal: { preselect: null, source: 'rekordbox' } },
       { pasteTracklist: { node: { id: 'p', name: 'Set', kind: 'playlist' }, create: false } },
       { sessionWizard: { parentId: 'root', adjust: false } },
+      { smartList: {} },
       {
         transferModal: {
           request: { from: 'traktor', to: 'rekordbox', paths: ['/m/a.wav'] },
