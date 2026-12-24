@@ -98,6 +98,16 @@ describe('stats of the tracks on disk', () => {
     expect(counter.max).toBeLessThanOrEqual(3)
   })
 
+  it('asks ahead for both reads of a row on screen, the whole one and the light', async () => {
+    const opening = expandPaths(paths)
+    const mine = '/Volumes/NAS/selected.wav'
+    await peekMeta(mine, true, { urgent: true })
+    await opening
+
+    expect(counter.order.filter((path) => path === mine)).toHaveLength(2)
+    expect(counter.order.lastIndexOf(mine)).toBeLessThanOrEqual(9)
+  })
+
   it("keeps the launch sweep of the smart lists' tags to three as well, since its four stats at a time took every libuv thread for the whole library", async () => {
     const stamps = await Promise.all(paths.map(fileStamp))
     expect(stamps).toEqual(paths.map(() => '1:1'))

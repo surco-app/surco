@@ -3144,6 +3144,28 @@ describe('useTrackLibrary while the cache is still being asked', () => {
     expect(row('/m/3.wav').meta.title).toBe('read /m/3.wav')
   })
 
+  it('does not ask again about a row on screen already waiting to be read', async () => {
+    const { result, asks, reads, row, add } = setupAsks()
+    await add(paths.slice(0, 16))
+    await asks[0].answer([])
+    act(() => result.current.prioritizeReads([row('/m/12.wav').id]))
+    expect(asks).toHaveLength(1)
+    await reads[0].finish()
+
+    expect(reads.at(-1)?.path).toBe('/m/12.wav')
+  })
+
+  it('goes on asking about the rest while the calls for rows on screen are under way', async () => {
+    const { result, asks, row, add } = setupAsks()
+    await add(paths)
+    for (const path of ['/m/150.wav', '/m/151.wav'])
+      act(() => result.current.prioritizeReads([row(path).id]))
+    const before = asks.length
+    await asks[0].answer(asks[0].paths)
+
+    expect(asks.slice(before)).toMatchObject([{ onScreen: false }])
+  })
+
   it('does not end the import while the rows on screen are still being asked about', async () => {
     const { result, asks, reads, row, add, onMetaReadFailed } = setupAsks()
     await add(paths.slice(0, 40))
