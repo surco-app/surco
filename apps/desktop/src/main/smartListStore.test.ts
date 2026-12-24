@@ -16,7 +16,7 @@ vi.mock('node:fs', async (original) => {
   }
 })
 
-import { createSmartListStore } from './smartListStore'
+import { createSmartListStore, unlinkPlaylist } from './smartListStore'
 
 afterEach(() => {
   held.code = null
@@ -191,5 +191,17 @@ describe('createSmartListStore', () => {
     store.setLink('a', 'traktor', { playlistId: 't' })
     store.clearLink('a', 'rekordbox')
     expect(store.get('a')?.links).toEqual({ traktor: { playlistId: 't' } })
+  })
+
+  it('lets go of a playlist in one program for every list linked to it there, and of no other', async () => {
+    const store = createSmartListStore(await fileIn())
+    store.save(draft('a'))
+    store.save(draft('b', 'Techno'))
+    store.setLink('a', 'serato', { playlistId: 'House' })
+    store.setLink('a', 'virtualdj', { playlistId: 'House' })
+    store.setLink('b', 'serato', { playlistId: 'Techno' })
+    unlinkPlaylist(store, 'serato', 'House')
+    expect(store.get('a')?.links).toEqual({ virtualdj: { playlistId: 'House' } })
+    expect(store.get('b')?.links).toEqual({ serato: { playlistId: 'Techno' } })
   })
 })

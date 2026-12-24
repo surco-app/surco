@@ -150,6 +150,7 @@ function llevar(start: string, names: { plan: Names; batch: Names; run: Names })
     cues: cues as unknown as TransferRunDeps['cues'],
     read: read as unknown as TransferRunDeps['read'],
     smartListIds: () => new Set(),
+    replacing: () => {},
     meta: async () => META,
     facts: async () => null,
     copies: async () => [],

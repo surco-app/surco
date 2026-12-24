@@ -548,6 +548,7 @@ function runnerOver(
     cues: w.cues,
     read: w.reads,
     smartListIds: () => new Set(),
+    replacing: () => {},
     meta,
     facts,
     copies: async () => [],

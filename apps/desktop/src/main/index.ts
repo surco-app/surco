@@ -395,7 +395,7 @@ import {
 } from './settings'
 import { MUSIC_ANSWER_MS, registerShellIpc } from './shellIpc'
 import { registerSmartListIpc } from './smartListIpc'
-import { createSmartListStore } from './smartListStore'
+import { createSmartListStore, unlinkPlaylist } from './smartListStore'
 import {
   createdIdInQueue,
   createSmartSync,
@@ -3561,6 +3561,13 @@ function registerIpc(): void {
       read: reads,
       smartListIds: (program) =>
         smartPlaylistIds(smartListStore.all(), program, smartListPrograms()),
+      replacing: (program, playlistId) => {
+        try {
+          unlinkPlaylist(smartListStore, program, playlistId)
+        } catch (err) {
+          log.warn(`smart lists kept their link to a replaced playlist: ${String(err)}`)
+        }
+      },
       meta: async (path) => rekordboxMetaFrom(await readTags(path)),
       facts: (path, meta) =>
         readContentFacts(path, meta, {

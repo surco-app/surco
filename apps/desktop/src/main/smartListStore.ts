@@ -26,6 +26,20 @@ export interface SmartListStore {
   unbury(listId: string, program: DjProgram, library?: string): void
 }
 
+// The lists linked to a playlist in a program let go of it: it is the DJ's from then on, and
+// the lists make their own again once the program is synced.
+export function unlinkPlaylist(
+  store: Pick<SmartListStore, 'all' | 'clearLink'>,
+  program: DjProgram,
+  playlistId: string,
+): void {
+  for (const list of store.all()) {
+    const link = list.links[program]
+    if (link && 'playlistId' in link && link.playlistId === playlistId)
+      store.clearLink(list.id, program)
+  }
+}
+
 export interface Buried {
   listId: string
   name: string
