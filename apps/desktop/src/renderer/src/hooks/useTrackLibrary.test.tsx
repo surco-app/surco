@@ -4016,6 +4016,22 @@ describe('useTrackLibrary edits made while the file is read', () => {
         expect(field).toBeFalsy()
     })
 
+    // The sweep leaves a doubtful match for the DJ to judge: nothing is applied to the row.
+    it('stays when the sweep only leaves a match to review meanwhile', async () => {
+      const { editThenLand } = setupRead('file')
+      const row = await editThenLand(() => ({ matchConfidence: 0.4, matchReview: true }), saved)
+
+      const { matched, autoMatched, matchConfidence, matchProvider, handEdited } = saved
+      expect(row).toMatchObject({
+        matched,
+        autoMatched,
+        matchConfidence,
+        matchProvider,
+        handEdited,
+        appliedRelease: saved.appliedRelease,
+      })
+    })
+
     it('stays when only a field was typed meanwhile', async () => {
       const { editThenLand } = setupRead('file')
       const { handEdited: _, ...found } = saved

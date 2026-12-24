@@ -45,7 +45,8 @@ const MATCH_FIELDS: ReadonlySet<string> = new Set<keyof TrackItem>([
 
 // The session's saved edit goes over the file, but not over what was done to the row while it
 // was read: that is newer than both. A match made or cleared meanwhile takes the place of the
-// whole saved one, hand edits included: field by field, the two mixed.
+// whole saved one, hand edits included: field by field, the two mixed. A confidence alone is no
+// match: the sweep writes it with the ones it leaves for the DJ to review.
 export function restoredUnder(
   imported: TrackItem,
   live: TrackItem,
@@ -53,7 +54,9 @@ export function restoredUnder(
 ): Partial<TrackItem> {
   const touched = (field: string): boolean =>
     live[field as keyof TrackItem] !== imported[field as keyof TrackItem]
-  const rematched = touched('metaCleared') || [...MATCH_FIELDS].some(touched)
+  const rematched =
+    touched('metaCleared') ||
+    [...MATCH_FIELDS].some((field) => field !== 'matchConfidence' && touched(field))
   return Object.fromEntries(
     Object.entries(restored).filter(([field]) => {
       if (rematched && (field === 'handEdited' || MATCH_FIELDS.has(field))) return false
