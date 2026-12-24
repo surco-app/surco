@@ -1772,19 +1772,30 @@ describe('Field of several lines', () => {
     const box = screen.getByTestId('field-comment')
     const cut = screen.getByTestId('field-cut-comment')
     expect(cut).toHaveAttribute('aria-hidden', 'true')
-    expect(cut).toHaveClass('absolute', 'line-clamp-7', 'peer-focus:hidden')
+    // Figures as wide as the box draws them, and no scroll bar in it, or the lines break elsewhere.
+    expect(cut).toHaveClass('absolute', 'line-clamp-7', 'tabular-nums')
+    expect(box).toHaveClass('[scrollbar-width:none]')
     expect(cut.textContent).toBe(comment)
-    expect(box).toHaveClass('not-focus:text-transparent', 'not-focus:overflow-hidden')
-    box.focus()
+    expect(box).toHaveClass('text-transparent', 'overflow-y-hidden')
+    act(() => box.focus())
+    expect(screen.queryByTestId('field-cut-comment')).toBeNull()
+    expect(box).not.toHaveClass('text-transparent')
+    expect(box).not.toHaveClass('overflow-y-hidden')
     box.scrollTop = 40
-    box.blur()
+    // Another app in front: the box blurs and is still the one written in.
+    fireEvent.blur(box)
+    expect(box).toHaveFocus()
+    expect(box.scrollTop).toBe(40)
+    expect(screen.queryByTestId('field-cut-comment')).toBeNull()
+    act(() => box.blur())
     expect(box.scrollTop).toBe(0)
+    expect(screen.getByTestId('field-cut-comment')).toBeInTheDocument()
   })
 
   it('draws nothing over a comment that fits', () => {
     render(field)
     expect(screen.queryByTestId('field-cut-comment')).toBeNull()
-    expect(screen.getByTestId('field-comment')).not.toHaveClass('not-focus:text-transparent')
+    expect(screen.getByTestId('field-comment')).not.toHaveClass('text-transparent')
   })
 })
 
@@ -1950,7 +1961,11 @@ describe('Field in the heading', () => {
     const inFlow = (row: Element) =>
       [row, ...row.querySelectorAll('*')]
         .filter((e) => !e.closest('.absolute, .sr-only'))
-        .map((e) => `${e.tagName} ${e.className}`.replace(/not-focus:\S+/g, '').trim())
+        .map((e) =>
+          `${e.tagName} ${e.className}`
+            .replace(/(\S*text-transparent|overflow-y-hidden)/g, '')
+            .trim(),
+        )
     const { rerender } = render(heading({ value: 'Pray' }))
     const row = screen.getByTestId('field-title').closest('[data-field-row]') as HTMLElement
     const short = inFlow(row)

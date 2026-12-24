@@ -38,9 +38,10 @@ const BUTTON_SLOT = ['right-1.5', 'right-7', 'right-12.5']
 const BUTTON_PADDING = ['pr-2', 'pr-7', 'pr-14', 'pr-20']
 
 // The form is a list of label, value and a thin line. The box waits, already taking its place,
-// until the pointer is on the row or the caret in it, so nothing moves when it shows.
+// until the pointer is on the row or the caret in it, so nothing moves when it shows. The colour of
+// the text is not eased: a cut text changes hands with the one drawn over it at once.
 const BOX_CLASS =
-  'peer block w-full rounded-md border border-transparent pl-2 outline-none transition-colors placeholder:text-fg-faint group-hover:border-[var(--color-line-strong)] focus:border-[var(--color-accent)]'
+  'peer block w-full rounded-md border border-transparent pl-2 outline-none transition-[background-color,border-color] placeholder:text-fg-faint group-hover:border-[var(--color-line-strong)] focus:border-[var(--color-accent)]'
 const WRITABLE_CLASS = 'group-hover:bg-[var(--color-field-rest)] focus:bg-[var(--color-field)]'
 const ROW_TEXT_CLASS = 'py-1.5 text-sm compact:py-0.5'
 export const FIELD_BOX_CLASS = `${BOX_CLASS} ${WRITABLE_CLASS} ${ROW_TEXT_CLASS}`
@@ -55,9 +56,10 @@ const HEADING_TEXT_CLASS = {
 }
 
 // Seven whole lines at most. Its bottom padding is the gap a line leaves above its letters, so
-// scrolled to the top nothing of the eighth shows in it.
+// scrolled to the top nothing of the eighth shows in it. A scroll bar would take width from the
+// text and break its lines elsewhere than at rest.
 const COMMENT_BOX_CLASS =
-  'field-sizing-content max-h-[calc(7lh+12px)] min-h-[34px] resize-none pb-1 compact:max-h-[calc(7lh+6px)] compact:min-h-0 compact:pb-0.5'
+  'field-sizing-content max-h-[calc(7lh+12px)] min-h-[34px] resize-none pb-1 compact:max-h-[calc(7lh+6px)] compact:min-h-0 compact:pb-0.5 [scrollbar-width:none]'
 
 // The two tracks of the form's list, taken by each row so its line crosses both. Below 24rem
 // the label goes above its value.
@@ -315,6 +317,8 @@ export const Field = memo(function Field({
   // The title keeps two lines and a comment grows to seven, and a longer one says it goes on.
   const lines = wraps || !!multiline
   const [textCut, setTextCut] = useState(false)
+  const [writing, setWriting] = useState(false)
+  const drawnCut = textCut && !writing
   // biome-ignore lint/correctness/useExhaustiveDependencies: the text shown is the trigger to measure again, not a value read in the body.
   useLayoutEffect(() => {
     const box = inputRef.current
@@ -535,9 +539,14 @@ export const Field = memo(function Field({
     onKeyDown,
     onFocus: () => {
       mixedAtFocus.current = !!mixed
+      if (lines) setWriting(true)
     },
     onBlur: () => {
-      if (lines && inputRef.current) inputRef.current.scrollTop = 0
+      // Another app in front blurs the box too, but it stays the one being written in.
+      if (lines && inputRef.current !== document.activeElement) {
+        setWriting(false)
+        if (inputRef.current) inputRef.current.scrollTop = 0
+      }
       if (dirty.current) commitTyped(draft)
     },
   }
@@ -559,9 +568,7 @@ export const Field = memo(function Field({
             rows={1}
             {...boxProps}
             className={`${boxClass} ${multiline ? COMMENT_BOX_CLASS : ''} ${
-              textCut
-                ? 'not-focus:overflow-hidden not-focus:text-transparent not-focus:placeholder:text-transparent'
-                : ''
+              drawnCut ? 'overflow-y-hidden text-transparent placeholder:text-transparent' : ''
             }`}
           />
         ) : (
@@ -571,12 +578,12 @@ export const Field = memo(function Field({
         {!heading && !readOnly && !placeholder && draft === '' && <BlankMark name={name} />}
         {/* A text box cannot end in an ellipsis, so while it is not being written in the same
             text is drawn over it cut to its lines, broken where the box breaks it. */}
-        {textCut && (
+        {drawnCut && (
           <span
             data-testid={`field-cut-${name}`}
             aria-hidden="true"
             dir="auto"
-            className={`pointer-events-none absolute inset-x-px top-px pl-2 break-words whitespace-pre-wrap peer-focus:hidden ${
+            className={`pointer-events-none absolute inset-x-px top-px pl-2 break-words whitespace-pre-wrap tabular-nums ${
               wraps
                 ? `my-0.5 line-clamp-2 ${HEADING_TYPE_CLASS.title} ${draft === '' ? '' : 'font-semibold'}`
                 : 'mt-1.5 line-clamp-7 text-sm compact:mt-0.5'
