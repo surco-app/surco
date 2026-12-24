@@ -46,11 +46,11 @@ const ROW_TEXT_CLASS = 'py-1.5 text-sm compact:py-0.5'
 export const FIELD_BOX_CLASS = `${BOX_CLASS} ${WRITABLE_CLASS} ${ROW_TEXT_CLASS}`
 
 const HEADING_TYPE_CLASS = {
-  title: 'text-xl leading-6 font-semibold compact:text-base compact:leading-[22px]',
+  title: 'text-xl leading-6 compact:text-base compact:leading-[22px]',
   artist: 'text-base leading-6 compact:text-sm compact:leading-5',
 }
 const HEADING_TEXT_CLASS = {
-  title: `max-h-[calc(2lh+6px)] resize-none overflow-y-auto py-0.5 placeholder:font-normal [field-sizing:content] [scrollbar-width:none] ${HEADING_TYPE_CLASS.title}`,
+  title: `max-h-[calc(2lh+6px)] resize-none overflow-y-auto py-0.5 font-semibold placeholder:font-normal [field-sizing:content] [scrollbar-width:none] ${HEADING_TYPE_CLASS.title}`,
   artist: `truncate py-0.5 text-fg-muted ${HEADING_TYPE_CLASS.artist}`,
 }
 
@@ -66,6 +66,27 @@ export const FIELD_LABEL_CLASS =
 // Out by the padding of the box while the label is above, so the value starts under it.
 export const FIELD_CELL_CLASS = '-ml-[9px] min-w-0 beside:ml-0'
 export const FIELD_CHIPS_CLASS = '-mt-1 pb-1.5 pl-[9px]'
+
+// An empty row has nothing else to say it takes text, since its box waits for the pointer: a
+// dotted stretch of line where the value would start.
+export function BlankMark({ name }: { name: string }): React.JSX.Element {
+  return (
+    <span
+      data-testid={`field-blank-${name}`}
+      aria-hidden="true"
+      className="pointer-events-none absolute top-[1.35rem] left-[9px] w-8 border-b border-dotted border-fg-faint transition-opacity group-hover:opacity-0 peer-focus:opacity-0 compact:top-[1.1rem]"
+    />
+  )
+}
+
+// A title is one line however it is drawn: a break inside it is a space, and one at an end,
+// which copying a whole line brings along, is nothing.
+const LINE_BREAK = /[\r\n\u2028\u2029]/
+function oneLine(text: string): string {
+  return text
+    .replace(/^\s*[\r\n\u2028\u2029]\s*|\s*[\r\n\u2028\u2029]\s*$/g, '')
+    .replace(/\s*[\r\n\u2028\u2029]\s*/g, ' ')
+}
 
 const TEXT_BOXES = 'input[data-testid^="field-"]:not([type]), textarea[data-testid^="field-"]'
 
@@ -256,7 +277,8 @@ export const Field = memo(function Field({
   }, [value])
   // Commit now: flush any pending debounce and push the buffered text up. Used by the
   // debounce, by blur, and by the chips/menu so every path funnels through one place.
-  function commit(next: string): void {
+  function commit(text: string): void {
+    const next = wraps ? oneLine(text) : text
     clearTimeout(timer.current)
     dirty.current = false
     setDraft(next)
@@ -300,14 +322,30 @@ export const Field = memo(function Field({
   }, [wraps, draft, shownPlaceholder])
   const typed = useRef(value)
   function onType(text: string): void {
-    // A title is one line however it is drawn, so a pasted break becomes a space.
-    const next = wraps ? text.replace(/\s*[\r\n]+\s*/g, ' ') : text
+    const next = wraps ? oneLine(text) : text
     dirty.current = true
     typed.current = next
     setDraft(next)
     clearTimeout(timer.current)
     timer.current = setTimeout(() => commitTyped(next), COMMIT_DEBOUNCE_MS)
   }
+  // Breaks are kept out before they get in, whichever keys or paste bring them: text changed
+  // after it lands would lose the caret and the browser's own ⌘Z.
+  useEffect(() => {
+    const box = inputRef.current
+    if (!wraps || !box) return
+    const onBeforeInput = (e: InputEvent) => {
+      const text = e.data ?? ''
+      if (/^insert(LineBreak|Paragraph)$/.test(e.inputType)) e.preventDefault()
+      else if (LINE_BREAK.test(text)) {
+        e.preventDefault()
+        const line = oneLine(text)
+        if (line) document.execCommand('insertText', false, line)
+      }
+    }
+    box.addEventListener('beforeinput', onBeforeInput)
+    return () => box.removeEventListener('beforeinput', onBeforeInput)
+  }, [wraps])
   const insertTriggerRef = useRef<HTMLButtonElement>(null)
   const restoreRef = useRef<HTMLButtonElement>(null)
   // The buttons inside the box are out of the tab order, so ↓ with the caret at the end of
@@ -353,10 +391,6 @@ export const Field = memo(function Field({
       if (openFromKeyboard()) e.preventDefault()
       return
     }
-    if (wraps && e.key === 'Enter' && (e.shiftKey || e.altKey) && !e.metaKey && !e.ctrlKey) {
-      e.preventDefault()
-      return
-    }
     if (
       e.key !== 'Enter' ||
       multiline ||
@@ -386,7 +420,9 @@ export const Field = memo(function Field({
     }
   }, [latestCommit])
   // A field never offers itself, and an empty field has nothing to insert.
-  const insertable = (insertSources ?? []).filter((s) => s.key !== name && s.value.trim() !== '')
+  const insertable = (insertSources ?? [])
+    .filter((s) => s.key !== name && s.value.trim() !== '')
+    .map((s) => (wraps ? { ...s, value: oneLine(s.value) } : s))
   // The menu also formats the field's own text and can offer a "without version"
   // result, so on fields that host it (insertSources provided) it appears whenever
   // there is something to insert, text to format, a clean-up to apply, OR a value to
@@ -517,7 +553,7 @@ export const Field = memo(function Field({
           <textarea
             rows={1}
             {...boxProps}
-            className={`${boxClass} ${titleCut && draft !== '' ? 'not-focus:text-transparent' : ''}`}
+            className={`${boxClass} ${titleCut ? 'not-focus:text-transparent not-focus:placeholder:text-transparent' : ''}`}
           />
         ) : multiline ? (
           <textarea
@@ -529,27 +565,19 @@ export const Field = memo(function Field({
           <input {...boxProps} className={`truncate ${boxClass}`} />
         )}
         {heading && requiredDot}
-        {/* An empty row has nothing else to say it takes text, since its box waits for the
-            pointer: a dotted stretch of line where the value would start. */}
-        {!heading && !readOnly && !placeholder && draft === '' && (
-          <span
-            data-testid={`field-blank-${name}`}
-            aria-hidden="true"
-            className="pointer-events-none absolute top-[1.35rem] left-[9px] w-8 border-b border-dotted border-fg-faint transition-opacity group-hover:opacity-0 peer-focus:opacity-0 compact:top-[1.1rem]"
-          />
-        )}
+        {!heading && !readOnly && !placeholder && draft === '' && <BlankMark name={name} />}
         {/* A text box cannot end in an ellipsis, so while it is not being written in the same
-            text is drawn over it cut to its two lines. */}
-        {titleCut && draft !== '' && (
+            text is drawn over it cut to its two lines, broken where the box breaks it. */}
+        {titleCut && (
           <span
             data-testid={`field-cut-${name}`}
             aria-hidden="true"
             dir="auto"
-            className={`pointer-events-none absolute inset-x-px top-px line-clamp-2 pl-2 peer-focus:hidden ${
+            className={`pointer-events-none absolute inset-x-px top-px line-clamp-2 pl-2 break-words whitespace-pre-wrap peer-focus:hidden ${
               HEADING_TYPE_CLASS.title
-            } ${BUTTON_PADDING[Number(!!readOnly)]} my-0.5`}
+            } ${draft === '' ? 'text-fg-faint' : 'font-semibold'} ${BUTTON_PADDING[Number(!!readOnly)]} my-0.5`}
           >
-            {draft}
+            {draft || shownPlaceholder}
           </span>
         )}
         {readOnly && (

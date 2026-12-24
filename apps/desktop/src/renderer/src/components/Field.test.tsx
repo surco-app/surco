@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest'
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { useState } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import '../i18n'
@@ -1775,6 +1775,85 @@ describe('Field in the heading', () => {
     expect(screen.getByTestId('field-title')).toHaveAttribute('placeholder', 'One · Two')
   })
 
+  const breakInput = (inputType: string, data: string | null = null) =>
+    new InputEvent('beforeinput', { inputType, data, bubbles: true, cancelable: true })
+
+  // Typed in through the browser's own command, which is what leaves the caret after the text
+  // and lets ⌘Z take the paste back.
+  function insertsText(): ReturnType<typeof vi.fn> {
+    const insert = vi.fn((_: string, __: boolean, text: string) => {
+      const box = document.activeElement as HTMLTextAreaElement
+      box.setRangeText(text, box.selectionStart, box.selectionEnd, 'end')
+      fireEvent.input(box)
+      return true
+    })
+    Object.defineProperty(document, 'execCommand', { value: insert, configurable: true })
+    return insert
+  }
+
+  it.each([
+    ['at the end', 'Pray\n', 'Tina Pray Mix', 9],
+    ['at both ends, with their spaces', ' \r\n Pray \n\n', 'Tina Pray Mix', 9],
+    ['in the middle', 'Pray \r\n  Again', 'Tina Pray Again Mix', 15],
+    ['of nothing but breaks', '\n\n', 'Tina  Mix', 5],
+  ])('pastes a text with breaks %s as one line, with the caret after it', (_, text, whole, at) => {
+    const insert = insertsText()
+    render(heading({ value: 'Tina  Mix' }))
+    const title = screen.getByTestId('field-title') as HTMLTextAreaElement
+    title.focus()
+    title.setSelectionRange(5, 5)
+    expect(fireEvent(title, breakInput('insertFromPaste', text))).toBe(false)
+    expect(title).toHaveValue(whole)
+    expect(title.selectionStart).toBe(at)
+    for (const [command, , given] of insert.mock.calls)
+      expect([command, given]).toEqual(['insertText', expect.not.stringMatching(/^\s|\s$|[\r\n]/)])
+  })
+
+  it('leaves a paste of one line to the browser', () => {
+    const insert = insertsText()
+    render(heading({ value: 'Tina' }))
+    const title = screen.getByTestId('field-title')
+    expect(fireEvent(title, breakInput('insertFromPaste', ' Pray '))).toBe(true)
+    expect(insert).not.toHaveBeenCalled()
+  })
+
+  it('drops the breaks at the ends of a text that reaches the box by any other way', () => {
+    render(heading())
+    const title = screen.getByTestId('field-title')
+    fireEvent.change(title, { target: { value: 'Pray\n' } })
+    expect(title).toHaveValue('Pray')
+    fireEvent.change(title, { target: { value: 'Pray ' } })
+    expect(title).toHaveValue('Pray ')
+  })
+
+  it('inserts a comment of two lines as one, with the caret after it', async () => {
+    const onChange = vi.fn()
+    render(
+      heading({
+        value: 'Pray',
+        onChange,
+        insertSources: [{ key: 'comment', label: 'Comment', value: 'Side A\nPromo\n' }],
+      }),
+    )
+    fireEvent.click(screen.getByTestId('field-insert-title'))
+    fireEvent.click(screen.getByTestId('field-insert-option-comment'))
+    expect(onChange).toHaveBeenCalledExactlyOnceWith('PraySide A Promo')
+    const title = screen.getByTestId('field-title') as HTMLTextAreaElement
+    await waitFor(() => expect(title).toHaveFocus())
+    expect(title.selectionStart).toBe('PraySide A Promo'.length)
+  })
+
+  it.each([
+    ['cleanResult', 'field-insert-option-clean'],
+    ['formatResult', 'field-insert-option-title-format'],
+  ])('writes no break from the %s of the menu', (prop, id) => {
+    const onChange = vi.fn()
+    render(heading({ value: 'Pray\nMix', onChange, insertSources: [], [prop]: 'Pray\nAgain' }))
+    fireEvent.click(screen.getByTestId('field-insert-title'))
+    fireEvent.click(screen.getByTestId(id))
+    expect(onChange).toHaveBeenCalledExactlyOnceWith('Pray Again')
+  })
+
   it('wraps a long title, but Enter still moves on and no line break gets in', () => {
     vi.useFakeTimers()
     const onChange = vi.fn()
@@ -1790,8 +1869,12 @@ describe('Field in the heading', () => {
     title.focus()
     fireEvent.change(title, { target: { value: 'Pray\nW.I.P.' } })
     expect(title).toHaveValue('Pray W.I.P.')
-    expect(fireEvent.keyDown(title, { key: 'Enter', shiftKey: true })).toBe(false)
-    expect(fireEvent.keyDown(title, { key: 'Enter', metaKey: true })).toBe(true)
+    for (const inputType of ['insertLineBreak', 'insertParagraph'])
+      expect(fireEvent(title, breakInput(inputType)), inputType).toBe(false)
+    expect(fireEvent(title, breakInput('insertText', 'a'))).toBe(true)
+    // A Return with a modifier may be a command of the app, so the key itself goes on.
+    for (const held of ['metaKey', 'ctrlKey', 'shiftKey', 'altKey'])
+      expect(fireEvent.keyDown(title, { key: 'Enter', [held]: true }), held).toBe(true)
     fireEvent.keyDown(title, { key: 'Enter' })
     expect(onChange).toHaveBeenCalledWith('Pray W.I.P.')
     expect(screen.getByTestId('field-artist')).toHaveFocus()
@@ -1817,14 +1900,37 @@ describe('Field in the heading', () => {
     vi.useRealTimers()
   })
 
+  // Several long titles of a selection were cut at the second line with nothing to say so.
+  it('tells of differing titles longer than its two lines too', () => {
+    const heights = [
+      vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(72),
+      vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(52),
+    ]
+    const whole = 'Pray (W.I.P. In The Church Mix) · Mysterious Times · Forever'
+    render(heading({ mixed: true, placeholder: whole, placeholderTooltip: true }))
+    expect(screen.getByTestId('field-cut-title')).toHaveTextContent(whole)
+    for (const h of heights) h.mockRestore()
+  })
+
   // The artist and everything under it stay where they are from one track to the next.
   it('keeps the room of two lines for a short title as for a long one', () => {
+    const inFlow = (row: Element) =>
+      [row, ...row.querySelectorAll('*')]
+        .filter((e) => !e.closest('.absolute, .sr-only'))
+        .map((e) => `${e.tagName} ${e.className}`.replace(/\S*text-transparent/g, '').trim())
     const { rerender } = render(heading({ value: 'Pray' }))
     const row = screen.getByTestId('field-title').closest('[data-field-row]') as HTMLElement
-    const short = row.className
-    expect(short).toMatch(/\bmin-h-\[78px\]/)
-    rerender(heading({ value: 'Tina Cousins - Pray (W.I.P. In The Church Mix)' }))
-    expect(row.className).toBe(short)
+    const short = inFlow(row)
+    // Its buttons, two lines of 24 px, the padding and the border.
+    expect(row).toHaveClass('min-h-[78px]')
+    const heights = [
+      vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(72),
+      vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(52),
+    ]
+    rerender(heading({ value: 'Tina Cousins - Pray (W.I.P. In The Church Mix) [Extended]' }))
+    for (const h of heights) h.mockRestore()
+    expect(screen.getByTestId('field-cut-title')).toBeInTheDocument()
+    expect(inFlow(row)).toEqual(short)
   })
 
   it('says nothing of a title that fits', () => {

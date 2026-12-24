@@ -42,6 +42,8 @@ interface Props {
   line?: 'first' | 'above'
 }
 
+const BUTTON_LINE = { first: 'top-1.5 compact:top-0.5', above: 'bottom-full' }
+
 // In-field actions menu: inserts the current value of another metadata field at
 // the caret ("add the year to the title" without retyping), and fixes the value's
 // case (rip tags often arrive ALL CAPS). It inserts the resolved value — never a
@@ -51,8 +53,6 @@ interface Props {
 // is captured on the trigger's mousedown, while the input still has focus (the
 // click itself blurs it); when the input wasn't focused at all the value appends
 // at the end, which matches the common intent.
-const BUTTON_LINE = { first: 'top-1.5 compact:top-0.5', above: 'bottom-full' }
-
 export function FieldInsertMenu({
   fieldName,
   sources,
