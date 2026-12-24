@@ -379,11 +379,11 @@ describe('CuesTab', () => {
       }),
     })
     render(<Harness />)
+    expect(await screen.findByTestId('settings-cue-flow-to-traktor-missing')).toBeInTheDocument()
     await waitFor(() => {
       expect(screen.queryByTestId('settings-cue-flow-to-engine-missing')).not.toBeInTheDocument()
       expect(screen.queryByTestId('settings-cue-flow-to-serato-missing')).not.toBeInTheDocument()
     })
-    expect(screen.getByTestId('settings-cue-flow-to-traktor-missing')).toBeInTheDocument()
     cleanup()
     installApi({
       dj: djReads({
