@@ -146,6 +146,7 @@ export function buildPlaylistTracksScript(persistentId: string, from = 1, to?: n
     // all 400 of one playlist). Importing those would write stars nobody gave, so the kind
     // travels too and only `user` survives the parse.
     '  set theRatingKinds to rating kind of tracks f thru u of theList',
+    '  set thePlays to played count of tracks f thru u of theList',
     'end tell',
     'if class of theLocs is not list then set theLocs to {theLocs}',
     'if class of thePids is not list then set thePids to {thePids}',
@@ -157,6 +158,7 @@ export function buildPlaylistTracksScript(persistentId: string, from = 1, to?: n
     'if class of theBpms is not list then set theBpms to {theBpms}',
     'if class of theRatings is not list then set theRatings to {theRatings}',
     'if class of theRatingKinds is not list then set theRatingKinds to {theRatingKinds}',
+    'if class of thePlays is not list then set thePlays to {thePlays}',
     'set out to {}',
     'repeat with i from 1 to count of thePids',
     '  set loc to item i of theLocs',
@@ -171,9 +173,10 @@ export function buildPlaylistTracksScript(persistentId: string, from = 1, to?: n
     '  end if',
     // Unit separator between fields, record separator between rows. Grouping and comment
     // are user-typed, so both a tab and a newline can really appear inside them, and with
-    // ten columns one stray tab would misread every field after it. These two control
+    // this many columns one stray tab would misread every field after it. These two control
     // characters cannot be typed into a Music field.
-    '  set end of out to p & (ASCII character 31) & (item i of thePids) & (ASCII character 31) & (item i of theGroupings) & (ASCII character 31) & (item i of theYears) & (ASCII character 31) & (item i of theComments) & (ASCII character 31) & (item i of theTrackNos) & (ASCII character 31) & (item i of theDiscNos) & (ASCII character 31) & (item i of theBpms) & (ASCII character 31) & (item i of theRatings) & (ASCII character 31) & (item i of theRatingKinds)',
+    // The empty field holds the place of the modified date, which only the database read sends.
+    '  set end of out to p & (ASCII character 31) & (item i of thePids) & (ASCII character 31) & (item i of theGroupings) & (ASCII character 31) & (item i of theYears) & (ASCII character 31) & (item i of theComments) & (ASCII character 31) & (item i of theTrackNos) & (ASCII character 31) & (item i of theDiscNos) & (ASCII character 31) & (item i of theBpms) & (ASCII character 31) & (item i of theRatings) & (ASCII character 31) & (item i of theRatingKinds) & (ASCII character 31) & "" & (ASCII character 31) & (item i of thePlays)',
     'end repeat',
     "set AppleScript's text item delimiters to (ASCII character 30)",
     'return (total as text) & (ASCII character 29) & (out as text)',
@@ -254,6 +257,8 @@ export function parsePlaylistTracks(stdout: string): AppleMusicPlaylistTracks {
       const rating = Number(f[8])
       if (Number.isFinite(rating) && rating > 0) entry.rating = rating
     }
+    const plays = Number(f[11])
+    if (plays > 0) entry.playCount = plays
     meta[path] = entry
   }
   return { paths, persistentIds, meta, missing, ...told }
@@ -317,6 +322,7 @@ export function buildLibraryPlaylistScript(
     "const ratings = col('rating')",
     "const computed = col('ratingComputed')",
     "const modified = col('modifiedDate')",
+    "const plays = col('playCount')",
     "const text = (v) => (v === null || v === undefined ? '' : String(v))",
     recent
       ? 'const order = picked.map((_, k) => k).sort((a, b) => added[picked[b]] - added[picked[a]])'
@@ -324,7 +330,7 @@ export function buildLibraryPlaylistScript(
     'const rows = order.map((i) =>',
     "  ['', hex(pids[i]), text(groupings[i]), text(years[i]), text(comments[i]),",
     '   text(trackNos[i]), text(discNos[i]), text(bpms[i]), text(ratings[i]),',
-    "   computed[i] ? 'computed' : 'user', modified[i] ? String(modified[i].getTime()) : ''].join('\\u001f'))",
+    "   computed[i] ? 'computed' : 'user', modified[i] ? String(modified[i].getTime()) : '', text(plays[i])].join('\\u001f'))",
     "order.length + '\\u001d' + rows.join('\\u001e')",
   ].join('\n')
 }
@@ -571,7 +577,7 @@ export async function readLibraryPlaylist(
     .map((row) => row.split(US))
   const modifiedOf = new Map(rows.map((f) => [f[1], f[10] ?? '']))
   const known = await currentLocations(modifiedOf, run, exists, mounts)
-  const body = rows.map((f) => [known[f[1]]?.path ?? '', ...f.slice(1, 10)].join(US))
+  const body = rows.map((f) => [known[f[1]]?.path ?? '', ...f.slice(1)].join(US))
   return parsePlaylistTracks(`${stdout.slice(0, at + 1)}${body.join(RS)}`)
 }
 
@@ -755,7 +761,7 @@ export function buildEntriesScript(persistentIds: string[]): string {
     `    set theMatches to (every track of library playlist 1 whose persistent ID is ${appleScriptString(persistentId)})`,
     '    if (count of theMatches) > 0 then',
     '      set theTrack to item 1 of theMatches',
-    '      set end of found to {location of theTrack, persistent ID of theTrack, grouping of theTrack, year of theTrack, comment of theTrack, track number of theTrack, disc number of theTrack, bpm of theTrack, rating of theTrack, rating kind of theTrack}',
+    '      set end of found to {location of theTrack, persistent ID of theTrack, grouping of theTrack, year of theTrack, comment of theTrack, track number of theTrack, disc number of theTrack, bpm of theTrack, rating of theTrack, rating kind of theTrack, played count of theTrack}',
     '    end if',
     '  on error errText number errNum',
     `    ${RETHROW_QUIT}`,
@@ -775,7 +781,7 @@ export function buildEntriesScript(persistentIds: string[]): string {
     '      set p to POSIX path of loc',
     '    end try',
     '  end if',
-    '  set end of out to p & (ASCII character 31) & (item 2 of theRow) & (ASCII character 31) & (item 3 of theRow) & (ASCII character 31) & (item 4 of theRow) & (ASCII character 31) & (item 5 of theRow) & (ASCII character 31) & (item 6 of theRow) & (ASCII character 31) & (item 7 of theRow) & (ASCII character 31) & (item 8 of theRow) & (ASCII character 31) & (item 9 of theRow) & (ASCII character 31) & (item 10 of theRow)',
+    '  set end of out to p & (ASCII character 31) & (item 2 of theRow) & (ASCII character 31) & (item 3 of theRow) & (ASCII character 31) & (item 4 of theRow) & (ASCII character 31) & (item 5 of theRow) & (ASCII character 31) & (item 6 of theRow) & (ASCII character 31) & (item 7 of theRow) & (ASCII character 31) & (item 8 of theRow) & (ASCII character 31) & (item 9 of theRow) & (ASCII character 31) & (item 10 of theRow) & (ASCII character 31) & "" & (ASCII character 31) & (item 11 of theRow)',
     'end repeat',
     "set AppleScript's text item delimiters to (ASCII character 30)",
     'return out as text',

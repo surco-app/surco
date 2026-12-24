@@ -3377,11 +3377,12 @@ sí las tienen (`isNew`, `recencyOf`, `lib/sessionCandidates.ts:36-75`). Desde v
 alta cuenta en los cinco programas. rekordbox la da como texto y Traktor, Engine DJ, Serato y
 VirtualDJ como instante, que antes se ignoraba (`dateAdded`, `rekordboxPlaylists.ts:129`;
 `addedAt`, `traktorPlaylists.ts:111`, `enginePlaylists.ts:132`, `seratoLibrary.ts:167`,
-`virtualdjLibrary.ts:205`). Las escuchas las dan rekordbox y, desde v1.41.0, Traktor
-(`PLAYCOUNT`, `traktorPlaylists.ts:113`); Engine DJ, Serato y VirtualDJ no. Las estrellas, rekordbox,
-Traktor y Engine DJ (`rekordboxPlaylists.ts:125`, `traktorPlaylists.ts:107`,
-`enginePlaylists.ts:129`). En Serato y VirtualDJ, sin escuchas ni estrellas, una pista es nueva
-solo por su fecha de alta, y el gusto no pesa, así que deciden tempo, tono y combos.
+`virtualdjLibrary.ts:205`). Las escuchas las dan rekordbox, Traktor (desde v1.41.0), Serato y
+VirtualDJ (`playCount`; el campo de cada uno, en §12, «Orden por reproducciones»); Engine DJ no.
+Las estrellas, rekordbox, Traktor y Engine DJ (`rekordboxPlaylists.ts:125`, `traktorPlaylists.ts:107`,
+`enginePlaylists.ts:129`). En Serato y VirtualDJ, sin estrellas, el gusto sale solo de las
+escuchas, que también dicen si es nueva una pista sin fecha de alta. Si ninguna tiene
+escuchas, el gusto no pesa y deciden tempo, tono y combos.
 
 **El resultado.** La playlist se llama «Sesión del 9-11» con un número si ya existe en esa
 carpeta (`sessionDateLabel`, `uniqueName`, `shared/sessionName.ts`). Se crea y se llena; si el
@@ -5662,13 +5663,16 @@ está también al pie del menú de orden de Lista sobre una playlist (§12, «Ot
 **Columnas a elegir** (v1.51.0). Con clic derecho en los nombres de las columnas del reproductor
 sale «Columnas»: Vista previa y Carátula; Título, Artista, Álbum, Género, Sello, Remixer, Nombre del
 mix y Año; Tiempo, BPM, Tono, Puntuación y Comentarios; Tipo de archivo (la extensión), Tasa de bits y
-Frecuencia de muestreo; Fecha de adición y Encaje. Título y Carátula no se quitan, y «Restablecer las columnas por
+Frecuencia de muestreo; Fecha de adición, Reproducciones y Encaje. Título y Carátula no se quitan, y «Restablecer las columnas por
 defecto» vuelve a las de serie (`MENU_GROUPS`, `LOCKED`, `DEFAULT_COLUMNS`, `lib/playerColumns.ts`;
 `TrackListHeader.tsx`). Doble clic en el nombre de una columna de texto la ajusta a lo que contienen
 sus filas, el Título con las marcas que lleva detrás (`fitColumn`, `TrackListHeader.tsx`;
 `lib/columnLayout.ts`). Las columnas elegidas y los anchos ajustados se guardan en los ajustes. Fecha de adición
 se atenúa en las listas cuyas filas no tienen fecha, y una fecha sin hora se lee como ese día local,
-el que muestra rekordbox. kbps y kHz se leen del archivo solo cuando la fila ha salido en pantalla.
+el que muestra rekordbox. Reproducciones, que en la cabecera se lee «Reprod.», va apagada de serie, lleva la
+cifra sola a la derecha, ordena con un clic en su nombre y deja la celda vacía en una pista sin
+reproducciones; si no las tiene ninguna, el nombre se atenúa (`row-col-plays`, `TrackList.tsx`; `hasPlays`,
+`lib/playlistView.ts`). kbps y kHz se leen del archivo solo cuando la fila ha salido en pantalla.
 Vista previa, la onda de cada fila, va encendida de serie salvo para quien apagó las ondas de la lista.
 
 ### Rendimiento
@@ -5943,14 +5947,24 @@ avanzar deja de retenerlo, así que uno colgado no deja el Mac despierto toda la
   rekordbox y Traktor solo guardan el día; Engine DJ, Serato y VirtualDJ, también la hora. La
   opción sale desactivada donde la lista no tiene fechas, como la lista de trabajo, y las
   pistas sin álbum o sin fecha van al final en los dos sentidos.
+- **Orden por reproducciones.** «Reproducciones» va detrás de «Añadida» y ordena por las veces
+  que el programa de la playlist cuenta como reproducida cada pista, con las más reproducidas
+  arriba (`sortTracks`, `lib/triage.ts`; `playsOf`, `lib/playlistView.ts`). Cada biblioteca enseña las
+  suyas, sin sumarlas, y Surco no las cambia al enseñarlas. Salen de `DJPlayCount` en rekordbox
+  (`rekordboxPlaylists.ts`), `PLAYCOUNT` en Traktor (`traktorPlaylists.ts`), `utpc` de `database V2`
+  en Serato (`seratoDatabase.ts`), `PlayCount` de `Infos` en VirtualDJ (`virtualdjDatabase.ts`) y las
+  reproducciones de la pista en Apple Music (`appleMusicPlaylists.ts`). **Engine DJ no las da**, así que ahí
+  la opción sale desactivada, como en cualquier lista sin ninguna pista reproducida. Una pista sin
+  reproducciones no se enseña como 0 y va al final en los dos sentidos.
 - **Orden por sonoridad** (v1.41.0). «Sonoridad» ordena por la loudness integrada medida
   (LUFS), de la más baja a la más alta o al revés (`loudness`, `triage.ts:556`;
   `TrackListHeader.tsx:376`). Lee la medida guardada en la caché de análisis, sin medir nada
   al ordenar (`audioIpc.ts`, `tracksSnapshot.ts`), así que las pistas sin medir van al final en
   los dos sentidos.
 - **El valor del orden en cada fila** (v1.55.0). El hueco de la duración, a la derecha de cada fila
-  de Lista, enseña el valor por el que se ordena: duración, BPM, año, estrellas, sonoridad o fecha
-  de alta; con otro orden (título, artista, tonalidad, formato, calidad…) sigue la duración, porque
+  de Lista, enseña el valor por el que se ordena: duración, BPM, año, estrellas, sonoridad, fecha
+  de alta o reproducciones, estas como `41×`; con otro orden (título, artista, tonalidad, formato,
+  calidad…) sigue la duración, porque
   la segunda línea de la fila ya dice la tonalidad, el formato y la calidad (`figureOfSort`,
   `CYCLE`, `lib/rowFigure.ts:6-14`). Un clic en ese valor, en cualquier fila, pasa todas las filas
   al siguiente de la vuelta sin cambiar la selección, y un tooltip dice cuál es (`data-row-figure`,
@@ -5958,7 +5972,8 @@ avanzar deja de retenerlo, así que uno colgado no deja el Mac despierto toda la
   hasta que cambia el orden, y volver a elegir el orden que ya estaba trae su valor
   (`TrackList.tsx:2081-2092`). Una pista sin ese dato lleva «–»; la duración aún sin leer deja el
   hueco vacío, para no parpadear mientras llegan (`figureMissing`, `:1346-1355`). La fecha de alta
-  solo entra en la vuelta en las listas que tienen fechas. En el modo Reproductor, con sus columnas,
+  solo entra en la vuelta en las listas que tienen fechas, y las reproducciones, en las que tienen
+  alguna. En el modo Reproductor, con sus columnas,
   no aplica.
 - **«Guardar este orden» en Lista** (v1.55.0). Sobre una playlist de un programa de DJ, el menú de
   orden de Lista acaba, tras una línea, con «Guardar este orden», que escribe en la playlist del

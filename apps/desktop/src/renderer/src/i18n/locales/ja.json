@@ -341,6 +341,7 @@
       "directionNeedsField": "項目で並べ替えると順序を選べます",
       "rating": "星",
       "dateAdded": "追加",
+      "plays": "再生回数",
       "loudness": "ラウドネス",
       "album": "アルバム"
     },
@@ -736,6 +737,8 @@
     "cuesAria_other": "ホットキュー {{count}} 個",
     "cuesAriaPending_one": "rekordbox への書き込み待ちのホットキュー {{count}} 個",
     "cuesAriaPending_other": "rekordbox への書き込み待ちのホットキュー {{count}} 個",
+    "plays_one": "再生回数 {{count}} 回",
+    "plays_other": "再生回数 {{count}} 回",
     "backup": "元に戻す… ({{when}} のバックアップ)",
     "label": "トラック",
     "noArtist": "アーティストなし",
@@ -868,6 +871,7 @@
       "bitrate": "kbps",
       "sampleRate": "kHz",
       "dateAdded": "追加",
+      "plays": "再生",
       "menu": "列",
       "restore": "デフォルトの列に戻す"
     },
@@ -891,6 +895,7 @@
       "bitrate": "ビットレート",
       "sampleRate": "サンプルレート",
       "dateAdded": "追加日",
+      "plays": "再生回数",
       "fit": "相性"
     },
     "fit": {

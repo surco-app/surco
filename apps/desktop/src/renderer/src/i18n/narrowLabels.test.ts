@@ -20,6 +20,13 @@ describe('labels in narrow slots fit whole in every language, so none is cut or 
       expect(columns(hint), hint).toBeLessThanOrEqual(columns('Chercher un réglage'))
     })
 
+    // The player's plays column is as wide as «Wiederg.», the widest of the eight in its type
+    // (49 px), and the sort arrow beside it.
+    it(`keeps the ${lang} name of the plays column whole beside its arrow`, () => {
+      const { plays } = strings.trackList.columns
+      expect(columns(plays), plays).toBeLessThanOrEqual(columns('Wiederg.'))
+    })
+
     // Both fill the same To review row and the same editor notice, where the no-better reason is
     // seen whole at the narrowest window.
     it(`keeps the ${lang} reason that sends a track to the editor no wider than the no-better one`, () => {

@@ -132,6 +132,40 @@ describe('playlistView', () => {
     expect(view.addedOf.get('a')).toBe(Date.parse('2024-03-05T10:20:30Z'))
   })
 
+  // A track never played, or whose program keeps no count, has no entry: a 0 would claim
+  // something the program never said and would sort it among the played ones.
+  it('gives each shown track the plays its program counts, and none where it has no count', () => {
+    const view = playlistView(
+      [A, B],
+      [{ ...entry('/m/A.wav'), meta: { playCount: 41 } }, entry('/m/B.wav')],
+    )
+    expect(view.playsOf).toEqual(new Map([['a', 41]]))
+  })
+
+  it('takes the plays of a repeated track from its first row, as every other value of it', () => {
+    const view = playlistView(
+      [A],
+      [
+        { ...entry('/m/A.wav', false, 'l1'), meta: { playCount: 41 } },
+        { ...entry('/m/A.wav', false, 'l2'), meta: { playCount: 7 } },
+      ],
+      null,
+      { repeats: true },
+    )
+    expect(view.playsOf).toEqual(new Map([['a', 41]]))
+  })
+
+  // The layout is kept when no row moved, and a count that went up moves none: carried over
+  // with the layout, the list would go on showing the old number.
+  it('refreshes the plays when only the counts change', () => {
+    const entries = [{ ...entry('/m/A.wav'), meta: { playCount: 41 } }]
+    const before = playlistView([A], entries)
+    entries[0] = { ...entries[0], meta: { playCount: 42 } }
+    const after = playlistView([A], entries, before)
+    expect(after.ids).toBe(before.ids)
+    expect(after.playsOf).toEqual(new Map([['a', 42]]))
+  })
+
   it('gives each shown track the collection entry of its first row', () => {
     const view = playlistView(
       [A, B],
@@ -565,6 +599,18 @@ describe('listScopeFlags', () => {
   it('sorts by fit only while a deck holds a track', () => {
     expect(listScopeFlags(ctx({ pickedSort: 'fit' })).sortBy).toBe('import')
     expect(listScopeFlags(ctx({ pickedSort: 'fit', decksLoaded: true })).sortBy).toBe('fit')
+  })
+
+  // A view saved sorted by plays can reopen on a playlist nobody has played: it reads in its
+  // own order there instead of claiming an order by a value no row has.
+  it('sorts by plays only where the playlist has a track with plays', () => {
+    const unplayed = listScopeFlags(ctx({ pickedSort: 'plays', playlistScope: scope() }))
+    expect(unplayed.sortBy).toBe('import')
+    expect(unplayed.hasPlays).toBe(false)
+    const played = scope({ playsOf: new Map([['a', 3]]) })
+    const flags = listScopeFlags(ctx({ pickedSort: 'plays', playlistScope: played }))
+    expect(flags.sortBy).toBe('plays')
+    expect(flags.hasPlays).toBe(true)
   })
 
   it('sorts by date added only where the playlist carries the dates', () => {

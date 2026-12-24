@@ -21,6 +21,7 @@ export type PlayerColumnId =
   | 'bitrate'
   | 'sampleRate'
   | 'dateAdded'
+  | 'plays'
   | 'type'
   | 'fit'
 
@@ -29,7 +30,7 @@ export const MENU_GROUPS: PlayerColumnId[][] = [
   ['title', 'artist', 'album', 'genre', 'label', 'remixer', 'mixName', 'year'],
   ['time', 'bpm', 'key', 'rating', 'comment'],
   ['fileType', 'bitrate', 'sampleRate'],
-  ['dateAdded', 'fit'],
+  ['dateAdded', 'plays', 'fit'],
 ]
 
 export const LOCKED: ReadonlySet<PlayerColumnId> = new Set<PlayerColumnId>(['title', 'cover'])
@@ -58,6 +59,7 @@ const ROW_ORDER: PlayerColumnId[] = [
   'bitrate',
   'sampleRate',
   'dateAdded',
+  'plays',
   'fit',
 ]
 
@@ -124,6 +126,8 @@ const OPTIONAL_WIDTH: Partial<Record<PlayerColumnId, string>> = {
   bitrate: '3.5rem',
   sampleRate: '3rem',
   dateAdded: '5.5rem',
+  // Room for «Wiederg.», the widest of its names, and the same arrow.
+  plays: '4.25rem',
 }
 
 // Every text column but the title and the artist has a floor of 0, so when the room runs short
@@ -172,6 +176,7 @@ export const SORT_OF: Partial<Record<PlayerColumnId, TrackSort>> = {
   rating: 'rating',
   fileType: 'format',
   dateAdded: 'dateAdded',
+  plays: 'plays',
   fit: 'fit',
 }
 

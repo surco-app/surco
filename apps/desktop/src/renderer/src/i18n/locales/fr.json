@@ -341,6 +341,7 @@
       "directionNeedsField": "Triez par un champ pour choisir le sens",
       "rating": "Étoiles",
       "dateAdded": "Ajoutée",
+      "plays": "Lectures",
       "loudness": "Loudness",
       "album": "Album"
     },
@@ -736,6 +737,8 @@
     "cuesAria_other": "{{count}} hot cues",
     "cuesAriaPending_one": "{{count}} hot cue en attente de rekordbox",
     "cuesAriaPending_other": "{{count}} hot cues en attente de rekordbox",
+    "plays_one": "{{count}} lecture",
+    "plays_other": "{{count}} lectures",
     "backup": "Revenir à l’original… (copie du {{when}})",
     "label": "Morceaux",
     "noArtist": "Sans artiste",
@@ -868,6 +871,7 @@
       "bitrate": "kbps",
       "sampleRate": "kHz",
       "dateAdded": "Ajoutée",
+      "plays": "Lectures",
       "menu": "Colonnes",
       "restore": "Rétablir les colonnes par défaut"
     },
@@ -891,6 +895,7 @@
       "bitrate": "Débit",
       "sampleRate": "Fréquence d’échantillonnage",
       "dateAdded": "Date d’ajout",
+      "plays": "Lectures",
       "fit": "Accord"
     },
     "fit": {

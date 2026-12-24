@@ -236,6 +236,8 @@ function metaOf(song: VirtualdjSong | undefined): AppleMusicTrackMeta {
   if (song?.secondsPerBeat) meta.bpm = String(Number((60 / song.secondsPerBeat).toFixed(2)))
   if (song?.key) meta.key = song.key
   if (song?.firstSeen) meta.addedAt = song.firstSeen * 1000
+  const plays = song?.playCount ?? 0
+  if (plays > 0) meta.playCount = plays
   return meta
 }
 

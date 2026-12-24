@@ -523,6 +523,7 @@ export type TrackSort =
   | 'quality'
   | 'rating'
   | 'dateAdded'
+  | 'plays'
   | 'loudness'
   | 'fit'
 
@@ -533,8 +534,8 @@ export type SortDir = 'asc' | 'desc'
 const DESCENDING_FIRST: ReadonlySet<TrackSort> = new Set(['bpm', 'quality', 'loudness'])
 
 // What you look for in these fields sits at the top of a descending list: the fastest, the
-// best and the loudest. Stars and date added keep their values negated in sortTracks, so
-// their ascending list already starts with the best rated and the newest.
+// best and the loudest. Stars, date added and plays keep their values negated in sortTracks,
+// so their ascending list already starts with the best rated, the newest and the most played.
 export function initialSortDir(sort: TrackSort): SortDir {
   return DESCENDING_FIRST.has(sort) ? 'desc' : 'asc'
 }
@@ -625,6 +626,7 @@ export function sortTracks(
   dir: SortDir = 'asc',
   addedOf?: ReadonlyMap<string, number>,
   fit?: ReadonlyMap<string, RowFit> | null,
+  playsOf?: ReadonlyMap<string, number>,
 ): TrackItem[] {
   if (sort === 'import') return tracks
   if (sort === 'fit') {
@@ -640,11 +642,12 @@ export function sortTracks(
       .map((entry) => entry.track)
   }
   const sign = dir === 'desc' ? -1 : 1
+  const playlistValues = sort === 'dateAdded' ? addedOf : sort === 'plays' ? playsOf : undefined
   const sortValue =
-    sort === 'dateAdded'
+    sort === 'dateAdded' || sort === 'plays'
       ? (t: TrackItem) => {
-          const added = addedOf?.get(t.id)
-          return added === undefined ? null : -added
+          const value = playlistValues?.get(t.id)
+          return value === undefined ? null : -value
         }
       : NUMERIC_SORTS[sort]
   if (sortValue) {

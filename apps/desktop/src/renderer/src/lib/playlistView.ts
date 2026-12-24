@@ -39,6 +39,7 @@ export interface PlaylistScope {
   rowLinkOf: ReadonlyMap<string, string>
   contentOf: ReadonlyMap<string, string>
   addedOf: ReadonlyMap<string, number>
+  playsOf: ReadonlyMap<string, number>
 }
 
 interface ComposedPaths {
@@ -231,6 +232,7 @@ export function playlistView(
   const contentOf = new Map<string, string>()
   const rowPathOf = new Map<string, string>()
   const addedOf = new Map<string, number>()
+  const playsOf = new Map<string, number>()
   const rowIds: (string | undefined)[] = []
   const rowPaths: (string | undefined)[] = []
   let pending: string[] = []
@@ -260,6 +262,7 @@ export function playlistView(
     if (times === 0 && e.path) rowPathOf.set(t.id, e.path)
     const added = e.meta.addedAt ?? parseAdded(e.meta.dateAdded ?? '')
     if (times === 0 && Number.isFinite(added)) addedOf.set(t.id, added)
+    if (times === 0 && e.meta.playCount) playsOf.set(t.id, e.meta.playCount)
     if (pending.length) separatorBefore.set(key, pending)
     pending = []
   })
@@ -267,7 +270,7 @@ export function playlistView(
   const before = previous && laidOutFrom.get(previous)
   const view =
     previous && before && sameLayout(before, from)
-      ? { ...previous, tracks: shown, addedOf }
+      ? { ...previous, tracks: shown, addedOf, playsOf }
       : {
           tracks: shown,
           ids: shown.map((t) => t.id),
@@ -278,6 +281,7 @@ export function playlistView(
           rowLinkOf,
           contentOf,
           addedOf,
+          playsOf,
         }
   laidOutFrom.set(view, from)
   return view
@@ -388,6 +392,7 @@ export interface ListScopeContext {
 
 export interface ListScope {
   hasAddedDates: boolean
+  hasPlays: boolean
   sortBy: TrackSort
   listedCount: number
   filesAway: boolean
@@ -419,10 +424,13 @@ export function listScopeFlags({
   decksLoaded,
 }: ListScopeContext): ListScope {
   const hasAddedDates = (playlistScope?.addedOf.size ?? 0) > 0
+  const hasPlays = (playlistScope?.playsOf.size ?? 0) > 0
   // Fit ranks against a deck, and only the player has decks: with none loaded or the player left,
   // the order reads as import until a deck holds a track again.
   const sortBy =
-    (pickedSort === 'dateAdded' && !hasAddedDates) || (pickedSort === 'fit' && !decksLoaded)
+    (pickedSort === 'dateAdded' && !hasAddedDates) ||
+    (pickedSort === 'plays' && !hasPlays) ||
+    (pickedSort === 'fit' && !decksLoaded)
       ? 'import'
       : pickedSort
   const listedCount = browser.source ? tracks.length : filesView.length
@@ -454,6 +462,7 @@ export function listScopeFlags({
   const batchCuesShown = cuesOpen && selectedTracks.length > 1
   return {
     hasAddedDates,
+    hasPlays,
     sortBy,
     listedCount,
     filesAway,

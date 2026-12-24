@@ -1347,6 +1347,41 @@ describe('App Engine DJ cues', () => {
     expect(screen.getByTestId('track-sort')).toHaveTextContent(i18n.t('sidebar.sort.import'))
   })
 
+  // The DJ asks which tracks they play most: the order answers it and the number beside each
+  // title is what makes the order believable.
+  // The harness's Engine stands in for any program here: the real one gives no plays.
+  it('puts the most played track of a playlist first and shows its count', async () => {
+    openEngine({
+      dj: djReads({
+        engine: {
+          playlist: vi.fn<ProgramReads['playlist']>().mockResolvedValue([
+            {
+              path: '/m/a.wav',
+              separator: false,
+              meta: { playCount: 3 },
+              contentId: 'engine:11',
+            },
+            {
+              path: '/m/b.wav',
+              separator: false,
+              meta: { playCount: 41 },
+              contentId: 'engine:12',
+            },
+          ]),
+        },
+      }),
+    })
+    await openFriday()
+    fireEvent.click(screen.getByTestId('track-sort'))
+    fireEvent.click(screen.getByTestId('track-sort-option-plays'))
+    await waitFor(() =>
+      expect(screen.getAllByTestId('track-duration-slot').map((s) => s.textContent)).toEqual([
+        '41×',
+        '3×',
+      ]),
+    )
+  })
+
   it('leaves the playlist rows bare once the numbers are turned off', async () => {
     openEngine({ getSettings: vi.fn().mockResolvedValue(settings({ showListPositions: false })) })
     await openFriday()

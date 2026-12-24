@@ -44,6 +44,20 @@ describe('player columns', () => {
     ])
   })
 
+  // Most DJs never look at plays, so the column waits in the menu, beside the other fact that
+  // comes from the program's library.
+  it('keeps the plays off until the DJ turns them on, right after the date added', () => {
+    expect(DEFAULT_COLUMNS).not.toContain('plays')
+    const menu = MENU_GROUPS.flat()
+    expect(menu.indexOf('plays')).toBe(menu.indexOf('dateAdded') + 1)
+    expect(toggleColumn(DEFAULT_COLUMNS, 'plays')).toContain('plays')
+    expect(shownColumns(['fit', 'plays', 'dateAdded']).slice(-3)).toEqual([
+      'dateAdded',
+      'plays',
+      'fit',
+    ])
+  })
+
   // The type icon sits beside the key today, so it follows it.
   it('shows the type icon only with the key', () => {
     expect(shownColumns(['type'])).not.toContain('type')
@@ -68,7 +82,7 @@ describe('player columns', () => {
     const tracks = gridTemplate(all, {}).split(' ')
     const at = (id: string): string => tracks[all.indexOf(id as never)]
     expect(at('preview')).toBe('minmax(0,8rem)')
-    for (const id of ['year', 'rating', 'fileType', 'bitrate', 'sampleRate', 'dateAdded'])
+    for (const id of ['year', 'rating', 'fileType', 'bitrate', 'sampleRate', 'dateAdded', 'plays'])
       expect(at(id)).toMatch(/^minmax\(0,[\d.]+rem\)$/)
     expect(at('time')).toBe('3.5rem')
     expect(at('fit')).toBe('7rem')
