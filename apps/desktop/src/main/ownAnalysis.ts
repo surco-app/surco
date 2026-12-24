@@ -134,8 +134,9 @@ const KEY_SECONDS = 240
 const DECODE_TIMEOUT_MS = 120_000
 
 // Each channel cut at full scale before the downmix, as rekordbox's decode does: an MP3 or M4A
-// often decodes past it, and the wave heights hang from the track's peak.
-const FULL_SCALE = "aeval='clip(val(ch),-1,1)':c=same"
+// often decodes past it, and the wave heights hang from the track's peak. A float file can also
+// hold a sample that is not a number or is infinite, and one would spoil every filter after it.
+const FULL_SCALE = "aeval='if(isnan(val(ch))+isinf(val(ch)),0,clip(val(ch),-1,1))':c=same"
 
 async function timelineEnd(input: string, ext: string): Promise<TimelineEnd | null> {
   if (ext === '.mp3') {

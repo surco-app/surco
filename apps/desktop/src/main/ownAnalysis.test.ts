@@ -336,6 +336,16 @@ describe('runOwnAnalysis', () => {
     samples[index] = value
   }
 
+  it.each([
+    ['NaN', Number.NaN],
+    ['Infinity', Number.POSITIVE_INFINITY],
+    ['minus Infinity', Number.NEGATIVE_INFINITY],
+  ])('draws a file with one %s sample as if it were silent there', async (name, value) => {
+    const broken = await wavesOfFloats(`broken-${name}`, at(300_000, value))
+    expect(broken).toEqual(await wavesOfFloats(`silent-${name}`, at(300_000, 0)))
+    expect(Buffer.from(broken.mono.pwv3).some((v, i) => i >= 24 && (v & 31) === 31)).toBe(true)
+  })
+
   it('counts one stray sample far over full scale as full scale, so the track is not drawn flat', async () => {
     expect(await wavesOfFloats('stray', at(300_000, 40))).toEqual(
       await wavesOfFloats('stray-full', at(300_000, 1)),
