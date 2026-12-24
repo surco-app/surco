@@ -3,6 +3,7 @@ import type React from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import type { CueTrackInfo } from './CuesSection'
+import { AUTO_BOX, FLOW_LINE, FLOW_PICKER_ROOM, flowPair, flowPickerWhole } from './flowPickerRoom'
 import { WaveformSkeleton } from './WaveformSkeleton'
 
 // The full editor holds a row for the phrases and one for how the grid sits under its
@@ -177,6 +178,36 @@ function Folded({ measuring }: { measuring: boolean }): React.JSX.Element {
   )
 }
 
+// The controls of the folded header in grey, each in the box it will have (flowPickerRoom), so
+// the line wraps where theirs does and the wave under it stays put as they come in.
+function FlowLine(): React.JSX.Element {
+  const { t, i18n } = useTranslation()
+  const box =
+    'flex h-6 shrink-0 items-center skeleton-sweep whitespace-nowrap rounded-md bg-[var(--color-panel-2)] px-2 text-xs font-semibold'
+  return (
+    <span
+      data-testid="cues-skeleton-line"
+      aria-hidden="true"
+      className={`flex min-w-0 items-center gap-2 ${FLOW_LINE.folded}`}
+    >
+      <span className={`flex min-w-0 items-center gap-2 ${flowPair(i18n.language)}`}>
+        <span
+          style={{ '--flow-picker': `${flowPickerWhole(i18n.language)}px` } as React.CSSProperties}
+          className={`flex h-8 items-center ${FLOW_PICKER_ROOM.folded}`}
+        >
+          <Pill className="h-6 w-full" />
+        </span>
+        <span style={{ minWidth: AUTO_BOX.folded }} className={box}>
+          <span className="invisible ml-4.5">{t('editor.cues.auto.button')}</span>
+        </span>
+      </span>
+      <span className={box}>
+        <span className="invisible ml-5">{t('editor.cues.grid.fit')}</span>
+      </span>
+    </span>
+  )
+}
+
 export function CuesSkeleton({
   maximized,
   measuring,
@@ -214,7 +245,7 @@ export function CuesSkeleton({
       ) : (
         <Folded measuring={measuring} />
       )}
-      {!maximized && headerSlot && createPortal(<Pill className="h-6 w-28" />, headerSlot)}
+      {!maximized && headerSlot && createPortal(<FlowLine />, headerSlot)}
     </div>
   )
 }

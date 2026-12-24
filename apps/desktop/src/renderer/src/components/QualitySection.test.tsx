@@ -669,6 +669,16 @@ describe('QualitySection verdict caption', () => {
     )
   })
 
+  // The verdict lands late: after the button in the row, it pushed it along under the pointer.
+  it('puts the verdict before the save image button, which then never moves for it', async () => {
+    renderSection({ image: '', cutoffHz: 22000, sampleRateHz: 44100, processed: false })
+    const badge = await screen.findByTestId('quality-badge')
+    expect(
+      badge.compareDocumentPosition(screen.getByTestId('quality-save-report')) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+  })
+
   it('flags regenerated highs with a Reprocessed badge, not Bad quality over cutoff boilerplate', async () => {
     // The enhancer hump reaches past the good line, so a "full spectrum" view under
     // a "Bad quality" badge reads as a contradiction. The processed case gets its

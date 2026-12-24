@@ -240,12 +240,13 @@ export function SectionHeader({
   return (
     <SectionStrip>
       <div className={waitsForState ? '@container' : undefined}>
-        {/* With a state, everything is on one row for the state to shrink against. In a narrow
-        editor it stands before the actions, so its coming moves none of them. */}
+        {/* With a state, everything is on one row for the state to shrink against. It stands
+        before the actions, so its coming moves none of them. The narrowest editor closes the
+        gaps, or the longest titles were cut beside a lone dot. */}
         <div
           className={
             waitsForState
-              ? 'flex h-6 items-center gap-x-1.5 @[438px]:gap-x-3'
+              ? 'flex h-6 items-center gap-x-1.5 @[230px]:gap-x-3'
               : 'flex items-start justify-between gap-x-3'
           }
         >
@@ -373,9 +374,7 @@ export function SectionHeader({
               ref={stateRef}
               id={stateId}
               data-testid="section-state"
-              className={`relative -ml-1.5 flex h-6 min-w-0 shrink-[99999] items-center has-[[data-tone]:not([data-tone=neutral])]:min-w-3 @[230px]:ml-0 @[438px]:order-1 ${
-                right ? '@[438px]:-ml-3' : '@[438px]:-ml-1.5'
-              }`}
+              className="relative -ml-1.5 flex h-6 min-w-0 shrink-[99999] items-center has-[[data-tone]:not([data-tone=neutral])]:min-w-3"
             >
               {state}
               <Tooltip label={stateLabel ?? ''} showIf={() => cutIn(stateRef.current)} />
@@ -421,7 +420,7 @@ export function SectionHeader({
                   isMaximized ? tr('editor.sectionRestore') : tr('editor.sectionMaximize')
                 }
                 onClick={() => setMaximized(isMaximized ? null : sectionId)}
-                className="press relative flex h-5 w-5 shrink-0 items-center justify-center rounded text-fg-dim after:absolute after:-inset-0.5 after:content-[''] hover:text-fg @[438px]:order-2"
+                className="press relative flex h-5 w-5 shrink-0 items-center justify-center rounded text-fg-dim after:absolute after:-inset-0.5 after:content-[''] hover:text-fg"
               >
                 {isMaximized ? (
                   <Minimize2 className="h-3 w-3" aria-hidden="true" />
