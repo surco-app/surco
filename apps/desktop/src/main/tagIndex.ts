@@ -33,13 +33,16 @@ const notThere = (error: unknown): boolean => {
 const MOUNTS = /^\/(?:Volumes|media|mnt|run\/media)(?=\/)/
 
 // A stat fails the same way for a deleted file and for every file of a drive that is not
-// mounted. The nearest folder above that answers tells them apart: under a place drives are
-// mounted in, it must be on a device other than that place's own, or deeper than a mount point
-// goes: on the place's device and no deeper, it is the place itself or a mount point left
-// behind empty by a bad eject. Anywhere else the disk is there to say so,
-// unless the way to the file goes through a link that leads nowhere: what it points at may be
-// a drive that is not mounted, and the folder the link sits in says nothing of that drive.
-// A drive Linux mounts outside those places, once unmounted, still reads as files deleted.
+// mounted. The nearest folder above that answers tells them apart. Under a place drives are
+// mounted in, the folder a drive would be mounted at must be on a device other than the
+// place's own: on the same one it is missing, or left behind empty by a bad eject, or a plain
+// folder of the drive's name with what was written to it while the drive was away. A file
+// deleted from a plain folder kept under such a place, or reached as /Volumes/Macintosh HD,
+// is never told gone for that: its tags are kept, the cheap mistake. Anywhere else the disk is
+// there to say so, unless the way to the file goes through a link that leads nowhere: what it
+// points at may be a drive that is not mounted, and the folder the link sits in says nothing
+// of that drive. A drive Linux mounts outside those places, once unmounted, still reads as
+// files deleted.
 async function deleted(
   path: string,
   stat: (path: string) => Promise<Pick<Stats, 'dev'>>,
@@ -48,8 +51,13 @@ async function deleted(
   const mounts = MOUNTS.exec(path)?.[0]
   // Linux mounts a user's drives one folder further down, under the user's name.
   const mountDepth = mounts === '/media' || mounts === '/run/media' ? 2 : 1
-  const below = (at: string): number =>
-    mounts ? at.slice(mounts.length).split('/').filter(Boolean).length : 0
+  const mountPoint = mounts
+    ? `${mounts}/${path
+        .slice(mounts.length + 1)
+        .split('/')
+        .slice(0, mountDepth)
+        .join('/')}`
+    : ''
   const dangling = (at: string): Promise<boolean> =>
     linkAt(at).then(
       () => true,
@@ -58,8 +66,8 @@ async function deleted(
   if (await dangling(path)) return false
   for (let at = dirname(path); ; at = dirname(at)) {
     try {
-      const { dev } = await stat(at)
-      return !mounts || below(at) > mountDepth || dev !== (await stat(mounts)).dev
+      const { dev } = await stat(mounts && at.length > mountPoint.length ? mountPoint : at)
+      return !mounts || dev !== (await stat(mounts)).dev
     } catch (error) {
       if (!notThere(error) || dirname(at) === at || (await dangling(at))) return false
     }

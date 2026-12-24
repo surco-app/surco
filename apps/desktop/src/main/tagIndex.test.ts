@@ -478,13 +478,19 @@ describe('fileStamp', () => {
       null,
     ],
     [
-      'a file deleted from a plain folder under a place drives are mounted in',
-      '/mnt/music/Techno/a.mp3',
-      { '/mnt': 1, '/mnt/music': 1, '/mnt/music/Techno': 1 },
-      'gone',
+      'a file of a share that is not mounted, a folder of its name left on the system disk',
+      '/Volumes/Public/Music/a.mp3',
+      { '/Volumes': 1, '/Volumes/Public': 1, '/Volumes/Public/Music': 1 },
+      null,
     ],
     [
-      'a file deleted from the system disk, reached by its name among the drives',
+      'a file deleted from a plain folder under a place drives are mounted in, which no one can tell from that',
+      '/mnt/music/Techno/a.mp3',
+      { '/mnt': 1, '/mnt/music': 1, '/mnt/music/Techno': 1 },
+      null,
+    ],
+    [
+      'a file deleted from the system disk, reached by its name among the drives, the same',
       '/Volumes/Macintosh HD/Users/dj/Music/a.mp3',
       {
         '/Volumes': 1,
@@ -493,7 +499,7 @@ describe('fileStamp', () => {
         '/Volumes/Macintosh HD/Users/dj': 1,
         '/Volumes/Macintosh HD/Users/dj/Music': 1,
       },
-      'gone',
+      null,
     ],
     [
       'a file of a drive Linux ejected badly, its mount point left behind under the user',
@@ -502,9 +508,15 @@ describe('fileStamp', () => {
       null,
     ],
     [
-      'a file deleted from a plain folder below where Linux mounts for a user',
-      '/media/dj/music/Techno/a.mp3',
-      { '/media': 1, '/media/dj': 1, '/media/dj/music': 1, '/media/dj/music/Techno': 1 },
+      'a file of a drive Linux no longer mounts for a user, folders of its name left behind',
+      '/media/dj/USB/Music/a.mp3',
+      { '/media': 1, '/media/dj': 1, '/media/dj/USB': 1, '/media/dj/USB/Music': 1 },
+      null,
+    ],
+    [
+      'a file deleted from a folder of a drive Linux mounts for a user',
+      '/media/dj/USB/Music/a.mp3',
+      { '/media': 1, '/media/dj': 1, '/media/dj/USB': 7, '/media/dj/USB/Music': 7 },
       'gone',
     ],
   ])('%s', async (_case, path, devs, stamp) => {
