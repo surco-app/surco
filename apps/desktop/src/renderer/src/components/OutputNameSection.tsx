@@ -27,6 +27,10 @@ interface Props {
   onOpenRename: () => void
 }
 
+// The title and both words take 359 px in Spanish, the longest of the eight languages. Under
+// that only the icons show, or the title would give way to them; the words still name them.
+const WORD = 'sr-only @[23rem]:not-sr-only'
+
 // The output file-name section: the editable name, the regenerate-from-pattern
 // button, and the pattern-builder opener. The editor hides this in multi-select and
 // replaces it with the overwrite notice when overwrite mode pins the name.
@@ -56,7 +60,7 @@ export function OutputNameSection({
   return (
     <div
       data-testid="editor-output-name"
-      className="mt-6 border-t border-[var(--color-line)] pt-6 compact:mt-3 compact:pt-3"
+      className="@container mt-6 border-t border-[var(--color-line)] pt-6 compact:mt-3 compact:pt-3"
     >
       <SectionHeader
         sectionId="output"
@@ -80,7 +84,7 @@ export function OutputNameSection({
                   className="press relative flex h-6 items-center gap-1.5 rounded-md px-1.5 text-xs whitespace-nowrap text-fg-dim hover:bg-[var(--color-hover)] hover:text-fg"
                 >
                   <RefreshCw className="h-3 w-3 shrink-0" aria-hidden="true" />
-                  {tr('editor.regenerate')}
+                  <span className={WORD}>{tr('editor.regenerate')}</span>
                   <Tooltip label={tr('editor.regenerateHint')} align="end" />
                 </button>
               )}
@@ -92,7 +96,7 @@ export function OutputNameSection({
                 className="press relative flex h-6 items-center gap-1.5 rounded-md px-1.5 text-xs whitespace-nowrap text-fg-dim hover:bg-[var(--color-hover)] hover:text-fg"
               >
                 <Pencil className="h-3 w-3 shrink-0" aria-hidden="true" />
-                {tr('editor.changePattern')}
+                <span className={WORD}>{tr('editor.changePattern')}</span>
                 <Tooltip label={tr('editor.regenerateCustom')} align="end" />
               </button>
             </span>
