@@ -3954,6 +3954,85 @@ describe('useTrackLibrary edits made while the file is read', () => {
     })
   })
 
+  // Field by field, two matches mixed: the release picked by hand came back marked as found by
+  // Surco, with the confidence of the other.
+  describe('a match saved last session', () => {
+    const saved: SessionEdit = {
+      meta: { ...emptyMetadata(), title: 'Saved' },
+      matched: true,
+      autoMatched: true,
+      matchConfidence: 0.9,
+      matchProvider: 'discogs',
+      handEdited: true,
+      appliedRelease: { before: {}, wrote: { title: 'Saved' } },
+    }
+
+    it.each(['cache', 'unreadable'] as const)(
+      'gives way whole to a release picked meanwhile (%s)',
+      async (from) => {
+        const appliedRelease = { before: {}, wrote: { title: 'Now' } }
+        const { editThenLand } = setupRead(from)
+        const row = await editThenLand(
+          () => ({ matched: true, matchProvider: 'bandcamp', appliedRelease }),
+          saved,
+        )
+
+        expect(row).toMatchObject({ matched: true, matchProvider: 'bandcamp', appliedRelease })
+        expect([row.autoMatched, row.matchConfidence, row.handEdited]).toEqual([
+          undefined,
+          undefined,
+          undefined,
+        ])
+      },
+    )
+
+    it.each([
+      [
+        'one track',
+        (r: ReturnType<typeof setupRead>['result'], row: TrackItem) =>
+          r.current.updateTrack(row.id, clearedTrackPatch(row)),
+      ],
+      [
+        'several tracks',
+        (r: ReturnType<typeof setupRead>['result'], row: TrackItem) =>
+          r.current.clearExtrasTracks([row.id]),
+      ],
+    ])('goes when %s are cleared meanwhile', async (_, clear) => {
+      const { result, editThenLand } = setupRead('file')
+      const row = await editThenLand((t) => {
+        clear(result, t)
+        return {}
+      }, saved)
+
+      expect(row.metaCleared).toBe(true)
+      for (const field of [
+        row.matched,
+        row.autoMatched,
+        row.handEdited,
+        row.matchConfidence,
+        row.appliedRelease,
+      ])
+        expect(field).toBeFalsy()
+    })
+
+    it('stays when only a field was typed meanwhile', async () => {
+      const { editThenLand } = setupRead('file')
+      const { handEdited: _, ...found } = saved
+      const row = await editThenLand(
+        (t) => ({ meta: { ...t.meta, album: 'Typed' }, handEdited: true }),
+        found,
+      )
+
+      expect(row).toMatchObject({
+        matched: true,
+        autoMatched: true,
+        matchConfidence: 0.9,
+        handEdited: true,
+        meta: { title: 'Saved', album: 'Typed' },
+      })
+    })
+  })
+
   it('leaves empty a track cleared meanwhile, the tags only the file has included', async () => {
     const { editThenLand } = setupRead('file')
     const row = await editThenLand(clearedTrackPatch)
