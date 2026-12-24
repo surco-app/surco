@@ -1686,6 +1686,7 @@ export async function openSurco(options: ScenarioOptions): Promise<Scenario> {
         updateTrack: library.updateTrack,
         removeTracks: library.removeTracks,
         reportTrashFailure: (fileName) => errors.push(`retire failed: ${fileName}`),
+        refreshLength: library.refreshLengthFromDisk,
         onTrimDropped: (name) => errors.push(`trim dropped: ${name}`),
       })
       const quality = useQualityAnalysis({
@@ -1705,6 +1706,8 @@ export async function openSurco(options: ScenarioOptions): Promise<Scenario> {
         updateTrack: library.updateTrack,
         deriveTracks: () => {},
         notify: () => {},
+        onTrimDropped: (name) => errors.push(`trim dropped: ${name}`),
+        refreshLength: library.refreshLengthFromDisk,
         saveSettings: () => {},
         processAll: (...args) => {
           running = processing.processAll(...args)

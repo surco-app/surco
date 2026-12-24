@@ -85,7 +85,7 @@ export function exportedPatch(
   const outputBaked = bakedDials(track, lastCopy, level, declick)
   const baked = {
     outputBaked,
-    ...(followsOutput && { inputBaked: outputBaked, lengthUnread: true }),
+    ...(followsOutput && { inputBaked: outputBaked }),
   }
   // "Apple Music only": no file was kept in the output folder, so the track records no
   // outputPath and is flagged added — the editor then shows the Apple-Music confirmation
@@ -191,7 +191,6 @@ export function sourceTrashedPatch(track: TrackItem): Partial<TrackItem> {
     inputPath: output,
     fileName: parseFileName(output).fileName,
     movedFrom: [...(track.movedFrom ?? []), track.inputPath],
-    ...((track.outputBaked || cut) && { lengthUnread: true }),
     ...(track.outputBaked && { inputBaked: track.outputBaked }),
     ...(cut && {
       trim: undefined,
@@ -203,9 +202,10 @@ export function sourceTrashedPatch(track: TrackItem): Partial<TrackItem> {
 }
 
 // Whether sourceTrashedPatch drops a cut the copy never got: one placed after the copy was made
-// with another.
+// with another. A row with no copy to follow keeps it staged.
 export function losesLaterTrim(track: TrackItem): boolean {
   const { processedSignature, trim } = track
+  if (!('inputPath' in sourceTrashedPatch(track))) return false
   const cut = processedSignature && signatureTrim(processedSignature)
   return !!trim && !!cut && (trim.startSec !== cut.startSec || trim.endSec !== cut.endSec)
 }
@@ -219,11 +219,11 @@ export function replacedAudioPatch(
   track: TrackItem,
   duration: number | null | undefined,
 ): Partial<TrackItem> {
-  if (track.lengthUnread || track.duration === undefined || duration == null) return {}
+  if (track.duration === undefined || duration == null) return {}
   if (Math.abs(track.duration - duration) <= SAME_LENGTH_SEC) return {}
   const { processedSignature, diskSignature } = track
   return {
-    ...(track.inputBaked && { inputBaked: undefined }),
+    ...(track.inputBaked && { inputBaked: {} }),
     ...(track.trim && {
       trim: undefined,
       ...(processedSignature && { processedSignature: withoutSignatureTrim(processedSignature) }),

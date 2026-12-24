@@ -148,7 +148,8 @@ describe('a file changed under its row', () => {
   const changedTo = async (duration: number) => {
     const read = { tags: tags({ title: 'A' }), duration: 200, cover: null, foreignTags: [] }
     const readMeta = vi.fn().mockResolvedValue(read)
-    const { result, fireChanged } = setup({ readMeta })
+    const onTrimReplaced = vi.fn()
+    const { result, fireChanged } = setup({ readMeta }, { onTrimReplaced })
     await act(async () => {
       await result.current.addPaths(['/m/a.aiff'])
     })
@@ -158,19 +159,48 @@ describe('a file changed under its row', () => {
       fireChanged({ changed: ['/m/a.aiff'], gone: [] })
       await new Promise((r) => setTimeout(r, 0))
     })
-    return result.current.tracks[0]
+    return { row: result.current.tracks[0], onTrimReplaced }
   }
 
   it('forgets the cut and the filters of audio of another length', async () => {
-    const row = await changedTo(204)
+    const { row, onTrimReplaced } = await changedTo(204)
+    expect(onTrimReplaced).toHaveBeenCalledExactlyOnceWith('A')
     expect(row.duration).toBe(204)
     expect(row.trim).toBeUndefined()
-    expect(row.inputBaked).toBeUndefined()
+    expect(row.inputBaked).toEqual({})
   })
 
   it('keeps them when the audio is as long as it was', async () => {
-    const row = await changedTo(200.05)
+    const { row, onTrimReplaced } = await changedTo(200.05)
+    expect(onTrimReplaced).not.toHaveBeenCalled()
     expect(row).toMatchObject({ trim, inputBaked })
+  })
+})
+
+// The row moved to its copy with a length worked out from the original. Read at once, a file
+// put in its place later is told from it.
+describe('the length of a copy the row moved to', () => {
+  it('is read from the copy, or left unknown when it cannot be', async () => {
+    const readMeta = vi.fn().mockResolvedValue({
+      tags: tags({ title: 'A' }),
+      duration: 200,
+      cover: null,
+      foreignTags: [],
+    })
+    const { result } = setup({ readMeta })
+    await act(async () => {
+      await result.current.addPaths(['/m/a.aiff'])
+    })
+    const { id } = result.current.tracks[0]
+    act(() => result.current.updateTrack(id, { duration: 190, coverUrl: 'blob:new' }))
+    await act(() => result.current.refreshLengthFromDisk(id, '/m/a.aiff'))
+    expect(result.current.tracks[0]).toMatchObject({ duration: 200, coverUrl: 'blob:new' })
+    readMeta.mockRejectedValue(new Error('ENOENT'))
+    await act(() => result.current.refreshLengthFromDisk(id, '/m/a.aiff'))
+    expect(result.current.tracks[0].duration).toBeUndefined()
+    act(() => result.current.updateTrack(id, { duration: 190 }))
+    await act(() => result.current.refreshTrackFromDisk(id, '/m/a.aiff'))
+    expect(result.current.tracks[0].duration).toBeUndefined()
   })
 })
 

@@ -39,6 +39,8 @@ function setup(
     settings?: Settings | null
     deriveTracks?: ReturnType<typeof vi.fn<(patches: unknown[]) => void>>
     notify?: ReturnType<typeof vi.fn<(message: string) => void>>
+    onTrimDropped?: ReturnType<typeof vi.fn<(name: string) => void>>
+    refreshLength?: ReturnType<typeof vi.fn<(id: string, path: string) => void>>
     saveSettings?: ReturnType<typeof vi.fn<(patch: Partial<Settings>) => void>>
   } = {},
 ) {
@@ -52,6 +54,8 @@ function setup(
       updateTrack: extra.updateTrack ?? vi.fn(),
       deriveTracks: extra.deriveTracks ?? vi.fn(),
       notify: extra.notify ?? vi.fn(),
+      onTrimDropped: extra.onTrimDropped ?? vi.fn(),
+      refreshLength: extra.refreshLength ?? vi.fn(),
       saveSettings: extra.saveSettings ?? vi.fn(),
       processAll,
       openConfirm: (c) => opened.push(c),
@@ -726,16 +730,18 @@ describe('useConfirmFlows clean up previous files', () => {
     })
     const done = { ...cut, processedSignature: trackSignature(cut) }
     const ask = async (t: TrackItem) => {
-      const notify = vi.fn()
+      const onTrimDropped = vi.fn()
+      const refreshLength = vi.fn()
       const updateTrack = vi.fn()
-      const { flows, opened } = setup([t], { updateTrack, notify })
+      const { flows, opened } = setup([t], { updateTrack, onTrimDropped, refreshLength })
       await flows.askCleanUp(t, { originalPath: '/a.wav', superseded: [], staleMusicCopy: null })
       opened[0].onConfirm()
       await waitFor(() => expect(updateTrack).toHaveBeenCalled())
-      return notify
+      expect(refreshLength).toHaveBeenCalledExactlyOnceWith('a', '/out/Artist - a.aiff')
+      return onTrimDropped
     }
     expect(await ask({ ...done, trim: { startSec: 5 } })).toHaveBeenCalledExactlyOnceWith(
-      i18n.t('notices.trimDropped', { name: done.listLabel }),
+      done.listLabel,
     )
     expect(await ask(done)).not.toHaveBeenCalled()
   })

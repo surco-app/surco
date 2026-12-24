@@ -128,6 +128,8 @@ interface Params {
   // How many rows of an open playlist went because the background check found their files
   // gone, so App can count them with the ones missing when the playlist opens.
   onSourceFilesGone?: (count: number) => void
+  // A row's cut went because its file was replaced by audio of another length.
+  onTrimReplaced?: (name: string) => void
   // The Music tracks of a playlist being opened whose files the disk lacks, with those files.
   // Gives the ones Music has at a new file: the playlist is read again, so they are not missing.
   onMusicFilesGone?: (tracks: { persistentId: string; path: string }[]) => Promise<string[]>
@@ -206,6 +208,7 @@ interface TrackLibrary {
   // bytes that no longer exist. Only the fields the row renders — everything the user
   // staged in the editor is left alone.
   refreshTrackFromDisk: (id: string, path: string) => Promise<void>
+  refreshLengthFromDisk: (id: string, path: string) => Promise<void>
   // The review rewrote these fields on the file: rows of that file take the new values
   // and their disk snapshot moves with them, so the fix is not left looking like an edit.
   patchReviewedFields: (path: string, fields: ReviewedFileUpdate['fields']) => void
@@ -226,6 +229,7 @@ export function useTrackLibrary({
   onNoAudioFound,
   onMetaReadFailed,
   onSourceFilesGone,
+  onTrimReplaced,
   onMusicFilesGone,
   onPathsAdded,
   filesOpen = true,
@@ -327,6 +331,8 @@ export function useTrackLibrary({
   // to land so the restore can be overlaid on top of the fresh file read. Keyed by
   // source path and consumed (once) by loadTrackMeta.
   const restoredEdits = useRef(new Map<string, SessionEdit>())
+  const onTrimReplacedRef = useRef(onTrimReplaced)
+  onTrimReplacedRef.current = onTrimReplaced
 
   // Coalesces finished metadata reads into a single array rewrite. Each read files a
   // per-row applier keyed by track id here instead of calling setTracks itself: a big
@@ -712,6 +718,7 @@ export function useTrackLibrary({
     const { tags, duration, cover, foreignTags, failed, missing, reviewRaw, fileDate } = read
     if (missing) importMissing.current.add(base.id)
     const s = searchFromTags(parseFileName(path), tags)
+    const live = tracksRef.current.find((t) => t.id === base.id)
     // Whatever Music knows that this file does not. Consumed once, like the restored
     // edit above: a later start-over must rebuild from the file alone.
     const fromMusic = appleMusicMeta.current.get(path)
@@ -726,8 +733,9 @@ export function useTrackLibrary({
     const patch: Partial<TrackItem> = {
       query: s.query,
       queryTyped: false,
-      duration: duration ?? undefined,
-      lengthUnread: undefined,
+      // A read that gives none leaves the last one known, or the next would pass for the same
+      // audio whatever it is.
+      duration: duration ?? live?.duration,
       foreignTags,
       // The file's own art wins; Music's copy fills the gap for the files that carry
       // none — over half a real library, almost all WAVs, which imported with an empty
@@ -785,6 +793,8 @@ export function useTrackLibrary({
       ...(savedOrigin && mergedOrigin(base, savedOrigin)),
       meta: finalMeta,
     })
+    if (live && 'trim' in replacedAudioPatch(live, duration))
+      onTrimReplacedRef.current?.(live.listLabel)
     enqueueMetaPatch(base.id, (t) => ({
       ...t,
       ...replacedAudioPatch(t, duration),
@@ -974,7 +984,6 @@ export function useTrackLibrary({
           ...t,
           listLabel: s.title || fileName,
           duration: duration ?? undefined,
-          lengthUnread: undefined,
           embeddedCover: cover?.thumbUrl,
           coverUrl: cover?.thumbUrl,
           embeddedCoverDims:
@@ -992,8 +1001,17 @@ export function useTrackLibrary({
       })
       flushMetaPatches()
     } catch {
-      // Cosmetic: the row keeps the values it already had.
+      // Cosmetic: the row keeps the values it already had. Not the length, which was the old
+      // file's or worked out from it: the next read would take this one for other audio.
+      updateTrack(id, { duration: undefined })
     }
+  })
+
+  // A row that moved to its copy shows a length worked out from the original. Only the length
+  // is read: what the DJ staged since the copy, its cover included, is still on the row.
+  const refreshLengthFromDisk = useStableCallback(async (id: string, path: string) => {
+    const read = await window.api.readMetaLight(path).catch(() => null)
+    updateTrack(id, { duration: read?.duration ?? undefined })
   })
 
   const patchReviewedFields = useCallback(
@@ -1562,6 +1580,7 @@ export function useTrackLibrary({
     readCoversOnScreen,
     readCoversInBackground,
     refreshTrackFromDisk,
+    refreshLengthFromDisk,
     patchReviewedFields,
     removeTrack,
     removeTracks,

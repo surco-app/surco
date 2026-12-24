@@ -770,6 +770,20 @@ export default function App(): React.JSX.Element {
     },
     [store],
   )
+  const reportTrimDropped = useStableCallback((name: string) =>
+    tallyNotice('trimDropped', name, (tracks) =>
+      tracks === 1
+        ? tr('notices.trimDropped', { name })
+        : tr('notices.trimDroppedMany', { count: tracks }),
+    ),
+  )
+  const reportTrimReplaced = useStableCallback((name: string) =>
+    tallyNotice('trimReplaced', name, (tracks) =>
+      tracks === 1
+        ? tr('notices.trimReplaced', { name })
+        : tr('notices.trimReplacedMany', { count: tracks }),
+    ),
+  )
   // A surfaced background failure: red, keyed so a repeat collapses onto one card, and
   // persistent (no duration) since the user should see it before it goes.
   const setAppError = useCallback(
@@ -1325,6 +1339,7 @@ export default function App(): React.JSX.Element {
     readCoversOnScreen,
     readCoversInBackground,
     refreshTrackFromDisk,
+    refreshLengthFromDisk,
     patchReviewedFields,
     removeTracks,
     clearTracks,
@@ -1432,6 +1447,7 @@ export default function App(): React.JSX.Element {
     },
     // Added to the files missing when the playlist opened: the background check found these
     // gone later, since the files Surco knows are taken as there at the opening.
+    onTrimReplaced: reportTrimReplaced,
     onSourceFilesGone: (count) => {
       const key =
         browser.source && browser.playlist ? `${browser.source}:${browser.playlist.id}` : null
@@ -2547,15 +2563,13 @@ export default function App(): React.JSX.Element {
   const reportRetireFailure = useStableCallback((fileName: string) =>
     setAppError({ kind: 'trash', detail: fileName }),
   )
-  const reportTrimDropped = useStableCallback((name: string) =>
-    setNotice(tr('notices.trimDropped', { name })),
-  )
   useRetireSuperseded({
     tracks,
     updateTrack,
     removeTracks,
     reportTrashFailure: reportRetireFailure,
     onTrimDropped: reportTrimDropped,
+    refreshLength: refreshLengthFromDisk,
   })
 
   const {
@@ -2941,6 +2955,8 @@ export default function App(): React.JSX.Element {
     updateTrack,
     deriveTracks: deriveTracksUndoable,
     notify: setNotice,
+    onTrimDropped: reportTrimDropped,
+    refreshLength: refreshLengthFromDisk,
     saveSettings,
     processAll,
     openConfirm: overlays.openConfirm,
@@ -4226,7 +4242,9 @@ export default function App(): React.JSX.Element {
       if (row) {
         await refreshTrackFromDisk(row.id, restoredTo)
         const duration = tracksRef.current.find((tr) => tr.id === row.id)?.duration
-        updateTrack(row.id, restoredBackupPatch(row, duration, entry))
+        const patch = restoredBackupPatch(row, duration, entry)
+        if ('trim' in patch) reportTrimReplaced(row.listLabel)
+        updateTrack(row.id, patch)
       }
       setNotice(tr('trash.restored', { name: entry.name }))
     } catch (e) {
