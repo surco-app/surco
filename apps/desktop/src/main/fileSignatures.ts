@@ -88,9 +88,13 @@ export function createFileSignatures(deps: Deps): FileSignatures {
     if (changed.length > 0 || gone.length > 0) deps.onChanged({ changed, gone })
   }
 
-  const noticed: string[] = []
+  // The changes the gentle date found, until they are told. A write that asks in between is
+  // still answered that the file changed, as if it were the first to see it: answered no, a
+  // conversion put the row's old tags over an edit the window had not heard of.
+  const noticed = new Set<string>()
   const tellNoticed = async (): Promise<void> => {
-    const changed = noticed.splice(0)
+    const changed = [...noticed]
+    noticed.clear()
     if (changed.length > 0) deps.onChanged({ changed, gone: [] })
   }
 
@@ -123,23 +127,26 @@ export function createFileSignatures(deps: Deps): FileSignatures {
     },
     async fresh(path) {
       const mtimeMs = (await deps.stat(path, AHEAD)).mtimeMs
-      if (record(path, mtimeMs)) deps.onChanged({ changed: [path], gone: [] })
+      const untold = noticed.delete(path)
+      if (record(path, mtimeMs) || untold) deps.onChanged({ changed: [path], gone: [] })
       return mtimeMs
     },
     async current(path) {
       const mtimeMs = (await deps.verifyStat(path)).mtimeMs
       if (record(path, mtimeMs)) {
-        noticed.push(path)
-        if (noticed.length === 1) deps.defer(tellNoticed)
+        if (noticed.size === 0) deps.defer(tellNoticed)
+        noticed.add(path)
       }
       return mtimeMs
     },
     async changed(path) {
       try {
-        return record(path, (await deps.stat(path, AHEAD)).mtimeMs)
+        const again = record(path, (await deps.stat(path, AHEAD)).mtimeMs)
+        return noticed.delete(path) || again
       } catch (error) {
         if (!isGone(error)) throw error
         forget(path)
+        noticed.delete(path)
         return true
       }
     },

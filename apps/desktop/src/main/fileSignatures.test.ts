@@ -162,6 +162,45 @@ describe('fileSignatures', () => {
     expect(verifyStat).toHaveBeenCalledTimes(3)
   })
 
+  // A genre edited in Music with Surco closed: the index's sweep reaches the file at launch, and
+  // a batch conversion reaches its row before the sweep's changes are told. Answered "not
+  // changed", the conversion wrote the row's old tags over the edit.
+  it('still answers that a file changed between the gentle date and its telling', async () => {
+    const { signatures, onChanged, verify } = setup({ '/nas/a.wav': 100 }, { '/nas/a.wav': 200 })
+    await signatures.current('/nas/a.wav')
+
+    expect(await signatures.changed('/nas/a.wav')).toBe(true)
+
+    expect(await signatures.changed('/nas/a.wav')).toBe(false)
+    await verify()
+    expect(onChanged).not.toHaveBeenCalled()
+  })
+
+  it('answers that a file the gentle date saw changed went away before its telling', async () => {
+    const { signatures, disk, onChanged, verify } = setup(
+      { '/nas/a.wav': 100 },
+      { '/nas/a.wav': 200 },
+    )
+    await signatures.current('/nas/a.wav')
+    delete disk['/nas/a.wav']
+
+    expect(await signatures.changed('/nas/a.wav')).toBe(true)
+
+    await verify()
+    expect(onChanged).not.toHaveBeenCalled()
+  })
+
+  it('tells at once of a change the gentle date saw first when the fresh date is asked', async () => {
+    const { signatures, onChanged, verify } = setup({ '/nas/a.wav': 100 }, { '/nas/a.wav': 200 })
+    await signatures.current('/nas/a.wav')
+
+    await signatures.fresh('/nas/a.wav')
+
+    expect(onChanged).toHaveBeenCalledExactlyOnceWith({ changed: ['/nas/a.wav'], gone: [] })
+    await verify()
+    expect(onChanged).toHaveBeenCalledTimes(1)
+  })
+
   it('keeps a remembered date when the disk cannot be asked for another reason', async () => {
     const { signatures, onChanged, verify, verifyStat } = setup({ '/nas/a.wav': 100 })
     verifyStat.mockRejectedValueOnce(Object.assign(new Error('timeout'), { code: 'ETIMEDOUT' }))
