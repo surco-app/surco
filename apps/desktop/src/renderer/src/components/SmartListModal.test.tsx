@@ -70,6 +70,14 @@ const type = (testid: string, value: string): void => {
   fireEvent.change(screen.getByTestId(testid), { target: { value } })
 }
 
+// Enter in a field submits the form inside the dialog; an event fired on the dialog itself
+// never reaches it.
+const submit = (): void => {
+  const form = screen.getByTestId('smart-modal').querySelector('form')
+  if (!form) throw new Error('the dialog has no form')
+  fireEvent.submit(form)
+}
+
 const LIST: SmartList = {
   id: 'smart-1',
   name: 'Bases makina',
@@ -123,7 +131,7 @@ describe('SmartListModal', () => {
     expect(screen.getByTestId('smart-save')).toBeEnabled()
   })
 
-  it('marks a name a synced program would refuse and does not save it', () => {
+  it('marks a name a synced program would refuse and does not save it', async () => {
     const { onSave } = renderModal({ initial: LIST, nameRefused: (name) => name.includes('/') })
     const field = screen.getByTestId('smart-name')
     expect(field).not.toHaveAttribute('aria-invalid', 'true')
@@ -131,7 +139,9 @@ describe('SmartListModal', () => {
     expect(field).toHaveAttribute('aria-invalid', 'true')
     expect(field).toHaveAccessibleName('Name not accepted by a program you sync')
     expect(screen.getByTestId('smart-save')).toBeDisabled()
-    fireEvent.submit(screen.getByTestId('smart-modal'))
+    submit()
+    // The save answers after its name check, never within the submit itself.
+    await act(async () => {})
     expect(onSave).not.toHaveBeenCalled()
     type('smart-name', 'Bases makina')
     expect(field).not.toHaveAttribute('aria-invalid', 'true')
@@ -140,7 +150,7 @@ describe('SmartListModal', () => {
 
   // Engine DJ, Serato and VirtualDJ refuse a second playlist of a name in one folder.
   it('marks a name another playlist has where the list goes and does not save it', async () => {
-    const nameTaken = vi.fn(async (name: string) => name === 'Warm')
+    const nameTaken = vi.fn(async (name: string) => name === 'Warm' || name === 'Peak')
     const { onSave, onClose } = renderModal({ initial: LIST, nameTaken })
     const field = screen.getByTestId('smart-name')
     type('smart-name', ' Warm ')
@@ -150,7 +160,14 @@ describe('SmartListModal', () => {
     type('smart-name', 'Bases makina')
     expect(field).not.toHaveAttribute('aria-invalid', 'true')
     type('smart-name', 'Warm')
-    fireEvent.submit(screen.getByTestId('smart-modal'))
+    submit()
+    await waitFor(() => expect(field).toHaveAttribute('aria-invalid', 'true'))
+    expect(onSave).not.toHaveBeenCalled()
+    expect(onClose).not.toHaveBeenCalled()
+    // A name not asked about yet, saved before the DJ stops typing: the save asks itself.
+    type('smart-name', 'Peak')
+    expect(field).not.toHaveAttribute('aria-invalid', 'true')
+    submit()
     await waitFor(() => expect(field).toHaveAttribute('aria-invalid', 'true'))
     expect(onSave).not.toHaveBeenCalled()
     expect(onClose).not.toHaveBeenCalled()
