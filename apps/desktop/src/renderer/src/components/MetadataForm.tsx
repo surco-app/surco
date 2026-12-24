@@ -190,14 +190,15 @@ export function MetadataForm({
   return (
     <div className="mt-4 @container">
       {/* As tall as the cover with its stepper and resolution, which come and go with the
-          release found and the artwork read: the fields are under it now and would jump. */}
+          release found and the artwork read: the fields are under it now and would jump. In
+          compact both are drawn over the cover, so the cover alone sets the height. */}
       <div
         data-testid="metadata-card"
-        className="flex flex-col @[17rem]:min-h-[173px] @[17rem]:flex-row @[17rem]:gap-2.5 @[26rem]:min-h-[189px] compact:@[26rem]:min-h-[173px]"
+        className="flex flex-col @[17rem]:min-h-[173px] @[17rem]:flex-row @[17rem]:gap-2.5 @[26rem]:min-h-[189px] compact:@[17rem]:min-h-[115px]"
       >
         {/* The artwork column: the cover and, under it, the rating, both facts about the
             record rather than fields to type. */}
-        <div className="flex shrink-0 flex-col items-start gap-2 @[17rem]:items-center">
+        <div className="flex shrink-0 flex-col items-start gap-2 @[17rem]:items-center compact:gap-0.5">
           <CoverPicker
             item={item}
             isMulti={isMulti}
@@ -251,7 +252,7 @@ export function MetadataForm({
           further from its label. */}
       <div
         data-testid="metadata-rows"
-        className="mt-3 grid max-w-[48rem] grid-cols-1 beside:grid-cols-[auto_minmax(0,1fr)] beside:gap-x-2 compact:mt-2"
+        className="mt-3 grid max-w-[48rem] grid-cols-1 beside:grid-cols-[auto_minmax(0,1fr)] beside:gap-x-2 compact:mt-0"
       >
         {rows.map(([f, ...rest]) => (
           <Fragment key={f.key}>
@@ -290,7 +291,7 @@ export function MetadataForm({
             role="group"
             data-testid="metadata-playlists"
             aria-labelledby={playlistsLabelId}
-            className="pt-4 beside:col-span-2 beside:grid beside:grid-cols-subgrid compact:pt-2"
+            className="pt-4 beside:col-span-2 beside:grid beside:grid-cols-subgrid compact:pt-1.5"
           >
             <SectionSubhead id={playlistsLabelId} className="beside:col-span-2">
               {tr('editor.playlists.group')}

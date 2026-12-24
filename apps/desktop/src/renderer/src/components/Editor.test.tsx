@@ -2307,7 +2307,9 @@ describe('Editor embedded cover size', () => {
       embeddedCover: thumb,
       embeddedCoverDims: { w: 1400, h: 1400 },
     })
-    expect(await screen.findByText('1400 × 1400 px')).toBeInTheDocument()
+    await vi.waitFor(() =>
+      expect(screen.getByTestId('cover-resolution')).toHaveTextContent('1400 × 1400 px'),
+    )
   })
 })
 
