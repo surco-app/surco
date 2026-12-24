@@ -636,6 +636,34 @@ describe('createSmartSync', () => {
     expect(full).toEqual([3])
   })
 
+  // Serato synced and its drive unplugged all session: every pass ran a second one behind it
+  // to pay a check that could not be paid.
+  it('runs no pass of its own for a check owed to a program it could not read', async () => {
+    const { fakes, store, deps } = await setup(['rekordbox', 'serato'])
+    store.remove('house')
+    const sync = createSmartSync(deps)
+    await sync.run(undefined, 'all')
+    let asked = 0
+    fakes.serato.program.read.available = () => {
+      asked += 1
+      return false
+    }
+    const made = store.save({
+      name: 'House',
+      match: 'all',
+      rules: [{ field: 'genre', op: 'has', value: 'House' }],
+    })
+    const settled = () => new Promise((resolve) => setTimeout(resolve, 20))
+    await sync.run([made.id])
+    await settled()
+    const before = asked
+    for (let i = 0; i < 3; i++) {
+      await sync.run(undefined, [])
+      await settled()
+    }
+    expect(asked - before).toBe(3)
+  })
+
   it('still owes the check of every track to a program whose read threw', async () => {
     const { fakes, deps } = await setup(['rekordbox'])
     const refreshed: number[] = []

@@ -728,10 +728,6 @@ export function createSmartSync(deps: SmartSyncDeps): SmartSync {
     }
     // A pass of some programs only would leave the others unread.
     const sweep = among ? asked : { ...asked, paths: new Set([...asked.paths, ...owed.paths]) }
-    // The check of every track owed is minutes on a NAS, and the list just saved would show
-    // nowhere in the tree until it ended: this pass makes it, and a pass after it checks them.
-    const late =
-      paying || among || asked.every ? [] : programs.filter((program) => owed.every.has(program))
     if (!among) owed.paths.clear()
     for (const path of again) {
       if (!sweep.paths.has(path)) continue
@@ -752,6 +748,14 @@ export function createSmartSync(deps: SmartSyncDeps): SmartSync {
         console.warn(`smart lists: ${program} unreadable`, error)
       }
     }
+    // The check of every track owed is minutes on a NAS, and the list just saved would show
+    // nowhere in the tree until it ended: this pass makes it, and a pass after it checks them.
+    // Only to the programs read just now: one that cannot be read stays owed, with no pass of
+    // its own behind every pass until it can.
+    const late =
+      paying || among || asked.every
+        ? []
+        : [...views.keys()].filter((program) => owed.every.has(program))
     const state = { wrote: false }
     await exclusive(async () => {
       for (const [program, view] of views) {
