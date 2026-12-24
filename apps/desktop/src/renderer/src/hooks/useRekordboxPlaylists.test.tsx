@@ -258,9 +258,8 @@ describe('usePlaylistsSpec', () => {
     canSave = true,
     smartLists: SmartList[] | Promise<SmartList[]> = [],
     engineMembership: Membership = {},
-    syncEngineDj = true,
   ) {
-    settings = { traktorNmlPath: '', syncEngineDj }
+    settings = { traktorNmlPath: '' }
     const client = new QueryClient()
     const withSettings = ({ children }: { children: React.ReactNode }) => (
       <QueryClientProvider client={client}>
@@ -315,26 +314,6 @@ describe('usePlaylistsSpec', () => {
     await waitFor(() => expect(hook.result.current?.options.map((o) => o.id)).toEqual(['7']))
     expect(JSON.stringify(hook.result.current?.tree)).not.toContain('"9"')
     expect(hook.result.current?.tree.map((n) => n.id)).toEqual(['7', 'f1'])
-  })
-
-  // With the sync off Surco no longer fills that playlist, so nothing would take the track out.
-  it('offers the playlist a Surco smart list left in a program that is not synced', async () => {
-    const hook = spec(
-      'engine',
-      true,
-      [
-        {
-          id: 's',
-          name: 'Bases makina',
-          match: 'all',
-          rules: [{ field: 'bpm', op: 'gt', value: '135' }],
-          links: { engine: { playlistId: '9' } },
-        },
-      ],
-      {},
-      false,
-    )
-    await waitFor(() => expect(hook.result.current?.options.map((o) => o.id)).toEqual(['7', '9']))
   })
 
   // The track sits in a Surco list by its rules: the field shows no chip to take it out, and

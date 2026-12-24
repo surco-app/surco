@@ -216,24 +216,8 @@ describe('smartPlaylistIds', () => {
       { id: 'b', name: 'B', match: 'all', rules: [], links: { rekordbox: { opId: 'op1' } } },
       { id: 'c', name: 'C', match: 'all', rules: [], links: { rekordbox: { dropped: true } } },
     ]
-    expect([...smartPlaylistIds(lists, 'rekordbox', ['rekordbox', 'engine'])]).toEqual(['p1'])
-    expect([...smartPlaylistIds(lists, 'engine', ['rekordbox', 'engine'])]).toEqual([])
-  })
-
-  // With a program's sync off Surco no longer fills the playlist it left there: it is the
-  // DJ's, to transfer and to add tracks to like any other.
-  it('names no playlist in a program the lists are not synced to', () => {
-    const lists: SmartList[] = [
-      {
-        id: 'a',
-        name: 'A',
-        match: 'all',
-        rules: [],
-        links: { rekordbox: { playlistId: 'p1' }, traktor: { playlistId: 't1' } },
-      },
-    ]
-    expect([...smartPlaylistIds(lists, 'rekordbox', ['traktor'])]).toEqual([])
-    expect([...smartPlaylistIds(lists, 'traktor', ['traktor'])]).toEqual(['t1'])
+    expect([...smartPlaylistIds(lists, 'rekordbox')]).toEqual(['p1'])
+    expect([...smartPlaylistIds(lists, 'engine')]).toEqual([])
   })
 })
 

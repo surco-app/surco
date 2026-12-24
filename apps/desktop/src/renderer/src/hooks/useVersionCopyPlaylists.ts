@@ -15,7 +15,7 @@ import {
 import { SOURCE_PROGRAMS, SOURCE_READ } from '../lib/sourcePrograms'
 import type { TrackItem } from '../types'
 import { useProgramsAvailable } from './useProgramsAvailable'
-import { smartListsQuery, useSyncedPrograms } from './useSmartTree'
+import { smartListsQuery } from './useSmartTree'
 import { useStableCallback } from './useStableCallback'
 
 interface Params {
@@ -65,13 +65,12 @@ export function useVersionCopyPlaylists({ item, copies, onChange, onRecordUndo }
   // Surco's own smart lists take tracks by their rules only, so none is staged; until they are
   // known nothing is.
   const { data: smartLists } = useQuery(smartListsQuery)
-  const synced = useSyncedPrograms()
   const ready = smartLists ? due.filter((_, i) => trees[i].data && memberships[i].data) : []
   const apply = useStableCallback(() => {
     const edits: PlaylistsEdit['playlists'][] = []
     for (const program of ready) {
       const i = due.indexOf(program)
-      const surco = smartPlaylistIds(smartLists ?? [], program, synced)
+      const surco = smartPlaylistIds(smartLists ?? [], program)
       const membership = membershipWithout(memberships[i].data as Membership, surco)
       const options = playlistOptions(trees[i].data ?? []).filter((o) => !surco.has(o.id))
       // The open file may sit in the program too: the staged picks replace what the field

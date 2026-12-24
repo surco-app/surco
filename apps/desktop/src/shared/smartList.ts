@@ -209,14 +209,7 @@ export function matchesSmartList(
 
 // The playlists Surco's lists own in one program. Their rules decide what they hold, so they
 // are never a target for tracks added by hand, which the next sync would take out again.
-// synced: the programs the lists are kept up to date in. What a list left in any other is no
-// longer filled by Surco, and is the DJ's own playlist everywhere.
-export function smartPlaylistIds(
-  lists: readonly SmartList[],
-  program: DjProgram,
-  synced: readonly DjProgram[],
-): Set<string> {
-  if (!synced.includes(program)) return new Set()
+export function smartPlaylistIds(lists: readonly SmartList[], program: DjProgram): Set<string> {
   return new Set(
     lists.flatMap((list) => {
       const link = list.links[program]

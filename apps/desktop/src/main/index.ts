@@ -3538,8 +3538,7 @@ function registerIpc(): void {
         virtualdjRoots: async () => (await transferRoots()).virtualdj,
       }),
       platform: process.platform,
-      smartListIds: (program) =>
-        smartPlaylistIds(smartListStore.all(), program, smartListPrograms()),
+      smartListIds: (program) => smartPlaylistIds(smartListStore.all(), program),
     },
     run: {
       queue: (program) => {
@@ -3559,8 +3558,7 @@ function registerIpc(): void {
       tracksIn,
       cues: cueSources,
       read: reads,
-      smartListIds: (program) =>
-        smartPlaylistIds(smartListStore.all(), program, smartListPrograms()),
+      smartListIds: (program) => smartPlaylistIds(smartListStore.all(), program),
       meta: async (path) => rekordboxMetaFrom(await readTags(path)),
       facts: (path, meta) =>
         readContentFacts(path, meta, {
