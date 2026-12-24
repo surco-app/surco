@@ -56,12 +56,15 @@ En Engine, además:
 
 Ya usa `playCount` para el gusto y, cuando faltan fechas, para saber qué es nuevo. Con este cambio también contará en Engine, Serato y VirtualDJ, como hoy en rekordbox y Traktor. Es coherente, pero cambia las sesiones que propone en esos tres.
 
-## Sin comprobar
+## Estado el 24/12
 
-- **Engine, enlace de pistas.** `hm.db` tiene su propia tabla `Track`. Se supone que casa con la biblioteca por `originDatabaseUuid` y `originTrackId`. El `hm.db` de este Mac está vacío; se decide con la prueba antes de escribir esa parte.
-- **Engine, qué cuenta.** Si repetir una pista en la misma sesión crea una entrada o dos, y si las sesiones borradas (`isDeleted`) deben contar.
-- **Equipos Denon.** No hay ninguno para probar si su historial llega al ordenador. No se promete al usuario.
-- **Serato y VirtualDJ.** Ninguna pista de este Mac tiene reproducciones. Hay que reproducir una en cada programa y comparar.
+Hecho en rekordbox, Traktor, Serato, VirtualDJ y Apple Music. Serato y VirtualDJ se leen bien en las bibliotecas reales de sus tests, con una pista reproducida en cada una. La columna `playCount` de 2.419 pistas de Music tarda 1 ms por la vía de la base de datos; la vía que pregunta a Music no se ha medido.
+
+**Engine DJ, pendiente.** Reproducir hasta 18 segundos en Engine 5.3.0 para Mac no dejó nada en `hm.db`, ni al cerrar. No prueba que no lo haga con más tiempo. Falta saber:
+
+- Si Engine en el ordenador apunta lo que suena, o si el historial solo llega de los equipos Denon.
+- Cómo casa la tabla `Track` de `hm.db` con la de la biblioteca. Se supone que por `originDatabaseUuid` y `originTrackId`.
+- Si repetir una pista en la misma sesión crea otra entrada, y si las sesiones con `isDeleted` cuentan.
 
 ## Pruebas
 
