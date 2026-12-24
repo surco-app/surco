@@ -1408,7 +1408,7 @@ export default function App(): React.JSX.Element {
     },
     onMetaLoaded: (t) => {
       // A row already on screen when its light read lands never comes into view again.
-      if (t.metaPartial && rowsOnScreen.current.has(t.id)) readCoversOnScreen([t.id])
+      if (t.metaPartial && rowsOnScreen.current.has(t.id)) readCoversOnScreen([t.id], lookedAt())
       // With auto-match on, every imported track is probed whether or not its row is on
       // screen; already-matched ones are never re-probed.
       if (browser.source === null && settings?.autoMatch && autoMatchAvailable(settings))
@@ -3130,6 +3130,10 @@ export default function App(): React.JSX.Element {
   // The rows in view of each track. A playlist that holds a track twice has two rows for it,
   // and the track is on screen while either of them is.
   const rowsOnScreen = useRef(new Map<string, Set<string>>())
+  const lookedAt = (): string[] => [
+    ...(selectedId ? [selectedId] : []),
+    ...rowsOnScreen.current.keys(),
+  ]
   const cameIntoView = useRef<string[]>([])
   const seenDwell = useRef(new Map<string, ReturnType<typeof setTimeout>>())
   const markSeenInAll = useStableCallback((id: string): void => {
@@ -3159,7 +3163,7 @@ export default function App(): React.JSX.Element {
       queueMicrotask(() => {
         const came = cameIntoView.current.splice(0)
         prioritizeReads(came)
-        readCoversOnScreen(came)
+        readCoversOnScreen(came, lookedAt())
       })
     if (
       visible &&

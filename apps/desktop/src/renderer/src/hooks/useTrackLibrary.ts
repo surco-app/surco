@@ -246,7 +246,9 @@ interface TrackLibrary {
   refreshChangedTrack: (id: string) => Promise<boolean>
   completeTrackMeta: (id: string) => Promise<void>
   completeTracksMeta: (ids: string[]) => void
-  readCoversOnScreen: (ids: string[]) => void
+  // The art of rows that came on screen, after the tags still missing among all the rows the
+  // DJ is looking at.
+  readCoversOnScreen: (ids: string[], lookedAt: string[]) => void
   readCoversInBackground: (ids: string[]) => void
   // Re-reads the file after an in-place export rewrote it, so the row stops describing
   // bytes that no longer exist. Only the fields the row renders — everything the user
@@ -1146,13 +1148,14 @@ export function useTrackLibrary({
   // unread, and their library holds none.
   const artUnread = (t: TrackItem): boolean =>
     !!t.metaPartial && !t.sourcePreview?.coverUrl && !t.embeddedCover
-  const readCoversOnScreen = useStableCallback((ids: string[]): void => {
+  const readCoversOnScreen = useStableCallback((ids: string[], lookedAt: string[]): void => {
     const wanted = new Set(ids)
     const queued = tracksRef.current.filter(
       (t) => wanted.has(t.id) && artUnread(t) && !completing.current.has(t.id),
     )
     for (const t of queued) void completeRow(t, true)
     readSlot.current.prioritize(queued.map((t) => t.id))
+    readSlot.current.prioritize(lookedAt.filter((id) => pending.current.has(id)))
   })
   // Every row of the list, behind whatever is already queued: the DJ asked for the rows
   // with no cover, and a row whose art is unread is not known to have none.
