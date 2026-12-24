@@ -32,7 +32,7 @@ const { _electron: electron } = createRequire(
 const ffmpeg = join(root, 'node_modules/ffmpeg-static/ffmpeg')
 
 export const PRAY =
-  '/Volumes/Public/Music/Media.localized/Music/Tina Cousins/Pray/Pray (W.I.P. In The Church Mix).wav'
+  '/Volumes/Public/Music/Media.localized/Music/Tina Cousins/Pray/Tina Cousins - Pray (W.I.P. In The Church Mix).wav'
 const WIDTH = 1440
 const HEIGHT = 867
 const outDir = join(webDir, 'public/guide')
@@ -76,8 +76,8 @@ export async function open(app, page, paths) {
   await page.waitForSelector('[data-testid="track-row"]', { timeout: 30000 })
 }
 
-export async function save(page, name) {
-  await page.mouse.move(2, 2)
+export async function save(page, name, park = true) {
+  if (park) await page.mouse.move(2, 2)
   await page.waitForTimeout(300)
   const png = join(outDir, `${name}.png`)
   await page.screenshot({ path: png })
@@ -272,26 +272,6 @@ async function openFromRekordbox(page) {
   }
 }
 
-export const REKORDBOX_SCENE = {
-  run: async (_app, page) => {
-    await openFromRekordbox(page)
-    await page.locator('[data-testid="cues-section"]').waitFor({ timeout: 60000 })
-    await wait(page, 4000)
-    await page.click('[data-testid="cues-section"] [data-testid="section-maximize"]')
-    await wait(page, 1500)
-    await page.click('[data-testid="cues-clear-all"]')
-    await wait(page, 800)
-    await page.click('[data-testid="cues-auto-mark"]')
-    await wait(page, 3000)
-    await page.focus('[data-testid="cues-editor"]')
-    await page.keyboard.press('ArrowRight')
-    await wait(page, 500)
-    await page.keyboard.press('ArrowRight')
-    await page.locator('[data-testid="cues-grid-offsets"]').waitFor({ timeout: 90000 })
-    await wait(page, 1500)
-  },
-}
-
 async function loadRekordboxPlaylist(page) {
   await openFromRekordbox(page)
   // The read starts a moment after the playlist opens and can come in more than one pass,
@@ -305,6 +285,70 @@ async function loadRekordboxPlaylist(page) {
   }
   if (quiet < 5) throw new Error('the rekordbox playlist read never went quiet')
   await wait(page, 3000)
+}
+
+// The reference track in the maximized cue editor, with the playhead two steps into the
+// music, where the grid's distance from the beats is on screen.
+async function openPrayCues(page) {
+  await openFromRekordbox(page)
+  // The collection holds other mixes of the track, and the list cuts a long title in the
+  // middle: the search leaves only the reference mix.
+  await page.fill('[data-testid="track-search"]', 'Church Mix')
+  await wait(page, 1500)
+  await page.locator('[data-testid="track-row"]', { hasText: 'Pray (W.I.P' }).first().click()
+  await page.locator('[data-testid="cues-section"]').waitFor({ timeout: 60000 })
+  await wait(page, 4000)
+  await page.click('[data-testid="cues-section"] [data-testid="section-maximize"]')
+  await wait(page, 1500)
+  await page.locator('[data-testid="cues-editor"]').waitFor({ timeout: 180000 })
+  await page.focus('[data-testid="cues-editor"]')
+  await page.keyboard.press('ArrowRight')
+  await wait(page, 500)
+  await page.keyboard.press('ArrowRight')
+  await page.locator('[data-testid="cues-grid-offsets"]').waitFor({ timeout: 300000 })
+  await wait(page, 1500)
+}
+
+// The cue scenes change nothing: Cuadrar leaves the reference track's grid as it is and the
+// flow menu is only opened, so nothing reaches even the clone.
+export const CUE_SCENES = {
+  // Shot two zoom steps in, where each grid line shows against its kick, with the pointer
+  // left on Cuadrar: that keeps on screen the sentence the button answers with.
+  rejilla: {
+    keepPointer: true,
+    run: async (_app, page) => {
+      await page.click('[data-testid="cue-zoom-in"]')
+      await page.click('[data-testid="cue-zoom-in"]')
+      await wait(page, 800)
+      await page.click('[data-testid="cues-grid-auto"]')
+      await wait(page, 1500)
+      const slot = page.locator('[data-testid="cues-grid-auto-slot"]:not([data-kind="measuring"])')
+      await slot.waitFor({ timeout: 120000 })
+      const kind = await slot.getAttribute('data-kind')
+      if (kind !== 'on') throw new Error(`Cuadrar answered ${kind} on the reference track`)
+      await page.mouse.move(2, 2)
+      await wait(page, 600)
+      await page.hover('[data-testid="cues-grid-auto"]')
+      await wait(page, 1200)
+    },
+    after: async (_app, page) => {
+      await page.mouse.move(2, 2)
+      await page.click('[data-testid="cue-zoom-reset"]')
+      await wait(page, 800)
+    },
+  },
+  // The flow menu open over the track's own cues: every flow that ships, drawn with the cues
+  // it places, next to Auto mark.
+  rekordbox: {
+    run: async (_app, page) => {
+      await page.click('[data-testid="cues-flow-box"] button')
+      await wait(page, 1200)
+    },
+    after: async (_app, page) => {
+      await page.keyboard.press('Escape')
+      await wait(page, 600)
+    },
+  },
 }
 
 // USB and Revisar read the same rekordbox clone and never write: the USB dialog is closed
@@ -339,6 +383,36 @@ export const LIBRARY_SCENES = {
       await wait(page, 5000)
     },
     after: close,
+  },
+}
+
+// The smart list is shot on its rules and cancelled, so nothing is created. The number under
+// the rules needs the tags of the whole clone collection, more than half an hour of reading
+// off the NAS on a new profile, so the shot shows rekordbox still counting.
+export const SMART_LIST_SCENE = {
+  run: async (_app, page) => {
+    await page.click('[data-testid="source-rail-rekordbox"]')
+    await page.waitForTimeout(3000)
+    await page.click('[data-testid="source-tree-new-smart"]')
+    await page.fill('[data-testid="smart-name"]', 'Trance 1995-1999')
+    await page.click('[data-testid="smart-rule-0-field"]')
+    await page.click('[data-testid="smart-rule-0-field-option-genre"]')
+    await page.click('[data-testid="smart-rule-0-op"]')
+    await page.click('[data-testid="smart-rule-0-op-option-contains"]')
+    await page.fill('[data-testid="smart-rule-0-value"]', 'Trance')
+    await page.click('[data-testid="smart-add-rule"]')
+    await page.click('[data-testid="smart-rule-1-field"]')
+    await page.click('[data-testid="smart-rule-1-field-option-year"]')
+    await page.click('[data-testid="smart-rule-1-op"]')
+    await page.click('[data-testid="smart-rule-1-op-option-between"]')
+    await page.fill('[data-testid="smart-rule-1-value"]', '1995')
+    await page.fill('[data-testid="smart-rule-1-value2"]', '1999')
+    await page.locator('[data-testid="smart-count-rekordbox"]').waitFor({ timeout: 60000 })
+    await wait(page, 1500)
+  },
+  after: async (_app, page) => {
+    await page.click('[data-testid="smart-cancel"]')
+    await wait(page, 500)
   },
 }
 
@@ -461,19 +535,28 @@ export const PLAYER_SCENE = {
   },
 }
 
+// With Music on the rail a fresh profile copies Music's Grouping into the audio files, the
+// ones on the NAS included; the editor fills the window, so the rail is never in these shots.
+// A profile written by hand counts as an old install and would open on Mix in 64: the guide
+// shows the flow a new install starts on.
+const CUE_SETTINGS = { hiddenSources: ['appleMusic'], activeCueFlow: 'entrada-y-drop' }
+
+// A smart list is offered only in a program Surco keeps up to date.
+const SMART_LIST_SETTINGS = { hiddenSources: ['appleMusic'], syncRekordbox: true }
+
 async function shoot(app, page, lang, id, scene) {
   await scene.run(app, page)
-  await save(page, `${id}-${lang}`)
+  await save(page, `${id}-${lang}`, !scene.keepPointer)
   if (scene.after) await scene.after(app, page)
   console.log(`${id} ${lang}`)
 }
 
 // Killed rather than closed, so nothing is ever saved back, and killed even when a scene
 // throws, or the app outlives the script.
-async function onRekordboxClone(lang, run, env = {}) {
+async function onRekordboxClone(lang, run, env = {}, settings = {}) {
   let app
   try {
-    const launched = await launch(lang, { rekordboxDbPath: rekordboxClone() }, env)
+    const launched = await launch(lang, { rekordboxDbPath: rekordboxClone(), ...settings }, env)
     app = launched.app
     await run(launched.app, launched.page)
   } finally {
@@ -501,13 +584,27 @@ async function main() {
       for (const [id, scene] of plain) await shoot(app, page, lang, id, scene)
       await app.close()
     }
-    if (want('rekordbox'))
-      await onRekordboxClone(lang, (app, page) =>
-        shoot(app, page, lang, 'rekordbox', REKORDBOX_SCENE),
+    const cues = Object.entries(CUE_SCENES).filter(([id]) => want(id))
+    if (cues.length)
+      await onRekordboxClone(
+        lang,
+        async (app, page) => {
+          await openPrayCues(page)
+          for (const [id, scene] of cues) await shoot(app, page, lang, id, scene)
+        },
+        {},
+        CUE_SETTINGS,
       )
     if (want('reproductor'))
       await onRekordboxClone(lang, (app, page) =>
         shoot(app, page, lang, 'reproductor', PLAYER_SCENE),
+      )
+    if (want('listas'))
+      await onRekordboxClone(
+        lang,
+        (app, page) => shoot(app, page, lang, 'listas', SMART_LIST_SCENE),
+        {},
+        SMART_LIST_SETTINGS,
       )
     if (want('tracklist'))
       await onRekordboxClone(lang, (app, page) =>
