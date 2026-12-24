@@ -8,10 +8,17 @@ import { emptyMetadata } from '../../../shared/metadata'
 import type { LegacyOrigin } from '../../../shared/sessionLegacy'
 import { isFrom } from '../../../shared/trackOrigin'
 import type { SessionEdit } from '../../../shared/types'
+import { createPriorityLimit } from '../lib/concurrency'
 import { coverSourceOf } from '../lib/coverSource'
 import { isStale, trackSignature } from '../lib/dirty'
 import { discardPlaylistEdits, playlistsEdit } from '../lib/rekordboxPlaylists'
 import { useTrackLibrary } from './useTrackLibrary'
+
+// The real queue, kept in reach: what a cancel leaves in it shows nowhere in the hook.
+vi.mock('../lib/concurrency', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../lib/concurrency')>()
+  return { ...real, createPriorityLimit: vi.fn(real.createPriorityLimit) }
+})
 
 afterEach(() => {
   cleanup()
@@ -3174,6 +3181,20 @@ describe('useTrackLibrary while the cache is still being asked', () => {
       ...known,
       ...reads.map((r) => r.path),
     ])
+  })
+
+  it('leaves nothing of a cancelled import in the read queue, which every later read walks', async () => {
+    const queues = vi.mocked(createPriorityLimit).mock.results
+    const first = queues.length
+    const { result, asks, add } = setupAsks()
+    const queue: ReturnType<typeof createPriorityLimit> = queues[first].value
+    await add(paths)
+    const ids = new Set(result.current.tracks.map((t) => t.id))
+    expect(queue.reserved(ids, paths.length)).toHaveLength(paths.length)
+    act(() => result.current.cancelImport())
+    await asks[0].answer(asks[0].paths)
+
+    expect(queue.reserved(ids, paths.length)).toEqual([])
   })
 
   it('ends the import that follows one cancelled while the cache was being asked', async () => {
