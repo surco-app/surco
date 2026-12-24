@@ -174,7 +174,7 @@ Lo que falta hasta ese final es silencio. Con n = 4 679 010 da 4 679 010 muestra
 
 En los 2447 análisis reales mirados el máximo de PWV3 es 31, y en 404 de ellos la altura media va de 4,5 (percentil 5) a 9,4 (mediana) y 16,0 (percentil 95). Aquí se concluyó antes que eso lo da una ganancia fija, y era un error. Con ganancia fija una pista floja no llegaría a 31. La ganancia fija de 36,48 que salía del fixture es 31,49 / 0,9291², porque el pico de esa pista es 0,9291, y dejaba una pista a −5,4 dB a la cuarta parte de la altura de rekordbox.
 
-**Casi silencio.** rekordbox también estira el ruido. Dos análisis reales de un segundo, sin nada dibujado en PWV4, tienen en PWV3 solo las alturas 0, 7 y 31, que son 0, 1 y 2 pasos de 16 bits sobre un pico de 2. Surco no lo hace a propósito, para no dibujar ruido como música. Si el pico de la pista no llega a 1/127, que es donde el primer byte de PWV4 vale 0, PWV3 y PWV5 se quedan con la ganancia de una pista a tope y salen a 0. Entre −5,4 dB y ese límite no hay audio medido, solo dos análisis reales con el pico hacia −7,7 dB que también llegan a 31.
+**Casi silencio.** rekordbox también estira el ruido. Dos análisis reales de un segundo, sin nada dibujado en PWV4, tienen en PWV3 solo las alturas 0, 7 y 31, que son 0, 1 y 2 pasos de 16 bits sobre un pico de 2. Surco no lo hace a propósito, para no dibujar ruido como música. Si el pico de la pista no llega a 1/123,1, por debajo de lo cual el primer byte del PWV4 de Surco vale 0 en todas las columnas, PWV3 y PWV5 se quedan con la ganancia de una pista a tope y salen a 0. Entre −5,4 dB y ese límite no hay audio medido, solo dos análisis reales con el pico hacia −7,7 dB que también llegan a 31.
 
 ## PQT2, rejilla extendida (EXT)
 

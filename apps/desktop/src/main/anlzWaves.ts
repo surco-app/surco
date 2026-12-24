@@ -13,9 +13,6 @@ const TOP_WHITENESS = 7
 // top: floor(31.4875 × (peak ÷ track's peak)²) gives 99.9 % of the entries rekordbox wrote for
 // tracks from 0 to -5.4 dB, and the spike WAV's (fixtures/anlz/wav).
 const DETAIL_GAIN = 31.4875
-// rekordbox stretches even two bits of noise to the top. Surco does not: under this peak PWV4, on
-// its fixed scale, draws nothing, and the noise stays flat at the gain a full-scale track has.
-const AUDIBLE_PEAK = 1 / 127
 // rekordbox's preview filter is unknown. Its previews keep the kick's attack and drop its low
 // tail, which a 4th-order high-pass at 140 Hz approximates best among the curves tried
 // (correlation 0.87 with the fixture's PWAV). Even silent columns are drawn at height 2.
@@ -70,6 +67,9 @@ const BAND_GAIN_LIMITS = [
 // PWV4's six bytes per column: the column's peak, 255 minus its low band's peak (0 when the
 // column draws nothing), the low band's peak, the peak below 120 Hz, and the mids' and highs' RMS.
 const PWV4_PEAK_GAIN = 123.1
+// rekordbox stretches even two bits of noise to the top. Surco does not: under this peak PWV4, on
+// its fixed scale, draws nothing, and the noise stays flat at the gain a full-scale track has.
+const AUDIBLE_PEAK = 1 / PWV4_PEAK_GAIN
 const PWV4_LOW_GAIN = 133.1
 const PWV4_LOW_COMPLEMENT_GAIN = 128.2
 const PWV4_MID_TO_HZ = 2500

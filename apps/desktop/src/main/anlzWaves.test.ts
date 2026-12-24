@@ -162,6 +162,18 @@ describe('monoWaves', () => {
     expect(heights(monoWaves(ditherAt(2 / 32768), 44100).pwv3).every((h) => h === 0)).toBe(true)
   })
 
+  it.each([
+    [0.008, 0, 0],
+    [0.0083, 1, 31],
+  ])(
+    'draws the detail of a track peaking at %f only if the colour preview draws anything of it',
+    (peak, preview, detail) => {
+      const pcm = ditherAt(peak)
+      expect(Math.max(...band(colourWaves(pcm, 44100).pwv4, 6, 0))).toBe(preview)
+      expect(Math.max(...heights(monoWaves(pcm, 44100).pwv3))).toBe(detail)
+    },
+  )
+
   it('writes a flat wave for silence instead of failing, white as rekordbox draws it', () => {
     const w = monoWaves(new Float32Array(44100 * 5), 44100)
     expect(body(w.pwv3).every((v) => v === 0xe0)).toBe(true)
