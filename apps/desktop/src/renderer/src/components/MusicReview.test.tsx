@@ -329,6 +329,14 @@ describe('MusicReview', () => {
   // The column is for finding a group; deciding happens in the detail beside it, so a
   // row holds no control that could change what gets written.
   // Apply lives in the toolbar's main button, so the column holds no tray of its own.
+  // A grid column with no limit takes its longest name's width, and every row then runs past the
+  // pane with its count and its pill out of sight.
+  it('keeps every row within the pane however long a name is', () => {
+    render(<Panes review={review()} />)
+    expect(screen.getByTestId('music-review-scroll')).toHaveClass('grid-cols-1')
+    expect(screen.getByRole('listbox')).toHaveClass('grid-cols-1')
+  })
+
   it('keeps the header outside the only scrolling area and has no tray', () => {
     render(<Panes review={review()} />)
     const scroll = screen.getByTestId('music-review-scroll')

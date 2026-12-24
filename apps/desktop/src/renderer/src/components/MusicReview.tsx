@@ -1287,7 +1287,7 @@ export function MusicReview({
       </div>
       <div
         data-testid="music-review-scroll"
-        className="grid min-h-0 flex-1 content-start gap-2 overflow-y-auto p-1.5"
+        className="grid grid-cols-1 min-h-0 flex-1 content-start gap-2 overflow-y-auto p-1.5"
       >
         {review.status === 'loading' && (
           <p
@@ -1328,7 +1328,7 @@ export function MusicReview({
           ref={listRef}
           role="listbox"
           aria-label={t('musicReview.title')}
-          className="grid"
+          className="grid grid-cols-1"
           onKeyDown={(e) => {
             if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return
             e.preventDefault()
