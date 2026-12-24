@@ -224,17 +224,17 @@ export function replacedAudioPatch(
   }
 }
 
-// A backup went back over the file the row reads: it lacks the filters written after it was
-// taken.
+// A backup went back over the file the row reads. A version an earlier restore set aside says
+// what it carries; any other lacks the filters written after it was taken.
 export function restoredBackupPatch(
   track: TrackItem,
   duration: number | undefined,
-  { trashedAt }: Pick<TrashEntry, 'trashedAt'>,
+  { trashedAt, baked }: Pick<TrashEntry, 'trashedAt' | 'baked'>,
 ): Partial<TrackItem> {
   const { normalize, clicks, noise } = track.inputBaked ?? {}
   return {
     ...replacedAudioPatch(track, duration),
-    inputBaked: {
+    inputBaked: baked ?? {
       ...(normalize && normalize.at <= trashedAt && { normalize }),
       ...(clicks && clicks.at <= trashedAt && { clicks }),
       ...(noise && noise.at <= trashedAt && { noise }),

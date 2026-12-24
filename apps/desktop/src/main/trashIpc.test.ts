@@ -66,6 +66,13 @@ describe('trash:restore', () => {
     expect(followEngineSize).not.toHaveBeenCalled()
   })
 
+  it('hands over what the file set aside carries', async () => {
+    restore.mockResolvedValue({ restoredTo: '/m/c.aiff', displaced })
+    const baked = { noise: { value: 'medium', at: 1 } }
+    await handlers.get('trash:restore')?.(null, 'b1', undefined, baked)
+    expect(restore).toHaveBeenCalledWith('b1', baked)
+  })
+
   it('tells Engine DJ nothing when the original came back to an empty path', async () => {
     restore.mockResolvedValue({ restoredTo: '/m/c.aiff', displaced: null })
     await handlers.get('trash:restore')?.(null, 'b1')

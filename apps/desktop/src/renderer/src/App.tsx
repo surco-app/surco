@@ -4215,7 +4215,11 @@ export default function App(): React.JSX.Element {
       // Taken before the restore: the folder watcher can read the new length first, and the old
       // one is what tells a trim placed on other audio.
       const row = tracksRef.current.find((tr) => tr.inputPath === entry.originalPath)
-      const { restoredTo } = await window.api.trashRestore(entry.id)
+      const { restoredTo } = await window.api.trashRestore(
+        entry.id,
+        undefined,
+        row && (row.inputBaked ?? {}),
+      )
       // A row that still points at the restored path describes the file again.
       if (row) {
         await refreshTrackFromDisk(row.id, restoredTo)

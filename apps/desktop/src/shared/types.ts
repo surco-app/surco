@@ -591,6 +591,9 @@ export interface TrashEntry {
   // file of `over` bytes that write left, and undo is the move back, kept with whatever this
   // restore sets aside in its turn.
   engine?: { shift: EngineMoveShift; over: number; undo: EngineMoveShift }
+  // The filters already written into this file, known when a restore set it aside: its row
+  // forgets them with the file, and going back to it must not run them again.
+  baked?: BakedDials
 }
 
 export interface EngineMoveShift {

@@ -576,6 +576,18 @@ describe('restoredBackupPatch', () => {
     expect(restored(moved, 4900).inputBaked).toEqual(moved.inputBaked)
   })
 
+  // Going back to the version a restore set aside brings its noise reduction back with it, and
+  // going back again to the original takes it away.
+  it('takes what the version set aside carried from its own entry', () => {
+    const done = rewrittenAt(track(), 1000)
+    const original = restored(done, 900)
+    const baked = done.inputBaked
+    const back = { ...original, ...restoredBackupPatch(original, 200, { trashedAt: 6000, baked }) }
+    expect(back.inputBaked).toEqual(baked)
+    const again = { ...back, ...restoredBackupPatch(back, 200, { trashedAt: 7000, baked: {} }) }
+    expect(again.inputBaked).toEqual({})
+  })
+
   // Placed on the file the first cut had shortened, its seconds fall elsewhere on the whole one.
   it('clears a trim placed on audio of another length', () => {
     const t = track({ duration: 197, trim: { startSec: 1 } })

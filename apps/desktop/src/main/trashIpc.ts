@@ -1,6 +1,7 @@
 import { mkdir } from 'node:fs/promises'
 import { ipcMain, shell } from 'electron'
 import log from 'electron-log/main'
+import type { BakedDials } from '../shared/types'
 import { activity } from './activity'
 import type { MediaAccess } from './mediaAccess'
 import type { Rewritten } from './musicFieldWrite'
@@ -16,10 +17,10 @@ export function registerTrashIpc(
   deps: { followEngineSize?: Rewritten; followVirtualdjSize?: Rewritten } = {},
 ): void {
   ipcMain.handle('trash:list', () => trash.list())
-  ipcMain.handle('trash:restore', async (_e, id: string, from?: 'undo') => {
+  ipcMain.handle('trash:restore', async (_e, id: string, from?: 'undo', baked?: BakedDials) => {
     const result = await restoreLogged(
       id,
-      () => trash.restore(id),
+      () => trash.restore(id, baked),
       { track: activity.track, log: musicReviewLog },
       from === 'undo' ? 'undo' : 'panel',
     )

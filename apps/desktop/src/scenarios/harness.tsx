@@ -1285,7 +1285,7 @@ function scenarioApi(
     onListRemovalPhase: (listener) => listen('listreview:removalPhase', listener),
     scanDamage: (paths) => invokeMain('damage:scan', paths),
     repairDamage: (items) => invokeMain('damage:repair', items),
-    trashRestore: (id, from) => invokeMain('trash:restore', id, from),
+    trashRestore: (id, from, baked) => invokeMain('trash:restore', id, from, baked),
     trashFiles: (files) => invokeMain('shell:trash', files),
     trashHolds: (paths) => invokeMain('shell:trashHolds', paths),
     keepsTrash: (path) => invokeMain('shell:keepsTrash', path),
