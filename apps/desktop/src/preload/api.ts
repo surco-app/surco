@@ -618,6 +618,7 @@ export interface Api {
   readMetaLight: (path: string) => Promise<MetaRead & { partial: boolean }>
   readMetaCached: (
     rows: { path: string; light: boolean }[],
+    onScreen?: boolean,
   ) => Promise<Record<string, MetaRead & { partial: boolean }>>
   readCover: (path: string) => Promise<CoverRead | null>
   // The file's embedded art at its original resolution, for the cover lightbox.

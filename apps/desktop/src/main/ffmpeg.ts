@@ -841,11 +841,12 @@ export async function readMetaLight(input: string): Promise<MetaRead & { partial
 export async function peekMeta(
   input: string,
   light: boolean,
+  queue: { urgent?: boolean } = {},
 ): Promise<(MetaRead & { partial: boolean }) | null> {
-  const full = await peekAnalysis<MetaRead>(readMetaNamespace(input), input)
+  const full = await peekAnalysis<MetaRead>(readMetaNamespace(input), input, queue)
   if (full) return { ...composed(full), partial: false }
   if (!light) return null
-  const partial = await peekAnalysis<MetaRead>(readMetaLightNamespace(input), input)
+  const partial = await peekAnalysis<MetaRead>(readMetaLightNamespace(input), input, queue)
   return partial ? { ...composed(partial), partial: true } : null
 }
 

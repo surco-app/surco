@@ -156,6 +156,23 @@ describe('sessionEdits', () => {
     })
   })
 
+  // Reopened without the mark, a release cover put on before the file was read would pass for a
+  // chosen one; with it, a cover picked over it later would pass for the release's.
+  it('remembers that a release put its cover on before the art of the file was known, until another is picked', () => {
+    const url = 'https://i.discogs.com/cover.jpg'
+    const released = {
+      coverUrl: url,
+      coverPicked: true,
+      releasedUnread: true,
+      appliedRelease: { before: {}, wrote: {}, cover: { before: {}, wrote: { url } } },
+    }
+    const savedAs = (over: Partial<TrackItem>) =>
+      sessionEdits([track({ ...released, ...over })])['/music/a.wav'].releasedUnread
+
+    expect(savedAs({})).toBe(true)
+    expect(savedAs({ coverUrl: 'https://art/picked.jpg' })).toBeUndefined()
+  })
+
   // blob: URLs die with the renderer, and the embedded-art data: thumb both re-derives
   // from the file and would balloon the session file if persisted per track — neither
   // belongs on disk. A picked cover keeps its file path; main re-mints its preview.

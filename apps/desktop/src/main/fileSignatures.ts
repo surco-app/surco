@@ -49,7 +49,7 @@ export function createFileSignatures(deps: Deps): FileSignatures {
   const dates = new Map(Object.entries(deps.load()))
   const verified = new Set<string>()
   const queued = new Set<string>()
-  const asking = new Map<string, Promise<number>>()
+  const asking = new Map<string, { urgent: boolean; date: Promise<number> }>()
   let scheduled = false
   let dirty = false
 
@@ -107,20 +107,23 @@ export function createFileSignatures(deps: Deps): FileSignatures {
   }
 
   return {
-    async mtimeOf(path, queue) {
+    async mtimeOf(path, queue = AHEAD) {
       const known = dates.get(path)
       if (known === undefined) {
+        // The question already on its way may be behind the whole collection's: whoever is
+        // ahead of the queue asks again instead of waiting there with it.
         const running = asking.get(path)
-        if (running) return running
-        const asked = deps
-          .stat(path, queue ?? AHEAD)
+        if (running && (running.urgent || !queue.urgent)) return running.date
+        const date = deps
+          .stat(path, queue)
           .then(({ mtimeMs }) => {
-            record(path, mtimeMs)
+            // Asked twice, the file may have changed between the two answers.
+            if (record(path, mtimeMs)) deps.onChanged({ changed: [path], gone: [] })
             return mtimeMs
           })
           .finally(() => asking.delete(path))
-        asking.set(path, asked)
-        return asked
+        asking.set(path, { urgent: queue.urgent, date })
+        return date
       }
       checkLater(path)
       return known

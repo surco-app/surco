@@ -83,6 +83,39 @@ describe('fileSignatures', () => {
     expect(stat).toHaveBeenCalledOnce()
   })
 
+  // Opening a collection asks for the date of every file for its verdicts, behind everything else.
+  // A row on screen that waited on that same question waited for the whole collection.
+  it('asks ahead of the queue for a file whose date is already being asked for behind it', async () => {
+    const { signatures, stat } = setup({}, { '/nas/a.wav': 100 })
+
+    const behind = signatures.mtimeOf('/nas/a.wav', { urgent: false })
+    const ahead = [1, 2].map(() => signatures.mtimeOf('/nas/a.wav', { urgent: true }))
+
+    expect(stat.mock.calls).toEqual([
+      ['/nas/a.wav', { urgent: false }],
+      ['/nas/a.wav', { urgent: true }],
+    ])
+    expect(await Promise.all([behind, ...ahead])).toEqual([100, 100, 100])
+  })
+
+  // The row took its tags at the first date. Untold, the edit made in between was lost: a
+  // conversion found the last date already known and wrote the old tags over the new ones.
+  it('tells of a file changed between the two questions asked about it', async () => {
+    const { signatures, stat, onChanged } = setup()
+    const answers: ((date: { mtimeMs: number }) => void)[] = []
+    stat.mockImplementation(() => new Promise((resolve) => answers.push(resolve)))
+    const behind = signatures.mtimeOf('/nas/a.wav', { urgent: false })
+    const ahead = signatures.mtimeOf('/nas/a.wav', { urgent: true })
+
+    answers[1]({ mtimeMs: 100 })
+    expect(await ahead).toBe(100)
+    expect(onChanged).not.toHaveBeenCalled()
+    answers[0]({ mtimeMs: 200 })
+    expect(await behind).toBe(200)
+
+    expect(onChanged).toHaveBeenCalledExactlyOnceWith({ changed: ['/nas/a.wav'], gone: [] })
+  })
+
   it('checks a remembered date in the background and says nothing when it still holds', async () => {
     const { signatures, onChanged, verify, verifyStat } = setup(
       { '/nas/a.wav': 100 },

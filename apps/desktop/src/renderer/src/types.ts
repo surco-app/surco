@@ -99,6 +99,9 @@ export interface TrackItem extends TrackOrigin {
   // Set when the DJ chooses the artwork by hand (the picker, a drop, a paste, a release they
   // picked), so a library copy found later never puts its own picture over that choice.
   coverPicked?: boolean
+  // A cover staged before anything told what art the file carries: if a release brought it, the
+  // file's own goes back over it once read.
+  releasedUnread?: boolean
   // Set when the user clears ALL metadata, so the conversion also wipes the rating
   // that a normal convert preserves-on-empty (the cover rides coverRemoved above).
   // Cleared the moment any field is edited again, so a retag doesn't keep wiping.

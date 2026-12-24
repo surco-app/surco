@@ -1325,6 +1325,7 @@ export default function App(): React.JSX.Element {
     dropHeldTracks,
     restoreTracks,
     prioritizeReads,
+    readNext,
     openSourcePlaylist,
     updateTrack,
     stageTrack,
@@ -1407,7 +1408,7 @@ export default function App(): React.JSX.Element {
     },
     onMetaLoaded: (t) => {
       // A row already on screen when its light read lands never comes into view again.
-      if (t.metaPartial && rowsOnScreen.current.has(t.id)) readCoversOnScreen([t.id])
+      if (t.metaPartial && rowsOnScreen.current.has(t.id)) readCoversOnScreen([t.id], lookedAt())
       // With auto-match on, every imported track is probed whether or not its row is on
       // screen; already-matched ones are never re-probed.
       if (browser.source === null && settings?.autoMatch && autoMatchAvailable(settings))
@@ -1465,6 +1466,7 @@ export default function App(): React.JSX.Element {
       noticeOnPathsAdded(paths)
     },
     filesOpen: browser.source === null,
+    replaceLowResCover,
   })
   const quitTrackOf = useStableCallback((path: string) => {
     const track = tracksRef.current.find((t) => t.inputPath === path)
@@ -3129,6 +3131,10 @@ export default function App(): React.JSX.Element {
   // The rows in view of each track. A playlist that holds a track twice has two rows for it,
   // and the track is on screen while either of them is.
   const rowsOnScreen = useRef(new Map<string, Set<string>>())
+  const lookedAt = (): string[] => [
+    ...(selectedId ? [selectedId] : []),
+    ...rowsOnScreen.current.keys(),
+  ]
   const cameIntoView = useRef<string[]>([])
   const seenDwell = useRef(new Map<string, ReturnType<typeof setTimeout>>())
   const markSeenInAll = useStableCallback((id: string): void => {
@@ -3158,7 +3164,7 @@ export default function App(): React.JSX.Element {
       queueMicrotask(() => {
         const came = cameIntoView.current.splice(0)
         prioritizeReads(came)
-        readCoversOnScreen(came)
+        readCoversOnScreen(came, lookedAt())
       })
     if (
       visible &&
@@ -3263,11 +3269,7 @@ export default function App(): React.JSX.Element {
   const playlistIds = playlistScope?.ids
   const playlistPathOf = playlistScope?.pathOf
   const playlistContentOf = playlistScope?.contentOf
-  usePlaylistReadPriority(
-    browser.playlist?.id ?? null,
-    playlistScope?.tracks ?? [],
-    prioritizeReads,
-  )
+  usePlaylistReadPriority(browser.playlist?.id ?? null, playlistScope?.tracks ?? [], readNext)
   const filesView = useMemo(() => tracksView.filter(inFiles), [tracksView])
   // A source with no playlist applied yet (none picked, or its entries still loading) shows
   // nothing: the working list's rows there read as tracks of that library.

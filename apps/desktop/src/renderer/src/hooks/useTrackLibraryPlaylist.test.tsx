@@ -1278,13 +1278,63 @@ describe('the light read of a rekordbox row', () => {
     expect(result.current.tracks[0].metaPartial).toBe(true)
 
     await act(async () => {
-      result.current.readCoversOnScreen([result.current.tracks[0].id])
+      result.current.readCoversOnScreen([result.current.tracks[0].id], [])
     })
     await waitFor(() => expect(result.current.tracks[0].metaPartial).toBe(false))
 
     const row = result.current.tracks[0]
     expect(row.embeddedCover).toBe('surco://cover/a.jpg')
     expect(row.diskSignature).toBe(trackSignature(row))
+  })
+
+  // Each row on screen asks for its art as its tags land: ahead of the queue, the arts of the
+  // first rows held back the tags of the rest of the screen, at three times the cost each.
+  it('reads the tags still missing on screen before the art of the rows that have theirs', async () => {
+    const order: string[] = []
+    const finish = new Map<string, () => void>()
+    const { result } = setup({
+      readMetaLight: vi.fn<Api['readMetaLight']>((path) => {
+        order.push(`tags ${path}`)
+        return new Promise((resolve) => finish.set(path, () => resolve(light)))
+      }),
+      readMeta: vi.fn<Api['readMeta']>((path) => {
+        order.push(`art ${path}`)
+        return Promise.resolve(full)
+      }),
+    })
+    const { coverUrl: _, ...bare } = entry.preview
+    await act(async () => {
+      void result.current.openSourcePlaylist(
+        Array.from({ length: 12 }, (_, i) => ({ ...entry, preview: bare, path: `/m/${i}.aiff` })),
+        'rekordbox',
+      )
+    })
+    await waitFor(() => expect(order).toHaveLength(6))
+    const ids = result.current.tracks.map((t) => t.id)
+    await act(async () => finish.get('/m/0.aiff')?.())
+    await waitFor(() => expect(result.current.tracks[0].loadingMeta).toBe(false), { timeout: 2000 })
+    act(() => result.current.readCoversOnScreen([ids[0]], [ids[0], ids[9], ids[10]]))
+    const before = order.length
+    for (const i of [1, 2, 3]) await act(async () => finish.get(`/m/${i}.aiff`)?.())
+
+    expect(order.slice(before, before + 3)).toEqual([
+      'tags /m/9.aiff',
+      'tags /m/10.aiff',
+      'art /m/0.aiff',
+    ])
+  })
+
+  it('reads light again a row put back before its file was read', async () => {
+    const readMetaLight = vi.fn<Api['readMetaLight']>(() => new Promise(() => {}))
+    const readMeta = vi.fn<Api['readMeta']>().mockResolvedValue(full)
+    const { result } = setup({ readMetaLight, readMeta })
+    await act(async () => void result.current.openSourcePlaylist([entry], 'rekordbox'))
+    const rows = [...result.current.tracks]
+    act(() => result.current.removeTracks([rows[0].id], true))
+    await act(async () => result.current.restoreTracks(rows))
+
+    expect(readMetaLight).toHaveBeenCalledTimes(2)
+    expect(readMeta).not.toHaveBeenCalled()
   })
 
   it('leaves the read of a row on screen alone when its library already paints it', async () => {
@@ -1299,7 +1349,7 @@ describe('the light read of a rekordbox row', () => {
     await waitFor(() => expect(result.current.tracks[0]?.loadingMeta).toBeFalsy())
 
     await act(async () => {
-      result.current.readCoversOnScreen([result.current.tracks[0].id])
+      result.current.readCoversOnScreen([result.current.tracks[0].id], [])
     })
 
     expect(readMeta).not.toHaveBeenCalled()
@@ -1853,7 +1903,7 @@ describe('a playlist whose files were read before', () => {
       await result.current.openSourcePlaylist([withArt], 'rekordbox')
     })
 
-    expect(readMetaCached).toHaveBeenCalledWith([{ path: '/m/a.aiff', light: true }])
+    expect(readMetaCached).toHaveBeenCalledWith([{ path: '/m/a.aiff', light: true }], false)
     expect(result.current.tracks[0].metaPartial).toBe(true)
   })
 })
