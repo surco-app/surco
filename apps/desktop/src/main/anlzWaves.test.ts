@@ -202,7 +202,7 @@ const PWV5_MIN_HEIGHT_CORRELATION = 0.99
 // The colour rule is an approximation (docs/anlz-secciones.md): red, green and blue land within one
 // step of rekordbox's in 97.7, 93.1 and 96.9 % of the entries.
 const PWV5_MIN_COLOUR_NEAR = [0.97, 0.92, 0.96]
-// Lows, mids and highs reach 0.994, 0.994 and 0.984.
+// Lows, mids and highs reach 0.994, 0.994 and 0.988.
 const PWV7_MIN_CORRELATION = [0.99, 0.99, 0.98]
 // 0.929, 0.990 and 0.928: the preview's smoothing is fitted, not known.
 const PWV6_MIN_CORRELATION = [0.92, 0.99, 0.92]
