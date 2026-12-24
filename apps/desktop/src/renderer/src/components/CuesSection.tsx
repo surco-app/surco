@@ -2709,6 +2709,8 @@ function Editing({
         (unsavedSays ?? fineUnsavedSays) &&
         tr('editor.cues.gridBatch.unsaved', { program: LIBRARY_NAME[programOf(cue.contentId)] }),
       decided: reviewDecided,
+      // Only a press hands over the grid it replaced: Accept leaves the split for Cuadrar to lay.
+      splitLaid: autoSaid?.before !== undefined,
     })
   // The judgement waits for a fresh reading of the grid, so the button shows it is working and
   // a second press meanwhile starts no second judgement. The verdict comes back only while the

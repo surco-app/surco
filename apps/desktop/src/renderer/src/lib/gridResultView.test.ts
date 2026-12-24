@@ -192,7 +192,17 @@ describe('gridResultView', () => {
       kind: 'split',
       tone: 'warn',
       icon: 'split',
-      sentence: 'Cuadrarla la parte en tramos',
+      sentence: 'Cuádrala en el editor',
+    })
+  })
+
+  // Cuadrar just laid it and, for once, did not save: told to press again, the DJ would not know
+  // the grid on screen is still only a draft.
+  it('tells a split Cuadrar laid as unsaved and to be looked at', () => {
+    expect(viewOf({ ...review({ kind: 'split' }), splitLaid: true })).toMatchObject({
+      kind: 'split',
+      tone: 'warn',
+      sentence: 'Sin guardar. Mírala antes',
     })
   })
 

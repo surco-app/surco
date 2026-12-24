@@ -1455,7 +1455,7 @@
         "cueJump": "Un cue bougerait de {{ms}} ms",
         "noBetter": "La caler ne l’améliore pas",
         "inEditor": "Cale-la dans l’éditeur",
-        "split": "La caler la découpe en tronçons",
+        "splitLaid": "Non enregistrée. Regarde-la d'abord",
         "locked": "Verrouillée dans {{program}}",
         "unsaved": "{{program}} n’a pas enregistré le changement",
         "off": "Hors des temps",

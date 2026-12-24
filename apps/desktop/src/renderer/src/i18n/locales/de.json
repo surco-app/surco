@@ -1455,7 +1455,7 @@
         "cueJump": "Ein Cue würde sich um {{ms}} ms verschieben",
         "noBetter": "Das Ausrichten macht ihn nicht besser",
         "inEditor": "Richte ihn im Editor aus",
-        "split": "Das Ausrichten teilt ihn in Abschnitte",
+        "splitLaid": "Nicht gespeichert. Sieh ihn dir erst an",
         "locked": "In {{program}} gesperrt",
         "unsaved": "{{program}} hat die Änderung nicht gespeichert",
         "off": "Neben den Beats",

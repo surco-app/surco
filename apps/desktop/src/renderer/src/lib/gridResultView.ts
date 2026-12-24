@@ -83,6 +83,8 @@ export function gridResultView(
     saveFailed?: string | null
     // What the DJ answered for the track under a quick review: newer than anything else here.
     decided?: ReviewDecision
+    // Cuadrar laid the split on screen and left it unsaved: the DJ is told to look, not to press.
+    splitLaid?: boolean
   },
 ): GridResultView {
   const sentence = (key: string, values?: Record<string, unknown>) =>
@@ -180,7 +182,12 @@ export function gridResultView(
         icon: 'cue',
         sentence: told,
       }
-    return { kind: 'split', tone: 'warn', icon: 'split', sentence: told }
+    return {
+      kind: 'split',
+      tone: 'warn',
+      icon: 'split',
+      sentence: at.splitLaid ? tr('editor.cues.gridBatch.splitLaid') : told,
+    }
   }
   if (typeof at.off === 'number') {
     const ms = Math.round(at.off)

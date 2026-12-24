@@ -10,11 +10,11 @@ describe('gridAsideReason', () => {
     expect(gridAsideReason(tr, 'en', '201', { kind: 'locked' })).toBe('Locked in rekordbox')
   })
 
-  // Told like its neighbours, as what the adjustment would do, so the DJ opens the track
-  // knowing Auto will offer a grid in stretches.
-  it('says the adjustment would split the grid into stretches', () => {
+  // How Surco lays the grid is not the DJ's to read: a fit that would split it asks them for
+  // the same thing as any other the batch leaves to the editor.
+  it('asks for the editor when the adjustment would split the grid', () => {
     expect(gridAsideReason(i18n.getFixedT('en'), 'en', '201', { kind: 'split' })).toBe(
-      'Aligning it splits it into stretches',
+      'Align it in the editor',
     )
   })
 

@@ -1455,7 +1455,7 @@
         "cueJump": "Un cue es mouria {{ms}} ms",
         "noBetter": "Quadrar-la no la millora",
         "inEditor": "Quadra-la a l'editor",
-        "split": "Quadrar-la la parteix en trams",
+        "splitLaid": "Sense desar. Mira-la abans",
         "locked": "Bloquejada a {{program}}",
         "unsaved": "{{program}} no ha desat el canvi",
         "off": "Fora dels cops",

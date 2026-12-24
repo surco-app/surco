@@ -1455,7 +1455,7 @@
         "cueJump": "A cue would move {{ms}} ms",
         "noBetter": "Aligning it does not improve it",
         "inEditor": "Align it in the editor",
-        "split": "Aligning it splits it into stretches",
+        "splitLaid": "Not saved. Look at it first",
         "locked": "Locked in {{program}}",
         "unsaved": "{{program}} did not save the change",
         "off": "Off the beats",

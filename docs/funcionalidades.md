@@ -3709,8 +3709,8 @@ programa los guardará, en rekordbox redondeados al milisegundo (`wholeMs`, `:22
 juicio y en la pista no espera nada más por guardar, Auto guarda en el acto y la pista lleva el
 aviso «Surco cuadró esta rejilla el …» con «Volver a la anterior» (`autoFit`,
 `CuesSection.tsx:2155-2190`; `GridReviewNotice.tsx:71`; `40f56decc`). Un ajuste que partiría en
-tramos una rejilla de un solo tempo se pinta sin guardar, con el motivo «Cuadrarla la parte en
-tramos», y el DJ decide si lo guarda (`splitsOneTempo`, `lib/gridAdjust.ts:55`;
+tramos una rejilla de un solo tempo se pinta sin guardar, y el botón dice «Sin guardar.
+Mírala antes», y el DJ decide si lo guarda (`splitsOneTempo`, `lib/gridAdjust.ts:55`;
 `CuesSection.tsx:2171-2174`).
 
 **Clavar** (nuevo en v1.31.0). «Clavar» o la tecla G fija la rejilla en el golpe medido más
@@ -3847,7 +3847,7 @@ el ajuste no la mejora o si la fila de la rejilla no se puede editar en esa pist
 medir, pista sin analizar, varias zonas fuera de rekordbox; `gridGate`, `lib/gridGate.ts`).
 Desde v1.53.0 también se apartan una rejilla que el DJ bloqueó en rekordbox y Surco nunca escribió
 («Bloqueada en rekordbox», leída de nuevo antes de decidir, `cueGridBatch.ts:95-107`) y un ajuste
-que partiría en tramos una rejilla de un solo tempo («Cuadrarla la parte en tramos»,
+que partiría en tramos una rejilla de un solo tempo («Cuádrala en el editor», el mismo texto que el motivo anterior,
 `adjustGrid`, `gridAdjust.ts:85-87`), que el DJ ve en el editor.
 
 **El lote guarda** (v1.53.0). Hasta v1.52.x cada ajuste quedaba como borrador hasta «Guardar».

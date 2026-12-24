@@ -1455,7 +1455,7 @@
         "cueJump": "Un cue si sposterebbe di {{ms}} ms",
         "noBetter": "Allinearla non la migliora",
         "inEditor": "Allineala nell'editor",
-        "split": "Allinearla la divide in tratti",
+        "splitLaid": "Non salvata. Guardala prima",
         "locked": "Bloccata in {{program}}",
         "unsaved": "{{program}} non ha salvato la modifica",
         "off": "Fuori dai beat",
