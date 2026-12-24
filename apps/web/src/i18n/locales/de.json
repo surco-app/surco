@@ -278,8 +278,8 @@
           },
           {
             "t": "Klingt ähnlich",
-            "s": "Findet die Tracks deiner Sammlung, die wie der geöffnete klingen.",
-            "d": "Du schaltest es in den Einstellungen mit „Tracks finden, die ähnlich klingen“ ein. Surco lädt YAMNet, ein Klangmodell von Google mit etwa 31 MB, und hört deine Musik im Hintergrund an. Im Bereich Matching der Karte stehen die ähnlichsten Tracks, Tonart und BPM markiert, wenn sie sich mixen lassen. Ein gesungener Track bringt zuerst Instrumentals, ein Instrumental zuerst gesungene Tracks. Per Rechtsklick sortiert „Ähnliche suchen“ die Liste nach Klang. Es sucht nur unter deinen Tracks, nicht in einem Katalog, und alles bleibt auf deinem Computer."
+            "s": "Findet die Tracks deiner Sammlung, die wie der gewählte klingen.",
+            "d": "Du schaltest es in den Einstellungen mit „Tracks finden, die ähnlich klingen“ ein. Surco lädt YAMNet, ein Klangmodell von Google mit etwa 31 MB, und hört deine Musik im Hintergrund an. Per Rechtsklick auf einen Track aus deinem DJ-Programm oder Apple Music füllt „Ähnliche suchen“ die Liste mit den ähnlichsten und markiert die Tonart derer, die sich mixen lassen. Ein gesungener Track bringt zuerst Instrumentals, ein Instrumental zuerst gesungene Tracks. Es sucht nur unter deinen Tracks, nicht in einem Katalog, und alles bleibt auf deinem Computer."
           },
           {
             "t": "rekordbox-Cues",
@@ -661,7 +661,7 @@
       },
       {
         "q": "Bleiben die Cue-Points erhalten?",
-        "a": "Die von Traktor schon. Sie bleiben zwischen MP3, AIFF, FLAC und WAV in jeder Kombination erhalten, weil Surco den Baum liest, den Traktor in der Datei ablegt, und ihn im Zielformat zurückschreibt. Nur bei ALAC gehen sie verloren, weil es keinen Platz dafür hat. Die von rekordbox, Engine DJ und VirtualDJ liegen in deren Bibliothek und bleiben beim Track, wenn du diese Bibliothek beim Konvertieren aktualisierst. Kürzt du Stille, wandern die Cues mit, das Beatgrid eingeschlossen (es wird über die Phase neu verankert, damit das Raster nicht verrutscht), und was sich nicht verlässlich neu verankern lässt, wird verworfen, statt auf den falschen Beat zu zeigen. Surco warnt dich, bevor du konvertierst."
+        "a": "Die von Traktor schon. Sie bleiben zwischen MP3, AIFF, FLAC und WAV in jeder Kombination erhalten, weil Surco den Baum liest, den Traktor in der Datei ablegt, und ihn im Zielformat zurückschreibt. Nur bei ALAC gehen sie verloren, weil es keinen Platz dafür hat. Die von rekordbox, Engine DJ und VirtualDJ liegen in deren Bibliothek und bleiben beim Track, wenn du diese Bibliothek beim Konvertieren aktualisierst. Kürzt du Stille, wandern die Cues mit, das Beatgrid eingeschlossen (es wird über die Phase neu verankert, damit das Raster nicht verrutscht), und was sich nicht verlässlich neu verankern lässt, wird verworfen, statt auf den falschen Beat zu zeigen. Die Hilfe bei „Stille kürzen“ sagt dir, dass die Cues mit dem Schnitt wandern."
       },
       {
         "q": "Kann ich die Stille aus meinen Rips kürzen?",

@@ -278,8 +278,8 @@
           },
           {
             "t": "Suenan parecido",
-            "s": "Encuentra en tu colección las pistas que suenan como la que tienes abierta.",
-            "d": "Lo activas en Ajustes con «Buscar pistas que suenan parecido». Surco descarga YAMNet, un modelo de sonido de Google de unos 31 MB, y escucha tu música en segundo plano. En la sección Matching de la ficha salen las pistas que más se parecen, con su tono y su BPM marcados si mezclan. A una pista cantada le salen antes bases, y a una base, cantadas. Con clic derecho, «Buscar parecidas» ordena la lista por sonido. Solo busca entre tus pistas, no en un catálogo, y todo se queda en tu ordenador."
+            "s": "Encuentra en tu colección las pistas que suenan como la que elijas.",
+            "d": "Lo activas en Ajustes con «Buscar pistas que suenan parecido». Surco descarga YAMNet, un modelo de sonido de Google de unos 31 MB, y escucha tu música en segundo plano. Con clic derecho en una pista de tu programa DJ o de Apple Music, «Buscar parecidas» llena la lista con las que más se parecen y marca el tono de las que mezclan. A una pista cantada le salen antes bases, y a una base, cantadas. Solo busca entre tus pistas, no en un catálogo, y todo se queda en tu ordenador."
           },
           {
             "t": "Cues de rekordbox",
@@ -661,7 +661,7 @@
       },
       {
         "q": "¿Conserva los cue points?",
-        "a": "Los de Traktor, sí. Se conservan entre MP3, AIFF, FLAC y WAV en cualquier combinación, porque Surco lee el árbol que Traktor guarda dentro del archivo y lo vuelve a escribir en el formato de destino. Solo se pierden en ALAC, que no tiene dónde guardarlo. Los de rekordbox, Engine DJ y VirtualDJ viven en su biblioteca y siguen con la pista si actualizas esa biblioteca al convertir. Si recortas silencio, los cues se recolocan solos según lo que hayas cortado (incluida la rejilla, que se reancla por fase para que no se descuadre), y si algo no se puede recolocar con garantías se descarta en vez de quedar mal puesto. Surco te lo avisa antes de convertir."
+        "a": "Los de Traktor, sí. Se conservan entre MP3, AIFF, FLAC y WAV en cualquier combinación, porque Surco lee el árbol que Traktor guarda dentro del archivo y lo vuelve a escribir en el formato de destino. Solo se pierden en ALAC, que no tiene dónde guardarlo. Los de rekordbox, Engine DJ y VirtualDJ viven en su biblioteca y siguen con la pista si actualizas esa biblioteca al convertir. Si recortas silencio, los cues se recolocan solos según lo que hayas cortado (incluida la rejilla, que se reancla por fase para que no se descuadre), y si algo no se puede recolocar con garantías se descarta en vez de quedar mal puesto. La ayuda de «Recorte de silencio» te cuenta que los cues se mueven con el corte."
       },
       {
         "q": "¿Puedo recortar el silencio de mis rips?",

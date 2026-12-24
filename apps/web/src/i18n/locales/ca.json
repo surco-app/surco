@@ -278,8 +278,8 @@
           },
           {
             "t": "Sonen semblant",
-            "s": "Troba a la teva col·lecció les pistes que sonen com la que tens oberta.",
-            "d": "L’actives a Configuració amb «Cerca pistes que sonen semblant». Surco descarrega YAMNet, un model de so de Google d’uns 31 MB, i escolta la teva música en segon pla. A la secció Matching de la fitxa surten les pistes que més s’hi assemblen, amb el to i el BPM marcats si mesclen. A una pista cantada li surten abans instrumentals, i a una instrumental, cantades. Amb el clic dret, «Cercar semblants» ordena la llista pel so. Només busca entre les teves pistes, no en un catàleg, i tot es queda al teu ordinador."
+            "s": "Troba a la teva col·lecció les pistes que sonen com la que triïs.",
+            "d": "L’actives a Configuració amb «Cerca pistes que sonen semblant». Surco descarrega YAMNet, un model de so de Google d’uns 31 MB, i escolta la teva música en segon pla. Amb el clic dret en una pista del teu programa de DJ o d’Apple Music, «Cercar semblants» omple la llista amb les que més s’hi assemblen i marca el to de les que mesclen. A una pista cantada li surten abans instrumentals, i a una instrumental, cantades. Només busca entre les teves pistes, no en un catàleg, i tot es queda al teu ordinador."
           },
           {
             "t": "Cues de rekordbox",
@@ -661,7 +661,7 @@
       },
       {
         "q": "Conserva els cue points?",
-        "a": "Els de Traktor, sí. Es conserven entre MP3, AIFF, FLAC i WAV en qualsevol combinació, perquè Surco llegeix l'arbre que Traktor desa dins del fitxer i el torna a escriure en el format de destinació. Només es perden en ALAC, que no té on desar-lo. Els de rekordbox, Engine DJ i VirtualDJ viuen a la seva biblioteca i segueixen la pista si actualitzes aquella biblioteca quan converteixes. Si retalles silenci, els cues es recol·loquen sols segons el que hagis tallat (graella inclosa, que es torna a ancorar per fase perquè no es descompassi), i si alguna cosa no es pot recol·locar amb garanties es descarta en lloc de quedar mal posada. Surco t'ho avisa abans de convertir."
+        "a": "Els de Traktor, sí. Es conserven entre MP3, AIFF, FLAC i WAV en qualsevol combinació, perquè Surco llegeix l'arbre que Traktor desa dins del fitxer i el torna a escriure en el format de destinació. Només es perden en ALAC, que no té on desar-lo. Els de rekordbox, Engine DJ i VirtualDJ viuen a la seva biblioteca i segueixen la pista si actualitzes aquella biblioteca quan converteixes. Si retalles silenci, els cues es recol·loquen sols segons el que hagis tallat (graella inclosa, que es torna a ancorar per fase perquè no es descompassi), i si alguna cosa no es pot recol·locar amb garanties es descarta en lloc de quedar mal posada. L'ajuda de «Retall de silenci» t'explica que els cues es mouen amb el tall."
       },
       {
         "q": "Puc retallar el silenci dels meus rips?",

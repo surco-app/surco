@@ -278,8 +278,8 @@
           },
           {
             "t": "Soam parecido",
-            "s": "Encontra na sua coleção as faixas que soam como a que você tem aberta.",
-            "d": "Você ativa em Ajustes com “Buscar faixas que soam parecido”. O Surco baixa o YAMNet, um modelo de som do Google com uns 31 MB, e escuta sua música em segundo plano. A seção Matching da ficha mostra as faixas mais parecidas, com tom e BPM marcados quando mixam. Uma faixa cantada traz primeiro instrumentais, e uma instrumental traz faixas cantadas. Com o clique direito, “Buscar parecidas” ordena a lista pelo som. Ele só busca entre as suas faixas, não num catálogo, e tudo fica no seu computador."
+            "s": "Encontra na sua coleção as faixas que soam como a que você escolher.",
+            "d": "Você ativa em Ajustes com “Buscar faixas que soam parecido”. O Surco baixa o YAMNet, um modelo de som do Google com uns 31 MB, e escuta sua música em segundo plano. Com o clique direito numa faixa do seu programa de DJ ou do Apple Music, “Buscar parecidas” enche a lista com as mais parecidas e marca o tom das que mixam. Uma faixa cantada traz primeiro instrumentais, e uma instrumental traz faixas cantadas. Ele só busca entre as suas faixas, não num catálogo, e tudo fica no seu computador."
           },
           {
             "t": "Cues do rekordbox",
@@ -661,7 +661,7 @@
       },
       {
         "q": "Ele mantém os cue points?",
-        "a": "Os do Traktor, sim. Eles sobrevivem entre MP3, AIFF, FLAC e WAV em qualquer combinação, porque o Surco lê a árvore que o Traktor guarda dentro do arquivo e a regrava no formato de destino. Só o ALAC os perde, porque não tem onde guardá-los. Os do rekordbox, do Engine DJ e do VirtualDJ vivem na biblioteca de cada um e continuam com a faixa se você atualiza essa biblioteca ao converter. Se você corta silêncio, os cues se movem junto, beatgrid incluído (ele é reancorado pela fase para a grade não escorregar), e o que não puder ser reposicionado com segurança é descartado em vez de ficar no lugar errado. O Surco avisa antes de você converter."
+        "a": "Os do Traktor, sim. Eles sobrevivem entre MP3, AIFF, FLAC e WAV em qualquer combinação, porque o Surco lê a árvore que o Traktor guarda dentro do arquivo e a regrava no formato de destino. Só o ALAC os perde, porque não tem onde guardá-los. Os do rekordbox, do Engine DJ e do VirtualDJ vivem na biblioteca de cada um e continuam com a faixa se você atualiza essa biblioteca ao converter. Se você corta silêncio, os cues se movem junto, beatgrid incluído (ele é reancorado pela fase para a grade não escorregar), e o que não puder ser reposicionado com segurança é descartado em vez de ficar no lugar errado. A ajuda de “Corte de silêncio” explica que os cues se movem com o corte."
       },
       {
         "q": "Dá para cortar o silêncio dos meus rips?",

@@ -3193,7 +3193,7 @@ comparten todas, y elegir una pista en el buscador o quitar una pareja lo hace e
 lo haría el menú de la fila, una pareja con dos, un bloque con más o la fusión de los bloques que
 ya tengan, y se queda atenuado con «Ya están emparejadas entre sí» cuando no cambiaría nada
 (`selectionPlan`, `pairSelection`, `App.tsx:4604-4631`; `matching-pair-selection`,
-`MatchingSection.tsx:320-336`). Con varias pistas no salen sugerencias ni «Suenan parecido».
+`MatchingSection.tsx:320-336`). Con varias pistas no salen sugerencias.
 
 **El buscador nombra el programa** (v1.48.0). El campo dice «Buscar en rekordbox», «Buscar en
 Traktor» y así según la pestaña, donde antes decía siempre rekordbox (`editor.matchingSearch`,
@@ -3251,12 +3251,9 @@ una pista, encuentra las de esa misma colección que suenan parecido. No hay cat
   (`BASE_URL`, `shared/embeddingAssets.ts:8-12`; `downloadEmbeddingAssets`,
   `main/embeddingDownload.ts:53-105`). Con la función apagada, onnxruntime-web ni se carga
   (`main/embeddingEngine.ts:33-44`).
-- **Pregunta antes.** Mientras está apagada, la sección Matching del editor enseña en el sitio
-  del grupo una tarjeta «Suenan parecido» con el tamaño, «Activar» y una × que la cierra para
-  siempre (`similarInvite`, `App.tsx:4436`; `MatchingSection.tsx:304-350`). «Activar», o «Buscar
-  parecidas» con la función apagada, abren el diálogo «¿Activar «Suenan parecido»?», que dice
+- **Pregunta antes.** «Buscar parecidas» con la función apagada abre el diálogo «¿Activar «Suenan parecido»?», que dice
   cuántos MB descarga y que todo se queda en el ordenador, con «Descargar» y «Ahora no»
-  (`enableSimilar`, `App.tsx:4447-4474`; claves `confirm.similar*`). La casilla de Ajustes no
+  (`enableSimilar`, `App.tsx:5459-5486`; claves `confirm.similar*`). La casilla de Ajustes no
   pregunta. Si la descarga falla, la fila de Ajustes lo dice y ofrece reintentarla sin perder las
   huellas (`settings.similarSoundRetry`, `EditorTab.tsx:141-160`).
 - **Escucha en segundo plano.** Con el motor listo, Surco escucha la colección de la pestaña
@@ -3277,33 +3274,26 @@ una pista, encuentra las de esa misma colección que suenan parecido. No hay cat
   ventana de Surco no está delante y hay un programa de DJ abierto, y sigue al volver
   (`useSweepGate`, `hooks/useSweepGate.ts:7-38`; `useSimilarIndex.ts:71`). Con Surco delante sigue
   aunque el programa esté abierto.
-- **En el editor.** En la sección Matching de una pista de la pestaña de un programa de DJ, bajo
-  las sugerencias, el grupo «Suenan parecido» lista las 5 pistas de esa colección que más se le
-  parecen, sin las que ya son pareja ni las ya sugeridas (`SIMILAR_SHOWN`, `alike`,
-  `MatchingSection.tsx:24`, `:105-115`). Cada fila lleva su tono, en el color de acento si casa con
-  el de la pista (distancia Camelot de 1 o menos), su BPM, atenuado si se aleja más de un 6 %, y el
-  botón de hacer matching (`keysFit`, `tempoNear`, `shared/mixable.ts:3-14`;
-  `MatchingSection.tsx:358-417`). «Mostrar más» abre la vista de abajo. Con varias pistas
-  seleccionadas el grupo no sale.
 - **«Buscar parecidas»** en el clic derecho de una fila, en la pestaña de cualquier programa de DJ
   o de Apple Music, que son las que se escuchan, y no en Tracks (`onFindSimilar`,
-  `App.tsx:5045-5048`; `trackList.context.similar`). Atenuado mientras se descarga el motor. La
+  `App.tsx:6695`; `trackList.context.similar`). Atenuado mientras se descarga el motor. La
   lista pasa a enseñar esa pista seguida de hasta 100 de la colección ordenadas por sonido, con
-  una pastilla con su título sobre la lista que la cierra, y al cerrarla vuelve el orden de antes
-  (`showSimilar`, `findSimilar`, `App.tsx:4475-4497`; `SIMILAR_VIEW_LIMIT`, `App.tsx:387`;
-  `similarEntries`, `App.tsx:2694`; `closeSimilar`, `App.tsx:717-724`; `ActiveFilters`,
-  `QualityFilterBar.tsx:327-350`). La vista no tiene un título propio, la nombra esa pastilla.
+  una pastilla con su título junto al orden que la cierra, y al cerrarla vuelve el orden de antes
+  (`showSimilar`, `findSimilar`, `App.tsx:5487-5511`; `SIMILAR_VIEW_LIMIT`, `:600`;
+  `similarEntries`, `:3196`; `closeSimilar`, `:1025`; `SimilarLead`,
+  `QualityFilterBar.tsx:351`). El tono de una fila va en el color de acento si casa con el de la
+  elegida (`keysFit`, `shared/mixable.ts:3`; `TrackList.tsx:2515`). La vista no tiene un título propio,
+  la nombra esa pastilla. Desde v1.49.0 la sección Matching del editor ya no enseña pistas parecidas (`33eea3740`).
 - **Cómo ordena.** Por el coseno entre huellas, restando antes la media de las pistas candidatas,
   porque todas comparten una parte común que juntaría todos los cosenos cerca de 1
-  (`rankSimilar`, `shared/similar.ts:17-75`). Solo entran pistas de la colección abierta que ya
+  (`rankSimilar`, `shared/similar.ts:85-107`). Solo entran pistas de la colección abierta que ya
   tienen huella.
 - **Bases y cantados.** Dentro del 2 % más cercano por sonido (como mucho 50 pistas) van primero
   las del tipo contrario a la elegida: a un cantado le salen antes bases y a una base, cantados,
   porque dos voces chocan en la mezcla. El resto sigue por sonido. Como el tramo es un 2 % de la
   colección, una de menos de 100 pistas escuchadas queda en orden de sonido
-  (`VOICE_POOL`, `VOICE_SHARE`, `shared/similar.ts:14-15`, `:67-74`). Vale para las 5 del editor y
-  para «Buscar parecidas», que piden el orden al mismo sitio (`similar:rank`,
-  `main/embeddingIpc.ts:308-319`). El tipo lo lee una sonda lineal
+  (`VOICE_POOL`, `VOICE_SHARE`, `shared/similar.ts:14-15`, `:99-106`). El orden lo da `similar:rank`
+  (`main/embeddingIpc.ts:308-319`). El tipo lo lee una sonda lineal
   sobre la misma huella, sin volver a escuchar: 98 % de acierto en 200 pistas separadas a mano y
   85 % frente a los títulos de 2.392 más (`isVocal`, `shared/voice.ts:105-109`).
 - **Al desactivarlo** se para la escucha, se termina el hilo y se borran el motor descargado y
@@ -6365,7 +6355,7 @@ Recopilado de los cinco informes. Cada punto está verificado.
     sonido las pistas de la colección de la pestaña abierta, nunca un catálogo, así que no
     descubre ni recomienda música que el DJ no tenga. Usa YAMNet, un modelo general de sonido de
     Google, no uno entrenado en música de baile ni en géneros. Solo entran las pistas que Surco
-    ya ha escuchado, y no en Tracks. El tono y el BPM se marcan pero no ordenan, así que una pista
+    ya ha escuchado, y no en Tracks. El tono se marca pero no ordena, así que una pista
     de la lista puede no mezclar. Una pista de más de unos 26 minutos no se escucha, porque su
     descodificación supera el límite de 96 MB (`decodeMono16k`, `main/ffmpeg.ts:4674-4676`). Lo
     medido está en la especificación y no se ha repetido en la app. Sobre 260 pistas de una sola
