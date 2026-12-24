@@ -132,6 +132,7 @@ import { useAppleMusicArtwork } from './hooks/useAppleMusicArtwork'
 import { useAppliesLaterToasts } from './hooks/useAppliesLaterToasts'
 import { useAppNotifications } from './hooks/useAppNotifications'
 import { useAutoMatch } from './hooks/useAutoMatch'
+import { useBakedReport } from './hooks/useBakedReport'
 import { useCheckedPlaylist } from './hooks/useCheckedPlaylist'
 import { useColumnLayout } from './hooks/useColumnLayout'
 import { type CleanupOffer, useConfirmFlows } from './hooks/useConfirmFlows'
@@ -2541,6 +2542,7 @@ export default function App(): React.JSX.Element {
     })
   }
 
+  useBakedReport(tracks)
   useVerificationUpdates({ tracksRef, updateTrack, heldTrack })
   const reportRetireFailure = useStableCallback((fileName: string) =>
     setAppError({ kind: 'trash', detail: fileName }),
@@ -4219,11 +4221,7 @@ export default function App(): React.JSX.Element {
       // Taken before the restore: the folder watcher can read the new length first, and the old
       // one is what tells a trim placed on other audio.
       const row = tracksRef.current.find((tr) => tr.inputPath === entry.originalPath)
-      const { restoredTo } = await window.api.trashRestore(
-        entry.id,
-        undefined,
-        row && (row.inputBaked ?? {}),
-      )
+      const { restoredTo } = await window.api.trashRestore(entry.id)
       // A row that still points at the restored path describes the file again.
       if (row) {
         await refreshTrackFromDisk(row.id, restoredTo)

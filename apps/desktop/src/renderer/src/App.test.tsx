@@ -645,6 +645,7 @@ function setApi(over: Record<string, unknown> = {}): void {
     reportUnsavedCues: vi.fn<Api['reportUnsavedCues']>(),
     setPlaybackSounding: vi.fn<Api['setPlaybackSounding']>(),
     setHeldPaths: vi.fn<Api['setHeldPaths']>(),
+    reportBaked: vi.fn<Api['reportBaked']>(),
     quit: stubApi().quit,
     ...over,
     cues: { ...stubApi().cues, ...(over.cues as object | undefined) },
@@ -26442,9 +26443,7 @@ describe('App Copias music files', () => {
   // The original back from Backups never had the loudness, yet the row still took it as written:
   // the next update left the track at its old level without a word.
   it('applies the loudness again after the original is restored from Backups', async () => {
-    const trashRestore = vi
-      .fn<Api['trashRestore']>()
-      .mockResolvedValue({ restoredTo: '/music/a.wav' })
+    const reportBaked = vi.fn<Api['reportBaked']>()
     const normalize = { mode: 'loudness', targetLufs: -9, truePeakDb: -1, peakDb: -1 } as const
     const processTrack = vi.fn().mockResolvedValue({ outputPath: '/music/a.wav', inPlace: true })
     setApi({
@@ -26464,7 +26463,8 @@ describe('App Copias music files', () => {
           reason: 'replaced',
         },
       ]),
-      trashRestore,
+      trashRestore: vi.fn().mockResolvedValue({ restoredTo: '/music/a.wav' }),
+      reportBaked,
       processTrack,
     })
     await renderApp()
@@ -26484,9 +26484,7 @@ describe('App Copias music files', () => {
     runMenu('backups')
     fireEvent.click(await screen.findByTestId('trash-restore'))
     await screen.findByText(i18n.t('trash.restored', { name: 'a.wav' }))
-    expect(trashRestore).toHaveBeenCalledWith('e1', undefined, {
-      normalize: { value: normalize, at: expect.any(Number) },
-    })
+    expect(reportBaked).toHaveBeenLastCalledWith({ '/music/a.wav': {} })
     fireEvent.keyDown(window, { key: 'Escape' })
     await convertEdited('Third', 3)
     expect(processTrack.mock.calls[2][0].normalize?.mode).not.toBe('none')

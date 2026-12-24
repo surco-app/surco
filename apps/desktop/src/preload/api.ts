@@ -521,8 +521,9 @@ export interface Api {
   // for a while. restore puts one back where it was and returns where it landed.
   trashList: () => Promise<TrashEntry[]>
   // 'undo' when a review's Undo brings back its own backup, for its Activity row.
-  // `baked` is what the file being replaced carries, kept with it for the way back.
-  trashRestore: (id: string, from?: 'undo', baked?: BakedDials) => Promise<{ restoredTo: string }>
+  trashRestore: (id: string, from?: 'undo') => Promise<{ restoredTo: string }>
+  // What each file of the list already carries, for its backups.
+  reportBaked: (files: Record<string, BakedDials>) => void
   trashRemove: (id: string) => Promise<void>
   trashEmpty: () => Promise<void>
   trashReveal: () => Promise<void>

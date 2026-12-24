@@ -408,8 +408,11 @@ const api: Api = {
   retireSuperseded: (path: string, titles: string[]): Promise<'retired' | 'used'> =>
     ipcRenderer.invoke('shell:retireSuperseded', path, titles),
   trashList: (): Promise<TrashEntry[]> => ipcRenderer.invoke('trash:list'),
-  trashRestore: (id: string, from?: 'undo', baked?: BakedDials): Promise<{ restoredTo: string }> =>
-    ipcRenderer.invoke('trash:restore', id, from, baked),
+  trashRestore: (id: string, from?: 'undo'): Promise<{ restoredTo: string }> =>
+    ipcRenderer.invoke('trash:restore', id, from),
+  reportBaked: (files: Record<string, BakedDials>): void => {
+    void ipcRenderer.invoke('files:baked', files)
+  },
   trashRemove: (id: string): Promise<void> => ipcRenderer.invoke('trash:remove', id),
   trashEmpty: (): Promise<void> => ipcRenderer.invoke('trash:empty'),
   trashReveal: (): Promise<void> => ipcRenderer.invoke('trash:reveal'),

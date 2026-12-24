@@ -42,7 +42,7 @@ export interface KeepContext {
 
 // What a copy carries into the store beyond its place: Engine DJ's row to move back on a
 // restore, and whether it may only take room that is free (KeepContext.evictsNothing).
-export type StashExtra = Pick<TrashEntry, 'engine' | 'baked'> & { evictsNothing?: boolean }
+export type StashExtra = Pick<TrashEntry, 'engine'> & { evictsNothing?: boolean }
 
 export type OriginalKeeper = (
   path: string,

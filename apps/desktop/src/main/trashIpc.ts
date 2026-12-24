@@ -3,6 +3,7 @@ import { ipcMain, shell } from 'electron'
 import log from 'electron-log/main'
 import type { BakedDials } from '../shared/types'
 import { activity } from './activity'
+import { setBakedFiles } from './bakedFiles'
 import type { MediaAccess } from './mediaAccess'
 import type { Rewritten } from './musicFieldWrite'
 import { musicReviewLog, restoreLogged } from './musicReviewLog'
@@ -16,11 +17,12 @@ export function registerTrashIpc(
   mediaAccess: MediaAccess,
   deps: { followEngineSize?: Rewritten; followVirtualdjSize?: Rewritten } = {},
 ): void {
+  ipcMain.handle('files:baked', (_e, files: Record<string, BakedDials>) => setBakedFiles(files))
   ipcMain.handle('trash:list', () => trash.list())
-  ipcMain.handle('trash:restore', async (_e, id: string, from?: 'undo', baked?: BakedDials) => {
+  ipcMain.handle('trash:restore', async (_e, id: string, from?: 'undo') => {
     const result = await restoreLogged(
       id,
-      () => trash.restore(id, baked),
+      () => trash.restore(id),
       { track: activity.track, log: musicReviewLog },
       from === 'undo' ? 'undo' : 'panel',
     )

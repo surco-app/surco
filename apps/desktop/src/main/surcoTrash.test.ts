@@ -41,6 +41,7 @@ vi.mock('node:fs/promises', async (importOriginal) => {
 })
 
 import { TRASH_MIN_FREE_BYTES } from '../shared/trash'
+import { setBakedFiles } from './bakedFiles'
 import { createSurcoTrash, type SurcoTrash } from './surcoTrash'
 
 const DAY = 24 * 60 * 60 * 1000
@@ -53,6 +54,7 @@ beforeEach(() => {
   volumes.apart = false
   volumes.cutCopy = false
   volumes.held = ''
+  setBakedFiles({})
   root = mkdtempSync(join(tmpdir(), 'surco-trash-'))
   music = join(root, 'music')
   mkdirSync(music)
@@ -117,6 +119,19 @@ describe('an original that cannot leave its folder', () => {
   })
 })
 
+// A backup taken between two restores was judged by its time alone, and passed for one that had
+// a filter its file had lost with the first restore.
+describe('what a file carries', () => {
+  it('is kept with every backup of it, none included', async () => {
+    const [a, b, c] = [song('a.aiff'), song('b.aiff'), song('c.aiff')]
+    const baked = { clicks: { value: 'soft' as const, at: 1 } }
+    setBakedFiles({ [a]: baked, [b]: {} })
+    expect((await trash.stash(a, 'replaced', a))?.baked).toEqual(baked)
+    expect((await trash.stash(b, 'deleted'))?.baked).toEqual({})
+    expect(await trash.stash(c, 'replaced')).not.toHaveProperty('baked')
+  })
+})
+
 describe('restoring', () => {
   it('puts the file back where it was', async () => {
     const original = song('Track.aiff')
@@ -147,7 +162,8 @@ describe('restoring', () => {
     const original = song('Track.aiff', 100)
     const entry = await trash.stash(original, 'replaced')
     const baked = { noise: { value: 'medium' as const, at: 1 } }
-    await trash.restore(entry?.id as string, baked)
+    setBakedFiles({ [original]: baked })
+    await trash.restore(entry?.id as string)
     expect((await trash.list())[0].baked).toEqual(baked)
   })
 

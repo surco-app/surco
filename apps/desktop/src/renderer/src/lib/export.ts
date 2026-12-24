@@ -232,8 +232,8 @@ export function replacedAudioPatch(
   }
 }
 
-// A backup went back over the file the row reads. A version an earlier restore set aside says
-// what it carries; any other lacks the filters written after it was taken.
+// A backup went back over the file the row reads. It says what it carries; one made before they
+// did lacks the filters written after it was taken.
 export function restoredBackupPatch(
   track: TrackItem,
   duration: number | undefined,
