@@ -741,6 +741,11 @@ describe('useConfirmFlows clean up previous files', () => {
     }
     expect(await moved('1:1')).toEqual({})
     expect(await moved('1:2')).toEqual(outputBaked)
+    // A NAS or USB disk mounted again can come back under another device number.
+    fileIdentity.mockResolvedValue('9:1')
+    expect(await moved('1:1')).toEqual(outputBaked)
+    fileIdentity.mockResolvedValue('9:2')
+    expect(await moved('1:1')).toEqual(outputBaked)
     fileIdentity.mockRejectedValue(new Error('EIO'))
     expect(await moved('1:1')).toEqual(outputBaked)
     expect(fileIdentity).toHaveBeenCalledWith('/out/Artist - a.aiff')
@@ -774,6 +779,34 @@ describe('useConfirmFlows clean up previous files', () => {
       done.listLabel,
     )
     expect(await ask(done)).not.toHaveBeenCalled()
+  })
+
+  // Asking for the copy takes a stat, and a cut placed meanwhile was cleared without a word.
+  it('says so when the cut was placed while the copy was being looked at', async () => {
+    let answer: (identity: string) => void = () => {}
+    const fileIdentity = vi.fn(() => new Promise<string>((resolve) => (answer = resolve)))
+    installApi({
+      trashFiles: oneByOne(vi.fn<TrashOne>().mockResolvedValue({ where: 'trash' })),
+      keepsTrash: vi.fn().mockResolvedValue(true),
+      fileIdentity,
+    })
+    const cut = track('a', {
+      status: 'done',
+      outputPath: '/out/Artist - a.aiff',
+      outputIdentity: '1:1',
+      outputBaked: { noise: { value: 'medium', at: 1 } },
+      trim: { startSec: 3 },
+    })
+    const done = { ...cut, processedSignature: trackSignature(cut) }
+    const rows = [done]
+    const onTrimDropped = vi.fn()
+    const { flows, opened } = setup(rows, { onTrimDropped })
+    await flows.askCleanUp(done, { originalPath: '/a.wav', superseded: [], staleMusicCopy: null })
+    opened[0].onConfirm()
+    await waitFor(() => expect(fileIdentity).toHaveBeenCalled())
+    rows[0] = { ...done, trim: { startSec: 5 } }
+    answer('1:1')
+    await waitFor(() => expect(onTrimDropped).toHaveBeenCalledExactlyOnceWith(done.listLabel))
   })
 
   it('moves a row whose file the old library copy took with it to its converted copy', async () => {

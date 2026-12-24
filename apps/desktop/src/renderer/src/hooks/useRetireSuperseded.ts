@@ -28,6 +28,8 @@ export function useRetireSuperseded({
   onTrimDropped,
   refreshLength,
 }: Params): void {
+  const latest = useRef(tracks)
+  latest.current = tracks
   const started = useRef(new Set<string>())
   // Logged once per row and reason: a check run again can still clear the original.
   const told = useRef(new Set<string>())
@@ -77,16 +79,19 @@ export function useRetireSuperseded({
       window.api
         .retireSuperseded(path, titles)
         .then(async (done) => {
-          const patch: Partial<TrackItem> =
-            done === 'retired' && path === track.inputPath
-              ? { supersededTrashed: true, ...sourceTrashedPatch(track, await copyReplaced(track)) }
-              : { supersededTrashed: true }
+          const follows = done === 'retired' && path === track.inputPath
+          const replaced = follows && (await copyReplaced(track))
           if (gone.current) return
+          // Asking takes a stat, and a cut placed meanwhile has to be said to go.
+          const now = latest.current.find((t) => t.id === track.id) ?? track
+          const patch: Partial<TrackItem> = follows
+            ? { supersededTrashed: true, ...sourceTrashedPatch(now, replaced) }
+            : { supersededTrashed: true }
           if (done !== 'retired') kept('a DJ library or Apple Music uses it, or could not be asked')
           updateTrack(track.id, done === 'retired' ? patch : { supersededKept: true })
           if (done === 'retired' && patch.inputPath) {
             refreshLength(track.id, patch.inputPath)
-            if (losesLaterTrim(track)) onTrimDropped(track.listLabel)
+            if (losesLaterTrim(now)) onTrimDropped(now.listLabel)
           }
           if (done === 'retired' && onOldFile.length > 0)
             removeTracks(

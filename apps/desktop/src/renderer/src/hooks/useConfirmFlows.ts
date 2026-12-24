@@ -548,10 +548,13 @@ export function useConfirmFlows({
   }
 
   async function followCopy(track: TrackItem): Promise<void> {
-    const patch = sourceTrashedPatch(track, await copyReplaced(track))
+    const replaced = await copyReplaced(track)
+    // Asking takes a stat, and a cut placed meanwhile has to be said to go.
+    const now = tracksRef.current.find((t) => t.id === track.id) ?? track
+    const patch = sourceTrashedPatch(now, replaced)
     updateTrack(track.id, patch)
     if (patch.inputPath) refreshLength(track.id, patch.inputPath)
-    if (losesLaterTrim(track)) onTrimDropped(track.listLabel)
+    if (losesLaterTrim(now)) onTrimDropped(now.listLabel)
   }
 
   // This offer is never automatic: three runs on 15/09 looked like a correct replacement and
