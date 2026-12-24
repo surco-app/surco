@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest'
 import { QueryClientProvider } from '@tanstack/react-query'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import type React from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { SpectrumResult } from '../../../shared/types'
@@ -33,8 +33,12 @@ const lossy: SpectrumResult = {
 function renderGlimpse(
   spectra: Record<string, SpectrumResult | Promise<SpectrumResult>>,
   loser: 'here' | 'library' = 'library',
+  loudness: unknown = null,
 ): ReturnType<typeof installApi> {
-  const api = installApi({ spectrogram: vi.fn(async (path: string) => spectra[path]) })
+  const api = installApi({
+    spectrogram: vi.fn(async (path: string) => spectra[path]),
+    loudness: vi.fn(async () => loudness as never),
+  })
   const ui: React.ReactElement = (
     <SpectrumGlimpse
       herePath={HERE}
@@ -115,6 +119,30 @@ describe('SpectrumGlimpse', () => {
     }
     fireEvent.mouseLeave(target)
     expect(screen.queryByTestId('spectrum-glimpse-crosshair')).toBeNull()
+  })
+
+  // A file with nothing in it reads as highs that reach the top, and the comparison said
+  // «highs ≥ 22 kHz» of silence, which the quality section never does.
+  const blank: SpectrumResult = { ...full, fineStepDb: 0 }
+  it.each([
+    ['finds no signal', { truePeakDb: null }],
+    ['cannot be read', null],
+  ])('names no cutoff on a blank copy whose loudness %s', async (_, loudness) => {
+    const api = renderGlimpse({ [HERE]: blank, [LIBRARY]: lossy }, 'library', loudness)
+    await screen.findByTestId('spectrum-glimpse')
+    await waitFor(() => expect(api.loudness).toHaveBeenCalledWith(HERE, 'high'))
+    expect(within(strip('here')).queryByTestId('spectrum-glimpse-cutoff')).toBeNull()
+    expect(within(strip('library')).getByTestId('spectrum-glimpse-cutoff')).toBeInTheDocument()
+    expect(api.loudness).not.toHaveBeenCalledWith(LIBRARY, 'high')
+  })
+
+  it('names the cutoff of a blank copy once its loudness says there is music', async () => {
+    const music = { integratedLufs: -9, truePeakDb: -1 }
+    renderGlimpse({ [HERE]: blank, [LIBRARY]: lossy }, 'library', music)
+    await screen.findByTestId('spectrum-glimpse')
+    expect(await within(strip('here')).findByTestId('spectrum-glimpse-cutoff')).toHaveTextContent(
+      '22 kHz',
+    )
   })
 
   it('holds the space while either copy is still being analysed', async () => {

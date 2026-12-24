@@ -3,6 +3,7 @@ import type {
   LoudnessResult,
   Mp3Quality,
   NormalizeConfig,
+  SpectrumResult,
   SpectrumVerdict,
   TrimRange,
 } from '../../../shared/types'
@@ -162,6 +163,25 @@ export function withSignal<T extends SpectrumVerdict>(
   }
   twins.set(state, twin)
   return twin as T
+}
+
+// What can be read off a spectrum once the loudness is known. Every band of an empty file is
+// alike, so nothing but its picture is kept while the loudness finds no signal or cannot say.
+export function readableSpectrum(
+  measured: SpectrumResult,
+  loudness: LoudnessResult | null | undefined,
+): SpectrumResult {
+  if (!hasNoSignal(loudness) && !(awaitsSignal(measured) && !loudness)) return measured
+  const { image, imageTopHz, sampleRateHz, codec, damaged } = measured
+  return {
+    image,
+    imageTopHz,
+    sampleRateHz,
+    codec,
+    damaged,
+    processed: false,
+    cutoffHz: null,
+  }
 }
 
 // A sample rate as its nominal name, "44,1 kHz" or "96 kHz", rather than a measured

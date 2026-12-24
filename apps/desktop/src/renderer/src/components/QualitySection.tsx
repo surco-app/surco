@@ -3,7 +3,7 @@ import type React from 'react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { CODEC_WALL_FINE_STEP_DB } from '../../../shared/spectrum'
-import type { NormalizeConfig, OutputSampleRate, SpectrumResult } from '../../../shared/types'
+import type { NormalizeConfig, OutputSampleRate } from '../../../shared/types'
 import { useConversionLevels } from '../hooks/useConversionLevels'
 import { useDiskCacheSeed } from '../hooks/useDiskCacheSeed'
 import { useSkeletonHandoff } from '../hooks/useSkeletonHandoff'
@@ -21,6 +21,7 @@ import {
   isLossyContainer,
   isTranscode,
   qualityVerdict,
+  readableSpectrum,
   type Verdict,
 } from '../lib/quality'
 import { renderQualityReport } from '../lib/qualityReport'
@@ -168,20 +169,7 @@ export function QualitySection({
   // Until that answer lands there is no verdict, so "Good quality" is never said and taken back.
   // One that failed leaves the spectrum as unreadable as a failed cutoff.
   const undecided = blank && loudness === undefined && !loudnessQuery.isError
-  const unread = blank && !loudness
-  // Every band of an empty file is alike, so none of its readings are kept, only its picture.
-  const spectrum: SpectrumResult | undefined =
-    measured && (silent || unread)
-      ? {
-          image: measured.image,
-          imageTopHz: measured.imageTopHz,
-          sampleRateHz: measured.sampleRateHz,
-          codec: measured.codec,
-          damaged: measured.damaged,
-          processed: false,
-          cutoffHz: null,
-        }
-      : measured
+  const spectrum = measured && readableSpectrum(measured, loudness)
   // The samples cost a decode of the whole file, and only a peak target or a trim needs them.
   const levels = useConversionLevels(
     item.inputPath,
