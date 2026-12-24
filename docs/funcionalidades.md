@@ -4147,11 +4147,11 @@ de inicio, y de las condiciones posibles se queda con la que reproduce los hot c
 con menos diferencias (`learnFlowFromTrack`, `shared/learnFlow.ts:383`; `flowFromTrack`,
 `lib/cueExample.ts:104`). Solo probado en tests (`learnFlowFromTrack.test.ts`).
 
-**Cinco flujos más y el de serie** (v1.54.0). Vienen once flujos: Mix in 64, Mix in 32, Mix in
-64 ×3, Mi flujo, Un cue a 32, Solo CALL y, nuevos, Solo drops (un CALL en cada drop), Frases de
+**Cinco flujos más y el de serie** (v1.54.0). El menú ofrece ocho flujos: Mix in 64, Mix in 32, Mix in
+64 ×3 y, nuevos, Solo drops (un CALL en cada drop), Frases de
 rekordbox (un CALL en cada drop y un hot cue donde empieza el outro), Después del drop (hot cue 16
 compases después), Entrada y drop (inicio y 16 compases antes) y Entrada y salida (inicio, antes
-del drop y donde empieza el outro) (`cueFlows.builtIn`, `shared/cueFlows.ts`; `1cede91af`). La marca
+del drop y donde empieza el outro) (`BUNDLED_FLOWS`, `shared/cueFlows.ts`; `1cede91af`). La marca
 del outro sale del análisis de frases de rekordbox y el menú lo avisa con la etiqueta «rekordbox»;
 ningún cue de estos flujos cae después de que acabe la música (`d558928b8`, `45ba64e4f`). Una
 instalación nueva empieza en Entrada y drop; una que ya tenía ajustes sigue en su flujo, y unos
@@ -4195,7 +4195,7 @@ probados en la colección de Vicent.
   sus reglas en frases y sus colores, y ofrece «Abrir en Surco», «Descargar archivo» y, si no se
   abre, «Descarga Surco»; un enlace roto lleva a «Maneras de marcar» (`apps/web/src/components/SharedFlow.tsx`).
   La página `/maneras-de-marcar` (`/marking-ways` en inglés), enlazada en la cabecera, el pie y la
-  sección de cues de la home, lista los once flujos de serie con su onda, para abrirlos en Surco
+  sección de cues de la home, lista los ocho flujos de serie con su onda, para abrirlos en Surco
   (`MARKING_WAYS`, `apps/web/src/lib/markingWays.ts:15`; `nav.ts:34`), y pide que le manden los
   enlaces propios; los que lleguen se añaden a mano.
 
