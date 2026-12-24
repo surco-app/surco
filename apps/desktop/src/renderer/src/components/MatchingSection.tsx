@@ -19,6 +19,7 @@ import { SuggestionActions, TrackLine } from './MatchingSuggestions'
 import { type MenuPlacement, placeMenu } from './menuPlacement'
 import { SectionBody } from './SectionBody'
 import { SectionHeader } from './SectionHeader'
+import { SECTION_ROOT } from './SectionStrip'
 import { MatchingIcon } from './SourceIcons'
 import { Tooltip } from './Tooltip'
 
@@ -206,10 +207,7 @@ export function MatchingSection({
     if (lastInputWasKeyboard()) inputRef.current?.focus()
   }
   return (
-    <div
-      data-testid="matching-section"
-      className="mt-6 border-t border-[var(--color-line)] pt-6 compact:mt-3 compact:pt-3"
-    >
+    <div data-testid="matching-section" className={SECTION_ROOT}>
       <SectionHeader
         sectionId="matching"
         title={tr('editor.matchingTitle')}

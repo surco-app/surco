@@ -9,6 +9,7 @@ import { aggregateLibraryVerdict } from '../lib/libraryVerdict'
 import { SOURCE_ICON } from './rail/Rail'
 import { SectionBody } from './SectionBody'
 import { SectionHeader } from './SectionHeader'
+import { SECTION_ROOT } from './SectionStrip'
 import { Tooltip } from './Tooltip'
 
 export type LibraryVerdict =
@@ -488,7 +489,7 @@ export function LibrarySection({ open, onToggle, rows: given }: Props): React.JS
           ? tr(STATE[verdict].label)
           : ''
   return (
-    <div data-testid="library-section" className="relative">
+    <div data-testid="library-section" className={`relative ${SECTION_ROOT}`}>
       <SectionHeader
         sectionId="library"
         title={tr('editor.librarySectionTitle')}

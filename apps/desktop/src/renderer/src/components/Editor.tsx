@@ -191,6 +191,7 @@ import { declickFor, jobAudio, normalizeFor } from '../lib/reapply'
 import type { PlaylistsEdit } from '../lib/rekordboxPlaylists'
 import { bestMatch, buildReleaseMeta, type ReleaseMetaPatch, titleWithMix } from '../lib/release'
 import { LIBRARY_NAME } from '../lib/reviewLibraries'
+import { keepRoomForStrips, returnFocusToStrip } from '../lib/sectionStrip'
 import { selectionStatus } from '../lib/selectionStatus'
 import { useAppSettings } from '../lib/settingsContext'
 import { matchStatKey } from '../lib/stats'
@@ -223,6 +224,7 @@ import { QualitySection } from './QualitySection'
 import { SectionBody } from './SectionBody'
 import { SectionGroupHeading } from './SectionGroupHeading'
 import { MAXIMIZED_TITLE_ID, SectionHeader } from './SectionHeader'
+import { SECTION_ROOT, SectionStripContext } from './SectionStrip'
 import { SpectrumGlimpse } from './SpectrumGlimpse'
 import { LIFT_MOVED } from './ToastStack'
 import { Tooltip } from './Tooltip'
@@ -766,6 +768,32 @@ export const Editor = memo(function Editor({
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [maximized, setMaximized])
+  // Without the maximized section the column is shorter and the browser moves its scroll, so the
+  // place is taken as the section leaves, before the scroll event tells the new one, and given
+  // back as it lands. A section the track cannot show draws no overlay: the column is the DJ's
+  // again and what they scroll there is the place, so the one kept is dropped. No list of
+  // dependencies, since the overlay goes with neither of the two changing.
+  const leftPlace = useRef<number | null>(null)
+  useLayoutEffect(() => {
+    if (maximized !== null || maximizeMotion.leaving !== null) {
+      const drawn = maximizeMotion.overlayRef.current !== null
+      leftPlace.current = drawn ? (leftPlace.current ?? editorPlace.scrollTop) : null
+      return
+    }
+    const el = scrollRef.current
+    if (!el || leftPlace.current === null) return
+    const place = leftPlace.current
+    leftPlace.current = null
+    el.scrollTop = place
+    const landed = el.scrollTop
+    // The cue header fills its controls in a second pass: until the next frame the column may be
+    // too short for the place, and the browser would scroll by what the strip grows.
+    el.style.overflowAnchor = 'none'
+    requestAnimationFrame(() => {
+      if (el.scrollTop === landed) el.scrollTop = place
+      el.style.overflowAnchor = ''
+    })
+  })
   // The overlay is a modal dialog: opening it takes the focus inside (the section moved out of
   // the column, so its focused control is gone), and closing it hands the focus back to the
   // maximize button once the section has landed back in the column, after any exit motion.
@@ -784,12 +812,14 @@ export const Editor = memo(function Editor({
     maximizedReturn.current = null
     const left = document.activeElement
     if (left && left !== document.body && left.isConnected) return
+    const button = document.querySelector<HTMLElement>(`[data-maximize-for="${back}"]`)
+    if (button) returnFocusToStrip(button)
     // The section may be gone with its button (Cues on a track that lost its rekordbox cues):
-    // the editor's first section header is then where the focus lands.
-    const target =
-      document.querySelector<HTMLElement>(`[data-maximize-for="${back}"]`) ??
-      document.querySelector<HTMLElement>('[data-shortcut-scope="editor"] [data-section-header]')
-    target?.focus()
+    // the editor's first section header then takes the focus, without moving what the DJ reads.
+    else
+      document
+        .querySelector<HTMLElement>('[data-shortcut-scope="editor"] [data-section-header]')
+        ?.focus({ preventScroll: true })
   }, [maximized, maximizeMotion.leaving, maximizeMotion.overlayRef])
   // The column goes inert only while the overlay is really drawn: a maximized section the
   // current track cannot show (Cues on a track with no rekordbox cues) draws none, and an
@@ -1487,11 +1517,7 @@ export const Editor = memo(function Editor({
     title: string,
   ): React.JSX.Element {
     return (
-      <div
-        key={id}
-        data-testid={`${id}-single-only`}
-        className="mt-6 border-t border-[var(--color-line)] pt-6 compact:mt-3 compact:pt-3"
-      >
+      <div key={id} data-testid={`${id}-single-only`} className={SECTION_ROOT}>
         <SectionHeader
           sectionId={id}
           title={title}
@@ -2708,6 +2734,23 @@ export const Editor = memo(function Editor({
         inert={(maximized !== null && overlayUp) || undefined}
         className="flex min-w-0 flex-1 flex-col"
       >
+        {/* A track opened from a batch's list replaced the selection the DJ was working on,
+            with no way back to it. Over the scroller, so it is at hand from the cues at the
+            bottom too and the title strips stick under it. */}
+        {!isMulti && backToSelection && (
+          <div className="shrink-0 px-7 py-2">
+            <button
+              type="button"
+              data-testid="editor-back-to-selection"
+              onClick={backToSelection.back}
+              className="press -ml-1.5 flex items-center gap-1 rounded-md px-1.5 py-1 text-xs text-fg-dim hover:bg-[var(--color-hover)] hover:text-fg"
+            >
+              <ChevronLeft className="h-3 w-3" aria-hidden="true" />
+              {tr('editor.backToSelection', { count: backToSelection.count })}
+            </button>
+          </div>
+        )}
+        {/* biome-ignore lint/a11y/noStaticElementInteractions: it only hears the focus move between the sections inside, to keep it clear of their strips */}
         <div
           ref={scrollRef}
           data-testid="editor-scroll"
@@ -2715,496 +2758,475 @@ export const Editor = memo(function Editor({
           onScroll={(e) => {
             editorPlace.scrollTop = e.currentTarget.scrollTop
           }}
-          className="min-h-0 flex-1 overflow-y-auto p-7"
+          onFocus={(e) => keepRoomForStrips(e.currentTarget)}
+          onBlur={(e) => keepRoomForStrips(e.currentTarget)}
+          className="min-h-0 flex-1 overflow-y-auto px-7 pb-7"
         >
-          {/* A track opened from a batch's list replaced the selection the DJ was working on,
-              with no way back to it. Pinned, so it is at hand from the cues at the bottom too. */}
-          {!isMulti && backToSelection && (
-            <div className="sticky -top-7 z-10 -mx-7 -mt-7 mb-4 bg-[var(--color-panel)] px-7 py-2">
-              <button
-                type="button"
-                data-testid="editor-back-to-selection"
-                onClick={backToSelection.back}
-                className="press -ml-1.5 flex items-center gap-1 rounded-md px-1.5 py-1 text-xs text-fg-dim hover:bg-[var(--color-hover)] hover:text-fg"
-              >
-                <ChevronLeft className="h-3 w-3" aria-hidden="true" />
-                {tr('editor.backToSelection', { count: backToSelection.count })}
-              </button>
-            </div>
-          )}
-          {/* The editor opens straight on the library and metadata sections; the mapped
+          <SectionStripContext value="around">
+            {/* The editor opens straight on the library and metadata sections; the mapped
               sections below label "Audio" and "Output" as the group changes down the list. */}
-          {showLibrary && (
-            <LibrarySection
-              open={sectionOpen.library}
-              onToggle={() => setSectionOpen('library', !sectionOpen.library)}
-              rows={libraryRows}
-            />
-          )}
-          <div
-            data-testid="metadata-block"
-            data-separated={showLibrary}
-            className={
-              showLibrary
-                ? 'mt-6 border-t border-[var(--color-line)] pt-6 compact:mt-3 compact:pt-3'
-                : undefined
-            }
-          >
-            <SectionHeader
-              title={
-                isMulti
-                  ? tr('editor.editingMultiple', { count: selectedTracks?.length ?? 0 })
-                  : tr('editor.sectionForm')
-              }
-              open={formOpen}
-              onToggle={() => setSectionOpen('form', !formOpen)}
-              bodyId={formBodyId}
-              // Folded, the header still says whose tags these are; multi-select's
-              // title already counts the selection, so no digest is added there.
-              summary={
-                !isMulti
-                  ? [item.meta.artist, item.meta.title].filter(Boolean).join(' — ') || undefined
-                  : undefined
-              }
-              summaryTestId="form-summary"
-              right={
-                // Fill and Clear stay in the header with their names; every other glyph that
-                // used to ride this line waits in the menu, which closes the row. Clear is set
-                // apart from Fill by a divider, so a reach for fill never lands on it.
-                <div className="flex items-center gap-1">
-                  {formOpen && deriveButton}
-                  {formOpen && (
-                    <>
-                      <div
-                        aria-hidden="true"
-                        className="mx-1 h-4 w-px self-center bg-[var(--color-line)]"
-                      />
-                      {clearButton}
-                    </>
-                  )}
-                  {formOpen && <MetaMoreMenu items={moreItemsList} />}
-                </div>
-              }
-            />
-            <SectionBody open={formOpen} id={formBodyId}>
-              {/* Capture focus entering/leaving the field grid so the sweep knows which rows are
+            {showLibrary && (
+              <LibrarySection
+                open={sectionOpen.library}
+                onToggle={() => setSectionOpen('library', !sectionOpen.library)}
+                rows={libraryRows}
+              />
+            )}
+            <div data-testid="metadata-block" className={SECTION_ROOT}>
+              <SectionHeader
+                title={
+                  isMulti
+                    ? tr('editor.editingMultiple', { count: selectedTracks?.length ?? 0 })
+                    : tr('editor.sectionForm')
+                }
+                sectionId="form"
+                open={formOpen}
+                onToggle={() => setSectionOpen('form', !formOpen)}
+                bodyId={formBodyId}
+                // Folded, the header still says whose tags these are; multi-select's
+                // title already counts the selection, so no digest is added there.
+                summary={
+                  !isMulti
+                    ? [item.meta.artist, item.meta.title].filter(Boolean).join(' — ') || undefined
+                    : undefined
+                }
+                summaryTestId="form-summary"
+                right={
+                  // Fill and Clear stay in the header with their names; every other glyph that
+                  // used to ride this line waits in the menu, which closes the row. Clear is set
+                  // apart from Fill by a divider, so a reach for fill never lands on it.
+                  <div className="flex items-center gap-1">
+                    {formOpen && deriveButton}
+                    {formOpen && (
+                      <>
+                        <div
+                          aria-hidden="true"
+                          className="mx-1 h-4 w-px self-center bg-[var(--color-line)]"
+                        />
+                        {clearButton}
+                      </>
+                    )}
+                    {formOpen && <MetaMoreMenu items={moreItemsList} />}
+                  </div>
+                }
+              />
+              <SectionBody open={formOpen} id={formBodyId}>
+                {/* Capture focus entering/leaving the field grid so the sweep knows which rows are
                 under edit. Blur only clears when focus leaves the grid entirely (relatedTarget
                 outside) — moving between two fields must not flash the guard off, which would
                 reopen the very window it closes. onChange (a text commit) also confirms the rows
                 are under active edit, in case focus arrived without a focus event we saw. */}
-              <div
-                onFocusCapture={() => {
-                  fieldFocus.current = ++fieldFocuses
-                  onFieldFocusChange?.(editedIds)
-                }}
-                onChangeCapture={() => onFieldFocusChange?.(editedIds)}
-                onBlurCapture={(e) => {
-                  if (!e.currentTarget.contains(e.relatedTarget as Node | null))
-                    onFieldFocusChange?.([])
-                }}
-              >
-                <MetadataForm
-                  item={item}
-                  isMulti={isMulti}
-                  selectedTracks={selectedTracks}
-                  release={release}
-                  coverDims={effectiveCoverDims}
-                  setCoverDims={setCoverDims}
-                  onChange={onCoverChange}
-                  onApplyCoverAll={onApplyCoverAll}
-                  onRemoveCoverAll={onRemoveCoverAll}
-                  // Over a selection the stars write every track, the way the bulk fields do.
-                  onRate={(v, run) => {
-                    const step = run ? [{ group: `rating-${item.id}-${run}` }] : []
-                    if (isMulti) {
-                      onChangeAllMeta?.({ rating: v }, ...step)
-                      return
-                    }
-                    onRecordUndo?.([item.id], ...step)
-                    setField('rating', v)
+                <div
+                  onFocusCapture={() => {
+                    fieldFocus.current = ++fieldFocuses
+                    onFieldFocusChange?.(editedIds)
                   }}
-                  fields={fieldSpecs}
-                />
-              </div>
-            </SectionBody>
-          </div>
+                  onChangeCapture={() => onFieldFocusChange?.(editedIds)}
+                  onBlurCapture={(e) => {
+                    if (!e.currentTarget.contains(e.relatedTarget as Node | null))
+                      onFieldFocusChange?.([])
+                  }}
+                >
+                  <MetadataForm
+                    item={item}
+                    isMulti={isMulti}
+                    selectedTracks={selectedTracks}
+                    release={release}
+                    coverDims={effectiveCoverDims}
+                    setCoverDims={setCoverDims}
+                    onChange={onCoverChange}
+                    onApplyCoverAll={onApplyCoverAll}
+                    onRemoveCoverAll={onRemoveCoverAll}
+                    // Over a selection the stars write every track, the way the bulk fields do.
+                    onRate={(v, run) => {
+                      const step = run ? [{ group: `rating-${item.id}-${run}` }] : []
+                      if (isMulti) {
+                        onChangeAllMeta?.({ rating: v }, ...step)
+                        return
+                      }
+                      onRecordUndo?.([item.id], ...step)
+                      setField('rating', v)
+                    }}
+                    fields={fieldSpecs}
+                  />
+                </div>
+              </SectionBody>
+            </div>
 
-          {/* The sections below the metadata form render in the user's order
+            {/* The sections below the metadata form render in the user's order
               (Settings → Editor); the form itself is the editor's fixed header. Each
               section keeps its own visibility conditions, so reordering never makes
               one appear where it wouldn't have. */}
-          {(() => {
-            // The pinned form already opened the "File" group, so the walk starts
-            // there; a heading is emitted only when a VISIBLE in-column section
-            // changes the group (a maximized section renders to a portal and a
-            // hidden-by-condition one to null — neither shifts the column's phase).
-            let lastGroup = EDITOR_SECTION_GROUP.form
-            let lifted: React.ReactElement | null = null
-            const column = editorSections
-              .filter((s) => s.id !== 'form' && s.id !== 'library' && s.hidden !== true)
-              .flatMap(({ id }) => {
-                // Typed as element-or-falsy (not the wider ReactNode) so the arrays
-                // returned below are Element lists flatMap accepts, and the `!element`
-                // guard narrows to a real element.
-                const element = ((): React.ReactElement | false | null => {
-                  switch (id) {
-                    case 'otherTags':
-                      // Single-track only, and the inspector returns null when the track
-                      // carries no foreign tags, so an enabled-but-empty section shows
-                      // nothing. Its fold state rides the section store like the rest.
-                      return (
-                        !isMulti && (
-                          <ForeignTagsInspector
+            {(() => {
+              // The pinned form already opened the "File" group, so the walk starts
+              // there; a heading is emitted only when a VISIBLE in-column section
+              // changes the group (a maximized section renders to a portal and a
+              // hidden-by-condition one to null — neither shifts the column's phase).
+              let lastGroup = EDITOR_SECTION_GROUP.form
+              let lifted: React.ReactElement | null = null
+              const column = editorSections
+                .filter((s) => s.id !== 'form' && s.id !== 'library' && s.hidden !== true)
+                .flatMap(({ id }) => {
+                  // Typed as element-or-falsy (not the wider ReactNode) so the arrays
+                  // returned below are Element lists flatMap accepts, and the `!element`
+                  // guard narrows to a real element.
+                  const element = ((): React.ReactElement | false | null => {
+                    switch (id) {
+                      case 'otherTags':
+                        // Single-track only, and the inspector returns null when the track
+                        // carries no foreign tags, so an enabled-but-empty section shows
+                        // nothing. Its fold state rides the section store like the rest.
+                        return (
+                          !isMulti && (
+                            <ForeignTagsInspector
+                              key={id}
+                              foreignTags={(item.foreignTags ?? []).filter(
+                                (t) => !isCustomTag(t.name, customFields),
+                              )}
+                              foreignRemoved={item.foreignRemoved ?? []}
+                              onToggleRemove={(name) => {
+                                const current = item.foreignRemoved ?? []
+                                onRecordUndo?.([item.id])
+                                onChange({
+                                  foreignRemoved: current.includes(name)
+                                    ? current.filter((n) => n !== name)
+                                    : [...current, name],
+                                })
+                              }}
+                              open={sectionOpen.otherTags}
+                              onToggle={() => setSectionOpen('otherTags', !sectionOpen.otherTags)}
+                            />
+                          )
+                        )
+                      case 'matching':
+                        return (
+                          matching !== undefined && (
+                            <MatchingSection
+                              key={id}
+                              {...matching}
+                              open={sectionOpen.matching}
+                              onToggle={() => setSectionOpen('matching', !sectionOpen.matching)}
+                            />
+                          )
+                        )
+                      case 'cues':
+                        if (!rekordboxCue) return false
+                        if (isMulti && onCueAutoMarkAll && onCuePhrasesAll)
+                          return (
+                            <CuesBatchSection
+                              key={id}
+                              targets={cueTargets ?? []}
+                              onMark={onCueAutoMarkAll}
+                              onFlow={(flowId) => onCueFlow?.(flowId)}
+                              gridCheckOf={(contentId) => cueGridCheckOf?.(contentId)}
+                              onShowBadGrid={() => onShowBadGrid?.()}
+                              onShowMarked={(kind) => onShowMarked?.(kind)}
+                              onShowGridReview={onShowGridReview}
+                              gridReviewComing={gridReviewComing}
+                              onOpenGridTrack={onOpenCueTrack}
+                              inReview={cuesInReview ?? false}
+                              onPhrases={onCuePhrasesAll}
+                              onRestoreComments={(comments) => onCueRestoreComments?.(comments)}
+                              onRecomposeComments={(comments, mode) =>
+                                onCueRecomposeComments?.(comments, mode) ?? comments
+                              }
+                              onCommentsSaved={(comments, toFile) =>
+                                onCueCommentsSaved?.(comments, toFile)
+                              }
+                              onSaveSettings={(patch) => onCueSaveSettings?.(patch)}
+                              onSaved={onCuesSaved}
+                            />
+                          )
+                        if (isMulti) return singleTrackOnly(id, tr('editor.cues.title'))
+                        return (
+                          <CuesSection
                             key={id}
-                            foreignTags={(item.foreignTags ?? []).filter(
-                              (t) => !isCustomTag(t.name, customFields),
-                            )}
-                            foreignRemoved={item.foreignRemoved ?? []}
-                            onToggleRemove={(name) => {
-                              const current = item.foreignRemoved ?? []
-                              onRecordUndo?.([item.id])
-                              onChange({
-                                foreignRemoved: current.includes(name)
-                                  ? current.filter((n) => n !== name)
-                                  : [...current, name],
-                              })
+                            cue={rekordboxCue}
+                            open={sectionOpen.cues}
+                            onToggle={() => setSectionOpen('cues', !sectionOpen.cues)}
+                            track={{
+                              title: item.meta.title || item.listLabel,
+                              artist: item.meta.artist,
+                              bpm: item.meta.bpm,
+                              key: item.meta.key,
+                              cover:
+                                item.coverUrl ?? item.embeddedCover ?? item.sourcePreview?.coverUrl,
                             }}
-                            open={sectionOpen.otherTags}
-                            onToggle={() => setSectionOpen('otherTags', !sectionOpen.otherTags)}
-                          />
-                        )
-                      )
-                    case 'matching':
-                      return (
-                        matching !== undefined && (
-                          <MatchingSection
-                            key={id}
-                            {...matching}
-                            open={sectionOpen.matching}
-                            onToggle={() => setSectionOpen('matching', !sectionOpen.matching)}
-                          />
-                        )
-                      )
-                    case 'cues':
-                      if (!rekordboxCue) return false
-                      if (isMulti && onCueAutoMarkAll && onCuePhrasesAll)
-                        return (
-                          <CuesBatchSection
-                            key={id}
-                            targets={cueTargets ?? []}
-                            onMark={onCueAutoMarkAll}
-                            onFlow={(flowId) => onCueFlow?.(flowId)}
-                            gridCheckOf={(contentId) => cueGridCheckOf?.(contentId)}
-                            onShowBadGrid={() => onShowBadGrid?.()}
-                            onShowMarked={(kind) => onShowMarked?.(kind)}
-                            onShowGridReview={onShowGridReview}
-                            gridReviewComing={gridReviewComing}
-                            onOpenGridTrack={onOpenCueTrack}
-                            inReview={cuesInReview ?? false}
-                            onPhrases={onCuePhrasesAll}
-                            onRestoreComments={(comments) => onCueRestoreComments?.(comments)}
-                            onRecomposeComments={(comments, mode) =>
-                              onCueRecomposeComments?.(comments, mode) ?? comments
-                            }
-                            onCommentsSaved={(comments, toFile) =>
-                              onCueCommentsSaved?.(comments, toFile)
-                            }
-                            onSaveSettings={(patch) => onCueSaveSettings?.(patch)}
+                            onJumpBars={onCueJumpBars}
+                            onQuantize={onCueQuantize}
+                            onGridMagnet={onCueGridMagnet}
+                            onFlow={onCueFlow}
+                            actionsRef={cueActionsRef}
+                            saveThen={cueSaveThen}
+                            onSaveThen={onCueSaveThen}
+                            onStepTrack={stepTrackInPlace}
                             onSaved={onCuesSaved}
-                          />
-                        )
-                      if (isMulti) return singleTrackOnly(id, tr('editor.cues.title'))
-                      return (
-                        <CuesSection
-                          key={id}
-                          cue={rekordboxCue}
-                          open={sectionOpen.cues}
-                          onToggle={() => setSectionOpen('cues', !sectionOpen.cues)}
-                          track={{
-                            title: item.meta.title || item.listLabel,
-                            artist: item.meta.artist,
-                            bpm: item.meta.bpm,
-                            key: item.meta.key,
-                            cover:
-                              item.coverUrl ?? item.embeddedCover ?? item.sourcePreview?.coverUrl,
-                          }}
-                          onJumpBars={onCueJumpBars}
-                          onQuantize={onCueQuantize}
-                          onGridMagnet={onCueGridMagnet}
-                          onFlow={onCueFlow}
-                          actionsRef={cueActionsRef}
-                          saveThen={cueSaveThen}
-                          onSaveThen={onCueSaveThen}
-                          onStepTrack={stepTrackInPlace}
-                          onSaved={onCuesSaved}
-                          footer={
-                            appSettings.cuePhrasesShown && (
-                              <PhraseCountRow
-                                contentId={rekordboxCue.contentId}
-                                comment={item.meta.comment}
-                                onApply={(comment) => {
-                                  onRecordUndo?.([item.id])
-                                  setField('comment', comment)
-                                }}
-                              />
-                            )
-                          }
-                        />
-                      )
-                    case 'properties':
-                      if (isMulti) return singleTrackOnly(id, tr('editor.propertiesTitle'))
-                      return (
-                        !isMulti && (
-                          <PropertiesSection
-                            key={id}
-                            item={item}
-                            open={propertiesOpen}
-                            onToggle={() => setSectionOpen('properties', !propertiesOpen)}
-                          />
-                        )
-                      )
-                    case 'quality':
-                      if (isMulti && (showSpectrum || showLoudness))
-                        return singleTrackOnly(id, tr('editor.qualityTitle'))
-                      return (
-                        !isMulti &&
-                        (showSpectrum || showLoudness) && (
-                          <QualitySection
-                            key={id}
-                            item={item}
-                            showSpectrum={showSpectrum}
-                            showLoudness={showLoudness}
-                            normalize={normalizeCfg}
-                            onShowLoudnessHelp={onShowLoudnessHelp}
-                            open={spectrumOpen}
-                            onToggle={() => setSectionOpen('quality', !spectrumOpen)}
-                            showHints={showEditorHints}
-                            outputSampleRate={outputSampleRate}
-                          />
-                        )
-                      )
-                    case 'output': {
-                      const notice =
-                        !isMulti &&
-                        !libraryButton &&
-                        picked.overwriteOriginal &&
-                        (lossyOverwrite || !willEditInPlace) ? (
-                          <OverwriteNotice
-                            title={tr('editor.overwriteTitle')}
-                            lossy={lossyOverwrite}
-                            hint={
-                              lossyOverwrite
-                                ? tr(
-                                    backupPolicy === 'never'
-                                      ? 'editor.overwriteLossyHint'
-                                      : 'editor.overwriteLossyHintBackup',
-                                    { quality: mp3QualityLabel(mp3Quality) },
-                                  )
-                                : tr('editor.overwriteAlacHint')
+                            footer={
+                              appSettings.cuePhrasesShown && (
+                                <PhraseCountRow
+                                  contentId={rekordboxCue.contentId}
+                                  comment={item.meta.comment}
+                                  onApply={(comment) => {
+                                    onRecordUndo?.([item.id])
+                                    setField('comment', comment)
+                                  }}
+                                />
+                              )
                             }
                           />
-                        ) : null
-                      // Multi-select has no single name to edit, but the bulk rename is
-                      // exactly the flow a selection wants: retag a crate, then stamp
-                      // every file name from the pattern at once (djotas's ask). One
-                      // button in the section's slot instead of hiding it entirely.
-                      if (isMulti) {
+                        )
+                      case 'properties':
+                        if (isMulti) return singleTrackOnly(id, tr('editor.propertiesTitle'))
                         return (
-                          <BulkActionSection
-                            key={id}
-                            testid="output-multi"
-                            buttonTestid="regenerate-output-names-all"
-                            title={tr('editor.outputName')}
-                            label={tr('editor.regenerateAll')}
-                            icon={RefreshCw}
-                            onClick={onRegenerateName}
-                          />
+                          !isMulti && (
+                            <PropertiesSection
+                              key={id}
+                              item={item}
+                              open={propertiesOpen}
+                              onToggle={() => setSectionOpen('properties', !propertiesOpen)}
+                            />
+                          )
+                        )
+                      case 'quality':
+                        if (isMulti && (showSpectrum || showLoudness))
+                          return singleTrackOnly(id, tr('editor.qualityTitle'))
+                        return (
+                          !isMulti &&
+                          (showSpectrum || showLoudness) && (
+                            <QualitySection
+                              key={id}
+                              item={item}
+                              showSpectrum={showSpectrum}
+                              showLoudness={showLoudness}
+                              normalize={normalizeCfg}
+                              onShowLoudnessHelp={onShowLoudnessHelp}
+                              open={spectrumOpen}
+                              onToggle={() => setSectionOpen('quality', !spectrumOpen)}
+                              showHints={showEditorHints}
+                              outputSampleRate={outputSampleRate}
+                            />
+                          )
+                        )
+                      case 'output': {
+                        const notice =
+                          !isMulti &&
+                          !libraryButton &&
+                          picked.overwriteOriginal &&
+                          (lossyOverwrite || !willEditInPlace) ? (
+                            <OverwriteNotice
+                              title={tr('editor.overwriteTitle')}
+                              lossy={lossyOverwrite}
+                              hint={
+                                lossyOverwrite
+                                  ? tr(
+                                      backupPolicy === 'never'
+                                        ? 'editor.overwriteLossyHint'
+                                        : 'editor.overwriteLossyHintBackup',
+                                      { quality: mp3QualityLabel(mp3Quality) },
+                                    )
+                                  : tr('editor.overwriteAlacHint')
+                              }
+                            />
+                          ) : null
+                        // Multi-select has no single name to edit, but the bulk rename is
+                        // exactly the flow a selection wants: retag a crate, then stamp
+                        // every file name from the pattern at once (djotas's ask). One
+                        // button in the section's slot instead of hiding it entirely.
+                        if (isMulti) {
+                          return (
+                            <BulkActionSection
+                              key={id}
+                              testid="output-multi"
+                              buttonTestid="regenerate-output-names-all"
+                              title={tr('editor.outputName')}
+                              label={tr('editor.regenerateAll')}
+                              icon={RefreshCw}
+                              onClick={onRegenerateName}
+                            />
+                          )
+                        }
+                        return (
+                          <Fragment key={id}>
+                            {notice}
+                            <OutputNameSection
+                              item={item}
+                              format={format}
+                              defaultOutputName={defaultOutputName}
+                              autoApply={autoApplyFilename}
+                              willEditInPlace={
+                                willEditInPlace &&
+                                (libraryButton
+                                  ? formatMatchesInput(format, item.inputPath)
+                                  : !picked.overwriteOriginal)
+                              }
+                              inSourceFolder={inSourceFolder}
+                              open={outputOpen}
+                              onToggle={() => setSectionOpen('output', !outputOpen)}
+                              onChangeName={(outputName) => onChange({ outputName })}
+                              onRegenerateName={onRegenerateName}
+                              onOpenRename={onOpenRename}
+                            />
+                          </Fragment>
                         )
                       }
-                      return (
-                        <Fragment key={id}>
-                          {notice}
-                          <OutputNameSection
-                            item={item}
+                      case 'trim':
+                        // The per-track handles have no multi-select story (the anchor's
+                        // wave would misrepresent the rest), but the detection does: one
+                        // button runs it over the selection and stages each track's own
+                        // suggestion — visible and resettable per track afterwards.
+                        if (isMulti) {
+                          return (
+                            <BulkActionSection
+                              key={id}
+                              testid="trim-multi"
+                              buttonTestid="trim-detect-all"
+                              title={tr('trim.title')}
+                              label={tr('trim.applyAll')}
+                              icon={Scissors}
+                              onClick={onTrimDetectedAll}
+                            />
+                          )
+                        }
+                        return (
+                          <TrimSection
+                            key={id}
+                            value={item.trim}
+                            open={trimOpen}
+                            onToggle={() => setSectionOpen('trim', !trimOpen)}
+                            onChange={(trim) => onChange({ trim })}
+                            inputPath={item.inputPath}
                             format={format}
-                            defaultOutputName={defaultOutputName}
-                            autoApply={autoApplyFilename}
-                            willEditInPlace={
-                              willEditInPlace &&
-                              (libraryButton
-                                ? formatMatchesInput(format, item.inputPath)
-                                : !picked.overwriteOriginal)
-                            }
-                            inSourceFolder={inSourceFolder}
-                            open={outputOpen}
-                            onToggle={() => setSectionOpen('output', !outputOpen)}
-                            onChangeName={(outputName) => onChange({ outputName })}
-                            onRegenerateName={onRegenerateName}
-                            onOpenRename={onOpenRename}
-                          />
-                        </Fragment>
-                      )
-                    }
-                    case 'trim':
-                      // The per-track handles have no multi-select story (the anchor's
-                      // wave would misrepresent the rest), but the detection does: one
-                      // button runs it over the selection and stages each track's own
-                      // suggestion — visible and resettable per track afterwards.
-                      if (isMulti) {
-                        return (
-                          <BulkActionSection
-                            key={id}
-                            testid="trim-multi"
-                            buttonTestid="trim-detect-all"
-                            title={tr('trim.title')}
-                            label={tr('trim.applyAll')}
-                            icon={Scissors}
-                            onClick={onTrimDetectedAll}
+                            durationSec={item.duration}
                           />
                         )
-                      }
-                      return (
-                        <TrimSection
-                          key={id}
-                          value={item.trim}
-                          open={trimOpen}
-                          onToggle={() => setSectionOpen('trim', !trimOpen)}
-                          onChange={(trim) => onChange({ trim })}
-                          inputPath={item.inputPath}
-                          format={format}
-                          durationSec={item.duration}
-                        />
-                      )
-                    case 'declick':
-                      return (
-                        <DeclickSection
-                          key={id}
-                          value={declickCfg}
-                          mixed={
-                            isMulti &&
-                            configsDiffer(
-                              (selectedTracks ?? []).map((t) => declickFor(t, declickCfg, declick)),
-                            )
-                          }
-                          open={declickOpen}
-                          onToggle={() => setSectionOpen('declick', !declickOpen)}
-                          onChange={(d) => {
-                            setDeclickCfg(d)
-                            onDeclickChange?.(d)
-                            // Stage it on the track so coming back to it finds the level
-                            // as it was left, the way normalize and the trim already do.
-                            if (isMulti && onChangeSelection) onChangeSelection({ declick: d })
-                            else onChange({ declick: d })
-                          }}
-                          inputPath={item.inputPath}
-                          selectedCount={selectedTracks?.length ?? 1}
-                          format={format}
-                          trim={item.trim}
-                        />
-                      )
-                    case 'normalize':
-                      return (
-                        <NormalizeSection
-                          key={id}
-                          value={normalizeCfg}
-                          mixed={
-                            isMulti &&
-                            configsDiffer(
-                              (selectedTracks ?? []).map((t) =>
-                                normalizeFor(t, normalizeCfg, normalize),
-                              ),
-                            )
-                          }
-                          open={normalizeOpen}
-                          onToggle={() => setSectionOpen('normalize', !normalizeOpen)}
-                          onChange={(n, tuned) => {
-                            setNormalizeCfg(n)
-                            onNormalizeChange?.(n, tuned)
-                            // Stage it on the track so coming back to it finds the dial
-                            // as it was left, the way the silence trim already does. In
-                            // multi-select the section speaks for every selected track.
-                            if (isMulti && onChangeSelection) onChangeSelection({ normalize: n })
-                            else onChange({ normalize: n })
-                          }}
-                          item={item}
-                          selectedCount={selectedTracks?.length ?? 1}
-                          format={format}
-                          declick={declickCfg}
-                          showHints={showEditorHints}
-                        />
-                      )
-                    default:
-                      return null
+                      case 'declick':
+                        return (
+                          <DeclickSection
+                            key={id}
+                            value={declickCfg}
+                            mixed={
+                              isMulti &&
+                              configsDiffer(
+                                (selectedTracks ?? []).map((t) =>
+                                  declickFor(t, declickCfg, declick),
+                                ),
+                              )
+                            }
+                            open={declickOpen}
+                            onToggle={() => setSectionOpen('declick', !declickOpen)}
+                            onChange={(d) => {
+                              setDeclickCfg(d)
+                              onDeclickChange?.(d)
+                              // Stage it on the track so coming back to it finds the level
+                              // as it was left, the way normalize and the trim already do.
+                              if (isMulti && onChangeSelection) onChangeSelection({ declick: d })
+                              else onChange({ declick: d })
+                            }}
+                            inputPath={item.inputPath}
+                            selectedCount={selectedTracks?.length ?? 1}
+                            format={format}
+                            trim={item.trim}
+                          />
+                        )
+                      case 'normalize':
+                        return (
+                          <NormalizeSection
+                            key={id}
+                            value={normalizeCfg}
+                            mixed={
+                              isMulti &&
+                              configsDiffer(
+                                (selectedTracks ?? []).map((t) =>
+                                  normalizeFor(t, normalizeCfg, normalize),
+                                ),
+                              )
+                            }
+                            open={normalizeOpen}
+                            onToggle={() => setSectionOpen('normalize', !normalizeOpen)}
+                            onChange={(n, tuned) => {
+                              setNormalizeCfg(n)
+                              onNormalizeChange?.(n, tuned)
+                              // Stage it on the track so coming back to it finds the dial
+                              // as it was left, the way the silence trim already does. In
+                              // multi-select the section speaks for every selected track.
+                              if (isMulti && onChangeSelection) onChangeSelection({ normalize: n })
+                              else onChange({ normalize: n })
+                            }}
+                            item={item}
+                            selectedCount={selectedTracks?.length ?? 1}
+                            format={format}
+                            declick={declickCfg}
+                            showHints={showEditorHints}
+                          />
+                        )
+                      default:
+                        return null
+                    }
+                  })()
+                  // A maximized section leaves the column (it renders to a portal),
+                  // so it neither shows a heading nor shifts the column's phase — the
+                  // heading belongs to whatever visible section takes over the flow.
+                  if (element && (id === maximized || id === maximizeMotion.leaving)) {
+                    lifted = element
+                    return []
                   }
-                })()
-                // A maximized section leaves the column (it renders to a portal),
-                // so it neither shows a heading nor shifts the column's phase — the
-                // heading belongs to whatever visible section takes over the flow.
-                if (element && (id === maximized || id === maximizeMotion.leaving)) {
-                  lifted = element
-                  return []
-                }
-                // A section hidden by its own conditions (null) doesn't advance the
-                // phase either — the next visible section still opens its group.
-                if (!element) return []
-                const group = EDITOR_SECTION_GROUP[id]
-                // Wrapped in an array (like the heading branch below) so flatMap gets a
-                // node list, not a bare ReactNode it would try to treat as iterable.
-                if (group === lastGroup) return [element]
-                lastGroup = group
-                const label =
-                  group === 'audio'
-                    ? tr('editor.groupAudio')
-                    : group === 'output'
-                      ? tr('editor.groupOutput')
-                      : tr('editor.groupMetadata')
-                // The heading owns the group's top separator, so the section right
-                // under it drops its own `mt-6 border-t pt-6` (targeted at its root
-                // div) — otherwise two hairlines stack a few pixels apart.
-                return [
-                  <SectionGroupHeading
-                    // Keyed by the section that OPENS this run, not by the group: a
-                    // reordered list can re-enter the same phase further down (an audio
-                    // section moved above the metadata ones leaves the rest below them),
-                    // and a per-group key would collide between the two headings.
-                    key={`group-${id}`}
-                    label={label}
-                    testid={`editor-group-${group}`}
-                  />,
-                  <div key={`slot-${id}`} className="[&>div]:mt-0 [&>div]:border-t-0 [&>div]:pt-3">
-                    {element}
+                  // A section hidden by its own conditions (null) doesn't advance the
+                  // phase either — the next visible section still opens its group.
+                  if (!element) return []
+                  const group = EDITOR_SECTION_GROUP[id]
+                  // Wrapped in an array (like the heading branch below) so flatMap gets a
+                  // node list, not a bare ReactNode it would try to treat as iterable.
+                  if (group === lastGroup) return [element]
+                  lastGroup = group
+                  const label =
+                    group === 'audio'
+                      ? tr('editor.groupAudio')
+                      : group === 'output'
+                        ? tr('editor.groupOutput')
+                        : tr('editor.groupMetadata')
+                  return [
+                    <SectionGroupHeading
+                      // Keyed by the section that OPENS this run, not by the group: a
+                      // reordered list can re-enter the same phase further down (an audio
+                      // section moved above the metadata ones leaves the rest below them),
+                      // and a per-group key would collide between the two headings.
+                      key={`group-${id}`}
+                      label={label}
+                      testid={`editor-group-${group}`}
+                    />,
+                    element,
+                  ]
+                })
+              if (!lifted) return column
+              return [
+                ...column,
+                createPortal(
+                  <div
+                    ref={maximizeMotion.overlayRef}
+                    data-testid="section-maximized-overlay"
+                    data-leaving={maximized === null || undefined}
+                    role="dialog"
+                    aria-modal="true"
+                    aria-labelledby={MAXIMIZED_TITLE_ID}
+                    data-shortcut-scope="editor"
+                    onKeyDown={(e) => wrapTab(e.currentTarget, e)}
+                    className="fixed inset-0 origin-top-left overflow-y-auto bg-[var(--color-panel)] px-8 pt-2 pb-8 has-[[data-section-header]]:pt-14 compact:has-[[data-section-header]]:pt-8"
+                    style={{ zIndex: LAYER.maximizedSection }}
+                  >
+                    <SectionStripContext value="off">{lifted}</SectionStripContext>
                   </div>,
-                ]
-              })
-            if (!lifted) return column
-            return [
-              ...column,
-              createPortal(
-                <div
-                  ref={maximizeMotion.overlayRef}
-                  data-testid="section-maximized-overlay"
-                  data-leaving={maximized === null || undefined}
-                  role="dialog"
-                  aria-modal="true"
-                  aria-labelledby={MAXIMIZED_TITLE_ID}
-                  data-shortcut-scope="editor"
-                  onKeyDown={(e) => wrapTab(e.currentTarget, e)}
-                  className="fixed inset-0 origin-top-left overflow-y-auto bg-[var(--color-panel)] px-8 pb-8 pt-2"
-                  style={{ zIndex: LAYER.maximizedSection }}
-                >
-                  {lifted}
-                </div>,
-                document.body,
-                maximized ?? maximizeMotion.leaving,
-              ),
-            ]
-          })()}
+                  document.body,
+                  maximized ?? maximizeMotion.leaving,
+                ),
+              ]
+            })()}
+          </SectionStripContext>
         </div>
         <div
           aria-hidden="true"
           data-testid="editor-scroll-fade"
           hidden={!moreBelow}
-          className="pointer-events-none relative z-10 -mt-10 h-10 shrink-0 bg-gradient-to-b from-transparent to-[var(--color-panel)]"
+          className="pointer-events-none relative z-[26] -mt-10 h-10 shrink-0 bg-gradient-to-b from-transparent to-[var(--color-panel)]"
         />
 
         <ConvertFooter

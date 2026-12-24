@@ -25,15 +25,19 @@ describe('Compact reaches the editor, where a library track is three screens of 
     ).toEqual([])
   })
 
-  it('gives every editor section the same shorter gap, so no section keeps the Normal rhythm among compact ones', () => {
-    const loose = sources.filter((file) => {
-      if (!file.startsWith('components/') || /MusicReview|DamageDetail|settings\//.test(file))
-        return false
-      return /mt-6 border-t border-\[var\(--color-line\)\] pt-[56](?! compact:mt-3 compact:pt-3)/.test(
-        readFileSync(join(root, file), 'utf8'),
-      )
-    })
-    expect(loose).toEqual([])
+  it('gives every editor section the same shorter strip and foot, so no section keeps the Normal rhythm among compact ones', () => {
+    const strip = readFileSync(join(root, 'components/SectionStrip.tsx'), 'utf8')
+    expect(strip).toMatch(/\bpy-2 compact:py-1\b/)
+    expect(strip).toMatch(/\bpb-6 compact:pb-3\b/)
+    const own = sources.filter(
+      (file) =>
+        file.startsWith('components/') &&
+        !/MusicReview|DamageDetail|settings\//.test(file) &&
+        /mt-6 border-t border-\[var\(--color-line\)\] pt-[56]/.test(
+          readFileSync(join(root, file), 'utf8'),
+        ),
+    )
+    expect(own).toEqual([])
   })
 })
 

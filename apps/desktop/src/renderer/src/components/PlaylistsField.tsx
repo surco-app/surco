@@ -91,7 +91,7 @@ function TreePopover({
       role="dialog"
       aria-label={tr('editor.playlists.options', { app })}
       style={{ maxHeight: place?.maxHeight }}
-      className={`${FLOAT_SURFACE} animate-pop-flat absolute right-0 left-0 z-20 flex flex-col overflow-hidden ${
+      className={`${FLOAT_SURFACE} animate-pop-flat absolute right-0 left-0 z-30 flex flex-col overflow-hidden ${
         place?.side === 'up' ? 'bottom-full mb-1 origin-bottom' : 'top-full mt-1 origin-top'
       }`}
     >

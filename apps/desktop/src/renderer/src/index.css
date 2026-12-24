@@ -37,6 +37,8 @@
   --color-ink: #16161e;
   --color-panel: #1a1b26;
   --color-panel-2: #292e42;
+  /* The title strip of an editor section: over the panel by its tone alone, with no line. */
+  --color-strip: #222535;
   /* The fill under the pointer. Dark lifts toward the light with panel-2; the light palette
      overrides it with a tint of fg, because there panel-2 is the brightest tone and hovering
      with it turned rows into white cards brighter than the selected one. */
@@ -133,6 +135,7 @@
   --color-ink: #ececec;
   --color-panel: #ffffff;
   --color-panel-2: #f5f5f7;
+  --color-strip: #f1f1f2;
   --color-hover: rgba(29, 29, 31, 0.05);
   --color-field: #ffffff;
   --color-line: rgba(29, 29, 31, 0.1);
