@@ -138,9 +138,6 @@ export const SourceTree = memo(function SourceTree({
   // They are renamed, duplicated and deleted as one list across programs, never here alone.
   smart?: {
     idsHere: ReadonlySet<string>
-    // The playlists here that a transfer to that program leaves behind: the lists' own, and
-    // the one a list left here unsynced when the list is alive there.
-    staysFor(to: DjProgram): ReadonlySet<string>
     canCreate: boolean
     onCreate(parentId: string): void
     onEdit(playlistId: string): void
@@ -327,8 +324,6 @@ export const SourceTree = memo(function SourceTree({
     copyable: boolean
     copyOnly: boolean
     takeable: boolean
-    // The programs the node can be taken to: all of them, but for what a smart list keeps back.
-    takeTo: readonly DjProgram[]
     surco: boolean
   } | null>(null)
   const [takeOpen, setTakeOpen] = useState(false)
@@ -739,24 +734,18 @@ export const SourceTree = memo(function SourceTree({
                   copyable: false,
                   copyOnly: false,
                   takeable: false,
-                  takeTo: [],
                   surco: true,
                 })
                 return
               }
               const hideOnly = review && onHideToReview !== undefined
               const copyOnly = !menuEdit && !pasteOnly && !hideOnly
-              const takeTo = !takeable
-                ? []
-                : takeTargets.filter((to) => {
-                    const stays = smart?.staysFor(to)
-                    return isFolder
-                      ? flattenPlaylists(
-                          travellingTree(source, node.children ?? [], false, stays),
-                        ).some((h) => !isSeparatorPlaylist(h.node))
-                      : !stays?.has(node.id)
-                  })
-              const takes = takeTo.length > 0
+              const takes =
+                takeable &&
+                (!isFolder ||
+                  flattenPlaylists(
+                    travellingTree(source, node.children ?? [], false, smart?.idsHere),
+                  ).some((h) => !isSeparatorPlaylist(h.node)))
               if (copyOnly && !copyable && !takes) return
               e.preventDefault()
               menuOpener.current = e.currentTarget
@@ -770,7 +759,6 @@ export const SourceTree = memo(function SourceTree({
                 copyable,
                 copyOnly,
                 takeable: takes,
-                takeTo,
                 surco: false,
               })
             }}
@@ -1369,7 +1357,7 @@ export const SourceTree = memo(function SourceTree({
                           data-testid="source-tree-take-to-programs"
                           className={`${MENU_SURFACE} min-w-[160px]`}
                         >
-                          {menu.takeTo.map((program) => (
+                          {takeTargets.map((program) => (
                             <button
                               key={program}
                               type="button"

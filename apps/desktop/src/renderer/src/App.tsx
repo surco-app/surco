@@ -6585,7 +6585,7 @@ export default function App(): React.JSX.Element {
         (n) => n.id !== RECENTLY_ADDED_ID && n.id !== TO_REVIEW_ID && n.id !== MATCHING_ID,
       ),
       true,
-      smartTree.smart?.staysFor(to),
+      smartTree.smart?.idsHere,
     )
     const travelling = (of: SourceNode[]): SourceNode | undefined =>
       of.find((n) => n.id === node.id) ??

@@ -9,7 +9,6 @@ import {
   type SmartListCounts,
   type SmartListRules,
   smartPlaylistIds,
-  smartPlaylistIdsLeaving,
 } from '../../../shared/smartList'
 import type { Settings } from '../../../shared/types'
 import type { SmartListModalProps } from '../components/SmartListModal'
@@ -172,13 +171,6 @@ export function useSmartTree(
     }
     return {
       idsHere: new Set(byPlaylist.keys()),
-      staysFor: (to) =>
-        smartPlaylistIdsLeaving(
-          lists ?? [],
-          program,
-          to,
-          DJ_PROGRAMS.filter((p) => settings?.[DJ_REACH_SETTINGS[p].sync] === true),
-        ),
       canCreate: synced,
       onCreate: (parentId) => open({ place: { program, parentId } }),
       onEdit: (playlistId) => {
@@ -205,7 +197,7 @@ export function useSmartTree(
           : false
       },
     }
-  }, [program, byPlaylist, synced, dropCounts, nameRefused, lists, settings])
+  }, [program, byPlaylist, synced, dropCounts, nameRefused])
 
   const modal: SmartListModalProps | null = editing
     ? {
