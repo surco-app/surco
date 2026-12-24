@@ -18,14 +18,14 @@ export function LoudnessSkeleton(): React.JSX.Element {
             <div className={LOUDNESS_FRAME.label}>
               <span className={`h-2.5 w-14 ${BAR}`} />
             </div>
-            <div className="flex h-7 items-center">
+            <div className={`${LOUDNESS_FRAME.figure} items-center`}>
               <span className={`h-5 w-24 ${BAR}`} />
             </div>
+            {id === 'peak' && (
+              <div data-testid="loudness-peak-note-line" className={LOUDNESS_FRAME.note} />
+            )}
           </div>
         ))}
-      </div>
-      <div className={LOUDNESS_FRAME.main}>
-        <div data-testid="loudness-peak-note-line" className={LOUDNESS_FRAME.note} />
       </div>
       <div data-testid="loudness-rest" className={LOUDNESS_FRAME.rest}>
         {['range', 'crest', 'balance', 'dc', 'noise'].map((id) => (
@@ -33,7 +33,7 @@ export function LoudnessSkeleton(): React.JSX.Element {
             <div className={LOUDNESS_FRAME.label}>
               <span className={`h-2.5 w-12 ${BAR}`} />
             </div>
-            <div className="flex h-4 items-center">
+            <div className={`${LOUDNESS_FRAME.value} items-center`}>
               <span className={`h-3 w-14 ${BAR}`} />
             </div>
           </div>

@@ -1020,7 +1020,7 @@
     "loudnessLufsLabel": "ラウドネス",
     "loudnessIntegratedLabel": "統合",
     "loudnessPeakLabel": "ピーク",
-    "loudnessPeakOver": "0 を超えると歪むことがあります",
+    "loudnessPeakOver": "0 を超えています。歪む可能性あり",
     "loudnessRangeLabel": "レンジ",
     "loudnessLufsHint": "統合ラウドネス（LUFS）。トラック全体の音量感",
     "loudnessPeakHint": "トゥルーピーク（dBTP）。信号の最大瞬間音量",

@@ -58,9 +58,9 @@ const qualityCaption: Record<Verdict, string> = {
 
 type FactTone = 'good' | 'warn' | 'danger' | 'neutral'
 
-// The facts line shares the loudness rows' marks, so the whole section speaks one visual
-// language: a reassurance or a plain fact is the quiet dot, a suspicion the amber triangle,
-// a proven problem the red square.
+// The facts line shares the loudness figures' marks for what needs a look, so the whole
+// section speaks one visual language: a suspicion is the amber triangle, a proven problem the
+// red square. The quiet dot is its own, for a reassurance or a plain fact.
 const FACT_MARK = {
   good: GRADE_MARK.good,
   neutral: GRADE_MARK.good,

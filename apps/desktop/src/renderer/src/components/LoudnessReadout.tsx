@@ -41,20 +41,21 @@ export const GRADE_NAME: Record<Grade, string> = {
   bad: 'editor.loudnessGradeBad',
 }
 
-// The frame the figures and their skeleton share, every line of it with a fixed height, so
-// neither the measurement landing, a silent track, nor a normalization option moves what is
-// under it. The small figures take three columns from 27rem: a narrower third would not hold
-// the longest text («Dret sense senyal») or a noise floor with its estimate. Below that they
-// take two, and the peak's words the whole width.
+// The frame the figures and their skeleton share. At any one width every line has a fixed
+// height, so neither the measurement landing, a silent track, nor a normalization option
+// moves what is under it. The editor's content goes from about 206 px to over 548, and each
+// step is where the widest text of the 8 languages starts to fit: the subhead with its
+// caption on one line at 15rem, two big figures with their estimates at 20rem (the peak's
+// words take two lines until 24.5rem), and two and three small figures at 18rem and 27rem.
 export const LOUDNESS_FRAME = {
   root: 'mt-3 @container',
-  head: 'mb-1.5 flex h-5 items-center gap-1',
-  main: 'grid grid-cols-2 gap-x-6',
+  head: 'mb-1.5 flex h-9 flex-wrap content-start items-center gap-x-1 @[15rem]:h-5',
+  main: 'grid grid-cols-1 gap-x-6 gap-y-1 @[20rem]:grid-cols-2',
   label: 'flex h-4 items-center gap-1.5',
-  figure: 'flex h-7 items-baseline gap-2',
-  note: 'col-span-2 h-4 @[27rem]:col-span-1 @[27rem]:col-start-2',
-  rest: 'mt-2 grid grid-cols-2 grid-rows-[repeat(3,2rem)] gap-x-4 gap-y-2 compact:gap-y-1 @[27rem]:grid-cols-3 @[27rem]:grid-rows-[repeat(2,2rem)]',
-  value: 'flex h-4 items-baseline gap-1.5',
+  figure: 'flex h-7 gap-2',
+  note: 'h-4 @[20rem]:h-8 @[24.5rem]:h-4',
+  rest: 'mt-2 grid grid-cols-1 grid-rows-[repeat(5,2rem)] gap-x-4 gap-y-2 compact:gap-y-1 @[18rem]:grid-cols-2 @[18rem]:grid-rows-[repeat(3,2rem)] @[27rem]:grid-cols-3 @[27rem]:grid-rows-[repeat(2,2rem)]',
+  value: 'flex h-4 gap-1.5',
 }
 
 interface Props {
@@ -133,7 +134,6 @@ export function LoudnessReadout({
   // back as null, its peak would be graded as if it were 0.
   const lufs = loud && (loud.integratedLufs ?? -Infinity)
   const peak = loud && (loud.truePeakDb ?? -Infinity)
-  const peakGrade = peak === null ? null : gradeTruePeak(peak)
   const db = (value: number | null): string =>
     value === null ? '–' : formatDb(value, i18n.language)
   const main = [
@@ -151,7 +151,7 @@ export function LoudnessReadout({
       'peak',
       tr('editor.loudnessPeakLabel'),
       [db(peak), 'dBTP'],
-      peakGrade,
+      peak === null ? null : gradeTruePeak(peak),
       tr('editor.loudnessPeakHint'),
       predicted ? formatDb(predicted.truePeakDb, i18n.language) : null,
     ),
@@ -246,7 +246,9 @@ export function LoudnessReadout({
           />
         )}
       </div>
-      <div className={`${big ? LOUDNESS_FRAME.figure : LOUDNESS_FRAME.value} tabular-nums`}>
+      <div
+        className={`${big ? LOUDNESS_FRAME.figure : LOUDNESS_FRAME.value} items-baseline tabular-nums`}
+      >
         <span className={`font-medium text-fg ${big ? 'text-xl' : 'text-xs'}`}>
           {f.value}
           {f.unit && (
@@ -269,6 +271,18 @@ export function LoudnessReadout({
           </span>
         )}
       </div>
+      {f.id === 'peak' && (
+        <div data-testid="loudness-peak-note-line" className={LOUDNESS_FRAME.note}>
+          {f.grade === 'bad' && (
+            <p
+              data-testid="loudness-peak-note"
+              className="whitespace-normal text-label leading-4 text-danger"
+            >
+              {tr('editor.loudnessPeakOver')}
+            </p>
+          )}
+        </div>
+      )}
       <Tooltip label={f.hint} />
     </div>
   )
@@ -286,10 +300,12 @@ export function LoudnessReadout({
           <Info className="h-3.5 w-3.5" aria-hidden="true" />
           <Tooltip label={tr('editor.loudnessHelpTitle')} align="start" />
         </button>
-        {/* The two columns named where the eye starts, replacing the footnote legend
-            that explained the old italics from the very bottom of the section. */}
+        {/* What the arrow beside each figure means, said where the eye starts. */}
         {predicted && (
-          <span data-testid="loudness-after-header" className="ml-auto text-label text-fg-muted">
+          <span
+            data-testid="loudness-after-header"
+            className="ml-auto whitespace-nowrap text-label leading-4 text-fg-muted"
+          >
             {tr('editor.loudnessAfterHeader')}
           </span>
         )}
@@ -297,23 +313,14 @@ export function LoudnessReadout({
       <div data-testid="loudness-main" className={LOUDNESS_FRAME.main}>
         {main.map((f) => draw(f, true))}
       </div>
-      <div className={LOUDNESS_FRAME.main}>
-        <div data-testid="loudness-peak-note-line" className={LOUDNESS_FRAME.note}>
-          {peakGrade === 'bad' && (
-            <p
-              data-testid="loudness-peak-note"
-              className="whitespace-nowrap text-label text-danger"
-            >
-              {tr('editor.loudnessPeakOver')}
-            </p>
-          )}
-        </div>
-      </div>
       <div data-testid="loudness-rest" className={LOUDNESS_FRAME.rest}>
         {loud ? (
           rest.map((f) => draw(f, false))
         ) : (
-          <p data-testid="loudness-failed" className="col-span-full text-xs text-fg-dim">
+          <p
+            data-testid="loudness-failed"
+            className="col-span-full row-span-full text-xs text-fg-dim"
+          >
             {tr('editor.loudnessFailed')}
           </p>
         )}

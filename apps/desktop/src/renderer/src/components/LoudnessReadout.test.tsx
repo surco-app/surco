@@ -326,28 +326,79 @@ describe('LoudnessReadout peak over 0', () => {
 
 // jsdom has no layout, so the heights are held by the classes both draw with.
 describe('LoudnessSkeleton', () => {
+  const heights = (block: string): string[][] =>
+    [...screen.getByTestId(block).children].map((cell) =>
+      [...cell.children].flatMap(
+        (line) => (line.getAttribute('class') ?? '').match(/\S*\bh-\S+/g) ?? [],
+      ),
+    )
+
   it('stands in the very frame the figures arrive in, so nothing moves when they land', () => {
     const frame = (ids: string[]): string[] =>
       ids.map((id) => screen.getByTestId(id).getAttribute('class') ?? '')
     const blocks = ['loudness-head', 'loudness-main', 'loudness-peak-note-line', 'loudness-rest']
     render(<Readout loudness={loud} normalize={club} onShowHelp={vi.fn()} />)
     const readout = frame(['loudness-readout', ...blocks])
-    const cells = (id: string): number => screen.getByTestId(id).childElementCount
-    const counts = [cells('loudness-main'), cells('loudness-rest')]
+    const lines = [heights('loudness-main'), heights('loudness-rest')]
     cleanup()
     render(<LoudnessSkeleton />)
     expect(frame(['loudness-skeleton', ...blocks])).toEqual(readout)
-    expect([cells('loudness-main'), cells('loudness-rest')]).toEqual(counts)
+    expect([heights('loudness-main'), heights('loudness-rest')]).toEqual(lines)
+  })
+})
+
+// The editor is as narrow as 206 px with the rail, a source and the results open, and figures
+// that do not wrap run over each other there. jsdom cannot lay them out, so each width is
+// checked against the widest text of the 8 languages, measured in the system font.
+describe('LoudnessReadout at every editor width', () => {
+  const WIDEST = { big: 147, small: 130, note: 179, head: 230 }
+
+  // The value a class list gives a utility at a container width: the last rule that applies.
+  function at(testid: string, width: number, utility: RegExp): number {
+    let found: [number, number] = [-1, 0]
+    for (const c of (screen.getByTestId(testid).getAttribute('class') ?? '').split(/\s+/)) {
+      const [, rem, bare] = c.match(/^(?:@\[([\d.]+)rem\]:)?(.+)$/) ?? []
+      const value = bare?.match(utility)?.[1]
+      const from = rem ? Number(rem) * 16 : 0
+      if (value && from <= width && from > found[0]) found = [from, Number(value)]
+    }
+    return found[1]
+  }
+  const columns = (testid: string, width: number): number =>
+    at(testid, width, /^grid-cols-(\d+)$/) || 1
+
+  it.each([206, 318, 320, 391, 392, 395, 404, 431, 432, 447, 548])(
+    'holds every text whole at %i px',
+    (width) => {
+      render(
+        <Readout loudness={{ ...loud, truePeakDb: 1 }} normalize={club} onShowHelp={vi.fn()} />,
+      )
+      const big = columns('loudness-main', width)
+      const bigRoom = (width - 24 * (big - 1)) / big
+      expect(bigRoom).toBeGreaterThanOrEqual(WIDEST.big)
+      const noteLines = at('loudness-peak-note-line', width, /^h-(\d+)$/) / 4
+      expect(Math.ceil(WIDEST.note / bigRoom)).toBeLessThanOrEqual(noteLines)
+      const small = columns('loudness-rest', width)
+      expect((width - 16 * (small - 1)) / small).toBeGreaterThanOrEqual(WIDEST.small)
+      expect(
+        small * at('loudness-rest', width, /^grid-rows-\[repeat\((\d+),/),
+      ).toBeGreaterThanOrEqual(5)
+      const headLines = at('loudness-head', width, /^h-(\d+)$/) === 9 ? 2 : 1
+      expect(Math.ceil(WIDEST.head / width)).toBeLessThanOrEqual(headLines)
+    },
+  )
+
+  it('sets the two big figures side by side as soon as both fit', () => {
+    render(<Readout loudness={loud} normalize={club} onShowHelp={vi.fn()} />)
+    expect(columns('loudness-main', 206)).toBe(1)
+    expect(columns('loudness-main', 320)).toBe(2)
   })
 
-  it('reserves the small figures by height, so a mono track with fewer keeps the section still', () => {
-    render(
-      <Readout
-        loudness={{ ...loud, channelBalanceDb: null, crestDb: null, noiseFloorDb: null }}
-        normalize={off}
-        onShowHelp={vi.fn()}
-      />,
+  // Beside the volume, the words would accuse the wrong figure.
+  it('keeps the words of a peak over 0 inside the peak, at any width', () => {
+    render(<Readout loudness={{ ...loud, truePeakDb: 1 }} normalize={off} onShowHelp={vi.fn()} />)
+    expect(screen.getByTestId('loudness-pill-peak')).toContainElement(
+      screen.getByTestId('loudness-peak-note'),
     )
-    expect(screen.getByTestId('loudness-rest').className).toContain('grid-rows-[repeat(')
   })
 })
