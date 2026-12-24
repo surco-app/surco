@@ -380,6 +380,16 @@ export function QualitySection({
     : verdict
       ? tr(transcoded ? 'editor.qualityTranscode' : qualityBadge[verdict].label)
       : null
+  const badge = spectrum?.damaged
+    ? { tone: 'danger' as const, testid: 'quality-damaged', label: tr('editor.qualityDamaged') }
+    : verdictLabel
+      ? {
+          tone: transcoded ? 'danger' : verdict ? qualityBadge[verdict].tone : ('neutral' as const),
+          testid: 'quality-badge',
+          label: verdictLabel,
+        }
+      : null
+  const bitsPill = spectrum?.bitsUsage === 'padded16' ? tr('editor.qualityBitsPill') : null
   // Composes the shareable PNG (the verdict's proof for a "is this file fake?" thread)
   // and hands it to the save dialog. Guarded against double-clicks while composing.
   const [savingReport, setSavingReport] = useState(false)
@@ -497,45 +507,42 @@ export function QualitySection({
         title={tr('editor.qualityTitle')}
         open={open}
         onToggle={onToggle}
-        right={
-          <div className="flex items-center gap-1.5">
-            {/* A rare action as a quiet header icon: on its own bordered row it cost
-                a full row of height under an already-tall spectrogram. */}
-            {/* There from the moment the section opens and off until a verdict exists:
-                popping in when the analysis landed shifted the header under the pointer. */}
-            {open && showSpectrum && (
-              <button
-                type="button"
-                data-testid="quality-save-report"
-                aria-label={tr('editor.saveQualityReport')}
-                onClick={() => void saveReport()}
-                disabled={savingReport || !spectrum || !verdictLabel}
-                className="press group relative flex h-6 w-6 items-center justify-center rounded text-fg-dim hover:bg-[var(--color-hover)] hover:text-fg disabled:opacity-40"
-              >
-                <ImageDown className="h-3.5 w-3.5" aria-hidden="true" />
-                <Tooltip label={tr('editor.saveQualityReport')} align="end" />
-              </button>
-            )}
-            {spectrum?.damaged ? (
-              <SectionPill tone="danger" testid="quality-damaged">
-                {tr('editor.qualityDamaged')}
-              </SectionPill>
-            ) : (
-              verdictLabel && (
-                <SectionPill
-                  tone={transcoded ? 'danger' : verdict ? qualityBadge[verdict].tone : 'neutral'}
-                  testid="quality-badge"
-                >
-                  {verdictLabel}
+        state={
+          badge || bitsPill ? (
+            <>
+              {badge && (
+                <SectionPill tone={badge.tone} testid={badge.testid}>
+                  {badge.label}
                 </SectionPill>
-              )
-            )}
-            {spectrum?.bitsUsage === 'padded16' && (
-              <SectionPill tone="neutral" testid="quality-bits-pill">
-                {tr('editor.qualityBitsPill')}
-              </SectionPill>
-            )}
-          </div>
+              )}
+              {bitsPill && (
+                <SectionPill tone="neutral" testid="quality-bits-pill">
+                  {bitsPill}
+                </SectionPill>
+              )}
+            </>
+          ) : null
+        }
+        stateLabel={[badge?.label, bitsPill].filter(Boolean).join(' · ')}
+        // A rare action as a quiet header icon: on its own bordered row it cost a full row of
+        // height under an already-tall spectrogram. There from the moment the section opens and
+        // off until a verdict exists: popping in when the analysis landed shifted the header
+        // under the pointer.
+        right={
+          open &&
+          showSpectrum && (
+            <button
+              type="button"
+              data-testid="quality-save-report"
+              aria-label={tr('editor.saveQualityReport')}
+              onClick={() => void saveReport()}
+              disabled={savingReport || !spectrum || !verdictLabel}
+              className="press group relative flex h-6 w-6 shrink-0 items-center justify-center rounded text-fg-dim hover:bg-[var(--color-hover)] hover:text-fg disabled:opacity-40"
+            >
+              <ImageDown className="h-3.5 w-3.5" aria-hidden="true" />
+              <Tooltip label={tr('editor.saveQualityReport')} align="end" />
+            </button>
+          )
         }
       />
       <SectionBody open={open}>

@@ -47,6 +47,13 @@ const ICON = {
   danger: 'text-[var(--color-danger)]',
 } as const
 
+// Starts at the few letters worth reading and grows to its words, never past them.
+export const STATE_TEXT = 'min-w-0 max-w-max grow basis-10 truncate'
+
+// Beside a title that needs the room the pill gives way: its words are cut short, and with less
+// than a few letters left they wrap to a second line that is never seen, so only the dot stays.
+// They are still there for a screen reader, and the header has them in a tooltip. A pill with
+// no dot goes altogether.
 export function SectionPill({
   tone,
   testid,
@@ -68,18 +75,19 @@ export function SectionPill({
     <span
       data-testid={testid}
       data-tone={tone}
-      className={`group relative inline-flex items-center gap-1.5 whitespace-nowrap text-xs font-medium ${TEXT[tone]} ${
-        numeric ? 'tabular-nums' : ''
-      }`}
+      className={`group relative inline-flex h-[1lh] flex-wrap content-start justify-end gap-x-1.5 overflow-hidden whitespace-nowrap text-xs font-medium ${TEXT[tone]} ${
+        tone === 'neutral' ? 'min-w-0 shrink-[9999]' : 'min-w-3 pl-1.5'
+      } ${numeric ? 'tabular-nums' : ''}`}
     >
-      {icon ? (
-        <span className={`flex ${ICON[tone]}`}>{icon}</span>
-      ) : (
-        tone !== 'neutral' && (
-          <span aria-hidden="true" className={`h-1.5 w-1.5 shrink-0 rounded-full ${DOTS[tone]}`} />
-        )
-      )}
-      {children}
+      <span className={`flex h-[1lh] shrink-0 items-center ${ICON[tone]}`}>
+        {icon ??
+          (tone !== 'neutral' && (
+            <span aria-hidden="true" className={`h-1.5 w-1.5 rounded-full ${DOTS[tone]}`} />
+          ))}
+      </span>
+      <span data-state-text className={STATE_TEXT}>
+        {children}
+      </span>
     </span>
   )
 }

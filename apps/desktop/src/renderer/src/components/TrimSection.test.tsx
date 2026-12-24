@@ -1649,7 +1649,7 @@ describe('trim help', () => {
     expect(help).toHaveTextContent(i18n.t('trim.hint'))
     expect(help).toHaveTextContent(i18n.t('trim.cueWarning'))
     expect(screen.getByRole('button', { name: 'Silence trim' })).toHaveAccessibleDescription(
-      i18n.t('trim.hint'),
+      `${screen.getByTestId('trim-row-sentence').textContent} ${i18n.t('trim.hint')}`,
     )
   })
 })

@@ -2,11 +2,12 @@
 import '@testing-library/jest-dom/vitest'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import type React from 'react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { clearMaximizedSection } from '../hooks/useEditorSections'
 import '../i18n'
 import { SectionGroupHeading } from './SectionGroupHeading'
 import { MAXIMIZED_TITLE_ID, SectionHeader } from './SectionHeader'
+import { SectionPill } from './SectionPill'
 import { SectionSubhead } from './SectionSubhead'
 
 afterEach(() => {
@@ -331,6 +332,84 @@ describe('SectionHeader title that does not fit', () => {
       vi.useRealTimers()
     },
   )
+})
+
+// In a narrow editor the verdict beside "Audioqualität" took the room and left "A...". The
+// verdict gives way first, down to its dot, and its words stay within reach of a pointer, of
+// the keyboard and of a screen reader, which is never told by a colour alone.
+describe('SectionHeader state that does not fit', () => {
+  function cut(testid: string): void {
+    vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      return this.hasAttribute('data-state-text') && this.closest(`[data-testid="${testid}"]`)
+        ? 200
+        : 100
+    })
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(() => 100)
+  }
+  const header = (over: Partial<React.ComponentProps<typeof SectionHeader>> = {}): void => {
+    render(
+      <SectionHeader
+        title="QUALITY"
+        open
+        onToggle={() => {}}
+        state={
+          <SectionPill tone="good" testid="pill">
+            Good quality
+          </SectionPill>
+        }
+        stateLabel="Good quality"
+        {...over}
+      />,
+    )
+  }
+  const button = (): HTMLElement => screen.getByRole('button', { name: 'QUALITY' })
+
+  it('describes the section with its state, cut or not', () => {
+    header()
+    expect(button()).toHaveAccessibleDescription('Good quality')
+  })
+
+  it('says the whole state in the tooltip of the title and of the state once it is cut', () => {
+    vi.useFakeTimers()
+    onTestFinished(() => {
+      vi.useRealTimers()
+    })
+    cut('pill')
+    header()
+    act(() => button().focus())
+    expect(screen.getByRole('tooltip')).toHaveTextContent('Good quality')
+    act(() => button().blur())
+    expect(screen.queryByRole('tooltip')).toBeNull()
+    for (const type of ['pointerenter', 'pointermove'])
+      screen
+        .getByTestId('section-state')
+        .dispatchEvent(new MouseEvent(type, { clientX: 10, clientY: 10 }))
+    act(() => vi.advanceTimersByTime(400))
+    expect(screen.getByRole('tooltip')).toHaveTextContent('Good quality')
+  })
+
+  it('adds no tooltip to a state read whole', () => {
+    cut('nothing')
+    header()
+    act(() => button().focus())
+    expect(screen.queryByRole('tooltip')).toBeNull()
+  })
+
+  it('keeps the summary of a folded section within reach too once it is cut', () => {
+    cut('digest')
+    header({
+      open: false,
+      state: undefined,
+      stateLabel: undefined,
+      summary: 'Removes 3.6 s',
+      summaryTestId: 'digest',
+    })
+    expect(button()).toHaveAccessibleDescription('Removes 3.6 s')
+    act(() => button().focus())
+    expect(screen.getByRole('tooltip')).toHaveTextContent('Removes 3.6 s')
+  })
 })
 
 describe('SectionHeader description', () => {
