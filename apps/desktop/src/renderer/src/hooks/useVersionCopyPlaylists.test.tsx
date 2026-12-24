@@ -5,13 +5,19 @@ import type React from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import { emptyMetadata } from '../../../shared/metadata'
 import type { SmartList } from '../../../shared/smartList'
+import { SettingsProvider } from '../lib/settingsContext'
 import { djReads, installApi, type ProgramReads, stubApi } from '../test/api'
 import type { TrackItem } from '../types'
 import { useVersionCopyPlaylists } from './useVersionCopyPlaylists'
 
-const wrapper = ({ children }: { children: React.ReactNode }) => (
-  <QueryClientProvider client={new QueryClient()}>{children}</QueryClientProvider>
-)
+const withSync =
+  (syncRekordbox: boolean) =>
+  ({ children }: { children: React.ReactNode }) => (
+    <QueryClientProvider client={new QueryClient()}>
+      <SettingsProvider settings={{ syncRekordbox }}>{children}</SettingsProvider>
+    </QueryClientProvider>
+  )
+const wrapper = withSync(true)
 
 function track(over: Partial<TrackItem> = {}): TrackItem {
   return {
@@ -134,6 +140,46 @@ describe('useVersionCopyPlaylists', () => {
     await waitFor(() => expect(onChange).toHaveBeenCalled())
     expect(onChange).toHaveBeenCalledWith({
       playlists: { rekordbox: { targets: [{ id: '3001', name: 'Bases' }], base: [] } },
+      copyPlaylistsFilled: ['rekordbox'],
+    })
+  })
+
+  // With the sync off Surco no longer fills that playlist: it is the DJ's, staged like the rest.
+  it('stages the playlist a Surco smart list left in a program that is not synced', async () => {
+    programs(
+      vi.fn<ProgramReads['membership']>(async () => ({ '/r/strobe.mp3': ['3000', '3001'] })),
+      undefined,
+      [
+        {
+          id: 's',
+          name: 'Makina',
+          match: 'all',
+          rules: [{ field: 'genre', op: 'has', value: 'Makina' }],
+          links: { rekordbox: { playlistId: '3000' } },
+        },
+      ],
+    )
+    const onChange = vi.fn()
+    renderHook(
+      () =>
+        useVersionCopyPlaylists({
+          item: track(),
+          copies: { rekordbox: '/r/strobe.mp3' },
+          onChange,
+        }),
+      { wrapper: withSync(false) },
+    )
+    await waitFor(() => expect(onChange).toHaveBeenCalled())
+    expect(onChange).toHaveBeenCalledWith({
+      playlists: {
+        rekordbox: {
+          targets: [
+            { id: '3000', name: 'Makina' },
+            { id: '3001', name: 'Bases' },
+          ],
+          base: [],
+        },
+      },
       copyPlaylistsFilled: ['rekordbox'],
     })
   })
