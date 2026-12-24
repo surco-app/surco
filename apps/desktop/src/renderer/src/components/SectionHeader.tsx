@@ -242,7 +242,7 @@ export function SectionHeader({
       <div className={waitsForState ? '@container' : undefined}>
         {/* With a state, everything is on one row for the state to shrink against. It stands
         before the actions, so its coming moves none of them. The narrowest editor closes the
-        gaps, or the longest titles were cut beside a lone dot. */}
+        gaps, or the longest titles were cut beside a lone mark. */}
         <div
           className={
             waitsForState
@@ -374,7 +374,7 @@ export function SectionHeader({
               ref={stateRef}
               id={stateId}
               data-testid="section-state"
-              className="relative -ml-1.5 flex h-6 min-w-0 shrink-[99999] items-center has-[[data-tone]:not([data-tone=neutral])]:min-w-3"
+              className="relative -ml-1.5 flex h-6 min-w-0 shrink-[99999] items-center has-[[data-tone]:not([data-tone=neutral])]:min-w-3.5"
             >
               {state}
               <Tooltip label={stateLabel ?? ''} showIf={() => cutIn(stateRef.current)} />

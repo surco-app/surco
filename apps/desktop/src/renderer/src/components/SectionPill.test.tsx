@@ -28,4 +28,18 @@ describe('SectionPill', () => {
     )
     expect(screen.getByText('Review')).toBeVisible()
   })
+
+  // In the narrowest editor the mark is all that is left of the pill, and three round dots told
+  // good, doubtful and bad apart by their colour alone.
+  it('marks each verdict with a shape of its own', () => {
+    const shapes = (['good', 'warn', 'danger'] as const).map((tone) => {
+      render(
+        <SectionPill tone={tone} testid={tone}>
+          Verdict
+        </SectionPill>,
+      )
+      return screen.getByTestId(`${tone}-mark`).getAttribute('data-shape')
+    })
+    expect(shapes).toEqual(['circle', 'triangle', 'square'])
+  })
 })
