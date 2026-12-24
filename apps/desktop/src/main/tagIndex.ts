@@ -1,23 +1,32 @@
 import { readFile, rename, writeFile } from 'node:fs/promises'
+import { dirname } from 'node:path'
 import { SMART_EXCLUDED_FIELDS } from '../shared/smartList'
 import type { TrackMetadata } from '../shared/types'
 import { sourceStat } from './sourceStat'
 
 // Every track of every library is stamped at launch, four at a time: through the shared queue,
 // so a NAS never holds every libuv thread for the whole sweep.
-export async function fileStamp(path: string): Promise<string | null> {
+export async function fileStamp(path: string): Promise<string | 'gone' | null> {
   try {
     const { mtimeMs, size } = await sourceStat(path)
     return `${mtimeMs}:${size}`
-  } catch {
-    return null
+  } catch (error) {
+    const { code } = error as NodeJS.ErrnoException
+    if (code !== 'ENOENT' && code !== 'ENOTDIR') return null
+    // A drive that is not mounted fails the same way, its mount point gone or left behind
+    // empty: only a folder that answers tells the file itself was deleted.
+    return sourceStat(dirname(path)).then(
+      () => 'gone',
+      () => null,
+    )
   }
 }
 
 export type IndexedTags = TrackMetadata | 'unknown'
 
 export interface TagIndexDeps {
-  stamp(path: string): Promise<string | null>
+  // 'gone': the file is not there though its folder is. null: the disk could not tell.
+  stamp(path: string): Promise<string | 'gone' | null>
   read(path: string): Promise<TrackMetadata | null>
   write?(file: string, text: string): Promise<void>
 }
@@ -122,21 +131,23 @@ export function createTagIndex(
   }
 
   const refreshOne = async (path: string): Promise<void> => {
-    let stamp: string | null = null
+    let stamp: string | 'gone' | null = null
     let tags: TrackMetadata | null = null
     try {
       stamp = await deps.stamp(path)
       const known = entries.get(key(path))
-      if (known && known.stamp === stamp && (stamp === null || known.tags !== null)) return
+      const kept = stamp === 'gone' ? null : stamp
+      if (known && known.stamp === kept && (kept === null || known.tags !== null)) return
       // A failed read is not kept as the answer: the next refresh tries again, in case it was transient.
-      if (stamp !== null) tags = ruleFields(await deps.read(path))
+      if (kept !== null) tags = ruleFields(await deps.read(path))
     } catch {
       tags = null
     }
     // A drive unmounted or asleep fails every stat: what was read before stays, or its tracks
-    // would be unknown to every list until the next launch reads them all again.
+    // would be unknown to every list until the next launch reads them all again. A file known
+    // gone keeps nothing, or it would enter every new list its old tags match.
     if (stamp === null && entries.has(key(path))) return
-    entries.set(key(path), { stamp, tags })
+    entries.set(key(path), { stamp: stamp === 'gone' ? null : stamp, tags })
     dirty = true
   }
 

@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import type { TrackMetadata } from '../shared/types'
-import { createTagIndex, forgetConverted, type TagIndexDeps } from './tagIndex'
+import { createTagIndex, fileStamp, forgetConverted, type TagIndexDeps } from './tagIndex'
 
 async function fileIn(): Promise<string> {
   return join(await mkdtemp(join(tmpdir(), 'surco-tagindex-')), 'tag-index.json')
@@ -11,7 +11,7 @@ async function fileIn(): Promise<string> {
 
 const tags = (title: string) => ({ title }) as TrackMetadata
 
-function fakeDeps(stamps: Record<string, string | null>, unreadable: string[] = []) {
+function fakeDeps(stamps: Record<string, string | 'gone' | null>, unreadable: string[] = []) {
   const reads: string[] = []
   const deps: TagIndexDeps = {
     stamp: async (p) => stamps[p] ?? null,
@@ -99,6 +99,27 @@ describe('createTagIndex', () => {
     await restarted.refresh(['/nas/a'])
     expect(restarted.tagsOf('/nas/a')).toEqual(tags('/nas/a'))
     expect(reads).toEqual(['/nas/a'])
+  })
+
+  // Deleted from the disk and still in the program's collection, the track would keep its tags
+  // for good and enter every new list they match.
+  it('forgets the tags of a file that is gone from a folder that answers', async () => {
+    const stamps: Record<string, string | 'gone' | null> = { '/m/a': '1:1' }
+    const { deps } = fakeDeps(stamps)
+    const written: string[] = []
+    const index = createTagIndex(await fileIn(), {
+      ...deps,
+      write: async (_file, text) => void written.push(text),
+    })
+    await index.refresh(['/m/a'])
+    stamps['/m/a'] = 'gone'
+    await index.refresh(['/m/a'])
+    expect(index.tagsOf('/m/a')).toBe('unknown')
+    expect(index.complete(['/m/a'])).toBe(true)
+    await index.flush()
+    await index.refresh(['/m/a'])
+    expect(index.pending()).toBe(false)
+    expect(written).toHaveLength(1)
   })
 
   it('keeps the tags it knows of a file whose stamp throws', async () => {
@@ -359,5 +380,23 @@ describe('forgetConverted', () => {
       { outputPath: '/Music/a.aiff', skipped: true },
     )
     expect(await index.unseen(['/in/a.wav', '/Music/a.aiff'])).toEqual([])
+  })
+})
+
+// A stat fails the same way for a deleted file and for every file of a drive that is not
+// mounted, whose mount point is gone or left behind empty.
+describe('fileStamp', () => {
+  it('stamps a file with its date and size', async () => {
+    const file = await fileIn()
+    await writeFile(file, 'audio')
+    expect(await fileStamp(file)).toMatch(/^\d+(\.\d+)?:5$/)
+  })
+
+  it('tells a file gone from a folder that is there', async () => {
+    expect(await fileStamp(await fileIn())).toBe('gone')
+  })
+
+  it('cannot tell of a file whose folder is not there either', async () => {
+    expect(await fileStamp(join(await fileIn(), 'Techno', 'a.aiff'))).toBeNull()
   })
 })
