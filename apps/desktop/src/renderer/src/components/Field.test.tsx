@@ -218,6 +218,31 @@ describe('Field suggestion loading chip', () => {
     expect(screen.getByTestId('suggestions-genre').className).toBe(kept)
   })
 
+  it('lets the genres that land late take the kept line and no more', () => {
+    const { rerender } = render(
+      <Field
+        name="genre"
+        label="Genre"
+        value="House, Trance"
+        onChange={() => {}}
+        reserveSuggestions
+      />,
+    )
+    window.localStorage.setItem('surco.chips.open.genre', '1')
+    rerender(
+      <Field
+        name="genre"
+        label="Genre"
+        value="House, Trance"
+        onChange={() => {}}
+        reserveSuggestions
+        suggestions={['House', 'Trance']}
+      />,
+    )
+    window.localStorage.removeItem('surco.chips.open.genre')
+    expect(screen.getByTestId('field-suggestions')).toHaveAttribute('data-expanded', 'false')
+  })
+
   it('never shows the reserved slot together with the loading chip or the detected chips', () => {
     const { rerender } = render(
       <Field name="bpm" label="BPM" value="" onChange={() => {}} audioDerived suggesting />,

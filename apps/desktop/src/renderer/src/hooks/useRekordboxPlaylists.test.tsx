@@ -89,7 +89,7 @@ describe('useRekordboxPlaylists', () => {
       () => useRekordboxMembership(['/m/b.wav', '/m/a.wav', '/m/b.wav'], true),
       { wrapper },
     )
-    await waitFor(() => expect(result.current).toEqual({ '/m/a.wav': ['3000'] }))
+    await waitFor(() => expect(result.current.data).toEqual({ '/m/a.wav': ['3000'] }))
     expect(rekordboxMembership).toHaveBeenCalledTimes(1)
     expect(rekordboxMembership).toHaveBeenCalledWith(['/m/a.wav', '/m/b.wav'])
   })
@@ -99,7 +99,7 @@ describe('useRekordboxPlaylists', () => {
     installApi({ dj: djReads({ rekordbox: { membership: rekordboxMembership } }) })
     const { result } = renderHook(() => useRekordboxMembership(['/m/a.wav'], false), { wrapper })
     expect(rekordboxMembership).not.toHaveBeenCalled()
-    expect(result.current).toBeUndefined()
+    expect(result.current.data).toBeUndefined()
   })
 
   it('offers the field once, when a collection is there', () => {
@@ -168,7 +168,7 @@ describe('the Traktor and Engine DJ playlists', () => {
     await waitFor(() =>
       expect(options.result.current).toEqual([{ id: 'fri', name: 'Friday', path: '' }]),
     )
-    await waitFor(() => expect(membership.result.current).toEqual({ '/m/a.wav': ['7'] }))
+    await waitFor(() => expect(membership.result.current.data).toEqual({ '/m/a.wav': ['7'] }))
     await waitFor(() => expect(available.result.current).toBe(true))
   })
 
@@ -258,9 +258,11 @@ describe('usePlaylistsSpec', () => {
     canSave = true,
     smartLists: SmartList[] | Promise<SmartList[]> = [],
     engineMembership: Membership = {},
+    failing?: 'tree' | 'membership',
   ) {
+    changed.mockClear()
     settings = { traktorNmlPath: '' }
-    const client = new QueryClient()
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     const withSettings = ({ children }: { children: React.ReactNode }) => (
       <QueryClientProvider client={client}>
         <SettingsProvider settings={{ ...settings }}>{children}</SettingsProvider>
@@ -270,16 +272,22 @@ describe('usePlaylistsSpec', () => {
       dj: djReads({
         engine: {
           available: vi.fn<ProgramReads['available']>(async () => true),
-          tree: vi.fn<ProgramReads['tree']>(async () => [
-            { id: '7', name: 'Friday', kind: 'playlist', count: 1 },
-            {
-              id: 'f1',
-              name: 'BASES',
-              kind: 'folder',
-              children: [{ id: '9', name: 'Bases makina', kind: 'playlist', count: 47 }],
-            },
-          ]),
-          membership: vi.fn<ProgramReads['membership']>(async () => engineMembership),
+          tree: vi.fn<ProgramReads['tree']>(async () => {
+            if (failing === 'tree') throw new Error('locked')
+            return [
+              { id: '7', name: 'Friday', kind: 'playlist', count: 1 },
+              {
+                id: 'f1',
+                name: 'BASES',
+                kind: 'folder',
+                children: [{ id: '9', name: 'Bases makina', kind: 'playlist', count: 47 }],
+              },
+            ]
+          }),
+          membership: vi.fn<ProgramReads['membership']>(async () => {
+            if (failing === 'membership') throw new Error('locked')
+            return engineMembership
+          }),
         },
         traktor: {
           available: vi.fn<ProgramReads['available']>(async () => true),
@@ -355,6 +363,22 @@ describe('usePlaylistsSpec', () => {
     await act(async () => answer([]))
     await waitFor(() => expect(hook.result.current?.disabled).toBeUndefined())
     expect(hook.result.current?.options.map((o) => o.id)).toEqual(['7', '9'])
+  })
+
+  // Nothing is known of this track, so nothing can be picked, but the wait is over: a row still
+  // busy would be announced as loading for as long as the track is open.
+  it('stops waiting when the playlists of the track cannot be read, and takes no pick', async () => {
+    const hook = spec('engine', true, [], undefined, 'membership')
+    await waitFor(() => expect(hook.result.current?.disabled).toBe('unreadable'))
+    act(() => hook.result.current?.single.onChange([{ id: '7', name: 'Friday' }]))
+    expect(changed).not.toHaveBeenCalled()
+  })
+
+  it('draws no row for a program whose playlists cannot be read at all', async () => {
+    const hook = spec('engine', true, [], undefined, 'tree')
+    await waitFor(() => expect(window.api.dj.tree).toHaveBeenCalledWith('engine'))
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 20)))
+    expect(hook.result.current).toBeUndefined()
   })
 
   it('lets a track Engine DJ does not have yet be sent to its playlists, since converting adds it to the collection', async () => {

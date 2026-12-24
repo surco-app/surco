@@ -242,6 +242,27 @@ describe('SuggestionChips', () => {
     expect(screen.getByTestId('chip-Trance')).toBeInTheDocument()
   })
 
+  // The "+N" that comes with the late ones takes room too: on a full last line it wrapped to a
+  // line of its own and pushed the form down all the same.
+  it('gives the "+N" the place of a chip when it would take one more line', () => {
+    overflow.visibleCount = 1
+    const height = vi
+      .spyOn(HTMLElement.prototype, 'offsetHeight', 'get')
+      .mockImplementation(function (this: HTMLElement) {
+        return Math.ceil(this.querySelectorAll('button').length / 2) * 20
+      })
+    const applied = (s: string): boolean => s !== 'Acid'
+    const four = ['Bases', 'Cierre', 'House', 'Trance']
+    const { rerender } = render(
+      <SuggestionChips suggestions={four} isOn={applied} onPick={() => {}} />,
+    )
+    rerender(<SuggestionChips suggestions={[...four, 'Acid']} isOn={applied} onPick={() => {}} />)
+    expect(screen.getByTestId('chip-House')).toBeInTheDocument()
+    expect(screen.queryByTestId('chip-Trance')).toBeNull()
+    expect(screen.getByTestId('chip-more')).toHaveTextContent('+2')
+    height.mockRestore()
+  })
+
   // A row left open on another track opens by itself, so the genres landing later would still
   // push the form down. They wait behind "+N" until this track's row is opened by hand.
   it('keeps late suggestions behind "+N" when the row was left open on another track', () => {

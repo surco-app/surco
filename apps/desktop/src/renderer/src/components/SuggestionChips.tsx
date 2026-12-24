@@ -1,5 +1,5 @@
 import type React from 'react'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useChipOverflow } from '../hooks/useChipOverflow'
 import { Tooltip } from './Tooltip'
@@ -117,6 +117,8 @@ export function SuggestionChips({
   const arrivalKey = arrival ?? listKey
   const [firstKey] = useState(arrivalKey)
   const heldCount = useRef(0)
+  const heldHeight = useRef(0)
+  const [givenUp, setGivenUp] = useState(0)
   const atFirst = !late && arrivalKey === firstKey
   if (lead.key !== listKey) {
     const kept =
@@ -145,13 +147,25 @@ export function SuggestionChips({
   const lastApplied = chips.reduce((last, s, i) => (stateOf(s) === 'on' ? i : last), -1)
   const foldedCount = Math.min(
     chips.length,
-    Math.max(visibleCount, appliedShown ? lastApplied + 1 : 0, atFirst ? 0 : heldCount.current),
+    Math.max(
+      visibleCount,
+      appliedShown ? lastApplied + 1 : 0,
+      atFirst ? 0 : heldCount.current - givenUp,
+    ),
   )
   const foldable = chips.length > foldedCount
   const shownCount = expanded ? chips.length : foldedCount
   const showAll = expanded || shownCount > visibleCount
   useEffect(() => {
     if (atFirst) heldCount.current = shownCount > visibleCount ? shownCount : 0
+  })
+  // The "+N" that comes with the late ones needs room of its own: where the last line has none
+  // it takes the place of a chip instead of opening another line.
+  useLayoutEffect(() => {
+    const height = containerRef.current?.offsetHeight ?? 0
+    if (atFirst) heldHeight.current = height
+    else if (!expanded && heldCount.current - givenUp > visibleCount && height > heldHeight.current)
+      setGivenUp(givenUp + 1)
   })
   // Pressing "+N" unmounts it, so focus would fall to the body. Land it on the first chip
   // the expansion revealed, which is where the keyboard user was heading anyway.

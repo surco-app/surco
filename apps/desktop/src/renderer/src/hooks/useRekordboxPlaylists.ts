@@ -60,9 +60,12 @@ export function useRekordboxPlaylistTree(
 }
 
 // The row a program will fill, drawn from the start so its answer never pushes the form down.
-const readingSpec = (library: PlaylistLibrary): PlaylistsSpec => ({
+const blankSpec = (
+  library: PlaylistLibrary,
+  disabled: 'reading' | 'unreadable',
+): PlaylistsSpec => ({
   library,
-  disabled: 'reading',
+  disabled,
   tree: [],
   options: [],
   single: { value: [], onChange: () => {} },
@@ -84,15 +87,15 @@ export function useRekordboxMembership(
   paths: string[],
   enabled: boolean,
   library: PlaylistLibrary = 'rekordbox',
-): Membership | undefined {
+): { data: Membership | undefined; isError: boolean } {
   const key = useMemo(() => [...new Set(paths)].sort(), [paths])
-  const { data } = useQuery({
+  const { data, isError } = useQuery({
     queryKey: [SOURCE_PROGRAMS[library].membershipKey, key],
     queryFn: readMembershipOf(library, key),
     enabled: enabled && key.length > 0,
     staleTime: Number.POSITIVE_INFINITY,
   })
-  return data
+  return { data, isError }
 }
 
 export function useOfferPlaylistFields(
@@ -162,7 +165,11 @@ export function usePlaylistsSpec(
   )
   // Without Surco's lists in the base too: a playlist the field never offers would read as
   // one the DJ unticked, and the edit would take the track out of it.
-  const fullMembership = useRekordboxMembership(paths, shown, library)
+  const { data: fullMembership, isError: trackUnreadable } = useRekordboxMembership(
+    paths,
+    shown,
+    library,
+  )
   const membership = useMemo(
     () =>
       fullMembership && surco && surco.size > 0
@@ -183,7 +190,8 @@ export function usePlaylistsSpec(
   const copy = copyPathOf && copyOf(item, library, copyPathOf)
   return useMemo(() => {
     if (!shown || (unreadable && !tree)) return undefined
-    if (!tree || !options || !membership) return readingSpec(library)
+    if (!membership && trackUnreadable) return blankSpec(library, 'unreadable')
+    if (!tree || !options || !membership) return blankSpec(library, 'reading')
     const copyIn = copyPathOf && ((t: TrackItem) => copyOf(t, library, copyPathOf))
     const copies = tracks.map((t) => copyIn?.(t))
     const isBulk = tracks.length > 1
@@ -238,6 +246,7 @@ export function usePlaylistsSpec(
     gated,
     shown,
     unreadable,
+    trackUnreadable,
     tree,
     options,
     membership,

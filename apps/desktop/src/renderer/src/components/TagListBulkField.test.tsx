@@ -3,13 +3,26 @@ import '@testing-library/jest-dom/vitest'
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { TrackMetadata } from '../../../shared/types'
-import { GROUPING_TAGS } from '../lib/bulkEdit'
+import { GENRE_TAGS, GROUPING_TAGS } from '../lib/bulkEdit'
 import { flushPendingEdits } from '../lib/pendingEdits'
 import type { TrackItem } from '../types'
 import { SuggestionChips } from './SuggestionChips'
 import { TagListBulkField } from './TagListBulkField'
 
 afterEach(cleanup)
+
+const overflow = vi.hoisted(() => ({ visibleCount: Number.POSITIVE_INFINITY }))
+vi.mock('../hooks/useChipOverflow', () => ({
+  useChipOverflow: (suggestions: string[]) => ({
+    containerRef: { current: null },
+    measureRef: { current: null },
+    visibleCount: Math.min(overflow.visibleCount, suggestions.length),
+  }),
+}))
+afterEach(() => {
+  overflow.visibleCount = Number.POSITIVE_INFINITY
+  window.localStorage.clear()
+})
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
@@ -79,6 +92,65 @@ function rowOrder(id: string): string[] {
 function openRows(): void {
   fireEvent.click(screen.getByTestId('grouping-per-track-toggle'))
 }
+
+// The genres of a release land seconds after the selection is on screen, and must not push the
+// fields under them down. A tag the DJ adds by hand is another matter: nothing else shows it.
+describe('TagListBulkField with genres that arrive late', () => {
+  function genreField(presets: string[], genres: string[], id = 'g') {
+    return (
+      <TagListBulkField
+        label="Genre"
+        list={GENRE_TAGS}
+        presets={presets}
+        tracks={genres.map((genre, i) => track(`${id}${i}`, { genre }))}
+        onChangeTracks={() => {}}
+      />
+    )
+  }
+
+  it('keeps their line from the start', () => {
+    const { rerender } = render(genreField([], ['', '']))
+    expect(screen.getByTestId('suggestion-slot-genre')).toBeInTheDocument()
+    rerender(genreField(['Trance'], ['', '']))
+    expect(screen.queryByTestId('suggestion-slot-genre')).toBeNull()
+    expect(screen.getByTestId('chip-Trance')).toBeInTheDocument()
+  })
+
+  it('leaves them behind "+N" in a row left open before, until it is opened here', () => {
+    overflow.visibleCount = 1
+    window.localStorage.setItem('surco.chips.open.genre', '1')
+    const { rerender } = render(genreField(['Trance'], ['', '']))
+    rerender(genreField(['Trance', 'House'], ['', '']))
+    expect(screen.queryByTestId('chip-House')).toBeNull()
+    rerender(genreField(['Trance', 'House'], ['Acid', 'Acid'], 'other'))
+    expect(screen.getByTestId('chip-House')).toBeInTheDocument()
+  })
+
+  it('leaves them behind "+N" too when there was no genre to show before them', () => {
+    overflow.visibleCount = 1
+    window.localStorage.setItem('surco.chips.open.genre', '1')
+    const { rerender } = render(genreField([], ['', '']))
+    rerender(genreField(['Trance', 'House'], ['', '']))
+    expect(screen.queryByTestId('chip-House')).toBeNull()
+  })
+
+  it('keeps an open row open when a tag is added by hand', () => {
+    overflow.visibleCount = 1
+    window.localStorage.setItem('surco.chips.open.genre', '1')
+    const { rerender } = render(genreField(['Trance', 'House'], ['', '']))
+    rerender(genreField(['Trance', 'House'], ['Acid', 'Acid']))
+    expect(screen.getByTestId('chip-House')).toBeInTheDocument()
+  })
+
+  it('still shows every tag added by hand to the whole selection after they arrived', () => {
+    overflow.visibleCount = 1
+    const { rerender } = render(genreField([], ['', '']))
+    rerender(genreField(['Trance', 'House'], ['', '']))
+    rerender(genreField(['Trance', 'House'], ['Acid, Rave', 'Acid, Rave']))
+    expect(screen.getByTestId('chip-Acid')).toBeInTheDocument()
+    expect(screen.getByTestId('chip-Rave')).toBeInTheDocument()
+  })
+})
 
 describe('TagListBulkField', () => {
   // WHY: the old bulk field showed "multiple values" and a chip click stamped one tag on
