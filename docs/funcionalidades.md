@@ -3374,8 +3374,8 @@ sí las tienen (`isNew`, `recencyOf`, `lib/sessionCandidates.ts:36-75`). Desde v
 alta cuenta en los cinco programas. rekordbox la da como texto y Traktor, Engine DJ, Serato y
 VirtualDJ como instante, que antes se ignoraba (`dateAdded`, `rekordboxPlaylists.ts:129`;
 `addedAt`, `traktorPlaylists.ts:111`, `enginePlaylists.ts:132`, `seratoLibrary.ts:167`,
-`virtualdjLibrary.ts:205`). Las escuchas las dan rekordbox, Traktor (desde v1.41.0), Serato y
-VirtualDJ (`playCount`; el campo de cada uno, en §12, «Orden por reproducciones»); Engine DJ no.
+`virtualdjLibrary.ts:205`). Las escuchas las dan los cinco, Traktor desde
+v1.41.0 (`playCount`; de dónde sale en cada uno, en §12, «Orden por reproducciones»).
 Las estrellas, rekordbox, Traktor y Engine DJ (`rekordboxPlaylists.ts:125`, `traktorPlaylists.ts:107`,
 `enginePlaylists.ts:129`). En Serato y VirtualDJ, sin estrellas, el gusto sale solo de las
 escuchas, que también dicen si es nueva una pista sin fecha de alta. Si ninguna tiene
@@ -5950,8 +5950,11 @@ avanzar deja de retenerlo, así que uno colgado no deja el Mac despierto toda la
   suyas, sin sumarlas, y Surco no las cambia al enseñarlas. Salen de `DJPlayCount` en rekordbox
   (`rekordboxPlaylists.ts`), `PLAYCOUNT` en Traktor (`traktorPlaylists.ts`), `utpc` de `database V2`
   en Serato (`seratoDatabase.ts`), `PlayCount` de `Infos` en VirtualDJ (`virtualdjDatabase.ts`) y las
-  reproducciones de la pista en Apple Music (`appleMusicPlaylists.ts`). **Engine DJ no las da**, así que ahí
-  la opción sale desactivada, como en cualquier lista sin ninguna pista reproducida. Una pista sin
+  reproducciones de la pista en Apple Music (`appleMusicPlaylists.ts`). Engine DJ no lleva contador, así que
+  Surco suma las veces que la pista sale en el historial de sesiones (`hm.db`), sin las sesiones borradas en
+  Engine (`enginePlays.ts`). Lo pinchado en un equipo Denon cuenta cuando Engine sincroniza la unidad con el
+  ordenador. Probado solo con historiales sintéticos sobre el esquema de Engine 5.3.0, sin uno real. La opción
+  sale desactivada en cualquier lista sin ninguna pista reproducida. Una pista sin
   reproducciones no se enseña como 0 y va al final en los dos sentidos.
 - **Orden por sonoridad** (v1.41.0). «Sonoridad» ordena por la loudness integrada medida
   (LUFS), de la más baja a la más alta o al revés (`loudness`, `triage.ts:556`;
