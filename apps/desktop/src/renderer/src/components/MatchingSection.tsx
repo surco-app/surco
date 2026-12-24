@@ -297,7 +297,7 @@ export function MatchingSection({
                     width: pos.minWidth,
                     maxHeight: pos.maxHeight,
                   }}
-                  className={`fixed flex flex-col overflow-y-auto ${FLOAT_SURFACE}`}
+                  className={`${FLOAT_SURFACE} animate-pop-flat fixed flex flex-col overflow-y-auto ${pos.bottom !== undefined ? 'origin-bottom' : 'origin-top'}`}
                 >
                   {results.map((track) => (
                     <button
