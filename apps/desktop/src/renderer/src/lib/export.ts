@@ -118,6 +118,7 @@ export function exportedPatch(
       stage: undefined,
       processedSignature: trackSignature(settledTrack),
       processedNormalize: level,
+      normalizeUnmeasured: result.normalizeSkipped ? normalize : undefined,
       processedDeclick: declick,
       // The staged state was just written out (here, into the Apple Music copy), so
       // nothing is at risk anymore: the session store stops persisting this track
@@ -167,6 +168,7 @@ export function exportedPatch(
     stage: undefined,
     processedSignature: trackSignature(settledTrack),
     processedNormalize: level,
+    normalizeUnmeasured: result.normalizeSkipped ? normalize : undefined,
     processedDeclick: declick,
     // The staged state now lives in the converted file, so nothing is at risk
     // anymore: the session store stops persisting this track and the reopen offer
@@ -224,6 +226,7 @@ export function replacedAudioPatch(
   const { processedSignature, diskSignature } = track
   return {
     ...(track.inputBaked && { inputBaked: {} }),
+    ...(track.normalizeUnmeasured && { normalizeUnmeasured: undefined }),
     ...(track.trim && {
       trim: undefined,
       ...(processedSignature && { processedSignature: withoutSignatureTrim(processedSignature) }),
@@ -242,6 +245,7 @@ export function restoredBackupPatch(
   const { normalize, clicks, noise } = track.inputBaked ?? {}
   return {
     ...replacedAudioPatch(track, duration),
+    ...(track.normalizeUnmeasured && { normalizeUnmeasured: undefined }),
     inputBaked: baked ?? {
       ...(normalize && normalize.at <= trashedAt && { normalize }),
       ...(clicks && clicks.at <= trashedAt && { clicks }),
