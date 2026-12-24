@@ -69,6 +69,17 @@ export function useSmartTree(
   useEffect(
     () =>
       window.api.smartLists.onChanged(() => {
+        // Only the lists' own playlists, one of which may be open: a re-read of a playlist the
+        // DJ is reordering would send its rows back a step.
+        for (const list of queryClient.getQueryData<SmartList[]>(SMART_LISTS_KEY) ?? []) {
+          for (const program of DJ_PROGRAMS) {
+            const link = list.links[program]
+            if (link && 'playlistId' in link)
+              void queryClient.invalidateQueries({
+                queryKey: ['source-playlist', program, link.playlistId],
+              })
+          }
+        }
         void queryClient.invalidateQueries({ queryKey: SMART_LISTS_KEY })
         void queryClient.invalidateQueries({ queryKey: ['source-tree'] })
       }),

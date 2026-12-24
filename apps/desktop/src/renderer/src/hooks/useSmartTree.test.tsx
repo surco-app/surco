@@ -206,4 +206,18 @@ describe('useSmartTree', () => {
     expect(client.getQueryState(['source-tree', 'traktor'])?.isInvalidated).toBe(true)
     expect(client.getQueryState(['smart-lists'])?.isInvalidated).toBe(true)
   })
+
+  // A sync that took a track out of a list's playlist left it on screen in the open playlist
+  // until the DJ opened another and came back.
+  it('reads the playlist of a list again when main changes it, and no playlist of the DJ', async () => {
+    const { client, hook, changed } = setUp()
+    await waitFor(() => expect(hook.result.current.smart?.idsHere.has('p9')).toBe(true))
+    client.setQueryData(['source-playlist', 'rekordbox', 'p9'], [])
+    client.setQueryData(['source-playlist', 'rekordbox', 'p1'], [])
+    client.setQueryData(['source-playlist', 'traktor', 'p9'], [])
+    changed()
+    expect(client.getQueryState(['source-playlist', 'rekordbox', 'p9'])?.isInvalidated).toBe(true)
+    expect(client.getQueryState(['source-playlist', 'rekordbox', 'p1'])?.isInvalidated).toBe(false)
+    expect(client.getQueryState(['source-playlist', 'traktor', 'p9'])?.isInvalidated).toBe(false)
+  })
 })
