@@ -166,7 +166,9 @@ export function SmartListModal({
   // From the save sent to main until it answers there is no leaving: closed then, the list
   // would be saved all the same. Before that, during the name check, Cancel gives the save up.
   const [busy, setBusy] = useState(false)
-  const [failed, setFailed] = useState(false)
+  // The refusal is of what was sent: it goes, and the counts come back, once that changes.
+  const [refused, setRefused] = useState<{ name: string; asked: SmartListRules } | null>(null)
+  const failed = refused?.name === typed && refused.asked === asked
   const left = useRef(false)
   useEffect(() => {
     left.current = false
@@ -177,7 +179,7 @@ export function SmartListModal({
   async function save(): Promise<void> {
     if (!valid || saving.current) return
     saving.current = true
-    setFailed(false)
+    setRefused(null)
     const isTaken = await nameTaken(typed).catch(() => false)
     if (left.current) return
     if (isTaken) {
@@ -191,7 +193,7 @@ export function SmartListModal({
     } catch {
       saving.current = false
       setBusy(false)
-      setFailed(true)
+      setRefused({ name: typed, asked })
       return
     }
     // Gone meanwhile, this close would shut whatever dialog was opened after it.

@@ -215,6 +215,26 @@ describe('SmartListModal', () => {
     expect(onSave).toHaveBeenCalledTimes(2)
   })
 
+  // The refusal stood over the counts while the DJ changed what was refused, saying of the
+  // new rules what was only true of the old.
+  it.each([
+    ['name', () => type('smart-name', 'Warm')],
+    ['rules', () => fireEvent.click(screen.getByTestId('smart-match-all'))],
+  ])('drops the refusal and shows the counts again once the %s change', async (_what, edit) => {
+    renderModal({
+      initial: LIST,
+      counts: { rekordbox: 3 },
+      onSave: async () => {
+        throw new Error('smart-lists.json unreadable')
+      },
+    })
+    fireEvent.click(screen.getByTestId('smart-save'))
+    await screen.findByTestId('smart-save-failed')
+    edit()
+    expect(screen.queryByTestId('smart-save-failed')).toBeNull()
+    expect(screen.getByTestId('smart-count-rekordbox')).toBeInTheDocument()
+  })
+
   it('closes only once the save is done', async () => {
     let done = () => {}
     const { onClose } = renderModal({
