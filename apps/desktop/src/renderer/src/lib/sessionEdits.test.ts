@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { isFrom } from '../../../shared/trackOrigin'
 import type { TrackItem } from '../types'
 import { trackSignature } from './dirty'
-import { sessionEdits } from './sessionEdits'
+import { sessionBaked, sessionEdits } from './sessionEdits'
 
 function track(over: Partial<TrackItem> = {}): TrackItem {
   return {
@@ -81,13 +81,24 @@ describe('sessionEdits', () => {
     expect(edits['/music/a.wav'].declick).toEqual({ mode: 'strong', noise: 'off' })
   })
 
-  // The dial comes back tomorrow on a file already rewritten with it: without this the first
-  // conversion of the reopened row would run the noise reduction a second time.
-  it('saves what the file already carries along with the dials', () => {
+  // A file already rewritten, reopened as if just dropped, had the Settings loudness or repair
+  // run on it again. Its record is saved on its own: saved as an edit, the row would bring back
+  // old tags over newer ones.
+  it('saves what an unedited file carries without making the row an edit', () => {
     const inputBaked = { noise: { value: 'medium' as const, at: 1 } }
-    const done = track({ declick: { mode: 'off', noise: 'medium' }, inputBaked })
-    done.diskSignature = trackSignature(done)
-    expect(sessionEdits([done])['/music/a.wav'].inputBaked).toEqual(inputBaked)
+    const done = { ...track(), duration: 200, inputBaked }
+    const clean = { ...done, diskSignature: trackSignature(done) }
+    expect(sessionEdits([clean])).toEqual({})
+    expect(sessionBaked([clean])).toEqual({
+      '/music/a.wav': { dials: inputBaked, duration: 200 },
+    })
+    expect(sessionBaked([track()])).toEqual({})
+  })
+
+  it('saves the length a cut was placed on', () => {
+    expect(sessionBaked([{ ...track(), duration: 200, trim: { startSec: 2 } }])).toEqual({
+      '/music/a.wav': { dials: {}, duration: 200 },
+    })
   })
 
   it('skips tracks with no disk snapshot', () => {

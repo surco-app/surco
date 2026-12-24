@@ -21,6 +21,8 @@ import {
   runDestination,
   summarizeBatch,
 } from './batch'
+import { isDialStale } from './dirty'
+import { exportedPatch, restoredBackupPatch } from './export'
 
 function track(id: string, status: TrackStatus, meta: Partial<TrackMetadata> = {}): TrackItem {
   return {
@@ -818,5 +820,41 @@ describe('convertReadiness', () => {
     multiGate.missing = { count: 1, fields: ['title'] }
     const r = convertReadiness(ctx(track('a', 'idle'), { isMulti: true, multiGate }))
     expect(r.firstMissing).toBeUndefined()
+  })
+})
+
+// Nothing in the file changes between two tries, so the measure fails again, and each one cost
+// an MP3 rewritten in place another generation.
+describe('a track whose loudness could not be measured', () => {
+  const loudness = { mode: 'loudness' as const, targetLufs: -9, truePeakDb: -1, peakDb: -1 }
+  const base = { ...track('a', 'idle'), normalize: loudness }
+  const skipped: TrackItem = {
+    ...base,
+    ...exportedPatch(
+      base,
+      { outputPath: base.inputPath, inPlace: true, normalizeSkipped: true },
+      loudness,
+    ),
+  }
+  const other = track('b', 'idle')
+
+  it('stays pending but out of a plain batch', () => {
+    expect(isDialStale(skipped)).toBe(true)
+    expect(eligibleForBatch([skipped, other], [])).toEqual(['b'])
+    expect(convertGate([skipped, other], []).ready).toEqual([other])
+  })
+
+  it('is tried again when asked for by itself or converted again', () => {
+    expect(canProcessTrack(skipped, [])).toBe(true)
+    expect(eligibleForBatch([skipped], [])).toEqual(['a'])
+    expect(eligibleForBatch([skipped, other], [], [], true)).toEqual(['a', 'b'])
+  })
+
+  it('goes back in with another target, another edit or another file', () => {
+    const quieter = { ...skipped, normalize: { ...loudness, targetLufs: -14 } }
+    const edited = { ...skipped, meta: { ...skipped.meta, genre: 'House' } }
+    const restored = { ...skipped, ...restoredBackupPatch(skipped, undefined, { trashedAt: 1 }) }
+    for (const t of [quieter, edited, restored])
+      expect(eligibleForBatch([t, other], [])).toEqual(['a', 'b'])
   })
 })

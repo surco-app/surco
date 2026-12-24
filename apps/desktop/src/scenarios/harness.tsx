@@ -107,6 +107,7 @@ import type { Api, CuesApi } from '../preload/api'
 import { AlbumMatchRows } from '../renderer/src/components/AlbumMatchRows'
 import { FindReplaceModal } from '../renderer/src/components/FindReplaceModal'
 import { useAppleMusicFill } from '../renderer/src/hooks/useAppleMusicFill'
+import { useBakedReport } from '../renderer/src/hooks/useBakedReport'
 import { useConfirmFlows } from '../renderer/src/hooks/useConfirmFlows'
 import { useLibraryVerdict } from '../renderer/src/hooks/useLibraryVerdict'
 import {
@@ -1285,7 +1286,8 @@ function scenarioApi(
     onListRemovalPhase: (listener) => listen('listreview:removalPhase', listener),
     scanDamage: (paths) => invokeMain('damage:scan', paths),
     repairDamage: (items) => invokeMain('damage:repair', items),
-    trashRestore: (id, from, baked) => invokeMain('trash:restore', id, from, baked),
+    trashRestore: (id, from) => invokeMain('trash:restore', id, from),
+    reportBaked: (files) => void invokeMain('files:baked', files),
     trashFiles: (files) => invokeMain('shell:trash', files),
     trashHolds: (paths) => invokeMain('shell:trashHolds', paths),
     keepsTrash: (path) => invokeMain('shell:keepsTrash', path),
@@ -1677,12 +1679,14 @@ export async function openSurco(options: ScenarioOptions): Promise<Scenario> {
         onOriginalHeld: (name, programs) => originalsHeld.push(`${name}: ${programs.join(', ')}`),
         onNameHeld: (name, programs) => namesHeld.push({ name, programs }),
       })
+      useBakedReport(library.tracks)
       useVerificationUpdates({ tracksRef: library.tracksRef, updateTrack: library.updateTrack })
       useRetireSuperseded({
         tracks: library.tracks,
         updateTrack: library.updateTrack,
         removeTracks: library.removeTracks,
         reportTrashFailure: (fileName) => errors.push(`retire failed: ${fileName}`),
+        refreshLength: library.refreshLengthFromDisk,
         onTrimDropped: (name) => errors.push(`trim dropped: ${name}`),
       })
       const quality = useQualityAnalysis({
@@ -1702,6 +1706,8 @@ export async function openSurco(options: ScenarioOptions): Promise<Scenario> {
         updateTrack: library.updateTrack,
         deriveTracks: () => {},
         notify: () => {},
+        onTrimDropped: (name) => errors.push(`trim dropped: ${name}`),
+        refreshLength: library.refreshLengthFromDisk,
         saveSettings: () => {},
         processAll: (...args) => {
           running = processing.processAll(...args)

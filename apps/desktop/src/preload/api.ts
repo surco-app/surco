@@ -227,10 +227,16 @@ export interface Api {
     paths: string[],
     edits: Record<string, SessionEdit>,
     view?: unknown,
+    baked?: SessionData['baked'],
   ) => Promise<void>
   // The same write, blocking until main has it on disk: for the page going away, when an
   // async message might never be handled.
-  saveLastSessionSync: (paths: string[], edits: Record<string, SessionEdit>, view?: unknown) => void
+  saveLastSessionSync: (
+    paths: string[],
+    edits: Record<string, SessionEdit>,
+    view?: unknown,
+    baked?: SessionData['baked'],
+  ) => void
   loadPreviousSession: () => Promise<SessionData | null>
   clearPreviousSession: () => Promise<void>
   getSettings: () => Promise<Settings>
@@ -521,8 +527,9 @@ export interface Api {
   // for a while. restore puts one back where it was and returns where it landed.
   trashList: () => Promise<TrashEntry[]>
   // 'undo' when a review's Undo brings back its own backup, for its Activity row.
-  // `baked` is what the file being replaced carries, kept with it for the way back.
-  trashRestore: (id: string, from?: 'undo', baked?: BakedDials) => Promise<{ restoredTo: string }>
+  trashRestore: (id: string, from?: 'undo') => Promise<{ restoredTo: string }>
+  // What each file of the list already carries, for its backups.
+  reportBaked: (files: Record<string, BakedDials>) => void
   trashRemove: (id: string) => Promise<void>
   trashEmpty: () => Promise<void>
   trashReveal: () => Promise<void>

@@ -115,13 +115,15 @@ const api: Api = {
     paths: string[],
     edits: Record<string, SessionEdit>,
     view?: unknown,
-  ): Promise<void> => ipcRenderer.invoke('session:set', paths, edits, view),
+    baked?: SessionData['baked'],
+  ): Promise<void> => ipcRenderer.invoke('session:set', paths, edits, view, baked),
   saveLastSessionSync: (
     paths: string[],
     edits: Record<string, SessionEdit>,
     view?: unknown,
+    baked?: SessionData['baked'],
   ): void => {
-    ipcRenderer.sendSync('session:set-sync', paths, edits, view)
+    ipcRenderer.sendSync('session:set-sync', paths, edits, view, baked)
   },
   loadPreviousSession: (): Promise<SessionData | null> =>
     ipcRenderer.invoke('session:get-previous'),
@@ -408,8 +410,11 @@ const api: Api = {
   retireSuperseded: (path: string, titles: string[]): Promise<'retired' | 'used'> =>
     ipcRenderer.invoke('shell:retireSuperseded', path, titles),
   trashList: (): Promise<TrashEntry[]> => ipcRenderer.invoke('trash:list'),
-  trashRestore: (id: string, from?: 'undo', baked?: BakedDials): Promise<{ restoredTo: string }> =>
-    ipcRenderer.invoke('trash:restore', id, from, baked),
+  trashRestore: (id: string, from?: 'undo'): Promise<{ restoredTo: string }> =>
+    ipcRenderer.invoke('trash:restore', id, from),
+  reportBaked: (files: Record<string, BakedDials>): void => {
+    void ipcRenderer.invoke('files:baked', files)
+  },
   trashRemove: (id: string): Promise<void> => ipcRenderer.invoke('trash:remove', id),
   trashEmpty: (): Promise<void> => ipcRenderer.invoke('trash:empty'),
   trashReveal: (): Promise<void> => ipcRenderer.invoke('trash:reveal'),

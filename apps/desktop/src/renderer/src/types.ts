@@ -207,9 +207,8 @@ export interface TrackItem extends TrackOrigin {
   inputBaked?: BakedDials
   // The same for the file at outputPath, which the row reads once its original is gone.
   outputBaked?: BakedDials
-  // Set while `duration` was worked out and not read from the file the row points at: the
-  // first read that differs is that file's own length, not a sign of other audio.
-  lengthUnread?: boolean
+  // The loudness asked of this file that could not be measured, so no batch tries it again.
+  normalizeUnmeasured?: NormalizeConfig
   // Snapshot (via trackSignature) of the state some file already carries: stamped
   // from the pure file read when the import lands and re-stamped when a conversion
   // writes the tags out. The live state diverging from it means the user has staged

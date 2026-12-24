@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import log from 'electron-log/main'
@@ -2556,6 +2556,51 @@ describe('cacheableSpectrum', () => {
     expect(cacheableSpectrum(built()).cutoffFailed).toBe(false)
     expect(cacheableSpectrum(built({ cutoffError: new Error('boom') })).cutoffFailed).toBe(true)
     expect(cacheableSpectrum(built({ shelfError: new Error('overrun') })).cutoffFailed).toBe(false)
+  })
+})
+
+// With no Xing header ffprobe divides the file size by the bitrate, tags at the end included. A
+// cover written there by another program made the track minutes longer, and the row took it for
+// other audio.
+describe('readMeta length of an MP3 with no frame count', () => {
+  it('does not move with the tags of the file', async () => {
+    const testDir = mkdtempSync(join(tmpdir(), 'surco-noxing-'))
+    const bare = join(testDir, 'noxing.mp3')
+    execFileSync(ffmpegStatic as string, [
+      ...['-y', '-f', 'lavfi', '-i', 'anoisesrc=d=10:a=0.4', '-c:a', 'libmp3lame', '-q:a', '2'],
+      ...['-write_xing', '0', '-id3v2_version', '0', bare],
+    ])
+    const audio = readFileSync(bare)
+    const art = Buffer.alloc(300_000, 7)
+    const id3v1 = Buffer.concat([Buffer.from('TAG'), Buffer.alloc(125, 32)])
+    const item = Buffer.concat([...[Buffer.alloc(8), Buffer.from('Cover Art (Front)\0'), art]])
+    item.writeUInt32LE(art.length, 0)
+    item.writeUInt32LE(2, 4)
+    const ape = (flags: number) => {
+      const head = Buffer.alloc(32)
+      head.write('APETAGEX', 0, 'latin1')
+      head.writeUInt32LE(2000, 8)
+      head.writeUInt32LE(item.length + 32, 12)
+      head.writeUInt32LE(1, 16)
+      head.writeUInt32LE(flags, 20)
+      return head
+    }
+    const apeTag = Buffer.concat([ape(0xa0000000), item, ape(0x80000000)])
+    const id3v2 = Buffer.concat([
+      Buffer.from([0x49, 0x44, 0x33, 3, 0, 0, 0, 0, 2, 0]),
+      Buffer.alloc(256),
+    ])
+    const plain = (await readMeta(bare)).duration as number
+    const variants = {
+      id3v1: [audio, id3v1],
+      ape: [audio, apeTag],
+      all: [id3v2, audio, apeTag, id3v1],
+    }
+    for (const [name, parts] of Object.entries(variants)) {
+      const file = join(testDir, `noxing-${name}.mp3`)
+      writeFileSync(file, Buffer.concat(parts))
+      expect(Math.abs(((await readMeta(file)).duration as number) - plain), name).toBeLessThan(0.01)
+    }
   })
 })
 

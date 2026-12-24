@@ -16,6 +16,7 @@ interface Params {
   removeTracks: (ids: string[], everywhere?: boolean) => void
   reportTrashFailure: (fileName: string) => void
   onTrimDropped: (name: string) => void
+  refreshLength: (id: string, path: string) => void
 }
 
 export function useRetireSuperseded({
@@ -24,6 +25,7 @@ export function useRetireSuperseded({
   removeTracks,
   reportTrashFailure,
   onTrimDropped,
+  refreshLength,
 }: Params): void {
   const started = useRef(new Set<string>())
   // Logged once per row and reason: a check run again can still clear the original.
@@ -81,8 +83,10 @@ export function useRetireSuperseded({
           if (gone.current) return
           if (done !== 'retired') kept('a DJ library or Apple Music uses it, or could not be asked')
           updateTrack(track.id, done === 'retired' ? patch : { supersededKept: true })
-          if (done === 'retired' && path === track.inputPath && losesLaterTrim(track))
-            onTrimDropped(track.listLabel)
+          if (done === 'retired' && patch.inputPath) {
+            refreshLength(track.id, patch.inputPath)
+            if (losesLaterTrim(track)) onTrimDropped(track.listLabel)
+          }
           if (done === 'retired' && onOldFile.length > 0)
             removeTracks(
               onOldFile.map((t) => t.id),
@@ -95,5 +99,5 @@ export function useRetireSuperseded({
           reportTrashFailure(baseName(path))
         })
     }
-  }, [tracks, updateTrack, removeTracks, reportTrashFailure, onTrimDropped])
+  }, [tracks, updateTrack, removeTracks, reportTrashFailure, onTrimDropped, refreshLength])
 }

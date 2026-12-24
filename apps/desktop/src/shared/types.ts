@@ -591,8 +591,9 @@ export interface TrashEntry {
   // file of `over` bytes that write left, and undo is the move back, kept with whatever this
   // restore sets aside in its turn.
   engine?: { shift: EngineMoveShift; over: number; undo: EngineMoveShift }
-  // The filters already written into this file, known when a restore set it aside: its row
-  // forgets them with the file, and going back to it must not run them again.
+  // The filters already written into this file when it was kept, so going back to it neither
+  // runs them again nor believes one it lacks. Absent on an older backup, or on a file no row
+  // knew: its time against each filter's is all there is to judge by.
   baked?: BakedDials
 }
 
@@ -754,8 +755,13 @@ export interface SessionEdit extends TrackOrigin {
   // track: without them a reopened session converted with the Settings defaults.
   normalize?: NormalizeConfig
   declick?: DeclickConfig
-  // Saved with the dials above, or a reopened row would run them again on a file that has them.
-  inputBaked?: BakedDials
+}
+
+// What a file carries, edited or not, and the length it had: at reopening, another length means
+// other audio, which has none of it and does not fit a cut placed on the old one.
+export interface SessionBaked {
+  dials: BakedDials
+  duration?: number
 }
 
 // What the session store round-trips: the loaded source paths (the reopen offer)
@@ -766,6 +772,7 @@ export interface SessionData {
   paths: string[]
   edits: Record<string, SessionEdit>
   view?: unknown
+  baked?: Record<string, SessionBaked>
 }
 
 // An auto-match verdict kept per file: the search, title and providers it was reached

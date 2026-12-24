@@ -3,7 +3,8 @@ import { constants, existsSync, mkdirSync, readFileSync, renameSync, writeFileSy
 import { copyFile, mkdir, readdir, rename, stat, statfs, unlink } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
 import { TRASH_MAX_BYTES, TRASH_MIN_FREE_BYTES, TRASH_RETENTION_DAYS } from '../shared/trash'
-import type { BakedDials, TrashEntry, TrashReason } from '../shared/types'
+import type { TrashEntry, TrashReason } from '../shared/types'
+import { bakedInto } from './bakedFiles'
 import type { StashExtra } from './originalKeeper'
 
 // Surco's own trash: the originals a conversion replaced, kept for a while so a bad
@@ -36,11 +37,7 @@ export interface SurcoTrash {
   // Puts the file back on its original path. Whatever occupies that path now — the
   // converted file, typically — goes into the trash in its turn, so restoring never
   // destroys a version either.
-  // `baked` is what the renderer knows that file carries, kept with it (TrashEntry.baked).
-  restore(
-    id: string,
-    baked?: BakedDials,
-  ): Promise<{
+  restore(id: string): Promise<{
     restoredTo: string
     displaced: TrashEntry | null
     engine?: TrashEntry['engine']
@@ -199,6 +196,7 @@ export function createSurcoTrash(
     if (!info) return null
     await mkdir(items, { recursive: true })
     const id = randomUUID()
+    const baked = bakedInto(path)
     const storedPath = join(items, `${id}-${basename(path)}`)
     // A replaced original stays on its path: the conversion's rename lands over it, and
     // until then it is the user's only copy. Moving it out first meant a rename that
@@ -216,7 +214,7 @@ export function createSurcoTrash(
       reason,
       ...(outputPath ? { outputPath } : {}),
       ...(extra?.engine ? { engine: extra.engine } : {}),
-      ...(extra?.baked ? { baked: extra.baked } : {}),
+      ...(baked && { baked }),
     }
     write([...read(), entry])
     return entry
@@ -263,7 +261,7 @@ export function createSurcoTrash(
     dir,
     stash,
     list: async () => newestFirst(read()),
-    restore: async (id, baked) => {
+    restore: async (id) => {
       const entries = read()
       const entry = entries.find((e) => e.id === id)
       if (!entry) throw new Error(`no such trash entry: ${id}`)
@@ -272,12 +270,16 @@ export function createSurcoTrash(
       // What this restore sets aside goes back with the move this one undoes, over the file
       // this one puts back.
       const displaced = occupant
-        ? await keep(entry.originalPath, 'restored-over', undefined, undefined, undefined, {
-            baked,
-            ...(entry.engine && {
+        ? await keep(
+            entry.originalPath,
+            'restored-over',
+            undefined,
+            undefined,
+            undefined,
+            entry.engine && {
               engine: { shift: entry.engine.undo, over: entry.bytes, undo: entry.engine.shift },
-            }),
-          })
+            },
+          )
         : null
       await move(entry.storedPath, entry.originalPath, 'leave')
       write(read().filter((e) => e.id !== id))

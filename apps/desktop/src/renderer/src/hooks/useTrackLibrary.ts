@@ -4,11 +4,13 @@ import { fromLegacy } from '../../../shared/sessionLegacy'
 import { isFrom, withPrograms } from '../../../shared/trackOrigin'
 import type {
   AppleMusicTrackMeta,
+  BakedDials,
   MetaRead,
   PlaylistSource,
   ProcessProgress,
   ReviewedFileUpdate,
   ReviewRawFields,
+  SessionBaked,
   SessionEdit,
   SourcePlaylistEntry,
   SourcePreview,
@@ -17,7 +19,7 @@ import type {
 import { appleMusicFillPatch, fillFromAppleMusic } from '../lib/appleMusicFill'
 import { createPriorityLimit } from '../lib/concurrency'
 import { trackSignature, withSignatureCover, withSignatureMeta } from '../lib/dirty'
-import { replacedAudioPatch } from '../lib/export'
+import { otherLength, replacedAudioPatch } from '../lib/export'
 import { parseFileName } from '../lib/filename'
 import { REVIEW_WRITE_FIELDS } from '../lib/incompleteReview'
 import { diskMeta } from '../lib/listReviewEntries'
@@ -128,6 +130,8 @@ interface Params {
   // How many rows of an open playlist went because the background check found their files
   // gone, so App can count them with the ones missing when the playlist opens.
   onSourceFilesGone?: (count: number) => void
+  // A row's cut went because its file was replaced by audio of another length.
+  onTrimReplaced?: (name: string) => void
   // The Music tracks of a playlist being opened whose files the disk lacks, with those files.
   // Gives the ones Music has at a new file: the playlist is read again, so they are not missing.
   onMusicFilesGone?: (tracks: { persistentId: string; path: string }[]) => Promise<string[]>
@@ -174,6 +178,8 @@ interface TrackLibrary {
   // every row already exists and none is "fresh" — a reopened session restored one of four
   // saved tracks. Same fix the playlist import needed for its own seed.
   seedRestoredEdits: (edits: Record<string, SessionEdit>) => void
+  // The same for what each reopened file already carries.
+  seedRestoredBaked: (baked: Record<string, SessionBaked>) => void
   holdTracks: (rows: TrackItem[]) => void
   heldTrack: (id: string) => TrackItem | undefined
   dropHeldTracks: (ids: string[]) => void
@@ -206,6 +212,7 @@ interface TrackLibrary {
   // bytes that no longer exist. Only the fields the row renders — everything the user
   // staged in the editor is left alone.
   refreshTrackFromDisk: (id: string, path: string) => Promise<void>
+  refreshLengthFromDisk: (id: string, path: string) => Promise<void>
   // The review rewrote these fields on the file: rows of that file take the new values
   // and their disk snapshot moves with them, so the fix is not left looking like an edit.
   patchReviewedFields: (path: string, fields: ReviewedFileUpdate['fields']) => void
@@ -226,6 +233,7 @@ export function useTrackLibrary({
   onNoAudioFound,
   onMetaReadFailed,
   onSourceFilesGone,
+  onTrimReplaced,
   onMusicFilesGone,
   onPathsAdded,
   filesOpen = true,
@@ -327,6 +335,9 @@ export function useTrackLibrary({
   // to land so the restore can be overlaid on top of the fresh file read. Keyed by
   // source path and consumed (once) by loadTrackMeta.
   const restoredEdits = useRef(new Map<string, SessionEdit>())
+  const restoredBaked = useRef(new Map<string, SessionBaked>())
+  const onTrimReplacedRef = useRef(onTrimReplaced)
+  onTrimReplacedRef.current = onTrimReplaced
 
   // Coalesces finished metadata reads into a single array rewrite. Each read files a
   // per-row applier keyed by track id here instead of calling setTracks itself: a big
@@ -426,6 +437,10 @@ export function useTrackLibrary({
   // awaited call — finds the edit already waiting. See the seedRestoredEdits doc above.
   function seedRestoredEdits(edits: Record<string, SessionEdit>): void {
     for (const [path, edit] of Object.entries(edits)) restoredEdits.current.set(path, edit)
+  }
+
+  function seedRestoredBaked(baked: Record<string, SessionBaked>): void {
+    for (const [path, entry] of Object.entries(baked)) restoredBaked.current.set(path, entry)
   }
 
   async function addPaths(
@@ -600,23 +615,40 @@ export function useTrackLibrary({
     return !!url && !/^https?:/i.test(url)
   }
 
-  function joinFiles(t: TrackItem, saved: SessionEdit | undefined): Partial<TrackItem> {
-    if (!saved) return { inFiles: true }
+  // The session's word on a file, checked against the length the file has now and consumed once.
+  // Another length is other audio: it carries none of that, and the saved cut goes with it.
+  function takeRestored(
+    path: string,
+    duration: number | null | undefined,
+    saved: SessionEdit | undefined,
+    name: string,
+  ): { saved: SessionEdit | undefined; dials?: BakedDials; duration?: number } {
+    const held = restoredBaked.current.get(path)
+    restoredBaked.current.delete(path)
+    if (!held || !otherLength(held.duration, duration)) return { saved, ...held }
+    if (!saved?.trim) return { saved }
+    onTrimReplacedRef.current?.(name)
+    return { saved: { ...saved, trim: undefined } }
+  }
+
+  function joinFiles(t: TrackItem, edit: SessionEdit | undefined): Partial<TrackItem> {
     if (t.loadingMeta) {
-      restoredEdits.current.set(t.inputPath, saved)
+      if (edit) restoredEdits.current.set(t.inputPath, edit)
       return { inFiles: true }
     }
-    restoredEdits.current.delete(t.inputPath)
+    const { saved, dials } = takeRestored(t.inputPath, t.duration, edit, t.listLabel)
     // What the file carries is not an edit the row's own could replace.
-    const inputBaked = t.inputBaked ?? saved.inputBaked
-    if (hasStagedEdits(t) || t.normalize !== undefined || t.declick !== undefined)
-      return { inFiles: true, ...(inputBaked && { inputBaked }) }
+    const inputBaked = t.inputBaked ?? dials
+    const carried = { inFiles: true, ...(inputBaked && { inputBaked }) }
+    if (!saved) return carried
+    restoredEdits.current.delete(t.inputPath)
+    if (hasStagedEdits(t) || t.normalize !== undefined || t.declick !== undefined) return carried
     return {
       ...restoredPatch(saved),
       ...mergedOrigin(t, fromLegacy(saved)),
       ...(!t.embeddedCover && libraryArt(saved.coverUrl) && { embeddedCover: saved.coverUrl }),
       meta: saved.meta,
-      inFiles: true,
+      ...carried,
     }
   }
 
@@ -649,7 +681,6 @@ export function useTrackLibrary({
     if (saved.trim) patch.trim = saved.trim
     if (saved.normalize) patch.normalize = saved.normalize
     if (saved.declick) patch.declick = saved.declick
-    if (saved.inputBaked) patch.inputBaked = saved.inputBaked
     return patch
   }
 
@@ -691,6 +722,8 @@ export function useTrackLibrary({
         metaReadFailed: true,
         diskSignature: trackSignature({ meta: base.meta }),
       }
+      const { dials, duration } = takeRestored(path, undefined, saved, base.fileName)
+      if (dials) Object.assign(patch, { inputBaked: dials, duration })
       if (saved) Object.assign(patch, restoredPatch(saved))
       enqueueMetaPatch(base.id, (t) => ({
         ...t,
@@ -705,13 +738,15 @@ export function useTrackLibrary({
   function landRead(
     base: TrackItem,
     read: MetaRead & { partial: boolean },
-    saved: SessionEdit | undefined,
+    edit: SessionEdit | undefined,
   ): boolean {
     const path = base.inputPath
-    const savedOrigin = saved && fromLegacy(saved)
     const { tags, duration, cover, foreignTags, failed, missing, reviewRaw, fileDate } = read
     if (missing) importMissing.current.add(base.id)
     const s = searchFromTags(parseFileName(path), tags)
+    const live = tracksRef.current.find((t) => t.id === base.id)
+    const { saved, ...held } = takeRestored(path, duration, edit, s.title || base.fileName)
+    const savedOrigin = saved && fromLegacy(saved)
     // Whatever Music knows that this file does not. Consumed once, like the restored
     // edit above: a later start-over must rebuild from the file alone.
     const fromMusic = appleMusicMeta.current.get(path)
@@ -726,8 +761,10 @@ export function useTrackLibrary({
     const patch: Partial<TrackItem> = {
       query: s.query,
       queryTyped: false,
-      duration: duration ?? undefined,
-      lengthUnread: undefined,
+      // A read that gives none leaves the last one known, or the next would pass for the same
+      // audio whatever it is.
+      duration: duration ?? held.duration ?? live?.duration,
+      ...(held.dials && { inputBaked: held.dials }),
       foreignTags,
       // The file's own art wins; Music's copy fills the gap for the files that carry
       // none — over half a real library, almost all WAVs, which imported with an empty
@@ -785,6 +822,8 @@ export function useTrackLibrary({
       ...(savedOrigin && mergedOrigin(base, savedOrigin)),
       meta: finalMeta,
     })
+    if (live && 'trim' in replacedAudioPatch(live, duration))
+      onTrimReplacedRef.current?.(live.listLabel)
     enqueueMetaPatch(base.id, (t) => ({
       ...t,
       ...replacedAudioPatch(t, duration),
@@ -974,7 +1013,6 @@ export function useTrackLibrary({
           ...t,
           listLabel: s.title || fileName,
           duration: duration ?? undefined,
-          lengthUnread: undefined,
           embeddedCover: cover?.thumbUrl,
           coverUrl: cover?.thumbUrl,
           embeddedCoverDims:
@@ -992,8 +1030,17 @@ export function useTrackLibrary({
       })
       flushMetaPatches()
     } catch {
-      // Cosmetic: the row keeps the values it already had.
+      // Cosmetic: the row keeps the values it already had. Not the length, which was the old
+      // file's or worked out from it: the next read would take this one for other audio.
+      updateTrack(id, { duration: undefined })
     }
+  })
+
+  // A row that moved to its copy shows a length worked out from the original. Only the length
+  // is read: what the DJ staged since the copy, its cover included, is still on the row.
+  const refreshLengthFromDisk = useStableCallback(async (id: string, path: string) => {
+    const read = await window.api.readMetaLight(path).catch(() => null)
+    updateTrack(id, { duration: read?.duration ?? undefined })
   })
 
   const patchReviewedFields = useCallback(
@@ -1541,6 +1588,7 @@ export function useTrackLibrary({
     tracksRef,
     addPaths,
     seedRestoredEdits,
+    seedRestoredBaked,
     holdTracks,
     heldTrack,
     dropHeldTracks,
@@ -1562,6 +1610,7 @@ export function useTrackLibrary({
     readCoversOnScreen,
     readCoversInBackground,
     refreshTrackFromDisk,
+    refreshLengthFromDisk,
     patchReviewedFields,
     removeTrack,
     removeTracks,

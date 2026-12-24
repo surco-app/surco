@@ -190,6 +190,8 @@ interface Params {
   updateTrack: (id: string, patch: Partial<TrackItem>) => void
   deriveTracks: (patches: { id: string; meta: Partial<TrackMetadata> }[]) => void
   notify: (message: string) => void
+  onTrimDropped: (name: string) => void
+  refreshLength: (id: string, path: string) => void
   saveSettings: (patch: Partial<Settings>) => void
   processAll: (
     targets: TrackItem[],
@@ -366,6 +368,8 @@ export function useConfirmFlows({
   updateTrack,
   deriveTracks,
   notify,
+  onTrimDropped,
+  refreshLength,
   saveSettings,
   processAll,
   openConfirm,
@@ -543,8 +547,10 @@ export function useConfirmFlows({
   }
 
   function followCopy(track: TrackItem): void {
-    updateTrack(track.id, sourceTrashedPatch(track))
-    if (losesLaterTrim(track)) notify(tr('notices.trimDropped', { name: track.listLabel }))
+    const patch = sourceTrashedPatch(track)
+    updateTrack(track.id, patch)
+    if (patch.inputPath) refreshLength(track.id, patch.inputPath)
+    if (losesLaterTrim(track)) onTrimDropped(track.listLabel)
   }
 
   // This offer is never automatic: three runs on 15/09 looked like a correct replacement and

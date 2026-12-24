@@ -143,6 +143,20 @@ export function isDeclickStale(track: TrackItem, current: DeclickConfig): boolea
 // editor to ask: a batch, the keyboard shortcut, the palette. A track with no dial of its
 // own is never stale this way, so another track's pick or a changed Settings default
 // cannot send a finished file through the converter again.
+// Pending for nothing but a loudness that could not be measured in this file: trying again
+// changes nothing and rewrites the file.
+export function onlyUnmeasured(track: TrackItem): boolean {
+  const { normalize, normalizeUnmeasured } = track
+  return (
+    !!normalize &&
+    !!normalizeUnmeasured &&
+    sameNormalize(normalize, normalizeUnmeasured) &&
+    track.status === 'done' &&
+    !isStale(track) &&
+    !(track.declick && isDeclickStale(track, track.declick))
+  )
+}
+
 export function isDialStale(track: TrackItem): boolean {
   return (
     (track.normalize !== undefined && isNormalizeStale(track, track.normalize)) ||

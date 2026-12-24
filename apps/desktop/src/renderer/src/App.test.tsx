@@ -645,6 +645,7 @@ function setApi(over: Record<string, unknown> = {}): void {
     reportUnsavedCues: vi.fn<Api['reportUnsavedCues']>(),
     setPlaybackSounding: vi.fn<Api['setPlaybackSounding']>(),
     setHeldPaths: vi.fn<Api['setHeldPaths']>(),
+    reportBaked: vi.fn<Api['reportBaked']>(),
     quit: stubApi().quit,
     ...over,
     cues: { ...stubApi().cues, ...(over.cues as object | undefined) },
@@ -24277,6 +24278,7 @@ describe('App reopen last session', () => {
           ['/music/a.wav', '/music/b.wav'],
           expect.anything(),
           expect.any(Object),
+          {},
         ),
       { timeout: 3_000 },
     )
@@ -24344,6 +24346,7 @@ describe('App reopen last session', () => {
           ['/music/a.wav', '/music/b.wav'],
           expect.any(Object),
           expect.any(Object),
+          {},
         ),
       { timeout: 3000 },
     )
@@ -26442,9 +26445,7 @@ describe('App Copias music files', () => {
   // The original back from Backups never had the loudness, yet the row still took it as written:
   // the next update left the track at its old level without a word.
   it('applies the loudness again after the original is restored from Backups', async () => {
-    const trashRestore = vi
-      .fn<Api['trashRestore']>()
-      .mockResolvedValue({ restoredTo: '/music/a.wav' })
+    const reportBaked = vi.fn<Api['reportBaked']>()
     const normalize = { mode: 'loudness', targetLufs: -9, truePeakDb: -1, peakDb: -1 } as const
     const processTrack = vi.fn().mockResolvedValue({ outputPath: '/music/a.wav', inPlace: true })
     setApi({
@@ -26464,7 +26465,8 @@ describe('App Copias music files', () => {
           reason: 'replaced',
         },
       ]),
-      trashRestore,
+      trashRestore: vi.fn().mockResolvedValue({ restoredTo: '/music/a.wav' }),
+      reportBaked,
       processTrack,
     })
     await renderApp()
@@ -26484,12 +26486,79 @@ describe('App Copias music files', () => {
     runMenu('backups')
     fireEvent.click(await screen.findByTestId('trash-restore'))
     await screen.findByText(i18n.t('trash.restored', { name: 'a.wav' }))
-    expect(trashRestore).toHaveBeenCalledWith('e1', undefined, {
-      normalize: { value: normalize, at: expect.any(Number) },
-    })
+    expect(reportBaked).toHaveBeenLastCalledWith({ '/music/a.wav': {} })
     fireEvent.keyDown(window, { key: 'Escape' })
     await convertEdited('Third', 3)
     expect(processTrack.mock.calls[2][0].normalize?.mode).not.toBe('none')
+  })
+
+  it('tells of a cut that goes because the file restored is of another length', async () => {
+    const read = { tags: { title: 'T', artist: 'A' }, duration: 200, cover: null, foreignTags: [] }
+    const readMeta = vi.fn().mockResolvedValue(read)
+    setApi({
+      getLastSession: vi.fn<Api['getLastSession']>().mockResolvedValue({
+        paths: ['/music/a.wav'],
+        edits: {
+          '/music/a.wav': {
+            meta: { ...emptyMetadata(), title: 'T', artist: 'A' },
+            trim: { startSec: 2 },
+          },
+        },
+      }),
+      expandPaths: vi.fn(async (paths: string[]) => paths),
+      readMeta,
+      trashList: vi.fn().mockResolvedValue([
+        {
+          id: 'e1',
+          name: 'a.wav',
+          originalPath: '/music/a.wav',
+          storedPath: '/ud/trash/items/e1-a.wav',
+          bytes: 1024,
+          trashedAt: 1,
+          reason: 'replaced',
+        },
+      ]),
+      trashRestore: vi.fn().mockResolvedValue({ restoredTo: '/music/a.wav' }),
+    })
+    await renderApp()
+    fireEvent.click(await screen.findByTestId('last-session-action'))
+    await screen.findAllByTestId('track-row')
+    readMeta.mockResolvedValue({ ...read, duration: 204 })
+    runMenu('backups')
+    fireEvent.click(await screen.findByTestId('trash-restore'))
+    await screen.findByText(i18n.t('notices.trimReplaced', { name: 'T' }))
+  })
+
+  // The row is unedited, so nothing of it was saved but what its file carries: without that the
+  // Settings loudness ran again on a file that already had it.
+  it('does not apply the Settings loudness again to a file reopened with the session', async () => {
+    const normalize = { mode: 'loudness', targetLufs: -9, truePeakDb: -1, peakDb: -1 } as const
+    const processTrack = vi.fn().mockResolvedValue({ outputPath: '/music/a.wav', inPlace: true })
+    setApi({
+      getSettings: vi
+        .fn()
+        .mockResolvedValue(settings({ outputFormat: 'wav', overwriteOriginal: true, normalize })),
+      getLastSession: vi.fn<Api['getLastSession']>().mockResolvedValue({
+        paths: ['/music/a.wav'],
+        edits: {},
+        baked: { '/music/a.wav': { dials: { normalize: { value: normalize, at: 1 } } } },
+      }),
+      expandPaths: vi.fn(async (paths: string[]) => paths),
+      readTags: vi.fn().mockResolvedValue({ title: 'T', artist: 'A' }),
+      processTrack,
+    })
+    await renderApp()
+    fireEvent.click(await screen.findByTestId('last-session-action'))
+    fireEvent.click((await screen.findAllByTestId('track-row'))[0])
+    // Nothing left to write until a tag changes.
+    await screen.findByTestId('field-title')
+    expect(screen.queryByTestId('process-btn')).toBeNull()
+    fireEvent.change(screen.getByTestId('field-title'), { target: { value: 'Edited' } })
+    fireEvent.click(await screen.findByTestId('process-btn'))
+    const ok = screen.queryByTestId('confirm-ok')
+    if (ok) fireEvent.click(ok)
+    await waitFor(() => expect(processTrack).toHaveBeenCalled())
+    expect(processTrack.mock.calls[0][0].normalize.mode).toBe('none')
   })
 
   // Deleting a backup for good that fails (the file is locked, the disk went away) used to

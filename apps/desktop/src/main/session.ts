@@ -10,6 +10,7 @@ import type {
   BakedDials,
   NormalizeConfig,
   NormalizeMode,
+  SessionBaked,
   SessionData,
   SessionEdit,
 } from '../shared/types'
@@ -111,13 +112,27 @@ function sanitizePlaylists(raw: unknown): SessionEdit['playlists'] {
 }
 
 // Read as "already in the file", an unknown value would leave out a filter the file needs.
-function sanitizeBaked({ normalize, clicks, noise }: BakedDials): BakedDials {
+function sanitizeDials({ normalize, clicks, noise }: BakedDials): BakedDials {
   const dated = (dial: { at: number } | undefined): boolean => typeof dial?.at === 'number'
   return {
     ...(dated(normalize) && isNormalizeConfig(normalize?.value) && { normalize }),
     ...(dated(clicks) && isDeclickMode(clicks?.value) && { clicks }),
     ...(dated(noise) && isNoiseMode(noise?.value) && { noise }),
   }
+}
+
+function sanitizeBaked(raw: unknown, paths: string[]): SessionData['baked'] {
+  if (!isPlainObject(raw)) return undefined
+  const baked: Record<string, SessionBaked> = {}
+  for (const path of paths) {
+    const entry = raw[path]
+    if (!isPlainObject(entry) || !isPlainObject(entry.dials)) continue
+    baked[path] = {
+      dials: sanitizeDials(entry.dials),
+      ...(typeof entry.duration === 'number' && { duration: entry.duration }),
+    }
+  }
+  return Object.keys(baked).length > 0 ? baked : undefined
 }
 
 // An edit written by this app is well-formed, but the file is hand-editable and old
@@ -168,8 +183,6 @@ function sanitizeEdit(raw: unknown, previews: Map<string, ResolvedCover>): Sessi
   const declick = parseDeclick(edit.declick)
   if (declick) edit.declick = declick
   else delete edit.declick
-  if (isPlainObject(edit.inputBaked)) edit.inputBaked = sanitizeBaked(edit.inputBaked)
-  else delete edit.inputBaked
   // Sessions written before the beatgrid feature was removed still carry a
   // beatgrid key; drop it so the stale grid never rides the restore.
   delete (edit as Record<string, unknown>).beatgrid
@@ -191,6 +204,7 @@ async function loadSessionFile(file: string): Promise<SessionData> {
       paths?: unknown
       edits?: unknown
       view?: unknown
+      baked?: unknown
     }
     if (!Array.isArray(raw.paths)) return { paths: [], edits: {} }
     // Files deleted or unmounted since last quit would come back as broken rows;
@@ -216,7 +230,8 @@ async function loadSessionFile(file: string): Promise<SessionData> {
       }
     }
     const view = typeof raw.view === 'object' && raw.view !== null ? raw.view : undefined
-    return view ? { paths, edits, view } : { paths, edits }
+    const baked = sanitizeBaked(raw.baked, paths)
+    return { paths, edits, ...(view && { view }), ...(baked && { baked }) }
   } catch {
     return { paths: [], edits: {} }
   }
@@ -268,11 +283,12 @@ export function saveLastSession(
   paths: string[],
   edits: Record<string, SessionEdit>,
   view?: unknown,
+  baked?: SessionData['baked'],
 ): void {
   const path = sessionPath()
   const tmp = `${path}.tmp`
   keepPreviousSession(path, paths)
-  writeFileSync(tmp, JSON.stringify({ paths, edits, view }), 'utf-8')
+  writeFileSync(tmp, JSON.stringify({ paths, edits, view, baked }), 'utf-8')
   renameSync(tmp, path)
   storedPaths = paths
 }

@@ -85,7 +85,7 @@ export function exportedPatch(
   const outputBaked = bakedDials(track, lastCopy, level, declick)
   const baked = {
     outputBaked,
-    ...(followsOutput && { inputBaked: outputBaked, lengthUnread: true }),
+    ...(followsOutput && { inputBaked: outputBaked }),
   }
   // "Apple Music only": no file was kept in the output folder, so the track records no
   // outputPath and is flagged added — the editor then shows the Apple-Music confirmation
@@ -118,6 +118,7 @@ export function exportedPatch(
       stage: undefined,
       processedSignature: trackSignature(settledTrack),
       processedNormalize: level,
+      normalizeUnmeasured: result.normalizeSkipped ? normalize : undefined,
       processedDeclick: declick,
       // The staged state was just written out (here, into the Apple Music copy), so
       // nothing is at risk anymore: the session store stops persisting this track
@@ -167,6 +168,7 @@ export function exportedPatch(
     stage: undefined,
     processedSignature: trackSignature(settledTrack),
     processedNormalize: level,
+    normalizeUnmeasured: result.normalizeSkipped ? normalize : undefined,
     processedDeclick: declick,
     // The staged state now lives in the converted file, so nothing is at risk
     // anymore: the session store stops persisting this track and the reopen offer
@@ -191,7 +193,6 @@ export function sourceTrashedPatch(track: TrackItem): Partial<TrackItem> {
     inputPath: output,
     fileName: parseFileName(output).fileName,
     movedFrom: [...(track.movedFrom ?? []), track.inputPath],
-    ...((track.outputBaked || cut) && { lengthUnread: true }),
     ...(track.outputBaked && { inputBaked: track.outputBaked }),
     ...(cut && {
       trim: undefined,
@@ -203,9 +204,10 @@ export function sourceTrashedPatch(track: TrackItem): Partial<TrackItem> {
 }
 
 // Whether sourceTrashedPatch drops a cut the copy never got: one placed after the copy was made
-// with another.
+// with another. A row with no copy to follow keeps it staged.
 export function losesLaterTrim(track: TrackItem): boolean {
   const { processedSignature, trim } = track
+  if (!('inputPath' in sourceTrashedPatch(track))) return false
   const cut = processedSignature && signatureTrim(processedSignature)
   return !!trim && !!cut && (trim.startSec !== cut.startSec || trim.endSec !== cut.endSec)
 }
@@ -213,17 +215,25 @@ export function losesLaterTrim(track: TrackItem): boolean {
 // A probe of the same audio in the same format can differ by a frame or two.
 const SAME_LENGTH_SEC = 0.1
 
+// Whether two lengths cannot be of the same audio. One not known says nothing.
+export function otherLength(
+  before: number | null | undefined,
+  now: number | null | undefined,
+): boolean {
+  return before != null && now != null && Math.abs(before - now) > SAME_LENGTH_SEC
+}
+
 // The file under the row holds other audio when its length changed: a cut placed on the old one
 // and the filters it carried say nothing about this one.
 export function replacedAudioPatch(
   track: TrackItem,
   duration: number | null | undefined,
 ): Partial<TrackItem> {
-  if (track.lengthUnread || track.duration === undefined || duration == null) return {}
-  if (Math.abs(track.duration - duration) <= SAME_LENGTH_SEC) return {}
+  if (!otherLength(track.duration, duration)) return {}
   const { processedSignature, diskSignature } = track
   return {
-    ...(track.inputBaked && { inputBaked: undefined }),
+    ...(track.inputBaked && { inputBaked: {} }),
+    ...(track.normalizeUnmeasured && { normalizeUnmeasured: undefined }),
     ...(track.trim && {
       trim: undefined,
       ...(processedSignature && { processedSignature: withoutSignatureTrim(processedSignature) }),
@@ -232,8 +242,8 @@ export function replacedAudioPatch(
   }
 }
 
-// A backup went back over the file the row reads. A version an earlier restore set aside says
-// what it carries; any other lacks the filters written after it was taken.
+// A backup went back over the file the row reads. It says what it carries; one made before they
+// did lacks the filters written after it was taken.
 export function restoredBackupPatch(
   track: TrackItem,
   duration: number | undefined,
@@ -242,6 +252,7 @@ export function restoredBackupPatch(
   const { normalize, clicks, noise } = track.inputBaked ?? {}
   return {
     ...replacedAudioPatch(track, duration),
+    ...(track.normalizeUnmeasured && { normalizeUnmeasured: undefined }),
     inputBaked: baked ?? {
       ...(normalize && normalize.at <= trashedAt && { normalize }),
       ...(clicks && clicks.at <= trashedAt && { clicks }),

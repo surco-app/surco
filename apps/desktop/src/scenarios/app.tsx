@@ -78,7 +78,7 @@ function shellApi(
     getSettings: async () => settingsForRenderer(getSettings()),
     saveSettings: async (patch) => settingsForRenderer(saveSettings(sanitizeSettingsPatch(patch))),
     getLastSession: loadLastSession,
-    saveLastSession: async (paths, edits, view) => saveLastSession(paths, edits, view),
+    saveLastSession: async (...session) => saveLastSession(...session),
     saveLastSessionSync: saveLastSession,
     loadPreviousSession,
     clearPreviousSession: async () => clearPreviousSession(),

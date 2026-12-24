@@ -18,7 +18,7 @@ import {
   looseFacets,
   plannedWrite,
 } from './destination'
-import { isDialStale, isStale } from './dirty'
+import { isDialStale, isStale, onlyUnmeasured } from './dirty'
 import { missingRequired, missingRequiredOf } from './fields'
 import { missingSummary } from './missingSummary'
 import { selectionReplaceMode } from './replaceSelection'
@@ -36,6 +36,12 @@ function isConvertible(track: TrackItem): boolean {
 // re-export ran the plain gate and converted nothing (06/11).
 function inScope(track: TrackItem, again: boolean): boolean {
   return again ? track.status !== 'processing' : isConvertible(track)
+}
+
+// The tracks a run considers. One left pending by a loudness no try could measure stays out of a
+// run over several, but asking for it alone, or to convert again, still tries.
+function candidates(tracks: TrackItem[], again: boolean): TrackItem[] {
+  return again || tracks.length === 1 ? tracks : tracks.filter((t) => !onlyUnmeasured(t))
 }
 
 // Whether a single track can be converted right now: a convertible state plus every required
@@ -63,7 +69,7 @@ export function eligibleForBatch(
   customFields: readonly CustomField[] = [],
   again = false,
 ): string[] {
-  return tracks
+  return candidates(tracks, again)
     .filter((t) => canProcessTrack(t, requiredFields, customFields, again))
     .map((t) => t.id)
 }
@@ -76,7 +82,7 @@ export function leftOutForMissing(
 ): { count: number; fields: string[]; apart?: boolean } {
   const missing = new Set<string>()
   const perTrack: number[] = []
-  for (const track of tracks) {
+  for (const track of candidates(tracks, again)) {
     if (!inScope(track, again)) continue
     const fields = missingRequiredOf(track, requiredFields, customFields)
     if (fields.length === 0) continue
@@ -117,7 +123,9 @@ export function convertGate(
   return {
     ready: mixed
       ? []
-      : tracks.filter((t) => canProcessTrack(t, requiredFields, customFields, again)),
+      : candidates(tracks, again).filter((t) =>
+          canProcessTrack(t, requiredFields, customFields, again),
+        ),
     missing: leftOutForMissing(tracks, requiredFields, customFields, again),
     mixed,
   }

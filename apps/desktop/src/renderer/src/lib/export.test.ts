@@ -3,12 +3,7 @@ import type { Verification } from '../../../shared/verification'
 import type { TrackItem } from '../types'
 import { autoRetiredFile } from './autoRetiredFile'
 import { isStale, trackSignature } from './dirty'
-import {
-  exportedPatch,
-  replacedAudioPatch,
-  restoredBackupPatch,
-  sourceTrashedPatch,
-} from './export'
+import { exportedPatch, losesLaterTrim, restoredBackupPatch, sourceTrashedPatch } from './export'
 import { hasStagedEdits } from './sessionEdits'
 
 function track(over: Partial<TrackItem> = {}): TrackItem {
@@ -462,24 +457,13 @@ describe('sourceTrashedPatch', () => {
     expect({ ...tail, ...sourceTrashedPatch(tail) }.duration).toBe(207)
   })
 
-  // The length of the original is an estimate for some files (an MP3 with no Xing header) and
-  // the copy's own was never read: the first read of it cannot pass for other audio, or the
-  // noise reduction the copy has would run again.
-  it('does not take the first length read from the copy for other audio', () => {
-    const t = track({ duration: 210 })
-    const copied = {
-      ...t,
-      ...exportedPatch(t, { outputPath: '/out/a.wav', inPlace: false }, undefined, {
-        mode: 'off',
-        noise: 'medium',
-      }),
-    }
-    const moved = { ...copied, ...sourceTrashedPatch(copied) }
-    expect(replacedAudioPatch(moved, 214)).toStrictEqual({})
-    expect(replacedAudioPatch({ ...moved, lengthUnread: undefined }, 214)).toHaveProperty(
-      'inputBaked',
-      undefined,
-    )
+  // With no copy to go to, the row stays on its original and the cut is still staged.
+  it('loses no cut on a row with no copy to follow', () => {
+    const done = converted({ duration: 210, trim: { startSec: 3 } })
+    const later = { ...done, trim: { startSec: 5 } }
+    expect(losesLaterTrim(later)).toBe(true)
+    expect(losesLaterTrim({ ...later, outputPath: undefined })).toBe(false)
+    expect(losesLaterTrim({ ...later, outputPath: later.inputPath })).toBe(false)
   })
 
   // Its seconds were chosen on the whole original, which is gone: on the cut copy they fall
