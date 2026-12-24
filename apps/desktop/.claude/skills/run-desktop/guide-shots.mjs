@@ -50,6 +50,9 @@ export async function launch(lang, extra = {}, env = {}) {
       donateNudgeDismissed: true,
       outputDir: join(ud, 'Surco'),
       addToAppleMusic: false,
+      // With Music on the rail a fresh profile copies Music's Grouping into the audio files,
+      // the ones on the NAS included. A scene that needs Music turns it back on itself.
+      hiddenSources: ['appleMusic'],
       rekordboxDbPath: join(ud, 'no-rekordbox/master.db'),
       ...extra,
     }),
@@ -535,14 +538,12 @@ export const PLAYER_SCENE = {
   },
 }
 
-// With Music on the rail a fresh profile copies Music's Grouping into the audio files, the
-// ones on the NAS included; the editor fills the window, so the rail is never in these shots.
 // A profile written by hand counts as an old install and would open on Mix in 64: the guide
 // shows the flow a new install starts on.
-const CUE_SETTINGS = { hiddenSources: ['appleMusic'], activeCueFlow: 'entrada-y-drop' }
+const CUE_SETTINGS = { activeCueFlow: 'entrada-y-drop' }
 
 // A smart list is offered only in a program Surco keeps up to date.
-const SMART_LIST_SETTINGS = { hiddenSources: ['appleMusic'], syncRekordbox: true }
+const SMART_LIST_SETTINGS = { syncRekordbox: true }
 
 async function shoot(app, page, lang, id, scene) {
   await scene.run(app, page)

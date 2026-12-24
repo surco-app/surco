@@ -131,8 +131,8 @@ node guide-shots.mjs [sectionId ...] [--lang es,en]  # /guia walkthrough
   Cuadrar leaves the reference track's grid alone and the flow menu is only opened. The
   smart list scene (`listas`) shows rekordbox still counting, since the number needs the
   tags of the whole collection read off the NAS (over half an hour on a new profile), and
-  cancels the dialog. Those three launch with Music hidden; the other
-  scenes do not, so their profile still copies Music's Grouping into the audio files.
+  cancels the dialog. Every scene launches with Music hidden, so no profile copies
+  Music's Grouping into the audio files.
 
 ## Worst-case data (break-ui)
 
