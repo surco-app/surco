@@ -6,6 +6,7 @@ import type { OutputFormat } from '../../../shared/types'
 import type { TrackItem } from '../types'
 import { SectionBody } from './SectionBody'
 import { SectionHeader } from './SectionHeader'
+import { SECTION_ROOT } from './SectionStrip'
 import { Tooltip } from './Tooltip'
 
 interface Props {
@@ -58,10 +59,7 @@ export function OutputNameSection({
         .slice(0, -1)
         .join('/')
   return (
-    <div
-      data-testid="editor-output-name"
-      className="@container mt-6 border-t border-[var(--color-line)] pt-6 compact:mt-3 compact:pt-3"
-    >
+    <div data-testid="editor-output-name" className={`@container ${SECTION_ROOT}`}>
       <SectionHeader
         sectionId="output"
         title={tr('editor.outputName')}

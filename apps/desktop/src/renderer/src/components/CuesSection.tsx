@@ -285,6 +285,7 @@ import {
 } from './ReviewRun'
 import { SectionBody } from './SectionBody'
 import { MAXIMIZED_TITLE_ID, SectionHeader } from './SectionHeader'
+import { SECTION_ROOT, SectionStrip } from './SectionStrip'
 import { Select } from './Select'
 import { SPLIT_ITEM, SPLIT_MENU, SPLIT_MENU_DOWN, useSplitMenu } from './SplitButton'
 import { Tooltip } from './Tooltip'
@@ -676,7 +677,7 @@ function CueKeys({
         <ul
           data-testid="cues-legend"
           aria-label={tr('editor.cues.keys.label')}
-          className={`${FLOAT_SURFACE} animate-pop-flat absolute top-full right-0 z-20 mt-1 grid w-max origin-top-right grid-cols-2 gap-x-5 gap-y-1.5 p-3 text-xs text-fg-dim`}
+          className={`${FLOAT_SURFACE} animate-pop-flat absolute top-full right-0 z-30 mt-1 grid w-max origin-top-right grid-cols-2 gap-x-5 gap-y-1.5 p-3 text-xs text-fg-dim`}
         >
           {keys.map(([chord, what]) => (
             <li key={chord} className="flex items-center gap-1.5">
@@ -4461,7 +4462,7 @@ function Editing({
           onKeyDown={onMenuKeyDown}
           onClickCapture={ignoreDisabledClick}
           style={{ left: menu.x, top: menu.y }}
-          className={`${MENU_SURFACE} absolute z-20 text-xs`}
+          className={`${MENU_SURFACE} absolute z-30 text-xs`}
         >
           <button
             type="button"
@@ -4507,7 +4508,7 @@ function Editing({
           onKeyDown={onMenuKeyDown}
           onClickCapture={ignoreDisabledClick}
           style={{ left: markMenu.x, top: markMenu.y }}
-          className={`${MENU_SURFACE} absolute z-20 text-xs`}
+          className={`${MENU_SURFACE} absolute z-30 text-xs`}
         >
           {markMenu.palette ? (
             <div className="p-1">
@@ -4638,7 +4639,7 @@ function Editing({
               {colourOpen && (
                 <div
                   data-testid="cues-colour-popover"
-                  className={`${FLOAT_SURFACE} animate-pop-flat absolute z-20 mt-1 origin-top-left p-2`}
+                  className={`${FLOAT_SURFACE} animate-pop-flat absolute z-30 mt-1 origin-top-left p-2`}
                 >
                   <CuePalette
                     value={selected.color}
@@ -5358,49 +5359,48 @@ export function CuesSection({
   return (
     <div
       data-testid="cues-section"
-      className={
-        full
-          ? 'flex h-full flex-col'
-          : 'mt-6 border-t border-[var(--color-line)] pt-6 compact:mt-3 compact:pt-3'
-      }
+      className={full ? 'flex h-full flex-col' : SECTION_ROOT}
       ref={sectionRef}
     >
       {/* The header's own width decides where the flow picker and Auto marcar share a row
           (flowPickerRoom): the folded editor is as wide as the panel the DJ left it. A box of
-          its own, so the section's menus and bars stay out of the query's containment. */}
+          its own, so the section's menus and bars stay out of the query's containment. The strip
+          goes around it: inside, it would have only that box to stick along. */}
       {!full && (
-        <div data-testid="cues-header-room" className="@container">
-          <SectionHeader
-            sectionId="cues"
-            maximizable
-            title={tr('editor.cues.title')}
-            open={open}
-            onToggle={onToggle}
-            help={[
-              tr('editor.cues.help'),
-              ...(provisional && provisionalHelp ? [tr(provisionalHelp)] : []),
-              ...(colourHelp ? [tr(colourHelp)] : []),
-            ].join(' ')}
-            status={
-              provisional || replacedShift ? (
-                <>
-                  {provisional && <ProvisionalMark bpm={provisional.bpm} />}
-                  {replacedShift && <ReplacedPill shift={replacedShift} />}
-                </>
-              ) : undefined
-            }
-            titleMark={<HeaderSaveMark unsaved={unsaved} saved={saveEcho.saved} />}
-            titleMarkLabel={
-              unsaved
-                ? tr('editor.cues.unsaved')
-                : saveEcho.saved
-                  ? tr('editor.cues.saved')
-                  : undefined
-            }
-            statusAction={<span ref={setHeaderSlot} className="flex min-w-0 items-center" />}
-            titleAside={<span ref={setAsideSlot} className="flex min-w-0 flex-1 items-center" />}
-          />
-        </div>
+        <SectionStrip>
+          <div data-testid="cues-header-room" className="@container">
+            <SectionHeader
+              sectionId="cues"
+              maximizable
+              title={tr('editor.cues.title')}
+              open={open}
+              onToggle={onToggle}
+              help={[
+                tr('editor.cues.help'),
+                ...(provisional && provisionalHelp ? [tr(provisionalHelp)] : []),
+                ...(colourHelp ? [tr(colourHelp)] : []),
+              ].join(' ')}
+              status={
+                provisional || replacedShift ? (
+                  <>
+                    {provisional && <ProvisionalMark bpm={provisional.bpm} />}
+                    {replacedShift && <ReplacedPill shift={replacedShift} />}
+                  </>
+                ) : undefined
+              }
+              titleMark={<HeaderSaveMark unsaved={unsaved} saved={saveEcho.saved} />}
+              titleMarkLabel={
+                unsaved
+                  ? tr('editor.cues.unsaved')
+                  : saveEcho.saved
+                    ? tr('editor.cues.saved')
+                    : undefined
+              }
+              statusAction={<span ref={setHeaderSlot} className="flex min-w-0 items-center" />}
+              titleAside={<span ref={setAsideSlot} className="flex min-w-0 flex-1 items-center" />}
+            />
+          </div>
+        </SectionStrip>
       )}
       {/* Full screen draws its own header in place of SectionHeader, so the overlay dialog's
       name comes from here. */}

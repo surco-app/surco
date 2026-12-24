@@ -630,7 +630,7 @@ export const Field = memo(function Field({
                 ref={valuesListRef}
                 onKeyDown={onValuesKeyDown}
                 data-bare={valuesKeyed}
-                className={`${MENU_SURFACE} animate-pop-flat absolute top-full right-0 left-0 z-20 mt-1 max-h-64 origin-top-right overflow-y-auto`}
+                className={`${MENU_SURFACE} animate-pop-flat absolute top-full right-0 left-0 z-30 mt-1 max-h-64 origin-top-right overflow-y-auto`}
               >
                 {mixedValues?.map(({ value: v, count }, i) => (
                   <button

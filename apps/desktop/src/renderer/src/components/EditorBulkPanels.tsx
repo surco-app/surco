@@ -1,5 +1,6 @@
 import type { LucideIcon } from 'lucide-react'
 import type React from 'react'
+import { SECTION_FOOT, SECTION_ROOT, SectionTitle } from './SectionStrip'
 
 // The three panels a section slot shows when its per-track control has no story to tell —
 // under a multi-selection, or in overwrite mode. They were written inline inside the section
@@ -24,20 +25,19 @@ export function BulkActionSection({
   onClick: () => void
 }): React.JSX.Element {
   return (
-    <div
-      data-testid={testid}
-      className="mt-6 border-t border-[var(--color-line)] pt-6 compact:mt-3 compact:pt-3"
-    >
-      <p className="text-section font-semibold text-fg-muted">{title}</p>
-      <button
-        type="button"
-        data-testid={buttonTestid}
-        onClick={onClick}
-        className="press mt-3 inline-flex items-center gap-2 rounded-lg border border-[var(--color-line-strong)] px-3 py-1.5 text-xs text-fg-muted transition-colors hover:text-fg"
-      >
-        <Icon className="h-3 w-3" aria-hidden="true" />
-        {label}
-      </button>
+    <div data-testid={testid} className={SECTION_ROOT}>
+      <SectionTitle>{title}</SectionTitle>
+      <div className={SECTION_FOOT}>
+        <button
+          type="button"
+          data-testid={buttonTestid}
+          onClick={onClick}
+          className="press mt-3 inline-flex items-center gap-2 rounded-lg border border-[var(--color-line-strong)] px-3 py-1.5 text-xs text-fg-muted transition-colors hover:text-fg"
+        >
+          <Icon className="h-3 w-3" aria-hidden="true" />
+          {label}
+        </button>
+      </div>
     </div>
   )
 }
@@ -55,13 +55,10 @@ export function OverwriteNotice({
   lossy: boolean
 }): React.JSX.Element {
   return (
-    <div
-      data-testid="overwrite-notice"
-      className="mt-6 border-t border-[var(--color-line)] pt-6 compact:mt-3 compact:pt-3"
-    >
-      <p className="text-section font-semibold text-fg-muted">{title}</p>
+    <div data-testid="overwrite-notice" className={SECTION_ROOT}>
+      <SectionTitle>{title}</SectionTitle>
       <p
-        className={`mt-2 text-xs ${lossy ? 'text-danger' : 'text-fg-dim'}`}
+        className={`mt-3 ${SECTION_FOOT} text-xs ${lossy ? 'text-danger' : 'text-fg-dim'}`}
         data-testid="overwrite-hint"
       >
         {hint}

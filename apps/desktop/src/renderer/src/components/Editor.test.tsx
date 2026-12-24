@@ -7400,19 +7400,6 @@ describe('Editor Apple Music library section', () => {
     )
   })
 
-  it('separates the metadata form from the library section only when that section shows', () => {
-    setApi('darwin')
-    renderEditor({ id: 'a', meta: { title: 'Strobe', artist: 'deadmau5' } }, 'wav', {
-      libraryIndex: owned,
-    })
-    expect(screen.getByTestId('metadata-block')).toHaveAttribute('data-separated', 'true')
-    cleanup()
-    renderEditor({ id: 'a', meta: { title: 'Unknown', artist: 'Nobody' } }, 'wav', {
-      libraryIndex: null,
-    })
-    expect(screen.getByTestId('metadata-block')).toHaveAttribute('data-separated', 'false')
-  })
-
   it('leaves the library section out when it is hidden in the layout', () => {
     setApi('darwin')
     renderEditor({ id: 'a', meta: { title: 'Strobe', artist: 'deadmau5' } }, 'wav', {
@@ -10984,6 +10971,48 @@ describe('Editor section groups', () => {
     expect(errors.flat().join(' ')).not.toContain('same key')
   })
 
+  // The line between sections was the one between rows, so it parted nothing. The strip does it.
+  it('heads every section with a strip and draws no line between them', () => {
+    renderEditor({ id: 'a' }, 'wav', { showLoudness: true })
+    const scroller = screen.getByTestId('editor-scroll')
+    const headers = scroller.querySelectorAll('[data-section-header]')
+    expect(headers.length).toBeGreaterThan(4)
+    for (const header of headers) {
+      const strip = header.closest('[data-testid="section-strip"]')
+      expect(strip).not.toBeNull()
+      expect(strip?.parentElement).not.toHaveClass('border-t')
+    }
+    expect(within(screen.getByTestId('metadata-block')).getByTestId('section-strip')).toBeVisible()
+    expect(screen.queryByTestId('group-rule')).toBeNull()
+  })
+
+  it('keeps the room of the strip over the section the focus moves to', () => {
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      if (this.dataset.testid !== 'section-strip') return 0
+      return this.querySelector('[data-section-header="quality"]') ? 68 : 40
+    })
+    onTestFinished(() => {
+      vi.restoreAllMocks()
+    })
+    renderEditor({ id: 'a' }, 'wav', { showLoudness: true, visibleFields: ['album'] })
+    const scroller = screen.getByTestId('editor-scroll')
+    expect(scroller.style.scrollPaddingTop).toBe('68px')
+    act(() => screen.getByTestId('field-album').focus())
+    expect(scroller.style.scrollPaddingTop).toBe('40px')
+    act(() => screen.getByTestId('field-album').blur())
+    expect(scroller.style.scrollPaddingTop).toBe('68px')
+  })
+
+  it('shows one header and no strip in a maximized section, which has no other to be told from', () => {
+    renderEditor({ id: 'a' })
+    fireEvent.click(within(screen.getByTestId('editor-trim')).getByTestId('section-maximize'))
+    const overlay = within(screen.getByTestId('section-maximized-overlay'))
+    expect(overlay.getAllByTestId('section-title')).toHaveLength(1)
+    expect(overlay.queryByTestId('section-strip')).toBeNull()
+  })
+
   it('opens the audio phase right before the first audio section', () => {
     renderEditor({ id: 'a' })
     // The heading sits immediately above Silence trim (the first audio section in
@@ -11695,6 +11724,13 @@ describe('Editor on a track opened from a selection', () => {
     expect(button).toHaveTextContent('12')
     fireEvent.click(button)
     expect(back).toHaveBeenCalledTimes(1)
+  })
+
+  // Inside the scroller it stood at the same top as the title strips and covered them.
+  it('stands over the scroller, clear of the title strips that stick to its top', () => {
+    renderEditor({ id: 'a' }, 'wav', { backToSelection: { count: 12, back: vi.fn() } })
+    const button = screen.getByTestId('editor-back-to-selection')
+    expect(screen.getByTestId('editor-scroll')).not.toContainElement(button)
   })
 
   it('offers no way back on a track selected by itself', () => {

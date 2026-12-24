@@ -25,6 +25,7 @@ import { NormalizeFinding } from './NormalizeFinding'
 import { NormalizePicker } from './NormalizePicker'
 import { SectionBody } from './SectionBody'
 import { SectionHeader } from './SectionHeader'
+import { SECTION_ROOT } from './SectionStrip'
 import { Tooltip } from './Tooltip'
 import { WaveformCompare, WaveformSolo } from './WaveformCompare'
 
@@ -195,10 +196,7 @@ export function NormalizeSection({
     </p>
   )
   return (
-    <div
-      data-testid="editor-normalize"
-      className="mt-6 border-t border-[var(--color-line)] pt-6 compact:mt-3 compact:pt-3"
-    >
+    <div data-testid="editor-normalize" className={SECTION_ROOT}>
       <SectionHeader
         title={tr('normalize.title')}
         open={open}

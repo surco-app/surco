@@ -62,6 +62,14 @@ describe('theme text contrast (WCAG 1.4.3 AA)', () => {
       })
     }
 
+    // The tone of a section's title strip: apart from the panel at a glance, and everything a
+    // header writes on it still readable.
+    it(`${theme} reads every text tone at 4.5:1 on the title strip, a step off the panel`, () => {
+      expect(contrast(t['color-strip'], t['color-panel'])).toBeGreaterThan(1.1)
+      for (const token of ['fg', 'fg-muted', 'fg-dim', 'fg-faint', 'warn', 'danger', 'accent'])
+        expect(contrast(t[`color-${token}`], t['color-strip'])).toBeGreaterThanOrEqual(4.5)
+    })
+
     it(`${theme} keeps fg, fg-muted, fg-dim and fg-faint in descending order of emphasis`, () => {
       const [fg, muted, dim, faint] = [
         'color-fg',
@@ -619,8 +627,10 @@ const BLENDS: Record<Theme, Record<string, Blend>> = {
   dark: {
     'color-accent-hover': ['blue', 60, 'fg'],
     'color-fg-faint': ['dark5', 50, 'fg_dark'],
+    'color-strip': ['bg_highlight', 55, 'bg'],
   },
   light: {
+    'color-strip': ['window', 50, 'background'],
     'color-accent-hover': ['link', 85, 'label'],
     'color-accent-soft': ['link', 15, 'white'],
     'color-row-selected': ['link', 26, 'white'],

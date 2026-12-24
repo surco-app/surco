@@ -32,6 +32,7 @@ import { LoudnessSkeleton } from './LoudnessSkeleton'
 import { SectionBody } from './SectionBody'
 import { SectionHeader } from './SectionHeader'
 import { SectionPill } from './SectionPill'
+import { SECTION_ROOT } from './SectionStrip'
 import { Spectrogram } from './Spectrogram'
 import { SpectrumLoading } from './SpectrumLoading'
 import { Tooltip } from './Tooltip'
@@ -486,7 +487,7 @@ export function QualitySection({
     </>
   )
   return (
-    <div className="relative mt-6 border-t border-[var(--color-line)] pt-6 compact:mt-3 compact:pt-3">
+    <div className={`relative ${SECTION_ROOT}`}>
       <p data-testid="quality-status" role="status" className="sr-only">
         {announcement}
       </p>
