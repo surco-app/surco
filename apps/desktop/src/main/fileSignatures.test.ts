@@ -83,6 +83,21 @@ describe('fileSignatures', () => {
     expect(stat).toHaveBeenCalledOnce()
   })
 
+  // Opening a collection asks for the date of every file for its verdicts, behind everything else.
+  // A row on screen that waited on that same question waited for the whole collection.
+  it('asks ahead of the queue for a file whose date is already being asked for behind it', async () => {
+    const { signatures, stat } = setup({}, { '/nas/a.wav': 100 })
+
+    const behind = signatures.mtimeOf('/nas/a.wav', { urgent: false })
+    const ahead = [1, 2].map(() => signatures.mtimeOf('/nas/a.wav', { urgent: true }))
+
+    expect(stat.mock.calls).toEqual([
+      ['/nas/a.wav', { urgent: false }],
+      ['/nas/a.wav', { urgent: true }],
+    ])
+    expect(await Promise.all([behind, ...ahead])).toEqual([100, 100, 100])
+  })
+
   it('checks a remembered date in the background and says nothing when it still holds', async () => {
     const { signatures, onChanged, verify, verifyStat } = setup(
       { '/nas/a.wav': 100 },
