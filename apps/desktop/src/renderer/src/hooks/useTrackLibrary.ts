@@ -829,7 +829,10 @@ export function useTrackLibrary({
     const carried = { inFiles: true, ...(inputBaked && { inputBaked }) }
     if (!saved) return carried
     restoredEdits.current.delete(t.inputPath)
-    if (hasStagedEdits(t) || t.normalize !== undefined || t.declick !== undefined) return carried
+    // The art Music lends a file with none is no edit of the DJ's, though the file lacks it.
+    const lentArt = !!t.coverPath && t.coverUrl === t.embeddedCover && !t.coverPicked
+    const edited = hasStagedEdits(lentArt ? { ...t, coverUrl: undefined, coverPath: undefined } : t)
+    if (edited || t.normalize !== undefined || t.declick !== undefined) return carried
     const restored = restoredPatch(saved)
     return {
       ...restored,
@@ -851,8 +854,12 @@ export function useTrackLibrary({
   // had staged but not applied when the last session ended.
   function restoredPatch(saved: SessionEdit): Partial<TrackItem> {
     const patch: Partial<TrackItem> = {}
-    if (saved.coverUrl || saved.coverRemoved) patch.coverUrl = saved.coverUrl
-    if (saved.coverPath) patch.coverPath = saved.coverPath
+    // A cover comes with its own path or none: the one left on the row, of the art Music lent,
+    // would be exported in its place.
+    if (saved.coverUrl || saved.coverRemoved) {
+      patch.coverUrl = saved.coverUrl
+      patch.coverPath = saved.coverPath
+    } else if (saved.coverPath) patch.coverPath = saved.coverPath
 
     // Without these two a reopened row forgets it belongs to a library copy: the convert
     // button offers to ADD a track that is already there (a second copy of the same song),

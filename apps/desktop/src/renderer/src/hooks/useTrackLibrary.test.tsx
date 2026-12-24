@@ -4059,6 +4059,7 @@ describe('useTrackLibrary edits made while the file is read', () => {
             await act(() => result.current.addPaths([path], saved && { [path]: saved }))
 
           expect(coverSourceOf(result.current.tracks[0])).toEqual(music)
+          expect(result.current.tracks[0].matched).toBe(true)
         },
       )
 
@@ -4456,6 +4457,98 @@ describe('useTrackLibrary a row whose cached tags are still to be written', () =
     await tick()
 
     expect(row().meta).toMatchObject({ title: 'Old', bpm: '128' })
+  })
+})
+
+// Music lends its art to a file with none, and the row then differs from the file. Taken for an edit
+// of the DJ's, it used up the edit saved last session without applying it.
+describe('useTrackLibrary a saved edit over a loaded row that shows the art of Music', () => {
+  const path = '/m/a.wav'
+  const music = { coverUrl: 'surco://cover/music.jpg', coverPath: '/art/music.jpg' }
+  const release = 'https://art/release.jpg'
+
+  async function join(saved: SessionEdit, before: Partial<TrackItem> = {}): Promise<TrackItem> {
+    setApi({
+      expandPaths: async (files: string[]) => files,
+      readMeta: vi.fn<Api['readMeta']>().mockResolvedValue({
+        tags: { ...emptyMetadata(), title: 'Tagged' },
+        duration: 180,
+        cover: null,
+        foreignTags: [],
+      }),
+    })
+    const { result } = renderHook(() =>
+      useTrackLibrary({
+        setSelection: vi.fn(),
+        onForget: vi.fn(),
+        onRemove: vi.fn(),
+        onClear: vi.fn(),
+        onMetaLoaded: vi.fn(),
+        onDuplicatesSkipped: vi.fn(),
+        onNoAudioFound: vi.fn(),
+        onMetaReadFailed: vi.fn(),
+      }),
+    )
+    await act(async () => {
+      await result.current.openSourcePlaylist(
+        [{ path, separator: false, meta: music }],
+        'appleMusic',
+      )
+    })
+    await waitFor(() => expect(result.current.tracks[0].loadingMeta).toBe(false))
+    expect(result.current.tracks[0]).toMatchObject({ ...music, embeddedCover: music.coverUrl })
+    act(() => result.current.updateTrack(result.current.tracks[0].id, before))
+    await act(() => result.current.addPaths([path], { [path]: saved }))
+    expect(result.current.tracks[0].inFiles).toBe(true)
+    return result.current.tracks[0]
+  }
+  const meta = { ...emptyMetadata(), title: 'Saved' }
+
+  it('applies the saved tags and leaves the art', async () => {
+    const row = await join({ meta })
+
+    expect(row.meta.title).toBe('Saved')
+    expect(coverSourceOf(row)).toEqual(music)
+  })
+
+  it('exports the saved release cover, not the file of the art of Music', async () => {
+    const row = await join({ meta, coverUrl: release, coverPicked: true })
+
+    expect(coverSourceOf(row)).toEqual({ coverUrl: release, coverPath: undefined })
+  })
+
+  it('exports no cover when the saved edit took it off', async () => {
+    const row = await join({ meta, coverRemoved: true })
+
+    expect(row.coverRemoved).toBe(true)
+    expect(coverSourceOf(row)).toEqual({ coverUrl: undefined, coverPath: undefined })
+  })
+
+  it.each([
+    ['another', { coverUrl: 'blob:picked', coverPath: '/art/picked.jpg' }],
+    ['the one of Music', music],
+  ])('leaves a row whose cover the DJ picked as it is (%s)', async (_, cover) => {
+    const row = await join({ meta }, { ...cover, coverPicked: true })
+
+    expect(row).toMatchObject({ ...cover, meta: { title: 'Tagged' } })
+  })
+
+  it('leaves a row with a cover other than the art of Music as it is', async () => {
+    const lent = { coverUrl: 'surco://cover/copy.jpg', coverPath: '/art/copy.jpg' }
+
+    expect(await join({ meta }, lent)).toMatchObject({ ...lent, meta: { title: 'Tagged' } })
+  })
+
+  it('exports the saved cover file when its preview could not be made', async () => {
+    const row = await join({ meta, coverPath: '/art/saved.jpg', coverPicked: true })
+
+    expect(coverSourceOf(row).coverPath).toBe('/art/saved.jpg')
+  })
+
+  it('leaves a row whose tags were edited as it is', async () => {
+    const edited = { ...emptyMetadata(), title: 'Typed' }
+
+    expect((await join({ meta }, { meta: edited })).meta.title).toBe('Typed')
   })
 })
 
