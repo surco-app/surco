@@ -477,6 +477,36 @@ describe('fileStamp', () => {
       { '/media': 1, '/media/dj': 1 },
       null,
     ],
+    [
+      'a file deleted from a plain folder under a place drives are mounted in',
+      '/mnt/music/Techno/a.mp3',
+      { '/mnt': 1, '/mnt/music': 1, '/mnt/music/Techno': 1 },
+      'gone',
+    ],
+    [
+      'a file deleted from the system disk, reached by its name among the drives',
+      '/Volumes/Macintosh HD/Users/dj/Music/a.mp3',
+      {
+        '/Volumes': 1,
+        '/Volumes/Macintosh HD': 1,
+        '/Volumes/Macintosh HD/Users': 1,
+        '/Volumes/Macintosh HD/Users/dj': 1,
+        '/Volumes/Macintosh HD/Users/dj/Music': 1,
+      },
+      'gone',
+    ],
+    [
+      'a file of a drive Linux ejected badly, its mount point left behind under the user',
+      '/run/media/dj/USB/a.mp3',
+      { '/run/media': 1, '/run/media/dj': 1, '/run/media/dj/USB': 1 },
+      null,
+    ],
+    [
+      'a file deleted from a plain folder below where Linux mounts for a user',
+      '/media/dj/music/Techno/a.mp3',
+      { '/media': 1, '/media/dj': 1, '/media/dj/music': 1, '/media/dj/music/Techno': 1 },
+      'gone',
+    ],
   ])('%s', async (_case, path, devs, stamp) => {
     expect(await stampWith(disk(devs), noLink)(path)).toBe(stamp)
   })
