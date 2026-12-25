@@ -234,7 +234,7 @@ export function LoudnessReadout({
       : []),
   ].filter((f) => f !== false)
   const peakOver = loud && !silent && peak !== null && gradeTruePeak(peak) === 'bad'
-  const odd = (figures.length + (peakOver ? 1 : 0)) % 2 === 1
+  const odd = figures.length % 2 === 1
   return (
     <div data-testid="loudness-readout" className={LOUDNESS_FRAME.root} {...handoff}>
       <div data-testid="loudness-head" className={LOUDNESS_FRAME.head}>
@@ -266,7 +266,8 @@ export function LoudnessReadout({
             testid={f.testid}
             grade={f.grade ?? undefined}
             hint={f.hint}
-            wide={odd && !peakOver && i === figures.length - 1}
+            wide={odd && i === figures.length - 1}
+            wraps={f.id === 'peak' && Boolean(peakOver)}
             label={
               <>
                 {f.label}
@@ -299,21 +300,17 @@ export function LoudnessReadout({
                 {f.estimate === unchanged ? f.estimate : `→ ${f.estimate}`}
               </span>
             )}
+            {/* Under the figure it speaks of, so the peak is named once. */}
+            {f.id === 'peak' && peakOver && (
+              <span
+                data-testid="loudness-peak-note"
+                className="block text-label leading-4 font-normal text-danger"
+              >
+                {tr('editor.loudnessPeakOver')}
+              </span>
+            )}
           </Fact>
         ))}
-        {/* It names the peak again because it takes the last row, away from it. */}
-        {peakOver && (
-          <Fact
-            testid="loudness-peak-note"
-            wraps
-            wide={odd}
-            label={<span className="text-label">{tr('editor.loudnessPeakLabel')}</span>}
-          >
-            <span className="text-label leading-4 font-normal text-danger">
-              {tr('editor.loudnessPeakOver')}
-            </span>
-          </Fact>
-        )}
         {!loud && <Fact testid="loudness-failed" wide wraps label={tr('editor.loudnessFailed')} />}
       </FactList>
     </div>

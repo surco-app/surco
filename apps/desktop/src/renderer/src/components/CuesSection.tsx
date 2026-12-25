@@ -127,6 +127,7 @@ import {
   useAutoSavedGrid,
   useUndoneAutoSavedGrid,
 } from '../lib/autoSavedGrid'
+import { SECONDARY_BUTTON_SMALL } from '../lib/buttons'
 import type { CueActions } from '../lib/commands'
 import { mapWithConcurrency } from '../lib/concurrency'
 import { type DetailSource, detailSourceOf } from '../lib/cueDetail'
@@ -4663,7 +4664,7 @@ function Editing({
               type="button"
               data-testid="cues-delete"
               onClick={() => dispatch(removeOf(selected.key))}
-              className="press whitespace-nowrap rounded-lg border border-[var(--color-line-strong)] px-3 py-1 hover:bg-[var(--color-hover)]"
+              className={`${SECONDARY_BUTTON_SMALL} whitespace-nowrap`}
             >
               {tr('editor.cues.delete')}
             </button>

@@ -51,7 +51,7 @@ Verde, ámbar y rojo (`good`, `warn`, `danger`) solo dicen un estado. Nunca ador
 - Tres duraciones (120, 200 y 240 ms) y una sola curva.
 - Un control apagado baja al 40 %.
 
-`designScale.test.ts` comprueba los tamaños, las duraciones, la curva, el apagado, las esquinas de las ventanas, el botón principal y la cabecera de las ventanas.
+`designScale.test.ts` comprueba los tamaños, las duraciones, la curva, el apagado, las esquinas de las ventanas, el botón principal, los secundarios sin caja y la cabecera de las ventanas.
 
 ## Piezas
 
@@ -65,7 +65,9 @@ Verde, ámbar y rojo (`good`, `warn`, `danger`) solo dicen un estado. Nunca ador
 | Elegir uno entre pocos valores | `SegmentedControl` | `components/SegmentedControl.tsx` |
 | Botón principal de una ventana | `PRIMARY_BUTTON` | `lib/buttons.ts` |
 | Botón principal dentro de un panel | `PRIMARY_BUTTON_SMALL` | `lib/buttons.ts` |
-| Acción secundaria | `SETTINGS_ACTION` | `components/settings/SettingsPrimitives.tsx` |
+| Acción secundaria de una ventana, junto al botón principal | `SECONDARY_BUTTON` | `lib/buttons.ts` |
+| Acción secundaria dentro de un panel | `SECONDARY_BUTTON_SMALL` | `lib/buttons.ts` |
+| Acción secundaria en Ajustes, alineada con su rótulo | `SETTINGS_ACTION` | `components/settings/SettingsPrimitives.tsx` |
 | Una casilla en Ajustes | `CheckboxRow` | `components/settings/CheckboxRow.tsx` |
 | Un menú o algo que flota | `MENU_SURFACE`, `FLOAT_SURFACE` | `lib/floatSurface.ts` |
 | Una ventana | `ModalShell` | `components/ModalShell.tsx` |
@@ -85,10 +87,20 @@ De arriba abajo:
 
 Mientras se analiza, el esqueleto se dibuja con las mismas piezas y mide lo mismo que el resultado.
 
+## Una ventana
+
+- Una ventana de tarea abre con `ModalHeader`, su título sin icono delante y la línea de lado a lado.
+- A la derecha lleva `ModalCloseButton`, que cierra igual que Cancelar, Esc o un clic fuera. Si algo en curso no deja cerrar, el ✕ tampoco cierra.
+- Lo que la ventana pide o explica va en `below`, bajo el título.
+- Una alerta no lleva cabecera ni ✕. Es una pregunta y sus respuestas, como en macOS, o un resultado con su botón. Lo son `ConfirmDialog`, la de salir, las de Revisar y la de comentarios enviados.
+- Quedan fuera la paleta de comandos, la carátula ampliada y Ajustes, cuya barra de pestañas llega hasta arriba.
+
 ## Botones
 
 - Un solo botón relleno en acento por vista, el de la acción principal.
 - Lo demás es una palabra en acento, sin caja, o un icono con su `Tooltip` y su `aria-label`.
+- Ningún botón secundario lleva borde, tampoco en una ventana. Cancelar, Atrás o Rehacer son `SECONDARY_BUTTON` o `SECONDARY_BUTTON_SMALL`, a la altura del botón principal que tienen al lado.
+- Solo conservan el borde los controles que no son esa palabra, como un campo, una muestra de color, una pastilla o un pad vacío.
 - Lo que tiene Deshacer se hace sin preguntar. Solo se pregunta por lo que no tiene vuelta atrás.
 - En Ajustes, lo que depende de otra opción se atenúa y no desaparece.
 
@@ -104,4 +116,5 @@ Mientras se analiza, el esqueleto se dibuja con las mismas piezas y mide lo mism
 Repaso del 25/12/2026. Al arreglar uno, se borra de esta lista.
 
 - [ ] **Las casillas** fuera de Ajustes se escriben a mano en cada sitio.
+- [ ] **La ventana de donar** lleva la cifra como título y no tiene ✕, porque no hay un texto de título en los catálogos.
 - [ ] **`SETTINGS_ACTION`** sirve para toda la app, pero su nombre y su sitio dicen que es solo de Ajustes.

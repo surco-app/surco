@@ -3,12 +3,10 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Settings } from '../../../shared/types'
 import { mainErrorMessage } from '../lib/ipcError'
-import { SettingsLabel } from './settings/SettingsPrimitives'
+import { SETTINGS_ACTION, SettingsLabel } from './settings/SettingsPrimitives'
 
 const INPUT =
   'w-full rounded-lg border border-[var(--color-input-border)] bg-[var(--color-field)] px-3 py-2 text-sm outline-none focus:border-[var(--color-accent)] disabled:cursor-not-allowed'
-const BUTTON =
-  'press rounded-lg border border-[var(--color-line-strong)] bg-[var(--color-panel-2)] px-3 py-2 text-sm hover:bg-[var(--color-line-strong)] disabled:cursor-not-allowed disabled:opacity-40'
 
 export function BeatportAccountField({
   username,
@@ -56,7 +54,7 @@ export function BeatportAccountField({
           data-testid="beatport-disconnect"
           disabled={busy}
           onClick={() => run(() => window.api.beatportDisconnect())}
-          className={BUTTON}
+          className={SETTINGS_ACTION}
         >
           {tr('settings.beatportDisconnect')}
         </button>
@@ -103,7 +101,7 @@ export function BeatportAccountField({
           data-testid="beatport-connect"
           disabled={disabled || busy || !user.trim() || !password}
           onClick={() => run(() => window.api.beatportConnect(user, password))}
-          className={BUTTON}
+          className={SETTINGS_ACTION}
         >
           {busy ? tr('settings.beatportConnecting') : tr('settings.beatportConnect')}
         </button>

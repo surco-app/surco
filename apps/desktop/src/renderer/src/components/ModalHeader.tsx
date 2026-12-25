@@ -14,6 +14,7 @@ export function ModalCloseButton({
     <button
       type="button"
       data-testid={testid}
+      data-modal-close
       onClick={onClose}
       aria-label={tr('common.close')}
       className="press flex h-7 w-7 items-center justify-center rounded-lg text-fg-muted hover:bg-[var(--color-hover)] hover:text-fg"

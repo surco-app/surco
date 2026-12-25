@@ -2,7 +2,12 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
-import { PRIMARY_BUTTON_SMALL } from './lib/buttons'
+import {
+  PRIMARY_BUTTON,
+  PRIMARY_BUTTON_SMALL,
+  SECONDARY_BUTTON,
+  SECONDARY_BUTTON_SMALL,
+} from './lib/buttons'
 
 const root = fileURLToPath(new URL('.', import.meta.url))
 const sources = (readdirSync(root, { recursive: true }) as string[])
@@ -500,6 +505,33 @@ describe('a window opens with one title bar', () => {
       ),
     ).toEqual([])
   })
+
+  // Windows with a header of their own. The alerts are a question and its answers, as on
+  // macOS, so a title bar and a ✕ would be a third answer.
+  const OWN_HEADER = new Map([
+    ['components/ConfirmDialog.tsx', 'an alert: a question and its answers'],
+    ['components/QuitConfirm.tsx', 'an alert: a question and its answers'],
+    ['components/MusicReview.tsx', 'alerts on the ConfirmDialog panel: a question, or a result'],
+    ['components/CommandPalette.tsx', 'the search field is its top edge'],
+    ['components/CoverLightbox.tsx', 'the cover fills the window'],
+    ['components/SettingsModal.tsx', 'the tab sidebar runs to the top edge'],
+    ['components/DonateNudgeModal.tsx', 'the count is its heading, and no catalog has a title'],
+  ])
+
+  it('gives every other window the common title and its close button', () => {
+    const windows = sources.filter((file) =>
+      readFileSync(join(root, file), 'utf8').includes('<ModalShell'),
+    )
+    expect(windows.length).toBeGreaterThan(OWN_HEADER.size)
+    expect(
+      windows
+        .filter((file) => !OWN_HEADER.has(file))
+        .filter((file) => {
+          const text = readFileSync(join(root, file), 'utf8')
+          return !text.includes('<ModalHeader') || !text.includes('<ModalCloseButton')
+        }),
+    ).toEqual([])
+  })
 })
 
 // «Guardar 12 pistas en sus bibliotecas» is wider than the narrowest editor: a button of a
@@ -507,5 +539,70 @@ describe('a window opens with one title bar', () => {
 describe('the main action of a panel fits the narrowest editor', () => {
   it('lets the words of a small main button wrap', () => {
     expect(PRIMARY_BUTTON_SMALL).not.toMatch(/whitespace-nowrap|truncate/)
+  })
+})
+
+// Cancel, Back, Redo or Adjust wore a box of their own in each window and panel, so beside the
+// filled main action they read as a second main action, or as a field. A secondary button is a
+// word in the accent, the same height as the main one beside it; only the controls that are
+// not that word keep the edge they need to be seen.
+describe('a secondary button is a bare word in the accent, windows included', () => {
+  // Controls that are not that word: fields and the swatches of a colour, the chips and pills
+  // of a row, the options of a choice, the steppers and the mark over the wave, the deck's
+  // headphones toggle, and the quiet face of the footer's main button with its menu beside it.
+  const NOT_A_SECONDARY_WORD = new Set([
+    'components/CueFlowPreview.tsx: data-testid="cue-preview-track"',
+    'components/CueRuleRow.tsx: data-testid={`*-color-*`}',
+    'components/CuesSection.tsx: data-testid="cues-colour"',
+    'components/RenameModal.tsx: data-testid={`rename-token-*`}',
+    'components/RekordboxAwaitingPill.tsx: data-testid="rekordbox-awaiting-pill"',
+    'components/RekordboxQueuePill.tsx: data-testid={`*-pill`}',
+    'components/ExportModal.tsx: data-testid={`export-*`}',
+    'components/TrimSection.tsx: data-testid={`trim-apply-*`}',
+    'components/TrimSection.tsx: data-testid={`trim-nudge-back-*`}',
+    'components/TrimSection.tsx: data-testid={`trim-nudge-forward-*`}',
+    'components/TrimSection.tsx: data-testid={`trim-audition-*`}',
+    'components/TrimSection.tsx: data-testid={`trim-clear-*`}',
+    'components/ZoomStepper.tsx: data-testid={testids.out}',
+    'components/ZoomStepper.tsx: data-testid={testids.reset}',
+    'components/ZoomStepper.tsx: data-testid={testids.in}',
+    'components/MixDecks.tsx: data-testid={`mix-phones-cue-*`}',
+    'components/ExportButton.tsx: data-testid="process-btn"',
+    'components/DoneMenu.tsx: data-testid="done-more"',
+  ])
+  const BOXED = /(?<![\w:/[-])border border-\[var\(--color-(?:line-strong|line|accent)\)\]/
+
+  it('defines the secondary pair beside the main one, at its height and with no box', () => {
+    for (const [secondary, primary] of [
+      [SECONDARY_BUTTON, PRIMARY_BUTTON],
+      [SECONDARY_BUTTON_SMALL, PRIMARY_BUTTON_SMALL],
+    ]) {
+      expect(secondary).toContain('text-[var(--color-accent)]')
+      expect(secondary).not.toMatch(/(?<![\w:/[-])(?:border|bg-)/)
+      expect(secondary).not.toMatch(/(^|\s)-m[xylr]?-/)
+      for (const size of primary.match(/(?<![\w:/[-])(?:py|text)-[\w.]+/g) ?? []) {
+        expect(secondary.split(/\s+/)).toContain(size)
+      }
+    }
+  })
+
+  it('draws no button or link with a border by hand, outside the controls that are not a secondary word', () => {
+    const boxed = sources.flatMap((file) => {
+      const code = readFileSync(join(root, file), 'utf8')
+      const local = new Map([...code.matchAll(CLASS_STRING)].map((m) => [m[1], m[3]]))
+      return [...openingTags(code, '<button'), ...openingTags(code, '<a ')]
+        .filter((tag) => /^<(?:button|a)\s/.test(tag) && !NOT_A_BUTTON_ROLE.test(tag))
+        .filter((tag) => BOXED.test(classesOf(tag, local)))
+        .map((tag) => `${file}: ${buttonName(tag)}`)
+        .filter((key) => !NOT_A_SECONDARY_WORD.has(key))
+    })
+    expect(boxed).toEqual([])
+  })
+
+  it('cancels a confirmation with the shared piece', () => {
+    expect(readFileSync(join(root, 'components/ConfirmDialog.tsx'), 'utf8')).toContain(
+      'SECONDARY_BUTTON',
+    )
+    expect(exportedClasses.has('DIALOG_CANCEL')).toBe(false)
   })
 })

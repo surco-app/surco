@@ -6,7 +6,7 @@ import { LIBRARY_PROGRAMS, type LibraryProgram, PROGRAM_CAN } from '../../../sha
 import type { Settings } from '../../../shared/types'
 import { useScrollAffordance } from '../hooks/useScrollAffordance'
 import { useStableCallback } from '../hooks/useStableCallback'
-import { PRIMARY_BUTTON } from '../lib/buttons'
+import { PRIMARY_BUTTON, SECONDARY_BUTTON } from '../lib/buttons'
 import { type DESTINATIONS, fromDestination, toDestination } from '../lib/destination'
 import { type DetectedDjLibrary, detectedDjLibraries } from '../lib/djLibraries'
 import { DJ_REACH_SETTINGS, toDjReach } from '../lib/djReach'
@@ -361,7 +361,7 @@ export function OnboardingWizard({
                         type="button"
                         data-testid="onboarding-mac-pick"
                         onClick={() => void pickConfigFolder()}
-                        className="press self-start rounded-lg border border-[var(--color-line-strong)] px-3 py-2 text-sm text-fg hover:bg-[var(--color-line)]"
+                        className={`${SECONDARY_BUTTON} self-start`}
                       >
                         {tr('onboarding.macPick')}
                       </button>

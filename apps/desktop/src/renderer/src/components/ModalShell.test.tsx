@@ -4,6 +4,7 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import type React from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import '../i18n'
+import { ModalCloseButton, ModalHeader } from './ModalHeader'
 import { MODAL_EXIT_MS, ModalExit, ModalShell } from './ModalShell'
 import { ToastStack } from './ToastStack'
 
@@ -237,5 +238,35 @@ describe('ModalShell exit', () => {
     fireEvent.keyDown(window, { key: 'Escape' })
     rerender(<Harness open={false} />)
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+})
+
+// The ✕ is the first control of every window, and Enter on it would throw away what the
+// window was opened for. The first focus goes to the window's own content instead.
+describe('ModalShell first focus', () => {
+  it('skips the close button of the header', () => {
+    render(
+      <ModalShell onClose={vi.fn()} backdropTestId="bd" labelledBy="t" className="p-6">
+        <ModalHeader id="t" title="Title">
+          <ModalCloseButton testid="x" onClose={vi.fn()} />
+        </ModalHeader>
+        <button type="button" data-testid="first-option">
+          Option
+        </button>
+      </ModalShell>,
+    )
+    expect(screen.getByTestId('first-option')).toHaveFocus()
+  })
+
+  it('falls back to the close button when it is the only control', () => {
+    render(
+      <ModalShell onClose={vi.fn()} backdropTestId="bd" labelledBy="t" className="p-6">
+        <ModalHeader id="t" title="Title">
+          <ModalCloseButton testid="x" onClose={vi.fn()} />
+        </ModalHeader>
+        <p>Words only</p>
+      </ModalShell>,
+    )
+    expect(screen.getByTestId('x')).toHaveFocus()
   })
 })

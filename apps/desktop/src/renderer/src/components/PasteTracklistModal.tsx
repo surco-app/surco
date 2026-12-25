@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { DjProgram } from '../../../shared/djProgram'
 import type { CollectionTrack, PlaylistTrackRef, SourceNode } from '../../../shared/types'
-import { PRIMARY_BUTTON } from '../lib/buttons'
+import { PRIMARY_BUTTON, SECONDARY_BUTTON } from '../lib/buttons'
 import { SOURCE_PROGRAMS, sourceCollectionOptions } from '../lib/sourcePrograms'
 import {
   absentLines,
@@ -322,11 +322,7 @@ export function PasteTracklistModal({
               {tr('pasteTracklist.count', { count: parsed.lines.length })}
               {parsed.gaps > 0 && `, ${tr('pasteTracklist.gaps', { count: parsed.gaps })}`}
             </span>
-            <button
-              type="button"
-              onClick={onClose}
-              className="press rounded-lg border border-[var(--color-line-strong)] px-4 py-2 text-sm font-medium hover:bg-[var(--color-hover)]"
-            >
+            <button type="button" onClick={onClose} className={SECONDARY_BUTTON}>
               {tr('common.cancel')}
             </button>
             <button
@@ -530,7 +526,7 @@ export function PasteTracklistModal({
                 setFinding(null)
                 setStep('paste')
               }}
-              className="press rounded-lg border border-[var(--color-line-strong)] px-4 py-2 text-sm font-medium hover:bg-[var(--color-hover)]"
+              className={SECONDARY_BUTTON}
             >
               {tr('pasteTracklist.back')}
             </button>

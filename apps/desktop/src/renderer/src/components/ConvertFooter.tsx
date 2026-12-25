@@ -22,6 +22,7 @@ import type {
 import { PLACE_ORDER, type PlaceCheck } from '../../../shared/verification'
 import { type CleanupOffer, cleanupCount } from '../hooks/useConfirmFlows'
 import type { StaleLibraryCopy } from '../lib/appleMusicLibrary'
+import { PRIMARY_BUTTON_SMALL } from '../lib/buttons'
 import type { Destination } from '../lib/destination'
 import { openFeedback } from '../lib/feedback'
 import { keptFormatOf, type LibraryCopyOffer } from '../lib/libraryCopy'
@@ -763,14 +764,10 @@ export function ConvertFooter({
                   <button
                     type="button"
                     data-testid="add-apple-music"
-                    data-variant={musicPrimary ? 'primary' : 'secondary'}
+                    data-variant="primary"
                     onClick={onAddToAppleMusic}
                     disabled={musicAdding}
-                    className={`press flex h-8 shrink-0 items-center whitespace-nowrap rounded-lg px-3 text-xs font-medium disabled:opacity-40 ${
-                      musicPrimary
-                        ? 'bg-[var(--color-accent)] text-[var(--color-on-accent)] hover:bg-[var(--color-accent-hover)]'
-                        : 'border border-[var(--color-line-strong)] bg-[var(--color-panel-2)] text-fg hover:bg-[var(--color-line-strong)]'
-                    }`}
+                    className={`${PRIMARY_BUTTON_SMALL} h-8 shrink-0 whitespace-nowrap`}
                   >
                     {musicLabel}
                   </button>

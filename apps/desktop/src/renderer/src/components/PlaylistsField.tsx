@@ -184,10 +184,8 @@ function TreeField({
             disabled={disabled !== undefined}
             aria-busy={disabled === 'reading' || undefined}
             onClick={() => setOpen((v) => !v)}
-            className={`flex h-[34px] compact:h-[30px] w-full items-center gap-2 rounded-lg border px-2.5 text-left text-sm outline-none transition-colors focus-visible:border-[var(--color-accent)] focus-visible:shadow-none disabled:cursor-not-allowed disabled:opacity-40 ${
-              open
-                ? 'border-[var(--color-accent)] bg-[var(--color-field)]'
-                : 'border-[var(--color-line-strong)] bg-[var(--color-field-rest)] enabled:hover:bg-[var(--color-hover)]/50'
+            className={`flex h-[34px] compact:h-[30px] w-full items-center gap-2 rounded-lg pr-2.5 pl-[11px] text-left text-sm transition-colors disabled:cursor-not-allowed disabled:opacity-40 enabled:hover:bg-[var(--color-hover)] ${
+              open ? 'bg-[var(--color-hover)]' : ''
             }`}
           >
             {tokens.length > 0 ? (

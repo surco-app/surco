@@ -12,7 +12,7 @@ import type { CueLibrary, Settings, TrackCues } from '../../../shared/types'
 import { trackCuesQuery } from '../hooks/useTrackCues'
 import { askToApply } from '../lib/appliesLater'
 import { askTraktorCanSave } from '../lib/askTraktorCanSave'
-import { PRIMARY_BUTTON_SMALL } from '../lib/buttons'
+import { PRIMARY_BUTTON_SMALL, SECONDARY_BUTTON_SMALL } from '../lib/buttons'
 import {
   type AutoMarkTarget,
   acceptAutoMarks,
@@ -56,8 +56,6 @@ const LIBRARY_NAME: Record<CueLibrary, string> = {
   virtualdj: 'VirtualDJ',
 }
 
-const BUTTON =
-  'press inline-flex items-center gap-2 rounded-lg border border-[var(--color-line-strong)] px-3 py-1.5 text-xs text-fg-muted transition-colors hover:text-fg disabled:opacity-40'
 const PRIMARY_BODY =
   'press -mr-px inline-flex items-center gap-2 rounded-l-lg bg-[var(--color-accent)] px-3 py-1.5 text-xs font-medium text-[var(--color-on-accent)] hover:bg-[var(--color-accent-hover)] disabled:opacity-40'
 const PRIMARY_BODY_RUNNING =
@@ -424,7 +422,7 @@ export function CuesBatchSection({
             data-testid="cues-auto-mark-all"
             disabled={gridBusy}
             onClick={onMark}
-            className={BUTTON}
+            className={SECONDARY_BUTTON_SMALL}
           >
             <Sparkle className="h-3.5 w-3.5" aria-hidden="true" />
             {tr('editor.cues.batch.mark', { count: targets.length })}
@@ -435,7 +433,7 @@ export function CuesBatchSection({
               data-testid="cues-batch-phrases"
               disabled={phrasing || busy || gridBusy}
               onClick={() => void putPhrases()}
-              className={BUTTON}
+              className={SECONDARY_BUTTON_SMALL}
             >
               {tr('editor.cues.batch.phrases')}
             </button>
@@ -645,7 +643,7 @@ export function CuesBatchSection({
                 data-testid="cues-batch-accept-sure"
                 disabled={busy || gridBusy}
                 onClick={() => void accept(true)}
-                className="press rounded-lg border border-[var(--color-accent)] px-3 py-1.5 text-xs font-semibold text-[var(--color-accent)] hover:bg-[var(--color-hover)] disabled:opacity-40"
+                className={SECONDARY_BUTTON_SMALL}
               >
                 {tr('editor.cues.batch.acceptSure', { count: confidence.sure })}
               </button>

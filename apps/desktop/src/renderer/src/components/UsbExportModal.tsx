@@ -1,4 +1,3 @@
-import { Usb } from 'lucide-react'
 import type React from 'react'
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -24,6 +23,7 @@ import { LIBRARY_NAME } from '../lib/reviewLibraries'
 import { holderText } from '../lib/usbExport'
 import { type UsbExportStore, usbExportStore, useUsbExportState } from '../lib/usbExportStore'
 import { CheckTree } from './CheckTree'
+import { ModalCloseButton, ModalHeader } from './ModalHeader'
 import { ModalShell } from './ModalShell'
 import { UsbExportProgress } from './UsbExportProgress'
 
@@ -286,13 +286,12 @@ export function UsbExportModal({
       labelledBy="usb-export-title"
       className="flex w-[760px] max-w-[94vw] flex-col rounded-2xl border border-[var(--color-line-strong)] bg-[var(--color-panel)]"
     >
-      <h2
-        id="usb-export-title"
-        className="flex items-center gap-2 px-4 pt-4 text-base font-semibold"
-      >
-        <Usb size={16} aria-hidden="true" />
-        {tr('usbExport.title')}
-      </h2>
+      {/* The window has no padding of its own: the progress runs its rows to both edges. */}
+      <div className="px-6 pt-6">
+        <ModalHeader id="usb-export-title" title={tr('usbExport.title')} flush>
+          <ModalCloseButton testid="usb-export-close" onClose={onClose} />
+        </ModalHeader>
+      </div>
       {phase !== 'idle' ? (
         <UsbExportProgress
           store={store}
@@ -307,7 +306,7 @@ export function UsbExportModal({
         />
       ) : (
         <div
-          className="grid min-h-0 grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-4 p-4"
+          className="grid min-h-0 grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-4 px-6 pt-4 pb-6"
           style={{ height: '62vh' }}
         >
           <CheckTree nodes={nodes ?? []} checked={checked} onChange={setChecked} />

@@ -351,6 +351,17 @@ describe('UsbExportModal choosing', () => {
     )
   })
 
+  // The ✕ of a running export is Esc or the backdrop: the export goes on behind, never cut.
+  it('leaves a running export going when its ✕ closes the window', async () => {
+    const onClose = vi.fn()
+    const onCancelExport = vi.fn()
+    const { store } = await show({ volumes: [vol({})], lastKey: null }, { onClose, onCancelExport })
+    act(() => store.dispatch({ type: 'started', tracks: [], targetName: 'Vicent', startedAt: 0 }))
+    fireEvent.click(screen.getByTestId('usb-export-close'))
+    expect(onClose).toHaveBeenCalledTimes(1)
+    expect(onCancelExport).not.toHaveBeenCalled()
+  })
+
   it('shows the progress list once an export runs', async () => {
     const { store } = await show({ volumes: [vol({})], lastKey: null })
     act(() => store.dispatch({ type: 'started', tracks: [], targetName: 'Vicent', startedAt: 0 }))

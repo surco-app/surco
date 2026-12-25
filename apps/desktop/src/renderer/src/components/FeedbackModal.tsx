@@ -2,7 +2,8 @@ import { Check } from 'lucide-react'
 import type React from 'react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { PRIMARY_BUTTON } from '../lib/buttons'
+import { PRIMARY_BUTTON, SECONDARY_BUTTON, SECONDARY_BUTTON_SMALL } from '../lib/buttons'
+import { ModalCloseButton, ModalHeader } from './ModalHeader'
 import { ModalShell } from './ModalShell'
 
 export const FEEDBACK_EMAIL_KEY = 'surco.feedbackEmail'
@@ -11,8 +12,6 @@ const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
 const FIELD =
   'rounded-lg border border-[var(--color-input-border)] bg-[var(--color-field)] px-3 text-sm text-fg placeholder:text-fg-faint'
-const SECONDARY =
-  'press rounded-lg border border-[var(--color-line-strong)] px-4 py-2 text-sm font-medium hover:bg-[var(--color-hover)]'
 
 interface Props {
   error?: string
@@ -90,7 +89,7 @@ export function FeedbackModal({ error, stack, onClose }: Props): React.JSX.Eleme
             type="button"
             data-testid="feedback-close"
             onClick={onClose}
-            className={SECONDARY}
+            className={SECONDARY_BUTTON}
           >
             {tr('feedback.close')}
           </button>
@@ -107,14 +106,21 @@ export function FeedbackModal({ error, stack, onClose }: Props): React.JSX.Eleme
         labelledBy="feedback-title"
         className="flex w-[480px] flex-col gap-4 rounded-2xl border border-[var(--color-line-strong)] bg-[var(--color-panel)] p-6"
       >
-        <div className="flex flex-col gap-1.5">
-          <h2 id="feedback-title" className="text-base font-semibold">
-            {tr('feedback.failedTitle')}
-          </h2>
-          <p data-testid="feedback-failed" className="text-sm leading-relaxed text-fg-muted">
-            {tr('feedback.failedBody')}
-          </p>
-        </div>
+        <ModalHeader
+          id="feedback-title"
+          title={tr('feedback.failedTitle')}
+          flush
+          below={
+            <p
+              data-testid="feedback-failed"
+              className="mt-1.5 text-sm leading-relaxed text-fg-muted"
+            >
+              {tr('feedback.failedBody')}
+            </p>
+          }
+        >
+          <ModalCloseButton testid="feedback-dismiss" onClose={onClose} />
+        </ModalHeader>
         <div className="flex flex-col gap-2.5 rounded-xl bg-[var(--color-ink)] p-3.5">
           <div className="flex items-center justify-between gap-3">
             <span className="text-sm font-medium text-[var(--color-accent)] select-text">
@@ -124,7 +130,7 @@ export function FeedbackModal({ error, stack, onClose }: Props): React.JSX.Eleme
               type="button"
               data-testid="feedback-copy"
               onClick={() => void copy()}
-              className="press rounded-lg border border-[var(--color-line-strong)] px-3 py-1.5 text-xs font-medium hover:bg-[var(--color-hover)]"
+              className={SECONDARY_BUTTON_SMALL}
             >
               {copied ? tr('feedback.copied') : tr('feedback.copy')}
             </button>
@@ -136,7 +142,7 @@ export function FeedbackModal({ error, stack, onClose }: Props): React.JSX.Eleme
             type="button"
             data-testid="feedback-close"
             onClick={onClose}
-            className={SECONDARY}
+            className={SECONDARY_BUTTON}
           >
             {tr('feedback.close')}
           </button>
@@ -161,14 +167,18 @@ export function FeedbackModal({ error, stack, onClose }: Props): React.JSX.Eleme
       labelledBy="feedback-title"
       className="flex w-[480px] flex-col gap-4 rounded-2xl border border-[var(--color-line-strong)] bg-[var(--color-panel)] p-6"
     >
-      <div className="flex flex-col gap-1.5">
-        <h2 id="feedback-title" className="text-base font-semibold">
-          {tr(error ? 'feedback.titleError' : 'feedback.title')}
-        </h2>
-        <p className="text-balance text-sm leading-relaxed text-fg-muted">
-          {tr(error ? 'feedback.ledeError' : 'feedback.lede')}
-        </p>
-      </div>
+      <ModalHeader
+        id="feedback-title"
+        title={tr(error ? 'feedback.titleError' : 'feedback.title')}
+        flush
+        below={
+          <p className="mt-1.5 text-balance text-sm leading-relaxed text-fg-muted">
+            {tr(error ? 'feedback.ledeError' : 'feedback.lede')}
+          </p>
+        }
+      >
+        <ModalCloseButton testid="feedback-dismiss" onClose={onClose} />
+      </ModalHeader>
 
       {error && (
         <p
@@ -258,7 +268,7 @@ export function FeedbackModal({ error, stack, onClose }: Props): React.JSX.Eleme
             type="button"
             data-testid="feedback-cancel"
             onClick={onClose}
-            className={SECONDARY}
+            className={SECONDARY_BUTTON}
           >
             {tr('common.cancel')}
           </button>
