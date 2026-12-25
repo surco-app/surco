@@ -44,7 +44,11 @@ export function InfoModal({ track, onClose }: Props): React.JSX.Element {
         ) : properties === null || isError ? (
           <p className="mt-4 text-xs text-fg-dim">{tr('editor.propertiesUnavailable')}</p>
         ) : (
-          <PropertiesSkeleton />
+          <PropertiesSkeleton
+            inputPath={track.inputPath}
+            fileName={track.fileName}
+            duration={track.duration}
+          />
         )}
       </div>
     </ModalShell>

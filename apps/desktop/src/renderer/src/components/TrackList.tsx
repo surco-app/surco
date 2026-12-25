@@ -31,11 +31,12 @@ import {
 import { useTranslation } from 'react-i18next'
 import { camelotOf, keyIn } from '../../../shared/camelot'
 import type { GridReviewEntry } from '../../../shared/gridReview'
+import { MAJOR_CAMELOT, MAJOR_NAMES, MINOR_CAMELOT, MINOR_NAMES } from '../../../shared/keyNames'
 import { keysFit } from '../../../shared/mixable'
 import type { ReplaceShift } from '../../../shared/replaceShift'
 import { matchChord } from '../../../shared/shortcutDefaults'
 import { type Chord, eventToChord } from '../../../shared/shortcuts'
-import type { Density, OutputFormat, RowCue } from '../../../shared/types'
+import type { Density, KeyNotation, OutputFormat, RowCue } from '../../../shared/types'
 import type { RowFit } from '../hooks/useFitScores'
 import { useFoldedMarks } from '../hooks/useFoldedMarks'
 import { useMiddleTruncatedTitle } from '../hooks/useMiddleTruncatedTitle'
@@ -114,6 +115,14 @@ import { RowWave } from './RowWave'
 import { MatchingIcon } from './SourceIcons'
 import { Tooltip } from './Tooltip'
 
+// The widest keys of a notation, set unseen in a row's key place so a key landing during an
+// analysis sweep pushes nothing beside it.
+function widestKeys(notation: KeyNotation): string[] {
+  const keys =
+    notation === 'camelot' ? [...MAJOR_CAMELOT, ...MINOR_CAMELOT] : [...MAJOR_NAMES, ...MINOR_NAMES]
+  const longest = Math.max(...keys.map((key) => key.length))
+  return keys.filter((key) => key.length === longest)
+}
 const isMac = isMacOS()
 
 interface Props {
@@ -1065,7 +1074,7 @@ const TrackRow = memo(function TrackRow({
       data-fit={keyFit ?? undefined}
       role="img"
       aria-label={keyFit ? `${key}, ${fitLabel}` : key}
-      className={`max-w-[3.5rem] shrink-0 truncate rounded px-[5px] ${PILL_TEXT} ${
+      className={`col-start-1 row-start-1 max-w-[3.5rem] shrink-0 truncate rounded px-[5px] ${PILL_TEXT} ${
         keyFit === 'fits'
           ? 'bg-[var(--color-good)] text-[var(--color-on-accent)]'
           : keyFit === 'clashes'
@@ -1806,7 +1815,19 @@ const TrackRow = memo(function TrackRow({
                     {noteMark}
                     {gridMark}
                     {marks}
-                    {keyPill}
+                    <span data-testid="track-key-slot" className="grid shrink-0 justify-items-end">
+                      {widestKeys(keyNotation).map((wide) => (
+                        <span
+                          key={wide}
+                          data-testid="track-key-sizer"
+                          aria-hidden="true"
+                          className={`invisible col-start-1 row-start-1 rounded px-[5px] ${PILL_TEXT}`}
+                        >
+                          {wide}
+                        </span>
+                      ))}
+                      {keyPill}
+                    </span>
                     {formatSlot}
                   </span>
                 </span>
@@ -1854,7 +1875,10 @@ const TrackRow = memo(function TrackRow({
                         className="flex h-full items-center gap-1.5"
                         {...waveHandoff}
                       >
-                        <span className="relative block h-full min-w-0 flex-1">
+                        <span
+                          data-testid="track-wave-box"
+                          className="relative block h-full min-w-0 flex-1"
+                        >
                           <RowWave
                             request={{
                               path: t.inputPath,
@@ -1885,23 +1909,27 @@ const TrackRow = memo(function TrackRow({
                               <span className="sr-only">{tr('trackList.cuesUnsaved')}</span>
                             </span>
                           )}
-                        </span>
-                        {autoMark?.kind === 'proposed' ? (
-                          <span
-                            data-testid="track-auto-mark"
-                            className="shrink-0 whitespace-nowrap rounded-full border border-dashed border-[var(--color-accent)] px-1.5 text-label font-semibold leading-4 text-[var(--color-accent)]"
-                          >
-                            {tr('trackList.autoMark.proposed', {
-                              count: autoMark.proposals.length,
-                            })}
-                          </span>
-                        ) : (
-                          autoMark && (
-                            <span data-testid="track-auto-mark-status" className="sr-only">
-                              {tr(`trackList.autoMark.${autoMark.kind}`)}
+                          {/* Over the wave's end, never beside it: proposals land after a sweep
+                              and a chip beside the wave shrank it and slid every cue sideways. */}
+                          {autoMark?.kind === 'proposed' ? (
+                            <span
+                              data-testid="track-auto-mark"
+                              className={`absolute top-1/2 -translate-y-1/2 whitespace-nowrap rounded-full border border-dashed border-[var(--color-accent)] px-1.5 text-label font-semibold leading-4 text-[var(--color-accent)] ${selected ? 'bg-[var(--color-row-selected)]' : 'bg-[var(--color-panel)]'} ${
+                                cuesUnsaved ? 'right-3' : 'right-0'
+                              }`}
+                            >
+                              {tr('trackList.autoMark.proposed', {
+                                count: autoMark.proposals.length,
+                              })}
                             </span>
-                          )
-                        )}
+                          ) : (
+                            autoMark && (
+                              <span data-testid="track-auto-mark-status" className="sr-only">
+                                {tr(`trackList.autoMark.${autoMark.kind}`)}
+                              </span>
+                            )
+                          )}
+                        </span>
                       </span>
                     )}
                   </span>

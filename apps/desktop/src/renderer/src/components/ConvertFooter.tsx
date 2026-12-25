@@ -769,7 +769,24 @@ export function ConvertFooter({
                     disabled={musicAdding}
                     className={`${PRIMARY_BUTTON_SMALL} h-8 shrink-0 whitespace-nowrap`}
                   >
-                    {musicLabel}
+                    {/* Its words while idle and while busy, unseen in one cell: pressed, the
+                        longer «Adding…» never widens it and pushes the menu beside it. */}
+                    <span className="grid justify-items-center">
+                      {(hasMusicCopy
+                        ? ['editor.appleMusicUpdate', 'editor.appleMusicUpdating']
+                        : ['editor.appleMusicAdd', 'editor.appleMusicAdding']
+                      ).map((key) => (
+                        <span
+                          key={key}
+                          data-testid="add-apple-music-sizer"
+                          aria-hidden="true"
+                          className="invisible [grid-area:1/1]"
+                        >
+                          {tr(key)}
+                        </span>
+                      ))}
+                      <span className="[grid-area:1/1]">{musicLabel}</span>
+                    </span>
                   </button>
                 )}
                 <DoneMenu

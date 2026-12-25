@@ -101,9 +101,23 @@ export function BeatportAccountField({
           data-testid="beatport-connect"
           disabled={disabled || busy || !user.trim() || !password}
           onClick={() => run(() => window.api.beatportConnect(user, password))}
-          className={SETTINGS_ACTION}
+          className={`${SETTINGS_ACTION} grid justify-items-center`}
         >
-          {busy ? tr('settings.beatportConnecting') : tr('settings.beatportConnect')}
+          {/* Both words unseen in one cell: the button's column is as wide as its words, so
+              «Checking…» would narrow the fields beside it the moment it is pressed. */}
+          {['settings.beatportConnect', 'settings.beatportConnecting'].map((key) => (
+            <span
+              key={key}
+              data-testid="beatport-connect-sizer"
+              aria-hidden="true"
+              className="invisible [grid-area:1/1]"
+            >
+              {tr(key)}
+            </span>
+          ))}
+          <span className="[grid-area:1/1]">
+            {busy ? tr('settings.beatportConnecting') : tr('settings.beatportConnect')}
+          </span>
         </button>
       </div>
       {error && (

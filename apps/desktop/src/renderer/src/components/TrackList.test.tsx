@@ -1139,6 +1139,24 @@ describe('TrackList', () => {
     expect(screen.getByTestId('track-duration')).toHaveTextContent('4:47')
   })
 
+  // A key lands while an analysis sweeps the list: a pill that appeared from nothing pushed the
+  // marks and cut the artist shorter, row after row. Its place is as wide as the widest key of
+  // the notation from the start, with a key or without one yet.
+  it('keeps the key place on a row before its key is known', () => {
+    renderList([
+      track({ id: 'a', meta: { title: 'A', artist: 'B' } as TrackMetadata }),
+      track({ id: 'b', meta: { title: 'C', artist: 'D', key: '8A' } as TrackMetadata }),
+    ])
+    const [bare, keyed] = screen.getAllByTestId('track-key-slot')
+    expect(within(bare).queryByTestId('track-key')).toBeNull()
+    expect(within(keyed).getByTestId('track-key')).toHaveTextContent(/^8A$/)
+    for (const slot of [bare, keyed]) {
+      const sizers = within(slot).getAllByTestId('track-key-sizer')
+      expect(sizers.map((sizer) => sizer.textContent)).toContain('12A')
+      for (const sizer of sizers) expect(sizer).toHaveAttribute('aria-hidden', 'true')
+    }
+  })
+
   it('shows the key as a pill before the format, on the artist line, so it reads as part of the track and the title keeps its width', () => {
     renderList([
       track({
@@ -1234,7 +1252,7 @@ describe('TrackList', () => {
       }),
     ])
     expect(screen.getAllByTestId('track-key')).toHaveLength(1)
-    expect(screen.queryByTestId('track-key-slot')).toBeNull()
+    expect(within(screen.getAllByTestId('track-key-slot')[1]).queryByTestId('track-key')).toBeNull()
   })
 
   // The program's cues of a track analysed on another audio sit on that audio's timeline: drawn
@@ -1414,6 +1432,22 @@ describe('TrackList', () => {
       .getAllByTestId('track-wave-line')
       .map((row) => within(row).queryByTestId('track-auto-mark-status')?.textContent ?? null)
     expect(spoken).toEqual([null, 'No analysis', 'Already marked', 'No proposals', null])
+  })
+
+  // Proposals land after a sweep: the chip set beside the wave shrank it and slid every cue
+  // and proposal sideways. It sits over the wave's end instead, so the wave keeps its width.
+  it('lays the proposals chip over the wave, never beside it', () => {
+    renderList([track({ id: 'a', duration: 200 })], null, [], {
+      autoMarkById: new Map<string, AutoMark>([
+        [
+          'a',
+          { kind: 'proposed', proposals: [50000].map((ms) => ({ ms, sure: true, quietBars: 8 })) },
+        ],
+      ]),
+    })
+    expect(screen.getByTestId('track-wave-box')).toContainElement(
+      screen.getByTestId('track-auto-mark'),
+    )
   })
 
   it('keeps the unsaved dot next to the chip once some proposals are accepted', () => {

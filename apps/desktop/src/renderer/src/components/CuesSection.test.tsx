@@ -2585,6 +2585,29 @@ describe('CuesSection on a track rekordbox has not analysed', () => {
     expect(screen.queryByTestId('cues-unanalysed')).toBeNull()
   })
 
+  // Surco's grid is measured after the section opens: a chip that appeared from nothing in the
+  // header could push its controls onto a second line. Its place is held while Surco measures.
+  it("holds the Surco grid chip's place in the header while Surco measures", async () => {
+    setup(UNANALYSED, null, undefined, {
+      cues: {
+        surcoGrid: vi.fn<Api['cues']['surcoGrid']>(() => new Promise(() => {})),
+      },
+    })
+    await waitFor(() => expect(screen.getByTestId('cues-measuring')).toBeInTheDocument())
+    const place = within(screen.getByTestId('cues-header-room')).getByTestId(
+      'cues-provisional-place',
+    )
+    expect(place).toHaveAttribute('aria-hidden', 'true')
+    expect(screen.queryByTestId('cues-provisional')).toBeNull()
+  })
+
+  it('gives the Surco grid chip its held place once the grid is measured', async () => {
+    setup(UNANALYSED, null, undefined, { cues: { surcoGrid: surcoGrid() } })
+    await ready()
+    expect(screen.getByTestId('cues-provisional')).toBeInTheDocument()
+    expect(screen.queryByTestId('cues-provisional-place')).toBeNull()
+  })
+
   it('falls back to saying rekordbox has not analysed it when Surco hears no beat either', async () => {
     setup(UNANALYSED, null, undefined, { cues: { surcoGrid: surcoGrid(null) } })
     await waitFor(() => expect(screen.getByTestId('cues-unanalysed')).toBeInTheDocument())

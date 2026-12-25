@@ -63,7 +63,26 @@ function renderBar(over: Partial<Props> = {}): Props {
   return props
 }
 
+// The classes that set a box's width, to compare a button idle and running without a layout.
+function sizing(el: HTMLElement): string[] {
+  return el.className.split(/\s+/).filter((c) => /^(min-w|max-w|w|px|pl|pr|gap)-/.test(c))
+}
+
 describe('Toolbar', () => {
+  // Below 70rem the sweeps show only their icons: a running sweep that grew its button pushed
+  // the next one and the review button along the title bar the moment it started and back
+  // when it ended. Running only recolours the button.
+  it.each([
+    ['analyze-quality', { analysis: { done: 1, total: 9 } }],
+    ['auto-match', { matching: { done: 1, total: 9 } }],
+  ] as const)('keeps %s as wide running as idle', (id, running) => {
+    renderBar()
+    const idle = sizing(screen.getByTestId(id))
+    cleanup()
+    renderBar(running)
+    expect(sizing(screen.getByTestId(id))).toEqual(idle)
+  })
+
   it('keeps the list sweeps together above the list, apart from the app controls', () => {
     renderBar({ trackCount: 3 })
     const list = screen.getByTestId('toolbar-list-actions')
@@ -238,6 +257,22 @@ describe('Toolbar', () => {
       i18n.t('header.analyzeQualityLabel'),
     )
     expect(screen.getByTestId('analyze-quality')).not.toHaveTextContent(/\d/)
+  })
+
+  // The right group is set against the window's edge, so whatever appears inside it pushes
+  // everything to its left. The sweeps pill comes and goes most often, with every import,
+  // analysis or match, so it leads the group and pushes nothing when it appears.
+  it('leads the right group with the sweeps pill so it moves nothing when a sweep starts', () => {
+    renderBar({
+      batchSummary: { converted: 3, skipped: 0, failed: 0 },
+      matching: { done: 1, total: 10 },
+    })
+    expect(
+      screen
+        .getByTestId('sweeps-pill')
+        .compareDocumentPosition(screen.getByTestId('batch-summary')) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
   })
 
   it('gathers every running sweep in one pill that shows how far the leading one is', () => {

@@ -336,12 +336,20 @@ const ENGINE_COPY: typeof REKORDBOX_COPY = {
   autoUnanalysed: 'editor.cues.engine.autoUnreadable',
 }
 
-function ProvisionalMark({ bpm }: { bpm?: number }): React.JSX.Element {
+function ProvisionalMark({
+  bpm,
+  place = false,
+}: {
+  bpm?: number
+  // Unseen while Surco measures, so the chip lands in a place the header already gave it.
+  place?: boolean
+}): React.JSX.Element {
   const { t: tr, i18n } = useTranslation()
   return (
     <span
-      data-testid="cues-provisional"
-      className="shrink-0 whitespace-nowrap rounded-full border border-[var(--color-line-strong)] px-2 text-label text-fg-dim"
+      data-testid={place ? 'cues-provisional-place' : 'cues-provisional'}
+      aria-hidden={place || undefined}
+      className={`shrink-0 whitespace-nowrap rounded-full border border-[var(--color-line-strong)] px-2 text-label text-fg-dim ${place ? 'invisible' : ''}`}
     >
       {bpm === undefined
         ? tr('editor.cues.provisional.tag')
@@ -5386,9 +5394,11 @@ export function CuesSection({
                 ...(colourHelp ? [tr(colourHelp)] : []),
               ].join(' ')}
               status={
-                provisional || replacedShift ? (
+                provisional || measuring || replacedShift ? (
                   <>
                     {provisional && <ProvisionalMark bpm={provisional.bpm} />}
+                    {/* A tempo of three digits, as wide as most measured ones. */}
+                    {measuring && <ProvisionalMark bpm={128} place />}
                     {replacedShift && <ReplacedPill shift={replacedShift} />}
                   </>
                 ) : undefined

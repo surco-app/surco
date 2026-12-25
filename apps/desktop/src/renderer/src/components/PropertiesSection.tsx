@@ -62,7 +62,11 @@ export function PropertiesSection({ item, open, onToggle }: Props): React.JSX.El
         ) : (
           // Still probing (properties === undefined): a placeholder table rather than an
           // empty open body, so a cold first open doesn't flash a blank section.
-          <PropertiesSkeleton />
+          <PropertiesSkeleton
+            inputPath={item.inputPath}
+            fileName={item.fileName}
+            duration={item.duration}
+          />
         )}
       </SectionBody>
     </div>
