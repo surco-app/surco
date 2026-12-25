@@ -17,7 +17,7 @@ export interface RekordboxRepoint {
   // The same move as Engine DJ counts it (see shiftEnginePerformance).
   engineShift?: EngineShift
   // The stars the save changed, for Engine DJ's row (see EngineRepoint).
-  engineRating?: number
+  engineRating?: { from: number; to: number }
   // A replacement no measure vouches holds the replaced file's audio: a program's own
   // analysis of the old file, its grid above all, does not describe the new one.
   reanalyse?: true
@@ -123,8 +123,14 @@ export function stackRepoint(
     ...(stacks && earlier.reanalyse ? { reanalyse: true as const } : {}),
     ...(stacks && earlier.snapToGrid ? { snapToGrid: true as const } : {}),
     ...(earlier.names || repoint.names ? { names: stackNames(earlier.names, repoint.names) } : {}),
-    ...(repoint.engineRating === undefined && earlier.engineRating !== undefined
-      ? { engineRating: earlier.engineRating }
+    // As the names: the row still holds what the first save's editor loaded.
+    ...(earlier.engineRating
+      ? {
+          engineRating: {
+            from: earlier.engineRating.from,
+            to: (repoint.engineRating ?? earlier.engineRating).to,
+          },
+        }
       : {}),
   }
 }
@@ -231,6 +237,11 @@ const ATTACH_PLAYLISTS: Record<
     ...repoint,
     virtualdjPlaylists: { wanted, base: base ?? [] },
   }),
+}
+
+export function attachEngineRating(to: string, change: { from: number; to: number }): void {
+  const index = repoints.findIndex((r) => r.to === to)
+  if (index !== -1) repoints[index] = { ...repoints[index], engineRating: change }
 }
 
 export function attachPlaylists(to: string, program: ReachProgram, choice: PlaylistChoice): void {

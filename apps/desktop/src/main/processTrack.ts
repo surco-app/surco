@@ -29,6 +29,7 @@ import {
   resolveJobFormat,
 } from '../shared/format'
 import { sanitizeOutputName } from '../shared/outputName'
+import { starsTagToEngineRating } from '../shared/rating'
 import { keepsOwnFormat } from '../shared/trackOrigin'
 import type {
   DeclickConfig,
@@ -178,6 +179,8 @@ export interface ProcessTrackDeps {
   // Marks a written file as streamable through surco://.
   allowMedia: (path: string) => void
   attachPlaylists?: (to: string, program: ReachProgram, choice: PlaylistChoice) => void
+  // Hands the run's Engine DJ write the stars the save changed (see EngineRepoint).
+  attachEngineRating?: (to: string, change: { from: number; to: number }) => void
   existsSync: (path: string) => boolean
   // Device+inode identity, so an in-place edit can tell "the target is the source
   // being rewritten" (fine) from "the target is an unrelated file" (a collision).
@@ -1634,6 +1637,15 @@ export async function runProcessTrack(
     for (const program of REACH_PROGRAMS) {
       const choice = JOB_PLAYLISTS[program](job)
       if (choice) deps.attachPlaylists?.(target, program, choice)
+    }
+    // Told from the stars the editor loaded, not from the file's tag: a file with none (an
+    // M4A always) shows Engine's own, and saving those back is no change to hand over.
+    if (job.ratingLoaded !== undefined) {
+      const change = {
+        from: starsTagToEngineRating(job.ratingLoaded),
+        to: starsTagToEngineRating(job.meta.rating ?? ''),
+      }
+      if (change.from !== change.to) deps.attachEngineRating?.(target, change)
     }
     // The new file has landed by now, so failing to retire the old one (a Windows lock
     // on the unlink that ends a copy into the trash) must not fail the job: the user

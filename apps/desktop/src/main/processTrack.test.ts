@@ -270,6 +270,37 @@ describe('runProcessTrack — plain conversion', () => {
     })
   })
 
+  // Engine DJ keeps the stars only in its row. What changed is told from the stars the editor
+  // loaded, which for a file with none are Engine's own, never from the file's tag alone.
+  describe('the stars a save changed, for Engine DJ', () => {
+    async function attached(loaded: string | undefined, saved: string) {
+      const attachEngineRating = vi.fn()
+      const result = await runProcessTrack(
+        job({ meta: { ...job().meta, rating: saved }, ratingLoaded: loaded }),
+        makeDeps({ attachEngineRating }),
+      )
+      return { attachEngineRating, result }
+    }
+
+    it('hands over the stars the editor loaded and the ones saved, on Engine’s 0 to 100', async () => {
+      const { attachEngineRating, result } = await attached('3', '5')
+      expect(attachEngineRating).toHaveBeenCalledWith(result.outputPath, { from: 60, to: 100 })
+    })
+
+    it('hands over zero for stars taken off that only Engine held, the file carrying none', async () => {
+      const { attachEngineRating, result } = await attached('4', '')
+      expect(attachEngineRating).toHaveBeenCalledWith(result.outputPath, { from: 80, to: 0 })
+    })
+
+    it('hands over nothing when the stars are the ones the editor loaded, so a save of something else never rewrites Engine’s', async () => {
+      expect((await attached('4', '4')).attachEngineRating).not.toHaveBeenCalled()
+    })
+
+    it('hands over nothing when the renderer did not say what it loaded', async () => {
+      expect((await attached(undefined, '4')).attachEngineRating).not.toHaveBeenCalled()
+    })
+  })
+
   it('attaches the membership the user edited against with the playlists', async () => {
     const attachPlaylists = vi.fn()
     const result = await runProcessTrack(

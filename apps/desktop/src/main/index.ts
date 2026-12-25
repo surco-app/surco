@@ -297,6 +297,7 @@ import { createQuitGuard, quitDialog } from './quitGuard'
 import { trashRecoverably, trashWithoutRoom } from './recoverableTrash'
 import { createAwaitingList, noteSettled, settledAdditions } from './rekordboxAwaiting'
 import {
+  attachEngineRating,
   attachPlaylists,
   beginRekordboxBatch,
   foldRekordboxBatch,
@@ -3150,6 +3151,7 @@ function registerIpc(): void {
       },
       allowMedia: (path) => mediaAccess.allow(path),
       attachPlaylists,
+      attachEngineRating,
       existsSync,
       isSameFile,
       looksLikeSameFile,

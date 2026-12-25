@@ -62,10 +62,12 @@ export interface EngineRepoint extends PathMatchOptions {
   // A replacement no measure vouches holds the replaced file's audio (see RekordboxRepoint).
   reanalyse?: true
   // The stars the save changed, as Engine's own 0 to 100 in steps of 20 (see
-  // shared/rating.ts). Engine keeps them only in its row and never reads the file's, so
-  // stars written to the file alone left the row, and Surco's own list of it, on the old
-  // ones. Undefined leaves the row's stars untouched; zero is a real value that clears them.
-  engineRating?: number
+  // shared/rating.ts): the ones the editor loaded and the ones saved. Engine keeps them only
+  // in its row and never reads the file's, so stars written to the file alone left the row,
+  // and Surco's own list of it, on the old ones. They apply only while the row still holds
+  // what the editor loaded, so stars the DJ rated in Engine since are left alone. Undefined
+  // leaves the row's stars untouched; zero is a real value that clears them.
+  engineRating?: { from: number; to: number }
 }
 
 export const engineLengthOf = (sampleCount: number, sampleRate: number): number =>
@@ -370,10 +372,14 @@ export async function writeEngineRepoints(
       // A row already on the file takes only its new size and shift, and only while it still
       // records the source's size: the same write records the new one, so the shift lands once.
       const sizeUnknown = repoint.expectTrackData !== undefined && matches[0].fileBytes == null
+      const held = matches[0].rating ?? 0
+      const asked = repoint.engineRating && repoint.engineRating.to !== held
       const rating =
-        repoint.engineRating !== undefined && repoint.engineRating !== (matches[0].rating ?? 0)
-          ? repoint.engineRating
-          : undefined
+        asked && repoint.engineRating?.from === held ? repoint.engineRating.to : undefined
+      if (asked && rating === undefined)
+        log.info(
+          `Engine DJ stars: ${JSON.stringify({ id: matches[0].id, reason: 'changed', held })}`,
+        )
       if (
         !chained &&
         onTarget.length > 0 &&

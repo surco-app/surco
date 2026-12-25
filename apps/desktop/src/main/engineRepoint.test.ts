@@ -295,7 +295,14 @@ describe.each(['2.18', '3.0.2'] as const)('repointEngineTracks on a %s library',
     await rate(lib, had)
     const [result] = await repointEngineTracks(
       lib.dir,
-      [{ from: lib.oldFile, to: lib.oldFile, fromBytes: 100, engineRating }],
+      [
+        {
+          from: lib.oldFile,
+          to: lib.oldFile,
+          fromBytes: 100,
+          engineRating: { from: had, to: engineRating },
+        },
+      ],
       { bitrateOf: async () => 320 },
     )
     expect(result).toEqual({ written: true, id: '1' })
@@ -326,7 +333,9 @@ describe.each(['2.18', '3.0.2'] as const)('repointEngineTracks on a %s library',
 
   it('writes the stars with the move onto a new file', async () => {
     const lib = await library(schema)
-    await repointEngineTracks(lib.dir, [{ from: lib.oldFile, to: lib.newFile, engineRating: 40 }])
+    await repointEngineTracks(lib.dir, [
+      { from: lib.oldFile, to: lib.newFile, engineRating: { from: 0, to: 40 } },
+    ])
     const db = await openDb(lib.dbPath)
     expect(one(db, 'SELECT rating, path FROM Track')).toEqual({
       rating: 40,
@@ -341,7 +350,7 @@ describe.each(['2.18', '3.0.2'] as const)('repointEngineTracks on a %s library',
     const lib = await library(schema)
     await writeFile(lib.oldFile, Buffer.alloc(150))
     const [result] = await repointEngineTracks(lib.dir, [
-      { from: lib.oldFile, to: lib.oldFile, fromBytes: 140, engineRating: 100 },
+      { from: lib.oldFile, to: lib.oldFile, fromBytes: 140, engineRating: { from: 0, to: 100 } },
     ])
     expect(result).toEqual({ written: true, id: '1' })
     const db = await openDb(lib.dbPath)
@@ -355,11 +364,55 @@ describe.each(['2.18', '3.0.2'] as const)('repointEngineTracks on a %s library',
     const bytes = await readFile(lib.dbPath)
     const [result] = await repointEngineTracks(
       lib.dir,
-      [{ from: lib.oldFile, to: lib.oldFile, fromBytes: 100, engineRating: 60 }],
+      [
+        {
+          from: lib.oldFile,
+          to: lib.oldFile,
+          fromBytes: 100,
+          engineRating: { from: 20, to: 60 },
+        },
+      ],
       { bitrateOf: async () => 320 },
     )
     expect(result).toEqual({ written: false, reason: 'no-match' })
     expect(await readFile(lib.dbPath)).toEqual(bytes)
+  })
+
+  // The DJ rated the track in Engine after Surco read it, or while a save waited for Engine
+  // to close: the row no longer holds the stars the editor loaded, and Engine's are newer.
+  it('leaves stars rated in Engine since the editor loaded them, and writes nothing for them alone', async () => {
+    const lib = await library(schema)
+    await rate(lib, 100)
+    const bytes = await readFile(lib.dbPath)
+    const [result] = await repointEngineTracks(
+      lib.dir,
+      [
+        {
+          from: lib.oldFile,
+          to: lib.oldFile,
+          fromBytes: 100,
+          engineRating: { from: 60, to: 20 },
+        },
+      ],
+      { bitrateOf: async () => 320 },
+    )
+    expect(result).toEqual({ written: false, reason: 'no-match' })
+    expect(await readFile(lib.dbPath)).toEqual(bytes)
+  })
+
+  it('still moves the row whose stars were rated in Engine since, and keeps those stars', async () => {
+    const lib = await library(schema)
+    await rate(lib, 100)
+    const [result] = await repointEngineTracks(lib.dir, [
+      { from: lib.oldFile, to: lib.newFile, engineRating: { from: 60, to: 0 } },
+    ])
+    expect(result).toEqual({ written: true, id: '1' })
+    const db = await openDb(lib.dbPath)
+    expect(one(db, 'SELECT rating, path FROM Track')).toEqual({
+      rating: 100,
+      path: '../music/new.aiff',
+    })
+    db.close()
   })
 
   it('leaves the stars for later while Engine DJ is open', async () => {
@@ -367,7 +420,7 @@ describe.each(['2.18', '3.0.2'] as const)('repointEngineTracks on a %s library',
     const bytes = await readFile(lib.dbPath)
     vi.mocked(isEngineDjRunning).mockResolvedValue(true)
     const [result] = await repointEngineTracks(lib.dir, [
-      { from: lib.oldFile, to: lib.oldFile, fromBytes: 100, engineRating: 100 },
+      { from: lib.oldFile, to: lib.oldFile, fromBytes: 100, engineRating: { from: 0, to: 100 } },
     ])
     expect(result).toEqual({ written: false, reason: 'engine-running' })
     expect(await readFile(lib.dbPath)).toEqual(bytes)

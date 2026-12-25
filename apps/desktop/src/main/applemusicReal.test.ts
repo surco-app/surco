@@ -354,6 +354,7 @@ const optionalDeps: Record<OptionalDepKey, 'wired' | 'notNeeded'> = {
   isEngineDjRunning: 'notNeeded',
   isAllowed: 'notNeeded',
   attachPlaylists: 'notNeeded',
+  attachEngineRating: 'notNeeded',
   appleMusicMediaFolder: 'wired',
   appleMusicHoldsFile: 'wired',
   redirectRepoint: 'notNeeded',
