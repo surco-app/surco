@@ -5959,6 +5959,9 @@ avanzar deja de retenerlo, así que uno colgado no deja el Mac despierto toda la
   rekordbox y Traktor solo guardan el día; Engine DJ, Serato y VirtualDJ, también la hora. La
   opción sale desactivada donde la lista no tiene fechas, como la lista de trabajo, y las
   pistas sin álbum o sin fecha van al final en los dos sentidos.
+- **Orden por género.** «Género» va detrás de «Artista» en el menú de orden de Lista, igual que en la
+  columna del reproductor, y las pistas sin género van al final en los dos sentidos (`sortTracks`,
+  `lib/triage.ts`).
 - **Orden por reproducciones.** «Reproducciones» va detrás de «Añadida» y ordena por las veces
   que el programa de la playlist cuenta como reproducida cada pista, con las más reproducidas
   arriba (`sortTracks`, `lib/triage.ts`; `playsOf`, `lib/playlistView.ts`). Cada biblioteca enseña las

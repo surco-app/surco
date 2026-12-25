@@ -864,9 +864,9 @@ describe('TrackListHeader in the player', () => {
       expect(screen.queryByTestId(id)).toBeNull()
   })
 
-  // Lista offers the orders it always did; Genre is a column of the player's, so it shows in the
-  // menu only while it is the order, which keeps the trigger from going blank on return.
-  it("keeps Lista's Order menu as it was, with Genre only while it is the order", () => {
+  // Lista has no column names to click, so an order missing from this menu cannot be picked
+  // there at all: a DJ who arranges playlists by genre had to go through the player for it.
+  it("offers every order in Lista's menu, Genre included, whichever one is on", () => {
     const options = (sortBy: 'import' | 'genre') => {
       renderHeader({ sortBy })
       fireEvent.click(screen.getByTestId('track-sort'))
@@ -876,10 +876,11 @@ describe('TrackListHeader in the player', () => {
       cleanup()
       return found
     }
-    expect(options('import')).toEqual([
+    const all = [
       'import',
       'name',
       'artist',
+      'genre',
       'album',
       'duration',
       'format',
@@ -892,8 +893,9 @@ describe('TrackListHeader in the player', () => {
       'rating',
       'dateAdded',
       'plays',
-    ])
-    expect(options('genre')).toContain('genre')
+    ]
+    expect(options('import')).toEqual(all)
+    expect(options('genre')).toEqual(all)
   })
 
   // The player has no filter button to say a filter is on, so even one filter gets its chip:
