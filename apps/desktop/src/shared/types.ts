@@ -780,6 +780,8 @@ export interface SessionData {
   edits: Record<string, SessionEdit>
   view?: unknown
   baked?: Record<string, SessionBaked>
+  // The preview of each picked cover, by its file: a cover shared by many tracks is sent once.
+  coverPreviews?: Record<string, string>
 }
 
 // An auto-match verdict kept per file: the search, title and providers it was reached

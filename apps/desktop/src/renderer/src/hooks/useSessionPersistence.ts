@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react'
 import type { SessionBaked, SessionData, SessionEdit } from '../../../shared/types'
 import { type AppStore, useAppStore } from '../lib/appStore'
 import { flushPendingEdits } from '../lib/pendingEdits'
-import { sessionBaked, sessionEdits } from '../lib/sessionEdits'
+import { sessionBaked, sessionEdits, withCoverPreviews } from '../lib/sessionEdits'
 import {
   parseSessionView,
   type SessionPlayback,
@@ -97,7 +97,8 @@ export function useSessionPersistence({
     // time addPaths' own restore argument arrives and none of them counts as new any more.
     // Measured in the app, that dropped the edits for every track but one — the covers,
     // the Apple Music identity and the format protection with them.
-    seedRestoredEdits(session.edits)
+    const edits = withCoverPreviews(session)
+    seedRestoredEdits(edits)
     if (session.baked) seedRestoredBaked(session.baked)
     // The list view comes back only with the list it was saved with, so it is applied here
     // and never at launch: a fresh drop starts from the plain list.
@@ -106,7 +107,7 @@ export function useSessionPersistence({
     if (view) store.setState(viewPatch(view))
     // The staged edits ride along so each track's read overlays what the user had
     // retagged but not yet applied when the last session ended.
-    await addPaths(await window.api.expandPaths(session.paths), session.edits)
+    await addPaths(await window.api.expandPaths(session.paths), edits)
     if (view && (view.selectedPath || view.selectedPaths.length > 0))
       selectRestored(view.selectedPath, view.selectedPaths)
     if (view?.playback) resumePlayback(view.playback.path, view.playback.time)

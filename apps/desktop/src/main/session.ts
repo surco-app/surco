@@ -69,12 +69,17 @@ function resolveCover(path: string, cache: Map<string, ResolvedCover>): Resolved
 }
 
 // The preview for a resolved cover, decoded once across every track that shares it.
-function previewOf(entry: CoverEntry, path: string): string | undefined {
-  if (!entry.minted) {
-    entry.preview = coverPreview(path)
-    entry.minted = true
-  }
-  return entry.preview
+function mintPreview(entry: CoverEntry, path: string): void {
+  if (entry.minted) return
+  entry.preview = coverPreview(path)
+  entry.minted = true
+}
+
+function mintedPreviews(cache: Map<string, ResolvedCover>): SessionData['coverPreviews'] {
+  const minted = [...cache].flatMap(([path, entry]) =>
+    entry?.preview ? [[path, entry.preview] as const] : [],
+  )
+  return minted.length > 0 ? Object.fromEntries(minted) : undefined
 }
 
 const NORMALIZE_MODES: NormalizeMode[] = ['none', 'loudness', 'peak']
@@ -153,10 +158,7 @@ function sanitizeEdit(raw: unknown, previews: Map<string, ResolvedCover>): Sessi
   if (edit.coverPath) {
     const resolved = resolveCover(edit.coverPath, previews)
     if (!resolved) delete edit.coverPath
-    else if (!edit.coverUrl) {
-      const preview = previewOf(resolved, edit.coverPath)
-      if (preview) edit.coverUrl = preview
-    }
+    else if (!edit.coverUrl) mintPreview(resolved, edit.coverPath)
   }
   // A malformed trim (hand-edited, or an inverted range) would make atrim emit an
   // empty stream at the next conversion — repair it to "no trim" here so every
@@ -222,8 +224,8 @@ async function loadSessionFile(file: string): Promise<SessionData> {
     )
     const paths = candidates.filter((_, i) => present[i])
     const edits: Record<string, SessionEdit> = {}
+    const previews = new Map<string, ResolvedCover>()
     if (typeof raw.edits === 'object' && raw.edits !== null) {
-      const previews = new Map<string, ResolvedCover>()
       for (const path of paths) {
         const edit = sanitizeEdit((raw.edits as Record<string, unknown>)[path], previews)
         if (edit) edits[path] = edit
@@ -231,7 +233,14 @@ async function loadSessionFile(file: string): Promise<SessionData> {
     }
     const view = typeof raw.view === 'object' && raw.view !== null ? raw.view : undefined
     const baked = sanitizeBaked(raw.baked, paths)
-    return { paths, edits, ...(view && { view }), ...(baked && { baked }) }
+    const coverPreviews = mintedPreviews(previews)
+    return {
+      paths,
+      edits,
+      ...(view && { view }),
+      ...(baked && { baked }),
+      ...(coverPreviews && { coverPreviews }),
+    }
   } catch {
     return { paths: [], edits: {} }
   }
