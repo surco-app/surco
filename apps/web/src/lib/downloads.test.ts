@@ -84,6 +84,13 @@ describe('fetchAllReleases', () => {
   // GitHub caps per_page at 100 and the repo already has 77 releases; once it
   // crosses 100 a single request would silently drop the oldest releases —
   // exactly the ones holding the early download counts.
+  // GitHub has answered this listing with an empty 200 for every repo. Taken as true, it would
+  // read as Surco having no downloads.
+  it('refuses an empty listing instead of reporting no releases', async () => {
+    vi.stubGlobal('fetch', async () => new Response('[]'))
+    await expect(fetchAllReleases('o/r')).rejects.toThrow()
+  })
+
   it('follows pagination past the 100-release page size', async () => {
     const first = Array.from({ length: 100 }, (_, i) => release(`v${i}`))
     const second = [release('v100'), release('v101')]

@@ -24,6 +24,8 @@ export async function fetchAllReleases(
     )
     if (!res.ok) throw new Error(`GitHub returned ${res.status}`)
     const pageReleases = (await res.json()) as Release[]
+    // GitHub has answered an empty 200 here for repos full of releases.
+    if (pageNum === 1 && pageReleases.length === 0) throw new Error('GitHub listed no releases')
     releases.push(...pageReleases)
     if (pageReleases.length < 100) return releases
   }

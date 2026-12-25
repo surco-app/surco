@@ -182,9 +182,9 @@ describe('recordSnapshot', () => {
       release('v1.0.0', '2026-10-01T00:00:00Z', [asset('Surco-1.0.0-arm64.dmg', count)])
     const current = (count: number) =>
       release('v1.1.0', '2026-11-01T00:00:00Z', [asset('Surco-1.1.0-arm64.dmg', count)])
-    const first = recordSnapshot(null, [old(10), current(5)], '2026-11-02')
-    const next = recordSnapshot(first, [old(200), current(8)], '2026-11-03')
-    expect(next.days.at(-1)).toEqual({ date: '2026-11-03', mac: 18, windows: 0 })
+    const first = recordSnapshot(null, [old(10), current(5)], '2026-11-20')
+    const next = recordSnapshot(first, [old(200), current(8)], '2026-11-21')
+    expect(next.days.at(-1)).toEqual({ date: '2026-11-21', mac: 18, windows: 0 })
   })
 
   it('keeps counting the newest stable release however old it gets, since the web still serves it', () => {
@@ -193,6 +193,46 @@ describe('recordSnapshot', () => {
     ]
     const first = recordSnapshot(null, current(5), '2026-12-01')
     expect(recordSnapshot(first, current(9), '2026-12-02').days.at(-1)?.mac).toBe(9)
+  })
+
+  it('gives a long-lived release its two weeks from the day it is replaced, not from its own', () => {
+    const old = (count: number) =>
+      release('v1.0.0', '2026-10-01T00:00:00Z', [asset('Surco-1.0.0-arm64.dmg', count)])
+    const next = release('v1.1.0', '2026-11-01T00:00:00Z', [])
+    const first = recordSnapshot(null, [old(10)], '2026-10-31')
+    expect(recordSnapshot(first, [old(13), next], '2026-11-02').days.at(-1)?.mac).toBe(13)
+  })
+
+  it('does not count a release twice when GitHub leaves it out of one listing', () => {
+    const first = recordSnapshot(null, releases, '2026-10-04')
+    const gap = recordSnapshot(first, [], '2026-10-05')
+    expect(recordSnapshot(gap, releases, '2026-10-06').days.at(-1)).toEqual({
+      date: '2026-10-06',
+      mac: 10,
+      windows: 2,
+    })
+  })
+
+  it('adds no crawl of an old release that becomes the newest again when a bad one is pulled', () => {
+    const old = (count: number) =>
+      release('v1.0.0', '2026-10-01T00:00:00Z', [asset('Surco-1.0.0-arm64.dmg', count)])
+    const pulled = release('v1.1.0', '2026-11-01T00:00:00Z', [])
+    const first = recordSnapshot(null, [old(10), pulled], '2026-11-20')
+    const crawled = recordSnapshot(first, [old(200), pulled], '2026-11-21')
+    expect(recordSnapshot(crawled, [old(201)], '2026-11-22').days.at(-1)?.mac).toBe(11)
+  })
+
+  it('never lets the total fall when bots raise a blockmap, nor counts the rebound twice', () => {
+    const at = (dmg: number, blockmap: number) => [
+      release('v1.0.0', '2026-10-01T00:00:00Z', [
+        asset('Surco-1.0.0-arm64.dmg', dmg),
+        asset('Surco-1.0.0-arm64.dmg.blockmap', blockmap),
+      ]),
+    ]
+    const first = recordSnapshot(null, at(10, 0), '2026-10-04')
+    const dipped = recordSnapshot(first, at(10, 3), '2026-10-05')
+    expect(dipped.days.at(-1)?.mac).toBe(10)
+    expect(recordSnapshot(dipped, at(14, 3), '2026-10-06').days.at(-1)?.mac).toBe(11)
   })
 
   it('counts a release in full the first time it appears', () => {

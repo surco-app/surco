@@ -38,7 +38,7 @@ export interface Week extends Totals {
 
 export interface Stats {
   days: Day[]
-  // Each current release's totals at the last snapshot, which the next one counts from.
+  // The highest totals each release has reached, which the next snapshot counts from.
   seen?: Record<string, Totals>
   // Computers that moved to the most updated version of the last month. A figure stored
   // before the page showed it is absent.
@@ -183,16 +183,17 @@ export function corrected(stats: Stats): Stats {
 const CURRENT_MS = 14 * DAY_MS
 
 // The web serves the newest build, so a release stops bringing people soon after the next
-// one. Two weeks leave room for whoever installs from a page opened or a file sent before.
-function currentTotals(releases: StatsRelease[], now: string): Record<string, Totals> {
-  const newest = stable(releases).at(-1)
-  return Object.fromEntries(
+// stable one. Two weeks leave room for whoever installs from a page opened or a file sent
+// before.
+function currentReleases(releases: StatsRelease[], now: string): Set<string> {
+  const list = stable(releases)
+  return new Set(
     published(releases)
-      .filter((r) => r === newest || Date.parse(now) - Date.parse(r.published_at) < CURRENT_MS)
-      .map((r) => {
-        const totals = releaseTotals(r)
-        return [r.tag_name, { mac: Math.round(totals.mac), windows: Math.round(totals.windows) }]
-      }),
+      .filter((r) => {
+        const next = list.find((other) => other.published_at > r.published_at)
+        return !next || Date.parse(now) - Date.parse(next.published_at) < CURRENT_MS
+      })
+      .map((r) => r.tag_name),
   )
 }
 
@@ -205,12 +206,24 @@ export function recordSnapshot(
   now: string,
 ): Stats {
   const today = now.slice(0, 10)
-  const seen = currentTotals(releases, now)
-  const gained = (system: keyof Totals) =>
-    Object.entries(seen).reduce(
-      (sum, [tag, totals]) => sum + totals[system] - (previous?.seen?.[tag]?.[system] ?? 0),
-      0,
-    )
+  const current = currentReleases(releases, now)
+  // Every release is kept, old ones too, so one that goes missing from a listing or becomes
+  // the newest again is never counted from zero. Holding the highest total stops a blockmap
+  // fetched on its own from taking installs away and giving them back as new.
+  const seen = { ...previous?.seen }
+  const gained = { mac: 0, windows: 0 }
+  for (const release of published(releases)) {
+    const before = seen[release.tag_name] ?? { mac: 0, windows: 0 }
+    const totals = releaseTotals(release)
+    const after = {
+      mac: Math.max(before.mac, Math.round(totals.mac)),
+      windows: Math.max(before.windows, Math.round(totals.windows)),
+    }
+    seen[release.tag_name] = after
+    if (!current.has(release.tag_name)) continue
+    gained.mac += after.mac - before.mac
+    gained.windows += after.windows - before.windows
+  }
   const last = previous?.days.at(-1)
   let days: Day[]
   if (previous && last) {
@@ -219,8 +232,8 @@ export function recordSnapshot(
       ...previous.days.filter((d) => d.date < today),
       {
         date: today,
-        mac: last.mac + (counted ? gained('mac') : 0),
-        windows: last.windows + (counted ? gained('windows') : 0),
+        mac: last.mac + (counted ? gained.mac : 0),
+        windows: last.windows + (counted ? gained.windows : 0),
       },
     ]
   } else {
