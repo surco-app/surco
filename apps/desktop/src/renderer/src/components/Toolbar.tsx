@@ -179,9 +179,7 @@ export const Toolbar = memo(function Toolbar({
                     : tr('header.analyzeQuality')
               }
               className={`press group relative flex h-8 items-center justify-center gap-1.5 rounded-lg px-2.5 text-xs font-medium hover:bg-[var(--color-hover)] disabled:opacity-40 ${
-                analysis
-                  ? 'min-w-[3.25rem] text-[var(--color-accent)]'
-                  : 'text-fg-muted hover:text-fg'
+                analysis ? 'text-[var(--color-accent)]' : 'text-fg-muted hover:text-fg'
               }`}
             >
               {analysisSlowed ? (
@@ -224,9 +222,7 @@ export const Toolbar = memo(function Toolbar({
                     : tr('header.autoMatch')
               }
               className={`press group relative flex h-8 items-center justify-center gap-1.5 rounded-lg px-2.5 text-xs font-medium hover:bg-[var(--color-hover)] disabled:opacity-40 ${
-                matching
-                  ? 'min-w-[3.25rem] text-[var(--color-accent)]'
-                  : 'text-fg-muted hover:text-fg'
+                matching ? 'text-[var(--color-accent)]' : 'text-fg-muted hover:text-fg'
               }`}
             >
               <Sparkles
