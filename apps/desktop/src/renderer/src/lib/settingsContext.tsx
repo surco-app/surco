@@ -96,6 +96,7 @@ interface ResolvedSettings extends Record<DjAddKey | DjSyncKey, boolean> {
   titleFormat: string
   groupingPresets: string[]
   genrePresets: string[]
+  ignoredGenres: string[]
   genreSeparator: string
   groupingSeparator: string
   fullReleaseDate: boolean
@@ -184,6 +185,7 @@ const DEFAULTS: ResolvedSettings = {
   titleFormat: '',
   groupingPresets: [],
   genrePresets: [],
+  ignoredGenres: [],
   genreSeparator: DEFAULT_SEPARATOR,
   groupingSeparator: DEFAULT_SEPARATOR,
   fullReleaseDate: false,
@@ -270,6 +272,7 @@ function resolveSettings(settings: Partial<Settings> | null): ResolvedSettings {
     titleFormat: settings.titleFormat ?? DEFAULTS.titleFormat,
     groupingPresets: settings.groupingPresets ?? DEFAULTS.groupingPresets,
     genrePresets: settings.genrePresets ?? DEFAULTS.genrePresets,
+    ignoredGenres: settings.ignoredGenres ?? DEFAULTS.ignoredGenres,
     genreSeparator: settings.genreSeparator ?? DEFAULTS.genreSeparator,
     groupingSeparator: settings.groupingSeparator ?? DEFAULTS.groupingSeparator,
     fullReleaseDate: settings.fullReleaseDate ?? DEFAULTS.fullReleaseDate,

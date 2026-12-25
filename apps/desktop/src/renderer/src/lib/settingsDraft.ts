@@ -51,6 +51,7 @@ export interface SyncedDraft extends Record<DjAddKey | DjSyncKey, boolean> {
   autoApplyFilename: boolean
   grouping: string
   genre: string
+  ignoredGenres: string
   genreSeparator: string
   groupingSeparator: string
   trimWhitespace: boolean
@@ -191,6 +192,7 @@ export function pickSynced(s: Settings): SyncedDraft {
     autoApplyFilename: s.autoApplyFilename,
     grouping: s.groupingPresets.join(', '),
     genre: s.genrePresets.join(', '),
+    ignoredGenres: (s.ignoredGenres ?? []).join(', '),
     genreSeparator: s.genreSeparator,
     groupingSeparator: s.groupingSeparator,
     trimWhitespace: s.trimWhitespace,
@@ -242,6 +244,7 @@ export function buildSettingsPatch(synced: SyncedDraft, local: LocalDraft): Part
   const {
     grouping,
     genre,
+    ignoredGenres,
     genreSeparator,
     groupingSeparator,
     coverMaxSize,
@@ -263,6 +266,7 @@ export function buildSettingsPatch(synced: SyncedDraft, local: LocalDraft): Part
     filenameFormat: filenameFormat.trim() || DEFAULT_FILENAME_FORMAT,
     groupingPresets: splitPresets(grouping),
     genrePresets: splitPresets(genre),
+    ignoredGenres: splitPresets(ignoredGenres),
     genreSeparator: genreSeparator.trim() ? genreSeparator : DEFAULT_SEPARATOR,
     groupingSeparator: groupingSeparator.trim() ? groupingSeparator : DEFAULT_SEPARATOR,
     searchIgnoreWords: splitPresets(searchIgnoreWords),

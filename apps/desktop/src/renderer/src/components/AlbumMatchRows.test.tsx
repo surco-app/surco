@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import '../i18n'
 import type { Release, TrackMetadata } from '../../../shared/types'
 import { readLabelPage } from '../lib/labelPage'
+import { SettingsProvider } from '../lib/settingsContext'
 import { hoverTooltip } from '../test/tooltip'
 import type { TrackItem } from '../types'
 import { AlbumMatchRows } from './AlbumMatchRows'
@@ -163,6 +164,25 @@ describe('AlbumMatchRows', () => {
     expect(hoverTooltip(screen.getByText('Track Name (Some Remixer Extended Vocal Mix)'))).toBe(
       'Track Name (Some Remixer Extended Vocal Mix)',
     )
+  })
+
+  // Matching a whole album is the fastest way to write a genre on many files, so the
+  // genres the DJ listed as unwanted have to stay out here as they do in the editor.
+  it('leaves out the genres the DJ ignores on every file', async () => {
+    const onApply = vi.fn()
+    render(
+      <SettingsProvider settings={{ ignoredGenres: ['electronic'] }}>
+        <AlbumMatchRows
+          files={[track('short', 'radio edit', 181)]}
+          release={{ ...release, genres: ['Electronic'], styles: ['Hard House'] }}
+          onApply={onApply}
+        />
+      </SettingsProvider>,
+    )
+    await screen.findAllByTestId('match-row')
+    fireEvent.click(screen.getByTestId('match-apply'))
+    const patches = onApply.mock.calls[0][0] as { id: string; patch: { meta: TrackMetadata } }[]
+    expect(patches[0].patch.meta.genre).toBe('Hard House')
   })
 
   it('applies the matched track title to each file when confirmed', async () => {

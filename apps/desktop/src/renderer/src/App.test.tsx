@@ -23648,6 +23648,60 @@ describe('App metadata undo', () => {
     expect(screen.getByText('Metadata restored on 2 tracks')).toBeInTheDocument()
   })
 
+  // "Settings are always honoured": the list has to reach the two paths that apply a
+  // release with no editor involved, the background sweep and the spark on the row.
+  it('keeps an ignored genre out of the tracks the sweep matches', async () => {
+    setApi({
+      getSettings: vi.fn().mockResolvedValue(
+        settings({
+          discogsToken: 'tok',
+          visibleFields: ['title', 'genre'],
+          ignoredGenres: ['electronic'],
+        }),
+      ),
+      readTags: vi.fn().mockResolvedValue({ title: 'My Song', artist: 'Artist' }),
+      readDuration: vi.fn().mockResolvedValue(180),
+      search: vi.fn().mockResolvedValue([{ id: 1, title: 'Artist - Album' }]),
+      getRelease: vi
+        .fn<Api['getRelease']>()
+        .mockResolvedValue({ ...matchRelease, genres: ['Electronic'], styles: ['House'] }),
+    })
+    await renderApp()
+    await addTwoTracks()
+    fireEvent.click(screen.getByTestId('auto-match'))
+    await waitFor(() => expect(screen.getAllByTestId('track-automatched')).toHaveLength(2))
+    await waitFor(() => expect(screen.getByTestId('field-genre')).toHaveValue('House'))
+  })
+
+  it('keeps an ignored genre out of a review accepted from the row', async () => {
+    setApi({
+      getSettings: vi.fn().mockResolvedValue(
+        settings({
+          discogsToken: 'tok',
+          visibleFields: ['title', 'genre'],
+          ignoredGenres: ['electronic'],
+        }),
+      ),
+      readTags: vi.fn().mockResolvedValue({ title: 'My Song', artist: 'Artist' }),
+      search: vi.fn().mockResolvedValue([{ id: 1, title: 'Another Act - Album' }]),
+      getRelease: vi.fn<Api['getRelease']>().mockResolvedValue({
+        ...matchRelease,
+        artists: [{ name: 'Another Act' }],
+        tracklist: [{ position: '1', title: 'My Song' }],
+        genres: ['Electronic'],
+        styles: ['House'],
+      }),
+    })
+    await renderApp()
+    const rows = await addTwoTracks()
+    fireEvent.click(screen.getByTestId('auto-match'))
+    await waitFor(() => expect(screen.getAllByTestId('track-match-review')).toHaveLength(2))
+    fireEvent.click(rows[0])
+
+    fireEvent.click(within(rows[0].parentElement as HTMLElement).getByTestId('track-match-review'))
+    await waitFor(() => expect(screen.getByTestId('field-genre')).toHaveValue('House'))
+  })
+
   it('puts a review accepted from the row back up for review on undo, tags and all', async () => {
     setApi({
       getSettings: vi

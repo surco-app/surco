@@ -331,6 +331,10 @@ export interface Settings {
   autoApplyFilename: boolean
   groupingPresets: string[]
   genrePresets: string[]
+  // Genres the DJ does not want a catalog to write ("Electronic" in an all-electronic
+  // crate): applying a release skips them and takes the next genre or style. Optional
+  // because settings files written before it existed carry no such key.
+  ignoredGenres?: string[]
   // What joins several tags in the one Genre or Grouping text: ", " by default, "; " for
   // Plex, which splits a genre only there. Reading splits on it and nothing else.
   genreSeparator: string

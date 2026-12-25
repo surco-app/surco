@@ -1065,6 +1065,7 @@ export default function App(): React.JSX.Element {
     searchProviders,
     importFields,
     genrePresets,
+    ignoredGenres,
     fullReleaseDate,
     replaceLowResCover,
     hiddenSources,
@@ -1099,6 +1100,8 @@ export default function App(): React.JSX.Element {
   importFieldsRef.current = importFields
   const genrePresetsRef = useRef<string[]>(genrePresets)
   genrePresetsRef.current = genrePresets
+  const ignoredGenresRef = useRef<string[]>(ignoredGenres)
+  ignoredGenresRef.current = ignoredGenres
   const fullReleaseDateRef = useRef(fullReleaseDate)
   fullReleaseDateRef.current = fullReleaseDate
   const replaceLowResCoverRef = useRef(replaceLowResCover)
@@ -2410,6 +2413,7 @@ export default function App(): React.JSX.Element {
     searchProvidersRef,
     importFieldsRef,
     genrePresetsRef,
+    ignoredGenresRef,
     fullReleaseDateRef,
     replaceLowResCoverRef,
     matchCleanupRef,
@@ -6880,6 +6884,7 @@ export default function App(): React.JSX.Element {
       genrePresets,
       fullReleaseDate,
       replaceLowResCover,
+      ignoredGenres,
     )
     if (!accepted) return
     recordMetaUndo([id], { cover: true })
@@ -7555,6 +7560,7 @@ export default function App(): React.JSX.Element {
           genrePresetsRef.current,
           fullReleaseDateRef.current,
           replaceLowResCoverRef.current,
+          ignoredGenresRef.current,
         )?.meta,
     }
     if (reviewKind === 'music')

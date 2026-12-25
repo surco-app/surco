@@ -65,6 +65,7 @@ const synced: SyncedDraft = {
   autoApplyFilename: false,
   grouping: '',
   genre: '',
+  ignoredGenres: '',
   genreSeparator: ', ',
   groupingSeparator: ', ',
   trimWhitespace: true,

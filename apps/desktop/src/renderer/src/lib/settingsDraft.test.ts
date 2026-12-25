@@ -243,6 +243,16 @@ describe('buildSettingsPatch', () => {
     expect(patch.searchIgnoreWords).toEqual(['rip djotas good', 'remaster'])
   })
 
+  // Same shape as the presets, with one difference that matters: a settings file written
+  // before the list existed has no such key, and opening Settings on it must not throw.
+  it('round-trips the ignored genres as comma text, starting empty on older settings', () => {
+    expect(pickSynced(settings).ignoredGenres).toBe('')
+    const draft = pickSynced({ ...settings, ignoredGenres: ['Electronic', 'Pop'] })
+    expect(draft.ignoredGenres).toBe('Electronic, Pop')
+    const patch = buildSettingsPatch({ ...draft, ignoredGenres: ' Electronic ,, Pop ,' }, local)
+    expect(patch.ignoredGenres).toEqual(['Electronic', 'Pop'])
+  })
+
   // Presets edit as free comma text; on save they must split back into clean arrays with
   // stray whitespace and empty entries (a trailing comma, a double comma) dropped.
   it('parses comma text back into trimmed, non-empty preset arrays', () => {
