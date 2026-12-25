@@ -2159,6 +2159,52 @@ describe('useTrackProcessing', () => {
     )
   })
 
+  // Each patch rewrites the whole crate: marked one by one, cancelling 20,000 tracks froze the
+  // window for seconds, and so did clearing those marks as the next run started.
+  it('marks the tracks a cancel left out, and clears them on the next run, in one write each', async () => {
+    let release: (v: { outputPath: string }) => void = () => {}
+    const processTrack = vi.fn().mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          release = resolve
+        }),
+    )
+    setApi({ processTrack, cancelJob: vi.fn() })
+    const rows = Array.from({ length: 6 }, (_, i) => track({ id: `t${i}` }))
+    rows[5] = track({ id: 't5', status: 'done' })
+    const patchTracks = vi.fn()
+    const { result, rerender } = renderHook(
+      ({ tracks }) =>
+        useTrackProcessing({
+          tracks,
+          settings: null,
+          updateTrack: vi.fn(),
+          patchTracks,
+          concurrency: 1,
+        }),
+      { wrapper: withClient(), initialProps: { tracks: rows } },
+    )
+    let run: Promise<void> = Promise.resolve()
+    act(() => {
+      run = result.current.processAll(rows)
+    })
+    await waitFor(() => expect(processTrack).toHaveBeenCalledTimes(1))
+    act(() => result.current.cancelBatch())
+    release({ outputPath: '/out/t0.aiff' })
+    await act(async () => {
+      await run
+    })
+    const skipReason = i18n.t('trackList.skipReason.cancelled')
+    expect(patchTracks.mock.calls).toEqual([[['t1', 't2', 't3', 't4'], { skipReason }]])
+
+    patchTracks.mockClear()
+    const marked = rows.map((t, i) => (i > 0 && i < 5 ? { ...t, skipReason } : t))
+    rerender({ tracks: marked })
+    processTrack.mockResolvedValue({ outputPath: '/out/x.aiff' })
+    await act(() => result.current.processAll(marked.slice(1, 3)))
+    expect(patchTracks.mock.calls).toEqual([[['t1', 't2'], { skipReason: undefined }]])
+  })
+
   // cancelBatchRef alone only stops tracks not yet started — a stalled network
   // mount would leave an already-running conversion (and the whole batch) stuck
   // forever. cancelBatch must also ask main to kill it by job id.

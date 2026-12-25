@@ -92,6 +92,9 @@ interface Params {
   tracksRef?: { readonly current: TrackItem[] }
   settings: Settings | null
   updateTrack: (id: string, patch: Partial<TrackItem>) => void
+  // The same patch on many rows in one write of the crate: one write per row made cancelling
+  // a run of 20,000 tracks freeze the window for seconds.
+  patchTracks?: (ids: string[], patch: Partial<TrackItem>) => void
   // Called only after an in-place export, with the file's post-rename path: that is the
   // one case where the bytes the row describes were actually rewritten.
   refreshTrackFromDisk?: (id: string, path: string) => Promise<void>
@@ -219,6 +222,9 @@ export function useTrackProcessing({
   tracksRef: liveTracksRef,
   settings,
   updateTrack,
+  patchTracks = (ids, patch) => {
+    for (const id of ids) updateTrack(id, patch)
+  },
   refreshTrackFromDisk,
   removeTracks,
   onNormalizeSkipped,
@@ -1074,9 +1080,25 @@ export function useTrackProcessing({
       const pinnedOverwrite = destination ? undefined : settings?.overwriteOriginal
       cancelBatchRef.current = false
       runningIdsRef.current = ids
-      for (const t of tracksRef.current) {
-        if (t.skipReason !== undefined && ids.includes(t.id))
-          updateTrack(t.id, { skipReason: undefined })
+      const running = new Set(ids)
+      const skippedBefore = tracksRef.current.filter(
+        (t) => t.skipReason !== undefined && running.has(t.id),
+      )
+      if (skippedBefore.length > 0)
+        patchTracks(
+          skippedBefore.map((t) => t.id),
+          { skipReason: undefined },
+        )
+      const notStarted = new Set(ids)
+      const markCancelled = (): void => {
+        if (notStarted.size === 0) return
+        const left = tracksRef.current.filter((t) => notStarted.has(t.id) && t.status === 'idle')
+        notStarted.clear()
+        if (left.length > 0)
+          patchTracks(
+            left.map((t) => t.id),
+            { skipReason: tr('trackList.skipReason.cancelled') },
+          )
       }
       batchingRef.current = true
       await askToCloseReached(
@@ -1106,10 +1128,10 @@ export function useTrackProcessing({
         // conversion can't be aborted, but every not-yet-started one bails as 'skipped'.
         results = await mapWithConcurrency(ids, concurrency, async (id) => {
           if (cancelBatchRef.current) {
-            if (tracksRef.current.find((t) => t.id === id)?.status === 'idle')
-              updateTrack(id, { skipReason: tr('trackList.skipReason.cancelled') })
+            markCancelled()
             return 'skipped'
           }
+          notStarted.delete(id)
           // runOne, not processOne: this loop is already inside processAll's own
           // begin/end pair, and calling the bracketed processOne here would open and
           // close a batch per track, flushing (and rewriting collection.nml) 300 times
