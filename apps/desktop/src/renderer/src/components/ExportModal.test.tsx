@@ -57,6 +57,16 @@ describe('ExportModal', () => {
     expect(screen.getByRole('dialog')).toHaveAccessibleName()
   })
 
+  // At the smallest window the last program ran out through the bottom of the dialog. The list
+  // scrolls and Cancel stays in sight below it.
+  it('scrolls its programs inside the dialog and keeps Cancel out of the scroll', () => {
+    render(<ExportModal tracks={[track()]} onClose={vi.fn()} />)
+    const list = screen.getByTestId('export-targets')
+    expect(list).toHaveClass('min-h-0', 'overflow-y-auto')
+    expect(list).toContainElement(screen.getByTestId('export-m3u'))
+    expect(list).not.toContainElement(screen.getByTestId('export-cancel'))
+  })
+
   // A failed write (disk full, permissions) must keep the modal open and say so —
   // closing silently reads as "the file was written" when it wasn't. The save-dialog
   // cancel resolves quietly, so only real failures surface.

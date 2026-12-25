@@ -223,7 +223,7 @@ export function RenameModal({
       onClose={onClose}
       backdropTestId="rename-backdrop"
       labelledBy="rename-title"
-      className="w-[560px] rounded-2xl border border-[var(--color-line-strong)] bg-[var(--color-panel)] p-6"
+      className="flex w-[560px] flex-col rounded-2xl border border-[var(--color-line-strong)] bg-[var(--color-panel)] p-6"
       onSubmit={apply}
     >
       <ModalHeader id="rename-title" title={tr('rename.title')}>
@@ -269,44 +269,47 @@ export function RenameModal({
           edit(format.slice(0, at.start) + format.slice(at.end), at.start)
         }}
         onDrop={(e) => e.preventDefault()}
-        className="min-h-[38px] w-full whitespace-pre-wrap break-words rounded-lg border border-[var(--color-input-border)] bg-[var(--color-field)] px-3 py-2 text-sm leading-[1.6] outline-none focus:border-[var(--color-accent)]"
+        className="min-h-[38px] w-full shrink-0 whitespace-pre-wrap break-words rounded-lg border border-[var(--color-input-border)] bg-[var(--color-field)] px-3 py-2 text-sm leading-[1.6] outline-none focus:border-[var(--color-accent)]"
       />
       <p className="mt-2.5 mb-1.5 text-xs text-fg-dim">{tr('settings.insertToken')}</p>
-      {sections.map(({ id, label, fields }) => (
-        <div key={id}>
-          <p
-            data-testid={`rename-group-${id}`}
-            className="mt-2 mb-1 text-label font-medium text-fg-faint"
-          >
-            {label}
-          </p>
-          <div className="flex flex-wrap gap-1.5">
-            {fields.map((f) => (
-              <button
-                key={f.key}
-                type="button"
-                data-testid={`rename-token-${f.key}`}
-                onClick={() => addToken(f.key)}
-                className="press group relative rounded-full border border-[var(--color-line-strong)] px-2.5 py-0.5 text-label text-fg-muted hover:bg-[var(--color-hover)] hover:text-fg"
-              >
-                {f.label}
-                <Tooltip label={`{${f.key}}`} />
-              </button>
-            ))}
+      {/* The padding, taken back by the margins, leaves the focus ring room inside the clip. */}
+      <div data-testid="rename-fields" className="-mx-2 -my-1 min-h-0 overflow-y-auto px-2 py-1">
+        {sections.map(({ id, label, fields }) => (
+          <div key={id}>
+            <p
+              data-testid={`rename-group-${id}`}
+              className="mt-2 mb-1 text-label font-medium text-fg-faint"
+            >
+              {label}
+            </p>
+            <div className="flex flex-wrap gap-1.5">
+              {fields.map((f) => (
+                <button
+                  key={f.key}
+                  type="button"
+                  data-testid={`rename-token-${f.key}`}
+                  onClick={() => addToken(f.key)}
+                  className="press group relative rounded-full border border-[var(--color-line-strong)] px-2.5 py-0.5 text-label text-fg-muted hover:bg-[var(--color-hover)] hover:text-fg"
+                >
+                  {f.label}
+                  <Tooltip label={`{${f.key}}`} />
+                </button>
+              ))}
+            </div>
           </div>
-        </div>
-      ))}
-      {rare.length > 0 && (
-        <button
-          type="button"
-          data-testid="rename-more-fields"
-          aria-expanded={moreOpen}
-          onClick={() => setMoreOpen((v) => !v)}
-          className="press mt-2.5 rounded-full border border-dashed border-[var(--color-line-strong)] px-2.5 py-0.5 text-label text-[var(--color-accent)] hover:bg-[var(--color-hover)]"
-        >
-          {moreOpen ? tr('rename.fewerFields') : tr('rename.moreFields', { count: rare.length })}
-        </button>
-      )}
+        ))}
+        {rare.length > 0 && (
+          <button
+            type="button"
+            data-testid="rename-more-fields"
+            aria-expanded={moreOpen}
+            onClick={() => setMoreOpen((v) => !v)}
+            className="press mt-2.5 rounded-full border border-dashed border-[var(--color-line-strong)] px-2.5 py-0.5 text-label text-[var(--color-accent)] hover:bg-[var(--color-hover)]"
+          >
+            {moreOpen ? tr('rename.fewerFields') : tr('rename.moreFields', { count: rare.length })}
+          </button>
+        )}
+      </div>
       <p className="mt-3 text-xs text-fg-dim">
         {tr('settings.preview')}{' '}
         <span data-testid="rename-preview" className="font-mono text-fg-muted">

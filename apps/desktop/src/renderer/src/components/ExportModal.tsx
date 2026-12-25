@@ -78,7 +78,7 @@ export function ExportModal({
       onClose={onClose}
       backdropTestId="export-backdrop"
       labelledBy="export-title"
-      className="w-[440px] rounded-2xl border border-[var(--color-line-strong)] bg-[var(--color-panel)] p-6"
+      className="flex w-[440px] flex-col rounded-2xl border border-[var(--color-line-strong)] bg-[var(--color-panel)] p-6"
     >
       <ModalHeader
         id="export-title"
@@ -97,7 +97,11 @@ export function ExportModal({
           {tr('export.unconverted', { count: unconverted })}
         </p>
       )}
-      <div className="mt-4 flex flex-col gap-2">
+      {/* The padding, taken back by the margins, leaves the focus ring room inside the clip. */}
+      <div
+        data-testid="export-targets"
+        className="-mx-2 mt-3 -mb-1 flex min-h-0 flex-col gap-2 overflow-y-auto px-2 py-1"
+      >
         {targets.map((t) => (
           <button
             key={t.id}
@@ -115,7 +119,7 @@ export function ExportModal({
                 })
                 .catch((e: unknown) => setError(mainErrorMessage(e, tr, String(e))))
             }}
-            className="press block rounded-lg border border-[var(--color-line)] px-4 py-3 text-left enabled:hover:bg-[var(--color-hover)] disabled:opacity-40"
+            className="press block shrink-0 rounded-lg border border-[var(--color-line)] px-4 py-3 text-left enabled:hover:bg-[var(--color-hover)] disabled:opacity-40"
           >
             <span className="flex items-center justify-between">
               <span className="text-sm font-medium">{t.label}</span>
