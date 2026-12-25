@@ -6,34 +6,27 @@ import type { Stats } from '../lib/stats'
 import { fetchStats, hasFigures, useFormat } from './Stats'
 
 export function HeroStatsView({ stats }: { stats: Stats }) {
-  const { t, i18n } = useTranslation()
+  const { i18n } = useTranslation()
   const format = useFormat()
   const latest = stats.days[stats.days.length - 1]
   const total = latest.mac + latest.windows
 
   return (
-    <p
+    // The ::after grows the target to a finger's size without growing the pill.
+    <a
+      href={PAGES.stats[i18n.language as Language]}
       data-testid="hero-stats-pill"
-      className="inline-flex flex-wrap items-center justify-center gap-x-2.5 gap-y-1 rounded-full border border-line px-3.5 py-1.5 text-[0.8125rem] text-faint"
+      className="relative inline-block rounded-full border border-line px-3.5 py-1.5 text-[0.8125rem] text-faint transition-[color,border-color,scale] duration-150 after:absolute after:-inset-1.5 hover:border-edge hover:text-fg active:scale-[0.97]"
     >
-      <span>
-        <Trans
-          i18nKey="home.heroStatsTotal"
-          count={total}
-          values={{ total: format.number(total) }}
-          components={{
-            n: <b data-testid="hero-stats-total" className="font-semibold text-fg tabular-nums" />,
-          }}
-        />
-      </span>
-      <a
-        href={PAGES.stats[i18n.language as Language]}
-        data-testid="hero-stats-link"
-        className="inline-block py-1.5 -my-1.5 font-medium text-fg underline-offset-4 hover:underline"
-      >
-        {t('nav.estadisticas')} →
-      </a>
-    </p>
+      <Trans
+        i18nKey="home.heroStatsTotal"
+        count={total}
+        values={{ total: format.number(total) }}
+        components={{
+          n: <b data-testid="hero-stats-total" className="font-semibold text-fg tabular-nums" />,
+        }}
+      />
+    </a>
   )
 }
 
@@ -53,10 +46,7 @@ export default function HeroStats() {
   }, [])
 
   return (
-    <div
-      data-testid="hero-stats"
-      className="mt-5 flex min-h-14 items-center justify-center min-[27.5rem]:min-h-8"
-    >
+    <div data-testid="hero-stats" className="mt-5 flex min-h-8.5 items-center justify-center">
       {stats && <HeroStatsView stats={stats} />}
     </div>
   )
