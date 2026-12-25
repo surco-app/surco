@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Trans, useTranslation } from 'react-i18next'
 import { fetchAllReleases } from '../lib/downloads'
 import {
+  corrected,
   installsInLast,
   recordSnapshot,
   type Stats,
@@ -23,7 +24,7 @@ const RELEASES_REPO = 'surco-app/surco-releases'
 export const fetchStats = () =>
   fetch(STATS_URL).then((res) => {
     if (!res.ok) throw new Error(`GitHub returned ${res.status}`)
-    return res.json() as Promise<Stats>
+    return (res.json() as Promise<Stats>).then(corrected)
   })
 
 // The stored file lags by however long GitHub delays the workflow, so the stats page counts

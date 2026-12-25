@@ -3,7 +3,8 @@
 // fetch every file of every release about once, so each count carries a bot floor. And on
 // Windows the installer is also the update, so its installs are the fetches that came
 // without the .exe.blockmap every update downloads. Linux is left out: its installer has
-// no such twin and automatic fetches outnumber people there.
+// no such twin and automatic fetches outnumber people there. Crawlers also sweep the old
+// installers in bulk, so only the releases a person could still be offered add to the total.
 //
 // Imported by scripts/stats-snapshot.ts as plain TypeScript run by Node, so this file
 // keeps to erasable syntax and imports nothing.
@@ -42,6 +43,8 @@ export interface Week extends Totals {
 
 export interface Stats {
   days: Day[]
+  // Each current release's totals at the last snapshot, which the next one counts from.
+  seen?: Record<string, Totals>
   versions: Version[]
   usage: Week[]
 }
@@ -57,8 +60,19 @@ function botsOf(assets: StatsAsset[]): number {
   return blockmaps.reduce((sum, a) => sum + a.download_count, 0) / blockmaps.length
 }
 
+// v1.51.2 was the first release on winget, which fetched the same Setup.exe as the web. Its
+// fetches carry no blockmap, so they pass for installs. Releases with a copy of their own for
+// winget are countable again, and betas never went to winget.
+const WINGET_SINCE = '2026-12-12T11:30:00Z'
+const isWingetCopy = (a: StatsAsset) => a.name.endsWith('-winget.exe')
+
+function sharedWithWinget(release: StatsRelease): boolean {
+  if (release.prerelease || !release.published_at) return false
+  return release.published_at >= WINGET_SINCE && !release.assets?.some(isWingetCopy)
+}
+
 export function releaseTotals(release: StatsRelease): Totals {
-  const assets = release.assets ?? []
+  const assets = (release.assets ?? []).filter((a) => !isWingetCopy(a))
   const bots = botsOf(assets)
   const count = (name: string) => assets.find((a) => a.name === name)?.download_count
   const sum = (suffix: string, botsFor: (a: StatsAsset) => number) =>
@@ -67,7 +81,9 @@ export function releaseTotals(release: StatsRelease): Totals {
       .reduce((total, a) => total + net(a.download_count, botsFor(a)), 0)
   return {
     mac: sum('.dmg', (a) => count(`${a.name}.blockmap`) ?? bots),
-    windows: sum('.exe', (a) => count(`${a.name}.blockmap`) ?? bots),
+    windows: sharedWithWinget(release)
+      ? 0
+      : sum('.exe', (a) => count(`${a.name}.blockmap`) ?? bots),
   }
 }
 
@@ -166,30 +182,80 @@ function rebuild(releases: StatsRelease[], today: string): Day[] {
     })
 }
 
+// Two crawls fetched the installers of every old release and left the blockmaps alone: 212
+// Windows ones on 5 December 2026 and about 105 Mac ones on the 22nd, among 298. Windows also
+// stops at the 13th, the night winget began. Only the stored days need this: from the first
+// snapshot that keeps `seen`, neither gets in.
+export function corrected(stats: Stats): Stats {
+  if (stats.seen) return stats
+  const lastBeforeWinget = stats.days.filter((d) => d.date <= '2026-12-13').at(-1)
+  return {
+    ...stats,
+    days: stats.days.map((d) => {
+      if (d.date < '2026-12-05') return d
+      const windows = d.date <= '2026-12-13' ? d.windows : (lastBeforeWinget?.windows ?? 0)
+      return {
+        ...d,
+        mac: d.date < '2026-12-22' ? d.mac : d.mac - 105,
+        windows: windows - 212,
+      }
+    }),
+  }
+}
+
+const CURRENT_MS = 14 * DAY_MS
+
+// The web serves the newest build, so a release stops bringing people soon after the next
+// one. Two weeks leave room for whoever installs from a page opened or a file sent before.
+function currentTotals(releases: StatsRelease[], now: string): Record<string, Totals> {
+  const newest = stable(releases).at(-1)
+  return Object.fromEntries(
+    published(releases)
+      .filter((r) => r === newest || Date.parse(now) - Date.parse(r.published_at) < CURRENT_MS)
+      .map((r) => {
+        const totals = releaseTotals(r)
+        return [r.tag_name, { mac: Math.round(totals.mac), windows: Math.round(totals.windows) }]
+      }),
+  )
+}
+
 // GitHub keeps only today's totals, so the history is whatever earlier runs stored. The
-// first run has none and rebuilds it; after that the stored days are measured and must not
-// be rewritten by an estimate made from later counts. A history stored while Windows still
-// counted updates carries a Linux figure, and is rebuilt too.
+// first run has none and rebuilds it. After that each run adds what the current releases
+// gained since the last one, and a stored day is never rewritten by a later count.
 export function recordSnapshot(
   previous: Stats | null,
   releases: StatsRelease[],
   now: string,
 ): Stats {
   const today = now.slice(0, 10)
-  const totals = published(releases)
-    .map(releaseTotals)
-    .reduce((sum, t) => ({ mac: sum.mac + t.mac, windows: sum.windows + t.windows }), {
-      mac: 0,
-      windows: 0,
-    })
-  const comparable = previous?.days.every((d) => !('linux' in d))
-  const history =
-    previous && comparable ? previous.days.filter((d) => d.date < today) : rebuild(releases, today)
-  return {
-    days: [...history, rounded(today, totals)],
-    versions: versions(releases, 8),
-    usage: usage(releases),
+  const seen = currentTotals(releases, now)
+  const gained = (system: keyof Totals) =>
+    Object.entries(seen).reduce(
+      (sum, [tag, totals]) => sum + totals[system] - (previous?.seen?.[tag]?.[system] ?? 0),
+      0,
+    )
+  const last = previous?.days.at(-1)
+  let days: Day[]
+  if (previous && last) {
+    const counted = previous.seen !== undefined
+    days = [
+      ...previous.days.filter((d) => d.date < today),
+      {
+        date: today,
+        mac: last.mac + (counted ? gained('mac') : 0),
+        windows: last.windows + (counted ? gained('windows') : 0),
+      },
+    ]
+  } else {
+    const total = published(releases)
+      .map(releaseTotals)
+      .reduce((sum, t) => ({ mac: sum.mac + t.mac, windows: sum.windows + t.windows }), {
+        mac: 0,
+        windows: 0,
+      })
+    days = [...rebuild(releases, today), rounded(today, total)]
   }
+  return { days, seen, versions: versions(releases, 8), usage: usage(releases) }
 }
 
 export function installsInLast(days: Day[], count: number): number {

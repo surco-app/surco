@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  corrected,
   type Day,
   installsInLast,
   recordSnapshot,
@@ -59,6 +60,29 @@ describe('releaseTotals', () => {
       asset('Surco-1.0.0-Setup.exe', 12),
     ])
     expect(releaseTotals(r).windows).toBe(10)
+  })
+
+  // winget fetches the installer on its own, from its validation to its upgrades, and none of
+  // that brings the blockmap that would give it away. It took Windows from under 10 installs a
+  // version to between 54 and 97.
+  it('leaves Windows out of a stable release that winget and the web serve from one file', () => {
+    const assets = [
+      asset('Surco-1.52.0-arm64.dmg', 5),
+      asset('Surco-1.52.0-Setup.exe', 110),
+      asset('Surco-1.52.0-Setup.exe.blockmap', 31),
+    ]
+    const at = '2026-12-14T11:06:00Z'
+    expect(releaseTotals(release('v1.52.0', at, assets))).toEqual({ mac: 5, windows: 0 })
+    expect(releaseTotals(release('v1.52.0-beta.0', at, assets, true)).windows).toBe(79)
+  })
+
+  it('counts Windows again once winget has a copy of its own, and never counts that copy', () => {
+    const r = release('v1.57.0', '2026-12-28T00:00:00Z', [
+      asset('Surco-1.57.0-Setup.exe', 20),
+      asset('Surco-1.57.0-Setup.exe.blockmap', 12),
+      asset('Surco-1.57.0-winget.exe', 90),
+    ])
+    expect(releaseTotals(r).windows).toBe(8)
   })
 
   it('leaves Linux out, where automatic fetches outnumber people and cannot be told apart', () => {
@@ -160,6 +184,7 @@ describe('recordSnapshot', () => {
   it('appends to an existing history instead of rebuilding it', () => {
     const previous = {
       days: [{ date: '2026-10-03', mac: 9, windows: 1 }],
+      seen: { 'v1.0.0': { mac: 4, windows: 0 }, 'v1.1.0': { mac: 5, windows: 1 } },
       versions: [],
       usage: [],
     }
@@ -175,6 +200,7 @@ describe('recordSnapshot', () => {
         { date: '2026-10-03', mac: 9, windows: 1 },
         { date: '2026-10-04', mac: 9, windows: 1 },
       ],
+      seen: { 'v1.0.0': { mac: 4, windows: 0 }, 'v1.1.0': { mac: 5, windows: 1 } },
       versions: [],
       usage: [],
     }
@@ -182,18 +208,47 @@ describe('recordSnapshot', () => {
     expect(recordSnapshot(previous, releases, '2026-10-04').days.at(-1)?.mac).toBe(10)
   })
 
-  it('rebuilds a history recorded when Windows counted updates, whose figures cannot continue as installs', () => {
+  // On 5 and 22 December 2026 crawlers fetched the installers of every old release, blockmaps
+  // left alone, and the total jumped by 510 in two days. The web only ever serves the newest
+  // build, so nobody new arrives through a release that was replaced weeks ago.
+  it('ignores downloads of releases replaced weeks ago, which only crawlers fetch', () => {
+    const old = (count: number) =>
+      release('v1.0.0', '2026-10-01T00:00:00Z', [asset('Surco-1.0.0-arm64.dmg', count)])
+    const current = (count: number) =>
+      release('v1.1.0', '2026-11-01T00:00:00Z', [asset('Surco-1.1.0-arm64.dmg', count)])
+    const first = recordSnapshot(null, [old(10), current(5)], '2026-11-02')
+    const next = recordSnapshot(first, [old(200), current(8)], '2026-11-03')
+    expect(next.days.at(-1)).toEqual({ date: '2026-11-03', mac: 18, windows: 0 })
+  })
+
+  it('keeps counting the newest stable release however old it gets, since the web still serves it', () => {
+    const current = (count: number) => [
+      release('v1.1.0', '2026-10-01T00:00:00Z', [asset('Surco-1.1.0-arm64.dmg', count)]),
+    ]
+    const first = recordSnapshot(null, current(5), '2026-12-01')
+    expect(recordSnapshot(first, current(9), '2026-12-02').days.at(-1)?.mac).toBe(9)
+  })
+
+  it('counts a release in full the first time it appears', () => {
+    const first = recordSnapshot(null, releases, '2026-10-04')
+    const added = release('v1.2.0', '2026-10-05T00:00:00Z', [asset('Surco-1.2.0-arm64.dmg', 7)])
+    expect(recordSnapshot(first, [...releases, added], '2026-10-05').days.at(-1)?.mac).toBe(17)
+  })
+
+  it('adds nothing when it runs again over the same counters', () => {
+    const first = recordSnapshot(null, releases, '2026-10-04')
+    expect(recordSnapshot(first, releases, '2026-10-04')).toEqual(first)
+  })
+
+  it('starts from the stored total when the history has no counters to compare with', () => {
     const previous = {
-      days: [{ date: '2026-10-03', mac: 9, windows: 40, linux: 3 }],
+      days: [{ date: '2026-10-03', mac: 9, windows: 1 }],
       versions: [],
       usage: [],
     }
-    expect(recordSnapshot(previous, releases, '2026-10-04').days[2]).toEqual({
-      date: '2026-10-03',
-      mac: 7,
-      windows: 1,
-      estimated: true,
-    })
+    const { days, seen } = recordSnapshot(previous, releases, '2026-10-04')
+    expect(days.at(-1)).toEqual({ date: '2026-10-04', mac: 9, windows: 1 })
+    expect(seen?.['v1.1.0']).toEqual({ mac: 6, windows: 2 })
   })
 
   it('skips drafts, which have no publication date and nobody can download', () => {
@@ -202,6 +257,37 @@ describe('recordSnapshot', () => {
       { tag_name: 'v9.0.0', published_at: null, assets: [asset('x.dmg', 3)] },
     ]
     expect(recordSnapshot(null, withDraft, '2026-10-04').days.at(-1)?.mac).toBe(10)
+  })
+})
+
+// The days stored before the counters were kept per release still carry the two crawls and
+// winget's downloads, and GitHub has no history to recount them from.
+describe('corrected', () => {
+  const stored = {
+    days: [
+      { date: '2026-12-04', mac: 528, windows: 286 },
+      { date: '2026-12-05', mac: 528, windows: 496 },
+      { date: '2026-12-13', mac: 585, windows: 526 },
+      { date: '2026-12-21', mac: 644, windows: 797 },
+      { date: '2026-12-22', mac: 758, windows: 1011 },
+    ],
+    versions: [],
+    usage: [],
+  }
+
+  it('takes both crawls off and holds Windows where winget began', () => {
+    expect(corrected(stored).days).toEqual([
+      { date: '2026-12-04', mac: 528, windows: 286 },
+      { date: '2026-12-05', mac: 528, windows: 284 },
+      { date: '2026-12-13', mac: 585, windows: 314 },
+      { date: '2026-12-21', mac: 644, windows: 314 },
+      { date: '2026-12-22', mac: 653, windows: 314 },
+    ])
+  })
+
+  it('leaves a history that keeps its counters alone, since it was corrected before they were stored', () => {
+    const counted = { ...stored, seen: {} }
+    expect(corrected(counted)).toBe(counted)
   })
 })
 
