@@ -811,6 +811,84 @@ describe('LibrarySection', () => {
       }
     })
 
+    // In a narrow panel the state used to fall under the format's empty place, out of line with
+    // the program it speaks of. Now the format gives way instead, a whole figure at a time from
+    // the end, so its length, which tells another version apart, comes first and goes last.
+    it('sets the format in whole figures behind the length, so a narrow row drops the last ones', () => {
+      mountApart({ verdict: 'different', durationSec: 448, format: 'WAV · 24 bits · 96 kHz' })
+      const libraryRow = screen.getAllByTestId('library-row')[0]
+      const figures = within(libraryRow).getAllByTestId('library-row-figure')
+      expect(figures.map((figure) => figure.textContent)).toEqual([
+        '7:28',
+        ' · WAV',
+        ' · 24 bits',
+        ' · 96 kHz',
+      ])
+    })
+
+    // A tied copy can be named by its file, far longer than any program: counted in the program
+    // rows it took the whole line and pushed their states out of a narrow panel.
+    it('leaves the tied copies names out of the width of the program rows', () => {
+      mount({
+        rows: [
+          row({
+            name: 'Apple Music',
+            verdict: 'several',
+            comparison: undefined,
+            copies: [row({ name: 'Artist - Title (Extended Mix).wav' }), row({ name: 'WAV' })],
+            copiesOpen: true,
+          }),
+          row({ id: 'rekordbox', name: 'rekordbox' }),
+        ],
+      })
+      for (const libraryRow of screen.getAllByTestId('library-row')) {
+        const names = within(libraryRow).getAllByTestId('library-row-name-sizer')
+        expect(names.map((name) => name.textContent)).toEqual(['Apple Music', 'rekordbox'])
+      }
+      // Nor does one copy's file name take the room of another copy's folder.
+      for (const copy of screen.getAllByTestId('library-copy-row')) {
+        expect(within(copy).queryByTestId('library-row-name-sizer')).toBeNull()
+      }
+    })
+
+    // A copy that is the same opens no comparison, so the figures a narrow row dropped could be
+    // read nowhere: resting on the name or the format says them all, and only when some are out.
+    it('says the whole format on hover when the row had to drop part of it', () => {
+      mount({}, { verdict: 'same', comparison: undefined, format: 'WAV · 24 bits · 96 kHz' })
+      const format = screen.getByTestId('library-row-format')
+      Object.defineProperty(screen.getByTestId('library-row-name'), 'clientWidth', { value: 80 })
+      const size = (box: { scrollHeight: number; clientHeight: number; clientWidth: number }) => {
+        for (const [key, value] of Object.entries(box))
+          Object.defineProperty(format, key, { configurable: true, value })
+      }
+      const facts = screen.getByTestId('library-row-facts')
+      size({ scrollHeight: 48, clientHeight: 16, clientWidth: 40 })
+      expect(hoverTooltip(facts)).toBe('Música · WAV · 24 bits · 96 kHz')
+      size({ scrollHeight: 16, clientHeight: 16, clientWidth: 140 })
+      expect(hoverTooltip(facts)).toBeNull()
+    })
+
+    // A tied copy is told from the others by its folder, the last of its words: it is cut with
+    // an ellipsis instead of leaving whole.
+    it('keeps the folder of a tied copy when its row is narrow', () => {
+      mount({
+        rows: [
+          row({
+            verdict: 'several',
+            comparison: undefined,
+            copies: [
+              row({ name: '', format: 'WAV · Techno' }),
+              row({ name: '', format: 'WAV · House' }),
+            ],
+            copiesOpen: true,
+          }),
+        ],
+      })
+      const [copy] = screen.getAllByTestId('library-copy-row')
+      expect(within(copy).getByTestId('library-row-format')).toHaveTextContent('WAV · Techno')
+      expect(within(copy).queryByTestId('library-row-figure')).toBeNull()
+    })
+
     it('drops the placeholder bar once the format lands', () => {
       mount({}, { verdict: 'same', format: 'WAV · 16 bits · 44,1 kHz' })
       expect(screen.queryByTestId('library-row-format-skeleton')).toBeNull()

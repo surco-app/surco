@@ -1,7 +1,7 @@
 import type { TFunction } from 'i18next'
 import { ChevronRight, Loader2 } from 'lucide-react'
 import type React from 'react'
-import { useId } from 'react'
+import { useId, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { PlaylistSource } from '../../../shared/types'
 import { formatTime } from '../lib/duration'
@@ -242,6 +242,47 @@ function FormatSizers() {
   )
 }
 
+// One line tall and clipped: a figure that does not fit wraps out of sight whole, from the last
+// one, instead of leaving half a number. Resting on the row's facts still says them all.
+function FormatFigures({ format, duration }: { format: string; duration: string | null }) {
+  const figures = [
+    ...(duration ? [{ words: duration, length: true }] : []),
+    ...(format ? format.split(' · ').map((words) => ({ words, length: false })) : []),
+  ]
+  const shown = (figure: (typeof figures)[number], index: number) => (
+    <span
+      key={figure.words}
+      data-testid="library-row-figure"
+      className="max-w-full truncate whitespace-pre"
+    >
+      {index > 0 && ' · '}
+      {figure.length ? (
+        <span data-testid="library-row-duration" className="text-fg">
+          {figure.words}
+        </span>
+      ) : (
+        figure.words
+      )}
+    </span>
+  )
+  return (
+    <span
+      data-testid={format ? 'library-row-format' : undefined}
+      data-cuttable
+      className="col-start-1 row-start-1 flex h-4 max-w-full flex-wrap justify-end overflow-hidden"
+    >
+      {figures.map(shown)}
+    </span>
+  )
+}
+
+// A format squeezed to no width at all has nothing left to overflow, so that counts as cut too.
+function isCut(el: Element): boolean {
+  return (
+    el.clientWidth === 0 || el.scrollWidth > el.clientWidth || el.scrollHeight > el.clientHeight
+  )
+}
+
 function rowWords(row: LibraryRow, verdict: LibraryVerdict, tr: TFunction): string {
   if (verdict === 'several') return tr(STATE.several.label, { count: row.copies?.length ?? 2 })
   return tr(STATE[verdict].label)
@@ -256,12 +297,12 @@ function headerWordsOf(row: LibraryRow, verdict: LibraryVerdict, open: boolean, 
   return rowWords(row, verdict, tr)
 }
 
-// Too narrow for the name, the format and the state on one line, the state and the chevron drop
-// together to a line of their own, to the right, rather than cut the format. Every row has
-// every place, each as wide as its longest text, from the start, so the break is set by the
-// panel's width alone: all rows break together, and none changes shape when a state lands.
-const rowClass =
-  'flex min-h-9.25 w-full flex-wrap items-center gap-x-2.5 gap-y-1 pr-3 py-1.5 text-left text-xs'
+// Always one line, so a state is never out of line with the program it speaks of. Too narrow
+// for everything, the format gives way (FormatFigures), and the name is cut only once the format
+// is gone. Every row has every place, each as
+// wide as its longest text, from the start, so the panel's width alone decides how much of the
+// format shows: the same in every row, and nothing changes shape when a state lands.
+const rowClass = 'flex min-h-9.25 w-full items-center gap-x-2.5 pr-3 py-1.5 text-left text-xs'
 const BAR = 'skeleton-sweep block rounded bg-[var(--color-panel-2)]'
 // A hairline between programs, never between a row and its own comparison below it.
 const ruled = 'border-t border-[var(--color-line)]'
@@ -287,6 +328,7 @@ function LibraryRowItem({
 }): React.JSX.Element {
   const { t: tr } = useTranslation()
   const comparisonId = useId()
+  const factsRef = useRef<HTMLSpanElement>(null)
   const { verdict, comparison, copies } = row
   const opens = !!comparison || !!copies
   const open = copies ? !!row.copiesOpen : row.comparisonOpen
@@ -296,7 +338,17 @@ function LibraryRowItem({
     verdict === 'different' && row.durationSec != null ? formatTime(row.durationSec) : null
   const rowContent = (
     <>
-      <span className="flex min-w-0 flex-auto items-center gap-x-2.5">
+      <span
+        ref={factsRef}
+        data-testid="library-row-facts"
+        className="flex min-w-0 flex-auto items-center gap-x-2.5"
+      >
+        <Tooltip
+          label={[row.name, duration, row.format].filter(Boolean).join(' · ')}
+          showIf={() =>
+            [...(factsRef.current?.querySelectorAll('[data-cuttable]') ?? [])].some(isCut)
+          }
+        />
         {!nested && (
           <span
             data-testid="library-row-icon"
@@ -308,7 +360,7 @@ function LibraryRowItem({
             <LibraryIcon size={14} />
           </span>
         )}
-        <span className="grid flex-1 text-sm whitespace-nowrap text-fg">
+        <span className="grid min-w-0 flex-auto grid-cols-[minmax(0,1fr)] overflow-hidden text-sm whitespace-nowrap text-fg">
           {names.map((name) => (
             <span
               key={name}
@@ -319,31 +371,37 @@ function LibraryRowItem({
               {name}
             </span>
           ))}
-          <span data-testid="library-row-name" className="col-start-1 row-start-1">
+          <span
+            data-testid="library-row-name"
+            data-cuttable
+            className="col-start-1 row-start-1 truncate"
+          >
             {row.name}
           </span>
         </span>
         <span
           data-testid="library-row-meta"
-          className="grid min-w-0 grid-cols-[minmax(0,auto)] justify-items-end text-fg-faint tabular-nums"
+          className={`grid min-w-0 grid-cols-[minmax(0,auto)] justify-items-end overflow-hidden text-fg-faint tabular-nums ${nested ? 'max-w-1/2 shrink-0' : 'shrink-[9999]'}`}
         >
-          <FormatSizers />
-          {row.format || duration ? (
-            <span className="col-start-1 row-start-1 max-w-full truncate">
-              {row.format && <span data-testid="library-row-format">{row.format}</span>}
-              {row.format && duration && ' · '}
+          {!nested && <FormatSizers />}
+          {nested && row.format ? (
+            <span data-cuttable className="col-start-1 row-start-1 max-w-full truncate">
+              <span data-testid="library-row-format">{row.format}</span>
+              {duration && ' · '}
               {duration && (
                 <span data-testid="library-row-duration" className="text-fg">
                   {duration}
                 </span>
               )}
             </span>
+          ) : row.format || duration ? (
+            <FormatFigures format={row.format} duration={duration} />
           ) : (
             (verdict === 'searching' ||
               (row.comparable && (verdict === null || verdict === 'measuring'))) && (
               <span
                 data-testid="library-row-format-skeleton"
-                className={`col-start-1 row-start-1 h-2.5 w-24 ${BAR}`}
+                className={`col-start-1 row-start-1 h-2.5 w-24 max-w-full self-center ${BAR}`}
               />
             )
           )}
@@ -414,7 +472,7 @@ function LibraryRowItem({
               // biome-ignore lint/suspicious/noArrayIndexKey: tied copies have no key of their own here and never reorder.
               key={index}
               row={copy}
-              names={names}
+              names={[]}
               showState
               first={false}
               nested
@@ -509,11 +567,9 @@ export function LibrarySection({ open, onToggle, rows: given }: Props): React.JS
     !open ||
     (settled.size <= 1 &&
       rows.some((row) => (row.comparable || row.verdict === 'searching') && pending(row)))
-  // Every name the list can show, set unseen in each row's name so all rows are as wide and
-  // break onto a second line together, never one row alone because its name is longer.
-  const names = [
-    ...new Set(rows.flatMap((row) => [row.name, ...(row.copies ?? []).map((copy) => copy.name)])),
-  ]
+  // Every program's name, set unseen in each row's name so all rows leave the format the same
+  // width. A tied copy can carry a file name, so it is only as wide as its own.
+  const names = [...new Set(rows.map((row) => row.name))]
   const longestName = rows.reduce(
     (long, row) => (row.name.length > long.length ? row.name : long),
     '',

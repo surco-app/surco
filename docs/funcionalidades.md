@@ -4994,7 +4994,9 @@ busca, así que el editor no salta al llegar la respuesta (`showLibrary`, `Edito
   mismo índice puntuado de arriba, también con el título y artista del lanzamiento sugerido, y por
   último sin la duración, para que otra versión del mismo título salga como tal en vez de
   esconderse (`useProgramCopies.ts:205-213`). Cada fila lleva el icono del programa, el formato de
-  la copia y su estado.
+  la copia y su estado, siempre en una línea. En un panel estrecho el formato suelta datos enteros
+  por el final, primero los kHz, y un tooltip sobre el nombre o el formato los dice todos
+  (`FormatFigures`, `LibrarySection.tsx`).
 - **Estados** (`STATE`, `LibrarySection.tsx:32-50`; claves `editor.libraryState*`). «Son el
   mismo» (mismo audio por huella o por diferencia medida, con la misma frecuencia y profundidad
   real, `isSameAudio`, `lib/bestCopy.ts:167-190`; desde v1.45.0 también el mismo master sin nada
