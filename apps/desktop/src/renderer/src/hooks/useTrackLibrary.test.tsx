@@ -4760,4 +4760,18 @@ describe('useTrackLibrary writes while many loaded rows are read again', () => {
     await settle(0)
     expect(pending.map((p) => p.path)).toEqual([path])
   })
+
+  // The covers of the rows on screen are read before any click: one that failed while the disk
+  // woke left the editor without the file's cover and tags once the row was selected.
+  it('reads a row just selected even when reading its cover on screen had failed', async () => {
+    const { result, ids, pending, settle } = await setupLoaded(true)
+    act(() => result.current.readCoversOnScreen([ids[0]], []))
+    await settle(0)
+    const { path } = pending[0]
+    pending.shift()?.land(true)
+    await settle(0)
+    act(() => result.current.completeTracksMeta([ids[0]]))
+    await settle(0)
+    expect(pending.map((p) => p.path)).toEqual([path])
+  })
 })

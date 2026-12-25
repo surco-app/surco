@@ -347,6 +347,7 @@ export function useTrackLibrary({
   const streamedPaths = useRef(new Set<string>())
   const completing = useRef(new Map<string, Promise<void>>())
   const unreadable = useRef(new Set<string>())
+  const selectedBefore = useRef(new Set<string>())
   const backgroundReads = useRef(0)
   // removeTrack must keep a stable identity (memoized rows depend on it) while App's
   // registry-cleanup callback is recreated every render; the ref bridges the two.
@@ -1173,7 +1174,10 @@ export function useTrackLibrary({
     // Asked with the whole selection each time a row changes: a row whose read failed is left
     // alone while it stays selected, or a disk that does not answer is asked once per row read.
     const selected = new Set(ids)
-    for (const id of unreadable.current) if (!selected.has(id)) unreadable.current.delete(id)
+    // A read asked for before the row was selected, for its cover on screen, does not count.
+    for (const id of unreadable.current)
+      if (!selected.has(id) || !selectedBefore.current.has(id)) unreadable.current.delete(id)
+    selectedBefore.current = selected
     const waiting = ids.filter((id) => !completing.current.has(id) && !unreadable.current.has(id))
     if (waiting.length === 0) return
     flushMetaPatches()
