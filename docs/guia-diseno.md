@@ -15,6 +15,7 @@ Qué pieza usar en cada caso, para que una sección nueva se parezca a las que y
 - **Pocas palabras.** Lo que ya dice un icono, un color o el texto de al lado no se repite. Un estado que no se entiende sin palabras lleva una palabra corta.
 - **Nada se mueve.** Lo que llega tarde, un análisis, un aviso o unas sugerencias, tiene su sitio reservado desde el principio.
 - **Una y varias pistas funcionan igual.** Mismos controles y mismo botón.
+- **El último texto de una fila acaba en el borde.** En todas las filas de un grupo y a cualquier ancho. Una flecha que solo llevan algunas va junto al nombre, nunca al final.
 
 ## Color
 
@@ -93,6 +94,7 @@ Mientras se analiza, el esqueleto se dibuja con las mismas piezas y mide lo mism
 - A la derecha lleva `ModalCloseButton`, que cierra igual que Cancelar, Esc o un clic fuera. Si algo en curso no deja cerrar, el ✕ tampoco cierra.
 - Lo que la ventana pide o explica va en `below`, bajo el título.
 - Una alerta no lleva cabecera ni ✕. Es una pregunta y sus respuestas, como en macOS, o un resultado con su botón. Lo son `ConfirmDialog`, la de salir, las de Revisar y la de comentarios enviados.
+- En una pantalla baja se desplaza el contenido y los botones del pie siguen a la vista.
 - Quedan fuera la paleta de comandos, la carátula ampliada y Ajustes, cuya barra de pestañas llega hasta arriba.
 
 ## Botones
@@ -107,6 +109,7 @@ Mientras se analiza, el esqueleto se dibuja con las mismas piezas y mide lo mism
 ## Antes de darlo por hecho
 
 - Mirarlo en la app compilada, en oscuro y en claro.
+- Con la ventana en su tamaño mínimo, mediana y grande.
 - Con el editor estrecho y en los idiomas de palabras más largas, alemán e italiano.
 - En densidad normal y compacta.
 - Medir que nada cambia de sitio al llegar un dato ni al cambiar de pista.
