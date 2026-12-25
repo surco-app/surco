@@ -8,6 +8,7 @@ import { errorWithKey, NAME_LEFT_MARKED } from '../../../shared/errorKeys'
 import type { ProcessResult, Settings, TrackMetadata } from '../../../shared/types'
 import type { PlaceCheck, Verification } from '../../../shared/verification'
 import i18n from '../i18n'
+import { trackSignature } from '../lib/dirty'
 import { onMusicMayBeBack } from '../lib/musicMayBeBack'
 import { replacePatch } from '../lib/replaceBeforeConvert'
 import type { TrackItem } from '../types'
@@ -189,6 +190,39 @@ describe('useTrackProcessing', () => {
         previousOutputIdentity: 'dev:7',
       }),
     )
+  })
+
+  // Engine DJ keeps the stars only in its row: main tells which stars the DJ changed from
+  // the ones the editor loaded, which for a file with none came from Engine itself.
+  it('sends the stars the editor loaded with the job, so main can tell the DJ changed them', async () => {
+    const processTrack = vi
+      .fn<Api['processTrack']>()
+      .mockResolvedValue({ outputPath: '/out/a.aiff', inPlace: false })
+    setApi({ processTrack })
+    const loaded = { ...meta(), rating: '4' }
+    const { result } = renderHook(
+      () =>
+        useTrackProcessing({
+          tracks: [
+            track({
+              id: 'a',
+              meta: { ...loaded, rating: '' },
+              diskSignature: trackSignature({ meta: loaded }),
+            }),
+            track({ id: 'b' }),
+          ],
+          settings: null,
+          updateTrack: vi.fn(),
+        }),
+      { wrapper: withClient() },
+    )
+    await act(async () => {
+      await result.current.processOne('a')
+      await result.current.processOne('b')
+    })
+    expect(processTrack.mock.calls[0][0].ratingLoaded).toBe('4')
+    expect(processTrack.mock.calls[0][0].meta.rating).toBe('')
+    expect(processTrack.mock.calls[1][0]).not.toHaveProperty('ratingLoaded')
   })
 
   // Engine DJ is the last step, after the file was rewritten in place. Its failure has to
@@ -2157,6 +2191,52 @@ describe('useTrackProcessing', () => {
     expect(processTrack).toHaveBeenLastCalledWith(
       expect.objectContaining({ id: 'b', meta: expect.objectContaining({ title: 'Edited' }) }),
     )
+  })
+
+  // Each patch rewrites the whole crate: marked one by one, cancelling 20,000 tracks froze the
+  // window for seconds, and so did clearing those marks as the next run started.
+  it('marks the tracks a cancel left out, and clears them on the next run, in one write each', async () => {
+    let release: (v: { outputPath: string }) => void = () => {}
+    const processTrack = vi.fn().mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          release = resolve
+        }),
+    )
+    setApi({ processTrack, cancelJob: vi.fn() })
+    const rows = Array.from({ length: 6 }, (_, i) => track({ id: `t${i}` }))
+    rows[5] = track({ id: 't5', status: 'done' })
+    const patchTracks = vi.fn()
+    const { result, rerender } = renderHook(
+      ({ tracks }) =>
+        useTrackProcessing({
+          tracks,
+          settings: null,
+          updateTrack: vi.fn(),
+          patchTracks,
+          concurrency: 1,
+        }),
+      { wrapper: withClient(), initialProps: { tracks: rows } },
+    )
+    let run: Promise<void> = Promise.resolve()
+    act(() => {
+      run = result.current.processAll(rows)
+    })
+    await waitFor(() => expect(processTrack).toHaveBeenCalledTimes(1))
+    act(() => result.current.cancelBatch())
+    release({ outputPath: '/out/t0.aiff' })
+    await act(async () => {
+      await run
+    })
+    const skipReason = i18n.t('trackList.skipReason.cancelled')
+    expect(patchTracks.mock.calls).toEqual([[['t1', 't2', 't3', 't4'], { skipReason }]])
+
+    patchTracks.mockClear()
+    const marked = rows.map((t, i) => (i > 0 && i < 5 ? { ...t, skipReason } : t))
+    rerender({ tracks: marked })
+    processTrack.mockResolvedValue({ outputPath: '/out/x.aiff' })
+    await act(() => result.current.processAll(marked.slice(1, 3)))
+    expect(patchTracks.mock.calls).toEqual([[['t1', 't2'], { skipReason: undefined }]])
   })
 
   // cancelBatchRef alone only stops tracks not yet started — a stalled network

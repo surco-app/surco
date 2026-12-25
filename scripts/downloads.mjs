@@ -12,6 +12,7 @@ const REPO = 'vigosan/surco-releases'
 function osOf(name) {
   if (name.endsWith('arm64.dmg')) return 'macOS (Apple Silicon)'
   if (name.endsWith('x64.dmg')) return 'macOS (Intel)'
+  if (name.endsWith('-winget.exe')) return 'winget'
   if (name.endsWith('.exe')) return 'Windows'
   if (name.endsWith('.AppImage')) return 'Linux'
   return null

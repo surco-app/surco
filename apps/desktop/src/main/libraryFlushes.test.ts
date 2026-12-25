@@ -533,6 +533,63 @@ describe('flushConversionBatch with Engine DJ open', () => {
     }
   })
 
+  // A save in place of a track Engine holds moves no file: without the stars counting as
+  // something to write, the run never opened Engine's library and the row kept the old ones.
+  it('hands Engine DJ a save in place that only changed the stars, so its row takes them', async () => {
+    const saved = { from: REPOINTS[0].from, to: REPOINTS[0].to }
+    Object.assign(REPOINTS[0], { to: saved.from, engineRating: 100 })
+    try {
+      await withEngineOpen(
+        async () => false,
+        async () => {
+          WRITERS.repointEngineTracks.mockClear()
+          await flushConversionBatch(host(), sessions, {
+            rekordbox: { enqueue: vi.fn(), applyQuietly: vi.fn() },
+            engine: { enqueue: vi.fn(), applyQuietly: vi.fn() },
+          })
+          expect(WRITERS.repointEngineTracks).toHaveBeenCalledWith(
+            '/e/Engine Library',
+            [
+              expect.objectContaining({
+                from: '/m/a.mp3',
+                to: '/m/a.mp3',
+                engineRating: 100,
+              }),
+            ],
+            expect.anything(),
+          )
+        },
+      )
+    } finally {
+      Object.assign(REPOINTS[0], saved)
+      delete (REPOINTS[0] as Record<string, unknown>).engineRating
+    }
+  })
+
+  it('keeps the stars of a save in place waiting while Engine DJ is open', async () => {
+    const saved = { from: REPOINTS[0].from, to: REPOINTS[0].to }
+    Object.assign(REPOINTS[0], { to: saved.from, engineRating: 0 })
+    try {
+      await withEngineOpen(
+        async () => true,
+        async () => {
+          const engine = { enqueue: vi.fn(), applyQuietly: vi.fn() }
+          await flushConversionBatch(host(), sessions, {
+            rekordbox: { enqueue: vi.fn(), applyQuietly: vi.fn() },
+            engine,
+          })
+          expect(engine.enqueue).toHaveBeenCalledWith(
+            [],
+            [expect.objectContaining({ from: '/m/a.mp3', engineRating: 0 })],
+          )
+        },
+      )
+    } finally {
+      Object.assign(REPOINTS[0], saved)
+      delete (REPOINTS[0] as Record<string, unknown>).engineRating
+    }
+  })
+
   it('writes no names into Engine DJ while it waits for Engine to close', async () => {
     Object.assign(REPOINTS[0], { names: { title: { from: 'Old', to: 'New' } } })
     try {
@@ -3027,6 +3084,42 @@ describe('conversionPrograms', () => {
   })
 })
 
+// A disk that does not answer hides where Serato and VirtualDJ keep their libraries. Read as
+// no program at all, a conversion ran over an open rekordbox without asking to close it.
+describe('the programs to close while a disk does not answer', () => {
+  const silent = {
+    traktorRead: () => '',
+    rootLibraries: vi.fn(async () => Promise.reject(new Error('disk not answering: /Volumes/NAS'))),
+    isRunning: async () => true,
+  }
+  const asked = [conversionPrograms, tagSyncPrograms]
+
+  it('still counts rekordbox, and the ones whose library could not be looked for', async () => {
+    const before = { ...SETTINGS }
+    Object.assign(SETTINGS, { syncRekordbox: true, syncSerato: true, syncVirtualdj: false })
+    FILE_USE.check.mockImplementation(async () => true)
+    try {
+      for (const programs of asked)
+        expect(await programs(['/m/a.mp3'], silent)).toEqual(['rekordbox', 'serato'])
+    } finally {
+      Object.assign(SETTINGS, before)
+      FILE_USE.check.mockImplementation(async () => false)
+    }
+  })
+
+  it('asks no disk when neither Serato nor VirtualDJ is open and switched on', async () => {
+    const before = { ...SETTINGS }
+    Object.assign(SETTINGS, { syncRekordbox: true, syncSerato: false, syncVirtualdj: false })
+    silent.rootLibraries.mockClear()
+    try {
+      for (const programs of asked) await programs(['/m/a.mp3'], silent)
+      expect(silent.rootLibraries).not.toHaveBeenCalled()
+    } finally {
+      Object.assign(SETTINGS, before)
+    }
+  })
+})
+
 describe('tagSyncPrograms', () => {
   const SERATO = [{ path: '/s/_Serato_' }] as unknown as SeratoLibraryRoot[]
   const VIRTUALDJ = [{ path: '/v/database.xml' }] as unknown as VirtualdjRoot[]
@@ -4366,5 +4459,16 @@ describe('librariesStamp', () => {
     const later = new Date(Date.now() + 10_000)
     utimesSync(nml, later, later)
     expect(await librariesStamp(deps)).not.toBe(first)
+  })
+
+  // Looking for Serato and VirtualDJ on every disk waited on the main process: a sleeping NAS
+  // froze the window each time it was brought forward.
+  it('waits for the disks without blocking, and tells nothing when one never answers', async () => {
+    const at = { traktorRead: () => '' }
+    const found = async () => ({ serato: [], virtualdj: [] })
+    expect(await librariesStamp({ ...at, rootLibraries: found })).toBeDefined()
+    const silent = async () => Promise.reject(new Error('disk not answering: /Volumes/NAS'))
+    expect(await librariesStamp({ ...at, rootLibraries: silent })).toBeUndefined()
+    expect(await librariesHolding('/m/a.aiff', { ...at, rootLibraries: silent })).toBe('unverified')
   })
 })

@@ -63,7 +63,7 @@ export function registerShellIpc(
   // steps are built per call because the libraries ask the window that sent it to close
   // their program.
   removal?: {
-    steps: (sender: WebContents) => Partial<Record<LibraryProgram, RemovalStep>>
+    steps: (sender: WebContents) => Promise<Partial<Record<LibraryProgram, RemovalStep>>>
     checkMusic: RemoveEverywhereDeps['checkMusic']
     deleteMusic: RemoveEverywhereDeps['deleteMusic']
     serial: RemoveEverywhereDeps['serial']
@@ -131,10 +131,10 @@ export function registerShellIpc(
           musicOf.set(path, music)
     const throughMusic = (item: (typeof asked)[number]) =>
       item.path !== undefined && musicOf.has(item.path)
-    let steps: ReturnType<NonNullable<typeof removal>['steps']> | undefined
+    let steps: Awaited<ReturnType<NonNullable<typeof removal>['steps']>> | undefined
     if (removal && musicOf.size > 0) {
       try {
-        steps = removal.steps(e.sender)
+        steps = await removal.steps(e.sender)
       } catch (err) {
         log.warn('Library removal steps failed', err instanceof Error ? err.message : String(err))
       }

@@ -75,6 +75,25 @@ describe('useSessionPersistence', () => {
     expect(seedRestoredEdits).toHaveBeenCalledWith({})
   })
 
+  it('shows the picked cover on every track that shares it, sent once beside the edits', async () => {
+    const meta = emptyMetadata()
+    const { toast, seedRestoredEdits } = await offer({
+      paths: ['/m/a.wav', '/m/b.wav', '/m/c.wav'],
+      edits: {
+        '/m/a.wav': { meta, coverPath: '/art/x.png' },
+        '/m/b.wav': { meta, coverPath: '/art/x.png' },
+        '/m/c.wav': { meta, coverPath: '/art/x.png', coverUrl: 'https://art/release.jpg' },
+      },
+      coverPreviews: { '/art/x.png': 'data:image/png;base64,X' },
+    })
+    toast.action?.onAction()
+    await waitFor(() => expect(seedRestoredEdits).toHaveBeenCalled())
+    const edits = seedRestoredEdits.mock.lastCall?.[0]
+    expect(edits['/m/a.wav'].coverUrl).toBe('data:image/png;base64,X')
+    expect(edits['/m/b.wav'].coverUrl).toBe('data:image/png;base64,X')
+    expect(edits['/m/c.wav'].coverUrl).toBe('https://art/release.jpg')
+  })
+
   it('saves what an unedited file carries beside the edits', async () => {
     vi.useFakeTimers()
     const saveLastSession = vi.fn<Api['saveLastSession']>().mockResolvedValue(undefined)

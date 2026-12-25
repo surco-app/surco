@@ -2599,6 +2599,7 @@ export default function App(): React.JSX.Element {
     tracksRef,
     settings,
     updateTrack,
+    patchTracks,
     refreshTrackFromDisk,
     removeTracks,
     rememberedPick,

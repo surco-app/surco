@@ -337,9 +337,22 @@ describe('session store', () => {
     writeFileSync(kept, 'x')
     writeFileSync(cover, 'img')
     saveLastSession([kept], { [kept]: edit({ coverPath: cover }) })
-    const restored = (await loadLastSession()).edits[kept]
-    expect(restored.coverPath).toBe(cover)
-    expect(restored.coverUrl).toContain(`data:image/png;base64,preview:${cover}`)
+    const restored = await loadLastSession()
+    expect(restored.edits[kept].coverPath).toBe(cover)
+    expect(restored.coverPreviews?.[cover]).toContain(`data:image/png;base64,preview:${cover}`)
+  })
+
+  // The answer crosses to the window as a copy, and a shared string is copied once per track:
+  // a 500 KB cover picked for 200 tracks sent 100 MB at launch.
+  it('sends the preview of a cover shared by many tracks once', async () => {
+    const dir = app.getPath('userData')
+    const cover = join(dir, 'shared-cover.png')
+    writeFileSync(cover, 'img')
+    const paths = Array.from({ length: 20 }, (_, i) => join(dir, `shared-${i}.wav`))
+    for (const path of paths) writeFileSync(path, 'x')
+    saveLastSession(paths, Object.fromEntries(paths.map((p) => [p, edit({ coverPath: cover })])))
+    const sent = JSON.stringify(await loadLastSession())
+    expect(sent.split(`preview:${cover}`)).toHaveLength(2)
   })
 
   // Clearing the list is a deliberate start-over; the next launch must not offer the

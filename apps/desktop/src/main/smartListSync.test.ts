@@ -102,6 +102,7 @@ function fakeProgram(prefix: string): FakeProgram {
       },
     },
     edit: { save: vi.fn(save) },
+    running: async () => false,
   }
   return fake
 }

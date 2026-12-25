@@ -66,6 +66,7 @@ export function registerDoor(current: () => Queues): { settled: () => Promise<vo
         isRunning: notRunning,
         queue: queues.rekordbox,
       }),
+      running: notRunning,
       cueQueue: rekordboxQueueSection(queues.rekordbox, section),
     },
     engine: {
@@ -75,6 +76,7 @@ export function registerDoor(current: () => Queues): { settled: () => Promise<vo
         queue: queues.engine,
         isRunning: notRunning,
       }),
+      running: notRunning,
       cueQueue: rekordboxQueueSection(queues.engine, section),
     },
     traktor: {
@@ -84,6 +86,7 @@ export function registerDoor(current: () => Queues): { settled: () => Promise<vo
         queue: queues.traktor,
         isRunning: notRunning,
       }),
+      running: notRunning,
       cueQueue: rekordboxQueueSection(queues.traktor, section),
     },
     serato: {

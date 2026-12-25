@@ -780,6 +780,8 @@ export interface SessionData {
   edits: Record<string, SessionEdit>
   view?: unknown
   baked?: Record<string, SessionBaked>
+  // The preview of each picked cover, by its file: a cover shared by many tracks is sent once.
+  coverPreviews?: Record<string, string>
 }
 
 // An auto-match verdict kept per file: the search, title and providers it was reached
@@ -932,6 +934,10 @@ export interface ProcessJob extends TrackOrigin {
   // the cover. Only meaningful when no coverUrl/coverPath is supplied — a cover
   // source always wins over removal.
   removeCover?: boolean
+  // The stars the editor loaded for the track: the file's, or where it carries none the ones
+  // its DJ program holds. Against meta.rating it says whether the DJ changed them, which the
+  // file's tag alone cannot for stars only Engine DJ keeps (see EngineRepoint).
+  ratingLoaded?: string
   // The "clear metadata" action wiped every field, so the rating (which a normal
   // convert preserves-on-empty) must go too. Set alongside removeCover so a cleared
   // record keeps none of the tags the app manages. See writeTags.

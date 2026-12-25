@@ -584,9 +584,8 @@ describe('LibrarySection', () => {
     expect(plain).toHaveTextContent('Música')
   })
 
-  // One grouped card, a row per program split by hairlines, like a list in System Settings:
-  // the rows read as one set instead of loose lines floating in the panel.
-  it('stacks every row in one card', () => {
+  // One list, a row per program split by hairlines, flat on the panel like Properties.
+  it('stacks every row in one list', () => {
     mount({
       rows: [
         row({ id: 'appleMusic', name: 'Apple Music', verdict: 'here' }),
@@ -607,12 +606,10 @@ describe('LibrarySection', () => {
   })
 
   // Every other section of the editor runs to the panel's edge, and the fields under it grow
-  // with the window: capped at 520 px the card stopped halfway across a wide panel.
-  it('lets the card grow with the panel instead of stopping at a fixed width', () => {
+  // with the window: capped at 520 px the list stopped halfway across a wide panel.
+  it('lets the list grow with the panel instead of stopping at a fixed width', () => {
     mount({ rows: [row({ id: 'appleMusic', name: 'Apple Music', verdict: 'here' })] })
-    const card = screen.getByTestId('library-rows')
-    expect(card).toHaveClass('w-full')
-    expect(card.className).not.toMatch(/(^|\s)max-w-/)
+    expect(screen.getByTestId('library-rows').className).not.toMatch(/(^|\s)max-w-/)
   })
 
   it('keeps the chevron place on a row that opens nothing so the chevrons beside it fall on one vertical', () => {
@@ -733,75 +730,76 @@ describe('LibrarySection', () => {
       ).toBeNull()
     })
 
-    // Rows keep their shape while the search lands: the state place and the chevron place are
-    // there whether the row ends up with a copy or without one.
+    // Rows keep their shape while the search lands: the chevron place is there whether the
+    // row ends up with a copy or without one, and a row that lacks the track says so in place.
     it.each([
       ['searching', searching],
       ['absent', absent],
-    ])('keeps every place of a %s row so the card never changes size', (_, make) => {
+    ])('keeps the chevron place of a %s row so the list never changes size', (_, make) => {
       mount({ rows: [make({ id: 'appleMusic', name: 'Apple Music' })] })
       const libraryRow = screen.getByTestId('library-row')
-      expect(within(libraryRow).getByTestId('library-row-state-slot')).toBeInTheDocument()
       expect(within(libraryRow).getByTestId('library-row-chevron-slot')).toBeInTheDocument()
     })
 
-    // A search still running may land a format, so its second line waits for it.
-    it('keeps the second line of a searching row for the format that may land', () => {
-      mount({ rows: [searching({ id: 'appleMusic', name: 'Apple Music' })] })
-      expect(screen.getByTestId('library-row-meta')).toBeInTheDocument()
-    })
-
-    // A settled row with nothing to say under its name left an empty line there, and the name
-    // sat high beside a centred state. The name now fills both lines' height, centred.
-    it.each([
-      ['absent', 'absent'],
-      ['missing', 'missing'],
-    ] as const)('leaves no empty line under the name of a %s row', (_, verdict) => {
-      mount({ rows: [absent({ id: 'appleMusic', name: 'Apple Music', verdict })] })
+    it('keeps the state place of a row that lacks the track', () => {
+      mount({ rows: [absent({ id: 'appleMusic', name: 'Apple Music' })] })
       const libraryRow = screen.getByTestId('library-row')
-      expect(within(libraryRow).queryByTestId('library-row-meta')).toBeNull()
-      expect(within(libraryRow).getByTestId('library-row-name')).toHaveAttribute(
-        'data-centred',
-        'true',
-      )
+      expect(within(libraryRow).getByTestId('library-row-state-slot')).toBeInTheDocument()
     })
 
-    // The search ending without a copy used to drop the name half a line in one frame. The
-    // name's line has to be the same node before and after, moved by a transform it eases, or
-    // there is nothing for the browser to ease between.
-    it('slides the name to the centre when the search ends without a copy', () => {
-      const props = { open: true, onToggle: () => {} }
-      const { rerender } = render(
-        <LibrarySection {...props} rows={[searching({ id: 'appleMusic', name: 'Apple Music' })]} />,
-      )
-      const line = screen.getByTestId('library-row-name-line')
-      expect(line.style.translate).toBe('')
-      rerender(
-        <LibrarySection {...props} rows={[absent({ id: 'appleMusic', name: 'Apple Music' })]} />,
-      )
-      expect(screen.getByTestId('library-row-name-line')).toBe(line)
-      expect(line.style.translate).toBe('0 calc(0.65 * var(--text-label))')
-      expect(screen.getByTestId('library-row-name')).toHaveAttribute('data-centred', 'true')
+    // A search still running may land a format, so its place shows a placeholder bar where
+    // the figures will land, as Properties does while it reads a track.
+    it('keeps the format place of a searching row with a placeholder bar', () => {
+      mount({ rows: [searching({ id: 'appleMusic', name: 'Apple Music' })] })
+      const meta = screen.getByTestId('library-row-meta')
+      expect(within(meta).getByTestId('library-row-format-skeleton')).toBeInTheDocument()
     })
 
-    // Searching is a row's own wait: the boceto keeps the header empty, and «Comparing» in the
-    // header would claim a copy was found.
-    it('shows a spinner on each searching row, named for a screen reader, and none in the header', () => {
+    // The format is the figure the DJ weighs, so it is never cut for a state beside it: its
+    // place is as wide as the longest format in this language, the same in every row, so the
+    // formats line up and nothing moves when one lands.
+    it('reserves the width of the longest format in every row, searching or settled', () => {
+      mount({
+        rows: [
+          searching({ id: 'appleMusic', name: 'Apple Music' }),
+          row({
+            id: 'rekordbox',
+            name: 'rekordbox',
+            verdict: 'same',
+            format: 'MP3 · 320 kbps · 44,1 kHz',
+          }),
+        ],
+      })
+      for (const libraryRow of screen.getAllByTestId('library-row')) {
+        const sizers = within(libraryRow).getAllByTestId('library-row-meta-sizer')
+        expect(sizers.map((sizer) => sizer.textContent)).toEqual([
+          'AIFF · 24 bits · 192 kHz',
+          'MP3 · 320 kbps · 44,1 kHz',
+        ])
+      }
+    })
+
+    it('drops the placeholder bar once the format lands', () => {
+      mount({}, { verdict: 'same', format: 'WAV · 16 bits · 44,1 kHz' })
+      expect(screen.queryByTestId('library-row-format-skeleton')).toBeNull()
+    })
+
+    // Every library searching is one wait: a spinner per row said the same thing twice, so
+    // the header says it once, as it does when every copy is comparing. It says searching,
+    // not comparing, which would claim a copy was found.
+    it('shows one spinner in the header, named for a screen reader, when every row is searching', () => {
       mount({
         rows: [
           searching({ id: 'appleMusic', name: 'Apple Music' }),
           searching({ id: 'rekordbox', name: 'rekordbox' }),
         ],
       })
-      const states = screen.getAllByTestId('library-row-state')
-      expect(states).toHaveLength(2)
-      for (const state of states) {
-        expect(state).toHaveTextContent(/^$/)
-        expect(state).toHaveAccessibleName('Buscando')
-        expect(state.querySelector('svg')).not.toBeNull()
-      }
-      expect(screen.queryByTestId('library-verdict')).toBeNull()
-      expect(screen.getByTestId('library-verdict-slot')).toBeInTheDocument()
+      expect(screen.queryAllByTestId('library-row-state')).toHaveLength(0)
+      const header = screen.getByTestId('library-verdict')
+      expect(header).toHaveAttribute('data-state', 'searching')
+      expect(header).toHaveTextContent(/^$/)
+      expect(header).toHaveAccessibleName('Buscando')
+      expect(header.querySelector('svg')).not.toBeNull()
     })
 
     // Only when no library has it does the section say so as a whole, open or folded.
@@ -868,7 +866,7 @@ describe('LibrarySection', () => {
       mount({
         rows: [
           searching({ id: 'appleMusic', name: 'Apple Music' }),
-          searching({ id: 'rekordbox', name: 'rekordbox' }),
+          absent({ id: 'rekordbox', name: 'rekordbox' }),
         ],
       })
       const rowSizers = within(screen.getAllByTestId('library-row')[0]).getAllByTestId(

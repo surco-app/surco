@@ -42,6 +42,8 @@ describe('runVirtualdjRead', () => {
       ['collection', undefined],
       ['playlist', { id: ALL_TRACKS_ID }],
       ['membership', [FILE]],
+      ['songFiles', undefined],
+      ['listing', undefined],
     ]
     for (const [name, arg] of reads) {
       const answer = runVirtualdjRead(at, name, arg as never)

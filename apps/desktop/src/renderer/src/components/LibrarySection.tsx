@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next'
 import type { PlaylistSource } from '../../../shared/types'
 import { formatTime } from '../lib/duration'
 import { aggregateLibraryVerdict } from '../lib/libraryVerdict'
+import { formatUpTo } from '../lib/numberFormat'
 import { SOURCE_ICON } from './rail/Rail'
 import { SectionBody } from './SectionBody'
 import { SectionHeader } from './SectionHeader'
@@ -217,6 +218,30 @@ function StateSizers({ program, testid }: { program?: string; testid: string }) 
 // about the copies the others hold.
 const ABSENT_EVERYWHERE = 'editor.libraryStateAbsentEverywhere'
 
+// The longest formats a copy shows, a lossless one and a lossy one, unseen in the format's
+// place so it is as wide in every row and the formats line up.
+function FormatSizers() {
+  const { t: tr, i18n } = useTranslation()
+  const khz = (value: number) => `${formatUpTo(value, 1, i18n.language)} kHz`
+  return (
+    <>
+      {[
+        `AIFF · ${tr('editor.propBitDepthValue', { bits: 24 })} · ${khz(192)}`,
+        `MP3 · ${tr('editor.propBitrateValue', { kbps: 320 })} · ${khz(44.1)}`,
+      ].map((words) => (
+        <span
+          key={words}
+          data-testid="library-row-meta-sizer"
+          aria-hidden="true"
+          className="invisible col-start-1 row-start-1 whitespace-nowrap"
+        >
+          {words}
+        </span>
+      ))}
+    </>
+  )
+}
+
 function rowWords(row: LibraryRow, verdict: LibraryVerdict, tr: TFunction): string {
   if (verdict === 'several') return tr(STATE.several.label, { count: row.copies?.length ?? 2 })
   return tr(STATE[verdict].label)
@@ -231,11 +256,13 @@ function headerWordsOf(row: LibraryRow, verdict: LibraryVerdict, open: boolean, 
   return rowWords(row, verdict, tr)
 }
 
-// Too narrow for the name and the state side by side, the state drops to a line of its own
-// under the format; the break is set by the panel's width, never by the state, so a row keeps
-// its shape while the measurement lands.
+// Too narrow for the name, the format and the state on one line, the state and the chevron drop
+// together to a line of their own, to the right, rather than cut the format. Both places are as wide as their longest
+// text from the start, so the break is set by the panel's width, never by what lands, and a
+// row keeps its shape while the measurement lands.
 const rowClass =
-  'flex w-full items-center gap-x-2.5 gap-y-1 pr-3 py-2 text-left text-xs @max-[22rem]:flex-wrap'
+  'flex min-h-9.25 w-full flex-wrap items-center gap-x-2.5 gap-y-1 pr-3 py-1.5 text-left text-xs'
+const BAR = 'skeleton-sweep block rounded bg-[var(--color-panel-2)]'
 // A hairline between programs, never between a row and its own comparison below it.
 const ruled = 'border-t border-[var(--color-line)]'
 
@@ -265,85 +292,85 @@ function LibraryRowItem({
   // The same length as this file says nothing; another version is told apart by it.
   const duration =
     verdict === 'different' && row.durationSec != null ? formatTime(row.durationSec) : null
-  // A settled row with nothing under its name keeps the two lines' height, so the card stays
-  // as tall as before the search (the name's line and the smaller format's), but drops the empty
-  // line and centres the name beside its state. The name goes down by half the format's line
-  // with a transform rather than by the grid's alignment, so it slides there when a search
-  // ends without a copy instead of dropping in one frame. Only the way down is eased: on the
-  // way back up a format lands under the name at once, and a name still sliding would cross it.
-  const nameOnly = !row.format && !duration && (verdict === 'absent' || verdict === 'missing')
   const rowContent = (
     <>
-      {!nested && (
-        <span
-          data-testid="library-row-icon"
-          data-source={row.id}
-          role="img"
-          aria-label={row.name}
-          className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-[var(--color-panel-2)] text-fg-dim"
-        >
-          <LibraryIcon size={14} />
-        </span>
-      )}
-      <span
-        data-testid="library-row-name"
-        data-centred={nameOnly}
-        className={`grid min-w-0 flex-1 content-start leading-[1.3] ${nameOnly ? 'min-h-[calc(1.3em+1.3*var(--text-label))]' : ''}`}
-      >
-        <span
-          data-testid="library-row-name-line"
-          className={`min-h-[1.3em] truncate text-fg ${nameOnly ? 'transition-[translate] duration-200 ease-standard motion-reduce:transition-none' : ''}`}
-          style={nameOnly ? { translate: '0 calc(0.65 * var(--text-label))' } : undefined}
-        >
+      <span className="flex min-w-0 flex-auto items-center gap-x-2.5">
+        {!nested && (
+          <span
+            data-testid="library-row-icon"
+            data-source={row.id}
+            role="img"
+            aria-label={row.name}
+            className="flex h-4 w-4 shrink-0 items-center justify-center text-fg-faint"
+          >
+            <LibraryIcon size={14} />
+          </span>
+        )}
+        <span data-testid="library-row-name" className="flex-1 text-sm whitespace-nowrap text-fg">
           {row.name}
         </span>
-        {!nameOnly && (row.format || duration || row.comparable || verdict === 'searching') && (
+        {(row.format ||
+          duration ||
+          verdict === 'searching' ||
+          (row.comparable && (verdict === null || verdict === 'measuring'))) && (
           <span
             data-testid="library-row-meta"
-            className="min-h-[1.3em] truncate text-label text-fg-faint tabular-nums"
+            className="grid min-w-0 grid-cols-[minmax(0,auto)] justify-items-end text-fg-faint tabular-nums"
           >
-            {row.format && <span data-testid="library-row-format">{row.format}</span>}
-            {row.format && duration && ' · '}
-            {duration && (
-              <span data-testid="library-row-duration" className="text-fg">
-                {duration}
+            <FormatSizers />
+            {row.format || duration ? (
+              <span className="col-start-1 row-start-1 max-w-full truncate">
+                {row.format && <span data-testid="library-row-format">{row.format}</span>}
+                {row.format && duration && ' · '}
+                {duration && (
+                  <span data-testid="library-row-duration" className="text-fg">
+                    {duration}
+                  </span>
+                )}
               </span>
+            ) : (
+              <span
+                data-testid="library-row-format-skeleton"
+                className={`col-start-1 row-start-1 h-2.5 w-24 ${BAR}`}
+              />
             )}
           </span>
         )}
       </span>
-      {showState && (verdict || row.comparable) && (
-        <span
-          data-testid="library-row-state-slot"
-          className={`grid min-h-4 shrink-0 justify-items-end @max-[22rem]:order-last @max-[22rem]:basis-full @max-[22rem]:justify-items-start ${nested ? '' : '@max-[22rem]:pl-[34px]'}`}
-        >
-          <StateSizers testid="library-row-state-sizer" />
-          {verdict && (
-            <StatePill
-              testid="library-row-state"
-              verdict={verdict}
-              words={rowWords(row, verdict, tr)}
-              detail={row.detail}
-            />
-          )}
-        </span>
-      )}
-      {(opens || verdict || row.comparable) && (
-        <span data-testid="library-row-chevron-slot" className="flex h-3 w-3 shrink-0">
-          {opens && (
-            <ChevronRight
-              className={`h-3 w-3 text-fg-faint transition-transform ${open ? 'rotate-90' : ''}`}
-              aria-hidden="true"
-            />
-          )}
-        </span>
-      )}
+      <span className="ml-auto flex shrink-0 items-center gap-x-2.5">
+        {showState && (verdict || row.comparable) && (
+          <span
+            data-testid="library-row-state-slot"
+            className="grid min-h-4 shrink-0 justify-items-end"
+          >
+            <StateSizers testid="library-row-state-sizer" />
+            {verdict && (
+              <StatePill
+                testid="library-row-state"
+                verdict={verdict}
+                words={rowWords(row, verdict, tr)}
+                detail={row.detail}
+              />
+            )}
+          </span>
+        )}
+        {(opens || verdict || row.comparable) && (
+          <span data-testid="library-row-chevron-slot" className="flex h-3 w-3 shrink-0">
+            {opens && (
+              <ChevronRight
+                className={`h-3 w-3 text-fg-faint transition-transform ${open ? 'rotate-90' : ''}`}
+                aria-hidden="true"
+              />
+            )}
+          </span>
+        )}
+      </span>
     </>
   )
   const testid = nested ? 'library-copy-row' : 'library-row'
-  // 12px of padding, the 24px icon and the 10px gap: a tied copy starts where its library's
+  // 12px of padding, the 16px icon and the 10px gap: a tied copy starts where its library's
   // name does, and its comparison with it.
-  const inset = nested ? 'pl-[46px]' : 'pl-3'
+  const inset = nested ? 'pl-[38px]' : 'pl-3'
   return (
     <>
       {opens ? (
@@ -368,7 +395,7 @@ function LibraryRowItem({
         </div>
       )}
       {comparison && row.comparisonOpen && (
-        <div id={comparisonId} className={`pr-3 pb-3 ${nested ? 'pl-[34px]' : ''}`}>
+        <div id={comparisonId} className={`pr-3 pb-3 ${nested ? 'pl-[26px]' : ''}`}>
           {comparison}
         </div>
       )}
@@ -416,14 +443,14 @@ function tiedState(row: LibraryRow): Pick<LibraryRow, 'verdict' | 'detail' | 'du
   }
 }
 
-// States about one copy rather than about the open file never ride up to the header.
+// States about one copy rather than about the open file never ride up to the header. Searching
+// does when every library is searching: one wait, said once instead of a spinner per row.
 const ROW_ONLY: LibraryVerdict[] = [
   'thisFile',
   'missing',
   'unreadable',
   'unmeasurable',
   'several',
-  'searching',
   'absent',
 ]
 
@@ -513,11 +540,8 @@ export function LibrarySection({ open, onToggle, rows: given }: Props): React.JS
         }
       />
       <SectionBody open={open}>
-        <div className="mt-2 @container">
-          <div
-            data-testid="library-rows"
-            className="w-full overflow-hidden rounded-lg bg-[var(--color-field)] ring-1 ring-[var(--color-line)] ring-inset"
-          >
+        <div className="mt-2">
+          <div data-testid="library-rows" className="-mx-3">
             {rows.map((row, index) => (
               <LibraryRowItem key={row.id} row={row} showState={!shared} first={index === 0} />
             ))}

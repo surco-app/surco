@@ -7108,7 +7108,9 @@ describe('Editor Apple Music library section', () => {
       'wav',
       { addToAppleMusic: false, syncRekordbox: true, visibleFields: ['rekordboxPlaylists'] },
     )
-    expect(await screen.findByTestId('library-verdict')).toHaveAccessibleName('Comparing')
+    await waitFor(() =>
+      expect(screen.getByTestId('library-verdict')).toHaveAccessibleName('Comparing'),
+    )
     await tickFriday()
     await waitFor(() =>
       expect(editPlaylist).toHaveBeenCalledWith(
@@ -7185,9 +7187,8 @@ describe('Editor Apple Music library section', () => {
       libraryIndex: null,
       libraryLoading: true,
     })
-    const state = within(screen.getByTestId('library-row')).getByTestId('library-row-state')
-    expect(state).toHaveAttribute('data-state', 'searching')
-    expect(screen.queryByTestId('library-verdict')).toBeNull()
+    expect(screen.getByTestId('library-row')).toBeInTheDocument()
+    expect(screen.getByTestId('library-verdict')).toHaveAttribute('data-state', 'searching')
   })
 
   // A track Surco itself added carries its library copy's persistent ID, so it reads as
@@ -7220,7 +7221,9 @@ describe('Editor Apple Music library section', () => {
       'wav',
       { libraryIndex: null },
     )
-    expect(await screen.findByTestId('library-row-format')).toHaveTextContent('WAV 16/44.1')
+    expect(await screen.findByTestId('library-row-format')).toHaveTextContent(
+      'WAV · 16-bit · 44.1 kHz',
+    )
   })
 
   // Two Music entries match equally, so no copy can be named: the copy is not missing, the
@@ -7529,9 +7532,11 @@ describe('Editor Apple Music library section', () => {
     renderEditor({ id: 'a', meta: { title: 'Strobe', artist: 'deadmau5' } }, 'wav', {
       libraryIndex: ownedWithId,
     })
-    await waitFor(() => expect(screen.getByTestId('library-row')).toHaveTextContent('MP3 320'))
+    await waitFor(() =>
+      expect(screen.getByTestId('library-row')).toHaveTextContent('MP3 · 320 kbps · 44.1 kHz'),
+    )
     expect(screen.getByTestId('library-row')).toHaveTextContent('Apple Music')
-    expect(screen.getAllByText('MP3 320')).toHaveLength(1)
+    expect(screen.getAllByText('MP3 · 320 kbps · 44.1 kHz')).toHaveLength(1)
   })
 
   // The swap recipe promises a warning when the file in hand is worse than the library copy.
@@ -7557,7 +7562,9 @@ describe('Editor Apple Music library section', () => {
     await waitFor(() =>
       expect(screen.getByTestId('library-verdict')).toHaveAttribute('data-state', 'library'),
     )
-    await waitFor(() => expect(screen.getByTestId('library-row')).toHaveTextContent('MP3 320'))
+    await waitFor(() =>
+      expect(screen.getByTestId('library-row')).toHaveTextContent('MP3 · 320 kbps · 44.1 kHz'),
+    )
   })
 
   it('says nothing about quality when the file in hand is a real upgrade', async () => {
@@ -7769,7 +7776,7 @@ describe('Editor Apple Music library section', () => {
     )
     expect(api.appleMusicEntryLocation).toHaveBeenCalledWith('AAAA000000000001')
     expect(api.appleMusicEntryLocation).not.toHaveBeenCalledWith('BBBB000000000002')
-    expect(screen.getByTestId('library-row-format')).toHaveTextContent('WAV 16/44.1')
+    expect(screen.getByTestId('library-row-format')).toHaveTextContent('WAV · 16-bit · 44.1 kHz')
     expect(screen.getByTestId('process-btn')).not.toHaveTextContent(/Replace/)
   })
 
@@ -7796,7 +7803,7 @@ describe('Editor Apple Music library section', () => {
     const copies = screen.getAllByTestId('library-copy-row')
     expect(copies).toHaveLength(2)
     for (const copy of copies) {
-      expect(copy).toHaveTextContent('WAV 16/44.1')
+      expect(copy).toHaveTextContent('WAV · 16-bit · 44.1 kHz')
       expect(within(copy).getByTestId('library-row-format')).toHaveTextContent(/^Music$/)
       expect(within(copy).getByTestId('library-row-state')).toHaveAttribute('data-state', 'library')
     }
@@ -7897,7 +7904,7 @@ describe('Editor Apple Music library section', () => {
   })
 
   // Whether the swap is worth it depends on what the library copy is down to its depth and
-  // rate: a WAV 16/44.1 and a WAV 24/96 are not the same copy. The table that weighs the two
+  // rate: a WAV · 16-bit · 44.1 kHz and a WAV 24/96 are not the same copy. The table that weighs the two
   // copies is where that is read, so its heading names the copy in full.
   it('names the library copy in full at the head of the comparison', async () => {
     const { api } = renderWithLibraryCopy({ here: aifLoudness, library: wavLoudness })
@@ -7913,7 +7920,7 @@ describe('Editor Apple Music library section', () => {
     )
     fireEvent.click(screen.getByTestId('library-row'))
     expect(
-      await screen.findByRole('columnheader', { name: 'Apple Music · WAV 16/44.1' }),
+      await screen.findByRole('columnheader', { name: 'Apple Music · WAV · 16-bit · 44.1 kHz' }),
     ).toBeInTheDocument()
   })
 
@@ -7944,7 +7951,9 @@ describe('Editor Apple Music library section', () => {
     expect(pill).toHaveAccessibleName("It's this file")
     expect(pill).toHaveAttribute('data-state', 'thisFile')
     await waitFor(() =>
-      expect(screen.getByTestId('library-row-format')).toHaveTextContent('WAV 320'),
+      expect(screen.getByTestId('library-row-format')).toHaveTextContent(
+        'WAV · 320 kbps · 44.1 kHz',
+      ),
     )
     expect(screen.getByTestId('library-row').tagName).not.toBe('BUTTON')
     expect(screen.queryByTestId('library-verdict')).toBeNull()
@@ -9165,7 +9174,7 @@ describe('Editor Apple Music library section', () => {
       )
       fireEvent.click(screen.getByTestId('library-row'))
       expect(
-        await screen.findByRole('columnheader', { name: 'rekordbox · WAV 16/44.1' }),
+        await screen.findByRole('columnheader', { name: 'rekordbox · WAV · 16-bit · 44.1 kHz' }),
       ).toBeInTheDocument()
       expect(screen.queryByTestId('copy-sentence')).toBeNull()
     })
@@ -9236,12 +9245,7 @@ describe('Editor Apple Music library section', () => {
       })
       const first = screen.getAllByTestId('library-row')
       expect(first.map((row) => row.getAttribute('data-row'))).toEqual(['rekordbox', 'traktor'])
-      for (const row of first) {
-        expect(within(row).getByTestId('library-row-state')).toHaveAttribute(
-          'data-state',
-          'searching',
-        )
-      }
+      expect(screen.getByTestId('library-verdict')).toHaveAttribute('data-state', 'searching')
       await waitFor(() =>
         expect(
           within(screen.getAllByTestId('library-row')[0]).getByTestId('library-row-state'),
@@ -9769,7 +9773,7 @@ describe('Editor Apple Music library section', () => {
       await readyBody()
       fireEvent.click(screen.getByTestId('process-format-toggle'))
       expect(screen.getByTestId('library-copy-heading')).toHaveTextContent(
-        'rekordbox · WAV 16/44.1',
+        'rekordbox · WAV · 16-bit · 44.1 kHz',
       )
     })
 
@@ -10491,8 +10495,7 @@ describe('Editor Apple Music section via the Discogs suggestion', () => {
     )
     fireEvent.keyDown(screen.getByTestId('discogs-query'), { key: 'Enter' })
     await waitFor(() => expect(window.api.search).toHaveBeenCalled())
-    expect(screen.getByTestId('library-row-state')).toHaveAttribute('data-state', 'searching')
-    expect(screen.queryByTestId('library-verdict')).toBeNull()
+    expect(screen.getByTestId('library-verdict')).toHaveAttribute('data-state', 'searching')
     release_()
   })
 
@@ -10522,7 +10525,7 @@ describe('Editor Apple Music section via the Discogs suggestion', () => {
     await waitFor(() => expect(window.api.search).toHaveBeenCalled())
     await new Promise((r) => setTimeout(r, 50))
     const state = () => within(screen.getByTestId('library-row')).getByTestId('library-row-state')
-    expect(state()).toHaveAttribute('data-state', 'searching')
+    expect(screen.getByTestId('library-verdict')).toHaveAttribute('data-state', 'searching')
     release_()
     await waitFor(() => expect(state()).toHaveAttribute('data-state', 'absent'))
   })

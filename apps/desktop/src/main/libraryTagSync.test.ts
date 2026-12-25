@@ -1,6 +1,11 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { FlushResult } from './libraryRepointFlush'
-import { serialLibraryFlush, syncLibraryTags, tagSyncOf } from './libraryTagSync'
+import {
+  beforeEachLibraryFlush,
+  serialLibraryFlush,
+  syncLibraryTags,
+  tagSyncOf,
+} from './libraryTagSync'
 
 const NOTHING = { outcome: 'nothing' } as const
 
@@ -124,5 +129,27 @@ describe('tagSyncOf', () => {
     ],
   ] as const)('says %s', (_name, result, expected) => {
     expect(tagSyncOf(result, 'rekordbox-running')).toEqual(expected)
+  })
+})
+
+// The disks are looked at off the main thread right before each write, which then finds the
+// libraries on them without waiting for the ones that sleep.
+describe('beforeEachLibraryFlush', () => {
+  it('runs before each write, and a failure of it does not stop the write', async () => {
+    const order: string[] = []
+    const stop = beforeEachLibraryFlush(async () => {
+      order.push('disks')
+      throw new Error('disk gone')
+    })
+    try {
+      await Promise.all([
+        serialLibraryFlush(async () => order.push('first')),
+        serialLibraryFlush(async () => order.push('second')),
+      ])
+    } finally {
+      stop()
+    }
+    await serialLibraryFlush(async () => order.push('third'))
+    expect(order).toEqual(['disks', 'first', 'disks', 'second', 'third'])
   })
 })

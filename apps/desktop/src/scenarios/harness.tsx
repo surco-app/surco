@@ -1566,7 +1566,7 @@ export function bootMain(options: ScenarioOptions): MainBoot {
       },
       drivesMusic(options) && process.platform === 'darwin'
         ? {
-            steps: () => removalLibraryDeps(libraryHost(errors), sessions, rootLibraries),
+            steps: async () => removalLibraryDeps(libraryHost(errors), sessions, rootLibraries),
             checkMusic: async (persistentId, location) =>
               entryStillAt(await appleMusic.appleMusicEntry(persistentId), location),
             deleteMusic: (persistentId, location) =>

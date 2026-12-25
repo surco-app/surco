@@ -13,8 +13,6 @@ const stats: Stats = {
     { date: '2026-11-04', mac: 335, windows: 845 },
     { date: '2026-11-11', mac: 371, windows: 928 },
   ],
-  versions: [],
-  usage: [],
 }
 
 const es = await loadI18n('es')
@@ -34,12 +32,11 @@ describe('hero stats', () => {
     expect(text(render(stats), 'hero-stats-total')).toBe('1.299')
   })
 
-  it('shows only the total and the stats link, like Nada’s pill, so the hero carries one figure and no weekly line or sparkline competes with the download', () => {
+  it('shows only the total, with no weekly line, sparkline or second label competing with the download', () => {
     const html = render(stats)
     expect(html).not.toContain('hero-stats-week')
     expect(html).not.toContain('<svg')
-    expect(html).toContain('data-testid="hero-stats-total"')
-    expect(html).toContain('data-testid="hero-stats-link"')
+    expect(html.replace(/<[^>]+>/g, '')).toBe('1.299 instalaciones nuevas')
   })
 
   it('calls the pill’s figure new installs, the same words as the stats page, so the two never seem to disagree', async () => {
@@ -60,9 +57,9 @@ describe('hero stats', () => {
     expect(wording(renderEn(stats))).toMatch(/^ ?1,299 new installs\b/)
   })
 
-  it('links the stats page', () => {
+  it('links the stats page from the whole pill, so the figure itself is what you press', () => {
     expect(render(stats)).toMatch(
-      new RegExp(`href="${PAGES.stats.es}"[^>]*data-testid="hero-stats-link"`),
+      new RegExp(`^<a href="${PAGES.stats.es}"[^>]*data-testid="hero-stats-pill"`),
     )
   })
 })

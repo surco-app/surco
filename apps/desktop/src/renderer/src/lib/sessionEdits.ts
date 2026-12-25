@@ -1,5 +1,5 @@
 import { withLegacy } from '../../../shared/sessionLegacy'
-import type { SessionBaked, SessionEdit } from '../../../shared/types'
+import type { SessionBaked, SessionData, SessionEdit } from '../../../shared/types'
 import type { TrackItem } from '../types'
 import { trackSignature } from './dirty'
 import { coverOfRelease } from './readMerge'
@@ -44,6 +44,17 @@ export function sessionBaked(tracks: TrackItem[]): Record<string, SessionBaked> 
 // decides whether discarding a row is worth confirming.
 export function hasStagedEdits(track: TrackItem): boolean {
   return track.diskSignature !== undefined && trackSignature(track) !== track.diskSignature
+}
+
+// A cover picked from a file shows through the preview main sends once for all its tracks.
+export function withCoverPreviews({ edits, coverPreviews }: SessionData): SessionData['edits'] {
+  if (!coverPreviews) return edits
+  return Object.fromEntries(
+    Object.entries(edits).map(([path, edit]) => {
+      const preview = edit.coverPath && !edit.coverUrl && coverPreviews[edit.coverPath]
+      return [path, preview ? { ...edit, coverUrl: preview } : edit]
+    }),
+  )
 }
 
 function sessionEdit(track: TrackItem): SessionEdit {

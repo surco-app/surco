@@ -51,8 +51,6 @@ describe('hero type and small print', () => {
       { date: '2026-11-01', mac: 300, windows: 400 },
       { date: '2026-11-11', mac: 330, windows: 430 },
     ],
-    versions: [],
-    usage: [],
   }
   const pill = new DOMParser().parseFromString(
     renderToStaticMarkup(
@@ -69,12 +67,12 @@ describe('hero type and small print', () => {
     expect(h1.join(' ')).not.toMatch(/font-bold|lg:text-/)
   })
 
-  it('draws the stats pill in the family grays, an outline with ink figures and an ink link', () => {
+  it('draws the stats pill in the family grays, an outline with ink figures that turns to ink under the pointer', () => {
     const box = pill.querySelector('[data-testid="hero-stats-pill"]')
     expect(classes(box)).toContain('border-line')
     expect(classes(box).some((c) => c.startsWith('bg-'))).toBe(false)
     expect(classes(pill.querySelector('[data-testid="hero-stats-total"]'))).toContain('text-fg')
-    expect(classes(pill.querySelector('[data-testid="hero-stats-link"]'))).toContain('text-fg')
+    expect(classes(box)).toContain('hover:text-fg')
     expect(box?.outerHTML).not.toMatch(/text-(blue|green|cyan)/)
   })
 

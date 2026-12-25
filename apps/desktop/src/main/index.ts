@@ -253,12 +253,14 @@ import {
   usedByAnyLibrary,
 } from './libraryFlushes'
 import { listCopies, takeCopy } from './libraryHistory'
+import { createLibraryLooks } from './libraryLooks'
 import { pathKey } from './libraryPathKey'
 import { enginePendingLog, rekordboxPendingLog } from './libraryRestore'
 import { followingAll, librarySizeFollower } from './librarySizeFollow'
-import { serialLibraryFlush } from './libraryTagSync'
+import { beforeEachLibraryFlush, serialLibraryFlush } from './libraryTagSync'
 import { registerListReviewIpc } from './listReviewIpc'
 import { listReviewDeps } from './listReviewWiring'
+import { DISK_PROBE, diskOfPath, trackPaths } from './macDrive'
 import { macVolumeNames } from './macVolumeName'
 import { registerMatchingIpc } from './matchingIpc'
 import { createMatchingStore, followConversion } from './matchingStore'
@@ -267,6 +269,7 @@ import { serveMedia } from './mediaProtocol'
 import { mediaFileHeld, releaseMediaFile, trackMediaStream } from './mediaStreams'
 import { mediaWriteSettled } from './mediaWrites'
 import { createMemoryWatch, processSamples } from './memoryWatch'
+import { createMissingFiles } from './missingFiles'
 import { createMoments } from './moments'
 import { isIssuedPair } from './musicDuplicates'
 import { rewriteTagFields } from './musicFieldWrite'
@@ -297,6 +300,7 @@ import { createQuitGuard, quitDialog } from './quitGuard'
 import { trashRecoverably, trashWithoutRoom } from './recoverableTrash'
 import { createAwaitingList, noteSettled, settledAdditions } from './rekordboxAwaiting'
 import {
+  attachEngineRating,
   attachPlaylists,
   beginRekordboxBatch,
   foldRekordboxBatch,
@@ -481,8 +485,9 @@ import { repointVirtualdjTracks, virtualdjBitrateKbps } from './virtualdjTrackWr
 import { waitingCueQueueSection } from './waitingCueQueueIpc'
 import { onWatchedFilesChanged } from './watchedFiles'
 import { dirRoots, FolderWatcher } from './watcher'
+import { limitWebPermissions } from './webPermissions'
 import { createWindowConfirm } from './windowConfirm'
-import { loadWindowState, resolveWindowBounds, saveWindowState } from './windowState'
+import { loadWindowState, resolveWindowBounds, saveWindowState, showWhenReady } from './windowState'
 import {
   analysisWavesInThread,
   ownAnalysisInThread,
@@ -622,10 +627,20 @@ const seratoCopies = () => ({
 // What Traktor names each disk mounted in /Volumes, every disk asked at once.
 const traktorVolumeNames = (mounts: string[]) => macVolumeNames('/Volumes', mounts)
 
+// macOS makes and removes a folder there for each disk it mounts or lets go, and looking at
+// /Volumes itself reaches no disk. Windows has nothing of the kind.
+const missingLibraries = createMissingFiles(() => {
+  if (process.platform === 'win32') return undefined
+  try {
+    return String(statSync('/Volumes').mtimeMs)
+  } catch {
+    return undefined
+  }
+})
 function seratoRoots() {
   try {
     const volumes = readdirSync('/Volumes').map((name) => join('/Volumes', name))
-    return seratoLibraryRoots(app.getPath('home'), volumes)
+    return seratoLibraryRoots(app.getPath('home'), volumes, missingLibraries.exists)
   } catch {
     return seratoLibraryRoots(app.getPath('home'), [])
   }
@@ -636,7 +651,7 @@ const virtualdjLibrary = (): string =>
 const virtualdjRoots = () =>
   process.platform === 'win32'
     ? virtualdjWindowsRoots(virtualdjDir(), () => WINDOWS_DRIVES)
-    : virtualdjLibraryRoots(virtualdjDir(), '/Volumes')
+    : virtualdjLibraryRoots(virtualdjDir(), '/Volumes', missingLibraries.exists)
 const virtualdjSessionCopy = () => virtualdjSessionBackup.ensure(virtualdjCopyKey(virtualdjRoots()))
 const virtualdjCopies = () => ({
   backupDir: join(app.getPath('userData'), 'virtualdj-backups'),
@@ -646,6 +661,38 @@ const rootLibraries = (): RootLibraries => ({
   serato: seratoRoots(),
   virtualdj: virtualdjRoots(),
 })
+const libraryDisks = () => ({
+  home: app.getPath('home'),
+  virtualdjDir: virtualdjDir(),
+  ...(process.platform === 'win32' ? { letters: WINDOWS_DRIVES } : { volumes: '/Volumes' }),
+  note: missingLibraries.noting(),
+})
+// The same libraries for whoever only reads them: each disk is looked at off the main thread,
+// where a sleeping NAS froze the window. Off the plan or the answer after a short while...
+const promptRootLibraries = (): Promise<RootLibraries> => boundedRootLibraries(libraryDisks())
+// ...or waited for, and an error past a minute, where a library left out would be a wrong answer.
+const everyRootLibrary = (timeoutMs = 60_000): Promise<RootLibraries> =>
+  boundedRootLibraries({
+    ...libraryDisks(),
+    silent: 'fail',
+    probe: { ...DISK_PROBE, timeoutMs },
+  })
+// A library may have been made on a disk since it was found without one. Windows remembers
+// nothing of its disks, so there is nothing to look at again.
+const libraryLooks = createLibraryLooks({
+  ask: async (ms) => {
+    if (process.platform !== 'win32') await everyRootLibrary(ms)
+  },
+  forget: missingLibraries.forget,
+})
+beforeEachLibraryFlush(libraryLooks.again)
+// The batch may have made the first library of the drives its tracks are on.
+const afterAdding = (ops: QueueOp[]) => () =>
+  missingLibraries.forget(trackPaths(ops).map(diskOfPath))
+// What is shown of the libraries: a disk is given time to wake, since a copy told without its
+// cues may be the one removed, and one that never answers leaves out its own library alone.
+const shownRootLibraries = (): Promise<RootLibraries> =>
+  everyRootLibrary().catch(promptRootLibraries)
 
 let endConversionBatch: ((sender: WebContents) => Promise<boolean>) | undefined
 
@@ -779,7 +826,7 @@ const libraryHoldsFile = async (
 ): Promise<LibraryHold> => {
   const libraries = await librariesHolding(path, {
     traktorRead: traktorReadPath,
-    rootLibraries,
+    rootLibraries: everyRootLibrary,
     pending: pendingLibraryTargets,
   })
   if (libraries) return libraries
@@ -819,6 +866,7 @@ const holdsInAnyLibrary = async (path: string, titles: string[]): Promise<boolea
     onApplied: programQueues.serato.announceApplied,
     onThrew: () => queueChecks.settled('serato', 'threw'),
   })
+  await libraryLooks.beforeLettingGo()
   return usedByAnyLibrary(path, titles, {
     traktorRead: traktorReadPath,
     rootLibraries,
@@ -832,11 +880,13 @@ const traktorWritePath = (): string => {
   const path = getSettings().traktorNmlPath
   return path && existsSync(path) ? path : ''
 }
-const libraryLocations = (): LibraryLocations => ({
+const libraryLocations = async (
+  roots: () => Promise<RootLibraries>,
+): Promise<LibraryLocations> => ({
   rekordbox: rekordboxCollectionPath(),
   engine: getSettings().engineLibraryDir,
   traktor: traktorReadPath(),
-  ...rootLibraries(),
+  ...(await roots()),
 })
 const autoMarkPending = createAutoMarkPending(
   fileStore(join(app.getPath('userData'), 'auto-mark-pending.json')),
@@ -845,8 +895,8 @@ const autoMarker = createAutoMarker({
   enabled: () => getSettings().cueAutoMarkNew,
   settings: getSettings,
   pending: autoMarkPending,
-  tracksOf: (paths, program) =>
-    libraryTracksIn(program, libraryLocations(), paths, {
+  tracksOf: async (paths, program) =>
+    libraryTracksIn(program, await libraryLocations(everyRootLibrary), paths, {
       realPath: (p: string) => realpathSync(p),
     }),
   exists: (path) =>
@@ -1187,7 +1237,7 @@ const programQueues = {
             rewritten: followLibrarySize,
             seratoOpen: DJ_PROCESSES.serato.isRunning,
             sessionBackup: seratoSessionCopy,
-          }),
+          }).finally(afterAdding(ops)),
         repoint: async (_library, list) => {
           const results = await repointSerato(list, {
             roots: seratoRoots,
@@ -1227,7 +1277,7 @@ const programQueues = {
             stillQueued,
             virtualdjOpen: DJ_PROCESSES.virtualdj.isRunning,
             sessionBackup: virtualdjSessionCopy,
-          }),
+          }).finally(afterAdding(ops)),
         repoint: async (_library, list) => {
           const results = await repointVirtualdjTracks(list, {
             roots: virtualdjRoots,
@@ -1746,18 +1796,21 @@ function createWindow(): BrowserWindow {
     },
   })
 
-  if (savedState?.maximized) win.maximize()
-  win.on('close', () => {
-    try {
-      saveWindowState(windowStatePath(), {
-        bounds: win.getNormalBounds(),
-        maximized: win.isMaximized(),
-      })
-    } catch (err) {
-      log.warn('window state save failed', String(err))
-    }
-  })
-  win.on('ready-to-show', () => win.show())
+  showWhenReady(win, savedState?.maximized ?? false)
+  // Closed before it was ever shown, the window has nothing new to save, and it would be saved
+  // as not maximized.
+  win.once('ready-to-show', () =>
+    win.on('close', () => {
+      try {
+        saveWindowState(windowStatePath(), {
+          bounds: win.getNormalBounds(),
+          maximized: win.isMaximized(),
+        })
+      } catch (err) {
+        log.warn('window state save failed', String(err))
+      }
+    }),
+  )
   wireRendererRecovery(win.webContents, log, (crash) => {
     crashState.record(crash)
     crashState.watch.dump('render process gone')
@@ -1826,6 +1879,7 @@ function createWindow(): BrowserWindow {
   // so it stops spawning ffmpeg in the background, and resume it on focus.
   win.on('blur', () => win.webContents.send('window:focus', false))
   win.on('focus', () => win.webContents.send('window:focus', true))
+  win.on('focus', () => void libraryLooks.again())
   // The renderer dies with the window without sending a final pause, so a track
   // playing at close would otherwise leave the Dock animating forever.
   win.on('closed', stopDockAnimation)
@@ -2322,7 +2376,7 @@ function registerIpc(): void {
   const djLibrariesHold = (path: string) =>
     librariesHolding(path, {
       traktorRead: traktorReadPath,
-      rootLibraries,
+      rootLibraries: everyRootLibrary,
       pending: pendingLibraryTargets,
     })
   const { musicReads } = registerAppleMusicIpc({
@@ -2386,6 +2440,7 @@ function registerIpc(): void {
         properties: ['openFile'],
         filters: [{ name: 'rekordbox master.db', extensions: ['db'] }],
       }),
+      running: DJ_PROCESSES.rekordbox.isRunning,
       cueQueue: rekordboxQueueSection(rekordboxQueue, {
         isClosed: async () => !(await DJ_PROCESSES.rekordbox.isRunning()),
         onWaiting: rekordboxQueueWatch.poke,
@@ -2418,6 +2473,7 @@ function registerIpc(): void {
       pickLibraryPath: pickLibraryPath('dialogEngineLibrary', {
         properties: ['openDirectory', 'createDirectory'],
       }),
+      running: DJ_PROCESSES.engine.isRunning,
       cueQueue: rekordboxQueueSection(engineCueQueue, {
         isClosed: async () => !(await DJ_PROCESSES.engine.isRunning()),
         onWaiting: engineCueQueueWatch.poke,
@@ -2445,6 +2501,7 @@ function registerIpc(): void {
         properties: ['openFile'],
         filters: [{ name: 'Traktor Collection', extensions: ['nml'] }],
       }),
+      running: DJ_PROCESSES.traktor.isRunning,
       cueQueue: rekordboxQueueSection(traktorCueQueue, {
         isClosed: async () => !(await DJ_PROCESSES.traktor.isRunning()),
         onWaiting: traktorCueQueueWatch.poke,
@@ -2560,8 +2617,10 @@ function registerIpc(): void {
         },
         noteWritten: (p) => fileSignatures.changed(p),
       }),
-    twins: (file) =>
-      libraryTracksOf(file, libraryLocations(), { realPath: (p: string) => realpathSync(p) }),
+    twins: async (file) =>
+      libraryTracksOf(file, await libraryLocations(shownRootLibraries), {
+        realPath: (p: string) => realpathSync(p),
+      }),
     sources: cueSources,
     settle: (program) => programQueues[program].settle(),
     stopHearing,
@@ -2708,7 +2767,8 @@ function registerIpc(): void {
 
   ipcMain.handle(
     'library:status',
-    (): LibraryStatus => currentLibraryStatus(seratoRoots().length > 0),
+    async (): Promise<LibraryStatus> =>
+      currentLibraryStatus((await shownRootLibraries()).serato.length > 0),
   )
 
   const hostFor = (win: BrowserWindow | null, sender: WebContents): LibraryHost => ({
@@ -2742,7 +2802,9 @@ function registerIpc(): void {
   ipcMain.handle('process:batch-end', (e) => endConversionBatch?.(e.sender))
   const programsDeps = {
     traktorRead: traktorReadPath,
-    rootLibraries,
+    // Asked before a conversion shows any progress: a disk that takes longer counts its
+    // programs as reached, and they are asked to close.
+    rootLibraries: () => boundedRootLibraries({ ...libraryDisks(), silent: 'fail' }),
     isRunning: (program: CueProgram) => DJ_PROCESSES[program].isRunning(),
   }
   ipcMain.handle('dj:rekordboxAwaiting', () => awaiting.state())
@@ -2766,7 +2828,10 @@ function registerIpc(): void {
   // Music asks the rows again on the next focus: a round that resolves paths without blocking
   // and reads tags only when Music, open or saved, has names to match them against.
   ipcMain.handle('library:stamp', async (_e, askMusic: boolean) => {
-    const libraries = await librariesStamp({ traktorRead: traktorReadPath, rootLibraries })
+    const libraries = await librariesStamp({
+      traktorRead: traktorReadPath,
+      rootLibraries: everyRootLibrary,
+    })
     if (libraries === undefined) return null
     if (!askMusic || process.platform !== 'darwin') return libraries
     const musicdb = join(
@@ -2883,14 +2948,15 @@ function registerIpc(): void {
   ipcMain.handle('library:copyInfo', async (e, paths: string[]) => {
     if (paths.length === 0) return {}
     const win = BrowserWindow.fromWebContents(e.sender)
+    const roots = await shownRootLibraries()
     return libraryCopyInfo(
       paths,
       {
         rekordbox: rekordboxFlushDeps(hostFor(win, e.sender)).collectionPath,
         engine: engineFlushDeps(hostFor(win, e.sender)).collectionPath,
         traktor: traktorFlushDeps(hostFor(win, e.sender), sessions.traktor).traktorNmlPath,
-        serato: getSettings().syncSerato ? seratoRoots() : [],
-        virtualdj: getSettings().syncVirtualdj ? virtualdjRoots() : [],
+        serato: getSettings().syncSerato ? roots.serato : [],
+        virtualdj: getSettings().syncVirtualdj ? roots.virtualdj : [],
       },
       { realPath: (p: string) => realpathSync(p) },
     )
@@ -2932,6 +2998,7 @@ function registerIpc(): void {
       if (process.platform !== 'darwin' || pairs.length === 0) return []
       if (!pairs.every(isIssuedPair)) throw errorWithKey('pathNotAllowed')
       moments.begin('duplicates')
+      await libraryLooks.beforeLettingGo()
       return replaceDuplicates(pairs, {
         ...duplicateLibraryDeps(
           hostFor(BrowserWindow.fromWebContents(e.sender), e.sender),
@@ -2944,16 +3011,21 @@ function registerIpc(): void {
     },
   )
 
+  const listReview = listReviewDeps({
+    mediaAccess,
+    tmp: tmpManifest,
+    hostFor: (sender) => hostFor(BrowserWindow.fromWebContents(sender), sender),
+    sessions,
+    followLibrarySize,
+    tagsWritten: syncSmartListsWritten,
+    rootLibraries,
+  })
   registerListReviewIpc({
-    ...listReviewDeps({
-      mediaAccess,
-      tmp: tmpManifest,
-      hostFor: (sender) => hostFor(BrowserWindow.fromWebContents(sender), sender),
-      sessions,
-      followLibrarySize,
-      tagsWritten: syncSmartListsWritten,
-      rootLibraries,
-    }),
+    ...listReview,
+    removal: async (sender) => {
+      await libraryLooks.beforeLettingGo()
+      return listReview.removal(sender)
+    },
     beginMoment: moments.begin,
   })
 
@@ -3076,8 +3148,9 @@ function registerIpc(): void {
           ),
         )
       },
-      librariesKeepingOriginal: (path, target, seratoStays) =>
-        librariesKeepingOriginal(
+      librariesKeepingOriginal: async (path, target, seratoStays) => {
+        await libraryLooks.beforeLettingGo()
+        return librariesKeepingOriginal(
           path,
           target,
           {
@@ -3087,7 +3160,8 @@ function registerIpc(): void {
             isRunning: (program) => DJ_PROCESSES[program].isRunning(),
           },
           seratoStays,
-        ),
+        )
+      },
       refreshAppleMusicEntry: (persistentId) =>
         appleMusicLimiter.run(() => refreshAppleMusicEntry(persistentId)),
       relinkAppleMusicEntry: (persistentId, path) =>
@@ -3150,6 +3224,11 @@ function registerIpc(): void {
       },
       allowMedia: (path) => mediaAccess.allow(path),
       attachPlaylists,
+      attachEngineRating,
+      fileRating: async (path) => {
+        const read = await readMeta(path)
+        return read.failed ? undefined : (read.tags.rating ?? '')
+      },
       existsSync,
       isSameFile,
       looksLikeSameFile,
@@ -3393,12 +3472,14 @@ function registerIpc(): void {
     },
     process.platform === 'darwin'
       ? {
-          steps: (sender) =>
-            removalLibraryDeps(
+          steps: async (sender) => {
+            await libraryLooks.beforeLettingGo()
+            return removalLibraryDeps(
               hostFor(BrowserWindow.fromWebContents(sender), sender),
               sessions,
               rootLibraries,
-            ),
+            )
+          },
           checkMusic: async (persistentId, location) =>
             entryStillAt(
               await appleMusicLimiter.run(() => appleMusicEntry(persistentId)),
@@ -3491,29 +3572,11 @@ function registerIpc(): void {
     },
   }
   registerCopiesIpc(copiesPrograms, broadcast, rekordboxBatchOpen)
-  // On a Mac each disk's library is looked for off the main thread and for a short while: a
-  // sleeping NAS froze Surco while Llevar planned.
-  const transferRoots = (): Promise<RootLibraries> =>
-    process.platform === 'win32'
-      ? Promise.resolve(rootLibraries())
-      : boundedRootLibraries({
-          home: app.getPath('home'),
-          virtualdjDir: virtualdjDir(),
-          volumes: '/Volumes',
-        })
   const tracksIn = onTraktorDisks(
     async (program: DjProgram, paths: string[]) =>
-      libraryTracksIn(
-        program,
-        {
-          rekordbox: rekordboxCollectionPath(),
-          engine: getSettings().engineLibraryDir,
-          traktor: traktorReadPath(),
-          ...(await transferRoots()),
-        },
-        paths,
-        { realPath: (p: string) => realpathSync(p) },
-      ),
+      libraryTracksIn(program, await libraryLocations(promptRootLibraries), paths, {
+        realPath: (p: string) => realpathSync(p),
+      }),
     traktorVolumeNames,
     bootVolumeName,
   )
@@ -3531,12 +3594,12 @@ function registerIpc(): void {
       addsOn: addsOnFor({
         platform: process.platform,
         volumes: '/Volumes',
-        seratoRoots: async () => (await transferRoots()).serato,
+        seratoRoots: async () => (await promptRootLibraries()).serato,
         volumeNames: traktorVolumeNames,
         bootVolume: bootVolumeName,
         traktorDisks: () => readTraktor(getSettings().traktorNmlPath, '', 'disks', undefined),
         engineLibraryDir: () => getSettings().engineLibraryDir,
-        virtualdjRoots: async () => (await transferRoots()).virtualdj,
+        virtualdjRoots: async () => (await promptRootLibraries()).virtualdj,
       }),
       platform: process.platform,
       smartListIds: (program) => smartPlaylistIds(smartListStore.all(), program),
@@ -3636,6 +3699,7 @@ app.whenReady().then(() => {
   removeOldSeratoSessionCopy(app.getPath('userData'))
   setInterval(() => crashState.watch.sample(), 30_000).unref()
   setTimeout(() => cueTaste.refresh(getSettings().cueLearnFromEdits), 10_000).unref()
+  limitWebPermissions(session.defaultSession)
   // Lock scripts to same-origin in the packaged build. The meta CSP in index.html
   // keeps 'unsafe-inline' because the dev server's React Fast Refresh injects an
   // inline script; production has no inline scripts (the theme bootstrap is the
@@ -3698,7 +3762,16 @@ app.whenReady().then(() => {
     // read the files Surco wrote and the ones the index has not seen.
     setTimeout(() => syncSmartLists(undefined, 'all'), 0)
     tmpManifest.sweepOrphans().catch((err) => log.warn('tmp manifest sweep failed', String(err)))
-    recoverSeratoTemps(seratoRoots())
+    // In turn with the writes, whose own temps it would take for ones left behind.
+    // The first turn, before any write: a crate left under its temp name alone would be made
+    // again by the write, and the sweep would then delete the DJ's. A disk slow to wake is
+    // swept once it answers, without holding the writes meanwhile.
+    recoverSeratoTemps(seratoLibraryRoots(app.getPath('home'), []))
+    const sweep = async (roots: Promise<RootLibraries>) => recoverSeratoTemps((await roots).serato)
+    serialLibraryFlush(() => sweep(promptRootLibraries()))
+      .then(shownRootLibraries)
+      .then((roots) => serialLibraryFlush(() => sweep(Promise.resolve(roots))))
+      .catch((err) => log.warn(`Serato temps could not be swept: ${String(err)}`))
     transferRunner
       ?.resume()
       .catch((err) => log.warn(`transfer could not be resumed: ${String(err)}`))
@@ -3838,53 +3911,45 @@ app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit()
 })
 
-// The embedding index is written up to thirty seconds after the last vector, and the process
-// would exit first: the quit waits for it so hours of indexing are not lost.
 app.on(
   'will-quit',
   holdQuitUntilFlushed({
-    pending: () => embeddingsPending(),
-    flush: () => flushEmbeddings(),
+    writes: [
+      // Quitting between a comment's rename and carrying the track's analysis over would
+      // analyse it again on the next launch. Only a real quit stops the batch: on macOS closing
+      // the window leaves Surco running, and the writes carry on. The files not started are
+      // left as they were, as with Cancel; the limit is long for a write on a slow share.
+      {
+        pending: () => commentsWriting(),
+        flush: () => stopComments(),
+        limitMs: 60_000,
+      },
+      // The same for a grouping filled from Music: only the write landing is waited for, and no
+      // other starts.
+      {
+        pending: () => groupingFillPending(),
+        flush: () => stopGroupingFill(),
+        limitMs: 60_000,
+      },
+    ],
+    // Last, since a comment or a grouping that lands moves its track in both.
+    after: [
+      // The embedding index is written up to thirty seconds after the last vector, and the
+      // process would exit first: the quit waits for it so hours of indexing are not lost.
+      {
+        pending: () => embeddingsPending(),
+        flush: () => flushEmbeddings(),
+        limitMs: 2000,
+      },
+      // The tag index is written a moment after its last refresh; quitting first would read
+      // every tag of the collection again on the next launch.
+      {
+        pending: () => tagIndex.pending(),
+        flush: () => tagIndex.flush(),
+        limitMs: 2000,
+      },
+    ],
     quit: quitAgain,
-    limitMs: 2000,
-  }),
-)
-
-// The tag index is written a moment after its last refresh; quitting first would read every
-// tag of the collection again on the next launch.
-app.on(
-  'will-quit',
-  holdQuitUntilFlushed({
-    pending: () => tagIndex.pending(),
-    flush: () => tagIndex.flush(),
-    quit: quitAgain,
-    limitMs: 2000,
-  }),
-)
-
-// Quitting between a comment's rename and carrying the track's analysis over would analyse
-// it again on the next launch. Only a real quit stops the batch: on macOS closing the window
-// leaves Surco running, and the writes carry on. The files not started are left as they
-// were, as with Cancel; the limit matches the quit guard's, for a write on a slow share.
-app.on(
-  'will-quit',
-  holdQuitUntilFlushed({
-    pending: () => commentsWriting(),
-    flush: () => stopComments(),
-    quit: quitAgain,
-    limitMs: 60_000,
-  }),
-)
-
-// The same for a grouping filled from Music: only the write landing is waited for, and no
-// other starts.
-app.on(
-  'will-quit',
-  holdQuitUntilFlushed({
-    pending: () => groupingFillPending(),
-    flush: () => stopGroupingFill(),
-    quit: quitAgain,
-    limitMs: 60_000,
   }),
 )
 

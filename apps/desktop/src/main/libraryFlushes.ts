@@ -209,7 +209,8 @@ const ADD_SETTING = {
 
 type ProgramsDeps = {
   traktorRead: () => string
-  rootLibraries: () => RootLibraries
+  // Every disk is asked for its library, so it may wait: a sleeping NAS froze the window here.
+  rootLibraries: () => RootLibraries | Promise<RootLibraries>
   isRunning: (program: DjProgram) => Promise<boolean>
 }
 
@@ -220,12 +221,12 @@ async function openPrograms(deps: ProgramsDeps): Promise<DjProgram[]> {
   return DJ_PROGRAMS.filter((_, i) => running[i])
 }
 
-function libraryLocations(
+async function libraryLocations(
   deps: Pick<ProgramsDeps, 'traktorRead' | 'rootLibraries'>,
-): LibraryLocations {
+): Promise<LibraryLocations> {
+  const roots = await deps.rootLibraries()
   const settings = getSettings()
   const status = currentLibraryStatus()
-  const roots = deps.rootLibraries()
   return {
     rekordbox: status.rekordbox.found
       ? findRekordboxCollection({ configured: settings.rekordboxDbPath })
@@ -237,22 +238,46 @@ function libraryLocations(
   }
 }
 
+// Only Serato and VirtualDJ keep a library on each disk, so without them no disk is asked. One
+// that does not answer leaves both unknown, told apart from a program with no library.
+async function locationsOf(
+  programs: DjProgram[],
+  deps: ProgramsDeps,
+): Promise<{ locations: LibraryLocations; unanswered: Set<DjProgram> }> {
+  const none = { serato: [], virtualdj: [] }
+  const onDisks = programs.filter((program) => program in none)
+  const unanswered = new Set<DjProgram>()
+  const roots =
+    onDisks.length === 0
+      ? none
+      : await Promise.resolve(deps.rootLibraries()).catch(() => {
+          for (const program of onDisks) unanswered.add(program)
+          return none
+        })
+  return { locations: await libraryLocations({ ...deps, rootLibraries: () => roots }), unanswered }
+}
+
 export async function conversionPrograms(
   paths: string[],
   deps: ProgramsDeps,
 ): Promise<DjProgram[]> {
-  const open = await openPrograms(deps)
-  if (open.length === 0) return []
   const settings = getSettings()
-  const locations = libraryLocations(deps)
+  const open = (await openPrograms(deps)).filter(
+    (program) => settings[ADD_SETTING[program]] || settings[UPDATE_SETTING[program]],
+  )
+  if (open.length === 0) return []
+  const { locations, unanswered } = await locationsOf(open, deps)
   const reached: DjProgram[] = []
   for (const program of open) {
+    if (unanswered.has(program)) {
+      reached.push(program)
+      continue
+    }
     if (locations[program].length === 0) continue
     if (settings[ADD_SETTING[program]]) {
       reached.push(program)
       continue
     }
-    if (!settings[UPDATE_SETTING[program]]) continue
     if (await holdsAny(program, locations[program], paths)) reached.push(program)
   }
   return reached
@@ -261,13 +286,17 @@ export async function conversionPrograms(
 const SYNC_ASKS_ITSELF: ReadonlySet<DjProgram> = new Set(['rekordbox', 'traktor', 'engine'])
 
 export async function tagSyncPrograms(paths: string[], deps: ProgramsDeps): Promise<DjProgram[]> {
-  const open = await openPrograms(deps)
-  if (open.length === 0) return []
   const settings = getSettings()
-  const locations = libraryLocations(deps)
+  const open = (await openPrograms(deps)).filter((program) => settings[UPDATE_SETTING[program]])
+  if (open.length === 0) return []
+  const { locations, unanswered } = await locationsOf(open, deps)
   const reached: DjProgram[] = []
   for (const program of open) {
-    if (locations[program].length === 0 || !settings[UPDATE_SETTING[program]]) continue
+    if (unanswered.has(program)) {
+      reached.push(program)
+      continue
+    }
+    if (locations[program].length === 0) continue
     if (SYNC_ASKS_ITSELF.has(program) || (await holdsAny(program, locations[program], paths)))
       reached.push(program)
   }
@@ -359,7 +388,8 @@ export async function musicLibraryStamp(file: string): Promise<string | null> {
 // The same stamp librariesHolding keeps its read by, for the editor to tell on a window focus
 // whether any library changed since it last asked about its rows.
 export async function librariesStamp(deps: LibraryDeps): Promise<string | undefined> {
-  return libraryStamp(libraryLocations(deps))
+  const locations = await libraryLocations(deps).catch(() => undefined)
+  return locations && libraryStamp(locations)
 }
 
 const pendingKey = (path: string): string => path.normalize('NFC').toLowerCase()
@@ -374,7 +404,7 @@ let holding: Holding | undefined
 
 type LibraryDeps = {
   traktorRead: () => string
-  rootLibraries: () => RootLibraries
+  rootLibraries: ProgramsDeps['rootLibraries']
   // Where a file really lands, without blocking: injected so a test can stand in for a NAS.
   realPath?: (path: string) => Promise<string>
   // Where repoints not yet written take their tracks: a program open with its queue waiting,
@@ -405,7 +435,7 @@ function holdingFor(deps: LibraryDeps): Promise<Holding> {
 }
 
 async function lookAt(deps: LibraryDeps): Promise<Holding> {
-  const locations = libraryLocations(deps)
+  const locations = await libraryLocations(deps)
   const stamp = await libraryStamp(locations)
   if (!holding || stamp === undefined || holding.stamp !== stamp)
     holding = { stamp, ...libraryFileUse(locations, deps.realPath ?? realpath) }
@@ -1296,7 +1326,10 @@ function engineConversionFlusher(
       // cannot, its source being gone. A check that cannot tell counts as Engine being open.
       const engineRepoints = repoints.filter(
         (repoint) =>
-          repoint.from !== repoint.to || repoint.fromBytes !== undefined || repoint.names,
+          repoint.from !== repoint.to ||
+          repoint.fromBytes !== undefined ||
+          repoint.names ||
+          repoint.engineRating !== undefined,
       )
       const engineUnplugged = onUnpluggedDrive(getSettings().engineLibraryDir)
       const engineDeps = engineFlushDeps(host)

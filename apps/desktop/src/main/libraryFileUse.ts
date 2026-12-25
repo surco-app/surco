@@ -11,8 +11,7 @@ import { HELD_TWICE, type HeldTwice, type PathMatchOptions, pathKey } from './li
 import { isAmbiguous, openRekordboxDb, rekordboxRawKey, trackFinder } from './rekordboxDb'
 import type { SeratoLibraryRoot } from './seratoLibrary'
 import { attr, findEntries, nmlCopyInfo } from './traktorNml'
-import { readVirtualdjLibrary, type VirtualdjRoot } from './virtualdjLibrary'
-import type { VirtualdjNode } from './virtualdjLists'
+import type { VirtualdjRoot } from './virtualdjLibrary'
 import {
   findRekordboxTrack,
   readSerato,
@@ -208,32 +207,26 @@ async function engineInfo(
   }
 }
 
-function virtualdjInfo(
+async function virtualdjInfo(
   roots: VirtualdjRoot[],
   paths: string[],
   options: PathMatchOptions,
-): LibraryCopyPresence[] {
-  const library = readVirtualdjLibrary(roots)
+): Promise<LibraryCopyPresence[]> {
+  const { songs, lists } = await readVirtualdj(roots, 'listing', undefined)
   const find = fileFinder(
-    library.songs.map((s) => s.path),
+    songs.map((s) => s.path),
     options,
   )
-  const lists = listsOf(library.lists)
   return paths.map((path) => {
     const at = find(path)
-    const song = at && library.songs.find((s) => s.path === at)
+    const song = at && songs.find((s) => s.path === at)
     if (!song) return null
     const file = song.path.normalize('NFC')
     return {
-      cues: song.pois.filter((p) => p.kind === 'cue' && (p.num ?? 0) >= 1 && (p.num ?? 0) <= 8)
-        .length,
-      playlists: lists.filter((n) => n.paths.some((p) => p.normalize('NFC') === file)).length,
+      cues: song.cues,
+      playlists: lists.filter((list) => list.some((p) => p.normalize('NFC') === file)).length,
     }
   })
-}
-
-function listsOf(nodes: VirtualdjNode[]): VirtualdjNode[] {
-  return nodes.flatMap((n) => (n.kind === 'playlist' ? [n] : listsOf(n.children ?? [])))
 }
 
 async function seratoInfo(
@@ -461,10 +454,7 @@ const TRACKS_OF: TracksOf = {
     })
   },
   virtualdj: async (roots, paths, options) => {
-    const find = fileFinder(
-      readVirtualdjLibrary(roots).songs.map((s) => s.path),
-      options,
-    )
+    const find = fileFinder(await readVirtualdj(roots, 'songFiles', undefined), options)
     return inTurns(paths, (path) => {
       const found = find(path)
       return found ? `virtualdj:${found}` : undefined
