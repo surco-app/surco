@@ -31,7 +31,7 @@ export interface ListRemovalDeps {
 export interface ListReviewIpcDeps {
   apply: ListApplyDeps
   isAllowed: (path: string) => boolean
-  removal: (sender: WebContents) => ListRemovalDeps
+  removal: (sender: WebContents) => ListRemovalDeps | Promise<ListRemovalDeps>
   log?: { track: Activity['track']; reviewLog: MusicReviewLog }
   beginMoment?: (reason: CopyReason) => void
 }
@@ -76,7 +76,7 @@ export function registerListReviewIpc(deps: ListReviewIpcDeps): void {
   ipcMain.handle('listreview:removeDuplicates', async (e, removals: ListRemoval[]) => {
     if (removals.length === 0) return []
     deps.beginMoment?.('duplicates')
-    const d = deps.removal(e.sender)
+    const d = await deps.removal(e.sender)
     const paths = [...new Set(removals.flatMap((r) => [r.from, r.to]))]
     const real = new Map(
       await Promise.all(

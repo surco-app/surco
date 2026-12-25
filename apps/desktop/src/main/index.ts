@@ -253,13 +253,14 @@ import {
   usedByAnyLibrary,
 } from './libraryFlushes'
 import { listCopies, takeCopy } from './libraryHistory'
+import { createLibraryLooks } from './libraryLooks'
 import { pathKey } from './libraryPathKey'
 import { enginePendingLog, rekordboxPendingLog } from './libraryRestore'
 import { followingAll, librarySizeFollower } from './librarySizeFollow'
 import { beforeEachLibraryFlush, serialLibraryFlush } from './libraryTagSync'
 import { registerListReviewIpc } from './listReviewIpc'
 import { listReviewDeps } from './listReviewWiring'
-import { DISK_PROBE } from './macDrive'
+import { DISK_PROBE, diskOfPath, trackPaths } from './macDrive'
 import { macVolumeNames } from './macVolumeName'
 import { registerMatchingIpc } from './matchingIpc'
 import { createMatchingStore, followConversion } from './matchingStore'
@@ -666,23 +667,28 @@ const libraryDisks = () => ({
   ...(process.platform === 'win32' ? { letters: WINDOWS_DRIVES } : { volumes: '/Volumes' }),
   note: missingLibraries.noting(),
 })
-// Which disks hold no library, asked again before anything reads them to write or to retire a
-// file, for a library made on one since. A disk that sleeps keeps what it last answered.
-const lookAgainForLibraries = async (): Promise<void> => {
-  if (process.platform === 'win32') return
-  await boundedRootLibraries({ ...libraryDisks(), probe: { ...DISK_PROBE, timeoutMs: 1000 } })
-}
-beforeEachLibraryFlush(lookAgainForLibraries)
 // The same libraries for whoever only reads them: each disk is looked at off the main thread,
 // where a sleeping NAS froze the window. Off the plan or the answer after a short while...
 const promptRootLibraries = (): Promise<RootLibraries> => boundedRootLibraries(libraryDisks())
 // ...or waited for, and an error past a minute, where a library left out would be a wrong answer.
-const everyRootLibrary = (): Promise<RootLibraries> =>
+const everyRootLibrary = (timeoutMs = 60_000): Promise<RootLibraries> =>
   boundedRootLibraries({
     ...libraryDisks(),
     silent: 'fail',
-    probe: { ...DISK_PROBE, timeoutMs: 60_000 },
+    probe: { ...DISK_PROBE, timeoutMs },
   })
+// A library may have been made on a disk since it was found without one. Windows remembers
+// nothing of its disks, so there is nothing to look at again.
+const libraryLooks = createLibraryLooks({
+  ask: async (ms) => {
+    if (process.platform !== 'win32') await everyRootLibrary(ms)
+  },
+  forget: missingLibraries.forget,
+})
+beforeEachLibraryFlush(libraryLooks.again)
+// The batch may have made the first library of the drives its tracks are on.
+const afterAdding = (ops: QueueOp[]) => () =>
+  missingLibraries.forget(trackPaths(ops).map(diskOfPath))
 // What is shown of the libraries: a disk is given time to wake, since a copy told without its
 // cues may be the one removed, and one that never answers leaves out its own library alone.
 const shownRootLibraries = (): Promise<RootLibraries> =>
@@ -860,7 +866,7 @@ const holdsInAnyLibrary = async (path: string, titles: string[]): Promise<boolea
     onApplied: programQueues.serato.announceApplied,
     onThrew: () => queueChecks.settled('serato', 'threw'),
   })
-  await lookAgainForLibraries()
+  await libraryLooks.beforeLettingGo()
   return usedByAnyLibrary(path, titles, {
     traktorRead: traktorReadPath,
     rootLibraries,
@@ -1231,7 +1237,7 @@ const programQueues = {
             rewritten: followLibrarySize,
             seratoOpen: DJ_PROCESSES.serato.isRunning,
             sessionBackup: seratoSessionCopy,
-          }),
+          }).finally(afterAdding(ops)),
         repoint: async (_library, list) => {
           const results = await repointSerato(list, {
             roots: seratoRoots,
@@ -1271,7 +1277,7 @@ const programQueues = {
             stillQueued,
             virtualdjOpen: DJ_PROCESSES.virtualdj.isRunning,
             sessionBackup: virtualdjSessionCopy,
-          }),
+          }).finally(afterAdding(ops)),
         repoint: async (_library, list) => {
           const results = await repointVirtualdjTracks(list, {
             roots: virtualdjRoots,
@@ -1873,7 +1879,7 @@ function createWindow(): BrowserWindow {
   // so it stops spawning ffmpeg in the background, and resume it on focus.
   win.on('blur', () => win.webContents.send('window:focus', false))
   win.on('focus', () => win.webContents.send('window:focus', true))
-  win.on('focus', () => void lookAgainForLibraries())
+  win.on('focus', () => void libraryLooks.again())
   // The renderer dies with the window without sending a final pause, so a track
   // playing at close would otherwise leave the Dock animating forever.
   win.on('closed', stopDockAnimation)
@@ -2992,6 +2998,7 @@ function registerIpc(): void {
       if (process.platform !== 'darwin' || pairs.length === 0) return []
       if (!pairs.every(isIssuedPair)) throw errorWithKey('pathNotAllowed')
       moments.begin('duplicates')
+      await libraryLooks.beforeLettingGo()
       return replaceDuplicates(pairs, {
         ...duplicateLibraryDeps(
           hostFor(BrowserWindow.fromWebContents(e.sender), e.sender),
@@ -3004,16 +3011,21 @@ function registerIpc(): void {
     },
   )
 
+  const listReview = listReviewDeps({
+    mediaAccess,
+    tmp: tmpManifest,
+    hostFor: (sender) => hostFor(BrowserWindow.fromWebContents(sender), sender),
+    sessions,
+    followLibrarySize,
+    tagsWritten: syncSmartListsWritten,
+    rootLibraries,
+  })
   registerListReviewIpc({
-    ...listReviewDeps({
-      mediaAccess,
-      tmp: tmpManifest,
-      hostFor: (sender) => hostFor(BrowserWindow.fromWebContents(sender), sender),
-      sessions,
-      followLibrarySize,
-      tagsWritten: syncSmartListsWritten,
-      rootLibraries,
-    }),
+    ...listReview,
+    removal: async (sender) => {
+      await libraryLooks.beforeLettingGo()
+      return listReview.removal(sender)
+    },
     beginMoment: moments.begin,
   })
 
@@ -3137,7 +3149,7 @@ function registerIpc(): void {
         )
       },
       librariesKeepingOriginal: async (path, target, seratoStays) => {
-        await lookAgainForLibraries()
+        await libraryLooks.beforeLettingGo()
         return librariesKeepingOriginal(
           path,
           target,
@@ -3460,12 +3472,14 @@ function registerIpc(): void {
     },
     process.platform === 'darwin'
       ? {
-          steps: (sender) =>
-            removalLibraryDeps(
+          steps: async (sender) => {
+            await libraryLooks.beforeLettingGo()
+            return removalLibraryDeps(
               hostFor(BrowserWindow.fromWebContents(sender), sender),
               sessions,
               rootLibraries,
-            ),
+            )
+          },
           checkMusic: async (persistentId, location) =>
             entryStillAt(
               await appleMusicLimiter.run(() => appleMusicEntry(persistentId)),
@@ -3749,9 +3763,11 @@ app.whenReady().then(() => {
     setTimeout(() => syncSmartLists(undefined, 'all'), 0)
     tmpManifest.sweepOrphans().catch((err) => log.warn('tmp manifest sweep failed', String(err)))
     // In turn with the writes, whose own temps it would take for ones left behind.
-    serialLibraryFlush(async () => recoverSeratoTemps((await promptRootLibraries()).serato)).catch(
-      (err) => log.warn(`Serato temps could not be swept: ${String(err)}`),
-    )
+    // A disk slow to wake is swept once it answers, without holding the writes meanwhile.
+    for (const roots of [promptRootLibraries(), shownRootLibraries()])
+      roots
+        .then(({ serato }) => serialLibraryFlush(async () => recoverSeratoTemps(serato)))
+        .catch((err) => log.warn(`Serato temps could not be swept: ${String(err)}`))
     transferRunner
       ?.resume()
       .catch((err) => log.warn(`transfer could not be resumed: ${String(err)}`))

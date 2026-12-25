@@ -1,4 +1,5 @@
 import { existsSync } from 'node:fs'
+import { diskOfPath } from './macDrive'
 
 export type FileAnswer = 'there' | 'missing' | 'unsure'
 
@@ -16,6 +17,10 @@ export function createMissingFiles(disks: () => string | undefined) {
     return now
   }
   return {
+    // What was found missing on these disks, or on all of them.
+    forget: (on?: readonly string[]): void => {
+      for (const file of missing) if (!on || on.includes(diskOfPath(file))) missing.delete(file)
+    },
     // Taken before asking, since a disk mounted meanwhile may bear the name of the one asked.
     noting: () => {
       const asked = current()

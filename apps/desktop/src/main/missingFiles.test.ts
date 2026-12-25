@@ -44,4 +44,17 @@ describe('createMissingFiles', () => {
     files.noting()(FILE, 'missing')
     expect(files.exists(FILE, () => true)).toBe(true)
   })
+
+  // Surco makes the first library of a drive itself, and its tracks have to show at once.
+  it('forgets one disk, or all of them', () => {
+    const files = createMissingFiles(() => 'mounted')
+    const usb = '/Volumes/USB/_Serato_'
+    const note = files.noting()
+    for (const file of [FILE, usb]) note(file, 'missing')
+    files.forget(['/Volumes/USB'])
+    expect(files.exists(usb, () => true)).toBe(true)
+    expect(files.exists(FILE, () => true)).toBe(false)
+    files.forget()
+    expect(files.exists(FILE, () => true)).toBe(true)
+  })
 })
