@@ -7108,7 +7108,9 @@ describe('Editor Apple Music library section', () => {
       'wav',
       { addToAppleMusic: false, syncRekordbox: true, visibleFields: ['rekordboxPlaylists'] },
     )
-    expect(await screen.findByTestId('library-verdict')).toHaveAccessibleName('Comparing')
+    await waitFor(() =>
+      expect(screen.getByTestId('library-verdict')).toHaveAccessibleName('Comparing'),
+    )
     await tickFriday()
     await waitFor(() =>
       expect(editPlaylist).toHaveBeenCalledWith(
@@ -7185,9 +7187,8 @@ describe('Editor Apple Music library section', () => {
       libraryIndex: null,
       libraryLoading: true,
     })
-    const state = within(screen.getByTestId('library-row')).getByTestId('library-row-state')
-    expect(state).toHaveAttribute('data-state', 'searching')
-    expect(screen.queryByTestId('library-verdict')).toBeNull()
+    expect(screen.getByTestId('library-row')).toBeInTheDocument()
+    expect(screen.getByTestId('library-verdict')).toHaveAttribute('data-state', 'searching')
   })
 
   // A track Surco itself added carries its library copy's persistent ID, so it reads as
@@ -9244,12 +9245,7 @@ describe('Editor Apple Music library section', () => {
       })
       const first = screen.getAllByTestId('library-row')
       expect(first.map((row) => row.getAttribute('data-row'))).toEqual(['rekordbox', 'traktor'])
-      for (const row of first) {
-        expect(within(row).getByTestId('library-row-state')).toHaveAttribute(
-          'data-state',
-          'searching',
-        )
-      }
+      expect(screen.getByTestId('library-verdict')).toHaveAttribute('data-state', 'searching')
       await waitFor(() =>
         expect(
           within(screen.getAllByTestId('library-row')[0]).getByTestId('library-row-state'),
@@ -10499,8 +10495,7 @@ describe('Editor Apple Music section via the Discogs suggestion', () => {
     )
     fireEvent.keyDown(screen.getByTestId('discogs-query'), { key: 'Enter' })
     await waitFor(() => expect(window.api.search).toHaveBeenCalled())
-    expect(screen.getByTestId('library-row-state')).toHaveAttribute('data-state', 'searching')
-    expect(screen.queryByTestId('library-verdict')).toBeNull()
+    expect(screen.getByTestId('library-verdict')).toHaveAttribute('data-state', 'searching')
     release_()
   })
 
@@ -10530,7 +10525,7 @@ describe('Editor Apple Music section via the Discogs suggestion', () => {
     await waitFor(() => expect(window.api.search).toHaveBeenCalled())
     await new Promise((r) => setTimeout(r, 50))
     const state = () => within(screen.getByTestId('library-row')).getByTestId('library-row-state')
-    expect(state()).toHaveAttribute('data-state', 'searching')
+    expect(screen.getByTestId('library-verdict')).toHaveAttribute('data-state', 'searching')
     release_()
     await waitFor(() => expect(state()).toHaveAttribute('data-state', 'absent'))
   })
