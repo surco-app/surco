@@ -35,6 +35,10 @@ export async function fetchAllReleases(
 // one request per mount. Measured on the home page: 3 installer lookups.
 const inFlight = new Map<string, Promise<unknown>>()
 
+// Long enough to cover a whole visit, short enough that a release finishing its upload
+// mid-visit replaces the previous-build fallback instead of pinning it until the tab closes.
+const SESSION_CACHE_MS = 10 * 60 * 1000
+
 // Reads `key` from sessionStorage, and otherwise runs `request` — joining an identical one
 // already in flight rather than starting a second. Only a success is stored: caching a
 // failure would pin an outage to the rest of the session, long after GitHub recovered.
@@ -43,7 +47,12 @@ const inFlight = new Map<string, Promise<unknown>>()
 async function cachedBySession<T>(key: string, request: () => Promise<T>): Promise<T> {
   try {
     const raw = globalThis.sessionStorage?.getItem(key)
-    if (raw) return JSON.parse(raw) as T
+    if (raw) {
+      const stored = JSON.parse(raw) as { at?: number; value: T }
+      if (typeof stored.at === 'number' && Date.now() - stored.at < SESSION_CACHE_MS) {
+        return stored.value
+      }
+    }
   } catch {
     // A corrupt entry throws on parse; falling through to the request is the answer.
   }
@@ -52,7 +61,7 @@ async function cachedBySession<T>(key: string, request: () => Promise<T>): Promi
 
   const started = request().then((value) => {
     try {
-      globalThis.sessionStorage?.setItem(key, JSON.stringify(value))
+      globalThis.sessionStorage?.setItem(key, JSON.stringify({ at: Date.now(), value }))
     } catch {
       // Storage blocked or full: the page still works, it just costs a request again on
       // the next one. Caching must never break the thing it exists to speed up.

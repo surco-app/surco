@@ -186,6 +186,28 @@ describe('fetchInstallerReleasesCached', () => {
     expect(c).toEqual(a)
   })
 
+  // A visit between the web deploy and the end of the installer upload falls back to the
+  // previous build on purpose. A cache that lasts the whole session pinned that fallback:
+  // the page announced "New in 1.56" right above a v1.55.1 download until the tab closed.
+  it('asks GitHub again once the stored list is ten minutes old', async () => {
+    stubStorage()
+    vi.useFakeTimers()
+    const newer = { ...installer, tag_name: 'v0.98.0' }
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(ok([installer]))
+      .mockResolvedValueOnce(ok([newer, installer]))
+    vi.stubGlobal('fetch', fetchMock)
+
+    await fetchInstallerReleasesCached('surco-app/surco-releases')
+    vi.advanceTimersByTime(10 * 60 * 1000 + 1)
+    const fresh = await fetchInstallerReleasesCached('surco-app/surco-releases')
+    vi.useRealTimers()
+
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    expect(fresh[0].tag_name).toBe('v0.98.0')
+  })
+
   // A failed request must not be cached: the visitor would then be stuck with the
   // outage for the rest of the session even after GitHub recovered, and the button
   // would keep claiming the download is unreachable on every page they open.
