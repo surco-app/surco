@@ -51,6 +51,27 @@ describe('pickInstallerRelease', () => {
   })
 })
 
+describe('installer releases for the download button', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  // The button takes the first asset ending in .exe. winget's copy also ends that way, and a
+  // visitor given it would vanish from the install count, which leaves that file out.
+  it('never offers the copy published for winget', async () => {
+    const assets = [
+      { name: 'Surco-1.57.0-winget.exe', browser_download_url: 'winget' },
+      { name: 'Surco-1.57.0-Setup.exe', browser_download_url: 'setup' },
+    ]
+    vi.stubGlobal(
+      'fetch',
+      async () => new Response(JSON.stringify([{ tag_name: 'v1.57.0', assets }])),
+    )
+    const [release] = await fetchInstallerReleasesCached('test/winget-copy')
+    expect(release.assets?.map((a) => a.browser_download_url)).toEqual(['setup'])
+  })
+})
+
 describe('fetchAllReleases', () => {
   afterEach(() => {
     vi.unstubAllGlobals()

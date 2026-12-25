@@ -99,7 +99,12 @@ export function fetchInstallerReleasesCached(repo: string): Promise<InstallerRel
   return cachedBySession(`surco:installers:${repo}`, async () => {
     const res = await fetch(`https://api.github.com/repos/${repo}/releases?per_page=20`)
     if (!res.ok) throw new Error(`GitHub returned ${res.status}`)
-    return (await res.json()) as InstallerRelease[]
+    const releases = (await res.json()) as InstallerRelease[]
+    // winget has its own copy of the Windows installer so the stats can tell the two apart.
+    return releases.map((r) => ({
+      ...r,
+      assets: r.assets?.filter((a) => !a.name.endsWith('-winget.exe')),
+    }))
   })
 }
 
