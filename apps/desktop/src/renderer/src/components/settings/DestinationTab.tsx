@@ -24,6 +24,7 @@ import {
   SETTINGS_ICON_ACTION,
   SettingsCheckboxField,
   SettingsField,
+  SettingsGroup,
   SettingsHint,
   SettingsLabel,
   SettingsSection,
@@ -204,32 +205,34 @@ function OutputSettings({
         </SettingsField>
       )}
       {part === 'output' && (
-        <SettingsCheckboxField
-          testid="settings-clear-list-after-convert"
-          checked={synced.clearListAfterConvert}
-          onChange={(v) => patch('clearListAfterConvert', v)}
-          label={tr('settings.clearListAfterConvert')}
-          hint={tr('settings.clearListAfterConvertHint')}
-          searchId="clearListAfterConvert"
-        />
-      )}
-      {part === 'output' && (
-        <SettingsCheckboxField
-          testid="settings-remove-source"
-          checked={synced.removeSourceAfterOutput}
-          onChange={(v) => patch('removeSourceAfterOutput', v)}
-          label={tr('settings.removeSourceAfterOutput')}
-          hint={tr(
-            backupOff
-              ? 'settings.removeSourceAfterOutputNeverHint'
-              : isWindows()
-                ? 'settings.removeSourceAfterOutputHintWin'
-                : 'settings.removeSourceAfterOutputHint',
-          )}
-          hintAlways={backupOff}
-          disabled={destination !== 'folder'}
-          searchId="removeSourceAfterOutput"
-        />
+        <SettingsSection>
+          <SettingsGroup>
+            <SettingsCheckboxField
+              testid="settings-clear-list-after-convert"
+              checked={synced.clearListAfterConvert}
+              onChange={(v) => patch('clearListAfterConvert', v)}
+              label={tr('settings.clearListAfterConvert')}
+              hint={tr('settings.clearListAfterConvertHint')}
+              searchId="clearListAfterConvert"
+            />
+            <SettingsCheckboxField
+              testid="settings-remove-source"
+              checked={synced.removeSourceAfterOutput}
+              onChange={(v) => patch('removeSourceAfterOutput', v)}
+              label={tr('settings.removeSourceAfterOutput')}
+              hint={tr(
+                backupOff
+                  ? 'settings.removeSourceAfterOutputNeverHint'
+                  : isWindows()
+                    ? 'settings.removeSourceAfterOutputHintWin'
+                    : 'settings.removeSourceAfterOutputHint',
+              )}
+              hintAlways={backupOff}
+              disabled={destination !== 'folder'}
+              searchId="removeSourceAfterOutput"
+            />
+          </SettingsGroup>
+        </SettingsSection>
       )}
       {part === 'programs' && (
         <>

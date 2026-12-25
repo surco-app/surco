@@ -1386,6 +1386,16 @@ describe('DJ software one program at a time', () => {
 // Someone tagging album after album empties the list by hand after every run; the choice
 // is made once here so the convert footer carries no extra control.
 describe('DestinationTab clearing the list after converting', () => {
+  // Loose under the destinations, both ran into the explanation of the option above them, as
+  // if they were part of it.
+  it('stands with the source removal in a section of its own, apart from the destinations', () => {
+    renderTab()
+    const section = screen.getByTestId('settings-clear-list-after-convert').closest('section')
+    expect(section).toHaveAttribute('data-ruled', 'true')
+    expect(section).toContainElement(screen.getByTestId('settings-remove-source'))
+    expect(section).not.toContainElement(screen.getByTestId('settings-destination-folder'))
+  })
+
   it('is off until asked for and patches the setting when ticked', () => {
     const patch = renderTab()
     const box = screen.getByTestId('settings-clear-list-after-convert')
