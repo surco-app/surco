@@ -481,6 +481,7 @@ import { repointVirtualdjTracks, virtualdjBitrateKbps } from './virtualdjTrackWr
 import { waitingCueQueueSection } from './waitingCueQueueIpc'
 import { onWatchedFilesChanged } from './watchedFiles'
 import { dirRoots, FolderWatcher } from './watcher'
+import { limitWebPermissions } from './webPermissions'
 import { createWindowConfirm } from './windowConfirm'
 import { loadWindowState, resolveWindowBounds, saveWindowState, showWhenReady } from './windowState'
 import {
@@ -3642,6 +3643,7 @@ app.whenReady().then(() => {
   removeOldSeratoSessionCopy(app.getPath('userData'))
   setInterval(() => crashState.watch.sample(), 30_000).unref()
   setTimeout(() => cueTaste.refresh(getSettings().cueLearnFromEdits), 10_000).unref()
+  limitWebPermissions(session.defaultSession)
   // Lock scripts to same-origin in the packaged build. The meta CSP in index.html
   // keeps 'unsafe-inline' because the dev server's React Fast Refresh injects an
   // inline script; production has no inline scripts (the theme bootstrap is the
