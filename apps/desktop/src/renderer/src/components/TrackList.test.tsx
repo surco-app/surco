@@ -1434,6 +1434,22 @@ describe('TrackList', () => {
     expect(spoken).toEqual([null, 'No analysis', 'Already marked', 'No proposals', null])
   })
 
+  // Proposals land after a sweep: the chip set beside the wave shrank it and slid every cue
+  // and proposal sideways. It sits over the wave's end instead, so the wave keeps its width.
+  it('lays the proposals chip over the wave, never beside it', () => {
+    renderList([track({ id: 'a', duration: 200 })], null, [], {
+      autoMarkById: new Map<string, AutoMark>([
+        [
+          'a',
+          { kind: 'proposed', proposals: [50000].map((ms) => ({ ms, sure: true, quietBars: 8 })) },
+        ],
+      ]),
+    })
+    expect(screen.getByTestId('track-wave-box')).toContainElement(
+      screen.getByTestId('track-auto-mark'),
+    )
+  })
+
   it('keeps the unsaved dot next to the chip once some proposals are accepted', () => {
     renderList([track({ id: 'a', duration: 200 })], null, [], {
       unsavedCueIds: new Set(['a']),

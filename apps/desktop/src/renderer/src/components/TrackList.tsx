@@ -1875,7 +1875,10 @@ const TrackRow = memo(function TrackRow({
                         className="flex h-full items-center gap-1.5"
                         {...waveHandoff}
                       >
-                        <span className="relative block h-full min-w-0 flex-1">
+                        <span
+                          data-testid="track-wave-box"
+                          className="relative block h-full min-w-0 flex-1"
+                        >
                           <RowWave
                             request={{
                               path: t.inputPath,
@@ -1906,23 +1909,27 @@ const TrackRow = memo(function TrackRow({
                               <span className="sr-only">{tr('trackList.cuesUnsaved')}</span>
                             </span>
                           )}
-                        </span>
-                        {autoMark?.kind === 'proposed' ? (
-                          <span
-                            data-testid="track-auto-mark"
-                            className="shrink-0 whitespace-nowrap rounded-full border border-dashed border-[var(--color-accent)] px-1.5 text-label font-semibold leading-4 text-[var(--color-accent)]"
-                          >
-                            {tr('trackList.autoMark.proposed', {
-                              count: autoMark.proposals.length,
-                            })}
-                          </span>
-                        ) : (
-                          autoMark && (
-                            <span data-testid="track-auto-mark-status" className="sr-only">
-                              {tr(`trackList.autoMark.${autoMark.kind}`)}
+                          {/* Over the wave's end, never beside it: proposals land after a sweep
+                              and a chip beside the wave shrank it and slid every cue sideways. */}
+                          {autoMark?.kind === 'proposed' ? (
+                            <span
+                              data-testid="track-auto-mark"
+                              className={`absolute top-1/2 -translate-y-1/2 whitespace-nowrap rounded-full border border-dashed border-[var(--color-accent)] px-1.5 text-label font-semibold leading-4 text-[var(--color-accent)] ${selected ? 'bg-[var(--color-row-selected)]' : 'bg-[var(--color-panel)]'} ${
+                                cuesUnsaved ? 'right-3' : 'right-0'
+                              }`}
+                            >
+                              {tr('trackList.autoMark.proposed', {
+                                count: autoMark.proposals.length,
+                              })}
                             </span>
-                          )
-                        )}
+                          ) : (
+                            autoMark && (
+                              <span data-testid="track-auto-mark-status" className="sr-only">
+                                {tr(`trackList.autoMark.${autoMark.kind}`)}
+                              </span>
+                            )
+                          )}
+                        </span>
                       </span>
                     )}
                   </span>
