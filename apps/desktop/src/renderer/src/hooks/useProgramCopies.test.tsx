@@ -371,6 +371,29 @@ describe('useProgramCopies pending', () => {
     await waitFor(() => expect(result.current.pending).toBe(false))
   })
 
+  // The editor mounts afresh for every track, and a collection that failed to read is read
+  // again then: counting that retry as a search showed a «searching» row for a frame on each
+  // track and took it away, so the whole list grew and shrank as the DJ moved through it.
+  it('shows no searching row for a collection that already failed while it is read again', async () => {
+    installApi({
+      dj: djReads({
+        rekordbox: {
+          collection: async () => {
+            throw new Error('locked')
+          },
+        },
+      }),
+    })
+    const wrapper = wrapperFor({ syncRekordbox: true })
+    const first = renderHook(() => useProgramCopies(args()), { wrapper })
+    await waitFor(() => expect(first.result.current.pending).toBe(false))
+    const next = renderHook(() => useProgramCopies(args({ inputPath: '/m/other.aiff' })), {
+      wrapper,
+    })
+    expect(next.result.current.libraries).toEqual([])
+    expect(next.result.current.pending).toBe(false)
+  })
+
   it('waits for nothing while disabled or for a switched-off program', () => {
     installApi({ dj: djReads({ rekordbox: { collection: () => new Promise(() => {}) } }) })
     const off = renderHook(() => useProgramCopies(args({ enabled: false })), {
