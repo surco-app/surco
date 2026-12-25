@@ -316,6 +316,18 @@ describe('DiscogsPanel search announcements', () => {
     ).toBeTruthy()
   })
 
+  // A release that fails to open sets the error with the list on screen: at the top it pushed
+  // every row down under the pointer that had just pressed one. It waits at the foot too.
+  it('puts the error after the last result', () => {
+    renderPanel(browser({ query: 'uno', results, error: 'Release failed' }))
+    const rows = screen.getAllByTestId('discogs-result')
+    const alert = screen.getByRole('alert')
+    expect(screen.getByTestId('discogs-results')).toContainElement(alert)
+    expect(
+      rows[rows.length - 1].compareDocumentPosition(alert) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+  })
+
   it('puts the token tip after the last result', () => {
     render(
       panel(

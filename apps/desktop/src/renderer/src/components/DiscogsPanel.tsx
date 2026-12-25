@@ -876,19 +876,6 @@ export const DiscogsPanel = memo(function DiscogsPanel({
                       .join('. ')
                   : ''}
           </p>
-          {error && (
-            <p role="alert" className="px-1.5 pt-2 text-xs text-danger">
-              {error}
-              <button
-                type="button"
-                data-testid="discogs-retry"
-                onClick={retryFromButton}
-                className="press ml-2 underline underline-offset-2 hover:no-underline"
-              >
-                {tr('editor.retry')}
-              </button>
-            </p>
-          )}
         </div>
 
         {/* biome-ignore lint/a11y/noStaticElementInteractions: keyboard roving for the result/track buttons inside; they keep their own native Enter/Space activation and Tab order */}
@@ -985,8 +972,22 @@ export const DiscogsPanel = memo(function DiscogsPanel({
               </p>
             </div>
           )}
-          {/* A source that fails after the list showed, and the token tip that goes with a
-              rate limit, wait at the foot with the other late notices so none pushes a row. */}
+          {/* A release that fails to open, a source that fails after the list showed, and the
+              token tip that goes with a rate limit wait at the foot with the other late notices
+              so none pushes a row. */}
+          {error && (
+            <p role="alert" className="px-1.5 py-1 text-xs text-danger">
+              {error}
+              <button
+                type="button"
+                data-testid="discogs-retry"
+                onClick={retryFromButton}
+                className="press ml-2 underline underline-offset-2 hover:no-underline"
+              >
+                {tr('editor.retry')}
+              </button>
+            </p>
+          )}
           {failedSources.length > 0 && (
             <p data-testid="discogs-failed-sources" className="px-1.5 py-1 text-xs text-fg-muted">
               {tr('editor.sourcesFailed', {
