@@ -1,5 +1,56 @@
 [
   {
+    "version": "1.56",
+    "date": "December 25, 2026",
+    "title": "Un editor que et diu què ha trobat",
+    "items": [
+      {
+        "text": "L'editor està redissenyat. Cada secció té una cinta de títol que es queda a dalt mentre la recorres, així que sempre saps on ets. I res no canvia de lloc quan arriba una anàlisi.",
+        "in": "1.56.0"
+      },
+      {
+        "text": "«Igualar el volum» ensenya l'ona a dalt i sempre al mateix lloc. Veus al moment què fa cada opció. Si la pista té marge, et diu quant pot pujar sense limitador i la puges amb un clic.",
+        "in": "1.56.0"
+      },
+      {
+        "text": "Les metadades caben en menys espai. El títol i l'artista van en gran al costat de la caràtula, i les playlists de cada programa tenen el seu propi grup.",
+        "in": "1.56.0"
+      },
+      {
+        "text": "«Qualitat d'àudio» es llegeix d'un cop d'ull. Les xifres van en files i només es marca el que cal mirar. La dinàmica ja no avisa en pistes que estan bé.",
+        "in": "1.56.0"
+      },
+      {
+        "text": "«Retall de silenci» et diu quant silenci hi ha a l'inici i al final. Amb «Retallar tots dos» el treus d'una vegada.",
+        "in": "1.56.0"
+      },
+      {
+        "text": "«Reparació de vinil» et diu on són els clics. Amb «Escoltar els clics» els sents abans de decidir si els repares.",
+        "in": "1.56.0"
+      },
+      {
+        "text": "Ordena una playlist per «Reproduccions» i veuràs a dalt el que més has punxat. Funciona amb rekordbox, Traktor, Engine DJ, Serato, VirtualDJ i Apple Music.",
+        "in": "1.56.0"
+      },
+      {
+        "text": "A la configuració pots escriure els «Gèneres que no vols», com Electronic. En aplicar un resultat, Surco hi posa l'estil del disc.",
+        "in": "1.56.0"
+      },
+      {
+        "text": "Una pista que ja has retallat, igualat o reparat no es torna a processar quan la converteixes una altra vegada, tampoc si tanques Surco i recuperes la sessió.",
+        "in": "1.56.0"
+      },
+      {
+        "text": "Amb una biblioteca gran en un disc de xarxa, la pista que tries i les que tens a la vista s'omplen primer.",
+        "in": "1.56.0"
+      },
+      {
+        "text": "Les llistes intel·ligents conserven les seves pistes encara que el disc on són no estigui connectat.",
+        "in": "1.56.0"
+      }
+    ]
+  },
+  {
     "version": "1.55",
     "date": "December 23, 2026",
     "title": "Llistes intel·ligents i repàs ràpid",

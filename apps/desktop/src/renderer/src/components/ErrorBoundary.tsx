@@ -1,5 +1,6 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react'
 import i18n from '../i18n'
+import { PRIMARY_BUTTON } from '../lib/buttons'
 import { FeedbackModal } from './FeedbackModal'
 
 interface Props {
@@ -51,7 +52,7 @@ export class ErrorBoundary extends Component<Props, State> {
             type="button"
             data-testid="error-retry"
             onClick={() => this.setState({ error: null, info: '', reporting: false })}
-            className="press rounded-lg bg-[var(--color-accent)] px-4 py-2 font-medium text-[var(--color-on-accent)] hover:brightness-110"
+            className={PRIMARY_BUTTON}
           >
             {i18n.t('errorBoundary.retry')}
           </button>

@@ -17,6 +17,7 @@ import type {
   UsbWarning,
 } from '../../../shared/types'
 import { useUsbPlan } from '../hooks/useUsbPlan'
+import { PRIMARY_BUTTON } from '../lib/buttons'
 import { playlistIdsUnder } from '../lib/playlistEdits'
 import { formatFileSize } from '../lib/properties'
 import { LIBRARY_NAME } from '../lib/reviewLibraries'
@@ -443,7 +444,7 @@ export function UsbExportModal({
                 type="button"
                 data-testid="usb-cancel-choose"
                 onClick={onClose}
-                className="press rounded-md px-3 py-1.5 text-sm hover:bg-[var(--color-hover)]"
+                className="press rounded-lg px-3 py-2 text-sm font-medium hover:bg-[var(--color-hover)]"
               >
                 {tr('usbExport.choose.cancel')}
               </button>
@@ -452,7 +453,7 @@ export function UsbExportModal({
                 data-testid="usb-export"
                 disabled={!req || !plan || loading || blocked || starting}
                 onClick={start}
-                className="press rounded-md bg-[var(--color-accent)] px-4 py-1.5 text-sm text-[var(--color-on-accent)] disabled:opacity-40"
+                className={PRIMARY_BUTTON}
               >
                 {tr('usbExport.choose.export')}
               </button>

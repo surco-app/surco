@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { DjProgram } from '../../../shared/djProgram'
 import type { QuitAsk } from '../../../shared/quitApi'
+import { PRIMARY_BUTTON } from '../lib/buttons'
 import { keptDrafts } from '../lib/cueSession'
 import { twinSettingsOf } from '../lib/cueTwins'
 import {
@@ -14,7 +15,6 @@ import {
   saveAllCueDrafts,
 } from '../lib/saveCueDrafts'
 import { useAppSettings } from '../lib/settingsContext'
-import { DIALOG_BUTTON, DIALOG_OK } from './ConfirmDialog'
 import { djCloseQuestionShowing } from './DjCloseConfirm'
 import { ModalExit, ModalShell } from './ModalShell'
 
@@ -53,7 +53,7 @@ const SAVE_FAILED: Record<DjProgram, string> = {
 const PANEL = 'w-fit min-w-[440px] max-w-[600px] rounded-2xl bg-[var(--color-panel)] p-6'
 const SECONDARY =
   'press whitespace-nowrap rounded-lg px-4 py-2 text-sm font-medium hover:bg-[var(--color-hover)] disabled:opacity-40'
-const PRIMARY = `${DIALOG_BUTTON} ${DIALOG_OK} whitespace-nowrap`
+const PRIMARY = `${PRIMARY_BUTTON} whitespace-nowrap`
 
 // The main process's "quit with work pending?" question, in Surco's own dialog so it can
 // name the tracks whose cues would be lost and save them before quitting.

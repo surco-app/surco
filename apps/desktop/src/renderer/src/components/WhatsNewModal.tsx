@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { DONATE_URL } from '../../../shared/donate'
 import { baseLocale } from '../i18n/locale'
+import { PRIMARY_BUTTON } from '../lib/buttons'
 import { changelogReleases } from '../lib/changelog'
 import { shortcutsInText } from '../lib/shortcuts'
 import { type ChangelogRelease, selectWhatsNew } from '../lib/whatsNew'
@@ -98,7 +99,7 @@ export function WhatsNewModal({ lastSeen, onClose }: Props): React.JSX.Element {
           type="button"
           data-testid="whats-new-close"
           onClick={onClose}
-          className="press rounded-lg bg-[var(--color-accent)] px-4 py-2 text-sm font-medium text-[var(--color-on-accent)] hover:bg-[var(--color-accent-hover)]"
+          className={PRIMARY_BUTTON}
         >
           {tr('whatsNew.ok')}
         </button>

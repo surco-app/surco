@@ -1,9 +1,9 @@
-import { X } from 'lucide-react'
 import type React from 'react'
 import { useTranslation } from 'react-i18next'
 import { useSkeletonHandoff } from '../hooks/useSkeletonHandoff'
 import { useTrackProperties } from '../hooks/useTrackProperties'
 import type { TrackItem } from '../types'
+import { ModalCloseButton, ModalHeader } from './ModalHeader'
 import { ModalShell } from './ModalShell'
 import { PropertiesReadout } from './PropertiesReadout'
 import { PropertiesSkeleton } from './PropertiesSkeleton'
@@ -29,20 +29,9 @@ export function InfoModal({ track, onClose }: Props): React.JSX.Element {
       cap="80vh"
       className="flex w-[640px] max-w-[calc(100vw-2rem)] flex-col rounded-2xl border border-[var(--color-line-strong)] bg-[var(--color-panel)] p-6"
     >
-      <div className="-mx-6 -mt-6 flex items-center justify-between border-b border-[var(--color-line)] px-6 pt-5 pb-3">
-        <h2 id="info-title" className="text-base font-semibold">
-          {tr('info.title')}
-        </h2>
-        <button
-          type="button"
-          data-testid="info-close"
-          onClick={onClose}
-          aria-label={tr('common.close')}
-          className="press flex h-7 w-7 items-center justify-center rounded-lg text-fg-muted hover:bg-[var(--color-hover)] hover:text-fg"
-        >
-          <X className="h-4 w-4" aria-hidden="true" />
-        </button>
-      </div>
+      <ModalHeader id="info-title" title={tr('info.title')} flush>
+        <ModalCloseButton testid="info-close" onClose={onClose} />
+      </ModalHeader>
       <div className="-mx-2 overflow-y-auto px-2 pb-1">
         {properties ? (
           <PropertiesReadout

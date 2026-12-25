@@ -28,13 +28,14 @@ import {
   type ReviewSpellingGroup,
 } from '../hooks/useMusicReview'
 import { useStableCallback } from '../hooks/useStableCallback'
+import { PRIMARY_BUTTON } from '../lib/buttons'
 import { damageKey } from '../lib/damageReview'
 import { errorKeyOf } from '../lib/ipcError'
 import { ownsKeystroke } from '../lib/keymap'
 import { INVISIBLE } from '../lib/musicSpelling'
 import { LIBRARY_NAME, TAG_LIBRARIES } from '../lib/reviewLibraries'
 import { REVIEW_COPY } from '../lib/reviewSource'
-import { DIALOG_BUTTON, DIALOG_CANCEL, DIALOG_OK, DIALOG_PANEL } from './ConfirmDialog'
+import { DIALOG_CANCEL, DIALOG_DESTRUCTIVE, DIALOG_PANEL } from './ConfirmDialog'
 import {
   DamageCertainty,
   damageAfter,
@@ -42,6 +43,7 @@ import {
   damageNote,
   damageTitle,
 } from './DamageDetail'
+import { Fact, FactList } from './FactList'
 import { FilterBar, FilterOption } from './FilterBar'
 import {
   CoverPlaceholder,
@@ -60,8 +62,6 @@ import { Select } from './Select'
 import { PrimaryAction } from './Toolbar'
 import { Tooltip } from './Tooltip'
 import { TopProgressBar } from './TopProgressBar'
-
-const OK = `${DIALOG_BUTTON} ${DIALOG_OK}`
 
 export function fieldsLabel(t: TFunction, group: ReviewSpellingGroup): string {
   return group.fields.length > 1
@@ -147,33 +147,23 @@ function Confirm({
       <h3 id="music-review-confirm-title" className="text-base font-semibold">
         {t('musicReview.confirm.title', { count: tracks + duplicates + repairs })}
       </h3>
-      <dl className="grid gap-1 text-sm">
+      <FactList>
         {Object.entries(byField).map(([field, n]) => (
-          <div
-            key={field}
-            className="flex justify-between border-b border-[var(--color-line)] py-1"
-          >
-            <dt>{t(`musicReview.field.${field}`)}</dt>
-            <dd className="tabular-nums">{n}</dd>
-          </div>
+          <Fact key={field} label={t(`musicReview.field.${field}`)}>
+            {n}
+          </Fact>
         ))}
-        {duplicates > 0 && (
-          <div className="flex justify-between border-b border-[var(--color-line)] py-1">
-            <dt>{t(copy.confirmRemoved)}</dt>
-            <dd className="tabular-nums">{duplicates}</dd>
-          </div>
-        )}
+        {duplicates > 0 && <Fact label={t(copy.confirmRemoved)}>{duplicates}</Fact>}
         {Object.entries(damage).map(([label, n]) => (
-          <div
+          <Fact
             key={label}
-            data-testid={`music-review-confirm-damage-${label}`}
-            className="flex justify-between border-b border-[var(--color-line)] py-1"
+            testid={`music-review-confirm-damage-${label}`}
+            label={t(`damage.kind.${label}`)}
           >
-            <dt>{t(`damage.kind.${label}`)}</dt>
-            <dd className="tabular-nums">{n}</dd>
-          </div>
+            {n}
+          </Fact>
         ))}
-      </dl>
+      </FactList>
       <ul
         data-testid="music-review-confirm-changes"
         className="grid max-h-48 gap-1 overflow-y-auto text-xs text-fg-dim"
@@ -249,9 +239,7 @@ function Confirm({
           data-testid="music-review-confirm-apply"
           ref={applyRef}
           data-destructive={destructive ? 'true' : 'false'}
-          className={
-            destructive ? `${DIALOG_BUTTON} bg-[var(--color-danger)] hover:brightness-110` : OK
-          }
+          className={destructive ? DIALOG_DESTRUCTIVE : PRIMARY_BUTTON}
           disabled={busy}
           onClick={() => {
             onCancel()
@@ -761,7 +749,7 @@ function Done({
           type="button"
           data-testid="music-review-continue"
           ref={continueRef}
-          className={`ml-auto ${OK}`}
+          className={`ml-auto ${PRIMARY_BUTTON}`}
           onClick={onContinue}
         >
           {t('musicReview.done.continue')}

@@ -6,6 +6,7 @@ import { LIBRARY_PROGRAMS, type LibraryProgram, PROGRAM_CAN } from '../../../sha
 import type { Settings } from '../../../shared/types'
 import { useScrollAffordance } from '../hooks/useScrollAffordance'
 import { useStableCallback } from '../hooks/useStableCallback'
+import { PRIMARY_BUTTON } from '../lib/buttons'
 import { type DESTINATIONS, fromDestination, toDestination } from '../lib/destination'
 import { type DetectedDjLibrary, detectedDjLibraries } from '../lib/djLibraries'
 import { DJ_REACH_SETTINGS, toDjReach } from '../lib/djReach'
@@ -851,7 +852,7 @@ export function OnboardingWizard({
                   type="submit"
                   data-testid="onboarding-next"
                   disabled={STEPS[step] === 'mac' && otherMac && adoptedDir === null}
-                  className="press col-start-1 row-start-1 whitespace-nowrap rounded-lg bg-[var(--color-accent)] px-4 py-2 text-sm font-medium text-[var(--color-on-accent)] hover:bg-[var(--color-accent-hover)] disabled:opacity-40 disabled:hover:bg-[var(--color-accent)]"
+                  className={`col-start-1 row-start-1 whitespace-nowrap ${PRIMARY_BUTTON}`}
                 >
                   {isLast ? tr('onboarding.finish') : tr('onboarding.next')}
                 </button>

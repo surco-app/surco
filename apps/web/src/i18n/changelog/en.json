@@ -1,5 +1,56 @@
 [
   {
+    "version": "1.56",
+    "date": "December 25, 2026",
+    "title": "An editor that tells you what it found",
+    "items": [
+      {
+        "text": "The editor has a new design. Each section has a title strip that stays at the top while you scroll through it, so you always know where you are. And nothing moves when an analysis arrives.",
+        "in": "1.56.0"
+      },
+      {
+        "text": "“Loudness normalization” shows the wave at the top, always in the same place. You see at once what each option does. If the track has room, it tells you how far it can go up without the limiter, and one click raises it.",
+        "in": "1.56.0"
+      },
+      {
+        "text": "The metadata takes up less space. The title and artist sit large beside the cover, and each program's playlists have their own group.",
+        "in": "1.56.0"
+      },
+      {
+        "text": "“Audio quality” reads at a glance. The figures are in rows and only what needs a look is marked. Dynamics no longer warns about tracks that are fine.",
+        "in": "1.56.0"
+      },
+      {
+        "text": "“Silence trim” tells you how much silence there is at the start and at the end. “Trim both” removes it in one go.",
+        "in": "1.56.0"
+      },
+      {
+        "text": "“Vinyl repair” tells you where the clicks are. “Hear the clicks” lets you listen to them before you decide whether to repair them.",
+        "in": "1.56.0"
+      },
+      {
+        "text": "Sort a playlist by “Plays” and what you have played most comes first. It works with rekordbox, Traktor, Engine DJ, Serato, VirtualDJ and Apple Music.",
+        "in": "1.56.0"
+      },
+      {
+        "text": "In Settings you can write the “Genres you don't want”, such as Electronic. When you apply a result, Surco uses the style of the release instead.",
+        "in": "1.56.0"
+      },
+      {
+        "text": "A track you already trimmed, levelled or repaired is not processed again when you convert it once more, even if you close Surco and restore the session.",
+        "in": "1.56.0"
+      },
+      {
+        "text": "With a big library on a network drive, the track you select and the ones on screen are filled in first.",
+        "in": "1.56.0"
+      },
+      {
+        "text": "Smart lists keep their tracks even when the drive they are on is not connected.",
+        "in": "1.56.0"
+      }
+    ]
+  },
+  {
     "version": "1.55",
     "date": "December 23, 2026",
     "title": "Smart lists and a quick review",

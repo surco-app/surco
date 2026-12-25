@@ -2,6 +2,7 @@ import { Check } from 'lucide-react'
 import type React from 'react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { PRIMARY_BUTTON } from '../lib/buttons'
 import { ModalShell } from './ModalShell'
 
 export const FEEDBACK_EMAIL_KEY = 'surco.feedbackEmail'
@@ -12,8 +13,6 @@ const FIELD =
   'rounded-lg border border-[var(--color-input-border)] bg-[var(--color-field)] px-3 text-sm text-fg placeholder:text-fg-faint'
 const SECONDARY =
   'press rounded-lg border border-[var(--color-line-strong)] px-4 py-2 text-sm font-medium hover:bg-[var(--color-hover)]'
-const PRIMARY =
-  'press rounded-lg bg-[var(--color-accent)] px-4 py-2 text-sm font-medium text-[var(--color-on-accent)] hover:bg-[var(--color-accent-hover)] disabled:opacity-40 disabled:hover:bg-[var(--color-accent)]'
 
 interface Props {
   error?: string
@@ -145,7 +144,7 @@ export function FeedbackModal({ error, stack, onClose }: Props): React.JSX.Eleme
             type="button"
             data-testid="feedback-retry"
             onClick={() => void send()}
-            className={PRIMARY}
+            className={PRIMARY_BUTTON}
           >
             {tr('feedback.retry')}
           </button>
@@ -263,7 +262,12 @@ export function FeedbackModal({ error, stack, onClose }: Props): React.JSX.Eleme
           >
             {tr('common.cancel')}
           </button>
-          <button type="submit" data-testid="feedback-send" disabled={!canSend} className={PRIMARY}>
+          <button
+            type="submit"
+            data-testid="feedback-send"
+            disabled={!canSend}
+            className={PRIMARY_BUTTON}
+          >
             {tr(phase === 'sending' ? 'feedback.sending' : 'feedback.send')}
           </button>
         </div>

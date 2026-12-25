@@ -7,6 +7,7 @@ import { type GridCheck, needsGridFix } from '../../../shared/gridAudit'
 import { gridFingerprintOf, readGridsAgain } from '../hooks/useGridChecks'
 import { useGridReviews } from '../hooks/useGridReviews'
 import { trackCuesQuery } from '../hooks/useTrackCues'
+import { PRIMARY_BUTTON_SMALL } from '../lib/buttons'
 import type { AutoMarkTarget } from '../lib/cueAutoMark'
 import { savableOf, saveAdjustedGrids, undoAdjustedGrids } from '../lib/cueGridBatch'
 import { cueProgramOf } from '../lib/cuePrograms'
@@ -28,8 +29,6 @@ import { surcoLeavesAlone } from '../lib/saveCueDrafts'
 import { useAppSettings } from '../lib/settingsContext'
 import { Tooltip } from './Tooltip'
 
-const PRIMARY =
-  'press inline-flex items-center gap-2 rounded-lg bg-[var(--color-accent)] px-3 py-1.5 text-xs font-semibold text-[var(--color-on-accent)] hover:bg-[var(--color-accent-hover)] disabled:opacity-40'
 const ROW = 'flex h-8 items-center gap-2.5'
 const LINED = 'border-t border-[var(--color-line)] first:border-t-0'
 export const ACTION =
@@ -408,7 +407,7 @@ export function GridBatchBlock({
             data-testid="grid-batch-adjust"
             disabled={measuring || busy || checked !== null}
             onClick={adjust}
-            className={PRIMARY}
+            className={PRIMARY_BUTTON_SMALL}
           >
             <Grid2x2Check className="h-3.5 w-3.5" aria-hidden="true" />
             {tr('editor.cues.gridBatch.adjust', { count })}

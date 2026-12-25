@@ -1,7 +1,7 @@
-import { X } from 'lucide-react'
 import type React from 'react'
 import { useTranslation } from 'react-i18next'
 import { GRADE_MARK, GRADE_NAME } from './LoudnessReadout'
+import { ModalCloseButton, ModalHeader } from './ModalHeader'
 import { ModalShell } from './ModalShell'
 
 interface Props {
@@ -25,20 +25,9 @@ export function LoudnessHelpModal({ onClose }: Props): React.JSX.Element {
       cap="80vh"
       className="flex w-[520px] flex-col rounded-2xl border border-[var(--color-line-strong)] bg-[var(--color-panel)] p-6"
     >
-      <div className="-mx-6 -mt-6 mb-4 flex items-center justify-between border-b border-[var(--color-line)] px-6 pt-5 pb-3">
-        <h2 id="loudness-help-title" className="text-base font-semibold">
-          {tr('editor.loudnessHelpTitle')}
-        </h2>
-        <button
-          type="button"
-          data-testid="loudness-help-close"
-          onClick={onClose}
-          aria-label={tr('common.close')}
-          className="press flex h-7 w-7 items-center justify-center rounded-lg text-fg-muted hover:bg-[var(--color-hover)] hover:text-fg"
-        >
-          <X className="h-4 w-4" aria-hidden="true" />
-        </button>
-      </div>
+      <ModalHeader id="loudness-help-title" title={tr('editor.loudnessHelpTitle')}>
+        <ModalCloseButton testid="loudness-help-close" onClose={onClose} />
+      </ModalHeader>
 
       <div className="-mx-2 space-y-3 overflow-y-auto px-2 text-sm leading-relaxed text-fg-dim">
         {/* Each metric now carries the band the app itself grades as good, and whether

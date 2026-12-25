@@ -2,6 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
+import { PRIMARY_BUTTON_SMALL } from './lib/buttons'
 
 const root = fileURLToPath(new URL('.', import.meta.url))
 const sources = (readdirSync(root, { recursive: true }) as string[])
@@ -465,5 +466,46 @@ describe('every menu and popover floats on one surface, so they all read as the 
       .filter(({ key, classes }) => OPENS_AT_ONCE.has(key) && /\banimate-/.test(classes))
       .map(({ key }) => key)
     expect([...still, ...popping]).toEqual([])
+  })
+})
+
+// Some twenty files wrote the filled button by hand, each with its own height, corners and
+// weight, so the main action looked different in every window.
+describe('the main action of a view is one button, drawn from lib/buttons', () => {
+  // Pieces that are not that button: the two halves of a split one, the pills and the key of a
+  // review that keep the size of the row they sit in.
+  const NOT_THE_MAIN_ACTION = new Set([
+    'components/CuesBatchSection.tsx',
+    'components/CuesSection.tsx',
+    'components/GridFitControl.tsx',
+    'components/RekordboxAwaitingPill.tsx',
+    'components/ReviewRun.tsx',
+  ])
+
+  it('fills no other button with the accent by hand', () => {
+    expect(
+      offenders(
+        /['"`][^'"`\n]*\bpress\b[^'"`\n]*(?<![\w-:])bg-\[var\(--color-accent\)\](?!\/)[^'"`\n]*\bp[xy]-[^'"`\n]*['"`]/g,
+        () => false,
+      ).filter((o) => !NOT_THE_MAIN_ACTION.has(o.split(': ')[0])),
+    ).toEqual([])
+  })
+})
+
+describe('a window opens with one title bar', () => {
+  it('draws the line under the title only in ModalHeader', () => {
+    expect(
+      offenders(/-mx-6 -mt-6 [^'"`\n]*border-b/g, () => false).filter(
+        (o) => !o.startsWith('components/ModalHeader.tsx'),
+      ),
+    ).toEqual([])
+  })
+})
+
+// «Guardar 12 pistas en sus bibliotecas» is wider than the narrowest editor: a button of a
+// panel takes two lines there instead of running past the edge.
+describe('the main action of a panel fits the narrowest editor', () => {
+  it('lets the words of a small main button wrap', () => {
+    expect(PRIMARY_BUTTON_SMALL).not.toMatch(/whitespace-nowrap|truncate/)
   })
 })

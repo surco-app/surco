@@ -1,5 +1,56 @@
 [
   {
+    "version": "1.56",
+    "date": "December 25, 2026",
+    "title": "Ein Editor, der dir sagt, was er gefunden hat",
+    "items": [
+      {
+        "text": "Der Editor ist neu gestaltet. Jeder Bereich hat eine Titelleiste, die oben bleibt, während du ihn durchscrollst. So weißt du immer, wo du bist. Und nichts verschiebt sich, wenn eine Analyse eintrifft.",
+        "in": "1.56.0"
+      },
+      {
+        "text": "„Lautheitsnormalisierung“ zeigt die Wellenform oben und immer an derselben Stelle. Du siehst sofort, was jede Option bewirkt. Hat der Track Luft nach oben, erfährst du, wie weit er ohne Limiter steigen kann, und hebst ihn mit einem Klick an.",
+        "in": "1.56.0"
+      },
+      {
+        "text": "Die Metadaten brauchen weniger Platz. Titel und Artist stehen groß neben dem Cover, und die Playlists jedes Programms haben ihre eigene Gruppe.",
+        "in": "1.56.0"
+      },
+      {
+        "text": "„Audioqualität“ erfasst du auf einen Blick. Die Werte stehen in Zeilen, und markiert ist nur, was du dir ansehen solltest. Die Dynamik warnt nicht mehr bei Tracks, die in Ordnung sind.",
+        "in": "1.56.0"
+      },
+      {
+        "text": "„Stille kürzen“ sagt dir, wie viel Stille am Anfang und am Ende ist. Mit „Beides abschneiden“ entfernst du sie auf einmal.",
+        "in": "1.56.0"
+      },
+      {
+        "text": "„Vinyl-Reparatur“ sagt dir, wo die Knackser sind. Mit „Knackser anhören“ hörst du sie dir an, bevor du entscheidest, ob du sie reparierst.",
+        "in": "1.56.0"
+      },
+      {
+        "text": "Sortiere eine Playlist nach „Wiedergaben“, und oben steht, was du am meisten gespielt hast. Das geht mit rekordbox, Traktor, Engine DJ, Serato, VirtualDJ und Apple Music.",
+        "in": "1.56.0"
+      },
+      {
+        "text": "In den Einstellungen kannst du „Genres, die du nicht willst“ eintragen, zum Beispiel Electronic. Übernimmst du ein Ergebnis, setzt Surco stattdessen den Stil der Platte ein.",
+        "in": "1.56.0"
+      },
+      {
+        "text": "Ein Track, den du schon gekürzt, angeglichen oder repariert hast, wird beim nächsten Konvertieren nicht noch einmal bearbeitet. Das gilt auch, wenn du Surco schließt und die Sitzung wiederherstellst.",
+        "in": "1.56.0"
+      },
+      {
+        "text": "Bei einer großen Bibliothek auf einem Netzlaufwerk werden der ausgewählte Track und die sichtbaren zuerst ausgefüllt.",
+        "in": "1.56.0"
+      },
+      {
+        "text": "Intelligente Listen behalten ihre Tracks, auch wenn das Laufwerk, auf dem sie liegen, nicht verbunden ist.",
+        "in": "1.56.0"
+      }
+    ]
+  },
+  {
     "version": "1.55",
     "date": "December 23, 2026",
     "title": "Intelligente Listen und schnelles Prüfen",

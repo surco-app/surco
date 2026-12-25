@@ -19,6 +19,7 @@ import {
   suggestCustomKey,
 } from '../../../shared/customFields'
 import type { CustomField, MetaTextKey, PlaylistLibrary } from '../../../shared/types'
+import { PRIMARY_BUTTON_SMALL } from '../lib/buttons'
 import {
   AUTO_FIELDS,
   filledBySurco,
@@ -579,7 +580,7 @@ function AddCustomField({
           data-testid="custom-field-add"
           onClick={add}
           disabled={blocked}
-          className="press h-8 rounded-lg bg-[var(--color-accent)] px-3 text-sm text-[var(--color-on-accent)] disabled:cursor-not-allowed disabled:bg-[var(--color-panel-2)] disabled:text-fg-faint"
+          className={`h-8 ${PRIMARY_BUTTON_SMALL}`}
         >
           {tr('settings.customFieldAdd')}
         </button>

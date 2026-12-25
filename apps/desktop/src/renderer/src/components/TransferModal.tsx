@@ -20,6 +20,7 @@ import type { DjProgram } from '../../../shared/djProgram'
 import type { AddRefusal, TransferPlan, TransferRequest } from '../../../shared/transferPlan'
 import type { SourceNode } from '../../../shared/types'
 import { baseName } from '../lib/baseName'
+import { PRIMARY_BUTTON } from '../lib/buttons'
 import { LIBRARY_NAME } from '../lib/reviewLibraries'
 import {
   closeTransfer,
@@ -281,9 +282,8 @@ function Summary({
   )
 }
 
-const BUTTON = 'press rounded-md px-3 py-1.5 text-section disabled:opacity-40'
+const BUTTON = 'press rounded-lg px-3 py-2 text-sm font-medium disabled:opacity-40'
 const PLAIN = `${BUTTON} hover:bg-[var(--color-hover)]`
-const PRIMARY = `${BUTTON} bg-[var(--color-accent)] px-4 text-[var(--color-on-accent)]`
 // The bottom-right button of every view, in the one place they take turns.
 const RIGHT_LABELS = ['transfer.start', 'transfer.background', 'transfer.close'] as const
 
@@ -615,7 +615,7 @@ export function TransferModal({
           data-testid="transfer-close"
           disabled={undoing}
           onClick={close}
-          className={PRIMARY}
+          className={PRIMARY_BUTTON}
         >
           {rightLabel('transfer.close')}
         </button>
@@ -653,7 +653,7 @@ export function TransferModal({
           data-testid="transfer-close"
           disabled={undoing}
           onClick={close}
-          className={PRIMARY}
+          className={PRIMARY_BUTTON}
         >
           {rightLabel('transfer.close')}
         </button>
@@ -688,7 +688,7 @@ export function TransferModal({
           data-testid="transfer-start"
           disabled={!plan || loading || (plan.counts.tracks === 0 && plan.counts.playlists === 0)}
           onClick={start}
-          className={PRIMARY}
+          className={PRIMARY_BUTTON}
         >
           {rightLabel('transfer.start')}
         </button>
