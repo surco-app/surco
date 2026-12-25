@@ -14,13 +14,6 @@ import { sameNormalize, signatureTrim, trackSignature, withoutSignatureTrim } fr
 import { parseFileName } from './filename'
 import { declickForJob, normalizeForJob } from './reapply'
 
-// The stars just written are the file's now, and the ones Engine DJ's row was handed if it
-// had changed: a later save of something else finds nothing to hand Engine again.
-function savedStars(track: TrackItem): Pick<TrackItem, 'fileStars' | 'engineStars'> {
-  const stars = track.meta.rating ?? ''
-  return { fileStars: stars, ...(track.engineStars !== undefined && { engineStars: stars }) }
-}
-
 function bake<T>(
   had: BakedDial<T> | undefined,
   lastCopy: BakedDial<T> | undefined,
@@ -136,7 +129,6 @@ export function exportedPatch(
       // nothing is at risk anymore: the session store stops persisting this track
       // and the reopen offer may expire freely again.
       diskSignature: trackSignature(settledTrack),
-      ...savedStars(track),
       fileDate: fullDateOf(track.meta.year) || undefined,
       cleaned: undefined,
     }
@@ -187,7 +179,6 @@ export function exportedPatch(
     // anymore: the session store stops persisting this track and the reopen offer
     // may expire freely again.
     diskSignature: trackSignature(settledTrack),
-    ...savedStars(track),
     fileDate: fullDateOf(track.meta.year) || undefined,
     cleaned: undefined,
   }

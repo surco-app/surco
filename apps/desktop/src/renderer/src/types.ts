@@ -217,13 +217,6 @@ export interface TrackItem extends TrackOrigin {
   outputBaked?: BakedDials
   // The loudness asked of this file that could not be measured, so no batch tries it again.
   normalizeUnmeasured?: NormalizeConfig
-  // The stars the file itself carries, "" for none, as last read or saved: what the row shows
-  // may be Music's or a DJ program's, filled in where the file has none.
-  fileStars?: string
-  // The stars Engine DJ's own row gave for the track the last time Surco read it, "" for
-  // none, and the ones saved since. Engine keeps them only there, so a save tells whether
-  // the DJ changed them against these, or against the file's while that row was never read.
-  engineStars?: string
   // Snapshot (via trackSignature) of the state some file already carries: stamped
   // from the pure file read when the import lands and re-stamped when a conversion
   // writes the tags out. The live state diverging from it means the user has staged

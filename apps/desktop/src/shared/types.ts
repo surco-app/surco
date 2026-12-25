@@ -932,10 +932,9 @@ export interface ProcessJob extends TrackOrigin {
   // the cover. Only meaningful when no coverUrl/coverPath is supplied — a cover
   // source always wins over removal.
   removeCover?: boolean
-  // The stars Engine DJ's row gave Surco for the track, or the file's own while Surco never
-  // read that row. Against meta.rating it says whether the DJ changed them for Engine, which
-  // keeps them only in its row (see EngineRepoint). Never the stars the row shows as read:
-  // those may be Music's or rekordbox's, filled in where the file has none.
+  // The stars the editor loaded for the track: the file's, or where it carries none the ones
+  // its DJ program holds. Against meta.rating it says whether the DJ changed them, which the
+  // file's tag alone cannot for stars only Engine DJ keeps (see EngineRepoint).
   ratingLoaded?: string
   // The "clear metadata" action wiped every field, so the rating (which a normal
   // convert preserves-on-empty) must go too. Set alongside removeCover so a cleared

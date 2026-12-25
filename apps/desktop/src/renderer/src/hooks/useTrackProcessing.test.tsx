@@ -193,33 +193,23 @@ describe('useTrackProcessing', () => {
   })
 
   // Engine DJ keeps the stars only in its row: main tells which stars the DJ changed from
-  // the ones Engine's row gave Surco, or from the file's own while Surco never read that row.
-  // Never from the stars the row shows as read: Music or rekordbox may have filled those, and
-  // then a save that writes Music's four over Engine's two would pass for no change.
-  it('sends with the job the stars Engine’s row gave, or the file’s own while that row was never read', async () => {
+  // the ones the editor loaded, which for a file with none came from Engine itself.
+  it('sends the stars the editor loaded with the job, so main can tell the DJ changed them', async () => {
     const processTrack = vi
       .fn<Api['processTrack']>()
       .mockResolvedValue({ outputPath: '/out/a.aiff', inPlace: false })
     setApi({ processTrack })
-    const filled = { ...meta(), rating: '4' }
+    const loaded = { ...meta(), rating: '4' }
     const { result } = renderHook(
       () =>
         useTrackProcessing({
           tracks: [
             track({
               id: 'a',
-              meta: filled,
-              diskSignature: trackSignature({ meta: filled }),
-              fileStars: '',
-              engineStars: '2',
+              meta: { ...loaded, rating: '' },
+              diskSignature: trackSignature({ meta: loaded }),
             }),
-            track({
-              id: 'b',
-              meta: filled,
-              diskSignature: trackSignature({ meta: filled }),
-              fileStars: '',
-            }),
-            track({ id: 'c', meta: filled, diskSignature: trackSignature({ meta: filled }) }),
+            track({ id: 'b' }),
           ],
           settings: null,
           updateTrack: vi.fn(),
@@ -229,11 +219,10 @@ describe('useTrackProcessing', () => {
     await act(async () => {
       await result.current.processOne('a')
       await result.current.processOne('b')
-      await result.current.processOne('c')
     })
-    expect(processTrack.mock.calls[0][0].ratingLoaded).toBe('2')
-    expect(processTrack.mock.calls[1][0].ratingLoaded).toBe('')
-    expect(processTrack.mock.calls[2][0]).not.toHaveProperty('ratingLoaded')
+    expect(processTrack.mock.calls[0][0].ratingLoaded).toBe('4')
+    expect(processTrack.mock.calls[0][0].meta.rating).toBe('')
+    expect(processTrack.mock.calls[1][0]).not.toHaveProperty('ratingLoaded')
   })
 
   // Engine DJ is the last step, after the file was rewritten in place. Its failure has to

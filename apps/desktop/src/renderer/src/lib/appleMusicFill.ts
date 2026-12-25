@@ -15,7 +15,7 @@ const FILLABLE = [
 ] as const satisfies readonly (MetaTextKey & keyof AppleMusicTrackMeta)[]
 
 // Music's 0-100 scale is Engine DJ's (see starsTagToEngineRating), 20 points per star.
-export function ratingToStarsTag(rating: number): string {
+function ratingToStarsTag(rating: number): string {
   return String(Math.max(1, Math.min(5, Math.round(rating / 20))))
 }
 
