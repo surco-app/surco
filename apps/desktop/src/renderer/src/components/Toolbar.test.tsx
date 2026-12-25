@@ -259,6 +259,22 @@ describe('Toolbar', () => {
     expect(screen.getByTestId('analyze-quality')).not.toHaveTextContent(/\d/)
   })
 
+  // The right group is set against the window's edge, so whatever appears inside it pushes
+  // everything to its left. The sweeps pill comes and goes most often, with every import,
+  // analysis or match, so it leads the group and pushes nothing when it appears.
+  it('leads the right group with the sweeps pill so it moves nothing when a sweep starts', () => {
+    renderBar({
+      batchSummary: { converted: 3, skipped: 0, failed: 0 },
+      matching: { done: 1, total: 10 },
+    })
+    expect(
+      screen
+        .getByTestId('sweeps-pill')
+        .compareDocumentPosition(screen.getByTestId('batch-summary')) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+  })
+
   it('gathers every running sweep in one pill that shows how far the leading one is', () => {
     renderBar()
     expect(screen.queryByTestId('sweeps-pill')).toBeNull()

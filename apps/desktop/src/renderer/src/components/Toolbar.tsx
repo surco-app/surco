@@ -271,6 +271,18 @@ export const Toolbar = memo(function Toolbar({
         className="flex items-center gap-2"
         style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
       >
+        {/* First in a group set against the window's edge: what appears here pushes nothing,
+            and the sweeps pill comes and goes with every import, analysis or match. */}
+        <SweepsPill
+          tasks={tasks}
+          slowed={analysisSlowed}
+          onStop={{
+            import: onCancelImport,
+            analyze: onCancelAnalyze,
+            match: onCancelAutoMatch,
+            similar: onCancelSimilar,
+          }}
+        />
         {batchSummary && !batching && (
           <span data-testid="batch-summary" role="status" className="text-sm text-fg-muted">
             {[
@@ -317,16 +329,6 @@ export const Toolbar = memo(function Toolbar({
         {usbPill}
         {awaitingPill}
         {queuePill}
-        <SweepsPill
-          tasks={tasks}
-          slowed={analysisSlowed}
-          onStop={{
-            import: onCancelImport,
-            analyze: onCancelAnalyze,
-            match: onCancelAutoMatch,
-            similar: onCancelSimilar,
-          }}
-        />
         <div aria-hidden="true" className="w-2" />
         <button
           type="button"
