@@ -482,7 +482,7 @@ import { waitingCueQueueSection } from './waitingCueQueueIpc'
 import { onWatchedFilesChanged } from './watchedFiles'
 import { dirRoots, FolderWatcher } from './watcher'
 import { createWindowConfirm } from './windowConfirm'
-import { loadWindowState, resolveWindowBounds, saveWindowState } from './windowState'
+import { loadWindowState, resolveWindowBounds, saveWindowState, showWhenReady } from './windowState'
 import {
   analysisWavesInThread,
   ownAnalysisInThread,
@@ -1746,18 +1746,21 @@ function createWindow(): BrowserWindow {
     },
   })
 
-  if (savedState?.maximized) win.maximize()
-  win.on('close', () => {
-    try {
-      saveWindowState(windowStatePath(), {
-        bounds: win.getNormalBounds(),
-        maximized: win.isMaximized(),
-      })
-    } catch (err) {
-      log.warn('window state save failed', String(err))
-    }
-  })
-  win.on('ready-to-show', () => win.show())
+  showWhenReady(win, savedState?.maximized ?? false)
+  // Closed before it was ever shown, the window has nothing new to save, and it would be saved
+  // as not maximized.
+  win.once('ready-to-show', () =>
+    win.on('close', () => {
+      try {
+        saveWindowState(windowStatePath(), {
+          bounds: win.getNormalBounds(),
+          maximized: win.isMaximized(),
+        })
+      } catch (err) {
+        log.warn('window state save failed', String(err))
+      }
+    }),
+  )
   wireRendererRecovery(win.webContents, log, (crash) => {
     crashState.record(crash)
     crashState.watch.dump('render process gone')

@@ -69,3 +69,17 @@ export function saveWindowState(path: string, state: WindowState): void {
   writeFileSync(tmp, JSON.stringify(state), 'utf-8')
   renameSync(tmp, path)
 }
+
+interface ShownWindow {
+  on(event: 'ready-to-show', cb: () => void): unknown
+  once(event: 'ready-to-show', cb: () => void): unknown
+  maximize(): void
+  show(): void
+}
+
+// Maximizing a hidden window shows it, so it waits for the first frame like the show does. Only
+// the first time: a page loaded again must not undo the size the user has given the window.
+export function showWhenReady(win: ShownWindow, maximized: boolean): void {
+  if (maximized) win.once('ready-to-show', () => win.maximize())
+  win.on('ready-to-show', () => win.show())
+}
