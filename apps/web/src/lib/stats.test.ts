@@ -3,14 +3,11 @@ import {
   corrected,
   type Day,
   installsInLast,
+  mostUpdated,
   recordSnapshot,
   releaseTotals,
   type StatsRelease,
-  usage,
-  versions,
-  type Week,
   weeklyInstalls,
-  weeklyTrend,
 } from './stats'
 
 const asset = (name: string, download_count: number) => ({ name, download_count })
@@ -100,55 +97,28 @@ describe('releaseTotals', () => {
   })
 })
 
-describe('versions', () => {
-  const releases = [
-    release('v1.1.0', '2026-10-02T00:00:00Z', [
-      asset('Surco-1.1.0-arm64.zip', 9),
-      asset('Surco-1.1.0-x64.zip', 3),
-      asset('Surco-1.1.0-arm64.dmg', 5),
-      asset('Surco-1.1.0-arm64.dmg.blockmap', 1),
-      asset('Surco-1.1.0-Setup.exe', 8),
-      asset('Surco-1.1.0-Setup.exe.blockmap', 6),
-    ]),
-    release('v1.2.0-beta.0', '2026-10-03T00:00:00Z', [asset('Surco-arm64.zip', 2)], true),
-    release('v1.0.0', '2026-10-01T00:00:00Z', [asset('Surco-1.0.0-arm64.zip', 5)]),
-  ]
+describe('mostUpdated', () => {
+  const now = '2026-11-01T00:00:00Z'
 
-  it('counts the Macs and PCs the updater moved to each stable version, newest first, without bots or betas', () => {
-    expect(versions(releases, 8)).toMatchObject([
-      { version: 'v1.1.0', mac: 10, windows: 5 },
-      { version: 'v1.0.0', mac: 5, windows: 0 },
-    ])
-  })
-
-  it('carries no time-as-newest figure, which the page no longer shows', () => {
-    expect(versions(releases, 8)[0]).not.toHaveProperty('hours')
-  })
-
-  it('adds the new installs each version brought on Mac and Windows', () => {
-    expect(versions(releases, 8)[0].installs).toBe(6)
-  })
-
-  it('keeps only as many versions as asked for', () => {
-    const three = ['1', '2', '3'].map((n) =>
-      release(`v1.${n}.0`, `2026-10-0${n}T00:00:00Z`, [asset('a.zip', 1)]),
-    )
-    expect(versions(three, 2).map((v) => v.version)).toEqual(['v1.3.0', 'v1.2.0'])
-  })
-})
-
-describe('usage', () => {
-  it('takes the most updated version of each week as the least number of computers running Surco', () => {
+  // A computer that skips a version still runs Surco, so the version most of them moved to is
+  // the closest there is to how many use it, and it can only fall short.
+  it('takes the version of the last month that most Macs and PCs updated to, without bots or betas', () => {
     const releases = [
-      release('v1.0.0', '2026-10-05T00:00:00Z', [asset('a.zip', 4), asset('a.exe.blockmap', 7)]),
-      release('v1.1.0', '2026-10-07T00:00:00Z', [asset('a.zip', 9), asset('a.exe.blockmap', 2)]),
-      release('v1.2.0', '2026-10-12T00:00:00Z', [asset('a.zip', 3)]),
-      release('v1.3.0-beta.0', '2026-10-13T00:00:00Z', [asset('a.zip', 50)], true),
+      release('v0.9.0', '2026-09-01T00:00:00Z', [asset('a.zip', 900)]),
+      release('v1.0.0', '2026-10-05T00:00:00Z', [
+        asset('a-arm64.zip', 9),
+        asset('a-x64.zip', 3),
+        asset('a.dmg.blockmap', 1),
+        asset('a.exe.blockmap', 6),
+      ]),
+      release('v1.1.0', '2026-10-07T00:00:00Z', [asset('a.zip', 4), asset('a.exe.blockmap', 7)]),
+      release('v1.2.0-beta.0', '2026-10-13T00:00:00Z', [asset('a.zip', 50)], true),
     ]
-    expect(usage(releases)).toEqual([
-      { week: '2026-10-05', mac: 9, windows: 7 },
-      { week: '2026-10-12', mac: 3, windows: 0 },
-    ])
+    expect(mostUpdated(releases, now)).toBe(15)
+  })
+
+  it('is zero when nothing was released in the last month', () => {
+    expect(mostUpdated([release('v0.9.0', '2026-09-01T00:00:00Z', [])], now)).toBe(0)
   })
 })
 
@@ -185,8 +155,6 @@ describe('recordSnapshot', () => {
     const previous = {
       days: [{ date: '2026-10-03', mac: 9, windows: 1 }],
       seen: { 'v1.0.0': { mac: 4, windows: 0 }, 'v1.1.0': { mac: 5, windows: 1 } },
-      versions: [],
-      usage: [],
     }
     expect(recordSnapshot(previous, releases, '2026-10-04').days).toEqual([
       { date: '2026-10-03', mac: 9, windows: 1 },
@@ -201,8 +169,6 @@ describe('recordSnapshot', () => {
         { date: '2026-10-04', mac: 9, windows: 1 },
       ],
       seen: { 'v1.0.0': { mac: 4, windows: 0 }, 'v1.1.0': { mac: 5, windows: 1 } },
-      versions: [],
-      usage: [],
     }
     expect(recordSnapshot(previous, releases, '2026-10-04').days).toHaveLength(2)
     expect(recordSnapshot(previous, releases, '2026-10-04').days.at(-1)?.mac).toBe(10)
@@ -243,8 +209,6 @@ describe('recordSnapshot', () => {
   it('starts from the stored total when the history has no counters to compare with', () => {
     const previous = {
       days: [{ date: '2026-10-03', mac: 9, windows: 1 }],
-      versions: [],
-      usage: [],
     }
     const { days, seen } = recordSnapshot(previous, releases, '2026-10-04')
     expect(days.at(-1)).toEqual({ date: '2026-10-04', mac: 9, windows: 1 })
@@ -271,8 +235,6 @@ describe('corrected', () => {
       { date: '2026-12-21', mac: 644, windows: 797 },
       { date: '2026-12-22', mac: 758, windows: 1011 },
     ],
-    versions: [],
-    usage: [],
   }
 
   it('takes both crawls off and holds Windows where winget began', () => {
@@ -340,41 +302,5 @@ describe('weeklyInstalls', () => {
   it('leaves whole weeks unmarked when the data runs Monday to Sunday', () => {
     const weeks = weeklyInstalls([day('2026-10-05', 10), day('2026-10-18', 20)])
     expect(weeks.some((w) => w.partial)).toBe(false)
-  })
-})
-
-const week = (n: number, total: number, partial?: true): Week => ({
-  week: `2026-10-${String(5 + n * 7).padStart(2, '0')}`,
-  mac: total,
-  windows: 0,
-  ...(partial ? { partial } : {}),
-})
-
-// Installs grow by a share of what came before, not by a fixed number, so the trend is fitted
-// on a log scale. A straight line through the counts started below zero in June and was
-// dragged up by two one-off spikes above almost every week of November.
-describe('weeklyTrend', () => {
-  it('follows growth that doubles each week exactly, since that is the shape it models', () => {
-    const trend = weeklyTrend([week(0, 10), week(1, 20), week(2, 40)])
-    expect(trend.map((v) => Math.round(v))).toEqual([10, 20, 40])
-  })
-
-  it('leaves partial weeks out of the fit, since a short week reads as a drop, yet still covers them', () => {
-    const trend = weeklyTrend([week(0, 1, true), week(1, 20), week(2, 40), week(3, 2, true)])
-    expect(trend.map((v) => Math.round(v))).toEqual([10, 20, 40, 80])
-  })
-
-  it('lifts a flat run by under a half for one tenfold spike, where the average of the counts more than doubles', () => {
-    const weeks = Array.from({ length: 8 }, (_, n) => week(n, n === 4 ? 200 : 20))
-    expect(weeklyTrend(weeks).every((v) => v < 30)).toBe(true)
-  })
-
-  it('never drops below zero, even after weeks with no installs', () => {
-    const trend = weeklyTrend([week(0, 0), week(1, 0), week(2, 5), week(3, 30)])
-    expect(trend.every((v) => v > 0)).toBe(true)
-  })
-
-  it('draws nothing with fewer than two whole weeks, since one point has no direction', () => {
-    expect(weeklyTrend([week(0, 5, true), week(1, 10), week(2, 3, true)])).toEqual([])
   })
 })

@@ -8,8 +8,6 @@ const stored: Stats = {
     { date: '2026-11-23', mac: 454, windows: 239 },
   ],
   seen: { 'v1.43.0': { mac: 454, windows: 239 } },
-  versions: [{ version: 'v1.43.0', mac: 0, windows: 0, installs: 0 }],
-  usage: [{ week: '2026-11-23', mac: 0, windows: 0 }],
 }
 
 const release: StatsRelease = {

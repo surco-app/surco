@@ -13,8 +13,6 @@ const stats: Stats = {
     { date: '2026-11-04', mac: 335, windows: 845 },
     { date: '2026-11-11', mac: 371, windows: 928 },
   ],
-  versions: [],
-  usage: [],
 }
 
 const es = await loadI18n('es')

@@ -51,8 +51,6 @@ describe('hero type and small print', () => {
       { date: '2026-11-01', mac: 300, windows: 400 },
       { date: '2026-11-11', mac: 330, windows: 430 },
     ],
-    versions: [],
-    usage: [],
   }
   const pill = new DOMParser().parseFromString(
     renderToStaticMarkup(

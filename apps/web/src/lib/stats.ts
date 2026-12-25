@@ -31,11 +31,6 @@ export interface Day extends Totals {
   estimated?: true
 }
 
-export interface Version extends Totals {
-  version: string
-  installs: number
-}
-
 export interface Week extends Totals {
   week: string
   partial?: true
@@ -45,8 +40,9 @@ export interface Stats {
   days: Day[]
   // Each current release's totals at the last snapshot, which the next one counts from.
   seen?: Record<string, Totals>
-  versions: Version[]
-  usage: Week[]
+  // Computers that moved to the most updated version of the last month. A figure stored
+  // before the page showed it is absent.
+  updated?: number
 }
 
 const DAY_MS = 86_400_000
@@ -106,32 +102,13 @@ function updatesOf(release: StatsRelease): Totals {
 
 const stable = (releases: StatsRelease[]) => published(releases).filter((r) => !r.prerelease)
 
-export function versions(releases: StatsRelease[], limit: number): Version[] {
-  return stable(releases)
-    .map((r) => {
-      const totals = releaseTotals(r)
-      return {
-        version: r.tag_name,
-        ...updatesOf(r),
-        installs: Math.round(totals.mac + totals.windows),
-      }
-    })
-    .reverse()
-    .slice(0, limit)
-}
+const MONTH_MS = 30 * DAY_MS
 
-export function usage(releases: StatsRelease[]): Week[] {
-  const weeks = new Map<string, Totals>()
-  for (const r of stable(releases)) {
-    const week = mondayOf(r.published_at.slice(0, 10))
-    const best = weeks.get(week) ?? { mac: 0, windows: 0 }
-    const updates = updatesOf(r)
-    weeks.set(week, {
-      mac: Math.max(best.mac, updates.mac),
-      windows: Math.max(best.windows, updates.windows),
-    })
-  }
-  return [...weeks.entries()].map(([week, totals]) => ({ week, ...totals }))
+export function mostUpdated(releases: StatsRelease[], now: string): number {
+  return stable(releases)
+    .filter((r) => Date.parse(now) - Date.parse(r.published_at) < MONTH_MS)
+    .map(updatesOf)
+    .reduce((most, t) => Math.max(most, t.mac + t.windows), 0)
 }
 
 const dateOf = (ms: number) => new Date(ms).toISOString().slice(0, 10)
@@ -255,7 +232,7 @@ export function recordSnapshot(
       })
     days = [...rebuild(releases, today), rounded(today, total)]
   }
-  return { days, seen, versions: versions(releases, 8), usage: usage(releases) }
+  return { days, seen, updated: mostUpdated(releases, now) }
 }
 
 export function installsInLast(days: Day[], count: number): number {
@@ -284,21 +261,4 @@ export function weeklyInstalls(days: Day[]): Week[] {
   if (firstDay !== weeks[0].week) weeks[0].partial = true
   if (lastDay !== dateOf(last + 6 * DAY_MS)) weeks[weeks.length - 1].partial = true
   return weeks
-}
-
-// Installs grow by a share of what came before, not by a fixed number, so the trend is a
-// straight line through the logarithms. That keeps it above zero, and a one-off spike such
-// as a mention on a forum moves it far less than a straight line through the counts. A
-// partial week would read as a drop, so the fit leaves it out but the line still spans it.
-export function weeklyTrend(weeks: Week[]): number[] {
-  const points = weeks.flatMap((w, x) =>
-    w.partial ? [] : [{ x, y: Math.log(Math.max(w.mac + w.windows, 1)) }],
-  )
-  if (points.length < 2) return []
-  const meanX = points.reduce((sum, p) => sum + p.x, 0) / points.length
-  const meanY = points.reduce((sum, p) => sum + p.y, 0) / points.length
-  const slope =
-    points.reduce((sum, p) => sum + (p.x - meanX) * (p.y - meanY), 0) /
-    points.reduce((sum, p) => sum + (p.x - meanX) ** 2, 0)
-  return weeks.map((_, x) => Math.exp(meanY + slope * (x - meanX)))
 }
