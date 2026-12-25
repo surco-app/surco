@@ -3,6 +3,9 @@ import { diskOfPath } from './macDrive'
 
 export type FileAnswer = 'there' | 'missing' | 'unsure'
 
+// macOS takes a disk's name in any case and Unicode form.
+const nameKey = (disk: string): string => disk.normalize('NFC').toLowerCase()
+
 // The files a disk was found not to have, remembered while the same disks stay mounted: a write
 // looks for a library on every disk, and asking a sleeping one that has none froze the window.
 // Only what is missing is remembered. disks tells one set of mounted disks from another, and
@@ -10,6 +13,7 @@ export type FileAnswer = 'there' | 'missing' | 'unsure'
 export function createMissingFiles(disks: () => string | undefined) {
   const missing = new Set<string>()
   let of: string | undefined
+  let forgotten = 0
   const current = (): string | undefined => {
     const now = disks()
     if (now === undefined || now !== of) missing.clear()
@@ -19,15 +23,19 @@ export function createMissingFiles(disks: () => string | undefined) {
   return {
     // What was found missing on these disks, or on all of them.
     forget: (on?: readonly string[]): void => {
-      for (const file of missing) if (!on || on.includes(diskOfPath(file))) missing.delete(file)
+      forgotten++
+      const disks = on && new Set(on.map(nameKey))
+      for (const file of missing)
+        if (!disks || disks.has(nameKey(diskOfPath(file)))) missing.delete(file)
     },
     // Taken before asking, since a disk mounted meanwhile may bear the name of the one asked.
     noting: () => {
       const asked = current()
+      const before = forgotten
       return (file: string, answer: FileAnswer): void => {
         if (asked === undefined || current() !== asked) return
-        if (answer === 'missing') missing.add(file)
-        else missing.delete(file)
+        if (answer !== 'missing') missing.delete(file)
+        else if (before === forgotten) missing.add(file)
       }
     },
     exists: (file: string, ask: (path: string) => boolean = existsSync): boolean => {

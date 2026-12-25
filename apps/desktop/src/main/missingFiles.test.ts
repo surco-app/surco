@@ -57,4 +57,22 @@ describe('createMissingFiles', () => {
     files.forget()
     expect(files.exists(FILE, () => true)).toBe(true)
   })
+
+  // macOS takes a disk's name in any case and Unicode form, and a track may spell it otherwise.
+  it('forgets a disk however its name is spelled', () => {
+    const files = createMissingFiles(() => 'mounted')
+    const file = '/Volumes/MU\u0301SICA/_Serato_'
+    files.noting()(file, 'missing')
+    files.forget(['/Volumes/m\u00fasica'])
+    expect(files.exists(file, () => true)).toBe(true)
+  })
+
+  // Asked before Surco made the library, answered after: it would hide the tracks just added.
+  it('takes no missing answer asked for before it forgot', () => {
+    const files = createMissingFiles(() => 'mounted')
+    const late = files.noting()
+    files.forget(['/Volumes/NAS'])
+    late(FILE, 'missing')
+    expect(files.exists(FILE, () => true)).toBe(true)
+  })
 })

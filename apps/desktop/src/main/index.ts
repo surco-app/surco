@@ -3763,11 +3763,15 @@ app.whenReady().then(() => {
     setTimeout(() => syncSmartLists(undefined, 'all'), 0)
     tmpManifest.sweepOrphans().catch((err) => log.warn('tmp manifest sweep failed', String(err)))
     // In turn with the writes, whose own temps it would take for ones left behind.
-    // A disk slow to wake is swept once it answers, without holding the writes meanwhile.
-    for (const roots of [promptRootLibraries(), shownRootLibraries()])
-      roots
-        .then(({ serato }) => serialLibraryFlush(async () => recoverSeratoTemps(serato)))
-        .catch((err) => log.warn(`Serato temps could not be swept: ${String(err)}`))
+    // The first turn, before any write: a crate left under its temp name alone would be made
+    // again by the write, and the sweep would then delete the DJ's. A disk slow to wake is
+    // swept once it answers, without holding the writes meanwhile.
+    recoverSeratoTemps(seratoLibraryRoots(app.getPath('home'), []))
+    const sweep = async (roots: Promise<RootLibraries>) => recoverSeratoTemps((await roots).serato)
+    serialLibraryFlush(() => sweep(promptRootLibraries()))
+      .then(shownRootLibraries)
+      .then((roots) => serialLibraryFlush(() => sweep(Promise.resolve(roots))))
+      .catch((err) => log.warn(`Serato temps could not be swept: ${String(err)}`))
     transferRunner
       ?.resume()
       .catch((err) => log.warn(`transfer could not be resumed: ${String(err)}`))

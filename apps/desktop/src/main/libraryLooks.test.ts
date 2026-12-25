@@ -26,4 +26,16 @@ describe('createLibraryLooks', () => {
     await looks.beforeLettingGo()
     expect(forget).toHaveBeenCalledExactlyOnceWith()
   })
+
+  // Asked for each track of a conversion: a minute each beside a NAS that hung was hours.
+  it('gives a silent disk its long wait once, not for every file of a run', async () => {
+    const ask = vi.fn<(ms?: number) => Promise<unknown>>(silent)
+    const looks = createLibraryLooks({ ask, forget: vi.fn() })
+    await looks.beforeLettingGo()
+    await looks.beforeLettingGo()
+    ask.mockImplementation(async () => {})
+    await looks.beforeLettingGo()
+    await looks.beforeLettingGo()
+    expect(ask.mock.calls.map(([ms]) => ms)).toEqual([undefined, 1000, 1000, undefined])
+  })
 })
