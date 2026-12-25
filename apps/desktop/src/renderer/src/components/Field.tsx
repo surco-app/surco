@@ -36,6 +36,8 @@ const WIDTH_CLASS: Record<FieldWidth, string> = {
 // The box grows its right padding with the buttons inside it, never its width.
 const BUTTON_SLOT = ['right-1.5', 'right-7', 'right-12.5']
 const BUTTON_PADDING = ['', 'pr-7', 'pr-14', 'pr-20']
+// The lock is narrower than a button: with a button's room "empty" was cut in a short box.
+const LOCK_PADDING = 'pr-6'
 
 // The colour of the text is not eased: a cut text changes hands with the one drawn over it at once.
 // The app's focus ring is left out: around a box it would reach the next one in the compact form.
@@ -449,6 +451,7 @@ export const Field = memo(function Field({
   const edgeButton = hasMenu || listsValues || !!readOnly
   const buttonCount = [edgeButton, !!formatAction, !!restore].filter(Boolean).length
   const boxButtons = wraps ? Number(!!readOnly) : buttonCount
+  const boxPadding = readOnly && boxButtons === 1 ? LOCK_PADDING : BUTTON_PADDING[boxButtons]
   const buttonLine = wraps
     ? 'bottom-full'
     : multiline
@@ -556,7 +559,7 @@ export const Field = memo(function Field({
           readOnly ? 'cursor-default group-hover:border-dashed' : HEADING_HOVER_CLASS
         }`
       : `${FIELD_BOX_BASE_CLASS} ${readOnly ? 'cursor-default border-dashed' : FIELD_HOVER_CLASS}`
-  } ${BUTTON_PADDING[boxButtons]}`
+  } ${boxPadding}`
   const control = (
     <>
       <span
@@ -590,7 +593,7 @@ export const Field = memo(function Field({
               wraps
                 ? `my-0.5 line-clamp-2 px-2 ${HEADING_TYPE_CLASS.title} ${draft === '' ? '' : 'font-semibold'}`
                 : 'mt-1.5 line-clamp-7 px-2.5 text-sm compact:mt-1'
-            } ${draft === '' ? 'text-fg-faint' : ''} ${BUTTON_PADDING[boxButtons]}`}
+            } ${draft === '' ? 'text-fg-faint' : ''} ${boxPadding}`}
           >
             {draft || shownPlaceholder}
           </span>
