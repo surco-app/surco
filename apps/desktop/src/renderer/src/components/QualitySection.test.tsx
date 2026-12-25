@@ -380,8 +380,8 @@ describe('QualitySection analysis gating', () => {
     expect(await screen.findByTestId('loudness-failed')).toHaveTextContent(
       'The volume of this track could not be measured.',
     )
-    // The two big figures hold their place, empty, so the section reads the same.
-    const main = screen.getByTestId('loudness-main')
+    // Volume and peak hold their place, empty, so the section reads the same.
+    const main = screen.getByTestId('loudness-figures')
     expect(within(main).getByTestId('loudness-pill-lufs')).toHaveTextContent('–')
     expect(within(main).getByTestId('loudness-pill-peak')).toHaveTextContent('–')
   })

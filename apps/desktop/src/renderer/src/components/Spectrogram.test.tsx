@@ -77,6 +77,35 @@ describe('Spectrogram cutoff label', () => {
   })
 })
 
+// A hi-res picture is drawn to 24 kHz, and the empty octave top read as a hole in it. Only a
+// file whose highs really go past 22 kHz has something to show there.
+describe('Spectrogram top of the picture', () => {
+  const hires: SpectrumResult = { ...base, sampleRateHz: 96000, imageTopHz: 24000, hasKnee: false }
+
+  it('stops at 22 kHz for a file with nothing proven above it', () => {
+    render(<Spectrogram spectrum={{ ...hires, resolution: 'unknown' }} />)
+    const img = screen.getByTestId('spectrogram')
+    expect(Number.parseFloat(img.style.height)).toBeCloseTo((24000 / 22050) * 100, 3)
+    expect(Number.parseFloat(screen.getByText('15k').style.top)).toBeCloseTo(
+      (1 - 15000 / 22050) * 100,
+      3,
+    )
+  })
+
+  it('draws a true hi-res file to the top of its picture', () => {
+    render(<Spectrogram spectrum={{ ...hires, resolution: 'hires' }} />)
+    expect(Number.parseFloat(screen.getByTestId('spectrogram').style.height)).toBeCloseTo(100, 3)
+  })
+
+  it('names the line in the empty band over it, or under it when there is no room', () => {
+    render(<Spectrogram spectrum={{ ...base, cutoffHz: 20000 }} />)
+    expect(screen.getByTestId('spectrum-cutoff-label')).toHaveAttribute('data-side', 'over')
+    cleanup()
+    render(<Spectrogram spectrum={{ ...base, cutoffHz: 21500 }} />)
+    expect(screen.getByTestId('spectrum-cutoff-label')).toHaveAttribute('data-side', 'under')
+  })
+})
+
 // A fake lossless is the most damning verdict: the whole band above the codec cut is dead,
 // synthetic silence dressed up as lossless. Shading that dead band red — only when the file
 // is actually a transcode — makes "the audio ends here" legible without reading a spectrogram.

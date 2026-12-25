@@ -18,6 +18,7 @@ import {
   hasNoSignal,
   predictNormalized,
 } from '../lib/quality'
+import { Fact, FactList } from './FactList'
 import { SectionSubhead } from './SectionSubhead'
 import { Tooltip } from './Tooltip'
 
@@ -42,21 +43,14 @@ export const GRADE_NAME: Record<Grade, string> = {
   bad: 'editor.loudnessGradeBad',
 }
 
-// The frame the figures and their skeleton share. At any one width every line has a fixed
-// height, so neither the measurement landing, a silent track, nor a normalization option
-// moves what is under it. The editor's content goes from about 206 px to over 548, and each
-// step is where the widest text of the 8 languages starts to fit: the subhead with its
-// caption on one line at 15rem, two big figures with their estimates at 20rem (the peak's
-// words take two lines until 24.5rem), and two and three small figures at 18rem and 27rem.
+// The frame the figures and their skeleton share. The list holds room for its eight rows, the
+// seven figures and the words of a peak over 0, so neither the measurement landing, a silent
+// track nor the next one moves what is under it. The subhead has its caption on one line
+// from 15rem, where the widest of the 8 languages starts to fit.
 export const LOUDNESS_FRAME = {
   root: 'mt-3 @container',
-  head: 'mb-1.5 flex h-9 flex-wrap content-start items-center gap-x-1 @[15rem]:h-5',
-  main: 'grid grid-cols-1 gap-x-6 gap-y-1 @[20rem]:grid-cols-2',
-  label: 'flex h-4 items-center gap-1.5',
-  figure: 'flex h-7 gap-2',
-  note: 'h-4 @[20rem]:h-8 @[24.5rem]:h-4',
-  rest: 'mt-2 grid grid-cols-1 grid-rows-[repeat(5,2rem)] gap-x-4 gap-y-2 compact:gap-y-1 @[18rem]:grid-cols-2 @[18rem]:grid-rows-[repeat(3,2rem)] @[27rem]:grid-cols-3 @[27rem]:grid-rows-[repeat(2,2rem)]',
-  value: 'flex h-4 gap-1.5',
+  head: 'mb-1 flex h-9 flex-wrap content-start items-center gap-x-1 @[15rem]:h-5',
+  figures: 'min-h-74 @[30rem]:min-h-37',
 }
 
 interface Props {
@@ -81,7 +75,7 @@ interface Figure {
   estimate: string | null
 }
 
-// The EBU R128 figures: volume and true peak large, the rest small under them. The
+// The EBU R128 figures, volume and true peak first, in the same rows as Properties. The
 // astats-derived checks each appear only when measured (null = mono, a dead channel, or an
 // unparseable reading), so an immeasurable one drops out rather than showing "−∞ dB" /
 // "NaN%".
@@ -148,7 +142,7 @@ export function LoudnessReadout({
   const peak = loud && (loud.truePeakDb ?? -Infinity)
   const db = (value: number | null): string =>
     value === null ? '–' : formatDb(value, i18n.language)
-  const main = [
+  const figures = [
     figure(
       'lufs',
       tr('editor.loudnessIntegratedLabel'),
@@ -167,137 +161,80 @@ export function LoudnessReadout({
       tr('editor.loudnessPeakHint'),
       predicted ? formatDb(predicted.truePeakDb, i18n.language) : null,
     ),
-  ]
-  const rest = loud
-    ? [
-        figure(
-          'range',
-          tr('editor.loudnessRangeLabel'),
-          [db(loud.lra), 'LU'],
-          gradeLra(loud.lra),
-          tr('editor.loudnessRangeHint'),
-          limitedEstimate,
-        ),
-        loud.crestDb !== null &&
+    ...(loud
+      ? [
           figure(
-            'crest',
-            tr('editor.loudnessCrestLabel'),
-            [db(loud.crestDb), 'dB'],
-            gradeCrest(loud.crestDb),
-            tr('editor.loudnessCrestHint'),
+            'range',
+            tr('editor.loudnessRangeLabel'),
+            [db(loud.lra), 'LU'],
+            gradeLra(loud.lra),
+            tr('editor.loudnessRangeHint'),
             limitedEstimate,
           ),
-        loud.channelBalanceDb !== null &&
-          figure(
-            'balance',
-            tr('editor.loudnessBalanceLabel'),
-            [db(loud.channelBalanceDb), 'dB'],
-            gradeBalance(loud.channelBalanceDb),
-            tr('editor.loudnessBalanceHint'),
-            balanceEstimate,
-          ),
-        loud.channelBalanceDb === null &&
-          loud.silentChannel != null &&
-          figure(
-            'silent-channel',
-            tr('editor.loudnessBalanceLabel'),
-            [
-              tr(
-                loud.silentChannel === 'left'
-                  ? 'editor.loudnessSilentLeft'
-                  : 'editor.loudnessSilentRight',
-              ),
-              '',
-            ],
-            'bad',
-            tr('editor.loudnessBalanceHint'),
-            null,
-            'loudness-silent-channel',
-          ),
-        loud.dcOffset !== null &&
-          figure(
-            'dc',
-            tr('editor.loudnessDcLabel'),
-            [formatPercent(loud.dcOffset, i18n.language), ''],
-            gradeDcOffset(loud.dcOffset),
-            tr('editor.loudnessDcHint'),
-            dcEstimate(loud.dcOffset),
-          ),
-        loud.noiseFloorDb !== null &&
-          figure(
-            'noise',
-            tr('editor.loudnessNoiseLabel'),
-            [db(loud.noiseFloorDb), 'dB'],
-            gradeNoiseFloor(loud.noiseFloorDb),
-            tr('editor.loudnessNoiseHint'),
-            // The floor rides the gain, so it only has an estimate while the gain IS one
-            // constant. Under the limiter the loud passages are held back while the quiet
-            // ones still take the full gain, and no single shift describes the floor.
-            predicted?.gainDb != null
-              ? formatDb(loud.noiseFloorDb + predicted.gainDb, i18n.language)
-              : null,
-          ),
-      ].filter((f) => f !== false)
-    : []
-  const draw = (f: Figure, big: boolean): React.JSX.Element => (
-    <div
-      key={f.id}
-      data-testid={f.testid}
-      data-grade={f.grade ?? undefined}
-      className="group relative whitespace-nowrap"
-    >
-      <div className={`${LOUDNESS_FRAME.label} text-label text-fg-dim`}>
-        <span>{f.label}</span>
-        {/* After the label, so a mark that comes with the next track does not push it. */}
-        {f.grade && f.grade !== 'good' && (
-          <span
-            aria-hidden="true"
-            data-testid={`loudness-grade-mark-${f.id}`}
-            data-shape={GRADE_MARK[f.grade].shape}
-            className={`shrink-0 ${GRADE_MARK[f.grade].className}`}
-          />
-        )}
-      </div>
-      <div
-        className={`${big ? LOUDNESS_FRAME.figure : LOUDNESS_FRAME.value} items-baseline tabular-nums`}
-      >
-        <span className={`font-medium text-fg ${big ? 'text-xl' : 'text-xs'}`}>
-          {f.value}
-          {f.unit && (
-            <span className={big ? 'text-xs font-normal text-fg-dim' : ''}> {f.unit}</span>
-          )}
-        </span>
-        {f.grade && <span className="sr-only">{tr(GRADE_NAME[f.grade])}</span>}
-        {/* The pending conversion's figure: an arrow marks only what the conversion moves,
-            and the figures a constant gain cannot move say "=" instead of a shifted number
-            the converted file would contradict. Accent rather than grade-coloured: two
-            colour verdicts in one cell would compete with the mark. */}
-        {f.estimate && (
-          <span
-            data-testid={`loudness-estimate-${f.id}`}
-            className={`${big ? 'text-sm' : 'text-xs'} ${
-              f.estimate === unchanged ? 'text-fg-faint' : 'text-[var(--color-accent)]'
-            }`}
-          >
-            {f.estimate === unchanged ? f.estimate : `→ ${f.estimate}`}
-          </span>
-        )}
-      </div>
-      {f.id === 'peak' && (
-        <div data-testid="loudness-peak-note-line" className={LOUDNESS_FRAME.note}>
-          {f.grade === 'bad' && (
-            <p
-              data-testid="loudness-peak-note"
-              className="whitespace-normal text-label leading-4 text-danger"
-            >
-              {tr('editor.loudnessPeakOver')}
-            </p>
-          )}
-        </div>
-      )}
-      <Tooltip label={f.hint} />
-    </div>
-  )
+          loud.crestDb !== null &&
+            figure(
+              'crest',
+              tr('editor.loudnessCrestLabel'),
+              [db(loud.crestDb), 'dB'],
+              gradeCrest(loud.crestDb),
+              tr('editor.loudnessCrestHint'),
+              limitedEstimate,
+            ),
+          loud.channelBalanceDb !== null &&
+            figure(
+              'balance',
+              tr('editor.loudnessBalanceLabel'),
+              [db(loud.channelBalanceDb), 'dB'],
+              gradeBalance(loud.channelBalanceDb),
+              tr('editor.loudnessBalanceHint'),
+              balanceEstimate,
+            ),
+          loud.channelBalanceDb === null &&
+            loud.silentChannel != null &&
+            figure(
+              'silent-channel',
+              tr('editor.loudnessBalanceLabel'),
+              [
+                tr(
+                  loud.silentChannel === 'left'
+                    ? 'editor.loudnessSilentLeft'
+                    : 'editor.loudnessSilentRight',
+                ),
+                '',
+              ],
+              'bad',
+              tr('editor.loudnessBalanceHint'),
+              null,
+              'loudness-silent-channel',
+            ),
+          loud.dcOffset !== null &&
+            figure(
+              'dc',
+              tr('editor.loudnessDcLabel'),
+              [formatPercent(loud.dcOffset, i18n.language), ''],
+              gradeDcOffset(loud.dcOffset),
+              tr('editor.loudnessDcHint'),
+              dcEstimate(loud.dcOffset),
+            ),
+          loud.noiseFloorDb !== null &&
+            figure(
+              'noise',
+              tr('editor.loudnessNoiseLabel'),
+              [db(loud.noiseFloorDb), 'dB'],
+              gradeNoiseFloor(loud.noiseFloorDb),
+              tr('editor.loudnessNoiseHint'),
+              // The floor rides the gain, so it only has an estimate while the gain IS one
+              // constant. Under the limiter the loud passages are held back while the quiet
+              // ones still take the full gain, and no single shift describes the floor.
+              predicted?.gainDb != null
+                ? formatDb(loud.noiseFloorDb + predicted.gainDb, i18n.language)
+                : null,
+            ),
+        ]
+      : []),
+  ].filter((f) => f !== false)
+  const peakOver = loud && !silent && peak !== null && gradeTruePeak(peak) === 'bad'
+  const odd = (figures.length + (peakOver ? 1 : 0)) % 2 === 1
   return (
     <div data-testid="loudness-readout" className={LOUDNESS_FRAME.root} {...handoff}>
       <div data-testid="loudness-head" className={LOUDNESS_FRAME.head}>
@@ -322,21 +259,63 @@ export function LoudnessReadout({
           </span>
         )}
       </div>
-      <div data-testid="loudness-main" className={LOUDNESS_FRAME.main}>
-        {main.map((f) => draw(f, true))}
-      </div>
-      <div data-testid="loudness-rest" className={LOUDNESS_FRAME.rest}>
-        {loud ? (
-          rest.map((f) => draw(f, false))
-        ) : (
-          <p
-            data-testid="loudness-failed"
-            className="col-span-full row-span-full text-xs text-fg-dim"
+      <FactList testid="loudness-figures" className={LOUDNESS_FRAME.figures}>
+        {figures.map((f, i) => (
+          <Fact
+            key={f.id}
+            testid={f.testid}
+            grade={f.grade ?? undefined}
+            hint={f.hint}
+            wide={odd && !peakOver && i === figures.length - 1}
+            label={
+              <>
+                {f.label}
+                {/* After the label, so a mark that comes with the next track does not push it. */}
+                {f.grade && f.grade !== 'good' && (
+                  <span
+                    aria-hidden="true"
+                    data-testid={`loudness-grade-mark-${f.id}`}
+                    data-shape={GRADE_MARK[f.grade].shape}
+                    className={`shrink-0 ${GRADE_MARK[f.grade].className}`}
+                  />
+                )}
+              </>
+            }
           >
-            {tr('editor.loudnessFailed')}
-          </p>
+            {f.value}
+            {f.unit && <span className="text-xs font-normal text-fg-dim"> {f.unit}</span>}
+            {f.grade && <span className="sr-only">{tr(GRADE_NAME[f.grade])}</span>}
+            {/* The pending conversion's figure: an arrow marks only what the conversion moves,
+                and the figures a constant gain cannot move say "=" instead of a shifted number
+                the converted file would contradict. Accent rather than grade-coloured: two
+                colour verdicts in one row would compete with the mark. */}
+            {f.estimate && (
+              <span
+                data-testid={`loudness-estimate-${f.id}`}
+                className={`ml-1.5 text-xs font-normal ${
+                  f.estimate === unchanged ? 'text-fg-faint' : 'text-[var(--color-accent)]'
+                }`}
+              >
+                {f.estimate === unchanged ? f.estimate : `→ ${f.estimate}`}
+              </span>
+            )}
+          </Fact>
+        ))}
+        {/* It names the peak again because it takes the last row, away from it. */}
+        {peakOver && (
+          <Fact
+            testid="loudness-peak-note"
+            wraps
+            wide={odd}
+            label={<span className="text-label">{tr('editor.loudnessPeakLabel')}</span>}
+          >
+            <span className="text-label leading-4 font-normal text-danger">
+              {tr('editor.loudnessPeakOver')}
+            </span>
+          </Fact>
         )}
-      </div>
+        {!loud && <Fact testid="loudness-failed" wide wraps label={tr('editor.loudnessFailed')} />}
+      </FactList>
     </div>
   )
 }

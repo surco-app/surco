@@ -7,6 +7,7 @@ import { formatTime } from '../lib/duration'
 import { revealCommandKey } from '../lib/platform'
 import { fileExtension, formatFileSize } from '../lib/properties'
 import { formatKHz } from '../lib/quality'
+import { Fact, FactList } from './FactList'
 import { SectionSubhead } from './SectionSubhead'
 import { Tooltip } from './Tooltip'
 
@@ -132,51 +133,35 @@ export function PropertiesReadout({
         return (
           <div key={group.id}>
             <SectionSubhead className="mb-2 block">{group.label}</SectionSubhead>
-            {/* Two-up grid: the short fixed facts pack two per row so the panel is half as
-              tall, while a wide row (file name, folder, tag list) keeps the full width.
-              A 1px line under each cell draws the row rules, and the wrapper clips the
-              last one so the hairlines fall only between rows.
-              Below 30rem of section width it drops to one column: two-up there left each
-              value a few letters ("1…", "Jan 25, 202…") beside its label. */}
-            <div className="overflow-hidden">
-              <dl
-                data-testid={`properties-rows-${group.id}`}
-                className="-mb-px grid grid-cols-1 gap-x-6 @[30rem]:grid-cols-2"
-              >
-                {group.rows.map((r) => (
-                  <div
-                    key={r.id}
-                    data-testid={`property-${r.id}`}
-                    data-full-width={r.wide || r.id === lastShortId}
-                    className={`flex items-center justify-between gap-3 border-b border-[var(--color-line)] py-2 ${
-                      r.wide || r.id === lastShortId ? '@[30rem]:col-span-2' : ''
-                    }`}
-                  >
-                    <dt className="shrink-0 text-xs text-fg-dim">{r.label}</dt>
-                    <dd className="min-w-0 truncate text-right text-sm font-medium tabular-nums">
-                      {r.id === 'path' ? (
-                        <button
-                          type="button"
-                          data-testid="property-reveal"
-                          onClick={() => window.api.reveal(inputPath)}
-                          aria-label={`${tr(revealCommandKey())}: ${r.value}`}
-                          className="press inline-flex max-w-full items-center gap-1.5 align-middle text-[var(--color-accent)] hover:underline"
-                        >
-                          <Folder className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                          <span className="truncate">{r.value}</span>
-                          {r.full && <Tooltip label={r.full} />}
-                        </button>
-                      ) : (
-                        <span className="relative">
-                          {r.value}
-                          {r.full && <Tooltip label={r.full} />}
-                        </span>
-                      )}
-                    </dd>
-                  </div>
-                ))}
-              </dl>
-            </div>
+            <FactList testid={`properties-rows-${group.id}`}>
+              {group.rows.map((r) => (
+                <Fact
+                  key={r.id}
+                  testid={`property-${r.id}`}
+                  label={r.label}
+                  wide={r.wide || r.id === lastShortId}
+                >
+                  {r.id === 'path' ? (
+                    <button
+                      type="button"
+                      data-testid="property-reveal"
+                      onClick={() => window.api.reveal(inputPath)}
+                      aria-label={`${tr(revealCommandKey())}: ${r.value}`}
+                      className="press inline-flex max-w-full items-center gap-1.5 align-middle text-[var(--color-accent)] hover:underline"
+                    >
+                      <Folder className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                      <span className="truncate">{r.value}</span>
+                      {r.full && <Tooltip label={r.full} />}
+                    </button>
+                  ) : (
+                    <span className="relative">
+                      {r.value}
+                      {r.full && <Tooltip label={r.full} />}
+                    </span>
+                  )}
+                </Fact>
+              ))}
+            </FactList>
           </div>
         )
       })}

@@ -89,7 +89,7 @@
   --color-on-row-selected: #c0caf5;
   --color-source-selected: var(--color-row-selected);
   --color-on-source-selected: var(--color-on-row-selected);
-  --color-spectrum-floor: var(--color-panel);
+  --color-spectrum-floor: var(--color-field);
   --color-spectrum-mid: var(--color-accent);
   --color-spectrum-peak: var(--color-warn);
   --color-field-rest: color-mix(in srgb, var(--color-panel-2) 30%, transparent);
@@ -179,7 +179,7 @@
   --color-on-source-selected: var(--color-fg);
   /* As the largest surface on screen a white-to-blue spectrum outshouted the cover and the
      primary button: it climbs through grey and keeps the accent for the loudest content. */
-  --color-spectrum-floor: var(--color-panel);
+  --color-spectrum-floor: var(--color-panel-2);
   --color-spectrum-mid: #6e6e73;
   --color-spectrum-peak: var(--color-accent);
   --color-field-rest: var(--color-field);

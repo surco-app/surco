@@ -2,6 +2,7 @@
 import '@testing-library/jest-dom/vitest'
 import { cleanup, render, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
+import { Fact, FactList } from './FactList'
 import { PropertiesSkeleton } from './PropertiesSkeleton'
 
 afterEach(cleanup)
@@ -17,5 +18,18 @@ describe('PropertiesSkeleton', () => {
     // Two grid groups (AUDIO + FILE), each a two-column grid.
     const grids = within(root).getAllByTestId('properties-skeleton-group')
     expect(grids).toHaveLength(2)
+  })
+
+  it('draws the very rows the facts arrive in', () => {
+    render(<PropertiesSkeleton />)
+    const [audio] = screen.getAllByTestId('properties-skeleton-group')
+    const skeleton = audio.className
+    cleanup()
+    render(
+      <FactList testid="facts">
+        <Fact label="Kind">WAV</Fact>
+      </FactList>,
+    )
+    expect(skeleton).toBe(screen.getByTestId('facts').className)
   })
 })
