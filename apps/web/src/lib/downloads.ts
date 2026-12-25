@@ -24,6 +24,8 @@ export async function fetchAllReleases(
     )
     if (!res.ok) throw new Error(`GitHub returned ${res.status}`)
     const pageReleases = (await res.json()) as Release[]
+    // GitHub has answered an empty 200 here for repos full of releases.
+    if (pageNum === 1 && pageReleases.length === 0) throw new Error('GitHub listed no releases')
     releases.push(...pageReleases)
     if (pageReleases.length < 100) return releases
   }
@@ -99,7 +101,12 @@ export function fetchInstallerReleasesCached(repo: string): Promise<InstallerRel
   return cachedBySession(`surco:installers:${repo}`, async () => {
     const res = await fetch(`https://api.github.com/repos/${repo}/releases?per_page=20`)
     if (!res.ok) throw new Error(`GitHub returned ${res.status}`)
-    return (await res.json()) as InstallerRelease[]
+    const releases = (await res.json()) as InstallerRelease[]
+    // winget has its own copy of the Windows installer so the stats can tell the two apart.
+    return releases.map((r) => ({
+      ...r,
+      assets: r.assets?.filter((a) => !a.name.endsWith('-winget.exe')),
+    }))
   })
 }
 

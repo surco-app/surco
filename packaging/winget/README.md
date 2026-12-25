@@ -8,9 +8,9 @@ To submit (from any machine with [komac](https://github.com/russellbanks/Komac))
 
 ```bash
 komac submit --identifier SurcoApp.Surco --version <VERSION> \
-  --urls https://github.com/surco-app/surco-releases/releases/download/v<VERSION>/Surco-<VERSION>-Setup.exe
+  --urls https://github.com/surco-app/surco-releases/releases/download/v<VERSION>/Surco-<VERSION>-winget.exe
 ```
 
 or copy these three files to `manifests/s/SurcoApp/Surco/<VERSION>/` in a winget-pkgs fork and
 open the PR. For a new version, update `PackageVersion`, the `InstallerUrl` and the
-`InstallerSha256` (`shasum -a 256 Surco-<VERSION>-Setup.exe`, uppercase).
+`InstallerSha256` (`shasum -a 256 Surco-<VERSION>-winget.exe`, uppercase).

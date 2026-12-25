@@ -51,6 +51,27 @@ describe('pickInstallerRelease', () => {
   })
 })
 
+describe('installer releases for the download button', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  // The button takes the first asset ending in .exe. winget's copy also ends that way, and a
+  // visitor given it would vanish from the install count, which leaves that file out.
+  it('never offers the copy published for winget', async () => {
+    const assets = [
+      { name: 'Surco-1.57.0-winget.exe', browser_download_url: 'winget' },
+      { name: 'Surco-1.57.0-Setup.exe', browser_download_url: 'setup' },
+    ]
+    vi.stubGlobal(
+      'fetch',
+      async () => new Response(JSON.stringify([{ tag_name: 'v1.57.0', assets }])),
+    )
+    const [release] = await fetchInstallerReleasesCached('test/winget-copy')
+    expect(release.assets?.map((a) => a.browser_download_url)).toEqual(['setup'])
+  })
+})
+
 describe('fetchAllReleases', () => {
   afterEach(() => {
     vi.unstubAllGlobals()
@@ -63,6 +84,13 @@ describe('fetchAllReleases', () => {
   // GitHub caps per_page at 100 and the repo already has 77 releases; once it
   // crosses 100 a single request would silently drop the oldest releases —
   // exactly the ones holding the early download counts.
+  // GitHub has answered this listing with an empty 200 for every repo. Taken as true, it would
+  // read as Surco having no downloads.
+  it('refuses an empty listing instead of reporting no releases', async () => {
+    vi.stubGlobal('fetch', async () => new Response('[]'))
+    await expect(fetchAllReleases('o/r')).rejects.toThrow()
+  })
+
   it('follows pagination past the 100-release page size', async () => {
     const first = Array.from({ length: 100 }, (_, i) => release(`v${i}`))
     const second = [release('v100'), release('v101')]

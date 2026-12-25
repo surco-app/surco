@@ -1,15 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import {
+  corrected,
   type Day,
   installsInLast,
+  mostUpdated,
   recordSnapshot,
   releaseTotals,
   type StatsRelease,
-  usage,
-  versions,
-  type Week,
   weeklyInstalls,
-  weeklyTrend,
 } from './stats'
 
 const asset = (name: string, download_count: number) => ({ name, download_count })
@@ -61,6 +59,29 @@ describe('releaseTotals', () => {
     expect(releaseTotals(r).windows).toBe(10)
   })
 
+  // winget fetches the installer on its own, from its validation to its upgrades, and none of
+  // that brings the blockmap that would give it away. It took Windows from under 10 installs a
+  // version to between 54 and 97.
+  it('leaves Windows out of a stable release that winget and the web serve from one file', () => {
+    const assets = [
+      asset('Surco-1.52.0-arm64.dmg', 5),
+      asset('Surco-1.52.0-Setup.exe', 110),
+      asset('Surco-1.52.0-Setup.exe.blockmap', 31),
+    ]
+    const at = '2026-12-14T11:06:00Z'
+    expect(releaseTotals(release('v1.52.0', at, assets))).toEqual({ mac: 5, windows: 0 })
+    expect(releaseTotals(release('v1.52.0-beta.0', at, assets, true)).windows).toBe(79)
+  })
+
+  it('counts Windows again once winget has a copy of its own, and never counts that copy', () => {
+    const r = release('v1.57.0', '2026-12-28T00:00:00Z', [
+      asset('Surco-1.57.0-Setup.exe', 20),
+      asset('Surco-1.57.0-Setup.exe.blockmap', 12),
+      asset('Surco-1.57.0-winget.exe', 90),
+    ])
+    expect(releaseTotals(r).windows).toBe(8)
+  })
+
   it('leaves Linux out, where automatic fetches outnumber people and cannot be told apart', () => {
     const r = release('v1.0.0', '2026-10-01T00:00:00Z', [asset('Surco-1.0.0-x86_64.AppImage', 5)])
     expect(releaseTotals(r)).toEqual({ mac: 0, windows: 0 })
@@ -76,55 +97,28 @@ describe('releaseTotals', () => {
   })
 })
 
-describe('versions', () => {
-  const releases = [
-    release('v1.1.0', '2026-10-02T00:00:00Z', [
-      asset('Surco-1.1.0-arm64.zip', 9),
-      asset('Surco-1.1.0-x64.zip', 3),
-      asset('Surco-1.1.0-arm64.dmg', 5),
-      asset('Surco-1.1.0-arm64.dmg.blockmap', 1),
-      asset('Surco-1.1.0-Setup.exe', 8),
-      asset('Surco-1.1.0-Setup.exe.blockmap', 6),
-    ]),
-    release('v1.2.0-beta.0', '2026-10-03T00:00:00Z', [asset('Surco-arm64.zip', 2)], true),
-    release('v1.0.0', '2026-10-01T00:00:00Z', [asset('Surco-1.0.0-arm64.zip', 5)]),
-  ]
+describe('mostUpdated', () => {
+  const now = '2026-11-01T00:00:00Z'
 
-  it('counts the Macs and PCs the updater moved to each stable version, newest first, without bots or betas', () => {
-    expect(versions(releases, 8)).toMatchObject([
-      { version: 'v1.1.0', mac: 10, windows: 5 },
-      { version: 'v1.0.0', mac: 5, windows: 0 },
-    ])
-  })
-
-  it('carries no time-as-newest figure, which the page no longer shows', () => {
-    expect(versions(releases, 8)[0]).not.toHaveProperty('hours')
-  })
-
-  it('adds the new installs each version brought on Mac and Windows', () => {
-    expect(versions(releases, 8)[0].installs).toBe(6)
-  })
-
-  it('keeps only as many versions as asked for', () => {
-    const three = ['1', '2', '3'].map((n) =>
-      release(`v1.${n}.0`, `2026-10-0${n}T00:00:00Z`, [asset('a.zip', 1)]),
-    )
-    expect(versions(three, 2).map((v) => v.version)).toEqual(['v1.3.0', 'v1.2.0'])
-  })
-})
-
-describe('usage', () => {
-  it('takes the most updated version of each week as the least number of computers running Surco', () => {
+  // A computer that skips a version still runs Surco, so the version most of them moved to is
+  // the closest there is to how many use it, and it can only fall short.
+  it('takes the version of the last month that most Macs and PCs updated to, without bots or betas', () => {
     const releases = [
-      release('v1.0.0', '2026-10-05T00:00:00Z', [asset('a.zip', 4), asset('a.exe.blockmap', 7)]),
-      release('v1.1.0', '2026-10-07T00:00:00Z', [asset('a.zip', 9), asset('a.exe.blockmap', 2)]),
-      release('v1.2.0', '2026-10-12T00:00:00Z', [asset('a.zip', 3)]),
-      release('v1.3.0-beta.0', '2026-10-13T00:00:00Z', [asset('a.zip', 50)], true),
+      release('v0.9.0', '2026-09-01T00:00:00Z', [asset('a.zip', 900)]),
+      release('v1.0.0', '2026-10-05T00:00:00Z', [
+        asset('a-arm64.zip', 9),
+        asset('a-x64.zip', 3),
+        asset('a.dmg.blockmap', 1),
+        asset('a.exe.blockmap', 6),
+      ]),
+      release('v1.1.0', '2026-10-07T00:00:00Z', [asset('a.zip', 4), asset('a.exe.blockmap', 7)]),
+      release('v1.2.0-beta.0', '2026-10-13T00:00:00Z', [asset('a.zip', 50)], true),
     ]
-    expect(usage(releases)).toEqual([
-      { week: '2026-10-05', mac: 9, windows: 7 },
-      { week: '2026-10-12', mac: 3, windows: 0 },
-    ])
+    expect(mostUpdated(releases, now)).toBe(15)
+  })
+
+  it('is zero when nothing was released in the last month', () => {
+    expect(mostUpdated([release('v0.9.0', '2026-09-01T00:00:00Z', [])], now)).toBe(0)
   })
 })
 
@@ -160,8 +154,7 @@ describe('recordSnapshot', () => {
   it('appends to an existing history instead of rebuilding it', () => {
     const previous = {
       days: [{ date: '2026-10-03', mac: 9, windows: 1 }],
-      versions: [],
-      usage: [],
+      seen: { 'v1.0.0': { mac: 4, windows: 0 }, 'v1.1.0': { mac: 5, windows: 1 } },
     }
     expect(recordSnapshot(previous, releases, '2026-10-04').days).toEqual([
       { date: '2026-10-03', mac: 9, windows: 1 },
@@ -175,25 +168,91 @@ describe('recordSnapshot', () => {
         { date: '2026-10-03', mac: 9, windows: 1 },
         { date: '2026-10-04', mac: 9, windows: 1 },
       ],
-      versions: [],
-      usage: [],
+      seen: { 'v1.0.0': { mac: 4, windows: 0 }, 'v1.1.0': { mac: 5, windows: 1 } },
     }
     expect(recordSnapshot(previous, releases, '2026-10-04').days).toHaveLength(2)
     expect(recordSnapshot(previous, releases, '2026-10-04').days.at(-1)?.mac).toBe(10)
   })
 
-  it('rebuilds a history recorded when Windows counted updates, whose figures cannot continue as installs', () => {
-    const previous = {
-      days: [{ date: '2026-10-03', mac: 9, windows: 40, linux: 3 }],
-      versions: [],
-      usage: [],
-    }
-    expect(recordSnapshot(previous, releases, '2026-10-04').days[2]).toEqual({
-      date: '2026-10-03',
-      mac: 7,
-      windows: 1,
-      estimated: true,
+  // On 5 and 22 December 2026 crawlers fetched the installers of every old release, blockmaps
+  // left alone, and the total jumped by 510 in two days. The web only ever serves the newest
+  // build, so nobody new arrives through a release that was replaced weeks ago.
+  it('ignores downloads of releases replaced weeks ago, which only crawlers fetch', () => {
+    const old = (count: number) =>
+      release('v1.0.0', '2026-10-01T00:00:00Z', [asset('Surco-1.0.0-arm64.dmg', count)])
+    const current = (count: number) =>
+      release('v1.1.0', '2026-11-01T00:00:00Z', [asset('Surco-1.1.0-arm64.dmg', count)])
+    const first = recordSnapshot(null, [old(10), current(5)], '2026-11-20')
+    const next = recordSnapshot(first, [old(200), current(8)], '2026-11-21')
+    expect(next.days.at(-1)).toEqual({ date: '2026-11-21', mac: 18, windows: 0 })
+  })
+
+  it('keeps counting the newest stable release however old it gets, since the web still serves it', () => {
+    const current = (count: number) => [
+      release('v1.1.0', '2026-10-01T00:00:00Z', [asset('Surco-1.1.0-arm64.dmg', count)]),
+    ]
+    const first = recordSnapshot(null, current(5), '2026-12-01')
+    expect(recordSnapshot(first, current(9), '2026-12-02').days.at(-1)?.mac).toBe(9)
+  })
+
+  it('gives a long-lived release its two weeks from the day it is replaced, not from its own', () => {
+    const old = (count: number) =>
+      release('v1.0.0', '2026-10-01T00:00:00Z', [asset('Surco-1.0.0-arm64.dmg', count)])
+    const next = release('v1.1.0', '2026-11-01T00:00:00Z', [])
+    const first = recordSnapshot(null, [old(10)], '2026-10-31')
+    expect(recordSnapshot(first, [old(13), next], '2026-11-02').days.at(-1)?.mac).toBe(13)
+  })
+
+  it('does not count a release twice when GitHub leaves it out of one listing', () => {
+    const first = recordSnapshot(null, releases, '2026-10-04')
+    const gap = recordSnapshot(first, [], '2026-10-05')
+    expect(recordSnapshot(gap, releases, '2026-10-06').days.at(-1)).toEqual({
+      date: '2026-10-06',
+      mac: 10,
+      windows: 2,
     })
+  })
+
+  it('adds no crawl of an old release that becomes the newest again when a bad one is pulled', () => {
+    const old = (count: number) =>
+      release('v1.0.0', '2026-10-01T00:00:00Z', [asset('Surco-1.0.0-arm64.dmg', count)])
+    const pulled = release('v1.1.0', '2026-11-01T00:00:00Z', [])
+    const first = recordSnapshot(null, [old(10), pulled], '2026-11-20')
+    const crawled = recordSnapshot(first, [old(200), pulled], '2026-11-21')
+    expect(recordSnapshot(crawled, [old(201)], '2026-11-22').days.at(-1)?.mac).toBe(11)
+  })
+
+  it('never lets the total fall when bots raise a blockmap, nor counts the rebound twice', () => {
+    const at = (dmg: number, blockmap: number) => [
+      release('v1.0.0', '2026-10-01T00:00:00Z', [
+        asset('Surco-1.0.0-arm64.dmg', dmg),
+        asset('Surco-1.0.0-arm64.dmg.blockmap', blockmap),
+      ]),
+    ]
+    const first = recordSnapshot(null, at(10, 0), '2026-10-04')
+    const dipped = recordSnapshot(first, at(10, 3), '2026-10-05')
+    expect(dipped.days.at(-1)?.mac).toBe(10)
+    expect(recordSnapshot(dipped, at(14, 3), '2026-10-06').days.at(-1)?.mac).toBe(11)
+  })
+
+  it('counts a release in full the first time it appears', () => {
+    const first = recordSnapshot(null, releases, '2026-10-04')
+    const added = release('v1.2.0', '2026-10-05T00:00:00Z', [asset('Surco-1.2.0-arm64.dmg', 7)])
+    expect(recordSnapshot(first, [...releases, added], '2026-10-05').days.at(-1)?.mac).toBe(17)
+  })
+
+  it('adds nothing when it runs again over the same counters', () => {
+    const first = recordSnapshot(null, releases, '2026-10-04')
+    expect(recordSnapshot(first, releases, '2026-10-04')).toEqual(first)
+  })
+
+  it('starts from the stored total when the history has no counters to compare with', () => {
+    const previous = {
+      days: [{ date: '2026-10-03', mac: 9, windows: 1 }],
+    }
+    const { days, seen } = recordSnapshot(previous, releases, '2026-10-04')
+    expect(days.at(-1)).toEqual({ date: '2026-10-04', mac: 9, windows: 1 })
+    expect(seen?.['v1.1.0']).toEqual({ mac: 6, windows: 2 })
   })
 
   it('skips drafts, which have no publication date and nobody can download', () => {
@@ -202,6 +261,35 @@ describe('recordSnapshot', () => {
       { tag_name: 'v9.0.0', published_at: null, assets: [asset('x.dmg', 3)] },
     ]
     expect(recordSnapshot(null, withDraft, '2026-10-04').days.at(-1)?.mac).toBe(10)
+  })
+})
+
+// The days stored before the counters were kept per release still carry the two crawls and
+// winget's downloads, and GitHub has no history to recount them from.
+describe('corrected', () => {
+  const stored = {
+    days: [
+      { date: '2026-12-04', mac: 528, windows: 286 },
+      { date: '2026-12-05', mac: 528, windows: 496 },
+      { date: '2026-12-13', mac: 585, windows: 526 },
+      { date: '2026-12-21', mac: 644, windows: 797 },
+      { date: '2026-12-22', mac: 758, windows: 1011 },
+    ],
+  }
+
+  it('takes both crawls off and holds Windows where winget began', () => {
+    expect(corrected(stored).days).toEqual([
+      { date: '2026-12-04', mac: 528, windows: 286 },
+      { date: '2026-12-05', mac: 528, windows: 284 },
+      { date: '2026-12-13', mac: 585, windows: 314 },
+      { date: '2026-12-21', mac: 644, windows: 314 },
+      { date: '2026-12-22', mac: 653, windows: 314 },
+    ])
+  })
+
+  it('leaves a history that keeps its counters alone, since it was corrected before they were stored', () => {
+    const counted = { ...stored, seen: {} }
+    expect(corrected(counted)).toBe(counted)
   })
 })
 
@@ -254,41 +342,5 @@ describe('weeklyInstalls', () => {
   it('leaves whole weeks unmarked when the data runs Monday to Sunday', () => {
     const weeks = weeklyInstalls([day('2026-10-05', 10), day('2026-10-18', 20)])
     expect(weeks.some((w) => w.partial)).toBe(false)
-  })
-})
-
-const week = (n: number, total: number, partial?: true): Week => ({
-  week: `2026-10-${String(5 + n * 7).padStart(2, '0')}`,
-  mac: total,
-  windows: 0,
-  ...(partial ? { partial } : {}),
-})
-
-// Installs grow by a share of what came before, not by a fixed number, so the trend is fitted
-// on a log scale. A straight line through the counts started below zero in June and was
-// dragged up by two one-off spikes above almost every week of November.
-describe('weeklyTrend', () => {
-  it('follows growth that doubles each week exactly, since that is the shape it models', () => {
-    const trend = weeklyTrend([week(0, 10), week(1, 20), week(2, 40)])
-    expect(trend.map((v) => Math.round(v))).toEqual([10, 20, 40])
-  })
-
-  it('leaves partial weeks out of the fit, since a short week reads as a drop, yet still covers them', () => {
-    const trend = weeklyTrend([week(0, 1, true), week(1, 20), week(2, 40), week(3, 2, true)])
-    expect(trend.map((v) => Math.round(v))).toEqual([10, 20, 40, 80])
-  })
-
-  it('lifts a flat run by under a half for one tenfold spike, where the average of the counts more than doubles', () => {
-    const weeks = Array.from({ length: 8 }, (_, n) => week(n, n === 4 ? 200 : 20))
-    expect(weeklyTrend(weeks).every((v) => v < 30)).toBe(true)
-  })
-
-  it('never drops below zero, even after weeks with no installs', () => {
-    const trend = weeklyTrend([week(0, 0), week(1, 0), week(2, 5), week(3, 30)])
-    expect(trend.every((v) => v > 0)).toBe(true)
-  })
-
-  it('draws nothing with fewer than two whole weeks, since one point has no direction', () => {
-    expect(weeklyTrend([week(0, 5, true), week(1, 10), week(2, 3, true)])).toEqual([])
   })
 })
