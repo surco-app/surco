@@ -11,6 +11,7 @@ import type {
   TrackMetadata,
 } from '../../../shared/types'
 import { parseDuration } from './duration'
+import { ignoredGenreTest } from './genre'
 import { foldText } from './normalizeText'
 import { splitPosition } from './position'
 
@@ -651,6 +652,7 @@ export function buildReleaseMeta(
   genrePresets: readonly string[] = [],
   fullReleaseDate = false,
   previous?: AppliedRelease,
+  ignoredGenres: readonly string[] = [],
 ): ReleaseMetaPatch {
   const base = withoutPrevious(current, previous)
   const shown =
@@ -664,8 +666,11 @@ export function buildReleaseMeta(
   // "Deep House"). Both used to be crushed into `genre` with the style winning, which
   // left collectors normalizing by hand. They now land in their own fields — except
   // when a release carries only styles, where the genre still takes one rather than
-  // leaving the field a DJ already relies on empty.
-  const found = (rel.genres?.length ? rel.genres : (rel.styles ?? []))[0] ?? ''
+  // leaving the field a DJ already relies on empty. The same walk, genres then styles,
+  // steps over the names the DJ listed as unwanted ("Electronic" in an all-electronic
+  // crate), so the first style takes the place of a genre they would delete by hand.
+  const isIgnored = ignoredGenreTest(ignoredGenres)
+  const found = [...(rel.genres ?? []), ...(rel.styles ?? [])].find((g) => !isIgnored(g)) ?? ''
   const genre = genrePresets.find((p) => p.toLowerCase() === found.toLowerCase()) ?? found
   const style = (rel.styles ?? []).join(', ')
   const country = rel.country?.trim() ?? ''
@@ -696,8 +701,9 @@ export function buildReleaseMeta(
       (fullReleaseDate && fullDateOf(rel.released ?? '')) ||
       (rel.year ? String(rel.year) : base.year),
     // Falls back like every other field below: a release with neither genres nor styles
-    // knows nothing about the genre, so it must not blank one the DJ typed by hand. This
-    // was the one field that overwrote unconditionally, wiping it with nothing to show.
+    // (or only ones the DJ ignores) knows nothing about the genre, so it must not blank one
+    // the DJ typed by hand. This was the one field that overwrote unconditionally, wiping
+    // it with nothing to show.
     genre: genre || base.genre || '',
     // Defaulted to '' rather than left undefined: these fields reach a tag writer, and
     // an absent value has to mean "empty tag", never the string "undefined".

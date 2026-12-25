@@ -18,6 +18,7 @@ describe('viewPrefsOf', () => {
       searchProviders: DEFAULT_SEARCH_PROVIDERS,
       importFields: DEFAULT_IMPORT_FIELDS,
       genrePresets: [],
+      ignoredGenres: [],
       fullReleaseDate: false,
       replaceLowResCover: false,
       hiddenSources: NO_HIDDEN_SOURCES,
@@ -49,6 +50,7 @@ describe('viewPrefsOf', () => {
     expect(viewPrefsOf(null).customFields).not.toBe(viewPrefsOf(null).customFields)
     expect(viewPrefsOf(null).sessionsMade).not.toBe(viewPrefsOf(null).sessionsMade)
     expect(viewPrefsOf(null).genrePresets).not.toBe(viewPrefsOf(null).genrePresets)
+    expect(viewPrefsOf(null).ignoredGenres).not.toBe(viewPrefsOf(null).ignoredGenres)
     expect(viewPrefsOf(null).matchingDismissed).not.toBe(viewPrefsOf(null).matchingDismissed)
   })
 
@@ -60,6 +62,7 @@ describe('viewPrefsOf', () => {
     const sessionsMade = ['p1']
     const matchingDismissed = ['a|b']
     const genrePresets = ['House']
+    const ignoredGenres = ['Electronic']
     const prefs = viewPrefsOf(
       stored({
         showSpectrum: false,
@@ -68,6 +71,7 @@ describe('viewPrefsOf', () => {
         searchProviders: ['bandcamp', 'beatport'],
         importFields: ['title', 'nope'],
         genrePresets,
+        ignoredGenres,
         fullReleaseDate: true,
         replaceLowResCover: true,
         hiddenSources,
@@ -92,6 +96,7 @@ describe('viewPrefsOf', () => {
       searchProviders: ['bandcamp'],
       importFields: ['title'],
       genrePresets,
+      ignoredGenres,
       fullReleaseDate: true,
       replaceLowResCover: true,
       hiddenSources,

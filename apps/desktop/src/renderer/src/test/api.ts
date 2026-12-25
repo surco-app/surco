@@ -103,6 +103,7 @@ export const testSettings: Settings = {
   autoApplyFilename: false,
   groupingPresets: [],
   genrePresets: [],
+  ignoredGenres: [],
   genreSeparator: ', ',
   groupingSeparator: ', ',
   trimWhitespace: true,

@@ -2002,6 +2002,8 @@ export async function openSurco(options: ScenarioOptions): Promise<Scenario> {
         normalizeImportFields(settings.importFields),
         settings.genrePresets,
         settings.fullReleaseDate,
+        false,
+        settings.ignoredGenres,
       )
       if (!patch) throw new Error('scenario: the match produced no patch')
       act(() => result.current.library.updateTrack(track.id, patch))

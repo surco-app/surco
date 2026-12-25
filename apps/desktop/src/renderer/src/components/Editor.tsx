@@ -613,6 +613,7 @@ export const Editor = memo(function Editor({
     titleFormat,
     groupingPresets,
     genrePresets,
+    ignoredGenres,
     fullReleaseDate,
     genreSeparator,
     groupingSeparator,
@@ -1385,6 +1386,7 @@ export const Editor = memo(function Editor({
       genrePresets,
       fullReleaseDate,
       current.appliedRelease,
+      ignoredGenres,
     )
     onChange({
       ...applied,
@@ -1612,8 +1614,11 @@ export const Editor = memo(function Editor({
   // The user's default genres come first so they're always one click away even when a
   // release isn't matched; the release's own genres/styles follow, deduped case-insensitively
   // so a shared name (the user's "Electronic" vs a provider's "electronic") shows a single
-  // pill in the user's casing.
-  const genreChips = useMemo(() => buildGenreChips(genrePresets, release), [genrePresets, release])
+  // pill in the user's casing. A genre the DJ listed as unwanted gets no pill from the release.
+  const genreChips = useMemo(
+    () => buildGenreChips(genrePresets, release, ignoredGenres),
+    [genrePresets, release, ignoredGenres],
+  )
   const genreTags = useMemo(() => ({ ...GENRE_TAGS, separator: genreSeparator }), [genreSeparator])
   const groupingTags = useMemo(
     () => ({ ...GROUPING_TAGS, separator: groupingSeparator }),

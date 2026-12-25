@@ -1332,6 +1332,89 @@ describe('buildReleaseMeta', () => {
     expect(patch.meta.genre).toBe('Electronic')
   })
 
+  describe('genres the DJ does not want', () => {
+    const applied = (
+      rel: Parameters<typeof release>[0],
+      ignoredGenres: string[],
+      current = meta(),
+      genrePresets: string[] = [],
+    ) =>
+      buildReleaseMeta(
+        current,
+        release(rel),
+        undefined,
+        {},
+        undefined,
+        genrePresets,
+        false,
+        undefined,
+        ignoredGenres,
+      ).meta
+
+    // The request behind the setting: "Electronic" says nothing in a crate that is all
+    // electronic, and the DJ was deleting it by hand on every track they matched.
+    it('writes the first style when the broad genre is one the DJ ignores', () => {
+      const out = applied({ genres: ['Electronic'], styles: ['House', 'Deep House'] }, [
+        'Electronic',
+      ])
+      expect(out.genre).toBe('House')
+    })
+
+    // The list is typed by hand in Settings and every provider cases its genres its own
+    // way, so a match that depended on case or a stray space would fail without a sign.
+    it('matches the ignored names whatever their case or spacing', () => {
+      const out = applied({ genres: ['electronic'], styles: ['House'] }, [' ELECTRONIC '])
+      expect(out.genre).toBe('House')
+    })
+
+    it('skips an ignored style too and takes the next one', () => {
+      const out = applied({ genres: ['Electronic'], styles: ['House', 'Deep House'] }, [
+        'Electronic',
+        'House',
+      ])
+      expect(out.genre).toBe('Deep House')
+    })
+
+    it('still prefers a second genre over the styles', () => {
+      const out = applied({ genres: ['Electronic', 'Pop'], styles: ['House'] }, ['Electronic'])
+      expect(out.genre).toBe('Pop')
+    })
+
+    // A release that only offers unwanted names knows nothing useful about the genre, so
+    // it is treated like one that carries none: the DJ's own value survives, never blank.
+    it('keeps the current genre when everything the release offers is ignored', () => {
+      const out = applied(
+        { genres: ['Electronic'], styles: ['House'] },
+        ['Electronic', 'House'],
+        meta({ genre: 'Hard Trance' }),
+      )
+      expect(out.genre).toBe('Hard Trance')
+    })
+
+    // The setting is about the Genre field only: the styles are the detail the DJ keeps.
+    it('leaves the Style field whole', () => {
+      const out = applied({ genres: ['Electronic'], styles: ['House', 'Deep House'] }, [
+        'Electronic',
+        'House',
+      ])
+      expect(out.style).toBe('House, Deep House')
+    })
+
+    it('still writes the surviving name in the casing of the matching preset', () => {
+      const out = applied({ genres: ['Electronic'], styles: ['house'] }, ['Electronic'], meta(), [
+        'House',
+      ])
+      expect(out.genre).toBe('House')
+    })
+
+    // Nobody who leaves the list empty may see a different genre than before it existed.
+    it('changes nothing while the list is empty', () => {
+      expect(applied({ genres: ['Electronic'], styles: ['House'] }, []).genre).toBe('Electronic')
+      expect(applied({ styles: ['Techno', 'House'] }, []).genre).toBe('Techno')
+      expect(applied({}, [], meta({ genre: 'Hard Trance' })).genre).toBe('Hard Trance')
+    })
+  })
+
   // Several styles are the norm on Discogs ("House", "Deep House"); joining them keeps
   // the information the user came for instead of silently dropping all but the first.
   it('joins multiple styles rather than keeping only the first', () => {

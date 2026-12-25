@@ -55,6 +55,7 @@ interface Params {
   searchProvidersRef: { readonly current: SearchProviderId[] }
   importFieldsRef: { readonly current: MetaTextKey[] }
   genrePresetsRef: { readonly current: string[] }
+  ignoredGenresRef: { readonly current: string[] }
   fullReleaseDateRef: { readonly current: boolean }
   replaceLowResCoverRef: { readonly current: boolean }
   // Live view of the title-cleanup settings (the Naming pattern). Read at probe time so
@@ -110,6 +111,7 @@ export function useAutoMatch({
   searchProvidersRef,
   importFieldsRef,
   genrePresetsRef,
+  ignoredGenresRef,
   fullReleaseDateRef,
   replaceLowResCoverRef,
   matchCleanupRef,
@@ -274,6 +276,7 @@ export function useAutoMatch({
         genrePresetsRef.current,
         fullReleaseDateRef.current,
         live.appliedRelease,
+        ignoredGenresRef.current,
       )
       // Re-check ownership against the release's canonical title/artist — the editor's second
       // attempt, run here for the whole crate so the filter agrees without opening each row.
@@ -317,6 +320,7 @@ export function useAutoMatch({
       libraryIndexRef,
       importFieldsRef,
       genrePresetsRef,
+      ignoredGenresRef,
       fullReleaseDateRef,
       replaceLowResCoverRef,
       matchCleanupRef,

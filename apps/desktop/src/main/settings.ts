@@ -160,6 +160,7 @@ export const defaults: Settings = {
   // their own (the field shows a localized example as a placeholder).
   groupingPresets: [],
   genrePresets: [],
+  ignoredGenres: [],
   genreSeparator: ', ',
   groupingSeparator: ', ',
   trimWhitespace: true,

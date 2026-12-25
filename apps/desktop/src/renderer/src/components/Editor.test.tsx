@@ -247,6 +247,7 @@ function renderEditor(
     requiredFields?: string[]
     visibleFields?: string[]
     genrePresets?: string[]
+    ignoredGenres?: string[]
     genreSeparator?: string
     showLoudness?: boolean
     showSpectrum?: boolean
@@ -439,6 +440,7 @@ function renderEditor(
       asciiFileNames: props.asciiFileNames ?? false,
       titleFormat: props.titleFormat ?? '',
       genrePresets: props.genrePresets ?? [],
+      ...(props.ignoredGenres ? { ignoredGenres: props.ignoredGenres } : {}),
       ...(props.genreSeparator ? { genreSeparator: props.genreSeparator } : {}),
       groupingPresets: [],
       visibleFields: props.visibleFields ?? [],
@@ -5875,6 +5877,26 @@ describe('Editor Discogs apply', () => {
     fireEvent.click(screen.getByTestId('discogs-result'))
     fireEvent.click((await screen.findAllByTestId('discogs-track'))[0])
     expect(onChange).toHaveBeenCalled()
+  })
+
+  // The request: a DJ whose whole crate is electronic deleted "Electronic" by hand after
+  // every match. With the name in their list, the pick writes the style instead, and no
+  // chip offers the unwanted name back one tap away.
+  it('writes the style and offers no chip for a genre the DJ does not want', async () => {
+    const { getRelease } = withDiscogs()
+    getRelease.mockResolvedValue({ ...release, genres: ['Electronic'], styles: ['House'] })
+    const { onChange } = renderEditor({ id: 'a' }, 'wav', {
+      visibleFields: ['genre'],
+      ignoredGenres: ['electronic'],
+    })
+    await search()
+    fireEvent.click(screen.getByTestId('discogs-result'))
+    fireEvent.click((await screen.findAllByTestId('discogs-track'))[0])
+    expect(onChange).toHaveBeenCalledWith(
+      expect.objectContaining({ meta: expect.objectContaining({ genre: 'House' }) }),
+    )
+    expect(screen.getByTestId('chip-House')).toBeInTheDocument()
+    expect(screen.queryByTestId('chip-Electronic')).not.toBeInTheDocument()
   })
 
   // A wrong release applied earlier (often by the sweep) must not leave its label behind
