@@ -37,7 +37,7 @@ export function HelpModal({ onClose }: Props): React.JSX.Element {
         <ModalCloseButton testid="help-close" onClose={onClose} />
       </ModalHeader>
 
-      <div className="-mx-2 overflow-y-auto px-2">
+      <div className="-mx-2 -my-1 overflow-y-auto px-2 py-1">
         {items.map((id) => {
           const isOpen = open === id
           return (
