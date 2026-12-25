@@ -2386,6 +2386,7 @@ function registerIpc(): void {
         properties: ['openFile'],
         filters: [{ name: 'rekordbox master.db', extensions: ['db'] }],
       }),
+      running: DJ_PROCESSES.rekordbox.isRunning,
       cueQueue: rekordboxQueueSection(rekordboxQueue, {
         isClosed: async () => !(await DJ_PROCESSES.rekordbox.isRunning()),
         onWaiting: rekordboxQueueWatch.poke,
@@ -2418,6 +2419,7 @@ function registerIpc(): void {
       pickLibraryPath: pickLibraryPath('dialogEngineLibrary', {
         properties: ['openDirectory', 'createDirectory'],
       }),
+      running: DJ_PROCESSES.engine.isRunning,
       cueQueue: rekordboxQueueSection(engineCueQueue, {
         isClosed: async () => !(await DJ_PROCESSES.engine.isRunning()),
         onWaiting: engineCueQueueWatch.poke,
@@ -2445,6 +2447,7 @@ function registerIpc(): void {
         properties: ['openFile'],
         filters: [{ name: 'Traktor Collection', extensions: ['nml'] }],
       }),
+      running: DJ_PROCESSES.traktor.isRunning,
       cueQueue: rekordboxQueueSection(traktorCueQueue, {
         isClosed: async () => !(await DJ_PROCESSES.traktor.isRunning()),
         onWaiting: traktorCueQueueWatch.poke,
