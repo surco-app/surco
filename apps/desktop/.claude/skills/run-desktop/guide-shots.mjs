@@ -7,8 +7,15 @@
 // results come from the live search, so the machine needs the network; no Discogs token is
 // set, which is why the search panel shows its "works without setup" note.
 
-import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { execFileSync, spawnSync } from 'node:child_process'
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
 import { createRequire } from 'node:module'
 import { homedir, tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
@@ -37,9 +44,10 @@ const WIDTH = 1440
 const HEIGHT = 867
 const outDir = join(webDir, 'public/guide')
 
-export async function launch(lang, extra = {}, env = {}) {
+export async function launch(lang, extra = {}, env = {}, tagIndex) {
   const ud = join(tmpdir(), `surco-guide-shots-${lang}-${Date.now()}`)
   mkdirSync(ud, { recursive: true })
+  if (tagIndex && existsSync(tagIndex)) copyFileSync(tagIndex, join(ud, 'tag-index.json'))
   writeFileSync(
     join(ud, 'settings.json'),
     JSON.stringify({
@@ -79,8 +87,8 @@ export async function open(app, page, paths) {
   await page.waitForSelector('[data-testid="track-row"]', { timeout: 30000 })
 }
 
-export async function save(page, name, park = true) {
-  if (park) await page.mouse.move(2, 2)
+export async function save(page, name) {
+  await page.mouse.move(2, 2)
   await page.waitForTimeout(300)
   const png = join(outDir, `${name}.png`)
   await page.screenshot({ path: png })
@@ -241,18 +249,23 @@ export const ALBUM_SCENES = {
   },
 }
 
-// The rekordbox scene edits cues, so it runs on an APFS clone of this Mac's collection
-// (master.db and its share folder with the analysis files), never on the real one, and
-// the window is killed rather than closed: nothing is ever saved, not even to the clone.
+// The rekordbox scenes run on an APFS clone of this Mac's collection (master.db and its share
+// folder with the analysis files), never on the real one, and the window is killed rather
+// than closed. Most of them save nothing, not even to the clone; the ones that do get a clone
+// to themselves (onOwnClone).
+const CLONE_DIR = join(tmpdir(), 'surco-guide-rekordbox')
+
 export function rekordboxClone() {
   const real = join(homedir(), 'Library/Pioneer/rekordbox')
-  const dir = join(tmpdir(), 'surco-guide-rekordbox')
-  if (!existsSync(join(dir, 'master.db'))) {
-    mkdirSync(dir, { recursive: true })
-    execFileSync('cp', ['-c', join(real, 'master.db'), dir])
-    execFileSync('cp', ['-c', '-R', join(real, 'share'), dir])
+  if (!existsSync(join(CLONE_DIR, 'master.db'))) {
+    // Copied while rekordbox writes it, master.db could be caught halfway through.
+    if (spawnSync('/usr/bin/pgrep', ['-x', 'rekordbox']).status === 0)
+      throw new Error('Quit rekordbox before its collection is cloned')
+    mkdirSync(CLONE_DIR, { recursive: true })
+    execFileSync('cp', ['-c', join(real, 'master.db'), CLONE_DIR])
+    execFileSync('cp', ['-c', '-R', join(real, 'share'), CLONE_DIR])
   }
-  return join(dir, 'master.db')
+  return join(CLONE_DIR, 'master.db')
 }
 
 async function openFromRekordbox(page) {
@@ -312,34 +325,41 @@ async function openPrayCues(page) {
   await wait(page, 1500)
 }
 
-// The cue scenes change nothing: Cuadrar leaves the reference track's grid as it is and the
-// flow menu is only opened, so nothing reaches even the clone.
+// One stop in each tempo zone of the reference track's grid, in 16-bar steps of the playhead
+// from where the editor opens: a move of the grid takes only the zone under the playhead.
+const ZONE_STEPS = [2, 2, 1, 1, 5]
+
+async function stepPlayhead(page, key, times) {
+  await page.focus('[data-testid="cues-editor"]')
+  for (let i = 0; i < times; i++) {
+    await page.keyboard.press(key)
+    await wait(page, 500)
+  }
+}
+
+// Eight presses of 5 ms each.
+async function moveZoneLate(page) {
+  for (let i = 0; i < 8; i++) {
+    await page.click('[data-testid="cues-grid-right"]')
+    await wait(page, 120)
+  }
+}
+
+async function cuadrarSays(page, kind) {
+  const slot = page.locator('[data-testid="cues-grid-auto-slot"]:not([data-kind="measuring"])')
+  await slot.waitFor({ timeout: 120000 })
+  await page
+    .locator(`[data-testid="cues-grid-auto-slot"][data-kind="${kind}"]`)
+    .waitFor({ timeout: 60000 })
+    .catch(async () => {
+      throw new Error(`Cuadrar says ${await slot.getAttribute('data-kind')}, not ${kind}`)
+    })
+}
+
+// The flow menu is only opened. The grid scene writes: the reference track's grid is right
+// and Cuadrar would leave it alone, so the scene first saves it 40 ms late, as a grid the
+// program laid badly arrives, and Cuadrar saves the one it lays. All of it lands on the clone.
 export const CUE_SCENES = {
-  // Shot two zoom steps in, where each grid line shows against its kick, with the pointer
-  // left on Cuadrar: that keeps on screen the sentence the button answers with.
-  rejilla: {
-    keepPointer: true,
-    run: async (_app, page) => {
-      await page.click('[data-testid="cue-zoom-in"]')
-      await page.click('[data-testid="cue-zoom-in"]')
-      await wait(page, 800)
-      await page.click('[data-testid="cues-grid-auto"]')
-      await wait(page, 1500)
-      const slot = page.locator('[data-testid="cues-grid-auto-slot"]:not([data-kind="measuring"])')
-      await slot.waitFor({ timeout: 120000 })
-      const kind = await slot.getAttribute('data-kind')
-      if (kind !== 'on') throw new Error(`Cuadrar answered ${kind} on the reference track`)
-      await page.mouse.move(2, 2)
-      await wait(page, 600)
-      await page.hover('[data-testid="cues-grid-auto"]')
-      await wait(page, 1200)
-    },
-    after: async (_app, page) => {
-      await page.mouse.move(2, 2)
-      await page.click('[data-testid="cue-zoom-reset"]')
-      await wait(page, 800)
-    },
-  },
   // The flow menu open over the track's own cues: every flow that ships, drawn with the cues
   // it places, next to Auto mark.
   rekordbox: {
@@ -350,6 +370,50 @@ export const CUE_SCENES = {
     after: async (_app, page) => {
       await page.keyboard.press('Escape')
       await wait(page, 600)
+    },
+  },
+  // Shot two zoom steps in, where each grid line shows against its kick, once Cuadrar has
+  // put the grid back on the beats: its button keeps the tick of a grid it squared.
+  rejilla: {
+    run: async (_app, page) => {
+      await moveZoneLate(page)
+      for (const steps of ZONE_STEPS) {
+        await stepPlayhead(page, 'ArrowRight', steps)
+        await moveZoneLate(page)
+      }
+      await stepPlayhead(
+        page,
+        'ArrowLeft',
+        ZONE_STEPS.reduce((sum, steps) => sum + steps),
+      )
+      await page.click('[data-testid="cues-save"]')
+      await page.mouse.move(2, 2)
+      await page.locator('[data-testid="cues-save"]:disabled').waitFor({ timeout: 60000 })
+      await cuadrarSays(page, 'off')
+      await wait(page, 3000)
+      await page.click('[data-testid="cues-grid-auto"]')
+      await page.mouse.move(2, 2)
+      await cuadrarSays(page, 'adjusted')
+      // Its save mounts the editor anew, back at the first zoom.
+      await wait(page, 3000)
+      await page.click('[data-testid="cue-zoom-in"]')
+      await page.click('[data-testid="cue-zoom-in"]')
+      await page.mouse.move(2, 2)
+      // The grid it replaced stays dashed under the new one for a moment, and for as long as
+      // the pointer is on Cuadrar: the shot waits for it to go, with the pointer away.
+      await page.waitForFunction(
+        () =>
+          document.querySelector('[data-testid="cue-detail-grid-before-layer"]')?.dataset.shown !==
+          'true',
+        null,
+        { timeout: 30000 },
+      )
+      await wait(page, 2000)
+      await cuadrarSays(page, 'adjusted')
+    },
+    after: async (_app, page) => {
+      await page.click('[data-testid="cue-zoom-reset"]')
+      await wait(page, 800)
     },
   },
 }
@@ -390,10 +454,14 @@ export const LIBRARY_SCENES = {
 }
 
 // The smart list is shot on its rules and cancelled, so nothing is created. The number under
-// the rules needs the tags of the whole clone collection, more than half an hour of reading
-// off the NAS on a new profile, so the shot shows rekordbox still counting.
+// the rules needs the tags of the whole clone collection, read off the NAS on a new profile.
+// The first profile to count leaves its index of them here, and every later launch starts
+// from it and reads only the tracks it has not seen.
+const TAG_INDEX = join(tmpdir(), 'surco-guide-tag-index.json')
+const COUNT_TIMEOUT_MS = 90 * 60000
+
 export const SMART_LIST_SCENE = {
-  run: async (_app, page) => {
+  run: async (_app, page, ud) => {
     await page.click('[data-testid="source-rail-rekordbox"]')
     await page.waitForTimeout(3000)
     await page.click('[data-testid="source-tree-new-smart"]')
@@ -411,7 +479,14 @@ export const SMART_LIST_SCENE = {
     await page.fill('[data-testid="smart-rule-1-value"]', '1995')
     await page.fill('[data-testid="smart-rule-1-value2"]', '1999')
     await page.locator('[data-testid="smart-count-rekordbox"]').waitFor({ timeout: 60000 })
-    await wait(page, 1500)
+    const asked = Date.now()
+    await page
+      .locator('[data-testid="smart-count-rekordbox-pending"]')
+      .waitFor({ state: 'detached', timeout: COUNT_TIMEOUT_MS })
+    console.log(`listas counted in ${Math.round((Date.now() - asked) / 1000)} s`)
+    // The index is written two seconds after the read ends, and not at all when it read nothing.
+    await wait(page, 4000)
+    if (existsSync(join(ud, 'tag-index.json'))) copyFileSync(join(ud, 'tag-index.json'), TAG_INDEX)
   },
   after: async (_app, page) => {
     await page.click('[data-testid="smart-cancel"]')
@@ -448,8 +523,8 @@ export const TRACKLIST_SCENE = {
 }
 
 // Surco asks to quit rekordbox before writing whenever the program runs, whatever library
-// it is pointed at, and that question never shows over the hidden window. The session is
-// written to the clone, so the rekordbox check alone answers "closed" for this launch.
+// it is pointed at, and that question never shows over the hidden window. The scenes that
+// write do it to the clone, so the rekordbox check alone answers "closed" for their launch.
 const REKORDBOX_CLOSED = { PATH: `${join(here, 'fake-bin')}:${process.env.PATH}` }
 
 const FOLDER_ROLES = {
@@ -545,23 +620,39 @@ const CUE_SETTINGS = { activeCueFlow: 'entrada-y-drop' }
 // A smart list is offered only in a program Surco keeps up to date.
 const SMART_LIST_SETTINGS = { syncRekordbox: true }
 
-async function shoot(app, page, lang, id, scene) {
-  await scene.run(app, page)
-  await save(page, `${id}-${lang}`, !scene.keepPointer)
+async function shoot(app, page, lang, id, scene, ud) {
+  await scene.run(app, page, ud)
+  await save(page, `${id}-${lang}`)
   if (scene.after) await scene.after(app, page)
   console.log(`${id} ${lang}`)
 }
 
 // Killed rather than closed, so nothing is ever saved back, and killed even when a scene
 // throws, or the app outlives the script.
-async function onRekordboxClone(lang, run, env = {}, settings = {}) {
+async function onRekordboxClone(lang, run, env = {}, settings = {}, tagIndex) {
   let app
   try {
-    const launched = await launch(lang, { rekordboxDbPath: rekordboxClone(), ...settings }, env)
+    const launched = await launch(
+      lang,
+      { rekordboxDbPath: rekordboxClone(), ...settings },
+      env,
+      tagIndex,
+    )
     app = launched.app
-    await run(launched.app, launched.page)
+    await run(launched.app, launched.page, launched.ud)
   } finally {
     app?.process().kill('SIGKILL')
+  }
+}
+
+// A scene that writes gets a clone to itself, made anew and gone once it is shot, so no other
+// scene reads what it left.
+async function onOwnClone(lang, run, settings = {}) {
+  rmSync(CLONE_DIR, { recursive: true, force: true })
+  try {
+    await onRekordboxClone(lang, run, REKORDBOX_CLOSED, settings)
+  } finally {
+    rmSync(CLONE_DIR, { recursive: true, force: true })
   }
 }
 
@@ -587,13 +678,12 @@ async function main() {
     }
     const cues = Object.entries(CUE_SCENES).filter(([id]) => want(id))
     if (cues.length)
-      await onRekordboxClone(
+      await onOwnClone(
         lang,
         async (app, page) => {
           await openPrayCues(page)
           for (const [id, scene] of cues) await shoot(app, page, lang, id, scene)
         },
-        {},
         CUE_SETTINGS,
       )
     if (want('reproductor'))
@@ -603,9 +693,10 @@ async function main() {
     if (want('listas'))
       await onRekordboxClone(
         lang,
-        (app, page) => shoot(app, page, lang, 'listas', SMART_LIST_SCENE),
+        (app, page, ud) => shoot(app, page, lang, 'listas', SMART_LIST_SCENE, ud),
         {},
         SMART_LIST_SETTINGS,
+        TAG_INDEX,
       )
     if (want('tracklist'))
       await onRekordboxClone(lang, (app, page) =>
@@ -627,19 +718,8 @@ async function main() {
       for (const [id, scene] of album) await shoot(app, page, lang, id, scene)
       await app.close()
     }
-    if (want('sesion')) {
-      const clone = join(tmpdir(), 'surco-guide-rekordbox')
-      rmSync(clone, { recursive: true, force: true })
-      try {
-        await onRekordboxClone(
-          lang,
-          (app, page) => shoot(app, page, lang, 'sesion', SESSION_SCENE),
-          REKORDBOX_CLOSED,
-        )
-      } finally {
-        rmSync(clone, { recursive: true, force: true })
-      }
-    }
+    if (want('sesion'))
+      await onOwnClone(lang, (app, page) => shoot(app, page, lang, 'sesion', SESSION_SCENE))
   }
 }
 
