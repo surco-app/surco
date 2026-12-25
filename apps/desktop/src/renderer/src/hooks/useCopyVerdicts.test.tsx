@@ -3,6 +3,7 @@ import { QueryClientProvider } from '@tanstack/react-query'
 import { renderHook, waitFor } from '@testing-library/react'
 import type React from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import '../i18n'
 import { createQueryClient } from '../lib/queryClient'
 import { useCopyVerdicts } from './useCopyVerdicts'
 
@@ -74,7 +75,7 @@ describe('useCopyVerdicts', () => {
     expect(result.current.map((row) => row.verdict?.winner)).toEqual(['b', 'a'])
     expect(result.current.map((row) => row.copy?.ext)).toEqual(['WAV', 'MP3'])
     expect(result.current[0].here?.ext).toBe('MP3')
-    expect(result.current.map((row) => row.format)).toEqual(['', 'MP3 320'])
+    expect(result.current.map((row) => row.format)).toEqual(['', 'MP3 · 320 kbps · 44.1 kHz'])
     expect(result.current.map((row) => row.copy?.durationSec)).toEqual([447.9, 483.2])
   })
 
@@ -172,7 +173,7 @@ describe('useCopyVerdicts', () => {
       const { result } = renderGone()
       await waitFor(() => expect(result.current[0].missing).toBe(true))
       expect(result.current[0].unreadable).toBe(false)
-      await waitFor(() => expect(result.current[1].format).toBe('MP3 320'))
+      await waitFor(() => expect(result.current[1].format).toBe('MP3 · 320 kbps · 44.1 kHz'))
       expect(result.current[1]).toMatchObject({ missing: false, unreadable: false })
     },
   )
@@ -216,7 +217,7 @@ describe('useCopyVerdicts', () => {
     const { result } = renderHook(() => useCopyVerdicts('/here/a.mp3', ['/lib/gone.mp3']), {
       wrapper,
     })
-    await waitFor(() => expect(result.current[0].format).toBe('MP3 320'))
+    await waitFor(() => expect(result.current[0].format).toBe('MP3 · 320 kbps · 44.1 kHz'))
     expect(result.current[0]).toMatchObject({ missing: false, unreadable: false })
   })
 
@@ -250,7 +251,7 @@ describe('useCopyVerdicts', () => {
     const { result } = renderGone()
     await waitFor(() => expect(fileExists).toHaveBeenCalled())
     expect(result.current[0]).toMatchObject({ checking: true, missing: false, unreadable: false })
-    await waitFor(() => expect(result.current[1].format).toBe('MP3 320'))
+    await waitFor(() => expect(result.current[1].format).toBe('MP3 · 320 kbps · 44.1 kHz'))
     expect(result.current[1].checking).toBe(false)
   })
 

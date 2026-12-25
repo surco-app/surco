@@ -99,41 +99,53 @@ describe('libraryCopyFormat', () => {
     ...over,
   })
 
+  const tr = (key: string, params?: Record<string, unknown>) =>
+    key === 'editor.propBitDepthValue' ? `${params?.bits} bits` : `${params?.kbps} kbps`
+
   // Whether to replace a library copy with a better rip hinges on how good the copy is: an
-  // MP3 at 128 is worth replacing, one at 320 maybe not. A lossy file's quality is its bitrate.
-  it('names a lossy copy by format and bitrate', () => {
-    expect(libraryCopyFormat(probe({ codec: 'mp3', bitrateKbps: 320 }), '/m/a.mp3', 'en')).toBe(
-      'MP3 320',
+  // MP3 at 128 is worth replacing, one at 320 maybe not. A lossy file's quality is its bitrate,
+  // and its sample rate still tells a 48 kHz rip from a CD one.
+  it('names a lossy copy by format, bitrate and sample rate', () => {
+    expect(libraryCopyFormat(probe({ codec: 'mp3', bitrateKbps: 320 }), '/m/a.mp3', tr, 'en')).toBe(
+      'MP3 · 320 kbps · 44.1 kHz',
     )
   })
 
   // An .m4a holds AAC or ALAC and the extension cannot say which, yet that is the whole
   // difference between a lossy copy and a lossless one. The probed codec decides.
   it('tells AAC from ALAC inside an .m4a by the probed codec', () => {
-    expect(libraryCopyFormat(probe({ codec: 'aac', bitrateKbps: 256 }), '/m/a.m4a', 'en')).toBe(
-      'AAC 256',
+    expect(libraryCopyFormat(probe({ codec: 'aac', bitrateKbps: 256 }), '/m/a.m4a', tr, 'en')).toBe(
+      'AAC · 256 kbps · 44.1 kHz',
     )
     expect(
-      libraryCopyFormat(probe({ codec: 'alac', bitDepth: 16, bitrateKbps: 900 }), '/m/a.m4a', 'en'),
-    ).toBe('ALAC 16/44.1')
+      libraryCopyFormat(
+        probe({ codec: 'alac', bitDepth: 16, bitrateKbps: 900 }),
+        '/m/a.m4a',
+        tr,
+        'en',
+      ),
+    ).toBe('ALAC · 16 bits · 44.1 kHz')
   })
 
   // A lossless copy's bitrate only measures how well it compressed; its resolution is what
-  // a better rip could beat.
+  // a better rip could beat, said with its units so it reads without knowing the shorthand.
   it('names a lossless copy by bit depth and sample rate', () => {
     expect(
       libraryCopyFormat(
         probe({ codec: 'pcm_s24be', bitDepth: 24, sampleRateHz: 96000, bitrateKbps: 4608 }),
         '/m/a.aiff',
+        tr,
         'es',
       ),
-    ).toBe('AIFF 24/96')
-    expect(libraryCopyFormat(probe({ codec: 'pcm_s16le', bitDepth: 16 }), '/m/a.wav', 'es')).toBe(
-      'WAV 16/44,1',
-    )
+    ).toBe('AIFF · 24 bits · 96 kHz')
+    expect(
+      libraryCopyFormat(probe({ codec: 'pcm_s16le', bitDepth: 16 }), '/m/a.wav', tr, 'es'),
+    ).toBe('WAV · 16 bits · 44,1 kHz')
   })
 
   it('falls back to the bare format when the probe read no quality figure', () => {
-    expect(libraryCopyFormat(probe({ codec: 'mp3' }), '/m/a.mp3', 'en')).toBe('MP3')
+    expect(libraryCopyFormat(probe({ codec: 'mp3', sampleRateHz: 0 }), '/m/a.mp3', tr, 'en')).toBe(
+      'MP3',
+    )
   })
 })

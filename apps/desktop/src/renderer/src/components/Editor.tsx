@@ -1167,7 +1167,7 @@ export const Editor = memo(function Editor({
   const replacedCopyQuery = useTrackProperties(libraryCopyPath, libraryShown && !!libraryCopyPath)
   const replacedCopyProps = replacedCopyQuery.data
   const replacedCopyFormat = replacedCopyProps
-    ? libraryCopyFormat(replacedCopyProps, libraryCopyPath, i18n.language)
+    ? libraryCopyFormat(replacedCopyProps, libraryCopyPath, tr, i18n.language)
     : ''
   const replacedCopySpectrum = useCachedSpectrum(libraryCopyPath)
   // The measured comparison of the two copies, 'a' this file and 'b' the library's. Until
@@ -1234,7 +1234,7 @@ export const Editor = memo(function Editor({
     programCopies.some((copy) => copy.isThisFile),
   )
   const thisFileFormat = thisFileProps
-    ? libraryCopyFormat(thisFileProps, item.inputPath, i18n.language)
+    ? libraryCopyFormat(thisFileProps, item.inputPath, tr, i18n.language)
     : ''
   const programVerdicts = useCopyVerdicts(
     item.inputPath,
