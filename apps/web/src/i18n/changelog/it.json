@@ -47,6 +47,26 @@
       {
         "text": "Le liste smart conservano i loro brani anche quando il disco su cui si trovano non è collegato.",
         "in": "1.56.0"
+      },
+      {
+        "text": "Cambia le stelle di un brano di Engine DJ in Surco e le avrà anche Engine DJ. Prima si salvavano solo nel file.",
+        "in": "1.56.1"
+      },
+      {
+        "text": "Nella vista Lista ora puoi ordinare per «Genere». Lo trovi nel menu di ordinamento, dopo Artista.",
+        "in": "1.56.1"
+      },
+      {
+        "text": "«Nella tua libreria» mostra ogni programma su una sola riga, con i bit, i kbps e i kHz della tua copia.",
+        "in": "1.56.1"
+      },
+      {
+        "text": "I pulsanti e le righe non si spostano più mentre Surco cerca, misura o analizza.",
+        "in": "1.56.1"
+      },
+      {
+        "text": "Con Serato o VirtualDJ e più dischi collegati, Surco non si blocca più mentre cerca le tue librerie.",
+        "in": "1.56.1"
       }
     ]
   },

@@ -47,6 +47,26 @@
       {
         "text": "Les llistes intel·ligents conserven les seves pistes encara que el disc on són no estigui connectat.",
         "in": "1.56.0"
+      },
+      {
+        "text": "Canvia les estrelles d'una pista d'Engine DJ a Surco i Engine DJ també les tindrà. Abans només es desaven al fitxer.",
+        "in": "1.56.1"
+      },
+      {
+        "text": "A la vista Llista ja pots ordenar per «Gènere». És al menú d'ordre, després d'Artista.",
+        "in": "1.56.1"
+      },
+      {
+        "text": "«A la teva biblioteca» diu cada programa en una sola línia, amb els bits, els kbps i els kHz de la teva còpia.",
+        "in": "1.56.1"
+      },
+      {
+        "text": "Els botons i les files ja no es mouen mentre Surco cerca, mesura o analitza.",
+        "in": "1.56.1"
+      },
+      {
+        "text": "Amb Serato o VirtualDJ i diversos discos connectats, Surco ja no es queda aturat mentre cerca les teves biblioteques.",
+        "in": "1.56.1"
       }
     ]
   },

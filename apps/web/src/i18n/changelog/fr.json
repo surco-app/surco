@@ -47,6 +47,26 @@
       {
         "text": "Les listes intelligentes gardent leurs morceaux même quand le disque où ils se trouvent n'est pas connecté.",
         "in": "1.56.0"
+      },
+      {
+        "text": "Change les étoiles d’un morceau d’Engine DJ dans Surco et Engine DJ les aura aussi. Avant, elles étaient seulement enregistrées dans le fichier.",
+        "in": "1.56.1"
+      },
+      {
+        "text": "Dans la vue Liste, tu peux maintenant trier par « Genre ». C’est dans le menu de tri, après Artiste.",
+        "in": "1.56.1"
+      },
+      {
+        "text": "« Dans ta bibliothèque » montre chaque programme sur une seule ligne, avec les bits, les kbps et les kHz de ta copie.",
+        "in": "1.56.1"
+      },
+      {
+        "text": "Les boutons et les lignes ne bougent plus pendant que Surco cherche, mesure ou analyse.",
+        "in": "1.56.1"
+      },
+      {
+        "text": "Avec Serato ou VirtualDJ et plusieurs disques branchés, Surco ne se fige plus pendant qu’il cherche tes bibliothèques.",
+        "in": "1.56.1"
       }
     ]
   },

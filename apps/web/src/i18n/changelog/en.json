@@ -47,6 +47,26 @@
       {
         "text": "Smart lists keep their tracks even when the drive they are on is not connected.",
         "in": "1.56.0"
+      },
+      {
+        "text": "Change the stars of an Engine DJ track in Surco and Engine DJ gets them too. Before, they were only saved in the file.",
+        "in": "1.56.1"
+      },
+      {
+        "text": "In the List view you can now sort by “Genre”. It is in the sort menu, after Artist.",
+        "in": "1.56.1"
+      },
+      {
+        "text": "“In your library” gives each program a single line, with the bits, kbps and kHz of your copy.",
+        "in": "1.56.1"
+      },
+      {
+        "text": "Buttons and rows no longer move while Surco searches, measures or analyzes.",
+        "in": "1.56.1"
+      },
+      {
+        "text": "With Serato or VirtualDJ and several disks connected, Surco no longer freezes while it looks for your libraries.",
+        "in": "1.56.1"
       }
     ]
   },

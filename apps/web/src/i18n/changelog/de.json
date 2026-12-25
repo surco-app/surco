@@ -47,6 +47,26 @@
       {
         "text": "Intelligente Listen behalten ihre Tracks, auch wenn das Laufwerk, auf dem sie liegen, nicht verbunden ist.",
         "in": "1.56.0"
+      },
+      {
+        "text": "Ändere die Sterne eines Tracks aus Engine DJ in Surco, und Engine DJ bekommt sie auch. Bisher wurden sie nur in der Datei gespeichert.",
+        "in": "1.56.1"
+      },
+      {
+        "text": "In der Ansicht Liste kannst du jetzt nach „Genre“ sortieren. Du findest es im Sortiermenü nach Künstler.",
+        "in": "1.56.1"
+      },
+      {
+        "text": "„In deiner Bibliothek“ zeigt jedes Programm in einer einzigen Zeile, mit Bit, kbps und kHz deiner Kopie.",
+        "in": "1.56.1"
+      },
+      {
+        "text": "Knöpfe und Zeilen verschieben sich nicht mehr, während Surco sucht, misst oder analysiert.",
+        "in": "1.56.1"
+      },
+      {
+        "text": "Mit Serato oder VirtualDJ und mehreren angeschlossenen Laufwerken friert Surco nicht mehr ein, während es deine Bibliotheken sucht.",
+        "in": "1.56.1"
       }
     ]
   },

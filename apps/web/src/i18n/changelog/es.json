@@ -47,6 +47,26 @@
       {
         "text": "Las listas inteligentes conservan sus pistas aunque el disco donde están no esté conectado.",
         "in": "1.56.0"
+      },
+      {
+        "text": "Cambia las estrellas de una pista de Engine DJ en Surco y Engine DJ también las tendrá. Antes solo se guardaban en el archivo.",
+        "in": "1.56.1"
+      },
+      {
+        "text": "En la vista Lista ya puedes ordenar por «Género». Está en el menú de orden, detrás de Artista.",
+        "in": "1.56.1"
+      },
+      {
+        "text": "«En tu biblioteca» dice cada programa en una sola línea, con los bits, los kbps y los kHz de tu copia.",
+        "in": "1.56.1"
+      },
+      {
+        "text": "Los botones y las filas ya no se mueven mientras Surco busca, mide o analiza.",
+        "in": "1.56.1"
+      },
+      {
+        "text": "Con Serato o VirtualDJ y varios discos conectados, Surco ya no se queda parado mientras busca tus bibliotecas.",
+        "in": "1.56.1"
       }
     ]
   },
