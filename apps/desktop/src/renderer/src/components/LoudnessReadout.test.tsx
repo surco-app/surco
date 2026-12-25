@@ -304,11 +304,15 @@ describe('LoudnessReadout rows', () => {
 })
 
 describe('LoudnessReadout peak over 0', () => {
-  it('says in words what a peak over 0 can do, and names the peak', () => {
+  // Under the peak's own figure, so the peak is named once and the warning sits on the
+  // number it speaks of instead of in a row of its own further down.
+  it('says in words what a peak over 0 can do, under the peak figure itself', () => {
     render(<Readout loudness={{ ...loud, truePeakDb: 0.4 }} normalize={off} onShowHelp={vi.fn()} />)
-    const note = screen.getByTestId('loudness-peak-note')
-    expect(note).toHaveTextContent('Over 0, it can distort')
-    expect(note).toHaveTextContent('Peak')
+    const pill = screen.getByTestId('loudness-pill-peak')
+    expect(within(pill).getByTestId('loudness-peak-note')).toHaveTextContent(
+      'Over 0, it can distort',
+    )
+    expect(screen.getAllByText('Peak')).toHaveLength(1)
     expect(screen.getByTestId('loudness-grade-mark-peak')).toHaveAttribute('data-shape', 'square')
   })
 
@@ -322,7 +326,7 @@ describe('LoudnessReadout peak over 0', () => {
 describe('LoudnessReadout words in a narrow editor', () => {
   it('lets the words of a peak over 0 and of a failed measurement wrap instead of cutting them', () => {
     render(<Readout loudness={{ ...loud, truePeakDb: 1 }} normalize={off} onShowHelp={vi.fn()} />)
-    expect(screen.getByTestId('loudness-peak-note').querySelector('dd')).not.toHaveClass('truncate')
+    expect(screen.getByTestId('loudness-pill-peak').querySelector('dd')).not.toHaveClass('truncate')
     cleanup()
     render(<LoudnessReadout loudness={null} levels={null} normalize={off} onShowHelp={vi.fn()} />)
     expect(screen.getByTestId('loudness-failed').querySelector('dt')).not.toHaveClass('shrink-0')
