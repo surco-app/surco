@@ -4629,3 +4629,113 @@ describe('useTrackLibrary a row removed before its file was read', () => {
     })
   })
 })
+
+// A selection of a big rekordbox playlist, or a library retagged elsewhere, brings thousands of
+// full reads. Each reply lands in its own task and wrote the crate on its own, which re-rendered
+// the whole App once per file.
+describe('useTrackLibrary writes while many loaded rows are read again', () => {
+  const COUNT = 60
+  const paths = Array.from({ length: COUNT }, (_, i) => `/m/${i}.wav`)
+
+  async function setupLoaded(partial: boolean) {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] })
+    const answer = { duration: 180, cover: null, foreignTags: [] }
+    const light = { ...answer, tags: { ...emptyMetadata(), title: 'Old' }, partial }
+    const pending: { path: string; land: (failed?: boolean) => void }[] = []
+    const { fireChanged } = setApi({
+      readMetaCached: vi.fn<Api['readMetaCached']>(async (rows) =>
+        Object.fromEntries(rows.map((r) => [r.path, light])),
+      ),
+      readMeta: vi.fn<Api['readMeta']>(
+        (path) =>
+          new Promise((resolve) => {
+            pending.push({
+              path,
+              land: (failed = false) =>
+                resolve({
+                  ...answer,
+                  tags: { ...emptyMetadata(), title: 'New' },
+                  ...(failed && { failed: true as const }),
+                }),
+            })
+          }),
+      ),
+    })
+    let renders = 0
+    const { result } = renderHook(() => {
+      renders++
+      return useTrackLibrary({
+        setSelection: vi.fn(),
+        onForget: vi.fn(),
+        onRemove: vi.fn(),
+        onClear: vi.fn(),
+        onMetaLoaded: vi.fn(),
+        onDuplicatesSkipped: vi.fn(),
+        onNoAudioFound: vi.fn(),
+        onMetaReadFailed: vi.fn(),
+      })
+    })
+    const settle = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)))
+    await act(async () => {
+      void result.current.addPaths(paths)
+      await vi.advanceTimersByTimeAsync(3000)
+    })
+    expect(result.current.tracks.every((t) => !t.loadingMeta && !!t.metaPartial === partial)).toBe(
+      true,
+    )
+    // Outside act: act folds the renders together whatever the hook does.
+    const landAll = async () => {
+      while (pending.length > 0) {
+        pending.shift()?.land()
+        await vi.advanceTimersByTimeAsync(10)
+      }
+    }
+    const ids = result.current.tracks.map((t) => t.id)
+    return { result, ids, pending, fireChanged, landAll, settle, renders: () => renders }
+  }
+
+  it('writes a big selection about once a second', async () => {
+    const { result, ids, landAll, settle, renders } = await setupLoaded(true)
+    const before = renders()
+    act(() => result.current.completeTracksMeta(ids))
+    await landAll()
+    await settle(1100)
+
+    expect(result.current.tracks.every((t) => !t.metaPartial)).toBe(true)
+    expect(renders() - before).toBeLessThanOrEqual(4)
+  })
+
+  it('writes the files changed on disk about once a second', async () => {
+    const { result, fireChanged, landAll, settle, renders } = await setupLoaded(false)
+    const before = renders()
+    act(() => fireChanged({ changed: paths, gone: [] }))
+    await settle(0)
+    await landAll()
+    await settle(1100)
+
+    expect(result.current.tracks.every((t) => t.meta.title === 'New')).toBe(true)
+    expect(renders() - before).toBeLessThanOrEqual(4)
+  })
+
+  // A conversion awaits the row and then reads it back: a write still held for the batch would
+  // convert it without its foreign tags or its own art.
+  it('has the row whole for who awaits it, though its read came with a big selection', async () => {
+    const { result, ids, pending, settle } = await setupLoaded(true)
+    act(() => result.current.completeTracksMeta(ids))
+    await settle(0)
+    pending.shift()?.land()
+    await settle(0)
+    const next = pending[0]
+    const id = result.current.tracks.find((t) => t.inputPath === next.path)?.id as string
+    let whole: boolean | undefined
+    await act(async () => {
+      const awaited = result.current.completeTrackMeta(id).then(() => {
+        whole = !result.current.tracksRef.current.find((t) => t.id === id)?.metaPartial
+      })
+      next.land()
+      await awaited
+    })
+
+    expect(whole).toBe(true)
+  })
+})

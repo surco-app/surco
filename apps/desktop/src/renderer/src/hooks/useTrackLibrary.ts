@@ -345,7 +345,8 @@ export function useTrackLibrary({
   // result that repeats them. They are Surco's plumbing, not a user duplicate, so the skip
   // notice discounts them — and consumes the set, one import at a time. See addPaths.
   const streamedPaths = useRef(new Set<string>())
-  const backgroundCompletions = useRef(0)
+  const completing = useRef(new Map<string, Promise<void>>())
+  const backgroundReads = useRef(0)
   // removeTrack must keep a stable identity (memoized rows depend on it) while App's
   // registry-cleanup callback is recreated every render; the ref bridges the two.
   const onRemoveRef = useRef(onRemove)
@@ -464,7 +465,8 @@ export function useTrackLibrary({
     if (metaFlushScheduled.current) return
     metaFlushScheduled.current = true
     const importing = [...disks.current.values()].some((d) => d.asks.size > 0 || d.total > 0)
-    const span = importing || backgroundCompletions.current > 0 ? IMPORT_FLUSH_MS : META_FLUSH_MS
+    const manyReads = backgroundReads.current > 0 || completing.current.size > READ_CONCURRENCY
+    const span = importing || manyReads ? IMPORT_FLUSH_MS : META_FLUSH_MS
     const wait = lastMetaFlush.current + span - performance.now()
     if (wait <= 0) queueMicrotask(flushMetaPatches)
     else metaFlushTimer.current = setTimeout(flushMetaPatches, wait)
@@ -1125,42 +1127,45 @@ export function useTrackLibrary({
 
   // The file changed after the row was read: merged against that earlier read, so the fields
   // the user left alone take the file's new values and the ones they typed stay.
-  const refreshChangedTrack = useStableCallback(async (id: string): Promise<boolean> => {
+  const readChangedTrack = useStableCallback(async (id: string): Promise<boolean> => {
     const current = tracksRef.current.find((t) => t.id === id)
     if (!current) return false
     const read = diskMeta(current)
-    const ok = await loadTrackMeta({
+    return loadTrackMeta({
       ...newTrack(current.inputPath),
       id: current.id,
       ...(read && { meta: read }),
     })
+  })
+  const refreshChangedTrack = useStableCallback(async (id: string): Promise<boolean> => {
+    const ok = await readChangedTrack(id)
     flushMetaPatches()
     return ok
   })
 
-  const completing = useRef(new Map<string, Promise<void>>())
-  // A completion someone waits on jumps the queue and is written at once; one in the
-  // background waits its turn and is written with the rest, like an import's reads.
+  // One in the background is written like an import's reads. The rest are written in short
+  // windows, until a big selection queues more than the reads under way at once.
   function completeRow(current: TrackItem, urgent: boolean): Promise<void> {
     const inFlight = completing.current.get(current.id)
     if (inFlight) return inFlight
-    if (!urgent) backgroundCompletions.current += 1
+    if (!urgent) backgroundReads.current += 1
     const completion = readSlot.current
-      .run(current.id, () => completeFromFullRead(current.id, current.inputPath, urgent))
+      .run(current.id, () => completeFromFullRead(current.id, current.inputPath))
       .finally(() => {
-        if (!urgent) backgroundCompletions.current -= 1
+        if (!urgent) backgroundReads.current -= 1
       })
     completing.current.set(current.id, completion)
     return completion
   }
-  const completeTrackMeta = useStableCallback((id: string): Promise<void> => {
+  const completeTrackMeta = useStableCallback(async (id: string): Promise<void> => {
     flushMetaPatches()
     const current = tracksRef.current.find((t) => t.id === id)
-    if (!current?.metaPartial) return completing.current.get(id) ?? Promise.resolve()
+    if (!current?.metaPartial) return
     const queued = !completing.current.has(id)
     const completion = completeRow(current, true)
     if (queued) readSlot.current.prioritize([id])
-    return completion
+    await completion
+    flushMetaPatches()
   })
 
   const completeTracksMeta = useStableCallback((ids: string[]): void => {
@@ -1194,7 +1199,7 @@ export function useTrackLibrary({
       if (wanted.has(t.id) && artUnread(t)) void completeRow(t, false)
   })
 
-  async function completeFromFullRead(id: string, path: string, urgent: boolean): Promise<void> {
+  async function completeFromFullRead(id: string, path: string): Promise<void> {
     try {
       const read = await window.api.readMeta(path).catch(() => null)
       if (!read || read.failed) return
@@ -1235,8 +1240,6 @@ export function useTrackLibrary({
             }),
         }
       })
-      if (urgent) flushMetaPatches()
-      else scheduleMetaFlush()
     } finally {
       completing.current.delete(id)
     }
@@ -1764,14 +1767,23 @@ export function useTrackLibrary({
           if (went.has(same(t.inputPath)) && !t.inFiles) {
             dropped.push(t.id)
             goneFromDisk.current.add(same(t.inputPath))
-          } else void readSlot.current.run(t.id, () => refreshChangedTrack(t.id))
+          } else {
+            // Nobody waits on these, and a library retagged elsewhere reports thousands.
+            backgroundReads.current += 1
+            void readSlot.current
+              .run(t.id, () => readChangedTrack(t.id))
+              .finally(() => {
+                backgroundReads.current -= 1
+                if (backgroundReads.current === 0) flushMetaPatches()
+              })
+          }
         }
         if (dropped.length === 0) return
         for (const p of went) listedBySource.current.delete(p)
         removeTracks(dropped)
         onSourceFilesGoneRef.current?.(dropped.length)
       }),
-    [refreshChangedTrack, removeTracks],
+    [readChangedTrack, removeTracks, flushMetaPatches],
   )
 
   // positions[i] is where rows[i] stood when it left. They go back smallest first. A position
