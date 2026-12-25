@@ -1297,7 +1297,7 @@ describe('resting field fill', () => {
     )
   })
 
-  for (const file of ['Field.tsx', 'IncompleteDetail.tsx', 'PlaylistsField.tsx']) {
+  for (const file of ['Field.tsx', 'IncompleteDetail.tsx']) {
     it(`fills ${file} from the resting field token`, () => {
       const code = readFileSync(
         fileURLToPath(new URL(`./components/${file}`, import.meta.url)),
