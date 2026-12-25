@@ -346,6 +346,7 @@ export function useTrackLibrary({
   // notice discounts them — and consumes the set, one import at a time. See addPaths.
   const streamedPaths = useRef(new Set<string>())
   const completing = useRef(new Map<string, Promise<void>>())
+  const unreadable = useRef(new Set<string>())
   const backgroundReads = useRef(0)
   // removeTrack must keep a stable identity (memoized rows depend on it) while App's
   // registry-cleanup callback is recreated every render; the ref bridges the two.
@@ -1169,7 +1170,11 @@ export function useTrackLibrary({
   })
 
   const completeTracksMeta = useStableCallback((ids: string[]): void => {
-    const waiting = ids.filter((id) => !completing.current.has(id))
+    // Asked with the whole selection each time a row changes: a row whose read failed is left
+    // alone while it stays selected, or a disk that does not answer is asked once per row read.
+    const selected = new Set(ids)
+    for (const id of unreadable.current) if (!selected.has(id)) unreadable.current.delete(id)
+    const waiting = ids.filter((id) => !completing.current.has(id) && !unreadable.current.has(id))
     if (waiting.length === 0) return
     flushMetaPatches()
     const byId = new Map(tracksRef.current.map((t) => [t.id, t]))
@@ -1202,7 +1207,11 @@ export function useTrackLibrary({
   async function completeFromFullRead(id: string, path: string): Promise<void> {
     try {
       const read = await window.api.readMeta(path).catch(() => null)
-      if (!read || read.failed) return
+      if (!read || read.failed) {
+        unreadable.current.add(id)
+        return
+      }
+      unreadable.current.delete(id)
       const { cover, foreignTags } = read
       enqueueMetaPatch(id, (t) => {
         const art = {

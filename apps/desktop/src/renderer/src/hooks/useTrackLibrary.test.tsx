@@ -4738,4 +4738,26 @@ describe('useTrackLibrary writes while many loaded rows are read again', () => {
 
     expect(whole).toBe(true)
   })
+
+  // Every row read rebuilds the list of rows still to read, and a row whose file does not answer
+  // was asked for again each time, ahead of the ones that do.
+  it('asks once for a selected row whose read fails, until it is selected again', async () => {
+    const { result, ids, pending, settle } = await setupLoaded(true)
+    const [bad, good] = ids
+    act(() => result.current.completeTracksMeta([bad, good]))
+    await settle(0)
+    const { path } = pending[0]
+    pending.shift()?.land(true)
+    await settle(0)
+    pending.shift()?.land()
+    await settle(100)
+    act(() => result.current.completeTracksMeta([bad]))
+    await settle(0)
+    expect(pending).toHaveLength(0)
+
+    act(() => result.current.completeTracksMeta([]))
+    act(() => result.current.completeTracksMeta([bad]))
+    await settle(0)
+    expect(pending.map((p) => p.path)).toEqual([path])
+  })
 })
