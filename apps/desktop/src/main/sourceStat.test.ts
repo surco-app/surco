@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 const counter = vi.hoisted(() => ({
   now: 0,
   max: 0,
+  statMs: 1,
   order: [] as string[],
   hung: [] as (() => void)[],
 }))
@@ -24,7 +25,7 @@ vi.mock('node:fs/promises', async (importOriginal) => {
       counter.now++
       counter.max = Math.max(counter.max, counter.now)
       if (path.includes('/hung/')) await new Promise<void>((r) => counter.hung.push(r))
-      else await new Promise((r) => setTimeout(r, 1))
+      else await new Promise((r) => setTimeout(r, counter.statMs))
       counter.now--
       return { isDirectory: () => false, size: 1, mtimeMs: 1 }
     },
@@ -45,6 +46,7 @@ const paths = Array.from({ length: 40 }, (_, i) => `/Volumes/NAS/${i}.wav`)
 
 beforeEach(() => {
   counter.max = 0
+  counter.statMs = 1
   counter.order = []
 })
 
@@ -99,6 +101,9 @@ describe('stats of the tracks on disk', () => {
   })
 
   it('asks ahead for both reads of a row on screen, the whole one and the light', async () => {
+    // The light read is asked for after a real look at the cache on this disk: with dates of 1 ms
+    // a loaded machine let the background run on in that gap, which says nothing of the order.
+    counter.statMs = 20
     const opening = expandPaths(paths)
     const mine = '/Volumes/NAS/selected.wav'
     await peekMeta(mine, true, { urgent: true })
