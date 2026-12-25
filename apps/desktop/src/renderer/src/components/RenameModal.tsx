@@ -6,7 +6,7 @@ import { PRIMARY_BUTTON, SECONDARY_BUTTON } from '../lib/buttons'
 import { groupOfField, labeledFields } from '../lib/fields'
 import { insertToken } from '../lib/insertToken'
 import { renderOutputName } from '../lib/outputName'
-import { ModalHeader } from './ModalHeader'
+import { ModalCloseButton, ModalHeader } from './ModalHeader'
 import { ModalShell } from './ModalShell'
 import { Tooltip } from './Tooltip'
 
@@ -226,7 +226,9 @@ export function RenameModal({
       className="w-[560px] rounded-2xl border border-[var(--color-line-strong)] bg-[var(--color-panel)] p-6"
       onSubmit={apply}
     >
-      <ModalHeader id="rename-title" title={tr('rename.title')} />
+      <ModalHeader id="rename-title" title={tr('rename.title')}>
+        <ModalCloseButton testid="rename-close" onClose={onClose} />
+      </ModalHeader>
 
       {/* biome-ignore lint/a11y/useSemanticElements: an input holds only text, and the pattern's fields show as chips inside the line */}
       <div

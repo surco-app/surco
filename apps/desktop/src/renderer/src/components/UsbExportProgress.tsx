@@ -47,7 +47,7 @@ export function UsbExportProgress({
   }, [copying])
   return (
     <div className="flex max-h-[80vh] min-h-0 flex-col">
-      <header className="px-4 pt-4 pb-2">
+      <header className="px-6 pt-4 pb-2">
         <div className="h-0.5 w-full overflow-hidden rounded bg-[var(--color-line)]">
           <div
             data-testid="usb-overall"
@@ -77,7 +77,7 @@ export function UsbExportProgress({
         ))}
       </ol>
       {state.phase === 'done' && state.result && (
-        <p data-testid="usb-done" role="status" className="px-4 pt-3 text-sm">
+        <p data-testid="usb-done" role="status" className="px-6 pt-3 text-sm">
           {tr('usbExport.progress.done', {
             count: state.result.tracks,
             time: formatSpan(state.result.ms, tr),
@@ -87,21 +87,21 @@ export function UsbExportProgress({
         </p>
       )}
       {state.phase === 'done' && state.result?.syncFiles === false && (
-        <p data-testid="usb-sync-files" role="alert" className="px-4 pt-1 text-sm text-danger">
+        <p data-testid="usb-sync-files" role="alert" className="px-6 pt-1 text-sm text-danger">
           {tr('usbExport.errors.sync-files')}
         </p>
       )}
       {state.phase === 'cancelled' && (
-        <p data-testid="usb-cancelled" role="status" className="px-4 pt-3 text-sm">
+        <p data-testid="usb-cancelled" role="status" className="px-6 pt-3 text-sm">
           {tr('usbExport.progress.cancelled')}
         </p>
       )}
       {state.phase === 'error' && state.reason && (
-        <p data-testid="usb-error" role="alert" className="px-4 pt-3 text-sm text-danger">
+        <p data-testid="usb-error" role="alert" className="px-6 pt-3 text-sm text-danger">
           {tr(`usbExport.errors.${state.reason}`)}
         </p>
       )}
-      <footer className="flex items-center gap-3 border-t border-[var(--color-line)] px-4 py-3 text-xs text-fg-muted">
+      <footer className="flex items-center gap-3 border-t border-[var(--color-line)] px-6 py-3 text-xs text-fg-muted">
         <span data-testid="usb-footer" className="min-w-0 truncate">
           {[
             footer.name,

@@ -505,6 +505,33 @@ describe('a window opens with one title bar', () => {
       ),
     ).toEqual([])
   })
+
+  // Windows with a header of their own. The alerts are a question and its answers, as on
+  // macOS, so a title bar and a ✕ would be a third answer.
+  const OWN_HEADER = new Map([
+    ['components/ConfirmDialog.tsx', 'an alert: a question and its answers'],
+    ['components/QuitConfirm.tsx', 'an alert: a question and its answers'],
+    ['components/MusicReview.tsx', 'alerts on the ConfirmDialog panel: a question, or a result'],
+    ['components/CommandPalette.tsx', 'the search field is its top edge'],
+    ['components/CoverLightbox.tsx', 'the cover fills the window'],
+    ['components/SettingsModal.tsx', 'the tab sidebar runs to the top edge'],
+    ['components/DonateNudgeModal.tsx', 'the count is its heading, and no catalog has a title'],
+  ])
+
+  it('gives every other window the common title and its close button', () => {
+    const windows = sources.filter((file) =>
+      readFileSync(join(root, file), 'utf8').includes('<ModalShell'),
+    )
+    expect(windows.length).toBeGreaterThan(OWN_HEADER.size)
+    expect(
+      windows
+        .filter((file) => !OWN_HEADER.has(file))
+        .filter((file) => {
+          const text = readFileSync(join(root, file), 'utf8')
+          return !text.includes('<ModalHeader') || !text.includes('<ModalCloseButton')
+        }),
+    ).toEqual([])
+  })
 })
 
 // «Guardar 12 pistas en sus bibliotecas» is wider than the narrowest editor: a button of a

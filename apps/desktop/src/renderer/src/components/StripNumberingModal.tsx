@@ -6,7 +6,7 @@ import type { TrackMetadata } from '../../../shared/types'
 import { PRIMARY_BUTTON, SECONDARY_BUTTON } from '../lib/buttons'
 import { stripTitleNumbering } from '../lib/hygiene'
 import type { TrackItem } from '../types'
-import { ModalHeader } from './ModalHeader'
+import { ModalCloseButton, ModalHeader } from './ModalHeader'
 import { ModalShell } from './ModalShell'
 
 interface Props {
@@ -57,7 +57,9 @@ export function StripNumberingModal({ tracks, onApply, onClose }: Props): React.
       className="flex w-[560px] flex-col rounded-2xl border border-[var(--color-line-strong)] bg-[var(--color-panel)] p-6"
       onSubmit={apply}
     >
-      <ModalHeader id="strip-numbering-title" title={tr('stripNumbering.title')} />
+      <ModalHeader id="strip-numbering-title" title={tr('stripNumbering.title')}>
+        <ModalCloseButton testid="strip-numbering-close" onClose={onClose} />
+      </ModalHeader>
 
       <p className="text-xs text-fg-dim">{tr('stripNumbering.hint')}</p>
 

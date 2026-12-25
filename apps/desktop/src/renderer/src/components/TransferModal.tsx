@@ -1,6 +1,5 @@
 import type { TFunction } from 'i18next'
 import {
-  ArrowRightLeft,
   Check,
   ChevronRight,
   Circle,
@@ -29,6 +28,7 @@ import {
   useTransferState,
 } from '../lib/transferStore'
 import { CheckTree } from './CheckTree'
+import { ModalCloseButton, ModalHeader } from './ModalHeader'
 import { ModalShell } from './ModalShell'
 
 // Each plan reads both libraries in main, so it waits until the ticking has paused, and a late
@@ -712,12 +712,18 @@ export function TransferModal({
       labelledBy="transfer-title"
       className={`flex ${tree ? 'h-[62vh] w-[760px]' : 'h-[280px] w-[440px]'} max-w-[94vw] flex-col rounded-2xl bg-[var(--color-panel)]`}
     >
-      <h2 id="transfer-title" className="flex items-center gap-2 px-4 pt-4 text-base">
-        <ArrowRightLeft size={16} aria-hidden="true" />
-        {tr('transfer.title', { program: LIBRARY_NAME[to] })}
-      </h2>
+      {/* The window has no padding of its own: the tree and its column bring theirs. */}
+      <div className="px-6 pt-6">
+        <ModalHeader
+          id="transfer-title"
+          title={tr('transfer.title', { program: LIBRARY_NAME[to] })}
+          flush
+        >
+          <ModalCloseButton testid="transfer-dismiss" onClose={close} />
+        </ModalHeader>
+      </div>
       {tree && (state.phase === 'idle' || startedHere) ? (
-        <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-6 p-4">
+        <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-6 px-6 pt-4 pb-6">
           <div
             data-testid="transfer-tree"
             inert={state.phase !== 'idle'}
@@ -737,7 +743,7 @@ export function TransferModal({
           </div>
         </div>
       ) : (
-        <div className="flex min-h-0 flex-1 flex-col px-4 pt-5 pb-4">{body}</div>
+        <div className="flex min-h-0 flex-1 flex-col px-6 pt-4 pb-6">{body}</div>
       )}
     </ModalShell>
   )

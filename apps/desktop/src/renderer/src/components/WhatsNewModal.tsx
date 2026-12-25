@@ -1,4 +1,4 @@
-import { Heart, Sparkles } from 'lucide-react'
+import { Heart } from 'lucide-react'
 import type React from 'react'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -8,6 +8,7 @@ import { PRIMARY_BUTTON } from '../lib/buttons'
 import { changelogReleases } from '../lib/changelog'
 import { shortcutsInText } from '../lib/shortcuts'
 import { type ChangelogRelease, selectWhatsNew } from '../lib/whatsNew'
+import { ModalCloseButton, ModalHeader } from './ModalHeader'
 import { ModalShell } from './ModalShell'
 import { SETTINGS_ACTION } from './settings/SettingsPrimitives'
 
@@ -55,12 +56,11 @@ export function WhatsNewModal({ lastSeen, onClose }: Props): React.JSX.Element {
       cap="70vh"
       className="flex w-[480px] flex-col rounded-2xl border border-[var(--color-line-strong)] bg-[var(--color-panel)] p-6"
     >
-      <h2 id="whats-new-title" className="flex items-center gap-2 text-base font-semibold">
-        <Sparkles size={16} aria-hidden="true" className="text-[var(--color-accent)]" />
-        {tr('whatsNew.title')}
-      </h2>
+      <ModalHeader id="whats-new-title" title={tr('whatsNew.title')}>
+        <ModalCloseButton testid="whats-new-dismiss" onClose={onClose} />
+      </ModalHeader>
 
-      <div className="mt-4 flex-1 space-y-5 overflow-y-auto pr-1">
+      <div className="flex-1 space-y-5 overflow-y-auto pr-1">
         {releases.map((release) => (
           <section key={release.version}>
             <div className="flex items-baseline gap-2">

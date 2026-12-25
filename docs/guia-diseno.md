@@ -87,6 +87,14 @@ De arriba abajo:
 
 Mientras se analiza, el esqueleto se dibuja con las mismas piezas y mide lo mismo que el resultado.
 
+## Una ventana
+
+- Una ventana de tarea abre con `ModalHeader`, su título sin icono delante y la línea de lado a lado.
+- A la derecha lleva `ModalCloseButton`, que cierra igual que Cancelar, Esc o un clic fuera. Si algo en curso no deja cerrar, el ✕ tampoco cierra.
+- Lo que la ventana pide o explica va en `below`, bajo el título.
+- Una alerta no lleva cabecera ni ✕. Es una pregunta y sus respuestas, como en macOS, o un resultado con su botón. Lo son `ConfirmDialog`, la de salir, las de Revisar y la de comentarios enviados.
+- Quedan fuera la paleta de comandos, la carátula ampliada y Ajustes, cuya barra de pestañas llega hasta arriba.
+
 ## Botones
 
 - Un solo botón relleno en acento por vista, el de la acción principal.
@@ -108,4 +116,5 @@ Mientras se analiza, el esqueleto se dibuja con las mismas piezas y mide lo mism
 Repaso del 25/12/2026. Al arreglar uno, se borra de esta lista.
 
 - [ ] **Las casillas** fuera de Ajustes se escriben a mano en cada sitio.
+- [ ] **La ventana de donar** lleva la cifra como título y no tiene ✕, porque no hay un texto de título en los catálogos.
 - [ ] **`SETTINGS_ACTION`** sirve para toda la app, pero su nombre y su sitio dicen que es solo de Ajustes.

@@ -476,6 +476,22 @@ describe('TransferModal after Llevar', () => {
     expect(store.getState().phase).toBe('waiting')
   })
 
+  // The ✕ is the backdrop's way out: a waiting transfer goes on, and a restore under way holds
+  // the window until it says whether the way back worked.
+  it('the ✕ leaves a waiting transfer going and waits while Deshacer runs', async () => {
+    const store = createTransferStore()
+    store.dispatch({ phase: 'reading', from: 'traktor', to: 'rekordbox', tracks: 3 })
+    store.dispatch({ phase: 'waiting', to: 'rekordbox', tracks: 3, copied: false })
+    const { onClose } = await show(PLAYLISTS, store)
+    fireEvent.click(screen.getByTestId('transfer-dismiss'))
+    expect(onClose).toHaveBeenCalledTimes(1)
+    expect(store.getState().phase).toBe('waiting')
+
+    act(() => store.dispatch({ phase: 'undoing', on: true }))
+    fireEvent.click(screen.getByTestId('transfer-dismiss'))
+    expect(onClose).toHaveBeenCalledTimes(1)
+  })
+
   // Nothing was written yet, so Cancelar takes the transfer out of the queue.
   it('Cancelar while waiting takes the transfer back and closes', async () => {
     transfer.undo.mockResolvedValue({ ok: true, cancelled: true })

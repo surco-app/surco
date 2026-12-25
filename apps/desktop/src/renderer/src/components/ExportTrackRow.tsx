@@ -33,7 +33,7 @@ export const ExportTrackRow = memo(function ExportTrackRow({
     <li
       data-testid={`export-row-${index}`}
       data-state={state}
-      className="grid grid-cols-[32px_minmax(0,1fr)_minmax(80px,30%)_auto] items-center gap-3 px-4 py-1.5"
+      className="grid grid-cols-[32px_minmax(0,1fr)_minmax(80px,30%)_auto] items-center gap-3 px-6 py-1.5"
     >
       {track.cover ? (
         <img src={track.cover} alt="" className="size-8 rounded object-cover" />

@@ -20,6 +20,7 @@ import { useLatest } from '../hooks/useLatest'
 import { PRIMARY_BUTTON } from '../lib/buttons'
 import { labeledFields } from '../lib/fields'
 import { DIALOG_CHROME } from './ConfirmDialog'
+import { ModalCloseButton, ModalHeader } from './ModalHeader'
 import { ModalShell } from './ModalShell'
 import { SegmentedControl } from './SegmentedControl'
 import { Select, type SelectOption } from './Select'
@@ -214,10 +215,13 @@ export function SmartListModal({
       onClose={close}
       backdropTestId="smart-backdrop"
       dialogTestId="smart-modal"
-      label={tr('sources.smart.title')}
+      labelledBy="smart-title"
       className={`flex w-[600px] flex-col gap-4 ${DIALOG_CHROME}`}
       onSubmit={() => void save()}
     >
+      <ModalHeader id="smart-title" title={tr('sources.smart.title')} flush>
+        <ModalCloseButton testid="smart-close" onClose={close} />
+      </ModalHeader>
       <label className="flex flex-col gap-1.5">
         <span className="text-xs text-fg-muted">{tr('sources.smart.name')}</span>
         <input

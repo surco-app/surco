@@ -7,6 +7,7 @@ import { buildM3u } from '../lib/m3u'
 import { buildRekordboxXml } from '../lib/rekordbox'
 import { buildTraktorNml } from '../lib/traktor'
 import type { TrackItem } from '../types'
+import { ModalCloseButton, ModalHeader } from './ModalHeader'
 import { ModalShell } from './ModalShell'
 
 interface Props {
@@ -79,11 +80,14 @@ export function ExportModal({
       labelledBy="export-title"
       className="w-[440px] rounded-2xl border border-[var(--color-line-strong)] bg-[var(--color-panel)] p-6"
     >
-      <h2 id="export-title" className="text-base font-semibold">
-        {tr('export.title')}
-      </h2>
-      <p className="mt-1 text-sm text-fg-dim">{tr('export.subtitle')}</p>
-      <p data-testid="export-scope" className="mt-3 text-xs text-fg-dim">
+      <ModalHeader
+        id="export-title"
+        title={tr('export.title')}
+        below={<p className="mt-1 text-sm text-fg-dim">{tr('export.subtitle')}</p>}
+      >
+        <ModalCloseButton testid="export-close" onClose={onClose} />
+      </ModalHeader>
+      <p data-testid="export-scope" className="text-xs text-fg-dim">
         {scope === 'selected'
           ? tr('common.scopeSelected', { count: tracks.length })
           : tr('common.scopeVisible', { count: tracks.length })}

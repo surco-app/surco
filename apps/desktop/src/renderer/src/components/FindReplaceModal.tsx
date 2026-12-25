@@ -8,7 +8,7 @@ import { PRIMARY_BUTTON, SECONDARY_BUTTON } from '../lib/buttons'
 import { labeledFields } from '../lib/fields'
 import { compileFindReplace, findReplaceTrack, isValidRegex } from '../lib/findReplace'
 import type { TrackItem } from '../types'
-import { ModalHeader } from './ModalHeader'
+import { ModalCloseButton, ModalHeader } from './ModalHeader'
 import { ModalShell } from './ModalShell'
 
 interface Props {
@@ -141,6 +141,7 @@ export function FindReplaceModal({
             />
             {tr('findReplace.regex')}
           </label>
+          <ModalCloseButton testid="find-replace-close" onClose={onClose} />
         </div>
       </ModalHeader>
 
