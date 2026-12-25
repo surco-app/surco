@@ -35,6 +35,7 @@ export function Fact({
   wide = false,
   grade,
   hint,
+  wraps = false,
   children,
 }: {
   testid?: string
@@ -44,6 +45,9 @@ export function Fact({
   wide?: boolean
   grade?: string
   hint?: string
+  // For words rather than a value: they take a second line in a narrow section instead of
+  // being cut, and two lines still fit the height of a row.
+  wraps?: boolean
   children?: React.ReactNode
 }): React.JSX.Element {
   return (
@@ -51,12 +55,20 @@ export function Fact({
       data-testid={testid}
       data-full-width={wide}
       data-grade={grade}
-      className={`relative flex h-9.25 items-center justify-between gap-3 border-b border-[var(--color-line)] ${
+      className={`relative flex min-h-9.25 items-center justify-between gap-3 border-b border-[var(--color-line)] ${
         wide ? '@[30rem]:col-span-2' : ''
       }`}
     >
-      <dt className="flex shrink-0 items-center gap-1.5 text-xs text-fg-dim">{label}</dt>
-      <dd className="min-w-0 truncate text-right text-sm font-medium tabular-nums">{children}</dd>
+      <dt
+        className={`flex items-center gap-1.5 text-xs text-fg-dim ${wraps && !children ? '' : 'shrink-0'}`}
+      >
+        {label}
+      </dt>
+      <dd
+        className={`min-w-0 text-right text-sm font-medium tabular-nums ${wraps ? 'leading-4' : 'truncate'}`}
+      >
+        {children}
+      </dd>
       {hint && <Tooltip label={hint} />}
     </div>
   )

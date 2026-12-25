@@ -305,21 +305,16 @@ export function LoudnessReadout({
         {peakOver && (
           <Fact
             testid="loudness-peak-note"
+            wraps
             wide={odd}
             label={<span className="text-label">{tr('editor.loudnessPeakLabel')}</span>}
           >
-            <span className="text-label font-normal text-danger">
+            <span className="text-label leading-4 font-normal text-danger">
               {tr('editor.loudnessPeakOver')}
             </span>
           </Fact>
         )}
-        {!loud && (
-          <Fact
-            testid="loudness-failed"
-            wide
-            label={<span className="whitespace-normal">{tr('editor.loudnessFailed')}</span>}
-          />
-        )}
+        {!loud && <Fact testid="loudness-failed" wide wraps label={tr('editor.loudnessFailed')} />}
       </FactList>
     </div>
   )

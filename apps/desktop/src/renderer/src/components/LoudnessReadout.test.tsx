@@ -318,6 +318,17 @@ describe('LoudnessReadout peak over 0', () => {
   })
 })
 
+// The editor is as narrow as 206 px with the rail, a source and the results open.
+describe('LoudnessReadout words in a narrow editor', () => {
+  it('lets the words of a peak over 0 and of a failed measurement wrap instead of cutting them', () => {
+    render(<Readout loudness={{ ...loud, truePeakDb: 1 }} normalize={off} onShowHelp={vi.fn()} />)
+    expect(screen.getByTestId('loudness-peak-note').querySelector('dd')).not.toHaveClass('truncate')
+    cleanup()
+    render(<LoudnessReadout loudness={null} levels={null} normalize={off} onShowHelp={vi.fn()} />)
+    expect(screen.getByTestId('loudness-failed').querySelector('dt')).not.toHaveClass('shrink-0')
+  })
+})
+
 describe('LoudnessReadout hints', () => {
   it('explains a figure from anywhere on its row, not only from its name', async () => {
     render(<Readout loudness={loud} normalize={off} onShowHelp={vi.fn()} />)
