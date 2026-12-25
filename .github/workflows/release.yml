@@ -286,6 +286,16 @@ jobs:
           app=$(ls -d dist/mac*/Surco.app | head -1)
           ELECTRON_RUN_AS_NODE=1 "$app/Contents/MacOS/Surco" ../../scripts/check-packaged-worker.cjs "$app/Contents/Resources"
 
+      # Nothing before packaging opens the app that ships: a preload or a file missing from
+      # app.asar gives a blank window on users' computers with every test green.
+      - name: Open the packaged app (macOS)
+        if: runner.os == 'macOS'
+        working-directory: apps/desktop
+        shell: bash
+        run: |
+          app=$(ls -d dist/mac*/Surco.app | head -1)
+          node ../../scripts/check-packaged-app.mjs "$app/Contents/MacOS/Surco"
+
       # Uploaded here rather than by electron-builder — see the note on the build step.
       # --clobber so a re-run of a failed job replaces its own half-uploaded assets
       # instead of failing on "asset already exists". The dmg/zip globs are anchored to
@@ -338,6 +348,7 @@ jobs:
           npx electron-vite build
           npx electron-builder --win --publish never
           ELECTRON_RUN_AS_NODE=1 dist/win-unpacked/Surco.exe ../../scripts/check-packaged-worker.cjs dist/win-unpacked/resources
+          node ../../scripts/check-packaged-app.mjs dist/win-unpacked/Surco.exe
           version="${GITHUB_REF_NAME#v}"
           # winget gets its own copy: its fetches bring no blockmap, so on Setup.exe the stats
           # page would count each one as a new install (apps/web/src/lib/stats.ts). Betas never
