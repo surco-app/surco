@@ -2,7 +2,7 @@
 // window and the one that sits inside a panel among small controls. Everything else a view
 // offers is a bare word or an icon, so the fill always says «this is the way on».
 const PRIMARY =
-  'press rounded-lg bg-[var(--color-accent)] font-medium text-[var(--color-on-accent)] hover:bg-[var(--color-accent-hover)] disabled:opacity-40 disabled:hover:bg-[var(--color-accent)]'
+  'rounded-lg bg-[var(--color-accent)] font-medium text-[var(--color-on-accent)] hover:bg-[var(--color-accent-hover)] disabled:opacity-40 disabled:hover:bg-[var(--color-accent)]'
 
-export const PRIMARY_BUTTON = `${PRIMARY} px-4 py-2 text-sm`
-export const PRIMARY_BUTTON_SMALL = `${PRIMARY} inline-flex items-center gap-2 whitespace-nowrap px-3 py-1.5 text-xs`
+export const PRIMARY_BUTTON = `press ${PRIMARY} px-4 py-2 text-sm`
+export const PRIMARY_BUTTON_SMALL = `press ${PRIMARY} inline-flex items-center gap-2 whitespace-nowrap px-3 py-1.5 text-xs`

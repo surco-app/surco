@@ -13,7 +13,7 @@ import { panelDurationMs } from '../lib/motion'
 import { toCandidates } from '../lib/sessionCandidates'
 import { sessionPool } from '../lib/sessionRun'
 import { libraryRoles, withoutSeparators } from '../lib/sessionTree'
-import { ModalCloseButton } from './ModalHeader'
+import { ModalCloseButton, ModalHeader } from './ModalHeader'
 import { ModalShell } from './ModalShell'
 import {
   CharacterStep,
@@ -263,51 +263,51 @@ export function SessionWizard({
       labelledBy="session-wizard-title"
       className="flex w-[640px] max-w-[calc(100vw-32px)] flex-col rounded-2xl border border-[var(--color-line-strong)] bg-[var(--color-panel)] p-6"
     >
-      <div className="-mx-6 -mt-6 mb-4 border-b border-[var(--color-line)] px-6 pt-5 pb-3">
-        <div className="flex items-center justify-between">
-          <h2 id="session-wizard-title" className="text-base font-semibold">
-            {tr('sessions.wizard.title')}
-          </h2>
-          <ModalCloseButton testid="session-wizard-close" onClose={onClose} />
-        </div>
-        <ol
-          aria-label={tr('sessions.wizard.step', { current: step + 1, total: STEPS.length })}
-          className="mt-2 flex items-center gap-3 text-label text-fg-faint"
-        >
-          {STEPS.map((id, i) => (
-            <li
-              key={id}
-              aria-current={i === step ? 'step' : undefined}
-              className={`flex items-center gap-1.5 ${i === step ? 'text-fg' : ''}`}
-            >
-              <span
-                className={`size-1.5 rounded-full ${
-                  i === step
-                    ? 'bg-[var(--color-accent)]'
-                    : i < step
-                      ? 'bg-[var(--color-accent)] opacity-50'
-                      : 'bg-[var(--color-line-strong)]'
-                }`}
-              />
-              {i < step ? (
-                <button
-                  type="button"
-                  data-testid={`session-wizard-step-${id}`}
-                  onClick={() => {
-                    setMoved('back')
-                    setStep(i)
-                  }}
-                  className="press rounded text-fg-dim underline-offset-2 hover:text-[var(--color-accent)] hover:underline"
-                >
-                  {tr(`sessions.wizard.steps.${id}`)}
-                </button>
-              ) : (
-                tr(`sessions.wizard.steps.${id}`)
-              )}
-            </li>
-          ))}
-        </ol>
-      </div>
+      <ModalHeader
+        id="session-wizard-title"
+        title={tr('sessions.wizard.title')}
+        below={
+          <ol
+            aria-label={tr('sessions.wizard.step', { current: step + 1, total: STEPS.length })}
+            className="mt-2 flex items-center gap-3 text-label text-fg-faint"
+          >
+            {STEPS.map((id, i) => (
+              <li
+                key={id}
+                aria-current={i === step ? 'step' : undefined}
+                className={`flex items-center gap-1.5 ${i === step ? 'text-fg' : ''}`}
+              >
+                <span
+                  className={`size-1.5 rounded-full ${
+                    i === step
+                      ? 'bg-[var(--color-accent)]'
+                      : i < step
+                        ? 'bg-[var(--color-accent)] opacity-50'
+                        : 'bg-[var(--color-line-strong)]'
+                  }`}
+                />
+                {i < step ? (
+                  <button
+                    type="button"
+                    data-testid={`session-wizard-step-${id}`}
+                    onClick={() => {
+                      setMoved('back')
+                      setStep(i)
+                    }}
+                    className="press rounded text-fg-dim underline-offset-2 hover:text-[var(--color-accent)] hover:underline"
+                  >
+                    {tr(`sessions.wizard.steps.${id}`)}
+                  </button>
+                ) : (
+                  tr(`sessions.wizard.steps.${id}`)
+                )}
+              </li>
+            ))}
+          </ol>
+        }
+      >
+        <ModalCloseButton testid="session-wizard-close" onClose={onClose} />
+      </ModalHeader>
       <div
         data-testid="session-wizard-body"
         className="-mx-6 grid min-h-0 flex-1 grid-cols-1 overflow-y-auto px-6"

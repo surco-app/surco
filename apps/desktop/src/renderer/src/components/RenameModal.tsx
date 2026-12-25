@@ -6,6 +6,7 @@ import { PRIMARY_BUTTON } from '../lib/buttons'
 import { groupOfField, labeledFields } from '../lib/fields'
 import { insertToken } from '../lib/insertToken'
 import { renderOutputName } from '../lib/outputName'
+import { ModalHeader } from './ModalHeader'
 import { ModalShell } from './ModalShell'
 import { Tooltip } from './Tooltip'
 
@@ -225,11 +226,7 @@ export function RenameModal({
       className="w-[560px] rounded-2xl border border-[var(--color-line-strong)] bg-[var(--color-panel)] p-6"
       onSubmit={apply}
     >
-      <div className="-mx-6 -mt-6 mb-4 border-b border-[var(--color-line)] px-6 pt-5 pb-3">
-        <h2 id="rename-title" className="text-base font-semibold">
-          {tr('rename.title')}
-        </h2>
-      </div>
+      <ModalHeader id="rename-title" title={tr('rename.title')} />
 
       {/* biome-ignore lint/a11y/useSemanticElements: an input holds only text, and the pattern's fields show as chips inside the line */}
       <div

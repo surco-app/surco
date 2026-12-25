@@ -29,23 +29,29 @@ export function ModalHeader({
   id,
   title,
   flush = false,
+  below,
   children,
 }: {
   id: string
   title: string
   // The content brings its own gap from the line.
   flush?: boolean
+  // A line of its own under the title: the steps of a wizard, or what the window asks for.
+  below?: React.ReactNode
   // What sits at the right end: the close button, or the options of the whole window.
   children?: React.ReactNode
 }): React.JSX.Element {
   return (
     <div
-      className={`-mx-6 -mt-6 flex items-center justify-between border-b border-[var(--color-line)] px-6 pt-5 pb-3 ${flush ? '' : 'mb-4'}`}
+      className={`-mx-6 -mt-6 border-b border-[var(--color-line)] px-6 pt-5 pb-3 ${flush ? '' : 'mb-4'}`}
     >
-      <h2 id={id} className="text-base font-semibold">
-        {title}
-      </h2>
-      {children}
+      <div className="flex items-center justify-between">
+        <h2 id={id} className="text-base font-semibold">
+          {title}
+        </h2>
+        {children}
+      </div>
+      {below}
     </div>
   )
 }
