@@ -123,7 +123,9 @@ export function SegmentedControl<T extends string>({
   // Measured before paint, so the highlight lands on the mounted value without a
   // slide from the far left. The ResizeObserver re-measures when the labels change
   // width under it (language switch, late font) — the value itself is a dep, so a
-  // pick re-measures directly and the clip transition does the travelling.
+  // pick re-measures directly and the clip transition does the travelling. So is the grid: it
+  // can be as wide and as tall as the row it replaces, which the observer never hears about.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the grid moves the options without this effect reading it.
   useLayoutEffect(() => {
     const overlay = overlayRef.current
     const track = overlay?.parentElement
@@ -163,7 +165,7 @@ export function SegmentedControl<T extends string>({
     const ro = new ResizeObserver(measure)
     ro.observe(track)
     return () => ro.disconnect()
-  }, [value, testidPrefix])
+  }, [value, testidPrefix, grid])
   useEffect(() => {
     if (clip) setSettled(true)
   }, [clip])

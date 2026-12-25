@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { SegmentedControl } from './SegmentedControl'
 
@@ -348,6 +348,56 @@ describe('SegmentedControl in a narrow panel', () => {
     expect(group).toHaveAttribute('data-layout', 'grid')
     expect(group.style.gridTemplateColumns).toBe('repeat(2, minmax(0, 1fr))')
     restore()
+  })
+
+  // Narrowing the window turned the row into a grid as wide and as tall as the wrapped row it
+  // replaced, so nothing measured the raised segment again and it stayed where the option had
+  // been, beside its own label.
+  it('moves the raised segment with its option when the row becomes a grid of the same size', () => {
+    const watchers: { target: Element; run: () => void }[] = []
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        run: () => void
+        constructor(run: () => void) {
+          this.run = run
+        }
+        observe(target: Element) {
+          watchers.push({ target, run: this.run })
+        }
+        disconnect() {}
+      },
+    )
+    const style = window.getComputedStyle.bind(window)
+    const computed = vi.spyOn(window, 'getComputedStyle').mockImplementation((el, pseudo) => {
+      const of = style(el, pseudo)
+      return (el as HTMLElement).dataset?.testid === 'seg-highlight'
+        ? ({ ...of, width: '400px' } as CSSStyleDeclaration)
+        : of
+    })
+    const box = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: Element,
+    ) {
+      if (this.getAttribute('data-testid') === 'seg-highlight') return new DOMRect(0, 0, 400, 66)
+      const inGrid = this.parentElement?.getAttribute('data-layout') === 'grid'
+      return new DOMRect(0, 0, inGrid ? 199 : 50, 32)
+    })
+    let restore = withWidths(300, 353)
+    four()
+    const highlight = screen.getByTestId('seg-highlight')
+    expect(highlight.style.clipPath).toContain('350px')
+    restore()
+    restore = withWidths(445, 353)
+    const room = screen.getByRole('group', { name: 'Preset' }).parentElement
+    act(() => {
+      for (const w of watchers) if (w.target === room) w.run()
+    })
+    expect(screen.getByRole('group', { name: 'Preset' })).toHaveAttribute('data-layout', 'grid')
+    expect(highlight.style.clipPath).toContain('201px')
+    restore()
+    box.mockRestore()
+    computed.mockRestore()
+    vi.unstubAllGlobals()
   })
 
   // The volume options of the editor, in the widths San Francisco gives their labels.
