@@ -356,6 +356,21 @@ describe.each(['2.18', '3.0.2'] as const)('repointEngineTracks on a %s library',
     db.close()
   })
 
+  // The same row reached twice in one run by saves that only rate it: the second must see
+  // the stars the first one planned, not the ones the library was read with.
+  it('ends on the last stars when a run rates the same row twice and moves nothing', async () => {
+    const lib = await library(schema)
+    await writeFile(lib.oldFile, Buffer.alloc(150))
+    const results = await repointEngineTracks(lib.dir, [
+      { from: lib.oldFile, to: lib.oldFile, fromBytes: 140, engineRating: 100 },
+      { from: lib.oldFile, to: lib.oldFile, fromBytes: 140, engineRating: 0 },
+    ])
+    expect(results.map((r) => r.written)).toEqual([true, true])
+    const db = await openDb(lib.dbPath)
+    expect(one(db, 'SELECT IFNULL(rating, 0) AS rating FROM Track')).toEqual({ rating: 0 })
+    db.close()
+  })
+
   it('writes nothing for stars the row already holds', async () => {
     const lib = await library(schema)
     await rate(lib, 60)
@@ -1473,6 +1488,26 @@ describe.each(['2.18', '3.0.2'] as const)('a damage repair on a %s library', (sc
     ])
     expect(result).toEqual({ written: false, reason: 'no-match' })
     expect(await readFile(lib.dbPath)).toEqual(bytes)
+  })
+
+  // A repair stacked with a save that rated the track (see stackRepoint): the repair already
+  // landed, so its positions stay, but the stars are not the repair's to drop.
+  it('writes the stars alone when the row no longer holds the trackData the scan read', async () => {
+    const lib = await analysedLibrary(schema)
+    const before = await lengthOf(lib)
+    const [result] = await repointEngineTracks(lib.dir, [
+      repair(lib, {
+        expectTrackData: { sampleRate: 48000, sampleCount: 48000 * 60 },
+        engineShift: { trimmedMs: 0, sampleRateHz: 48000, sampleCount: 48000 * 60 },
+        fixLength: true,
+        engineRating: 80,
+      }),
+    ])
+    expect(result).toEqual({ written: true, id: '1' })
+    const db = await openDb(lib.dbPath)
+    expect(one(db, 'SELECT rating FROM Track WHERE id = 1')).toEqual({ rating: 80 })
+    db.close()
+    expect(await lengthOf(lib)).toBe(before)
   })
 
   it('moves the positions once when the same repair is handed again', async () => {
