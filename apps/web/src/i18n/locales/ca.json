@@ -1163,7 +1163,7 @@
           "Al menú de la llista tens «Editar les regles…», «Duplicar» i «Esborrar», que la treu de tots els programes."
         ],
         "shot": "listas-ca.webp",
-        "shotCaption": "Les regles d'una llista intel·ligent. A sota, Surco compta les pistes que entren a rekordbox."
+        "shotCaption": "Les regles d'una llista intel·ligent. A sota, les pistes de rekordbox que les compleixen."
       },
       {
         "id": "rejilla",
@@ -1197,7 +1197,7 @@
           "A «Per revisar», «Tornar enrere» desfà una quadratura ja desada."
         ],
         "shot": "rejilla-ca.webp",
-        "shotCaption": "«Quadrar» ha mesurat la pista i respon que la graella ja anava amb els cops, així que no la toca."
+        "shotCaption": "«Quadrar» ha mesurat la pista i ha posat la graella sobre els cops. A l'esquerra, el poc que es desvia ara."
       },
       {
         "id": "rekordbox",

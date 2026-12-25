@@ -126,13 +126,19 @@ node guide-shots.mjs [sectionId ...] [--lang es,en]  # /guia walkthrough
   them in languages the website does not carry, through the app catalogues.
 - `guide-shots.mjs` plays every scene on a copy of the reference track (Tina Cousins, Pray, on the
   NAS) and needs the network for the live search. The rekordbox scenes run on an APFS
-  clone of this Mac's collection and never save; conversions go to a throwaway profile.
-  The grid and cue scenes (`rejilla`, `rekordbox`) share one launch and change nothing:
-  Cuadrar leaves the reference track's grid alone and the flow menu is only opened. The
-  smart list scene (`listas`) shows rekordbox still counting, since the number needs the
-  tags of the whole collection read off the NAS (over half an hour on a new profile), and
-  cancels the dialog. Every scene launches with Music hidden, so no profile copies
-  Music's Grouping into the audio files.
+  clone of this Mac's collection; conversions go to a throwaway profile. Most of them
+  never save. The two that do (`rejilla` and `sesion`) get a clone to themselves, made
+  anew and removed after the shot, so rekordbox must be closed when they start.
+  The grid and cue scenes (`rejilla`, `rekordbox`) share one launch. The flow menu is only
+  opened. Cuadrar would leave the reference track's grid alone, so `rejilla` first saves it
+  40 ms late in every tempo zone (`ZONE_STEPS`, one stop of the playhead in each) and then
+  presses Cuadrar, which saves the grid it lays; the shot waits, pointer away, until the
+  dashed lines of the grid it replaced are gone. The smart list scene (`listas`) waits for
+  the number under the rules, which needs the tags of the whole collection read off the
+  NAS, and cancels the dialog. The first profile to count leaves its index in
+  `$TMPDIR/surco-guide-tag-index.json` and every later launch starts from it; delete the
+  file to read the collection again. Every scene launches with Music hidden, so no profile
+  copies Music's Grouping into the audio files.
 
 ## Worst-case data (break-ui)
 

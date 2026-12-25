@@ -1163,7 +1163,7 @@
           "The list's menu has “Edit rules…”, “Duplicate” and “Delete”, which removes it from every program."
         ],
         "shot": "listas-en.webp",
-        "shotCaption": "The rules of a smart list. Below, Surco counts the tracks that go into rekordbox."
+        "shotCaption": "The rules of a smart list. Below, how many rekordbox tracks match them."
       },
       {
         "id": "rejilla",
@@ -1197,7 +1197,7 @@
           "In “To review”, “Put back” undoes an alignment already saved."
         ],
         "shot": "rejilla-en.webp",
-        "shotCaption": "“Align” has measured the track and answers that the grid was already on the beats, so it leaves it alone."
+        "shotCaption": "“Align” has measured the track and put the grid on the beats. To its left, how little it is off now."
       },
       {
         "id": "rekordbox",
