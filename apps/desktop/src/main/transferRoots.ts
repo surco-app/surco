@@ -2,6 +2,7 @@ import { readdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { RootLibraries } from './libraryFileUse'
 import { askDisk, bounded, DISK_PROBE, type DriveProbe } from './macDrive'
+import type { FileAnswer } from './missingFiles'
 import { seratoLibraryRoots } from './seratoLibrary'
 import { virtualdjDriveRoots } from './virtualdjLibrary'
 
@@ -17,6 +18,7 @@ export async function boundedRootLibraries({
   letters,
   silent = 'skip',
   probe = DISK_PROBE,
+  note = () => {},
 }: {
   home: string
   virtualdjDir: string
@@ -24,15 +26,24 @@ export async function boundedRootLibraries({
   letters?: readonly string[]
   silent?: 'skip' | 'fail'
   probe?: Pick<DriveProbe, 'access' | 'timeoutMs'>
+  // Told what each disk answered, even once it is too late for this reading.
+  note?: (file: string, answer: FileAnswer) => void
 }): Promise<RootLibraries> {
   const unanswered = (disk: string): void => {
     if (silent === 'fail') throw new Error(`disk not answering: ${disk}`)
   }
-  const has = (file: string): Promise<boolean> =>
+  const answerOf = (file: string): Promise<FileAnswer> =>
     probe.access(file, 0).then(
-      () => true,
-      () => false,
+      () => 'there',
+      (e: NodeJS.ErrnoException) =>
+        e.code === 'ENOENT' || e.code === 'ENOTDIR' ? 'missing' : 'unsure',
     )
+  const has = async (file: string): Promise<boolean> => (await answerOf(file)) === 'there'
+  const hasNoted = async (file: string): Promise<boolean> => {
+    const answer = await answerOf(file)
+    note(file, answer)
+    return answer === 'there'
+  }
   const held = new Set<string>()
   const homeSerato = join(home, 'Music', '_Serato_')
   const homeVirtualdj = join(virtualdjDir, 'database.xml')
@@ -54,7 +65,7 @@ export async function boundedRootLibraries({
       const files = [join(drive, '_Serato_'), join(drive, 'VirtualDJ', 'database.xml')]
       const there = await askDisk(
         drive,
-        async () => [await has(files[0]), await has(files[1])],
+        async () => [await hasNoted(files[0]), await hasNoted(files[1])],
         probe.timeoutMs,
       )
       if (there === 'timeout') return unanswered(drive)

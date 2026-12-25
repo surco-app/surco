@@ -67,12 +67,16 @@ export function virtualdjWindowsRoots(
   return virtualdjDriveRoots(dir, [...drives()])
 }
 
-export function virtualdjLibraryRoots(dir: string, volumesRoot: string): VirtualdjRoot[] {
+export function virtualdjLibraryRoots(
+  dir: string,
+  volumesRoot: string,
+  exists?: (path: string) => boolean,
+): VirtualdjRoot[] {
   let volumes: string[] = []
   try {
     volumes = readdirSync(volumesRoot).map((name) => join(volumesRoot, name))
   } catch {}
-  return virtualdjDriveRoots(dir, volumes)
+  return virtualdjDriveRoots(dir, volumes, exists)
 }
 
 // The home library is Local, so a drive keeps its name under Volumes: a drive named Local

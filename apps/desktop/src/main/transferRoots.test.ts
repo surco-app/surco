@@ -90,4 +90,37 @@ describe('boundedRootLibraries', () => {
     expect((await boundedRootLibraries({ ...at, probe })).virtualdj).toEqual([])
     expect(asked.filter((path) => path.startsWith(drive))).toEqual([])
   })
+
+  // What a write is told of the disks: a disk that never answered is told nothing about, and an
+  // error is not a missing library.
+  it('tells which libraries each disk lacks, and nothing of the home ones', async () => {
+    const base = mkdtempSync(join(tmpdir(), 'surco-noted-roots-'))
+    const volumes = join(base, 'Volumes')
+    for (const name of ['Gig/_Serato_', 'Mute', 'Broken'])
+      mkdirSync(join(volumes, name), { recursive: true })
+    const probe = {
+      access: async (path: string, mode?: number) => {
+        if (path.includes('Mute')) return new Promise<never>(() => {})
+        if (path.includes('Broken')) throw Object.assign(new Error('io'), { code: 'EIO' })
+        return access(path, mode)
+      },
+      timeoutMs: 20,
+    }
+    const told: Record<string, string> = {}
+    await boundedRootLibraries({
+      home: join(base, 'home'),
+      virtualdjDir: join(base, 'vdj'),
+      volumes,
+      probe,
+      note: (file, answer) => {
+        told[file.slice(volumes.length + 1)] = answer
+      },
+    })
+    expect(told).toEqual({
+      'Gig/_Serato_': 'there',
+      'Gig/VirtualDJ/database.xml': 'missing',
+      'Broken/_Serato_': 'unsure',
+      'Broken/VirtualDJ/database.xml': 'unsure',
+    })
+  })
 })

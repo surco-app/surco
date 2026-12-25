@@ -256,7 +256,7 @@ import { listCopies, takeCopy } from './libraryHistory'
 import { pathKey } from './libraryPathKey'
 import { enginePendingLog, rekordboxPendingLog } from './libraryRestore'
 import { followingAll, librarySizeFollower } from './librarySizeFollow'
-import { serialLibraryFlush } from './libraryTagSync'
+import { beforeEachLibraryFlush, serialLibraryFlush } from './libraryTagSync'
 import { registerListReviewIpc } from './listReviewIpc'
 import { listReviewDeps } from './listReviewWiring'
 import { DISK_PROBE } from './macDrive'
@@ -268,6 +268,7 @@ import { serveMedia } from './mediaProtocol'
 import { mediaFileHeld, releaseMediaFile, trackMediaStream } from './mediaStreams'
 import { mediaWriteSettled } from './mediaWrites'
 import { createMemoryWatch, processSamples } from './memoryWatch'
+import { createMissingFiles } from './missingFiles'
 import { createMoments } from './moments'
 import { isIssuedPair } from './musicDuplicates'
 import { rewriteTagFields } from './musicFieldWrite'
@@ -625,10 +626,20 @@ const seratoCopies = () => ({
 // What Traktor names each disk mounted in /Volumes, every disk asked at once.
 const traktorVolumeNames = (mounts: string[]) => macVolumeNames('/Volumes', mounts)
 
+// macOS makes and removes a folder there for each disk it mounts or lets go, and looking at
+// /Volumes itself reaches no disk. Windows has nothing of the kind.
+const missingLibraries = createMissingFiles(() => {
+  if (process.platform === 'win32') return undefined
+  try {
+    return String(statSync('/Volumes').mtimeMs)
+  } catch {
+    return undefined
+  }
+})
 function seratoRoots() {
   try {
     const volumes = readdirSync('/Volumes').map((name) => join('/Volumes', name))
-    return seratoLibraryRoots(app.getPath('home'), volumes)
+    return seratoLibraryRoots(app.getPath('home'), volumes, missingLibraries.exists)
   } catch {
     return seratoLibraryRoots(app.getPath('home'), [])
   }
@@ -639,7 +650,7 @@ const virtualdjLibrary = (): string =>
 const virtualdjRoots = () =>
   process.platform === 'win32'
     ? virtualdjWindowsRoots(virtualdjDir(), () => WINDOWS_DRIVES)
-    : virtualdjLibraryRoots(virtualdjDir(), '/Volumes')
+    : virtualdjLibraryRoots(virtualdjDir(), '/Volumes', missingLibraries.exists)
 const virtualdjSessionCopy = () => virtualdjSessionBackup.ensure(virtualdjCopyKey(virtualdjRoots()))
 const virtualdjCopies = () => ({
   backupDir: join(app.getPath('userData'), 'virtualdj-backups'),
@@ -653,7 +664,15 @@ const libraryDisks = () => ({
   home: app.getPath('home'),
   virtualdjDir: virtualdjDir(),
   ...(process.platform === 'win32' ? { letters: WINDOWS_DRIVES } : { volumes: '/Volumes' }),
+  note: missingLibraries.noting(),
 })
+// Which disks hold no library, asked again before anything reads them to write or to retire a
+// file, for a library made on one since. A disk that sleeps keeps what it last answered.
+const lookAgainForLibraries = async (): Promise<void> => {
+  if (process.platform === 'win32') return
+  await boundedRootLibraries({ ...libraryDisks(), probe: { ...DISK_PROBE, timeoutMs: 1000 } })
+}
+beforeEachLibraryFlush(lookAgainForLibraries)
 // The same libraries for whoever only reads them: each disk is looked at off the main thread,
 // where a sleeping NAS froze the window. Off the plan or the answer after a short while...
 const promptRootLibraries = (): Promise<RootLibraries> => boundedRootLibraries(libraryDisks())
@@ -841,6 +860,7 @@ const holdsInAnyLibrary = async (path: string, titles: string[]): Promise<boolea
     onApplied: programQueues.serato.announceApplied,
     onThrew: () => queueChecks.settled('serato', 'threw'),
   })
+  await lookAgainForLibraries()
   return usedByAnyLibrary(path, titles, {
     traktorRead: traktorReadPath,
     rootLibraries,
@@ -1853,6 +1873,7 @@ function createWindow(): BrowserWindow {
   // so it stops spawning ffmpeg in the background, and resume it on focus.
   win.on('blur', () => win.webContents.send('window:focus', false))
   win.on('focus', () => win.webContents.send('window:focus', true))
+  win.on('focus', () => void lookAgainForLibraries())
   // The renderer dies with the window without sending a final pause, so a track
   // playing at close would otherwise leave the Dock animating forever.
   win.on('closed', stopDockAnimation)
@@ -3115,8 +3136,9 @@ function registerIpc(): void {
           ),
         )
       },
-      librariesKeepingOriginal: (path, target, seratoStays) =>
-        librariesKeepingOriginal(
+      librariesKeepingOriginal: async (path, target, seratoStays) => {
+        await lookAgainForLibraries()
+        return librariesKeepingOriginal(
           path,
           target,
           {
@@ -3126,7 +3148,8 @@ function registerIpc(): void {
             isRunning: (program) => DJ_PROCESSES[program].isRunning(),
           },
           seratoStays,
-        ),
+        )
+      },
       refreshAppleMusicEntry: (persistentId) =>
         appleMusicLimiter.run(() => refreshAppleMusicEntry(persistentId)),
       relinkAppleMusicEntry: (persistentId, path) =>
@@ -3725,7 +3748,10 @@ app.whenReady().then(() => {
     // read the files Surco wrote and the ones the index has not seen.
     setTimeout(() => syncSmartLists(undefined, 'all'), 0)
     tmpManifest.sweepOrphans().catch((err) => log.warn('tmp manifest sweep failed', String(err)))
-    recoverSeratoTemps(seratoRoots())
+    // In turn with the writes, whose own temps it would take for ones left behind.
+    serialLibraryFlush(async () => recoverSeratoTemps((await promptRootLibraries()).serato)).catch(
+      (err) => log.warn(`Serato temps could not be swept: ${String(err)}`),
+    )
     transferRunner
       ?.resume()
       .catch((err) => log.warn(`transfer could not be resumed: ${String(err)}`))

@@ -18,12 +18,22 @@ export function tagSyncOf(result: FlushResult, runningReason: string): LibraryTa
 }
 
 let flushChain: Promise<unknown> = Promise.resolve()
+let beforeFlush: (() => Promise<unknown>) | undefined
+
+export function beforeEachLibraryFlush(run: () => Promise<unknown>): () => void {
+  beforeFlush = run
+  return () => {
+    beforeFlush = undefined
+  }
+}
 
 // One library write at a time across the app: a conversion run's flush and a review's
 // sync touch the same databases, and Engine's m.db is rewritten outside engineLibrary's
 // own queue, under the same temp names.
 export function serialLibraryFlush<T>(task: () => Promise<T>): Promise<T> {
-  const run = flushChain.then(task, task)
+  const before = beforeFlush
+  const turn = before ? () => before().then(task, task) : task
+  const run = flushChain.then(turn, turn)
   flushChain = run.catch(() => undefined)
   return run
 }
