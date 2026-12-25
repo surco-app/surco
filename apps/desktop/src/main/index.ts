@@ -3152,6 +3152,10 @@ function registerIpc(): void {
       allowMedia: (path) => mediaAccess.allow(path),
       attachPlaylists,
       attachEngineRating,
+      fileRating: async (path) => {
+        const read = await readMeta(path)
+        return read.failed ? undefined : (read.tags.rating ?? '')
+      },
       existsSync,
       isSameFile,
       looksLikeSameFile,

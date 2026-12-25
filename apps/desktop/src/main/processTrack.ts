@@ -180,7 +180,9 @@ export interface ProcessTrackDeps {
   allowMedia: (path: string) => void
   attachPlaylists?: (to: string, program: ReachProgram, choice: PlaylistChoice) => void
   // Hands the run's Engine DJ write the stars the save changed (see EngineRepoint).
-  attachEngineRating?: (to: string, change: { from: number; to: number }) => void
+  attachEngineRating?: (to: string, engineRating: number) => void
+  // The stars a file carries, "" for none, undefined when it cannot be read.
+  fileRating?: (path: string) => Promise<string | undefined>
   existsSync: (path: string) => boolean
   // Device+inode identity, so an in-place edit can tell "the target is the source
   // being rewritten" (fine) from "the target is an unrelated file" (a collision).
@@ -1641,11 +1643,18 @@ export async function runProcessTrack(
     // Told from the stars the editor loaded, not from the file's tag: a file with none (an
     // M4A always) shows Engine's own, and saving those back is no change to hand over.
     if (job.ratingLoaded !== undefined) {
-      const change = {
-        from: starsTagToEngineRating(job.ratingLoaded),
-        to: starsTagToEngineRating(job.meta.rating ?? ''),
+      const saved = starsTagToEngineRating(job.meta.rating ?? '')
+      if (saved !== starsTagToEngineRating(job.ratingLoaded)) {
+        // Emptied stars wipe a FLAC's rating but leave the POPM of an MP3, AIFF or WAV as it
+        // was unless the metadata was cleared (see setRating in tags.ts), the rule Traktor's
+        // ranking follows too. Engine is told zero only when the file written carries none,
+        // so the two never disagree.
+        const kept =
+          saved === 0 && !job.clearExtras
+            ? await deps.fileRating?.(target).catch(() => undefined)
+            : ''
+        if (kept?.trim() === '') deps.attachEngineRating?.(target, saved)
       }
-      if (change.from !== change.to) deps.attachEngineRating?.(target, change)
     }
     // The new file has landed by now, so failing to retire the old one (a Windows lock
     // on the unlink that ends a copy into the trash) must not fail the job: the user

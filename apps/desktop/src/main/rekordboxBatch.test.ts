@@ -483,25 +483,49 @@ describe('stackRepoint names', () => {
 describe('stackRepoint stars', () => {
   it('keeps the stars a first save changed when the later one left them alone, so they still reach Engine DJ', () => {
     const stacked = stackRepoint(
-      { from: '/m/a.mp3', to: '/m/a.mp3', engineRating: { from: 60, to: 100 } },
+      { from: '/m/a.mp3', to: '/m/a.mp3', engineRating: 100 },
       { from: '/m/a.mp3', to: '/m/a.mp3' },
     )
-    expect(stacked.engineRating).toEqual({ from: 60, to: 100 })
+    expect(stacked.engineRating).toBe(100)
   })
 
-  it('carries stars changed twice while the library waits from the first the editor loaded to the last, so the row still matches', () => {
+  it('takes the last stars when both saves changed them, zero included', () => {
     const stacked = stackRepoint(
-      { from: '/m/a.mp3', to: '/m/a.mp3', engineRating: { from: 60, to: 100 } },
-      { from: '/m/a.mp3', to: '/m/a.mp3', engineRating: { from: 100, to: 0 } },
+      { from: '/m/a.mp3', to: '/m/a.mp3', engineRating: 100 },
+      { from: '/m/a.mp3', to: '/m/a.mp3', engineRating: 0 },
     )
-    expect(stacked.engineRating).toEqual({ from: 60, to: 0 })
+    expect(stacked.engineRating).toBe(0)
+  })
+
+  // A repair handed again for the same trackData replaces the first whole: the stars a save
+  // changed in between are not the repair's to drop.
+  it('keeps the stars a save changed when the same damage repair is handed again', () => {
+    const expectTrackData = { sampleRate: 44100, sampleCount: 1000 }
+    const stacked = stackRepoint(
+      { from: '/m/a.mp3', to: '/m/a.mp3', expectTrackData, engineRating: 100 },
+      { from: '/m/a.mp3', to: '/m/a.mp3', expectTrackData },
+    )
+    expect(stacked.engineRating).toBe(100)
   })
 
   it('attaches the stars the save changed to the repoint of the file it wrote', () => {
     beginRekordboxBatch()
     recordRekordboxRepoint({ from: '/m/a.mp3', to: '/m/a.mp3', audio: { cueShiftMs: 0 } })
-    attachEngineRating('/m/a.mp3', { from: 80, to: 0 })
-    expect(endRekordboxBatch()[0].engineRating).toEqual({ from: 80, to: 0 })
+    attachEngineRating('/m/a.mp3', 0)
+    expect(endRekordboxBatch()[0].engineRating).toBe(0)
+  })
+
+  // Rated five and then cleared before the run ends: one repoint for the file, and the stars
+  // it carries are the last the DJ set.
+  it('ends on the last stars when one file is saved twice in a run', () => {
+    beginRekordboxBatch()
+    recordRekordboxRepoint({ from: '/m/a.mp3', to: '/m/a.mp3', audio: { cueShiftMs: 0 } })
+    attachEngineRating('/m/a.mp3', 100)
+    recordRekordboxRepoint({ from: '/m/a.mp3', to: '/m/a.mp3', audio: { cueShiftMs: 0 } })
+    attachEngineRating('/m/a.mp3', 0)
+    const run = endRekordboxBatch()
+    expect(run).toHaveLength(1)
+    expect(run[0].engineRating).toBe(0)
   })
 })
 

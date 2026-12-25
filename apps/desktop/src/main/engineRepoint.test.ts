@@ -300,7 +300,7 @@ describe.each(['2.18', '3.0.2'] as const)('repointEngineTracks on a %s library',
           from: lib.oldFile,
           to: lib.oldFile,
           fromBytes: 100,
-          engineRating: { from: had, to: engineRating },
+          engineRating,
         },
       ],
       { bitrateOf: async () => 320 },
@@ -333,9 +333,7 @@ describe.each(['2.18', '3.0.2'] as const)('repointEngineTracks on a %s library',
 
   it('writes the stars with the move onto a new file', async () => {
     const lib = await library(schema)
-    await repointEngineTracks(lib.dir, [
-      { from: lib.oldFile, to: lib.newFile, engineRating: { from: 0, to: 40 } },
-    ])
+    await repointEngineTracks(lib.dir, [{ from: lib.oldFile, to: lib.newFile, engineRating: 40 }])
     const db = await openDb(lib.dbPath)
     expect(one(db, 'SELECT rating, path FROM Track')).toEqual({
       rating: 40,
@@ -350,7 +348,7 @@ describe.each(['2.18', '3.0.2'] as const)('repointEngineTracks on a %s library',
     const lib = await library(schema)
     await writeFile(lib.oldFile, Buffer.alloc(150))
     const [result] = await repointEngineTracks(lib.dir, [
-      { from: lib.oldFile, to: lib.oldFile, fromBytes: 140, engineRating: { from: 0, to: 100 } },
+      { from: lib.oldFile, to: lib.oldFile, fromBytes: 140, engineRating: 100 },
     ])
     expect(result).toEqual({ written: true, id: '1' })
     const db = await openDb(lib.dbPath)
@@ -369,7 +367,7 @@ describe.each(['2.18', '3.0.2'] as const)('repointEngineTracks on a %s library',
           from: lib.oldFile,
           to: lib.oldFile,
           fromBytes: 100,
-          engineRating: { from: 20, to: 60 },
+          engineRating: 60,
         },
       ],
       { bitrateOf: async () => 320 },
@@ -378,39 +376,41 @@ describe.each(['2.18', '3.0.2'] as const)('repointEngineTracks on a %s library',
     expect(await readFile(lib.dbPath)).toEqual(bytes)
   })
 
-  // The DJ rated the track in Engine after Surco read it, or while a save waited for Engine
-  // to close: the row no longer holds the stars the editor loaded, and Engine's are newer.
-  it('leaves stars rated in Engine since the editor loaded them, and writes nothing for them alone', async () => {
+  // Surco shows the file's stars when the file has them, and Engine never mirrors those: its
+  // row often holds other stars than the editor loaded. Stars the DJ set in Surco are the
+  // last word, whatever the row held.
+  it.each([
+    ['none, the file alone carrying them', 0],
+    ['others than the editor loaded', 80],
+  ])('writes the stars the DJ set over a row that held %s', async (_, had) => {
     const lib = await library(schema)
-    await rate(lib, 100)
-    const bytes = await readFile(lib.dbPath)
+    await rate(lib, had)
     const [result] = await repointEngineTracks(
       lib.dir,
-      [
-        {
-          from: lib.oldFile,
-          to: lib.oldFile,
-          fromBytes: 100,
-          engineRating: { from: 60, to: 20 },
-        },
-      ],
+      [{ from: lib.oldFile, to: lib.oldFile, fromBytes: 100, engineRating: 100 }],
       { bitrateOf: async () => 320 },
     )
-    expect(result).toEqual({ written: false, reason: 'no-match' })
-    expect(await readFile(lib.dbPath)).toEqual(bytes)
-  })
-
-  it('still moves the row whose stars were rated in Engine since, and keeps those stars', async () => {
-    const lib = await library(schema)
-    await rate(lib, 100)
-    const [result] = await repointEngineTracks(lib.dir, [
-      { from: lib.oldFile, to: lib.newFile, engineRating: { from: 60, to: 0 } },
-    ])
     expect(result).toEqual({ written: true, id: '1' })
     const db = await openDb(lib.dbPath)
+    expect(one(db, 'SELECT rating FROM Track')).toEqual({ rating: 100 })
+    db.close()
+  })
+
+  // Two saves of a track in one run, each onto a new file: the second finds the row through
+  // the first, and its stars are the last the DJ set.
+  it('ends on the last stars when a run moves the row twice and rates it twice', async () => {
+    const lib = await library(schema)
+    const last = join(lib.music, 'last.aiff')
+    await writeFile(last, Buffer.alloc(999))
+    const results = await repointEngineTracks(lib.dir, [
+      { from: lib.oldFile, to: lib.newFile, engineRating: 100 },
+      { from: lib.newFile, to: last, engineRating: 0 },
+    ])
+    expect(results.map((r) => r.written)).toEqual([true, true])
+    const db = await openDb(lib.dbPath)
     expect(one(db, 'SELECT rating, path FROM Track')).toEqual({
-      rating: 100,
-      path: '../music/new.aiff',
+      rating: 0,
+      path: '../music/last.aiff',
     })
     db.close()
   })
@@ -420,7 +420,7 @@ describe.each(['2.18', '3.0.2'] as const)('repointEngineTracks on a %s library',
     const bytes = await readFile(lib.dbPath)
     vi.mocked(isEngineDjRunning).mockResolvedValue(true)
     const [result] = await repointEngineTracks(lib.dir, [
-      { from: lib.oldFile, to: lib.oldFile, fromBytes: 100, engineRating: { from: 0, to: 100 } },
+      { from: lib.oldFile, to: lib.oldFile, fromBytes: 100, engineRating: 100 },
     ])
     expect(result).toEqual({ written: false, reason: 'engine-running' })
     expect(await readFile(lib.dbPath)).toEqual(bytes)

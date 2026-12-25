@@ -537,7 +537,7 @@ describe('flushConversionBatch with Engine DJ open', () => {
   // something to write, the run never opened Engine's library and the row kept the old ones.
   it('hands Engine DJ a save in place that only changed the stars, so its row takes them', async () => {
     const saved = { from: REPOINTS[0].from, to: REPOINTS[0].to }
-    Object.assign(REPOINTS[0], { to: saved.from, engineRating: { from: 60, to: 100 } })
+    Object.assign(REPOINTS[0], { to: saved.from, engineRating: 100 })
     try {
       await withEngineOpen(
         async () => false,
@@ -553,7 +553,7 @@ describe('flushConversionBatch with Engine DJ open', () => {
               expect.objectContaining({
                 from: '/m/a.mp3',
                 to: '/m/a.mp3',
-                engineRating: { from: 60, to: 100 },
+                engineRating: 100,
               }),
             ],
             expect.anything(),
@@ -568,7 +568,7 @@ describe('flushConversionBatch with Engine DJ open', () => {
 
   it('keeps the stars of a save in place waiting while Engine DJ is open', async () => {
     const saved = { from: REPOINTS[0].from, to: REPOINTS[0].to }
-    Object.assign(REPOINTS[0], { to: saved.from, engineRating: { from: 60, to: 0 } })
+    Object.assign(REPOINTS[0], { to: saved.from, engineRating: 0 })
     try {
       await withEngineOpen(
         async () => true,
@@ -580,7 +580,7 @@ describe('flushConversionBatch with Engine DJ open', () => {
           })
           expect(engine.enqueue).toHaveBeenCalledWith(
             [],
-            [expect.objectContaining({ from: '/m/a.mp3', engineRating: { from: 60, to: 0 } })],
+            [expect.objectContaining({ from: '/m/a.mp3', engineRating: 0 })],
           )
         },
       )
