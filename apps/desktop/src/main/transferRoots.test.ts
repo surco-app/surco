@@ -76,7 +76,18 @@ describe('boundedRootLibraries', () => {
         { dir: join(drive, 'VirtualDJ'), root: drive },
       ],
     })
+    // Without VirtualDJ on the computer no letter can matter: a mapped drive whose server is
+    // off held every answer for a minute.
     rmSync(join(vdj, 'database.xml'))
-    expect((await boundedRootLibraries(at)).virtualdj).toEqual([])
+    const asked: string[] = []
+    const probe = {
+      access: async (path: string, mode?: number) => {
+        asked.push(path)
+        return access(path, mode)
+      },
+      timeoutMs: 1000,
+    }
+    expect((await boundedRootLibraries({ ...at, probe })).virtualdj).toEqual([])
+    expect(asked.filter((path) => path.startsWith(drive))).toEqual([])
   })
 })

@@ -36,13 +36,19 @@ export async function boundedRootLibraries({
   const held = new Set<string>()
   const homeSerato = join(home, 'Music', '_Serato_')
   const homeVirtualdj = join(virtualdjDir, 'database.xml')
-  const drives = letters ? [...letters] : await mounted(volumes, probe.timeoutMs, unanswered)
+  const askHome = () =>
+    Promise.all(
+      [homeSerato, homeVirtualdj].map(async (file) => {
+        const there = await bounded(has(file), probe.timeoutMs)
+        if (there === 'timeout') unanswered(file)
+        else if (there) held.add(file)
+      }),
+    )
+  if (letters) await askHome()
+  const lettered = letters && held.has(homeVirtualdj) ? [...letters] : []
+  const drives = letters ? lettered : await mounted(volumes, probe.timeoutMs, unanswered)
   await Promise.all([
-    ...[homeSerato, homeVirtualdj].map(async (file) => {
-      const there = await bounded(has(file), probe.timeoutMs)
-      if (there === 'timeout') unanswered(file)
-      else if (there) held.add(file)
-    }),
+    letters ? undefined : askHome(),
     // A disk's two files are asked one after the other, as one question to that disk.
     ...drives.map(async (drive) => {
       const files = [join(drive, '_Serato_'), join(drive, 'VirtualDJ', 'database.xml')]

@@ -3084,6 +3084,42 @@ describe('conversionPrograms', () => {
   })
 })
 
+// A disk that does not answer hides where Serato and VirtualDJ keep their libraries. Read as
+// no program at all, a conversion ran over an open rekordbox without asking to close it.
+describe('the programs to close while a disk does not answer', () => {
+  const silent = {
+    traktorRead: () => '',
+    rootLibraries: vi.fn(async () => Promise.reject(new Error('disk not answering: /Volumes/NAS'))),
+    isRunning: async () => true,
+  }
+  const asked = [conversionPrograms, tagSyncPrograms]
+
+  it('still counts rekordbox, and the ones whose library could not be looked for', async () => {
+    const before = { ...SETTINGS }
+    Object.assign(SETTINGS, { syncRekordbox: true, syncSerato: true, syncVirtualdj: false })
+    FILE_USE.check.mockImplementation(async () => true)
+    try {
+      for (const programs of asked)
+        expect(await programs(['/m/a.mp3'], silent)).toEqual(['rekordbox', 'serato'])
+    } finally {
+      Object.assign(SETTINGS, before)
+      FILE_USE.check.mockImplementation(async () => false)
+    }
+  })
+
+  it('asks no disk when neither Serato nor VirtualDJ is open and switched on', async () => {
+    const before = { ...SETTINGS }
+    Object.assign(SETTINGS, { syncRekordbox: true, syncSerato: false, syncVirtualdj: false })
+    silent.rootLibraries.mockClear()
+    try {
+      for (const programs of asked) await programs(['/m/a.mp3'], silent)
+      expect(silent.rootLibraries).not.toHaveBeenCalled()
+    } finally {
+      Object.assign(SETTINGS, before)
+    }
+  })
+})
+
 describe('tagSyncPrograms', () => {
   const SERATO = [{ path: '/s/_Serato_' }] as unknown as SeratoLibraryRoot[]
   const VIRTUALDJ = [{ path: '/v/database.xml' }] as unknown as VirtualdjRoot[]

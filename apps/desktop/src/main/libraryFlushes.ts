@@ -238,22 +238,46 @@ async function libraryLocations(
   }
 }
 
+// Only Serato and VirtualDJ keep a library on each disk, so without them no disk is asked. One
+// that does not answer leaves both unknown, told apart from a program with no library.
+async function locationsOf(
+  programs: DjProgram[],
+  deps: ProgramsDeps,
+): Promise<{ locations: LibraryLocations; unanswered: Set<DjProgram> }> {
+  const none = { serato: [], virtualdj: [] }
+  const onDisks = programs.filter((program) => program in none)
+  const unanswered = new Set<DjProgram>()
+  const roots =
+    onDisks.length === 0
+      ? none
+      : await Promise.resolve(deps.rootLibraries()).catch(() => {
+          for (const program of onDisks) unanswered.add(program)
+          return none
+        })
+  return { locations: await libraryLocations({ ...deps, rootLibraries: () => roots }), unanswered }
+}
+
 export async function conversionPrograms(
   paths: string[],
   deps: ProgramsDeps,
 ): Promise<DjProgram[]> {
-  const open = await openPrograms(deps)
-  if (open.length === 0) return []
   const settings = getSettings()
-  const locations = await libraryLocations(deps)
+  const open = (await openPrograms(deps)).filter(
+    (program) => settings[ADD_SETTING[program]] || settings[UPDATE_SETTING[program]],
+  )
+  if (open.length === 0) return []
+  const { locations, unanswered } = await locationsOf(open, deps)
   const reached: DjProgram[] = []
   for (const program of open) {
+    if (unanswered.has(program)) {
+      reached.push(program)
+      continue
+    }
     if (locations[program].length === 0) continue
     if (settings[ADD_SETTING[program]]) {
       reached.push(program)
       continue
     }
-    if (!settings[UPDATE_SETTING[program]]) continue
     if (await holdsAny(program, locations[program], paths)) reached.push(program)
   }
   return reached
@@ -262,13 +286,17 @@ export async function conversionPrograms(
 const SYNC_ASKS_ITSELF: ReadonlySet<DjProgram> = new Set(['rekordbox', 'traktor', 'engine'])
 
 export async function tagSyncPrograms(paths: string[], deps: ProgramsDeps): Promise<DjProgram[]> {
-  const open = await openPrograms(deps)
-  if (open.length === 0) return []
   const settings = getSettings()
-  const locations = await libraryLocations(deps)
+  const open = (await openPrograms(deps)).filter((program) => settings[UPDATE_SETTING[program]])
+  if (open.length === 0) return []
+  const { locations, unanswered } = await locationsOf(open, deps)
   const reached: DjProgram[] = []
   for (const program of open) {
-    if (locations[program].length === 0 || !settings[UPDATE_SETTING[program]]) continue
+    if (unanswered.has(program)) {
+      reached.push(program)
+      continue
+    }
+    if (locations[program].length === 0) continue
     if (SYNC_ASKS_ITSELF.has(program) || (await holdsAny(program, locations[program], paths)))
       reached.push(program)
   }

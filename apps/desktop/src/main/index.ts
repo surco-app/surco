@@ -664,6 +664,10 @@ const everyRootLibrary = (): Promise<RootLibraries> =>
     silent: 'fail',
     probe: { ...DISK_PROBE, timeoutMs: 60_000 },
   })
+// What is shown of the libraries: a disk is given time to wake, since a copy told without its
+// cues may be the one removed, and one that never answers leaves out its own library alone.
+const shownRootLibraries = (): Promise<RootLibraries> =>
+  everyRootLibrary().catch(promptRootLibraries)
 
 let endConversionBatch: ((sender: WebContents) => Promise<boolean>) | undefined
 
@@ -2587,7 +2591,7 @@ function registerIpc(): void {
         noteWritten: (p) => fileSignatures.changed(p),
       }),
     twins: async (file) =>
-      libraryTracksOf(file, await libraryLocations(promptRootLibraries), {
+      libraryTracksOf(file, await libraryLocations(shownRootLibraries), {
         realPath: (p: string) => realpathSync(p),
       }),
     sources: cueSources,
@@ -2737,7 +2741,7 @@ function registerIpc(): void {
   ipcMain.handle(
     'library:status',
     async (): Promise<LibraryStatus> =>
-      currentLibraryStatus((await promptRootLibraries()).serato.length > 0),
+      currentLibraryStatus((await shownRootLibraries()).serato.length > 0),
   )
 
   const hostFor = (win: BrowserWindow | null, sender: WebContents): LibraryHost => ({
@@ -2771,7 +2775,9 @@ function registerIpc(): void {
   ipcMain.handle('process:batch-end', (e) => endConversionBatch?.(e.sender))
   const programsDeps = {
     traktorRead: traktorReadPath,
-    rootLibraries: everyRootLibrary,
+    // Asked before a conversion shows any progress: a disk that takes longer counts its
+    // programs as reached, and they are asked to close.
+    rootLibraries: () => boundedRootLibraries({ ...libraryDisks(), silent: 'fail' }),
     isRunning: (program: CueProgram) => DJ_PROCESSES[program].isRunning(),
   }
   ipcMain.handle('dj:rekordboxAwaiting', () => awaiting.state())
@@ -2915,7 +2921,7 @@ function registerIpc(): void {
   ipcMain.handle('library:copyInfo', async (e, paths: string[]) => {
     if (paths.length === 0) return {}
     const win = BrowserWindow.fromWebContents(e.sender)
-    const roots = await promptRootLibraries()
+    const roots = await shownRootLibraries()
     return libraryCopyInfo(
       paths,
       {
