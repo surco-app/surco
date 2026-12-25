@@ -43,6 +43,7 @@ describe('withRecordedRun', () => {
       audio: { cueShiftMs: 12 },
       engineShift: { trimmedMs: 5 },
       fromBytes: 100,
+      engineRating: 0,
       names: { title: { from: 'Old', to: 'New' } },
       meta: META,
     })
@@ -54,6 +55,7 @@ describe('withRecordedRun', () => {
       cueShiftMs: 12,
       engineShift: { trimmedMs: 5 },
       fromBytes: 100,
+      engineRating: 0,
       names: { title: { from: 'Old', to: 'New' } },
       meta: META,
     })

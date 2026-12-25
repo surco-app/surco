@@ -341,6 +341,9 @@ export async function writeEngineRepoints(
       reanalyse?: true
     }[] = []
     const stars: { id: string; rating: number }[] = []
+    // The stars each earlier repoint of the run leaves on a row, by its id: the rows read
+    // above do not know them yet either.
+    const rated = new Map<string, number>()
     // The row each earlier repoint of the run puts on a file, by that file: the rows read
     // above do not know it yet.
     const planned = new Map<string, (typeof stored)[number]>()
@@ -373,27 +376,31 @@ export async function writeEngineRepoints(
       // A row already on the file takes only its new size and shift, and only while it still
       // records the source's size: the same write records the new one, so the shift lands once.
       const sizeUnknown = repoint.expectTrackData !== undefined && matches[0].fileBytes == null
+      const id = matches[0].id
+      const held = rated.get(id) ?? matches[0].rating ?? 0
       const rating =
-        repoint.engineRating !== undefined && repoint.engineRating !== (matches[0].rating ?? 0)
+        repoint.engineRating !== undefined && repoint.engineRating !== held
           ? repoint.engineRating
           : undefined
+      if (rating !== undefined) {
+        stars.push({ id, rating })
+        rated.set(id, rating)
+      }
+      // The size and the trackData guard the shift and the repair, which must land once.
+      // Stars move nothing, so they are still written, alone.
+      const starsAlone: EngineRepointResult =
+        rating === undefined ? { written: false, reason: 'no-match' } : { written: true, id }
       if (
         !chained &&
         onTarget.length > 0 &&
         !sizeUnknown &&
         (repoint.fromBytes === undefined || matches[0].fileBytes !== repoint.fromBytes)
       ) {
-        // The size guards the shift, which must land once. Stars move nothing, so they are
-        // still written, alone.
-        if (rating === undefined) results[i] = { written: false, reason: 'no-match' }
-        else {
-          stars.push({ id: matches[0].id, rating })
-          results[i] = { written: true, id: matches[0].id }
-        }
+        results[i] = starsAlone
         continue
       }
-      if (repoint.expectTrackData && !holdsTrackData(db, matches[0].id, repoint.expectTrackData)) {
-        results[i] = { written: false, reason: 'no-match' }
+      if (repoint.expectTrackData && !holdsTrackData(db, id, repoint.expectTrackData)) {
+        results[i] = starsAlone
         continue
       }
       // A retag inside the tag's padding leaves the row true as it is: nothing to write.
@@ -419,14 +426,9 @@ export async function writeEngineRepoints(
         fixLength: repoint.fixLength,
         reanalyse: repoint.reanalyse,
       })
-      if (rating !== undefined) stars.push({ id: matches[0].id, rating })
       results[i] = { written: true, id: matches[0].id }
       planned.delete(key(repoint.from))
-      planned.set(key(repoint.to), {
-        ...matches[0],
-        fileBytes: sizes[i],
-        rating: rating ?? matches[0].rating,
-      })
+      planned.set(key(repoint.to), { ...matches[0], fileBytes: sizes[i] })
     }
     if (updates.length === 0 && stars.length === 0) return results as EngineRepointResult[]
 
