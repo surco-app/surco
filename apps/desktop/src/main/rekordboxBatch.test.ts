@@ -479,6 +479,24 @@ describe('stackRepoint names', () => {
   })
 })
 
+describe('stackRepoint stars', () => {
+  it('keeps the stars a first save changed when the later one left them alone, so they still reach Engine DJ', () => {
+    const stacked = stackRepoint(
+      { from: '/m/a.mp3', to: '/m/a.mp3', engineRating: 100 },
+      { from: '/m/a.mp3', to: '/m/a.mp3' },
+    )
+    expect(stacked.engineRating).toBe(100)
+  })
+
+  it('takes the last stars when both saves changed them, zero included', () => {
+    const stacked = stackRepoint(
+      { from: '/m/a.mp3', to: '/m/a.mp3', engineRating: 100 },
+      { from: '/m/a.mp3', to: '/m/a.mp3', engineRating: 0 },
+    )
+    expect(stacked.engineRating).toBe(0)
+  })
+})
+
 describe('stackRepoint on a replacement', () => {
   // The second replacement was measured against the file the first one left, so its shift
   // adds to the first: dropping either leaves every cue off by the one that was lost.

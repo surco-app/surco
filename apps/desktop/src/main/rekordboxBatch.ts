@@ -16,6 +16,8 @@ export interface RekordboxRepoint {
   audio?: { cueShiftMs: number }
   // The same move as Engine DJ counts it (see shiftEnginePerformance).
   engineShift?: EngineShift
+  // The stars the save changed, for Engine DJ's row (see EngineRepoint).
+  engineRating?: number
   // A replacement no measure vouches holds the replaced file's audio: a program's own
   // analysis of the old file, its grid above all, does not describe the new one.
   reanalyse?: true
@@ -121,6 +123,9 @@ export function stackRepoint(
     ...(stacks && earlier.reanalyse ? { reanalyse: true as const } : {}),
     ...(stacks && earlier.snapToGrid ? { snapToGrid: true as const } : {}),
     ...(earlier.names || repoint.names ? { names: stackNames(earlier.names, repoint.names) } : {}),
+    ...(repoint.engineRating === undefined && earlier.engineRating !== undefined
+      ? { engineRating: earlier.engineRating }
+      : {}),
   }
 }
 

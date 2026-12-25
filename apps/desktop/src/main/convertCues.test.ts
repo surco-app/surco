@@ -690,6 +690,63 @@ describe('convertAudio cue preservation', () => {
     })
   })
 
+  // Engine DJ keeps the stars only in its row: a rating written to the file alone left
+  // Engine, and Surco's list of it, on the old stars. Only stars the save changed travel,
+  // so a save of something else never rewrites what the DJ rated in Engine meanwhile.
+  describe('the stars a conversion changed, for Engine DJ', () => {
+    const rated = join(dir, 'engine-rated.mp3')
+    beforeAll(async () => {
+      await convertAudio(src, rated, 'mp3', { ...meta, rating: '3' })
+    })
+
+    async function starsHanded(
+      rating: string,
+      out: string,
+      clearExtras?: boolean,
+    ): Promise<number | undefined> {
+      traktorNmlPath = ''
+      syncEngineDj = true
+      beginRekordboxBatch()
+      try {
+        await convertAudio(
+          rated,
+          join(dir, out),
+          'mp3',
+          { ...meta, rating },
+          undefined, // coverPath
+          undefined, // normalize
+          undefined, // removeCover
+          undefined, // quality
+          undefined, // onChild
+          undefined, // onTmp
+          undefined, // finderCovers
+          undefined, // declick
+          undefined, // trim
+          clearExtras,
+        )
+      } finally {
+        syncEngineDj = false
+      }
+      return endRekordboxBatch()[0].engineRating
+    }
+
+    it('hands Engine DJ the new stars on its own 0 to 100 scale', async () => {
+      expect(await starsHanded('5', 'engine-stars-set.mp3')).toBe(100)
+    })
+
+    it('hands Engine DJ zero when the DJ took the stars off', async () => {
+      expect(await starsHanded('', 'engine-stars-off.mp3')).toBe(0)
+    })
+
+    it('hands Engine DJ zero when the metadata was cleared', async () => {
+      expect(await starsHanded('', 'engine-stars-cleared.mp3', true)).toBe(0)
+    })
+
+    it('hands Engine DJ nothing when the stars are the ones the file had', async () => {
+      expect(await starsHanded('3', 'engine-stars-same.mp3')).toBeUndefined()
+    })
+  })
+
   it('carries no names when the conversion left them as the file had them', async () => {
     traktorNmlPath = '/Users/dj/collection.nml'
     const same = join(dir, 'same.aiff')

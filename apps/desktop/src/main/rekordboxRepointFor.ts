@@ -47,6 +47,7 @@ export function rekordboxRepointFor(
     // own path, or the replaced file.
     fromBytes?: number
     names?: RekordboxRepoint['names']
+    engineRating?: number
   } = {},
 ): RekordboxRepoint | null {
   const from = options.replaces ?? input
@@ -112,6 +113,7 @@ export function rekordboxRepointFor(
     ...(otherMaster ? { snapToGrid: true as const } : {}),
     ...(options.fromBytes !== undefined ? { fromBytes: options.fromBytes } : {}),
     ...(options.names ? { names: options.names } : {}),
+    ...(options.engineRating !== undefined ? { engineRating: options.engineRating } : {}),
   }
   if (from === output && !options.meta && !audio) return null
   return { from, to: output, ...(options.replaces ? { replaced: true as const } : {}), ...extra }

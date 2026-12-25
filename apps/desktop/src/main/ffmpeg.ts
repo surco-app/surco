@@ -14,7 +14,12 @@ import { errorKeyOf, errorWithKey } from '../shared/errorKeys'
 import { formatMatchesInput } from '../shared/format'
 import { forcedInputArgs } from '../shared/inputFormat'
 import { bpmText } from '../shared/metadata'
-import { formatRatingTag, starsToRating, starsToWmpRating } from '../shared/rating'
+import {
+  formatRatingTag,
+  starsTagToEngineRating,
+  starsToRating,
+  starsToWmpRating,
+} from '../shared/rating'
 import type { ReplaceShift } from '../shared/replaceShift'
 import { MANAGED_ALIASES, TAG_FIELDS } from '../shared/tagFields'
 import { trimFilter } from '../shared/trim'
@@ -2347,6 +2352,21 @@ function changedNames(before: TrackMetadata, after: TrackMetadata): NmlPatch['ta
   return Object.keys(changes).length > 0 ? changes : undefined
 }
 
+// The stars a save changed, for Engine DJ's row, which is the only place Engine keeps them.
+// Told against what the file said before, so stars the DJ left alone are never sent: Engine
+// may hold newer ones, rated there since Surco read the track. Emptied stars are zero, how
+// Engine spells unrated.
+function changedEngineRating(
+  before: TrackMetadata | undefined,
+  after: TrackMetadata,
+  cleared: boolean,
+): number | undefined {
+  if (!before) return undefined
+  const to = (after.rating ?? '').trim()
+  if (to === '' && cleared) return 0
+  return (before.rating ?? '').trim() === to ? undefined : starsTagToEngineRating(to)
+}
+
 function recordConversionPatch(
   input: string,
   output: string,
@@ -3756,6 +3776,7 @@ export async function convertAudio(
         : {}),
       fromBytes: replaced ? replaced.oldBytes : fromBytes,
       names: namesBefore && changedNames(namesBefore, meta),
+      engineRating: changedEngineRating(namesBefore, meta, clearExtras ?? false),
     })
     if (repoint && !copyOutOfLibrary)
       recordRekordboxRepoint({

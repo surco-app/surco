@@ -533,6 +533,57 @@ describe('flushConversionBatch with Engine DJ open', () => {
     }
   })
 
+  // A save in place of a track Engine holds moves no file: without the stars counting as
+  // something to write, the run never opened Engine's library and the row kept the old ones.
+  it('hands Engine DJ a save in place that only changed the stars, so its row takes them', async () => {
+    const saved = { from: REPOINTS[0].from, to: REPOINTS[0].to }
+    Object.assign(REPOINTS[0], { to: saved.from, engineRating: 100 })
+    try {
+      await withEngineOpen(
+        async () => false,
+        async () => {
+          WRITERS.repointEngineTracks.mockClear()
+          await flushConversionBatch(host(), sessions, {
+            rekordbox: { enqueue: vi.fn(), applyQuietly: vi.fn() },
+            engine: { enqueue: vi.fn(), applyQuietly: vi.fn() },
+          })
+          expect(WRITERS.repointEngineTracks).toHaveBeenCalledWith(
+            '/e/Engine Library',
+            [expect.objectContaining({ from: '/m/a.mp3', to: '/m/a.mp3', engineRating: 100 })],
+            expect.anything(),
+          )
+        },
+      )
+    } finally {
+      Object.assign(REPOINTS[0], saved)
+      delete (REPOINTS[0] as Record<string, unknown>).engineRating
+    }
+  })
+
+  it('keeps the stars of a save in place waiting while Engine DJ is open', async () => {
+    const saved = { from: REPOINTS[0].from, to: REPOINTS[0].to }
+    Object.assign(REPOINTS[0], { to: saved.from, engineRating: 0 })
+    try {
+      await withEngineOpen(
+        async () => true,
+        async () => {
+          const engine = { enqueue: vi.fn(), applyQuietly: vi.fn() }
+          await flushConversionBatch(host(), sessions, {
+            rekordbox: { enqueue: vi.fn(), applyQuietly: vi.fn() },
+            engine,
+          })
+          expect(engine.enqueue).toHaveBeenCalledWith(
+            [],
+            [expect.objectContaining({ from: '/m/a.mp3', engineRating: 0 })],
+          )
+        },
+      )
+    } finally {
+      Object.assign(REPOINTS[0], saved)
+      delete (REPOINTS[0] as Record<string, unknown>).engineRating
+    }
+  })
+
   it('writes no names into Engine DJ while it waits for Engine to close', async () => {
     Object.assign(REPOINTS[0], { names: { title: { from: 'Old', to: 'New' } } })
     try {
