@@ -1298,7 +1298,10 @@ function engineConversionFlusher(
       // cannot, its source being gone. A check that cannot tell counts as Engine being open.
       const engineRepoints = repoints.filter(
         (repoint) =>
-          repoint.from !== repoint.to || repoint.fromBytes !== undefined || repoint.names,
+          repoint.from !== repoint.to ||
+          repoint.fromBytes !== undefined ||
+          repoint.names ||
+          repoint.engineRating !== undefined,
       )
       const engineUnplugged = onUnpluggedDrive(getSettings().engineLibraryDir)
       const engineDeps = engineFlushDeps(host)

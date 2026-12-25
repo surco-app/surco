@@ -298,6 +298,7 @@ import { createQuitGuard, quitDialog } from './quitGuard'
 import { trashRecoverably, trashWithoutRoom } from './recoverableTrash'
 import { createAwaitingList, noteSettled, settledAdditions } from './rekordboxAwaiting'
 import {
+  attachEngineRating,
   attachPlaylists,
   beginRekordboxBatch,
   foldRekordboxBatch,
@@ -3182,6 +3183,11 @@ function registerIpc(): void {
       },
       allowMedia: (path) => mediaAccess.allow(path),
       attachPlaylists,
+      attachEngineRating,
+      fileRating: async (path) => {
+        const read = await readMeta(path)
+        return read.failed ? undefined : (read.tags.rating ?? '')
+      },
       existsSync,
       isSameFile,
       looksLikeSameFile,

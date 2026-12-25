@@ -140,6 +140,13 @@ async function openDb(path: string): Promise<Database> {
   return new SQL.Database(await readFile(path))
 }
 
+async function rate(lib: Library, rating: number): Promise<void> {
+  const db = await openDb(lib.dbPath)
+  db.run('UPDATE Track SET rating = ?', [rating])
+  await writeFile(lib.dbPath, db.export())
+  db.close()
+}
+
 function one(db: Database, sql: string): Record<string, unknown> {
   const stmt = db.prepare(sql)
   stmt.step()
@@ -276,6 +283,147 @@ describe.each(['2.18', '3.0.2'] as const)('repointEngineTracks on a %s library',
       bitrate: 256,
     })
     db.close()
+  })
+
+  // Engine DJ keeps the stars only in its row, never reads them from the file: a save that
+  // rated the track in Surco and left Engine's row alone showed the DJ the old stars there.
+  it.each([
+    ['the stars the DJ set', 60, 100],
+    ['no stars when the DJ cleared them', 60, 0],
+  ])('writes %s on a save that left the file the size it was', async (_, had, engineRating) => {
+    const lib = await library(schema)
+    await rate(lib, had)
+    const [result] = await repointEngineTracks(
+      lib.dir,
+      [
+        {
+          from: lib.oldFile,
+          to: lib.oldFile,
+          fromBytes: 100,
+          engineRating,
+        },
+      ],
+      { bitrateOf: async () => 320 },
+    )
+    expect(result).toEqual({ written: true, id: '1' })
+    expect(existsSync(backupOf(lib.dbPath, 'backup'))).toBe(true)
+    const db = await openDb(lib.dbPath)
+    expect(one(db, 'SELECT rating, fileBytes, bitrate FROM Track')).toEqual({
+      rating: engineRating,
+      fileBytes: 100,
+      bitrate: 320,
+    })
+    db.close()
+  })
+
+  // Stars the save did not change say nothing: the DJ may have rated the track in Engine
+  // since Surco read it, and a save of something else must not take that back.
+  it('leaves the stars Engine holds alone on a save that did not change them', async () => {
+    const lib = await library(schema)
+    await rate(lib, 80)
+    await writeFile(lib.oldFile, Buffer.alloc(150))
+    const [result] = await repointEngineTracks(lib.dir, [
+      { from: lib.oldFile, to: lib.oldFile, fromBytes: 100 },
+    ])
+    expect(result).toEqual({ written: true, id: '1' })
+    const db = await openDb(lib.dbPath)
+    expect(one(db, 'SELECT rating, fileBytes FROM Track')).toEqual({ rating: 80, fileBytes: 150 })
+    db.close()
+  })
+
+  it('writes the stars with the move onto a new file', async () => {
+    const lib = await library(schema)
+    await repointEngineTracks(lib.dir, [{ from: lib.oldFile, to: lib.newFile, engineRating: 40 }])
+    const db = await openDb(lib.dbPath)
+    expect(one(db, 'SELECT rating, path FROM Track')).toEqual({
+      rating: 40,
+      path: '../music/new.aiff',
+    })
+    db.close()
+  })
+
+  // The row's size is the guard that lands a shift once. Stars move nothing, so a row whose
+  // size is not the one the save saw still takes them, and nothing else.
+  it('writes the stars alone on a row whose size is not the one the save saw', async () => {
+    const lib = await library(schema)
+    await writeFile(lib.oldFile, Buffer.alloc(150))
+    const [result] = await repointEngineTracks(lib.dir, [
+      { from: lib.oldFile, to: lib.oldFile, fromBytes: 140, engineRating: 100 },
+    ])
+    expect(result).toEqual({ written: true, id: '1' })
+    const db = await openDb(lib.dbPath)
+    expect(one(db, 'SELECT rating, fileBytes FROM Track')).toEqual({ rating: 100, fileBytes: 100 })
+    db.close()
+  })
+
+  it('writes nothing for stars the row already holds', async () => {
+    const lib = await library(schema)
+    await rate(lib, 60)
+    const bytes = await readFile(lib.dbPath)
+    const [result] = await repointEngineTracks(
+      lib.dir,
+      [
+        {
+          from: lib.oldFile,
+          to: lib.oldFile,
+          fromBytes: 100,
+          engineRating: 60,
+        },
+      ],
+      { bitrateOf: async () => 320 },
+    )
+    expect(result).toEqual({ written: false, reason: 'no-match' })
+    expect(await readFile(lib.dbPath)).toEqual(bytes)
+  })
+
+  // Surco shows the file's stars when the file has them, and Engine never mirrors those: its
+  // row often holds other stars than the editor loaded. Stars the DJ set in Surco are the
+  // last word, whatever the row held.
+  it.each([
+    ['none, the file alone carrying them', 0],
+    ['others than the editor loaded', 80],
+  ])('writes the stars the DJ set over a row that held %s', async (_, had) => {
+    const lib = await library(schema)
+    await rate(lib, had)
+    const [result] = await repointEngineTracks(
+      lib.dir,
+      [{ from: lib.oldFile, to: lib.oldFile, fromBytes: 100, engineRating: 100 }],
+      { bitrateOf: async () => 320 },
+    )
+    expect(result).toEqual({ written: true, id: '1' })
+    const db = await openDb(lib.dbPath)
+    expect(one(db, 'SELECT rating FROM Track')).toEqual({ rating: 100 })
+    db.close()
+  })
+
+  // Two saves of a track in one run, each onto a new file: the second finds the row through
+  // the first, and its stars are the last the DJ set.
+  it('ends on the last stars when a run moves the row twice and rates it twice', async () => {
+    const lib = await library(schema)
+    const last = join(lib.music, 'last.aiff')
+    await writeFile(last, Buffer.alloc(999))
+    const results = await repointEngineTracks(lib.dir, [
+      { from: lib.oldFile, to: lib.newFile, engineRating: 100 },
+      { from: lib.newFile, to: last, engineRating: 0 },
+    ])
+    expect(results.map((r) => r.written)).toEqual([true, true])
+    const db = await openDb(lib.dbPath)
+    expect(one(db, 'SELECT rating, path FROM Track')).toEqual({
+      rating: 0,
+      path: '../music/last.aiff',
+    })
+    db.close()
+  })
+
+  it('leaves the stars for later while Engine DJ is open', async () => {
+    const lib = await library(schema)
+    const bytes = await readFile(lib.dbPath)
+    vi.mocked(isEngineDjRunning).mockResolvedValue(true)
+    const [result] = await repointEngineTracks(lib.dir, [
+      { from: lib.oldFile, to: lib.oldFile, fromBytes: 100, engineRating: 100 },
+    ])
+    expect(result).toEqual({ written: false, reason: 'engine-running' })
+    expect(await readFile(lib.dbPath)).toEqual(bytes)
   })
 
   it('still moves a row to a new file of the same size', async () => {

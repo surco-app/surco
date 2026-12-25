@@ -270,6 +270,73 @@ describe('runProcessTrack — plain conversion', () => {
     })
   })
 
+  // Engine DJ keeps the stars only in its row. What changed is told from the stars the editor
+  // loaded, which for a file with none are Engine's own, never from the file's tag alone.
+  describe('the stars a save changed, for Engine DJ', () => {
+    async function attached(
+      loaded: string | undefined,
+      saved: string,
+      { inFile = '', clearExtras = false } = {},
+    ) {
+      const attachEngineRating = vi.fn()
+      const fileRating = vi.fn(async () => inFile)
+      const result = await runProcessTrack(
+        job({
+          meta: { ...job().meta, rating: saved },
+          ratingLoaded: loaded,
+          ...(clearExtras && { clearExtras }),
+        }),
+        makeDeps({ attachEngineRating, fileRating }),
+      )
+      return { attachEngineRating, fileRating, result }
+    }
+
+    it('hands over the stars the DJ set, on Engine’s 0 to 100', async () => {
+      const { attachEngineRating, result } = await attached('3', '5')
+      expect(attachEngineRating).toHaveBeenCalledWith(result.outputPath, 100)
+    })
+
+    it('hands over zero for stars taken off that only Engine held, the file written carrying none', async () => {
+      const { attachEngineRating, result } = await attached('4', '')
+      expect(attachEngineRating).toHaveBeenCalledWith(result.outputPath, 0)
+    })
+
+    // An emptied rating leaves the POPM of an MP3, AIFF or WAV as it was (see setRating in
+    // tags.ts): the file still says three stars, and Engine cleared would disagree with it.
+    it('hands over nothing for stars emptied that the file written still carries', async () => {
+      const { attachEngineRating } = await attached('3', '', { inFile: '3' })
+      expect(attachEngineRating).not.toHaveBeenCalled()
+    })
+
+    it('hands over zero when the metadata was cleared, which wipes the file’s stars too', async () => {
+      const { attachEngineRating, fileRating, result } = await attached('3', '', {
+        inFile: '3',
+        clearExtras: true,
+      })
+      expect(attachEngineRating).toHaveBeenCalledWith(result.outputPath, 0)
+      expect(fileRating).not.toHaveBeenCalled()
+    })
+
+    it('hands over nothing when the stars are the ones the editor loaded, so a save of something else never rewrites Engine’s', async () => {
+      const { attachEngineRating, fileRating } = await attached('4', '4')
+      expect(attachEngineRating).not.toHaveBeenCalled()
+      expect(fileRating).not.toHaveBeenCalled()
+    })
+
+    it('hands over nothing when the renderer did not say what it loaded', async () => {
+      expect((await attached(undefined, '4')).attachEngineRating).not.toHaveBeenCalled()
+    })
+
+    it('hands over nothing for emptied stars when the file written cannot be read', async () => {
+      const attachEngineRating = vi.fn()
+      await runProcessTrack(
+        job({ meta: { ...job().meta, rating: '' }, ratingLoaded: '4' }),
+        makeDeps({ attachEngineRating, fileRating: async () => undefined }),
+      )
+      expect(attachEngineRating).not.toHaveBeenCalled()
+    })
+  })
+
   it('attaches the membership the user edited against with the playlists', async () => {
     const attachPlaylists = vi.fn()
     const result = await runProcessTrack(
