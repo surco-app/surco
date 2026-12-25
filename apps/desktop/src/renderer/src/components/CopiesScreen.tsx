@@ -240,7 +240,7 @@ function ProgramSection({
             data-testid={`copies-restore-${program}`}
             disabled={restoring}
             onClick={() => onAsk(copies[0])}
-            className={PRIMARY_BUTTON_SMALL}
+            className={`whitespace-nowrap ${PRIMARY_BUTTON_SMALL}`}
           >
             {tr('copies.restore')}
           </button>

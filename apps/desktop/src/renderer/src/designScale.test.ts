@@ -2,6 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
+import { PRIMARY_BUTTON_SMALL } from './lib/buttons'
 
 const root = fileURLToPath(new URL('.', import.meta.url))
 const sources = (readdirSync(root, { recursive: true }) as string[])
@@ -498,5 +499,13 @@ describe('a window opens with one title bar', () => {
         (o) => !o.startsWith('components/ModalHeader.tsx'),
       ),
     ).toEqual([])
+  })
+})
+
+// «Guardar 12 pistas en sus bibliotecas» is wider than the narrowest editor: a button of a
+// panel takes two lines there instead of running past the edge.
+describe('the main action of a panel fits the narrowest editor', () => {
+  it('lets the words of a small main button wrap', () => {
+    expect(PRIMARY_BUTTON_SMALL).not.toMatch(/whitespace-nowrap|truncate/)
   })
 })
