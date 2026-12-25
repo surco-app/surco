@@ -81,7 +81,12 @@ export function useFocusTrap(ref: React.RefObject<HTMLElement | null>, active = 
     // Pull focus in if it isn't already inside, so the first Tab/Shift+Tab has a
     // known anchor. Components that focus their own input (e.g. the palette) keep
     // it, because focus is then already inside.
-    if (!node.contains(document.activeElement)) focusables()[0]?.focus()
+    // The header's ✕ comes first in every window, so it is passed over: Enter on it would
+    // throw away what the window was opened for.
+    if (!node.contains(document.activeElement)) {
+      const all = focusables()
+      ;(all.find((el) => !el.hasAttribute('data-modal-close')) ?? all[0])?.focus()
+    }
 
     const onKeyDown = (e: KeyboardEvent): void => wrapTab(node, e)
 
