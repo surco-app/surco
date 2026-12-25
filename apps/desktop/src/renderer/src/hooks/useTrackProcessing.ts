@@ -48,6 +48,7 @@ import { missingRequiredOf, requiredFieldsOf } from '../lib/fields'
 import { clearHiddenProvenance, sanitizeMeta } from '../lib/hygiene'
 import { cleanIpcError, errorKeyOf, isFileInUseMessage, mainErrorMessage } from '../lib/ipcError'
 import { keptFormatOf, type LibraryCopyRef } from '../lib/libraryCopy'
+import { diskMeta } from '../lib/listReviewEntries'
 import { musicMayBeBack } from '../lib/musicMayBeBack'
 import { renderOutputName } from '../lib/outputName'
 import { withCachedQualityTag } from '../lib/qualityTag'
@@ -565,6 +566,7 @@ export function useTrackProcessing({
       })
       const stray = strayTags(track, settings?.customFields ?? [])
       const meta = jobMetaOf(track)
+      const loaded = diskMeta(track)
       // Default to the source file's own name: users expect "load and convert" to keep
       // their filename. A metadata-derived name is used when the editor's "Regenerate from
       // metadata" button (or a manual edit) set track.outputName, or — with auto-apply on —
@@ -631,6 +633,7 @@ export function useTrackProcessing({
                 }),
             previousOutputPath: track.outputPath,
             previousOutputIdentity: track.outputIdentity,
+            ...(loaded && { ratingLoaded: loaded.rating ?? '' }),
             // A copy never touches the Music entry nor the playlists staged on the library
             // row: they stay staged for a later Update or Replace.
             musicPersistentId: copy ? undefined : track.musicPersistentId,
