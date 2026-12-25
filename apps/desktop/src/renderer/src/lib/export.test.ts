@@ -230,6 +230,26 @@ describe('exportedPatch', () => {
       expect(exportedPatch(track({ cleaned }), result)).toHaveProperty('cleaned', undefined)
   })
 
+  // The stars just saved are what the file carries now and what Engine DJ was handed: left on
+  // the old ones, the next save of anything else would hand Engine the same stars again, over
+  // whatever the DJ rated there meanwhile.
+  it('takes the saved stars as the ones the file and Engine DJ hold, so the next save sends no stars', () => {
+    const t = track({ meta: { ...track().meta, rating: '5' }, fileStars: '', engineStars: '2' })
+    for (const result of [
+      { outputPath: '/out/a.aiff', inPlace: false },
+      { outputPath: '', inPlace: false, addedToMusicOnly: true },
+    ])
+      expect(exportedPatch(t, result)).toMatchObject({ fileStars: '5', engineStars: '5' })
+  })
+
+  it('does not make up stars from Engine DJ for a track whose row Surco never read', () => {
+    const patch = exportedPatch(track({ fileStars: '' }), {
+      outputPath: '/o/a.aiff',
+      inPlace: false,
+    })
+    expect(patch).not.toHaveProperty('engineStars')
+  })
+
   it('marks the exported state as safely on disk', () => {
     const t = track()
     const patch = exportedPatch(t, { outputPath: '/out/a.mp3', inPlace: false })

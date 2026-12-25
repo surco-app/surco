@@ -16,7 +16,7 @@ import type {
   SourcePreview,
   TrackMetadata,
 } from '../../../shared/types'
-import { appleMusicFillPatch, fillFromAppleMusic } from '../lib/appleMusicFill'
+import { appleMusicFillPatch, fillFromAppleMusic, ratingToStarsTag } from '../lib/appleMusicFill'
 import { createPriorityLimit } from '../lib/concurrency'
 import { trackSignature, withSignatureCover, withSignatureMeta } from '../lib/dirty'
 import { diskOf } from '../lib/diskOf'
@@ -1015,6 +1015,7 @@ export function useTrackLibrary({
       // as staged until they are actually converted.
       diskSignature: trackSignature({ meta: readMeta, coverUrl: cover?.thumbUrl }),
       fileDate,
+      ...(!failed && { fileStars: tags.rating ?? '' }),
     }
     // Only a spelling the row took from the file: a title parsed from the file name or
     // filled from Music is not the file's spelling of anything.
@@ -1448,6 +1449,29 @@ export function useTrackLibrary({
       if (unmarked.size > 0)
         mapTracks((t) => (unmarked.has(t.id) ? { ...t, programs: withPrograms(t, [source]) } : t))
     }
+    // Every read of an Engine DJ playlist, not only its opening: the stars its rows hold are
+    // what a save compares with, and the DJ may have rated in Engine since the last one.
+    const engineStarsOf = (e: SourcePlaylistEntry): string =>
+      e.meta.rating === undefined ? '' : ratingToStarsTag(e.meta.rating)
+    if (source === 'engine') {
+      const starsOf = new Map(
+        entries.flatMap((e) =>
+          e.path && !e.separator ? [[same(e.path), engineStarsOf(e)] as const] : [],
+        ),
+      )
+      const restarred = new Set(
+        tracksRef.current
+          .filter((t) => {
+            const stars = starsOf.get(same(t.inputPath))
+            return stars !== undefined && stars !== t.engineStars
+          })
+          .map((t) => t.id),
+      )
+      if (restarred.size > 0)
+        mapTracks((t) =>
+          restarred.has(t.id) ? { ...t, engineStars: starsOf.get(same(t.inputPath)) } : t,
+        )
+    }
     // A row loaded before (from rekordbox, or dropped in) is the same file Music lists, so it
     // takes the identity a fresh row gets. Without it a Discogs retitle broke the tag match
     // and the button offered to add a song Music already held. By input path only: a row
@@ -1547,6 +1571,7 @@ export function useTrackLibrary({
         pendingSeed.current.set(e.path, {
           programs: [source],
           ...(e.preview && { sourcePreview: e.preview }),
+          ...(source === 'engine' && { engineStars: engineStarsOf(e) }),
         })
     }
     const freshPaths = [...new Map(fresh.map((e) => [same(e.path), e.path])).values()]

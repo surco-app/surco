@@ -1640,8 +1640,9 @@ export async function runProcessTrack(
       const choice = JOB_PLAYLISTS[program](job)
       if (choice) deps.attachPlaylists?.(target, program, choice)
     }
-    // Told from the stars the editor loaded, not from the file's tag: a file with none (an
-    // M4A always) shows Engine's own, and saving those back is no change to hand over.
+    // Told from the stars Engine's row gave Surco, or the file's own while that row was never
+    // read (see ProcessJob.ratingLoaded): saving Engine's own stars back is no change to hand
+    // over.
     if (job.ratingLoaded !== undefined) {
       const saved = starsTagToEngineRating(job.meta.rating ?? '')
       if (saved !== starsTagToEngineRating(job.ratingLoaded)) {

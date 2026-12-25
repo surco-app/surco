@@ -368,6 +368,46 @@ describe('opening a source playlist', () => {
     expect(row.diskSignature).toBe(trackSignature(row))
   })
 
+  // What tells a save that the DJ changed the stars, for Engine DJ, which keeps them only in
+  // its row: the ones that row gave, read again each time its playlist is, beside the file's
+  // own. The stars the row shows may be neither (Music's, rekordbox's).
+  it('keeps the stars the file carries and the ones Engine DJ’s row gave, apart from the ones the row shows', async () => {
+    const readMeta = vi.fn().mockResolvedValue({
+      tags: tags({ title: 'A', rating: '3' }),
+      duration: null,
+      cover: null,
+      foreignTags: [],
+    })
+    const { result } = setup({ readMeta })
+    const engineEntry = (path: string, rating?: number) => ({
+      path,
+      separator: false,
+      meta: rating === undefined ? {} : { rating },
+    })
+    await act(async () => {
+      await result.current.addPaths(['/m/a.aiff'])
+    })
+    await waitFor(() => expect(result.current.tracks[0]?.loadingMeta).toBeFalsy())
+    expect(result.current.tracks[0].fileStars).toBe('3')
+    expect(result.current.tracks[0].engineStars).toBeUndefined()
+    await act(async () => {
+      await result.current.openSourcePlaylist(
+        [engineEntry('/m/a.aiff', 40), engineEntry('/m/b.aiff', 100)],
+        'engine',
+      )
+    })
+    await waitFor(() => expect(result.current.tracks.every((t) => !t.loadingMeta)).toBe(true))
+    const [a, b] = ['/m/a.aiff', '/m/b.aiff'].map((p) =>
+      result.current.tracks.find((t) => t.inputPath === p),
+    )
+    expect([a?.meta.rating, a?.fileStars, a?.engineStars]).toEqual(['3', '3', '2'])
+    expect([b?.fileStars, b?.engineStars]).toEqual(['3', '5'])
+    await act(async () => {
+      await result.current.openSourcePlaylist([engineEntry('/m/a.aiff')], 'engine')
+    })
+    expect(result.current.tracks.find((t) => t.inputPath === '/m/a.aiff')?.engineStars).toBe('')
+  })
+
   it('marks a row filled from its rekordbox entry as holding values the file does not', async () => {
     const readMeta = vi.fn().mockResolvedValue({
       tags: tags({ title: 'A' }),
