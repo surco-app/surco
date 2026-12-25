@@ -27,3 +27,16 @@ export function spectrumTopHz(sampleRateHz: number, imageTopHz?: number): number
   if (imageTopHz === undefined || imageTopHz <= 0) return nyquist
   return Math.min(nyquist, imageTopHz)
 }
+
+// The highest frequency the editor shows of the picture. A hi-res image is drawn to 24 kHz,
+// and unless its highs are proven to go past 22 kHz that top is an empty strip that reads as a
+// hole. Every other file ends at 22.05 kHz already, so the axis is the same from track to track.
+const VIEW_TOP_HZ = 22050
+export function spectrumViewTopHz(spectrum: {
+  sampleRateHz: number
+  imageTopHz?: number
+  resolution?: string
+}): number {
+  const top = spectrumTopHz(spectrum.sampleRateHz, spectrum.imageTopHz)
+  return spectrum.resolution === 'hires' ? top : Math.min(top, VIEW_TOP_HZ)
+}

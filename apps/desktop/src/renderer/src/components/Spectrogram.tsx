@@ -6,11 +6,13 @@ import { useMaximizedSection } from '../hooks/useEditorSections'
 import type { useSkeletonHandoff } from '../hooks/useSkeletonHandoff'
 import { useSpectrumDuotone } from '../hooks/useSpectrumDuotone'
 import { cutoffLabel, formatKHz } from '../lib/quality'
-import { freqAtFraction, spectrumTopHz } from '../lib/spectrumAxis'
+import { freqAtFraction, spectrumTopHz, spectrumViewTopHz } from '../lib/spectrumAxis'
 
 const FREQ_MARKS = [0, 5000, 10000, 15000, 20000]
 // Closer than this to the cutoff line, an axis mark would sit on the line's own figure.
 const MARK_CLEARANCE_HZ = 1000
+// The share of the picture's height the cutoff's label needs to fit over its line.
+const LABEL_ROOM = 0.065
 
 export function Spectrogram({
   spectrum,
@@ -42,10 +44,14 @@ export function Spectrogram({
   // grows the box to most of the window the same way the maximized trim does.
   const tall = maximized === 'quality'
   const heightClass = tall ? 'h-[70vh]' : 'h-80'
-  // The top of the picture, which is Nyquist only up to the cap: a hi-res image is drawn to
-  // 24 kHz, so positioning anything against its 96 kHz Nyquist would put every mark and line
-  // at the wrong row. Everything that reads the axis scales against this one number.
-  const topHz = spectrumTopHz(spectrum.sampleRateHz, spectrum.imageTopHz)
+  // The top of what is shown. Everything that reads the axis scales against this one number,
+  // and the picture, which can run higher, is drawn taller than its frame from the bottom up.
+  const topHz = spectrumViewTopHz(spectrum)
+  const imageTopHz = spectrumTopHz(spectrum.sampleRateHz, spectrum.imageTopHz)
+  const imagePct = topHz > 0 ? (imageTopHz / topHz) * 100 : 100
+  // Over the line the label sits in the silence and covers no music.
+  const labelOver =
+    spectrum.cutoffHz !== null && topHz > 0 && 1 - spectrum.cutoffHz / topHz >= LABEL_ROOM
   const chip =
     spectrum.cutoffHz !== null
       ? cutoffLabel({ ...spectrum, cutoffHz: spectrum.cutoffHz }, i18n.language)
@@ -65,7 +71,7 @@ export function Spectrogram({
   const onMove = (e: React.MouseEvent<HTMLDivElement>): void => {
     const rect = e.currentTarget.getBoundingClientRect()
     const fraction = (e.clientY - rect.top) / rect.height
-    const hz = freqAtFraction(fraction, spectrum.sampleRateHz, spectrum.imageTopHz)
+    const hz = freqAtFraction(fraction, spectrum.sampleRateHz, topHz)
     if (hz === null) return
     setHover({ topPct: Math.min(100, Math.max(0, fraction * 100)), hz })
   }
@@ -73,7 +79,7 @@ export function Spectrogram({
     // biome-ignore lint/a11y/noStaticElementInteractions: a pointer-only crosshair that reads the frequency under the cursor on a decorative spectrogram — there is no keyboard analogue and it carries no semantics, the value is informational for the eye following the mouse
     <div
       data-testid="spectrogram-frame"
-      className={`relative w-full overflow-hidden rounded-lg bg-[var(--color-field)] ${heightClass}`}
+      className={`relative w-full overflow-hidden rounded-lg bg-[var(--color-spectrum-floor)] ${heightClass}`}
       onMouseMove={onMove}
       onMouseLeave={() => setHover(null)}
     >
@@ -102,8 +108,8 @@ export function Spectrogram({
           // The ramp's accent at full chroma made a hundred pixels of solid blue the loudest thing
           // in the editor. Muting it after the ramp keeps every stop's lightness, which is what
           // the eye reads the wall and the cutoff by, and lets the main action lead the screen.
-          style={{ filter: `url(#${filterId}) saturate(0.7)` }}
-          className={`block w-full object-fill ${tall ? 'h-full' : 'h-80'}`}
+          style={{ filter: `url(#${filterId}) saturate(0.7)`, height: `${imagePct}%` }}
+          className="absolute inset-x-0 bottom-0 w-full max-w-none object-fill"
         />
         {topHz > 0 &&
           FREQ_MARKS.filter(
@@ -159,7 +165,9 @@ export function Spectrogram({
             }`}
           >
             <span
-              className={`absolute right-1 top-0.5 rounded border bg-[var(--color-panel)]/80 px-1 text-label font-medium ${
+              data-testid="spectrum-cutoff-label"
+              data-side={labelOver ? 'over' : 'under'}
+              className={`absolute right-1 ${labelOver ? 'bottom-0.5' : 'top-0.5'} rounded border bg-[var(--color-panel)]/80 px-1 text-label font-medium ${
                 transcoded
                   ? 'border-[var(--color-danger)]/40 text-[var(--color-danger)]'
                   : 'border-[var(--color-line)] text-[var(--color-fg)]'

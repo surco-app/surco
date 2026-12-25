@@ -1265,14 +1265,18 @@ describe('spectrum ramp', () => {
     )
   })
 
-  it('keeps the dark ramp from panel through accent to warn', () => {
-    expect(raw(darkBlock, 'color-spectrum-floor')).toBe('var(--color-panel)')
+  // Silence in the panel's own colour read as a missing piece of the picture, not as silence.
+  it('sinks silence into a tone of its own, apart from the panel, in both themes', () => {
+    expect(raw(darkBlock, 'color-spectrum-floor')).toBe('var(--color-field)')
+    expect(raw(lightBlock, 'color-spectrum-floor')).toBe('var(--color-panel-2)')
+  })
+
+  it('keeps the dark ramp through accent to warn', () => {
     expect(raw(darkBlock, 'color-spectrum-mid')).toBe('var(--color-accent)')
     expect(raw(darkBlock, 'color-spectrum-peak')).toBe('var(--color-warn)')
   })
 
   it('climbs the light ramp through grey and saves the accent for the peaks', () => {
-    expect(raw(lightBlock, 'color-spectrum-floor')).toBe('var(--color-panel)')
     expect(raw(lightBlock, 'color-spectrum-peak')).toBe('var(--color-accent)')
     const mid = light['color-spectrum-mid']
     const [r, g, b] = [1, 3, 5].map((i) => parseInt(mid.slice(i, i + 2), 16))
