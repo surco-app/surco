@@ -146,7 +146,7 @@ export function SweepsPill({
                   // wide as when the listening's Stop takes this place.
                   <span
                     aria-hidden="true"
-                    className="invisible row-span-3 rounded-md border px-2 py-1"
+                    className={`${SECONDARY_BUTTON_SMALL} invisible row-span-3`}
                   >
                     {tr('header.sweepStop')}
                   </span>
