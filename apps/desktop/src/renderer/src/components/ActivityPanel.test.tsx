@@ -130,6 +130,65 @@ function startDrag(onGeometryChange = vi.fn()) {
   return { handle, panel: screen.getByTestId('activity-panel') }
 }
 
+// The position is only read when the card opens, so narrowing the window under an open card
+// left its close button and half of every step past the edge.
+describe('ActivityPanel when the window shrinks under it', () => {
+  const { innerWidth, innerHeight } = window
+  afterEach(() => {
+    window.innerWidth = innerWidth
+    window.innerHeight = innerHeight
+  })
+
+  it('moves back inside the window, and returns to where the user parked it once it fits again', () => {
+    window.innerWidth = 1440
+    window.innerHeight = 900
+    const onGeometryChange = renderPanel({
+      pos: { x: 900, y: 500 },
+      size: { width: 440, height: 360 },
+    })
+    const panel = screen.getByTestId('activity-panel')
+    vi.spyOn(panel, 'getBoundingClientRect').mockReturnValue({ height: 300 } as DOMRect)
+    window.innerWidth = 1080
+    window.innerHeight = 620
+    fireEvent(window, new Event('resize'))
+    expect(panel).toHaveStyle({ left: '632px', top: '312px' })
+    window.innerWidth = 1440
+    window.innerHeight = 900
+    fireEvent(window, new Event('resize'))
+    expect(panel).toHaveStyle({ left: '900px', top: '500px' })
+    expect(onGeometryChange).not.toHaveBeenCalled()
+  })
+
+  it('keeps the parked spot when the grip resizes a card the window has pushed in', () => {
+    window.innerWidth = 1440
+    window.innerHeight = 900
+    const onGeometryChange = renderPanel({
+      pos: { x: 900, y: 80 },
+      size: { width: 440, height: 360 },
+    })
+    window.innerWidth = 1080
+    fireEvent(window, new Event('resize'))
+    const grip = screen.getByTestId('activity-resize')
+    grip.setPointerCapture = vi.fn()
+    grip.releasePointerCapture = vi.fn()
+    fireEvent.pointerDown(grip, { clientX: 0, clientY: 0, pointerId: 1 })
+    fireEvent.pointerMove(grip, { clientX: -40, clientY: 0, pointerId: 1 })
+    fireEvent.pointerUp(grip, { clientX: -40, clientY: 0, pointerId: 1 })
+    expect(onGeometryChange).toHaveBeenCalledWith({
+      pos: { x: 900, y: 80 },
+      size: { width: 400, height: 360 },
+    })
+  })
+
+  it('stays where it is while it still fits', () => {
+    window.innerWidth = 1080
+    window.innerHeight = 620
+    renderPanel({ pos: { x: 100, y: 90 }, size: { width: 440, height: 360 } })
+    fireEvent(window, new Event('resize'))
+    expect(screen.getByTestId('activity-panel')).toHaveStyle({ left: '100px', top: '90px' })
+  })
+})
+
 describe('ActivityPanel drag without a render per move', () => {
   it('follows the pointer through its transform without re-rendering left and top mid-drag', () => {
     const { handle, panel } = startDrag()

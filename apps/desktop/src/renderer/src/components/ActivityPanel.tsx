@@ -31,7 +31,7 @@ import { lastInputWasKeyboard } from '../lib/inputModality'
 import { LAYER } from '../lib/layers'
 import { prefersReducedMotion } from '../lib/motion'
 import { formatFixed } from '../lib/numberFormat'
-import { MIN_HEIGHT, MIN_WIDTH, type PanelGeometry } from '../lib/panelGeometry'
+import { MIN_HEIGHT, MIN_WIDTH, PANEL_MARGIN, type PanelGeometry } from '../lib/panelGeometry'
 import { SectionBody } from './SectionBody'
 
 type Translate = ReturnType<typeof useTranslation>['t']
@@ -350,14 +350,13 @@ export function ActivityPanel({
   const [keyed] = useState(lastInputWasKeyboard)
   const [pos, setPos] = useState(geometry.pos)
   const [size, setSize] = useState(geometry.size)
-  // Refs mirror the latest values because the pointer-up handlers deliberately have
-  // no state deps.
-  const posRef = useRef(pos)
-  posRef.current = pos
+  // Where the user left the card, which a narrow window may show elsewhere.
+  const parkedRef = useRef(geometry.pos)
+  // Mirrors the latest size because the pointer-up handlers deliberately have no state deps.
   const sizeRef = useRef(size)
   sizeRef.current = size
   const persistGeometry = useCallback(() => {
-    onGeometryChange({ pos: posRef.current, size: sizeRef.current })
+    onGeometryChange({ pos: parkedRef.current, size: sizeRef.current })
   }, [onGeometryChange])
   const panelRef = useRef<HTMLElement>(null)
   const drag = useRef<{
@@ -376,6 +375,19 @@ export function ActivityPanel({
   const [resizing, setResizing] = useState(false)
   const springFrame = useRef(0)
   useEffect(() => () => cancelAnimationFrame(springFrame.current), [])
+  // The geometry is only read on open, so a window narrowed under the card would leave its
+  // close button past the edge. The parked spot stays the user's, to go back to when it fits.
+  useEffect(() => {
+    const keepInside = () => {
+      const height = panelRef.current?.getBoundingClientRect().height ?? 0
+      const maxX = Math.max(0, window.innerWidth - sizeRef.current.width - PANEL_MARGIN)
+      const maxY = Math.max(0, window.innerHeight - height - PANEL_MARGIN)
+      const { x, y } = parkedRef.current
+      setPos({ x: Math.min(x, maxX), y: Math.min(y, maxY) })
+    }
+    window.addEventListener('resize', keepInside)
+    return () => window.removeEventListener('resize', keepInside)
+  }, [])
 
   const onPointerDown = useCallback(
     (e: React.PointerEvent) => {
@@ -414,7 +426,7 @@ export function ActivityPanel({
         y: resisted(current.raw.y, window.innerHeight - 40),
       }
       setPos({ x, y })
-      posRef.current = { x, y }
+      parkedRef.current = { x, y }
       persistGeometry()
       if (!panel) return
       if (!sprung || prefersReducedMotion()) {
