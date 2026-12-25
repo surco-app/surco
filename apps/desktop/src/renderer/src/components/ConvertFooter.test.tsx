@@ -501,6 +501,35 @@ describe('ConvertFooter done layout', () => {
     ).toHaveTextContent('Update in Apple Music')
   })
 
+  // Pressed, the button says it is adding: longer words in every language, so the button grew
+  // and pushed the more-actions menu beside it. It holds both its words from the start.
+  it.each([
+    ['an add', false, ['Add to Apple Music', 'Adding to Apple Music…']],
+    ['an update', true, ['Update in Apple Music', 'Updating in Apple Music…']],
+  ] as const)('is as wide for %s while it runs as before', (_, update, words) => {
+    render(
+      <ConvertFooter
+        {...footer(true).props}
+        item={
+          {
+            id: 't1',
+            status: 'done',
+            inputPath: '/a.wav',
+            meta: {},
+            musicPersistentId: update ? 'ABCD1234' : undefined,
+          } as TrackItem
+        }
+        musicExt="aiff"
+        destination="appleMusic"
+        status={status(true)}
+      />,
+    )
+    const button = within(screen.getByTestId('done-actions')).getByTestId('add-apple-music')
+    const sizers = within(button).getAllByTestId('add-apple-music-sizer')
+    expect(sizers.map((sizer) => sizer.textContent)).toEqual(words)
+    for (const sizer of sizers) expect(sizer).toHaveAttribute('aria-hidden', 'true')
+  })
+
   // Reported in the UX audit: a track converted to the output folder came back with "Add to
   // Apple Music" as the filled button, pushing the library the DJ had just chosen not to use.
   function convertedTo(destination: Destination, cleanUp = false): React.JSX.Element {
