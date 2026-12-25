@@ -48,6 +48,20 @@ describe('RekordboxQueuePill', () => {
     expect(screen.getByTestId('rekordbox-queue-pill-waiting')).toBeInTheDocument()
   })
 
+  // The pill says it waits until the program closes, then that it writes: two lengths, and the
+  // title bar's pills to its left slid along when the words changed. Its place holds both for
+  // what it carries, so the change of words moves nothing.
+  it('is as wide while it waits as while it writes what it carries', () => {
+    setup({ ...STATE, tracks: 3 })
+    const sizers = screen.getAllByTestId('rekordbox-queue-pill-sizer')
+    expect(sizers.map((sizer) => sizer.textContent)).toEqual([
+      '3 tracks wait for you to close rekordbox',
+      'Writing 3 tracks to rekordbox',
+    ])
+    for (const sizer of sizers) expect(sizer).toHaveAttribute('aria-hidden', 'true')
+    expect(screen.getByTestId('rekordbox-queue-pill')).not.toContainElement(sizers[0])
+  })
+
   it('is not there when nothing waits', () => {
     setup({ tracks: 0, changes: 0, items: [] })
     expect(screen.queryByTestId('rekordbox-queue-pill')).toBeNull()
