@@ -1114,6 +1114,33 @@ describe('QualityFilterBar', () => {
     expect(screen.queryByTestId('trash-suspects')).toBeNull()
   })
 
+  // The suspect bucket fills while the sweep runs: a trash button that appeared from nothing
+  // could push the list's own buttons onto a second line. In the suspect filter its place is
+  // there from the start, unseen and out of reach until a fake is found.
+  it('keeps the trash button place in the suspect filter before a fake is found', () => {
+    renderBar({ value: sel({ quality: 'suspect' }), tally: tally({ suspect: 0 }) })
+    expect(screen.getByTestId('trash-suspects-place')).toHaveAttribute('aria-hidden', 'true')
+    cleanup()
+    renderBar({ value: sel({ quality: 'suspect' }), tally: tally({ suspect: 3 }) })
+    expect(screen.queryByTestId('trash-suspects-place')).toBeNull()
+    cleanup()
+    renderBar({ value: sel({ quality: 'good' }), tally: tally({ suspect: 3 }) })
+    expect(screen.queryByTestId('trash-suspects-place')).toBeNull()
+  })
+
+  // The counter grows as an import lands tracks: 9, 10, 100, 1000. Each step widened it and
+  // could push the list's buttons onto a second line. Its place is as wide as a position over
+  // the widest count the list is likely to reach, four digits or the list's own if longer.
+  it('sizes the counter for the widest position the list can show', () => {
+    renderBar({ trackCount: 12, visibleCount: 12 })
+    const sizer = screen.getByTestId('track-position-sizer')
+    expect(sizer).toHaveTextContent(/^9,999\/9,999$/)
+    expect(sizer).toHaveAttribute('aria-hidden', 'true')
+    cleanup()
+    renderBar({ trackCount: 25000, visibleCount: 0 })
+    expect(screen.getByTestId('track-position-sizer')).toHaveTextContent(/^99,999\/99,999$/)
+  })
+
   // The list only shows what lacks a field; the review is where it gets filled, all at once.
   it('offers to fill the tracks missing required data in the review', () => {
     const onReviewIncomplete = vi.fn()

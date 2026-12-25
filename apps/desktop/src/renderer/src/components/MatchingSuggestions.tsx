@@ -139,13 +139,25 @@ function PairLines({
 export function MatchingSuggestionsToggle({
   open,
   disabled = false,
+  pending = false,
   onToggle,
 }: {
   open: boolean
   disabled?: boolean
+  // No suggestions yet: they load after the list, so the toggle's place is held until then and
+  // its arrival never pushes the list's buttons onto a second line.
+  pending?: boolean
   onToggle: () => void
 }): React.JSX.Element {
   const { t: tr } = useTranslation()
+  if (pending)
+    return (
+      <span
+        data-testid="matching-suggestions-toggle-place"
+        aria-hidden="true"
+        className="w-8 shrink-0"
+      />
+    )
   return (
     <button
       type="button"

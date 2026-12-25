@@ -668,6 +668,7 @@ export function QualityFilterBar({
       )}
       counterTestId="track"
       visibleCount={visibleCount}
+      counterTotal={trackCount}
       selectedPosition={selectedPosition}
       selectedCount={selectedCount}
       onRevealSelected={onRevealSelected}
@@ -684,6 +685,11 @@ export function QualityFilterBar({
           <Trash2 className="h-4 w-4" aria-hidden="true" />
           <Tooltip label={tr('sidebar.filter.trashSuspects', { count: tally.suspect })} />
         </button>
+      )}
+      {/* The sweep fills the suspect bucket after the filter is picked: the button's place is
+          kept until then, so its arrival never pushes the list's buttons onto a second line. */}
+      {value.quality === 'suspect' && tally.suspect === 0 && (
+        <span data-testid="trash-suspects-place" aria-hidden="true" className="w-8 shrink-0" />
       )}
       {value.tags === 'missingRequired' && onReviewIncomplete && (
         <button

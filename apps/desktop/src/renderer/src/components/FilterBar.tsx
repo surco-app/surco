@@ -472,9 +472,18 @@ interface Props {
   labelClass?: string
   counterTestId: string
   visibleCount: number
+  // The most tracks the list holds, which sizes the counter's place. Left out, the counter is
+  // as wide as what it shows.
+  counterTotal?: number
   selectedPosition: number | null
   selectedCount: number
   onRevealSelected: () => void
+}
+
+// A count only grows past four digits in a large library, so the counter's place holds four
+// from the start and an import's 9, 10, 100, 1000 never widen it.
+function widestCount(total: number): number {
+  return 10 ** Math.max(4, String(total).length) - 1
 }
 
 // A column header's filter row: the dropdown trigger with its menu, the controls that share
@@ -496,6 +505,7 @@ export function FilterBar({
   labelClass = 'hidden @[27rem]:block',
   counterTestId,
   visibleCount,
+  counterTotal,
   selectedPosition,
   selectedCount,
   onRevealSelected,
@@ -564,6 +574,45 @@ export function FilterBar({
     e.stopPropagation()
     showOption(listRef.current, items[next])
   }
+
+  const counter =
+    selectedCount > 1 ? (
+      <button
+        type="button"
+        data-testid={`${counterTestId}-selected-count`}
+        onClick={onRevealSelected}
+        aria-label={tr('sidebar.selectedCount', { count: selectedCount })}
+        className="press relative ml-auto self-center rounded pr-0.5 pl-1 text-xs tabular-nums text-fg-dim outline-none hover:text-fg"
+      >
+        {formatCount(selectedCount, i18n.language)}
+        <Tooltip label={tr('header.revealSelected')} />
+      </button>
+    ) : (
+      visibleCount > 0 &&
+      (selectedPosition !== null ? (
+        <button
+          type="button"
+          data-testid={`${counterTestId}-position`}
+          onClick={onRevealSelected}
+          // Bare digits say neither what they count nor that a press scrolls back to it.
+          aria-label={tr('sidebar.positionReveal', {
+            current: selectedPosition,
+            total: visibleCount,
+          })}
+          className="press relative ml-auto self-center rounded pr-0.5 pl-1 text-xs tabular-nums text-fg-faint outline-none hover:text-fg"
+        >
+          {`${formatCount(selectedPosition, i18n.language)}/${formatCount(visibleCount, i18n.language)}`}
+          <Tooltip label={tr('header.revealSelected')} />
+        </button>
+      ) : (
+        <span
+          data-testid={`${counterTestId}-position`}
+          className="relative ml-auto self-center pr-0.5 pl-1 text-xs tabular-nums text-fg-faint"
+        >
+          {formatCount(visibleCount, i18n.language)}
+        </span>
+      ))
+    )
 
   return (
     <div
@@ -639,42 +688,21 @@ export function FilterBar({
           )}
       </div>
       {children}
-      {selectedCount > 1 ? (
-        <button
-          type="button"
-          data-testid={`${counterTestId}-selected-count`}
-          onClick={onRevealSelected}
-          aria-label={tr('sidebar.selectedCount', { count: selectedCount })}
-          className="press relative ml-auto self-center rounded pr-0.5 pl-1 text-xs tabular-nums text-fg-dim outline-none hover:text-fg"
-        >
-          {formatCount(selectedCount, i18n.language)}
-          <Tooltip label={tr('header.revealSelected')} />
-        </button>
+      {counterTotal === undefined ? (
+        counter
       ) : (
-        visibleCount > 0 &&
-        (selectedPosition !== null ? (
-          <button
-            type="button"
-            data-testid={`${counterTestId}-position`}
-            onClick={onRevealSelected}
-            // Bare digits say neither what they count nor that a press scrolls back to it.
-            aria-label={tr('sidebar.positionReveal', {
-              current: selectedPosition,
-              total: visibleCount,
-            })}
-            className="press relative ml-auto self-center rounded pr-0.5 pl-1 text-xs tabular-nums text-fg-faint outline-none hover:text-fg"
-          >
-            {`${formatCount(selectedPosition, i18n.language)}/${formatCount(visibleCount, i18n.language)}`}
-            <Tooltip label={tr('header.revealSelected')} />
-          </button>
-        ) : (
+        // The widest position under the counter, unseen in the same cell, so a count that grows
+        // never widens the row and moves where it breaks.
+        <div className="ml-auto grid self-center">
           <span
-            data-testid={`${counterTestId}-position`}
-            className="relative ml-auto self-center pr-0.5 pl-1 text-xs tabular-nums text-fg-faint"
+            data-testid={`${counterTestId}-position-sizer`}
+            aria-hidden="true"
+            className="invisible col-start-1 row-start-1 pr-0.5 pl-1 text-xs tabular-nums"
           >
-            {formatCount(visibleCount, i18n.language)}
+            {`${formatCount(widestCount(counterTotal), i18n.language)}/${formatCount(widestCount(counterTotal), i18n.language)}`}
           </span>
-        ))
+          <div className="col-start-1 row-start-1 flex justify-end">{counter}</div>
+        </div>
       )}
     </div>
   )

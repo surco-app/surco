@@ -7885,10 +7885,11 @@ export default function App(): React.JSX.Element {
                         <div data-testid="track-list-content" {...listHandoff}>
                           <TrackListHeader
                             viewAction={
-                              inMatching &&
-                              similarTo === null &&
-                              nameable(matchingSuggestions, suggestionTracks).length > 0 ? (
+                              inMatching && similarTo === null ? (
                                 <MatchingSuggestionsToggle
+                                  pending={
+                                    nameable(matchingSuggestions, suggestionTracks).length === 0
+                                  }
                                   open={suggestionsOpen}
                                   disabled={deferredSearch.trim() !== ''}
                                   onToggle={() =>
