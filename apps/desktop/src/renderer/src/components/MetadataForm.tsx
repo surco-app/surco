@@ -243,11 +243,11 @@ export function MetadataForm({
           inspector lays out a form. The label track is as wide as the longest label, capped so a
           long custom name wraps instead of starving the boxes, and the playlists share it.
           Below 24rem a box beside its label is narrower than the value it holds, so the labels
-          go back on top. The column stops at 48rem: past that a box only moves its end
-          further from its label. */}
+          go back on top. The boxes run to the panel's edge at any width, where every other
+          section of the editor ends. */}
       <div
         data-testid="metadata-rows"
-        className={`mt-[18px] grid max-w-[48rem] grid-cols-1 beside:grid-cols-[auto_minmax(0,1fr)] beside:gap-x-2 compact:mt-3 ${FIELD_GAP_CLASS}`}
+        className={`mt-[18px] grid grid-cols-1 beside:grid-cols-[auto_minmax(0,1fr)] beside:gap-x-2 compact:mt-3 ${FIELD_GAP_CLASS}`}
       >
         {rows.map(([f, ...rest]) => (
           <Fragment key={f.key}>
