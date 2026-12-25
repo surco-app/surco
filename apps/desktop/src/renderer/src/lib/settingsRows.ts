@@ -19,6 +19,7 @@ export const TOGGLE_OFF = 'text-fg-dim hover:bg-[var(--color-hover)] hover:text-
 // since the two lists differ), sized and coloured to sit quietly above them.
 export const COLUMN_HEAD = 'mb-1 px-2 text-label uppercase text-fg-faint'
 
-// One heading cell: the label, its ⓘ, and room between them.
+// One heading cell: the label, its ⓘ, and room between them. A label as wide as its column
+// squeezed the ⓘ to nothing, so it keeps its size and the pair stays centred over the column.
 export const COLUMN_HEAD_CELL =
-  'relative flex cursor-help items-center justify-center gap-1.5 whitespace-nowrap text-fg-dim hover:text-fg-muted'
+  'relative flex cursor-help items-center justify-center gap-1.5 whitespace-nowrap [&>svg]:shrink-0 text-fg-dim hover:text-fg-muted'
