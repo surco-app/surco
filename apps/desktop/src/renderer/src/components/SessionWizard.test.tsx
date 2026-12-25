@@ -557,6 +557,28 @@ describe('SessionWizard reading the chosen playlists', () => {
     expect(rows.load).toHaveBeenCalledWith(['b90', 'c90'])
   })
 
+  // The main button sits at the right with Back beside it: «Reading…» and «Building…» are
+  // other lengths, so pressing it moved Back under the pointer. Each holds both its words.
+  it('keeps Next and Build as wide while they work as before', async () => {
+    const words = (testid: string) =>
+      within(screen.getByTestId(testid))
+        .getAllByTestId(`${testid}-sizer`)
+        .map((sizer) => {
+          expect(sizer).toHaveAttribute('aria-hidden', 'true')
+          return sizer.textContent
+        })
+    setup({ b90: 'base' })
+    expect(words('session-wizard-next')).toEqual([
+      i18n.t('sessions.wizard.next'),
+      i18n.t('sessions.wizard.loading'),
+    ])
+    await toCharacter()
+    expect(words('session-wizard-build')).toEqual([
+      i18n.t('sessions.wizard.build'),
+      i18n.t('sessions.wizard.building'),
+    ])
+  })
+
   it('shows it is reading while the playlists load, and blocks pressing again', async () => {
     type Loaded = ReadonlyMap<string, readonly SourcePlaylistEntry[]>
     let release: (value: Loaded) => void = () => {}
@@ -570,7 +592,7 @@ describe('SessionWizard reading the chosen playlists', () => {
     toSources()
     next()
     expect(screen.getByTestId('session-wizard-next')).toBeDisabled()
-    expect(screen.getByTestId('session-wizard-next')).toHaveTextContent(
+    expect(screen.getByTestId('session-wizard-next-label')).toHaveTextContent(
       i18n.t('sessions.wizard.loading'),
     )
     release(new Map())

@@ -444,7 +444,11 @@ export function SessionWizard({
               onClick={build}
               className={PRIMARY_BUTTON}
             >
-              {tr(building ? 'sessions.wizard.building' : 'sessions.wizard.build')}
+              <SteadyLabel
+                testid="session-wizard-build"
+                words={['sessions.wizard.build', 'sessions.wizard.building']}
+                shown={building ? 1 : 0}
+              />
             </button>
           ) : (
             <button
@@ -454,11 +458,46 @@ export function SessionWizard({
               onClick={advance}
               className={PRIMARY_BUTTON}
             >
-              {reading ? tr('sessions.wizard.loading') : tr('sessions.wizard.next')}
+              <SteadyLabel
+                testid="session-wizard-next"
+                words={['sessions.wizard.next', 'sessions.wizard.loading']}
+                shown={reading ? 1 : 0}
+              />
             </button>
           )}
         </div>
       </div>
     </ModalShell>
+  )
+}
+
+// A button's words idle and at work, unseen in one cell: the footer's main button sits at the
+// right, so a press that changed its length moved Back beside it under the pointer.
+function SteadyLabel({
+  testid,
+  words,
+  shown,
+}: {
+  testid: string
+  words: readonly [string, string]
+  shown: 0 | 1
+}): React.JSX.Element {
+  const { t: tr } = useTranslation()
+  return (
+    <span className="grid justify-items-center">
+      {words.map((key) => (
+        <span
+          key={key}
+          data-testid={`${testid}-sizer`}
+          aria-hidden="true"
+          className="invisible [grid-area:1/1]"
+        >
+          {tr(key)}
+        </span>
+      ))}
+      <span data-testid={`${testid}-label`} className="[grid-area:1/1]">
+        {tr(words[shown])}
+      </span>
+    </span>
   )
 }
