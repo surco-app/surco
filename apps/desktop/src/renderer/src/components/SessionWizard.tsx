@@ -8,7 +8,7 @@ import type { PlaylistRole, SessionAnswers } from '../../../shared/sessionTypes'
 import type { SourceNode, SourcePlaylistEntry } from '../../../shared/types'
 import type { SessionRows } from '../hooks/useSessionRows'
 import type { BuildResult } from '../hooks/useSessionRun'
-import { PRIMARY_BUTTON } from '../lib/buttons'
+import { PRIMARY_BUTTON, SECONDARY_BUTTON } from '../lib/buttons'
 import { panelDurationMs } from '../lib/motion'
 import { toCandidates } from '../lib/sessionCandidates'
 import { sessionPool } from '../lib/sessionRun'
@@ -430,7 +430,7 @@ export function SessionWizard({
                 setMoved('back')
                 setStep((s) => s - 1)
               }}
-              className="press rounded-lg border border-[var(--color-line-strong)] px-4 py-2 text-sm font-medium hover:bg-[var(--color-hover)]"
+              className={SECONDARY_BUTTON}
             >
               {tr('sessions.wizard.back')}
             </button>

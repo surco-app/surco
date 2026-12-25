@@ -4,7 +4,7 @@ import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { effectiveMeta } from '../../../shared/customFields'
 import type { CustomField, MetaTextKey, TrackMetadata } from '../../../shared/types'
-import { PRIMARY_BUTTON } from '../lib/buttons'
+import { PRIMARY_BUTTON, SECONDARY_BUTTON } from '../lib/buttons'
 import { labeledFields } from '../lib/fields'
 import { compileFindReplace, findReplaceTrack, isValidRegex } from '../lib/findReplace'
 import type { TrackItem } from '../types'
@@ -253,7 +253,7 @@ export function FindReplaceModal({
           type="button"
           data-testid="find-replace-cancel"
           onClick={onClose}
-          className="press rounded-lg border border-[var(--color-line-strong)] px-4 py-2 text-sm font-medium hover:bg-[var(--color-hover)]"
+          className={SECONDARY_BUTTON}
         >
           {applied ? tr('common.close') : tr('common.cancel')}
         </button>

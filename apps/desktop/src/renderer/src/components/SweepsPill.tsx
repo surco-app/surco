@@ -4,6 +4,7 @@ import type React from 'react'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useKeyedChange } from '../hooks/useKeyedChange'
+import { SECONDARY_BUTTON_SMALL } from '../lib/buttons'
 import { FLOAT_SURFACE } from '../lib/floatSurface'
 import { LAYER } from '../lib/layers'
 import { downloadMegabytes, type SweepTask } from '../lib/progress'
@@ -154,7 +155,7 @@ export function SweepsPill({
                     type="button"
                     data-testid={`sweep-${task.kind}-stop`}
                     onClick={onStop[task.kind]}
-                    className="press row-span-3 rounded-md border border-[var(--color-line-strong)] px-2 py-1 text-fg-muted hover:bg-[var(--color-hover)] hover:text-fg"
+                    className={`${SECONDARY_BUTTON_SMALL} row-span-3`}
                   >
                     {tr('header.sweepStop')}
                   </button>

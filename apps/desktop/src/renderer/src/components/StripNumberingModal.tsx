@@ -3,7 +3,7 @@ import type React from 'react'
 import { useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { TrackMetadata } from '../../../shared/types'
-import { PRIMARY_BUTTON } from '../lib/buttons'
+import { PRIMARY_BUTTON, SECONDARY_BUTTON } from '../lib/buttons'
 import { stripTitleNumbering } from '../lib/hygiene'
 import type { TrackItem } from '../types'
 import { ModalHeader } from './ModalHeader'
@@ -82,7 +82,7 @@ export function StripNumberingModal({ tracks, onApply, onClose }: Props): React.
           type="button"
           data-testid="strip-numbering-cancel"
           onClick={onClose}
-          className="press rounded-lg border border-[var(--color-line-strong)] px-4 py-2 text-sm font-medium hover:bg-[var(--color-hover)]"
+          className={SECONDARY_BUTTON}
         >
           {tr('common.cancel')}
         </button>

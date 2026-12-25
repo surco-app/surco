@@ -1,7 +1,7 @@
 import type React from 'react'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { PRIMARY_BUTTON } from '../lib/buttons'
+import { PRIMARY_BUTTON, SECONDARY_BUTTON } from '../lib/buttons'
 import { ModalShell } from './ModalShell'
 
 interface Props {
@@ -27,8 +27,6 @@ interface Props {
 export const DIALOG_CHROME =
   'rounded-2xl border border-[var(--color-line-strong)] bg-[var(--color-panel)] p-6'
 export const DIALOG_PANEL = `w-[440px] ${DIALOG_CHROME}`
-export const DIALOG_CANCEL =
-  'press rounded-lg border border-[var(--color-line-strong)] px-4 py-2 text-sm font-medium hover:bg-[var(--color-hover)]'
 export const DIALOG_DESTRUCTIVE =
   'press rounded-lg bg-[var(--color-danger)] px-4 py-2 text-sm font-medium text-[var(--color-on-accent)] hover:brightness-110 disabled:opacity-40'
 
@@ -113,7 +111,7 @@ export function ConfirmDialog({
             onCancel?.()
             onClose()
           }}
-          className={DIALOG_CANCEL}
+          className={SECONDARY_BUTTON}
         >
           {cancelLabel ?? tr('common.cancel')}
         </button>

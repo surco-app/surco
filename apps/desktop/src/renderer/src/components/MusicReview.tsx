@@ -28,14 +28,14 @@ import {
   type ReviewSpellingGroup,
 } from '../hooks/useMusicReview'
 import { useStableCallback } from '../hooks/useStableCallback'
-import { PRIMARY_BUTTON } from '../lib/buttons'
+import { PRIMARY_BUTTON, SECONDARY_BUTTON } from '../lib/buttons'
 import { damageKey } from '../lib/damageReview'
 import { errorKeyOf } from '../lib/ipcError'
 import { ownsKeystroke } from '../lib/keymap'
 import { INVISIBLE } from '../lib/musicSpelling'
 import { LIBRARY_NAME, TAG_LIBRARIES } from '../lib/reviewLibraries'
 import { REVIEW_COPY } from '../lib/reviewSource'
-import { DIALOG_CANCEL, DIALOG_DESTRUCTIVE, DIALOG_PANEL } from './ConfirmDialog'
+import { DIALOG_DESTRUCTIVE, DIALOG_PANEL } from './ConfirmDialog'
 import {
   DamageCertainty,
   damageAfter,
@@ -229,7 +229,7 @@ function Confirm({
           type="button"
           data-testid="music-review-confirm-cancel"
           ref={cancelRef}
-          className={DIALOG_CANCEL}
+          className={SECONDARY_BUTTON}
           onClick={onCancel}
         >
           {t('musicReview.confirm.cancel')}
@@ -738,7 +738,7 @@ function Done({
           <button
             type="button"
             data-testid="music-review-undo"
-            className={DIALOG_CANCEL}
+            className={SECONDARY_BUTTON}
             disabled={busy}
             onClick={() => void review.undo()}
           >

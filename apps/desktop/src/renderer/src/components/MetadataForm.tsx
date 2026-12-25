@@ -266,7 +266,7 @@ export function MetadataForm({
                               type="button"
                               data-testid="number-tracks-btn"
                               onClick={f.action.onApply}
-                              className="press my-1 h-[26px] rounded-md border border-[var(--color-line-strong)] bg-[var(--color-panel-2)] px-2 text-label text-fg-muted transition-colors hover:text-fg compact:my-0.5"
+                              className="press my-1 h-[26px] rounded-md px-2 text-label text-[var(--color-accent)] hover:bg-[var(--color-hover)] compact:my-0.5"
                             >
                               {f.action.label}
                             </button>,

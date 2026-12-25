@@ -10,6 +10,7 @@ import {
   type ReviewSpellingGroup,
 } from '../hooks/useMusicReview'
 import { useTrackProperties } from '../hooks/useTrackProperties'
+import { SECONDARY_BUTTON } from '../lib/buttons'
 import { copyQuality } from '../lib/copyQuality'
 import { damageKey } from '../lib/damageReview'
 import { INVISIBLE } from '../lib/musicSpelling'
@@ -19,7 +20,6 @@ import { formatKHz, type Verdict } from '../lib/quality'
 import { TAG_LIBRARIES } from '../lib/reviewLibraries'
 import { REVIEW_COPY } from '../lib/reviewSource'
 import type { TrackItem } from '../types'
-import { DIALOG_CANCEL } from './ConfirmDialog'
 import { DamageDetail } from './DamageDetail'
 import { IncompleteDetail } from './IncompleteDetail'
 import { fieldsLabel, hasNothingToReview } from './MusicReview'
@@ -825,7 +825,7 @@ export function MusicReviewDetail({
           <button
             type="button"
             data-testid="music-review-back"
-            className={`mt-5 ${DIALOG_CANCEL}`}
+            className={`mt-5 ${SECONDARY_BUTTON}`}
             onClick={onClose}
           >
             {t('musicReview.back')}

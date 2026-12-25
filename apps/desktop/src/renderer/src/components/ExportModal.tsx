@@ -1,6 +1,7 @@
 import type React from 'react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { SECONDARY_BUTTON } from '../lib/buttons'
 import { mainErrorMessage } from '../lib/ipcError'
 import { buildM3u } from '../lib/m3u'
 import { buildRekordboxXml } from '../lib/rekordbox'
@@ -130,7 +131,7 @@ export function ExportModal({
           type="button"
           data-testid="export-cancel"
           onClick={onClose}
-          className="press rounded-lg border border-[var(--color-line-strong)] px-4 py-2 text-sm font-medium hover:bg-[var(--color-hover)]"
+          className={SECONDARY_BUTTON}
         >
           {tr('common.cancel')}
         </button>

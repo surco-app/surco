@@ -2,6 +2,7 @@ import { ChevronDown, MessageSquare } from 'lucide-react'
 import type React from 'react'
 import { useState } from 'react'
 import { Trans, useTranslation } from 'react-i18next'
+import { SECONDARY_BUTTON } from '../lib/buttons'
 import { openFeedback } from '../lib/feedback'
 import { useOpenSettings } from '../lib/openSettingsContext'
 import { isMacOS, isWindows } from '../lib/platform'
@@ -86,7 +87,7 @@ export function HelpModal({ onClose }: Props): React.JSX.Element {
           type="button"
           data-testid="help-write-me"
           onClick={() => openFeedback()}
-          className="press flex shrink-0 items-center gap-2 rounded-lg border border-[var(--color-line-strong)] px-3.5 py-2 text-sm font-medium hover:bg-[var(--color-hover)]"
+          className={`${SECONDARY_BUTTON} flex shrink-0 items-center gap-2`}
         >
           <MessageSquare className="h-3.5 w-3.5" aria-hidden="true" />
           {tr('help.writeMe')}
