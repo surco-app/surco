@@ -1,5 +1,56 @@
 [
   {
+    "version": "1.56",
+    "date": "December 25, 2026",
+    "title": "Un editor che ti dice cosa ha trovato",
+    "items": [
+      {
+        "text": "L'editor ha un nuovo design. Ogni sezione ha una barra del titolo che resta in alto mentre la scorri, così sai sempre dove sei. E niente si sposta quando arriva un'analisi.",
+        "in": "1.56.0"
+      },
+      {
+        "text": "«Uniforma il volume» mostra l'onda in alto e sempre nello stesso posto. Vedi subito cosa fa ogni opzione. Se il brano ha margine, ti dice di quanto può salire senza limiter e lo alzi con un clic.",
+        "in": "1.56.0"
+      },
+      {
+        "text": "I metadati occupano meno spazio. Il titolo e l'artista sono in grande accanto alla copertina, e le playlist di ogni programma hanno il loro gruppo.",
+        "in": "1.56.0"
+      },
+      {
+        "text": "«Qualità audio» si legge a colpo d'occhio. I valori sono in righe ed è segnato solo quello che va guardato. La dinamica non avvisa più sui brani che vanno bene.",
+        "in": "1.56.0"
+      },
+      {
+        "text": "«Taglio del silenzio» ti dice quanto silenzio c'è all'inizio e alla fine. Con «Taglia entrambi» lo togli in una volta.",
+        "in": "1.56.0"
+      },
+      {
+        "text": "«Riparazione vinile» ti dice dove sono i clic. Con «Ascolta i clic» li senti prima di decidere se ripararli.",
+        "in": "1.56.0"
+      },
+      {
+        "text": "Ordina una playlist per «Riproduzioni» e in alto trovi quello che hai suonato di più. Funziona con rekordbox, Traktor, Engine DJ, Serato, VirtualDJ e Apple Music.",
+        "in": "1.56.0"
+      },
+      {
+        "text": "Nelle impostazioni puoi scrivere i «Generi che non vuoi», come Electronic. Quando applichi un risultato, Surco mette al suo posto lo stile del disco.",
+        "in": "1.56.0"
+      },
+      {
+        "text": "Un brano che hai già tagliato, uniformato o riparato non viene elaborato di nuovo quando lo converti un'altra volta, nemmeno se chiudi Surco e ripristini la sessione.",
+        "in": "1.56.0"
+      },
+      {
+        "text": "Con una libreria grande su un disco di rete, il brano che scegli e quelli sullo schermo si riempiono per primi.",
+        "in": "1.56.0"
+      },
+      {
+        "text": "Le liste smart conservano i loro brani anche quando il disco su cui si trovano non è collegato.",
+        "in": "1.56.0"
+      }
+    ]
+  },
+  {
     "version": "1.55",
     "date": "December 23, 2026",
     "title": "Liste smart e revisione rapida",

@@ -1,5 +1,56 @@
 [
   {
+    "version": "1.56",
+    "date": "December 25, 2026",
+    "title": "Um editor que diz o que encontrou",
+    "items": [
+      {
+        "text": "O editor está redesenhado. Cada seção tem uma faixa de título que fica no topo enquanto você a percorre, então você sempre sabe onde está. E nada muda de lugar quando chega uma análise.",
+        "in": "1.56.0"
+      },
+      {
+        "text": "«Normalização de volume» mostra a onda no topo e sempre no mesmo lugar. Você vê na hora o que cada opção faz. Se a faixa tem margem, ela diz quanto pode subir sem limitador e você sobe com um clique.",
+        "in": "1.56.0"
+      },
+      {
+        "text": "Os metadados cabem em menos espaço. O título e o artista ficam grandes ao lado da capa, e as playlists de cada programa têm seu próprio grupo.",
+        "in": "1.56.0"
+      },
+      {
+        "text": "«Qualidade de áudio» se lê de relance. Os números ficam em linhas e só é marcado o que precisa ser olhado. A dinâmica não avisa mais em faixas que estão bem.",
+        "in": "1.56.0"
+      },
+      {
+        "text": "«Corte de silêncio» diz quanto silêncio há no início e no fim. Com «Cortar os dois» você tira tudo de uma vez.",
+        "in": "1.56.0"
+      },
+      {
+        "text": "«Reparo de vinil» diz onde estão os cliques. Com «Ouvir os cliques» você os escuta antes de decidir se repara.",
+        "in": "1.56.0"
+      },
+      {
+        "text": "Ordene uma playlist por «Reproduções» e o que você mais tocou aparece no topo. Funciona com rekordbox, Traktor, Engine DJ, Serato, VirtualDJ e Apple Music.",
+        "in": "1.56.0"
+      },
+      {
+        "text": "Nos ajustes você pode escrever os «Gêneros que você não quer», como Electronic. Ao aplicar um resultado, o Surco coloca o estilo do disco no lugar.",
+        "in": "1.56.0"
+      },
+      {
+        "text": "Uma faixa que você já cortou, nivelou ou reparou não é processada de novo quando você a converte outra vez, nem se você fechar o Surco e recuperar a sessão.",
+        "in": "1.56.0"
+      },
+      {
+        "text": "Com uma biblioteca grande em um disco de rede, a faixa que você escolhe e as que estão na tela são preenchidas primeiro.",
+        "in": "1.56.0"
+      },
+      {
+        "text": "As listas inteligentes mantêm suas faixas mesmo quando o disco onde elas estão não está conectado.",
+        "in": "1.56.0"
+      }
+    ]
+  },
+  {
     "version": "1.55",
     "date": "December 23, 2026",
     "title": "Listas inteligentes e revisão rápida",

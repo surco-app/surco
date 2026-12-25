@@ -1,5 +1,56 @@
 [
   {
+    "version": "1.56",
+    "date": "December 25, 2026",
+    "title": "Un éditeur qui te dit ce qu'il a trouvé",
+    "items": [
+      {
+        "text": "L'éditeur a un nouveau design. Chaque section a un bandeau de titre qui reste en haut pendant que tu la parcours, tu sais donc toujours où tu es. Et rien ne bouge quand une analyse arrive.",
+        "in": "1.56.0"
+      },
+      {
+        "text": "« Normalisation du loudness » montre la forme d'onde en haut, toujours au même endroit. Tu vois tout de suite ce que fait chaque option. Si le morceau a de la marge, elle te dit de combien il peut monter sans limiteur et tu le montes en un clic.",
+        "in": "1.56.0"
+      },
+      {
+        "text": "Les métadonnées prennent moins de place. Le titre et l'artiste sont en grand à côté de la pochette, et les playlists de chaque logiciel ont leur propre groupe.",
+        "in": "1.56.0"
+      },
+      {
+        "text": "« Qualité audio » se lit d'un coup d'œil. Les chiffres sont en lignes et seul ce qu'il faut regarder est marqué. La dynamique n'alerte plus sur des morceaux qui vont bien.",
+        "in": "1.56.0"
+      },
+      {
+        "text": "« Rognage du silence » te dit combien de silence il y a au début et à la fin. « Rogner les deux » l'enlève d'un coup.",
+        "in": "1.56.0"
+      },
+      {
+        "text": "« Réparation vinyle » te dit où sont les clics. « Écouter les clics » te les fait entendre avant de décider si tu les répares.",
+        "in": "1.56.0"
+      },
+      {
+        "text": "Trie une playlist par « Lectures » et ce que tu as le plus joué passe en haut. Cela marche avec rekordbox, Traktor, Engine DJ, Serato, VirtualDJ et Apple Music.",
+        "in": "1.56.0"
+      },
+      {
+        "text": "Dans les réglages, tu peux écrire les « Genres que tu ne veux pas », comme Electronic. Quand tu appliques un résultat, Surco met le style du disque à la place.",
+        "in": "1.56.0"
+      },
+      {
+        "text": "Un morceau que tu as déjà rogné, égalisé en volume ou réparé n'est pas traité une seconde fois quand tu le convertis à nouveau, même si tu fermes Surco et restaures la session.",
+        "in": "1.56.0"
+      },
+      {
+        "text": "Avec une grande bibliothèque sur un disque réseau, le morceau que tu choisis et ceux qui sont à l'écran se remplissent en premier.",
+        "in": "1.56.0"
+      },
+      {
+        "text": "Les listes intelligentes gardent leurs morceaux même quand le disque où ils se trouvent n'est pas connecté.",
+        "in": "1.56.0"
+      }
+    ]
+  },
+  {
     "version": "1.55",
     "date": "December 23, 2026",
     "title": "Listes intelligentes et vérification rapide",

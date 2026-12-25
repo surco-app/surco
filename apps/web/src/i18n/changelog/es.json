@@ -1,5 +1,56 @@
 [
   {
+    "version": "1.56",
+    "date": "25 de diciembre de 2026",
+    "title": "Un editor que te dice qué ha encontrado",
+    "items": [
+      {
+        "text": "El editor está rediseñado. Cada sección tiene una cinta de título que se queda arriba mientras la recorres, así que siempre sabes dónde estás. Y nada cambia de sitio cuando llega un análisis.",
+        "in": "1.56.0"
+      },
+      {
+        "text": "«Igualar volumen» enseña la onda arriba y siempre en el mismo sitio. Ves al momento qué hace cada opción. Si la pista tiene margen, te dice cuánto puede subir sin limitador y la subes con un clic.",
+        "in": "1.56.0"
+      },
+      {
+        "text": "Los metadatos caben en menos espacio. El título y el artista van en grande junto a la carátula, y las playlists de cada programa tienen su propio grupo.",
+        "in": "1.56.0"
+      },
+      {
+        "text": "«Calidad de audio» se lee de un vistazo. Las cifras van en filas y solo se marca lo que hay que mirar. La dinámica ya no avisa en pistas que están bien.",
+        "in": "1.56.0"
+      },
+      {
+        "text": "«Recorte de silencio» te dice cuánto silencio hay al inicio y al final. Con «Recortar ambos» lo quitas de una vez.",
+        "in": "1.56.0"
+      },
+      {
+        "text": "«Reparación de vinilo» te dice dónde están los clics. Con «Oír los clics» los escuchas antes de decidir si los reparas.",
+        "in": "1.56.0"
+      },
+      {
+        "text": "Ordena una playlist por «Reproducciones» y verás arriba lo que más has pinchado. Funciona con rekordbox, Traktor, Engine DJ, Serato, VirtualDJ y Apple Music.",
+        "in": "1.56.0"
+      },
+      {
+        "text": "En Ajustes puedes escribir los «Géneros que no quieres», como Electronic. Al aplicar un resultado, Surco pone en su lugar el estilo del disco.",
+        "in": "1.56.0"
+      },
+      {
+        "text": "Una pista que ya recortaste, igualaste o reparaste no se vuelve a procesar al convertirla otra vez, tampoco si cierras Surco y recuperas la sesión.",
+        "in": "1.56.0"
+      },
+      {
+        "text": "Con una biblioteca grande en un disco de red, la pista que eliges y las que tienes a la vista se rellenan primero.",
+        "in": "1.56.0"
+      },
+      {
+        "text": "Las listas inteligentes conservan sus pistas aunque el disco donde están no esté conectado.",
+        "in": "1.56.0"
+      }
+    ]
+  },
+  {
     "version": "1.55",
     "date": "23 de diciembre de 2026",
     "title": "Listas inteligentes y repaso rápido",
