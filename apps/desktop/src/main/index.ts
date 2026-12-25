@@ -3863,20 +3863,6 @@ app.on(
   'will-quit',
   holdQuitUntilFlushed({
     writes: [
-      // The embedding index is written up to thirty seconds after the last vector, and the
-      // process would exit first: the quit waits for it so hours of indexing are not lost.
-      {
-        pending: () => embeddingsPending(),
-        flush: () => flushEmbeddings(),
-        limitMs: 2000,
-      },
-      // The tag index is written a moment after its last refresh; quitting first would read
-      // every tag of the collection again on the next launch.
-      {
-        pending: () => tagIndex.pending(),
-        flush: () => tagIndex.flush(),
-        limitMs: 2000,
-      },
       // Quitting between a comment's rename and carrying the track's analysis over would
       // analyse it again on the next launch. Only a real quit stops the batch: on macOS closing
       // the window leaves Surco running, and the writes carry on. The files not started are
@@ -3892,6 +3878,23 @@ app.on(
         pending: () => groupingFillPending(),
         flush: () => stopGroupingFill(),
         limitMs: 60_000,
+      },
+    ],
+    // Last, since a comment or a grouping that lands moves its track in both.
+    after: [
+      // The embedding index is written up to thirty seconds after the last vector, and the
+      // process would exit first: the quit waits for it so hours of indexing are not lost.
+      {
+        pending: () => embeddingsPending(),
+        flush: () => flushEmbeddings(),
+        limitMs: 2000,
+      },
+      // The tag index is written a moment after its last refresh; quitting first would read
+      // every tag of the collection again on the next launch.
+      {
+        pending: () => tagIndex.pending(),
+        flush: () => tagIndex.flush(),
+        limitMs: 2000,
       },
     ],
     quit: quitAgain,

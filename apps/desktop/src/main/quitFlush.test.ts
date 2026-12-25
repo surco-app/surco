@@ -164,4 +164,33 @@ describe('holdQuitUntilFlushed', () => {
     expect(app.exits()).toBe(1)
     expect(idle).not.toHaveBeenCalled()
   })
+
+  // A comment that lands moves the track's place in the indexes, which were clean when the quit
+  // was asked for: picked then, they were left out and the track was indexed again.
+  it('writes what the first writes left to write before letting the quit go', async () => {
+    const app = fakeElectron()
+    let indexPending = false
+    const index = vi.fn(async () => {
+      indexPending = false
+    })
+    app.listen(
+      holdQuitUntilFlushed({
+        writes: [
+          {
+            pending: () => true,
+            flush: async () => {
+              indexPending = true
+            },
+            limitMs: 100,
+          },
+        ],
+        after: [{ pending: () => indexPending, flush: index, limitMs: 100 }],
+        quit: app.quit,
+      }),
+    )
+    app.quit()
+    await settle()
+    expect(index).toHaveBeenCalledTimes(1)
+    expect(app.exits()).toBe(1)
+  })
 })

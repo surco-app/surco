@@ -6,6 +6,8 @@ interface PendingWrite {
 
 interface QuitFlushDeps {
   writes: PendingWrite[]
+  // Looked at once those have ended, for what they leave to write.
+  after?: PendingWrite[]
   quit: () => void
 }
 
@@ -17,6 +19,9 @@ async function flushWithin({ flush, limitMs }: PendingWrite): Promise<void> {
   await Promise.race([flush().catch(() => undefined), giveUp])
   clearTimeout(timer)
 }
+
+const flushPending = (writes: PendingWrite[]) =>
+  Promise.all(writes.filter((write) => write.pending()).map(flushWithin))
 
 // A listener for will-quit, holding the quit only when there is something to write. The quit
 // it re-issues goes through untouched: a failed write stays pending, and holding it again would
@@ -38,20 +43,22 @@ export function holdQuitUntilFlushed(
       event.preventDefault()
       return
     }
-    const waiting = deps.writes.filter((write) => write.pending())
-    if (waiting.length === 0) return
+    const after = deps.after ?? []
+    if (![...deps.writes, ...after].some((write) => write.pending())) return
     flushing = true
     event.preventDefault()
-    void Promise.all(waiting.map(flushWithin)).then(() => {
-      setImmediate(() => {
-        flushing = false
-        releasing = true
-        try {
-          deps.quit()
-        } finally {
-          releasing = false
-        }
+    void flushPending(deps.writes)
+      .then(() => flushPending(after))
+      .then(() => {
+        setImmediate(() => {
+          flushing = false
+          releasing = true
+          try {
+            deps.quit()
+          } finally {
+            releasing = false
+          }
+        })
       })
-    })
   }
 }
