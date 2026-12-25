@@ -3430,7 +3430,9 @@
     "write-failed": "La libreria di Engine DJ non è stata aggiornata. Non è stato possibile scriverla ed è rimasta com'era.",
     "backup-failed": "La libreria di Engine DJ non è stata aggiornata perché Surco non è riuscito a farne prima una copia di sicurezza.",
     "ambiguous_one": "Engine DJ punta ancora al vecchio file di {{name}}, perché la sua libreria ha più di una voce che corrisponde.",
-    "ambiguous_other": "Engine DJ punta ancora ai vecchi file di {{count}} brani, tra cui {{name}}, perché la sua libreria ha più di una voce che corrisponde a ciascuno."
+    "ambiguous_other": "Engine DJ punta ancora ai vecchi file di {{count}} brani, tra cui {{name}}, perché la sua libreria ha più di una voce che corrisponde a ciascuno.",
+    "turnedDown_one": "Engine DJ non ha accettato la modifica di {{name}}. Nella sua libreria resta com'era.",
+    "turnedDown_other": "Engine DJ non ha accettato la modifica di {{count}} brani, tra cui {{name}}. Nella sua libreria restano com'erano."
   },
   "musicReview": {
     "title": "Revisiona metadati",

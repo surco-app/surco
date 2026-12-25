@@ -3430,7 +3430,9 @@
     "write-failed": "La bibliothèque Engine DJ n’a pas été mise à jour. L’écriture a échoué, elle est restée telle quelle.",
     "backup-failed": "La bibliothèque Engine DJ n’a pas été mise à jour. Surco n’a pas pu en faire une sauvegarde avant.",
     "ambiguous_one": "Engine DJ pointe toujours vers l’ancien fichier de {{name}}. Plus d’une entrée de sa bibliothèque y correspond.",
-    "ambiguous_other": "Engine DJ pointe toujours vers les anciens fichiers de {{count}} morceaux, dont {{name}}. Plus d’une entrée de sa bibliothèque correspond à chacun."
+    "ambiguous_other": "Engine DJ pointe toujours vers les anciens fichiers de {{count}} morceaux, dont {{name}}. Plus d’une entrée de sa bibliothèque correspond à chacun.",
+    "turnedDown_one": "Engine DJ n’a pas accepté la modification de {{name}}. Dans sa bibliothèque, le morceau reste tel quel.",
+    "turnedDown_other": "Engine DJ n’a pas accepté la modification de {{count}} morceaux, dont {{name}}. Dans sa bibliothèque, ils restent tels quels."
   },
   "musicReview": {
     "title": "Vérifier les métadonnées",

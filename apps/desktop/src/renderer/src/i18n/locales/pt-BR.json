@@ -3430,7 +3430,9 @@
     "write-failed": "A biblioteca do Engine DJ não foi atualizada. A gravação falhou e ela ficou como estava.",
     "backup-failed": "A biblioteca do Engine DJ não foi atualizada. O Surco não conseguiu fazer um backup antes.",
     "ambiguous_one": "O Engine DJ continua apontando para o arquivo antigo de {{name}}. Mais de uma entrada da biblioteca corresponde a ele.",
-    "ambiguous_other": "O Engine DJ continua apontando para os arquivos antigos de {{count}} faixas, entre elas {{name}}. Mais de uma entrada da biblioteca corresponde a cada uma."
+    "ambiguous_other": "O Engine DJ continua apontando para os arquivos antigos de {{count}} faixas, entre elas {{name}}. Mais de uma entrada da biblioteca corresponde a cada uma.",
+    "turnedDown_one": "O Engine DJ não aceitou a mudança de {{name}}. Na biblioteca dele, a faixa continua como estava.",
+    "turnedDown_other": "O Engine DJ não aceitou a mudança de {{count}} faixas, entre elas {{name}}. Na biblioteca dele, elas continuam como estavam."
   },
   "musicReview": {
     "title": "Revisar metadados",

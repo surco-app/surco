@@ -4,7 +4,7 @@ import log from 'electron-log/main'
 import type { Database } from 'sql.js'
 import type { LibraryTagUpdate, TagChange } from '../shared/types'
 import { loadSqlJs } from './engine'
-import { assertEngineClosed, writeEngineDatabase } from './engineLibrary'
+import { assertEngineClosed, writeEngineDatabase, writeEngineRow } from './engineLibrary'
 import { renameEngineDatabase } from './engineRename'
 import { engineRowFinder } from './engineRepoint'
 import { backupOf } from './libraryBackups'
@@ -113,12 +113,17 @@ async function writeEngineTags(
       return settle({ written: false, reason: 'backup-failed' })
     }
 
-    for (const w of writes) {
-      db.run(`UPDATE Track SET ${w.set.map(([field]) => `${field} = ?`).join(', ')} WHERE id = ?`, [
-        ...w.set.map(([, change]) => change.to),
-        w.id,
-      ])
-    }
+    const landed = writes.filter((w) => {
+      const written = writeEngineRow(db, w.id, () =>
+        db.run(
+          `UPDATE Track SET ${w.set.map(([field]) => `${field} = ?`).join(', ')} WHERE id = ?`,
+          [...w.set.map(([, change]) => change.to), w.id],
+        ),
+      )
+      if (!written) results[w.index] = { written: false, reason: 'turned-down' }
+      return written
+    })
+    if (landed.length === 0) return settle({ written: false, reason: 'no-match' })
 
     // Engine launched while the rows were being read would write its old copy back over
     // this one on quit, so the check repeats right before the swap.
@@ -136,7 +141,7 @@ async function writeEngineTags(
       await unlink(tmp).catch(() => {})
       return settle({ written: false, reason: 'write-failed' })
     }
-    for (const w of writes) results[w.index] = { written: true }
+    for (const w of landed) results[w.index] = { written: true }
     return settle({ written: false, reason: 'no-match' })
   } finally {
     db.close()

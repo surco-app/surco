@@ -3430,7 +3430,9 @@
     "write-failed": "Die Engine-DJ-Bibliothek wurde nicht aktualisiert. Das Schreiben ist fehlgeschlagen, sie bleibt unverändert.",
     "backup-failed": "Die Engine-DJ-Bibliothek wurde nicht aktualisiert. Surco konnte vorher keine Sicherung anlegen.",
     "ambiguous_one": "Engine DJ zeigt für {{name}} weiter auf die alte Datei. Mehr als ein Eintrag der Bibliothek passt dazu.",
-    "ambiguous_other": "Engine DJ zeigt für {{count}} Tracks weiter auf die alten Dateien, darunter {{name}}. Zu jedem passt mehr als ein Eintrag der Bibliothek."
+    "ambiguous_other": "Engine DJ zeigt für {{count}} Tracks weiter auf die alten Dateien, darunter {{name}}. Zu jedem passt mehr als ein Eintrag der Bibliothek.",
+    "turnedDown_one": "Engine DJ hat die Änderung an {{name}} nicht angenommen. In seiner Bibliothek bleibt der Track, wie er war.",
+    "turnedDown_other": "Engine DJ hat die Änderung an {{count}} Tracks nicht angenommen, darunter {{name}}. In seiner Bibliothek bleiben sie, wie sie waren."
   },
   "musicReview": {
     "title": "Metadaten prüfen",

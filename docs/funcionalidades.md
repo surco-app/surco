@@ -4971,6 +4971,11 @@ Si la biblioteca de Apple Music o de Engine DJ no se puede leer, un aviso lo dic
 (las pistas no se marcan como incluidas) y se reintenta al volver a la ventana
 (`useLibraryMembership.ts`, claves `libraryCheckFailed*`).
 
+Si la base de Engine DJ rechaza el cambio de una pista (una restricción o un disparador de su
+esquema), esa pista se queda entera como estaba, las demás del lote se escriben y un aviso dice
+cuál fue (`writeEngineRow`, `engineLibrary.ts`; `engineIssue.turnedDown`). En la cola sale como
+«sigue con el archivo original» y no se reintenta.
+
 ### «En tu biblioteca» en el editor
 
 Nuevo en v1.43.0. Sección fija arriba del editor, antes de los metadatos (`'library'` en

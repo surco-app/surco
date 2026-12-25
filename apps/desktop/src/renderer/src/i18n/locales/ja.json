@@ -3430,7 +3430,9 @@
     "write-failed": "Engine DJのライブラリが更新されませんでした。書き込みに失敗したため、そのまま残されました。",
     "backup-failed": "Engine DJのライブラリが更新されませんでした。Surcoがバックアップを先に取れませんでした。",
     "ambiguous_one": "Engine DJ は {{name}} の古いファイルを指したままです。ライブラリ内に複数の該当エントリがあります。",
-    "ambiguous_other": "Engine DJ は {{count}} トラック（{{name}} を含む）で古いファイルを指したままです。それぞれライブラリ内に複数の該当エントリがあります。"
+    "ambiguous_other": "Engine DJ は {{count}} トラック（{{name}} を含む）で古いファイルを指したままです。それぞれライブラリ内に複数の該当エントリがあります。",
+    "turnedDown_one": "Engine DJ は {{name}} の変更を受け付けませんでした。ライブラリでは元のままです。",
+    "turnedDown_other": "Engine DJ は {{count}} トラック（{{name}} を含む）の変更を受け付けませんでした。ライブラリでは元のままです。"
   },
   "musicReview": {
     "title": "メタデータを確認",

@@ -31,6 +31,26 @@ describe('flushLibraryRepoints', () => {
     expect(result.skipped).toEqual([{ track: '/m/a.mp3', reason: 'ambiguous' }])
   })
 
+  // Left to the log, the DJ would think the whole run reached the library.
+  it('tells the tracks the library turned down once the others are written', async () => {
+    const reportIssue = vi.fn()
+    const result = await flushLibraryRepoints(
+      {
+        collectionPath: '/c',
+        endBatch: () => [{ path: '/m/a.mp3' }, { path: '/m/b.mp3' }],
+        repointTracks: async () => [{ written: false, reason: 'turned-down' }, { written: true }],
+        labelOf: (item: { path: string }) => item.path,
+        reportIssue,
+      },
+      KEYS,
+    )
+    expect(result.written).toBe(1)
+    expect(reportIssue).toHaveBeenCalledExactlyOnceWith({
+      ambiguous: [],
+      turnedDown: ['/m/a.mp3'],
+    })
+  })
+
   // Reported 08/10: a configured rekordbox path to a deleted copy made the flush return
   // early with nothing, so the review applied everywhere else and rekordbox looked fine.
   describe('a library that is on but whose collection is not there', () => {

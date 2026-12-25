@@ -188,7 +188,9 @@ async function runRepoints<T>(
   }
 
   const ambiguous = ambiguousOf(skipped)
-  if (ambiguous.length > 0) deps.reportIssue?.({ ambiguous })
+  const turnedDown = skipped.filter((s) => s.reason === 'turned-down').map((s) => s.track)
+  if (ambiguous.length + turnedDown.length > 0)
+    deps.reportIssue?.({ ambiguous, ...(turnedDown.length > 0 && { turnedDown }) })
   return { written, skipped }
 }
 

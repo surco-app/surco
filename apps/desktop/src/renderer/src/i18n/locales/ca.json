@@ -3430,7 +3430,9 @@
     "write-failed": "La biblioteca d'Engine DJ no s'ha actualitzat. No s'hi ha pogut escriure i s'ha deixat com estava.",
     "backup-failed": "La biblioteca d'Engine DJ no s'ha actualitzat perquè Surco no n'ha pogut fer abans una còpia de seguretat.",
     "ambiguous_one": "Engine DJ continua apuntant al fitxer antic de {{name}} perquè la seva biblioteca té més d'una entrada que hi coincideix.",
-    "ambiguous_other": "Engine DJ continua apuntant als fitxers antics de {{count}} pistes, entre les quals {{name}}, perquè la seva biblioteca té més d'una entrada que coincideix amb cadascuna."
+    "ambiguous_other": "Engine DJ continua apuntant als fitxers antics de {{count}} pistes, entre les quals {{name}}, perquè la seva biblioteca té més d'una entrada que coincideix amb cadascuna.",
+    "turnedDown_one": "Engine DJ no ha acceptat el canvi de {{name}}. A la seva biblioteca continua com estava.",
+    "turnedDown_other": "Engine DJ no ha acceptat el canvi de {{count}} pistes, entre les quals {{name}}. A la seva biblioteca continuen com estaven."
   },
   "musicReview": {
     "title": "Revisar les metadades",

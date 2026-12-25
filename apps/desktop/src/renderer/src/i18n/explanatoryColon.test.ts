@@ -32,6 +32,8 @@ const WITHOUT_EXPLANATORY_COLON = [
   'engineIssue.backup-failed',
   'engineIssue.ambiguous_one',
   'engineIssue.ambiguous_other',
+  'engineIssue.turnedDown_one',
+  'engineIssue.turnedDown_other',
   'player.continuousHelp',
   'editor.qualityUpsampled',
   'editor.qualityBitsFull',

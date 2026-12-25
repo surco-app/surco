@@ -1295,6 +1295,31 @@ describe('rekordbox queue', () => {
     expect(saved.ops.map((o) => o.id)).toEqual(['b'])
   })
 
+  // A row the program's database turns down would be turned down again, so it leaves the queue
+  // with its notice instead of holding the later moves back.
+  it('lets go of a track the library turned down, and says so', async () => {
+    const d = deps({
+      repoint: vi.fn<QueueDeps['repoint']>(async () => [
+        { written: false, reason: 'turned-down' },
+        { written: true },
+      ]),
+    })
+    const q = createRekordboxQueue(d)
+    q.enqueue(
+      [],
+      [
+        { from: '/m/a.mp3', to: '/m/a.wav' },
+        { from: '/m/b.mp3', to: '/m/b.wav' },
+      ],
+    )
+    expect(await q.apply(closed)).toMatchObject({
+      status: 'applied',
+      tracks: 1,
+      notices: [{ code: 'repoint-turned-down', track: 'a.wav' }],
+    })
+    expect(await q.apply(closed)).toEqual({ status: 'empty' })
+  })
+
   it('tells about a conversion output that is missing instead of dropping the repoint', async () => {
     const d = deps({
       repoint: vi.fn<QueueDeps['repoint']>(async () => [

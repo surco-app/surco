@@ -522,6 +522,36 @@ describe.each(['2.18', '3.0.2'] as const)('repointEngineTracks on a %s library',
 
   // Two tracks converted onto one name both passed against the library as it was read, and
   // Engine's one-row-per-path rule then failed the whole run's write.
+  // Engine's schema carries UNIQUE constraints and triggers that can turn one row down. Thrown,
+  // that lost the whole run's changes and, in the queue, left them all waiting for good.
+  it('writes the rest of the run when the library turns one row down, and says which', async () => {
+    const lib = await library('3.0.2', ['../music/old.mp3', '../music/other.mp3'])
+    const other = join(lib.music, 'other.mp3')
+    await writeFile(other, Buffer.alloc(100))
+    const db = new SQL.Database(await readFile(lib.dbPath))
+    db.exec(
+      "CREATE TRIGGER turn_down BEFORE UPDATE OF rating ON Track WHEN NEW.id = 1 BEGIN SELECT RAISE(ABORT, 'turned down'); END",
+    )
+    await writeFile(lib.dbPath, db.export())
+    db.close()
+
+    const results = await repointEngineTracks(lib.dir, [
+      { from: lib.oldFile, to: lib.newFile, engineRating: 60 },
+      { from: other, to: other, engineRating: 80 },
+    ])
+
+    expect(results).toEqual([
+      { written: false, reason: 'turned-down' },
+      { written: true, id: '2' },
+    ])
+    const after = new SQL.Database(await readFile(lib.dbPath))
+    expect(after.exec('SELECT path, rating FROM Track ORDER BY id')[0].values).toEqual([
+      ['../music/old.mp3', null],
+      ['../music/other.mp3', 80],
+    ])
+    after.close()
+  })
+
   it('moves only the first of two tracks the run sends to the same file', async () => {
     const lib = await library(schema, ['../music/old.mp3', '../music/other.mp3'])
     const results = await repointEngineTracks(lib.dir, [

@@ -554,6 +554,8 @@ export function createRekordboxQueue<R extends QueuedRepoint = RekordboxRepoint>
           repointNotices.push({ code: 'repoint-unwritable', track: basename(repoints[i].to) })
         else if (r.reason === 'occupied')
           repointNotices.push({ code: 'repoint-occupied', track: basename(repoints[i].to) })
+        else if (r.reason === 'turned-down')
+          repointNotices.push({ code: 'repoint-turned-down', track: basename(repoints[i].to) })
         else if (r.reason === 'no-match')
           log.info(`rekordbox repoint found no match for ${basename(repoints[i].to)}`)
       }

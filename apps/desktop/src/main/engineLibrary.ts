@@ -473,6 +473,23 @@ export function insertEngineTrack(
   return lastId(db)
 }
 
+// One row's change, whole or not at all. Engine's schema has UNIQUE constraints and triggers
+// that can turn a row down; thrown, that lost the changes of every other track in the run and
+// left a queue retrying the same list for good.
+export function writeEngineRow(db: Database, id: number, write: () => void): boolean {
+  db.run('SAVEPOINT surco_row')
+  try {
+    write()
+    return true
+  } catch (e) {
+    db.run('ROLLBACK TO surco_row')
+    log.warn(`Engine DJ turned down the change of track ${id}: ${(e as Error).message}`)
+    return false
+  } finally {
+    db.run('RELEASE surco_row')
+  }
+}
+
 export async function assertEngineClosed(dbPath: string): Promise<void> {
   if (await isEngineDjRunning()) refuseEngineOpen(dbPath, 'process running')
   if (await hasPendingJournal(dbPath)) refuseEngineOpen(dbPath, 'journal beside m.db')

@@ -85,6 +85,28 @@ const artist = (path: string, from = 'Dj Lara', to = 'DJ Lara') => ({
 })
 
 describe('updateEngineTags', () => {
+  // One name the library turns down (a trigger, a constraint) must not lose the others.
+  it('fixes the other names when the library turns one row down, and says which', async () => {
+    const lib = await library(['../music/c.mp3', '../music/d.mp3'])
+    await writeFile(join(lib.music, 'd.mp3'), Buffer.alloc(100))
+    const db = new SQL.Database(await readFile(lib.dbPath))
+    db.exec(
+      "CREATE TRIGGER turn_down BEFORE UPDATE OF title ON Track WHEN NEW.id = 1 BEGIN SELECT RAISE(ABORT, 'turned down'); END",
+    )
+    await writeFile(lib.dbPath, db.export())
+    db.close()
+    const fields = { title: { from: 'Old Title', to: 'New Title' } }
+
+    const results = await updateEngineTags(lib.dir, [
+      { path: lib.file, fields },
+      { path: join(lib.music, 'd.mp3'), fields },
+    ])
+
+    expect(results).toEqual([{ written: false, reason: 'turned-down' }, { written: true }])
+    expect((await track(lib.dbPath, 1)).title).toBe('Old Title')
+    expect((await track(lib.dbPath, 2)).title).toBe('New Title')
+  })
+
   it('rewrites the artist of the row that names this file and nothing else', async () => {
     const lib = await library()
     const before = await track(lib.dbPath)

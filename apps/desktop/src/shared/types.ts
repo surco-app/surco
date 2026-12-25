@@ -1521,6 +1521,7 @@ export type RekordboxQueueNotice =
         | 'repoint-song-taken-gone'
         | 'repoint-unwritable'
         | 'repoint-occupied'
+        | 'repoint-turned-down'
       track: string
     }
   | {
@@ -1968,6 +1969,8 @@ export interface DockIconFrames {
 export interface RekordboxSyncIssue {
   blocked?: 'backup-failed' | 'read-only' | 'unreadable' | 'write-failed'
   ambiguous: string[]
+  // Tracks whose row Engine DJ's own database refused to change; the others were written.
+  turnedDown?: string[]
 }
 
 // Per DJ library: whether its sync is on, and whether the collection it points at is

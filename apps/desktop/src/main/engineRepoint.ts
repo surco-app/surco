@@ -14,7 +14,7 @@ import {
   inflateEngineBlob,
   quickCueSlotBytes,
 } from './engineBlobs'
-import { assertEngineClosed, writeEngineDatabase } from './engineLibrary'
+import { assertEngineClosed, writeEngineDatabase, writeEngineRow } from './engineLibrary'
 import { renameEngineDatabase } from './engineRename'
 import { engineRowFinder } from './engineRows'
 import { backupOf } from './libraryBackups'
@@ -35,6 +35,7 @@ import { writeBackup } from './rekordboxSessionBackup'
 export type EngineRepointResult =
   | { written: true; id: string }
   | { written: false; reason: 'no-match' | 'output-missing' | 'unreadable' | 'occupied' }
+  | { written: false; reason: 'turned-down' }
   | { written: false; reason: 'engine-running' | 'backup-failed' | 'write-failed' }
   | { written: false; reason: 'ambiguous'; ids: string[] }
 
@@ -331,6 +332,7 @@ export async function writeEngineRepoints(
     }))
     const find = engineRowFinder(libraryDir, stored)
     const updates: {
+      index: number
       id: string
       to: string
       size: number
@@ -340,7 +342,7 @@ export async function writeEngineRepoints(
       fixLength?: boolean
       reanalyse?: true
     }[] = []
-    const stars: { id: string; rating: number }[] = []
+    const stars: { index: number; id: string; rating: number }[] = []
     // The stars each earlier repoint of the run leaves on a row, by its id: the rows read
     // above do not know them yet either.
     const rated = new Map<string, number>()
@@ -383,7 +385,7 @@ export async function writeEngineRepoints(
           ? repoint.engineRating
           : undefined
       if (rating !== undefined) {
-        stars.push({ id, rating })
+        stars.push({ index: i, id, rating })
         rated.set(id, rating)
       }
       // The size and the trackData guard the shift and the repair, which must land once.
@@ -417,6 +419,7 @@ export async function writeEngineRepoints(
         continue
       }
       updates.push({
+        index: i,
         id: matches[0].id,
         to: repoint.to,
         size: sizes[i] as number,
@@ -442,9 +445,7 @@ export async function writeEngineRepoints(
       ) as EngineRepointResult[]
     }
 
-    for (const { id, rating } of stars)
-      db.run('UPDATE Track SET rating = ? WHERE id = ?', [rating, Number(id)])
-    for (const u of updates) {
+    const move = (u: (typeof updates)[number]) => {
       const perf = u.shift || u.fixLength ? performanceOf(db, Number(u.id)) : null
       const next = perf && u.shift && shiftEnginePerformance(perf, u.shift)
       const lengthFrom =
@@ -497,6 +498,23 @@ export async function writeEngineRepoints(
         db.run('UPDATE Track SET isAnalyzed = 0 WHERE id = ?', [Number(u.id)])
       }
     }
+    // Each track's stars and file land together, in the run's order: the last stars win.
+    const starOf = new Map(stars.map((s) => [s.index, s]))
+    const updateOf = new Map(updates.map((u) => [u.index, u]))
+    let landed = 0
+    for (const index of repoints.keys()) {
+      const star = starOf.get(index)
+      const update = updateOf.get(index)
+      const id = star?.id ?? update?.id
+      if (id === undefined) continue
+      const written = writeEngineRow(db, Number(id), () => {
+        if (star) db.run('UPDATE Track SET rating = ? WHERE id = ?', [star.rating, Number(star.id)])
+        if (update) move(update)
+      })
+      if (written) landed += 1
+      else results[index] = { written: false, reason: 'turned-down' }
+    }
+    if (landed === 0) return results as EngineRepointResult[]
 
     // Engine launched while the rows were being read would have loaded the old library and
     // write it back over this one on quit, so the check repeats right before the swap.

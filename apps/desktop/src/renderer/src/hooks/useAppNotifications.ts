@@ -82,7 +82,20 @@ export function useAppNotifications({
       const issues = SYNC_ISSUES[program]
       if (!issues) return []
       return [
-        issues.listen((issue) =>
+        issues.listen((issue) => {
+          // In its own card: a run can leave both kinds behind, each with its own way out.
+          if (issue.turnedDown?.length) {
+            pushToast(store, {
+              key: `${program}-turned-down`,
+              tone: 'danger',
+              testid: `${program}-turned-down`,
+              message: {
+                key: 'engineIssue.turnedDown',
+                values: { count: issue.turnedDown.length, name: baseName(issue.turnedDown[0]) },
+              },
+            })
+            if (!issue.blocked && issue.ambiguous.length === 0) return
+          }
           pushToast(store, {
             key: `${program}-sync-issue`,
             tone: 'danger',
@@ -96,8 +109,8 @@ export function useAppNotifications({
                     name: baseName(issue.ambiguous[0] ?? ''),
                   },
                 },
-          }),
-        ),
+          })
+        }),
       ]
     })
     return () => {

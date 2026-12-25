@@ -22701,6 +22701,13 @@ describe('App Engine DJ sync notice', () => {
     return screen.findByTestId('engine-sync-issue')
   }
 
+  // A run can leave both kinds behind, and one must not hide the other.
+  it('names the track Engine DJ turned down beside the one it holds twice', async () => {
+    const toast = await raise({ ambiguous: ['/music/Twice.wav'], turnedDown: ['/music/Down.wav'] })
+    expect(toast.textContent).toContain('Twice.wav')
+    expect(screen.getByTestId('engine-turned-down').textContent).toContain('Down.wav')
+  })
+
   it('says the library was left alone because it could not be backed up', async () => {
     const toast = await raise({ blocked: 'backup-failed', ambiguous: [] })
     expect(toast.textContent).toContain('Engine DJ')
