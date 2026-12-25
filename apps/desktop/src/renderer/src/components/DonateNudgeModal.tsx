@@ -9,6 +9,7 @@ import {
   donateUrl,
   donationLabel,
 } from '../../../shared/donate'
+import { PRIMARY_BUTTON } from '../lib/buttons'
 import { formatCount, timeSavedText } from '../lib/stats'
 import { Confetti } from './Confetti'
 import { ModalShell } from './ModalShell'
@@ -71,7 +72,7 @@ export function DonateNudgeModal({ conversionCount, onClose }: Props): React.JSX
           target="_blank"
           rel="noopener noreferrer"
           onClick={() => onClose(false)}
-          className="press mt-3 flex items-center justify-center gap-2 rounded-lg bg-[var(--color-accent)] px-4 py-2 text-sm font-medium text-[var(--color-on-accent)] hover:bg-[var(--color-accent-hover)]"
+          className={`mt-3 flex items-center justify-center gap-2 ${PRIMARY_BUTTON}`}
         >
           <Heart size={14} aria-hidden="true" />
           {amount === 'other'

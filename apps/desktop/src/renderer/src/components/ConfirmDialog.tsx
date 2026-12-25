@@ -1,6 +1,7 @@
 import type React from 'react'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { PRIMARY_BUTTON } from '../lib/buttons'
 import { ModalShell } from './ModalShell'
 
 interface Props {
@@ -28,9 +29,8 @@ export const DIALOG_CHROME =
 export const DIALOG_PANEL = `w-[440px] ${DIALOG_CHROME}`
 export const DIALOG_CANCEL =
   'press rounded-lg border border-[var(--color-line-strong)] px-4 py-2 text-sm font-medium hover:bg-[var(--color-hover)]'
-export const DIALOG_BUTTON =
-  'press rounded-lg px-4 py-2 text-sm font-medium text-[var(--color-on-accent)] disabled:opacity-40'
-export const DIALOG_OK = 'bg-[var(--color-accent)] hover:bg-[var(--color-accent-hover)]'
+export const DIALOG_DESTRUCTIVE =
+  'press rounded-lg bg-[var(--color-danger)] px-4 py-2 text-sm font-medium text-[var(--color-on-accent)] hover:brightness-110 disabled:opacity-40'
 
 // A plain confirm/cancel dialog for consequential bulk actions (e.g. overwriting tags
 // across the whole list). Caller supplies the copy so the same shell explains whatever it
@@ -123,7 +123,7 @@ export function ConfirmDialog({
           data-testid="confirm-ok"
           data-destructive={!!destructive}
           disabled={confirmDisabled}
-          className={`${DIALOG_BUTTON} ${destructive ? 'bg-[var(--color-danger)] hover:brightness-110' : DIALOG_OK}`}
+          className={destructive ? DIALOG_DESTRUCTIVE : PRIMARY_BUTTON}
         >
           {confirmLabel}
         </button>

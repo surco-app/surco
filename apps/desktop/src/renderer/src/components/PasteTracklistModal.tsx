@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { DjProgram } from '../../../shared/djProgram'
 import type { CollectionTrack, PlaylistTrackRef, SourceNode } from '../../../shared/types'
+import { PRIMARY_BUTTON } from '../lib/buttons'
 import { SOURCE_PROGRAMS, sourceCollectionOptions } from '../lib/sourcePrograms'
 import {
   absentLines,
@@ -22,6 +23,7 @@ import {
   splitArtists,
 } from '../lib/tracklistMatch'
 import { parseTracklist, type TracklistLine } from '../lib/tracklistParse'
+import { ModalCloseButton } from './ModalHeader'
 import { ModalShell } from './ModalShell'
 import { Tooltip } from './Tooltip'
 import { returnFocusTo } from './useFocusTrap'
@@ -277,15 +279,7 @@ export function PasteTracklistModal({
               ? tr('pasteTracklist.titleNew')
               : tr('pasteTracklist.title', { name: node.name })}
           </h2>
-          <button
-            type="button"
-            data-testid="paste-tracklist-close"
-            onClick={onClose}
-            aria-label={tr('common.close')}
-            className="press flex h-7 w-7 items-center justify-center rounded-lg text-fg-muted hover:bg-[var(--color-hover)] hover:text-fg"
-          >
-            <X className="h-4 w-4" aria-hidden="true" />
-          </button>
+          <ModalCloseButton testid="paste-tracklist-close" onClose={onClose} />
         </div>
         {(step === 'paste' || collection.isError) && (
           <p data-testid="paste-tracklist-hint" className="mt-0.5 text-xs text-fg-dim">
@@ -339,7 +333,7 @@ export function PasteTracklistModal({
               type="submit"
               data-testid="paste-tracklist-search"
               disabled={!canSearch}
-              className="press rounded-lg bg-[var(--color-accent)] px-4 py-2 text-sm font-medium text-[var(--color-on-accent)] hover:bg-[var(--color-accent-hover)] disabled:opacity-40"
+              className={PRIMARY_BUTTON}
             >
               {tr('pasteTracklist.search', { program: tr(`sources.${program}`) })}
             </button>
@@ -544,7 +538,7 @@ export function PasteTracklistModal({
               type="submit"
               data-testid="paste-tracklist-add"
               disabled={!settled || chosen.length === 0}
-              className="press rounded-lg bg-[var(--color-accent)] px-4 py-2 text-sm font-medium text-[var(--color-on-accent)] hover:bg-[var(--color-accent-hover)] disabled:opacity-40"
+              className={PRIMARY_BUTTON}
             >
               {tr('pasteTracklist.add', { count: chosen.length })}
             </button>

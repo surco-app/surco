@@ -4,9 +4,11 @@ import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { effectiveMeta } from '../../../shared/customFields'
 import type { CustomField, MetaTextKey, TrackMetadata } from '../../../shared/types'
+import { PRIMARY_BUTTON } from '../lib/buttons'
 import { labeledFields } from '../lib/fields'
 import { compileFindReplace, findReplaceTrack, isValidRegex } from '../lib/findReplace'
 import type { TrackItem } from '../types'
+import { ModalHeader } from './ModalHeader'
 import { ModalShell } from './ModalShell'
 
 interface Props {
@@ -119,10 +121,7 @@ export function FindReplaceModal({
       className="flex w-[560px] flex-col rounded-2xl border border-[var(--color-line-strong)] bg-[var(--color-panel)] p-6"
       onSubmit={apply}
     >
-      <div className="-mx-6 -mt-6 mb-4 flex items-center justify-between border-b border-[var(--color-line)] px-6 pt-5 pb-3">
-        <h2 id="find-replace-title" className="text-base font-semibold">
-          {tr('findReplace.title')}
-        </h2>
+      <ModalHeader id="find-replace-title" title={tr('findReplace.title')}>
         <div className="flex items-center gap-4">
           <label className="flex items-center gap-2 text-xs text-fg-dim">
             <input
@@ -143,7 +142,7 @@ export function FindReplaceModal({
             {tr('findReplace.regex')}
           </label>
         </div>
-      </div>
+      </ModalHeader>
 
       <div className="flex flex-col gap-3">
         <p data-testid="find-replace-scope" className="text-xs text-fg-dim">
@@ -262,7 +261,7 @@ export function FindReplaceModal({
           type="submit"
           data-testid="find-replace-apply"
           disabled={patches.length === 0 || previewStale}
-          className="press rounded-lg bg-[var(--color-accent)] px-4 py-2 text-sm font-medium text-[var(--color-on-accent)] hover:bg-[var(--color-accent-hover)] disabled:opacity-40"
+          className={PRIMARY_BUTTON}
         >
           {tr('findReplace.apply', { count: patches.length })}
         </button>

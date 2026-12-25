@@ -51,7 +51,7 @@ Verde, ámbar y rojo (`good`, `warn`, `danger`) solo dicen un estado. Nunca ador
 - Tres duraciones (120, 200 y 240 ms) y una sola curva.
 - Un control apagado baja al 40 %.
 
-`designScale.test.ts` comprueba los tamaños, las duraciones, la curva, el apagado y las esquinas de las ventanas.
+`designScale.test.ts` comprueba los tamaños, las duraciones, la curva, el apagado, las esquinas de las ventanas, el botón principal y la cabecera de las ventanas.
 
 ## Piezas
 
@@ -63,10 +63,13 @@ Verde, ámbar y rojo (`good`, `warn`, `danger`) solo dicen un estado. Nunca ador
 | Datos de la pista, etiqueta y valor | `FactList` y `Fact` | `components/FactList.tsx` |
 | Un campo que se escribe | `Field` | `components/Field.tsx` |
 | Elegir uno entre pocos valores | `SegmentedControl` | `components/SegmentedControl.tsx` |
+| Botón principal de una ventana | `PRIMARY_BUTTON` | `lib/buttons.ts` |
+| Botón principal dentro de un panel | `PRIMARY_BUTTON_SMALL` | `lib/buttons.ts` |
 | Acción secundaria | `SETTINGS_ACTION` | `components/settings/SettingsPrimitives.tsx` |
 | Una casilla en Ajustes | `CheckboxRow` | `components/settings/CheckboxRow.tsx` |
 | Un menú o algo que flota | `MENU_SURFACE`, `FLOAT_SURFACE` | `lib/floatSurface.ts` |
 | Una ventana | `ModalShell` | `components/ModalShell.tsx` |
+| Título y cierre de una ventana | `ModalHeader`, `ModalCloseButton` | `components/ModalHeader.tsx` |
 | Preguntar antes de algo sin vuelta atrás | `ConfirmDialog` | `components/ConfirmDialog.tsx` |
 | Explicar un control | `Tooltip` | `components/Tooltip.tsx` |
 
@@ -100,8 +103,5 @@ Mientras se analiza, el esqueleto se dibuja con las mismas piezas y mide lo mism
 
 Repaso del 25/12/2026. Al arreglar uno, se borra de esta lista.
 
-- [ ] **El botón principal** está escrito a mano en unos veinte ficheros, con distinto alto, esquinas y grosor de letra. Falta una pieza común.
-- [ ] **La cabecera de una ventana**, con título, línea y botón de cerrar, está copiada en `InfoModal`, `HelpModal`, `LoudnessHelpModal`, `FindReplaceModal` y `StripNumberingModal`.
-- [ ] **El resumen antes de aplicar** de `MusicReview` dibuja sus propias filas de etiqueta y valor en lugar de `FactList`.
 - [ ] **Las casillas** fuera de Ajustes se escriben a mano en cada sitio.
 - [ ] **`SETTINGS_ACTION`** sirve para toda la app, pero su nombre y su sitio dicen que es solo de Ajustes.

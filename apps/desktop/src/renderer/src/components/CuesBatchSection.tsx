@@ -12,6 +12,7 @@ import type { CueLibrary, Settings, TrackCues } from '../../../shared/types'
 import { trackCuesQuery } from '../hooks/useTrackCues'
 import { askToApply } from '../lib/appliesLater'
 import { askTraktorCanSave } from '../lib/askTraktorCanSave'
+import { PRIMARY_BUTTON_SMALL } from '../lib/buttons'
 import {
   type AutoMarkTarget,
   acceptAutoMarks,
@@ -57,12 +58,10 @@ const LIBRARY_NAME: Record<CueLibrary, string> = {
 
 const BUTTON =
   'press inline-flex items-center gap-2 rounded-lg border border-[var(--color-line-strong)] px-3 py-1.5 text-xs text-fg-muted transition-colors hover:text-fg disabled:opacity-40'
-const PRIMARY =
-  'press inline-flex items-center gap-2 rounded-lg bg-[var(--color-accent)] px-3 py-1.5 text-xs font-semibold text-[var(--color-on-accent)] hover:bg-[var(--color-accent-hover)] disabled:opacity-40'
 const PRIMARY_BODY =
-  'press -mr-px inline-flex items-center gap-2 rounded-l-lg bg-[var(--color-accent)] px-3 py-1.5 text-xs font-semibold text-[var(--color-on-accent)] hover:bg-[var(--color-accent-hover)] disabled:opacity-40'
+  'press -mr-px inline-flex items-center gap-2 rounded-l-lg bg-[var(--color-accent)] px-3 py-1.5 text-xs font-medium text-[var(--color-on-accent)] hover:bg-[var(--color-accent-hover)] disabled:opacity-40'
 const PRIMARY_BODY_RUNNING =
-  'press group relative -mr-px inline-flex items-center gap-2 overflow-hidden rounded-l-lg bg-[var(--color-accent)]/40 px-3 py-1.5 text-xs font-semibold text-[var(--color-on-accent)]'
+  'press group relative -mr-px inline-flex items-center gap-2 overflow-hidden rounded-l-lg bg-[var(--color-accent)]/40 px-3 py-1.5 text-xs font-medium text-[var(--color-on-accent)]'
 const PRIMARY_TOGGLE =
   'press relative inline-flex items-center rounded-r-lg bg-[var(--color-accent)] px-1.5 text-[var(--color-on-accent)] before:absolute before:inset-y-1.5 before:left-0 before:w-px before:bg-[var(--color-on-accent)]/20 hover:bg-[var(--color-accent-hover)] disabled:opacity-40'
 const OPTIONS_MENU = `${MENU_SURFACE} animate-pop-flat absolute bottom-full left-0 z-50 mb-2 min-w-48 origin-bottom-left overflow-hidden`
@@ -636,7 +635,7 @@ export function CuesBatchSection({
               data-testid="cues-batch-accept"
               disabled={busy || gridBusy}
               onClick={() => void accept()}
-              className={PRIMARY}
+              className={PRIMARY_BUTTON_SMALL}
             >
               {tr('editor.cues.auto.accept', { count: proposals })}
             </button>
@@ -694,7 +693,7 @@ export function CuesBatchSection({
                   data-testid="cues-batch-save"
                   disabled={busy || gridBusy}
                   onClick={() => void save()}
-                  className={PRIMARY}
+                  className={PRIMARY_BUTTON_SMALL}
                 >
                   {tr(reachesOthers ? 'editor.cues.saveAllMixed' : saveAllKey(unsaved), {
                     count: unsaved.size,

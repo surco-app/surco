@@ -3,8 +3,10 @@ import type React from 'react'
 import { useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { TrackMetadata } from '../../../shared/types'
+import { PRIMARY_BUTTON } from '../lib/buttons'
 import { stripTitleNumbering } from '../lib/hygiene'
 import type { TrackItem } from '../types'
+import { ModalHeader } from './ModalHeader'
 import { ModalShell } from './ModalShell'
 
 interface Props {
@@ -55,11 +57,7 @@ export function StripNumberingModal({ tracks, onApply, onClose }: Props): React.
       className="flex w-[560px] flex-col rounded-2xl border border-[var(--color-line-strong)] bg-[var(--color-panel)] p-6"
       onSubmit={apply}
     >
-      <div className="-mx-6 -mt-6 mb-4 flex items-center justify-between border-b border-[var(--color-line)] px-6 pt-5 pb-3">
-        <h2 id="strip-numbering-title" className="text-base font-semibold">
-          {tr('stripNumbering.title')}
-        </h2>
-      </div>
+      <ModalHeader id="strip-numbering-title" title={tr('stripNumbering.title')} />
 
       <p className="text-xs text-fg-dim">{tr('stripNumbering.hint')}</p>
 
@@ -92,7 +90,7 @@ export function StripNumberingModal({ tracks, onApply, onClose }: Props): React.
           type="submit"
           data-testid="strip-numbering-apply"
           disabled={patches.length === 0}
-          className="press rounded-lg bg-[var(--color-accent)] px-4 py-2 text-sm font-medium text-[var(--color-on-accent)] hover:bg-[var(--color-accent-hover)] disabled:opacity-40"
+          className={PRIMARY_BUTTON}
         >
           {tr('stripNumbering.apply', { count: patches.length })}
         </button>

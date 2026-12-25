@@ -2,6 +2,7 @@ import type React from 'react'
 import { useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { CustomField, TrackMetadata } from '../../../shared/types'
+import { PRIMARY_BUTTON } from '../lib/buttons'
 import { groupOfField, labeledFields } from '../lib/fields'
 import { insertToken } from '../lib/insertToken'
 import { renderOutputName } from '../lib/outputName'
@@ -327,7 +328,7 @@ export function RenameModal({
           type="submit"
           data-testid="rename-apply"
           disabled={!preview}
-          className="press rounded-lg bg-[var(--color-accent)] px-4 py-2 text-sm font-medium text-[var(--color-on-accent)] hover:bg-[var(--color-accent-hover)] disabled:opacity-40"
+          className={PRIMARY_BUTTON}
         >
           {tr('rename.apply')}
         </button>

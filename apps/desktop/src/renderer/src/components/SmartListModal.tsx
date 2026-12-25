@@ -17,8 +17,9 @@ import {
 import type { CustomField } from '../../../shared/types'
 import { useDebouncedValue } from '../hooks/useDebouncedValue'
 import { useLatest } from '../hooks/useLatest'
+import { PRIMARY_BUTTON } from '../lib/buttons'
 import { labeledFields } from '../lib/fields'
-import { DIALOG_BUTTON, DIALOG_CHROME, DIALOG_OK } from './ConfirmDialog'
+import { DIALOG_CHROME } from './ConfirmDialog'
 import { ModalShell } from './ModalShell'
 import { SegmentedControl } from './SegmentedControl'
 import { Select, type SelectOption } from './Select'
@@ -406,12 +407,7 @@ export function SmartListModal({
         >
           {tr('common.cancel')}
         </button>
-        <button
-          type="submit"
-          data-testid="smart-save"
-          disabled={!valid}
-          className={`${DIALOG_BUTTON} ${DIALOG_OK}`}
-        >
+        <button type="submit" data-testid="smart-save" disabled={!valid} className={PRIMARY_BUTTON}>
           {tr(initial ? 'sources.smart.save' : 'sources.smart.create')}
         </button>
       </div>

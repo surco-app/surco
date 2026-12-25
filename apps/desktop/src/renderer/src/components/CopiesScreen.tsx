@@ -11,6 +11,7 @@ import type {
   TrashEntry,
 } from '../../../shared/types'
 import { baseName } from '../lib/baseName'
+import { PRIMARY_BUTTON_SMALL } from '../lib/buttons'
 import { type ProgramState, programState } from '../lib/copiesView'
 import { useOpenSettings } from '../lib/openSettingsContext'
 import { isWindows } from '../lib/platform'
@@ -71,8 +72,6 @@ const STATE_TONE: Record<ProgramState, string> = {
 
 const BUTTON =
   'press flex items-center gap-1 whitespace-nowrap rounded-lg border border-[var(--color-line-strong)] px-3 py-1.5 text-section text-fg hover:bg-[var(--color-hover)] disabled:opacity-40 disabled:hover:bg-transparent'
-const PRIMARY =
-  'press whitespace-nowrap rounded-lg bg-[var(--color-accent)] px-3 py-1.5 text-section font-semibold text-[var(--color-on-accent)] hover:bg-[var(--color-accent-hover)] disabled:opacity-40 disabled:hover:bg-[var(--color-accent)]'
 const SECTION =
   'grid grid-cols-[44px_1fr_auto] items-center gap-x-3.5 border-t border-[var(--color-line)] py-4.5 first:border-t-0'
 const BADGE =
@@ -241,7 +240,7 @@ function ProgramSection({
             data-testid={`copies-restore-${program}`}
             disabled={restoring}
             onClick={() => onAsk(copies[0])}
-            className={PRIMARY}
+            className={PRIMARY_BUTTON_SMALL}
           >
             {tr('copies.restore')}
           </button>

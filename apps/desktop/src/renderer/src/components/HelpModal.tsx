@@ -1,10 +1,11 @@
-import { ChevronDown, MessageSquare, X } from 'lucide-react'
+import { ChevronDown, MessageSquare } from 'lucide-react'
 import type React from 'react'
 import { useState } from 'react'
 import { Trans, useTranslation } from 'react-i18next'
 import { openFeedback } from '../lib/feedback'
 import { useOpenSettings } from '../lib/openSettingsContext'
 import { isMacOS, isWindows } from '../lib/platform'
+import { ModalCloseButton, ModalHeader } from './ModalHeader'
 import { ModalShell } from './ModalShell'
 import { SectionBody } from './SectionBody'
 
@@ -31,20 +32,9 @@ export function HelpModal({ onClose }: Props): React.JSX.Element {
       cap="80vh"
       className="flex w-[560px] flex-col rounded-2xl border border-[var(--color-line-strong)] bg-[var(--color-panel)] p-6"
     >
-      <div className="-mx-6 -mt-6 mb-4 flex items-center justify-between border-b border-[var(--color-line)] px-6 pt-5 pb-3">
-        <h2 id="help-title" className="text-base font-semibold">
-          {tr('help.title')}
-        </h2>
-        <button
-          type="button"
-          data-testid="help-close"
-          onClick={onClose}
-          aria-label={tr('common.close')}
-          className="press flex h-7 w-7 items-center justify-center rounded-lg text-fg-muted hover:bg-[var(--color-hover)] hover:text-fg"
-        >
-          <X className="h-4 w-4" aria-hidden="true" />
-        </button>
-      </div>
+      <ModalHeader id="help-title" title={tr('help.title')}>
+        <ModalCloseButton testid="help-close" onClose={onClose} />
+      </ModalHeader>
 
       <div className="-mx-2 overflow-y-auto px-2">
         {items.map((id) => {

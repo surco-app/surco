@@ -1,5 +1,4 @@
 import type { TFunction } from 'i18next'
-import { X } from 'lucide-react'
 import type React from 'react'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -9,10 +8,12 @@ import type { PlaylistRole, SessionAnswers } from '../../../shared/sessionTypes'
 import type { SourceNode, SourcePlaylistEntry } from '../../../shared/types'
 import type { SessionRows } from '../hooks/useSessionRows'
 import type { BuildResult } from '../hooks/useSessionRun'
+import { PRIMARY_BUTTON } from '../lib/buttons'
 import { panelDurationMs } from '../lib/motion'
 import { toCandidates } from '../lib/sessionCandidates'
 import { sessionPool } from '../lib/sessionRun'
 import { libraryRoles, withoutSeparators } from '../lib/sessionTree'
+import { ModalCloseButton } from './ModalHeader'
 import { ModalShell } from './ModalShell'
 import {
   CharacterStep,
@@ -267,15 +268,7 @@ export function SessionWizard({
           <h2 id="session-wizard-title" className="text-base font-semibold">
             {tr('sessions.wizard.title')}
           </h2>
-          <button
-            type="button"
-            data-testid="session-wizard-close"
-            onClick={onClose}
-            aria-label={tr('common.close')}
-            className="press flex h-7 w-7 items-center justify-center rounded-lg text-fg-muted hover:bg-[var(--color-hover)] hover:text-fg"
-          >
-            <X className="h-4 w-4" aria-hidden="true" />
-          </button>
+          <ModalCloseButton testid="session-wizard-close" onClose={onClose} />
         </div>
         <ol
           aria-label={tr('sessions.wizard.step', { current: step + 1, total: STEPS.length })}
@@ -449,7 +442,7 @@ export function SessionWizard({
               disabled={building}
               aria-busy={building}
               onClick={build}
-              className="press rounded-lg bg-[var(--color-accent)] px-4 py-2 text-sm font-medium text-[var(--color-on-accent)] hover:bg-[var(--color-accent-hover)] disabled:opacity-40 disabled:hover:bg-[var(--color-accent)]"
+              className={PRIMARY_BUTTON}
             >
               {tr(building ? 'sessions.wizard.building' : 'sessions.wizard.build')}
             </button>
@@ -459,7 +452,7 @@ export function SessionWizard({
               data-testid="session-wizard-next"
               disabled={blocked}
               onClick={advance}
-              className="press rounded-lg bg-[var(--color-accent)] px-4 py-2 text-sm font-medium text-[var(--color-on-accent)] hover:bg-[var(--color-accent-hover)] disabled:opacity-40"
+              className={PRIMARY_BUTTON}
             >
               {reading ? tr('sessions.wizard.loading') : tr('sessions.wizard.next')}
             </button>
