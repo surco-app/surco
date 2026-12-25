@@ -115,11 +115,38 @@ describe('LibrarySection', () => {
     expect(screen.getByTestId('library-row-chevron-slot')).toBeInTheDocument()
   })
 
-  // A copy that is this very file is never compared, so its row stays one plain line.
-  it('keeps no state place on a copy that will never be compared', () => {
-    mount({}, { verdict: null, format: 'WAV', comparable: false, comparison: undefined })
-    expect(screen.queryByTestId('library-row-state-slot')).toBeNull()
-    expect(screen.queryByTestId('library-row-chevron-slot')).toBeNull()
+  // Every row has the same places whatever its state, so no row grows or breaks onto a
+  // second line on its own when a search, a measurement or a verdict lands: a copy that is
+  // this very file, one still searching, one settled and one lacking the track are all as
+  // wide, and they break together or not at all.
+  it('gives every row the same places whatever its state', () => {
+    mount({
+      rows: [
+        row({ id: 'appleMusic', name: 'Apple Music', verdict: 'searching', format: '' }),
+        row({ id: 'rekordbox', name: 'rekordbox', verdict: 'same' }),
+        row({ id: 'traktor', name: 'Traktor', verdict: 'absent', format: '' }),
+        row({
+          id: 'serato',
+          name: 'Serato',
+          verdict: null,
+          format: 'WAV',
+          comparable: false,
+          comparison: undefined,
+        }),
+      ],
+    })
+    for (const libraryRow of screen.getAllByTestId('library-row')) {
+      const names = within(libraryRow).getAllByTestId('library-row-name-sizer')
+      expect(names.map((name) => name.textContent)).toEqual([
+        'Apple Music',
+        'rekordbox',
+        'Traktor',
+        'Serato',
+      ])
+      expect(within(libraryRow).getAllByTestId('library-row-meta-sizer')).toHaveLength(2)
+      expect(within(libraryRow).getByTestId('library-row-state-slot')).toBeInTheDocument()
+      expect(within(libraryRow).getByTestId('library-row-chevron-slot')).toBeInTheDocument()
+    }
   })
 
   // The figures sit in the table; why they decide (a lossy source, a limiter) rides the pill
@@ -320,9 +347,10 @@ describe('LibrarySection', () => {
     }
   })
 
-  // A state the header already says leaves nothing for the rows to reserve: the chevron sits
-  // right after the name and format instead of behind an empty stretch.
-  it('closes the state place on rows whose state went up to the header', () => {
+  // A state that goes up to the header leaves its place in the rows, unseen: when one row
+  // settles before another the state comes back down, and a place opened only then made every
+  // row wider and broke the longest name onto a second line.
+  it('keeps the state place, empty, on rows whose state went up to the header', () => {
     mount({
       rows: [
         row({ id: 'appleMusic', name: 'Apple Music', verdict: 'same' }),
@@ -330,13 +358,13 @@ describe('LibrarySection', () => {
       ],
     })
     const rows = within(screen.getByTestId('library-rows'))
-    expect(rows.queryAllByTestId('library-row-state-slot')).toHaveLength(0)
-    expect(rows.queryAllByTestId('library-row-state-sizer')).toHaveLength(0)
+    expect(rows.getAllByTestId('library-row-state-slot')).toHaveLength(2)
+    expect(rows.queryAllByTestId('library-row-state')).toHaveLength(0)
     expect(screen.getAllByTestId('library-row-format')).toHaveLength(2)
     expect(screen.getAllByTestId('library-row-chevron-slot')).toHaveLength(2)
   })
 
-  it('closes the state place when every row is comparing and the header says it', () => {
+  it('keeps the state place, empty, when every row is comparing and the header says it', () => {
     mount({
       rows: [
         row({ id: 'appleMusic', name: 'Apple Music', verdict: 'measuring' }),
@@ -344,7 +372,8 @@ describe('LibrarySection', () => {
       ],
     })
     expect(screen.getByTestId('library-verdict')).toHaveAccessibleName('Comparando')
-    expect(screen.queryAllByTestId('library-row-state-slot')).toHaveLength(0)
+    expect(screen.getAllByTestId('library-row-state-slot')).toHaveLength(2)
+    expect(screen.queryAllByTestId('library-row-state')).toHaveLength(0)
   })
 
   it('brings the state place back in every row when the states differ', () => {
@@ -579,7 +608,10 @@ describe('LibrarySection', () => {
     const plain = screen.getByTestId('library-row')
     expect(plain.tagName).not.toBe('BUTTON')
     const icon = screen.getByTestId('library-row-icon')
-    expect([...plain.querySelectorAll('svg')].filter((svg) => !icon.contains(svg))).toEqual([])
+    const seen = [...plain.querySelectorAll('svg')].filter(
+      (svg) => !icon.contains(svg) && !svg.closest('[data-testid="library-row-state-sizer"]'),
+    )
+    expect(seen).toEqual([])
     expect(screen.queryByTestId('library-row-format')).toBeNull()
     expect(plain).toHaveTextContent('Música')
   })

@@ -9232,7 +9232,8 @@ describe('Editor Apple Music library section', () => {
         ),
       )
       expect(within(row).getByTestId('library-row-state')).toHaveAttribute('data-state', 'missing')
-      expect(within(row).queryByTestId('library-row-meta')).toBeNull()
+      expect(within(row).queryByTestId('library-row-format')).toBeNull()
+      expect(within(row).queryByTestId('library-row-format-skeleton')).toBeNull()
       expect(screen.queryByTestId('library-verdict')).toBeNull()
     })
 
