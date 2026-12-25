@@ -218,15 +218,16 @@ function StateSizers({ program, testid }: { program?: string; testid: string }) 
 // about the copies the others hold.
 const ABSENT_EVERYWHERE = 'editor.libraryStateAbsentEverywhere'
 
-// The longest formats a copy shows, a lossless one and a lossy one, unseen in the format's
-// place so it is as wide in every row and the formats line up.
+// The longest formats a copy shows, a lossless one behind the length of another version and a
+// lossy one, unseen in the format's place so it is as wide in every row and the states beside
+// it line up.
 function FormatSizers() {
   const { t: tr, i18n } = useTranslation()
   const khz = (value: number) => `${formatUpTo(value, 1, i18n.language)} kHz`
   return (
     <>
       {[
-        `AIFF · ${tr('editor.propBitDepthValue', { bits: 24 })} · ${khz(192)}`,
+        `00:00 · AIFF · ${tr('editor.propBitDepthValue', { bits: 24 })} · ${khz(192)}`,
         `MP3 · ${tr('editor.propBitrateValue', { kbps: 320 })} · ${khz(44.1)}`,
       ].map((words) => (
         <span
@@ -250,11 +251,7 @@ function FormatFigures({ format, duration }: { format: string; duration: string 
     ...(format ? format.split(' · ').map((words) => ({ words, length: false })) : []),
   ]
   const shown = (figure: (typeof figures)[number], index: number) => (
-    <span
-      key={figure.words}
-      data-testid="library-row-figure"
-      className="max-w-full truncate whitespace-pre"
-    >
+    <span key={figure.words} data-testid="library-row-figure" className="whitespace-pre">
       {index > 0 && ' · '}
       {figure.length ? (
         <span data-testid="library-row-duration" className="text-fg">
@@ -271,6 +268,9 @@ function FormatFigures({ format, duration }: { format: string; duration: string 
       data-cuttable
       className="col-start-1 row-start-1 flex h-4 max-w-full flex-wrap justify-end overflow-hidden"
     >
+      {/* The first on the line never wraps, so without this the last figure left was cut to a
+      letter in the narrowest panel. */}
+      <span className="h-4" />
       {figures.map(shown)}
     </span>
   )
@@ -299,9 +299,9 @@ function headerWordsOf(row: LibraryRow, verdict: LibraryVerdict, open: boolean, 
 
 // Always one line, so a state is never out of line with the program it speaks of. Too narrow
 // for everything, the format gives way (FormatFigures), and the name is cut only once the format
-// is gone. Every row has every place, each as
-// wide as its longest text, from the start, so the panel's width alone decides how much of the
-// format shows: the same in every row, and nothing changes shape when a state lands.
+// is gone. Every row has the same places, each
+// as wide as its longest text, from the start, so the panel's width alone decides how much of the
+// format shows: the same in every row, and nothing changes shape when a state lands on it.
 const rowClass = 'flex min-h-9.25 w-full items-center gap-x-2.5 pr-3 py-1.5 text-left text-xs'
 const BAR = 'skeleton-sweep block rounded bg-[var(--color-panel-2)]'
 // A hairline between programs, never between a row and its own comparison below it.
@@ -328,7 +328,7 @@ function LibraryRowItem({
 }): React.JSX.Element {
   const { t: tr } = useTranslation()
   const comparisonId = useId()
-  const factsRef = useRef<HTMLSpanElement>(null)
+  const nameRef = useRef<HTMLSpanElement>(null)
   const { verdict, comparison, copies } = row
   const opens = !!comparison || !!copies
   const open = copies ? !!row.copiesOpen : row.comparisonOpen
@@ -336,19 +336,45 @@ function LibraryRowItem({
   // The same length as this file says nothing; another version is told apart by it.
   const duration =
     verdict === 'different' && row.durationSec != null ? formatTime(row.durationSec) : null
+  const awaitsFormat =
+    verdict === 'searching' || (row.comparable && (verdict === null || verdict === 'measuring'))
+  // The row ends in words, flush with its edge at any width. That is the format: a state every
+  // row shares goes up to the header and would leave the end empty. A row with no format to
+  // wait for ends in its state instead. A tied copy always says its own, so it ends in it too.
+  const stateAtEnd = nested || !(row.format || duration || awaitsFormat)
+  const cutWords = (
+    <Tooltip
+      label={[row.name, duration, row.format].filter(Boolean).join(' · ')}
+      showIf={() =>
+        [...(nameRef.current?.parentElement?.querySelectorAll('[data-cuttable]') ?? [])].some(isCut)
+      }
+    />
+  )
+  const state = showState && (
+    <span
+      data-testid="library-row-state-slot"
+      data-end={stateAtEnd}
+      className="grid min-h-4 shrink-0 justify-items-end"
+    >
+      <StateSizers testid="library-row-state-sizer" />
+      {verdict && (
+        <StatePill
+          testid="library-row-state"
+          verdict={verdict}
+          words={rowWords(row, verdict, tr)}
+          detail={row.detail}
+        />
+      )}
+    </span>
+  )
   const rowContent = (
     <>
       <span
-        ref={factsRef}
+        ref={nameRef}
         data-testid="library-row-facts"
         className="flex min-w-0 flex-auto items-center gap-x-2.5"
       >
-        <Tooltip
-          label={[row.name, duration, row.format].filter(Boolean).join(' · ')}
-          showIf={() =>
-            [...(factsRef.current?.querySelectorAll('[data-cuttable]') ?? [])].some(isCut)
-          }
-        />
+        {cutWords}
         {!nested && (
           <span
             data-testid="library-row-icon"
@@ -366,71 +392,83 @@ function LibraryRowItem({
               key={name}
               data-testid="library-row-name-sizer"
               aria-hidden="true"
-              className="invisible col-start-1 row-start-1"
+              className="invisible col-start-1 row-start-1 pr-4.5"
             >
               {name}
             </span>
           ))}
-          <span
-            data-testid="library-row-name"
-            data-cuttable
-            className="col-start-1 row-start-1 truncate"
-          >
-            {row.name}
-          </span>
-        </span>
-        <span
-          data-testid="library-row-meta"
-          className={`grid min-w-0 grid-cols-[minmax(0,auto)] justify-items-end overflow-hidden text-fg-faint tabular-nums ${nested ? 'max-w-1/2 shrink-0' : 'shrink-[9999]'}`}
-        >
-          {!nested && <FormatSizers />}
-          {nested && row.format ? (
-            <span data-cuttable className="col-start-1 row-start-1 max-w-full truncate">
-              <span data-testid="library-row-format">{row.format}</span>
-              {duration && ' · '}
-              {duration && (
-                <span data-testid="library-row-duration" className="text-fg">
-                  {duration}
-                </span>
+          {/* Beside the name, not at the end of the row: there, the rows that open nothing kept
+          an empty place after their state, which read as out of line. The sizers' padding is
+          this gap and the chevron. */}
+          <span className="col-start-1 row-start-1 flex min-w-0 items-center gap-x-1.5">
+            {/* Beside a state in the narrowest panel a name was down to one letter: the icon
+            says the program alone, and the tooltip its name. */}
+            <span
+              data-testid="library-row-name"
+              data-cuttable
+              className={`min-w-0 truncate ${showState && !nested ? '@max-[16rem]:hidden' : ''}`}
+            >
+              {row.name}
+            </span>
+            <span data-testid="library-row-chevron-slot" className="flex h-3 w-3 shrink-0">
+              {opens && (
+                <ChevronRight
+                  className={`h-3 w-3 text-fg-faint transition-transform ${open ? 'rotate-90' : ''}`}
+                  aria-hidden="true"
+                />
               )}
             </span>
-          ) : row.format || duration ? (
-            <FormatFigures format={row.format} duration={duration} />
-          ) : (
-            (verdict === 'searching' ||
-              (row.comparable && (verdict === null || verdict === 'measuring'))) && (
+          </span>
+        </span>
+        {nested && (row.format || duration || awaitsFormat) && (
+          <span
+            data-testid="library-row-meta"
+            className="max-w-1/2 shrink-0 truncate text-fg-faint tabular-nums"
+            data-cuttable
+          >
+            {row.format && <span data-testid="library-row-format">{row.format}</span>}
+            {row.format && duration && ' · '}
+            {duration && (
+              <span data-testid="library-row-duration" className="text-fg">
+                {duration}
+              </span>
+            )}
+            {!row.format && !duration && (
+              <span
+                data-testid="library-row-format-skeleton"
+                className={`h-2.5 w-24 max-w-full ${BAR}`}
+              />
+            )}
+          </span>
+        )}
+      </span>
+      {stateAtEnd ? (
+        state
+      ) : (
+        // One line tall and clipped: a format without room for its first figure wraps out of
+        // sight whole, and the state it leaves takes the end of the row.
+        <span
+          data-cuttable
+          className="flex h-4 min-w-min shrink-[9999] flex-wrap justify-end gap-x-2.5 overflow-hidden"
+        >
+          {state}
+          <span
+            data-testid="library-row-meta"
+            className="grid min-w-0 max-w-max shrink grow basis-10 grid-cols-[minmax(0,auto)] justify-items-end overflow-hidden text-fg-faint tabular-nums"
+          >
+            {cutWords}
+            <FormatSizers />
+            {awaitsFormat && !row.format && !duration ? (
               <span
                 data-testid="library-row-format-skeleton"
                 className={`col-start-1 row-start-1 h-2.5 w-24 max-w-full self-center ${BAR}`}
               />
-            )
-          )}
+            ) : (
+              <FormatFigures format={row.format} duration={duration} />
+            )}
+          </span>
         </span>
-      </span>
-      <span className="ml-auto flex shrink-0 items-center gap-x-2.5">
-        <span
-          data-testid="library-row-state-slot"
-          className="grid min-h-4 shrink-0 justify-items-end"
-        >
-          <StateSizers testid="library-row-state-sizer" />
-          {showState && verdict && (
-            <StatePill
-              testid="library-row-state"
-              verdict={verdict}
-              words={rowWords(row, verdict, tr)}
-              detail={row.detail}
-            />
-          )}
-        </span>
-        <span data-testid="library-row-chevron-slot" className="flex h-3 w-3 shrink-0">
-          {opens && (
-            <ChevronRight
-              className={`h-3 w-3 text-fg-faint transition-transform ${open ? 'rotate-90' : ''}`}
-              aria-hidden="true"
-            />
-          )}
-        </span>
-      </span>
+      )}
     </>
   )
   const testid = nested ? 'library-copy-row' : 'library-row'
@@ -611,7 +649,7 @@ export function LibrarySection({ open, onToggle, rows: given }: Props): React.JS
       />
       <SectionBody open={open}>
         <div className="mt-2">
-          <div data-testid="library-rows" className="-mx-3">
+          <div data-testid="library-rows" className="@container -mx-3">
             {rows.map((row, index) => (
               <LibraryRowItem
                 key={row.id}
