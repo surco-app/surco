@@ -1163,7 +1163,7 @@
           "No menu da lista você tem “Editar regras…”, “Duplicar” e “Apagar”, que a remove de todos os programas."
         ],
         "shot": "listas-pt-BR.webp",
-        "shotCaption": "As regras de uma lista inteligente. Embaixo, o Surco conta as faixas que entram no rekordbox."
+        "shotCaption": "As regras de uma lista inteligente. Embaixo, quantas faixas do rekordbox cumprem as regras."
       },
       {
         "id": "rejilla",
@@ -1197,7 +1197,7 @@
           "Em “Para revisar”, “Voltar atrás” desfaz um alinhamento já salvo."
         ],
         "shot": "rejilla-pt-BR.webp",
-        "shotCaption": "“Alinhar” mediu a faixa e responde que a grade já estava nas batidas, então não mexe nela."
+        "shotCaption": "“Alinhar” mediu a faixa e colocou a grade nas batidas. À esquerda, o pouco que ela ainda desvia."
       },
       {
         "id": "rekordbox",

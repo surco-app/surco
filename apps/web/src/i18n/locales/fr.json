@@ -1165,7 +1165,7 @@
           "Dans le menu de la liste, tu as « Modifier les règles… », « Dupliquer » et « Supprimer », qui la retire de tous les logiciels."
         ],
         "shot": "listas-fr.webp",
-        "shotCaption": "Les règles d’une liste intelligente. En dessous, Surco compte les morceaux qui entrent dans rekordbox."
+        "shotCaption": "Les règles d’une liste intelligente. En dessous, le nombre de morceaux de rekordbox qui les respectent."
       },
       {
         "id": "rejilla",
@@ -1199,7 +1199,7 @@
           "Dans « À vérifier », « Rétablir » annule un calage déjà enregistré."
         ],
         "shot": "rejilla-fr.webp",
-        "shotCaption": "« Caler » a mesuré le morceau et répond que la grille était déjà sur les temps, donc il n’y touche pas."
+        "shotCaption": "« Caler » a mesuré le morceau et posé la grille sur les temps. À sa gauche, le peu d’écart qui reste."
       },
       {
         "id": "rekordbox",

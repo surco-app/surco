@@ -1165,7 +1165,7 @@
           "Im Menü der Liste findest du „Regeln bearbeiten…“, „Duplizieren“ und „Löschen“, das sie aus allen Programmen entfernt."
         ],
         "shot": "listas-de.webp",
-        "shotCaption": "Die Regeln einer intelligenten Liste. Darunter zählt Surco die Tracks, die in rekordbox hineinkommen."
+        "shotCaption": "Die Regeln einer intelligenten Liste. Darunter steht, wie viele Tracks in rekordbox sie erfüllen."
       },
       {
         "id": "rejilla",
@@ -1199,7 +1199,7 @@
           "In „Zu prüfen“ macht „Zurücksetzen“ ein schon gespeichertes Ausrichten rückgängig."
         ],
         "shot": "rejilla-de.webp",
-        "shotCaption": "„Ausrichten“ hat den Track gemessen und meldet, dass das Raster schon auf den Beats lag, also bleibt es unberührt."
+        "shotCaption": "„Ausrichten“ hat den Track gemessen und das Raster auf die Beats gelegt. Links daneben steht, wie wenig es jetzt noch abweicht."
       },
       {
         "id": "rekordbox",

@@ -1163,7 +1163,7 @@
           "El menú de la lista tiene «Editar reglas…», «Duplicar» y «Borrar», que la quita de todos los programas."
         ],
         "shot": "listas-es.webp",
-        "shotCaption": "Las reglas de una lista inteligente. Debajo, Surco cuenta las pistas que entran en rekordbox."
+        "shotCaption": "Las reglas de una lista inteligente. Debajo, las pistas de rekordbox que las cumplen."
       },
       {
         "id": "rejilla",
@@ -1197,7 +1197,7 @@
           "En «Para revisar», «Volver a la anterior» deshace un cuadre ya guardado."
         ],
         "shot": "rejilla-es.webp",
-        "shotCaption": "«Cuadrar» ha medido la pista y responde que la rejilla ya iba con los golpes, así que no la toca."
+        "shotCaption": "«Cuadrar» ha medido la pista y ha puesto la rejilla sobre los golpes. A su izquierda, lo poco que se desvía ahora."
       },
       {
         "id": "rekordbox",

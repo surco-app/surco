@@ -1163,7 +1163,7 @@
           "Nel menu della lista trovi «Modifica regole…», «Duplica» ed «Elimina», che la toglie da tutti i programmi."
         ],
         "shot": "listas-it.webp",
-        "shotCaption": "Le regole di una lista smart. Sotto, Surco conta i brani che entrano in rekordbox."
+        "shotCaption": "Le regole di una lista smart. Sotto, quanti brani di rekordbox le rispettano."
       },
       {
         "id": "rejilla",
@@ -1197,7 +1197,7 @@
           "In «Da rivedere», «Ripristina» annulla un allineamento già salvato."
         ],
         "shot": "rejilla-it.webp",
-        "shotCaption": "«Allinea» ha misurato il brano e risponde che la griglia era già sui beat, quindi non la tocca."
+        "shotCaption": "«Allinea» ha misurato il brano e ha messo la griglia sui beat. Alla sua sinistra, il poco scarto che resta."
       },
       {
         "id": "rekordbox",
