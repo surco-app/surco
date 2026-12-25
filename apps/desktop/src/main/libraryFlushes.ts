@@ -209,7 +209,8 @@ const ADD_SETTING = {
 
 type ProgramsDeps = {
   traktorRead: () => string
-  rootLibraries: () => RootLibraries
+  // Every disk is asked for its library, so it may wait: a sleeping NAS froze the window here.
+  rootLibraries: () => RootLibraries | Promise<RootLibraries>
   isRunning: (program: DjProgram) => Promise<boolean>
 }
 
@@ -220,12 +221,12 @@ async function openPrograms(deps: ProgramsDeps): Promise<DjProgram[]> {
   return DJ_PROGRAMS.filter((_, i) => running[i])
 }
 
-function libraryLocations(
+async function libraryLocations(
   deps: Pick<ProgramsDeps, 'traktorRead' | 'rootLibraries'>,
-): LibraryLocations {
+): Promise<LibraryLocations> {
+  const roots = await deps.rootLibraries()
   const settings = getSettings()
   const status = currentLibraryStatus()
-  const roots = deps.rootLibraries()
   return {
     rekordbox: status.rekordbox.found
       ? findRekordboxCollection({ configured: settings.rekordboxDbPath })
@@ -244,7 +245,7 @@ export async function conversionPrograms(
   const open = await openPrograms(deps)
   if (open.length === 0) return []
   const settings = getSettings()
-  const locations = libraryLocations(deps)
+  const locations = await libraryLocations(deps)
   const reached: DjProgram[] = []
   for (const program of open) {
     if (locations[program].length === 0) continue
@@ -264,7 +265,7 @@ export async function tagSyncPrograms(paths: string[], deps: ProgramsDeps): Prom
   const open = await openPrograms(deps)
   if (open.length === 0) return []
   const settings = getSettings()
-  const locations = libraryLocations(deps)
+  const locations = await libraryLocations(deps)
   const reached: DjProgram[] = []
   for (const program of open) {
     if (locations[program].length === 0 || !settings[UPDATE_SETTING[program]]) continue
@@ -359,7 +360,8 @@ export async function musicLibraryStamp(file: string): Promise<string | null> {
 // The same stamp librariesHolding keeps its read by, for the editor to tell on a window focus
 // whether any library changed since it last asked about its rows.
 export async function librariesStamp(deps: LibraryDeps): Promise<string | undefined> {
-  return libraryStamp(libraryLocations(deps))
+  const locations = await libraryLocations(deps).catch(() => undefined)
+  return locations && libraryStamp(locations)
 }
 
 const pendingKey = (path: string): string => path.normalize('NFC').toLowerCase()
@@ -374,7 +376,7 @@ let holding: Holding | undefined
 
 type LibraryDeps = {
   traktorRead: () => string
-  rootLibraries: () => RootLibraries
+  rootLibraries: ProgramsDeps['rootLibraries']
   // Where a file really lands, without blocking: injected so a test can stand in for a NAS.
   realPath?: (path: string) => Promise<string>
   // Where repoints not yet written take their tracks: a program open with its queue waiting,
@@ -405,7 +407,7 @@ function holdingFor(deps: LibraryDeps): Promise<Holding> {
 }
 
 async function lookAt(deps: LibraryDeps): Promise<Holding> {
-  const locations = libraryLocations(deps)
+  const locations = await libraryLocations(deps)
   const stamp = await libraryStamp(locations)
   if (!holding || stamp === undefined || holding.stamp !== stamp)
     holding = { stamp, ...libraryFileUse(locations, deps.realPath ?? realpath) }

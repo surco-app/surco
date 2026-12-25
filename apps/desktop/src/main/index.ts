@@ -259,6 +259,7 @@ import { followingAll, librarySizeFollower } from './librarySizeFollow'
 import { serialLibraryFlush } from './libraryTagSync'
 import { registerListReviewIpc } from './listReviewIpc'
 import { listReviewDeps } from './listReviewWiring'
+import { DISK_PROBE } from './macDrive'
 import { macVolumeNames } from './macVolumeName'
 import { registerMatchingIpc } from './matchingIpc'
 import { createMatchingStore, followConversion } from './matchingStore'
@@ -647,6 +648,21 @@ const rootLibraries = (): RootLibraries => ({
   serato: seratoRoots(),
   virtualdj: virtualdjRoots(),
 })
+const libraryDisks = () => ({
+  home: app.getPath('home'),
+  virtualdjDir: virtualdjDir(),
+  ...(process.platform === 'win32' ? { letters: WINDOWS_DRIVES } : { volumes: '/Volumes' }),
+})
+// The same libraries for whoever only reads them: each disk is looked at off the main thread,
+// where a sleeping NAS froze the window. Off the plan or the answer after a short while...
+const promptRootLibraries = (): Promise<RootLibraries> => boundedRootLibraries(libraryDisks())
+// ...or waited for, and an error past a minute, where a library left out would be a wrong answer.
+const everyRootLibrary = (): Promise<RootLibraries> =>
+  boundedRootLibraries({
+    ...libraryDisks(),
+    silent: 'fail',
+    probe: { ...DISK_PROBE, timeoutMs: 60_000 },
+  })
 
 let endConversionBatch: ((sender: WebContents) => Promise<boolean>) | undefined
 
@@ -780,7 +796,7 @@ const libraryHoldsFile = async (
 ): Promise<LibraryHold> => {
   const libraries = await librariesHolding(path, {
     traktorRead: traktorReadPath,
-    rootLibraries,
+    rootLibraries: everyRootLibrary,
     pending: pendingLibraryTargets,
   })
   if (libraries) return libraries
@@ -833,11 +849,13 @@ const traktorWritePath = (): string => {
   const path = getSettings().traktorNmlPath
   return path && existsSync(path) ? path : ''
 }
-const libraryLocations = (): LibraryLocations => ({
+const libraryLocations = async (
+  roots: () => Promise<RootLibraries>,
+): Promise<LibraryLocations> => ({
   rekordbox: rekordboxCollectionPath(),
   engine: getSettings().engineLibraryDir,
   traktor: traktorReadPath(),
-  ...rootLibraries(),
+  ...(await roots()),
 })
 const autoMarkPending = createAutoMarkPending(
   fileStore(join(app.getPath('userData'), 'auto-mark-pending.json')),
@@ -846,8 +864,8 @@ const autoMarker = createAutoMarker({
   enabled: () => getSettings().cueAutoMarkNew,
   settings: getSettings,
   pending: autoMarkPending,
-  tracksOf: (paths, program) =>
-    libraryTracksIn(program, libraryLocations(), paths, {
+  tracksOf: async (paths, program) =>
+    libraryTracksIn(program, await libraryLocations(everyRootLibrary), paths, {
       realPath: (p: string) => realpathSync(p),
     }),
   exists: (path) =>
@@ -2326,7 +2344,7 @@ function registerIpc(): void {
   const djLibrariesHold = (path: string) =>
     librariesHolding(path, {
       traktorRead: traktorReadPath,
-      rootLibraries,
+      rootLibraries: everyRootLibrary,
       pending: pendingLibraryTargets,
     })
   const { musicReads } = registerAppleMusicIpc({
@@ -2567,8 +2585,10 @@ function registerIpc(): void {
         },
         noteWritten: (p) => fileSignatures.changed(p),
       }),
-    twins: (file) =>
-      libraryTracksOf(file, libraryLocations(), { realPath: (p: string) => realpathSync(p) }),
+    twins: async (file) =>
+      libraryTracksOf(file, await libraryLocations(promptRootLibraries), {
+        realPath: (p: string) => realpathSync(p),
+      }),
     sources: cueSources,
     settle: (program) => programQueues[program].settle(),
     stopHearing,
@@ -2715,7 +2735,8 @@ function registerIpc(): void {
 
   ipcMain.handle(
     'library:status',
-    (): LibraryStatus => currentLibraryStatus(seratoRoots().length > 0),
+    async (): Promise<LibraryStatus> =>
+      currentLibraryStatus((await promptRootLibraries()).serato.length > 0),
   )
 
   const hostFor = (win: BrowserWindow | null, sender: WebContents): LibraryHost => ({
@@ -2749,7 +2770,7 @@ function registerIpc(): void {
   ipcMain.handle('process:batch-end', (e) => endConversionBatch?.(e.sender))
   const programsDeps = {
     traktorRead: traktorReadPath,
-    rootLibraries,
+    rootLibraries: everyRootLibrary,
     isRunning: (program: CueProgram) => DJ_PROCESSES[program].isRunning(),
   }
   ipcMain.handle('dj:rekordboxAwaiting', () => awaiting.state())
@@ -2773,7 +2794,10 @@ function registerIpc(): void {
   // Music asks the rows again on the next focus: a round that resolves paths without blocking
   // and reads tags only when Music, open or saved, has names to match them against.
   ipcMain.handle('library:stamp', async (_e, askMusic: boolean) => {
-    const libraries = await librariesStamp({ traktorRead: traktorReadPath, rootLibraries })
+    const libraries = await librariesStamp({
+      traktorRead: traktorReadPath,
+      rootLibraries: everyRootLibrary,
+    })
     if (libraries === undefined) return null
     if (!askMusic || process.platform !== 'darwin') return libraries
     const musicdb = join(
@@ -2890,14 +2914,15 @@ function registerIpc(): void {
   ipcMain.handle('library:copyInfo', async (e, paths: string[]) => {
     if (paths.length === 0) return {}
     const win = BrowserWindow.fromWebContents(e.sender)
+    const roots = await promptRootLibraries()
     return libraryCopyInfo(
       paths,
       {
         rekordbox: rekordboxFlushDeps(hostFor(win, e.sender)).collectionPath,
         engine: engineFlushDeps(hostFor(win, e.sender)).collectionPath,
         traktor: traktorFlushDeps(hostFor(win, e.sender), sessions.traktor).traktorNmlPath,
-        serato: getSettings().syncSerato ? seratoRoots() : [],
-        virtualdj: getSettings().syncVirtualdj ? virtualdjRoots() : [],
+        serato: getSettings().syncSerato ? roots.serato : [],
+        virtualdj: getSettings().syncVirtualdj ? roots.virtualdj : [],
       },
       { realPath: (p: string) => realpathSync(p) },
     )
@@ -3498,29 +3523,11 @@ function registerIpc(): void {
     },
   }
   registerCopiesIpc(copiesPrograms, broadcast, rekordboxBatchOpen)
-  // On a Mac each disk's library is looked for off the main thread and for a short while: a
-  // sleeping NAS froze Surco while Llevar planned.
-  const transferRoots = (): Promise<RootLibraries> =>
-    process.platform === 'win32'
-      ? Promise.resolve(rootLibraries())
-      : boundedRootLibraries({
-          home: app.getPath('home'),
-          virtualdjDir: virtualdjDir(),
-          volumes: '/Volumes',
-        })
   const tracksIn = onTraktorDisks(
     async (program: DjProgram, paths: string[]) =>
-      libraryTracksIn(
-        program,
-        {
-          rekordbox: rekordboxCollectionPath(),
-          engine: getSettings().engineLibraryDir,
-          traktor: traktorReadPath(),
-          ...(await transferRoots()),
-        },
-        paths,
-        { realPath: (p: string) => realpathSync(p) },
-      ),
+      libraryTracksIn(program, await libraryLocations(promptRootLibraries), paths, {
+        realPath: (p: string) => realpathSync(p),
+      }),
     traktorVolumeNames,
     bootVolumeName,
   )
@@ -3538,12 +3545,12 @@ function registerIpc(): void {
       addsOn: addsOnFor({
         platform: process.platform,
         volumes: '/Volumes',
-        seratoRoots: async () => (await transferRoots()).serato,
+        seratoRoots: async () => (await promptRootLibraries()).serato,
         volumeNames: traktorVolumeNames,
         bootVolume: bootVolumeName,
         traktorDisks: () => readTraktor(getSettings().traktorNmlPath, '', 'disks', undefined),
         engineLibraryDir: () => getSettings().engineLibraryDir,
-        virtualdjRoots: async () => (await transferRoots()).virtualdj,
+        virtualdjRoots: async () => (await promptRootLibraries()).virtualdj,
       }),
       platform: process.platform,
       smartListIds: (program) => smartPlaylistIds(smartListStore.all(), program),

@@ -4367,4 +4367,15 @@ describe('librariesStamp', () => {
     utimesSync(nml, later, later)
     expect(await librariesStamp(deps)).not.toBe(first)
   })
+
+  // Looking for Serato and VirtualDJ on every disk waited on the main process: a sleeping NAS
+  // froze the window each time it was brought forward.
+  it('waits for the disks without blocking, and tells nothing when one never answers', async () => {
+    const at = { traktorRead: () => '' }
+    const found = async () => ({ serato: [], virtualdj: [] })
+    expect(await librariesStamp({ ...at, rootLibraries: found })).toBeDefined()
+    const silent = async () => Promise.reject(new Error('disk not answering: /Volumes/NAS'))
+    expect(await librariesStamp({ ...at, rootLibraries: silent })).toBeUndefined()
+    expect(await librariesHolding('/m/a.aiff', { ...at, rootLibraries: silent })).toBe('unverified')
+  })
 })
