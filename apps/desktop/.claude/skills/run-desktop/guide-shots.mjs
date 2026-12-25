@@ -8,10 +8,10 @@
 // set, which is why the search panel shows its "works without setup" note.
 
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { homedir, tmpdir } from 'node:os'
-import { dirname, join, resolve } from 'node:path'
+import { basename, dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { quietLaunch } from './quiet-launch.mjs'
 import { APP_LANGUAGES } from './recipe-labels.mjs'
@@ -109,10 +109,20 @@ function albumTakes() {
   })
 }
 
+// The scenes work on a copy: with the file's own format picked, the convert button updates the
+// original in place, and that is the DJ's own file on the NAS.
+function referenceCopy() {
+  const dir = join(tmpdir(), 'surco-guide-reference')
+  mkdirSync(dir, { recursive: true })
+  const copy = join(dir, basename(PRAY))
+  copyFileSync(PRAY, copy)
+  return copy
+}
+
 const wait = (page, ms) => page.waitForTimeout(ms)
 
 async function selectPray(app, page) {
-  await open(app, page, [PRAY])
+  await open(app, page, [referenceCopy()])
   await page.locator('[data-testid="track-row"]').first().click()
   await settle(page)
 }
@@ -139,7 +149,7 @@ async function scrollEditorTo(page, selector) {
   await page.evaluate((sel) => {
     const scroll = document.querySelector('[data-testid="editor-scroll"]')
     const el = document.querySelector(sel)
-    scroll.scrollTo(0, el.getBoundingClientRect().top - scroll.getBoundingClientRect().top + scroll.scrollTop - 16)
+    scroll.scrollTo(0, el.getBoundingClientRect().top - scroll.getBoundingClientRect().top + scroll.scrollTop)
   }, selector)
   await wait(page, 400)
 }
@@ -224,6 +234,8 @@ export const SCENES = {
   exportar: {
     run: async (_app, page) => {
       await editorTop(page)
+      await page.click('[data-testid="process-format-toggle"]')
+      await page.click('[data-testid="process-format-aiff"]')
       await page.click('[data-testid="process-btn"]')
       await page.locator('[data-testid="export-success"]').waitFor({ timeout: 180000 })
       await wait(page, 1000)
@@ -236,6 +248,9 @@ export const ALBUM_SCENES = {
     run: async (_app, page) => {
       const expand = page.locator('[data-testid="best-match-slot"] button[aria-expanded="false"]').first()
       if (await expand.count()) await expand.click()
+      // The menu the selection came from keeps the focus, and its button's name shows over the
+      // results.
+      await page.evaluate(() => document.activeElement?.blur())
       await wait(page, 1500)
     },
   },
@@ -262,7 +277,9 @@ async function openFromRekordbox(page) {
   for (;;) {
     const names = await page.evaluate(() =>
       [...document.querySelectorAll('[data-testid^="source-node-"]')]
-        .filter((e) => !e.dataset.testid.includes('recent') && e.checkVisibility())
+        // Neither every track, which takes minutes to read, nor the icons and counts of a row,
+        // whose click opens the row all the same.
+        .filter((e) => /^source-node-(surco:matching|\d+)$/.test(e.dataset.testid) && e.checkVisibility())
         .map((e) => e.dataset.testid),
     )
     const next = names.find((n) => !seen.has(n))
@@ -374,7 +391,7 @@ export const LIBRARY_SCENES = {
         .click({ button: 'right' })
       await page.hover('[data-testid="source-tree-take-to"]')
       await page.click('[data-testid="source-tree-take-to-traktor"]')
-      await page.locator('[data-testid="transfer-summary"]').waitFor({ timeout: 120000 })
+      await page.locator('[data-testid="transfer-start"]:enabled').waitFor({ timeout: 300000 })
       await wait(page, 4000)
     },
     after: close,
@@ -513,7 +530,8 @@ export const PLAYER_SCENE = {
     await page.click('[data-testid="player-switch-player"]')
     await wait(page, 2000)
     const rows = page.locator('[data-testid="track-row"]')
-    await rows.nth(0).click()
+    // The reference track: whatever heads the playlist may have no match in it.
+    await rows.filter({ hasText: 'Pray (W.I.P' }).first().click()
     await page.keyboard.press('Shift+Enter')
     await deckReady(page, 'a')
     await page.click('[data-testid="fit-reference-a"]')
@@ -534,7 +552,7 @@ export const PLAYER_SCENE = {
     await rows.nth(pick).click()
     await page.keyboard.press('Enter')
     await deckReady(page, 'b')
-    await wait(page, 3000)
+    await wait(page, 10000)
   },
 }
 
