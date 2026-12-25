@@ -42,6 +42,7 @@ const SETTINGS_IDS: [SettingsTab, string[]][] = [
     [
       'grouping',
       'genre',
+      'ignoredGenres',
       'titleFormat',
       'fullReleaseDate',
       'showSpectrum',

@@ -173,6 +173,21 @@ describe('EditorTab preferences', () => {
     expect(patch).toHaveBeenCalledWith('genre', 'Techno')
   })
 
+  // The list of genres the DJ does not want is the counterpart of the genre buttons, so
+  // it sits right under them where someone setting one up will see the other.
+  it('stages the genres the DJ does not want, right under the genre buttons', () => {
+    const patch = renderTab({ ignoredGenres: 'Electronic' })
+    const field = screen.getByTestId('settings-ignored-genres')
+    expect(field).toHaveValue('Electronic')
+    expect(field).toHaveAccessibleName(i18n.t('settings.ignoredGenres'))
+    expect(
+      screen.getByTestId('settings-genre').compareDocumentPosition(field) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+    fireEvent.change(field, { target: { value: 'Electronic, Pop' } })
+    expect(patch).toHaveBeenCalledWith('ignoredGenres', 'Electronic, Pop')
+  })
+
   it('stages the spectrum and loudness toggles', () => {
     const patch = renderTab()
     fireEvent.click(screen.getByTestId('settings-show-spectrum'))
