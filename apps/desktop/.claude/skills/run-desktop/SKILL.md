@@ -124,7 +124,7 @@ node guide-shots.mjs [sectionId ...] [--lang es,en]  # /guia walkthrough
 
 - `use-case-shots.mjs` marks the settings each recipe names; `recipe-labels.mjs` names
   them in languages the website does not carry, through the app catalogues.
-- `guide-shots.mjs` plays every scene on the reference track (Tina Cousins, Pray, on the
+- `guide-shots.mjs` plays every scene on a copy of the reference track (Tina Cousins, Pray, on the
   NAS) and needs the network for the live search. The rekordbox scenes run on an APFS
   clone of this Mac's collection; conversions go to a throwaway profile. Most of them
   never save. The two that do (`rejilla` and `sesion`) get a clone to themselves, made

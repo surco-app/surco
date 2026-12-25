@@ -38,6 +38,19 @@ describe('ForeignTagsInspector', () => {
     expect(screen.getByTestId('foreign-tags-summary')).toHaveTextContent('2')
   })
 
+  it('dice la etiqueta en singular cuando solo hay una', () => {
+    render(
+      <ForeignTagsInspector
+        foreignTags={[{ name: 'SERATO_MARKERS_V2', value: 'x' }]}
+        foreignRemoved={[]}
+        onToggleRemove={vi.fn()}
+        open={false}
+        onToggle={vi.fn()}
+      />,
+    )
+    expect(screen.getByTestId('foreign-tags-summary')).toHaveTextContent(/^1 tag$/)
+  })
+
   it('llama onToggle al pulsar la cabecera', () => {
     const onToggle = vi.fn()
     render(
