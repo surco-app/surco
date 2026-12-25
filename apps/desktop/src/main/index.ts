@@ -3838,53 +3838,42 @@ app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit()
 })
 
-// The embedding index is written up to thirty seconds after the last vector, and the process
-// would exit first: the quit waits for it so hours of indexing are not lost.
 app.on(
   'will-quit',
   holdQuitUntilFlushed({
-    pending: () => embeddingsPending(),
-    flush: () => flushEmbeddings(),
+    writes: [
+      // The embedding index is written up to thirty seconds after the last vector, and the
+      // process would exit first: the quit waits for it so hours of indexing are not lost.
+      {
+        pending: () => embeddingsPending(),
+        flush: () => flushEmbeddings(),
+        limitMs: 2000,
+      },
+      // The tag index is written a moment after its last refresh; quitting first would read
+      // every tag of the collection again on the next launch.
+      {
+        pending: () => tagIndex.pending(),
+        flush: () => tagIndex.flush(),
+        limitMs: 2000,
+      },
+      // Quitting between a comment's rename and carrying the track's analysis over would
+      // analyse it again on the next launch. Only a real quit stops the batch: on macOS closing
+      // the window leaves Surco running, and the writes carry on. The files not started are
+      // left as they were, as with Cancel; the limit is long for a write on a slow share.
+      {
+        pending: () => commentsWriting(),
+        flush: () => stopComments(),
+        limitMs: 60_000,
+      },
+      // The same for a grouping filled from Music: only the write landing is waited for, and no
+      // other starts.
+      {
+        pending: () => groupingFillPending(),
+        flush: () => stopGroupingFill(),
+        limitMs: 60_000,
+      },
+    ],
     quit: quitAgain,
-    limitMs: 2000,
-  }),
-)
-
-// The tag index is written a moment after its last refresh; quitting first would read every
-// tag of the collection again on the next launch.
-app.on(
-  'will-quit',
-  holdQuitUntilFlushed({
-    pending: () => tagIndex.pending(),
-    flush: () => tagIndex.flush(),
-    quit: quitAgain,
-    limitMs: 2000,
-  }),
-)
-
-// Quitting between a comment's rename and carrying the track's analysis over would analyse
-// it again on the next launch. Only a real quit stops the batch: on macOS closing the window
-// leaves Surco running, and the writes carry on. The files not started are left as they
-// were, as with Cancel; the limit matches the quit guard's, for a write on a slow share.
-app.on(
-  'will-quit',
-  holdQuitUntilFlushed({
-    pending: () => commentsWriting(),
-    flush: () => stopComments(),
-    quit: quitAgain,
-    limitMs: 60_000,
-  }),
-)
-
-// The same for a grouping filled from Music: only the write landing is waited for, and no
-// other starts.
-app.on(
-  'will-quit',
-  holdQuitUntilFlushed({
-    pending: () => groupingFillPending(),
-    flush: () => stopGroupingFill(),
-    quit: quitAgain,
-    limitMs: 60_000,
   }),
 )
 
