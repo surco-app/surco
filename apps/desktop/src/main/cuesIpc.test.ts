@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, utimesSync, writeFileSync } from 'node:fs'
 import { mkdtemp } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -291,6 +291,30 @@ describe('registerCuesIpc', () => {
       fileMs: 145,
       format: 'lossless',
     })
+  })
+
+  // The check of a whole list's grids asks both of every track. Each opening of the collection
+  // waits on the main process and writes its shared memory file again beside master.db.
+  it('opens the collection once to read a track and check its grid, and again once it changes', async () => {
+    const path = await detailCollection(true)
+    const source = rekordboxCueSource({
+      collection: () => path,
+      queue: queue(),
+      applyQuietly: quietly(),
+      beatGrid: async () => null,
+      gridAudit: async () => null,
+      words: async () => null,
+      ownAnalysed: () => false,
+      fileMs: async () => 145,
+    })
+    vi.mocked(openRekordboxDb).mockClear()
+    await source.trackCues('101')
+    await source.gridAudit?.('101', BEATS, 'low')
+    expect(openRekordboxDb).toHaveBeenCalledTimes(1)
+    const later = new Date(Date.now() + 10_000)
+    utimesSync(path, later, later)
+    await source.gridAudit?.('101', BEATS, 'low')
+    expect(openRekordboxDb).toHaveBeenCalledTimes(2)
   })
 
   it('measures on request how far the audio of a rekordbox track moved from the wave it analysed', async () => {

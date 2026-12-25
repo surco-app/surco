@@ -11,6 +11,7 @@ import { shiftedWords } from './cueWords'
 import { backupOf } from './libraryBackups'
 import { wavesDrawable } from './ownAnalysis'
 import { rekordboxShareDir } from './rekordboxArtwork'
+import { stampOf } from './rekordboxCollection'
 import {
   analysisExtPath,
   analysisSpanMs,
@@ -26,6 +27,24 @@ import { queuedWanted } from './rekordboxPlaylistWrite'
 import { rekordboxLeadOfFile, rekordboxShiftOfFile } from './rekordboxTimeline'
 import { type BeatGridOf, type GridAuditOf, sameClockAudit, shiftedFit } from './sameClockGrid'
 
+interface AudioRow {
+  FolderPath: string
+  SampleRate: number | null
+  Length: number
+  AnalysisDataPath: string | null
+}
+
+const readAudioRow = (
+  db: Parameters<Parameters<typeof withCollection>[1]>[0],
+  contentId: string,
+): AudioRow | undefined =>
+  db
+    .prepare(
+      `SELECT FolderPath, SampleRate, Length, AnalysisDataPath FROM djmdContent
+          WHERE ID = ? AND coalesce(rb_local_deleted, 0) = 0`,
+    )
+    .get(contentId) as AudioRow | undefined
+
 export function rekordboxCueSource(host: {
   collection: () => string
   queue: CueQueue
@@ -37,37 +56,25 @@ export function rekordboxCueSource(host: {
   fileMs?: (file: string) => Promise<number | null>
   ownAnalysed: (collection: string, contentId: string) => boolean | Promise<boolean>
 }): CueSource {
-  const audioRowOf = async (
-    contentId: string,
-  ): Promise<
-    | {
-        FolderPath: string
-        SampleRate: number | null
-        Length: number
-        AnalysisDataPath: string | null
-      }
-    | undefined
-  > => {
+  // Kept while the collection stays as it was: checking the grids of a list asks for each
+  // track's row again after reading its cues, and every opening of the collection waits on the
+  // main process and rewrites the shared memory file beside master.db.
+  let rows: { path: string; stamp: string; byId: Map<string, AudioRow | undefined> } | undefined
+  const rowsOf = (path: string): Map<string, AudioRow | undefined> => {
+    const stamp = stampOf(path)
+    if (rows?.path !== path || rows.stamp !== stamp) rows = { path, stamp, byId: new Map() }
+    return rows.byId
+  }
+  const audioRowOf = async (contentId: string): Promise<AudioRow | undefined> => {
     const path = host.collection()
-    return withCollection(
-      path,
-      (db) =>
-        db
-          .prepare(
-            `SELECT FolderPath, SampleRate, Length, AnalysisDataPath FROM djmdContent
-                WHERE ID = ? AND coalesce(rb_local_deleted, 0) = 0`,
-          )
-          .get(contentId) as
-          | {
-              FolderPath: string
-              SampleRate: number | null
-              Length: number
-              AnalysisDataPath: string | null
-            }
-          | undefined,
-      undefined,
-      await keyOf(path),
-    )
+    const key = await keyOf(path)
+    const known = rowsOf(path)
+    if (!known.has(contentId))
+      known.set(
+        contentId,
+        withCollection(path, (db) => readAudioRow(db, contentId), undefined, key),
+      )
+    return known.get(contentId)
   }
   const gridFit = async (
     contentId: string,
@@ -85,22 +92,26 @@ export function rekordboxCueSource(host: {
   return {
     trackCues: async (contentId) => {
       const path = host.collection()
+      const key = await keyOf(path)
+      const known = rowsOf(path)
       const read = withCollection(
         path,
-        (db) =>
-          readTrackCues(db, rekordboxShareDir(path), contentId, {
+        (db) => {
+          known.set(contentId, readAudioRow(db, contentId))
+          return readTrackCues(db, rekordboxShareDir(path), contentId, {
             // Asked only of an analysis too old to tell by itself: every grid save leaves a
             // copy of the file it replaces, so with no copy Surco never wrote there.
             ownGrid: (dat) => existsSync(backupOf(dat, 'backup')),
-          }),
+          })
+        },
         null,
-        await keyOf(path),
+        key,
       )
       if (!read) return read
       const own = (await host.ownAnalysed(path, contentId)) ? { ownAnalysed: true as const } : {}
       // Asked only where the analysis tells its own length: without it there is nothing to
       // hold the file against.
-      const row = read.analysisMs !== undefined && host.fileMs ? await audioRowOf(contentId) : null
+      const row = read.analysisMs !== undefined && host.fileMs ? known.get(contentId) : null
       const fileMs = row && host.fileMs ? await host.fileMs(row.FolderPath) : null
       const format = row
         ? {
