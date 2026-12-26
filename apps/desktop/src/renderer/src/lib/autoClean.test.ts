@@ -48,6 +48,7 @@ function opts(rows: TrackItem[], over: Partial<AutoCleanOptions> = {}): AutoClea
     targets: new Set(rows.map((r) => r.inputPath)),
     spacing: true,
     unifyCase: true,
+    genreSeparator: ', ',
     ignored: [],
     editing: [],
     ...over,
@@ -232,6 +233,12 @@ describe('planAutoClean case', () => {
     const minority = row({ artist: 'Dj Lara' })
     const rows = [...many(3, { artist: 'DJ Lara' }), minority]
     expect(plan(rows, { targets: new Set(rows.slice(0, 3).map((r) => r.inputPath)) })).toEqual([])
+  })
+
+  it('unifies one genre of a track that has several, on the separator from Settings', () => {
+    const rows = [...many(4, { genre: 'Euro-Disco' }), row({ genre: 'Euro-disco; New Beat' })]
+    expect(plan(rows)).toEqual([])
+    expect(plan(rows, { genreSeparator: '; ' }).map((f) => f.to)).toEqual(['Euro-Disco; New Beat'])
   })
 
   it('never fixes a typo, however clear the majority', () => {

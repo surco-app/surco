@@ -54,6 +54,29 @@ describe('planFixes', () => {
     ])
   })
 
+  const fixGenre = (genre: string, separator?: string) => {
+    const entries = [
+      e('A', { genre: 'Euro-Disco' }),
+      e('B', { genre: 'Euro-Disco' }),
+      e('C', { genre }),
+    ]
+    const [group] = spellingGroups(entries, separator)
+    return planFixes(entries, [{ group, to: 'Euro-Disco' }], separator).map((f) => f.to)
+  }
+
+  it('rewrites one genre of several and leaves the others as they were written', () => {
+    expect(fixGenre('Euro-disco, New Beat,Synth-pop')).toEqual(['Euro-Disco, New Beat,Synth-pop'])
+    expect(fixGenre('New Beat;Euro-disco', '; ')).toEqual(['New Beat;Euro-Disco'])
+    expect(fixGenre('Folk, World, & Country, Euro-disco')).toEqual([
+      'Folk, World, & Country, Euro-Disco',
+    ])
+  })
+
+  it('does not leave the same genre twice in a track that had both spellings', () => {
+    expect(fixGenre('Euro-Disco, House, Euro-disco')).toEqual(['Euro-Disco, House'])
+    expect(fixGenre('Euro-disco, House, Euro-Disco')).toEqual(['House, Euro-Disco'])
+  })
+
   it('replaces a whole album or genre only where it equals the variant', () => {
     const entries = [
       e('A', { genre: 'Electronic' }),

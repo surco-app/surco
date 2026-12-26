@@ -1,3 +1,4 @@
+import { DEFAULT_SEPARATOR, GENRE_WHOLE } from '../../../shared/csv'
 import type { MusicReviewField, ReviewEntry } from '../../../shared/types'
 
 export type SpellingKind = 'invisible' | 'case' | 'punctuation' | 'typo'
@@ -33,6 +34,42 @@ export function replaceAct(value: string, from: string, to: string): string {
     .split(ACT_SEPARATOR)
     .map((part, i) => (i % 2 === 0 && part.trim() === from ? part.replace(from, () => to) : part))
     .join('')
+}
+
+const escapeRegex = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+
+// Matches each genre with the spaces around it. A name that has the separator in it
+// ("Folk, World, & Country") counts as one genre.
+function genreRuns(separator: string): RegExp {
+  const on = escapeRegex(separator.trim() || separator)
+  return new RegExp(`(?:${GENRE_WHOLE.map(escapeRegex).join('|')}|(?!${on})[^])+`, 'gi')
+}
+
+function splitGenres(value: string, separator: string): string[] {
+  return (value.match(genreRuns(separator)) ?? []).map((genre) => genre.trim()).filter(Boolean)
+}
+
+function replaceGenre(value: string, from: string, to: string, separator: string): string {
+  if (value === from) return to
+  const genres = splitGenres(value, separator)
+  if (!genres.includes(from)) return value
+  // The track already carries the right spelling: renaming the wrong one would list it twice.
+  if (genres.includes(to)) return genres.filter((genre) => genre !== from).join(separator)
+  return value.replace(genreRuns(separator), (run) =>
+    run.trim() === from ? run.replace(from, () => to) : run,
+  )
+}
+
+export function replaceSpelling(
+  field: MusicReviewField,
+  value: string,
+  from: string,
+  to: string,
+  genreSeparator: string,
+): string {
+  if (field === 'artist' || field === 'albumArtist') return replaceAct(value, from, to)
+  if (field === 'genre') return replaceGenre(value, from, to, genreSeparator)
+  return value === from ? to : value
 }
 
 export function clean(value: string): string {
@@ -115,7 +152,11 @@ export function suggest(variants: SpellingVariant[]): string | null {
 
 type Bucket = Map<string, Map<string, Set<string>>>
 
-function valuesOf(entry: ReviewEntry, field: MusicReviewField): { scope: string; value: string }[] {
+function valuesOf(
+  entry: ReviewEntry,
+  field: MusicReviewField,
+  genreSeparator: string,
+): { scope: string; value: string }[] {
   switch (field) {
     case 'artist':
     case 'albumArtist':
@@ -124,19 +165,28 @@ function valuesOf(entry: ReviewEntry, field: MusicReviewField): { scope: string;
       return entry.album
         ? [{ scope: punctuationKey(entry.albumArtist || entry.artist), value: entry.album }]
         : []
-    case 'genre':
-      return entry.genre && !MULTI_VALUE.test(entry.genre)
-        ? [{ scope: '', value: entry.genre }]
-        : []
+    case 'genre': {
+      const genres = splitGenres(entry.genre, genreSeparator)
+      // A lone genre goes in untrimmed: its outer spaces are one of the things to fix.
+      const lone = genres.length === 1 && genres[0] === entry.genre.trim()
+      // What still has a separator in it may be one name (Hip Hop/Rap) or several.
+      return (lone ? [entry.genre] : genres)
+        .filter((value) => !MULTI_VALUE.test(value))
+        .map((value) => ({ scope: '', value }))
+    }
     case 'title':
       return entry.title && !isClean(entry.title) ? [{ scope: '', value: entry.title }] : []
   }
 }
 
-function collect(entries: ReviewEntry[], field: MusicReviewField): Map<string, Bucket> {
+function collect(
+  entries: ReviewEntry[],
+  field: MusicReviewField,
+  genreSeparator: string,
+): Map<string, Bucket> {
   const scopes = new Map<string, Bucket>()
   for (const entry of entries) {
-    for (const { scope, value } of valuesOf(entry, field)) {
+    for (const { scope, value } of valuesOf(entry, field, genreSeparator)) {
       const clusters = scopes.get(scope) ?? new Map()
       scopes.set(scope, clusters)
       const key = punctuationKey(value)
@@ -238,10 +288,13 @@ function typoGroups(field: MusicReviewField, scope: string, clusters: Bucket): S
 
 const FIELDS: MusicReviewField[] = ['artist', 'albumArtist', 'album', 'genre', 'title']
 
-export function spellingGroups(entries: ReviewEntry[]): SpellingGroup[] {
+export function spellingGroups(
+  entries: ReviewEntry[],
+  genreSeparator: string = DEFAULT_SEPARATOR,
+): SpellingGroup[] {
   const groups: SpellingGroup[] = []
   for (const field of FIELDS) {
-    for (const [scope, clusters] of collect(entries, field)) {
+    for (const [scope, clusters] of collect(entries, field, genreSeparator)) {
       for (const [key, exact] of clusters) {
         const variants = variantsOf(exact)
         if (variants.length < 2 && isClean(variants[0].value)) continue

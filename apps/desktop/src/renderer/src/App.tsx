@@ -19,6 +19,7 @@ import { CUE_FLOW_EXT, type SharedFlow, unpackCueFlow } from '../../shared/cueFl
 import { DEFAULT_CUE_GRID_TOLERANCE } from '../../shared/cueGrid'
 import type { CueJumpBars } from '../../shared/cueJump'
 import type { CueQuantize } from '../../shared/cueQuantize'
+import { DEFAULT_SEPARATOR } from '../../shared/csv'
 import { effectiveMeta } from '../../shared/customFields'
 import {
   CUE_PROGRAMS,
@@ -882,6 +883,7 @@ export default function App(): React.JSX.Element {
   const [review, setReview] = useState<ReviewOpening | null>(null)
   const openListReview = useStableCallback(() => setReview({ source: 'list', filter: 'all' }))
   const listReviewIgnored = useStableCallback(() => settingsRef.current?.listReviewIgnored ?? [])
+  const reviewGenreSeparator = useStableCallback(() => settingsRef.current?.genreSeparator)
   const { settings, setSettings, saveSettings, setThemePreview } = useSettings({
     settingsOpen,
     // Fired async after the first read lands, so closing over the hook defined right
@@ -7488,6 +7490,7 @@ export default function App(): React.JSX.Element {
       targets: paths,
       spacing: !!s.autoCleanSpacing,
       unifyCase: !!s.autoCleanCase,
+      genreSeparator: s.genreSeparator ?? DEFAULT_SEPARATOR,
       ignored: s.listReviewIgnored ?? [],
       editing: editingRef.current,
     })
@@ -7507,6 +7510,7 @@ export default function App(): React.JSX.Element {
     settled: importProgress === null && !anyLoadingMeta,
     reviewOpen: review !== null,
     ignored: listReviewIgnored,
+    genreSeparator: reviewGenreSeparator,
     openListReview,
     onSettled: cleanLoad,
   })
@@ -7578,13 +7582,22 @@ export default function App(): React.JSX.Element {
         ? () => tracksViewRef.current.filter((t) => reviewPaths.has(t.inputPath))
         : () => tracksViewRef.current.filter(inFiles),
       mac: isMacOS(),
+      genreSeparator: reviewGenreSeparator,
       launchMusic: () =>
         !!settingsRef.current?.addToAppleMusic ||
         tracksRef.current.some((t) => t.fromAppleMusic || t.musicPersistentId),
       onRowsRemoved: (paths) =>
         removeTracks(tracksRef.current.filter((t) => paths.includes(t.inputPath)).map((t) => t.id)),
     })
-  }, [reviewKind, reviewPaths, reviewIds, reviewMode, removeTracks, tracksRef])
+  }, [
+    reviewKind,
+    reviewPaths,
+    reviewIds,
+    reviewMode,
+    removeTracks,
+    tracksRef,
+    reviewGenreSeparator,
+  ])
   // A conversion writes the same files and library databases the review would, so the
   // review holds its writes until it ends.
   const reviewBusy = batching || tracks.some((t) => t.status === 'processing')
@@ -7669,6 +7682,7 @@ export default function App(): React.JSX.Element {
                 )
               }
               onFilesChanged={onReviewFilesChanged}
+              genreSeparator={settings?.genreSeparator}
             >
               <div className="relative">
                 <MusicReviewTopProgress

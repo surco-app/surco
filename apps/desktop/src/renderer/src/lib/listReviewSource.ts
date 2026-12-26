@@ -20,6 +20,7 @@ export interface ListSourceDeps {
   // Whether Music may be opened to answer; otherwise it is asked only if already open.
   launchMusic: () => boolean
   onRowsRemoved: (paths: string[]) => void
+  genreSeparator?: () => string | undefined
   incomplete?: IncompleteRowDeps
 }
 
@@ -73,7 +74,9 @@ export function listReviewSource(deps: ListSourceDeps): ReviewSource {
       // Only a grouped file is ever written or removed, so only those need Music; the rest of
       // a large list would cost about 15 ms each on a NAS library for nothing.
       const grouped = new Set([
-        ...spellingGroups(entries).flatMap((g) => g.variants.flatMap((v) => v.ids)),
+        ...spellingGroups(entries, deps.genreSeparator?.()).flatMap((g) =>
+          g.variants.flatMap((v) => v.ids),
+        ),
         ...duplicateGroups(entries).flatMap((g) => g.ids),
         ...(incomplete ?? []).map((f) => f.id),
       ])

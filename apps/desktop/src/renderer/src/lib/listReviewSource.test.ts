@@ -19,6 +19,8 @@ const row = (path: string, artist: string, over: Partial<TrackItem> = {}): Track
     ...over,
   }
 }
+const signed = (title: string, genre: string) =>
+  trackSignature({ meta: { ...emptyMetadata(), title, genre } })
 let api: Record<string, ReturnType<typeof vi.fn>>
 let askToApply: ReturnType<typeof vi.fn>
 beforeEach(() => {
@@ -77,6 +79,22 @@ describe('listReviewSource', () => {
         { path: '/m/c.aiff', title: 'Song' },
       ],
       true,
+    )
+  })
+
+  // A file Music is never asked about would be written without its Music entry following.
+  it('asks Music about a track whose fix is one genre of several', async () => {
+    const rows = [
+      row('/m/a.aiff', 'A', { diskSignature: signed('One', 'Euro-Disco') }),
+      row('/m/b.aiff', 'B', { diskSignature: signed('Two', 'Euro-disco; New Beat') }),
+    ]
+    await source(rows, { genreSeparator: () => '; ' }).load()
+    expect(api.appleMusicFileEntries).toHaveBeenCalledWith(
+      [
+        { path: '/m/a.aiff', title: 'One' },
+        { path: '/m/b.aiff', title: 'Two' },
+      ],
+      false,
     )
   })
 
