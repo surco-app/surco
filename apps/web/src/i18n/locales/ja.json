@@ -4006,9 +4006,9 @@
   },
   "productPages": {
     "common": {
-      "home": "ホーム",
       "feature": "機能",
-      "note": "無料。WindowsとLinuxにも対応。アカウント不要。"
+      "note": "無料。WindowsとLinuxにも対応。アカウント不要。",
+      "cardAlt": "カバーアートとタグが入力され、AIFFに変換済みのSurcoのトラックカード"
     },
     "fakeFlacDetector": {
       "metaTitle": "無料の偽FLAC検出ツール。Mac、Windows、Linux対応 · Surco",
@@ -4023,6 +4023,43 @@
           "kind": "spectra",
           "title": "偽物はこう見える",
           "lede": "MP3は容量を節約するために、いちばん高い周波数を捨てています。FLACやWAVに戻すとファイルは大きくなりますが、削られた部分は戻りません。スペクトラムでは、それが平らな天井として現れます。"
+        },
+        {
+          "kind": "verdicts",
+          "title": "見つけられるもの",
+          "lede": "5つの例です。枠はファイルがうたう中身、塗りは実際の中身です。",
+          "items": [
+            {
+              "title": "非可逆ソース",
+              "measure": "22 kHz中 17 kHz",
+              "text": "元はMP3かAAC。",
+              "tone": "danger"
+            },
+            {
+              "title": "低音質",
+              "measure": "22 kHz中 11 kHz",
+              "text": "低ビットレートの音源から。",
+              "tone": "danger"
+            },
+            {
+              "title": "再処理の可能性",
+              "measure": "作り直された高域",
+              "text": "疑いであって、証拠ではありません。",
+              "tone": "warn"
+            },
+            {
+              "title": "偽のハイレゾ",
+              "measure": "48 kHz中 22 kHz",
+              "text": "44.1 kHzから引き伸ばしたもの。",
+              "tone": "neutral"
+            },
+            {
+              "title": "パディング済みのビット深度",
+              "measure": "24ビット中 16ビット",
+              "text": "16ビットと同じ音。",
+              "tone": "neutral"
+            }
+          ]
         },
         {
           "kind": "steps",
@@ -4059,37 +4096,6 @@
             {
               "title": "変換する",
               "text": "CDJ用にAIFFへ、USBメモリ用にMP3へ。タグ、アートワーク、Traktorのキューも引き継ぎます。"
-            }
-          ]
-        },
-        {
-          "kind": "list",
-          "title": "見つけられるもの",
-          "items": [
-            {
-              "title": "非可逆ソース。",
-              "text": "MP3やAACから作られたFLAC、WAV、AIFF。",
-              "tone": "danger"
-            },
-            {
-              "title": "低音質。",
-              "text": "高域が大きく削られていて、低ビットレートのファイルから来たとわかる音声。",
-              "tone": "danger"
-            },
-            {
-              "title": "再処理された可能性があります。",
-              "text": "証拠ではなく疑いなので、黄色で表示されます。",
-              "tone": "warn"
-            },
-            {
-              "title": "偽のハイレゾ。",
-              "text": "44.1 kHzから引き伸ばされた「ハイレゾ」ファイル。44.1と同じ位置でカットされています。",
-              "tone": "neutral"
-            },
-            {
-              "title": "パディング済みのビット深度。",
-              "text": "24ビットとして保存された16ビットの音声。音は同じで、Surcoなら本来の16ビットで保存し直せます。",
-              "tone": "neutral"
             }
           ]
         },
@@ -4462,8 +4468,9 @@
       "crumb": "比較",
       "h1": "Surcoとほかのツールの比較。",
       "lede": "価格と対応OSは2026年12月に各製品の公式サイトで確認しました。それぞれのツールがSurcoより優れている点も載せています。",
-      "shotAlt": "トラックリスト、エディター、キューエディターを表示したSurco",
-      "shotCaption": "タグ付け、チェック、変換、DJソフトへの送信をひとつのウィンドウで。",
+      "shotAlt": "SurcoがDiscogsでトラックを検索し、タグを入力してAIFFに変換する様子",
+      "shotTitle": "ひとつのウィンドウで。",
+      "shotCaption": "タグ付け、チェック、変換、DJソフトへの送信まで。",
       "blocks": [
         {
           "kind": "compare",
@@ -4591,7 +4598,7 @@
       "crumb": "基本情報",
       "h1": "Surcoの概要。",
       "lede": "DJと音楽コレクターのための、無料でオープンソースのデスクトップアプリ。トラックにタグを付け、チェックし、変換し、DJソフト向けに整理します。",
-      "shotAlt": "トラックリスト、エディター、キューエディターを表示したSurco",
+      "shotAlt": "SurcoがDiscogsでトラックを検索し、タグを入力してAIFFに変換する様子",
       "shotCaption": "タグ付け、チェック、変換、DJソフトへの送信をひとつのウィンドウで。",
       "blocks": [
         {
@@ -4653,22 +4660,22 @@
           "title": "制限",
           "items": [
             {
-              "title": "macOSのみ。",
+              "title": "macOSのみ",
               "text": "Apple Musicとの連携と、Homebrewでのインストール。",
               "tone": "neutral"
             },
             {
-              "title": "ALAC。",
+              "title": "ALAC",
               "text": "Traktorのキューポイントを保存できません。ほかのフォーマットでは保持されます。",
               "tone": "neutral"
             },
             {
-              "title": "rekordbox用のUSBメモリ。",
+              "title": "rekordbox用のUSBメモリ",
               "text": "書き込むにはrekordboxを閉じておく必要があります。",
               "tone": "neutral"
             },
             {
-              "title": "自動キュー。",
+              "title": "自動キュー",
               "text": "公式ビルドには非公開のキューエンジンが含まれています。オープンソースのコードには、同じインターフェースを持つ、よりシンプルなエンジンが入っています。",
               "tone": "neutral"
             }

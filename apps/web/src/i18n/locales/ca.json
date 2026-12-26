@@ -4009,9 +4009,9 @@
   },
   "productPages": {
     "common": {
-      "home": "Inici",
       "feature": "Funció",
-      "note": "Gratis. També per a Windows i Linux. Sense compte."
+      "note": "Gratis. També per a Windows i Linux. Sense compte.",
+      "cardAlt": "La fitxa d'una pista a Surco, amb la caràtula i les etiquetes posades i ja convertida a AIFF"
     },
     "fakeFlacDetector": {
       "metaTitle": "Detector de FLAC falsos gratis per a Mac, Windows i Linux",
@@ -4026,6 +4026,43 @@
           "kind": "spectra",
           "title": "Així es veu un fals",
           "lede": "Un MP3 llença les freqüències més altes per ocupar menys. Si el tornes a passar a FLAC o WAV, el fitxer creix, però el que es va tallar continua tallat. A l'espectre es veu com un sostre pla."
+        },
+        {
+          "kind": "verdicts",
+          "title": "Què detecta",
+          "lede": "Cinc exemples. El contorn és el que promet el fitxer. El farciment, el que hi ha a dins.",
+          "items": [
+            {
+              "title": "Font amb pèrdua",
+              "measure": "17 de 22 kHz",
+              "text": "Era un MP3 o un AAC.",
+              "tone": "danger"
+            },
+            {
+              "title": "Mala qualitat",
+              "measure": "11 de 22 kHz",
+              "text": "Va sortir d'un bitrate baix.",
+              "tone": "danger"
+            },
+            {
+              "title": "Possible reprocessat",
+              "measure": "Aguts regenerats",
+              "text": "Una sospita, no una prova.",
+              "tone": "warn"
+            },
+            {
+              "title": "Fals hi-res",
+              "measure": "22 de 48 kHz",
+              "text": "Estirat des de 44,1 kHz.",
+              "tone": "neutral"
+            },
+            {
+              "title": "Bits farcits",
+              "measure": "16 de 24 bits",
+              "text": "Sona igual que a 16.",
+              "tone": "neutral"
+            }
+          ]
         },
         {
           "kind": "steps",
@@ -4062,37 +4099,6 @@
             {
               "title": "Converteix-lo",
               "text": "A AIFF per al CDJ o a MP3 per a l'USB, amb les etiquetes, la caràtula i els cues de Traktor."
-            }
-          ]
-        },
-        {
-          "kind": "list",
-          "title": "Què detecta",
-          "items": [
-            {
-              "title": "Font amb pèrdua.",
-              "text": "Un FLAC, WAV o AIFF fet a partir d'un MP3 o un AAC.",
-              "tone": "danger"
-            },
-            {
-              "title": "Mala qualitat.",
-              "text": "Aguts tallats tan avall que l'àudio va sortir d'un fitxer de bitrate baix.",
-              "tone": "danger"
-            },
-            {
-              "title": "Possible reprocessat.",
-              "text": "Una sospita, no una prova, per això surt en ambre.",
-              "tone": "warn"
-            },
-            {
-              "title": "Fals hi-res.",
-              "text": "Un fitxer «hi-res» estirat des de 44,1 kHz, tallat on es tallaria un de 44,1.",
-              "tone": "neutral"
-            },
-            {
-              "title": "Bits farcits.",
-              "text": "Àudio de 16 bits desat com a 24. Sona igual, i Surco el pot desar com a 16 bits reals.",
-              "tone": "neutral"
             }
           ]
         },
@@ -4482,8 +4488,9 @@
       "crumb": "Comparativa",
       "h1": "Com es compara Surco.",
       "lede": "Preus i plataformes comprovats al web de cada producte el desembre de 2026, i què fa cada eina millor que Surco.",
-      "shotAlt": "Surco amb la llista de pistes, l'editor i l'editor de cues",
-      "shotCaption": "Una finestra per etiquetar, comprovar, convertir i enviar pistes al teu programa de DJ.",
+      "shotAlt": "Surco busca una pista a Discogs, omple les seves etiquetes i la converteix a AIFF",
+      "shotTitle": "Una sola finestra.",
+      "shotCaption": "Per etiquetar, comprovar, convertir i enviar pistes al teu programa de DJ.",
       "blocks": [
         {
           "kind": "compare",
@@ -4616,7 +4623,7 @@
       "crumb": "Dades",
       "h1": "Surco en xifres.",
       "lede": "Una app d'escriptori gratis i de codi obert per a DJ i col·leccionistes de música que etiqueta, comprova, converteix i organitza pistes per al seu programa de DJ.",
-      "shotAlt": "Surco amb la llista de pistes, l'editor i l'editor de cues",
+      "shotAlt": "Surco busca una pista a Discogs, omple les seves etiquetes i la converteix a AIFF",
       "shotCaption": "Una finestra per etiquetar, comprovar, convertir i enviar pistes al teu programa de DJ.",
       "blocks": [
         {
@@ -4678,22 +4685,22 @@
           "title": "Límits",
           "items": [
             {
-              "title": "Només a macOS.",
+              "title": "Només a macOS",
               "text": "La integració amb Apple Music i la instal·lació amb Homebrew.",
               "tone": "neutral"
             },
             {
-              "title": "ALAC.",
+              "title": "ALAC",
               "text": "No pot desar els cue points de Traktor. Els altres formats sí que els conserven.",
               "tone": "neutral"
             },
             {
-              "title": "USB de rekordbox.",
+              "title": "USB de rekordbox",
               "text": "Per escriure'n un cal que rekordbox estigui tancat.",
               "tone": "neutral"
             },
             {
-              "title": "Cues automàtics.",
+              "title": "Cues automàtics",
               "text": "Les versions oficials inclouen un motor de cues privat. El codi obert n'inclou un de més senzill darrere de la mateixa interfície.",
               "tone": "neutral"
             }

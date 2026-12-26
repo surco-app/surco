@@ -16,6 +16,7 @@ export type ScrollHomeCopy = {
     fakeAlt: string
     wall: string
     fake: string
+    made: string
     real: string
   }
   tags: { title: string; lede: string; fields: readonly string[] }
@@ -119,9 +120,10 @@ export const SCROLL_HOME: Partial<Record<Language, ScrollHomeCopy>> = {
       title: 'Ese lossless era un MP3.',
       lede: 'El archivo pesa lo mismo, pero en el espectro se ve el muro.',
       realAlt: 'Espectro de un FLAC auténtico, con energía hasta lo más alto',
-      fakeAlt: 'Espectro de un MP3 convertido a FLAC, vacío por encima de 16,5 kHz',
-      wall: '16,5 kHz',
+      fakeAlt: 'Espectro de un MP3 convertido a FLAC, vacío por encima de 17 kHz',
+      wall: '17 kHz',
       fake: 'Falso lossless',
+      made: 'MP3 de 128 kbps pasado a FLAC',
       real: 'Buena calidad',
     },
     tags: {
@@ -162,9 +164,10 @@ export const SCROLL_HOME: Partial<Record<Language, ScrollHomeCopy>> = {
       title: 'That lossless file was an MP3.',
       lede: 'The file weighs the same, but the spectrum shows the wall.',
       realAlt: 'Spectrum of a genuine FLAC, with energy all the way up',
-      fakeAlt: 'Spectrum of an MP3 converted to FLAC, empty above 16.5 kHz',
-      wall: '16.5 kHz',
+      fakeAlt: 'Spectrum of an MP3 converted to FLAC, empty above 17 kHz',
+      wall: '17 kHz',
       fake: 'Fake lossless',
+      made: 'A 128 kbps MP3 saved as FLAC',
       real: 'Good quality',
     },
     tags: {
@@ -205,9 +208,10 @@ export const SCROLL_HOME: Partial<Record<Language, ScrollHomeCopy>> = {
       title: 'Diese verlustfreie Datei war ein MP3.',
       lede: 'Die Datei ist genauso groß, aber das Spektrum zeigt die Wand.',
       realAlt: 'Spektrum einer echten FLAC-Datei mit Energie bis ganz nach oben',
-      fakeAlt: 'Spektrum eines in FLAC umgewandelten MP3, leer oberhalb von 16,5 kHz',
-      wall: '16,5 kHz',
+      fakeAlt: 'Spektrum eines in FLAC umgewandelten MP3, leer oberhalb von 17 kHz',
+      wall: '17 kHz',
       fake: 'Fake-Lossless',
+      made: 'MP3 mit 128 kbit/s als FLAC',
       real: 'Gute Qualität',
     },
     tags: {
@@ -248,9 +252,10 @@ export const SCROLL_HOME: Partial<Record<Language, ScrollHomeCopy>> = {
       title: 'Ce fichier sans perte était un MP3.',
       lede: 'Le fichier pèse pareil, mais le spectre montre le mur.',
       realAlt: 'Spectre d’un vrai FLAC, avec de l’énergie jusqu’en haut',
-      fakeAlt: 'Spectre d’un MP3 converti en FLAC, vide au-dessus de 16,5 kHz',
-      wall: '16,5 kHz',
+      fakeAlt: 'Spectre d’un MP3 converti en FLAC, vide au-dessus de 17 kHz',
+      wall: '17 kHz',
       fake: 'Faux sans perte',
+      made: 'MP3 à 128 kbit/s enregistré en FLAC',
       real: 'Bonne qualité',
     },
     tags: {
@@ -291,9 +296,10 @@ export const SCROLL_HOME: Partial<Record<Language, ScrollHomeCopy>> = {
       title: 'Quel lossless era un MP3.',
       lede: 'Il file pesa uguale, ma nello spettro si vede il muro.',
       realAlt: 'Spettro di un FLAC autentico, con energia fino in alto',
-      fakeAlt: 'Spettro di un MP3 convertito in FLAC, vuoto sopra i 16,5 kHz',
-      wall: '16,5 kHz',
+      fakeAlt: 'Spettro di un MP3 convertito in FLAC, vuoto sopra i 17 kHz',
+      wall: '17 kHz',
       fake: 'Falso lossless',
+      made: 'MP3 a 128 kbps salvato in FLAC',
       real: 'Buona qualità',
     },
     tags: {
@@ -334,9 +340,10 @@ export const SCROLL_HOME: Partial<Record<Language, ScrollHomeCopy>> = {
       title: 'Aquele lossless era um MP3.',
       lede: 'O arquivo pesa o mesmo, mas o espectro mostra a parede.',
       realAlt: 'Espectro de um FLAC autêntico, com energia até o topo',
-      fakeAlt: 'Espectro de um MP3 convertido para FLAC, vazio acima de 16,5 kHz',
-      wall: '16,5 kHz',
+      fakeAlt: 'Espectro de um MP3 convertido para FLAC, vazio acima de 17 kHz',
+      wall: '17 kHz',
       fake: 'Falso lossless',
+      made: 'MP3 de 128 kbps salvo como FLAC',
       real: 'Boa qualidade',
     },
     tags: {
@@ -377,9 +384,10 @@ export const SCROLL_HOME: Partial<Record<Language, ScrollHomeCopy>> = {
       title: 'Aquell lossless era un MP3.',
       lede: 'El fitxer pesa el mateix, però a l’espectre es veu el mur.',
       realAlt: 'Espectre d’un FLAC autèntic, amb energia fins a dalt de tot',
-      fakeAlt: 'Espectre d’un MP3 convertit a FLAC, buit per sobre de 16,5 kHz',
-      wall: '16,5 kHz',
+      fakeAlt: 'Espectre d’un MP3 convertit a FLAC, buit per sobre de 17 kHz',
+      wall: '17 kHz',
       fake: 'Fals lossless',
+      made: 'MP3 de 128 kbps passat a FLAC',
       real: 'Bona qualitat',
     },
     tags: {
@@ -421,9 +429,10 @@ export const SCROLL_HOME: Partial<Record<Language, ScrollHomeCopy>> = {
       title: 'そのロスレス音源は MP3 でした。',
       lede: 'ファイルサイズは同じでも、スペクトラムを見れば壁がはっきり。',
       realAlt: '高域までエネルギーがある本物のFLACのスペクトラム',
-      fakeAlt: 'MP3から変換されたFLACのスペクトラム。16.5 kHzより上は空白',
-      wall: '16.5 kHz',
+      fakeAlt: 'MP3から変換されたFLACのスペクトラム。17 kHzより上は空白',
+      wall: '17 kHz',
       fake: '偽ロスレス',
+      made: '128 kbpsのMP3をFLACにしたもの',
       real: '高音質',
     },
     tags: {

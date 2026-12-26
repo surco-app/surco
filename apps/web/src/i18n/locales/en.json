@@ -4009,9 +4009,9 @@
   },
   "productPages": {
     "common": {
-      "home": "Home",
       "feature": "Feature",
-      "note": "Free. Windows and Linux too. No account."
+      "note": "Free. Windows and Linux too. No account.",
+      "cardAlt": "A track’s card in Surco, with its cover and tags filled in and already converted to AIFF"
     },
     "fakeFlacDetector": {
       "metaTitle": "Free fake FLAC detector for Mac, Windows and Linux · Surco",
@@ -4026,6 +4026,43 @@
           "kind": "spectra",
           "title": "What a fake looks like",
           "lede": "An MP3 throws away the highest frequencies to save space. Turn it back into FLAC or WAV and the file grows, but what was cut stays cut. The spectrum shows it as a flat ceiling."
+        },
+        {
+          "kind": "verdicts",
+          "title": "What it catches",
+          "lede": "Five examples. The outline is what the file promises. The fill is what is inside.",
+          "items": [
+            {
+              "title": "Lossy source",
+              "measure": "17 of 22 kHz",
+              "text": "It was an MP3 or an AAC.",
+              "tone": "danger"
+            },
+            {
+              "title": "Bad quality",
+              "measure": "11 of 22 kHz",
+              "text": "It came from a low bitrate.",
+              "tone": "danger"
+            },
+            {
+              "title": "Possibly reprocessed",
+              "measure": "Rebuilt highs",
+              "text": "A suspicion, not proof.",
+              "tone": "warn"
+            },
+            {
+              "title": "Fake hi-res",
+              "measure": "22 of 48 kHz",
+              "text": "Stretched from 44.1 kHz.",
+              "tone": "neutral"
+            },
+            {
+              "title": "Padded bit depth",
+              "measure": "16 of 24 bits",
+              "text": "Sounds the same as 16.",
+              "tone": "neutral"
+            }
+          ]
         },
         {
           "kind": "steps",
@@ -4062,37 +4099,6 @@
             {
               "title": "Convert it",
               "text": "To AIFF for the CDJ or MP3 for the USB stick, with tags, artwork and Traktor cues carried over."
-            }
-          ]
-        },
-        {
-          "kind": "list",
-          "title": "What it catches",
-          "items": [
-            {
-              "title": "Lossy source.",
-              "text": "A FLAC, WAV or AIFF made from an MP3 or AAC.",
-              "tone": "danger"
-            },
-            {
-              "title": "Bad quality.",
-              "text": "Highs cut so low that the audio came from a low-bitrate file.",
-              "tone": "danger"
-            },
-            {
-              "title": "Possibly reprocessed.",
-              "text": "A suspicion, not proof, so it shows in amber.",
-              "tone": "warn"
-            },
-            {
-              "title": "Fake hi-res.",
-              "text": "A “hi-res” file stretched from 44.1 kHz, cut where a 44.1 would be.",
-              "tone": "neutral"
-            },
-            {
-              "title": "Padded bit depth.",
-              "text": "16-bit audio stored as 24. It sounds the same, and Surco can save it as true 16-bit.",
-              "tone": "neutral"
             }
           ]
         },
@@ -4466,8 +4472,9 @@
       "crumb": "Compare",
       "h1": "How Surco compares.",
       "lede": "Prices and platforms checked on each product’s own site in December 2026, and what each tool does better than Surco.",
-      "shotAlt": "Surco with the track list, the editor and the cue editor",
-      "shotCaption": "One window for tagging, checking, converting and sending tracks to your DJ software.",
+      "shotAlt": "Surco finds a track on Discogs, fills in its tags and converts it to AIFF",
+      "shotTitle": "One window.",
+      "shotCaption": "For tagging, checking, converting and sending tracks to your DJ software.",
       "blocks": [
         {
           "kind": "compare",
@@ -4600,7 +4607,7 @@
       "crumb": "Facts",
       "h1": "Surco at a glance.",
       "lede": "A free, open-source desktop app for DJs and music collectors that tags, checks, converts and organizes tracks for their DJ software.",
-      "shotAlt": "Surco with the track list, the editor and the cue editor",
+      "shotAlt": "Surco finds a track on Discogs, fills in its tags and converts it to AIFF",
       "shotCaption": "One window for tagging, checking, converting and sending tracks to your DJ software.",
       "blocks": [
         {
@@ -4662,22 +4669,22 @@
           "title": "Limits",
           "items": [
             {
-              "title": "macOS only.",
+              "title": "macOS only",
               "text": "The Apple Music integration and installing with Homebrew.",
               "tone": "neutral"
             },
             {
-              "title": "ALAC.",
+              "title": "ALAC",
               "text": "It cannot store Traktor cue points. The other formats keep them.",
               "tone": "neutral"
             },
             {
-              "title": "rekordbox USB sticks.",
+              "title": "rekordbox USB sticks",
               "text": "Writing one needs rekordbox closed.",
               "tone": "neutral"
             },
             {
-              "title": "Automatic cues.",
+              "title": "Automatic cues",
               "text": "Official builds include a private cue engine. The open-source code ships a simpler one behind the same interface.",
               "tone": "neutral"
             }
