@@ -1,7 +1,7 @@
 // Captures the Settings tabs each /casos-de-uso recipe asks the reader to change, with
 // the controls to touch numbered in the same order as the recipe's list.
 //
-//   node use-case-shots.mjs [caseId ...]   # default: every recipe, every app language
+//   node use-case-shots.mjs [caseId ...] [--lang es,en]   # default: every recipe, every app language
 //
 // Writes apps/web/public/use-cases/<caseId>-<n>-<lang>.webp, n being the tab's place in
 // the recipe, and its size to apps/web/src/lib/useCaseShots.json. groupByTab below must
@@ -63,6 +63,10 @@ async function launch(lang) {
       donateNudgeDismissed: true,
       outputDir: join(homedir(), 'Music/Surco'),
       discogsToken: 'token',
+      // Nothing of the DJ's own is opened: Music on the rail writes its Grouping into files,
+      // and the default path is the collection they play from.
+      hiddenSources: ['appleMusic'],
+      rekordboxDbPath: join(homedir(), 'Library/Pioneer/no-rekordbox/master.db'),
       traktorNmlPath: join(homedir(), 'Documents/Native Instruments/Traktor 4.0.1/collection.nml'),
     }),
   )
@@ -130,7 +134,14 @@ async function capture(page, lang, c, group, index) {
       }
       const row = label.closest('label') ?? label
       if (row === label && label.nextElementSibling) {
-        const field = label.parentElement
+        let field = label.parentElement
+        // An info icon can share the label's line, with the choices on the line below.
+        for (let e = field; s.value && e && e !== scope.parentElement; e = e.parentElement) {
+          if (!findText(e, s.value)) continue
+          field = e
+          break
+        }
+        const head = [...field.children].find((e) => e.contains(label))
         let v = s.value && findText(field, s.value)
         for (const b of s.value && !v ? field.querySelectorAll('button') : []) {
           b.click()
@@ -143,8 +154,9 @@ async function capture(page, lang, c, group, index) {
           await new Promise((r) => setTimeout(r, 150))
           v = findText(field, s.value)
         }
-        const els = [label]
-        for (let e = label.nextElementSibling; e; e = e.nextElementSibling) {
+        if (s.value && !v) missing.push(`${s.setting}: ${s.value}`)
+        const els = [head]
+        for (let e = head.nextElementSibling; e; e = e.nextElementSibling) {
           els.push(e)
           if (v ? e.contains(v) : e.querySelector('button,input,select')) break
         }
@@ -168,8 +180,8 @@ async function capture(page, lang, c, group, index) {
     const dialog = document.querySelector('[role="dialog"]')
     dialog.querySelector('[data-testid="settings-close"]').style.visibility = 'hidden'
     const walker = document.createTreeWalker(dialog, NodeFilter.SHOW_TEXT)
-    while (walker.nextNode()) walker.currentNode.textContent = walker.currentNode.textContent.replaceAll(home, '/Users/dj')
-    for (const input of dialog.querySelectorAll('input')) input.value = input.value.replaceAll(home, '/Users/dj')
+    while (walker.nextNode()) walker.currentNode.textContent = walker.currentNode.textContent.replaceAll(home, '/Users/dj').replaceAll('no-rekordbox', 'rekordbox')
+    for (const input of dialog.querySelectorAll('input')) input.value = input.value.replaceAll(home, '/Users/dj').replaceAll('no-rekordbox', 'rekordbox')
     const marked = window.__boxes.flatMap((b) => b.els)
     const sections = [...document.querySelectorAll('[role="dialog"] [data-testid="settings-section"]')]
     let stub = null
@@ -224,10 +236,13 @@ async function capture(page, lang, c, group, index) {
   await page.waitForTimeout(300)
 }
 
-const only = process.argv.slice(2)
+const args = process.argv.slice(2)
+const langAt = args.indexOf('--lang')
+const langs = langAt < 0 ? APP_LANGUAGES : args.splice(langAt, 2)[1].split(',')
+const only = args
 mkdirSync(outDir, { recursive: true })
 const sizes = json(sizesFile)
-for (const lang of APP_LANGUAGES) {
+for (const lang of langs) {
   const { app, page } = await launch(lang)
   for (const c of recipeSettings(lang)) {
     if (only.length && !only.includes(c.id)) continue

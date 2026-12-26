@@ -118,12 +118,13 @@ first; both launch the `out/` of the tree they live in.
 
 ```bash
 cd apps/desktop/.claude/skills/run-desktop
-node use-case-shots.mjs [caseId ...]                 # /casos-de-uso Settings tabs
+node use-case-shots.mjs [caseId ...] [--lang es,en]   # /casos-de-uso Settings tabs
 node guide-shots.mjs [sectionId ...] [--lang es,en]  # /guia walkthrough
 ```
 
 - `use-case-shots.mjs` marks the settings each recipe names; `recipe-labels.mjs` names
   them in languages the website does not carry, through the app catalogues.
+  It prints any setting or value it could not find: that capture would contradict its recipe.
 - Every guide shot is a crop, three device pixels a point: a scene's `frame` names what to keep
   and `save()` writes the size to `apps/web/src/lib/guideShots.json`, which the pages declare and
   `guideShots.test.ts` checks against the files. `importar` and `lista` list the tracks of
