@@ -1,315 +1,202 @@
 import { useTranslation } from 'react-i18next'
 import type { Language } from '../i18n'
 import {
-  CONVERT_EXAMPLES,
+  convertShots,
   INPUT_FORMATS,
   OUTPUT_FORMATS,
   otherConversions,
   type ConvertPage as Page,
 } from '../lib/convertPages'
+import { guideShot } from '../lib/guideShot'
 import { PAGES } from '../lib/nav'
 import DownloadButton from './DownloadButton'
 import Footer from './Footer'
 import Header from './Header'
-import Kicker from './Kicker'
-import Reveal from './Reveal'
+import Picture from './Picture'
+import Questions from './Questions'
 import ScrollProgress from './ScrollProgress'
-import SpectrumDuotone from './SpectrumDuotone'
+import Spectra from './Spectra'
+import { H1, H2, H2_ROOM, H3, LEDE, Section, TEXT, WRAP } from './Wide'
 
 type Row = { what: string; result: string; how: string }
 type Item = { title: string; text: string }
 type Qa = { q: string; a: string }
 
-function ExampleFile({ format, spec, target }: { format: string; spec: string; target?: boolean }) {
-  return (
-    <div className="grid grid-cols-[auto_1fr_auto] items-center gap-3 rounded-xl bg-surface2 p-3">
-      <span
-        aria-hidden="true"
-        className="h-11 w-11 rounded-md bg-gradient-to-br from-purple/40 via-blue/30 to-cyan/30"
-      />
-      <div className="min-w-0">
-        <p className="truncate text-sm font-semibold">Pray (W.I.P. In The Church Mix)</p>
-        <p className="truncate font-mono text-xs text-faint tabular-nums">{spec}</p>
-      </div>
-      <span
-        className={`rounded-md px-2 py-0.5 font-mono text-xs ${
-          target ? 'bg-cyan/15 text-cyan' : 'bg-bg text-muted'
-        }`}
-      >
-        {format}
-      </span>
-    </div>
-  )
-}
+const CARD = 'h-auto w-full rounded-[10px] ring-1 ring-line sm:rounded-[14px]'
 
-function Formats({
-  label,
-  formats,
-  target,
-}: {
-  label: string
-  formats: string[]
-  target?: boolean
-}) {
-  return (
-    <div className="rounded-xl bg-surface2 p-3">
-      <p className="text-xs text-faint">{label}</p>
-      <ul className="mt-2 flex flex-wrap gap-1.5">
-        {formats.map((format) => (
-          <li
-            key={format}
-            className={`rounded-md px-2 py-0.5 font-mono text-xs ${
-              target ? 'bg-cyan/15 text-cyan' : 'bg-bg text-muted'
-            }`}
-          >
-            {format}
-          </li>
-        ))}
-      </ul>
-    </div>
-  )
-}
+// Each picture is cut to the corner its step happens in: the first tracks, the menu open over
+// the button, the line that says it is done.
+const CORNER = ['object-left-top', 'object-left', 'object-left-bottom']
 
-export function Spectrum({
-  src,
-  alt,
-  badge,
-  good,
-}: {
-  src: string
-  alt: string
-  badge: string
-  good?: boolean
-}) {
+function Formats({ label, formats }: { label: string; formats: string[] }) {
   return (
-    <figure className="rounded-xl bg-spectrum p-3">
-      <figcaption
-        className={`mb-2.5 inline-flex rounded-full px-2.5 py-0.5 font-mono text-[11px] ${
-          good ? 'bg-green/15 text-green' : 'bg-red/15 text-red'
-        }`}
-      >
-        {badge}
-      </figcaption>
-      <img src={src} alt={alt} loading="lazy" className="spectrum-duotone w-full rounded-md" />
-    </figure>
+    <div className="grid gap-2 border-t border-line pt-5">
+      <h2 className={H3}>{label}</h2>
+      <p className="text-[clamp(1.6rem,3.6vw,3.2rem)] leading-[1.12] font-semibold tracking-[-0.035em] text-muted">
+        {formats.join(' ')}
+      </p>
+    </div>
   )
 }
 
 export default function ConvertPage({ page }: { page: Page }) {
   const { t, i18n } = useTranslation()
   const lang = i18n.language as Language
-  const keeps = t(`${page}.example.keeps`, { returnObjects: true }) as string[]
   const rows = t(`${page}.carry.rows`, { returnObjects: true }) as Row[]
   const reasons = t(`${page}.why.items`, { returnObjects: true }) as Item[]
   const steps = t(`${page}.steps.items`, { returnObjects: true }) as Item[]
   const faq = t(`${page}.faq.items`, { returnObjects: true }) as Qa[]
-  const example = page === 'convert' ? null : CONVERT_EXAMPLES[page]
+  const shots = convertShots(page)
 
   return (
-    <div className="min-h-screen bg-bg text-fg antialiased">
+    <div className="wide min-h-screen bg-bg text-fg antialiased">
       <ScrollProgress />
 
       <Header page={page} />
 
-      <main id="main" className="relative mx-auto max-w-6xl px-6 sm:px-10">
-        <section className="grid items-center gap-10 pt-12 pb-16 sm:pt-16 lg:grid-cols-[1.1fr_1fr]">
-          <Reveal eager>
-            <h1 className="text-4xl font-semibold tracking-tight text-balance sm:text-5xl">
+      <main id="main" className="relative">
+        <div
+          className={`${WRAP} grid items-center gap-x-[clamp(32px,7vw,120px)] gap-y-10 py-[clamp(36px,6vh,72px)] lg:grid-cols-[1.15fr_1fr]`}
+        >
+          <div>
+            <h1 className={H1}>
               {t(`${page}.h1a`)} {t(`${page}.h1b`)}
             </h1>
-            <p className="mt-5 max-w-xl text-lg leading-relaxed text-muted">{t(`${page}.lede`)}</p>
-            <div className="mt-2 flex flex-col items-start">
-              <div id="hero-download">
-                <DownloadButton location="convert-hero" note={t(`${page}.note`)} />
-              </div>
+            <p className={`mt-6 ${LEDE}`}>{t(`${page}.lede`)}</p>
+            <div id="hero-download">
+              <DownloadButton location="convert-hero" note={t(`${page}.note`)} />
             </div>
-          </Reveal>
-          <Reveal eager delay={120}>
-            <figure
-              data-testid="convert-example"
-              aria-label={t(`${page}.example.label`)}
-              className="rounded-2xl border border-line bg-surface p-4"
-            >
-              {example ? (
-                <ExampleFile format={example[0].format} spec={example[0].spec} />
-              ) : (
-                <Formats label={t('convert.example.in')} formats={INPUT_FORMATS} />
-              )}
-              <p className="py-2 text-center font-mono text-xs text-faint">
-                ↓ {t(`${page}.example.arrow`)}
-              </p>
-              {example ? (
-                <ExampleFile format={example[1].format} spec={example[1].spec} target />
-              ) : (
-                <Formats label={t('convert.example.out')} formats={OUTPUT_FORMATS} target />
-              )}
-              <ul className="mt-4 grid gap-x-4 gap-y-2 text-sm text-muted sm:grid-cols-2">
-                {keeps.map((keep) => (
-                  <li key={keep} className="flex gap-2">
-                    <span aria-hidden="true" className="font-bold text-green">
-                      ✓
-                    </span>
-                    {keep}
-                  </li>
-                ))}
-              </ul>
-            </figure>
-          </Reveal>
-        </section>
+          </div>
+          <div className="w-full max-w-[500px] lg:justify-self-end">
+            {shots.done === 'exportarmp' ? (
+              <img
+                {...guideShot(`fichamp-${lang}.webp`)}
+                alt={t('convert.cardAltMp3')}
+                className={CARD}
+              />
+            ) : (
+              <Picture
+                name={`${lang}/ficha`}
+                alt={t('productPages.common.cardAlt')}
+                width={1214}
+                height={1692}
+                eager
+                className="[&>img]:h-auto [&>img]:w-full [&>img]:rounded-[10px] [&>img]:ring-1 [&>img]:ring-line sm:[&>img]:rounded-[14px]"
+              />
+            )}
+          </div>
+        </div>
 
-        <section className="py-16 sm:py-20">
-          <Kicker>{t(`${page}.carry.kicker`)}</Kicker>
-          <h2 className="mt-3 text-2xl font-semibold tracking-tight text-balance">
-            {t(`${page}.carry.title`)}
-          </h2>
-          <p className="mt-4 max-w-2xl leading-relaxed text-muted">{t(`${page}.carry.lede`)}</p>
-          <div className="mt-8 overflow-x-auto">
-            <table className="w-full border-collapse text-left text-sm">
-              <thead>
-                <tr className="border-b border-line text-xs text-faint">
-                  <th className="py-3 pr-4 font-medium">{t(`${page}.carry.head.what`)}</th>
-                  <th className="hidden py-3 pr-4 font-medium sm:table-cell">
-                    {t(`${page}.carry.head.result`)}
+        {page === 'convert' && (
+          <Section first>
+            <Formats label={t('convert.example.in')} formats={INPUT_FORMATS} />
+            <Formats label={t('convert.example.out')} formats={OUTPUT_FORMATS} />
+          </Section>
+        )}
+
+        <Section first>
+          <div className="grid gap-3">
+            <h2 className={H2}>{t(`${page}.carry.title`)}</h2>
+            <p className={`max-w-[42em] ${TEXT}`}>{t(`${page}.carry.lede`)}</p>
+          </div>
+          <table className="w-full border-b border-line text-left max-lg:block">
+            <thead className="sr-only">
+              <tr>
+                <th>{t(`${page}.carry.head.what`)}</th>
+                <th>{t(`${page}.carry.head.result`)}</th>
+                <th>{t(`${page}.carry.head.how`)}</th>
+              </tr>
+            </thead>
+            <tbody className="max-lg:block">
+              {rows.map((row) => (
+                <tr
+                  key={row.what}
+                  className="border-t border-line align-baseline max-lg:grid max-lg:gap-1.5 max-lg:py-5 lg:[&>*]:py-[clamp(20px,3vh,30px)] lg:[&>*]:pr-10"
+                >
+                  <th
+                    scope="row"
+                    className="text-[clamp(1.25rem,1.9vw,1.65rem)] leading-tight font-semibold tracking-[-0.024em] lg:w-[30%]"
+                  >
+                    {row.what}
                   </th>
-                  <th className="py-3 font-medium">{t(`${page}.carry.head.how`)}</th>
+                  <td className="text-[clamp(1.1rem,1.5vw,1.3rem)] leading-snug font-medium tracking-[-0.015em] text-green lg:w-[25%]">
+                    {row.result}
+                  </td>
+                  <td className={TEXT}>{row.how}</td>
                 </tr>
-              </thead>
-              <tbody>
-                {rows.map((row) => (
-                  <tr key={row.what} className="border-b border-line/60 align-top">
-                    <td className="py-3 pr-4 font-semibold sm:whitespace-nowrap">
-                      {row.what}
-                      <span className="mt-1 block font-mono text-xs font-normal text-green sm:hidden">
-                        ✓ {row.result}
-                      </span>
-                    </td>
-                    <td className="hidden py-3 pr-4 font-mono text-xs whitespace-nowrap text-green sm:table-cell">
-                      ✓ {row.result}
-                    </td>
-                    <td className="py-3 leading-relaxed text-muted">{row.how}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </section>
+              ))}
+            </tbody>
+          </table>
+        </Section>
 
-        <section className="py-16 sm:py-20">
-          <Kicker>{t(`${page}.why.kicker`)}</Kicker>
-          <h2 className="mt-3 text-2xl font-semibold tracking-tight text-balance">
-            {t(`${page}.why.title`)}
-          </h2>
-          <div className="mt-8 grid gap-8 md:grid-cols-3">
-            {reasons.map((reason) => (
-              <div key={reason.title}>
-                <h3 className="font-semibold">{reason.title}</h3>
-                <p className="mt-2 text-sm leading-relaxed text-muted">{reason.text}</p>
-              </div>
-            ))}
-          </div>
-        </section>
-
-        <section className="py-16 sm:py-20">
-          <Kicker>{t(`${page}.steps.kicker`)}</Kicker>
-          <h2 className="mt-3 text-2xl font-semibold tracking-tight text-balance">
-            {t(`${page}.steps.title`)}
-          </h2>
-          <ol className="mt-8 grid gap-5 md:grid-cols-3">
+        <Section first>
+          <h2 className={H2}>{t(`${page}.steps.title`)}</h2>
+          <ol className="grid gap-x-[clamp(24px,3vw,48px)] gap-y-10 md:grid-cols-3">
             {steps.map((step, i) => (
-              <li key={step.title} className="rounded-xl bg-surface2 p-5">
-                <span className="grid h-6 w-6 place-items-center rounded-full bg-cyan font-mono text-xs font-bold text-bg">
-                  {i + 1}
-                </span>
-                <h3 className="mt-3 font-semibold">{step.title}</h3>
-                <p className="mt-1 text-sm leading-relaxed text-muted">{step.text}</p>
+              <li key={step.title} data-testid="convert-step">
+                <div className="mb-5 aspect-[6/5] overflow-hidden rounded-[10px] ring-1 ring-line sm:rounded-[14px]">
+                  <img
+                    {...guideShot(`${[shots.drop, shots.pick, shots.done][i]}-${lang}.webp`)}
+                    alt=""
+                    loading="lazy"
+                    className={`size-full object-cover ${CORNER[i]}`}
+                  />
+                </div>
+                <h3 className={H3}>{step.title}</h3>
+                <p className={`mt-1.5 max-w-[32em] ${TEXT}`}>{step.text}</p>
               </li>
             ))}
           </ol>
           <a
             href={PAGES.guide[lang]}
-            className="mt-6 inline-block text-sm text-fg underline-offset-4 hover:underline font-medium"
+            className="inline-block justify-self-start py-2.5 font-medium text-blue"
           >
             {t(`${page}.steps.guide`)} →
           </a>
-        </section>
+        </Section>
 
-        <section className="py-16 sm:py-20">
-          <Kicker>{t(`${page}.quality.kicker`)}</Kicker>
-          <h2 className="mt-3 text-2xl font-semibold tracking-tight text-balance">
-            {t(`${page}.quality.title`)}
-          </h2>
-          <p className="mt-4 max-w-2xl leading-relaxed text-muted">{t(`${page}.quality.lede`)}</p>
-          <SpectrumDuotone />
-          <div className="mt-8 grid gap-4 md:grid-cols-2">
-            <Spectrum
-              src="/spectrum/lossless-real.jpg"
-              alt={t('home.quality.goodAlt')}
-              badge={t('home.quality.goodBadge')}
-              good
-            />
-            <Spectrum
-              src="/spectrum/lossless-fake.jpg"
-              alt={t('home.quality.fakeAlt')}
-              badge={t('home.quality.fakeBadge')}
-            />
-          </div>
-        </section>
+        <Section room>
+          <Spectra title={t(`${page}.quality.title`)} lede={t(`${page}.quality.lede`)} />
+        </Section>
 
-        <section className="py-16 sm:py-20">
-          <Kicker>{t(`${page}.faq.kicker`)}</Kicker>
-          <h2 className="mt-3 text-2xl font-semibold tracking-tight text-balance">
-            {t(`${page}.faq.title`)}
-          </h2>
-          <div className="mt-8">
-            {faq.map((item) => (
-              <details key={item.q} className="group border-b border-line/60 py-4">
-                <summary className="-my-4 flex cursor-pointer list-none items-center justify-between gap-4 py-4 text-sm font-medium text-fg transition-colors hover:text-blue [&::-webkit-details-marker]:hidden">
-                  {item.q}
-                  <span
-                    className="font-mono text-lg leading-none text-blue transition-transform duration-200 group-open:rotate-45"
-                    aria-hidden="true"
-                  >
-                    +
-                  </span>
-                </summary>
-                <p className="mt-3 max-w-3xl text-sm leading-relaxed text-pretty text-muted">
-                  {item.a}
-                </p>
-              </details>
-            ))}
-          </div>
-        </section>
-
-        <nav aria-labelledby="convert-more" className="py-16 sm:py-20">
-          <h2 id="convert-more" className="text-2xl font-semibold tracking-tight text-balance">
-            {t('footer.convertMore')}
-          </h2>
-          <ul className="mt-8 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            {otherConversions(page).map((other) => (
-              <li key={other}>
-                <a
-                  href={PAGES[other][lang]}
-                  data-testid={`convert-link-${other}`}
-                  className="block rounded-xl bg-surface2 p-4 font-medium transition-colors hover:text-blue"
-                >
-                  {t(`footer.${other}`)} →
-                </a>
+        <Section>
+          <h2 className={H2}>{t(`${page}.why.title`)}</h2>
+          <ul className="grid gap-x-[clamp(24px,3vw,48px)] gap-y-7 md:grid-cols-3">
+            {reasons.map((reason) => (
+              <li key={reason.title}>
+                <h3 className={H3}>{reason.title}</h3>
+                <p className={`mt-1.5 max-w-[32em] ${TEXT}`}>{reason.text}</p>
               </li>
             ))}
           </ul>
-        </nav>
+        </Section>
 
-        <section className="py-20 text-center sm:py-24">
-          <h2 className="text-2xl font-semibold tracking-tight text-balance">
-            {t(`${page}.outro.title`)}
-          </h2>
-          <p className="mx-auto mt-4 max-w-md leading-relaxed text-muted">
-            {t(`${page}.outro.lede`)}
-          </p>
-          <div className="mt-2 flex flex-col items-center text-center">
+        <Section first>
+          <Questions title={t(`${page}.faq.title`)} items={faq} />
+        </Section>
+
+        <Section room>
+          <h2 className={H2_ROOM}>{t(`${page}.outro.title`)}</h2>
+          <p className={`max-w-[42em] ${TEXT}`}>{t(`${page}.outro.lede`)}</p>
+          <div className="-mt-7">
             <DownloadButton location="convert-closing" />
           </div>
-        </section>
+          <nav aria-label={t('footer.convertMore')}>
+            <ul className="flex flex-wrap gap-x-7 gap-y-1 font-medium">
+              {otherConversions(page).map((other) => (
+                <li key={other}>
+                  <a
+                    href={PAGES[other][lang]}
+                    data-testid={`convert-link-${other}`}
+                    className="inline-block py-2.5 text-muted transition-colors hover:text-blue"
+                  >
+                    {t(`footer.${other}`)} →
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </nav>
+        </Section>
       </main>
 
       <Footer />

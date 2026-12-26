@@ -349,6 +349,58 @@ export const SCENES = {
   },
 }
 
+// The pages about WAV and MP3 (/convertir/wav-a-mp3) show their own format, never the AIFF of
+// the guide's scenes. The WAV are read where they are, like the list above.
+const WAV_DIR = resolve(dirname(PRAY), '../..')
+const WAV_TRACKS = [
+  'Alice Deejay/Better Off Alone/Better Off Alone (Signum Remix).wav',
+  'Absolom/Stars/Stars (Extended Mix).wav',
+  'Barthezz/On The Move/On The Move (Original Mix).wav',
+  'Tina Cousins/Pray/Tina Cousins - Pray (W.I.P. In The Church Mix).wav',
+  'DJ Valium/Omen III/Omen III (Klubbheads Remix).wav',
+  "Aquagen/Hard To Say I'm Sorry/Hard To Say I'm Sorry (Club Mix).wav",
+]
+
+export const WAV_SCENE = {
+  frame: { sel: '[data-testid="sidebar"]', height: 480 },
+  run: async (app, page) => {
+    await open(app, page, WAV_TRACKS.map((f) => join(WAV_DIR, f)))
+    await page.locator('[data-testid="track-row"]').nth(1).click()
+    await page.waitForFunction(
+      (n) => document.querySelectorAll('[data-testid="track-row"] [data-testid="track-wave"] svg').length >= n,
+      WAV_TRACKS.length,
+      { timeout: 180000 },
+    )
+    await settle(page)
+  },
+}
+
+export const MP3_SCENES = {
+  convertirmp: {
+    frame: SCENES.convertir.frame,
+    run: async (_app, page) => {
+      await editorTop(page)
+      await page.click('[data-testid="process-format-toggle"]')
+      await page.click('[data-testid="process-format-mp3"]')
+      await page.click('[data-testid="process-format-toggle"]')
+      await wait(page, 600)
+    },
+    after: close,
+  },
+  exportarmp: {
+    frame: SCENES.exportar.frame,
+    run: async (_app, page) => {
+      await page.click('[data-testid="process-btn"]')
+      await page.locator('[data-testid="export-success"]').waitFor({ timeout: 180000 })
+      await wait(page, 1000)
+    },
+  },
+  fichamp: {
+    frame: { sel: `${PANEL}, [data-testid="footer-state"]` },
+    run: async (_app, page) => editorTop(page),
+  },
+}
+
 export const ALBUM_SCENES = {
   album: {
     frame: { sel: '[data-testid="matches-column"]', height: 460 },
@@ -842,6 +894,18 @@ async function main() {
       const { app, page } = await launch(lang, {}, {}, undefined, SCALE)
       await selectPray(app, page)
       for (const [id, scene] of plain) await shoot(app, page, lang, id, scene)
+      await app.close()
+    }
+    if (want('importarwav')) {
+      const { app, page } = await launch(lang, {}, {}, undefined, SCALE)
+      await shoot(app, page, lang, 'importarwav', WAV_SCENE)
+      await app.close()
+    }
+    const mp3 = Object.entries(MP3_SCENES).filter(([id]) => want(id))
+    if (mp3.length) {
+      const { app, page } = await launch(lang, {}, {}, undefined, SCALE)
+      await selectPray(app, page)
+      for (const [id, scene] of mp3) await shoot(app, page, lang, id, scene)
       await app.close()
     }
     const cues = Object.entries(CUE_SCENES).filter(([id]) => want(id))

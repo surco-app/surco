@@ -1,3 +1,5 @@
+import { existsSync } from 'node:fs'
+import { join } from 'node:path'
 import { createElement, type ReactElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { I18nextProvider, type I18nextProviderProps } from 'react-i18next'
@@ -55,5 +57,14 @@ describe('what each page downloads', () => {
     )
     expect(html).toContain(releasesJa[0].title)
     expect(loaded.has('changelog/ja.json')).toBe(false)
+  })
+})
+
+// Nothing on the page shows this picture, so a missing file would only be noticed by a search
+// engine. The READMEs show it too.
+describe('the screenshot search engines are given', () => {
+  it.each(LANGUAGES)('is on the site for %s', (lng) => {
+    const file = join(import.meta.dirname, `../public/hero-app-${lng}.webp`)
+    expect(existsSync(file)).toBe(true)
   })
 })

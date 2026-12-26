@@ -4,7 +4,6 @@ import { I18nextProvider, useTranslation } from 'react-i18next'
 import { Outlet } from 'react-router-dom'
 import type { RouteRecord } from 'vite-react-ssg'
 import { Head } from 'vite-react-ssg'
-import App from './App'
 import Changelog from './components/Changelog'
 import ConvertPageView from './components/ConvertPage'
 import DonateCancel from './components/DonateCancel'
@@ -89,11 +88,10 @@ function DocumentHead({ lng }: { lng: Language }) {
 }
 
 function LocalizedApp({ lng }: { lng: Language }) {
-  const scrolled = SCROLL_HOME[lng]
   return (
     <>
       <DocumentHead lng={lng} />
-      {scrolled ? <ScrollHome copy={scrolled} /> : <App />}
+      <ScrollHome copy={SCROLL_HOME[lng]} />
     </>
   )
 }

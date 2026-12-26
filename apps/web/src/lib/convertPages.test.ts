@@ -10,28 +10,21 @@ const TEXTS = [
   'h1b',
   'lede',
   'note',
-  'example.label',
-  'example.arrow',
-  'carry.kicker',
   'carry.title',
   'carry.lede',
   'carry.head.what',
   'carry.head.result',
   'carry.head.how',
-  'why.kicker',
   'why.title',
-  'steps.kicker',
   'steps.title',
   'steps.guide',
-  'quality.kicker',
   'quality.title',
   'quality.lede',
-  'faq.kicker',
   'faq.title',
   'outro.title',
   'outro.lede',
 ]
-const LISTS = ['example.keeps', 'carry.rows', 'why.items', 'steps.items', 'faq.items']
+const LISTS = ['carry.rows', 'why.items', 'steps.items', 'faq.items']
 
 const copies = Object.fromEntries(
   await Promise.all(

@@ -75,7 +75,7 @@ matriz en `.superpowers/sdd/<plan>/matriz-base.txt`).
 | 8 | **Comprobación, Copias, duplicados y daños.** | Cada tabla tiene una fila que hace algo, no un no-op (ver lista). Restaurar devuelve base y listas juntas. | Restaurar desde Copias con el programa cerrado y deshacer: bytes idénticos. |
 | 9 | **USB**: `usb: true`, `read<P>ExportSelection` (modelo `main/usbExportVirtualdj.ts`), vista del modal. | Cues, loops, rejilla y etiquetas en el XML de baken. | Exportación real con baken (sección 5). |
 | 10 | **Batería y matriz**: fila en `TEST_LIBRARIES`, tablas de reloj, celdas de matriz. | Batería verde con cada paso decidido por las tablas; un fallo en otro programa se arregla en la rama con su test rojo y su commit. | Prueba final completa con los seis programas (cerrados, con copia). |
-| 11 | **Web y tabla de funciones** (`apps/web/src/i18n/locales/*.json`, `apps/web/src/App.tsx`, página de funciones, `docs/funcionalidades.md`). | Solo afirmar lo que pasó la prueba real; test que fija las celdas contra una tabla de datos; prerender en los 6 idiomas. | Boceto dibujado (artifact) aprobado por el usuario antes de construir la tabla; captura con Brave contra `vite preview`. |
+| 11 | **Web y tabla de funciones** (`apps/web/src/i18n/locales/*.json`, `apps/web/src/lib/scrollHomeCopy.ts`, página de funciones, `docs/funcionalidades.md`). | Solo afirmar lo que pasó la prueba real; test que fija las celdas contra una tabla de datos; prerender en los 6 idiomas. | Boceto dibujado (artifact) aprobado por el usuario antes de construir la tabla; captura con Brave contra `vite preview`. |
 
 ## 3. Lo que obliga el compilador
 

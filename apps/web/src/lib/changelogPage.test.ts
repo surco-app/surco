@@ -53,7 +53,7 @@ describe('changelog page', () => {
   })
 
   it('opens on the newest release', () => {
-    expect(latestBlock(render('es'))).toContain(`v${releasesEs[0].version}`)
+    expect(latestBlock(render('es'))).toContain(`>${releasesEs[0].version}<`)
   })
 
   it.each(LANGUAGES)(

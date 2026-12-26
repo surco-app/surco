@@ -8,22 +8,18 @@ import { PAGES } from '../lib/nav'
 import {
   DJ_PROGRAM_NAMES,
   type DjProgram,
-  recipeIndex,
   recipePages,
   recipePathForId,
   settingGroups,
   settingShot,
-  stepLead,
   USE_CASE_SHOTS,
 } from '../lib/useCases'
-import { NotesFold, StepList } from './Blocks'
 import DownloadButton from './DownloadButton'
 import Footer from './Footer'
 import Header from './Header'
-import Kicker from './Kicker'
 import Lightbox from './Lightbox'
-import Reveal from './Reveal'
 import ScrollProgress from './ScrollProgress'
+import { H1, H2, H2_ROOM, H3, LEDE, ROW, Section, TEXT, WRAP } from './Wide'
 
 // A recipe shows a whole window of its own, or borrows the guide's crop of one.
 const screenOf = (shot: string) =>
@@ -60,78 +56,102 @@ export type UseCase = {
   related: Related[]
 }
 
+const FRAME = 'w-full overflow-hidden rounded-[10px] ring-1 ring-line sm:rounded-[14px]'
+
 export function UseCaseOutro() {
   const { t } = useTranslation()
   return (
-    <section className="py-20 text-center sm:py-24">
-      <h2 className="text-2xl font-semibold tracking-tight text-balance">
-        {t('useCases.outroTitle')}
-      </h2>
-      <p className="mx-auto mt-4 max-w-md leading-relaxed text-muted">{t('useCases.outroLede')}</p>
-      <a
-        href={ISSUES_URL}
-        target="_blank"
-        rel="noopener noreferrer"
-        data-testid="use-case-outro-request"
-        onClick={() => trackGithubClick('use-case-outro')}
-        className="mt-3 inline-block text-sm font-medium text-fg underline-offset-4 hover:underline"
-      >
-        {t('useCases.requestCase')}
-      </a>
-      <div className="mt-2 flex flex-col items-center text-center">
+    <Section room>
+      <h2 className={H2_ROOM}>{t('useCases.outroTitle')}</h2>
+      <p className={TEXT}>
+        {t('useCases.outroLede')}{' '}
+        <a
+          href={ISSUES_URL}
+          target="_blank"
+          rel="noopener noreferrer"
+          data-testid="use-case-outro-request"
+          onClick={() => trackGithubClick('use-case-outro')}
+          className="font-medium text-fg underline-offset-4 hover:underline"
+        >
+          {t('useCases.requestCase')}
+        </a>
+      </p>
+      <div className="-mt-7">
         <DownloadButton location="use-cases" />
       </div>
-    </section>
+    </Section>
   )
 }
 
-export function MacBadge() {
+function MacOnly() {
   const { t } = useTranslation()
   return (
-    <span className="inline-flex flex-none rounded-full border border-line px-2 py-0.5 text-xs font-medium whitespace-nowrap text-faint">
+    <span className="text-sm font-medium tracking-normal whitespace-nowrap text-faint">
       {t('useCases.macOnly')}
     </span>
   )
 }
 
+export function RecipeList({
+  cases,
+  testid,
+  summary,
+}: {
+  cases: UseCase[]
+  testid: string
+  summary?: boolean
+}) {
+  const lang = useTranslation().i18n.language as Language
+  return (
+    <ul className="border-b border-line">
+      {cases.map((c) => (
+        <li key={c.id} className="border-t border-line">
+          <a
+            href={recipePathForId(lang, c.id)}
+            data-testid={testid}
+            className="group block py-4 active:text-blue"
+          >
+            <span className={`block transition-colors group-hover:text-blue ${ROW}`}>
+              {c.title} {c.macOnly && <MacOnly />}
+            </span>
+            {summary && (
+              <span className="mt-0.5 block leading-normal text-muted max-lg:hidden">{c.s}</span>
+            )}
+          </a>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
 function SettingRow({ s }: { s: Setting & { n: number } }) {
   const { t } = useTranslation()
-  const path = [t('useCases.settingsRoot'), s.tab, s.section, s.setting].filter(Boolean)
+  const path = [t('useCases.settingsRoot'), s.tab, s.section].filter(Boolean).join(' › ')
   return (
-    <li data-testid="use-case-setting" className="flex gap-3 py-4 first:pt-0 last:pb-0">
-      <span className="mt-px flex h-6 w-6 flex-none items-center justify-center rounded-full bg-amber font-mono text-xs font-bold text-bg">
-        {s.n}
+    <li data-testid="use-case-setting" className="grid grid-cols-[26px_minmax(0,1fr)] gap-x-3.5">
+      {/* The mark the capture carries on that setting, whose app is dark on either page. */}
+      <span className="room block size-[26px] rounded-full">
+        <span className="grid size-full place-items-center rounded-full bg-amber text-sm font-semibold text-bg">
+          {s.n}
+        </span>
       </span>
-      <div className="min-w-0">
-        <p className="flex flex-wrap items-center gap-x-2 gap-y-1.5 text-sm">
-          {path.map((part, i) => (
-            <span key={part} className="flex items-center gap-2">
-              {i > 0 && (
-                <span aria-hidden="true" className="text-faint">
-                  ›
-                </span>
-              )}
-              <span className={i === path.length - 1 ? 'font-semibold text-fg' : 'text-muted'}>
-                {part}
-              </span>
-            </span>
-          ))}
-          <span aria-hidden="true" className="text-faint">
-            ›
-          </span>
-          <span className="rounded-md border border-cyan/25 bg-cyan/10 px-2 py-0.5 font-mono text-xs text-cyan">
-            {s.value ?? t('useCases.on')}
-          </span>
-          {s.optional && (
-            <span className="rounded-full border border-line px-2 text-xs font-medium text-faint">
-              {t('useCases.optional')}
-            </span>
-          )}
+      <div>
+        <p className="text-[15px] leading-relaxed text-muted">
+          {path}
+          {s.optional && ` · ${t('useCases.optional')}`}
         </p>
-        <p className="mt-1.5 text-sm leading-relaxed text-muted">{s.note}</p>
+        <h3 className={`mt-0.5 ${H3}`}>
+          {s.setting} <span className="text-blue">{s.value ?? t('useCases.on')}</span>
+        </h3>
+        <p className={`mt-1.5 ${TEXT}`}>{s.note}</p>
       </div>
     </li>
   )
+}
+
+const STEP_COLUMNS: Record<number, string> = {
+  2: 'md:grid-cols-2',
+  4: 'md:grid-cols-2 lg:grid-cols-4',
 }
 
 export default function UseCasePage({ id }: { id: string }) {
@@ -142,185 +162,187 @@ export default function UseCasePage({ id }: { id: string }) {
   const groups = t('useCases.groups', { returnObjects: true }) as Group[]
   const c = cases.find((o) => o.id === id) as UseCase
   const group = groups.find((g) => g.id === c.group)
+  const more = cases.filter((o) => o.group === c.group && o.id !== id)
   const alternates = recipePages().find((page) => page.lang === lang && page.id === id)?.alternates
   const [shot, setShot] = useState<{ src: string; caption: string } | null>(null)
   const [shotOpen, setShotOpen] = useState(false)
+  const zoom = (src: string, caption: string) => {
+    setShot({ src, caption })
+    setShotOpen(true)
+  }
+  const screen = c.shot && c.shotCaption ? { ...screenOf(c.shot), caption: c.shotCaption } : null
 
   return (
-    <div id="top" className="min-h-screen bg-bg text-fg antialiased">
+    <div id="top" className="wide min-h-screen bg-bg text-fg antialiased">
       <ScrollProgress />
 
       <Header page="useCases" alternates={alternates} />
 
-      <main
-        id="main"
-        className="relative mx-auto max-w-3xl px-6 sm:px-10 lg:grid lg:max-w-6xl lg:grid-cols-[14rem_minmax(0,1fr)] lg:gap-16"
-      >
-        <aside className="hidden lg:block">
-          <nav
-            data-testid="use-case-side-index"
-            aria-label={t('useCases.kicker')}
-            className="sticky top-24 mt-16 max-h-[calc(100vh-8rem)] overflow-y-auto pr-2"
-          >
+      <main id="main" className="relative">
+        <article data-testid="use-case">
+          <div className={`${WRAP} pt-[clamp(20px,4vh,40px)] pb-[clamp(36px,6vh,64px)]`}>
             <a
               href={PAGES.useCases[lang]}
-              className="text-sm font-medium text-faint transition-colors hover:text-fg"
+              data-testid="use-case-back"
+              className="inline-block py-2.5 font-medium text-blue"
             >
-              {t('useCases.kicker')}
+              ‹ {t('useCases.backLabel')}
             </a>
-            {recipeIndex(groups, cases).map((g) => (
-              <div key={g.id} className="mt-5">
-                <p className="text-xs font-medium text-subtle">{g.title}</p>
-                <ul className="mt-2 space-y-1.5">
-                  {g.cases.map((o) => (
-                    <li key={o.id}>
-                      <a
-                        href={recipePathForId(lang, o.id)}
-                        aria-current={o.id === id ? 'page' : undefined}
-                        className={`block text-[13px] leading-snug transition-colors ${o.id === id ? 'font-medium text-blue' : 'text-muted hover:text-fg'}`}
-                      >
-                        {o.title}
-                      </a>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            ))}
-          </nav>
-        </aside>
-
-        <div className="min-w-0 max-w-3xl">
-          <article data-testid="use-case" className="pt-12 pb-12 sm:pt-16">
-            <Reveal eager>
-              <a
-                href={PAGES.useCases[lang]}
-                data-testid="use-case-back"
-                className="text-sm text-muted transition-colors hover:text-fg"
-              >
-                ‹ {t('useCases.backLabel')}
-              </a>
-              <div className="mt-8">
-                <Kicker>{group?.title}</Kicker>
-              </div>
-              <h1 className="mt-3 text-3xl font-semibold tracking-tight text-balance sm:text-5xl">
-                {c.title}
-              </h1>
-              {c.macOnly && (
-                <p className="mt-3">
-                  <MacBadge />
-                </p>
-              )}
-              {c.body.map((p) => (
-                <p key={p} className="mt-4 max-w-2xl leading-relaxed text-muted">
-                  {p}
-                </p>
-              ))}
-
-              {c.shot && c.shotCaption && (
-                <button
-                  type="button"
-                  data-testid="use-case-screen"
-                  onClick={() => {
-                    setShot({ src: `/${c.shot}`, caption: c.shotCaption ?? '' })
-                    setShotOpen(true)
-                  }}
-                  className="mt-8 block w-full cursor-zoom-in overflow-hidden rounded-xl border border-line"
-                >
-                  <img
-                    {...screenOf(c.shot)}
-                    alt={c.shotCaption}
-                    loading="lazy"
-                    className="block h-auto w-full"
-                  />
-                </button>
-              )}
-
-              {c.settings.length > 0 && (
-                <>
-                  <p className="mt-10 text-sm font-medium text-faint">
-                    {t('useCases.settingsLabel')}
+            <div className="mt-3 grid gap-x-[clamp(32px,6vw,96px)] gap-y-5 lg:grid-cols-[1.5fr_1fr] lg:items-end">
+              <h1 className={H1}>{c.title}</h1>
+              <div className="grid gap-3">
+                {c.macOnly && (
+                  <p>
+                    <MacOnly />
                   </p>
-                  <p className="mt-1 text-sm text-muted">{t('useCases.settingsHint')}</p>
-                  {settingGroups(c.settings).map((group, i) => {
-                    const src = settingShot(lang, c.id, i)
-                    const [width, height] = USE_CASE_SHOTS[src] ?? []
-                    const caption = [
-                      t('useCases.settingsRoot'),
-                      group.tab,
-                      group.program && DJ_PROGRAM_NAMES[group.program],
-                    ]
-                      .filter(Boolean)
-                      .join(' › ')
-                    return (
-                      <div key={caption} className="mt-5 border-t border-line pt-5">
-                        <ul className="divide-y divide-line/60">
-                          {group.settings.map((s) => (
-                            <SettingRow key={`${s.tab}-${s.setting}`} s={s} />
-                          ))}
-                        </ul>
-                        <details
-                          data-testid="use-case-shot-fold"
-                          className="mt-4 rounded-xl border border-line bg-surface2/40"
-                        >
-                          <summary className="cursor-pointer px-4 py-3 text-sm text-subtle">
-                            {t('useCases.showShot', { place: caption })}
-                          </summary>
-                          <button
-                            type="button"
-                            data-testid="use-case-shot"
-                            onClick={() => {
-                              setShot({ src: `/use-cases/${src}`, caption })
-                              setShotOpen(true)
-                            }}
-                            className="block w-full cursor-zoom-in overflow-hidden rounded-b-xl border-t border-line"
-                          >
-                            <img
-                              src={`/use-cases/${src}`}
-                              alt={caption}
-                              width={width}
-                              height={height}
-                              loading="lazy"
-                              className="block h-auto w-full"
-                            />
-                          </button>
-                        </details>
-                      </div>
-                    )
-                  })}
-                </>
-              )}
+                )}
+                {c.body.map((p) => (
+                  <p key={p} className={LEDE}>
+                    {p}
+                  </p>
+                ))}
+              </div>
+            </div>
+          </div>
 
-              <p className="mt-10 text-sm font-medium text-faint">{t('useCases.stepsLabel')}</p>
-              <StepList
-                steps={c.steps.map((step) => ({
-                  lead: stepLead(step.title, lang),
-                  text: step.text,
-                }))}
-                itemTestid="use-case-step"
-              />
-              <NotesFold label={t('guide.notesLabel')} points={c.points} testid="use-case-notes" />
+          {screen && (
+            <Section first>
+              <button
+                type="button"
+                data-testid="use-case-screen"
+                onClick={() => zoom(screen.src, screen.caption)}
+                className={`block cursor-zoom-in ${FRAME}`}
+              >
+                <img
+                  src={screen.src}
+                  width={screen.width}
+                  height={screen.height}
+                  alt={screen.caption}
+                  className="block h-auto w-full"
+                />
+              </button>
+            </Section>
+          )}
 
-              {c.related.length > 0 && (
-                <p className="mt-8 text-sm text-faint">
-                  {t('useCases.relatedLabel')}{' '}
-                  {c.related.map((r, i) => (
-                    <span key={r.anchor}>
-                      {i > 0 && ' · '}
-                      <a
-                        href={`${guideHref}#${r.anchor}`}
-                        className="text-fg underline-offset-4 hover:underline font-medium"
+          {c.settings.length > 0 && (
+            <Section first>
+              <div className="grid gap-3">
+                <h2 className={H2}>{t('useCases.settingsLabel')}</h2>
+                <p className={TEXT}>{t('useCases.settingsHint')}</p>
+              </div>
+              <div>
+                {settingGroups(c.settings).map((tab, i) => {
+                  const file = settingShot(lang, c.id, i)
+                  const [width, height] = USE_CASE_SHOTS[file] ?? []
+                  const caption = [
+                    t('useCases.settingsRoot'),
+                    tab.tab,
+                    tab.program && DJ_PROGRAM_NAMES[tab.program],
+                  ]
+                    .filter(Boolean)
+                    .join(' › ')
+                  return (
+                    <div
+                      key={caption}
+                      className="grid items-start gap-x-[clamp(32px,6vw,96px)] gap-y-7 border-t border-line py-[clamp(28px,5vh,52px)] last:pb-0 lg:grid-cols-[1fr_1.15fr]"
+                    >
+                      <ul className="grid gap-[30px]">
+                        {tab.settings.map((s) => (
+                          <SettingRow key={`${s.tab}-${s.setting}`} s={s} />
+                        ))}
+                      </ul>
+                      <button
+                        type="button"
+                        data-testid="use-case-shot"
+                        onClick={() => zoom(`/use-cases/${file}`, caption)}
+                        className={`block cursor-zoom-in ${FRAME}`}
                       >
-                        {r.label}
-                      </a>
-                    </span>
-                  ))}
-                </p>
-              )}
-            </Reveal>
-          </article>
+                        <img
+                          src={`/use-cases/${file}`}
+                          alt={caption}
+                          width={width}
+                          height={height}
+                          loading="lazy"
+                          className="block h-auto w-full"
+                        />
+                      </button>
+                    </div>
+                  )
+                })}
+              </div>
+            </Section>
+          )}
 
-          <UseCaseOutro />
-        </div>
+          <Section room>
+            <h2 className={H2}>{t('useCases.stepsLabel')}</h2>
+            <ol
+              className={`grid gap-8 ${STEP_COLUMNS[c.steps.length] ?? 'md:grid-cols-2 lg:grid-cols-3'}`}
+            >
+              {c.steps.map((step, i) => (
+                <li
+                  key={step.title}
+                  data-testid="use-case-step"
+                  className="border-t border-line pt-5"
+                >
+                  <span
+                    aria-hidden="true"
+                    className="block text-[clamp(2rem,3.4vw,3rem)] leading-none font-semibold tracking-[-0.04em] text-blue"
+                  >
+                    {i + 1}
+                  </span>
+                  <h3 className={`mt-4 ${H3}`}>{step.title}</h3>
+                  <p className={`mt-1.5 max-w-[34em] ${TEXT}`}>{step.text}</p>
+                </li>
+              ))}
+            </ol>
+          </Section>
+
+          {(c.points.length > 0 || c.related.length > 0) && (
+            <Section>
+              <div className="grid gap-x-[clamp(32px,6vw,96px)] gap-y-6 lg:grid-cols-[1fr_1.7fr]">
+                <h2 className={H2}>
+                  {c.points.length > 0 ? t('guide.notesLabel') : t('useCases.relatedLabel')}
+                </h2>
+                <div>
+                  {c.points.length > 0 && (
+                    <ul data-testid="use-case-notes" className="divide-y divide-line">
+                      {c.points.map((point) => (
+                        <li key={point} className={`py-[18px] first:pt-0 ${TEXT}`}>
+                          {point}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                  {c.related.length > 0 && (
+                    <p className="flex flex-wrap gap-x-7 text-muted">
+                      {c.points.length > 0 && (
+                        <span className="py-2.5">{t('useCases.relatedLabel')}</span>
+                      )}
+                      {c.related.map((r) => (
+                        <a
+                          key={r.anchor}
+                          href={`${guideHref}#${r.anchor}`}
+                          className="py-2.5 font-medium text-blue"
+                        >
+                          {r.label} →
+                        </a>
+                      ))}
+                    </p>
+                  )}
+                </div>
+              </div>
+            </Section>
+          )}
+        </article>
+
+        <Section first={c.points.length > 0 || c.related.length > 0}>
+          <div className="grid gap-x-[clamp(32px,6vw,96px)] gap-y-6 lg:grid-cols-[1fr_1.7fr]">
+            <h2 className={H2}>{group?.title}</h2>
+            <RecipeList cases={more} testid="use-case-more" />
+          </div>
+        </Section>
+
+        <UseCaseOutro />
       </main>
 
       <Lightbox

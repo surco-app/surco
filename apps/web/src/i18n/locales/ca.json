@@ -45,8 +45,7 @@
   "hero": {
     "latestRelease": "Novetat a la {{version}}",
     "h1a": "De la descàrrega",
-    "h1b": "a la cabina, amb un clic.",
-    "ledeShort": "Convertir, etiquetar, comprovar la qualitat i endreçar a Apple Music o Engine DJ. El que feies saltant entre quatre o cinc apps, Surco ho fa en una de sola. De minuts per pista a un parell de segons."
+    "h1b": "a la cabina, amb un clic."
   },
   "features": {
     "kicker": "Funcions",
@@ -563,52 +562,6 @@
       "Navegar per les pistes",
       "Cercar a Discogs"
     ]
-  },
-  "how": {
-    "kicker": "Com funciona",
-    "title": "Tres passos i a punxar",
-    "guideCta": "Veure la guia completa →",
-    "steps": [
-      {
-        "title": "Deixa anar les pistes",
-        "body": "Arrossega els teus WAV, FLAC, AIFF o MP3. Surco en llegeix al moment les etiquetes i la caràtula."
-      },
-      {
-        "title": "Tria el disc",
-        "body": "Cerca a Discogs, Bandcamp, Deezer, Beatport, MusicBrainz o Apple Music i aplica artista, àlbum, any, gènere i caràtula amb un clic."
-      },
-      {
-        "title": "Exporta i llestos",
-        "body": "Converteix a AIFF, WAV, FLAC, ALAC o MP3, revisa l'espectre i envia la pista a Apple Music o a Engine DJ."
-      }
-    ]
-  },
-  "showcase": {
-    "alt": "Surco a macOS amb la llista de pistes, el match de Discogs, l'editor de metadades i l'anàlisi de qualitat",
-    "zoom": "Ampliar la captura",
-    "pause": "Pausar el vídeo",
-    "tour": {
-      "tracks": {
-        "title": "Llista de pistes",
-        "desc": "Les teves pistes i el filtre del que ja és a la teva biblioteca d'Apple Music o Engine DJ."
-      },
-      "discogs": {
-        "title": "Match de Discogs, Bandcamp, Deezer, Beatport, MusicBrainz i Apple Music",
-        "desc": "Cerca el disc exacte a Discogs, Bandcamp, Deezer, Beatport, MusicBrainz o Apple Music, de l'edició de club al single comercial, i tria la versió correcta."
-      },
-      "metadata": {
-        "title": "Editor de metadades",
-        "desc": "Títol, artista, àlbum, gènere i caràtula. Edita-ho tot en un sol lloc."
-      },
-      "quality": {
-        "title": "Qualitat d'àudio",
-        "desc": "L'espectre delata els falsos. Aguts que falten en un suposat lossless."
-      },
-      "convert": {
-        "title": "Converteix i arxiva",
-        "desc": "A AIFF, WAV, FLAC, ALAC o MP3 i directe a la teva biblioteca d'Apple Music o Engine DJ, en un clic."
-      }
-    }
   },
   "footer": {
     "tagline": "Converteix, etiqueta i organitza les teves pistes de DJ, a punt per punxar en pocs segons.",
@@ -1440,313 +1393,13 @@
     "outroLede": "Baixa Surco i prepara les teves primeres pistes en un parell de minuts."
   },
   "home": {
-    "replay": "Tornar a veure l'animació",
-    "anchorLink": "Enllaç a aquest exemple",
-    "quality": {
-      "title": "Aquell lossless era un MP3.",
-      "lede": "Comprar lossless no garanteix que ho sigui. Si algú ha convertit un MP3 a FLAC, WAV o AIFF, el fitxer pesa el mateix però a l'espectre es veu el mur. Surco te'l marca abans que la pista surti de casa.",
-      "goodAlt": "Espectre d'un FLAC autèntic, amb l'energia fins a dalt de tot i sense tall",
-      "fakeAlt": "Espectre d'un MP3 transcodificat a FLAC, amb una banda buida per sobre de 16 kHz i la vora recta",
-      "section": "Qualitat d'àudio",
-      "good": "Bona qualitat",
-      "bad": "Mala qualitat",
-      "analyzing": "Analitzant l'espectre…",
-      "highsGood": "aguts fins a ~21,2 kHz",
-      "highsBad": "aguts fins a ~16 kHz",
-      "evidenceGood": "No s'ha detectat cap tall de còdec. Aguts fins a ~21,2 kHz.",
-      "evidenceBad": "Tall de còdec a ~16 kHz. L'origen era amb pèrdua.",
-      "goodBadge": "● Bona qualitat",
-      "fakeBadge": "● Fals lossless"
-    },
-    "tag": {
-      "title": "Les etiquetes, de Discogs, en un clic.",
-      "lede": "Discogs per als segells, Bandcamp per a les autoedicions, Deezer i Apple Music per al comercial, Beatport per al que sona als clubs i MusicBrainz per a tota la resta. Un clic i hi entra tot. Artista, segell, any, BPM i caràtula.",
-      "all": "Tots ({{count}})"
-    },
-    "batch": {
-      "title": "I apareix sola al teu Apple Music.",
-      "lede": "Tria el format i la destinació i converteix la carpeta sencera. No importes res. La pista apareix a Apple Music amb la caràtula posada, a Engine DJ amb puntuació i playlist, i a rekordbox, Traktor, Serato i VirtualDJ si els sincronitzes.",
-      "stage": "Convertint a AIFF…",
-      "converting": "Convertint… {{done}}/{{total}}",
-      "converted": "{{count}} convertides",
-      "editing": "Editant {{count}} pistes",
-      "mixed": "Diversos valors",
-      "genreAll": "Gènere · totes les pistes",
-      "button": "Convertir ({{count}}) · AIFF + Apple Music",
-      "added": "✓ {{count}} pistes afegides a Apple Music"
-    },
     "heroFree": "Gratis. macOS, Windows i Linux. Sense compte.",
     "heroStatsTotal_one": "<n>{{total}}</n> baixada",
     "heroStatsTotal_other": "<n>{{total}}</n> baixades",
     "closeTitle": "Tot això, en una finestra.",
-    "closeNote": "Sense núvol, sense límits i sense registrar-te. S'actualitza sol.",
-    "closeDirect": "Baixada directa",
-    "closeSafeLead": "Els teus originals, a recer.",
-    "closeSafeRest": "El que fan servir el teu programa de DJ o Apple Music canvia al seu lloc i ells el segueixen. La resta va on triïs. Notaritzat per Apple.",
-    "closeStatsLead": "Sense telemetria.",
-    "closeStatsRest": "Surco no sap qui el fa servir ni què fas amb la teva música. L'únic que és públic són les baixades, i les tens a <stats>Estadístiques</stats>.",
     "allFeatures": "Veure tot el que fa →",
-    "worksWithSources": "Etiqueta des de",
-    "worksWithPrograms": "Exporta a",
-    "heroLede": "Surco converteix les teves pistes, les etiqueta des de Discogs o Beatport, comprova que el lossless ho sigui de debò i les deixa a rekordbox, Traktor, Engine DJ, Serato, VirtualDJ o Apple Music.",
-    "anchors": {
-      "see": "Veure com",
-      "quality": {
-        "lead": "Enxampa els falsos lossless.",
-        "rest": "El FLAC que vas comprar pot ser un MP3 inflat."
-      },
-      "tag": {
-        "title": "Totes les metadades, en un clic",
-        "note": "Discogs, Bandcamp, Deezer, Beatport, MusicBrainz i Apple Music. Artista, segell, any, BPM i caràtula.",
-        "lead": "Etiquetes en un clic.",
-        "rest": "Artista, segell, any, BPM i caràtula de sis fonts."
-      },
-      "export": {
-        "title": "I apareixen al teu programa",
-        "note": "Apple Music, Engine DJ, rekordbox, Traktor, Serato o VirtualDJ. Sense importar res.",
-        "lead": "Directe al teu programa.",
-        "rest": "Apareix a rekordbox, Traktor, Engine DJ, Serato, VirtualDJ o Apple Music."
-      }
-    },
-    "replace": {
-      "title": "Millora el fitxer. Les teves playlists ni se n'assabenten.",
-      "lede": "Si la pista ja és al teu Apple Music o al teu programa de DJ, el botó t’ofereix «Substituir». Surco canvia el fitxer i cada programa apunta al nou, així que no has de tornar a posar la pista a mà a cada playlist.",
-      "convertAll": "Convertir 1 pista",
-      "search": "Cercar pistes",
-      "file": "Fitxer",
-      "metadata": "Metadades",
-      "fieldTitle": "Títol",
-      "fieldArtist": "Artista",
-      "fieldAlbum": "Àlbum",
-      "button": "Substituir",
-      "converting": "Convertint a AIFF…",
-      "appleMusic": "Substituint a Apple Music…",
-      "added": "✓ Substituït a Apple Music",
-      "activity": "Activitat",
-      "activityRow": "Actualitzant la col·lecció de rekordbox",
-      "activityDetail": "1 pista apuntada al fitxer nou",
-      "collection": "Col·lecció",
-      "location": "Ubicació",
-      "inPlaylists": "És a",
-      "playlistsLabel": "Playlists",
-      "cuesLabel": "Cue points",
-      "intact": "sense tocar",
-      "inPlace": "al seu lloc",
-      "fieldYear": "Any",
-      "points": {
-        "anyFormat": {
-          "title": "D'MP3 a AIFF, o al que vulguis",
-          "text": "Val qualsevol format, fins i tot el mateix, d'un MP3 de 128 a un de 320."
-        },
-        "playlists": {
-          "title": "Les playlists, intactes",
-          "text": "La pista continua a totes les playlists on era, i els seus cues es mouen amb l’àudio si la còpia nova comença una mica abans o després."
-        },
-        "programs": {
-          "title": "A tots els teus programes",
-          "text": "Apple Music, i també rekordbox, Engine DJ, Traktor, Serato i VirtualDJ si els sincronitzes."
-        }
-      }
-    },
-    "sync": {
-      "title": "Ho canvies un cop. Ho veuen tots els teus programes.",
-      "lede": "Obre la pista des de la pestanya d'Apple Music o de rekordbox, corregeix el títol, el gènere o el nom del fitxer i prem «Actualitzar». Surco porta el canvi a Apple Music, rekordbox, Traktor, Engine DJ, Serato i VirtualDJ, i a cadascun continua sent la mateixa pista.",
-      "tabAppleMusic": "Pestanya Apple Music",
-      "tabRekordbox": "Pestanya rekordbox",
-      "fieldTitle": "Títol",
-      "fieldGenre": "Gènere",
-      "fieldFile": "Nom del fitxer",
-      "button": "Actualitzar",
-      "saved": "Etiquetes actualitzades",
-      "origin": "origen",
-      "points": {
-        "anyTab": {
-          "title": "Des de qualsevol pestanya",
-          "text": "Tant és de quin programa obris la pista. El canvi surt de Surco i arriba als altres."
-        },
-        "sameTrack": {
-          "title": "La mateixa pista a tot arreu",
-          "text": "Canvia el nom del fitxer i cada programa apunta al nou, amb les seves playlists i els seus cues."
-        },
-        "waits": {
-          "title": "Si és obert, espera",
-          "text": "Un programa obert rep el canvi tan bon punt el tanques. Cadascun, amb la sincronització activada."
-        }
-      }
-    },
     "cues": {
-      "title": "Marca el drop. La resta de cues es posen sols.",
-      "lede": "Fes clic on esclata la pista, o deixa que «Marcar automàticament» el trobi. El teu flux col·loca els altres cues igual a cada pista i Surco els desa a rekordbox, Engine DJ, Traktor, Serato o VirtualDJ.",
-      "moreWays": "Mira altres maneres de marcar →",
-      "unsaved": "Sense desar",
-      "flow": "Flux",
-      "flowName": "Pujada",
-      "discard": "Descartar els canvis",
-      "save": "Desar a rekordbox",
-      "addCall": "+ CALL",
-      "autoButton": "Marcar automàticament",
-      "ask": "Trenca aquí?",
-      "points": {
-        "oneClick": {
-          "title": "Un clic, no vuit",
-          "text": "Marques on esclata la pista i el flux posa tots els altres cues."
-        },
-        "yourFlow": {
-          "title": "El teu flux, no el d'un altre",
-          "text": "Els cues cauen on tu els poses sempre, igual a cada pista."
-        },
-        "programs": {
-          "title": "Directe al teu programa",
-          "text": "rekordbox, Engine DJ, Traktor, Serato i VirtualDJ. Engine DJ, Traktor, Serato i VirtualDJ només reben els hot cues."
-        }
-      },
-      "grid": {
-        "title": "Troba els cues que no cauen al cop.",
-        "text": "A rekordbox, Engine DJ i Traktor, Surco mesura cada cue respecte de la graella i et mostra les pistes que se’n desvien. Si el que falla és la graella, l’arrossegues amb ⌥ i «Imant al cop» l’enganxa al bombo. Tu tries a partir de quants ms compta.",
-        "clearAll": "Esborrar tots els cues",
-        "miss": "a {{ms}} ms del cop",
-        "hit": "al cop",
-        "filters": {
-          "silence": "Silenci per retallar",
-          "noCues": "Sense cues",
-          "offGrid": "Cues malament"
-        }
-      }
-    },
-    "app": {
-      "search": "Cercar pistes",
-      "file": "Fitxer",
-      "metadata": "Metadades",
-      "notInLibrary": "No és a Apple Music",
-      "fieldTitle": "Títol",
-      "fieldArtist": "Artista",
-      "fieldAlbum": "Àlbum",
-      "fieldYear": "Any",
-      "fieldGenre": "Gènere",
-      "convert": "Convertir",
-      "convertCount": "Convertir {{count}} pistes",
-      "convertTo": "Convertir a AIFF",
-      "missingArtist": "Falta l'artista"
-    },
-    "matching": {
-      "title": "Els temes que combinen, tots junts.",
-      "lede": "Marques els temes que sonen bé junts a rekordbox o des de Surco. Surco t’ensenya les teves parelles en blocs, et proposa les que ja punxes seguides i et deixa provar-les al Reproductor. Amb un clic, els teus blocs són una playlist.",
-      "button": "Crear playlist",
-      "playlist": "Playlist Matching",
-      "points": {
-        "programs": {
-          "title": "Als teus cinc programes",
-          "text": "rekordbox guarda les teves parelles al seu Matching. A Traktor, Engine DJ, Serato i VirtualDJ les guarda Surco, i continuen allà quan converteixes una pista."
-        },
-        "mixes": {
-          "title": "Les que ja punxes juntes",
-          "text": "Surco llegeix les teves playlists de sessions i et proposa les parelles que més repeteixes. Les acceptes amb un clic, o tries diverses pistes i les aparelles entre si."
-        },
-        "try": {
-          "title": "Prova-les al Reproductor",
-          "text": "En passar per un suggeriment apareix un botó de reproduir. Carrega la parella al Reproductor al costat de la pista de l’editor, per sentir la mescla abans d’acceptar-la."
-        }
-      },
-      "editor": {
-        "suggested": "Les punxes juntes sovint",
-        "search": "Cerca a rekordbox"
-      }
-    },
-    "player": {
-      "title": "Prova la mescla abans de punxar-la.",
-      "lede": "Obre el Reproductor i carrega dues pistes de la teva playlist. Cada deck porta els teus cues, la teva graella, tempo, sync i loops, i la llista et diu quina pista encaixa millor amb la que sona.",
-      "points": {
-        "fit": {
-          "title": "Encaix",
-          "text": "Cada pista porta una nota de 0 a 100 % davant de la que sona. Compta el to, el tempo, si sonen semblant i si ja les has punxat juntes."
-        },
-        "types": {
-          "title": "Bases i vocals",
-          "text": "Si sona una base, pugen les vocals. Si sona una vocal, pugen les bases. Surco escolta la teva música al teu ordinador per distingir-les."
-        },
-        "cues": {
-          "title": "Els teus cues, la teva graella",
-          "text": "Els decks llegeixen els cues i la graella del teu programa DJ. Sync posa les dues pistes a compàs i els salts i els loops van quantitzats."
-        }
-      },
-      "ui": {
-        "drop": "Arrossega una pista aquí",
-        "list": "Llista",
-        "player": "Reproductor",
-        "fitWith": "Encaix amb",
-        "off": "No",
-        "auto": "Auto",
-        "call": "Call",
-        "jump": "Salt",
-        "loop": "Loop",
-        "search": "Cerca",
-        "title": "Títol",
-        "artist": "Artista",
-        "bpm": "BPM",
-        "key": "To",
-        "fit": "Encaix",
-        "vocal": "Vocal",
-        "tracks_one": "{{count}} pista",
-        "tracks_other": "{{count}} pistes"
-      }
-    },
-    "speed": {
-      "title": "Ràpid, molt ràpid.",
-      "lede": "Surco respon a l'instant, per gran que sigui la teva biblioteca.",
-      "figures": {
-        "open": "El que triga a respondre la pestanya de rekordbox amb 14.835 pistes",
-        "select": "Pistes de Traktor seleccionades de cop, sense esperar",
-        "clear": "Esborrar els cues de 13.280 pistes a Engine DJ"
-      }
-    },
-    "review": {
-      "title": "Troba les errates i els duplicats de la teva biblioteca",
-      "lede": "Surco repassa la teva biblioteca d'Apple Music, la carpeta que hi deixis anar o una playlist de rekordbox, Engine DJ, Traktor, Serato o VirtualDJ, i agrupa el que està escrit de diverses maneres, els espais i caràcters invisibles que s'hi colen quan copies d'una web i les pistes repetides. Tries com ha de quedar i el canvi arriba als fitxers, a Apple Music i, si els sincronitzes, a rekordbox, Engine DJ, Traktor, Serato i VirtualDJ.",
-      "points": {
-        "spelling": {
-          "title": "Grafies",
-          "text": "DJ Lara i Dj Lara, Head Horny's amb dos apòstrofs diferents, accents que no quadren."
-        },
-        "typo": {
-          "title": "Errates",
-          "text": "Rahcel per Rachel. Una errata no entra mai sola a la tanda, la decideixes tu."
-        },
-        "duplicate": {
-          "title": "Duplicats",
-          "text": "La mateixa pista dues vegades. La còpia que es queda entra a les playlists de la que treus."
-        },
-        "everywhere": {
-          "title": "A tot arreu",
-          "text": "Fitxers, Apple Music, rekordbox, Engine DJ, Traktor, Serato i VirtualDJ, amb còpia de cada fitxer i de cada biblioteca de DJ, que restaures des de Còpies. I les correccions tenen Desfer."
-        }
-      },
-      "all": "Tot",
-      "artist": "Artista",
-      "bothArtists": "Artista i artista de l'àlbum",
-      "tracks_one": "{{count}} pista",
-      "tracks_other": "{{count}} pistes",
-      "copies": "{{count}} còpies",
-      "inBatch": "a la tanda",
-      "badge": {
-        "case": "Majúscules",
-        "invisible": "Invisibles",
-        "punctuation": "Signes",
-        "typo": "Errata",
-        "duplicate": "Duplicat"
-      },
-      "typo": "possible errata",
-      "tie": "Empat. Tria quina es queda.",
-      "options": "Com està i com queda",
-      "keeps": "Es queda",
-      "fieldTitle": "Títol",
-      "now": "Ara",
-      "after": "Queda",
-      "where": "On",
-      "music": "Music",
-      "file": "Fitxer",
-      "applyCount_one": "Aplicar {{count}} canvi",
-      "applyCount_other": "Aplicar {{count}} canvis",
-      "done": "rekordbox · 4 pistes actualitzades, playlists i cues intactes"
+      "moreWays": "Mira altres maneres de marcar →"
     }
   },
   "convert": {
@@ -1757,19 +1410,11 @@
     "lede": "De FLAC a AIFF per al CDJ, de WAV a MP3 perquè càpiga a l'USB o de MP3 al que demani el teu programa. Surco converteix en qualsevol direcció i porta amb l'àudio les etiquetes, la caràtula i els cues de Traktor.",
     "note": "macOS, Windows i Linux. Sense compte i sense subscripció.",
     "example": {
-      "label": "Formats que entren i surten",
-      "arrow": "en qualsevol direcció",
       "in": "Entra",
-      "out": "Surt",
-      "keeps": [
-        "Etiquetes i caràtula",
-        "Cues i beatgrid de Traktor",
-        "Bits i freqüència, tret que els canviïs",
-        "Per lots i en paral·lel"
-      ]
+      "out": "Surt"
     },
+    "cardAltMp3": "La fitxa d'una pista a Surco, amb la caràtula i les etiquetes posades i ja convertida a MP3",
     "carry": {
-      "kicker": "Què passa a l'altra banda",
       "title": "El que porta el fitxer arriba a l'altre format",
       "lede": "Cada format desa les etiquetes a la seva manera. Surco les reescriu en la forma que espera el de destinació.",
       "head": {
@@ -1806,7 +1451,6 @@
       ]
     },
     "why": {
-      "kicker": "Per a què",
       "title": "Cada format, per al que serveix",
       "items": [
         {
@@ -1824,7 +1468,6 @@
       ]
     },
     "steps": {
-      "kicker": "Com es fa",
       "title": "Convertir en tres passos",
       "items": [
         {
@@ -1843,12 +1486,10 @@
       "guide": "Pas a pas a la guia"
     },
     "quality": {
-      "kicker": "Abans de convertir",
       "title": "El teu lossless és de debò sense pèrdua?",
       "lede": "Un MP3 convertit a FLAC, a WAV o a AIFF pesa el mateix que l'autèntic. L'espectre el delata, perquè el so es talla en sec. Surco revisa cada pista abans que la converteixis."
     },
     "faq": {
-      "kicker": "Preguntes",
       "title": "Preguntes sobre convertir",
       "items": [
         {
@@ -1885,18 +1526,7 @@
     "h1b": "sense perdre ni una etiqueta.",
     "lede": "Deixa anar una carpeta de FLAC i treu-la en AIFF a punt per a rekordbox, Serato o CDJ antics. L'àudio continua sent sense pèrdua, bit a bit, i les etiquetes, la caràtula i els cues de Traktor també hi passen.",
     "note": "macOS, Windows i Linux. Sense compte i sense subscripció.",
-    "example": {
-      "label": "Exemple de conversió",
-      "arrow": "sense pèrdua, mateixa profunditat de bits i freqüència",
-      "keeps": [
-        "Artista, títol, àlbum i la resta d'etiquetes",
-        "Caràtula",
-        "Cues i beatgrid de Traktor",
-        "Profunditat de bits i freqüència"
-      ]
-    },
     "carry": {
-      "kicker": "Què passa a l'altra banda",
       "title": "Tot el que porta el FLAC acaba a l'AIFF",
       "lede": "Els convertidors en línia et donen l'àudio i llencen la resta. Surco reescriu cada etiqueta tal com l'espera l'AIFF.",
       "head": {
@@ -1933,7 +1563,6 @@
       ]
     },
     "why": {
-      "kicker": "Per què AIFF",
       "title": "Per què els DJ passen de FLAC a AIFF",
       "items": [
         {
@@ -1951,7 +1580,6 @@
       ]
     },
     "steps": {
-      "kicker": "Com es fa",
       "title": "De FLAC a AIFF en tres passos",
       "items": [
         {
@@ -1970,12 +1598,10 @@
       "guide": "Pas a pas a la guia"
     },
     "quality": {
-      "kicker": "Abans de convertir",
       "title": "Aquest FLAC és de debò sense pèrdua?",
       "lede": "Un MP3 convertit a FLAC pesa el mateix i es veu igual en una llista de fitxers. L'espectre el delata, perquè el so es talla en sec. Surco revisa cada pista abans que la converteixis."
     },
     "faq": {
-      "kicker": "Preguntes",
       "title": "Preguntes sobre FLAC a AIFF",
       "items": [
         {
@@ -2012,18 +1638,7 @@
     "h1b": "amb les etiquetes posades.",
     "lede": "El WAV i l'AIFF porten el mateix àudio, mostra a mostra. La diferència són les etiquetes, que en un AIFF les llegeix qualsevol programa de DJ. Surco passa la carpeta sencera i s'emporta la caràtula i els cues de Traktor.",
     "note": "macOS, Windows i Linux. Sense compte i sense subscripció.",
-    "example": {
-      "label": "Exemple de conversió",
-      "arrow": "mateix àudio, mateixa mida",
-      "keeps": [
-        "Artista, títol, àlbum i la resta d'etiquetes",
-        "Caràtula",
-        "Cues i beatgrid de Traktor",
-        "Profunditat de bits i freqüència"
-      ]
-    },
     "carry": {
-      "kicker": "Què passa a l'altra banda",
       "title": "Tot el que porta el WAV acaba a l'AIFF",
       "lede": "Molts convertidors et donen l'àudio i perden les etiquetes pel camí. Surco les escriu on l'AIFF les desa.",
       "head": {
@@ -2060,7 +1675,6 @@
       ]
     },
     "why": {
-      "kicker": "Per què AIFF",
       "title": "Per què passar de WAV a AIFF",
       "items": [
         {
@@ -2078,7 +1692,6 @@
       ]
     },
     "steps": {
-      "kicker": "Com es fa",
       "title": "De WAV a AIFF en tres passos",
       "items": [
         {
@@ -2097,12 +1710,10 @@
       "guide": "Pas a pas a la guia"
     },
     "quality": {
-      "kicker": "Abans de convertir",
       "title": "Aquest WAV és de debò sense pèrdua?",
       "lede": "Un MP3 desat com a WAV pesa el mateix que un d'autèntic. L'espectre el delata, perquè el so es talla en sec. Surco revisa cada pista abans que la converteixis."
     },
     "faq": {
-      "kicker": "Preguntes",
       "title": "Preguntes sobre WAV a AIFF",
       "items": [
         {
@@ -2139,18 +1750,7 @@
     "h1b": "i que càpiga a l'USB.",
     "lede": "Passa els teus FLAC a MP3 de 320 kbps, o a la qualitat que triïs, per a un USB petit, un equip que no llegeix FLAC o el mòbil. Les etiquetes, la caràtula i els cues de Traktor passen amb l'àudio.",
     "note": "macOS, Windows i Linux. Sense compte i sense subscripció.",
-    "example": {
-      "label": "Exemple de conversió",
-      "arrow": "MP3 de 320 kbps, menys de la meitat de pes",
-      "keeps": [
-        "Artista, títol, àlbum i la resta d'etiquetes",
-        "Caràtula",
-        "Cues i beatgrid de Traktor",
-        "Qualitat de l'MP3 a la teva tria"
-      ]
-    },
     "carry": {
-      "kicker": "Què passa a l'altra banda",
       "title": "Tot el que porta el FLAC acaba a l'MP3",
       "lede": "Els convertidors en línia et donen l'àudio i llencen la resta. Surco reescriu cada etiqueta tal com l'espera l'MP3.",
       "head": {
@@ -2182,7 +1782,6 @@
       ]
     },
     "why": {
-      "kicker": "Per què MP3",
       "title": "Per què passar de FLAC a MP3",
       "items": [
         {
@@ -2200,7 +1799,6 @@
       ]
     },
     "steps": {
-      "kicker": "Com es fa",
       "title": "De FLAC a MP3 en tres passos",
       "items": [
         {
@@ -2219,12 +1817,10 @@
       "guide": "Pas a pas a la guia"
     },
     "quality": {
-      "kicker": "Abans de convertir",
       "title": "Aquest FLAC és de debò sense pèrdua?",
       "lede": "Un MP3 convertit a FLAC pesa el mateix i es veu igual en una llista de fitxers. L'espectre el delata, perquè el so es talla en sec. Surco revisa cada pista abans que la converteixis."
     },
     "faq": {
-      "kicker": "Preguntes",
       "title": "Preguntes sobre FLAC a MP3",
       "items": [
         {
@@ -2261,18 +1857,7 @@
     "h1b": "quatre vegades més lleuger.",
     "lede": "Un WAV ocupa uns 10 MB per minut i un MP3 de 320 kbps uns 2,4. Surco passa els teus WAV a MP3 per lots i s'hi emporta les etiquetes, la caràtula i els cues de Traktor.",
     "note": "macOS, Windows i Linux. Sense compte i sense subscripció.",
-    "example": {
-      "label": "Exemple de conversió",
-      "arrow": "MP3 de 320 kbps, quatre vegades més lleuger",
-      "keeps": [
-        "Artista, títol, àlbum i la resta d'etiquetes",
-        "Caràtula",
-        "Cues i beatgrid de Traktor",
-        "Qualitat del MP3 al teu gust"
-      ]
-    },
     "carry": {
-      "kicker": "Què passa a l'altra banda",
       "title": "Tot el que porta el WAV acaba al MP3",
       "lede": "Molts convertidors et donen l'àudio i es deixen les etiquetes pel camí. Surco les escriu allà on el MP3 les desa.",
       "head": {
@@ -2309,7 +1894,6 @@
       ]
     },
     "why": {
-      "kicker": "Per què MP3",
       "title": "Per què passar de WAV a MP3",
       "items": [
         {
@@ -2327,7 +1911,6 @@
       ]
     },
     "steps": {
-      "kicker": "Com es fa",
       "title": "De WAV a MP3 en tres passos",
       "items": [
         {
@@ -2346,12 +1929,10 @@
       "guide": "Pas a pas a la guia"
     },
     "quality": {
-      "kicker": "Abans de convertir",
       "title": "Aquest WAV és de debò sense pèrdua?",
       "lede": "Un MP3 desat com a WAV pesa el mateix que un d'autèntic. L'espectre el delata, perquè el so es talla en sec. Surco revisa cada pista abans que la converteixis."
     },
     "faq": {
-      "kicker": "Preguntes",
       "title": "Preguntes sobre WAV a MP3",
       "items": [
         {
@@ -2392,7 +1973,6 @@
     "backLabel": "Tots els casos d'ús",
     "settingsLabel": "Configuració, una sola vegada",
     "settingsHint": "Obre la Configuració de Surco (⌘ , al Mac) i cerca cada opció pel seu nom.",
-    "showShot": "Mostra on és a {{place}}",
     "settingsRoot": "Configuració",
     "on": "Activat",
     "optional": "Opcional",

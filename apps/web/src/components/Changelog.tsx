@@ -1,12 +1,14 @@
+import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
+import type { Language } from '../i18n'
 import { type Item, splitByPatch } from '../lib/changelogPatches'
+import { longDate, releaseMonths, shortDate } from '../lib/releaseMonths'
 import DownloadButton from './DownloadButton'
 import Footer from './Footer'
 import Header from './Header'
-import Kicker from './Kicker'
-import Reveal from './Reveal'
 import ScrollProgress from './ScrollProgress'
 import SupportSurco from './SupportSurco'
+import { H1, H2, H2_ROOM, LEDE, Section, TEXT, WRAP } from './Wide'
 
 // Items are plain strings historically; newer ones carry the exact patch they
 // shipped in ({text, in}) so the desktop "what's new" popup can filter by version.
@@ -31,175 +33,212 @@ function itemText(item: Item): string {
   return typeof item === 'string' ? item : item.text
 }
 
-// With 40+ releases the full history made the page endless; only the newest
-// stays expanded and the rest collapse to one row each behind native <details>,
-// so the text is still in the prerendered HTML for crawlers.
-const EXPANDED_RELEASES = 1
-
-const ROW = 'grid gap-x-14 gap-y-4 lg:grid-cols-[16rem_minmax(0,1fr)]'
+// One release open and one month of the rest, or the history makes the page endless; the older
+// months and every release's lines fold behind native <details>, so the text is still in the
+// prerendered HTML for crawlers.
+const ROW = 'grid gap-x-[clamp(32px,6vw,96px)] gap-y-5 lg:grid-cols-[1fr_1.25fr]'
 const SIDE = 'lg:sticky lg:top-24 lg:self-start'
+const VERSION =
+  'text-[clamp(4.6rem,13vw,12rem)] leading-[0.82] font-semibold tracking-[-0.06em] tabular-nums'
+const MONTH = 'text-[clamp(1.5rem,2.2vw,2rem)] leading-tight font-semibold tracking-[-0.032em]'
 
-function ItemList({ items }: { items: Item[] }) {
+function Plus() {
   return (
-    <ul className="mt-5 space-y-2.5">
-      {items.map((item) => (
-        <li key={itemText(item)} className="flex gap-3 text-sm leading-relaxed text-muted">
-          <span className="mt-2 h-1.5 w-1.5 flex-none rounded-full bg-blue" />
-          <span>{itemText(item)}</span>
+    <span
+      aria-hidden="true"
+      className="font-mono text-lg leading-none text-blue transition-transform duration-200"
+    >
+      +
+    </span>
+  )
+}
+
+function LatestItems({ items }: { items: Item[] }) {
+  return (
+    <ul className="divide-y divide-line">
+      {items.map((item, i) => (
+        <li
+          key={itemText(item)}
+          className={
+            i
+              ? `py-[18px] ${TEXT}`
+              : 'pb-[18px] text-[clamp(1.15rem,1.6vw,1.4rem)] leading-normal tracking-[-0.012em] text-pretty'
+          }
+        >
+          {itemText(item)}
         </li>
       ))}
     </ul>
   )
 }
 
-function ReleaseItems({ items }: { items: Item[] }) {
+function Patches({ items, children }: { items: Item[]; children: (items: Item[]) => ReactNode }) {
   const { base, patches } = splitByPatch(items)
   return (
     <>
-      <ItemList items={base} />
+      {children(base)}
       {patches.map((patch) => (
-        <div key={patch.version} className="mt-7">
-          <div className="flex items-center gap-3 font-mono text-xs text-faint tabular-nums">
-            <span data-testid="changelog-patch">v{patch.version}</span>
-            <span className="h-px flex-1 bg-line/60" />
-          </div>
-          <ItemList items={patch.items} />
+        <div key={patch.version} className="mt-5">
+          <p
+            data-testid="changelog-patch"
+            className="mb-3 text-sm font-medium text-faint tabular-nums"
+          >
+            v{patch.version}
+          </p>
+          {children(patch.items)}
         </div>
       ))}
     </>
   )
 }
 
+function OlderRelease({ release, lang }: { release: Release; lang: Language }) {
+  return (
+    <details className="group/release border-b border-line">
+      <summary
+        data-testid="changelog-older-summary"
+        className="grid cursor-pointer list-none grid-cols-[3em_minmax(0,1fr)_1em] items-baseline gap-x-4 gap-y-0.5 py-[17px] transition-colors hover:text-blue active:text-blue sm:grid-cols-[3.6em_minmax(0,1fr)_auto_1em] [&::-webkit-details-marker]:hidden [&>:last-child]:group-open/release:rotate-45"
+      >
+        <span className="text-faint tabular-nums">{release.version}</span>
+        <span className="font-medium">{release.title}</span>
+        {/* The browser and the build can shorten a month differently. */}
+        <span
+          suppressHydrationWarning
+          className="text-[15px] whitespace-nowrap text-faint max-sm:col-start-2 max-sm:row-start-2"
+        >
+          {shortDate(release.date, lang)}
+        </span>
+        <Plus />
+      </summary>
+      <div className="pb-6 sm:pr-8 sm:pl-[calc(3.6em+16px)]">
+        <Patches items={release.items}>
+          {(items) => (
+            <ul className="grid gap-2.5">
+              {items.map((item) => (
+                <li key={itemText(item)} className="leading-relaxed text-pretty text-muted">
+                  {itemText(item)}
+                </li>
+              ))}
+            </ul>
+          )}
+        </Patches>
+      </div>
+    </details>
+  )
+}
+
 export default function Changelog() {
   const { t, i18n } = useTranslation()
-  // Only the Spanish and English histories write their dates out; every other language
-  // keeps the English date and shows it the way its readers write dates.
-  const releaseDate = (date: string) =>
-    i18n.language === 'es' || i18n.language === 'en'
-      ? date
-      : new Intl.DateTimeFormat(i18n.language, { dateStyle: 'long', timeZone: 'UTC' }).format(
-          new Date(`${date} UTC`),
-        )
-
-  const releases = t('changelog.releases', { returnObjects: true }) as Release[]
+  const lang = i18n.language as Language
+  const [latest, ...older] = t('changelog.releases', { returnObjects: true }) as Release[]
   // What the current beta carries, kept apart from the releases (see changelog.test.ts):
   // shown while it lists anything, emptied when the stable version ships.
   const beta = t('changelog.beta', { returnObjects: true }) as Beta
-  const recent = releases.slice(0, EXPANDED_RELEASES)
-  const older = releases.slice(EXPANDED_RELEASES)
+  const [recent, ...past] = releaseMonths(older, lang)
 
   return (
-    <div className="min-h-screen bg-bg text-fg antialiased">
+    <div className="wide min-h-screen bg-bg text-fg antialiased">
       <ScrollProgress />
 
       <Header page="changelog" />
 
-      <main id="main" className="relative mx-auto max-w-6xl px-6 sm:px-10">
-        <section className="pt-12 pb-4 sm:pt-16">
-          <Reveal eager>
-            <Kicker>{t('changelog.kicker')}</Kicker>
-            <h1 className="mt-3 text-3xl font-semibold tracking-tight text-balance sm:text-5xl">
-              {t('changelog.title')}
-            </h1>
-            <p className="mt-5 max-w-xl text-lg leading-relaxed text-muted">
-              {t('changelog.lede')}
-            </p>
-          </Reveal>
-        </section>
+      <main id="main" className="relative">
+        <div
+          className={`${WRAP} grid gap-x-[clamp(32px,6vw,96px)] gap-y-6 py-[clamp(36px,6vh,72px)] lg:grid-cols-[1.25fr_1fr]`}
+        >
+          <h1 className={H1}>{t('changelog.title')}</h1>
+          <p className={`lg:pt-2 ${LEDE}`}>{t('changelog.lede')}</p>
+        </div>
 
         {beta.items.length > 0 && (
-          <section className={`${ROW} py-12`}>
-            <Reveal eager className={SIDE}>
-              <div className="flex flex-wrap items-baseline gap-x-4 gap-y-2 lg:flex-col lg:items-start">
-                <span className="text-sm font-medium text-blue">{beta.kicker}</span>
-                <span className="rounded-full border border-line bg-surface2/40 px-3 py-1 font-mono text-sm text-blue tabular-nums">
-                  v{beta.version}
-                </span>
+          <Section first>
+            <div className={ROW}>
+              <div className={SIDE}>
+                <p className="mb-3 font-medium text-blue">{beta.kicker}</p>
+                <p className={MONTH}>{beta.version}</p>
               </div>
-            </Reveal>
-            <Reveal eager>
-              <div className="max-w-2xl rounded-2xl border border-blue/30 bg-blue/[0.04] p-6 sm:p-8">
-                <h2 className="text-2xl font-semibold tracking-tight">{beta.title}</h2>
-                <ItemList items={beta.items} />
-                <p className="mt-6 text-sm leading-relaxed text-faint">{beta.how}</p>
+              <div>
+                <h2 className={H2}>{beta.title}</h2>
+                <div className="mt-7">
+                  <LatestItems items={beta.items} />
+                </div>
+                <p className="mt-6 max-w-[42em] text-sm leading-relaxed text-faint">{beta.how}</p>
               </div>
-            </Reveal>
-          </section>
+            </div>
+          </Section>
         )}
 
-        {recent.map((r) => (
-          <section
-            key={r.version}
-            data-testid="changelog-latest"
-            className={`${ROW} border-t border-line/60 py-12 first-of-type:border-t-0`}
-          >
-            <Reveal eager className={SIDE}>
-              <div className="flex flex-wrap items-baseline gap-x-4 gap-y-2 lg:flex-col lg:items-start">
-                <span className="rounded-full border border-line bg-surface2/40 px-3 py-1 font-mono text-sm text-blue tabular-nums">
-                  v{r.version}
-                </span>
-                <span className="font-mono text-xs text-faint tabular-nums">
-                  {releaseDate(r.date)}
-                </span>
-              </div>
-            </Reveal>
-            <Reveal eager>
-              <div className="max-w-2xl">
-                <h2 className="text-2xl font-semibold tracking-tight">{r.title}</h2>
-                <ReleaseItems items={r.items} />
-              </div>
-            </Reveal>
-          </section>
-        ))}
-
-        <SupportSurco location="changelog" />
-
-        {older.length > 0 && (
-          <section className={`${ROW} py-16 sm:py-20`}>
-            <div data-testid="changelog-older-side" className={SIDE}>
-              <h2 className="text-lg font-semibold tracking-tight text-faint">
-                {t('changelog.olderTitle')}
-              </h2>
+        <section data-testid="changelog-latest" className="pb-[clamp(56px,9vh,104px)]">
+          <div className={`${WRAP} ${ROW}`}>
+            <div className={SIDE}>
+              <p className={VERSION}>{latest.version}</p>
+              <p className="mt-[18px] text-faint">{longDate(latest.date, lang)}</p>
             </div>
-            <div data-testid="changelog-older" className="max-w-2xl border-t border-line/60">
-              {older.map((r) => (
-                <details key={r.version} className="group border-b border-line/60 py-4">
-                  <summary
-                    data-testid="changelog-older-summary"
-                    className="-my-4 flex cursor-pointer list-none flex-wrap items-baseline gap-x-4 gap-y-1 py-4 text-fg transition-colors hover:text-blue active:text-blue [&::-webkit-details-marker]:hidden"
-                  >
-                    <span className="rounded-full border border-line bg-surface2/40 px-2.5 py-0.5 font-mono text-xs text-blue tabular-nums">
-                      v{r.version}
+            <div>
+              <h2 className={H2}>{latest.title}</h2>
+              <div className="mt-7">
+                <Patches items={latest.items}>{(items) => <LatestItems items={items} />}</Patches>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <div className={WRAP}>
+          <SupportSurco location="changelog" />
+        </div>
+
+        {recent && (
+          <section
+            data-testid="changelog-older"
+            aria-label={t('changelog.olderTitle')}
+            className="py-[clamp(56px,9vh,104px)]"
+          >
+            <div className={WRAP}>
+              <div className={ROW}>
+                <div data-testid="changelog-older-side" className={`lg:pt-3 ${SIDE}`}>
+                  <h2 data-testid="changelog-month" className={MONTH}>
+                    {recent.title}
+                  </h2>
+                </div>
+                <div>
+                  {recent.releases.map((r) => (
+                    <OlderRelease key={r.version} release={r} lang={lang} />
+                  ))}
+                </div>
+              </div>
+              {past.map((month) => (
+                <details key={month.title} className="group/month border-b border-line">
+                  <summary className="flex cursor-pointer list-none items-baseline gap-5 py-6 transition-colors hover:text-blue active:text-blue [&::-webkit-details-marker]:hidden [&>:last-child]:group-open/month:rotate-45">
+                    <h2 data-testid="changelog-month" className={MONTH}>
+                      {month.title}
+                    </h2>
+                    <span className="ml-auto whitespace-nowrap text-faint tabular-nums">
+                      {[...new Set([month.releases.at(-1), month.releases[0]])]
+                        .map((r) => r?.version)
+                        .join(' – ')}
                     </span>
-                    <span className="text-sm font-medium">{r.title}</span>
-                    <span className="font-mono text-xs text-faint tabular-nums">
-                      {releaseDate(r.date)}
-                    </span>
-                    <span
-                      className="ml-auto font-mono text-lg leading-none text-blue transition-transform duration-200 group-open:rotate-45"
-                      aria-hidden="true"
-                    >
-                      +
-                    </span>
+                    <Plus />
                   </summary>
-                  <ReleaseItems items={r.items} />
+                  <div className={`pb-6 ${ROW}`}>
+                    <div className="lg:col-start-2">
+                      {month.releases.map((r) => (
+                        <OlderRelease key={r.version} release={r} lang={lang} />
+                      ))}
+                    </div>
+                  </div>
                 </details>
               ))}
             </div>
           </section>
         )}
 
-        <section className="py-20 text-center sm:py-24">
-          <h2 className="text-2xl font-semibold tracking-tight text-balance">
-            {t('changelog.outroTitle')}
-          </h2>
-          <p className="mx-auto mt-4 max-w-md leading-relaxed text-muted">
-            {t('changelog.outroLede')}
-          </p>
-          <div className="mt-2 flex flex-col items-center text-center">
+        <Section room>
+          <h2 className={H2_ROOM}>{t('changelog.outroTitle')}</h2>
+          <p className={`max-w-[42em] ${TEXT}`}>{t('changelog.outroLede')}</p>
+          <div className="-mt-7">
             <DownloadButton location="changelog" />
           </div>
-        </section>
+        </Section>
       </main>
 
       <Footer />

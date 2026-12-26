@@ -9,6 +9,10 @@ export const H2 =
 export const H2_ROOM =
   'max-w-[16em] text-[clamp(2rem,4.4vw,4.1rem)] leading-[1.02] font-semibold tracking-[-0.038em] text-balance'
 export const H3 = 'text-lg leading-snug font-semibold tracking-[-0.015em]'
+export const LEDE =
+  'max-w-[34em] text-[clamp(1.08rem,1.4vw,1.25rem)] leading-normal text-pretty text-muted'
+// Beside a title in a list: what it says, in the row's own column.
+export const ROW = 'text-[1.12rem] leading-snug font-semibold tracking-[-0.015em]'
 export const TEXT = 'text-[17px] leading-relaxed text-pretty text-muted'
 
 export function Section({
