@@ -257,15 +257,19 @@ function pendingCount(
   return counts.spelling + counts.duplicates
 }
 
-const groupsOf = (entries: ReviewEntry[]) =>
-  [spellingGroups(entries), uniqueKeys(duplicateGroups(entries.map(toItem)))] as const
+const groupsOf = (entries: ReviewEntry[], genreSeparator?: string) =>
+  [
+    spellingGroups(entries, genreSeparator),
+    uniqueKeys(duplicateGroups(entries.map(toItem))),
+  ] as const
 
 export function pendingGroups(
   entries: ReviewEntry[],
   ignored: readonly string[],
   touching: ReadonlySet<string>,
+  genreSeparator?: string,
 ) {
-  return pending(...groupsOf(entries), new Set(ignored), (ids) =>
+  return pending(...groupsOf(entries, genreSeparator), new Set(ignored), (ids) =>
     ids.some((id) => touching.has(id)),
   )
 }
@@ -277,6 +281,7 @@ export function useMusicReview({
   saveIgnored,
   onFilesChanged,
   onLibrariesRepointed,
+  genreSeparator,
 }: {
   source?: ReviewSource
   initialFilter: ReviewFilter
@@ -284,6 +289,7 @@ export function useMusicReview({
   saveIgnored: (keys: string[]) => void
   onFilesChanged: (updates: ReviewedFileUpdate[]) => void
   onLibrariesRepointed?: () => void
+  genreSeparator?: string
 }): MusicReview {
   const { t } = useTranslation()
   const { reportUndo } = useToast()
@@ -368,7 +374,10 @@ export function useMusicReview({
   }, [load, scanDamage])
 
   const byId = useMemo(() => new Map(entries.map((e) => [e.id, e])), [entries])
-  const allSpelling = useMemo(() => spellingGroups(entries), [entries])
+  const allSpelling = useMemo(
+    () => spellingGroups(entries, genreSeparator),
+    [entries, genreSeparator],
+  )
   const allDuplicates = useMemo(() => uniqueKeys(duplicateGroups(entries.map(toItem))), [entries])
   const spelling = useMemo(
     () => mergeSpelling(allSpelling.filter((g) => !hidden.has(g.key))),
@@ -629,10 +638,11 @@ export function useMusicReview({
         spelling
           .filter((g) => staged.has(g.key))
           .flatMap((g) => g.parts.map((group) => ({ group, to: choice(g.key) as string }))),
+        genreSeparator,
       ),
       ...fills,
     ]
-  }, [entries, removals, spelling, staged, choice, incomplete, fillValue])
+  }, [entries, removals, spelling, staged, choice, incomplete, fillValue, genreSeparator])
 
   const affected = useCallback(
     (key: string) => {
@@ -642,9 +652,10 @@ export function useMusicReview({
       return planFixes(
         entries,
         group.parts.map((part) => ({ group: part, to })),
+        genreSeparator,
       ).map((fix) => ({ ...fix, title: byId.get(fix.id)?.title ?? '' }))
     },
-    [spelling, choice, entries, byId],
+    [spelling, choice, entries, byId, genreSeparator],
   )
 
   const repairs = useMemo(
@@ -784,7 +795,7 @@ export function useMusicReview({
         replaced,
         ...(removal.librariesUntouched ? { librariesUntouched: true } : {}),
         before,
-        after: next ? pendingCount(...groupsOf(next), hidden) : null,
+        after: next ? pendingCount(...groupsOf(next, genreSeparator), hidden) : null,
         librarySync,
         ...(tagSync ? { tagSync } : {}),
         ...(applyError === undefined ? {} : { applyError }),
@@ -812,6 +823,7 @@ export function useMusicReview({
     onLibrariesRepointed,
     fill,
     source,
+    genreSeparator,
   ])
 
   const cancel = useCallback(() => {

@@ -192,6 +192,14 @@ describe('updateRekordboxTags', () => {
     expect(track()).toMatchObject({ ArtistID: fixed, Title: 'Old Title' })
   })
 
+  it('fixes a name that differs from the one the review read only in the spaces around it', async () => {
+    const [r] = await updateRekordboxTags(dbPath, [
+      { path: TRACK, fields: { artist: { from: 'Dj Lara ', to: 'DJ Lara' } } },
+    ])
+    expect(r).toEqual({ written: true })
+    expect(names('djmdArtist')).toContain('DJ Lara')
+  })
+
   // The review also fixes how an accent is composed, which the comparison itself ignores.
   it('still writes a fix that only changes how the accents are composed', async () => {
     const [split, whole] = ['Cafe\u0301', 'Caf\u00e9']

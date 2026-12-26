@@ -262,12 +262,36 @@ describe('spellingGroups', () => {
     expect(byField(groups, 'album')).toEqual([])
   })
 
-  it('leaves a genre with several values alone', () => {
-    const groups = spellingGroups([
-      entry({ genre: 'Electronic, Latin, Pop' }),
-      entry({ genre: 'electronic, latin, pop' }),
+  // A track filed under several genres repeats the ones other tracks carry alone, so each
+  // of its genres is compared by itself.
+  it('compares every genre of a track that has several', () => {
+    const alone = many(3, { genre: 'Euro-Disco' })
+    const two = entry({ genre: 'Euro-disco, Italo-Disco' })
+    const three = entry({ genre: 'Euro-disco, New Beat, Synth-pop' })
+    const groups = byField(spellingGroups([...alone, two, three]), 'genre')
+    expect(groups).toHaveLength(1)
+    expect(groups[0]).toMatchObject({ kind: 'case', key: 'genre||case|eurodisco' })
+    expect(groups[0].variants.map((v) => [v.value, v.ids])).toEqual([
+      ['Euro-Disco', alone.map((e) => e.id)],
+      ['Euro-disco', [two.id, three.id]],
     ])
-    expect(byField(groups, 'genre')).toEqual([])
+  })
+
+  it('splits genres only on the separator chosen in Settings', () => {
+    const entries = [entry({ genre: 'Euro-Disco' }), entry({ genre: 'Euro-disco; New Beat' })]
+    expect(byField(spellingGroups(entries), 'genre')).toEqual([])
+    expect(byField(spellingGroups(entries, '; '), 'genre')).toHaveLength(1)
+  })
+
+  it('leaves alone a genre whose own name has a comma or a slash', () => {
+    expect(
+      spellingGroups([
+        entry({ genre: 'Folk, World, & Country' }),
+        entry({ genre: 'folk' }),
+        entry({ genre: 'Hip Hop/Rap' }),
+        entry({ genre: 'hip hop/rap' }),
+      ]),
+    ).toEqual([])
   })
 
   it('gives the same group the same key on every read, so an ignore sticks', () => {

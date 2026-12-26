@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Language } from '../i18n'
 import {
@@ -48,6 +49,34 @@ function Title({ title, lede }: { title: string; lede?: string }) {
 function Spectra({ title, lede }: { title: string; lede: string }) {
   const { i18n } = useTranslation()
   const copy = SCROLL_HOME[i18n.language as Language].quality
+  const pair = useRef<HTMLDivElement>(null)
+  const [drawn, setDrawn] = useState(false)
+
+  useEffect(() => {
+    const el = pair.current
+    if (!el) return
+    let gone = false
+    const io = new IntersectionObserver(
+      ([entry]) => {
+        if (!entry.isIntersecting) return
+        io.disconnect()
+        // Uncovered before they load, the pictures would pop in after their own animation. One
+        // that fails must not take the verdicts with it.
+        const pictures = [...el.querySelectorAll<HTMLImageElement>('picture > img')]
+        Promise.allSettled(pictures.map((picture) => picture.decode())).then(() => {
+          if (!gone) setDrawn(true)
+        })
+      },
+      // By its top edge and not by a share of it: zoomed in, the pair is taller than the screen.
+      { threshold: 0, rootMargin: '0px 0px -35% 0px' },
+    )
+    io.observe(el)
+    return () => {
+      gone = true
+      io.disconnect()
+    }
+  }, [])
+
   const tracks = [
     {
       name: 'fake',
@@ -67,7 +96,12 @@ function Spectra({ title, lede }: { title: string; lede: string }) {
   ]
   return (
     <>
-      <div className="grid grid-cols-2 gap-[clamp(10px,2vw,28px)]">
+      <div
+        ref={pair}
+        data-testid="spectra"
+        data-drawn={drawn ? '' : undefined}
+        className="spectra grid grid-cols-2 gap-[clamp(10px,2vw,28px)]"
+      >
         {tracks.map(({ name, alt, cover, track, verdict, made }) => (
           <figure key={name}>
             <div className="relative h-[clamp(260px,58vh,620px)] overflow-hidden mix-blend-lighten">
@@ -80,7 +114,7 @@ function Spectra({ title, lede }: { title: string; lede: string }) {
                 className="[&>img]:size-full"
               />
               {made && (
-                <p className="absolute inset-x-0 top-[22.9%] border-t-2 border-red">
+                <p className="cut absolute inset-x-0 top-[22.9%] border-t-2 border-red">
                   <b className="absolute bottom-2 text-[clamp(1.1rem,2.2vw,2rem)] leading-none font-semibold tracking-[-0.02em] text-red">
                     {copy.wall}
                   </b>
@@ -98,8 +132,10 @@ function Spectra({ title, lede }: { title: string; lede: string }) {
               />
               <span>
                 <b className="block font-medium">{track}</b>
-                <span className={made ? 'text-red' : 'text-green'}>{verdict}</span>
-                {made && <small className="block text-sm text-muted">{made}</small>}
+                <span className="verdict block">
+                  <span className={made ? 'text-red' : 'text-green'}>{verdict}</span>
+                  {made && <small className="block text-sm text-muted">{made}</small>}
+                </span>
               </span>
             </figcaption>
           </figure>

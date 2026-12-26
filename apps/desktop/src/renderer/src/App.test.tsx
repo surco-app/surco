@@ -25894,6 +25894,26 @@ describe('App list review notice', { timeout: 15000 }, () => {
     ).toHaveTextContent('3 tracks loaded. 1 spelling to review')
   })
 
+  it('splits the genres on the separator from Settings, in the notice and in the review', async () => {
+    const tags: Record<string, { title: string; artist: string; genre: string }> = {
+      '/music/a.wav': { title: 'Alpha', artist: 'Ann', genre: 'Euro-Disco' },
+      '/music/b.wav': { title: 'Bravo', artist: 'Bob', genre: 'Euro-Disco' },
+      '/music/c.wav': { title: 'Charlie', artist: 'Cleo', genre: 'Euro-disco; New Beat' },
+    }
+    listApi({
+      readTags: vi.fn(async (path: string) => tags[path]),
+      getSettings: vi.fn().mockResolvedValue(settings({ genreSeparator: '; ' })),
+    })
+    await renderApp()
+    await addThree()
+    expect(await screen.findByTestId('list-review-notice')).toHaveTextContent(
+      '3 tracks loaded. 1 spelling to review',
+    )
+    fireEvent.click(screen.getByTestId('list-review-notice-action'))
+    await screen.findByTestId('list-review-scope')
+    expect(await screen.findAllByText('Euro-disco')).not.toHaveLength(0)
+  })
+
   it('stays quiet when the list has nothing to review', async () => {
     const clean: Record<string, { title: string; artist: string }> = {
       '/music/a.wav': { title: 'Alpha', artist: 'Ann' },

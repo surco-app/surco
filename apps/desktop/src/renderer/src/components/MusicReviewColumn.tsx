@@ -93,6 +93,7 @@ interface Options {
   ignored: string[]
   saveIgnored: (keys: string[]) => void
   onFilesChanged: (updates: ReviewedFileUpdate[]) => void
+  genreSeparator?: string
 }
 
 function Owner({

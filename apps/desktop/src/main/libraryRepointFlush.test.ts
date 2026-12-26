@@ -31,6 +31,24 @@ describe('flushLibraryRepoints', () => {
     expect(result.skipped).toEqual([{ track: '/m/a.mp3', reason: 'ambiguous' }])
   })
 
+  // One name written and another the DJ chose there left alone: the review has to say so.
+  it('counts apart the tracks written that keep some name of their own', async () => {
+    const result = await flushLibraryRepoints(
+      {
+        collectionPath: '/c',
+        endBatch: () => [{ path: '/m/a.mp3' }, { path: '/m/b.mp3' }, { path: '/m/c.mp3' }],
+        repointTracks: async () => [
+          { written: false, reason: 'changed' },
+          { written: true, kept: true },
+          { written: true },
+        ],
+        labelOf: (item: { path: string }) => item.path,
+      },
+      KEYS,
+    )
+    expect(result).toMatchObject({ written: 2, keptInPart: 1 })
+  })
+
   // Left to the log, the DJ would think the whole run reached the library.
   it('tells the tracks the library turned down once the others are written', async () => {
     const reportIssue = vi.fn()

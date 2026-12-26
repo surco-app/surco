@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { sameName, sameText, saysNew } from '../shared/sameName'
 import { settleSeparators } from '../shared/separatorRefs'
 import { buildSeratoCrate, textFrame } from '../shared/serato'
 import type {
@@ -686,8 +687,6 @@ const HELD: Record<SeratoTagField, keyof SeratoTrack> = {
   tgen: 'genre',
 }
 
-const sameText = (a: string, b: string): boolean => a.normalize('NFC') === b.normalize('NFC')
-
 export function applySeratoTags(
   draft: SeratoDraft,
   op: TagsOp,
@@ -706,7 +705,14 @@ export function applySeratoTags(
   const held = parseSeratoDatabase(bytes).find((t) => sameText(t.path, pfil))
   if (!held) return refused('tags-not-in-library')
   const from = Object.entries(op.from ?? {}) as [SeratoTagField, string][]
-  if (!from.every(([tag, was]) => sameText(String(held[HELD[tag]] ?? ''), was)))
+  const fields = Object.entries(op.fields) as [SeratoTagField, string][]
+  if (
+    fields.every(([tag, to]) =>
+      saysNew(String(held[HELD[tag]] ?? ''), { from: op.from?.[tag] ?? '', to }),
+    )
+  )
+    return { id: op.id, applied: true, notices: [] }
+  if (!from.every(([tag, was]) => sameName(String(held[HELD[tag]] ?? ''), was)))
     return refused('tags-changed')
   const tagged = withSeratoTrackFields(bytes, pfil, op.fields)
   if (!tagged) return refused('tags-not-in-library')

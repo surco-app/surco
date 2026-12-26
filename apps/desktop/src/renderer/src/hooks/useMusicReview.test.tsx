@@ -122,6 +122,30 @@ describe('useMusicReview', () => {
     expect(result.current.choice(g.key)).toBe('DJ Lara')
   })
 
+  // The separator is the one Settings joins genres with: the group, the tracks it lists and
+  // what is written all have to split on the same one.
+  it('fixes one genre of a track that has several', async () => {
+    const lib = [
+      e('A', '', { genre: 'Euro-Disco' }),
+      e('B', '', { genre: 'Euro-Disco' }),
+      e('C', '', { genre: 'Euro-disco; New Beat' }),
+    ]
+    const applyMusicFixes = vi.fn().mockResolvedValue([])
+    setApi({ loadMusicReview: vi.fn().mockResolvedValue(lib), applyMusicFixes })
+    const { result } = await ready({ genreSeparator: '; ' })
+    const [g] = result.current.spelling
+    const fix = {
+      id: 'C',
+      field: 'genre',
+      from: 'Euro-disco; New Beat',
+      to: 'Euro-Disco; New Beat',
+    }
+    expect(result.current.affected(g.key)).toEqual([expect.objectContaining(fix)])
+    act(() => result.current.toggleStaged(g.key))
+    await act(() => result.current.apply())
+    expect(JSON.stringify(applyMusicFixes.mock.calls)).toContain('Euro-Disco; New Beat')
+  })
+
   it('says the library is empty instead of showing an empty review', async () => {
     setApi({ loadMusicReview: vi.fn().mockResolvedValue([]) })
     const { result } = renderHook(() => useMusicReview(props()))

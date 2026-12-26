@@ -1,6 +1,7 @@
 import { existsSync, readFileSync, statSync } from 'node:fs'
 import { posix } from 'node:path'
 import log from 'electron-log/main'
+import { sameName, saysNew } from '../shared/sameName'
 import type { LibraryRepointResult } from './libraryRepointFlush'
 import { DRIVE_NOTICE, type DriveAccess, macDriveOf, throughBootLink } from './macDrive'
 import type { RekordboxRepoint } from './rekordboxBatch'
@@ -266,8 +267,6 @@ const HELD: Record<SeratoTagField, 'title' | 'artist' | 'album' | 'genre'> = {
   tgen: 'genre',
 }
 
-const sameText = (a: string, b: string): boolean => a.normalize('NFC') === b.normalize('NFC')
-
 export function applyVirtualdjTags(
   draft: VirtualdjDraft,
   op: TagsOp,
@@ -283,9 +282,9 @@ export function applyVirtualdjTags(
   const { file, xml, song } = found
   const from = Object.entries(op.from ?? {}) as [SeratoTagField, string][]
   const fields = Object.entries(op.fields) as [SeratoTagField, string][]
-  if (fields.every(([tag, to]) => sameText(song[HELD[tag]], to)))
+  if (fields.every(([tag, to]) => saysNew(song[HELD[tag]], { from: op.from?.[tag] ?? '', to })))
     return { id: op.id, applied: true, notices: [] }
-  if (!from.every(([tag, was]) => sameText(song[HELD[tag]], was))) return refused('tags-changed')
+  if (!from.every(([tag, was]) => sameName(song[HELD[tag]], was))) return refused('tags-changed')
   const tags: Partial<Record<'Title' | 'Author' | 'Album' | 'Genre', string>> = {}
   for (const [tag, value] of Object.entries(op.fields) as [SeratoTagField, string][])
     tags[TAG[tag]] = value

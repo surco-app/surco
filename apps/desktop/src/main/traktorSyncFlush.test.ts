@@ -26,6 +26,22 @@ function makeDeps(overrides: Partial<FlushTraktorSyncDeps> = {}): FlushTraktorSy
 // handler. Each guards a case where getting it wrong either drops the user's collection
 // update silently or writes it when it shouldn't have (Traktor still open).
 describe('flushTraktorSync', () => {
+  it.each([
+    [
+      { written: true, matched: 2, namesKept: 1 },
+      { outcome: 'updated', count: 2, kept: 1 },
+    ],
+    [
+      { written: false, matched: 0, reason: 'no-matches', namesKept: 1 },
+      { outcome: 'nothing', kept: 1 },
+    ],
+  ] as [SyncResult, unknown][])(
+    'says how many tracks kept their own name',
+    async (result, sync) => {
+      expect(await flushTraktorSync(makeDeps({ syncCollection: async () => result }))).toEqual(sync)
+    },
+  )
+
   it('says the collection is missing when the toggle is on but the file is gone', async () => {
     let summaryDetail: unknown
     const deps = makeDeps({
