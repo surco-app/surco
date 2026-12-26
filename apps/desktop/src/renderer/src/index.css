@@ -1163,6 +1163,21 @@ button:hover > .process-fill {
 ::-webkit-scrollbar-track {
   background: transparent;
 }
+/* With the bars styled, Chromium paints the corner of a text box as a white square, once
+   for where the bars meet and once for the grip over it. */
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+::-webkit-resizer {
+  background: linear-gradient(
+    135deg,
+    transparent 55%,
+    var(--color-scrollbar-hover) 55% 63%,
+    transparent 63% 75%,
+    var(--color-scrollbar-hover) 75% 83%,
+    transparent 83%
+  );
+}
 /* The thumb is invisible at rest and shows only while its pane is scrolling (data-scrolling,
    set by lib/scrollingMark), the way macOS draws overlay scrollbars: a bar parked beside every
    pane was chrome with nothing to say until you move. A :hover rule could not do this, since

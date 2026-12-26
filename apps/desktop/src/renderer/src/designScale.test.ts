@@ -566,6 +566,14 @@ describe('what scrolls inside a window ends where its footer does', () => {
     expect(right + gutter).toBe(12)
   })
 
+  // Chromium draws the corner of a text box that can be resized as a white square once the
+  // page styles its scrollbars.
+  it('gives the corner that resizes a text box the colour of the theme', () => {
+    const css = readFileSync(join(root, 'index.css'), 'utf8')
+    expect(css).toMatch(/::-webkit-resizer \{[^}]*var\(--color-scrollbar-hover\)/)
+    expect(css).toMatch(/::-webkit-scrollbar-corner \{\s*background: transparent/)
+  })
+
   it('cancels the 9 px the page reserves for the bar', () => {
     const css = readFileSync(join(root, 'index.css'), 'utf8')
     const gutter = Number(css.match(/::-webkit-scrollbar \{\s*width: (\d+)px/)?.[1])
