@@ -1005,6 +1005,40 @@ pierde, y solo con esa salida y un corte puesto sale además un aviso bajo las o
 (`trim-cue-warning`, `trim.cueWarningShort`, `:1338-1347`). `cueWarning.test.ts:37-50`
 impide que cualquiera de los dos textos diga que alguno de esos cuatro los pierde.
 
+### Separar una cara en pistas
+
+Parte la grabación de una cara de vinilo en un archivo por canción (issue #60). Sin versión
+publicada todavía. «Separar en pistas…» está en el menú de una pista WAV, FLAC o AIFF
+(`isLosslessFile`, `shared/sideCuts.ts`), y en Recorte cuando dura 8 minutos o más
+(`SIDE_SEC`, `TrimSection.tsx`). No está en el reproductor.
+
+**Los cortes se proponen, no se imponen.** Un hueco puntúa por lo que cae el nivel frente a
+la música de sus dos lados y por lo que dura la caída (`rankGaps`, `shared/sideCuts.ts`). El
+número de pistas y cada corte se cambian a mano, y un corte movido se queda donde se deja.
+
+**El disco afina los cortes.** Desde la misma ventana se busca con los catálogos de siempre.
+De un disco con caras se toma la que mejor cuadra con lo que suena (`sideTracks`,
+`lib/sideRelease.ts`), y sus duraciones guían los cortes también donde dos canciones van
+enlazadas (`cutsForDurations`). Cada fila se puede corregir o dejar sin asignar. Al separar,
+las pistas asignadas reciben etiquetas y carátula como en la selección múltiple, y un solo
+⌘Z las quita.
+
+**Medido sobre caras montadas, no sobre vinilo real.** En 60 caras hechas con canciones que
+no sirvieron para ajustar nada, con ruido de superficie y clics añadidos:
+
+| | Huecos | Enlazadas | Caras enteras |
+|---|---|---|---|
+| Con el número de pistas | 103 de 115 | 1 de 17 | 37 de 60 |
+| Con las duraciones del disco | 113 de 115 | 14 de 17 | 55 de 60 |
+
+Sin disco, el número de pistas que propone acierta en 66 de 120 caras. La web no puede
+prometer que los cortes salen solos.
+
+**La grabación solo se lee** (`main/splitSide.ts`). Los archivos van a una carpeta nueva
+junto a ella, con su mismo formato y codificación: las muestras son las mismas salvo el
+micro-fade de 20 ms de cada borde. Antes de poner los nombres definitivos se cuenta el audio
+de cada archivo. Si algo falla o se cancela no queda ninguno.
+
 ---
 
 ## 7. BPM y tonalidad
