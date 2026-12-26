@@ -133,7 +133,7 @@
   height: 100svh;
 }
 .portada[data-motion] .hero {
-  height: 400svh;
+  height: 300svh;
 }
 .portada[data-motion] .quality {
   height: 185svh;
@@ -713,6 +713,10 @@
   white-space: nowrap;
 }
 @media (max-width: 820px) and (orientation: portrait) {
+  /* Any shorter and the app starts shrinking away before its track has finished converting. */
+  .portada[data-motion] .hero {
+    height: 350svh;
+  }
   .portada[data-motion] .intro {
     left: 0;
     top: 64px;
