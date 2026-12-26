@@ -150,8 +150,8 @@ export function mountScrollHome(
 
   const frame = (name: string) => heroFrame(dir, recording, name)
 
-  async function bitmap(file: string) {
-    const response = await fetch(file, { signal: off.signal })
+  async function bitmap(file: string, priority?: RequestPriority) {
+    const response = await fetch(file, { signal: off.signal, priority })
     if (!response.ok) throw new Error(`${file}: ${response.status}`)
     const image = await createImageBitmap(await response.blob())
     if (!off.signal.aborted) return image
@@ -192,7 +192,11 @@ export function mountScrollHome(
     if (cuesAsked) return
     cuesAsked = true
     for (const name of CUE_ART)
-      bitmap(name === 'onda' ? WAVE : `${dir}/cues/${name}.avif`)
+      bitmap(
+        name === 'onda' ? WAVE : `${dir}/cues/${name}.avif`,
+        // Nothing can be drawn until the ground is there.
+        name === 'base' ? 'high' : undefined,
+      )
         .then((image) => {
           cueArt[name] = image
           ask()
@@ -544,12 +548,13 @@ export function mountScrollHome(
   }
 
   const progress = (r: DOMRect) => clamp(-r.top / (r.height - innerHeight))
+  const cueSection = part('cues')
   // [section, how it draws, where it rests when nothing may move]
   const scenes: [HTMLElement, (p: number) => void, number][] = [
     [heroSection, hero, 0],
     [part('quality'), quality, 1],
     [part('crate'), crate, 0],
-    [part('cues'), cues, 1],
+    [cueSection, cues, 1],
     [part('programs'), programs, 0.3],
     [part('close'), closing, 1],
   ]
@@ -569,6 +574,8 @@ export function mountScrollHome(
     const room = past ? 'close' : DARK.includes(name) || lightsDown ? name : ''
     if (room) root.dataset.room = room
     else delete root.dataset.room
+    // Asked for on arrival, two megabytes of captures come late and the editor enters empty.
+    if (cueSection.getBoundingClientRect().top < innerHeight * 2.5) loadCues()
     for (const [el, draw, rest] of scenes) {
       const r = el.getBoundingClientRect()
       if (r.bottom > -80 && r.top < innerHeight + 80) draw(moving ? progress(r) : rest)

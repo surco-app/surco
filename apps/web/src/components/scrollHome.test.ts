@@ -328,3 +328,33 @@ describe('the window of the first screen', () => {
     expect(rule('.portada[data-app="ready"] main .scene')).toMatch(/\bopacity: 1;/)
   })
 })
+
+describe('the cue editor', () => {
+  let screens = 0
+  const placeCues = () => {
+    const place = Element.prototype.getBoundingClientRect
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: Element,
+    ) {
+      const rect = place.call(this)
+      if ((this as HTMLElement).dataset.part !== 'cues') return rect
+      return { ...rect, top: innerHeight * screens, bottom: innerHeight * (screens + 2.2) }
+    })
+  }
+  const asked = () => vi.mocked(fetch).mock.calls.filter(([url]) => String(url).includes('/cues/'))
+
+  // Two megabytes asked for at the last moment arrive after the section, which enters empty.
+  it('asks for its captures a screen and a half before it arrives, its ground first', async () => {
+    screens = 3
+    placeCues()
+    await mount(false, () => new Promise(() => {}))
+    await new Promise((done) => setTimeout(done, 50))
+    expect(asked()).toEqual([])
+
+    screens = 2
+    dispatchEvent(new Event('scroll'))
+    await vi.waitFor(() => expect(asked()).toHaveLength(CUE_ART.length - 1))
+    const urgent = asked().filter(([, options]) => options?.priority === 'high')
+    expect(urgent.map(([url]) => url)).toEqual(['/portada/es/cues/base.avif'])
+  })
+})
