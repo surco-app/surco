@@ -61,6 +61,31 @@ describe('cutsForCount', () => {
   })
 })
 
+describe('a gap beside a quiet stretch of a song', () => {
+  // The quiet intro is part of what falls below the music, and pulled the cut out of the
+  // pause and into the song: the first track would end with the start of the second.
+  const levels = side([
+    { sec: 200, db: -15 },
+    { sec: 0.6, db: -57 },
+    { sec: 2.4, db: -40 },
+    { sec: 210, db: -15 },
+  ])
+
+  it.each([
+    ['by number', cutsForCount(levels, 2)],
+    ['by the lengths of a release', cutsForDurations(levels, [200, 213])],
+  ])('is cut in its pause: %s', (_name, cuts) => {
+    expect(cuts).toHaveLength(1)
+    expect(cuts[0].sec).toBeGreaterThan(200)
+    expect(cuts[0].sec).toBeLessThan(200.6)
+
+    const [first, second] = trackRanges(levels, cuts)
+
+    expect(first.endSec).toBeCloseTo(200.1, 5)
+    expect(second.startSec).toBeCloseTo(200.5, 5)
+  })
+})
+
 describe('suggestedCount', () => {
   it('asks for no cut inside the lead-in or run-out', () => {
     const levels = side([
@@ -285,6 +310,12 @@ describe('trackRanges', () => {
     expect(bounds).toEqual([...bounds].sort((a, b) => a - b))
     expect(bounds[0]).toBeGreaterThanOrEqual(0)
     expect(bounds[bounds.length - 1]).toBeLessThanOrEqual(length)
+    // What the window draws is what is written: each cut lies between the tracks it parts.
+    cuts.forEach((cut, i) => {
+      const sec = Math.min(length, Math.max(0, cut.sec))
+      expect(ranges[i].endSec).toBeLessThanOrEqual(sec)
+      expect(ranges[i + 1].startSec).toBeGreaterThanOrEqual(sec)
+    })
   }
 
   // A range that ends before it starts, or claims its neighbour's audio, cannot be written.
@@ -333,6 +364,114 @@ describe('trackRanges', () => {
 
       expectInOrder(levels, cuts)
     }
+  })
+
+  // Two pauses with a spoken word between them, the first 246 s to 247.2 s and the second
+  // 248.7 s to 249.9 s. Before it, seconds of the surface noise of the record.
+  const twoPauses = (louder: number, secondSec = 1.2) =>
+    side([
+      { sec: 6, db: -57 },
+      { sec: 240, db: -15 },
+      { sec: 1.2, db: -57 },
+      { sec: 1.5, db: -20 },
+      { sec: secondSec, db: -57 + louder },
+      { sec: 200, db: -15 },
+    ])
+
+  // The files must part where the window shows the cut, not in a quieter pause next to it.
+  it.each([1, 3, 6])(
+    'parts the tracks in the pause of a pinned cut, though another is %i dB quieter',
+    (louder) => {
+      const [first, second] = trackRanges(twoPauses(louder), [{ sec: 249.3, gap: true }])
+
+      expect(first.endSec).toBeCloseTo(248.8, 5)
+      expect(second.startSec).toBeCloseTo(249.8, 5)
+    },
+  )
+
+  it.each([1, 3, 6])(
+    'parts the tracks in the pause a release put the cut in, though another is %i dB quieter',
+    (louder) => {
+      const levels = twoPauses(louder, 3.5)
+      const cuts = cutsForDurations(levels, [244, 200])
+      expect(cuts).toHaveLength(1)
+      expect(cuts[0].sec).toBeGreaterThan(248.7)
+
+      const [first, second] = trackRanges(levels, cuts)
+
+      expect(first.endSec).toBeCloseTo(248.8, 5)
+      expect(second.startSec).toBeCloseTo(252.1, 5)
+    },
+  )
+
+  // Trimmed from one pause to the other, the word would be in neither track.
+  it('shares a cut that falls in the word between two pauses', () => {
+    const [first, second] = trackRanges(twoPauses(1), [{ sec: 248, gap: true }])
+
+    expect(first.endSec).toBe(248)
+    expect(second.startSec).toBe(248)
+  })
+
+  // A cut at the very edge of its pause is still where the window drew it.
+  it.each([248.72, 249.88])('leaves a cut at %f, on the edge of its pause, in no track', (sec) => {
+    const [first, second] = trackRanges(twoPauses(1), [{ sec, gap: true }])
+
+    expect(first.endSec).toBeLessThanOrEqual(sec)
+    expect(second.startSec).toBeGreaterThanOrEqual(sec)
+    expect(second.startSec - first.endSec).toBeGreaterThan(0.8)
+  })
+
+  // Before the needle drops and after it lifts there is only the hiss of the electronics, far
+  // below the groove. It says nothing about how quiet the record gets.
+  const needleUp = { sec: 5, db: -82 }
+  const recorded = [
+    { sec: 4, db: -57 },
+    { sec: 200, db: -15 },
+    { sec: 2, db: -57 },
+    { sec: 210, db: -15 },
+    { sec: 8, db: -57 },
+  ]
+
+  it('trims a side with the needle up at its ends as one without', () => {
+    const levels = side([needleUp, ...recorded, needleUp])
+
+    const [first, second] = trackRanges(levels, cutsForCount(levels, 2))
+
+    expect(first.startSec).toBeCloseTo(8.9, 5)
+    expect(first.endSec).toBeCloseTo(209.1, 5)
+    expect(second.startSec).toBeCloseTo(210.9, 5)
+    expect(second.endSec).toBeCloseTo(421.1, 5)
+  })
+
+  it('trims it too when only one end has the needle up', () => {
+    const levels = side([...recorded, needleUp])
+
+    const [first, second] = trackRanges(levels, cutsForCount(levels, 2))
+
+    expect(first.startSec).toBeCloseTo(3.9, 5)
+    expect(second.startSec).toBeCloseTo(205.9, 5)
+    expect(second.endSec).toBeCloseTo(416.1, 5)
+  })
+
+  // The song sinks through the level of its quiet passage on its way to the surface noise, so
+  // that level is not the groove's.
+  it.each([3, 5, 10])('keeps a quiet passage when the side fades out in %i s', (sec) => {
+    const out = Array.from({ length: sec * 10 }, (_, i) => -15 - (40 * i) / (sec * 10))
+    const levels = [
+      ...side([
+        { sec: 6, db: -55 },
+        { sec: 200, db: -15 },
+        { sec: 6, db: -35 },
+        { sec: 200, db: -15 },
+      ]),
+      ...out,
+      ...side([{ sec: 10, db: -55 }]),
+    ]
+
+    const [first, second] = trackRanges(levels, cutsForCount(levels, 2))
+
+    expect(second.startSec).toBe(first.endSec)
+    expect(second.endSec).toBeGreaterThan(406 + sec * 0.8)
   })
 
   it('takes a click inside the gap for noise, not music', () => {

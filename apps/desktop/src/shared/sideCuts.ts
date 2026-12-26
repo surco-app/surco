@@ -11,8 +11,8 @@ export function isLosslessFile(path: string): boolean {
   return /\.(wav|flac|aiff?)$/i.test(path)
 }
 
-// sec is the middle of the gap; score is how far below the music it falls (dB) times
-// how long it stays there (s).
+// sec is the middle of the gap, or its pause when a quiet stretch of a song pulls the middle
+// out of it; score is how far below the music it falls (dB) times how long it stays there (s).
 export interface SideGap {
   sec: number
   score: number
@@ -64,6 +64,8 @@ const BEAM_WIDTH = 200
 // does: a fade or a quiet intro sits far below the music and still belongs to the song.
 const NOISE_MARGIN_DB = 6
 const GAP_REACH_SEC = 3
+// How far the middle of a gap can be pulled out of its pause: up to 1.9 s in 120 test sides.
+const PAUSE_REACH_SEC = 2
 const FLOOR_STEPS = 5
 // A shorter burst of noise is a click on the record, not the music coming back.
 const MUSIC_STEPS = 3
@@ -72,6 +74,12 @@ const PAD_SEC = 0.1
 // Quiet for longer than this is part of a song, not a gap between two: keeping silence
 // costs far less than losing music, so nothing is trimmed there.
 const MAX_GAP_SEC = 8
+// The first second of groove at an end of the side has this many steps at the level of its
+// gaps, give or take the spread. The rest is the thump of the needle, and no fade, fast or
+// slow, stays that long in so narrow a band.
+const LANDING_STEPS = 10
+const LANDING_LEVEL_STEPS = 7
+const LANDING_SPREAD_DB = 3
 
 const steps = (sec: number): number => Math.round(sec / SIDE_LEVEL_STEP_SEC)
 
@@ -102,6 +110,66 @@ function musicBounds(levels: number[]): { first: number; last: number } {
   let last = levels.length - 1
   while (last > 0 && levels[last] <= audible) last--
   return { first, last }
+}
+
+// The lowest half second centred between two steps.
+function lowestHalfSecond(
+  levels: number[],
+  from: number,
+  to: number,
+): { step: number; db: number } {
+  const half = Math.floor(FLOOR_STEPS / 2)
+  let step = from
+  let db = Number.POSITIVE_INFINITY
+  for (let i = Math.max(half, from); i <= Math.min(levels.length - 1 - half, to); i++) {
+    let sum = 0
+    for (let k = i - half; k <= i + half; k++) sum += levels[k]
+    if (sum / FLOOR_STEPS >= db) continue
+    db = sum / FLOOR_STEPS
+    step = i
+  }
+  return { step, db }
+}
+
+// The first step of the music met walking from a gap in one direction.
+function musicFrom(
+  levels: number[],
+  from: number,
+  direction: 1 | -1,
+  threshold: number,
+): number | null {
+  let loud = 0
+  for (let k = from; k >= 0 && k < levels.length; k += direction) {
+    loud = levels[k] > threshold ? loud + 1 : 0
+    if (loud === MUSIC_STEPS) return k - direction * (MUSIC_STEPS - 1)
+  }
+  return null
+}
+
+// The last step of the music before the quiet run a step is in, and the first one after it.
+// null when the step is in the music.
+function quietRun(
+  levels: number[],
+  at: number,
+  threshold: number,
+): { before: number | null; after: number | null } | null {
+  let low = at
+  while (low >= 0 && levels[low] > threshold) low--
+  let high = at
+  while (high < levels.length && levels[high] > threshold) high++
+  if (high - low - 1 >= MUSIC_STEPS) return null
+  return {
+    before: musicFrom(levels, low, -1, threshold),
+    after: musicFrom(levels, high, 1, threshold),
+  }
+}
+
+// A quiet intro or a fade beside a pause counts as gap too and pulls its middle into the song.
+// Cut there, one track would keep a piece of the other, so it goes to the pause.
+function intoPause(levels: number[], at: number): number {
+  const reach = steps(PAUSE_REACH_SEC)
+  const pause = lowestHalfSecond(levels, Math.ceil(at) - reach, Math.floor(at) + reach)
+  return quietRun(levels, Math.floor(at + 0.5), pause.db + NOISE_MARGIN_DB) ? at : pause.step
 }
 
 export function rankGaps(levelsDb: ArrayLike<number>, options: RankOptions = {}): SideGaps {
@@ -141,7 +209,10 @@ export function rankGaps(levelsDb: ArrayLike<number>, options: RankOptions = {})
   }
 
   return {
-    gaps: chosen.map(({ at, score }) => ({ sec: (at + 0.5) * SIDE_LEVEL_STEP_SEC, score })),
+    gaps: chosen.map(({ at, score }) => ({
+      sec: (intoPause(levels, at) + 0.5) * SIDE_LEVEL_STEP_SEC,
+      score,
+    })),
     startSec: first * SIDE_LEVEL_STEP_SEC,
     endSec: (last + 1) * SIDE_LEVEL_STEP_SEC,
   }
@@ -242,58 +313,33 @@ export function cutsForDurations(levelsDb: ArrayLike<number>, durationsSec: numb
   )
 }
 
-// The lowest half second near a cut: where the gap is surest, and its noise floor.
-function quietestSpot(levels: number[], sec: number): { step: number; floorDb: number } {
-  const at = steps(sec)
-  const reach = steps(GAP_REACH_SEC)
-  const half = Math.floor(FLOOR_STEPS / 2)
-  let quietest = at
-  let lowest = Number.POSITIVE_INFINITY
-  const to = Math.min(levels.length - 1 - half, at + reach)
-  for (let i = Math.max(half, at - reach); i <= to; i++) {
-    let sum = 0
-    for (let k = i - half; k <= i + half; k++) sum += levels[k]
-    if (sum < lowest) {
-      lowest = sum
-      quietest = i
-    }
-  }
-  return { step: quietest, floorDb: lowest / FLOOR_STEPS }
-}
-
-// The first step of the music met walking from a gap in one direction.
-function musicFrom(
-  levels: number[],
-  from: number,
-  direction: 1 | -1,
-  threshold: number,
-): number | null {
-  let loud = 0
-  for (let k = from; k >= 0 && k < levels.length; k += direction) {
-    loud = levels[k] > threshold ? loud + 1 : 0
-    if (loud === MUSIC_STEPS) return k - direction * (MUSIC_STEPS - 1)
-  }
-  return null
-}
-
-// Where the music on each side of a gap ends and starts again, in seconds. The local
-// floor may be a quiet passage of a song, so it never counts above the side's own.
+// Where the music on each side of a cut ends and starts again, in seconds, always with the
+// cut between them. A quieter pause seconds away says nothing about this one, so the floor
+// is read in the pause of the cut and nowhere else. It may be a quiet passage of a song, so
+// it never counts above the side's own.
 function gapEdges(
   levels: number[],
   sec: number,
   sideFloorDb: number,
 ): { endSec: number; startSec: number } | null {
-  const { step: quietest, floorDb } = quietestSpot(levels, sec)
-  const threshold = Math.min(floorDb, sideFloorDb) + NOISE_MARGIN_DB
-  const before = musicFrom(levels, quietest, -1, threshold)
-  const after = musicFrom(levels, quietest + 1, 1, threshold)
-  if (before === null || after === null) return null
-  if (after - before - 1 > steps(MAX_GAP_SEC)) return null
-  const endSec = (before + 1) * SIDE_LEVEL_STEP_SEC + PAD_SEC
-  const startSec = after * SIDE_LEVEL_STEP_SEC - PAD_SEC
-  if (endSec <= startSec) return { endSec, startSec }
-  const middle = (endSec + startSec) / 2
-  return { endSec: middle, startSec: middle }
+  // Seconds are sums of tenths, which can fall a hair short of the step they name.
+  const at = Math.min(levels.length - 1, Math.floor(sec / SIDE_LEVEL_STEP_SEC + 1e-6))
+  const thresholdOver = (floorDb: number): number =>
+    Math.min(floorDb, sideFloorDb) + NOISE_MARGIN_DB
+  const around = quietRun(levels, at, thresholdOver(lowestHalfSecond(levels, at, at).db))
+  if (!around) return null
+  const { db: floorDb } = lowestHalfSecond(
+    levels,
+    (around.before ?? -1) + 1,
+    (around.after ?? levels.length) - 1,
+  )
+  const run = quietRun(levels, at, thresholdOver(floorDb))
+  if (!run || run.before === null || run.after === null) return null
+  if (run.after - run.before - 1 > steps(MAX_GAP_SEC)) return null
+  return {
+    endSec: Math.min(sec, (run.before + 1) * SIDE_LEVEL_STEP_SEC + PAD_SEC),
+    startSec: Math.max(sec, run.after * SIDE_LEVEL_STEP_SEC - PAD_SEC),
+  }
 }
 
 // Moves a bound of the side outwards for as long as there is something above the noise.
@@ -312,10 +358,39 @@ function reachOut(levels: number[], from: number, direction: 1 | -1, threshold: 
 const clamp = (value: number, min: number, max: number): number =>
   Math.min(max, Math.max(min, value))
 
+// Whether the needle came down on, or was lifted off, a groove this quiet at one end of the
+// recording: null when that end is no quieter than the groove. The groove holds its level
+// from the start, where a fade that ends in silence only passes through it.
+function grooveAtEnd(levels: number[], grooveDb: number, direction: 1 | -1): boolean | null {
+  const end = direction === 1 ? 0 : levels.length - 1
+  const landing = musicFrom(levels, end, direction, grooveDb - NOISE_MARGIN_DB)
+  if (landing === end) return null
+  if (landing === null) return false
+  let level = 0
+  for (let i = 0; i < LANDING_STEPS; i++)
+    if (Math.abs(levels[landing + direction * i] - grooveDb) < LANDING_SPREAD_DB) level++
+  return level >= LANDING_LEVEL_STEPS
+}
+
+// How quiet the record gets. The quietest of the file is that, unless it was recorded with
+// the needle up: then its clear gaps tell, but only if the ends show the same groove. Without
+// that proof a quiet passage would pass for the floor, and be trimmed.
+function sideFloor(levels: number[], gaps: SideGap[]): number {
+  const quietest = percentile(levels, 0, levels.length, 0.01)
+  const reach = steps(GAP_REACH_SEC)
+  const grooveDb = Math.min(
+    ...gaps
+      .filter((gap) => gap.score >= CLEAR_GAP_SCORE)
+      .map(({ sec }) => lowestHalfSecond(levels, steps(sec) - reach, steps(sec) + reach).db),
+  )
+  const ends = [grooveAtEnd(levels, grooveDb, 1), grooveAtEnd(levels, grooveDb, -1)]
+  return ends.includes(true) && !ends.includes(false) ? grooveDb : quietest
+}
+
 // The noise floor of a side, and the first and last step of what it holds.
 const extentOf = remembered((levelsDb) => {
   const levels = Array.from(levelsDb)
-  const floorDb = percentile(levels, 0, levels.length, 0.01)
+  const floorDb = sideFloor(levels, rankingOf(levelsDb).gaps)
   const threshold = floorDb + NOISE_MARGIN_DB
   const music = musicBounds(levels)
   return {
