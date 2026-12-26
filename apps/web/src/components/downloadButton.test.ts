@@ -180,4 +180,14 @@ describe('on a phone', () => {
     await act(async () => send?.click())
     expect(share).toHaveBeenCalledWith({ title: 'Surco', url: `${location.origin}/funciones` })
   })
+
+  it('leaves the installer to a Windows tablet, which is touched like a phone but can run it', async () => {
+    const tablet = await render('Mozilla/5.0 (Windows NT 10.0; Win64; x64)')
+    expect(tablet.querySelector('[data-testid="send-to-computer"]')).toBeNull()
+  })
+
+  it('still sends from an iPad, which calls itself a Mac', async () => {
+    const ipad = await render('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)')
+    expect(ipad.querySelector('[data-testid="send-to-computer"]')).not.toBeNull()
+  })
 })

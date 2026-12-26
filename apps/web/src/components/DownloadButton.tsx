@@ -145,6 +145,10 @@ export default function DownloadButton({
   const chip = t(macArch === 'x64' ? 'download.archIntel' : 'download.archAppleSilicon')
   const otherChip = t(macArch === 'x64' ? 'download.archAppleSilicon' : 'download.archIntel')
   const montereyHref = montereyUrl(macArch)
+  // A Windows or Linux tablet is touched like a phone but installs Surco. An iPad never does, and
+  // it calls itself a Mac, so on a touch screen that name is not taken at its word.
+  const runsOnTouch = os === 'windows' || os === 'linux'
+  const offTouch = runsOnTouch ? '' : 'touch:hidden'
   const facts = [
     version,
     os === 'mac' && href ? chip : null,
@@ -195,11 +199,13 @@ export default function DownloadButton({
 
   return (
     <>
-      <div className={`mt-7 hidden touch:flex ${center ? 'justify-center' : ''}`}>
-        <SendToComputer />
-      </div>
+      {!runsOnTouch && (
+        <div className={`mt-7 hidden touch:flex ${center ? 'justify-center' : ''}`}>
+          <SendToComputer />
+        </div>
+      )}
       <div
-        className={`mt-7 flex flex-col gap-4 touch:hidden sm:flex-row sm:items-center ${
+        className={`mt-7 flex flex-col gap-4 ${offTouch} sm:flex-row sm:items-center ${
           center ? 'items-center sm:justify-center' : 'items-start'
         }`}
       >
@@ -317,7 +323,7 @@ export default function DownloadButton({
             <p className={`mt-3.5 text-sm text-muted ${center ? 'text-center' : ''}`}>{note}</p>
           )}
           <div
-            className={`${note ? 'mt-1.5' : 'mt-3.5'} flex min-h-5 flex-wrap items-center gap-x-2 gap-y-1 text-[0.8125rem] text-faint touch:hidden ${
+            className={`${note ? 'mt-1.5' : 'mt-3.5'} flex min-h-5 flex-wrap items-center gap-x-2 gap-y-1 text-[0.8125rem] text-faint ${offTouch} ${
               center ? 'justify-center' : ''
             }`}
           >
