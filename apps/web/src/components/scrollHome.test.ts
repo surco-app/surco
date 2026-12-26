@@ -16,7 +16,12 @@ import ScrollHome from './ScrollHome'
 
 const PUBLIC = join(import.meta.dirname, '../../public')
 const css = readFileSync(join(import.meta.dirname, 'scrollHome.css'), 'utf8')
-const rule = (selector: string) => css.split(`\n${selector} {`)[1]?.split('}')[0] ?? ''
+const rule = (selector: string) =>
+  css
+    .split(`\n${selector} {`)
+    .slice(1)
+    .map((block) => block.split('}')[0])
+    .join('')
 const homes = Object.entries(SCROLL_HOME) as [Language, ScrollHomeCopy][]
 
 async function markup(lng: Language, copy: ScrollHomeCopy) {
@@ -364,5 +369,19 @@ describe('the program windows', () => {
     const pace = (selector: string) => /opacity ([\d.]+s)/.exec(rule(selector))?.[1]
     expect(pace('.portada main .win picture')).toBe('0.25s')
     expect(pace('.portada main .win picture')).toBe(pace('.portada main [data-part="names"] li'))
+  })
+})
+
+describe('the lights of the first screen', () => {
+  // The header takes 300 ms, so at any other pace something is white on white for a moment.
+  it('go down in the stage as fast as in the header and its button', async () => {
+    const stage = rule('.portada main .hero .stage')
+    expect(stage).toContain('background-color 0.3s ease')
+    expect(stage).toContain(' color 0.3s ease')
+    const home = await mount(true)
+    expect(home.querySelector('header')?.className).toContain('duration-300')
+    expect(home.querySelector('[data-testid="header-download"]')?.className).toContain(
+      'duration-[200ms,200ms,200ms,200ms,300ms,300ms]!',
+    )
   })
 })

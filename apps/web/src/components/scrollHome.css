@@ -767,8 +767,8 @@
 
 .portada main .hero .stage {
   transition:
-    background-color 0.45s ease,
-    color 0.45s ease;
+    background-color 0.3s ease,
+    color 0.3s ease;
 }
 .portada[data-room="hero"] .hero .stage {
   background: #030407;

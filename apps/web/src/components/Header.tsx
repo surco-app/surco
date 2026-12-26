@@ -367,7 +367,7 @@ export default function Header({
           <a
             href={onLanding ? '#instalar' : `${home}#instalar`}
             data-testid="header-download"
-            className={`hidden ${btnPrimary} transition-[opacity,translate,visibility,scale]! motion-reduce:transition-[opacity,visibility]! duration-200! ease-(--ease-strong)! px-4 py-1.5 text-sm sm:inline-flex ${
+            className={`hidden ${btnPrimary} transition-[opacity,translate,visibility,scale,background-color,color]! motion-reduce:transition-[opacity,visibility]! duration-[200ms,200ms,200ms,200ms,300ms,300ms]! ease-(--ease-strong)! px-4 py-1.5 text-sm sm:inline-flex ${
               heroCtaPassed ? '' : 'pointer-events-none invisible translate-y-1 opacity-0'
             }`}
           >
