@@ -152,6 +152,58 @@ describe('updateRekordboxTags', () => {
     expect(counter()).toBe(100)
   })
 
+  // A track fixed in rekordbox first, or an undo sent again because another program was open,
+  // already says it: the review would tell the DJ that rekordbox kept another text.
+  it('takes a track that already says the new text as done', async () => {
+    const fields = {
+      artist: { from: 'Dj Lara', to: 'DJ Lara' },
+    }
+    await updateRekordboxTags(dbPath, [{ path: TRACK, fields }])
+    const usn = track().rb_local_usn
+    expect(await updateRekordboxTags(dbPath, [{ path: TRACK, fields }])).toEqual([
+      { written: true },
+    ])
+    expect(track().rb_local_usn).toBe(usn)
+  })
+
+  // Writing only the title would let Undo, which sends both back, take the artist the DJ had
+  // fixed in rekordbox to the old spelling.
+  it('leaves alone a track with one field already right and another still to fix, and its undo too', async () => {
+    const artist = { from: 'Dj Lara', to: 'DJ Lara' }
+    await updateRekordboxTags(dbPath, [{ path: TRACK, fields: { artist } }])
+    const fixed = track().ArtistID
+    const kept = [{ written: false, reason: 'changed' }]
+    expect(
+      await updateRekordboxTags(dbPath, [
+        { path: TRACK, fields: { artist, title: { from: 'Old Title', to: 'New Title' } } },
+      ]),
+    ).toEqual(kept)
+    expect(
+      await updateRekordboxTags(dbPath, [
+        {
+          path: TRACK,
+          fields: {
+            artist: { from: artist.to, to: artist.from },
+            title: { from: 'New Title', to: 'Old Title' },
+          },
+        },
+      ]),
+    ).toEqual(kept)
+    expect(track()).toMatchObject({ ArtistID: fixed, Title: 'Old Title' })
+  })
+
+  // The review also fixes how an accent is composed, which the comparison itself ignores.
+  it('still writes a fix that only changes how the accents are composed', async () => {
+    const [split, whole] = ['Cafe\u0301', 'Caf\u00e9']
+    await updateRekordboxTags(dbPath, [
+      { path: TRACK, fields: { title: { from: 'Old Title', to: split } } },
+    ])
+    await updateRekordboxTags(dbPath, [
+      { path: TRACK, fields: { title: { from: split, to: whole } } },
+    ])
+    expect(track().Title).toBe(whole)
+  })
+
   it('moves the track to the album of the new album artist and keeps the album name', async () => {
     await updateRekordboxTags(dbPath, [
       { path: TRACK, fields: { albumArtist: { from: 'Dj Lara', to: 'DJ Lara' } } },
