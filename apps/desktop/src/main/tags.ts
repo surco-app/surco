@@ -530,7 +530,21 @@ export function popmRatingOf(f: TagFile): string {
   return stars > 0 ? String(stars) : ''
 }
 
+// A free field named DATE, which Mp3tag writes beside the year, takes the year's place in
+// ffprobe, which gives both frames one name and keeps the last. The year the file really has,
+// '' without such a field or without a year frame, where the probe's answer stands.
+function yearUnderFreeDateOf(f: TagFile): string {
+  const id3 = f.getTag(TagTypes.Id3v2, false) as Id3v2Tag | null
+  const free = id3
+    ?.getFramesByClassType<Id3v2UserTextInformationFrame>(
+      Id3v2FrameClassType.UserTextInformationFrame,
+    )
+    .some((frame) => frame.description.toLowerCase() === 'date')
+  return free ? (tagLibExtrasOf(f).year ?? '') : ''
+}
+
 export interface TagLibRead {
+  year?: string
   grouping: string
   extras: Partial<TrackMetadata>
   id3Lists: Partial<TrackMetadata>
@@ -543,12 +557,14 @@ export function readTagLibFields(file: string): TagLibRead {
   const taglib = lazyTagLibFile(file)
   try {
     const foreignLists = taglib.use(foreignListsOf, [])
+    const year = taglib.use(yearUnderFreeDateOf, '')
     return {
       grouping: taglib.use(itunesGroupingOf, ''),
       extras: taglib.use(tagLibExtrasOf, {}),
       id3Lists: taglib.use(id3ListsOf, {}),
       popm: taglib.use(popmRatingOf, ''),
       reviewRaw: taglib.use(tagLibReviewRawOf, {}),
+      ...(year && { year }),
       ...(foreignLists.length > 0 && { foreignLists }),
     }
   } finally {

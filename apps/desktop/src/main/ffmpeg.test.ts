@@ -2888,3 +2888,51 @@ describe('settleQuality', () => {
     })
   })
 })
+
+// Mp3tag's «DATE» is a frame of its own, a TXXX beside the year's: ffprobe gives both the name
+// `date` and keeps the TXXX, so a DJ whose year Engine DJ shows as 1998 read 2015 in Surco.
+describe('the year of an MP3 that also carries a free DATE field', () => {
+  const withFrames = (version: 3 | 4, frames: [string, string][]): string => {
+    const file = join(mkdtempSync(join(tmpdir(), 'surco-year-')), 'a.mp3')
+    execFileSync(ffmpegStatic as unknown as string, [
+      ...['-loglevel', 'error', '-f', 'lavfi', '-i', 'sine=duration=1'],
+      ...['-c:a', 'libmp3lame', '-id3v2_version', '0', file],
+    ])
+    const body = Buffer.concat(
+      frames.map(([name, value]) => {
+        const free = name.startsWith('TXXX:')
+        const text = Buffer.from(`\0${free ? `${name.slice(5)}\0` : ''}${value}`, 'latin1')
+        const head = Buffer.alloc(10)
+        head.write(name.slice(0, 4), 'latin1')
+        head.writeUInt32BE(text.length, 4)
+        return Buffer.concat([head, text])
+      }),
+    )
+    const size = [body.length >> 7, body.length & 127]
+    const tag = Buffer.from([0x49, 0x44, 0x33, version, 0, 0, 0, 0, ...size])
+    writeFileSync(file, Buffer.concat([tag, body, readFileSync(file)]))
+    return file
+  }
+
+  it('reads the year frame, the one every DJ program reads, and not the free field', async () => {
+    const file = withFrames(4, [
+      ['TDRC', '1998'],
+      ['TXXX:DATE', '2015'],
+    ])
+    expect((await readTags(file)).year).toBe('1998')
+    expect((await readMeta(file)).tags.year).toBe('1998')
+  }, 30000)
+
+  it('keeps the whole date the year frame holds', async () => {
+    const file = withFrames(4, [
+      ['TDRC', '1998-03-04'],
+      ['TXXX:DATE', '2015'],
+    ])
+    expect((await readTags(file)).year).toBe('1998-03-04')
+  }, 30000)
+
+  it('still reads the free field when the file has no year frame', async () => {
+    const file = withFrames(4, [['TXXX:DATE', '2015']])
+    expect((await readTags(file)).year).toBe('2015')
+  }, 30000)
+})

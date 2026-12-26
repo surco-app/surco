@@ -585,6 +585,7 @@ function withTagLibRead(input: string, tags: TrackMetadata, tagLib: TagLibRead):
   // fall back to reading GRP1 directly through TagLib (ID3 containers only; a no-op elsewhere).
   if (!tags.grouping.trim() && tagLib.grouping) tags.grouping = tagLib.grouping
   withTagLibExtras(input, tags, tagLib.extras)
+  if (tagLib.year && ID3_INPUT.test(input)) tags.year = tagLib.year
   withId3Lists(input, tags, tagLib.id3Lists)
   // Same gap for the star rating: ffprobe surfaces FLAC's Vorbis RATING comment but never
   // the ID3 POPM frame, so a track rated in Traktor read back unrated on MP3/AIFF and the
