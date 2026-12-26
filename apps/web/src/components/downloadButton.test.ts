@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { act, createElement } from 'react'
-import { createRoot, type Root } from 'react-dom/client'
+import { createRoot, hydrateRoot, type Root } from 'react-dom/client'
+import { renderToString } from 'react-dom/server'
 import { I18nextProvider } from 'react-i18next'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import desktop from '../../../desktop/package.json'
@@ -130,5 +131,53 @@ describe('DownloadButton other Mac builds', () => {
     expect(other?.querySelector('[data-testid="download-other-mac"]')?.getAttribute('href')).toBe(
       'https://example.test/Surco-1.54.0-x64.dmg',
     )
+  })
+})
+
+// The page arrives as HTML written without knowing the visitor's system. When the first render
+// in the browser already names it, React finds another tree than the one it was given, throws
+// the whole page away and builds it again: every Windows and phone visitor paid for that.
+describe('taking over the page the server wrote', () => {
+  it.each([
+    ['Windows', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)'],
+    ['iPhone', 'Mozilla/5.0 (iPhone)'],
+    ['Mac', 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)'],
+  ])('keeps it as it came on %s', async (_, userAgent) => {
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => new Promise(() => {})),
+    )
+    const i18n = await loadI18n('es')
+    const page = createElement(
+      I18nextProvider,
+      { i18n },
+      createElement(DownloadButton, { location: 'hero' }),
+    )
+    const container = document.createElement('div')
+    document.body.append(container)
+    const { window } = globalThis
+    vi.stubGlobal('window', undefined)
+    container.innerHTML = renderToString(page)
+    vi.stubGlobal('window', window)
+    vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(userAgent)
+    const onRecoverableError = vi.fn()
+    await act(async () => {
+      root = hydrateRoot(container, page, { onRecoverableError })
+    })
+    expect(onRecoverableError).not.toHaveBeenCalled()
+  })
+})
+
+// Surco has nothing to install on a phone, so a download there is a dead end.
+describe('on a phone', () => {
+  it('shares the page being read, so it opens on the computer where it was left', async () => {
+    const share = vi.fn(async () => {})
+    vi.stubGlobal('navigator', Object.assign(Object.create(navigator), { share }))
+    history.replaceState(null, '', '/funciones?utm_source=x')
+    const container = await render('Mozilla/5.0 (iPhone)')
+    const send = container.querySelector<HTMLButtonElement>('[data-testid="send-to-computer"]')
+    await act(async () => send?.click())
+    expect(share).toHaveBeenCalledWith({ title: 'Surco', url: `${location.origin}/funciones` })
   })
 })

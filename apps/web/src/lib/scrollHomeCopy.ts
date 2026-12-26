@@ -9,8 +9,6 @@ export type ScrollHomeCopy = {
   fit: number
   lede: string
   appAlt: string
-  send: string
-  sent: string
   quality: {
     title: string
     lede: string
@@ -25,7 +23,6 @@ export type ScrollHomeCopy = {
   programs: { title: string; lede: string; alt: string }
   player: { title: string; text: string; alt: string }
   review: { title: string; text: string; alt: string }
-  speed: { title: string; facts: readonly { value: string; unit?: string; text: string }[] }
   copyCommand: string
   copied: string
   close: string
@@ -118,8 +115,6 @@ export const SCROLL_HOME: Partial<Record<Language, ScrollHomeCopy>> = {
     fit: 1,
     lede: 'Convierte, etiqueta y comprueba tus pistas, y déjalas en tu programa DJ.',
     appAlt: 'Surco busca una pista en Discogs, rellena sus etiquetas y la convierte a AIFF',
-    send: 'Enviármelo al ordenador',
-    sent: 'Enlace copiado',
     quality: {
       title: 'Ese lossless era un MP3.',
       lede: 'El archivo pesa lo mismo, pero en el espectro se ve el muro.',
@@ -154,14 +149,6 @@ export const SCROLL_HOME: Partial<Record<Language, ScrollHomeCopy>> = {
       text: 'Eliges cómo debe quedar y el cambio llega a los archivos y a tus programas.',
       alt: 'La revisión de Surco con las propuestas de una playlist',
     },
-    speed: {
-      title: 'Rápido, muy rápido.',
-      facts: [
-        { value: '44', unit: 'ms', text: 'en responder la pestaña de rekordbox con 14.835 pistas' },
-        { value: '25.000', text: 'pistas de Traktor seleccionadas de golpe' },
-        { value: '5,3', unit: 's', text: 'en borrar los cues de 13.280 pistas en Engine DJ' },
-      ],
-    },
     copyCommand: 'Copiar el comando',
     copied: 'Copiado',
     close: 'Sin nube, sin límites y sin telemetría. Tus originales, a salvo.',
@@ -171,8 +158,6 @@ export const SCROLL_HOME: Partial<Record<Language, ScrollHomeCopy>> = {
     fit: 0.86,
     lede: 'Convert, tag and check your tracks, then drop them into your DJ program.',
     appAlt: 'Surco finds a track on Discogs, fills in its tags and converts it to AIFF',
-    send: 'Send it to my computer',
-    sent: 'Link copied',
     quality: {
       title: 'That lossless file was an MP3.',
       lede: 'The file weighs the same, but the spectrum shows the wall.',
@@ -207,14 +192,6 @@ export const SCROLL_HOME: Partial<Record<Language, ScrollHomeCopy>> = {
       text: 'You choose how it should read, and the change reaches your files and your programs.',
       alt: 'The Surco review with the suggestions for a playlist',
     },
-    speed: {
-      title: 'Fast, really fast.',
-      facts: [
-        { value: '44', unit: 'ms', text: 'for the rekordbox tab to respond with 14,835 tracks' },
-        { value: '25,000', text: 'Traktor tracks selected at once' },
-        { value: '5.3', unit: 's', text: 'to clear the cues of 13,280 tracks in Engine DJ' },
-      ],
-    },
     copyCommand: 'Copy the command',
     copied: 'Copied!',
     close: 'No cloud, no limits and no telemetry. Your originals stay safe.',
@@ -224,8 +201,6 @@ export const SCROLL_HOME: Partial<Record<Language, ScrollHomeCopy>> = {
     fit: 0.75,
     lede: 'Konvertiere, tagge und prüfe deine Tracks und leg sie in dein DJ-Programm.',
     appAlt: 'Surco sucht einen Track auf Discogs, füllt seine Tags aus und konvertiert ihn in AIFF',
-    send: 'An meinen Computer senden',
-    sent: 'Link kopiert',
     quality: {
       title: 'Diese verlustfreie Datei war ein MP3.',
       lede: 'Die Datei ist genauso groß, aber das Spektrum zeigt die Wand.',
@@ -260,14 +235,6 @@ export const SCROLL_HOME: Partial<Record<Language, ScrollHomeCopy>> = {
       text: 'Du wählst, wie es heißen soll, und die Änderung kommt in deinen Dateien und Programmen an.',
       alt: 'Die Prüfung von Surco mit den Vorschlägen für eine Playlist',
     },
-    speed: {
-      title: 'Schnell, richtig schnell.',
-      facts: [
-        { value: '44', unit: 'ms', text: 'bis der rekordbox-Tab mit 14.835 Tracks reagiert' },
-        { value: '25.000', text: 'Traktor-Tracks auf einmal ausgewählt' },
-        { value: '5,3', unit: 's', text: 'um die Cues von 13.280 Tracks in Engine DJ zu löschen' },
-      ],
-    },
     copyCommand: 'Befehl kopieren',
     copied: 'Kopiert!',
     close: 'Keine Cloud, keine Limits, keine Telemetrie. Deine Originale bleiben sicher.',
@@ -277,8 +244,6 @@ export const SCROLL_HOME: Partial<Record<Language, ScrollHomeCopy>> = {
     fit: 1,
     lede: 'Convertis, tague et vérifie tes morceaux, puis dépose-les dans ton logiciel DJ.',
     appAlt: 'Surco cherche un morceau sur Discogs, remplit ses tags et le convertit en AIFF',
-    send: 'L’envoyer à mon ordinateur',
-    sent: 'Lien copié',
     quality: {
       title: 'Ce fichier sans perte était un MP3.',
       lede: 'Le fichier pèse pareil, mais le spectre montre le mur.',
@@ -313,22 +278,6 @@ export const SCROLL_HOME: Partial<Record<Language, ScrollHomeCopy>> = {
       text: 'Tu choisis la bonne version et le changement arrive dans tes fichiers et tes logiciels.',
       alt: 'La révision de Surco avec les propositions pour une playlist',
     },
-    speed: {
-      title: 'Rapide, très rapide.',
-      facts: [
-        {
-          value: '44',
-          unit: 'ms',
-          text: 'pour que l’onglet rekordbox réponde avec 14 835 morceaux',
-        },
-        { value: '25 000', text: 'morceaux Traktor sélectionnés d’un coup' },
-        {
-          value: '5,3',
-          unit: 's',
-          text: 'pour effacer les cues de 13 280 morceaux dans Engine DJ',
-        },
-      ],
-    },
     copyCommand: 'Copier la commande',
     copied: 'Copié !',
     close: 'Sans cloud, sans limites et sans télémétrie. Tes originaux restent à l’abri.',
@@ -338,8 +287,6 @@ export const SCROLL_HOME: Partial<Record<Language, ScrollHomeCopy>> = {
     fit: 0.97,
     lede: 'Converti, tagga e controlla i tuoi brani, e mettili nel tuo programma DJ.',
     appAlt: 'Surco cerca un brano su Discogs, compila i suoi tag e lo converte in AIFF',
-    send: 'Inviamelo al computer',
-    sent: 'Link copiato',
     quality: {
       title: 'Quel lossless era un MP3.',
       lede: 'Il file pesa uguale, ma nello spettro si vede il muro.',
@@ -374,18 +321,6 @@ export const SCROLL_HOME: Partial<Record<Language, ScrollHomeCopy>> = {
       text: 'Scegli come deve restare e la modifica arriva ai file e ai tuoi programmi.',
       alt: 'La revisione di Surco con le proposte per una playlist',
     },
-    speed: {
-      title: 'Veloce, molto veloce.',
-      facts: [
-        {
-          value: '44',
-          unit: 'ms',
-          text: 'perché la scheda di rekordbox risponda con 14.835 brani',
-        },
-        { value: '25.000', text: 'brani di Traktor selezionati in un colpo solo' },
-        { value: '5,3', unit: 's', text: 'per cancellare i cue di 13.280 brani in Engine DJ' },
-      ],
-    },
     copyCommand: 'Copia il comando',
     copied: 'Copiato!',
     close: 'Senza cloud, senza limiti e senza telemetria. I tuoi originali, al sicuro.',
@@ -395,8 +330,6 @@ export const SCROLL_HOME: Partial<Record<Language, ScrollHomeCopy>> = {
     fit: 0.76,
     lede: 'Converta, etiquete e confira suas faixas, e leve tudo para o seu programa de DJ.',
     appAlt: 'O Surco busca uma faixa no Discogs, preenche as tags e a converte para AIFF',
-    send: 'Enviar para o meu computador',
-    sent: 'Link copiado',
     quality: {
       title: 'Aquele lossless era um MP3.',
       lede: 'O arquivo pesa o mesmo, mas o espectro mostra a parede.',
@@ -431,14 +364,6 @@ export const SCROLL_HOME: Partial<Record<Language, ScrollHomeCopy>> = {
       text: 'Você escolhe como deve ficar e a mudança chega aos arquivos e aos seus programas.',
       alt: 'A revisão do Surco com as sugestões para uma playlist',
     },
-    speed: {
-      title: 'Rápido, muito rápido.',
-      facts: [
-        { value: '44', unit: 'ms', text: 'para a aba do rekordbox responder com 14.835 faixas' },
-        { value: '25.000', text: 'faixas do Traktor selecionadas de uma vez' },
-        { value: '5,3', unit: 's', text: 'para apagar os cues de 13.280 faixas no Engine DJ' },
-      ],
-    },
     copyCommand: 'Copiar o comando',
     copied: 'Copiado!',
     close: 'Sem nuvem, sem limites e sem telemetria. Seus originais, a salvo.',
@@ -448,8 +373,6 @@ export const SCROLL_HOME: Partial<Record<Language, ScrollHomeCopy>> = {
     fit: 0.91,
     lede: 'Converteix, etiqueta i comprova les teves pistes, i deixa-les al teu programa de DJ.',
     appAlt: 'Surco busca una pista a Discogs, omple les seves etiquetes i la converteix a AIFF',
-    send: 'Envia-m’ho a l’ordinador',
-    sent: 'Enllaç copiat',
     quality: {
       title: 'Aquell lossless era un MP3.',
       lede: 'El fitxer pesa el mateix, però a l’espectre es veu el mur.',
@@ -484,14 +407,6 @@ export const SCROLL_HOME: Partial<Record<Language, ScrollHomeCopy>> = {
       text: 'Tries com ha de quedar i el canvi arriba als fitxers i als teus programes.',
       alt: 'La revisió de Surco amb les propostes d’una playlist',
     },
-    speed: {
-      title: 'Ràpid, molt ràpid.',
-      facts: [
-        { value: '44', unit: 'ms', text: 'a respondre la pestanya de rekordbox amb 14.835 pistes' },
-        { value: '25.000', text: 'pistes de Traktor seleccionades de cop' },
-        { value: '5,3', unit: 's', text: 'a esborrar els cues de 13.280 pistes a Engine DJ' },
-      ],
-    },
     copyCommand: 'Copia l’ordre',
     copied: 'Copiat!',
     close: 'Sense núvol, sense límits i sense telemetria. Els teus originals, fora de perill.',
@@ -502,8 +417,6 @@ export const SCROLL_HOME: Partial<Record<Language, ScrollHomeCopy>> = {
     fit: 0.76,
     lede: '変換も、タグ付けも、音質の確認も。仕上げたトラックをそのままDJアプリへ。',
     appAlt: 'SurcoがDiscogsでトラックを検索し、タグを入力してAIFFに変換する様子',
-    send: 'パソコンに送る',
-    sent: 'リンクをコピーしました',
     quality: {
       title: 'そのロスレス音源は MP3 でした。',
       lede: 'ファイルサイズは同じでも、スペクトラムを見れば壁がはっきり。',
@@ -537,14 +450,6 @@ export const SCROLL_HOME: Partial<Record<Language, ScrollHomeCopy>> = {
       title: '誤字と\u200b重複を\u200b見つける。',
       text: '正しい表記を選べば、変更がファイルと各アプリに届きます。',
       alt: 'プレイリストへの提案を表示するSurcoのレビュー',
-    },
-    speed: {
-      title: '速い、\u200bとにかく\u200b速い。',
-      facts: [
-        { value: '44', unit: 'ms', text: '14,835曲のrekordboxタブが応答するまで' },
-        { value: '25,000', text: 'のTraktorトラックを一度に選択' },
-        { value: '5.3', unit: 's', text: 'Engine DJで13,280曲のキューを消去するまで' },
-      ],
     },
     copyCommand: 'コマンドをコピー',
     copied: 'コピーしました！',

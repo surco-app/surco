@@ -707,6 +707,8 @@
   },
   "download": {
     "viewDownloads": "Vedi i download",
+    "send": "Inviamelo al computer",
+    "sent": "Link copiato",
     "cta": "Scarica per {{os}}",
     "archAppleSilicon": "Apple Silicon",
     "archIntel": "Intel",

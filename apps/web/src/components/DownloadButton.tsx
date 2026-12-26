@@ -16,6 +16,7 @@ import {
 } from '../lib/os'
 import { btnPrimary } from '../lib/ui'
 import { formatVersion } from '../lib/version'
+import SendToComputer from './SendToComputer'
 
 const REPO = 'surco-app/surco-releases'
 const RELEASES = `https://github.com/${REPO}/releases/latest`
@@ -77,9 +78,9 @@ export default function DownloadButton({
   center?: boolean
 }) {
   const { t } = useTranslation()
-  // Starts 'unknown' in the prerender (no window) and resolves on mount, so the
-  // static HTML carries a pending CTA rather than the generic fallback link.
-  const [os, setOs] = useState(detectOS)
+  // Resolved after mount and never in the first render: that one has to match the prerendered
+  // HTML, which cannot name a platform, or React discards the whole page and builds it again.
+  const [os, setOs] = useState<OS>('unknown')
   useEffect(() => {
     setOs(detectOS())
   }, [])
@@ -140,9 +141,6 @@ export default function DownloadButton({
   // Before detection runs (the prerender) the CTA can't name a platform, so it shows the
   // same pending spinner as an in-flight fetch rather than the 'other' fallback link.
   const pending = os === 'unknown'
-  // Shown once the other Mac build resolves, never on the OS check alone: the OS is already
-  // known in the first client render, and hydration never patches that onto the attributes
-  // of the prerendered HTML, so a line gated on it alone stayed invisible.
   const showAlternatives = os === 'mac' && otherMacHref !== null
   const chip = t(macArch === 'x64' ? 'download.archIntel' : 'download.archAppleSilicon')
   const otherChip = t(macArch === 'x64' ? 'download.archAppleSilicon' : 'download.archIntel')
@@ -157,7 +155,7 @@ export default function DownloadButton({
   const alternatives = showAlternatives && otherMacHref && (
     <p
       data-testid="download-alternatives"
-      className={`mt-2.5 text-sm text-muted ${center ? 'text-center' : ''}`}
+      className={`mt-2.5 text-sm text-muted touch:hidden ${center ? 'text-center' : ''}`}
     >
       <Trans
         i18nKey="download.otherMac"
@@ -197,8 +195,11 @@ export default function DownloadButton({
 
   return (
     <>
+      <div className={`mt-7 hidden touch:flex ${center ? 'justify-center' : ''}`}>
+        <SendToComputer />
+      </div>
       <div
-        className={`mt-7 flex flex-col gap-4 sm:flex-row sm:items-center ${
+        className={`mt-7 flex flex-col gap-4 touch:hidden sm:flex-row sm:items-center ${
           center ? 'items-center sm:justify-center' : 'items-start'
         }`}
       >
@@ -316,7 +317,7 @@ export default function DownloadButton({
             <p className={`mt-3.5 text-sm text-muted ${center ? 'text-center' : ''}`}>{note}</p>
           )}
           <div
-            className={`${note ? 'mt-1.5' : 'mt-3.5'} flex min-h-5 flex-wrap items-center gap-x-2 gap-y-1 text-[0.8125rem] text-faint ${
+            className={`${note ? 'mt-1.5' : 'mt-3.5'} flex min-h-5 flex-wrap items-center gap-x-2 gap-y-1 text-[0.8125rem] text-faint touch:hidden ${
               center ? 'justify-center' : ''
             }`}
           >

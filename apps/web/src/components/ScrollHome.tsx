@@ -2,12 +2,11 @@ import { type CSSProperties, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Language } from '../i18n'
 import { trackBrewCopy } from '../lib/analytics'
-import { HOME, PAGES } from '../lib/nav'
+import { PAGES } from '../lib/nav'
 import { SCENE_ANCHORS, SECTION_VIEWS } from '../lib/sceneAnchors'
 import { mountScrollHome, PROGRAMS, STILL } from '../lib/scrollHome'
 import { CRATE, type ScrollHomeCopy } from '../lib/scrollHomeCopy'
 import { RECORDINGS } from '../lib/scrollHomeRecordings'
-import { SITE } from '../lib/sitemap'
 import DownloadButton from './DownloadButton'
 import Footer from './Footer'
 import Header from './Header'
@@ -72,40 +71,6 @@ const Picture = ({
 const spectrum = (name: string) =>
   [1280, 2880, 5120].map((w) => `${DIR}/spectrum/${name}-${w}.avif ${w}w`).join(', ')
 const twoSizes = (name: string) => `${DIR}/${name}-1170.avif 1170w, ${DIR}/${name}.avif 2160w`
-
-// A phone has nothing to install, so there the button carries the link to the computer through
-// the share sheet, or the clipboard where there is none.
-function SendToComputer({ copy, url }: { copy: ScrollHomeCopy; url: string }) {
-  const [sent, setSent] = useState(false)
-  const send = async () => {
-    try {
-      if (navigator.share) return await navigator.share({ title: 'Surco', url })
-    } catch (error) {
-      if ((error as Error).name === 'AbortError') return
-    }
-    try {
-      await navigator.clipboard.writeText(url)
-      setSent(true)
-      setTimeout(() => setSent(false), 1800)
-    } catch {
-      location.href = `mailto:?subject=Surco&body=${encodeURIComponent(url)}`
-    }
-  }
-  return (
-    <button
-      type="button"
-      data-testid="send-to-computer"
-      onClick={send}
-      className={`btn send ${sent ? 'ok' : ''}`}
-    >
-      <span>{copy.send}</span>
-      <span aria-hidden="true">{copy.sent}</span>
-      <span className="sr" role="status">
-        {sent ? copy.sent : ''}
-      </span>
-    </button>
-  )
-}
 
 function CopyCommand({ copy }: { copy: ScrollHomeCopy }) {
   const [copied, setCopied] = useState(false)
@@ -186,7 +151,6 @@ export default function ScrollHome({ copy }: { copy: ScrollHomeCopy }) {
               <div className="get">
                 <DownloadButton location="hero" showMeta={false} />
               </div>
-              <SendToComputer copy={copy} url={SITE + HOME[lang]} />
               <small className="free">{t('home.heroFree')}</small>
             </div>
             <div className="scene" data-part="scene" aria-hidden="true">
@@ -376,22 +340,6 @@ export default function ScrollHome({ copy }: { copy: ScrollHomeCopy }) {
           </a>
         </section>
 
-        <section className="speed wrap" id={SCENE_ANCHORS.speed}>
-          <SectionView location={SECTION_VIEWS.speed} />
-          <h2>{copy.speed.title}</h2>
-          <ul>
-            {copy.speed.facts.map(({ value, unit, text }) => (
-              <li key={value}>
-                <b>
-                  {value}
-                  {unit && <small>{unit}</small>}
-                </b>
-                <span>{text}</span>
-              </li>
-            ))}
-          </ul>
-        </section>
-
         <div className="wrap">
           <SupportSurco location="home" />
         </div>
@@ -403,7 +351,6 @@ export default function ScrollHome({ copy }: { copy: ScrollHomeCopy }) {
             <div className="get">
               <DownloadButton location="home-closing" center />
             </div>
-            <SendToComputer copy={copy} url={SITE + HOME[lang]} />
             <CopyCommand copy={copy} />
             <p>{copy.close}</p>
             <HeroStats />

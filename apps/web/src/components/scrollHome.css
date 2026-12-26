@@ -119,19 +119,6 @@
   margin-inline: auto;
   padding-inline: clamp(20px, 4vw, 56px);
 }
-.portada main .btn {
-  display: inline-flex;
-  align-items: center;
-  min-height: 52px;
-  padding: 0 26px;
-  border-radius: 12px;
-  background: var(--color-fg);
-  color: var(--color-bg);
-  font-weight: 500;
-  text-decoration: none;
-  transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1);
-}
-.portada main .btn:active,
 .portada main .icon:active {
   transform: scale(0.97);
   transition-duration: 0.08s;
@@ -504,35 +491,6 @@
   text-decoration: none;
   padding-block: 10px;
 }
-.portada main .speed {
-  padding-block: 2svh 14svh;
-}
-.portada main .speed ul {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 32px;
-  margin-top: clamp(32px, 6vh, 64px);
-}
-.portada main .speed b {
-  display: block;
-  font-size: clamp(3rem, 6.4vw, 6.4rem);
-  font-weight: 600;
-  letter-spacing: -0.055em;
-  line-height: 1;
-  font-variant-numeric: tabular-nums;
-}
-.portada main .speed small {
-  font-size: 0.36em;
-  letter-spacing: -0.02em;
-  margin-left: 0.12em;
-  color: var(--color-muted);
-}
-.portada main .speed span {
-  display: block;
-  margin-top: 14px;
-  color: var(--color-muted);
-  max-width: 17em;
-}
 .portada main .close {
   background: #030407;
   overflow: clip;
@@ -659,9 +617,6 @@
   .portada main figcaption {
     grid-template-columns: 1fr;
     gap: 12px 0;
-  }
-  .portada main .speed ul {
-    grid-template-columns: 1fr;
   }
   .portada main .verdicts img {
     width: 40px;
@@ -823,30 +778,6 @@
     letter-spacing: -0.032em;
   }
 }
-.portada main .send {
-  display: none;
-  width: auto;
-  height: auto;
-}
-.portada main .send span {
-  grid-area: 1 / 1;
-  transition: opacity 0.16s;
-}
-.portada main .send span + span,
-.portada main .send.ok span:first-child {
-  opacity: 0;
-}
-.portada main .send.ok span + span {
-  opacity: 1;
-}
-@media (hover: none) and (pointer: coarse) {
-  .portada main .get {
-    display: none;
-  }
-  .portada main .send {
-    display: inline-grid;
-  }
-}
 @media (max-width: 820px) {
   .portada main .end {
     width: 100%;
@@ -855,10 +786,6 @@
     border-radius: 0;
     box-shadow: none;
   }
-}
-.portada main .send {
-  font: inherit;
-  font-weight: 500;
 }
 .portada main .icon {
   width: 44px;

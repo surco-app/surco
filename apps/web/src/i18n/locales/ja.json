@@ -707,6 +707,8 @@
   },
   "download": {
     "viewDownloads": "ダウンロードを表示",
+    "send": "パソコンに送る",
+    "sent": "リンクをコピーしました",
     "cta": "{{os}} 版をダウンロード",
     "archAppleSilicon": "Apple Silicon",
     "archIntel": "Intel",

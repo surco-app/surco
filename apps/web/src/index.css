@@ -121,6 +121,8 @@
   filter: url(#spectrum-duotone) saturate(0.7);
 }
 
+/* A phone or a tablet: nothing to hover with, a finger to press with. */
+@custom-variant touch (@media (hover: none) and (pointer: coarse));
 @custom-variant light (&:where([data-theme="light"], [data-theme="light"] *));
 
 html {
