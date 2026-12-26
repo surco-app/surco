@@ -1,0 +1,79 @@
+import type { Stats } from 'node:fs'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { sourceStat } from './sourceStat'
+
+const answers = vi.hoisted(() => new Map<string, (found: { dir?: boolean } | null) => void>())
+
+vi.mock('./sourceStat', () => ({
+  isMissing: async () => true,
+  sourceStat: ((path) =>
+    new Promise((resolve, reject) => {
+      answers.set(path, (found) =>
+        found
+          ? resolve({ isDirectory: () => found.dir === true, size: 1 } as Stats)
+          : reject(new Error('gone')),
+      )
+    })) satisfies typeof sourceStat,
+}))
+vi.mock('node:fs/promises', () => ({
+  readdir: async () => [{ name: 'inside.wav', isDirectory: () => false }],
+}))
+
+import { expandPaths } from './expand'
+
+const [a, b, c] = ['/m/A1.wav', '/m/A2.wav', '/m/A3.wav']
+let batches: string[][]
+
+// The disk answers about one path, and everything that hangs from the answer runs.
+async function answer(path: string, found: { dir?: boolean } | null = {}): Promise<void> {
+  answers.get(path)?.(found)
+  await new Promise((resolve) => setImmediate(resolve))
+}
+
+function expand(paths: string[]): Promise<string[]> {
+  return expandPaths(paths, (batch) => batches.push(batch))
+}
+
+beforeEach(() => {
+  answers.clear()
+  batches = []
+})
+
+describe('the order loose files are announced in', () => {
+  // Each announcement makes rows, so the tracks of a split side entered the list shuffled.
+  it('is the order they were given in, whichever the disk answers about first', async () => {
+    const all = expand([a, b, c])
+    await answer(c)
+    await answer(b)
+    expect(batches).toEqual([])
+    await answer(a)
+    expect(batches.flat()).toEqual([a, b, c])
+    expect(await all).toEqual([a, b, c])
+  })
+
+  // The first rows of a large drop cannot wait for the last of its files.
+  it('announces a file as soon as those before it are known', async () => {
+    void expand([a, b, c])
+    await answer(a)
+    expect(batches.flat()).toEqual([a])
+    await answer(b)
+    expect(batches.flat()).toEqual([a, b])
+  })
+
+  it('does not wait for a file that turns out to be gone', async () => {
+    void expand([a, b])
+    await answer(b)
+    await answer(a, null)
+    expect(batches.flat()).toEqual([b])
+  })
+
+  // A folder on a network share takes seconds to walk, and holds up nothing dropped with it.
+  it('lets a folder announce its files before the loose ones ahead of it are known', async () => {
+    void expand([a, '/m/folder', c])
+    await answer('/m/folder', { dir: true })
+    expect(batches.flat()).toEqual(['/m/folder/inside.wav'])
+    await answer(c)
+    await answer(a)
+    expect(batches.flat()).toEqual(['/m/folder/inside.wav', a, c])
+  })
+})

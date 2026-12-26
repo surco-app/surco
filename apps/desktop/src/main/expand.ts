@@ -44,6 +44,24 @@ function isConversionTemp(name: string): boolean {
 // to it is also in the final result — it is an early view of the same set, never extra.
 export type OnBatch = (paths: string[]) => void
 
+// Announces loose files in the order they were given, whichever the disk answers about first:
+// each batch becomes rows as it arrives, and the tracks of a split side entered the list
+// shuffled. A file waits only for the ones before it, so the first rows of a large drop still
+// come at once. Told what each place turned out to be, a file or nothing to announce.
+function announcer(count: number, onBatch?: OnBatch): (place: number, file?: string) => void {
+  const places = new Array<string | null | undefined>(count).fill(undefined)
+  let next = 0
+  return (place, file) => {
+    places[place] = file ?? null
+    const batch: string[] = []
+    for (; places[next] !== undefined; next++) {
+      const ready = places[next]
+      if (ready) batch.push(ready)
+    }
+    if (batch.length > 0) onBatch?.(batch)
+  }
+}
+
 // Drag-and-drop hands us whatever the user dropped — files *and* folders. A
 // dropped folder arrives as a single path that the renderer's extension filter
 // silently discards, so here we replace each directory with the audio files it
@@ -70,20 +88,29 @@ export async function expandPaths(
   onNotAudio?: (path: string) => void,
   knownFile: (path: string) => boolean = () => false,
 ): Promise<string[]> {
+  const known = announcer(paths.length, onBatch)
   const expanded = await Promise.all(
-    paths.map(async (p) => {
+    paths.map(async (p, i) => {
+      const none = (): string[] => {
+        known(i)
+        return []
+      }
       const info = knownFile(p)
         ? undefined
         : await sourceStat(p).catch(async (err: NodeJS.ErrnoException) =>
             (await isMissing(p, err)) ? null : undefined,
           )
-      if (info === null) return []
-      if (info?.isDirectory()) return collectAudio(p, onBatch)
+      if (info === null) return none()
+      if (info?.isDirectory()) {
+        // It announces its own files as it is walked, and holds back none after it.
+        known(i)
+        return collectAudio(p, onBatch)
+      }
       const name = basename(p)
-      if (isHidden(name) || isConversionTemp(name)) return []
+      if (isHidden(name) || isConversionTemp(name)) return none()
       if (!AUDIO_EXTS.has(extname(name).toLowerCase())) {
         onNotAudio?.(p)
-        return []
+        return none()
       }
       // A 0-byte file has no header, no frames and no tags: every probe fails and the
       // row would sit in the list with no title, no duration and nothing saying why
@@ -93,10 +120,10 @@ export async function expandPaths(
       // network stat per file — measured on an SMB share at ~340 ms per 100 files even
       // warm, the very round-trip cost collectAudio's streaming exists to avoid. Those
       // surface through the metadata read instead.
-      if (info?.size === 0) return []
+      if (info?.size === 0) return none()
       // Announced like any walked file: a plain-file drop must reach the consumer
       // through the same channel, or a streaming caller would never see it.
-      onBatch?.([p])
+      known(i, p)
       return [p]
     }),
   )
