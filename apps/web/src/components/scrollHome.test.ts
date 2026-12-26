@@ -11,7 +11,7 @@ import { PAGES } from '../lib/nav'
 import { SCENE_ANCHORS } from '../lib/sceneAnchors'
 import { CUE_ART } from '../lib/scrollHome'
 import { CRATE, SCROLL_HOME, type ScrollHomeCopy } from '../lib/scrollHomeCopy'
-import { SCROLL_STEPS } from '../lib/scrollHomeSteps'
+import { RECORDINGS } from '../lib/scrollHomeRecordings'
 import ScrollHome from './ScrollHome'
 
 const PUBLIC = join(import.meta.dirname, '../../public')
@@ -39,6 +39,7 @@ afterEach(async () => {
 async function mount(
   reduced: boolean,
   answer: () => Promise<Response> = () => Promise.reject(new Error('offline')),
+  lng: Language = 'es',
 ) {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
   vi.stubGlobal(
@@ -57,7 +58,7 @@ async function mount(
   vi.stubGlobal('requestAnimationFrame', (draw: FrameRequestCallback) =>
     setTimeout(() => draw(performance.now()), 5),
   )
-  const i18n = await loadI18n('es')
+  const i18n = await loadI18n(lng)
   const container = document.createElement('div')
   document.body.append(container)
   await act(async () => {
@@ -66,7 +67,7 @@ async function mount(
       createElement(
         I18nextProvider,
         { i18n },
-        createElement(ScrollHome, { copy: SCROLL_HOME.es as ScrollHomeCopy }),
+        createElement(ScrollHome, { copy: SCROLL_HOME[lng] as ScrollHomeCopy }),
       ),
     )
   })
@@ -77,7 +78,7 @@ async function mount(
 // gets this home once its own recordings exist.
 describe('which languages get the scroll home', () => {
   it('leaves the others on the home whose recording speaks their language', () => {
-    expect(homes.map(([lng]) => lng)).toEqual(['es'])
+    expect(Object.keys(RECORDINGS).sort()).toEqual(homes.map(([lng]) => lng).sort())
     for (const lng of LANGUAGES)
       if (!SCROLL_HOME[lng]) expect(existsSync(join(PUBLIC, `hero-app-${lng}.webm`))).toBe(true)
   })
@@ -92,16 +93,24 @@ describe.each(homes)('the scroll home in %s', (lng, copy) => {
   })
 
   it('has every step of the app the scroll walks through', () => {
-    const steps = (SCROLL_STEPS[lng] ?? []).flat().map(([name]) => `${name}.avif`)
+    const steps = (RECORDINGS[lng]?.steps ?? []).flat().map(([name]) => `${name}.avif`)
     const files = readdirSync(join(PUBLIC, 'portada', lng, 'hero'))
-    expect(files).toContain('0.avif')
     expect(steps.length).toBeGreaterThan(20)
-    expect(steps.filter((name) => !files.includes(name))).toEqual([])
+    expect(files.sort()).toEqual(['0.avif', ...steps].sort())
     for (const name of CUE_ART)
       expect(
         existsSync(join(PUBLIC, 'portada', name === 'onda' ? '' : `${lng}/cues`, `${name}.avif`)),
         name,
       ).toBe(true)
+  })
+
+  it("moves with its own captures and no other language's", async () => {
+    await mount(false, () => new Promise(() => {}), lng)
+    const asked = () => vi.mocked(fetch).mock.calls.map(([url]) => String(url))
+    await vi.waitFor(() => expect(asked()).toContain('/portada/onda.avif'))
+    const own = asked().filter((url) => url !== '/portada/onda.avif' && url.startsWith('/portada/'))
+    expect(own.length).toBeGreaterThan(40)
+    expect(own.filter((url) => !url.startsWith(`/portada/${lng}/`))).toEqual([])
   })
 
   it('keeps the anchors other pages and shared links point to', async () => {

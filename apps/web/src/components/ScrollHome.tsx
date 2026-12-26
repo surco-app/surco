@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { type CSSProperties, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Language } from '../i18n'
 import { trackBrewCopy } from '../lib/analytics'
@@ -6,7 +6,7 @@ import { HOME, PAGES } from '../lib/nav'
 import { SCENE_ANCHORS, SECTION_VIEWS } from '../lib/sceneAnchors'
 import { mountScrollHome, PROGRAMS, STILL } from '../lib/scrollHome'
 import { CRATE, type ScrollHomeCopy } from '../lib/scrollHomeCopy'
-import { SCROLL_STEPS } from '../lib/scrollHomeSteps'
+import { RECORDINGS } from '../lib/scrollHomeRecordings'
 import { SITE } from '../lib/sitemap'
 import DownloadButton from './DownloadButton'
 import Footer from './Footer'
@@ -153,12 +153,9 @@ export default function ScrollHome({ copy }: { copy: ScrollHomeCopy }) {
   const root = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
-    if (root.current)
-      return mountScrollHome(root.current, {
-        crate: CRATE,
-        dir: `${DIR}/${lang}`,
-        steps: SCROLL_STEPS[lang] ?? [],
-      })
+    const recording = RECORDINGS[lang]
+    if (root.current && recording)
+      return mountScrollHome(root.current, { crate: CRATE, dir: `${DIR}/${lang}`, recording })
   }, [lang])
 
   return (
@@ -166,6 +163,7 @@ export default function ScrollHome({ copy }: { copy: ScrollHomeCopy }) {
       id="top"
       ref={root}
       data-testid="scroll-home"
+      style={{ '--fit': copy.fit } as CSSProperties}
       suppressHydrationWarning
       className="portada min-h-screen overflow-x-clip bg-bg text-fg antialiased"
     >

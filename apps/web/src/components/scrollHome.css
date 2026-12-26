@@ -77,6 +77,14 @@
   font-weight: 600;
   text-wrap: balance;
 }
+.portada main h2,
+.portada main p {
+  word-break: auto-phrase;
+}
+.portada main section:not(.close) h2:lang(ja),
+.portada main h3:lang(ja) {
+  word-break: keep-all;
+}
 .portada main h1 {
   font-size: clamp(2.35rem, 5.4vw, 5rem);
   line-height: 1;
@@ -219,6 +227,9 @@
   font-size: clamp(1.05rem, 1.4vw, 1.25rem);
   max-width: 34em;
 }
+.portada main .cues .head p {
+  max-width: 46em;
+}
 .portada main .spec {
   position: relative;
   flex: 1;
@@ -322,7 +333,7 @@
 }
 .portada main dl div {
   display: grid;
-  grid-template-columns: 92px 1fr;
+  grid-template-columns: 100px 1fr;
   padding: 11px 0;
   border-top: 1px solid var(--color-line);
 }
@@ -659,6 +670,9 @@
   .portada main .verdicts {
     font-size: 14px;
   }
+  .portada main .verdicts em {
+    white-space: nowrap;
+  }
 }
 .portada main .app img {
   object-fit: cover;
@@ -739,7 +753,8 @@
   text-align: left;
 }
 .portada[data-motion] .intro h1 {
-  font-size: clamp(2.4rem, 4.7vw, 5.6rem);
+  /* Cada idioma ajusta el titular al ancho que dejan libre las piezas de la app. */
+  font-size: calc(clamp(2.4rem, 4.7vw, 5.6rem) * var(--fit, 1));
   white-space: nowrap;
 }
 @media (max-width: 820px) and (orientation: portrait) {
@@ -753,7 +768,7 @@
     text-align: center;
   }
   .portada[data-motion] .intro h1 {
-    font-size: min(8.6vw, 3.4rem);
+    font-size: calc(min(8.6vw, 3.4rem) * min(1, var(--fit, 1) * 1.1));
   }
 }
 

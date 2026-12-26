@@ -1,7 +1,7 @@
 // Drives the scroll home. The markup is React's and never changes after the first render; this
 // only moves it, once per frame at most, from where each section stands on screen.
 
-import type { Step } from './scrollHomeSteps'
+import type { Recording } from './scrollHomeRecordings'
 
 export const PROGRAMS = [
   { name: 'Engine DJ', file: 'engine' },
@@ -11,8 +11,6 @@ export const PROGRAMS = [
 ] as const
 
 type Crate = readonly { tags: readonly string[] }[]
-// What one language brings: where its captures live and how its recording moves forward.
-type Recording = { crate: Crate; dir: string; steps: readonly Step[][] }
 type Shot = { x: number; y: number; near: number }
 type Patch = [image: ImageBitmap, x: number, y: number, width: number, height: number]
 
@@ -56,10 +54,17 @@ const PIECES = [
   ...[233, 336, 438, 541, 643, 746, 848, 951].map((y, i) => [105, y, 461, 100, [330, 300, 268, 236, 190, 146, 102, 58][i]]),
   [596, 70, 435, 40, 330], [596, 180, 435, 76, 290], [596, 261, 424, 40, 255], [596, 303, 424, 40, 225],
   [596, 345, 424, 41, 195], [596, 402, 435, 76, 155], [596, 493, 435, 76, 110], [596, 584, 435, 56, 65],
-  [1076, 150, 160, 160, 300],
-  ...[150, 203, 256, 308].map((y, i) => [1409, y, 345, 43, 300 - i * 28]),
-  [1409, 360, 90, 43, 188], [1409, 413, 345, 43, 160], [1409, 556, 90, 43, 120], [1409, 609, 345, 43, 100],
-  ...[721, 774, 826].map((y, i) => [1409, y, 345, 43, 80 - i * 20]),
+  [1077, 130, 140, 140, 300], [1230, 184, 450, 80, 286], [1071, 1050, 699, 50, 60],
+]
+// The form's boxes: [y, lift, width when it is not the whole column].
+const FIELDS = [
+  [323, 262],
+  [376, 236],
+  [428, 210, 100],
+  [481, 184],
+  [574, 150],
+  [627, 124, 100],
+  [679, 98],
 ]
 // Until this much of the hero has scrolled the window is still coming together.
 const JOIN = 0.22
@@ -111,7 +116,7 @@ function context(canvas: HTMLCanvasElement) {
 
 export function mountScrollHome(
   root: HTMLElement,
-  { crate: crateEntries, dir, steps }: Recording,
+  { crate: crateEntries, dir, recording }: { crate: Crate; dir: string; recording: Recording },
 ): () => void {
   const part = (name: string) => root.querySelector(`[data-part="${name}"]`) as HTMLElement
   const children = (el: HTMLElement) => [...el.children] as HTMLElement[]
@@ -263,7 +268,7 @@ export function mountScrollHome(
     artAsked = true
     Promise.all([
       bitmap(`${dir}/hero/0`),
-      ...steps.map((set) =>
+      ...recording.steps.map((set) =>
         Promise.all(
           set.map(
             async ([file, ...box]): Promise<Patch> => [await bitmap(`${dir}/hero/${file}`), ...box],
@@ -366,8 +371,18 @@ export function mountScrollHome(
     return el
   }
   const floor = box('floor')
-  const holes = PIECES.map(() => box('hole'))
-  const pieces = PIECES.map(() => box('piece'))
+  const parts = [
+    ...PIECES,
+    ...FIELDS.map(([y, lift, width]) => [
+      recording.fields,
+      y,
+      width ?? 1754 - recording.fields,
+      43,
+      lift,
+    ]),
+  ]
+  const holes = parts.map(() => box('hole'))
+  const pieces = parts.map(() => box('piece'))
   kit.replaceChildren(floor, ...holes, ...pieces)
   kit.style.setProperty('--window', `url(${dir}/hero/0.avif)`)
   floor.style.backgroundSize = '100% 100%'
@@ -381,7 +396,7 @@ export function mountScrollHome(
     const k = w / 1800
     kit.style.width = `${w}px`
     kit.style.height = `${(w * FH) / FW}px`
-    PIECES.forEach(([x, y, pw, ph], i) => {
+    parts.forEach(([x, y, pw, ph], i) => {
       const place = (el: HTMLElement, m: number) => {
         el.style.left = `${x * k}px`
         el.style.top = `${y * k}px`
@@ -438,7 +453,7 @@ export function mountScrollHome(
       : intro.offsetLeft - Math.max(Math.min(56, innerWidth * 0.04), innerWidth / 2 - 760)
     const dx =
       shift +
-      innerWidth * (px + (!small && innerWidth < 1000 ? 0.18 : innerWidth < 1240 ? 0.13 : 0.02))
+      innerWidth * (px + (!small && innerWidth < 1000 ? 0.22 : innerWidth < 1240 ? 0.16 : 0.03))
     const dy = innerHeight * py + (small ? Math.max(0, 844 - innerHeight) / 2 : 0)
     kit.style.transform = [
       `translate3d(${mix(x, restX + dx, t)}px,${mix(top, restY + dy, t)}px,0)`,
@@ -446,7 +461,7 @@ export function mountScrollHome(
       `rotateX(${(ax + tilt.x) * t}deg) rotateY(${(ay + tilt.y) * t}deg) rotateZ(${az * t}deg)`,
     ].join(' ')
     const lift = kw / 1440
-    PIECES.forEach(([x0, y0, , , z], i) => {
+    parts.forEach(([x0, y0, , , z], i) => {
       // They settle from the bottom up: the highest is the last to land.
       const late = (1 - z / 330) * 0.3
       const wave = (x0 + y0) / 9000
