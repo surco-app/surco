@@ -567,6 +567,10 @@ const FIGURE_WIDTH: Record<RowFigure, string> = {
   duration: 'min-w-[34px]',
   bpm: 'min-w-[34px]',
   year: 'min-w-[34px]',
+  // Text of any length: only as wide as it needs, up to a limit, so the title keeps the rest.
+  genre: 'max-w-[88px]',
+  album: 'max-w-[88px]',
+  trackNumber: 'min-w-[34px]',
   loudness: 'min-w-[34px]',
   rating: 'min-w-[60px]',
   dateAdded: 'min-w-[52px]',
@@ -1355,6 +1359,11 @@ const TrackRow = memo(function TrackRow({
         return t.meta.year
       case 'rating':
         return ratingStars
+      case 'genre':
+      case 'album':
+        return t.meta[figure] && <span className="truncate">{t.meta[figure]}</span>
+      case 'trackNumber':
+        return t.meta.trackNumber
       case 'loudness':
         return t.lufs !== undefined && formatDb(t.lufs, i18n.language)
       case 'dateAdded':
@@ -1792,10 +1801,17 @@ const TrackRow = memo(function TrackRow({
                         <span
                           data-testid="track-figure"
                           data-row-figure
-                          className="group/dot press relative -mx-1 flex justify-end rounded px-1 hover:bg-[var(--color-line-strong)] hover:text-fg"
+                          className="group/dot press relative -mx-1 flex min-w-0 justify-end rounded px-1 hover:bg-[var(--color-line-strong)] hover:text-fg"
                         >
                           {figureValue}
-                          <Tooltip label={tr(`sidebar.sort.${figure}`)} align="end" scope="dot" />
+                          <Tooltip
+                            label={
+                              ((figure === 'genre' || figure === 'album') && t.meta[figure]) ||
+                              tr(figure === 'genre' ? 'fields.genre' : `sidebar.sort.${figure}`)
+                            }
+                            align="end"
+                            scope="dot"
+                          />
                         </span>
                       )}
                     </span>

@@ -5987,10 +5987,10 @@ avanzar deja de retenerlo, así que uno colgado no deja el Mac despierto toda la
   al ordenar (`audioIpc.ts`, `tracksSnapshot.ts`), así que las pistas sin medir van al final en
   los dos sentidos.
 - **El valor del orden en cada fila** (v1.55.0). El hueco de la duración, a la derecha de cada fila
-  de Lista, enseña el valor por el que se ordena: duración, BPM, año, estrellas, sonoridad, fecha
-  de alta o reproducciones, estas como `41×`; con otro orden (título, artista, tonalidad, formato,
-  calidad…) sigue la duración, porque
-  la segunda línea de la fila ya dice la tonalidad, el formato y la calidad (`figureOfSort`,
+  de Lista, enseña el valor por el que se ordena: duración, BPM, año, estrellas, género, álbum,
+  número de pista, sonoridad, fecha de alta o reproducciones, estas como `41×`. El género y el álbum
+  se cortan si son largos y el tooltip los dice enteros. Con otro orden (título, artista, tonalidad,
+  formato, calidad…) sigue la duración, porque la fila ya dice esos datos (`figureOfSort`,
   `CYCLE`, `lib/rowFigure.ts:6-14`). Un clic en ese valor, en cualquier fila, pasa todas las filas
   al siguiente de la vuelta sin cambiar la selección, y un tooltip dice cuál es (`data-row-figure`,
   `TrackList.tsx:1600-1605`; `nextFigure`, `rowFigure.ts:16`; `3b9c2a0b5`). Lo elegido así dura

@@ -1528,6 +1528,36 @@ describe('TrackList', () => {
     expect(screen.getByTestId('track-duration-slot')).toHaveTextContent(/^124$/)
   })
 
+  it('shows the genre, the album or the track number a list is sorted on', () => {
+    const meta = { genre: 'Deep House', album: 'Strings of Life', trackNumber: 'A2' }
+    for (const sortBy of ['genre', 'album', 'trackNumber'] as const) {
+      renderList([track({ id: 'a', duration: 287, meta })], null, [], { sortBy, sortDir: 'asc' })
+      expect(screen.getByTestId('track-duration-slot')).toHaveTextContent(meta[sortBy])
+      cleanup()
+    }
+  })
+
+  it('names the order on the dash of a track without that value', () => {
+    for (const [sortBy, name] of [
+      ['genre', 'Genre'],
+      ['album', 'Album'],
+      ['trackNumber', 'Track No.'],
+    ] as const) {
+      renderList([track({ id: 'a' })], null, [], { sortBy, sortDir: 'asc' })
+      expect(hoverTooltip(screen.getByTestId('track-figure'))).toBe(name)
+      cleanup()
+    }
+  })
+
+  // A long genre is cut so the title keeps its room: hovering it says it whole.
+  it('tells a genre too long for its slot in its tooltip', () => {
+    renderList([track({ id: 'a', meta: { genre: 'Melodic House & Techno' } })], null, [], {
+      sortBy: 'genre',
+      sortDir: 'asc',
+    })
+    expect(hoverTooltip(screen.getByTestId('track-figure'))).toBe('Melodic House & Techno')
+  })
+
   it('keeps the duration for a sort with no figure of its own', () => {
     renderList([track({ id: 'a', duration: 287, meta: { bpm: '124' } })], null, [], {
       sortBy: 'artist',

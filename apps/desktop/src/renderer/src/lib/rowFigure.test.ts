@@ -15,19 +15,18 @@ describe('figureOfSort', () => {
     expect(figureOfSort('plays', ALL)).toBe('plays')
   })
 
-  // Text sorts and the ones the row already shows elsewhere (key, format, quality) leave
+  // Andrea sorted by genre and could not see where one genre ends and the next begins: these are
+  // the sorts whose value the row says nowhere else.
+  it('shows the genre, the album and the track number when sorted on them', () => {
+    expect(figureOfSort('genre', ALL)).toBe('genre')
+    expect(figureOfSort('album', ALL)).toBe('album')
+    expect(figureOfSort('trackNumber', ALL)).toBe('trackNumber')
+  })
+
+  // The sorts the row already shows elsewhere (title, artist, key, format, quality) leave
   // the duration, which is what the slot always held.
   it('keeps the duration for sorts with nothing of their own to show there', () => {
-    for (const sort of [
-      'import',
-      'name',
-      'artist',
-      'album',
-      'genre',
-      'key',
-      'format',
-      'quality',
-    ] as const) {
+    for (const sort of ['import', 'name', 'artist', 'key', 'format', 'quality'] as const) {
       expect(figureOfSort(sort, ALL)).toBe('duration')
     }
   })
@@ -65,7 +64,18 @@ describe('nextFigure', () => {
       seen.push(figure)
       figure = nextFigure(figure, ALL)
     }
-    expect(seen).toEqual(['duration', 'bpm', 'year', 'rating', 'loudness', 'dateAdded', 'plays'])
+    expect(seen).toEqual([
+      'duration',
+      'bpm',
+      'year',
+      'rating',
+      'genre',
+      'album',
+      'trackNumber',
+      'loudness',
+      'dateAdded',
+      'plays',
+    ])
   })
 
   // Outside a playlist there is no date a track was added, so that stop would be an empty

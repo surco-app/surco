@@ -1,6 +1,16 @@
 import type { TrackSort } from './triage'
 
-export type RowFigure = 'duration' | 'bpm' | 'year' | 'rating' | 'loudness' | 'dateAdded' | 'plays'
+export type RowFigure =
+  | 'duration'
+  | 'bpm'
+  | 'year'
+  | 'rating'
+  | 'genre'
+  | 'album'
+  | 'trackNumber'
+  | 'loudness'
+  | 'dateAdded'
+  | 'plays'
 
 // The figures only some playlists have values for.
 interface PlaylistFigures {
@@ -8,12 +18,15 @@ interface PlaylistFigures {
   plays: boolean
 }
 
-// Key, format and quality are left out: the row's second line already shows them.
+// Title, artist, key, format and quality are left out: the row already shows them.
 const CYCLE: readonly RowFigure[] = [
   'duration',
   'bpm',
   'year',
   'rating',
+  'genre',
+  'album',
+  'trackNumber',
   'loudness',
   'dateAdded',
   'plays',
