@@ -433,7 +433,7 @@ export function CuesBatchSection({
               data-testid="cues-batch-phrases"
               disabled={phrasing || busy || gridBusy}
               onClick={() => void putPhrases()}
-              className={SECONDARY_BUTTON_SMALL}
+              className={`${SECONDARY_BUTTON_SMALL} text-left`}
             >
               {tr('editor.cues.batch.phrases')}
             </button>
