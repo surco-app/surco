@@ -89,4 +89,27 @@ describe('setTagFields — genres stored as separate values', () => {
     expect(tagFieldsHeld(file, [change])).toEqual([true])
     expect(setTagFields(file, [{ ...change, from: 'Pop;New Beat' }])).toEqual(['unchanged'])
   })
+
+  // Two genres joined in one of the values had every fix of that track refused, as if the file
+  // had changed since the review read it. A stray space must not do the same.
+  it.each([
+    ['House;techno', ['House ', 'techno'], 'House;Techno', ['House', 'Techno']],
+    [
+      'House; Funk;techno',
+      ['House; Funk', 'techno'],
+      'House;Funk;Techno',
+      ['House', 'Funk', 'Techno'],
+    ],
+  ])('reads "%s" from a FLAC and takes the fix', async (read, stored, to, after) => {
+    const file = join(dir, `stray-${stored.length}-${after.length}.flac`)
+    execFileSync(FF, ['-y', '-v', 'error', '-f', 'lavfi', '-i', 'sine=d=1', file])
+    const f = TagFile.createFromPath(file)
+    f.tag.genres = stored
+    f.save()
+    f.dispose()
+    const from = (await readTags(file)).genre ?? ''
+    expect(from).toBe(read)
+    expect(setTagFields(file, [{ field: 'genre', from, to }])).toEqual(['written'])
+    expect(genresOf(file)).toEqual(after)
+  })
 })

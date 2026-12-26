@@ -177,7 +177,7 @@ const matches = (field: TagWriteField, values: string[], from: string): boolean 
   if (from === '') return values.length === 0
   // Surco reads genres stored as separate values joined with ";", so that is what the review saw.
   if (field === 'genre' && values.length > 1)
-    return same(values.join(';'), genresIn(from).join(';'))
+    return same(genresIn(values.join(';')).join(';'), genresIn(from).join(';'))
   if (values.length !== 1) return false
   return field === 'year' ? yearOf(values[0]) === yearOf(from) : same(values[0], from)
 }
