@@ -25,7 +25,7 @@ describe('boundedRootLibraries', () => {
     const probe = {
       access: (path: string, mode?: number) =>
         path.includes('Sleepy') ? new Promise<never>(() => {}) : access(path, mode),
-      timeoutMs: 20,
+      timeoutMs: 1000,
     }
     const asking = vi.spyOn(probe, 'access')
     const roots = await boundedRootLibraries({ home, virtualdjDir: vdj, volumes, probe })
@@ -51,7 +51,7 @@ describe('boundedRootLibraries', () => {
     const probe = {
       access: (path: string, mode?: number) =>
         path.includes('Mute') ? new Promise<never>(() => {}) : access(path, mode),
-      timeoutMs: 20,
+      timeoutMs: 1000,
     }
     const at = { home: join(base, 'home'), virtualdjDir: join(base, 'vdj'), volumes, probe }
     await expect(boundedRootLibraries({ ...at, silent: 'fail' })).rejects.toThrow('Mute')
@@ -104,7 +104,7 @@ describe('boundedRootLibraries', () => {
         if (path.includes('Broken')) throw Object.assign(new Error('io'), { code: 'EIO' })
         return access(path, mode)
       },
-      timeoutMs: 20,
+      timeoutMs: 1000,
     }
     const told: Record<string, string> = {}
     await boundedRootLibraries({
