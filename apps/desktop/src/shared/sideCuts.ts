@@ -80,6 +80,10 @@ const MAX_GAP_SEC = 8
 const LANDING_STEPS = 10
 const LANDING_LEVEL_STEPS = 7
 const LANDING_SPREAD_DB = 3
+// How far below the middle level of a side its groove has to be. A steady pad that opens and
+// closes the side is seldom that quiet. The price is the silence kept on noisy records with
+// the needle up: 6 of 225 gaps in the test sides.
+const GROOVE_DEPTH_DB = 30
 
 const steps = (sec: number): number => Math.round(sec / SIDE_LEVEL_STEP_SEC)
 
@@ -373,8 +377,8 @@ function grooveAtEnd(levels: number[], grooveDb: number, direction: 1 | -1): boo
 }
 
 // How quiet the record gets. The quietest of the file is that, unless it was recorded with
-// the needle up: then its clear gaps tell, but only if the ends show the same groove. Without
-// that proof a quiet passage would pass for the floor, and be trimmed.
+// the needle up: then its clear gaps tell, but only far below the music and if the ends show
+// the same groove. Without that proof a quiet passage would pass for the floor, and be trimmed.
 function sideFloor(levels: number[], gaps: SideGap[]): number {
   const quietest = percentile(levels, 0, levels.length, 0.01)
   const reach = steps(GAP_REACH_SEC)
@@ -383,6 +387,7 @@ function sideFloor(levels: number[], gaps: SideGap[]): number {
       .filter((gap) => gap.score >= CLEAR_GAP_SCORE)
       .map(({ sec }) => lowestHalfSecond(levels, steps(sec) - reach, steps(sec) + reach).db),
   )
+  if (grooveDb > percentile(levels, 0, levels.length, 0.5) - GROOVE_DEPTH_DB) return quietest
   const ends = [grooveAtEnd(levels, grooveDb, 1), grooveAtEnd(levels, grooveDb, -1)]
   return ends.includes(true) && !ends.includes(false) ? grooveDb : quietest
 }

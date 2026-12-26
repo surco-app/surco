@@ -474,6 +474,27 @@ describe('trackRanges', () => {
     expect(second.endSec).toBeGreaterThan(406 + sec * 0.8)
   })
 
+  // The steady pad that opens, parts and closes a piece shows one level at both ends and in
+  // its break, as a groove does. Only a groove is that far below the music.
+  it.each([-36, -43])('keeps a pad at %i dB that opens and closes the side', (db) => {
+    const noise = { sec: 4, db: -57 }
+    const levels = side([
+      noise,
+      { sec: 30, db },
+      { sec: 200, db: -14 },
+      { sec: 6, db },
+      { sec: 200, db: -14 },
+      { sec: 30, db },
+      noise,
+    ])
+
+    const [first, second] = trackRanges(levels, cutsForCount(levels, 2))
+
+    expect(first.startSec).toBeCloseTo(3.9, 5)
+    expect(second.startSec).toBe(first.endSec)
+    expect(second.endSec).toBeCloseTo(470.1, 5)
+  })
+
   it('takes a click inside the gap for noise, not music', () => {
     const levels = side([
       { sec: 100, db: -15 },
