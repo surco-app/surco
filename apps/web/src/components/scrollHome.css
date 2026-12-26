@@ -697,6 +697,9 @@
   position: absolute;
   left: 0;
   top: 0;
+  /* Until the script places it, it would sit in this corner over the headline. The script writes
+     its own opacity on every frame it draws. */
+  opacity: 0;
 }
 .portada[data-motion] .intro {
   position: absolute;

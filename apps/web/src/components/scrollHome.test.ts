@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { existsSync, readdirSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
@@ -15,6 +15,8 @@ import { RECORDINGS, type Recording, type Step } from '../lib/scrollHomeRecordin
 import ScrollHome from './ScrollHome'
 
 const PUBLIC = join(import.meta.dirname, '../../public')
+const css = readFileSync(join(import.meta.dirname, 'scrollHome.css'), 'utf8')
+const rule = (selector: string) => css.split(`\n${selector} {`)[1]?.split('}')[0] ?? ''
 const homes = Object.entries(SCROLL_HOME) as [Language, ScrollHomeCopy][]
 
 async function markup(lng: Language, copy: ScrollHomeCopy) {
@@ -207,5 +209,11 @@ describe('when the page may not move', () => {
     await vi.waitFor(() => expect(home.hasAttribute('data-motion')).toBe(false))
     expect(app.style.opacity).toBe('')
     expect(home.dataset.cues).toBe('still')
+  })
+})
+
+describe('before the script has placed the app', () => {
+  it('hides the flat app, which would otherwise sit over the headline', () => {
+    expect(rule('.portada[data-motion] .hero .app')).toMatch(/\bopacity: 0;/)
   })
 })
