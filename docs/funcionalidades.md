@@ -1029,7 +1029,7 @@ no sirvieron para ajustar nada, con ruido de superficie y clics añadidos:
 | | Huecos | Enlazadas | Caras enteras |
 |---|---|---|---|
 | Con el número de pistas | 103 de 115 | 1 de 17 | 37 de 60 |
-| Con las duraciones del disco | 113 de 115 | 14 de 17 | 55 de 60 |
+| Con las duraciones del disco | 114 de 115 | 13 de 17 | 55 de 60 |
 
 Sin disco, el número de pistas que propone acierta en 66 de 120 caras. La web no puede
 prometer que los cortes salen solos.
