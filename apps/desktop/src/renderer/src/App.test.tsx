@@ -31017,6 +31017,45 @@ describe('splitting a recorded side', () => {
     })
   })
 
+  // The walk shows the files as it finds them, and their tags can be read before it ends.
+  it('never looks for the name of a piece, however fast its tags are read', async () => {
+    let show: (paths: string[]) => void = () => {}
+    let walked: () => void = () => {}
+    const search = vi.fn<Api['search']>().mockResolvedValue([])
+    const rememberAutoMatch = vi.fn<Api['rememberAutoMatch']>().mockResolvedValue(null)
+    await openNamed({
+      ...autoMatching,
+      search,
+      rememberAutoMatch,
+      onExpandedBatch: (cb: (paths: string[]) => void) => {
+        show = cb
+        return () => {}
+      },
+      expandPaths: vi.fn(async (paths: string[]) => {
+        if (paths[0] === NAMED) return paths
+        show(paths)
+        await new Promise<void>((resolve) => {
+          walked = resolve
+        })
+        return paths
+      }),
+    })
+    fireEvent.click(screen.getByTestId('split-side-split'))
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(3))
+    // Past an import's second between two writes of its reads.
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 1200)))
+    const looked = (): string[] =>
+      rememberAutoMatch.mock.calls
+        .filter(([path]) => namedPieces.includes(path))
+        .map(([, { query }]) => query)
+    expect(looked()).toEqual([])
+    await act(async () => walked())
+    await waitFor(() => expect(looked()).toEqual(['Ana Luz', 'Ana Luz']))
+    // The recording's own search goes out with its own title.
+    const forPieces = search.mock.calls.filter(([, , , hints]) => /^A\d$/.test(hints?.title ?? ''))
+    expect(new Set(forPieces.map(([query]) => query))).toEqual(new Set(['Ana Luz']))
+  })
+
   // All of them now look for the same record, and songs of one length are all it has to go by.
   it('never has the auto-match put one song of that record on every track', async () => {
     const recordStat = vi.fn<Api['recordStat']>()

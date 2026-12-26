@@ -2421,6 +2421,8 @@ export default function App(): React.JSX.Element {
     declineTracks: declineAutoMatch,
     allowTracks: allowAutoMatch,
     isDeclined: autoMatchDeclined,
+    holdPaths: holdAutoMatchPaths,
+    releasePaths: releaseAutoMatchPaths,
   } = useAutoMatch({
     tracksRef,
     updateTrack,
@@ -4347,10 +4349,16 @@ export default function App(): React.JSX.Element {
     paths: string[],
     match?: SplitMatch,
   ): Promise<void> => {
+    // Until they have their release or their search, or they would go out looking for "A1".
+    holdAutoMatchPaths(paths)
     await addToWorkingList(paths, true)
-    // With a release the user has said which these are, and which of them are not on it.
-    // Without one they wait for their search, or they would go out looking for "A1".
-    declineAutoMatch(tracksRef.current.filter((t) => paths.includes(t.inputPath)).map((t) => t.id))
+    if (match) {
+      // The user has said which release these are, and which of them are not on it.
+      declineAutoMatch(
+        tracksRef.current.filter((t) => paths.includes(t.inputPath)).map((t) => t.id),
+      )
+      releaseAutoMatchPaths(paths)
+    }
     setSplitSides((prev) => [...prev, { paths, query: sideQuery(recording), match }])
   }
   // The search the results column opens on: the record the recording names, and none when it
@@ -4361,7 +4369,7 @@ export default function App(): React.JSX.Element {
       pieces().flatMap((t) => (t.queryTyped ? [] : [t.id])),
       { query },
     )
-    allowAutoMatch(pieces().map((t) => t.id))
+    releaseAutoMatchPaths(paths)
     if (browser.source === null && settings?.autoMatch && autoMatchAvailable(settings))
       enqueueAutoMatch(pieces(), true)
   })

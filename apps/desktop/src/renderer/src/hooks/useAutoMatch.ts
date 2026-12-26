@@ -95,6 +95,10 @@ interface AutoMatchSweep {
   declineTracks: (ids: string[]) => void
   allowTracks: (ids: string[]) => void
   isDeclined: (id: string) => boolean
+  // Files that are not looked for until they are released. By path, so that they are held
+  // before their rows exist: a fast read asks for the match while the rest are being added.
+  holdPaths: (paths: string[]) => void
+  releasePaths: (paths: string[]) => void
 }
 
 // The Discogs auto-match sweep. An import and the toolbar sweep both enqueue every
@@ -136,6 +140,7 @@ export function useAutoMatch({
   // are currently visible, which decides the order and nothing else.
   const matchQueue = useRef<Set<string>>(new Set())
   const declined = useRef<Set<string>>(new Set())
+  const heldPaths = useRef<Set<string>>(new Set())
   const visibleIds = useRef<Set<string>>(new Set())
   // The track the user has selected. It probes ahead of the rest of the crate (drained
   // first) and at high priority, so the row in front of you resolves now instead of
@@ -423,7 +428,7 @@ export function useAutoMatch({
     (candidates: TrackItem[], background = false): void => {
       const before = sweepTotal.current.size
       for (const t of tracksToAutoMatch(candidates)) {
-        if (declined.current.has(t.id)) continue
+        if (declined.current.has(t.id) || heldPaths.current.has(t.inputPath)) continue
         if (background && scope.current && !scope.current(t)) {
           setAside.current.set(t.id, t)
           continue
@@ -488,6 +493,7 @@ export function useAutoMatch({
     setAside.current.clear()
     visibleIds.current.clear()
     declined.current.clear()
+    heldPaths.current.clear()
     focusedId.current = null
     resetProgress()
   }, [resetProgress])
@@ -557,6 +563,14 @@ export function useAutoMatch({
 
   const isDeclined = useCallback((id: string): boolean => declined.current.has(id), [])
 
+  const holdPaths = useCallback((paths: string[]): void => {
+    for (const path of paths) heldPaths.current.add(path)
+  }, [])
+
+  const releasePaths = useCallback((paths: string[]): void => {
+    for (const path of paths) heldPaths.current.delete(path)
+  }, [])
+
   return {
     scopeTo,
     matching,
@@ -570,5 +584,7 @@ export function useAutoMatch({
     declineTracks,
     allowTracks,
     isDeclined,
+    holdPaths,
+    releasePaths,
   }
 }
