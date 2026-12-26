@@ -6,8 +6,10 @@ import {
   Id3v2Tag,
   type Id3v2UserTextInformationFrame,
   InfoTag,
+  Mpeg4AppleDataBoxFlagType,
   Mpeg4AppleTag,
   Mpeg4BoxType,
+  StringType,
   type Tag,
   File as TagFile,
   TagTypes,
@@ -63,8 +65,14 @@ function valuesOf(tag: Tag, field: TagWriteField): string[] {
       return tag.performers
     case 'albumArtist':
       return tag.albumArtists
-    case 'genre':
-      return tag.genres
+    case 'genre': {
+      const genres = tag.genres
+      if (genres.length < 2 || !(tag instanceof Mpeg4AppleTag)) return genres
+      // TagLib splits an M4A genre on ";"; the review compares the text as the file has it.
+      return tag
+        .getQuickTimeData(Mpeg4BoxType.GEN, Mpeg4AppleDataBoxFlagType.ContainsText)
+        .map((text) => text.toString(StringType.UTF8))
+    }
     case 'year':
       return tag.year ? [String(tag.year)] : []
     case 'grouping': {

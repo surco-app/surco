@@ -8,7 +8,7 @@ import { describe, expect, it, vi } from 'vitest'
 vi.mock('electron', () => ({ app: { isPackaged: false } }))
 
 import { emptyMetadata } from '../shared/metadata'
-import { setTagFields } from './tagFieldSet'
+import { setTagFields, tagFieldsHeld } from './tagFieldSet'
 import { snapshotTags } from './tagSnapshot'
 import { writeTags } from './tags'
 
@@ -40,5 +40,21 @@ describe('setTagFields — a genre with parentheses on ID3 targets', () => {
     expect(snapshotTags(file).filter((l) => l.startsWith('id3 TCON'))).toEqual([
       `id3 TCON=${BEATPORT}`,
     ])
+  })
+})
+
+// The review fixes one genre of several by rewriting the whole text, so it only works if the
+// file gives back that text as a single value.
+describe('setTagFields — a genre text with several genres', () => {
+  it.each(
+    ['mp3', 'aiff', 'wav', 'flac', 'm4a'].flatMap((ext) => [', ', '; '].map((sep) => [ext, sep])),
+  )('a %s joined with "%s" takes the fix', (ext, sep) => {
+    const file = join(dir, `several-${sep.charCodeAt(0)}.${ext}`)
+    execFileSync(FF, ['-y', '-v', 'error', '-f', 'lavfi', '-i', 'sine=d=1', file])
+    const from = ['Euro-disco', 'New Beat'].join(sep)
+    const to = ['Euro-Disco', 'New Beat'].join(sep)
+    writeTags(file, { ...emptyMetadata(), title: 'T', genre: from })
+    expect(setTagFields(file, [{ field: 'genre', from, to }])).toEqual(['written'])
+    expect(tagFieldsHeld(file, [{ field: 'genre', from, to }])).toEqual([true])
   })
 })
