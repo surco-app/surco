@@ -42,7 +42,10 @@ async function mount(
   reduced: boolean,
   answer: () => Promise<Response> = () => Promise.reject(new Error('offline')),
   lng: Language = 'es',
+  decode: () => Promise<void> = () => Promise.resolve(),
 ) {
+  // jsdom has no decode of its own.
+  HTMLImageElement.prototype.decode = vi.fn(decode)
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
   vi.stubGlobal(
     'IntersectionObserver',
@@ -245,5 +248,83 @@ describe('when the page may not move', () => {
 describe('before the script has placed the app', () => {
   it('hides the flat app, which would otherwise sit over the headline', () => {
     expect(rule('.portada[data-motion] .hero .app')).toMatch(/\bopacity: 0;/)
+  })
+})
+
+describe('the window of the first screen', () => {
+  const pending = () => new Promise<Response>(() => {})
+  const wait = (ms: number) => new Promise((done) => setTimeout(done, ms))
+  const heights = (home: HTMLElement) =>
+    [...(home.querySelector('[data-part="kit"]') as HTMLElement).children]
+      .map((el) =>
+        /translate3d\(0(?:px)?, ?0(?:px)?, ?([\d.]+)px\)/.exec((el as HTMLElement).style.transform),
+      )
+      .flatMap((found) => (found ? [Number(found[1])] : []))
+
+  function picture() {
+    let load = () => {}
+    let fail = (_: Error) => {}
+    const decoded = new Promise<void>((resolve, reject) => {
+      load = resolve
+      fail = reject
+    })
+    return { decode: () => decoded, load, fail }
+  }
+  const sized = () => vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(1440)
+
+  // Opened without it, the pieces rise black and the capture pops in once they are up.
+  it('waits lying down for its picture, and only then shows itself and opens', async () => {
+    sized()
+    const { decode, load } = picture()
+    const home = await mount(false, pending, 'es', decode)
+    await vi.waitFor(() => expect(heights(home).length).toBeGreaterThan(20))
+    await wait(400)
+    expect(home.dataset.app).toBeUndefined()
+    expect(new Set(heights(home))).toEqual(new Set([0.4]))
+    load()
+    await vi.waitFor(() => expect(home.dataset.app).toBe('ready'))
+    await vi.waitFor(() => expect(Math.min(...heights(home))).toBeGreaterThan(1), 3000)
+  })
+
+  it('opens all the same when the browser cannot decode it ahead', async () => {
+    const { decode, fail } = picture()
+    const home = await mount(false, pending, 'es', decode)
+    fail(new Error('undecodable'))
+    await vi.waitFor(() => expect(home.dataset.app).toBe('ready'))
+  })
+
+  // The loop sleeps down there, so nobody would open it on the way back up.
+  it('is already open for whoever comes back up after it got ready off screen', async () => {
+    sized()
+    const { decode, load } = picture()
+    vi.stubGlobal('scrollY', innerHeight * 2)
+    const home = await mount(false, pending, 'es', decode)
+    await vi.waitFor(() => expect(heights(home).length).toBeGreaterThan(20))
+    load()
+    await vi.waitFor(() => expect(home.dataset.app).toBe('ready'))
+    await wait(50)
+    expect(Math.min(...heights(home))).toBeGreaterThan(1)
+  })
+
+  it('never asks for its picture on a still page', async () => {
+    await mount(true)
+    expect(HTMLImageElement.prototype.decode).not.toHaveBeenCalled()
+  })
+
+  it('changes nothing once the page has gone', async () => {
+    const { decode, load } = picture()
+    const home = await mount(false, pending, 'es', decode)
+    await act(async () => root?.unmount())
+    root = null
+    load()
+    await wait(20)
+    expect(home.dataset.app).toBeUndefined()
+  })
+
+  it('stays invisible until it is ready and then fades in whole', () => {
+    const scene = rule('.portada main .scene')
+    expect(scene).toMatch(/\bopacity: 0;/)
+    expect(scene).toContain('transition: opacity 0.4s var(--ease-strong);')
+    expect(rule('.portada[data-app="ready"] main .scene')).toMatch(/\bopacity: 1;/)
   })
 })

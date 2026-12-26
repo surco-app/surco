@@ -279,9 +279,24 @@ export function mountScrollHome(
   const film = part('film') as HTMLCanvasElement
   const art: Patch[][] = []
   let artAsked = false
+  // The browser paints the pieces black until it has decoded their picture. One that cannot
+  // decode it ahead of time still opens the window; one that cannot load it ends in the still page.
+  let ready = false
+  function awaitPicture() {
+    const picture = new Image()
+    picture.src = frame('0')
+    const done = () => {
+      if (off.signal.aborted) return
+      ready = true
+      root.dataset.app = 'ready'
+      wake()
+    }
+    picture.decode().then(done, done)
+  }
   function loadApp() {
     if (artAsked) return
     artAsked = true
+    awaitPicture()
     Promise.all([
       bitmap(frame('0')),
       ...recording.steps.map((set) =>
@@ -424,7 +439,8 @@ export function mountScrollHome(
     })
   }
 
-  // The window arrives whole and opens by itself. From there the scroll puts it back together.
+  // The window arrives whole and, once its picture is ready, opens by itself. From there the
+  // scroll puts it back together.
   let opened = 0
   let tilt = { x: 0, y: 0 }
   let aim = { x: 0, y: 0 }
@@ -490,13 +506,15 @@ export function mountScrollHome(
   let openedAt = 0
   function breathe(now: number) {
     if (off.signal.aborted) return
-    openedAt ||= now
-    const k = clamp((now - openedAt - 250) / 1300)
+    // The loop sleeps below the first screen, so nobody would finish opening it on the way back.
+    if (ready && scrollY >= innerHeight) openedAt = -Infinity
+    else if (ready) openedAt ||= now
+    const k = ready ? clamp((now - openedAt - 250) / 1300) : 0
     opened = 1 - (1 - k) ** 3
     tilt = { x: tilt.x + (aim.x - tilt.x) * 0.09, y: tilt.y + (aim.y - tilt.y) * 0.09 }
     hero(progress(heroSection.getBoundingClientRect()))
     const settling = Math.abs(aim.x - tilt.x) + Math.abs(aim.y - tilt.y) > 0.01
-    awake = moving && scrollY < innerHeight && (k < 1 || settling)
+    awake = moving && scrollY < innerHeight && ((ready && k < 1) || settling)
     if (awake) requestAnimationFrame(breathe)
   }
   const wake = () => {
