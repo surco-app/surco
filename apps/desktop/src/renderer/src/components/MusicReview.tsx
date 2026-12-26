@@ -369,6 +369,10 @@ function Done({
     ]),
   ]
   const reachedLibraries = run.librarySync !== 'none' || run.replaced.length > 0
+  const keptIn = (library: (typeof TAG_LIBRARIES)[number][0]): number => {
+    const tags = run.tagSync?.[library]
+    return tags?.outcome === 'updated' || tags?.outcome === 'nothing' ? (tags.kept ?? 0) : 0
+  }
   const libraryWarnings = TAG_LIBRARIES.flatMap(([library, name]) => {
     const count = (o: string) => replacedIn(library).filter((x) => x === o).length
     const tags = run.tagSync?.[library].outcome
@@ -383,6 +387,9 @@ function Done({
       ...(count('failed') ? [t(copy.libraryReplaceFailed, { library: name })] : []),
       ...(tags === 'open' ? [t(open, { library: name })] : []),
       ...(tags === 'failed' ? [t(tagsFailed, { library: name })] : []),
+      ...(keptIn(library)
+        ? [t('musicReview.done.libraryTagsKept', { library: name, count: keptIn(library) })]
+        : []),
     ]
   })
   const libraryQueued = TAG_LIBRARIES.some(
@@ -486,8 +493,9 @@ function Done({
       updated > 0 && t('musicReview.done.where.updated', { count: updated }),
       moved > 0 && t('musicReview.done.where.replaced', { count: moved }),
       held > 0 && t('musicReview.done.where.held', { count: held }),
+      keptIn(library) > 0 && t('musicReview.done.where.failed', { count: keptIn(library) }),
     ])
-    return detail ? row('ok', detail) : null
+    return detail ? row(keptIn(library) > 0 ? 'warn' : 'ok', detail) : null
   }
   const written = run.outcomes.filter((o) => o.file === 'written').length
   const backups = run.outcomes.filter((o) => o.backupId !== undefined).length

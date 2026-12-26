@@ -3498,6 +3498,8 @@
       "libraryFailed": "Algun programa de DJ no s'ha actualitzat. Mira Activitat.",
       "libraryTagsFailed": "{{library}} no s'ha pogut actualitzar. Mira Activitat.",
       "libraryTagsOpen": "{{library}} no s'ha actualitzat perquè era obert.",
+      "libraryTagsKept_one": "{{library}} tenia un altre text en {{count}} pista i l'ha deixat com estava.",
+      "libraryTagsKept_other": "{{library}} tenia un altre text en {{count}} pistes i les ha deixat com estaven.",
       "applyError": "No s'ha pogut aplicar a Apple Music.",
       "undoFailed_one": "{{count}} canvi no s'ha pogut desfer",
       "undoFailed_other": "{{count}} canvis no s'han pogut desfer",

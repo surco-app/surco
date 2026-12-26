@@ -14,7 +14,11 @@ export function tagSyncOf(result: FlushResult, runningReason: string): LibraryTa
   if (result.blocked === runningReason) return { outcome: 'open' }
   if (result.blocked === 'collection-missing') return { outcome: 'missing' }
   if (result.blocked) return { outcome: 'failed' }
-  return result.written > 0 ? { outcome: 'updated', count: result.written } : { outcome: 'nothing' }
+  const left = result.skipped.filter((s) => s.reason === 'changed').length
+  const kept = left > 0 ? { kept: left } : {}
+  return result.written > 0
+    ? { outcome: 'updated', count: result.written, ...kept }
+    : { outcome: 'nothing', ...kept }
 }
 
 let flushChain: Promise<unknown> = Promise.resolve()

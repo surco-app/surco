@@ -1192,6 +1192,35 @@ describe('MusicReview', () => {
       expect(screen.queryByTestId('music-review-done-dest-traktor')).toBeNull()
     })
 
+    it('says which library kept its own spelling, and in how many tracks', () => {
+      render(
+        <Panes
+          review={{
+            ...done(
+              run({
+                outcomes: [written],
+                librarySync: 'ok',
+                tagSync: synced({
+                  rekordbox: { outcome: 'updated', count: 1, kept: 2 },
+                  engine: { outcome: 'nothing', kept: 1 },
+                }),
+              }),
+            ),
+            libraries: status(),
+          }}
+        />,
+      )
+      expect(screen.getAllByTestId('music-review-done-warning').map((w) => w.textContent)).toEqual([
+        'rekordbox spelled 2 tracks another way, so it kept them as they were.',
+        'Engine DJ spelled 1 track another way, so it kept it as it was.',
+      ])
+      expect(dest('rekordbox')).toHaveAttribute('data-state', 'warn')
+      expect(detailOf('rekordbox')).toBe('1 track updated · 2 not changed')
+      expect(dest('engine')).toHaveAttribute('data-state', 'warn')
+      expect(detailOf('engine')).toBe('1 not changed')
+      expect(badge()).toHaveAttribute('data-tone', 'warn')
+    })
+
     it('shows Serato in the done sheet when its sync is on', () => {
       render(
         <Panes

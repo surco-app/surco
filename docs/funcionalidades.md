@@ -5171,7 +5171,9 @@ Music, si la hay, se corrige después con su propia guarda. Lo que cambió llega
 Engine DJ y Traktor si su sincronización está activa, con la app cerrada y copia de su base;
 en rekordbox la pista se reapunta a la fila bien escrita en vez de renombrar la fila
 compartida, y Engine DJ y Traktor no guardan artista del álbum (`libraryTagSync.ts`,
-`rekordboxTags.ts`, `engineTags.ts:21`). **Deshacer** restaura las copias de seguridad de
+`rekordboxTags.ts`, `engineTags.ts:21`). Si rekordbox o Engine DJ tenían otro texto que el
+fichero, dejan la pista como estaba y la hoja final dice en cuántas (`tagSyncOf`,
+`libraryTagSync.ts:13`). **Deshacer** restaura las copias de seguridad de
 la última tanda y devuelve los valores antiguos a Music y a las bibliotecas DJ
 (`useMusicReview.ts:592`).
 

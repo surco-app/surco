@@ -3498,6 +3498,8 @@
       "libraryFailed": "更新されなかった DJ ソフトがあります。アクティビティを確認してください。",
       "libraryTagsFailed": "{{library}} を更新できませんでした。アクティビティを確認してください。",
       "libraryTagsOpen": "{{library}} が開いていたため更新されませんでした。",
+      "libraryTagsKept_one": "{{library}} では {{count}} 曲の表記が異なっていたため、そのまま残しました。",
+      "libraryTagsKept_other": "{{library}} では {{count}} 曲の表記が異なっていたため、そのまま残しました。",
       "applyError": "Apple Music に適用できませんでした",
       "undoFailed_one": "{{count}} 件の変更は元に戻せません",
       "undoFailed_other": "{{count}} 件の変更は元に戻せません",

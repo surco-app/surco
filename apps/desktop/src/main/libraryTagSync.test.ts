@@ -9,6 +9,28 @@ import {
 
 const NOTHING = { outcome: 'nothing' } as const
 
+describe('tagSyncOf', () => {
+  // Unify left a track alone in Engine DJ because Engine spelled it another way, and the
+  // sheet said nothing: the DJ found the old spelling there later and took it for a bug.
+  it('counts the tracks a library kept because it spelled them its own way', () => {
+    const skipped = [
+      { track: 'a', reason: 'changed' },
+      { track: 'b', reason: 'changed' },
+      { track: 'c', reason: 'ambiguous' },
+    ]
+    expect(tagSyncOf({ written: 1, skipped }, 'engine-running')).toEqual({
+      outcome: 'updated',
+      count: 1,
+      kept: 2,
+    })
+    expect(tagSyncOf({ written: 0, skipped }, 'engine-running')).toEqual({
+      outcome: 'nothing',
+      kept: 2,
+    })
+    expect(tagSyncOf({ written: 0, skipped: [] }, 'engine-running')).toEqual(NOTHING)
+  })
+})
+
 describe('syncLibraryTags', () => {
   // The files are already right, so a library failing must not cost the others their update.
   // The failure is returned, not only logged: the done sheet said every library got the

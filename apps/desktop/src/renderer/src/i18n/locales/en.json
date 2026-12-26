@@ -3498,6 +3498,8 @@
       "libraryFailed": "A DJ program wasn't updated. Check Activity.",
       "libraryTagsFailed": "{{library}} couldn't be updated. Check Activity.",
       "libraryTagsOpen": "{{library}} wasn't updated because it was open.",
+      "libraryTagsKept_one": "{{library}} spelled {{count}} track another way, so it kept it as it was.",
+      "libraryTagsKept_other": "{{library}} spelled {{count}} tracks another way, so it kept them as they were.",
       "applyError": "Couldn't apply in Apple Music.",
       "undoFailed_one": "{{count}} change could not be undone",
       "undoFailed_other": "{{count}} changes could not be undone",

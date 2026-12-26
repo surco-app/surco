@@ -1981,9 +1981,11 @@ export type LibraryStatus = Record<LibraryProgram, { enabled: boolean; found: bo
 
 // What one library did with a review's tag changes, so the done sheet can say it per
 // library instead of claiming every change landed: how many tracks it updated, or why none.
+// `kept` counts the tracks it left alone because it held another text than the file did.
 export type LibraryTagSync =
-  | { outcome: 'updated'; count: number }
-  | { outcome: 'nothing' | 'open' | 'missing' | 'failed' | 'queued' }
+  | { outcome: 'updated'; count: number; kept?: number }
+  | { outcome: 'nothing'; kept?: number }
+  | { outcome: 'open' | 'missing' | 'failed' | 'queued' }
 
 export type LibraryTagSyncReport = Record<LibraryProgram, LibraryTagSync>
 

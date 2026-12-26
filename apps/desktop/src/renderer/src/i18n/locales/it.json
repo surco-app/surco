@@ -3498,6 +3498,8 @@
       "libraryFailed": "Un programma DJ non è stato aggiornato. Guarda in Attività.",
       "libraryTagsFailed": "Non è stato possibile aggiornare {{library}}. Guarda in Attività.",
       "libraryTagsOpen": "{{library}} non è stato aggiornato perché era aperto.",
+      "libraryTagsKept_one": "{{library}} aveva un testo diverso in {{count}} brano e l'ha lasciato com'era.",
+      "libraryTagsKept_other": "{{library}} aveva un testo diverso in {{count}} brani e li ha lasciati com'erano.",
       "applyError": "Non è stato possibile applicare le modifiche in Apple Music.",
       "undoFailed_one": "Non è stato possibile annullare {{count}} modifica",
       "undoFailed_other": "Non è stato possibile annullare {{count}} modifiche",

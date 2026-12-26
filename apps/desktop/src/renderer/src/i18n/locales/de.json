@@ -3498,6 +3498,8 @@
       "libraryFailed": "Ein DJ-Programm wurde nicht aktualisiert. Sieh in Aktivität nach.",
       "libraryTagsFailed": "{{library}} konnte nicht aktualisiert werden. Sieh in Aktivität nach.",
       "libraryTagsOpen": "{{library}} wurde nicht aktualisiert, weil es geöffnet war.",
+      "libraryTagsKept_one": "{{library}} hatte bei {{count}} Track einen anderen Text und hat ihn so gelassen.",
+      "libraryTagsKept_other": "{{library}} hatte bei {{count}} Tracks einen anderen Text und hat sie so gelassen.",
       "applyError": "In Apple Music konnte nichts angewendet werden.",
       "undoFailed_one": "{{count}} Änderung konnte nicht rückgängig gemacht werden",
       "undoFailed_other": "{{count}} Änderungen konnten nicht rückgängig gemacht werden",

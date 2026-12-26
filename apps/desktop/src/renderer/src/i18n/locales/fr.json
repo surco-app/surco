@@ -3498,6 +3498,8 @@
       "libraryFailed": "Un logiciel de DJ n’a pas été mis à jour. Regarde Activité.",
       "libraryTagsFailed": "{{library}} n’a pas pu être mis à jour. Regarde Activité.",
       "libraryTagsOpen": "{{library}} n’a pas été mis à jour car il était ouvert.",
+      "libraryTagsKept_one": "{{library}} avait un autre texte pour {{count}} morceau et l’a laissé tel quel.",
+      "libraryTagsKept_other": "{{library}} avait un autre texte pour {{count}} morceaux et les a laissés tels quels.",
       "applyError": "Impossible d’appliquer dans Apple Music.",
       "undoFailed_one": "{{count}} changement n’a pas pu être annulé",
       "undoFailed_other": "{{count}} changements n’ont pas pu être annulés",
