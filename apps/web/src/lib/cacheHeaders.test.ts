@@ -36,7 +36,7 @@ const cacheControl = (path: string) =>
 describe('cache headers for the images and videos in public/', () => {
   it('finds the hero, the guide shots and the use case shots to check', () => {
     expect(media).toEqual(
-      expect.arrayContaining(['/hero-app-es.webp', '/hero-app-es.webm', '/logo.svg']),
+      expect.arrayContaining(['/hero-app-es.webp', '/guide/importar-es.webp', '/logo.svg']),
     )
     expect(media.length).toBeGreaterThan(300)
   })

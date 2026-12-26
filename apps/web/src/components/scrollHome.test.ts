@@ -84,13 +84,10 @@ async function mount(
   return container.querySelector('[data-testid="scroll-home"]') as HTMLElement
 }
 
-// A capture in another language tells a visitor the app is not in theirs, so a language only
-// gets this home once its own recordings exist.
-describe('which languages get the scroll home', () => {
-  it('leaves the others on the home whose recording speaks their language', () => {
-    expect(Object.keys(RECORDINGS).sort()).toEqual(homes.map(([lng]) => lng).sort())
-    for (const lng of LANGUAGES)
-      if (!SCROLL_HOME[lng]) expect(existsSync(join(PUBLIC, `hero-app-${lng}.webm`))).toBe(true)
+// A capture in another language tells a visitor the app is not in theirs.
+describe('the recordings of the scroll home', () => {
+  it('has a recording of its own for every language of the site', () => {
+    expect(Object.keys(RECORDINGS).sort()).toEqual([...LANGUAGES].sort())
   })
 })
 
@@ -414,8 +411,12 @@ describe('the look of the scroll home', () => {
   // The site and the app each have one palette. A tone made up for one section is a tone the
   // next theme change forgets, so this page may only name colours that already live there.
   it('paints with the colours of the palettes and no others', () => {
-    const palette = readFileSync(join(import.meta.dirname, '../index.css'), 'utf8')
-    const own = new Set(palette.match(/#[0-9a-f]{6}\b/gi))
+    const own = new Set(
+      ['../index.css', '../../../desktop/src/renderer/src/index.css'].flatMap(
+        (file) =>
+          readFileSync(join(import.meta.dirname, file), 'utf8').match(/#[0-9a-f]{6}\b/gi) ?? [],
+      ),
+    )
     expect([...new Set(css.match(/#[0-9a-f]{3,8}\b/gi))].filter((hex) => !own.has(hex))).toEqual([])
     expect((css.match(/rgb\([^)]*/g) ?? []).filter((rgb) => !rgb.startsWith('rgb(0 0 0'))).toEqual(
       [],
