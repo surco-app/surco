@@ -32,6 +32,7 @@ const Picture = ({
   srcSet,
   eager,
   part,
+  className,
 }: {
   name: string
   alt: string
@@ -41,8 +42,9 @@ const Picture = ({
   srcSet?: string
   eager?: boolean
   part?: string
+  className?: string
 }) => (
-  <picture>
+  <picture className={className}>
     {phone &&
       (['avif', 'webp'] as const).map((type) => (
         <source
@@ -303,15 +305,18 @@ export default function ScrollHome({ copy }: { copy: ScrollHomeCopy }) {
               <h2>{copy.programs.title}</h2>
               <p>{copy.programs.lede}</p>
               <ul data-part="names">
-                {PROGRAMS.map(({ name }) => (
-                  <li key={name}>{name}</li>
+                {PROGRAMS.map(({ name }, i) => (
+                  <li key={name} className={i === 0 ? 'on' : ''}>
+                    {name}
+                  </li>
                 ))}
               </ul>
             </div>
             <div className="win" data-part="win" role="img" aria-label={copy.programs.alt}>
-              {PROGRAMS.map(({ file }) => (
+              {PROGRAMS.map(({ file }, i) => (
                 <Picture
                   key={file}
+                  className={i === 0 ? 'on' : ''}
                   name={`llevar/${file}`}
                   alt=""
                   width={2274}
