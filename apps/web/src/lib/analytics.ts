@@ -29,13 +29,9 @@ export type SectionLocation =
   | 'install'
   | 'home-quality'
   | 'home-tag'
-  | 'home-export'
   | 'home-cues'
-  | 'home-replace'
   | 'home-sync'
-  | 'home-matching'
   | 'home-player'
-  | 'home-speed'
   | 'home-review'
 
 // Where a link to GitHub was clicked: the repository in the footer, or the two "ask for

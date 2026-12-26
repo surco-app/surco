@@ -9,7 +9,6 @@ import Changelog from './Changelog'
 import Faq from './Faq'
 import Features from './Features'
 import Header from './Header'
-import HeroAnchors from './HeroAnchors'
 import Lightbox from './Lightbox'
 import UseCases from './UseCases'
 
@@ -84,12 +83,6 @@ describe('taps answer on touch, where hover never fires', () => {
       'header-mobile-changelog',
     ])
       expectColourFeedback(container, id, 'active:text-fg')
-  })
-
-  it('presses the hero anchors in', async () => {
-    const container = await render(createElement(HeroAnchors))
-    for (const key of ['quality', 'tag', 'export'])
-      expectScaleFeedback(container, `hero-anchor-${key}`)
   })
 
   it('recolours the features index links without moving them', async () => {

@@ -5,22 +5,12 @@ import { describe, expect, it } from 'vitest'
 
 const css = readFileSync(fileURLToPath(new URL('../index.css', import.meta.url)), 'utf8')
 
-// A translucent colour as the browser paints it over an opaque surface.
-function blend(fg: string, bg: string, a: number): string {
-  const f = parseInt(fg.slice(1), 16)
-  const b = parseInt(bg.slice(1), 16)
-  const ch = [16, 8, 0].map((s) => Math.round(((f >> s) & 255) * a + ((b >> s) & 255) * (1 - a)))
-  return `#${ch.map((v) => v.toString(16).padStart(2, '0')).join('')}`
-}
-
 function hex(r: string, g: string, b: string): string {
   return `#${[r, g, b].map((v) => Number(v).toString(16).padStart(2, '0')).join('')}`
 }
 
-// The scenes draw the desktop app, so every colour inside them is Tokyo Night, as the app
-// ships it: a colour of the palette, or a blend of two of them (Vicent 25/09). The page around
-// them follows Vicent's other sites, Cuts and Nada: white in light, near black in dark, and
-// their grays for text, lines and surfaces, with Surco's blue as the one accent.
+// The page follows Vicent's other sites, Cuts and Nada: white in light, near black in dark, and
+// their grays for text, lines and surfaces. Its accents are the app's own, Tokyo Night in dark.
 const TOKYO_NIGHT = {
   bg_dark1: '#0c0e14',
   bg_dark: '#16161e',
@@ -41,19 +31,11 @@ const TOKYO_NIGHT = {
   red: '#f7768e',
 } as const
 
-type Colour = keyof typeof TOKYO_NIGHT
-
-const BLENDS: Record<string, [Colour, number, Colour]> = {
-  'color-line': ['bg_highlight', 70, 'fg_gutter'],
-  'color-faint': ['dark5', 60, 'fg_dark'],
-}
-
 const palette = new Set<string>(Object.values(TOKYO_NIGHT))
 
 // The light theme is the desktop app's: its [data-theme='light'] palette, the macOS colours
 // (Vicent 29/11), plus Apple's high-contrast cyan and purple, which the app never needed and
-// the site's accents do. The scene window sits on the macOS window grey so it stands off the
-// white page, with its fields in white like the app's.
+// the site's accents do.
 const SURCO_LIGHT = {
   window: '#ececec',
   gray5: '#e5e5ea',
@@ -105,10 +87,6 @@ const ACCENTS = [
   'color-amber',
 ]
 
-const REKORDBOX_CUE_COLOURS_BY_FILE: Record<string, string[]> = {
-  'lib/scenes.ts': ['#e62828', '#28e214', '#305aff'],
-}
-
 const block = (selector: string) => {
   const start = css.indexOf(selector)
   return css.slice(start, css.indexOf('\n}', start))
@@ -117,42 +95,6 @@ const tokens = (from: string) =>
   new Map([...from.matchAll(/--(color-[\w-]+):\s*(#[0-9a-fA-F]{6})/g)].map((m) => [m[1], m[2]]))
 const pageDark = tokens(block('@theme'))
 const pageLight = tokens(block(':root[data-theme="light"] {'))
-const appDark = tokens(block('.app-palette {'))
-const appLight = tokens(block(':root[data-theme="light"] .app-palette {'))
-
-describe('Tokyo Night palette', () => {
-  for (const [token, value] of appDark) {
-    it(`${token} in the scenes is a Tokyo Night colour or a blend of two`, () => {
-      const mix = BLENDS[token]
-      if (mix)
-        expect(value.toLowerCase()).toBe(
-          blend(TOKYO_NIGHT[mix[0]], TOKYO_NIGHT[mix[2]], mix[1] / 100),
-        )
-      else expect(palette).toContain(value.toLowerCase())
-    })
-  }
-
-  for (const token of pageDark.keys()) {
-    it(`gives the scenes their own ${token}, so the app they draw keeps its theme on the page`, () => {
-      expect(appDark.has(token)).toBe(true)
-      expect(appLight.has(token)).toBe(true)
-    })
-  }
-
-  for (const [token, value] of appLight) {
-    it(`${token} in the light scenes is a colour of Surco's light palette`, () => {
-      expect(lightPalette).toContain(value.toLowerCase())
-    })
-  }
-
-  it('wraps every scene in the app palette, through the replay frame they all sit in', () => {
-    const replay = readFileSync(
-      fileURLToPath(new URL('../components/scenes/Replay.tsx', import.meta.url)),
-      'utf8',
-    )
-    expect(replay).toMatch(/className="app-palette[^"]*">\s*<Fragment key=\{run\}>\{children\}/)
-  })
-})
 
 describe('family palette', () => {
   for (const [theme, page] of [
@@ -160,7 +102,7 @@ describe('family palette', () => {
     ['light', pageLight],
   ] as const) {
     for (const [token, value] of page) {
-      if (ACCENTS.includes(token) || token === 'color-spectrum') continue
+      if (ACCENTS.includes(token)) continue
       it(`${token} on the ${theme} page is one of Cuts and Nada's grays`, () => {
         expect(familyPalette).toContain(value.toLowerCase())
       })
@@ -190,11 +132,8 @@ describe('index.css', () => {
     const rgbs = [...code.matchAll(/rgba?\((\d+),\s*(\d+),\s*(\d+)/g)].map((m) =>
       hex(m[1], m[2], m[3]),
     )
-    const blends = new Set(
-      Object.values(BLENDS).map(([a, p, b]) => blend(TOKYO_NIGHT[a], TOKYO_NIGHT[b], p / 100)),
-    )
     const foreign = [...hexes, ...rgbs].filter(
-      (c) => !palette.has(c) && !lightPalette.has(c) && !familyPalette.has(c) && !blends.has(c),
+      (c) => !palette.has(c) && !lightPalette.has(c) && !familyPalette.has(c),
     )
     expect([...foreign, ...(code.match(/\b(white|black)\b/g) ?? [])]).toEqual([])
   })
@@ -238,13 +177,11 @@ describe('components paint only palette colours', () => {
       const rgbs = [...code.matchAll(/rgba?\((\d+),\s*(\d+),\s*(\d+)/g)].map((m) =>
         hex(m[1], m[2], m[3]),
       )
-      const rekordbox = REKORDBOX_CUE_COLOURS_BY_FILE[name] ?? []
       const foreign = [...hexes, ...rgbs].filter(
         (c) =>
           !palette.has(c.toLowerCase()) &&
           !lightPalette.has(c.toLowerCase()) &&
-          !familyPalette.has(c.toLowerCase()) &&
-          !rekordbox.includes(c.toLowerCase()),
+          !familyPalette.has(c.toLowerCase()),
       )
       const tailwind = (
         code.match(
@@ -256,14 +193,13 @@ describe('components paint only palette colours', () => {
   }
 
   // A literal paints the same in both themes, so it stays dark-palette ink on the light page.
-  // Only the theme tokens flip; rekordbox's cue colours are the hardware's, not the theme's.
+  // Only the theme tokens flip.
   for (const [name, path] of sources.filter(([name]) => name !== 'index.html')) {
     const code = readFileSync(path, 'utf8').replace(/^\s*\/\/.*$/gm, '')
     it(`${name} names its colours through the theme tokens`, () => {
-      const rekordbox = REKORDBOX_CUE_COLOURS_BY_FILE[name] ?? []
-      const hexes = [...code.matchAll(/['"`(\s[]#([0-9a-fA-F]{6})\b/g)]
-        .map((m) => `#${m[1]}`.toLowerCase())
-        .filter((c) => !rekordbox.includes(c))
+      const hexes = [...code.matchAll(/['"`(\s[]#([0-9a-fA-F]{6})\b/g)].map((m) =>
+        `#${m[1]}`.toLowerCase(),
+      )
       const rgbs = code.match(/rgba?\([^)]*\)/g) ?? []
       expect([...hexes, ...rgbs]).toEqual([])
     })
@@ -276,18 +212,6 @@ describe('components paint only palette colours', () => {
       expect(readFileSync(path, 'utf8').match(/shadow-black\b/g) ?? []).toEqual([])
     })
   }
-
-  // macOS draws the window buttons in the same red, amber and green in both appearances;
-  // the status tokens darken in light, which turned them into maroon and olive dots.
-  it("keeps the scene windows' traffic lights in their dark-theme colours", () => {
-    const chrome = readFileSync(join(root, 'components/scenes/AppChrome.tsx'), 'utf8')
-    expect(chrome).toMatch(/className="keep-dark[^"]*">\s*<i[^>]*bg-red[^>]*\/>\s*<i[^>]*bg-amber/)
-    const keepDark = css.slice(
-      css.indexOf('.keep-dark {'),
-      css.indexOf('}', css.indexOf('.keep-dark {')),
-    )
-    for (const token of ['red', 'amber', 'green']) expect(keepDark).toContain(`--color-${token}:`)
-  })
 
   // canvas-confetti draws in its own neon rainbow unless it is handed colours, and no
   // literal in the source would show it.

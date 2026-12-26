@@ -1,16 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import ca from '../i18n/locales/ca.json'
-import de from '../i18n/locales/de.json'
-import en from '../i18n/locales/en.json'
-import es from '../i18n/locales/es.json'
-import fr from '../i18n/locales/fr.json'
-import itIT from '../i18n/locales/it.json'
-import ja from '../i18n/locales/ja.json'
-import ptBR from '../i18n/locales/pt-BR.json'
-import { HERO_ANCHORS, SCENE_ANCHORS, SECTION_VIEWS } from './sceneAnchors'
+import { SCENE_ANCHORS, SECTION_VIEWS } from './sceneAnchors'
 
 const OTHER_HOME_IDS = ['top', 'main', 'mobile-nav']
-const LOCALES = { es, en, de, fr, 'pt-BR': ptBR, ja, ca, it: itIT }
 
 describe('scene anchors', () => {
   const ids = Object.values(SCENE_ANCHORS)
@@ -32,27 +23,6 @@ describe('player anchor', () => {
   it('has its own id and view, so a shared link and the analytics both find the player section', () => {
     expect(SCENE_ANCHORS.player).toBe('reproductor')
     expect(SECTION_VIEWS.player).toBe('home-player')
-  })
-})
-
-describe('hero anchors', () => {
-  const sections: string[] = Object.values(SCENE_ANCHORS)
-
-  it('links each promise under the hero to the section that proves it, so the click lands somewhere', () => {
-    expect(HERO_ANCHORS).toHaveLength(3)
-    for (const anchor of HERO_ANCHORS) expect(sections).toContain(anchor.target)
-  })
-
-  it('leads with the fake-lossless catch, the one problem a visitor does not know they have', () => {
-    expect(HERO_ANCHORS[0].target).toBe(SCENE_ANCHORS.quality)
-  })
-
-  it.each(Object.entries(LOCALES))('gives every anchor a title and a line in %s', (_, locale) => {
-    const anchors = locale.home.anchors as Record<string, { lead?: string; rest?: string }>
-    for (const { key } of HERO_ANCHORS) {
-      expect(anchors[key]?.lead, key).toBeTruthy()
-      expect(anchors[key]?.rest, key).toBeTruthy()
-    }
   })
 })
 
