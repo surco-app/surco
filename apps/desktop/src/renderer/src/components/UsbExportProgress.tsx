@@ -2,7 +2,7 @@ import type React from 'react'
 import { useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { UsbFilesystem } from '../../../shared/types'
-import { PRIMARY_BUTTON } from '../lib/buttons'
+import { PRIMARY_BUTTON, SECONDARY_BUTTON } from '../lib/buttons'
 import { formatFileSize } from '../lib/properties'
 import { bytesDone, bytesToCopy, exportCounts, formatSpan, speed, timeLeft } from '../lib/usbExport'
 import { type UsbExportStore, usbExportStore, useUsbExportState } from '../lib/usbExportStore'
@@ -121,7 +121,7 @@ export function UsbExportProgress({
               type="button"
               data-testid="usb-cancel"
               onClick={onCancel}
-              className="press rounded-lg px-3 py-2 text-sm font-medium hover:bg-[var(--color-hover)]"
+              className={SECONDARY_BUTTON}
             >
               {tr('usbExport.progress.cancel')}
             </button>
@@ -145,7 +145,7 @@ export function UsbExportProgress({
               type="button"
               data-testid="usb-background"
               onClick={onBackground}
-              className="press rounded-lg bg-[var(--color-hover)] px-3 py-2 text-sm font-medium"
+              className={SECONDARY_BUTTON}
             >
               {tr('usbExport.progress.background')}
             </button>

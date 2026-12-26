@@ -19,7 +19,7 @@ import type { DjProgram } from '../../../shared/djProgram'
 import type { AddRefusal, TransferPlan, TransferRequest } from '../../../shared/transferPlan'
 import type { SourceNode } from '../../../shared/types'
 import { baseName } from '../lib/baseName'
-import { PRIMARY_BUTTON } from '../lib/buttons'
+import { PRIMARY_BUTTON, SECONDARY_BUTTON } from '../lib/buttons'
 import { LIBRARY_NAME } from '../lib/reviewLibraries'
 import {
   closeTransfer,
@@ -282,8 +282,6 @@ function Summary({
   )
 }
 
-const BUTTON = 'press rounded-lg px-3 py-2 text-sm font-medium disabled:opacity-40'
-const PLAIN = `${BUTTON} hover:bg-[var(--color-hover)]`
 // The bottom-right button of every view, in the one place they take turns.
 const RIGHT_LABELS = ['transfer.start', 'transfer.background', 'transfer.close'] as const
 
@@ -473,7 +471,7 @@ export function TransferModal({
           data-testid="transfer-cancel"
           disabled={state.phase !== 'waiting' || undoing}
           onClick={() => void undo()}
-          className={PLAIN}
+          className={SECONDARY_BUTTON}
         >
           {tr('transfer.cancel')}
         </button>
@@ -482,7 +480,7 @@ export function TransferModal({
           data-testid="transfer-background"
           disabled={undoing}
           onClick={onClose}
-          className={`${BUTTON} bg-[var(--color-hover)] px-4`}
+          className={`${SECONDARY_BUTTON} px-4`}
         >
           {rightLabel('transfer.background')}
         </button>
@@ -606,7 +604,7 @@ export function TransferModal({
           data-testid="transfer-undo"
           disabled={undoing}
           onClick={() => void undo()}
-          className={PLAIN}
+          className={SECONDARY_BUTTON}
         >
           {tr('transfer.undo')}
         </button>
@@ -643,7 +641,7 @@ export function TransferModal({
             data-testid="transfer-undo"
             disabled={undoing}
             onClick={() => void undo()}
-            className={PLAIN}
+            className={SECONDARY_BUTTON}
           >
             {tr('transfer.undo')}
           </button>
@@ -680,7 +678,12 @@ export function TransferModal({
         )}
       </div>,
       <>
-        <button type="button" data-testid="transfer-cancel" onClick={close} className={PLAIN}>
+        <button
+          type="button"
+          data-testid="transfer-cancel"
+          onClick={close}
+          className={SECONDARY_BUTTON}
+        >
           {tr('transfer.cancel')}
         </button>
         <button

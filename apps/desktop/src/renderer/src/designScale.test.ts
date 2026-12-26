@@ -599,6 +599,25 @@ describe('a secondary button is a bare word in the accent, windows included', ()
     expect(boxed).toEqual([])
   })
 
+  // Cancel and Undo of the USB and transfer windows were written by hand in the colour of the
+  // text, so the same word was blue in one window and white in the next.
+  it('writes no button of a window by hand at the size of the shared pieces', () => {
+    const byHand = sources.flatMap((file) => {
+      const code = readFileSync(join(root, file), 'utf8')
+      const local = new Map([...code.matchAll(CLASS_STRING)].map((m) => [m[1], m[3]]))
+      return openingTags(code, '<button')
+        .filter((tag) => !NOT_A_BUTTON_ROLE.test(tag))
+        .filter((tag) => {
+          const classes = classesOf(tag, local).split(/\s+/)
+          return ['rounded-lg', 'px-3', 'py-2', 'text-sm', 'font-medium'].every((c) =>
+            classes.includes(c),
+          )
+        })
+        .map((tag) => `${file}: ${buttonName(tag)}`)
+    })
+    expect(byHand).toEqual([])
+  })
+
   it('cancels a confirmation with the shared piece', () => {
     expect(readFileSync(join(root, 'components/ConfirmDialog.tsx'), 'utf8')).toContain(
       'SECONDARY_BUTTON',
