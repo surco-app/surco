@@ -67,6 +67,14 @@
       {
         "text": "Amb Serato o VirtualDJ i diversos discos connectats, Surco ja no es queda aturat mentre cerca les teves biblioteques.",
         "in": "1.56.1"
+      },
+      {
+        "text": "Si Engine DJ no accepta el canvi d'una pista, la resta del lot es desa igualment. Surco et diu quina ha estat.",
+        "in": "1.56.2"
+      },
+      {
+        "text": "En una finestra petita, exportar i reanomenar es desplacen per dins. Els botons queden sempre a la vista.",
+        "in": "1.56.2"
       }
     ]
   },

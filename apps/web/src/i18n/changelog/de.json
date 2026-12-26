@@ -67,6 +67,14 @@
       {
         "text": "Mit Serato oder VirtualDJ und mehreren angeschlossenen Laufwerken friert Surco nicht mehr ein, während es deine Bibliotheken sucht.",
         "in": "1.56.1"
+      },
+      {
+        "text": "Nimmt Engine DJ die Änderung an einem Track nicht an, wird der Rest des Stapels trotzdem gespeichert. Surco sagt dir, welcher es war.",
+        "in": "1.56.2"
+      },
+      {
+        "text": "In einem kleinen Fenster scrollen Exportieren und Umbenennen jetzt im Inneren. Die Knöpfe bleiben immer sichtbar.",
+        "in": "1.56.2"
       }
     ]
   },

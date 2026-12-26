@@ -67,6 +67,14 @@
       {
         "text": "With Serato or VirtualDJ and several disks connected, Surco no longer freezes while it looks for your libraries.",
         "in": "1.56.1"
+      },
+      {
+        "text": "If Engine DJ doesn't accept the change to one track, the rest of the batch is still saved. Surco tells you which one it was.",
+        "in": "1.56.2"
+      },
+      {
+        "text": "In a small window, exporting and renaming now scroll inside. The buttons always stay in view.",
+        "in": "1.56.2"
       }
     ]
   },

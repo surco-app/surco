@@ -67,6 +67,14 @@
       {
         "text": "Avec Serato ou VirtualDJ et plusieurs disques branchés, Surco ne se fige plus pendant qu’il cherche tes bibliothèques.",
         "in": "1.56.1"
+      },
+      {
+        "text": "Si Engine DJ n’accepte pas la modification d’un morceau, le reste du lot est quand même enregistré. Surco te dit lequel c’était.",
+        "in": "1.56.2"
+      },
+      {
+        "text": "Dans une petite fenêtre, l’export et le renommage défilent à l’intérieur. Les boutons restent toujours visibles.",
+        "in": "1.56.2"
       }
     ]
   },

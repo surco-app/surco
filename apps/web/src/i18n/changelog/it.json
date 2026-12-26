@@ -67,6 +67,14 @@
       {
         "text": "Con Serato o VirtualDJ e più dischi collegati, Surco non si blocca più mentre cerca le tue librerie.",
         "in": "1.56.1"
+      },
+      {
+        "text": "Se Engine DJ non accetta la modifica di un brano, il resto del lotto si salva lo stesso. Surco ti dice qual è stato.",
+        "in": "1.56.2"
+      },
+      {
+        "text": "In una finestra piccola, esportare e rinominare ora scorrono all'interno. I pulsanti restano sempre visibili.",
+        "in": "1.56.2"
       }
     ]
   },

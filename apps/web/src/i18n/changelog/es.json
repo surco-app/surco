@@ -67,6 +67,14 @@
       {
         "text": "Con Serato o VirtualDJ y varios discos conectados, Surco ya no se queda parado mientras busca tus bibliotecas.",
         "in": "1.56.1"
+      },
+      {
+        "text": "Si Engine DJ no acepta el cambio de una pista, el resto del lote se guarda igual. Surco te dice cuál ha sido.",
+        "in": "1.56.2"
+      },
+      {
+        "text": "En una ventana pequeña, exportar y renombrar se desplazan por dentro. Los botones siguen siempre a la vista.",
+        "in": "1.56.2"
       }
     ]
   },
