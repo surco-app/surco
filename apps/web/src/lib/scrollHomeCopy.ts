@@ -113,7 +113,7 @@ export const CRATE: readonly CrateEntry[] = [
 export const SCROLL_HOME: Partial<Record<Language, ScrollHomeCopy>> = {
   es: {
     fit: 1,
-    lede: 'Convierte, etiqueta y comprueba tus pistas, y déjalas en tu programa DJ.',
+    lede: 'Convierte, etiqueta y comprueba tus pistas, y déjalas en rekordbox, Engine DJ, Traktor, Serato o VirtualDJ.',
     appAlt: 'Surco busca una pista en Discogs, rellena sus etiquetas y la convierte a AIFF',
     quality: {
       title: 'Ese lossless era un MP3.',
@@ -125,7 +125,7 @@ export const SCROLL_HOME: Partial<Record<Language, ScrollHomeCopy>> = {
       real: 'Buena calidad',
     },
     tags: {
-      title: 'Las etiquetas, de Discogs, en un clic.',
+      title: 'Las etiquetas, de Discogs, sin teclear nada.',
       lede: 'También de Bandcamp, Beatport, Deezer, MusicBrainz y Apple Music.',
       fields: ['Título', 'Artista', 'Álbum', 'Año', 'Género', 'Sello'],
     },
@@ -136,7 +136,7 @@ export const SCROLL_HOME: Partial<Record<Language, ScrollHomeCopy>> = {
     },
     programs: {
       title: 'Lo cambias una vez. Lo ven todos tus programas.',
-      lede: 'Y llevas tus playlists de uno a otro. Apple Music también recibe los cambios.',
+      lede: 'Y llevas tus playlists de rekordbox a los demás, o de uno a otro. Apple Music también recibe los cambios.',
       alt: 'La ventana Llevar a, con una playlist de rekordbox lista para cada programa',
     },
     player: {
@@ -156,7 +156,7 @@ export const SCROLL_HOME: Partial<Record<Language, ScrollHomeCopy>> = {
   },
   en: {
     fit: 0.86,
-    lede: 'Convert, tag and check your tracks, then drop them into your DJ program.',
+    lede: 'Convert, tag and check your tracks, then drop them into rekordbox, Engine DJ, Traktor, Serato or VirtualDJ.',
     appAlt: 'Surco finds a track on Discogs, fills in its tags and converts it to AIFF',
     quality: {
       title: 'That lossless file was an MP3.',
@@ -168,7 +168,7 @@ export const SCROLL_HOME: Partial<Record<Language, ScrollHomeCopy>> = {
       real: 'Good quality',
     },
     tags: {
-      title: 'The tags, from Discogs, in one click.',
+      title: 'The tags, from Discogs, with no typing.',
       lede: 'From Bandcamp, Beatport, Deezer, MusicBrainz and Apple Music too.',
       fields: ['Title', 'Artist', 'Album', 'Year', 'Genre', 'Label'],
     },
@@ -179,7 +179,7 @@ export const SCROLL_HOME: Partial<Record<Language, ScrollHomeCopy>> = {
     },
     programs: {
       title: 'Change it once. Every program sees it.',
-      lede: 'And take your playlists from one to another. Apple Music gets the changes too.',
+      lede: 'And take your playlists from rekordbox to the rest, or from one to another. Apple Music gets the changes too.',
       alt: 'The Take to window, with a rekordbox playlist ready for each program',
     },
     player: {
@@ -199,7 +199,7 @@ export const SCROLL_HOME: Partial<Record<Language, ScrollHomeCopy>> = {
   },
   de: {
     fit: 0.75,
-    lede: 'Konvertiere, tagge und prüfe deine Tracks und leg sie in dein DJ-Programm.',
+    lede: 'Konvertiere, tagge und prüfe deine Tracks und leg sie in rekordbox, Engine DJ, Traktor, Serato oder VirtualDJ ab.',
     appAlt: 'Surco sucht einen Track auf Discogs, füllt seine Tags aus und konvertiert ihn in AIFF',
     quality: {
       title: 'Diese verlustfreie Datei war ein MP3.',
@@ -211,7 +211,7 @@ export const SCROLL_HOME: Partial<Record<Language, ScrollHomeCopy>> = {
       real: 'Gute Qualität',
     },
     tags: {
-      title: 'Die Tags von Discogs, mit einem Klick.',
+      title: 'Die Tags von Discogs, ganz ohne Tippen.',
       lede: 'Auch von Bandcamp, Beatport, Deezer, MusicBrainz und Apple Music.',
       fields: ['Titel', 'Künstler', 'Album', 'Jahr', 'Genre', 'Label'],
     },
@@ -222,7 +222,7 @@ export const SCROLL_HOME: Partial<Record<Language, ScrollHomeCopy>> = {
     },
     programs: {
       title: 'Einmal ändern. Alle Programme sehen es.',
-      lede: 'Und deine Playlists nimmst du von einem ins andere mit. Auch Apple Music bekommt die Änderungen.',
+      lede: 'Und deine Playlists nimmst du von rekordbox in die anderen mit, oder von einem ins andere. Auch Apple Music bekommt die Änderungen.',
       alt: 'Das Übertragungsfenster mit einer rekordbox-Playlist, bereit für jedes Programm',
     },
     player: {
@@ -242,7 +242,7 @@ export const SCROLL_HOME: Partial<Record<Language, ScrollHomeCopy>> = {
   },
   fr: {
     fit: 1,
-    lede: 'Convertis, tague et vérifie tes morceaux, puis dépose-les dans ton logiciel DJ.',
+    lede: 'Convertis, tague et vérifie tes morceaux, puis dépose-les dans rekordbox, Engine DJ, Traktor, Serato ou VirtualDJ.',
     appAlt: 'Surco cherche un morceau sur Discogs, remplit ses tags et le convertit en AIFF',
     quality: {
       title: 'Ce fichier sans perte était un MP3.',
@@ -254,7 +254,7 @@ export const SCROLL_HOME: Partial<Record<Language, ScrollHomeCopy>> = {
       real: 'Bonne qualité',
     },
     tags: {
-      title: 'Les tags, depuis Discogs, en un clic.',
+      title: 'Les tags, depuis Discogs, sans rien taper.',
       lede: 'Mais aussi de Bandcamp, Beatport, Deezer, MusicBrainz et Apple Music.',
       fields: ['Titre', 'Artiste', 'Album', 'Année', 'Genre', 'Label'],
     },
@@ -265,7 +265,7 @@ export const SCROLL_HOME: Partial<Record<Language, ScrollHomeCopy>> = {
     },
     programs: {
       title: 'Tu le changes une fois. Tous tes logiciels le voient.',
-      lede: 'Et tu emmènes tes playlists de l’un à l’autre. Apple Music reçoit aussi les changements.',
+      lede: 'Et tu emmènes tes playlists de rekordbox vers les autres, ou de l’un à l’autre. Apple Music reçoit aussi les changements.',
       alt: 'La fenêtre de transfert, avec une playlist rekordbox prête pour chaque logiciel',
     },
     player: {
@@ -285,7 +285,7 @@ export const SCROLL_HOME: Partial<Record<Language, ScrollHomeCopy>> = {
   },
   it: {
     fit: 0.97,
-    lede: 'Converti, tagga e controlla i tuoi brani, e mettili nel tuo programma DJ.',
+    lede: 'Converti, tagga e controlla i tuoi brani, e mettili in rekordbox, Engine DJ, Traktor, Serato o VirtualDJ.',
     appAlt: 'Surco cerca un brano su Discogs, compila i suoi tag e lo converte in AIFF',
     quality: {
       title: 'Quel lossless era un MP3.',
@@ -297,7 +297,7 @@ export const SCROLL_HOME: Partial<Record<Language, ScrollHomeCopy>> = {
       real: 'Buona qualità',
     },
     tags: {
-      title: 'I tag, da Discogs, in un clic.',
+      title: 'I tag, da Discogs, senza digitare nulla.',
       lede: 'Anche da Bandcamp, Beatport, Deezer, MusicBrainz e Apple Music.',
       fields: ['Titolo', 'Artista', 'Album', 'Anno', 'Genere', 'Etichetta'],
     },
@@ -308,7 +308,7 @@ export const SCROLL_HOME: Partial<Record<Language, ScrollHomeCopy>> = {
     },
     programs: {
       title: 'Lo cambi una volta. Lo vedono tutti i tuoi programmi.',
-      lede: 'E porti le tue playlist da uno all’altro. Anche Apple Music riceve le modifiche.',
+      lede: 'E porti le tue playlist da rekordbox agli altri, o da uno all’altro. Anche Apple Music riceve le modifiche.',
       alt: 'La finestra di trasferimento, con una playlist di rekordbox pronta per ogni programma',
     },
     player: {
@@ -328,7 +328,7 @@ export const SCROLL_HOME: Partial<Record<Language, ScrollHomeCopy>> = {
   },
   'pt-BR': {
     fit: 0.76,
-    lede: 'Converta, etiquete e confira suas faixas, e leve tudo para o seu programa de DJ.',
+    lede: 'Converta, etiquete e confira suas faixas, e leve tudo para o rekordbox, Engine DJ, Traktor, Serato ou VirtualDJ.',
     appAlt: 'O Surco busca uma faixa no Discogs, preenche as tags e a converte para AIFF',
     quality: {
       title: 'Aquele lossless era um MP3.',
@@ -340,7 +340,7 @@ export const SCROLL_HOME: Partial<Record<Language, ScrollHomeCopy>> = {
       real: 'Boa qualidade',
     },
     tags: {
-      title: 'As tags do Discogs, em um clique.',
+      title: 'As tags do Discogs, sem digitar nada.',
       lede: 'Também do Bandcamp, Beatport, Deezer, MusicBrainz e Apple Music.',
       fields: ['Título', 'Artista', 'Álbum', 'Ano', 'Gênero', 'Selo'],
     },
@@ -351,7 +351,7 @@ export const SCROLL_HOME: Partial<Record<Language, ScrollHomeCopy>> = {
     },
     programs: {
       title: 'Você muda uma vez. Todos os seus programas veem.',
-      lede: 'E você leva suas playlists de um para outro. O Apple Music também recebe as mudanças.',
+      lede: 'E você leva suas playlists do rekordbox para os outros, ou de um para outro. O Apple Music também recebe as mudanças.',
       alt: 'A janela de transferência, com uma playlist do rekordbox pronta para cada programa',
     },
     player: {
@@ -371,7 +371,7 @@ export const SCROLL_HOME: Partial<Record<Language, ScrollHomeCopy>> = {
   },
   ca: {
     fit: 0.91,
-    lede: 'Converteix, etiqueta i comprova les teves pistes, i deixa-les al teu programa de DJ.',
+    lede: 'Converteix, etiqueta i comprova les teves pistes, i deixa-les a rekordbox, Engine DJ, Traktor, Serato o VirtualDJ.',
     appAlt: 'Surco busca una pista a Discogs, omple les seves etiquetes i la converteix a AIFF',
     quality: {
       title: 'Aquell lossless era un MP3.',
@@ -383,7 +383,7 @@ export const SCROLL_HOME: Partial<Record<Language, ScrollHomeCopy>> = {
       real: 'Bona qualitat',
     },
     tags: {
-      title: 'Les etiquetes, de Discogs, en un clic.',
+      title: 'Les etiquetes, de Discogs, sense teclejar res.',
       lede: 'També de Bandcamp, Beatport, Deezer, MusicBrainz i Apple Music.',
       fields: ['Títol', 'Artista', 'Àlbum', 'Any', 'Gènere', 'Segell'],
     },
@@ -394,7 +394,7 @@ export const SCROLL_HOME: Partial<Record<Language, ScrollHomeCopy>> = {
     },
     programs: {
       title: 'Ho canvies un cop. Ho veuen tots els teus programes.',
-      lede: 'I portes les teves playlists d’un a l’altre. Apple Music també rep els canvis.',
+      lede: 'I portes les teves playlists de rekordbox als altres, o d’un a l’altre. Apple Music també rep els canvis.',
       alt: 'La finestra de transferència, amb una playlist de rekordbox a punt per a cada programa',
     },
     player: {
@@ -415,7 +415,7 @@ export const SCROLL_HOME: Partial<Record<Language, ScrollHomeCopy>> = {
   ja: {
     // \u200b marks where a headline may break: Safari has no phrase breaking and would cut words.
     fit: 0.76,
-    lede: '変換も、タグ付けも、音質の確認も。仕上げたトラックをそのままDJアプリへ。',
+    lede: '変換も、タグ付けも、音質の確認も。仕上げたトラックをrekordbox、Engine DJ、Traktor、Serato、VirtualDJへ。',
     appAlt: 'SurcoがDiscogsでトラックを検索し、タグを入力してAIFFに変換する様子',
     quality: {
       title: 'そのロスレス音源は MP3 でした。',
@@ -427,7 +427,7 @@ export const SCROLL_HOME: Partial<Record<Language, ScrollHomeCopy>> = {
       real: '高音質',
     },
     tags: {
-      title: 'Discogs の\u200bタグを\u200bワンクリックで\u200b取得。',
+      title: 'Discogs の\u200bタグを\u200b手入力なしで\u200b取得。',
       lede: 'Bandcamp、Beatport、Deezer、MusicBrainz、Apple Musicからも取得できます。',
       fields: ['タイトル', 'アーティスト', 'アルバム', '年', 'ジャンル', 'レーベル'],
     },
@@ -438,7 +438,7 @@ export const SCROLL_HOME: Partial<Record<Language, ScrollHomeCopy>> = {
     },
     programs: {
       title: '一度\u200b変えれば、\u200bすべての\u200bアプリに\u200b届く。',
-      lede: 'プレイリストもアプリからアプリへ。変更はApple Musicにも届きます。',
+      lede: 'プレイリストもrekordboxからほかのアプリへ、アプリからアプリへ。変更はApple Musicにも届きます。',
       alt: 'rekordboxのプレイリストを各アプリに送る準備ができた転送ウィンドウ',
     },
     player: {

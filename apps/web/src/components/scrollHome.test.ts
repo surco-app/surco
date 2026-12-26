@@ -9,7 +9,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { LANGUAGES, type Language, loadI18n } from '../i18n'
 import { PAGES } from '../lib/nav'
 import { SCENE_ANCHORS } from '../lib/sceneAnchors'
-import { CUE_ART, takeOf } from '../lib/scrollHome'
+import { CUE_ART, PROGRAMS, takeOf } from '../lib/scrollHome'
 import { CRATE, SCROLL_HOME, type ScrollHomeCopy } from '../lib/scrollHomeCopy'
 import { RECORDINGS, type Recording, type Step } from '../lib/scrollHomeRecordings'
 import ScrollHome from './ScrollHome'
@@ -144,6 +144,41 @@ describe.each(homes)('the scroll home in %s', (lng, copy) => {
   it('still leads from the cues to the shared ways of marking', async () => {
     const link = (await markup(lng, copy)).querySelector('[data-testid="cues-marking-ways"]')
     expect(link?.getAttribute('href')).toBe(PAGES.markingWays[lng])
+  })
+
+  // Someone who plays on rekordbox leaves if the first screen only says "your DJ program".
+  it('names every DJ program on the first screen, rekordbox included', async () => {
+    const intro = (await markup(lng, copy)).querySelector('[data-part="intro"]')
+    for (const name of ['rekordbox', ...PROGRAMS.map((program) => program.name)])
+      expect(intro?.textContent, name).toContain(name)
+  })
+
+  // The windows below the list only show where a playlist goes, never where it comes from.
+  it('says in the programs section that rekordbox playlists travel too', () => {
+    expect(copy.programs.lede).toContain('rekordbox')
+  })
+
+  it('shows how many people already downloaded it beside the first button, and only there', async () => {
+    const doc = await markup(lng, copy)
+    const figures = [...doc.querySelectorAll('[data-testid="hero-stats"]')]
+    expect(figures).toHaveLength(1)
+    expect(figures[0].closest('[data-part="intro"]')).not.toBeNull()
+  })
+
+  it('asks for a donation only after the last download', async () => {
+    const doc = await markup(lng, copy)
+    const [ask, last] = ['support', 'copy-brew'].map(
+      (id) => doc.querySelector(`[data-testid="${id}"]`) as Element,
+    )
+    expect(last.compareDocumentPosition(ask) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  // "In one click" is what the headline promises; said again it reads as a slogan.
+  it('keeps the promise of one click for the headline', async () => {
+    const promise = /un clic|one click|einem Klick|um clique|ワンクリック/
+    const headings = [...(await markup(lng, copy)).querySelectorAll('h1, h2, h3')]
+    const said = headings.filter((h) => promise.test(h.textContent?.replaceAll('\u200b', '') ?? ''))
+    expect(said.map((h) => h.tagName)).toEqual(['H1'])
   })
 
   it('fills one tag for each field the crate shows', () => {

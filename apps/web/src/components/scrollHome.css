@@ -496,7 +496,6 @@
   overflow: clip;
   display: grid;
   justify-items: center;
-  padding-bottom: clamp(40px, 9svh, 96px);
 }
 .portada main .close .wrap {
   display: flex;
@@ -505,7 +504,7 @@
   text-align: center;
   padding-block: clamp(110px, 16svh, 160px) clamp(36px, 6svh, 64px);
 }
-.portada main .close h2 {
+.portada main .close > .wrap h2 {
   font-size: clamp(2.35rem, 5.4vw, 5rem);
   margin-bottom: 32px;
 }
@@ -523,6 +522,11 @@
   box-shadow: 0 0 0 1px rgb(160 178 230 / 0.16);
   transform-origin: 50% 100%;
   will-change: transform;
+}
+.portada main .ask {
+  width: 100%;
+  padding-inline: var(--edge);
+  margin-top: clamp(56px, 10svh, 104px);
 }
 .portada main .brew {
   display: flex;

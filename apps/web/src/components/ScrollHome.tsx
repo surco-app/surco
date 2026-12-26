@@ -152,6 +152,7 @@ export default function ScrollHome({ copy }: { copy: ScrollHomeCopy }) {
                 <DownloadButton location="hero" showMeta={false} />
               </div>
               <small className="free">{t('home.heroFree')}</small>
+              <HeroStats />
             </div>
             <div className="scene" data-part="scene" aria-hidden="true">
               <div className="kit" data-part="kit" />
@@ -340,10 +341,6 @@ export default function ScrollHome({ copy }: { copy: ScrollHomeCopy }) {
           </a>
         </section>
 
-        <div className="wrap">
-          <SupportSurco location="home" />
-        </div>
-
         <section className="close" data-part="close" id="instalar">
           <SectionView location="home-closing" />
           <div className="wrap">
@@ -353,7 +350,6 @@ export default function ScrollHome({ copy }: { copy: ScrollHomeCopy }) {
             </div>
             <CopyCommand copy={copy} />
             <p>{copy.close}</p>
-            <HeroStats />
           </div>
           <div className="end" data-part="end">
             <Picture
@@ -364,6 +360,9 @@ export default function ScrollHome({ copy }: { copy: ScrollHomeCopy }) {
               height={1341}
               part="last"
             />
+          </div>
+          <div className="ask">
+            <SupportSurco location="home" />
           </div>
         </section>
       </main>
