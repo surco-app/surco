@@ -125,6 +125,8 @@ node guide-shots.mjs [sectionId ...] [--lang es,en]  # /guia walkthrough
 - `use-case-shots.mjs` marks the settings each recipe names; `recipe-labels.mjs` names
   them in languages the website does not carry, through the app catalogues.
   It prints any setting or value it could not find: that capture would contradict its recipe.
+- `importarwav`, `convertirmp`, `exportarmp` and `fichamp` are for the pages about WAV and MP3
+  (`convertShots` in `apps/web/src/lib/convertPages.ts`), not for the guide.
 - Every guide shot is a crop, three device pixels a point: a scene's `frame` names what to keep
   and `save()` writes the size to `apps/web/src/lib/guideShots.json`, which the pages declare and
   `guideShots.test.ts` checks against the files. `importar` and `lista` list the tracks of
