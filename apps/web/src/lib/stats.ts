@@ -40,6 +40,10 @@ export interface Stats {
   days: Day[]
   // The highest totals each release has reached, which the next snapshot counts from.
   seen?: Record<string, Totals>
+  // Updates downloaded since the first release, and the most each release has reached, which
+  // the next snapshot counts from. Absent in a history stored before the page added them up.
+  updates?: number
+  seenUpdates?: Record<string, number>
   // Computers that moved to the most updated version of the last month. A figure stored
   // before the page showed it is absent.
   updated?: number
@@ -88,16 +92,26 @@ const published = (releases: StatsRelease[]) =>
     .filter((r): r is StatsRelease & { published_at: string } => r.published_at !== null)
     .sort((a, b) => a.published_at.localeCompare(b.published_at))
 
+// A second crawler fetches every .zip and leaves the .dmg.blockmap alone, so an archive nobody
+// updated through stands one above the release's bots: the Intel one, release after release.
+const ZIP_ONLY_BOTS = 1
+
 function updatesOf(release: StatsRelease): Totals {
   const assets = release.assets ?? []
   const bots = botsOf(assets)
-  const sum = (suffix: string) =>
+  // A computer's first update on Windows also fetches the blockmap of the version it leaves,
+  // so a blockmap can pass its installer, which every update fetches once.
+  const fetches = (a: StatsAsset) => {
+    const installer = assets.find((other) => `${other.name}.blockmap` === a.name)
+    return Math.min(a.download_count, installer?.download_count ?? a.download_count)
+  }
+  const sum = (suffix: string, floor: number) =>
     Math.round(
       assets
         .filter((a) => a.name.endsWith(suffix))
-        .reduce((total, a) => total + net(a.download_count, bots), 0),
+        .reduce((total, a) => total + net(fetches(a), floor), 0),
     )
-  return { mac: sum('.zip'), windows: sum('.exe.blockmap') }
+  return { mac: sum('.zip', bots + ZIP_ONLY_BOTS), windows: sum('.exe.blockmap', bots) }
 }
 
 const stable = (releases: StatsRelease[]) => published(releases).filter((r) => !r.prerelease)
@@ -211,7 +225,9 @@ export function recordSnapshot(
   // the newest again is never counted from zero. Holding the highest total stops a blockmap
   // fetched on its own from taking installs away and giving them back as new.
   const seen = { ...previous?.seen }
+  const seenUpdates = { ...previous?.seenUpdates }
   const gained = { mac: 0, windows: 0 }
+  let gainedUpdates = 0
   for (const release of published(releases)) {
     const before = seen[release.tag_name] ?? { mac: 0, windows: 0 }
     const totals = releaseTotals(release)
@@ -220,9 +236,13 @@ export function recordSnapshot(
       windows: Math.max(before.windows, Math.round(totals.windows)),
     }
     seen[release.tag_name] = after
+    const updatesBefore = seenUpdates[release.tag_name] ?? 0
+    const { mac, windows } = updatesOf(release)
+    seenUpdates[release.tag_name] = Math.max(updatesBefore, mac + windows)
     if (!current.has(release.tag_name)) continue
     gained.mac += after.mac - before.mac
     gained.windows += after.windows - before.windows
+    gainedUpdates += seenUpdates[release.tag_name] - updatesBefore
   }
   const last = previous?.days.at(-1)
   let days: Day[]
@@ -245,8 +265,19 @@ export function recordSnapshot(
       })
     days = [...rebuild(releases, today), rounded(today, total)]
   }
-  return { days, seen, updated: mostUpdated(releases, now) }
+  const updates =
+    previous?.updates === undefined
+      ? Object.values(seenUpdates).reduce((sum, count) => sum + count, 0)
+      : previous.updates + gainedUpdates
+  return { days, seen, updates, seenUpdates, updated: mostUpdated(releases, now) }
 }
+
+export function installsOf(stats: Stats): number {
+  const last = stats.days.at(-1)
+  return last ? last.mac + last.windows : 0
+}
+
+export const downloadsOf = (stats: Stats) => installsOf(stats) + (stats.updates ?? 0)
 
 export function installsInLast(days: Day[], count: number): number {
   const last = days.at(-1)

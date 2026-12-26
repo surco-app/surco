@@ -2,14 +2,13 @@ import { useEffect, useState } from 'react'
 import { Trans, useTranslation } from 'react-i18next'
 import type { Language } from '../i18n'
 import { PAGES } from '../lib/nav'
-import type { Stats } from '../lib/stats'
+import { downloadsOf, type Stats } from '../lib/stats'
 import { fetchStats, hasFigures, useFormat } from './Stats'
 
 export function HeroStatsView({ stats }: { stats: Stats }) {
   const { i18n } = useTranslation()
   const format = useFormat()
-  const latest = stats.days[stats.days.length - 1]
-  const total = latest.mac + latest.windows
+  const total = downloadsOf(stats)
 
   return (
     // The ::after grows the target to a finger's size without growing the pill.

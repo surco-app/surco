@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { I18nextProvider } from 'react-i18next'
 import { describe, expect, it } from 'vitest'
 import Footer from '../components/Footer'
-import StatsPage, { StatsSkeleton, StatsView } from '../components/Stats'
+import StatsPage, { hasFigures, StatsSkeleton, StatsView } from '../components/Stats'
 import { LANGUAGES, loadI18n } from '../i18n'
 import { PAGES } from './nav'
 import type { Stats } from './stats'
@@ -14,6 +14,7 @@ const stats: Stats = {
     { date: '2026-10-29', mac: 272, windows: 750, estimated: true },
     { date: '2026-10-30', mac: 273, windows: 757 },
   ],
+  updates: 2900,
   updated: 130,
 }
 
@@ -63,11 +64,21 @@ describe('stats skeleton', () => {
 })
 
 describe('stats page', () => {
-  it('heads with the new installs of Mac and Windows added up on the latest day', () => {
-    expect(text(render(StatsView, { stats }), 'stats-total')).toBe('1.030')
+  // One bare figure of new installs read as every download Surco ever had, and made it look
+  // far smaller than it is. The parts stay beside the total so nobody takes updates for people.
+  it('heads with every download and says how many are new installs and how many updates', () => {
+    const html = render(StatsView, { stats })
+    expect(text(html, 'stats-total')).toBe('3.930')
+    expect(text(html, 'stats-installs')).toBe('1.030')
+    expect(text(html, 'stats-updates')).toBe('2.900')
   })
 
-  it('names what the number counts in the page title, in every language, so nobody reads it as every download', async () => {
+  it('shows no figures from a history without updates, whose total would pass installs off as downloads', () => {
+    expect(hasFigures(stats)).toBe(true)
+    expect(hasFigures({ days: stats.days })).toBe(false)
+  })
+
+  it('names what the number counts in the page title, in every language, so nobody reads it as people', async () => {
     for (const lang of LANGUAGES) {
       const html = renderIn(await loadI18n(lang), StatsPage, {})
       expect(html.match(/<h1/g), lang).toHaveLength(1)
