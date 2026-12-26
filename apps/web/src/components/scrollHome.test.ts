@@ -358,3 +358,11 @@ describe('the cue editor', () => {
     expect(urgent.map(([url]) => url)).toEqual(['/portada/es/cues/base.avif'])
   })
 })
+
+describe('the program windows', () => {
+  it('fade at the pace of the names beside them', () => {
+    const pace = (selector: string) => /opacity ([\d.]+s)/.exec(rule(selector))?.[1]
+    expect(pace('.portada main .win picture')).toBe('0.25s')
+    expect(pace('.portada main .win picture')).toBe(pace('.portada main [data-part="names"] li'))
+  })
+})
