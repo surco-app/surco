@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, statSync, utimesSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, statSync, utimesSync, writeFileSync } from 'node:fs'
 import { stat } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -21,8 +21,10 @@ vi.mock('./rekordboxProcess', () => ({ isRekordboxRunning: vi.fn(async () => fal
 vi.mock('./traktorProcess', () => ({ isTraktorRunning: vi.fn(async () => false) }))
 
 import type { DjEditMain, DjMainTable, DjReadMain } from '../shared/djApi'
+import { SMART_PLAYS_FIELD } from '../shared/smartList'
 import type { SourceNode } from '../shared/types'
 import { readMeta } from './ffmpeg'
+import { openRekordboxDb } from './rekordboxDb'
 import { writeRekordboxPlaylistFixture } from './rekordboxPlaylistsFixture'
 import { rekordboxEdit, rekordboxRead } from './rekordboxPlaylistsIpc'
 import { applyRekordboxBatch } from './rekordboxPlaylistWrite'
@@ -169,80 +171,87 @@ beforeAll(() => {
   writeTraktorFixture()
 }, 30_000)
 
+// Both programs with their real readers and writers, and nothing shared between two tests but
+// the collections on disk.
+function realPrograms(own: string) {
+  const rekordboxQueue = memoryQueue(rekordboxDb, {
+    applyBatch: (c, ops, ensureClosed, stillQueued) =>
+      applyRekordboxBatch(c, ops, { ensureClosed, stillQueued, sessionBackup: async () => {} }),
+    ordered: true,
+  })
+  const traktorQueue = memoryQueue(traktorNml, {
+    applyBatch: (nml, ops, ensureClosed, stillQueued) =>
+      applyTraktorBatch(nml, ops, {
+        ensureClosed,
+        stillQueued,
+        session: createSessionBackup({}),
+        bootVolume: BOOT,
+      }),
+    addsTracks: false,
+  })
+  const queues = { rekordbox: rekordboxQueue, traktor: traktorQueue } as Record<
+    string,
+    RekordboxQueue
+  >
+  const reads = {
+    rekordbox: rekordboxRead(
+      () => rekordboxDb,
+      () => rekordboxDb,
+      {},
+    ),
+    traktor: traktorRead(() => traktorNml, { bootVolume: () => BOOT }),
+  }
+  const edits = {
+    rekordbox: askedPaths(
+      rekordboxEdit(() => rekordboxDb, { isRunning: async () => false, queue: rekordboxQueue }),
+    ),
+    traktor: askedPaths(
+      traktorEdit({
+        collection: () => traktorNml,
+        queue: traktorQueue,
+        isRunning: async () => false,
+      }),
+    ),
+  }
+  const table = {
+    rekordbox: { read: reads.rekordbox, edit: edits.rekordbox.edit },
+    traktor: { read: reads.traktor, edit: edits.traktor.edit },
+  } as Partial<DjMainTable> as DjMainTable
+  const store = createSmartListStore(join(dir, `${own}-lists.json`))
+  const index = createTagIndex(join(dir, `${own}-index.json`), {
+    stamp: async (path) => {
+      try {
+        const { mtimeMs, size } = await stat(path)
+        return `${mtimeMs}:${size}`
+      } catch {
+        return null
+      }
+    },
+    read: async (path) => {
+      const meta = await readMeta(path)
+      return meta.failed || meta.missing ? null : meta.tags
+    },
+  })
+  const sync = createSmartSync({
+    store,
+    index,
+    table,
+    enabled: () => ['rekordbox', 'traktor'],
+    separators: () => ({ grouping: ' / ', genre: ', ' }),
+    createdIdOf: (program, opId) => createdIdInQueue(queues[program], opId),
+    dropQueued: (program, opId) => queues[program].drop(opId),
+    editsQueued: () => false,
+    changed: () => {},
+    indexed: () => {},
+  })
+  return { reads, edits, store, sync }
+}
+
 // The sync is tested piece by piece against fakes; only the real writers show that what it
 // asks for lands in each program's own file the way that program reads it back.
 describe('smart lists on real rekordbox and Traktor collections', () => {
   it('fills each program with the tracks of its own collection that match, and follows a grouping changed on disk', async () => {
-    const rekordboxQueue = memoryQueue(rekordboxDb, {
-      applyBatch: (c, ops, ensureClosed, stillQueued) =>
-        applyRekordboxBatch(c, ops, { ensureClosed, stillQueued, sessionBackup: async () => {} }),
-      ordered: true,
-    })
-    const traktorQueue = memoryQueue(traktorNml, {
-      applyBatch: (nml, ops, ensureClosed, stillQueued) =>
-        applyTraktorBatch(nml, ops, {
-          ensureClosed,
-          stillQueued,
-          session: createSessionBackup({}),
-          bootVolume: BOOT,
-        }),
-      addsTracks: false,
-    })
-    const queues = { rekordbox: rekordboxQueue, traktor: traktorQueue } as Record<
-      string,
-      RekordboxQueue
-    >
-    const reads = {
-      rekordbox: rekordboxRead(
-        () => rekordboxDb,
-        () => rekordboxDb,
-        {},
-      ),
-      traktor: traktorRead(() => traktorNml, { bootVolume: () => BOOT }),
-    }
-    const edits = {
-      rekordbox: askedPaths(
-        rekordboxEdit(() => rekordboxDb, { isRunning: async () => false, queue: rekordboxQueue }),
-      ),
-      traktor: askedPaths(
-        traktorEdit({
-          collection: () => traktorNml,
-          queue: traktorQueue,
-          isRunning: async () => false,
-        }),
-      ),
-    }
-    const table = {
-      rekordbox: { read: reads.rekordbox, edit: edits.rekordbox.edit },
-      traktor: { read: reads.traktor, edit: edits.traktor.edit },
-    } as Partial<DjMainTable> as DjMainTable
-    const store = createSmartListStore(join(dir, 'smart-lists.json'))
-    const index = createTagIndex(join(dir, 'tag-index.json'), {
-      stamp: async (path) => {
-        try {
-          const { mtimeMs, size } = await stat(path)
-          return `${mtimeMs}:${size}`
-        } catch {
-          return null
-        }
-      },
-      read: async (path) => {
-        const meta = await readMeta(path)
-        return meta.failed || meta.missing ? null : meta.tags
-      },
-    })
-    const sync = createSmartSync({
-      store,
-      index,
-      table,
-      enabled: () => ['rekordbox', 'traktor'],
-      separators: () => ({ grouping: ' / ', genre: ', ' }),
-      createdIdOf: (program, opId) => createdIdInQueue(queues[program], opId),
-      dropQueued: (program, opId) => queues[program].drop(opId),
-      editsQueued: () => false,
-      changed: () => {},
-      indexed: () => {},
-    })
+    const { reads, edits, store, sync } = realPrograms('grouping')
     const list = store.save({
       name: 'Bases',
       match: 'all',
@@ -275,5 +284,54 @@ describe('smart lists on real rekordbox and Traktor collections', () => {
       ((await read.collection?.()) ?? []).flatMap((t) => (t.path ? [t.path] : [])).sort()
     expect(await held(reads.rekordbox)).toEqual(pathsOf(...IN_REKORDBOX))
     expect(await held(reads.traktor)).toEqual(pathsOf(...IN_TRAKTOR))
+  }, 60_000)
+
+  // Each program counts its own plays and changes them while the DJ plays, with no file touched.
+  it('fills each program by its own plays, and follows the ones a night adds', async () => {
+    const setPlays = (rekordbox: Partial<Record<Name, number>>, traktor: typeof rekordbox) => {
+      const db = openRekordboxDb(rekordboxDb)
+      if (!db) throw new Error('no rekordbox collection')
+      for (const [name, plays] of Object.entries(rekordbox))
+        db.prepare('UPDATE djmdContent SET DJPlayCount = ? WHERE Title = ?').run(plays, name)
+      db.close()
+      let nml = readFileSync(traktorNml, 'utf8')
+      for (const [name, plays] of Object.entries(traktor)) {
+        const entry = new RegExp(`(<ENTRY TITLE="${name}\\.mp3"[^]*?<INFO)(?: PLAYCOUNT="\\d+")?`)
+        expect(nml).toMatch(entry)
+        nml = nml.replace(entry, `$1 PLAYCOUNT="${plays}"`)
+      }
+      writeFileSync(traktorNml, nml)
+    }
+    for (const name of ['both', 'bases', 'onlyRekordbox', 'onlyTraktor'] as const)
+      setGrouping(paths[name], 'Bases')
+    setGrouping(paths.melody, 'Melodía')
+    setPlays({ both: 5, bases: 3, melody: 9 }, { both: 1, bases: 8, melody: 9 })
+    const { reads, store, sync } = realPrograms('plays')
+    const bases = { field: 'grouping', op: 'has', value: 'Bases' } as const
+    store.save({
+      name: 'Played',
+      match: 'all',
+      rules: [bases, { field: SMART_PLAYS_FIELD, op: 'gt', value: '3' }],
+    })
+    store.save({
+      name: 'Never played',
+      match: 'all',
+      rules: [bases, { field: SMART_PLAYS_FIELD, op: 'eq', value: '0' }],
+    })
+
+    await sync.run()
+
+    expect(await tracksIn(reads.rekordbox, 'Played')).toEqual(pathsOf('both'))
+    expect(await tracksIn(reads.traktor, 'Played')).toEqual(pathsOf('bases'))
+    expect(await tracksIn(reads.rekordbox, 'Never played')).toEqual(pathsOf('onlyRekordbox'))
+    expect(await tracksIn(reads.traktor, 'Never played')).toEqual(pathsOf('onlyTraktor'))
+
+    setPlays({ bases: 4, onlyRekordbox: 1 }, { both: 4, onlyTraktor: 1 })
+    await sync.run()
+
+    expect(await tracksIn(reads.rekordbox, 'Played')).toEqual(pathsOf('both', 'bases'))
+    expect(await tracksIn(reads.traktor, 'Played')).toEqual(pathsOf('both', 'bases'))
+    expect(await tracksIn(reads.rekordbox, 'Never played')).toEqual([])
+    expect(await tracksIn(reads.traktor, 'Never played')).toEqual([])
   }, 60_000)
 })
