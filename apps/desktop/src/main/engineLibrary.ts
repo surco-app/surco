@@ -4,7 +4,7 @@ import { mkdir, readFile, stat, unlink, writeFile } from 'node:fs/promises'
 import { basename, extname, join, relative, resolve as resolvePath } from 'node:path'
 import log from 'electron-log/main'
 import type { Database } from 'sql.js'
-import { errorWithKey } from '../shared/errorKeys'
+import { errorKeyOf, errorWithKey } from '../shared/errorKeys'
 import { bpmText } from '../shared/metadata'
 import { starsTagToEngineRating } from '../shared/rating'
 import type { AppleMusicLookupCandidate, TrackMetadata } from '../shared/types'
@@ -315,7 +315,7 @@ async function writeBatch(libraryDir: string, adds: PendingAdd[]): Promise<void>
     const tmp = `${dbPath}.surco-tmp`
     await writeFile(tmp, db.export())
     try {
-      await renameEngineDatabase(tmp, dbPath)
+      await renameEngineDatabase(tmp, dbPath, () => assertEngineClosed(dbPath))
     } catch (e) {
       // A swap that never lands (Engine relaunched into the window, the volume gone
       // read-only) must not park a half-written database blob next to the user's real
@@ -495,6 +495,9 @@ export async function assertEngineClosed(dbPath: string): Promise<void> {
   if (await hasPendingJournal(dbPath)) refuseEngineOpen(dbPath, 'journal beside m.db')
   lastRefusal = ''
 }
+
+export const engineOpened = (err: unknown): boolean =>
+  errorKeyOf((err as Error).message) === 'engineDjOpen'
 
 // Said in the log because the DJ only sees "Engine DJ is open", whichever it was. Once
 // while the reason stays the same: a queue retries every 5 s, and a report carries only

@@ -4,7 +4,7 @@ import log from 'electron-log/main'
 import type { Database } from 'sql.js'
 import type { MeasuredPair } from './duplicateReplace'
 import { loadSqlJs } from './engine'
-import { assertEngineClosed, writeEngineDatabase } from './engineLibrary'
+import { assertEngineClosed, engineOpened, writeEngineDatabase } from './engineLibrary'
 import { renameEngineDatabase } from './engineRename'
 import { engineRowFinder, writeEngineRepoints } from './engineRepoint'
 import { backupOf } from './libraryBackups'
@@ -188,11 +188,11 @@ export async function writeEngineChange(
   const tmp = `${dbPath}.surco-tmp`
   try {
     await writeFile(tmp, db.export())
-    await renameEngineDatabase(tmp, dbPath)
+    await renameEngineDatabase(tmp, dbPath, () => assertEngineClosed(dbPath))
   } catch (e) {
     log.warn(`Engine DJ library: write failed: ${(e as Error).message}`)
     await unlink(tmp).catch(() => {})
-    return 'write-failed'
+    return engineOpened(e) ? 'engine-running' : 'write-failed'
   }
   return null
 }

@@ -20,6 +20,7 @@ import {
   encodeLoops,
   inflateEngineBlob,
 } from './engineBlobs'
+import { openingEngineDuringTheWait } from './engineLateOpen.fixture'
 import { addToEngineLibrary, setEngineWriteGatherMs } from './engineLibrary'
 import { analysedTrack, overviewBlob, quickCuesBlob } from './enginePerformanceFixture'
 import { isEngineDjRunning } from './engineProcess'
@@ -467,6 +468,18 @@ describe.each(['2.18', '3.0.2'] as const)('repointEngineTracks on a %s library',
     vi.mocked(isEngineDjRunning).mockResolvedValue(true)
     const bytes = await readFile(lib.dbPath)
     const [result] = await repointEngineTracks(lib.dir, [{ from: lib.oldFile, to: lib.newFile }])
+    expect(result).toEqual({ written: false, reason: 'engine-running' })
+    expect(await readFile(lib.dbPath)).toEqual(bytes)
+  })
+
+  // The write waits for Surco's own read of a big library, long enough for the DJ to open
+  // Engine, whose changes the swap would throw away.
+  it('refuses when Engine DJ opens while the write waits for a read', async () => {
+    const lib = await library(schema)
+    const bytes = await readFile(lib.dbPath)
+    const [result] = await openingEngineDuringTheWait(lib.dbPath, () =>
+      repointEngineTracks(lib.dir, [{ from: lib.oldFile, to: lib.newFile }]),
+    )
     expect(result).toEqual({ written: false, reason: 'engine-running' })
     expect(await readFile(lib.dbPath)).toEqual(bytes)
   })

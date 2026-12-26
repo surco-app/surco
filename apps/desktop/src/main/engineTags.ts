@@ -4,7 +4,12 @@ import log from 'electron-log/main'
 import type { Database } from 'sql.js'
 import type { LibraryTagUpdate, TagChange } from '../shared/types'
 import { loadSqlJs } from './engine'
-import { assertEngineClosed, writeEngineDatabase, writeEngineRow } from './engineLibrary'
+import {
+  assertEngineClosed,
+  engineOpened,
+  writeEngineDatabase,
+  writeEngineRow,
+} from './engineLibrary'
 import { renameEngineDatabase } from './engineRename'
 import { engineRowFinder } from './engineRepoint'
 import { backupOf } from './libraryBackups'
@@ -135,11 +140,14 @@ async function writeEngineTags(
     const tmp = `${dbPath}.surco-tmp`
     try {
       await writeFile(tmp, db.export())
-      await renameEngineDatabase(tmp, dbPath)
+      await renameEngineDatabase(tmp, dbPath, () => assertEngineClosed(dbPath))
     } catch (e) {
       log.warn(`Engine DJ tags: write failed: ${(e as Error).message}`)
       await unlink(tmp).catch(() => {})
-      return settle({ written: false, reason: 'write-failed' })
+      return settle({
+        written: false,
+        reason: engineOpened(e) ? 'engine-running' : 'write-failed',
+      })
     }
     for (const w of landed) results[w.index] = { written: true }
     return settle({ written: false, reason: 'no-match' })

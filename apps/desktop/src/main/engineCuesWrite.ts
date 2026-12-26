@@ -20,7 +20,12 @@ import {
 } from './engineBlobs'
 import { type EnginePerformance, engineCuesOf } from './engineCues'
 import { applyEngineEdit, type EngineEditDone } from './engineEdits'
-import { assertEngineClosed, foldLeftJournal, writeEngineDatabase } from './engineLibrary'
+import {
+  assertEngineClosed,
+  engineOpened,
+  foldLeftJournal,
+  writeEngineDatabase,
+} from './engineLibrary'
 import { engineDatabasePath } from './enginePlaylists'
 import { renameEngineDatabase } from './engineRename'
 import { planEngineTrackPlaylists } from './engineTrackPlaylists'
@@ -386,11 +391,11 @@ async function writeEngineCuesBatch(
     const tmp = `${dbPath}.surco-tmp`
     try {
       await writeFile(tmp, db.export())
-      await renameEngineDatabase(tmp, dbPath)
+      await renameEngineDatabase(tmp, dbPath, () => assertEngineClosed(dbPath))
     } catch (e) {
       log.warn(`Engine DJ cues: write failed: ${(e as Error).message}`)
       await unlink(tmp).catch(() => {})
-      return { ok: false, reason: 'write-failed' }
+      return { ok: false, reason: engineOpened(e) ? 'rekordbox-running' : 'write-failed' }
     }
     for (const p of planned)
       outcomes.set(p.op.id, {

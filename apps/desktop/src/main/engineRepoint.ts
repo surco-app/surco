@@ -14,7 +14,12 @@ import {
   inflateEngineBlob,
   quickCueSlotBytes,
 } from './engineBlobs'
-import { assertEngineClosed, writeEngineDatabase, writeEngineRow } from './engineLibrary'
+import {
+  assertEngineClosed,
+  engineOpened,
+  writeEngineDatabase,
+  writeEngineRow,
+} from './engineLibrary'
 import { renameEngineDatabase } from './engineRename'
 import { engineRowFinder } from './engineRows'
 import { backupOf } from './libraryBackups'
@@ -528,12 +533,13 @@ export async function writeEngineRepoints(
     const tmp = `${dbPath}.surco-tmp`
     try {
       await writeFile(tmp, db.export())
-      await renameEngineDatabase(tmp, dbPath)
+      await renameEngineDatabase(tmp, dbPath, () => assertEngineClosed(dbPath))
     } catch (e) {
       log.warn(`Engine DJ repoint: write failed: ${(e as Error).message}`)
       await unlink(tmp).catch(() => {})
+      const reason = engineOpened(e) ? 'engine-running' : 'write-failed'
       return results.map((r) =>
-        r?.written ? { written: false, reason: 'write-failed' } : r,
+        r?.written ? { written: false, reason } : r,
       ) as EngineRepointResult[]
     }
     return results as EngineRepointResult[]

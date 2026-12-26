@@ -1,4 +1,7 @@
+import { statSync } from 'node:fs'
 import log from 'electron-log/main'
+import { errorWithKey } from '../shared/errorKeys'
+import { whileNobodyReadsEngine } from './engineReadGate'
 import { whoHolds } from './fileHolders'
 import { isFileInUseError, renameWithRetry } from './renameRetry'
 
@@ -17,9 +20,27 @@ const ASK_AGAIN_AFTER_MS = 10 * 60_000
 const ANSWER_WITHIN_MS = 5_000
 const askedAt = new Map<string, number>()
 
-export async function renameEngineDatabase(tmp: string, dbPath: string): Promise<void> {
+function versionOf(path: string): string | null {
+  const found = statSync(path, { throwIfNoEntry: false })
+  return found ? `${found.mtimeMs}:${found.size}` : null
+}
+
+export async function renameEngineDatabase(
+  tmp: string,
+  dbPath: string,
+  stillClosed: () => Promise<void>,
+): Promise<void> {
+  // Engine opened, changed and closed within the wait passes `stillClosed`, and the temp was
+  // made from the library as it was before.
+  const asItWas = versionOf(dbPath)
   try {
-    await renameWithRetry(tmp, dbPath)
+    await whileNobodyReadsEngine(
+      () => renameWithRetry(tmp, dbPath),
+      async () => {
+        await stillClosed()
+        if (versionOf(dbPath) !== asItWas) throw errorWithKey('engineDjOpen')
+      },
+    )
   } catch (err) {
     const asked = askedAt.get(dbPath) ?? Number.NEGATIVE_INFINITY
     if (isFileInUseError(err) && Date.now() - asked >= ASK_AGAIN_AFTER_MS) {

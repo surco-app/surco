@@ -16,6 +16,7 @@ import initSqlJs, { type Database, type SqlJsStatic } from 'sql.js'
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { emptyMetadata } from '../shared/metadata'
 import { ENGINE_3_SCHEMA } from './engine3Fixture'
+import { openingEngineDuringTheWait } from './engineLateOpen.fixture'
 import { addToEngineLibrary, setEngineWriteGatherMs } from './engineLibrary'
 import { isEngineDjRunning } from './engineProcess'
 import { updateEngineTags } from './engineTags'
@@ -248,6 +249,19 @@ describe('updateEngineTags', () => {
     const [result] = await updateEngineTags(lib.dir, [artist(lib.file)])
     expect(result).toEqual({ written: false, reason: 'engine-running' })
     expect(await readFile(lib.dbPath)).toEqual(bytes)
+  })
+
+  // The write waits for Surco's own read of a big library, long enough for the DJ to open
+  // Engine, whose changes the swap would throw away.
+  it('refuses when Engine DJ opens while the write waits for a read', async () => {
+    const lib = await library()
+    const bytes = await readFile(lib.dbPath)
+    const [result] = await openingEngineDuringTheWait(lib.dbPath, () =>
+      updateEngineTags(lib.dir, [artist(lib.file)]),
+    )
+    expect(result).toEqual({ written: false, reason: 'engine-running' })
+    expect(await readFile(lib.dbPath)).toEqual(bytes)
+    expect(await readdir(join(lib.dir, 'Database2'))).not.toContain('m.db.surco-tmp')
   })
 
   // Engine may launch while the rows are being read; it would write its old copy back over

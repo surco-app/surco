@@ -9,6 +9,7 @@ import type { PairMeasure } from './duplicateReplace'
 import { ENGINE_3_SCHEMA } from './engine3Fixture'
 import { decodeQuickCues, inflateEngineBlob } from './engineBlobs'
 import { replaceEngineDuplicates } from './engineDuplicates'
+import { openingEngineDuringTheWait } from './engineLateOpen.fixture'
 import { analysedTrack } from './enginePerformanceFixture'
 import { isEngineDjRunning } from './engineProcess'
 import { backupOf } from './libraryBackups'
@@ -200,6 +201,18 @@ describe('replaceEngineDuplicates with both copies in the library', () => {
     expect(await replaceEngineDuplicates(lib.dir, [{ from: lib.from, to: lib.to }])).toEqual([
       { written: false, reason: 'engine-running' },
     ])
+    expect(await walk(lib.dbPath, 2)).toEqual([2, 1, 3])
+  })
+
+  // The write waits for Surco's own read of a big library, long enough for the DJ to open
+  // Engine, whose changes the swap would throw away.
+  it('refuses when Engine DJ opens while the write waits for a read', async () => {
+    const lib = await library()
+    expect(
+      await openingEngineDuringTheWait(lib.dbPath, () =>
+        replaceEngineDuplicates(lib.dir, [{ from: lib.from, to: lib.to }]),
+      ),
+    ).toEqual([{ written: false, reason: 'engine-running' }])
     expect(await walk(lib.dbPath, 2)).toEqual([2, 1, 3])
   })
 

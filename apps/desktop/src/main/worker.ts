@@ -1,6 +1,7 @@
 import os from 'node:os'
 import type { Transferable, Worker } from 'node:worker_threads'
 import { createEmbeddingThread } from './embeddingThread'
+import { engineReading } from './engineReadGate'
 import {
   type EngineReadAnswer,
   type EngineReadArg,
@@ -156,10 +157,7 @@ export async function readEngine<N extends EngineReadName>(
 ): Promise<EngineReadAnswer<N>> {
   if (!dir) return emptyEngineRead(name)
   const job: WorkerJob = { type: 'engineRead', dir, name, arg }
-  const client = await getCollectionClient()
-  const answer = client
-    ? await client.run(job)
-    : await (await import('./workerJobs')).runWorkerJob(job)
+  const answer = await engineReading(() => onCollectionThread(job))
   return answer as unknown as EngineReadAnswer<N>
 }
 

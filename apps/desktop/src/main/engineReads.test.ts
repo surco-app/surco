@@ -8,7 +8,9 @@ import { engineContentId } from '../shared/engineContent'
 import { readEngineTrackCues } from './engineCues'
 import { openEngineDb, readEnginePlaylist, readEngineTree } from './enginePlaylists'
 import { engineDbPath, writeEngineLibraryFixture } from './enginePlaylistsFixture'
+import { whileNobodyReadsEngine } from './engineReadGate'
 import { type EngineReadName, emptyEngineRead, runEngineRead } from './engineReads'
+import { readEngine } from './worker'
 import { runWorkerJob } from './workerJobs'
 
 async function library(): Promise<string> {
@@ -118,6 +120,26 @@ describe('runEngineRead', () => {
     expect(emptyEngineRead('membership')).toEqual({})
     expect(emptyEngineRead('trackCount')).toBe(0)
     expect(emptyEngineRead('collection')).toEqual([])
+  })
+})
+
+describe('readEngine', () => {
+  it('leaves the library closed while Windows swaps it, and reads it after', async () => {
+    const platform = Object.getOwnPropertyDescriptor(process, 'platform')
+    Object.defineProperty(process, 'platform', { value: 'win32', configurable: true })
+    try {
+      const dir = await library()
+      const order: string[] = []
+      const writing = whileNobodyReadsEngine(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 60))
+        order.push('swapped')
+      })
+      const reading = readEngine(dir, 'trackCount', undefined).then((n) => order.push(`read ${n}`))
+      await Promise.all([writing, reading])
+      expect(order).toEqual(['swapped', 'read 2'])
+    } finally {
+      if (platform) Object.defineProperty(process, 'platform', platform)
+    }
   })
 })
 

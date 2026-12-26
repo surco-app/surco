@@ -13,6 +13,7 @@ import { ENGINE_3_SCHEMA } from './engine3Fixture'
 import { decodeQuickCues, inflateEngineBlob } from './engineBlobs'
 import { readEngineTrackCues } from './engineCues'
 import { applyEngineCuesBatch } from './engineCuesWrite'
+import { openingEngineDuringTheWait } from './engineLateOpen.fixture'
 import { withEngineDatabase } from './engineLibrary'
 import { analysedTrack, MAIN_CUE_TAIL, quickCuesRaw } from './enginePerformanceFixture'
 import { openEngineDb, readEnginePlaylist, readEngineTree } from './enginePlaylists'
@@ -363,6 +364,16 @@ describe('applyEngineCuesBatch', () => {
       title: 'Saved on quit',
     })
     db.close()
+  })
+
+  // The write waits for Surco's own read of a big library, long enough for the DJ to open
+  // Engine, whose changes the swap would throw away.
+  it('refuses when Engine DJ opens while the write waits for a read', async () => {
+    const dir = await library()
+    const result = await openingEngineDuringTheWait(dbFile(dir), () =>
+      applyEngineCuesBatch(dir, [op(dir, [UNTOUCHED, { ms: 24000, kind: 2, color: 42 }])], deps()),
+    )
+    expect(result).toEqual({ ok: false, reason: 'rekordbox-running' })
   })
 
   it('refuses a save on pads Engine DJ changed as it quit', async () => {
