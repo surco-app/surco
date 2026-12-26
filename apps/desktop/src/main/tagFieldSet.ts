@@ -167,13 +167,22 @@ function assignInfo(tag: InfoTag, field: TagWriteField, to: string): void {
   }
 }
 
+const genresIn = (text: string): string[] =>
+  text
+    .split(';')
+    .map((genre) => genre.trim())
+    .filter(Boolean)
+
 const matches = (field: TagWriteField, values: string[], from: string): boolean => {
   if (from === '') return values.length === 0
+  // Surco reads genres stored as separate values joined with ";", so that is what the review saw.
+  if (field === 'genre' && values.length > 1)
+    return same(values.join(';'), genresIn(from).join(';'))
   if (values.length !== 1) return false
   return field === 'year' ? yearOf(values[0]) === yearOf(from) : same(values[0], from)
 }
 
-function assign(tag: Tag, field: TagWriteField, to: string): void {
+function assign(tag: Tag, field: TagWriteField, to: string, separateGenres = false): void {
   switch (field) {
     case 'title':
       tag.title = to
@@ -188,7 +197,7 @@ function assign(tag: Tag, field: TagWriteField, to: string): void {
       tag.albumArtists = [to]
       return
     case 'genre':
-      tag.genres = [to]
+      tag.genres = separateGenres ? genresIn(to) : [to]
       return
     case 'year':
       tag.year = toYear(to)
@@ -285,6 +294,7 @@ function setOne(
   keep: { types: number },
 ): FieldWrite {
   if (!holds(f, field, from)) return 'unchanged'
+  const separateGenres = field === 'genre' && firstHeld(f, field).length > 1
   const info = f.getTag(TagTypes.RiffInfo, false)
   if (info instanceof InfoTag) {
     if (INFO_IDS[field].length === 0 && !beyondInfo(f.tagTypesOnDisk)) {
@@ -308,14 +318,14 @@ function setOne(
     }
     const taglibId = TAGLIB_INFO_ID[field]
     const before = taglibId ? info.getValues(taglibId) : []
-    keepDescribedComments(f, () => assign(f.tag, field, to))
+    keepDescribedComments(f, () => assign(f.tag, field, to, separateGenres))
     if (taglibId && before.length > 0) info.setValues(taglibId, before)
     else if (taglibId) info.removeValue(taglibId)
     assignInfo(info, field, to)
     assignNative(f, field, to, ext)
     return 'written'
   }
-  keepDescribedComments(f, () => assign(f.tag, field, to))
+  keepDescribedComments(f, () => assign(f.tag, field, to, separateGenres))
   assignNative(f, field, to, ext)
   return 'written'
 }
