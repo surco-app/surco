@@ -269,7 +269,7 @@ describe('splitSide', () => {
         { name: 'A1', startSec: 0, endSec: 2 },
         { name: 'A2', startSec: 2, endSec: 9 },
       ]),
-    ).rejects.toThrow('convertedOutputTruncated')
+    ).rejects.toThrow('SURCO_ERR:recordingCutShort')
     expect(readdirSync(dir).sort()).toEqual(['side.flac', 'whole.flac'])
     expect(hash(side)).toBe(before)
   })

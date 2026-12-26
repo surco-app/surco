@@ -43,6 +43,7 @@ const play = vi.fn<() => Promise<void>>()
 class FakeAudio {
   onloadedmetadata: (() => void) | null = null
   onplaying: (() => void) | null = null
+  ontimeupdate: (() => void) | null = null
   currentTime = 0
   playbackRate = 1
   paused = true
@@ -236,6 +237,23 @@ describe('SplitSideModal dragging', () => {
     expect(lengths()).not.toEqual(before)
   })
 
+  const dimmed = (testid: string): (string | undefined)[] =>
+    screen.queryAllByTestId(testid).map((el) => el.dataset.stretch)
+
+  // What is dimmed is what splitting there would throw away, or the user aims by the past.
+  it('dims what the cut would leave out where it is now, before it is let go', async () => {
+    await opened()
+    const wave = wide('split-side-wave', LENGTH)
+    const from = cutSec(0)
+    point(wave, 'pointerdown', from)
+    point(wave, 'pointermove', from + 60)
+    expect(dimmed('split-side-left-out')).toEqual(['0.0-2.9', '387.1-389.9', '550.1-551.9'])
+    expect(dimmed('split-side-lane-left-out')).toEqual([])
+    point(wave, 'pointermove', from + 1)
+    expect(dimmed('split-side-left-out')).toContain('203.1-206.9')
+    expect(dimmed('split-side-lane-left-out')).toEqual(['203.1-206.9'])
+  })
+
   it('pulls the side under the cut in the lane, where a second is wide enough to aim', async () => {
     await opened()
     const lane = wide('split-side-lane', 1000)
@@ -289,6 +307,31 @@ describe('SplitSideModal with nothing to split', () => {
     expect(rows()).toHaveLength(1)
     expect(splitButton()).toBeDisabled()
     expect(screen.getByTestId('split-side-reason')).toHaveTextContent(reason)
+  })
+})
+
+describe('SplitSideModal with a doubtful gap', () => {
+  // Not deep enough to propose, yet + still offers it.
+  const doubtful = side([200, -15], [1, -27], [200, -15])
+
+  it('says why it opens with one track, until a cut is asked for', async () => {
+    api.sideLevels.mockResolvedValue(doubtful)
+    await opened()
+    expect(rows()).toHaveLength(1)
+    expect(screen.getByTestId('split-side-reason')).toHaveTextContent('No silence between songs')
+    more()
+    expect(rows()).toHaveLength(2)
+    expect(screen.getByTestId('split-side-reason')).toBeEmptyDOMElement()
+    fewer()
+    expect(screen.getByTestId('split-side-reason')).toHaveTextContent('No silence between songs')
+  })
+
+  // The side does have silences: it is the user who took the cuts out.
+  it('does not say so of a side whose cuts the user took out', async () => {
+    await opened()
+    for (let i = 0; i < 3; i++) fewer()
+    expect(rows()).toHaveLength(1)
+    expect(screen.getByTestId('split-side-reason')).toBeEmptyDOMElement()
   })
 })
 
@@ -399,6 +442,20 @@ describe('SplitSideModal sound', () => {
     expect(audios[0].pause).toHaveBeenCalled()
   })
 
+  // A hidden window gets no animation frames, and the music would go on to the next track.
+  it('stops at the end with the window hidden', async () => {
+    await opened()
+    fireEvent.click(hearCut())
+    await ready()
+    audios[0].currentTime = cutSec(0) + 4
+    act(() => audios[0].ontimeupdate?.())
+    expect(hearCut()).toHaveAttribute('aria-pressed', 'true')
+    audios[0].currentTime = cutSec(0) + 5.1
+    act(() => audios[0].ontimeupdate?.())
+    expect(hearCut()).toHaveAttribute('aria-pressed', 'false')
+    expect(audios[0].pause).toHaveBeenCalled()
+  })
+
   it('plays a track from its first second to its last', async () => {
     await opened()
     fireEvent.click(hearTrack(1))
@@ -417,9 +474,9 @@ describe('SplitSideModal sound', () => {
     await opened()
     fireEvent.click(hearTrack(1))
     await waitFor(() =>
-      expect(within(hearTrack(1)).getByTestId('split-side-waiting')).toBeInTheDocument(),
+      expect(within(hearTrack(1)).getByTestId('audition-waiting')).toBeInTheDocument(),
     )
-    expect(screen.getAllByTestId('split-side-waiting')).toHaveLength(1)
+    expect(screen.getAllByTestId('audition-waiting')).toHaveLength(1)
   })
 
   it('stops one thing when another is played', async () => {

@@ -147,17 +147,21 @@ export function rankGaps(levelsDb: ArrayLike<number>, options: RankOptions = {})
   }
 }
 
-// Ranking a side takes about 100 ms and the window asks on every click, so each side's is
-// kept for as long as its levels are.
-const rankings = new WeakMap<ArrayLike<number>, SideGaps>()
-function rankingOf(levelsDb: ArrayLike<number>): SideGaps {
-  let ranking = rankings.get(levelsDb)
-  if (!ranking) {
-    ranking = rankGaps(levelsDb)
-    rankings.set(levelsDb, ranking)
+// What is measured over a whole side is kept for as long as its levels are: ranking one takes
+// about 100 ms and the window asks on every click, and trimming one asks on every move of a
+// dragged cut.
+function remembered<T>(measure: (levelsDb: ArrayLike<number>) => T) {
+  const known = new WeakMap<ArrayLike<number>, T>()
+  return (levelsDb: ArrayLike<number>): T => {
+    const kept = known.get(levelsDb)
+    if (kept !== undefined) return kept
+    const measured = measure(levelsDb)
+    known.set(levelsDb, measured)
+    return measured
   }
-  return ranking
 }
+
+const rankingOf = remembered((levelsDb) => rankGaps(levelsDb))
 
 export function cutsForCount(levelsDb: ArrayLike<number>, count: number): SideCut[] {
   return rankingOf(levelsDb)
@@ -297,6 +301,19 @@ function reachOut(levels: number[], from: number, direction: 1 | -1, threshold: 
 const clamp = (value: number, min: number, max: number): number =>
   Math.min(max, Math.max(min, value))
 
+// The noise floor of a side, and the first and last step of what it holds.
+const extentOf = remembered((levelsDb) => {
+  const levels = Array.from(levelsDb)
+  const floorDb = percentile(levels, 0, levels.length, 0.01)
+  const threshold = floorDb + NOISE_MARGIN_DB
+  const music = musicBounds(levels)
+  return {
+    floorDb,
+    first: reachOut(levels, music.first, -1, threshold),
+    last: reachOut(levels, music.last, 1, threshold),
+  }
+})
+
 // cuts must be in time order. The silence of a gap belongs to neither neighbour; a cut
 // without one is shared, so no music is lost. No range ends before it starts, overlaps
 // the next or leaves the file, whatever the cuts: a gap is never widened past the cuts
@@ -307,11 +324,7 @@ export function trackRanges(
 ): { startSec: number; endSec: number }[] {
   const levels = Array.from(levelsDb)
   const length = levels.length * SIDE_LEVEL_STEP_SEC
-  const sideFloorDb = percentile(levels, 0, levels.length, 0.01)
-  const threshold = sideFloorDb + NOISE_MARGIN_DB
-  const music = musicBounds(levels)
-  const first = reachOut(levels, music.first, -1, threshold)
-  const last = reachOut(levels, music.last, 1, threshold)
+  const { floorDb: sideFloorDb, first, last } = extentOf(levelsDb)
   const secs = cuts.map((cut) => clamp(cut.sec, 0, length))
   const ranges: { startSec: number; endSec: number }[] = []
   // A cut in the lead-in pulls the first start back with it.

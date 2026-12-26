@@ -182,7 +182,7 @@ export async function splitSide(
         throw errorWithKey(
           (await outOfSpace(folder, (size * missingSec) / durationSec))
             ? 'diskFull'
-            : 'convertedOutputTruncated',
+            : 'recordingCutShort',
           `${seconds.toFixed(2)}s of ${(endSec - startSec).toFixed(2)}s in ${basename(outputs[i])}`,
         )
     }

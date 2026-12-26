@@ -27,6 +27,7 @@ export const ERROR_KEYS = [
   'appleMusicAddReturnedOld',
   'convertedOutputUnreadable',
   'convertedOutputTruncated',
+  'recordingCutShort',
   'engineDjOpen',
   'sourceTagsUnread',
   'coverDownloadFailed',

@@ -1,4 +1,3 @@
-import { Loader2, Pause, Play } from 'lucide-react'
 import type React from 'react'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -8,7 +7,7 @@ import { useWaveformWindow, windowFor } from '../hooks/useWaveformWindow'
 import { formatTime } from '../lib/duration'
 import { clampCut, nearestCut, type Stretch } from '../lib/sideSplit'
 import { drawWaveform } from '../lib/waveform'
-import { Tooltip } from './Tooltip'
+import { AuditionButton } from './AuditionButton'
 import { useWaveColors } from './WaveformCompare'
 import { WaveformSkeleton } from './WaveformSkeleton'
 
@@ -56,14 +55,15 @@ function LeftOut({
 }
 
 // The whole side with its cuts and, under it, the selected one from close up. A drag lives
-// here and reaches the window only when it ends: the tracks and what is left out are worked
-// out from the whole side, too much for every move of the pointer.
+// here and reaches the window only when it ends, so the list, the buttons and the sound stay
+// out of every move of the pointer.
 export function SplitSideWave({
   inputPath,
   wave,
   lengthSec,
   cuts,
   stretches,
+  stretchesAt,
   selected,
   onSelect,
   onMove,
@@ -77,12 +77,13 @@ export function SplitSideWave({
   lengthSec: number
   cuts: readonly SideCut[]
   stretches: readonly Stretch[]
+  // The same with a cut somewhere else, asked while it is dragged.
+  stretchesAt: (index: number, sec: number) => readonly Stretch[]
   // The cut in the lane, -1 with none.
   selected: number
   onSelect: (index: number) => void
   onMove: (index: number, sec: number) => void
   playing: boolean
-  // Play was asked for and nothing sounds yet, as with a file on a slow disk.
   waiting: boolean
   onPlay: () => void
 }): React.JSX.Element {
@@ -97,6 +98,7 @@ export function SplitSideWave({
     // Where the drag has it, null until the pointer has travelled: a click moves nothing.
     sec: number | null
   } | null>(null)
+  const dimmed = draft ? stretchesAt(draft.index, draft.sec) : stretches
   const handles = useRef<(HTMLDivElement | null)[]>([])
   const secOf = (index: number): number =>
     draft?.index === index ? draft.sec : (cuts[index]?.sec ?? 0)
@@ -201,12 +203,7 @@ export function SplitSideWave({
         ) : (
           <canvas ref={sideRef} width={1744} height={280} className="block h-full w-full" />
         )}
-        <LeftOut
-          stretches={stretches}
-          fromSec={0}
-          spanSec={lengthSec}
-          testid="split-side-left-out"
-        />
+        <LeftOut stretches={dimmed} fromSec={0} spanSec={lengthSec} testid="split-side-left-out" />
         {cuts.map((_, i) => {
           const sec = secOf(i)
           return (
@@ -248,18 +245,15 @@ export function SplitSideWave({
         })}
       </div>
       <div className="mt-3 flex shrink-0 items-center gap-3">
-        <button
-          type="button"
-          data-testid="split-side-hear-cut"
-          aria-label={tr('splitSide.hearCut')}
-          aria-pressed={playing}
+        <AuditionButton
+          testid="split-side-hear-cut"
+          label={tr('splitSide.hearCut')}
+          playing={playing}
+          waiting={waiting}
           disabled={selected < 0}
+          ringed
           onClick={onPlay}
-          className="press relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full border-[1.5px] border-[var(--color-accent)] text-[var(--color-accent)] hover:bg-[var(--color-hover)] disabled:opacity-40 disabled:hover:bg-transparent"
-        >
-          <PlayIcon playing={playing} waiting={waiting} />
-          <Tooltip label={tr('splitSide.hearCut')} />
-        </button>
+        />
         <div
           data-testid="split-side-lane"
           className={`relative h-[88px] min-w-0 flex-1 touch-none overflow-hidden rounded-lg bg-[var(--color-field)] ${
@@ -272,7 +266,7 @@ export function SplitSideWave({
             <>
               <canvas ref={laneRef} width={1472} height={176} className="block h-full w-full" />
               <LeftOut
-                stretches={stretches}
+                stretches={dimmed}
                 fromSec={laneFrom}
                 spanSec={LANE_SEC}
                 testid="split-side-lane-left-out"
@@ -292,32 +286,5 @@ export function SplitSideWave({
         </span>
       </div>
     </>
-  )
-}
-
-export function PlayIcon({
-  playing,
-  waiting,
-}: {
-  playing: boolean
-  waiting: boolean
-}): React.JSX.Element {
-  if (playing && waiting)
-    return (
-      <Loader2
-        data-testid="split-side-waiting"
-        className="h-3.5 w-3.5 animate-spin motion-reduce:animate-none"
-        aria-hidden="true"
-      />
-    )
-  return playing ? (
-    <Pause className="h-3.5 w-3.5" fill="currentColor" strokeWidth={0} aria-hidden="true" />
-  ) : (
-    <Play
-      className="h-3.5 w-3.5 translate-x-px"
-      fill="currentColor"
-      strokeWidth={0}
-      aria-hidden="true"
-    />
   )
 }

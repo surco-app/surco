@@ -1,10 +1,10 @@
 import { useQuery } from '@tanstack/react-query'
-import { Loader2, Minus, Plus } from 'lucide-react'
+import { Loader2 } from 'lucide-react'
 import type React from 'react'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { mostTracks, suggestedCount, trackRanges } from '../../../shared/sideCuts'
-import { type CueAudition, useCueAudition } from '../hooks/useCueAudition'
+import { useCueAudition } from '../hooks/useCueAudition'
 import { useLatest } from '../hooks/useLatest'
 import { useWaveform } from '../hooks/useWaveform'
 import { cancellableAnalysisOptions } from '../lib/analysisQueries'
@@ -25,11 +25,12 @@ import {
 } from '../lib/sideSplit'
 import { WINDOW_SCROLL } from '../lib/windowScroll'
 import type { TrackItem } from '../types'
+import { AuditionButton } from './AuditionButton'
+import { CountStepper } from './CountStepper'
 import { GRADE_MARK } from './LoudnessReadout'
 import { ModalCloseButton, ModalHeader } from './ModalHeader'
 import { ModalShell } from './ModalShell'
-import { PlayIcon, SplitSideWave } from './SplitSideWave'
-import { Tooltip } from './Tooltip'
+import { SplitSideWave } from './SplitSideWave'
 
 const HEAR_AROUND_SEC = 5
 // splitSide refuses a shorter piece, and with it the whole side.
@@ -42,36 +43,6 @@ const seconds = ({ startSec, endSec }: Stretch): number => endSec - startSec
 
 // Which side of the record it is nobody has said, so the tracks count from A1.
 const position = (index: number): string => `A${index + 1}`
-
-function Step({
-  testid,
-  label,
-  off,
-  onPress,
-  children,
-}: {
-  testid: string
-  label: string
-  off: boolean
-  onPress: () => void
-  children: React.ReactNode
-}): React.JSX.Element {
-  return (
-    <button
-      type="button"
-      data-testid={testid}
-      aria-label={label}
-      // Not disabled: that would drop the focus on the last press, and the next one of Space
-      // would play the cut instead of pressing.
-      aria-disabled={off || undefined}
-      onClick={off ? undefined : onPress}
-      className="press relative flex h-7 w-7 items-center justify-center rounded-md bg-[var(--color-strip)] hover:bg-[var(--color-hover)] aria-disabled:opacity-40 aria-disabled:hover:bg-[var(--color-strip)]"
-    >
-      {children}
-      <Tooltip label={label} />
-    </button>
-  )
-}
 
 function Warning({ testid, children }: { testid: string; children: string }): React.JSX.Element {
   return (
@@ -101,21 +72,16 @@ function Tracks({
     <ul className={LIST}>
       {tracks.map((track, i) => {
         const tooShort = seconds(track) < MIN_TRACK_SEC
-        const hear = tr('splitSide.hearTrack', { n: i + 1 })
         return (
           <li key={position(i)} data-testid={`split-side-track-${i}`} className={ROW}>
-            <button
-              type="button"
-              data-testid={`split-side-hear-${i}`}
-              aria-label={hear}
-              aria-pressed={playing === i}
+            <AuditionButton
+              testid={`split-side-hear-${i}`}
+              label={tr('splitSide.hearTrack', { n: i + 1 })}
+              playing={playing === i}
+              waiting={waiting}
               disabled={tooShort}
               onClick={() => onPlay(i)}
-              className="press relative flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-[var(--color-accent)] hover:bg-[var(--color-hover)] disabled:opacity-40 disabled:hover:bg-transparent"
-            >
-              <PlayIcon playing={playing === i} waiting={waiting} />
-              <Tooltip label={hear} />
-            </button>
+            />
             <span className="w-7 shrink-0 text-fg-faint tabular-nums">{position(i)}</span>
             <span className="min-w-0 flex-1 truncate">{tr('splitSide.track', { n: i + 1 })}</span>
             {tooShort ? (
@@ -196,18 +162,14 @@ export function SplitSideModal({
   const [writing, setWriting] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
-  const until = useRef(0)
-  const audition: CueAudition = useCueAudition(inputPath, true, (ms) => {
-    if (ms >= until.current) audition.pause()
-  })
+  const audition = useCueAudition(inputPath, true, () => {})
   const [heard, setHeard] = useState<number | 'cut' | null>(null)
   const sounding = audition.playing ? heard : null
   function hear(what: number | 'cut', { startSec, endSec }: Stretch): void {
     audition.pause()
     if (sounding === what) return
-    until.current = endSec * 1000
     setHeard(what)
-    audition.toggle(startSec * 1000)
+    audition.toggle(startSec * 1000, endSec * 1000)
   }
   function hearCut(): void {
     const sec = cuts[selected]?.sec
@@ -283,7 +245,7 @@ export function SplitSideModal({
     ? null
     : !levels
       ? tr('splitSide.unread')
-      : most === 1
+      : proposed.cuts.length === 0 && cuts.length === 0
         ? tr('splitSide.noGaps')
         : null
 
@@ -315,6 +277,11 @@ export function SplitSideModal({
           lengthSec={lengthSec}
           cuts={cuts}
           stretches={stretches}
+          stretchesAt={(index, sec) => {
+            if (!levels) return stretches
+            const moved = moveCut(levels, split, index, sec)
+            return leftOut(trackRanges(levels, moved.cuts), lengthSec)
+          }}
           selected={selected}
           onSelect={(i) => setLookingAt(cuts[i].sec)}
           onMove={move}
@@ -324,32 +291,18 @@ export function SplitSideModal({
         />
         <div className="mt-2 flex h-12 shrink-0 items-center gap-2.5 border-b border-[var(--color-line)] text-sm">
           <span>{tr('common.trackList')}</span>
-          <Step
-            testid="split-side-fewer"
-            label={tr('splitSide.fewer')}
-            off={cuts.length === 0}
-            onPress={() => count(tracks.length - 1)}
-          >
-            <Minus className="h-3.5 w-3.5" aria-hidden="true" />
-          </Step>
-          <span
-            data-testid="split-side-count"
-            className="flex w-5 justify-center font-semibold tabular-nums"
-          >
-            {loading ? (
-              <span className="h-3 w-3 skeleton-sweep rounded bg-[var(--color-panel-2)]" />
-            ) : (
-              tracks.length
-            )}
-          </span>
-          <Step
-            testid="split-side-more"
-            label={tr('splitSide.more')}
-            off={tracks.length >= most}
-            onPress={() => count(tracks.length + 1)}
-          >
-            <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-          </Step>
+          <CountStepper
+            value={loading ? null : tracks.length}
+            min={1}
+            max={most}
+            onChange={count}
+            labels={{ fewer: tr('splitSide.fewer'), more: tr('splitSide.more') }}
+            testids={{
+              fewer: 'split-side-fewer',
+              value: 'split-side-count',
+              more: 'split-side-more',
+            }}
+          />
         </div>
         {loading ? (
           <TracksSkeleton />

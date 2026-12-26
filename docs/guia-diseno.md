@@ -64,6 +64,8 @@ Verde, ámbar y rojo (`good`, `warn`, `danger`) solo dicen un estado. Nunca ador
 | Datos de la pista, etiqueta y valor | `FactList` y `Fact` | `components/FactList.tsx` |
 | Un campo que se escribe | `Field` | `components/Field.tsx` |
 | Elegir uno entre pocos valores | `SegmentedControl` | `components/SegmentedControl.tsx` |
+| Subir o bajar un número pequeño de uno en uno | `CountStepper` | `components/CountStepper.tsx` |
+| Oír un trozo de un archivo, suelto en una fila o con aro junto a una onda | `AuditionButton` | `components/AuditionButton.tsx` |
 | Botón principal de una ventana | `PRIMARY_BUTTON` | `lib/buttons.ts` |
 | Botón principal dentro de un panel | `PRIMARY_BUTTON_SMALL` | `lib/buttons.ts` |
 | Acción secundaria de una ventana, junto al botón principal | `SECONDARY_BUTTON` | `lib/buttons.ts` |
