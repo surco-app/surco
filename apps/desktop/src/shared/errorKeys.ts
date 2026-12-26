@@ -48,6 +48,7 @@ export const ERROR_KEYS = [
   'beatportNoSecureStorage',
   'musicbrainzUnavailable',
   'musicbrainzRateLimit',
+  'diskFull',
   'noRoomForBackup',
   'noRoomBeforeMusicRewrite',
   'noBackup',

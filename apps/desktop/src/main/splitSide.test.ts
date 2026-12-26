@@ -10,6 +10,7 @@ import {
   statSync,
   writeFileSync,
 } from 'node:fs'
+import { statfs } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 import { ipcMain } from 'electron'
@@ -23,6 +24,10 @@ vi.mock('electron', () => ({ app: { isPackaged: false }, ipcMain: { handle: vi.f
 vi.mock('electron-log/main', () => ({
   default: { warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
 }))
+vi.mock('node:fs/promises', async (original) => {
+  const real = await original<typeof import('node:fs/promises')>()
+  return { ...real, statfs: vi.fn(real.statfs) }
+})
 vi.mock('./renameRetry', async (original) => {
   const real = await original<typeof import('./renameRetry')>()
   return {
@@ -267,6 +272,22 @@ describe('splitSide', () => {
     ).rejects.toThrow('convertedOutputTruncated')
     expect(readdirSync(dir).sort()).toEqual(['side.flac', 'whole.flac'])
     expect(hash(side)).toBe(before)
+  })
+
+  // ffmpeg can end well on a full disk with a short file behind it. Told as a damaged
+  // recording, the DJ would look for the fault in the vinyl instead of making room.
+  it('says the disk is full when a piece comes up short with no room left', async () => {
+    const whole = record('whole.flac', 10, 44100)
+    const side = join(dir, 'side.flac')
+    writeFileSync(side, readFileSync(whole).subarray(0, statSync(whole).size * 0.4))
+    vi.mocked(statfs).mockResolvedValueOnce({ bavail: 3, bsize: 4096 } as never)
+    await expect(
+      splitSide(side, [
+        { name: 'A1', startSec: 0, endSec: 2 },
+        { name: 'A2', startSec: 2, endSec: 9 },
+      ]),
+    ).rejects.toThrow('SURCO_ERR:diskFull')
+    expect(readdirSync(dir).sort()).toEqual(['side.flac', 'whole.flac'])
   })
 
   it('leaves a file it did not write when it is cancelled', { timeout: 30_000 }, async () => {

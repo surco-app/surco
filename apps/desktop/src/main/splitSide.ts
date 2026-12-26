@@ -1,4 +1,4 @@
-import { lstat, mkdir, rmdir, stat } from 'node:fs/promises'
+import { lstat, mkdir, rmdir, stat, statfs } from 'node:fs/promises'
 import { basename, dirname, extname, join } from 'node:path'
 import log from 'electron-log/main'
 import { errorWithKey } from '../shared/errorKeys'
@@ -30,6 +30,8 @@ const ROUNDING_SEC = 1e-6
 // A piece may come out a FLAC block or two short of what was asked (a damaged frame in the
 // recording); more than that is music missing.
 const SHORTFALL_SEC = 0.1
+// A full disk still counts a few free blocks no file can take.
+const FULL_DISK_BYTES = 1024 * 1024
 
 // The recording's own encoding, so every sample comes back as it was. Taken from the codec
 // rather than from a bit depth: 8-bit and 64-bit float recordings report none.
@@ -93,6 +95,12 @@ async function claimFolder(wanted: string): Promise<string> {
       if ((err as NodeJS.ErrnoException).code !== 'EEXIST') throw err
     }
   }
+}
+
+// Whether what a piece is short of would not fit where it was being written.
+async function outOfSpace(folder: string, missingBytes: number): Promise<boolean> {
+  const disk = await statfs(folder).catch(() => null)
+  return disk !== null && disk.bavail * disk.bsize < Math.max(FULL_DISK_BYTES, missingBytes)
 }
 
 // Writes each piece of a recorded side as its own file, in a new folder beside the
@@ -169,9 +177,13 @@ export async function splitSide(
         true,
       )
       const seconds = samples / Number(probe.sampleRate)
-      if (seconds < endSec - startSec - SHORTFALL_SEC)
+      const missingSec = endSec - startSec - seconds
+      if (missingSec > SHORTFALL_SEC)
+        // Checked while the short pieces still take their room: they are deleted right after.
         throw errorWithKey(
-          'convertedOutputTruncated',
+          (await outOfSpace(folder, (size * missingSec) / durationSec))
+            ? 'diskFull'
+            : 'convertedOutputTruncated',
           `${seconds.toFixed(2)}s of ${(endSec - startSec).toFixed(2)}s in ${basename(outputs[i])}`,
         )
     }
