@@ -88,6 +88,30 @@ describe('isEngineDjRunning', () => {
     expect(String(warn.mock.calls[0])).toContain('ERROR: Invalid class')
   })
 
+  // A DJ on Engine DJ's public beta had Surco write the library under it: only the stable
+  // app's image was asked for.
+  it('finds Engine DJ Beta on Windows, and asks it to quit as well', async () => {
+    const asked: string[] = []
+    execFile.mockReset()
+    respond((cmd, args) => {
+      asked.push(`${cmd} ${args.join(' ')}`)
+      return asked.some((a) => a.startsWith('taskkill'))
+        ? { stdout: 'INFO: No tasks are running which match the specified criteria.\r\n' }
+        : { stdout: '\r\nEngine DJ Beta.exe            7384 Console        1    512.000 K\r\n' }
+    })
+    expect(await runningOn('win32')).toBe(true)
+    expect(asked).toEqual(['tasklist /FI IMAGENAME eq Engine DJ* /NH'])
+    const original = Object.getOwnPropertyDescriptor(process, 'platform')
+    Object.defineProperty(process, 'platform', { value: 'win32', configurable: true })
+    try {
+      const { quitEngineDj } = await import('./engineProcess')
+      expect(await quitEngineDj()).toBe(true)
+    } finally {
+      if (original) Object.defineProperty(process, 'platform', original)
+    }
+    expect(asked[1]).toBe('taskkill /FI IMAGENAME eq Engine DJ*')
+  })
+
   // tasklist filters by image name, and a match is only a line that starts with it: any
   // other answer naming Engine DJ (a message quoting the filter) is not Engine running.
   it('reads Engine DJ as running on Windows only from a listing line of its image', async () => {
