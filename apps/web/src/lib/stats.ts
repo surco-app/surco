@@ -99,11 +99,17 @@ const ZIP_ONLY_BOTS = 1
 function updatesOf(release: StatsRelease): Totals {
   const assets = release.assets ?? []
   const bots = botsOf(assets)
+  // A computer's first update on Windows also fetches the blockmap of the version it leaves,
+  // so a blockmap can pass its installer, which every update fetches once.
+  const fetches = (a: StatsAsset) => {
+    const installer = assets.find((other) => `${other.name}.blockmap` === a.name)
+    return Math.min(a.download_count, installer?.download_count ?? a.download_count)
+  }
   const sum = (suffix: string, floor: number) =>
     Math.round(
       assets
         .filter((a) => a.name.endsWith(suffix))
-        .reduce((total, a) => total + net(a.download_count, floor), 0),
+        .reduce((total, a) => total + net(fetches(a), floor), 0),
     )
   return { mac: sum('.zip', bots + ZIP_ONLY_BOTS), windows: sum('.exe.blockmap', bots) }
 }

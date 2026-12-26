@@ -141,6 +141,17 @@ describe('updates', () => {
     expect(recordSnapshot(null, [at(2, 1)], now).updates).toBe(0)
   })
 
+  // A computer's first update also fetches the blockmap of the version it leaves. That one takes
+  // the place of the install it came from, so the sum holds, but past the installer's own count
+  // it would be a download that never happened.
+  it('never adds more Windows downloads than times the installer was fetched', () => {
+    const r = release('v1.0.0', '2026-10-01T00:00:00Z', [
+      asset('Surco-1.0.0-Setup.exe', 3),
+      asset('Surco-1.0.0-Setup.exe.blockmap', 4),
+    ])
+    expect(downloadsOf(recordSnapshot(null, [r], now))).toBe(3)
+  })
+
   it('starts from every release the first time, on a history that never stored them', () => {
     const previous = { days: [{ date: '2026-10-03', mac: 9, windows: 1 }], seen: {} }
     expect(recordSnapshot(previous, [at(10)], now).updates).toBe(8)
