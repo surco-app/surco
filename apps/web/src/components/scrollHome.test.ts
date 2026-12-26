@@ -136,6 +136,36 @@ describe.each(homes)('the scroll home in %s', (lng, copy) => {
     expect(kit.style.getPropertyValue('--window')).toContain(take)
   })
 
+  // One character apart and the browser would download the picture twice.
+  it('asks while the page is parsed for the very picture the window is painted with', async () => {
+    const script = (await markup(lng, copy)).querySelector('[data-testid="scroll-home"] > script')
+    const asked = /\.src='([^']+)'/.exec(script?.textContent ?? '')?.[1]
+    expect(asked).toBeTruthy()
+    const home = await mount(false, () => new Promise(() => {}), lng)
+    const kit = home.querySelector('[data-part="kit"]') as HTMLElement
+    const painted = /url\("?([^")]+)"?\)/.exec(kit.style.getPropertyValue('--window'))?.[1]
+    expect(asked).toBe(painted)
+  })
+
+  it('asks for it early only where the page may move', async () => {
+    const script = (await markup(lng, copy)).querySelector('[data-testid="scroll-home"] > script')
+    for (const still of [true, false]) {
+      const pictures: { src?: string }[] = []
+      const host = { dataset: {} as DOMStringMap }
+      new Function('matchMedia', 'document', 'Image', script?.textContent ?? '')(
+        () => ({ matches: still }),
+        { currentScript: { parentElement: host } },
+        class {
+          constructor() {
+            pictures.push(this)
+          }
+        },
+      )
+      expect(host.dataset.motion).toBe(still ? undefined : '')
+      expect(pictures).toHaveLength(still ? 0 : 1)
+    }
+  })
+
   it('keeps the anchors other pages and shared links point to', async () => {
     const doc = await markup(lng, copy)
     const { quality, tag, cues, sync, player, review } = SCENE_ANCHORS

@@ -4,7 +4,7 @@ import type { Language } from '../i18n'
 import { trackBrewCopy } from '../lib/analytics'
 import { PAGES } from '../lib/nav'
 import { SCENE_ANCHORS, SECTION_VIEWS } from '../lib/sceneAnchors'
-import { mountScrollHome, PROGRAMS, STILL } from '../lib/scrollHome'
+import { heroFrame, mountScrollHome, PROGRAMS, STILL } from '../lib/scrollHome'
 import { CRATE, type ScrollHomeCopy } from '../lib/scrollHomeCopy'
 import { RECORDINGS } from '../lib/scrollHomeRecordings'
 import DownloadButton from './DownloadButton'
@@ -19,8 +19,12 @@ const DIR = '/portada'
 const COMMAND = 'brew install --cask surco-app/surco/surco'
 
 // The moving layout is chosen while the HTML is still being parsed. Waiting for hydration would
-// paint the still page first and then throw the headline across the screen.
-const CHOOSE_MOTION = `if(!matchMedia('${STILL}').matches)document.currentScript.parentElement.dataset.motion=''`
+// paint the still page first and then throw the headline across the screen. The capture the window
+// is painted with is asked for here too, inside the condition, so a still page never downloads it.
+const chooseMotion = (picture?: string) =>
+  `if(!matchMedia('${STILL}').matches){document.currentScript.parentElement.dataset.motion='';${
+    picture ? `const i=new Image();i.fetchPriority='high';i.src='${picture}'` : ''
+  }}`
 
 const Picture = ({
   name,
@@ -116,12 +120,14 @@ export default function ScrollHome({ copy }: { copy: ScrollHomeCopy }) {
   const { t, i18n } = useTranslation()
   const lang = i18n.language as Language
   const root = useRef<HTMLDivElement>(null)
+  const dir = `${DIR}/${lang}`
+  const recording = RECORDINGS[lang]
+  const motion = chooseMotion(recording && heroFrame(dir, recording, '0'))
 
   useEffect(() => {
-    const recording = RECORDINGS[lang]
     if (root.current && recording)
-      return mountScrollHome(root.current, { crate: CRATE, dir: `${DIR}/${lang}`, recording })
-  }, [lang])
+      return mountScrollHome(root.current, { crate: CRATE, dir, recording })
+  }, [dir, recording])
 
   return (
     <div
@@ -132,8 +138,8 @@ export default function ScrollHome({ copy }: { copy: ScrollHomeCopy }) {
       suppressHydrationWarning
       className="portada min-h-screen overflow-x-clip bg-bg text-fg antialiased"
     >
-      {/* biome-ignore lint/security/noDangerouslySetInnerHtml: a constant of this file, run before the first paint */}
-      <script dangerouslySetInnerHTML={{ __html: CHOOSE_MOTION }} />
+      {/* biome-ignore lint/security/noDangerouslySetInnerHtml: constants of this site, run before the first paint */}
+      <script dangerouslySetInnerHTML={{ __html: motion }} />
       <Header />
 
       <main id="main">

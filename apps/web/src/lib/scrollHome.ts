@@ -112,6 +112,11 @@ export function takeOf(recording: Recording) {
   return (hash >>> 0).toString(36)
 }
 
+// The page asks for the first frame while it is being parsed, long before this file runs. One
+// character apart and the browser would download it twice.
+export const heroFrame = (dir: string, recording: Recording, name: string) =>
+  `${dir}/hero/${name}.avif?v=${takeOf(recording)}`
+
 // The last entry of a table sorted by its first column that p has reached.
 export function reached<T extends readonly [number, ...unknown[]]>(table: T[], p: number) {
   return table.reduce<T | undefined>((last, step) => (p >= step[0] ? step : last), undefined)
@@ -143,8 +148,7 @@ export function mountScrollHome(
     requestAnimationFrame(paint)
   }
 
-  const take = takeOf(recording)
-  const frame = (name: string) => `${dir}/hero/${name}.avif?v=${take}`
+  const frame = (name: string) => heroFrame(dir, recording, name)
 
   async function bitmap(file: string) {
     const response = await fetch(file, { signal: off.signal })
