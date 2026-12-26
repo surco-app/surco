@@ -260,7 +260,7 @@
           {
             "t": "Intelligente Listen von Surco",
             "s": "Eine Liste aus Regeln über deine Tags, die dein DJ-Programm als normale Playlist sieht.",
-            "d": "Mit „Neue intelligente Liste“ baust du eine Liste aus Regeln über die Tags deiner Dateien, etwa Gruppierung, Genre, BPM, Tonart oder Bewertung. Sie hält sich selbst aktuell und erscheint als normale Playlist in jedem DJ-Programm, das Surco aktualisiert, ob rekordbox, Traktor, Engine DJ, Serato oder VirtualDJ. Jedes Programm bekommt nur die Tracks, die es schon in seiner Sammlung hat. Die Regeln lesen die Tags der Datei, nicht was du nur im Programm änderst. Ist das Programm offen, wartet sie, bis du es schließt."
+            "d": "Mit „Neue intelligente Liste“ baust du eine Liste aus Regeln über die Tags deiner Dateien, etwa Gruppierung, Genre, BPM, Tonart oder Bewertung. Sie hält sich selbst aktuell und erscheint als normale Playlist in jedem DJ-Programm, das Surco aktualisiert, ob rekordbox, Traktor, Engine DJ, Serato oder VirtualDJ. Jedes Programm bekommt nur die Tracks, die es schon in seiner Sammlung hat. Die Regeln lesen die Tags der Datei, nicht was du nur im Programm änderst. Nur „Wiedergaben“ kommt aus dem jeweiligen Programm, das seine eigenen zählt. Ist das Programm offen, wartet sie, bis du es schließt."
           },
           {
             "t": "Reihenfolge speichern",
@@ -1159,7 +1159,7 @@
         ],
         "points": [
           "Sie hält sich selbst aktuell, wenn Surco Tags speichert, beim Start und wenn du deine DJ-Software schließt.",
-          "Die Regeln lesen die Tags der Datei, nicht die Datenbank deines Programms. Eine Liste sammelt Tracks, die das Programm schon hat, und fügt nie andere hinzu.",
+          "Die Regeln lesen die Tags der Datei, nur „Wiedergaben“ kommt aus dem jeweiligen Programm. Eine Liste sammelt Tracks, die das Programm schon hat, und fügt nie andere hinzu.",
           "Die Regeln gewinnen. Was du in dieser Playlist im Programm von Hand hinzufügst oder entfernst, wird wieder so, wie sie es sagen.",
           "Im Menü der Liste findest du „Regeln bearbeiten…“, „Duplizieren“ und „Löschen“, das sie aus allen Programmen entfernt."
         ],

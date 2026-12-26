@@ -1,5 +1,36 @@
 [
   {
+    "version": "1.57",
+    "date": "December 26, 2026",
+    "title": "Listas com o que você mais toca",
+    "items": [
+      {
+        "text": "“Reproduções” agora é uma regra das listas inteligentes do Surco. Peça, por exemplo, os anos 90 com mais de 3 reproduções, e a lista se mantém atualizada sozinha. Cada programa conta as suas.",
+        "in": "1.57.0"
+      },
+      {
+        "text": "Ordene a Lista por gênero, álbum ou número da faixa e cada linha mostra esse dado.",
+        "in": "1.57.0"
+      },
+      {
+        "text": "No Windows, salvar alterações no Engine DJ não falha mais quando o Surco está lendo sua biblioteca ao mesmo tempo.",
+        "in": "1.57.0"
+      },
+      {
+        "text": "“Revisar metadados” compara cada gênero separadamente nas faixas que têm vários. Assim corrige “Euro-disco, New Beat” quando o resto da sua música diz “Euro-Disco”.",
+        "in": "1.57.0"
+      },
+      {
+        "text": "Quando você unifica grafias, o Surco diz qual programa tinha outro texto e em quantas faixas ele ficou como estava.",
+        "in": "1.57.0"
+      },
+      {
+        "text": "Alguns MP3 trazem outra data além do ano. O Surco agora lê o ano certo.",
+        "in": "1.57.0"
+      }
+    ]
+  },
+  {
     "version": "1.56",
     "date": "December 25, 2026",
     "title": "Um editor que diz o que encontrou",

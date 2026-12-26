@@ -260,7 +260,7 @@
           {
             "t": "Llistes intel·ligents de Surco",
             "s": "Una llista per regles sobre les teves etiquetes, que el teu programa DJ veu com una playlist normal.",
-            "d": "Amb «Nova llista intel·ligent» crees una llista per regles sobre les etiquetes dels teus fitxers, com ara Agrupació, gènere, BPM, tonalitat o puntuació. Es manté al dia sola i apareix com una playlist normal a cada programa DJ que Surco actualitza, sigui rekordbox, Traktor, Engine DJ, Serato o VirtualDJ. Cada programa rep només les pistes que ja té a la seva col·lecció. Les regles llegeixen les etiquetes del fitxer, no el que canviïs només dins del programa. Si el programa és obert, espera que el tanquis."
+            "d": "Amb «Nova llista intel·ligent» crees una llista per regles sobre les etiquetes dels teus fitxers, com ara Agrupació, gènere, BPM, tonalitat o puntuació. Es manté al dia sola i apareix com una playlist normal a cada programa DJ que Surco actualitza, sigui rekordbox, Traktor, Engine DJ, Serato o VirtualDJ. Cada programa rep només les pistes que ja té a la seva col·lecció. Les regles llegeixen les etiquetes del fitxer, no el que canviïs només dins del programa. Només «Reproduccions» surt de cada programa, que compta les seves. Si el programa és obert, espera que el tanquis."
           },
           {
             "t": "Desa aquest ordre",
@@ -1157,7 +1157,7 @@
         ],
         "points": [
           "Es posa al dia sola quan Surco desa etiquetes, en arrencar i quan tanques el teu programa de DJ.",
-          "Les regles llegeixen les etiquetes del fitxer, no la base del teu programa. Una llista reuneix pistes que el programa ja té i mai en dona d'alta d'altres.",
+          "Les regles llegeixen les etiquetes del fitxer, excepte «Reproduccions», que surt de cada programa. Una llista reuneix pistes que el programa ja té i mai en dona d'alta d'altres.",
           "Les regles manen. El que afegeixis o treguis a mà en aquesta playlist dins del programa torna a quedar com diuen.",
           "Al menú de la llista tens «Editar les regles…», «Duplicar» i «Esborrar», que la treu de tots els programes."
         ],

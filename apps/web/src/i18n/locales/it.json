@@ -260,7 +260,7 @@
           {
             "t": "Le liste smart di Surco",
             "s": "Una lista da regole sui tuoi tag, che il tuo programma DJ vede come una playlist normale.",
-            "d": "Con «Nuova lista smart» crei una lista da regole sui tag dei tuoi file, come raggruppamento, genere, BPM, tonalità o valutazione. Si tiene aggiornata da sola e compare come una playlist normale in ogni programma DJ che Surco aggiorna, che sia rekordbox, Traktor, Engine DJ, Serato o VirtualDJ. Ogni programma riceve solo i brani che ha già nella sua collezione. Le regole leggono i tag del file, non ciò che cambi solo dentro il programma. Se il programma è aperto, aspetta che tu lo chiuda."
+            "d": "Con «Nuova lista smart» crei una lista da regole sui tag dei tuoi file, come raggruppamento, genere, BPM, tonalità o valutazione. Si tiene aggiornata da sola e compare come una playlist normale in ogni programma DJ che Surco aggiorna, che sia rekordbox, Traktor, Engine DJ, Serato o VirtualDJ. Ogni programma riceve solo i brani che ha già nella sua collezione. Le regole leggono i tag del file, non ciò che cambi solo dentro il programma. Solo «Riproduzioni» viene da ogni programma, che conta le sue. Se il programma è aperto, aspetta che tu lo chiuda."
           },
           {
             "t": "Salva quest'ordine",
@@ -1157,7 +1157,7 @@
         ],
         "points": [
           "Si aggiorna da sola quando Surco salva i tag, all'avvio e quando chiudi il tuo programma DJ.",
-          "Le regole leggono i tag del file, non il database del tuo programma. Una lista riunisce brani che il programma ha già e non ne aggiunge mai altri.",
+          "Le regole leggono i tag del file, tranne «Riproduzioni», che viene da ogni programma. Una lista riunisce brani che il programma ha già e non ne aggiunge mai altri.",
           "Comandano le regole. Quello che aggiungi o togli a mano in quella playlist dentro il programma torna come dicono loro.",
           "Nel menu della lista trovi «Modifica regole…», «Duplica» ed «Elimina», che la toglie da tutti i programmi."
         ],

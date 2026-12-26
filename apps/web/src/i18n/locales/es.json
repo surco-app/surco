@@ -260,7 +260,7 @@
           {
             "t": "Listas inteligentes de Surco",
             "s": "Una lista por reglas sobre tus etiquetas, que tu programa DJ ve como una playlist normal.",
-            "d": "Con «Nueva lista inteligente» creas una lista por reglas sobre las etiquetas de tus archivos, como Agrupación, género, BPM, tonalidad o puntuación. Se mantiene al día sola y aparece como una playlist normal en cada programa DJ que Surco actualiza, sea rekordbox, Traktor, Engine DJ, Serato o VirtualDJ. Cada programa recibe solo las pistas que ya tiene en su colección. Las reglas leen las etiquetas del archivo, no lo que cambies solo dentro del programa. Si el programa está abierto, espera a que lo cierres."
+            "d": "Con «Nueva lista inteligente» creas una lista por reglas sobre las etiquetas de tus archivos, como Agrupación, género, BPM, tonalidad o puntuación. Se mantiene al día sola y aparece como una playlist normal en cada programa DJ que Surco actualiza, sea rekordbox, Traktor, Engine DJ, Serato o VirtualDJ. Cada programa recibe solo las pistas que ya tiene en su colección. Las reglas leen las etiquetas del archivo, no lo que cambies solo dentro del programa. Solo «Reproducciones» sale de cada programa, que cuenta las suyas. Si el programa está abierto, espera a que lo cierres."
           },
           {
             "t": "Guardar este orden",
@@ -1157,7 +1157,7 @@
         ],
         "points": [
           "Se pone al día sola cuando Surco guarda etiquetas, al arrancar y al cerrar tu programa de DJ.",
-          "Las reglas leen las etiquetas del archivo, no la base de tu programa, y una lista nunca da de alta pistas.",
+          "Las reglas leen las etiquetas del archivo, salvo «Reproducciones», que sale de cada programa. Una lista nunca da de alta pistas.",
           "Las reglas mandan. Lo que añadas o quites a mano en esa playlist desde tu programa se deshace.",
           "El menú de la lista tiene «Editar reglas…», «Duplicar» y «Borrar», que la quita de todos los programas."
         ],
