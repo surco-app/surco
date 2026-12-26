@@ -2392,7 +2392,6 @@
     "backLabel": "Tots els casos d'ús",
     "settingsLabel": "Configuració, una sola vegada",
     "settingsHint": "Obre la Configuració de Surco (⌘ , al Mac) i cerca cada opció pel seu nom.",
-    "showShot": "Mostra on és a {{place}}",
     "settingsRoot": "Configuració",
     "on": "Activat",
     "optional": "Opcional",

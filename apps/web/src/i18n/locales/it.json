@@ -2392,7 +2392,6 @@
     "backLabel": "Tutti i casi d'uso",
     "settingsLabel": "Impostazioni, una volta sola",
     "settingsHint": "Apri le Impostazioni di Surco (⌘ , su Mac) e cerca ogni opzione per nome.",
-    "showShot": "Guarda dov'è in {{place}}",
     "settingsRoot": "Impostazioni",
     "on": "Attivo",
     "optional": "Facoltativo",

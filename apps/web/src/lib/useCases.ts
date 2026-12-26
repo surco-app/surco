@@ -164,9 +164,6 @@ export function recipeIndex<
   C extends { id: string; group: string; title: string },
 >(groups: G[], cases: C[]) {
   return groups
-    .map((g) => ({ id: g.id, title: g.title, cases: cases.filter((c) => c.group === g.id) }))
+    .map((g) => ({ ...g, cases: cases.filter((c) => c.group === g.id) }))
     .filter((g) => g.cases.length > 0)
 }
-
-export const stepLead = (title: string, lang: Language) =>
-  /[.!?。！？]$/.test(title) ? title : `${title}${lang === 'ja' ? '。' : '.'}`
