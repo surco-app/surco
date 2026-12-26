@@ -9,7 +9,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { LANGUAGES, type Language, loadI18n } from '../i18n'
 import { PAGES } from '../lib/nav'
 import { SCENE_ANCHORS } from '../lib/sceneAnchors'
-import { CUE_ART, PROGRAMS, takeOf } from '../lib/scrollHome'
+import { CUE_ART, ease60, PROGRAMS, takeOf } from '../lib/scrollHome'
 import { CRATE, SCROLL_HOME, type ScrollHomeCopy } from '../lib/scrollHomeCopy'
 import { RECORDINGS, type Recording, type Step } from '../lib/scrollHomeRecordings'
 import ScrollHome from './ScrollHome'
@@ -383,5 +383,18 @@ describe('the lights of the first screen', () => {
     expect(home.querySelector('[data-testid="header-download"]')?.className).toContain(
       'duration-[200ms,200ms,200ms,200ms,300ms,300ms]!',
     )
+  })
+})
+
+// Eased a fixed share per frame, the window followed the pointer twice as fast on a 120 Hz screen.
+describe('the pace of the tilt', () => {
+  const frame = 1000 / 60
+
+  it('covers its share of the way in one frame of a 60 Hz screen', () => {
+    expect(ease60(0.09, frame)).toBeCloseTo(0.09, 10)
+  })
+
+  it('leaves the same way to go after two frames of a 120 Hz one', () => {
+    expect((1 - ease60(0.09, frame / 2)) ** 2).toBeCloseTo(1 - ease60(0.09, frame), 10)
   })
 })

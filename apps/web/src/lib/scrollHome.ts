@@ -25,6 +25,9 @@ export const clamp = (v: number, a = 0, b = 1) => Math.min(b, Math.max(a, v))
 export const seg = (p: number, a: number, b: number) => clamp((p - a) / (b - a))
 const smooth = (t: number) => t * t * (3 - 2 * t)
 const mix = (a: number, b: number, t: number) => a + (b - a) * t
+const FRAME = 1000 / 60
+// The share of the way to cover in this many milliseconds, when rate is the share of a 60 Hz frame.
+export const ease60 = (rate: number, ms: number) => 1 - (1 - rate) ** (ms / FRAME)
 const density = () => Math.min(devicePixelRatio || 1, 3)
 // The same limits as the stylesheet's two phone queries. The hero also asks for a portrait
 // screen: on its side a phone has no room for the app to grow taller than it already is.
@@ -508,6 +511,7 @@ export function mountScrollHome(
 
   let awake = false
   let openedAt = 0
+  let previous = 0
   function breathe(now: number) {
     if (off.signal.aborted) return
     // The loop sleeps below the first screen, so nobody would finish opening it on the way back.
@@ -515,7 +519,10 @@ export function mountScrollHome(
     else if (ready) openedAt ||= now
     const k = ready ? clamp((now - openedAt - 250) / 1300) : 0
     opened = 1 - (1 - k) ** 3
-    tilt = { x: tilt.x + (aim.x - tilt.x) * 0.09, y: tilt.y + (aim.y - tilt.y) * 0.09 }
+    // Nothing to measure from on the first frame after waking, so it counts as one at 60 Hz.
+    const pull = ease60(0.09, previous ? clamp(now - previous, 0, 64) : FRAME)
+    previous = now
+    tilt = { x: tilt.x + (aim.x - tilt.x) * pull, y: tilt.y + (aim.y - tilt.y) * pull }
     hero(progress(heroSection.getBoundingClientRect()))
     const settling = Math.abs(aim.x - tilt.x) + Math.abs(aim.y - tilt.y) > 0.01
     awake = moving && scrollY < innerHeight && ((ready && k < 1) || settling)
@@ -524,6 +531,7 @@ export function mountScrollHome(
   const wake = () => {
     if (awake || !moving || off.signal.aborted) return
     awake = true
+    previous = 0
     requestAnimationFrame(breathe)
   }
 
