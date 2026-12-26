@@ -2306,7 +2306,9 @@ describe('Auto splitting a grid of one tempo', () => {
 // queue answers at once, the track's own read lands a moment later. Asking whether a save was
 // taken waits for the write, as main's settle does. Whatever reads the track again has the
 // app's grid checks read its queue again too.
-function savingLikeTheApp(fit: GridFit = LATE) {
+// A test that needs the editor drawn on the waiting save holds the write until it is: a busy
+// machine wrote first, and the save was never seen waiting.
+function savingLikeTheApp(fit: GridFit = LATE, seenWaiting: () => boolean = () => true) {
   let waiting: QueuedCues | null = null
   let writes = 0
   let trackRead: Promise<void> | null = null
@@ -2314,7 +2316,8 @@ function savingLikeTheApp(fit: GridFit = LATE) {
   // Plain waits, in no act of their own: one still open when a test opens its own, and closed
   // before it, leaves React holding every later render back, and the next tests mount nothing.
   const write = async () => {
-    await new Promise((r) => setTimeout(r, 20))
+    do await new Promise((r) => setTimeout(r, 20))
+    while (!seenWaiting())
     waiting = null
     writes++
     let landed = () => {}
@@ -2377,12 +2380,13 @@ describe('Cuadrar saving its fit as the app saves it', () => {
   // program held before the save: the grid Cuadrar replaced came back for two frames, as solid
   // lines, with the button at rest, and the fitted grid cut in again with no slide.
   it('never draws the grid it replaced again once the fit is laid, while the save goes through the queue', async () => {
-    const { save } = savingLikeTheApp()
+    const { save, written } = savingLikeTheApp()
     await ready()
     await waitFor(() => expect(fitButton()).toHaveAttribute('data-needs-fix', 'true'))
     const grids = drawnGrids()
     fireEvent.click(fitButton())
-    await waitFor(() => expect(save).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(written()).toBe(1))
+    await waitFor(() => expect(toldBy('cues-fit-grid')).toBe('adjusted'))
     await new Promise((r) => setTimeout(r, 80))
     grids.stop()
     expect(grids.seen).toEqual(['read', 'fitted'])
@@ -2413,7 +2417,7 @@ describe('Cuadrar saving its fit as the app saves it', () => {
   ])(
     'goes on with the slide of the new lines through each editor its save mounts anew, a fit %s',
     async (_, fit) => {
-      const { save, written } = savingLikeTheApp(fit)
+      const { save, written } = savingLikeTheApp(fit, () => live.layers.length >= 2)
       await ready()
       await waitFor(() => expect(fitButton()).toHaveAttribute('data-needs-fix', 'true'))
       const pressedAt = Date.now()
@@ -2427,9 +2431,7 @@ describe('Cuadrar saving its fit as the app saves it', () => {
       const live = liveLayers()
       fireEvent.click(fitButton())
       await waitFor(() => expect(written()).toBe(1))
-      // The first waves and the two the save mounts: a busy machine took over 60 ms to mount
-      // the second.
-      await waitFor(() => expect(live.layers.length).toBeGreaterThanOrEqual(3), { timeout: 5000 })
+      await waitFor(() => expect(live.layers.length).toBeGreaterThanOrEqual(3))
       await new Promise((r) => setTimeout(r, 60))
       live.stop()
       const elapsed = Date.now() - pressedAt
