@@ -39,7 +39,7 @@ Para asignar el disco:
 4. **Buscar el disco…** cambia la lista por la búsqueda, en el mismo hueco. Usa los mismos catálogos y filtros que la columna de búsqueda.
 5. **Al elegir el disco** se toman las pistas de la cara que mejor encaja con las duraciones. «Pistas» se pone en ese número y cada corte va al hueco más cercano a lo que dicen las duraciones. Si no hay hueco cerca, el corte va donde toca por duración y la fila lo avisa. Los cortes movidos a mano se respetan.
 6. **Asignación.** La misma regla que con varias pistas (`assignTracks`), con el mismo desplegable para corregir una fila.
-7. **«Separar N pistas»** escribe los archivos en una carpeta junto a la grabación, con su mismo formato y resolución y sin el silencio de los bordes. Con disco se llaman por posición y título y llevan sus etiquetas y carátula, con las mismas reglas que «Aplicar» en varias pistas. Sin disco se llaman A1, A2…
+7. **«Separar N pistas»** escribe los archivos en una carpeta junto a la grabación, con su mismo formato y resolución y sin el silencio de los bordes. Con disco se llaman por posición y título. Sus etiquetas y carátula se ponen en Surco igual que con «Aplicar» en varias pistas, así que llegan al archivo al convertir y se pueden deshacer. Sin disco se llaman A1, A2…
 8. **Después**, las pistas entran en la lista y quedan todas seleccionadas. Sin disco, la columna de búsqueda ya está lista para asignarlo.
 
 ### Casos
