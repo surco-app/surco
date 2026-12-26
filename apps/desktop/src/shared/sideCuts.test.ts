@@ -230,6 +230,107 @@ describe('trackRanges', () => {
     expect(only.startSec).toBeCloseTo(5.9, 5)
   })
 
+  // Surface noise is the only thing that may be trimmed: a passage that is merely
+  // quieter than the song around it is the song.
+  const withPassage = (sec: number) =>
+    side([
+      { sec: 200, db: -15 },
+      { sec, db: -35 },
+      { sec: 200, db: -15 },
+    ])
+  const withNeedleNoise = (levels: number[]) => [
+    ...side([{ sec: 6, db: -55 }]),
+    ...levels,
+    ...side([{ sec: 10, db: -55 }]),
+  ]
+
+  it.each([
+    ['a long passage', withNeedleNoise(withPassage(30))],
+    ['a long passage on a side with no noise to compare with', withPassage(30)],
+    ['a passage just too long for a gap', withPassage(8.5)],
+    ['a short passage', withNeedleNoise(withPassage(6))],
+  ])('keeps a quiet passage inside a song: %s', (_name, levels) => {
+    const cuts = cutsForCount(levels, 2)
+
+    const [first, second] = trackRanges(levels, cuts)
+
+    expect(cuts).toHaveLength(1)
+    expect(second.startSec).toBe(first.endSec)
+  })
+
+  const oneGap = side([
+    { sec: 200, db: -15 },
+    { sec: 2, db: -55 },
+    { sec: 210, db: -15 },
+  ])
+  const runOut = side([
+    { sec: 300, db: -15 },
+    { sec: 20, db: -55 },
+  ])
+  const leadIn = side([
+    { sec: 20, db: -55 },
+    { sec: 300, db: -15 },
+  ])
+
+  function expectInOrder(levels: number[], cuts: { sec: number; gap: boolean }[]): void {
+    const ranges = trackRanges(levels, cuts)
+    const bounds = ranges.flatMap((range) => [range.startSec, range.endSec])
+    const length = levels.length * SIDE_LEVEL_STEP_SEC
+
+    expect(ranges).toHaveLength(cuts.length + 1)
+    expect(bounds).toEqual([...bounds].sort((a, b) => a - b))
+    expect(bounds[0]).toBeGreaterThanOrEqual(0)
+    expect(bounds[bounds.length - 1]).toBeLessThanOrEqual(length)
+  }
+
+  // A range that ends before it starts, or claims its neighbour's audio, cannot be written.
+  it.each([
+    ['cuts by release lengths around one gap', oneGap, cutsForDurations(oneGap, [200, 0.5, 210])],
+    [
+      'two gap cuts in the same gap',
+      oneGap,
+      [
+        { sec: 200.5, gap: true },
+        { sec: 202.5, gap: true },
+      ],
+    ],
+    [
+      'a gap cut right after a shared one',
+      oneGap,
+      [
+        { sec: 200.2, gap: false },
+        { sec: 201, gap: true },
+      ],
+    ],
+    ['a cut in the run-out', runOut, [{ sec: 310, gap: false }]],
+    ['a cut in the lead-in', leadIn, [{ sec: 10, gap: false }]],
+  ])('keeps the tracks in order with %s', (_name, levels, cuts) => {
+    expectInOrder(levels, cuts)
+  })
+
+  it('keeps the tracks in order whatever the side and the cuts', () => {
+    let seed = 1
+    const random = () => {
+      seed = (seed * 16807) % 2147483647
+      return seed / 2147483647
+    }
+    for (let run = 0; run < 300; run++) {
+      const levels = side(
+        Array.from({ length: 1 + Math.floor(random() * 8) }, () => ({
+          sec: random() * (random() < 0.5 ? 2 : 30),
+          db: [-15, -35, -55, -90][Math.floor(random() * 4)],
+        })),
+      )
+      const length = levels.length * SIDE_LEVEL_STEP_SEC
+      const cuts = Array.from({ length: Math.floor(random() * 6) }, () => ({
+        sec: random() * (length + 4) - 2,
+        gap: random() < 0.7,
+      })).sort((a, b) => a.sec - b.sec)
+
+      expectInOrder(levels, cuts)
+    }
+  })
+
   it('takes a click inside the gap for noise, not music', () => {
     const levels = side([
       { sec: 100, db: -15 },
@@ -265,6 +366,8 @@ describe('degenerate recordings', () => {
     ['silence', side([{ sec: 60, db: -90 }]), 60],
     ['a very short file', side([{ sec: 0.5, db: -15 }]), 0.5],
     ['an empty file', [], 0],
+    ['digital silence read as minus infinity', side([{ sec: 60, db: -Infinity }]), 60],
+    ['a very short file of minus infinity', side([{ sec: 0.5, db: -Infinity }]), 0.5],
   ])('answers one whole track for %s', (_name, levels, length) => {
     expect(suggestedCount(levels)).toBe(1)
     expect(cutsForCount(levels, 1)).toEqual([])
