@@ -108,12 +108,18 @@ describe('MatchingSection', () => {
   })
 
   // The place of the remove button, unseen until the row is pointed at, came after the key and
-  // left every key short of the edge the other rows of the editor end at.
-  it('ends each partner in its key, with the remove button before it', async () => {
-    setup([TAKE])
+  // left every key short of the edge the other rows of the editor end at. Moved out of the
+  // button to fix that, the key was a part of the row where a click opened nothing.
+  it('ends each partner in its key, still part of what a click opens', () => {
+    const { onPick } = setup([TAKE])
     const key = screen.getByTestId('matching-partner-key')
-    expect(key.closest('li')?.lastElementChild).toBe(key)
-    expect(key.previousElementSibling).toBe(screen.getByTestId('matching-partner-remove'))
+    expect(screen.getByTestId('matching-partner').lastElementChild).toBe(key)
+    expect(key).toHaveClass('col-start-3')
+    // Without a column of its own the grid placed the row's button after the remove one.
+    expect(screen.getByTestId('matching-partner')).toHaveClass('col-start-1', 'col-end-4')
+    expect(screen.getByTestId('matching-partner-remove')).toHaveClass('col-start-2')
+    fireEvent.click(key)
+    expect(onPick).toHaveBeenCalledWith(TAKE)
   })
 
   it('jumps to a partner when the DJ picks it, to hear or edit the other half of the pair', () => {
