@@ -2427,6 +2427,9 @@ describe('Cuadrar saving its fit as the app saves it', () => {
       const live = liveLayers()
       fireEvent.click(fitButton())
       await waitFor(() => expect(written()).toBe(1))
+      // The first waves and the two the save mounts: a busy machine took over 60 ms to mount
+      // the second.
+      await waitFor(() => expect(live.layers.length).toBeGreaterThanOrEqual(3), { timeout: 5000 })
       await new Promise((r) => setTimeout(r, 60))
       live.stop()
       const elapsed = Date.now() - pressedAt
