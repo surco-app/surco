@@ -107,6 +107,15 @@ describe('MatchingSection', () => {
     expect(screen.getByTestId('matching-partner')).toHaveTextContent('2A')
   })
 
+  // The place of the remove button, unseen until the row is pointed at, came after the key and
+  // left every key short of the edge the other rows of the editor end at.
+  it('ends each partner in its key, with the remove button before it', async () => {
+    setup([TAKE])
+    const key = screen.getByTestId('matching-partner-key')
+    expect(key.closest('li')?.lastElementChild).toBe(key)
+    expect(key.previousElementSibling).toBe(screen.getByTestId('matching-partner-remove'))
+  })
+
   it('jumps to a partner when the DJ picks it, to hear or edit the other half of the pair', () => {
     const { onPick } = setup([TAKE])
     fireEvent.click(screen.getByTestId('matching-partner'))

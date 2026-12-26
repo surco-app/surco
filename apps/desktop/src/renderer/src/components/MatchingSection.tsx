@@ -341,7 +341,7 @@ export function MatchingSection({
                 <li
                   key={p.contentId}
                   data-matching-row
-                  className="group flex items-center bg-[var(--color-panel)] hover:bg-[var(--color-hover)]"
+                  className="group relative flex items-center bg-[var(--color-panel)] hover:bg-[var(--color-hover)]"
                 >
                   <button
                     type="button"
@@ -357,7 +357,7 @@ export function MatchingSection({
                       markLeaving(e.currentTarget)
                       onRemove(p)
                     }}
-                    className={`press flex min-w-0 flex-1 items-center gap-3 px-3 py-2 text-left ${INSET_RING}`}
+                    className={`press flex min-w-0 flex-1 items-center gap-3 py-2 pr-1 pl-3 text-left after:absolute after:inset-0 after:content-[''] ${INSET_RING}`}
                   >
                     {p.queued ? (
                       <span
@@ -375,14 +375,7 @@ export function MatchingSection({
                       <span className="block truncate text-sm text-fg">{p.title}</span>
                       <span className="block truncate text-xs text-fg-dim">{p.artist}</span>
                     </span>
-                    {p.key && (
-                      <span
-                        data-testid="matching-partner-key"
-                        className={`max-w-[5.5rem] shrink-0 truncate rounded px-[5px] text-fg-dim ring-1 ring-[var(--color-line-strong)] ring-inset ${PILL_TEXT}`}
-                      >
-                        {keyIn(p.key, keyNotation)}
-                      </span>
-                    )}
+                    {p.key && <span className="sr-only">{keyIn(p.key, keyNotation)}</span>}
                   </button>
                   <button
                     type="button"
@@ -398,6 +391,17 @@ export function MatchingSection({
                     <X className="h-3 w-3" aria-hidden="true" />
                     <Tooltip label={tr('editor.matchingRemove')} />
                   </button>
+                  {/* Last, so every row ends at the edge: after it, the place of the unseen
+                  remove button left the keys short. The row's button is laid over it. */}
+                  {p.key && (
+                    <span
+                      data-testid="matching-partner-key"
+                      aria-hidden="true"
+                      className={`mr-3 max-w-[5.5rem] shrink-0 truncate rounded px-[5px] text-fg-dim ring-1 ring-[var(--color-line-strong)] ring-inset ${PILL_TEXT}`}
+                    >
+                      {keyIn(p.key, keyNotation)}
+                    </span>
+                  )}
                 </li>
               ))}
             </ul>
