@@ -849,6 +849,8 @@ export interface ReleaseTrack {
   key?: string
   mixName?: string
   isrc?: string
+  // The tracks a Discogs index row groups under itself.
+  sub_tracks?: ReleaseTrack[]
 }
 
 export interface Release {

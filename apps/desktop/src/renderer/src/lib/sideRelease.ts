@@ -1,6 +1,6 @@
 import { cutsForCount, cutsForDurations, type SideCut } from '../../../shared/sideCuts'
 import type { Release, ReleaseTrack } from '../../../shared/types'
-import { parseDuration } from './duration'
+import { formatTime, parseDuration } from './duration'
 import { trackDisplayTitle } from './release'
 
 // How far a side's lengths may be from the recording and still be it: turntable speed
@@ -8,7 +8,9 @@ import { trackDisplayTitle } from './release'
 const FIT_RATIO = 0.1
 const FIT_SEC = 30
 // Bonus discs a vinyl comes with: their letters are a format, not a side.
-const DIGITAL = ['CD', 'DVD']
+const DIGITAL = ['CD', 'DVD', 'BD']
+// The record of a set, as in "LP1-A1": it says which disc, not which side.
+const DISC = /^lp\d*-?/i
 
 // Catalogs write 0:00 for a length nobody typed in.
 function knownLengths(tracks: ReleaseTrack[]): number[] {
@@ -19,16 +21,45 @@ const sum = (lengths: number[]): number => lengths.reduce((total, length) => tot
 
 const average = (lengths: number[]): number => sum(lengths) / (lengths.length || 1)
 
-// The tracks of the side whose lengths come closest to the music recorded. soundSec
-// leaves out lead-in and run-out. A release without side letters is one side.
+// An index row's tracks take its place. A1a and A1b under one are parts of a single groove,
+// with no silence to cut them apart.
+function tracksOf(row: ReleaseTrack): ReleaseTrack[] {
+  if (!row.sub_tracks?.length) return [row]
+  const grooves = new Map<string, ReleaseTrack[]>()
+  for (const track of row.sub_tracks) {
+    const position = track.position.replace(/(\d)\.?[a-z]$/i, '$1')
+    grooves.set(position, [...(grooves.get(position) ?? []), track])
+  }
+  return [...grooves].flatMap(([position, parts]) => {
+    if (parts.every((part) => part.position === position)) return parts
+    const lengths = knownLengths(parts)
+    const summed = lengths.length === parts.length ? formatTime(sum(lengths)) : undefined
+    // The row's length covers everything under it, so it is one groove's only when alone.
+    const own = grooves.size === 1 && parseDuration(row.duration) ? row.duration : undefined
+    return [{ ...row, position, duration: own ?? summed, sub_tracks: undefined }]
+  })
+}
+
+// The tracks of the side that was recorded, judged by length. A side whose lengths are all
+// listed and fit wins even over a closer guess: a sum with gaps filled by an average can
+// land on the recording by chance. soundSec leaves out lead-in and run-out. A release
+// without side letters is one side.
 export function sideTracks(release: Release, soundSec: number): ReleaseTrack[] {
   // Headings and index rows carry no position or no title.
-  const tracks = release.tracklist.filter((track) => track.position && track.title)
+  const tracks = release.tracklist
+    .flatMap(tracksOf)
+    .filter((track) => track.position && track.title)
   const sides = new Map<string, ReleaseTrack[]>()
   for (const track of tracks) {
-    const letters = track.position.match(/^[a-z]+/i)?.[0].toUpperCase()
-    if (letters && !DIGITAL.includes(letters))
-      sides.set(letters, [...(sides.get(letters) ?? []), track])
+    const disc = track.position.match(DISC)?.[0] ?? ''
+    const letters = track.position
+      .slice(disc.length)
+      .replace(/^side\s+/i, '')
+      .match(/^[a-z]+/i)?.[0]
+      .toUpperCase()
+    if (!letters || DIGITAL.includes(letters)) continue
+    const side = `${disc.toUpperCase()}${letters}`
+    sides.set(side, [...(sides.get(side) ?? []), track])
   }
 
   const releaseAverage = average(knownLengths(tracks))
@@ -46,7 +77,8 @@ export function sideTracks(release: Release, soundSec: number): ReleaseTrack[] {
   const all = [...sides.values()]
   const measured = closest(all.filter(isMeasured))
   if (measured && off(measured) <= Math.max(FIT_RATIO * soundSec, FIT_SEC)) return measured
-  return closest(all.filter((side) => !isMeasured(side))) ?? measured ?? tracks
+  const guessed = all.filter((side) => !isMeasured(side))
+  return closest(measured ? [measured, ...guessed] : guessed) ?? tracks
 }
 
 export function cutsForRelease(levelsDb: number[], tracks: ReleaseTrack[]): SideCut[] {
@@ -57,5 +89,6 @@ export function cutsForRelease(levelsDb: number[], tracks: ReleaseTrack[]): Side
 }
 
 export function pieceName(index: number, track?: ReleaseTrack): string {
-  return track ? `${track.position} ${trackDisplayTitle(track)}` : `A${index + 1}`
+  if (!track) return `A${index + 1}`
+  return `${track.position.replace(DISC, '') || track.position} ${trackDisplayTitle(track)}`
 }

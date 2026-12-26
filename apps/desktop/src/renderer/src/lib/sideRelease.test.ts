@@ -109,7 +109,7 @@ describe('sideTracks', () => {
     expect(positions(sideTracks(unknown, 600))).toEqual(['A1', 'A2'])
   })
 
-  it.each(['CD1-1', 'CD1', 'DVD'])('never takes %s for a side of the vinyl', (digital) => {
+  it.each(['CD1-1', 'CD1', 'DVD', 'BD1'])('never takes %s for a side of the vinyl', (digital) => {
     const bundle = release(t('A1', '3:00'), t('B1', '4:00'), t(digital, '20:00'))
     expect(positions(sideTracks(bundle, 1200))).toEqual(['B1'])
   })
@@ -117,6 +117,77 @@ describe('sideTracks', () => {
   it('takes the whole list of a release that is only CDs and DVDs', () => {
     const discs = release(t('CD1-1', '3:00'), t('CD2-1', '4:00'), t('DVD1', '5:00'))
     expect(positions(sideTracks(discs, 300))).toEqual(['CD1-1', 'CD2-1', 'DVD1'])
+  })
+
+  it('keeps the measured side when a guessed one is even further off', () => {
+    const partial = release(t('A1', '10:00'), t('A2', '8:00'), t('B1', '3:00'), t('B2'))
+    expect(positions(sideTracks(partial, 930))).toEqual(['A1', 'A2'])
+  })
+
+  // Discogs files a suite as a row without position that carries the real tracks.
+  const index = (sub_tracks: ReleaseTrack[], duration?: string): ReleaseTrack => ({
+    ...t('', duration, 'Suite'),
+    sub_tracks,
+  })
+
+  it('reads the tracks filed under an index row', () => {
+    const suite = index([t('A1', '6:00'), t('A2', '6:00')], '12:00')
+    const filed = release(suite, t('A3', '3:00'), t('B1', '14:00'))
+    expect(positions(sideTracks(filed, 900))).toEqual(['A1', 'A2', 'A3'])
+  })
+
+  it.each([
+    ['A1a', 'A1b'],
+    ['A1.a', 'A1.b'],
+  ])('takes %s and %s, parts of one groove, as a single track', (first, second) => {
+    const credits = {
+      artists: [{ name: 'Composer' }],
+      extraartists: [{ name: 'P', role: 'Producer' }],
+    }
+    const suite = { ...index([t(first, '2:00'), t(second, '3:00')], '5:10'), ...credits }
+    expect(sideTracks(release(suite), 300)).toEqual([
+      { position: 'A1', title: 'Suite', duration: '5:10', ...credits },
+    ])
+  })
+
+  it('adds up the parts of a groove when the index row has no length', () => {
+    const suite = index([t('A1a', '2:00'), t('A1b', '3:00')])
+    expect(sideTracks(release(suite), 300)[0].duration).toBe('5:00')
+  })
+
+  it('leaves a groove unmeasured when one of its parts has no length', () => {
+    const suite = index([t('A1a', '2:00'), t('A1b')])
+    expect(sideTracks(release(suite), 300)[0].duration).toBeUndefined()
+  })
+
+  // The index length covers both grooves, so neither may claim it.
+  it('gives each of two grooves under one index row only its own parts', () => {
+    const parts = [t('A1a', '1:00'), t('A1b', '1:00'), t('A2a', '2:00'), t('A2b', '2:00')]
+    const tracks = sideTracks(release(index(parts, '6:00')), 360)
+    expect(tracks.map((track) => [track.position, track.duration])).toEqual([
+      ['A1', '2:00'],
+      ['A2', '4:00'],
+    ])
+  })
+
+  it('keeps lettered parts apart when no index row joins them', () => {
+    const plain = release(t('A1a', '2:00'), t('A1b', '3:00'))
+    expect(positions(sideTracks(plain, 300))).toEqual(['A1a', 'A1b'])
+  })
+
+  it('tells "Side A" from "Side B"', () => {
+    const worded = release(t('Side A', '3:00'), t('side B', '5:00'))
+    expect(positions(sideTracks(worded, 300))).toEqual(['side B'])
+  })
+
+  it('reads the side behind a disc prefix', () => {
+    const boxed = release(t('LP1-A1', '3:00'), t('LP1-B1', '5:00'))
+    expect(positions(sideTracks(boxed, 300))).toEqual(['LP1-B1'])
+  })
+
+  it('does not join the same letter of two discs into one side', () => {
+    const boxed = release(t('LP1-A1', '3:00'), t('LP2-A1', '5:00'))
+    expect(positions(sideTracks(boxed, 300))).toEqual(['LP2-A1'])
   })
 
   it('gives no tracks for a release without a tracklist', () => {
@@ -172,6 +243,10 @@ describe('pieceName', () => {
 
   it('keeps a position without letters as the release numbers it', () => {
     expect(pieceName(0, t('3', '3:00', 'Night Drive'))).toBe('3 Night Drive')
+  })
+
+  it('leaves the disc prefix out of the file name', () => {
+    expect(pieceName(0, t('LP1-A1', '3:00', 'Night Drive'))).toBe('A1 Night Drive')
   })
 
   it('numbers a piece the release has no track for by its place on the side', () => {
