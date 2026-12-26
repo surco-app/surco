@@ -24,9 +24,11 @@ const average = (lengths: number[]): number => sum(lengths) / (lengths.length ||
 // An index row's tracks take its place. A1a and A1b under one are parts of a single groove,
 // with no silence to cut them apart.
 function tracksOf(row: ReleaseTrack): ReleaseTrack[] {
-  if (!row.sub_tracks?.length) return [row]
+  // A heading among them is not on the record.
+  const inner = row.sub_tracks?.filter((track) => track.position)
+  if (!inner?.length) return [row]
   const grooves = new Map<string, ReleaseTrack[]>()
-  for (const track of row.sub_tracks) {
+  for (const track of inner) {
     const position = track.position.replace(/(\d)\.?[a-z]$/i, '$1')
     grooves.set(position, [...(grooves.get(position) ?? []), track])
   }
@@ -40,25 +42,34 @@ function tracksOf(row: ReleaseTrack): ReleaseTrack[] {
   })
 }
 
+// What a position names before its number, and the disc of a set it is on: "LP1-A1" is A of LP1.
+function lettersOf({ position }: ReleaseTrack): { disc: string; letters: string | undefined } {
+  const disc = position.match(DISC)?.[0] ?? ''
+  const letters = position
+    .slice(disc.length)
+    .replace(/^side\s+/i, '')
+    .match(/^[a-z]+/i)?.[0]
+  return { disc: disc.toUpperCase(), letters: letters?.toUpperCase() }
+}
+
+const isDigital = (track: ReleaseTrack): boolean => DIGITAL.includes(lettersOf(track).letters ?? '')
+
 // The tracks of the side that was recorded, judged by length. A side whose lengths are all
 // listed and fit wins even over a closer guess: a sum with gaps filled by an average can
 // land on the recording by chance. soundSec leaves out lead-in and run-out. A release
 // without side letters is one side.
 export function sideTracks(release: Release, soundSec: number): ReleaseTrack[] {
   // Headings and index rows carry no position or no title.
-  const tracks = release.tracklist
+  const listed = release.tracklist
     .flatMap(tracksOf)
     .filter((track) => track.position && track.title)
+  const analog = listed.filter((track) => !isDigital(track))
+  const tracks = analog.length > 0 ? analog : listed
   const sides = new Map<string, ReleaseTrack[]>()
   for (const track of tracks) {
-    const disc = track.position.match(DISC)?.[0] ?? ''
-    const letters = track.position
-      .slice(disc.length)
-      .replace(/^side\s+/i, '')
-      .match(/^[a-z]+/i)?.[0]
-      .toUpperCase()
-    if (!letters || DIGITAL.includes(letters)) continue
-    const side = `${disc.toUpperCase()}${letters}`
+    const { disc, letters } = lettersOf(track)
+    if (!letters || isDigital(track)) continue
+    const side = `${disc}${letters}`
     sides.set(side, [...(sides.get(side) ?? []), track])
   }
 

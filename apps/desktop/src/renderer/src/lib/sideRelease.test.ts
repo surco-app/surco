@@ -119,6 +119,17 @@ describe('sideTracks', () => {
     expect(positions(sideTracks(discs, 300))).toEqual(['CD1-1', 'CD2-1', 'DVD1'])
   })
 
+  // An LP numbered without side letters comes as one list, and its bonus CD is not on it.
+  it('leaves a bonus CD out of a record without side letters', () => {
+    const bundle = release(
+      t('LP-1', '3:00'),
+      t('LP-2', '4:00'),
+      t('CD-1', '3:00'),
+      t('CD-2', '4:00'),
+    )
+    expect(positions(sideTracks(bundle, 420))).toEqual(['LP-1', 'LP-2'])
+  })
+
   it('keeps the measured side when a guessed one is even further off', () => {
     const partial = release(t('A1', '10:00'), t('A2', '8:00'), t('B1', '3:00'), t('B2'))
     expect(positions(sideTracks(partial, 930))).toEqual(['A1', 'A2'])
@@ -148,6 +159,19 @@ describe('sideTracks', () => {
     expect(sideTracks(release(suite), 300)).toEqual([
       { position: 'A1', title: 'Suite', duration: '5:10', ...credits },
     ])
+  })
+
+  // The heading is no track of the groove, so the row's length is still the groove's.
+  it('gives a groove the length of its row when a heading sits among its parts', () => {
+    const suite = index([t('', undefined, 'Part one'), t('A1a', '2:00'), t('A1b')], '5:10')
+    expect(sideTracks(release(suite), 310).map((x) => [x.position, x.duration])).toEqual([
+      ['A1', '5:10'],
+    ])
+  })
+
+  it('keeps a track whose inner rows are all headings', () => {
+    const medley = { ...t('A1', '5:10'), sub_tracks: [t('', undefined, 'Intro')] }
+    expect(positions(sideTracks(release(medley), 310))).toEqual(['A1'])
   })
 
   it('adds up the parts of a groove when the index row has no length', () => {
