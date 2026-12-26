@@ -1,9 +1,11 @@
-import { type PointerEvent, useEffect, useState } from 'react'
+import { type PointerEvent, type ReactNode, useEffect, useState } from 'react'
 import { Trans, useTranslation } from 'react-i18next'
 import { fetchAllReleases } from '../lib/downloads'
 import {
   corrected,
+  downloadsOf,
   installsInLast,
+  installsOf,
   recordSnapshot,
   type Stats,
   type StatsRelease,
@@ -38,7 +40,8 @@ export async function fetchLiveStats(now = new Date().toISOString()): Promise<St
   }
 }
 
-export const hasFigures = (stats: Stats) => stats.days.length > 0
+// Without the updates the total would pass the new installs off as every download.
+export const hasFigures = (stats: Stats) => stats.days.length > 0 && stats.updates !== undefined
 
 export function useFormat() {
   const { i18n } = useTranslation()
@@ -56,7 +59,7 @@ export function useFormat() {
 }
 
 // Heights are plain percentages, so the chart fills any width without measuring itself.
-function WeeklyBars({ weeks }: { weeks: Week[] }) {
+function WeeklyBars({ weeks, summary }: { weeks: Week[]; summary: ReactNode }) {
   const { t } = useTranslation()
   const format = useFormat()
   const [picked, setPicked] = useState<number | null>(null)
@@ -87,12 +90,16 @@ function WeeklyBars({ weeks }: { weeks: Week[] }) {
 
   return (
     <>
-      <div className="flex min-h-6 justify-between gap-4 text-[0.9375rem] text-muted">
+      <div className="text-[0.9375rem] text-muted">
         <h2>{t('stats.weeklyHeading')}</h2>
-        <span data-testid="stats-week-readout" className="text-right text-fg tabular-nums">
+      </div>
+      {/* The picked week takes the summary's line, so pointing at a bar moves nothing. */}
+      <p className="mt-1 min-h-6 text-[0.9375rem] text-muted tabular-nums">
+        {picked === null && summary}
+        <span data-testid="stats-week-readout" className="text-fg">
           {picked !== null && readout(weeks[picked])}
         </span>
-      </div>
+      </p>
       <div
         data-testid="stats-weekly-chart"
         role="img"
@@ -135,24 +142,39 @@ export function StatsView({ stats }: { stats: Stats }) {
       <section data-testid="stats-totals">
         <Reveal eager>
           <p className="mt-2 text-[clamp(4.5rem,17vw,8rem)] leading-none font-semibold tracking-[-0.045em] tabular-nums">
-            <span data-testid="stats-total">{format.number(latest.mac + latest.windows)}</span>
+            <span data-testid="stats-total">{format.number(downloadsOf(stats))}</span>
           </p>
           <p className="mt-5 text-muted tabular-nums">
-            <b data-testid="stats-month" className="font-semibold text-fg">
-              +{format.number(installsInLast(days, 30))}
+            <b data-testid="stats-installs" className="font-semibold text-fg">
+              {format.number(installsOf(stats))}
             </b>{' '}
-            {t('stats.lastMonth')}
+            {t('stats.installs')}
             <span aria-hidden="true"> · </span>
-            <span data-testid="stats-mac">{format.number(latest.mac)}</span> {t('stats.mac')}
-            <span aria-hidden="true"> · </span>
-            <span data-testid="stats-windows">{format.number(latest.windows)}</span>{' '}
-            {t('stats.windows')}
+            <b data-testid="stats-updates" className="font-semibold text-fg">
+              {format.number(stats.updates ?? 0)}
+            </b>{' '}
+            {t('stats.updates')}
           </p>
         </Reveal>
       </section>
 
       <section className="mt-14 sm:mt-18" data-testid="stats-weekly">
-        <WeeklyBars weeks={weeklyInstalls(days)} />
+        <WeeklyBars
+          weeks={weeklyInstalls(days)}
+          summary={
+            <>
+              <b data-testid="stats-month" className="font-semibold text-fg">
+                +{format.number(installsInLast(days, 30))}
+              </b>{' '}
+              {t('stats.lastMonth')}
+              <span aria-hidden="true"> · </span>
+              <span data-testid="stats-mac">{format.number(latest.mac)}</span> {t('stats.mac')}
+              <span aria-hidden="true"> · </span>
+              <span data-testid="stats-windows">{format.number(latest.windows)}</span>{' '}
+              {t('stats.windows')}
+            </>
+          }
+        />
       </section>
 
       {Boolean(stats.updated) && (
@@ -208,7 +230,8 @@ export function StatsSkeleton() {
     <div data-testid="stats-loading" role="status" aria-label={t('stats.loading')}>
       <Bone className="mt-2 h-[clamp(4.5rem,17vw,8rem)] w-56 sm:w-72" />
       <Bone className="mt-5 h-6 w-72 max-w-full" />
-      <Bone className="mt-14 h-6 w-28 sm:mt-18" />
+      <Bone className="mt-14 h-6 w-56 sm:mt-18" />
+      <Bone className="mt-1 h-6 w-64 max-w-full" />
       <Bone className="mt-4 mb-20 h-48 w-full" />
     </div>
   )

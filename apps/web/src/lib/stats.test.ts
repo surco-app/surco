@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   corrected,
   type Day,
+  downloadsOf,
   installsInLast,
   mostUpdated,
   recordSnapshot,
@@ -114,11 +115,60 @@ describe('mostUpdated', () => {
       release('v1.1.0', '2026-10-07T00:00:00Z', [asset('a.zip', 4), asset('a.exe.blockmap', 7)]),
       release('v1.2.0-beta.0', '2026-10-13T00:00:00Z', [asset('a.zip', 50)], true),
     ]
-    expect(mostUpdated(releases, now)).toBe(15)
+    expect(mostUpdated(releases, now)).toBe(13)
   })
 
   it('is zero when nothing was released in the last month', () => {
     expect(mostUpdated([release('v0.9.0', '2026-09-01T00:00:00Z', [])], now)).toBe(0)
+  })
+})
+
+// The headline adds the updates to the new installs, so a fetch no person made would inflate
+// the one figure everybody reads.
+describe('updates', () => {
+  const now = '2026-10-04T00:00:00Z'
+  const at = (zip: number, blockmap = 0) =>
+    release('v1.0.0', '2026-10-01T00:00:00Z', [
+      asset('Surco-1.0.0-arm64.dmg.blockmap', 1),
+      asset('Surco-1.0.0-arm64.zip', zip),
+      asset('Surco-1.0.0-Setup.exe.blockmap', blockmap),
+    ])
+
+  // Two crawlers fetch each .zip and only one of them the .dmg.blockmap: the Intel one of
+  // release after release stands at exactly 2, with a single fetch of its .dmg.blockmap.
+  it('takes both crawlers off every Mac archive and one off the Windows blockmap', () => {
+    expect(recordSnapshot(null, [at(10, 5)], now).updates).toBe(8 + 4)
+    expect(recordSnapshot(null, [at(2, 1)], now).updates).toBe(0)
+  })
+
+  it('starts from every release the first time, on a history that never stored them', () => {
+    const previous = { days: [{ date: '2026-10-03', mac: 9, windows: 1 }], seen: {} }
+    expect(recordSnapshot(previous, [at(10)], now).updates).toBe(8)
+  })
+
+  it('adds what each release gained and nothing when it runs again', () => {
+    const first = recordSnapshot(null, [at(10)], now)
+    const next = recordSnapshot(first, [at(14)], now)
+    expect(next.updates).toBe(12)
+    expect(recordSnapshot(next, [at(14)], now).updates).toBe(12)
+  })
+
+  it('never falls when GitHub leaves a release out, nor counts it twice when it is back', () => {
+    const first = recordSnapshot(null, [at(10)], now)
+    const gap = recordSnapshot(first, [], now)
+    expect(gap.updates).toBe(8)
+    expect(recordSnapshot(gap, [at(10)], now).updates).toBe(8)
+  })
+
+  it('ignores a crawl of a release replaced weeks ago, which no computer updates to any more', () => {
+    const current = release('v1.1.0', '2026-10-05T00:00:00Z', [])
+    const first = recordSnapshot(null, [at(10), current], '2026-11-20')
+    expect(recordSnapshot(first, [at(90), current], '2026-11-21').updates).toBe(8)
+  })
+
+  it('adds up with the new installs to the downloads', () => {
+    const days = [{ date: '2026-10-04', mac: 10, windows: 2 }]
+    expect(downloadsOf({ days, updates: 30 })).toBe(42)
   })
 })
 

@@ -13,6 +13,7 @@ const stats: Stats = {
     { date: '2026-11-04', mac: 335, windows: 845 },
     { date: '2026-11-11', mac: 371, windows: 928 },
   ],
+  updates: 2000,
 }
 
 const es = await loadI18n('es')
@@ -29,18 +30,18 @@ const text = (html: string, testid: string) =>
 // same headline figure the page opens with, right under the download, and links there.
 describe('hero stats', () => {
   it('shows the same total the stats page heads with, thousands grouped', () => {
-    expect(text(render(stats), 'hero-stats-total')).toBe('1.299')
+    expect(text(render(stats), 'hero-stats-total')).toBe('3.299')
   })
 
   it('shows only the total, with no weekly line, sparkline or second label competing with the download', () => {
     const html = render(stats)
     expect(html).not.toContain('hero-stats-week')
     expect(html).not.toContain('<svg')
-    expect(html.replace(/<[^>]+>/g, '')).toBe('1.299 instalaciones nuevas')
+    expect(html.replace(/<[^>]+>/g, '')).toBe('3.299 descargas')
   })
 
-  it('calls the pill’s figure new installs, the same words as the stats page, so the two never seem to disagree', async () => {
-    const one = { ...stats, days: [{ date: '2026-11-11', mac: 1, windows: 0 }] }
+  it('calls the pill’s figure downloads, the same words as the stats page, so the two never seem to disagree', async () => {
+    const one = { ...stats, days: [{ date: '2026-11-11', mac: 1, windows: 0 }], updates: 0 }
     const wording = (html: string) =>
       html
         .slice(html.indexOf('>', html.indexOf('data-testid="hero-stats-total"')) + 1)
@@ -51,10 +52,10 @@ describe('hero stats', () => {
       renderToStaticMarkup(
         createElement(I18nextProvider, { i18n: en }, createElement(HeroStatsView, { stats: s })),
       )
-    expect(wording(render(one))).toMatch(/^ ?1 instalación nueva\b/)
-    expect(wording(render(stats))).toMatch(/^ ?1\.299 instalaciones nuevas\b/)
-    expect(wording(renderEn(one))).toMatch(/^ ?1 new install\b/)
-    expect(wording(renderEn(stats))).toMatch(/^ ?1,299 new installs\b/)
+    expect(wording(render(one))).toMatch(/^ ?1 descarga\b/)
+    expect(wording(render(stats))).toMatch(/^ ?3\.299 descargas\b/)
+    expect(wording(renderEn(one))).toMatch(/^ ?1 download\b/)
+    expect(wording(renderEn(stats))).toMatch(/^ ?3,299 downloads\b/)
   })
 
   it('links the stats page from the whole pill, so the figure itself is what you press', () => {
