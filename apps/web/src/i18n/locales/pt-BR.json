@@ -260,7 +260,7 @@
           {
             "t": "Listas inteligentes do Surco",
             "s": "Uma lista por regras sobre as suas tags, que o seu programa de DJ vê como uma playlist normal.",
-            "d": "Com “Nova lista inteligente” você cria uma lista por regras sobre as tags dos seus arquivos, como agrupamento, gênero, BPM, tom ou avaliação. Ela se mantém atualizada sozinha e aparece como uma playlist normal em cada programa de DJ que o Surco atualiza, seja rekordbox, Traktor, Engine DJ, Serato ou VirtualDJ. Cada programa recebe só as faixas que já tem na coleção dele. As regras leem as tags do arquivo, não o que você muda só dentro do programa. Se o programa estiver aberto, ela espera você fechá-lo."
+            "d": "Com “Nova lista inteligente” você cria uma lista por regras sobre as tags dos seus arquivos, como agrupamento, gênero, BPM, tom ou avaliação. Ela se mantém atualizada sozinha e aparece como uma playlist normal em cada programa de DJ que o Surco atualiza, seja rekordbox, Traktor, Engine DJ, Serato ou VirtualDJ. Cada programa recebe só as faixas que já tem na coleção dele. As regras leem as tags do arquivo, não o que você muda só dentro do programa. Só “Reproduções” vem de cada programa, que conta as suas. Se o programa estiver aberto, ela espera você fechá-lo."
           },
           {
             "t": "Salvar esta ordem",
@@ -1157,7 +1157,7 @@
         ],
         "points": [
           "Ela se atualiza sozinha quando o Surco salva tags, ao abrir e quando você fecha o seu programa de DJ.",
-          "As regras leem as tags do arquivo, não o banco do seu programa. Uma lista reúne faixas que o programa já tem e nunca adiciona outras.",
+          "As regras leem as tags do arquivo, menos “Reproduções”, que vem de cada programa. Uma lista reúne faixas que o programa já tem e nunca adiciona outras.",
           "As regras mandam. O que você adicionar ou remover à mão nessa playlist dentro do programa volta a ficar como elas dizem.",
           "No menu da lista você tem “Editar regras…”, “Duplicar” e “Apagar”, que a remove de todos os programas."
         ],

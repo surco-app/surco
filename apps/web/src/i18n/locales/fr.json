@@ -260,7 +260,7 @@
           {
             "t": "Les listes intelligentes de Surco",
             "s": "Une liste par règles sur tes tags, que ton logiciel DJ voit comme une playlist normale.",
-            "d": "Avec « Nouvelle liste intelligente », tu crées une liste à partir de règles sur les tags de tes fichiers, comme le regroupement, le genre, le BPM, la tonalité ou la note. Elle se tient à jour toute seule et apparaît comme une playlist normale dans chaque logiciel DJ que Surco met à jour, que ce soit rekordbox, Traktor, Engine DJ, Serato ou VirtualDJ. Chaque logiciel ne reçoit que les morceaux qu’il a déjà dans sa collection. Les règles lisent les tags du fichier, pas ce que tu changes seulement dans le logiciel. Si le logiciel est ouvert, elle attend que tu le fermes."
+            "d": "Avec « Nouvelle liste intelligente », tu crées une liste à partir de règles sur les tags de tes fichiers, comme le regroupement, le genre, le BPM, la tonalité ou la note. Elle se tient à jour toute seule et apparaît comme une playlist normale dans chaque logiciel DJ que Surco met à jour, que ce soit rekordbox, Traktor, Engine DJ, Serato ou VirtualDJ. Chaque logiciel ne reçoit que les morceaux qu’il a déjà dans sa collection. Les règles lisent les tags du fichier, pas ce que tu changes seulement dans le logiciel. Seule la règle « Lectures » vient de chaque logiciel, qui compte les siennes. Si le logiciel est ouvert, elle attend que tu le fermes."
           },
           {
             "t": "Enregistrer cet ordre",
@@ -1159,7 +1159,7 @@
         ],
         "points": [
           "Elle se met à jour toute seule quand Surco enregistre des tags, au démarrage et quand tu fermes ton logiciel DJ.",
-          "Les règles lisent les tags du fichier, pas la base de ton logiciel. Une liste réunit des morceaux que le logiciel a déjà et n’en ajoute jamais d’autres.",
+          "Les règles lisent les tags du fichier, sauf « Lectures », qui vient de chaque logiciel. Une liste réunit des morceaux que le logiciel a déjà et n’en ajoute jamais d’autres.",
           "Les règles commandent. Ce que tu ajoutes ou retires à la main dans cette playlist, dans le logiciel, revient à ce qu’elles disent.",
           "Dans le menu de la liste, tu as « Modifier les règles… », « Dupliquer » et « Supprimer », qui la retire de tous les logiciels."
         ],

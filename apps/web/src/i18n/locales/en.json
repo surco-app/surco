@@ -260,7 +260,7 @@
           {
             "t": "Surco smart lists",
             "s": "A list built from rules on your tags, which your DJ program sees as a normal playlist.",
-            "d": "“New smart list” builds a list from rules on your files' tags, such as grouping, genre, BPM, key or rating. It keeps itself up to date and shows up as a normal playlist in every DJ program Surco updates, be it rekordbox, Traktor, Engine DJ, Serato or VirtualDJ. Each program gets only the tracks it already has in its collection. The rules read the file's tags, not what you change only inside the program. If the program is open, it waits for you to close it."
+            "d": "“New smart list” builds a list from rules on your files' tags, such as grouping, genre, BPM, key or rating. It keeps itself up to date and shows up as a normal playlist in every DJ program Surco updates, be it rekordbox, Traktor, Engine DJ, Serato or VirtualDJ. Each program gets only the tracks it already has in its collection. The rules read the file's tags, not what you change only inside the program. Only “Plays” comes from each program, which counts its own. If the program is open, it waits for you to close it."
           },
           {
             "t": "Save this order",
@@ -1157,7 +1157,7 @@
         ],
         "points": [
           "It keeps itself up to date when Surco saves tags, on launch and when you close your DJ program.",
-          "Rules read the file's tags, not your program's database. A list gathers tracks the program already has and never adds others.",
+          "Rules read the file's tags, except “Plays”, counted per program. A list gathers tracks the program already has and never adds others.",
           "The rules win. Whatever you add or remove by hand in that playlist inside the program goes back to what they say.",
           "The list's menu has “Edit rules…”, “Duplicate” and “Delete”, which removes it from every program."
         ],
