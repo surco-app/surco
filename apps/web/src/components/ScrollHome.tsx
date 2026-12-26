@@ -211,6 +211,7 @@ export default function ScrollHome({ copy }: { copy: ScrollHomeCopy }) {
                 <span>
                   <b>Feel The Heat Of The Night</b>
                   <em className="bad">{copy.quality.fake}</em>
+                  <small>{copy.quality.made}</small>
                 </span>
               </p>
               <p data-part="vReal">

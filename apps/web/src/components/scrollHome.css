@@ -21,14 +21,14 @@
   --color-line: #1e2939;
   --color-fg: #f9fafb;
   --color-subtle: #d1d5dc;
-  --color-muted: #a4acba;
+  --color-muted: #99a1af;
   --color-faint: #99a1af;
   --color-blue: #7aa2f7;
   --color-edge: #4a5565;
   color: #f9fafb;
 }
 .portada > footer {
-  background: #030407;
+  background: #0a0a0a;
   margin-top: 0 !important;
 }
 /* The page is wider than the rest of the site, and the logo starts on its same line. */
@@ -192,9 +192,10 @@
   margin-bottom: 60px;
 }
 .portada main .quality {
-  background: #030407;
+  background: #0a0a0a;
 }
 .portada main .quality .stage {
+  background: inherit;
   display: flex;
   flex-direction: column;
   justify-content: center;
@@ -204,7 +205,7 @@
   min-height: 100svh;
 }
 .portada main .quality p {
-  color: #a4acba;
+  color: var(--color-muted);
 }
 .portada main .head {
   display: grid;
@@ -217,8 +218,10 @@
 .portada main .cues .head p {
   max-width: 46em;
 }
+/* The pictures are drawn on pure black; blended, that black gives way to the room's own. */
 .portada main .spec {
   position: relative;
+  mix-blend-mode: lighten;
   flex: 1;
   max-height: 62svh;
   min-height: 240px;
@@ -242,7 +245,7 @@
 }
 .portada main [data-part="wall"] {
   position: absolute;
-  top: 25.2%;
+  top: 22.9%;
   left: 0;
   width: 100%;
   border-top: 2px solid #f7768e;
@@ -282,6 +285,11 @@
   font-weight: 500;
   font-style: normal;
   line-height: 1.35;
+}
+.portada main .verdicts small {
+  display: block;
+  font-size: 14px;
+  color: var(--color-muted);
 }
 .portada main .verdicts b {
   color: #f9fafb;
@@ -370,7 +378,7 @@
   object-fit: cover;
 }
 .portada main .cues {
-  background: #030407;
+  background: #0a0a0a;
 }
 .portada main .cues .stage {
   display: flex;
@@ -383,12 +391,12 @@
   min-height: 100svh;
 }
 .portada main .editor {
-  color: #f0f3ff;
+  color: #f9fafb;
   width: min(1320px, calc(100vw - 40px), calc((100svh - 300px) * 2.25));
   border-radius: 14px;
   overflow: hidden;
-  background: #1b1c26;
-  box-shadow: 0 0 0 1px rgb(160 178 230 / 0.16);
+  background: #1a1b26;
+  box-shadow: 0 0 0 1px color-mix(in srgb, #c0caf5 16%, transparent);
   flex: none;
 }
 .portada main .editor canvas {
@@ -443,7 +451,7 @@
   aspect-ratio: 2274 / 1656;
   border-radius: 16px;
   overflow: hidden;
-  background: #1b1c26;
+  background: #1a1b26;
   box-shadow:
     0 40px 90px -50px rgb(0 0 0 / 0.8),
     0 0 0 1px var(--color-line);
@@ -493,7 +501,7 @@
   padding-block: 10px;
 }
 .portada main .close {
-  background: #030407;
+  background: #0a0a0a;
   overflow: clip;
   display: grid;
   justify-items: center;
@@ -520,7 +528,7 @@
   width: 100%;
   height: auto;
   border-radius: 14px;
-  box-shadow: 0 0 0 1px rgb(160 178 230 / 0.16);
+  box-shadow: 0 0 0 1px color-mix(in srgb, #c0caf5 16%, transparent);
   transform-origin: 50% 100%;
   will-change: transform;
 }
@@ -685,15 +693,15 @@
   box-shadow: 0 96px 224px -80px rgb(0 0 0 / 0.75);
 }
 .portada main .kit > .hole {
-  background: #14151d;
+  background: #16161e;
   border-radius: 8px;
-  box-shadow: 0 0 0 2px #14151d;
+  box-shadow: 0 0 0 2px #16161e;
 }
 .portada main .kit > .piece {
   border-radius: 13px;
   transform-origin: 0 0;
   will-change: transform;
-  outline: 1.6px solid rgb(160 178 230 / var(--rim, 0.2));
+  outline: 1.6px solid color-mix(in srgb, #c0caf5 calc(var(--rim, 0.2) * 100%), transparent);
   outline-offset: -1.6px;
   backface-visibility: hidden;
 }
@@ -771,11 +779,11 @@
     color 0.3s ease;
 }
 .portada[data-room="hero"] .hero .stage {
-  background: #030407;
+  background: #0a0a0a;
 }
 .portada[data-room="hero"] .hero .app,
 .portada[data-room="hero"] .kit > .floor {
-  box-shadow: 0 0 0 1px rgb(160 178 230 / 0.16);
+  box-shadow: 0 0 0 1px color-mix(in srgb, #c0caf5 16%, transparent);
 }
 @media (max-width: 820px) and (orientation: portrait) {
   .portada[data-room="hero"] .hero .app,

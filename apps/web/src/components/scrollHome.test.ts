@@ -398,3 +398,39 @@ describe('the pace of the tilt', () => {
     expect((1 - ease60(0.09, frame / 2)) ** 2).toBeCloseTo(1 - ease60(0.09, frame), 10)
   })
 })
+
+describe('the look of the scroll home', () => {
+  // The track is a good release: the fake is a copy made to show the wall. Named without saying
+  // so, the page would be calling somebody's record a fake.
+  it.each(homes)('says in %s that the fake was made from an MP3', async (lng, copy) => {
+    const fake = (await markup(lng, copy)).querySelector('[data-part="vFake"]')
+    expect(fake?.textContent).toMatch(/MP3/)
+    expect(fake?.textContent).toMatch(/128/)
+    expect(fake?.textContent).toMatch(/FLAC/)
+  })
+
+  const css = readFileSync(join(import.meta.dirname, 'scrollHome.css'), 'utf8')
+
+  // The site and the app each have one palette. A tone made up for one section is a tone the
+  // next theme change forgets, so this page may only name colours that already live there.
+  it('paints with the colours of the palettes and no others', () => {
+    const palette = readFileSync(join(import.meta.dirname, '../index.css'), 'utf8')
+    const own = new Set(palette.match(/#[0-9a-f]{6}\b/gi))
+    expect([...new Set(css.match(/#[0-9a-f]{3,8}\b/gi))].filter((hex) => !own.has(hex))).toEqual([])
+    expect((css.match(/rgb\([^)]*/g) ?? []).filter((rgb) => !rgb.startsWith('rgb(0 0 0'))).toEqual(
+      [],
+    )
+  })
+
+  // The picture is drawn from 0 to 22.05 kHz. A line set at another height than its own label
+  // would teach a visitor to read the cut in the wrong place.
+  it('draws the wall at the frequency it names', () => {
+    const top = Number(css.match(/\[data-part="wall"\] \{[^}]*?top: ([\d.]+)%/)?.[1])
+    for (const [, copy] of homes)
+      expect(22.05 * (1 - top / 100)).toBeCloseTo(
+        Number(copy.quality.wall.replace(/[^\d.,]/g, '').replace(',', '.')),
+        1,
+      )
+    expect(homes[0][1].quality.wall).toMatch(/^17/)
+  })
+})
