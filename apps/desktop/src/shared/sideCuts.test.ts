@@ -85,9 +85,9 @@ describe('cutsForDurations', () => {
 
   it('keeps to the real gap when a stop sits seconds before it', () => {
     const levels = side([
-      { sec: 222, db: -15 },
+      { sec: 230, db: -15 },
       { sec: 1.5, db: -55 },
-      { sec: 16.5, db: -15 },
+      { sec: 8.5, db: -15 },
       { sec: 2, db: -55 },
       { sec: 200, db: -15 },
     ])
@@ -115,6 +115,25 @@ describe('cutsForDurations', () => {
     expect(cuts.map((cut) => cut.gap)).toEqual([true, true])
     expect(cuts[0].sec).toBeCloseTo(201, 1)
     expect(cuts[1].sec).toBeCloseTo(453, 1)
+  })
+
+  const oneGap = side([
+    { sec: 200, db: -15 },
+    { sec: 2, db: -55 },
+    { sec: 210, db: -15 },
+  ])
+
+  // A short interlude puts two boundaries within reach of the same gap: the second
+  // one goes by length, or the track between them would have nothing in it.
+  it('never gives the same gap to two boundaries', () => {
+    const cuts = cutsForDurations(oneGap, [200, 10, 200])
+
+    expect(cuts.map((cut) => cut.gap)).toEqual([true, false])
+    expect(cuts[1].sec).toBeGreaterThan(cuts[0].sec)
+  })
+
+  it('drops the cut a length of zero would repeat', () => {
+    expect(cutsForDurations(oneGap, [200, 0, 210])).toHaveLength(1)
   })
 
   // A release longer than the recording (wrong side picked) must not ask for
@@ -151,8 +170,93 @@ describe('trackRanges', () => {
 
     const [only] = trackRanges(levels, [])
 
-    expect(only.startSec).toBeCloseTo(6, 5)
-    expect(only.endSec).toBeCloseTo(306, 5)
+    expect(only.startSec).toBeCloseTo(5.9, 5)
+    expect(only.endSec).toBeCloseTo(306.1, 5)
+  })
+
+  // 10 s from -15 dB down to -50 dB, the way a song fades into the surface noise.
+  const fade = Array.from({ length: 100 }, (_, i) => -15 - (35 * i) / 99)
+  const lastAudibleSec = (fade.filter((db) => db > -48).length - 1) * SIDE_LEVEL_STEP_SEC
+
+  it('keeps a fade-out that sinks into the surface noise', () => {
+    const levels = [
+      ...side([{ sec: 200, db: -15 }]),
+      ...fade,
+      ...side([
+        { sec: 3, db: -55 },
+        { sec: 200, db: -15 },
+      ]),
+    ]
+
+    const [first] = trackRanges(levels, cutsForCount(levels, 2))
+
+    expect(first.endSec).toBeGreaterThanOrEqual(200 + lastAudibleSec)
+    expect(first.endSec).toBeLessThan(210.5)
+  })
+
+  it('keeps the fade-out that ends the side', () => {
+    const levels = [...side([{ sec: 200, db: -15 }]), ...fade, ...side([{ sec: 12, db: -55 }])]
+
+    const [only] = trackRanges(levels, [])
+
+    expect(only.endSec).toBeGreaterThanOrEqual(200 + lastAudibleSec)
+    expect(only.endSec).toBeLessThan(210.5)
+  })
+
+  it('keeps a quiet intro on the first track', () => {
+    const levels = side([
+      { sec: 6, db: -55 },
+      { sec: 8, db: -40 },
+      { sec: 200, db: -15 },
+    ])
+
+    const [only] = trackRanges(levels, [])
+
+    expect(only.startSec).toBeCloseTo(5.9, 5)
+  })
+
+  // The level of a quiet intro flickers around the threshold; a blink is not its start.
+  it('does not stop at a brief dip inside a quiet intro', () => {
+    const levels = side([
+      { sec: 6, db: -55 },
+      { sec: 4, db: -40 },
+      { sec: 0.2, db: -55 },
+      { sec: 4, db: -40 },
+      { sec: 200, db: -15 },
+    ])
+
+    const [only] = trackRanges(levels, [])
+
+    expect(only.startSec).toBeCloseTo(5.9, 5)
+  })
+
+  it('takes a click inside the gap for noise, not music', () => {
+    const levels = side([
+      { sec: 100, db: -15 },
+      { sec: 1.4, db: -55 },
+      { sec: 0.1, db: -20 },
+      { sec: 1.5, db: -55 },
+      { sec: 100, db: -15 },
+    ])
+
+    const [first, second] = trackRanges(levels, [{ sec: 101.5, gap: true }])
+
+    expect(first.endSec).toBeCloseTo(100.1, 5)
+    expect(second.startSec).toBeCloseTo(102.9, 5)
+  })
+
+  // Two tracks must never claim the same audio, however narrow the space between them.
+  it('does not overlap the tracks across a gap narrower than their padding', () => {
+    const levels = side([
+      { sec: 100, db: -15 },
+      { sec: 0.1, db: -55 },
+      { sec: 0.1, db: -17 },
+      { sec: 100, db: -15 },
+    ])
+
+    const [first, second] = trackRanges(levels, [{ sec: 100.05, gap: true }])
+
+    expect(first.endSec).toBeLessThanOrEqual(second.startSec)
   })
 })
 

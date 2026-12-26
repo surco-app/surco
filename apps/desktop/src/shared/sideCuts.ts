@@ -54,6 +54,16 @@ const END_DRIFT_SEC = 3
 const END_DRIFT_COST = 1.5
 const BEAM_WIDTH = 200
 
+// Trimming measures silence from the noise floor, not from the music as the ranking
+// does: a fade or a quiet intro sits far below the music and still belongs to the song.
+const NOISE_MARGIN_DB = 6
+const GAP_REACH_SEC = 3
+const FLOOR_STEPS = 5
+// A shorter burst of noise is a click on the record, not the music coming back.
+const MUSIC_STEPS = 3
+const EDGE_DIP_STEPS = 2
+const PAD_SEC = 0.1
+
 const steps = (sec: number): number => Math.round(sec / SIDE_LEVEL_STEP_SEC)
 
 function percentile(levels: number[], from: number, to: number, q: number): number {
@@ -132,7 +142,9 @@ export function suggestedCount(levelsDb: ArrayLike<number>): number {
 }
 
 // One cut per boundary between the given lengths. Each is measured from the cut
-// before it, so speed drift doesn't pile up along the side.
+// before it, so speed drift doesn't pile up along the side. There can be fewer than
+// length - 1: a boundary past the end of the audio, or not after the one before it, is
+// dropped.
 export function cutsForDurations(levelsDb: ArrayLike<number>, durationsSec: number[]): SideCut[] {
   const { gaps, startSec, endSec } = rankGaps(levelsDb, GUIDED_CANDIDATES)
   let paths: { sec: number; cost: number; cuts: SideCut[] }[] = [
@@ -143,6 +155,7 @@ export function cutsForDurations(levelsDb: ArrayLike<number>, durationsSec: numb
     for (const path of paths) {
       const want = path.sec + duration
       for (const gap of gaps) {
+        if (gap.sec <= path.sec) continue
         const off = Math.abs(gap.sec - want)
         if (off > NEAR_SEC) continue
         next.push({
@@ -164,19 +177,70 @@ export function cutsForDurations(levelsDb: ArrayLike<number>, durationsSec: numb
     path.cost +
     END_DRIFT_COST * Math.max(0, Math.abs(endSec - path.sec - lastDuration) - END_DRIFT_SEC)
   const best = paths.reduce((a, b) => (total(b) < total(a) ? b : a))
-  return best.cuts.filter((cut) => cut.sec < endSec)
+  return best.cuts.filter(
+    (cut, i) => cut.sec < endSec && cut.sec > (best.cuts[i - 1]?.sec ?? startSec),
+  )
 }
 
-// The quiet stretch a cut sits in, as the first and one-past-last quiet steps.
-function quietRun(levels: number[], sec: number): { from: number; to: number } | null {
-  const at = Math.floor(sec / SIDE_LEVEL_STEP_SEC)
-  const threshold = musicAround(levels, at) - QUIET_MARGIN_DB
-  if (!(levels[at] < threshold)) return null
-  let from = at
-  while (from > 0 && levels[from - 1] < threshold) from--
-  let to = at + 1
-  while (to < levels.length && levels[to] < threshold) to++
-  return { from, to }
+// The lowest half second near a cut: where the gap is surest, and its noise floor.
+function quietestSpot(levels: number[], sec: number): { step: number; floorDb: number } {
+  const at = steps(sec)
+  const reach = steps(GAP_REACH_SEC)
+  const half = Math.floor(FLOOR_STEPS / 2)
+  let quietest = at
+  let lowest = Number.POSITIVE_INFINITY
+  const to = Math.min(levels.length - 1 - half, at + reach)
+  for (let i = Math.max(half, at - reach); i <= to; i++) {
+    let sum = 0
+    for (let k = i - half; k <= i + half; k++) sum += levels[k]
+    if (sum < lowest) {
+      lowest = sum
+      quietest = i
+    }
+  }
+  return { step: quietest, floorDb: lowest / FLOOR_STEPS }
+}
+
+// The first step of the music met walking from a gap in one direction.
+function musicFrom(
+  levels: number[],
+  from: number,
+  direction: 1 | -1,
+  threshold: number,
+): number | null {
+  let loud = 0
+  for (let k = from; k >= 0 && k < levels.length; k += direction) {
+    loud = levels[k] > threshold ? loud + 1 : 0
+    if (loud === MUSIC_STEPS) return k - direction * (MUSIC_STEPS - 1)
+  }
+  return null
+}
+
+// Where the music on each side of a gap ends and starts again, in seconds.
+function gapEdges(levels: number[], sec: number): { endSec: number; startSec: number } | null {
+  const { step: quietest, floorDb } = quietestSpot(levels, sec)
+  const threshold = floorDb + NOISE_MARGIN_DB
+  const before = musicFrom(levels, quietest, -1, threshold)
+  const after = musicFrom(levels, quietest + 1, 1, threshold)
+  if (before === null || after === null) return null
+  const endSec = (before + 1) * SIDE_LEVEL_STEP_SEC + PAD_SEC
+  const startSec = after * SIDE_LEVEL_STEP_SEC - PAD_SEC
+  if (endSec <= startSec) return { endSec, startSec }
+  const middle = (endSec + startSec) / 2
+  return { endSec: middle, startSec: middle }
+}
+
+// Moves a bound of the side outwards for as long as there is something above the noise.
+function reachOut(levels: number[], from: number, direction: 1 | -1, threshold: number): number {
+  let edge = from
+  let quiet = 0
+  for (let k = from + direction; k >= 0 && k < levels.length; k += direction) {
+    if (levels[k] > threshold) {
+      edge = k
+      quiet = 0
+    } else if (++quiet > EDGE_DIP_STEPS) break
+  }
+  return edge
 }
 
 // cuts must be in time order. The silence of a gap belongs to neither neighbour; a cut
@@ -186,14 +250,21 @@ export function trackRanges(
   cuts: SideCut[],
 ): { startSec: number; endSec: number }[] {
   const levels = Array.from(levelsDb)
-  const music = rankGaps(levels)
+  const bounds = rankGaps(levels)
+  const threshold = percentile(levels, 0, levels.length, 0.01) + NOISE_MARGIN_DB
+  const first = reachOut(levels, steps(bounds.startSec), -1, threshold)
+  const last = reachOut(levels, steps(bounds.endSec) - 1, 1, threshold)
   const ranges: { startSec: number; endSec: number }[] = []
-  let startSec = music.startSec
+  let startSec = Math.max(0, first * SIDE_LEVEL_STEP_SEC - PAD_SEC)
   for (const cut of cuts) {
-    const run = cut.gap ? quietRun(levels, cut.sec) : null
-    ranges.push({ startSec, endSec: run ? run.from * SIDE_LEVEL_STEP_SEC : cut.sec })
-    startSec = run ? run.to * SIDE_LEVEL_STEP_SEC : cut.sec
+    const edges = cut.gap ? gapEdges(levels, cut.sec) : null
+    ranges.push({ startSec, endSec: edges?.endSec ?? cut.sec })
+    startSec = edges?.startSec ?? cut.sec
   }
-  ranges.push({ startSec, endSec: music.endSec })
+  const length = levels.length * SIDE_LEVEL_STEP_SEC
+  ranges.push({
+    startSec,
+    endSec: Math.min(length, (last + 1) * SIDE_LEVEL_STEP_SEC + PAD_SEC),
+  })
   return ranges
 }
