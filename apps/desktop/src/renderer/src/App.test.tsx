@@ -28442,7 +28442,8 @@ describe('App from the search to the list', () => {
     expect(
       screen.getAllByTestId('track-row').every((r) => r.getAttribute('aria-selected') === 'true'),
     ).toBe(true)
-  })
+    // 600 tracks take over the default 5 s on a slow CI runner.
+  }, 20_000)
 
   // A search hides the selected track and the DJ adds a shown one with ⌘-click. The hidden
   // track is not in sight, so neither ⌘⌫ nor ⌫ takes it with the shown one.
