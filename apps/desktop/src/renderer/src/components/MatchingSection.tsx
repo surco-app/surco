@@ -46,7 +46,7 @@ function TryButton({
       tabIndex={-1}
       onClick={() => onTry(track)}
       aria-label={`${label} · ${track.title}`}
-      className="press relative flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-fg-dim opacity-0 hover:bg-[var(--color-hover)] hover:text-fg focus-visible:opacity-100 group-focus-within/row:opacity-100 group-hover/row:opacity-100"
+      className="press relative col-start-1 row-start-1 flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-fg-dim opacity-0 hover:bg-[var(--color-hover)] hover:text-fg focus-visible:opacity-100 group-focus-within/row:opacity-100 group-hover/row:opacity-100"
     >
       <Play size={13} fill="currentColor" aria-hidden="true" />
       <Tooltip label={label} />
@@ -422,11 +422,11 @@ export function MatchingSection({
                     <span className="min-w-0 flex-1">
                       <TrackLine track={s.track} />
                     </span>
-                    {onTry && <TryButton track={s.track} onTry={onTry} />}
                     <SuggestionActions
                       times={s.times}
                       names={s.track.title}
                       walked
+                      play={onTry && <TryButton track={s.track} onTry={onTry} />}
                       onDismiss={(el) => {
                         markLeaving(el)
                         onDismiss(s)

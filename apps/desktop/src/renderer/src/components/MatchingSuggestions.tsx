@@ -33,24 +33,33 @@ export function SuggestionActions({
   times,
   names,
   walked = false,
+  play,
   onDismiss,
   onMatch,
 }: {
   times: number
   names: string
   walked?: boolean
+  // Seen in the place of the count while the row is pointed at: a place of its own, empty the
+  // rest of the time, left the name of a narrow row with four letters.
+  play?: React.ReactNode
   onDismiss: (el: HTMLElement) => void
   onMatch: (el: HTMLElement) => void
 }): React.JSX.Element {
   const { t: tr } = useTranslation()
   return (
     <span className="flex items-center gap-0.5">
-      <span
-        data-testid="matching-suggestion-times"
-        className="mr-0.5 min-w-[22px] text-right text-xs tabular-nums text-fg-dim"
-      >
-        <span aria-hidden="true">{times}×</span>
-        <span className="sr-only">{tr('sources.matchingTimes', { count: times })}</span>
+      <span className="mr-0.5 grid items-center justify-items-end">
+        <span
+          data-testid="matching-suggestion-times"
+          className={`col-start-1 row-start-1 min-w-[22px] text-right text-xs tabular-nums text-fg-dim ${
+            play ? 'group-focus-within/row:opacity-0 group-hover/row:opacity-0' : ''
+          }`}
+        >
+          <span aria-hidden="true">{times}×</span>
+          <span className="sr-only">{tr('sources.matchingTimes', { count: times })}</span>
+        </span>
+        {play}
       </span>
       <button
         type="button"

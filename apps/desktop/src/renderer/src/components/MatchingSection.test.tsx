@@ -735,6 +735,24 @@ describe('MatchingSection', () => {
     expect(onTry).toHaveBeenCalledWith(COLLECTION[2])
   })
 
+  // Play kept a place of its own while unseen, and in a narrow editor the name beside it was
+  // down to four letters. It takes the count's place instead, so nothing changes width.
+  it('shows play in the place of the count while the row is pointed at', () => {
+    setup([], true, [suggest(COLLECTION[2], 3)], { onTry: vi.fn() })
+    const play = screen.getByTestId('matching-mix')
+    const times = screen.getByTestId('matching-suggestion-times')
+    expect(play.parentElement).toBe(times.parentElement)
+    expect(play).toHaveClass('col-start-1', 'row-start-1')
+    expect(times).toHaveClass('col-start-1', 'row-start-1', 'group-hover/row:opacity-0')
+  })
+
+  it('keeps the count in sight where there is no play to take its place', () => {
+    setup([], true, [suggest(COLLECTION[2], 3)])
+    expect(screen.getByTestId('matching-suggestion-times')).not.toHaveClass(
+      'group-hover/row:opacity-0',
+    )
+  })
+
   it('still names rekordbox in the rekordbox tab', () => {
     setup([])
     expect(screen.getByTestId('matching-search')).toHaveAttribute('placeholder', 'Search rekordbox')
