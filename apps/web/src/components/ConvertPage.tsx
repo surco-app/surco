@@ -263,7 +263,7 @@ export default function ConvertPage({ page }: { page: Page }) {
           <div className="mt-8">
             {faq.map((item) => (
               <details key={item.q} className="group border-b border-line/60 py-4">
-                <summary className="flex cursor-pointer list-none items-center justify-between gap-4 text-sm font-medium text-fg transition-colors hover:text-blue [&::-webkit-details-marker]:hidden">
+                <summary className="-my-4 flex cursor-pointer list-none items-center justify-between gap-4 py-4 text-sm font-medium text-fg transition-colors hover:text-blue [&::-webkit-details-marker]:hidden">
                   {item.q}
                   <span
                     className="font-mono text-lg leading-none text-blue transition-transform duration-200 group-open:rotate-45"

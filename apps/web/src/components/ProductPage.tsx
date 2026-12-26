@@ -94,11 +94,18 @@ function BlockBody({ block }: { block: Block }) {
     case 'compare':
       return (
         <>
-          <div className="mt-8 overflow-x-auto">
+          {/* biome-ignore lint/a11y/useSemanticElements: a <section> would trip noNoninteractiveTabindex, and the scrollable table needs its tab stop */}
+          <div
+            role="region"
+            aria-label={block.products.join(', ')}
+            // biome-ignore lint/a11y/noNoninteractiveTabindex: a scrollable region is unreachable by keyboard without a tab stop (WCAG 2.1.1)
+            tabIndex={0}
+            className="mt-8 overflow-x-auto"
+          >
             <table className="w-full border-collapse text-left text-sm sm:text-base">
               <thead>
                 <tr className="text-sm text-faint">
-                  <th className="py-2.5 pr-4 font-medium">
+                  <th className="sticky left-0 bg-bg py-2.5 pr-4 font-medium">
                     <span className="sr-only">{t('productPages.common.feature')}</span>
                   </th>
                   {block.products.map((product, i) => (
@@ -114,7 +121,10 @@ function BlockBody({ block }: { block: Block }) {
               <tbody>
                 {block.rows.map((row) => (
                   <tr key={row.label} className="border-t border-line align-top last:border-b">
-                    <th scope="row" className="py-3 pr-4 font-normal text-muted">
+                    <th
+                      scope="row"
+                      className="sticky left-0 bg-bg py-3 pr-4 font-normal text-muted"
+                    >
                       {row.label}
                     </th>
                     {row.cells.map((cell, i) => (
@@ -207,7 +217,7 @@ export default function ProductPage({ id }: { id: ProductPageId }) {
           <div className="mt-6 max-w-3xl">
             {page.faq.map((item) => (
               <details key={item.q} className="group border-b border-line py-4">
-                <summary className="flex cursor-pointer list-none items-center justify-between gap-4 font-medium text-fg transition-colors hover:text-blue [&::-webkit-details-marker]:hidden">
+                <summary className="-my-4 flex cursor-pointer list-none items-center justify-between gap-4 py-4 font-medium text-fg transition-colors hover:text-blue [&::-webkit-details-marker]:hidden">
                   {item.q}
                   <span
                     className="font-mono text-lg leading-none text-blue transition-transform duration-200 group-open:rotate-45"

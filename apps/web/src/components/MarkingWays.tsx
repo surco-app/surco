@@ -41,7 +41,7 @@ export default function MarkingWays({ words }: { words: CueFlowWords }) {
                 <a
                   data-testid="marking-way-open"
                   href={row.openHref}
-                  className="shrink-0 text-sm font-medium text-fg underline-offset-4 hover:underline"
+                  className="shrink-0 text-sm font-medium text-fg underline-offset-4 hover:underline touch:hidden"
                 >
                   {t('sharedFlow.open')}
                 </a>
