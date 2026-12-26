@@ -1,0 +1,140 @@
+import { describe, expect, it } from 'vitest'
+import { SIDE_LEVEL_STEP_SEC } from '../../../shared/sideCuts'
+import type { Release, ReleaseTrack } from '../../../shared/types'
+import { assignTracks } from './assign'
+import { cutsForRelease, pieceName, sideTracks } from './sideRelease'
+
+const t = (position: string, duration?: string, title = `Song ${position}`): ReleaseTrack => ({
+  position,
+  title,
+  duration,
+})
+
+const release = (...tracklist: ReleaseTrack[]): Release => ({
+  provider: 'discogs',
+  id: 1,
+  title: 'Record',
+  artists: [{ name: 'Artist' }],
+  tracklist,
+})
+
+const positions = (tracks: ReleaseTrack[]): string[] => tracks.map((track) => track.position)
+
+// Music at one level for totalSec, with two seconds of near silence around each gap.
+const side = (totalSec: number, gapsSec: number[] = []): number[] =>
+  Array.from({ length: Math.round(totalSec / SIDE_LEVEL_STEP_SEC) }, (_, i) =>
+    gapsSec.some((gap) => Math.abs(i * SIDE_LEVEL_STEP_SEC - gap) < 1) ? -60 : -10,
+  )
+
+describe('sideTracks', () => {
+  const twoSides = release(t('A1', '3:00'), t('A2', '3:00'), t('B1', '5:00'), t('B2', '4:00'))
+
+  it('picks side B when the recording lasts as long as side B', () => {
+    expect(positions(sideTracks(twoSides, 545))).toEqual(['B1', 'B2'])
+  })
+
+  it('picks among all the records of a release with several', () => {
+    const double = release(t('A1', '3:00'), t('B1', '5:00'), t('C1', '7:00'), t('D1', '9:00'))
+    expect(positions(sideTracks(double, 425))).toEqual(['C1'])
+  })
+
+  it('keeps a lettered position without a number as its own side', () => {
+    const single = release(t('A', '3:00'), t('AA1', '6:00'), t('AA2', '1:00'))
+    expect(positions(sideTracks(single, 420))).toEqual(['AA1', 'AA2'])
+  })
+
+  it('reads a side letter whatever its case', () => {
+    const mixed = release(t('a1', '3:00'), t('A2', '3:00'), t('B1', '1:00'))
+    expect(positions(sideTracks(mixed, 360))).toEqual(['a1', 'A2'])
+  })
+
+  it('reads lengths past an hour', () => {
+    const long = release(t('A1', '3:45'), t('B1', '1:02:10'))
+    expect(positions(sideTracks(long, 3700))).toEqual(['B1'])
+  })
+
+  it('leaves out a row without a title, which has nothing to name a file with', () => {
+    const indexed = release(t('A1', '3:00'), t('A2', '3:00', ''))
+    expect(positions(sideTracks(indexed, 180))).toEqual(['A1'])
+  })
+
+  it('takes the whole list of a CD, which has no sides', () => {
+    const cd = release(t('1', '3:00'), t('2', '4:00'), t('3', '5:00'))
+    expect(positions(sideTracks(cd, 200))).toEqual(['1', '2', '3'])
+  })
+
+  it('leaves out a heading row, which is not music on the record', () => {
+    const headed = release(t('', undefined, 'Disc one'), t('1', '3:00'), t('2', '4:00'))
+    expect(positions(sideTracks(headed, 420))).toEqual(['1', '2'])
+  })
+
+  // A side with an unknown or zero length would add up short and win or lose by accident.
+  it.each([undefined, '', '0:00'])('does not judge a side by a sum missing %j', (unknown) => {
+    const partial = release(t('A1', '3:00'), t('A2', unknown), t('B1', '9:00'))
+    expect(positions(sideTracks(partial, 180))).toEqual(['B1'])
+  })
+
+  it('takes the first side when no side has all its lengths', () => {
+    const unknown = release(t('A1'), t('A2', '3:00'), t('B1'))
+    expect(positions(sideTracks(unknown, 600))).toEqual(['A1', 'A2'])
+  })
+
+  it('gives no tracks for a release without a tracklist', () => {
+    expect(sideTracks(release(), 600)).toEqual([])
+  })
+
+  it('leaves a recorded piece the release does not list without a track', () => {
+    const tracks = sideTracks(release(t('A1', '3:00'), t('A2', '4:00')), 720)
+    const pieces = [180, 240, 300].map((durationSec, i) => ({
+      id: String(i),
+      target: { title: '', durationSec },
+    }))
+    const assigned = assignTracks(pieces, tracks).map((piece) => piece.track?.position)
+    expect(assigned).toEqual(['A1', 'A2', undefined])
+  })
+})
+
+describe('cutsForRelease', () => {
+  it('cuts where the lengths say even without silence between the songs', () => {
+    expect(cutsForRelease(side(300), [t('A1', '1:40'), t('A2', '3:20')])).toEqual([
+      { sec: 100, gap: false },
+    ])
+  })
+
+  it('splits by the number of tracks when one length is missing', () => {
+    const cuts = cutsForRelease(side(300, [100, 200]), [t('A1', '1:40'), t('A2'), t('A3', '1:40')])
+    expect(cuts.map((cut) => Math.round(cut.sec))).toEqual([100, 200])
+  })
+
+  it('does not take a zero length as a real one', () => {
+    const cuts = cutsForRelease(side(300, [100]), [t('A1', '0:00'), t('A2', '3:20')])
+    expect(cuts.map((cut) => Math.round(cut.sec))).toEqual([100])
+  })
+
+  it('does not cut a side that holds one track', () => {
+    expect(cutsForRelease(side(300, [100]), [t('A', '5:00')])).toEqual([])
+  })
+
+  it('does not cut when there are no tracks', () => {
+    expect(cutsForRelease(side(300, [100]), [])).toEqual([])
+  })
+})
+
+describe('pieceName', () => {
+  it('names a file after its position and title', () => {
+    expect(pieceName(0, t('B2', '3:00', 'Night Drive'))).toBe('B2 Night Drive')
+  })
+
+  it('keeps the mix name, which tells two versions of a song apart', () => {
+    const mix = { ...t('A1', '3:00', 'Night Drive'), mixName: 'Dub' }
+    expect(pieceName(0, mix)).toBe('A1 Night Drive (Dub)')
+  })
+
+  it('keeps a position without letters as the release numbers it', () => {
+    expect(pieceName(0, t('3', '3:00', 'Night Drive'))).toBe('3 Night Drive')
+  })
+
+  it('numbers a piece the release has no track for by its place on the side', () => {
+    expect(pieceName(2)).toBe('A3')
+  })
+})
