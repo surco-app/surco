@@ -2,6 +2,7 @@ import type React from 'react'
 import { useTranslation } from 'react-i18next'
 import { useSkeletonHandoff } from '../hooks/useSkeletonHandoff'
 import { useTrackProperties } from '../hooks/useTrackProperties'
+import { WINDOW_SCROLL } from '../lib/windowScroll'
 import type { TrackItem } from '../types'
 import { ModalCloseButton, ModalHeader } from './ModalHeader'
 import { ModalShell } from './ModalShell'
@@ -32,7 +33,7 @@ export function InfoModal({ track, onClose }: Props): React.JSX.Element {
       <ModalHeader id="info-title" title={tr('info.title')} flush>
         <ModalCloseButton testid="info-close" onClose={onClose} />
       </ModalHeader>
-      <div className="-mx-2 overflow-y-auto px-2 pb-1">
+      <div className={`${WINDOW_SCROLL} pb-1`}>
         {properties ? (
           <PropertiesReadout
             properties={properties}

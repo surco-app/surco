@@ -8,6 +8,7 @@ import {
   SECONDARY_BUTTON,
   SECONDARY_BUTTON_SMALL,
 } from './lib/buttons'
+import { WINDOW_SCROLL, WINDOW_SCROLL_BLEED } from './lib/windowScroll'
 
 const root = fileURLToPath(new URL('.', import.meta.url))
 const sources = (readdirSync(root, { recursive: true }) as string[])
@@ -539,6 +540,29 @@ describe('a window opens with one title bar', () => {
 describe('the main action of a panel fits the narrowest editor', () => {
   it('lets the words of a small main button wrap', () => {
     expect(PRIMARY_BUTTON_SMALL).not.toMatch(/whitespace-nowrap|truncate/)
+  })
+})
+
+// The bar's reserved place inside a scroller made each window's content end 9 px before its
+// footer, and every window took it back its own way or not at all.
+describe('what scrolls inside a window ends where its footer does', () => {
+  it('takes the margins of its scroller from the shared piece', () => {
+    const windows = sources.filter((file) =>
+      readFileSync(join(root, file), 'utf8').includes('<ModalHeader'),
+    )
+    const byHand = windows.filter((file) =>
+      /['"`][^'"`\n]*-mx-\d[^'"`\n]*overflow-y-auto/.test(readFileSync(join(root, file), 'utf8')),
+    )
+    expect(byHand).toEqual([])
+  })
+
+  it('cancels the 9 px the page reserves for the bar', () => {
+    const css = readFileSync(join(root, 'index.css'), 'utf8')
+    const gutter = Number(css.match(/::-webkit-scrollbar \{\s*width: (\d+)px/)?.[1])
+    const px = (scroll: string, side: string) =>
+      Number(scroll.match(new RegExp(`${side}-\\[(\\d+)px\\]`))?.[1])
+    expect(px(WINDOW_SCROLL, '-mr')).toBe(8 + gutter)
+    expect(px(WINDOW_SCROLL_BLEED, 'pr')).toBe(24 - gutter)
   })
 })
 

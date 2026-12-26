@@ -6,6 +6,7 @@ import { mainErrorMessage } from '../lib/ipcError'
 import { buildM3u } from '../lib/m3u'
 import { buildRekordboxXml } from '../lib/rekordbox'
 import { buildTraktorNml } from '../lib/traktor'
+import { WINDOW_SCROLL } from '../lib/windowScroll'
 import type { TrackItem } from '../types'
 import { ModalCloseButton, ModalHeader } from './ModalHeader'
 import { ModalShell } from './ModalShell'
@@ -100,7 +101,7 @@ export function ExportModal({
       {/* The padding, taken back by the margins, leaves the focus ring room inside the clip. */}
       <div
         data-testid="export-targets"
-        className="-mx-2 mt-3 -mb-1 flex min-h-0 flex-col gap-2 overflow-y-auto px-2 py-1"
+        className={`${WINDOW_SCROLL} mt-3 -mb-1 flex flex-col gap-2 py-1`}
       >
         {targets.map((t) => (
           <button

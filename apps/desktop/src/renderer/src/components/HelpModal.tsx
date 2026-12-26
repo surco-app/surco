@@ -6,6 +6,7 @@ import { SECONDARY_BUTTON } from '../lib/buttons'
 import { openFeedback } from '../lib/feedback'
 import { useOpenSettings } from '../lib/openSettingsContext'
 import { isMacOS, isWindows } from '../lib/platform'
+import { WINDOW_SCROLL } from '../lib/windowScroll'
 import { ModalCloseButton, ModalHeader } from './ModalHeader'
 import { ModalShell } from './ModalShell'
 import { SectionBody } from './SectionBody'
@@ -37,7 +38,7 @@ export function HelpModal({ onClose }: Props): React.JSX.Element {
         <ModalCloseButton testid="help-close" onClose={onClose} />
       </ModalHeader>
 
-      <div className="-mx-2 -my-1 overflow-y-auto px-2 py-1">
+      <div className={`${WINDOW_SCROLL} -my-1 py-1`}>
         {items.map((id) => {
           const isOpen = open === id
           return (

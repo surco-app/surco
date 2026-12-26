@@ -23,6 +23,7 @@ import {
   splitArtists,
 } from '../lib/tracklistMatch'
 import { parseTracklist, type TracklistLine } from '../lib/tracklistParse'
+import { WINDOW_SCROLL_BLEED } from '../lib/windowScroll'
 import { ModalCloseButton, ModalHeader } from './ModalHeader'
 import { ModalShell } from './ModalShell'
 import { Tooltip } from './Tooltip'
@@ -292,7 +293,7 @@ export function PasteTracklistModal({
         <>
           <div
             data-testid="paste-tracklist-body"
-            className="-mx-6 flex min-h-0 flex-1 flex-col overflow-y-auto px-6"
+            className={`${WINDOW_SCROLL_BLEED} flex flex-1 flex-col`}
           >
             {create && (
               <label className="mb-3 block">

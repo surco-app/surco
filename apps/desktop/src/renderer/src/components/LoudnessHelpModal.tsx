@@ -1,5 +1,6 @@
 import type React from 'react'
 import { useTranslation } from 'react-i18next'
+import { WINDOW_SCROLL } from '../lib/windowScroll'
 import { GRADE_MARK, GRADE_NAME } from './LoudnessReadout'
 import { ModalCloseButton, ModalHeader } from './ModalHeader'
 import { ModalShell } from './ModalShell'
@@ -29,7 +30,7 @@ export function LoudnessHelpModal({ onClose }: Props): React.JSX.Element {
         <ModalCloseButton testid="loudness-help-close" onClose={onClose} />
       </ModalHeader>
 
-      <div className="-mx-2 space-y-3 overflow-y-auto px-2 text-sm leading-relaxed text-fg-dim">
+      <div className={`${WINDOW_SCROLL} space-y-3 text-sm leading-relaxed text-fg-dim`}>
         {/* Each metric now carries the band the app itself grades as good, and whether
             Surco can do anything about it. A user wrote asking for exactly this: the
             figures meant nothing without a target to compare them to, and there was no

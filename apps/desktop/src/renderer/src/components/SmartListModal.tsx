@@ -19,6 +19,7 @@ import { useDebouncedValue } from '../hooks/useDebouncedValue'
 import { useLatest } from '../hooks/useLatest'
 import { PRIMARY_BUTTON } from '../lib/buttons'
 import { labeledFields } from '../lib/fields'
+import { WINDOW_SCROLL } from '../lib/windowScroll'
 import { DIALOG_CHROME } from './ConfirmDialog'
 import { ModalCloseButton, ModalHeader } from './ModalHeader'
 import { ModalShell } from './ModalShell'
@@ -249,7 +250,7 @@ export function SmartListModal({
       </div>
 
       <div className="flex min-h-0 flex-col">
-        <div className="max-h-[245px] min-h-0 overflow-y-auto">
+        <div className={`${WINDOW_SCROLL} max-h-[245px]`}>
           {rows.map(({ id, rule }, i) => {
             // A field hidden from the form after the rule was made stays the rule's field,
             // dimmed in its menu, so the list keeps matching what it matched.

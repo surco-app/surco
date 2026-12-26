@@ -6,6 +6,7 @@ import { PRIMARY_BUTTON, SECONDARY_BUTTON } from '../lib/buttons'
 import { groupOfField, labeledFields } from '../lib/fields'
 import { insertToken } from '../lib/insertToken'
 import { renderOutputName } from '../lib/outputName'
+import { WINDOW_SCROLL } from '../lib/windowScroll'
 import { ModalCloseButton, ModalHeader } from './ModalHeader'
 import { ModalShell } from './ModalShell'
 import { Tooltip } from './Tooltip'
@@ -272,8 +273,7 @@ export function RenameModal({
         className="min-h-[38px] w-full shrink-0 whitespace-pre-wrap break-words rounded-lg border border-[var(--color-input-border)] bg-[var(--color-field)] px-3 py-2 text-sm leading-[1.6] outline-none focus:border-[var(--color-accent)]"
       />
       <p className="mt-2.5 mb-1.5 text-xs text-fg-dim">{tr('settings.insertToken')}</p>
-      {/* The padding, taken back by the margins, leaves the focus ring room inside the clip. */}
-      <div data-testid="rename-fields" className="-mx-2 -my-1 min-h-0 overflow-y-auto px-2 py-1">
+      <div data-testid="rename-fields" className={`${WINDOW_SCROLL} -my-1 py-1`}>
         {sections.map(({ id, label, fields }) => (
           <div key={id}>
             <p

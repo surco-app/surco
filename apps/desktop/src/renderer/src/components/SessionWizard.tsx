@@ -13,6 +13,7 @@ import { panelDurationMs } from '../lib/motion'
 import { toCandidates } from '../lib/sessionCandidates'
 import { sessionPool } from '../lib/sessionRun'
 import { libraryRoles, withoutSeparators } from '../lib/sessionTree'
+import { WINDOW_SCROLL_BLEED } from '../lib/windowScroll'
 import { ModalCloseButton, ModalHeader } from './ModalHeader'
 import { ModalShell } from './ModalShell'
 import {
@@ -310,7 +311,7 @@ export function SessionWizard({
       </ModalHeader>
       <div
         data-testid="session-wizard-body"
-        className="-mx-6 grid min-h-0 flex-1 grid-cols-1 overflow-y-auto px-6"
+        className={`${WINDOW_SCROLL_BLEED} grid flex-1 grid-cols-1`}
       >
         {STEPS.map((id, i) => {
           const isCurrent = i === step

@@ -8,6 +8,7 @@ import { PRIMARY_BUTTON } from '../lib/buttons'
 import { changelogReleases } from '../lib/changelog'
 import { shortcutsInText } from '../lib/shortcuts'
 import { type ChangelogRelease, selectWhatsNew } from '../lib/whatsNew'
+import { WINDOW_SCROLL } from '../lib/windowScroll'
 import { ModalCloseButton, ModalHeader } from './ModalHeader'
 import { ModalShell } from './ModalShell'
 import { SETTINGS_ACTION } from './settings/SettingsPrimitives'
@@ -60,7 +61,7 @@ export function WhatsNewModal({ lastSeen, onClose }: Props): React.JSX.Element {
         <ModalCloseButton testid="whats-new-dismiss" onClose={onClose} />
       </ModalHeader>
 
-      <div className="flex-1 space-y-5 overflow-y-auto pr-1">
+      <div className={`${WINDOW_SCROLL} flex-1 space-y-5`}>
         {releases.map((release) => (
           <section key={release.version}>
             <div className="flex items-baseline gap-2">
