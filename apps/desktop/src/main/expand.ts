@@ -44,21 +44,49 @@ function isConversionTemp(name: string): boolean {
 // to it is also in the final result — it is an early view of the same set, never extra.
 export type OnBatch = (paths: string[]) => void
 
+// How long a file nobody has answered about may hold back the ones after it.
+const HOLD_MS = 1000
+
 // Announces loose files in the order they were given, whichever the disk answers about first:
 // each batch becomes rows as it arrives, and the tracks of a split side entered the list
 // shuffled. A file waits only for the ones before it, so the first rows of a large drop still
-// come at once. Told what each place turned out to be, a file or nothing to announce.
+// come at once, and never long: one on a share that does not answer is passed over and
+// announced last. Told what each place turned out to be, a file or nothing to announce.
 function announcer(count: number, onBatch?: OnBatch): (place: number, file?: string) => void {
   const places = new Array<string | null | undefined>(count).fill(undefined)
   let next = 0
-  return (place, file) => {
-    places[place] = file ?? null
+  // Files known and waiting for one before them.
+  let held = 0
+  let timer: ReturnType<typeof setTimeout> | undefined
+
+  function announce(goesOn: () => boolean): void {
     const batch: string[] = []
-    for (; places[next] !== undefined; next++) {
-      const ready = places[next]
-      if (ready) batch.push(ready)
+    for (; goesOn(); next++) {
+      const file = places[next]
+      if (!file) continue
+      batch.push(file)
+      held--
     }
     if (batch.length > 0) onBatch?.(batch)
+  }
+
+  return (place, file) => {
+    if (place < next) {
+      if (file) onBatch?.([file])
+      return
+    }
+    places[place] = file ?? null
+    if (file) held++
+    if (place === next) {
+      clearTimeout(timer)
+      timer = undefined
+      announce(() => places[next] !== undefined)
+    }
+    if (held > 0)
+      timer ??= setTimeout(() => {
+        timer = undefined
+        announce(() => held > 0)
+      }, HOLD_MS)
   }
 }
 

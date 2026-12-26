@@ -1,5 +1,5 @@
 import type { Stats } from 'node:fs'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { sourceStat } from './sourceStat'
 
 const answers = vi.hoisted(() => new Map<string, (found: { dir?: boolean } | null) => void>())
@@ -75,5 +75,57 @@ describe('the order loose files are announced in', () => {
     await answer(c)
     await answer(a)
     expect(batches.flat()).toEqual(['/m/folder/inside.wav', a, c])
+  })
+})
+
+describe('a loose file the disk does not answer about', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  // A share that went to sleep hung the drop: the files of the local disk never came in.
+  it('lets the files after it in, in order, when it never answers', async () => {
+    void expand([a, b, c])
+    await answer(c)
+    await answer(b)
+    vi.advanceTimersByTime(900)
+    expect(batches).toEqual([])
+    vi.advanceTimersByTime(200)
+    expect(batches.flat()).toEqual([b, c])
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
+  it('takes its place at the end when it answers late', async () => {
+    const all = expand([a, b, c])
+    await answer(b)
+    vi.advanceTimersByTime(1100)
+    await answer(a)
+    expect(batches.flat()).toEqual([b, a])
+    await answer(c)
+    expect(batches.flat()).toEqual([b, a, c])
+    expect(await all).toEqual([a, b, c])
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
+  // One second in all, not one for each.
+  it('waits no longer for several of them than for one', async () => {
+    void expand(['/nas/1.wav', a, '/nas/2.wav', b])
+    await answer(a)
+    await answer(b)
+    vi.advanceTimersByTime(1100)
+    expect(batches.flat()).toEqual([a, b])
+  })
+
+  it('leaves no timer behind when the files come in order', async () => {
+    const all = expand([a, b, c])
+    await answer(b)
+    await answer(a)
+    await answer(c)
+    expect(batches.flat()).toEqual([a, b, c])
+    await all
+    expect(vi.getTimerCount()).toBe(0)
   })
 })
