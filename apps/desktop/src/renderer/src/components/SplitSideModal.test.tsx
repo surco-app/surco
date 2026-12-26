@@ -774,6 +774,38 @@ describe('SplitSideModal with a release', () => {
     expect(word()).toHaveTextContent('The other one')
   })
 
+  it('leaves everything as it is when a release arrives after typing another search', async () => {
+    let answer: (record: Release) => void = () => {}
+    api.getRelease.mockReturnValue(
+      new Promise((resolve) => {
+        answer = resolve
+      }),
+    )
+    await opened()
+    fewer()
+    const own = [0, 1].map(cutSec)
+    fireEvent.click(word())
+    await screen.findAllByTestId('split-side-result')
+    fireEvent.click(results()[0])
+    fireEvent.change(field(), { target: { value: 'far' } })
+    expect(results()[0]).not.toHaveAttribute('aria-busy')
+    await act(async () => answer(RECORD))
+    expect(field()).toHaveValue('far')
+    expect(screen.getByTestId('split-side-count')).toHaveTextContent('3')
+    expect([0, 1].map(cutSec)).toEqual(own)
+    fireEvent.click(word())
+    expect(rows()[0]).toHaveTextContent('Track 1')
+  })
+
+  it('takes down what it said of a release once another search is typed', async () => {
+    await searched()
+    api.getRelease.mockResolvedValue({ ...RECORD, tracklist: [] })
+    fireEvent.click(results()[0])
+    expect(await screen.findByRole('alert')).toHaveTextContent('This release has no tracks')
+    fireEvent.change(field(), { target: { value: 'far' } })
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
   it.each([
     ['going back to the tracks', () => fireEvent.click(word())],
     ['splitting', () => fireEvent.click(splitButton())],
@@ -874,6 +906,30 @@ describe('SplitSideModal with a release', () => {
     fewer()
     more()
     expect(titles()).toEqual(['Marea baja', 'Neon', 'Metro', 'Costa sur'])
+  })
+
+  // The file is named by what the row reads.
+  it('numbers the tracks the release does not have after its last one', async () => {
+    const side = RECORD.tracklist.slice(0, 3)
+    await matched({
+      ...RECORD,
+      tracklist: side.map((track, i) => ({ ...track, position: `B${i + 1}` })),
+    })
+    more()
+    expect(rows().map((row) => row.textContent?.match(/B\d/)?.[0])).toEqual([
+      'B1',
+      'B2',
+      'B3',
+      'B4',
+    ])
+    fireEvent.click(splitButton())
+    await waitFor(() => expect(api.splitSide).toHaveBeenCalled())
+    expect(api.splitSide.mock.calls[0][1].map((piece) => piece.name)).toEqual([
+      'B1 Marea baja',
+      'B2 Neon',
+      'B3 Metro',
+      'B4',
+    ])
   })
 
   it('leaves a track the release does not have without one', async () => {

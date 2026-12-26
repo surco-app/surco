@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { SIDE_LEVEL_STEP_SEC } from '../../../shared/sideCuts'
 import type { Release, ReleaseTrack } from '../../../shared/types'
 import { assignTracks } from './assign'
-import { cutsForRelease, pieceName, piecePosition, sideTracks } from './sideRelease'
+import { cutsForRelease, pieceName, piecePositions, sideTracks } from './sideRelease'
 
 const t = (position: string, duration?: string, title = `Song ${position}`): ReleaseTrack => ({
   position,
@@ -255,34 +255,61 @@ describe('cutsForRelease', () => {
   })
 })
 
-describe('piecePosition', () => {
-  // The row reads what the file will be called.
-  it('is the position the release gives, without the disc, or the place on the side', () => {
-    expect(piecePosition(0, t('LP1-B2'))).toBe('B2')
-    expect(piecePosition(0, t('LP-2'))).toBe('2')
-    expect(piecePosition(3)).toBe('A4')
+describe('piecePositions', () => {
+  const side = [t('B1'), t('B2'), t('B3'), t('B4')]
+
+  it('counts from A1 without a release', () => {
+    expect(piecePositions([undefined, undefined, undefined])).toEqual(['A1', 'A2', 'A3'])
+  })
+
+  it('leaves the disc of a set out', () => {
+    expect(piecePositions([t('LP1-B2'), t('LP-2')])).toEqual(['B2', '2'])
+  })
+
+  // The piece is still of that side: on the back of the record there is no A5.
+  it('goes on from the last track of the side for the pieces it has no track for', () => {
+    expect(piecePositions([...side, undefined, undefined], side)).toEqual([
+      'B1',
+      'B2',
+      'B3',
+      'B4',
+      'B5',
+      'B6',
+    ])
+  })
+
+  it('goes on with plain numbers after a side without letters', () => {
+    const numbered = [t('1'), t('2')]
+    expect(piecePositions([...numbered, undefined], numbered)).toEqual(['1', '2', '3'])
+  })
+
+  it('goes on with numbers after a side of a single track, listed as its letter', () => {
+    expect(piecePositions([t('B'), undefined], [t('B')])).toEqual(['B', 'B2'])
+  })
+
+  it('keeps the place of a piece left without a track in the middle', () => {
+    expect(piecePositions([side[0], undefined, side[2]], side)).toEqual(['B1', 'B2', 'B3'])
+  })
+
+  // Two files of one name would be told apart by nothing.
+  it('never gives two pieces the same position', () => {
+    expect(piecePositions([side[1], undefined, side[2]], side)).toEqual(['B2', 'B5', 'B3'])
+    expect(piecePositions([side[0], side[0]], side)).toEqual(['B1', 'B5'])
+    expect(piecePositions([t('LP1-A1'), t('LP2-A1')], [t('LP1-A1')])).toEqual(['A1', 'LP2-A1'])
   })
 })
 
 describe('pieceName', () => {
   it('names a file after its position and title', () => {
-    expect(pieceName(0, t('B2', '3:00', 'Night Drive'))).toBe('B2 Night Drive')
+    expect(pieceName('B2', t('B2', '3:00', 'Night Drive'))).toBe('B2 Night Drive')
   })
 
   it('keeps the mix name, which tells two versions of a song apart', () => {
     const mix = { ...t('A1', '3:00', 'Night Drive'), mixName: 'Dub' }
-    expect(pieceName(0, mix)).toBe('A1 Night Drive (Dub)')
+    expect(pieceName('A1', mix)).toBe('A1 Night Drive (Dub)')
   })
 
-  it('keeps a position without letters as the release numbers it', () => {
-    expect(pieceName(0, t('3', '3:00', 'Night Drive'))).toBe('3 Night Drive')
-  })
-
-  it('leaves the disc prefix out of the file name', () => {
-    expect(pieceName(0, t('LP1-A1', '3:00', 'Night Drive'))).toBe('A1 Night Drive')
-  })
-
-  it('numbers a piece the release has no track for by its place on the side', () => {
-    expect(pieceName(2)).toBe('A3')
+  it('names a piece without a track by its position alone', () => {
+    expect(pieceName('A3')).toBe('A3')
   })
 })

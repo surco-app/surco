@@ -33,12 +33,26 @@ describe('sideQuery', () => {
     ['/m/Ana - Luz de costa (cara B).wav', 'Ana Luz de costa'],
     ['/m/Side A - Luz de costa.wav', 'Luz de costa'],
     ['/m/Side 1.wav', ''],
+    ['/m/Ana - Luz de costa - Side A.wav', 'Ana Luz de costa'],
+    ['/m/Luz de costa Side AA.wav', 'Luz de costa'],
+    ['/m/Luz de costa A Side.wav', 'Luz de costa'],
+    ['/m/Ana - Luz de costa (B-Side).wav', 'Ana Luz de costa'],
+    ['/m/Luz de costa Side1.wav', 'Luz de costa'],
+    ['/m/Luz de costa_Side_A.wav', 'Luz de costa'],
   ])('leaves out which side %s is', (path, expected) => {
     expect(query(path)).toBe(expected)
   })
 
-  it('keeps a title that only looks like a side', () => {
-    expect(query('/m/Lola - Cara a cara.wav')).toBe('Lola Cara a cara')
-    expect(query('/m/Boiler Room - Face 2 Face.wav')).toBe('Boiler Room Face 2 Face')
+  it.each([
+    ['/m/Lola - Cara a cara.wav', 'Lola Cara a cara'],
+    ['/m/Boiler Room - Face 2 Face.wav', 'Boiler Room Face 2 Face'],
+    ['/m/Dark Side of the Moon.wav', 'Dark Side of the Moon'],
+    ['/m/Ana - B-Side Collection.wav', 'Ana B-Side Collection'],
+    ['/m/Inside A Dream.wav', 'Inside A Dream'],
+    ['/m/Ana - Inside A.wav', 'Ana Inside A'],
+    ['/m/Ana - Take a Side.wav', 'Ana Take a Side'],
+    ['/m/Ana - The Dark Side.wav', 'Ana The Dark Side'],
+  ])('keeps %s, where the word is of the title', (path, expected) => {
+    expect(query(path)).toBe(expected)
   })
 })

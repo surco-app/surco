@@ -104,11 +104,34 @@ export function cutsForRelease(levelsDb: number[], tracks: ReleaseTrack[]): Side
     : cutsForCount(levelsDb, tracks.length)
 }
 
-export function piecePosition(index: number, track?: ReleaseTrack): string {
-  return track ? track.position.replace(DISC, '') || track.position : `A${index + 1}`
+// The position each piece reads and is named by, never the same for two of them. entries is
+// what each piece takes from the release; side, the tracks the release lists for the side. A
+// piece without an entry keeps the place of the track it would have taken, and those left
+// over go on from the last one of the side, or from A1 without a release.
+export function piecePositions(
+  entries: readonly (ReleaseTrack | undefined)[],
+  side: readonly ReleaseTrack[] = [],
+): string[] {
+  const short = ({ position }: ReleaseTrack): string => position.replace(DISC, '') || position
+  const listed = side.map(short)
+  const last = listed.at(-1) ?? 'A0'
+  const numbered = last.match(/^(.*?)(\d+)\D*$/)
+  const [letters, from] = numbered ? [numbered[1], Number(numbered[2])] : [last, 1]
+  const taken = new Set<string>()
+  const take = (...wanted: (string | undefined)[]): string => {
+    let position = wanted.find((each) => each !== undefined && !taken.has(each))
+    for (let n = from + 1; position === undefined; n++) {
+      const next = `${letters}${n}`
+      if (!taken.has(next)) position = next
+    }
+    taken.add(position)
+    return position
+  }
+  // The entries choose first: their positions are the release's own.
+  const own = entries.map((entry) => entry && take(short(entry), entry.position))
+  return own.map((position, i) => position ?? take(listed[i]))
 }
 
-export function pieceName(index: number, track?: ReleaseTrack): string {
-  const position = piecePosition(index, track)
+export function pieceName(position: string, track?: ReleaseTrack): string {
   return track ? `${position} ${trackDisplayTitle(track)}` : position
 }

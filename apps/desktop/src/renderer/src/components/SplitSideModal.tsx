@@ -28,7 +28,7 @@ import {
   stillThere,
 } from '../lib/sideMatch'
 import { sideQuery } from '../lib/sideQuery'
-import { pieceName, piecePosition } from '../lib/sideRelease'
+import { pieceName, piecePositions } from '../lib/sideRelease'
 import {
   leftOut,
   moveCut,
@@ -119,6 +119,7 @@ function Entry({
 
 function Tracks({
   tracks,
+  entries,
   match,
   noGapBefore,
   playing,
@@ -127,6 +128,7 @@ function Tracks({
   onCorrect,
 }: {
   tracks: readonly Stretch[]
+  entries: readonly (ReleaseTrack | undefined)[]
   match: SideMatch | null
   noGapBefore: (index: number) => boolean
   // The track that sounds, null with none.
@@ -136,13 +138,15 @@ function Tracks({
   onCorrect: (index: number, entry: ReleaseTrack | undefined) => void
 }): React.JSX.Element {
   const { t: tr } = useTranslation()
+  const positions = piecePositions(entries, match?.side)
   return (
     <ul data-testid="split-side-list" className={LIST}>
       {tracks.map((track, i) => {
         const length = seconds(track)
-        const entry = match ? entryOf(match, i) : undefined
+        const entry = entries[i]
         return (
-          <li key={piecePosition(i)} data-testid={`split-side-track-${i}`} className={ROW}>
+          // biome-ignore lint/suspicious/noArrayIndexKey: the row keeps its open menu when its entry, and with it its position, changes.
+          <li key={i} data-testid={`split-side-track-${i}`} className={ROW}>
             <AuditionButton
               testid={`split-side-hear-${i}`}
               label={tr('splitSide.hearTrack', { n: i + 1 })}
@@ -151,9 +155,7 @@ function Tracks({
               disabled={length < MIN_TRACK_SEC}
               onClick={() => onPlay(i)}
             />
-            <span className="min-w-7 shrink-0 text-fg-faint tabular-nums">
-              {piecePosition(i, entry)}
-            </span>
+            <span className="min-w-7 shrink-0 text-fg-faint tabular-nums">{positions[i]}</span>
             {match ? (
               <Entry row={i} match={match} onCorrect={(next) => onCorrect(i, next)} />
             ) : (
@@ -239,6 +241,7 @@ export function SplitSideModal({
   )
   const [match, setMatch] = useState<SideMatch | null>(null)
   const most = !levels ? 1 : match ? mostWith(levels, match) : mostTracks(levels)
+  const entries = tracks.map((_, i) => (match ? entryOf(match, i) : undefined))
   // Kept as a second, so the lane stays by the same music when the number changes.
   const [lookingAt, setLookingAt] = useState(0)
   const selected = nearestCut(cuts, lookingAt)
@@ -359,9 +362,12 @@ export function SplitSideModal({
     forgetPick()
     setError(null)
     setWriting(true)
-    const entries = tracks.map((_, i) => (match ? entryOf(match, i) : undefined))
+    const positions = piecePositions(entries, match?.side)
     try {
-      const pieces = tracks.map((range, i) => ({ name: pieceName(i, entries[i]), ...range }))
+      const pieces = tracks.map((range, i) => ({
+        name: pieceName(positions[i], entries[i]),
+        ...range,
+      }))
       const paths = await window.api.splitSide(inputPath, pieces)
       // Still writing for the window as it leaves, or its button would flash back.
       if (match) onSplit(paths, { release: match.release, tracks: entries })
@@ -510,12 +516,18 @@ export function SplitSideModal({
             search={search}
             loading={picked}
             className={LIST_BOX}
-            onSearch={setSearch}
+            onSearch={(next) => {
+              // The user has moved on from the release that was loading, or that failed.
+              forgetPick()
+              setError(null)
+              setSearch(next)
+            }}
             onPick={(result) => void choose(result)}
           />
         ) : (
           <Tracks
             tracks={tracks}
+            entries={entries}
             match={match}
             noGapBefore={(i) => i > 0 && !cuts[i - 1].gap}
             playing={typeof sounding === 'number' ? sounding : null}
