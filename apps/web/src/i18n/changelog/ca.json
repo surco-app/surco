@@ -1,5 +1,36 @@
 [
   {
+    "version": "1.57",
+    "date": "December 26, 2026",
+    "title": "Llistes amb el que més punxes",
+    "items": [
+      {
+        "text": "«Reproduccions» ja és una regla de les llistes intel·ligents de Surco. Demana, per exemple, els anys 90 amb més de 3 reproduccions, i la llista es posa al dia sola. Cada programa compta les seves.",
+        "in": "1.57.0"
+      },
+      {
+        "text": "Ordena la Llista per gènere, àlbum o número de pista i cada fila t'ensenya aquesta dada.",
+        "in": "1.57.0"
+      },
+      {
+        "text": "A Windows, desar canvis a Engine DJ ja no falla si Surco està llegint la teva biblioteca alhora.",
+        "in": "1.57.0"
+      },
+      {
+        "text": "«Revisar les metadades» compara cada gènere per separat a les pistes que en porten uns quants. Així corregeix «Euro-disco, New Beat» quan la resta de la teva música diu «Euro-Disco».",
+        "in": "1.57.0"
+      },
+      {
+        "text": "Quan unifiques grafies, Surco et diu quin programa tenia un altre text i en quantes pistes l'ha deixat com estava.",
+        "in": "1.57.0"
+      },
+      {
+        "text": "Alguns MP3 porten una altra data a més de l'any. Surco ja llegeix l'any bo.",
+        "in": "1.57.0"
+      }
+    ]
+  },
+  {
     "version": "1.56",
     "date": "December 25, 2026",
     "title": "Un editor que et diu què ha trobat",

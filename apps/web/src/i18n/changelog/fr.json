@@ -1,5 +1,36 @@
 [
   {
+    "version": "1.57",
+    "date": "December 26, 2026",
+    "title": "Des listes avec ce que tu joues le plus",
+    "items": [
+      {
+        "text": "« Lectures » est maintenant une règle des listes intelligentes de Surco. Demande par exemple les années 90 avec plus de 3 lectures, et la liste se tient à jour toute seule. Chaque logiciel compte les siennes.",
+        "in": "1.57.0"
+      },
+      {
+        "text": "Trie la Liste par genre, album ou numéro de piste et chaque ligne te montre cette valeur.",
+        "in": "1.57.0"
+      },
+      {
+        "text": "Sous Windows, enregistrer des changements dans Engine DJ n’échoue plus quand Surco lit ta bibliothèque en même temps.",
+        "in": "1.57.0"
+      },
+      {
+        "text": "« Vérifier les métadonnées » compare chaque genre séparément dans les morceaux qui en ont plusieurs. Il corrige ainsi « Euro-disco, New Beat » quand le reste de ta musique dit « Euro-Disco ».",
+        "in": "1.57.0"
+      },
+      {
+        "text": "Quand tu unifies des graphies, Surco te dit quel logiciel avait un autre texte et pour combien de morceaux il l’a laissé tel quel.",
+        "in": "1.57.0"
+      },
+      {
+        "text": "Certains MP3 portent une autre date en plus de l’année. Surco lit maintenant la bonne année.",
+        "in": "1.57.0"
+      }
+    ]
+  },
+  {
     "version": "1.56",
     "date": "December 25, 2026",
     "title": "Un éditeur qui te dit ce qu'il a trouvé",

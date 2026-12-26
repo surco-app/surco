@@ -1,5 +1,36 @@
 [
   {
+    "version": "1.57",
+    "date": "December 26, 2026",
+    "title": "Lists of what you play most",
+    "items": [
+      {
+        "text": "“Plays” is now a rule in Surco's smart lists. Ask, for example, for the 90s with more than 3 plays, and the list keeps itself up to date. Each program counts its own.",
+        "in": "1.57.0"
+      },
+      {
+        "text": "Sort the List by genre, album or track number and each row shows you that value.",
+        "in": "1.57.0"
+      },
+      {
+        "text": "On Windows, saving changes to Engine DJ no longer fails when Surco is reading your library at the same time.",
+        "in": "1.57.0"
+      },
+      {
+        "text": "“Review metadata” compares each genre on its own in tracks that have several. So it fixes “Euro-disco, New Beat” when the rest of your music says “Euro-Disco”.",
+        "in": "1.57.0"
+      },
+      {
+        "text": "When you unify spellings, Surco tells you which program had another text and in how many tracks it left it as it was.",
+        "in": "1.57.0"
+      },
+      {
+        "text": "Some MP3s carry another date besides the year. Surco now reads the right year.",
+        "in": "1.57.0"
+      }
+    ]
+  },
+  {
     "version": "1.56",
     "date": "December 25, 2026",
     "title": "An editor that tells you what it found",
