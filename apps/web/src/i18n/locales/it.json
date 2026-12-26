@@ -51,14 +51,15 @@
   "features": {
     "kicker": "Funzioni",
     "title": "Ogni passaggio, dal download alla console",
-    "lede": "Quello che fa Surco, una riga per funzione. Aprine una per vedere tutti i dettagli.",
-    "count_one": "{{count}} funzione",
-    "count_other": "{{count}} funzioni",
+    "lede": "Quello che fa Surco, con l’app davanti. {{total}} funzioni in sette gruppi.",
+    "seeAll": "Vedi le {{total}} funzioni",
+    "seeLess": "Vedi meno",
+    "closing": "Provalo con i tuoi brani.",
     "groups": [
       {
-        "kick": "converti",
         "title": "Converti",
         "replaces": "al posto di un convertitore",
+        "short": "Converti",
         "items": [
           {
             "t": "Da qualsiasi formato a qualsiasi formato",
@@ -108,9 +109,9 @@
         ]
       },
       {
-        "kick": "tagga",
         "title": "Tagga",
         "replaces": "al posto di sei siti e un editor di tag",
+        "short": "Tagga",
         "items": [
           {
             "t": "Discogs, Bandcamp, Deezer, Beatport, MusicBrainz e Apple Music",
@@ -180,9 +181,9 @@
         ]
       },
       {
-        "kick": "analizza",
         "title": "Analizza la qualità",
         "replaces": "al posto di un analizzatore di spettro",
+        "short": "Qualità",
         "items": [
           {
             "t": "Smaschera gli MP3 travestiti",
@@ -247,9 +248,9 @@
         ]
       },
       {
-        "kick": "programmi dj",
         "title": "rekordbox, Traktor, Engine DJ, Serato e VirtualDJ",
         "replaces": "al posto del tuo gestore di libreria",
+        "short": "Programmi",
         "items": [
           {
             "t": "Le tue playlist di rekordbox",
@@ -354,9 +355,9 @@
         ]
       },
       {
-        "kick": "player",
         "title": "Player",
         "replaces": "prova il mix prima di suonarlo",
+        "short": "Player",
         "items": [
           {
             "t": "Due deck con i tuoi cue e la tua griglia",
@@ -411,9 +412,9 @@
         ]
       },
       {
-        "kick": "libreria",
         "title": "Apple Music e le tue cartelle",
         "replaces": "senza doppioni di niente",
+        "short": "Libreria",
         "items": [
           {
             "t": "Apple Music",
@@ -463,9 +464,9 @@
         ]
       },
       {
-        "kick": "rete di sicurezza",
         "title": "Non si perde niente",
         "replaces": "copie prima di ogni scrittura",
+        "short": "Copie",
         "items": [
           {
             "t": "Copie delle tue librerie",
@@ -552,7 +553,6 @@
     "metaDescription": "Converti, tagga da Discogs, Bandcamp, Deezer, Beatport, MusicBrainz o Apple Music, analizza la qualità, rimuovi i clic, taglia i silenzi ed esporta in rekordbox, Engine DJ, Traktor, Serato o VirtualDJ. Gratis."
   },
   "shortcuts": {
-    "kicker": "Prima la tastiera",
     "title": "Vola senza toccare il mouse",
     "lede": "Una palette dei comandi e scorciatoie per tutto il flusso. Aggiungi, tagga, analizza ed elabora un brano dopo l'altro senza staccare le mani dalla tastiera, e riassegna quelle che vuoi.",
     "items": [
@@ -720,13 +720,10 @@
   "guide": {
     "metaTitle": "Come usare Surco, guida passo passo",
     "metaDescription": "Guida a Surco passo passo. Importa i brani, aggiungi i tag da Discogs, Bandcamp, Deezer, Beatport, MusicBrainz e Apple Music, analizza lo spettro, converti, segna i cue e portali su Apple Music, rekordbox, Engine DJ, Traktor, Serato o VirtualDJ.",
-    "kicker": "Guida",
     "title": "Come usare Surco",
     "lede": "Dal trascinare i brani ad averli pronti da suonare, in ventidue brevi passaggi.",
     "tocLabel": "In questa guida",
-    "shotPlaceholder": "Schermata in arrivo",
     "outroTitle": "Pronto a provarlo",
-    "outroLede": "Scarica Surco e prepara i tuoi primi brani in un paio di minuti.",
     "groups": [
       {
         "id": "start",

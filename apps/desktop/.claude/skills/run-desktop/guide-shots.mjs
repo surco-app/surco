@@ -2,7 +2,9 @@
 //
 //   node guide-shots.mjs [sectionId ...] [--lang es,en]   # default: every section and language
 //
-// Writes apps/web/public/guide/<sectionId>-<lang>.webp at the walkthrough's export size.
+// Writes apps/web/public/guide/<sectionId>-<lang>.webp, each one cropped to the part of the
+// window its chapter explains, and their sizes in apps/web/src/lib/guideShots.json: the page
+// declares them, or every lazy image would push the text down as it lands.
 // Every scene runs on the reference track (Tina Cousins, Pray), read from the NAS. Search
 // results come from the live search, so the machine needs the network; no Discogs token is
 // set, which is why the search panel shows its "works without setup" note.
@@ -12,7 +14,9 @@ import {
   copyFileSync,
   existsSync,
   mkdirSync,
+  readdirSync,
   readFileSync,
+  renameSync,
   rmSync,
   writeFileSync,
 } from 'node:fs'
@@ -43,8 +47,14 @@ export const PRAY =
 const WIDTH = 1440
 const HEIGHT = 867
 const outDir = join(webDir, 'public/guide')
+const sizesFile = join(webDir, 'src/lib/guideShots.json')
+// Three device pixels a point: a crop of a third of the window still fills a retina column.
+const SCALE = 3
+// The widest a shot is painted, doubled for retina: a column of the page, or all of it.
+const COLUMN = 1240
+const FULL = 2400
 
-export async function launch(lang, extra = {}, env = {}, tagIndex) {
+export async function launch(lang, extra = {}, env = {}, tagIndex, scale = 1) {
   const ud = join(tmpdir(), `surco-guide-shots-${lang}-${Date.now()}`)
   mkdirSync(ud, { recursive: true })
   if (tagIndex && existsSync(tagIndex)) copyFileSync(tagIndex, join(ud, 'tag-index.json'))
@@ -62,13 +72,17 @@ export async function launch(lang, extra = {}, env = {}, tagIndex) {
       // the ones on the NAS included. A scene that needs Music turns it back on itself.
       hiddenSources: ['appleMusic'],
       rekordboxDbPath: join(ud, 'no-rekordbox/master.db'),
+      // MusicBrainz times out often enough to leave a red line in Activity.
+      searchProviders: ['discogs', 'bandcamp', 'deezer', 'appleMusic'],
+      deezerProviderMigrated: true,
+      musicbrainzProviderMigrated: true,
       ...extra,
     }),
   )
   const quiet = quietLaunch(mainEntry, electronPath)
   const app = await electron.launch({
     executablePath: quiet.executablePath,
-    args: [quiet.entry, '--force-device-scale-factor=1', `--user-data-dir=${ud}`],
+    args: [quiet.entry, `--force-device-scale-factor=${scale}`, `--user-data-dir=${ud}`],
     env: { ...process.env, ...quiet.env, ELECTRON_DISABLE_SECURITY_WARNINGS: '1', ...env },
   })
   const page = await app.firstWindow()
@@ -87,13 +101,40 @@ export async function open(app, page, paths) {
   await page.waitForSelector('[data-testid="track-row"]', { timeout: 30000 })
 }
 
-export async function save(page, name) {
+// The box that holds everything `sel` matches, cut to `frame.height` when only its top matters.
+async function boxOf(page, { sel, height, pad = 0, from, above = 0, y: fixed }) {
+  return page.evaluate(
+    ({ sel, height, pad, from, above, fixed }) => {
+      const boxes = [...document.querySelectorAll(sel)]
+        .map((e) => e.getBoundingClientRect())
+        .filter((b) => b.width > 1 && b.height > 1)
+      if (!boxes.length) throw new Error(`nothing to crop to: ${sel}`)
+      const x = Math.max(0, Math.min(...boxes.map((b) => b.left)) - pad)
+      const top = from ? document.querySelector(from).getBoundingClientRect().top : null
+      const y = fixed ?? Math.max(0, (top ?? Math.min(...boxes.map((b) => b.top))) - pad - above)
+      const right = Math.min(innerWidth, Math.max(...boxes.map((b) => b.right)) + pad)
+      const bottom = Math.min(innerHeight, Math.max(...boxes.map((b) => b.bottom)) + pad)
+      return { x, y, width: right - x, height: Math.min(height ?? Infinity, bottom - y) }
+    },
+    { sel, height, pad, from, above, fixed },
+  )
+}
+
+export async function save(page, name, frame) {
   await page.mouse.move(2, 2)
   await page.waitForTimeout(300)
   const png = join(outDir, `${name}.png`)
-  await page.screenshot({ path: png })
-  execFileSync('cwebp', ['-quiet', '-q', '80', png, '-o', join(outDir, `${name}.webp`)])
+  const file = join(outDir, `${name}.webp`)
+  await page.screenshot({ path: png, ...(frame && { clip: await boxOf(page, frame) }) })
+  const [width, height] = [16, 20].map((at) => readFileSync(png).readUInt32BE(at))
+  const to = Math.min(width, !frame || frame.wide ? FULL : COLUMN)
+  const size = [to, Math.round((height * to) / width)]
+  execFileSync('cwebp', ['-quiet', '-q', '82', '-resize', ...size.map(String), png, '-o', file])
   rmSync(png)
+  const sizes = existsSync(sizesFile) ? JSON.parse(readFileSync(sizesFile, 'utf8')) : {}
+  sizes[`${name}.webp`] = size
+  const sorted = Object.keys(sizes).sort().map((k) => `  ${JSON.stringify(k)}: [${sizes[k].join(', ')}]`)
+  writeFileSync(sizesFile, `{\n${sorted.join(',\n')}\n}\n`)
 }
 
 // Three takes of the reference track at the lengths of the release's A, B1 and B2, so the
@@ -132,6 +173,32 @@ const wait = (page, ms) => page.waitForTimeout(ms)
 async function selectPray(app, page) {
   await open(app, page, [referenceCopy()])
   await page.locator('[data-testid="track-row"]').first().click()
+  await settle(page)
+  // The DJ's own playlists travel in the file's Grouping, and they are nobody else's business.
+  await page.fill('[data-testid="field-grouping"]', '')
+  await page.evaluate(() => document.activeElement?.blur())
+}
+
+// The list needs more than one track to look like a list. They are read where they are and
+// nothing in these scenes writes.
+const LIST_DIR = process.env.SURCO_HERO_DIR || '/Volumes/Public/Musica/FLAC/bases buenas'
+const LIST_TRACKS =
+  /^(Bad Habit|Basic|BK|Blutonium|Brain|Candy|Cosmic Gate - (Fire Wire\.|The Truth)|Da Hard|David|DJ (DBC|Omar))/
+
+async function openList(app, page) {
+  const files = readdirSync(LIST_DIR).filter((f) => LIST_TRACKS.test(f)).sort()
+  await open(app, page, files.map((f) => join(LIST_DIR, f)))
+  await page.locator('[data-testid="track-row"]', { hasText: 'Weekend' }).click()
+  await page.waitForFunction(
+    () => {
+      const seen = [...document.querySelectorAll('[data-testid="track-row"]')].filter(
+        (r) => r.getBoundingClientRect().top < innerHeight,
+      )
+      return seen.length > 6 && seen.every((r) => r.querySelector('[data-testid="track-wave"] svg'))
+    },
+    null,
+    { timeout: 180000 },
+  )
   await settle(page)
 }
 
@@ -173,19 +240,42 @@ async function close(_app, page) {
   await wait(page, 500)
 }
 
-// Each scene leaves the window as the shot shows it; the runner saves, then calls `after`.
+const DIALOG = { sel: '[role="dialog"]' }
+const PANEL = '[data-testid="editor-scroll"]'
+
+// Each scene leaves the window as the shot shows it; the runner saves the part of it `frame`
+// names, or all of it, then calls `after`.
+export const LIST_SCENES = {
+  importar: {
+    frame: { sel: '[data-testid="sidebar"]', height: 480 },
+    run: async (_app, page) => wait(page, 500),
+  },
+  lista: {
+    frame: { sel: '[data-testid="sidebar"], [data-testid="quality-filter-menu"]', height: 480 },
+    run: async (_app, page) => {
+      await page.click('[data-testid="quality-filter-trigger"]')
+      await wait(page, 800)
+    },
+    after: close,
+  },
+}
+
 export const SCENES = {
-  instalar: { fresh: { hasSeenOnboarding: false }, run: async (_app, page) => wait(page, 1500) },
-  importar: { run: async (_app, page) => editorTop(page) },
-  lista: { run: async (_app, page) => editorTop(page) },
-  editor: { run: async (_app, page) => editorTop(page) },
+  instalar: {
+    fresh: { hasSeenOnboarding: false },
+    frame: DIALOG,
+    run: async (_app, page) => wait(page, 1500),
+  },
+  editor: { frame: { sel: PANEL, height: 600 }, run: async (_app, page) => editorTop(page) },
   calidad: {
+    frame: { sel: PANEL, height: 560 },
     run: async (_app, page) => {
       await page.locator('[data-testid="spectrogram"]').waitFor({ timeout: 60000 })
       await scrollEditorTo(page, '[data-testid="quality-status"]')
     },
   },
   declick: {
+    frame: { sel: '[data-testid="editor-declick"]', pad: 14 },
     run: async (_app, page) => {
       await openSection(page, 'editor-declick')
       await page.click('[data-testid="declick-mode-standard"]')
@@ -201,8 +291,12 @@ export const SCENES = {
       await wait(page, 300)
     },
   },
-  discogs: { run: async (_app, page) => editorTop(page) },
+  discogs: {
+    frame: { sel: '[data-testid="matches-column"]', height: 560 },
+    run: async (_app, page) => editorTop(page),
+  },
   automatch: {
+    frame: { sel: '[data-testid="activity-panel"]' },
     run: async (_app, page) => {
       await editorTop(page)
       await page.click('[data-testid="open-activity"]')
@@ -214,6 +308,7 @@ export const SCENES = {
     },
   },
   nombres: {
+    frame: DIALOG,
     run: async (_app, page) => {
       if (!(await page.locator('[data-testid="customize-output-name"]').count()))
         await page.click('[data-testid="output-name-summary"]')
@@ -223,6 +318,7 @@ export const SCENES = {
     after: close,
   },
   convertir: {
+    frame: { sel: '[role="menu"], [data-testid="process-btn-wrap"]', pad: 16 },
     run: async (_app, page) => {
       await editorTop(page)
       await page.click('[data-testid="process-format-toggle"]')
@@ -231,6 +327,7 @@ export const SCENES = {
     after: close,
   },
   atajos: {
+    frame: DIALOG,
     run: async (_app, page) => {
       await page.click('[data-testid="open-palette"]')
       await wait(page, 800)
@@ -240,6 +337,7 @@ export const SCENES = {
   // Last: it converts for real (into the profile's own output folder), which changes the
   // footer every later scene would show.
   exportar: {
+    frame: { sel: `${PANEL}, [data-testid="footer-state"]`, from: '[data-testid="playlists-field-label"]', above: 44 },
     run: async (_app, page) => {
       await editorTop(page)
       await page.click('[data-testid="process-format-toggle"]')
@@ -253,6 +351,7 @@ export const SCENES = {
 
 export const ALBUM_SCENES = {
   album: {
+    frame: { sel: '[data-testid="matches-column"]', height: 460 },
     run: async (_app, page) => {
       const expand = page.locator('[data-testid="best-match-slot"] button[aria-expanded="false"]').first()
       if (await expand.count()) await expand.click()
@@ -268,19 +367,58 @@ export const ALBUM_SCENES = {
 // folder with the analysis files), never on the real one, and the window is killed rather
 // than closed. Most of them save nothing, not even to the clone; the ones that do get a clone
 // to themselves (onOwnClone).
-const CLONE_DIR = join(tmpdir(), 'surco-guide-rekordbox')
+const CLONE_DIR = join(tmpdir(), 'surco-guide-rekordbox-own')
 
-export function rekordboxClone() {
+// The shots are public and the playlists' names are the DJ's own, so the clone takes neutral
+// ones, in the language of the shot, before any scene opens it.
+const PLAYLIST_NAMES = {
+  128329742: { es: 'Parejas', en: 'Pairs', de: 'Paare', fr: 'Paires', it: 'Coppie', 'pt-BR': 'Pares', ca: 'Parelles', ja: 'ペア' },
+  4231554138: { es: 'Festivales', en: 'Festivals', de: 'Festivals', fr: 'Festivals', it: 'Festival', 'pt-BR': 'Festivais', ca: 'Festivals', ja: 'フェス' },
+  2633087252: { es: 'Vocales', en: 'Vocals', de: 'Vocals', fr: 'Voix', it: 'Vocali', 'pt-BR': 'Vocais', ca: 'Vocals', ja: 'ボーカル' },
+  1401397687: { es: 'Instrumentales', en: 'Instrumentals', de: 'Instrumentals', fr: 'Instrumentaux', it: 'Strumentali', 'pt-BR': 'Instrumentais', ca: 'Instrumentals', ja: 'インスト' },
+  1037404647: { es: 'Mezclas', en: 'Blends', de: 'Blends', fr: 'Mélanges', it: 'Mix', 'pt-BR': 'Misturas', ca: 'Mescles', ja: 'ブレンド' },
+  156782954: { es: 'Sesiones', en: 'Sets', de: 'Sets', fr: 'Sets', it: 'Set', 'pt-BR': 'Sets', ca: 'Sessions', ja: 'セット' },
+  1093662869: { es: 'Comienzos', en: 'Openers', de: 'Opener', fr: 'Ouvertures', it: 'Aperture', 'pt-BR': 'Aberturas', ca: 'Obertures', ja: 'オープニング' },
+  2297320344: { es: 'Hard trance', en: 'Hard trance', de: 'Hard Trance', fr: 'Hard trance', it: 'Hard trance', 'pt-BR': 'Hard trance', ca: 'Hard trance', ja: 'ハードトランス' },
+  2274901174: { es: 'Fiestas', en: 'Parties', de: 'Partys', fr: 'Soirées', it: 'Feste', 'pt-BR': 'Festas', ca: 'Festes', ja: 'パーティー' },
+  145521285: { es: 'Himnos', en: 'Anthems', de: 'Hymnen', fr: 'Hymnes', it: 'Inni', 'pt-BR': 'Hinos', ca: 'Himnes', ja: 'アンセム' },
+}
+
+export async function rekordboxClone(lang) {
+  const dir = join(tmpdir(), `surco-guide-rekordbox-${lang}`)
+  if (existsSync(join(dir, 'master.db'))) return join(dir, 'master.db')
+  // Copied while rekordbox writes it, master.db could be caught halfway through.
+  if (spawnSync('/usr/bin/pgrep', ['-x', 'rekordbox']).status === 0)
+    throw new Error('Quit rekordbox before its collection is cloned')
   const real = join(homedir(), 'Library/Pioneer/rekordbox')
-  if (!existsSync(join(CLONE_DIR, 'master.db'))) {
-    // Copied while rekordbox writes it, master.db could be caught halfway through.
-    if (spawnSync('/usr/bin/pgrep', ['-x', 'rekordbox']).status === 0)
-      throw new Error('Quit rekordbox before its collection is cloned')
-    mkdirSync(CLONE_DIR, { recursive: true })
-    execFileSync('cp', ['-c', join(real, 'master.db'), CLONE_DIR])
-    execFileSync('cp', ['-c', '-R', join(real, 'share'), CLONE_DIR])
+  const half = `${dir}-half`
+  rmSync(half, { recursive: true, force: true })
+  mkdirSync(half, { recursive: true })
+  execFileSync('cp', ['-c', join(real, 'master.db'), half])
+  execFileSync('cp', ['-c', '-R', join(real, 'share'), half])
+  const { app, page } = await launch(
+    lang,
+    { rekordboxDbPath: join(half, 'master.db') },
+    REKORDBOX_CLOSED,
+  )
+  try {
+    await page.click('[data-testid="source-rail-rekordbox"]')
+    await wait(page, 4000)
+    for (const [id, names] of Object.entries(PLAYLIST_NAMES)) {
+      const node = page.locator(`[data-testid="source-node-${id}"]`)
+      await node.click({ button: 'right' })
+      await page.click('[data-testid="source-tree-rename"]')
+      await page.fill('[data-testid="source-tree-rename-field"]', names[lang])
+      await page.keyboard.press('Enter')
+      await node.filter({ hasText: names[lang] }).waitFor({ timeout: 20000 })
+      await wait(page, 500)
+    }
+  } finally {
+    app.process().kill('SIGKILL')
   }
-  return join(CLONE_DIR, 'master.db')
+  // Only a clone with every name changed takes the name the scenes look for.
+  renameSync(half, dir)
+  return join(dir, 'master.db')
 }
 
 async function openFromRekordbox(page) {
@@ -376,10 +514,14 @@ async function cuadrarSays(page, kind) {
 // The flow menu is only opened. The grid scene writes: the reference track's grid is right
 // and Cuadrar would leave it alone, so the scene first saves it 40 ms late, as a grid the
 // program laid badly arrives, and Cuadrar saves the one it lays. All of it lands on the clone.
+// The editor fills the window and leaves its top and bottom empty.
+const EDITOR = { sel: 'body', y: 28, height: 716, wide: true }
+
 export const CUE_SCENES = {
   // The flow menu open over the track's own cues: every flow that ships, drawn with the cues
   // it places, next to Auto mark.
   rekordbox: {
+    frame: EDITOR,
     run: async (_app, page) => {
       await page.click('[data-testid="cues-flow-box"] button')
       await wait(page, 1200)
@@ -392,6 +534,7 @@ export const CUE_SCENES = {
   // Shot two zoom steps in, where each grid line shows against its kick, once Cuadrar has
   // put the grid back on the beats: its button keeps the tick of a grid it squared.
   rejilla: {
+    frame: EDITOR,
     run: async (_app, page) => {
       await moveZoneLate(page)
       for (const steps of ZONE_STEPS) {
@@ -439,6 +582,7 @@ export const CUE_SCENES = {
 // before exporting and the review before applying.
 export const LIBRARY_SCENES = {
   usb: {
+    frame: DIALOG,
     run: async (_app, page) => {
       await page.click('[data-testid="source-tree-export-usb"]')
       await page.locator('[role="dialog"]').waitFor({ timeout: 30000 })
@@ -448,11 +592,9 @@ export const LIBRARY_SCENES = {
   },
   // Shot on the plan and closed before Llevar, so Traktor's collection is only read.
   llevar: {
+    frame: DIALOG,
     run: async (_app, page) => {
-      await page
-        .locator('[data-testid^="source-node-"]', { hasText: /^MATCHING$/ })
-        .first()
-        .click({ button: 'right' })
+      await page.click('[data-testid="source-node-128329742"]', { button: 'right' })
       await page.hover('[data-testid="source-tree-take-to"]')
       await page.click('[data-testid="source-tree-take-to-traktor"]')
       await page.locator('[data-testid="transfer-start"]:enabled').waitFor({ timeout: 300000 })
@@ -461,6 +603,7 @@ export const LIBRARY_SCENES = {
     after: close,
   },
   revisar: {
+    frame: { sel: 'main', height: 430 },
     run: async (_app, page) => {
       await page.click('[data-testid="toolbar-review"]')
       await page.locator('[data-testid="music-review"]').waitFor({ timeout: 30000 })
@@ -478,6 +621,7 @@ const TAG_INDEX = join(tmpdir(), 'surco-guide-tag-index.json')
 const COUNT_TIMEOUT_MS = 90 * 60000
 
 export const SMART_LIST_SCENE = {
+  frame: DIALOG,
   run: async (_app, page, ud) => {
     await page.click('[data-testid="source-rail-rekordbox"]')
     await page.waitForTimeout(3000)
@@ -515,16 +659,11 @@ export const SMART_LIST_SCENE = {
 // modal closed before anything is added, so the clone's playlist never changes. It only
 // needs the tree, so it does not wait for a playlist to finish reading from the NAS.
 export const TRACKLIST_SCENE = {
+  frame: DIALOG,
   run: async (_app, page) => {
     await page.click('[data-testid="source-rail-rekordbox"]')
     await page.waitForTimeout(3000)
-    const first = await page.evaluate(() =>
-      [...document.querySelectorAll('[data-testid^="source-node-"]')]
-        .filter((e) => !e.querySelector('[data-testid="source-node-smart-icon"]'))
-        .map((e) => e.dataset.testid)
-        .find((id) => /^source-node-\d+$/.test(id)),
-    )
-    await page.click(`[data-testid="${first}"]`, { button: 'right' })
+    await page.click('[data-testid="source-node-145521285"]', { button: 'right' })
     await page.click('[data-testid="source-tree-paste-tracklist"]')
     await page.fill(
       '[data-testid="paste-tracklist-text"]',
@@ -544,38 +683,25 @@ export const TRACKLIST_SCENE = {
 // write do it to the clone, so the rekordbox check alone answers "closed" for their launch.
 const REKORDBOX_CLOSED = { PATH: `${join(here, 'fake-bin')}:${process.env.PATH}` }
 
+// What each folder of the clone holds, by its id in rekordbox: its name changes with the language.
 const FOLDER_ROLES = {
-  BASES: 'base',
-  CANTADITAS: 'vocal',
-  COMBOS: 'any',
-  TRACKLIST: 'any',
-  BOLOS: 'any',
+  1401397687: 'base',
+  2633087252: 'vocal',
+  1037404647: 'any',
+  156782954: 'any',
+  4231554138: 'any',
 }
 
 export const SESSION_SCENE = {
+  frame: { sel: '[data-testid="sidebar"]', height: 620 },
   run: async (_app, page) => {
     await page.click('[data-testid="source-rail-rekordbox"]')
     await page.waitForTimeout(3000)
-    const folder = await page.evaluate(
-      () =>
-        [...document.querySelectorAll('[data-testid^="source-node-"]')].find((e) =>
-          /^COMBOS/.test(e.textContent.trim()),
-        )?.dataset.testid,
-    )
-    if (!folder) throw new Error('No folder called COMBOS in the rekordbox tree')
-    await page.click(`[data-testid="${folder}"]`, { button: 'right' })
+    await page.click('[data-testid="source-node-1037404647"]', { button: 'right' })
     await page.click('[data-testid="source-tree-session"]')
     await page.click('[data-testid="session-wizard-next"]')
-    await page.evaluate((plan) => {
-      for (const [name, role] of Object.entries(plan)) {
-        const group = [...document.querySelectorAll('[aria-label]')].find(
-          (e) =>
-            e.querySelector('[data-testid^="session-wizard-folder-role-"]') &&
-            new RegExp(`(^|\\s)${name}(\\s|$)`).test(e.getAttribute('aria-label')),
-        )
-        group?.querySelector(`[data-testid$="-${role}"]`)?.click()
-      }
-    }, FOLDER_ROLES)
+    for (const [id, role] of Object.entries(FOLDER_ROLES))
+      await page.click(`[data-testid="session-wizard-folder-role-${id}-${role}"]`)
     await page.click('[data-testid="session-wizard-next"]')
     await page.locator('[data-testid="session-wizard-build"]').waitFor({ timeout: 300000 })
     await page.click('[data-testid="session-wizard-build"]')
@@ -628,6 +754,12 @@ export const PLAYER_SCENE = {
     await page.keyboard.press('Enter')
     await deckReady(page, 'b')
     await wait(page, 10000)
+    // Loaded, a track waits at its first beat, with half of its wave still empty.
+    for (const deck of ['a', 'b']) {
+      const wave = await page.locator(`[data-testid="mix-overview-${deck}"]`).boundingBox()
+      await page.mouse.click(wave.x + wave.width * 0.345, wave.y + wave.height / 2)
+      await wait(page, 1500)
+    }
   },
 }
 
@@ -640,21 +772,23 @@ const SMART_LIST_SETTINGS = { syncRekordbox: true }
 
 async function shoot(app, page, lang, id, scene, ud) {
   await scene.run(app, page, ud)
-  await save(page, `${id}-${lang}`)
+  await save(page, `${id}-${lang}`, scene.frame)
   if (scene.after) await scene.after(app, page)
   console.log(`${id} ${lang}`)
 }
 
 // Killed rather than closed, so nothing is ever saved back, and killed even when a scene
 // throws, or the app outlives the script.
-async function onRekordboxClone(lang, run, env = {}, settings = {}, tagIndex) {
+async function onRekordboxClone(lang, run, env = {}, settings = {}, tagIndex, db) {
+  const rekordboxDbPath = db ?? (await rekordboxClone(lang))
   let app
   try {
     const launched = await launch(
       lang,
-      { rekordboxDbPath: rekordboxClone(), ...settings },
+      { rekordboxDbPath, ...settings },
       env,
       tagIndex,
+      SCALE,
     )
     app = launched.app
     await run(launched.app, launched.page, launched.ud)
@@ -666,9 +800,18 @@ async function onRekordboxClone(lang, run, env = {}, settings = {}, tagIndex) {
 // A scene that writes gets a clone to itself, made anew and gone once it is shot, so no other
 // scene reads what it left.
 async function onOwnClone(lang, run, settings = {}) {
+  const shared = dirname(await rekordboxClone(lang))
   rmSync(CLONE_DIR, { recursive: true, force: true })
+  execFileSync('cp', ['-c', '-R', shared, CLONE_DIR])
   try {
-    await onRekordboxClone(lang, run, REKORDBOX_CLOSED, settings)
+    await onRekordboxClone(
+      lang,
+      run,
+      REKORDBOX_CLOSED,
+      settings,
+      undefined,
+      join(CLONE_DIR, 'master.db'),
+    )
   } finally {
     rmSync(CLONE_DIR, { recursive: true, force: true })
   }
@@ -683,13 +826,20 @@ async function main() {
   mkdirSync(outDir, { recursive: true })
   for (const lang of langs) {
     for (const [id, scene] of Object.entries(SCENES).filter(([id, s]) => s.fresh && want(id))) {
-      const { app, page } = await launch(lang, scene.fresh)
+      const { app, page } = await launch(lang, scene.fresh, {}, undefined, SCALE)
       await shoot(app, page, lang, id, scene)
+      await app.close()
+    }
+    const list = Object.entries(LIST_SCENES).filter(([id]) => want(id))
+    if (list.length) {
+      const { app, page } = await launch(lang, {}, {}, undefined, SCALE)
+      await openList(app, page)
+      for (const [id, scene] of list) await shoot(app, page, lang, id, scene)
       await app.close()
     }
     const plain = Object.entries(SCENES).filter(([id, s]) => !s.fresh && want(id))
     if (plain.length) {
-      const { app, page } = await launch(lang)
+      const { app, page } = await launch(lang, {}, {}, undefined, SCALE)
       await selectPray(app, page)
       for (const [id, scene] of plain) await shoot(app, page, lang, id, scene)
       await app.close()
@@ -728,7 +878,7 @@ async function main() {
       })
     const album = Object.entries(ALBUM_SCENES).filter(([id]) => want(id))
     if (album.length) {
-      const { app, page } = await launch(lang)
+      const { app, page } = await launch(lang, {}, {}, undefined, SCALE)
       await open(app, page, albumTakes())
       await page.click('[data-testid="list-actions-more"]')
       await page.click('[data-testid="select-all"]')

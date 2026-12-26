@@ -111,7 +111,7 @@ export const CRATE: readonly CrateEntry[] = [
 // Every picture on this home is the app itself, recorded in one language. A language joins the
 // map when its own captures exist; until then it keeps the previous home, whose recording does
 // speak it.
-export const SCROLL_HOME: Partial<Record<Language, ScrollHomeCopy>> = {
+export const SCROLL_HOME: Record<Language, ScrollHomeCopy> = {
   es: {
     fit: 1,
     lede: 'Convierte, etiqueta y comprueba tus pistas, y déjalas en rekordbox, Engine DJ, Traktor, Serato o VirtualDJ.',

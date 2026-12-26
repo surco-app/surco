@@ -51,14 +51,15 @@
   "features": {
     "kicker": "Fonctions",
     "title": "Chaque étape, du téléchargement à la cabine",
-    "lede": "Ce que fait Surco, une ligne par fonction. Ouvre n’importe laquelle pour voir le détail complet.",
-    "count_one": "{{count}} fonction",
-    "count_other": "{{count}} fonctions",
+    "lede": "Ce que fait Surco, avec l’app sous les yeux. {{total}} fonctions en sept groupes.",
+    "seeAll": "Voir les {{total}} fonctions",
+    "seeLess": "Voir moins",
+    "closing": "Essaie-le avec tes morceaux.",
     "groups": [
       {
-        "kick": "convertir",
         "title": "Convertir",
         "replaces": "au lieu d’un convertisseur",
+        "short": "Convertir",
         "items": [
           {
             "t": "N’importe quel format vers n’importe quel autre",
@@ -108,9 +109,9 @@
         ]
       },
       {
-        "kick": "taguer",
         "title": "Taguer",
         "replaces": "au lieu de six sites et d’un éditeur de tags",
+        "short": "Taguer",
         "items": [
           {
             "t": "Discogs, Bandcamp, Deezer, Beatport, MusicBrainz, Apple Music",
@@ -180,9 +181,9 @@
         ]
       },
       {
-        "kick": "analyser",
         "title": "Analyser la qualité",
         "replaces": "au lieu d’un analyseur de spectre",
+        "short": "Qualité",
         "items": [
           {
             "t": "Démasque les MP3 déguisés",
@@ -247,9 +248,9 @@
         ]
       },
       {
-        "kick": "logiciels DJ",
         "title": "rekordbox, Traktor, Engine DJ, Serato et VirtualDJ",
         "replaces": "au lieu de ton gestionnaire de bibliothèque",
+        "short": "Logiciels",
         "items": [
           {
             "t": "Tes playlists rekordbox",
@@ -354,9 +355,9 @@
         ]
       },
       {
-        "kick": "lecteur",
         "title": "Lecteur",
         "replaces": "essaie le mix avant de le passer",
+        "short": "Lecteur",
         "items": [
           {
             "t": "Deux decks avec tes cues et ta grille",
@@ -411,9 +412,9 @@
         ]
       },
       {
-        "kick": "bibliothèque",
         "title": "Apple Music et tes dossiers",
         "replaces": "sans rien en double",
+        "short": "Bibliothèque",
         "items": [
           {
             "t": "Apple Music",
@@ -463,9 +464,9 @@
         ]
       },
       {
-        "kick": "filet de sécurité",
         "title": "Rien ne se perd",
         "replaces": "des copies avant chaque écriture",
+        "short": "Sauvegardes",
         "items": [
           {
             "t": "Copies de tes bibliothèques",
@@ -552,7 +553,6 @@
     "metaDescription": "Convertis, tague depuis Discogs, Bandcamp, Deezer, Beatport, MusicBrainz ou Apple Music, analyse la qualité, répare les clics, rogne les silences et exporte vers rekordbox, Engine DJ, Traktor, Serato ou VirtualDJ. Gratuit."
   },
   "shortcuts": {
-    "kicker": "Le clavier d’abord",
     "title": "Fonce sans toucher à la souris",
     "lede": "Une palette de commandes et des raccourcis pour tout le processus : ajouter, taguer, analyser et traiter morceau après morceau sans quitter le clavier, et tu peux tous les réassigner.",
     "items": [
@@ -720,13 +720,10 @@
   "guide": {
     "metaTitle": "Comment utiliser Surco : guide pas à pas",
     "metaDescription": "Surco pas à pas : importer des morceaux, les taguer depuis Discogs, Bandcamp, Deezer, Beatport, MusicBrainz et Apple Music, analyser le spectre, convertir, poser des cues et tout envoyer vers Apple Music, rekordbox, Engine DJ, Traktor, Serato ou VirtualDJ.",
-    "kicker": "Guide",
     "title": "Comment utiliser Surco",
     "lede": "Du moment où tu déposes tes morceaux jusqu’à ce qu’ils soient prêts à jouer, en vingt-deux étapes courtes.",
     "tocLabel": "Dans ce guide",
-    "shotPlaceholder": "Capture bientôt disponible",
     "outroTitle": "Prêt à l’essayer",
-    "outroLede": "Télécharge Surco et prépare tes premiers morceaux en quelques minutes.",
     "groups": [
       {
         "id": "start",

@@ -1,5 +1,6 @@
 import type { TFunction } from 'i18next'
 import { LANGUAGES, type Language } from '../i18n'
+import { guideShot } from './guideShot'
 import { HOME, PAGES, type Page } from './nav'
 import { recipePathForId } from './useCases'
 
@@ -175,14 +176,7 @@ export function relatedLinks(id: ProductPageId, lang: Language, labels: string[]
   }))
 }
 
-const IMAGES: Record<Image, { src: (lang: Language) => string; width: number; height: number }> = {
-  automatch: { src: (lang) => `/guide/automatch-${lang}.webp`, width: 1440, height: 867 },
-}
-
-export function imageOf(image: Image, lang: Language) {
-  const { src, width, height } = IMAGES[image]
-  return { src: src(lang), width, height }
-}
+export const imageOf = (image: Image, lang: Language) => guideShot(`${image}-${lang}.webp`)
 
 export function productCopy(t: TFunction, id: ProductPageId): ProductCopy {
   return t(`productPages.${id}`, { returnObjects: true }) as ProductCopy
