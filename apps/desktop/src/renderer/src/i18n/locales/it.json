@@ -1884,6 +1884,9 @@
     "tooShort": "Troppo corto",
     "noGaps": "Nessun silenzio tra i brani",
     "unread": "Non è stato possibile leggere la registrazione",
+    "findRelease": "Cerca il disco…",
+    "removeRelease": "Togli il disco",
+    "noTracks": "Questo disco non ha brani",
     "split_one": "Dividi in {{count}} brano",
     "split_other": "Dividi in {{count}} brani"
   },

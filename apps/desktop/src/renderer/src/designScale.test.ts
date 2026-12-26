@@ -230,6 +230,7 @@ const ROW_BUTTONS = new Set([
   'components/CueGridControls.tsx: data-testid="cues-grid-double"',
   'components/CueGridControls.tsx: data-testid="cues-grid-half"',
   'components/DiscogsPanel.tsx: data-testid="discogs-result"',
+  'components/SplitSideSearch.tsx: data-testid="split-side-result"',
   'components/DiscogsPanel.tsx: data-testid="discogs-track"',
   'components/HelpModal.tsx: data-testid={`help-q-*`}',
   'components/LibrarySection.tsx: data-testid={testid}',

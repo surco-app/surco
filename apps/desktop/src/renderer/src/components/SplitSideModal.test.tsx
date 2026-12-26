@@ -3,12 +3,15 @@ import '@testing-library/jest-dom/vitest'
 import { QueryClientProvider } from '@tanstack/react-query'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { Api } from '../../../preload/api'
 import { SIDE_LEVEL_STEP_SEC } from '../../../shared/sideCuts'
-import type { SplitPiece } from '../../../shared/types'
+import type { Release, SearchResult, Settings, SplitPiece } from '../../../shared/types'
 import '../i18n'
 import { resetAudioOutput } from '../lib/audioOutput'
 import { createQueryClient } from '../lib/queryClient'
+import { SettingsProvider } from '../lib/settingsContext'
 import { drawWaveform } from '../lib/waveform'
+import { hoverTooltip } from '../test/tooltip'
 import type { TrackItem } from '../types'
 
 vi.hoisted(() => {
@@ -38,6 +41,33 @@ const LEVELS = side(
   [60, -15],
 )
 const LENGTH = 612
+
+const RECORDING = {
+  id: 't',
+  inputPath: PATH,
+  fileName: 'Side A',
+  query: 'Ana Side A',
+  meta: { title: 'Side A', artist: 'Ana', album: 'Luz de costa' },
+} as TrackItem
+const result = (id: number): SearchResult => ({
+  provider: 'discogs',
+  id,
+  title: `Luz de costa ${id}`,
+  year: '1998',
+})
+const RECORD: Release = {
+  provider: 'discogs',
+  id: 1,
+  title: 'Luz de costa EP',
+  artists: [],
+  tracklist: [
+    { position: 'A1', title: 'Marea baja', duration: '3:20' },
+    { position: 'A2', title: 'Neon', duration: '3:00' },
+    { position: 'A3', title: 'Metro', duration: '2:40' },
+    { position: 'A4', title: 'Costa sur', duration: '1:00' },
+    { position: 'B1', title: 'Faro', duration: '20:00' },
+  ],
+}
 
 const play = vi.fn<() => Promise<void>>()
 class FakeAudio {
@@ -71,6 +101,8 @@ const api = {
   cancelAnalysis: vi.fn(),
   splitSide: vi.fn<(path: string, pieces: SplitPiece[]) => Promise<string[]>>(),
   cancelSplitSide: vi.fn(),
+  search: vi.fn<Api['search']>(),
+  getRelease: vi.fn<Api['getRelease']>(),
 }
 
 beforeEach(() => {
@@ -88,6 +120,8 @@ beforeEach(() => {
   api.waveformWindow.mockReset().mockResolvedValue(null)
   api.splitSide.mockReset().mockResolvedValue([])
   api.cancelSplitSide.mockReset().mockResolvedValue(undefined)
+  api.search.mockReset().mockResolvedValue([result(1), result(2)])
+  api.getRelease.mockReset().mockResolvedValue(RECORD)
   ;(window as unknown as { api: unknown }).api = api
 })
 afterEach(() => {
@@ -95,22 +129,20 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-function open() {
+function open(settings: Partial<Settings> = {}, recording = RECORDING) {
   const onClose = vi.fn<() => void>()
-  const onSplit = vi.fn<(paths: string[]) => void>()
+  const onSplit = vi.fn<React.ComponentProps<typeof SplitSideModal>['onSplit']>()
   render(
     <QueryClientProvider client={createQueryClient()}>
-      <SplitSideModal
-        track={{ id: 't', inputPath: PATH, fileName: 'Side A' } as TrackItem}
-        onClose={onClose}
-        onSplit={onSplit}
-      />
+      <SettingsProvider settings={settings}>
+        <SplitSideModal track={recording} onClose={onClose} onSplit={onSplit} />
+      </SettingsProvider>
     </QueryClientProvider>,
   )
   return { onClose, onSplit }
 }
-async function opened() {
-  const spies = open()
+async function opened(settings?: Partial<Settings>, recording?: TrackItem) {
+  const spies = open(settings, recording)
   await screen.findByTestId('split-side-track-0')
   await waitFor(() => expect(screen.queryByTestId('split-side-wave-loading')).toBeNull())
   return spies
@@ -124,6 +156,28 @@ const cutSec = (i: number): number => Number(cut(i).getAttribute('aria-valuenow'
 const more = (): void => void fireEvent.click(screen.getByTestId('split-side-more'))
 const fewer = (): void => void fireEvent.click(screen.getByTestId('split-side-fewer'))
 const splitButton = (): HTMLElement => screen.getByTestId('split-side-split')
+const word = (): HTMLElement => screen.getByTestId('split-side-release')
+const field = (): HTMLElement => screen.getByTestId('split-side-query')
+const results = (): HTMLElement[] => screen.getAllByTestId('split-side-result')
+const titles = (): string[] =>
+  screen.getAllByTestId(/^split-side-entry-\d+-label$/).map((el) => el.textContent ?? '')
+async function searched(settings?: Partial<Settings>) {
+  const spies = await opened(settings)
+  fireEvent.click(word())
+  await screen.findAllByTestId('split-side-result')
+  return spies
+}
+async function matched(record = RECORD) {
+  api.getRelease.mockResolvedValue(record)
+  const spies = await searched()
+  fireEvent.click(results()[0])
+  await screen.findByTestId('split-side-track-0')
+  return spies
+}
+function correct(row: number, option: string): void {
+  fireEvent.click(screen.getByTestId(`split-side-entry-${row}`))
+  fireEvent.click(screen.getByTestId(`split-side-entry-${row}-option-${option}`))
+}
 const pressKey = (key: string): void => void fireEvent.keyDown(document.body, { key })
 
 describe('SplitSideModal cuts', () => {
@@ -536,5 +590,326 @@ describe('SplitSideModal sound', () => {
     expect(hearTrack(0)).toHaveAttribute('aria-pressed', 'false')
     pressKey(' ')
     expect(hearCut()).toHaveAttribute('aria-pressed', 'false')
+  })
+})
+
+describe('SplitSideModal finding the release', () => {
+  it('asks no catalog anything until the search is opened', async () => {
+    await opened()
+    expect(word()).toHaveTextContent('Find the release…')
+    expect(api.search).not.toHaveBeenCalled()
+  })
+
+  it('puts the search where the tracks were, in a box of the same size', async () => {
+    await opened()
+    const list = screen.getByTestId('split-side-list')
+    const size = list.className.match(/\bh-\[\d+px\]/)?.[0]
+    const above = list.previousElementSibling
+    fireEvent.click(word())
+    expect(rows()).toHaveLength(0)
+    expect(screen.getByTestId('split-side-search').className).toContain(size)
+    expect(screen.getByTestId('split-side-search').previousElementSibling).toBe(above)
+    expect(screen.getByTestId('split-side-count')).toHaveTextContent('4')
+    expect(word()).toHaveTextContent('Back to the tracks')
+  })
+
+  it('starts from the album of the recording, with the settings of the results column', async () => {
+    await searched({ searchProviders: ['discogs', 'bandcamp'], discogsMaxResults: 1 })
+    expect(field()).toHaveValue('Ana Luz de costa')
+    expect(field()).toHaveFocus()
+    expect(api.search.mock.calls.map(([term, provider]) => [term, provider])).toEqual([
+      ['Ana Luz de costa', 'discogs'],
+      ['Ana Luz de costa', 'bandcamp'],
+    ])
+    expect(results().filter((row) => row.textContent?.includes('Discogs'))).toHaveLength(1)
+  })
+
+  // The recording is a side, not a song: its title would pull the search to other records.
+  it('does not look for the title of the recording as if it were a song', async () => {
+    await searched()
+    expect(api.search.mock.calls[0][3]).toMatchObject({ artist: 'Ana', title: '' })
+    expect(api.getRelease).not.toHaveBeenCalled()
+  })
+
+  // A recording that was matched before carries its release, which the column opens on top.
+  it('searches for the side and not for the release its file already names', async () => {
+    const meta = { ...RECORDING.meta, discogsReleaseId: '77' }
+    await opened({}, { ...RECORDING, meta })
+    fireEvent.click(word())
+    await screen.findAllByTestId('split-side-result')
+    expect(api.getRelease).not.toHaveBeenCalled()
+    expect(results()[0]).toHaveTextContent('Luz de costa 1')
+  })
+
+  it('goes back to the tracks with Escape, and closes only from there', async () => {
+    const { onClose } = await searched()
+    pressKey('Escape')
+    expect(rows()).toHaveLength(4)
+    expect(onClose).not.toHaveBeenCalled()
+    pressKey('Escape')
+    expect(onClose).toHaveBeenCalledTimes(1)
+  })
+
+  it('hands the focus back to its own word when a key closes the search', async () => {
+    await searched()
+    fireEvent.keyDown(field(), { key: 'Escape' })
+    expect(word()).toHaveFocus()
+  })
+
+  it('writes a space in the search instead of playing the cut', async () => {
+    await searched()
+    expect(fireEvent.keyDown(field(), { key: ' ' })).toBe(true)
+    expect(screen.getByTestId('split-side-hear-cut')).toHaveAttribute('aria-pressed', 'false')
+  })
+
+  it('walks the results with the arrows, back up to the field', async () => {
+    await searched()
+    fireEvent.keyDown(field(), { key: 'ArrowDown' })
+    expect(results()[0]).toHaveFocus()
+    fireEvent.keyDown(results()[0], { key: 'ArrowDown' })
+    expect(results()[1]).toHaveFocus()
+    fireEvent.keyDown(results()[1], { key: 'ArrowUp' })
+    fireEvent.keyDown(results()[0], { key: 'ArrowUp' })
+    expect(field()).toHaveFocus()
+  })
+
+  it('keeps what was typed for the next time the search is opened', async () => {
+    await searched()
+    fireEvent.change(field(), { target: { value: 'faro' } })
+    fireEvent.keyDown(field(), { key: 'Enter' })
+    await waitFor(() => expect(api.search.mock.lastCall?.[0]).toBe('faro'))
+    fireEvent.click(word())
+    fireEvent.click(word())
+    expect(field()).toHaveValue('faro')
+  })
+
+  it('shows that it is searching, then that there is nothing', async () => {
+    let answer: (found: SearchResult[]) => void = () => {}
+    api.search.mockReturnValue(
+      new Promise((resolve) => {
+        answer = resolve
+      }),
+    )
+    await opened()
+    fireEvent.click(word())
+    expect(screen.getByTestId('split-side-searching')).toBeInTheDocument()
+    await act(async () => answer([]))
+    expect(await screen.findByTestId('discogs-no-results')).toHaveTextContent('Nothing in Discogs')
+  })
+
+  it('says there is no connection, and searches again when asked', async () => {
+    api.search.mockRejectedValue(new Error('fetch failed'))
+    await opened()
+    fireEvent.click(word())
+    expect(await screen.findByRole('alert')).toHaveTextContent('No connection')
+    api.search.mockResolvedValue([result(1)])
+    fireEvent.click(screen.getByTestId('discogs-retry'))
+    expect(await screen.findByTestId('split-side-result')).toBeInTheDocument()
+  })
+
+  // Settings would open behind this window, and leaving it would lose the cuts.
+  it('says Discogs is limiting, and how a token helps without a way out of the window', async () => {
+    api.search.mockRejectedValue(new Error('SURCO_ERR:discogsRateLimit'))
+    await opened({ discogsToken: '' })
+    fireEvent.click(word())
+    expect(await screen.findByTestId('discogs-wait')).toBeInTheDocument()
+    const tip = screen.getByTestId('discogs-token-tip')
+    expect(tip).toHaveTextContent('token in Settings')
+    expect(within(tip).queryByRole('button')).toBeNull()
+  })
+})
+
+describe('SplitSideModal with a release', () => {
+  it('takes the number, the cuts and the titles of the recorded side, and goes back to the list', async () => {
+    await opened()
+    fewer()
+    fireEvent.click(word())
+    fireEvent.click((await screen.findAllByTestId('split-side-result'))[0])
+    await waitFor(() => expect(rows()).toHaveLength(4))
+    expect(screen.getByTestId('split-side-count')).toHaveTextContent('4')
+    expect(titles()).toEqual(['Marea baja', 'Neon', 'Metro', 'Costa sur'])
+    expect(lengths()).toEqual(['3:20', '3:00', '2:40', '1:00'])
+    expect(word()).toHaveTextContent('Luz de costa EP')
+    expect(hoverTooltip(within(word()).getByText('Luz de costa EP'))).toBe('Luz de costa EP')
+  })
+
+  it('leaves a cut moved by hand where it is', async () => {
+    await opened()
+    for (let i = 0; i < 20; i++) fireEvent.keyDown(cut(1), { key: 'ArrowRight', shiftKey: true })
+    const byHand = cutSec(1)
+    fireEvent.click(word())
+    fireEvent.click((await screen.findAllByTestId('split-side-result'))[0])
+    await screen.findByTestId('split-side-track-0')
+    expect(cutSec(1)).toBe(byHand)
+    expect(rows()).toHaveLength(4)
+  })
+
+  // The cuts can be moved while the release is on its way.
+  it('leaves a cut where it is that was moved while the release loaded', async () => {
+    let answer: (record: Release) => void = () => {}
+    api.getRelease.mockReturnValue(
+      new Promise((resolve) => {
+        answer = resolve
+      }),
+    )
+    await searched()
+    fireEvent.click(results()[0])
+    expect(results()[0]).toHaveAttribute('aria-busy', 'true')
+    for (let i = 0; i < 20; i++) fireEvent.keyDown(cut(1), { key: 'ArrowRight', shiftKey: true })
+    const byHand = cutSec(1)
+    await act(async () => answer(RECORD))
+    expect(titles()).toHaveLength(4)
+    expect(cutSec(1)).toBe(byHand)
+  })
+
+  it('listens to the last result pressed, whichever answers first', async () => {
+    const answers = new Map<unknown, (record: Release) => void>()
+    api.getRelease.mockImplementation((id) => new Promise((resolve) => answers.set(id, resolve)))
+    await searched()
+    fireEvent.click(results()[0])
+    fireEvent.click(results()[1])
+    await act(async () => answers.get(1)?.(RECORD))
+    expect(screen.getByTestId('split-side-search')).toBeInTheDocument()
+    await act(async () => answers.get(2)?.({ ...RECORD, id: 2, title: 'The other one' }))
+    expect(word()).toHaveTextContent('The other one')
+  })
+
+  it.each([
+    ['going back to the tracks', () => fireEvent.click(word())],
+    ['splitting', () => fireEvent.click(splitButton())],
+  ])('ignores a release that arrives after %s', async (_what, leave) => {
+    let answer: (record: Release) => void = () => {}
+    api.getRelease.mockReturnValue(
+      new Promise((resolve) => {
+        answer = resolve
+      }),
+    )
+    api.splitSide.mockReturnValue(new Promise(() => {}))
+    await searched()
+    fireEvent.click(results()[0])
+    leave()
+    await act(async () => answer(RECORD))
+    expect(word()).not.toHaveTextContent('Luz de costa EP')
+    expect(screen.queryByTestId('split-side-entry-0')).toBeNull()
+  })
+
+  it.each([
+    ['cannot be loaded', new Error('fetch failed'), 'No connection'],
+    ['has no tracks', { ...RECORD, tracklist: [] }, 'This release has no tracks'],
+  ])('says so and changes nothing when the release %s', async (_case, answer, message) => {
+    await searched()
+    if (answer instanceof Error) api.getRelease.mockRejectedValue(answer)
+    else api.getRelease.mockResolvedValue(answer)
+    const all = [0, 1, 2].map(cutSec)
+    fireEvent.click(results()[0])
+    expect(await screen.findByRole('alert')).toHaveTextContent(message)
+    expect(screen.getByTestId('split-side-search')).toBeInTheDocument()
+    expect([0, 1, 2].map(cutSec)).toEqual(all)
+    pressKey('Escape')
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(rows()[0]).toHaveTextContent('Track 1')
+  })
+
+  it('offers the side first, then the rest of the release, then nothing at all', async () => {
+    await matched()
+    fireEvent.click(screen.getByTestId('split-side-entry-1'))
+    const options = screen.getAllByRole('option').map((el) => el.textContent)
+    expect(options).toEqual([
+      'A1 Marea baja (3:20)',
+      'A2 Neon (3:00)',
+      'A3 Metro (2:40)',
+      'A4 Costa sur (1:00)',
+      'B1 Faro (20:00)',
+      'Unassigned',
+    ])
+  })
+
+  it('writes and hands over the track a row was corrected to', async () => {
+    api.splitSide.mockResolvedValue(['/1', '/2', '/3', '/4'])
+    const { onSplit } = await matched()
+    correct(1, '4')
+    correct(2, 'none')
+    expect(rows()[1]).toHaveTextContent('B1')
+    expect(rows()[2]).toHaveTextContent('A3')
+    expect(titles()).toEqual(['Marea baja', 'Faro', 'Unassigned', 'Costa sur'])
+    fireEvent.click(splitButton())
+    await waitFor(() => expect(onSplit).toHaveBeenCalled())
+    expect(api.splitSide.mock.calls[0][1].map((piece) => piece.name)).toEqual([
+      'A1 Marea baja',
+      'B1 Faro',
+      'A3',
+      'A4 Costa sur',
+    ])
+    const [paths, match] = onSplit.mock.calls[0]
+    expect(paths).toEqual(['/1', '/2', '/3', '/4'])
+    expect(match?.release.title).toBe('Luz de costa EP')
+    expect(match?.tracks.map((track) => track?.title)).toEqual([
+      'Marea baja',
+      'Faro',
+      undefined,
+      'Costa sur',
+    ])
+  })
+
+  it('closes the open list of tracks with Escape, and nothing else', async () => {
+    const { onClose } = await matched()
+    fireEvent.click(screen.getByTestId('split-side-entry-1'))
+    fireEvent.keyDown(screen.getAllByRole('option')[0], { key: 'Escape' })
+    expect(screen.queryByRole('option')).toBeNull()
+    expect(onClose).not.toHaveBeenCalled()
+  })
+
+  it('keeps the release and the corrections when the number of tracks changes', async () => {
+    await matched()
+    correct(0, '4')
+    fewer()
+    expect(rows()).toHaveLength(3)
+    expect(titles()).toEqual(['Faro', 'Neon', 'Metro'])
+    expect(word()).toHaveTextContent('Luz de costa EP')
+  })
+
+  it('forgets the correction of a track that was joined to the one before', async () => {
+    await matched()
+    correct(3, '4')
+    fewer()
+    more()
+    expect(titles()).toEqual(['Marea baja', 'Neon', 'Metro', 'Costa sur'])
+  })
+
+  it('leaves a track the release does not have without one', async () => {
+    await matched({ ...RECORD, tracklist: RECORD.tracklist.slice(0, 3) })
+    expect(rows()).toHaveLength(3)
+    more()
+    expect(titles()).toEqual(['Marea baja', 'Neon', 'Metro', 'Unassigned'])
+  })
+
+  // The length says the track is the wrong one; that it has no silence is then beside the point.
+  it('marks a track of another length, and does not add that it has no silence', async () => {
+    await matched()
+    expect(screen.queryByTestId('split-side-length-warning')).toBeNull()
+    for (let i = 0; i < 60; i++) fireEvent.keyDown(cut(0), { key: 'ArrowRight', shiftKey: true })
+    const warning = within(rows()[1]).getByTestId('split-side-length-warning')
+    expect(warning).toHaveAccessibleName(/3:00/)
+    expect(within(rows()[1]).queryByTestId('split-side-no-gap')).toBeNull()
+    correct(1, 'none')
+    expect(within(rows()[1]).getByTestId('split-side-no-gap')).toBeInTheDocument()
+  })
+
+  it('takes the release off, back to numbered tracks in the gaps of the side', async () => {
+    await opened()
+    fewer()
+    const own = [0, 1].map(cutSec)
+    fireEvent.click(word())
+    fireEvent.click((await screen.findAllByTestId('split-side-result'))[0])
+    const remove = await screen.findByTestId('split-side-release-remove')
+    expect(remove).toHaveAccessibleName('Remove the release')
+    remove.focus()
+    pressKey('Tab')
+    fireEvent.click(remove)
+    expect(rows()).toHaveLength(3)
+    expect([0, 1].map(cutSec)).toEqual(own)
+    expect(rows()[0]).toHaveTextContent('Track 1')
+    expect(word()).toHaveTextContent('Find the release…')
+    expect(word()).toHaveFocus()
   })
 })

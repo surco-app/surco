@@ -1884,6 +1884,9 @@
     "tooShort": "短すぎます",
     "noGaps": "曲間に無音がありません",
     "unread": "録音を読み取れませんでした",
+    "findRelease": "リリースを検索…",
+    "removeRelease": "リリースを外す",
+    "noTracks": "このリリースにはトラックがありません",
     "split_one": "{{count}} トラックに分割",
     "split_other": "{{count}} トラックに分割"
   },

@@ -43,6 +43,13 @@ describe('splitInto', () => {
     expect(secs(splitInto(levels, split, 4))).toEqual([330, 400, THIRD])
   })
 
+  // What a release says about where the songs end, corrected by the hand that heard them.
+  it('puts hand-moved cuts in place of the nearest cuts of a release', () => {
+    const moved = moveCut(levels, splitInto(levels, NO_CUTS, 4), 1, 420)
+    const release = [100, 430, 700].map((sec) => ({ sec, gap: false }))
+    expect(secs(splitInto(levels, moved, 4, release))).toEqual([100, 420, 700])
+  })
+
   // One press too many on the minus is undone with the plus, hand work included.
   it('brings back a hand-moved cut that a lower number left out', () => {
     let split = splitInto(levels, NO_CUTS, 3)

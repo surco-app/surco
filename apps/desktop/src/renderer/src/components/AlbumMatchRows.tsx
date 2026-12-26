@@ -2,17 +2,12 @@ import { ArrowRight, Check, Sparkles } from 'lucide-react'
 import type React from 'react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { Release, ReleaseTrack, SearchProviderId } from '../../../shared/types'
+import type { Release, SearchProviderId } from '../../../shared/types'
 import { type Assignment, assignTracks, reassign } from '../lib/assign'
 import { matchTargetOf } from '../lib/autoMatch'
 import { formatTime } from '../lib/duration'
 import { readLabelPage } from '../lib/labelPage'
-import {
-  confidenceTier,
-  durationDiffers,
-  type ReleaseMetaPatch,
-  trackDisplayTitle,
-} from '../lib/release'
+import { confidenceTier, durationDiffers, type ReleaseMetaPatch, trackLabel } from '../lib/release'
 import { releasePatches } from '../lib/releasePatches'
 import { useAppSettings } from '../lib/settingsContext'
 import { matchStatKey } from '../lib/stats'
@@ -20,13 +15,6 @@ import type { TrackItem } from '../types'
 import { LengthWarning } from './LengthWarning'
 import { Select } from './Select'
 import { Tooltip } from './Tooltip'
-
-// "A1 So Right (Original Mix) (7:17)" — position + title, with the listed duration so two
-// mixes of the same name stay tellable apart in the picker.
-function trackLabel(track: ReleaseTrack): string {
-  const head = [track.position, trackDisplayTitle(track)].filter(Boolean).join(' ')
-  return track.duration ? `${head} (${track.duration})` : head
-}
 
 interface Props {
   files: TrackItem[]

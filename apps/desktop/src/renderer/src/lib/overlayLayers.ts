@@ -12,6 +12,11 @@ export type CopiesOpening = {
   key: number
 }
 
+export type SplitSideOpening = {
+  track: TrackItem
+  key: number
+}
+
 export type UsbOpening = {
   preselect: string | null
   source: UsbProgram
@@ -45,7 +50,7 @@ export interface OverlayLayers {
   // The rules dialog of a smart list, open.
   smartList: object | null
   // The recorded side whose window is open.
-  splitSide: TrackItem | null
+  splitSide: SplitSideOpening | null
 }
 
 export interface OverlayOpen {

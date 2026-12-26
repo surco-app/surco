@@ -179,6 +179,17 @@ export function mostTracks(levelsDb: ArrayLike<number>): number {
   return 1 + rankingOf(levelsDb).gaps.length
 }
 
+// The middle of every gap of the side, the clearest first.
+export function gapSeconds(levelsDb: ArrayLike<number>): number[] {
+  return rankingOf(levelsDb).gaps.map(({ sec }) => sec)
+}
+
+// How long the music lasts, without the lead-in and the run-out.
+export function musicSeconds(levelsDb: ArrayLike<number>): number {
+  const { startSec, endSec } = rankingOf(levelsDb)
+  return endSec - startSec
+}
+
 // Whether a cut put here by hand is in a gap, by the ranking's own measure. Over half a
 // second, or the space between two beats would pass for one.
 export function isQuietAt(levelsDb: ArrayLike<number>, sec: number): boolean {

@@ -79,7 +79,7 @@ import { createQueryClient } from './lib/queryClient'
 import { clearDraggedRows, draggedRows, TREE_NODE_TYPE } from './lib/reorderDrag'
 import { reviewRunNow } from './lib/reviewRun'
 import { offerShortcutUndo, takeShortcutUndo } from './lib/shortcutUndo'
-import { formatCount } from './lib/stats'
+import { formatCount, matchStatKey } from './lib/stats'
 import { transferStore } from './lib/transferStore'
 import { EMPTY_FILTER } from './lib/triage'
 import { usbExportStore } from './lib/usbExportStore'
@@ -30937,6 +30937,125 @@ describe('splitting a recorded side', () => {
     fireEvent.contextMenu(rows[1])
     fireEvent.click(screen.getByTestId('track-menu-split-side'))
     expect(await screen.findByTestId('split-side-track-1')).toBeInTheDocument()
+  })
+
+  // The same recording twice in a row is a new window too, not the one that is leaving.
+  it('starts over on the same recording while its last window is still leaving', async () => {
+    await openWindow()
+    fireEvent.click(screen.getByTestId('split-side-fewer'))
+    expect(screen.queryByTestId('split-side-track-1')).toBeNull()
+    fireEvent.click(screen.getByTestId('split-side-cancel'))
+    fireEvent.contextMenu(screen.getAllByTestId('track-row')[0])
+    fireEvent.click(screen.getByTestId('track-menu-split-side'))
+    expect(await screen.findByTestId('split-side-track-1')).toBeInTheDocument()
+  })
+
+  describe('with its release', () => {
+    const recordStat = vi.fn<Api['recordStat']>()
+    // Read off the editor: the list goes on naming a row by its file.
+    async function expectTitles(...titles: string[]): Promise<void> {
+      for (const [i, title] of titles.entries()) {
+        fireEvent.click(screen.getAllByTestId('track-row')[i + 1])
+        await waitFor(() => expect(selectedRowIndexes()).toEqual([i + 1]))
+        await waitFor(() => expect(screen.getByTestId('field-title')).toHaveValue(title))
+      }
+    }
+    const applied = (): unknown[][] =>
+      recordStat.mock.calls.filter(([key]) => key === matchStatKey('discogs'))
+    async function openMatched(over: Record<string, unknown> = {}): Promise<void> {
+      recordStat.mockClear()
+      await openWindow({
+        recordStat,
+        search: vi.fn().mockResolvedValue([{ provider: 'discogs', id: 1, title: 'Ana - Luz' }]),
+        getRelease: vi.fn<Api['getRelease']>().mockResolvedValue({
+          provider: 'discogs',
+          id: 1,
+          title: 'Luz',
+          artists: [{ name: 'Ana' }],
+          tracklist: [
+            { position: 'A1', title: 'Marea baja', duration: '3:20' },
+            { position: 'A2', title: 'Neon', duration: '3:20' },
+          ],
+        }),
+        ...over,
+      })
+      fireEvent.click(screen.getByTestId('split-side-release'))
+      const field = screen.getByTestId('split-side-query')
+      // «Side A» names no record, so the search waits to be told which.
+      expect(field).toHaveValue('')
+      fireEvent.change(field, { target: { value: 'ana luz' } })
+      fireEvent.keyDown(field, { key: 'Enter' })
+      fireEvent.click(await screen.findByTestId('split-side-result'))
+      await screen.findByTestId('split-side-entry-1')
+    }
+    const split = (): boolean => fireEvent.click(screen.getByTestId('split-side-split'))
+
+    it('puts the release on each new track, and takes it all off with one undo', async () => {
+      await openMatched()
+      split()
+      await waitFor(() => expect(applied()).toEqual([[matchStatKey('discogs'), 2]]))
+      expect(selectedRowIndexes()).toEqual([1, 2])
+      await expectTitles('Marea baja', 'Neon')
+      fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true })
+      await expectTitles('A1', 'A2')
+    })
+
+    // The read of a new file rebuilds its tags, and would leave the name of the file on top.
+    it('waits for the new files to be read, so their own tags never land on the release', async () => {
+      const reads: (() => void)[] = []
+      const readTags = vi.fn((path: string) =>
+        path === '/music/Side A.wav'
+          ? Promise.resolve({})
+          : new Promise((resolve) => reads.push(() => resolve({ title: 'From the file' }))),
+      )
+      await openMatched({ readTags })
+      split()
+      await waitFor(() => expect(reads).toHaveLength(2))
+      await act(async () => reads[0]())
+      expect(applied()).toEqual([])
+      await act(async () => reads[1]())
+      await waitFor(() => expect(applied()).toHaveLength(1))
+      await expectTitles('Marea baja', 'Neon')
+    })
+
+    it('leaves a track without an entry as it was', async () => {
+      await openMatched()
+      fireEvent.click(screen.getByTestId('split-side-entry-0'))
+      fireEvent.click(screen.getByTestId('split-side-entry-0-option-none'))
+      split()
+      await waitFor(() => expect(applied()).toEqual([[matchStatKey('discogs'), 1]]))
+      await expectTitles('A1', 'Neon')
+    })
+
+    it('reaches the new tracks when another row was picked meanwhile, and leaves that one', async () => {
+      const reads: (() => void)[] = []
+      await openMatched({
+        readTags: vi.fn((path: string) =>
+          path === '/music/Side A.wav'
+            ? Promise.resolve({})
+            : new Promise((resolve) => reads.push(() => resolve({}))),
+        ),
+      })
+      split()
+      await waitFor(() => expect(reads).toHaveLength(2))
+      fireEvent.click(screen.getAllByTestId('track-row')[0])
+      await waitFor(() => expect(selectedRowIndexes()).toEqual([0]))
+      await act(async () => {
+        for (const read of reads) read()
+      })
+      await waitFor(() => expect(applied()).toHaveLength(1))
+      expect(selectedRowIndexes()).toEqual([0])
+      await expectTitles('Marea baja', 'Neon')
+    })
+  })
+
+  it('applies nothing without a release', async () => {
+    const recordStat = vi.fn<Api['recordStat']>()
+    await openWindow({ recordStat })
+    fireEvent.click(screen.getByTestId('split-side-split'))
+    await waitFor(() => expect(selectedRowIndexes()).toEqual([1, 2]))
+    expect(await screen.findByTestId('discogs-query')).toBeInTheDocument()
+    expect(recordStat.mock.calls.map(([key]) => key)).not.toContain(matchStatKey('discogs'))
   })
 
   it('stays open under Escape while the tracks are written', async () => {

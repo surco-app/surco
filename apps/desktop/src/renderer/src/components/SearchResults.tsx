@@ -300,7 +300,8 @@ export function SearchNotices({
   listed: boolean
   tokenMissing: boolean
   onRetry: () => void
-  onOpenSettings: () => void
+  // Left out by a window that Settings would open behind: the tip is then words alone.
+  onOpenSettings?: () => void
 }): React.JSX.Element {
   const { t: tr } = useTranslation()
   const { discogsRetryAt, pendingProviders, error, failedSources, discogsRateLimited } = browser
@@ -368,12 +369,16 @@ export function SearchNotices({
           <Trans
             i18nKey="editor.tokenTip"
             components={[
-              <button
-                key="settings"
-                type="button"
-                onClick={onOpenSettings}
-                className="underline underline-offset-2 hover:no-underline"
-              />,
+              onOpenSettings ? (
+                <button
+                  key="settings"
+                  type="button"
+                  onClick={onOpenSettings}
+                  className="underline underline-offset-2 hover:no-underline"
+                />
+              ) : (
+                <span key="settings" />
+              ),
             ]}
           />
         </p>

@@ -54,15 +54,20 @@ function lettersOf({ position }: ReleaseTrack): { disc: string; letters: string 
 
 const isDigital = (track: ReleaseTrack): boolean => DIGITAL.includes(lettersOf(track).letters ?? '')
 
+// Every track a release lists. Headings and index rows carry no position or no title.
+export function releaseTracks(release: Release): ReleaseTrack[] {
+  return release.tracklist.flatMap(tracksOf).filter((track) => track.position && track.title)
+}
+
 // The tracks of the side that was recorded, judged by length. A side whose lengths are all
 // listed and fit wins even over a closer guess: a sum with gaps filled by an average can
 // land on the recording by chance. soundSec leaves out lead-in and run-out. A release
 // without side letters is one side.
-export function sideTracks(release: Release, soundSec: number): ReleaseTrack[] {
-  // Headings and index rows carry no position or no title.
-  const listed = release.tracklist
-    .flatMap(tracksOf)
-    .filter((track) => track.position && track.title)
+export function sideTracks(
+  release: Release,
+  soundSec: number,
+  listed = releaseTracks(release),
+): ReleaseTrack[] {
   const analog = listed.filter((track) => !isDigital(track))
   const tracks = analog.length > 0 ? analog : listed
   const sides = new Map<string, ReleaseTrack[]>()
@@ -99,7 +104,11 @@ export function cutsForRelease(levelsDb: number[], tracks: ReleaseTrack[]): Side
     : cutsForCount(levelsDb, tracks.length)
 }
 
+export function piecePosition(index: number, track?: ReleaseTrack): string {
+  return track ? track.position.replace(DISC, '') || track.position : `A${index + 1}`
+}
+
 export function pieceName(index: number, track?: ReleaseTrack): string {
-  if (!track) return `A${index + 1}`
-  return `${track.position.replace(DISC, '') || track.position} ${trackDisplayTitle(track)}`
+  const position = piecePosition(index, track)
+  return track ? `${position} ${trackDisplayTitle(track)}` : position
 }

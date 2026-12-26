@@ -21,15 +21,20 @@ export interface SideSplit {
 
 export const NO_CUTS: SideSplit = { cuts: [], parked: [] }
 
-const bySec = (a: SideCut, b: SideCut): number => a.sec - b.sec
+export const bySec = (a: SideCut, b: SideCut): number => a.sec - b.sec
 
 export const sideLength = (levels: readonly number[]): number => levels.length * SIDE_LEVEL_STEP_SEC
 
-// The side cut into this many tracks. Each hand-moved cut takes the place of the proposed one
-// nearest to it, the closest pairs first. The proposed ones are 45 s apart, so whichever is
-// left is never within reach of a hand-moved one.
-export function splitInto(levels: readonly number[], split: SideSplit, count: number): SideSplit {
-  let proposed: PlacedCut[] = cutsForCount(levels, count)
+// The side cut into this many tracks, in its clearest gaps unless a release proposes others.
+// Each hand-moved cut takes the place of the proposed one nearest to it, the closest pairs
+// first, so none that is left is within reach of a hand-moved one.
+export function splitInto(
+  levels: readonly number[],
+  split: SideSplit,
+  count: number,
+  cuts: readonly SideCut[] = cutsForCount(levels, count),
+): SideSplit {
+  let proposed: PlacedCut[] = [...cuts]
   let parked = [...split.cuts.filter((cut) => cut.pinned), ...split.parked]
   const placed: PlacedCut[] = []
   while (proposed.length > 0 && parked.length > 0) {

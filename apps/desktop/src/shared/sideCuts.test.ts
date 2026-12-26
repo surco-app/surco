@@ -5,6 +5,7 @@ import {
   isLosslessFile,
   isQuietAt,
   mostTracks,
+  musicSeconds,
   SIDE_LEVEL_STEP_SEC,
   suggestedCount,
   trackRanges,
@@ -403,6 +404,18 @@ describe('mostTracks', () => {
 
   it('offers a single track for silence', () => {
     expect(mostTracks(side([{ sec: 600, db: -90 }]))).toBe(1)
+  })
+})
+
+describe('musicSeconds', () => {
+  // A side is told from the others by its length, and the needle's silence is none of it.
+  it('counts what lies between the lead-in and the run-out', () => {
+    const recorded = side([
+      { sec: 20, db: -60 },
+      { sec: 300, db: -15 },
+      { sec: 40, db: -60 },
+    ])
+    expect(musicSeconds(recorded)).toBeCloseTo(300)
   })
 })
 

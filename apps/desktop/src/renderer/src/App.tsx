@@ -119,6 +119,7 @@ import type { SessionDestination } from './components/SessionWizard'
 import { SidebarPanel } from './components/SidebarPanel'
 import { flattenPlaylists } from './components/SourceTree'
 import { FOOTER_BAR } from './components/SplitButton'
+import type { SplitMatch } from './components/SplitSideModal'
 import { ToastStack } from './components/ToastStack'
 import { Toolbar } from './components/Toolbar'
 import { TopProgressBar } from './components/TopProgressBar'
@@ -302,6 +303,7 @@ import {
   overlayOpenOf,
   type PasteTracklistOpening,
   type SessionWizardOpening,
+  type SplitSideOpening,
   showListOf,
   type TransferOpening,
   type UsbOpening,
@@ -359,6 +361,7 @@ import {
 import type { CueSpot, QueueRow } from './lib/rekordboxQueueText'
 import type { ReleaseMetaPatch } from './lib/release'
 import { followReleaseDate } from './lib/releaseDateSetting'
+import { releasePatches } from './lib/releasePatches'
 import {
   clearDraggedRows,
   draggedDeckTrack,
@@ -1776,7 +1779,11 @@ export default function App(): React.JSX.Element {
   // main goes on reporting.
   useEffect(() => connectTransferFeed(), [])
   const [transferModal, setTransferModal] = useState<TransferOpening | null>(null)
-  const [splitSide, setSplitSide] = useState<TrackItem | null>(null)
+  const [splitSide, setSplitSide] = useState<SplitSideOpening | null>(null)
+  const splitSideOpenings = useRef(0)
+  const openSplitSide = (track: TrackItem | null): void => {
+    if (track) setSplitSide({ track, key: ++splitSideOpenings.current })
+  }
   const usbPhase = useUsbExportState((s) => s.phase)
   const usbRunning = useUsbExportState(isRunning)
   const [usbModal, setUsbModal] = useState<UsbOpening | null>(null)
@@ -4329,6 +4336,47 @@ export default function App(): React.JSX.Element {
         updateTrack(p.id, { ...p.patch, matched: true, matchProvider: provider })
     },
   )
+  // Releases chosen while splitting a side, waiting for the new files to be read: a read that
+  // lands later would put the tags of the file back.
+  const [splitMatches, setSplitMatches] = useState<{ paths: string[]; match: SplitMatch }[]>([])
+  const addSplitTracks = async (paths: string[], match?: SplitMatch): Promise<void> => {
+    await addToWorkingList(paths, true)
+    if (!match) return
+    // The user has said which release these are.
+    declineAutoMatch(
+      tracksRef.current
+        .filter((t) => match.tracks[paths.indexOf(t.inputPath)] !== undefined)
+        .map((t) => t.id),
+    )
+    setSplitMatches((prev) => [...prev, { paths, match }])
+  }
+  useEffect(() => {
+    const read = splitMatches.filter(
+      ({ paths }) => !tracks.some((t) => t.loadingMeta && paths.includes(t.inputPath)),
+    )
+    if (read.length === 0) return
+    setSplitMatches((prev) => prev.filter((waiting) => !read.includes(waiting)))
+    for (const { paths, match } of read) {
+      const { provider } = match.release
+      const patches = releasePatches(
+        paths.map((path, i) => ({
+          file: tracks.find((t) => t.inputPath === path),
+          track: match.tracks[i],
+        })),
+        match.release,
+        {
+          importFields: importFieldsRef.current,
+          genrePresets: genrePresetsRef.current,
+          ignoredGenres: ignoredGenresRef.current,
+          fullReleaseDate: fullReleaseDateRef.current,
+          replaceLowResCover: replaceLowResCoverRef.current,
+        },
+      )
+      if (patches.length === 0) continue
+      onApplyMatches(patches, provider)
+      window.api.recordStat(matchStatKey(provider), patches.length)
+    }
+  }, [tracks, splitMatches, onApplyMatches])
   // The editor's done menu over a selection: a deliberate "convert again", so done tracks
   // are in — the plain batch gate skipped them and the menu converted nothing (06/11).
   const onProcessAllSelected = useStableCallback(() =>
@@ -4581,7 +4629,7 @@ export default function App(): React.JSX.Element {
   )
   const onCueFlow = useStableCallback((activeCueFlow: string) => saveSettings({ activeCueFlow }))
   const onOpenRename = useStableCallback(overlays.openRename)
-  const onSplitSide = useStableCallback(() => setSplitSide(selected))
+  const onSplitSide = useStableCallback(() => openSplitSide(selected))
   // Rebuilds file names from the Settings pattern over the whole selection when there
   // is one (djotas's flow: retag a crate, then stamp every name at once), else the
   // selected track alone. Multi reports a count — the File name section that shows a
@@ -6692,7 +6740,7 @@ export default function App(): React.JSX.Element {
           canConvert={targets.length > 1 ? canProcessAll : canProcessSelected}
           onConvert={() => convertFromMenu(menu.track)}
           // The new tracks open in Lista, and leaving the player ejects both decks.
-          onSplitSide={inPlayer ? undefined : () => setSplitSide(menu.track)}
+          onSplitSide={inPlayer ? undefined : () => openSplitSide(menu.track)}
           onSearch={onSearchTrack}
           searchTargets={webSearchTargets(
             settings?.searchProviders ?? DEFAULT_SEARCH_PROVIDERS,
@@ -8650,12 +8698,12 @@ export default function App(): React.JSX.Element {
                 {/* Keyed so a window opened while the last one leaves starts on its own cuts. */}
                 {splitSide && (
                   <SplitSideModal
-                    key={splitSide.id}
-                    track={splitSide}
+                    key={splitSide.key}
+                    track={splitSide.track}
                     onClose={() => setSplitSide(null)}
-                    onSplit={(paths) => {
+                    onSplit={(paths, match) => {
                       setSplitSide(null)
-                      void addToWorkingList(paths, true)
+                      void addSplitTracks(paths, match)
                     }}
                   />
                 )}

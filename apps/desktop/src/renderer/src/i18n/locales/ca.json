@@ -1884,6 +1884,9 @@
     "tooShort": "Massa curta",
     "noGaps": "No hi ha silencis entre cançons",
     "unread": "No s'ha pogut llegir la gravació",
+    "findRelease": "Cercar el disc…",
+    "removeRelease": "Treure el disc",
+    "noTracks": "Aquest disc no té pistes",
     "split_one": "Separar {{count}} pista",
     "split_other": "Separar {{count}} pistes"
   },

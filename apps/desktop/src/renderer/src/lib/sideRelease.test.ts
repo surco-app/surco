@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { SIDE_LEVEL_STEP_SEC } from '../../../shared/sideCuts'
 import type { Release, ReleaseTrack } from '../../../shared/types'
 import { assignTracks } from './assign'
-import { cutsForRelease, pieceName, sideTracks } from './sideRelease'
+import { cutsForRelease, pieceName, piecePosition, sideTracks } from './sideRelease'
 
 const t = (position: string, duration?: string, title = `Song ${position}`): ReleaseTrack => ({
   position,
@@ -252,6 +252,15 @@ describe('cutsForRelease', () => {
 
   it('does not cut when there are no tracks', () => {
     expect(cutsForRelease(side(300, [100]), [])).toEqual([])
+  })
+})
+
+describe('piecePosition', () => {
+  // The row reads what the file will be called.
+  it('is the position the release gives, without the disc, or the place on the side', () => {
+    expect(piecePosition(0, t('LP1-B2'))).toBe('B2')
+    expect(piecePosition(0, t('LP-2'))).toBe('2')
+    expect(piecePosition(3)).toBe('A4')
   })
 })
 

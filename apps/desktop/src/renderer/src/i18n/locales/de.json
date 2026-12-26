@@ -1884,6 +1884,9 @@
     "tooShort": "Zu kurz",
     "noGaps": "Keine Stille zwischen den Tracks",
     "unread": "Die Aufnahme konnte nicht gelesen werden",
+    "findRelease": "Release suchen…",
+    "removeRelease": "Release entfernen",
+    "noTracks": "Dieses Release hat keine Tracks",
     "split_one": "In {{count}} Track aufteilen",
     "split_other": "In {{count}} Tracks aufteilen"
   },
