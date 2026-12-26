@@ -165,8 +165,34 @@ describe('updateEngineTags', () => {
         },
       },
     ])
-    expect(result).toEqual({ written: true })
+    expect(result).toEqual({ written: true, kept: true })
     expect(await track(lib.dbPath)).toMatchObject({ title: 'Old Title', artist: 'DJ Lara' })
+  })
+
+  // Reads trim, and Engine may hold the name with the spaces or without them: that is the
+  // same name, not one the DJ chose, and it left Engine on the old spelling.
+  it.each([
+    ['Dj Lara', 'Dj Lara '],
+    ['Dj Lara ', 'Dj Lara'],
+  ])('fixes "%s" when the review read "%s"', async (stored, from) => {
+    const lib = await library(['../music/c.mp3'], stored)
+    const [result] = await updateEngineTags(lib.dir, [artist(lib.file, from)])
+    expect(result).toEqual({ written: true })
+    expect((await track(lib.dbPath)).artist).toBe('DJ Lara')
+  })
+
+  it('still writes a fix that only changes how the accents are composed', async () => {
+    const [split, whole] = ['Cafe\u0301', 'Caf\u00e9']
+    const lib = await library(['../music/c.mp3'], split)
+    await updateEngineTags(lib.dir, [artist(lib.file, split, whole)])
+    expect((await track(lib.dbPath)).artist).toBe(whole)
+  })
+
+  it('takes away the spaces Engine still holds when that is all the review fixed', async () => {
+    const lib = await library(['../music/c.mp3'], 'DJ Lara ')
+    const [result] = await updateEngineTags(lib.dir, [artist(lib.file, 'DJ Lara ')])
+    expect(result).toEqual({ written: true })
+    expect((await track(lib.dbPath)).artist).toBe('DJ Lara')
   })
 
   // Add to Engine DJ writes the new tags into the row before the name patch runs, so a row that

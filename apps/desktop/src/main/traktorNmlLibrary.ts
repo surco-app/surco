@@ -19,6 +19,7 @@ import {
   type NmlLocation,
   type NmlPatch,
   type NmlReplaceOutcome,
+  namesKept,
   type OnDisk,
   refreshedCoverIds,
   removeFromNml,
@@ -67,6 +68,8 @@ export interface SyncResult {
   // The ones among them that no longer name the entry in what was written (listsLost).
   listsLost?: (LostList[] | null)[]
   stayed?: string[]
+  // The tracks whose name Traktor spells its own way, left as they were (namesKept).
+  namesKept?: number
 }
 
 export async function syncCollection(
@@ -120,6 +123,7 @@ export async function syncCollection(
   const stayed = [...stayedRelocations(original, located, onDisk), ...unmovable].map((p) =>
     traktorPathOf(p.outputVolume ?? '', p.outputDir ?? '', p.outputFile ?? '', bootVolume),
   )
+  const ownNames = namesKept(original, located, bootVolume)
   const facts = {
     before,
     cuesKept,
@@ -127,6 +131,7 @@ export async function syncCollection(
     lists,
     listsLost: lost,
     ...(stayed.length > 0 ? { stayed } : {}),
+    ...(ownNames > 0 ? { namesKept: ownNames } : {}),
   }
   if (patched === original) {
     // A patch that matched nothing is the normal "Traktor doesn't have this track"

@@ -1,5 +1,6 @@
 import type { LibraryTagSync } from '../shared/types'
 import type { Activity } from './activity'
+import { landedOf } from './libraryTagSync'
 import type { NmlPatch } from './traktorNml'
 import type { SyncResult } from './traktorNmlLibrary'
 
@@ -107,10 +108,10 @@ export async function flushTraktorSync(deps: FlushTraktorSyncDeps): Promise<Libr
       },
     },
   )
-  if (result.written) return { outcome: 'updated', count: result.matched }
+  if (result.written) return landedOf(result.matched, result.namesKept)
   if (HELD_REASONS.has(result.reason)) await deps.queue?.hold(patches, deps.traktorNmlPath)
   if (result.reason === 'traktor-running') return { outcome: 'open' }
-  if (result.reason === 'no-matches') return { outcome: 'nothing' }
+  if (result.reason === 'no-matches') return landedOf(0, result.namesKept)
   return { outcome: 'failed' }
 }
 

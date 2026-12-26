@@ -97,6 +97,47 @@ beforeEach(() => {
 
 const patch = { volume: 'HD', dir: '/:M/:', file: 'uno.aiff', newFile: 'uno.flac' }
 
+describe('syncCollection with names a review fixed', () => {
+  const titled = (title: string) =>
+    writeFileSync(
+      nmlPath,
+      `<NML VERSION="19"><COLLECTION ENTRIES="1">\n<ENTRY TITLE="${title}" ARTIST="A"><LOCATION DIR="/:M/:" FILE="uno.aiff" VOLUME="HD"></LOCATION></ENTRY>\n</COLLECTION></NML>`,
+    )
+  const fix = {
+    volume: 'HD',
+    dir: '/:M/:',
+    file: 'uno.aiff',
+    tags: { title: { from: 'uno ', to: 'Uno' } },
+  }
+
+  it('fixes a title that differs from the one the review read only in its spaces', async () => {
+    titled('uno')
+    const result = await syncCollection(nmlPath, [fix], session)
+    expect(result).toMatchObject({ written: true, matched: 1 })
+    expect(result.namesKept).toBeUndefined()
+    expect(readFileSync(nmlPath, 'utf8')).toContain('TITLE="Uno"')
+  })
+
+  it('leaves a title the DJ wrote in Traktor and says one track kept its name', async () => {
+    titled('Uno (mi edit)')
+    const result = await syncCollection(nmlPath, [fix], session)
+    expect(result).toMatchObject({ written: false, reason: 'no-matches', namesKept: 1 })
+    expect(readFileSync(nmlPath, 'utf8')).toContain('TITLE="Uno (mi edit)"')
+  })
+
+  // Traktor holds the MP3 and the review fixed the AIFF beside it: Traktor lacks that track.
+  it('does not count the entry of another format of the same song', async () => {
+    titled('Uno (mi edit)')
+    const result = await syncCollection(nmlPath, [{ ...fix, file: 'uno.mp3' }], session)
+    expect(result.namesKept).toBeUndefined()
+  })
+
+  it('does not count a title that is already right', async () => {
+    titled('Uno')
+    expect((await syncCollection(nmlPath, [fix], session)).namesKept).toBeUndefined()
+  })
+})
+
 describe('syncCollection on the boot disk', () => {
   it('matches a track Traktor stores under the boot volume name, which a boot-disk path leaves empty', async () => {
     writeFileSync(

@@ -1623,6 +1623,23 @@ describe('review tags in Serato', () => {
     ])
   })
 
+  it('counts a track that already holds the new title as done, and writes nothing', () => {
+    const { roots, draft } = prayInSerato()
+    const title = 'Pray'
+    applySeratoTags(draft, tagsOp(PRAY, { tsng: title }), roots)
+    const held = Buffer.from(draft.read(dbOf(roots[0])) ?? [])
+    const op = tagsOp(PRAY, { tsng: title }, { tsng: 'pray' })
+    expect(applySeratoTags(draft, op, roots)).toEqual({ id: 't', applied: true, notices: [] })
+    expect(Buffer.from(draft.read(dbOf(roots[0])) ?? [])).toEqual(held)
+  })
+
+  it('fixes a title that differs from the one the review read only in its spaces', () => {
+    const { roots, draft } = prayInSerato()
+    applySeratoTags(draft, tagsOp(PRAY, { tsng: 'pray' }), roots)
+    const op = tagsOp(PRAY, { tsng: 'Pray' }, { tsng: 'pray ' })
+    expect(applySeratoTags(draft, op, roots).applied).toBe(true)
+  })
+
   it('leaves a track whose title the user changed in Serato since the review, so their edit stays', () => {
     const { roots, draft } = prayInSerato()
     const before = Buffer.from(readFileSync(dbOf(roots[0])))

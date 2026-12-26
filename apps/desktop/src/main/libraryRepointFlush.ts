@@ -9,7 +9,10 @@ import type { RekordboxRepoint } from './rekordboxBatch'
 
 // What a library's writer says about one track: the shape rekordbox's and Engine DJ's
 // writers share, with each free to name its own reasons.
-export type LibraryRepointResult = { written: true } | { written: false; reason: string }
+// kept: written, but for some name the library spells its own way (see engineTags.ts).
+export type LibraryRepointResult =
+  | { written: true; kept?: boolean }
+  | { written: false; reason: string }
 
 export interface SkippedRepoint {
   track: string
@@ -19,6 +22,8 @@ export interface SkippedRepoint {
 export interface FlushResult {
   written: number
   skipped: SkippedRepoint[]
+  // The tracks written that still keep some name the library spells its own way.
+  keptInPart?: number
   // Set when the whole flush stopped, so the caller can say so once rather than listing
   // every track that never got its turn.
   blocked?: string
@@ -159,6 +164,7 @@ async function runRepoints<T>(
   }
 
   let written = 0
+  let keptInPart = 0
   const skipped: SkippedRepoint[] = []
   const wide = collectionWide(keys)
 
@@ -167,6 +173,7 @@ async function runRepoints<T>(
     const result = results[i]
     if (result.written) {
       written += 1
+      if (result.kept) keptInPart += 1
       continue
     }
     if (wide.has(result.reason)) {
@@ -191,7 +198,7 @@ async function runRepoints<T>(
   const turnedDown = skipped.filter((s) => s.reason === 'turned-down').map((s) => s.track)
   if (ambiguous.length + turnedDown.length > 0)
     deps.reportIssue?.({ ambiguous, ...(turnedDown.length > 0 && { turnedDown }) })
-  return { written, skipped }
+  return { written, skipped, ...(keptInPart > 0 && { keptInPart }) }
 }
 
 function ambiguousOf(skipped: SkippedRepoint[]): string[] {

@@ -2,6 +2,7 @@ import { readFile, unlink, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import log from 'electron-log/main'
 import type { Database } from 'sql.js'
+import { keepsOwnName, sameName, saysNew } from '../shared/sameName'
 import type { LibraryTagUpdate, TagChange } from '../shared/types'
 import { loadSqlJs } from './engine'
 import {
@@ -28,8 +29,12 @@ type EngineField = (typeof FIELDS)[number]
 const isEngineField = (field: string): field is EngineField =>
   (FIELDS as readonly string[]).includes(field)
 
-const sameText = (stored: unknown, expected: string) =>
-  String(stored ?? '').normalize('NFC') === expected.normalize('NFC')
+const textOf = (stored: unknown) => String(stored ?? '')
+
+const landedAs = (kept: boolean): LibraryRepointResult => ({
+  written: true,
+  ...(kept && { kept }),
+})
 
 export interface EngineTagsOptions {
   sessionBackup?: (dbPath: string) => Promise<void>
@@ -83,7 +88,8 @@ async function writeEngineTags(
       genre,
     }))
     const find = engineRowFinder(libraryDir, rows)
-    const writes: { index: number; id: number; set: [EngineField, TagChange][] }[] = []
+    const writes: { index: number; id: number; set: [EngineField, TagChange][]; kept: boolean }[] =
+      []
     for (const [index, update] of updates.entries()) {
       const set = Object.entries(update.fields).filter(
         (entry): entry is [EngineField, TagChange] => isEngineField(entry[0]) && !!entry[1],
@@ -97,16 +103,22 @@ async function writeEngineTags(
       // back none of the others.
       const still =
         matches.length === 1
-          ? set.filter(([field, change]) => sameText(matches[0][field], change.from))
+          ? set.filter(([field, change]) => {
+              const held = textOf(matches[0][field])
+              return sameName(held, change.from) && !saysNew(held, change)
+            })
           : []
       const already =
         matches.length === 1 &&
-        set.some(([field, change]) => sameText(matches[0][field], change.to))
+        set.some(([field, change]) => saysNew(textOf(matches[0][field]), change))
+      const kept =
+        matches.length === 1 &&
+        set.some(([field, change]) => keepsOwnName(textOf(matches[0][field]), change))
       if (matches.length === 0) results[index] = { written: false, reason: 'no-match' }
       else if (matches.length > 1) results[index] = { written: false, reason: 'ambiguous' }
       else if (still.length === 0)
-        results[index] = already ? { written: true } : { written: false, reason: 'changed' }
-      else writes.push({ index, id: matches[0].id, set: still })
+        results[index] = already ? landedAs(kept) : { written: false, reason: 'changed' }
+      else writes.push({ index, id: matches[0].id, set: still, kept })
     }
     if (writes.length === 0) return settle({ written: false, reason: 'no-match' })
 
@@ -149,7 +161,7 @@ async function writeEngineTags(
         reason: engineOpened(e) ? 'engine-running' : 'write-failed',
       })
     }
-    for (const w of landed) results[w.index] = { written: true }
+    for (const w of landed) results[w.index] = landedAs(w.kept)
     return settle({ written: false, reason: 'no-match' })
   } finally {
     db.close()

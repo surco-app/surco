@@ -29,6 +29,15 @@ describe('tagSyncOf', () => {
     })
     expect(tagSyncOf({ written: 0, skipped: [] }, 'engine-running')).toEqual(NOTHING)
   })
+
+  it('counts a track updated in part with the ones a library kept', () => {
+    const skipped = [{ track: 'a', reason: 'changed' }]
+    expect(tagSyncOf({ written: 2, skipped, keptInPart: 1 }, 'engine-running')).toEqual({
+      outcome: 'updated',
+      count: 2,
+      kept: 2,
+    })
+  })
 })
 
 describe('syncLibraryTags', () => {

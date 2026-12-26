@@ -2,6 +2,7 @@
 // normaliza comillas, entidades y espaciado del documento entero, y convertiría un
 // cambio de tres atributos en un diff de toda la colección del usuario. Aquí cada
 // ENTRY se localiza por posición y sólo se sustituyen los tramos que cambian.
+import { keepsOwnName, sameName, sameText } from '../shared/sameName'
 import type { TagChange } from '../shared/types'
 import { stripXmlIllegal } from '../shared/xml'
 import { readTraktorMarkers, shiftCueStart, type TraktorMarker } from './traktor4'
@@ -755,7 +756,7 @@ function replaceTags(block: string, tags: NonNullable<NmlPatch['tags']>): string
   for (const [field, change] of Object.entries(tags) as [keyof typeof TAG_SPOTS, TagChange][]) {
     if (TAG_SPOTS[field].test(out)) {
       out = out.replace(TAG_SPOTS[field], (whole, open, value, close) =>
-        unescapeAttr(value).normalize('NFC') === change.from.normalize('NFC')
+        sameName(unescapeAttr(value), change.from)
           ? `${open}${escapeAttr(change.to)}${close}`
           : whole,
       )
@@ -765,6 +766,28 @@ function replaceTags(block: string, tags: NonNullable<NmlPatch['tags']>): string
     }
   }
   return out
+}
+
+// How many tracks keep a name replaceTags leaves alone, the DJ's own in Traktor. Only the
+// entry of the file itself counts, the one patchFor lets the names reach.
+export function namesKept(nml: string, patches: NmlPatch[], bootVolume: string): number {
+  const named = patches.filter((p) => p.tags)
+  if (named.length === 0) return 0
+  const matched = matchedEntries(nml, named, bootVolume)
+  return named.filter((patch, i) => {
+    const entry = matched[i]
+    if (
+      !entry ||
+      locationKey(entry.volume, entry.dir, entry.file) !==
+        locationKey(patch.volume || bootVolume, patch.dir, patch.file)
+    )
+      return false
+    const block = nml.slice(entry.start, entry.end)
+    return (Object.entries(patch.tags ?? {}) as [keyof typeof TAG_SPOTS, TagChange][]).some(
+      ([field, change]) =>
+        keepsOwnName(unescapeAttr(block.match(TAG_SPOTS[field])?.[2] ?? ''), change),
+    )
+  }).length
 }
 
 // Matches each patch against the collection and rewrites only the ENTRY blocks
@@ -1133,8 +1156,6 @@ const COLLECTION_RE = /<COLLECTION\b[^>]*>[\s\S]*?<\/COLLECTION>/
 const PLAYLIST_RE = /<PLAYLIST\b[^>]*?(?:\/>|>[\s\S]*?<\/PLAYLIST>)/g
 const ITEM_RE = /<ENTRY\b[^>]*>(?:(?!<\/ENTRY>)[\s\S])*<\/ENTRY>\r?\n?/g
 const ITEM_KEY_RE = /(<PRIMARYKEY\b[^>]*\sKEY=")([^"]*)(")/
-
-const sameText = (a: string, b: string) => a.normalize('NFC') === b.normalize('NFC')
 
 // An empty volume is the boot disk, which Traktor stores under its own name.
 const atAnyVolume = (entry: NmlEntry, loc: NmlLocation) =>
