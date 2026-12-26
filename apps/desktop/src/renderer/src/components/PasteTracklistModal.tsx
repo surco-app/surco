@@ -402,11 +402,12 @@ export function PasteTracklistModal({
                     const level = match.level
                     if (filter !== 'all' && level !== filter) return null
                     return (
+                      // 12 px at both sides of the box, 9 of the right ones the bar's own place.
                       <li
                         // biome-ignore lint/suspicious/noArrayIndexKey: a row is its place in the pasted set, which never reorders, and a set can repeat the same line
                         key={`${i} ${match.line.raw}`}
                         data-testid={`paste-tracklist-row-${i}`}
-                        className={`grid ${hasTimes ? 'grid-cols-[56px_8px_1fr_16px_16px]' : 'grid-cols-[8px_1fr_16px_16px]'} items-start gap-x-2.5 border-t border-[var(--color-line)] px-3 py-2 first:border-t-0${row.included ? '' : ' [&>*:not([data-control])]:opacity-45'}`}
+                        className={`grid ${hasTimes ? 'grid-cols-[56px_8px_1fr_16px_16px]' : 'grid-cols-[8px_1fr_16px_16px]'} ml-3 mr-[3px] items-start gap-x-2.5 border-t border-[var(--color-line)] py-2 first:border-t-0${row.included ? '' : ' [&>*:not([data-control])]:opacity-45'}`}
                       >
                         {hasTimes && (
                           <span

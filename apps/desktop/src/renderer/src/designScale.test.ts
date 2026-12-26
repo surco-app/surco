@@ -556,6 +556,16 @@ describe('what scrolls inside a window ends where its footer does', () => {
     expect(byHand).toEqual([])
   })
 
+  // The line between two rows touched the left edge of the box and stopped 9 px short of the
+  // right one.
+  it('insets the rows of the pasted tracklist the same at both sides of their box', () => {
+    const css = readFileSync(join(root, 'index.css'), 'utf8')
+    const gutter = Number(css.match(/::-webkit-scrollbar \{\s*width: (\d+)px/)?.[1])
+    const modal = readFileSync(join(root, 'components/PasteTracklistModal.tsx'), 'utf8')
+    const right = Number(modal.match(/ml-3 mr-\[(\d+)px\]/)?.[1])
+    expect(right + gutter).toBe(12)
+  })
+
   it('cancels the 9 px the page reserves for the bar', () => {
     const css = readFileSync(join(root, 'index.css'), 'utf8')
     const gutter = Number(css.match(/::-webkit-scrollbar \{\s*width: (\d+)px/)?.[1])
