@@ -15,11 +15,11 @@ import { useTranslation } from 'react-i18next'
 import { ALL_TRACKS_ID } from '../../shared/allTracks'
 import { autoMatchAvailable, autoMatchProviders } from '../../shared/autoMatch'
 import { trashLimits } from '../../shared/backupPolicy'
+import { DEFAULT_SEPARATOR } from '../../shared/csv'
 import { CUE_FLOW_EXT, type SharedFlow, unpackCueFlow } from '../../shared/cueFlowPackage'
 import { DEFAULT_CUE_GRID_TOLERANCE } from '../../shared/cueGrid'
 import type { CueJumpBars } from '../../shared/cueJump'
 import type { CueQuantize } from '../../shared/cueQuantize'
-import { DEFAULT_SEPARATOR } from '../../shared/csv'
 import { effectiveMeta } from '../../shared/customFields'
 import {
   CUE_PROGRAMS,
@@ -4342,12 +4342,8 @@ export default function App(): React.JSX.Element {
   const addSplitTracks = async (paths: string[], match?: SplitMatch): Promise<void> => {
     await addToWorkingList(paths, true)
     if (!match) return
-    // The user has said which release these are.
-    declineAutoMatch(
-      tracksRef.current
-        .filter((t) => match.tracks[paths.indexOf(t.inputPath)] !== undefined)
-        .map((t) => t.id),
-    )
+    // The user has said which release these are, and which of them are not on it.
+    declineAutoMatch(tracksRef.current.filter((t) => paths.includes(t.inputPath)).map((t) => t.id))
     setSplitMatches((prev) => [...prev, { paths, match }])
   }
   useEffect(() => {

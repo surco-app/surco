@@ -30806,6 +30806,8 @@ describe('splitting a recorded side', () => {
       sideLevels: vi.fn().mockResolvedValue(levels),
       splitSide: vi.fn().mockResolvedValue(pieces),
       cancelSplitSide: vi.fn().mockResolvedValue(undefined),
+      // The pieces are written without tags, and that is a good read, not a failed one.
+      readTags: vi.fn().mockResolvedValue(emptyMetadata()),
       ...over,
     })
     await renderApp()
@@ -30950,6 +30952,20 @@ describe('splitting a recorded side', () => {
     expect(await screen.findByTestId('split-side-track-1')).toBeInTheDocument()
   })
 
+  // The songs the background sweep looked for: the open editor asks at high priority.
+  const sweptFor = (search: Mock<Api['search']>): (string | undefined)[] =>
+    search.mock.calls.filter(([, , priority]) => priority === 'low').map((call) => call[3]?.title)
+
+  it('leaves the tracks to the auto-match without a release', async () => {
+    const search = vi.fn<Api['search']>().mockResolvedValue([])
+    await openWindow({
+      search,
+      getSettings: vi.fn().mockResolvedValue(settings({ discogsToken: 'tok', autoMatch: true })),
+    })
+    fireEvent.click(screen.getByTestId('split-side-split'))
+    await waitFor(() => expect(sweptFor(search)).toEqual(expect.arrayContaining(['A1', 'A2'])))
+  })
+
   describe('with its release', () => {
     const recordStat = vi.fn<Api['recordStat']>()
     // Read off the editor: the list goes on naming a row by its file.
@@ -30960,18 +30976,30 @@ describe('splitting a recorded side', () => {
         await waitFor(() => expect(screen.getByTestId('field-title')).toHaveValue(title))
       }
     }
+    // Several rows open on the form they share, so the cover too is read one row at a time.
+    async function expectCovers(...covers: (string | null)[]): Promise<void> {
+      for (const [i, cover] of covers.entries()) {
+        fireEvent.click(screen.getAllByTestId('track-row')[i + 1])
+        await waitFor(() => expect(selectedRowIndexes()).toEqual([i + 1]))
+        await waitFor(() =>
+          expect(screen.queryByTestId('cover-preview')?.getAttribute('src') ?? null).toBe(cover),
+        )
+      }
+    }
     const applied = (): unknown[][] =>
       recordStat.mock.calls.filter(([key]) => key === matchStatKey('discogs'))
     async function openMatched(over: Record<string, unknown> = {}): Promise<void> {
       recordStat.mockClear()
       await openWindow({
         recordStat,
+        prepareCoverDrag: vi.fn().mockResolvedValue(null),
         search: vi.fn().mockResolvedValue([{ provider: 'discogs', id: 1, title: 'Ana - Luz' }]),
         getRelease: vi.fn<Api['getRelease']>().mockResolvedValue({
           provider: 'discogs',
           id: 1,
           title: 'Luz',
           artists: [{ name: 'Ana' }],
+          images: [{ uri: 'https://img/luz.jpg', type: 'primary', resource_url: '' }],
           tracklist: [
             { position: 'A1', title: 'Marea baja', duration: '3:20' },
             { position: 'A2', title: 'Neon', duration: '3:20' },
@@ -30996,8 +31024,10 @@ describe('splitting a recorded side', () => {
       await waitFor(() => expect(applied()).toEqual([[matchStatKey('discogs'), 2]]))
       expect(selectedRowIndexes()).toEqual([1, 2])
       await expectTitles('Marea baja', 'Neon')
+      await expectCovers('https://img/luz.jpg', 'https://img/luz.jpg')
       fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true })
       await expectTitles('A1', 'A2')
+      await expectCovers(null, null)
     })
 
     // The read of a new file rebuilds its tags, and would leave the name of the file on top.
@@ -31005,8 +31035,10 @@ describe('splitting a recorded side', () => {
       const reads: (() => void)[] = []
       const readTags = vi.fn((path: string) =>
         path === '/music/Side A.wav'
-          ? Promise.resolve({})
-          : new Promise((resolve) => reads.push(() => resolve({ title: 'From the file' }))),
+          ? Promise.resolve(emptyMetadata())
+          : new Promise((resolve) =>
+              reads.push(() => resolve({ ...emptyMetadata(), title: 'From the file' })),
+            ),
       )
       await openMatched({ readTags })
       split()
@@ -31025,6 +31057,26 @@ describe('splitting a recorded side', () => {
       split()
       await waitFor(() => expect(applied()).toEqual([[matchStatKey('discogs'), 1]]))
       await expectTitles('A1', 'Neon')
+      await expectCovers(null, 'https://img/luz.jpg')
+    })
+
+    // The user has said the piece is not on that release, and a search by its file name could
+    // only put another record on it.
+    it('keeps a track without an entry out of the auto-match', async () => {
+      const search = vi
+        .fn<Api['search']>()
+        .mockResolvedValue([{ provider: 'discogs', id: 1, title: 'Ana - Luz' }])
+      await openMatched({
+        search,
+        getSettings: vi.fn().mockResolvedValue(settings({ discogsToken: 'tok', autoMatch: true })),
+      })
+      fireEvent.click(screen.getByTestId('split-side-entry-0'))
+      fireEvent.click(screen.getByTestId('split-side-entry-0-option-none'))
+      split()
+      await waitFor(() => expect(applied()).toHaveLength(1))
+      // Past the half second a row rests selected before the sweep takes it.
+      await act(async () => new Promise((resolve) => setTimeout(resolve, 800)))
+      expect(sweptFor(search)).not.toContain('A1')
     })
 
     it('reaches the new tracks when another row was picked meanwhile, and leaves that one', async () => {
@@ -31032,8 +31084,8 @@ describe('splitting a recorded side', () => {
       await openMatched({
         readTags: vi.fn((path: string) =>
           path === '/music/Side A.wav'
-            ? Promise.resolve({})
-            : new Promise((resolve) => reads.push(() => resolve({}))),
+            ? Promise.resolve(emptyMetadata())
+            : new Promise((resolve) => reads.push(() => resolve(emptyMetadata()))),
         ),
       })
       split()
