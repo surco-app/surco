@@ -818,7 +818,7 @@
   place-items: center;
   flex: none;
   transition:
-    transform 0.16s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.16s var(--ease-strong),
     background 0.16s;
 }
 .portada main .icon svg {
@@ -834,7 +834,7 @@
   transform-origin: 50% 50%;
   transition:
     opacity 0.16s,
-    transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+    transform 0.2s var(--ease-strong);
 }
 @media (hover: hover) {
   .portada main .icon:hover {
