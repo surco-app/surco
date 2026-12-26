@@ -1757,19 +1757,11 @@
     "lede": "De FLAC para AIFF para o CDJ, de WAV para MP3 para caber no pendrive ou de MP3 para o que o seu programa pedir. O Surco converte em qualquer direção e leva junto com o áudio as tags, a capa e os cues do Traktor.",
     "note": "macOS, Windows e Linux. Sem conta, sem assinatura.",
     "example": {
-      "label": "Formatos que entram e saem",
-      "arrow": "em qualquer direção",
       "in": "Entra",
-      "out": "Sai",
-      "keeps": [
-        "Tags e capa",
-        "Cues e beatgrid do Traktor",
-        "Bits e taxa de amostragem, a menos que você os mude",
-        "Em lote e em paralelo"
-      ]
+      "out": "Sai"
     },
+    "cardAltMp3": "A ficha de uma faixa no Surco, com a capa e as tags preenchidas e já convertida para MP3",
     "carry": {
-      "kicker": "O que vem junto",
       "title": "O que está no arquivo chega ao outro formato",
       "lede": "Cada formato guarda as tags do seu jeito. O Surco as reescreve na forma que o formato de destino espera.",
       "head": {
@@ -1806,7 +1798,6 @@
       ]
     },
     "why": {
-      "kicker": "Para quê",
       "title": "Cada formato para o seu uso",
       "items": [
         {
@@ -1824,7 +1815,6 @@
       ]
     },
     "steps": {
-      "kicker": "Como fazer",
       "title": "Converter em três passos",
       "items": [
         {
@@ -1843,12 +1833,10 @@
       "guide": "Passo a passo no guia"
     },
     "quality": {
-      "kicker": "Antes de converter",
       "title": "O seu lossless é mesmo sem perdas?",
       "lede": "Um MP3 convertido para FLAC, WAV ou AIFF pesa o mesmo que o autêntico. O espectro o entrega, porque o som é cortado de forma abrupta. O Surco confere cada faixa antes de você convertê-la."
     },
     "faq": {
-      "kicker": "Perguntas frequentes",
       "title": "Dúvidas sobre converter",
       "items": [
         {
@@ -1885,18 +1873,7 @@
     "h1b": "sem perder nenhuma tag.",
     "lede": "Solte uma pasta de FLAC e receba AIFF prontos para rekordbox, Serato ou CDJs mais antigos. O áudio continua sem perdas, bit a bit, e as tags, a capa e os cue points do Traktor vêm junto.",
     "note": "macOS, Windows e Linux. Sem conta, sem assinatura.",
-    "example": {
-      "label": "Exemplo de conversão",
-      "arrow": "sem perdas, mesma profundidade de bits e taxa de amostragem",
-      "keeps": [
-        "Artista, título, álbum e todas as outras tags",
-        "Capa",
-        "Cues e beatgrid do Traktor",
-        "Profundidade de bits e taxa de amostragem"
-      ]
-    },
     "carry": {
-      "kicker": "O que vem junto",
       "title": "Tudo o que está no FLAC acaba no AIFF",
       "lede": "Os conversores online entregam o áudio e jogam fora o resto. O Surco reescreve cada tag do jeito que o AIFF espera.",
       "head": {
@@ -1933,7 +1910,6 @@
       ]
     },
     "why": {
-      "kicker": "Por que AIFF",
       "title": "Por que os DJs convertem FLAC para AIFF",
       "items": [
         {
@@ -1951,7 +1927,6 @@
       ]
     },
     "steps": {
-      "kicker": "Como fazer",
       "title": "FLAC para AIFF em três passos",
       "items": [
         {
@@ -1970,12 +1945,10 @@
       "guide": "Passo a passo no guia"
     },
     "quality": {
-      "kicker": "Antes de converter",
       "title": "Esse FLAC é mesmo sem perdas?",
       "lede": "Um MP3 convertido para FLAC pesa o mesmo e parece igual numa lista de arquivos. O espectro o entrega: o som é cortado de forma abrupta. O Surco confere cada faixa antes de você convertê-la."
     },
     "faq": {
-      "kicker": "Perguntas frequentes",
       "title": "Dúvidas sobre FLAC para AIFF",
       "items": [
         {
@@ -2012,18 +1985,7 @@
     "h1b": "com as tags no lugar.",
     "lede": "O WAV e o AIFF levam o mesmo áudio, amostra por amostra. A diferença está nas tags, que num AIFF qualquer programa de DJ lê. O Surco converte a pasta inteira e leva junto a capa e os cues do Traktor.",
     "note": "macOS, Windows e Linux. Sem conta, sem assinatura.",
-    "example": {
-      "label": "Exemplo de conversão",
-      "arrow": "mesmo áudio, mesmo tamanho",
-      "keeps": [
-        "Artista, título, álbum e todas as outras tags",
-        "Capa",
-        "Cues e beatgrid do Traktor",
-        "Profundidade de bits e taxa de amostragem"
-      ]
-    },
     "carry": {
-      "kicker": "O que vem junto",
       "title": "Tudo o que está no WAV acaba no AIFF",
       "lede": "Muitos conversores entregam o áudio e perdem as tags pelo caminho. O Surco as grava onde o AIFF as guarda.",
       "head": {
@@ -2060,7 +2022,6 @@
       ]
     },
     "why": {
-      "kicker": "Por que AIFF",
       "title": "Por que passar de WAV para AIFF",
       "items": [
         {
@@ -2078,7 +2039,6 @@
       ]
     },
     "steps": {
-      "kicker": "Como fazer",
       "title": "WAV para AIFF em três passos",
       "items": [
         {
@@ -2097,12 +2057,10 @@
       "guide": "Passo a passo no guia"
     },
     "quality": {
-      "kicker": "Antes de converter",
       "title": "Esse WAV é mesmo sem perdas?",
       "lede": "Um MP3 salvo como WAV pesa o mesmo que um autêntico. O espectro o entrega, porque o som é cortado de forma abrupta. O Surco confere cada faixa antes de você convertê-la."
     },
     "faq": {
-      "kicker": "Perguntas frequentes",
       "title": "Dúvidas sobre WAV para AIFF",
       "items": [
         {
@@ -2139,18 +2097,7 @@
     "h1b": "e faça caber no pendrive.",
     "lede": "Passe seus FLAC para MP3 de 320 kbps, ou para a qualidade que você escolher, para um pendrive pequeno, um equipamento que não lê FLAC ou o celular. As tags, a capa e os cues do Traktor vêm junto com o áudio.",
     "note": "macOS, Windows e Linux. Sem conta, sem assinatura.",
-    "example": {
-      "label": "Exemplo de conversão",
-      "arrow": "MP3 de 320 kbps, menos da metade do tamanho",
-      "keeps": [
-        "Artista, título, álbum e todas as outras tags",
-        "Capa",
-        "Cues e beatgrid do Traktor",
-        "Qualidade do MP3 à sua escolha"
-      ]
-    },
     "carry": {
-      "kicker": "O que vem junto",
       "title": "Tudo o que está no FLAC acaba no MP3",
       "lede": "Os conversores online entregam o áudio e jogam fora o resto. O Surco reescreve cada tag do jeito que o MP3 espera.",
       "head": {
@@ -2182,7 +2129,6 @@
       ]
     },
     "why": {
-      "kicker": "Por que MP3",
       "title": "Por que passar de FLAC para MP3",
       "items": [
         {
@@ -2200,7 +2146,6 @@
       ]
     },
     "steps": {
-      "kicker": "Como fazer",
       "title": "FLAC para MP3 em três passos",
       "items": [
         {
@@ -2219,12 +2164,10 @@
       "guide": "Passo a passo no guia"
     },
     "quality": {
-      "kicker": "Antes de converter",
       "title": "Esse FLAC é mesmo sem perdas?",
       "lede": "Um MP3 convertido para FLAC pesa o mesmo e parece igual numa lista de arquivos. O espectro o entrega, porque o som é cortado de forma abrupta. O Surco confere cada faixa antes de você convertê-la."
     },
     "faq": {
-      "kicker": "Perguntas frequentes",
       "title": "Dúvidas sobre FLAC para MP3",
       "items": [
         {
@@ -2261,18 +2204,7 @@
     "h1b": "quatro vezes mais leve.",
     "lede": "Um WAV ocupa uns 10 MB por minuto e um MP3 de 320 kbps uns 2,4. O Surco passa seus WAV para MP3 em lote e leva junto as tags, a capa e os cues do Traktor.",
     "note": "macOS, Windows e Linux. Sem conta, sem assinatura.",
-    "example": {
-      "label": "Exemplo de conversão",
-      "arrow": "MP3 de 320 kbps, quatro vezes mais leve",
-      "keeps": [
-        "Artista, título, álbum e todas as outras tags",
-        "Capa",
-        "Cues e beatgrid do Traktor",
-        "Qualidade do MP3 à sua escolha"
-      ]
-    },
     "carry": {
-      "kicker": "O que vem junto",
       "title": "Tudo o que está no WAV acaba no MP3",
       "lede": "Muitos conversores entregam o áudio e perdem as tags pelo caminho. O Surco as grava onde o MP3 as guarda.",
       "head": {
@@ -2309,7 +2241,6 @@
       ]
     },
     "why": {
-      "kicker": "Por que MP3",
       "title": "Por que passar de WAV para MP3",
       "items": [
         {
@@ -2327,7 +2258,6 @@
       ]
     },
     "steps": {
-      "kicker": "Como fazer",
       "title": "WAV para MP3 em três passos",
       "items": [
         {
@@ -2346,12 +2276,10 @@
       "guide": "Passo a passo no guia"
     },
     "quality": {
-      "kicker": "Antes de converter",
       "title": "Esse WAV é mesmo sem perdas?",
       "lede": "Um MP3 salvo como WAV pesa o mesmo que um autêntico. O espectro o entrega, porque o som é cortado de forma abrupta. O Surco confere cada faixa antes de você convertê-la."
     },
     "faq": {
-      "kicker": "Perguntas frequentes",
       "title": "Dúvidas sobre WAV para MP3",
       "items": [
         {
@@ -2392,7 +2320,6 @@
     "backLabel": "Todos os casos de uso",
     "settingsLabel": "Ajustes, só uma vez",
     "settingsHint": "Abra os Ajustes do Surco (⌘ , no Mac) e encontre cada opção pelo nome.",
-    "showShot": "Ver onde fica em {{place}}",
     "settingsRoot": "Ajustes",
     "on": "Ativado",
     "optional": "Opcional",

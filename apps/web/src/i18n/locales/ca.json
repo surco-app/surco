@@ -1757,19 +1757,11 @@
     "lede": "De FLAC a AIFF per al CDJ, de WAV a MP3 perquè càpiga a l'USB o de MP3 al que demani el teu programa. Surco converteix en qualsevol direcció i porta amb l'àudio les etiquetes, la caràtula i els cues de Traktor.",
     "note": "macOS, Windows i Linux. Sense compte i sense subscripció.",
     "example": {
-      "label": "Formats que entren i surten",
-      "arrow": "en qualsevol direcció",
       "in": "Entra",
-      "out": "Surt",
-      "keeps": [
-        "Etiquetes i caràtula",
-        "Cues i beatgrid de Traktor",
-        "Bits i freqüència, tret que els canviïs",
-        "Per lots i en paral·lel"
-      ]
+      "out": "Surt"
     },
+    "cardAltMp3": "La fitxa d'una pista a Surco, amb la caràtula i les etiquetes posades i ja convertida a MP3",
     "carry": {
-      "kicker": "Què passa a l'altra banda",
       "title": "El que porta el fitxer arriba a l'altre format",
       "lede": "Cada format desa les etiquetes a la seva manera. Surco les reescriu en la forma que espera el de destinació.",
       "head": {
@@ -1806,7 +1798,6 @@
       ]
     },
     "why": {
-      "kicker": "Per a què",
       "title": "Cada format, per al que serveix",
       "items": [
         {
@@ -1824,7 +1815,6 @@
       ]
     },
     "steps": {
-      "kicker": "Com es fa",
       "title": "Convertir en tres passos",
       "items": [
         {
@@ -1843,12 +1833,10 @@
       "guide": "Pas a pas a la guia"
     },
     "quality": {
-      "kicker": "Abans de convertir",
       "title": "El teu lossless és de debò sense pèrdua?",
       "lede": "Un MP3 convertit a FLAC, a WAV o a AIFF pesa el mateix que l'autèntic. L'espectre el delata, perquè el so es talla en sec. Surco revisa cada pista abans que la converteixis."
     },
     "faq": {
-      "kicker": "Preguntes",
       "title": "Preguntes sobre convertir",
       "items": [
         {
@@ -1885,18 +1873,7 @@
     "h1b": "sense perdre ni una etiqueta.",
     "lede": "Deixa anar una carpeta de FLAC i treu-la en AIFF a punt per a rekordbox, Serato o CDJ antics. L'àudio continua sent sense pèrdua, bit a bit, i les etiquetes, la caràtula i els cues de Traktor també hi passen.",
     "note": "macOS, Windows i Linux. Sense compte i sense subscripció.",
-    "example": {
-      "label": "Exemple de conversió",
-      "arrow": "sense pèrdua, mateixa profunditat de bits i freqüència",
-      "keeps": [
-        "Artista, títol, àlbum i la resta d'etiquetes",
-        "Caràtula",
-        "Cues i beatgrid de Traktor",
-        "Profunditat de bits i freqüència"
-      ]
-    },
     "carry": {
-      "kicker": "Què passa a l'altra banda",
       "title": "Tot el que porta el FLAC acaba a l'AIFF",
       "lede": "Els convertidors en línia et donen l'àudio i llencen la resta. Surco reescriu cada etiqueta tal com l'espera l'AIFF.",
       "head": {
@@ -1933,7 +1910,6 @@
       ]
     },
     "why": {
-      "kicker": "Per què AIFF",
       "title": "Per què els DJ passen de FLAC a AIFF",
       "items": [
         {
@@ -1951,7 +1927,6 @@
       ]
     },
     "steps": {
-      "kicker": "Com es fa",
       "title": "De FLAC a AIFF en tres passos",
       "items": [
         {
@@ -1970,12 +1945,10 @@
       "guide": "Pas a pas a la guia"
     },
     "quality": {
-      "kicker": "Abans de convertir",
       "title": "Aquest FLAC és de debò sense pèrdua?",
       "lede": "Un MP3 convertit a FLAC pesa el mateix i es veu igual en una llista de fitxers. L'espectre el delata, perquè el so es talla en sec. Surco revisa cada pista abans que la converteixis."
     },
     "faq": {
-      "kicker": "Preguntes",
       "title": "Preguntes sobre FLAC a AIFF",
       "items": [
         {
@@ -2012,18 +1985,7 @@
     "h1b": "amb les etiquetes posades.",
     "lede": "El WAV i l'AIFF porten el mateix àudio, mostra a mostra. La diferència són les etiquetes, que en un AIFF les llegeix qualsevol programa de DJ. Surco passa la carpeta sencera i s'emporta la caràtula i els cues de Traktor.",
     "note": "macOS, Windows i Linux. Sense compte i sense subscripció.",
-    "example": {
-      "label": "Exemple de conversió",
-      "arrow": "mateix àudio, mateixa mida",
-      "keeps": [
-        "Artista, títol, àlbum i la resta d'etiquetes",
-        "Caràtula",
-        "Cues i beatgrid de Traktor",
-        "Profunditat de bits i freqüència"
-      ]
-    },
     "carry": {
-      "kicker": "Què passa a l'altra banda",
       "title": "Tot el que porta el WAV acaba a l'AIFF",
       "lede": "Molts convertidors et donen l'àudio i perden les etiquetes pel camí. Surco les escriu on l'AIFF les desa.",
       "head": {
@@ -2060,7 +2022,6 @@
       ]
     },
     "why": {
-      "kicker": "Per què AIFF",
       "title": "Per què passar de WAV a AIFF",
       "items": [
         {
@@ -2078,7 +2039,6 @@
       ]
     },
     "steps": {
-      "kicker": "Com es fa",
       "title": "De WAV a AIFF en tres passos",
       "items": [
         {
@@ -2097,12 +2057,10 @@
       "guide": "Pas a pas a la guia"
     },
     "quality": {
-      "kicker": "Abans de convertir",
       "title": "Aquest WAV és de debò sense pèrdua?",
       "lede": "Un MP3 desat com a WAV pesa el mateix que un d'autèntic. L'espectre el delata, perquè el so es talla en sec. Surco revisa cada pista abans que la converteixis."
     },
     "faq": {
-      "kicker": "Preguntes",
       "title": "Preguntes sobre WAV a AIFF",
       "items": [
         {
@@ -2139,18 +2097,7 @@
     "h1b": "i que càpiga a l'USB.",
     "lede": "Passa els teus FLAC a MP3 de 320 kbps, o a la qualitat que triïs, per a un USB petit, un equip que no llegeix FLAC o el mòbil. Les etiquetes, la caràtula i els cues de Traktor passen amb l'àudio.",
     "note": "macOS, Windows i Linux. Sense compte i sense subscripció.",
-    "example": {
-      "label": "Exemple de conversió",
-      "arrow": "MP3 de 320 kbps, menys de la meitat de pes",
-      "keeps": [
-        "Artista, títol, àlbum i la resta d'etiquetes",
-        "Caràtula",
-        "Cues i beatgrid de Traktor",
-        "Qualitat de l'MP3 a la teva tria"
-      ]
-    },
     "carry": {
-      "kicker": "Què passa a l'altra banda",
       "title": "Tot el que porta el FLAC acaba a l'MP3",
       "lede": "Els convertidors en línia et donen l'àudio i llencen la resta. Surco reescriu cada etiqueta tal com l'espera l'MP3.",
       "head": {
@@ -2182,7 +2129,6 @@
       ]
     },
     "why": {
-      "kicker": "Per què MP3",
       "title": "Per què passar de FLAC a MP3",
       "items": [
         {
@@ -2200,7 +2146,6 @@
       ]
     },
     "steps": {
-      "kicker": "Com es fa",
       "title": "De FLAC a MP3 en tres passos",
       "items": [
         {
@@ -2219,12 +2164,10 @@
       "guide": "Pas a pas a la guia"
     },
     "quality": {
-      "kicker": "Abans de convertir",
       "title": "Aquest FLAC és de debò sense pèrdua?",
       "lede": "Un MP3 convertit a FLAC pesa el mateix i es veu igual en una llista de fitxers. L'espectre el delata, perquè el so es talla en sec. Surco revisa cada pista abans que la converteixis."
     },
     "faq": {
-      "kicker": "Preguntes",
       "title": "Preguntes sobre FLAC a MP3",
       "items": [
         {
@@ -2261,18 +2204,7 @@
     "h1b": "quatre vegades més lleuger.",
     "lede": "Un WAV ocupa uns 10 MB per minut i un MP3 de 320 kbps uns 2,4. Surco passa els teus WAV a MP3 per lots i s'hi emporta les etiquetes, la caràtula i els cues de Traktor.",
     "note": "macOS, Windows i Linux. Sense compte i sense subscripció.",
-    "example": {
-      "label": "Exemple de conversió",
-      "arrow": "MP3 de 320 kbps, quatre vegades més lleuger",
-      "keeps": [
-        "Artista, títol, àlbum i la resta d'etiquetes",
-        "Caràtula",
-        "Cues i beatgrid de Traktor",
-        "Qualitat del MP3 al teu gust"
-      ]
-    },
     "carry": {
-      "kicker": "Què passa a l'altra banda",
       "title": "Tot el que porta el WAV acaba al MP3",
       "lede": "Molts convertidors et donen l'àudio i es deixen les etiquetes pel camí. Surco les escriu allà on el MP3 les desa.",
       "head": {
@@ -2309,7 +2241,6 @@
       ]
     },
     "why": {
-      "kicker": "Per què MP3",
       "title": "Per què passar de WAV a MP3",
       "items": [
         {
@@ -2327,7 +2258,6 @@
       ]
     },
     "steps": {
-      "kicker": "Com es fa",
       "title": "De WAV a MP3 en tres passos",
       "items": [
         {
@@ -2346,12 +2276,10 @@
       "guide": "Pas a pas a la guia"
     },
     "quality": {
-      "kicker": "Abans de convertir",
       "title": "Aquest WAV és de debò sense pèrdua?",
       "lede": "Un MP3 desat com a WAV pesa el mateix que un d'autèntic. L'espectre el delata, perquè el so es talla en sec. Surco revisa cada pista abans que la converteixis."
     },
     "faq": {
-      "kicker": "Preguntes",
       "title": "Preguntes sobre WAV a MP3",
       "items": [
         {
@@ -2392,7 +2320,6 @@
     "backLabel": "Tots els casos d'ús",
     "settingsLabel": "Configuració, una sola vegada",
     "settingsHint": "Obre la Configuració de Surco (⌘ , al Mac) i cerca cada opció pel seu nom.",
-    "showShot": "Mostra on és a {{place}}",
     "settingsRoot": "Configuració",
     "on": "Activat",
     "optional": "Opcional",

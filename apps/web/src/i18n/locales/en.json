@@ -1757,19 +1757,11 @@
     "lede": "FLAC to AIFF for the CDJ, WAV to MP3 so it fits on the USB stick, or MP3 to whatever your DJ app asks for. Surco converts in any direction and carries the tags, the artwork and the Traktor cues along with the audio.",
     "note": "macOS, Windows and Linux. No account, no subscription.",
     "example": {
-      "label": "Formats in and out",
-      "arrow": "in any direction",
       "in": "In",
-      "out": "Out",
-      "keeps": [
-        "Tags and artwork",
-        "Traktor cues and beatgrid",
-        "Bit depth and sample rate, unless you change them",
-        "In batches and in parallel"
-      ]
+      "out": "Out"
     },
+    "cardAltMp3": "A track’s card in Surco, with its cover and tags filled in and already converted to MP3",
     "carry": {
-      "kicker": "What comes across",
       "title": "Whatever the file carries makes it to the new format",
       "lede": "Each format stores tags its own way. Surco rewrites them in the form the target format expects.",
       "head": {
@@ -1806,7 +1798,6 @@
       ]
     },
     "why": {
-      "kicker": "What for",
       "title": "Each format for its own job",
       "items": [
         {
@@ -1824,7 +1815,6 @@
       ]
     },
     "steps": {
-      "kicker": "How to",
       "title": "Convert in three steps",
       "items": [
         {
@@ -1843,12 +1833,10 @@
       "guide": "Step by step in the guide"
     },
     "quality": {
-      "kicker": "Before you convert",
       "title": "Is your lossless really lossless?",
       "lede": "An MP3 converted to FLAC, WAV or AIFF weighs the same as the real thing. The spectrum gives it away, because the sound stops at a hard wall. Surco checks every track before you convert it."
     },
     "faq": {
-      "kicker": "FAQ",
       "title": "Questions about converting",
       "items": [
         {
@@ -1885,18 +1873,7 @@
     "h1b": "without losing a tag.",
     "lede": "Drop a folder of FLACs and get AIFFs ready for rekordbox, Serato or older CDJs. The audio stays bit-for-bit lossless, and the tags, artwork and Traktor cue points come across with it.",
     "note": "macOS, Windows and Linux. No account, no subscription.",
-    "example": {
-      "label": "Example conversion",
-      "arrow": "lossless, same bit depth and sample rate",
-      "keeps": [
-        "Artist, title, album and every other tag",
-        "Artwork",
-        "Traktor cues and beatgrid",
-        "Bit depth and sample rate"
-      ]
-    },
     "carry": {
-      "kicker": "What comes across",
       "title": "Everything in the FLAC ends up in the AIFF",
       "lede": "Online converters hand you the audio and drop the rest. Surco rewrites every tag in the form AIFF expects.",
       "head": {
@@ -1933,7 +1910,6 @@
       ]
     },
     "why": {
-      "kicker": "Why AIFF",
       "title": "Why DJs convert FLAC to AIFF",
       "items": [
         {
@@ -1951,7 +1927,6 @@
       ]
     },
     "steps": {
-      "kicker": "How to",
       "title": "FLAC to AIFF in three steps",
       "items": [
         {
@@ -1970,12 +1945,10 @@
       "guide": "Step by step in the guide"
     },
     "quality": {
-      "kicker": "Before you convert",
       "title": "Is that FLAC really lossless?",
       "lede": "An MP3 converted to FLAC weighs the same and looks the same in a file list. The spectrum gives it away: the sound stops at a hard wall. Surco checks every track before you convert it."
     },
     "faq": {
-      "kicker": "FAQ",
       "title": "FLAC to AIFF questions",
       "items": [
         {
@@ -2012,18 +1985,7 @@
     "h1b": "with its tags in place.",
     "lede": "WAV and AIFF carry the same audio, sample for sample. The difference is the tags, which any DJ app reads in an AIFF. Surco converts the whole folder and brings the artwork and Traktor cues along.",
     "note": "macOS, Windows and Linux. No account, no subscription.",
-    "example": {
-      "label": "Example conversion",
-      "arrow": "same audio, same size",
-      "keeps": [
-        "Artist, title, album and every other tag",
-        "Artwork",
-        "Traktor cues and beatgrid",
-        "Bit depth and sample rate"
-      ]
-    },
     "carry": {
-      "kicker": "What comes across",
       "title": "Everything in the WAV ends up in the AIFF",
       "lede": "Plenty of converters hand you the audio and lose the tags along the way. Surco writes them where AIFF keeps them.",
       "head": {
@@ -2060,7 +2022,6 @@
       ]
     },
     "why": {
-      "kicker": "Why AIFF",
       "title": "Why convert WAV to AIFF",
       "items": [
         {
@@ -2078,7 +2039,6 @@
       ]
     },
     "steps": {
-      "kicker": "How to",
       "title": "WAV to AIFF in three steps",
       "items": [
         {
@@ -2097,12 +2057,10 @@
       "guide": "Step by step in the guide"
     },
     "quality": {
-      "kicker": "Before you convert",
       "title": "Is that WAV really lossless?",
       "lede": "An MP3 saved as WAV weighs the same as a real one. The spectrum gives it away, because the sound stops at a hard wall. Surco checks every track before you convert it."
     },
     "faq": {
-      "kicker": "FAQ",
       "title": "WAV to AIFF questions",
       "items": [
         {
@@ -2139,18 +2097,7 @@
     "h1b": "and make it fit on the USB stick.",
     "lede": "Turn your FLACs into 320 kbps MP3s, or whatever quality you choose, for a small USB stick, gear that doesn't read FLAC or your phone. The tags, the artwork and the Traktor cues come across with the audio.",
     "note": "macOS, Windows and Linux. No account, no subscription.",
-    "example": {
-      "label": "Example conversion",
-      "arrow": "320 kbps MP3, less than half the size",
-      "keeps": [
-        "Artist, title, album and every other tag",
-        "Artwork",
-        "Traktor cues and beatgrid",
-        "MP3 quality of your choice"
-      ]
-    },
     "carry": {
-      "kicker": "What comes across",
       "title": "Everything in the FLAC ends up in the MP3",
       "lede": "Online converters hand you the audio and drop the rest. Surco rewrites every tag in the form MP3 expects.",
       "head": {
@@ -2182,7 +2129,6 @@
       ]
     },
     "why": {
-      "kicker": "Why MP3",
       "title": "Why convert FLAC to MP3",
       "items": [
         {
@@ -2200,7 +2146,6 @@
       ]
     },
     "steps": {
-      "kicker": "How to",
       "title": "FLAC to MP3 in three steps",
       "items": [
         {
@@ -2219,12 +2164,10 @@
       "guide": "Step by step in the guide"
     },
     "quality": {
-      "kicker": "Before you convert",
       "title": "Is that FLAC really lossless?",
       "lede": "An MP3 converted to FLAC weighs the same and looks the same in a file list. The spectrum gives it away, because the sound stops at a hard wall. Surco checks every track before you convert it."
     },
     "faq": {
-      "kicker": "FAQ",
       "title": "FLAC to MP3 questions",
       "items": [
         {
@@ -2261,18 +2204,7 @@
     "h1b": "at a quarter of the size.",
     "lede": "A WAV takes about 10 MB per minute and a 320 kbps MP3 about 2.4. Surco turns your WAVs into MP3s in batches and carries the tags, the artwork and the Traktor cues along with them.",
     "note": "macOS, Windows and Linux. No account, no subscription.",
-    "example": {
-      "label": "Example conversion",
-      "arrow": "320 kbps MP3, a quarter of the size",
-      "keeps": [
-        "Artist, title, album and every other tag",
-        "Artwork",
-        "Traktor cues and beatgrid",
-        "MP3 quality of your choice"
-      ]
-    },
     "carry": {
-      "kicker": "What comes across",
       "title": "Everything in the WAV ends up in the MP3",
       "lede": "Plenty of converters hand you the audio and lose the tags along the way. Surco writes them where MP3 keeps them.",
       "head": {
@@ -2309,7 +2241,6 @@
       ]
     },
     "why": {
-      "kicker": "Why MP3",
       "title": "Why convert WAV to MP3",
       "items": [
         {
@@ -2327,7 +2258,6 @@
       ]
     },
     "steps": {
-      "kicker": "How to",
       "title": "WAV to MP3 in three steps",
       "items": [
         {
@@ -2346,12 +2276,10 @@
       "guide": "Step by step in the guide"
     },
     "quality": {
-      "kicker": "Before you convert",
       "title": "Is that WAV really lossless?",
       "lede": "An MP3 saved as WAV weighs the same as a real one. The spectrum gives it away, because the sound stops at a hard wall. Surco checks every track before you convert it."
     },
     "faq": {
-      "kicker": "FAQ",
       "title": "WAV to MP3 questions",
       "items": [
         {
@@ -2392,7 +2320,6 @@
     "backLabel": "All use cases",
     "settingsLabel": "Settings, just once",
     "settingsHint": "Open Surco's Settings (⌘ , on Mac) and find each option by its name.",
-    "showShot": "See where it is in {{place}}",
     "settingsRoot": "Settings",
     "on": "On",
     "optional": "Optional",
