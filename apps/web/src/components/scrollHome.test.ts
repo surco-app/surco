@@ -9,6 +9,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { LANGUAGES, type Language, loadI18n } from '../i18n'
 import { PAGES } from '../lib/nav'
 import { SCENE_ANCHORS } from '../lib/sceneAnchors'
+import { CUE_ART } from '../lib/scrollHome'
 import { SCROLL_HOME, type ScrollHomeCopy } from '../lib/scrollHomeCopy'
 import ScrollHome from './ScrollHome'
 
@@ -35,7 +36,10 @@ afterEach(async () => {
   document.body.replaceChildren()
 })
 
-async function mount(reduced: boolean) {
+async function mount(
+  reduced: boolean,
+  answer: () => Promise<Response> = () => Promise.reject(new Error('offline')),
+) {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
   vi.stubGlobal(
     'IntersectionObserver',
@@ -49,8 +53,10 @@ async function mount(reduced: boolean) {
     addEventListener() {},
     removeEventListener() {},
   }))
-  vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')))
-  vi.stubGlobal('requestAnimationFrame', vi.fn())
+  vi.stubGlobal('fetch', vi.fn(answer))
+  vi.stubGlobal('requestAnimationFrame', (draw: FrameRequestCallback) =>
+    setTimeout(() => draw(performance.now()), 5),
+  )
   const i18n = await loadI18n('es')
   const container = document.createElement('div')
   document.body.append(container)
@@ -92,6 +98,8 @@ describe.each(homes)('the scroll home in %s', (lng, copy) => {
     const files = readdirSync(join(PUBLIC, 'portada/hero'))
     expect(steps.length).toBeGreaterThan(20)
     expect(steps.filter((name) => !files.includes(name))).toEqual([])
+    for (const name of CUE_ART)
+      expect(existsSync(join(PUBLIC, `portada/cues/${name}.avif`)), name).toBe(true)
   })
 
   it('keeps the anchors other pages and shared links point to', async () => {
@@ -121,8 +129,17 @@ describe('when the page may not move', () => {
   })
 
   it('falls back to it when the browser cannot load or decode the captures, instead of leaving an empty stage', async () => {
-    const home = await mount(false)
+    let fail = (_: Error) => {}
+    const captures = new Promise<Response>((_, reject) => {
+      fail = reject
+    })
+    const home = await mount(false, () => captures)
+    const app = home.querySelector('[data-part="app"]') as HTMLElement
+    await vi.waitFor(() => expect(app.style.opacity).not.toBe(''))
+    expect(home.hasAttribute('data-motion')).toBe(true)
+    fail(new Error('offline'))
     await vi.waitFor(() => expect(home.hasAttribute('data-motion')).toBe(false))
-    expect((home.querySelector('[data-part="app"]') as HTMLElement).style.opacity).toBe('')
+    expect(app.style.opacity).toBe('')
+    expect(home.dataset.cues).toBe('still')
   })
 })

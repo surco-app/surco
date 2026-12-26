@@ -4,7 +4,7 @@ import type { Language } from '../i18n'
 import { trackBrewCopy } from '../lib/analytics'
 import { HOME, PAGES } from '../lib/nav'
 import { SCENE_ANCHORS, SECTION_VIEWS } from '../lib/sceneAnchors'
-import { mountScrollHome, PROGRAMS } from '../lib/scrollHome'
+import { mountScrollHome, PROGRAMS, STILL } from '../lib/scrollHome'
 import type { ScrollHomeCopy } from '../lib/scrollHomeCopy'
 import { SITE } from '../lib/sitemap'
 import DownloadButton from './DownloadButton'
@@ -20,8 +20,7 @@ const COMMAND = 'brew install --cask surco-app/surco/surco'
 
 // The moving layout is chosen while the HTML is still being parsed. Waiting for hydration would
 // paint the still page first and then throw the headline across the screen.
-const CHOOSE_MOTION =
-  "if(!matchMedia('(prefers-reduced-motion: reduce)').matches)document.currentScript.parentElement.dataset.motion=''"
+const CHOOSE_MOTION = `if(!matchMedia('${STILL}').matches)document.currentScript.parentElement.dataset.motion=''`
 
 const Picture = ({
   name,
@@ -99,22 +98,32 @@ function SendToComputer({ copy, url }: { copy: ScrollHomeCopy; url: string }) {
       className={`btn send ${sent ? 'ok' : ''}`}
     >
       <span>{copy.send}</span>
-      <span aria-hidden={!sent}>{copy.sent}</span>
+      <span aria-hidden="true">{copy.sent}</span>
+      <span className="sr" role="status">
+        {sent ? copy.sent : ''}
+      </span>
     </button>
   )
 }
 
 function CopyCommand({ copy }: { copy: ScrollHomeCopy }) {
   const [copied, setCopied] = useState(false)
-  const write = () =>
-    void navigator.clipboard?.writeText(COMMAND).then(() => {
-      trackBrewCopy('home-closing')
-      setCopied(true)
-      setTimeout(() => setCopied(false), 1600)
-    })
+  const code = useRef<HTMLElement>(null)
+  const write = async () => {
+    try {
+      await navigator.clipboard.writeText(COMMAND)
+    } catch {
+      // Selected, it is one keystroke away from being copied.
+      if (code.current) getSelection()?.selectAllChildren(code.current)
+      return
+    }
+    trackBrewCopy('home-closing')
+    setCopied(true)
+    setTimeout(() => setCopied(false), 1600)
+  }
   return (
     <div className="brew">
-      <code>{COMMAND}</code>
+      <code ref={code}>{COMMAND}</code>
       <button
         type="button"
         data-testid="copy-brew"
@@ -289,6 +298,7 @@ export default function ScrollHome({ copy }: { copy: ScrollHomeCopy }) {
               </p>
             </div>
             <div className="editor" data-part="editor" role="img" aria-label={copy.cues.alt}>
+              <Picture name="cues/dos" alt="" width={4320} height={1920} />
               {['top', 'mid', 'low'].map((zone) => (
                 <div key={zone} className={zone}>
                   <canvas />

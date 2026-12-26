@@ -12,6 +12,10 @@ type Crate = readonly { tags: readonly string[] }[]
 type Shot = { x: number; y: number; near: number }
 type Patch = [image: ImageBitmap, x: number, y: number, width: number, height: number]
 
+// Who gets the still page: anyone who asked for less motion, and a phone on its side, whose
+// screen is too short to hold a scene in place.
+export const STILL = '(prefers-reduced-motion: reduce), (max-height: 520px)'
+
 const DIR = '/portada'
 const PHONE_WIDTH = 820
 const HEADER = 64
@@ -21,7 +25,10 @@ export const seg = (p: number, a: number, b: number) => clamp((p - a) / (b - a))
 const smooth = (t: number) => t * t * (3 - 2 * t)
 const mix = (a: number, b: number, t: number) => a + (b - a) * t
 const density = () => Math.min(devicePixelRatio || 1, 3)
-const isSmall = () => innerWidth < PHONE_WIDTH
+// The same limits as the stylesheet's two phone queries. The hero also asks for a portrait
+// screen: on its side a phone has no room for the app to grow taller than it already is.
+const isSmall = () => innerWidth <= PHONE_WIDTH
+const isPhone = () => isSmall() && innerWidth <= innerHeight
 
 // The app was captured at 4320 px wide. The hero's canvas holds the screen's exact pixels and
 // paints the piece the camera looks at, so coming closer shows more capture instead of
@@ -88,7 +95,7 @@ const STEPS: [number, string][] = [
   [0.74, 'dos0'],
   [0.84, 'dos'],
 ]
-const CUE_ART = [
+export const CUE_ART = [
   'base',
   'onda',
   'uno',
@@ -105,12 +112,6 @@ export function reached<T extends readonly [number, ...unknown[]]>(table: T[], p
   return table.reduce<T | undefined>((last, step) => (p >= step[0] ? step : last), undefined)
 }
 
-async function bitmap(file: string) {
-  const response = await fetch(`${DIR}/${file}.avif`)
-  if (!response.ok) throw new Error(`${file}: ${response.status}`)
-  return createImageBitmap(await response.blob())
-}
-
 function context(canvas: HTMLCanvasElement) {
   const g = canvas.getContext('2d', { alpha: false }) as CanvasRenderingContext2D
   g.imageSmoothingQuality = 'high'
@@ -122,7 +123,7 @@ export function mountScrollHome(root: HTMLElement, crateEntries: Crate): () => v
   const children = (el: HTMLElement) => [...el.children] as HTMLElement[]
   const off = new AbortController()
   const listen = { passive: true, signal: off.signal }
-  const still = matchMedia('(prefers-reduced-motion: reduce)')
+  const still = matchMedia(STILL)
   let moving = false
   let queued = false
   // A browser that cannot decode the captures gets the still page instead of an empty stage.
@@ -132,6 +133,15 @@ export function mountScrollHome(root: HTMLElement, crateEntries: Crate): () => v
     if (queued || off.signal.aborted) return
     queued = true
     requestAnimationFrame(paint)
+  }
+
+  async function bitmap(file: string) {
+    const response = await fetch(`${DIR}/${file}.avif`, { signal: off.signal })
+    if (!response.ok) throw new Error(`${file}: ${response.status}`)
+    const image = await createImageBitmap(await response.blob())
+    if (!off.signal.aborted) return image
+    image.close()
+    throw new Error(`${file}: the page has gone`)
   }
 
   const cards = children(part('box'))
@@ -172,7 +182,11 @@ export function mountScrollHome(root: HTMLElement, crateEntries: Crate): () => v
           cueArt[name] = image
           ask()
         })
-        .catch(() => {})
+        // Without its ground nothing else can be drawn, so the finished capture stands in. Any
+        // other missing step leaves the ground showing.
+        .catch(() => {
+          if (name === 'base') root.dataset.cues = 'still'
+        })
   }
   const editor = part('editor')
   const views = [...editor.querySelectorAll('canvas')]
@@ -301,7 +315,7 @@ export function mountScrollHome(root: HTMLElement, crateEntries: Crate): () => v
     }
   }
   function shot(p: number): Shot {
-    if (isSmall()) return phoneShot(p)
+    if (isPhone()) return phoneShot(p)
     let i = 0
     while (i < CAMERA.length - 2 && p > CAMERA[i + 1][0]) i++
     const [a, b] = [CAMERA[i], CAMERA[i + 1]]
@@ -312,7 +326,7 @@ export function mountScrollHome(root: HTMLElement, crateEntries: Crate): () => v
   function drawApp(cam: Shot, p: number, w: number, h: number, tall: number) {
     if (!art.length) return
     const d = density()
-    const small = isSmall()
+    const small = isPhone()
     const W = Math.round(w * d)
     const H = Math.round(h * d)
     const T = Math.round(tall * d)
@@ -331,8 +345,8 @@ export function mountScrollHome(root: HTMLElement, crateEntries: Crate): () => v
     if (film.width !== W || film.height !== T) {
       film.width = W
       film.height = T
-      film.style.height = `${tall}px`
     }
+    film.style.height = `${tall}px`
     const g = context(film)
     g.imageSmoothingEnabled = Math.abs(s - 1) > 0.001
     for (const patches of art.slice(0, state + 1))
@@ -362,7 +376,7 @@ export function mountScrollHome(root: HTMLElement, crateEntries: Crate): () => v
   floor.style.backgroundSize = '100% 100%'
   // Each piece is painted once at a larger size and scaled down, so moving never repaints it and
   // its tilted edges stay clean.
-  const oversize = isSmall() ? 1 : 1.6
+  const oversize = isPhone() ? 1 : 1.6
   let kitWidth = 0
   function layKit(w: number) {
     if (w === kitWidth) return
@@ -392,7 +406,7 @@ export function mountScrollHome(root: HTMLElement, crateEntries: Crate): () => v
     if (!moving) return
     // Once the headline has gone the lights go down and the app is alone.
     const out = smooth(seg(p, 0.02, 0.12))
-    const small = isSmall()
+    const small = isPhone()
     intro.style.opacity = String(1 - out)
     intro.style.visibility = out === 1 ? 'hidden' : ''
     intro.style.transform = `translate3d(0,${Math.round(-out * 70)}px,0)`
@@ -425,7 +439,9 @@ export function mountScrollHome(root: HTMLElement, crateEntries: Crate): () => v
     const shift = small
       ? 0
       : intro.offsetLeft - Math.max(Math.min(56, innerWidth * 0.04), innerWidth / 2 - 760)
-    const dx = shift + innerWidth * (px + (!small && innerWidth < 1240 ? 0.13 : 0.02))
+    const dx =
+      shift +
+      innerWidth * (px + (!small && innerWidth < 1000 ? 0.18 : innerWidth < 1240 ? 0.13 : 0.02))
     const dy = innerHeight * py + (small ? Math.max(0, 844 - innerHeight) / 2 : 0)
     kit.style.transform = [
       `translate3d(${mix(x, restX + dx, t)}px,${mix(top, restY + dy, t)}px,0)`,
@@ -517,7 +533,7 @@ export function mountScrollHome(root: HTMLElement, crateEntries: Crate): () => v
 
   const overlap = () => {
     part('quality').style.marginTop =
-      moving && isSmall() ? `${-(phoneRoom() - flatHeight())}px` : ''
+      moving && isPhone() ? `${-(phoneRoom() - flatHeight())}px` : ''
   }
   function setup() {
     moving = !still.matches && !broken
