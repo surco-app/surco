@@ -2779,8 +2779,7 @@ describe('CuesSection replaced track', () => {
     })
     const status = screen.getByTestId('section-status')
     expect(screen.getByRole('heading', { level: 3 })).not.toContainElement(status)
-    // Under the title the status keeps the look it always had there: only the measure changed.
-    expect(status).toHaveAttribute('class', 'mt-1 flex pl-4.5')
+    expect(status).toHaveAttribute('data-under', 'controls')
     expect(status.firstElementChild).toHaveAttribute(
       'class',
       'flex w-max items-center gap-x-4 max-w-full flex-wrap gap-y-1',

@@ -242,6 +242,25 @@ describe('SectionHeader status placement', () => {
     )
   })
 
+  // With controls of its own on rows between the title and the status, lining up with the title
+  // read as a stray indent: every row above it starts at the header's edge.
+  it('starts the status at the header edge under a header with controls, and under the title without', () => {
+    mockWidths(225, 70, 294)
+    header()
+    expect(screen.getByTestId('section-status')).toHaveAttribute('data-under', 'title')
+    cleanup()
+    render(
+      <SectionHeader
+        title="Cues"
+        open
+        onToggle={() => {}}
+        status={<span>Surco grid · 140.04 BPM</span>}
+        statusAction={<button type="button">Auto-mark</button>}
+      />,
+    )
+    expect(screen.getByTestId('section-status')).toHaveAttribute('data-under', 'controls')
+  })
+
   // At the window's minimum width the folded cue section's line under the title ran past
   // the panel's edge in German and French: "nicht verschoben" and "Nicht gespeichert" side
   // by side are wider than the header. Under the title the line is held to the header's

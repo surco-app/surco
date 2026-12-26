@@ -204,7 +204,10 @@ export function SectionHeader({
     <span
       id={statusId}
       data-testid="section-status"
-      className={statusBelow ? 'mt-1 flex pl-4.5' : 'flex shrink-0 pl-2'}
+      data-under={statusBelow ? (statusAction ? 'controls' : 'title') : undefined}
+      className={
+        statusBelow ? (statusAction ? 'mt-1 flex' : 'mt-1 flex pl-4.5') : 'flex shrink-0 pl-2'
+      }
     >
       {/* Under the title the line is held to the header's width and its marks wrap one
       under the other: two marks side by side (an amber pill and "Nicht gespeichert") ran
