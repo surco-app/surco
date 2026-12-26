@@ -81,7 +81,7 @@ const WAVE_TOP = 582
 const WAVE_HEIGHT = 1176
 const RUN = 4102
 // The one capture with no words in it, so every language shares it.
-const WAVE = '/portada/onda'
+const WAVE = '/portada/onda.avif'
 const ZONE_TOP = [0, 540, 1770]
 const PHONE_ZONE_TOP = [0, 585, 1750]
 const STEPS: [number, string][] = [
@@ -102,6 +102,15 @@ export const CUE_ART = [
   'dos0',
   'dos',
 ]
+
+// Names a recording by its boxes, so a new one changes the address of its frames by itself. A
+// browser that kept the previous frames would stretch them into boxes that are not theirs.
+export function takeOf(recording: Recording) {
+  let hash = 0
+  for (const char of JSON.stringify(recording.steps))
+    hash = (Math.imul(hash, 31) + char.charCodeAt(0)) | 0
+  return (hash >>> 0).toString(36)
+}
 
 // The last entry of a table sorted by its first column that p has reached.
 export function reached<T extends readonly [number, ...unknown[]]>(table: T[], p: number) {
@@ -134,8 +143,11 @@ export function mountScrollHome(
     requestAnimationFrame(paint)
   }
 
+  const take = takeOf(recording)
+  const frame = (name: string) => `${dir}/hero/${name}.avif?v=${take}`
+
   async function bitmap(file: string) {
-    const response = await fetch(`${file}.avif`, { signal: off.signal })
+    const response = await fetch(file, { signal: off.signal })
     if (!response.ok) throw new Error(`${file}: ${response.status}`)
     const image = await createImageBitmap(await response.blob())
     if (!off.signal.aborted) return image
@@ -176,7 +188,7 @@ export function mountScrollHome(
     if (cuesAsked) return
     cuesAsked = true
     for (const name of CUE_ART)
-      bitmap(name === 'onda' ? WAVE : `${dir}/cues/${name}`)
+      bitmap(name === 'onda' ? WAVE : `${dir}/cues/${name}.avif`)
         .then((image) => {
           cueArt[name] = image
           ask()
@@ -267,12 +279,10 @@ export function mountScrollHome(
     if (artAsked) return
     artAsked = true
     Promise.all([
-      bitmap(`${dir}/hero/0`),
+      bitmap(frame('0')),
       ...recording.steps.map((set) =>
         Promise.all(
-          set.map(
-            async ([file, ...box]): Promise<Patch> => [await bitmap(`${dir}/hero/${file}`), ...box],
-          ),
+          set.map(async ([file, ...box]): Promise<Patch> => [await bitmap(frame(file)), ...box]),
         ),
       ),
     ])
@@ -384,7 +394,7 @@ export function mountScrollHome(
   const holes = parts.map(() => box('hole'))
   const pieces = parts.map(() => box('piece'))
   kit.replaceChildren(floor, ...holes, ...pieces)
-  kit.style.setProperty('--window', `url(${dir}/hero/0.avif)`)
+  kit.style.setProperty('--window', `url(${frame('0')})`)
   floor.style.backgroundSize = '100% 100%'
   // Each piece is painted once at a larger size and scaled down, so moving never repaints it and
   // its tilted edges stay clean.

@@ -9,9 +9,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { LANGUAGES, type Language, loadI18n } from '../i18n'
 import { PAGES } from '../lib/nav'
 import { SCENE_ANCHORS } from '../lib/sceneAnchors'
-import { CUE_ART } from '../lib/scrollHome'
+import { CUE_ART, takeOf } from '../lib/scrollHome'
 import { CRATE, SCROLL_HOME, type ScrollHomeCopy } from '../lib/scrollHomeCopy'
-import { RECORDINGS } from '../lib/scrollHomeRecordings'
+import { RECORDINGS, type Recording, type Step } from '../lib/scrollHomeRecordings'
 import ScrollHome from './ScrollHome'
 
 const PUBLIC = join(import.meta.dirname, '../../public')
@@ -111,6 +111,27 @@ describe.each(homes)('the scroll home in %s', (lng, copy) => {
     const own = asked().filter((url) => url !== '/portada/onda.avif' && url.startsWith('/portada/'))
     expect(own.length).toBeGreaterThan(40)
     expect(own.filter((url) => !url.startsWith(`/portada/${lng}/`))).toEqual([])
+  })
+
+  // The pictures stay cached for a day. A visitor who comes back after a new recording would
+  // otherwise get its boxes with the old pictures stretched into them.
+  it('asks for the frames of this very recording, not the ones a browser kept from the last', async () => {
+    const recording = RECORDINGS[lng] as Recording
+    const [[[file, x, ...rest]]] = recording.steps
+    const moved = { ...recording, steps: [[[file, x + 1, ...rest] as Step]] }
+    expect(takeOf(moved)).not.toBe(takeOf(recording))
+
+    const home = await mount(false, () => new Promise(() => {}), lng)
+    const frames = () =>
+      vi
+        .mocked(fetch)
+        .mock.calls.map(([url]) => String(url))
+        .filter((url) => url.includes('/hero/'))
+    await vi.waitFor(() => expect(frames().length).toBeGreaterThan(20))
+    const take = `.avif?v=${takeOf(recording)}`
+    expect(frames().filter((url) => !url.endsWith(take))).toEqual([])
+    const kit = home.querySelector('[data-part="kit"]') as HTMLElement
+    expect(kit.style.getPropertyValue('--window')).toContain(take)
   })
 
   it('keeps the anchors other pages and shared links point to', async () => {
