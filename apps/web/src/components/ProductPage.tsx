@@ -47,8 +47,7 @@ function Title({ title, lede }: { title: string; lede?: string }) {
 
 function Spectra({ title, lede }: { title: string; lede: string }) {
   const { i18n } = useTranslation()
-  const copy = SCROLL_HOME[i18n.language as Language]?.quality
-  if (!copy) return null
+  const copy = SCROLL_HOME[i18n.language as Language].quality
   const tracks = [
     {
       name: 'fake',

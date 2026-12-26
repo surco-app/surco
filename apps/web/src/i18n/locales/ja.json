@@ -51,14 +51,16 @@
   "features": {
     "kicker": "機能",
     "title": "ダウンロードからDJブースまで、すべてのステップ",
-    "lede": "Surcoができることを、1機能1行で紹介します。開くと詳しい説明を確認できます。",
-    "count_one": "{{count}}個の機能",
-    "count_other": "{{count}}個の機能",
+    "lede": "Surcoができることを、実際の画面で紹介します。7つのグループに{{total}}個の機能。",
+    "seeAll": "{{total}}個の機能をすべて見る",
+    "seeLess": "閉じる",
+    "closing": "あなたのトラックで試してみてください。",
     "groups": [
       {
         "kick": "変換",
         "title": "変換",
         "replaces": "コンバータの代わりに",
+        "short": "変換",
         "items": [
           {
             "t": "任意のフォーマットから任意のフォーマットへ",
@@ -111,6 +113,7 @@
         "kick": "タグ",
         "title": "タグ",
         "replaces": "6つのサイトとタグエディタの代わりに",
+        "short": "タグ",
         "items": [
           {
             "t": "Discogs、Bandcamp、Deezer、Beatport、MusicBrainz、Apple Music",
@@ -183,6 +186,7 @@
         "kick": "分析",
         "title": "品質を分析する",
         "replaces": "スペクトラムアナライザーの代わりに",
+        "short": "音質",
         "items": [
           {
             "t": "偽装 MP3 を検出",
@@ -250,6 +254,7 @@
         "kick": "DJソフト",
         "title": "rekordbox、Traktor、Engine DJ、Serato、VirtualDJ",
         "replaces": "ライブラリマネージャーの代わりに",
+        "short": "DJソフト",
         "items": [
           {
             "t": "rekordboxのプレイリスト",
@@ -357,6 +362,7 @@
         "kick": "プレイヤー",
         "title": "プレイヤー",
         "replaces": "かける前にミックスを試す",
+        "short": "プレイヤー",
         "items": [
           {
             "t": "キューとグリッドを備えた2つのデッキ",
@@ -414,6 +420,7 @@
         "kick": "ライブラリ",
         "title": "Apple Musicとフォルダー",
         "replaces": "重複コピーなしで",
+        "short": "ライブラリ",
         "items": [
           {
             "t": "Apple Music",
@@ -466,6 +473,7 @@
         "kick": "セーフティネット",
         "title": "何も失われません",
         "replaces": "書き込みのたびに事前バックアップ",
+        "short": "バックアップ",
         "items": [
           {
             "t": "ライブラリのバックアップ",
@@ -552,7 +560,6 @@
     "metaDescription": "変換、Discogs・Bandcamp・Deezer・Beatport・MusicBrainz・Apple Music からのタグ付け、品質分析、クリック修復、無音トリミング、そして rekordbox・Engine DJ・Traktor・Serato・VirtualDJ へのエクスポート。無料。"
   },
   "shortcuts": {
-    "kicker": "キーボード優先",
     "title": "マウスなしで、すばやく操作",
     "lede": "作業全体をカバーするコマンドパレットとショートカット。追加、タグ付け、分析、処理をキーボードから離れずにトラックごとに進められ、どのショートカットも割り当て直せます。",
     "items": [

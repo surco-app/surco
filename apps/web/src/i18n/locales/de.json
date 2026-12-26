@@ -51,14 +51,16 @@
   "features": {
     "kicker": "Funktionen",
     "title": "Jeder Schritt, vom Download bis in die Booth",
-    "lede": "Was Surco kann, eine Zeile pro Funktion. Öffne eine beliebige für alle Details.",
-    "count_one": "{{count}} Funktion",
-    "count_other": "{{count}} Funktionen",
+    "lede": "Was Surco kann, mit der App vor Augen. {{total}} Funktionen in sieben Gruppen.",
+    "seeAll": "Alle {{total}} Funktionen ansehen",
+    "seeLess": "Weniger anzeigen",
+    "closing": "Probier es mit deinen Tracks aus.",
     "groups": [
       {
         "kick": "convert",
         "title": "Konvertieren",
         "replaces": "statt eines Konverters",
+        "short": "Konvertieren",
         "items": [
           {
             "t": "Jedes Format in jedes",
@@ -111,6 +113,7 @@
         "kick": "tag",
         "title": "Taggen",
         "replaces": "statt sechs Websites und eines Tag-Editors",
+        "short": "Taggen",
         "items": [
           {
             "t": "Discogs, Bandcamp, Deezer, Beatport, MusicBrainz, Apple Music",
@@ -183,6 +186,7 @@
         "kick": "analyze",
         "title": "Qualität analysieren",
         "replaces": "statt eines Spektrumanalysators",
+        "short": "Qualität",
         "items": [
           {
             "t": "Entlarvt getarnte MP3s",
@@ -250,6 +254,7 @@
         "kick": "dj apps",
         "title": "rekordbox, Traktor, Engine DJ, Serato und VirtualDJ",
         "replaces": "statt deiner Bibliotheksverwaltung",
+        "short": "Programme",
         "items": [
           {
             "t": "Deine rekordbox-Playlists",
@@ -357,6 +362,7 @@
         "kick": "player",
         "title": "Player",
         "replaces": "probier den Mix aus, bevor du ihn auflegst",
+        "short": "Player",
         "items": [
           {
             "t": "Zwei Decks mit deinen Cues und deinem Raster",
@@ -414,6 +420,7 @@
         "kick": "library",
         "title": "Apple Music und deine Ordner",
         "replaces": "ohne etwas doppelt zu haben",
+        "short": "Bibliothek",
         "items": [
           {
             "t": "Apple Music",
@@ -466,6 +473,7 @@
         "kick": "safety net",
         "title": "Nichts geht verloren",
         "replaces": "Sicherungen vor jedem Schreibvorgang",
+        "short": "Sicherungen",
         "items": [
           {
             "t": "Sicherungen deiner Bibliotheken",
@@ -552,7 +560,6 @@
     "metaDescription": "Konvertieren, aus Discogs, Bandcamp, Deezer, Beatport, MusicBrainz oder Apple Music taggen, Qualität analysieren, Knackser reparieren, Stille kürzen und nach rekordbox, Engine DJ, Traktor, Serato oder VirtualDJ exportieren. Kostenlos."
   },
   "shortcuts": {
-    "kicker": "Tastatur zuerst",
     "title": "Flieg durch, ohne die Maus anzufassen",
     "lede": "Eine Befehlspalette und Tastenkürzel für den ganzen Ablauf: Track für Track hinzufügen, taggen, analysieren und verarbeiten, ohne die Tastatur zu verlassen. Und jedes Kürzel kannst du neu belegen.",
     "items": [

@@ -1,32 +1,25 @@
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { type Cell, PROGRAM_TABLE, PROGRAMS } from '../lib/programTable'
+import { type Cell, PROGRAM_TABLE, PROGRAMS, type ProgramId } from '../lib/programTable'
 
 function Mark({ cell }: { cell: Cell }) {
   const { t } = useTranslation()
   return (
     <>
       {cell.yes ? (
-        <svg
-          data-testid="program-yes"
-          role="img"
-          aria-label={t('features.programs.yes')}
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="2.6"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          className="mx-auto block size-[18px] text-blue"
-        >
-          <path d="M5 12.5l4.5 4.5L19 7.5" />
-        </svg>
+        <span data-testid="program-yes" className="font-medium text-fg">
+          {t('features.programs.yes')}
+        </span>
       ) : (
-        <span data-testid="program-no" className="text-[13px] text-edge">
+        <span data-testid="program-no" className="text-faint">
           {t('features.programs.no')}
         </span>
       )}
       {cell.note && (
-        <span data-testid="program-note" className="mt-1 block text-xs leading-snug text-muted">
+        <span
+          data-testid="program-note"
+          className="mt-0.5 block text-sm leading-snug hyphens-auto text-muted [hyphenate-limit-chars:12]"
+        >
           {t(`features.programs.notes.${cell.note}`)}
         </span>
       )}
@@ -34,59 +27,73 @@ function Mark({ cell }: { cell: Cell }) {
   )
 }
 
+// Five programs side by side fit a tablet and up. On a phone the reader has one, two at most:
+// they pick it and the table keeps that column alone, instead of sliding sideways.
 export default function ProgramTable() {
   const { t } = useTranslation()
+  const [picked, setPicked] = useState<ProgramId>(PROGRAMS[0].id)
   return (
-    // biome-ignore lint/a11y/useSemanticElements: a <section> would trip noNoninteractiveTabindex, and the scrollable table needs its tab stop
-    <div
-      data-testid="program-table"
-      role="region"
-      aria-label={t('features.programs.region')}
-      // biome-ignore lint/a11y/noNoninteractiveTabindex: a scrollable region is unreachable by keyboard without a tab stop (WCAG 2.1.1)
-      tabIndex={0}
-      className="overflow-x-auto rounded-2xl border border-line bg-surface2"
-    >
-      <table className="w-full min-w-[760px] border-collapse text-[15px]">
-        <thead>
-          <tr className="bg-surface">
-            <th
-              scope="col"
-              className="w-[30%] px-5 py-4 text-left text-[13px] font-medium text-muted"
-            >
-              {t('features.programs.feature')}
+    <div data-testid="program-table">
+      {/* biome-ignore lint/a11y/useSemanticElements: a <fieldset> is for a form's fields, and these are view toggles */}
+      <div
+        role="group"
+        aria-label={t('features.programs.kicker')}
+        className="mb-3 flex flex-wrap gap-x-5 gap-y-1 md:hidden"
+      >
+        {PROGRAMS.map((program) => (
+          <button
+            key={program.id}
+            type="button"
+            data-testid={`program-pick-${program.id}`}
+            aria-pressed={program.id === picked}
+            onClick={() => setPicked(program.id)}
+            className="min-h-11 cursor-pointer border-b-2 border-transparent font-medium text-muted transition-colors active:text-fg aria-pressed:border-fg aria-pressed:text-fg"
+          >
+            {program.name}
+          </button>
+        ))}
+      </div>
+      <table
+        aria-label={t('features.programs.region')}
+        className="w-full table-fixed text-left text-[15.5px] leading-snug max-md:block"
+      >
+        <thead className="max-md:hidden">
+          <tr>
+            <th scope="col" className="w-[27%]">
+              <span className="sr-only">{t('features.programs.feature')}</span>
             </th>
             {PROGRAMS.map((program) => (
-              <th
-                key={program.id}
-                scope="col"
-                className="px-3 py-4 text-center text-sm font-semibold text-fg"
-              >
+              <th key={program.id} scope="col" className="pr-4 pb-3 text-base font-semibold">
                 {program.name}
               </th>
             ))}
           </tr>
         </thead>
         {PROGRAM_TABLE.map((group) => (
-          <tbody key={group.id}>
-            <tr>
+          <tbody key={group.id} className="group/body max-md:block">
+            <tr className="max-md:block">
               <th
                 scope="colgroup"
                 colSpan={PROGRAMS.length + 1}
-                className="border-t border-line px-5 pt-5 pb-2 text-left text-xs font-semibold tracking-[0.08em] text-faint uppercase"
+                className="pt-9 pb-3 text-[1.2rem] font-semibold tracking-[-0.015em] group-first-of-type/body:pt-4 max-md:block"
               >
                 {t(`features.programs.groups.${group.id}`)}
               </th>
             </tr>
             {group.rows.map((row) => (
-              <tr key={row.id} className="border-t border-line/60">
-                <th scope="row" className="px-5 py-3.5 text-left font-normal text-fg">
+              <tr
+                key={row.id}
+                className="border-t border-line align-top max-md:grid max-md:grid-cols-[minmax(0,1fr)_40%]"
+              >
+                <th scope="row" className="py-3.5 pr-5 font-normal">
                   {t(`features.programs.rows.${row.id}`)}
                 </th>
                 {PROGRAMS.map((program) => (
                   <td
                     key={program.id}
                     data-testid={`program-cell-${row.id}-${program.id}`}
-                    className="px-2.5 py-3 text-center align-middle"
+                    data-picked={program.id === picked}
+                    className="py-3.5 pr-4 max-md:data-[picked=false]:hidden"
                   >
                     <Mark cell={row.cells[program.id]} />
                   </td>

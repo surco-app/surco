@@ -51,14 +51,16 @@
   "features": {
     "kicker": "Features",
     "title": "Every step, from download to the booth",
-    "lede": "What Surco does, one line per feature. Open any of them for the full detail.",
-    "count_one": "{{count}} feature",
-    "count_other": "{{count}} features",
+    "lede": "What Surco does, with the app in front of you. {{total}} features in seven groups.",
+    "seeAll": "See all {{total}} features",
+    "seeLess": "See less",
+    "closing": "Try it on your own tracks.",
     "groups": [
       {
         "kick": "convert",
         "title": "Convert",
         "replaces": "instead of a converter",
+        "short": "Convert",
         "items": [
           {
             "t": "Any format to any",
@@ -111,6 +113,7 @@
         "kick": "tag",
         "title": "Tag",
         "replaces": "instead of six websites and a tag editor",
+        "short": "Tag",
         "items": [
           {
             "t": "Discogs, Bandcamp, Deezer, Beatport, MusicBrainz, Apple Music",
@@ -183,6 +186,7 @@
         "kick": "analyze",
         "title": "Analyze quality",
         "replaces": "instead of a spectrum analyzer",
+        "short": "Quality",
         "items": [
           {
             "t": "Catches disguised MP3s",
@@ -250,6 +254,7 @@
         "kick": "dj apps",
         "title": "rekordbox, Traktor, Engine DJ, Serato and VirtualDJ",
         "replaces": "instead of your library manager",
+        "short": "Programs",
         "items": [
           {
             "t": "Your rekordbox playlists",
@@ -357,6 +362,7 @@
         "kick": "player",
         "title": "Player",
         "replaces": "try the mix before you play it",
+        "short": "Player",
         "items": [
           {
             "t": "Two decks with your cues and your grid",
@@ -414,6 +420,7 @@
         "kick": "library",
         "title": "Apple Music and your folders",
         "replaces": "without two copies of anything",
+        "short": "Library",
         "items": [
           {
             "t": "Apple Music",
@@ -466,6 +473,7 @@
         "kick": "safety net",
         "title": "Nothing gets lost",
         "replaces": "backups before every write",
+        "short": "Backups",
         "items": [
           {
             "t": "Library backups",
@@ -552,7 +560,6 @@
     "metaDescription": "Convert, tag from Discogs, Bandcamp, Deezer, Beatport, MusicBrainz or Apple Music, analyse quality, repair clicks, trim silence and export to rekordbox, Engine DJ, Traktor, Serato or VirtualDJ. Free."
   },
   "shortcuts": {
-    "kicker": "Keyboard first",
     "title": "Fly without touching the mouse",
     "lede": "A command palette and shortcuts for the whole flow: add, tag, analyze and process track after track without leaving the keyboard, and remap any of them.",
     "items": [

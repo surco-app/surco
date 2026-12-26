@@ -51,14 +51,16 @@
   "features": {
     "kicker": "Funcions",
     "title": "Cada pas, de la descàrrega a la cabina",
-    "lede": "El que fa Surco, una línia per funció. Obre la que vulguis per veure'n tot el detall.",
-    "count_one": "{{count}} funció",
-    "count_other": "{{count}} funcions",
+    "lede": "El que fa Surco, amb l'app al davant. {{total}} funcions en set grups.",
+    "seeAll": "Veure les {{total}} funcions",
+    "seeLess": "Veure menys",
+    "closing": "Prova-ho amb les teves pistes.",
     "groups": [
       {
         "kick": "convertir",
         "title": "Convertir",
         "replaces": "en lloc d'un convertidor",
+        "short": "Convertir",
         "items": [
           {
             "t": "De qualsevol format a qualsevol altre",
@@ -111,6 +113,7 @@
         "kick": "etiquetar",
         "title": "Etiquetar",
         "replaces": "en lloc de sis webs i un editor d'etiquetes",
+        "short": "Etiquetar",
         "items": [
           {
             "t": "Discogs, Bandcamp, Deezer, Beatport, MusicBrainz i Apple Music",
@@ -183,6 +186,7 @@
         "kick": "analitzar",
         "title": "Analitzar la qualitat",
         "replaces": "en lloc d'un analitzador d'espectre",
+        "short": "Qualitat",
         "items": [
           {
             "t": "Caça els MP3 disfressats",
@@ -250,6 +254,7 @@
         "kick": "programes de dj",
         "title": "rekordbox, Traktor, Engine DJ, Serato i VirtualDJ",
         "replaces": "en lloc del teu gestor de biblioteca",
+        "short": "Programes",
         "items": [
           {
             "t": "Les teves playlists de rekordbox",
@@ -357,6 +362,7 @@
         "kick": "reproductor",
         "title": "Reproductor",
         "replaces": "prova la mescla abans de punxar-la",
+        "short": "Reproductor",
         "items": [
           {
             "t": "Dos decks amb els teus cues i la teva graella",
@@ -414,6 +420,7 @@
         "kick": "biblioteca",
         "title": "Apple Music i les teves carpetes",
         "replaces": "sense dues còpies de res",
+        "short": "Biblioteca",
         "items": [
           {
             "t": "Apple Music",
@@ -466,6 +473,7 @@
         "kick": "xarxa de seguretat",
         "title": "No es perd res",
         "replaces": "còpies abans de cada escriptura",
+        "short": "Còpies",
         "items": [
           {
             "t": "Còpies de les teves biblioteques",
@@ -552,7 +560,6 @@
     "metaDescription": "Convertir, etiquetar des de Discogs, Bandcamp, Deezer, Beatport, MusicBrainz o Apple Music, analitzar la qualitat, treure clics, retallar silencis i exportar a rekordbox, Engine DJ, Traktor, Serato o VirtualDJ. Gratis."
   },
   "shortcuts": {
-    "kicker": "Primer el teclat",
     "title": "Vola sense tocar el ratolí",
     "lede": "Una paleta d'ordres i dreceres per a tot el flux. Afegeix, etiqueta, analitza i processa pista rere pista sense deixar anar el teclat, i reassigna les que vulguis.",
     "items": [
