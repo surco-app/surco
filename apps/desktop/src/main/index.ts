@@ -126,7 +126,7 @@ import {
   updateInAppleMusic,
 } from './applemusic'
 import { appMenuTemplate } from './appMenu'
-import { registerAudioIpc } from './audioIpc'
+import { registerAudioIpc, registerSplitSideIpc } from './audioIpc'
 import { createAutoMarkPending } from './autoMarkPending'
 import { createAutoMarker } from './autoMarkWiring'
 import { bakenCommand } from './bakenPath'
@@ -3674,6 +3674,12 @@ function registerIpc(): void {
   })
 
   registerAudioIpc((path) => mediaAccess.allow(path))
+  registerSplitSideIpc({
+    media: mediaAccess,
+    conversions: activeConversions,
+    tmpFiles: tmpManifest,
+    keepAwake,
+  })
 }
 
 app.setName('Surco')

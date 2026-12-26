@@ -84,6 +84,7 @@ import type {
   SessionEdit,
   Settings,
   SpectrumResult,
+  SplitPiece,
   SurcoGrid,
   TrackCues,
   TrackMetadata,
@@ -588,6 +589,13 @@ export interface Api {
     durSec: number,
     buckets: number,
   ) => Promise<{ peaks: number[]; rms: number[] } | null>
+  // The level of a recorded side in dB, one value per SIDE_LEVEL_STEP_SEC, for
+  // shared/sideCuts.ts. null when it could not be measured.
+  sideLevels: (path: string) => Promise<number[] | null>
+  // Writes each piece of the recording as its own file in a new folder beside it and answers
+  // their paths, in order. Rejects without leaving any when one fails or it is cancelled.
+  splitSide: (path: string, pieces: SplitPiece[]) => Promise<string[]>
+  cancelSplitSide: (path: string) => Promise<void>
   // Renders the whole track through the given repair mode into a temp WAV playable
   // through surco://, for the A/B against the original. Whole track, not an excerpt:
   // the user judges the repair at the clicks they can see, wherever they sit. Slow

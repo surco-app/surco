@@ -28,6 +28,7 @@ vi.mock('./ffmpeg', () => ({
   measureChannelScan: vi.fn(),
   measureKey: vi.fn(),
   measureLoudness: vi.fn(),
+  measureSideLevels: vi.fn(),
   measureWaveform: vi.fn(),
   measureWaveformWindow: vi.fn(),
   peekMeta: vi.fn(),
@@ -41,16 +42,19 @@ vi.mock('./ffmpeg', () => ({
   analyzeCutoff: vi.fn(),
   analyzeShelf: vi.fn(),
 }))
+vi.mock('./splitSide', () => ({ splitSide: vi.fn() }))
 vi.mock('./playback', () => ({ previewTempPath: vi.fn() }))
 vi.mock('./settings', () => ({ recordStat: vi.fn(), getSettings: vi.fn(() => ({})) }))
 vi.mock('./activity', () => ({
   activity: { track: (_kind: string, _label: string, fn: () => unknown) => fn() },
 }))
-vi.mock('./analysisCancel', () => ({
+vi.mock('./analysisCancel', async (original) => ({
+  createAnalysisCancelRegistry: (await original<typeof import('./analysisCancel')>())
+    .createAnalysisCancelRegistry,
   analysisCancels: {
     run: (_path: string, job: (s: AbortSignal) => unknown) => job(new AbortController().signal),
   },
-  isAbortError: () => false,
+  isAbortError: (err: unknown) => (err as Error)?.name === 'AbortError',
 }))
 vi.mock('./analysisLimiter', () => ({
   analysisLimiter: { run: vi.fn((fn: () => unknown) => fn()) },
@@ -61,9 +65,10 @@ import { writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { app, ipcMain } from 'electron'
+import { createActiveConversions } from './activeConversions'
 import { cachedAnalysis, pruneAnalysisCache } from './analysisCache'
 import { analysisLimiter } from './analysisLimiter'
-import { registerAudioIpc } from './audioIpc'
+import { registerAudioIpc, registerSplitSideIpc } from './audioIpc'
 import {
   buildSpectrum,
   cacheableSpectrum,
@@ -73,6 +78,7 @@ import {
   measureChannelScan,
   measureKey,
   measureLoudness,
+  measureSideLevels,
   measureWaveform,
   peekMeta,
   probeProperties,
@@ -81,6 +87,7 @@ import {
   renderDeclickRepaired,
 } from './ffmpeg'
 import { getSettings } from './settings'
+import { splitSide } from './splitSide'
 
 function handlerFor(channel: string): (e: unknown, ...args: unknown[]) => unknown {
   const call = (ipcMain.handle as ReturnType<typeof vi.fn>).mock.calls.find(
@@ -737,5 +744,95 @@ describe('audio:fileExists', () => {
     await expect(
       handlerFor('audio:fileExists')({}, join(work, 'Unmounted', 'gone.wav')),
     ).resolves.toBe(false)
+  })
+})
+
+describe('audio:sideLevels', () => {
+  it('answers the measured levels', async () => {
+    vi.mocked(measureSideLevels).mockResolvedValue([-60, -12])
+    expect(await handlerFor('audio:sideLevels')({}, '/side.wav')).toEqual([-60, -12])
+  })
+
+  // The window opens on whatever answer comes: a recording that cannot be read must not
+  // leave it waiting on a rejected call.
+  it('answers null when the recording cannot be measured', async () => {
+    vi.mocked(measureSideLevels).mockRejectedValue(new Error('unreadable'))
+    expect(await handlerFor('audio:sideLevels')({}, '/side.wav')).toBeNull()
+  })
+})
+
+describe('audio:splitSide', () => {
+  const side = '/music/side.wav'
+  const pieces = [
+    { name: 'A1', startSec: 0, endSec: 60 },
+    { name: 'A2', startSec: 60, endSec: 120 },
+  ]
+  const setup = () => {
+    const conversions = createActiveConversions()
+    const media = { isAllowed: (path: string) => path === side, allowAll: vi.fn() }
+    registerSplitSideIpc({
+      media,
+      conversions,
+      tmpFiles: { track: vi.fn(), untrack: vi.fn() },
+      keepAwake: { hold: (work) => work(() => {}) },
+    })
+    return { conversions, media }
+  }
+  // Runs until its signal fires, like the real one.
+  const untilCancelled = (): void => {
+    vi.mocked(splitSide).mockImplementation(
+      (_input, _pieces, signal) =>
+        new Promise((_resolve, reject) => {
+          signal?.addEventListener('abort', () => reject(signal.reason))
+        }),
+    )
+  }
+
+  // Without the grant the new tracks would sit in the list and refuse to play.
+  it('lets the player read the tracks it wrote', async () => {
+    const { media } = setup()
+    vi.mocked(splitSide).mockResolvedValue(['/music/side/A1.wav', '/music/side/A2.wav'])
+    const written = await handlerFor('audio:splitSide')({}, side, pieces)
+    expect(written).toEqual(['/music/side/A1.wav', '/music/side/A2.wav'])
+    expect(media.allowAll).toHaveBeenCalledWith(written)
+    expect(vi.mocked(splitSide).mock.calls[0].slice(0, 2)).toEqual([side, pieces])
+  })
+
+  it('refuses a path the app never handed out', async () => {
+    setup()
+    await expect(handlerFor('audio:splitSide')({}, '/etc/other.wav', pieces)).rejects.toThrow(
+      'pathNotAllowed',
+    )
+    expect(splitSide).not.toHaveBeenCalled()
+  })
+
+  it('stops when the window cancels, and says it was cancelled', async () => {
+    setup()
+    untilCancelled()
+    const split = handlerFor('audio:splitSide')({}, side, pieces)
+    handlerFor('audio:cancelSplitSide')({}, '/music/another.wav')
+    handlerFor('audio:cancelSplitSide')({}, side)
+    await expect(split).rejects.toThrow('SURCO_ERR:conversionCancelled')
+    expect(vi.mocked(splitSide).mock.calls[0][2]?.aborted).toBe(true)
+  })
+
+  // Quitting asks first while a job counts, and then has to stop it: ffmpeg would go on
+  // writing after the app is gone.
+  it('counts as work in progress that quitting stops', async () => {
+    const { conversions } = setup()
+    untilCancelled()
+    const split = handlerFor('audio:splitSide')({}, side, pieces)
+    expect(conversions.count()).toBe(1)
+    expect(conversions.isConverting(side)).toBe(true)
+    conversions.killAll()
+    await expect(split).rejects.toThrow('conversionCancelled')
+    expect(conversions.count()).toBe(0)
+  })
+
+  it('passes on why it failed', async () => {
+    const { conversions } = setup()
+    vi.mocked(splitSide).mockRejectedValue(new Error('No space left on device'))
+    await expect(handlerFor('audio:splitSide')({}, side, pieces)).rejects.toThrow('No space left')
+    expect(conversions.count()).toBe(0)
   })
 })

@@ -16,6 +16,7 @@ import { forcedInputArgs } from '../shared/inputFormat'
 import { bpmText } from '../shared/metadata'
 import { formatRatingTag, starsToRating, starsToWmpRating } from '../shared/rating'
 import type { ReplaceShift } from '../shared/replaceShift'
+import { SIDE_LEVEL_STEP_SEC } from '../shared/sideCuts'
 import { MANAGED_ALIASES, TAG_FIELDS } from '../shared/tagFields'
 import { trimFilter } from '../shared/trim'
 import type {
@@ -956,7 +957,7 @@ function withForeignLists(tags: ForeignTag[], lists: ShownList[] = []): ForeignT
   ]
 }
 
-interface ProbeResult {
+export interface ProbeResult {
   // The stream's codec — what tells a genuine float PCM source (pcm_f32le) apart from
   // a lossy decoder that merely emits float (mp3float/aac), see sourceDepth.
   codecName: string
@@ -4848,6 +4849,7 @@ async function decodePcm(
     maxBufferMb: number
     signal?: AbortSignal
     exactStart?: boolean
+    timeoutMs?: number
   },
 ): Promise<Float32Array> {
   const args = ['-hide_banner', '-loglevel', 'error']
@@ -4878,7 +4880,7 @@ async function decodePcm(
     ;({ stdout } = await run(ffmpegPath, args, {
       encoding: 'buffer',
       maxBuffer: 1024 * 1024 * opts.maxBufferMb,
-      timeout: ANALYSIS_TIMEOUT_MS,
+      timeout: opts.timeoutMs ?? ANALYSIS_TIMEOUT_MS,
       signal: opts.signal,
     }))
   } catch (err) {
@@ -5285,6 +5287,44 @@ export async function measureWaveformWindow(
     [samples.buffer as ArrayBuffer],
   )
   return wave ?? null
+}
+
+// Read in stretches because a whole side at once overruns the decode's buffer.
+const SIDE_READ_SEC = 600
+const SILENCE_DB = -100
+
+// The level of a recorded side in dB RMS, one value per SIDE_LEVEL_STEP_SEC. Where it
+// splits (shared/sideCuts.ts) was tuned on these numbers: mono, at this rate, samples in ±1.
+export async function measureSideLevels(
+  input: string,
+  signal?: AbortSignal,
+  readSec = SIDE_READ_SEC,
+): Promise<number[] | null> {
+  const timeoutMs = pcmTimeoutMs((await stat(input)).size)
+  const step = Math.round(WAVEFORM_SAMPLE_RATE * SIDE_LEVEL_STEP_SEC)
+  const levels: number[] = []
+  let samples: Float32Array
+  let startSec = 0
+  do {
+    samples = await decodePcm(input, {
+      sampleRate: WAVEFORM_SAMPLE_RATE,
+      startSec,
+      seconds: readSec,
+      maxBufferMb: 16,
+      timeoutMs,
+      signal,
+    })
+    for (let from = 0; from < samples.length; from += step) {
+      const window = samples.subarray(from, from + step)
+      let sum = 0
+      for (const sample of window) sum += sample * sample
+      const level = 10 * Math.log10(sum / window.length + 1e-10)
+      // A float recording can hold samples that are not numbers.
+      levels.push(Number.isFinite(level) ? level : SILENCE_DB)
+    }
+    startSec += readSec
+  } while (samples.length >= readSec * WAVEFORM_SAMPLE_RATE)
+  return levels.length > 0 ? levels : null
 }
 
 // The one native-rate, native-channel pass both waveform probes now read: true-clipping
