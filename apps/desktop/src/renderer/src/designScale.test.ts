@@ -629,15 +629,20 @@ describe('a secondary button is a bare word in the accent, windows included', ()
     const byHand = sources.flatMap((file) => {
       const code = readFileSync(join(root, file), 'utf8')
       const local = new Map([...code.matchAll(CLASS_STRING)].map((m) => [m[1], m[3]]))
-      return openingTags(code, '<button')
-        .filter((tag) => !NOT_A_BUTTON_ROLE.test(tag))
-        .filter((tag) => {
-          const classes = classesOf(tag, local).split(/\s+/)
-          return ['rounded-lg', 'px-3', 'py-2', 'text-sm', 'font-medium'].every((c) =>
-            classes.includes(c),
-          )
-        })
-        .map((tag) => `${file}: ${buttonName(tag)}`)
+      return (
+        openingTags(code, '<button')
+          .filter((tag) => !NOT_A_BUTTON_ROLE.test(tag))
+          // The red fill of an action that destroys is its own piece.
+          .filter((tag) => !tag.includes('DIALOG_DESTRUCTIVE'))
+          .filter((tag) => {
+            const classes = classesOf(tag, local).split(/\s+/)
+            return (
+              ['rounded-lg', 'py-2', 'text-sm'].every((c) => classes.includes(c)) &&
+              (classes.includes('px-3') || classes.includes('px-4'))
+            )
+          })
+          .map((tag) => `${file}: ${buttonName(tag)}`)
+      )
     })
     expect(byHand).toEqual([])
   })

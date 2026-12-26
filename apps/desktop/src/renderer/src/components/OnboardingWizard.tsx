@@ -799,7 +799,7 @@ export function OnboardingWizard({
               onClick={() =>
                 step > lastOpeningStep ? finish() : onFinish(buildOnboardingPatch(null, settings))
               }
-              className="press rounded-lg px-3 py-2 text-sm text-fg-muted hover:text-fg"
+              className={SECONDARY_BUTTON}
             >
               {tr('onboarding.skip')}
             </button>
@@ -831,7 +831,7 @@ export function OnboardingWizard({
                   setDir('back')
                   setStep((s) => s - 1)
                 }}
-                className={`press rounded-lg px-4 py-2 text-sm text-fg-muted hover:text-fg ${step === 0 ? 'invisible' : ''}`}
+                className={`${SECONDARY_BUTTON} ${step === 0 ? 'invisible' : ''}`}
               >
                 {tr('onboarding.back')}
               </button>

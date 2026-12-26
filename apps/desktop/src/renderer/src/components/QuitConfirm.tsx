@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { DjProgram } from '../../../shared/djProgram'
 import type { QuitAsk } from '../../../shared/quitApi'
-import { PRIMARY_BUTTON } from '../lib/buttons'
+import { PRIMARY_BUTTON, SECONDARY_BUTTON } from '../lib/buttons'
 import { keptDrafts } from '../lib/cueSession'
 import { twinSettingsOf } from '../lib/cueTwins'
 import {
@@ -51,8 +51,7 @@ const SAVE_FAILED: Record<DjProgram, string> = {
 // Drawn as a plain alert: no frame of its own (the modal shadow carries the edge), the way out
 // as plain text and the one action filled, all together on the right.
 const PANEL = 'w-fit min-w-[440px] max-w-[600px] rounded-2xl bg-[var(--color-panel)] p-6'
-const SECONDARY =
-  'press whitespace-nowrap rounded-lg px-4 py-2 text-sm font-medium hover:bg-[var(--color-hover)] disabled:opacity-40'
+const SECONDARY = `${SECONDARY_BUTTON} whitespace-nowrap`
 const PRIMARY = `${PRIMARY_BUTTON} whitespace-nowrap`
 
 // The main process's "quit with work pending?" question, in Surco's own dialog so it can
