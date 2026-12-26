@@ -126,7 +126,7 @@ import {
   updateInAppleMusic,
 } from './applemusic'
 import { appMenuTemplate } from './appMenu'
-import { registerAudioIpc, registerSplitSideIpc } from './audioIpc'
+import { registerAudioIpc, registerSplitSideIpc, splitsRunning, stopSplits } from './audioIpc'
 import { createAutoMarkPending } from './autoMarkPending'
 import { createAutoMarker } from './autoMarkWiring'
 import { bakenCommand } from './bakenPath'
@@ -3938,6 +3938,13 @@ app.on(
         pending: () => groupingFillPending(),
         flush: () => stopGroupingFill(),
         limitMs: 60_000,
+      },
+      // A side being split deletes its folder when it is stopped; left behind empty, the next
+      // split of that side would go to a second one. Not worth a long wait on a dead share.
+      {
+        pending: () => splitsRunning(),
+        flush: () => stopSplits(),
+        limitMs: 10_000,
       },
     ],
     // Last, since a comment or a grouping that lands moves its track in both.

@@ -68,7 +68,7 @@ import { app, ipcMain } from 'electron'
 import { createActiveConversions } from './activeConversions'
 import { cachedAnalysis, pruneAnalysisCache } from './analysisCache'
 import { analysisLimiter } from './analysisLimiter'
-import { registerAudioIpc, registerSplitSideIpc } from './audioIpc'
+import { registerAudioIpc, registerSplitSideIpc, splitsRunning, stopSplits } from './audioIpc'
 import {
   buildSpectrum,
   cacheableSpectrum,
@@ -827,6 +827,31 @@ describe('audio:splitSide', () => {
     conversions.killAll()
     await expect(split).rejects.toThrow('conversionCancelled')
     expect(conversions.count()).toBe(0)
+  })
+
+  // Gone before its cleanup ended, the app left an empty folder behind, and the next split of
+  // the side went to a second one.
+  it('lets a quit wait until a stopped split has cleaned up after itself', async () => {
+    setup()
+    let cleaned: () => void = () => {}
+    vi.mocked(splitSide).mockImplementation(async (_input, _pieces, signal) => {
+      await new Promise((resolve) => signal?.addEventListener('abort', resolve))
+      await new Promise<void>((resolve) => {
+        cleaned = resolve
+      })
+      throw signal?.reason
+    })
+    expect(splitsRunning()).toBe(false)
+    const split = handlerFor('audio:splitSide')({}, side, pieces)
+    expect(splitsRunning()).toBe(true)
+    const stopped = vi.fn()
+    const stopping = stopSplits().then(stopped)
+    await new Promise((resolve) => setImmediate(resolve))
+    expect(stopped).not.toHaveBeenCalled()
+    cleaned()
+    await stopping
+    expect(splitsRunning()).toBe(false)
+    await expect(split).rejects.toThrow('conversionCancelled')
   })
 
   it('passes on why it failed', async () => {

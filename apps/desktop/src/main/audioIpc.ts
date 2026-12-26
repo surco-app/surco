@@ -716,6 +716,19 @@ export function registerAudioIpc(allowMedia: (path: string) => void): void {
   })
 }
 
+// Each split under way, and how to stop it.
+const splitting = new Map<Promise<unknown>, () => void>()
+
+export const splitsRunning = (): boolean => splitting.size > 0
+
+// Ends once each has deleted what it wrote and its folder, which it does on its own when it is
+// cancelled but not after the app is gone.
+export async function stopSplits(): Promise<void> {
+  const running = [...splitting.keys()]
+  for (const stop of splitting.values()) stop()
+  await Promise.allSettled(running)
+}
+
 // Apart from the read-only family above because it writes: it needs the path allowlist, a
 // place among the running conversions (closing the window asks first, quitting kills it),
 // the list of files a crash leaves behind, and the Mac kept awake.
@@ -733,9 +746,10 @@ export function registerSplitSideIpc(host: {
     if (!host.media.isAllowed(inputPath)) throw errorWithKey('pathNotAllowed')
     const jobId = randomUUID()
     host.conversions.beginJob(jobId, [inputPath])
-    host.conversions.register(jobId, () => splits.cancel(inputPath))
+    const stop = (): void => splits.cancel(inputPath)
+    host.conversions.register(jobId, stop)
     try {
-      const written = await host.keepAwake.hold(() =>
+      const work = host.keepAwake.hold(() =>
         splits.run(inputPath, (signal) =>
           activity.track(
             'convert',
@@ -745,6 +759,8 @@ export function registerSplitSideIpc(host: {
           ),
         ),
       )
+      splitting.set(work, stop)
+      const written = await work.finally(() => splitting.delete(work))
       host.media.allowAll(written)
       return written
     } catch (err) {
