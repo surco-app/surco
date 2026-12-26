@@ -297,6 +297,19 @@ describe('piecePositions', () => {
     expect(piecePositions([side[0], side[0]], side)).toEqual(['B1', 'B5'])
     expect(piecePositions([t('LP1-A1'), t('LP2-A1')], [t('LP1-A1')])).toEqual(['A1', 'LP2-A1'])
   })
+
+  // The disc tells two different tracks apart, not one track picked twice.
+  it('numbers on for a track of a set that another piece already has', () => {
+    const [a1, a2, other] = [t('LP1-A1'), t('LP1-A2'), t('LP2-A1')]
+    expect(piecePositions([a1, a1], [a1, a2])).toEqual(['A1', 'A3'])
+    expect(piecePositions([a1, other, other], [a1, a2])).toEqual(['A1', 'LP2-A1', 'A3'])
+  })
+
+  // Numbered on first, the repeated piece would leave the next track without its own place.
+  it('numbers a repeated piece after every track has its position', () => {
+    const [a1, a2, a3] = [t('LP1-A1'), t('LP1-A2'), t('LP1-A3')]
+    expect(piecePositions([a1, a1, a3], [a1, a2])).toEqual(['A1', 'A4', 'A3'])
+  })
 })
 
 describe('pieceName', () => {

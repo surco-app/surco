@@ -111,6 +111,36 @@ describe('clampCut', () => {
   })
 })
 
+// A release with short skits puts cuts closer than two can be moved to by hand.
+describe('a cut closer than 5 s to its neighbours', () => {
+  const skits = {
+    cuts: [100, 103, 106, 806].map((sec) => ({ sec, gap: false })),
+    parked: [],
+  }
+  const nudge = (index: number, bySeconds: number): number =>
+    moveCut(levels, skits, index, skits.cuts[index].sec + bySeconds).cuts[index].sec
+
+  it('stays where it is instead of jumping past the neighbour it is moved towards', () => {
+    expect(nudge(0, 0.1)).toBe(100)
+    expect(nudge(1, 0.1)).toBe(103)
+    expect(nudge(1, -0.1)).toBe(103)
+    expect(nudge(2, -0.1)).toBe(106)
+    expect(nudge(3, 0.1)).toBe(806)
+  })
+
+  it('moves away from the neighbour it is too close to, by no more than it was asked', () => {
+    expect(nudge(0, -0.1)).toBeCloseTo(99.9)
+    expect(nudge(2, 0.1)).toBeCloseTo(106.1)
+    expect(nudge(3, -0.1)).toBeCloseTo(805.9)
+  })
+
+  // Rounded to the millisecond, it would step back.
+  it('does not move at all when it has no room', () => {
+    const tight = { ...skits, cuts: [100, 103.0004, 106].map((sec) => ({ sec, gap: false })) }
+    expect(moveCut(levels, tight, 1, 104)).toBe(tight)
+  })
+})
+
 describe('nearestCut', () => {
   it('finds the cut closest to a second, and none on a side with no cuts', () => {
     const { cuts } = splitInto(levels, NO_CUTS, 4)

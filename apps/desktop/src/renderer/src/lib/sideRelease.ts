@@ -127,9 +127,12 @@ export function piecePositions(
     taken.add(position)
     return position
   }
-  // The entries choose first: their positions are the release's own.
-  const own = entries.map((entry) => entry && take(short(entry), entry.position))
-  return own.map((position, i) => position ?? take(listed[i]))
+  // The entries choose first: their positions are the release's own. Only the first piece of
+  // each, so that a repeated one is not told apart by its disc as another track would be.
+  const own = entries.map(
+    (entry, i) => entry && entries.indexOf(entry) === i && take(short(entry), entry.position),
+  )
+  return own.map((position, i) => position || take(entries[i] ? undefined : listed[i]))
 }
 
 export function pieceName(position: string, track?: ReleaseTrack): string {

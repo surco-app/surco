@@ -49,15 +49,19 @@ export function splitInto(
   return { cuts: [...placed, ...proposed].sort(bySec), parked }
 }
 
+// The cuts of a release can lie closer than the hand may put them. One of those never moves
+// towards the neighbour it is too close to, and has the rest of its room.
 export function clampCut(
   cuts: readonly SideCut[],
   index: number,
   sec: number,
   lengthSec: number,
 ): number {
-  const from = (cuts[index - 1]?.sec ?? 0) + MIN_APART_SEC
-  const to = (cuts[index + 1]?.sec ?? lengthSec) - MIN_APART_SEC
-  return Number(Math.min(to, Math.max(from, sec)).toFixed(3))
+  const now = cuts[index].sec
+  const from = Math.min(now, (cuts[index - 1]?.sec ?? 0) + MIN_APART_SEC)
+  const to = Math.max(now, (cuts[index + 1]?.sec ?? lengthSec) - MIN_APART_SEC)
+  const placed = Math.min(to, Math.max(from, sec))
+  return placed === now ? now : Number(placed.toFixed(3))
 }
 
 export function moveCut(
@@ -66,8 +70,8 @@ export function moveCut(
   index: number,
   wanted: number,
 ): SideSplit {
-  if (wanted === split.cuts[index].sec) return split
   const sec = clampCut(split.cuts, index, wanted, sideLength(levels))
+  if (sec === split.cuts[index].sec) return split
   const moved: PlacedCut = { sec, gap: isQuietAt(levels, sec), pinned: true }
   return {
     cuts: split.cuts.map((cut, i) => (i === index ? moved : cut)),
