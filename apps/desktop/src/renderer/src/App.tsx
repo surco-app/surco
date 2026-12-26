@@ -2050,7 +2050,7 @@ export default function App(): React.JSX.Element {
   // comes forward with them on screen; a cancelled picker added nothing and stays. A drop on
   // a tree playlist never reaches here. Picked and dropped paths expand alike: a folder
   // walks to its audio files, and ._ AppleDouble and hidden entries are filtered out.
-  const addToWorkingList = useStableCallback(async (paths: string[]): Promise<void> => {
+  const addToWorkingList = useStableCallback(async (paths: string[], selectAll = false) => {
     const selectedBefore = paths.length > 0 ? selectSource(null) : selection
     // The search and filter the drop was made under: one typed while a slow folder is walked
     // is the user's choice about the rows streamed in meanwhile, and is not judged.
@@ -2079,6 +2079,7 @@ export default function App(): React.JSX.Element {
       ])
     // The first file that arrived becomes the selection, as a click on it would: the whole
     // drop selected put the editor on a batch of hundreds nobody asked for, and ⌘A gets it.
+    // The tracks of a split side are selected all together: they are one record.
     // Not when that would pull the editor away from something: a field being typed in or a
     // selection the user made while a slow folder was still being walked. The first row
     // addPaths opens on an empty list is the add's own doing and does not count as one. On
@@ -2087,6 +2088,7 @@ export default function App(): React.JSX.Element {
     const typingInEditor =
       ownsKeystroke(document.activeElement) && columnOf(document.activeElement) !== 'list'
     if (added.length === 0 || typingInEditor) return
+    const arrived = { ids: selectAll ? added : [added[0]], anchor: added[0] }
     if (viewOwner.current !== null) {
       const shown = new Set(visibleTracksRef.current.map((t) => t.id))
       setSelection((current) =>
@@ -2100,7 +2102,7 @@ export default function App(): React.JSX.Element {
         (kept?.anchor ?? null) === selectedBefore.anchor &&
         (kept?.ids.length ?? 0) === selectedBefore.ids.length
       )
-        selectionBySource.current.set(null, { ids: [added[0]], anchor: added[0] })
+        selectionBySource.current.set(null, arrived)
       return
     }
     setSelection((current) => {
@@ -2108,7 +2110,7 @@ export default function App(): React.JSX.Element {
         current.anchor === selectedBefore.anchor && current.ids.length === selectedBefore.ids.length
       const openedByTheAdd =
         selectedBefore.anchor === null && current.ids.every((id) => fresh.has(id))
-      return untouched || openedByTheAdd ? { ids: [added[0]], anchor: added[0] } : current
+      return untouched || openedByTheAdd ? arrived : current
     })
   })
   const loadPendingIntoTracks = useStableCallback(() => loadPending(addToWorkingList))
@@ -2249,12 +2251,6 @@ export default function App(): React.JSX.Element {
     pendingRestoredReveal.current = anchor
     focusSeedId.current = null
     setSelection({ ids: ids.includes(anchor) ? ids : [anchor, ...ids], anchor })
-  })
-  // Selected all together: they are one record, and its tags are looked up for all of them.
-  const addSplitTracks = useStableCallback(async (paths: string[]): Promise<void> => {
-    await addToWorkingList(paths)
-    // Not over another tab the user went to while they were being read.
-    if (viewOwner.current === null) selectRestored(paths[0], paths)
   })
   // The last session: offered back at launch, written out as it changes. Self-contained —
   // it hands back only the reopen command.
@@ -8651,13 +8647,15 @@ export default function App(): React.JSX.Element {
                 )}
               </ModalExit>
               <ModalExit>
+                {/* Keyed so a window opened while the last one leaves starts on its own cuts. */}
                 {splitSide && (
                   <SplitSideModal
+                    key={splitSide.id}
                     track={splitSide}
                     onClose={() => setSplitSide(null)}
                     onSplit={(paths) => {
                       setSplitSide(null)
-                      void addSplitTracks(paths)
+                      void addToWorkingList(paths, true)
                     }}
                   />
                 )}

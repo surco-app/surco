@@ -30832,6 +30832,113 @@ describe('splitting a recorded side', () => {
     expect(selectedRowIndexes()).toEqual([0])
   })
 
+  // The answer about the new files' tags is held, as a slow disk does, while the user goes on.
+  async function splitSlowly(): Promise<() => Promise<void>> {
+    const answers: ((known: Record<string, never>) => void)[] = []
+    const readMetaCached = vi.fn<Api['readMetaCached']>().mockResolvedValue({})
+    await openWindow({ readMetaCached })
+    readMetaCached.mockImplementation(() => new Promise((resolve) => answers.push(resolve)))
+    readMetaCached.mockClear()
+    fireEvent.click(screen.getByTestId('split-side-split'))
+    await waitFor(() => expect(readMetaCached).toHaveBeenCalled())
+    await waitFor(() => expect(screen.queryByTestId('split-side-modal')).toBeNull())
+    // Still the recording: nothing is selected until every new file has been asked about.
+    expect(selectedRowIndexes()).toEqual([0])
+    return async () => {
+      await act(async () => {
+        for (const answer of answers) answer({})
+      })
+      await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(3))
+      await act(async () => new Promise((resolve) => setTimeout(resolve, 50)))
+    }
+  }
+
+  it('selects them all when they are slow to be read and nothing else was touched', async () => {
+    const land = await splitSlowly()
+    await land()
+    expect(selectedRowIndexes()).toEqual([1, 2])
+  })
+
+  it('leaves the row picked while they were being added', async () => {
+    const land = await splitSlowly()
+    fireEvent.click(screen.getAllByTestId('track-row')[1])
+    await waitFor(() => expect(selectedRowIndexes()).toEqual([1]))
+    await land()
+    expect(selectedRowIndexes()).toEqual([1])
+  })
+
+  it('leaves the track whose title is being typed while they were being added', async () => {
+    const land = await splitSlowly()
+    screen.getByTestId('field-title').focus()
+    await land()
+    expect(selectedRowIndexes()).toEqual([0])
+  })
+
+  it('shows them all selected in Tracks when a search there would hide them', async () => {
+    setApi({
+      pickFiles: vi.fn().mockResolvedValue(['/music/Side A.wav']),
+      sideLevels: vi.fn().mockResolvedValue(levels),
+      splitSide: vi.fn().mockResolvedValue(pieces),
+    })
+    await renderApp()
+    await addOneTrack()
+    fireEvent.change(screen.getByTestId('track-search'), { target: { value: 'side a' } })
+    fireEvent.contextMenu(screen.getAllByTestId('track-row')[0])
+    fireEvent.click(await screen.findByTestId('track-menu-split-side'))
+    await screen.findByTestId('split-side-track-1')
+    fireEvent.click(screen.getByTestId('split-side-split'))
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(3))
+    await waitFor(() => expect(selectedRowIndexes()).toEqual([1, 2]))
+  })
+
+  it('brings Tracks forward with them all selected from the tab of a program', async () => {
+    setApi({
+      sideLevels: vi.fn().mockResolvedValue(levels),
+      splitSide: vi.fn().mockResolvedValue(pieces),
+      dj: djReads({
+        engine: {
+          available: vi.fn<ProgramReads['available']>().mockResolvedValue(true),
+          tree: vi
+            .fn<ProgramReads['tree']>()
+            .mockResolvedValue([{ id: '7', name: 'Rips', kind: 'playlist', count: 1 }]),
+          playlist: vi
+            .fn<ProgramReads['playlist']>()
+            .mockResolvedValue([{ path: '/m/Side A.wav', separator: false, meta: {} }]),
+        },
+      }),
+    })
+    await renderApp()
+    fireEvent.click(await screen.findByTestId('source-rail-engine'))
+    fireEvent.click(await screen.findByTestId('source-node-7'))
+    fireEvent.contextMenu((await screen.findAllByTestId('track-row'))[0])
+    fireEvent.click(await screen.findByTestId('track-menu-split-side'))
+    await screen.findByTestId('split-side-track-1')
+    fireEvent.click(screen.getByTestId('split-side-split'))
+    // Only the two of them: the recording is the program's and never was in Tracks.
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+    await waitFor(() => expect(selectedRowIndexes()).toEqual([0, 1]))
+    expect(screen.queryByTestId('source-node-7')).toBeNull()
+  })
+
+  // The window takes a moment to leave, and the next one must not open over its cuts.
+  it('opens another recording on its own cuts while the last window is still leaving', async () => {
+    setApi({
+      pickFiles: vi.fn().mockResolvedValue(['/music/Side A.wav', '/music/Side B.wav']),
+      sideLevels: vi.fn().mockResolvedValue(levels),
+    })
+    await renderApp()
+    const rows = await addTwoTracks()
+    fireEvent.contextMenu(rows[0])
+    fireEvent.click(await screen.findByTestId('track-menu-split-side'))
+    await screen.findByTestId('split-side-track-1')
+    fireEvent.click(screen.getByTestId('split-side-fewer'))
+    expect(screen.queryByTestId('split-side-track-1')).toBeNull()
+    fireEvent.click(screen.getByTestId('split-side-cancel'))
+    fireEvent.contextMenu(rows[1])
+    fireEvent.click(screen.getByTestId('track-menu-split-side'))
+    expect(await screen.findByTestId('split-side-track-1')).toBeInTheDocument()
+  })
+
   it('stays open under Escape while the tracks are written', async () => {
     await openWindow({ splitSide: vi.fn(() => new Promise(() => {})) })
     fireEvent.click(screen.getByTestId('split-side-split'))
