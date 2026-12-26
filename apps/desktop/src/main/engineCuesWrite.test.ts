@@ -376,6 +376,46 @@ describe('applyEngineCuesBatch', () => {
     expect(result).toEqual({ ok: false, reason: 'rekordbox-running' })
   })
 
+  // Engine can hold a pad a hair before the start of the file. The DJ who had one could save
+  // no other cue of that track, on any attempt.
+  it('saves the other pads of a track with one before the start, and leaves that one alone', async () => {
+    const dir = await library()
+    const db = new Database(dbFile(dir))
+    db.prepare('UPDATE PerformanceData SET quickCues = ? WHERE trackId = 1').run(
+      Buffer.from(
+        analysedTrack(1, [{ label: 'Intro', sample: -441, argb: 0xfff4d338 }])
+          .quickCues as Uint8Array,
+      ),
+    )
+    db.close()
+    const early = slotsOf(dir).slots[0]
+    const result = await applyEngineCuesBatch(
+      dir,
+      [
+        op(dir, [
+          { id: '0', ms: -10, kind: 1, color: 33 },
+          { ms: 24000, kind: 2, color: 42 },
+        ]),
+      ],
+      deps(),
+    )
+    expect(result).toMatchObject({ ok: true, wrote: true })
+    expect(slotsOf(dir).slots[0]).toEqual(early)
+    expect(slotsOf(dir).slots[1].cue).toMatchObject({ sample: 24 * 44100 })
+  })
+
+  it('still refuses a new pad before the start', async () => {
+    const dir = await library()
+    const result = await applyEngineCuesBatch(
+      dir,
+      [op(dir, [UNTOUCHED, { ms: -10, kind: 2, color: 42 }])],
+      deps(),
+    )
+    expect(result).toMatchObject({
+      outcomes: [{ applied: false, notices: [{ code: 'cues-invalid' }] }],
+    })
+  })
+
   it('refuses a save on pads Engine DJ changed as it quit', async () => {
     const dir = await library()
     const movedOnQuit = () => {

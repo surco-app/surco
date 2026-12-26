@@ -496,7 +496,10 @@ const COLOR_TABLE_SIZE = 62
 
 function wantedProblem(w: WantedCue, was: ExistingCue | undefined): InvalidWantedReason | null {
   if (typeof w !== 'object' || w === null) return 'shape'
-  if (typeof w.ms !== 'number' || !Number.isFinite(w.ms) || w.ms < 0) return 'ms'
+  if (typeof w.ms !== 'number' || !Number.isFinite(w.ms)) return 'ms'
+  // Engine DJ can hold a pad before the start of the file: left where it is, it must not keep
+  // the DJ from saving the others.
+  if (w.ms < 0 && was?.ms !== w.ms) return 'ms'
   if (w.id !== undefined && typeof w.id !== 'string') return 'id'
   if (!(w.kind === 0 || HOT_KINDS.includes(w.kind) || (was && was.kind === w.kind))) return 'kind'
   const kept = was !== undefined && was.color === w.color && (was.kind === 0) === (w.kind === 0)
