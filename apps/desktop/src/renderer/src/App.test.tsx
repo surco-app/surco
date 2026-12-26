@@ -30956,14 +30956,97 @@ describe('splitting a recorded side', () => {
   const sweptFor = (search: Mock<Api['search']>): (string | undefined)[] =>
     search.mock.calls.filter(([, , priority]) => priority === 'low').map((call) => call[3]?.title)
 
-  it('leaves the tracks to the auto-match without a release', async () => {
+  // Named after the record it is, as recordings are, with a folder of the same name beside it.
+  const NAMED = '/music/Ana - Luz (Side A).wav'
+  const namedPieces = ['A1', 'A2'].map((name) => `/music/Ana - Luz (Side A)/${name}.wav`)
+  const openNamed = (over: Record<string, unknown> = {}): Promise<void> =>
+    openWindow({
+      pickFiles: vi.fn().mockResolvedValue([NAMED]),
+      splitSide: vi.fn().mockResolvedValue(namedPieces),
+      ...over,
+    })
+  const autoMatching = {
+    getSettings: vi.fn().mockResolvedValue(settings({ discogsToken: 'tok', autoMatch: true })),
+  }
+
+  // «A1» or «… - Side A» finds nothing in any catalog; the record the recording names does.
+  it('leaves the search of the new tracks ready with the record of the recording', async () => {
     const search = vi.fn<Api['search']>().mockResolvedValue([])
-    await openWindow({
-      search,
-      getSettings: vi.fn().mockResolvedValue(settings({ discogsToken: 'tok', autoMatch: true })),
+    await openNamed({ search })
+    fireEvent.click(screen.getByTestId('split-side-split'))
+    await waitFor(() => expect(selectedRowIndexes()).toEqual([1, 2]))
+    await waitFor(() => expect(screen.getByTestId('discogs-query')).toHaveValue('Ana Luz'))
+    // Built by the app: a term the user typed would go out without the tags of the track.
+    await waitFor(() =>
+      expect(
+        search.mock.calls.some(
+          ([query, , priority, hints]) =>
+            query === 'Ana Luz' && priority === 'high' && hints?.title === 'A1',
+        ),
+      ).toBe(true),
+    )
+    for (const row of [1, 2]) {
+      fireEvent.click(screen.getAllByTestId('track-row')[row])
+      await waitFor(() => expect(selectedRowIndexes()).toEqual([row]))
+      await waitFor(() => expect(screen.getByTestId('discogs-query')).toHaveValue('Ana Luz'))
+    }
+  })
+
+  it('leaves the search empty when the recording names no record', async () => {
+    const search = vi.fn<Api['search']>().mockResolvedValue([])
+    await openWindow({ search, ...autoMatching })
+    search.mockClear()
+    fireEvent.click(screen.getByTestId('split-side-split'))
+    await waitFor(() => expect(selectedRowIndexes()).toEqual([1, 2]))
+    await waitFor(() => expect(screen.getByTestId('discogs-query')).toHaveValue(''))
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 800)))
+    expect(search.mock.calls.map(([query]) => query)).not.toContain('A1')
+  })
+
+  // Read off the verdicts it keeps: the row that is open is looked for at the priority of the
+  // editor's own search.
+  it('leaves the tracks to the auto-match without a release', async () => {
+    const rememberAutoMatch = vi.fn<Api['rememberAutoMatch']>().mockResolvedValue(null)
+    await openNamed({ rememberAutoMatch, ...autoMatching })
+    fireEvent.click(screen.getByTestId('split-side-split'))
+    await waitFor(() => {
+      const looked = rememberAutoMatch.mock.calls.filter(([path]) => namedPieces.includes(path))
+      expect(looked.map(([path, { query }]) => [path, query]).sort()).toEqual(
+        namedPieces.map((path) => [path, 'Ana Luz']),
+      )
+    })
+  })
+
+  // All of them now look for the same record, and songs of one length are all it has to go by.
+  it('never has the auto-match put one song of that record on every track', async () => {
+    const recordStat = vi.fn<Api['recordStat']>()
+    const getRelease = vi.fn<Api['getRelease']>().mockResolvedValue({
+      provider: 'discogs',
+      id: 1,
+      title: 'Luz',
+      artists: [{ name: 'Ana' }],
+      tracklist: [
+        { position: 'A1', title: 'Marea baja', duration: '3:20' },
+        { position: 'A2', title: 'Neon', duration: '3:20' },
+      ],
+    })
+    const rememberAutoMatch = vi.fn<Api['rememberAutoMatch']>().mockResolvedValue(null)
+    await openNamed({
+      ...autoMatching,
+      recordStat,
+      getRelease,
+      rememberAutoMatch,
+      readDuration: vi.fn().mockResolvedValue(200),
+      search: vi.fn().mockResolvedValue([{ provider: 'discogs', id: 1, title: 'Ana - Luz' }]),
     })
     fireEvent.click(screen.getByTestId('split-side-split'))
-    await waitFor(() => expect(sweptFor(search)).toEqual(expect.arrayContaining(['A1', 'A2'])))
+    const verdicts = (): unknown[] =>
+      rememberAutoMatch.mock.calls.filter(([path]) => namedPieces.includes(path))
+    await waitFor(() => expect(verdicts()).toHaveLength(2))
+    expect(getRelease).toHaveBeenCalled()
+    for (const verdict of verdicts())
+      expect(verdict).toEqual([expect.any(String), expect.objectContaining({ match: null })])
+    expect(recordStat.mock.calls.map(([key]) => key)).not.toContain(matchStatKey('discogs'))
   })
 
   describe('with its release', () => {

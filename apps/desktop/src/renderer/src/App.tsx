@@ -410,6 +410,7 @@ import { filterSelectionOf } from './lib/sessionView'
 import { SettingsProvider } from './lib/settingsContext'
 import { formatShortcut } from './lib/shortcuts'
 import { hasShortcutUndo, offerShortcutUndo, takeShortcutUndo } from './lib/shortcutUndo'
+import { sideQuery } from './lib/sideQuery'
 import {
   canEdit,
   openProgramOf,
@@ -4336,23 +4337,45 @@ export default function App(): React.JSX.Element {
         updateTrack(p.id, { ...p.patch, matched: true, matchProvider: provider })
     },
   )
-  // Releases chosen while splitting a side, waiting for the new files to be read: a read that
-  // lands later would put the tags of the file back.
-  const [splitMatches, setSplitMatches] = useState<{ paths: string[]; match: SplitMatch }[]>([])
-  const addSplitTracks = async (paths: string[], match?: SplitMatch): Promise<void> => {
+  // The tracks of split sides, waiting for the new files to be read: a read that lands later
+  // would put the tags and the search of the file back.
+  const [splitSides, setSplitSides] = useState<
+    { paths: string[]; query: string; match?: SplitMatch }[]
+  >([])
+  const addSplitTracks = async (
+    recording: TrackItem,
+    paths: string[],
+    match?: SplitMatch,
+  ): Promise<void> => {
     await addToWorkingList(paths, true)
-    if (!match) return
-    // The user has said which release these are, and which of them are not on it.
+    // With a release the user has said which these are, and which of them are not on it.
+    // Without one they wait for their search, or they would go out looking for "A1".
     declineAutoMatch(tracksRef.current.filter((t) => paths.includes(t.inputPath)).map((t) => t.id))
-    setSplitMatches((prev) => [...prev, { paths, match }])
+    setSplitSides((prev) => [...prev, { paths, query: sideQuery(recording), match }])
   }
+  // The search the results column opens on: the record the recording names, and none when it
+  // names none.
+  const seedSplitSearch = useStableCallback((paths: string[], query: string): void => {
+    const pieces = (): TrackItem[] => tracksRef.current.filter((t) => paths.includes(t.inputPath))
+    patchTracks(
+      pieces().flatMap((t) => (t.queryTyped ? [] : [t.id])),
+      { query },
+    )
+    allowAutoMatch(pieces().map((t) => t.id))
+    if (browser.source === null && settings?.autoMatch && autoMatchAvailable(settings))
+      enqueueAutoMatch(pieces(), true)
+  })
   useEffect(() => {
-    const read = splitMatches.filter(
+    const read = splitSides.filter(
       ({ paths }) => !tracks.some((t) => t.loadingMeta && paths.includes(t.inputPath)),
     )
     if (read.length === 0) return
-    setSplitMatches((prev) => prev.filter((waiting) => !read.includes(waiting)))
-    for (const { paths, match } of read) {
+    setSplitSides((prev) => prev.filter((waiting) => !read.includes(waiting)))
+    for (const { paths, query, match } of read) {
+      if (!match) {
+        seedSplitSearch(paths, query)
+        continue
+      }
       const { provider } = match.release
       const patches = releasePatches(
         paths.map((path, i) => ({
@@ -4372,7 +4395,7 @@ export default function App(): React.JSX.Element {
       onApplyMatches(patches, provider)
       window.api.recordStat(matchStatKey(provider), patches.length)
     }
-  }, [tracks, splitMatches, onApplyMatches])
+  }, [tracks, splitSides, onApplyMatches, seedSplitSearch])
   // The editor's done menu over a selection: a deliberate "convert again", so done tracks
   // are in — the plain batch gate skipped them and the menu converted nothing (06/11).
   const onProcessAllSelected = useStableCallback(() =>
@@ -8699,7 +8722,7 @@ export default function App(): React.JSX.Element {
                     onClose={() => setSplitSide(null)}
                     onSplit={(paths, match) => {
                       setSplitSide(null)
-                      void addSplitTracks(paths, match)
+                      void addSplitTracks(splitSide.track, paths, match)
                     }}
                   />
                 )}
