@@ -34,11 +34,21 @@
   },
   "overrides": [
     {
-      "includes": ["src/index.css"],
+      "includes": ["src/index.css", "src/components/scrollHome.css"],
       "linter": {
         "rules": {
           "complexity": {
             "noImportantStyles": "off"
+          }
+        }
+      }
+    },
+    {
+      "includes": ["src/components/scrollHome.css"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noDescendingSpecificity": "off"
           }
         }
       }

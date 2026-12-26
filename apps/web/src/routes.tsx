@@ -16,6 +16,7 @@ import MarkingWays from './components/MarkingWays'
 import NotFound from './components/NotFound'
 import Privacy from './components/Privacy'
 import ProductPageView from './components/ProductPage'
+import ScrollHome from './components/ScrollHome'
 import Stats from './components/Stats'
 import UseCasePage, { type UseCase } from './components/UseCase'
 import UseCases from './components/UseCases'
@@ -30,6 +31,7 @@ import {
   productCopy,
   productPath,
 } from './lib/productPages'
+import { SCROLL_HOME } from './lib/scrollHomeCopy'
 import { alternates, productJsonLd, SOFTWARE_BASE, siteJsonLd } from './lib/seo'
 import { SITE } from './lib/sitemap'
 import { type RecipePage, recipePages } from './lib/useCases'
@@ -87,10 +89,11 @@ function DocumentHead({ lng }: { lng: Language }) {
 }
 
 function LocalizedApp({ lng }: { lng: Language }) {
+  const scrolled = SCROLL_HOME[lng]
   return (
     <>
       <DocumentHead lng={lng} />
-      <App />
+      {scrolled ? <ScrollHome copy={scrolled} /> : <App />}
     </>
   )
 }
