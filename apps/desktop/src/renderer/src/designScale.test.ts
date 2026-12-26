@@ -548,7 +548,7 @@ describe('the main action of a panel fits the narrowest editor', () => {
 describe('what scrolls inside a window ends where its footer does', () => {
   it('takes the margins of its scroller from the shared piece', () => {
     const windows = sources.filter((file) =>
-      readFileSync(join(root, file), 'utf8').includes('<ModalHeader'),
+      /<ModalHeader|aria-modal/.test(readFileSync(join(root, file), 'utf8')),
     )
     const byHand = windows.filter((file) =>
       /['"`][^'"`\n]*-mx-\d[^'"`\n]*overflow-y-auto/.test(readFileSync(join(root, file), 'utf8')),

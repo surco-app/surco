@@ -22,6 +22,7 @@ import {
 import { isMacOS } from '../lib/platform'
 import { formatKHz } from '../lib/quality'
 import { type LocalDraft, pickLocal, pickSynced, type SyncedDraft } from '../lib/settingsDraft'
+import { WINDOW_SCROLL } from '../lib/windowScroll'
 import { AutoMatchControl } from './AutoMatchControl'
 import { DestinationPicker } from './DestinationPicker'
 import { DiscogsTokenField } from './DiscogsTokenField'
@@ -317,7 +318,7 @@ export function OnboardingWizard({
             data-testid="onboarding-step-body"
             data-dir={dir ?? undefined}
             style={{ height: STEP_BODY_HEIGHT }}
-            className={`-mx-1 overflow-y-auto px-1 ${dir ? 'animate-step-in' : ''}`}
+            className={`${WINDOW_SCROLL} ${dir ? 'animate-step-in' : ''}`}
           >
             {STEPS[step] === 'mac' && (
               <>
