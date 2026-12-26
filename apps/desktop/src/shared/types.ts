@@ -1420,6 +1420,8 @@ export interface CollectionTrack {
   durationSec?: number
   bpm?: number
   key?: string
+  // Zero for a track never played; left out when the program's plays could not be read.
+  playCount?: number
 }
 
 // One organising action on rekordbox, as the user made it: one drop, one menu choice, one

@@ -47,8 +47,9 @@ function countPlays(file: string): EnginePlays {
 let held: { file: string; stamp: string; plays: EnginePlays } | null = null
 
 // Kept until the file changes: it also stores a waveform per track, so it can weigh far more
-// than what is read here. A history that cannot be read costs the numbers, never the playlist.
-export function readEnginePlays(libraryDir: string): EnginePlays {
+// than what is read here. null when it cannot be read, which is not a library never played:
+// that costs the numbers, never the playlist.
+export function readEnginePlays(libraryDir: string): EnginePlays | null {
   const file = historyPath(libraryDir)
   try {
     if (!existsSync(file)) return NONE
@@ -58,6 +59,6 @@ export function readEnginePlays(libraryDir: string): EnginePlays {
     return held.plays
   } catch (err) {
     threadLog.warn(`Engine DJ history read failed: ${String(err)}`)
-    return NONE
+    return null
   }
 }

@@ -377,7 +377,15 @@ describe('all tracks', () => {
       title: 'Alpha',
       artist: 'Ann',
       durationSec: 200.5,
+      playCount: 0,
     })
+  })
+
+  it('says how many times Traktor played each track, none included, for the smart lists', () => {
+    const played: Track = { ...A, info: ' PLAYCOUNT="7"' }
+    const playsOf = (t: Track) => readTraktorCollection(nml([t], []), '')[0].playCount
+    expect(playsOf(played)).toBe(7)
+    expect(playsOf(A)).toBe(0)
   })
 
   it('reads the track length into durationSec, from the float playtime when Traktor wrote one', () => {

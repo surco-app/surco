@@ -178,6 +178,7 @@ describe('the Serato tab', () => {
       path: '/Users/dj/Music/old.mp3',
       title: 'Old',
       artist: 'Ann',
+      playCount: 0,
     })
   })
 
@@ -243,6 +244,7 @@ describe('the Serato tab', () => {
     expect(seratoPlaylist(library, ALL_TRACKS_ID, NOW).map((e) => e.meta)).toEqual([
       { playCount: 7 },
     ])
+    expect(seratoCollection(library).map((t) => t.playCount)).toEqual([7])
   })
 
   it('gives every crate row a link id the edit can resolve', () => {

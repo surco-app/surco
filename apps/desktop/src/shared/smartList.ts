@@ -72,7 +72,19 @@ export const SMART_EXCLUDED_FIELDS: readonly string[] = [
   'discogsUrl',
 ]
 
-const NUMBER_FIELDS: readonly string[] = ['year', 'originalYear', 'bpm', 'rating', 'energy']
+// How often the program that holds the playlist played the track: its library's, not the file's.
+// The '@' keeps it apart from a field of the user's own, whose key can only hold letters, digits
+// and '_'.
+export const SMART_PLAYS_FIELD = '@plays'
+
+const NUMBER_FIELDS: readonly string[] = [
+  'year',
+  'originalYear',
+  'bpm',
+  'rating',
+  'energy',
+  SMART_PLAYS_FIELD,
+]
 
 export function smartFieldClass(field: string): SmartFieldClass {
   if (field === 'grouping' || field === 'genre') return 'multi'
@@ -182,9 +194,16 @@ function matchesKey(rule: SmartRule, raw: string): boolean {
   return false
 }
 
-function matchesRule(rule: SmartRule, tags: TrackMetadata, separators: SmartSeparators): boolean {
+function matchesRule(
+  rule: SmartRule,
+  tags: TrackMetadata,
+  separators: SmartSeparators,
+  plays: number | undefined,
+): boolean | null {
   // An empty value is an incomplete rule, so it matches nothing, negative ops included.
   if (rule.value.trim() === '') return false
+  if (rule.field === SMART_PLAYS_FIELD)
+    return plays === undefined ? null : matchesNumber(rule, String(plays))
   const raw = rawValue(rule.field, tags)
   switch (smartFieldClass(rule.field)) {
     case 'multi':
@@ -198,13 +217,18 @@ function matchesRule(rule: SmartRule, tags: TrackMetadata, separators: SmartSepa
   }
 }
 
+// null: the plays decide it and the program could not tell them, so nobody knows. A rule that
+// settles the answer without them still does.
 export function matchesSmartList(
   list: SmartListRules,
   tags: TrackMetadata,
   separators: SmartSeparators,
-): boolean {
-  const test = (rule: SmartRule) => matchesRule(rule, tags, separators)
-  return list.match === 'all' ? list.rules.every(test) : list.rules.some(test)
+  plays?: number,
+): boolean | null {
+  const answers = list.rules.map((rule) => matchesRule(rule, tags, separators, plays))
+  const settling = list.match === 'any'
+  if (answers.includes(settling)) return settling
+  return answers.includes(null) ? null : !settling
 }
 
 // The playlists Surco's lists own in one program. Their rules decide what they hold, so they

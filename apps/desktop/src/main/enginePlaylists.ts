@@ -344,20 +344,27 @@ export function readEngineTrackCount(db: EngineDb): number {
 
 export function readEngineCollection(db: EngineDb, libraryDir: string): CollectionTrack[] {
   const rows = db
-    .prepare('SELECT id, path, title, artist, length FROM Track ORDER BY dateAdded DESC, id DESC')
+    .prepare(
+      `SELECT id, path, title, artist, length, originDatabaseUuid AS originUuid, originTrackId
+         FROM Track ORDER BY dateAdded DESC, id DESC`,
+    )
     .all() as {
     id: number
     path: string | null
     title: string | null
     artist: string | null
     length: number | null
+    originUuid: string | null
+    originTrackId: number | null
   }[]
+  const plays = readEnginePlays(libraryDir)
   return rows.map((row) => ({
     contentId: engineContentId(row.id),
     path: row.path ? resolve(libraryDir, row.path) : null,
     title: row.title ?? '',
     artist: row.artist ?? '',
     ...(row.length ? { durationSec: row.length } : {}),
+    ...(plays && { playCount: plays.get(enginePlaysKey(row.originUuid, row.originTrackId)) ?? 0 }),
   }))
 }
 
@@ -425,7 +432,7 @@ export function readEnginePlaylist(
     rows.flatMap((r) => (r.path && r.albumArtId ? [r.albumArtId] : [])),
     artDir,
   )
-  const plays = readEnginePlays(libraryDir)
+  const plays: EnginePlays = readEnginePlays(libraryDir) ?? new Map()
   return rows.map((r) => {
     const link = linked && { linkId: String(r.id) }
     if (!r.path) return { path: null, separator: false, meta: {}, ...link }

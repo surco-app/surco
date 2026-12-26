@@ -198,6 +198,11 @@ describe('readRekordboxPlaylist', () => {
 })
 
 describe('play counts in playlist rows', () => {
+  it('says how many times rekordbox played each track of the collection, none included', () => {
+    const plays = readRekordboxCollection(counted).map((r) => [r.contentId, r.playCount])
+    expect(Object.fromEntries(plays)).toEqual({ p1: 41, p2: 0, p3: 0 })
+  })
+
   let counted: NonNullable<ReturnType<typeof openRekordboxDb>>
 
   beforeAll(async () => {
@@ -546,6 +551,7 @@ describe('the recently added list', () => {
       durationSec: 338,
       bpm: 138.07,
       key: '8A',
+      playCount: 0,
     })
     expect(rows.find((r) => r.contentId === 'edge')?.artist).toBe('')
   })

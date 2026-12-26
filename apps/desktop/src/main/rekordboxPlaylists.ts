@@ -227,8 +227,8 @@ export function readRecentlyAddedCount(db: RekordboxDb, now: Date = new Date()):
 export function readRekordboxCollection(db: RekordboxDb): CollectionTrack[] {
   const rows = db
     .prepare(
-      `SELECT c.ID AS contentId, c.FolderPath, c.FileType, c.Title, c.Length, c.BPM, a.Name AS Artist,
-              k.ScaleName
+      `SELECT c.ID AS contentId, c.FolderPath, c.FileType, c.Title, c.Length, c.BPM, c.DJPlayCount,
+              a.Name AS Artist, k.ScaleName
          FROM djmdContent c LEFT JOIN djmdArtist a ON a.ID = c.ArtistID
          LEFT JOIN djmdKey k ON k.ID = c.KeyID
         WHERE ${ALL} AND c.FileType <> ?
@@ -241,6 +241,7 @@ export function readRekordboxCollection(db: RekordboxDb): CollectionTrack[] {
     Title: string | null
     Length: number | null
     BPM: number | null
+    DJPlayCount: number | null
     Artist: string | null
     ScaleName: string | null
   }[]
@@ -252,6 +253,7 @@ export function readRekordboxCollection(db: RekordboxDb): CollectionTrack[] {
     ...(row.Length ? { durationSec: row.Length } : {}),
     ...(row.BPM && row.BPM > 0 ? { bpm: Number(bpmText(row.BPM)) } : {}),
     ...(row.ScaleName?.trim() ? { key: row.ScaleName.trim() } : {}),
+    playCount: Number(row.DJPlayCount) || 0,
   }))
 }
 

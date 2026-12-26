@@ -2,7 +2,7 @@
 import '@testing-library/jest-dom/vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { SmartList, SmartListCounts } from '../../../shared/smartList'
+import { SMART_PLAYS_FIELD, type SmartList, type SmartListCounts } from '../../../shared/smartList'
 import '../i18n'
 import { SmartListModal } from './SmartListModal'
 
@@ -95,7 +95,14 @@ describe('SmartListModal', () => {
   // user hid from the form is one they do not tag, so neither is offered.
   it("offers only the form's visible fields without the excluded ones", () => {
     renderModal()
-    expect(optionsOf('smart-rule-0-field')).toEqual(['title', 'artist', 'grouping', 'bpm', 'key'])
+    expect(optionsOf('smart-rule-0-field')).toEqual([
+      'title',
+      'artist',
+      'grouping',
+      'bpm',
+      'key',
+      SMART_PLAYS_FIELD,
+    ])
     fireEvent.click(screen.getByTestId('smart-rule-0-field'))
     expect(screen.getByTestId('smart-rule-0-field-option-grouping')).toHaveTextContent('Grouping')
   })
@@ -514,5 +521,28 @@ describe('SmartListModal', () => {
     expect(screen.getByTestId('smart-count-rekordbox-pending')).toBeInTheDocument()
     expect(screen.getByTestId('smart-count-traktor')).toHaveTextContent('3')
     expect(screen.getByTestId('smart-save')).toBeEnabled()
+  })
+})
+
+// The plays are not a field of the form, so they are offered whatever Settings shows, by the
+// name the order menu gives them.
+describe('a rule on the plays', () => {
+  it('offers them after the fields of the form, as a number', () => {
+    const { onSave } = renderModal()
+    expect(optionsOf('smart-rule-0-field').at(-1)).toBe(SMART_PLAYS_FIELD)
+    pick('smart-rule-0-field', SMART_PLAYS_FIELD)
+    expect(screen.getByTestId('smart-rule-0-field')).toHaveTextContent('Plays')
+    expect(optionsOf('smart-rule-0-op')).toEqual(['eq', 'gt', 'lt', 'between'])
+    pick('smart-rule-0-op', 'gt')
+    type('smart-rule-0-value', '5')
+    type('smart-name', 'Floor fillers')
+    submit()
+    return waitFor(() =>
+      expect(onSave).toHaveBeenCalledWith({
+        name: 'Floor fillers',
+        match: 'all',
+        rules: [{ field: SMART_PLAYS_FIELD, op: 'gt', value: '5' }],
+      }),
+    )
   })
 })

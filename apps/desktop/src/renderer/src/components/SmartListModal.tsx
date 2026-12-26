@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { DJ_PROGRAMS } from '../../../shared/djProgram'
 import {
+  SMART_PLAYS_FIELD,
   type SmartList,
   type SmartListCounts,
   type SmartListRules,
@@ -88,13 +89,17 @@ export function SmartListModal({
 }: SmartListModalProps): React.JSX.Element {
   const { t: tr } = useTranslation()
   const labels = useMemo(
-    () => new Map(labeledFields(customFields, tr).map((f) => [f.key, f.label])),
+    () =>
+      new Map([
+        ...labeledFields(customFields, tr).map((f): [string, string] => [f.key, f.label]),
+        [SMART_PLAYS_FIELD, tr('sidebar.sort.plays')],
+      ]),
     [customFields, tr],
   )
   // Only fields with a form label: the playlist fields also sit in visibleFields, and they are
-  // not tags a rule can read.
+  // not tags a rule can read. The plays are the library's and no setting hides them.
   const offered = useMemo(
-    () => smartFields(visibleFields).filter((key) => labels.has(key)),
+    () => [...smartFields(visibleFields).filter((key) => labels.has(key)), SMART_PLAYS_FIELD],
     [visibleFields, labels],
   )
   const offeredOptions = useMemo(

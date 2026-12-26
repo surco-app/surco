@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   matchesSmartList,
+  SMART_PLAYS_FIELD,
   type SmartList,
   type SmartListRules,
   type SmartRule,
@@ -35,6 +36,32 @@ const tags = (over: Partial<TrackMetadata> = {}): TrackMetadata =>
 const separators = { grouping: ' / ', genre: ', ' }
 const one = (rule: SmartRule, t: TrackMetadata, seps = separators) =>
   matchesSmartList({ match: 'all', rules: [rule] }, t, seps)
+
+describe('a rule on the plays', () => {
+  const often: SmartRule = { field: SMART_PLAYS_FIELD, op: 'gt', value: '4' }
+  const house: SmartRule = { field: 'genre', op: 'has', value: 'House' }
+  const match = (how: SmartListRules['match'], genre: string, plays?: number): boolean | null =>
+    matchesSmartList({ match: how, rules: [often, house] }, tags({ genre }), separators, plays)
+
+  it('compares the plays the program counted, none included', () => {
+    expect(match('all', 'House', 5)).toBe(true)
+    expect(match('all', 'House', 4)).toBe(false)
+    const never: SmartRule = { field: SMART_PLAYS_FIELD, op: 'eq', value: '0' }
+    expect(matchesSmartList({ match: 'all', rules: [never] }, tags(), separators, 0)).toBe(true)
+  })
+
+  // A false here takes the track out of the playlist, so a program that cannot tell its plays
+  // must not read as one that never played it.
+  it('answers that nobody knows when the plays decide and the program cannot tell them', () => {
+    expect(match('all', 'House')).toBeNull()
+    expect(match('any', 'Techno')).toBeNull()
+  })
+
+  it('still answers when another rule settles it without the plays', () => {
+    expect(match('all', 'Techno')).toBe(false)
+    expect(match('any', 'House')).toBe(true)
+  })
+})
 
 describe('matchesSmartList', () => {
   it('matches grouping values case-insensitively across spacing', () => {

@@ -107,3 +107,30 @@ describe('the plays of an Engine playlist', () => {
     expect(existsSync(`${engineHistoryPath(dir)}-shm`)).toBe(false)
   })
 })
+
+describe('the plays of the Engine collection', () => {
+  const collectionPlays = (dir: string): Record<string, number | undefined> =>
+    Object.fromEntries(
+      runEngineRead(dir, 'collection', undefined).map((t) => [t.title, t.playCount]),
+    )
+
+  it('says a track no session holds was never played, so a smart list can ask for those', async () => {
+    const dir = await library({
+      tracks: TRACKS,
+      sessions: [{ id: 1 }],
+      entries: [
+        { listId: 1, trackId: 91 },
+        { listId: 1, trackId: 91 },
+      ],
+    })
+    expect(collectionPlays(dir)).toEqual({ A: 2, B: 0, C: 0 })
+    expect(collectionPlays(await library())).toEqual({ A: 0, B: 0, C: 0 })
+  })
+
+  // Told as zero, a history Engine is rewriting would empty the lists of the most played.
+  it('gives no number when the history cannot be read', async () => {
+    const dir = await library()
+    writeFileSync(engineHistoryPath(dir), 'not a database, but long enough to be read as one')
+    expect(collectionPlays(dir)).toEqual({ A: undefined, B: undefined, C: undefined })
+  })
+})

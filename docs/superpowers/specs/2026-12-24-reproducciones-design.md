@@ -15,7 +15,8 @@ Un usuario italiano de Engine DJ pidió ver cuántas veces ha reproducido cada p
 
 - Escribir reproducciones en ningún programa.
 - Sumar las de varios programas: cada biblioteca enseña las suyas.
-- Fecha de la última vez, filtros y reglas de lista inteligente.
+- Fecha de la última vez y filtros. Las reglas de lista inteligente entraron el 26/12: cada programa
+  evalúa la regla con sus propias reproducciones, y sin ellas la playlist se queda como está.
 - Las playlists de un USB y la vista Pistas, que no vienen de una biblioteca.
 
 ## Alternativas

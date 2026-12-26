@@ -232,6 +232,7 @@ export function virtualdjCollection(library: VirtualdjLibrary, surco?: string): 
     title: s.title,
     artist: s.artist,
     ...(s.lengthSeconds ? { durationSec: s.lengthSeconds } : {}),
+    playCount: s.playCount ?? 0,
   }))
 }
 

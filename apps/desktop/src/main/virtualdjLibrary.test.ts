@@ -105,7 +105,17 @@ describe('readVirtualdjLibrary', () => {
       title: 'Pray (W.I.P. In The Church Mix)',
       artist: 'Tina Cousins',
       durationSec: 428.253333,
+      playCount: 1,
     })
+  })
+
+  it('says how many times VirtualDJ played each song, none included, for the smart lists', () => {
+    const playsOf = (extra: string) =>
+      virtualdjCollection(
+        readVirtualdjLibrary(local(library([song('/x.mp3', undefined, extra)]))),
+      )[0].playCount
+    expect(playsOf('<Infos PlayCount="7" />\r\n')).toBe(7)
+    expect(playsOf('')).toBe(0)
   })
 
   it('reads the track length into durationSec', () => {

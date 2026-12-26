@@ -3,6 +3,7 @@ import type { DjProgram } from '../shared/djProgram'
 import { playlistNameTaken } from '../shared/playlistNames'
 import {
   matchesSmartList,
+  SMART_PLAYS_FIELD,
   type SmartLink,
   type SmartList,
   type SmartListCounts,
@@ -66,8 +67,13 @@ interface Sweep {
 
 type SmartListDraft = Pick<SmartList, 'name'> & Partial<Pick<SmartList, 'id' | 'placeIn'>>
 
-interface ProgramView {
+interface Held {
   collection: string[]
+  // How often the program played each file; a file is left out when it cannot tell.
+  plays: Map<string, number>
+}
+
+interface ProgramView extends Held {
   // The program's own id of each file its collection holds once.
   ids: Map<string, string>
   twice: Set<string>
@@ -214,25 +220,27 @@ export function createSmartSync(deps: SmartSyncDeps): SmartSync {
 
   // What each program's collection held when last read, which the counts of the rules dialog
   // reuse while the DJ types.
-  const lastCollections = new Map<DjProgram, string[]>()
+  const lastCollections = new Map<DjProgram, Held>()
   const collectionOf = async (
     program: DjProgram,
-  ): Promise<{ paths: string[]; ids: Map<string, string>; twice: Set<string> } | null> => {
+  ): Promise<(Held & Pick<ProgramView, 'ids' | 'twice'>) | null> => {
     const read = table[program].read.collection
     if (!read) return null
     const tracks = await read()
-    const paths = tracks.flatMap((t) => (t.path === null ? [] : [t.path]))
-    lastCollections.set(program, paths)
+    const collection = tracks.flatMap((t) => (t.path === null ? [] : [t.path]))
+    const plays = new Map<string, number>()
+    lastCollections.set(program, { collection, plays })
     const ids = new Map<string, string>()
     const twice = new Set<string>()
-    for (const { path, contentId } of tracks) {
+    for (const { path, contentId, playCount } of tracks) {
       if (path === null) continue
       const own = nfc(path)
+      if (playCount !== undefined) plays.set(own, playCount)
       if (ids.has(own)) twice.add(own)
       else ids.set(own, contentId)
     }
     for (const own of twice) ids.delete(own)
-    return { paths, ids, twice }
+    return { collection, plays, ids, twice }
   }
 
   // The dialog's counts read the tracks the index has not seen, whether or not a list exists
@@ -278,13 +286,13 @@ export function createSmartSync(deps: SmartSyncDeps): SmartSync {
     if (!(await table[program].read.available())) return null
     const read = await collectionOf(program)
     if (read === null) return null
-    const { paths: collection, ids, twice } = read
+    const { collection } = read
     if (sweep.every) await index.refresh(collection)
     else if (sweep.unseen) {
       const unseen = collection.filter((path) => !index.complete([path]))
       if (unseen.length > 0) await index.refresh(unseen)
     }
-    return { collection, ids, twice, tree: await table[program].read.tree(), library }
+    return { ...read, tree: await table[program].read.tree(), library }
   }
 
   // The folder chosen in one program is matched by name in the others, which have their own ids.
@@ -332,21 +340,30 @@ export function createSmartSync(deps: SmartSyncDeps): SmartSync {
 
   // Whether the list's rules pick every track of the playlist in this collection: the one test
   // that tells Surco's own playlist from a DJ's playlist of the same name. An empty playlist
-  // passes; a track whose tags are not known, or that is not in the collection, does not.
+  // passes; a track whose tags are not known, or that is not in the collection, does not. The
+  // plays change on their own as the DJ plays, so they are left out while another rule still
+  // tells the playlists apart; alone, they are all there is to go by.
   const holdsOnlyMatches = async (
     program: DjProgram,
     rules: SmartListRules,
     playlistId: string,
-    collection: string[],
+    { collection, plays }: Held,
   ): Promise<boolean> => {
     const entries = await table[program].read.playlist(playlistId)
     const inCollection = new Map(collection.map((path) => [nfc(path), path]))
     const separators = deps.separators()
+    const lasting = rules.rules.filter((rule) => rule.field !== SMART_PLAYS_FIELD)
+    const telling =
+      rules.match === 'all' && lasting.length > 0 ? { ...rules, rules: lasting } : rules
     return entries.every((entry) => {
       if (entry.separator) return true
       const own = entry.path === null ? undefined : inCollection.get(nfc(entry.path))
-      const tags = own === undefined ? 'unknown' : index.tagsOf(own)
-      return tags !== 'unknown' && matchesSmartList(rules, tags, separators)
+      if (own === undefined) return false
+      const tags = index.tagsOf(own)
+      return (
+        tags !== 'unknown' &&
+        matchesSmartList(telling, tags, separators, plays.get(nfc(own))) === true
+      )
     })
   }
 
@@ -364,7 +381,7 @@ export function createSmartSync(deps: SmartSyncDeps): SmartSync {
     if (!only || only.parentId !== parentId) return 'wait'
     // A playlist of the name with a track the rules would not pick is the DJ's: Surco makes its
     // own beside it rather than empty it.
-    return (await holdsOnlyMatches(program, list, only.node.id, view.collection))
+    return (await holdsOnlyMatches(program, list, only.node.id, view))
       ? { adopt: only.node.id, parentId }
       : 'create'
   }
@@ -418,7 +435,7 @@ export function createSmartSync(deps: SmartSyncDeps): SmartSync {
     }
     if (named.length === 0) return renamedByHand(program, list, view, held, parents)
     if (named.length > 1) return 'wait'
-    return (await holdsOnlyMatches(program, list, named[0].node.id, view.collection))
+    return (await holdsOnlyMatches(program, list, named[0].node.id, view))
       ? relinked(named[0].node.id, named[0].parentId)
       : 'wait'
   }
@@ -442,7 +459,7 @@ export function createSmartSync(deps: SmartSyncDeps): SmartSync {
       if (node.kind !== 'playlist' || held.has(node.id)) continue
       const entries = await table[program].read.playlist(node.id)
       if (!entries.some((entry) => !entry.separator)) continue
-      if (await holdsOnlyMatches(program, list, node.id, view.collection)) found.push(node.id)
+      if (await holdsOnlyMatches(program, list, node.id, view)) found.push(node.id)
     }
     const [only] = found
     if (found.length !== 1 || only === undefined) return null
@@ -547,6 +564,7 @@ export function createSmartSync(deps: SmartSyncDeps): SmartSync {
       idOf: (path) => view.ids.get(nfc(path)),
       heldTwice: (path) => view.twice.has(nfc(path)),
       tagsOf: index.tagsOf,
+      playsOf: (path) => view.plays.get(nfc(path)),
       indexComplete: index.complete(view.collection),
       separators: deps.separators(),
       placeInFolder: placeInFolder(list, views),
@@ -650,13 +668,11 @@ export function createSmartSync(deps: SmartSyncDeps): SmartSync {
     )
     const [only] = here
     if (here.length !== 1 || only === undefined) return null
-    return (await holdsOnlyMatches(program, list, only.node.id, view.collection))
-      ? only.node.id
-      : null
+    return (await holdsOnlyMatches(program, list, only.node.id, view)) ? only.node.id : null
   }
 
   const sweepBuried = async (program: DjProgram, view: ProgramView): Promise<void> => {
-    const { tree, collection, library } = view
+    const { tree, library } = view
     for (const { listId, name, link, rules, placeIn } of store.buried(program)) {
       if (switched(program, view)) return
       try {
@@ -677,7 +693,7 @@ export function createSmartSync(deps: SmartSyncDeps): SmartSync {
         else if (
           // A crate named like the list, made by hand since, takes the very same id here.
           NAMED_IDS.includes(program) &&
-          !(rules && (await holdsOnlyMatches(program, rules, playlistId, collection)))
+          !(rules && (await holdsOnlyMatches(program, rules, playlistId, view)))
         )
           store.unbury(listId, program, library)
         else await deleteLeft(program, listId, name, playlistId, library)
@@ -837,11 +853,8 @@ export function createSmartSync(deps: SmartSyncDeps): SmartSync {
       try {
         // A crate named like the list, made by hand since, takes the very same id here.
         if (NAMED_IDS.includes(program)) {
-          const collection = (await collectionOf(program))?.paths
-          if (
-            collection === undefined ||
-            !(await holdsOnlyMatches(program, list, playlistId, collection))
-          ) {
+          const held = await collectionOf(program)
+          if (held === null || !(await holdsOnlyMatches(program, list, playlistId, held))) {
             store.unbury(list.id, program, library)
             continue
           }
@@ -980,6 +993,7 @@ export function createSmartSync(deps: SmartSyncDeps): SmartSync {
           views.set(program, {
             tree,
             collection: [],
+            plays: new Map(),
             ids: new Map(),
             twice: new Set(),
             library: store.library(program),
@@ -1014,17 +1028,23 @@ export function createSmartSync(deps: SmartSyncDeps): SmartSync {
       }
       for (const program of editable()) {
         try {
-          const collection = lastCollections.get(program) ?? (await collectionOf(program))?.paths
-          if (collection === undefined) continue
+          const held = lastCollections.get(program) ?? (await collectionOf(program))
+          if (held === null) continue
+          const { collection, plays } = held
           const unseen = readingUnseen(program, collection)
           if ((await unseen).length > 0 && reading.get(program) === unseen) {
             counts[program] = null
             continue
           }
-          counts[program] = collection.filter((path) => {
+          const answers = collection.map((path) => {
             const tags = index.tagsOf(path)
-            return tags !== 'unknown' && matchesSmartList(rules, tags, separators)
-          }).length
+            return (
+              tags !== 'unknown' && matchesSmartList(rules, tags, separators, plays.get(nfc(path)))
+            )
+          })
+          // Without the plays a number would undercount, and nothing is on its way to wait for.
+          if (answers.includes(null)) continue
+          counts[program] = answers.filter(Boolean).length
         } catch (error) {
           console.warn(`smart lists: ${program} collection unreadable`, error)
         }

@@ -161,6 +161,7 @@ export function seratoCollection(library: SeratoLibrary): CollectionTrack[] {
     title: t.title,
     artist: t.artist,
     ...(t.durationSec === undefined ? {} : { durationSec: t.durationSec }),
+    playCount: t.playCount ?? 0,
   }))
 }
 

@@ -100,12 +100,14 @@ describe('runEngineRead', () => {
         path: resolve(dir, '../Music/b.mp3'),
         title: 'B',
         artist: '',
+        playCount: 0,
       },
       {
         contentId: engineContentId(1),
         path: resolve(dir, '../Music/a.mp3'),
         title: 'A',
         artist: '',
+        playCount: 0,
       },
     ])
     expect(structuredClone(rows)).toEqual(rows)

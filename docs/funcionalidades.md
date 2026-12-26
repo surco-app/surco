@@ -3056,10 +3056,11 @@ programa: aquí las reglas no salen de Surco y el programa solo ve una playlist.
   incluidos, salvo comentario, número y total de pista y de disco, copyright, codificado por, ISRC
   e ID y URL de Discogs (`SMART_EXCLUDED_FIELDS`, `shared/smartList.ts:62-73`; `offered`,
   `SmartListModal.tsx:92-95`). Un campo que se oculta después sigue en su regla, atenuado en el
-  menú. Agrupación y Género: «tiene» y «no tiene», que miran cada valor separado con el separador
+  menú. Detrás de ellos va siempre «Reproducciones» (`SMART_PLAYS_FIELD`), que no es una etiqueta
+  ni se quita en Ajustes. Agrupación y Género: «tiene» y «no tiene», que miran cada valor separado con el separador
   de Ajustes («tiene Bases» encuentra `Bases / Melodía` y no `Bases Raras`), y «contiene» y «no
   contiene», que miran el texto entero. Texto: «es», «no es», «contiene», «no contiene» y «empieza
-  por». Año, año original, BPM, rating y energía: «es», «mayor que», «menor que» y «entre». Tonalidad:
+  por». Año, año original, BPM, rating, energía y reproducciones: «es», «mayor que», «menor que» y «entre». Tonalidad:
   «es» y «es una de», comparadas en Camelot sea cual sea la notación (`OPS`,
   `shared/smartList.ts:84-89`; `matchesMulti`, `:123-134`; `matchesKey`, `:177-183`). Sin distinguir
   mayúsculas. La lista «cumple todas» o «alguna». Una regla sin valor no cumple nunca, tampoco las
@@ -3072,6 +3073,11 @@ programa: aquí las reglas no salen de Surco y el programa solo ve una playlist.
   distintas en cada uno: **una lista nunca da de alta pistas** (`planSmartList`,
   `main/smartListPlan.ts:79-133`). Una pista que la colección tiene dos veces se queda fuera
   (`heldTwice`, `:86`), y los separadores nunca entran.
+- **Reproducciones.** Es la única regla que no mira el fichero: cada programa la evalúa con las
+  suyas, las mismas del «Orden por reproducciones», así que la misma lista puede tener pistas
+  distintas en cada uno. Una pista nunca pinchada cuenta como 0. Si el historial de Engine DJ no se
+  puede leer, la playlist se queda como está y su cifra no sale, en vez de vaciarse
+  (`matchesSmartList`, `shared/smartList.ts`; `readEnginePlays`, `main/enginePlays.ts`).
 - **Índice de etiquetas.** Surco guarda en `tag-index.json`, en su carpeta de datos, los campos que
   una regla puede leer de cada pista de cada colección, con la ruta y un sello de fecha y tamaño
   (`createTagIndex`, `main/tagIndex.ts:70`; `ruleFields`, `:63-68`; `main/index.ts:677`). Al

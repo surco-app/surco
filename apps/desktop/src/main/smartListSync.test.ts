@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import type { DjMainProgram, DjMainTable } from '../shared/djApi'
 import type { DjProgram } from '../shared/djProgram'
+import { SMART_PLAYS_FIELD } from '../shared/smartList'
 import type {
   RekordboxEditResult,
   RekordboxPlaylistEdit,
@@ -36,6 +37,7 @@ interface FakeProgram {
   playlists: Map<string, string[]>
   saves: RekordboxPlaylistEdit[]
   collection: string[]
+  plays: Record<string, number>
   answer?: (edit: RekordboxPlaylistEdit) => RekordboxEditResult | undefined
   gate?: Promise<void>
   collectionCalls: number
@@ -48,6 +50,7 @@ function fakeProgram(prefix: string): FakeProgram {
     playlists: new Map(),
     saves: [],
     collection: ['/m/house.mp3', '/m/techno.mp3'],
+    plays: {},
     collectionCalls: 0,
     program: undefined as unknown as DjMainProgram,
   }
@@ -98,6 +101,7 @@ function fakeProgram(prefix: string): FakeProgram {
           path,
           title: '',
           artist: '',
+          ...(path in fake.plays && { playCount: fake.plays[path] }),
         }))
       },
     },
@@ -1263,6 +1267,70 @@ describe('createSmartSync', () => {
       expect(fake.playlists.get(`Sets${sep}Mine`)).toEqual(['/m/techno.mp3'])
     })
 
+    // The plays move on their own while the DJ plays, so a track played since the last sync no
+    // longer fits «never played» in a playlist that is still Surco's.
+    it(`names back a ${program} list renamed the night one of its tracks was played`, async () => {
+      const { fakes, store, sync } = await setup([program])
+      const fake = fakes[program]
+      fake.answer = editsByName(fake, sep)
+      fake.tree = setsTree(sep)
+      store.save({
+        id: 'house',
+        name: 'House',
+        match: 'all',
+        rules: [
+          { field: 'genre', op: 'has', value: 'House' },
+          { field: SMART_PLAYS_FIELD, op: 'eq', value: '0' },
+        ],
+      })
+      fake.plays = { '/m/house.mp3': 1, '/m/techno.mp3': 0 }
+      const sets = fake.tree[0]
+      sets?.children?.push({ id: `Sets${sep}Mine`, name: 'Mine', kind: 'playlist' })
+      fake.playlists.set(`Sets${sep}House`, ['/m/house.mp3'])
+      fake.playlists.set(`Sets${sep}Mine`, ['/m/techno.mp3'])
+      store.setLink('house', program, {
+        playlistId: `Sets${sep}House`,
+        parentId: 'Sets',
+        parentPath: ['Sets'],
+      })
+      const house = sets?.children?.[0]
+      if (house) house.name = 'Warm'
+      renumber(fake, sep)
+      await sync.run()
+      expect(fake.saves[0]).toEqual({
+        kind: 'rename',
+        playlistId: `Sets${sep}Warm`,
+        name: 'House',
+      })
+      expect(fake.playlists.get(`Sets${sep}Mine`)).toEqual(['/m/techno.mp3'])
+    })
+
+    // With the plays alone to go by, any playlist would pass for Surco's and be emptied.
+    it(`never takes a ${program} playlist of the DJ's for a list on the plays alone`, async () => {
+      const { fakes, store, sync } = await setup([program])
+      const fake = fakes[program]
+      fake.answer = editsByName(fake, sep)
+      fake.tree = setsTree(sep)
+      store.save({
+        id: 'house',
+        name: 'House',
+        match: 'all',
+        rules: [{ field: SMART_PLAYS_FIELD, op: 'eq', value: '0' }],
+      })
+      fake.plays = { '/m/house.mp3': 1, '/m/techno.mp3': 0 }
+      fake.playlists.set(`Sets${sep}House`, ['/m/house.mp3'])
+      store.setLink('house', program, {
+        playlistId: `Sets${sep}Gone`,
+        parentId: 'Sets',
+        parentPath: ['Sets'],
+      })
+      const house = fake.tree[0]?.children?.[0]
+      if (house) house.name = 'Mine'
+      renumber(fake, sep)
+      await sync.run()
+      expect(fake.playlists.get(`Sets${sep}Mine`)).toEqual(['/m/house.mp3'])
+    })
+
     it(`follows a ${program} list whose folder the DJ renamed inside the program`, async () => {
       const { fakes, store, sync } = await setup([program])
       const fake = fakes[program]
@@ -1900,6 +1968,64 @@ describe('createSmartSync', () => {
     await vi.waitFor(() => expect(deps.indexed).toHaveBeenCalledTimes(1))
     expect(await sync.previewCounts(rules)).toEqual({ rekordbox: 1 })
     warn.mockRestore()
+  })
+})
+
+describe('a rule on the plays', () => {
+  const played = (value: string, op: 'gt' | 'lt' = 'gt') => ({
+    match: 'all' as const,
+    rules: [{ field: SMART_PLAYS_FIELD, op, value }],
+  })
+
+  // Andrea asked for «a range of years and a minimum of plays». Each program counts its own, so
+  // the same list holds what was played in each.
+  it('fills the playlist of each program with what that program played', async () => {
+    const { fakes, store, sync } = await setup()
+    store.save({ id: 'house', name: 'House', ...played('4') })
+    fakes.rekordbox.plays = { '/m/house.mp3': 5, '/m/techno.mp3': 0 }
+    fakes.traktor.plays = { '/m/house.mp3': 0, '/m/techno.mp3': 9 }
+    await sync.run()
+    expect(fakes.rekordbox.saves).toMatchObject([{ tracks: [{ paths: ['/m/house.mp3'] }] }])
+    expect(fakes.traktor.saves).toMatchObject([{ tracks: [{ paths: ['/m/techno.mp3'] }] }])
+  })
+
+  it('follows the plays of the last night once the program is read again', async () => {
+    const { fakes, store, sync } = await setup(['rekordbox'])
+    store.save({ id: 'house', name: 'House', ...played('4') })
+    fakes.rekordbox.plays = { '/m/house.mp3': 5, '/m/techno.mp3': 4 }
+    await sync.run()
+    fakes.rekordbox.plays = { '/m/house.mp3': 5, '/m/techno.mp3': 5 }
+    await sync.run()
+    expect(fakes.rekordbox.saves.at(-1)).toMatchObject({
+      kind: 'add',
+      tracks: [{ paths: ['/m/techno.mp3'] }],
+    })
+  })
+
+  // Read as zero plays, an unreadable history would empty the playlist before a night.
+  it('leaves the playlist as it is while the program cannot tell the plays', async () => {
+    const { fakes, store, sync } = await setup(['engine'])
+    store.save({ id: 'house', name: 'House', ...played('4') })
+    fakes.engine.plays = { '/m/house.mp3': 5, '/m/techno.mp3': 0 }
+    await sync.run()
+    const before = fakes.engine.saves.length
+    fakes.engine.plays = {}
+    await sync.run()
+    expect(fakes.engine.saves).toHaveLength(before)
+  })
+
+  it('waits to make the playlist until the program can tell the plays', async () => {
+    const { fakes, store, sync } = await setup(['engine'])
+    store.save({ id: 'house', name: 'House', ...played('4') })
+    await sync.run()
+    expect(fakes.engine.saves).toEqual([])
+  })
+
+  it('counts each program on its own plays, and gives no count where they are not known', async () => {
+    const { fakes, sync } = await setup(['rekordbox', 'traktor', 'engine'])
+    fakes.rekordbox.plays = { '/m/house.mp3': 5, '/m/techno.mp3': 0 }
+    fakes.traktor.plays = { '/m/house.mp3': 0, '/m/techno.mp3': 0 }
+    expect(await sync.previewCounts(played('1', 'lt'))).toEqual({ rekordbox: 1, traktor: 2 })
   })
 })
 

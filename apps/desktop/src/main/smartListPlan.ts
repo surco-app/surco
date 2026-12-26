@@ -21,6 +21,7 @@ export interface PlanInput {
   // takes, so asking would only resolve the file on the drive again on every pass.
   heldTwice?(path: string): boolean
   tagsOf(path: string): IndexedTags
+  playsOf?(path: string): number | undefined
   indexComplete: boolean
   separators: SmartSeparators
   placeInFolder: string | null
@@ -81,7 +82,9 @@ export function planSmartList(input: PlanInput): SmartPlan {
   const link = list.links[program]
   const verdictOf = (path: string): boolean | null => {
     const tags = tagsOf(path)
-    return tags === 'unknown' ? null : matchesSmartList(list, tags, separators)
+    return tags === 'unknown'
+      ? null
+      : matchesSmartList(list, tags, separators, input.playsOf?.(path))
   }
   const matches = (path: string): boolean => verdictOf(path) === true && !input.heldTwice?.(path)
   const refOf = (path: string): PlaylistTrackRef => {
@@ -91,6 +94,9 @@ export function planSmartList(input: PlanInput): SmartPlan {
 
   if (!link) {
     if (!input.indexComplete) return { kind: 'wait' }
+    // Made without knowing the plays, the playlist would be missing tracks.
+    if (collection.some((path) => tagsOf(path) !== 'unknown' && verdictOf(path) === null))
+      return { kind: 'wait' }
     const parentId = createParent(list, program, tree, input.placeInFolder)
     const tracks = collection.filter(matches).map(refOf)
     return {
