@@ -30792,3 +30792,51 @@ describe('App shared cue flows', () => {
     expect(window.api.expandPaths).toHaveBeenCalledWith(['/m/a.wav'], true)
   })
 })
+
+describe('splitting a recorded side', () => {
+  const levels = [
+    ...new Array<number>(2000).fill(-15),
+    ...new Array<number>(30).fill(-55),
+    ...new Array<number>(2000).fill(-15),
+  ]
+  const pieces = ['/music/Side A/A1.wav', '/music/Side A/A2.wav']
+  async function openWindow(over: Record<string, unknown> = {}): Promise<void> {
+    setApi({
+      pickFiles: vi.fn().mockResolvedValue(['/music/Side A.wav']),
+      sideLevels: vi.fn().mockResolvedValue(levels),
+      splitSide: vi.fn().mockResolvedValue(pieces),
+      cancelSplitSide: vi.fn().mockResolvedValue(undefined),
+      ...over,
+    })
+    await renderApp()
+    const [row] = await addOneTrack()
+    fireEvent.contextMenu(row)
+    fireEvent.click(await screen.findByTestId('track-menu-split-side'))
+    await screen.findByTestId('split-side-track-1')
+  }
+
+  // Together they are the record, and what comes next, finding it, is done to all of them.
+  it('adds the new tracks to the list, all selected, and keeps the recording', async () => {
+    await openWindow()
+    fireEvent.click(screen.getByTestId('split-side-split'))
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(3))
+    await waitFor(() => expect(selectedRowIndexes()).toEqual([1, 2]))
+    await waitFor(() => expect(screen.queryByTestId('split-side-modal')).toBeNull())
+  })
+
+  it('closes with Escape and leaves the row behind it selected', async () => {
+    await openWindow()
+    expect(selectedRowIndexes()).toEqual([0])
+    fireEvent.keyDown(window, { key: 'Escape' })
+    await waitFor(() => expect(screen.queryByTestId('split-side-modal')).toBeNull())
+    expect(selectedRowIndexes()).toEqual([0])
+  })
+
+  it('stays open under Escape while the tracks are written', async () => {
+    await openWindow({ splitSide: vi.fn(() => new Promise(() => {})) })
+    fireEvent.click(screen.getByTestId('split-side-split'))
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(screen.getByTestId('split-side-modal')).toBeInTheDocument()
+    expect(screen.getByTestId('split-side-split')).toHaveAttribute('aria-busy', 'true')
+  })
+})

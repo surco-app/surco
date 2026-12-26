@@ -2,6 +2,9 @@ import { describe, expect, it } from 'vitest'
 import {
   cutsForCount,
   cutsForDurations,
+  isLosslessFile,
+  isQuietAt,
+  mostTracks,
   SIDE_LEVEL_STEP_SEC,
   suggestedCount,
   trackRanges,
@@ -380,5 +383,64 @@ describe('degenerate recordings', () => {
     expect(ranges).toHaveLength(1)
     expect(ranges[0].startSec).toBe(0)
     expect(ranges[0].endSec).toBeCloseTo(length, 5)
+  })
+})
+
+describe('mostTracks', () => {
+  // Past this the window's + would press on nothing: no gap is left to put a cut in.
+  it('counts every gap the side offers, clear or not', () => {
+    const twoGaps = side([
+      { sec: 120, db: -15 },
+      { sec: 0.4, db: -55 },
+      { sec: 120, db: -15 },
+      { sec: 2.5, db: -55 },
+      { sec: 200, db: -15 },
+    ])
+    expect(suggestedCount(twoGaps)).toBe(2)
+    expect(mostTracks(twoGaps)).toBe(3)
+    expect(cutsForCount(twoGaps, 99)).toHaveLength(2)
+  })
+
+  it('offers a single track for silence', () => {
+    expect(mostTracks(side([{ sec: 600, db: -90 }]))).toBe(1)
+  })
+})
+
+describe('isQuietAt', () => {
+  // A cut moved a little inside its own gap must not start warning that there is none.
+  it('is true anywhere inside the gap the cut was proposed for', () => {
+    for (const sec of [240.6, 241.6, 242.7]) expect(isQuietAt(twoSongs(), sec)).toBe(true)
+  })
+
+  it('is false in the music on either side of the gap', () => {
+    for (const sec of [230, 239.5, 243.8, 300]) expect(isQuietAt(twoSongs(), sec)).toBe(false)
+  })
+
+  // Between two kick drums the level drops for a tenth of a second. That is still the song.
+  it('is false in a dip as short as the space between two beats', () => {
+    const beats = side([
+      { sec: 100, db: -15 },
+      { sec: 0.1, db: -55 },
+      { sec: 100, db: -15 },
+    ])
+    expect(isQuietAt(beats, 100.05)).toBe(false)
+  })
+
+  // A worn record hisses far above digital silence, so quiet is told against its music.
+  it('is true in a gap of loud surface noise', () => {
+    expect(isQuietAt(twoSongs(-18, -42), 241.6)).toBe(true)
+  })
+})
+
+describe('isLosslessFile', () => {
+  it('takes the formats a side is recorded in, whatever the case of the extension', () => {
+    for (const path of ['/m/a.wav', '/m/a.FLAC', '/m/a.aif', '/m/a.aiff'])
+      expect(isLosslessFile(path)).toBe(true)
+  })
+
+  // Cutting a lossy file means encoding it a second time.
+  it('leaves out the formats that would lose quality being cut', () => {
+    for (const path of ['/m/a.mp3', '/m/a.m4a', '/m/a.wav.mp3', '/m/wav'])
+      expect(isLosslessFile(path)).toBe(false)
   })
 })

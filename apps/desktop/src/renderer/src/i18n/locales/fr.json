@@ -810,6 +810,7 @@
       "searchOn": "Rechercher sur",
       "openOnDiscogs": "Ouvrir sur Discogs",
       "startOver": "Annuler les changements",
+      "splitSide": "Séparer en morceaux…",
       "startSession": "Session à partir de ce morceau…",
       "matching": "Créer un Matching",
       "similar": "Trouver des similaires",
@@ -1869,6 +1870,21 @@
       "nothing": "Aucun silence à retirer",
       "unknown": "Coupe le silence au début et à la fin"
     }
+  },
+  "splitSide": {
+    "title": "Séparer en morceaux",
+    "fewer": "Un morceau de moins",
+    "more": "Un morceau de plus",
+    "cut": "Coupe {{n}}",
+    "track": "Morceau {{n}}",
+    "hearCut": "Écouter la coupe",
+    "hearTrack": "Écouter le morceau {{n}}",
+    "noGap": "Sans silence",
+    "tooShort": "Trop court",
+    "noGaps": "Aucun silence entre les morceaux",
+    "unread": "Impossible de lire l’enregistrement",
+    "split_one": "Séparer en {{count}} morceau",
+    "split_other": "Séparer en {{count}} morceaux"
   },
   "normalize": {
     "title": "Normalisation du loudness",

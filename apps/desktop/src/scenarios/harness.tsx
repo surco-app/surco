@@ -8,11 +8,12 @@ import log from 'electron-log/main'
 import type React from 'react'
 import { useRef } from 'react'
 import { expect } from 'vitest'
+import { createActiveConversions } from '../main/activeConversions'
 import { activity } from '../main/activity'
 import { registerAppleMusicIpc } from '../main/appleMusicIpc'
 import { loadLibraryCache } from '../main/appleMusicLibraryCache'
 import * as appleMusic from '../main/applemusic'
-import { registerAudioIpc } from '../main/audioIpc'
+import { registerAudioIpc, registerSplitSideIpc } from '../main/audioIpc'
 import { convertAudioArgs } from '../main/convertAudioArgs'
 import { hasCoverSource, prepareProcessedCover } from '../main/cover'
 import { registerDamageIpc } from '../main/damageIpc'
@@ -346,15 +347,8 @@ export async function mainSettled(): Promise<void> {
   while (mainInFlight.size > 0) await Promise.allSettled([...mainInFlight])
 }
 
-function processTrackInMain(
-  job: ProcessJob,
-  reservations: ReturnType<typeof createOutputReservations>,
-  options: ScenarioOptions,
-  errors: string[],
-  appleMusicSends: string[],
-  verify?: VerifyWiring,
-): Promise<ProcessResult> {
-  const manifest = createTmpManifest(join(app.getPath('userData'), 'pending-tmp.json'), {
+function tmpManifest(): ReturnType<typeof createTmpManifest> {
+  return createTmpManifest(join(app.getPath('userData'), 'pending-tmp.json'), {
     readFileSync: (p) => readFileSync(p, 'utf8'),
     writeFileSync,
     existsSync,
@@ -366,6 +360,17 @@ function processTrackInMain(
         () => false,
       ),
   })
+}
+
+function processTrackInMain(
+  job: ProcessJob,
+  reservations: ReturnType<typeof createOutputReservations>,
+  options: ScenarioOptions,
+  errors: string[],
+  appleMusicSends: string[],
+  verify?: VerifyWiring,
+): Promise<ProcessResult> {
+  const manifest = tmpManifest()
   const withMusic = drivesMusic(options)
   return runProcessTrack(job, {
     settings: getSettings(),
@@ -1249,6 +1254,9 @@ function scenarioApi(
     clicks: (path, priority) => invokeMain('audio:clicks', path, priority),
     waveform: (path, priority) => invokeMain('audio:waveform', path, priority),
     waveformScan: (path) => invokeMain('audio:waveform-scan', path),
+    sideLevels: (path) => invokeMain('audio:sideLevels', path),
+    splitSide: (path, pieces) => invokeMain('audio:splitSide', path, pieces),
+    cancelSplitSide: (path) => invokeMain('audio:cancelSplitSide', path),
     cancelAnalysis: (path) => invokeMain('audio:cancelAnalysis', path),
     onWindowFocus: () => () => {},
     libraryStatus: async () => currentLibraryStatus(),
@@ -1534,6 +1542,12 @@ export function bootMain(options: ScenarioOptions): MainBoot {
   configureBackupStore(trash, () => getSettings().backupPolicy)
   if (!ipcHandlers.has('audio:meta')) {
     registerAudioIpc((path) => mediaAccess.allow(path))
+    registerSplitSideIpc({
+      media: mediaAccess,
+      conversions: createActiveConversions(),
+      tmpFiles: tmpManifest(),
+      keepAwake: { hold: (work) => work(() => {}) },
+    })
     registerTrashIpc(trash, mediaAccess, { followEngineSize })
     registerShellIpc(
       mediaAccess,

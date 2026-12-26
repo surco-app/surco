@@ -621,6 +621,9 @@ const PasteTracklistModal = lazyChunk(() =>
 const SmartListModal = lazyChunk(() =>
   import('./components/SmartListModal').then((m) => ({ default: m.SmartListModal })),
 )
+const SplitSideModal = lazyChunk(() =>
+  import('./components/SplitSideModal').then((m) => ({ default: m.SplitSideModal })),
+)
 const SessionWizard = lazyChunk(() =>
   import('./components/SessionWizard').then((m) => ({ default: m.SessionWizard })),
 )
@@ -1773,6 +1776,7 @@ export default function App(): React.JSX.Element {
   // main goes on reporting.
   useEffect(() => connectTransferFeed(), [])
   const [transferModal, setTransferModal] = useState<TransferOpening | null>(null)
+  const [splitSide, setSplitSide] = useState<TrackItem | null>(null)
   const usbPhase = useUsbExportState((s) => s.phase)
   const usbRunning = useUsbExportState(isRunning)
   const [usbModal, setUsbModal] = useState<UsbOpening | null>(null)
@@ -2245,6 +2249,12 @@ export default function App(): React.JSX.Element {
     pendingRestoredReveal.current = anchor
     focusSeedId.current = null
     setSelection({ ids: ids.includes(anchor) ? ids : [anchor, ...ids], anchor })
+  })
+  // Selected all together: they are one record, and its tags are looked up for all of them.
+  const addSplitTracks = useStableCallback(async (paths: string[]): Promise<void> => {
+    await addToWorkingList(paths)
+    // Not over another tab the user went to while they were being read.
+    if (viewOwner.current === null) selectRestored(paths[0], paths)
   })
   // The last session: offered back at launch, written out as it changes. Self-contained —
   // it hands back only the reopen command.
@@ -4575,6 +4585,7 @@ export default function App(): React.JSX.Element {
   )
   const onCueFlow = useStableCallback((activeCueFlow: string) => saveSettings({ activeCueFlow }))
   const onOpenRename = useStableCallback(overlays.openRename)
+  const onSplitSide = useStableCallback(() => setSplitSide(selected))
   // Rebuilds file names from the Settings pattern over the whole selection when there
   // is one (djotas's flow: retag a crate, then stamp every name at once), else the
   // selected track alone. Multi reports a count — the File name section that shows a
@@ -6684,6 +6695,8 @@ export default function App(): React.JSX.Element {
           convertLabel={<LiveLabel subscribe={subscribeConvertLabel} read={readConvertLabel} />}
           canConvert={targets.length > 1 ? canProcessAll : canProcessSelected}
           onConvert={() => convertFromMenu(menu.track)}
+          // The new tracks open in Lista, and leaving the player ejects both decks.
+          onSplitSide={inPlayer ? undefined : () => setSplitSide(menu.track)}
           onSearch={onSearchTrack}
           searchTargets={webSearchTargets(
             settings?.searchProviders ?? DEFAULT_SEARCH_PROVIDERS,
@@ -7404,6 +7417,8 @@ export default function App(): React.JSX.Element {
       if (closeTransfer()) setTransferModal(null)
       return
     }
+    // The window answers its own Esc: it knows whether it is writing.
+    if (splitSide) return
     if (pasteTracklist) {
       setPasteTracklist(null)
       return
@@ -7450,6 +7465,7 @@ export default function App(): React.JSX.Element {
     sessionWizard,
     transferModal,
     smartList: smartTree.modal,
+    splitSide,
   })
   overlayOpenRef.current = overlayOpen
 
@@ -8417,6 +8433,7 @@ export default function App(): React.JSX.Element {
                                 browser.source === null ? onToggleClearList : undefined
                               }
                               onOpenRename={onOpenRename}
+                              onSplitSide={onSplitSide}
                               onRegenerateName={onRegenerateName}
                               onTrimDetectedAll={onTrimDetectedAll}
                               onCopyFilename={onCopyFilename}
@@ -8629,6 +8646,18 @@ export default function App(): React.JSX.Element {
                         void queryClient.invalidateQueries({
                           queryKey: [SOURCE_PROGRAMS[program].membershipKey],
                         })
+                    }}
+                  />
+                )}
+              </ModalExit>
+              <ModalExit>
+                {splitSide && (
+                  <SplitSideModal
+                    track={splitSide}
+                    onClose={() => setSplitSide(null)}
+                    onSplit={(paths) => {
+                      setSplitSide(null)
+                      void addSplitTracks(paths)
                     }}
                   />
                 )}

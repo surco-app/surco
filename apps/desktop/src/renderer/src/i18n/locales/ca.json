@@ -810,6 +810,7 @@
       "searchOn": "Cercar a",
       "openOnDiscogs": "Obrir a Discogs",
       "startOver": "Descartar els canvis",
+      "splitSide": "Separar en pistes…",
       "startSession": "Sessió a partir d'aquesta pista…",
       "matching": "Fer matching",
       "similar": "Cercar semblants",
@@ -1869,6 +1870,21 @@
       "nothing": "No hi ha silenci per treure",
       "unknown": "Retalla el silenci de l'inici i del final"
     }
+  },
+  "splitSide": {
+    "title": "Separar en pistes",
+    "fewer": "Una pista menys",
+    "more": "Una pista més",
+    "cut": "Tall {{n}}",
+    "track": "Pista {{n}}",
+    "hearCut": "Escoltar el tall",
+    "hearTrack": "Escoltar la pista {{n}}",
+    "noGap": "Sense silenci",
+    "tooShort": "Massa curta",
+    "noGaps": "No hi ha silencis entre cançons",
+    "unread": "No s'ha pogut llegir la gravació",
+    "split_one": "Separar {{count}} pista",
+    "split_other": "Separar {{count}} pistes"
   },
   "normalize": {
     "title": "Igualar el volum",

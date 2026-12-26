@@ -44,6 +44,8 @@ export interface OverlayLayers {
   transferModal: TransferOpening | null
   // The rules dialog of a smart list, open.
   smartList: object | null
+  // The recorded side whose window is open.
+  splitSide: TrackItem | null
 }
 
 export interface OverlayOpen {
@@ -61,6 +63,7 @@ export function overlayOpenOf({
   sessionWizard,
   transferModal,
   smartList,
+  splitSide,
 }: OverlayLayers): OverlayOpen {
   const overlayOpen =
     activeModal !== null ||
@@ -70,7 +73,8 @@ export function overlayOpenOf({
     pasteTracklist !== null ||
     sessionWizard !== null ||
     transferModal !== null ||
-    smartList !== null
+    smartList !== null ||
+    splitSide !== null
   return { overlayOpen }
 }
 

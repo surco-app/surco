@@ -4,7 +4,7 @@ import log from 'electron-log/main'
 import { errorWithKey } from '../shared/errorKeys'
 import { forcedInputArgs } from '../shared/inputFormat'
 import { sanitizeOutputName } from '../shared/outputName'
-import { SIDE_LEVEL_STEP_SEC } from '../shared/sideCuts'
+import { isLosslessFile, SIDE_LEVEL_STEP_SEC } from '../shared/sideCuts'
 import { trimFilter } from '../shared/trim'
 import type { SplitPiece } from '../shared/types'
 import { isAbortError } from './analysisCancel'
@@ -23,7 +23,6 @@ import { removeTemp, renameWithRetry } from './renameRetry'
 import type { TmpManifest } from './tmpManifest'
 import { pcmTimeoutMs } from './verifyPcm'
 
-const LOSSLESS_FILE = /\.(wav|flac|aiff?)$/i
 const MIN_PIECE_SEC = 1
 // Float noise of a subtraction, so a piece of exactly one second passes.
 const ROUNDING_SEC = 1e-6
@@ -112,7 +111,7 @@ export async function splitSide(
   tmpFiles?: Pick<TmpManifest, 'track' | 'untrack'>,
 ): Promise<string[]> {
   const ext = extname(input).toLowerCase()
-  if (!LOSSLESS_FILE.test(input)) throw new Error(`not a lossless recording: ${ext}`)
+  if (!isLosslessFile(input)) throw new Error(`not a lossless recording: ${ext}`)
   const probe = await probeAudio(input)
   const encoder = encoderArgs(probe, ext)
   const { size } = await stat(input)

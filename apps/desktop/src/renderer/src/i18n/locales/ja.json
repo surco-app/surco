@@ -810,6 +810,7 @@
       "searchOn": "検索先",
       "openOnDiscogs": "Discogsで開く",
       "startOver": "変更を破棄",
+      "splitSide": "トラックに分割…",
       "startSession": "この曲からセッションを作る…",
       "matching": "Matchingに登録",
       "similar": "似た響きの曲を探す",
@@ -1869,6 +1870,21 @@
       "nothing": "削除する無音はありません",
       "unknown": "開始と終了の無音をトリミング"
     }
+  },
+  "splitSide": {
+    "title": "トラックに分割",
+    "fewer": "トラックを1つ減らす",
+    "more": "トラックを1つ増やす",
+    "cut": "カット {{n}}",
+    "track": "トラック {{n}}",
+    "hearCut": "カットを聞く",
+    "hearTrack": "トラック {{n}} を聞く",
+    "noGap": "無音なし",
+    "tooShort": "短すぎます",
+    "noGaps": "曲間に無音がありません",
+    "unread": "録音を読み取れませんでした",
+    "split_one": "{{count}} トラックに分割",
+    "split_other": "{{count}} トラックに分割"
   },
   "normalize": {
     "title": "ラウドネス正規化",

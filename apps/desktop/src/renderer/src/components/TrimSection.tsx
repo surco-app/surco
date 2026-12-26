@@ -12,6 +12,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { mediaUrl } from '../../../shared/media'
 import { losesTraktorCues } from '../../../shared/outputFormats'
+import { isLosslessFile } from '../../../shared/sideCuts'
 import type { OutputFormat, TrimRange, WaveformResult } from '../../../shared/types'
 import { useDiskCacheSeed } from '../hooks/useDiskCacheSeed'
 import { useSkeletonHandoff } from '../hooks/useSkeletonHandoff'
@@ -19,6 +20,7 @@ import { useWaveform } from '../hooks/useWaveform'
 import { useWaveformWindow } from '../hooks/useWaveformWindow'
 import { playRouted, routeAudio } from '../lib/audioOutput'
 import { holdForAudition } from '../lib/auditionHolds'
+import { SECONDARY_BUTTON_SMALL } from '../lib/buttons'
 import { wheelZoom } from '../lib/cuePlayhead'
 import { formatTime } from '../lib/duration'
 import { editorPlace } from '../lib/editorPlace'
@@ -93,7 +95,12 @@ interface Props {
   inputPath: string
   format: OutputFormat
   durationSec?: number
+  // Opens the window that cuts a recorded side into its tracks.
+  onSplitSide?: () => void
 }
+
+// Shorter than this it is a song, and its Recorte stays as it was.
+const SIDE_SEC = 8 * 60
 
 // A dropped audition must not come back: its handlers go and its download stops, so a
 // file that finishes loading later can neither start playing nor stop the next one.
@@ -138,7 +145,7 @@ function clock(seconds: number, tenths: boolean, language: string): string {
   return `${formatTime(ms / 1000)}${formatFixed(tenth, 1, language).slice(1)}`
 }
 
-const CUE_WARNING = 'col-start-1 row-start-1 inline-flex items-center gap-1.5'
+const CUE_WARNING = 'col-start-1 row-start-1 inline-flex min-w-0 max-w-full items-center gap-1.5'
 const LINE_ROW = 'col-start-1 row-start-1 flex items-center gap-x-2'
 const LINE_ACTION = 'shrink-0 whitespace-nowrap rounded-md px-2 py-1'
 const WIDEST: Amounts = { start: 888.8, end: 888.8, side: 'Both' }
@@ -714,6 +721,7 @@ export function TrimSection({
   inputPath,
   format,
   durationSec: trackDurationSec,
+  onSplitSide,
 }: Props): React.JSX.Element {
   const { t: tr, i18n } = useTranslation()
   useDiskCacheSeed('waveform', inputPath, open)
@@ -1326,25 +1334,41 @@ export function TrimSection({
               )}
               {/* Its line is there in every format and before any cut, so staging one moves
                   nothing. Short on the line, with the full sentence in its tooltip. */}
-              <div data-testid="trim-cue-slot" className="mt-2 grid text-label">
-                <span
-                  data-testid="trim-cue-sizer"
-                  aria-hidden="true"
-                  className={`invisible ${CUE_WARNING}`}
-                >
-                  <TriangleAlert className="h-3 w-3 shrink-0" />
-                  {tr('trim.cueWarningShort')}
-                </span>
-                {value && losesTraktorCues(format) && (
-                  <p
-                    data-testid="trim-cue-warning"
-                    className={`relative justify-self-start text-warn ${CUE_WARNING}`}
+              <div data-testid="trim-cue-slot" className="mt-2 flex items-center text-label">
+                <div className="grid min-w-0 flex-1">
+                  <span
+                    data-testid="trim-cue-sizer"
+                    aria-hidden="true"
+                    className={`invisible ${CUE_WARNING}`}
                   >
-                    <TriangleAlert className="h-3 w-3 shrink-0" aria-hidden="true" />
-                    {tr('trim.cueWarningShort')}
-                    <Tooltip label={tr('trim.cueWarning')} />
-                  </p>
-                )}
+                    <TriangleAlert className="h-3 w-3 shrink-0" />
+                    <span className="truncate">{tr('trim.cueWarningShort')}</span>
+                  </span>
+                  {value && losesTraktorCues(format) && (
+                    <p
+                      data-testid="trim-cue-warning"
+                      className={`relative justify-self-start text-warn ${CUE_WARNING}`}
+                    >
+                      <TriangleAlert className="h-3 w-3 shrink-0" aria-hidden="true" />
+                      <span className="truncate">{tr('trim.cueWarningShort')}</span>
+                      <Tooltip label={tr('trim.cueWarning')} />
+                    </p>
+                  )}
+                </div>
+                {onSplitSide &&
+                  isLosslessFile(inputPath) &&
+                  (trackDurationSec ?? durationSec) >= SIDE_SEC && (
+                    // Its margins take back its padding: the line stays as tall as on a
+                    // song, and the word ends at the edge.
+                    <button
+                      type="button"
+                      data-testid="trim-split-side"
+                      onClick={onSplitSide}
+                      className={`${SECONDARY_BUTTON_SMALL} -my-2 -mr-3 shrink-0`}
+                    >
+                      {tr('trackList.context.splitSide')}
+                    </button>
+                  )}
               </div>
             </>
           )}

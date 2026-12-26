@@ -5,6 +5,12 @@
 
 export const SIDE_LEVEL_STEP_SEC = 0.1
 
+// The files a side can be cut from: every sample of a lossless one comes back as it was,
+// and cutting a lossy one would encode it again.
+export function isLosslessFile(path: string): boolean {
+  return /\.(wav|flac|aiff?)$/i.test(path)
+}
+
 // sec is the middle of the gap; score is how far below the music it falls (dB) times
 // how long it stays there (s).
 export interface SideGap {
@@ -141,15 +147,43 @@ export function rankGaps(levelsDb: ArrayLike<number>, options: RankOptions = {})
   }
 }
 
+// Ranking a side takes about 100 ms and the window asks on every click, so each side's is
+// kept for as long as its levels are.
+const rankings = new WeakMap<ArrayLike<number>, SideGaps>()
+function rankingOf(levelsDb: ArrayLike<number>): SideGaps {
+  let ranking = rankings.get(levelsDb)
+  if (!ranking) {
+    ranking = rankGaps(levelsDb)
+    rankings.set(levelsDb, ranking)
+  }
+  return ranking
+}
+
 export function cutsForCount(levelsDb: ArrayLike<number>, count: number): SideCut[] {
-  return rankGaps(levelsDb)
+  return rankingOf(levelsDb)
     .gaps.slice(0, Math.max(0, count - 1))
     .map(({ sec }) => ({ sec, gap: true }))
     .sort((a, b) => a.sec - b.sec)
 }
 
 export function suggestedCount(levelsDb: ArrayLike<number>): number {
-  return 1 + rankGaps(levelsDb).gaps.filter((gap) => gap.score >= CLEAR_GAP_SCORE).length
+  return 1 + rankingOf(levelsDb).gaps.filter((gap) => gap.score >= CLEAR_GAP_SCORE).length
+}
+
+// How many tracks cutsForCount can give, one more than the gaps there are.
+export function mostTracks(levelsDb: ArrayLike<number>): number {
+  return 1 + rankingOf(levelsDb).gaps.length
+}
+
+// Whether a cut put here by hand is in a gap, by the ranking's own measure. Over half a
+// second, or the space between two beats would pass for one.
+export function isQuietAt(levelsDb: ArrayLike<number>, sec: number): boolean {
+  const levels = Array.from(levelsDb)
+  const at = Math.floor(sec / SIDE_LEVEL_STEP_SEC)
+  const from = Math.max(0, at - Math.floor(FLOOR_STEPS / 2))
+  const around = levels.slice(from, from + FLOOR_STEPS)
+  const level = around.reduce((sum, value) => sum + value, 0) / around.length
+  return level < musicAround(levels, at) - QUIET_MARGIN_DB
 }
 
 // One cut per boundary between the given lengths. Each is measured from the cut

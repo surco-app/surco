@@ -1280,3 +1280,31 @@ describe('TrackContextMenu Llevar a', () => {
     expect(screen.queryByTestId('track-menu-take-to')).not.toBeInTheDocument()
   })
 })
+
+describe('TrackContextMenu split into tracks', () => {
+  it.each(['wav', 'flac', 'aif', 'aiff'])('offers to split a single %s', (ext) => {
+    const onSplitSide = vi.fn()
+    const { onClose } = renderMenu({
+      onSplitSide,
+      track: { ...track, inputPath: `/m/Side A.${ext}` },
+    })
+    fireEvent.click(screen.getByTestId('track-menu-split-side'))
+    expect(onSplitSide).toHaveBeenCalledTimes(1)
+    expect(onClose).toHaveBeenCalled()
+  })
+
+  it('stands with playing and converting, which also make something of the file', () => {
+    renderMenu({ onSplitSide: vi.fn() })
+    const ids = shownIds()
+    expect(ids.indexOf('track-menu-split-side')).toBe(ids.indexOf('track-menu-convert') + 1)
+  })
+
+  // One recording at a time, and never a file that would lose quality being cut.
+  it('is not there for several tracks nor for a lossy file', () => {
+    renderMenu({ onSplitSide: vi.fn(), multi: true })
+    expect(screen.queryByTestId('track-menu-split-side')).toBeNull()
+    cleanup()
+    renderMenu({ onSplitSide: vi.fn(), track: { ...track, inputPath: '/m/Side A.mp3' } })
+    expect(screen.queryByTestId('track-menu-split-side')).toBeNull()
+  })
+})

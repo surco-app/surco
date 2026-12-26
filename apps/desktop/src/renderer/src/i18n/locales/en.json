@@ -810,6 +810,7 @@
       "searchOn": "Search on",
       "openOnDiscogs": "Open on Discogs",
       "startOver": "Discard changes",
+      "splitSide": "Split into tracks…",
       "startSession": "Session from this track…",
       "matching": "Make a Matching pair",
       "similar": "Find similar",
@@ -1869,6 +1870,21 @@
       "nothing": "No silence to remove",
       "unknown": "Trims the silence at the start and end"
     }
+  },
+  "splitSide": {
+    "title": "Split into tracks",
+    "fewer": "One track fewer",
+    "more": "One track more",
+    "cut": "Cut {{n}}",
+    "track": "Track {{n}}",
+    "hearCut": "Hear the cut",
+    "hearTrack": "Hear track {{n}}",
+    "noGap": "No silence",
+    "tooShort": "Too short",
+    "noGaps": "No silence between songs",
+    "unread": "The recording could not be read",
+    "split_one": "Split into {{count}} track",
+    "split_other": "Split into {{count}} tracks"
   },
   "normalize": {
     "title": "Loudness normalization",
