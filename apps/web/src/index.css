@@ -132,6 +132,11 @@ html {
      instead of snapping; browsers without support keep the instant toggle */
   interpolate-size: allow-keywords;
 }
+/* On the moving home a jump crosses every scene, so a smooth one flashes light and dark rooms all
+   the way down. */
+html:has(.portada[data-motion]) {
+  scroll-behavior: auto;
+}
 
 /* FAQ answers glide open/closed. `content-visibility … allow-discrete` keeps the
    closing content painted for the duration of the collapse instead of vanishing
