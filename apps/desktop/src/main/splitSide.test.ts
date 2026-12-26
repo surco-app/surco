@@ -12,14 +12,32 @@ import {
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
+import { ipcMain } from 'electron'
+import log from 'electron-log/main'
 import ffmpegStatic from 'ffmpeg-static'
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
-vi.mock('electron', () => ({ app: { isPackaged: false } }))
+import { SIDE_LEVEL_STEP_SEC } from '../shared/sideCuts'
+
+vi.mock('electron', () => ({ app: { isPackaged: false }, ipcMain: { handle: vi.fn() } }))
+vi.mock('electron-log/main', () => ({
+  default: { warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
+}))
+vi.mock('./renameRetry', async (original) => {
+  const real = await original<typeof import('./renameRetry')>()
+  return {
+    ...real,
+    removeTemp: vi.fn(real.removeTemp),
+    renameWithRetry: vi.fn(real.renameWithRetry),
+  }
+})
 vi.mock('./settings', () => ({ getSettings: () => ({ traktorNmlPath: '' }) }))
 
+import { createActiveConversions } from './activeConversions'
 import { isAbortError } from './analysisCancel'
+import { registerSplitSideIpc } from './audioIpc'
 import { measureSideLevels, probeAudio } from './ffmpeg'
+import { removeTemp, renameWithRetry } from './renameRetry'
 import { splitSide } from './splitSide'
 
 const FF = ffmpegStatic as unknown as string
@@ -270,6 +288,70 @@ describe('splitSide', () => {
     await settled
     expect(readdirSync(folder)).toEqual(['mine.txt'])
     expect(existsSync(side)).toBe(true)
+  })
+
+  // A finished piece another program holds stays in the user's folder: the log is the only
+  // place that says which file it was.
+  it('logs a finished piece it could not take back', async () => {
+    const side = record('side.wav', 3, 44100)
+    const first = join(dir, 'side', 'A1.wav')
+    const { renameWithRetry: rename } =
+      await vi.importActual<typeof import('./renameRetry')>('./renameRetry')
+    vi.mocked(renameWithRetry)
+      .mockImplementationOnce(rename)
+      .mockRejectedValueOnce(new Error('rename refused'))
+    vi.mocked(removeTemp).mockResolvedValueOnce(true)
+    vi.mocked(log.warn).mockClear()
+    await expect(splitSide(side, halves)).rejects.toThrow('rename refused')
+    expect(readdirSync(join(dir, 'side'))).toEqual(['A1.wav'])
+    expect(vi.mocked(log.warn).mock.calls.flat()).toContain(first)
+  })
+
+  it('tells a cancel before the first piece from a failure', async () => {
+    const side = record('side.wav', 3, 44100)
+    await expect(splitSide(side, halves, AbortSignal.abort())).rejects.toSatisfy(isAbortError)
+    expect(readdirSync(dir)).toEqual(['side.wav'])
+  })
+
+  it('answers the window that a split cancelled at once was cancelled', async () => {
+    const side = record('side.wav', 3, 44100)
+    registerSplitSideIpc({
+      media: { isAllowed: () => true, allowAll: vi.fn() },
+      conversions: createActiveConversions(),
+      tmpFiles: { track: vi.fn(), untrack: vi.fn() },
+      keepAwake: { hold: (work) => work(() => {}) },
+    })
+    const call = (channel: string, ...args: unknown[]): unknown =>
+      vi
+        .mocked(ipcMain.handle)
+        .mock.calls.find(([name]) => name === channel)?.[1]({} as never, ...args)
+    vi.mocked(log.error).mockClear()
+    const split = call('audio:splitSide', side, halves)
+    call('audio:cancelSplitSide', side)
+    await expect(split).rejects.toThrow('SURCO_ERR:conversionCancelled')
+    expect(log.error).not.toHaveBeenCalled()
+    expect(readdirSync(dir)).toEqual(['side.wav'])
+  })
+
+  // An encoder writing to a pipe can't go back to put the length in the header. The last
+  // FLAC block is a partial one here, so a clock that stops where it starts reads short.
+  it('splits a FLAC whose header has no length up to its last sample', async () => {
+    const side = join(dir, 'side.flac')
+    writeFileSync(
+      side,
+      ffmpeg('-f', 'lavfi', '-i', `aevalsrc=${NOISE}:s=44100:d=3.05`, '-f', 'flac', '-'),
+    )
+    expect((await probeAudio(side)).headerSeconds).toBeUndefined()
+    const levels = (await measureSideLevels(side)) ?? []
+    const paths = await splitSide(side, [
+      halves[0],
+      { name: 'A2', startSec: 1.5, endSec: levels.length * SIDE_LEVEL_STEP_SEC },
+    ])
+    const source = samplesOf(side)
+    const last = samplesOf(paths[1])
+    expect(source.length / 2).toBe(3.05 * 44100)
+    expect(last.length / 2).toBe(1.55 * 44100)
+    expect(firstDifference(last, source, 1.5 * 44100, 44100)).toBeNull()
   })
 
   it.each([

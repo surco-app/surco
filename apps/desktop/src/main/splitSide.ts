@@ -1,5 +1,6 @@
 import { lstat, mkdir, rmdir, stat } from 'node:fs/promises'
 import { basename, dirname, extname, join } from 'node:path'
+import log from 'electron-log/main'
 import { errorWithKey } from '../shared/errorKeys'
 import { forcedInputArgs } from '../shared/inputFormat'
 import { sanitizeOutputName } from '../shared/outputName'
@@ -11,10 +12,10 @@ import { ffmpegPath } from './binaries'
 import { busyPathKey } from './busyPaths'
 import {
   convertTmpPath,
+  deliveredDurationSec,
   firstErrorLine,
   type ProbeResult,
   probeAudio,
-  probeDuration,
   proveDecodable,
   run,
 } from './ffmpeg'
@@ -106,13 +107,18 @@ export async function splitSide(
   if (!LOSSLESS_FILE.test(input)) throw new Error(`not a lossless recording: ${ext}`)
   const probe = await probeAudio(input)
   const encoder = encoderArgs(probe, ext)
-  const durationSec = await probeDuration(input, signal)
+  const { size } = await stat(input)
+  // A FLAC written to a pipe has no length in its header. Counted to its last sample:
+  // probeDuration stops where the last block starts, up to 104 ms short.
+  const durationSec =
+    probe.headerSeconds ??
+    (await deliveredDurationSec(input, { signal, timeout: pcmTimeoutMs(size) }))
+  signal?.throwIfAborted()
   if (durationSec === null) throw new Error('the recording has no readable length')
   const checked = checkedPieces(pieces, durationSec)
   const names = pieceNames(checked)
   // The recording is read and as much again written, both perhaps on the same slow share.
-  const timeout = 2 * pcmTimeoutMs((await stat(input)).size, durationSec)
-  signal?.throwIfAborted()
+  const timeout = 2 * pcmTimeoutMs(size, durationSec)
 
   const stem = flatName(basename(input, extname(input))).replace(/[. ]+$/, '')
   const folder = await claimFolder(join(dirname(input), stem || '1'))
@@ -180,7 +186,8 @@ export async function splitSide(
     }
     return outputs
   } catch (err) {
-    for (const file of landed) await removeTemp(file)
+    for (const file of landed)
+      if (await removeTemp(file)) log.warn('splitSide could not delete a finished piece', file)
     for (const temp of temps) if (!(await removeTemp(temp))) tmpFiles?.untrack(temp)
     // Refused while anything is left inside, which is then not ours to delete.
     await rmdir(folder).catch(() => {})
