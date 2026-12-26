@@ -688,7 +688,7 @@
 }
 .portada main .kit > * {
   position: absolute;
-  background-image: url(/portada/hero/0.avif);
+  background-image: var(--window);
   background-repeat: no-repeat;
 }
 

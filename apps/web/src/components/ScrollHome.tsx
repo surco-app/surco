@@ -5,7 +5,8 @@ import { trackBrewCopy } from '../lib/analytics'
 import { HOME, PAGES } from '../lib/nav'
 import { SCENE_ANCHORS, SECTION_VIEWS } from '../lib/sceneAnchors'
 import { mountScrollHome, PROGRAMS, STILL } from '../lib/scrollHome'
-import type { ScrollHomeCopy } from '../lib/scrollHomeCopy'
+import { CRATE, type ScrollHomeCopy } from '../lib/scrollHomeCopy'
+import { SCROLL_STEPS } from '../lib/scrollHomeSteps'
 import { SITE } from '../lib/sitemap'
 import DownloadButton from './DownloadButton'
 import Footer from './Footer'
@@ -152,8 +153,13 @@ export default function ScrollHome({ copy }: { copy: ScrollHomeCopy }) {
   const root = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
-    if (root.current) return mountScrollHome(root.current, copy.tags.crate)
-  }, [copy])
+    if (root.current)
+      return mountScrollHome(root.current, {
+        crate: CRATE,
+        dir: `${DIR}/${lang}`,
+        steps: SCROLL_STEPS[lang] ?? [],
+      })
+  }, [lang])
 
   return (
     <div
@@ -190,8 +196,8 @@ export default function ScrollHome({ copy }: { copy: ScrollHomeCopy }) {
             </div>
             <div className="app" data-part="app">
               <Picture
-                name="first"
-                srcSet={twoSizes('first')}
+                name={`${lang}/first`}
+                srcSet={twoSizes(`${lang}/first`)}
                 alt={copy.appAlt}
                 width={2160}
                 height={1341}
@@ -259,13 +265,13 @@ export default function ScrollHome({ copy }: { copy: ScrollHomeCopy }) {
                 {copy.tags.fields.map((field, i) => (
                   <div key={field}>
                     <dt>{field}</dt>
-                    <dd>{copy.tags.crate[0].tags[i]}</dd>
+                    <dd>{CRATE[0].tags[i]}</dd>
                   </div>
                 ))}
               </dl>
             </div>
             <div className="box" data-part="box" aria-hidden="true">
-              {copy.tags.crate.map(({ cover }, i) => (
+              {CRATE.map(({ cover }, i) => (
                 <div key={cover} className="card" style={{ zIndex: 20 - i }}>
                   <svg
                     viewBox="0 0 24 24"
@@ -298,7 +304,7 @@ export default function ScrollHome({ copy }: { copy: ScrollHomeCopy }) {
               </p>
             </div>
             <div className="editor" data-part="editor" role="img" aria-label={copy.cues.alt}>
-              <Picture name="cues/dos" alt="" width={4320} height={1920} />
+              <Picture name={`${lang}/cues/dos`} alt="" width={4320} height={1920} />
               {['top', 'mid', 'low'].map((zone) => (
                 <div key={zone} className={zone}>
                   <canvas />
@@ -327,11 +333,11 @@ export default function ScrollHome({ copy }: { copy: ScrollHomeCopy }) {
                 <Picture
                   key={file}
                   className={i === 0 ? 'on' : ''}
-                  name={`llevar/${file}`}
+                  name={`${lang}/llevar/${file}`}
                   alt=""
                   width={2274}
                   height={1656}
-                  phone={{ name: `llevar/${file}-movil`, width: 1170, height: 870 }}
+                  phone={{ name: `${lang}/llevar/${file}-movil`, width: 1170, height: 870 }}
                 />
               ))}
             </div>
@@ -342,11 +348,11 @@ export default function ScrollHome({ copy }: { copy: ScrollHomeCopy }) {
           <figure id={SCENE_ANCHORS.player}>
             <SectionView location={SECTION_VIEWS.player} />
             <Picture
-              name="reproductor-es"
+              name={`${lang}/reproductor`}
               alt={copy.player.alt}
               width={4320}
               height={2682}
-              phone={{ name: 'platos-movil', width: 1560, height: 2544 }}
+              phone={{ name: `${lang}/platos-movil`, width: 1560, height: 2544 }}
             />
             <figcaption>
               <h3>{copy.player.title}</h3>
@@ -356,11 +362,11 @@ export default function ScrollHome({ copy }: { copy: ScrollHomeCopy }) {
           <figure className="b" id={SCENE_ANCHORS.review}>
             <SectionView location={SECTION_VIEWS.review} />
             <Picture
-              name="revisar-es"
+              name={`${lang}/revisar`}
               alt={copy.review.alt}
               width={4320}
               height={2682}
-              phone={{ name: 'revisar-movil', width: 1476, height: 690 }}
+              phone={{ name: `${lang}/revisar-movil`, width: 1476, height: 690 }}
             />
             <figcaption>
               <h3>{copy.review.title}</h3>
@@ -406,8 +412,8 @@ export default function ScrollHome({ copy }: { copy: ScrollHomeCopy }) {
           </div>
           <div className="end" data-part="end">
             <Picture
-              name="last"
-              srcSet={twoSizes('last')}
+              name={`${lang}/last`}
+              srcSet={twoSizes(`${lang}/last`)}
               alt={copy.doneAlt}
               width={2160}
               height={1341}

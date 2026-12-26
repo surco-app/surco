@@ -17,7 +17,7 @@ export type ScrollHomeCopy = {
     fake: string
     real: string
   }
-  tags: { title: string; lede: string; fields: readonly string[]; crate: readonly CrateEntry[] }
+  tags: { title: string; lede: string; fields: readonly string[] }
   cues: { title: string; lede: string; alt: string }
   programs: { title: string; lede: string; alt: string }
   player: { title: string; text: string; alt: string }
@@ -28,6 +28,84 @@ export type ScrollHomeCopy = {
   close: string
   doneAlt: string
 }
+
+// Titles, artists and labels are what the app wrote, so they are the same in every language.
+export const CRATE: readonly CrateEntry[] = [
+  {
+    cover: 'sash',
+    tags: [
+      'Encore Une Fois (Original 12")',
+      'Sash!',
+      'Encore Une Fois',
+      '1996',
+      'Euro House',
+      'No Colors',
+    ],
+  },
+  {
+    cover: 'tukan',
+    tags: [
+      'Light A Rainbow (CJ Stone Remix)',
+      'Tukan',
+      'Light A Rainbow',
+      '2001',
+      'Electronic',
+      'In Trance We Trust',
+    ],
+  },
+  {
+    cover: 'milk',
+    tags: [
+      'The Sun Always Shines On TV (Original Extended)',
+      'Milk Inc.',
+      'The Sun Always Shines On TV',
+      '2003',
+      'Electronic',
+      'Antler-Subway',
+    ],
+  },
+  {
+    cover: 'ivd',
+    tags: ['Try (Michael Woods Remix)', 'Ian Van Dahl', 'Try', '2002', 'Electronic', 'NuLife'],
+  },
+  {
+    cover: 'bullet',
+    tags: [
+      'Say Yeah',
+      'Bulletproof',
+      'Say Yeah / Dance To The Rhythm',
+      '2001',
+      'Electronic',
+      'Tidy',
+    ],
+  },
+  {
+    cover: 'sylver',
+    tags: [
+      "Livin' My Life (Original Extended)",
+      'Sylver',
+      "Livin' My Life",
+      '2003',
+      'Trance',
+      'Urban',
+    ],
+  },
+  {
+    cover: 'katty',
+    tags: [
+      'Take On Me (Speedomix)',
+      'Katty B.',
+      'Take On Me',
+      '2008',
+      'Italodance',
+      '21st Century Records',
+    ],
+  },
+  {
+    cover: 'lasgo',
+    tags: ['Surrender (Extended Mix)', 'Lasgo', 'Surrender', '2004', 'Trance', 'Positiva'],
+  },
+]
 
 // Every picture on this home is the app itself, recorded in one language. A language joins the
 // map when its own captures exist; until then it keeps the previous home, whose recording does
@@ -51,89 +129,6 @@ export const SCROLL_HOME: Partial<Record<Language, ScrollHomeCopy>> = {
       title: 'Las etiquetas, de Discogs, en un clic.',
       lede: 'También de Bandcamp, Beatport, Deezer, MusicBrainz y Apple Music.',
       fields: ['Título', 'Artista', 'Álbum', 'Año', 'Género', 'Sello'],
-      crate: [
-        {
-          cover: 'sash',
-          tags: [
-            'Encore Une Fois (Original 12")',
-            'Sash!',
-            'Encore Une Fois',
-            '1996',
-            'Euro House',
-            'No Colors',
-          ],
-        },
-        {
-          cover: 'tukan',
-          tags: [
-            'Light A Rainbow (CJ Stone Remix)',
-            'Tukan',
-            'Light A Rainbow',
-            '2001',
-            'Electronic',
-            'In Trance We Trust',
-          ],
-        },
-        {
-          cover: 'milk',
-          tags: [
-            'The Sun Always Shines On TV (Original Extended)',
-            'Milk Inc.',
-            'The Sun Always Shines On TV',
-            '2003',
-            'Electronic',
-            'Antler-Subway',
-          ],
-        },
-        {
-          cover: 'ivd',
-          tags: [
-            'Try (Michael Woods Remix)',
-            'Ian Van Dahl',
-            'Try',
-            '2002',
-            'Electronic',
-            'NuLife',
-          ],
-        },
-        {
-          cover: 'bullet',
-          tags: [
-            'Say Yeah',
-            'Bulletproof',
-            'Say Yeah / Dance To The Rhythm',
-            '2001',
-            'Electronic',
-            'Tidy',
-          ],
-        },
-        {
-          cover: 'sylver',
-          tags: [
-            "Livin' My Life (Original Extended)",
-            'Sylver',
-            "Livin' My Life",
-            '2003',
-            'Trance',
-            'Urban',
-          ],
-        },
-        {
-          cover: 'katty',
-          tags: [
-            'Take On Me (Speedomix)',
-            'Katty B.',
-            'Take On Me',
-            '2008',
-            'Italodance',
-            '21st Century Records',
-          ],
-        },
-        {
-          cover: 'lasgo',
-          tags: ['Surrender (Extended Mix)', 'Lasgo', 'Surrender', '2004', 'Trance', 'Positiva'],
-        },
-      ],
     },
     cues: {
       title: 'Marca el drop. El resto de cues se pone solo.',

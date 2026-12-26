@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { existsSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
@@ -10,11 +10,11 @@ import { LANGUAGES, type Language, loadI18n } from '../i18n'
 import { PAGES } from '../lib/nav'
 import { SCENE_ANCHORS } from '../lib/sceneAnchors'
 import { CUE_ART } from '../lib/scrollHome'
-import { SCROLL_HOME, type ScrollHomeCopy } from '../lib/scrollHomeCopy'
+import { CRATE, SCROLL_HOME, type ScrollHomeCopy } from '../lib/scrollHomeCopy'
+import { SCROLL_STEPS } from '../lib/scrollHomeSteps'
 import ScrollHome from './ScrollHome'
 
 const PUBLIC = join(import.meta.dirname, '../../public')
-const source = (file: string) => readFileSync(join(import.meta.dirname, file), 'utf8')
 const homes = Object.entries(SCROLL_HOME) as [Language, ScrollHomeCopy][]
 
 async function markup(lng: Language, copy: ScrollHomeCopy) {
@@ -86,20 +86,22 @@ describe('which languages get the scroll home', () => {
 describe.each(homes)('the scroll home in %s', (lng, copy) => {
   it('asks only for pictures that are on the site', async () => {
     const html = (await markup(lng, copy)).documentElement.outerHTML
-    const css = source('scrollHome.css')
-    const asked = new Set(`${html}${css}`.match(/\/portada\/[\w./-]+\.(?:avif|webp)/g))
+    const asked = new Set(html.match(/\/portada\/[\w./-]+\.(?:avif|webp)/g))
     expect(asked.size).toBeGreaterThan(20)
     for (const file of asked) expect(existsSync(join(PUBLIC, file)), file).toBe(true)
   })
 
   it('has every step of the app the scroll walks through', () => {
-    const engine = source('../lib/scrollHome.ts')
-    const steps = [...engine.matchAll(/\['(\d+-\d)', /g)].map(([, name]) => `${name}.avif`)
-    const files = readdirSync(join(PUBLIC, 'portada/hero'))
+    const steps = (SCROLL_STEPS[lng] ?? []).flat().map(([name]) => `${name}.avif`)
+    const files = readdirSync(join(PUBLIC, 'portada', lng, 'hero'))
+    expect(files).toContain('0.avif')
     expect(steps.length).toBeGreaterThan(20)
     expect(steps.filter((name) => !files.includes(name))).toEqual([])
     for (const name of CUE_ART)
-      expect(existsSync(join(PUBLIC, `portada/cues/${name}.avif`)), name).toBe(true)
+      expect(
+        existsSync(join(PUBLIC, 'portada', name === 'onda' ? '' : `${lng}/cues`, `${name}.avif`)),
+        name,
+      ).toBe(true)
   })
 
   it('keeps the anchors other pages and shared links point to', async () => {
@@ -115,8 +117,7 @@ describe.each(homes)('the scroll home in %s', (lng, copy) => {
   })
 
   it('fills one tag for each field the crate shows', () => {
-    for (const { cover, tags } of copy.tags.crate)
-      expect(tags, cover).toHaveLength(copy.tags.fields.length)
+    for (const { cover, tags } of CRATE) expect(tags, cover).toHaveLength(copy.tags.fields.length)
   })
 })
 
@@ -125,7 +126,7 @@ describe('when the page may not move', () => {
     const home = await mount(true)
     expect(home.hasAttribute('data-motion')).toBe(false)
     const asked = vi.mocked(fetch).mock.calls.map(([url]) => String(url))
-    expect(asked.filter((url) => url.includes('/portada/hero/'))).toEqual([])
+    expect(asked.filter((url) => url.includes('/hero/'))).toEqual([])
   })
 
   it('falls back to it when the browser cannot load or decode the captures, instead of leaving an empty stage', async () => {

@@ -1,6 +1,8 @@
 // Drives the scroll home. The markup is React's and never changes after the first render; this
 // only moves it, once per frame at most, from where each section stands on screen.
 
+import type { Step } from './scrollHomeSteps'
+
 export const PROGRAMS = [
   { name: 'Engine DJ', file: 'engine' },
   { name: 'Traktor', file: 'traktor' },
@@ -9,6 +11,8 @@ export const PROGRAMS = [
 ] as const
 
 type Crate = readonly { tags: readonly string[] }[]
+// What one language brings: where its captures live and how its recording moves forward.
+type Recording = { crate: Crate; dir: string; steps: readonly Step[][] }
 type Shot = { x: number; y: number; near: number }
 type Patch = [image: ImageBitmap, x: number, y: number, width: number, height: number]
 
@@ -16,7 +20,6 @@ type Patch = [image: ImageBitmap, x: number, y: number, width: number, height: n
 // screen is too short to hold a scene in place.
 export const STILL = '(prefers-reduced-motion: reduce), (max-height: 520px)'
 
-const DIR = '/portada'
 const PHONE_WIDTH = 820
 const HEADER = 64
 
@@ -36,20 +39,6 @@ const isPhone = () => isSmall() && innerWidth <= innerHeight
 const FW = 4320
 const FH = 2682
 
-// What changes from one state of the app to the next: [file, x, y, width, height].
-// biome-ignore format: a table of measurements, one state per line
-const PATCHES: [string, number, number, number, number][][] = [
-  [['1-1', 252, 323, 1107, 2325], ['1-2', 1431, 203, 1017, 1303], ['1-3', 2583, 360, 1626, 2115]],
-  [['2-2', 1461, 402, 875, 2280]],
-  [['3-2', 1431, 402, 1017, 2280], ['3-3', 2583, 782, 1626, 1693]],
-  [['4-1', 1036, 1881, 18, 18], ['4-2', 1431, 450, 1017, 2232], ['4-3', 2583, 354, 1632, 1047]],
-  [['5-3', 2583, 360, 1626, 824]],
-  [['6-3', 3376, 354, 839, 114]],
-  [['7-1', 270, 431, 1059, 1814], ['7-3', 2571, 2520, 1677, 120]],
-  [['8-0', 762, 49, 2655, 44], ['8-1', 110, 222, 1217, 2439], ['8-2', 1548, 555, 1, 1], ['8-3', 2571, 2520, 1677, 120]],
-  [['9-0', 762, 53, 44, 34], ['9-1', 345, 516, 984, 2145], ['9-3', 2571, 2520, 1677, 120]],
-  [['10-0', 762, 53, 2655, 34], ['10-1', 110, 222, 1219, 2180], ['10-2', 1548, 555, 1, 1], ['10-3', 2499, 360, 1821, 2280]],
-]
 const STATE_AT = [0, 0.317, 0.395, 0.464, 0.567, 0.61, 0.653, 0.773, 0.79, 0.808, 0.833]
 
 // [progress, focus x, focus y, closeness from 0 to 1]
@@ -86,6 +75,8 @@ const EDITOR_WIDTH = 4320
 const WAVE_TOP = 582
 const WAVE_HEIGHT = 1176
 const RUN = 4102
+// The one capture with no words in it, so every language shares it.
+const WAVE = '/portada/onda'
 const ZONE_TOP = [0, 540, 1770]
 const PHONE_ZONE_TOP = [0, 585, 1750]
 const STEPS: [number, string][] = [
@@ -118,7 +109,10 @@ function context(canvas: HTMLCanvasElement) {
   return g
 }
 
-export function mountScrollHome(root: HTMLElement, crateEntries: Crate): () => void {
+export function mountScrollHome(
+  root: HTMLElement,
+  { crate: crateEntries, dir, steps }: Recording,
+): () => void {
   const part = (name: string) => root.querySelector(`[data-part="${name}"]`) as HTMLElement
   const children = (el: HTMLElement) => [...el.children] as HTMLElement[]
   const off = new AbortController()
@@ -136,7 +130,7 @@ export function mountScrollHome(root: HTMLElement, crateEntries: Crate): () => v
   }
 
   async function bitmap(file: string) {
-    const response = await fetch(`${DIR}/${file}.avif`, { signal: off.signal })
+    const response = await fetch(`${file}.avif`, { signal: off.signal })
     if (!response.ok) throw new Error(`${file}: ${response.status}`)
     const image = await createImageBitmap(await response.blob())
     if (!off.signal.aborted) return image
@@ -177,7 +171,7 @@ export function mountScrollHome(root: HTMLElement, crateEntries: Crate): () => v
     if (cuesAsked) return
     cuesAsked = true
     for (const name of CUE_ART)
-      bitmap(`cues/${name}`)
+      bitmap(name === 'onda' ? WAVE : `${dir}/cues/${name}`)
         .then((image) => {
           cueArt[name] = image
           ask()
@@ -268,10 +262,12 @@ export function mountScrollHome(root: HTMLElement, crateEntries: Crate): () => v
     if (artAsked) return
     artAsked = true
     Promise.all([
-      bitmap('hero/0'),
-      ...PATCHES.map((set) =>
+      bitmap(`${dir}/hero/0`),
+      ...steps.map((set) =>
         Promise.all(
-          set.map(async ([file, ...box]): Promise<Patch> => [await bitmap(`hero/${file}`), ...box]),
+          set.map(
+            async ([file, ...box]): Promise<Patch> => [await bitmap(`${dir}/hero/${file}`), ...box],
+          ),
         ),
       ),
     ])
@@ -373,6 +369,7 @@ export function mountScrollHome(root: HTMLElement, crateEntries: Crate): () => v
   const holes = PIECES.map(() => box('hole'))
   const pieces = PIECES.map(() => box('piece'))
   kit.replaceChildren(floor, ...holes, ...pieces)
+  kit.style.setProperty('--window', `url(${dir}/hero/0.avif)`)
   floor.style.backgroundSize = '100% 100%'
   // Each piece is painted once at a larger size and scaled down, so moving never repaints it and
   // its tilted edges stay clean.
