@@ -70,13 +70,53 @@ describe('sideTracks', () => {
 
   // A side with an unknown or zero length would add up short and win or lose by accident.
   it.each([undefined, '', '0:00'])('does not judge a side by a sum missing %j', (unknown) => {
-    const partial = release(t('A1', '3:00'), t('A2', unknown), t('B1', '9:00'))
+    const partial = release(t('A1', '3:00'), t('A2', unknown), t('B1', '3:10'))
     expect(positions(sideTracks(partial, 180))).toEqual(['B1'])
   })
 
-  it('takes the first side when no side has all its lengths', () => {
-    const unknown = release(t('A1'), t('A2', '3:00'), t('B1'))
+  it('picks the unmeasured side when the measured one clearly is not the recording', () => {
+    const partial = release(t('A1', '20:00'), t('B1', '7:00'), t('B2'))
+    expect(positions(sideTracks(partial, 840))).toEqual(['B1', 'B2'])
+  })
+
+  // Turntable speed and rounded catalog lengths: a tenth, or half a minute on a short side.
+  // Side B adds up to exactly the recording here, but only by guessing.
+  it.each([
+    ['18:20', '10:00', 1200],
+    ['2:05', '0:50', 100],
+  ])('keeps a measured side of %s over a guessed one', (measured, half, soundSec) => {
+    const partial = release(t('A1', measured), t('B1', half), t('B2'))
+    expect(positions(sideTracks(partial, soundSec))).toEqual(['A1'])
+  })
+
+  it('fills a missing length with the average of its own side', () => {
+    const partial = release(t('A1', '30:00'), t('B1', '2:00'), t('B2'), t('C1', '5:00'), t('C2'))
+    expect(positions(sideTracks(partial, 600))).toEqual(['C1', 'C2'])
+  })
+
+  it('judges a side without any length by the average of the release', () => {
+    const partial = release(t('A1', '6:00'), t('B1'), t('B2'), t('C1'), t('C2'), t('C3'))
+    expect(positions(sideTracks(partial, 1080))).toEqual(['C1', 'C2', 'C3'])
+  })
+
+  it('keeps the closest side when all are measured and none fits', () => {
+    const measured = release(t('A1', '3:00'), t('B1', '5:00'))
+    expect(positions(sideTracks(measured, 1200))).toEqual(['B1'])
+  })
+
+  it('takes the first side when the release has no lengths at all', () => {
+    const unknown = release(t('A1'), t('A2'), t('B1'))
     expect(positions(sideTracks(unknown, 600))).toEqual(['A1', 'A2'])
+  })
+
+  it.each(['CD1-1', 'CD1', 'DVD'])('never takes %s for a side of the vinyl', (digital) => {
+    const bundle = release(t('A1', '3:00'), t('B1', '4:00'), t(digital, '20:00'))
+    expect(positions(sideTracks(bundle, 1200))).toEqual(['B1'])
+  })
+
+  it('takes the whole list of a release that is only CDs and DVDs', () => {
+    const discs = release(t('CD1-1', '3:00'), t('CD2-1', '4:00'), t('DVD1', '5:00'))
+    expect(positions(sideTracks(discs, 300))).toEqual(['CD1-1', 'CD2-1', 'DVD1'])
   })
 
   it('gives no tracks for a release without a tracklist', () => {
