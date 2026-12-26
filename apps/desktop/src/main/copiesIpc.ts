@@ -20,6 +20,8 @@ export interface CopiesProgram {
   pendingLog: (collectionPath: string) => boolean
   foldLog?: (collectionPath: string) => Promise<void>
   exclusive: <T>(collectionPath: string, task: () => Promise<T>) => Promise<T>
+  // What a restore runs in instead, when replacing the collection asks for more than the queue.
+  replacing?: <T>(collectionPath: string, task: () => Promise<T>) => Promise<T>
   // The waiting queue a restore discarded, for the tracks held pending on it.
   onDiscarded?: () => void
   // The collection is the copy now: what Surco keeps about it is read again.
@@ -133,7 +135,7 @@ export function restoreProgramCopy(
               foldLog: deps.foldLog,
               discardQueue,
               busy: converting,
-              exclusive: (task) => deps.exclusive(collectionPath, task),
+              exclusive: (task) => (deps.replacing ?? deps.exclusive)(collectionPath, task),
             },
           )
       if (result.ok) deps.onRestored?.()

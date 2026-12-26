@@ -109,6 +109,27 @@ describe('copies:status', () => {
     expect(traktor.copies).toEqual([])
   })
 
+  // Replacing m.db waits for the reads of a big library, up to half a minute: a panel that only
+  // lists copies must not pay it, only the restore.
+  it('takes the wait for replacing the library only for a restore, never to list the copies', async () => {
+    const mdb = collection('m.db')
+    await takeCopy(mdb, [], 'run', 1000)
+    const waited: string[] = []
+    const replacing: CopiesProgram['replacing'] = (path, task) => {
+      waited.push(path)
+      return task()
+    }
+    registerCopiesIpc(
+      programs({ engine: { collectionPath: () => mdb, replacing } }),
+      broadcast,
+      () => false,
+    )
+    await status()
+    expect(waited).toEqual([])
+    expect(await handlerFor('copies:restore')({}, 'engine', '1000')).toMatchObject({ ok: true })
+    expect(waited).toEqual([mdb])
+  })
+
   it('lists only programs found on this machine', async () => {
     registerCopiesIpc(
       programs({ engine: { collectionPath: () => collection('m.db') } }),

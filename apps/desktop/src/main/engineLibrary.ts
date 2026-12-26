@@ -18,6 +18,7 @@ import {
 } from './engine'
 import { foldEngineWal } from './enginePlaylists'
 import { isEngineDjRunning } from './engineProcess'
+import { whileNobodyReadsEngine } from './engineReadGate'
 import { renameEngineDatabase } from './engineRename'
 import { backupOf } from './libraryBackups'
 import { pathKey } from './libraryPathKey'
@@ -152,6 +153,12 @@ export function withEngineDatabase<T>(dbPath: string, task: () => Promise<T>): P
 // asked of it, and fold away the frames a restore refuses to overwrite.
 export function writeEngineDatabase<T>(dbPath: string, task: () => Promise<T>): Promise<T> {
   return withEngineDatabase(dbPath, () => foldLeftJournal(dbPath).then(task))
+}
+
+// A restore renames its copy over m.db too, so on Windows it waits for Surco's own reads. It
+// checks by itself that Engine is closed before each file it puts back.
+export function restoringEngineDatabase<T>(dbPath: string, task: () => Promise<T>): Promise<T> {
+  return withEngineDatabase(dbPath, () => whileNobodyReadsEngine(task))
 }
 
 // How long the writer waits before a rewrite, so the tracks of a run that finish a moment

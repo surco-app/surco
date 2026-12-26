@@ -190,6 +190,7 @@ import {
   addToEngineLibrary,
   dumpEngineLibrary,
   foldLeftJournal,
+  restoringEngineDatabase,
   withEngineDatabase,
 } from './engineLibrary'
 import { engineEdit } from './enginePlaylistEditIpc'
@@ -3531,6 +3532,7 @@ function registerIpc(): void {
       pendingLog: enginePendingLog,
       foldLog: foldLeftJournal,
       exclusive: withEngineDatabase,
+      replacing: restoringEngineDatabase,
       onDiscarded: () => queueDiscarded('engine'),
     },
     serato: {
