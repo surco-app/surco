@@ -38,7 +38,7 @@ const ofType = (id: ProductPageId, lang: Language, type: string) =>
 const shape = (copy: ProductCopy) =>
   copy.blocks.map((block) => ({
     kind: block.kind,
-    tones: block.kind === 'list' ? block.items.map((item) => item.tone) : undefined,
+    tones: block.kind === 'verdicts' ? block.items.map((item) => item.tone) : undefined,
     image: block.kind === 'shot' ? block.image : undefined,
     products: block.kind === 'compare' ? block.products : undefined,
   }))

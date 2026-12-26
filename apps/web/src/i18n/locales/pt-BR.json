@@ -4009,9 +4009,9 @@
   },
   "productPages": {
     "common": {
-      "home": "Início",
       "feature": "Função",
-      "note": "Grátis. Também para Windows e Linux. Sem conta."
+      "note": "Grátis. Também para Windows e Linux. Sem conta.",
+      "cardAlt": "A ficha de uma faixa no Surco, com a capa e as tags preenchidas e já convertida para AIFF"
     },
     "fakeFlacDetector": {
       "metaTitle": "Detector de FLAC falso grátis para Mac, Windows e Linux",
@@ -4026,6 +4026,43 @@
           "kind": "spectra",
           "title": "Como é um falso",
           "lede": "Um MP3 joga fora as frequências mais altas para ocupar menos espaço. Se você o converte de volta para FLAC ou WAV, o arquivo cresce, mas o que foi cortado continua cortado. No espectro, isso aparece como um teto reto."
+        },
+        {
+          "kind": "verdicts",
+          "title": "O que ele detecta",
+          "lede": "Cinco exemplos. O contorno é o que o arquivo promete. O preenchimento, o que há dentro.",
+          "items": [
+            {
+              "title": "Fonte com perdas",
+              "measure": "17 de 22 kHz",
+              "text": "Era um MP3 ou um AAC.",
+              "tone": "danger"
+            },
+            {
+              "title": "Qualidade ruim",
+              "measure": "11 de 22 kHz",
+              "text": "Veio de um bitrate baixo.",
+              "tone": "danger"
+            },
+            {
+              "title": "Possível reprocessamento",
+              "measure": "Agudos recriados",
+              "text": "Uma suspeita, não uma prova.",
+              "tone": "warn"
+            },
+            {
+              "title": "Hi-res falso",
+              "measure": "22 de 48 kHz",
+              "text": "Esticado a partir de 44,1 kHz.",
+              "tone": "neutral"
+            },
+            {
+              "title": "Bits preenchidos",
+              "measure": "16 de 24 bits",
+              "text": "Soa igual a 16 bits.",
+              "tone": "neutral"
+            }
+          ]
         },
         {
           "kind": "steps",
@@ -4062,37 +4099,6 @@
             {
               "title": "Converta",
               "text": "Para AIFF para o CDJ ou para MP3 para o pendrive, levando junto as tags, a capa e os cues do Traktor."
-            }
-          ]
-        },
-        {
-          "kind": "list",
-          "title": "O que ele detecta",
-          "items": [
-            {
-              "title": "Fonte com perdas.",
-              "text": "Um FLAC, WAV ou AIFF feito a partir de um MP3 ou AAC.",
-              "tone": "danger"
-            },
-            {
-              "title": "Qualidade ruim.",
-              "text": "Agudos cortados tão baixo que o áudio veio de um arquivo de bitrate baixo.",
-              "tone": "danger"
-            },
-            {
-              "title": "Possível reprocessamento.",
-              "text": "Uma suspeita, não uma prova, por isso aparece em âmbar.",
-              "tone": "warn"
-            },
-            {
-              "title": "Hi-res falso.",
-              "text": "Um arquivo “hi-res” esticado a partir de 44,1 kHz, cortado onde um de 44,1 seria cortado.",
-              "tone": "neutral"
-            },
-            {
-              "title": "Bits preenchidos.",
-              "text": "Áudio de 16 bits guardado como 24. Soa igual, e o Surco pode salvá-lo como 16 bits reais.",
-              "tone": "neutral"
             }
           ]
         },
@@ -4474,8 +4480,9 @@
       "crumb": "Comparar",
       "h1": "Como o Surco se compara.",
       "lede": "Preços e sistemas conferidos no próprio site de cada produto em dezembro de 2026, e o que cada ferramenta faz melhor que o Surco.",
-      "shotAlt": "O Surco com a lista de faixas, o editor e o editor de cues",
-      "shotCaption": "Uma janela só para etiquetar, verificar, converter e levar as faixas para o seu software de DJ.",
+      "shotAlt": "O Surco busca uma faixa no Discogs, preenche as tags e a converte para AIFF",
+      "shotTitle": "Uma janela só.",
+      "shotCaption": "Para etiquetar, verificar, converter e levar as faixas para o seu software de DJ.",
       "blocks": [
         {
           "kind": "compare",
@@ -4608,7 +4615,7 @@
       "crumb": "Dados",
       "h1": "O Surco em resumo.",
       "lede": "Um app de desktop grátis e open source para DJs e colecionadores de música que etiqueta, verifica, converte e organiza faixas para o software de DJ deles.",
-      "shotAlt": "O Surco com a lista de faixas, o editor e o editor de cues",
+      "shotAlt": "O Surco busca uma faixa no Discogs, preenche as tags e a converte para AIFF",
       "shotCaption": "Uma janela só para etiquetar, verificar, converter e levar as faixas para o seu software de DJ.",
       "blocks": [
         {
@@ -4670,22 +4677,22 @@
           "title": "Limites",
           "items": [
             {
-              "title": "Só no macOS.",
+              "title": "Só no macOS",
               "text": "A integração com o Apple Music e a instalação com o Homebrew.",
               "tone": "neutral"
             },
             {
-              "title": "ALAC.",
+              "title": "ALAC",
               "text": "Não consegue guardar os cue points do Traktor. Os outros formatos guardam.",
               "tone": "neutral"
             },
             {
-              "title": "Pendrives do rekordbox.",
+              "title": "Pendrives do rekordbox",
               "text": "Para gravar um, o rekordbox precisa estar fechado.",
               "tone": "neutral"
             },
             {
-              "title": "Cues automáticos.",
+              "title": "Cues automáticos",
               "text": "As versões oficiais incluem um motor de cues privado. O código open source traz um mais simples por trás da mesma interface.",
               "tone": "neutral"
             }

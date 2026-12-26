@@ -1,6 +1,8 @@
-/* The scroll home. Everything hangs from .portada so no other page is touched, and
+/* The scroll home, and the width and dark rooms that .wide pages borrow from it. Everything
+   hangs from one of the two so no other page is touched, and
    index.css imports it into the components layer so the shared buttons keep their utilities. */
-.portada {
+.portada,
+.wide {
   --edge: max(clamp(20px, 4vw, 56px), calc((100vw - 1320px) / 2 + 56px));
 }
 /* The dark rooms swap the palette instead of naming colours, so the shared header, footer and
@@ -9,7 +11,9 @@
 .portada .cues,
 .portada .close,
 .portada > footer,
-.portada[data-room] > header {
+.portada[data-room] > header,
+.wide .room,
+.wide > footer {
   --color-bg: #0a0a0a;
   --color-bg2: #171717;
   --color-surface: #171717;
@@ -27,14 +31,28 @@
   --color-edge: #4a5565;
   color: #f9fafb;
 }
-.portada > footer {
+/* Seen through, a light header turns gray over a dark room. */
+.wide > header {
+  background: var(--color-bg) !important;
+}
+.wide .room {
+  background: #0a0a0a;
+  --color-red: #f7768e;
+  --color-amber: #e0af68;
+  --color-green: #9ece6a;
+}
+.portada > footer,
+.wide > footer {
   background: #0a0a0a;
   margin-top: 0 !important;
 }
 /* The page is wider than the rest of the site, and the logo starts on its same line. */
 .portada > header > div,
+.wide > header > div,
 .portada > footer > div:first-child,
-.portada > footer > div:last-child > div {
+.wide > footer > div:first-child,
+.portada > footer > div:last-child > div,
+.wide > footer > div:last-child > div {
   max-width: none !important;
   padding-inline: var(--edge) !important;
 }
