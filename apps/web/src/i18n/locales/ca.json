@@ -720,13 +720,10 @@
   "guide": {
     "metaTitle": "Com fer servir Surco: guia pas a pas",
     "metaDescription": "Guia de Surco pas a pas. Importa pistes, etiqueta-les des de Discogs, Bandcamp, Deezer, Beatport, MusicBrainz i Apple Music, analitza l'espectre, converteix, marca cues i porta-ho tot a Apple Music, rekordbox, Engine DJ, Traktor, Serato o VirtualDJ.",
-    "kicker": "Guia",
     "title": "Com fer servir Surco",
     "lede": "De deixar anar les pistes a tenir-les a punt per punxar, en vint-i-dos passos curts.",
     "tocLabel": "En aquesta guia",
-    "shotPlaceholder": "Captura properament",
     "outroTitle": "A punt per provar-ho",
-    "outroLede": "Baixa Surco i prepara les primeres pistes en un parell de minuts.",
     "groups": [
       {
         "id": "start",

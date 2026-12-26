@@ -262,20 +262,13 @@ function BlockBody({ block }: { block: Block }) {
     case 'shot': {
       const image = imageOf(block.image, i18n.language as Language)
       return (
-        <>
-          <Title title={block.title} lede={block.lede} />
-          <figure>
-            <img
-              src={image.src}
-              alt={block.alt}
-              width={image.width}
-              height={image.height}
-              loading="lazy"
-              className={SHOT}
-            />
-            <figcaption className={`mt-5 ${TEXT}`}>{block.caption}</figcaption>
-          </figure>
-        </>
+        <div className="grid items-center gap-x-[clamp(32px,7vw,120px)] gap-y-9 lg:grid-cols-2">
+          <div>
+            <Title title={block.title} lede={block.lede} />
+            <p className={`mt-5 max-w-[42em] ${TEXT}`}>{block.caption}</p>
+          </div>
+          <img {...image} alt={block.alt} loading="lazy" className={SHOT} />
+        </div>
       )
     }
   }

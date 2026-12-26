@@ -720,13 +720,10 @@
   "guide": {
     "metaTitle": "Come usare Surco, guida passo passo",
     "metaDescription": "Guida a Surco passo passo. Importa i brani, aggiungi i tag da Discogs, Bandcamp, Deezer, Beatport, MusicBrainz e Apple Music, analizza lo spettro, converti, segna i cue e portali su Apple Music, rekordbox, Engine DJ, Traktor, Serato o VirtualDJ.",
-    "kicker": "Guida",
     "title": "Come usare Surco",
     "lede": "Dal trascinare i brani ad averli pronti da suonare, in ventidue brevi passaggi.",
     "tocLabel": "In questa guida",
-    "shotPlaceholder": "Schermata in arrivo",
     "outroTitle": "Pronto a provarlo",
-    "outroLede": "Scarica Surco e prepara i tuoi primi brani in un paio di minuti.",
     "groups": [
       {
         "id": "start",

@@ -720,13 +720,10 @@
   "guide": {
     "metaTitle": "Cómo usar Surco: guía paso a paso",
     "metaDescription": "Guía de Surco paso a paso: importar pistas, etiquetar desde Discogs, Bandcamp, Deezer, Beatport, MusicBrainz y Apple Music, analizar el espectro, convertir, marcar cues y llevarlo a Apple Music, rekordbox, Engine DJ, Traktor, Serato o VirtualDJ.",
-    "kicker": "Guía",
     "title": "Cómo usar Surco",
     "lede": "De soltar tus pistas a tenerlas listas para pinchar, en veintidós pasos cortos.",
     "tocLabel": "En esta guía",
-    "shotPlaceholder": "Captura próximamente",
     "outroTitle": "Listo para probarlo",
-    "outroLede": "Descarga Surco y prepara tus primeras pistas en un par de minutos.",
     "groups": [
       {
         "id": "start",

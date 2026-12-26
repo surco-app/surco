@@ -720,13 +720,10 @@
   "guide": {
     "metaTitle": "Surco の使い方：ステップバイステップガイド",
     "metaDescription": "Surcoのステップガイド。トラックの読み込み、Discogs・Bandcamp・Deezer・Beatport・MusicBrainz・Apple Musicでのタグ付け、スペクトラム分析、変換、キューの設定、そしてApple Music・rekordbox・Engine DJ・Traktor・Serato・VirtualDJへの書き出しまで。",
-    "kicker": "ガイド",
     "title": "Surco の使い方",
     "lede": "トラックの追加からプレイの準備が整うまで、22の短いステップで解説します。",
     "tocLabel": "このガイドでは",
-    "shotPlaceholder": "スクリーンショット近日公開",
     "outroTitle": "試す準備ができました",
-    "outroLede": "Surco をダウンロードして、数分で最初のトラックを準備しましょう。",
     "groups": [
       {
         "id": "start",

@@ -124,9 +124,16 @@ node guide-shots.mjs [sectionId ...] [--lang es,en]  # /guia walkthrough
 
 - `use-case-shots.mjs` marks the settings each recipe names; `recipe-labels.mjs` names
   them in languages the website does not carry, through the app catalogues.
+- Every guide shot is a crop, three device pixels a point: a scene's `frame` names what to keep
+  and `save()` writes the size to `apps/web/src/lib/guideShots.json`, which the pages declare and
+  `guideShots.test.ts` checks against the files. `importar` and `lista` list the tracks of
+  `$SURCO_HERO_DIR` (default, the hero's folder on the NAS); a copy with covers looks better.
+- The shots are public and the DJ's playlists are not: `rekordboxClone(lang)` renames the clone's
+  folders by their id (`PLAYLIST_NAMES`) before any scene opens it, and the reference track's
+  Grouping is emptied. Look at a new shot for real names before committing it.
 - `guide-shots.mjs` plays every scene on a copy of the reference track (Tina Cousins, Pray, on the
   NAS) and needs the network for the live search. The rekordbox scenes run on an APFS
-  clone of this Mac's collection; conversions go to a throwaway profile. Most of them
+  clone of this Mac's collection, kept as `$TMPDIR/surco-guide-rekordbox-<lang>`; conversions go to a throwaway profile. Most of them
   never save. The two that do (`rejilla` and `sesion`) get a clone to themselves, made
   anew and removed after the shot, so rekordbox must be closed when they start.
   The grid and cue scenes (`rejilla`, `rekordbox`) share one launch. The flow menu is only

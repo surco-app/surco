@@ -720,13 +720,10 @@
   "guide": {
     "metaTitle": "How to use Surco: step-by-step guide",
     "metaDescription": "Surco step by step: import tracks, tag from Discogs, Bandcamp, Deezer, Beatport, MusicBrainz and Apple Music, analyze the spectrum, convert, mark cues and take it to Apple Music, rekordbox, Engine DJ, Traktor, Serato or VirtualDJ.",
-    "kicker": "Guide",
     "title": "How to use Surco",
     "lede": "From dropping your tracks to having them ready to play, in twenty-two short steps.",
     "tocLabel": "In this guide",
-    "shotPlaceholder": "Screenshot coming soon",
     "outroTitle": "Ready to try it",
-    "outroLede": "Download Surco and get your first tracks ready in a couple of minutes.",
     "groups": [
       {
         "id": "start",

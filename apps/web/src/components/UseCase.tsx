@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { ISSUES_URL } from '../config'
 import type { Language } from '../i18n'
 import { trackGithubClick } from '../lib/analytics'
+import { guideShot } from '../lib/guideShot'
 import { PAGES } from '../lib/nav'
 import {
   DJ_PROGRAM_NAMES,
@@ -24,8 +25,11 @@ import Lightbox from './Lightbox'
 import Reveal from './Reveal'
 import ScrollProgress from './ScrollProgress'
 
-const SCREEN_WIDTH = 1440
-const SCREEN_HEIGHT = 867
+// A recipe shows a whole window of its own, or borrows the guide's crop of one.
+const screenOf = (shot: string) =>
+  shot.startsWith('guide/')
+    ? guideShot(shot.slice('guide/'.length))
+    : { src: `/${shot}`, width: 1440, height: 867 }
 
 type Setting = {
   tab: string
@@ -223,10 +227,8 @@ export default function UseCasePage({ id }: { id: string }) {
                   className="mt-8 block w-full cursor-zoom-in overflow-hidden rounded-xl border border-line"
                 >
                   <img
-                    src={`/${c.shot}`}
+                    {...screenOf(c.shot)}
                     alt={c.shotCaption}
-                    width={SCREEN_WIDTH}
-                    height={SCREEN_HEIGHT}
                     loading="lazy"
                     className="block h-auto w-full"
                   />

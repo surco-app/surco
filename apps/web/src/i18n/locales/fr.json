@@ -720,13 +720,10 @@
   "guide": {
     "metaTitle": "Comment utiliser Surco : guide pas à pas",
     "metaDescription": "Surco pas à pas : importer des morceaux, les taguer depuis Discogs, Bandcamp, Deezer, Beatport, MusicBrainz et Apple Music, analyser le spectre, convertir, poser des cues et tout envoyer vers Apple Music, rekordbox, Engine DJ, Traktor, Serato ou VirtualDJ.",
-    "kicker": "Guide",
     "title": "Comment utiliser Surco",
     "lede": "Du moment où tu déposes tes morceaux jusqu’à ce qu’ils soient prêts à jouer, en vingt-deux étapes courtes.",
     "tocLabel": "Dans ce guide",
-    "shotPlaceholder": "Capture bientôt disponible",
     "outroTitle": "Prêt à l’essayer",
-    "outroLede": "Télécharge Surco et prépare tes premiers morceaux en quelques minutes.",
     "groups": [
       {
         "id": "start",
