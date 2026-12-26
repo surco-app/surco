@@ -272,7 +272,7 @@ const COVER_AREAS = new Set([
 const WORDS_IN_A_SENTENCE = new Set([
   'components/ActivityPanel.tsx: onClick={() => openUrl(part)}',
   'components/ConvertFooter.tsx: data-testid="verify-open-originals"',
-  "components/DiscogsPanel.tsx: onClick={() => onOpenSettings('search')}",
+  'components/SearchResults.tsx: onClick={onOpenSettings}',
 ])
 const UNPRESSED = [
   ROW_BUTTONS,

@@ -1,23 +1,23 @@
-import { ArrowRight, Check, Sparkles, TriangleAlert } from 'lucide-react'
+import { ArrowRight, Check, Sparkles } from 'lucide-react'
 import type React from 'react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Release, ReleaseTrack, SearchProviderId } from '../../../shared/types'
 import { type Assignment, assignTracks, reassign } from '../lib/assign'
 import { matchTargetOf } from '../lib/autoMatch'
-import { keepCoverArg } from '../lib/coverSource'
 import { formatTime } from '../lib/duration'
 import { readLabelPage } from '../lib/labelPage'
 import {
-  buildReleaseMeta,
   confidenceTier,
   durationDiffers,
   type ReleaseMetaPatch,
   trackDisplayTitle,
 } from '../lib/release'
+import { releasePatches } from '../lib/releasePatches'
 import { useAppSettings } from '../lib/settingsContext'
 import { matchStatKey } from '../lib/stats'
 import type { TrackItem } from '../types'
+import { LengthWarning } from './LengthWarning'
 import { Select } from './Select'
 import { Tooltip } from './Tooltip'
 
@@ -96,30 +96,11 @@ export function AlbumMatchRows({ files, release: given, onApply }: Props): React
   }, [release, fileIds])
 
   function apply(): void {
-    const patches = assignments.flatMap((a) => {
-      const file = files.find((f) => f.id === a.id)
-      if (!a.track || !file) return []
-      // Match this file's text tags to its track, but keep any cover it already
-      // carries rather than overwriting it with the release image — the same
-      // non-destructive rule as the single-track editor. Files with no cover are
-      // filled from the release.
-      return [
-        {
-          id: a.id,
-          patch: buildReleaseMeta(
-            file.meta,
-            release,
-            a.track,
-            keepCoverArg(file, replaceLowResCover),
-            importFields,
-            genrePresets,
-            fullReleaseDate,
-            file.appliedRelease,
-            ignoredGenres,
-          ),
-        },
-      ]
-    })
+    const patches = releasePatches(
+      assignments.map((a) => ({ file: files.find((f) => f.id === a.id), track: a.track })),
+      release,
+      { importFields, genrePresets, ignoredGenres, fullReleaseDate, replaceLowResCover },
+    )
     if (!patches.length) return
     onApply(patches, release.provider)
     window.api.recordStat(matchStatKey(release.provider), patches.length)
@@ -157,14 +138,11 @@ export function AlbumMatchRows({ files, release: given, onApply }: Props): React
                   </span>
                 )}
                 {lengthMismatch && (
-                  <span
-                    data-testid={`match-length-mismatch-${a.id}`}
-                    role="img"
-                    aria-label={lengthMismatch}
-                    className="group/dot relative ml-1 inline-flex text-warn"
-                  >
-                    <TriangleAlert className="h-3 w-3" aria-hidden="true" />
-                    <Tooltip label={lengthMismatch} align="start" scope="dot" />
+                  <span className="ml-1">
+                    <LengthWarning
+                      testid={`match-length-mismatch-${a.id}`}
+                      label={lengthMismatch}
+                    />
                   </span>
                 )}
               </span>

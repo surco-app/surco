@@ -65,6 +65,8 @@ Verde, ámbar y rojo (`good`, `warn`, `danger`) solo dicen un estado. Nunca ador
 | Un campo que se escribe | `Field` | `components/Field.tsx` |
 | Elegir uno entre pocos valores | `SegmentedControl` | `components/SegmentedControl.tsx` |
 | Subir o bajar un número pequeño de uno en uno | `CountStepper` | `components/CountStepper.tsx` |
+| Avisar de que la duración no es la del disco | `LengthWarning` | `components/LengthWarning.tsx` |
+| Los resultados de buscar un disco, su espera, el vacío y los avisos del pie | `ResultSummary`, `SkeletonRows`, `NoResults`, `HeldResults` y `SearchNotices` | `components/SearchResults.tsx` |
 | Oír un trozo de un archivo, suelto en una fila o con aro junto a una onda | `AuditionButton` | `components/AuditionButton.tsx` |
 | Botón principal de una ventana | `PRIMARY_BUTTON` | `lib/buttons.ts` |
 | Botón principal dentro de un panel | `PRIMARY_BUTTON_SMALL` | `lib/buttons.ts` |
