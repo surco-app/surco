@@ -57,7 +57,6 @@
     "closing": "Experimente com as suas faixas.",
     "groups": [
       {
-        "kick": "converter",
         "title": "Converter",
         "replaces": "no lugar de um conversor",
         "short": "Converter",
@@ -110,7 +109,6 @@
         ]
       },
       {
-        "kick": "etiquetar",
         "title": "Etiquetar",
         "replaces": "no lugar de seis sites e um editor de tags",
         "short": "Etiquetar",
@@ -183,7 +181,6 @@
         ]
       },
       {
-        "kick": "analisar",
         "title": "Analisar a qualidade",
         "replaces": "no lugar de um analisador de espectro",
         "short": "Qualidade",
@@ -251,7 +248,6 @@
         ]
       },
       {
-        "kick": "programas de dj",
         "title": "rekordbox, Traktor, Engine DJ, Serato e VirtualDJ",
         "replaces": "no lugar do seu gerenciador de biblioteca",
         "short": "Programas",
@@ -359,7 +355,6 @@
         ]
       },
       {
-        "kick": "player",
         "title": "Player",
         "replaces": "teste a mixagem antes de tocá-la",
         "short": "Player",
@@ -417,7 +412,6 @@
         ]
       },
       {
-        "kick": "biblioteca",
         "title": "Apple Music e suas pastas",
         "replaces": "sem duas cópias de nada",
         "short": "Biblioteca",
@@ -470,7 +464,6 @@
         ]
       },
       {
-        "kick": "rede de segurança",
         "title": "Nada se perde",
         "replaces": "cópias antes de cada gravação",
         "short": "Cópias",

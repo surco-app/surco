@@ -57,7 +57,6 @@
     "closing": "Pruébalo con tus pistas.",
     "groups": [
       {
-        "kick": "convertir",
         "title": "Convertir",
         "replaces": "en vez de un conversor",
         "short": "Convertir",
@@ -110,7 +109,6 @@
         ]
       },
       {
-        "kick": "etiquetar",
         "title": "Etiquetar",
         "replaces": "en vez de seis webs y un editor de etiquetas",
         "short": "Etiquetar",
@@ -183,7 +181,6 @@
         ]
       },
       {
-        "kick": "analizar",
         "title": "Analizar la calidad",
         "replaces": "en vez de un analizador de espectro",
         "short": "Calidad",
@@ -251,7 +248,6 @@
         ]
       },
       {
-        "kick": "programas de dj",
         "title": "rekordbox, Traktor, Engine DJ, Serato y VirtualDJ",
         "replaces": "en vez de tu gestor de biblioteca",
         "short": "Programas",
@@ -359,7 +355,6 @@
         ]
       },
       {
-        "kick": "reproductor",
         "title": "Reproductor",
         "replaces": "prueba la mezcla antes de pincharla",
         "short": "Reproductor",
@@ -417,7 +412,6 @@
         ]
       },
       {
-        "kick": "biblioteca",
         "title": "Apple Music y tus carpetas",
         "replaces": "sin dos copias de nada",
         "short": "Biblioteca",
@@ -470,7 +464,6 @@
         ]
       },
       {
-        "kick": "red de seguridad",
         "title": "Nada se pierde",
         "replaces": "copias antes de cada escritura",
         "short": "Copias",
