@@ -37,6 +37,24 @@ describe('openIndexRows', () => {
     ])
   })
 
+  // On a compilation the act and the composer may be written on the row alone, and without them
+  // the songs would be tagged with the artist of the record.
+  it('credits the tracks as their row does, unless they carry credits of their own', () => {
+    const credits = {
+      artists: [{ name: 'Act' }],
+      extraartists: [{ name: 'C', role: 'Composed By' }],
+    }
+    const own = {
+      artists: [{ name: 'Guest' }],
+      extraartists: [{ name: 'G', role: 'Written-By' }],
+    }
+    const suite = { ...index([t('A1'), { ...t('A2'), ...own }]), ...credits }
+    expect(opened(suite)).toEqual([
+      { ...t('A1'), ...credits },
+      { ...t('A2'), ...own },
+    ])
+  })
+
   // Discogs writes the parts of a medley in every one of these ways.
   it.each([
     ['A1a', 'A1b', 'A1'],

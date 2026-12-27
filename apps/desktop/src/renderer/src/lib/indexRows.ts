@@ -25,8 +25,14 @@ function tracksOf(row: ReleaseTrack): ReleaseTrack[] {
     const position = track.position.replace(LETTER_PART, '$1').replace(NUMBER_PART, '$1')
     grooves.set(position, [...(grooves.get(position) ?? []), track])
   }
-  return [...grooves].flatMap(([position, parts]) => {
-    if (parts.every((part) => part.position === position)) return parts
+  return [...grooves].flatMap(([position, parts]): ReleaseTrack[] => {
+    if (parts.every((part) => part.position === position)) {
+      return parts.map((part) => ({
+        ...part,
+        artists: part.artists?.length ? part.artists : row.artists,
+        extraartists: part.extraartists?.length ? part.extraartists : row.extraartists,
+      }))
+    }
     const lengths = knownLengths(parts)
     const summed = lengths.length === parts.length ? formatTime(sum(lengths)) : undefined
     // The row's length covers everything under it, so it is one groove's only when alone.
