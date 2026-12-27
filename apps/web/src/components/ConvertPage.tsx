@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Language } from '../i18n'
 import {
@@ -39,6 +40,38 @@ function Formats({ label, formats }: { label: string; formats: string[] }) {
   )
 }
 
+// Covers its whole row, so on a phone the tap lands anywhere on it. Wider screens have room for
+// every reason and never show it. Without scripts nothing could open, so nothing is folded.
+function Fold({
+  label,
+  open,
+  onToggle,
+  className,
+}: {
+  label: string
+  open: boolean
+  onToggle: () => void
+  className: string
+}) {
+  return (
+    <button
+      type="button"
+      data-testid="convert-fold"
+      aria-label={label}
+      aria-expanded={open}
+      onClick={onToggle}
+      className={`absolute inset-0 flex cursor-pointer items-start justify-end pt-5 [@media(scripting:none)]:hidden ${className}`}
+    >
+      <span
+        aria-hidden="true"
+        className={`font-mono text-lg leading-none font-normal text-blue transition-transform duration-200 ${open ? 'rotate-45' : ''}`}
+      >
+        +
+      </span>
+    </button>
+  )
+}
+
 export default function ConvertPage({ page }: { page: Page }) {
   const { t, i18n } = useTranslation()
   const lang = i18n.language as Language
@@ -47,6 +80,9 @@ export default function ConvertPage({ page }: { page: Page }) {
   const steps = t(`${page}.steps.items`, { returnObjects: true }) as Item[]
   const faq = t(`${page}.faq.items`, { returnObjects: true }) as Qa[]
   const shots = convertShots(page)
+  const [unfolded, setUnfolded] = useState<string[]>([])
+  const toggle = (id: string) =>
+    setUnfolded((ids) => (ids.includes(id) ? ids.filter((other) => other !== id) : [...ids, id]))
 
   return (
     <div className="wide min-h-screen bg-bg text-fg antialiased">
@@ -111,18 +147,28 @@ export default function ConvertPage({ page }: { page: Page }) {
               {rows.map((row) => (
                 <tr
                   key={row.what}
-                  className="border-t border-line align-baseline max-lg:grid max-lg:gap-1.5 max-lg:py-5 lg:[&>*]:py-[clamp(20px,3vh,30px)] lg:[&>*]:pr-10"
+                  className="border-t border-line align-baseline max-lg:relative max-lg:grid max-lg:gap-1 max-lg:py-4 lg:[&>*]:py-[clamp(20px,3vh,30px)] lg:[&>*]:pr-10"
                 >
                   <th
                     scope="row"
-                    className="text-[clamp(1.25rem,1.9vw,1.65rem)] leading-tight font-semibold tracking-[-0.024em] lg:w-[30%]"
+                    className="text-[clamp(1.25rem,1.9vw,1.65rem)] leading-tight font-semibold tracking-[-0.024em] max-lg:pr-10 lg:w-[30%]"
                   >
                     {row.what}
+                    <Fold
+                      label={row.what}
+                      open={unfolded.includes(row.what)}
+                      onToggle={() => toggle(row.what)}
+                      className="lg:hidden"
+                    />
                   </th>
-                  <td className="text-[clamp(1.1rem,1.5vw,1.3rem)] leading-snug font-medium tracking-[-0.015em] text-green lg:w-[25%]">
+                  <td className="text-[clamp(1.1rem,1.5vw,1.3rem)] leading-snug font-medium tracking-[-0.015em] text-green max-lg:pr-10 lg:w-[25%]">
                     {row.result}
                   </td>
-                  <td className={TEXT}>{row.how}</td>
+                  <td
+                    className={`${TEXT} max-lg:pr-10 ${unfolded.includes(row.what) ? '' : 'max-lg:[@media(scripting:enabled)]:hidden'}`}
+                  >
+                    {row.how}
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -131,9 +177,15 @@ export default function ConvertPage({ page }: { page: Page }) {
 
         <Section first>
           <h2 className={H2}>{t(`${page}.steps.title`)}</h2>
-          <ol className="grid gap-x-[clamp(24px,3vw,48px)] gap-y-10 md:grid-cols-3">
+          {/* Side by side on a phone too: stacked, the three pictures were two screens on their
+              own. The next one peeks in to say there is more. */}
+          <ol className="gap-x-[clamp(24px,3vw,48px)] max-md:-mx-[clamp(20px,4vw,56px)] max-md:flex max-md:min-w-0 max-md:snap-x max-md:snap-mandatory max-md:scroll-px-[clamp(20px,4vw,56px)] max-md:gap-x-4 max-md:overflow-x-auto max-md:px-[clamp(20px,4vw,56px)] max-md:py-px max-md:[scrollbar-width:none] md:grid md:grid-cols-3">
             {steps.map((step, i) => (
-              <li key={step.title} data-testid="convert-step">
+              <li
+                key={step.title}
+                data-testid="convert-step"
+                className="max-md:w-[82%] max-md:flex-none max-md:snap-start"
+              >
                 <div className="mb-5 aspect-[6/5] overflow-hidden rounded-[10px] ring-1 ring-line sm:rounded-[14px]">
                   <img
                     {...guideShot(`${[shots.drop, shots.pick, shots.done][i]}-${lang}.webp`)}
@@ -161,11 +213,24 @@ export default function ConvertPage({ page }: { page: Page }) {
 
         <Section>
           <h2 className={H2}>{t(`${page}.why.title`)}</h2>
-          <ul className="grid gap-x-[clamp(24px,3vw,48px)] gap-y-7 md:grid-cols-3">
+          <ul className="grid gap-x-[clamp(24px,3vw,48px)] max-md:border-b max-md:border-line md:grid-cols-3">
             {reasons.map((reason) => (
-              <li key={reason.title}>
+              <li
+                key={reason.title}
+                className="max-md:relative max-md:border-t max-md:border-line max-md:py-4 max-md:pr-10"
+              >
                 <h3 className={H3}>{reason.title}</h3>
-                <p className={`mt-1.5 max-w-[32em] ${TEXT}`}>{reason.text}</p>
+                <Fold
+                  label={reason.title}
+                  open={unfolded.includes(reason.title)}
+                  onToggle={() => toggle(reason.title)}
+                  className="md:hidden"
+                />
+                <p
+                  className={`mt-1.5 max-w-[32em] ${TEXT} ${unfolded.includes(reason.title) ? '' : 'max-md:[@media(scripting:enabled)]:hidden'}`}
+                >
+                  {reason.text}
+                </p>
               </li>
             ))}
           </ul>
