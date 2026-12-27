@@ -13,7 +13,8 @@ import {
   SpellCheck,
 } from 'lucide-react'
 import type React from 'react'
-import { memo, useEffect, useMemo, useRef, useState } from 'react'
+import { createContext, memo, useContext, useEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import type { LibraryProgram } from '../../../shared/djProgram'
 import { KEEPS_REPLACED } from '../../../shared/keepsReplaced'
@@ -69,6 +70,11 @@ export function fieldsLabel(t: TFunction, group: ReviewSpellingGroup): string {
     : t(`musicReview.field.${group.fields[0]}`)
 }
 
+// Where the review's dialogs are drawn: beside the panes, in the app's root. The list has its own
+// stacking context, which left them under the detail's titles; on the body they would cover the
+// toasts and turn them inert.
+export const ReviewDialogSlot = createContext<HTMLElement | null>(null)
+
 function Sheet({
   testId,
   titleId,
@@ -96,7 +102,8 @@ function Sheet({
     window.addEventListener('keydown', onKey, true)
     return () => window.removeEventListener('keydown', onKey, true)
   }, [onClose])
-  return (
+  const slot = useContext(ReviewDialogSlot)
+  const dialog = (
     <ModalShell
       onClose={onClose}
       backdropTestId={`${testId}-backdrop`}
@@ -107,6 +114,7 @@ function Sheet({
       {children}
     </ModalShell>
   )
+  return slot ? createPortal(dialog, slot) : dialog
 }
 
 function Confirm({

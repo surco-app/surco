@@ -25,6 +25,7 @@ import {
   MusicReview,
   MusicReviewAction,
   MusicReviewProgress,
+  ReviewDialogSlot,
   type ReviewSort,
   type VisibleGroups,
   visibleGroups,
@@ -176,13 +177,15 @@ export function MusicReviewProvider({
   ...options
 }: Options & { open: boolean; children: React.ReactNode }) {
   const [review, setReview] = useState<Review | null>(null)
+  const [slot, setSlot] = useState<HTMLElement | null>(null)
   const kind = options.source?.kind ?? 'music'
   return (
     <>
       {open && <Owner key={kind} {...options} onChange={setReview} />}
       <Gate review={open ? review : null} kind={kind}>
-        {children}
+        <ReviewDialogSlot.Provider value={slot}>{children}</ReviewDialogSlot.Provider>
       </Gate>
+      <div ref={setSlot} />
     </>
   )
 }
