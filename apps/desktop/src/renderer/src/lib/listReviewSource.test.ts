@@ -27,6 +27,7 @@ beforeEach(() => {
   askToApply = vi.fn().mockResolvedValue({})
   api = {
     appleMusicFileEntries: vi.fn().mockResolvedValue({ consulted: true, entries: {} }),
+    cancelMusicFileEntries: vi.fn().mockResolvedValue(undefined),
     applyListFixes: vi.fn().mockResolvedValue([]),
     cancelListFixes: vi.fn().mockResolvedValue(undefined),
     onListFixProgress: vi.fn(() => () => {}),
@@ -400,6 +401,21 @@ describe('listReviewSource', () => {
       await s.load()
       expect(api.appleMusicFileEntries).toHaveBeenCalledTimes(2)
     })
+  })
+
+  // Music can take minutes on a library in a NAS, and nothing the review finds depends on it.
+  it('shows what the files say without asking Music', () => {
+    const s = source([row('/m/a.aiff', 'A'), row('/m/b.aiff', 'A', { loadingMeta: true })])
+    const shown = s.preview?.()
+    expect(shown?.entries.map((e) => e.id)).toEqual(['/m/a.aiff'])
+    expect(shown?.skipped).toBe(1)
+    expect(shown?.musicConsulted).toBeUndefined()
+    expect(api.appleMusicFileEntries).not.toHaveBeenCalled()
+  })
+
+  it('takes its question to Music back when the review closes', () => {
+    source([]).close?.()
+    expect(api.cancelMusicFileEntries).toHaveBeenCalledTimes(1)
   })
 
   // Only a file in some group can be written or removed, so only those need Music. Asking

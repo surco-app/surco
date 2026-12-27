@@ -411,6 +411,7 @@ export function stubApi({ cues, ...over }: ApiOverrides = {}): Api {
     },
     loadAppleMusicLibrary: async () => [],
     appleMusicFileEntries: async () => ({ consulted: false, entries: {} }),
+    cancelMusicFileEntries: async () => {},
     loadMusicReview: async () => [],
     applyMusicFixes: async () => [],
     cancelMusicFixes: async () => {},

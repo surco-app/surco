@@ -300,6 +300,8 @@ export interface Api {
     candidates: { path: string; title: string }[],
     launch: boolean,
   ) => Promise<MusicFileLookup>
+  // Drops the question above, waiting or running; it answers as not consulted.
+  cancelMusicFileEntries: () => Promise<void>
   loadMusicReview: () => Promise<MusicReviewEntry[]>
   applyMusicFixes: (fixes: MusicFieldFix[]) => Promise<MusicFixOutcome[]>
   syncLibraryTags: (updates: LibraryTagUpdate[]) => Promise<LibraryTagSyncReport>

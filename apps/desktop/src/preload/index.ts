@@ -177,6 +177,7 @@ const api: Api = {
     ipcRenderer.invoke('applemusic:library'),
   appleMusicFileEntries: (candidates, launch): Promise<MusicFileLookup> =>
     ipcRenderer.invoke('applemusic:fileEntries', candidates, launch),
+  cancelMusicFileEntries: () => ipcRenderer.invoke('applemusic:cancelFileEntries'),
   loadMusicReview: (): Promise<MusicReviewEntry[]> => ipcRenderer.invoke('applemusic:reviewDump'),
   applyMusicFixes: (fixes: MusicFieldFix[]) => ipcRenderer.invoke('applemusic:applyFixes', fixes),
   cancelMusicFixes: () => ipcRenderer.invoke('applemusic:cancelFixes'),

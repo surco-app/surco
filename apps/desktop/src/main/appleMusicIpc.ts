@@ -50,7 +50,6 @@ import {
   dumpAppleMusicLibrary,
   dumpMusicReview,
   musicEntryLocationIfOpen,
-  musicFileEntries,
   revealInAppleMusic,
   runOsascript,
   setAppleMusicField,
@@ -62,6 +61,7 @@ import { readMeta } from './ffmpeg'
 import { createMenuT, resolveMenuLocale } from './i18n'
 import { removeDuplicateCopyLogged } from './musicDuplicates'
 import { prepareTagRewrite, type Rewritten } from './musicFieldWrite'
+import { createMusicFileLookups } from './musicFileLookups'
 import { applyMusicFixes } from './musicReviewApply'
 import { musicReviewLog, setFieldLogged } from './musicReviewLog'
 import { discardBackup, keepBeforeMusicRewrite } from './originalKeeper'
@@ -124,13 +124,15 @@ export function registerAppleMusicIpc(
     return entries
   })
 
+  const fileLookups = createMusicFileLookups(appleMusicLimiter)
   ipcMain.handle(
     'applemusic:fileEntries',
     (_e, candidates: { path: string; title: string }[], launch: boolean) =>
       process.platform === 'darwin'
-        ? appleMusicLimiter.run(() => musicFileEntries(candidates, launch))
+        ? fileLookups.ask(candidates, launch)
         : { consulted: false, entries: {} },
   )
+  ipcMain.handle('applemusic:cancelFileEntries', () => fileLookups.cancel())
 
   let fixesCancelled = false
   ipcMain.handle('applemusic:applyFixes', async (e, fixes: MusicFieldFix[]) => {

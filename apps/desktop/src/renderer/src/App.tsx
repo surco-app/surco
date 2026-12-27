@@ -7701,6 +7701,7 @@ export default function App(): React.JSX.Element {
   // A conversion writes the same files and library databases the review would, so the
   // review holds its writes until it ends.
   const reviewBusy = batching || tracks.some((t) => t.status === 'processing')
+  const reviewIsBusy = useStableCallback(() => reviewBusy)
   const reviewAction = useMemo(
     () =>
       review !== null && !batching ? <MusicReviewToolbarAction busy={reviewBusy} /> : undefined,
@@ -7783,6 +7784,7 @@ export default function App(): React.JSX.Element {
               }
               onFilesChanged={onReviewFilesChanged}
               genreSeparator={settings?.genreSeparator}
+              isBusy={reviewIsBusy}
             >
               <div className="relative">
                 <MusicReviewTopProgress

@@ -2752,6 +2752,14 @@ describe('list review', () => {
       expect(button).not.toHaveAccessibleName('Stop')
     })
 
+    // Nothing is written yet, and the wait can be long: here Stop can keep its word.
+    it('offers Stop while an apply still waits for Apple Music to answer', () => {
+      action({ name: 'checking-music', waiting: true })
+      const button = screen.getByTestId('music-review-apply')
+      expect(button).toBeEnabled()
+      expect(button).toHaveAccessibleName('Stop')
+    })
+
     // The list removes every copy in one call to main, Music deletions included; a Stop
     // there would promise to halt what is already permanent, and "1 of 3" would never move.
     it('offers no Stop and no count while the list removes its copies', () => {
@@ -2828,6 +2836,22 @@ describe('list review', () => {
       />,
     )
     expect(screen.queryByTestId('music-review-confirm-music-check')).toBeNull()
+  })
+
+  // No answer yet is not «there is no Music here»: the removal will still reach it.
+  it('keeps Music in the confirmation while it has not answered', () => {
+    const summary = { tracks: 0, byField: {}, duplicates: 1, damage: {} }
+    render(
+      <MusicReview
+        review={listReview({ summary, musicPending: true })}
+        {...columnProps}
+        confirming
+      />,
+    )
+    expect(screen.getByTestId('music-review-confirm')).toHaveTextContent('Apple Music')
+    expect(screen.getByTestId('list-review-music-pending')).toHaveTextContent(
+      'Checking Apple Music…',
+    )
   })
 
   it('shows Music in the affected rows only for files Music holds', () => {

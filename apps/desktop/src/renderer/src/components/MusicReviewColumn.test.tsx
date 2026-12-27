@@ -98,4 +98,48 @@ describe('MusicReviewProvider', () => {
       expect(client.getQueryState(['source-tree', 'serato'])?.isInvalidated).toBe(true)
     })
   })
+
+  // The list keeps its layers to itself: a dialog drawn inside it sat under the detail's
+  // sticky titles, which showed through it. Out of the app's root it would leave the toasts
+  // inert, and their Undo has to stay pressable.
+  it('draws its dialogs outside the list and leaves the toasts live', async () => {
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <div data-testid="app">
+          <MusicReviewProvider
+            open
+            filter="duplicates"
+            ignored={[]}
+            saveIgnored={vi.fn()}
+            onFilesChanged={vi.fn()}
+          >
+            <MusicReviewToolbarAction busy={false} />
+            <div data-testid="list">
+              <MusicReviewColumn onClose={vi.fn()} busy={false} />
+            </div>
+            <MusicReviewDetailPane
+              sync={{
+                rekordbox: false,
+                traktor: false,
+                engine: false,
+                serato: true,
+                virtualdj: false,
+              }}
+              onClose={vi.fn()}
+              onOpenTrack={vi.fn()}
+            />
+          </MusicReviewProvider>
+          <div data-above-modals data-testid="toasts" />
+        </div>
+      </QueryClientProvider>,
+    )
+    fireEvent.click(await screen.findByTestId('music-review-row'))
+    fireEvent.click(await screen.findByTestId('music-review-stage'))
+    fireEvent.click(await screen.findByTestId('music-review-apply'))
+
+    const dialog = await screen.findByTestId('music-review-confirm')
+    expect(screen.getByTestId('list').contains(dialog)).toBe(false)
+    expect(screen.getByTestId('list').hasAttribute('inert')).toBe(true)
+    expect(screen.getByTestId('toasts').closest('[inert]')).toBeNull()
+  })
 })
