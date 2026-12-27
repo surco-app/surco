@@ -497,6 +497,9 @@ const api: Api = {
     buckets: number,
   ): Promise<{ peaks: number[]; rms: number[] } | null> =>
     invokeAudio('audio:waveformWindow', path, startSec, durSec, buckets),
+  sideLevels: (path) => invokeAudio('audio:sideLevels', path),
+  splitSide: (path, pieces) => invokeAudio('audio:splitSide', path, pieces),
+  cancelSplitSide: (path) => invokeAudio('audio:cancelSplitSide', path),
   declickPreview: (path, mode) => ipcRenderer.invoke('audio:declickPreview', path, mode),
   onDeclickPreviewProgress: (fn: (done: number) => void) => {
     const listener = (_e: unknown, done: number): void => fn(done)

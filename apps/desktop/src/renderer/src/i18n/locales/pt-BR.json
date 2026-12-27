@@ -377,6 +377,7 @@
     "appleMusicAddReturnedOld": "O Music devolveu uma faixa que já estava na sua biblioteca em vez de importar o arquivo novo, então ele não foi adicionado. Nenhuma faixa foi removida da sua biblioteca. Se acontecer de novo, procure no Music outra faixa com o mesmo título e artista, ou com o nome do arquivo.",
     "convertedOutputUnreadable": "O arquivo convertido saiu ilegível, então foi descartado e o original ficou intacto. Tente de novo com outros ajustes de conversão.",
     "convertedOutputTruncated": "O arquivo convertido saiu mais curto que o original, então foi descartado e o original ficou intacto. Tente de novo com outros ajustes de conversão.",
+    "recordingCutShort": "A gravação termina antes do previsto ou está danificada",
     "engineDjOpen": "Feche o Engine DJ antes de converter. Ele está com a biblioteca aberta.",
     "noRoomForBackup": "Não há espaço em disco para um backup do original e o disco dele não tem Lixeira, então ele ficou como estava. Libere espaço e tente de novo.",
     "noRoomBeforeMusicRewrite": "Não há espaço em Cópias para o backup que o Surco guarda antes de o Music reescrever o arquivo, então ele ficou como estava. Libere espaço e tente de novo.",
@@ -810,6 +811,7 @@
       "searchOn": "Buscar em",
       "openOnDiscogs": "Abrir no Discogs",
       "startOver": "Descartar alterações",
+      "splitSide": "Separar em faixas…",
       "startSession": "Sessão a partir desta faixa…",
       "matching": "Fazer matching",
       "similar": "Buscar parecidas",
@@ -1869,6 +1871,24 @@
       "nothing": "Nenhum silêncio a remover",
       "unknown": "Corta o silêncio do início e do final"
     }
+  },
+  "splitSide": {
+    "title": "Separar em faixas",
+    "fewer": "Uma faixa a menos",
+    "more": "Uma faixa a mais",
+    "cut": "Corte {{n}}",
+    "track": "Faixa {{n}}",
+    "hearCut": "Ouvir o corte",
+    "hearTrack": "Ouvir a faixa {{n}}",
+    "noGap": "Sem silêncio",
+    "tooShort": "Curta demais",
+    "noGaps": "Nenhum silêncio entre as faixas",
+    "unread": "Não foi possível ler a gravação",
+    "findRelease": "Buscar o release…",
+    "removeRelease": "Remover o release",
+    "noTracks": "Este release não tem faixas",
+    "split_one": "Separar {{count}} faixa",
+    "split_other": "Separar {{count}} faixas"
   },
   "normalize": {
     "title": "Normalização de volume",

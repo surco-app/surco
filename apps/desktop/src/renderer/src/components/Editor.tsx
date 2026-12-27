@@ -388,6 +388,7 @@ interface Props {
   // Opens the output-name pattern builder for this track (App owns the modal so the
   // ⌘⇧R shortcut and the menu can open it too).
   onOpenRename: () => void
+  onSplitSide?: () => void
   // Rebuilds this track's output name from the Settings naming pattern in one click.
   // App owns the format and writes the result, so the editor just signals intent.
   onRegenerateName: () => void
@@ -570,6 +571,7 @@ export const Editor = memo(function Editor({
   cueActionsRef,
   onToggleClearList,
   onOpenRename,
+  onSplitSide,
   onRegenerateName,
   onTrimDetectedAll,
   onCopyFilename,
@@ -3100,6 +3102,7 @@ export const Editor = memo(function Editor({
                             inputPath={item.inputPath}
                             format={format}
                             durationSec={item.duration}
+                            onSplitSide={onSplitSide}
                           />
                         )
                       case 'declick':

@@ -377,6 +377,7 @@
     "appleMusicAddReturnedOld": "Music a renvoyé un morceau déjà présent dans ta bibliothèque au lieu d’importer le nouveau fichier, donc il n’a pas été ajouté. Aucun morceau n’a été retiré de ta bibliothèque. Si cela se reproduit, cherche dans Music un autre morceau avec le même titre et le même artiste, ou portant le nom du fichier.",
     "convertedOutputUnreadable": "Le fichier converti est sorti illisible, il a donc été écarté et l’original laissé intact. Réessaie avec d’autres réglages de conversion.",
     "convertedOutputTruncated": "Le fichier converti est sorti plus court que l’original, il a donc été écarté et l’original laissé intact. Réessaie avec d’autres réglages de conversion.",
+    "recordingCutShort": "L’enregistrement se termine trop tôt ou est endommagé",
     "engineDjOpen": "Ferme Engine DJ avant de convertir. Sa bibliothèque est ouverte.",
     "noRoomForBackup": "Il n’y a pas d’espace disque pour une copie de sauvegarde de l’original et son disque n’a pas de corbeille, il n’a donc pas été touché. Libère de l’espace et réessaie.",
     "noRoomBeforeMusicRewrite": "Il n’y a plus de place dans Sauvegardes pour la copie que Surco garde avant que Music réécrive le fichier, il n’a donc pas été touché. Libère de l’espace et réessaie.",
@@ -810,6 +811,7 @@
       "searchOn": "Rechercher sur",
       "openOnDiscogs": "Ouvrir sur Discogs",
       "startOver": "Annuler les changements",
+      "splitSide": "Séparer en morceaux…",
       "startSession": "Session à partir de ce morceau…",
       "matching": "Créer un Matching",
       "similar": "Trouver des similaires",
@@ -1869,6 +1871,24 @@
       "nothing": "Aucun silence à retirer",
       "unknown": "Coupe le silence au début et à la fin"
     }
+  },
+  "splitSide": {
+    "title": "Séparer en morceaux",
+    "fewer": "Un morceau de moins",
+    "more": "Un morceau de plus",
+    "cut": "Coupe {{n}}",
+    "track": "Morceau {{n}}",
+    "hearCut": "Écouter la coupe",
+    "hearTrack": "Écouter le morceau {{n}}",
+    "noGap": "Sans silence",
+    "tooShort": "Trop court",
+    "noGaps": "Aucun silence entre les morceaux",
+    "unread": "Impossible de lire l’enregistrement",
+    "findRelease": "Chercher la release…",
+    "removeRelease": "Retirer la release",
+    "noTracks": "Cette release n’a pas de morceaux",
+    "split_one": "Séparer en {{count}} morceau",
+    "split_other": "Séparer en {{count}} morceaux"
   },
   "normalize": {
     "title": "Normalisation du loudness",

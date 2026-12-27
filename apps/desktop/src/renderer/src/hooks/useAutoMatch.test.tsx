@@ -381,6 +381,24 @@ describe('useAutoMatch', () => {
     expect(result.current.isDeclined('a')).toBe(false)
   })
 
+  // Its hold can outlast its reason when the disk never answers: the user is not refused.
+  it('looks for a held file once the user asks for it, and counts it as declined until then', async () => {
+    setApi()
+    const tracks = [track('a'), track('b')]
+    const { result, updateTrack } = setup(tracks)
+
+    act(() => result.current.holdPaths([tracks[0].inputPath]))
+    expect(result.current.isDeclined('a')).toBe(true)
+    expect(result.current.isDeclined('b')).toBe(false)
+
+    act(() => result.current.allowTracks(['a']))
+    expect(result.current.isDeclined('a')).toBe(false)
+    act(() => result.current.enqueueAutoMatch([tracks[0]]))
+    await waitFor(() =>
+      expect(updateTrack).toHaveBeenCalledWith('a', expect.objectContaining({ autoMatched: true })),
+    )
+  })
+
   it('records each applied track, cover included, under one step per sweep so ⌘Z takes back a whole sweep at once', async () => {
     setApi()
     const tracks = [track('a'), track('b')]

@@ -3,6 +3,7 @@ import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import type { DjProgram } from '../../../shared/djProgram'
+import { isLosslessFile } from '../../../shared/sideCuts'
 import type { SourceNode } from '../../../shared/types'
 import { MENU_SURFACE } from '../lib/floatSurface'
 import { lastInputWasKeyboard } from '../lib/inputModality'
@@ -42,6 +43,8 @@ interface Props {
   convertLabel: React.ReactNode
   canConvert: boolean
   onConvert: () => void
+  // Cuts a recorded side into its tracks.
+  onSplitSide?: () => void
   onSearch: (id: string) => void
   // Google and the sources turned on in Settings, in the order the menu lists them.
   searchTargets: WebSearchTarget[]
@@ -380,6 +383,7 @@ export function TrackContextMenu({
   convertLabel,
   canConvert,
   onConvert,
+  onSplitSide,
   onSearch,
   searchTargets,
   onSearchWeb,
@@ -602,6 +606,14 @@ export function TrackContextMenu({
           disabled={!canConvert}
           onClick={() => run(onConvert)}
         />
+        {onSplitSide && !multi && isLosslessFile(track.inputPath) && (
+          <MenuItem
+            onHover={leaveSub}
+            testid="track-menu-split-side"
+            label={tr('trackList.context.splitSide')}
+            onClick={() => run(onSplitSide)}
+          />
+        )}
         <hr className="my-1 h-px border-0 bg-[var(--color-line)]" />
         <MenuItem
           onHover={leaveSub}

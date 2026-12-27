@@ -377,6 +377,7 @@
     "appleMusicAddReturnedOld": "Music は新しいファイルを読み込まず、ライブラリに既にあるトラックを返したため、追加されませんでした。ライブラリからトラックは削除されていません。再び起きる場合は、同じタイトルとアーティスト、またはファイル名と同じ名前の別のトラックが Music にないか確認してください。",
     "convertedOutputUnreadable": "変換後のファイルが読み取れなかったため、破棄され元のファイルはそのままです。別の変換設定で再度お試しください。",
     "convertedOutputTruncated": "変換後のファイルが元より短くなったため、破棄され元のファイルはそのままです。別の変換設定で再度お試しください。",
+    "recordingCutShort": "録音が途中で終わっているか、破損しています",
     "engineDjOpen": "変換前に Engine DJ を閉じてください。ライブラリが開いたままです。",
     "noRoomForBackup": "元ファイルのバックアップを保存する空き容量がなく、そのディスクにはゴミ箱もないため、ファイルには手を付けませんでした。空き容量を確保してから再度お試しください。",
     "noRoomBeforeMusicRewrite": "Music がファイルを書き換える前に Surco が保存するコピーを置く空きが「バックアップ」にないため、ファイルには手を付けませんでした。空き容量を確保してから再度お試しください。",
@@ -810,6 +811,7 @@
       "searchOn": "検索先",
       "openOnDiscogs": "Discogsで開く",
       "startOver": "変更を破棄",
+      "splitSide": "トラックに分割…",
       "startSession": "この曲からセッションを作る…",
       "matching": "Matchingに登録",
       "similar": "似た響きの曲を探す",
@@ -1869,6 +1871,24 @@
       "nothing": "削除する無音はありません",
       "unknown": "開始と終了の無音をトリミング"
     }
+  },
+  "splitSide": {
+    "title": "トラックに分割",
+    "fewer": "トラックを1つ減らす",
+    "more": "トラックを1つ増やす",
+    "cut": "カット {{n}}",
+    "track": "トラック {{n}}",
+    "hearCut": "カットを聞く",
+    "hearTrack": "トラック {{n}} を聞く",
+    "noGap": "無音なし",
+    "tooShort": "短すぎます",
+    "noGaps": "曲間に無音がありません",
+    "unread": "録音を読み取れませんでした",
+    "findRelease": "リリースを検索…",
+    "removeRelease": "リリースを外す",
+    "noTracks": "このリリースにはトラックがありません",
+    "split_one": "{{count}} トラックに分割",
+    "split_other": "{{count}} トラックに分割"
   },
   "normalize": {
     "title": "ラウドネス正規化",

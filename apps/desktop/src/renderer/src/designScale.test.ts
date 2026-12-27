@@ -230,6 +230,7 @@ const ROW_BUTTONS = new Set([
   'components/CueGridControls.tsx: data-testid="cues-grid-double"',
   'components/CueGridControls.tsx: data-testid="cues-grid-half"',
   'components/DiscogsPanel.tsx: data-testid="discogs-result"',
+  'components/SplitSideSearch.tsx: data-testid="split-side-result"',
   'components/DiscogsPanel.tsx: data-testid="discogs-track"',
   'components/HelpModal.tsx: data-testid={`help-q-*`}',
   'components/LibrarySection.tsx: data-testid={testid}',
@@ -272,7 +273,7 @@ const COVER_AREAS = new Set([
 const WORDS_IN_A_SENTENCE = new Set([
   'components/ActivityPanel.tsx: onClick={() => openUrl(part)}',
   'components/ConvertFooter.tsx: data-testid="verify-open-originals"',
-  "components/DiscogsPanel.tsx: onClick={() => onOpenSettings('search')}",
+  'components/SearchResults.tsx: onClick={onOpenSettings}',
 ])
 const UNPRESSED = [
   ROW_BUTTONS,

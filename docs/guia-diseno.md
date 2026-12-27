@@ -64,6 +64,10 @@ Verde, ámbar y rojo (`good`, `warn`, `danger`) solo dicen un estado. Nunca ador
 | Datos de la pista, etiqueta y valor | `FactList` y `Fact` | `components/FactList.tsx` |
 | Un campo que se escribe | `Field` | `components/Field.tsx` |
 | Elegir uno entre pocos valores | `SegmentedControl` | `components/SegmentedControl.tsx` |
+| Subir o bajar un número pequeño de uno en uno | `CountStepper` | `components/CountStepper.tsx` |
+| Avisar de que la duración no es la del disco | `LengthWarning` | `components/LengthWarning.tsx` |
+| Los resultados de buscar un disco, su espera, el vacío y los avisos del pie | `ResultSummary`, `SkeletonRows`, `NoResults`, `HeldResults` y `SearchNotices` | `components/SearchResults.tsx` |
+| Oír un trozo de un archivo, suelto en una fila o con aro junto a una onda | `AuditionButton` | `components/AuditionButton.tsx` |
 | Botón principal de una ventana | `PRIMARY_BUTTON` | `lib/buttons.ts` |
 | Botón principal dentro de un panel | `PRIMARY_BUTTON_SMALL` | `lib/buttons.ts` |
 | Acción secundaria de una ventana, junto al botón principal | `SECONDARY_BUTTON` | `lib/buttons.ts` |
@@ -73,6 +77,7 @@ Verde, ámbar y rojo (`good`, `warn`, `danger`) solo dicen un estado. Nunca ador
 | Un menú o algo que flota | `MENU_SURFACE`, `FLOAT_SURFACE` | `lib/floatSurface.ts` |
 | Una ventana | `ModalShell` | `components/ModalShell.tsx` |
 | Lo que se desplaza dentro de una ventana | `WINDOW_SCROLL`, `WINDOW_SCROLL_BLEED` | `lib/windowScroll.ts` |
+| Avisar de que hay más abajo | `ScrollFade`, con `useScrollAffordance` | `components/ScrollFade.tsx` |
 | Título y cierre de una ventana | `ModalHeader`, `ModalCloseButton` | `components/ModalHeader.tsx` |
 | Preguntar antes de algo sin vuelta atrás | `ConfirmDialog` | `components/ConfirmDialog.tsx` |
 | Explicar un control | `Tooltip` | `components/Tooltip.tsx` |

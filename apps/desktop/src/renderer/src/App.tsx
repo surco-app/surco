@@ -119,6 +119,7 @@ import type { SessionDestination } from './components/SessionWizard'
 import { SidebarPanel } from './components/SidebarPanel'
 import { flattenPlaylists } from './components/SourceTree'
 import { FOOTER_BAR } from './components/SplitButton'
+import type { SplitMatch } from './components/SplitSideModal'
 import { ToastStack } from './components/ToastStack'
 import { Toolbar } from './components/Toolbar'
 import { TopProgressBar } from './components/TopProgressBar'
@@ -302,6 +303,7 @@ import {
   overlayOpenOf,
   type PasteTracklistOpening,
   type SessionWizardOpening,
+  type SplitSideOpening,
   showListOf,
   type TransferOpening,
   type UsbOpening,
@@ -359,6 +361,7 @@ import {
 import type { CueSpot, QueueRow } from './lib/rekordboxQueueText'
 import type { ReleaseMetaPatch } from './lib/release'
 import { followReleaseDate } from './lib/releaseDateSetting'
+import { releasePatches } from './lib/releasePatches'
 import {
   clearDraggedRows,
   draggedDeckTrack,
@@ -407,6 +410,7 @@ import { filterSelectionOf } from './lib/sessionView'
 import { SettingsProvider } from './lib/settingsContext'
 import { formatShortcut } from './lib/shortcuts'
 import { hasShortcutUndo, offerShortcutUndo, takeShortcutUndo } from './lib/shortcutUndo'
+import { sideQuery } from './lib/sideQuery'
 import {
   canEdit,
   openProgramOf,
@@ -620,6 +624,9 @@ const PasteTracklistModal = lazyChunk(() =>
 )
 const SmartListModal = lazyChunk(() =>
   import('./components/SmartListModal').then((m) => ({ default: m.SmartListModal })),
+)
+const SplitSideModal = lazyChunk(() =>
+  import('./components/SplitSideModal').then((m) => ({ default: m.SplitSideModal })),
 )
 const SessionWizard = lazyChunk(() =>
   import('./components/SessionWizard').then((m) => ({ default: m.SessionWizard })),
@@ -1313,6 +1320,8 @@ export default function App(): React.JSX.Element {
   // How many tracks of each opened playlist have no file on disk, keyed `source:id`. The tree
   // marks them beside the playlist's count: a floating notice covered the sidebar it named.
   const [missingFiles, setMissingFiles] = useState<Record<string, number>>({})
+  // The search each track of a split side is waiting for its file to be read to take, by path.
+  const splitSearches = useRef(new Map<string, string>())
   const {
     tracks,
     pendingNew,
@@ -1373,7 +1382,10 @@ export default function App(): React.JSX.Element {
         discogsPrefetched.current.delete(track.id)
         viewCache.current.delete(track.id)
         forgetAutoMatch(track.id)
+        splitSearches.current.delete(track.inputPath)
       }
+      // Added again, they are files like any other.
+      releaseAutoMatchPaths(removed.map((t) => t.inputPath))
       forgetProcessedTracks(removed.map((t) => t.id))
       removeAnalysisQueries(
         queryClient,
@@ -1773,6 +1785,11 @@ export default function App(): React.JSX.Element {
   // main goes on reporting.
   useEffect(() => connectTransferFeed(), [])
   const [transferModal, setTransferModal] = useState<TransferOpening | null>(null)
+  const [splitSide, setSplitSide] = useState<SplitSideOpening | null>(null)
+  const splitSideOpenings = useRef(0)
+  const openSplitSide = (track: TrackItem | null): void => {
+    if (track) setSplitSide({ track, key: ++splitSideOpenings.current })
+  }
   const usbPhase = useUsbExportState((s) => s.phase)
   const usbRunning = useUsbExportState(isRunning)
   const [usbModal, setUsbModal] = useState<UsbOpening | null>(null)
@@ -2046,7 +2063,7 @@ export default function App(): React.JSX.Element {
   // comes forward with them on screen; a cancelled picker added nothing and stays. A drop on
   // a tree playlist never reaches here. Picked and dropped paths expand alike: a folder
   // walks to its audio files, and ._ AppleDouble and hidden entries are filtered out.
-  const addToWorkingList = useStableCallback(async (paths: string[]): Promise<void> => {
+  const addToWorkingList = useStableCallback(async (paths: string[], selectAll = false) => {
     const selectedBefore = paths.length > 0 ? selectSource(null) : selection
     // The search and filter the drop was made under: one typed while a slow folder is walked
     // is the user's choice about the rows streamed in meanwhile, and is not judged.
@@ -2075,6 +2092,7 @@ export default function App(): React.JSX.Element {
       ])
     // The first file that arrived becomes the selection, as a click on it would: the whole
     // drop selected put the editor on a batch of hundreds nobody asked for, and ⌘A gets it.
+    // The tracks of a split side are selected all together: they are one record.
     // Not when that would pull the editor away from something: a field being typed in or a
     // selection the user made while a slow folder was still being walked. The first row
     // addPaths opens on an empty list is the add's own doing and does not count as one. On
@@ -2083,6 +2101,7 @@ export default function App(): React.JSX.Element {
     const typingInEditor =
       ownsKeystroke(document.activeElement) && columnOf(document.activeElement) !== 'list'
     if (added.length === 0 || typingInEditor) return
+    const arrived = { ids: selectAll ? added : [added[0]], anchor: added[0] }
     if (viewOwner.current !== null) {
       const shown = new Set(visibleTracksRef.current.map((t) => t.id))
       setSelection((current) =>
@@ -2096,7 +2115,7 @@ export default function App(): React.JSX.Element {
         (kept?.anchor ?? null) === selectedBefore.anchor &&
         (kept?.ids.length ?? 0) === selectedBefore.ids.length
       )
-        selectionBySource.current.set(null, { ids: [added[0]], anchor: added[0] })
+        selectionBySource.current.set(null, arrived)
       return
     }
     setSelection((current) => {
@@ -2104,7 +2123,7 @@ export default function App(): React.JSX.Element {
         current.anchor === selectedBefore.anchor && current.ids.length === selectedBefore.ids.length
       const openedByTheAdd =
         selectedBefore.anchor === null && current.ids.every((id) => fresh.has(id))
-      return untouched || openedByTheAdd ? { ids: [added[0]], anchor: added[0] } : current
+      return untouched || openedByTheAdd ? arrived : current
     })
   })
   const loadPendingIntoTracks = useStableCallback(() => loadPending(addToWorkingList))
@@ -2407,6 +2426,8 @@ export default function App(): React.JSX.Element {
     declineTracks: declineAutoMatch,
     allowTracks: allowAutoMatch,
     isDeclined: autoMatchDeclined,
+    holdPaths: holdAutoMatchPaths,
+    releasePaths: releaseAutoMatchPaths,
   } = useAutoMatch({
     tracksRef,
     updateTrack,
@@ -4323,6 +4344,79 @@ export default function App(): React.JSX.Element {
         updateTrack(p.id, { ...p.patch, matched: true, matchProvider: provider })
     },
   )
+  // Releases chosen while splitting a side, waiting for the new files to be read: a read that
+  // lands later would put the tags of the file back.
+  const [splitMatches, setSplitMatches] = useState<{ paths: string[]; match: SplitMatch }[]>([])
+  const addSplitTracks = async (
+    recording: TrackItem,
+    paths: string[],
+    match?: SplitMatch,
+  ): Promise<void> => {
+    // Until they have their release or their search, or they would go out looking for "A1".
+    holdAutoMatchPaths(paths)
+    if (!match) for (const path of paths) splitSearches.current.set(path, sideQuery(recording))
+    try {
+      await addToWorkingList(paths, true)
+    } catch (e) {
+      releaseAutoMatchPaths(paths)
+      setNotice(mainErrorMessage(e, tr, tr('errors.unexpected', { detail: '' })))
+      return
+    }
+    if (!match) return
+    // The user has said which release these are, and which of them are not on it.
+    declineAutoMatch(tracksRef.current.filter((t) => paths.includes(t.inputPath)).map((t) => t.id))
+    releaseAutoMatchPaths(paths)
+    setSplitMatches((prev) => [...prev, { paths, match }])
+  }
+  // The search the results column opens on: the record the recording names, and none when it
+  // names none. Given to each track as soon as it is read, before it looks for its own name.
+  const seedSplitSearch = useStableCallback((read: TrackItem[]): void => {
+    for (const { id, inputPath, queryTyped } of read) {
+      const query = splitSearches.current.get(inputPath)
+      splitSearches.current.delete(inputPath)
+      if (!queryTyped) updateTrack(id, { query })
+    }
+    releaseAutoMatchPaths(read.map((t) => t.inputPath))
+    if (browser.source === null && settings?.autoMatch && autoMatchAvailable(settings)) {
+      const ids = new Set(read.map((t) => t.id))
+      enqueueAutoMatch(
+        tracksRef.current.filter((t) => ids.has(t.id)),
+        true,
+      )
+    }
+  })
+  useEffect(() => {
+    if (splitSearches.current.size === 0) return
+    const read = tracks.filter((t) => !t.loadingMeta && splitSearches.current.has(t.inputPath))
+    if (read.length > 0) seedSplitSearch(read)
+  }, [tracks, seedSplitSearch])
+  useEffect(() => {
+    const read = splitMatches.filter(
+      ({ paths }) => !tracks.some((t) => t.loadingMeta && paths.includes(t.inputPath)),
+    )
+    if (read.length === 0) return
+    setSplitMatches((prev) => prev.filter((waiting) => !read.includes(waiting)))
+    for (const { paths, match } of read) {
+      const { provider } = match.release
+      const patches = releasePatches(
+        paths.map((path, i) => ({
+          file: tracks.find((t) => t.inputPath === path),
+          track: match.tracks[i],
+        })),
+        match.release,
+        {
+          importFields: importFieldsRef.current,
+          genrePresets: genrePresetsRef.current,
+          ignoredGenres: ignoredGenresRef.current,
+          fullReleaseDate: fullReleaseDateRef.current,
+          replaceLowResCover: replaceLowResCoverRef.current,
+        },
+      )
+      if (patches.length === 0) continue
+      onApplyMatches(patches, provider)
+      window.api.recordStat(matchStatKey(provider), patches.length)
+    }
+  }, [tracks, splitMatches, onApplyMatches])
   // The editor's done menu over a selection: a deliberate "convert again", so done tracks
   // are in — the plain batch gate skipped them and the menu converted nothing (06/11).
   const onProcessAllSelected = useStableCallback(() =>
@@ -4575,6 +4669,7 @@ export default function App(): React.JSX.Element {
   )
   const onCueFlow = useStableCallback((activeCueFlow: string) => saveSettings({ activeCueFlow }))
   const onOpenRename = useStableCallback(overlays.openRename)
+  const onSplitSide = useStableCallback(() => openSplitSide(selected))
   // Rebuilds file names from the Settings pattern over the whole selection when there
   // is one (djotas's flow: retag a crate, then stamp every name at once), else the
   // selected track alone. Multi reports a count — the File name section that shows a
@@ -6684,6 +6779,8 @@ export default function App(): React.JSX.Element {
           convertLabel={<LiveLabel subscribe={subscribeConvertLabel} read={readConvertLabel} />}
           canConvert={targets.length > 1 ? canProcessAll : canProcessSelected}
           onConvert={() => convertFromMenu(menu.track)}
+          // The new tracks open in Lista, and leaving the player ejects both decks.
+          onSplitSide={inPlayer ? undefined : () => openSplitSide(menu.track)}
           onSearch={onSearchTrack}
           searchTargets={webSearchTargets(
             settings?.searchProviders ?? DEFAULT_SEARCH_PROVIDERS,
@@ -7404,6 +7501,8 @@ export default function App(): React.JSX.Element {
       if (closeTransfer()) setTransferModal(null)
       return
     }
+    // The window answers its own Esc: it knows whether it is writing.
+    if (splitSide) return
     if (pasteTracklist) {
       setPasteTracklist(null)
       return
@@ -7450,6 +7549,7 @@ export default function App(): React.JSX.Element {
     sessionWizard,
     transferModal,
     smartList: smartTree.modal,
+    splitSide,
   })
   overlayOpenRef.current = overlayOpen
 
@@ -8419,6 +8519,7 @@ export default function App(): React.JSX.Element {
                                 browser.source === null ? onToggleClearList : undefined
                               }
                               onOpenRename={onOpenRename}
+                              onSplitSide={onSplitSide}
                               onRegenerateName={onRegenerateName}
                               onTrimDetectedAll={onTrimDetectedAll}
                               onCopyFilename={onCopyFilename}
@@ -8631,6 +8732,20 @@ export default function App(): React.JSX.Element {
                         void queryClient.invalidateQueries({
                           queryKey: [SOURCE_PROGRAMS[program].membershipKey],
                         })
+                    }}
+                  />
+                )}
+              </ModalExit>
+              <ModalExit>
+                {/* Keyed so a window opened while the last one leaves starts on its own cuts. */}
+                {splitSide && (
+                  <SplitSideModal
+                    key={splitSide.key}
+                    track={splitSide.track}
+                    onClose={() => setSplitSide(null)}
+                    onSplit={(paths, match) => {
+                      setSplitSide(null)
+                      void addSplitTracks(splitSide.track, paths, match)
                     }}
                   />
                 )}

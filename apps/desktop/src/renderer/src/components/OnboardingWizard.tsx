@@ -31,6 +31,7 @@ import { FormatSettingControl } from './FormatSettingControl'
 import { InfoTip } from './InfoTip'
 import { MiddleTruncatedPath } from './MiddleTruncated'
 import { OutputFolderField } from './OutputFolderField'
+import { ScrollFade } from './ScrollFade'
 import { SearchProvidersControl } from './SearchProvidersControl'
 import { Tooltip } from './Tooltip'
 import { useFocusTrap } from './useFocusTrap'
@@ -783,14 +784,7 @@ export function OnboardingWizard({
               </>
             )}
           </div>
-          {/* A sibling over the body's last lines, not a mask on it: a mask would also
-              fade the focus ring of a control sitting at the bottom edge. */}
-          <div
-            aria-hidden="true"
-            data-testid="onboarding-scroll-fade"
-            hidden={!moreBelow}
-            className="pointer-events-none relative -mt-10 h-10 shrink-0 bg-gradient-to-b from-transparent to-[var(--color-panel)]"
-          />
+          <ScrollFade testid="onboarding-scroll-fade" show={moreBelow} />
 
           <div className="mt-6 flex shrink-0 items-center justify-between border-t border-[var(--color-line)] pt-4">
             <button

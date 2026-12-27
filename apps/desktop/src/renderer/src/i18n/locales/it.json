@@ -377,6 +377,7 @@
     "appleMusicAddReturnedOld": "Music ha restituito un brano che era già nella tua libreria invece di importare il file nuovo, quindi non è stato aggiunto. Nessun brano è stato eliminato dalla tua libreria. Se succede di nuovo, cerca in Music un altro brano con lo stesso titolo e artista, o con il nome del file.",
     "convertedOutputUnreadable": "Il file convertito è risultato illeggibile, quindi è stato scartato e l'originale è rimasto intatto. Prova con altre impostazioni di conversione.",
     "convertedOutputTruncated": "Il file convertito è risultato più corto dell'originale, quindi è stato scartato e l'originale è rimasto intatto. Prova con altre impostazioni di conversione.",
+    "recordingCutShort": "La registrazione finisce prima del previsto o è danneggiata",
     "engineDjOpen": "Chiudi Engine DJ prima di convertire. Ha la libreria aperta.",
     "noRoomForBackup": "Non c'è spazio sul disco per la copia di sicurezza dell'originale e il suo disco non ha cestino, quindi non è stato toccato. Libera spazio e riprova.",
     "noRoomBeforeMusicRewrite": "Non c'è più spazio in Copie per la copia che Surco salva prima che Music riscriva il file, quindi non è stato toccato. Libera spazio e riprova.",
@@ -810,6 +811,7 @@
       "searchOn": "Cerca su",
       "openOnDiscogs": "Apri su Discogs",
       "startOver": "Scarta le modifiche",
+      "splitSide": "Dividi in brani…",
       "startSession": "Sessione da questo brano…",
       "matching": "Crea un Matching",
       "similar": "Trova simili",
@@ -1869,6 +1871,24 @@
       "nothing": "Nessun silenzio da togliere",
       "unknown": "Taglia il silenzio all'inizio e alla fine"
     }
+  },
+  "splitSide": {
+    "title": "Dividi in brani",
+    "fewer": "Un brano in meno",
+    "more": "Un brano in più",
+    "cut": "Taglio {{n}}",
+    "track": "Brano {{n}}",
+    "hearCut": "Ascolta il taglio",
+    "hearTrack": "Ascolta il brano {{n}}",
+    "noGap": "Senza silenzio",
+    "tooShort": "Troppo corto",
+    "noGaps": "Nessun silenzio tra i brani",
+    "unread": "Non è stato possibile leggere la registrazione",
+    "findRelease": "Cerca il disco…",
+    "removeRelease": "Togli il disco",
+    "noTracks": "Questo disco non ha brani",
+    "split_one": "Dividi in {{count}} brano",
+    "split_other": "Dividi in {{count}} brani"
   },
   "normalize": {
     "title": "Uniforma il volume",

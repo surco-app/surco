@@ -168,6 +168,14 @@ export interface TrimRange {
   endSec?: number
 }
 
+// One track of a recorded side: its file name without extension, and where it sits in the
+// recording.
+export interface SplitPiece {
+  name: string
+  startSec: number
+  endSec: number
+}
+
 export type KeyNotation = 'camelot' | 'musical'
 
 export interface ColumnShares {
@@ -841,6 +849,8 @@ export interface ReleaseTrack {
   key?: string
   mixName?: string
   isrc?: string
+  // The tracks a Discogs index row groups under itself.
+  sub_tracks?: ReleaseTrack[]
 }
 
 export interface Release {

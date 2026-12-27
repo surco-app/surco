@@ -235,6 +235,13 @@ export function trackDisplayTitle(track: ReleaseTrack): string {
   return track.mixName ? `${track.title} (${track.mixName})` : track.title
 }
 
+// "A1 So Right (Original Mix) (7:17)" — position + title, with the listed duration so two
+// mixes of the same name stay tellable apart in the picker.
+export function trackLabel(track: ReleaseTrack): string {
+  const head = [track.position, trackDisplayTitle(track)].filter(Boolean).join(' ')
+  return track.duration ? `${head} (${track.duration})` : head
+}
+
 // A track title that is the release title followed by a parenthesised version, as on an
 // album of mixes of one song: "Pray (Dub)" on "Pray". An empty release title never matches.
 export function isTitleWithVersion(title: string, releaseTitle: string): boolean {

@@ -377,6 +377,7 @@
     "appleMusicAddReturnedOld": "Music ha retornat una pista que ja era a la teva biblioteca en lloc d'importar el fitxer nou, així que no s'ha afegit. No s'ha esborrat cap pista de la teva biblioteca. Si torna a passar, cerca a Music una altra pista amb el mateix títol i artista, o amb el nom del fitxer.",
     "convertedOutputUnreadable": "El fitxer convertit ha sortit il·legible, així que s'ha descartat i l'original ha quedat intacte. Prova-ho amb una altra configuració de conversió.",
     "convertedOutputTruncated": "El fitxer convertit ha sortit més curt que l'original, així que s'ha descartat i l'original ha quedat intacte. Prova-ho amb una altra configuració de conversió.",
+    "recordingCutShort": "La gravació acaba abans del previst o està malmesa",
     "engineDjOpen": "Tanca Engine DJ abans de convertir, perquè té la biblioteca oberta.",
     "noRoomForBackup": "No hi ha espai al disc per a la còpia de seguretat de l'original i el disc no té paperera, així que no s'ha tocat. Allibera espai i torna-ho a provar.",
     "noRoomBeforeMusicRewrite": "No queda espai a Còpies per a la còpia que Surco desa abans que Music reescrigui el fitxer, així que no s'ha tocat. Allibera espai i torna-ho a provar.",
@@ -810,6 +811,7 @@
       "searchOn": "Cercar a",
       "openOnDiscogs": "Obrir a Discogs",
       "startOver": "Descartar els canvis",
+      "splitSide": "Separar en pistes…",
       "startSession": "Sessió a partir d'aquesta pista…",
       "matching": "Fer matching",
       "similar": "Cercar semblants",
@@ -1869,6 +1871,24 @@
       "nothing": "No hi ha silenci per treure",
       "unknown": "Retalla el silenci de l'inici i del final"
     }
+  },
+  "splitSide": {
+    "title": "Separar en pistes",
+    "fewer": "Una pista menys",
+    "more": "Una pista més",
+    "cut": "Tall {{n}}",
+    "track": "Pista {{n}}",
+    "hearCut": "Escoltar el tall",
+    "hearTrack": "Escoltar la pista {{n}}",
+    "noGap": "Sense silenci",
+    "tooShort": "Massa curta",
+    "noGaps": "No hi ha silencis entre cançons",
+    "unread": "No s'ha pogut llegir la gravació",
+    "findRelease": "Cercar el disc…",
+    "removeRelease": "Treure el disc",
+    "noTracks": "Aquest disc no té pistes",
+    "split_one": "Separar {{count}} pista",
+    "split_other": "Separar {{count}} pistes"
   },
   "normalize": {
     "title": "Igualar el volum",

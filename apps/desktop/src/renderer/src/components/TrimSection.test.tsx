@@ -1721,3 +1721,39 @@ describe('trim layout', () => {
     expect(screen.getByTestId('trim-cue-sizer').outerHTML).toBe(reserved)
   })
 })
+
+describe('TrimSection split entry', () => {
+  const sideLong = 8 * 60
+
+  it('offers to split a recording as long as the side of a record', async () => {
+    const onSplitSide = vi.fn()
+    render(section({ durationSec: sideLong, onSplitSide }))
+    fireEvent.click(await screen.findByTestId('trim-split-side'))
+    expect(onSplitSide).toHaveBeenCalledTimes(1)
+  })
+
+  // An ordinary song keeps the section as it is, and a lossy file would be encoded twice.
+  it.each([
+    ['a song', { durationSec: sideLong - 1 }],
+    ['a lossy file', { durationSec: sideLong, inputPath: '/in/side.mp3' }],
+  ])('does not offer it for %s', async (_case, over) => {
+    render(section({ onSplitSide: vi.fn(), ...over }))
+    await screen.findByTestId('trim-lanes')
+    expect(screen.queryByTestId('trim-split-side')).toBeNull()
+  })
+
+  // The slot is there on every track, so going from a song to a side moves nothing.
+  it('stands in the line kept for the cue warning', async () => {
+    render(
+      section({
+        durationSec: sideLong,
+        onSplitSide: vi.fn(),
+        format: 'alac',
+        value: { startSec: 5 },
+      }),
+    )
+    const slot = await screen.findByTestId('trim-cue-slot')
+    expect(slot).toContainElement(screen.getByTestId('trim-split-side'))
+    expect(slot).toContainElement(screen.getByTestId('trim-cue-warning'))
+  })
+})

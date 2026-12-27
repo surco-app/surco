@@ -17,12 +17,14 @@ export function hasMoreBelow({ scrollTop, clientHeight, scrollHeight }: ScrollMe
 // flag that is true while content sits below the fold. Recomputes on scroll, on the
 // element resizing, and whenever `deps` change (e.g. a settings tab swap swaps the whole
 // body, changing its height with no scroll event) so the fade never goes stale.
-// biome-ignore lint/suspicious/noExplicitAny: caller passes an opaque dependency list, like useEffect's.
-export function useScrollAffordance(deps: any[] = []): {
-  ref: React.RefObject<HTMLDivElement | null>
+export function useScrollAffordance<T extends HTMLElement = HTMLDivElement>(
+  // biome-ignore lint/suspicious/noExplicitAny: caller passes an opaque dependency list, like useEffect's.
+  deps: any[] = [],
+): {
+  ref: React.RefObject<T | null>
   moreBelow: boolean
 } {
-  const ref = useRef<HTMLDivElement | null>(null)
+  const ref = useRef<T | null>(null)
   const [moreBelow, setMoreBelow] = useState(false)
 
   const recompute = useCallback(() => {

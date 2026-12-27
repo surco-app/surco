@@ -377,6 +377,7 @@
     "appleMusicAddReturnedOld": "Music handed back a track already in your library instead of importing the new file, so it wasn’t added. No track was removed from your library. If it happens again, look in Music for another track with the same title and artist, or named after the file.",
     "convertedOutputUnreadable": "The converted file came out unreadable, so it was discarded and the original left untouched. Try again with different conversion settings.",
     "convertedOutputTruncated": "The converted file came out shorter than the original, so it was discarded and the original left untouched. Try again with different conversion settings.",
+    "recordingCutShort": "The recording ends early or is damaged",
     "engineDjOpen": "Close Engine DJ before converting. It has the library open.",
     "noRoomForBackup": "There is no disk space for a backup of the original and its disk has no Trash, so it was left alone. Free up some space and try again.",
     "noRoomBeforeMusicRewrite": "There is no room in Backups for the copy Surco keeps before Music rewrites the file, so it was left alone. Free up some space and try again.",
@@ -810,6 +811,7 @@
       "searchOn": "Search on",
       "openOnDiscogs": "Open on Discogs",
       "startOver": "Discard changes",
+      "splitSide": "Split into tracks…",
       "startSession": "Session from this track…",
       "matching": "Make a Matching pair",
       "similar": "Find similar",
@@ -1869,6 +1871,24 @@
       "nothing": "No silence to remove",
       "unknown": "Trims the silence at the start and end"
     }
+  },
+  "splitSide": {
+    "title": "Split into tracks",
+    "fewer": "One track fewer",
+    "more": "One track more",
+    "cut": "Cut {{n}}",
+    "track": "Track {{n}}",
+    "hearCut": "Hear the cut",
+    "hearTrack": "Hear track {{n}}",
+    "noGap": "No silence",
+    "tooShort": "Too short",
+    "noGaps": "No silence between songs",
+    "unread": "The recording could not be read",
+    "findRelease": "Find the release…",
+    "removeRelease": "Remove the release",
+    "noTracks": "This release has no tracks",
+    "split_one": "Split into {{count}} track",
+    "split_other": "Split into {{count}} tracks"
   },
   "normalize": {
     "title": "Loudness normalization",

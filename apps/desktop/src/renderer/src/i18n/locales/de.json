@@ -377,6 +377,7 @@
     "appleMusicAddReturnedOld": "Music hat einen Track zurückgegeben, der schon in deiner Mediathek war, statt die neue Datei zu importieren, daher wurde sie nicht hinzugefügt. Aus deiner Mediathek wurde kein Track entfernt. Wenn es wieder passiert, suche in Music nach einem weiteren Track mit demselben Titel und Künstler oder mit dem Namen der Datei.",
     "convertedOutputUnreadable": "Die konvertierte Datei war nicht lesbar, daher wurde sie verworfen und das Original unverändert gelassen. Versuche es mit anderen Konvertierungseinstellungen.",
     "convertedOutputTruncated": "Die konvertierte Datei war kürzer als das Original, daher wurde sie verworfen und das Original unverändert gelassen. Versuche es mit anderen Konvertierungseinstellungen.",
+    "recordingCutShort": "Die Aufnahme endet zu früh oder ist beschädigt",
     "engineDjOpen": "Schließ Engine DJ vor dem Konvertieren. Es hat die Bibliothek geöffnet.",
     "noRoomForBackup": "Für eine Sicherung des Originals ist kein Speicherplatz frei und sein Laufwerk hat keinen Papierkorb, daher wurde es nicht angerührt. Gib Speicherplatz frei und versuche es erneut.",
     "noRoomBeforeMusicRewrite": "In Backups ist kein Platz für die Kopie, die Surco aufbewahrt, bevor Music die Datei neu schreibt, daher wurde die Datei nicht angerührt. Gib Speicherplatz frei und versuche es erneut.",
@@ -810,6 +811,7 @@
       "searchOn": "Suchen auf",
       "openOnDiscogs": "Auf Discogs öffnen",
       "startOver": "Änderungen verwerfen",
+      "splitSide": "In Tracks aufteilen…",
       "startSession": "Session ab diesem Track…",
       "matching": "Als Matching markieren",
       "similar": "Ähnliche suchen",
@@ -1869,6 +1871,24 @@
       "nothing": "Keine Stille zu entfernen",
       "unknown": "Schneidet die Stille am Anfang und Ende ab"
     }
+  },
+  "splitSide": {
+    "title": "In Tracks aufteilen",
+    "fewer": "Ein Track weniger",
+    "more": "Ein Track mehr",
+    "cut": "Schnitt {{n}}",
+    "track": "Track {{n}}",
+    "hearCut": "Schnitt anhören",
+    "hearTrack": "Track {{n}} anhören",
+    "noGap": "Keine Stille",
+    "tooShort": "Zu kurz",
+    "noGaps": "Keine Stille zwischen den Tracks",
+    "unread": "Die Aufnahme konnte nicht gelesen werden",
+    "findRelease": "Release suchen…",
+    "removeRelease": "Release entfernen",
+    "noTracks": "Dieses Release hat keine Tracks",
+    "split_one": "In {{count}} Track aufteilen",
+    "split_other": "In {{count}} Tracks aufteilen"
   },
   "normalize": {
     "title": "Lautheitsnormalisierung",
