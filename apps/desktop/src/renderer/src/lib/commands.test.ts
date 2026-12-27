@@ -100,6 +100,7 @@ function makeDeps(overrides: Partial<CommandDeps> = {}): CommandDeps {
     openStripNumbering: () => {},
     openExport: () => {},
     openRename: () => {},
+    openSplitSide: () => {},
     openInfo: () => {},
     openActivity: () => {},
     openBackups: () => {},
@@ -1124,6 +1125,24 @@ describe('buildCommands editor + theme entries', () => {
   // The bulk rename djotas asked for: it acts on the selection (the File name
   // section's button is single-track and hidden in multi), and overwrite mode pins
   // every name to the original, so the command greys out there instead of lying.
+  // Nobody who records vinyl looks for this in a context menu they have not opened yet.
+  it('splits the recording of a side, one lossless file at a time', () => {
+    const openSplitSide = vi.fn()
+    const split = (overrides: Partial<CommandDeps>): Command | undefined =>
+      buildCommands(makeDeps({ openSplitSide, selectedTracksCount: 1, ...overrides })).find(
+        (c) => c.id === 'split-side',
+      )
+    const side = track({ inputPath: '/in/Side A.flac' })
+    expect(split({})?.enabled).toBe(false)
+    expect(split({ selected: track({ inputPath: '/in/a.mp3' }) })?.enabled).toBe(false)
+    expect(split({ selected: side, selectedTracksCount: 2 })?.enabled).toBe(false)
+    expect(split({ selected: side, openSplitSide: undefined })?.enabled).toBe(false)
+    const ready = split({ selected: side })
+    expect(ready?.enabled).toBe(true)
+    ready?.run()
+    expect(openSplitSide).toHaveBeenCalledOnce()
+  })
+
   it('gates regenerate-names on a selection, overwrite included since it renames the originals, and runs it', () => {
     const regenerateNames = vi.fn()
     const noSelection = makeDeps({ regenerateNames, selected: null })

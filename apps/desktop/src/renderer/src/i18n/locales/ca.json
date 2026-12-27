@@ -648,6 +648,7 @@
     "applyTitleFormat": "Aplicar el format del títol a la selecció",
     "regenerateNames": "Reanomenar els fitxers amb les metadades",
     "renameKeywords": "canviar el nom reanomenar",
+    "splitSideKeywords": "tallar cara vinil disc enregistrament",
     "trimDetected": "Retallar el silenci detectat a la selecció",
     "clearMeta": "Esborrar les metadades",
     "undoMeta": "Desfer l'última edició de metadades",

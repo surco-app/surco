@@ -648,6 +648,7 @@
     "applyTitleFormat": "タイトル形式を選択範囲に適用",
     "regenerateNames": "メタデータでファイル名を変更",
     "renameKeywords": "名前を変更 リネーム",
+    "splitSideKeywords": "レコード アナログ 片面 録音 カット",
     "trimDetected": "選択範囲の検出された無音部分をトリミング",
     "clearMeta": "メタデータをクリア",
     "undoMeta": "最後のメタデータ編集を元に戻す",

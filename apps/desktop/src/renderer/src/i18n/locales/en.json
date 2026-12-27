@@ -648,6 +648,7 @@
     "applyTitleFormat": "Apply the title format to the selection",
     "regenerateNames": "Rename the files from metadata",
     "renameKeywords": "rename",
+    "splitSideKeywords": "cut vinyl side record recording",
     "trimDetected": "Trim detected silence on the selection",
     "clearMeta": "Clear metadata",
     "undoMeta": "Undo last metadata edit",

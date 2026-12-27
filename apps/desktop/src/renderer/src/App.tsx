@@ -7264,6 +7264,7 @@ export default function App(): React.JSX.Element {
       openStripNumbering: overlays.openStripNumbering,
       openExport: overlays.openExport,
       openRename: overlays.openRename,
+      openSplitSide: inPlayer ? undefined : onSplitSide,
       openInfo: overlays.openInfo,
       openActivity: () => {
         measureActivityAnchor()

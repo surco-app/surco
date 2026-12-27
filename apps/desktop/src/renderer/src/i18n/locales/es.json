@@ -648,6 +648,7 @@
     "applyTitleFormat": "Aplicar el formato del título a la selección",
     "regenerateNames": "Renombrar los archivos con los metadatos",
     "renameKeywords": "renombrar cambiar nombre",
+    "splitSideKeywords": "cortar cara vinilo disco grabación",
     "trimDetected": "Recortar el silencio detectado en la selección",
     "clearMeta": "Borrar metadatos",
     "undoMeta": "Deshacer última edición de metadatos",
