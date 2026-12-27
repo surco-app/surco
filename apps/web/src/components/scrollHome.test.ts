@@ -361,6 +361,73 @@ describe('the cue editor', () => {
   })
 })
 
+describe('the crate of records', () => {
+  const pending = () => new Promise<Response>(() => {})
+  const TRAVEL = 1.35
+  const COVER = { left: 900, top: 300, size: 290 }
+  const place = (p: number) => {
+    const real = Element.prototype.getBoundingClientRect
+    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      return this.parentElement?.dataset.part === 'box' ? COVER.size : 200
+    })
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: Element,
+    ) {
+      const rect = real.call(this)
+      const name = (this as HTMLElement).dataset.part
+      if (name === 'box')
+        return { ...rect, left: COVER.left, top: COVER.top, width: COVER.size, height: 600 }
+      if (this.tagName === 'DD') return { ...rect, left: 100, top: 400 }
+      if (name !== 'crate') return rect
+      const top = -p * TRAVEL * innerHeight
+      const height = (TRAVEL + 1) * innerHeight
+      return { ...rect, top, height, bottom: top + height }
+    })
+  }
+  const values = (home: HTMLElement) => [
+    ...home.querySelectorAll<HTMLElement>('[data-part="tags"] dd > span'),
+  ]
+  const texts = (home: HTMLElement) => values(home).map((el) => el.textContent)
+  const offset = (el: HTMLElement) =>
+    Number(/translate3d\((-?[\d.]+)(?:px)?,/.exec(el.style.transform)?.[1])
+
+  // A record that is still falling cannot already have its tags in place.
+  it('sends each tag out of the cover that has just come up, one after another', async () => {
+    place(0.6 / (CRATE.length - 1))
+    const home = await mount(false, pending)
+    await vi.waitFor(() => expect(texts(home)).toEqual(CRATE[1].tags))
+    const away = values(home).map(offset)
+    expect(away[0]).toBeGreaterThan(0)
+    for (let i = 1; i < away.length; i++) expect(away[i]).toBeGreaterThanOrEqual(away[i - 1])
+    expect(away.at(-1)).toBeGreaterThan(away[0])
+  })
+
+  // The old tags beside the new cover would credit a record to somebody else.
+  it('has cleared the tags of a record before the next one takes its place', async () => {
+    place(0.35 / (CRATE.length - 1))
+    const home = await mount(false, pending)
+    await vi.waitFor(() => expect(values(home)[0].style.opacity).toBe('0'))
+    expect(values(home).map((el) => el.style.opacity)).toEqual(CRATE[0].tags.map(() => '0'))
+    expect(texts(home)).toEqual(CRATE[0].tags)
+  })
+
+  it.each([
+    ['the last record at the end of the scroll', false, 1, CRATE.length - 1],
+    ['the first one when the page may not move', true, 0.6, 0],
+  ])('rests with every tag of %s in its row', async (_, reduced, p, record) => {
+    place(p)
+    const home = await mount(reduced, pending)
+    await vi.waitFor(() => expect(values(home)[0].style.opacity).toBe('1'))
+    expect(texts(home)).toEqual(CRATE[record].tags)
+    for (const el of values(home)) {
+      expect(el.style.opacity).toBe('1')
+      expect(offset(el)).toBeCloseTo(0, 5)
+    }
+  })
+})
+
 describe('the program windows', () => {
   const pending = () => new Promise<Response>(() => {})
   const TRAVEL = 2

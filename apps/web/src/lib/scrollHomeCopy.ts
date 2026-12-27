@@ -31,6 +31,9 @@ export type ScrollHomeCopy = {
   doneAlt: string
 }
 
+// The empty sleeves behind them, the tracks still waiting for their tags.
+export const SLEEVES = 5
+
 // Titles, artists and labels are what the app wrote, so they are the same in every language.
 export const CRATE: readonly CrateEntry[] = [
   {
@@ -45,17 +48,6 @@ export const CRATE: readonly CrateEntry[] = [
     ],
   },
   {
-    cover: 'tukan',
-    tags: [
-      'Light A Rainbow (CJ Stone Remix)',
-      'Tukan',
-      'Light A Rainbow',
-      '2001',
-      'Electronic',
-      'In Trance We Trust',
-    ],
-  },
-  {
     cover: 'milk',
     tags: [
       'The Sun Always Shines On TV (Original Extended)',
@@ -67,21 +59,6 @@ export const CRATE: readonly CrateEntry[] = [
     ],
   },
   {
-    cover: 'ivd',
-    tags: ['Try (Michael Woods Remix)', 'Ian Van Dahl', 'Try', '2002', 'Electronic', 'NuLife'],
-  },
-  {
-    cover: 'bullet',
-    tags: [
-      'Say Yeah',
-      'Bulletproof',
-      'Say Yeah / Dance To The Rhythm',
-      '2001',
-      'Electronic',
-      'Tidy',
-    ],
-  },
-  {
     cover: 'sylver',
     tags: [
       "Livin' My Life (Original Extended)",
@@ -90,17 +67,6 @@ export const CRATE: readonly CrateEntry[] = [
       '2003',
       'Trance',
       'Urban',
-    ],
-  },
-  {
-    cover: 'katty',
-    tags: [
-      'Take On Me (Speedomix)',
-      'Katty B.',
-      'Take On Me',
-      '2008',
-      'Italodance',
-      '21st Century Records',
     ],
   },
   {

@@ -157,7 +157,7 @@
   height: 185svh;
 }
 .portada[data-motion] .crate {
-  height: 180svh;
+  height: 235svh;
 }
 .portada[data-motion] .cues {
   height: 220svh;
@@ -353,22 +353,42 @@
 .portada main dt {
   color: var(--color-muted);
 }
-.portada main dd {
+/* The value travels, so it is the one that gets cut short: a row that clipped would hide it on
+   its way in. */
+.portada main dd > span {
+  display: block;
+  width: fit-content;
+  max-width: 100%;
   font-weight: 500;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  transform-origin: 0 50%;
+}
+.portada[data-motion] dd > span {
+  will-change: transform, opacity;
+}
+@media (max-height: 720px) and (min-width: 821px) {
+  .portada[data-motion] .crate .stage {
+    padding-top: 64px;
+  }
+  .portada[data-motion] .crate .copy > p {
+    margin: 14px 0 22px;
+  }
+  .portada[data-motion] .crate dl div {
+    padding: 7px 0;
+  }
 }
 .portada main .box {
   position: relative;
-  height: min(64svh, 470px);
+  height: min(74svh, 600px);
   perspective: 1300px;
   perspective-origin: 50% 12%;
 }
 .portada main .card {
   position: absolute;
   left: 50%;
-  bottom: 4%;
+  bottom: 6%;
   width: 290px;
   aspect-ratio: 1;
   margin-left: calc(290px / -2);
@@ -377,7 +397,7 @@
   will-change: transform, opacity;
   background: var(--color-surface);
   box-shadow:
-    0 -1px 0 var(--color-line),
+    0 0 0 1px var(--color-line),
     0 24px 60px -30px rgb(0 0 0 / 0.7);
   overflow: hidden;
   display: grid;
@@ -624,11 +644,11 @@
     display: none;
   }
   .portada main .box {
-    height: 40svh;
+    height: 44svh;
   }
   .portada main .card {
-    width: min(64%, 32svh, 290px);
-    margin-left: calc(min(64%, 32svh, 290px) / -2);
+    width: min(230px, 26svh);
+    margin-left: calc(min(230px, 26svh) / -2);
   }
   .portada main .programs .stage {
     grid-template-columns: 1fr;
@@ -974,5 +994,20 @@
   }
   .wide .spectra:not([data-drawn]) .verdict {
     opacity: 0;
+  }
+}
+@media (max-width: 820px) and (max-height: 600px) {
+  .portada[data-motion] .crate .copy > p {
+    margin: 6px 0 8px;
+  }
+  .portada[data-motion] .crate dl div {
+    padding: 4px 0;
+  }
+  .portada[data-motion] .box {
+    height: 41svh;
+  }
+  .portada[data-motion] .card {
+    width: 24svh;
+    margin-left: -12svh;
   }
 }

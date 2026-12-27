@@ -5,7 +5,7 @@ import { trackBrewCopy } from '../lib/analytics'
 import { PAGES } from '../lib/nav'
 import { SCENE_ANCHORS, SECTION_VIEWS } from '../lib/sceneAnchors'
 import { heroFrame, mountScrollHome, PROGRAMS, STILL } from '../lib/scrollHome'
-import { CRATE, type ScrollHomeCopy } from '../lib/scrollHomeCopy'
+import { CRATE, type ScrollHomeCopy, SLEEVES } from '../lib/scrollHomeCopy'
 import { RECORDINGS } from '../lib/scrollHomeRecordings'
 import DownloadButton from './DownloadButton'
 import Footer from './Footer'
@@ -185,14 +185,16 @@ export default function ScrollHome({ copy }: { copy: ScrollHomeCopy }) {
                 {copy.tags.fields.map((field, i) => (
                   <div key={field}>
                     <dt>{field}</dt>
-                    <dd>{CRATE[0].tags[i]}</dd>
+                    <dd>
+                      <span>{CRATE[0].tags[i]}</span>
+                    </dd>
                   </div>
                 ))}
               </dl>
             </div>
             <div className="box" data-part="box" aria-hidden="true">
-              {CRATE.map(({ cover }, i) => (
-                <div key={cover} className="card" style={{ zIndex: 20 - i }}>
+              {[...CRATE.map(({ cover }) => cover), ...Array(SLEEVES).fill('')].map((cover, i) => (
+                <div key={cover || i} className="card" style={{ zIndex: 20 - i }}>
                   <svg
                     viewBox="0 0 24 24"
                     fill="none"
@@ -204,7 +206,7 @@ export default function ScrollHome({ copy }: { copy: ScrollHomeCopy }) {
                     <circle cx="6" cy="18" r="3" />
                     <circle cx="18" cy="16" r="3" />
                   </svg>
-                  <img src={`${DIR}/covers/${cover}.webp`} alt="" loading="lazy" />
+                  {cover && <img src={`${DIR}/covers/${cover}.webp`} alt="" loading="lazy" />}
                 </div>
               ))}
             </div>
