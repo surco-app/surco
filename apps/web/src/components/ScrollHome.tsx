@@ -287,8 +287,8 @@ export default function ScrollHome({ copy }: { copy: ScrollHomeCopy }) {
             <Picture
               name={`${lang}/revisar`}
               alt={copy.review.alt}
-              width={4320}
-              height={2682}
+              width={2264}
+              height={892}
               phone={{ name: `${lang}/revisar-movil`, width: 1476, height: 690 }}
             />
             <figcaption>
