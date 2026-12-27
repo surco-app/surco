@@ -1594,6 +1594,11 @@ título se preselecciona la que nombra el fichero, y el mix se añade al título
 salvo «Original Mix» (`lib/release.ts:237-242`). En la lista de resultados va
 detrás de Discogs, Bandcamp y Deezer (`renderer/src/lib/release.ts:435-442`).
 
+**Canciones agrupadas en Discogs.** Discogs guarda algunas suites y popurrís como una fila sin
+posición con las canciones dentro. Al cargar el disco esas canciones ocupan el sitio de la fila, y
+las partes de un mismo surco (A2.1 y A2.2, o A1a y A1b) quedan como una sola pista con el título y
+la duración de la fila (`openIndexRows`, `renderer/src/lib/indexRows.ts`).
+
 **MusicBrainz** es el catálogo abierto de la comunidad. Sale **encendido** para todos:
 en instalaciones nuevas por defecto (`shared/defaults.ts:80`) y en las existentes con
 una migración de una sola vez; si el usuario lo desmarca no vuelve a aparecer

@@ -135,65 +135,6 @@ describe('sideTracks', () => {
     expect(positions(sideTracks(partial, 930))).toEqual(['A1', 'A2'])
   })
 
-  // Discogs files a suite as a row without position that carries the real tracks.
-  const index = (sub_tracks: ReleaseTrack[], duration?: string): ReleaseTrack => ({
-    ...t('', duration, 'Suite'),
-    sub_tracks,
-  })
-
-  it('reads the tracks filed under an index row', () => {
-    const suite = index([t('A1', '6:00'), t('A2', '6:00')], '12:00')
-    const filed = release(suite, t('A3', '3:00'), t('B1', '14:00'))
-    expect(positions(sideTracks(filed, 900))).toEqual(['A1', 'A2', 'A3'])
-  })
-
-  it.each([
-    ['A1a', 'A1b'],
-    ['A1.a', 'A1.b'],
-  ])('takes %s and %s, parts of one groove, as a single track', (first, second) => {
-    const credits = {
-      artists: [{ name: 'Composer' }],
-      extraartists: [{ name: 'P', role: 'Producer' }],
-    }
-    const suite = { ...index([t(first, '2:00'), t(second, '3:00')], '5:10'), ...credits }
-    expect(sideTracks(release(suite), 300)).toEqual([
-      { position: 'A1', title: 'Suite', duration: '5:10', ...credits },
-    ])
-  })
-
-  // The heading is no track of the groove, so the row's length is still the groove's.
-  it('gives a groove the length of its row when a heading sits among its parts', () => {
-    const suite = index([t('', undefined, 'Part one'), t('A1a', '2:00'), t('A1b')], '5:10')
-    expect(sideTracks(release(suite), 310).map((x) => [x.position, x.duration])).toEqual([
-      ['A1', '5:10'],
-    ])
-  })
-
-  it('keeps a track whose inner rows are all headings', () => {
-    const medley = { ...t('A1', '5:10'), sub_tracks: [t('', undefined, 'Intro')] }
-    expect(positions(sideTracks(release(medley), 310))).toEqual(['A1'])
-  })
-
-  it('adds up the parts of a groove when the index row has no length', () => {
-    const suite = index([t('A1a', '2:00'), t('A1b', '3:00')])
-    expect(sideTracks(release(suite), 300)[0].duration).toBe('5:00')
-  })
-
-  it('leaves a groove unmeasured when one of its parts has no length', () => {
-    const suite = index([t('A1a', '2:00'), t('A1b')])
-    expect(sideTracks(release(suite), 300)[0].duration).toBeUndefined()
-  })
-
-  // The index length covers both grooves, so neither may claim it.
-  it('gives each of two grooves under one index row only its own parts', () => {
-    const parts = [t('A1a', '1:00'), t('A1b', '1:00'), t('A2a', '2:00'), t('A2b', '2:00')]
-    const tracks = sideTracks(release(index(parts, '6:00')), 360)
-    expect(tracks.map((track) => [track.position, track.duration])).toEqual([
-      ['A1', '2:00'],
-      ['A2', '4:00'],
-    ])
-  })
-
   it('keeps lettered parts apart when no index row joins them', () => {
     const plain = release(t('A1a', '2:00'), t('A1b', '3:00'))
     expect(positions(sideTracks(plain, 300))).toEqual(['A1a', 'A1b'])
