@@ -12,8 +12,9 @@ const MIN_APART_SEC = 5
 export interface PlacedCut extends SideCut {
   // Placed by hand: no change of the number of tracks undoes it.
   pinned?: boolean
-  // The proposed cut it stands for, none when the hand added it.
-  from?: number
+  // The proposed cuts it stands for: the one that was moved, and the one of a release whose place
+  // it took.
+  from?: number[]
   // Halves a track, with no gap left to propose: which one it was, for the last to go first.
   half?: number
 }
@@ -116,7 +117,7 @@ export function takeCuts(split: SideSplit, release: readonly SideCut[]): SideSpl
       proposed.map((cut) => ({ hand, cut, off: Math.abs(hand.sec - cut.sec) })),
     )
     const { hand, cut } = pairs.reduce((a, b) => (b.off < a.off ? b : a))
-    placed.push({ ...hand, from: cut.sec })
+    placed.push({ ...hand, from: [...(hand.from ?? []), cut.sec] })
     parked = parked.filter((other) => other !== hand)
     proposed = proposed.filter((other) => other !== cut)
   }
@@ -146,11 +147,11 @@ export function addCut(levels: readonly number[], split: SideSplit, wanted: numb
 
 export function removeCut(split: SideSplit, index: number): SideSplit {
   const { sec, from, pinned, half } = split.cuts[index]
-  const gone = from ?? (pinned || half ? null : sec)
+  const gone = from ?? (pinned || half ? [] : [sec])
   return {
     ...split,
     cuts: split.cuts.filter((_, i) => i !== index),
-    removed: gone === null ? split.removed : [...split.removed, gone],
+    removed: [...split.removed, ...gone],
   }
 }
 
@@ -182,7 +183,7 @@ export function moveCut(
     sec,
     gap: isQuietAt(levels, sec),
     pinned: true,
-    from: cut.pinned || cut.half ? cut.from : cut.sec,
+    from: cut.pinned || cut.half ? cut.from : [cut.sec],
   }
   return {
     ...split,

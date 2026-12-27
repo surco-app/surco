@@ -3,6 +3,7 @@ import { SIDE_LEVEL_STEP_SEC } from '../../../shared/sideCuts'
 import {
   addCut,
   clampCut,
+  handCuts,
   leftOut,
   moveCut,
   NO_CUTS,
@@ -154,6 +155,15 @@ describe('addCut', () => {
     const taken = takeCuts(added, release)
     expect(secs(taken)).toEqual([FIRST, 420, THIRD])
     expect(secs(splitInto(levels, taken, 3, release))).toEqual([FIRST, 420])
+  })
+})
+
+describe('a release taken and then removed', () => {
+  it('does not propose again the gap a cut was moved away from', () => {
+    const moved = moveCut(levels, splitInto(levels, NO_CUTS, 4), 0, 260)
+    const release = [262, SECOND, THIRD].map((sec) => ({ sec, gap: false }))
+    const without = splitInto(levels, handCuts(takeCuts(moved, release)), 4)
+    expect(secs(without)).toEqual([260, SECOND, THIRD])
   })
 })
 

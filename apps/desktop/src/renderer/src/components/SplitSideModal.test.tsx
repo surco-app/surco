@@ -386,6 +386,20 @@ describe('SplitSideModal dragging', () => {
     expect(cutSec(0)).toBe(second)
   })
 
+  it.each([0, 2])('forgets the drag of cut %i when it is taken out half way', async (i) => {
+    await opened()
+    const wave = wide('split-side-wave', LENGTH)
+    const rest = [0, 1, 2].filter((other) => other !== i).map(cutSec)
+    const from = cutSec(i)
+    point(wave, 'pointerdown', from)
+    point(wave, 'pointermove', from + 20)
+    fireEvent.keyDown(cut(i), { key: 'Delete' })
+    point(wave, 'pointermove', from + 30)
+    point(wave, 'pointerup')
+    expect(rows()).toHaveLength(3)
+    expect([0, 1].map(cutSec)).toEqual(rest)
+  })
+
   it('leaves the keyboard on a cut after taking the last one out', async () => {
     await opened()
     cut(2).focus()

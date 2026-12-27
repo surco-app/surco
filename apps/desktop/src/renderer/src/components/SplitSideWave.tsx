@@ -92,8 +92,16 @@ export function SplitSideWave({
 }): React.JSX.Element {
   const { t: tr } = useTranslation()
   const color = useWaveColors().after
-  const [draft, setDraft] = useState<{ index: number; sec: number } | null>(null)
+  // Both keep the cuts they started from. Others arrive when a key takes one out half way or a
+  // release does, and then the index is of another cut, or of none.
+  const [dragged, setDragged] = useState<{
+    cuts: readonly SideCut[]
+    index: number
+    sec: number
+  } | null>(null)
+  const draft = dragged?.cuts === cuts ? dragged : null
   const drag = useRef<{
+    cuts: readonly SideCut[]
     index: number
     fromSec: number
     fromX: number
@@ -108,7 +116,7 @@ export function SplitSideWave({
 
   function start(e: React.PointerEvent, index: number, secPerPx: number): void {
     e.currentTarget.setPointerCapture?.(e.pointerId)
-    drag.current = { index, fromSec: cuts[index].sec, fromX: e.clientX, secPerPx, sec: null }
+    drag.current = { cuts, index, fromSec: cuts[index].sec, fromX: e.clientX, secPerPx, sec: null }
     onSelect(index)
     // The arrows then move the cut the pointer just chose.
     handles.current[index]?.focus({ preventScroll: true })
@@ -148,17 +156,17 @@ export function SplitSideWave({
   }
   function pull(e: React.PointerEvent): void {
     const held = drag.current
-    if (!held) return
+    if (held?.cuts !== cuts) return
     const px = e.clientX - held.fromX
     if (held.sec === null && Math.abs(px) < DRAG_START_PX) return
     held.sec = clampCut(cuts, held.index, held.fromSec + px * held.secPerPx, lengthSec)
-    setDraft({ index: held.index, sec: held.sec })
+    setDragged({ cuts, index: held.index, sec: held.sec })
   }
   function release(): void {
     const held = drag.current
     drag.current = null
-    setDraft(null)
-    if (held && held.sec !== null) onMove(held.index, held.sec)
+    setDragged(null)
+    if (held?.cuts === cuts && held.sec !== null) onMove(held.index, held.sec)
   }
   const pointer = {
     // A press beside a handle would take the focus off it again.
