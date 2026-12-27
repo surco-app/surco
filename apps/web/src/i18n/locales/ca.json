@@ -96,6 +96,11 @@
             "d": "El tall a la vista sobre l'ona, amb ajust al mil·lisegon."
           },
           {
+            "t": "Una cara de vinil, en pistes",
+            "s": "Parteix la gravació d'una cara en un fitxer per cançó, amb els talls a la vista.",
+            "d": "Surco proposa els talls d'una gravació en WAV, FLAC o AIFF, i tu els mous, n'afegeixes o en treus sobre l'ona. Si cerques el disc, les seves durades ajuden a col·locar-los i cada cançó rep les seves etiquetes i la seva caràtula. La gravació no es toca."
+          },
+          {
             "t": "Tu tries on va a parar",
             "s": "Una carpeta, al costat de l'original, Apple Music, rekordbox, Engine DJ, Traktor, Serato o VirtualDJ.",
             "d": "Una carpeta, al costat de l'original o Apple Music. I a rekordbox, Engine DJ, Traktor, Serato i VirtualDJ tries si la pista s'actualitza o també s'hi afegeix. Una pista que ja fa servir el teu programa de DJ o Apple Music, en el seu mateix format, no té destinació. Surco l'actualitza allà on és. Si la converteixes a un altre format, «Al costat de l'original» i «Carpeta de sortida» en fan una còpia i deixen la biblioteca com està. «Substituir a la biblioteca» canvia la pista pel fitxer nou."
@@ -870,7 +875,7 @@
         ],
         "points": [
           "Mai no trepitja la teva feina. Salta les pistes ja aparellades i conserva la teva caràtula.",
-          "A les playlists de les teves biblioteques no cerca sol. Allà el botó Aparellar actua sobre les pistes que seleccionis.",
+          "A les playlists de les teves biblioteques no cerca sol. Allà el botó Cercar etiquetes actua sobre les pistes que seleccionis.",
           "El filtre «Aparellades automàticament» aplega el que ha fet, i el tauler d'Activitat explica cada veredicte."
         ],
         "shot": "automatch-ca.webp",
@@ -1023,7 +1028,7 @@
         "points": [
           "Si la conversió canvia l'àudio d'un original, Surco en desa abans una còpia. La marca de la fila t'hi torna.",
           "Amb «Editar l'original», canviar de format elimina l'original.",
-          "Convertir no cerca a les teves fonts. Si vols dades fresques, passa abans Aparellar (⇧⌘D)."
+          "Convertir no cerca a les teves fonts. Si vols dades fresques, passa abans Cercar etiquetes (⇧⌘D)."
         ],
         "shot": "convertir-ca.webp",
         "shotCaption": "El botó de convertir amb el selector de format."

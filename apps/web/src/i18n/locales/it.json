@@ -96,6 +96,11 @@
             "d": "Il taglio in vista sulla forma d'onda, regolabile al millisecondo."
           },
           {
+            "t": "Un lato di vinile, in brani",
+            "s": "Divide la registrazione di un lato in un file per canzone, con i tagli in vista.",
+            "d": "Surco propone i tagli di una registrazione in WAV, FLAC o AIFF, e tu li sposti, ne aggiungi o ne togli sulla forma d'onda. Se cerchi il disco, le durate dei suoi brani aiutano a metterli e ogni canzone riceve i suoi tag e la sua copertina. La registrazione non viene toccata."
+          },
+          {
             "t": "Scegli tu dove finisce",
             "s": "Una cartella, accanto all'originale, Apple Music, rekordbox, Engine DJ, Traktor, Serato o VirtualDJ.",
             "d": "Una cartella, accanto all'originale o Apple Music. E in rekordbox, Engine DJ, Traktor, Serato e VirtualDJ scegli se il brano viene aggiornato o anche aggiunto. Un brano che il tuo programma DJ o Apple Music usa già, nel suo stesso formato, non ha destinazione. Surco lo aggiorna dov'è. Se lo converti in un altro formato, «Accanto all'originale» e «Cartella di destinazione» fanno una copia e lasciano la libreria com'è. «Sostituisci nella libreria» scambia il brano con il file nuovo."
@@ -870,7 +875,7 @@
         ],
         "points": [
           "Non sovrascrive mai il tuo lavoro. Salta i brani già abbinati e mantiene la tua copertina.",
-          "Nelle playlist delle tue librerie non cerca da solo. Lì il pulsante Abbina agisce sui brani che selezioni.",
+          "Nelle playlist delle tue librerie non cerca da solo. Lì il pulsante Cerca tag agisce sui brani che selezioni.",
           "Il filtro «Abbinati in automatico» raccoglie quello che ha fatto, e il pannello Attività spiega ogni verdetto."
         ],
         "shot": "automatch-it.webp",
@@ -1023,7 +1028,7 @@
         "points": [
           "Se la conversione cambia l'audio di un originale, Surco prima ne salva una copia. Il segno sulla riga ti riporta all'originale.",
           "Con «Modifica l'originale», cambiare formato elimina l'originale.",
-          "Convertire non cerca nelle tue sorgenti. Se vuoi dati aggiornati, passa prima da Abbina (⇧⌘D)."
+          "Convertire non cerca nelle tue sorgenti. Se vuoi dati aggiornati, passa prima da Cerca tag (⇧⌘D)."
         ],
         "shot": "convertir-it.webp",
         "shotCaption": "Il pulsante di conversione con il selettore del formato."

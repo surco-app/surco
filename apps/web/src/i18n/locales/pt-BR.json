@@ -96,6 +96,11 @@
             "d": "O corte visível na onda, com ajuste fino ao milissegundo."
           },
           {
+            "t": "Um lado de vinil, em faixas",
+            "s": "Separa a gravação de um lado em um arquivo por música, com os cortes à vista.",
+            "d": "O Surco sugere os cortes de uma gravação em WAV, FLAC ou AIFF, e você move, adiciona ou remove na onda. Se você buscar o disco, a duração das faixas ajuda a posicioná-los e cada música recebe suas tags e sua capa. A gravação não é alterada."
+          },
+          {
             "t": "Você escolhe onde vai parar",
             "s": "Uma pasta, ao lado do original, Apple Music, rekordbox, Engine DJ, Traktor, Serato ou VirtualDJ.",
             "d": "Uma pasta, ao lado do original ou Apple Music. E no rekordbox, no Engine DJ, no Traktor, no Serato e no VirtualDJ você escolhe se a faixa é atualizada ou também adicionada. Uma faixa que o seu software de DJ ou o Apple Music já usa, no mesmo formato, não tem destino. O Surco a atualiza onde ela está. Se você a converte para outro formato, “Ao lado do original” e “Pasta de saída” fazem uma cópia e deixam sua biblioteca como está. “Substituir na biblioteca” troca a faixa pelo arquivo novo."

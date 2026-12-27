@@ -96,6 +96,11 @@
             "d": "Der Schnitt sichtbar auf der Wellenform, millisekundengenau verschiebbar."
           },
           {
+            "t": "Eine Vinylseite, in Tracks aufgeteilt",
+            "s": "Teilt die Aufnahme einer Seite in eine Datei pro Song, mit sichtbaren Schnitten.",
+            "d": "Surco schlägt die Schnitte einer Aufnahme in WAV, FLAC oder AIFF vor, und du verschiebst, ergänzt oder entfernst sie auf der Wellenform. Suchst du die Platte, helfen ihre Tracklängen beim Setzen, und jeder Song bekommt seine Tags und sein Cover. Die Aufnahme bleibt unberührt."
+          },
+          {
             "t": "Du bestimmst, wo es landet",
             "s": "Ein Ordner, neben dem Original, Apple Music, rekordbox, Engine DJ, Traktor, Serato oder VirtualDJ.",
             "d": "Ein Ordner, neben dem Original oder Apple Music. Und für rekordbox, Engine DJ, Traktor, Serato und VirtualDJ wählst du, ob der Track aktualisiert oder auch hinzugefügt wird. Ein Track, den deine DJ-Software oder Apple Music schon nutzt, hat in seinem eigenen Format kein Ziel. Surco aktualisiert ihn dort, wo er liegt. Wandelst du ihn in ein anderes Format um, legen „Neben dem Original“ und „Ausgabeordner“ eine Kopie an und lassen deine Bibliothek, wie sie ist. „In der Bibliothek ersetzen“ tauscht den Track gegen die neue Datei."

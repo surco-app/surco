@@ -96,6 +96,11 @@
             "d": "El corte a la vista sobre la onda, con ajuste al milisegundo."
           },
           {
+            "t": "Una cara de vinilo, en pistas",
+            "s": "Parte la grabación de una cara en un archivo por canción, con los cortes a la vista.",
+            "d": "Surco propone los cortes de una grabación en WAV, FLAC o AIFF, y tú los mueves, añades o quitas sobre la onda. Si buscas el disco, sus duraciones ayudan a colocarlos y cada canción recibe sus etiquetas y su carátula. La grabación no se toca."
+          },
+          {
             "t": "Tú eliges dónde cae",
             "s": "Una carpeta, junto al original, Apple Music, rekordbox, Engine DJ, Traktor, Serato o VirtualDJ.",
             "d": "Una carpeta, junto al original o Apple Music. Y en rekordbox, Engine DJ, Traktor, Serato y VirtualDJ eliges si la pista se actualiza o también se añade. Una pista que ya usa tu programa de DJ o Apple Music, en su mismo formato, no tiene destino. Surco la actualiza donde está. Si la conviertes a otro formato, «Junto al original» y «Carpeta de salida» hacen una copia y dejan tu biblioteca como está. «Sustituir en la biblioteca» cambia la pista por el archivo nuevo."
@@ -870,7 +875,7 @@
         ],
         "points": [
           "Nunca pisa tu trabajo. Salta las pistas ya emparejadas y conserva tu carátula.",
-          "En las playlists de tus bibliotecas no busca solo. Ahí el botón Emparejar actúa sobre las pistas que selecciones.",
+          "En las playlists de tus bibliotecas no busca solo. Ahí el botón Buscar etiquetas actúa sobre las pistas que selecciones.",
           "El filtro «Auto-emparejadas» reúne lo que ha hecho, y el panel de Actividad explica cada veredicto."
         ],
         "shot": "automatch-es.webp",
@@ -1023,7 +1028,7 @@
         "points": [
           "Si la conversión cambia el audio de un original, Surco guarda antes una copia. La marca de la fila te devuelve a él.",
           "Con «Editar el original», cambiar de formato elimina el original.",
-          "Convertir no busca en tus fuentes. Si quieres datos frescos, pasa antes Emparejar (⇧⌘D)."
+          "Convertir no busca en tus fuentes. Si quieres datos frescos, pasa antes Buscar etiquetas (⇧⌘D)."
         ],
         "shot": "convertir-es.webp",
         "shotCaption": "El botón de convertir con su selector de formato."

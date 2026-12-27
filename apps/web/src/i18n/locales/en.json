@@ -96,6 +96,11 @@
             "d": "The cut visible on the wave, with millisecond nudging."
           },
           {
+            "t": "A vinyl side, split into tracks",
+            "s": "Splits the recording of a side into one file per song, with the cuts in view.",
+            "d": "Surco suggests the cuts of a WAV, FLAC or AIFF recording, and you move, add or remove them on the wave. Find the record and its track lengths help place them, and each song gets its tags and cover. The recording is left alone."
+          },
+          {
             "t": "You choose where it lands",
             "s": "A folder, beside the original, Apple Music, rekordbox, Engine DJ, Traktor, Serato or VirtualDJ.",
             "d": "A folder, beside the original or Apple Music. And in rekordbox, Engine DJ, Traktor, Serato and VirtualDJ you choose whether the track gets updated or added too. A track your DJ software or Apple Music already uses, kept in its own format, has no destination. Surco updates it where it is. Convert it to another format and “Next to the original” and “Output folder” make a copy and leave your library as it is. “Replace in library” swaps the track for the new file."

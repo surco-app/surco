@@ -96,6 +96,11 @@
             "d": "La coupe visible sur la forme d’onde, ajustable à la milliseconde."
           },
           {
+            "t": "Une face de vinyle, en morceaux",
+            "s": "Sépare l’enregistrement d’une face en un fichier par morceau, avec les coupes visibles.",
+            "d": "Surco propose les coupes d’un enregistrement en WAV, FLAC ou AIFF, et tu les déplaces, en ajoutes ou en retires sur la forme d’onde. Si tu cherches le disque, la durée de ses morceaux aide à les placer et chaque morceau reçoit ses tags et sa pochette. L’enregistrement n’est pas touché."
+          },
+          {
             "t": "Tu choisis où ça arrive",
             "s": "Un dossier, à côté de l’original, Apple Music, rekordbox, Engine DJ, Traktor, Serato ou VirtualDJ.",
             "d": "Un dossier, à côté de l’original ou Apple Music. Et pour rekordbox, Engine DJ, Traktor, Serato et VirtualDJ, tu choisis si le morceau est mis à jour ou aussi ajouté. Un morceau que ton logiciel DJ ou Apple Music utilise déjà, dans son propre format, n’a pas de destination. Surco le met à jour là où il est. Si tu le convertis dans un autre format, « À côté de l’original » et « Dossier de sortie » font une copie et laissent ta bibliothèque telle quelle. « Remplacer dans la bibliothèque » échange le morceau contre le nouveau fichier."
@@ -870,7 +875,7 @@
         ],
         "points": [
           "Il n’écrase jamais ton travail. Il saute les morceaux déjà associés et garde ta pochette.",
-          "Dans les playlists de tes bibliothèques, il ne cherche pas tout seul. Là, le bouton Associer agit sur les morceaux que tu sélectionnes.",
+          "Dans les playlists de tes bibliothèques, il ne cherche pas tout seul. Là, le bouton Chercher les tags agit sur les morceaux que tu sélectionnes.",
           "Le filtre « Auto-associés » regroupe ce qu’il a fait, et le panneau Activité explique chaque verdict."
         ],
         "shot": "automatch-fr.webp",
@@ -1023,7 +1028,7 @@
         "points": [
           "Si la conversion change l’audio d’un original, Surco en garde d’abord une sauvegarde. La marque sur la ligne te ramène à lui.",
           "Avec « Modifier l’original », changer de format supprime l’original.",
-          "Convertir ne cherche pas dans tes sources. Si tu veux des données fraîches, lance d’abord Associer (⇧⌘D)."
+          "Convertir ne cherche pas dans tes sources. Si tu veux des données fraîches, lance d’abord Chercher les tags (⇧⌘D)."
         ],
         "shot": "convertir-fr.webp",
         "shotCaption": "Le bouton de conversion avec son choix de format."
