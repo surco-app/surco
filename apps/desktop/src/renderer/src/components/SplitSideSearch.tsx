@@ -91,7 +91,7 @@ export function SplitSideSearch({
   const waiting = (busy || searchPending) && !listed
 
   const fieldRef = useRef<HTMLInputElement>(null)
-  const { ref: listRef, moreBelow } = useScrollAffordance([results, waiting, browser.held])
+  const { ref: listRef, moreBelow } = useScrollAffordance([browser])
   useLayoutEffect(() => {
     fieldRef.current?.focus()
     fieldRef.current?.select()

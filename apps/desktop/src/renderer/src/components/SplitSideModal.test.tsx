@@ -368,6 +368,31 @@ describe('SplitSideModal with more than fits', () => {
     scrolledTo(found, 44)
     expect(screen.getByTestId('split-side-results-fade')).not.toBeVisible()
   })
+
+  // The notice lands under the last result with no scroll and no new row to measure again for.
+  it('fades the results when a source fails late, under the fold', {
+    timeout: 15_000,
+  }, async () => {
+    let fail = (_: Error): void => {}
+    api.search.mockImplementation((_, provider) =>
+      provider === 'bandcamp'
+        ? new Promise((_resolve, reject) => {
+            fail = reject
+          })
+        : Promise.resolve([result(1), result(2)]),
+    )
+    await opened({ searchProviders: ['discogs', 'bandcamp'] })
+    fireEvent.click(word())
+    // The list waits SEARCH_HOLD_MS for the catalog that does not answer.
+    await screen.findAllByTestId('split-side-result', {}, { timeout: 5000 })
+    const list = screen.getByTestId('split-side-results')
+    expect(screen.getByTestId('split-side-results-fade')).not.toBeVisible()
+    Object.defineProperty(list, 'clientHeight', { configurable: true, value: 132 })
+    Object.defineProperty(list, 'scrollHeight', { configurable: true, value: 176 })
+    fail(new Error('fetch failed'))
+    await screen.findByTestId('discogs-failed-sources')
+    expect(screen.getByTestId('split-side-results-fade')).toBeVisible()
+  })
 })
 
 describe('SplitSideModal with nothing to split', () => {
