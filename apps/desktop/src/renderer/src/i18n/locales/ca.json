@@ -1939,8 +1939,7 @@
     "split_other": "Separar {{count}} pistes"
   },
   "normalize": {
-    "title": "Sonoritat",
-    "modeGroup": "Igualar el volum",
+    "title": "Igualar el volum",
     "hint": "Iguala cada pista a una sonoritat o un pic objectiu.",
     "editorHint": "Iguala cada pista a una sonoritat o un pic objectiu. El limitador i l'MP3 poden moure una mica els pics. Surco mesura el fitxer i, si passen del sostre, el repeteix amb els pics més avall, així que pot quedar una mica per sota de l'objectiu.",
     "fadeValue": "Després al {{pct}} %",

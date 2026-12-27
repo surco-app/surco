@@ -1939,8 +1939,7 @@
     "split_other": "Dividi in {{count}} brani"
   },
   "normalize": {
-    "title": "Loudness",
-    "modeGroup": "Uniforma il volume",
+    "title": "Uniforma il volume",
     "hint": "Porta ogni brano a una loudness o a un picco obiettivo.",
     "editorHint": "Porta ogni brano a una loudness o a un picco obiettivo. Il limiter e la codifica MP3 possono spostare un po' i picchi. Surco misura il file e, se superano il tetto, lo rigenera con i picchi più bassi, quindi può finire un po' sotto l'obiettivo.",
     "fadeValue": "Dopo al {{pct}} %",

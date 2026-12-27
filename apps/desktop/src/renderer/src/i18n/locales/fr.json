@@ -1939,8 +1939,7 @@
     "split_other": "Séparer en {{count}} morceaux"
   },
   "normalize": {
-    "title": "Loudness",
-    "modeGroup": "Normalisation du loudness",
+    "title": "Normalisation du loudness",
     "hint": "Aligne chaque morceau sur un loudness ou un pic cible.",
     "editorHint": "Aligne chaque morceau sur un loudness ou un pic cible. Le limiteur et l’encodage MP3 peuvent déplacer un peu les crêtes. Surco mesure le fichier et, si elles dépassent le plafond, le refait avec les crêtes tenues plus bas. Il peut donc finir un peu sous la cible.",
     "fadeValue": "Après à {{pct}} %",

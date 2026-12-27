@@ -1939,8 +1939,7 @@
     "split_other": "In {{count}} Tracks aufteilen"
   },
   "normalize": {
-    "title": "Lautheit",
-    "modeGroup": "Lautheitsnormalisierung",
+    "title": "Lautheitsnormalisierung",
     "hint": "Gleicht jeden Track an eine Ziel-Lautheit oder einen Ziel-Peak an.",
     "editorHint": "Gleicht jeden Track an eine Ziel-Lautheit oder einen Ziel-Peak an. Limiter und MP3-Kodierung können die Peaks etwas verschieben. Surco misst die Datei und erzeugt sie mit niedriger gehaltenen Peaks neu, wenn sie die Obergrenze überschreiten. Sie kann dann etwas unter dem Ziel landen.",
     "fadeValue": "Nachher bei {{pct}} %",

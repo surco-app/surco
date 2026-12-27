@@ -1940,7 +1940,6 @@
   },
   "normalize": {
     "title": "Igualar volumen",
-    "modeGroup": "Igualar volumen",
     "hint": "Iguala cada pista a una sonoridad o un pico objetivo.",
     "editorHint": "Iguala cada pista a una sonoridad o un pico objetivo. El limitador y el MP3 pueden mover un poco los picos. Surco mide el archivo y, si pasan del techo, lo repite con los picos más abajo, así que puede quedar algo por debajo del objetivo.",
     "fadeValue": "Después al {{pct}} %",

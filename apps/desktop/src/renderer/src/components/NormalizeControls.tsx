@@ -75,7 +75,7 @@ export function NormalizeControls({
         value={value.mode}
         onChange={(mode) => onChange({ ...value, mode })}
         testidPrefix="normalize-mode"
-        label={tr('normalize.modeGroup')}
+        label={tr('normalize.title')}
         labelFor={(mode) => tr(`normalize.mode.${mode}`)}
       />
       {value.mode === 'loudness' && (
