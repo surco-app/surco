@@ -124,6 +124,22 @@ function playlistNamed(path: string, name: string): unknown {
   }
 }
 
+function childIds(path: string, parentId: string): string[] {
+  const db = openRekordboxDb(path, { readonly: true, key: rekordboxFixtureKey() })
+  if (!db) throw new Error('did not open')
+  try {
+    return (
+      db
+        .prepare(
+          'SELECT ID FROM djmdPlaylist WHERE ParentID = ? AND coalesce(rb_local_deleted, 0) = 0 ORDER BY Seq, ID',
+        )
+        .all(parentId) as { ID: string }[]
+    ).map((r) => String(r.ID))
+  } finally {
+    db.close()
+  }
+}
+
 const FACTORY = ['f1', 'f2', 'f3', 'f4', 'f5', 'f6', 'f7']
 
 // Turns this write's copies into garbage, so a test can tell whether a failure was undone
@@ -522,6 +538,37 @@ describe('editRekordboxPlaylist', () => {
     )
     const after = await readFile(xmlPath, 'utf8')
     expect(after.replace(/Timestamp="\d+"/g, '')).toBe(before.replace(/Timestamp="\d+"/g, ''))
+  })
+
+  // Dragging twenty playlists one by one would cost the DJ twenty backups; the whole order is one write.
+  it('puts the children of a folder in the order given with one backup, skipping one that has gone', async () => {
+    const path = await collection()
+    const d = deps()
+    const before = childIds(path, 'root')
+    const wanted = [...before].reverse()
+    const result = await editRekordboxPlaylist(
+      path,
+      { kind: 'sortNodes', parentId: 'root', ids: ['9999', ...wanted] },
+      d,
+    )
+    expect(result).toEqual({ applied: true })
+    expect(before.length).toBeGreaterThan(1)
+    expect(childIds(path, 'root')).toEqual(wanted)
+    const copied = d.sessionBackup.mock.calls.map((call: unknown[]) => call[0])
+    expect(copied.filter((file) => file === path)).toHaveLength(1)
+  })
+
+  it('refuses to sort a folder that has gone, writing nothing', async () => {
+    const path = await collection()
+    const before = childIds(path, 'root')
+    expect(
+      await editRekordboxPlaylist(
+        path,
+        { kind: 'sortNodes', parentId: '9999', ids: before },
+        deps(),
+      ),
+    ).toMatchObject({ applied: false, reason: 'stale' })
+    expect(childIds(path, 'root')).toEqual(before)
   })
 
   // The XML can hold a node the table no longer has; giving a new playlist that ID would

@@ -38,7 +38,7 @@ export interface RekordboxReadHost {
 }
 
 function editStamps(collectionPath: string, edit: RekordboxPlaylistEdit): Record<string, number> {
-  if (edit.kind === 'create') return {}
+  if (edit.kind === 'create' || edit.kind === 'sortNodes') return {}
   const stamp = readNodeStamps(collectionPath)[edit.playlistId]
   return stamp === undefined ? {} : { [edit.playlistId]: stamp }
 }

@@ -524,6 +524,7 @@
     "filledMeasured_other": "{{count}} tracks filled in",
     "updatedMeta_one": "Metadata updated on {{count}} track",
     "updatedMeta_other": "Metadata updated on {{count}} tracks",
+    "folderSorted": "“{{name}}” sorted by name",
     "removedFromList_one": "{{count}} track removed from the list",
     "removedFromList_other": "{{count}} tracks removed from the list",
     "movedToBackups_one": "{{count}} track moved to Backups",
@@ -3321,6 +3322,7 @@
       "name": "Name",
       "folderMenu": "Folder actions",
       "exportUsb": "Export to USB",
+      "sortByName": "Sort by name",
       "rename": "Rename",
       "pasteTracklist": "Paste tracklist…",
       "copyTracklist": "Copy tracklist",
@@ -3931,7 +3933,8 @@
         "remove": "remove tracks",
         "reorder": "renumber",
         "insertSeparator": "add separator",
-        "moveNode": "move"
+        "moveNode": "move",
+        "sortNodes": "sort by name"
       },
       "cues": "cues",
       "tags": "tags",

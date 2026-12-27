@@ -154,6 +154,7 @@ const EDIT_RANK: Record<RekordboxPlaylistEdit['kind'], number> = {
   insertSeparator: 2,
   rename: 3,
   moveNode: 3,
+  sortNodes: 3,
   delete: 5,
 }
 

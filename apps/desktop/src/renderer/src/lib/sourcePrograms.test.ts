@@ -155,6 +155,7 @@ describe('SOURCE_PROGRAMS says what each DJ program allows in its tab', () => {
       'remove',
       'rename',
       'reorder',
+      'sortNodes',
     ])
     expect(edit?.folders).toBe(false)
     for (const program of ['rekordbox', 'traktor', 'serato'] as const) {

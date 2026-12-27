@@ -1,5 +1,6 @@
 import { randomInt, randomUUID } from 'node:crypto'
 import type Database from 'better-sqlite3-multiple-ciphers'
+import { sortedSlots } from '../shared/playlistOrder'
 import { settleSeparators } from '../shared/separatorRefs'
 import type { PlaylistTrackRef, RekordboxPlaylistEdit } from '../shared/types'
 import {
@@ -480,6 +481,7 @@ export function editProblem(
   if (edit.kind === 'moveNode') {
     return moveRefused(db, edit.playlistId, edit.parentId, edit.beforeId) ? 'stale' : null
   }
+  if (edit.kind === 'sortNodes') return sortRefused(db, edit.parentId) ? 'stale' : null
   if (nodeAttribute(db, edit.playlistId) !== 0) return 'stale'
   const known = new Set(links(db, edit.playlistId).map((l) => l.ID))
   const named =
@@ -660,6 +662,21 @@ export function moveNode(
     })
   settle([...target.slice(0, at), { ID: id, Seq: at + 1 }, ...target.slice(at)])
   if (ParentID !== parentId) settle(liveChildren(db, ParentID))
+}
+
+const sortRefused = (db: Db, parentId: string): boolean =>
+  parentId !== 'root' && nodeAttribute(db, parentId) !== 1
+
+// Smart playlists take their new place too: a move already renumbers the ones beside it.
+export function sortNodes(db: Db, parentId: string, ids: string[], ctx: EditContext): void {
+  if (sortRefused(db, parentId)) throw new EditRefused('stale')
+  const stamp = rekordboxStamp(ctx.now)
+  const renumber = db.prepare(
+    'UPDATE djmdPlaylist SET Seq = ?, rb_local_usn = ?, updated_at = ? WHERE ID = ?',
+  )
+  sortedSlots(liveChildren(db, parentId), (c) => String(c.ID), ids).forEach((child, index) => {
+    if (child.Seq !== index + 1) renumber.run(index + 1, takeLocalUsn(db, stamp), stamp, child.ID)
+  })
 }
 
 export function trackPlaylists(db: Db, contentId: string): string[] {

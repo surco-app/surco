@@ -1568,6 +1568,46 @@ describe('Engine DJ playlist edits', () => {
     expect(names(tree(dir)[2].children ?? [])).toEqual(['Deep', 'House'])
   })
 
+  it('sorts the lists of a level through Engine’s own chain, skipping one that has gone', async () => {
+    const dir = await library(true)
+    withBases2(dir)
+    atStamp()
+    const result = await applyEngineCuesBatch(
+      dir,
+      [op({ kind: 'sortNodes', parentId: 'root', ids: ['7', '99', '1', '5', '6'] })],
+      deps(),
+    )
+    expect(result).toMatchObject({ ok: true, wrote: true, outcomes: [{ applied: true }] })
+    expect(tree(dir).map((n) => n.id)).toEqual(['7', '1', '5', '6'])
+    expect(refs(dir)).toContainEqual({ listId: 7, trackId: 1, ref: 1 })
+  })
+
+  it('sorts smart lists among the playlists, as the tree shows them together', async () => {
+    const dir = await library(true)
+    smartLists(dir, [{ uuid: 'x-ext', parent: '' }])
+    const ids = tree(dir).map((n) => n.id)
+    expect(ids).toContain(SMART)
+    const wanted = [...ids].reverse()
+    await applyEngineCuesBatch(
+      dir,
+      [op({ kind: 'sortNodes', parentId: 'root', ids: wanted })],
+      deps(),
+    )
+    expect(tree(dir).map((n) => n.id)).toEqual(wanted)
+  })
+
+  // Engine open would hold back a write that changes nothing.
+  it('writes nothing for a folder already in that order', async () => {
+    const dir = await library(true)
+    const ids = tree(dir).map((n) => n.id)
+    const result = await applyEngineCuesBatch(
+      dir,
+      [op({ kind: 'sortNodes', parentId: 'root', ids })],
+      deps(),
+    )
+    expect(result).toMatchObject({ wrote: false, outcomes: [{ applied: true }] })
+  })
+
   it('moves a playlist out of a folder, taking its tracks out of the folder count where no other list there holds them', async () => {
     const dir = await library(true)
     withBases2(dir)

@@ -1,7 +1,7 @@
 import type { Database, SqlValue } from 'sql.js'
 import { engineSmartListId, engineSmartListUuid, engineTrackId } from '../shared/engineContent'
 import { validEngineListName } from '../shared/playlistNames'
-import { moveBefore, reorderedEntries } from '../shared/playlistOrder'
+import { moveBefore, reorderedEntries, sortedSlots } from '../shared/playlistOrder'
 import { settleSeparators } from '../shared/separatorRefs'
 import type {
   PlaylistAddReport,
@@ -737,6 +737,37 @@ function moveNode(db: Database, edit: MoveEdit, now: Date): EngineEditDone {
   return smart === null ? moveList(db, edit, now) : moveSmart(db, smart, edit)
 }
 
+// Engine has no order of its own to write, only what follows each list, so a sort is the moves
+// a DJ would make by hand, last child first; one already in its place writes nothing.
+function sortNodes(
+  db: Database,
+  edit: Extract<RekordboxPlaylistEdit, { kind: 'sortNodes' }>,
+  now: Date,
+): EngineEditDone {
+  if (!schemaMeasured(db)) return { applied: false, reason: 'read-only' }
+  const into = destination(db, edit.parentId)
+  if (typeof into === 'object' && 'applied' in into) return into
+  const idOf = (s: EngineSibling): string =>
+    'list' in s ? String(s.list) : engineSmartListId(s.smart)
+  const order = sortedSlots(siblingsOf(db, into === 'root' ? 0 : into.id), idOf, edit.ids).map(idOf)
+  let unchanged = true
+  for (let i = order.length - 1; i >= 0; i--) {
+    const moved = moveNode(
+      db,
+      {
+        kind: 'moveNode',
+        playlistId: order[i],
+        parentId: edit.parentId,
+        beforeId: order[i + 1] ?? null,
+      },
+      now,
+    )
+    if (!moved.applied) return moved
+    if (!moved.unchanged) unchanged = false
+  }
+  return { applied: true, ...(unchanged && { unchanged: true }) }
+}
+
 // Engine fills a smart list from its rules, so nothing Surco writes may land in one. Deleting,
 // renaming or moving one writes nothing into it.
 export function touchesSmartList(edit: RekordboxPlaylistEdit): boolean {
@@ -763,5 +794,6 @@ export function applyEngineEdit(
     return editRows(db, edit, now)
   if (edit.kind === 'rename') return rename(db, edit, now)
   if (edit.kind === 'moveNode') return moveNode(db, edit, now)
+  if (edit.kind === 'sortNodes') return sortNodes(db, edit, now)
   return { applied: false, reason: 'read-only' }
 }

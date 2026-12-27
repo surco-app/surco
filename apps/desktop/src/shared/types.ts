@@ -1464,6 +1464,10 @@ export type RekordboxPlaylistEdit =
   | { kind: 'rename'; playlistId: string; name: string }
   | { kind: 'delete'; playlistId: string }
   | { kind: 'moveNode'; playlistId: string; parentId: string; beforeId: string | null }
+  // The whole order of one folder's children, so sorting it by name is one write and one backup,
+  // and undoing it is the same edit with the order it had. A child that has gone since is skipped
+  // and one not named keeps its place among the rest.
+  | { kind: 'sortNodes'; parentId: string; ids: string[] }
 
 // Why an edit was not written. Every one leaves the collection exactly as it was.
 export type RekordboxEditRefusal =

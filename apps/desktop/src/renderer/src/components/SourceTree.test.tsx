@@ -48,6 +48,7 @@ function setup(
     onDelete: vi.fn(),
     onPasteTracklist: vi.fn(),
     onMove: vi.fn(),
+    onSort: vi.fn(),
   }
   const onOuterDrop = vi.fn()
   render(
@@ -925,6 +926,50 @@ describe('SourceTree rename and delete', () => {
     expect(screen.getByTestId('source-tree-rename')).toBeInTheDocument()
     expect(screen.getByTestId('source-tree-delete')).toBeInTheDocument()
     expect(screen.queryByTestId('source-tree-new-playlist-inside')).toBeNull()
+  })
+
+  const folderOf = (...names: string[]): SourceNode[] => [
+    {
+      id: 'genre',
+      name: 'Genre',
+      kind: 'folder',
+      count: names.length,
+      children: names.map((name) => ({
+        id: `id-${name}`,
+        name,
+        kind: 'playlist',
+        count: name.startsWith('-') ? 0 : 1,
+      })),
+    },
+  ]
+
+  it('sorts a folder by name as a DJ reads it: accents, case and numbers included', () => {
+    const { edit } = setup(null, true, folderOf('House 10', 'techno', 'House 2', 'Électro'))
+    openMenu('genre')
+    fireEvent.click(screen.getByTestId('source-tree-sort'))
+    expect(edit.onSort).toHaveBeenCalledWith(expect.objectContaining({ id: 'genre' }), [
+      'id-Électro',
+      'id-House 2',
+      'id-House 10',
+      'id-techno',
+    ])
+    expect(screen.queryByTestId('source-tree-menu')).toBeNull()
+  })
+
+  it('keeps the lines a DJ splits a folder with in place and sorts each part alone', () => {
+    const { edit } = setup(null, true, folderOf('b', 'a', '-----', 'd', 'c'))
+    openMenu('genre')
+    fireEvent.click(screen.getByTestId('source-tree-sort'))
+    expect(edit.onSort.mock.calls[0][1]).toEqual(['id-a', 'id-b', 'id------', 'id-c', 'id-d'])
+  })
+
+  it('offers no sort on a playlist nor on a folder already in order', () => {
+    setup(null, true, [...folderOf('a', 'b'), NODES[2]])
+    openMenu('genre')
+    expect(screen.queryByTestId('source-tree-sort')).toBeNull()
+    fireEvent.keyDown(screen.getByTestId('source-tree-menu'), { key: 'Escape' })
+    openMenu('house')
+    expect(screen.queryByTestId('source-tree-sort')).toBeNull()
   })
 
   it('renames in place, Enter keeps the name and Escape drops it', () => {

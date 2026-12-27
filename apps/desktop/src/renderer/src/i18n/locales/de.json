@@ -524,6 +524,7 @@
     "filledMeasured_other": "{{count}} Tracks ausgefüllt",
     "updatedMeta_one": "Metadaten in {{count}} Track aktualisiert",
     "updatedMeta_other": "Metadaten in {{count}} Tracks aktualisiert",
+    "folderSorted": "„{{name}}“ nach Namen sortiert",
     "removedFromList_one": "{{count}} Track aus der Liste entfernt",
     "removedFromList_other": "{{count}} Tracks aus der Liste entfernt",
     "movedToBackups_one": "{{count}} Track in Backups verschoben",
@@ -3321,6 +3322,7 @@
       "name": "Name",
       "folderMenu": "Ordneraktionen",
       "exportUsb": "Auf USB exportieren",
+      "sortByName": "Nach Namen sortieren",
       "rename": "Umbenennen",
       "pasteTracklist": "Tracklist einfügen…",
       "copyTracklist": "Tracklist kopieren",
@@ -3931,7 +3933,8 @@
         "remove": "Tracks entfernen",
         "reorder": "neu nummerieren",
         "insertSeparator": "Trenner einfügen",
-        "moveNode": "verschieben"
+        "moveNode": "verschieben",
+        "sortNodes": "nach Namen sortieren"
       },
       "cues": "Cues",
       "tags": "Tags",

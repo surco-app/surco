@@ -524,6 +524,7 @@
     "filledMeasured_other": "{{count}} トラックに入力しました",
     "updatedMeta_one": "{{count}} トラックのメタデータを更新しました",
     "updatedMeta_other": "{{count}} トラックのメタデータを更新しました",
+    "folderSorted": "「{{name}}」を名前順に並べ替えました",
     "removedFromList_one": "{{count}} トラックをリストから削除しました",
     "removedFromList_other": "{{count}} トラックをリストから削除しました",
     "movedToBackups_one": "{{count}} トラックを「バックアップ」へ移動しました",
@@ -3321,6 +3322,7 @@
       "name": "名前",
       "folderMenu": "フォルダーの操作",
       "exportUsb": "USB にエクスポート",
+      "sortByName": "名前順に並べ替え",
       "rename": "名前を変更",
       "pasteTracklist": "トラックリストを貼り付け…",
       "copyTracklist": "トラックリストをコピー",
@@ -3931,7 +3933,8 @@
         "remove": "トラックを削除",
         "reorder": "番号の振り直し",
         "insertSeparator": "区切りを追加",
-        "moveNode": "移動"
+        "moveNode": "移動",
+        "sortNodes": "名前順に並べ替え"
       },
       "cues": "キュー",
       "tags": "タグ",

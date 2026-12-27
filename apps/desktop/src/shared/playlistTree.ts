@@ -1,4 +1,4 @@
-import { moveBefore } from './playlistOrder'
+import { moveBefore, sortedSlots } from './playlistOrder'
 import type { RekordboxPlaylistEdit, SourceNode } from './types'
 
 export const PENDING_NODE = 'pending:'
@@ -100,6 +100,10 @@ export function editedTree(
     if (!findNode(nodes, edit.playlistId)) return null
     return withoutNode(nodes, edit.playlistId)
   }
+  if (edit.kind === 'sortNodes')
+    return intoChildren(nodes, edit.parentId, (siblings) =>
+      sortedSlots(siblings, (n) => n.id, edit.ids),
+    )
   if (edit.kind !== 'moveNode') return null
   const moving = findNode(nodes, edit.playlistId)
   if (!moving) return null

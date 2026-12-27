@@ -173,6 +173,7 @@ describe('rekordbox queue text', () => {
       remove: true,
       insertSeparator: true,
       moveNode: true,
+      sortNodes: true,
     }
     for (const [lng, bundle] of Object.entries(LOCALES)) {
       const t = fixedT(lng, bundle)

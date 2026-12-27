@@ -665,6 +665,17 @@ describe('applyVirtualdjListOps', () => {
     expect(lib.bytes('Surco escrita.vdjfolder')).toEqual(original('Surco escrita.vdjfolder'))
   })
 
+  it('sorts the lists of a folder by their order lines alone, skipping one that has gone', async () => {
+    const lib = library()
+    await lib.run({
+      kind: 'sortNodes',
+      parentId: 'root',
+      ids: ['Surco prueba', 'Ya no esta', 'Surco escrita', 'Carpeta'],
+    })
+    expect(lib.text('order')).toBe('Surco prueba\nSurco escrita\nCarpeta\n')
+    expect(lib.bytes('Surco escrita.vdjfolder')).toEqual(original('Surco escrita.vdjfolder'))
+  })
+
   it('leaves every list it did not change byte for byte as VirtualDJ wrote it', async () => {
     const lib = library()
     await lib.run({

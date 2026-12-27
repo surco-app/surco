@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto'
 import { statSync } from 'node:fs'
+import { sortedSlots } from '../shared/playlistOrder'
 import { settleSeparators, withoutBreaks } from '../shared/separatorRefs'
 import {
   TRAKTOR_BUILT_IN,
@@ -76,7 +77,7 @@ function rowAt(node: ModelNode | null, linkId: string): ModelRow | undefined {
 
 function resolve(model: PlaylistModel | null, op: EditOp): Resolved | null {
   const { edit } = op
-  const id = edit.kind === 'create' ? edit.parentId : edit.playlistId
+  const id = edit.kind === 'create' || edit.kind === 'sortNodes' ? edit.parentId : edit.playlistId
   const node = nodeById(model, id)
   if (!node) return null
   const rows =
@@ -238,6 +239,15 @@ function apply(r: Resolved, src: Sources): OpOutcome {
     node.parent = parent
     from.dirty = true
     parent.dirty = true
+    return done()
+  }
+  if (edit.kind === 'sortNodes') {
+    if (node.kind !== 'folder') return refused('stale')
+    const next = sortedSlots(node.children, (c) => c.id, edit.ids)
+    if (next.some((c, i) => c !== node.children[i])) {
+      node.children = next
+      node.dirty = true
+    }
     return done()
   }
   if (!playlist) return refused('stale')

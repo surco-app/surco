@@ -30,7 +30,7 @@ import { isPendingNode, subtreeCounts, subtreeIds } from '../lib/playlistEdits'
 import { trackIdOfKey } from '../lib/playlistView'
 import { carriesOnlyFiles, draggedRows, isTreeNodeDrag, TREE_NODE_TYPE } from '../lib/reorderDrag'
 import { LIBRARY_NAME } from '../lib/reviewLibraries'
-import { isSeparatorPlaylist } from '../lib/separatorPlaylist'
+import { childrenByName, isSeparatorPlaylist } from '../lib/separatorPlaylist'
 import { formatCount } from '../lib/stats'
 import { ConfirmDialog } from './ConfirmDialog'
 import { ModalExit } from './ModalShell'
@@ -115,6 +115,8 @@ export const SourceTree = memo(function SourceTree({
       beforeId: string | null,
       folders: string[],
     ) => void
+    // Puts a folder's children in this order. Not offered on Serato, which lists crates by name.
+    onSort?: (node: SourceNode, ids: string[]) => void
     crates?: true
     folders?: false
   }
@@ -362,6 +364,10 @@ export const SourceTree = memo(function SourceTree({
   const menuOpener = useRef<HTMLElement | null>(null)
   const treeRef = useRef<HTMLDivElement>(null)
   const menuOpen = menu !== null
+  // Left out of the menu when the folder already reads by name: there is nothing to sort.
+  const menuChildren = menu?.node.kind === 'folder' ? (menu.node.children ?? []) : []
+  const byName = childrenByName(menuChildren, i18n.language)
+  const menuSort = byName.some((id, i) => id !== menuChildren[i].id) ? byName : null
   useEffect(() => {
     if (!menuOpen) return
     return () => menuOpener.current?.focus()
@@ -1376,6 +1382,20 @@ export const SourceTree = memo(function SourceTree({
                       </div>
                     )}
                   </div>
+                )}
+                {!menu.pasteOnly && edit?.onSort && menuSort && (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    data-testid="source-tree-sort"
+                    onClick={() => {
+                      edit.onSort?.(menu.node, menuSort)
+                      setMenu(null)
+                    }}
+                    className="block w-full rounded px-3 py-1.5 text-left text-sm hover:bg-[var(--color-hover)]"
+                  >
+                    {tr('sources.tree.sortByName')}
+                  </button>
                 )}
                 {!menu.pasteOnly && edit?.onRename && (
                   <button

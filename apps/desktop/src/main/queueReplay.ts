@@ -332,6 +332,8 @@ function editProblem(
       ? 'stale'
       : null
   }
+  if (edit.kind === 'sortNodes')
+    return edit.parentId === 'root' || isFolder(s, edit.parentId) ? null : 'stale'
   if (!isPlain(s, edit.playlistId)) return 'stale'
   const named =
     edit.kind === 'move'
@@ -451,7 +453,7 @@ function applyEdit(s: State, input: ReplayInput, op: EditOp): ReplayOutcome {
     s.tree = editedTree(s.tree, { ...edit, name: edit.name.trim() }) ?? s.tree
     return applied()
   }
-  if (edit.kind === 'moveNode') {
+  if (edit.kind === 'moveNode' || edit.kind === 'sortNodes') {
     s.tree = editedTree(s.tree, edit) ?? s.tree
     return applied()
   }

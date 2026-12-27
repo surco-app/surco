@@ -1609,6 +1609,7 @@ export default function App(): React.JSX.Element {
     fixedNode,
     canRename,
     canMoveNode,
+    canSortNodes,
     noFolders,
     readsCollection,
   } = programEditsOf({
@@ -6336,6 +6337,19 @@ export default function App(): React.JSX.Element {
         })
     },
   )
+  const sortInTree = useStableCallback(async (node: SourceNode, ids: string[]) => {
+    const was = (node.children ?? []).map((n) => n.id)
+    // The Undo outlives the tab: it writes to the program sorted, whichever is open by then.
+    const program = editProgram
+    const save = editRekordboxRaw
+    const result = await editRekordbox({ kind: 'sortNodes', parentId: node.id, ids }, node.name)
+    if (!result.applied && !('queued' in result)) return
+    offerUndo(tr('notices.folderSorted', { name: node.name }), () => {
+      void askToApply([program]).then(() =>
+        save({ kind: 'sortNodes', parentId: node.id, ids: was }, node.name),
+      )
+    })
+  })
   const treeEdit = useMemo(
     () => ({
       onCreate: createInRekordbox,
@@ -6346,6 +6360,7 @@ export default function App(): React.JSX.Element {
       onSession: (node: SourceNode) => openSessionAt(node.id),
       onFill: openSessionFill,
       ...(canMoveNode && { onMove: moveInTree }),
+      ...(canSortNodes && { onSort: sortInTree }),
       ...(sourceProgram && SOURCE_PROGRAMS[sourceProgram].crates && { crates: true as const }),
       ...(noFolders && { folders: false as const }),
     }),
@@ -6358,9 +6373,11 @@ export default function App(): React.JSX.Element {
       openSessionAt,
       openSessionFill,
       moveInTree,
+      sortInTree,
       sourceProgram,
       canRename,
       canMoveNode,
+      canSortNodes,
       noFolders,
       readsCollection,
     ],

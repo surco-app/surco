@@ -86,6 +86,7 @@ import {
   resolveTracks,
   separatorFor,
   settledTracks,
+  sortNodes,
   trackPlaylists,
 } from './rekordboxPlaylistEdit'
 import { IS_PLAYLIST } from './rekordboxPlaylists'
@@ -856,6 +857,10 @@ function writeEdit(db: Db, draft: XmlDraft, planned: Planned, now: Date): OpOutc
     if (draft.xml !== null && ParentID !== edit.parentId)
       draft.xml = withNodeParent(draft.xml, edit.playlistId, edit.parentId)
     bumpNode(draft, edit.playlistId)
+    return done()
+  }
+  if (edit.kind === 'sortNodes') {
+    sortNodes(db, edit.parentId, edit.ids, ctx)
     return done()
   }
   const gone = deleteNode(db, edit.playlistId, ctx)
