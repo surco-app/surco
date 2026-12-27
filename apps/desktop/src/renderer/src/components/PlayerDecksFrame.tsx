@@ -67,10 +67,18 @@ const CUE_OVER_KNOBS_PX = 10
 // fader or meter narrows.
 export const PHONES_DECK_COLUMNS = `minmax(0,1fr) ${MIXER_PX + PHONES_PX + 2 * CUE_OVER_KNOBS_PX}px minmax(0,1fr)`
 
-export function PlayerDecksFrame({ children }: { children: React.ReactNode }): React.JSX.Element {
+export function PlayerDecksFrame({
+  children,
+  onContextMenu,
+}: {
+  children: React.ReactNode
+  onContextMenu?: React.MouseEventHandler<HTMLDivElement>
+}): React.JSX.Element {
   return (
+    // biome-ignore lint/a11y/noStaticElementInteractions: a pointer shortcut to the stacked waves choice, which the View menu also offers
     <div
       data-testid="player-decks"
+      onContextMenu={onContextMenu}
       className="shrink-0 border-b border-[var(--color-line)] px-8 pb-3"
     >
       {children}
@@ -80,14 +88,18 @@ export function PlayerDecksFrame({ children }: { children: React.ReactNode }): R
 
 // Stands in for the decks while their chunk loads on the player's first open: the same frame,
 // lanes and deck row, empty, so nothing below moves when the decks land.
-export function PlayerDecksPlaceholder(): React.JSX.Element {
+export function PlayerDecksPlaceholder({
+  stacked = true,
+}: {
+  stacked?: boolean
+}): React.JSX.Element {
   const compact = useCompactDecks()
   const short = useShortDecks()
   const tiny = useTinyDecks()
   return (
     <PlayerDecksFrame>
       <div data-testid="player-decks-placeholder" aria-hidden="true" className="flex flex-col">
-        {!short && (
+        {stacked && !short && (
           <div
             data-testid="player-decks-placeholder-lanes"
             style={{ gridTemplateRows: laneRowsOf(compact) }}

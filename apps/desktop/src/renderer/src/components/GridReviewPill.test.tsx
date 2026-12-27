@@ -56,6 +56,14 @@ describe('GridReviewPill', () => {
     expect(pill).toHaveAttribute('data-state', 'aside')
   })
 
+  it('shows how far off the batch read a grid it left for the editor', () => {
+    render(<GridReviewPill state={aside({ kind: 'editor', beforeMs: 59.7 })} />)
+    expect(screen.getByTestId('grid-review-pill')).toHaveTextContent('60 ms')
+    cleanup()
+    render(<GridReviewPill state={aside({ kind: 'editor', beforeMs: null })} />)
+    expect(screen.getByTestId('grid-review-pill')).toHaveTextContent('')
+  })
+
   it('shows how far a cue would have jumped, whichever way', () => {
     render(<GridReviewPill state={aside({ kind: 'cueJump', ms: -41.6 })} />)
     expect(screen.getByTestId('grid-review-pill')).toHaveTextContent(/^42 ms$/)
@@ -64,6 +72,18 @@ describe('GridReviewPill', () => {
   it('names the tempo when the two tempos are what disagree', () => {
     render(<GridReviewPill state={aside({ kind: 'tempo', heardBpm: 126, programBpm: 63 })} />)
     expect(screen.getByTestId('grid-review-pill')).toHaveTextContent('tempo')
+  })
+
+  // Measured, as the tempo is: the analysis and the file are of two lengths. Told as a tempo
+  // it would send the DJ to fix a grid that is not of this audio at all.
+  it('names the other audio when the program analysed another one', () => {
+    render(<GridReviewPill state={aside({ kind: 'otherAudio' })} />)
+    expect(screen.getByTestId('grid-review-pill')).toHaveTextContent(/^other audio$/)
+  })
+
+  it('names the other audio when the analysis sits a few frames off the file', () => {
+    render(<GridReviewPill state={aside({ kind: 'shiftedAudio' })} />)
+    expect(screen.getByTestId('grid-review-pill')).toHaveTextContent(/^other audio$/)
   })
 
   // A grid Surco could not judge, or a save the program did not take, has no figure and is

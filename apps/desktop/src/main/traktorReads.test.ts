@@ -24,6 +24,13 @@ async function collection(text = NML): Promise<string> {
 }
 
 describe('runTraktorRead', () => {
+  // The plan asks which disks the collection names on the collection's thread: a pass over a
+  // collection of tens of thousands on the main process froze the window.
+  it('names the disks the collection lends an id to', async () => {
+    const file = await collection()
+    expect(runTraktorRead(file, 'HD', 'disks', undefined)).toEqual({ letters: [], volumes: ['HD'] })
+  })
+
   it('reads the tree and a playlist as the main process did, so moving the read to a thread changes nothing the DJ sees', async () => {
     const file = await collection()
     expect(runTraktorRead(file, 'HD', 'tree', undefined)).toEqual(readTraktorTree(NML))
@@ -42,6 +49,7 @@ describe('runTraktorRead', () => {
       ['playlist', 'u1'],
       ['membership', ['/Music/a.mp3']],
       ['playedTogether', ['u1']],
+      ['disks', undefined],
     ]
     for (const [name, arg] of reads) {
       const answer = runTraktorRead(file, 'HD', name, arg as never)

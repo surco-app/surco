@@ -50,7 +50,6 @@ import {
   dumpAppleMusicLibrary,
   dumpMusicReview,
   musicEntryLocationIfOpen,
-  musicFileEntries,
   revealInAppleMusic,
   runOsascript,
   setAppleMusicField,
@@ -62,6 +61,7 @@ import { readMeta } from './ffmpeg'
 import { createMenuT, resolveMenuLocale } from './i18n'
 import { removeDuplicateCopyLogged } from './musicDuplicates'
 import { prepareTagRewrite, type Rewritten } from './musicFieldWrite'
+import { createMusicFileLookups } from './musicFileLookups'
 import { applyMusicFixes } from './musicReviewApply'
 import { musicReviewLog, setFieldLogged } from './musicReviewLog'
 import { discardBackup, keepBeforeMusicRewrite } from './originalKeeper'
@@ -86,8 +86,10 @@ export function registerAppleMusicIpc(
     followLibrarySize?: Rewritten
     allowMedia?: (path: string) => void
     libraryHolds?: (path: string) => Promise<LibraryHold>
+    tagsWritten?: (paths: string[]) => void
+    tagsUnanswered?: (paths: string[]) => void
   } = {},
-): void {
+): { musicReads: ReturnType<typeof createConcurrencyLimiter> } {
   // The whole-library snapshot the renderer matches the crate against to flag which
   // tracks are already owned; empty off macOS, where there is no library to read.
   // Each successful dump is persisted so the next session can seed its index from
@@ -122,13 +124,15 @@ export function registerAppleMusicIpc(
     return entries
   })
 
+  const fileLookups = createMusicFileLookups(appleMusicLimiter)
   ipcMain.handle(
     'applemusic:fileEntries',
     (_e, candidates: { path: string; title: string }[], launch: boolean) =>
       process.platform === 'darwin'
-        ? appleMusicLimiter.run(() => musicFileEntries(candidates, launch))
+        ? fileLookups.ask(candidates, launch)
         : { consulted: false, entries: {} },
   )
+  ipcMain.handle('applemusic:cancelFileEntries', () => fileLookups.cancel())
 
   let fixesCancelled = false
   ipcMain.handle('applemusic:applyFixes', async (e, fixes: MusicFieldFix[]) => {
@@ -153,6 +157,8 @@ export function registerAppleMusicIpc(
             trackTmp && untrackTmp ? { track: trackTmp, untrack: untrackTmp } : undefined,
             deps.followLibrarySize,
           ),
+        ...(deps.tagsWritten && { tagsWritten: deps.tagsWritten }),
+        ...(deps.tagsUnanswered && { tagsUnanswered: deps.tagsUnanswered }),
       },
       {
         isCancelled: () => fixesCancelled,
@@ -571,4 +577,6 @@ export function registerAppleMusicIpc(
       ),
     )
   })
+  // The Music grouping fill reads the library behind these same reads, at low priority.
+  return { musicReads }
 }

@@ -43,7 +43,7 @@ import { openRekordboxDb } from '../../main/rekordboxDb'
 import { defaults } from '../../main/settings'
 import { readTraktorCueStart, storedTree } from '../../main/traktor4Fixture'
 import { parseVirtualdjDatabase, type VirtualdjSong } from '../../main/virtualdjDatabase'
-import type { OutputBitDepth, OutputFormat, Settings } from '../../shared/types'
+import type { OutputBitDepth, OutputFormat, Settings, TrashEntry } from '../../shared/types'
 import { music } from '../fakeMusic'
 import {
   type Cell,
@@ -1394,7 +1394,7 @@ function namesBroken(cell: Cell, set: LibrarySet, t: SeededTrack, e: Expected): 
 export function libraryInvariants(
   cell: Cell,
   set: LibrarySet,
-  track: SeededTrack,
+  track: SeededTrack | undefined,
   expected: Expected,
 ): Broken[] {
   const programs = syncedPrograms(cell.programs)
@@ -1408,18 +1408,22 @@ export function libraryInvariants(
     samplesKept: true,
     destGone: false,
   }
-  const edited = cell.edit?.title
-    ? { ...track, tags: { ...track.tags, title: cell.edit.title } }
-    : track
+  const edited =
+    track && cell.edit?.title
+      ? { ...track, tags: { ...track.tags, title: cell.edit.title } }
+      : track
+  // A loose track is in no library: only what Surco must leave alone there is judged.
   const found: Found[] = [
-    ...programs.flatMap((p) => programBroken(p, set, p === 'music' ? edited : track, expected)),
+    ...(track && edited
+      ? programs.flatMap((p) => programBroken(p, set, p === 'music' ? edited : track, expected))
+      : []),
     ...(programs.includes('rekordbox') && set.rekordboxDb
       ? rekordboxNewRows(set.rekordboxDb, set)
       : []),
     ...(set.music ? musicNewEntries(set) : []),
     ...diskBroken(expected),
-    ...reachableBroken(cell, set, track),
-    ...namesBroken(cell, set, track, expected),
+    ...(track ? reachableBroken(cell, set, track) : []),
+    ...(track ? namesBroken(cell, set, track, expected) : []),
     ...collateralBroken(cell, set),
     ...bystanderRowsBroken(set),
     ...programs
@@ -1449,6 +1453,29 @@ function trashedWhy(o: OriginalFate, said: string): string | null {
   if (!o.formatChanged) return 'sin cambiar de formato'
   if (o.stillUsed) return 'con una biblioteca que aún lo usa'
   return null
+}
+
+export interface LooseSourceFate {
+  status: string | undefined
+  sourcePath: string
+  removes: boolean
+  originals: Pick<TrashEntry, 'originalPath' | 'reason'>[]
+}
+
+// With the setting on, the copy in the output folder is the only one left: the source may go
+// only once that copy checked out, and only into Originals as `moved`, where Restore brings
+// it back. With it off, or before the check says ok, the source stays where it was.
+export function looseSourceBroken(o: LooseSourceFate): Broken[] {
+  const there = located(o.sourcePath) !== null
+  const said = o.status ?? 'ninguno'
+  const fail = (detail: string): Broken[] => [{ invariant: 'unique', detail: `origen: ${detail}` }]
+  if (!o.removes) return there ? [] : fail('quitado con el ajuste apagado')
+  if (o.status !== 'ok') return there ? [] : fail(`quitado con el veredicto ${said}`)
+  if (there) return fail('sigue en su carpeta con el ajuste de quitarlo')
+  const source = canonical(o.sourcePath)
+  return o.originals.some((e) => e.reason === 'moved' && canonical(e.originalPath) === source)
+    ? []
+    : fail('sin entrada moved en Originales')
 }
 
 export function originalBroken(o: OriginalFate): Broken[] {

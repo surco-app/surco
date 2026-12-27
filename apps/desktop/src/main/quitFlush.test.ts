@@ -39,10 +39,8 @@ function setup(over: { pending?: () => boolean; flush?: () => Promise<void> } = 
   const flush = vi.fn(over.flush ?? (async () => {}))
   app.listen(
     holdQuitUntilFlushed({
-      pending: over.pending ?? (() => true),
-      flush,
+      writes: [{ pending: over.pending ?? (() => true), flush, limitMs: 100 }],
       quit: app.quit,
-      limitMs: 100,
     }),
   )
   return { app, flush }
@@ -117,6 +115,82 @@ describe('holdQuitUntilFlushed', () => {
     expect(flush).toHaveBeenCalledTimes(1)
     written()
     await settle()
+    expect(app.exits()).toBe(1)
+  })
+
+  // With a guard per file, each failed write held again the quit the other one had let go: on a
+  // full disk Surco never closed and had to be killed.
+  it('quits when two writes fail and both are still pending', async () => {
+    const app = fakeElectron()
+    const failing = () => vi.fn(async () => Promise.reject(new Error('disk full')))
+    const [tags, embeddings] = [failing(), failing()]
+    app.listen(
+      holdQuitUntilFlushed({
+        writes: [tags, embeddings].map((flush) => ({ pending: () => true, flush, limitMs: 100 })),
+        quit: app.quit,
+      }),
+    )
+    app.quit()
+    await settle()
+    expect(app.exits()).toBe(1)
+    expect(tags).toHaveBeenCalledTimes(1)
+    expect(embeddings).toHaveBeenCalledTimes(1)
+  })
+
+  // A comment landing on a slow share is waited for long after a stuck index is given up.
+  it('waits for each write up to its own limit, and only for the ones pending', async () => {
+    const app = fakeElectron()
+    let landed: () => void = () => {}
+    const idle = vi.fn(async () => {})
+    app.listen(
+      holdQuitUntilFlushed({
+        writes: [
+          { pending: () => true, flush: () => new Promise<void>(() => {}), limitMs: 10 },
+          {
+            pending: () => true,
+            flush: () => new Promise<void>((r) => (landed = r)),
+            limitMs: 5000,
+          },
+          { pending: () => false, flush: idle, limitMs: 10 },
+        ],
+        quit: app.quit,
+      }),
+    )
+    app.quit()
+    await new Promise((r) => setTimeout(r, 60))
+    expect(app.exits()).toBe(0)
+    landed()
+    await settle()
+    expect(app.exits()).toBe(1)
+    expect(idle).not.toHaveBeenCalled()
+  })
+
+  // A comment that lands moves the track's place in the indexes, which were clean when the quit
+  // was asked for: picked then, they were left out and the track was indexed again.
+  it('writes what the first writes left to write before letting the quit go', async () => {
+    const app = fakeElectron()
+    let indexPending = false
+    const index = vi.fn(async () => {
+      indexPending = false
+    })
+    app.listen(
+      holdQuitUntilFlushed({
+        writes: [
+          {
+            pending: () => true,
+            flush: async () => {
+              indexPending = true
+            },
+            limitMs: 100,
+          },
+        ],
+        after: [{ pending: () => indexPending, flush: index, limitMs: 100 }],
+        quit: app.quit,
+      }),
+    )
+    app.quit()
+    await settle()
+    expect(index).toHaveBeenCalledTimes(1)
     expect(app.exits()).toBe(1)
   })
 })

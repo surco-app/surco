@@ -40,3 +40,16 @@ it('ships Surco tiles, or the Store shows Electron sample logos', () => {
     expect(existsSync(resolve(desktop, 'build/appx', tile)), tile).toBe(true)
   }
 })
+
+// electron-builder writes the surcoapp protocol and the .surcoflow type into this slot from
+// electron-builder.yml. Without it the Store install opens neither a shared flow file nor
+// its link.
+it('keeps the extensions slot, where shared cue flows get their protocol and file type', () => {
+  expect(manifest()).toMatch(/\$\{extensions\}/)
+  const win =
+    builderConfig()
+      .split(/^win:$/m)[1]
+      ?.split(/^\S/m)[0] ?? ''
+  expect(win).toMatch(/protocols:\n\s+- name: Surco\n\s+schemes:\n\s+- surcoapp/)
+  expect(win).toMatch(/fileAssociations:\n\s+- ext: surcoflow/)
+})

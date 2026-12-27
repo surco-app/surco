@@ -354,6 +354,8 @@ const optionalDeps: Record<OptionalDepKey, 'wired' | 'notNeeded'> = {
   isEngineDjRunning: 'notNeeded',
   isAllowed: 'notNeeded',
   attachPlaylists: 'notNeeded',
+  attachEngineRating: 'notNeeded',
+  fileRating: 'notNeeded',
   appleMusicMediaFolder: 'wired',
   appleMusicHoldsFile: 'wired',
   redirectRepoint: 'notNeeded',
@@ -366,6 +368,8 @@ const optionalDeps: Record<OptionalDepKey, 'wired' | 'notNeeded'> = {
   librariesKeepingOriginal: 'notNeeded',
   libraryHolds: 'notNeeded',
   refreshAppleMusicEntry: 'notNeeded',
+  looksLikeSameFile: 'notNeeded',
+  musicPlaysFile: 'notNeeded',
 }
 
 describe('the opt-in Music test deps', () => {

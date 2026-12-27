@@ -22,9 +22,10 @@ import type {
 import { PLACE_ORDER, type PlaceCheck } from '../../../shared/verification'
 import { type CleanupOffer, cleanupCount } from '../hooks/useConfirmFlows'
 import type { StaleLibraryCopy } from '../lib/appleMusicLibrary'
+import { PRIMARY_BUTTON_SMALL } from '../lib/buttons'
 import type { Destination } from '../lib/destination'
 import { openFeedback } from '../lib/feedback'
-import type { LibraryCopyOffer } from '../lib/libraryCopy'
+import { keptFormatOf, type LibraryCopyOffer } from '../lib/libraryCopy'
 import { formatUpTo } from '../lib/numberFormat'
 import { isMacOS } from '../lib/platform'
 import { gradedExt, isLosslessContainer, isLossyContainer } from '../lib/quality'
@@ -96,6 +97,7 @@ interface ConvertFooterProps {
   // The formats the ready tracks of a selection resolve to, read off the batch plan: more
   // than one and the button says on hover which, since the dropdown only shows the pick.
   batchFormats?: OutputFormat[]
+  batchKeepsFormats?: boolean
   offerSource?: boolean
   clearAfterBatch?: boolean
   onToggleClearAfterBatch?: () => void
@@ -107,7 +109,10 @@ interface ConvertFooterProps {
   // offers, pre-filtered by the editor (platform, configured overwrite).
   destination: Destination
   destinations: readonly Destination[]
-  // The track, or every track selected, is one a library uses: the button has no destination.
+  // The files Replace in library removes for a selection: each library track it converts.
+  replacedSources?: readonly string[]
+  // The track, or every track selected, is one a library uses: the button wears the library
+  // menu, with only the destinations the editor offers it.
   library?: boolean
   // Every track is a library one Music does not list, which nothing here adds to Music.
   neverToMusic?: boolean
@@ -131,6 +136,7 @@ interface ConvertFooterProps {
   convertHint?: string
   processHint?: string
   batchRun?: { done: number; total: number } | null
+  batchUpdating?: boolean
   onCancelBatch?: () => void
   onAddToAppleMusic?: () => void
   // The library copy this track's add superseded (the old rip the fresh copy replaces),
@@ -181,6 +187,7 @@ export function ConvertFooter({
   tagsOnly,
   batchUpdates = false,
   batchFormats = [],
+  batchKeepsFormats = false,
   offerSource,
   clearAfterBatch,
   onToggleClearAfterBatch,
@@ -190,6 +197,7 @@ export function ConvertFooter({
   narrow,
   destination,
   destinations,
+  replacedSources = [],
   library = false,
   neverToMusic = false,
   format,
@@ -206,6 +214,7 @@ export function ConvertFooter({
   convertHint,
   processHint,
   batchRun,
+  batchUpdating = false,
   onCancelBatch,
   onAddToAppleMusic,
   staleMusicCopy,
@@ -343,15 +352,28 @@ export function ConvertFooter({
   // toggle does not move. A screen reader also hears when only some of the selection will run.
   const batchCount = readyCount ?? selectedCount
   const batchSome = batchCount < selectedCount
+  // Replace in library picked over library tracks says Replace, as one track's button does.
+  const batchReplaces = destination === 'library' && destinations.includes('library')
   const batchLabel = isMulti
-    ? tr(batchUpdates ? 'editor.updateTracks' : 'editor.convertTracks', { count: batchCount })
+    ? tr(
+        batchUpdates
+          ? 'editor.updateTracks'
+          : batchReplaces
+            ? 'editor.replaceTracks'
+            : 'editor.convertTracks',
+        { count: batchCount },
+      )
     : undefined
   const batchName =
     isMulti && batchSome
-      ? tr(batchUpdates ? 'header.updateSomeSelected' : 'header.convertSomeSelected', {
-          ready: batchCount,
-          total: selectedCount,
-        })
+      ? tr(
+          batchUpdates
+            ? 'header.updateSomeSelected'
+            : batchReplaces
+              ? 'header.replaceSomeSelected'
+              : 'header.convertSomeSelected',
+          { ready: batchCount, total: selectedCount },
+        )
       : undefined
   // The label stays first, so it can still be read in full when the button truncates it.
   const batchTip =
@@ -360,11 +382,27 @@ export function ConvertFooter({
       : undefined
   // The one format a selection really writes, which the pill and the menus mark in place of
   // the picked one (sources kept as MP3 write MP3 whatever the setting says).
-  const writtenFormat = isMulti && batchFormats.length === 1 ? batchFormats[0] : format
+  // Several formats each kept as they are is "Same as source", whatever was picked.
+  const writtenFormat: FormatSetting = !isMulti
+    ? format
+    : batchFormats.length === 1
+      ? batchFormats[0]
+      : batchKeepsFormats
+        ? 'source'
+        : format
   // ALAC never decodes an AAC m4a: it keeps the AAC in its container (see planConversion).
   const aacSource = !isMulti && gradedExt(item.inputPath, spectrum?.codec) === 'aac'
   const formatName = (f: OutputFormat | null): string =>
     f === 'alac' && aacSource ? 'M4A' : (f ?? '').toUpperCase()
+  // The files Replace in library removes, named by their extension: an .m4a is an M4A, ALAC or
+  // not. Each format once, in the selection's order.
+  const removedName = (path: string): string | undefined => {
+    const kept = keptFormatOf(path)
+    return kept === 'alac' ? 'M4A' : kept?.toUpperCase()
+  }
+  const sourceFormats = [
+    ...new Set((isMulti ? replacedSources : [item.inputPath]).flatMap((p) => removedName(p) ?? [])),
+  ]
   const lossyToLossless =
     !isMulti &&
     isLosslessContainer(format) &&
@@ -530,7 +568,7 @@ export function ConvertFooter({
           </button>
         )}
         {batchRun && onCancelBatch ? (
-          <BatchRun progress={batchRun} onCancel={onCancelBatch} />
+          <BatchRun progress={batchRun} updating={batchUpdating} onCancel={onCancelBatch} />
         ) : showDone ? (
           // One line, always, ordered by what matters after an export. On the left, the
           // outcome in words, which is also the way to the library copy; the clean-up of what
@@ -726,16 +764,29 @@ export function ConvertFooter({
                   <button
                     type="button"
                     data-testid="add-apple-music"
-                    data-variant={musicPrimary ? 'primary' : 'secondary'}
+                    data-variant="primary"
                     onClick={onAddToAppleMusic}
                     disabled={musicAdding}
-                    className={`press flex h-8 shrink-0 items-center whitespace-nowrap rounded-lg px-3 text-xs font-medium disabled:opacity-40 ${
-                      musicPrimary
-                        ? 'bg-[var(--color-accent)] text-[var(--color-on-accent)] hover:bg-[var(--color-accent-hover)]'
-                        : 'border border-[var(--color-line-strong)] bg-[var(--color-panel-2)] text-fg hover:bg-[var(--color-line-strong)]'
-                    }`}
+                    className={`${PRIMARY_BUTTON_SMALL} h-8 shrink-0 whitespace-nowrap`}
                   >
-                    {musicLabel}
+                    {/* Its words while idle and while busy, unseen in one cell: pressed, the
+                        longer «Adding…» never widens it and pushes the menu beside it. */}
+                    <span className="grid justify-items-center">
+                      {(hasMusicCopy
+                        ? ['editor.appleMusicUpdate', 'editor.appleMusicUpdating']
+                        : ['editor.appleMusicAdd', 'editor.appleMusicAdding']
+                      ).map((key) => (
+                        <span
+                          key={key}
+                          data-testid="add-apple-music-sizer"
+                          aria-hidden="true"
+                          className="invisible [grid-area:1/1]"
+                        >
+                          {tr(key)}
+                        </span>
+                      ))}
+                      <span className="[grid-area:1/1]">{musicLabel}</span>
+                    </span>
                   </button>
                 )}
                 <DoneMenu
@@ -748,7 +799,8 @@ export function ConvertFooter({
                   incomplete={incomplete}
                   incompleteReason={incompleteReason}
                   destination={destination}
-                  destinations={library ? [] : destinations}
+                  destinations={destinations}
+                  sourceFormats={sourceFormats}
                   revealPath={addedToMusic ? null : revealPath}
                   music={
                     musicOffered && !musicPrimary && onAddToAppleMusic
@@ -827,6 +879,7 @@ export function ConvertFooter({
               destination={destination}
               destinations={destinations}
               library={library}
+              sourceFormats={sourceFormats}
               revealPath={isMulti ? undefined : item.inputPath}
               onExportCollection={onExportCollection}
               label={batchLabel}

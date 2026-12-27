@@ -818,7 +818,7 @@ describe('ownAnalysisRunner', () => {
     const order: string[] = []
     const deps = {
       ffmpegPath: '/bin/ffmpeg',
-      properties: vi.fn(async () => ({ sampleRateHz: 96000 })),
+      properties: vi.fn(async () => ({ sampleRateHz: 96000, codec: 'flac' })),
       duration: vi.fn(async (): Promise<number | null> => 300.5),
       shift: vi.fn(async () => 26),
       limit: vi.fn(async (task: () => Promise<OwnAnalysisRun | null>) => {
@@ -842,6 +842,7 @@ describe('ownAnalysisRunner', () => {
       input: '/m/a.flac',
       ffmpegPath: '/bin/ffmpeg',
       sampleRate: 96000,
+      codec: 'flac',
       shiftMs: 26,
       durationMs: 300500,
     })
@@ -856,7 +857,9 @@ describe('ownAnalysisRunner', () => {
       expect(await run('/m/a.flac')).toBeNull()
       expect(deps.work).not.toHaveBeenCalled()
     }
-    const { deps, run } = runner({ properties: vi.fn(async () => ({ sampleRateHz: 0 })) })
+    const { deps, run } = runner({
+      properties: vi.fn(async () => ({ sampleRateHz: 0, codec: '' })),
+    })
     expect(await run('/m/a.flac')).toBeNull()
     expect(deps.work).not.toHaveBeenCalled()
   })
@@ -1067,6 +1070,23 @@ describe('withOwnAnalyses', () => {
     expect(list.all(path)).toEqual([])
   })
 
+  // A big batch goes in several writes: when a later one fails, what the earlier ones wrote is
+  // out of the queue and in the collection, Surco's own as if the batch had gone through.
+  it('remembers what the earlier writes of a failed batch put in, and keeps the rest queued', async () => {
+    const { c, path, list, batch } = await wrapped({
+      result: (ops) => ({ ok: false, reason: 'write-failed', written: [written(ops[0])] }),
+    })
+    await folders(c, ['abc', 'def'])
+    await batch(
+      path,
+      [analysis('a', '103', join(c.root, 'abc')), analysis('b', '104', join(c.root, 'def'))],
+      async () => true,
+      () => true,
+    )
+    expect(list.all(path).map((e) => e.contentId)).toEqual(['103'])
+    await vi.waitFor(() => expect(entries(c.root)).toEqual(['def']))
+  })
+
   it('keeps a folder another queued analysis still needs', async () => {
     const dir = { at: '' }
     const { c, path, batch } = await wrapped({
@@ -1183,6 +1203,21 @@ describe('withOwnAnalyses', () => {
     await batch(
       path,
       [cuesOn('a', '103', true), cuesOn('b', '104', false)],
+      async () => true,
+      () => true,
+    )
+    expect(list.all(path).map((e) => e.contentId)).toEqual(['104'])
+  })
+
+  it('forgets a track whose grid an earlier write of a failed batch put in', async () => {
+    const { path, list, batch } = await wrapped({
+      result: (ops) => ({ ok: false, reason: 'write-failed', written: [written(ops[0])] }),
+    })
+    list.add(path, ours('103'))
+    list.add(path, ours('104'))
+    await batch(
+      path,
+      [cuesOn('a', '103', true), cuesOn('b', '104', true)],
       async () => true,
       () => true,
     )
@@ -1414,7 +1449,7 @@ describe('own analysis in the main process', () => {
 
   it('analyses the tracks of every settled rekordbox write, after the waiting list took them', () => {
     expect(source).toMatch(
-      /noteSettled\(program, result, awaiting, rekordboxQueueWatch\)\s+void analyseRekordboxAdditions\(settledAdditions\(program, result\)\)/,
+      /noteSettled\(program, done, awaiting, rekordboxQueueWatch\)\s+void analyseRekordboxAdditions\(settledAdditions\(program, done\)\)/,
     )
   })
 
@@ -1436,6 +1471,15 @@ describe('own analysis in the main process', () => {
   it('hands every rekordbox batch through withOwnAnalyses', () => {
     expect(source).toMatch(
       /applyBatch: withOwnAnalyses\(\s*\(collectionPath, ops, ensureClosed, stillQueued\) =>\s+applyRekordboxBatch\(/,
+    )
+  })
+
+  // A restored copy may no longer hold the tracks Surco analysed, or holds them as they were
+  // before: rekordbox is closed then, so nothing else would read them again, and the editor
+  // would still take their grids for Surco's own.
+  it('settles the list once a rekordbox copy is restored, as the waiting list is', () => {
+    expect(source).toMatch(
+      /onRestored: \(\) => \{\s+void awaiting\.settle\(\)\s+void settleOwnRekordboxAnalysed\(\)\s+\},/,
     )
   })
 

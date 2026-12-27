@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { DjProgram } from '../../../shared/djProgram'
 import type { CollectionTrack, PlaylistTrackRef, SourceNode } from '../../../shared/types'
+import { PRIMARY_BUTTON, SECONDARY_BUTTON } from '../lib/buttons'
 import { SOURCE_PROGRAMS, sourceCollectionOptions } from '../lib/sourcePrograms'
 import {
   absentLines,
@@ -22,6 +23,8 @@ import {
   splitArtists,
 } from '../lib/tracklistMatch'
 import { parseTracklist, type TracklistLine } from '../lib/tracklistParse'
+import { WINDOW_SCROLL_BLEED } from '../lib/windowScroll'
+import { ModalCloseButton, ModalHeader } from './ModalHeader'
 import { ModalShell } from './ModalShell'
 import { Tooltip } from './Tooltip'
 import { returnFocusTo } from './useFocusTrap'
@@ -270,35 +273,27 @@ export function PasteTracklistModal({
       className={`${step === 'paste' ? 'w-[560px]' : 'w-[760px]'} flex max-w-[calc(100vw-32px)] flex-col rounded-2xl border border-[var(--color-line-strong)] bg-[var(--color-panel)] p-6`}
       onSubmit={submit}
     >
-      <div className="-mx-6 -mt-6 mb-4 border-b border-[var(--color-line)] px-6 pt-5 pb-3">
-        <div className="flex items-center justify-between">
-          <h2 id="paste-tracklist-title" className="text-base font-semibold">
-            {create
-              ? tr('pasteTracklist.titleNew')
-              : tr('pasteTracklist.title', { name: node.name })}
-          </h2>
-          <button
-            type="button"
-            data-testid="paste-tracklist-close"
-            onClick={onClose}
-            aria-label={tr('common.close')}
-            className="press flex h-7 w-7 items-center justify-center rounded-lg text-fg-muted hover:bg-[var(--color-hover)] hover:text-fg"
-          >
-            <X className="h-4 w-4" aria-hidden="true" />
-          </button>
-        </div>
-        {(step === 'paste' || collection.isError) && (
-          <p data-testid="paste-tracklist-hint" className="mt-0.5 text-xs text-fg-dim">
-            {step === 'paste' ? tr('pasteTracklist.hint') : tr('pasteTracklist.failed')}
-          </p>
-        )}
-      </div>
+      <ModalHeader
+        id="paste-tracklist-title"
+        title={
+          create ? tr('pasteTracklist.titleNew') : tr('pasteTracklist.title', { name: node.name })
+        }
+        below={
+          (step === 'paste' || collection.isError) && (
+            <p data-testid="paste-tracklist-hint" className="mt-0.5 text-xs text-fg-dim">
+              {step === 'paste' ? tr('pasteTracklist.hint') : tr('pasteTracklist.failed')}
+            </p>
+          )
+        }
+      >
+        <ModalCloseButton testid="paste-tracklist-close" onClose={onClose} />
+      </ModalHeader>
 
       {step === 'paste' ? (
         <>
           <div
             data-testid="paste-tracklist-body"
-            className="-mx-6 flex min-h-0 flex-1 flex-col overflow-y-auto px-6"
+            className={`${WINDOW_SCROLL_BLEED} flex flex-1 flex-col`}
           >
             {create && (
               <label className="mb-3 block">
@@ -328,18 +323,14 @@ export function PasteTracklistModal({
               {tr('pasteTracklist.count', { count: parsed.lines.length })}
               {parsed.gaps > 0 && `, ${tr('pasteTracklist.gaps', { count: parsed.gaps })}`}
             </span>
-            <button
-              type="button"
-              onClick={onClose}
-              className="press rounded-lg border border-[var(--color-line-strong)] px-4 py-2 text-sm font-medium hover:bg-[var(--color-hover)]"
-            >
+            <button type="button" onClick={onClose} className={SECONDARY_BUTTON}>
               {tr('common.cancel')}
             </button>
             <button
               type="submit"
               data-testid="paste-tracklist-search"
               disabled={!canSearch}
-              className="press rounded-lg bg-[var(--color-accent)] px-4 py-2 text-sm font-medium text-[var(--color-on-accent)] hover:bg-[var(--color-accent-hover)] disabled:opacity-40"
+              className={PRIMARY_BUTTON}
             >
               {tr('pasteTracklist.search', { program: tr(`sources.${program}`) })}
             </button>
@@ -411,11 +402,12 @@ export function PasteTracklistModal({
                     const level = match.level
                     if (filter !== 'all' && level !== filter) return null
                     return (
+                      // 12 px at both sides of the box, 9 of the right ones the bar's own place.
                       <li
                         // biome-ignore lint/suspicious/noArrayIndexKey: a row is its place in the pasted set, which never reorders, and a set can repeat the same line
                         key={`${i} ${match.line.raw}`}
                         data-testid={`paste-tracklist-row-${i}`}
-                        className={`grid ${hasTimes ? 'grid-cols-[56px_8px_1fr_16px_16px]' : 'grid-cols-[8px_1fr_16px_16px]'} items-start gap-x-2.5 border-t border-[var(--color-line)] px-3 py-2 first:border-t-0${row.included ? '' : ' [&>*:not([data-control])]:opacity-45'}`}
+                        className={`grid ${hasTimes ? 'grid-cols-[56px_8px_1fr_16px_16px]' : 'grid-cols-[8px_1fr_16px_16px]'} ml-3 mr-[3px] items-start gap-x-2.5 border-t border-[var(--color-line)] py-2 first:border-t-0${row.included ? '' : ' [&>*:not([data-control])]:opacity-45'}`}
                       >
                         {hasTimes && (
                           <span
@@ -536,7 +528,7 @@ export function PasteTracklistModal({
                 setFinding(null)
                 setStep('paste')
               }}
-              className="press rounded-lg border border-[var(--color-line-strong)] px-4 py-2 text-sm font-medium hover:bg-[var(--color-hover)]"
+              className={SECONDARY_BUTTON}
             >
               {tr('pasteTracklist.back')}
             </button>
@@ -544,7 +536,7 @@ export function PasteTracklistModal({
               type="submit"
               data-testid="paste-tracklist-add"
               disabled={!settled || chosen.length === 0}
-              className="press rounded-lg bg-[var(--color-accent)] px-4 py-2 text-sm font-medium text-[var(--color-on-accent)] hover:bg-[var(--color-accent-hover)] disabled:opacity-40"
+              className={PRIMARY_BUTTON}
             >
               {tr('pasteTracklist.add', { count: chosen.length })}
             </button>

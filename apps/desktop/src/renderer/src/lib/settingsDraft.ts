@@ -1,12 +1,12 @@
 import { autoMatchAvailable, autoMatchProviders } from '../../../shared/autoMatch'
 import type { BackupPolicy } from '../../../shared/backupPolicy'
+import { DEFAULT_SEPARATOR } from '../../../shared/csv'
 import type { CueGridTolerance } from '../../../shared/cueGrid'
 import type { CueJumpBars } from '../../../shared/cueJump'
 import type { CueQuantize } from '../../../shared/cueQuantize'
 import { normalizeImportFields } from '../../../shared/defaults'
 import { normalizeEditorSections } from '../../../shared/editorSections'
 import type { CustomField, PlaylistSource, Settings } from '../../../shared/types'
-import { DEFAULT_SEPARATOR } from './csv'
 import type { DjAddKey, DjSyncKey } from './djReach'
 
 // The synced staged fields in their editable forms (presets as comma text, the cover cap
@@ -23,6 +23,7 @@ export interface SyncedDraft extends Record<DjAddKey | DjSyncKey, boolean> {
   keepOutputCopy: boolean
   overwriteOriginal: boolean
   convertBesideOriginal: boolean
+  removeSourceAfterOutput: boolean
   backupPolicy: BackupPolicy
   backupRetentionDays: number
   backupMaxGb: number
@@ -50,6 +51,7 @@ export interface SyncedDraft extends Record<DjAddKey | DjSyncKey, boolean> {
   autoApplyFilename: boolean
   grouping: string
   genre: string
+  ignoredGenres: string
   genreSeparator: string
   groupingSeparator: string
   trimWhitespace: boolean
@@ -152,6 +154,7 @@ export function pickSynced(s: Settings): SyncedDraft {
     keepOutputCopy: s.keepOutputCopy,
     overwriteOriginal: s.overwriteOriginal,
     convertBesideOriginal: s.convertBesideOriginal,
+    removeSourceAfterOutput: s.removeSourceAfterOutput,
     backupPolicy: s.backupPolicy,
     backupRetentionDays: s.backupRetentionDays,
     backupMaxGb: s.backupMaxGb,
@@ -189,6 +192,7 @@ export function pickSynced(s: Settings): SyncedDraft {
     autoApplyFilename: s.autoApplyFilename,
     grouping: s.groupingPresets.join(', '),
     genre: s.genrePresets.join(', '),
+    ignoredGenres: (s.ignoredGenres ?? []).join(', '),
     genreSeparator: s.genreSeparator,
     groupingSeparator: s.groupingSeparator,
     trimWhitespace: s.trimWhitespace,
@@ -240,6 +244,7 @@ export function buildSettingsPatch(synced: SyncedDraft, local: LocalDraft): Part
   const {
     grouping,
     genre,
+    ignoredGenres,
     genreSeparator,
     groupingSeparator,
     coverMaxSize,
@@ -261,6 +266,7 @@ export function buildSettingsPatch(synced: SyncedDraft, local: LocalDraft): Part
     filenameFormat: filenameFormat.trim() || DEFAULT_FILENAME_FORMAT,
     groupingPresets: splitPresets(grouping),
     genrePresets: splitPresets(genre),
+    ignoredGenres: splitPresets(ignoredGenres),
     genreSeparator: genreSeparator.trim() ? genreSeparator : DEFAULT_SEPARATOR,
     groupingSeparator: groupingSeparator.trim() ? groupingSeparator : DEFAULT_SEPARATOR,
     searchIgnoreWords: splitPresets(searchIgnoreWords),

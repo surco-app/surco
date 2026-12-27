@@ -8,8 +8,8 @@ import { HOT_KINDS } from '../shared/cueRules'
 import { traktorContentId } from '../shared/traktorContent'
 import { REKORDBOX_BEAT_AFTER_RISE_MS } from './beatGrid'
 import { automaticCueOffsetMs, mp3TimingOfFile } from './cueCalibration'
+import { withTraktorCues } from './traktorBatchPlan'
 import { traktorTrackCuesOf } from './traktorCues'
-import { withTraktorCues } from './traktorCuesWrite'
 
 const reads = vi.hoisted(() => ({ count: 0, scans: 0 }))
 

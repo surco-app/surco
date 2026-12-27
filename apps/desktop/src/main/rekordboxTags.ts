@@ -1,5 +1,6 @@
 import { randomInt, randomUUID } from 'node:crypto'
 import log from 'electron-log/main'
+import { sameName, saysNew } from '../shared/sameName'
 import type { LibraryTagUpdate, MusicReviewField, TagChange } from '../shared/types'
 import { backupOf } from './libraryBackups'
 import type { LibraryRepointResult } from './libraryRepointFlush'
@@ -19,8 +20,6 @@ interface Current {
   albumArtist: string | null
   genre: string | null
 }
-
-const same = (a: string | null, b: string) => (a ?? '').normalize('NFC') === b.normalize('NFC')
 
 // The format rekordbox writes itself: 2024-06-25 12:16:14.804 +00:00
 export function stamp(): string {
@@ -174,7 +173,15 @@ export async function updateRekordboxTags(
         const fields = effectiveFields(update.fields, current)
         const entries = Object.entries(fields) as [MusicReviewField, TagChange][]
         if (entries.length === 0) results[index] = { written: false, reason: 'no-match' }
-        else if (entries.every(([field, change]) => same(CURRENT_OF[field](current), change.from)))
+        else if (
+          entries.every(([field, change]) => saysNew(CURRENT_OF[field](current) ?? '', change))
+        )
+          results[index] = { written: true }
+        else if (
+          entries.every(([field, change]) =>
+            sameName(CURRENT_OF[field](current) ?? '', change.from),
+          )
+        )
           writes.push({ index, id: match.id, current, fields })
         else results[index] = { written: false, reason: 'changed' }
       }

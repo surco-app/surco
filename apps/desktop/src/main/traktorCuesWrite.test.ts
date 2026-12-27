@@ -9,12 +9,18 @@ import { traktorContentId } from '../shared/traktorContent'
 import { rekordboxMetaFrom } from './rekordboxMetadata'
 import type { CuesOp, EditOp, TrackOp } from './rekordboxQueueOps'
 import { createSessionBackup } from './rekordboxSessionBackup'
+import { withTraktorCues, withTraktorGrid } from './traktorBatchPlan'
 import { readTraktorTrackCues, traktorEntryBlock } from './traktorCues'
-import { applyTraktorBatch, withTraktorCues, withTraktorGrid } from './traktorCuesWrite'
+import { applyTraktorBatch } from './traktorCuesWrite'
+import { runTraktorBatchPlan } from './worker'
 
 // The write checks for a running Traktor with a real pgrep, so on a machine with Traktor
 // open every write here was refused and the suite failed for a reason outside the code.
 vi.mock('./traktorProcess', () => ({ isTraktorRunning: vi.fn().mockResolvedValue(false) }))
+vi.mock('./worker', async (importOriginal) => {
+  const real = await importOriginal<typeof import('./worker')>()
+  return { ...real, runTraktorBatchPlan: vi.fn(real.runTraktorBatchPlan) }
+})
 
 const session = createSessionBackup({})
 
@@ -159,6 +165,50 @@ describe('applyTraktorBatch', () => {
     })
     expect(result).toMatchObject({ ok: true, wrote: true, outcomes: [{ applied: true }] })
     expect(read(await readFile(file, 'utf8'))?.cues.map((c) => c.ms)).toContain(60000)
+  })
+
+  // An undo can drop the op while the write waits for Traktor to close, after the queue
+  // handed it over: what it took back must not land.
+  it('writes nothing of an op taken out of the queue while Traktor was closing', async () => {
+    const file = await onDisk(doc)
+    let queued = true
+    const write = vi.fn(async () => null)
+    const wanted = [...asWanted(doc), { ms: 60000, kind: HOT_KINDS[2], color: 5 }]
+    const result = await applyTraktorBatch(file, [op(doc, wanted)], {
+      session,
+      ensureClosed: async () => {
+        queued = false
+        return true
+      },
+      stillQueued: () => queued,
+      write,
+    })
+    expect(result).toMatchObject({
+      ok: true,
+      wrote: false,
+      outcomes: [{ id: 'op1', applied: false, reason: 'cancelled' }],
+    })
+    expect(write).not.toHaveBeenCalled()
+  })
+
+  it('does not ask Traktor to close for a batch whose every op was taken out of the queue', async () => {
+    const file = await onDisk(doc)
+    const ensureClosed = vi.fn(async () => true)
+    const write = vi.fn(async () => null)
+    const wanted = [...asWanted(doc), { ms: 60000, kind: HOT_KINDS[2], color: 5 }]
+    const result = await applyTraktorBatch(file, [op(doc, wanted)], {
+      session,
+      ensureClosed,
+      stillQueued: () => false,
+      write,
+    })
+    expect(result).toMatchObject({
+      ok: true,
+      wrote: false,
+      outcomes: [{ id: 'op1', applied: false, reason: 'cancelled' }],
+    })
+    expect(ensureClosed).not.toHaveBeenCalled()
+    expect(write).not.toHaveBeenCalled()
   })
 
   it('drops cue H, which has no Traktor button, and says so', async () => {
@@ -413,6 +463,64 @@ describe('applyTraktorBatch', () => {
     expect(await readFile(file, 'utf8')).toContain(`KEY="${KEY}"`)
   })
 
+  // macOS mounts a second disk named USB as «USB 1»: Traktor names the disk by its own name,
+  // read once per disk before the collection is worked out on its thread.
+  it('names a new track’s disk by its volume name, asking every disk once, and tells a disk that does not answer', async () => {
+    const file = await onDisk(
+      doc.replace(
+        '</COLLECTION></NML>',
+        '</COLLECTION><PLAYLISTS><NODE TYPE="FOLDER" NAME="$ROOT"><SUBNODES COUNT="0"></SUBNODES></NODE></PLAYLISTS></NML>',
+      ),
+    )
+    const volumeNames = vi.fn(async (_mounts: string[]) => ({
+      names: { 'USB 1': 'USB' },
+      silent: ['Gone'],
+    }))
+    let written = ''
+    const track = (id: string, path: string): TrackOp => ({
+      id,
+      kind: 'track',
+      path,
+      label: id,
+      facts: null,
+      meta: rekordboxMetaFrom({ ...emptyMetadata(), artist: 'Danny Gibson', title: id }),
+      add: true,
+      wanted: [],
+      known: [],
+      stamps: {},
+    })
+    // The write is refused so nothing touches the audio files, which name a real mount.
+    await applyTraktorBatch(
+      file,
+      [
+        track('a', '/Volumes/USB 1/a.flac'),
+        track('b', '/Volumes/USB 1/b.flac'),
+        track('c', '/Volumes/Gone/c.flac'),
+      ],
+      {
+        session,
+        ensureClosed: async () => true,
+        bootVolume: 'Macintosh HD',
+        volumeNames,
+        write: async (_path, text) => {
+          written = text
+          return 'write-failed' as const
+        },
+      },
+    )
+    expect(written).toContain('FILE="a.flac" VOLUME="USB" VOLUMEID="USB"')
+    expect(written).toContain('FILE="b.flac" VOLUME="USB" VOLUMEID="USB"')
+    expect(written).not.toContain('c.flac')
+    const planned = await vi.mocked(runTraktorBatchPlan).mock.results.at(-1)?.value
+    expect(planned.outcomes).toEqual([
+      { id: 'a', applied: true, contentId: 'traktor:USB/:a.flac', notices: [] },
+      { id: 'b', applied: true, contentId: 'traktor:USB/:b.flac', notices: [] },
+      { id: 'c', applied: false, notices: [{ code: 'disk-not-answering', track: 'c' }] },
+    ])
+    expect(volumeNames).toHaveBeenCalledTimes(1)
+    expect(volumeNames.mock.calls[0][0].sort()).toEqual(['Gone', 'USB 1'])
+  })
+
   // Measured 29/10/2026 with Traktor Play 4.5.1: a track Surco added to the collection
   // showed no cover, loaded and analysed or not, while the same file imported by Traktor
   // did. Traktor only builds a cover for a file it finds newer than the collection it
@@ -447,6 +555,42 @@ describe('applyTraktorBatch', () => {
     expect(result).toMatchObject({ ok: true, wrote: true })
     expect(await readFile(file, 'utf8')).toContain('FILE="love.flac"')
     expect((await stat(audio)).mtimeMs).toBeGreaterThan((await stat(file)).mtimeMs)
+  })
+
+  // Vicent, 18/12: Llevar a never changes the DJ's audio, not even its date for a cover. The
+  // files are often on a NAS rekordbox reads too, and a new date reads as a changed file.
+  it('leaves the date of a track Llevar a carries as it was', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'surco-traktorcarry-'))
+    const audio = join(dir, 'love.flac')
+    await writeFile(audio, 'audio')
+    const past = new Date(Date.now() - 3600_000)
+    await utimes(audio, past, past)
+    const file = await onDisk(
+      doc.replace(
+        '</COLLECTION></NML>',
+        '</COLLECTION><PLAYLISTS><NODE TYPE="FOLDER" NAME="$ROOT"><SUBNODES COUNT="1"><NODE TYPE="PLAYLIST" NAME="Friday"><PLAYLIST ENTRIES="0" TYPE="LIST" UUID="fri"></PLAYLIST></NODE></SUBNODES></NODE></PLAYLISTS></NML>',
+      ),
+    )
+    const track: TrackOp = {
+      id: 't1',
+      kind: 'track',
+      path: audio,
+      label: 'Love Ya',
+      facts: null,
+      meta: rekordboxMetaFrom({ ...emptyMetadata(), artist: 'Danny Gibson', title: 'Love Ya' }),
+      wanted: [{ id: 'fri', name: 'Friday' }],
+      known: [],
+      stamps: {},
+      carried: true,
+    }
+    const result = await applyTraktorBatch(file, [track], {
+      session,
+      ensureClosed: async () => true,
+      bootVolume: 'Macintosh HD',
+    })
+    expect(result).toMatchObject({ ok: true, wrote: true })
+    expect(await readFile(file, 'utf8')).toContain('FILE="love.flac"')
+    expect((await stat(audio)).mtimeMs).toBe(past.getTime())
   })
 
   it('reads the collection again after Traktor quits, so what Traktor saved on quitting is kept and a set it changed is refused', async () => {
@@ -506,6 +650,112 @@ describe('applyTraktorBatch', () => {
     const after = await readFile(file, 'utf8')
     expect(after).toContain('<STEMS STEMS="y">')
     expect(after).not.toContain('START="92674.606740"')
+  })
+})
+
+describe('working a Traktor batch out', () => {
+  // On the main process, working out a batch of 8.000 new tracks over the collection froze
+  // Surco for minutes; the collection thread does it while the app stays responsive.
+  it('hands the collection thread what it read and again what Traktor saved on quitting', async () => {
+    const doc = nml([GRID, AUTOGRID, LOAD, BLUE])
+    const file = await onDisk(doc)
+    const savedByTraktor = doc.replace('<STEMS STEMS="x">', '<STEMS STEMS="y">')
+    const plans = vi.mocked(runTraktorBatchPlan)
+    plans.mockClear()
+    const result = await applyTraktorBatch(
+      file,
+      [
+        op(
+          doc,
+          asWanted(doc).filter((c) => c.id !== '3'),
+        ),
+      ],
+      {
+        session,
+        ensureClosed: async () => {
+          await writeFile(file, savedByTraktor)
+          return true
+        },
+        write: async (path, text) => {
+          await writeFile(path, text)
+          return null
+        },
+      },
+    )
+    expect(result).toMatchObject({ ok: true, wrote: true })
+    expect(plans.mock.calls.map(([text]) => text)).toEqual([doc, savedByTraktor])
+  })
+})
+
+// The batch is worked out on the collection thread, so time passes between reading the
+// collection and replacing it. A save landing in that gap (Traktor, another Surco write) must
+// never be overwritten with a collection worked out on what was there before it.
+describe('a save landing while the batch is worked out', () => {
+  it('works the batch out again on what was saved, and keeps both', async () => {
+    const doc = nml([GRID, AUTOGRID, LOAD, BLUE])
+    const file = await onDisk(doc)
+    const savedMeanwhile = doc.replace('<STEMS STEMS="x">', '<STEMS STEMS="saved meanwhile">')
+    const plans = vi.mocked(runTraktorBatchPlan)
+    const real = plans.getMockImplementation()
+    if (!real) throw new Error('no plan')
+    let calls = 0
+    plans.mockImplementation(async (...args) => {
+      const planned = await real(...args)
+      if (++calls === 2) await writeFile(file, savedMeanwhile)
+      return planned
+    })
+    try {
+      const result = await applyTraktorBatch(
+        file,
+        [
+          op(
+            doc,
+            asWanted(doc).filter((c) => c.id !== '3'),
+          ),
+        ],
+        { session, ensureClosed: async () => true },
+      )
+      expect(result).toMatchObject({ ok: true, wrote: true })
+      const written = await readFile(file, 'utf8')
+      expect(written).toContain('STEMS="saved meanwhile"')
+      expect(read(written)?.cues.map((c) => c.id)).not.toContain('3')
+    } finally {
+      plans.mockImplementation(real)
+    }
+  })
+
+  // Traktor is closed by then: the ops wait for the next try under the reason the watch
+  // retries on, and the log says why, since that reason names the program being open.
+  it('leaves the ops queued and logs it when the collection keeps changing under every try', async () => {
+    const doc = nml([GRID, AUTOGRID, LOAD, BLUE])
+    const file = await onDisk(doc)
+    const plans = vi.mocked(runTraktorBatchPlan)
+    const real = plans.getMockImplementation()
+    if (!real) throw new Error('no plan')
+    let calls = 0
+    plans.mockImplementation(async (...args) => {
+      const planned = await real(...args)
+      await writeFile(file, doc.replace('<STEMS STEMS="x">', `<STEMS STEMS="save ${++calls}">`))
+      return planned
+    })
+    const warn = vi.spyOn(log, 'warn')
+    try {
+      const result = await applyTraktorBatch(
+        file,
+        [
+          op(
+            doc,
+            asWanted(doc).filter((c) => c.id !== '3'),
+          ),
+        ],
+        { session, ensureClosed: async () => true },
+      )
+      expect(result).toEqual({ ok: false, reason: 'rekordbox-running' })
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining('kept changing'))
+    } finally {
+      plans.mockImplementation(real)
+      warn.mockRestore()
+    }
   })
 })
 

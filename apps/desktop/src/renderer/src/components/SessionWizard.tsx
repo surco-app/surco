@@ -1,5 +1,4 @@
 import type { TFunction } from 'i18next'
-import { X } from 'lucide-react'
 import type React from 'react'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -9,10 +8,13 @@ import type { PlaylistRole, SessionAnswers } from '../../../shared/sessionTypes'
 import type { SourceNode, SourcePlaylistEntry } from '../../../shared/types'
 import type { SessionRows } from '../hooks/useSessionRows'
 import type { BuildResult } from '../hooks/useSessionRun'
+import { PRIMARY_BUTTON, SECONDARY_BUTTON } from '../lib/buttons'
 import { panelDurationMs } from '../lib/motion'
 import { toCandidates } from '../lib/sessionCandidates'
 import { sessionPool } from '../lib/sessionRun'
 import { libraryRoles, withoutSeparators } from '../lib/sessionTree'
+import { WINDOW_SCROLL_BLEED } from '../lib/windowScroll'
+import { ModalCloseButton, ModalHeader } from './ModalHeader'
 import { ModalShell } from './ModalShell'
 import {
   CharacterStep,
@@ -262,62 +264,54 @@ export function SessionWizard({
       labelledBy="session-wizard-title"
       className="flex w-[640px] max-w-[calc(100vw-32px)] flex-col rounded-2xl border border-[var(--color-line-strong)] bg-[var(--color-panel)] p-6"
     >
-      <div className="-mx-6 -mt-6 mb-4 border-b border-[var(--color-line)] px-6 pt-5 pb-3">
-        <div className="flex items-center justify-between">
-          <h2 id="session-wizard-title" className="text-base font-semibold">
-            {tr('sessions.wizard.title')}
-          </h2>
-          <button
-            type="button"
-            data-testid="session-wizard-close"
-            onClick={onClose}
-            aria-label={tr('common.close')}
-            className="press flex h-7 w-7 items-center justify-center rounded-lg text-fg-muted hover:bg-[var(--color-hover)] hover:text-fg"
+      <ModalHeader
+        id="session-wizard-title"
+        title={tr('sessions.wizard.title')}
+        below={
+          <ol
+            aria-label={tr('sessions.wizard.step', { current: step + 1, total: STEPS.length })}
+            className="mt-2 flex items-center gap-3 text-label text-fg-faint"
           >
-            <X className="h-4 w-4" aria-hidden="true" />
-          </button>
-        </div>
-        <ol
-          aria-label={tr('sessions.wizard.step', { current: step + 1, total: STEPS.length })}
-          className="mt-2 flex items-center gap-3 text-label text-fg-faint"
-        >
-          {STEPS.map((id, i) => (
-            <li
-              key={id}
-              aria-current={i === step ? 'step' : undefined}
-              className={`flex items-center gap-1.5 ${i === step ? 'text-fg' : ''}`}
-            >
-              <span
-                className={`size-1.5 rounded-full ${
-                  i === step
-                    ? 'bg-[var(--color-accent)]'
-                    : i < step
-                      ? 'bg-[var(--color-accent)] opacity-50'
-                      : 'bg-[var(--color-line-strong)]'
-                }`}
-              />
-              {i < step ? (
-                <button
-                  type="button"
-                  data-testid={`session-wizard-step-${id}`}
-                  onClick={() => {
-                    setMoved('back')
-                    setStep(i)
-                  }}
-                  className="press rounded text-fg-dim underline-offset-2 hover:text-[var(--color-accent)] hover:underline"
-                >
-                  {tr(`sessions.wizard.steps.${id}`)}
-                </button>
-              ) : (
-                tr(`sessions.wizard.steps.${id}`)
-              )}
-            </li>
-          ))}
-        </ol>
-      </div>
+            {STEPS.map((id, i) => (
+              <li
+                key={id}
+                aria-current={i === step ? 'step' : undefined}
+                className={`flex items-center gap-1.5 ${i === step ? 'text-fg' : ''}`}
+              >
+                <span
+                  className={`size-1.5 rounded-full ${
+                    i === step
+                      ? 'bg-[var(--color-accent)]'
+                      : i < step
+                        ? 'bg-[var(--color-accent)] opacity-50'
+                        : 'bg-[var(--color-line-strong)]'
+                  }`}
+                />
+                {i < step ? (
+                  <button
+                    type="button"
+                    data-testid={`session-wizard-step-${id}`}
+                    onClick={() => {
+                      setMoved('back')
+                      setStep(i)
+                    }}
+                    className="press rounded text-fg-dim underline-offset-2 hover:text-[var(--color-accent)] hover:underline"
+                  >
+                    {tr(`sessions.wizard.steps.${id}`)}
+                  </button>
+                ) : (
+                  tr(`sessions.wizard.steps.${id}`)
+                )}
+              </li>
+            ))}
+          </ol>
+        }
+      >
+        <ModalCloseButton testid="session-wizard-close" onClose={onClose} />
+      </ModalHeader>
       <div
         data-testid="session-wizard-body"
-        className="-mx-6 grid min-h-0 flex-1 grid-cols-1 overflow-y-auto px-6"
+        className={`${WINDOW_SCROLL_BLEED} grid flex-1 grid-cols-1`}
       >
         {STEPS.map((id, i) => {
           const isCurrent = i === step
@@ -437,7 +431,7 @@ export function SessionWizard({
                 setMoved('back')
                 setStep((s) => s - 1)
               }}
-              className="press rounded-lg border border-[var(--color-line-strong)] px-4 py-2 text-sm font-medium hover:bg-[var(--color-hover)]"
+              className={SECONDARY_BUTTON}
             >
               {tr('sessions.wizard.back')}
             </button>
@@ -449,9 +443,13 @@ export function SessionWizard({
               disabled={building}
               aria-busy={building}
               onClick={build}
-              className="press rounded-lg bg-[var(--color-accent)] px-4 py-2 text-sm font-medium text-[var(--color-on-accent)] hover:bg-[var(--color-accent-hover)] disabled:opacity-40 disabled:hover:bg-[var(--color-accent)]"
+              className={PRIMARY_BUTTON}
             >
-              {tr(building ? 'sessions.wizard.building' : 'sessions.wizard.build')}
+              <SteadyLabel
+                testid="session-wizard-build"
+                words={['sessions.wizard.build', 'sessions.wizard.building']}
+                shown={building ? 1 : 0}
+              />
             </button>
           ) : (
             <button
@@ -459,13 +457,48 @@ export function SessionWizard({
               data-testid="session-wizard-next"
               disabled={blocked}
               onClick={advance}
-              className="press rounded-lg bg-[var(--color-accent)] px-4 py-2 text-sm font-medium text-[var(--color-on-accent)] hover:bg-[var(--color-accent-hover)] disabled:opacity-40"
+              className={PRIMARY_BUTTON}
             >
-              {reading ? tr('sessions.wizard.loading') : tr('sessions.wizard.next')}
+              <SteadyLabel
+                testid="session-wizard-next"
+                words={['sessions.wizard.next', 'sessions.wizard.loading']}
+                shown={reading ? 1 : 0}
+              />
             </button>
           )}
         </div>
       </div>
     </ModalShell>
+  )
+}
+
+// A button's words idle and at work, unseen in one cell: the footer's main button sits at the
+// right, so a press that changed its length moved Back beside it under the pointer.
+function SteadyLabel({
+  testid,
+  words,
+  shown,
+}: {
+  testid: string
+  words: readonly [string, string]
+  shown: 0 | 1
+}): React.JSX.Element {
+  const { t: tr } = useTranslation()
+  return (
+    <span className="grid justify-items-center">
+      {words.map((key) => (
+        <span
+          key={key}
+          data-testid={`${testid}-sizer`}
+          aria-hidden="true"
+          className="invisible [grid-area:1/1]"
+        >
+          {tr(key)}
+        </span>
+      ))}
+      <span data-testid={`${testid}-label`} className="[grid-area:1/1]">
+        {tr(words[shown])}
+      </span>
+    </span>
   )
 }

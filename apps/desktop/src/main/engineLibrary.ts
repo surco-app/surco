@@ -4,7 +4,7 @@ import { mkdir, readFile, stat, unlink, writeFile } from 'node:fs/promises'
 import { basename, extname, join, relative, resolve as resolvePath } from 'node:path'
 import log from 'electron-log/main'
 import type { Database } from 'sql.js'
-import { errorWithKey } from '../shared/errorKeys'
+import { errorKeyOf, errorWithKey } from '../shared/errorKeys'
 import { bpmText } from '../shared/metadata'
 import { starsTagToEngineRating } from '../shared/rating'
 import type { AppleMusicLookupCandidate, TrackMetadata } from '../shared/types'
@@ -18,7 +18,9 @@ import {
 } from './engine'
 import { foldEngineWal } from './enginePlaylists'
 import { isEngineDjRunning } from './engineProcess'
+import { whileNobodyReadsEngine } from './engineReadGate'
 import { renameEngineDatabase } from './engineRename'
+import { slowEngineLog } from './engineSlow'
 import { backupOf } from './libraryBackups'
 import { pathKey } from './libraryPathKey'
 import { recordedRekordboxRepoint } from './rekordboxBatch'
@@ -137,8 +139,23 @@ let draining = false
 
 const writing = new Map<string, Promise<unknown>>()
 
+const slowWrite = slowEngineLog((line) => log.warn(line))
+
 export function withEngineDatabase<T>(dbPath: string, task: () => Promise<T>): Promise<T> {
-  const run = (writing.get(dbPath) ?? Promise.resolve()).then(task, task)
+  const asked = performance.now()
+  const timed = async (): Promise<T> => {
+    const began = performance.now()
+    try {
+      return await task()
+    } finally {
+      const [waited, took] = [began - asked, performance.now() - began].map(Math.round)
+      slowWrite(
+        waited + took,
+        `Engine DJ write slow: waited ${waited} ms for the writes before it, took ${took} ms`,
+      )
+    }
+  }
+  const run = (writing.get(dbPath) ?? Promise.resolve()).then(timed, timed)
   writing.set(
     dbPath,
     run.catch(() => {}),
@@ -152,6 +169,12 @@ export function withEngineDatabase<T>(dbPath: string, task: () => Promise<T>): P
 // asked of it, and fold away the frames a restore refuses to overwrite.
 export function writeEngineDatabase<T>(dbPath: string, task: () => Promise<T>): Promise<T> {
   return withEngineDatabase(dbPath, () => foldLeftJournal(dbPath).then(task))
+}
+
+// A restore renames its copy over m.db too, so on Windows it waits for Surco's own reads. It
+// checks by itself that Engine is closed before each file it puts back.
+export function restoringEngineDatabase<T>(dbPath: string, task: () => Promise<T>): Promise<T> {
+  return withEngineDatabase(dbPath, () => whileNobodyReadsEngine(task))
 }
 
 // How long the writer waits before a rewrite, so the tracks of a run that finish a moment
@@ -315,7 +338,7 @@ async function writeBatch(libraryDir: string, adds: PendingAdd[]): Promise<void>
     const tmp = `${dbPath}.surco-tmp`
     await writeFile(tmp, db.export())
     try {
-      await renameEngineDatabase(tmp, dbPath)
+      await renameEngineDatabase(tmp, dbPath, () => assertEngineClosed(dbPath))
     } catch (e) {
       // A swap that never lands (Engine relaunched into the window, the volume gone
       // read-only) must not park a half-written database blob next to the user's real
@@ -473,11 +496,31 @@ export function insertEngineTrack(
   return lastId(db)
 }
 
+// One row's change, whole or not at all. Engine's schema has UNIQUE constraints and triggers
+// that can turn a row down; thrown, that lost the changes of every other track in the run and
+// left a queue retrying the same list for good.
+export function writeEngineRow(db: Database, id: number, write: () => void): boolean {
+  db.run('SAVEPOINT surco_row')
+  try {
+    write()
+    return true
+  } catch (e) {
+    db.run('ROLLBACK TO surco_row')
+    log.warn(`Engine DJ turned down the change of track ${id}: ${(e as Error).message}`)
+    return false
+  } finally {
+    db.run('RELEASE surco_row')
+  }
+}
+
 export async function assertEngineClosed(dbPath: string): Promise<void> {
   if (await isEngineDjRunning()) refuseEngineOpen(dbPath, 'process running')
   if (await hasPendingJournal(dbPath)) refuseEngineOpen(dbPath, 'journal beside m.db')
   lastRefusal = ''
 }
+
+export const engineOpened = (err: unknown): boolean =>
+  errorKeyOf((err as Error).message) === 'engineDjOpen'
 
 // Said in the log because the DJ only sees "Engine DJ is open", whichever it was. Once
 // while the reason stays the same: a queue retries every 5 s, and a report carries only

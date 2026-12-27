@@ -1,17 +1,27 @@
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { rename } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import log from 'electron-log/main'
 import { describe, expect, it, vi } from 'vitest'
+import { settingsDestination } from '../shared/destination'
 import { errorKeyOf, errorWithKey, splitNameLeftMarked } from '../shared/errorKeys'
 import type { ReplacedEntry } from '../shared/toReview'
-import type { ProcessJob, Settings, TrackMetadata, TrashEntry } from '../shared/types'
+import type {
+  ProcessJob,
+  ProcessResult,
+  Settings,
+  TrackMetadata,
+  TrashEntry,
+} from '../shared/types'
 import type { PlaceCheck } from '../shared/verification'
 import { createActiveConversions } from './activeConversions'
 import { createBusyPaths } from './busyPaths'
 import type { ConversionWritten } from './ffmpeg'
+import { removeRenamedOriginal } from './inplace'
 import {
   configureBackupDiscarder,
+  configureBackupStore,
   configureOriginalKeeper,
   keepOriginal,
   policyKeeper,
@@ -25,6 +35,7 @@ import {
   verifyPlaces,
 } from './processTrack'
 import { createReplacedStore, recordReplacement } from './replacedStore'
+import { createSurcoTrash } from './surcoTrash'
 
 function settings(overrides: Partial<Settings> = {}): Settings {
   return {
@@ -33,6 +44,7 @@ function settings(overrides: Partial<Settings> = {}): Settings {
     outputFormat: 'aiff',
     outputDir: '/out',
     overwriteOriginal: false,
+    removeSourceAfterOutput: false,
     addToAppleMusic: false,
     keepOutputCopy: true,
     normalize: { mode: 'none' },
@@ -255,6 +267,73 @@ describe('runProcessTrack — plain conversion', () => {
     expect(attachPlaylists).toHaveBeenCalledWith(result.outputPath, 'rekordbox', {
       wanted: [{ id: '3000', name: 'Makina' }],
       base: undefined,
+    })
+  })
+
+  // Engine DJ keeps the stars only in its row. What changed is told from the stars the editor
+  // loaded, which for a file with none are Engine's own, never from the file's tag alone.
+  describe('the stars a save changed, for Engine DJ', () => {
+    async function attached(
+      loaded: string | undefined,
+      saved: string,
+      { inFile = '', clearExtras = false } = {},
+    ) {
+      const attachEngineRating = vi.fn()
+      const fileRating = vi.fn(async () => inFile)
+      const result = await runProcessTrack(
+        job({
+          meta: { ...job().meta, rating: saved },
+          ratingLoaded: loaded,
+          ...(clearExtras && { clearExtras }),
+        }),
+        makeDeps({ attachEngineRating, fileRating }),
+      )
+      return { attachEngineRating, fileRating, result }
+    }
+
+    it('hands over the stars the DJ set, on Engine’s 0 to 100', async () => {
+      const { attachEngineRating, result } = await attached('3', '5')
+      expect(attachEngineRating).toHaveBeenCalledWith(result.outputPath, 100)
+    })
+
+    it('hands over zero for stars taken off that only Engine held, the file written carrying none', async () => {
+      const { attachEngineRating, result } = await attached('4', '')
+      expect(attachEngineRating).toHaveBeenCalledWith(result.outputPath, 0)
+    })
+
+    // An emptied rating leaves the POPM of an MP3, AIFF or WAV as it was (see setRating in
+    // tags.ts): the file still says three stars, and Engine cleared would disagree with it.
+    it('hands over nothing for stars emptied that the file written still carries', async () => {
+      const { attachEngineRating } = await attached('3', '', { inFile: '3' })
+      expect(attachEngineRating).not.toHaveBeenCalled()
+    })
+
+    it('hands over zero when the metadata was cleared, which wipes the file’s stars too', async () => {
+      const { attachEngineRating, fileRating, result } = await attached('3', '', {
+        inFile: '3',
+        clearExtras: true,
+      })
+      expect(attachEngineRating).toHaveBeenCalledWith(result.outputPath, 0)
+      expect(fileRating).not.toHaveBeenCalled()
+    })
+
+    it('hands over nothing when the stars are the ones the editor loaded, so a save of something else never rewrites Engine’s', async () => {
+      const { attachEngineRating, fileRating } = await attached('4', '4')
+      expect(attachEngineRating).not.toHaveBeenCalled()
+      expect(fileRating).not.toHaveBeenCalled()
+    })
+
+    it('hands over nothing when the renderer did not say what it loaded', async () => {
+      expect((await attached(undefined, '4')).attachEngineRating).not.toHaveBeenCalled()
+    })
+
+    it('hands over nothing for emptied stars when the file written cannot be read', async () => {
+      const attachEngineRating = vi.fn()
+      await runProcessTrack(
+        job({ meta: { ...job().meta, rating: '' }, ratingLoaded: '4' }),
+        makeDeps({ attachEngineRating, fileRating: async () => undefined }),
+      )
+      expect(attachEngineRating).not.toHaveBeenCalled()
     })
   })
 
@@ -1856,6 +1935,127 @@ describe('runProcessTrack — a library track', () => {
   })
 })
 
+// Vicent wanted an MP3 of a rekordbox AIFF to send by WhatsApp, and Convert replaced the AIFF
+// in the library. Next to the original or the output folder must write a new file like a loose
+// track's and leave the AIFF, its program rows and its Music entry exactly as they were.
+describe('runProcessTrack — a library track copied out of the library', () => {
+  const copyJob = (over: Partial<ProcessJob> = {}) =>
+    job({
+      inputPath: '/lib/Song.aiff',
+      format: 'mp3',
+      outputName: 'Song',
+      library: true,
+      programs: ['rekordbox'],
+      musicPersistentId: 'PID',
+      replacesPath: '/lib/Old Song.mp3',
+      replacesLabel: 'Artist - Title',
+      playlists: { rekordbox: { targets: [{ id: '3000', name: 'Makina' }] } },
+      copyOutOfLibrary: true,
+      addToAppleMusic: false,
+      keepOutputCopy: true,
+      overwriteOriginal: false,
+      convertBesideOriginal: true,
+      ...over,
+    })
+
+  const watching = (over: Partial<ProcessTrackDeps> = {}) =>
+    makeDeps({
+      platform: 'darwin',
+      settings: settings({ addToAppleMusic: true, backupPolicy: 'never' }),
+      snapshotLibraries: vi.fn(async () => ({ rekordbox: 'absent' as const })),
+      librariesKeepingOriginal: vi.fn(async () => []),
+      libraryHolds: vi.fn(async () => 'listed' as const),
+      findAppleMusicEntry: vi.fn(async () => ({ persistentId: 'PID', label: 'Artist - Title' })),
+      musicPlaysFile: vi.fn(async () => true),
+      attachPlaylists: vi.fn(),
+      ...over,
+    })
+
+  const REPLACES_PATH_ARG = 13
+
+  const leftTheLibraryAlone = (deps: ProcessTrackDeps) => {
+    expect(deps.removeRenamedOriginal).not.toHaveBeenCalled()
+    expect(deps.librariesKeepingOriginal).not.toHaveBeenCalled()
+    expect(deps.snapshotLibraries).not.toHaveBeenCalled()
+    expect(deps.attachPlaylists).not.toHaveBeenCalled()
+    expect(deps.addToAppleMusic).not.toHaveBeenCalled()
+    expect(deps.updateInAppleMusic).not.toHaveBeenCalled()
+    expect(deps.relinkAppleMusicEntry).not.toHaveBeenCalled()
+    expect(deps.deleteAppleMusic).not.toHaveBeenCalled()
+    expect(deps.appleMusicEntry).not.toHaveBeenCalled()
+    expect(deps.findAppleMusicEntry).not.toHaveBeenCalled()
+    expect(deps.allowMedia).not.toHaveBeenCalledWith('/lib/Old Song.mp3')
+    const call = vi.mocked(deps.convertAudio).mock.calls[0]
+    expect(call[REPLACES_PATH_ARG]).toBeUndefined()
+    expect(call.at(-1)).toBe(true)
+  }
+
+  it('writes the MP3 next to the AIFF and touches nothing the library holds', async () => {
+    const deps = watching()
+    const result = await runProcessTrack(copyJob(), deps)
+
+    expect(vi.mocked(deps.convertAudio).mock.calls[0][1]).toBe('/lib/Song.mp3')
+    expect(result).toMatchObject({ outputPath: '/lib/Song.mp3', inPlace: false })
+    expect(result.sourceRetired).toBeUndefined()
+    expect(result.supersededPath).toBeUndefined()
+    leftTheLibraryAlone(deps)
+  })
+
+  it('writes the MP3 in the output folder and keeps the AIFF where it is', async () => {
+    const deps = watching({
+      settings: settings({ removeSourceAfterOutput: true, backupPolicy: 'never' }),
+    })
+    const result = await runProcessTrack(copyJob({ convertBesideOriginal: false }), deps)
+
+    expect(vi.mocked(deps.convertAudio).mock.calls[0][1]).toBe('/out/Song.mp3')
+    expect(result).toMatchObject({ outputPath: '/out/Song.mp3', inPlace: false })
+    expect(result.sourceRetired).toBeUndefined()
+    leftTheLibraryAlone(deps)
+  })
+
+  // The menu offers a library row no Apple Music and no Edit the original: either would put
+  // the copy into the library, as a second Music entry or over the AIFF itself.
+  it('never rewrites the AIFF or sends the copy to Music whatever the job pins', async () => {
+    const deps = watching()
+    const result = await runProcessTrack(
+      copyJob({ convertBesideOriginal: false, overwriteOriginal: true, addToAppleMusic: true }),
+      deps,
+    )
+
+    expect(result).toMatchObject({ outputPath: '/out/Song.mp3', inPlace: false })
+    leftTheLibraryAlone(deps)
+  })
+
+  // The renderer may send the copy unmarked, as a loose track's job. Main would read the disk
+  // for it, and under Remove the source after output the AIFF itself could go.
+  it('keeps the AIFF and reads no library for a copy the renderer did not mark', async () => {
+    const deps = watching({
+      settings: settings({ removeSourceAfterOutput: true, backupPolicy: 'never' }),
+    })
+    const result = await runProcessTrack(
+      copyJob({ library: undefined, programs: undefined, convertBesideOriginal: false }),
+      deps,
+    )
+
+    expect(deps.libraryHolds).not.toHaveBeenCalled()
+    expect(result).toMatchObject({ outputPath: '/out/Song.mp3', inPlace: false })
+    expect(result.sourceRetired).toBeUndefined()
+    leftTheLibraryAlone(deps)
+  })
+
+  // The song is already in the DJ's collection: added under Add to Engine DJ, the copy made
+  // to send away became a second Engine row of the same song, as it would in Music.
+  it('never adds the copy to Engine DJ', async () => {
+    const deps = watching({
+      settings: settings({ addToEngineDj: true }),
+      prepareProcessedCover: vi.fn(async () => undefined),
+    })
+    await runProcessTrack(copyJob(), deps)
+
+    expect(deps.addToEngineDj).not.toHaveBeenCalled()
+  })
+})
+
 // The renderer may not know yet that a program uses a loose file (its tab never loaded).
 // Main reads the libraries itself before moving it and, if one uses it, updates it where
 // it is in its own format and says why.
@@ -1947,17 +2147,81 @@ describe('runProcessTrack — a loose file a library turns out to use', () => {
     expect(result).toMatchObject({ outputPath: '/out/Artist - Title.aiff', inPlace: true })
   })
 
-  it('converts it in its own folder when a library lists it, and says so', async () => {
-    const libraryHolds = vi.fn(async () => 'listed' as const)
-    const result = await runProcessTrack(
-      job({ inputPath: '/in/song.flac', format: 'aiff', outputName: 'House/A - T' }),
-      makeDeps({ libraryHolds }),
-    )
+  // Pressed before the renderer knew a library uses the file, the menu showed a loose
+  // track's Output folder or Next to the original and the button said Convert. Replacing the
+  // file the library plays then (converted in its own folder, the FLAC retired) destroyed what
+  // the screen promised to keep: the conversion is the copy the menu showed.
+  describe('converted to another format', () => {
+    const listedDeps = (over: Partial<ProcessTrackDeps> = {}) =>
+      makeDeps({
+        settings: settings({ addToEngineDj: true, removeSourceAfterOutput: true }),
+        libraryHolds: vi.fn(async () => 'listed' as const),
+        snapshotLibraries: vi.fn(async () => ({ rekordbox: 'ambiguous' as const })),
+        librariesKeepingOriginal: vi.fn(async () => []),
+        attachPlaylists: vi.fn(),
+        registerVerification: vi.fn(),
+        prepareProcessedCover: vi.fn(async () => undefined),
+        ...over,
+      })
+    const loose = (over: Partial<ProcessJob> = {}) =>
+      job({
+        inputPath: '/in/song.flac',
+        format: 'aiff',
+        outputName: 'House/A - T',
+        replacesPath: '/in/old.mp3',
+        playlists: { rekordbox: { targets: [{ id: '3000', name: 'Makina' }] } },
+        ...over,
+      })
+    const leftTheLibraryAlone = (deps: ProcessTrackDeps, result: ProcessResult) => {
+      expect(result.inPlace).toBe(false)
+      expect(result.keptInPlace).toBeUndefined()
+      expect(result.sourceRetired).toBeUndefined()
+      expect(retiredOther(deps)).toBe(false)
+      expect(deps.addToEngineDj).not.toHaveBeenCalled()
+      expect(deps.attachPlaylists).not.toHaveBeenCalled()
+      const call = vi.mocked(deps.convertAudio).mock.calls[0]
+      expect(call[13]).toBeUndefined()
+      expect(call.at(-1)).toBe(true)
+      expect(deps.registerVerification).toHaveBeenCalledWith(
+        expect.objectContaining({ from: '/in/song.flac', rekordbox: undefined }),
+      )
+    }
 
-    expect(result).toMatchObject({
-      outputPath: '/in/A - T.aiff',
-      inPlace: true,
-      keptInPlace: 'listed',
+    it('writes a copy in the output folder when a library lists it', async () => {
+      const deps = listedDeps()
+      const result = await runProcessTrack(loose(), deps)
+
+      expect(result.outputPath).toBe('/out/House/A - T.aiff')
+      leftTheLibraryAlone(deps, result)
+    })
+
+    // The row came in loose; told the file is a library one, it wears the library button from
+    // the next press on instead of the loose menu that led to this copy.
+    it('says the file is held, so the row becomes a library one', async () => {
+      const result = await runProcessTrack(loose(), listedDeps())
+
+      expect(result.libraryHeld).toBe('listed')
+    })
+
+    it('writes a copy next to the original when a library lists it', async () => {
+      const deps = listedDeps()
+      const result = await runProcessTrack(loose({ convertBesideOriginal: true }), deps)
+
+      expect(result.outputPath).toBe('/in/A - T.aiff')
+      leftTheLibraryAlone(deps, result)
+    })
+
+    // Sent to Music the conversion still repointed rekordbox from the FLAC to Music's file, a
+    // Replace in library nobody picked; the copy the menu showed adds no Music entry either.
+    it('writes a copy, with no Music entry, when the run sends the track to Music', async () => {
+      const deps = listedDeps({ platform: 'darwin' })
+      const result = await runProcessTrack(loose({ addToAppleMusic: true }), deps)
+
+      expect(deps.libraryHolds).toHaveBeenCalledWith('/in/song.flac', {}, false)
+      expect(deps.addToAppleMusic).not.toHaveBeenCalled()
+      expect(result.outputPath).toBe('/out/House/A - T.aiff')
+      expect(result.libraryHeld).toBe('listed')
+      leftTheLibraryAlone(deps, result)
     })
   })
 
@@ -6207,6 +6471,679 @@ describe('runProcessTrack — replacement shift', () => {
   it('says nothing about a shift on an ordinary conversion', async () => {
     const result = await runProcessTrack(job(), withShift())
     expect('replaceShift' in result).toBe(false)
+  })
+})
+
+// The DJ asked for the output folder to be the only home of the track, so the loose source goes
+// to Originals. Only once the new file read back right: a source removed before that, or onto
+// itself, or from under a program that still plays it, is a track lost.
+describe('removes the loose source once it is in the output folder', () => {
+  const on = settings({ removeSourceAfterOutput: true })
+  // Main always wires the library read; one left unwired keeps the source (see the test below).
+  const retiring = (over: Partial<ProcessTrackDeps> = {}) =>
+    makeDeps({
+      librariesKeepingOriginal: vi.fn(async () => []),
+      looksLikeSameFile: vi.fn(async () => false),
+      ...over,
+    })
+
+  it('retires a WAV converted into the output folder once its copy checks out', async () => {
+    const deps = retiring({ settings: on })
+    const result = await runProcessTrack(job(), deps)
+
+    expect(deps.removeRenamedOriginal).toHaveBeenCalledWith(
+      '/in/song.wav',
+      '/out/Artist - Title.aiff',
+      false,
+      'moved',
+    )
+    expect(result.sourceRetired).toBe(true)
+  })
+
+  it('retires an AIFF copied into the output folder in its own format', async () => {
+    const deps = retiring({ settings: on })
+    const result = await runProcessTrack(job({ inputPath: '/in/song.aiff' }), deps)
+
+    expect(deps.removeRenamedOriginal).toHaveBeenCalledWith(
+      '/in/song.aiff',
+      '/out/Artist - Title.aiff',
+      false,
+      'moved',
+    )
+    expect(result.sourceRetired).toBe(true)
+  })
+
+  it('leaves the source alone with the setting off, as every conversion did before it', async () => {
+    const deps = retiring()
+    const result = await runProcessTrack(job(), deps)
+
+    expect(deps.removeRenamedOriginal).not.toHaveBeenCalled()
+    expect(result.sourceRetired).toBeUndefined()
+  })
+
+  it('keeps the source when the new file did not check out, since it may be the only good copy', async () => {
+    const info = vi.spyOn(log, 'info').mockImplementation(() => {})
+    const deps = retiring({
+      settings: on,
+      verifyFile: vi.fn(async () => ({
+        place: 'file' as const,
+        state: 'mismatch' as const,
+        detail: { key: 'fileMissing' as const },
+      })),
+    })
+    const result = await runProcessTrack(job(), deps)
+
+    expect(deps.removeRenamedOriginal).not.toHaveBeenCalled()
+    expect(result.sourceRetired).toBeUndefined()
+    expect(info).toHaveBeenCalledWith(expect.stringMatching(/^retire: kept \/in\/song\.wav: /))
+    info.mockRestore()
+  })
+
+  it('keeps a source that is the output file itself, reached under another spelling', async () => {
+    const deps = retiring({
+      settings: on,
+      isSameFile: vi.fn(async (a: string, b: string) =>
+        a === '/in/song.wav' && b === '/out/Artist - Title.aiff' ? true : a === b,
+      ),
+    })
+    const result = await runProcessTrack(job(), deps)
+
+    expect(deps.removeRenamedOriginal).not.toHaveBeenCalled()
+    expect(result.sourceRetired).toBeUndefined()
+  })
+
+  it('keeps a source a DJ program still plays and says which one', async () => {
+    const deps = retiring({
+      settings: on,
+      librariesKeepingOriginal: vi.fn(async () => ['rekordbox' as const]),
+    })
+    const result = await runProcessTrack(job(), deps)
+
+    expect(deps.librariesKeepingOriginal).toHaveBeenCalledWith(
+      '/in/song.wav',
+      '/out/Artist - Title.aiff',
+      false,
+    )
+    expect(deps.removeRenamedOriginal).not.toHaveBeenCalled()
+    expect(result.originalHeldBy).toEqual(['rekordbox'])
+    expect(result.sourceRetired).toBeUndefined()
+  })
+
+  it('keeps the source when the libraries cannot be read, since one may still play it', async () => {
+    const deps = retiring({
+      settings: on,
+      librariesKeepingOriginal: vi.fn(async () => {
+        throw new Error('locked')
+      }),
+    })
+    const result = await runProcessTrack(job(), deps)
+
+    expect(deps.removeRenamedOriginal).not.toHaveBeenCalled()
+    expect(result.originalKept).toBe(true)
+    expect(result.sourceRetired).toBeUndefined()
+  })
+
+  // removeRenamedOriginal resolves without doing anything when it cannot read the source, so
+  // the row would move to the output file while the source is still in its folder.
+  it('says the source stayed when it is still there after the removal', async () => {
+    const deps = retiring({
+      settings: on,
+      existsSync: vi.fn((p: string) => p === '/in/song.wav'),
+    })
+    const result = await runProcessTrack(job(), deps)
+
+    expect(deps.removeRenamedOriginal).toHaveBeenCalled()
+    expect(result.sourceRetired).toBeUndefined()
+    expect(result.originalKept).toBe(true)
+  })
+
+  it('still finishes the conversion when the source cannot be removed, and says it stayed', async () => {
+    const deps = retiring({
+      settings: on,
+      removeRenamedOriginal: vi.fn(async () => {
+        throw new Error('EBUSY')
+      }),
+    })
+    const result = await runProcessTrack(job(), deps)
+
+    expect(result.outputPath).toBe('/out/Artist - Title.aiff')
+    expect(result.originalKept).toBe(true)
+    expect(result.sourceRetired).toBeUndefined()
+  })
+
+  // A WAV in the DJ's collection folder, reached by a symlink or another mount of the output
+  // folder: with the literal spelling it stays, so under another spelling it must stay too.
+  it('keeps a converted source whose folder is the output folder under another spelling', async () => {
+    const deps = retiring({
+      settings: on,
+      isSameFile: vi.fn(async (a: string, b: string) =>
+        a === '/in' && b === '/out' ? true : a === b,
+      ),
+    })
+    const result = await runProcessTrack(job(), deps)
+
+    expect(result.outputPath).toBe('/out/Artist - Title.aiff')
+    expect(deps.removeRenamedOriginal).not.toHaveBeenCalled()
+    expect(result.sourceRetired).toBeUndefined()
+  })
+
+  // One share mounted twice gives one file two device numbers: the written file with the
+  // source's name, size and time to the millisecond is taken for the source itself.
+  it('keeps a source the output file looks like through another mount of the share', async () => {
+    const looksLikeSameFile = vi.fn(async () => true)
+    const deps = retiring({ settings: on, looksLikeSameFile })
+    const result = await runProcessTrack(job(), deps)
+
+    expect(looksLikeSameFile).toHaveBeenCalledWith('/in/song.wav', '/out/Artist - Title.aiff')
+    expect(deps.removeRenamedOriginal).not.toHaveBeenCalled()
+    expect(result.sourceRetired).toBeUndefined()
+  })
+
+  // The output folder reached through another mount of the share: the source already lives in
+  // it, under the other mount's path, and a format change must not take it from there.
+  it('keeps a source the output folder already holds through another mount', async () => {
+    const looksLikeSameFile = vi.fn(async (_a: string, b: string) => b === '/out/song.wav')
+    const deps = retiring({ settings: on, looksLikeSameFile })
+    const result = await runProcessTrack(job(), deps)
+
+    expect(looksLikeSameFile).toHaveBeenCalledWith('/in/song.wav', '/out/song.wav')
+    expect(deps.removeRenamedOriginal).not.toHaveBeenCalled()
+    expect(result.sourceRetired).toBeUndefined()
+  })
+
+  it('keeps the source when its namesake in the output folder cannot be read', async () => {
+    const deps = retiring({
+      settings: on,
+      looksLikeSameFile: vi.fn(async (_a: string, b: string) => {
+        if (b === '/out/song.wav') throw new Error('EIO')
+        return false
+      }),
+    })
+    const result = await runProcessTrack(job(), deps)
+
+    expect(deps.removeRenamedOriginal).not.toHaveBeenCalled()
+    expect(result.sourceRetired).toBeUndefined()
+  })
+
+  it('keeps the source when the look-alike check is not wired or fails', async () => {
+    for (const looksLikeSameFile of [
+      undefined,
+      vi.fn(async () => {
+        throw new Error('EIO')
+      }),
+    ]) {
+      const deps = retiring({ settings: on, looksLikeSameFile })
+      const result = await runProcessTrack(job(), deps)
+
+      expect(deps.removeRenamedOriginal).not.toHaveBeenCalled()
+      expect(result.sourceRetired).toBeUndefined()
+    }
+  })
+
+  it('keeps the source when the written file cannot be told apart from it', async () => {
+    const deps = retiring({
+      settings: on,
+      isSameFile: vi.fn(async (a: string, b: string) => {
+        if (b === '/out/Artist - Title.aiff') throw new Error('EIO')
+        return a === b
+      }),
+    })
+    const result = await runProcessTrack(job(), deps)
+
+    expect(result.outputPath).toBe('/out/Artist - Title.aiff')
+    expect(deps.removeRenamedOriginal).not.toHaveBeenCalled()
+    expect(result.sourceRetired).toBeUndefined()
+  })
+
+  it('keeps the source when its identity cannot be read, since it may be the output itself', async () => {
+    const deps = retiring({
+      settings: on,
+      isSameFile: vi.fn(async () => {
+        throw new Error('EIO')
+      }),
+    })
+    const result = await runProcessTrack(job(), deps)
+
+    expect(deps.removeRenamedOriginal).not.toHaveBeenCalled()
+    expect(result.sourceRetired).toBeUndefined()
+  })
+
+  // The in-place decision is taken before the write; a read after it that no longer knows the
+  // file must not send the source, which is the output, through a second retire.
+  it('leaves a copy that landed on the source itself to the in-place retire alone', async () => {
+    let wrote = false
+    const deps = retiring({
+      settings: on,
+      convertAudio: vi.fn<ProcessTrackDeps['convertAudio']>(async () => {
+        wrote = true
+        return { normalizeSkipped: false, written }
+      }),
+      isSameFile: vi.fn(async (a: string, b: string) =>
+        a === '/in/song.aiff' && b === '/out/Artist - Title.aiff' ? !wrote : a === b,
+      ),
+    })
+    const result = await runProcessTrack(job({ inputPath: '/in/song.aiff' }), deps)
+
+    expect(result.inPlace).toBe(true)
+    expect(deps.removeRenamedOriginal).toHaveBeenCalledTimes(1)
+    expect(result.sourceRetired).toBeUndefined()
+  })
+
+  // A loose file nobody marked may still be an Apple Music entry: Music was never asked before
+  // the write, and the libraries read at retire time do not include it.
+  it('keeps a source Apple Music still plays', async () => {
+    const info = vi.spyOn(log, 'info').mockImplementation(() => {})
+    const musicPlaysFile = vi.fn(async () => true)
+    const deps = retiring({ settings: on, platform: 'darwin', musicPlaysFile })
+    const result = await runProcessTrack(job(), deps)
+
+    expect(musicPlaysFile).toHaveBeenCalledWith('/in/song.wav')
+    expect(deps.removeRenamedOriginal).not.toHaveBeenCalled()
+    expect(result.originalKept).toBe(true)
+    expect(result.sourceRetired).toBeUndefined()
+    expect(info).toHaveBeenCalledWith(expect.stringMatching(/^retire: kept \/in\/song\.wav: /))
+    info.mockRestore()
+  })
+
+  // Unlike the in-place retire, nothing else stands between this source and its removal: a
+  // check that is not wired cannot say nobody holds the file.
+  it('keeps the source when no library read is wired', async () => {
+    const deps = makeDeps({ settings: on, looksLikeSameFile: vi.fn(async () => false) })
+    const result = await runProcessTrack(job(), deps)
+
+    expect(deps.removeRenamedOriginal).not.toHaveBeenCalled()
+    expect(result.originalKept).toBe(true)
+    expect(result.sourceRetired).toBeUndefined()
+  })
+
+  it('keeps the source on macOS when no Apple Music lookup is wired', async () => {
+    const deps = retiring({
+      settings: on,
+      platform: 'darwin',
+      findAppleMusicEntry: vi.fn(async () => undefined),
+    })
+    const result = await runProcessTrack(job(), deps)
+
+    expect(deps.removeRenamedOriginal).not.toHaveBeenCalled()
+    expect(result.originalKept).toBe(true)
+    expect(result.sourceRetired).toBeUndefined()
+  })
+
+  // An untagged WAV Music named after its file, a track renamed inside Music: a lookup by
+  // title misses them, so Music is asked by the file itself.
+  it('keeps a source Music plays under a name the title lookup does not find', async () => {
+    const deps = retiring({
+      settings: on,
+      platform: 'darwin',
+      findAppleMusicEntry: vi.fn(async () => undefined),
+      musicPlaysFile: vi.fn(async () => true),
+    })
+    const result = await runProcessTrack(job(), deps)
+
+    expect(deps.removeRenamedOriginal).not.toHaveBeenCalled()
+    expect(result.originalKept).toBe(true)
+    expect(result.sourceRetired).toBeUndefined()
+  })
+
+  it('keeps the source when a running Music cannot say whether it plays it', async () => {
+    const deps = retiring({
+      settings: on,
+      platform: 'darwin',
+      musicPlaysFile: vi.fn(async () => {
+        throw new Error('AppleEvent timed out (-1712)')
+      }),
+    })
+    const result = await runProcessTrack(job(), deps)
+
+    expect(deps.removeRenamedOriginal).not.toHaveBeenCalled()
+    expect(result.originalKept).toBe(true)
+    expect(result.sourceRetired).toBeUndefined()
+  })
+
+  it('retires the source on macOS when Apple Music has no entry for it', async () => {
+    const findAppleMusicEntry = vi.fn(async () => undefined)
+    const deps = retiring({
+      settings: on,
+      platform: 'darwin',
+      musicPlaysFile: vi.fn(async () => false),
+      findAppleMusicEntry,
+    })
+    const result = await runProcessTrack(job(), deps)
+
+    expect(findAppleMusicEntry).not.toHaveBeenCalled()
+    expect(deps.removeRenamedOriginal).toHaveBeenCalledWith(
+      '/in/song.wav',
+      '/out/Artist - Title.aiff',
+      false,
+      'moved',
+    )
+    expect(result.sourceRetired).toBe(true)
+  })
+
+  // A closed Music cannot answer by file without being opened, and opening it for every batch
+  // is what 'ifHeld' avoids: it is asked as the in-place retire asks it, opened only when its
+  // saved library has the title or the file is in its media folder.
+  describe('with Music closed', () => {
+    const closed = (findAppleMusicEntry?: ProcessTrackDeps['findAppleMusicEntry']) =>
+      retiring({
+        settings: on,
+        platform: 'darwin',
+        musicPlaysFile: vi.fn(async () => 'closed' as const),
+        findAppleMusicEntry,
+      })
+
+    it('retires the source Music does not hold', async () => {
+      const findAppleMusicEntry = vi.fn(async () => undefined)
+      const deps = closed(findAppleMusicEntry)
+      const result = await runProcessTrack(job(), deps)
+
+      expect(findAppleMusicEntry).toHaveBeenCalledWith('/in/song.wav', {}, 'ifHeld')
+      expect(result.sourceRetired).toBe(true)
+    })
+
+    it('keeps the source the ifHeld lookup finds an entry for', async () => {
+      const deps = closed(vi.fn(async () => ({ persistentId: 'P1', label: 'Song' })))
+      const result = await runProcessTrack(job(), deps)
+
+      expect(deps.removeRenamedOriginal).not.toHaveBeenCalled()
+      expect(result.originalKept).toBe(true)
+      expect(result.sourceRetired).toBeUndefined()
+    })
+
+    it('keeps the source when the ifHeld lookup rejects', async () => {
+      const deps = closed(
+        vi.fn(async () => {
+          throw new Error('-1728')
+        }),
+      )
+      const result = await runProcessTrack(job(), deps)
+
+      expect(deps.removeRenamedOriginal).not.toHaveBeenCalled()
+      expect(result.originalKept).toBe(true)
+    })
+
+    it('keeps the source when no ifHeld lookup is wired', async () => {
+      const deps = closed()
+      const result = await runProcessTrack(job(), deps)
+
+      expect(deps.removeRenamedOriginal).not.toHaveBeenCalled()
+      expect(result.originalKept).toBe(true)
+    })
+  })
+
+  // Before the write a format change treats a library it cannot read as no library, which
+  // was harmless while the source stayed. The read at retire time skips a closed synced
+  // program, so that doubt is the only trace that one may still play the file.
+  it('keeps a converted source when a library could not be read before the write', async () => {
+    const info = vi.spyOn(log, 'info').mockImplementation(() => {})
+    const deps = retiring({
+      settings: on,
+      libraryHolds: vi.fn(async () => 'unverified' as const),
+    })
+    const result = await runProcessTrack(job(), deps)
+
+    expect(result.outputPath).toBe('/out/Artist - Title.aiff')
+    expect(deps.removeRenamedOriginal).not.toHaveBeenCalled()
+    expect(result.originalKept).toBe(true)
+    expect(result.sourceRetired).toBeUndefined()
+    expect(info).toHaveBeenCalledWith(expect.stringMatching(/^retire: kept \/in\/song\.wav: /))
+    info.mockRestore()
+  })
+
+  // A file with no format of its own (.ogg, .opus) converts as a loose one, so nothing before the
+  // write asked the libraries about it, and the read at retire time skips a closed synced program.
+  it.each(['listed', 'unverified'] as const)(
+    'keeps an .ogg source read as %s before the write',
+    async (hold) => {
+      const libraryHolds = vi.fn(async () => hold)
+      const deps = retiring({ settings: on, libraryHolds })
+      const result = await runProcessTrack(job({ inputPath: '/in/song.ogg', format: 'aiff' }), deps)
+
+      expect(libraryHolds).toHaveBeenCalledWith('/in/song.ogg', {}, false)
+      expect(result.outputPath).toBe('/out/Artist - Title.aiff')
+      expect(deps.removeRenamedOriginal).not.toHaveBeenCalled()
+      expect(result.originalKept).toBe(true)
+      expect(result.sourceRetired).toBeUndefined()
+    },
+  )
+
+  it('retires an .ogg source no library holds', async () => {
+    const deps = retiring({ settings: on, libraryHolds: vi.fn(async () => false as const) })
+    const result = await runProcessTrack(job({ inputPath: '/in/song.ogg', format: 'aiff' }), deps)
+
+    expect(result.sourceRetired).toBe(true)
+  })
+
+  it('asks no library about an .ogg whose source stays anyway', async () => {
+    const libraryHolds = vi.fn(async () => 'listed' as const)
+    const deps = retiring({ libraryHolds })
+    await runProcessTrack(job({ inputPath: '/in/song.ogg', format: 'aiff' }), deps)
+
+    expect(libraryHolds).not.toHaveBeenCalled()
+  })
+
+  // A same-format copy in doubt is already updated where it is, as a library track, so its
+  // source never reaches the output folder to be removed.
+  it('keeps a copied source when a library could not be read before the write', async () => {
+    const deps = retiring({
+      settings: on,
+      libraryHolds: vi.fn(async () => 'unverified' as const),
+    })
+    const result = await runProcessTrack(job({ inputPath: '/in/song.aiff' }), deps)
+
+    expect(result.keptInPlace).toBe('unverified')
+    expect(result.inPlace).toBe(true)
+    expect(result.outputPath).toBe('/in/Artist - Title.aiff')
+    expect(deps.removeRenamedOriginal).not.toHaveBeenCalledWith(
+      '/in/song.aiff',
+      expect.anything(),
+      false,
+      'moved',
+    )
+    expect(result.sourceRetired).toBeUndefined()
+  })
+
+  it('removes the source only after the new file was checked', async () => {
+    const deps = retiring({ settings: on })
+    await runProcessTrack(job(), deps)
+
+    const checkedAt = vi.mocked(deps.verifyFile).mock.invocationCallOrder[0]
+    const removedAt = vi.mocked(deps.removeRenamedOriginal).mock.invocationCallOrder[0]
+    expect(checkedAt).toBeDefined()
+    expect(removedAt).toBeGreaterThan(checkedAt)
+  })
+
+  // Backups full of older copies: the source goes to the system Trash (mocked) rather than
+  // evicting them, and it is still gone from its folder, so the row follows the output file.
+  it('retires a source Backups has no room for through the system trash, evicting nothing', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'surco-retire-'))
+    for (const sub of ['in', 'out', 'system-trash']) mkdirSync(join(dir, sub))
+    const store = createSurcoTrash(join(dir, 'backups'), { maxBytes: 1000 }, async () => 1e12)
+    const older = join(dir, 'older.mp3')
+    writeFileSync(older, Buffer.alloc(600))
+    const kept = await store.stash(older, 'replaced')
+    const source = join(dir, 'in', 'song.wav')
+    writeFileSync(source, Buffer.alloc(600))
+    configureBackupStore(
+      store,
+      () => 'always',
+      (p) => rename(p, join(dir, 'system-trash', 'song.wav')),
+    )
+    try {
+      const deps = retiring({
+        settings: settings({ removeSourceAfterOutput: true, outputDir: join(dir, 'out') }),
+        existsSync,
+        removeRenamedOriginal,
+        convertAudio: vi.fn<ProcessTrackDeps['convertAudio']>(async (_input, output) => {
+          writeFileSync(output, Buffer.alloc(600))
+          return { normalizeSkipped: false, written }
+        }),
+      })
+      const result = await runProcessTrack(job({ inputPath: source }), deps)
+
+      expect(result.sourceRetired).toBe(true)
+      expect(existsSync(source)).toBe(false)
+      expect(existsSync(join(dir, 'system-trash', 'song.wav'))).toBe(true)
+      expect((await store.list()).map((e) => e.id)).toEqual([kept?.id])
+    } finally {
+      configureOriginalKeeper(null)
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+})
+
+describe('planDestination retiresSource', () => {
+  const on = { removeSourceAfterOutput: true } as Partial<Settings>
+
+  it('keeps the source when the setting is off', () => {
+    const plan = planDestination(job({ inputPath: '/in/song.aiff' }), settings())
+    expect(plan.retiresSource).toBe(false)
+  })
+
+  it('retires a loose source copied to the output folder in its own format', () => {
+    const plan = planDestination(job({ inputPath: '/in/song.aiff' }), settings(on))
+    expect(plan.retiresSource).toBe(true)
+  })
+
+  it('retires a loose source converted into the output folder', () => {
+    const plan = planDestination(job({ inputPath: '/in/song.wav' }), settings(on))
+    expect(plan.retiresSource).toBe(true)
+  })
+
+  it('never retires a library track, which the programs still use', () => {
+    const plan = planDestination(job({ inputPath: '/in/song.aiff', library: true }), settings(on))
+    expect(plan.retiresSource).toBe(false)
+  })
+
+  // A file with no format of its own (.ogg, .opus) converts as a loose one, but a DJ program
+  // the renderer saw still lists it, so its source stays.
+  it.each(['ogg', 'opus', 'aac', 'mp4'])(
+    'never retires a .%s row the renderer marked as a library track',
+    (ext) => {
+      const plan = planDestination(
+        job({ inputPath: `/in/song.${ext}`, library: true, format: 'aiff' }),
+        settings(on),
+      )
+      expect(plan.library).toBe(false)
+      expect(plan.retiresSource).toBe(false)
+    },
+  )
+
+  it('never retires a source that Music may point at', () => {
+    const plan = planDestination(
+      job({ inputPath: '/in/song.aiff' }),
+      settings({ ...on, addToAppleMusic: true }),
+      false,
+      'darwin',
+    )
+    expect(plan.retiresSource).toBe(false)
+  })
+
+  it('never retires a source that is overwritten', () => {
+    const plan = planDestination(
+      job({ inputPath: '/in/song.aiff', overwriteOriginal: true }),
+      settings(on),
+    )
+    expect(plan.retiresSource).toBe(false)
+  })
+
+  it('never retires a source whose conversion lands beside it', () => {
+    const plan = planDestination(
+      job({ inputPath: '/in/song.wav', convertBesideOriginal: true }),
+      settings(on),
+    )
+    expect(plan.retiresSource).toBe(false)
+  })
+
+  it('never retires a file already inside the output folder', () => {
+    const plan = planDestination(job({ inputPath: '/out/song.aiff' }), settings(on))
+    expect(plan.retiresSource).toBe(false)
+  })
+
+  it('never retires a file whose folder is the output folder spelled otherwise', () => {
+    const plan = planDestination(
+      job({ inputPath: '/in/song.aiff' }),
+      settings(on),
+      false,
+      'darwin',
+      true,
+    )
+    expect(plan.retiresSource).toBe(false)
+  })
+
+  // The checkbox is greyed out under any destination but the output folder, and a greyed out
+  // choice must not act: a one-shot «Output folder» pick in the editor does not wake it.
+  const folderPick = {
+    addToAppleMusic: false,
+    overwriteOriginal: false,
+    convertBesideOriginal: false,
+  }
+
+  it.each([
+    ['Edit the original', { overwriteOriginal: true }],
+    ['Beside the original', { convertBesideOriginal: true }],
+    ['Apple Music', { addToAppleMusic: true }],
+  ])('never retires under %s in Settings, even for a job sent to the output folder', (_n, over) => {
+    const plan = planDestination(
+      job({ inputPath: '/in/song.wav', ...folderPick }),
+      settings({ ...on, ...over }),
+      false,
+      'darwin',
+    )
+    expect(plan.retiresSource).toBe(false)
+  })
+
+  // Music takes no FLAC, so this one falls back to the output folder, under a destination
+  // where the checkbox is greyed out.
+  it('never retires a FLAC that falls back to the output folder under Apple Music', () => {
+    const plan = planDestination(
+      job({ inputPath: '/in/song.wav', format: 'flac' }),
+      settings({ ...on, addToAppleMusic: true, outputFormat: 'aiff' }),
+      false,
+      'darwin',
+    )
+    expect(plan.retiresSource).toBe(false)
+  })
+
+  it('retires under the output folder in Settings, as before', () => {
+    const plan = planDestination(job({ inputPath: '/in/song.wav' }), settings(on), false, 'darwin')
+    expect(plan.retiresSource).toBe(true)
+  })
+
+  // The two sides of one promise: the checkbox is enabled exactly when a loose job sent to the
+  // output folder removes its source. DestinationTab greys it out from settingsDestination.
+  it('retires a loose output-folder job exactly when the checkbox is enabled', () => {
+    const flags = [false, true]
+    for (const platform of ['darwin', 'win32'] as const)
+      for (const addToAppleMusic of flags)
+        for (const overwriteOriginal of flags)
+          for (const convertBesideOriginal of flags)
+            for (const outputFormat of ['aiff', 'flac'] as const) {
+              const stored = settings({
+                ...on,
+                addToAppleMusic,
+                overwriteOriginal,
+                convertBesideOriginal,
+                outputFormat,
+              })
+              const enabled = settingsDestination(stored, platform === 'darwin') === 'folder'
+              const plan = planDestination(
+                job({ inputPath: '/in/song.wav', format: outputFormat, ...folderPick }),
+                stored,
+                false,
+                platform,
+              )
+              expect(
+                plan.retiresSource,
+                JSON.stringify({
+                  platform,
+                  addToAppleMusic,
+                  overwriteOriginal,
+                  convertBesideOriginal,
+                  outputFormat,
+                }),
+              ).toBe(enabled)
+            }
   })
 })
 

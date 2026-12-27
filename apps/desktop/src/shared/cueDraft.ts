@@ -1,6 +1,7 @@
+import { type OtherAudioPiece, relocatedGrid, shiftAt } from './analysisShift'
 import { withCutFirstBeat } from './cueBeats'
 import { type CueFlow, type FlowPhrase, MIX_IN } from './cueFlows'
-import { nearestBeatMs } from './cueGrid'
+import { CUE_GRID_TOLERANCE, nearestBeatMs } from './cueGrid'
 import {
   ALL_SLOTS,
   type CueSlots,
@@ -14,13 +15,22 @@ import {
   nearestBeat,
   type RejectedCue,
   rejectedCues,
+  relocatedMs,
   SAME_POSITION_MS,
   START_MS,
   type StrongPart,
   type WantedCue,
   withinCalls,
 } from './cueRules'
-import { carryOntoGrid, type EditableGrid, gridBeats, sameGrid } from './gridEdit'
+import {
+  carryOntoGrid,
+  type EditableGrid,
+  gridBeats,
+  linesCarriedOver,
+  readsOnOwnLines,
+  sameGrid,
+  zoneAt,
+} from './gridEdit'
 import { HOT_CUE_DEFAULT_INDEX } from './rekordboxCueColors'
 import type { SaveCuesRequest, TrackCues } from './types'
 
@@ -39,6 +49,7 @@ export interface DraftSnapshot {
   placed: string[]
   origin: Record<string, string>
   grid: EditableGrid | null
+  relocated?: OtherAudioPiece[]
 }
 
 export interface CueDraft {
@@ -61,6 +72,8 @@ export interface CueDraft {
   startGrid: EditableGrid | null
   baseGridFingerprint: string
   gridGesture?: number
+  // Set while the cues and grid sit on today's audio, moved from an analysis of another one.
+  relocated?: OtherAudioPiece[]
 }
 
 export interface DraftContext {
@@ -69,6 +82,7 @@ export interface DraftContext {
   strong: StrongPart[]
   phrases: FlowPhrase[]
   soundFromMs?: number
+  soundToMs?: number
   flows: CueFlow[]
   lettersByTime?: boolean
   slots?: CueSlots
@@ -89,13 +103,14 @@ export type DraftAction =
   | { type: 'add-call'; ms: number }
   | { type: 'use-flow'; flowId: string }
   | { type: 'clear' }
-  | { type: 'batch'; actions: DraftAction[]; whole?: boolean }
+  | { type: 'batch'; actions: DraftAction[]; whole?: boolean; joinLast?: true }
   | { type: 'undo' }
   | { type: 'redo' }
   | { type: 'cancel-grid-gesture'; depth: number }
   | { type: 'set-grid'; grid: EditableGrid; gesture?: number }
   | { type: 'snap-to-beat'; keys: string[] }
   | { type: 'fit-grid'; grid: EditableGrid; beats: number[] }
+  | { type: 'relocate'; pieces: OtherAudioPiece[]; grid: EditableGrid }
 
 const near = (a: number, b: number): boolean => Math.abs(a - b) <= SAME_POSITION_MS
 const isHot = (c: { kind: number }): boolean => c.kind !== 0
@@ -145,9 +160,19 @@ export function draftGridEdited(state: CueDraft): boolean {
   return !sameGrid(state.grid, state.startGrid)
 }
 
-export function gridRequestOf(state: CueDraft): Pick<SaveCuesRequest, 'grid' | 'gridFingerprint'> {
-  if (!state.grid || !draftGridChanged(state)) return {}
-  return { grid: state.grid, gridFingerprint: state.baseGridFingerprint }
+export function gridRequestOf(
+  state: CueDraft,
+): Pick<SaveCuesRequest, 'grid' | 'gridFingerprint' | 'relocated' | 'ownLines'> {
+  const relocated = state.relocated ? { relocated: state.relocated } : {}
+  // A relocated save carries its grid even where it reads as the base one: main reindexes
+  // rekordbox's phrases onto the grid it writes and refuses a relocated save with none.
+  if (!state.grid || (!state.relocated && !draftGridChanged(state))) return relocated
+  return {
+    grid: state.grid,
+    gridFingerprint: state.baseGridFingerprint,
+    ...relocated,
+    ...(readsOnOwnLines(state.grid) ? { ownLines: true as const } : {}),
+  }
 }
 
 export function draftDrops(cues: DraftCue[], locked: string[] = []): number[] {
@@ -171,6 +196,7 @@ export function draftPoints(
     strong: ctx.strong,
     phrases: ctx.phrases,
     soundFromMs: ctx.soundFromMs,
+    soundToMs: ctx.soundToMs,
     drops: draftDrops(state.cues, state.locked),
     byHand: handPoints(state),
   })
@@ -214,6 +240,7 @@ function snapshot(state: CueDraft): DraftSnapshot {
     placed: state.placed,
     origin: state.origin,
     grid: state.grid,
+    relocated: state.relocated,
   }
 }
 
@@ -228,6 +255,7 @@ function restore(state: CueDraft, at: DraftSnapshot): CueDraft {
     placed: at.placed,
     origin: at.origin,
     grid: at.grid,
+    relocated: at.relocated,
     selected: null,
     notice: null,
   }
@@ -254,6 +282,7 @@ function withoutPoint(state: CueDraft, ctx: DraftContext, key: string): DraftCue
     strong: ctx.strong,
     phrases: ctx.phrases,
     soundFromMs: ctx.soundFromMs,
+    soundToMs: ctx.soundToMs,
     byHand: handPoints(state),
   }
   const flow = flowById(ctx, flowId)
@@ -294,9 +323,13 @@ function regenerate(
   // flowOutcome keeps any hot cue in the first seconds as the DJ's own start cue. One the
   // flow drew itself while fewer points were marked must instead face the new plan, or
   // marking the last break first leaves a start cue the full plan has no room for.
+  // Its CALL twin goes out with it: left in view alone it reads as a drop no longer marked, and
+  // the start cue the new plan draws again would come back without it.
   const mine = new Set([...state.edited, ...state.placed, ...state.locked])
+  const drawn = (c: DraftCue): boolean => !!state.origin[c.key] && !mine.has(c.key)
+  const staleHot = state.cues.filter((c) => isHot(c) && c.ms < START_MS && drawn(c))
   const stale = (c: DraftCue): boolean =>
-    isHot(c) && c.ms < START_MS && !!state.origin[c.key] && !mine.has(c.key)
+    staleHot.includes(c) || (!isHot(c) && drawn(c) && staleHot.some((h) => near(h.ms, c.ms)))
   const existing: ExistingCue[] = state.cues
     .filter((c) => !stale(c))
     .map((c) => ({
@@ -314,6 +347,7 @@ function regenerate(
     strong: ctx.strong,
     phrases: ctx.phrases,
     soundFromMs: ctx.soundFromMs,
+    soundToMs: ctx.soundToMs,
     flow,
     kept: state.placed,
     slots: ctx.slots,
@@ -366,6 +400,7 @@ function deletedFlowCues(
     strong: ctx.strong,
     phrases: ctx.phrases,
     soundFromMs: ctx.soundFromMs,
+    soundToMs: ctx.soundToMs,
     byHand: handPoints(state),
   }
   const drops = flowDrops(flow, { ...track, drops: draftDrops(state.cues, state.locked) })
@@ -403,6 +438,7 @@ function fillMissing(
       strong: ctx.strong,
       phrases: ctx.phrases,
       soundFromMs: ctx.soundFromMs,
+      soundToMs: ctx.soundToMs,
       flow,
       slots: ctx.slots,
       byHand,
@@ -487,6 +523,7 @@ function placeOnce(
     strong: ctx.strong,
     phrases: ctx.phrases,
     soundFromMs: ctx.soundFromMs,
+    soundToMs: ctx.soundToMs,
     flow,
     point: ms,
     slots: ctx.slots,
@@ -560,6 +597,26 @@ export function carriedMs(
   )
 }
 
+// rekordbox refuses a cue before 0:00, and a track that starts on the kick has the first line of
+// a fit a hair before it. A cue the fit carries there is laid at 0:00, no further off its kick
+// than the strictest tolerance a DJ can pick; one carried further back is left before the start
+// for the judgement of the fit to set aside.
+const BEFORE_START_MS = Math.min(...CUE_GRID_TOLERANCE)
+
+const keptInTrack = (ms: number): number => (ms < 0 && ms >= -BEFORE_START_MS ? 0 : ms)
+
+// Where a cue on a beat of the draft's grid sits on the program's. Auto at twice the stored
+// tempo has a beat between every two of the program's, which no beat of it carries onto: it
+// sits halfway between where the beats either side of it carry.
+function storedBeatOf(draft: EditableGrid, stored: EditableGrid, ms: number): number | null {
+  const carried = carryOntoGrid(draft, stored, ms, SAME_POSITION_MS)
+  if (carried !== null) return carried
+  const period = 60000 / zoneAt(draft, ms).bpm
+  const before = carryOntoGrid(draft, stored, ms - period, SAME_POSITION_MS)
+  const after = carryOntoGrid(draft, stored, ms + period, SAME_POSITION_MS)
+  return before !== null && after !== null ? (before + after) / 2 : null
+}
+
 export function reduceDraft(state: CueDraft, action: DraftAction, ctx: DraftContext): CueDraft {
   const stepped = step(state, action, ctx)
   const next =
@@ -588,6 +645,25 @@ function step(state: CueDraft, action: DraftAction, ctx: DraftContext): CueDraft
     if (moved.every((c, i) => c.ms === state.cues[i].ms)) return state
     return commit(state, moved, { edited: [...state.edited, ...keys] })
   }
+  // The grid comes from the program, not the draft: one Auto or a hand edit already moved is
+  // replaced, never moved twice. A cue on a beat of the draft's grid goes back to that beat of
+  // the program's grid first, since Auto may have carried it onto today's audio already. A loop
+  // is never moved in the draft, so it moves from where the program has it; its end moves in
+  // the save, with its own piece.
+  if (action.type === 'relocate') {
+    if (state.relocated) return state
+    const moved = state.cues.map((c) => {
+      if (state.locked.includes(c.key)) return { ...c, ms: relocatedMs(c.ms, action.pieces) }
+      const stored = (state.grid && storedBeatOf(state.grid, action.grid, c.ms)) ?? c.ms
+      return { ...c, ms: Math.max(0, stored + shiftAt(stored, action.pieces)) }
+    })
+    const keys = moved.filter((c, i) => c.ms !== state.cues[i].ms).map((c) => c.key)
+    return commit(state, moved, {
+      grid: relocatedGrid(action.grid, action.pieces),
+      edited: [...state.edited, ...keys.filter((k) => !state.edited.includes(k))],
+      relocated: action.pieces,
+    })
+  }
   if (action.type === 'fit-grid' || action.type === 'set-grid') {
     const gesture = action.type === 'set-grid' ? action.gesture : undefined
     const sameGesture = gesture !== undefined && gesture === state.gridGesture
@@ -595,6 +671,10 @@ function step(state: CueDraft, action: DraftAction, ctx: DraftContext): CueDraft
     // step, a cue whose beat went past the start of the track was left behind near 0:00, and
     // the grid coming back in bigger steps no longer had a beat near it to take it along.
     const before = sameGesture ? state.past[state.past.length - 1] : undefined
+    // Measured from the grid before the gesture began, so a drag's small steps never add up to
+    // another beat unseen.
+    if (action.type === 'set-grid')
+      linesCarriedOver((before ?? state).grid, action.grid, ctx.beats[ctx.beats.length - 1] ?? 0)
     const moved = state.cues.map((c) => {
       if (state.locked.includes(c.key)) return c
       const was = before?.cues.find((o) => o.key === c.key)
@@ -608,7 +688,8 @@ function step(state: CueDraft, action: DraftAction, ctx: DraftContext): CueDraft
               c.ms,
               action.type === 'fit-grid' ? action.beats : undefined,
             )
-      return ms === c.ms ? c : { ...c, ms }
+      const kept = action.type === 'fit-grid' ? keptInTrack(ms) : ms
+      return kept === c.ms ? c : { ...c, ms: kept }
     })
     const keys = moved.filter((c, i) => c !== state.cues[i]).map((c) => c.key)
     const since = before ?? state
@@ -640,6 +721,9 @@ function step(state: CueDraft, action: DraftAction, ctx: DraftContext): CueDraft
       next = stepped
     }
     if (next.cues === state.cues) return { ...next, past: state.past, future: state.future }
+    // joinLast folds the batch into the step before it: an Accept that fits the grid and then
+    // places the cues on it is one press, so one undo takes both back.
+    if (action.joinLast) return { ...next, past: state.past, future: [] }
     return { ...next, past: [...state.past, snapshot(state)], future: [] }
   }
   if (action.type === 'undo') {
@@ -828,6 +912,7 @@ function rejectsOf(state: CueDraft, action: DraftAction, ctx: DraftContext): Rej
     strong: ctx.strong,
     phrases: ctx.phrases,
     soundFromMs: ctx.soundFromMs,
+    soundToMs: ctx.soundToMs,
     byHand: action.byHand ? [...handPoints(state), ms] : handPoints(state),
   }
   const drops = draftDrops(state.cues, state.locked)

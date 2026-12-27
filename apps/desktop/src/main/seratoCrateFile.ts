@@ -144,9 +144,7 @@ export function cratesReadable(draft: SeratoDraft, root: SeratoLibraryRoot): boo
   return rewriteCrates(draft, root, () => null) !== 'truncated'
 }
 
-export function validCrateName(name: string): boolean {
-  return name.trim() !== '' && !name.includes('%%') && !name.includes('/')
-}
+export { validCrateName } from '../shared/playlistNames'
 
 export function crateIdOf(parentId: string, name: string): string {
   return parentId === 'root' ? name : `${parentId}%%${name}`

@@ -1,4 +1,5 @@
-import { readFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const cues = vi.hoisted(() => vi.fn())
@@ -7,7 +8,7 @@ vi.mock('./seratoCuesWrite', () => ({ applySeratoCuesBatch: cues }))
 import { createRekordboxQueue, type QueueDeps, type QueueStore } from './rekordboxQueue'
 import type { CuesOp, QueueOp } from './rekordboxQueueOps'
 import { applySeratoBatch, applySeratoLibraryOps } from './seratoBatch'
-import { crateFileOf } from './seratoCrateFile'
+import { crateFileOf, crateTrackPaths } from './seratoCrateFile'
 import type { applySeratoCuesBatch } from './seratoCuesWrite'
 import { create, del, editOp, listCrates, tempsUnder, twoRoots } from './seratoLibraryFixture'
 
@@ -95,6 +96,41 @@ describe('applySeratoLibraryOps', () => {
     expect(result).toMatchObject({ ok: true, outcomes: [{ applied: true }, { applied: true }] })
     expect(listCrates(roots[0])).toEqual(['A.crate', 'X.crate'])
     expect(readFileSync(crateFileOf(roots[0], 'X'))).toEqual(before.internal.A)
+  })
+
+  // Serato reads a crate of a disk's tracks from that disk's _Serato_: written in the home
+  // library, «90s» reached Serato empty while its tracks went to the NAS (real test, 18/12).
+  it("writes a playlist of a disk's tracks on that disk, under its folders, each disk with its own rows", async () => {
+    const { base, roots, deps } = twoRoots({})
+    const on = (dir: string, name: string): string => {
+      mkdirSync(dir, { recursive: true })
+      writeFileSync(join(dir, name), 'audio')
+      return join(dir, name)
+    }
+    const nas = join(base, 'Volumes', 'Gig', 'Music')
+    const a = on(nas, 'a.wav')
+    const home = on(join(base, 'home', 'Music'), 'h.wav')
+    const b = on(nas, 'b.wav')
+    const ops = [
+      editOp({ kind: 'create', parentId: 'root', name: 'MATCHING', folder: true }),
+      editOp({
+        kind: 'create',
+        parentId: 'MATCHING',
+        name: '90s',
+        folder: false,
+        tracks: [a, home, b].map((p) => ({ paths: [p] })),
+      }),
+    ]
+    const result = await applySeratoLibraryOps(ops, { ...deps, ensureClosed: async () => true })
+    expect(result).toMatchObject({
+      ok: true,
+      outcomes: [{ applied: true }, { applied: true, report: { added: 3, notInCollection: 0 } }],
+    })
+    const rows = (root: number, id: string) =>
+      crateTrackPaths(readFileSync(crateFileOf(roots[root], id)))
+    expect(rows(1, 'MATCHING%%90s')).toEqual(['Music/a.wav', 'Music/b.wav'])
+    expect(rows(1, 'MATCHING')).toEqual([])
+    expect(rows(0, 'MATCHING%%90s')).toEqual([home.slice(1)])
   })
 
   it('skips an op undone while the batch waited', async () => {

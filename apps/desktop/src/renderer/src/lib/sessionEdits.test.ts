@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { isFrom } from '../../../shared/trackOrigin'
 import type { TrackItem } from '../types'
 import { trackSignature } from './dirty'
-import { sessionEdits } from './sessionEdits'
+import { sessionBaked, sessionEdits } from './sessionEdits'
 
 function track(over: Partial<TrackItem> = {}): TrackItem {
   return {
@@ -81,6 +81,33 @@ describe('sessionEdits', () => {
     expect(edits['/music/a.wav'].declick).toEqual({ mode: 'strong', noise: 'off' })
   })
 
+  // A file already rewritten, reopened as if just dropped, had the Settings loudness or repair
+  // run on it again. Its record is saved on its own: saved as an edit, the row would bring back
+  // old tags over newer ones.
+  it('saves what an unedited file carries without making the row an edit', () => {
+    const inputBaked = { noise: { value: 'medium' as const, at: 1 } }
+    const done = { ...track(), duration: 200, inputBaked }
+    const clean = { ...done, diskSignature: trackSignature(done) }
+    expect(sessionEdits([clean])).toEqual({})
+    expect(sessionBaked([clean])).toEqual({
+      '/music/a.wav': { dials: inputBaked, duration: 200 },
+    })
+    expect(sessionBaked([track()])).toEqual({})
+  })
+
+  it('saves the length a cut was placed on', () => {
+    expect(sessionBaked([{ ...track(), duration: 200, trim: { startSec: 2 } }])).toEqual({
+      '/music/a.wav': { dials: {}, duration: 200 },
+    })
+  })
+
+  // Worked out from the original, it is not the length of the file: kept as such, the copy
+  // would come back as other audio and lose what it carries.
+  it('leaves out a length nobody has read from the file yet', () => {
+    const moved = { ...track(), duration: 197, lengthUnread: true as const, inputBaked: {} }
+    expect(sessionBaked([moved])['/music/a.wav'].duration).toBeUndefined()
+  })
+
   it('skips tracks with no disk snapshot', () => {
     expect(sessionEdits([track({ diskSignature: undefined })])).toEqual({})
   })
@@ -127,6 +154,23 @@ describe('sessionEdits', () => {
       copyPlaylistsFilled: ['rekordbox'],
       coverPicked: true,
     })
+  })
+
+  // Reopened without the mark, a release cover put on before the file was read would pass for a
+  // chosen one; with it, a cover picked over it later would pass for the release's.
+  it('remembers that a release put its cover on before the art of the file was known, until another is picked', () => {
+    const url = 'https://i.discogs.com/cover.jpg'
+    const released = {
+      coverUrl: url,
+      coverPicked: true,
+      releasedUnread: true,
+      appliedRelease: { before: {}, wrote: {}, cover: { before: {}, wrote: { url } } },
+    }
+    const savedAs = (over: Partial<TrackItem>) =>
+      sessionEdits([track({ ...released, ...over })])['/music/a.wav'].releasedUnread
+
+    expect(savedAs({})).toBe(true)
+    expect(savedAs({ coverUrl: 'https://art/picked.jpg' })).toBeUndefined()
   })
 
   // blob: URLs die with the renderer, and the embedded-art data: thumb both re-derives

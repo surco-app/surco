@@ -48,6 +48,74 @@ describe('fileSignatures', () => {
     expect(save).toHaveBeenLastCalledWith({ '/nas/a.wav': 100 })
   })
 
+  // The list's peeks ask for a few thousand dates at once: through the shared stat queue they
+  // leave libuv's threads to every other read, which otherwise waited seconds behind a NAS.
+  // A caller that names no way of asking is one waiting on the answer now (a wave, a write):
+  // it goes ahead of the queue, but still through it, since a direct stat beside three that hang
+  // on an unanswering NAS took libuv's last thread from every local read for a minute.
+  it('asks the disk for a file never seen the way its caller asks, ahead of the queue when it names none', async () => {
+    const { signatures, stat } = setup({}, { '/nas/a.wav': 100, '/nas/b.wav': 200 })
+
+    await signatures.mtimeOf('/nas/a.wav', { urgent: false })
+    await signatures.mtimeOf('/nas/b.wav')
+
+    expect(stat).toHaveBeenNthCalledWith(1, '/nas/a.wav', { urgent: false })
+    expect(stat).toHaveBeenNthCalledWith(2, '/nas/b.wav', { urgent: true })
+  })
+
+  it('asks a fresh date and a change before a write ahead of the queue as well', async () => {
+    const { signatures, stat } = setup({ '/nas/a.wav': 100 }, { '/nas/a.wav': 100 })
+
+    await signatures.fresh('/nas/a.wav')
+    await signatures.changed('/nas/a.wav')
+
+    expect(stat).toHaveBeenNthCalledWith(1, '/nas/a.wav', { urgent: true })
+    expect(stat).toHaveBeenNthCalledWith(2, '/nas/a.wav', { urgent: true })
+  })
+
+  // The list peeks three caches of each track at once: three questions to the NAS for one date.
+  it('asks the disk once for a file never seen that is looked up several times at once', async () => {
+    const { signatures, stat } = setup({}, { '/nas/a.wav': 100 })
+
+    const dates = await Promise.all([1, 2, 3].map(() => signatures.mtimeOf('/nas/a.wav')))
+
+    expect(dates).toEqual([100, 100, 100])
+    expect(stat).toHaveBeenCalledOnce()
+  })
+
+  // Opening a collection asks for the date of every file for its verdicts, behind everything else.
+  // A row on screen that waited on that same question waited for the whole collection.
+  it('asks ahead of the queue for a file whose date is already being asked for behind it', async () => {
+    const { signatures, stat } = setup({}, { '/nas/a.wav': 100 })
+
+    const behind = signatures.mtimeOf('/nas/a.wav', { urgent: false })
+    const ahead = [1, 2].map(() => signatures.mtimeOf('/nas/a.wav', { urgent: true }))
+
+    expect(stat.mock.calls).toEqual([
+      ['/nas/a.wav', { urgent: false }],
+      ['/nas/a.wav', { urgent: true }],
+    ])
+    expect(await Promise.all([behind, ...ahead])).toEqual([100, 100, 100])
+  })
+
+  // The row took its tags at the first date. Untold, the edit made in between was lost: a
+  // conversion found the last date already known and wrote the old tags over the new ones.
+  it('tells of a file changed between the two questions asked about it', async () => {
+    const { signatures, stat, onChanged } = setup()
+    const answers: ((date: { mtimeMs: number }) => void)[] = []
+    stat.mockImplementation(() => new Promise((resolve) => answers.push(resolve)))
+    const behind = signatures.mtimeOf('/nas/a.wav', { urgent: false })
+    const ahead = signatures.mtimeOf('/nas/a.wav', { urgent: true })
+
+    answers[1]({ mtimeMs: 100 })
+    expect(await ahead).toBe(100)
+    expect(onChanged).not.toHaveBeenCalled()
+    answers[0]({ mtimeMs: 200 })
+    expect(await behind).toBe(200)
+
+    expect(onChanged).toHaveBeenCalledExactlyOnceWith({ changed: ['/nas/a.wav'], gone: [] })
+  })
+
   it('checks a remembered date in the background and says nothing when it still holds', async () => {
     const { signatures, onChanged, verify, verifyStat } = setup(
       { '/nas/a.wav': 100 },
@@ -99,6 +167,71 @@ describe('fileSignatures', () => {
     expect(stat).toHaveBeenCalledOnce()
     expect(onChanged).toHaveBeenCalledExactlyOnceWith({ changed: ['/nas/a.wav'], gone: [] })
     expect(await signatures.mtimeOf('/nas/a.wav')).toBe(200)
+  })
+
+  // The tag index asks for every file it reads, thousands at a launch after a retag elsewhere:
+  // ahead of the queue they would hold the interface's own reads back, and told one by one
+  // they would be thousands of events to the window.
+  it('asks the current date the gentle way and tells the changes it found in one go', async () => {
+    const { signatures, onChanged, stat, verifyStat, verify } = setup(
+      { '/nas/a.wav': 100, '/nas/b.wav': 100, '/nas/c.wav': 100 },
+      { '/nas/a.wav': 200, '/nas/b.wav': 300, '/nas/c.wav': 100 },
+    )
+
+    expect(await signatures.current('/nas/a.wav')).toBe(200)
+    expect(await signatures.current('/nas/b.wav')).toBe(300)
+    expect(await signatures.current('/nas/c.wav')).toBe(100)
+
+    expect(stat).not.toHaveBeenCalled()
+    expect(verifyStat).toHaveBeenCalledTimes(3)
+    expect(onChanged).not.toHaveBeenCalled()
+    expect(await signatures.mtimeOf('/nas/a.wav')).toBe(200)
+    await verify()
+    expect(onChanged).toHaveBeenCalledExactlyOnceWith({
+      changed: ['/nas/a.wav', '/nas/b.wav'],
+      gone: [],
+    })
+    await verify()
+    expect(verifyStat).toHaveBeenCalledTimes(3)
+  })
+
+  // A genre edited in Music with Surco closed: the index's sweep reaches the file at launch, and
+  // a batch conversion reaches its row before the sweep's changes are told. Answered "not
+  // changed", the conversion wrote the row's old tags over the edit.
+  it('still answers that a file changed between the gentle date and its telling', async () => {
+    const { signatures, onChanged, verify } = setup({ '/nas/a.wav': 100 }, { '/nas/a.wav': 200 })
+    await signatures.current('/nas/a.wav')
+
+    expect(await signatures.changed('/nas/a.wav')).toBe(true)
+
+    expect(await signatures.changed('/nas/a.wav')).toBe(false)
+    await verify()
+    expect(onChanged).not.toHaveBeenCalled()
+  })
+
+  it('answers that a file the gentle date saw changed went away before its telling', async () => {
+    const { signatures, disk, onChanged, verify } = setup(
+      { '/nas/a.wav': 100 },
+      { '/nas/a.wav': 200 },
+    )
+    await signatures.current('/nas/a.wav')
+    delete disk['/nas/a.wav']
+
+    expect(await signatures.changed('/nas/a.wav')).toBe(true)
+
+    await verify()
+    expect(onChanged).not.toHaveBeenCalled()
+  })
+
+  it('tells at once of a change the gentle date saw first when the fresh date is asked', async () => {
+    const { signatures, onChanged, verify } = setup({ '/nas/a.wav': 100 }, { '/nas/a.wav': 200 })
+    await signatures.current('/nas/a.wav')
+
+    await signatures.fresh('/nas/a.wav')
+
+    expect(onChanged).toHaveBeenCalledExactlyOnceWith({ changed: ['/nas/a.wav'], gone: [] })
+    await verify()
+    expect(onChanged).toHaveBeenCalledTimes(1)
   })
 
   it('keeps a remembered date when the disk cannot be asked for another reason', async () => {

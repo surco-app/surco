@@ -297,7 +297,7 @@ describe.each(DJ_PROGRAMS)('%s, por la puerta común', (program) => {
       wanted: [{ ms: CUE_MS, kind: HOT_KINDS[0], color: null }],
       fingerprint: (before as TrackCues).fingerprint,
     }
-    await expect(invokeMain('cues:save', [request])).resolves.toBeUndefined()
+    await expect(invokeMain('cues:save', [request])).resolves.toEqual({ skipped: [] })
     await door.settled()
     const stored = TEST_LIBRARIES[program].storedCuesMs(settings, path)
     expect(stored).toHaveLength(1)
@@ -333,7 +333,10 @@ describe('Convertir', () => {
       autoApplyFilename: false,
     })
     await surco.drop(...CONVERTED.map((f) => tracks[f].path))
-    await surco.convertAll('confirm', 'aiff')
+    // Every program lists these tracks, and one converted to another format is a copy unless
+    // Replace in library is picked: this block measures the Replace the programs follow.
+    for (const f of CONVERTED) surco.patchTrack(basename(tracks[f].path), { held: 'listed' })
+    await surco.convertAll('confirm', 'aiff', 'library')
     await door.settled()
   }, 120_000)
 

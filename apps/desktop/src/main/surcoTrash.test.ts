@@ -41,6 +41,7 @@ vi.mock('node:fs/promises', async (importOriginal) => {
 })
 
 import { TRASH_MIN_FREE_BYTES } from '../shared/trash'
+import { setBakedFiles } from './bakedFiles'
 import { createSurcoTrash, type SurcoTrash } from './surcoTrash'
 
 const DAY = 24 * 60 * 60 * 1000
@@ -53,6 +54,7 @@ beforeEach(() => {
   volumes.apart = false
   volumes.cutCopy = false
   volumes.held = ''
+  setBakedFiles({})
   root = mkdtempSync(join(tmpdir(), 'surco-trash-'))
   music = join(root, 'music')
   mkdirSync(music)
@@ -117,6 +119,19 @@ describe('an original that cannot leave its folder', () => {
   })
 })
 
+// A backup taken between two restores was judged by its time alone, and passed for one that had
+// a filter its file had lost with the first restore.
+describe('what a file carries', () => {
+  it('is kept with every backup of it, none included', async () => {
+    const [a, b, c] = [song('a.aiff'), song('b.aiff'), song('c.aiff')]
+    const baked = { clicks: { value: 'soft' as const, at: 1 } }
+    setBakedFiles({ [a]: baked, [b]: {} })
+    expect((await trash.stash(a, 'replaced', a))?.baked).toEqual(baked)
+    expect((await trash.stash(b, 'deleted'))?.baked).toEqual({})
+    expect(await trash.stash(c, 'replaced')).not.toHaveProperty('baked')
+  })
+})
+
 describe('restoring', () => {
   it('puts the file back where it was', async () => {
     const original = song('Track.aiff')
@@ -140,6 +155,16 @@ describe('restoring', () => {
     expect(result.displaced?.bytes).toBe(50)
     const left = await trash.list()
     expect(left.map((e) => e.reason)).toEqual(['restored-over'])
+  })
+
+  // Restored in its turn, the file set aside must not have its noise reduced a second time.
+  it('keeps with the file it sets aside what was already written into it', async () => {
+    const original = song('Track.aiff', 100)
+    const entry = await trash.stash(original, 'replaced')
+    const baked = { noise: { value: 'medium' as const, at: 1 } }
+    setBakedFiles({ [original]: baked })
+    await trash.restore(entry?.id as string)
+    expect((await trash.list())[0].baked).toEqual(baked)
   })
 
   // Setting the occupant aside must not make room under the cap: the room would come
@@ -324,6 +349,32 @@ describe('an original held for the self-check', () => {
     trash.release(held?.id as string)
     const next = await trash.stash(song('next.mp3', 600), 'replaced')
     expect((await trash.list()).map((e) => e.id)).toEqual([next?.id])
+  })
+})
+
+// A batch of 30 or 40 large sources removed after output went past the cap, and each one
+// evicted the oldest copies to fit: the first sources of the same batch and every older
+// backup were deleted for good minutes later. Such a source only takes room that is free.
+describe('a source removed after output', () => {
+  const moved = (name: string, bytes: number) =>
+    trash.stash(song(name, bytes), 'moved', `/out/${name}`, undefined, undefined, {
+      evictsNothing: true,
+    })
+
+  it('evicts no backup to make room for itself and leaves the source where it is', async () => {
+    const older = await trash.stash(song('older.mp3', 600), 'replaced')
+    expect(await moved('source.aiff', 600)).toBeNull()
+    expect((await trash.list()).map((e) => e.id)).toEqual([older?.id])
+    expect(existsSync(older?.storedPath as string)).toBe(true)
+    expect(existsSync(join(music, 'source.aiff'))).toBe(true)
+  })
+
+  it('is kept under its own reason when it fits in the free room', async () => {
+    const older = await trash.stash(song('older.mp3', 300), 'replaced')
+    const entry = await moved('source.aiff', 300)
+    expect(entry?.reason).toBe('moved')
+    expect((await trash.list()).map((e) => e.id).sort()).toEqual([older?.id, entry?.id].sort())
+    expect(existsSync(join(music, 'source.aiff'))).toBe(false)
   })
 })
 

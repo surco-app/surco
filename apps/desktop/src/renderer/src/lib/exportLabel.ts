@@ -1,3 +1,4 @@
+import type { TFunction } from 'i18next'
 import type { LibraryCopyAction } from '../../../shared/types'
 
 export interface ExportLabelState {
@@ -22,6 +23,9 @@ export interface ExportLabelState {
   // The file is edited where it sits and then added to Apple Music, which lacks it:
   // "Update" told half of the click.
   addsToMusic?: boolean
+  // Replace in library is picked for a library track converted to another format: the body
+  // that said Convert there retired the file the library used (23/12).
+  replacesLibrary?: boolean
 }
 
 // Which label the convert split-button wears, as an i18n key plus its params. The
@@ -35,7 +39,13 @@ export function exportButtonLabel(state: ExportLabelState): {
   library?: LibraryCopyAction
   warn?: boolean
 } {
-  if (state.processing) return { key: 'editor.processing' }
+  // While it runs the button names what it is doing: a tag update said "Converting…" under
+  // a button that had said Update.
+  if (state.processing) {
+    const idle = exportButtonLabel({ ...state, processing: false })
+    return { key: idle.key === 'editor.update' ? 'editor.updating' : 'editor.processing' }
+  }
+  if (state.replacesLibrary) return { key: 'editor.replaceAction' }
   // An update repeats as an update, by the button's own rule: "Convert" promised another file
   // the next click never writes, while the button that started it said "Update".
   if (state.quiet) {
@@ -56,4 +66,15 @@ export function exportButtonLabel(state: ExportLabelState): {
     }
   }
   return { key: 'editor.convertAction' }
+}
+
+// The note under Replace in library: the file it removes, by its format's short name. A
+// selection removes every library track's file it converts, so over a WAV and an AIFF it
+// names both.
+export function replaceNote(tr: TFunction, language: string, formats: readonly string[]): string {
+  return formats.length > 1
+    ? tr('editor.menuReplaceNoteSeveral', {
+        formats: new Intl.ListFormat(language, { type: 'conjunction' }).format(formats),
+      })
+    : tr('editor.menuReplaceNote', { format: formats[0] })
 }

@@ -1,14 +1,16 @@
 import type { TFunction } from 'i18next'
 import { ChevronRight, Loader2 } from 'lucide-react'
 import type React from 'react'
-import { useId } from 'react'
+import { useId, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { PlaylistSource } from '../../../shared/types'
 import { formatTime } from '../lib/duration'
 import { aggregateLibraryVerdict } from '../lib/libraryVerdict'
+import { formatUpTo } from '../lib/numberFormat'
 import { SOURCE_ICON } from './rail/Rail'
 import { SectionBody } from './SectionBody'
 import { SectionHeader } from './SectionHeader'
+import { SECTION_ROOT } from './SectionStrip'
 import { Tooltip } from './Tooltip'
 
 export type LibraryVerdict =
@@ -216,6 +218,71 @@ function StateSizers({ program, testid }: { program?: string; testid: string }) 
 // about the copies the others hold.
 const ABSENT_EVERYWHERE = 'editor.libraryStateAbsentEverywhere'
 
+// The longest formats a copy shows, a lossless one behind the length of another version and a
+// lossy one, unseen in the format's place so it is as wide in every row and the states beside
+// it line up.
+function FormatSizers() {
+  const { t: tr, i18n } = useTranslation()
+  const khz = (value: number) => `${formatUpTo(value, 1, i18n.language)} kHz`
+  return (
+    <>
+      {[
+        `00:00 · AIFF · ${tr('editor.propBitDepthValue', { bits: 24 })} · ${khz(192)}`,
+        `MP3 · ${tr('editor.propBitrateValue', { kbps: 320 })} · ${khz(44.1)}`,
+      ].map((words) => (
+        <span
+          key={words}
+          data-testid="library-row-meta-sizer"
+          aria-hidden="true"
+          className="invisible col-start-1 row-start-1 whitespace-nowrap"
+        >
+          {words}
+        </span>
+      ))}
+    </>
+  )
+}
+
+// One line tall and clipped: a figure that does not fit wraps out of sight whole, from the last
+// one, instead of leaving half a number. Resting on the row's facts still says them all.
+function FormatFigures({ format, duration }: { format: string; duration: string | null }) {
+  const figures = [
+    ...(duration ? [{ words: duration, length: true }] : []),
+    ...(format ? format.split(' · ').map((words) => ({ words, length: false })) : []),
+  ]
+  const shown = (figure: (typeof figures)[number], index: number) => (
+    <span key={figure.words} data-testid="library-row-figure" className="whitespace-pre">
+      {index > 0 && ' · '}
+      {figure.length ? (
+        <span data-testid="library-row-duration" className="text-fg">
+          {figure.words}
+        </span>
+      ) : (
+        figure.words
+      )}
+    </span>
+  )
+  return (
+    <span
+      data-testid={format ? 'library-row-format' : undefined}
+      data-cuttable
+      className="col-start-1 row-start-1 flex h-4 max-w-full flex-wrap justify-end overflow-hidden"
+    >
+      {/* The first on the line never wraps, so without this the last figure left was cut to a
+      letter in the narrowest panel. */}
+      <span className="h-4" />
+      {figures.map(shown)}
+    </span>
+  )
+}
+
+// A format squeezed to no width at all has nothing left to overflow, so that counts as cut too.
+function isCut(el: Element): boolean {
+  return (
+    el.clientWidth === 0 || el.scrollWidth > el.clientWidth || el.scrollHeight > el.clientHeight
+  )
+}
+
 function rowWords(row: LibraryRow, verdict: LibraryVerdict, tr: TFunction): string {
   if (verdict === 'several') return tr(STATE.several.label, { count: row.copies?.length ?? 2 })
   return tr(STATE[verdict].label)
@@ -230,11 +297,13 @@ function headerWordsOf(row: LibraryRow, verdict: LibraryVerdict, open: boolean, 
   return rowWords(row, verdict, tr)
 }
 
-// Too narrow for the name and the state side by side, the state drops to a line of its own
-// under the format; the break is set by the panel's width, never by the state, so a row keeps
-// its shape while the measurement lands.
-const rowClass =
-  'flex w-full items-center gap-x-2.5 gap-y-1 pr-3 py-2 text-left text-xs @max-[22rem]:flex-wrap'
+// Always one line, so a state is never out of line with the program it speaks of. Too narrow
+// for everything, the format gives way (FormatFigures), and the name is cut only once the format
+// is gone. Every row has the same places, each
+// as wide as its longest text, from the start, so the panel's width alone decides how much of the
+// format shows: the same in every row, and nothing changes shape when a state lands on it.
+const rowClass = 'flex min-h-9.25 w-full items-center gap-x-2.5 pr-3 py-1.5 text-left text-xs'
+const BAR = 'skeleton-sweep block rounded bg-[var(--color-panel-2)]'
 // A hairline between programs, never between a row and its own comparison below it.
 const ruled = 'border-t border-[var(--color-line)]'
 
@@ -246,17 +315,20 @@ const waitsOrLacks = (verdict: LibraryVerdict | null): boolean =>
 // A tied copy has no icon of its own: it sits under its library's row, in line with its name.
 function LibraryRowItem({
   row,
+  names,
   showState,
   first,
   nested = false,
 }: {
   row: LibraryRow
+  names: string[]
   showState: boolean
   first: boolean
   nested?: boolean
 }): React.JSX.Element {
   const { t: tr } = useTranslation()
   const comparisonId = useId()
+  const nameRef = useRef<HTMLSpanElement>(null)
   const { verdict, comparison, copies } = row
   const opens = !!comparison || !!copies
   const open = copies ? !!row.copiesOpen : row.comparisonOpen
@@ -264,42 +336,95 @@ function LibraryRowItem({
   // The same length as this file says nothing; another version is told apart by it.
   const duration =
     verdict === 'different' && row.durationSec != null ? formatTime(row.durationSec) : null
-  // A settled row with nothing under its name keeps the two lines' height, so the card stays
-  // as tall as before the search (the name's line and the smaller format's), but drops the empty
-  // line and centres the name beside its state. The name goes down by half the format's line
-  // with a transform rather than by the grid's alignment, so it slides there when a search
-  // ends without a copy instead of dropping in one frame. Only the way down is eased: on the
-  // way back up a format lands under the name at once, and a name still sliding would cross it.
-  const nameOnly = !row.format && !duration && (verdict === 'absent' || verdict === 'missing')
+  const awaitsFormat =
+    verdict === 'searching' || (row.comparable && (verdict === null || verdict === 'measuring'))
+  // The row ends in words, flush with its edge at any width. That is the format: a state every
+  // row shares goes up to the header and would leave the end empty. A row with no format to
+  // wait for ends in its state instead. A tied copy always says its own, so it ends in it too.
+  const stateAtEnd = nested || !(row.format || duration || awaitsFormat)
+  const cutWords = (
+    <Tooltip
+      label={[row.name, duration, row.format].filter(Boolean).join(' · ')}
+      showIf={() =>
+        [...(nameRef.current?.parentElement?.querySelectorAll('[data-cuttable]') ?? [])].some(isCut)
+      }
+    />
+  )
+  const state = showState && (
+    <span
+      data-testid="library-row-state-slot"
+      data-end={stateAtEnd}
+      className="grid min-h-4 shrink-0 justify-items-end"
+    >
+      <StateSizers testid="library-row-state-sizer" />
+      {verdict && (
+        <StatePill
+          testid="library-row-state"
+          verdict={verdict}
+          words={rowWords(row, verdict, tr)}
+          detail={row.detail}
+        />
+      )}
+    </span>
+  )
   const rowContent = (
     <>
-      {!nested && (
-        <span
-          data-testid="library-row-icon"
-          data-source={row.id}
-          role="img"
-          aria-label={row.name}
-          className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-[var(--color-panel-2)] text-fg-dim"
-        >
-          <LibraryIcon size={14} />
-        </span>
-      )}
       <span
-        data-testid="library-row-name"
-        data-centred={nameOnly}
-        className={`grid min-w-0 flex-1 content-start leading-[1.3] ${nameOnly ? 'min-h-[calc(1.3em+1.3*var(--text-label))]' : ''}`}
+        ref={nameRef}
+        data-testid="library-row-facts"
+        className="flex min-w-0 flex-auto items-center gap-x-2.5"
       >
-        <span
-          data-testid="library-row-name-line"
-          className={`min-h-[1.3em] truncate text-fg ${nameOnly ? 'transition-[translate] duration-200 ease-standard motion-reduce:transition-none' : ''}`}
-          style={nameOnly ? { translate: '0 calc(0.65 * var(--text-label))' } : undefined}
-        >
-          {row.name}
+        {cutWords}
+        {!nested && (
+          <span
+            data-testid="library-row-icon"
+            data-source={row.id}
+            role="img"
+            aria-label={row.name}
+            className="flex h-4 w-4 shrink-0 items-center justify-center text-fg-faint"
+          >
+            <LibraryIcon size={14} />
+          </span>
+        )}
+        <span className="grid min-w-0 flex-auto grid-cols-[minmax(0,1fr)] overflow-hidden text-sm whitespace-nowrap text-fg">
+          {names.map((name) => (
+            <span
+              key={name}
+              data-testid="library-row-name-sizer"
+              aria-hidden="true"
+              className="invisible col-start-1 row-start-1 pr-4.5"
+            >
+              {name}
+            </span>
+          ))}
+          {/* Beside the name, not at the end of the row: there, the rows that open nothing kept
+          an empty place after their state, which read as out of line. The sizers' padding is
+          this gap and the chevron. */}
+          <span className="col-start-1 row-start-1 flex min-w-0 items-center gap-x-1.5">
+            {/* Beside a state in the narrowest panel a name was down to one letter: the icon
+            says the program alone, and the tooltip its name. */}
+            <span
+              data-testid="library-row-name"
+              data-cuttable
+              className={`min-w-0 truncate ${showState && !nested ? '@max-[16rem]:hidden' : ''}`}
+            >
+              {row.name}
+            </span>
+            <span data-testid="library-row-chevron-slot" className="flex h-3 w-3 shrink-0">
+              {opens && (
+                <ChevronRight
+                  className={`h-3 w-3 text-fg-faint transition-transform ${open ? 'rotate-90' : ''}`}
+                  aria-hidden="true"
+                />
+              )}
+            </span>
+          </span>
         </span>
-        {!nameOnly && (row.format || duration || row.comparable || verdict === 'searching') && (
+        {nested && (row.format || duration || awaitsFormat) && (
           <span
             data-testid="library-row-meta"
-            className="min-h-[1.3em] truncate text-label text-fg-faint tabular-nums"
+            className="max-w-1/2 shrink-0 truncate text-fg-faint tabular-nums"
+            data-cuttable
           >
             {row.format && <span data-testid="library-row-format">{row.format}</span>}
             {row.format && duration && ' · '}
@@ -308,41 +433,48 @@ function LibraryRowItem({
                 {duration}
               </span>
             )}
+            {!row.format && !duration && (
+              <span
+                data-testid="library-row-format-skeleton"
+                className={`h-2.5 w-24 max-w-full ${BAR}`}
+              />
+            )}
           </span>
         )}
       </span>
-      {showState && (verdict || row.comparable) && (
+      {stateAtEnd ? (
+        state
+      ) : (
+        // One line tall and clipped: a format without room for its first figure wraps out of
+        // sight whole, and the state it leaves takes the end of the row.
         <span
-          data-testid="library-row-state-slot"
-          className={`grid min-h-4 shrink-0 justify-items-end @max-[22rem]:order-last @max-[22rem]:basis-full @max-[22rem]:justify-items-start ${nested ? '' : '@max-[22rem]:pl-[34px]'}`}
+          data-cuttable
+          className="flex h-4 min-w-min shrink-[9999] flex-wrap justify-end gap-x-2.5 overflow-hidden"
         >
-          <StateSizers testid="library-row-state-sizer" />
-          {verdict && (
-            <StatePill
-              testid="library-row-state"
-              verdict={verdict}
-              words={rowWords(row, verdict, tr)}
-              detail={row.detail}
-            />
-          )}
-        </span>
-      )}
-      {(opens || verdict || row.comparable) && (
-        <span data-testid="library-row-chevron-slot" className="flex h-3 w-3 shrink-0">
-          {opens && (
-            <ChevronRight
-              className={`h-3 w-3 text-fg-faint transition-transform ${open ? 'rotate-90' : ''}`}
-              aria-hidden="true"
-            />
-          )}
+          {state}
+          <span
+            data-testid="library-row-meta"
+            className="grid min-w-0 max-w-max shrink grow basis-10 grid-cols-[minmax(0,auto)] justify-items-end overflow-hidden text-fg-faint tabular-nums"
+          >
+            {cutWords}
+            <FormatSizers />
+            {awaitsFormat && !row.format && !duration ? (
+              <span
+                data-testid="library-row-format-skeleton"
+                className={`col-start-1 row-start-1 h-2.5 w-24 max-w-full self-center ${BAR}`}
+              />
+            ) : (
+              <FormatFigures format={row.format} duration={duration} />
+            )}
+          </span>
         </span>
       )}
     </>
   )
   const testid = nested ? 'library-copy-row' : 'library-row'
-  // 12px of padding, the 24px icon and the 10px gap: a tied copy starts where its library's
+  // 12px of padding, the 16px icon and the 10px gap: a tied copy starts where its library's
   // name does, and its comparison with it.
-  const inset = nested ? 'pl-[46px]' : 'pl-3'
+  const inset = nested ? 'pl-[38px]' : 'pl-3'
   return (
     <>
       {opens ? (
@@ -367,7 +499,7 @@ function LibraryRowItem({
         </div>
       )}
       {comparison && row.comparisonOpen && (
-        <div id={comparisonId} className={`pr-3 pb-3 ${nested ? 'pl-[34px]' : ''}`}>
+        <div id={comparisonId} className={`pr-3 pb-3 ${nested ? 'pl-[26px]' : ''}`}>
           {comparison}
         </div>
       )}
@@ -378,6 +510,7 @@ function LibraryRowItem({
               // biome-ignore lint/suspicious/noArrayIndexKey: tied copies have no key of their own here and never reorder.
               key={index}
               row={copy}
+              names={[]}
               showState
               first={false}
               nested
@@ -415,14 +548,14 @@ function tiedState(row: LibraryRow): Pick<LibraryRow, 'verdict' | 'detail' | 'du
   }
 }
 
-// States about one copy rather than about the open file never ride up to the header.
+// States about one copy rather than about the open file never ride up to the header. Searching
+// does when every library is searching: one wait, said once instead of a spinner per row.
 const ROW_ONLY: LibraryVerdict[] = [
   'thisFile',
   'missing',
   'unreadable',
   'unmeasurable',
   'several',
-  'searching',
   'absent',
 ]
 
@@ -472,6 +605,9 @@ export function LibrarySection({ open, onToggle, rows: given }: Props): React.JS
     !open ||
     (settled.size <= 1 &&
       rows.some((row) => (row.comparable || row.verdict === 'searching') && pending(row)))
+  // Every program's name, set unseen in each row's name so all rows leave the format the same
+  // width. A tied copy can carry a file name, so it is only as wide as its own.
+  const names = [...new Set(rows.map((row) => row.name))]
   const longestName = rows.reduce(
     (long, row) => (row.name.length > long.length ? row.name : long),
     '',
@@ -488,7 +624,7 @@ export function LibrarySection({ open, onToggle, rows: given }: Props): React.JS
           ? tr(STATE[verdict].label)
           : ''
   return (
-    <div data-testid="library-section" className="relative">
+    <div data-testid="library-section" className={`relative ${SECTION_ROOT}`}>
       <SectionHeader
         sectionId="library"
         title={tr('editor.librarySectionTitle')}
@@ -512,13 +648,16 @@ export function LibrarySection({ open, onToggle, rows: given }: Props): React.JS
         }
       />
       <SectionBody open={open}>
-        <div className="mt-2 @container">
-          <div
-            data-testid="library-rows"
-            className="w-full overflow-hidden rounded-lg bg-[var(--color-field)] ring-1 ring-[var(--color-line)] ring-inset"
-          >
+        <div className="mt-2">
+          <div data-testid="library-rows" className="@container -mx-3">
             {rows.map((row, index) => (
-              <LibraryRowItem key={row.id} row={row} showState={!shared} first={index === 0} />
+              <LibraryRowItem
+                key={row.id}
+                row={row}
+                names={names}
+                showState={!shared}
+                first={index === 0}
+              />
             ))}
           </div>
         </div>

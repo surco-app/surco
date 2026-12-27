@@ -17,6 +17,7 @@ import {
   unsavedCueTracks,
 } from './cueSession'
 import type { TwinSettings } from './cueTwins'
+import type { CollectionSettings } from './gridCollection'
 import { type CueDraftsSaved, saveCueDrafts } from './saveCueDrafts'
 
 export interface MarksBefore {
@@ -130,20 +131,27 @@ async function forgetWritten(client: QueryClient, ids: string[]): Promise<void> 
 export async function saveAcceptedMarks(
   client: QueryClient,
   accepted: AcceptedMarks[],
-  settings: TwinSettings,
+  settings: TwinSettings & CollectionSettings,
   savable: (contentId: string) => boolean,
 ): Promise<AcceptedMarksSaved | null> {
   const kept = new Map(keptDrafts().map((d) => [d.contentId, d.draft]))
   const mine = accepted.filter((a) => a.before !== null && kept.get(a.contentId) === a.after)
   if (mine.length === 0) return null
   const ids = new Set(mine.map((a) => a.contentId))
-  const done = await saveCueDrafts(client, settings, (id) => ids.has(id) && savable(id), savable)
+  // Accepting in a batch answers the suggestions of a track, not its grid: what waits in To
+  // review for the DJ's look stays there.
+  const done = await saveCueDrafts(client, settings, (id) => ids.has(id) && savable(id), savable, {
+    answered: false,
+    accepted: new Set(mine.flatMap((a) => (a.mark.kind === 'marked' ? [a.contentId] : []))),
+  })
   // Nothing chosen could be saved now: the line names the program that held them back.
   if (!done) {
     const held = mine.find((a) => !savable(a.contentId))
     return held ? { ok: false, program: programOf(held.contentId) } : { ok: false }
   }
   if (!done.ok) return done.program ? { ok: false, program: done.program } : { ok: false }
+  // Main wrote none of them: analysed on another audio since they were read.
+  if (done.mine.length === 0) return { ok: false, program: programOf(mine[0].contentId) }
   const taken = await Promise.all(done.mine.map((r) => saveEntered(client, r)))
   const refused = done.mine.filter((_, at) => !taken[at])
   // A refused save leaves the track as an up-front refusal does: its proposals, and the
@@ -276,7 +284,7 @@ const loopIdsOf = (before: MarksBefore, had: WantedCue[], back: WantedCue[]): st
 export async function undoAcceptedMarks(
   client: QueryClient,
   befores: MarksBefore[],
-  settings: TwinSettings,
+  settings: TwinSettings & CollectionSettings,
   savable: (contentId: string) => boolean,
 ): Promise<MarksBack> {
   const outcomes = new Map<string, MarksBackOutcome>()
@@ -362,7 +370,10 @@ export async function undoAcceptedMarks(
   let ok = ![...outcomes.values()].includes('failed')
   if (putBack.length > 0) {
     const ids = new Set(putBack.map((p) => p.before.contentId))
-    const done = await saveCueDrafts(client, settings, (id) => ids.has(id), savable)
+    const done = await saveCueDrafts(client, settings, (id) => ids.has(id), savable, {
+      answered: false,
+      restores: true,
+    })
     const saved = done?.ok === true
     // Kept only for this save: when it fails, no draft is left that the DJ never made.
     if (!saved) {

@@ -2,9 +2,11 @@ import { type Dirent, existsSync, readdirSync, readlinkSync } from 'node:fs'
 import { readFile, stat, unlink, utimes, writeFile } from 'node:fs/promises'
 import log from 'electron-log/main'
 import type { LibraryRemoveOutcome } from '../shared/types'
+import type { MeasuredPair } from './duplicateReplace'
 import { backupOf } from './libraryBackups'
 import { type SessionBackup, writeBackup } from './rekordboxSessionBackup'
 import { renameWithRetry } from './renameRetry'
+import { replacedCueShift, traktorReplaceShift } from './replaceCueShift'
 import { readEmbeddedCover } from './tags'
 import { refreshCachedCoverArt } from './traktorCoverCache'
 import {
@@ -17,6 +19,7 @@ import {
   type NmlLocation,
   type NmlPatch,
   type NmlReplaceOutcome,
+  namesKept,
   type OnDisk,
   refreshedCoverIds,
   removeFromNml,
@@ -65,6 +68,8 @@ export interface SyncResult {
   // The ones among them that no longer name the entry in what was written (listsLost).
   listsLost?: (LostList[] | null)[]
   stayed?: string[]
+  // The tracks whose name Traktor spells its own way, left as they were (namesKept).
+  namesKept?: number
 }
 
 export async function syncCollection(
@@ -118,6 +123,7 @@ export async function syncCollection(
   const stayed = [...stayedRelocations(original, located, onDisk), ...unmovable].map((p) =>
     traktorPathOf(p.outputVolume ?? '', p.outputDir ?? '', p.outputFile ?? '', bootVolume),
   )
+  const ownNames = namesKept(original, located, bootVolume)
   const facts = {
     before,
     cuesKept,
@@ -125,6 +131,7 @@ export async function syncCollection(
     lists,
     listsLost: lost,
     ...(stayed.length > 0 ? { stayed } : {}),
+    ...(ownNames > 0 ? { namesKept: ownNames } : {}),
   }
   if (patched === original) {
     // A patch that matched nothing is the normal "Traktor doesn't have this track"
@@ -193,11 +200,23 @@ export async function markNewerThanCollection(nmlPath: string, files: string[]):
 
 // The backup, the second check that Traktor is closed and the write-then-rename every
 // collection write goes through.
+export function writeCollection(
+  nmlPath: string,
+  patched: string,
+  session: SessionBackup,
+): Promise<SyncResult['reason'] | null>
+export function writeCollection(
+  nmlPath: string,
+  patched: string,
+  session: SessionBackup,
+  stillAsRead: () => Promise<boolean>,
+): Promise<SyncResult['reason'] | 'changed' | null>
 export async function writeCollection(
   nmlPath: string,
   patched: string,
   session: SessionBackup,
-): Promise<SyncResult['reason'] | null> {
+  stillAsRead?: () => Promise<boolean>,
+): Promise<SyncResult['reason'] | 'changed' | null> {
   try {
     await session.ensure(nmlPath)
     await writeBackup(nmlPath, backupOf(nmlPath, 'backup'))
@@ -221,6 +240,12 @@ export async function writeCollection(
   const tmp = `${nmlPath}.surco-tmp`
   try {
     await writeFile(tmp, patched)
+    // What was patched was worked out off the main process; a save that landed meanwhile is
+    // left in place rather than overwritten.
+    if (stillAsRead && !(await stillAsRead())) {
+      await unlink(tmp).catch(() => {})
+      return 'changed'
+    }
     await renameWithRetry(tmp, nmlPath)
   } catch (e) {
     log.warn(`Traktor collection: write of ${nmlPath} failed: ${(e as Error).message}`)
@@ -266,7 +291,7 @@ export function bootVolumeName(fs: VolumesFs = volumesFs): string {
 // they kept (see replaceDuplicateInNml), in one write with the same guards as a sync.
 export async function replaceDuplicatesInCollection(
   nmlPath: string,
-  pairs: { from: NmlLocation; to: NmlLocation }[],
+  pairs: { from: NmlLocation; to: NmlLocation; measure?: MeasuredPair['measure'] }[],
   session: SessionBackup,
 ): Promise<DuplicateCollectionResult> {
   const skipped = (reason: SyncResult['reason']): DuplicateCollectionResult => ({
@@ -274,20 +299,50 @@ export async function replaceDuplicatesInCollection(
     reason,
     outcomes: pairs.map(() => 'skipped'),
   })
-  if (await isTraktorRunning()) return skipped('traktor-running')
-  let original: string
-  try {
-    original = await readFile(nmlPath, 'utf8')
-  } catch {
-    return skipped('unreadable')
+  const read = async (): Promise<{ nml: string } | { reason: SyncResult['reason'] }> => {
+    if (await isTraktorRunning()) return { reason: 'traktor-running' }
+    return readFile(nmlPath, 'utf8').then(
+      (nml) => ({ nml }),
+      () => ({ reason: 'unreadable' as const }),
+    )
   }
-  let patched = original
   const bootVolume = bootVolumeName()
-  const outcomes = pairs.map((pair) => {
-    const result = replaceDuplicateInNml(patched, pair, bootVolume)
+  // Decoding takes seconds a pair, and a Traktor opened, edited and quit meanwhile has saved its
+  // collection: the measures are taken on a first read, and the write is built from the file
+  // read again after them, as it is right before the write.
+  const first = await read()
+  if ('reason' in first) return skipped(first.reason)
+  const cueShifts = new Map<number, NmlPatch['cueShift']>()
+  let scan = first.nml
+  for (const [i, { from, to, measure }] of pairs.entries()) {
+    const result = replaceDuplicateInNml(scan, { from, to }, bootVolume)
+    scan = result.nml
+    // Only an entry the collection moves takes a measure: a pair Traktor does not hold, or holds
+    // on both files, costs no decode.
+    if (result.outcome !== 'repointed' || !measure) continue
+    const { shift, traktorCodecMs } = await measure()
+    cueShifts.set(i, replacedCueShift(traktorReplaceShift(shift, traktorCodecMs ?? 0)))
+  }
+  const again = cueShifts.size > 0 ? await read() : first
+  if ('reason' in again) return skipped(again.reason)
+  const original = again.nml
+  let patched = original
+  const outcomes: DuplicateCollectionResult['outcomes'] = []
+  for (const [i, { from, to, measure }] of pairs.entries()) {
+    let result = replaceDuplicateInNml(patched, { from, to }, bootVolume)
+    if (result.outcome === 'repointed' && measure) {
+      // The collection saved meanwhile moves an entry the first read did not: it waits for a
+      // run that measures it rather than moving blindly.
+      if (!cueShifts.has(i)) {
+        outcomes.push('skipped')
+        continue
+      }
+      const asReplace = { cueShift: cueShifts.get(i) }
+      result = replaceDuplicateInNml(patched, { from, to, asReplace }, bootVolume)
+    }
     patched = result.nml
-    return result.outcome
-  })
+    outcomes.push(result.outcome)
+  }
   if (patched === original) return { written: false, outcomes }
   const failure = await writeCollection(nmlPath, patched, session)
   if (!failure) return { written: true, outcomes }

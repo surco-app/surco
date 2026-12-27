@@ -3,7 +3,7 @@
 // with no file yet it rebuilds the history from the release dates.
 import { readFile, writeFile } from 'node:fs/promises'
 import { fetchAllReleases } from '../src/lib/downloads.ts'
-import { recordSnapshot, type Stats, type StatsRelease } from '../src/lib/stats.ts'
+import { corrected, recordSnapshot, type Stats, type StatsRelease } from '../src/lib/stats.ts'
 
 const path = process.argv[2]
 if (!path) {
@@ -13,7 +13,7 @@ if (!path) {
 
 async function readPrevious(): Promise<Stats | null> {
   try {
-    return JSON.parse(await readFile(path, 'utf8')) as Stats
+    return corrected(JSON.parse(await readFile(path, 'utf8')) as Stats)
   } catch (e) {
     if ((e as NodeJS.ErrnoException).code === 'ENOENT') return null
     throw e

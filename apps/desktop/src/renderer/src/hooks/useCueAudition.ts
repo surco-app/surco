@@ -11,7 +11,8 @@ export interface CueAudition {
   // longer than PLAY_SPINNER_DELAY_MS (still fetching, seconds from a NAS; stalled; or a
   // seek that has not landed). Showing Pause meanwhile would be a lie.
   loading: boolean
-  toggle: (fromMs: number) => void
+  // With an end, it comes to rest there.
+  toggle: (fromMs: number, untilMs?: number) => void
   seek: (ms: number) => void
   pause: () => void
   stop: () => void
@@ -38,6 +39,7 @@ export function useCueAudition(
   const smoother = useRef(playheadSmoother())
   const soundingPath = useRef(path)
   const wantedMs = useRef(0)
+  const untilMs = useRef(Number.POSITIVE_INFINITY)
   const latest = useRef(onPosition)
   latest.current = onPosition
   const lead = useRef(leadMs)
@@ -121,17 +123,29 @@ export function useCueAudition(
     setPlaying(false)
   }, [unfollow, endWait])
 
-  const follow = useCallback((audio: HTMLAudioElement): void => {
-    smoother.current.reset()
-    const tick = (at: number) => {
-      if (audioRef.current !== audio || !wanted.current) return
-      latest.current(
-        smoother.current.at(audio.currentTime * 1000 + lead.current, at, audio.playbackRate || 1),
-      )
+  const endReached = useCallback(
+    (audio: HTMLAudioElement): boolean => {
+      if (audio.currentTime * 1000 + lead.current < untilMs.current) return false
+      pause()
+      return true
+    },
+    [pause],
+  )
+
+  const follow = useCallback(
+    (audio: HTMLAudioElement): void => {
+      smoother.current.reset()
+      const tick = (at: number) => {
+        if (audioRef.current !== audio || !wanted.current || endReached(audio)) return
+        latest.current(
+          smoother.current.at(audio.currentTime * 1000 + lead.current, at, audio.playbackRate || 1),
+        )
+        frame.current = requestAnimationFrame(tick)
+      }
       frame.current = requestAnimationFrame(tick)
-    }
-    frame.current = requestAnimationFrame(tick)
-  }, [])
+    },
+    [endReached],
+  )
 
   const sound = useCallback(
     (audio: HTMLAudioElement): void => {
@@ -194,8 +208,11 @@ export function useCueAudition(
       restart.current(at)
     }
     audio.ontimeupdate = () => {
+      if (audioRef.current !== audio) return
+      // A hidden window gets no frames, and the end would go by unseen.
+      if (wanted.current) endReached(audio)
       const from = failedAt.current
-      if (from === null || audioRef.current !== audio) return
+      if (from === null) return
       if (audio.currentTime * 1000 + lead.current >= from + EPISODE_MOVED_ON_SECONDS * 1000)
         failedAt.current = null
     }
@@ -219,7 +236,7 @@ export function useCueAudition(
       if (audioRef.current === audio && waitingFor.current === 'seek') endWait()
     }
     return audio
-  }, [path, stop, pause, sound, beginWait, endWait])
+  }, [path, stop, pause, sound, beginWait, endWait, endReached])
 
   const start = useCallback(
     (fromMs: number): void => {
@@ -237,11 +254,12 @@ export function useCueAudition(
   restart.current = start
 
   const toggle = useCallback(
-    (fromMs: number): void => {
+    (fromMs: number, until = Number.POSITIVE_INFINITY): void => {
       if (wanted.current) {
         pause()
         return
       }
+      untilMs.current = until
       // A Play the DJ presses is a new try, even of a track that came to rest on errors.
       failedAt.current = null
       budget.current.reset()

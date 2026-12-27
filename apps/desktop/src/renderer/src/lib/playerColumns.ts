@@ -21,16 +21,16 @@ export type PlayerColumnId =
   | 'bitrate'
   | 'sampleRate'
   | 'dateAdded'
+  | 'plays'
   | 'type'
   | 'fit'
-  | 'deck'
 
 export const MENU_GROUPS: PlayerColumnId[][] = [
   ['preview', 'cover'],
   ['title', 'artist', 'album', 'genre', 'label', 'remixer', 'mixName', 'year'],
   ['time', 'bpm', 'key', 'rating', 'comment'],
   ['fileType', 'bitrate', 'sampleRate'],
-  ['dateAdded', 'fit'],
+  ['dateAdded', 'plays', 'fit'],
 ]
 
 export const LOCKED: ReadonlySet<PlayerColumnId> = new Set<PlayerColumnId>(['title', 'cover'])
@@ -59,8 +59,8 @@ const ROW_ORDER: PlayerColumnId[] = [
   'bitrate',
   'sampleRate',
   'dateAdded',
+  'plays',
   'fit',
-  'deck',
 ]
 
 export const DEFAULT_COLUMNS: PlayerColumnId[] = [
@@ -75,7 +75,6 @@ export const DEFAULT_COLUMNS: PlayerColumnId[] = [
   'key',
   'type',
   'fit',
-  'deck',
 ]
 
 export interface PlayerColumns {
@@ -92,7 +91,7 @@ export function shownColumns(saved: readonly string[] | undefined): PlayerColumn
   const picked = new Set(saved.filter((id) => MENU_IDS.has(id)))
   for (const id of LOCKED) picked.add(id)
   return ROW_ORDER.filter(
-    (id) => id === 'order' || id === 'deck' || (id === 'type' ? picked.has('key') : picked.has(id)),
+    (id) => id === 'order' || (id === 'type' ? picked.has('key') : picked.has(id)),
   )
 }
 
@@ -113,7 +112,6 @@ const FIXED_WIDTH: Partial<Record<PlayerColumnId, string>> = {
   key: '4.5rem',
   type: '1.5rem',
   fit: '7rem',
-  deck: '3rem',
 }
 
 // The optional figure columns are only as wide as this when there is room. With every column on
@@ -128,6 +126,8 @@ const OPTIONAL_WIDTH: Partial<Record<PlayerColumnId, string>> = {
   bitrate: '3.5rem',
   sampleRate: '3rem',
   dateAdded: '5.5rem',
+  // Room for «Wiederg.», the widest of its names, and the same arrow.
+  plays: '4.25rem',
 }
 
 // Every text column but the title and the artist has a floor of 0, so when the room runs short
@@ -176,6 +176,7 @@ export const SORT_OF: Partial<Record<PlayerColumnId, TrackSort>> = {
   rating: 'rating',
   fileType: 'format',
   dateAdded: 'dateAdded',
+  plays: 'plays',
   fit: 'fit',
 }
 

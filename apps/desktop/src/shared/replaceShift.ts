@@ -1,4 +1,6 @@
-export type UnmovedReason = 'noMatch' | 'drift' | 'unreadable'
+// cuesLeftBehind is never measured: it is how To review shows a program whose cues stayed in
+// the old file (Serato keeps them in the file's tags), whatever the other programs moved by.
+export type UnmovedReason = 'noMatch' | 'drift' | 'unreadable' | 'cuesLeftBehind'
 // `lined` and `offBy` only report a conversion that landed beside the copy a program held:
 // nothing moved its cues, so no program's cue writing may ever read them.
 export type ReplaceShift =

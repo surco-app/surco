@@ -1,4 +1,7 @@
 import { describe, expect, it } from 'vitest'
+import { basicGridEngine } from '../shared/gridEngine/basic'
+import type { GridEngine, GridMeasureInput } from '../shared/gridEngine/engine'
+import { fixtureGridEngine } from '../shared/gridEngine/fixture'
 import {
   auditGrid,
   fitBeatGrid,
@@ -7,6 +10,8 @@ import {
   ownBeatGrid,
   provisionalGrid,
   REKORDBOX_BEAT_AFTER_RISE_MS,
+  risesIn,
+  risesOf,
 } from './beatGrid'
 import {
   addBass,
@@ -171,6 +176,63 @@ describe('fitBeatGrid', () => {
   })
 })
 
+// The app is built with an engine that may read more from the audio than the public detector does.
+// The basic one reads nothing, and then the fit has to be exactly what this version kept, key for
+// key: the cache compares fits and a stray key would have every track heard again.
+describe('fitBeatGrid with a grid engine', () => {
+  const pcm = kickThenBass(140, 190, 30)
+
+  it('keeps no engineData key with the basic engine, and the same keys as before there was an engine', () => {
+    const fit = fitBeatGrid(pcm, SR, basicGridEngine)
+    expect(fit).not.toHaveProperty('engineData')
+    expect(Object.keys(fit ?? {})).toEqual(['bpm', 'firstMs', 'phases', 'fine', 'detector'])
+    expect(fitBeatGrid(pcm, SR)).toEqual(fit)
+  })
+
+  it('adds what an engine read to the fit and leaves the rest as the public detector heard it', () => {
+    const plain = fitBeatGrid(pcm, SR, basicGridEngine)
+    expect(fitBeatGrid(pcm, SR, fixtureGridEngine)).toEqual({ ...plain, engineData: { lays: 1 } })
+  })
+
+  it('hands the engine the bands it was cut into with their hop and sample rate, and the fit it read them on', () => {
+    const inputs: GridMeasureInput[] = []
+    const spy: GridEngine = {
+      ...basicGridEngine,
+      measure: (input) => {
+        inputs.push(input)
+        return undefined
+      },
+    }
+    const fit = fitBeatGrid(pcm, SR, spy)
+    expect(inputs).toHaveLength(1)
+    const [input] = inputs
+    expect(input.sampleRate).toBe(SR)
+    expect(input.hop).toBeGreaterThan(0)
+    expect(input.low.length).toBe(Math.floor(pcm.length / input.hop))
+    expect(input.full.length).toBe(input.low.length)
+    expect(input.fit).toEqual({ bpm: fit?.bpm, firstMs: fit?.firstMs, phases: fit?.phases })
+  })
+
+  // The engine is another module, out of the public tests' reach: one that fails leaves the fit
+  // the public detector heard, so the track is still measured.
+  it('keeps the public fit, with no engineData, when the engine fails', () => {
+    const failing: GridEngine = {
+      ...fixtureGridEngine,
+      measure: () => {
+        throw new Error('engine')
+      },
+    }
+    expect(fitBeatGrid(pcm, SR, failing)).toEqual(fitBeatGrid(pcm, SR, basicGridEngine))
+  })
+
+  // A fit kept on disk is heard again to add what the engine reads, and taken only when it is the
+  // one kept but for that: the same audio has to give the same fit, after a trip through JSON.
+  it('gives the same fit every time the same audio is heard, as kept on disk', () => {
+    const kept = JSON.parse(JSON.stringify(fitBeatGrid(pcm, SR, fixtureGridEngine)))
+    expect(fitBeatGrid(pcm, SR, fixtureGridEngine)).toEqual(kept)
+  })
+})
+
 describe('provisionalGrid', () => {
   const fit = { bpm: 120, firstMs: 100 }
 
@@ -256,6 +318,22 @@ describe('fine measurements along the track', () => {
   })
 })
 
+// The audit reads its rises from arrays for speed; any difference from the rises the fit reads
+// through a function would move readings by a bin where two rises nearly tie.
+describe('risesIn', () => {
+  it('gives the same rises, to the bit, as risesOf over the same means', () => {
+    let state = 11
+    const random = () => {
+      state = (state * 1664525 + 1013904223) >>> 0
+      return state / 2 ** 32
+    }
+    for (let trial = 0; trial < 20; trial++) {
+      const means = Float64Array.from({ length: 192 }, () => Math.log(random() + 1e-6))
+      expect(risesIn(means)).toEqual(risesOf((b) => means[((b % 192) + 192) % 192], 192))
+    }
+  })
+})
+
 describe('auditGrid', () => {
   const programGrid = (bpm: number, firstMs: number, seconds: number, offsetMs: number) => {
     const period = 60000 / bpm
@@ -337,6 +415,46 @@ describe('auditGrid', () => {
     const audit = auditGrid(danceTrack(160, 250, 120), SR, programGrid(160, 250, 120, 0), 0)
     expect(audit.windows.length).toBeGreaterThan(audit.total * 0.8)
     expect(audit.windows.every((w) => Math.abs(w.offsetMs) <= 2)).toBe(true)
+  })
+
+  // On a grid at half the tempo a kick sits on its beat and another half a beat later, equal:
+  // each offset of a window may take either. Averaged across the two, a window read a sixth or
+  // a quarter of a half beat off, and Auto judged the half-tempo fit off the kicks.
+  it('reads each window on one kick when a grid at half the tempo has an equal kick on either half', () => {
+    const audit = auditGrid(danceTrack(128, 250, 120), SR, programGrid(64, 250, 120, 0), 0)
+    expect(audit.windows.length).toBeGreaterThan(audit.total * 0.8)
+    expect(audit.windows.every((w) => Math.abs(w.offsetMs) <= 5)).toBe(true)
+  })
+
+  const jumpAt = (jumpS: number, jumpMs: number): Float32Array => {
+    const before = danceTrack(140, 250, 120)
+    const after = danceTrack(140, 250 + jumpMs, 120)
+    before.set(after.subarray(jumpS * SR), jumpS * SR)
+    return before
+  }
+  const PERIOD_140 = 60000 / 140
+
+  // Music After Death: the kicks come back 0.44 of a beat late after a pause. Folded, the
+  // stretch after it read 24 ms off, and Auto saved a grid with that half on the hats.
+  it('reads a long stretch whose kicks come back 0.44 of a beat late as that late, not folded onto the off-beat', () => {
+    const jumpMs = 0.44 * PERIOD_140
+    const audit = auditGrid(jumpAt(50, jumpMs), SR, programGrid(140, 250, 120, 0), 0)
+    const away = (w: { ms: number }) => Math.abs(w.ms - 50000) > 4000
+    const before = audit.windows.filter((w) => away(w) && w.ms < 50000)
+    const after = audit.windows.filter((w) => away(w) && w.ms > 50000)
+    expect(before.length).toBeGreaterThan(5)
+    expect(after.length).toBeGreaterThan(15)
+    expect(before.every((w) => Math.abs(w.offsetMs) <= 3)).toBe(true)
+    expect(after.every((w) => Math.abs(w.offsetMs - jumpMs) <= 4)).toBe(true)
+  })
+
+  // When the detector hears the off-beat hat for a long while, it sits exactly half a beat away:
+  // read raw, a DJ would be told a good grid is half a beat off.
+  it('still folds a long stretch heard exactly half a beat away, the off-beat taken for the beat', () => {
+    const audit = auditGrid(jumpAt(50, PERIOD_140 / 2), SR, programGrid(140, 250, 120, 0), 0)
+    const away = audit.windows.filter((w) => Math.abs(w.ms - 50000) > 4000)
+    expect(away.length).toBeGreaterThan(25)
+    expect(away.every((w) => Math.abs(w.offsetMs) <= 3)).toBe(true)
   })
 })
 
@@ -550,15 +668,22 @@ describe('ownBeatGrid', () => {
     expect(own.signals.phaseScore).toBeGreaterThan(1.6)
   })
 
-  // Twelve minutes heard 0.02 % fast drift about 145 ms by each end, past the quarter beat the
-  // audit folds its offsets at: the line cannot follow it there, which the collection never
-  // showed, so what matters is that the signals give it away to the gate.
-  it('shows a drift past a quarter beat on a long track in the spread the gate reads, as it cannot follow it', () => {
+  // Twelve minutes heard 0.02 % fast drift about 145 ms by each end, past a quarter beat. The
+  // audit used to fold that far end onto the off-beat and the line could not follow it; read by
+  // run, the drift is heard as it is, and a grid that slid off by the end would put a DJ's
+  // outro cues a beat fraction off.
+  it('follows a drift past a quarter beat on a long track to the end, on the kick and at its tempo', () => {
     const pcm = track(720, 0)
     const fit = fitOf(pcm)
     const own = ownBeatGrid(pcm, rate, { ...fit, bpm: SPIKE_BPM * 1.0002 }, 0, durationMs(pcm))
     if (!own?.signals) throw new Error('a track with kicks must give signals')
-    expect(own.signals.spreadMaxMs).toBeGreaterThan(30)
+    const period = 60000 / SPIKE_BPM
+    const fromKick = (ms: number) => {
+      const d = (((ms - SPIKE_FIRST_S * 1000) % period) + period) % period
+      return Math.min(d, period - d)
+    }
+    expect(Math.max(...own.beats.map((b) => fromKick(b.ms)))).toBeLessThan(5)
+    expect(Math.abs(own.bpm - SPIKE_BPM)).toBeLessThan(0.001)
   })
 
   it('reads a grid on the kick as sure of its phase and its drift, with every kick on its beat', () => {

@@ -18,30 +18,58 @@ const STREAMING: NormalizeConfig = {
   peakDb: -1,
 }
 
+// Full-band noise reaches well past its loudest sample between samples, and its two channels
+// differ, so neither the true peak nor the mono mix gives away the gain it will get.
+const HISS =
+  'anoisesrc=color=white:amplitude=0.35:sample_rate=44100:seed=1:duration=8[l];' +
+  'anoisesrc=color=white:amplitude=0.2:sample_rate=44100:seed=2:duration=8[r];' +
+  '[l][r]amerge=inputs=2'
+
+// A needle dropped half a second in, a second of nothing, then the music, which peaks far
+// lower. With the drop cut off the record has room it did not have before.
+const NEEDLE_DROP =
+  'aevalsrc=0:s=44100:d=0.5[a];' +
+  'aevalsrc=0.9*sin(2*PI*1000*t):s=44100:d=0.02[b];' +
+  'aevalsrc=0:s=44100:d=1[c];' +
+  'aevalsrc=0.2*sin(2*PI*440*t):s=44100:d=8[d];' +
+  '[a][b][c][d]concat=n=4:v=0:a=1'
+
 interface Plan {
   kind: string | null
+  gain: number
   lufs: number
   peak: number
 }
 
-function decibels(text: string, unit: string): number {
-  const match = text.match(new RegExp(`([−-]?\\d+(?:[.,]\\d+)?)\\s*${unit}`))
-  if (!match) throw new Error(`scenario: the plan names no ${unit} in "${text}"`)
-  return Number.parseFloat(match[1].replace('−', '-').replace(',', '.'))
+function figure(text: string, pattern: RegExp): number {
+  const match = text.match(pattern)
+  if (!match) throw new Error(`scenario: no ${pattern} in "${text}"`)
+  return Number.parseFloat(match[1])
+}
+
+// What the section promises: the gain its sentence announces, and where the line under the
+// wave says the track will land.
+function readPlan(): Plan {
+  const outcome = screen.getByTestId('normalize-outcome')
+  const line = screen.getByTestId('waveform-figures').textContent ?? ''
+  return {
+    kind: outcome.getAttribute('data-plan'),
+    gain: figure(outcome.textContent ?? '', /([+-]?\d+\.\d) dB/),
+    lufs: figure(line, /→ (-?\d+\.\d) LUFS/),
+    peak: figure(line, /→ (-?\d+\.\d) dBTP/),
+  }
+}
+
+async function openTrack(surco: AppScenario, title: string): Promise<void> {
+  await surco.select(title)
+  await openSection('editor-normalize')
 }
 
 async function planFor(surco: AppScenario, title: string, target: string): Promise<Plan> {
-  await surco.select(title)
-  await openSection('editor-normalize')
+  await openTrack(surco, title)
   stepTo(screen.getByTestId('normalize-target-lufs') as HTMLInputElement, target)
-  const card = await screen.findByTestId('normalize-plan', undefined, { timeout: 30_000 })
-  await waitFor(() => expect(decibels(card.textContent ?? '', 'LUFS')).toBe(Number(target)))
-  const text = card.textContent ?? ''
-  return {
-    kind: card.getAttribute('data-plan'),
-    lufs: decibels(text, 'LUFS'),
-    peak: decibels(text, 'dBTP'),
-  }
+  await waitFor(() => expect(readPlan().lufs).toBe(Number(target)), { timeout: 30_000 })
+  return readPlan()
 }
 
 async function convert(surco: AppScenario, out: string): Promise<void> {
@@ -53,7 +81,7 @@ async function convert(surco: AppScenario, out: string): Promise<void> {
   expect(surco.errors).toEqual([])
 }
 
-// The plan card is the one place a DJ reads what normalizing will do to THIS track
+// The section is the one place a DJ reads what normalizing will do to THIS track
 // before any file is touched: one constant gain that leaves the dynamics alone, or a
 // limiter holding peaks that would cross the ceiling. It is a prediction computed in the
 // renderer, apart from the conversion in main, so nothing but the converted file can say
@@ -66,6 +94,9 @@ describe('Read what normalizing will do to a track, then find it done in the fil
     folder = scenarioDir('normalize-plan')
     makeTrack(join(folder, 'Ambient.flac'), { title: 'Ambient', artist: 'A' })
     makeTrack(join(folder, 'Banger.flac'), { title: 'Banger', artist: 'B', signal: 'kick' })
+    makeTrack(join(folder, 'Quiet.flac'), { title: 'Quiet', artist: 'C' })
+    makeTrack(join(folder, 'Hiss.flac'), { title: 'Hiss', artist: 'D', lavfi: HISS })
+    makeTrack(join(folder, 'Record.flac'), { title: 'Record', artist: 'E', lavfi: NEEDLE_DROP })
     surco = await openApp({ settings: { normalize: STREAMING }, destination: 'beside' })
     await surco.drop(folder)
   }, 90_000)
@@ -94,5 +125,57 @@ describe('Read what normalizing will do to a track, then find it done in the fil
     expect(measured.truePeak).toBeLessThanOrEqual(CEILING + 0.1)
     expect(measured.integrated).toBeLessThanOrEqual(plan.lufs + 0.5)
     expect(measured.integrated).toBeGreaterThanOrEqual(plan.lufs - 0.5)
+  }, 120_000)
+
+  // The gain comes from the loudest sample while the figures quote the true peak: a track at
+  // -4.5 dBTP was promised +3.5 dB and came out +4.3.
+  it.each(['Quiet', 'Hiss'])(
+    'raises %s by the gain it suggests when the suggestion is taken',
+    async (title) => {
+      await openTrack(surco, title)
+      await waitFor(
+        () => expect(screen.getByTestId('normalize-suggest').textContent).toMatch(/^Raise/),
+        { timeout: 30_000 },
+      )
+      const offered = figure(
+        screen.getByTestId('normalize-suggest').textContent ?? '',
+        /(\d+\.\d) dB/,
+      )
+      const before = loudness(join(folder, `${title}.flac`))
+      // Sized from the true peak instead, the offer would fall short by this much.
+      const betweenSamples = before.truePeak - (CEILING - offered)
+      if (title === 'Hiss') expect(betweenSamples).toBeGreaterThan(0.5)
+      fireEvent.click(screen.getByTestId('normalize-suggest'))
+      await waitFor(() => expect(readPlan().gain).toBe(offered))
+      const plan = readPlan()
+      expect(plan.kind).toBe('gain')
+      const out = join(folder, `${title}.aiff`)
+      await convert(surco, out)
+      const after = loudness(out)
+      expect(Math.abs(after.integrated - before.integrated - offered)).toBeLessThanOrEqual(0.2)
+      expect(Math.abs(after.integrated - plan.lufs)).toBeLessThanOrEqual(0.2)
+      expect(Math.abs(after.truePeak - plan.peak)).toBeLessThanOrEqual(0.2)
+    },
+    120_000,
+  )
+
+  it('announces the room of a record once its needle drop is trimmed off', async () => {
+    await openTrack(surco, 'Record')
+    const suggest = () => screen.findByTestId('normalize-suggest', undefined, { timeout: 30_000 })
+    const whole = figure((await suggest()).textContent ?? '', /(\d+\.\d) dB/)
+    expect(whole).toBeLessThan(5)
+    await openSection('editor-trim')
+    const cut = await screen.findByTestId('trim-cut-time-start')
+    fireEvent.change(cut, { target: { value: '1.2' } })
+    fireEvent.keyDown(cut, { key: 'Enter' })
+    fireEvent.blur(cut)
+    fireEvent.click(await screen.findByTestId('normalize-suggest', undefined, { timeout: 30_000 }))
+    await waitFor(() => expect(readPlan().gain).toBeGreaterThan(10))
+    const plan = readPlan()
+    const out = join(folder, 'Record.aiff')
+    await convert(surco, out)
+    const after = loudness(out)
+    expect(Math.abs(after.integrated - plan.lufs)).toBeLessThanOrEqual(0.2)
+    expect(Math.abs(after.truePeak - plan.peak)).toBeLessThanOrEqual(0.2)
   }, 120_000)
 })

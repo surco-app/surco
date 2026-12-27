@@ -1,13 +1,15 @@
 import type { QueryClient } from '@tanstack/react-query'
 import { type CueDraft, startDraft } from '../../../shared/cueDraft'
 import type { WantedCue } from '../../../shared/cueRules'
-import { editableGridOf, sameGrid } from '../../../shared/gridEdit'
-import { cuesAsLeft, type GridLeft, readsAsLeft } from '../../../shared/gridReview'
-import type { QueuedCues, TrackCueRow } from '../../../shared/types'
+import { editableGridOf } from '../../../shared/gridEdit'
+import { type GridLeft, readsAsLeft } from '../../../shared/gridReview'
+import type { TrackCueRow } from '../../../shared/types'
 import { queuedCuesQuery, trackCuesQuery } from '../hooks/useTrackCues'
+import { savingOverAutoSavedGrid } from './autoSavedGrid'
 import { cueDraftKey, forgetDrafts, type GridBefore, keepDraft, keptDrafts } from './cueSession'
 import type { TwinSettings } from './cueTwins'
 import { saveCueDrafts } from './saveCueDrafts'
+import { queuedAsLeft, saveTaken } from './saveTaken'
 
 export interface PutBack {
   back: string[]
@@ -15,35 +17,18 @@ export interface PutBack {
   failed: boolean
 }
 
-// The queue keeps one save per track, so a waiting save that is not exactly Surco's carries
-// something of the DJ's too.
-const queuedAsLeft = (queued: QueuedCues, left: GridLeft): boolean =>
-  queued.grid !== undefined &&
-  sameGrid(queued.grid, left.grid) &&
-  cuesAsLeft(queued.wanted, left.cues)
-
 // rekordbox answers a save it refuses with a notice and not an error, so a save that resolved
 // says nothing: the grid reached the track only if the track reads as saved, or the save waits.
 // A save resolves with its apply only started, so the program is let finish first: until then
 // a save about to be refused is still in the queue.
 // Null when the track could not be read: nobody saw it hold another grid, so whoever asks
 // must not take it for changed and throw away the way back.
-export async function gridTaken(
+export function gridTaken(
   client: QueryClient,
   contentId: string,
   left: GridLeft,
 ): Promise<boolean | null> {
-  try {
-    await window.api.cues.settle(contentId)
-    const [read, queued] = await Promise.all([
-      client.fetchQuery({ ...trackCuesQuery(contentId), staleTime: 0 }),
-      client.fetchQuery({ ...queuedCuesQuery(contentId), staleTime: 0 }),
-    ])
-    if (queued !== null && queuedAsLeft(queued, left)) return true
-    return read == null ? null : readsAsLeft(read, left)
-  } catch {
-    return null
-  }
+  return saveTaken(client, contentId, left)
 }
 
 // The program gave the saved cues ids of its own, so each cue as it reads now goes back to
@@ -97,15 +82,29 @@ export async function putGridsBack(
   if (broke) return failed()
   if (made.size === 0) return { back, skipped, failed: false }
   // Not the DJ's answer to the suggested cues: they decided nothing about them here.
+  // It writes back what the program held, so main lets it through even on another audio.
   const done = await saveCueDrafts(client, settings, (id) => made.has(id), savable, {
     answered: false,
+    restores: true,
   }).catch(() => null)
   if (!done?.ok) return failed()
   const written = done.mine.map((r) => r.contentId)
   await Promise.all(
     written.map((id) => client.invalidateQueries({ queryKey: trackCuesQuery(id).queryKey })),
   )
-  return { back: [...back, ...written], skipped, failed: false }
+  // A resolved save is not a grid put back: only a track seen holding the old one counts.
+  // The rest keep their entry, for the way back to be tried again.
+  const before = new Map(items.map((item) => [item.contentId, item]))
+  const taken = await Promise.all(
+    written.map(async (id) => {
+      const was = before.get(id)
+      return was
+        ? (await gridTaken(client, id, { grid: was.grid, cues: was.cues })) === true
+        : false
+    }),
+  )
+  const went = written.filter((_, i) => taken[i])
+  return { back: [...back, ...went], skipped, failed: went.length < written.length }
 }
 
 async function draftWaysBack(
@@ -124,7 +123,14 @@ async function draftWaysBack(
     if (queued !== null) {
       if (queuedAsLeft(queued, left)) {
         // Still waiting for the program to close: taking the save out of the queue is the undo.
-        await window.api.cues.undo(contentId)
+        const wroteOver = savingOverAutoSavedGrid([contentId])
+        try {
+          await window.api.cues.undo(contentId)
+        } catch (error) {
+          wroteOver([])
+          throw error
+        }
+        wroteOver([contentId])
         back.push(contentId)
       } else skipped.push(contentId)
       continue

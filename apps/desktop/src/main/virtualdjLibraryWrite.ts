@@ -1,11 +1,12 @@
 import { isUtf8 } from 'node:buffer'
 import { copyFileSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
-import { join, relative, resolve, sep } from 'node:path'
+import { dirname, join, relative, resolve, sep } from 'node:path'
 import log from 'electron-log/main'
+import { makeDir, removeMadeDirs } from './madeDirs'
 import type { BatchResult, OpOutcome, QueueOp } from './rekordboxQueueOps'
 import { type FileStamp, fileStampOf, takeRotatedBackups } from './seratoLibraryWrite'
 import { parseVirtualdjDatabase, type VirtualdjSong } from './virtualdjDatabase'
-import { editedBody, type SongSpan, songSpans } from './virtualdjDatabaseWrite'
+import { editedBody, type SongSpan, songSpans, withVirtualdjSongs } from './virtualdjDatabaseWrite'
 import { type VirtualdjRoot, virtualdjRootLabel } from './virtualdjLibrary'
 
 export const virtualdjDatabaseOf = (root: VirtualdjRoot): string => join(root.dir, 'database.xml')
@@ -16,6 +17,12 @@ const sameStamp = (a: FileStamp | null, b: FileStamp | null): boolean =>
 export interface VirtualdjDraft {
   read(file: string): string | null
   write(file: string, xml: string): void
+  // A song block for the end of the database, put in only when the text is next read: a
+  // batch adds thousands.
+  append(file: string, block: string): void
+  // Bumped by every write but an append, so what was worked out from the file still holds
+  // while only songs are added.
+  rewrites(file: string): number
   songsOf(file: string): VirtualdjSong[] | null
   songEdited(file: string, path: string): boolean
   editSong(file: string, path: string, edit: (lines: string[]) => string[]): boolean
@@ -44,9 +51,19 @@ export function createVirtualdjDraft(): VirtualdjDraft {
     { base: string; spans: Map<string, SongSpan>; bodies: Map<string, string> }
   >()
   const parsed = new Map<string, { xml: string; songs: VirtualdjSong[] }>()
+  const appended = new Map<string, string[]>()
+  const rewritten = new Map<string, number>()
+  const withAppended = (file: string): string | null => {
+    const blocks = appended.get(file)
+    const xml = layer.get(file) ?? fromDisk(file)
+    if (!blocks || xml === null) return xml
+    appended.delete(file)
+    layer.set(file, withVirtualdjSongs(xml, blocks))
+    return layer.get(file) ?? null
+  }
   const settled = (file: string): string | null => {
     const waiting = pending.get(file)
-    if (!waiting || waiting.bodies.size === 0) return layer.get(file) ?? fromDisk(file)
+    if (!waiting || waiting.bodies.size === 0) return withAppended(file)
     const parts: string[] = []
     let from = 0
     const edited = [...waiting.bodies]
@@ -59,17 +76,27 @@ export function createVirtualdjDraft(): VirtualdjDraft {
     parts.push(waiting.base.slice(from))
     pending.delete(file)
     layer.set(file, parts.join(''))
-    return layer.get(file) ?? null
+    return withAppended(file)
   }
   const unsettled = (file: string): string | null =>
-    pending.get(file)?.base ?? layer.get(file) ?? fromDisk(file)
+    appended.has(file)
+      ? settled(file)
+      : (pending.get(file)?.base ?? layer.get(file) ?? fromDisk(file))
   return {
     read: settled,
     write(file, xml) {
       fromDisk(file)
       pending.delete(file)
+      appended.delete(file)
+      rewritten.set(file, (rewritten.get(file) ?? 0) + 1)
       layer.set(file, xml)
     },
+    append(file, block) {
+      const blocks = appended.get(file)
+      if (blocks) blocks.push(block)
+      else appended.set(file, [block])
+    },
+    rewrites: (file) => rewritten.get(file) ?? 0,
     songsOf(file) {
       const xml = unsettled(file)
       if (xml === null) return null
@@ -96,7 +123,7 @@ export function createVirtualdjDraft(): VirtualdjDraft {
     },
     stamps: () => new Map(stamps),
     changes: () => {
-      for (const file of [...pending.keys()]) settled(file)
+      for (const file of [...pending.keys(), ...appended.keys()]) settled(file)
       return [...layer]
         .filter(([file, xml]) => disk.get(file) !== xml)
         .map(([file, xml]) => ({ file, xml }))
@@ -177,10 +204,16 @@ export async function commitVirtualdjDraft(
   }
   const done: string[] = []
   const temps = new Set<string>()
+  const made: string[] = []
   const undo = (): boolean => {
     try {
       for (const tmp of temps) rmSync(tmp, { force: true })
-      for (const file of done.reverse()) copyFileSync(copies.get(file) as string, file)
+      for (const file of done.reverse()) {
+        const copy = copies.get(file)
+        if (copy) copyFileSync(copy, file)
+        else rmSync(file, { force: true })
+      }
+      removeMadeDirs(made)
       return true
     } catch (e) {
       log.error('VirtualDJ database rollback failed', e)
@@ -191,6 +224,8 @@ export async function commitVirtualdjDraft(
     for (const { file, xml } of changes) {
       const tmp = `${file}${WRITING}`
       temps.add(tmp)
+      // A drive's database Surco makes goes in a VirtualDJ folder the drive may not have yet.
+      if (!stamps.get(file)) makeDir(dirname(file), made)
       writeFileSync(tmp, xml, 'utf8')
     }
     const refusal = (await deps.virtualdjOpen()) ? 'cancelled' : moved() ? 'changed' : null
@@ -209,25 +244,37 @@ export async function commitVirtualdjDraft(
 }
 
 const ATTEMPTS = 3
+const OPS_PER_PAUSE = 100
+const nextTurn = (): Promise<void> => new Promise((resolve) => setImmediate(resolve))
 
 export async function applyVirtualdjDraftOps(
   ops: QueueOp[],
   deps: VirtualdjCommitDeps & {
     ensureClosed: () => Promise<boolean>
     stillQueued?: (id: string) => boolean
+    pause?: () => Promise<void>
   },
   apply: (draft: VirtualdjDraft, op: QueueOp, roots: VirtualdjRoot[]) => OpOutcome,
+  // Asked before the ops, off the main thread, for what apply would otherwise ask a disk.
+  prepare?: (draft: VirtualdjDraft, roots: VirtualdjRoot[]) => Promise<void>,
 ): Promise<BatchResult> {
   for (let attempt = 0; attempt < ATTEMPTS; attempt++) {
     if (!(await deps.ensureClosed())) return { ok: false, reason: 'cancelled' }
     const draft = createVirtualdjDraft()
     const roots = deps.roots()
-    const outcomes = ops.map(
-      (op): OpOutcome =>
+    await prepare?.(draft, roots)
+    // The draft lives in memory and the commit refuses a database changed on disk meanwhile,
+    // so the rest of the app runs between groups of ops: a batch of thousands held Surco
+    // still, and each new track asks the disk for its size.
+    const outcomes: OpOutcome[] = []
+    for (const [i, op] of ops.entries()) {
+      if (i > 0 && i % OPS_PER_PAUSE === 0) await (deps.pause ?? nextTurn)()
+      outcomes.push(
         deps.stillQueued && !deps.stillQueued(op.id)
           ? { id: op.id, applied: false, reason: 'cancelled', notices: [] }
           : apply(draft, op, roots),
-    )
+      )
+    }
     const written = await commitVirtualdjDraft(draft, deps)
     if (written === 'changed') continue
     if (written !== 'written' && written !== 'nothing') return { ok: false, reason: written }

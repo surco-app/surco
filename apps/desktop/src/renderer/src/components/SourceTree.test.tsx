@@ -48,6 +48,7 @@ function setup(
     onDelete: vi.fn(),
     onPasteTracklist: vi.fn(),
     onMove: vi.fn(),
+    onSort: vi.fn(),
   }
   const onOuterDrop = vi.fn()
   render(
@@ -266,10 +267,11 @@ describe('SourceTree', () => {
     expect(screen.getByTestId('source-tree-menu')).toBeInTheDocument()
   })
 
-  it('offers only what Engine DJ can write: no folder to create and no rename, but delete stays', () => {
+  it('offers only what Engine DJ can write: no folder to create, but rename and delete stay', () => {
     const edit = {
       onCreate: vi.fn(),
       onDropTracks: vi.fn(),
+      onRename: vi.fn(),
       onDelete: vi.fn(),
       folders: false as const,
     }
@@ -289,7 +291,7 @@ describe('SourceTree', () => {
     expect(screen.queryByTestId('source-tree-new-folder')).not.toBeInTheDocument()
     fireEvent.contextMenu(screen.getByTestId('source-node-cant'))
     expect(screen.queryByTestId('source-tree-new-folder-inside')).not.toBeInTheDocument()
-    expect(screen.queryByTestId('source-tree-rename')).not.toBeInTheDocument()
+    expect(screen.getByTestId('source-tree-rename')).toBeInTheDocument()
     expect(screen.getByTestId('source-tree-delete')).toBeInTheDocument()
   })
 
@@ -926,6 +928,50 @@ describe('SourceTree rename and delete', () => {
     expect(screen.queryByTestId('source-tree-new-playlist-inside')).toBeNull()
   })
 
+  const folderOf = (...names: string[]): SourceNode[] => [
+    {
+      id: 'genre',
+      name: 'Genre',
+      kind: 'folder',
+      count: names.length,
+      children: names.map((name) => ({
+        id: `id-${name}`,
+        name,
+        kind: 'playlist',
+        count: name.startsWith('-') ? 0 : 1,
+      })),
+    },
+  ]
+
+  it('sorts a folder by name as a DJ reads it: accents, case and numbers included', () => {
+    const { edit } = setup(null, true, folderOf('House 10', 'techno', 'House 2', 'Électro'))
+    openMenu('genre')
+    fireEvent.click(screen.getByTestId('source-tree-sort'))
+    expect(edit.onSort).toHaveBeenCalledWith(expect.objectContaining({ id: 'genre' }), [
+      'id-Électro',
+      'id-House 2',
+      'id-House 10',
+      'id-techno',
+    ])
+    expect(screen.queryByTestId('source-tree-menu')).toBeNull()
+  })
+
+  it('keeps the lines a DJ splits a folder with in place and sorts each part alone', () => {
+    const { edit } = setup(null, true, folderOf('b', 'a', '-----', 'd', 'c'))
+    openMenu('genre')
+    fireEvent.click(screen.getByTestId('source-tree-sort'))
+    expect(edit.onSort.mock.calls[0][1]).toEqual(['id-a', 'id-b', 'id------', 'id-c', 'id-d'])
+  })
+
+  it('offers no sort on a playlist nor on a folder already in order', () => {
+    setup(null, true, [...folderOf('a', 'b'), NODES[2]])
+    openMenu('genre')
+    expect(screen.queryByTestId('source-tree-sort')).toBeNull()
+    fireEvent.keyDown(screen.getByTestId('source-tree-menu'), { key: 'Escape' })
+    openMenu('house')
+    expect(screen.queryByTestId('source-tree-sort')).toBeNull()
+  })
+
   it('renames in place, Enter keeps the name and Escape drops it', () => {
     const { edit } = setup(null, true)
     openMenu('house')
@@ -1237,6 +1283,58 @@ describe('SourceTree smart playlists', () => {
   it('is not dragged to another place in the tree', () => {
     setup(null, true, [SMART, ...NODES])
     expect(node()).not.toHaveAttribute('draggable', 'true')
+  })
+})
+
+// Engine keeps a smart list's place among its siblings by pointers Surco writes as Engine does,
+// so one is moved like a playlist; its rules fill it, so nothing ever lands inside it.
+describe('SourceTree Engine smart lists', () => {
+  const ENGINE_SMART: SourceNode = {
+    id: 'engine-smart:x-ext',
+    name: 'Extended',
+    kind: 'playlist',
+    count: 3,
+    smart: true,
+  }
+  const node = () => screen.getByTestId('source-node-engine-smart:x-ext')
+
+  it('drags an Engine smart list to another place, inside a folder or among playlists', () => {
+    const { edit } = setup(null, true, [ENGINE_SMART, ...NODES])
+    expect(node()).toHaveAttribute('draggable', 'true')
+    const dt = dragNode('engine-smart:x-ext')
+    const bases = screen.getByTestId('source-node-bases')
+    over(bases, 14, dt)
+    fireEvent.drop(bases, { dataTransfer: dt })
+    expect(edit.onMove).toHaveBeenCalledWith(ENGINE_SMART, 'bases', null, ['BASES'])
+    const again = dragNode('engine-smart:x-ext')
+    const house = screen.getByTestId('source-node-house')
+    over(house, 3, again)
+    fireEvent.drop(house, { dataTransfer: again })
+    expect(edit.onMove).toHaveBeenLastCalledWith(ENGINE_SMART, 'root', 'house', [])
+  })
+
+  it('takes a node dropped before or after an Engine smart list, never inside it', () => {
+    const { edit } = setup(null, true, [...NODES, ENGINE_SMART])
+    const dt = dragNode('cant')
+    over(node(), 3, dt)
+    expect(screen.getByTestId('source-tree-drop-line')).toBeInTheDocument()
+    expect(node()).not.toHaveAttribute('data-drop-target')
+    fireEvent.drop(node(), { dataTransfer: dt })
+    expect(edit.onMove).toHaveBeenCalledWith(NODES[0], 'root', 'engine-smart:x-ext', [])
+    const again = dragNode('cant')
+    over(node(), 14, again)
+    expect(node()).not.toHaveAttribute('data-drop-target')
+    fireEvent.drop(node(), { dataTransfer: again })
+    expect(edit.onMove).toHaveBeenLastCalledWith(NODES[0], 'root', null, [])
+  })
+
+  it('takes no tracks dropped on an Engine smart list', () => {
+    const { edit } = setup(null, true, [ENGINE_SMART, ...NODES])
+    const dt = files('a.wav')
+    fireEvent.dragOver(node(), { dataTransfer: dt })
+    expect(node()).not.toHaveAttribute('data-drop-target')
+    fireEvent.drop(node(), { dataTransfer: dt })
+    expect(edit.onDropTracks).not.toHaveBeenCalled()
   })
 })
 
@@ -1731,6 +1829,30 @@ describe('SourceTree copy tracklist', () => {
     expect(screen.getByTestId('source-tree-copy-tracklist')).toBeInTheDocument()
   })
 
+  it('offers Rename and Delete on an Engine smart list beside Copy tracklist, and nothing main still refuses there', () => {
+    const edit = {
+      onCreate: vi.fn(),
+      onDropTracks: vi.fn(),
+      onRename: vi.fn(),
+      onDelete: vi.fn(),
+      onPasteTracklist: vi.fn(),
+    }
+    tree({
+      source: 'engine',
+      edit,
+      nodes: [
+        { id: 'engine-smart:abc-123', name: 'Extended', kind: 'playlist', count: 5, smart: true },
+      ],
+    })
+    openMenu('engine-smart:abc-123')
+    const items = within(screen.getByTestId('source-tree-menu')).getAllByRole('menuitem')
+    expect(items.map((i) => i.getAttribute('data-testid'))).toEqual([
+      'source-tree-copy-tracklist',
+      'source-tree-rename',
+      'source-tree-delete',
+    ])
+  })
+
   it('opens no menu on a folder or an empty playlist of a read-only tree', () => {
     tree({
       nodes: [
@@ -2166,5 +2288,157 @@ describe('an empty folder', () => {
     expect(empty).not.toHaveAttribute('aria-expanded')
     expect(screen.getByTestId('source-node-full').querySelector('svg')).not.toBeNull()
     expect(screen.getByTestId('source-node-full')).toHaveAttribute('aria-expanded', 'false')
+  })
+})
+
+describe('Llevar a', () => {
+  const ALL: SourceNode = { id: ALL_TRACKS_ID, name: 'Colección', kind: 'playlist', count: 900 }
+  const SMART: SourceNode = { id: 'smart', name: 'Peak', kind: 'playlist', count: 12, smart: true }
+  const SMART_IN: SourceNode = { id: 's2', name: 'Fresh', kind: 'playlist', count: 2, smart: true }
+  const REVIEW: SourceNode = { id: TO_REVIEW_ID, name: 'To review', kind: 'playlist', count: 3 }
+
+  function setupTake(takeTargets: ('rekordbox' | 'engine' | 'serato')[], editable = false) {
+    const onTakeTo = vi.fn()
+    render(
+      <SourceTree
+        width={236}
+        title="Traktor"
+        source="traktor"
+        nodes={[ALL, REVIEW, SMART, ...NODES]}
+        failed={false}
+        selectedId={null}
+        onSelect={vi.fn()}
+        edit={
+          editable
+            ? { onCreate: vi.fn(), onDropTracks: vi.fn(), onRename: vi.fn(), onDelete: vi.fn() }
+            : undefined
+        }
+        onTakeTo={onTakeTo}
+        takeTargets={takeTargets}
+      />,
+    )
+    return onTakeTo
+  }
+
+  const takeFrom = (id: string) => {
+    fireEvent.contextMenu(screen.getByTestId(`source-node-${id}`))
+    fireEvent.click(screen.getByTestId('source-tree-take-to'))
+    return within(screen.getByTestId('source-tree-take-to-programs'))
+      .getAllByRole('menuitem')
+      .map((el) => el.getAttribute('data-testid'))
+  }
+
+  // The DJ moves a playlist, a folder or the whole collection, and only to programs Surco
+  // reads here, in the rail's order, so the list reads the same as the rail beside it.
+  it('the tree offers every other available program', () => {
+    const onTakeTo = setupTake(['rekordbox', 'engine', 'serato'])
+    for (const id of ['house', 'bases', ALL_TRACKS_ID]) {
+      expect(takeFrom(id)).toEqual([
+        'source-tree-take-to-rekordbox',
+        'source-tree-take-to-engine',
+        'source-tree-take-to-serato',
+      ])
+      fireEvent.keyDown(screen.getByTestId('source-tree-menu'), { key: 'Escape' })
+    }
+    takeFrom('bases')
+    fireEvent.click(screen.getByTestId('source-tree-take-to-engine'))
+    expect(onTakeTo).toHaveBeenCalledWith(NODES[1], 'engine')
+    expect(screen.queryByTestId('source-tree-menu')).not.toBeInTheDocument()
+  })
+
+  // A smart list is a rule of its program, and Surco's own views are not the DJ's sets: none
+  // of them can be rebuilt elsewhere, so offering them would promise what cannot travel.
+  it('a smart playlist offers no Llevar a', () => {
+    setupTake(['rekordbox'], true)
+    fireEvent.contextMenu(screen.getByTestId('source-node-smart'))
+    expect(screen.getByTestId('source-tree-menu')).toBeInTheDocument()
+    expect(screen.queryByTestId('source-tree-take-to')).not.toBeInTheDocument()
+    fireEvent.keyDown(screen.getByTestId('source-tree-menu'), { key: 'Escape' })
+    fireEvent.contextMenu(screen.getByTestId(`source-node-${TO_REVIEW_ID}`))
+    expect(screen.queryByTestId('source-tree-take-to')).not.toBeInTheDocument()
+  })
+
+  // A keyboard user reaches the programs and backs out of them without losing the menu.
+  it('walks into the programs and back out with the keyboard', () => {
+    setupTake(['rekordbox', 'engine'])
+    fireEvent.contextMenu(screen.getByTestId('source-node-house'))
+    const menu = screen.getByTestId('source-tree-menu')
+    const item = screen.getByTestId('source-tree-take-to')
+    item.focus()
+    fireEvent.keyDown(menu, { key: 'ArrowRight' })
+    expect(screen.getByTestId('source-tree-take-to-rekordbox')).toHaveFocus()
+    fireEvent.keyDown(menu, { key: 'ArrowDown' })
+    expect(screen.getByTestId('source-tree-take-to-engine')).toHaveFocus()
+    fireEvent.keyDown(menu, { key: 'ArrowDown' })
+    expect(screen.getByTestId('source-tree-take-to-rekordbox')).toHaveFocus()
+    fireEvent.keyDown(menu, { key: 'Escape' })
+    expect(screen.queryByTestId('source-tree-take-to-programs')).not.toBeInTheDocument()
+    expect(screen.getByTestId('source-tree-take-to')).toHaveFocus()
+    fireEvent.keyDown(menu, { key: 'ArrowRight' })
+    fireEvent.keyDown(menu, { key: 'ArrowLeft' })
+    expect(screen.queryByTestId('source-tree-take-to-programs')).not.toBeInTheDocument()
+    expect(screen.getByTestId('source-tree-take-to')).toHaveFocus()
+    expect(screen.getByTestId('source-tree-menu')).toBeInTheDocument()
+  })
+
+  // The pointer may have opened the programs already; the arrow still takes the focus in.
+  it('takes the focus into programs the pointer already opened', () => {
+    setupTake(['rekordbox', 'engine'])
+    fireEvent.contextMenu(screen.getByTestId('source-node-house'))
+    const item = screen.getByTestId('source-tree-take-to')
+    fireEvent.pointerEnter(item)
+    item.focus()
+    fireEvent.keyDown(screen.getByTestId('source-tree-menu'), { key: 'ArrowRight' })
+    expect(screen.getByTestId('source-tree-take-to-rekordbox')).toHaveFocus()
+  })
+
+  // A separator, or a folder holding nothing that can travel, has nothing to take.
+  it('offers no Llevar a on a separator or a folder with nothing that travels', () => {
+    render(
+      <SourceTree
+        width={236}
+        title="rekordbox"
+        source="rekordbox"
+        nodes={[
+          { id: 'sep', name: '---', kind: 'playlist', count: 0 },
+          {
+            id: 'auto',
+            name: 'Auto',
+            kind: 'folder',
+            count: 1,
+            children: [SMART_IN],
+          },
+          {
+            id: 'lines',
+            name: 'Lines',
+            kind: 'folder',
+            count: 1,
+            children: [{ id: 'sep2', name: '---', kind: 'playlist', count: 0 }],
+          },
+          { id: 'house', name: 'House', kind: 'playlist', count: 32 },
+        ]}
+        failed={false}
+        selectedId={null}
+        onSelect={vi.fn()}
+        onTakeTo={vi.fn()}
+        takeTargets={['traktor']}
+        onCopyTracklist={vi.fn()}
+      />,
+    )
+    for (const id of ['sep', 'auto', 'lines']) {
+      fireEvent.contextMenu(screen.getByTestId(`source-node-${id}`))
+      expect(screen.queryByTestId('source-tree-take-to')).not.toBeInTheDocument()
+      const menu = screen.queryByTestId('source-tree-menu')
+      if (menu) fireEvent.keyDown(menu, { key: 'Escape' })
+    }
+    fireEvent.contextMenu(screen.getByTestId('source-node-house'))
+    expect(screen.getByTestId('source-tree-take-to')).toBeInTheDocument()
+  })
+
+  // With no other program on this machine there is nowhere to take anything.
+  it('offers no Llevar a without another program', () => {
+    setupTake([])
+    fireEvent.contextMenu(screen.getByTestId('source-node-house'))
+    expect(screen.queryByTestId('source-tree-take-to')).not.toBeInTheDocument()
   })
 })

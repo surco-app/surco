@@ -1,11 +1,14 @@
 import type React from 'react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { SECONDARY_BUTTON } from '../lib/buttons'
 import { mainErrorMessage } from '../lib/ipcError'
 import { buildM3u } from '../lib/m3u'
 import { buildRekordboxXml } from '../lib/rekordbox'
 import { buildTraktorNml } from '../lib/traktor'
+import { WINDOW_SCROLL } from '../lib/windowScroll'
 import type { TrackItem } from '../types'
+import { ModalCloseButton, ModalHeader } from './ModalHeader'
 import { ModalShell } from './ModalShell'
 
 interface Props {
@@ -76,13 +79,16 @@ export function ExportModal({
       onClose={onClose}
       backdropTestId="export-backdrop"
       labelledBy="export-title"
-      className="w-[440px] rounded-2xl border border-[var(--color-line-strong)] bg-[var(--color-panel)] p-6"
+      className="flex w-[440px] flex-col rounded-2xl border border-[var(--color-line-strong)] bg-[var(--color-panel)] p-6"
     >
-      <h2 id="export-title" className="text-base font-semibold">
-        {tr('export.title')}
-      </h2>
-      <p className="mt-1 text-sm text-fg-dim">{tr('export.subtitle')}</p>
-      <p data-testid="export-scope" className="mt-3 text-xs text-fg-dim">
+      <ModalHeader
+        id="export-title"
+        title={tr('export.title')}
+        below={<p className="mt-1 text-sm text-fg-dim">{tr('export.subtitle')}</p>}
+      >
+        <ModalCloseButton testid="export-close" onClose={onClose} />
+      </ModalHeader>
+      <p data-testid="export-scope" className="text-xs text-fg-dim">
         {scope === 'selected'
           ? tr('common.scopeSelected', { count: tracks.length })
           : tr('common.scopeVisible', { count: tracks.length })}
@@ -92,7 +98,11 @@ export function ExportModal({
           {tr('export.unconverted', { count: unconverted })}
         </p>
       )}
-      <div className="mt-4 flex flex-col gap-2">
+      {/* The padding, taken back by the margins, leaves the focus ring room inside the clip. */}
+      <div
+        data-testid="export-targets"
+        className={`${WINDOW_SCROLL} mt-3 -mb-1 flex flex-col gap-2 py-1`}
+      >
         {targets.map((t) => (
           <button
             key={t.id}
@@ -110,7 +120,7 @@ export function ExportModal({
                 })
                 .catch((e: unknown) => setError(mainErrorMessage(e, tr, String(e))))
             }}
-            className="press block rounded-lg border border-[var(--color-line)] px-4 py-3 text-left enabled:hover:bg-[var(--color-hover)] disabled:opacity-40"
+            className="press block shrink-0 rounded-lg border border-[var(--color-line)] px-4 py-3 text-left enabled:hover:bg-[var(--color-hover)] disabled:opacity-40"
           >
             <span className="flex items-center justify-between">
               <span className="text-sm font-medium">{t.label}</span>
@@ -130,7 +140,7 @@ export function ExportModal({
           type="button"
           data-testid="export-cancel"
           onClick={onClose}
-          className="press rounded-lg border border-[var(--color-line-strong)] px-4 py-2 text-sm font-medium hover:bg-[var(--color-hover)]"
+          className={SECONDARY_BUTTON}
         >
           {tr('common.cancel')}
         </button>

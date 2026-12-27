@@ -19,6 +19,7 @@ import {
   suggestCustomKey,
 } from '../../../shared/customFields'
 import type { CustomField, MetaTextKey, PlaylistLibrary } from '../../../shared/types'
+import { PRIMARY_BUTTON_SMALL } from '../lib/buttons'
 import {
   AUTO_FIELDS,
   filledBySurco,
@@ -284,9 +285,8 @@ export function FieldsEditor({
     // 340px window that left the panel half-empty below it.
     <div className="space-y-4">
       <div>
-        {/* pr-8 keeps Auto-organize clear of the settings dialog's close button, which
-            sits over this first row's right end. */}
-        <div className="mb-2 flex items-center justify-between pr-8">
+        {/* The negative margin is the button's own padding, so its words end where the rows do. */}
+        <div className="-mr-2 mb-2 flex items-center justify-between">
           <p className="text-xs font-medium text-fg-dim">{tr('settings.shown')}</p>
           <button
             type="button"
@@ -579,7 +579,7 @@ function AddCustomField({
           data-testid="custom-field-add"
           onClick={add}
           disabled={blocked}
-          className="press h-8 rounded-lg bg-[var(--color-accent)] px-3 text-sm text-[var(--color-on-accent)] disabled:cursor-not-allowed disabled:bg-[var(--color-panel-2)] disabled:text-fg-faint"
+          className={`h-8 ${PRIMARY_BUTTON_SMALL}`}
         >
           {tr('settings.customFieldAdd')}
         </button>

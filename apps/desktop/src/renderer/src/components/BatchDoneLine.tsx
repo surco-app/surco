@@ -1,6 +1,6 @@
 import { Check } from 'lucide-react'
 import type React from 'react'
-import { ACTION } from './batchRows'
+import { ACTION } from './BatchRow'
 
 export function BatchDoneLine({
   testid,

@@ -1,0 +1,235 @@
+{
+  "settings": {
+    "cueFlows": {
+      "flows": "フロー",
+      "newFlow": "新しいフロー",
+      "newFromLearned": "あなたのマークの仕方から",
+      "newFromTrack": "「{{track}}」から",
+      "newFlowName": "フロー {{n}}",
+      "addFlow": "フローを追加",
+      "rename": "名前を変更",
+      "moreActions": "フローのその他の操作",
+      "name": "名前",
+      "use": "デフォルトに設定",
+      "inUse": "デフォルト",
+      "delete": "フローを削除",
+      "copyLink": "リンクをコピー",
+      "exportFile": "ファイルをエクスポート…",
+      "exportFailed": "フローのファイルを保存できませんでした。{{reason}}",
+      "importFile": "ファイルをインポート…",
+      "linkCopied": "リンクをコピーしました",
+      "notAFlow": "これは Surco のフローではありません。",
+      "newerFlow": "このフローは新しいバージョンの Surco で作られています。Surco をアップデートすると開けます。",
+      "restore": "復元",
+      "rules": "ルール",
+      "addRule": "ルールを追加",
+      "removeRule": "ルールを削除",
+      "moveRule": "ルール {{n}} を移動",
+      "moveRuleHint": "ドラッグして順番を変更",
+      "noRules": "ルールがありません。このフローはマークした位置に CALL を置くだけです。",
+      "preview": "プレビュー",
+      "exampleTrack": "サンプルトラック",
+      "searchCollection": "{{program}} のコレクションを検索",
+      "previewProgram": "ソフト",
+      "noTrackFound": "その名前のトラックはありません",
+      "loadingTracks": "コレクションを読み込み中…",
+      "noMark": "{{label}} にはまだマークがないため、プレビューはサンプルトラックを使います",
+      "findingPoints": "トラックのポイントを検索中…",
+      "autoPoint": "自動マークが見つけたポイント",
+      "compareSame": "このトラックの現在のホットキューと同じ",
+      "diffNew_one": "新規 {{count}} 個",
+      "diffNew_other": "新規 {{count}} 個",
+      "diffGone_one": "削除 {{count}} 個",
+      "diffGone_other": "削除 {{count}} 個",
+      "diffBoth": "{{added}}、{{gone}}",
+      "diffGoneNow_one": "フローが削除するもの {{count}} 個",
+      "diffGoneNow_other": "フローが削除するもの {{count}} 個",
+      "diffNewHint": "このフローで新規。トラックにはありません",
+      "diffGoneHint": "トラックに {{letter}} があり、フローでは置かれません",
+      "previewMode": {
+        "label": "表示する内容",
+        "flow": "フロー適用",
+        "now": "現在"
+      },
+      "leftOut": {
+        "back_one": "ルール {{rule}}、{{count}} 小節前",
+        "back_other": "ルール {{rule}}、{{count}} 小節前",
+        "forward_one": "ルール {{rule}}、{{count}} 小節後",
+        "forward_other": "ルール {{rule}}、{{count}} 小節後",
+        "reason": {
+          "strong": "コーラスの中",
+          "point": "別のマークを越える",
+          "start": "トラックの開始前",
+          "end": "トラックの終了後",
+          "section": "そのセクションの外",
+          "near": "他のキューが近すぎる"
+        }
+      },
+      "tooMany": "このフローは {{count}} 個のホットキューを必要としますが、rekordbox は 8 個までです",
+      "block": {
+        "from": "起点",
+        "direction": "方向",
+        "bars": "距離",
+        "repeat": "繰り返し",
+        "when": "条件",
+        "gap": "先読みの小節数",
+        "place": "配置",
+        "colorMode": "色",
+        "color": "色 {{n}}"
+      },
+      "from": {
+        "drop": "マークした位置から",
+        "first-beat": "トラックの最初のビートから",
+        "last-beat": "トラックの最後のビートから",
+        "intro": "各イントロから",
+        "up": "各ビルドアップから",
+        "down": "各ブレイクダウンから",
+        "chorus": "各コーラスから",
+        "outro": "各アウトロから"
+      },
+      "direction": {
+        "back": "手前へ",
+        "forward": "先へ"
+      },
+      "bars_one": "{{count}} 小節",
+      "bars_other": "{{count}} 小節",
+      "barsZero": "同じビート上",
+      "repeat_one": "1 回",
+      "repeat_other": "{{count}} 回",
+      "repeatEdge": "端まで",
+      "when": {
+        "always": "常に",
+        "fits": "収まる場合",
+        "previous": "前のマークまで",
+        "room": "直後に他のキューがない場合",
+        "clear": "その小節に他のキューがない場合",
+        "first": "マークした位置より前にない場合"
+      },
+      "whenHint": {
+        "always": "マークを越えても毎回配置",
+        "fits": "前のマークと、rekordbox が示すコーラスで止まる。手動で置いたマークでは前のマークでのみ止まる",
+        "previous": "マークのない rekordbox のコーラスは越え、前のマークか、そのマークがあるコーラスで止まる。手動で置いたマークでは前のマークでのみ止まる",
+        "room": "上のルールが選んだ小節数のうちにキューを置くと配置しない",
+        "clear": "上のルールが 1 小節以内にキューを置くと配置しない",
+        "first": "最初のマークより前で、上のルールがそこにキューを置かない場合のみ"
+      },
+      "whenEach": {
+        "fits": "収まる場合",
+        "before_one": "前の {{bars}} 小節に他のキューがない場合",
+        "before_other": "前の {{bars}} 小節に他のキューがない場合",
+        "after_one": "次の {{bars}} 小節に他のキューがない場合",
+        "after_other": "次の {{bars}} 小節に他のキューがない場合",
+        "beforeAny": "前の小節に他のキューがない場合",
+        "afterAny": "次の小節に他のキューがない場合",
+        "beforeShort": "前にキューなし",
+        "afterShort": "後にキューなし",
+        "in": "{{sections}}",
+        "only": "次のセクションのみ",
+        "lineAll": "{{conditions}}のみ。"
+      },
+      "section": {
+        "intro": "イントロ",
+        "up": "ビルドアップ",
+        "down": "ブレイクダウン",
+        "chorus": "コーラス",
+        "outro": "アウトロ"
+      },
+      "inSection": {
+        "intro": "イントロ",
+        "up": "ビルドアップ",
+        "down": "ブレイクダウン",
+        "chorus": "コーラス",
+        "outro": "アウトロ"
+      },
+      "whenEachLead": "。",
+      "place": {
+        "hot": "ホットキュー",
+        "call": "CALL",
+        "both": "ホットキュー + CALL"
+      },
+      "colorMode": {
+        "fixed": "単色",
+        "each": "繰り返しごとに色を変える"
+      },
+      "learnedName": "コレクションから学習",
+      "fromTrackName": "「{{track}}」のように",
+      "learnFailed": "rekordbox コレクションを読み込めませんでした",
+      "sentence": {
+        "every": "毎",
+        "put": "配置",
+        "roomLead": "次の",
+        "roomBars_one": "{{count}} 小節",
+        "roomBars_other": "{{count}} 小節",
+        "roomAfter": "以内に他のキューがない場合"
+      },
+      "manual": {
+        "title": "手動エディタ",
+        "jump": "矢印キーのジャンプ ← →",
+        "unit": "小節単位",
+        "quantize": "クオンタイズ",
+        "gridTolerance": "グリッドの許容範囲",
+        "gridToleranceUnit": "「グリッドからずれたキュー」フィルター用"
+      },
+      "lettersByTime": "文字をトラック順に割り当て",
+      "autoMarkNew": "新しいトラックを自分のフローでマーク",
+      "autoMarkNewHint": "新しいトラックを保存すると、Surco があなたのフローを配置し、要確認に追加します。",
+      "toReviewShown": "要確認を表示",
+      "toReviewShownHint": "Surco が変換または置き換えたトラックと、あなたのフローでマークしたトラックがここに入ります。キューを確認できます。非表示にしても、Surco は保持し続けます。",
+      "lettersByTimeHint": "A は常にトラックの最初のキューになります。各文字を固定のパッドとして使っている場合はオフにしてください。",
+      "autoMarkOnOpen": "キューのないトラックを開いたときにマークを提案",
+      "phrases": {
+        "title": "フレーズ",
+        "show": "キューの下に表示",
+        "auto": "キューの保存時にコメントに入れる",
+        "autoHint": "キューを保存するたびに、コメントに書いた内容の前にカウントが入ります。"
+      },
+      "markPoint": "マークした位置に CALL を置く",
+      "targets": {
+        "title": "フローを次にも配置",
+        "hint": "マークしたプログラムには常にキューが設定されます。Surco はファイルをもとに他のプログラムで同じトラックを見つけ、そこにあるグリッドとキューに合わせてフローを配置します。手動で置いたキューは、置いたプログラムにのみ残ります。",
+        "gets": {
+          "rekordbox": "ホットキューと CALL",
+          "traktor": "ホットキューのみ（青、A から G まで）",
+          "engine": "ホットキューのみ",
+          "serato": "ホットキューのみ（A から H）",
+          "virtualdj": "ホットキューのみ（A から H）"
+        },
+        "caveat": {
+          "traktor": "Traktor は起動時にコレクションを読み込むため、保存時に Surco が Traktor を閉じるよう求めます",
+          "serato": "Serato が開いている場合は、閉じたときに Surco が保存します",
+          "virtualdj": "VirtualDJ が開いている場合は、閉じたときに Surco が保存します"
+        }
+      }
+    }
+  },
+  "cueFlows": {
+    "unnamed": "名前のないフロー",
+    "builtIn": {
+      "mix-in": "Mix in 64",
+      "mix-in-32": "Mix in 32",
+      "mix-in-3x64": "Mix in 64 ×3",
+      "mine": "マイフロー",
+      "one-at-32": "32 にキューを1つ",
+      "calls-only": "CALL のみ",
+      "solo-drops": "ドロップのみ",
+      "frases-rekordbox": "rekordbox のフレーズ",
+      "despues-del-drop": "ドロップの後",
+      "entrada-y-drop": "スタートとドロップ",
+      "entrada-y-salida": "スタートとミックスアウト"
+    },
+    "description": {
+      "solo-drops": "各ドロップに CALL",
+      "frases-rekordbox": "各ドロップに CALL、アウトロの始まりにホットキュー",
+      "mix-in-32": "8 小節前にホットキュー",
+      "mix-in": "16 小節前にホットキュー",
+      "despues-del-drop": "16 小節後にホットキュー",
+      "entrada-y-drop": "スタートと 16 小節前",
+      "entrada-y-salida": "スタート、ドロップ前、アウトロ開始",
+      "mix-in-3x64": "16、32、48 小節前"
+    },
+    "tag": {
+      "rekordbox": "rekordbox",
+      "rekordboxHint": "アウトロなどフレーズに付くマークには rekordbox のフレーズ解析が必要です"
+    }
+  }
+}

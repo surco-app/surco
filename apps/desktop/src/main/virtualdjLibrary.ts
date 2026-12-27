@@ -46,13 +46,17 @@ export function virtualdjHomeDir(
   return !holds(documents) && holds(local) ? local : documents
 }
 
-export function virtualdjDriveRoots(dir: string, volumes: string[]): VirtualdjRoot[] {
+export function virtualdjDriveRoots(
+  dir: string,
+  volumes: string[],
+  exists: (path: string) => boolean = existsSync,
+): VirtualdjRoot[] {
   const drives = volumes.map((volume) => ({ dir: join(volume, 'VirtualDJ'), root: volume }))
   const homeDrive = drives.find((d) => resolve(d.dir) === resolve(dir))
   return [
     homeDrive ? { ...homeDrive, home: true } : { dir, root: '/' },
     ...drives.filter((d) => d !== homeDrive),
-  ].filter((r) => existsSync(join(r.dir, 'database.xml')))
+  ].filter((r) => exists(join(r.dir, 'database.xml')))
 }
 
 export function virtualdjWindowsRoots(
@@ -63,12 +67,16 @@ export function virtualdjWindowsRoots(
   return virtualdjDriveRoots(dir, [...drives()])
 }
 
-export function virtualdjLibraryRoots(dir: string, volumesRoot: string): VirtualdjRoot[] {
+export function virtualdjLibraryRoots(
+  dir: string,
+  volumesRoot: string,
+  exists?: (path: string) => boolean,
+): VirtualdjRoot[] {
   let volumes: string[] = []
   try {
     volumes = readdirSync(volumesRoot).map((name) => join(volumesRoot, name))
   } catch {}
-  return virtualdjDriveRoots(dir, volumes)
+  return virtualdjDriveRoots(dir, volumes, exists)
 }
 
 // The home library is Local, so a drive keeps its name under Volumes: a drive named Local
@@ -224,6 +232,7 @@ export function virtualdjCollection(library: VirtualdjLibrary, surco?: string): 
     title: s.title,
     artist: s.artist,
     ...(s.lengthSeconds ? { durationSec: s.lengthSeconds } : {}),
+    playCount: s.playCount ?? 0,
   }))
 }
 
@@ -232,6 +241,8 @@ function metaOf(song: VirtualdjSong | undefined): AppleMusicTrackMeta {
   if (song?.secondsPerBeat) meta.bpm = String(Number((60 / song.secondsPerBeat).toFixed(2)))
   if (song?.key) meta.key = song.key
   if (song?.firstSeen) meta.addedAt = song.firstSeen * 1000
+  const plays = song?.playCount ?? 0
+  if (plays > 0) meta.playCount = plays
   return meta
 }
 

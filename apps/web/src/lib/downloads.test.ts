@@ -51,6 +51,27 @@ describe('pickInstallerRelease', () => {
   })
 })
 
+describe('installer releases for the download button', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  // The button takes the first asset ending in .exe. winget's copy also ends that way, and a
+  // visitor given it would vanish from the install count, which leaves that file out.
+  it('never offers the copy published for winget', async () => {
+    const assets = [
+      { name: 'Surco-1.57.0-winget.exe', browser_download_url: 'winget' },
+      { name: 'Surco-1.57.0-Setup.exe', browser_download_url: 'setup' },
+    ]
+    vi.stubGlobal(
+      'fetch',
+      async () => new Response(JSON.stringify([{ tag_name: 'v1.57.0', assets }])),
+    )
+    const [release] = await fetchInstallerReleasesCached('test/winget-copy')
+    expect(release.assets?.map((a) => a.browser_download_url)).toEqual(['setup'])
+  })
+})
+
 describe('fetchAllReleases', () => {
   afterEach(() => {
     vi.unstubAllGlobals()
@@ -63,6 +84,13 @@ describe('fetchAllReleases', () => {
   // GitHub caps per_page at 100 and the repo already has 77 releases; once it
   // crosses 100 a single request would silently drop the oldest releases —
   // exactly the ones holding the early download counts.
+  // GitHub has answered this listing with an empty 200 for every repo. Taken as true, it would
+  // read as Surco having no downloads.
+  it('refuses an empty listing instead of reporting no releases', async () => {
+    vi.stubGlobal('fetch', async () => new Response('[]'))
+    await expect(fetchAllReleases('o/r')).rejects.toThrow()
+  })
+
   it('follows pagination past the 100-release page size', async () => {
     const first = Array.from({ length: 100 }, (_, i) => release(`v${i}`))
     const second = [release('v100'), release('v101')]
@@ -184,6 +212,28 @@ describe('fetchInstallerReleasesCached', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1)
     expect(b).toEqual(a)
     expect(c).toEqual(a)
+  })
+
+  // A visit between the web deploy and the end of the installer upload falls back to the
+  // previous build on purpose. A cache that lasts the whole session pinned that fallback:
+  // the page announced "New in 1.56" right above a v1.55.1 download until the tab closed.
+  it('asks GitHub again once the stored list is ten minutes old', async () => {
+    stubStorage()
+    vi.useFakeTimers()
+    const newer = { ...installer, tag_name: 'v0.98.0' }
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(ok([installer]))
+      .mockResolvedValueOnce(ok([newer, installer]))
+    vi.stubGlobal('fetch', fetchMock)
+
+    await fetchInstallerReleasesCached('surco-app/surco-releases')
+    vi.advanceTimersByTime(10 * 60 * 1000 + 1)
+    const fresh = await fetchInstallerReleasesCached('surco-app/surco-releases')
+    vi.useRealTimers()
+
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    expect(fresh[0].tag_name).toBe('v0.98.0')
   })
 
   // A failed request must not be cached: the visitor would then be stuck with the

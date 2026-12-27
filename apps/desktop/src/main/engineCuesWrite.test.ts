@@ -13,6 +13,7 @@ import { ENGINE_3_SCHEMA } from './engine3Fixture'
 import { decodeQuickCues, inflateEngineBlob } from './engineBlobs'
 import { readEngineTrackCues } from './engineCues'
 import { applyEngineCuesBatch } from './engineCuesWrite'
+import { openingEngineDuringTheWait } from './engineLateOpen.fixture'
 import { withEngineDatabase } from './engineLibrary'
 import { analysedTrack, MAIN_CUE_TAIL, quickCuesRaw } from './enginePerformanceFixture'
 import { openEngineDb, readEnginePlaylist, readEngineTree } from './enginePlaylists'
@@ -172,7 +173,7 @@ describe.each(['3.0.2', '2.18'] as const)('applyEngineCuesBatch on a %s library'
     expect(after.slots[0].bytes).toEqual(before.slots[0].bytes)
     expect(after.slots.map((s) => s.cue)).toEqual([
       SLOTS[0],
-      { label: '', sample: 44100 * 24, argb: hotCueArgb(42) },
+      { label: 'Cue 2', sample: 44100 * 24, argb: hotCueArgb(42) },
       null,
       { label: 'Drop', sample: 44100 * 16, argb: 0xfff4d338 },
       null,
@@ -195,6 +196,33 @@ describe.each(['3.0.2', '2.18'] as const)('applyEngineCuesBatch on a %s library'
       sample: 44100 * 32,
       argb: hotCueArgb(42),
     })
+  })
+
+  // Engine names a pad after its number, so a cue taken to another pad with its old number
+  // would leave two pads called the same.
+  it('renames a cue still called after its pad when it changes pad, and keeps the name the DJ wrote', async () => {
+    const dir = await library(schema)
+    await applyEngineCuesBatch(
+      dir,
+      [
+        op(dir, [
+          { ms: 4000, kind: 1, color: 33 },
+          { id: '0', ms: 8000, kind: 2, color: 33 },
+          { id: '3', ms: 32000, kind: 3, color: 33 },
+        ]),
+      ],
+      deps(),
+    )
+    expect(slotsOf(dir).slots.map((s) => s.cue?.label ?? null)).toEqual([
+      'Cue 1',
+      'Cue 2',
+      'Drop',
+      null,
+      null,
+      null,
+      null,
+      null,
+    ])
   })
 
   it('empties the pad of a hot cue the DJ removed', async () => {
@@ -268,6 +296,49 @@ describe('applyEngineCuesBatch', () => {
     expect(existsSync(backupOf(dbFile(dir), 'backup'))).toBe(false)
   })
 
+  // An undo can drop the op while the write waits for Engine DJ to close, after the queue
+  // handed it over: what it took back must not land.
+  it('writes nothing of an op taken out of the queue while Engine DJ was closing', async () => {
+    const dir = await library()
+    const before = slotsOf(dir)
+    let queued = true
+    const result = await applyEngineCuesBatch(
+      dir,
+      [op(dir, [UNTOUCHED, { ms: 24000, kind: 2, color: 42 }])],
+      deps({
+        ensureClosed: vi.fn(async () => {
+          queued = false
+          return true
+        }),
+        stillQueued: () => queued,
+      }),
+    )
+    expect(result).toMatchObject({
+      ok: true,
+      wrote: false,
+      outcomes: [{ id: 'op1', applied: false, reason: 'cancelled' }],
+    })
+    expect(slotsOf(dir)).toEqual(before)
+  })
+
+  it('does not ask Engine DJ to close for a batch whose every op was taken out of the queue', async () => {
+    const dir = await library()
+    const before = slotsOf(dir)
+    const ensureClosed = vi.fn(async () => true)
+    const result = await applyEngineCuesBatch(
+      dir,
+      [op(dir, [UNTOUCHED, { ms: 24000, kind: 2, color: 42 }])],
+      deps({ ensureClosed, stillQueued: () => false }),
+    )
+    expect(result).toMatchObject({
+      ok: true,
+      wrote: false,
+      outcomes: [{ id: 'op1', applied: false, reason: 'cancelled' }],
+    })
+    expect(ensureClosed).not.toHaveBeenCalled()
+    expect(slotsOf(dir)).toEqual(before)
+  })
+
   it('reads the library again after Engine DJ quits, so what Engine saved on quitting is kept', async () => {
     const dir = await library()
     const savedOnQuit = () => {
@@ -292,7 +363,7 @@ describe('applyEngineCuesBatch', () => {
     db.close()
     expect(title).toBe('Saved by Engine')
     expect(slotsOf(dir).slots[1].cue).toEqual({
-      label: '',
+      label: 'Cue 2',
       sample: 44100 * 24,
       argb: hotCueArgb(42),
     })
@@ -320,6 +391,56 @@ describe('applyEngineCuesBatch', () => {
       title: 'Saved on quit',
     })
     db.close()
+  })
+
+  // The write waits for Surco's own read of a big library, long enough for the DJ to open
+  // Engine, whose changes the swap would throw away.
+  it('refuses when Engine DJ opens while the write waits for a read', async () => {
+    const dir = await library()
+    const result = await openingEngineDuringTheWait(dbFile(dir), () =>
+      applyEngineCuesBatch(dir, [op(dir, [UNTOUCHED, { ms: 24000, kind: 2, color: 42 }])], deps()),
+    )
+    expect(result).toEqual({ ok: false, reason: 'rekordbox-running' })
+  })
+
+  // Engine can hold a pad a hair before the start of the file. The DJ who had one could save
+  // no other cue of that track, on any attempt.
+  it('saves the other pads of a track with one before the start, and leaves that one alone', async () => {
+    const dir = await library()
+    const db = new Database(dbFile(dir))
+    db.prepare('UPDATE PerformanceData SET quickCues = ? WHERE trackId = 1').run(
+      Buffer.from(
+        analysedTrack(1, [{ label: 'Intro', sample: -441, argb: 0xfff4d338 }])
+          .quickCues as Uint8Array,
+      ),
+    )
+    db.close()
+    const early = slotsOf(dir).slots[0]
+    const result = await applyEngineCuesBatch(
+      dir,
+      [
+        op(dir, [
+          { id: '0', ms: -10, kind: 1, color: 33 },
+          { ms: 24000, kind: 2, color: 42 },
+        ]),
+      ],
+      deps(),
+    )
+    expect(result).toMatchObject({ ok: true, wrote: true })
+    expect(slotsOf(dir).slots[0]).toEqual(early)
+    expect(slotsOf(dir).slots[1].cue).toMatchObject({ sample: 24 * 44100 })
+  })
+
+  it('still refuses a new pad before the start', async () => {
+    const dir = await library()
+    const result = await applyEngineCuesBatch(
+      dir,
+      [op(dir, [UNTOUCHED, { ms: -10, kind: 2, color: 42 }])],
+      deps(),
+    )
+    expect(result).toMatchObject({
+      outcomes: [{ applied: false, notices: [{ code: 'cues-invalid' }] }],
+    })
   })
 
   it('refuses a save on pads Engine DJ changed as it quit', async () => {
@@ -440,7 +561,7 @@ describe('applyEngineCuesBatch alongside another write to the same library', () 
     ).map((r) => r.path)
     db.close()
     expect(paths).toEqual(['../Music/a.mp3', '../Music/b.mp3'])
-    expect(slotsOf(dir).slots[1].cue?.label).toBe('')
+    expect(slotsOf(dir).slots[1].cue?.label).toBe('Cue 2')
   })
 })
 
@@ -627,6 +748,23 @@ describe('playlists chosen in the editor for a track, written to Engine DJ', () 
     const db = openEngineDb(dir)
     expect(db?.prepare('SELECT count(*) AS n FROM Track').get()).toEqual({ n: 3 })
     db?.close()
+  })
+
+  // The library is a copy in memory until it replaces the file in one rename, so the rest of
+  // the app can run between groups of ops: a batch of thousands held Surco still for seconds.
+  it('lets the rest of the app run between groups of tracks, while working them out and while writing them, and still writes them all at once', async () => {
+    const dir = await crates()
+    const meta = rekordboxMetaFrom({ ...emptyMetadata(), artist: 'Danny Gibson', title: 'Love Ya' })
+    const ops = Array.from({ length: 250 }, (_, i) =>
+      track(dir, { id: `t${i}`, path: resolve(dir, `../Music/new ${i}.flac`), meta, add: true }),
+    )
+    const pause = vi.fn(async () => {})
+    const result = await applyEngineCuesBatch(dir, ops, { ...deps(), pause })
+    expect(result.ok && result.outcomes.every((o) => o.applied)).toBe(true)
+    const db = openEngineDb(dir)
+    expect(db?.prepare('SELECT count(*) AS n FROM Track').get()).toEqual({ n: 252 })
+    db?.close()
+    expect(pause).toHaveBeenCalledTimes(6)
   })
 
   it('adds an Engine track for an add op with no playlists, so a conversion made while Engine was open still lands in its collection', async () => {

@@ -58,6 +58,6 @@ describe('features page Player block', () => {
   it('lists the ten lines of the Player block', async () => {
     const container = await render()
     const block = container.querySelector('[data-testid="features-group-player"]')
-    expect(block?.querySelectorAll('details')).toHaveLength(10)
+    expect(block?.querySelectorAll('[data-testid="features-item"]')).toHaveLength(10)
   })
 })

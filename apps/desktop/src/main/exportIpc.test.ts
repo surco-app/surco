@@ -1,3 +1,6 @@
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const { handlers, showSaveDialog, showOpenDialog } = vi.hoisted(() => ({
@@ -6,7 +9,10 @@ const { handlers, showSaveDialog, showOpenDialog } = vi.hoisted(() => ({
     canceled: true,
     filePath: undefined,
   })),
-  showOpenDialog: vi.fn(async (_opts: { title?: string }) => ({ canceled: true, filePaths: [] })),
+  showOpenDialog: vi.fn(async (_opts: { title?: string; filters?: unknown }) => ({
+    canceled: true,
+    filePaths: [] as string[],
+  })),
 }))
 
 vi.mock('electron', () => ({
@@ -51,14 +57,61 @@ describe('the export dialogs', () => {
     ['dialog:exportM3u', 'Export to M3U8', ''],
     ['dialog:exportSettings', 'Export the settings'],
     ['dialog:importSettings', 'Import the settings'],
+    ['dialog:exportCueFlow', 'Export the flow', '{}', 'x'],
+    ['dialog:importCueFlow', 'Import a flow'],
   ])('titles %s in the app language', async (channel, title, ...args) => {
-    registerExportIpc(() => createMenuT('en'))
+    registerExportIpc(() => createMenuT('en'), vi.fn())
     expect(await titleOf(channel, ...args)).toBe(title)
   })
 
   it('names the stats image in the app language', async () => {
-    registerExportIpc(() => createMenuT('en'))
+    registerExportIpc(() => createMenuT('en'), vi.fn())
     await handlers.get('dialog:exportStatsImage')?.({}, 'data:image/png;base64,')
     expect(showSaveDialog.mock.calls[0]?.[0].defaultPath).toBe('My Surco stats.png')
+  })
+})
+
+// The exported file is what the user sends to another DJ, so it must carry the flow's
+// own name and the extension Surco is registered to open on a double click.
+describe('exporting a cue flow', () => {
+  it('writes the package to the chosen path as a .surcoflow named after the flow', async () => {
+    const path = join(mkdtempSync(join(tmpdir(), 'surco-export-')), 'Mine.surcoflow')
+    showSaveDialog.mockResolvedValueOnce({ canceled: false, filePath: path } as never)
+    registerExportIpc(() => createMenuT('en'), vi.fn())
+    const saved = await handlers.get('dialog:exportCueFlow')?.({}, '{"surcoflow":1}', 'A/B: C')
+    expect(showSaveDialog.mock.calls[0]?.[0].defaultPath).toBe('A B C.surcoflow')
+    expect(saved).toBe(path)
+    expect(readFileSync(path, 'utf8')).toBe('{"surcoflow":1}')
+  })
+
+  it('gives null when the save dialog is cancelled', async () => {
+    registerExportIpc(() => createMenuT('en'), vi.fn())
+    expect(await handlers.get('dialog:exportCueFlow')?.({}, '{}', 'x')).toBeNull()
+  })
+})
+
+// The Import dialog is one more way in: whatever it picks takes the same route as a
+// double-clicked file, and a file Surco cannot read still says so instead of doing nothing.
+describe('importing a cue flow', () => {
+  it('routes the picked file text, or empty text when it is not a flow', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'surco-import-'))
+    const good = join(dir, 'a.surcoflow')
+    writeFileSync(good, '{"surcoflow":1}')
+    const route = vi.fn()
+    registerExportIpc(() => createMenuT('en'), route)
+
+    showOpenDialog.mockResolvedValueOnce({ canceled: false, filePaths: [good] } as never)
+    await handlers.get('dialog:importCueFlow')?.({})
+    showOpenDialog.mockResolvedValueOnce({
+      canceled: false,
+      filePaths: [join(dir, 'gone.surcoflow')],
+    } as never)
+    await handlers.get('dialog:importCueFlow')?.({})
+    await handlers.get('dialog:importCueFlow')?.({})
+
+    expect(showOpenDialog.mock.calls[0]?.[0].filters).toEqual([
+      { name: 'Surco flow', extensions: ['surcoflow'] },
+    ])
+    expect(route.mock.calls).toEqual([['{"surcoflow":1}'], ['']])
   })
 })

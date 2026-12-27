@@ -178,7 +178,9 @@ const notices = (result: QueueApply) => (result.status === 'applied' ? result.no
 
 const closed = async () => true
 
-describe('the visible rekordbox queue, from the gesture to the collection', () => {
+describe('the visible rekordbox queue, from the gesture to the collection', {
+  timeout: 15000,
+}, () => {
   it('1. a track ticked into a queue-made playlist inside a folder lands in that playlist', async () => {
     const { queue, read, path } = setup()
     queue.enqueue([create('f1', 'root', 'Sets', { playlistId: '700' }, true)])

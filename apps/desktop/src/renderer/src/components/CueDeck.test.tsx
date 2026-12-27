@@ -201,6 +201,13 @@ describe('CueDeck', () => {
     )
   })
 
+  // A set pad that lights under the pointer while the program's analysis is of another audio
+  // reads as a pad that would jump there, and it does nothing.
+  it('keeps a set pad unlit under the pointer while the pads are off', () => {
+    setup({ cues: [{ key: 'g', kind: 1, color: 22 }], padsOff: 'Off' })
+    expect(screen.getByTestId('cues-pad-A').className).not.toMatch(/(^|\s)hover:bg-/)
+  })
+
   it('names the ✕ in its tooltip as deleting this CALL, so it never reads as the trash that clears every cue', () => {
     setup()
     expect(hoverTooltip(screen.getByTestId('cues-memory-remove'))).toBe('Delete this CALL')

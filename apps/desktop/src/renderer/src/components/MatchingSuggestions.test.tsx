@@ -260,4 +260,15 @@ describe('MatchingSuggestionsToggle', () => {
     render(<MatchingSuggestionsToggle open disabled onToggle={vi.fn()} />)
     expect(screen.getByTestId('matching-suggestions-toggle')).toBeDisabled()
   })
+
+  // Matching's suggestions load after the list: a toggle that appeared from nothing could push
+  // the list's own buttons onto a second line. Its place is kept, unseen and out of reach,
+  // until there is something to toggle.
+  it('keeps its place, unseen and out of the tab order, while the suggestions are not there', () => {
+    render(<MatchingSuggestionsToggle open pending onToggle={vi.fn()} />)
+    expect(screen.queryByTestId('matching-suggestions-toggle')).toBeNull()
+    const place = screen.getByTestId('matching-suggestions-toggle-place')
+    expect(place).toHaveAttribute('aria-hidden', 'true')
+    expect(within(place).queryByRole('button', { hidden: true })).toBeNull()
+  })
 })

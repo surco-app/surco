@@ -12,10 +12,11 @@ import type { TrackCues } from '../../../shared/types'
 import '../i18n'
 import { startDraft } from '../../../shared/cueDraft'
 import { resetEditorSections } from '../hooks/useEditorSections'
-import { cueDraftKey, keepDraft, resetCueSession } from '../lib/cueSession'
+import { cueDraftKey, keepAutoMark, keepDraft, resetCueSession } from '../lib/cueSession'
 import { SettingsProvider } from '../lib/settingsContext'
 import { type ApiOverrides, installApi } from '../test/api'
 import { saveAllItem } from '../test/cueSaveAll'
+import { auditHeard } from '../test/heardGrid'
 import { hoverTooltip } from '../test/tooltip'
 import { CuesSection } from './CuesSection'
 
@@ -69,7 +70,7 @@ function setup(
   over: ApiOverrides = {},
   path = '/m/e.wav',
 ) {
-  const saveRekordboxCues = vi.fn<Api['cues']['save']>(async () => {})
+  const saveRekordboxCues = vi.fn<Api['cues']['save']>(async () => ({ skipped: [] }))
   installApi({
     traktorCanSave: async () => canSave,
     ...over,
@@ -285,12 +286,13 @@ describe('CuesSection on a Traktor track', () => {
     return probe.style.backgroundColor
   })()
 
-  it('previews Auto mark in Traktor blue, not in the flow colours', async () => {
-    dropProposals.mockReset().mockReturnValue([{ ms: bar(64), sure: true, quietBars: 8 }])
-    const input: DropInput = { grid: GRID, phrases: [], words: new Uint16Array(3000) }
-    setup(READ, 'traktor:HD/:m/:e.wav', async () => input)
+  it('previews the Auto mark suggestions in Traktor blue, not in the flow colours', async () => {
+    keepAutoMark('traktor:HD/:m/:e.wav', {
+      kind: 'proposed',
+      proposals: [{ ms: bar(64), sure: true, quietBars: 8 }],
+    })
+    setup(READ, 'traktor:HD/:m/:e.wav')
     await ready()
-    fireEvent.click(screen.getByTestId('cues-auto-mark'))
     await waitFor(() =>
       expect(screen.getAllByTestId(/^cue-wave-ghost-hot-/).length).toBeGreaterThan(0),
     )
@@ -388,13 +390,17 @@ describe('CuesSection on a Traktor track', () => {
       READ.contentId,
       async () => null,
       true,
-      { cues: { gridFit: rekordboxGridFit } },
+      {
+        cues: {
+          gridFit: rekordboxGridFit,
+          gridAudit: async (_id, beats) => auditHeard({ bpm: 120, firstMs: 454 }, beats),
+        },
+      },
     )
     await ready()
     fireEvent.click(screen.getByTestId('section-maximize'))
     await waitFor(() => expect(screen.getByTestId('cues-grid-auto')).toBeEnabled())
     fireEvent.click(screen.getByTestId('cues-grid-auto'))
-    fireEvent.click(screen.getByTestId('cues-save'))
     await waitFor(() => expect(saveRekordboxCues).toHaveBeenCalled())
     const [[req]] = saveRekordboxCues.mock.calls[0]
     expect(req.wanted?.map((c) => c.ms)).toEqual([bar(16) - 46])

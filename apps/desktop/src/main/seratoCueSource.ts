@@ -1,4 +1,5 @@
 import { realpathSync } from 'node:fs'
+import type { GridReviews } from '../shared/gridReview'
 import { seratoFileOf } from '../shared/seratoContent'
 import type { LiveCues, TrackCues } from '../shared/types'
 import type { CueQueue, CueSource } from './cueSource'
@@ -18,6 +19,8 @@ export function seratoCueSource(
   host: {
     words: (file: string, priority?: 'high' | 'low') => Promise<Uint16Array | null>
     fine?: (file: string) => Promise<Uint8Array | null>
+    fileMs?: (file: string) => Promise<number | null>
+    reviews?: () => GridReviews
     queue: CueQueue
     applyQuietly: () => void
   },
@@ -45,10 +48,12 @@ export function seratoCueSource(
       if (!read?.analysed) return null
       const file = seratoFileOf(contentId)
       const path = collection()
-      const fromRekordbox = rekordboxInput(file, {
+      const fromRekordbox = await rekordboxInput(file, {
         collection: path,
         key: path ? await keyOf(path) : undefined,
         realPath: (p) => realpathSync(p),
+        fileMs: host.fileMs,
+        reviews: host.reviews,
       })
       if (fromRekordbox) return fromRekordbox
       const words = await host.words(file, priority)

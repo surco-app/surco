@@ -1,4 +1,10 @@
-import { checkOfAudit, type GridAudit, type GridCheck } from '../../../shared/gridAudit'
+import {
+  checkOfAudit,
+  type GridAudit,
+  type GridAuditPriority,
+  type GridCheck,
+  heardWindows,
+} from '../../../shared/gridAudit'
 
 type Heard = (contentId: string, beats: number[], audit: GridAudit | null) => void
 const heard = new Set<Heard>()
@@ -10,13 +16,19 @@ export function onGridHeard(listener: Heard): () => void {
   return () => heard.delete(listener)
 }
 
+// asWritten hears the beats as Surco would save them. Such a reading is not told to the list,
+// which holds the grid as the program stores it: on the stored grid's very beats the two differ.
 export async function gridAuditOf(
   contentId: string,
   beats: number[],
-  priority: 'high' | 'low',
+  priority: GridAuditPriority,
+  asWritten = false,
 ): Promise<GridAudit | null> {
-  const audit = await window.api.cues.gridAudit(contentId, beats, priority)
-  if (priority === 'high') for (const listener of heard) listener(contentId, beats, audit)
+  const audit = asWritten
+    ? await window.api.cues.gridAudit(contentId, beats, priority, true)
+    : await window.api.cues.gridAudit(contentId, beats, priority)
+  if (priority === 'high' && !asWritten)
+    for (const listener of heard) listener(contentId, beats, audit)
   return audit
 }
 
@@ -26,13 +38,28 @@ export function measuredCheckOf(audit: GridAudit | null, kicks: number[]): GridC
   return check.kind === 'unmeasured' ? null : check
 }
 
+// The check with each window it heard, to tell where along the track a fit moves the grid. The
+// list keeps a check for every track and needs no windows.
+export function judgedCheckOf(audit: GridAudit | null, kicks: number[]): GridCheck | null {
+  const check = measuredCheckOf(audit, kicks)
+  if (!audit || check?.kind !== 'measured') return check
+  return {
+    ...check,
+    heard: { periodMs: audit.periodMs, windows: heardWindows(audit, kicks) ?? [] },
+  }
+}
+
+// What Auto judges on. A reading an older detector left, handed back when the file cannot be
+// heard now, is no reading to save on with nobody looking.
 export async function auditCheckOf(
   contentId: string,
   beats: number[],
   priority: 'high' | 'low',
   kicks: number[],
+  asWritten = false,
 ): Promise<GridCheck | null> {
-  return measuredCheckOf(await gridAuditOf(contentId, beats, priority).catch(() => null), kicks)
+  const audit = await gridAuditOf(contentId, beats, priority, asWritten).catch(() => null)
+  return judgedCheckOf(audit?.stale ? null : audit, kicks)
 }
 
 export function beatsKey(beats: number[]): string {

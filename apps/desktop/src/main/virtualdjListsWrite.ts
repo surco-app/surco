@@ -12,6 +12,8 @@ import {
 } from 'node:fs'
 import { basename, dirname, join, relative, sep } from 'node:path'
 import log from 'electron-log/main'
+import { validVirtualdjListName as validVirtualdjName } from '../shared/playlistNames'
+import { sortedSlots } from '../shared/playlistOrder'
 import { settleSeparators, withoutBreaks } from '../shared/separatorRefs'
 import type {
   PlaylistAddReport,
@@ -48,14 +50,8 @@ export function virtualdjListsDir(roots: VirtualdjRoot[]): string | null {
   return home ? join(home.dir, 'MyLists') : null
 }
 
-const FORBIDDEN_IN_NAME = /[/:]/
-const FORBIDDEN_IN_WINDOWS_NAME = /[/:\\*?"<>|]/
-const hasControl = (name: string): boolean => [...name].some((c) => c.charCodeAt(0) < 32)
-
 export function validVirtualdjListName(name: string): boolean {
-  if (name.trim() === '') return false
-  if (process.platform !== 'win32') return !FORBIDDEN_IN_NAME.test(name)
-  return !FORBIDDEN_IN_WINDOWS_NAME.test(name) && !hasControl(name)
+  return validVirtualdjName(name, process.platform)
 }
 
 interface Snapshot {
@@ -237,6 +233,8 @@ export function virtualdjEditFiles(
     files[listFileOf(lists, childId(edit.parentId, edit.name.trim()))] = null
     return files
   }
+  // The order file is not stamped, as for a move: the lists named are found again when written.
+  if (edit.kind === 'sortNodes') return {}
   const own = listFileOf(lists, edit.playlistId)
   if (
     edit.kind === 'add' ||
@@ -458,7 +456,10 @@ function staleList(d: ListsDraft, op: EditOp): boolean {
 
 function applyTreeEdit(
   d: ListsDraft,
-  edit: Extract<RekordboxPlaylistEdit, { kind: 'create' | 'rename' | 'delete' | 'moveNode' }>,
+  edit: Extract<
+    RekordboxPlaylistEdit,
+    { kind: 'create' | 'rename' | 'delete' | 'moveNode' | 'sortNodes' }
+  >,
 ): { createdId?: string } | RekordboxEditRefusal {
   if (edit.kind === 'create') {
     const name = edit.name.trim()
@@ -474,6 +475,13 @@ function applyTreeEdit(
     } else put(d, file, NEW_LIST)
     setOrder(d, level, [...order, name])
     return { createdId: edit.parentId === 'root' ? name : `${edit.parentId}/${name}` }
+  }
+  if (edit.kind === 'sortNodes') {
+    const level = levelOf(d, edit.parentId)
+    if (level === null) return 'stale'
+    const names = edit.ids.map((id) => nfc(id.split('/').at(-1) ?? ''))
+    setOrder(d, level, sortedSlots(orderAt(d, level), nfc, names))
+    return {}
   }
   const node = nodeOf(d, edit.playlistId)
   if (!node) return 'stale'

@@ -14,7 +14,13 @@ function build(locale = 'en', mac = true, windows = false) {
     checkForUpdates: vi.fn(),
     mac,
     windows,
-    view: { listWaves: true, listPositions: false, railNames: true, sidebar: true },
+    view: {
+      listWaves: true,
+      stackedWaves: true,
+      listPositions: false,
+      railNames: true,
+      sidebar: true,
+    },
   })
   return { template, run }
 }
@@ -183,6 +189,18 @@ describe('View menu list waves', () => {
     expect(item.checked).toBe(true)
     click(item)
     expect(run).toHaveBeenCalledWith('toggle-list-waves')
+  })
+})
+
+// The lanes over the decks cost the list 176 px, so the View menu offers them as a choice too.
+describe('View menu stacked waves', () => {
+  it('ticks the waves while they are shown and toggles them through the command', () => {
+    const { template, run } = build()
+    const item = itemFor(menu(template, 'View'), 'Stacked Waves')
+    expect(item.type).toBe('checkbox')
+    expect(item.checked).toBe(true)
+    click(item)
+    expect(run).toHaveBeenCalledWith('toggle-stacked-waves')
   })
 })
 

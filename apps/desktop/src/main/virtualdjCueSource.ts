@@ -1,6 +1,7 @@
 import { realpathSync } from 'node:fs'
 import { HOT_KINDS } from '../shared/cueRules'
 import { gridFingerprint } from '../shared/gridEdit'
+import type { GridReviews } from '../shared/gridReview'
 import { nearestHotCueColor } from '../shared/rekordboxCueColors'
 import type { TrackCueRow, TrackCues } from '../shared/types'
 import { virtualdjFileOf } from '../shared/virtualdjContent'
@@ -77,6 +78,8 @@ export function virtualdjCueSource(
     roots: () => VirtualdjRoot[]
     words: (file: string, priority?: 'high' | 'low') => Promise<Uint16Array | null>
     fine?: (file: string) => Promise<Uint8Array | null>
+    fileMs?: (file: string) => Promise<number | null>
+    reviews?: () => GridReviews
     beatGrid: BeatGridOf
     queue: CueQueue
     applyQuietly: CueSource['applyQuietly']
@@ -110,10 +113,12 @@ export function virtualdjCueSource(
       if (!read?.analysed) return null
       const file = virtualdjFileOf(contentId)
       const path = collection()
-      const fromRekordbox = rekordboxInput(file, {
+      const fromRekordbox = await rekordboxInput(file, {
         collection: path,
         key: path ? await keyOf(path) : undefined,
         realPath: (p) => realpathSync(p),
+        fileMs: host.fileMs,
+        reviews: host.reviews,
       })
       if (fromRekordbox) return fromRekordbox
       const words = await host.words(file, priority)

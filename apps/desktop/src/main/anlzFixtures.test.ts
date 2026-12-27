@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { beatGrid } from './anlz'
+import { beatGrid, heardBeats } from './anlz'
 import { anlzFixture, sectionOf, spikeAudio, tags } from './spikeAudioFixture'
 
 // What rekordbox 7 wrote for the spike's synthetic track: the target Surco's own analysis
@@ -36,6 +36,22 @@ describe('rekordbox 7 analysis fixtures', () => {
     expect(beats[0]).toMatchObject({ ms: 99, beat: 1 })
     expect(beatGrid(anlzFixture('mp3', 'DAT'))[0].ms).toBe(150)
     expect(beatGrid(anlzFixture('m4a', 'DAT'))[0].ms).toBe(122)
+  })
+
+  // rekordbox laid the first beat on samples 4388, 6644 and 5412 at 44.1 kHz (docs/anlz-secciones.md):
+  // heard with PQT2 it is there to the microsecond, where PQTZ alone has it up to 0.66 ms early.
+  it('hears the first beat on the sample rekordbox laid it, to the microsecond', () => {
+    const early = (kind: 'wav' | 'mp3' | 'm4a', sample: number) =>
+      (sample / 44100) * 1000 - heardBeats(anlzFixture(kind, 'DAT'), anlzFixture(kind, 'EXT'))[0]
+    for (const [kind, sample] of [
+      ['wav', 4388],
+      ['mp3', 6644],
+      ['m4a', 5412],
+    ] as const) {
+      expect(early(kind, sample)).toBeGreaterThanOrEqual(0)
+      expect(early(kind, sample)).toBeLessThan(0.001)
+    }
+    expect(heardBeats(anlzFixture('wav', 'DAT'), anlzFixture('wav', 'EXT'))).toHaveLength(227)
   })
 
   it('finds a whole section, header included, by tag and position', () => {

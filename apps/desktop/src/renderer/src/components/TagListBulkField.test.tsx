@@ -3,13 +3,26 @@ import '@testing-library/jest-dom/vitest'
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { TrackMetadata } from '../../../shared/types'
-import { GROUPING_TAGS } from '../lib/bulkEdit'
+import { GENRE_TAGS, GROUPING_TAGS } from '../lib/bulkEdit'
 import { flushPendingEdits } from '../lib/pendingEdits'
 import type { TrackItem } from '../types'
 import { SuggestionChips } from './SuggestionChips'
 import { TagListBulkField } from './TagListBulkField'
 
 afterEach(cleanup)
+
+const overflow = vi.hoisted(() => ({ visibleCount: Number.POSITIVE_INFINITY }))
+vi.mock('../hooks/useChipOverflow', () => ({
+  useChipOverflow: (suggestions: string[]) => ({
+    containerRef: { current: null },
+    measureRef: { current: null },
+    visibleCount: Math.min(overflow.visibleCount, suggestions.length),
+  }),
+}))
+afterEach(() => {
+  overflow.visibleCount = Number.POSITIVE_INFINITY
+  window.localStorage.clear()
+})
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
@@ -79,6 +92,85 @@ function rowOrder(id: string): string[] {
 function openRows(): void {
   fireEvent.click(screen.getByTestId('grouping-per-track-toggle'))
 }
+
+// The genres of a release land seconds after the selection is on screen, and must not push the
+// fields under them down. A tag the DJ adds by hand is another matter: nothing else shows it.
+describe('TagListBulkField with genres that arrive late', () => {
+  function genreField(presets: string[], genres: string[], id = 'g') {
+    return (
+      <TagListBulkField
+        label="Genre"
+        list={GENRE_TAGS}
+        presets={presets}
+        tracks={genres.map((genre, i) => track(`${id}${i}`, { genre }))}
+        onChangeTracks={() => {}}
+      />
+    )
+  }
+
+  it('keeps their line from the start', () => {
+    const { rerender } = render(genreField([], ['', '']))
+    expect(screen.getByTestId('suggestion-slot-genre')).toBeInTheDocument()
+    rerender(genreField(['Trance'], ['', '']))
+    expect(screen.queryByTestId('suggestion-slot-genre')).toBeNull()
+    expect(screen.getByTestId('chip-Trance')).toBeInTheDocument()
+  })
+
+  // With no tag anywhere the first one typed opened its line and pushed the form down.
+  it('keeps the line of the grouping while no track has any, for the first one added', () => {
+    const grouping = (value: string) => (
+      <TagListBulkField
+        label="Grouping"
+        list={GROUPING_TAGS}
+        presets={[]}
+        tracks={['1', '2'].map((id) => track(id, { grouping: value }))}
+        onChangeTracks={() => {}}
+      />
+    )
+    const { rerender } = render(grouping(''))
+    expect(screen.getByTestId('suggestion-slot-grouping')).toBeInTheDocument()
+    rerender(grouping('Bases'))
+    expect(screen.queryByTestId('suggestion-slot-grouping')).toBeNull()
+    expect(screen.getByTestId('chip-Bases')).toBeInTheDocument()
+    rerender(grouping(''))
+    expect(screen.getByTestId('suggestion-slot-grouping')).toBeInTheDocument()
+  })
+
+  it('leaves them behind "+N" in a row left open before, until it is opened here', () => {
+    overflow.visibleCount = 1
+    window.localStorage.setItem('surco.chips.open.genre', '1')
+    const { rerender } = render(genreField(['Trance'], ['', '']))
+    rerender(genreField(['Trance', 'House'], ['', '']))
+    expect(screen.queryByTestId('chip-House')).toBeNull()
+    rerender(genreField(['Trance', 'House'], ['Acid', 'Acid'], 'other'))
+    expect(screen.getByTestId('chip-House')).toBeInTheDocument()
+  })
+
+  it('leaves them behind "+N" too when there was no genre to show before them', () => {
+    overflow.visibleCount = 1
+    window.localStorage.setItem('surco.chips.open.genre', '1')
+    const { rerender } = render(genreField([], ['', '']))
+    rerender(genreField(['Trance', 'House'], ['', '']))
+    expect(screen.queryByTestId('chip-House')).toBeNull()
+  })
+
+  it('keeps an open row open when a tag is added by hand', () => {
+    overflow.visibleCount = 1
+    window.localStorage.setItem('surco.chips.open.genre', '1')
+    const { rerender } = render(genreField(['Trance', 'House'], ['', '']))
+    rerender(genreField(['Trance', 'House'], ['Acid', 'Acid']))
+    expect(screen.getByTestId('chip-House')).toBeInTheDocument()
+  })
+
+  it('still shows every tag added by hand to the whole selection after they arrived', () => {
+    overflow.visibleCount = 1
+    const { rerender } = render(genreField([], ['', '']))
+    rerender(genreField(['Trance', 'House'], ['', '']))
+    rerender(genreField(['Trance', 'House'], ['Acid, Rave', 'Acid, Rave']))
+    expect(screen.getByTestId('chip-Acid')).toBeInTheDocument()
+    expect(screen.getByTestId('chip-Rave')).toBeInTheDocument()
+  })
+})
 
 describe('TagListBulkField', () => {
   // WHY: the old bulk field showed "multiple values" and a chip click stamped one tag on
@@ -198,7 +290,7 @@ describe('TagListBulkField', () => {
     renderField()
     const root = screen.getByTestId('grouping-bulk')
     const label = within(root).getByText('Grouping')
-    expect(label.parentElement).toBe(root)
+    expect(label.parentElement).toBe(root.firstElementChild)
     expect(root).not.toHaveTextContent('editor.groupingAllTracks')
   })
 
@@ -295,6 +387,30 @@ describe('the text box above the chips', () => {
   function typed(box: HTMLElement, value: string) {
     fireEvent.change(box, { target: { value } })
   }
+
+  it('shows its box while nothing is typed, as every other field does', () => {
+    renderField()
+    expect(screen.getByTestId('field-grouping')).toHaveClass(
+      'border-[var(--color-line-strong)]',
+      'bg-[var(--color-field-rest)]',
+    )
+  })
+
+  // Aiming at a chip of the tenth track and missing it took the focus and the scroll up.
+  it('writes in its box where its row is clicked, and not from the tracks under it', () => {
+    renderField()
+    fireEvent.click(screen.getByTestId('grouping-per-track-toggle'))
+    const box = screen.getByTestId('field-grouping')
+    for (const at of [
+      screen.getByTestId('grouping-track-a2'),
+      screen.getByTestId('grouping-per-track-toggle').parentElement as HTMLElement,
+    ]) {
+      expect(fireEvent.mouseDown(at, { button: 0 })).toBe(true)
+      expect(box).not.toHaveFocus()
+    }
+    fireEvent.mouseDown(screen.getByText('Grouping'), { button: 0 })
+    expect(box).toHaveFocus()
+  })
 
   it('adds what is typed to every track on Enter and empties the box', () => {
     const { onChangeTracks } = renderField()

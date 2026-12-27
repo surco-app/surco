@@ -11,6 +11,7 @@ import {
   toggleAnchor,
 } from '../../../shared/gridEdit'
 import i18n from '../i18n'
+import { gridResultView } from '../lib/gridResultView'
 import { hoverTooltip } from '../test/tooltip'
 import { CueGridControls } from './CueGridControls'
 
@@ -30,6 +31,14 @@ function setup(over: Partial<React.ComponentProps<typeof CueGridControls>> = {})
       disabledReason={null}
       fit={null}
       needsFix={false}
+      view={gridResultView(i18n.t, 'es', '201', {
+        result: null,
+        measuring: false,
+        otherAudio: false,
+        gate: null,
+        noKicks: false,
+        off: null,
+      })}
       playheadMs={4046}
       onChange={onChange}
       onFit={onFit}
@@ -52,13 +61,35 @@ function setup(over: Partial<React.ComponentProps<typeof CueGridControls>> = {})
 const lastGrid = (onChange: ReturnType<typeof setup>) => onChange.mock.calls.at(-1)?.[0]
 
 describe('CueGridControls', () => {
-  // Without ×2 and ×½ the whole deck line needs 1,209 px at most (Japanese), so the fine tools
-  // fold only below 1,216 px: at the old 1,260 they hid behind a button in windows that fit them.
-  // Measured in the app the line is 73 px narrower than the window, so that is a 1,289 px window.
+  // Without ×2 and ×½ the whole deck line needs 1,221 px (Japanese), measured in the app with
+  // the grid offsets shown. No part of it changes width with its state, so that is also its
+  // widest. Folded at 1,216, the clear-all button stuck 4.5 px out past the wave in windows of
+  // 1,289 to 1,293 px. The line is 73 px narrower than the window. Cuadrar takes
+  // up to 54 px more than Auto did in Japanese (German's word on that line), and the line keeps
+  // 14 px to spare, so a 1,362 px window (DECK_LINE.fineFold).
   it('folds the fine tools only when the deck line is narrower than the tools need', () => {
     setup()
-    expect(screen.getByTestId('cues-grid-fine')).toHaveClass('min-[1289px]:hidden')
-    expect(screen.getByTestId('cues-grid-fine-panel')).toHaveClass('min-[1289px]:flex')
+    expect(screen.getByTestId('cues-grid-fine')).toHaveClass('min-[1362px]:hidden')
+    expect(screen.getByTestId('cues-grid-fine-panel')).toHaveClass('min-[1362px]:flex')
+  })
+
+  // Cuadrar is never wider than its icon and its word, whatever the window: the fine tools fold
+  // by the window's width and the button never takes room from them, nor writes the state.
+  it('keeps Cuadrar to its icon and its word in every window', () => {
+    setup({
+      view: gridResultView(i18n.t, 'es', '201', {
+        result: { kind: 'fine' },
+        measuring: false,
+        otherAudio: false,
+        gate: null,
+        noKicks: false,
+        off: null,
+      }),
+    })
+    expect(screen.getByTestId('cues-grid-auto').className).not.toMatch(/w-\[/)
+    expect(screen.queryByTestId('cues-grid-auto-slot-words')).toBeNull()
+    expect(screen.getByTestId('cues-grid-auto-slot-icon')).not.toHaveClass('hidden')
+    expect(screen.getByTestId('cues-grid-auto-label').className).not.toContain('min-[')
   })
 
   // A container query on the deck line made Chromium stop drawing its controls when a notice
@@ -241,6 +272,13 @@ describe('CueGridControls', () => {
     expect(tempo).toContainElement(screen.getByTestId('cues-grid-auto'))
   })
 
+  // One action had two names, Auto here and Ajustar rejilla in the folded editor, and the DJ
+  // could not tell they were the same. Both now say Cuadrar, as the batch does.
+  it('names the fit Cuadrar, as the folded editor and the batch name it', () => {
+    setup()
+    expect(screen.getByTestId('cues-grid-auto-label')).toHaveTextContent(/^Cuadrar$/)
+  })
+
   it('shows the BPM with two decimals in the app language, like rekordbox does', async () => {
     setup()
     expect(screen.getByTestId('cues-grid-bpm')).toHaveTextContent('150,00')
@@ -381,15 +419,25 @@ describe('CueGridControls', () => {
     expect(screen.getByTestId('cues-grid-auto')).toBeDisabled()
   })
 
-  // Measuring a track takes seconds, and a dimmed Auto with nothing turning read as broken.
-  // The spinner sits over the hidden word so Auto keeps its width when the measure lands.
-  it('turns a spinner over Auto while the audio is being measured, keeping its width', () => {
-    const view = setup({ measuring: true })
+  // Measuring a track takes seconds, and a dimmed Auto with nothing moving read as broken; a
+  // spinner over a hidden word left a dim box nobody could name. The button keeps its name and
+  // says it is measuring in the same box, so nothing changes size when the result lands.
+  it('keeps the name and says it is measuring while the audio is measured', () => {
+    const viewWith = (measuring: boolean) =>
+      gridResultView(i18n.t, 'es', '201', {
+        result: null,
+        measuring,
+        otherAudio: false,
+        gate: null,
+        noKicks: false,
+        off: null,
+      })
+    const view = setup({ measuring: true, view: viewWith(true) })
     expect(screen.getByTestId('cues-grid-auto')).toHaveAttribute('aria-busy', 'true')
-    expect(screen.getByTestId('cues-grid-auto-spinner')).toBeInTheDocument()
-    expect(screen.getByTestId('cues-grid-auto-label')).toHaveStyle({ visibility: 'hidden' })
-    view.rerender({ measuring: false, fit: { bpm: 150, firstMs: 10 } })
-    expect(screen.queryByTestId('cues-grid-auto-spinner')).toBeNull()
+    expect(screen.getByTestId('cues-grid-auto-slot')).toHaveAttribute('data-kind', 'measuring')
+    expect(screen.getByTestId('cues-grid-auto-label')).toBeVisible()
+    view.rerender({ measuring: false, fit: { bpm: 150, firstMs: 10 }, view: viewWith(false) })
+    expect(screen.getByTestId('cues-grid-auto-slot')).toHaveAttribute('data-kind', 'idle')
     expect(screen.getByTestId('cues-grid-auto-label')).toBeVisible()
   })
 

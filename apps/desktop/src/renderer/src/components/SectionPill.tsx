@@ -1,4 +1,5 @@
 import type React from 'react'
+import { GRADE_MARK } from './LoudnessReadout'
 
 // The one pill a section header wears — every status the header shows routes through
 // here so colour means the SAME thing everywhere. The tone is the severity of what the
@@ -18,17 +19,19 @@ import type React from 'react'
 // hand-rolled colour treatments where a plain fact shouts as loud as a warning. The
 // testid stays a prop so every existing selector keeps working.
 //
-// Drawn as a status line, not a filled capsule: a small dot in the tone's colour and the
+// Drawn as a status line, not a filled capsule: a small mark in the tone's colour and the
 // words beside it, the way macOS lists mark a state. The tinted backgrounds turned every
 // header into a row of chips competing with the real controls around them. Neutral carries
-// no dot, since a measured figure has no severity to mark; warn and danger also colour
-// their words, so a problem still reads before the eye finds the dot.
-const DOTS = {
-  accent: 'bg-[var(--color-accent)]',
-  neutral: '',
-  good: 'bg-[var(--color-good)]',
-  warn: 'bg-[var(--color-warn)]',
-  danger: 'bg-[var(--color-danger)]',
+// no mark, since a measured figure has no severity to tell; warn and danger also colour
+// their words, so a problem still reads before the eye finds the mark. In the narrowest editor
+// the mark is all that is left, so it has the shapes of the loudness grades and not only their
+// colours. Good keeps its own green, where a good figure's mark is faint.
+const MARKS = {
+  accent: { shape: 'circle', className: 'h-1.5 w-1.5 rounded-full bg-[var(--color-accent)]' },
+  neutral: null,
+  good: { shape: 'circle', className: 'h-1.5 w-1.5 rounded-full bg-[var(--color-good)]' },
+  warn: GRADE_MARK.warn,
+  danger: GRADE_MARK.bad,
 } as const
 
 const TEXT = {
@@ -47,6 +50,13 @@ const ICON = {
   danger: 'text-[var(--color-danger)]',
 } as const
 
+// Starts at the few letters worth reading and grows to its words, never past them.
+export const STATE_TEXT = 'min-w-0 max-w-max grow basis-10 truncate'
+
+// Beside a title that needs the room the pill gives way: its words are cut short, and with less
+// than a few letters left they wrap to a second line that is never seen, so only the mark stays.
+// They are still there for a screen reader, and the header has them in a tooltip. A pill with
+// no mark goes altogether. The mark's box is as wide for every shape, so none moves the words.
 export function SectionPill({
   tone,
   testid,
@@ -54,32 +64,41 @@ export function SectionPill({
   icon,
   children,
 }: {
-  tone: keyof typeof DOTS
+  tone: keyof typeof MARKS
   testid: string
   // Figures line up column-wise as they tick (a loudness readout, a BPM) instead of
   // shuffling their own width.
   numeric?: boolean
-  // A leading glyph that carries the pill's subject in place of the dot, coloured by the
+  // A leading glyph that carries the pill's subject in place of the mark, coloured by the
   // tone — the tone still means severity, the icon means what it's about.
   icon?: React.ReactNode
   children: React.ReactNode
 }): React.JSX.Element {
+  const mark = MARKS[tone]
   return (
     <span
       data-testid={testid}
       data-tone={tone}
-      className={`group relative inline-flex items-center gap-1.5 whitespace-nowrap text-xs font-medium ${TEXT[tone]} ${
-        numeric ? 'tabular-nums' : ''
-      }`}
+      className={`group relative inline-flex h-[1lh] flex-wrap content-start justify-end gap-x-1.5 overflow-hidden whitespace-nowrap text-xs font-medium ${TEXT[tone]} ${
+        mark ? 'min-w-3.5 pl-1.5' : 'min-w-0 shrink-[9999]'
+      } ${numeric ? 'tabular-nums' : ''}`}
     >
-      {icon ? (
-        <span className={`flex ${ICON[tone]}`}>{icon}</span>
-      ) : (
-        tone !== 'neutral' && (
-          <span aria-hidden="true" className={`h-1.5 w-1.5 shrink-0 rounded-full ${DOTS[tone]}`} />
-        )
-      )}
-      {children}
+      <span
+        className={`flex h-[1lh] shrink-0 items-center justify-center ${mark && !icon ? 'w-2' : ''} ${ICON[tone]}`}
+      >
+        {icon ??
+          (mark && (
+            <span
+              data-testid={`${testid}-mark`}
+              data-shape={mark.shape}
+              aria-hidden="true"
+              className={mark.className}
+            />
+          ))}
+      </span>
+      <span data-state-text className={STATE_TEXT}>
+        {children}
+      </span>
     </span>
   )
 }

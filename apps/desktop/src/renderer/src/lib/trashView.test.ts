@@ -5,6 +5,7 @@ import {
   daysLeft,
   EXPIRING_SOON_DAYS,
   latestBackupByPath,
+  TRASH_FILTERS,
   visibleEntries,
 } from './trashView'
 
@@ -100,6 +101,17 @@ describe('countByReason', () => {
     expect(counts.renamed).toBe(1)
     expect(counts.deleted).toBe(0)
     expect(counts['restored-over']).toBe(0)
+  })
+
+  // A source removed after output is its own chip: counted apart from what a conversion renamed.
+  it('counts sources removed after output apart from renamed ones', () => {
+    const counts = countByReason([
+      entry({ id: 'a', reason: 'moved' }),
+      entry({ id: 'b', reason: 'renamed' }),
+    ])
+    expect(counts.moved).toBe(1)
+    expect(counts.renamed).toBe(1)
+    expect(TRASH_FILTERS).toContain('moved')
   })
 })
 

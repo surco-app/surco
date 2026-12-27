@@ -1,3 +1,4 @@
+import { runInNewContext } from 'node:vm'
 import { describe, expect, it, vi } from 'vitest'
 
 let locations: Record<string, { path: string; modified: string }> = {}
@@ -40,6 +41,12 @@ function trackRow(path: string, persistentId = ''): string {
   return [path, persistentId, '', '0', '', '0', '0', '0', '0', 'computed'].join(US)
 }
 
+// What each field of the AppleScript row is built from, in the order the parser reads them.
+function writtenFields(script: string): string[] {
+  const line = script.split('\n').find((l) => l.includes('set end of out to')) ?? ''
+  return line.split('set end of out to ')[1].split(' & (ASCII character 31) & ')
+}
+
 describe('readLibraryPlaylist', () => {
   const PID = 'ABCDEF0123456789'
   const playlist = `1${GS}${['', PID, '', '0', '', '0', '0', '0', '0', 'computed', 'M1'].join(US)}`
@@ -49,6 +56,16 @@ describe('readLibraryPlaylist', () => {
     )
     return { run, result: readLibraryPlaylist('PLAYLIST', run) }
   }
+
+  // The rows are rebuilt to put each file in, and whatever is cut there never reaches the list.
+  it('keeps the play count while putting each file into its row', async () => {
+    locations = { [PID]: { path: '/m/old.wav', modified: 'M1' } }
+    const row = ['', PID, '', '0', '', '0', '0', '0', '0', 'computed', 'M1', '12']
+
+    const tracks = await readLibraryPlaylist('PLAYLIST', async () => `1${GS}${row.join(US)}`)
+
+    expect(tracks.meta['/m/old.wav'].playCount).toBe(12)
+  })
 
   it('keeps the file it resolved before while Music has not modified the track', async () => {
     locations = { [PID]: { path: '/m/old.wav', modified: 'M1' } }
@@ -250,6 +267,28 @@ describe('buildLibraryPlaylistScript', () => {
   })
 })
 
+describe('the play count in the library database rows', () => {
+  // The script runs here against a stand-in library: the parser reads by position, so a
+  // count written one field off would show as no plays at all.
+  it('sends the playCount column as field 11, after the modified date', () => {
+    const columns: Record<string, unknown[]> = {
+      'persistentID.description': ['1'],
+      modifiedDate: [null],
+      playCount: [12],
+    }
+    const items = { valueForKeyPath: (key: string) => columns[key] ?? [null] }
+    const playlist = { persistentID: { description: { js: '1' } }, items }
+    const allPlaylists = { count: 1, objectAtIndex: () => playlist }
+
+    const out: string = runInNewContext(buildLibraryPlaylistScript('0000000000000001'), {
+      ObjC: { import: () => undefined, deepUnwrap: (v: unknown) => v },
+      $: { ITLibrary: { libraryWithAPIVersionError: () => ({ allPlaylists }) } },
+    })
+
+    expect(out.split(GS)[1].split(US)[11]).toBe('12')
+  })
+})
+
 // Music offers no Recently added among the user's playlists, so Surco builds it from the
 // whole library, with the rule every DJ program's tab uses: the last 30 days, newest first.
 describe('Music Recently added', () => {
@@ -336,7 +375,7 @@ describe('buildPlaylistTracksScript', () => {
     const fetched = lines.flatMap(
       (l) => l.match(/set (\w+) to \w[\w ]* of tracks f thru u/)?.[1] ?? [],
     )
-    expect(fetched).toHaveLength(10)
+    expect(fetched).toHaveLength(11)
     for (const name of fetched)
       expect(lines).toContain(`if class of ${name} is not list then set ${name} to {${name}}`)
   })
@@ -354,6 +393,14 @@ describe('buildPlaylistTracksScript', () => {
       if (t === 'end tell') depth -= 1
       if (t.startsWith('if class of')) expect(depth).toBe(0)
     }
+  })
+
+  // One round trip per track is what made this read slow, so the count travels in bulk too,
+  // and at the position the parser reads it from, past the date only the database sends.
+  it('reads the play counts in bulk and sends them as field 11', () => {
+    const script = buildPlaylistTracksScript('A1B2C3D4E5F60718')
+    expect(script).toContain('set thePlays to played count of tracks f thru u of theList')
+    expect(writtenFields(script).slice(10)).toEqual(['""', '(item i of thePlays)'])
   })
 
   it('reads the whole playlist when no stretch is asked for', () => {
@@ -424,6 +471,19 @@ describe('parsePlaylistTracks', () => {
     )
     expect(out.paths).toHaveLength(2)
     expect(out.missing).toBe(2)
+  })
+
+  const rowWithPlays = (plays: string) => [trackRow('/m/a.aiff'), '', plays].join(US)
+
+  it('reads how many times Music has played the track', () => {
+    expect(parsePlaylistTracks(rowWithPlays('12')).meta['/m/a.aiff'].playCount).toBe(12)
+  })
+
+  // Absent means no play to show: a zero would put a count on every track never played, and
+  // a row with no eleventh field says nothing about plays at all.
+  it('gives a track with no plays no play count, rather than zero', () => {
+    for (const row of [rowWithPlays('0'), rowWithPlays(''), trackRow('/m/a.aiff')])
+      expect(parsePlaylistTracks(row).meta['/m/a.aiff']).not.toHaveProperty('playCount')
   })
 
   it('reports zero missing when every track has a file', () => {
@@ -542,9 +602,12 @@ describe('buildEntriesScript', () => {
       'disc number',
       'bpm',
       'rating kind',
+      'played count',
     ]) {
       expect(script).toContain(`${field} of theTrack`)
     }
+    expect(script).toContain('rating kind of theTrack, played count of theTrack}')
+    expect(writtenFields(script).slice(10)).toEqual(['""', '(item 11 of theRow)'])
   })
 })
 

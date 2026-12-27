@@ -1,10 +1,15 @@
 import type { MusicReviewField, ReviewEntry } from '../../../shared/types'
 import type { FieldCleanup, TrackItem } from '../types'
 import { diskMeta, listReviewEntries } from './listReviewEntries'
-import { clean, INVISIBLE, replaceAct, type SpellingVariant, spellingGroups } from './musicSpelling'
+import {
+  clean,
+  INVISIBLE,
+  replaceSpelling,
+  type SpellingVariant,
+  spellingGroups,
+} from './musicSpelling'
 
 const FIELDS: MusicReviewField[] = ['title', 'artist', 'albumArtist', 'album', 'genre']
-const ACT_FIELDS: ReadonlySet<MusicReviewField> = new Set(['artist', 'albumArtist'])
 
 export const CLEAR_MAJORITY_MIN_TRACKS = 3
 export const CLEAR_MAJORITY_RATIO = 2
@@ -13,6 +18,7 @@ export interface AutoCleanOptions {
   targets: ReadonlySet<string>
   spacing: boolean
   unifyCase: boolean
+  genreSeparator: string
   ignored: readonly string[]
   editing: readonly string[]
 }
@@ -37,9 +43,13 @@ function withFields(entry: ReviewEntry, fix: (value: string) => string): ReviewE
   return next
 }
 
-function ignoredCells(entries: ReviewEntry[], ignored: ReadonlySet<string>): Set<string> {
+function ignoredCells(
+  entries: ReviewEntry[],
+  ignored: ReadonlySet<string>,
+  genreSeparator: string,
+): Set<string> {
   const cells = new Set<string>()
-  for (const g of spellingGroups(entries)) {
+  for (const g of spellingGroups(entries, genreSeparator)) {
     if ((g.kind !== 'invisible' && g.kind !== 'case') || !ignored.has(g.key)) continue
     for (const v of g.variants) for (const id of v.ids) cells.add(`${g.field}|${id}`)
   }
@@ -49,9 +59,10 @@ function ignoredCells(entries: ReviewEntry[], ignored: ReadonlySet<string>): Set
 function unifiedCase(
   entries: ReviewEntry[],
   ignored: ReadonlySet<string>,
+  genreSeparator: string,
 ): Map<string, ReviewEntry> {
   const byId = new Map(entries.map((e) => [e.id, e]))
-  for (const g of spellingGroups(entries)) {
+  for (const g of spellingGroups(entries, genreSeparator)) {
     if (g.kind !== 'case' || ignored.has(g.key)) continue
     const winner = clearWinner(g.variants)
     if (winner === null) continue
@@ -60,11 +71,7 @@ function unifiedCase(
       for (const id of v.ids) {
         const entry = byId.get(id) as ReviewEntry
         const before = entry[g.field]
-        const after = ACT_FIELDS.has(g.field)
-          ? replaceAct(before, v.value, winner)
-          : before === v.value
-            ? winner
-            : before
+        const after = replaceSpelling(g.field, before, v.value, winner, genreSeparator)
         byId.set(id, { ...entry, [g.field]: after })
       }
     }
@@ -73,13 +80,15 @@ function unifiedCase(
 }
 
 export function planAutoClean(rows: TrackItem[], options: AutoCleanOptions): CleanFix[] {
-  const { targets, spacing, unifyCase, editing } = options
+  const { targets, spacing, unifyCase, genreSeparator, editing } = options
   if (!spacing && !unifyCase) return []
   const ignored = new Set(options.ignored)
   const raw = listReviewEntries(rows).entries
-  const blocked = ignoredCells(raw, ignored)
+  const blocked = ignoredCells(raw, ignored, genreSeparator)
   const base = raw.map((e) => withFields(e, spacing ? clean : (v) => v.trim()))
-  const result = unifyCase ? unifiedCase(base, ignored) : new Map(base.map((e) => [e.id, e]))
+  const result = unifyCase
+    ? unifiedCase(base, ignored, genreSeparator)
+    : new Map(base.map((e) => [e.id, e]))
   const rawById = new Map(raw.map((e) => [e.id, e]))
   const fixes: CleanFix[] = []
   for (const row of rows) {

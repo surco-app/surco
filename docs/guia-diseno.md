@@ -1,0 +1,129 @@
+# Guía de diseño de Surco
+
+Qué pieza usar en cada caso, para que una sección nueva se parezca a las que ya hay. Los valores viven en el código (`apps/desktop/src/renderer/src/index.css`) y aquí no se copian. Si algo de esta guía no coincide con el código, manda el código y se corrige la guía.
+
+## Antes de dibujar nada
+
+1. Busca en la tabla de piezas si el caso ya está resuelto y úsala.
+2. Si no encaja, mira cómo lo hace la sección más parecida.
+3. Si hace falta algo nuevo, primero un boceto. Cuando se apruebe, nace como pieza común y entra en esta guía.
+
+## Cómo es Surco
+
+- **Plano.** Las zonas se separan por tono, no por cajas. Dentro de una zona, las filas se separan con una línea fina. Solo tiene sombra lo que flota.
+- **Tokyo Night en oscuro y tonos de macOS en claro.** Ningún color a mano, siempre un token.
+- **Pocas palabras.** Lo que ya dice un icono, un color o el texto de al lado no se repite. Un estado que no se entiende sin palabras lleva una palabra corta.
+- **Nada se mueve.** Lo que llega tarde, un análisis, un aviso o unas sugerencias, tiene su sitio reservado desde el principio.
+- **Una y varias pistas funcionan igual.** Mismos controles y mismo botón.
+- **El último texto de una fila acaba en el borde.** En todas las filas de un grupo y a cualquier ancho. Una flecha que solo llevan algunas va junto al nombre, nunca al final.
+
+## Color
+
+| Uso | Token |
+|---|---|
+| Fondo de la ventana | `ink` |
+| Fondo de un panel | `panel` |
+| Cinta de título de una sección | `strip` |
+| Bajo el puntero | `hover` |
+| Fondo de un campo al escribir | `field` |
+| Línea entre filas | `line` |
+| Borde de un campo | `line-strong` |
+| Fila seleccionada | `row-selected` |
+| Acción principal, foco y lo que va a cambiar al convertir | `accent` |
+| Texto, de más a menos fuerte | `fg`, `fg-muted`, `fg-dim`, `fg-faint` |
+
+Verde, ámbar y rojo (`good`, `warn`, `danger`) solo dicen un estado. Nunca adornan ni rellenan una gráfica. Cada uno lleva además su forma, círculo, triángulo y cuadrado, para que se distinga sin ver el color (`GRADE_MARK`).
+
+## Letra, esquinas y movimiento
+
+| Tamaño | Para qué |
+|---|---|
+| `text-label` | Rótulos y marcas sobre una gráfica |
+| `text-xs` | Etiquetas de campo, unidades y ayudas |
+| `text-section` | Título de una sección |
+| `text-sm` | Valores, campos y botones |
+| `text-base` | Título de una ventana |
+| `text-xl` | Título de la pista y cifras secundarias |
+| `text-figure` | La cifra grande de una pantalla |
+
+- El énfasis llega hasta seminegrita.
+- Las cifras llevan `tabular-nums`.
+- Esquinas de 4 px en una fila de menú, 6 en un control pequeño, 8 en un campo, un botón o una gráfica, 12 en un panel flotante y 16 en una ventana.
+- Tres duraciones (120, 200 y 240 ms) y una sola curva.
+- Un control apagado baja al 40 %.
+
+`designScale.test.ts` comprueba los tamaños, las duraciones, la curva, el apagado, las esquinas de las ventanas, el botón principal, los secundarios sin caja y la cabecera de las ventanas.
+
+## Piezas
+
+| Necesitas | Usa | Dónde |
+|---|---|---|
+| Título de una sección del editor | `SectionHeader` | `components/SectionHeader.tsx` |
+| Lo que ha encontrado una sección, en su cinta | `SectionPill` | `components/SectionPill.tsx` |
+| Rótulo de un grupo dentro de una sección | `SectionSubhead` | `components/SectionSubhead.tsx` |
+| Datos de la pista, etiqueta y valor | `FactList` y `Fact` | `components/FactList.tsx` |
+| Un campo que se escribe | `Field` | `components/Field.tsx` |
+| Elegir uno entre pocos valores | `SegmentedControl` | `components/SegmentedControl.tsx` |
+| Subir o bajar un número pequeño de uno en uno | `CountStepper` | `components/CountStepper.tsx` |
+| Avisar de que la duración no es la del disco | `LengthWarning` | `components/LengthWarning.tsx` |
+| Los resultados de buscar un disco, su espera, el vacío y los avisos del pie | `ResultSummary`, `SkeletonRows`, `NoResults`, `HeldResults` y `SearchNotices` | `components/SearchResults.tsx` |
+| Oír un trozo de un archivo, suelto en una fila o con aro junto a una onda | `AuditionButton` | `components/AuditionButton.tsx` |
+| Botón principal de una ventana | `PRIMARY_BUTTON` | `lib/buttons.ts` |
+| Botón principal dentro de un panel | `PRIMARY_BUTTON_SMALL` | `lib/buttons.ts` |
+| Acción secundaria de una ventana, junto al botón principal | `SECONDARY_BUTTON` | `lib/buttons.ts` |
+| Acción secundaria dentro de un panel | `SECONDARY_BUTTON_SMALL` | `lib/buttons.ts` |
+| Acción secundaria en Ajustes, alineada con su rótulo | `SETTINGS_ACTION` | `components/settings/SettingsPrimitives.tsx` |
+| Una casilla en Ajustes | `CheckboxRow` | `components/settings/CheckboxRow.tsx` |
+| Un menú o algo que flota | `MENU_SURFACE`, `FLOAT_SURFACE` | `lib/floatSurface.ts` |
+| Una ventana | `ModalShell` | `components/ModalShell.tsx` |
+| Lo que se desplaza dentro de una ventana | `WINDOW_SCROLL`, `WINDOW_SCROLL_BLEED` | `lib/windowScroll.ts` |
+| Avisar de que hay más abajo | `ScrollFade`, con `useScrollAffordance` | `components/ScrollFade.tsx` |
+| Título y cierre de una ventana | `ModalHeader`, `ModalCloseButton` | `components/ModalHeader.tsx` |
+| Preguntar antes de algo sin vuelta atrás | `ConfirmDialog` | `components/ConfirmDialog.tsx` |
+| Explicar un control | `Tooltip` | `components/Tooltip.tsx` |
+
+## Una sección del editor
+
+De arriba abajo:
+
+1. **La cinta**, con el título, lo encontrado y los botones a la derecha. Lo encontrado va antes de los botones para no empujarlos al llegar.
+2. **Lo que se ve**, la onda o la gráfica, a todo el ancho y siempre en el mismo sitio.
+3. **Lo que Surco propone**, si hay algo útil que hacer.
+4. **Los controles.**
+5. **Los datos**, en `FactList`.
+
+Mientras se analiza, el esqueleto se dibuja con las mismas piezas y mide lo mismo que el resultado.
+
+## Una ventana
+
+- Una ventana de tarea abre con `ModalHeader`, su título sin icono delante y la línea de lado a lado.
+- A la derecha lleva `ModalCloseButton`, que cierra igual que Cancelar, Esc o un clic fuera. Si algo en curso no deja cerrar, el ✕ tampoco cierra.
+- Lo que la ventana pide o explica va en `below`, bajo el título.
+- Una alerta no lleva cabecera ni ✕. Es una pregunta y sus respuestas, como en macOS, o un resultado con su botón. Lo son `ConfirmDialog`, la de salir, las de Revisar y la de comentarios enviados.
+- En una pantalla baja se desplaza el contenido y los botones del pie siguen a la vista.
+- Quedan fuera la paleta de comandos, la carátula ampliada y Ajustes, cuya barra de pestañas llega hasta arriba.
+
+## Botones
+
+- Un solo botón relleno en acento por vista, el de la acción principal.
+- Lo demás es una palabra en acento, sin caja, o un icono con su `Tooltip` y su `aria-label`.
+- Ningún botón secundario lleva borde, tampoco en una ventana. Cancelar, Atrás o Rehacer son `SECONDARY_BUTTON` o `SECONDARY_BUTTON_SMALL`, a la altura del botón principal que tienen al lado.
+- Solo conservan el borde los controles que no son esa palabra, como un campo, una muestra de color, una pastilla o un pad vacío.
+- Lo que tiene Deshacer se hace sin preguntar. Solo se pregunta por lo que no tiene vuelta atrás.
+- En Ajustes, lo que depende de otra opción se atenúa y no desaparece.
+
+## Antes de darlo por hecho
+
+- Mirarlo en la app compilada, en oscuro y en claro.
+- Con la ventana en su tamaño mínimo, mediana y grande.
+- Con el editor estrecho y en los idiomas de palabras más largas, alemán e italiano.
+- En densidad normal y compacta.
+- Medir que nada cambia de sitio al llegar un dato ni al cambiar de pista.
+
+## Lo que aún se sale de la guía
+
+Repaso del 25/12/2026. Al arreglar uno, se borra de esta lista.
+
+- [ ] **Las casillas** fuera de Ajustes se escriben a mano en cada sitio.
+- [ ] **La ventana de donar** lleva la cifra como título y no tiene ✕, porque no hay un texto de título en los catálogos.
+- [ ] **`SETTINGS_ACTION`** sirve para toda la app, pero su nombre y su sitio dicen que es solo de Ajustes.

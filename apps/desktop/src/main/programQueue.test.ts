@@ -3,7 +3,8 @@ import { DJ_CUE_QUEUE_APPLIED } from '../shared/djApi'
 import type { LibraryRepointResult } from './libraryRepointFlush'
 import { createProgramQueue, type ProgramQueueDeps, type ProgramQueueSpec } from './programQueue'
 import type { RekordboxRepoint } from './rekordboxBatch'
-import type { QueueDeps } from './rekordboxQueue'
+import type { QueueApply, QueueDeps } from './rekordboxQueue'
+import { appliedNotice } from './rekordboxQueueIpc'
 import type { CuesOp } from './rekordboxQueueOps'
 
 vi.mock('electron-log/main', () => ({ default: { warn: vi.fn(), info: vi.fn(), error: vi.fn() } }))
@@ -32,6 +33,7 @@ function setup(over: Partial<ProgramQueueSpec<RekordboxRepoint>> = {}) {
     broadcast: vi.fn<ProgramQueueDeps['broadcast']>(),
     settled: vi.fn<ProgramQueueDeps['settled']>(),
     discarded: vi.fn<NonNullable<ProgramQueueDeps['discarded']>>(),
+    dropped: vi.fn<NonNullable<ProgramQueueDeps['dropped']>>(),
     moments: {
       begin: vi.fn<ProgramQueueDeps['moments']['begin']>(() => {
         order.push('begin')
@@ -98,6 +100,25 @@ describe('createProgramQueue', () => {
     expect(deps.discarded).toHaveBeenCalledWith('engine', [op])
   })
 
+  // A transfer waits on its ops: one the DJ takes out by hand would otherwise never be heard of.
+  it('tells which op the DJ took out of the queue, and nothing for an op it does not hold', () => {
+    const { pq, deps } = setup()
+    const op: CuesOp = {
+      id: 'op-1',
+      kind: 'cues',
+      contentId: 'engine:1',
+      path: '/m/a.mp3',
+      label: 'a',
+      fingerprint: 'f',
+    }
+    pq.queue.enqueue([op])
+    pq.queue.drop('other')
+    expect(deps.dropped).not.toHaveBeenCalled()
+    pq.queue.drop('op-1')
+    expect(deps.dropped).toHaveBeenCalledWith('engine', op)
+    expect(pq.queue.isEmpty()).toBe(true)
+  })
+
   it('does not watch after a quiet apply that wrote, because polling costs a process listing every 5 s', async () => {
     const { pq, deps, running } = setup()
     running.now = false
@@ -137,6 +158,21 @@ describe('createProgramQueue', () => {
     await pq.applyNow(later)
     expect(deps.moments.begin).toHaveBeenCalledWith('queue', ['engine'])
     expect(order).toEqual(['serial', 'serial', 'begin', 'repoint'])
+  })
+
+  // A transfer writes in several applies; each opening its own moment would leave Deshacer
+  // only the copy from before the last pass.
+  it('keeps the moment a caller opened while it holds the queue, and opens its own again once released', async () => {
+    const { pq, deps, running } = setup()
+    running.now = false
+    pq.hold(true)
+    pq.queue.enqueue([], [REPOINT])
+    await pq.applyNow()
+    expect(deps.moments.begin).not.toHaveBeenCalled()
+    pq.hold(false)
+    pq.queue.enqueue([], [REPOINT])
+    await pq.applyNow()
+    expect(deps.moments.begin).toHaveBeenCalledWith('queue', ['engine'])
   })
 
   it('runs a quiet apply through the serial it is given, so a run flush can hold it behind its own writes', async () => {
@@ -233,6 +269,36 @@ describe('createProgramQueue', () => {
     expect(repoint).toHaveBeenCalledTimes(1)
   })
 
+  // The program closes while a save waits: the watcher writes it, with nobody having asked.
+  // A cue save checked meanwhile read the track before that write ended, and a save about to
+  // be refused passed for one the program had taken.
+  it('lets a caller wait for the apply the watcher started when the program closed', async () => {
+    const { pq, running, repoint } = setup()
+    pq.queue.enqueue([], [REPOINT])
+    pq.watch.poke()
+    await vi.advanceTimersByTimeAsync(0)
+    running.now = false
+    let written = (): void => {}
+    repoint.mockImplementationOnce(
+      (_c, list) =>
+        new Promise((resolve) => {
+          written = () => resolve(list.map(() => ({ written: true })))
+        }),
+    )
+    await vi.advanceTimersByTimeAsync(5000)
+    expect(repoint).toHaveBeenCalledTimes(1)
+    let settled = false
+    void pq.settle().then(() => {
+      settled = true
+    })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(settled).toBe(false)
+    written()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(settled).toBe(true)
+    pq.watch.stop()
+  })
+
   it('settles after an apply that threw too, and at once when none is going on', async () => {
     const { pq, running, repoint } = setup()
     await expect(pq.settle()).resolves.toBeUndefined()
@@ -253,6 +319,27 @@ describe('createProgramQueue', () => {
       program: 'engine',
       value: { refused: 'write-failed' },
     })
+    expect(deps.settled).toHaveBeenCalledWith('engine', result)
+  })
+
+  // A big rekordbox batch goes in several writes: what the earlier ones put in is told with
+  // the refusal of the one that failed, in one notice, so the refusal never reads as nothing
+  // changed.
+  it('announces what the earlier writes of a failed batch put in, with the refusal', () => {
+    const { pq, deps } = setup()
+    const applied: Extract<QueueApply, { status: 'applied' }> = {
+      status: 'applied',
+      tracks: 1,
+      changes: 0,
+      notices: [],
+      written: [{ path: '/m/a.wav', wanted: [] }],
+      outcomes: [{ id: 'a', applied: true, notices: [] }],
+    }
+    const result: QueueApply = { status: 'refused', reason: 'write-failed', applied }
+    pq.announceApplied(result)
+    expect(appliedBroadcasts(deps.broadcast).map(([, payload]) => payload)).toEqual([
+      { program: 'engine', value: { ...appliedNotice(applied), rest: 'write-failed' } },
+    ])
     expect(deps.settled).toHaveBeenCalledWith('engine', result)
   })
 
@@ -405,5 +492,86 @@ describe('createProgramQueue', () => {
     pq.queue.enqueue([], [REPOINT])
     await pq.applyNow()
     expect(deps.moments.begin).toHaveBeenCalledWith('queue', ['serato'])
+  })
+})
+
+// The DJ's hand-saved grid is taken as reviewed where the program's write is reported. Every
+// program's queue reports it there, whether it writes at once or once the program closes.
+describe('the grids the DJ saved by hand, as a write reports them', () => {
+  const marked = (contentId: string): CuesOp => ({
+    id: `op-${contentId}`,
+    kind: 'cues',
+    contentId,
+    path: '/m/a.wav',
+    label: 'a',
+    fingerprint: 'f',
+    grid: { bpm: 128, anchorMs: 5.3 },
+    handGridIn: '/c',
+  })
+  const queueOf = (program: 'engine' | 'rekordbox', running: { now: boolean }) => {
+    const settled = vi.fn<ProgramQueueDeps['settled']>()
+    const isRunning = async () => running.now
+    const pq = createProgramQueue(
+      {
+        program,
+        queue: {
+          store: { read: () => null, write: () => {}, setAside: () => {} },
+          collection: () => '/c',
+          applyBatch: async (_c, ops, ensureClosed) =>
+            (await ensureClosed())
+              ? {
+                  ok: true,
+                  wrote: true,
+                  outcomes: ops.map((o) => ({ id: o.id, applied: true, notices: [] })),
+                }
+              : { ok: false, reason: 'rekordbox-running' },
+          repoint: async () => [],
+          nodeStamps: async () => ({}),
+          onChange: () => {},
+        },
+      },
+      {
+        broadcast: vi.fn(),
+        settled,
+        moments: { begin: vi.fn() },
+        serial: (task) => task(),
+        processes: {
+          rekordbox: { isRunning },
+          traktor: { isRunning },
+          engine: { isRunning },
+          serato: { isRunning },
+          virtualdj: { isRunning },
+        },
+      },
+    )
+    return { pq, settled }
+  }
+  const handGridsOf = (settled: ReturnType<typeof queueOf>['settled']) =>
+    settled.mock.calls.flatMap(([, result]) =>
+      result !== 'threw' && result.status === 'applied' ? (result.handGrids ?? []) : [],
+    )
+
+  it('reports the grid Engine DJ wrote at once', async () => {
+    const { pq, settled } = queueOf('engine', { now: false })
+    pq.queue.enqueue([marked('engine:1')])
+    await pq.applyNow()
+    expect(handGridsOf(settled)).toEqual([
+      { ref: { collection: '/c', contentId: 'engine:1' }, grid: { bpm: 128, anchorMs: 5.3 } },
+    ])
+  })
+
+  it('reports the grid the watcher wrote once rekordbox closed', async () => {
+    const running = { now: true }
+    const { pq, settled } = queueOf('rekordbox', running)
+    pq.queue.enqueue([marked('103')])
+    pq.applyQuietly()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(handGridsOf(settled)).toEqual([])
+    running.now = false
+    await vi.advanceTimersByTimeAsync(5000)
+    expect(handGridsOf(settled)).toEqual([
+      { ref: { collection: '/c', contentId: '103' }, grid: { bpm: 128, anchorMs: 5.3 } },
+    ])
+    pq.watch.stop()
   })
 })

@@ -9,6 +9,7 @@ vi.hoisted(() => {
 })
 
 import i18n from '../i18n'
+import type { WebSearchTarget } from '../lib/webSearch'
 import type { TrackItem } from '../types'
 import { TrackContextMenu } from './TrackContextMenu'
 
@@ -31,6 +32,7 @@ function renderMenu(over: Record<string, unknown> = {}) {
     y: 0,
     onClose: vi.fn(),
     onSearch: vi.fn(),
+    searchTargets: ['google'] as WebSearchTarget[],
     onSearchWeb: vi.fn(),
     onStartOver: vi.fn(),
     onCopyMeta: vi.fn(),
@@ -73,6 +75,7 @@ describe('TrackContextMenu layer', () => {
         y={0}
         onClose={vi.fn()}
         onSearch={vi.fn()}
+        searchTargets={['google']}
         onSearchWeb={vi.fn()}
         onStartOver={vi.fn()}
         onCopyMeta={vi.fn()}
@@ -179,6 +182,23 @@ describe('TrackContextMenu info', () => {
     expect(props.onInfo).toHaveBeenCalledWith(track)
     expect(props.onClose).toHaveBeenCalled()
   })
+
+  it('names the info entry as the Finder does on a Mac', () => {
+    renderMenu()
+    expect(screen.getByTestId('track-menu-info')).toHaveTextContent('Get Info')
+  })
+
+  it('names it as Explorer does on Windows', () => {
+    const api = window.api as unknown as { platform: string }
+    const original = api.platform
+    api.platform = 'win32'
+    try {
+      renderMenu()
+      expect(screen.getByTestId('track-menu-info')).toHaveTextContent('Properties')
+    } finally {
+      api.platform = original
+    }
+  })
 })
 
 describe('TrackContextMenu keyboard', () => {
@@ -284,8 +304,55 @@ describe('TrackContextMenu search web', () => {
     const onClose = vi.fn()
     const props = renderMenu({ onSearchWeb, onClose })
     fireEvent.click(screen.getByTestId('track-menu-search-web'))
-    expect(onSearchWeb).toHaveBeenCalledWith(props.track)
+    expect(onSearchWeb).toHaveBeenCalledWith(props.track, 'google')
     expect(onClose).toHaveBeenCalled()
+  })
+
+  // The same rule as the editor's «…» menu: a few searches are rows of their own.
+  it('lists up to three searches as rows of their own', () => {
+    const props = renderMenu({ searchTargets: ['google', 'discogs', 'bandcamp'] })
+    expect(screen.getByTestId('track-menu-search-web')).toHaveTextContent('Search on Google')
+    expect(screen.getByTestId('track-menu-search-web-discogs')).toHaveTextContent(
+      'Search on Discogs',
+    )
+    fireEvent.click(screen.getByTestId('track-menu-search-web-bandcamp'))
+    expect(props.onSearchWeb).toHaveBeenCalledWith(props.track, 'bandcamp')
+    expect(screen.queryByTestId('track-menu-search-on')).toBeNull()
+  })
+
+  it('folds four or more searches into one submenu', () => {
+    const props = renderMenu({ searchTargets: ['google', 'discogs', 'bandcamp', 'deezer'] })
+    expect(screen.queryByTestId('track-menu-search-web')).toBeNull()
+    const row = screen.getByTestId('track-menu-search-on')
+    expect(row).toHaveTextContent('Search on')
+    fireEvent.click(row)
+    const sites = screen.getByTestId('track-menu-search-on-sites')
+    expect(
+      Array.from(sites.querySelectorAll('[role="menuitem"]')).map((el) => el.textContent),
+    ).toEqual(['Google', 'Discogs', 'Bandcamp', 'Deezer'])
+    fireEvent.click(screen.getByTestId('track-menu-search-web-deezer'))
+    expect(props.onSearchWeb).toHaveBeenCalledWith(props.track, 'deezer')
+  })
+
+  // A selection has no one name to search, as the Google row already knew.
+  it('offers no searches over a selection', () => {
+    renderMenu({ multi: true, searchTargets: ['google', 'discogs', 'bandcamp', 'deezer'] })
+    expect(screen.queryByTestId('track-menu-search-on')).toBeNull()
+  })
+})
+
+describe('TrackContextMenu open on Discogs', () => {
+  it('opens the release of a track matched on Discogs', () => {
+    const onOpenDiscogs = vi.fn()
+    const props = renderMenu({ onOpenDiscogs })
+    expect(screen.getByTestId('track-menu-open-discogs')).toHaveTextContent('Open on Discogs')
+    fireEvent.click(screen.getByTestId('track-menu-open-discogs'))
+    expect(onOpenDiscogs).toHaveBeenCalledWith(props.track)
+  })
+
+  it('has no Discogs row for a track never matched there', () => {
+    renderMenu()
+    expect(screen.queryByTestId('track-menu-open-discogs')).toBeNull()
   })
 })
 
@@ -1149,5 +1216,61 @@ describe('TrackContextMenu in the player', () => {
     renderMenu()
     expect(screen.queryByTestId('track-menu-load-a')).toBeNull()
     expect(screen.queryByTestId('track-menu-edit')).toBeNull()
+  })
+})
+
+describe('TrackContextMenu Llevar a', () => {
+  // One track or a selection goes the same way, so the DJ never meets two menus for one job.
+  it('one track and several tracks get the same item', () => {
+    for (const multi of [false, true]) {
+      const onTake = vi.fn()
+      const props = renderMenu({ multi, takeTo: { targets: ['rekordbox', 'engine'], onTake } })
+      const item = screen.getByTestId('track-menu-take-to')
+      expect(item).not.toHaveAttribute('aria-disabled')
+      fireEvent.click(item)
+      expect(
+        screen
+          .getAllByRole('menuitem')
+          .map((el) => el.getAttribute('data-testid'))
+          .filter((id) => id?.startsWith('track-menu-take-to-')),
+      ).toEqual(['track-menu-take-to-rekordbox', 'track-menu-take-to-engine'])
+      fireEvent.click(screen.getByTestId('track-menu-take-to-engine'))
+      expect(onTake).toHaveBeenCalledWith('engine')
+      expect(props.onClose).toHaveBeenCalled()
+      cleanup()
+    }
+  })
+
+  it('offers no Llevar a without a program to take to', () => {
+    renderMenu()
+    expect(screen.queryByTestId('track-menu-take-to')).not.toBeInTheDocument()
+  })
+})
+
+describe('TrackContextMenu split into tracks', () => {
+  it.each(['wav', 'flac', 'aif', 'aiff'])('offers to split a single %s', (ext) => {
+    const onSplitSide = vi.fn()
+    const { onClose } = renderMenu({
+      onSplitSide,
+      track: { ...track, inputPath: `/m/Side A.${ext}` },
+    })
+    fireEvent.click(screen.getByTestId('track-menu-split-side'))
+    expect(onSplitSide).toHaveBeenCalledTimes(1)
+    expect(onClose).toHaveBeenCalled()
+  })
+
+  it('stands with playing and converting, which also make something of the file', () => {
+    renderMenu({ onSplitSide: vi.fn() })
+    const ids = shownIds()
+    expect(ids.indexOf('track-menu-split-side')).toBe(ids.indexOf('track-menu-convert') + 1)
+  })
+
+  // One recording at a time, and never a file that would lose quality being cut.
+  it('is not there for several tracks nor for a lossy file', () => {
+    renderMenu({ onSplitSide: vi.fn(), multi: true })
+    expect(screen.queryByTestId('track-menu-split-side')).toBeNull()
+    cleanup()
+    renderMenu({ onSplitSide: vi.fn(), track: { ...track, inputPath: '/m/Side A.mp3' } })
+    expect(screen.queryByTestId('track-menu-split-side')).toBeNull()
   })
 })

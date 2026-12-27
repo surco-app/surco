@@ -4,30 +4,35 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { CODEC_WALL_FINE_STEP_DB } from '../../../shared/spectrum'
 import type { NormalizeConfig, OutputSampleRate } from '../../../shared/types'
+import { useConversionLevels } from '../hooks/useConversionLevels'
 import { useDiskCacheSeed } from '../hooks/useDiskCacheSeed'
 import { useSkeletonHandoff } from '../hooks/useSkeletonHandoff'
 import { useSpectrogram } from '../hooks/useSpectrogram'
 import { useTrackLoudness } from '../hooks/useTrackLoudness'
 import { cleanIpcError, errorKeyOf } from '../lib/ipcError'
 import {
+  awaitsSignal,
   cutoffLabel,
   formatKHz,
   formatSampleRate,
   GOOD_CUTOFF_HZ,
   gradedExt,
+  hasNoSignal,
   isLossyContainer,
   isTranscode,
   qualityVerdict,
+  readableSpectrum,
   type Verdict,
 } from '../lib/quality'
 import { renderQualityReport } from '../lib/qualityReport'
 import { useToast } from '../lib/toastContext'
 import type { TrackItem } from '../types'
-import { LoudnessReadout } from './LoudnessReadout'
+import { GRADE_MARK, LoudnessReadout } from './LoudnessReadout'
 import { LoudnessSkeleton } from './LoudnessSkeleton'
 import { SectionBody } from './SectionBody'
 import { SectionHeader } from './SectionHeader'
 import { SectionPill } from './SectionPill'
+import { SECTION_ROOT } from './SectionStrip'
 import { Spectrogram } from './Spectrogram'
 import { SpectrumLoading } from './SpectrumLoading'
 import { Tooltip } from './Tooltip'
@@ -55,11 +60,42 @@ const qualityCaption: Record<Verdict, string> = {
   processed: 'editor.qualityCaptionProcessed',
 }
 
-const EVIDENCE_BORDER = {
-  good: 'var(--color-good)',
-  warn: 'var(--color-warn)',
-  danger: 'var(--color-danger)',
-  neutral: 'var(--color-line-strong)',
+type FactTone = 'good' | 'warn' | 'danger' | 'neutral'
+
+// The facts line shares the loudness figures' marks for what needs a look, so the whole
+// section speaks one visual language: a suspicion is the amber triangle, a proven problem the
+// red square. The quiet dot is its own, for a reassurance or a plain fact.
+const FACT_MARK = {
+  good: GRADE_MARK.good,
+  neutral: GRADE_MARK.good,
+  warn: GRADE_MARK.warn,
+  danger: GRADE_MARK.bad,
+} as const
+
+// The short words for each verdict sentence, whether it came with measured evidence or
+// is a cached analysis's older caption. Two sentences for one finding share their words.
+const CODEC_FACT: Record<string, { label: string; tone: FactTone }> = {
+  'editor.qualityEvidenceGood': { label: 'editor.qualityFactNoCut', tone: 'good' },
+  'editor.qualityCaptionGenuine': { label: 'editor.qualityFactNoCut', tone: 'good' },
+  'editor.qualityEvidenceTranscode': { label: 'editor.qualityFactCut', tone: 'danger' },
+  'editor.qualityCaptionTranscode': { label: 'editor.qualityFactCut', tone: 'danger' },
+  'editor.qualityCaptionBad': { label: 'editor.qualityFactCut', tone: 'danger' },
+  'editor.qualityEvidenceLossy': { label: 'editor.qualityFactCut', tone: 'neutral' },
+  'editor.qualityCaptionLossy': { label: 'editor.qualityFactCut', tone: 'neutral' },
+  'editor.qualityEvidenceTeeth': { label: 'editor.qualityFactRegenerated', tone: 'warn' },
+  'editor.qualityEvidenceHump': { label: 'editor.qualityFactRegenerated', tone: 'warn' },
+  'editor.qualityCaptionProcessed': { label: 'editor.qualityFactRegenerated', tone: 'warn' },
+  'editor.qualityEvidenceShelf': { label: 'editor.qualityFactShelf', tone: 'neutral' },
+  'editor.qualityCaptionWarn': { label: 'editor.qualityFactShort', tone: 'warn' },
+}
+
+const RESOLUTION_FACT = {
+  'editor.qualityUpsampled': { label: 'editor.qualityFactUpsampled', tone: 'warn' },
+  'editor.qualityHiRes': { label: 'editor.qualityFactHiRes', tone: 'good' },
+  'editor.qualityResolutionUnknown': {
+    label: 'editor.qualityFactResolutionUnknown',
+    tone: 'neutral',
+  },
 } as const
 
 const RESOLUTION_TESTID = {
@@ -106,13 +142,13 @@ export function QualitySection({
   // the (heavy) decode until the user reopens it. A failed analysis surfaces as analyzeError.
   useDiskCacheSeed('spectrogram', item.inputPath, showSpectrum && open)
   const spectrumQuery = useSpectrogram(item.inputPath, showSpectrum && open)
-  const spectrum = spectrumQuery.data
+  const measured = spectrumQuery.data
   const analyzeFailed = spectrumQuery.isError
   // Show the scanning frame the instant the section opens, not only once the query reports
   // fetching: for the first tick after open the query hasn't started, so `isFetching` is
   // false and the body rendered nothing — an open chevron over an empty gap. Open with no
   // result and no error means it's still analyzing.
-  const analyzing = open && showSpectrum && !spectrum && !analyzeFailed
+  const analyzing = open && showSpectrum && !measured && !analyzeFailed
   // The raw ffmpeg failure (with its temp paths and full command) is no help to a
   // user and is already logged in the main process; keep it only as a hover title
   // so the inline state can be a friendly icon + message instead of a red wall.
@@ -124,8 +160,27 @@ export function QualitySection({
     spectrumQuery.error instanceof Error
       ? errorKeyOf(cleanIpcError(spectrumQuery.error.message))
       : null
-  useDiskCacheSeed('loudness', item.inputPath, showLoudness && open)
-  const { data: loudness } = useTrackLoudness(item.inputPath, showLoudness && open)
+  // A spectrum that may be of nothing at all needs the loudness to say so, shown or not.
+  const blank = !!measured && awaitsSignal(measured)
+  const wantsLoudness = open && (showLoudness || (showSpectrum && blank))
+  useDiskCacheSeed('loudness', item.inputPath, wantsLoudness)
+  const loudnessQuery = useTrackLoudness(item.inputPath, wantsLoudness)
+  const loudness = loudnessQuery.data
+  const silent = hasNoSignal(loudness)
+  // Until that answer lands there is no verdict, so "Good quality" is never said and taken back.
+  // One that failed leaves the spectrum as unreadable as a failed cutoff.
+  const undecided = blank && loudness === undefined && !loudnessQuery.isError
+  const spectrum = measured && readableSpectrum(measured, loudness)
+  // The samples cost a decode of the whole file, and only a peak target or a trim needs them.
+  const levels = useConversionLevels(
+    item.inputPath,
+    loudness,
+    showLoudness &&
+      open &&
+      (normalize.mode === 'peak' || (normalize.mode === 'loudness' && !!item.trim)),
+    item.trim,
+    item.duration,
+  )
   const spectrumHandoff = useSkeletonHandoff(
     analyzing,
     open && showSpectrum && !analyzing && !analyzeFailed,
@@ -263,11 +318,83 @@ export function QualitySection({
     resolutionKey && spectrum
       ? tr(resolutionKey, { rate: formatSampleRate(spectrum.sampleRateHz, i18n.language) })
       : null
+  // One line of short facts under the spectrogram: codec, rate, depth. Each keeps the
+  // sentence that proves it for its tooltip and for screen readers, and appears under the
+  // same conditions the sentence did (findings always, reassurances with hints only).
+  const codecKey = shownEvidence ? shownEvidence.key : !evidence && caption ? captionKey : null
+  const codecFact = codecKey ? CODEC_FACT[codecKey] : undefined
+  const cutoffText = spectrum?.cutoffHz != null ? formatKHz(spectrum.cutoffHz, i18n.language) : ''
+  const facts: { testid: string; tone: FactTone; label: string; sentence: string }[] = []
+  if (spectrum?.cutoffHz === null && !undecided)
+    facts.push({
+      testid: silent ? 'quality-silent' : 'quality-no-cutoff',
+      tone: 'neutral',
+      label: tr(silent ? 'editor.qualityFactSilent' : 'editor.qualityFactNoCutoff'),
+      sentence: tr(silent ? 'editor.qualitySilent' : 'editor.qualityNoCutoff'),
+    })
+  if (codecFact && caption)
+    facts.push({
+      testid: shownEvidence ? 'quality-evidence' : 'quality-caption',
+      tone: shownEvidence ? shownEvidence.tone : codecFact.tone,
+      label: tr(codecFact.label, { cutoff: cutoffText }),
+      sentence: caption,
+    })
+  if (resolutionKey && resolutionText && spectrum)
+    facts.push({
+      testid: RESOLUTION_TESTID[resolutionKey],
+      tone: RESOLUTION_FACT[resolutionKey].tone,
+      label: tr(RESOLUTION_FACT[resolutionKey].label, {
+        rate: formatSampleRate(spectrum.sampleRateHz, i18n.language),
+      }),
+      sentence: resolutionText,
+    })
+  if (spectrum?.bitsUsage === 'padded16')
+    facts.push({
+      testid: 'quality-bits-padded',
+      tone: 'neutral',
+      label: tr('editor.qualityFactBitsPadded'),
+      sentence: [
+        tr('editor.qualityBitsPadded'),
+        showHints && tr('editor.qualityBitsPaddedWhy'),
+        showHints && tr('editor.qualityBitsPaddedNote'),
+      ]
+        .filter(Boolean)
+        .join(' '),
+    })
+  else if (spectrum?.bitsUsage === 'full' && showHints)
+    facts.push({
+      testid: 'quality-bits-full',
+      tone: 'good',
+      label: tr('editor.qualityFactBitsFull'),
+      sentence: tr('editor.qualityBitsFull', { pct: spectrum.bitsLowPct ?? 0 }),
+    })
+  else if (spectrum?.bitsUsage === 'unknown' && showHints)
+    facts.push({
+      testid: 'quality-bits-unknown',
+      tone: 'neutral',
+      label: tr('editor.qualityFactBitsUnknown'),
+      sentence: tr('editor.qualityBitsUnknown'),
+    })
+  const verdictLabel = silent
+    ? tr('editor.qualityNoAudio')
+    : verdict
+      ? tr(transcoded ? 'editor.qualityTranscode' : qualityBadge[verdict].label)
+      : null
+  const badge = spectrum?.damaged
+    ? { tone: 'danger' as const, testid: 'quality-damaged', label: tr('editor.qualityDamaged') }
+    : verdictLabel
+      ? {
+          tone: transcoded ? 'danger' : verdict ? qualityBadge[verdict].tone : ('neutral' as const),
+          testid: 'quality-badge',
+          label: verdictLabel,
+        }
+      : null
+  const bitsPill = spectrum?.bitsUsage === 'padded16' ? tr('editor.qualityBitsPill') : null
   // Composes the shareable PNG (the verdict's proof for a "is this file fake?" thread)
   // and hands it to the save dialog. Guarded against double-clicks while composing.
   const [savingReport, setSavingReport] = useState(false)
   const saveReport = async (): Promise<void> => {
-    if (!spectrum || !verdict || savingReport) return
+    if (!spectrum || !verdictLabel || savingReport) return
     setSavingReport(true)
     try {
       const heading =
@@ -280,10 +407,10 @@ export function QualitySection({
         spectrum,
         heading,
         facts: `${ext.toUpperCase()} · ${formatSampleRate(spectrum.sampleRateHz, i18n.language)}`,
-        verdict: transcoded ? 'bad' : verdict,
-        verdictLabel: tr(transcoded ? 'editor.qualityTranscode' : qualityBadge[verdict].label),
+        verdict: verdict === null ? 'silent' : transcoded ? 'bad' : verdict,
+        verdictLabel,
         cutoffLabel: chip ? tr(chip.key, { cutoff: chip.cutoff }) : null,
-        caption: caption ?? '',
+        caption: silent ? tr('editor.qualitySilent') : (caption ?? ''),
         notes: [
           resolutionText,
           spectrum.bitsUsage === 'padded16' && tr('editor.qualityBitsPadded'),
@@ -306,9 +433,6 @@ export function QualitySection({
   // the cutoff that decided it. The pill and the image say it only to the eye. The live
   // region is mounted from the first frame and only its text changes, because a region
   // that appears together with its message is not announced.
-  const verdictLabel = verdict
-    ? tr(transcoded ? 'editor.qualityTranscode' : qualityBadge[verdict].label)
-    : null
   const cutoffChip =
     spectrum?.cutoffHz != null
       ? cutoffLabel({ ...spectrum, cutoffHz: spectrum.cutoffHz }, i18n.language)
@@ -325,8 +449,55 @@ export function QualitySection({
             .filter(Boolean)
             .join(', ')
         : ''
+  // Drawn under the placeholder too, empty, and one line high whatever it holds, so the volume
+  // under it stays put when the analysis lands. The first facts keep their words and the last
+  // one gives way.
+  const notes = (
+    <>
+      {/* Only when the verdict needs justifying: a full-band good file is already said twice
+          (green badge, cutoff chip), so its caption would be the third telling of the same
+          fact. The rate line stays beside a green "good" badge so it doesn't read as a clean
+          bill of hi-res, and a file that declares a high rate always gets an answer:
+          confirmed, denied, or an honest "couldn't tell". */}
+      <div
+        data-testid="quality-facts"
+        className="mt-2 flex min-h-4 gap-x-3.5 whitespace-nowrap text-xs text-fg-dim"
+      >
+        {facts.map((f) => (
+          <span
+            key={f.testid}
+            data-testid={f.testid}
+            data-tone={f.tone}
+            className="relative inline-flex min-w-0 items-center gap-1.5 rounded last:shrink-[99]"
+          >
+            <span aria-hidden="true" className={`shrink-0 ${FACT_MARK[f.tone].className}`} />
+            <span aria-hidden="true" data-testid="quality-fact-label" className="truncate">
+              {f.label}
+            </span>
+            <span className="sr-only">{f.sentence}</span>
+            <Tooltip label={f.sentence} />
+          </span>
+        ))}
+      </div>
+      {/* The corrected-rate plan: what the policy will do to THIS file, said before it
+          happens and beside the verdict that decided it. One plain line, since it follows
+          from that verdict and must not outweigh it, and hints-gated like the other plans. */}
+      {showHints && outputSampleRate === 'corrected' && (
+        <div data-testid="quality-plan-line" className="mt-2 min-h-4 text-xs text-fg-dim">
+          {spectrum?.resolution === 'upsampled' && (
+            <p data-testid="quality-convert-plan" className="truncate tabular-nums">
+              {tr('editor.qualityConvertRate', {
+                from: formatSampleRate(spectrum.sampleRateHz, i18n.language),
+                to: formatSampleRate(44100, i18n.language),
+              })}
+            </p>
+          )}
+        </div>
+      )}
+    </>
+  )
   return (
-    <div className="relative mt-6 border-t border-[var(--color-line)] pt-6 compact:mt-3 compact:pt-3">
+    <div className={`relative ${SECTION_ROOT}`}>
       <p data-testid="quality-status" role="status" className="sr-only">
         {announcement}
       </p>
@@ -336,52 +507,52 @@ export function QualitySection({
         title={tr('editor.qualityTitle')}
         open={open}
         onToggle={onToggle}
-        right={
-          <div className="flex items-center gap-1.5">
-            {/* A rare action as a quiet header icon: on its own bordered row it cost
-                a full row of height under an already-tall spectrogram. */}
-            {/* There from the moment the section opens and off until a verdict exists:
-                popping in when the analysis landed shifted the header under the pointer. */}
-            {open && showSpectrum && (
-              <button
-                type="button"
-                data-testid="quality-save-report"
-                aria-label={tr('editor.saveQualityReport')}
-                onClick={() => void saveReport()}
-                disabled={savingReport || !spectrum || !verdict}
-                className="press group relative flex h-6 w-6 items-center justify-center rounded text-fg-dim hover:bg-[var(--color-hover)] hover:text-fg disabled:opacity-40"
-              >
-                <ImageDown className="h-3.5 w-3.5" aria-hidden="true" />
-                <Tooltip label={tr('editor.saveQualityReport')} align="end" />
-              </button>
-            )}
-            {spectrum?.damaged ? (
-              <SectionPill tone="danger" testid="quality-damaged">
-                {tr('editor.qualityDamaged')}
-              </SectionPill>
-            ) : (
-              verdict && (
-                <SectionPill
-                  tone={transcoded ? 'danger' : qualityBadge[verdict].tone}
-                  testid="quality-badge"
-                >
-                  {tr(transcoded ? 'editor.qualityTranscode' : qualityBadge[verdict].label)}
+        state={
+          badge || bitsPill ? (
+            <>
+              {badge && (
+                <SectionPill tone={badge.tone} testid={badge.testid}>
+                  {badge.label}
                 </SectionPill>
-              )
-            )}
-            {spectrum?.bitsUsage === 'padded16' && (
-              <SectionPill tone="neutral" testid="quality-bits-pill">
-                {tr('editor.qualityBitsPill')}
-              </SectionPill>
-            )}
-          </div>
+              )}
+              {bitsPill && (
+                <SectionPill tone="neutral" testid="quality-bits-pill">
+                  {bitsPill}
+                </SectionPill>
+              )}
+            </>
+          ) : null
+        }
+        stateLabel={[badge?.label, bitsPill].filter(Boolean).join(' · ')}
+        // A rare action as a quiet header icon: on its own bordered row it cost a full row of
+        // height under an already-tall spectrogram. There from the moment the section opens and
+        // off until a verdict exists: popping in when the analysis landed shifted the header
+        // under the pointer.
+        right={
+          open &&
+          showSpectrum && (
+            <button
+              type="button"
+              data-testid="quality-save-report"
+              aria-label={tr('editor.saveQualityReport')}
+              onClick={() => void saveReport()}
+              disabled={savingReport || !spectrum || !verdictLabel}
+              className="press group relative flex h-6 w-6 shrink-0 items-center justify-center rounded text-fg-dim hover:bg-[var(--color-hover)] hover:text-fg disabled:opacity-40"
+            >
+              <ImageDown className="h-3.5 w-3.5" aria-hidden="true" />
+              <Tooltip label={tr('editor.saveQualityReport')} align="end" />
+            </button>
+          )
         }
       />
       <SectionBody open={open}>
         <div className="mt-4">
           {showSpectrum &&
             (analyzing ? (
-              <SpectrumLoading />
+              <>
+                <SpectrumLoading />
+                {notes}
+              </>
             ) : analyzeFailed ? (
               <div
                 data-testid="quality-error"
@@ -399,121 +570,24 @@ export function QualitySection({
                   handoff={spectrumHandoff}
                 />
                 <div data-testid="quality-spectrum-notes" {...spectrumHandoff}>
-                  {spectrum.cutoffHz === null && (
-                    <p data-testid="quality-no-cutoff" className="mt-2 text-xs text-fg-dim">
-                      {tr('editor.qualityNoCutoff')}
-                    </p>
-                  )}
-                  {/* Only when the verdict needs justifying: a full-band good file is
-                      already said twice (green badge, cutoff chip), so its caption
-                      would be the third telling of the same fact. With measured
-                      evidence available, the numbered claim replaces the caption
-                      outright; saying "cut at 16 kHz" twice would be noise. */}
-                  {shownEvidence ? (
-                    <div
-                      data-testid="quality-evidence"
-                      data-tone={shownEvidence.tone}
-                      className="mt-2 border-l-2 pl-2.5 text-xs"
-                      style={{ borderColor: EVIDENCE_BORDER[shownEvidence.tone] }}
-                    >
-                      <p className="text-fg-dim">{caption}</p>
-                    </div>
-                  ) : (
-                    !evidence && caption && <p className="mt-2 text-xs text-fg-dim">{caption}</p>
-                  )}
-                  {/* Orthogonal to the codec verdict: the bandwidth claim, not the
-                      fidelity. Stated beside a green "good" badge so it doesn't read as
-                      a clean bill of hi-res. A file that declares a
-                      high rate always gets an answer here — confirmed, denied, or an honest
-                      "couldn't tell" — because saying nothing left a real hi-res file looking
-                      exactly like one nobody analysed. A plain 44.1 kHz file makes no claim to
-                      check, so it stays silent rather than gaining a line that says nothing. */}
-                  {resolutionKey && (
-                    <p
-                      data-testid={RESOLUTION_TESTID[resolutionKey]}
-                      className="mt-2 text-xs text-fg-dim"
-                    >
-                      {resolutionText}
-                    </p>
-                  )}
-                  {/* The bit-depth verdict: which bytes actually carry signal in the
-                      scanned minute. Padding is a finding, so its one line always shows;
-                      the reading behind it and what converting will do ride the hints
-                      toggle, as do a confirmed real depth (reassurance) and an unverified
-                      one (no finding to state). */}
-                  {spectrum.bitsUsage === 'padded16' ? (
-                    <div
-                      data-testid="quality-bits-padded"
-                      data-tone="neutral"
-                      className="mt-2 border-l-2 pl-2.5 text-xs"
-                      style={{ borderColor: EVIDENCE_BORDER.neutral }}
-                    >
-                      <p className="text-fg-dim">{tr('editor.qualityBitsPadded')}</p>
-                      {showHints && (
-                        <>
-                          <p className="mt-1 text-fg-muted">{tr('editor.qualityBitsPaddedWhy')}</p>
-                          <p className="mt-1 text-fg-muted">{tr('editor.qualityBitsPaddedNote')}</p>
-                        </>
-                      )}
-                    </div>
-                  ) : spectrum.bitsUsage === 'full' && showHints ? (
-                    <p data-testid="quality-bits-full" className="mt-2 text-xs text-fg-dim">
-                      {tr('editor.qualityBitsFull', { pct: spectrum.bitsLowPct ?? 0 })}
-                    </p>
-                  ) : spectrum.bitsUsage === 'unknown' && showHints ? (
-                    <p data-testid="quality-bits-unknown" className="mt-2 text-xs text-fg-dim">
-                      {tr('editor.qualityBitsUnknown')}
-                    </p>
-                  ) : null}
-                  {/* The corrected-rate plan card: what the policy will do to THIS
-                      file, said before it happens and beside the verdict that
-                      decided it. Same visual family as the normalize and trim plans,
-                      and hints-gated like both of them. */}
-                  {showHints &&
-                    outputSampleRate === 'corrected' &&
-                    spectrum.resolution === 'upsampled' && (
-                      <div
-                        data-testid="quality-convert-plan"
-                        className="mt-3 rounded-lg border border-[var(--color-line)] border-l-[3px] border-l-[var(--color-accent)] bg-[var(--color-field)] px-3 py-2.5"
-                      >
-                        <p className="text-label font-medium text-fg-dim">
-                          {tr('editor.qualityConvertHead')}
-                        </p>
-                        <p className="mt-1 text-xs leading-relaxed text-fg tabular-nums">
-                          {tr('editor.qualityConvertRate', {
-                            from: formatSampleRate(spectrum.sampleRateHz, i18n.language),
-                            to: formatSampleRate(44100, i18n.language),
-                          })}
-                        </p>
-                        <p className="mt-0.5 text-label text-fg-muted">
-                          {tr('editor.qualityConvertRateSub')}
-                        </p>
-                      </div>
-                    )}
+                  {notes}
                 </div>
               </div>
             ) : null)}
           {showLoudness &&
-            (loudness ? (
+            // Measuring (undefined): show the placeholders so the figures don't pop into
+            // empty space, gated on the same conditions the measure is. A failed measure
+            // resolves null, and the readout says so with its figures empty.
+            (loudness !== undefined ? (
               <LoudnessReadout
                 loudness={loudness}
+                levels={levels}
                 normalize={normalize}
                 onShowHelp={onShowLoudnessHelp}
                 handoff={loudnessHandoff}
               />
             ) : (
-              // Measuring (undefined): show the pill placeholders so the figures don't pop
-              // into empty space. A failed measure resolves null and says so, rather than
-              // leaving an empty gap where the figures were. Gated on the same conditions
-              // the measure is, so a closed/multi section shows nothing.
-              open &&
-              (loudness === undefined ? (
-                <LoudnessSkeleton />
-              ) : (
-                <p data-testid="loudness-failed" className="mt-3 text-xs text-fg-dim">
-                  {tr('editor.loudnessFailed')}
-                </p>
-              ))
+              open && <LoudnessSkeleton />
             ))}
         </div>
       </SectionBody>

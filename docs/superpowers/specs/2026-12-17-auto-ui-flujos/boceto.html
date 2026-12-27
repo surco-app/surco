@@ -1,0 +1,742 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Surco · Auto y Auto marcar · boceto</title>
+<meta name="claude:search" content="Boceto de diseño de una app de escritorio para DJ. Compara el estado actual con propuestas para el botón de cuadrar la rejilla de tiempos, el marcado automático de cues con sus flujos de serie y un bloque único para varias pistas. Tres pestañas, tema oscuro, demos que cambian de estado.">
+<style>
+:root{
+  --ink:#16161e;--panel:#1a1b26;--panel-2:#292e42;--hover:#292e42;--field:#14141b;
+  --line:rgba(192,202,245,.09);--line-strong:rgba(192,202,245,.16);--input-border:#737aa2;
+  --accent:#7aa2f7;--accent-hover:#96b2f6;--accent-soft:#283457;--accent-soft-hover:#394b70;
+  --fg:#c0caf5;--muted:#a9b1d6;--dim:#9aa5ce;--faint:#8e96bc;
+  --good:#9ece6a;--warn:#e0af68;--danger:#f7768e;--on-accent:#16161e;--call:#e62828;
+  --fast:120ms;--state:200ms;--ease:cubic-bezier(.2,0,0,1);
+  --shadow-float:0 4px 12px -4px rgba(12,14,20,.32),0 0 0 1px var(--line);
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--ink);color:var(--fg);font:13px/1.45 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",system-ui,sans-serif;letter-spacing:-.01em;-webkit-font-smoothing:antialiased}
+.num{font-variant-numeric:tabular-nums}
+.wrap{width:min(1040px,calc(100% - 48px));margin:0 auto}
+header.top{padding:28px 0 18px}
+h1{font-size:20px;font-weight:500;margin:0 0 8px;letter-spacing:-.015em}
+.lead{font-size:14px;color:var(--muted);max-width:760px;margin:0}
+.tabs{position:sticky;top:0;z-index:30;background:var(--ink);padding:8px 0;margin-bottom:8px}
+.tabs .wrap{display:flex;gap:4px}
+.tab{appearance:none;border:0;background:transparent;color:var(--dim);font:inherit;font-size:13px;height:28px;padding:0 12px;border-radius:6px;cursor:pointer;transition:background-color var(--fast) var(--ease),color var(--fast) var(--ease),transform var(--fast) var(--ease)}
+.tab:hover{background:var(--hover);color:var(--fg)}
+.tab[aria-selected=true]{background:var(--panel-2);color:var(--fg)}
+.tab:active{transform:scale(.97)}
+section.sec{display:none;padding-bottom:64px}
+section.sec.on{display:block}
+h2{font-size:16px;font-weight:500;margin:20px 0 4px}
+h3{font-size:14px;font-weight:500;margin:28px 0 10px;color:var(--fg);display:flex;align-items:center;gap:8px}
+.sub{color:var(--faint);font-size:12px;margin:0 0 12px;max-width:780px}
+.tag{font-size:11px;letter-spacing:.01em;color:var(--faint);border-radius:4px;padding:1px 6px;background:var(--panel-2)}
+.tag.prop{color:var(--on-accent);background:var(--accent)}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(440px,1fr));gap:16px}
+.gal{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px}
+.frame{background:var(--panel);border-radius:12px;padding:16px;min-width:0}
+.frame.tight{padding:12px}
+.cap{font-size:12px;color:var(--faint);margin-top:10px}
+.cap b{font-weight:500;color:var(--muted)}
+.row{display:flex;align-items:center;gap:8px;min-width:0}
+.spacer{flex:1}
+.press{transition:transform var(--fast) var(--ease),background-color var(--fast) var(--ease),color var(--fast) var(--ease),opacity var(--fast) var(--ease)}
+.press:active:not(:disabled):not([aria-disabled=true]){transform:scale(.97)}
+button{font:inherit;color:inherit;cursor:pointer}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+
+/* Controles tal como están en la app */
+.word{appearance:none;border:0;background:transparent;display:inline-flex;align-items:center;justify-content:center;gap:6px;font-size:12px;font-weight:600;color:var(--muted);border-radius:6px;white-space:nowrap;position:relative;flex-shrink:0}
+.word:hover:not(:disabled){background:var(--hover)}
+.word:disabled{opacity:.4;cursor:default}
+.word.busy{cursor:default}
+.word.fix{background:var(--accent);color:var(--on-accent)}
+.h24{height:24px}.h28{height:28px}.h32{height:32px}
+.field{display:inline-flex;align-items:center;height:28px;padding:0 8px;border-radius:6px;background:var(--field);box-shadow:inset 0 0 0 1px var(--input-border);font-size:12px;color:var(--fg)}
+.ico{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:6px;color:var(--dim)}
+.ico.s24{width:24px;height:24px}
+.select{display:inline-flex;align-items:center;gap:6px;height:24px;padding:0 8px;border-radius:6px;font-size:12px;color:var(--muted)}
+.select.s28{height:28px}
+.dot{width:6px;height:6px;border-radius:50%;display:inline-block;flex-shrink:0}
+.cornerdot{position:absolute;top:4px;right:2px;width:6px;height:6px;border-radius:50%}
+.oldbox{border:1px solid var(--line-strong)}
+.soft{background:var(--accent-soft);color:var(--fg)}
+.acc{color:var(--accent)}
+.pulse{animation:pulse 1s ease-in-out infinite alternate}
+@keyframes pulse{from{opacity:.35}to{opacity:1}}
+.spin{animation:spin 1s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.bars rect{animation:bars .9s ease-in-out infinite alternate;transform-origin:center bottom;transform-box:fill-box}
+.bars rect:nth-child(2){animation-delay:-.3s}.bars rect:nth-child(3){animation-delay:-.6s}
+@keyframes bars{from{transform:scaleY(.35)}to{transform:scaleY(1)}}
+@media (prefers-reduced-motion:reduce){.pulse,.spin,.bars rect{animation:none}.press:active{transform:none!important}}
+
+/* A, hueco de veredicto */
+.slot{display:inline-flex;align-items:center;gap:6px;width:176px;height:100%;font-size:12px;white-space:nowrap;overflow:hidden;flex-shrink:0}
+.slot .t{overflow:hidden;text-overflow:clip}
+.cuadrar{width:92px}
+.chip{display:inline-flex;align-items:center;justify-content:center;width:14px;height:14px;border-radius:3px;color:#000;font-size:11px;font-weight:600;line-height:14px}
+
+/* Demos */
+.demo{margin-top:12px;background:var(--panel);border-radius:12px;padding:16px}
+.demo .stage{display:flex;align-items:center;gap:24px;flex-wrap:wrap;min-height:40px}
+.demo .ctl{display:flex;align-items:center;gap:12px;margin-top:14px;font-size:12px;color:var(--faint)}
+.demo .ctl button{appearance:none;border:0;background:transparent;color:var(--accent);font-size:12px;padding:0;height:24px}
+.demo .ctl button:hover{color:var(--accent-hover)}
+.demo .state{color:var(--fg);min-width:220px}
+.demo .meas{margin-left:auto;color:var(--faint)}
+.demo .meas.ok{color:var(--good)}
+.demo .meas.bad{color:var(--danger)}
+.outline{outline:1px dashed rgba(192,202,245,.22);outline-offset:3px}
+
+/* Onda ampliada de Auto marcar */
+.zoom{position:relative;height:168px;background:var(--panel);border-radius:8px;overflow:hidden}
+.zoom svg.w{position:absolute;left:0;right:0;top:22px;bottom:0;width:100%;height:calc(100% - 22px)}
+.lane{position:absolute;left:0;right:0;top:0;height:22px}
+.mk{position:absolute;transform:translateX(-50%)}
+.hot{top:4px;width:14px;height:14px;border-radius:3px;font-size:11px;font-weight:600;line-height:14px;text-align:center;color:#000}
+.hot.ghost{background:transparent!important;box-shadow:inset 0 0 0 1px var(--accent);color:var(--accent)}
+.callm{top:4px;width:0;height:0;border-left:5px solid transparent;border-right:5px solid transparent;border-top:7px solid var(--call)}
+.pline{position:absolute;top:22px;bottom:0;border-left:1px solid var(--accent);transform:translateX(-.5px)}
+.pline.unsure{border-left-style:dashed}
+.pill{position:absolute;display:flex;align-items:center;gap:6px;height:22px;padding:0 3px;border-radius:999px;background:var(--panel);box-shadow:inset 0 0 0 1px var(--accent);font-size:11px;white-space:nowrap;color:var(--accent);z-index:5}
+.pill.unsure{box-shadow:none;background-image:none;outline:1px dashed var(--accent);outline-offset:-1px}
+.pill .x{appearance:none;border:0;width:18px;height:18px;border-radius:50%;background:var(--panel-2);color:var(--fg);display:flex;align-items:center;justify-content:center;position:relative;padding:0}
+.pill .x::after{content:"";position:absolute;inset:-4px}
+.pill .x:hover{background:var(--accent-soft-hover)}
+.pill .ok{appearance:none;border:0;width:18px;height:18px;border-radius:50%;background:transparent;color:var(--dim);display:flex;align-items:center;justify-content:center;position:relative;padding:0;box-shadow:inset 0 0 0 1px var(--line-strong)}
+.pill .ok:hover{color:var(--fg)}
+.pill .when{font-weight:600}
+.pill .why{color:var(--dim)}
+.gone{opacity:0;pointer-events:none;transition:opacity var(--state) var(--ease)}
+.over{position:relative;height:48px;margin-top:10px;background:var(--panel);border-radius:8px}
+.over > svg{position:absolute;left:0;top:14px;width:100%;height:30px}
+.over .ox{position:absolute;top:0;transform:translateX(-50%);appearance:none;border:0;width:16px;height:16px;border-radius:50%;background:var(--panel-2);color:var(--fg);display:flex;align-items:center;justify-content:center;padding:0}
+.over .ox::after{content:"";position:absolute;inset:-5px}
+.over .ol{position:absolute;top:16px;bottom:0;border-left:1px solid var(--accent)}
+.over .ol.unsure{border-left-style:dashed}
+
+/* Auto marcar */
+.am{width:132px;justify-content:center;color:var(--accent);position:relative}
+.am.max{height:32px;border-radius:8px}
+.am.fold{height:24px;border-radius:6px}
+.amprops{display:inline-flex;align-items:center;justify-content:space-between;width:132px;flex-shrink:0;padding:0 2px 0 10px;color:var(--accent);font-size:12px;font-weight:600}
+.amprops.max{height:32px}.amprops.fold{height:24px}
+.amprops .n{display:inline-flex;align-items:center;gap:6px}
+.amprops .n span{display:inline-block;min-width:2ch}
+.amprops .acc-all{appearance:none;border:0;height:20px;padding:0 8px;border-radius:6px;background:var(--accent);color:var(--on-accent);font-size:12px;font-weight:600;display:inline-flex;align-items:center;gap:4px}
+.amprops .xall{appearance:none;border:0;background:transparent;width:22px;height:22px;border-radius:6px;color:var(--dim);display:inline-flex;align-items:center;justify-content:center;padding:0}
+.amprops .xall:hover{background:var(--hover);color:var(--fg)}
+
+/* Selector de flujos */
+.menu{background:var(--panel-2);border-radius:8px;box-shadow:var(--shadow-float);padding:4px;width:100%}
+.fl{display:grid;grid-template-columns:20px 184px 420px 48px;align-items:center;gap:12px;min-height:52px;padding:6px 10px;border-radius:4px;color:var(--fg)}
+.fl+.fl{box-shadow:0 -1px 0 var(--line)}
+.fl:hover{background:rgba(192,202,245,.05)}
+.fl .nm{font-size:13px;display:flex;flex-direction:column;gap:2px}
+.fl .nm small{font-size:11px;color:var(--faint)}
+.fl .cnt{display:flex;flex-direction:column;align-items:flex-end;gap:2px;font-size:11px;color:var(--dim)}
+.fl .tl{width:420px;height:46px;display:block}
+.fl.sel{background:var(--accent-soft)}
+.badge{font-size:11px;border-radius:4px;padding:0 5px;line-height:16px;display:inline-block;width:max-content}
+.badge.def{background:var(--accent);color:var(--on-accent)}
+.badge.today{background:transparent;color:var(--faint);box-shadow:inset 0 0 0 1px var(--line-strong)}
+
+/* Bloque de lote */
+.bb{width:340px;font-size:12px;flex-shrink:0}
+.bb .ttl{display:flex;align-items:center;height:20px;font-size:13px;color:var(--muted)}
+.bb .prog{height:2px;border-radius:2px;background:var(--line);margin:8px 0 4px;overflow:hidden}
+.bb .prog i{display:block;height:100%;background:var(--accent);transform-origin:left;transition:transform 240ms var(--ease)}
+.bb .ptxt{height:18px;color:var(--dim);display:flex;gap:6px;white-space:nowrap;overflow:hidden}
+.bb .grp{font-size:11px;color:var(--faint);margin:10px 0 2px;letter-spacing:.01em}
+.bb .r{display:flex;align-items:center;gap:10px;height:28px;color:var(--muted)}
+.bb .r+.r{box-shadow:0 -1px 0 var(--line)}
+.bb .r .mk2{width:12px;display:inline-flex;justify-content:center;flex-shrink:0}
+.bb .r .lb{flex:1;min-width:0;overflow:hidden;white-space:nowrap}
+.bb .r .c{width:3ch;text-align:right;color:var(--fg)}
+.bb .r.zero{color:var(--faint)}
+.bb .r.zero .c{color:var(--faint);opacity:.6}
+.bb .r.warn{color:var(--warn)}
+.bb .r.warn .c{color:var(--warn)}
+.bb .r .chev{width:12px;color:var(--faint);flex-shrink:0}
+.bb .foot{display:flex;align-items:center;gap:12px;margin-top:12px;height:32px}
+.primary{appearance:none;border:0;display:inline-flex;align-items:center;gap:8px;height:30px;width:200px;padding:0 12px;border-radius:8px;background:var(--accent);color:var(--on-accent);font-size:12px;font-weight:600;flex-shrink:0}
+.primary:hover:not(:disabled):not([aria-busy=true]){background:var(--accent-hover)}
+.primary:disabled{opacity:.4;cursor:default}
+.primary[aria-busy=true]{cursor:default}
+.primary .pn{margin-left:auto;min-width:3ch;text-align:right}
+.action{appearance:none;border:0;background:transparent;color:var(--accent);font-size:12px;padding:0}
+.action:hover{color:var(--accent-hover)}
+.bb .rev{display:flex;align-items:center;gap:12px;height:24px;margin-top:6px}
+.inv{visibility:hidden}
+.today-p{font-size:12px;color:var(--dim);margin:6px 0}
+</style>
+</head>
+<body>
+<header class="top wrap">
+  <h1>Auto y Auto marcar, boceto</h1>
+  <p class="lead">Aquí decides tres cosas. En <b>Rejilla</b>, si te quedas con la A o con la B para el botón que hoy se llama «Auto» a pantalla completa y «Ajustar rejilla» plegado (propongo un solo nombre, «Cuadrar», en los dos sitios). En <b>Auto marcar</b>, qué flujos usarías y cuál pondrías de serie. En <b>Varias pistas</b>, si el bloque único de rejilla y cues se lee bien. Cada pestaña pone «Hoy» al lado de la propuesta. Las demos van cambiando de estado y miden el control en cada paso, para que veas que nada cambia de tamaño. Todo lo dibujado se puede cambiar, nombres, colores, orden y textos incluidos.</p>
+</header>
+
+<nav class="tabs" aria-label="Secciones">
+  <div class="wrap" role="tablist">
+    <button class="tab" role="tab" data-tab="rejilla" aria-selected="true">Rejilla</button>
+    <button class="tab" role="tab" data-tab="marcar" aria-selected="false">Auto marcar</button>
+    <button class="tab" role="tab" data-tab="lote" aria-selected="false">Varias pistas</button>
+  </div>
+</nav>
+
+<main class="wrap">
+
+<!-- ============================ 1. REJILLA ============================ -->
+<section class="sec on" id="rejilla">
+  <h2>Rejilla</h2>
+  <p class="sub">Hoy son dos botones con dos nombres para lo mismo, y el resultado es un punto de 6 px en la esquina que solo se explica con el tooltip.</p>
+
+  <h3><span class="tag">Hoy</span></h3>
+  <div class="cols">
+    <div class="frame">
+      <div class="row" style="height:32px">
+        <span class="ico" id="h-n1"></span><span class="field num" style="width:64px">146,20</span><span class="ico" id="h-n2"></span>
+        <button class="word press h28" style="padding:0 5px 0 11px;margin-left:6px">Auto<span class="cornerdot" style="background:var(--good)"></span></button>
+        <span class="spacer"></span><span class="ico" id="h-fine"></span>
+      </div>
+      <div class="cap"><b>Maximizado.</b> «Auto» con el punto verde. Significa «ya iba con los golpes, no he tocado nada», pero no lo dice en ningún sitio visible.</div>
+    </div>
+    <div class="frame">
+      <div class="row" style="height:32px">
+        <span class="select">Mix in 64 <span id="h-chev"></span></span>
+        <button class="word press h24 soft" style="padding:0 8px;color:var(--fg)"><span id="h-spark"></span>Auto marcar</button>
+        <button class="word press h24 oldbox" style="padding:0 5px 0 11px;font-weight:500">Ajustar rejilla<span class="cornerdot" style="background:var(--warn)"></span></button>
+      </div>
+      <div class="row" style="height:28px;margin-top:6px;font-size:12px;color:var(--dim)"><span class="badge" style="background:rgba(224,175,104,.16);color:var(--warn)">tempo</span><span style="overflow:hidden;white-space:nowrap;text-overflow:ellipsis">Surco oye 138 BPM y rekordbox dice 146,2</span></div>
+      <div class="cap"><b>Plegado.</b> «Ajustar rejilla» con borde y punto ámbar. La razón vive en otra fila de avisos, que con «otro audio» pasa a dos líneas y baja la onda.</div>
+    </div>
+  </div>
+
+  <!-- A -->
+  <h3><span class="tag prop">A</span> Hueco fijo al lado del botón</h3>
+  <p class="sub">El botón no cambia nunca. A su derecha hay un hueco de 176 px reservado siempre, vacío en reposo, con un icono y dos o tres palabras cuando hay algo que contar. Se lee sin tooltip. El tooltip y el aria-label llevan la frase entera.</p>
+  <div class="frame">
+    <div class="row" style="height:32px" id="a-max"></div>
+    <div class="cap"><b>Maximizado.</b> En la línea del deck, tras el BPM. Ejemplo con el tempo distinto.</div>
+  </div>
+  <div class="frame" style="margin-top:12px">
+    <div class="row" style="height:32px" id="a-fold"></div>
+    <div class="cap"><b>Plegado.</b> El mismo botón y el mismo hueco, a 24 px de alto, junto a Auto marcar. La fila de avisos de rejilla deja de hacer falta. Ejemplo con otro audio, que además apaga Auto marcar al lado.</div>
+  </div>
+  <p class="sub" style="margin-top:16px">Todos los estados de A.</p>
+  <div class="gal" id="a-gal"></div>
+  <div class="demo" id="a-demo"></div>
+
+  <!-- B -->
+  <h3><span class="tag prop">B</span> El veredicto dibujado sobre la onda</h3>
+  <p class="sub">El botón solo cambia el color y la forma de su icono. Lo que ha pasado se ve en la onda ampliada, la rejilla de antes en gris discontinuo, la de ahora en acento, y una cifra corta en la regla. Al cambiar de pista o tocar la rejilla, la onda vuelve a la normal.</p>
+  <div class="cols">
+    <div class="frame">
+      <div class="row" style="height:32px" id="b-max"></div>
+      <div class="cap"><b>Maximizado.</b> Ajustada, el icono pasa a ✓ en acento.</div>
+    </div>
+    <div class="frame">
+      <div class="row" style="height:32px" id="b-fold"></div>
+      <div class="cap"><b>Plegado.</b> El mismo botón a 24 px. La explicación está en la onda de debajo, no en una fila nueva.</div>
+    </div>
+  </div>
+  <p class="sub" style="margin-top:16px">Todos los estados de B, con la onda ampliada (dos compases) tal como se vería.</p>
+  <div class="gal" id="b-gal"></div>
+  <div class="demo" id="b-demo"></div>
+</section>
+
+<!-- ============================ 2. AUTO MARCAR ============================ -->
+<section class="sec" id="marcar">
+  <h2>Auto marcar</h2>
+  <p class="sub">Tres partes. El botón con sus estados, cómo se ve una propuesta frente a un cue tuyo, y el selector de flujos con flujos nuevos de serie.</p>
+
+  <h3><span class="tag">Hoy</span></h3>
+  <div class="cols">
+    <div class="frame">
+      <div class="row" style="height:28px">
+        <button class="word h24 soft" style="padding:0 8px;width:104px" aria-busy="true"><span id="h-spin"></span><span style="visibility:hidden">Auto marcar</span></button>
+        <span style="font-size:12px;color:var(--faint)">la caja azul con la ruedita tenue</span>
+      </div>
+      <div class="row" style="height:28px;margin-top:8px;padding:0 12px;border-radius:8px;background:rgba(122,162,247,.1);box-shadow:inset 0 0 0 1px rgba(122,162,247,.35);font-size:12px">
+        <b style="font-weight:600">3 propuestas</b><span style="color:var(--dim)">2 seguras, 1 dudosa</span><span class="spacer"></span><span class="acc">Aceptar</span><span style="color:var(--dim)">Quitar</span>
+      </div>
+      <svg id="h-wave" viewBox="0 0 400 40" preserveAspectRatio="none" style="width:100%;height:40px;margin-top:8px;display:block"></svg>
+      <div class="cap"><b>Plegado.</b> Mientras lee, la caja no dice qué hace. Al acabar aparece una fila nueva y la onda baja 36 px.</div>
+    </div>
+    <div class="frame">
+      <div class="row" style="height:32px;gap:6px">
+        <span style="display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:600;color:var(--accent)"><span id="h-spark2"></span>3 propuestas</span>
+        <span class="badge def" style="line-height:20px;padding:0 10px;border-radius:8px">Aceptar</span>
+        <span class="ico s24" id="h-x"></span>
+      </div>
+      <div class="row" style="margin-top:12px">
+        <span class="pill" style="position:static;padding:0 2px 0 8px"><span class="when">Rompe aquí 3:12</span><span class="why">· sin parón de grave antes</span><span style="width:16px;height:16px;border-radius:50%;background:var(--accent);display:inline-flex;align-items:center;justify-content:center" id="h-ok"></span><span id="h-x2" style="display:inline-flex;width:16px;justify-content:center"></span></span>
+      </div>
+      <div class="cap"><b>Maximizado.</b> El botón desaparece y otro bloque de otro ancho ocupa su sitio. En la etiqueta, quitar es lo último y lo más pequeño, y «segura» o «dudosa» no se explica.</div>
+    </div>
+  </div>
+
+  <h3><span class="tag prop">a</span> El botón, a ancho fijo</h3>
+  <p class="sub">132 px en todos los estados y en los dos tamaños. Las propuestas viven dentro del propio botón, con la cifra, aceptar las que quedan y quitarlas todas. Nunca sale una fila nueva encima de la onda.</p>
+  <div class="gal" id="am-gal"></div>
+  <div class="demo" id="am-demo"></div>
+
+  <h3><span class="tag prop">b</span> Propuestas sobre la onda</h3>
+  <p class="sub">Tus cues van rellenos, lo que Surco propone va en contorno, como los pads vacíos. Una propuesta segura tiene línea continua y su motivo es una afirmación. Una dudosa tiene línea discontinua y empieza con «¿». Quitar va primero y es el botón más grande, porque quitas más de lo que añades. Pruébalo, ✕ quita y ✓ acepta, y mira la cifra del botón de arriba.</p>
+  <div class="frame">
+    <div class="row" style="height:32px;margin-bottom:10px">
+      <span class="select s28">Entrada y drop <span id="m-chev"></span></span>
+      <span id="m-btn"></span>
+      <span class="spacer"></span>
+      <button class="action" id="m-reset">Volver a empezar</button>
+    </div>
+    <div class="zoom" id="zoom"></div>
+    <div class="over" id="over"></div>
+    <div class="cap"><b>Maximizado, onda ampliada de 1:20 a 5:10.</b> Tuyos, la A amarilla y el CALL rojo de 5:00. Propuestos, tres drops con el CALL en contorno y la letra que pondría «Entrada y drop» 16 compases antes. Debajo, la onda entera con un ✕ siempre visible encima de cada propuesta. Con una propuesta seleccionada, ⌫ también la quita.</div>
+  </div>
+  <div class="cols" style="margin-top:12px">
+    <div class="frame">
+      <div class="row" style="flex-wrap:wrap;gap:12px">
+        <span class="pill" style="position:static"><button class="x" aria-label="Quitar la propuesta de 2:00" id="s-x1"></button><span class="when">2:00</span><span class="why">tras 8 compases sin graves</span><button class="ok" aria-label="Aceptar la propuesta de 2:00" id="s-ok1"></button></span>
+      </div>
+      <div class="cap"><b>Segura.</b> Línea continua. El motivo dice lo que se oyó, sin «Rompe aquí», que ya lo dice la línea.</div>
+    </div>
+    <div class="frame">
+      <div class="row" style="flex-wrap:wrap;gap:12px">
+        <span class="pill unsure" style="position:static"><button class="x" aria-label="Quitar la propuesta de 3:20" id="s-x2"></button><span class="when">¿3:20?</span><span class="why">sin parón de graves antes</span><button class="ok" aria-label="Aceptar la propuesta de 3:20" id="s-ok2"></button></span>
+      </div>
+      <div class="cap"><b>Dudosa.</b> Línea y borde discontinuos, la hora entre «¿?». El motivo explica la duda sin leyenda.</div>
+    </div>
+  </div>
+
+  <h3><span class="tag prop">c</span> Flujos de serie</h3>
+  <p class="sub">Ordenados de menos a más marcas, cada uno dibujado sobre una pista de ejemplo de 6 minutos con dos drops (2:00 y 4:15) a 128 BPM. Arriba los CALL (memory en el CDJ-3000), debajo los hot cues con su letra y color. A la derecha, cuántos de cada.</p>
+  <div class="cols" style="grid-template-columns:240px minmax(0,1fr)">
+    <div class="frame" style="align-self:start">
+      <span class="tag">Hoy</span>
+      <div class="menu" style="margin-top:10px;width:100%">
+        <div class="fl" style="grid-template-columns:1fr;min-height:28px">Mix in 64</div>
+        <div class="fl" style="grid-template-columns:1fr;min-height:28px">Mix in 32</div>
+        <div class="fl" style="grid-template-columns:1fr;min-height:28px">Mix in 64 ×3</div>
+      </div>
+      <div class="cap">Tres nombres sin dibujo. El de serie, «Mix in 64», ya es lo mínimo que hoy sabe poner el motor, un hot cue y un CALL por drop. «×3» llega a 14 marcas con dos drops.</div>
+    </div>
+    <div class="frame" style="grid-column:span 1">
+      <span class="tag prop">Propuesta</span>
+      <div class="menu" style="margin-top:10px" id="flows"></div>
+      <div class="cap">«De serie» marca el que propongo para una instalación nueva, «Entrada y drop». «Hoy» marca el de serie actual. Fuera de rekordbox solo llegan los hot cues, así que «Solo drops» y «Frases de rekordbox» no ponen nada en Traktor, Engine, Serato ni VirtualDJ. «Frases de rekordbox» necesita el análisis de frases de rekordbox.</div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================ 3. VARIAS PISTAS ============================ -->
+<section class="sec" id="lote">
+  <h2>Varias pistas</h2>
+  <p class="sub">Un solo bloque para rejilla y cues. Todas las filas están siempre, con su cifra en cero atenuada, así el bloque mide lo mismo midiendo, trabajando y al acabar. El botón tiene ancho fijo y su cifra un hueco de tres dígitos. «Para revisar» está siempre en el mismo sitio, invisible hasta que hay algo que ver.</p>
+
+  <h3><span class="tag">Hoy</span></h3>
+  <div class="cols">
+    <div class="frame">
+      <div style="font-size:13px;color:var(--muted)">Rejilla</div>
+      <p class="today-p">Midiendo la rejilla… 3 de 18</p>
+      <div class="bb" style="width:100%">
+        <div class="r warn"><span class="mk2"><span class="dot" style="background:var(--warn)"></span></span><span class="lb">Fuera de los golpes</span><span class="c num">2</span></div>
+        <div class="r"><span class="mk2"><span class="dot" style="background:var(--good)"></span></span><span class="lb">Con los golpes</span><span class="c num">1</span></div>
+      </div>
+      <button class="primary" disabled style="width:auto;margin-top:10px"><span id="h-grid"></span>Ajustar 2 pistas</button>
+      <div class="cap">Las filas entran y salen según lo medido, el botón cambia de ancho con la cifra y desaparece al llegar a 0.</div>
+    </div>
+    <div class="frame">
+      <div class="row"><span class="select">Flujo · Mix in 64 <span id="h-chev2"></span></span></div>
+      <button class="word h24 soft" style="padding:0 8px;margin-top:8px">Auto marcar 18 pistas</button>
+      <p class="today-p">Con propuestas 6 · Ya marcada 10 · Sin propuestas 1 · Sin análisis 1</p>
+      <p class="today-p">4 seguras, 2 dudosas · <span class="acc">Aceptar las 6 propuestas</span> · <span class="acc">Aceptar las 4 seguras</span> · <span class="acc">Quitar propuestas</span></p>
+      <div class="cap">Los cues van en otro bloque aparte, con recuento en texto en vez de filas con punto.</div>
+    </div>
+  </div>
+
+  <h3><span class="tag prop">Propuesta</span> Un bloque, cinco momentos</h3>
+  <div class="gal" id="bb-gal" style="grid-template-columns:repeat(auto-fill,minmax(372px,1fr))"></div>
+  <div class="demo" id="bb-demo"></div>
+</section>
+
+</main>
+
+<script>
+(function(){
+const C={accent:'#7aa2f7',good:'#9ece6a',warn:'#e0af68',faint:'#8e96bc',fg:'#c0caf5',muted:'#a9b1d6',dim:'#9aa5ce',call:'#e62828'};
+const CUE={1:'#305aff',22:'#3ceb50',32:'#bab404',35:'#ffa000',42:'#e02823'};
+const $=s=>document.querySelector(s);
+
+/* ---------- iconos de 12 px ---------- */
+function ic(name,color='currentColor',size=12){
+  const s=`width="${size}" height="${size}" viewBox="0 0 12 12" fill="none" stroke="${color}" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"`;
+  switch(name){
+    case 'grid':return `<svg ${s}><path d="M3 2v8M6 2v8M9 2v8"/></svg>`;
+    case 'check':return `<svg ${s}><path d="M2.5 6.4l2.4 2.4 4.6-5"/></svg>`;
+    case 'equal':return `<svg ${s}><path d="M2.5 4.6h7M2.5 7.6h7"/></svg>`;
+    case 'neq':return `<svg ${s}><path d="M2.5 4.6h7M2.5 7.6h7M8 2l-4 8"/></svg>`;
+    case 'cue':return `<svg ${s}><path d="M1.8 6h7.4M7 3.6L9.4 6 7 8.4"/></svg>`;
+    case 'split':return `<svg ${s}><path d="M2.5 3v6M9.5 3v6"/><path d="M6 1.5v9" stroke-dasharray="1.5 1.5"/></svg>`;
+    case 'ring':return `<svg ${s}><circle cx="6" cy="6" r="3.4"/></svg>`;
+    case 'lock':return `<svg ${s}><rect x="2.6" y="5.4" width="6.8" height="4.8" rx="1"/><path d="M4.2 5.4V4a1.8 1.8 0 0 1 3.6 0v1.4"/></svg>`;
+    case 'other':return `<svg ${s}><path d="M1 4.5q1.25-2.5 2.5 0t2.5 0 2.5 0 2.5 0"/><path d="M1 8.5q1.25-2.5 2.5 0t2.5 0 2.5 0 2.5 0" opacity=".55"/></svg>`;
+    case 'dotfill':return `<svg ${s}><circle cx="6" cy="6" r="3" fill="${color}" stroke="none"/></svg>`;
+    case 'x':return `<svg ${s}><path d="M3.2 3.2l5.6 5.6M8.8 3.2L3.2 8.8"/></svg>`;
+    case 'chev':return `<svg ${s}><path d="M3.5 4.8L6 7.2l2.5-2.4"/></svg>`;
+    case 'chevr':return `<svg ${s}><path d="M4.8 3.5L7.2 6 4.8 8.5"/></svg>`;
+    case 'spark':return `<svg width="${size}" height="${size}" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1 9.6 6.4 15 8 9.6 9.6 8 15 6.4 9.6 1 8 6.4 6.4Z" fill="${color}"/></svg>`;
+    case 'sparkline':return `<svg width="${size}" height="${size}" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.8 9.3 6.7 14.2 8 9.3 9.3 8 14.2 6.7 9.3 1.8 8 6.7 6.7Z" fill="none" stroke="${color}" stroke-width="1.3" stroke-linejoin="round"/></svg>`;
+    case 'working':return `<svg width="${size}" height="${size}" viewBox="0 0 12 12" aria-hidden="true" class="bars"><rect x="2" y="2" width="1.6" height="8" rx=".8" fill="${color}"/><rect x="5.2" y="2" width="1.6" height="8" rx=".8" fill="${color}"/><rect x="8.4" y="2" width="1.6" height="8" rx=".8" fill="${color}"/></svg>`;
+    case 'spinner':return `<svg ${s} class="spin" style="opacity:.6"><path d="M6 1.5a4.5 4.5 0 1 1-4.5 4.5"/></svg>`;
+    case 'nudgeL':return `<svg width="22" height="12" viewBox="0 0 22 12" aria-hidden="true"><path d="M8 1v10M11 1v10M14 1v10" stroke="currentColor" stroke-width="1.3"/><path d="M1 6l4-3.5v7z" fill="currentColor"/></svg>`;
+    case 'nudgeR':return `<svg width="22" height="12" viewBox="0 0 22 12" aria-hidden="true"><path d="M8 1v10M11 1v10M14 1v10" stroke="currentColor" stroke-width="1.3"/><path d="M21 6l-4-3.5v7z" fill="currentColor"/></svg>`;
+    case 'sliders':return `<svg ${s}><path d="M2 3.5h8M2 8.5h8"/><circle cx="4.5" cy="3.5" r="1.3" fill="#1a1b26"/><circle cx="7.5" cy="8.5" r="1.3" fill="#1a1b26"/></svg>`;
+    case 'grid2':return `<svg ${s}><rect x="1.8" y="1.8" width="3.6" height="3.6" rx=".6"/><rect x="6.6" y="1.8" width="3.6" height="3.6" rx=".6"/><rect x="1.8" y="6.6" width="3.6" height="3.6" rx=".6"/><path d="M6.8 8.4l1.2 1.2 2.2-2.4"/></svg>`;
+    case 'minus':return `<svg ${s}><path d="M3 6h6"/></svg>`;
+    case 'tri':return `<svg width="10" height="8" viewBox="0 0 10 8" aria-hidden="true"><path d="M0 0h10L5 7z" fill="${color}"/></svg>`;
+  }
+  return '';
+}
+
+/* ---------- la pista de ejemplo ---------- */
+function rng(seed){let s=seed%2147483647;if(s<=0)s+=2147483646;return()=>(s=s*16807%2147483647)/2147483647}
+function energy(t){
+  if(t<0.5||t>358)return 0.02;
+  if(t<32)return .34; if(t<90)return .56; if(t<105)return .62; if(t<120)return .17;
+  if(t<210)return .92; if(t<240)return .6; if(t<255)return .17; if(t<300)return .94;
+  if(t<345)return .46; return .24;
+}
+function wavePath(w,h,from,to,n,seed){
+  const r=rng(seed);let d='';const bw=w/n;
+  for(let i=0;i<n;i++){const t=from+(to-from)*(i+.5)/n;const a=Math.max(.03,energy(t)*(.72+.28*r()));
+    const x=(i+.5)*bw;const hh=a*h*.92;d+=`M${x.toFixed(1)} ${((h-hh)/2).toFixed(1)}v${hh.toFixed(1)}`;}
+  return `<path d="${d}" stroke="${C.accent}" stroke-opacity=".72" stroke-width="${Math.max(1,bw*.62).toFixed(2)}"/>`;
+}
+function kickPath(w,h,beatW,offset,seed,flat){
+  const r=rng(seed);let d='';
+  for(let x=1;x<w;x+=2){let ph=(((x-offset)%beatW)+beatW)%beatW/beatW;
+    let a=flat?(.22+.12*r()):(.16+.78*Math.exp(-ph*7)+.1*r());a=Math.min(1,a);
+    const hh=a*h*.9;d+=`M${x} ${((h-hh)/2).toFixed(1)}v${hh.toFixed(1)}`;}
+  return `<path d="${d}" stroke="${C.accent}" stroke-opacity=".7" stroke-width="1.3"/>`;
+}
+
+/* ---------- veredictos de la rejilla ---------- */
+const V=[
+ {id:'idle',n:'Reposo',btn:'idle',icon:'grid',tone:C.muted,text:'',full:'Cuadrar la rejilla a los golpes'},
+ {id:'fix',n:'Fuera de los golpes',btn:'fix',icon:'dotfill',tone:C.warn,text:'18 ms fuera',full:'La rejilla va 18 ms por delante de los golpes. Pulsa para cuadrarla'},
+ {id:'working',n:'Midiendo',btn:'busy',icon:'working',tone:C.faint,text:'Midiendo',full:'Midiendo los golpes de la pista'},
+ {id:'on',n:'Ya cuadra',btn:'idle',icon:'check',tone:C.good,text:'Ya cuadra',full:'La rejilla ya iba con los golpes. No se ha tocado'},
+ {id:'adjusted',n:'Cuadrada',btn:'idle',icon:'check',tone:C.accent,text:'Cuadrada, −12 ms',full:'Rejilla movida 12 ms hacia atrás y guardada. ⌘Z la devuelve'},
+ {id:'noBetter',n:'No mejora',btn:'idle',icon:'equal',tone:C.faint,text:'No mejora',full:'El ajuste no la mejora. Se queda como estaba'},
+ {id:'tempo',n:'Tempo distinto',btn:'idle',icon:'neq',tone:C.warn,text:'Suena a 138, no a 146,2',full:'Surco oye 138 BPM y rekordbox dice 146,2. No se toca, el tempo se corrige en rekordbox'},
+ {id:'cue',n:'Movería un cue',btn:'idle',icon:'cue',tone:C.warn,text:'Movería <span class="chip" style="background:#3ceb50">A</span> 40 ms',full:'Cuadrarla movería el cue A 40 ms. Se queda como estaba'},
+ {id:'split',n:'Pide tramos',btn:'idle',icon:'split',tone:C.warn,text:'Pide 2 tramos',full:'El tempo cambia a mitad de pista. Cuadrarla la partiría en 2 tramos'},
+ {id:'unmeasured',n:'Sin golpes',btn:'idle',icon:'ring',tone:C.faint,text:'Sin golpes',full:'No hay golpes que medir en esta pista'},
+ {id:'locked',n:'Bloqueada',btn:'off',icon:'lock',tone:C.faint,text:'Bloqueada en rekordbox',full:'La rejilla está bloqueada en rekordbox. Surco no la toca'},
+ {id:'other',n:'Otro audio',btn:'off',icon:'other',tone:C.warn,text:'Otro audio',full:'rekordbox analizó otro archivo. Vuelve a analizarla allí'},
+];
+const VCAP={
+ idle:'Hueco vacío pero reservado, nada que contar.',
+ fix:'Antes de pulsar, si Surco ya ve que va fuera. El botón se enciende y el hueco dice cuánto.',
+ working:'Pulsado. La palabra se queda, el hueco dice qué hace. Sin ruedita tenue.',
+ on:'Ya iba bien, no ha tocado nada. Es tu punto verde de hoy, con palabras.',
+ adjusted:'La ha movido y guardado. Dice cuánto, para que sepas que cambió.',
+ noBetter:'Ha probado y lo que encuentra no es mejor. No toca nada.',
+ tempo:'rekordbox dice 146,2 y se oye 138. No toca nada, el tempo se cambia en rekordbox.',
+ cue:'Cuadrar movería tu cue A 40 ms. No toca nada para no descolocar el cue.',
+ split:'El tempo cambia a mitad de pista. Necesitaría dos tramos, y eso se hace a mano.',
+ unmeasured:'Ambient, una intro sin bombo. No hay golpes que medir.',
+ locked:'Bloqueada en rekordbox. Botón apagado, el hueco dice por qué.',
+ other:'rekordbox analizó otro archivo. Botón apagado. Auto marcar, al lado, también se apaga.',
+};
+function cuadrarBtn(v,h,variant){
+  const busy=v.btn==='busy',off=v.btn==='off',fix=v.btn==='fix';
+  const glyph=variant==='B'?bGlyph(v):ic('grid');
+  return `<button class="word press cuadrar ${h} ${fix?'fix':''} ${busy?'busy':''}" ${off?'disabled':''} ${busy?'aria-busy="true"':''} aria-label="${v.full}" title="${v.full}">${glyph}<span>Cuadrar</span></button>`;
+}
+function aSlot(v,h){
+  return `<span class="slot ${h}" style="color:${v.tone}" aria-hidden="true">${v.text?ic(v.icon,v.tone):''}<span class="t num">${v.text}</span></span>`;
+}
+function bGlyph(v){
+  if(v.id==='idle')return ic('grid');
+  if(v.id==='fix')return ic('grid');
+  return ic(v.icon,v.btn==='fix'?'currentColor':v.tone);
+}
+function deckLine(inner){
+  return `<span class="ico">${ic('nudgeL')}</span><span class="field num" style="width:64px">146,20</span><span class="ico">${ic('nudgeR')}</span><span style="width:6px"></span>${inner}<span class="spacer"></span><span class="ico">${ic('sliders')}</span>`;
+}
+function foldLine(inner,amOff){
+  return `<span class="select">Entrada y drop ${ic('chev')}</span>${amBtn('idle','fold',amOff)}${inner}<span class="spacer"></span><span class="action" style="font-size:12px">Guardar</span>`;
+}
+const vById=Object.fromEntries(V.map(v=>[v.id,v]));
+$('#a-max').innerHTML=deckLine(cuadrarBtn(vById.tempo,'h28','A')+aSlot(vById.tempo,'h28'));
+$('#a-fold').innerHTML=foldLine(cuadrarBtn(vById.other,'h24','A')+aSlot(vById.other,'h24'),true);
+$('#a-gal').innerHTML=V.map(v=>`<div class="frame tight"><div class="row" style="height:28px">${cuadrarBtn(v,'h28','A')}${aSlot(v,'h28')}</div><div class="cap"><b>${v.n}.</b> ${VCAP[v.id]}</div></div>`).join('');
+
+/* ---------- B, la onda ---------- */
+function bWave(v){
+  const w=320,h=78,lane=14,bw=36,base=18;
+  let s=`<svg viewBox="0 0 ${w} ${h}" width="100%" style="display:block;background:#1a1b26;border-radius:6px" aria-hidden="true">`;const op0=1;
+  const g=(x,col,dash,op=1)=>`<path d="M${x.toFixed(1)} ${lane}V${h}" stroke="${col}" stroke-opacity="${Math.min(1,op+.35)}" stroke-width="1.5" ${dash?'stroke-dasharray="3 2"':''}/>`;
+  const tick=(x,col,y0=2,y1=lane-2)=>`<path d="M${x.toFixed(1)} ${y0}V${y1}" stroke="${col}" stroke-width="1.4"/>`;
+  const chip=(txt,col,y=1)=>{const cw=txt.length*6.2+14;return `<g><rect x="${w-cw-4}" y="${y}" width="${cw}" height="12" rx="3" fill="#292e42"/><text x="${w-cw/2-4}" y="${y+9}" fill="${col}" font-size="10" font-weight="600" text-anchor="middle" font-family="-apple-system,system-ui,sans-serif" style="font-variant-numeric:tabular-nums">${txt}</text></g>`};
+  const wave=(beatW,off,flat)=>`<g transform="translate(0 ${lane})" opacity=".55">${kickPath(w,h-lane,beatW,off,7,flat)}</g>`;
+  const id=v.id;
+  if(id==='tempo'){
+    const heard=bw,rb=bw*138/146.2;s+=wave(heard,base);
+    for(let i=0;i<9;i++){s+=g(base+i*rb,C.faint,true,.7);s+=tick(base+i*heard,C.warn,2,7);s+=tick(base+i*rb,C.faint,7,12);}
+    s+=chip('138 · rb 146,2 BPM',C.warn,h-15);
+  }else if(id==='other'){
+    s+=`<g transform="translate(0 ${lane})" opacity=".9">${kickPath(w,h-lane,bw,base,7)}</g>`;
+    s+=`<g transform="translate(0 ${lane}) translate(0 0)"><path d="${(()=>{const r=rng(21);let d='';for(let x=1;x<w;x+=4){const ph=(((x-base-13)%27)+27)%27/27;const a=Math.min(1,.2+.6*Math.exp(-ph*5)+.15*r());const hh=a*(h-lane)*.9;d+=`M${x} ${((h-lane-hh)/2).toFixed(1)}v${hh.toFixed(1)}`;}return d})()}" stroke="${C.warn}" stroke-opacity=".55" stroke-width="1"/></g>`;
+    for(let i=0;i<9;i++)s+=g(base+13+i*27,C.faint,true,.6);
+    s+=chip('otro audio',C.warn);
+  }else if(id==='unmeasured'){
+    s+=wave(bw,base,true);for(let i=0;i<9;i++)s+=g(base+i*bw,C.faint,true,.5);s+=chip('sin golpes',C.faint);
+  }else if(id==='split'){
+    s+=`<g transform="translate(0 ${lane})">${kickPath(160,h-lane,bw,base,7)}</g><g transform="translate(160 ${lane})">${kickPath(160,h-lane,bw*.9,6,9)}</g>`;
+    for(let i=0;i<9;i++){const x=base+i*bw;s+=g(x,x<160?C.accent:C.faint,x>=160,x<160?.8:.7);}
+    s+=`<path d="M160 0V${h}" stroke="${C.warn}" stroke-dasharray="2 2"/>`;s+=chip('2 tramos',C.warn);
+  }else{
+    const shift=(id==='adjusted'||id==='fix')?7:id==='cue'?9:id==='noBetter'?3:0;
+    s+=wave(bw,base,false);
+    for(let i=0;i<9;i++){const x=base+i*bw;
+      if(id==='adjusted'){s+=g(x+shift,C.faint,true,.6);s+=g(x,C.accent,false,.9);}
+      else if(id==='fix'){s+=g(x+shift,C.warn,false,.75);}
+      else if(id==='on'){s+=g(x,C.good,false,.75);}
+      else if(id==='noBetter'){s+=g(x,C.faint,false,.55);s+=g(x+shift,C.faint,true,.55);}
+      else if(id==='cue'){s+=g(x+shift,C.faint,false,.55);s+=g(x,C.faint,true,.6);}
+      else s+=g(x,C.faint,false,.45);
+    }
+    if(id==='working')s+=`<rect class="pulse" x="0" y="${lane}" width="${w}" height="${h-lane}" fill="${C.accent}" fill-opacity=".06"/>`+chip('midiendo',C.faint);
+    if(id==='adjusted')s+=`<path d="M${base+2*bw+shift} 7H${base+2*bw+1.5}" stroke="${C.accent}" stroke-width="1.2"/><path d="M${base+2*bw+3.5} 4.5L${base+2*bw+1} 7l2.5 2.5" stroke="${C.accent}" fill="none" stroke-width="1.2"/>`+chip('−12 ms',C.accent);
+    if(id==='fix')s+=chip('+18 ms',C.warn);
+    if(id==='on')s+=chip('0 ms',C.good);
+    if(id==='noBetter')s+=chip('no mejora',C.faint);
+    if(id==='cue'){const cx=base+3*bw+shift;s+=`<rect x="${cx-6}" y="1" width="12" height="12" rx="2.5" fill="#3ceb50"/><text x="${cx}" y="10.5" font-size="9" font-weight="600" text-anchor="middle" font-family="system-ui">A</text><rect x="${cx-shift-6}" y="1" width="12" height="12" rx="2.5" fill="none" stroke="#3ceb50" stroke-dasharray="2 1.5"/>`+chip('A 40 ms',C.warn);}
+    if(id==='locked')s+=`<g transform="translate(${w-24} 1)"><rect width="20" height="12" rx="3" fill="#292e42"/><g transform="translate(4 0)">${ic('lock',C.faint)}</g></g>`;
+  }
+  return s+'</svg>';
+}
+const BCAP={
+ idle:'La rejilla en gris sobre la onda, como hoy.',
+ fix:'Antes de pulsar. Rejilla en ámbar, la regla dice cuánto va fuera.',
+ working:'Pulsado. Las barras del icono se mueven, la onda late suave.',
+ on:'Ya iba bien. Rejilla en verde un momento y «0 ms».',
+ adjusted:'Antes en gris discontinuo, ahora en acento, y cuánto la ha movido.',
+ noBetter:'Lo que encuentra en discontinuo, igual de bueno. No toca nada.',
+ tempo:'Arriba los golpes que se oyen (ámbar), abajo los de rekordbox. Se ve cómo se separan.',
+ cue:'Tu A en su sitio y, en discontinuo, dónde acabaría. No toca nada.',
+ split:'Cuadra hasta el cambio y a partir de ahí se separa.',
+ unmeasured:'Onda sin picos. Nada que medir.',
+ locked:'Rejilla tal cual y un candado en la regla. Botón apagado.',
+ other:'En ámbar, el audio que analizó rekordbox, que no casa con este.',
+};
+$('#b-max').innerHTML=deckLine(cuadrarBtn(vById.adjusted,'h28','B'));
+$('#b-fold').innerHTML=foldLine(cuadrarBtn(vById.adjusted,'h24','B'),false);
+$('#b-gal').innerHTML=V.map(v=>`<div class="frame tight"><div class="row" style="height:28px">${cuadrarBtn(v,'h28','B')}</div><div style="margin-top:8px">${bWave(v)}</div><div class="cap"><b>${v.n}.</b> ${BCAP[v.id]}</div></div>`).join('');
+
+/* ---------- demos que miden ---------- */
+function cycler(root,states,render,measureSel,names){
+  let i=0,timer=null;
+  root.innerHTML=`<div class="stage"></div><div class="ctl"><button class="press" data-a="prev">‹ Anterior</button><button class="press" data-a="next">Siguiente ›</button><button class="press" data-a="play">Pausa</button><span class="state num"></span><span class="meas num"></span></div>`;
+  const stage=root.querySelector('.stage'),st=root.querySelector('.state'),me=root.querySelector('.meas');
+  const seen=new Set();
+  function draw(){
+    stage.innerHTML=render(states[i]);
+    st.textContent=`${i+1} de ${states.length} · ${names(states[i])}`;
+    const els=[...stage.querySelectorAll(measureSel)];
+    const dims=els.map(e=>{const r=e.getBoundingClientRect();return `${Math.round(r.width)}×${Math.round(r.height)}`});
+    const key=dims.join(' · ');
+    if(!/(^|\D)0×0/.test(key))seen.add(key);
+    const same=seen.size<=1;
+    const over=els.some(e=>e.scrollWidth>e.clientWidth+1)||[...stage.querySelectorAll('.slot')].some(e=>e.scrollWidth>e.clientWidth+1);
+    me.textContent=`medida ${key} px ${same&&!over?'· igual en todos':'· CAMBIA'}`;
+    me.className='meas num '+(same&&!over?'ok':'bad');
+    root.dataset.ok=String(same&&!over);
+  }
+  function play(on){clearInterval(timer);timer=on?setInterval(()=>{i=(i+1)%states.length;draw()},1700):null;root.querySelector('[data-a=play]').textContent=on?'Pausa':'Seguir';}
+  root.addEventListener('click',e=>{const a=e.target.closest('[data-a]');if(!a)return;
+    if(a.dataset.a==='next'){i=(i+1)%states.length;play(false);draw();}
+    if(a.dataset.a==='prev'){i=(i-1+states.length)%states.length;play(false);draw();}
+    if(a.dataset.a==='play'){play(!timer);}
+  });
+  draw();play(!new URLSearchParams(location.search).has('check'));
+  return{redraw:draw,sec:root.closest('section').id,all(){seen.clear();let ok=true;for(let k=0;k<states.length;k++){i=k;draw();ok=ok&&root.dataset.ok==='true';}i=0;draw();return ok;}};
+}
+const demos=[];
+demos.push(cycler($('#a-demo'),V,v=>`<span class="row outline" style="height:32px" data-m>${cuadrarBtn(v,'h28','A')}${aSlot(v,'h28')}</span><span class="row outline" style="height:28px" data-m>${cuadrarBtn(v,'h24','A')}${aSlot(v,'h24')}</span>`,'[data-m]',v=>v.n));
+demos.push(cycler($('#b-demo'),V,v=>`<span class="row outline" data-m>${cuadrarBtn(v,'h28','B')}</span><span class="row outline" data-m>${cuadrarBtn(v,'h24','B')}</span><span style="width:340px">${bWave(v)}</span>`,'[data-m]',v=>v.n));
+
+/* ---------- Auto marcar, botón ---------- */
+const AM=[
+ {id:'idle',n:'Reposo',cap:'Palabra en acento con su destello, sin caja, igual plegado y maximizado.'},
+ {id:'reading',n:'Leyendo la pista',cap:'El destello late y la palabra se queda. Nada de caja azul con ruedita.'},
+ {id:'props3',n:'3 propuestas',cap:'La cifra, aceptar las que quedan y quitarlas todas, en el mismo ancho.'},
+ {id:'props1',n:'1 propuesta',cap:'Has quitado dos. La cifra baja, el botón no se mueve.'},
+ {id:'none',n:'Nada que proponer',cap:'Destello en contorno y un 0. No hay fila de texto debajo.'},
+ {id:'marked',n:'Ya marcada',cap:'Ya tienes un CALL en cada drop que oye. Destello y ✓ verde.'},
+ {id:'off',n:'Sin análisis',cap:'Apagado al 40 %. Con otro audio, el hueco de Cuadrar dice por qué.'},
+];
+function amBtn(id,size,off){
+  const cls=size==='max'?'max':'fold';
+  if(id==='props3'||id==='props1'){const n=id==='props3'?3:1;
+    return `<span class="amprops ${cls}" role="group" aria-label="${n} propuestas de Auto marcar"><span class="n">${ic('spark',C.accent)}<span class="num" data-count>${n}</span></span><button class="acc-all press" aria-label="Aceptar las ${n} propuestas">${ic('check','currentColor')}</button><button class="xall press" aria-label="Quitar las ${n} propuestas">${ic('x')}</button></span>`;}
+  const lab={idle:'Auto marcar',reading:'Leyendo la pista',none:'Surco no encuentra dónde rompe',marked:'Ya tienes un CALL en cada sitio donde rompe',off:'rekordbox aún no ha analizado esta pista'}[id];
+  let g=ic('spark',C.accent),extra='';
+  if(id==='reading')g=`<span class="pulse" style="display:inline-flex">${ic('spark',C.accent)}</span>`;
+  if(id==='none'){g=ic('sparkline',C.faint);extra=`<span class="num" style="color:var(--faint);min-width:2ch">0</span>`;}
+  if(id==='marked'){g=ic('spark',C.accent);extra=`<span style="display:inline-flex;min-width:2ch">${ic('check',C.good)}</span>`;}
+  const label=(id==='none'||id==='marked')?`${g}${extra}`:`${g}<span>Auto marcar</span>`;
+  return `<button class="word press am ${cls}" ${off||id==='off'?'disabled':''} ${id==='reading'?'aria-busy="true"':''} aria-label="${lab}" title="${lab}" style="color:${id==='none'?C.faint:C.accent}">${label}</button>`;
+}
+$('#am-gal').innerHTML=AM.map(s=>`<div class="frame tight"><div class="row" style="height:32px;gap:16px">${amBtn(s.id,'max')}${amBtn(s.id,'fold')}</div><div class="cap"><b>${s.n}.</b> ${s.cap}</div></div>`).join('');
+demos.push(cycler($('#am-demo'),AM,s=>`<span class="outline" style="display:inline-flex" data-m>${amBtn(s.id,'max')}</span><span class="outline" style="display:inline-flex" data-m>${amBtn(s.id,'fold')}</span>`,'[data-m]',s=>s.n));
+
+/* ---------- Auto marcar, onda ---------- */
+const FROM=80,TO=310;const pct=t=>((t-FROM)/(TO-FROM)*100).toFixed(2)+'%';const opct=t=>(t/360*100).toFixed(2)+'%';
+const PROPS0=[
+ {t:120,sure:true,why:'tras 8 compases sin graves',row:0,side:'r',ghost:{t:90,l:'B'}},
+ {t:200,sure:false,why:'sin parón de graves antes',row:1,side:'r',ghost:{t:170,l:'C'}},
+ {t:255,sure:true,why:'tras 8 compases sin graves',row:0,side:'l',ghost:{t:225,l:'D'}},
+];
+let props;
+const fmt=t=>`${Math.floor(t/60)}:${String(Math.round(t%60)).padStart(2,'0')}`;
+function drawZoom(){
+  const z=$('#zoom');const live=props.filter(p=>p.state==='open');
+  let h=`<svg class="w" viewBox="0 0 1000 146" preserveAspectRatio="none" aria-hidden="true">${wavePath(1000,146,FROM,TO,420,3)}</svg><div class="lane"></div>`;
+  h+=`<span class="mk hot" style="left:${pct(285)};background:${CUE[32]}">A</span><span class="mk callm" style="left:${pct(300)}"></span>`;
+  for(const p of props){
+    if(p.state==='gone')continue;
+    if(p.state==='taken'){h+=`<span class="mk hot" style="left:${pct(p.ghost.t)};background:${CUE[22]}">${p.ghost.l}</span><span class="mk callm" style="left:${pct(p.t)}"></span>`;continue;}
+    h+=`<span class="mk hot ghost" style="left:${pct(p.ghost.t)}">${p.ghost.l}</span><span class="mk" style="left:${pct(p.t)};top:4px;line-height:0"><svg width="10" height="8" viewBox="0 0 10 8" aria-hidden="true"><path d="M.8.6h8.4L5 7.2z" fill="none" stroke="${C.accent}" stroke-width="1.2" stroke-linejoin="round"/></svg></span>`;
+    h+=`<span class="pline ${p.sure?'':'unsure'}" style="left:${pct(p.t)}"></span>`;
+    const pos=p.side==='r'?`left:calc(${pct(p.t)} + 6px)`:`right:calc(100% - ${pct(p.t)} + 6px)`;
+    h+=`<span class="pill ${p.sure?'':'unsure'}" style="${pos};top:${30+p.row*28}px"><button class="x press" data-drop="${p.t}" aria-label="Quitar la propuesta de ${fmt(p.t)}">${ic('x','currentColor',10)}</button><span class="when num">${p.sure?fmt(p.t):'¿'+fmt(p.t)+'?'}</span><span class="why">${p.why}</span><button class="ok press" data-take="${p.t}" aria-label="Aceptar la propuesta de ${fmt(p.t)}">${ic('check','currentColor',10)}</button></span>`;
+  }
+  z.innerHTML=h;
+  let o=`<svg viewBox="0 0 1000 30" preserveAspectRatio="none" aria-hidden="true">${wavePath(1000,30,0,360,300,5)}</svg>`;
+  o+=`<span class="mk" style="left:${opct(FROM)};top:14px;bottom:0;position:absolute;width:${(TO-FROM)/360*100}%;transform:none;background:rgba(122,162,247,.08)"></span>`;
+  for(const p of live){o+=`<span class="ol ${p.sure?'':'unsure'}" style="left:${opct(p.t)}"></span><button class="ox press" style="left:${opct(p.t)}" data-drop="${p.t}" aria-label="Quitar la propuesta de ${fmt(p.t)}">${ic('x','currentColor',10)}</button>`;}
+  $('#over').innerHTML=o;
+  const n=live.length;
+  $('#m-btn').innerHTML=n?amBtn(n===3?'props3':'props1','max').replace(/>\d<\/span>/,`>${n}</span>`).replace(/Aceptar las \d propuestas/,`Aceptar las ${n} propuestas`).replace(/Quitar las \d propuestas/,`Quitar las ${n} propuestas`):amBtn(props.some(p=>p.state==='taken')?'marked':'idle','max');
+}
+function reset(){props=PROPS0.map(p=>({...p,state:'open'}));drawZoom();}
+document.addEventListener('click',e=>{
+  const d=e.target.closest('[data-drop]'),k=e.target.closest('[data-take]');
+  if(d){const p=props.find(p=>p.t==d.dataset.drop);if(p)p.state='gone';drawZoom();}
+  if(k){const p=props.find(p=>p.t==k.dataset.take);if(p)p.state='taken';drawZoom();}
+  if(e.target.closest('#m-btn .xall')){props.forEach(p=>{if(p.state==='open')p.state='gone'});drawZoom();}
+  if(e.target.closest('#m-btn .acc-all')){props.forEach(p=>{if(p.state==='open')p.state='taken'});drawZoom();}
+});
+$('#m-reset').addEventListener('click',reset);
+reset();
+
+/* ---------- flujos ---------- */
+const D1=120,D2=255,FIRST=.5,LAST=358;
+const B=1.875;
+const FLOWS=[
+ {n:'Solo drops',d:'Un CALL en cada drop',calls:[D1,D2],hots:[]},
+ {n:'Frases de rekordbox',d:'Y un CALL donde empieza el outro',calls:[D1,D2,300],hots:[]},
+ {n:'Mix in 32',d:'Hot cue 8 compases antes',calls:[D1,D2],hots:[[D1-8*B,22],[D2-8*B,22]],today:false},
+ {n:'Mix in 64',d:'Hot cue 16 compases antes',calls:[D1,D2],hots:[[D1-16*B,22],[D2-16*B,22]],today:true},
+ {n:'Después del drop',d:'Hot cue 16 compases después',calls:[D1,D2],hots:[[D1+16*B,35],[D2+16*B,35]]},
+ {n:'Entrada y drop',d:'Inicio y 16 compases antes',calls:[D1,D2],hots:[[FIRST,32],[D1-16*B,22],[D2-16*B,22]],def:true},
+ {n:'Entrada y salida',d:'Inicio, antes del drop y salida',calls:[D1,D2],hots:[[FIRST,32],[D1-16*B,22],[D2-16*B,22],[LAST-32*B,42]]},
+ {n:'Mix in 64 ×3',d:'16, 32 y 48 compases antes',calls:[D1,D2,D1-16*B,D1-32*B,D1-48*B,D2-16*B,D2-32*B,D2-48*B],hots:[[D1-16*B,1],[D1-32*B,22],[D1-48*B,42],[D2-16*B,1],[D2-32*B,22],[D2-48*B,42]]},
+];
+function timeline(f){
+  const w=420,h=46,x=t=>6+t/360*(w-12);
+  let s=`<svg class="tl" viewBox="0 0 ${w} ${h}" aria-hidden="true"><g transform="translate(6 26)">${wavePath(w-12,18,0,360,150,11).replace('stroke-opacity=".72"','stroke-opacity=".38"')}</g>`;
+  for(const d of [D1,D2])s+=`<path d="M${x(d)} 24V46" stroke="${C.fg}" stroke-opacity=".35" stroke-dasharray="2 2"/>`;
+  const hs=[...f.hots].sort((a,b)=>a[0]-b[0]);
+  for(const c of f.calls)s+=`<path d="M${x(c)-4} 1h8l-4 6z" fill="${C.call}"/>`;
+  hs.forEach(([t,col],i)=>{const L='ABCDEFGH'[i];s+=`<rect x="${x(t)-5.5}" y="10" width="11" height="11" rx="2" fill="${CUE[col]}"/><text x="${x(t)}" y="18.6" font-size="8" font-weight="600" text-anchor="middle" font-family="-apple-system,system-ui,sans-serif">${L}</text>`;});
+  return s+'</svg>';
+}
+$('#flows').innerHTML=FLOWS.map(f=>`<div class="fl ${f.def?'sel':''}" role="option" aria-selected="${!!f.def}"><span>${f.def?ic('check',C.accent):''}</span><span class="nm">${f.n}<small>${f.d}</small>${f.def?'<span class="badge def">De serie</span>':f.today?'<span class="badge today">Hoy de serie</span>':''}</span>${timeline(f)}<span class="cnt num"><span style="display:inline-flex;gap:4px;align-items:center">${ic('tri',C.call)} ${f.calls.length}</span><span style="display:inline-flex;gap:4px;align-items:center"><span style="width:9px;height:9px;border-radius:2px;background:${C.muted};display:inline-block"></span> ${f.hots.length}</span></span></div>`).join('');
+
+/* ---------- lote ---------- */
+const GR=[
+ {k:'ok',l:'Con los golpes',m:ic('check',C.good)},
+ {k:'done',l:'Cuadradas',m:ic('check',C.accent)},
+ {k:'fix',l:'Fuera de los golpes',m:ic('dotfill',C.warn),warn:true},
+ {k:'tempo',l:'Tempo distinto',m:ic('neq',C.warn),warn:true},
+ {k:'other',l:'Otro audio',m:ic('other',C.warn),warn:true},
+ {k:'rest',l:'Otros motivos',m:ic('equal',C.faint),go:true},
+ {k:'none',l:'Sin golpes',m:ic('ring',C.faint)},
+];
+const CR=[
+ {k:'prop',l:'Con propuestas',m:ic('spark',C.accent)},
+ {k:'marked',l:'Marcadas con tu flujo',m:ic('tri',C.call)},
+ {k:'had',l:'Ya tenían cues',m:ic('check',C.good)},
+ {k:'nodrop',l:'Sin drops',m:ic('sparkline',C.faint)},
+ {k:'noan',l:'Sin análisis',m:ic('minus',C.faint)},
+];
+const BB=[
+ {n:'Midiendo',cap:'Las cifras se van llenando, la línea avanza. Botón apagado con «–».',p:6/18,pt:'6 de 18 · Pista de ejemplo',btn:'–',bs:'off',g:{ok:3,fix:2,tempo:1},c:{had:4,prop:2},rev:false},
+ {n:'Nada que hacer',cap:'Todo medido y nada pendiente. Botón apagado con 0. Las filas en cero se quedan, atenuadas.',p:0,pt:'',btn:'0',bs:'off',g:{ok:15,tempo:1,other:1,none:1},c:{had:16,nodrop:1,noan:1},rev:false},
+ {n:'Con trabajo',cap:'7 fuera de los golpes y 6 con propuestas, 11 pistas en total.',p:0,pt:'',btn:'11',bs:'on',g:{ok:9,fix:7,tempo:1,none:1},c:{prop:6,had:10,nodrop:1,noan:1},rev:false},
+ {n:'Trabajando',cap:'La palabra se queda y la cifra cuenta las que faltan. Las filas pasan de una a otra.',p:5/11,pt:'5 de 11 · Pista de ejemplo',btn:'6',bs:'busy',g:{ok:9,done:3,fix:4,tempo:1,none:1},c:{prop:4,marked:2,had:10,nodrop:1,noan:1},rev:false},
+ {n:'Terminado',cap:'5 cuadradas, 2 que no mejoran, 6 marcadas. «Para revisar» aparece en su hueco con Deshacer.',p:1,pt:'',btn:'0',bs:'off',g:{ok:9,done:5,rest:2,tempo:1,none:1},c:{marked:6,had:10,nodrop:1,noan:1},rev:true},
+];
+function bb(s){
+  const rows=(defs,vals)=>defs.map(d=>{const n=vals[d.k]||0;const cls=n===0?'zero':d.warn?'warn':'';return `<div class="r ${cls}"><span class="mk2">${d.m}</span><span class="lb">${d.l}</span><span class="c num">${n}</span>${d.go&&n>0?`<span class="chev">${ic('chevr')}</span>`:'<span class="chev"></span>'}</div>`}).join('');
+  return `<div class="bb" data-m>
+    <div class="ttl">Rejilla y cues</div>
+    <div class="prog" style="${s.p===0||s.p===1?'visibility:hidden':''}"><i style="transform:scaleX(${s.p})"></i></div>
+    <div class="ptxt num ${s.pt?'':'inv'}">${s.pt||'0 de 0'}</div>
+    <div class="grp">Rejilla</div>${rows(GR,s.g)}
+    <div class="grp">Cues · Entrada y drop</div>${rows(CR,s.c)}
+    <div class="foot"><button class="primary press" ${s.bs==='off'?'disabled':''} ${s.bs==='busy'?'aria-busy="true"':''}>${ic('grid2','currentColor')}<span>Cuadrar y marcar</span><span class="pn num">${s.btn}</span></button><span class="spacer"></span><button class="action ${s.rev?'':'inv'}">Deshacer</button></div>
+    <div class="rev ${s.rev?'':'inv'}"><span style="color:var(--dim)">Las 11 están en Para revisar</span><button class="action">Verlas</button></div>
+  </div>`;
+}
+$('#bb-gal').innerHTML=BB.map(s=>`<div class="frame">${bb(s)}<div class="cap"><b>${s.n}.</b> ${s.cap}</div></div>`).join('');
+demos.push(cycler($('#bb-demo'),BB,s=>`<span class="outline" style="display:inline-block">${bb(s)}</span><span style="font-size:12px;color:var(--faint);max-width:300px">${s.cap}</span>`,'[data-m]',s=>s.n));
+
+/* ---------- iconos sueltos de «Hoy» ---------- */
+$('#h-n1').innerHTML=ic('nudgeL');$('#h-n2').innerHTML=ic('nudgeR');$('#h-fine').innerHTML=ic('sliders');
+$('#h-chev').innerHTML=ic('chev');$('#h-chev2').innerHTML=ic('chev');$('#m-chev').innerHTML=ic('chev');
+$('#h-spark').innerHTML=ic('spark',C.accent);$('#h-spark2').innerHTML=ic('spark',C.accent);
+$('#h-spin').innerHTML=`<span style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:${C.faint}">${ic('spinner')}</span>`;
+$('#h-x').innerHTML=ic('x');$('#h-ok').innerHTML=ic('check','#16161e',10);$('#h-x2').innerHTML=ic('x',C.dim,10);
+$('#h-grid').innerHTML=ic('grid2','currentColor');
+$('#h-wave').innerHTML=wavePath(400,40,0,360,200,2);
+for(const [a,b] of [['#s-x1','x'],['#s-x2','x'],['#s-ok1','check'],['#s-ok2','check']])$(a).innerHTML=ic(b,'currentColor',10);
+
+/* ---------- pestañas ---------- */
+const tabs=[...document.querySelectorAll('.tab')];
+function show(id){tabs.forEach(t=>t.setAttribute('aria-selected',String(t.dataset.tab===id)));document.querySelectorAll('section.sec').forEach(s=>s.classList.toggle('on',s.id===id));history.replaceState(null,'','#'+id);demos.forEach(d=>d.sec===id&&d.redraw());}
+tabs.forEach(t=>t.addEventListener('click',()=>show(t.dataset.tab)));
+if(location.hash&&document.getElementById(location.hash.slice(1)))show(location.hash.slice(1));
+
+/* ---------- autocomprobación (?check) ---------- */
+if(new URLSearchParams(location.search).has('check')){
+  const out=[];
+  for(const id of ['rejilla','marcar','lote']){
+    show(id);
+    const W=document.documentElement.clientWidth;
+    const wide=[...document.querySelectorAll('#'+id+' *')].filter(e=>{const r=e.getBoundingClientRect();return r.width>0&&r.right>W+1}).map(e=>e.className||e.tagName).slice(0,5);
+    const clipped=[...document.querySelectorAll('#'+id+' .slot,#'+id+' .pill,#'+id+' .bb .lb,#'+id+' .primary')].filter(e=>e.scrollWidth>e.clientWidth+1).map(e=>e.textContent.trim().slice(0,30));
+    const pills=[...document.querySelectorAll('#zoom .pill')].map(e=>e.getBoundingClientRect());
+    let overlap=0;for(let a=0;a<pills.length;a++)for(let b=a+1;b<pills.length;b++){const p=pills[a],q=pills[b];if(p.left<q.right&&q.left<p.right&&p.top<q.bottom&&q.top<p.bottom)overlap++;}
+    out.push(`${id}: fuera=${JSON.stringify(wide)} cortado=${JSON.stringify(clipped)} solapes=${id==='marcar'?overlap:'-'}`);
+  }
+  out.push('demos='+demos.map(d=>{show(d.sec);return d.sec+':'+d.all()}).join(','));
+  document.body.setAttribute('data-check',out.join(' | '));
+  show('rejilla');
+}
+})();
+</script>
+</body>
+</html>

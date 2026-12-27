@@ -46,8 +46,8 @@ import {
   withCollection,
 } from './rekordboxPlaylistsIpc'
 import { applyRekordboxBatch } from './rekordboxPlaylistWrite'
-import type { EditOp } from './rekordboxQueueOps'
 import { createRekordboxQueue, type QueueApply, type RekordboxQueue } from './rekordboxQueue'
+import type { EditOp } from './rekordboxQueueOps'
 import { readRekordbox } from './worker'
 
 describe('withCollection', () => {
@@ -865,6 +865,118 @@ describe('rekordboxEdit', () => {
         written: [{ path: '/m/a.wav', wanted: [] }],
       }),
     )
+  })
+
+  // The edit writes the whole queue, which may go in several writes: when a later one fails,
+  // what the earlier ones put in reaches the window with the refusal of the rest in one
+  // notice, as from the queue itself, and the edit's refusal says it was told there. Its own
+  // line would say nothing changed and cover the one that says what went in.
+  it('tells what earlier writes of a failed batch put in with the refusal of the rest, and answers its edit as told', async () => {
+    const path = join(await mkdtemp(join(tmpdir(), 'surco-rbipc-')), 'master.db')
+    writeRekordboxPlaylistFixture(path, { ...ORGANISE_FIXTURE, xml: true })
+    const applyNew = vi.fn<RekordboxQueue['applyNew']>(
+      async (): Promise<QueueApply> => ({
+        status: 'refused',
+        reason: 'write-failed',
+        applied: {
+          status: 'applied',
+          tracks: 1,
+          changes: 0,
+          notices: [],
+          written: [{ path: '/m/a.wav', wanted: [] }],
+          outcomes: [{ id: 't', applied: true, notices: [] }],
+        },
+      }),
+    )
+    const queue = {
+      applyNew,
+      drop: vi.fn(),
+      outcomeOf: vi.fn(),
+      queuedOps: () => [],
+      busy: () => false,
+    }
+    const onApplied = vi.fn()
+    register(() => path, { isRunning: async () => false, queue, onApplied })
+    expect(await save({ kind: 'rename', playlistId: '3000', name: 'House 26' })).toEqual({
+      applied: false,
+      reason: 'write-failed',
+      told: true,
+    })
+    expect(onApplied).toHaveBeenCalledWith({
+      status: 'refused',
+      reason: 'write-failed',
+      applied: expect.objectContaining({
+        tracks: 1,
+        written: [{ path: '/m/a.wav', wanted: [] }],
+        outcomes: [{ id: 't', applied: true, notices: [] }],
+      }),
+    })
+    expect(queue.drop).toHaveBeenCalledWith(applyNew.mock.calls[0][0][0].id)
+  })
+
+  it('answers the refusal itself when earlier writes of a failed batch put in only what the window is not told', async () => {
+    const path = join(await mkdtemp(join(tmpdir(), 'surco-rbipc-')), 'master.db')
+    writeRekordboxPlaylistFixture(path, { ...ORGANISE_FIXTURE, xml: true })
+    const queue = {
+      applyNew: vi.fn<RekordboxQueue['applyNew']>(
+        async (): Promise<QueueApply> => ({
+          status: 'refused',
+          reason: 'write-failed',
+          applied: {
+            status: 'applied',
+            tracks: 1,
+            analysed: 1,
+            changes: 0,
+            notices: [],
+            written: [],
+            outcomes: [{ id: 'a', applied: true, notices: [] }],
+          },
+        }),
+      ),
+      drop: vi.fn(),
+      outcomeOf: vi.fn(),
+      queuedOps: () => [],
+      busy: () => false,
+    }
+    const onApplied = vi.fn()
+    register(() => path, { isRunning: async () => false, queue, onApplied })
+    expect(await save({ kind: 'rename', playlistId: '3000', name: 'House 26' })).toEqual({
+      applied: false,
+      reason: 'write-failed',
+    })
+    expect(onApplied).toHaveBeenCalledWith(expect.objectContaining({ quiet: true }))
+  })
+
+  it('answers its own edit as written when an earlier write of a failed batch put it in', async () => {
+    const path = join(await mkdtemp(join(tmpdir(), 'surco-rbipc-')), 'master.db')
+    writeRekordboxPlaylistFixture(path, { ...ORGANISE_FIXTURE, xml: true })
+    const applyNew = vi.fn<RekordboxQueue['applyNew']>(
+      async (ops): Promise<QueueApply> => ({
+        status: 'refused',
+        reason: 'write-failed',
+        applied: {
+          status: 'applied',
+          tracks: 0,
+          changes: 1,
+          notices: [],
+          written: [],
+          outcomes: [{ id: ops[0].id, applied: true, notices: [] }],
+        },
+      }),
+    )
+    const queue = {
+      applyNew,
+      drop: vi.fn(),
+      outcomeOf: vi.fn(),
+      queuedOps: () => [],
+      busy: () => false,
+    }
+    const onApplied = vi.fn()
+    register(() => path, { isRunning: async () => false, queue, onApplied })
+    expect(await save({ kind: 'rename', playlistId: '3000', name: 'House 26' })).toMatchObject({
+      applied: true,
+    })
+    expect(queue.drop).not.toHaveBeenCalled()
   })
 
   it('tells the window nothing when only its own edit was in the batch', async () => {

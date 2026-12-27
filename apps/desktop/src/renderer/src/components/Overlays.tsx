@@ -159,6 +159,7 @@ export function Overlays({
             onSettingsReplaced={setSettings}
             initialTab={activeModal.tab}
             initialProgram={activeModal.program}
+            incoming={activeModal.incoming}
             playlistLibraries={playlistLibraries}
             cueTrack={cueTrack}
             cueProgram={cueProgram}
@@ -270,6 +271,7 @@ export function Overlays({
             destructive={activeModal.confirm.destructive}
             dontAskAgainLabel={activeModal.confirm.dontAskAgainLabel}
             onConfirm={activeModal.confirm.onConfirm}
+            onCancel={activeModal.confirm.onCancel}
             onClose={close}
           />
         )}

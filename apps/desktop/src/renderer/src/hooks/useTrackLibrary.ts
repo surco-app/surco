@@ -4,11 +4,13 @@ import { fromLegacy } from '../../../shared/sessionLegacy'
 import { isFrom, withPrograms } from '../../../shared/trackOrigin'
 import type {
   AppleMusicTrackMeta,
+  BakedDials,
   MetaRead,
   PlaylistSource,
   ProcessProgress,
   ReviewedFileUpdate,
   ReviewRawFields,
+  SessionBaked,
   SessionEdit,
   SourcePlaylistEntry,
   SourcePreview,
@@ -17,12 +19,21 @@ import type {
 import { appleMusicFillPatch, fillFromAppleMusic } from '../lib/appleMusicFill'
 import { createPriorityLimit } from '../lib/concurrency'
 import { trackSignature, withSignatureCover, withSignatureMeta } from '../lib/dirty'
+import { diskOf } from '../lib/diskOf'
+import { otherLength, replacedAudioPatch } from '../lib/export'
 import { parseFileName } from '../lib/filename'
 import { REVIEW_WRITE_FIELDS } from '../lib/incompleteReview'
 import { diskMeta } from '../lib/listReviewEntries'
 import { newTrackPaths } from '../lib/newTracks'
 import { trackIdOfKey } from '../lib/playlistView'
-import { mergeReadMeta } from '../lib/readMerge'
+import {
+  artOverRelease,
+  clearedUnread,
+  coverOver,
+  mergeReadMeta,
+  originUnder,
+  restoredUnder,
+} from '../lib/readMerge'
 import { withReviewedFields } from '../lib/reviewedFields'
 import { searchFromTags } from '../lib/search'
 import { deselect, type Selection } from '../lib/selection'
@@ -38,6 +49,13 @@ const AUDIO_EXT = /\.(wav|flac|aif|aiff|mp3|m4a|mp4|aac|ogg|oga|opus)$/i
 // Cap on tracks read in parallel when files are dropped: each spawns taglib +
 // ffprobe, so an unbounded drop of a full crate would flood the main process.
 const READ_CONCURRENCY = 6
+
+// How many files the disk cache is asked about in one call, and how many calls a disk has
+// under way. A network disk answered one file every 28 ms. Two calls, so one file the disk
+// never answers about does not stop the rest. The rows that come on screen do not wait for
+// either: they are asked about on their own, ahead of these.
+const CACHE_BATCH = 16
+const ASKS_PER_DISK = 2
 
 // How long finished metadata reads wait to be written to the crate together. Short enough
 // that a row's tags land with no visible lag, long enough to fold a burst of replies.
@@ -95,6 +113,31 @@ function patchedRow(rows: TrackItem[], id: string, patch: Partial<TrackItem>): T
   return next === row ? rows : rows.map((t) => (t === row ? next : t))
 }
 
+// The part of the running imports that is on one disk. Each disk is asked, counted and ended
+// on its own: one that stopped answering holds back nothing that is on another.
+interface DiskImport {
+  key: string
+  // The calls to the cache under way, oldest first. The ones for rows on screen are not among
+  // them: one that never answered would hold the import open with nothing left to overtake it.
+  asks: Set<symbol>
+  done: number
+  total: number
+  failed: Set<string>
+}
+
+// A row whose tags an import has still to bring.
+interface PendingRow {
+  base: TrackItem
+  disk: DiskImport
+  asked?: boolean
+  // Selected or on screen: written as soon as the cache gives its tags.
+  watched?: boolean
+  counted?: boolean
+  reading?: boolean
+  // Tells the addPaths that made the row that the cache has nothing more to say about it.
+  onAnswered?: () => void
+}
+
 interface Params {
   // The library owns the selection consequences of its operations (deselect on remove,
   // id swap on start-over, first-track pick on import) through App's setter.
@@ -127,6 +170,8 @@ interface Params {
   // How many rows of an open playlist went because the background check found their files
   // gone, so App can count them with the ones missing when the playlist opens.
   onSourceFilesGone?: (count: number) => void
+  // A row's cut went because its file was replaced by audio of another length.
+  onTrimReplaced?: (name: string) => void
   // The Music tracks of a playlist being opened whose files the disk lacks, with those files.
   // Gives the ones Music has at a new file: the playlist is read again, so they are not missing.
   onMusicFilesGone?: (tracks: { persistentId: string; path: string }[]) => Promise<string[]>
@@ -136,6 +181,8 @@ interface Params {
   // the list shows them immediately instead of waiting on each track's own lazy probe.
   onPathsAdded?: (paths: string[]) => void
   filesOpen?: boolean
+  // The setting that lets a release replace a small cover the file carries.
+  replaceLowResCover?: boolean
 }
 
 // Tracks that appeared in a watched folder after it was loaded, waiting on the user to
@@ -173,11 +220,15 @@ interface TrackLibrary {
   // every row already exists and none is "fresh" — a reopened session restored one of four
   // saved tracks. Same fix the playlist import needed for its own seed.
   seedRestoredEdits: (edits: Record<string, SessionEdit>) => void
+  // The same for what each reopened file already carries.
+  seedRestoredBaked: (baked: Record<string, SessionBaked>) => void
   holdTracks: (rows: TrackItem[]) => void
   heldTrack: (id: string) => TrackItem | undefined
   dropHeldTracks: (ids: string[]) => void
   restoreTracks: (rows: TrackItem[], positions?: number[]) => void
+  // For the rows the DJ is looking at; readNext puts rows first without that urgency.
   prioritizeReads: (ids: string[]) => void
+  readNext: (ids: string[]) => void
   openSourcePlaylist: (
     entries: SourcePlaylistEntry[],
     source: PlaylistSource,
@@ -199,12 +250,15 @@ interface TrackLibrary {
   refreshChangedTrack: (id: string) => Promise<boolean>
   completeTrackMeta: (id: string) => Promise<void>
   completeTracksMeta: (ids: string[]) => void
-  readCoversOnScreen: (ids: string[]) => void
+  // The art of rows that came on screen, after the tags still missing among all the rows the
+  // DJ is looking at.
+  readCoversOnScreen: (ids: string[], lookedAt: string[]) => void
   readCoversInBackground: (ids: string[]) => void
   // Re-reads the file after an in-place export rewrote it, so the row stops describing
   // bytes that no longer exist. Only the fields the row renders — everything the user
   // staged in the editor is left alone.
   refreshTrackFromDisk: (id: string, path: string) => Promise<void>
+  refreshLengthFromDisk: (id: string, path: string) => Promise<void>
   // The review rewrote these fields on the file: rows of that file take the new values
   // and their disk snapshot moves with them, so the fix is not left looking like an edit.
   patchReviewedFields: (path: string, fields: ReviewedFileUpdate['fields']) => void
@@ -225,12 +279,16 @@ export function useTrackLibrary({
   onNoAudioFound,
   onMetaReadFailed,
   onSourceFilesGone,
+  onTrimReplaced,
   onMusicFilesGone,
   onPathsAdded,
   filesOpen = true,
+  replaceLowResCover = false,
 }: Params): TrackLibrary {
   const filesOpenRef = useRef(filesOpen)
   filesOpenRef.current = filesOpen
+  const replaceLowResCoverRef = useRef(replaceLowResCover)
+  replaceLowResCoverRef.current = replaceLowResCover
   const listedBySource = useRef(new Set<string>())
   const checkingDisk = useRef(new Map<string, Promise<Set<string>>>())
   // The playlist files the disk was found to lack, until the playlist is opened again.
@@ -259,16 +317,13 @@ export function useTrackLibrary({
       }
     return pathIndex.current
   }
-  // Import progress, accumulated across overlapping drops via refs (the React state is just
-  // the render mirror): each drop bumps the total, each finished read bumps done, and the
-  // pair resets to null once everything in flight has landed — like the auto-match sweep.
+  // The render mirror of what the disks count between them (see DiskImport): null once
+  // everything in flight has landed, like the auto-match sweep.
   const [importProgress, setImportProgress] = useState<{ done: number; total: number } | null>(null)
-  // Bumped by every cancel. Read inside the read loop like the analyze and auto-match
-  // sweeps read their flags: importing is the longest operation in the app (thousands of
-  // files on a NAS, one tag read each) and was the only one with no way out. Each import
-  // keeps the value it started under, so the next import cannot wake a cancelled queue
-  // back up, and a cancelled read landing late cannot count toward the next progress.
-  const importGeneration = useRef(0)
+  // Every row still waiting for its tags, whichever import brought it. A cancel empties it, so
+  // a cancelled answer or read landing late finds no row of its own to fill or to count.
+  const pending = useRef(new Map<string, PendingRow>())
+  const disks = useRef(new Map<string, DiskImport>())
   const readSlot = useRef(createPriorityLimit(READ_CONCURRENCY))
   // Tracks the watcher found in a loaded folder, parked until the user accepts the prompt.
   const [pendingNew, setPendingNew] = useState<PendingNew | null>(null)
@@ -290,13 +345,10 @@ export function useTrackLibrary({
   // result that repeats them. They are Surco's plumbing, not a user duplicate, so the skip
   // notice discounts them — and consumes the set, one import at a time. See addPaths.
   const streamedPaths = useRef(new Set<string>())
-  const backgroundCompletions = useRef(0)
-  const importDone = useRef(0)
-  const importTotal = useRef(0)
-  // Failed metadata reads in the in-flight batch, reported once when it settles so a
-  // 300-file drop yields one "couldn't read N" notice rather than a toast per file.
-  const importFailed = useRef(new Set<string>())
-  const importMissing = useRef(new Set<string>())
+  const completing = useRef(new Map<string, Promise<void>>())
+  const unreadable = useRef(new Set<string>())
+  const selectedBefore = useRef(new Set<string>())
+  const backgroundReads = useRef(0)
   // removeTrack must keep a stable identity (memoized rows depend on it) while App's
   // registry-cleanup callback is recreated every render; the ref bridges the two.
   const onRemoveRef = useRef(onRemove)
@@ -326,6 +378,9 @@ export function useTrackLibrary({
   // to land so the restore can be overlaid on top of the fresh file read. Keyed by
   // source path and consumed (once) by loadTrackMeta.
   const restoredEdits = useRef(new Map<string, SessionEdit>())
+  const restoredBaked = useRef(new Map<string, SessionBaked>())
+  const onTrimReplacedRef = useRef(onTrimReplaced)
+  onTrimReplacedRef.current = onTrimReplaced
 
   // Coalesces finished metadata reads into a single array rewrite. Each read files a
   // per-row applier keyed by track id here instead of calling setTracks itself: a big
@@ -346,6 +401,8 @@ export function useTrackLibrary({
   // that late call reached no row at all — measured in the app, imported tracks arrived
   // with no Apple Music identity and no format protection.
   const pendingSeed = useRef(new Map<string, Partial<TrackItem>>())
+  // Rows out of the list that an undo can bring back, with the writes they get meanwhile.
+  const heldRows = useRef(new Map<string, TrackItem>())
   const metaPatchBuffer = useRef(new Map<string, (t: TrackItem) => TrackItem>())
   const metaFlushTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const metaFlushScheduled = useRef(false)
@@ -357,14 +414,24 @@ export function useTrackLibrary({
   // auto-match sweep it feeds reads the row back by id, and before the flush it found the
   // file-name guess, probed with it and then discarded the verdict as stale.
   const loadedPending = useRef<TrackItem[]>([])
+  const countedReads = useCallback((): { done: number; total: number } | null => {
+    const counting = [...disks.current.values()].filter((d) => d.total > 0)
+    if (counting.length === 0) return null
+    return {
+      done: counting.reduce((sum, d) => sum + d.done, 0),
+      total: counting.reduce((sum, d) => sum + d.total, 0),
+    }
+  }, [])
   const flushMetaPatches = useCallback((): void => {
     if (metaFlushTimer.current) clearTimeout(metaFlushTimer.current)
     metaFlushTimer.current = null
     metaFlushScheduled.current = false
+    // Nothing to write is no write: counted as one, the first tags after it waited a window.
+    if (!progressPending.current && metaPatchBuffer.current.size === 0) return
     lastMetaFlush.current = performance.now()
     if (progressPending.current) {
       progressPending.current = false
-      setImportProgress({ done: importDone.current, total: importTotal.current })
+      setImportProgress(countedReads())
     }
     const appliers = metaPatchBuffer.current
     if (appliers.size === 0) return
@@ -380,11 +447,15 @@ export function useTrackLibrary({
       if (applier) patched[i] = applier(patched[i])
     }
     tracksRef.current = patched
+    for (const [id, applier] of appliers) {
+      const held = heldRows.current.get(id)
+      if (held) heldRows.current.set(id, applier(held))
+    }
     setTracks((prev) => prev.map((t) => appliers.get(t.id)?.(t) ?? t))
     const loaded = loadedPending.current
     loadedPending.current = []
     for (const t of loaded) onMetaLoadedRef.current(t)
-  }, [])
+  }, [countedReads])
   // At most one write per window. The first read after a quiet spell flushes in a
   // microtask, so a lone read (or a batch resolving in the same tick) lands as before and
   // settles within the act() that awaited it. Reads landing right after a write wait for
@@ -395,8 +466,9 @@ export function useTrackLibrary({
   const scheduleMetaFlush = useCallback((): void => {
     if (metaFlushScheduled.current) return
     metaFlushScheduled.current = true
-    const span =
-      importTotal.current > 0 || backgroundCompletions.current > 0 ? IMPORT_FLUSH_MS : META_FLUSH_MS
+    const importing = [...disks.current.values()].some((d) => d.asks.size > 0 || d.total > 0)
+    const manyReads = backgroundReads.current > 0 || completing.current.size > READ_CONCURRENCY
+    const span = importing || manyReads ? IMPORT_FLUSH_MS : META_FLUSH_MS
     const wait = lastMetaFlush.current + span - performance.now()
     if (wait <= 0) queueMicrotask(flushMetaPatches)
     else metaFlushTimer.current = setTimeout(flushMetaPatches, wait)
@@ -425,6 +497,10 @@ export function useTrackLibrary({
   // awaited call — finds the edit already waiting. See the seedRestoredEdits doc above.
   function seedRestoredEdits(edits: Record<string, SessionEdit>): void {
     for (const [path, edit] of Object.entries(edits)) restoredEdits.current.set(path, edit)
+  }
+
+  function seedRestoredBaked(baked: Record<string, SessionBaked>): void {
+    for (const [path, entry] of Object.entries(baked)) restoredBaked.current.set(path, entry)
   }
 
   async function addPaths(
@@ -470,6 +546,9 @@ export function useTrackLibrary({
       const joining = new Set(
         toFiles ? audio.filter((p) => existing.has(p) && !alreadyInFiles.has(p)) : [],
       )
+      // A row whose tags are still to be written looks unread, and the edit would wait for
+      // a read that is over.
+      if (joining.size > 0) flushMetaPatches()
       const joined = new Map(
         tracksRef.current
           .filter((t) => joining.has(t.inputPath))
@@ -522,74 +601,195 @@ export function useTrackLibrary({
     // here after dedup, so this is the one bump for the lifetime "loaded" tally.
     window.api.recordStat('imported', bases.length)
     setSelection((s) => (s.anchor ? s : { ids: [bases[0].id], anchor: bases[0].id }))
-    const generation = importGeneration.current
-    // A file is read once, not once per launch or per tab: the ones whose read is already
-    // on disk land together, in one write, and only the rest go through the queue and the
-    // import's count. One by one, a reopened collection of 8,000 read for over a minute.
-    const known = await window.api.readMetaCached(
-      bases.map((b) => ({ path: b.inputPath, light: wantsLightRead(b) })),
-    )
-    if (generation !== importGeneration.current) {
-      const dropped = new Set(bases.map((b) => b.id))
-      tracksRef.current = tracksRef.current.filter((t) => !dropped.has(t.id))
-      setTracks((prev) => prev.filter((t) => !dropped.has(t.id)))
-      return
-    }
-    for (const base of bases) {
-      const read = known[base.inputPath]
-      if (read) landRead(base, read, takeRestoredEdit(base.inputPath))
-    }
-    flushMetaPatches()
-    const toRead = bases.filter((b) => !known[b.inputPath])
-    if (toRead.length === 0) return
-    importTotal.current += toRead.length
-    setImportProgress({ done: importDone.current, total: importTotal.current })
-    // The rows this import added that never got their tags read. A cancel drops them:
-    // they carry nothing but a filename, and leaving them would put rows in the crate
-    // that look like tracks with no metadata. Rows already read are finished work and
-    // stay — cancel means "stop working", not "undo".
-    const unread = new Set(toRead.map((b) => b.id))
-    void Promise.all(
-      toRead.map((base) =>
-        readSlot.current.run(base.id, async () => {
-          // Checked before the read, not after: the point is to not start the ones still
-          // queued behind the handful already in flight.
-          if (generation !== importGeneration.current) return
-          const present = isInCrate(base.id)
-          const ok = present ? await loadTrackMeta(base) : true
-          unread.delete(base.id)
-          if (generation !== importGeneration.current) return
-          if (!ok) importFailed.current.add(base.id)
-          importDone.current += 1
-          if (importDone.current >= importTotal.current) {
-            importDone.current = 0
-            importTotal.current = 0
-            progressPending.current = false
-            setImportProgress(null)
-            // The import is done: whatever reads are still waiting on the window land with
-            // the pill's end, not a moment after it.
-            flushMetaPatches()
-            const failedRows = tracksRef.current.filter((t) => importFailed.current.has(t.id))
-            // A file that is gone is not a file whose tags could not be read; its row says so.
-            const missing = failedRows.filter((t) => importMissing.current.has(t.id)).length
-            const failed = failedRows.length - missing
-            importFailed.current = new Set()
-            importMissing.current = new Set()
-            if (failed > 0) onMetaReadFailedRef.current(failed)
-          } else {
-            progressPending.current = true
-            scheduleMetaFlush()
-          }
-        }),
-      ),
-    ).then(() => {
-      if (generation === importGeneration.current || unread.size === 0) return
-      // Dropped only once every worker has settled, so a row is never removed while its
-      // own read is still running and about to patch it.
-      const dropped = unread
-      tracksRef.current = tracksRef.current.filter((t) => !dropped.has(t.id))
-      setTracks((prev) => prev.filter((t) => !dropped.has(t.id)))
+    // The rows wait in the read queue from the start, so the ones on screen are asked about
+    // and read first even though which files need a read is not known yet.
+    readSlot.current.reserve(bases.map((b) => b.id))
+    const touched = new Set<DiskImport>()
+    const answered = new Promise<void>((resolve) => {
+      let left = bases.length
+      const onAnswered = (): void => {
+        left -= 1
+        if (left === 0) resolve()
+      }
+      for (const base of bases) {
+        const disk = diskFor(base.inputPath)
+        touched.add(disk)
+        pending.current.set(base.id, { base, disk, onAnswered })
+      }
     })
+    for (const disk of touched) askCache(disk)
+    await answered
+  }
+
+  function diskFor(path: string): DiskImport {
+    const key = diskOf(path)
+    const known = disks.current.get(key)
+    if (known) return known
+    const disk: DiskImport = { key, asks: new Set(), done: 0, total: 0, failed: new Set() }
+    disks.current.set(key, disk)
+    return disk
+  }
+
+  function unasked(disk: DiskImport, count: number): PendingRow[] {
+    const has = (id: string): boolean => {
+      const row = pending.current.get(id)
+      return row?.disk === disk && !row.asked
+    }
+    return readSlot.current
+      .reserved({ has }, count)
+      .map((id) => pending.current.get(id) as PendingRow)
+  }
+
+  // One queue for every import: a folder walk makes an import per folder and per loose file,
+  // and asked by each on its own, thousands of files went out at once and none could go first.
+  function askCache(disk: DiskImport): void {
+    while (disk.asks.size < ASKS_PER_DISK) {
+      const rows = unasked(disk, CACHE_BATCH)
+      if (rows.length === 0) return
+      void askAbout(disk, rows, false)
+    }
+  }
+
+  // Asked again when a call is already asking: that one waits its turn behind whatever else
+  // wants the disk, minutes on a big collection. The first answer to come fills the row.
+  const askOnScreen = useStableCallback((ids: string[]): void => {
+    const rows = ids.flatMap((id) => pending.current.get(id) ?? []).filter((r) => !r.watched)
+    for (const row of rows) row.watched = true
+    const held = new Set(
+      readSlot.current.reserved(new Set(rows.map((r) => r.base.id)), rows.length),
+    )
+    const waiting = rows.filter((r) => held.has(r.base.id))
+    for (const disk of new Set(waiting.map((r) => r.disk)))
+      void askAbout(
+        disk,
+        waiting.filter((r) => r.disk === disk),
+        true,
+      )
+  })
+
+  // A file is read once, not once per launch or per tab: the ones whose read is already on
+  // disk skip the queue and the import's count, and are written together. One by one, a
+  // reopened collection of 8,000 read for over a minute.
+  async function askAbout(disk: DiskImport, rows: PendingRow[], onScreen: boolean): Promise<void> {
+    const ask = Symbol()
+    if (!onScreen) disk.asks.add(ask)
+    for (const row of rows) row.asked = true
+    const known = await window.api
+      .readMetaCached(
+        rows.map(({ base }) => ({ path: base.inputPath, light: wantsLightRead(base) })),
+        onScreen,
+      )
+      // Left out of the answer, the files are read.
+      .catch((): Awaited<ReturnType<typeof window.api.readMetaCached>> => ({}))
+    // A call overtaken by a later one may never come back: it stops counting as under way,
+    // and its rows are filled if it does.
+    if (disk.asks.has(ask))
+      for (const earlier of disk.asks) {
+        disk.asks.delete(earlier)
+        if (earlier === ask) break
+      }
+    // Only the rows whose place is still held: one removed or cancelled meanwhile, or read by
+    // someone else, is no longer this answer's to fill.
+    const open = readSlot.current
+      .reserved(new Set(rows.map((r) => r.base.id)), rows.length)
+      .map((id) => pending.current.get(id) as PendingRow)
+    const landed = open.filter((row) => landCached(row.base, known[row.base.inputPath]))
+    readSlot.current.unreserve(new Set(landed.map((r) => r.base.id)))
+    for (const row of landed) settle(row)
+    const toRead = open.filter((row) => !landed.includes(row))
+    if (toRead.length > 0) countReads(toRead)
+    for (const row of toRead) {
+      answeredFor(row)
+      void readSlot.current.run(row.base.id, () => readImported(row))
+    }
+    askCache(disk)
+    if (disk.asks.size === 0 || landed.some((r) => r.watched)) flushMetaPatches()
+    endImportOn(disk)
+  }
+
+  // False leaves the file to be read: the cache did not know it, or held something that is no
+  // read, which must not take the rest of its batch down with it.
+  function landCached(
+    base: TrackItem,
+    read: (MetaRead & { partial: boolean }) | undefined,
+  ): boolean {
+    if (!read) return false
+    const edit = takeRestoredEdit(base.inputPath)
+    try {
+      landRead(base, read, edit)
+      return true
+    } catch {
+      if (edit) restoredEdits.current.set(base.inputPath, edit)
+      return false
+    }
+  }
+
+  function countReads(rows: PendingRow[]): void {
+    const shown = countedReads() !== null
+    for (const row of rows) {
+      row.counted = true
+      row.disk.total += 1
+    }
+    // The pill shows at once; after that its count rides the writes, like the tags.
+    if (!shown) setImportProgress(countedReads())
+    else {
+      progressPending.current = true
+      scheduleMetaFlush()
+    }
+  }
+
+  async function readImported(row: PendingRow): Promise<void> {
+    // Cancelled, removed or read by someone else while it was queued.
+    if (pending.current.get(row.base.id) !== row) return
+    if (isInCrate(row.base.id)) await loadTrackMeta(row.base)
+    else settle(row)
+  }
+
+  function answeredFor(row: PendingRow): void {
+    row.onAnswered?.()
+    row.onAnswered = undefined
+  }
+
+  // The row waits for nothing more from its import: its tags are in, or it is gone.
+  function settle(row: PendingRow, ok = true): void {
+    const { base, disk } = row
+    pending.current.delete(base.id)
+    readSlot.current.unreserve(new Set([base.id]))
+    answeredFor(row)
+    if (!row.counted) return
+    disk.done += 1
+    if (!ok) disk.failed.add(base.id)
+    progressPending.current = true
+    if (!endImportOn(disk)) scheduleMetaFlush()
+  }
+
+  const settleAll = useStableCallback((ids: string[]): void => {
+    const rows = ids.flatMap((id) => pending.current.get(id) ?? [])
+    readSlot.current.unreserve(new Set(rows.map((r) => r.base.id)))
+    for (const row of rows) settle(row)
+  })
+
+  // Not while the cache is still being asked: the reads known so far can all be done with
+  // most of the import ahead, and the pill would come and go and the failures be told in parts.
+  function endImportOn(disk: DiskImport): boolean {
+    if (disks.current.get(disk.key) !== disk) return false
+    if (disk.total === 0 || disk.done < disk.total) return false
+    if (disk.asks.size > 0) return false
+    const { failed: failedIds } = disk
+    disk.done = 0
+    disk.total = 0
+    disk.failed = new Set()
+    progressPending.current = false
+    setImportProgress(countedReads())
+    // The import is done: whatever reads are still waiting on the window land with
+    // the pill's end, not a moment after it.
+    flushMetaPatches()
+    if (failedIds.size === 0) return true
+    const failedRows = tracksRef.current.filter((t) => failedIds.has(t.id))
+    // A file that is gone is not a file whose tags could not be read; its row says so.
+    const failed = failedRows.filter((t) => !t.metaFileMissing).length
+    if (failed > 0) onMetaReadFailedRef.current(failed)
+    return true
   }
 
   // embeddedCover is read as the file's own art: a write sends that file as the source, and
@@ -599,21 +799,57 @@ export function useTrackLibrary({
     return !!url && !/^https?:/i.test(url)
   }
 
-  function joinFiles(t: TrackItem, saved: SessionEdit | undefined): Partial<TrackItem> {
-    if (!saved) return { inFiles: true }
+  // The session's word on a file, checked against the length the file has now and consumed once.
+  // Another length is other audio: it carries none of that, and the saved cut goes with it.
+  function takeRestored(
+    path: string,
+    duration: number | null | undefined,
+    saved: SessionEdit | undefined,
+    name: string,
+    durationWithTags?: number,
+  ): { saved: SessionEdit | undefined; dials?: BakedDials; duration?: number } {
+    const held = restoredBaked.current.get(path)
+    restoredBaked.current.delete(path)
+    if (!held || !otherLength(held.duration, duration, durationWithTags)) return { saved, ...held }
+    if (!saved?.trim) return { saved }
+    onTrimReplacedRef.current?.(name)
+    return { saved: { ...saved, trim: undefined } }
+  }
+
+  function joinFiles(t: TrackItem, edit: SessionEdit | undefined): Partial<TrackItem> {
     if (t.loadingMeta) {
-      restoredEdits.current.set(t.inputPath, saved)
+      if (edit) restoredEdits.current.set(t.inputPath, edit)
       return { inFiles: true }
     }
+    const { saved, dials } = takeRestored(
+      t.inputPath,
+      t.lengthUnread ? undefined : t.duration,
+      edit,
+      t.listLabel,
+      t.durationWithTags,
+    )
+    // What the file carries is not an edit the row's own could replace.
+    const inputBaked = t.inputBaked ?? dials
+    const carried = { inFiles: true, ...(inputBaked && { inputBaked }) }
+    if (!saved) return carried
     restoredEdits.current.delete(t.inputPath)
-    if (hasStagedEdits(t) || t.normalize !== undefined || t.declick !== undefined)
-      return { inFiles: true }
+    // The art Music lends a file with none is no edit of the DJ's, though the file lacks it.
+    const lentArt = !!t.coverPath && t.coverUrl === t.embeddedCover && !t.coverPicked
+    const edited = hasStagedEdits(lentArt ? { ...t, coverUrl: undefined, coverPath: undefined } : t)
+    if (edited || t.normalize !== undefined || t.declick !== undefined) return carried
+    const restored = restoredPatch(saved)
     return {
-      ...restoredPatch(saved),
+      ...restored,
+      ...(saved.releasedUnread &&
+        coverOver(t, t, {
+          known: !t.metaPartial && !t.metaReadFailed,
+          restored,
+          replaceLowRes: replaceLowResCoverRef.current,
+        })),
       ...mergedOrigin(t, fromLegacy(saved)),
       ...(!t.embeddedCover && libraryArt(saved.coverUrl) && { embeddedCover: saved.coverUrl }),
       meta: saved.meta,
-      inFiles: true,
+      ...carried,
     }
   }
 
@@ -622,8 +858,12 @@ export function useTrackLibrary({
   // had staged but not applied when the last session ended.
   function restoredPatch(saved: SessionEdit): Partial<TrackItem> {
     const patch: Partial<TrackItem> = {}
-    if (saved.coverUrl || saved.coverRemoved) patch.coverUrl = saved.coverUrl
-    if (saved.coverPath) patch.coverPath = saved.coverPath
+    // A cover comes with its own path or none: the one left on the row, of the art Music lent,
+    // would be exported in its place.
+    if (saved.coverUrl || saved.coverRemoved) {
+      patch.coverUrl = saved.coverUrl
+      patch.coverPath = saved.coverPath
+    } else if (saved.coverPath) patch.coverPath = saved.coverPath
 
     // Without these two a reopened row forgets it belongs to a library copy: the convert
     // button offers to ADD a track that is already there (a second copy of the same song),
@@ -632,6 +872,7 @@ export function useTrackLibrary({
     if (saved.fromAppleMusic) patch.fromAppleMusic = true
     if (saved.coverRemoved) patch.coverRemoved = true
     if (saved.coverPicked) patch.coverPicked = true
+    if (saved.releasedUnread) patch.releasedUnread = true
     if (saved.copyFilled) patch.copyFilled = true
     if (saved.copyPlaylistsFilled) patch.copyPlaylistsFilled = saved.copyPlaylistsFilled
     if (saved.metaCleared) patch.metaCleared = true
@@ -667,6 +908,20 @@ export function useTrackLibrary({
     !!base.sourcePreview?.coverUrl || (base.programs?.length ?? 0) > 0
 
   async function loadTrackMeta(base: TrackItem): Promise<boolean> {
+    const row = pending.current.get(base.id)
+    if (row) {
+      // Whoever reads the row takes it: a cache answer still on its way is older than this read.
+      readSlot.current.unreserve(new Set([base.id]))
+      row.reading = true
+      if (!row.counted) countReads([row])
+      answeredFor(row)
+    }
+    const ok = await readTrackMeta(base)
+    if (row && pending.current.get(base.id) === row) settle(row, ok)
+    return ok
+  }
+
+  async function readTrackMeta(base: TrackItem): Promise<boolean> {
     const path = base.inputPath
     const saved = takeRestoredEdit(path)
     try {
@@ -687,12 +942,21 @@ export function useTrackLibrary({
         metaReadFailed: true,
         diskSignature: trackSignature({ meta: base.meta }),
       }
-      if (saved) Object.assign(patch, restoredPatch(saved))
+      const { dials, duration } = takeRestored(path, undefined, saved, base.fileName)
+      if (dials) Object.assign(patch, { inputBaked: dials, duration })
+      const restored = saved ? restoredPatch(saved) : {}
       enqueueMetaPatch(base.id, (t) => ({
         ...t,
         ...patch,
-        ...(savedOrigin && mergedOrigin(t, savedOrigin)),
+        ...restoredUnder(base, t, restored),
+        ...coverOver({}, t, {
+          known: false,
+          restored: restoredUnder(base, t, restored),
+          replaceLowRes: replaceLowResCoverRef.current,
+        }),
+        ...(savedOrigin && originUnder(base, t, savedOrigin)),
         meta: saved ? mergeReadMeta(base.meta, t.meta, saved.meta) : t.meta,
+        ...clearedUnread(t),
       }))
       return false
     }
@@ -701,13 +965,21 @@ export function useTrackLibrary({
   function landRead(
     base: TrackItem,
     read: MetaRead & { partial: boolean },
-    saved: SessionEdit | undefined,
+    edit: SessionEdit | undefined,
   ): boolean {
     const path = base.inputPath
-    const savedOrigin = saved && fromLegacy(saved)
-    const { tags, duration, cover, foreignTags, failed, missing, reviewRaw, fileDate } = read
-    if (missing) importMissing.current.add(base.id)
+    const { tags, duration, durationWithTags, cover, foreignTags } = read
+    const { failed, missing, reviewRaw, fileDate } = read
     const s = searchFromTags(parseFileName(path), tags)
+    const live = tracksRef.current.find((t) => t.id === base.id)
+    const { saved, ...held } = takeRestored(
+      path,
+      duration,
+      edit,
+      s.title || base.fileName,
+      durationWithTags,
+    )
+    const savedOrigin = saved && fromLegacy(saved)
     // Whatever Music knows that this file does not. Consumed once, like the restored
     // edit above: a later start-over must rebuild from the file alone.
     const fromMusic = appleMusicMeta.current.get(path)
@@ -722,7 +994,11 @@ export function useTrackLibrary({
     const patch: Partial<TrackItem> = {
       query: s.query,
       queryTyped: false,
-      duration: duration ?? undefined,
+      // A read that gives none leaves the last one known, or the next would pass for the same
+      // audio whatever it is.
+      duration: duration ?? held.duration ?? live?.duration,
+      ...(duration !== null && { durationWithTags, lengthUnread: undefined }),
+      ...(held.dials && { inputBaked: held.dials }),
       foreignTags,
       // The file's own art wins; Music's copy fills the gap for the files that carry
       // none — over half a real library, almost all WAVs, which imported with an empty
@@ -759,7 +1035,7 @@ export function useTrackLibrary({
     if (notInFile.length > 0 && patch.diskSignature)
       patch.notInFile = { signature: patch.diskSignature, fields: notInFile }
     if (readMeta !== ownMeta && patch.diskSignature) patch.fillSignature = patch.diskSignature
-    if (saved) Object.assign(patch, restoredPatch(saved))
+    const restored = saved ? restoredPatch(saved) : {}
     // The row paints from embeddedCover, so a cover restored from the session has to
     // land there too — otherwise reopening showed the placeholder in the crate while the
     // editor showed the art, for every track whose cover came from the library rather
@@ -777,13 +1053,23 @@ export function useTrackLibrary({
     loadedPending.current.push({
       ...base,
       ...patch,
+      ...restored,
       ...(savedOrigin && mergedOrigin(base, savedOrigin)),
       meta: finalMeta,
     })
+    if (live && 'trim' in replacedAudioPatch(live, duration, durationWithTags))
+      onTrimReplacedRef.current?.(live.listLabel)
     enqueueMetaPatch(base.id, (t) => ({
       ...t,
+      ...replacedAudioPatch(t, duration, durationWithTags),
       ...patch,
-      ...(savedOrigin && mergedOrigin(t, savedOrigin)),
+      ...restoredUnder(base, t, restored),
+      ...coverOver(patch, t, {
+        known: !read.partial && !failed,
+        restored: restoredUnder(base, t, restored),
+        replaceLowRes: replaceLowResCoverRef.current,
+      }),
+      ...(savedOrigin && originUnder(base, t, savedOrigin)),
       // A read that succeeded clears the mark a failed one left; a degraded read sets
       // it, so the row says so instead of looking like a file with no tags.
       ...(failed ? { metaReadFailed: true } : t.metaReadFailed ? { metaReadFailed: false } : {}),
@@ -793,7 +1079,10 @@ export function useTrackLibrary({
           ? { metaFileMissing: false }
           : {}),
       ...(t.queryTyped && { query: t.query, queryTyped: true }),
-      meta: mergeReadMeta(base.meta, t.meta, finalMeta),
+      // Against the read the row holds by now: one can land between the start of this read
+      // and its end, and its tags, compared with an older base, would pass for typed ones.
+      meta: mergeReadMeta(diskMeta(t) ?? base.meta, t.meta, finalMeta),
+      ...clearedUnread(t, foreignTags),
     }))
     // Reported like a thrown failure so the batch's aggregate notice counts it: the
     // read degraded, whether or not it raised on the way.
@@ -840,46 +1129,58 @@ export function useTrackLibrary({
 
   // The file changed after the row was read: merged against that earlier read, so the fields
   // the user left alone take the file's new values and the ones they typed stay.
-  const refreshChangedTrack = useStableCallback(async (id: string): Promise<boolean> => {
+  const readChangedTrack = useStableCallback(async (id: string): Promise<boolean> => {
     const current = tracksRef.current.find((t) => t.id === id)
     if (!current) return false
     const read = diskMeta(current)
-    const ok = await loadTrackMeta({
+    return loadTrackMeta({
       ...newTrack(current.inputPath),
       id: current.id,
       ...(read && { meta: read }),
     })
+  })
+  const refreshChangedTrack = useStableCallback(async (id: string): Promise<boolean> => {
+    const ok = await readChangedTrack(id)
     flushMetaPatches()
     return ok
   })
 
-  const completing = useRef(new Map<string, Promise<void>>())
-  // A completion someone waits on jumps the queue and is written at once; one in the
-  // background waits its turn and is written with the rest, like an import's reads.
+  // One in the background is written like an import's reads. The rest are written in short
+  // windows, until a big selection queues more than the reads under way at once.
   function completeRow(current: TrackItem, urgent: boolean): Promise<void> {
     const inFlight = completing.current.get(current.id)
     if (inFlight) return inFlight
-    if (!urgent) backgroundCompletions.current += 1
+    if (!urgent) backgroundReads.current += 1
     const completion = readSlot.current
-      .run(current.id, () => completeFromFullRead(current.id, current.inputPath, urgent))
+      .run(current.id, () => completeFromFullRead(current.id, current.inputPath))
       .finally(() => {
-        if (!urgent) backgroundCompletions.current -= 1
+        if (!urgent) backgroundReads.current -= 1
       })
     completing.current.set(current.id, completion)
     return completion
   }
-  const completeTrackMeta = useStableCallback((id: string): Promise<void> => {
+  const completeTrackMeta = useStableCallback(async (id: string): Promise<void> => {
+    flushMetaPatches()
     const current = tracksRef.current.find((t) => t.id === id)
-    if (!current?.metaPartial) return completing.current.get(id) ?? Promise.resolve()
+    if (!current?.metaPartial) return
     const queued = !completing.current.has(id)
     const completion = completeRow(current, true)
     if (queued) readSlot.current.prioritize([id])
-    return completion
+    await completion
+    flushMetaPatches()
   })
 
   const completeTracksMeta = useStableCallback((ids: string[]): void => {
-    const waiting = ids.filter((id) => !completing.current.has(id))
+    // Asked with the whole selection each time a row changes: a row whose read failed is left
+    // alone while it stays selected, or a disk that does not answer is asked once per row read.
+    const selected = new Set(ids)
+    // A read asked for before the row was selected, for its cover on screen, does not count.
+    for (const id of unreadable.current)
+      if (!selected.has(id) || !selectedBefore.current.has(id)) unreadable.current.delete(id)
+    selectedBefore.current = selected
+    const waiting = ids.filter((id) => !completing.current.has(id) && !unreadable.current.has(id))
     if (waiting.length === 0) return
+    flushMetaPatches()
     const byId = new Map(tracksRef.current.map((t) => [t.id, t]))
     const queued = waiting.filter((id) => byId.get(id)?.metaPartial)
     for (const id of queued) void completeRow(byId.get(id) as TrackItem, true)
@@ -890,13 +1191,14 @@ export function useTrackLibrary({
   // unread, and their library holds none.
   const artUnread = (t: TrackItem): boolean =>
     !!t.metaPartial && !t.sourcePreview?.coverUrl && !t.embeddedCover
-  const readCoversOnScreen = useStableCallback((ids: string[]): void => {
+  const readCoversOnScreen = useStableCallback((ids: string[], lookedAt: string[]): void => {
     const wanted = new Set(ids)
     const queued = tracksRef.current.filter(
       (t) => wanted.has(t.id) && artUnread(t) && !completing.current.has(t.id),
     )
     for (const t of queued) void completeRow(t, true)
     readSlot.current.prioritize(queued.map((t) => t.id))
+    readSlot.current.prioritize(lookedAt.filter((id) => pending.current.has(id)))
   })
   // Every row of the list, behind whatever is already queued: the DJ asked for the rows
   // with no cover, and a row whose art is unread is not known to have none.
@@ -906,20 +1208,34 @@ export function useTrackLibrary({
       if (wanted.has(t.id) && artUnread(t)) void completeRow(t, false)
   })
 
-  async function completeFromFullRead(id: string, path: string, urgent: boolean): Promise<void> {
+  async function completeFromFullRead(id: string, path: string): Promise<void> {
     try {
       const read = await window.api.readMeta(path).catch(() => null)
-      if (!read || read.failed) return
+      if (!read || read.failed) {
+        unreadable.current.add(id)
+        return
+      }
+      unreadable.current.delete(id)
       const { cover, foreignTags } = read
       enqueueMetaPatch(id, (t) => {
-        const adopted = t.coverUrl === undefined && !t.coverRemoved ? cover?.thumbUrl : undefined
+        const art = {
+          embeddedCover: cover?.thumbUrl ?? t.embeddedCover,
+          embeddedCoverDims:
+            cover && cover.width > 0 ? { w: cover.width, h: cover.height } : t.embeddedCoverDims,
+        }
+        const overReleased =
+          !!t.releasedUnread && artOverRelease(art, t, replaceLowResCoverRef.current)
+        const adopted =
+          (t.coverUrl === undefined && !t.coverRemoved) || overReleased
+            ? cover?.thumbUrl
+            : undefined
         return {
           ...t,
           metaPartial: false,
           foreignTags,
-          embeddedCover: cover?.thumbUrl ?? t.embeddedCover,
-          embeddedCoverDims:
-            cover && cover.width > 0 ? { w: cover.width, h: cover.height } : t.embeddedCoverDims,
+          ...art,
+          ...(overReleased && { coverPicked: undefined }),
+          releasedUnread: undefined,
           ...(adopted && {
             coverUrl: adopted,
             ...(t.processedSignature && {
@@ -937,8 +1253,6 @@ export function useTrackLibrary({
             }),
         }
       })
-      if (urgent) flushMetaPatches()
-      else scheduleMetaFlush()
     } finally {
       completing.current.delete(id)
     }
@@ -960,7 +1274,7 @@ export function useTrackLibrary({
   // next export strip a cover the user has since put back.
   const refreshTrackFromDisk = useStableCallback(async (id: string, path: string) => {
     try {
-      const { tags, duration, cover } = await window.api.readMeta(path)
+      const { tags, duration, durationWithTags, cover } = await window.api.readMeta(path)
       const { fileName } = parseFileName(path)
       const s = searchFromTags(parseFileName(path), tags)
       enqueueMetaPatch(id, (t) => {
@@ -968,6 +1282,8 @@ export function useTrackLibrary({
           ...t,
           listLabel: s.title || fileName,
           duration: duration ?? undefined,
+          durationWithTags,
+          lengthUnread: undefined,
           embeddedCover: cover?.thumbUrl,
           coverUrl: cover?.thumbUrl,
           embeddedCoverDims:
@@ -985,8 +1301,21 @@ export function useTrackLibrary({
       })
       flushMetaPatches()
     } catch {
-      // Cosmetic: the row keeps the values it already had.
+      // Cosmetic: the row keeps the values it already had. Not the length, which was the old
+      // file's or worked out from it: the next read would take this one for other audio.
+      updateTrack(id, { duration: undefined, lengthUnread: undefined })
     }
+  })
+
+  // A row that moved to its copy shows a length worked out from the original. Only the length
+  // is read: what the DJ staged since the copy, its cover included, is still on the row.
+  const refreshLengthFromDisk = useStableCallback(async (id: string, path: string) => {
+    const read = await window.api.readMetaLight(path).catch(() => null)
+    updateTrack(id, {
+      duration: read?.duration ?? undefined,
+      durationWithTags: read?.durationWithTags,
+      lengthUnread: undefined,
+    })
   })
 
   const patchReviewedFields = useCallback(
@@ -1088,6 +1417,8 @@ export function useTrackLibrary({
     source: PlaylistSource,
     { fillLoaded = false, reread = false }: { fillLoaded?: boolean; reread?: boolean } = {},
   ): Promise<number> {
+    // A row whose tags are still to be written looks unread below, and would get no fill.
+    flushMetaPatches()
     // Compared composed: the NAS stores names decomposed while a drop is composed, and one
     // file under both spellings must stay the one row that holds the user's edits. Outputs
     // count as loaded too, as for the folder watcher: a conversion that is not in place
@@ -1294,7 +1625,6 @@ export function useTrackLibrary({
   // repaints. The replacement flow does exactly that — it stamps the copy to supersede and
   // converts immediately — and without this the conversion ran against the unstamped
   // track, adding a second Apple Music entry and leaving rekordbox on the old file.
-  const heldRows = useRef(new Map<string, TrackItem>())
   const updateTrack = useCallback((id: string, patch: Partial<TrackItem>): void => {
     const held = heldRows.current.get(id)
     if (held) heldRows.current.set(id, patchedTrack(held, patch))
@@ -1390,10 +1720,13 @@ export function useTrackLibrary({
       if (removed) {
         ignoredPaths.current.add(removed.inputPath)
         if (removed.outputPath) ignoredPaths.current.add(removed.outputPath)
-        if (!stays) onRemoveRef.current([removed])
+        if (!stays) {
+          settleAll([id])
+          onRemoveRef.current([removed])
+        }
       }
     },
-    [setSelection],
+    [setSelection, settleAll],
   )
 
   // Drops a subset of rows from the list (the selection, or the filtered-visible set) —
@@ -1423,9 +1756,10 @@ export function useTrackLibrary({
         ignoredPaths.current.add(track.inputPath)
         if (track.outputPath) ignoredPaths.current.add(track.outputPath)
       }
+      settleAll(removed.map((t) => t.id))
       onRemoveRef.current(removed)
     },
-    [setSelection],
+    [setSelection, settleAll],
   )
 
   // A row read under a date remembered from last launch shows the file as it was then; the
@@ -1446,19 +1780,29 @@ export function useTrackLibrary({
           if (went.has(same(t.inputPath)) && !t.inFiles) {
             dropped.push(t.id)
             goneFromDisk.current.add(same(t.inputPath))
-          } else void readSlot.current.run(t.id, () => refreshChangedTrack(t.id))
+          } else {
+            // Nobody waits on these, and a library retagged elsewhere reports thousands.
+            backgroundReads.current += 1
+            void readSlot.current
+              .run(t.id, () => readChangedTrack(t.id))
+              .finally(() => {
+                backgroundReads.current -= 1
+                if (backgroundReads.current === 0) flushMetaPatches()
+              })
+          }
         }
         if (dropped.length === 0) return
         for (const p of went) listedBySource.current.delete(p)
         removeTracks(dropped)
         onSourceFilesGoneRef.current?.(dropped.length)
       }),
-    [refreshChangedTrack, removeTracks],
+    [readChangedTrack, removeTracks, flushMetaPatches],
   )
 
   // positions[i] is where rows[i] stood when it left. They go back smallest first. A position
   // past the end of the list as it is now (rows added or moved meanwhile) puts the row last.
   const restoreTracks = useStableCallback((rows: TrackItem[], positions?: number[]): void => {
+    flushMetaPatches()
     const { paths, inFiles } = crateByPath()
     const given = rows.map((t, i) => ({ row: t, at: positions?.[i] ?? Number.MAX_SAFE_INTEGER }))
     // A row of the gesture that is back already does not go in again. Positions count the
@@ -1483,14 +1827,19 @@ export function useTrackLibrary({
     }
     tracksRef.current = restore(tracksRef.current)
     setTracks(restore)
-    for (const t of back) if (t.loadingMeta) void loadTrackMeta(t)
+    // Merged against the row as an import makes it: whatever was done to it since stays.
+    for (const t of back)
+      if (t.loadingMeta) {
+        const { id, sourcePreview, programs } = t
+        void loadTrackMeta({ ...newTrack(t.inputPath), id, sourcePreview, programs })
+      }
   })
 
   function clearTracks(): void {
     const cleared = tracksRef.current
     // An import still reading is reading for a crate that no longer exists: without
     // this the pill kept counting toward a total whose rows had just been emptied out.
-    cancelImport()
+    const unread = stopImports()
     offerPending(null)
     // Emptying the list is a context change like an import: drop any full-window maximized
     // view now, so it can't linger on the store and re-open over the next crate's still-
@@ -1500,6 +1849,7 @@ export function useTrackLibrary({
     void window.api.unwatchFolders()
     if (filesOpenRef.current && cleared.some((t) => listedIn(listedBySource.current, t))) {
       removeTracks(cleared.map((t) => t.id))
+      dropUnread(unread)
       return
     }
     setTracks([])
@@ -1508,19 +1858,42 @@ export function useTrackLibrary({
     onClearRef.current(cleared)
   }
 
-  const prioritizeReads = useCallback((ids: string[]): void => readSlot.current.prioritize(ids), [])
+  const readNext = useCallback((ids: string[]): void => readSlot.current.prioritize(ids), [])
+  const prioritizeReads = useCallback(
+    (ids: string[]): void => {
+      readNext(ids)
+      askOnScreen(ids)
+    },
+    [readNext, askOnScreen],
+  )
 
   // Stops an import mid-flight: the reads already running finish (their results are
-  // worth keeping), nothing further is picked off the queue, and the rows that never
-  // got read are dropped by the settle handler in addPaths.
-  function cancelImport(): void {
-    importGeneration.current += 1
-    importDone.current = 0
-    importTotal.current = 0
-    importFailed.current = new Set()
-    importMissing.current = new Set()
+  // worth keeping) and nothing further is asked or read. Gives the rows that never got
+  // their tags read.
+  function stopImports(): Set<string> {
+    const unread = new Set<string>()
+    for (const [id, row] of pending.current) {
+      if (!row.reading) unread.add(id)
+      answeredFor(row)
+    }
+    pending.current.clear()
+    disks.current.clear()
+    readSlot.current.unreserve(unread)
     progressPending.current = false
     setImportProgress(null)
+    return unread
+  }
+
+  // The rows that never got their tags read carry nothing but a filename, and leaving them
+  // would put rows in the crate that look like tracks with no metadata. Rows already read are
+  // finished work and stay — cancel means "stop working", not "undo".
+  function dropUnread(unread: ReadonlySet<string>): void {
+    tracksRef.current = tracksRef.current.filter((t) => !unread.has(t.id))
+    setTracks((prev) => prev.filter((t) => !unread.has(t.id)))
+  }
+
+  function cancelImport(): void {
+    dropUnread(stopImports())
   }
 
   return {
@@ -1534,11 +1907,13 @@ export function useTrackLibrary({
     tracksRef,
     addPaths,
     seedRestoredEdits,
+    seedRestoredBaked,
     holdTracks,
     heldTrack,
     dropHeldTracks,
     restoreTracks,
     prioritizeReads,
+    readNext,
     openSourcePlaylist,
     updateTrack,
     stageTrack,
@@ -1555,6 +1930,7 @@ export function useTrackLibrary({
     readCoversOnScreen,
     readCoversInBackground,
     refreshTrackFromDisk,
+    refreshLengthFromDisk,
     patchReviewedFields,
     removeTrack,
     removeTracks,

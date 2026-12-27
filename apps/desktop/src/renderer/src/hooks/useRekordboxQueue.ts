@@ -11,6 +11,7 @@ import type {
 } from '../../../shared/types'
 import { askToApply } from '../lib/appliesLater'
 import { claimCueSave } from '../lib/cueSaveEcho'
+import { keepQueueWritten } from '../lib/cueSession'
 import {
   appliedMessage,
   ENGINE_QUEUE_WORDS,
@@ -138,6 +139,7 @@ export function useRekordboxQueue(
       if (message?.rows?.length) notify(message.text, message.tone, message.rows)
       else if (message) notify(message.text, message.tone)
       if ('written' in applied) onWritten(applied.written)
+      if ('cues' in applied && applied.cues) keepQueueWritten(applied.cues)
       if ('created' in applied && applied.created) onCreated?.(applied.created)
       if ('unfiled' in applied && applied.unfiled) onUnfiled?.(applied.unfiled)
       void reread()

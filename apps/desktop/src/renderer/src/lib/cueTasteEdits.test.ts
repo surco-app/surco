@@ -5,6 +5,7 @@ import type { Api } from '../../../preload/api'
 import type { DropInput, DropTaste, TasteTrack } from '../../../shared/autoCue'
 import { startDraft } from '../../../shared/cueDraft'
 import type { CueProfileRead } from '../../../shared/cueProfile'
+import { refusalTrackOf } from '../../../shared/proposalRefusals'
 import type { TrackCues } from '../../../shared/types'
 import {
   cueDropInputQuery,
@@ -23,7 +24,13 @@ const tasteTrackOf = vi.hoisted(() =>
 )
 vi.mock('../../../shared/autoCue', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../../shared/autoCue')>()
-  return { ...actual, autoCue: { ...actual.autoCue, tasteTrackOf } }
+  return {
+    ...actual,
+    autoCue: {
+      ...actual.autoCue,
+      tasteTrackOf,
+    },
+  }
 })
 
 const GRID = Array.from({ length: 400 }, (_, i) => ({ ms: i * 500, beat: (i % 4) + 1 }))
@@ -52,8 +59,11 @@ function setup() {
   const recordCueEdit = vi.fn<Api['recordCueEdit']>(async () => {})
   installApi({
     recordCueEdit,
+    forgetCueEdit: vi.fn<Api['forgetCueEdit']>(async () => {}),
     cues: {
       waveDetail: vi.fn<Api['cues']['waveDetail']>(async () => WORDS),
+      trackCues: vi.fn<Api['cues']['trackCues']>(async (id) => ({ ...READ, contentId: id })),
+      dropInput: vi.fn<Api['cues']['dropInput']>(async () => null),
     },
   })
   tasteTrackOf.mockClear()
@@ -81,7 +91,12 @@ describe('recordCueEdits', () => {
       [bar(32)],
       { taste: null },
     )
-    expect(recordCueEdit).toHaveBeenCalledWith({ key: 'lesson', candidates: [], drops: [bar(32)] })
+    expect(recordCueEdit).toHaveBeenCalledWith({
+      key: 'lesson',
+      candidates: [],
+      drops: [bar(32)],
+      track: refusalTrackOf('103', READ.durationMs),
+    })
   })
 
   it('learns from an Engine or Traktor track on what Auto detected there, keeping the CALL the editor holds as the mark', async () => {
@@ -95,11 +110,32 @@ describe('recordCueEdits', () => {
     expect(recordCueEdit.mock.calls[0][0]).toMatchObject({ drops: [bar(32)] })
   })
 
-  it('learns nothing from a save without a marked point, and reads nothing for it', async () => {
+  // Each lesson carries the track it came from, so a track saved empty takes its own back by
+  // that name alone, with nothing read for it.
+  it('learns nothing from a save without a marked point, reads nothing for it, and forgets the lesson the track had', async () => {
     const { client, recordCueEdit } = setup()
+    client.setQueryData(trackCuesQuery('103').queryKey, READ)
     await recordCueEdits(client, [{ contentId: '103', draft: drafted([{ ms: bar(16), kind: 1 }]) }])
     expect(recordCueEdit).not.toHaveBeenCalled()
     expect(window.api.cues.waveDetail).not.toHaveBeenCalled()
+    expect(tasteTrackOf).not.toHaveBeenCalled()
+    expect(window.api.forgetCueEdit).toHaveBeenCalledWith(refusalTrackOf('103', READ.durationMs))
+  })
+
+  // A Save all of many tracks left empty would read each of them in the main process, and block
+  // it, only to name a lesson: one whose length was never read keeps its lesson instead.
+  it('reads nothing for tracks saved empty whose length was never read, and forgets nothing for them', async () => {
+    const { client, recordCueEdit } = setup()
+    await recordCueEdits(client, [
+      { contentId: '103', draft: drafted([{ ms: bar(16), kind: 1 }]) },
+      { contentId: '104', draft: drafted([]) },
+      { contentId: 'engine:4', draft: drafted([{ ms: bar(16), kind: 1 }]) },
+    ])
+    expect(window.api.cues.trackCues).not.toHaveBeenCalled()
+    expect(window.api.cues.waveDetail).not.toHaveBeenCalled()
+    expect(window.api.cues.dropInput).not.toHaveBeenCalled()
+    expect(window.api.forgetCueEdit).not.toHaveBeenCalled()
+    expect(recordCueEdit).not.toHaveBeenCalled()
   })
 
   it('reads the wave again when the window let it go, so a track edited a while ago still teaches Auto when it is saved', async () => {

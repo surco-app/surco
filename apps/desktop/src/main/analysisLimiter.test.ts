@@ -206,4 +206,35 @@ describe('createConcurrencyLimiter', () => {
     await running
     expect(finished).toBe(true)
   })
+
+  // The library heard again once runs for half an hour behind everything: were it to fill every
+  // slot, opening a track would wait for one of its decodes to end.
+  it('never lets a renewal take the last free slot, and serves it after every other tier', async () => {
+    const limiter = createConcurrencyLimiter(3)
+    const gates = Array.from({ length: 5 }, () => deferred())
+    const started: string[] = []
+    const run = (name: string, i: number, priority: 'high' | 'low' | 'renew') =>
+      limiter.run(async () => {
+        started.push(name)
+        await gates[i].promise
+      }, priority)
+    const all = [run('renew-1', 0, 'renew'), run('renew-2', 1, 'renew'), run('renew-3', 2, 'renew')]
+    await flush()
+    expect(started).toEqual(['renew-1', 'renew-2'])
+    all.push(run('open', 3, 'high'))
+    await flush()
+    expect(started).toEqual(['renew-1', 'renew-2', 'open'])
+    all.push(run('sweep', 4, 'low'))
+    gates[0].resolve()
+    await flush()
+    expect(started).toEqual(['renew-1', 'renew-2', 'open', 'sweep'])
+    gates[3].resolve()
+    await flush()
+    expect(started).toEqual(['renew-1', 'renew-2', 'open', 'sweep'])
+    gates[4].resolve()
+    await flush()
+    expect(started).toEqual(['renew-1', 'renew-2', 'open', 'sweep', 'renew-3'])
+    for (const g of gates) g.resolve()
+    await Promise.all(all)
+  })
 })

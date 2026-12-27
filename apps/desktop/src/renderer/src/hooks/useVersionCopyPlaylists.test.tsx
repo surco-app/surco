@@ -4,7 +4,8 @@ import { renderHook, waitFor } from '@testing-library/react'
 import type React from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import { emptyMetadata } from '../../../shared/metadata'
-import { djReads, installApi, type ProgramReads } from '../test/api'
+import type { SmartList } from '../../../shared/smartList'
+import { djReads, installApi, type ProgramReads, stubApi } from '../test/api'
 import type { TrackItem } from '../types'
 import { useVersionCopyPlaylists } from './useVersionCopyPlaylists'
 
@@ -30,8 +31,19 @@ const makina = [
   { id: '3001', name: 'Bases', kind: 'playlist' as const, count: 1 },
 ]
 
-function programs(membership: ProgramReads['membership'], traktor?: ProgramReads['membership']) {
+function programs(
+  membership: ProgramReads['membership'],
+  traktor?: ProgramReads['membership'],
+  smartLists: SmartList[] | 'fails' = [],
+) {
   installApi({
+    smartLists: {
+      ...stubApi().smartLists,
+      list: async () => {
+        if (smartLists === 'fails') throw new Error('store unreadable')
+        return smartLists
+      },
+    },
     dj: djReads({
       rekordbox: {
         available: async () => true,
@@ -76,6 +88,100 @@ describe('useVersionCopyPlaylists', () => {
   // so the field shows them ticked and the convert files it there.
   it("stages the playlists of the program's copy that is another version", async () => {
     programs(vi.fn<ProgramReads['membership']>(async () => ({ '/r/strobe.mp3': ['3001'] })))
+    const onChange = vi.fn()
+    renderHook(
+      () =>
+        useVersionCopyPlaylists({
+          item: track(),
+          copies: { rekordbox: '/r/strobe.mp3' },
+          onChange,
+        }),
+      { wrapper },
+    )
+    await waitFor(() => expect(onChange).toHaveBeenCalled())
+    expect(onChange).toHaveBeenCalledWith({
+      playlists: { rekordbox: { targets: [{ id: '3001', name: 'Bases' }], base: [] } },
+      copyPlaylistsFilled: ['rekordbox'],
+    })
+  })
+
+  // The copy sits in a Surco smart list because its tags match the rules; the new file joins
+  // it the same way once converted, and staged by hand it would be taken out at the next sync.
+  it('stages no Surco smart list the copy is in', async () => {
+    programs(
+      vi.fn<ProgramReads['membership']>(async () => ({ '/r/strobe.mp3': ['3000', '3001'] })),
+      undefined,
+      [
+        {
+          id: 's',
+          name: 'Makina',
+          match: 'all',
+          rules: [{ field: 'genre', op: 'has', value: 'Makina' }],
+          links: { rekordbox: { playlistId: '3000' } },
+        },
+      ],
+    )
+    const onChange = vi.fn()
+    renderHook(
+      () =>
+        useVersionCopyPlaylists({
+          item: track(),
+          copies: { rekordbox: '/r/strobe.mp3' },
+          onChange,
+        }),
+      { wrapper },
+    )
+    await waitFor(() => expect(onChange).toHaveBeenCalled())
+    expect(onChange).toHaveBeenCalledWith({
+      playlists: { rekordbox: { targets: [{ id: '3001', name: 'Bases' }], base: [] } },
+      copyPlaylistsFilled: ['rekordbox'],
+    })
+  })
+
+  // The open file already sits in a Surco list: left in the base while the field never offers
+  // it, the convert would read it as unticked and take the file out.
+  it('keeps a Surco smart list the file is in out of the staged base', async () => {
+    programs(
+      vi.fn<ProgramReads['membership']>(async () => ({
+        '/new/strobe.flac': ['3000'],
+        '/r/strobe.mp3': ['3001'],
+      })),
+      undefined,
+      [
+        {
+          id: 's',
+          name: 'Makina',
+          match: 'all',
+          rules: [{ field: 'genre', op: 'has', value: 'Makina' }],
+          links: { rekordbox: { playlistId: '3000' } },
+        },
+      ],
+    )
+    const onChange = vi.fn()
+    renderHook(
+      () =>
+        useVersionCopyPlaylists({
+          item: track(),
+          copies: { rekordbox: '/r/strobe.mp3' },
+          onChange,
+        }),
+      { wrapper },
+    )
+    await waitFor(() => expect(onChange).toHaveBeenCalled())
+    expect(onChange).toHaveBeenCalledWith({
+      playlists: { rekordbox: { targets: [{ id: '3001', name: 'Bases' }], base: [] } },
+      copyPlaylistsFilled: ['rekordbox'],
+    })
+  })
+
+  // A smart list store main cannot read must not stop the other version's playlists from
+  // reaching the new file: with no Surco list known, none is left out.
+  it('stages the copy’s playlists when the smart lists cannot be read', async () => {
+    programs(
+      vi.fn<ProgramReads['membership']>(async () => ({ '/r/strobe.mp3': ['3001'] })),
+      undefined,
+      'fails',
+    )
     const onChange = vi.fn()
     renderHook(
       () =>

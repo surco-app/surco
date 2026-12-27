@@ -2,12 +2,12 @@
 import '@testing-library/jest-dom/vitest'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import type React from 'react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { clearMaximizedSection } from '../hooks/useEditorSections'
 import '../i18n'
-import { stubTextMeasure } from '../test/measureText'
 import { SectionGroupHeading } from './SectionGroupHeading'
 import { MAXIMIZED_TITLE_ID, SectionHeader } from './SectionHeader'
+import { SectionPill } from './SectionPill'
 import { SectionSubhead } from './SectionSubhead'
 
 afterEach(() => {
@@ -104,6 +104,60 @@ describe('SectionHeader folded row', () => {
     expect(row).toContainElement(screen.getByTestId('section-maximize'))
   })
 
+  // The rest of the row folds the section for a pointer through a button with no width of its
+  // own. Laid in the title's wrapping row it dropped to a row of its own, 12 px high, whenever
+  // the state control filled the header, and pushed the folded cue section's wave 8 px down.
+  // It sits beside the state control in a line that never wraps, so where the control fills
+  // the row it is simply 0 px wide, and where there is room it takes it, still folding. The
+  // line starts from the state's own width (grow, not flex-1, whose basis of 0 put the state
+  // on the title's line however little room it had there).
+  it('keeps the fold area on the state control’s line, out of the title’s wrapping row', () => {
+    const onToggle = vi.fn()
+    header({
+      onToggle,
+      statusAction: <span data-testid="state">a long flow name</span>,
+    })
+    const line = screen.getByTestId('section-header-status')
+    const fold = screen.getByTestId('section-header-fold')
+    expect(line.parentElement).toBe(screen.getByTestId('section-header-lead'))
+    expect(line).toContainElement(screen.getByTestId('state'))
+    expect(line).toContainElement(fold)
+    expect(line).toHaveClass('flex', 'min-w-0', 'grow', 'flex-nowrap')
+    expect(line).not.toHaveClass('flex-wrap')
+    expect(line).not.toHaveClass('flex-1')
+    expect(fold).toHaveClass('min-w-0', 'flex-1')
+    expect(fold.className).not.toMatch(/(^|\s)-?m[lx]-/)
+    expect(fold).toHaveAttribute('aria-hidden', 'true')
+    expect(fold).toHaveAttribute('tabindex', '-1')
+    fireEvent.click(fold)
+    expect(onToggle).toHaveBeenCalledTimes(1)
+  })
+
+  // The folded cue editor's notice is a pill beside the title. Its place is there on every
+  // track, with or without a notice, so nothing moves when one comes or goes: a box the width of
+  // the pill's mark after the title, which takes the title's line where the state control went
+  // under it and nothing of it where the control shares the line.
+  it('keeps a place for a pill after the title, on the title’s line', () => {
+    header({
+      statusAction: <span data-testid="state">a long flow name</span>,
+      titleAside: <span data-testid="aside">pill</span>,
+    })
+    const lead = screen.getByTestId('section-header-lead')
+    const aside = screen.getByTestId('section-title-aside')
+    expect(aside.parentElement).toBe(lead)
+    expect(aside.previousElementSibling).toBe(screen.getByRole('heading', { level: 3 }))
+    expect(aside.nextElementSibling).toBe(screen.getByTestId('section-header-status'))
+    expect(aside).toContainElement(screen.getByTestId('aside'))
+    expect(aside).toHaveClass('min-w-7', 'basis-7', 'grow', 'shrink-0')
+    expect(screen.getByRole('heading', { level: 3 })).not.toContainElement(aside)
+    expect(screen.getByTestId('section-header-status')).toHaveClass('grow-[999]')
+  })
+
+  it('keeps no place for a pill in a header that has none', () => {
+    header({ statusAction: <span data-testid="state">a long flow name</span> })
+    expect(screen.queryByTestId('section-title-aside')).toBeNull()
+  })
+
   it('says whether a section is maximized by its name alone, not also as a pressed state', () => {
     header({ maximizable: true, sectionId: 'cues' })
     expect(screen.getByTestId('section-maximize')).not.toHaveAttribute('aria-pressed')
@@ -186,6 +240,25 @@ describe('SectionHeader status placement', () => {
     expect(screen.getByRole('button', { name: 'Metadata' })).toHaveAccessibleDescription(
       'Apple Music · WAV 16/48 · better than this one',
     )
+  })
+
+  // With controls of its own on rows between the title and the status, lining up with the title
+  // read as a stray indent: every row above it starts at the header's edge.
+  it('starts the status at the header edge under a header with controls, and under the title without', () => {
+    mockWidths(225, 70, 294)
+    header()
+    expect(screen.getByTestId('section-status')).toHaveAttribute('data-under', 'title')
+    cleanup()
+    render(
+      <SectionHeader
+        title="Cues"
+        open
+        onToggle={() => {}}
+        status={<span>Surco grid · 140.04 BPM</span>}
+        statusAction={<button type="button">Auto-mark</button>}
+      />,
+    )
+    expect(screen.getByTestId('section-status')).toHaveAttribute('data-under', 'controls')
   })
 
   // At the window's minimum width the folded cue section's line under the title ran past
@@ -280,53 +353,81 @@ describe('SectionHeader title that does not fit', () => {
   )
 })
 
-describe('SectionHeader folded digest room', () => {
-  afterEach(() => vi.unstubAllGlobals())
-
-  it.each([
-    [30, false],
-    [110, false],
-    [120, true],
-  ])('with %i px left beside the title, the digest is visible: %s', (room, visible) => {
-    const fire = stubTextMeasure(room)
+// In a narrow editor the verdict beside "Audioqualität" took the room and left "A...". The
+// verdict gives way first, down to its dot, and its words stay within reach of a pointer, of
+// the keyboard and of a screen reader, which is never told by a colour alone.
+describe('SectionHeader state that does not fit', () => {
+  function cut(testid: string): void {
+    vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      return this.hasAttribute('data-state-text') && this.closest(`[data-testid="${testid}"]`)
+        ? 200
+        : 100
+    })
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(() => 100)
+  }
+  const header = (over: Partial<React.ComponentProps<typeof SectionHeader>> = {}): void => {
     render(
       <SectionHeader
-        title="Volume"
-        open={false}
+        title="QUALITY"
+        open
         onToggle={() => {}}
-        summary="Original volume"
-        summaryTestId="s"
+        state={
+          <SectionPill tone="good" testid="pill">
+            Good quality
+          </SectionPill>
+        }
+        stateLabel="Good quality"
+        {...over}
       />,
     )
-    fire()
+  }
+  const button = (): HTMLElement => screen.getByRole('button', { name: 'QUALITY' })
 
-    if (visible) expect(screen.getByTestId('s')).toBeVisible()
-    else expect(screen.getByTestId('s')).not.toBeVisible()
-  })
-})
-
-describe('SectionHeader short title', () => {
-  afterEach(() => vi.unstubAllGlobals())
-
-  it('swaps in the short title when the full one does not fit beside the header icons', () => {
-    const fire = stubTextMeasure(80)
-    render(
-      <SectionHeader title="Editing 12 tracks" shortTitle="12 tracks" open onToggle={() => {}} />,
-    )
-    fire()
-
-    expect(screen.getByTestId('section-title')).toHaveTextContent(/^12 tracks$/)
-    expect(screen.getByRole('button', { name: 'Editing 12 tracks' })).toBeInTheDocument()
+  it('describes the section with its state, cut or not', () => {
+    header()
+    expect(button()).toHaveAccessibleDescription('Good quality')
   })
 
-  it('keeps the full title when it fits', () => {
-    const fire = stubTextMeasure(200)
-    render(
-      <SectionHeader title="Editing 12 tracks" shortTitle="12 tracks" open onToggle={() => {}} />,
-    )
-    fire()
+  it('says the whole state in the tooltip of the title and of the state once it is cut', () => {
+    vi.useFakeTimers()
+    onTestFinished(() => {
+      vi.useRealTimers()
+    })
+    cut('pill')
+    header()
+    act(() => button().focus())
+    expect(screen.getByRole('tooltip')).toHaveTextContent('Good quality')
+    act(() => button().blur())
+    expect(screen.queryByRole('tooltip')).toBeNull()
+    for (const type of ['pointerenter', 'pointermove'])
+      screen
+        .getByTestId('section-state')
+        .dispatchEvent(new MouseEvent(type, { clientX: 10, clientY: 10 }))
+    act(() => vi.advanceTimersByTime(400))
+    expect(screen.getByRole('tooltip')).toHaveTextContent('Good quality')
+  })
 
-    expect(screen.getByTestId('section-title')).toHaveTextContent(/^Editing 12 tracks$/)
+  it('adds no tooltip to a state read whole', () => {
+    cut('nothing')
+    header()
+    act(() => button().focus())
+    expect(screen.queryByRole('tooltip')).toBeNull()
+  })
+
+  it('keeps the summary of a folded section within reach too once it is cut', () => {
+    cut('digest')
+    header({
+      open: false,
+      state: undefined,
+      stateLabel: undefined,
+      summary: 'Removes 3.6 s',
+      summaryTestId: 'digest',
+    })
+    expect(button()).toHaveAccessibleDescription('Removes 3.6 s')
+    act(() => button().focus())
+    expect(screen.getByRole('tooltip')).toHaveTextContent('Removes 3.6 s')
   })
 })
 
@@ -336,6 +437,33 @@ describe('SectionHeader description', () => {
     expect(screen.getByRole('button', { name: 'LOUDNESS' })).toHaveAccessibleDescription(
       'Explains the section',
     )
+  })
+
+  it('describes the button with the short help when there is one, and shows the whole one', () => {
+    render(
+      <SectionHeader
+        title="LOUDNESS"
+        open
+        onToggle={() => {}}
+        help="Every step at length"
+        helpDescription="Explains the section"
+      />,
+    )
+    expect(screen.getByRole('button', { name: 'LOUDNESS' })).toHaveAccessibleDescription(
+      'Explains the section',
+    )
+    const note = screen.getByTestId('section-help')
+    expect(note).toHaveTextContent('Every step at length')
+    expect(note).not.toHaveTextContent('Explains the section')
+    act(() => note.focus())
+    expect(document.activeElement).toBe(note)
+    expect(screen.getByRole('tooltip')).toHaveTextContent('Every step at length')
+  })
+
+  // Where the header already says it all, the note would be one more stop with nothing new.
+  it('adds no tab stop for a help the header already reads out', () => {
+    render(<SectionHeader title="LOUDNESS" open onToggle={() => {}} help="Explains the section" />)
+    expect(screen.getByTestId('section-help')).not.toHaveAttribute('tabindex')
   })
 
   it('describes the button with the status and then the help', () => {

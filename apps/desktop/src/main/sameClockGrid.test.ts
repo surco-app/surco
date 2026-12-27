@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
+import { GRID_DETECTOR } from './beatGrid'
 import { sameClockFit, shiftedFit } from './sameClockGrid'
 
 describe('sameClockFit', () => {
@@ -21,6 +22,7 @@ describe('shiftedFit', () => {
       firstMs: 10,
       phases: [{ ms: 5000, firstMs: 10 }],
       fine: [{ ms: 2000, firstMs: 11 }],
+      detector: GRID_DETECTOR,
     }
     expect(shiftedFit(fit, 7)).toEqual({
       bpm: 128,
@@ -28,5 +30,24 @@ describe('shiftedFit', () => {
       phases: [{ ms: 5007, firstMs: 17 }],
       fine: [{ ms: 2007, firstMs: 18 }],
     })
+  })
+
+  // The engine's reading does not depend on where the program's clock starts, so it rides along
+  // untouched; a fit kept before any engine read it must stay without the key, as it was.
+  it('carries what the grid engine read, and adds nothing to a fit it never read', () => {
+    expect(shiftedFit({ bpm: 128, firstMs: 10, engineData: { lays: 1 } }, 7).engineData).toEqual({
+      lays: 1,
+    })
+    expect(shiftedFit({ bpm: 128, firstMs: 10, detector: GRID_DETECTOR }, 7)).not.toHaveProperty(
+      'engineData',
+    )
+  })
+
+  // main hands back the fit it had when the file cannot be heard again: the editor may show it,
+  // Auto must not save on it.
+  it('tells a fit an older detector heard as stale, and a current one as not', () => {
+    expect(shiftedFit({ bpm: 128, firstMs: 10 }, 7).stale).toBe(true)
+    expect(shiftedFit({ bpm: 128, firstMs: 10, detector: 2 }, 7).stale).toBe(true)
+    expect(shiftedFit({ bpm: 128, firstMs: 10, detector: GRID_DETECTOR }, 7).stale).toBeUndefined()
   })
 })

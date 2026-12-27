@@ -18,8 +18,9 @@ import { beatGrid } from './anlz'
 import { spawnBackgroundDecode } from './ffmpegStream'
 import { entries } from './folderTreeFixture'
 import { cbrFrames } from './mp3Head'
-import { createOwnAnalysis, runOwnAnalysis } from './ownAnalysis'
+import { createOwnAnalysis, runAnalysisWaves, runOwnAnalysis } from './ownAnalysis'
 import { rekordboxShiftOfFile } from './rekordboxTimeline'
+import { waveSpanMs } from './rekordboxWaveWrite'
 import { anlzFixture, sectionOf, spikeAudio } from './spikeAudioFixture'
 import { sendLogsTo } from './threadLog'
 
@@ -272,6 +273,142 @@ describe('runOwnAnalysis', () => {
     expect(micros.every((us) => us < 1000)).toBe(true)
     expect(pwv3Entries(Buffer.from(out.files.ext))).toBe(pwv3Entries(anlzFixture('wav', 'EXT')))
     expect(pvbrTotal(Buffer.from(out.files.dat))).toBe(0)
+  }, 30_000)
+
+  it('draws the waves alone of a track rekordbox analysed, the very bytes of the whole analysis, so a relocated track gets the wave Surco would write', async () => {
+    const input = encode('spike-waves.wav')
+    const shiftMs = await rekordboxShiftOfFile(input, 44100)
+    const durationMs = shiftMs + (SPIKE_SAMPLES / 44100) * 1000
+    const waves = await runAnalysisWaves({
+      input,
+      ffmpegPath: FF,
+      sampleRate: 44100,
+      shiftMs,
+      durationMs,
+    })
+    const whole = await job(input)
+    if (!waves || !whole) throw new Error('not analysed')
+    expect(
+      Buffer.from(waves.colour.pwv5).equals(sectionOf(Buffer.from(whole.files.ext), 'PWV5')),
+    ).toBe(true)
+    expect(
+      Buffer.from(waves.mono.pwav).equals(sectionOf(Buffer.from(whole.files.dat), 'PWAV')),
+    ).toBe(true)
+    expect(
+      Buffer.from(waves.colour.pwvc).equals(sectionOf(Buffer.from(whole.files.twoEx), 'PWVC')),
+    ).toBe(true)
+    expect(
+      await runAnalysisWaves({
+        input,
+        ffmpegPath: FF,
+        sampleRate: 44100,
+        shiftMs,
+        durationMs: 20 * 60_000 + 1,
+      }),
+    ).toBeNull()
+  }, 30_000)
+
+  // Ten stereo seconds of the spike in a 32-bit float WAV, the right channel at half the left's
+  // level, with whatever the test does to the samples (left, right, left…).
+  const FLOAT_FRAMES = 441_000
+  const wavesOfFloats = async (name: string, change: (samples: Float32Array) => void) => {
+    const mono = spikeAudio(44100).subarray(441_000, 441_000 + FLOAT_FRAMES)
+    const samples = Float32Array.from({ length: FLOAT_FRAMES * 2 }, (_, i) =>
+      i % 2 ? mono[i >> 1] / 2 : mono[i >> 1],
+    )
+    change(samples)
+    const pcm = join(audio, `${name}.f32`)
+    const input = join(audio, `${name}.wav`)
+    writeFileSync(pcm, Buffer.from(samples.buffer))
+    const format = ['-f', 'f32le', '-ar', '44100', '-ac', '2']
+    execFileSync(FF, ['-y', '-v', 'error', ...format, '-i', pcm, '-c:a', 'pcm_f32le', input])
+    const waves = await runAnalysisWaves({
+      input,
+      ffmpegPath: FF,
+      sampleRate: 44100,
+      shiftMs: 0,
+      durationMs: 10_000,
+    })
+    if (!waves) throw new Error('no waves')
+    return waves
+  }
+  const at = (index: number, value: number) => (samples: Float32Array) => {
+    samples[index] = value
+  }
+
+  it.each([
+    ['NaN', Number.NaN],
+    ['Infinity', Number.POSITIVE_INFINITY],
+    ['minus Infinity', Number.NEGATIVE_INFINITY],
+  ])('draws a file with one %s sample as if it were silent there', async (name, value) => {
+    const broken = await wavesOfFloats(`broken-${name}`, at(300_000, value))
+    expect(broken).toEqual(await wavesOfFloats(`silent-${name}`, at(300_000, 0)))
+    expect(Buffer.from(broken.mono.pwv3).some((v, i) => i >= 24 && (v & 31) === 31)).toBe(true)
+  })
+
+  it('counts one stray sample far over full scale as full scale, so the track is not drawn flat', async () => {
+    expect(await wavesOfFloats('stray', at(300_000, 40))).toEqual(
+      await wavesOfFloats('stray-full', at(300_000, 1)),
+    )
+  })
+
+  // rekordbox's drawings of 50 MP3 and M4A files that decode past full scale are the ones of each
+  // channel cut there before they are mixed: cut after the mix, or not at all, they come out lower.
+  it('cuts each channel at full scale before mixing them, as rekordbox does', async () => {
+    const loud = await wavesOfFloats('loud', (samples) => {
+      for (let i = 0; i < samples.length; i++) samples[i] *= 1.8
+    })
+    const cut = await wavesOfFloats('loud-cut', (samples) => {
+      for (let i = 0; i < samples.length; i++)
+        samples[i] = Math.max(-1, Math.min(1, samples[i] * 1.8))
+    })
+    expect(loud).toEqual(cut)
+  })
+
+  // The cut takes seconds on a long file, and samples stored as integers can neither pass full
+  // scale nor hold NaN.
+  it.each([
+    ['pcm_s16le', false],
+    ['pcm_s24be', false],
+    ['pcm_u8', false],
+    ['flac', false],
+    ['alac', false],
+    ['pcm_f32le', true],
+    ['pcm_f64be', true],
+    ['mp3', true],
+    ['aac', true],
+    ['', true],
+    [undefined, true],
+  ])('cuts the decode of a %s file at full scale: %s', async (codec, cut) => {
+    vi.mocked(spawnBackgroundDecode).mockClear()
+    await runAnalysisWaves({
+      input: encode('spike-codec.wav', '-t', '2'),
+      ffmpegPath: FF,
+      sampleRate: 44100,
+      codec,
+      shiftMs: 0,
+      durationMs: 2000,
+    })
+    const [[, args]] = vi.mocked(spawnBackgroundDecode).mock.calls
+    expect(args.some((arg) => arg.includes('clip('))).toBe(cut)
+  })
+
+  // rekordbox's seek index is only known for a LAME CBR MP3, which the whole analysis needs;
+  // the waves of a track rekordbox already analysed need only the decode and its codec delay,
+  // so a VBR or other encoder's MP3 relocated onto today's audio still gets today's wave.
+  it('draws the waves of a VBR MP3 from another encoder, to the end of its audio', async () => {
+    const input = encode('spike-vbr.mp3', '-c:a', 'libmp3lame', '-q:a', '2')
+    const shiftMs = await rekordboxShiftOfFile(input, 44100)
+    const durationMs = shiftMs + (SPIKE_SAMPLES / 44100) * 1000
+    const waves = await runAnalysisWaves({
+      input,
+      ffmpegPath: FF,
+      sampleRate: 44100,
+      shiftMs,
+      durationMs,
+    })
+    if (!waves) throw new Error('no waves')
+    expect(Math.abs((waveSpanMs(waves) ?? 0) - durationMs)).toBeLessThan(60)
   }, 30_000)
 
   it('analyses an M4A on rekordbox’s timeline, priming and last AAC frame included', async () => {

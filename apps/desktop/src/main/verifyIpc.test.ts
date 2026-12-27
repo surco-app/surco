@@ -527,6 +527,19 @@ describe('libraryRequeue', () => {
     )
   })
 
+  // By the retry the editor already holds the saved stars as the ones it loaded, so no later
+  // save hands them again: left out here, a write that failed once lost them for good.
+  it('hands Engine the move with the stars the DJ changed, zero included', () => {
+    const q = queues()
+
+    libraryRequeue(q)('engine', entry({ to: FROM, fromBytes: 100, engineRating: 0 }))
+
+    expect(q.engine.enqueue).toHaveBeenCalledWith(
+      [],
+      [{ from: FROM, to: FROM, fromBytes: 100, engineRating: 0 }],
+    )
+  })
+
   // A retry is the only write that still reaches a row left on the old file: without the
   // re-analysis it would land the old file's grid and overview on another recording.
   it('hands Engine the move with the re-analysis a replacement of another recording owes', () => {

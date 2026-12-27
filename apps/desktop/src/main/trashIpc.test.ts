@@ -14,6 +14,7 @@ vi.mock('electron', () => ({
 vi.mock('./activity', () => ({ activity: { track: vi.fn() } }))
 vi.mock('electron-log/main', () => ({ default: { warn: vi.fn(), info: vi.fn() } }))
 
+import { bakedInto } from './bakedFiles'
 import type { SurcoTrash } from './surcoTrash'
 import { registerTrashIpc } from './trashIpc'
 
@@ -41,6 +42,18 @@ describe('trash:restore', () => {
     })
   })
 
+  // The file is back with the tags it had before, which the smart lists match on.
+  it('tells the smart lists which file was restored', async () => {
+    const tagsWritten = vi.fn()
+    handlers.clear()
+    registerTrashIpc({ restore } as unknown as SurcoTrash, { allow: vi.fn() } as never, {
+      tagsWritten,
+    })
+    restore.mockResolvedValue({ restoredTo: '/m/c.aiff' })
+    await handlers.get('trash:restore')?.(null, 'b1', 'undo')
+    expect(tagsWritten).toHaveBeenCalledWith(['/m/c.aiff'])
+  })
+
   it('tells Engine DJ the size of the file the original was restored over', async () => {
     restore.mockResolvedValue({ restoredTo: '/m/c.aiff', displaced })
     await handlers.get('trash:restore')?.(null, 'b1', 'undo')
@@ -64,6 +77,12 @@ describe('trash:restore', () => {
     restore.mockResolvedValue({ restoredTo: '/m/c.aiff', displaced, engine })
     await handlers.get('trash:restore')?.(null, 'b1')
     expect(followEngineSize).not.toHaveBeenCalled()
+  })
+
+  it('takes from the list what each of its files carries', async () => {
+    const baked = { noise: { value: 'medium' as const, at: 1 } }
+    await handlers.get('files:baked')?.(null, { '/m/c.aiff': baked })
+    expect(bakedInto('/m/c.aiff')).toEqual(baked)
   })
 
   it('tells Engine DJ nothing when the original came back to an empty path', async () => {

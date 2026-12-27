@@ -101,6 +101,7 @@ import { useSplitMenu } from './SplitButton'
 import { Tooltip } from './Tooltip'
 import { TrackCover } from './TrackCover'
 import { UnanalyzedRing } from './UnanalyzedRing'
+import { ViewMenu } from './ViewMenu'
 import { WaveformSkeleton } from './WaveformSkeleton'
 
 // After a jump or a seek the deck lands once its file has answered; the playhead keeps
@@ -824,12 +825,12 @@ function TempoColumn({
       </button>
       <Slot
         testid="mix-bpm"
-        widest={formatFixed(888.88, 2, i18n.language)}
+        widest={formatFixed(888.8, 1, i18n.language)}
         className="relative justify-items-center text-xl leading-6 font-semibold tracking-[-0.02em] text-fg"
       >
         {deck.liveBpm !== undefined && (
           <span data-testid="mix-bpm" className="col-start-1 row-start-1">
-            {formatFixed(deck.liveBpm, 2, i18n.language)}
+            {formatFixed(deck.liveBpm, 1, i18n.language)}
           </span>
         )}
         {noBpm && (
@@ -1339,6 +1340,19 @@ function DeckPanel({
             }}
           />
           <Played head={head} durationMs={deck.durationMs} />
+          {/* A press past what is decoded is not taken (the deck would draw the head there and
+              jump back), so that part stays dim until the decode reaches it. */}
+          {deck.decodedMs !== Number.POSITIVE_INFINITY && (
+            <span
+              data-testid="mix-overview-undecoded"
+              aria-hidden="true"
+              style={{
+                left: `${Math.min(100, Math.max(0, (deck.decodedMs / Math.max(deck.durationMs, 1)) * 100))}%`,
+                right: 0,
+              }}
+              className="pointer-events-none absolute inset-y-0 bg-[var(--color-field)]/75"
+            />
+          )}
           {deck.loopState.on && (
             <span
               data-testid="mix-overview-loop"
@@ -1361,7 +1375,9 @@ function DeckPanel({
   )
   // A to H read like text on both decks: Vicent looks for B after A, never mirrored.
   const cues = (
-    <div data-testid={`mix-cues-${id}`} className="grid h-6 shrink-0 grid-cols-8 gap-0.5">
+    // The gap between pads is each pad's own transparent edge, not a grid gap: a press that fell
+    // in a gap was lost. Pulled out a pixel each side so the row still meets the deck's edges.
+    <div data-testid={`mix-cues-${id}`} className="-mx-px grid h-6 shrink-0 grid-cols-8">
       {HOT_KINDS.map((kind, index) => {
         const hot = view.cues.find((c) => c.kind === kind)
         const name = hot ? deck.cues.find((c) => c.kind === kind)?.name : undefined
@@ -1376,8 +1392,14 @@ function DeckPanel({
             data-set={hot ? 'true' : 'false'}
             aria-label={tr('editor.cues.selectedHot', { letter: padLetter })}
             disabled={!actions.pads[index]}
-            onClick={actions.pads[index]}
-            className={`press @container flex h-6 min-w-0 items-center gap-1 overflow-hidden rounded px-1 text-left text-label leading-none disabled:opacity-40 ${
+            // A pad sounds on the press, as a CDJ's; the click is left to the keyboard (detail 0).
+            onMouseDown={(e) => {
+              if (e.button === 0) actions.pads[index]?.()
+            }}
+            onClick={(e) => {
+              if (e.detail === 0) actions.pads[index]?.()
+            }}
+            className={`press @container flex h-6 min-w-0 items-center gap-1 overflow-hidden rounded border-x border-transparent bg-clip-padding px-1 text-left text-label leading-none disabled:opacity-40 ${
               hot
                 ? 'bg-[var(--color-panel-2)] text-fg hover:bg-[var(--color-line-strong)]'
                 : 'shadow-[inset_0_0_0_1px_var(--color-line)]'
@@ -2147,6 +2169,7 @@ export function MixDecks({
   compact,
   short = false,
   tiny = false,
+  stacked = true,
   overlayOpen = false,
 }: {
   mix: Decks
@@ -2159,6 +2182,7 @@ export function MixDecks({
   compact: boolean
   short?: boolean
   tiny?: boolean
+  stacked?: boolean
   overlayOpen?: boolean
 }): React.JSX.Element {
   // Both decks show the same number of bars: with sync B's bars last as long as A's, so
@@ -2183,7 +2207,7 @@ export function MixDecks({
       data-compact={compact || undefined}
       className="flex min-h-0 flex-1 flex-col"
     >
-      {!short && (
+      {stacked && !short && (
         <div
           data-testid="mix-lanes"
           style={{ gridTemplateRows: laneRowsOf(compact) }}
@@ -2326,6 +2350,8 @@ export const PlayerDecks = memo(function PlayerDecks({
   loadKeys,
   deckKeys,
   overlayOpen,
+  stacked = true,
+  onToggleStacked,
 }: {
   mix: Decks
   onSave: (track: CollectionTrack) => void
@@ -2335,17 +2361,29 @@ export const PlayerDecks = memo(function PlayerDecks({
   loadKeys?: { a: string; b: string }
   deckKeys?: Record<string, string>
   overlayOpen?: boolean
+  stacked?: boolean
+  onToggleStacked?: () => void
 }): React.JSX.Element {
+  const { t: tr } = useTranslation()
+  const [menu, setMenu] = useState<{ x: number; y: number } | null>(null)
   const compact = useCompactDecks()
   const short = useShortDecks()
   const tiny = useTinyDecks()
   return (
-    <PlayerDecksFrame>
+    <PlayerDecksFrame
+      onContextMenu={(e) => {
+        // The waves, pads and cues open their own menus and take the click first.
+        if (e.defaultPrevented) return
+        e.preventDefault()
+        setMenu({ x: e.clientX, y: e.clientY })
+      }}
+    >
       <MixDecks
         mix={mix}
         compact={compact}
         short={short}
         tiny={tiny}
+        stacked={stacked}
         onSave={onSave}
         edit={edit}
         covers={covers}
@@ -2354,6 +2392,23 @@ export const PlayerDecks = memo(function PlayerDecks({
         deckKeys={deckKeys}
         overlayOpen={overlayOpen}
       />
+      {menu && (
+        <ViewMenu
+          x={menu.x}
+          y={menu.y}
+          label={tr('view.stackedWaves')}
+          keyboard={false}
+          items={[
+            {
+              id: 'stacked-waves',
+              label: tr('view.stackedWaves'),
+              checked: stacked,
+              onToggle: () => onToggleStacked?.(),
+            },
+          ]}
+          onClose={() => setMenu(null)}
+        />
+      )}
     </PlayerDecksFrame>
   )
 })

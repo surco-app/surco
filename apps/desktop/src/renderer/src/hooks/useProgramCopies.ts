@@ -97,7 +97,9 @@ function useActiveCollections(enabled: boolean): {
     })),
     combine: (results) => ({
       data: results.map((result) => result.data),
-      loading: results.map((result) => result.isPending),
+      // A collection that already failed is read again whenever the editor mounts for the
+      // next track; that retry is no search, or each track would flash a searching row.
+      loading: results.map((result) => result.isPending && result.errorUpdatedAt === 0),
     }),
   })
   const collections = useMemo(

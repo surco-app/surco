@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import log from 'electron-log/main'
@@ -402,14 +402,16 @@ describe('convertArgs', () => {
   })
 
   // The conductor's "performer" alias belongs to ID3 alone. Clearing it on an MP3 stops a
-  // copied source value from landing in TPE3 beside the one Surco writes; on a FLAC,
-  // PERFORMER is another credit entirely and must go through untouched.
-  it('clears the ID3-only conductor alias on an ID3 target, never on a FLAC', () => {
+  // copied source value from landing in TPE3 beside the one Surco writes; between FLACs,
+  // PERFORMER is another credit entirely and must go through untouched. Out of an ID3
+  // source it is still the conductor, which a FLAC would keep as a second credit.
+  it('clears the ID3-only conductor alias on an ID3 side, never between FLACs', () => {
     const credits = { ...meta, conductor: 'B. Conductor' }
     expect(convertArgs('/in.wav', '/o.mp3', { codec: 'libmp3lame' }, credits)).toContain(
       'performer=',
     )
-    const flac = convertArgs('/in.wav', '/o.flac', { codec: 'flac' }, credits)
+    expect(convertArgs('/in.wav', '/o.flac', { codec: 'flac' }, credits)).toContain('performer=')
+    const flac = convertArgs('/in.flac', '/o.flac', { codec: 'flac' }, credits)
     expect(flac).toContain('CONDUCTOR=B. Conductor')
     expect(flac).not.toContain('performer=')
   })
@@ -1927,6 +1929,17 @@ describe('foreignTagsFromFfmetadata', () => {
     ])
   })
 
+  // ffmpeg nombra «performer» el TPE3 de un ID3, que Surco ya lee como director. En
+  // «Otras etiquetas» salía repetido junto al campo; en un FLAC es otro crédito y se queda.
+  it('omite el alias del director en un ID3 y lo conserva en los demás', () => {
+    const dump = [';FFMETADATA1', 'performer=Karajan', 'VINYLCONDITION=VG+'].join('\n')
+    expect(foreignTagsFromFfmetadata(dump, 'mp3').map((t) => t.name)).toEqual(['VINYLCONDITION'])
+    expect(foreignTagsFromFfmetadata(dump, 'flac').map((t) => t.name)).toEqual([
+      'performer',
+      'VINYLCONDITION',
+    ])
+  })
+
   it('une un valor que continúa en la línea siguiente con backslash', () => {
     const foreign = foreignTagsFromFfmetadata('FOREIGN_MULTI=línea uno\\\nlínea dos')
     expect(foreign).toEqual([{ name: 'FOREIGN_MULTI', value: 'línea uno\nlínea dos' }])
@@ -2546,6 +2559,55 @@ describe('cacheableSpectrum', () => {
   })
 })
 
+// With no Xing header ffprobe divides the file size by the bitrate, tags at the end included. A
+// cover written there by another program made the track minutes longer, and the row took it for
+// other audio.
+describe('readMeta length of an MP3 with no frame count', () => {
+  it('does not move with the tags of the file', async () => {
+    const testDir = mkdtempSync(join(tmpdir(), 'surco-noxing-'))
+    const bare = join(testDir, 'noxing.mp3')
+    execFileSync(ffmpegStatic as string, [
+      ...['-y', '-f', 'lavfi', '-i', 'anoisesrc=d=10:a=0.4', '-c:a', 'libmp3lame', '-q:a', '2'],
+      ...['-write_xing', '0', '-id3v2_version', '0', bare],
+    ])
+    const audio = readFileSync(bare)
+    const art = Buffer.alloc(300_000, 7)
+    const id3v1 = Buffer.concat([Buffer.from('TAG'), Buffer.alloc(125, 32)])
+    const item = Buffer.concat([...[Buffer.alloc(8), Buffer.from('Cover Art (Front)\0'), art]])
+    item.writeUInt32LE(art.length, 0)
+    item.writeUInt32LE(2, 4)
+    const ape = (flags: number) => {
+      const head = Buffer.alloc(32)
+      head.write('APETAGEX', 0, 'latin1')
+      head.writeUInt32LE(2000, 8)
+      head.writeUInt32LE(item.length + 32, 12)
+      head.writeUInt32LE(1, 16)
+      head.writeUInt32LE(flags, 20)
+      return head
+    }
+    const apeTag = Buffer.concat([ape(0xa0000000), item, ape(0x80000000)])
+    const id3v2 = Buffer.concat([
+      Buffer.from([0x49, 0x44, 0x33, 3, 0, 0, 0, 0, 2, 0]),
+      Buffer.alloc(256),
+    ])
+    const plain = (await readMeta(bare)).duration as number
+    const variants = {
+      id3v1: [audio, id3v1],
+      ape: [audio, apeTag],
+      all: [id3v2, audio, apeTag, id3v1],
+    }
+    for (const [name, parts] of Object.entries(variants)) {
+      const file = join(testDir, `noxing-${name}.mp3`)
+      writeFileSync(file, Buffer.concat(parts))
+      const read = await readMeta(file)
+      expect(Math.abs((read.duration as number) - plain), name).toBeLessThan(0.01)
+      // What a read from before this correction gave, for a row that still holds it.
+      expect(read.durationWithTags, name).toBeGreaterThan(plain)
+    }
+    expect((await readMeta(bare)).durationWithTags).toBeUndefined()
+  })
+})
+
 describe('readMeta', () => {
   const FF = ffmpegStatic as unknown as string
   const testDir = mkdtempSync(join(tmpdir(), 'surco-readmeta-'))
@@ -2825,4 +2887,52 @@ describe('settleQuality', () => {
       pinnedRateHz: undefined,
     })
   })
+})
+
+// Mp3tag's «DATE» is a frame of its own, a TXXX beside the year's: ffprobe gives both the name
+// `date` and keeps the TXXX, so a DJ whose year Engine DJ shows as 1998 read 2015 in Surco.
+describe('the year of an MP3 that also carries a free DATE field', () => {
+  const withFrames = (version: 3 | 4, frames: [string, string][]): string => {
+    const file = join(mkdtempSync(join(tmpdir(), 'surco-year-')), 'a.mp3')
+    execFileSync(ffmpegStatic as unknown as string, [
+      ...['-loglevel', 'error', '-f', 'lavfi', '-i', 'sine=duration=1'],
+      ...['-c:a', 'libmp3lame', '-id3v2_version', '0', file],
+    ])
+    const body = Buffer.concat(
+      frames.map(([name, value]) => {
+        const free = name.startsWith('TXXX:')
+        const text = Buffer.from(`\0${free ? `${name.slice(5)}\0` : ''}${value}`, 'latin1')
+        const head = Buffer.alloc(10)
+        head.write(name.slice(0, 4), 'latin1')
+        head.writeUInt32BE(text.length, 4)
+        return Buffer.concat([head, text])
+      }),
+    )
+    const size = [body.length >> 7, body.length & 127]
+    const tag = Buffer.from([0x49, 0x44, 0x33, version, 0, 0, 0, 0, ...size])
+    writeFileSync(file, Buffer.concat([tag, body, readFileSync(file)]))
+    return file
+  }
+
+  it('reads the year frame, the one every DJ program reads, and not the free field', async () => {
+    const file = withFrames(4, [
+      ['TDRC', '1998'],
+      ['TXXX:DATE', '2015'],
+    ])
+    expect((await readTags(file)).year).toBe('1998')
+    expect((await readMeta(file)).tags.year).toBe('1998')
+  }, 30000)
+
+  it('keeps the whole date the year frame holds', async () => {
+    const file = withFrames(4, [
+      ['TDRC', '1998-03-04'],
+      ['TXXX:DATE', '2015'],
+    ])
+    expect((await readTags(file)).year).toBe('1998-03-04')
+  }, 30000)
+
+  it('still reads the free field when the file has no year frame', async () => {
+    const file = withFrames(4, [['TXXX:DATE', '2015']])
+    expect((await readTags(file)).year).toBe('2015')
+  }, 30000)
 })

@@ -3,12 +3,14 @@ import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { app, nativeImage } from 'electron'
 import log from 'electron-log/main'
-import { parseDeclick } from '../shared/declick'
+import { isDeclickMode, isNoiseMode, parseDeclick } from '../shared/declick'
 import { normalizeTrim } from '../shared/trim'
 import type {
   AppliedRelease,
+  BakedDials,
   NormalizeConfig,
   NormalizeMode,
+  SessionBaked,
   SessionData,
   SessionEdit,
 } from '../shared/types'
@@ -67,12 +69,17 @@ function resolveCover(path: string, cache: Map<string, ResolvedCover>): Resolved
 }
 
 // The preview for a resolved cover, decoded once across every track that shares it.
-function previewOf(entry: CoverEntry, path: string): string | undefined {
-  if (!entry.minted) {
-    entry.preview = coverPreview(path)
-    entry.minted = true
-  }
-  return entry.preview
+function mintPreview(entry: CoverEntry, path: string): void {
+  if (entry.minted) return
+  entry.preview = coverPreview(path)
+  entry.minted = true
+}
+
+function mintedPreviews(cache: Map<string, ResolvedCover>): SessionData['coverPreviews'] {
+  const minted = [...cache].flatMap(([path, entry]) =>
+    entry?.preview ? [[path, entry.preview] as const] : [],
+  )
+  return minted.length > 0 ? Object.fromEntries(minted) : undefined
 }
 
 const NORMALIZE_MODES: NormalizeMode[] = ['none', 'loudness', 'peak']
@@ -109,6 +116,30 @@ function sanitizePlaylists(raw: unknown): SessionEdit['playlists'] {
   return kept as SessionEdit['playlists']
 }
 
+// Read as "already in the file", an unknown value would leave out a filter the file needs.
+function sanitizeDials({ normalize, clicks, noise }: BakedDials): BakedDials {
+  const dated = (dial: { at: number } | undefined): boolean => typeof dial?.at === 'number'
+  return {
+    ...(dated(normalize) && isNormalizeConfig(normalize?.value) && { normalize }),
+    ...(dated(clicks) && isDeclickMode(clicks?.value) && { clicks }),
+    ...(dated(noise) && isNoiseMode(noise?.value) && { noise }),
+  }
+}
+
+function sanitizeBaked(raw: unknown, paths: string[]): SessionData['baked'] {
+  if (!isPlainObject(raw)) return undefined
+  const baked: Record<string, SessionBaked> = {}
+  for (const path of paths) {
+    const entry = raw[path]
+    if (!isPlainObject(entry) || !isPlainObject(entry.dials)) continue
+    baked[path] = {
+      dials: sanitizeDials(entry.dials),
+      ...(typeof entry.duration === 'number' && { duration: entry.duration }),
+    }
+  }
+  return Object.keys(baked).length > 0 ? baked : undefined
+}
+
 // An edit written by this app is well-formed, but the file is hand-editable and old
 // versions wrote no edits at all — anything that isn't the expected shape degrades to
 // "no staged edits for this track" instead of poisoning the restore.
@@ -127,10 +158,7 @@ function sanitizeEdit(raw: unknown, previews: Map<string, ResolvedCover>): Sessi
   if (edit.coverPath) {
     const resolved = resolveCover(edit.coverPath, previews)
     if (!resolved) delete edit.coverPath
-    else if (!edit.coverUrl) {
-      const preview = previewOf(resolved, edit.coverPath)
-      if (preview) edit.coverUrl = preview
-    }
+    else if (!edit.coverUrl) mintPreview(resolved, edit.coverPath)
   }
   // A malformed trim (hand-edited, or an inverted range) would make atrim emit an
   // empty stream at the next conversion — repair it to "no trim" here so every
@@ -178,6 +206,7 @@ async function loadSessionFile(file: string): Promise<SessionData> {
       paths?: unknown
       edits?: unknown
       view?: unknown
+      baked?: unknown
     }
     if (!Array.isArray(raw.paths)) return { paths: [], edits: {} }
     // Files deleted or unmounted since last quit would come back as broken rows;
@@ -195,15 +224,23 @@ async function loadSessionFile(file: string): Promise<SessionData> {
     )
     const paths = candidates.filter((_, i) => present[i])
     const edits: Record<string, SessionEdit> = {}
+    const previews = new Map<string, ResolvedCover>()
     if (typeof raw.edits === 'object' && raw.edits !== null) {
-      const previews = new Map<string, ResolvedCover>()
       for (const path of paths) {
         const edit = sanitizeEdit((raw.edits as Record<string, unknown>)[path], previews)
         if (edit) edits[path] = edit
       }
     }
     const view = typeof raw.view === 'object' && raw.view !== null ? raw.view : undefined
-    return view ? { paths, edits, view } : { paths, edits }
+    const baked = sanitizeBaked(raw.baked, paths)
+    const coverPreviews = mintedPreviews(previews)
+    return {
+      paths,
+      edits,
+      ...(view && { view }),
+      ...(baked && { baked }),
+      ...(coverPreviews && { coverPreviews }),
+    }
   } catch {
     return { paths: [], edits: {} }
   }
@@ -255,11 +292,12 @@ export function saveLastSession(
   paths: string[],
   edits: Record<string, SessionEdit>,
   view?: unknown,
+  baked?: SessionData['baked'],
 ): void {
   const path = sessionPath()
   const tmp = `${path}.tmp`
   keepPreviousSession(path, paths)
-  writeFileSync(tmp, JSON.stringify({ paths, edits, view }), 'utf-8')
+  writeFileSync(tmp, JSON.stringify({ paths, edits, view, baked }), 'utf-8')
   renameSync(tmp, path)
   storedPaths = paths
 }

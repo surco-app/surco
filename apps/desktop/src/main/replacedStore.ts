@@ -41,7 +41,8 @@ function isEntry(e: unknown): e is ToReviewEntry {
     x.shift !== null &&
     Array.isArray(x.pending) &&
     (x.formerPaths === undefined || Array.isArray(x.formerPaths)) &&
-    (x.markedIn === undefined || Array.isArray(x.markedIn))
+    (x.markedIn === undefined || Array.isArray(x.markedIn)) &&
+    (x.cuesLeftIn === undefined || Array.isArray(x.cuesLeftIn))
   )
 }
 
@@ -61,6 +62,16 @@ const withPathsOnly = (e: ToReviewEntry): ToReviewEntry =>
   e.formerPaths ? { ...e, formerPaths: e.formerPaths.filter((p) => typeof p === 'string') } : e
 
 type Read = { entries: ToReviewEntry[]; state: 'ok' | 'absent' | 'corrupt' | 'unreadable' }
+
+// The same track replaced again: from its new copy, or from the old file or an earlier path a
+// queued repoint still shows. Its review starts over under the newest entry. An old file the new
+// one lands on is another track's, so it stays. Both entries are normalized.
+const supersededBy = (next: ToReviewEntry, e: ToReviewEntry): boolean =>
+  e.newPath === next.newPath ||
+  (!isMarked(next) &&
+    (e.newPath === next.oldPath ||
+      (!isMarked(e) && e.oldPath === next.oldPath) ||
+      formerPathsOf(e).includes(next.oldPath)))
 
 export function createReplacedStore(file: string): ReplacedStore {
   const read = (): Read => {
@@ -111,20 +122,7 @@ export function createReplacedStore(file: string): ReplacedStore {
       const next = normalized(entry)
       mutate(
         (all) => ({
-          // The same track replaced again: from its new copy, or from the old file or an
-          // earlier path a queued repoint still shows. Its review starts over under the
-          // newest entry. An old file the new one lands on is another track's, so it stays.
-          entries: [
-            ...all.filter(
-              (e) =>
-                e.newPath !== next.newPath &&
-                (isMarked(next) ||
-                  (e.newPath !== next.oldPath &&
-                    (isMarked(e) || e.oldPath !== next.oldPath) &&
-                    !formerPathsOf(e).includes(next.oldPath))),
-            ),
-            next,
-          ],
+          entries: [...all.filter((e) => !supersededBy(next, e)), next],
           out: undefined,
         }),
         undefined,
@@ -225,7 +223,7 @@ export function followingPrograms(settings: FollowSettings): DjProgram[] {
 }
 
 export function recordReplacement(
-  store: ReplacedStore,
+  store: Pick<ReplacedStore, 'add'>,
   job: { inputPath?: string; replacesPath?: string; reviewAgainst?: string },
   result: {
     outputPath: string
@@ -251,6 +249,42 @@ export function recordReplacement(
       result.replaceShift ??
       (job.replacesPath ? { unmoved: 'unreadable' } : { unmoved: 'noMatch' }),
     pending: repointed,
+  })
+}
+
+// A removed duplicate moved only some programs' rows as a Replace, while the entries its own
+// supersedes may still wait for the DJ in other programs, or hold cues Surco marked there or
+// left behind in the old file: those carry over to the kept file instead of leaving To review
+// unseen. cuesLeftIn names the programs among the movers whose row moved without its cues.
+export function recordDuplicateMove(
+  store: Pick<ReplacedStore, 'add' | 'list'>,
+  move: { from: string; to: string; shift: ReplaceShift },
+  programs: DjProgram[],
+  now: number,
+  cuesLeftIn: readonly DjProgram[] = [],
+): void {
+  const next: ToReviewEntry = {
+    newPath: nfc(move.to),
+    oldPath: nfc(move.from),
+    replacedAt: now,
+    shift: move.shift,
+    pending: programs,
+  }
+  const dropped = store.list().filter((e) => supersededBy(next, normalized(e)))
+  const carried = new Set(dropped.flatMap((e) => e.pending).filter((p) => !programs.includes(p)))
+  const left = new Set(dropped.flatMap((e) => (isMarked(e) ? [] : (e.cuesLeftIn ?? []))))
+  const leftIn = DJ_PROGRAMS.filter(
+    (p) => (programs.includes(p) && cuesLeftIn.includes(p)) || (carried.has(p) && left.has(p)),
+  )
+  // A carried program took none of this pair's measure: its cues were never checked against
+  // this shift, so it shows none, as a track Surco marked shows none. One whose cues stayed in
+  // the old file keeps saying so.
+  const markedIn = DJ_PROGRAMS.filter((p) => carried.has(p) && !leftIn.includes(p))
+  store.add({
+    ...next,
+    pending: DJ_PROGRAMS.filter((p) => programs.includes(p) || carried.has(p)),
+    ...(markedIn.length > 0 ? { markedIn } : {}),
+    ...(leftIn.length > 0 ? { cuesLeftIn: leftIn } : {}),
   })
 }
 

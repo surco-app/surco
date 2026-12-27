@@ -2,11 +2,14 @@ import { extname } from 'node:path'
 import {
   CombinedTag,
   Id3v2FrameClassType,
+  Id3v2FrameIdentifiers,
   Id3v2Tag,
   type Id3v2UserTextInformationFrame,
   InfoTag,
+  Mpeg4AppleDataBoxFlagType,
   Mpeg4AppleTag,
   Mpeg4BoxType,
+  StringType,
   type Tag,
   File as TagFile,
   TagTypes,
@@ -16,12 +19,14 @@ import { fullDateOf } from '../shared/tagFields'
 import type { ReviewWriteField } from '../shared/types'
 import {
   dropBrokenUfids,
+  type Id3v2TextFrameId,
   id3GroupingOf,
   keepDescribedComments,
   keepGenreParentheses,
   setId3Date,
   setId3Grouping,
   setUserText as setId3UserText,
+  setTextFrame,
   toYear,
 } from './tags'
 
@@ -60,8 +65,14 @@ function valuesOf(tag: Tag, field: TagWriteField): string[] {
       return tag.performers
     case 'albumArtist':
       return tag.albumArtists
-    case 'genre':
-      return tag.genres
+    case 'genre': {
+      const genres = tag.genres
+      if (genres.length < 2 || !(tag instanceof Mpeg4AppleTag)) return genres
+      // TagLib splits an M4A genre on ";"; the review compares the text as the file has it.
+      return tag
+        .getQuickTimeData(Mpeg4BoxType.GEN, Mpeg4AppleDataBoxFlagType.ContainsText)
+        .map((text) => text.toString(StringType.UTF8))
+    }
     case 'year':
       return tag.year ? [String(tag.year)] : []
     case 'grouping': {
@@ -106,6 +117,20 @@ const TAGLIB_INFO_ID: Partial<Record<TagWriteField, string>> = {
   comment: 'ICMT',
 }
 
+const INFO_MIRRORED: TagWriteField[] = ['title', 'artist', 'album', 'genre', 'comment']
+
+// The rest of what ffprobe or TagLib reads from a list as a field of Surco's, each into the
+// frame both read that field from. Left out: the encoder stamp (ISFT), which Surco never
+// reads. The conductor's TPE3, which ffmpeg names "performer", is read as the field and
+// cleared from a conversion's carried tags, so it doesn't come back as a foreign tag.
+const INFO_FRAMES: [string, Id3v2TextFrameId][] = [
+  ['ICNM', Id3v2FrameIdentifiers.TPE3],
+  ['IWRI', Id3v2FrameIdentifiers.TCOM],
+  ['ICOP', Id3v2FrameIdentifiers.TCOP],
+  ['ITCH', Id3v2FrameIdentifiers.TENC],
+  ['ILNG', Id3v2FrameIdentifiers.TLAN],
+]
+
 const yearOf = (value: string): string => value.trim().match(/^\d{4}/)?.[0] ?? value.trim()
 
 const infoValues = (tag: InfoTag, id: string): string[] =>
@@ -142,13 +167,22 @@ function assignInfo(tag: InfoTag, field: TagWriteField, to: string): void {
   }
 }
 
+const genresIn = (text: string): string[] =>
+  text
+    .split(';')
+    .map((genre) => genre.trim())
+    .filter(Boolean)
+
 const matches = (field: TagWriteField, values: string[], from: string): boolean => {
   if (from === '') return values.length === 0
+  // Surco reads genres stored as separate values joined with ";", so that is what the review saw.
+  if (field === 'genre' && values.length > 1)
+    return same(genresIn(values.join(';')).join(';'), genresIn(from).join(';'))
   if (values.length !== 1) return false
   return field === 'year' ? yearOf(values[0]) === yearOf(from) : same(values[0], from)
 }
 
-function assign(tag: Tag, field: TagWriteField, to: string): void {
+function assign(tag: Tag, field: TagWriteField, to: string, separateGenres = false): void {
   switch (field) {
     case 'title':
       tag.title = to
@@ -163,7 +197,7 @@ function assign(tag: Tag, field: TagWriteField, to: string): void {
       tag.albumArtists = [to]
       return
     case 'genre':
-      tag.genres = [to]
+      tag.genres = separateGenres ? genresIn(to) : [to]
       return
     case 'year':
       tag.year = toYear(to)
@@ -239,6 +273,20 @@ function holds(f: TagFile, field: TagWriteField, value: string): boolean {
   return true
 }
 
+const firstInfo = (tag: InfoTag, ...ids: string[]): string =>
+  ids.map((id) => infoValues(tag, id)[0]).find((value) => value !== undefined) ?? ''
+
+function mirrorInfoFrames(info: InfoTag, id3: Id3v2Tag): void {
+  setId3Date(id3, firstInfo(info, ...INFO_IDS.year))
+  // ffprobe reads the track from IPRT or ITRK; TagLib takes the count from IFRM.
+  const track = firstInfo(info, 'IPRT', 'ITRK')
+  const total = firstInfo(info, 'IFRM')
+  setTextFrame(id3, Id3v2FrameIdentifiers.TRCK, track && total ? `${track}/${total}` : track)
+  for (const [id, frame] of INFO_FRAMES) setTextFrame(id3, frame, firstInfo(info, id))
+}
+
+const beyondInfo = (onDisk: number): number => onDisk & ~(TagTypes.RiffInfo | TagTypes.Id3v1)
+
 function setOne(
   f: TagFile,
   { field, from, to }: TagFieldChange,
@@ -246,13 +294,23 @@ function setOne(
   keep: { types: number },
 ): FieldWrite {
   if (!holds(f, field, from)) return 'unchanged'
+  const separateGenres = field === 'genre' && firstHeld(f, field).length > 1
   const info = f.getTag(TagTypes.RiffInfo, false)
   if (info instanceof InfoTag) {
-    const elsewhere = f.tagTypesOnDisk & ~(TagTypes.RiffInfo | TagTypes.Id3v1)
-    if (INFO_IDS[field].length === 0 && !elsewhere) {
+    if (INFO_IDS[field].length === 0 && !beyondInfo(f.tagTypesOnDisk)) {
       if (field !== 'grouping' || ext !== '.wav') return 'unchanged'
       const id3 = f.getTag(TagTypes.Id3v2, true) as Id3v2Tag
+      // A player reading the chunk before the list needs every field of the list in it, but
+      // TagLib fills it with its own view of the list, where IART is the album artist and
+      // IPRD is not the album: the artist landed in TPE2 with no TPE1 and the album was lost.
+      // The chunk mirrors what every reader sees in the list instead.
+      id3.clear()
+      for (const mirrored of INFO_MIRRORED) {
+        const value = readValues(info, mirrored).find((values) => values.length > 0)?.[0]
+        if (value) assign(id3, mirrored, value)
+      }
       id3.version = 3
+      mirrorInfoFrames(info, id3)
       id3.grouping = to
       setId3Grouping(id3, to, ext)
       keep.types |= TagTypes.Id3v2
@@ -260,14 +318,14 @@ function setOne(
     }
     const taglibId = TAGLIB_INFO_ID[field]
     const before = taglibId ? info.getValues(taglibId) : []
-    keepDescribedComments(f, () => assign(f.tag, field, to))
+    keepDescribedComments(f, () => assign(f.tag, field, to, separateGenres))
     if (taglibId && before.length > 0) info.setValues(taglibId, before)
     else if (taglibId) info.removeValue(taglibId)
     assignInfo(info, field, to)
     assignNative(f, field, to, ext)
     return 'written'
   }
-  keepDescribedComments(f, () => assign(f.tag, field, to))
+  keepDescribedComments(f, () => assign(f.tag, field, to, separateGenres))
   assignNative(f, field, to, ext)
   return 'written'
 }
@@ -308,6 +366,32 @@ export function tagFieldsHeld(file: string, changes: TagFieldChange[]): boolean[
   const f = TagFile.createFromPath(file)
   try {
     return changes.map(({ field, to }) => holds(f, field, to))
+  } finally {
+    f.dispose()
+  }
+}
+
+// The tag that holds a grouping in each format. setTagFields only saves the tags a file
+// already has, so a grouping for a file without that tag would be dropped on save. A WAV
+// whose only tag is an INFO list is the one exception: setOne gives it a new ID3 chunk that
+// mirrors the list, so a program reading the chunk first still sees what it saw before.
+const GROUPING_HOME: Record<string, TagTypes> = {
+  '.mp3': TagTypes.Id3v2,
+  '.aif': TagTypes.Id3v2,
+  '.aiff': TagTypes.Id3v2,
+  '.wav': TagTypes.Id3v2,
+  '.flac': TagTypes.Xiph,
+  '.m4a': TagTypes.Apple,
+}
+
+export function groupingHome(file: string): boolean {
+  const home = GROUPING_HOME[extname(file).toLowerCase()]
+  if (home === undefined) return false
+  const f = TagFile.createFromPath(file)
+  try {
+    const onDisk = f.tagTypesOnDisk
+    if (onDisk & home) return true
+    return (onDisk & TagTypes.RiffInfo) !== 0 && !beyondInfo(onDisk)
   } finally {
     f.dispose()
   }

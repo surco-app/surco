@@ -27,6 +27,8 @@ const storeApi = (over: Partial<Api['gridReviews']>): Api['gridReviews'] => ({
   add: async () => true,
   remove: async () => true,
   accept: async () => true,
+  replace: async () => true,
+  reviewAudio: async () => true,
   onChanged: () => () => {},
   ...over,
 })
@@ -113,5 +115,22 @@ describe('useGridReviews', () => {
     expect(result.current.entries).toEqual([])
     rerender({ at: {} })
     expect(result.current.entries).toEqual([inDefault])
+  })
+
+  // The main process hands each entry under the name Settings gives its collection now, and
+  // the found rekordbox collection has two: read once and never again, everything reviewed
+  // there vanished when the DJ chose that very file in Settings.
+  it('reads the store again when the place of a collection changes in Settings', async () => {
+    let named = ''
+    installApi({
+      gridReviews: storeApi({
+        list: async () => ({ entries: [{ ...ASIDE, collection: named }], accepted: {} }),
+      }),
+    })
+    const { result, rerender } = hook({})
+    await waitFor(() => expect(result.current.entries).toHaveLength(1))
+    named = DB
+    rerender({ at: { rekordboxDbPath: DB } })
+    await waitFor(() => expect(result.current.entries.map((e) => e.collection)).toEqual([DB]))
   })
 })

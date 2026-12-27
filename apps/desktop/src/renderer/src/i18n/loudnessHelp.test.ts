@@ -1,8 +1,12 @@
 import { describe, expect, it } from 'vitest'
+import { GOOD_LIMITS } from '../lib/quality'
+import ca from './locales/ca.json'
 import de from './locales/de.json'
 import en from './locales/en.json'
 import es from './locales/es.json'
 import fr from './locales/fr.json'
+import itIT from './locales/it.json'
+import ja from './locales/ja.json'
 import ptBR from './locales/pt-BR.json'
 
 // A user wrote in: the loudness figures meant nothing to someone still learning what a
@@ -16,6 +20,7 @@ import ptBR from './locales/pt-BR.json'
 describe('loudness help copy', () => {
   const METRICS = ['Lufs', 'Peak', 'Range', 'Crest', 'Balance', 'Dc', 'Noise']
   const editor = en.editor as Record<string, unknown>
+  const LOCALES = [es, en, de, fr, ptBR, ca, itIT, ja]
 
   it('gives every metric a definition, a good range and a fix note', () => {
     for (const m of METRICS) {
@@ -25,14 +30,22 @@ describe('loudness help copy', () => {
     }
   })
 
-  // The quoted bands have to be the ones lib/quality.ts colours the pills with, or the
-  // copy would tell the user one thing while the dot beside the number says another.
-  it('quotes the same thresholds the pills grade against', () => {
-    expect(editor.loudnessRangeLufs).toContain('-16')
-    expect(editor.loudnessRangeLufs).toContain('-8')
-    expect(editor.loudnessRangeRange).toContain('6 LU')
-    expect(editor.loudnessRangeCrest).toContain('12 dB')
-    expect(editor.loudnessRangeBalance).toContain('1 dB')
+  // The copy writes the limits out by hand, so each is looked up here from the ones that
+  // colour the figures: with one of the two changed alone, the help would say one thing
+  // and the mark beside the number another.
+  it('quotes the same thresholds the figures are graded against', () => {
+    const { lufs, truePeak, range, crest, balance, dcPercent, noise } = GOOD_LIMITS
+    const quotes = (limit: number, unit: string): RegExp =>
+      new RegExp(`(^|[^\\d.,-])${String(limit).replace('.', '[.,]')}\\s?${unit}`)
+    for (const { editor } of LOCALES) {
+      expect(editor.loudnessRangeLufs).toMatch(new RegExp(`${lufs.min}\\D+${lufs.max} LUFS`))
+      expect(editor.loudnessRangePeak).toMatch(quotes(truePeak, 'dBTP'))
+      expect(editor.loudnessRangeRange).toMatch(quotes(range, 'LU'))
+      expect(editor.loudnessRangeCrest).toMatch(quotes(crest, 'dB'))
+      expect(editor.loudnessRangeBalance).toMatch(quotes(balance, 'dB'))
+      expect(editor.loudnessRangeDc).toMatch(quotes(dcPercent, '%'))
+      expect(editor.loudnessRangeNoise).toMatch(quotes(noise, 'dB'))
+    }
   })
 
   // The other half of the request: say plainly when nothing in the app will change a
@@ -46,24 +59,23 @@ describe('loudness help copy', () => {
   })
 
   it('points the fixable ones at the setting that fixes them', () => {
-    expect(editor.loudnessFixDc).toMatch(/DC offset/i)
+    expect(editor.loudnessFixDc).toMatch(/normalization/i)
     expect(editor.loudnessFixLufs).toMatch(/normalization/i)
   })
 
   // Same reasoning as the DC checkbox below: the balance note names the per-channel box by
-  // the label it actually carries, in every language.
+  // the label the editor's picker gives it, in every language.
   it('names the per-channel checkbox exactly as the checkbox reads, in every language', () => {
-    for (const locale of [es, en, de, fr, ptBR]) {
-      expect(locale.editor.loudnessFixBalance).toContain(locale.normalize.peakPerChannel)
+    for (const locale of LOCALES) {
+      expect(locale.editor.loudnessFixBalance).toContain(locale.normalize.picker.perChannel)
     }
   })
 
   // The help sends the DJ looking for a checkbox by name; if that name is not the one the
   // checkbox actually carries, they scan the section and conclude the option is missing.
   it('names the DC checkbox exactly as the checkbox reads, in every language', () => {
-    for (const locale of [es, en, de, fr, ptBR]) {
-      const label = locale.normalize.removeDcOffset.replace(/\s*\(.*\)$/, '')
-      expect(locale.editor.loudnessFixDc).toContain(label)
+    for (const locale of LOCALES) {
+      expect(locale.editor.loudnessFixDc).toContain(locale.normalize.picker.removeDc)
     }
   })
 })

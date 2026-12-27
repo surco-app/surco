@@ -41,6 +41,7 @@ const synced: SyncedDraft = {
   keepOutputCopy: true,
   overwriteOriginal: false,
   convertBesideOriginal: false,
+  removeSourceAfterOutput: false,
   backupPolicy: 'always',
   backupRetentionDays: 30,
   backupMaxGb: 10,
@@ -60,6 +61,7 @@ const synced: SyncedDraft = {
   autoApplyFilename: false,
   grouping: '',
   genre: '',
+  ignoredGenres: '',
   genreSeparator: ', ',
   groupingSeparator: ', ',
   trimWhitespace: true,
@@ -159,6 +161,18 @@ describe('ConversionTab MP3 quality', () => {
     const patch = renderTab({ outputFormat: 'flac' })
     fireEvent.click(screen.getByTestId('settings-sample-rate-corrected'))
     expect(patch).toHaveBeenCalledWith('outputSampleRate', 'corrected')
+  })
+
+  it('names the per-file choice Automatic, as macOS does', () => {
+    renderTab({ outputFormat: 'flac' })
+    expect(screen.getByTestId('settings-bit-depth-corrected')).toHaveTextContent(
+      i18n.t('settings.bitDepths.corrected'),
+    )
+    expect(screen.getByTestId('settings-sample-rate-corrected')).toHaveTextContent(
+      i18n.t('settings.sampleRates.corrected'),
+    )
+    expect(i18n.t('settings.bitDepths.corrected', { lng: 'en' })).toBe('Automatic')
+    expect(i18n.t('settings.sampleRates.corrected', { lng: 'en' })).toBe('Automatic')
   })
 
   it('keeps the FLAC compression control usable under any default format', () => {

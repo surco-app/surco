@@ -25,6 +25,8 @@ export interface ListApplyDeps {
     to: string,
     location: string,
   ) => Promise<MusicSetResult>
+  // The files a run changed, told once it ends: the smart lists read their tags again.
+  tagsWritten?: (paths: string[]) => void
 }
 
 const message = (e: unknown): string => (e instanceof Error ? e.message : String(e))
@@ -132,5 +134,7 @@ export async function applyListFixes(
     )
     report(outcomes.length)
   }
+  const written = outcomes.flatMap((o) => (o.path && o.written.length > 0 ? [o.path] : []))
+  if (written.length > 0) deps.tagsWritten?.(written)
   return outcomes
 }

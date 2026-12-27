@@ -45,20 +45,20 @@
   "hero": {
     "latestRelease": "Novetat a la {{version}}",
     "h1a": "De la descàrrega",
-    "h1b": "a la cabina, amb un clic.",
-    "ledeShort": "Convertir, etiquetar, comprovar la qualitat i endreçar a Apple Music o Engine DJ. El que feies saltant entre quatre o cinc apps, Surco ho fa en una de sola. De minuts per pista a un parell de segons."
+    "h1b": "a la cabina, amb un clic."
   },
   "features": {
     "kicker": "Funcions",
     "title": "Cada pas, de la descàrrega a la cabina",
-    "lede": "El que fa Surco, una línia per funció. Obre la que vulguis per veure'n tot el detall.",
-    "count_one": "{{count}} funció",
-    "count_other": "{{count}} funcions",
+    "lede": "El que fa Surco, amb l'app al davant. {{total}} funcions en set grups.",
+    "seeAll": "Veure les {{total}} funcions",
+    "seeLess": "Veure menys",
+    "closing": "Prova-ho amb les teves pistes.",
     "groups": [
       {
-        "kick": "convertir",
         "title": "Convertir",
         "replaces": "en lloc d'un convertidor",
+        "short": "Convertir",
         "items": [
           {
             "t": "De qualsevol format a qualsevol altre",
@@ -96,26 +96,31 @@
             "d": "El tall a la vista sobre l'ona, amb ajust al mil·lisegon."
           },
           {
-            "t": "Tu tries on va a parar",
-            "s": "Una carpeta, al costat de l'original, Apple Music, rekordbox, Engine DJ, Traktor, Serato o VirtualDJ.",
-            "d": "Una carpeta, al costat de l'original o Apple Music. I a rekordbox, Engine DJ, Traktor, Serato i VirtualDJ tries si la pista s'actualitza o també s'hi afegeix. Una pista que ja fa servir el teu programa de DJ no té destinació. Surco l'actualitza allà on és."
+            "t": "Una cara de vinil, en pistes",
+            "s": "Parteix la gravació d'una cara en un fitxer per cançó, amb els talls a la vista.",
+            "d": "Surco proposa els talls d'una gravació en WAV, FLAC o AIFF, i tu els mous, n'afegeixes o en treus sobre l'ona. Si cerques el disc, les seves durades ajuden a col·locar-los i cada cançó rep les seves etiquetes i la seva caràtula. La gravació no es toca."
           },
           {
-            "t": "Freqüència corregida",
+            "t": "Tu tries on va a parar",
+            "s": "Una carpeta, al costat de l'original, Apple Music, rekordbox, Engine DJ, Traktor, Serato o VirtualDJ.",
+            "d": "Una carpeta, al costat de l'original o Apple Music. I a rekordbox, Engine DJ, Traktor, Serato i VirtualDJ tries si la pista s'actualitza o també s'hi afegeix. Una pista que ja fa servir el teu programa de DJ o Apple Music, en el seu mateix format, no té destinació. Surco l'actualitza allà on és. Si la converteixes a un altre format, «Al costat de l'original» i «Carpeta de sortida» en fan una còpia i deixen la biblioteca com està. «Substituir a la biblioteca» canvia la pista pel fitxer nou."
+          },
+          {
+            "t": "Freqüència automàtica",
             "s": "Torna a 44,1 i a 16 bits el que estava farcit, i deixa intacte el que és genuí.",
-            "d": "El mode «Corregit» reescriu a 44,1 només les pistes que s'han mesurat com a reescalades; el que és genuí i el que és dubtós surt intacte. I la profunditat «Corregit» desa com a 16 bits reals, sense pèrdues, l'àudio de 16 bits farcit fins a 24; «Igual que l'origen» conserva el contenidor tal com és."
+            "d": "L'opció «Automàtica» reescriu a 44,1 només les pistes que s'han mesurat com a reescalades; el que és genuí i el que és dubtós surt intacte. I la profunditat «Automàtica» desa com a 16 bits reals, sense pèrdues, l'àudio de 16 bits farcit fins a 24; «Igual que l'origen» conserva el contenidor tal com és."
           }
         ]
       },
       {
-        "kick": "etiquetar",
         "title": "Etiquetar",
         "replaces": "en lloc de sis webs i un editor d'etiquetes",
+        "short": "Etiquetar",
         "items": [
           {
             "t": "Discogs, Bandcamp, Deezer, Beatport, MusicBrainz i Apple Music",
             "s": "Cerca artista, àlbum, any, BPM, tonalitat, segell i catàleg en sis fonts.",
-            "d": "Artista, àlbum, any, BPM i tonalitat. El segell i el catàleg vénen de Discogs, Beatport i MusicBrainz, i Beatport hi afegeix el mix i l'ISRC. Si a Discogs res no coincideix per artista i títol, Surco prova amb l’àlbum de l’etiqueta."
+            "d": "Artista, àlbum, any, BPM i tonalitat. El segell i el catàleg vénen de Discogs, Beatport i MusicBrainz, i Beatport hi afegeix el mix i l'ISRC. Si a Discogs res no coincideix per artista i títol, Surco prova amb l’àlbum de l’etiqueta. Amb clic dret sobre una pista la cerques a cada font que tinguis activa, a més de a Google. Si ja té el seu disc de Discogs, «Obrir a Discogs» t'hi porta directament."
           },
           {
             "t": "Aparella el disc sencer",
@@ -180,9 +185,9 @@
         ]
       },
       {
-        "kick": "analitzar",
         "title": "Analitzar la qualitat",
         "replaces": "en lloc d'un analitzador d'espectre",
+        "short": "Qualitat",
         "items": [
           {
             "t": "Caça els MP3 disfressats",
@@ -210,8 +215,8 @@
             "d": "El seu tall és el format, no una tara. Es jutja amb la seva pròpia escala i surt net si ho és."
           },
           {
-            "t": "Lectura per colors",
-            "s": "Sonoritat, pics, dinàmica, balanç i soroll de fons, en colors.",
+            "t": "Avisos en color",
+            "s": "Sonoritat, pics, dinàmica, balanç i soroll de fons, amb color on cal mirar.",
             "d": "LUFS, pic real, dinàmica, balanç L/R i soroll de fons."
           },
           {
@@ -247,19 +252,24 @@
         ]
       },
       {
-        "kick": "programes de dj",
         "title": "rekordbox, Traktor, Engine DJ, Serato i VirtualDJ",
         "replaces": "en lloc del teu gestor de biblioteca",
+        "short": "Programes",
         "items": [
           {
             "t": "Les teves playlists de rekordbox",
             "s": "Obre i organitza les teves playlists de rekordbox sense sortir de Surco.",
-            "d": "Les obres a Surco amb les seves carpetes i en el seu ordre, amb l'ona i els cues de rekordbox a cada pista. I les organitzes des d'aquí. Crees, canvies el nom i esborres playlists i carpetes, les mous arrossegant-les, afegeixes, treus i reordenes pistes, i a l'editor tries a quines playlists és cadascuna. Si rekordbox és obert, els canvis esperen que el tanquis. «Afegides recentment» va la primera, amb el que has posat a la col·lecció els últims 30 dies, i després «Totes les pistes», amb tota la col·lecció, també el que no és a cap playlist. Si no fas servir rekordbox o Apple Music, n'amagues la font. I si tens el tracklist d'una sessió, l'enganxes sobre una playlist amb «Enganxar tracklist…» i Surco cerca cada línia a la teva col·lecció, t'ensenya el que ha trobat i hi posa les pistes en l'ordre del set. També a Traktor, Serato i VirtualDJ."
+            "d": "Les obres a Surco amb les seves carpetes i en el seu ordre, amb l'ona i els cues de rekordbox a cada pista. I les organitzes des d'aquí. Crees, canvies el nom i esborres playlists i carpetes, les mous arrossegant-les, afegeixes, treus i reordenes pistes, i a l'editor tries a quines playlists és cadascuna. Si rekordbox és obert, els canvis esperen que el tanquis. «Totes les pistes» va la primera, amb tota la col·lecció, també el que no és a cap playlist, i és la que s'obre si no en tries cap altra. Després va «Afegides recentment», amb el que has posat a la col·lecció els últims 30 dies. Si no fas servir rekordbox o Apple Music, n'amagues la font. I si tens el tracklist d'una sessió, l'enganxes sobre una playlist amb «Enganxar tracklist…» i Surco cerca cada línia a la teva col·lecció, t'ensenya el que ha trobat i hi posa les pistes en l'ordre del set. També a Traktor, Serato i VirtualDJ."
           },
           {
-            "t": "Renumera",
+            "t": "Llistes intel·ligents de Surco",
+            "s": "Una llista per regles sobre les teves etiquetes, que el teu programa DJ veu com una playlist normal.",
+            "d": "Amb «Nova llista intel·ligent» crees una llista per regles sobre les etiquetes dels teus fitxers, com ara Agrupació, gènere, BPM, tonalitat o puntuació. Es manté al dia sola i apareix com una playlist normal a cada programa DJ que Surco actualitza, sigui rekordbox, Traktor, Engine DJ, Serato o VirtualDJ. Cada programa rep només les pistes que ja té a la seva col·lecció. Les regles llegeixen les etiquetes del fitxer, no el que canviïs només dins del programa. Només «Reproduccions» surt de cada programa, que compta les seves. Si el programa és obert, espera que el tanquis."
+          },
+          {
+            "t": "Desa aquest ordre",
             "s": "Desa a la playlist del teu programa DJ l’ordre en què tens la llista.",
-            "d": "Al Reproductor, la columna «#» numera les pistes d’una playlist i un clic hi torna al seu ordre. Ordena la llista com vulguis i, amb clic dret a «#», «Renumera» escriu aquest ordre a la playlist de rekordbox, Traktor, Serato o VirtualDJ. A Engine DJ no hi és."
+            "d": "Al Reproductor, la columna «#» numera les pistes d’una playlist i un clic hi torna al seu ordre. Ordena la llista com vulguis i, amb clic dret a «#», «Desa aquest ordre» escriu aquest ordre a la playlist de rekordbox, Traktor, Engine DJ, Serato o VirtualDJ. També és al final del menú d’ordre de Llista."
           },
           {
             "t": "Sessió automàtica",
@@ -273,28 +283,28 @@
           },
           {
             "t": "Sonen semblant",
-            "s": "Troba a la teva col·lecció les pistes que sonen com la que tens oberta.",
-            "d": "L’actives a Configuració amb «Cerca pistes que sonen semblant». Surco descarrega YAMNet, un model de so de Google d’uns 31 MB, i escolta la teva música en segon pla. A la secció Matching de la fitxa surten les pistes que més s’hi assemblen, amb el to i el BPM marcats si mesclen. A una pista cantada li surten abans instrumentals, i a una instrumental, cantades. Amb el clic dret, «Cercar semblants» ordena la llista pel so. Només busca entre les teves pistes, no en un catàleg, i tot es queda al teu ordinador."
+            "s": "Troba a la teva col·lecció les pistes que sonen com la que triïs.",
+            "d": "L’actives a Configuració amb «Cerca pistes que sonen semblant». Surco descarrega YAMNet, un model de so de Google d’uns 31 MB, i escolta la teva música en segon pla. Amb el clic dret en una pista del teu programa de DJ o d’Apple Music, «Cercar semblants» omple la llista amb les que més s’hi assemblen i marca el to de les que mesclen. A una pista cantada li surten abans instrumentals, i a una instrumental, cantades. Només busca entre les teves pistes, no en un catàleg, i tot es queda al teu ordinador."
           },
           {
             "t": "Cues de rekordbox",
             "s": "Posa hot cues sobre l'ona de rekordbox, a mà o amb el teu flux de marcatge.",
-            "d": "Hot cues de la A a la H i CALL, sobre l'ona i la graella de rekordbox. Els arrossegues, s'ajusten al compàs o al cop i pots desfer. Quan amplies l'ona veus cada cop amb detall, mesurat del mateix àudio, i el Play sona a l'instant. Tries un flux, com Mix in 64, Mix in 32 o un de teu fet per blocs o après de la teva col·lecció, i quan passes el ratolí per l'ona veus en transparent el que hi posaria. Un clic el col·loca i et diu el que no hi cap. «Marcar automàticament» et proposa on trenca cada pista, també en diverses alhora. Aprèn la teva manera de marcar dels cues que ja has posat i dels que deses, i separa el que veu segur del que és dubtós. I si marques els CALL a rekordbox, Surco hi posa els hot cues del teu flux quan el tanques. En una pista que rekordbox encara no ha analitzat treballes sobre la graella de Surco, i quan rekordbox l'analitza, els teus cues s'ajusten a la seva. Les lletres segueixen l'ordre de la pista, i si per a tu cada lletra és un pad fix, ho desactives a Configuració. Si la mateixa pista és a Traktor, Engine DJ, Serato o VirtualDJ, quan deses el flux també hi arriba, posat amb la seva graella i els seus cues. S'escriuen a rekordbox amb una còpia de seguretat abans."
+            "d": "Hot cues de la A a la H i CALL, sobre l'ona i la graella de rekordbox. Els arrossegues, s'ajusten al compàs o al cop i pots desfer. Quan amplies l'ona veus cada cop amb detall, mesurat del mateix àudio, i el Play sona a l'instant. Tries un flux, com Entrada i drop, Mix in 64 o un de teu fet per blocs o après de la teva col·lecció, i quan passes el ratolí per l'ona veus en transparent el que hi posaria. Un clic el col·loca i et diu el que no hi cap. «Marcar automàticament» et proposa on trenca cada pista, també en diverses alhora. Aprèn la teva manera de marcar dels cues que ja has posat i dels que deses, i separa el que veu segur del que és dubtós. Si treus una proposta amb la seva ✕, no te la torna a proposar en aquella pista. I si marques els CALL a rekordbox, Surco hi posa els hot cues del teu flux quan el tanques. En una pista que rekordbox encara no ha analitzat treballes sobre la graella de Surco, i quan rekordbox l'analitza, els teus cues s'ajusten a la seva. Les lletres segueixen l'ordre de la pista, i si per a tu cada lletra és un pad fix, ho desactives a Configuració. A Configuració → Cues, «Copiar l'enllaç» o «Exportar el fitxer…» envien un flux a un altre DJ, que l'afegeix als seus sense trepitjar-ne cap. Si la mateixa pista és a Traktor, Engine DJ, Serato o VirtualDJ, quan deses el flux també hi arriba, posat amb la seva graella i els seus cues. S'escriuen a rekordbox amb una còpia de seguretat abans."
           },
           {
-            "t": "Cues fora de la graella",
-            "s": "Troba les pistes amb cues que no cauen al cop de la graella.",
+            "t": "Cues malament",
+            "s": "Treu les pistes amb un cue fora del cop i, a rekordbox, en un silenci o fora de l'1 del compàs.",
             "d": "Quan les obres, l'editor et diu quins cues se'n surten i quant, i «Al cop» els porta al seu cop d'una vegada. A rekordbox, Traktor i Engine DJ, Surco mesura cada cue respecte de la graella de la pista i et diu quantes pistes es passen. A partir de quants ms compta ho tries a la configuració de cues, entre 5, 10 i 20 ms. Per defecte, 10."
           },
           {
             "t": "La graella, al seu lloc",
-            "s": "Corregeix la graella d'una pista a mà o amb Auto, i el filtre «Graella malament» et diu quines.",
-            "d": "Amb la secció de cues maximitzada mous la graella, canvies el BPM, poses el primer temps al capçal o prems «Auto», que la quadra amb els cops, i veus quant es desvia aquí i al final de la pista. També l'arrossegues sobre l'ona amb ⌥, i amb «Imant al cop» s'enganxa al bombo. «Clavar» (G) la fixa al cop més proper al capçal, o just al capçal amb ⇧. Un segon clau lluny del primer compta els cops entre tots dos i en treu el BPM exacte, i a rekordbox un tercer obre un tram amb el seu propi tempo. Sis comprovacions sota l'ona de tota la pista et diuen si continua sobre el bombo al llarg del tema, i si en prems una el capçal va a aquell cop. Auto dona la mateixa resposta des de qualsevol punt de la pista i pren el bombo de la graella que va analitzar el teu programa, així que mai no la desplaça mig temps cap al contratemps. Es desa a rekordbox, Traktor i Engine DJ, i a rekordbox també per trams amb el seu propi tempo. El filtre «Graella malament» treu les pistes amb la graella fora dels cops. A Traktor i Engine DJ, de moment, per a WAV, AIFF i FLAC, i a Traktor també per als MP3 creats amb iTunes. Surco deixa bloquejada la graella que desa, i també desa sobre una que ja estigués bloquejada al programa. Amb diverses pistes seleccionades, «Ajustar» arregla d'una vegada les que tenen la graella desplaçada, i «Ajustar la graella» també és a l'editor de cues petit."
+            "s": "Corregeix la graella d'una pista a mà o amb «Quadrar», i el filtre «Graella malament» et diu quines.",
+            "d": "Amb la secció de cues maximitzada mous la graella, canvies el BPM, poses el primer temps al capçal o prems «Quadrar», que la quadra amb els cops, i veus quant es desvia aquí i al final de la pista. També l'arrossegues sobre l'ona amb ⌥, i amb «Imant al cop» s'enganxa al bombo. «Clavar» (G) la fixa al cop més proper al capçal, o just al capçal amb ⇧. Un segon clau lluny del primer compta els cops entre tots dos i en treu el BPM exacte, i a rekordbox un tercer obre un tram amb el seu propi tempo. Sis comprovacions sota l'ona de tota la pista et diuen si continua sobre el bombo al llarg del tema, i si en prems una el capçal va a aquell cop. «Quadrar» dona la mateixa resposta des de qualsevol punt de la pista. A l'editor corregeix una graella que anava mig cop fora, sobre el contratemps, quan el bombo se sent clar. Amb diverses pistes no ho fa pel seu compte i te la deixa per a l'editor. Es desa a rekordbox, Traktor i Engine DJ, i a rekordbox també per trams amb el seu propi tempo. El filtre «Graella malament» treu les pistes amb la graella fora dels cops. A Traktor i Engine DJ, de moment, per a WAV, AIFF i FLAC, i a Traktor també per als MP3 creats amb iTunes. Surco deixa bloquejada la graella que desa, i també desa sobre una que ja estigués bloquejada al programa. «Quadrar» mesura l'ajust abans de tocar la graella i només la canvia si queda millor. Si no, la deixa i et diu per què. Amb diverses pistes seleccionades, «Quadrar N pistes» desa d'una vegada les graelles que milloren i deixa sense tocar les dubtoses. Totes queden a «Per revisar», on tornes qualsevol ajust a com estava. «Repassar» et porta una a una per les que ha deixat sense tocar, amb la graella que proposa, si n'hi ha, dibuixada sobre l'ona. Amb A l'acceptes i amb D la deixes com està. Passa sola a la següent i ⌘Z desfà l'última. «Quadrar» també és a l'editor de cues petit. En prémer «Quadrar», la graella llisca des d'on era fins al seu lloc. La d'abans es veu un moment i se'n va, i torna mentre deixes el ratolí sobre «Quadrar». ⌘Z desfà un «Quadrar» ja desat, encara que hagis tocat alguna cosa després."
           },
           {
             "t": "La teva col·lecció de rekordbox",
-            "s": "Quan converteixes, la pista continua sent la mateixa a rekordbox, amb les seves playlists i els seus cues.",
-            "d": "Quan converteixes, la pista continua sent la mateixa a rekordbox, amb les playlists, els cue points i l'historial, i canviar-ne les etiquetes no canvia el nom del fitxer. S'activa a Configuració i fa una còpia de seguretat abans. Si rekordbox és obert, espera que el tanquis."
+            "s": "Si substitueixes una pista per un altre format, continua sent la mateixa a rekordbox, amb playlists i cues.",
+            "d": "Si substitueixes una pista per un altre format, continua sent la mateixa a rekordbox, amb les playlists, els cue points i l'historial, i canviar-ne les etiquetes no canvia el nom del fitxer. S'activa a Configuració i fa una còpia de seguretat abans. Si rekordbox és obert, espera que el tanquis."
           },
           {
             "t": "Un USB per als teus CDJ",
@@ -323,8 +333,8 @@
           },
           {
             "t": "Les teves playlists d'Engine DJ",
-            "s": "Obre les teves playlists d'Engine DJ, posa-hi hot cues i exporta-les a un USB.",
-            "d": "Les obres a Surco i poses hot cues a les seves pistes amb el mateix editor, «Marcar automàticament» inclòs. Els CALL no, perquè Engine DJ només desa hot cues. I les exportes a un USB amb la seva biblioteca d'Engine, a punt per al reproductor. A l'editor tries a quines playlists va cada pista, i si Engine DJ no la tenia, Surco l'afegeix a la teva biblioteca quan la converteixes."
+            "s": "Obre i organitza les teves playlists d'Engine DJ, posa-hi hot cues i exporta-les a un USB.",
+            "d": "Les obres a Surco i poses hot cues a les seves pistes amb el mateix editor, «Marcar automàticament» inclòs. Els CALL no, perquè Engine DJ només desa hot cues. També les organitzes des d'aquí. Crees, canvies el nom, mous i esborres playlists, i afegeixes, treus i reordenes pistes. Si Engine DJ és obert, els canvis esperen que el tanquis. I les exportes a un USB amb la seva biblioteca d'Engine, a punt per al reproductor. A l'editor tries a quines playlists va cada pista, i si Engine DJ no la tenia, Surco l'afegeix a la teva biblioteca quan la converteixes. Les seves llistes intel·ligents surten amb les pistes que trien les seves regles, les pots reanomenar, moure i esborrar, i també van a l'USB."
           },
           {
             "t": "Engine DJ (Denon)",
@@ -334,19 +344,24 @@
           {
             "t": "Les teves llistes de VirtualDJ",
             "s": "Organitza les teves llistes de VirtualDJ i posa-hi hot cues amb el mateix editor.",
-            "d": "Les obres a Surco amb les seves carpetes i les organitzes com les de rekordbox, també enganxant-hi un tracklist o amb una sessió automàtica. Poses hot cues a les seves pistes amb el mateix editor, «Marcar automàticament» inclòs. Els CALL no, perquè VirtualDJ només rep hot cues, i la graella és la que va analitzar VirtualDJ. Quan converteixes, VirtualDJ segueix la pista nova amb els seus cues i les seves llistes, i si no la tenia, Surco l'hi afegeix. A macOS també les exportes a un USB per als teus CDJ. Surco desa una còpia abans d'escriure, que restaures des de Còpies, i amb VirtualDJ obert els canvis esperen que el tanquis. A Windows és en beta."
+            "d": "Les obres a Surco amb les seves carpetes i les organitzes com les de rekordbox, també enganxant-hi un tracklist o amb una sessió automàtica. Poses hot cues a les seves pistes amb el mateix editor, «Marcar automàticament» inclòs. Els CALL no, perquè VirtualDJ només rep hot cues, i la graella és la que va analitzar VirtualDJ. Si substitueixes una pista per un altre format, VirtualDJ segueix la nova amb els seus cues i les seves llistes. I si no tenia la pista, Surco l'hi afegeix quan la converteixes. A macOS també les exportes a un USB per als teus CDJ. Surco desa una còpia abans d'escriure, que restaures des de Còpies, i amb VirtualDJ obert els canvis esperen que el tanquis. A Windows és en beta."
           },
           {
             "t": "Fitxers per a rekordbox, Serato i M3U8",
             "s": "Exporta playlists per a rekordbox, Serato i M3U8.",
             "d": "Porten rutes i metadades, sense cues ni puntuació. El crate de Serato, només rutes."
+          },
+          {
+            "t": "Portar a un altre programa",
+            "s": "Porta les teves pistes i playlists d'un programa DJ a un altre, amb els seus cues.",
+            "d": "Amb clic dret en una playlist, una carpeta o unes pistes, «Portar a» les passa a rekordbox, Traktor, Engine DJ, Serato o VirtualDJ, en qualsevol direcció. Abans d'escriure veus el pla, quantes pistes ja hi són i quantes són noves. Hi viatgen els cues i, a rekordbox, Traktor i Engine DJ, la graella. Les playlists es refan amb les seves carpetes i les pistes que hi falten s'hi afegeixen. Si el programa és obert, espera que el tanquis, i Desfer deixa el destí com estava. Les llistes intel·ligents, l'historial i les estrelles no hi viatgen."
           }
         ]
       },
       {
-        "kick": "reproductor",
         "title": "Reproductor",
         "replaces": "prova la mescla abans de punxar-la",
+        "short": "Reproductor",
         "items": [
           {
             "t": "Dos decks amb els teus cues i la teva graella",
@@ -376,7 +391,7 @@
           {
             "t": "Encaix amb Auto, A o B",
             "s": "Cada pista de la llista porta una nota de 0 a 100 % davant del deck que triïs.",
-            "d": "Encaix compara cada pista amb un deck. Comença en «No», i en triar Auto, A o B s'encén. En Auto és el Master, o el que tingui pista, i amb A o B el fixes tu. La nota compta si és una base o una vocal, el to, quant cal moure el tempo, si sonen semblant i si ja les punxes juntes. Una parella desada val 100 %. Ordena la llista per Encaix i pugen les que millor lliguen."
+            "d": "Encaix compara cada pista amb un deck. Comença en «No», i en triar Auto, A o B s'encén. En Auto és el Master, o el que tingui pista, i amb A o B el fixes tu. La nota compta si és una base o una vocal, el to, quant cal moure el tempo, si sonen semblant i si ja les punxes juntes. Si la pista del deck té una pujada llarga abans del drop, també compta si l'altra en té una de semblant. Una parella desada val 100 %. Ordena la llista per Encaix i pugen les que millor lliguen. El filtre que poses a Llista continua posat al Reproductor, a la vista i amb una ✕ per treure'l."
           },
           {
             "t": "Bases i vocals",
@@ -401,9 +416,9 @@
         ]
       },
       {
-        "kick": "biblioteca",
         "title": "Apple Music i les teves carpetes",
         "replaces": "sense dues còpies de res",
+        "short": "Biblioteca",
         "items": [
           {
             "t": "Apple Music",
@@ -428,7 +443,7 @@
           {
             "t": "Grouping d'Apple Music",
             "s": "Escriu el grouping allà on Apple Music el llegeix.",
-            "d": "L'escriu al seu propi frame, invisible per a gairebé totes les eines."
+            "d": "L'escriu al seu propi frame, invisible per a gairebé totes les eines. Al Mac, el grouping que poses a Music arriba també al fitxer si el fitxer no en té cap, també en WAV, perquè el llegeixin els teus programes DJ i les llistes intel·ligents de Surco. Només amb Music obert, i mai no en trepitja un de ja escrit."
           },
           {
             "t": "Les teves baixades, al dia",
@@ -453,9 +468,9 @@
         ]
       },
       {
-        "kick": "xarxa de seguretat",
         "title": "No es perd res",
         "replaces": "còpies abans de cada escriptura",
+        "short": "Còpies",
         "items": [
           {
             "t": "Còpies de les teves biblioteques",
@@ -465,7 +480,7 @@
           {
             "t": "Originals d'àudio",
             "s": "Desa els fitxers que substitueix o canvia de nom perquè els puguis recuperar.",
-            "d": "Els fitxers que Surco substitueix o canvia de nom es desen a Còpies › Fitxers de música; els restaures des d'allà o des de la marca de la pista. Tu tries si sempre, només quan canvia l'àudio o mai. Per defecte, 7 dies o fins a 2 GB. Si al disc li queden menys de 5 GB lliures, esborra primer els més antics."
+            "d": "Els fitxers que Surco substitueix o canvia de nom es desen a Còpies › Fitxers de música; els restaures des d'allà o des de la marca de la pista. Tu tries si sempre, només quan canvia l'àudio o mai. Per defecte, 7 dies o fins a 2 GB. Si al disc li queden menys de 5 GB lliures, esborra primer els més antics. Amb «Retirar el fitxer d'origen», a Configuració → Destinació, l'original d'una pista solta també hi va quan la seva còpia a la carpeta de sortida està comprovada. Una pista que fa servir el teu programa DJ o Apple Music no es retira mai."
           },
           {
             "t": "No s'esborra res sense avisar",
@@ -542,7 +557,6 @@
     "metaDescription": "Convertir, etiquetar des de Discogs, Bandcamp, Deezer, Beatport, MusicBrainz o Apple Music, analitzar la qualitat, treure clics, retallar silencis i exportar a rekordbox, Engine DJ, Traktor, Serato o VirtualDJ. Gratis."
   },
   "shortcuts": {
-    "kicker": "Primer el teclat",
     "title": "Vola sense tocar el ratolí",
     "lede": "Una paleta d'ordres i dreceres per a tot el flux. Afegeix, etiqueta, analitza i processa pista rere pista sense deixar anar el teclat, i reassigna les que vulguis.",
     "items": [
@@ -554,56 +568,11 @@
       "Cercar a Discogs"
     ]
   },
-  "how": {
-    "kicker": "Com funciona",
-    "title": "Tres passos i a punxar",
-    "guideCta": "Veure la guia completa →",
-    "steps": [
-      {
-        "title": "Deixa anar les pistes",
-        "body": "Arrossega els teus WAV, FLAC, AIFF o MP3. Surco en llegeix al moment les etiquetes i la caràtula."
-      },
-      {
-        "title": "Tria el disc",
-        "body": "Cerca a Discogs, Bandcamp, Deezer, Beatport, MusicBrainz o Apple Music i aplica artista, àlbum, any, gènere i caràtula amb un clic."
-      },
-      {
-        "title": "Exporta i llestos",
-        "body": "Converteix a AIFF, WAV, FLAC, ALAC o MP3, revisa l'espectre i envia la pista a Apple Music o a Engine DJ."
-      }
-    ]
-  },
-  "showcase": {
-    "alt": "Surco a macOS amb la llista de pistes, el match de Discogs, l'editor de metadades i l'anàlisi de qualitat",
-    "zoom": "Ampliar la captura",
-    "pause": "Pausar el vídeo",
-    "tour": {
-      "tracks": {
-        "title": "Llista de pistes",
-        "desc": "Les teves pistes i el filtre del que ja és a la teva biblioteca d'Apple Music o Engine DJ."
-      },
-      "discogs": {
-        "title": "Match de Discogs, Bandcamp, Deezer, Beatport, MusicBrainz i Apple Music",
-        "desc": "Cerca el disc exacte a Discogs, Bandcamp, Deezer, Beatport, MusicBrainz o Apple Music, de l'edició de club al single comercial, i tria la versió correcta."
-      },
-      "metadata": {
-        "title": "Editor de metadades",
-        "desc": "Títol, artista, àlbum, gènere i caràtula. Edita-ho tot en un sol lloc."
-      },
-      "quality": {
-        "title": "Qualitat d'àudio",
-        "desc": "L'espectre delata els falsos. Aguts que falten en un suposat lossless."
-      },
-      "convert": {
-        "title": "Converteix i arxiva",
-        "desc": "A AIFF, WAV, FLAC, ALAC o MP3 i directe a la teva biblioteca d'Apple Music o Engine DJ, en un clic."
-      }
-    }
-  },
   "footer": {
     "tagline": "Converteix, etiqueta i organitza les teves pistes de DJ, a punt per punxar en pocs segons.",
     "product": "Producte",
-    "contactHeading": "Contacte",
+    "learnHeading": "Aprèn",
+    "projectHeading": "Projecte",
     "copyright": "© 2026 Surco · getsurco.app",
     "slogan": "la teva música, en ordre",
     "convertHeading": "Convertir",
@@ -624,6 +593,14 @@
     "copied": "Copiat!",
     "note": "Homebrew només per a macOS. Windows i Linux, des del botó de baixada."
   },
+  "support": {
+    "title": "Dona suport a Surco",
+    "pitch": "Soc Vicent i faig Surco. Si t'estalvia temps, em pots ajudar a fer que continuï creixent.",
+    "amount": "Import",
+    "other": "Un altre",
+    "donate": "Fer un donatiu",
+    "donateAmount": "Donar {{amount}}"
+  },
   "faq": {
     "kicker": "Preguntes",
     "title": "Abans de baixar-lo",
@@ -642,7 +619,7 @@
       },
       {
         "q": "Conserva els cue points?",
-        "a": "Els de Traktor, sí. Es conserven entre MP3, AIFF, FLAC i WAV en qualsevol combinació, perquè Surco llegeix l'arbre que Traktor desa dins del fitxer i el torna a escriure en el format de destinació. Només es perden en ALAC, que no té on desar-lo. Els de rekordbox, Engine DJ i VirtualDJ viuen a la seva biblioteca i segueixen la pista si actualitzes aquella biblioteca quan converteixes. Si retalles silenci, els cues es recol·loquen sols segons el que hagis tallat (graella inclosa, que es torna a ancorar per fase perquè no es descompassi), i si alguna cosa no es pot recol·locar amb garanties es descarta en lloc de quedar mal posada. Surco t'ho avisa abans de convertir."
+        "a": "Els de Traktor, sí. Es conserven entre MP3, AIFF, FLAC i WAV en qualsevol combinació, perquè Surco llegeix l'arbre que Traktor desa dins del fitxer i el torna a escriure en el format de destinació. Només es perden en ALAC, que no té on desar-lo. Els de rekordbox, Engine DJ i VirtualDJ viuen a la seva biblioteca i segueixen la pista si actualitzes aquella biblioteca quan converteixes. Si retalles silenci, els cues es recol·loquen sols segons el que hagis tallat (graella inclosa, que es torna a ancorar per fase perquè no es descompassi), i si alguna cosa no es pot recol·locar amb garanties es descarta en lloc de quedar mal posada. L'ajuda de «Retall de silenci» t'explica que els cues es mouen amb el tall."
       },
       {
         "q": "Puc retallar el silenci dels meus rips?",
@@ -688,28 +665,23 @@
   },
   "download": {
     "viewDownloads": "Veure les baixades",
+    "send": "Envia-m’ho a l’ordinador",
+    "sent": "Enllaç copiat",
     "cta": "Baixar per a {{os}}",
     "archAppleSilicon": "Apple Silicon",
     "archIntel": "Intel",
     "macRequirement": "macOS 13 o posterior",
-    "alsoFor": "També per a",
-    "macWith": "Mac amb {{chip}}",
-    "monterey": "macOS 12",
+    "otherMac": "El teu Mac és <other>{{chip}}</other> o té <monterey>macOS 12</monterey>?",
     "smartscreen": "En obrir l'instal·lador, Windows mostrarà «Windows ha protegit el PC». Prem «Més informació» i després «Executa igualment». És l'SmartScreen, que avisa que no reconeix l'editor, no que el fitxer tingui res de dolent.",
-    "unsupported": "Encara no hi ha instal·lador per al teu sistema.",
-    "unreachable": "Ara mateix no hem pogut consultar les baixades.",
-    "unreachableLink": "Baixa'l des de GitHub"
+    "unsupported": "Encara no hi ha instal·lador per al teu sistema."
   },
   "guide": {
     "metaTitle": "Com fer servir Surco: guia pas a pas",
     "metaDescription": "Guia de Surco pas a pas. Importa pistes, etiqueta-les des de Discogs, Bandcamp, Deezer, Beatport, MusicBrainz i Apple Music, analitza l'espectre, converteix, marca cues i porta-ho tot a Apple Music, rekordbox, Engine DJ, Traktor, Serato o VirtualDJ.",
-    "kicker": "Guia",
     "title": "Com fer servir Surco",
-    "lede": "De deixar anar les pistes a tenir-les a punt per punxar, en setze passos curts.",
+    "lede": "De deixar anar les pistes a tenir-les a punt per punxar, en vint-i-dos passos curts.",
     "tocLabel": "En aquesta guia",
-    "shotPlaceholder": "Captura properament",
     "outroTitle": "A punt per provar-ho",
-    "outroLede": "Baixa Surco i prepara les primeres pistes en un parell de minuts.",
     "groups": [
       {
         "id": "start",
@@ -842,7 +814,7 @@
         ],
         "points": [
           "Copia i enganxa metadades entre pistes des del menú contextual. ⌘Z desfà fins a vint passos.",
-          "Els camps obligatoris es marquen en vermell si estan buits.",
+          "Els camps obligatoris porten un punt ambre si estan buits.",
           "Les seccions de l'editor es pleguen, es reordenen i s'amaguen a Configuració → Seccions."
         ],
         "shot": "editor-ca.webp",
@@ -903,7 +875,7 @@
         ],
         "points": [
           "Mai no trepitja la teva feina. Salta les pistes ja aparellades i conserva la teva caràtula.",
-          "A les playlists de les teves biblioteques no cerca sol. Allà el botó Aparellar actua sobre les pistes que seleccionis.",
+          "A les playlists de les teves biblioteques no cerca sol. Allà el botó Cercar etiquetes actua sobre les pistes que seleccionis.",
           "El filtre «Aparellades automàticament» aplega el que ha fet, i el tauler d'Activitat explica cada veredicte."
         ],
         "shot": "automatch-ca.webp",
@@ -986,7 +958,7 @@
           },
           {
             "lead": "Escolta el resultat.",
-            "text": "«Escoltar el resultat» alterna sense talls entre la pista reparada i l'original, perquè sentis si s'ha endut una mica de música."
+            "text": "Amb la reparació triada, el botó de reproduir prepara la pista reparada. Al costat canvies entre aquesta i l'original sense talls, perquè sentis si s'ha endut una mica de música."
           },
           {
             "lead": "Retalla el silenci.",
@@ -1056,7 +1028,7 @@
         "points": [
           "Si la conversió canvia l'àudio d'un original, Surco en desa abans una còpia. La marca de la fila t'hi torna.",
           "Amb «Editar l'original», canviar de format elimina l'original.",
-          "Convertir no cerca a les teves fonts. Si vols dades fresques, passa abans Aparellar (⇧⌘D)."
+          "Convertir no cerca a les teves fonts. Si vols dades fresques, passa abans Cercar etiquetes (⇧⌘D)."
         ],
         "shot": "convertir-ca.webp",
         "shotCaption": "El botó de convertir amb el selector de format."
@@ -1078,7 +1050,7 @@
           },
           {
             "lead": "Aplica-la.",
-            "text": "El botó de regenerar de l'editor l'aplica a una pista o a tota la selecció. Si no t'hi vols amoïnar, una opció l'aplica sola en convertir."
+            "text": "A «Nom de sortida», «Restablir» l'aplica a la pista. Amb diverses seleccionades, un botó l'aplica a totes. Si no t'hi vols amoïnar, una opció l'aplica sola en convertir."
           }
         ],
         "points": [
@@ -1120,6 +1092,71 @@
         "shotCaption": "Enviar la pista a Apple Music o exportar la col·lecció."
       },
       {
+        "id": "listas",
+        "group": "out",
+        "title": "Crea llistes intel·ligents",
+        "s": "Llistes per regles sobre les etiquetes dels teus fitxers, que el teu programa de DJ veu com una playlist normal",
+        "body": [
+          "Viuen a l'arbre de cada programa de DJ que Surco posa al dia. Tria abans «Actualitzar» per a aquest programa a Configuració → Programes de DJ."
+        ],
+        "steps": [
+          {
+            "lead": "Prem «Nova llista intel·ligent».",
+            "text": "És al costat de «Nova playlist», a dalt de l'arbre, i al menú d'una carpeta."
+          },
+          {
+            "lead": "Posa les regles.",
+            "text": "Tria un camp, com Agrupació, Gènere o Any, i què ha de complir. Decideix si valen les pistes que compleixen totes les regles o alguna. A sota veus quantes n'entren a cada programa."
+          },
+          {
+            "lead": "Crea la llista.",
+            "text": "Surco l'escriu com una playlist normal, un crate a Serato. Un USB o un CDJ la llegeixen sense saber res de regles."
+          }
+        ],
+        "points": [
+          "Es posa al dia sola quan Surco desa etiquetes, en arrencar i quan tanques el teu programa de DJ.",
+          "Les regles llegeixen les etiquetes del fitxer, excepte «Reproduccions», que surt de cada programa. Una llista reuneix pistes que el programa ja té i mai en dona d'alta d'altres.",
+          "Les regles manen. El que afegeixis o treguis a mà en aquesta playlist dins del programa torna a quedar com diuen.",
+          "Al menú de la llista tens «Editar les regles…», «Duplicar» i «Esborrar», que la treu de tots els programes."
+        ],
+        "shot": "listas-ca.webp",
+        "shotCaption": "Les regles d'una llista intel·ligent. A sota, les pistes de rekordbox que les compleixen."
+      },
+      {
+        "id": "rejilla",
+        "group": "out",
+        "title": "Quadra la graella",
+        "s": "«Quadrar» porta la graella de rekordbox, Traktor o Engine DJ als cops, en una pista o en moltes",
+        "body": [
+          "Tria una pista d'una playlist del teu programa. La secció Cues en dibuixa la graella sobre l'ona."
+        ],
+        "steps": [
+          {
+            "lead": "Prem «Quadrar».",
+            "text": "Surco porta la graella als cops, amb els teus cues. Amb el ratolí sobre el botó veus a quants ms dels cops anava i a quants va ara."
+          },
+          {
+            "lead": "Desfés amb ⌘Z.",
+            "text": "Sense altres canvis pendents, la graella quadrada es desa a l'instant. ⌘Z la deixa com estava, amb els seus cues."
+          },
+          {
+            "lead": "Quadra'n diverses de cop.",
+            "text": "Amb diverses pistes seleccionades, el bloc «Graella» ofereix, per exemple, «Quadrar 12 pistes». Quadra i desa les segures i deixa les dubtoses sense tocar a «Per revisar», amb el seu motiu."
+          },
+          {
+            "lead": "Repassa les apartades.",
+            "text": "«Repassar» te les ensenya d'una en una, amb la proposta de Surco sobre la graella del teu programa. A l'accepta i D la deixa com està. Passa sola a la següent i ⌘Z desfà l'última."
+          }
+        ],
+        "points": [
+          "«Quadrar» no toca una graella que ja va amb els cops.",
+          "El filtre «Graella malament» reuneix les pistes fora dels cops.",
+          "A «Per revisar», «Tornar enrere» desfà una quadratura ja desada."
+        ],
+        "shot": "rejilla-ca.webp",
+        "shotCaption": "«Quadrar» ha mesurat la pista i ha posat la graella sobre els cops. A l'esquerra, el poc que es desvia ara."
+      },
+      {
         "id": "rekordbox",
         "group": "out",
         "title": "Marca els teus cues",
@@ -1130,11 +1167,11 @@
         "steps": [
           {
             "lead": "Tria un flux.",
-            "text": "N'hi ha tres de fets, Mix in 64, Mix in 32 i Mix in 64 ×3, i a Configuració › Cues Surco aprèn el teu a partir dels cues que ja tens."
+            "text": "N'hi ha diversos de fets i una instal·lació nova comença amb Entrada i drop. A Configuració › Cues crees el teu o Surco l'aprèn dels teus cues."
           },
           {
             "lead": "Fes clic on esclata la pista.",
-            "text": "El flux posa la resta comptant enrere. En obrir una pista sense cues, «Marcar automàticament» et proposa aquest punt sol i l'acceptes amb Retorn."
+            "text": "El flux posa la resta. O prem «Marcar automàticament», que busca aquests punts i col·loca els cues. Un ⌘Z ho treu tot."
           },
           {
             "lead": "Desa.",
@@ -1142,13 +1179,44 @@
           }
         ],
         "points": [
-          "«Marcar automàticament» proposa i no decideix. Les propostes segures surten amb línia contínua i les dubtoses amb línia discontínua.",
-          "Amb diverses pistes seleccionades les marques i les deses totes de cop.",
+          "Una proposta de «Marcar automàticament» que treus amb la seva ✕ no torna a sortir en aquesta pista.",
+          "A Configuració › Cues, «Copiar l'enllaç» i «Exportar el fitxer…» passen el teu flux a un altre DJ, que l'afegeix als seus.",
           "Engine DJ, Traktor, Serato i VirtualDJ només reben els hot cues. A Traktor van als botons del 2 al 8, perquè l'1 és la seva graella.",
-          "El filtre «Cues fora de la graella» et mostra les pistes amb algun cue que no cau al cop."
+          "El filtre «Cues malament» et mostra les pistes amb algun cue fora del cop i, a rekordbox, també fora de l'1 del compàs o en un silenci."
         ],
         "shot": "rekordbox-ca.webp",
-        "shotCaption": "«Marcar automàticament» proposa on esclata la pista, amb el teu flux a punt per acceptar."
+        "shotCaption": "El menú «Flux» obert al costat de «Marcar automàticament», amb els fluxos de sèrie i els cues que posa cadascun."
+      },
+      {
+        "id": "llevar",
+        "group": "out",
+        "title": "Porta la teva biblioteca a un altre programa",
+        "s": "Les teves pistes, cues i playlists d'un programa de DJ a un altre, en qualsevol direcció.",
+        "body": [
+          "Fes clic dret en una playlist, una carpeta o la col·lecció de l'arbre, o en diverses pistes de la llista, i tria «Portar a ›» i el programa."
+        ],
+        "steps": [
+          {
+            "lead": "Mira el pla.",
+            "text": "Surco et diu quantes pistes ja són al destí, quantes són noves i quines playlists es creen."
+          },
+          {
+            "lead": "Prem Portar.",
+            "text": "Surco fa una còpia de seguretat i escriu. Si el programa de destí és obert, espera que el tanquis."
+          },
+          {
+            "lead": "No era això?",
+            "text": "Desfer deixa el destí com estava."
+          }
+        ],
+        "points": [
+          "Una pista que és en cinc playlists viatja una sola vegada, i les playlists només viatgen si les tries.",
+          "Els cues que la pista ja tenia al destí se substitueixen pels de l'origen, i cauen al cop encara que cada programa llegeixi l'àudio amb el seu propi desfasament.",
+          "El que no hi cap es queda fora amb un avís, com els CALL fora de rekordbox, la H a Traktor o una pista en un disc que no respon.",
+          "Les llistes intel·ligents i l'historial no viatgen. A Engine DJ, una pista nova rep els cues quan la tornes a portar després d'analitzar-la."
+        ],
+        "shot": "llevar-ca.webp",
+        "shotCaption": "El pla abans de portar una playlist de rekordbox a Traktor."
       },
       {
         "id": "tracklist",
@@ -1330,312 +1398,13 @@
     "outroLede": "Baixa Surco i prepara les teves primeres pistes en un parell de minuts."
   },
   "home": {
-    "replay": "Tornar a veure l'animació",
-    "anchorLink": "Enllaç a aquest exemple",
-    "quality": {
-      "title": "Aquell lossless era un MP3.",
-      "lede": "Comprar lossless no garanteix que ho sigui. Si algú ha convertit un MP3 a FLAC, WAV o AIFF, el fitxer pesa el mateix però a l'espectre es veu el mur. Surco te'l marca abans que la pista surti de casa.",
-      "goodAlt": "Espectre d'un FLAC autèntic, amb l'energia fins a dalt de tot i sense tall",
-      "fakeAlt": "Espectre d'un MP3 transcodificat a FLAC, amb una banda buida per sobre de 16 kHz i la vora recta",
-      "section": "Qualitat d'àudio",
-      "good": "Bona qualitat",
-      "bad": "Mala qualitat",
-      "analyzing": "Analitzant l'espectre…",
-      "highsGood": "aguts fins a ~21,2 kHz",
-      "highsBad": "aguts fins a ~16 kHz",
-      "evidenceGood": "No s'ha detectat cap tall de còdec. Aguts fins a ~21,2 kHz.",
-      "evidenceBad": "Tall de còdec a ~16 kHz. L'origen era amb pèrdua.",
-      "goodBadge": "● Bona qualitat",
-      "fakeBadge": "● Fals lossless"
-    },
-    "tag": {
-      "title": "Les etiquetes, de Discogs, en un clic.",
-      "lede": "Discogs per als segells, Bandcamp per a les autoedicions, Deezer i Apple Music per al comercial, Beatport per al que sona als clubs i MusicBrainz per a tota la resta. Un clic i hi entra tot. Artista, segell, any, BPM i caràtula.",
-      "all": "Tots ({{count}})"
-    },
-    "batch": {
-      "title": "I apareix sola al teu Apple Music.",
-      "lede": "Tria el format i la destinació i converteix la carpeta sencera. No importes res. La pista apareix a Apple Music amb la caràtula posada, a Engine DJ amb puntuació i playlist, i a rekordbox, Traktor, Serato i VirtualDJ si els sincronitzes.",
-      "stage": "Convertint a AIFF…",
-      "converting": "Convertint… {{done}}/{{total}}",
-      "converted": "{{count}} convertides",
-      "editing": "Editant {{count}} pistes",
-      "mixed": "Diversos valors",
-      "genreAll": "Gènere · totes les pistes",
-      "button": "Convertir ({{count}}) · AIFF + Apple Music",
-      "added": "✓ {{count}} pistes afegides a Apple Music"
-    },
     "heroFree": "Gratis. macOS, Windows i Linux. Sense compte.",
-    "heroStatsTotal_one": "<n>{{total}}</n> instal·lació nova",
-    "heroStatsTotal_other": "<n>{{total}}</n> instal·lacions noves",
+    "heroStatsTotal_one": "<n>{{total}}</n> baixada",
+    "heroStatsTotal_other": "<n>{{total}}</n> baixades",
     "closeTitle": "Tot això, en una finestra.",
-    "closeNote": "Sense núvol, sense límits i sense registrar-te. S'actualitza sol.",
-    "closeDirect": "Baixada directa",
-    "closeSafeLead": "Els teus originals, a recer.",
-    "closeSafeRest": "El que fan servir el teu programa de DJ o Apple Music canvia al seu lloc i ells el segueixen. La resta va on triïs. Notaritzat per Apple.",
-    "closeStatsLead": "Sense telemetria.",
-    "closeStatsRest": "Surco no sap qui el fa servir ni què fas amb la teva música. L'únic que és públic són les baixades, i les tens a <stats>Estadístiques</stats>.",
     "allFeatures": "Veure tot el que fa →",
-    "worksWithSources": "Etiqueta des de",
-    "worksWithPrograms": "Exporta a",
-    "heroLede": "Surco converteix les teves pistes, les etiqueta des de Discogs o Beatport, comprova que el lossless ho sigui de debò i les deixa a rekordbox, Traktor, Engine DJ, Serato, VirtualDJ o Apple Music.",
-    "anchors": {
-      "see": "Veure com",
-      "quality": {
-        "lead": "Enxampa els falsos lossless.",
-        "rest": "El FLAC que vas comprar pot ser un MP3 inflat."
-      },
-      "tag": {
-        "title": "Totes les metadades, en un clic",
-        "note": "Discogs, Bandcamp, Deezer, Beatport, MusicBrainz i Apple Music. Artista, segell, any, BPM i caràtula.",
-        "lead": "Etiquetes en un clic.",
-        "rest": "Artista, segell, any, BPM i caràtula de sis fonts."
-      },
-      "export": {
-        "title": "I apareixen al teu programa",
-        "note": "Apple Music, Engine DJ, rekordbox, Traktor, Serato o VirtualDJ. Sense importar res.",
-        "lead": "Directe al teu programa.",
-        "rest": "Apareix a rekordbox, Traktor, Engine DJ, Serato, VirtualDJ o Apple Music."
-      }
-    },
-    "replace": {
-      "title": "Millora el fitxer. Les teves playlists ni se n'assabenten.",
-      "lede": "Si la pista ja és al teu Apple Music o al teu programa de DJ, el botó t’ofereix «Substituir». Surco canvia el fitxer i cada programa apunta al nou, així que no has de tornar a posar la pista a mà a cada playlist.",
-      "convertAll": "Convertir 1 pista",
-      "search": "Cercar pistes",
-      "file": "Fitxer",
-      "metadata": "Metadades",
-      "fieldTitle": "Títol",
-      "fieldArtist": "Artista",
-      "fieldAlbum": "Àlbum",
-      "button": "Substituir",
-      "converting": "Convertint a AIFF…",
-      "appleMusic": "Substituint a Apple Music…",
-      "added": "✓ Substituït a Apple Music",
-      "activity": "Activitat",
-      "activityRow": "Actualitzant la col·lecció de rekordbox",
-      "activityDetail": "1 pista apuntada al fitxer nou",
-      "collection": "Col·lecció",
-      "location": "Ubicació",
-      "inPlaylists": "És a",
-      "playlistsLabel": "Playlists",
-      "cuesLabel": "Cue points",
-      "intact": "sense tocar",
-      "inPlace": "al seu lloc",
-      "fieldYear": "Any",
-      "points": {
-        "anyFormat": {
-          "title": "D'MP3 a AIFF, o al que vulguis",
-          "text": "Val qualsevol format, fins i tot el mateix, d'un MP3 de 128 a un de 320."
-        },
-        "playlists": {
-          "title": "Les playlists, intactes",
-          "text": "La pista continua a totes les playlists on era, i els seus cues es mouen amb l’àudio si la còpia nova comença una mica abans o després."
-        },
-        "programs": {
-          "title": "A tots els teus programes",
-          "text": "Apple Music, i també rekordbox, Engine DJ, Traktor, Serato i VirtualDJ si els sincronitzes."
-        }
-      }
-    },
-    "sync": {
-      "title": "Ho canvies un cop. Ho veuen tots els teus programes.",
-      "lede": "Obre la pista des de la pestanya d'Apple Music o de rekordbox, corregeix el títol, el gènere o el nom del fitxer i prem «Actualitzar». Surco porta el canvi a Apple Music, rekordbox, Traktor, Engine DJ, Serato i VirtualDJ, i a cadascun continua sent la mateixa pista.",
-      "tabAppleMusic": "Pestanya Apple Music",
-      "tabRekordbox": "Pestanya rekordbox",
-      "fieldTitle": "Títol",
-      "fieldGenre": "Gènere",
-      "fieldFile": "Nom del fitxer",
-      "button": "Actualitzar",
-      "saved": "Etiquetes actualitzades",
-      "origin": "origen",
-      "points": {
-        "anyTab": {
-          "title": "Des de qualsevol pestanya",
-          "text": "Tant és de quin programa obris la pista. El canvi surt de Surco i arriba als altres."
-        },
-        "sameTrack": {
-          "title": "La mateixa pista a tot arreu",
-          "text": "Canvia el nom del fitxer i cada programa apunta al nou, amb les seves playlists i els seus cues."
-        },
-        "waits": {
-          "title": "Si és obert, espera",
-          "text": "Un programa obert rep el canvi tan bon punt el tanques. Cadascun, amb la sincronització activada."
-        }
-      }
-    },
     "cues": {
-      "title": "Marca el drop. La resta de cues es posen sols.",
-      "lede": "Fes clic on esclata la pista, o deixa que «Marcar automàticament» el trobi. El teu flux col·loca els altres cues igual a cada pista i Surco els desa a rekordbox, Engine DJ, Traktor, Serato o VirtualDJ.",
-      "unsaved": "Sense desar",
-      "flow": "Flux",
-      "flowName": "Pujada",
-      "discard": "Descartar els canvis",
-      "save": "Desar a rekordbox",
-      "addCall": "+ CALL",
-      "autoButton": "Marcar automàticament",
-      "ask": "Trenca aquí?",
-      "points": {
-        "oneClick": {
-          "title": "Un clic, no vuit",
-          "text": "Marques on esclata la pista i el flux posa tots els altres cues."
-        },
-        "yourFlow": {
-          "title": "El teu flux, no el d'un altre",
-          "text": "Els cues cauen on tu els poses sempre, igual a cada pista."
-        },
-        "programs": {
-          "title": "Directe al teu programa",
-          "text": "rekordbox, Engine DJ, Traktor, Serato i VirtualDJ. Engine DJ, Traktor, Serato i VirtualDJ només reben els hot cues."
-        }
-      },
-      "grid": {
-        "title": "Troba els cues que no cauen al cop.",
-        "text": "A rekordbox, Engine DJ i Traktor, Surco mesura cada cue respecte de la graella i et mostra les pistes que se’n desvien. Si el que falla és la graella, l’arrossegues amb ⌥ i «Imant al cop» l’enganxa al bombo. Tu tries a partir de quants ms compta.",
-        "clearAll": "Esborrar tots els cues",
-        "miss": "a {{ms}} ms del cop",
-        "hit": "al cop",
-        "filters": {
-          "silence": "Silenci per retallar",
-          "noCues": "Sense cues",
-          "offGrid": "Cues fora de la graella"
-        }
-      }
-    },
-    "app": {
-      "search": "Cercar pistes",
-      "file": "Fitxer",
-      "metadata": "Metadades",
-      "notInLibrary": "No és a Apple Music",
-      "fieldTitle": "Títol",
-      "fieldArtist": "Artista",
-      "fieldAlbum": "Àlbum",
-      "fieldYear": "Any",
-      "fieldGenre": "Gènere",
-      "convert": "Convertir",
-      "convertCount": "Convertir {{count}} pistes",
-      "convertTo": "Convertir a AIFF",
-      "missingArtist": "Falta l'artista"
-    },
-    "matching": {
-      "title": "Els temes que combinen, tots junts.",
-      "lede": "Marques els temes que sonen bé junts a rekordbox o des de Surco. Surco t’ensenya les teves parelles en blocs, et proposa les que ja punxes seguides i et deixa provar-les al Reproductor. Amb un clic, els teus blocs són una playlist.",
-      "button": "Crear playlist",
-      "playlist": "Playlist Matching",
-      "points": {
-        "programs": {
-          "title": "Als teus cinc programes",
-          "text": "rekordbox guarda les teves parelles al seu Matching. A Traktor, Engine DJ, Serato i VirtualDJ les guarda Surco, i continuen allà quan converteixes una pista."
-        },
-        "mixes": {
-          "title": "Les que ja punxes juntes",
-          "text": "Surco llegeix les teves playlists de sessions i et proposa les parelles que més repeteixes. Les acceptes amb un clic, o tries diverses pistes i les aparelles entre si."
-        },
-        "try": {
-          "title": "Prova-les al Reproductor",
-          "text": "En passar per un suggeriment apareix un botó de reproduir. Carrega la parella al Reproductor al costat de la pista de l’editor, per sentir la mescla abans d’acceptar-la."
-        }
-      },
-      "editor": {
-        "suggested": "Les punxes juntes sovint",
-        "search": "Cerca a rekordbox"
-      }
-    },
-    "player": {
-      "title": "Prova la mescla abans de punxar-la.",
-      "lede": "Obre el Reproductor i carrega dues pistes de la teva playlist. Cada deck porta els teus cues, la teva graella, tempo, sync i loops, i la llista et diu quina pista encaixa millor amb la que sona.",
-      "points": {
-        "fit": {
-          "title": "Encaix",
-          "text": "Cada pista porta una nota de 0 a 100 % davant de la que sona. Compta el to, el tempo, si sonen semblant i si ja les has punxat juntes."
-        },
-        "types": {
-          "title": "Bases i vocals",
-          "text": "Si sona una base, pugen les vocals. Si sona una vocal, pugen les bases. Surco escolta la teva música al teu ordinador per distingir-les."
-        },
-        "cues": {
-          "title": "Els teus cues, la teva graella",
-          "text": "Els decks llegeixen els cues i la graella del teu programa DJ. Sync posa les dues pistes a compàs i els salts i els loops van quantitzats."
-        }
-      },
-      "ui": {
-        "drop": "Arrossega una pista aquí",
-        "list": "Llista",
-        "player": "Reproductor",
-        "fitWith": "Encaix amb",
-        "off": "No",
-        "auto": "Auto",
-        "call": "Call",
-        "jump": "Salt",
-        "loop": "Loop",
-        "search": "Cerca",
-        "title": "Títol",
-        "artist": "Artista",
-        "bpm": "BPM",
-        "key": "To",
-        "fit": "Encaix",
-        "vocal": "Vocal",
-        "tracks_one": "{{count}} pista",
-        "tracks_other": "{{count}} pistes"
-      }
-    },
-    "speed": {
-      "title": "Ràpid, molt ràpid.",
-      "lede": "Surco respon a l'instant, per gran que sigui la teva biblioteca.",
-      "figures": {
-        "open": "El que triga a respondre la pestanya de rekordbox amb 14.835 pistes",
-        "select": "Pistes de Traktor seleccionades de cop, sense esperar",
-        "clear": "Esborrar els cues de 13.280 pistes a Engine DJ"
-      }
-    },
-    "review": {
-      "title": "Troba les errates i els duplicats de la teva biblioteca",
-      "lede": "Surco repassa la teva biblioteca d'Apple Music, la carpeta que hi deixis anar o una playlist de rekordbox, Engine DJ, Traktor, Serato o VirtualDJ, i agrupa el que està escrit de diverses maneres, els espais i caràcters invisibles que s'hi colen quan copies d'una web i les pistes repetides. Tries com ha de quedar i el canvi arriba als fitxers, a Apple Music i, si els sincronitzes, a rekordbox, Engine DJ, Traktor, Serato i VirtualDJ.",
-      "points": {
-        "spelling": {
-          "title": "Grafies",
-          "text": "DJ Lara i Dj Lara, Head Horny's amb dos apòstrofs diferents, accents que no quadren."
-        },
-        "typo": {
-          "title": "Errates",
-          "text": "Rahcel per Rachel. Una errata no entra mai sola a la tanda, la decideixes tu."
-        },
-        "duplicate": {
-          "title": "Duplicats",
-          "text": "La mateixa pista dues vegades. La còpia que es queda entra a les playlists de la que treus."
-        },
-        "everywhere": {
-          "title": "A tot arreu",
-          "text": "Fitxers, Apple Music, rekordbox, Engine DJ, Traktor, Serato i VirtualDJ, amb còpia de cada fitxer i de cada biblioteca de DJ, que restaures des de Còpies. I les correccions tenen Desfer."
-        }
-      },
-      "all": "Tot",
-      "artist": "Artista",
-      "bothArtists": "Artista i artista de l'àlbum",
-      "tracks_one": "{{count}} pista",
-      "tracks_other": "{{count}} pistes",
-      "copies": "{{count}} còpies",
-      "inBatch": "a la tanda",
-      "badge": {
-        "case": "Majúscules",
-        "invisible": "Invisibles",
-        "punctuation": "Signes",
-        "typo": "Errata",
-        "duplicate": "Duplicat"
-      },
-      "typo": "possible errata",
-      "tie": "Empat. Tria quina es queda.",
-      "options": "Com està i com queda",
-      "keeps": "Es queda",
-      "fieldTitle": "Títol",
-      "now": "Ara",
-      "after": "Queda",
-      "where": "On",
-      "music": "Music",
-      "file": "Fitxer",
-      "applyCount_one": "Aplicar {{count}} canvi",
-      "applyCount_other": "Aplicar {{count}} canvis",
-      "done": "rekordbox · 4 pistes actualitzades, playlists i cues intactes"
+      "moreWays": "Mira altres maneres de marcar →"
     }
   },
   "convert": {
@@ -1646,19 +1415,11 @@
     "lede": "De FLAC a AIFF per al CDJ, de WAV a MP3 perquè càpiga a l'USB o de MP3 al que demani el teu programa. Surco converteix en qualsevol direcció i porta amb l'àudio les etiquetes, la caràtula i els cues de Traktor.",
     "note": "macOS, Windows i Linux. Sense compte i sense subscripció.",
     "example": {
-      "label": "Formats que entren i surten",
-      "arrow": "en qualsevol direcció",
       "in": "Entra",
-      "out": "Surt",
-      "keeps": [
-        "Etiquetes i caràtula",
-        "Cues i beatgrid de Traktor",
-        "Bits i freqüència, tret que els canviïs",
-        "Per lots i en paral·lel"
-      ]
+      "out": "Surt"
     },
+    "cardAltMp3": "La fitxa d'una pista a Surco, amb la caràtula i les etiquetes posades i ja convertida a MP3",
     "carry": {
-      "kicker": "Què passa a l'altra banda",
       "title": "El que porta el fitxer arriba a l'altre format",
       "lede": "Cada format desa les etiquetes a la seva manera. Surco les reescriu en la forma que espera el de destinació.",
       "head": {
@@ -1695,7 +1456,6 @@
       ]
     },
     "why": {
-      "kicker": "Per a què",
       "title": "Cada format, per al que serveix",
       "items": [
         {
@@ -1713,7 +1473,6 @@
       ]
     },
     "steps": {
-      "kicker": "Com es fa",
       "title": "Convertir en tres passos",
       "items": [
         {
@@ -1732,12 +1491,10 @@
       "guide": "Pas a pas a la guia"
     },
     "quality": {
-      "kicker": "Abans de convertir",
       "title": "El teu lossless és de debò sense pèrdua?",
       "lede": "Un MP3 convertit a FLAC, a WAV o a AIFF pesa el mateix que l'autèntic. L'espectre el delata, perquè el so es talla en sec. Surco revisa cada pista abans que la converteixis."
     },
     "faq": {
-      "kicker": "Preguntes",
       "title": "Preguntes sobre convertir",
       "items": [
         {
@@ -1774,18 +1531,7 @@
     "h1b": "sense perdre ni una etiqueta.",
     "lede": "Deixa anar una carpeta de FLAC i treu-la en AIFF a punt per a rekordbox, Serato o CDJ antics. L'àudio continua sent sense pèrdua, bit a bit, i les etiquetes, la caràtula i els cues de Traktor també hi passen.",
     "note": "macOS, Windows i Linux. Sense compte i sense subscripció.",
-    "example": {
-      "label": "Exemple de conversió",
-      "arrow": "sense pèrdua, mateixa profunditat de bits i freqüència",
-      "keeps": [
-        "Artista, títol, àlbum i la resta d'etiquetes",
-        "Caràtula",
-        "Cues i beatgrid de Traktor",
-        "Profunditat de bits i freqüència"
-      ]
-    },
     "carry": {
-      "kicker": "Què passa a l'altra banda",
       "title": "Tot el que porta el FLAC acaba a l'AIFF",
       "lede": "Els convertidors en línia et donen l'àudio i llencen la resta. Surco reescriu cada etiqueta tal com l'espera l'AIFF.",
       "head": {
@@ -1822,7 +1568,6 @@
       ]
     },
     "why": {
-      "kicker": "Per què AIFF",
       "title": "Per què els DJ passen de FLAC a AIFF",
       "items": [
         {
@@ -1840,7 +1585,6 @@
       ]
     },
     "steps": {
-      "kicker": "Com es fa",
       "title": "De FLAC a AIFF en tres passos",
       "items": [
         {
@@ -1859,12 +1603,10 @@
       "guide": "Pas a pas a la guia"
     },
     "quality": {
-      "kicker": "Abans de convertir",
       "title": "Aquest FLAC és de debò sense pèrdua?",
       "lede": "Un MP3 convertit a FLAC pesa el mateix i es veu igual en una llista de fitxers. L'espectre el delata, perquè el so es talla en sec. Surco revisa cada pista abans que la converteixis."
     },
     "faq": {
-      "kicker": "Preguntes",
       "title": "Preguntes sobre FLAC a AIFF",
       "items": [
         {
@@ -1901,18 +1643,7 @@
     "h1b": "amb les etiquetes posades.",
     "lede": "El WAV i l'AIFF porten el mateix àudio, mostra a mostra. La diferència són les etiquetes, que en un AIFF les llegeix qualsevol programa de DJ. Surco passa la carpeta sencera i s'emporta la caràtula i els cues de Traktor.",
     "note": "macOS, Windows i Linux. Sense compte i sense subscripció.",
-    "example": {
-      "label": "Exemple de conversió",
-      "arrow": "mateix àudio, mateixa mida",
-      "keeps": [
-        "Artista, títol, àlbum i la resta d'etiquetes",
-        "Caràtula",
-        "Cues i beatgrid de Traktor",
-        "Profunditat de bits i freqüència"
-      ]
-    },
     "carry": {
-      "kicker": "Què passa a l'altra banda",
       "title": "Tot el que porta el WAV acaba a l'AIFF",
       "lede": "Molts convertidors et donen l'àudio i perden les etiquetes pel camí. Surco les escriu on l'AIFF les desa.",
       "head": {
@@ -1949,7 +1680,6 @@
       ]
     },
     "why": {
-      "kicker": "Per què AIFF",
       "title": "Per què passar de WAV a AIFF",
       "items": [
         {
@@ -1967,7 +1697,6 @@
       ]
     },
     "steps": {
-      "kicker": "Com es fa",
       "title": "De WAV a AIFF en tres passos",
       "items": [
         {
@@ -1986,12 +1715,10 @@
       "guide": "Pas a pas a la guia"
     },
     "quality": {
-      "kicker": "Abans de convertir",
       "title": "Aquest WAV és de debò sense pèrdua?",
       "lede": "Un MP3 desat com a WAV pesa el mateix que un d'autèntic. L'espectre el delata, perquè el so es talla en sec. Surco revisa cada pista abans que la converteixis."
     },
     "faq": {
-      "kicker": "Preguntes",
       "title": "Preguntes sobre WAV a AIFF",
       "items": [
         {
@@ -2028,18 +1755,7 @@
     "h1b": "i que càpiga a l'USB.",
     "lede": "Passa els teus FLAC a MP3 de 320 kbps, o a la qualitat que triïs, per a un USB petit, un equip que no llegeix FLAC o el mòbil. Les etiquetes, la caràtula i els cues de Traktor passen amb l'àudio.",
     "note": "macOS, Windows i Linux. Sense compte i sense subscripció.",
-    "example": {
-      "label": "Exemple de conversió",
-      "arrow": "MP3 de 320 kbps, menys de la meitat de pes",
-      "keeps": [
-        "Artista, títol, àlbum i la resta d'etiquetes",
-        "Caràtula",
-        "Cues i beatgrid de Traktor",
-        "Qualitat de l'MP3 a la teva tria"
-      ]
-    },
     "carry": {
-      "kicker": "Què passa a l'altra banda",
       "title": "Tot el que porta el FLAC acaba a l'MP3",
       "lede": "Els convertidors en línia et donen l'àudio i llencen la resta. Surco reescriu cada etiqueta tal com l'espera l'MP3.",
       "head": {
@@ -2071,7 +1787,6 @@
       ]
     },
     "why": {
-      "kicker": "Per què MP3",
       "title": "Per què passar de FLAC a MP3",
       "items": [
         {
@@ -2089,7 +1804,6 @@
       ]
     },
     "steps": {
-      "kicker": "Com es fa",
       "title": "De FLAC a MP3 en tres passos",
       "items": [
         {
@@ -2108,12 +1822,10 @@
       "guide": "Pas a pas a la guia"
     },
     "quality": {
-      "kicker": "Abans de convertir",
       "title": "Aquest FLAC és de debò sense pèrdua?",
       "lede": "Un MP3 convertit a FLAC pesa el mateix i es veu igual en una llista de fitxers. L'espectre el delata, perquè el so es talla en sec. Surco revisa cada pista abans que la converteixis."
     },
     "faq": {
-      "kicker": "Preguntes",
       "title": "Preguntes sobre FLAC a MP3",
       "items": [
         {
@@ -2150,18 +1862,7 @@
     "h1b": "quatre vegades més lleuger.",
     "lede": "Un WAV ocupa uns 10 MB per minut i un MP3 de 320 kbps uns 2,4. Surco passa els teus WAV a MP3 per lots i s'hi emporta les etiquetes, la caràtula i els cues de Traktor.",
     "note": "macOS, Windows i Linux. Sense compte i sense subscripció.",
-    "example": {
-      "label": "Exemple de conversió",
-      "arrow": "MP3 de 320 kbps, quatre vegades més lleuger",
-      "keeps": [
-        "Artista, títol, àlbum i la resta d'etiquetes",
-        "Caràtula",
-        "Cues i beatgrid de Traktor",
-        "Qualitat del MP3 al teu gust"
-      ]
-    },
     "carry": {
-      "kicker": "Què passa a l'altra banda",
       "title": "Tot el que porta el WAV acaba al MP3",
       "lede": "Molts convertidors et donen l'àudio i es deixen les etiquetes pel camí. Surco les escriu allà on el MP3 les desa.",
       "head": {
@@ -2198,7 +1899,6 @@
       ]
     },
     "why": {
-      "kicker": "Per què MP3",
       "title": "Per què passar de WAV a MP3",
       "items": [
         {
@@ -2216,7 +1916,6 @@
       ]
     },
     "steps": {
-      "kicker": "Com es fa",
       "title": "De WAV a MP3 en tres passos",
       "items": [
         {
@@ -2235,12 +1934,10 @@
       "guide": "Pas a pas a la guia"
     },
     "quality": {
-      "kicker": "Abans de convertir",
       "title": "Aquest WAV és de debò sense pèrdua?",
       "lede": "Un MP3 desat com a WAV pesa el mateix que un d'autèntic. L'espectre el delata, perquè el so es talla en sec. Surco revisa cada pista abans que la converteixis."
     },
     "faq": {
-      "kicker": "Preguntes",
       "title": "Preguntes sobre WAV a MP3",
       "items": [
         {
@@ -2281,7 +1978,6 @@
     "backLabel": "Tots els casos d'ús",
     "settingsLabel": "Configuració, una sola vegada",
     "settingsHint": "Obre la Configuració de Surco (⌘ , al Mac) i cerca cada opció pel seu nom.",
-    "showShot": "Mostra on és a {{place}}",
     "settingsRoot": "Configuració",
     "on": "Activat",
     "optional": "Opcional",
@@ -3375,7 +3071,7 @@
           },
           {
             "title": "Mira què li passarà a una pista",
-            "text": "Obre'n qualsevol. La targeta «Què passarà amb aquesta pista» et diu quant puja o baixa i si cal limitar els pics."
+            "text": "Obre'n qualsevol. L'ona ensenya com quedarà i la frase de sota diu quant puja o baixa i si cal limitar els pics."
           },
           {
             "title": "Prem «Convertir»",
@@ -3384,7 +3080,7 @@
         ],
         "points": [
           "El sostre de pics ve a −1 dBTP. És un límit de seguretat, no un segon objectiu.",
-          "Si per arribar-hi cal limitar molt, la targeta t'avisa que es perd una mica de pegada.",
+          "Si per arribar-hi cal limitar molt, es perd una mica de pegada. La frase sota l'ona diu quants dB frena el limitador.",
           "Igualar torna a codificar l'àudio. Si el format de sortida és MP3 i escrius sobre l'original, Surco t'ho pregunta abans. Amb el format per defecte, cada pista surt en AIFF.",
           "Si tornes a desar una pista ja igualada, no es torna a pujar.",
           "Els cue points de Traktor es conserven, tret de l'ALAC."
@@ -3428,7 +3124,7 @@
           },
           {
             "title": "Tria les seves playlists",
-            "text": "A l'editor, el camp «Playlists d'Engine DJ» diu a quines playlists entra cada pista, encara que Engine no la tingui."
+            "text": "A l'editor, la fila «Engine DJ» del grup «Playlists» diu a quines playlists entra cada pista, encara que Engine no la tingui."
           },
           {
             "title": "Prem «Convertir»",
@@ -3871,43 +3567,33 @@
   },
   "stats": {
     "metaTitle": "Estadístiques · Surco",
-    "metaDescription": "Quantes instal·lacions noves té Surco a Mac i Windows, sense actualitzacions ni bots, i quants equips el fan servir cada setmana.",
-    "kicker": "Estadístiques",
-    "title": "Quanta gent instal·la Surco",
-    "lede": "Surco no té telemetria, així que no sap qui el fa servir. El que sí que és públic és quantes vegades es baixa cada instal·lador a GitHub. D'aquí surten aquestes xifres.",
-    "total": "Instal·lacions noves, sense actualitzacions ni bots",
+    "metaDescription": "Quantes vegades s'ha baixat Surco, i quantes són instal·lacions noves cada setmana a Mac i Windows, sense bots.",
+    "title": "Baixades de Surco",
+    "installs": "instal·lacions noves",
+    "updates": "actualitzacions",
     "mac": "Mac",
     "windows": "Windows",
-    "lastWeek": "en els últims 7 dies",
-    "lastMonth": "en els últims 30 dies",
+    "lastMonth": "en 30 dies",
     "weeklyHeading": "Instal·lacions noves per setmana",
-    "partialWeek": "Setmana incompleta",
+    "weekOf": "{{total}} · setmana del {{date}}",
     "partialWeekNote": "setmana incompleta",
-    "usageHeading": "Equips que fan servir Surco",
-    "usageFigure_one": "<n>{{total}}</n> equip s'ha actualitzat a la {{version}}",
-    "usageFigure_other": "<n>{{total}}</n> equips s'han actualitzat a la {{version}}",
-    "usageLede": "Els equips que s'han actualitzat a una mateixa versió, la més baixada de cada setmana. És un mínim, perquè qui no obre Surco aquells dies no compta.",
-    "versionsHeading": "Últimes versions",
-    "versionsLede": "Quants Mac i PC es van actualitzar a cada versió i quantes instal·lacions noves va portar.",
-    "versionsVersion": "Versió",
-    "versionsInstalls": "Instal·lacions noves",
-    "versionsUpdates": "Actualitzacions",
+    "updated_one": "<n>{{total}}</n> equip s'ha actualitzat a la mateixa versió en l'últim mes",
+    "updated_other": "<n>{{total}}</n> equips s'han actualitzat a la mateixa versió en l'últim mes",
     "howHeading": "Com es compta",
     "howItems": [
-      "A Mac només compta l'instal·lador .dmg. Les actualitzacions baixen un altre fitxer, així que no es barregen.",
-      "A Windows l'instal·lador també és l'actualització, però cada actualització baixa a més un fitxer petit que una instal·lació nova no necessita. Restant-lo queden les instal·lacions noves.",
-      "Cada versió rep una o dues baixades de programes automàtics que es baixen tots els fitxers. Es resten fent servir un fitxer que no necessita ningú.",
-      "Linux no es compta. Allà les baixades automàtiques superen les de persones i no hi ha manera de separar-les."
+      "Surco no té telemetria. Les xifres surten de les baixades públiques de GitHub, sense programes automàtics.",
+      "Les baixades sumen les instal·lacions noves i les actualitzacions, així que un mateix equip compta cada vegada que s'actualitza.",
+      "És un mínim. Linux i winget no es compten, i a Windows falten instal·lacions noves del 14 al 25 de desembre de 2026, perquè allà no es distingeix una persona d'una baixada automàtica."
     ],
-    "measuredSince": "GitHub només guarda el total d'avui. El que és anterior al {{date}} està reconstruït amb la data de cada versió, i des de llavors es guarda una foto cada dia.",
+    "measuredSince": "El que és anterior al {{date}} està reconstruït amb la data de cada versió.",
     "loading": "Carregant les xifres…",
     "error": "No s'han pogut carregar les xifres. Prova de tornar a carregar la pàgina."
   },
   "productPages": {
     "common": {
-      "home": "Inici",
       "feature": "Funció",
-      "note": "Gratis. També per a Windows i Linux. Sense compte."
+      "note": "Gratis. També per a Windows i Linux. Sense compte.",
+      "cardAlt": "La fitxa d'una pista a Surco, amb la caràtula i les etiquetes posades i ja convertida a AIFF"
     },
     "fakeFlacDetector": {
       "metaTitle": "Detector de FLAC falsos gratis per a Mac, Windows i Linux",
@@ -3922,6 +3608,43 @@
           "kind": "spectra",
           "title": "Així es veu un fals",
           "lede": "Un MP3 llença les freqüències més altes per ocupar menys. Si el tornes a passar a FLAC o WAV, el fitxer creix, però el que es va tallar continua tallat. A l'espectre es veu com un sostre pla."
+        },
+        {
+          "kind": "verdicts",
+          "title": "Què detecta",
+          "lede": "Cinc exemples. El contorn és el que promet el fitxer. El farciment, el que hi ha a dins.",
+          "items": [
+            {
+              "title": "Font amb pèrdua",
+              "measure": "17 de 22 kHz",
+              "text": "Era un MP3 o un AAC.",
+              "tone": "danger"
+            },
+            {
+              "title": "Mala qualitat",
+              "measure": "11 de 22 kHz",
+              "text": "Va sortir d'un bitrate baix.",
+              "tone": "danger"
+            },
+            {
+              "title": "Possible reprocessat",
+              "measure": "Aguts regenerats",
+              "text": "Una sospita, no una prova.",
+              "tone": "warn"
+            },
+            {
+              "title": "Fals hi-res",
+              "measure": "22 de 48 kHz",
+              "text": "Estirat des de 44,1 kHz.",
+              "tone": "neutral"
+            },
+            {
+              "title": "Bits farcits",
+              "measure": "16 de 24 bits",
+              "text": "Sona igual que a 16.",
+              "tone": "neutral"
+            }
+          ]
         },
         {
           "kind": "steps",
@@ -3958,37 +3681,6 @@
             {
               "title": "Converteix-lo",
               "text": "A AIFF per al CDJ o a MP3 per a l'USB, amb les etiquetes, la caràtula i els cues de Traktor."
-            }
-          ]
-        },
-        {
-          "kind": "list",
-          "title": "Què detecta",
-          "items": [
-            {
-              "title": "Font amb pèrdua.",
-              "text": "Un FLAC, WAV o AIFF fet a partir d'un MP3 o un AAC.",
-              "tone": "danger"
-            },
-            {
-              "title": "Mala qualitat.",
-              "text": "Aguts tallats tan avall que l'àudio va sortir d'un fitxer de bitrate baix.",
-              "tone": "danger"
-            },
-            {
-              "title": "Possible reprocessat.",
-              "text": "Una sospita, no una prova, per això surt en ambre.",
-              "tone": "warn"
-            },
-            {
-              "title": "Fals hi-res.",
-              "text": "Un fitxer «hi-res» estirat des de 44,1 kHz, tallat on es tallaria un de 44,1.",
-              "tone": "neutral"
-            },
-            {
-              "title": "Bits farcits.",
-              "text": "Àudio de 16 bits desat com a 24. Sona igual, i Surco el pot desar com a 16 bits reals.",
-              "tone": "neutral"
             }
           ]
         },
@@ -4378,8 +4070,9 @@
       "crumb": "Comparativa",
       "h1": "Com es compara Surco.",
       "lede": "Preus i plataformes comprovats al web de cada producte el desembre de 2026, i què fa cada eina millor que Surco.",
-      "shotAlt": "Surco amb la llista de pistes, l'editor i l'editor de cues",
-      "shotCaption": "Una finestra per etiquetar, comprovar, convertir i enviar pistes al teu programa de DJ.",
+      "shotAlt": "Surco busca una pista a Discogs, omple les seves etiquetes i la converteix a AIFF",
+      "shotTitle": "Una sola finestra.",
+      "shotCaption": "Per etiquetar, comprovar, convertir i enviar pistes al teu programa de DJ.",
       "blocks": [
         {
           "kind": "compare",
@@ -4512,7 +4205,7 @@
       "crumb": "Dades",
       "h1": "Surco en xifres.",
       "lede": "Una app d'escriptori gratis i de codi obert per a DJ i col·leccionistes de música que etiqueta, comprova, converteix i organitza pistes per al seu programa de DJ.",
-      "shotAlt": "Surco amb la llista de pistes, l'editor i l'editor de cues",
+      "shotAlt": "Surco busca una pista a Discogs, omple les seves etiquetes i la converteix a AIFF",
       "shotCaption": "Una finestra per etiquetar, comprovar, convertir i enviar pistes al teu programa de DJ.",
       "blocks": [
         {
@@ -4574,22 +4267,22 @@
           "title": "Límits",
           "items": [
             {
-              "title": "Només a macOS.",
+              "title": "Només a macOS",
               "text": "La integració amb Apple Music i la instal·lació amb Homebrew.",
               "tone": "neutral"
             },
             {
-              "title": "ALAC.",
+              "title": "ALAC",
               "text": "No pot desar els cue points de Traktor. Els altres formats sí que els conserven.",
               "tone": "neutral"
             },
             {
-              "title": "USB de rekordbox.",
+              "title": "USB de rekordbox",
               "text": "Per escriure'n un cal que rekordbox estigui tancat.",
               "tone": "neutral"
             },
             {
-              "title": "Cues automàtics.",
+              "title": "Cues automàtics",
               "text": "Les versions oficials inclouen un motor de cues privat. El codi obert n'inclou un de més senzill darrere de la mateixa interfície.",
               "tone": "neutral"
             }
@@ -4613,5 +4306,23 @@
       "closing": "Prova'l amb la teva pròpia biblioteca.",
       "related": ["Totes les funcions", "Guia", "Comparativa", "Privadesa"]
     }
+  },
+  "sharedFlow": {
+    "kicker": "Manera de marcar compartida",
+    "markingWays": "Maneres de marcar",
+    "open": "Obrir a Surco",
+    "download": "Baixar el fitxer",
+    "notOpening": "No s'obre?",
+    "getSurco": "Baixa Surco",
+    "invalid": "Aquest enllaç no porta cap manera de marcar que Surco pugui llegir.",
+    "newer": "Aquesta manera de marcar és d'una versió més nova de Surco. Actualitza Surco per obrir-la.",
+    "drop": "drop"
+  },
+  "markingWays": {
+    "metaTitle": "Maneres de marcar · Surco",
+    "metaDescription": "Maneres de marcar els cues de Surco a punt per obrir i fer servir, amb l'ona que dibuixa on posa cada cue.",
+    "title": "Maneres de marcar",
+    "intro": "Fluxos que col·loquen els teus cues sols. Obre'n un a Surco i s'afegeix als teus fluxos sense tocar els teus.",
+    "closing": "Tens una manera de marcar que funciona? Comparteix-la des de Surco amb Copiar l'enllaç i <share>envia'ns-la</share>."
   }
 }

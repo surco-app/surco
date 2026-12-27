@@ -8,15 +8,19 @@ import {
   phraseKindOf,
   phraseLabelOf,
 } from '../shared/cueFlows'
-import { type CueChangeSet, type StrongPart, strongParts } from '../shared/cueRules'
+import { CUE_GRID_TOLERANCE } from '../shared/cueGrid'
+import { type CueChangeSet, firstBeatOf, type StrongPart, strongParts } from '../shared/cueRules'
 import { gridFingerprint } from '../shared/gridEdit'
 import type { CueWaveColumn, TrackCueRow, TrackCues } from '../shared/types'
 import {
+  anlzSections,
   beatGrid,
   colorWave,
   colorWaveSpanMs,
   colorWaveWords,
+  heardBeats,
   phrases,
+  soundEndMs,
   soundStartMs,
   wavePreview,
 } from './anlz'
@@ -71,8 +75,104 @@ export function readLiveCues(
   return { cues, fingerprint: cueFingerprint(cues) }
 }
 
+// A cue this close to a beat is a cue on that beat, whatever tolerance the DJ picked.
+const ON_BEAT_MS = Math.max(...CUE_GRID_TOLERANCE)
+
+export function silentCues(
+  db: Db,
+  shareDir: string,
+  contentIds: string[],
+  // The cues a save still waiting in the queue will leave, for a track that has one: the DJ
+  // who moved a cue out of the silence with rekordbox open must not be told it is still there.
+  queuedOf: (
+    contentId: string,
+    live: TrackCueRow[],
+  ) => { id?: string; ms: number }[] | undefined = () => undefined,
+): Record<string, number> {
+  const pathOf = db.prepare(
+    `SELECT AnalysisDataPath FROM djmdContent WHERE ID = ? AND coalesce(rb_local_deleted, 0) = 0`,
+  )
+  const cuesOf = liveCuesQuery(db)
+  const out: Record<string, number> = {}
+  for (const id of contentIds) {
+    // A file rekordbox is writing while this reads can be cut short: that track goes unread,
+    // the others of the batch still are.
+    try {
+      const live = cuesOf(id)
+      const loops = new Set(live.filter((c) => c.loop).map((c) => c.id))
+      const cues = (queuedOf(id, live) ?? live).filter((c) => !(c.id && loops.has(c.id)))
+      const path = (pathOf.get(id) as { AnalysisDataPath: string | null } | undefined)
+        ?.AnalysisDataPath
+      if (cues.length === 0 || !path) continue
+      const dat = resolve(shareDir, `.${path}`)
+      if (!insideShare(shareDir, dat)) continue
+      const ext = read(dat.replace(/\.DAT$/, '.EXT'))
+      const soundFromMs = (ext && soundStartMs(ext)) ?? undefined
+      const file = soundFromMs === undefined ? null : read(dat)
+      if (!file) continue
+      const beats = beatGrid(file).map((b) => b.ms)
+      if (beats.length === 0) continue
+      const before = firstBeatOf({ beats, soundFromMs }) - Math.min(...cues.map((c) => c.ms))
+      if (before > ON_BEAT_MS) out[id] = before
+    } catch {}
+  }
+  return out
+}
+
 function read(path: string): Buffer | null {
   return existsSync(path) ? readFileSync(path) : null
+}
+
+// The EXT beside a track's analysis, never one outside the share folder.
+export function analysisExtPath(shareDir: string, analysisPath: string | null): string | null {
+  if (!analysisPath) return null
+  const datPath = resolve(shareDir, `.${analysisPath}`)
+  return insideShare(shareDir, datPath) ? datPath.replace(/\.DAT$/, '.EXT') : null
+}
+
+// The length the analysis was made on, as readTrackCues gives it in analysisMs, read from the
+// EXT alone: a save checks it per track and must not parse grid, phrases and wave for it.
+export function analysisSpanMs(shareDir: string, analysisPath: string | null): number | null {
+  if (!analysisPath) return null
+  const datPath = resolve(shareDir, `.${analysisPath}`)
+  if (!insideShare(shareDir, datPath)) return null
+  try {
+    const ext = read(datPath.replace(/\.DAT$/, '.EXT'))
+    return ext ? colorWaveSpanMs(ext) : null
+  } catch {
+    return null
+  }
+}
+
+// The grid rekordbox stores is heard on the beats it laid, PQTZ with the fractions of PQT2, but
+// only when the beats asked are that very grid, under the editor's cut first beat at 0 too. Any
+// other grid is one a save would write in whole milliseconds, and is heard as asked. What
+// identifies, compares or writes a grid never sees these beats.
+export function heardStoredGrid(
+  shareDir: string,
+  analysisPath: string | null,
+  beats: number[],
+): number[] {
+  if (!analysisPath) return beats
+  const datPath = resolve(shareDir, `.${analysisPath}`)
+  if (!insideShare(shareDir, datPath)) return beats
+  // A file rekordbox removes or replaces between the check and the read fails to read: the grid is
+  // heard as asked. One cut short reads as fewer beats than were asked, and is heard as asked too.
+  try {
+    const dat = read(datPath)
+    if (!dat) return beats
+    const stored = beatGrid(dat).map((b) => b.ms)
+    const cut = beats.length === stored.length + 1 && beats[0] === 0 ? 1 : 0
+    if (
+      stored.length === 0 ||
+      beats.length !== stored.length + cut ||
+      stored.some((ms, i) => beats[i + cut] !== ms)
+    )
+      return beats
+    return [...beats.slice(0, cut), ...heardBeats(dat, read(datPath.replace(/\.DAT$/, '.EXT')))]
+  } catch {
+    return beats
+  }
 }
 
 interface Analysis {
@@ -83,6 +183,7 @@ interface Analysis {
   wave: CueWaveColumn[] | null
   spanMs: number | null
   soundFromMs?: number
+  soundToMs?: number
 }
 
 function analyse(
@@ -123,7 +224,16 @@ function analyse(
     : []
   const spanMs = ext ? colorWaveSpanMs(ext) : null
   const soundFromMs = (ext && soundStartMs(ext)) ?? undefined
-  const found = { grid, strong, phrases: phraseList, sections: sectionList, spanMs, soundFromMs }
+  const soundToMs = (ext && soundEndMs(ext)) ?? undefined
+  const found = {
+    grid,
+    strong,
+    phrases: phraseList,
+    sections: sectionList,
+    spanMs,
+    soundFromMs,
+    soundToMs,
+  }
   return { ...found, wave: withWave ? buildWave(dat, ext) : null }
 }
 
@@ -138,18 +248,53 @@ function buildWave(dat: Buffer, ext: Buffer | null): CueWaveColumn[] | null {
   }
 }
 
+// The bit of Analysed rekordbox sets on a track whose grid the DJ locked.
+export const GRID_LOCK = 0x80
+
+// Surco saves a grid in whole milliseconds, so the fractions rekordbox keeps beside each beat
+// (PQT2, in the EXT file) are all zero on a grid of Surco's. rekordbox's own analysis and a
+// grid the DJ moved by hand leave fractions there. Null when the file keeps no fractions.
+function wholeMilliseconds(ext: Buffer | null): boolean | null {
+  const found = ext ? anlzSections(ext).find((s) => s.tag === 'PQT2') : undefined
+  if (!ext || !found) return null
+  const section = ext.subarray(found.start, found.start + found.length)
+  if (section.length < 44) return null
+  const from = section.readUInt32BE(4)
+  const count = Math.min(section.readUInt32BE(40), Math.floor((section.length - from) / 2))
+  if (count <= 0) return null
+  for (let i = 0; i < count; i++) if (section.readUInt16BE(from + i * 2) !== 0) return false
+  return true
+}
+
+// The grid itself says who wrote it where it can: the copy Surco leaves of the file it
+// replaces is still there after the DJ puts their own grid back, and is not there on another
+// Mac. It is asked only of an older analysis, which keeps no fractions to tell by.
+function lockedByDj(
+  shareDir: string,
+  row: { AnalysisDataPath: string | null; Analysed: number | null },
+  ownGrid: ((datPath: string) => boolean) | undefined,
+): boolean {
+  if (!ownGrid || !row.AnalysisDataPath || ((row.Analysed ?? 0) & GRID_LOCK) === 0) return false
+  const dat = resolve(shareDir, `.${row.AnalysisDataPath}`)
+  if (!insideShare(shareDir, dat)) return false
+  const whole = wholeMilliseconds(read(dat.replace(/\.DAT$/, '.EXT')))
+  return whole === null ? !ownGrid(dat) : !whole
+}
+
 export function readTrackCues(
   db: Db,
   shareDir: string,
   contentId: string,
-  options: { wave?: boolean } = {},
+  options: { wave?: boolean; ownGrid?: (datPath: string) => boolean } = {},
 ): TrackCues | null {
   const row = db
     .prepare(
-      `SELECT AnalysisDataPath, Length FROM djmdContent
+      `SELECT AnalysisDataPath, Length, Analysed FROM djmdContent
         WHERE ID = ? AND coalesce(rb_local_deleted, 0) = 0`,
     )
-    .get(contentId) as { AnalysisDataPath: string | null; Length: number } | undefined
+    .get(contentId) as
+    | { AnalysisDataPath: string | null; Length: number; Analysed: number | null }
+    | undefined
   if (!row) return null
   const cues = liveCues(db, contentId)
   const base = { contentId, cues, durationMs: row.Length * 1000, fingerprint: cueFingerprint(cues) }
@@ -174,9 +319,11 @@ export function readTrackCues(
   return {
     ...base,
     durationMs: spanMs ?? base.durationMs,
+    ...(spanMs !== null ? { analysisMs: spanMs } : {}),
     analysed: true,
     ...found,
     gridFingerprint: gridFingerprint(found.grid),
+    ...(lockedByDj(shareDir, row, options.ownGrid) ? { gridLockedByDj: true as const } : {}),
   }
 }
 
@@ -253,6 +400,11 @@ function changedEntries(
         e.InMsec = u.ms
         e.InFrame = frameOf(u.ms)
         for (const k of ['InMpegFrame', 'InMpegAbs']) if (k in e) e[k] = 0
+      }
+      if (u.outMs !== undefined) {
+        e.OutMsec = u.outMs
+        e.OutFrame = frameOf(u.outMs)
+        for (const k of ['OutMpegFrame', 'OutMpegAbs']) if (k in e) e[k] = 0
       }
       e.updated_at = iso
     }
@@ -408,9 +560,14 @@ export function applyCueChanges(
     db,
     'UPDATE djmdCue SET InMsec = ?, InFrame = ?, InMpegFrame = 0, InMpegAbs = 0 WHERE ID = ? AND ContentID = ?',
   )
+  const moveOut = statementOf(
+    db,
+    'UPDATE djmdCue SET OutMsec = ?, OutFrame = ?, OutMpegFrame = 0, OutMpegAbs = 0 WHERE ID = ? AND ContentID = ?',
+  )
   for (const u of changes.update) {
     update.run(u.kind, u.color, takeLocalUsn(db, stamp), stamp, u.id, contentId)
     if (u.ms !== undefined) move.run(u.ms, frameOf(u.ms), u.id, contentId)
+    if (u.outMs !== undefined) moveOut.run(u.outMs, frameOf(u.outMs), u.id, contentId)
   }
   const remove = statementOf(db, 'DELETE FROM djmdCue WHERE ID = ? AND ContentID = ?')
   for (const id of changes.remove) remove.run(id, contentId)

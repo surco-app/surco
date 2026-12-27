@@ -1,9 +1,10 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Verification } from '../../../shared/verification'
 import type { TrackItem } from '../types'
 import { autoRetiredFile } from './autoRetiredFile'
-import { trackSignature } from './dirty'
-import { exportedPatch, sourceTrashedPatch } from './export'
+import { isStale, trackSignature } from './dirty'
+import { exportedPatch, losesLaterTrim, restoredBackupPatch, sourceTrashedPatch } from './export'
+import { hasStagedEdits } from './sessionEdits'
 
 function track(over: Partial<TrackItem> = {}): TrackItem {
   return {
@@ -132,6 +133,20 @@ describe('exportedPatch', () => {
     expect(patch.processedSignature).toBe(trackSignature(t))
   })
 
+  // A removed source leaves the row on the output, which already starts at the cut: a
+  // staged trim kept on it would cut the cut file again on the next Update.
+  it('clears the staged trim when the source was removed after the cut output was checked', () => {
+    const t = track({ trim: { startSec: 3, endSec: 200 } })
+    const patch = exportedPatch(t, {
+      outputPath: '/out/ATB - Till I Come.aiff',
+      inPlace: false,
+      sourceRetired: true,
+    })
+    expect('trim' in patch).toBe(true)
+    expect(patch.trim).toBeUndefined()
+    expect(patch.processedSignature).toBe(trackSignature({ ...t, trim: undefined }))
+  })
+
   // The in-place export baked the trim into the rewritten source, so the new
   // inputPath already starts at the cut. Leaving the trim staged would re-cut the
   // already-cut file on the next Update — swallowing the start of the track. The
@@ -144,6 +159,9 @@ describe('exportedPatch', () => {
     })
     expect('trim' in patch).toBe(true)
     expect(patch.trim).toBeUndefined()
+    expect(
+      exportedPatch({ ...t, duration: 210 }, { outputPath: t.inputPath, inPlace: true }),
+    ).toHaveProperty('duration', 197)
     // The processed snapshot must describe the post-cut state, not the state that
     // still carried the trim — otherwise the track reads stale the instant it lands.
     expect(patch.processedSignature).toBe(trackSignature({ ...t, trim: undefined }))
@@ -337,6 +355,35 @@ describe('exportedPatch', () => {
     expect(patch.movedFrom).toEqual(['/lib/Till I Come.aiff'])
     expect(autoRetiredFile({ ...t, ...patch, status: 'done' })).toBe('/lib/Till I Come.aiff')
   })
+
+  // Music's copy was made with the cut, so the row now reads a file that already starts at it:
+  // left staged, the next conversion would take the first seconds of the music.
+  it('clears the staged trim when the row moves to the cut file Music landed', () => {
+    const t = track({ inputPath: '/lib/Till I Come.aiff', trim: { startSec: 3 } })
+    const done = {
+      ...t,
+      ...exportedPatch(t, {
+        outputPath: '',
+        inPlace: false,
+        addedToMusicOnly: true,
+        musicLandedPath: '/Music/Media/ATB/Till I Come.wav',
+      }),
+    }
+    expect(done.trim).toBeUndefined()
+    expect(isStale(done)).toBe(false)
+    expect(hasStagedEdits(done)).toBe(false)
+  })
+
+  // The row stays on the untouched original, and every later conversion of it needs the cut.
+  it('keeps the staged trim when Apple Music only left the row on its original', () => {
+    const t = track({ trim: { startSec: 3 } })
+    const done = {
+      ...t,
+      ...exportedPatch(t, { outputPath: '', inPlace: false, addedToMusicOnly: true }),
+    }
+    expect(done.trim).toEqual({ startSec: 3 })
+    expect(isStale(done)).toBe(false)
+  })
 })
 
 // A row left on a source that went to the Trash keeps the editor, the player and every probe
@@ -377,7 +424,21 @@ describe('sourceTrashedPatch', () => {
       inputPath: '/out/Till I Come.aiff',
       fileName: 'Till I Come',
       movedFrom: ['/music/old name.wav'],
+      lengthUnread: true,
     })
+  })
+
+  // Someone put another file where the copy was. What Surco wrote is not in it, and taken as if
+  // it were, the next conversion leaves the loudness and the repair out.
+  it('takes no record from a copy that is no longer the file Surco wrote', () => {
+    const t = track({ inputBaked: { clicks: { value: 'strong', at: 1 } } })
+    const result = { outputPath: '/out/a.wav', inPlace: false }
+    const copied = {
+      ...t,
+      ...exportedPatch(t, result, undefined, { mode: 'off', noise: 'medium' }),
+    }
+    expect({ ...copied, ...sourceTrashedPatch(copied) }.inputBaked).toEqual(copied.outputBaked)
+    expect({ ...copied, ...sourceTrashedPatch(copied, true) }.inputBaked).toEqual({})
   })
 
   it('only marks the source gone when there is no copy elsewhere', () => {
@@ -385,5 +446,177 @@ describe('sourceTrashedPatch', () => {
     expect(
       sourceTrashedPatch(track({ status: 'done', outputPath: '/music/old name.wav' })),
     ).toEqual({ originalTrashed: true })
+  })
+
+  const converted = (over: Partial<TrackItem>): TrackItem => {
+    const t = track(over)
+    return { ...t, ...exportedPatch(t, { outputPath: '/out/Till I Come.aiff', inPlace: false }) }
+  }
+
+  // The copy was written with the cut: applied again to it, the cut eats the music.
+  it('clears a trim the converted copy already carries', () => {
+    const done = converted({ trim: { startSec: 3, endSec: 200 } })
+    const moved = { ...done, ...sourceTrashedPatch(done) }
+    expect(moved.inputPath).toBe('/out/Till I Come.aiff')
+    expect(moved.trim).toBeUndefined()
+    expect(isStale(moved)).toBe(false)
+    expect(hasStagedEdits(moved)).toBe(false)
+  })
+
+  // The row shows the length of the copy, and a later read of it finds the length it expects.
+  it('takes the length of the cut copy', () => {
+    const done = converted({ duration: 210, trim: { startSec: 3, endSec: 200 } })
+    expect({ ...done, ...sourceTrashedPatch(done) }.duration).toBe(197)
+    const tail = converted({ duration: 210, trim: { startSec: 3 } })
+    expect({ ...tail, ...sourceTrashedPatch(tail) }.duration).toBe(207)
+  })
+
+  // With no copy to go to, the row stays on its original and the cut is still staged.
+  it('loses no cut on a row with no copy to follow', () => {
+    const done = converted({ duration: 210, trim: { startSec: 3 } })
+    const later = { ...done, trim: { startSec: 5 } }
+    expect(losesLaterTrim(later)).toBe(true)
+    expect(losesLaterTrim({ ...later, outputPath: undefined })).toBe(false)
+    expect(losesLaterTrim({ ...later, outputPath: later.inputPath })).toBe(false)
+  })
+
+  // Its seconds were chosen on the whole original, which is gone: on the cut copy they fall
+  // somewhere else.
+  it('clears a trim changed after the copy was cut', () => {
+    const done = { ...converted({ trim: { startSec: 3 } }), trim: { startSec: 5 } }
+    expect({ ...done, ...sourceTrashedPatch(done) }.trim).toBeUndefined()
+  })
+
+  it('leaves nothing to update when the trim had been taken off after the copy was cut', () => {
+    const done = { ...converted({ trim: { startSec: 3 } }), trim: undefined }
+    expect(isStale({ ...done, ...sourceTrashedPatch(done) })).toBe(false)
+  })
+
+  // The copy is as long as the original was, so a cut it never got still means what it says.
+  it('keeps a trim staged after a copy that was not cut', () => {
+    const done = { ...converted({}), trim: { startSec: 3 } }
+    const moved = { ...done, ...sourceTrashedPatch(done) }
+    expect(moved.trim).toEqual({ startSec: 3 })
+    expect(isStale(moved)).toBe(true)
+  })
+
+  it('keeps a tag edit pending when it clears the trim', () => {
+    const done = converted({ trim: { startSec: 3 } })
+    const edited = { ...done, meta: { ...done.meta, title: 'Edited' } }
+    const moved = { ...edited, ...sourceTrashedPatch(edited) }
+    expect(moved.meta.title).toBe('Edited')
+    expect(isStale(moved)).toBe(true)
+    expect(hasStagedEdits(moved)).toBe(true)
+  })
+})
+
+// A backup puts older audio back under the same path, so what the row knew of the file it
+// replaced stops being true, unless the backup was taken after that audio was written.
+describe('restoredBackupPatch', () => {
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+  const loud = { mode: 'loudness' as const, targetLufs: -9, truePeakDb: -1, peakDb: -1 }
+  const quieter = { ...loud, targetLufs: -14 }
+  const noise = { mode: 'off' as const, noise: 'medium' as const }
+  const rewrittenAt = (t: TrackItem, now: number, normalize = loud): TrackItem => {
+    vi.useFakeTimers({ now })
+    return {
+      ...t,
+      ...exportedPatch(t, { outputPath: t.inputPath, inPlace: true }, normalize, noise),
+    }
+  }
+  const restored = (t: TrackItem, trashedAt: number): TrackItem => ({
+    ...t,
+    ...restoredBackupPatch(t, t.duration, { trashedAt }),
+  })
+
+  it('forgets what the restored original never had, so the next update applies it', () => {
+    expect(restored(rewrittenAt(track(), 1000), 900).inputBaked).toEqual({})
+  })
+
+  // Tags updated later keep the audio, and so does the backup taken by that update.
+  it('remembers it when the backup was taken by a later update of the tags', () => {
+    const done = rewrittenAt(rewrittenAt(track(), 1000), 5000)
+    expect(restored(done, 4900).inputBaked).toEqual(done.inputBaked)
+    expect(done.inputBaked?.normalize?.value).toEqual(loud)
+  })
+
+  // The second update sent the loudness alone, so its backup already had the noise reduction:
+  // forgotten with the rest, the denoiser took from the music a second time.
+  it('forgets only the dial written after the backup', () => {
+    const done = rewrittenAt(rewrittenAt(track(), 1000), 5000, quieter)
+    expect(restored(done, 4900).inputBaked).toEqual({ noise: { value: 'medium', at: 1000 } })
+  })
+
+  it('knows when a copy got its dials once the original is in the Trash', () => {
+    vi.useFakeTimers({ now: 1000 })
+    const t = track()
+    const copied = {
+      ...t,
+      ...exportedPatch(t, { outputPath: '/out/a.wav', inPlace: false }, loud, noise),
+    }
+    const moved = { ...copied, ...sourceTrashedPatch(copied) }
+    expect(restored(moved, 900).inputBaked).toEqual({})
+    expect(restored(moved, 1100).inputBaked).toEqual(moved.inputBaked)
+  })
+
+  // Written again from the original over the last copy, the noise reduction is the same one the
+  // copy set aside already had.
+  it('dates a dial of a copy from the first copy that had it', () => {
+    const copyAt = (t: TrackItem, now: number): TrackItem => {
+      vi.useFakeTimers({ now })
+      const result = { outputPath: '/out/a.wav', inPlace: false }
+      return { ...t, ...exportedPatch(t, result, loud, noise) }
+    }
+    const copied = copyAt(copyAt(track(), 1000), 5000)
+    const moved = { ...copied, ...sourceTrashedPatch(copied) }
+    expect(restored(moved, 4900).inputBaked).toEqual(moved.inputBaked)
+  })
+
+  // Going back to the version a restore set aside brings its noise reduction back with it, and
+  // going back again to the original takes it away.
+  it('takes what the version set aside carried from its own entry', () => {
+    const done = rewrittenAt(track(), 1000)
+    const original = restored(done, 900)
+    const baked = done.inputBaked
+    const back = { ...original, ...restoredBackupPatch(original, 200, { trashedAt: 6000, baked }) }
+    expect(back.inputBaked).toEqual(baked)
+    const again = { ...back, ...restoredBackupPatch(back, 200, { trashedAt: 7000, baked: {} }) }
+    expect(again.inputBaked).toEqual({})
+  })
+
+  // Placed on the file the first cut had shortened, its seconds fall elsewhere on the whole one.
+  it('clears a trim placed on audio of another length', () => {
+    const t = track({ duration: 197, trim: { startSec: 1 } })
+    expect({ ...t, ...restoredBackupPatch(t, 200, { trashedAt: 900 }) }.trim).toBeUndefined()
+  })
+
+  // An MP3 with no Xing header read before the tags at its end were left out of its length.
+  it('keeps a trim when only the tags at the end tell the two lengths apart', () => {
+    const t = track({ duration: 230, trim: { startSec: 1 } })
+    const back = (withTags?: number) => restoredBackupPatch(t, 200, { trashedAt: 900 }, withTags)
+    expect('trim' in back(230)).toBe(false)
+    expect('trim' in back(231)).toBe(false)
+    expect('trim' in back(210)).toBe(true)
+    expect('trim' in back()).toBe(true)
+  })
+
+  it('leaves nothing pending for a trim it clears', () => {
+    const t = track({ status: 'done', duration: 197, trim: { startSec: 1 } })
+    const done = { ...t, processedSignature: trackSignature(t), diskSignature: trackSignature(t) }
+    const back = { ...done, ...restoredBackupPatch(done, 200, { trashedAt: 900 }) }
+    expect(isStale(back)).toBe(false)
+    expect(hasStagedEdits(back)).toBe(false)
+  })
+
+  it('keeps the trim when the restored audio is as long', () => {
+    const t = track({ duration: 200, trim: { startSec: 1 } })
+    expect({ ...t, ...restoredBackupPatch(t, 200, { trashedAt: 900 }) }.trim).toEqual({
+      startSec: 1,
+    })
+    expect({ ...t, ...restoredBackupPatch(t, undefined, { trashedAt: 900 }) }.trim).toEqual({
+      startSec: 1,
+    })
   })
 })

@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next'
 import { FORMAT_SETTINGS } from '../../../shared/outputFormats'
 import type { FormatSetting, OutputFormat } from '../../../shared/types'
 import type { Destination } from '../lib/destination'
-import { exportButtonLabel } from '../lib/exportLabel'
+import { exportButtonLabel, replaceNote } from '../lib/exportLabel'
 import { ignoreDisabledClick } from '../lib/menuStep'
 import { FORMATS } from './ExportButton'
 import { SPLIT_ITEM, SPLIT_MENU, useSplitMenu } from './SplitButton'
@@ -22,6 +22,8 @@ interface DoneMenuProps {
   incompleteReason?: string
   destination: Destination
   destinations: readonly Destination[]
+  // The source file's short format name, which Replace in library says it removes.
+  sourceFormats?: readonly string[]
   revealPath?: string | null
   music?: { label: string; busy: boolean; onAdd: () => void }
   onProcess: (format: FormatSetting) => void
@@ -47,6 +49,7 @@ export function DoneMenu({
   incompleteReason,
   destination,
   destinations,
+  sourceFormats = [],
   revealPath,
   music,
   onProcess,
@@ -54,7 +57,7 @@ export function DoneMenu({
   onSelectDestination,
   onExportCollection,
 }: DoneMenuProps): React.JSX.Element {
-  const { t: tr } = useTranslation()
+  const { t: tr, i18n } = useTranslation()
   const { open, setOpen, ref, toggleRef, menuRef, onMenuKeyDown, keyed } = useSplitMenu()
   const formatHeadingId = useId()
   const destinationHeadingId = useId()
@@ -67,6 +70,7 @@ export function DoneMenu({
     tagsOnly,
     stale: false,
     done: false,
+    replacesLibrary: destination === 'library' && destinations.includes('library'),
   })
 
   function run(action: () => void): void {
@@ -161,7 +165,19 @@ export function DoneMenu({
                     d === destination ? 'font-medium text-[var(--color-accent)]' : ''
                   }`}
                 >
-                  {tr(`settings.destinations.${d}`)}
+                  {d === 'library' ? (
+                    <span className="flex flex-col">
+                      {tr('editor.menuReplaceInLibrary')}
+                      <span
+                        data-testid="process-destination-library-note"
+                        className="text-label font-normal text-warn"
+                      >
+                        {replaceNote(tr, i18n.language, sourceFormats)}
+                      </span>
+                    </span>
+                  ) : (
+                    tr(`settings.destinations.${d}`)
+                  )}
                 </button>
               ))}
             </fieldset>

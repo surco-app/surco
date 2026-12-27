@@ -5,7 +5,9 @@ import type { WindowSnapshot } from '../shared/diagnostics'
 import type { LibraryProgram } from '../shared/djProgram'
 import type { FeedbackForm, FeedbackOutcome } from '../shared/feedback'
 import type { GridRef, GridReviewEntry, GridReviews } from '../shared/gridReview'
+import type { ProposalRefusal } from '../shared/proposalRefusals'
 import type { SimilarStatus } from '../shared/similar'
+import type { SmartList, SmartListCounts, SmartListRules } from '../shared/smartList'
 import type { ToReviewEntry } from '../shared/toReview'
 import type {
   ActivityEvent,
@@ -13,6 +15,7 @@ import type {
   AppleMusicPlaylist,
   AppleMusicPlaylistTracks,
   AppleMusicTrackMeta,
+  BakedDials,
   BpmResult,
   DjProgram,
   DockIconFrames,
@@ -32,6 +35,7 @@ import type {
   RememberedAutoMatch,
   RestoreResult,
   ReviewWriteField,
+  RiseRequest,
   RowWaveRequest,
   SearchHints,
   SearchPriority,
@@ -52,10 +56,11 @@ import type {
   WaveformScan,
 } from '../shared/types'
 import type { Verification } from '../shared/verification'
-import type { Api } from './api'
+import type { Api, SmartListDraft } from './api'
 import { createCuesApi } from './cues'
 import { createDjApi } from './dj'
 import { createQuitApi } from './quit'
+import { createTransferApi } from './transfer'
 
 // The renderer half of shared/audioIpcContract.ts: every analysis invoke goes
 // through here, so its channel name, arguments and promised result stay welded
@@ -91,6 +96,14 @@ const api: Api = {
     ipcRenderer.on('open-files', listener)
     return () => ipcRenderer.removeListener('open-files', listener)
   },
+  takePendingCueFlows: (): Promise<string[]> => ipcRenderer.invoke('cueFlow:pending'),
+  onCueFlow: (cb: (text: string) => void) => {
+    const listener = (_e: unknown, text: string): void => cb(text)
+    ipcRenderer.on('cue-flow', listener)
+    return () => ipcRenderer.removeListener('cue-flow', listener)
+  },
+  openCueFlowFile: (path: string): Promise<void> => ipcRenderer.invoke('cueFlow:openFile', path),
+  importCueFlow: (): Promise<void> => ipcRenderer.invoke('dialog:importCueFlow'),
   onFoldersChanged: (cb: (root: string, files: string[]) => void) => {
     const listener = (_e: unknown, root: string, files: string[]): void => cb(root, files)
     ipcRenderer.on('folders:changed', listener)
@@ -102,13 +115,15 @@ const api: Api = {
     paths: string[],
     edits: Record<string, SessionEdit>,
     view?: unknown,
-  ): Promise<void> => ipcRenderer.invoke('session:set', paths, edits, view),
+    baked?: SessionData['baked'],
+  ): Promise<void> => ipcRenderer.invoke('session:set', paths, edits, view, baked),
   saveLastSessionSync: (
     paths: string[],
     edits: Record<string, SessionEdit>,
     view?: unknown,
+    baked?: SessionData['baked'],
   ): void => {
-    ipcRenderer.sendSync('session:set-sync', paths, edits, view)
+    ipcRenderer.sendSync('session:set-sync', paths, edits, view, baked)
   },
   loadPreviousSession: (): Promise<SessionData | null> =>
     ipcRenderer.invoke('session:get-previous'),
@@ -145,6 +160,8 @@ const api: Api = {
   importSettings: () => ipcRenderer.invoke('dialog:importSettings'),
   exportQualityReport: (dataUrl: string, baseName: string): Promise<string | null> =>
     ipcRenderer.invoke('dialog:exportQualityReport', dataUrl, baseName),
+  exportCueFlow: (text: string, baseName: string): Promise<string | null> =>
+    ipcRenderer.invoke('dialog:exportCueFlow', text, baseName),
   exportStatsImage: (dataUrl: string): Promise<string | null> =>
     ipcRenderer.invoke('dialog:exportStatsImage', dataUrl),
   search: (
@@ -160,6 +177,7 @@ const api: Api = {
     ipcRenderer.invoke('applemusic:library'),
   appleMusicFileEntries: (candidates, launch): Promise<MusicFileLookup> =>
     ipcRenderer.invoke('applemusic:fileEntries', candidates, launch),
+  cancelMusicFileEntries: () => ipcRenderer.invoke('applemusic:cancelFileEntries'),
   loadMusicReview: (): Promise<MusicReviewEntry[]> => ipcRenderer.invoke('applemusic:reviewDump'),
   applyMusicFixes: (fixes: MusicFieldFix[]) => ipcRenderer.invoke('applemusic:applyFixes', fixes),
   cancelMusicFixes: () => ipcRenderer.invoke('applemusic:cancelFixes'),
@@ -235,6 +253,7 @@ const api: Api = {
   dj: createDjApi(ipcRenderer),
   quit: createQuitApi(ipcRenderer),
   cues: createCuesApi(ipcRenderer),
+  transfer: createTransferApi(ipcRenderer),
   similar: {
     status: () => ipcRenderer.invoke('similar:status'),
     onStatus: (cb: (status: SimilarStatus) => void): (() => void) => {
@@ -270,10 +289,34 @@ const api: Api = {
     remove: (refs: GridRef[]): Promise<boolean> => ipcRenderer.invoke('gridReviews:remove', refs),
     accept: (ref: GridRef, gridFingerprint: string): Promise<boolean> =>
       ipcRenderer.invoke('gridReviews:accept', ref, gridFingerprint),
+    reviewAudio: (ref: GridRef, audio: string): Promise<boolean> =>
+      ipcRenderer.invoke('gridReviews:reviewAudio', ref, audio),
+    replace: (expected: GridReviewEntry, next: GridReviewEntry | null): Promise<boolean> =>
+      ipcRenderer.invoke('gridReviews:replace', expected, next),
     onChanged: (cb: () => void): (() => void) => {
       const handler = () => cb()
       ipcRenderer.on('gridReviews:changed', handler)
       return () => ipcRenderer.removeListener('gridReviews:changed', handler)
+    },
+  },
+  smartLists: {
+    list: (): Promise<SmartList[]> => ipcRenderer.invoke('smartLists:list'),
+    save: (list: SmartListDraft): Promise<SmartList> => ipcRenderer.invoke('smartLists:save', list),
+    remove: (id: string): Promise<void> => ipcRenderer.invoke('smartLists:remove', id),
+    duplicate: (id: string): Promise<SmartList> => ipcRenderer.invoke('smartLists:duplicate', id),
+    preview: (rules: SmartListRules): Promise<SmartListCounts> =>
+      ipcRenderer.invoke('smartLists:preview', rules),
+    nameTaken: (list: Pick<SmartListDraft, 'id' | 'name' | 'placeIn'>): Promise<boolean> =>
+      ipcRenderer.invoke('smartLists:nameTaken', list),
+    onChanged: (cb: () => void): (() => void) => {
+      const handler = () => cb()
+      ipcRenderer.on('smartLists:changed', handler)
+      return () => ipcRenderer.removeListener('smartLists:changed', handler)
+    },
+    onIndexed: (cb: () => void): (() => void) => {
+      const handler = () => cb()
+      ipcRenderer.on('smartLists:indexed', handler)
+      return () => ipcRenderer.removeListener('smartLists:indexed', handler)
     },
   },
   addMatchingPair: (a: string, b: string): Promise<void> =>
@@ -284,11 +327,18 @@ const api: Api = {
     ipcRenderer.invoke('matching:removeAll', pairs),
   rowWaves: (requests: RowWaveRequest[]): Promise<Record<string, number[]>> =>
     ipcRenderer.invoke('list:rowWaves', requests),
+  rises: (requests: RiseRequest[]): Promise<Record<string, number>> =>
+    ipcRenderer.invoke('list:rises', requests),
   rekordboxCountCompletable: (): Promise<number> =>
     ipcRenderer.invoke('rekordbox:countCompletable'),
   cueProfile: (): Promise<CueProfileRead> => ipcRenderer.invoke('cues:profile'),
   learnCueProfile: (): Promise<CueProfile> => ipcRenderer.invoke('cues:learn'),
   recordCueEdit: (track: TasteTrack): Promise<void> => ipcRenderer.invoke('cues:recordEdit', track),
+  forgetCueEdit: (track: string): Promise<void> => ipcRenderer.invoke('cues:forgetEdit', track),
+  cueRefusals: (): Promise<ProposalRefusal[]> => ipcRenderer.invoke('cues:refusals'),
+  refuseProposal: (r: ProposalRefusal): Promise<void> => ipcRenderer.invoke('cues:refuse', r),
+  forgetRefusals: (rs: ProposalRefusal[]): Promise<void> =>
+    ipcRenderer.invoke('cues:forgetRefusals', rs),
   onCueProfileChanged: (cb: () => void) => {
     const listener = (): void => cb()
     ipcRenderer.on('cues:profileChanged', listener)
@@ -358,11 +408,16 @@ const api: Api = {
     ipcRenderer.invoke('shell:trashHolds', paths),
   keepsTrash: (path: string): Promise<boolean> => ipcRenderer.invoke('shell:keepsTrash', path),
   sameFile: (a: string, b: string): Promise<boolean> => ipcRenderer.invoke('files:sameFile', a, b),
+  fileIdentity: (path: string): Promise<string | undefined> =>
+    ipcRenderer.invoke('files:identity', path),
   retireSuperseded: (path: string, titles: string[]): Promise<'retired' | 'used'> =>
     ipcRenderer.invoke('shell:retireSuperseded', path, titles),
   trashList: (): Promise<TrashEntry[]> => ipcRenderer.invoke('trash:list'),
   trashRestore: (id: string, from?: 'undo'): Promise<{ restoredTo: string }> =>
     ipcRenderer.invoke('trash:restore', id, from),
+  reportBaked: (files: Record<string, BakedDials>): void => {
+    void ipcRenderer.invoke('files:baked', files)
+  },
   trashRemove: (id: string): Promise<void> => ipcRenderer.invoke('trash:remove', id),
   trashEmpty: (): Promise<void> => ipcRenderer.invoke('trash:empty'),
   trashReveal: (): Promise<void> => ipcRenderer.invoke('trash:reveal'),
@@ -442,6 +497,9 @@ const api: Api = {
     buckets: number,
   ): Promise<{ peaks: number[]; rms: number[] } | null> =>
     invokeAudio('audio:waveformWindow', path, startSec, durSec, buckets),
+  sideLevels: (path) => invokeAudio('audio:sideLevels', path),
+  splitSide: (path, pieces) => invokeAudio('audio:splitSide', path, pieces),
+  cancelSplitSide: (path) => invokeAudio('audio:cancelSplitSide', path),
   declickPreview: (path, mode) => ipcRenderer.invoke('audio:declickPreview', path, mode),
   onDeclickPreviewProgress: (fn: (done: number) => void) => {
     const listener = (_e: unknown, done: number): void => fn(done)
@@ -459,8 +517,8 @@ const api: Api = {
   readDuration: (path: string) => ipcRenderer.invoke('audio:duration', path),
   readMeta: (path: string) => ipcRenderer.invoke('audio:meta', path),
   readMetaLight: (path: string) => ipcRenderer.invoke('audio:metaLight', path),
-  readMetaCached: (rows: { path: string; light: boolean }[]) =>
-    ipcRenderer.invoke('audio:metaCached', rows),
+  readMetaCached: (rows: { path: string; light: boolean }[], onScreen?: boolean) =>
+    ipcRenderer.invoke('audio:metaCached', rows, onScreen),
   readCover: (path: string) => ipcRenderer.invoke('audio:cover', path),
   readCoverFull: (path: string) => ipcRenderer.invoke('audio:coverFull', path),
   onMenuCommand: (cb: (id: string) => void) => {
@@ -502,6 +560,8 @@ const api: Api = {
   },
   setDockFrames: (frames: DockIconFrames): void => ipcRenderer.send('dock:frames', frames),
   setDockPlaying: (playing: boolean): void => ipcRenderer.send('dock:playing', playing),
+  setPlaybackSounding: (sounding: boolean): void => ipcRenderer.send('playback:sounding', sounding),
+  setHeldPaths: (paths: string[]): void => ipcRenderer.send('playback:held', paths),
 }
 
 contextBridge.exposeInMainWorld('api', api)

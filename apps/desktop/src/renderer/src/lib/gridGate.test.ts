@@ -36,4 +36,20 @@ describe('gridGate', () => {
       }),
     ).toBe('editor.cues.grid.varying')
   })
+
+  // A grid fitted to the file that plays would be written inside an analysis of another audio.
+  it('closes the grid of a track whose program analysed another audio, before any other reason', () => {
+    const other = { analysed: true, clockLeadMs: null, analysisMs: 389_170, fileMs: 411_340 }
+    expect(gridGate({ ...open, read: other })).toBe('editor.cues.grid.otherAudio')
+    expect(gridGate({ ...open, read: other, onSurcoGrid: true })).toBe(
+      'editor.cues.grid.otherAudio',
+    )
+    expect(gridGate({ ...open, read: { ...other, fileMs: 389_200 } })).toBeNull()
+  })
+
+  // Relocated, the draft's grid is on today's audio, and its save writes today's wave too.
+  it("opens the grid of such a track once its draft is relocated onto today's audio", () => {
+    const other = { analysed: true, clockLeadMs: null, analysisMs: 389_170, fileMs: 411_340 }
+    expect(gridGate({ ...open, read: other, relocated: true })).toBeNull()
+  })
 })

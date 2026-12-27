@@ -1,8 +1,44 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { FlushResult } from './libraryRepointFlush'
-import { serialLibraryFlush, syncLibraryTags, tagSyncOf } from './libraryTagSync'
+import {
+  beforeEachLibraryFlush,
+  serialLibraryFlush,
+  syncLibraryTags,
+  tagSyncOf,
+} from './libraryTagSync'
 
 const NOTHING = { outcome: 'nothing' } as const
+
+describe('tagSyncOf', () => {
+  // Unify left a track alone in Engine DJ because Engine spelled it another way, and the
+  // sheet said nothing: the DJ found the old spelling there later and took it for a bug.
+  it('counts the tracks a library kept because it spelled them its own way', () => {
+    const skipped = [
+      { track: 'a', reason: 'changed' },
+      { track: 'b', reason: 'changed' },
+      { track: 'c', reason: 'ambiguous' },
+    ]
+    expect(tagSyncOf({ written: 1, skipped }, 'engine-running')).toEqual({
+      outcome: 'updated',
+      count: 1,
+      kept: 2,
+    })
+    expect(tagSyncOf({ written: 0, skipped }, 'engine-running')).toEqual({
+      outcome: 'nothing',
+      kept: 2,
+    })
+    expect(tagSyncOf({ written: 0, skipped: [] }, 'engine-running')).toEqual(NOTHING)
+  })
+
+  it('counts a track updated in part with the ones a library kept', () => {
+    const skipped = [{ track: 'a', reason: 'changed' }]
+    expect(tagSyncOf({ written: 2, skipped, keptInPart: 1 }, 'engine-running')).toEqual({
+      outcome: 'updated',
+      count: 2,
+      kept: 2,
+    })
+  })
+})
 
 describe('syncLibraryTags', () => {
   // The files are already right, so a library failing must not cost the others their update.
@@ -124,5 +160,27 @@ describe('tagSyncOf', () => {
     ],
   ] as const)('says %s', (_name, result, expected) => {
     expect(tagSyncOf(result, 'rekordbox-running')).toEqual(expected)
+  })
+})
+
+// The disks are looked at off the main thread right before each write, which then finds the
+// libraries on them without waiting for the ones that sleep.
+describe('beforeEachLibraryFlush', () => {
+  it('runs before each write, and a failure of it does not stop the write', async () => {
+    const order: string[] = []
+    const stop = beforeEachLibraryFlush(async () => {
+      order.push('disks')
+      throw new Error('disk gone')
+    })
+    try {
+      await Promise.all([
+        serialLibraryFlush(async () => order.push('first')),
+        serialLibraryFlush(async () => order.push('second')),
+      ])
+    } finally {
+      stop()
+    }
+    await serialLibraryFlush(async () => order.push('third'))
+    expect(order).toEqual(['disks', 'first', 'disks', 'second', 'third'])
   })
 })

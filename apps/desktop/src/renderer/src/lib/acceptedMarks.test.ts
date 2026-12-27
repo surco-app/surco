@@ -185,6 +185,7 @@ function setup({
               ...(r.grid && { grid: r.grid, gridFingerprint: r.gridFingerprint }),
             })
           else write(r.contentId, r.wanted)
+        return { skipped: [] }
       }),
       settle: vi.fn<Api['cues']['settle']>(async (id) => {
         if (refusing.has(id)) queue.delete(id)

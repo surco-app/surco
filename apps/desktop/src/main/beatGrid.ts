@@ -1,6 +1,13 @@
-import type { GridAudit } from '../shared/gridAudit'
+import { AUDIT_STEP_BEATS, type GridAudit } from '../shared/gridAudit'
 import { START_SLACK_MS } from '../shared/gridEdit'
+import {
+  type GridEngine,
+  type GridEngineData,
+  type GridMeasureInput,
+  gridEngine,
+} from '../shared/gridEngine'
 import type { GridSignals } from '../shared/gridSure'
+import { settleHalves } from '../shared/halfBeat'
 import { detectBpm } from './tempo'
 
 const HOP = 32
@@ -44,8 +51,12 @@ function hitStart(rises: number[], steepest: number): number {
 }
 
 // Which way of hearing the hit a kept fit or audit came from. 2 chooses it by the kick's click;
-// what was kept before carries none and is heard again when its DJ asks about the track.
-export const GRID_DETECTOR = 2
+// what was kept before carries none and is heard again when its DJ asks about the track. 3 reads
+// the grid continuously, where 2 could move a whole step for under a millisecond, and hears
+// rekordbox's grid with its PQT2 fractions: the list shows what 2 read until its sweep hears the
+// track again, once. 4 stops folding a long stretch heard at another level half a beat away, so a
+// track whose kicks come back late after a pause no longer reads on the off-beat.
+export const GRID_DETECTOR = 4
 
 export interface BeatGridFit {
   bpm: number
@@ -53,6 +64,9 @@ export interface BeatGridFit {
   phases?: { ms: number; firstMs: number }[]
   fine?: { ms: number; firstMs: number }[]
   detector?: number
+  // What the engine the app is built with read from the audio. A fit kept before it read anything
+  // has none, and is read as it always was.
+  engineData?: GridEngineData
 }
 
 function energy(pcm: Float32Array, hop = HOP): Float32Array {
@@ -87,7 +101,7 @@ function foldedMeans(
   }
 }
 
-function risesOf(mean: (bin: number) => number, bins: number): number[] {
+export function risesOf(mean: (bin: number) => number, bins: number): number[] {
   const reach = (2 * bins) / BINS
   return Array.from({ length: bins }, (_, b) => {
     let rise = 0
@@ -212,20 +226,44 @@ function bandsOf(pcm: Float32Array, sampleRate: number, hop: number): Bands {
   }
 }
 
-export function fitBeatGrid(pcm: Float32Array, sampleRate: number): BeatGridFit | null {
+// The engine is a module of its own, out of the public tests' reach. One that fails reads nothing,
+// and the track keeps the fit the public detector heard instead of going unmeasured.
+function measured(engine: GridEngine, input: GridMeasureInput): GridEngineData | undefined {
+  try {
+    return engine.measure(input)
+  } catch {
+    return undefined
+  }
+}
+
+export function fitBeatGrid(
+  pcm: Float32Array,
+  sampleRate: number,
+  engine: GridEngine = gridEngine,
+): BeatGridFit | null {
   const coarse = detectBpm(pcm.subarray(0, sampleRate * COARSE_SECONDS), sampleRate)
   if (!coarse) return null
   const { bpm } = coarse
   const periodFrames = (60 * sampleRate) / HOP / bpm
   const bands = bandsOf(pcm, sampleRate, HOP)
   const periodMs = 60000 / bpm
-  return {
+  const fit = {
     bpm,
     firstMs: steepestRise(bands, periodFrames) * periodMs,
     phases: phasesOf(bands, periodFrames, periodMs, sampleRate),
     fine: finePhasesOf(pcm, bpm, sampleRate),
     detector: GRID_DETECTOR,
   }
+  const engineData = measured(engine, {
+    low: bands.low,
+    full: bands.full,
+    sampleRate,
+    hop: HOP,
+    fit: { bpm, firstMs: fit.firstMs, phases: fit.phases },
+  })
+  // No key at all when the engine reads nothing: the cache compares fits, and the basic engine
+  // has to keep exactly the fit this detector always kept.
+  return engineData === undefined ? fit : { ...fit, engineData }
 }
 
 function finePhasesOf(
@@ -288,7 +326,17 @@ export type GridAuditRun = Pick<GridAudit, 'windows' | 'total'> & {
 }
 
 const AUDIT_WINDOW_BEATS = 16
-const AUDIT_STEP_BEATS = 8
+// Read in whole 192nds of a beat, a window's reading moved in steps of 2.4 ms at 128 BPM: a grid
+// floored to the millisecond tipped a step in one case in six, and a hit between two rises
+// swung from one to the other. The window is read with its bins laid at twelve offsets, a
+// twelfth of a bin apart, and the readings averaged: each moves only when its own edges are
+// crossed, so together they move with the beats, and on average they read where the whole-bin
+// reading did over every place its bins could fall, which is what the tolerance and the sure
+// ratio were set on. A parabola through the peak, or bins shared between neighbours, read the
+// asymmetric rise of a kick 0.4 to 1.7 ms earlier than that. What is left is a step of a
+// twelfth of a bin, 0.2 ms at 128 BPM; each offset more costs some 0.65 ms of a 25 ms audit.
+const AUDIT_OFFSETS = 12
+const AUDIT_SUB_BINS = FINE_BINS * AUDIT_OFFSETS
 
 // An intro or outro with no kick still has hats, bass and percussion, often played a little
 // behind the beat: measured there, a grid that sits on the kick reads as laid early and Auto
@@ -316,6 +364,81 @@ interface KickedWindow {
   offsetMs: number
 }
 
+// Running totals over the sub-bins, twice round, so a bin that wraps past the last sub-bin is
+// still one difference.
+function runningTotals(sub: Float64Array): Float64Array {
+  const out = new Float64Array(2 * AUDIT_SUB_BINS + 1)
+  for (let s = 0; s < 2 * AUDIT_SUB_BINS; s++) out[s + 1] = out[s] + sub[s % AUDIT_SUB_BINS]
+  return out
+}
+
+// risesOf over means already taken, as an array: called through a closure for every bin, it
+// took a third of the audit's time across the offsets. The sums run in the same order, so the
+// rises are the same to the last bit.
+export function risesIn(means: Float64Array): number[] {
+  const reach = (2 * FINE_BINS) / BINS
+  const rises = new Array<number>(FINE_BINS)
+  for (let b = 0; b < FINE_BINS; b++) {
+    let rise = 0
+    for (let k = 1; k <= reach; k++) {
+      const up = b + k
+      const down = b - k
+      rise +=
+        means[up < FINE_BINS ? up : up - FINE_BINS] - means[down < 0 ? down + FINE_BINS : down]
+    }
+    rises[b] = rise
+  }
+  return rises
+}
+
+// One window read with its bins laid from an offset of a fraction of a bin: the sums of those bins, as the
+// whole-bin audit took them, from the sub-bins they cover.
+function readAtOffset(
+  totals: Float64Array[],
+  hitTotals: Float64Array,
+  offset: number,
+): { phase: number; sure: boolean; kick: number } {
+  const logMeans = totals.map(() => new Float64Array(FINE_BINS))
+  for (let b = 0; b < FINE_BINS; b++) {
+    const from = b * AUDIT_OFFSETS - offset + AUDIT_SUB_BINS
+    const to = from + AUDIT_OFFSETS
+    const hits = hitTotals[to] - hitTotals[from]
+    for (let band = 0; band < totals.length; band++)
+      logMeans[band][b] = Math.log(
+        (totals[band][to] - totals[band][from]) / (hits || 1) + LEVEL_FLOOR,
+      )
+  }
+  const meanOf = (band: number) => {
+    const means = logMeans[band]
+    return (bin: number): number =>
+      means[bin < 0 ? bin + FINE_BINS : bin < FINE_BINS ? bin : bin - FINE_BINS]
+  }
+  const [level, low] = [meanOf(0), meanOf(1)]
+  const { best, chosen, steepest, scored } = hitBin(
+    risesIn(logMeans[0]),
+    risesIn(logMeans[2]),
+    level,
+    low,
+  )
+  const apart = apartIn(FINE_BINS)
+  const half = FINE_BINS / 2
+  let second = 0
+  for (let b = 0; b < FINE_BINS; b++)
+    if (
+      scored[b] > second &&
+      apart(b, chosen) &&
+      apart(b, chosen + half) &&
+      apart(b, steepest) &&
+      apart(b, steepest + half)
+    )
+      second = scored[b]
+  return {
+    phase: (best + 0.5 - offset / AUDIT_OFFSETS) / FINE_BINS - 0.5,
+    sure: !(second > 0 && scored[steepest] / second < FINE_SURE_RATIO),
+    kick: Math.max(...risesIn(logMeans[1])),
+  }
+}
+
 function kickedWindows(
   pcm: Float32Array,
   sampleRate: number,
@@ -327,69 +450,86 @@ function kickedWindows(
   let total = 0
   for (const l of levels) total += l
   const loud = (total / Math.max(1, levels.length)) * SILENT_WINDOW_RATIO
-  const heard: (KickedWindow & { kick: number })[] = []
+  const heard: (KickedWindow & { period: number; kick: number })[] = []
   let count = 0
   for (let i = 0; i + AUDIT_WINDOW_BEATS < beatsMs.length; i += AUDIT_STEP_BEATS) {
     count++
-    const sum = new Float64Array(FINE_BINS)
-    const lowSum = new Float64Array(FINE_BINS)
-    const clickSum = new Float64Array(FINE_BINS)
-    const hits = new Float64Array(FINE_BINS)
+    const subSums = [levels, lows, clicks].map(() => new Float64Array(AUDIT_SUB_BINS))
+    const subHits = new Float64Array(AUDIT_SUB_BINS)
     let level = 0
     let frames = 0
     for (let k = i; k < i + AUDIT_WINDOW_BEATS; k++) {
       const beat = beatsMs[k]
       const period = beatsMs[k + 1] - beat
-      const from = Math.max(0, Math.floor((beat - period / 2 - leadMs) / msPerFrame))
-      const to = Math.min(levels.length, Math.floor((beat + period / 2 - leadMs) / msPerFrame))
+      // The frames from the first half beat on, up to the next: flooring started on the frame
+      // before it, which fell outside the beat and was skipped, and so one frame of every
+      // off-beat went unheard, a different one for every 1.45 ms the grid moved.
+      const from = Math.max(0, Math.ceil((beat - period / 2 - leadMs) / msPerFrame))
+      const to = Math.min(levels.length, Math.ceil((beat + period / 2 - leadMs) / msPerFrame))
       for (let f = from; f < to; f++) {
-        const bin = Math.floor(((f * msPerFrame + leadMs - beat) / period + 0.5) * FINE_BINS)
-        if (bin < 0 || bin >= FINE_BINS) continue
-        sum[bin] += levels[f]
-        lowSum[bin] += lows[f]
-        clickSum[bin] += clicks[f]
-        hits[bin]++
+        const sub = Math.floor(((f * msPerFrame + leadMs - beat) / period + 0.5) * AUDIT_SUB_BINS)
+        if (sub < 0 || sub >= AUDIT_SUB_BINS) continue
+        subSums[0][sub] += levels[f]
+        subSums[1][sub] += lows[f]
+        subSums[2][sub] += clicks[f]
+        subHits[sub]++
         level += levels[f]
         frames++
       }
     }
     if (frames === 0 || level / frames < loud) continue
-    const meanOf =
-      (sums: Float64Array) =>
-      (bin: number): number => {
-        const at = ((bin % FINE_BINS) + FINE_BINS) % FINE_BINS
-        return Math.log(sums[at] / (hits[at] || 1) + LEVEL_FLOOR)
-      }
-    const { best, chosen, steepest, scored } = hitBin(
-      risesOf(meanOf(sum), FINE_BINS),
-      risesOf(meanOf(clickSum), FINE_BINS),
-      meanOf(sum),
-      meanOf(lowSum),
+    const totals = subSums.map(runningTotals)
+    const hitTotals = runningTotals(subHits)
+    const reads = Array.from({ length: AUDIT_OFFSETS }, (_, offset) =>
+      readAtOffset(totals, hitTotals, offset),
     )
-    const apart = apartIn(FINE_BINS)
-    const second = Math.max(
-      0,
-      ...scored.filter((_, b) =>
-        [chosen, chosen + FINE_BINS / 2, steepest, steepest + FINE_BINS / 2].every((at) =>
-          apart(b, at),
-        ),
-      ),
-    )
-    if (second > 0 && scored[steepest] / second < FINE_SURE_RATIO) continue
+    // A window counts when most of its offsets are sure of the hit, as the whole-bin audit was
+    // sure of it at most of the places its bins could fall.
+    if (2 * reads.filter((r) => r.sure).length < AUDIT_OFFSETS) continue
     const period = (beatsMs[i + AUDIT_WINDOW_BEATS] - beatsMs[i]) / AUDIT_WINDOW_BEATS
-    const phase = (best + 0.5) / FINE_BINS - 0.5
-    const folded = Math.abs(phase) > 0.25 ? phase - Math.sign(phase) * 0.5 : phase
+    // Offsets are brought within a quarter beat of the first, so a hit read either side of a
+    // wrap is averaged once and not as its mean with the other side. On a grid at half the tempo
+    // an equal kick sits on either half and each offset may take either, so the mean is taken
+    // over both halves and then put on the half most offsets heard. Which half the window is on
+    // across the track is left to settleHalves.
+    const first = reads[0].phase
+    const aligned =
+      reads.reduce((sum, r) => sum + r.phase - Math.round((r.phase - first) / 0.5) * 0.5, 0) /
+      AUDIT_OFFSETS
+    const onAligned = reads.filter((r) => {
+      const apart = r.phase - aligned
+      return Math.abs(apart - Math.round(apart)) < 0.25
+    }).length
+    const mean = 2 * onAligned >= AUDIT_OFFSETS ? aligned : aligned + 0.5
     heard.push({
       ms: beatsMs[i + AUDIT_WINDOW_BEATS / 2],
-      offsetMs: folded * period + REKORDBOX_BEAT_AFTER_RISE_MS,
-      kick: Math.max(...risesOf(meanOf(lowSum), FINE_BINS)),
+      offsetMs: (mean - Math.ceil(mean - 0.5)) * period,
+      period,
+      kick: reads.reduce((sum, r) => sum + r.kick, 0) / AUDIT_OFFSETS,
     })
   }
   const kicks = heard.map((w) => w.kick).sort((a, b) => a - b)
   const typical = kicks[kicks.length >> 1] ?? 0
   const kicked = heard.filter((w) => w.kick >= KICK_RISE_SHARE * typical)
+  // A window heard on the other half is folded unless a long run of them sits at another level
+  // than the kicks around it, a real jump in the music. Settled on the median period, each
+  // window then moves by its own half beat.
+  const typicalPeriod = percentile(
+    kicked.map((w) => w.period),
+    0.5,
+  )
+  const settled = settleHalves(
+    kicked.map(({ ms, offsetMs }) => ({ ms, d: offsetMs })),
+    typicalPeriod,
+  )
   return {
-    kicked: kicked.map(({ ms, offsetMs }) => ({ ms, offsetMs })),
+    kicked: kicked.map(({ ms, offsetMs, period }, i) => ({
+      ms,
+      offsetMs:
+        offsetMs +
+        (Math.round((settled[i] - offsetMs) / (typicalPeriod / 2)) * period) / 2 +
+        REKORDBOX_BEAT_AFTER_RISE_MS,
+    })),
     total: count - (heard.length - kicked.length),
   }
 }
@@ -606,8 +746,9 @@ export function ownBeatGrid(
   const levels = energy(pcm)
   const laid = fittedBeats(fit, shiftMs, durationMs)
   if (laid.length === 0) return null
-  // The audit folds each kick to the nearer of the beat and the off-beat, so the line bends the
-  // grid onto the kick or exactly half a beat from it, whichever half the fit took.
+  // The audit folds a kick heard on the other half back to the beat, so the line bends the grid
+  // onto the kick or exactly half a beat from it, whichever half the fit took. A long stretch
+  // that sits at another level is kept as heard, so a drift past a quarter beat is followed.
   const line = driftLine(auditGrid(pcm, sampleRate, laid, shiftMs).windows)
   // A beat at ms moves to ms + a + b·ms, so the anchor fittedBeats lays the grid from moves the
   // same way and the period stretches by 1 + b.

@@ -11,6 +11,7 @@ import type {
   TrashEntry,
 } from '../../../shared/types'
 import { baseName } from '../lib/baseName'
+import { PRIMARY_BUTTON_SMALL, SECONDARY_BUTTON_SMALL } from '../lib/buttons'
 import { type ProgramState, programState } from '../lib/copiesView'
 import { useOpenSettings } from '../lib/openSettingsContext'
 import { isWindows } from '../lib/platform'
@@ -69,15 +70,12 @@ const STATE_TONE: Record<ProgramState, string> = {
   untouched: 'text-fg-faint',
 }
 
-const BUTTON =
-  'press flex items-center gap-1 whitespace-nowrap rounded-lg border border-[var(--color-line-strong)] px-3 py-1.5 text-section text-fg hover:bg-[var(--color-hover)] disabled:opacity-40 disabled:hover:bg-transparent'
-const PRIMARY =
-  'press whitespace-nowrap rounded-lg bg-[var(--color-accent)] px-3 py-1.5 text-section font-semibold text-[var(--color-on-accent)] hover:bg-[var(--color-accent-hover)] disabled:opacity-40 disabled:hover:bg-[var(--color-accent)]'
+const BUTTON = `${SECONDARY_BUTTON_SMALL} whitespace-nowrap`
 const SECTION =
   'grid grid-cols-[44px_1fr_auto] items-center gap-x-3.5 border-t border-[var(--color-line)] py-4.5 first:border-t-0'
 const BADGE =
   'flex h-11 w-11 items-center justify-center rounded-[10px] bg-[var(--color-hover)] text-fg-muted'
-const FACTS = 'mt-1.5 grid grid-cols-[13rem_11rem_minmax(0,1fr)] gap-x-5.5'
+const LINE = 'mt-0.5 text-pretty text-section text-fg-faint'
 const LIST = 'rounded-[10px] border border-[var(--color-line)] bg-[var(--color-ink)] px-3 py-1'
 
 export function formatBytes(bytes: number, lng: string): string {
@@ -132,27 +130,6 @@ function useWhen(): {
   }
 }
 
-function Fact({
-  label,
-  testId,
-  className = 'text-fg',
-  children,
-}: {
-  label: string
-  testId: string
-  className?: string
-  children: React.ReactNode
-}): React.JSX.Element {
-  return (
-    <div>
-      <div className="text-label tracking-wide text-fg-faint uppercase">{label}</div>
-      <div data-testid={testId} className={`text-section ${className}`}>
-        {children}
-      </div>
-    </div>
-  )
-}
-
 function Collapse({
   open,
   testId,
@@ -189,7 +166,6 @@ function ProgramSection({
 }): React.JSX.Element {
   const { t: tr, i18n } = useTranslation()
   const { when, whenInSentence } = useWhen()
-  const openSettings = useOpenSettings()
   const [open, setOpen] = useState(false)
   const { program, copies } = entry
   const name = tr(`sources.${program}`)
@@ -204,12 +180,8 @@ function ProgramSection({
       </div>
       <div className="min-w-0">
         <h2 className="text-sm font-semibold text-fg">{name}</h2>
-        <div className={FACTS}>
-          <Fact
-            label={tr('copies.facts.state')}
-            testId={`copies-state-${program}`}
-            className={STATE_TONE[state]}
-          >
+        <p className={LINE}>
+          <span data-testid={`copies-state-${program}`} className={STATE_TONE[state]}>
             {state === 'ok' ? (
               <>
                 <span
@@ -222,27 +194,27 @@ function ProgramSection({
             ) : (
               tr(`copies.state.${state}`, { count: entry.pending, program: name })
             )}
-            {state === 'untouched' && (
-              <button
-                type="button"
-                data-testid={`copies-settings-${program}`}
-                onClick={() => openSettings('programs')}
-                className="press mt-0.5 block text-section text-[var(--color-accent)] hover:underline"
-              >
-                {tr('copies.changeInSettings')}
-              </button>
-            )}
-          </Fact>
+          </span>
           {listed.length > 0 && (
-            <Fact label={tr('copies.facts.last')} testId={`copies-last-${program}`}>
-              {when(Math.max(...listed.map((c) => c.takenAt)))}
-            </Fact>
+            <>
+              {' · '}
+              <span data-testid={`copies-last-${program}`}>
+                {tr('copies.lastBackup', {
+                  when: whenInSentence(Math.max(...listed.map((c) => c.takenAt))),
+                })}
+              </span>
+              {' · '}
+              <span data-testid={`copies-kept-${program}`}>
+                {[
+                  copies.length > 0 && tr('copies.savedCount', { count: copies.length }),
+                  entry.restore && tr('copies.reason.restore'),
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </span>
+            </>
           )}
-          <Fact label={tr('copies.facts.kept')} testId={`copies-kept-${program}`}>
-            {copies.length}
-            {entry.restore && ` · ${tr('copies.reason.restore')}`}
-          </Fact>
-        </div>
+        </p>
       </div>
       <div className="flex gap-2">
         {listed.length > 0 && (
@@ -267,7 +239,7 @@ function ProgramSection({
             data-testid={`copies-restore-${program}`}
             disabled={restoring}
             onClick={() => onAsk(copies[0])}
-            className={PRIMARY}
+            className={`whitespace-nowrap ${PRIMARY_BUTTON_SMALL}`}
           >
             {tr('copies.restore')}
           </button>
@@ -448,9 +420,11 @@ function MusicFiles({
                     >
                       {replacement && entry.reason === 'renamed'
                         ? tr('copies.music.renamedTo', { name: replacement })
-                        : replacement && replacement !== entry.name
-                          ? tr('copies.music.replacedBy', { name: replacement })
-                          : tr(`trash.reason.${entry.reason}`)}
+                        : replacement && entry.reason === 'moved'
+                          ? tr('copies.music.movedTo', { name: replacement })
+                          : replacement && replacement !== entry.name
+                            ? tr('copies.music.replacedBy', { name: replacement })
+                            : tr(`trash.reason.${entry.reason}`)}
                     </div>
                     <div className="truncate text-xs text-fg-faint">
                       <Tooltip label={folderOf(entry.originalPath)} />
@@ -569,7 +543,7 @@ function MusicSection({
   openMusic: boolean
 }): React.JSX.Element {
   const { t: tr, i18n } = useTranslation()
-  const { when } = useWhen()
+  const { whenInSentence } = useWhen()
   const [open, setOpen] = useState(openMusic)
   const ref = useRef<HTMLElement>(null)
   const { entries } = trash
@@ -588,25 +562,23 @@ function MusicSection({
       <div className="min-w-0">
         <h2 className="text-sm font-semibold text-fg">{tr('copies.music.title')}</h2>
         {entries.length > 0 && (
-          <div className={FACTS}>
-            <Fact
-              label={tr('copies.facts.state')}
-              testId="copies-state-music"
-              className="text-[var(--color-good)]"
-            >
+          <p className={LINE}>
+            <span data-testid="copies-state-music" className="text-[var(--color-good)]">
               {tr('copies.music.state')}
-            </Fact>
-            <Fact label={tr('copies.facts.last')} testId="copies-last-music">
-              {when(last)}
-            </Fact>
-            <Fact label={tr('copies.music.kept')} testId="copies-kept-music">
+            </span>
+            {' · '}
+            <span data-testid="copies-last-music">
+              {tr('copies.lastBackup', { when: whenInSentence(last) })}
+            </span>
+            {' · '}
+            <span data-testid="copies-kept-music">
               {tr('copies.music.summary', {
                 count: entries.length,
                 size: formatBytes(total, i18n.language),
                 max: formatBytes(trash.maxBytes, i18n.language),
               })}
-            </Fact>
-          </div>
+            </span>
+          </p>
         )}
       </div>
       <div className="flex gap-2">
@@ -652,6 +624,7 @@ export function CopiesScreen({
 }: Props): React.JSX.Element {
   const { t: tr } = useTranslation()
   const { whenInSentence } = useWhen()
+  const openSettings = useOpenSettings()
   const [asking, setAsking] = useState<{ program: LibraryProgram; copyId: string } | null>(null)
   const [outcomes, setOutcomes] = useState<Partial<Record<LibraryProgram, Outcome>>>({})
   const [restoring, setRestoring] = useState(0)
@@ -731,14 +704,24 @@ export function CopiesScreen({
           <span className="text-section text-fg-faint">
             {tr('copies.footer', { days: trash.retentionDays })}
           </span>
-          <button
-            type="button"
-            data-testid="copies-reveal"
-            onClick={onReveal}
-            className="press text-section text-[var(--color-accent)] hover:underline"
-          >
-            {tr(isWindows() ? 'copies.revealWin' : 'copies.reveal')}
-          </button>
+          <span className="flex shrink-0 gap-4">
+            <button
+              type="button"
+              data-testid="copies-settings"
+              onClick={() => openSettings('programs')}
+              className="press whitespace-nowrap text-section text-[var(--color-accent)] hover:underline"
+            >
+              {tr('copies.changeInSettings')}
+            </button>
+            <button
+              type="button"
+              data-testid="copies-reveal"
+              onClick={onReveal}
+              className="press whitespace-nowrap text-section text-[var(--color-accent)] hover:underline"
+            >
+              {tr(isWindows() ? 'copies.revealWin' : 'copies.reveal')}
+            </button>
+          </span>
         </footer>
       </div>
       <ModalExit>

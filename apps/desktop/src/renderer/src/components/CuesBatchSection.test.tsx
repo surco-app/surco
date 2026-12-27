@@ -16,6 +16,7 @@ import type {
   Settings,
   TrackCues,
 } from '../../../shared/types'
+import { trackCuesQuery } from '../hooks/useTrackCues'
 import i18n from '../i18n'
 import { keepMarksDone } from '../lib/acceptedMarks'
 import { keepAutoMarkRun } from '../lib/cueAutoMark'
@@ -25,14 +26,16 @@ import {
   cueDraftKey,
   keepAutoMark,
   keepDraft,
+  keepGridAdjust,
   keptDrafts,
   resetCueSession,
   subscribeCueDrafts,
   unsavedCueTracks,
 } from '../lib/cueSession'
+import { runGridBatch } from '../lib/gridBatchRun'
 import type { PhrasedComment } from '../lib/phraseCountBatch'
 import { SettingsProvider } from '../lib/settingsContext'
-import { installApi } from '../test/api'
+import { installApi, testSettings } from '../test/api'
 import { CuesBatchSection } from './CuesBatchSection'
 
 const recordCueEdits = vi.hoisted(() => vi.fn())
@@ -81,6 +84,7 @@ function setup(
   cues: Record<string, TrackCues['cues']> = {},
   phrased: PhrasedComment[] = [],
   props: Partial<Parameters<typeof CuesBatchSection>[0]> = {},
+  reads: Record<string, Partial<TrackCues>> = {},
 ) {
   const calls: string[] = []
   const askToApply = vi.fn<Api['dj']['askToApply']>(async () => {
@@ -100,6 +104,7 @@ function setup(
   const saveRekordboxCues = vi.fn<Api['cues']['save']>(async (reqs) => {
     calls.push('save')
     takeSave(reqs)
+    return { skipped: [] }
   })
   const saveComments = vi.fn<Api['cues']['saveComments']>(async () => {
     calls.push('saveComments')
@@ -119,6 +124,7 @@ function setup(
         ...READ,
         contentId: id,
         cues: cuesOf(id),
+        ...reads[id],
       })),
       liveCues: vi.fn<Api['cues']['liveCues']>(async (ids) =>
         Object.fromEntries(
@@ -740,6 +746,18 @@ describe('Phrases over several selected tracks', () => {
     expect(onCommentsSaved).toHaveBeenCalledWith([PHRASED[0]], true)
   })
 
+  // Main wrote nothing for a track it told as analysed on another audio: its count stays
+  // pending rather than read as saved. Told by content id, not by file.
+  it('keeps pending the count main refused for another audio, the others saved', async () => {
+    const { saveComments, onCommentsSaved } = setup({}, TARGETS, {}, PHRASED)
+    saveComments.mockResolvedValueOnce({ failed: [], unwritten: [], skipped: ['104'] })
+    fireEvent.click(await putPhrases())
+    await waitFor(() =>
+      expect(screen.getByTestId('cues-batch-comments-save')).toHaveTextContent('Save 1 comment'),
+    )
+    expect(onCommentsSaved).toHaveBeenCalledWith([PHRASED[0]], true)
+  })
+
   const holdSave = (saveComments: ReturnType<typeof setup>['saveComments']) => {
     let finish: (r: { failed: string[]; unwritten: string[] }) => void = () => {}
     saveComments.mockImplementationOnce(() => new Promise((resolve) => (finish = resolve)))
@@ -876,11 +894,9 @@ describe('Cues over several selected tracks', () => {
   // flow they pick, not whichever happened to be active, and saying how many it will touch.
   it('picks the flow from the section header, since it shapes everything below and is not an action', () => {
     const { onFlow } = setup()
-    const header = screen.getByTestId('cues-multi-header')
+    const header = screen.getByTestId('section-title')
     fireEvent.click(within(header).getByTestId('cues-batch-flow'))
-    fireEvent.click(
-      screen.getByRole('option', { name: i18n.t(`cueFlows.builtIn.${ONE_AT_32.id}`) }),
-    )
+    fireEvent.click(screen.getByTestId(`cues-batch-flow-option-${ONE_AT_32.id}`))
     expect(onFlow).toHaveBeenCalledWith(ONE_AT_32.id)
   })
 
@@ -902,6 +918,66 @@ describe('Cues over several selected tracks', () => {
     expect(screen.queryByTestId('cues-auto-mark-all')).toBeNull()
   })
 
+  // Several tracks are marked with the same flows as one, so the DJ picks from the same rows.
+  it('draws each flow on the example track in the picker for several tracks too', () => {
+    setup()
+    fireEvent.click(screen.getByTestId('cues-batch-flow'))
+    const hots = within(screen.getByTestId(`cues-batch-flow-option-${ONE_AT_32.id}`))
+      .getAllByTestId(new RegExp(`^cues-batch-flow-option-${ONE_AT_32.id}-hot-`))
+      .map((el) => el.textContent)
+    expect(hots).toEqual(['A', 'B'])
+    expect(screen.getByTestId(`cues-batch-flow-option-${ONE_AT_32.id}-calls`)).toHaveTextContent(
+      '2',
+    )
+    expect(screen.getByTestId('cues-batch-flow-option-mix-in')).toHaveAccessibleName(
+      'Mix in 64. Hot cue 16 bars before. 2 CALLs, 2 hot cues',
+    )
+  })
+
+  it('draws and counts in the several-track picker what the flow places in the selection’s program', () => {
+    setup({}, [
+      { contentId: 'serato:/m/a.wav', path: '/m/a.wav', label: 'Maniac' },
+      { contentId: 'serato:/m/b.wav', path: '/m/b.wav', label: 'Summer Sky' },
+    ])
+    fireEvent.click(screen.getByTestId('cues-batch-flow'))
+    expect(screen.getByTestId('cues-batch-flow-option-mix-in-3x64-calls')).toHaveTextContent('2')
+  })
+
+  // A selection mixing programs is marked with each track's own slots, and one drawing cannot
+  // show them all: it never draws a mark some track of the selection would not get.
+  describe('on a selection that mixes rekordbox and Traktor', () => {
+    const MIXED = [
+      { contentId: '103', path: '/m/a.wav', label: 'Maniac' },
+      { contentId: 'traktor:HD/:m/:b.wav', path: '/m/b.wav', label: 'Summer Sky' },
+    ]
+    const eight: CueFlow = {
+      ...ONE_AT_32,
+      id: 'eight',
+      name: 'Ocho',
+      rules: [{ ...ONE_AT_32.rules[0], bars: 8, repeat: 4, when: 'always' }],
+    }
+
+    it('draws no CALL beside the hot cues, as Traktor places none', () => {
+      setup({}, MIXED)
+      fireEvent.click(screen.getByTestId('cues-batch-flow'))
+      expect(screen.getByTestId('cues-batch-flow-option-mix-in-3x64-calls')).toHaveTextContent('2')
+      expect(screen.getByTestId('cues-batch-flow-option-mix-in-3x64-hots')).toHaveTextContent('6')
+    })
+
+    it('draws only the seven hot cues Traktor holds of a flow asking for eight', () => {
+      setup({}, MIXED).changeSettings({ cueFlows: [...KEPT, eight] })
+      fireEvent.click(screen.getByTestId('cues-batch-flow'))
+      expect(screen.getByTestId('cues-batch-flow-option-eight-hots')).toHaveTextContent('7')
+      expect(screen.queryByTestId('cues-batch-flow-option-eight-hot-H')).toBeNull()
+    })
+
+    it('leaves a selection only in rekordbox as rekordbox places it', () => {
+      setup()
+      fireEvent.click(screen.getByTestId('cues-batch-flow'))
+      expect(screen.getByTestId('cues-batch-flow-option-mix-in-3x64-calls')).toHaveTextContent('8')
+    })
+  })
+
   // Going through the tracks one by one to accept was the chore, and a second Save after it
   // was one more step for the same answer: accepting writes the cues at once.
   const proposeBoth = () =>
@@ -919,7 +995,7 @@ describe('Cues over several selected tracks', () => {
   it('saves the accepted cues straight away and says how many in how many tracks, so there is no second Save step', async () => {
     const { saveRekordboxCues } = setup()
     proposeBoth()
-    expect(screen.getByTestId('cues-marks-count-proposed')).toHaveTextContent('2')
+    expect(screen.getByTestId('cues-marks-row-proposed-count')).toHaveTextContent('2')
     fireEvent.click(screen.getByTestId('cues-batch-accept'))
     expect(await screen.findByTestId('cues-marks-done')).toHaveTextContent(
       i18n.t('editor.cues.marks.savedIn', {
@@ -930,7 +1006,7 @@ describe('Cues over several selected tracks', () => {
     expect(saveRekordboxCues).toHaveBeenCalledTimes(1)
     expect([...unsavedCueTracks()]).toEqual([])
     expect(autoMarkOf('103')).toEqual({ kind: 'marked' })
-    expect(screen.getByTestId('cues-marks-count-marked')).toHaveTextContent('2')
+    expect(screen.getByTestId('cues-marks-row-marked-count')).toHaveTextContent('2')
     expect(screen.queryByTestId('cues-batch-save')).toBeNull()
   })
 
@@ -995,6 +1071,7 @@ describe('Cues over several selected tracks', () => {
   ) =>
     save.mockImplementation(async (reqs) => {
       for (const r of reqs) cues[r.contentId] = r.wanted.map((w, i) => ({ ...w, id: `n${i}` }))
+      return { skipped: [] }
     })
 
   it('puts back what the tracks had from Deshacer and saves it', async () => {
@@ -1012,7 +1089,7 @@ describe('Cues over several selected tracks', () => {
       ['104', []],
     ])
     await waitFor(() => expect(screen.queryByTestId('cues-marks-done')).toBeNull())
-    expect(screen.getByTestId('cues-marks-count-proposed')).toHaveTextContent('2')
+    expect(screen.getByTestId('cues-marks-row-proposed-count')).toHaveTextContent('2')
     expect(screen.queryByTestId('cues-marks-undo-skipped')).toBeNull()
   })
 
@@ -1100,6 +1177,7 @@ describe('Cues over several selected tracks', () => {
       for (const r of reqs)
         if (r.contentId === waiting) queue[r.contentId] = { wanted: r.wanted, fingerprint: 'f0' }
         else cues[r.contentId] = r.wanted.map((w, i) => ({ ...w, id: `n${i}` }))
+      return { skipped: [] }
     })
   }
 
@@ -1142,6 +1220,7 @@ describe('Cues over several selected tracks', () => {
     saveRekordboxCues.mockImplementation(async (reqs) => {
       client.removeQueries({ queryKey: ['rekordbox-track-cues', T1] })
       for (const r of reqs) cues[r.contentId] = r.wanted.map((w, i) => ({ ...w, id: `n${i}` }))
+      return { skipped: [] }
     })
     proposeBoth()
     fireEvent.click(screen.getByTestId('cues-batch-accept'))
@@ -1162,6 +1241,7 @@ describe('Cues over several selected tracks', () => {
         startDraft([{ ms: bar(8), kind: 1, color: 1 }], 'mine'),
         { path: '/m/a.wav', label: 'Maniac', fingerprint: 'f0' },
       )
+      return { skipped: [] }
     })
     proposeBoth()
     fireEvent.click(screen.getByTestId('cues-batch-accept'))
@@ -1178,7 +1258,9 @@ describe('Cues over several selected tracks', () => {
   it('turns Quitar off while the accept saves, as every other control of the block', async () => {
     const { saveRekordboxCues } = setup()
     let finish = () => {}
-    saveRekordboxCues.mockImplementation(() => new Promise<void>((done) => (finish = done)))
+    saveRekordboxCues.mockImplementation(
+      () => new Promise((done) => (finish = () => done({ skipped: [] }))),
+    )
     proposeBoth()
     fireEvent.click(screen.getByTestId('cues-batch-accept'))
     await waitFor(() => expect(saveRekordboxCues).toHaveBeenCalled())
@@ -1251,9 +1333,10 @@ describe('Cues over several selected tracks', () => {
   // cues: the line counts the tracks that entered, and the refused one is said apart.
   it('counts only the tracks whose save the program took and says the refused one failed', async () => {
     const { saveRekordboxCues, takeSave } = setup()
-    saveRekordboxCues.mockImplementation(async (reqs) =>
-      takeSave(reqs.filter((r) => r.contentId !== '104')),
-    )
+    saveRekordboxCues.mockImplementation(async (reqs) => {
+      takeSave(reqs.filter((r) => r.contentId !== '104'))
+      return { skipped: [] }
+    })
     proposeBoth()
     fireEvent.click(screen.getByTestId('cues-batch-accept'))
     expect(await screen.findByTestId('cues-marks-done')).toHaveTextContent(
@@ -1265,8 +1348,8 @@ describe('Cues over several selected tracks', () => {
     expect(screen.getByTestId('cues-batch-save-failed')).toHaveTextContent(
       i18n.t('editor.cues.saveFailed'),
     )
-    expect(screen.getByTestId('cues-marks-count-marked')).toHaveTextContent('1')
-    expect(screen.getByTestId('cues-marks-count-proposed')).toHaveTextContent('1')
+    expect(screen.getByTestId('cues-marks-row-marked-count')).toHaveTextContent('1')
+    expect(screen.getByTestId('cues-marks-row-proposed-count')).toHaveTextContent('1')
   })
 
   it('names no program when the refused save went to several, since any of them may have refused', async () => {
@@ -1311,8 +1394,8 @@ describe('Cues over several selected tracks', () => {
     proposeBoth()
     fireEvent.click(screen.getByTestId('cues-batch-accept'))
     await screen.findByTestId('cues-batch-save-failed')
-    expect(screen.getByTestId('cues-marks-count-marked')).toHaveTextContent('0')
-    expect(screen.getByTestId('cues-marks-count-proposed')).toHaveTextContent('2')
+    expect(screen.getByTestId('cues-marks-row-marked-count')).toHaveTextContent('0')
+    expect(screen.getByTestId('cues-marks-row-proposed-count')).toHaveTextContent('2')
   })
 
   // The proposals stay after a refused save, so Aceptar is still offered: pressed again, say once
@@ -1334,7 +1417,7 @@ describe('Cues over several selected tracks', () => {
     )
     expect(saveRekordboxCues).toHaveBeenCalledTimes(2)
     expect(screen.queryByTestId('cues-batch-save-failed')).toBeNull()
-    expect(screen.getByTestId('cues-marks-count-marked')).toHaveTextContent('2')
+    expect(screen.getByTestId('cues-marks-row-marked-count')).toHaveTextContent('2')
   })
 
   it('keeps saying the save failed when a second press is refused too', async () => {
@@ -1570,7 +1653,7 @@ describe('Cues over several selected tracks', () => {
         proposals: [{ ms: bar(64), sure: true, quietBars: 8 }],
       }),
     )
-    expect(screen.getByTestId('cues-marks-count-unmarked')).toHaveTextContent('1')
+    expect(screen.getByTestId('cues-marks-row-unmarked-count')).toHaveTextContent('1')
     expect(screen.queryByTestId('cues-auto-mark-all')).toBeNull()
   })
 
@@ -1590,14 +1673,14 @@ describe('Cues over several selected tracks', () => {
 
   it('counts every selected track in one row, so the rows add up to the selection', () => {
     setup()
-    expect(screen.getByTestId('cues-marks-count-unmarked')).toHaveTextContent('2')
-    expect(screen.getByTestId('cues-marks-count-marked')).toHaveTextContent('0')
+    expect(screen.getByTestId('cues-marks-row-unmarked-count')).toHaveTextContent('2')
+    expect(screen.getByTestId('cues-marks-row-marked-count')).toHaveTextContent('0')
     act(() => keepAutoMark('103', { kind: 'none' }))
     expect(screen.getByTestId('cues-marks-row-none')).toHaveTextContent(
       i18n.t('editor.cues.marks.none'),
     )
-    expect(screen.getByTestId('cues-marks-count-none')).toHaveTextContent('1')
-    expect(screen.getByTestId('cues-marks-count-unmarked')).toHaveTextContent('1')
+    expect(screen.getByTestId('cues-marks-row-none-count')).toHaveTextContent('1')
+    expect(screen.getByTestId('cues-marks-row-unmarked-count')).toHaveTextContent('1')
   })
 
   it('says how many cues the proposals bring and how many are sure, in the proposals row', () => {
@@ -1618,7 +1701,7 @@ describe('Cues over several selected tracks', () => {
         sure: i18n.t('editor.cues.marks.sure', { count: 1 }),
       }),
     )
-    expect(screen.getByTestId('cues-marks-count-proposed')).toHaveTextContent('1')
+    expect(screen.getByTestId('cues-marks-row-proposed-count')).toHaveTextContent('1')
   })
 
   it('names only the cues when all of them are sure or none is, since a sure count equal to the total adds nothing', () => {
@@ -1654,7 +1737,7 @@ describe('Cues over several selected tracks', () => {
     })
     fireEvent.click(screen.getByTestId('cues-marks-row-unanalysed'))
     expect(onShowMarked).toHaveBeenCalledExactlyOnceWith('unanalysed')
-    expect(screen.getByTestId('cues-marks-row-marked').tagName).toBe('P')
+    expect(screen.getByTestId('cues-marks-row-marked').tagName).toBe('DIV')
     expect(screen.queryByTestId('cues-marks-row-proposed')).toBeNull()
     expect(screen.queryByTestId('cues-marks-row-unmarked')).toBeNull()
   })
@@ -1676,7 +1759,7 @@ describe('Cues over several selected tracks', () => {
     expect(autoMarkAnswered('103')).toBe(true)
     expect(autoMarkAnswered('104')).toBe(false)
     expect([...unsavedCueTracks()]).toEqual([])
-    expect(screen.getByTestId('cues-marks-count-discarded')).toHaveTextContent('1')
+    expect(screen.getByTestId('cues-marks-row-discarded-count')).toHaveTextContent('1')
     fireEvent.click(screen.getByTestId('cues-marks-row-discarded'))
     expect(onShowMarked).toHaveBeenCalledWith('discarded')
     fireEvent.click(screen.getByTestId('cues-auto-mark-all'))
@@ -1732,6 +1815,62 @@ describe('Cues over several selected tracks', () => {
     await waitFor(() => expect([...unsavedCueTracks()]).toEqual(['999']))
   })
 
+  // A draft kept from before the track was told apart sits on a grid and phrases of another
+  // audio: the batch's Save leaves it unsaved rather than write it into that analysis.
+  it('leaves unsaved the draft of a selected track whose program analysed another audio', async () => {
+    const { saveRekordboxCues, client } = setup({}, TARGETS, {}, [], {}, {})
+    const draft = (id: string) =>
+      keepDraft(
+        id,
+        cueDraftKey(id, 'f0', null),
+        startDraft([{ ms: bar(64), kind: 0, color: null }], 'mine'),
+        { path: `/m/${id}.wav`, label: id, fingerprint: 'f0' },
+      )
+    act(() => {
+      client.setQueryData(trackCuesQuery('104').queryKey, {
+        ...READ,
+        contentId: '104',
+        analysisMs: 389_170,
+        fileMs: 411_340,
+      })
+      draft('103')
+      draft('104')
+    })
+    fireEvent.click(screen.getByTestId('cues-batch-save'))
+    await waitFor(() => expect(saveRekordboxCues).toHaveBeenCalledTimes(1))
+    expect(saveRekordboxCues.mock.calls[0][0].map((r) => r.contentId)).toEqual(['103'])
+    await waitFor(() => expect([...unsavedCueTracks()]).toEqual(['104']))
+  })
+
+  // A grid he moved in the editor and saves from the list is his review of it, as when saved
+  // from the editor. A fit the batch kept there, untouched, is Surco's grid.
+  it('marks the grids he moved for review and not the fit the batch kept', async () => {
+    const { saveRekordboxCues } = setup()
+    const program = { bpm: 120, anchorMs: 0 }
+    const moved = (id: string) => {
+      const draft = {
+        ...startDraft([{ ms: bar(64), kind: 0, color: null }], 'mine', [], program, '', program),
+        grid: { bpm: 120, anchorMs: 5 },
+      }
+      keepDraft(id, cueDraftKey(id, 'f0', null), draft, {
+        path: `/m/${id}.wav`,
+        label: id,
+        fingerprint: 'f0',
+      })
+      return draft
+    }
+    act(() => {
+      moved('103')
+      keepGridAdjust('104', { kind: 'adjusted', before: null, after: moved('104') })
+    })
+    fireEvent.click(screen.getByTestId('cues-batch-save'))
+    await waitFor(() => expect(saveRekordboxCues).toHaveBeenCalledTimes(1))
+    const marked = Object.fromEntries(
+      saveRekordboxCues.mock.calls[0][0].map((r) => [r.contentId, r.handGridIn ?? null]),
+    )
+    expect(marked).toEqual({ '103': '', '104': null })
+  })
+
   it('forgets every saved draft with one notification, so saving thousands of tracks does not repaint the app once per track', async () => {
     const { saveRekordboxCues } = setup()
     const draft = (id: string) =>
@@ -1772,6 +1911,67 @@ describe('Cues over several selected tracks', () => {
     fireEvent.click(screen.getByTestId('cues-batch-save'))
     await waitFor(() => expect(recordCueEdits).toHaveBeenCalledTimes(1))
     expect(recordCueEdits.mock.calls[0][1]).toEqual([{ contentId: '103', draft: marked }])
+  })
+
+  // Accepting the sure ones leaves the doubtful ones for the DJ to look at: saved before he
+  // does, the track would teach Auto a «no» to suggestions nobody answered.
+  it('teaches Auto nothing from a track saved with doubtful suggestions still waiting', async () => {
+    recordCueEdits.mockClear()
+    const { saveRekordboxCues } = setup()
+    act(() => {
+      keepAutoMark('103', {
+        kind: 'proposed',
+        proposals: [
+          { ms: bar(64), sure: true, quietBars: 8 },
+          { ms: bar(128), sure: false, quietBars: 1 },
+        ],
+      })
+      keepAutoMark('104', {
+        kind: 'proposed',
+        proposals: [{ ms: bar(32), sure: false, quietBars: 0 }],
+      })
+    })
+    fireEvent.click(screen.getByTestId('cues-batch-accept-options'))
+    fireEvent.click(screen.getByTestId('cues-batch-accept-sure'))
+    await waitFor(() => expect(saveRekordboxCues).toHaveBeenCalledTimes(1))
+    expect(saveRekordboxCues.mock.calls[0][0].map((r) => r.contentId)).toEqual(['103'])
+    await waitFor(() => expect(recordCueEdits).toHaveBeenCalledTimes(1))
+    expect(recordCueEdits.mock.calls[0][1]).toEqual([])
+  })
+
+  // A track goes on listed with its suggestions until its program takes the save, so the save
+  // of an accept would read it as unanswered and Auto would never learn from a selection.
+  it('teaches Auto from a track whose suggestions were all accepted', async () => {
+    recordCueEdits.mockClear()
+    setup()
+    act(() =>
+      keepAutoMark('103', {
+        kind: 'proposed',
+        proposals: [{ ms: bar(64), sure: true, quietBars: 8 }],
+      }),
+    )
+    fireEvent.click(screen.getByTestId('cues-batch-accept'))
+    await waitFor(() => expect(recordCueEdits).toHaveBeenCalledTimes(1))
+    expect(recordCueEdits.mock.calls[0][1]).toEqual([expect.objectContaining({ contentId: '103' })])
+  })
+
+  it('keeps Marcar waiting while a grid run goes on', async () => {
+    setup()
+    expect(screen.getByTestId('cues-auto-mark-all')).toBeEnabled()
+    let release = () => {}
+    const gate = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    window.api.gridReviews.list = () => gate.then(() => ({ entries: [], accepted: {} }))
+    let run: Promise<unknown> = Promise.resolve()
+    act(() => {
+      run = runGridBatch(new QueryClient(), [TARGETS[1]], testSettings)
+    })
+    await waitFor(() => expect(screen.getByTestId('cues-auto-mark-all')).toBeDisabled())
+    await act(async () => {
+      release()
+      await run
+    })
   })
 
   // Marking thirteen tracks from rekordbox's list reaches Traktor and Engine DJ too, so the
@@ -2092,7 +2292,7 @@ describe('Cues over several selected tracks', () => {
         startDraft([{ ms: bar(8), kind: 1, color: 1 }], 'mine'),
         { path: t.path, label: t.label, fingerprint: 'f0' },
       )
-    const saveRekordboxCues = vi.fn<Api['cues']['save']>(async () => {})
+    const saveRekordboxCues = vi.fn<Api['cues']['save']>(async () => ({ skipped: [] }))
     installApi({
       cues: {
         twins: vi.fn<Api['cues']['twins']>(async () => ({})),
@@ -2143,6 +2343,72 @@ describe('Cues over several selected tracks', () => {
       '103',
       'engine:2',
     ])
+  })
+
+  // A grid run saves the tracks it adjusted by itself at its end. Saved from here meanwhile,
+  // the same tracks would go to the program twice, one save on top of the other.
+  it('keeps Save waiting while a grid run goes on, which saves its own tracks', async () => {
+    keepDraft(
+      '103',
+      cueDraftKey('103', 'f0', null),
+      startDraft([{ ms: bar(8), kind: 1, color: 1 }], 'mine'),
+      { path: '/m/a.wav', label: 'Maniac', fingerprint: 'f0' },
+    )
+    const { saveRekordboxCues } = setup()
+    let release = () => {}
+    const gate = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    window.api.gridReviews.list = () => gate.then(() => ({ entries: [], accepted: {} }))
+    let run: Promise<unknown> = Promise.resolve()
+    act(() => {
+      run = runGridBatch(new QueryClient(), [TARGETS[1]], testSettings)
+    })
+    await waitFor(() => expect(screen.getByTestId('cues-batch-save')).toBeDisabled())
+    fireEvent.click(screen.getByTestId('cues-batch-save'))
+    expect(saveRekordboxCues).not.toHaveBeenCalled()
+    await act(async () => {
+      release()
+      await run
+    })
+    await waitFor(() => expect(screen.getByTestId('cues-batch-save')).toBeEnabled())
+  })
+  // Accepting or clearing writes drafts on the very tracks a grid run is adjusting: the run
+  // would then save cues the DJ never saw on the grid it laid, or find them changed under it.
+  it.each([
+    'cues-batch-accept',
+    'cues-batch-accept-options',
+    'cues-batch-clear',
+    'cues-batch-discard',
+    'cues-marks-mark-rest',
+    'cues-batch-phrases',
+  ])('keeps %s waiting while a grid run goes on', async (testid) => {
+    setup()
+    act(() => {
+      keepAutoMark('103', {
+        kind: 'proposed',
+        proposals: [
+          { ms: bar(64), sure: true, quietBars: 8 },
+          { ms: bar(128), sure: false, quietBars: 1 },
+        ],
+      })
+    })
+    await waitFor(() => expect(screen.getByTestId(testid)).toBeEnabled())
+    let release = () => {}
+    const gate = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    window.api.gridReviews.list = () => gate.then(() => ({ entries: [], accepted: {} }))
+    let run: Promise<unknown> = Promise.resolve()
+    act(() => {
+      run = runGridBatch(new QueryClient(), [TARGETS[1]], testSettings)
+    })
+    await waitFor(() => expect(screen.getByTestId(testid)).toBeDisabled())
+    await act(async () => {
+      release()
+      await run
+    })
+    await waitFor(() => expect(screen.getByTestId(testid)).toBeEnabled())
   })
 })
 
@@ -2199,6 +2465,29 @@ describe('Clearing the cues of several selected tracks', () => {
     await waitFor(() => expect(saveRekordboxCues).toHaveBeenCalled())
     await waitFor(() => expect(autoMarkAnswered('103')).toBe(true))
     expect(autoMarkAnswered('104')).toBe(true)
+  })
+
+  // Discarding the cleared cues drops drafts of tracks a grid run may be adjusting, under it.
+  it('keeps Discard of the cleared cues waiting while a grid run goes on', async () => {
+    setup({}, TARGETS, CUES)
+    fireEvent.click(screen.getByTestId('cues-batch-clear'))
+    const discard = await screen.findByTestId('cues-batch-clear-discard')
+    expect(discard).toBeEnabled()
+    let release = () => {}
+    const gate = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    window.api.gridReviews.list = () => gate.then(() => ({ entries: [], accepted: {} }))
+    let run: Promise<unknown> = Promise.resolve()
+    act(() => {
+      run = runGridBatch(new QueryClient(), [TARGETS[1]], testSettings)
+    })
+    await waitFor(() => expect(screen.getByTestId('cues-batch-clear-discard')).toBeDisabled())
+    await act(async () => {
+      release()
+      await run
+    })
+    await waitFor(() => expect(screen.getByTestId('cues-batch-clear-discard')).toBeEnabled())
   })
 
   it('puts Borrar todos los cues last, after the grid, so the most destructive action is never next to Marcar', async () => {

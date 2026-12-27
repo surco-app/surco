@@ -2,6 +2,7 @@ import { ChevronRight } from 'lucide-react'
 import type React from 'react'
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { csvHas, toggleCsv } from '../../../shared/csv'
 import type { TrackMetadata } from '../../../shared/types'
 import { useLatest } from '../hooks/useLatest'
 import {
@@ -13,11 +14,17 @@ import {
   tagsOf,
   toggleTagListAll,
 } from '../lib/bulkEdit'
-import { csvHas, toggleCsv } from '../lib/csv'
 import { holdPendingEdit } from '../lib/pendingEdits'
 import type { TrackItem } from '../types'
-import { FIELD_BOX_CLASS, FIELD_LABEL_BESIDE_CLASS, focusFieldBeside } from './Field'
-import { SuggestionChips } from './SuggestionChips'
+import {
+  FIELD_BOX_CLASS,
+  FIELD_CHIPS_CLASS,
+  FIELD_ROW_CLASS,
+  FIELD_STACKED_LABEL_CLASS,
+  focusFieldBeside,
+  focusRowField,
+} from './Field'
+import { ChipSlot, SuggestionChips } from './SuggestionChips'
 
 interface TagListBulkFieldProps {
   label: string
@@ -120,63 +127,80 @@ export function TagListBulkField({
     }
   }, [latestAdd])
   return (
-    <div className="block beside:contents" data-testid={`${list.key}-bulk`}>
-      <span
-        id={`${baseId}-label`}
-        className={`flex items-center gap-1.5 text-xs font-medium text-fg-dim ${FIELD_LABEL_BESIDE_CLASS}`}
+    <div data-testid={`${list.key}-bulk`} className={FIELD_ROW_CLASS}>
+      {/* Only this part writes in the box when clicked: under it, a press that misses a chip of
+          some track would take the focus and the scroll away from it. */}
+      {/* biome-ignore lint/a11y/noStaticElementInteractions: a pointer-only reach to the box inside, which the keyboard has of its own */}
+      <div
+        data-field-row
+        onMouseDown={focusRowField}
+        className="cursor-text beside:col-span-2 beside:grid beside:grid-cols-subgrid"
       >
-        {label}
-        {invalid && (
-          <span
-            data-testid={`field-required-${list.key}`}
-            aria-hidden="true"
-            className="h-1.5 w-1.5 rounded-full bg-warn"
-          />
-        )}
-      </span>
-      <fieldset
-        aria-labelledby={`${baseId}-label`}
-        aria-describedby={invalid ? `${baseId}-required` : undefined}
-        className="min-w-0 beside:col-start-2"
-      >
-        <input
-          data-testid={`field-${list.key}`}
-          aria-labelledby={`${baseId}-label`}
-          dir="auto"
-          value={draft}
-          onChange={(e) => type(e.target.value)}
-          onBlur={addDraft}
-          onKeyDown={(e) => {
-            if (
-              e.key !== 'Enter' ||
-              e.metaKey ||
-              e.ctrlKey ||
-              e.altKey ||
-              e.shiftKey ||
-              e.nativeEvent.isComposing
-            )
-              return
-            e.preventDefault()
-            addDraft()
-            focusFieldBeside(e.currentTarget, 1)
-          }}
-          className={`mb-1.5 truncate hover:bg-[var(--color-hover)]/50 ${FIELD_BOX_CLASS}`}
-        />
-        <SuggestionChips
-          suggestions={summaryTags}
-          foldKey={list.key}
-          isOn={(tag) => stateOf(tag) === 'all'}
-          isPartial={(tag) => stateOf(tag) === 'some'}
-          partialOf={{ count: stateOf.count, total: tracks.length }}
-          onPick={(tag) => onChangeTracks(toggleTagListAll(tracks, list, tag))}
-        />
-      </fieldset>
-      {invalid && (
-        <span id={`${baseId}-required`} className="sr-only">
-          {tr('editor.requiredEmpty')}
+        <span id={`${baseId}-label`} className={FIELD_STACKED_LABEL_CLASS}>
+          {label}
+          {invalid && (
+            <span
+              data-testid={`field-required-${list.key}`}
+              aria-hidden="true"
+              className="h-1.5 w-1.5 rounded-full bg-warn"
+            />
+          )}
         </span>
-      )}
-      <div className="mt-0.5 ml-[5px] border-l-2 beside:col-start-2 beside:-mt-1.5 compact:beside:-mt-0.5 border-[var(--color-line-strong)] pl-2.5">
+        <div className="min-w-0">
+          <fieldset
+            aria-labelledby={`${baseId}-label`}
+            aria-describedby={invalid ? `${baseId}-required` : undefined}
+            className="min-w-0"
+          >
+            <input
+              data-testid={`field-${list.key}`}
+              aria-labelledby={`${baseId}-label`}
+              dir="auto"
+              value={draft}
+              onChange={(e) => type(e.target.value)}
+              onBlur={addDraft}
+              onKeyDown={(e) => {
+                if (
+                  e.key !== 'Enter' ||
+                  e.metaKey ||
+                  e.ctrlKey ||
+                  e.altKey ||
+                  e.shiftKey ||
+                  e.nativeEvent.isComposing
+                )
+                  return
+                e.preventDefault()
+                addDraft()
+                focusFieldBeside(e.currentTarget, 1)
+              }}
+              className={`truncate ${FIELD_BOX_CLASS}`}
+            />
+            <div className={FIELD_CHIPS_CLASS}>
+              {summaryTags.length === 0 ? (
+                <ChipSlot testId={`suggestion-slot-${list.key}`} />
+              ) : (
+                <SuggestionChips
+                  suggestions={summaryTags}
+                  foldKey={list.key}
+                  key={selection}
+                  late={order.summary.length === 0}
+                  arrival={presets.join('\n')}
+                  isOn={(tag) => stateOf(tag) === 'all'}
+                  isPartial={(tag) => stateOf(tag) === 'some'}
+                  partialOf={{ count: stateOf.count, total: tracks.length }}
+                  onPick={(tag) => onChangeTracks(toggleTagListAll(tracks, list, tag))}
+                />
+              )}
+            </div>
+          </fieldset>
+          {invalid && (
+            <span id={`${baseId}-required`} className="sr-only">
+              {tr('editor.requiredEmpty')}
+            </span>
+          )}
+        </div>
+      </div>
+      <div className="mb-1 ml-[5px] border-l-2 beside:col-start-2 border-[var(--color-line-strong)] pl-2.5">
         <button
           type="button"
           data-testid={`${list.key}-per-track-toggle`}

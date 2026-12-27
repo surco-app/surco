@@ -17,8 +17,8 @@ function targetField(): HTMLInputElement {
   return screen.getByTestId('normalize-target-lufs') as HTMLInputElement
 }
 
-// The gain chip is the one legend figure computed with the predicted wave itself (the
-// LUFS beside it only echoes the dial), so reading it proves the wave was redrawn.
+// The gain under the wave comes from the dial and the measurement, the same two the
+// predicted wave is drawn from; the LUFS beside it only echoes the dial.
 function gainDb(): number {
   return Number.parseFloat(
     (screen.getByTestId('waveform-gain-delta').textContent ?? '').replace('−', '-'),

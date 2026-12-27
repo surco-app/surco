@@ -11,8 +11,7 @@ import { HELD_TWICE, type HeldTwice, type PathMatchOptions, pathKey } from './li
 import { isAmbiguous, openRekordboxDb, rekordboxRawKey, trackFinder } from './rekordboxDb'
 import type { SeratoLibraryRoot } from './seratoLibrary'
 import { attr, findEntries, nmlCopyInfo } from './traktorNml'
-import { readVirtualdjLibrary, type VirtualdjRoot } from './virtualdjLibrary'
-import type { VirtualdjNode } from './virtualdjLists'
+import type { VirtualdjRoot } from './virtualdjLibrary'
 import {
   findRekordboxTrack,
   readSerato,
@@ -208,32 +207,26 @@ async function engineInfo(
   }
 }
 
-function virtualdjInfo(
+async function virtualdjInfo(
   roots: VirtualdjRoot[],
   paths: string[],
   options: PathMatchOptions,
-): LibraryCopyPresence[] {
-  const library = readVirtualdjLibrary(roots)
+): Promise<LibraryCopyPresence[]> {
+  const { songs, lists } = await readVirtualdj(roots, 'listing', undefined)
   const find = fileFinder(
-    library.songs.map((s) => s.path),
+    songs.map((s) => s.path),
     options,
   )
-  const lists = listsOf(library.lists)
   return paths.map((path) => {
     const at = find(path)
-    const song = at && library.songs.find((s) => s.path === at)
+    const song = at && songs.find((s) => s.path === at)
     if (!song) return null
     const file = song.path.normalize('NFC')
     return {
-      cues: song.pois.filter((p) => p.kind === 'cue' && (p.num ?? 0) >= 1 && (p.num ?? 0) <= 8)
-        .length,
-      playlists: lists.filter((n) => n.paths.some((p) => p.normalize('NFC') === file)).length,
+      cues: song.cues,
+      playlists: lists.filter((list) => list.some((p) => p.normalize('NFC') === file)).length,
     }
   })
-}
-
-function listsOf(nodes: VirtualdjNode[]): VirtualdjNode[] {
-  return nodes.flatMap((n) => (n.kind === 'playlist' ? [n] : listsOf(n.children ?? [])))
 }
 
 async function seratoInfo(
@@ -405,6 +398,19 @@ type TracksOf = {
 // for the whole run of files. rekordbox and Traktor are asked once per file on the collection
 // thread, which keeps the parsed library while its file is unchanged, so only the first file
 // reads it.
+const PATHS_PER_TURN = 500
+
+// Each lookup resolves the file's real path on disk, so a transfer's thousands of new tracks
+// looked up in one go held Surco still: the rest of the app runs between groups of them.
+async function inTurns<T>(paths: string[], look: (path: string) => T): Promise<T[]> {
+  const out: T[] = []
+  for (const [i, path] of paths.entries()) {
+    if (i > 0 && i % PATHS_PER_TURN === 0) await new Promise((resolve) => setImmediate(resolve))
+    out.push(look(path))
+  }
+  return out
+}
+
 const TRACKS_OF: TracksOf = {
   rekordbox: async (collection, paths, options) => {
     const key = await rekordboxRawKey(collection)
@@ -425,7 +431,7 @@ const TRACKS_OF: TracksOf = {
       }))
       const find = engineRowFinder(libraryDir, rows)
       const key = pathKey(options)
-      return paths.map((path) => {
+      return await inTurns(paths, (path): Lookup => {
         const found = find(path, key)
         if (found.length > 1) return HELD_TWICE
         return found.length === 1 ? engineContentId(found[0].id) : undefined
@@ -442,17 +448,14 @@ const TRACKS_OF: TracksOf = {
   },
   serato: async (roots, paths, options) => {
     const find = fileFinder(await readSerato(roots, 'files', undefined), options)
-    return paths.map((path) => {
+    return inTurns(paths, (path) => {
       const found = find(path)
       return found ? `serato:${found}` : undefined
     })
   },
   virtualdj: async (roots, paths, options) => {
-    const find = fileFinder(
-      readVirtualdjLibrary(roots).songs.map((s) => s.path),
-      options,
-    )
-    return paths.map((path) => {
+    const find = fileFinder(await readVirtualdj(roots, 'songFiles', undefined), options)
+    return inTurns(paths, (path) => {
       const found = find(path)
       return found ? `virtualdj:${found}` : undefined
     })

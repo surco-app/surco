@@ -132,6 +132,40 @@ describe('playlistView', () => {
     expect(view.addedOf.get('a')).toBe(Date.parse('2024-03-05T10:20:30Z'))
   })
 
+  // A track never played, or whose program keeps no count, has no entry: a 0 would claim
+  // something the program never said and would sort it among the played ones.
+  it('gives each shown track the plays its program counts, and none where it has no count', () => {
+    const view = playlistView(
+      [A, B],
+      [{ ...entry('/m/A.wav'), meta: { playCount: 41 } }, entry('/m/B.wav')],
+    )
+    expect(view.playsOf).toEqual(new Map([['a', 41]]))
+  })
+
+  it('takes the plays of a repeated track from its first row, as every other value of it', () => {
+    const view = playlistView(
+      [A],
+      [
+        { ...entry('/m/A.wav', false, 'l1'), meta: { playCount: 41 } },
+        { ...entry('/m/A.wav', false, 'l2'), meta: { playCount: 7 } },
+      ],
+      null,
+      { repeats: true },
+    )
+    expect(view.playsOf).toEqual(new Map([['a', 41]]))
+  })
+
+  // The layout is kept when no row moved, and a count that went up moves none: carried over
+  // with the layout, the list would go on showing the old number.
+  it('refreshes the plays when only the counts change', () => {
+    const entries = [{ ...entry('/m/A.wav'), meta: { playCount: 41 } }]
+    const before = playlistView([A], entries)
+    entries[0] = { ...entries[0], meta: { playCount: 42 } }
+    const after = playlistView([A], entries, before)
+    expect(after.ids).toBe(before.ids)
+    expect(after.playsOf).toEqual(new Map([['a', 42]]))
+  })
+
   it('gives each shown track the collection entry of its first row', () => {
     const view = playlistView(
       [A, B],
@@ -567,6 +601,18 @@ describe('listScopeFlags', () => {
     expect(listScopeFlags(ctx({ pickedSort: 'fit', decksLoaded: true })).sortBy).toBe('fit')
   })
 
+  // A view saved sorted by plays can reopen on a playlist nobody has played: it reads in its
+  // own order there instead of claiming an order by a value no row has.
+  it('sorts by plays only where the playlist has a track with plays', () => {
+    const unplayed = listScopeFlags(ctx({ pickedSort: 'plays', playlistScope: scope() }))
+    expect(unplayed.sortBy).toBe('import')
+    expect(unplayed.hasPlays).toBe(false)
+    const played = scope({ playsOf: new Map([['a', 3]]) })
+    const flags = listScopeFlags(ctx({ pickedSort: 'plays', playlistScope: played }))
+    expect(flags.sortBy).toBe('plays')
+    expect(flags.hasPlays).toBe(true)
+  })
+
   it('sorts by date added only where the playlist carries the dates', () => {
     expect(listScopeFlags(ctx({ pickedSort: 'dateAdded' })).sortBy).toBe('import')
     const dated = scope({ addedOf: new Map([['a', 1]]) })
@@ -748,6 +794,8 @@ describe('openPlaylistEditsOf', () => {
     playlistScope: applied,
     cuesOpen: false,
     openSmart: false,
+    surcoSmart: false,
+    folderRows: false,
     selectedContentId: undefined,
     sortBy: 'import',
     search: '',
@@ -758,7 +806,7 @@ describe('openPlaylistEditsOf', () => {
   // An open playlist of rekordbox, Traktor (once saveable), Serato or VirtualDJ is the DJ's
   // own crate: its rows may be taken out and dragged into another order, and those edits
   // land in the program.
-  it.each(['rekordbox', 'traktor', 'serato', 'virtualdj'] as const)(
+  it.each(['rekordbox', 'traktor', 'engine', 'serato', 'virtualdj'] as const)(
     'lets the DJ take rows out of a %s crate and reorder it',
     (program) => {
       const edits = openPlaylistEditsOf(ctx(program))
@@ -768,15 +816,6 @@ describe('openPlaylistEditsOf', () => {
       expect(edits.reorderEnabled).toBe(true)
     },
   )
-
-  // Engine DJ's database keeps no order Surco can write and takes no removal: a drag or a
-  // remove there would show a change that never reaches the decks.
-  it('lets the DJ neither reorder an Engine DJ playlist nor take rows out of it', () => {
-    const edits = openPlaylistEditsOf(ctx('engine'))
-    expect(edits.crateOpen).toBe(true)
-    expect(edits.removablePlaylist).toBeNull()
-    expect(edits.reorderEnabled).toBe(false)
-  })
 
   // Traktor before its collection is confirmed, Apple Music and the files: nothing open is
   // a crate Surco writes, so a remove there only drops rows from Surco's list.
@@ -818,6 +857,25 @@ describe('openPlaylistEditsOf', () => {
       expect(edits.reorderEnabled).toBe(false)
     },
   )
+
+  // An Engine list whose rows count tracks of hidden lists inside it: main refuses to take
+  // them out or reorder them, so the list offers neither.
+  it('takes no row out of a playlist whose rows are a folder’s, and reorders none', () => {
+    const edits = openPlaylistEditsOf(ctx('engine', { folderRows: true }))
+    expect(edits.playlistOpen).toBe(true)
+    expect(edits.crateOpen).toBe(false)
+    expect(edits.removablePlaylist).toBeNull()
+    expect(edits.reorderEnabled).toBe(false)
+  })
+
+  // Surco's sync puts back any track its rules pick, so a row taken out by hand would return;
+  // the order is the DJ's, since the sync only adds and removes.
+  it('takes no row out of a Surco smart list, and keeps it numbered and reorderable', () => {
+    const edits = openPlaylistEditsOf(ctx('rekordbox', { surcoSmart: true }))
+    expect(edits.removablePlaylist).toBeNull()
+    expect(edits.playlistOpen).toBe(true)
+    expect(edits.reorderEnabled).toBe(true)
+  })
 
   it('treats a smart playlist as no crate', () => {
     const edits = openPlaylistEditsOf(ctx('rekordbox', { openSmart: true }))
@@ -918,6 +976,8 @@ describe('rowsRepeat', () => {
             playlistScope: applied,
             cuesOpen: false,
             openSmart,
+            surcoSmart: false,
+            folderRows: false,
             selectedContentId: undefined,
             sortBy: 'import',
             search: '',
@@ -977,6 +1037,8 @@ describe('numberedPlaylistOpen', () => {
     playlistScope: applied,
     cuesOpen: false,
     openSmart: false,
+    surcoSmart: false,
+    folderRows: false,
     selectedContentId: undefined,
     sortBy: 'import',
     search: '',

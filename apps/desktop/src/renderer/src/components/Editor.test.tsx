@@ -146,6 +146,9 @@ beforeEach(() => {
   ;(window as unknown as { api: unknown }).api = {
     platform: 'win32',
     peekAnalysis: vi.fn().mockResolvedValue(null),
+    // Picking a volume option over a converted track drops the pair's reads in flight.
+    cancelAnalysis: vi.fn(),
+    waveformScan: vi.fn().mockResolvedValue(null),
     clicks: vi.fn().mockResolvedValue(null),
     gridReviews: {
       list: async () => ({ entries: [], accepted: {} }),
@@ -154,6 +157,8 @@ beforeEach(() => {
       accept: async () => {},
       onChanged: () => () => {},
     },
+    // The playlists fields wait for Surco's own smart lists before offering anything.
+    smartLists: { list: async () => [], onChanged: () => () => {} },
     // The repair section subscribes to render progress on mount, so the bridge
     // must hand back an unsubscribe even in tests that never open it.
     onDeclickPreviewProgress: vi.fn().mockReturnValue(() => {}),
@@ -242,9 +247,11 @@ function renderEditor(
   over: Partial<Omit<TrackItem, 'meta'>> & { id: string; meta?: Partial<TrackMetadata> },
   outputFormat: FormatSetting = 'wav',
   props: {
+    backToSelection?: React.ComponentProps<typeof Editor>['backToSelection']
     requiredFields?: string[]
     visibleFields?: string[]
     genrePresets?: string[]
+    ignoredGenres?: string[]
     genreSeparator?: string
     showLoudness?: boolean
     showSpectrum?: boolean
@@ -307,6 +314,7 @@ function renderEditor(
   onCopyFilename: ReturnType<typeof vi.fn>
   onCopyPath: ReturnType<typeof vi.fn>
   onSearchWeb: ReturnType<typeof vi.fn>
+  onOpenDiscogs: ReturnType<typeof vi.fn>
   onCopyMeta: ReturnType<typeof vi.fn>
   onPasteMeta: ReturnType<typeof vi.fn>
   onExportCollection: ReturnType<typeof vi.fn>
@@ -344,6 +352,7 @@ function renderEditor(
   const onCopyFilename = vi.fn()
   const onCopyPath = vi.fn()
   const onSearchWeb = vi.fn()
+  const onOpenDiscogs = vi.fn()
   const onCopyMeta = vi.fn()
   const onPasteMeta = vi.fn()
   const onExportCollection = vi.fn()
@@ -364,6 +373,7 @@ function renderEditor(
         item={item(current)}
         libraryIndex={props.libraryIndex ?? null}
         libraryLoading={props.libraryLoading}
+        backToSelection={props.backToSelection}
         rekordboxCue={cue.rekordboxCue}
         searchInputRef={createRef<HTMLInputElement>()}
         onChange={onChange}
@@ -392,13 +402,13 @@ function renderEditor(
         onResultsResizeStart={vi.fn()}
         onResultsFit={vi.fn()}
         onShowLoudnessHelp={onShowLoudnessHelp}
-        onHideEditorHints={vi.fn()}
         onOpenRename={onOpenRename}
         onRegenerateName={onRegenerateName}
         onTrimDetectedAll={vi.fn()}
         onCopyFilename={onCopyFilename}
         onCopyPath={onCopyPath}
         onSearchWeb={onSearchWeb}
+        onOpenDiscogs={onOpenDiscogs}
         onCopyMeta={onCopyMeta}
         onPasteMeta={onPasteMeta}
         copiedMetaTitle={props.copiedMetaTitle ?? null}
@@ -434,6 +444,7 @@ function renderEditor(
       asciiFileNames: props.asciiFileNames ?? false,
       titleFormat: props.titleFormat ?? '',
       genrePresets: props.genrePresets ?? [],
+      ...(props.ignoredGenres ? { ignoredGenres: props.ignoredGenres } : {}),
       ...(props.genreSeparator ? { genreSeparator: props.genreSeparator } : {}),
       groupingPresets: [],
       visibleFields: props.visibleFields ?? [],
@@ -475,6 +486,7 @@ function renderEditor(
     onCopyFilename,
     onCopyPath,
     onSearchWeb,
+    onOpenDiscogs,
     onCopyMeta,
     onPasteMeta,
     onRecordUndo,
@@ -626,10 +638,12 @@ describe('Editor cues section', () => {
     )
   })
 
-  // The cue editor can vanish while it is maximized (the track loses its rekordbox cues): with
-  // no overlay drawn the column must stay usable, and Escape must still clear the maximized
-  // state and leave the focus on the editor rather than on nothing.
-  it('leaves the editor usable when the maximized cue editor goes away under it', async () => {
+  const scrollTo = (top: number): void => {
+    const scroller = screen.getByTestId('editor-scroll')
+    scroller.scrollTop = top
+    fireEvent.scroll(scroller)
+  }
+  const loseMaximizedCues = async (): Promise<void> => {
     honourInert()
     Object.assign((window as unknown as { api: { cues: object } }).api.cues, {
       trackCues: vi.fn<Api['cues']['trackCues']>().mockResolvedValue({
@@ -649,17 +663,52 @@ describe('Editor cues section', () => {
       rekordboxCue: { contentId: '103', path: '/music/a.wav', label: 'a' },
     })
     await waitFor(() => expect(screen.getByTestId('cue-wave')).toBeInTheDocument())
+    scrollTo(900)
     fireEvent.click(within(screen.getByTestId('cues-section')).getByTestId('section-maximize'))
     await screen.findByTestId('section-maximized-overlay')
+    scrollTo(300)
     rerenderCue(undefined)
     expect(screen.queryByTestId('section-maximized-overlay')).toBeNull()
+  }
+
+  // The cue editor can vanish while it is maximized (the track loses its rekordbox cues): with
+  // no overlay drawn the column must stay usable, and Escape must still clear the maximized
+  // state and leave the focus on the editor rather than on nothing.
+  it('leaves the editor usable when the maximized cue editor goes away under it', async () => {
+    await loseMaximizedCues()
     const column = screen.getByTestId('editor-scroll').closest('[data-shortcut-scope="editor"]')
     expect(column).not.toHaveAttribute('inert')
+    scrollTo(500)
+    // Properties is being read, its strip stuck, with Metadata up out of sight: a header the DJ
+    // cannot see would take the next Space and fold its section instead of playing.
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: Element,
+    ) {
+      if ((this as HTMLElement).dataset.testid === 'editor-scroll')
+        return new DOMRect(0, 100, 400, 600)
+      if (this.querySelector('[data-section-header="form"]')) return new DOMRect(0, -400, 400, 40)
+      if (this.querySelector('[data-section-header="properties"]'))
+        return new DOMRect(0, 100, 400, 40)
+      return new DOMRect(0, 500, 400, 40)
+    })
+    onTestFinished(() => {
+      vi.restoreAllMocks()
+    })
     expect(() => fireEvent.keyDown(window, { key: 'Escape' })).not.toThrow()
+    expect(screen.getByTestId('editor-scroll').scrollTop).toBe(500)
     expect(document.querySelector('[data-maximize-for="cues"]')).toBeNull()
     expect(document.activeElement).toBe(
       document.querySelector('[data-section-header="properties"]'),
     )
+  })
+
+  it('comes back from a section to where it was maximized, not to where the lost cue editor was', async () => {
+    await loseMaximizedCues()
+    scrollTo(500)
+    fireEvent.click(within(screen.getByTestId('editor-trim')).getByTestId('section-maximize'))
+    scrollTo(200)
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(screen.getByTestId('editor-scroll').scrollTop).toBe(500)
   })
 
   it('heads the full cue editor with the rekordbox artwork when the file carries none, as the list row does', async () => {
@@ -722,7 +771,7 @@ describe('Editor cues section', () => {
     renderEditor({ id: 'a' }, 'wav', {
       rekordboxCue: { contentId: '103', path: '/music/a.wav', label: 'a' },
     })
-    expect(follows('editor-group-metadata', 'cues-section')).toBe(true)
+    expect(follows('metadata-block', 'cues-section')).toBe(true)
     expect(screen.getAllByTestId('cues-section')).toHaveLength(1)
   })
 
@@ -736,7 +785,7 @@ describe('Editor cues section', () => {
       rekordboxCue: { contentId: '103', path: '/music/a.wav', label: 'a' },
       editorSections: custom,
     })
-    expect(follows('editor-group-metadata', 'cues-section')).toBe(true)
+    expect(follows('metadata-block', 'cues-section')).toBe(true)
   })
 })
 
@@ -1322,7 +1371,44 @@ describe('Editor search web', () => {
     const { onSearchWeb } = renderEditor({ id: 'a' })
     openMore()
     fireEvent.click(screen.getByTestId('search-web-btn'))
-    expect(onSearchWeb).toHaveBeenCalledTimes(1)
+    expect(onSearchWeb).toHaveBeenCalledWith('google')
+  })
+
+  // Beside Google, each source turned on in Settings gets its own search, so the release
+  // can be looked up where the user actually buys and checks records.
+  it('searches each enabled source', () => {
+    const { onSearchWeb } = renderEditor({ id: 'a' }, 'wav', {
+      searchProviders: ['discogs', 'bandcamp'],
+    })
+    openMore()
+    expect(screen.getByTestId('search-web-discogs-btn')).toHaveTextContent('Search on Discogs')
+    fireEvent.click(screen.getByTestId('search-web-bandcamp-btn'))
+    expect(onSearchWeb).toHaveBeenCalledWith('bandcamp')
+  })
+
+  // A sources list switched off in Settings must not come back through this menu.
+  it('leaves out the sources that are turned off', () => {
+    renderEditor({ id: 'a' }, 'wav', { searchProviders: ['bandcamp'] })
+    openMore()
+    expect(screen.queryByTestId('search-web-discogs-btn')).toBeNull()
+    expect(screen.getByTestId('search-web-bandcamp-btn')).toBeInTheDocument()
+  })
+})
+
+describe('Editor open on Discogs', () => {
+  // The track already names its Discogs release, so its page is one click away instead of
+  // a search that lists every pressing.
+  it('opens the release of a track matched on Discogs', () => {
+    const { onOpenDiscogs } = renderEditor({ id: 'a', meta: { discogsReleaseId: '2406512' } })
+    openMore()
+    fireEvent.click(screen.getByTestId('open-discogs-btn'))
+    expect(onOpenDiscogs).toHaveBeenCalledTimes(1)
+  })
+
+  it('has no Discogs page to open for a track never matched there', () => {
+    renderEditor({ id: 'a' })
+    openMore()
+    expect(screen.queryByTestId('open-discogs-btn')).toBeNull()
   })
 })
 
@@ -1510,7 +1596,7 @@ describe('Editor BPM field', () => {
 })
 
 describe('Editor rekordbox Playlists field', () => {
-  it('stays absent while the membership loads, so a token picked then cannot shrink the track playlists to itself', async () => {
+  it('keeps its row but takes no pick while the membership loads, so a token picked then cannot shrink the track playlists to itself', async () => {
     rekordboxApiWith(vi.fn<ProgramReads['membership']>(() => new Promise(() => {})))
     renderEditor({ id: 'a' }, 'wav', { visibleFields: ['rekordboxPlaylists'] })
     await waitFor(() => expect(window.api.dj.tree).toHaveBeenCalledWith('rekordbox'))
@@ -1518,7 +1604,10 @@ describe('Editor rekordbox Playlists field', () => {
       expect(window.api.dj.membership).toHaveBeenCalledWith('rekordbox', expect.anything()),
     )
     await act(async () => {})
-    expect(screen.queryByTestId('playlists-field')).toBeNull()
+    const row = screen.getByTestId('playlists-summary')
+    expect(row).toBeDisabled()
+    fireEvent.click(row)
+    expect(screen.queryByTestId('playlists-popover')).toBeNull()
   })
 
   it('appears with the playlists the track already holds once options and membership resolve', async () => {
@@ -1527,7 +1616,7 @@ describe('Editor rekordbox Playlists field', () => {
     )
     renderEditor({ id: 'a' }, 'wav', { visibleFields: ['rekordboxPlaylists'] })
     expect(await screen.findByTestId('playlists-field')).toBeInTheDocument()
-    expect(screen.getByTestId('playlists-where')).toHaveTextContent('Makina')
+    expect(await screen.findByTestId('playlists-where')).toHaveTextContent('Makina')
   })
 
   it('writes the picked playlist to the track as its chosen set', async () => {
@@ -1535,7 +1624,8 @@ describe('Editor rekordbox Playlists field', () => {
     const { onChange } = renderEditor({ id: 'a' }, 'wav', {
       visibleFields: ['rekordboxPlaylists'],
     })
-    fireEvent.click(await screen.findByTestId('playlists-summary'))
+    await waitFor(() => expect(screen.getByTestId('playlists-summary')).toBeEnabled())
+    fireEvent.click(screen.getByTestId('playlists-summary'))
     fireEvent.click(screen.getByTestId('playlists-check-3000'))
     expect(onChange).toHaveBeenCalledWith({
       playlists: { rekordbox: { targets: [{ id: '3000', name: 'Makina' }], base: [] } },
@@ -2090,13 +2180,13 @@ function MultiHarness() {
         onProcess={vi.fn()}
         onAddToAppleMusic={vi.fn()}
         onShowLoudnessHelp={vi.fn()}
-        onHideEditorHints={vi.fn()}
         onOpenRename={vi.fn()}
         onRegenerateName={vi.fn()}
         onTrimDetectedAll={vi.fn()}
         onCopyFilename={vi.fn()}
         onCopyPath={vi.fn()}
         onSearchWeb={vi.fn()}
+        onOpenDiscogs={vi.fn()}
         onCopyMeta={vi.fn()}
         onPasteMeta={vi.fn()}
         copiedMetaTitle={null}
@@ -2263,7 +2353,9 @@ describe('Editor embedded cover size', () => {
       embeddedCover: thumb,
       embeddedCoverDims: { w: 1400, h: 1400 },
     })
-    expect(await screen.findByText('1400 × 1400 px')).toBeInTheDocument()
+    await vi.waitFor(() =>
+      expect(screen.getByTestId('cover-resolution')).toHaveTextContent('1400 × 1400 px'),
+    )
   })
 })
 
@@ -2514,7 +2606,6 @@ describe('Editor multi-select', () => {
           onProcess={vi.fn()}
           onAddToAppleMusic={vi.fn()}
           onShowLoudnessHelp={vi.fn()}
-          onHideEditorHints={vi.fn()}
           onOpenRename={vi.fn()}
           onRegenerateName={vi.fn()}
           onTrimDetectedAll={vi.fn()}
@@ -2523,6 +2614,7 @@ describe('Editor multi-select', () => {
           onCopyFilename={vi.fn()}
           onCopyPath={vi.fn()}
           onSearchWeb={vi.fn()}
+          onOpenDiscogs={vi.fn()}
           onCopyMeta={vi.fn()}
           onPasteMeta={vi.fn()}
           copiedMetaTitle={null}
@@ -2657,6 +2749,45 @@ describe('Editor multi-select', () => {
     )
     await new Promise((r) => setTimeout(r, 50))
     expect(screen.queryByTestId('convert-serato-stars-note')).toBeNull()
+  })
+
+  // A library track copied to MP3 leaves the library alone: main makes no program follow the
+  // copy, so Serato keeps its entry, and its stars, on the original. Replace moves it.
+  describe('a Serato library track converted to MP3', () => {
+    const held = (id: string) =>
+      item({
+        id,
+        inputPath: `/s/${id}.wav`,
+        fileName: id,
+        programs: ['serato'],
+        meta: { title: 'T', artist: 'A' },
+      })
+    const pickMp3 = () => {
+      fireEvent.click(screen.getByTestId('process-format-toggle'))
+      fireEvent.click(screen.getByTestId('process-format-mp3'))
+      fireEvent.click(screen.getByTestId('process-format-toggle'))
+    }
+
+    it('stays quiet for one track copied next to the original, and warns once Replace is picked', async () => {
+      seratoHolds('/s/a.wav')
+      renderEditor(held('a'), 'wav', { syncSerato: true })
+      pickMp3()
+      await new Promise((r) => setTimeout(r, 50))
+      expect(screen.queryByTestId('convert-serato-stars-note')).toBeNull()
+      fireEvent.click(screen.getByTestId('process-destination-library'))
+      expect(await screen.findByTestId('convert-serato-stars-note')).toBeInTheDocument()
+    })
+
+    it('stays quiet for a selection copied next to the originals, and warns once Replace is picked', async () => {
+      seratoHolds('/s/a.wav')
+      const a = held('a')
+      renderEditor(a, 'wav', { syncSerato: true, selectedTracks: [a, held('b')] })
+      pickMp3()
+      await new Promise((r) => setTimeout(r, 50))
+      expect(screen.queryByTestId('convert-serato-stars-note')).toBeNull()
+      fireEvent.click(screen.getByTestId('process-destination-library'))
+      expect(await screen.findByTestId('convert-serato-stars-note')).toBeInTheDocument()
+    })
   })
 
   // A loose file Serato lists, converted into the output folder: Sync Serato moves Serato onto
@@ -2905,7 +3036,8 @@ describe('Editor multi-select', () => {
       vi.fn<ProgramReads['membership']>().mockResolvedValue({ '/music/a.wav': ['3000'] }),
     )
     const { onChangeTracksPlaylists } = renderMulti({ visibleFields: ['rekordboxPlaylists'] })
-    fireEvent.click(await screen.findByTestId('playlists-summary'))
+    await waitFor(() => expect(screen.getByTestId('playlists-summary')).toBeEnabled())
+    fireEvent.click(screen.getByTestId('playlists-summary'))
     fireEvent.click(screen.getByTestId('playlists-check-3000'))
     expect(onChangeTracksPlaylists).toHaveBeenCalledWith([
       {
@@ -3086,6 +3218,7 @@ describe('Editor multi-select', () => {
                 color,
               })),
             )
+          return { skipped: [] }
         }),
       },
     })
@@ -3166,6 +3299,18 @@ describe('Editor multi-select', () => {
     rerenderItem({ id: 'a' })
     expect(headers()).not.toContain('properties')
     expect((document.activeElement as HTMLElement).dataset.sectionHeader).toBe('declick')
+  })
+
+  it('heads every section of a selection with a strip, the ones with nothing to fold too', () => {
+    renderMulti({
+      loudness: true,
+      rekordboxCue: { contentId: '103', path: '/music/a.wav', label: 'a' },
+      onCueAutoMarkAll: vi.fn(),
+      onCuePhrasesAll: async () => ({ done: 0, skipped: 0, comments: [] }),
+      cueTargets: [{ contentId: '103', path: '/music/a.wav', label: 'a' }],
+    })
+    for (const id of ['metadata-block', 'cues-multi', 'trim-multi', 'output-multi'])
+      expect(within(screen.getByTestId(id)).getByTestId('section-strip')).toBeInTheDocument()
   })
 
   it('jumps from the form straight to the next section that works over several tracks', () => {
@@ -3279,10 +3424,10 @@ describe('Editor multi-select', () => {
 
   // With nothing ready the button was a greyed "Convert 0 of 2" that did nothing; one track
   // in the same spot names what is missing and a press takes the DJ to the field.
-  it('wears the blocked face of one track when nothing is ready, and a press focuses the missing field', () => {
+  it('names what one track is missing when nothing is ready, and a press focuses the missing field', () => {
     renderMulti({ requiredFields: ['artist'], visibleFields: ['title', 'album', 'artist'] })
-    expect(screen.getByTestId('process-blocked-face')).toHaveTextContent(
-      i18n.t('editor.missingOne', { field: i18n.t('fields.artist') }),
+    expect(screen.getByTestId('process-btn')).toHaveAccessibleName(
+      new RegExp(`^${i18n.t('editor.missingOne', { field: i18n.t('fields.artist') })} · `),
     )
     fireEvent.click(screen.getByTestId('process-btn'))
     expect(document.activeElement).toBe(screen.getByTestId('field-artist'))
@@ -3505,7 +3650,9 @@ describe('Editor multi-select', () => {
     expect(screen.getByTestId('batch-plan-blocked')).toHaveTextContent(
       i18n.t('editor.mixedReplaceSelection'),
     )
-    expect(screen.queryByTestId('process-blocked-face')).toBeNull()
+    expect(screen.getByTestId('process-btn')).not.toHaveAccessibleName(
+      new RegExp(i18n.t('editor.missingOne', { field: i18n.t('fields.artist') })),
+    )
     fireEvent.click(screen.getByTestId('process-btn'))
     expect(document.activeElement).not.toBe(screen.getByTestId('field-artist'))
   })
@@ -4160,13 +4307,13 @@ describe('Editor format for an m4a under the keep setting', () => {
         onProcess={vi.fn()}
         onAddToAppleMusic={vi.fn()}
         onShowLoudnessHelp={vi.fn()}
-        onHideEditorHints={vi.fn()}
         onOpenRename={vi.fn()}
         onRegenerateName={vi.fn()}
         onTrimDetectedAll={vi.fn()}
         onCopyFilename={vi.fn()}
         onCopyPath={vi.fn()}
         onSearchWeb={vi.fn()}
+        onOpenDiscogs={vi.fn()}
         onCopyMeta={vi.fn()}
         onPasteMeta={vi.fn()}
         copiedMetaTitle={null}
@@ -4431,13 +4578,13 @@ describe('Editor export control', () => {
           onResultsResizeStart={vi.fn()}
           onResultsFit={vi.fn()}
           onShowLoudnessHelp={vi.fn()}
-          onHideEditorHints={vi.fn()}
           onOpenRename={vi.fn()}
           onRegenerateName={vi.fn()}
           onTrimDetectedAll={vi.fn()}
           onCopyFilename={vi.fn()}
           onCopyPath={vi.fn()}
           onSearchWeb={vi.fn()}
+          onOpenDiscogs={vi.fn()}
           onCopyMeta={vi.fn()}
           onPasteMeta={vi.fn()}
           copiedMetaTitle={null}
@@ -4559,13 +4706,13 @@ describe('Editor export control', () => {
             onProcess={vi.fn()}
             onAddToAppleMusic={vi.fn()}
             onShowLoudnessHelp={vi.fn()}
-            onHideEditorHints={vi.fn()}
             onOpenRename={vi.fn()}
             onRegenerateName={vi.fn()}
             onTrimDetectedAll={vi.fn()}
             onCopyFilename={vi.fn()}
             onCopyPath={vi.fn()}
             onSearchWeb={vi.fn()}
+            onOpenDiscogs={vi.fn()}
             onCopyMeta={vi.fn()}
             onPasteMeta={vi.fn()}
             copiedMetaTitle={null}
@@ -4790,7 +4937,7 @@ describe('Editor export control', () => {
     )
     expect(screen.getByTestId('export-success')).toBeInTheDocument()
 
-    fireEvent.click(screen.getByTestId('normalize-preset-club'))
+    fireEvent.click(screen.getByTestId('normalize-option-club'))
     expect(screen.queryByTestId('export-success')).not.toBeInTheDocument()
     expect(screen.getByTestId('process-btn')).toBeInTheDocument()
   })
@@ -5800,6 +5947,26 @@ describe('Editor Discogs apply', () => {
     expect(onChange).toHaveBeenCalled()
   })
 
+  // The request: a DJ whose whole crate is electronic deleted "Electronic" by hand after
+  // every match. With the name in their list, the pick writes the style instead, and no
+  // chip offers the unwanted name back one tap away.
+  it('writes the style and offers no chip for a genre the DJ does not want', async () => {
+    const { getRelease } = withDiscogs()
+    getRelease.mockResolvedValue({ ...release, genres: ['Electronic'], styles: ['House'] })
+    const { onChange } = renderEditor({ id: 'a' }, 'wav', {
+      visibleFields: ['genre'],
+      ignoredGenres: ['electronic'],
+    })
+    await search()
+    fireEvent.click(screen.getByTestId('discogs-result'))
+    fireEvent.click((await screen.findAllByTestId('discogs-track'))[0])
+    expect(onChange).toHaveBeenCalledWith(
+      expect.objectContaining({ meta: expect.objectContaining({ genre: 'House' }) }),
+    )
+    expect(screen.getByTestId('chip-House')).toBeInTheDocument()
+    expect(screen.queryByTestId('chip-Electronic')).not.toBeInTheDocument()
+  })
+
   // A wrong release applied earlier (often by the sweep) must not leave its label behind
   // when the DJ picks the right one, which carries none.
   it('takes back the label the previously applied release wrote', async () => {
@@ -6260,13 +6427,13 @@ describe('Editor Discogs apply', () => {
         onResultsResizeStart={vi.fn()}
         onResultsFit={vi.fn()}
         onShowLoudnessHelp={vi.fn()}
-        onHideEditorHints={vi.fn()}
         onOpenRename={vi.fn()}
         onRegenerateName={vi.fn()}
         onTrimDetectedAll={vi.fn()}
         onCopyFilename={vi.fn()}
         onCopyPath={vi.fn()}
         onSearchWeb={vi.fn()}
+        onOpenDiscogs={vi.fn()}
         onCopyMeta={vi.fn()}
         onPasteMeta={vi.fn()}
         copiedMetaTitle={null}
@@ -6885,6 +7052,7 @@ describe('Editor Apple Music library section', () => {
       readCoverFull: vi.fn().mockResolvedValue(null),
       cancelAnalysis: vi.fn().mockResolvedValue(undefined),
       readDuration: vi.fn().mockResolvedValue(null),
+      smartLists: { list: async () => [], onChanged: () => () => {} },
     }
   }
 
@@ -6904,6 +7072,32 @@ describe('Editor Apple Music library section', () => {
     modifiedMs: null,
     tagFormats: [],
   }
+
+  // The library section sits above Metadata, so a jump that did not know the focus was in
+  // Metadata went back up to it from the title or the album.
+  it('jumps on from a metadata field, not back up to the library section', () => {
+    setApi('darwin')
+    renderEditor({ id: 'a', meta: { title: 'Strobe', artist: 'deadmau5' } }, 'wav', {
+      libraryIndex: owned,
+      visibleFields: ['album'],
+    })
+    const landed = (): string | undefined =>
+      (document.activeElement as HTMLElement).dataset.sectionHeader
+    screen.getByTestId('field-album').focus()
+    act(() => {
+      runKeyClaim('section-next')
+    })
+    expect(landed()).toBe('properties')
+    screen.getByTestId('field-album').focus()
+    act(() => {
+      runKeyClaim('section-prev')
+    })
+    expect(landed()).toBe('library')
+    act(() => {
+      runKeyClaim('section-next')
+    })
+    expect(landed()).toBe('form')
+  })
 
   // The library section exists so a DJ doesn't re-import a song they already own; on macOS it
   // checks the live title/artist against the same library snapshot the list and filter
@@ -6982,7 +7176,9 @@ describe('Editor Apple Music library section', () => {
       'wav',
       { addToAppleMusic: false, syncRekordbox: true, visibleFields: ['rekordboxPlaylists'] },
     )
-    expect(await screen.findByTestId('library-verdict')).toHaveAccessibleName('Comparing')
+    await waitFor(() =>
+      expect(screen.getByTestId('library-verdict')).toHaveAccessibleName('Comparing'),
+    )
     await tickFriday()
     await waitFor(() =>
       expect(editPlaylist).toHaveBeenCalledWith(
@@ -7059,9 +7255,8 @@ describe('Editor Apple Music library section', () => {
       libraryIndex: null,
       libraryLoading: true,
     })
-    const state = within(screen.getByTestId('library-row')).getByTestId('library-row-state')
-    expect(state).toHaveAttribute('data-state', 'searching')
-    expect(screen.queryByTestId('library-verdict')).toBeNull()
+    expect(screen.getByTestId('library-row')).toBeInTheDocument()
+    expect(screen.getByTestId('library-verdict')).toHaveAttribute('data-state', 'searching')
   })
 
   // A track Surco itself added carries its library copy's persistent ID, so it reads as
@@ -7094,7 +7289,9 @@ describe('Editor Apple Music library section', () => {
       'wav',
       { libraryIndex: null },
     )
-    expect(await screen.findByTestId('library-row-format')).toHaveTextContent('WAV 16/44.1')
+    expect(await screen.findByTestId('library-row-format')).toHaveTextContent(
+      'WAV · 16-bit · 44.1 kHz',
+    )
   })
 
   // Two Music entries match equally, so no copy can be named: the copy is not missing, the
@@ -7383,19 +7580,6 @@ describe('Editor Apple Music library section', () => {
     )
   })
 
-  it('separates the metadata form from the library section only when that section shows', () => {
-    setApi('darwin')
-    renderEditor({ id: 'a', meta: { title: 'Strobe', artist: 'deadmau5' } }, 'wav', {
-      libraryIndex: owned,
-    })
-    expect(screen.getByTestId('metadata-block')).toHaveAttribute('data-separated', 'true')
-    cleanup()
-    renderEditor({ id: 'a', meta: { title: 'Unknown', artist: 'Nobody' } }, 'wav', {
-      libraryIndex: null,
-    })
-    expect(screen.getByTestId('metadata-block')).toHaveAttribute('data-separated', 'false')
-  })
-
   it('leaves the library section out when it is hidden in the layout', () => {
     setApi('darwin')
     renderEditor({ id: 'a', meta: { title: 'Strobe', artist: 'deadmau5' } }, 'wav', {
@@ -7416,9 +7600,11 @@ describe('Editor Apple Music library section', () => {
     renderEditor({ id: 'a', meta: { title: 'Strobe', artist: 'deadmau5' } }, 'wav', {
       libraryIndex: ownedWithId,
     })
-    await waitFor(() => expect(screen.getByTestId('library-row')).toHaveTextContent('MP3 320'))
+    await waitFor(() =>
+      expect(screen.getByTestId('library-row')).toHaveTextContent('MP3 · 320 kbps · 44.1 kHz'),
+    )
     expect(screen.getByTestId('library-row')).toHaveTextContent('Apple Music')
-    expect(screen.getAllByText('MP3 320')).toHaveLength(1)
+    expect(screen.getAllByText('MP3 · 320 kbps · 44.1 kHz')).toHaveLength(1)
   })
 
   // The swap recipe promises a warning when the file in hand is worse than the library copy.
@@ -7444,7 +7630,9 @@ describe('Editor Apple Music library section', () => {
     await waitFor(() =>
       expect(screen.getByTestId('library-verdict')).toHaveAttribute('data-state', 'library'),
     )
-    await waitFor(() => expect(screen.getByTestId('library-row')).toHaveTextContent('MP3 320'))
+    await waitFor(() =>
+      expect(screen.getByTestId('library-row')).toHaveTextContent('MP3 · 320 kbps · 44.1 kHz'),
+    )
   })
 
   it('says nothing about quality when the file in hand is a real upgrade', async () => {
@@ -7656,7 +7844,7 @@ describe('Editor Apple Music library section', () => {
     )
     expect(api.appleMusicEntryLocation).toHaveBeenCalledWith('AAAA000000000001')
     expect(api.appleMusicEntryLocation).not.toHaveBeenCalledWith('BBBB000000000002')
-    expect(screen.getByTestId('library-row-format')).toHaveTextContent('WAV 16/44.1')
+    expect(screen.getByTestId('library-row-format')).toHaveTextContent('WAV · 16-bit · 44.1 kHz')
     expect(screen.getByTestId('process-btn')).not.toHaveTextContent(/Replace/)
   })
 
@@ -7683,7 +7871,7 @@ describe('Editor Apple Music library section', () => {
     const copies = screen.getAllByTestId('library-copy-row')
     expect(copies).toHaveLength(2)
     for (const copy of copies) {
-      expect(copy).toHaveTextContent('WAV 16/44.1')
+      expect(copy).toHaveTextContent('WAV · 16-bit · 44.1 kHz')
       expect(within(copy).getByTestId('library-row-format')).toHaveTextContent(/^Music$/)
       expect(within(copy).getByTestId('library-row-state')).toHaveAttribute('data-state', 'library')
     }
@@ -7784,7 +7972,7 @@ describe('Editor Apple Music library section', () => {
   })
 
   // Whether the swap is worth it depends on what the library copy is down to its depth and
-  // rate: a WAV 16/44.1 and a WAV 24/96 are not the same copy. The table that weighs the two
+  // rate: a WAV · 16-bit · 44.1 kHz and a WAV 24/96 are not the same copy. The table that weighs the two
   // copies is where that is read, so its heading names the copy in full.
   it('names the library copy in full at the head of the comparison', async () => {
     const { api } = renderWithLibraryCopy({ here: aifLoudness, library: wavLoudness })
@@ -7800,7 +7988,7 @@ describe('Editor Apple Music library section', () => {
     )
     fireEvent.click(screen.getByTestId('library-row'))
     expect(
-      await screen.findByRole('columnheader', { name: 'Apple Music · WAV 16/44.1' }),
+      await screen.findByRole('columnheader', { name: 'Apple Music · WAV · 16-bit · 44.1 kHz' }),
     ).toBeInTheDocument()
   })
 
@@ -7831,7 +8019,9 @@ describe('Editor Apple Music library section', () => {
     expect(pill).toHaveAccessibleName("It's this file")
     expect(pill).toHaveAttribute('data-state', 'thisFile')
     await waitFor(() =>
-      expect(screen.getByTestId('library-row-format')).toHaveTextContent('WAV 320'),
+      expect(screen.getByTestId('library-row-format')).toHaveTextContent(
+        'WAV · 320 kbps · 44.1 kHz',
+      ),
     )
     expect(screen.getByTestId('library-row').tagName).not.toBe('BUTTON')
     expect(screen.queryByTestId('library-verdict')).toBeNull()
@@ -8715,6 +8905,8 @@ describe('Editor Apple Music library section', () => {
       waves = {},
       outputDir,
       replacesPath,
+      heldHere,
+      rememberedPick,
     }: {
       // 'streaming' holds the track with no file, as a streaming entry does.
       rekordbox?: Copy | 'other' | 'streaming'
@@ -8760,6 +8952,9 @@ describe('Editor Apple Music library section', () => {
       >
       outputDir?: string
       replacesPath?: string
+      // Main read that a library uses the open file, so it wears the library button.
+      heldHere?: TrackItem['held']
+      rememberedPick?: React.ComponentProps<typeof Editor>['rememberedPick']
     }): Record<string, unknown> {
       setApi(music ? 'darwin' : 'win32')
       const api = window.api as unknown as Record<string, unknown>
@@ -8870,10 +9065,12 @@ describe('Editor Apple Music library section', () => {
           duration: hereDuration,
           copyFilled,
           replacesPath,
+          held: heldHere,
           meta: { title: 'Strobe', artist: 'deadmau5' },
         },
         'wav',
         {
+          rememberedPick,
           libraryIndex: index === undefined ? (music ? ownedWithId : owned) : index,
           libraryLoading,
           showLoudness: true,
@@ -9045,7 +9242,7 @@ describe('Editor Apple Music library section', () => {
       )
       fireEvent.click(screen.getByTestId('library-row'))
       expect(
-        await screen.findByRole('columnheader', { name: 'rekordbox · WAV 16/44.1' }),
+        await screen.findByRole('columnheader', { name: 'rekordbox · WAV · 16-bit · 44.1 kHz' }),
       ).toBeInTheDocument()
       expect(screen.queryByTestId('copy-sentence')).toBeNull()
     })
@@ -9103,7 +9300,8 @@ describe('Editor Apple Music library section', () => {
         ),
       )
       expect(within(row).getByTestId('library-row-state')).toHaveAttribute('data-state', 'missing')
-      expect(within(row).queryByTestId('library-row-meta')).toBeNull()
+      expect(within(row).queryByTestId('library-row-format')).toBeNull()
+      expect(within(row).queryByTestId('library-row-format-skeleton')).toBeNull()
       expect(screen.queryByTestId('library-verdict')).toBeNull()
     })
 
@@ -9116,12 +9314,7 @@ describe('Editor Apple Music library section', () => {
       })
       const first = screen.getAllByTestId('library-row')
       expect(first.map((row) => row.getAttribute('data-row'))).toEqual(['rekordbox', 'traktor'])
-      for (const row of first) {
-        expect(within(row).getByTestId('library-row-state')).toHaveAttribute(
-          'data-state',
-          'searching',
-        )
-      }
+      expect(screen.getByTestId('library-verdict')).toHaveAttribute('data-state', 'searching')
       await waitFor(() =>
         expect(
           within(screen.getAllByTestId('library-row')[0]).getByTestId('library-row-state'),
@@ -9649,7 +9842,7 @@ describe('Editor Apple Music library section', () => {
       await readyBody()
       fireEvent.click(screen.getByTestId('process-format-toggle'))
       expect(screen.getByTestId('library-copy-heading')).toHaveTextContent(
-        'rekordbox · WAV 16/44.1',
+        'rekordbox · WAV · 16-bit · 44.1 kHz',
       )
     })
 
@@ -9720,6 +9913,65 @@ describe('Editor Apple Music library section', () => {
       fireEvent.click(screen.getByTestId('process-btn'))
       expect(rendered.onUpdateLibraryCopy).not.toHaveBeenCalled()
       expect(rendered.onProcess).toHaveBeenCalled()
+    })
+
+    // A library file converted to another format while the body acts on another program's
+    // copy: Next to the original or Replace in library on the menu said where a file would go
+    // that the press never writes, since it updates or replaces that copy instead.
+    describe('on a library track in another format', () => {
+      const libraryRow = (over: Parameters<typeof renderWithPrograms>[0] = {}) =>
+        renderWithPrograms({
+          rekordbox: sameRekordboxCopy,
+          hereDuration: 95,
+          identicalPair: true,
+          heldHere: 'listed',
+          rememberedPick: { format: 'mp3' },
+          ...over,
+        })
+
+      it('shows no destination while the body acts on the copy, and Next to the original once Convert is picked', async () => {
+        libraryRow()
+        await readyBody()
+        expect(screen.getByTestId('process-btn')).toHaveTextContent(/^Update$/)
+        fireEvent.click(screen.getByTestId('process-format-toggle'))
+        expect(screen.queryByTestId('process-destination-beside')).toBeNull()
+        expect(screen.queryByTestId('process-destination-library')).toBeNull()
+        fireEvent.click(screen.getByTestId('library-copy-convert'))
+        fireEvent.click(screen.getByTestId('process-format-toggle'))
+        expect(screen.getByTestId('process-destination-beside')).toHaveAttribute(
+          'aria-checked',
+          'true',
+        )
+        expect(screen.getByTestId('process-destination-library')).toBeInTheDocument()
+      })
+
+      // Only the library button loses them: a loose file's menu kept its destinations beside
+      // the copy's rows before the copy out of the library existed, and nothing asked to change it.
+      it('keeps the destinations of a loose file whose body acts on the copy', async () => {
+        libraryRow({ heldHere: undefined })
+        await readyBody()
+        fireEvent.click(screen.getByTestId('process-format-toggle'))
+        expect(screen.getByTestId('process-destination-folder')).toBeInTheDocument()
+      })
+
+      // ⌘⏎ runs the copy's action when the body acts on it, so the body must say that action
+      // and not the Replace in library remembered for the track.
+      it('says on the body the copy action ⌘⏎ runs, over a remembered Replace in library', async () => {
+        libraryRow({ rememberedPick: { format: 'mp3', destination: 'library' } })
+        await readyBody()
+        expect(rendered.onLibraryRunChange.mock.calls.at(-1)?.[0]).toBeTypeOf('function')
+        expect(screen.getByTestId('process-btn')).toHaveTextContent(/^Update$/)
+      })
+
+      // The copy's Replace stays what it was before the copy out of the library existed: the
+      // converted file takes the copy's place and the library's, never a copy beside the AIFF
+      // that leaves the copy where it was.
+      it('replaces the copy as a library conversion, not as a copy next to the original', async () => {
+        libraryRow({ libraryCopyAction: 'replace' })
+        await readyBody()
+        fireEvent.click(screen.getByTestId('process-btn'))
+        expect(rendered.onProcess).toHaveBeenCalledWith('mp3', undefined, 'library')
+      })
     })
 
     // Replace puts a new file in place of the Serato copy, and Serato keeps its stars only on
@@ -10312,8 +10564,7 @@ describe('Editor Apple Music section via the Discogs suggestion', () => {
     )
     fireEvent.keyDown(screen.getByTestId('discogs-query'), { key: 'Enter' })
     await waitFor(() => expect(window.api.search).toHaveBeenCalled())
-    expect(screen.getByTestId('library-row-state')).toHaveAttribute('data-state', 'searching')
-    expect(screen.queryByTestId('library-verdict')).toBeNull()
+    expect(screen.getByTestId('library-verdict')).toHaveAttribute('data-state', 'searching')
     release_()
   })
 
@@ -10343,7 +10594,7 @@ describe('Editor Apple Music section via the Discogs suggestion', () => {
     await waitFor(() => expect(window.api.search).toHaveBeenCalled())
     await new Promise((r) => setTimeout(r, 50))
     const state = () => within(screen.getByTestId('library-row')).getByTestId('library-row-state')
-    expect(state()).toHaveAttribute('data-state', 'searching')
+    expect(screen.getByTestId('library-verdict')).toHaveAttribute('data-state', 'searching')
     release_()
     await waitFor(() => expect(state()).toHaveAttribute('data-state', 'absent'))
   })
@@ -10785,6 +11036,22 @@ describe('Editor maximized section motion', () => {
     expect(document.activeElement).toBe(document.querySelector('[data-maximize-for="trim"]'))
   })
 
+  it('keeps the place the DJ maximized from when they change their mind mid-way', () => {
+    renderEditor({ id: 'a' })
+    const scroller = screen.getByTestId('editor-scroll')
+    scroller.scrollTop = 900
+    fireEvent.scroll(scroller)
+    const overlay = maximizeTrim()
+    scroller.scrollTop = 300
+    fireEvent.scroll(scroller)
+    fireEvent.click(within(overlay).getByTestId('section-maximize'))
+    fireEvent.click(within(overlay).getByTestId('section-maximize'))
+    fireEvent.click(within(overlay).getByTestId('section-maximize'))
+    act(() => animations.at(-1)?.anim.onfinish?.())
+    expect(screen.queryByTestId('section-maximized-overlay')).toBeNull()
+    expect(scroller.scrollTop).toBe(900)
+  })
+
   it('turns back from wherever it is when the DJ changes their mind mid-way', () => {
     renderEditor({ id: 'a' })
     const overlay = maximizeTrim()
@@ -10849,17 +11116,24 @@ describe('Editor maximized section motion', () => {
   })
 })
 
-// The editor is a flat list of same-weight sections; the group headings make its
-// three phases (describe the file → operate on the audio → name the output) visible
-// so the eye can find where audio work begins instead of scanning every header.
+// The editor is a flat list of same-weight sections; the Audio and Output headings mark
+// where audio work and the file name begin (Metadata opens the editor with no heading)
+// so the eye can find them instead of scanning every header.
 describe('Editor section groups', () => {
   it('labels a group heading at each phase of the default section order', () => {
     renderEditor({ id: 'a' })
-    // The pinned metadata form opens File; the audio sections and the file-name
-    // section each announce their phase as the group changes down the list.
-    expect(screen.getByTestId('editor-group-metadata')).toBeInTheDocument()
+    // The audio sections and the file-name section each announce their phase as the
+    // group changes down the list.
     expect(screen.getByTestId('editor-group-audio')).toBeInTheDocument()
     expect(screen.getByTestId('editor-group-output')).toBeInTheDocument()
+  })
+
+  // A "File" label right above the collapsible Metadata header read like an empty field,
+  // so the editor opens straight on Metadata.
+  it('opens on the Metadata section with no File heading above it', () => {
+    renderEditor({ id: 'a' })
+    expect(screen.queryByTestId('editor-group-metadata')).toBeNull()
+    expect(screen.getByTestId('metadata-block')).toBeInTheDocument()
   })
 
   // A reordered list can split one phase into several runs (an audio section moved up
@@ -10892,6 +11166,106 @@ describe('Editor section groups', () => {
     expect(audio[1].compareDocumentPosition(trim) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     spy.mockRestore()
     expect(errors.flat().join(' ')).not.toContain('same key')
+  })
+
+  // The line between sections was the one between rows, so it parted nothing. The strip does it.
+  it('heads every section with a strip and draws no line between them', () => {
+    renderEditor({ id: 'a' }, 'wav', { showLoudness: true })
+    const scroller = screen.getByTestId('editor-scroll')
+    const headers = scroller.querySelectorAll('[data-section-header]')
+    expect(headers.length).toBeGreaterThan(4)
+    for (const header of headers) {
+      const strip = header.closest('[data-testid="section-strip"]')
+      expect(strip).not.toBeNull()
+      expect(strip?.parentElement).not.toHaveClass('border-t')
+    }
+    expect(within(screen.getByTestId('metadata-block')).getByTestId('section-strip')).toBeVisible()
+    expect(screen.queryByTestId('group-rule')).toBeNull()
+  })
+
+  it('keeps the room of the strip over the section the focus moves to', () => {
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      if (this.dataset.testid !== 'section-strip') return 0
+      return this.querySelector('[data-section-header="quality"]') ? 68 : 40
+    })
+    onTestFinished(() => {
+      vi.restoreAllMocks()
+    })
+    renderEditor({ id: 'a' }, 'wav', { showLoudness: true, visibleFields: ['album'] })
+    const scroller = screen.getByTestId('editor-scroll')
+    expect(scroller.style.scrollPaddingTop).toBe('68px')
+    act(() => screen.getByTestId('field-album').focus())
+    expect(scroller.style.scrollPaddingTop).toBe('40px')
+    act(() => screen.getByTestId('field-album').blur())
+    expect(scroller.style.scrollPaddingTop).toBe('68px')
+  })
+
+  it('heads the notice that takes the place of the file name with a strip too', () => {
+    renderEditor({ id: 'a', inputPath: '/music/a.wav' }, 'mp3', { overwriteOriginal: true })
+    const notice = within(screen.getByTestId('overwrite-notice'))
+    expect(notice.getByTestId('section-strip')).toBeInTheDocument()
+  })
+
+  it('shows one header and no strip in a maximized section, which has no other to be told from', () => {
+    renderEditor({ id: 'a' })
+    fireEvent.click(within(screen.getByTestId('editor-trim')).getByTestId('section-maximize'))
+    const overlay = within(screen.getByTestId('section-maximized-overlay'))
+    expect(overlay.getAllByTestId('section-title')).toHaveLength(1)
+    expect(overlay.queryByTestId('section-strip')).toBeNull()
+  })
+
+  describe('back from a maximized section', () => {
+    const place = (strip: DOMRect, section: DOMRect): void => {
+      vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
+        this: Element,
+      ) {
+        const { testid } = (this as HTMLElement).dataset
+        if (testid === 'editor-scroll') return new DOMRect(0, 100, 400, 600)
+        if (testid === 'section-strip') return strip
+        if (testid === 'editor-trim') return section
+        return new DOMRect(0, 0, 0, 0)
+      })
+      onTestFinished(() => {
+        vi.restoreAllMocks()
+      })
+    }
+    // The column is a section shorter while one is maximized, and the browser moves its scroll.
+    const maximizeAndBack = (from: number): HTMLElement => {
+      renderEditor({ id: 'a' })
+      const scroller = screen.getByTestId('editor-scroll')
+      scroller.scrollTop = from
+      fireEvent.scroll(scroller)
+      fireEvent.click(within(screen.getByTestId('editor-trim')).getByTestId('section-maximize'))
+      scroller.scrollTop = 300
+      fireEvent.scroll(scroller)
+      fireEvent.keyDown(window, { key: 'Escape' })
+      expect(document.activeElement).toBe(document.querySelector('[data-maximize-for="trim"]'))
+      return scroller
+    }
+
+    it('leaves the editor where the DJ was reading, halfway down the section', () => {
+      place(new DOMRect(0, 100, 400, 40), new DOMRect(0, -100, 400, 700))
+      expect(maximizeAndBack(900).scrollTop).toBe(900)
+    })
+
+    it('leaves alone a scroll the DJ makes before the place is set again on the next frame', () => {
+      const frames: FrameRequestCallback[] = []
+      place(new DOMRect(0, 100, 400, 40), new DOMRect(0, -100, 400, 700))
+      vi.spyOn(window, 'requestAnimationFrame').mockImplementation((run) => frames.push(run))
+      const scroller = maximizeAndBack(900)
+      scroller.scrollTop = 950
+      act(() => {
+        for (const run of frames) run(0)
+      })
+      expect(scroller.scrollTop).toBe(950)
+    })
+
+    it('goes to the section when its button would hold the focus out of view', () => {
+      place(new DOMRect(0, 1200, 400, 40), new DOMRect(0, 1200, 400, 700))
+      expect(maximizeAndBack(900).scrollTop).toBe(900 + 1100)
+    })
   })
 
   it('opens the audio phase right before the first audio section', () => {
@@ -11098,13 +11472,13 @@ describe('the under-edit guard across a track switch', () => {
         onResultsResizeStart={vi.fn()}
         onResultsFit={vi.fn()}
         onShowLoudnessHelp={vi.fn()}
-        onHideEditorHints={vi.fn()}
         onOpenRename={vi.fn()}
         onRegenerateName={vi.fn()}
         onTrimDetectedAll={vi.fn()}
         onCopyFilename={vi.fn()}
         onCopyPath={vi.fn()}
         onSearchWeb={vi.fn()}
+        onOpenDiscogs={vi.fn()}
         onCopyMeta={vi.fn()}
         onPasteMeta={vi.fn()}
         copiedMetaTitle={null}
@@ -11160,6 +11534,240 @@ describe('Editor two buttons', () => {
     expect(screen.queryByTestId('process-destination-folder')).toBeNull()
     expect(screen.getByTestId('export-collection')).toBeInTheDocument()
     expect(screen.getByTestId('show-file')).toBeInTheDocument()
+  })
+
+  // The DJ picked MP3 on an AIFF rekordbox uses to send it on, and Convert retired the AIFF
+  // (23/12). Another format offers a destination again: a copy next to the original unless the
+  // DJ picks Replace in library, whose note names the file it removes.
+  describe('converted to another format', () => {
+    const rb = () =>
+      edited({ id: 'a', inputPath: '/m/a.aiff', fileName: 'a.aiff', programs: ['rekordbox'] })
+    const pickMp3 = () => {
+      fireEvent.click(screen.getByTestId('process-format-toggle'))
+      fireEvent.click(screen.getByTestId('process-format-mp3'))
+      fireEvent.click(screen.getByTestId('process-format-toggle'))
+    }
+
+    it('offers the copy next to the original, checked, the output folder and Replace in library', () => {
+      renderEditor(rb(), 'aiff', { addToAppleMusic: true, outputDir: '/out' })
+      fireEvent.click(screen.getByTestId('process-format-toggle'))
+      expect(screen.queryByTestId('process-destination-beside')).toBeNull()
+      fireEvent.click(screen.getByTestId('process-format-mp3'))
+      fireEvent.click(screen.getByTestId('process-format-toggle'))
+      expect(screen.getByTestId('process-destination-beside')).toHaveAttribute(
+        'aria-checked',
+        'true',
+      )
+      expect(screen.getByTestId('process-destination-folder')).toHaveAttribute(
+        'aria-checked',
+        'false',
+      )
+      expect(screen.getByTestId('process-destination-library-note')).toHaveTextContent(
+        /^Removes the AIFF$/,
+      )
+      expect(screen.queryByTestId('process-destination-appleMusic')).toBeNull()
+      expect(screen.queryByTestId('process-destination-overwrite')).toBeNull()
+      expect(screen.getByTestId('export-collection')).toBeInTheDocument()
+      expect(screen.getByTestId('process-btn')).toHaveTextContent(/^Convert$/)
+    })
+
+    // The note names the file by its extension: an .m4a is an M4A whether it holds ALAC or AAC.
+    it('names an m4a the M4A it removes', () => {
+      renderEditor(
+        edited({ id: 'a', inputPath: '/m/a.m4a', fileName: 'a.m4a', programs: ['rekordbox'] }),
+        'aiff',
+      )
+      pickMp3()
+      expect(screen.getByTestId('process-destination-library-note')).toHaveTextContent(
+        /^Removes the M4A$/,
+      )
+    })
+
+    // What the editor reports is what App converts with, so Settings' own destination (Apple
+    // Music here, the output folder there) must not reach the copy unless the DJ picks it.
+    it('reports Next to the original as the destination, whatever Settings say', () => {
+      for (const settings of [
+        { addToAppleMusic: true },
+        { addToAppleMusic: false, outputDir: '/out' },
+        { overwriteOriginal: true },
+      ]) {
+        const { onDestinationChange } = renderEditor(rb(), 'aiff', settings)
+        expect(onDestinationChange).toHaveBeenLastCalledWith('beside')
+        cleanup()
+      }
+    })
+
+    it('says Replace once Replace in library is picked, and reports the pick', () => {
+      const { onDestinationChange } = renderEditor(rb(), 'aiff')
+      pickMp3()
+      fireEvent.click(screen.getByTestId('process-destination-library'))
+      expect(onDestinationChange).toHaveBeenLastCalledWith('library', true)
+      expect(screen.getByTestId('process-btn')).toHaveTextContent(/^Replace$/)
+    })
+
+    it('hides the destination again back in the track format', () => {
+      renderEditor(rb(), 'aiff')
+      pickMp3()
+      fireEvent.click(screen.getByTestId('process-format-aiff'))
+      fireEvent.click(screen.getByTestId('process-format-toggle'))
+      expect(screen.queryByTestId('process-destination-beside')).toBeNull()
+      expect(screen.queryByTestId('process-destination-library')).toBeNull()
+      expect(screen.getByTestId('process-btn')).toHaveTextContent(/^Update$/)
+    })
+
+    // The pick is the track's, like its format: opened again, it starts from the copy.
+    it('starts again from Next to the original when the track is loaded again', () => {
+      const { onDestinationChange, remount } = renderEditor(rb(), 'aiff')
+      pickMp3()
+      fireEvent.click(screen.getByTestId('process-destination-library'))
+      remount()
+      expect(onDestinationChange).toHaveBeenLastCalledWith('beside')
+      pickMp3()
+      expect(screen.getByTestId('process-destination-beside')).toHaveAttribute(
+        'aria-checked',
+        'true',
+      )
+    })
+
+    // A pick remembered from before (Edit the original while the row was loose) is no choice
+    // the library button offers: the track starts from the copy instead.
+    it('starts from Next to the original over a remembered pick the library button lacks', () => {
+      const { onDestinationChange } = renderEditor(rb(), 'aiff', {
+        rememberedPick: { destination: 'overwrite' },
+      })
+      expect(onDestinationChange).toHaveBeenLastCalledWith('beside')
+      cleanup()
+      const loose = renderEditor(
+        edited({ id: 'a', inputPath: '/m/a.aiff', fileName: 'a.aiff' }),
+        'aiff',
+        { addToAppleMusic: false, outputDir: '/out', rememberedPick: { destination: 'library' } },
+      )
+      expect(loose.onDestinationChange).toHaveBeenLastCalledWith('folder')
+    })
+
+    // The format picked by hand stays when main answers, but the destination it had was the
+    // loose button's: the library button starts from its own copy.
+    it('moves to Next to the original when main answers after a format was picked', () => {
+      const { onDestinationChange, rerenderItem } = renderEditor(
+        edited({ id: 'a', inputPath: '/m/a.aiff', fileName: 'a.aiff' }),
+        'aiff',
+        { addToAppleMusic: false, outputDir: '/out' },
+      )
+      fireEvent.click(screen.getByTestId('process-format-toggle'))
+      fireEvent.click(screen.getByTestId('process-format-mp3'))
+      rerenderItem(edited({ id: 'a', inputPath: '/m/a.aiff', fileName: 'a.aiff', held: 'listed' }))
+      expect(onDestinationChange).toHaveBeenLastCalledWith('beside')
+      expect(screen.getByTestId('process-format-current')).toHaveTextContent('MP3')
+    })
+
+    // Main answered after the editor opened: the copy is the default from then on, not the
+    // Settings destination the loose button was seeded with.
+    it('moves to Next to the original when main answers that a library uses the file', () => {
+      const { onDestinationChange, rerenderItem } = renderEditor(
+        edited({ id: 'a', inputPath: '/m/a.aiff', fileName: 'a.aiff' }),
+        'aiff',
+        { addToAppleMusic: false, outputDir: '/out' },
+      )
+      expect(onDestinationChange).toHaveBeenLastCalledWith('folder')
+      rerenderItem(edited({ id: 'a', inputPath: '/m/a.aiff', fileName: 'a.aiff', held: 'listed' }))
+      expect(onDestinationChange).toHaveBeenLastCalledWith('beside')
+    })
+  })
+
+  // Single y multi homogéneos: a selection of library tracks converted to another format gets
+  // the one track's rows and default, so a batch Convert no longer retires every AIFF it holds.
+  describe('a selection of library tracks', () => {
+    const rb = (id: string, ext = 'aiff') =>
+      item({
+        id,
+        inputPath: `/m/${id}.${ext}`,
+        fileName: `${id}.${ext}`,
+        programs: ['rekordbox'],
+        meta: { title: 'T', artist: 'A' },
+      })
+    const openMenu = () => fireEvent.click(screen.getByTestId('process-format-toggle'))
+    const pickMp3 = () => {
+      openMenu()
+      fireEvent.click(screen.getByTestId('process-format-mp3'))
+      openMenu()
+    }
+
+    it('offers the copy next to the originals, checked, once the format changes', () => {
+      const a = rb('a')
+      renderEditor(a, 'aiff', { selectedTracks: [a, rb('b')], outputDir: '/out' })
+      openMenu()
+      expect(screen.queryByTestId('process-destination-beside')).toBeNull()
+      fireEvent.click(screen.getByTestId('process-format-mp3'))
+      openMenu()
+      expect(screen.getByTestId('process-destination-beside')).toHaveAttribute(
+        'aria-checked',
+        'true',
+      )
+      expect(screen.getByTestId('process-destination-folder')).toHaveAttribute(
+        'aria-checked',
+        'false',
+      )
+      expect(screen.getByTestId('process-destination-library-note')).toHaveTextContent(
+        /^Removes the AIFF$/,
+      )
+      expect(screen.queryByTestId('process-destination-appleMusic')).toBeNull()
+      expect(screen.queryByTestId('process-destination-overwrite')).toBeNull()
+      expect(screen.getByTestId('process-btn')).toHaveTextContent(/^Convert 2 tracks$/)
+    })
+
+    // The note says what Replace removes, and over a WAV and an AIFF that is both.
+    it('says Replace once Replace in library is picked, naming every format it removes', () => {
+      const a = rb('a')
+      const { onDestinationChange } = renderEditor(a, 'aiff', {
+        selectedTracks: [a, rb('b', 'wav')],
+      })
+      pickMp3()
+      expect(screen.getByTestId('process-destination-library-note')).toHaveTextContent(
+        /^Removes the AIFF and WAV files$/,
+      )
+      fireEvent.click(screen.getByTestId('process-destination-library'))
+      expect(onDestinationChange).toHaveBeenLastCalledWith('library', true)
+      expect(screen.getByTestId('process-btn')).toHaveTextContent(/^Replace 2 tracks$/)
+    })
+
+    // A loose pick carried from another track is no row of this menu: the run makes the copy
+    // next to the originals, so that is what the menu marks.
+    it('marks Next to the original over a carried pick the library menu lacks', () => {
+      const a = rb('a')
+      renderEditor(a, 'aiff', {
+        selectedTracks: [a, rb('b')],
+        rememberedPick: { destination: 'overwrite' },
+      })
+      pickMp3()
+      expect(screen.getByTestId('process-destination-beside')).toHaveAttribute(
+        'aria-checked',
+        'true',
+      )
+    })
+
+    // Beside a loose track the menu is the loose one, which has no Replace in library: carried
+    // into it, nothing was checked while the loose track went where Settings say.
+    it('marks where Settings send the loose track when Replace in library is carried beside it', () => {
+      const a = rb('a')
+      const loose = item({
+        id: 'b',
+        inputPath: '/m/b.wav',
+        fileName: 'b.wav',
+        meta: { title: 'T', artist: 'A' },
+      })
+      renderEditor(a, 'aiff', {
+        selectedTracks: [a, loose],
+        addToAppleMusic: false,
+        outputDir: '/out',
+        rememberedPick: { destination: 'library' },
+      })
+      openMenu()
+      expect(screen.queryByTestId('process-destination-library')).toBeNull()
+      expect(screen.getByTestId('process-destination-folder')).toHaveAttribute(
+        'aria-checked',
+        'true',
+      )
+    })
   })
 
   // Main read on disk that a library uses the loose file: it is a library track like one a
@@ -11315,13 +11923,13 @@ describe('Editor two buttons', () => {
           onProcess={vi.fn()}
           onAddToAppleMusic={vi.fn()}
           onShowLoudnessHelp={vi.fn()}
-          onHideEditorHints={vi.fn()}
           onOpenRename={vi.fn()}
           onRegenerateName={vi.fn()}
           onTrimDetectedAll={vi.fn()}
           onCopyFilename={vi.fn()}
           onCopyPath={vi.fn()}
           onSearchWeb={vi.fn()}
+          onOpenDiscogs={vi.fn()}
           onCopyMeta={vi.fn()}
           onPasteMeta={vi.fn()}
           copiedMetaTitle={null}
@@ -11358,5 +11966,30 @@ describe('Editor two buttons', () => {
       fireEvent.click(screen.getByTestId('process-format-toggle'))
       expect(screen.queryByTestId('process-destination-folder')).toBeNull()
     })
+  })
+})
+
+// A track opened from a batch's list replaced the selection the batch ran on, and the DJ in
+// the middle of fixing grids had no way back to it.
+describe('Editor on a track opened from a selection', () => {
+  it('offers the way back to the selection, by its count', () => {
+    const back = vi.fn()
+    renderEditor({ id: 'a' }, 'wav', { backToSelection: { count: 12, back } })
+    const button = screen.getByTestId('editor-back-to-selection')
+    expect(button).toHaveTextContent('12')
+    fireEvent.click(button)
+    expect(back).toHaveBeenCalledTimes(1)
+  })
+
+  // Inside the scroller it stood at the same top as the title strips and covered them.
+  it('stands over the scroller, clear of the title strips that stick to its top', () => {
+    renderEditor({ id: 'a' }, 'wav', { backToSelection: { count: 12, back: vi.fn() } })
+    const button = screen.getByTestId('editor-back-to-selection')
+    expect(screen.getByTestId('editor-scroll')).not.toContainElement(button)
+  })
+
+  it('offers no way back on a track selected by itself', () => {
+    renderEditor({ id: 'a' })
+    expect(screen.queryByTestId('editor-back-to-selection')).toBeNull()
   })
 })

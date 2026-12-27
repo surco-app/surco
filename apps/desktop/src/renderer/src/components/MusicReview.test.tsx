@@ -329,6 +329,14 @@ describe('MusicReview', () => {
   // The column is for finding a group; deciding happens in the detail beside it, so a
   // row holds no control that could change what gets written.
   // Apply lives in the toolbar's main button, so the column holds no tray of its own.
+  // A grid column with no limit takes its longest name's width, and every row then runs past the
+  // pane with its count and its pill out of sight.
+  it('keeps every row within the pane however long a name is', () => {
+    render(<Panes review={review()} />)
+    expect(screen.getByTestId('music-review-scroll')).toHaveClass('grid-cols-1')
+    expect(screen.getByRole('listbox')).toHaveClass('grid-cols-1')
+  })
+
   it('keeps the header outside the only scrolling area and has no tray', () => {
     render(<Panes review={review()} />)
     const scroll = screen.getByTestId('music-review-scroll')
@@ -1182,6 +1190,35 @@ describe('MusicReview', () => {
       expect(detailOf('rekordbox')).toBe('1 track updated')
       expect(screen.queryByTestId('music-review-done-dest-engine')).toBeNull()
       expect(screen.queryByTestId('music-review-done-dest-traktor')).toBeNull()
+    })
+
+    it('says which library kept its own spelling, and in how many tracks', () => {
+      render(
+        <Panes
+          review={{
+            ...done(
+              run({
+                outcomes: [written],
+                librarySync: 'ok',
+                tagSync: synced({
+                  rekordbox: { outcome: 'updated', count: 1, kept: 2 },
+                  engine: { outcome: 'nothing', kept: 1 },
+                }),
+              }),
+            ),
+            libraries: status(),
+          }}
+        />,
+      )
+      expect(screen.getAllByTestId('music-review-done-warning').map((w) => w.textContent)).toEqual([
+        'rekordbox spelled 2 tracks another way, so it kept them as they were.',
+        'Engine DJ spelled 1 track another way, so it kept it as it was.',
+      ])
+      expect(dest('rekordbox')).toHaveAttribute('data-state', 'warn')
+      expect(detailOf('rekordbox')).toBe('1 track updated · 2 not changed')
+      expect(dest('engine')).toHaveAttribute('data-state', 'warn')
+      expect(detailOf('engine')).toBe('1 not changed')
+      expect(badge()).toHaveAttribute('data-tone', 'warn')
     })
 
     it('shows Serato in the done sheet when its sync is on', () => {
@@ -2715,6 +2752,14 @@ describe('list review', () => {
       expect(button).not.toHaveAccessibleName('Stop')
     })
 
+    // Nothing is written yet, and the wait can be long: here Stop can keep its word.
+    it('offers Stop while an apply still waits for Apple Music to answer', () => {
+      action({ name: 'checking-music', waiting: true })
+      const button = screen.getByTestId('music-review-apply')
+      expect(button).toBeEnabled()
+      expect(button).toHaveAccessibleName('Stop')
+    })
+
     // The list removes every copy in one call to main, Music deletions included; a Stop
     // there would promise to halt what is already permanent, and "1 of 3" would never move.
     it('offers no Stop and no count while the list removes its copies', () => {
@@ -2791,6 +2836,22 @@ describe('list review', () => {
       />,
     )
     expect(screen.queryByTestId('music-review-confirm-music-check')).toBeNull()
+  })
+
+  // No answer yet is not «there is no Music here»: the removal will still reach it.
+  it('keeps Music in the confirmation while it has not answered', () => {
+    const summary = { tracks: 0, byField: {}, duplicates: 1, damage: {} }
+    render(
+      <MusicReview
+        review={listReview({ summary, musicPending: true })}
+        {...columnProps}
+        confirming
+      />,
+    )
+    expect(screen.getByTestId('music-review-confirm')).toHaveTextContent('Apple Music')
+    expect(screen.getByTestId('list-review-music-pending')).toHaveTextContent(
+      'Checking Apple Music…',
+    )
   })
 
   it('shows Music in the affected rows only for files Music holds', () => {

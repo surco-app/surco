@@ -18,6 +18,9 @@ import { parseVirtualdjDatabase } from './virtualdjDatabase'
 import { readVirtualdjLibrary, virtualdjLibraryRoots, virtualdjPlaylist } from './virtualdjLibrary'
 import { repointVirtualdjTracks, virtualdjBitrateKbps } from './virtualdjTrackWrite'
 
+// Where these tests mount drives: nowhere a track lives, so no test makes a drive library.
+const NO_VOLUMES = join(tmpdir(), 'surco-vdj-no-volumes')
+
 const fixture = join(__dirname, 'virtualdjFixtures')
 const FIXTURE_XML = readFileSync(join(fixture, 'database.xml'), 'utf8')
 const FROM = '/Music/Serato Pruebas/Pray.mp3'
@@ -432,7 +435,7 @@ describe('repointVirtualdjTracks', () => {
       store: { read: () => null, write: () => {}, setAside: () => {} },
       collection: () => lib.dir,
       applyBatch: (_c, ops, ensureClosed, stillQueued) =>
-        applyVirtualdjBatch(ops, { ...lib.deps, ensureClosed, stillQueued }),
+        applyVirtualdjBatch(ops, { ...lib.deps, volumes: NO_VOLUMES, ensureClosed, stillQueued }),
       repoint: (_c, list) => repointVirtualdjTracks(list, lib.deps),
       nodeStamps: async () => ({}),
       onChange: () => {},
@@ -461,7 +464,7 @@ describe('repointVirtualdjTracks', () => {
       store: { read: () => null, write: () => {}, setAside: () => {} },
       collection: () => lib.dir,
       applyBatch: (_c, ops, ensureClosed, stillQueued) =>
-        applyVirtualdjBatch(ops, { ...lib.deps, ensureClosed, stillQueued }),
+        applyVirtualdjBatch(ops, { ...lib.deps, volumes: NO_VOLUMES, ensureClosed, stillQueued }),
       repoint: (_c, list) => repointVirtualdjTracks(list, lib.deps),
       nodeStamps: async () => ({}),
       onChange: () => {},
@@ -485,7 +488,7 @@ describe('repointVirtualdjTracks', () => {
       store: { read: () => null, write: () => {}, setAside: () => {} },
       collection: () => lib.dir,
       applyBatch: (_c, ops, ensureClosed, stillQueued) =>
-        applyVirtualdjBatch(ops, { ...lib.deps, ensureClosed, stillQueued }),
+        applyVirtualdjBatch(ops, { ...lib.deps, volumes: NO_VOLUMES, ensureClosed, stillQueued }),
       repoint: (_c, list) => repointVirtualdjTracks(list, lib.deps),
       nodeStamps: async () => ({}),
       onChange: () => {},
@@ -506,7 +509,7 @@ describe('repointVirtualdjTracks', () => {
       store: { read: () => null, write: () => {}, setAside: () => {} },
       collection: () => lib.dir,
       applyBatch: (_c, ops, ensureClosed, stillQueued) =>
-        applyVirtualdjBatch(ops, { ...deps, ensureClosed, stillQueued }),
+        applyVirtualdjBatch(ops, { ...deps, volumes: NO_VOLUMES, ensureClosed, stillQueued }),
       repoint: (_c, list) => repointVirtualdjTracks(list, deps),
       nodeStamps: async () => ({}),
       onChange: () => {},
@@ -559,7 +562,7 @@ describe('repointVirtualdjTracks', () => {
       store: { read: () => null, write: () => {}, setAside: () => {} },
       collection: () => lib.dir,
       applyBatch: (_c, ops, ensureClosed, stillQueued) =>
-        applyVirtualdjBatch(ops, { ...deps, ensureClosed, stillQueued }),
+        applyVirtualdjBatch(ops, { ...deps, volumes: NO_VOLUMES, ensureClosed, stillQueued }),
       repoint: (_c, list) => repointVirtualdjTracks(list, deps),
       nodeStamps: async () => ({}),
       onChange: () => {},
@@ -589,7 +592,7 @@ describe('repointVirtualdjTracks', () => {
       store: { read: () => null, write: () => {}, setAside: () => {} },
       collection: () => lib.dir,
       applyBatch: (_c, ops, ensureClosed, stillQueued) =>
-        applyVirtualdjBatch(ops, { ...lib.deps, ensureClosed, stillQueued }),
+        applyVirtualdjBatch(ops, { ...lib.deps, volumes: NO_VOLUMES, ensureClosed, stillQueued }),
       repoint: (_c, list) => repointVirtualdjTracks(list, lib.deps),
       nodeStamps: async () => ({}),
       onChange: () => {},

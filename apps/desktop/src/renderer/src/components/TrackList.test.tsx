@@ -74,6 +74,7 @@ import {
 } from './ListRow'
 import { TrackContextMenu } from './TrackContextMenu'
 import { TrackList } from './TrackList'
+import { TrackListSkeleton } from './TrackListSkeleton'
 
 const bindings = resolveBindings()
 
@@ -131,8 +132,8 @@ function rowPxFromClasses(waves: boolean, compact: boolean): number {
   )
 }
 // A row in columns is one line as tall as its cover, plus its padding and the gap under it.
-const columnRowPx = (): number =>
-  classPx(COVER_SIZE.row, 'h', true) + 2 * classPx(COLUMN_ROW, 'py', true) + ROW_GAP_PX
+const columnRowPx = (compact: boolean): number =>
+  classPx(COVER_SIZE.row, 'h', compact) + 2 * classPx(COLUMN_ROW, 'py', compact) + ROW_GAP_PX
 const ROW_SIZES = [
   { waves: true, compact: false },
   { waves: true, compact: true },
@@ -209,9 +210,14 @@ function renderList(
     removesRows,
     playerColumns,
     addedOf,
+    playsOf,
     backupAtByPath,
     matchingIds,
     noteOf,
+    otherAudioOf,
+    reviewProgram,
+    sortBy,
+    sortDir,
   }: {
     canPasteMeta?: boolean
     bindings?: Map<string, Chord>
@@ -250,9 +256,14 @@ function renderList(
       widths: Partial<Record<PlayerColumnId, number>>
     }
     addedOf?: ReadonlyMap<string, number>
+    playsOf?: ReadonlyMap<string, number>
     backupAtByPath?: ReadonlyMap<string, number>
     matchingIds?: ReadonlySet<string>
-    noteOf?: (t: TrackItem) => GridNote | undefined
+    noteOf?: (t: TrackItem) => GridNote | GridNote[] | undefined
+    otherAudioOf?: (t: TrackItem) => boolean
+    reviewProgram?: string
+    sortBy?: triage.TrackSort
+    sortDir?: triage.SortDir
   } = {},
 ) {
   const onSelect = vi.fn()
@@ -311,9 +322,14 @@ function renderList(
       fitOf={fitOf}
       playerColumns={playerColumns}
       addedOf={addedOf}
+      playsOf={playsOf}
       backupAtByPath={backupAtByPath}
       matchingIds={matchingIds}
       noteOf={noteOf}
+      otherAudioOf={otherAudioOf}
+      reviewProgram={reviewProgram}
+      sortBy={sortBy}
+      sortDir={sortDir}
       // Composed here exactly as App composes it: the list owns when/where the menu
       // opens, the caller owns what it offers.
       renderMenu={(menu, close) => (
@@ -327,6 +343,7 @@ function renderList(
           canConvert
           onConvert={vi.fn()}
           onSearch={onSearch}
+          searchTargets={['google']}
           onSearchWeb={onSearchWeb}
           onStartOver={onStartOver}
           onCopyMeta={onCopyMeta}
@@ -1122,6 +1139,24 @@ describe('TrackList', () => {
     expect(screen.getByTestId('track-duration')).toHaveTextContent('4:47')
   })
 
+  // A key lands while an analysis sweeps the list: a pill that appeared from nothing pushed the
+  // marks and cut the artist shorter, row after row. Its place is as wide as the widest key of
+  // the notation from the start, with a key or without one yet.
+  it('keeps the key place on a row before its key is known', () => {
+    renderList([
+      track({ id: 'a', meta: { title: 'A', artist: 'B' } as TrackMetadata }),
+      track({ id: 'b', meta: { title: 'C', artist: 'D', key: '8A' } as TrackMetadata }),
+    ])
+    const [bare, keyed] = screen.getAllByTestId('track-key-slot')
+    expect(within(bare).queryByTestId('track-key')).toBeNull()
+    expect(within(keyed).getByTestId('track-key')).toHaveTextContent(/^8A$/)
+    for (const slot of [bare, keyed]) {
+      const sizers = within(slot).getAllByTestId('track-key-sizer')
+      expect(sizers.map((sizer) => sizer.textContent)).toContain('12A')
+      for (const sizer of sizers) expect(sizer).toHaveAttribute('aria-hidden', 'true')
+    }
+  })
+
   it('shows the key as a pill before the format, on the artist line, so it reads as part of the track and the title keeps its width', () => {
     renderList([
       track({
@@ -1217,7 +1252,42 @@ describe('TrackList', () => {
       }),
     ])
     expect(screen.getAllByTestId('track-key')).toHaveLength(1)
-    expect(screen.queryByTestId('track-key-slot')).toBeNull()
+    expect(within(screen.getAllByTestId('track-key-slot')[1]).queryByTestId('track-key')).toBeNull()
+  })
+
+  // The program's cues of a track analysed on another audio sit on that audio's timeline: drawn
+  // on the row's wave of this file, they show moments the file does not have.
+  // The words of a state do not fit the row's slot in every language: the state is a mark,
+  // named in full for the screen reader and the tooltip, and the numbers of other notes stay.
+  it('draws a note given as a mark as its icon alone, named by its sentence', () => {
+    const sentence = 'rekordbox analysed other audio. Analyse it again there.'
+    renderList([track({ id: 'a', inputPath: '/music/a.mp3', fileName: 'a' })], null, [], {
+      noteOf: () => [{ text: sentence, title: sentence, icon: true }],
+    })
+    const note = screen.getByTestId('track-note')
+    expect(note).toHaveAccessibleName(sentence)
+    expect(note).not.toHaveTextContent(sentence)
+  })
+
+  it('draws no cue flags on the wave of a row whose program analysed another audio', () => {
+    const cued = (id: string) =>
+      track({
+        id,
+        inputPath: `/music/${id}.mp3`,
+        fileName: id,
+        duration: 287,
+        meta: { title: id, artist: 'DJ' } as TrackMetadata,
+        sourcePreview: {
+          title: id,
+          artist: 'DJ',
+          durationSec: 287,
+          cues: [{ ms: 1000, kind: 1, color: null }],
+        },
+      })
+    renderList([cued('other'), cued('same')], null, [], {
+      otherAudioOf: (t) => t.id === 'other',
+    })
+    expect(screen.getAllByTestId('track-hot-cue')).toHaveLength(1)
   })
 
   it('gives the artist its own line under the title so it fits a narrow list, with the wave below and the cover beside all three', () => {
@@ -1364,6 +1434,22 @@ describe('TrackList', () => {
     expect(spoken).toEqual([null, 'No analysis', 'Already marked', 'No proposals', null])
   })
 
+  // Proposals land after a sweep: the chip set beside the wave shrank it and slid every cue
+  // and proposal sideways. It sits over the wave's end instead, so the wave keeps its width.
+  it('lays the proposals chip over the wave, never beside it', () => {
+    renderList([track({ id: 'a', duration: 200 })], null, [], {
+      autoMarkById: new Map<string, AutoMark>([
+        [
+          'a',
+          { kind: 'proposed', proposals: [50000].map((ms) => ({ ms, sure: true, quietBars: 8 })) },
+        ],
+      ]),
+    })
+    expect(screen.getByTestId('track-wave-box')).toContainElement(
+      screen.getByTestId('track-auto-mark'),
+    )
+  })
+
   it('keeps the unsaved dot next to the chip once some proposals are accepted', () => {
     renderList([track({ id: 'a', duration: 200 })], null, [], {
       unsavedCueIds: new Set(['a']),
@@ -1430,6 +1516,257 @@ describe('TrackList', () => {
   it('omits the duration until it has been probed', () => {
     renderList([track({ id: 'a' })])
     expect(screen.queryByTestId('track-duration')).toBeNull()
+  })
+
+  // Sorted by BPM, a list that hides each track's BPM leaves the DJ guessing where the 124s
+  // end. The value the list is sorted on takes the duration's place beside the title.
+  it('shows the sorted value where the duration goes', () => {
+    renderList([track({ id: 'a', duration: 287, meta: { bpm: '124' } })], null, [], {
+      sortBy: 'bpm',
+      sortDir: 'desc',
+    })
+    expect(screen.getByTestId('track-duration-slot')).toHaveTextContent(/^124$/)
+  })
+
+  it('shows the genre, the album or the track number a list is sorted on', () => {
+    const meta = { genre: 'Deep House', album: 'Strings of Life', trackNumber: 'A2' }
+    for (const sortBy of ['genre', 'album', 'trackNumber'] as const) {
+      renderList([track({ id: 'a', duration: 287, meta })], null, [], { sortBy, sortDir: 'asc' })
+      expect(screen.getByTestId('track-duration-slot')).toHaveTextContent(meta[sortBy])
+      cleanup()
+    }
+  })
+
+  it('names the order on the dash of a track without that value', () => {
+    for (const [sortBy, name] of [
+      ['genre', 'Genre'],
+      ['album', 'Album'],
+      ['trackNumber', 'Track No.'],
+    ] as const) {
+      renderList([track({ id: 'a' })], null, [], { sortBy, sortDir: 'asc' })
+      expect(hoverTooltip(screen.getByTestId('track-figure'))).toBe(name)
+      cleanup()
+    }
+  })
+
+  // A long genre is cut so the title keeps its room: hovering it says it whole.
+  it('tells a genre too long for its slot in its tooltip', () => {
+    renderList([track({ id: 'a', meta: { genre: 'Melodic House & Techno' } })], null, [], {
+      sortBy: 'genre',
+      sortDir: 'asc',
+    })
+    expect(hoverTooltip(screen.getByTestId('track-figure'))).toBe('Melodic House & Techno')
+  })
+
+  it('keeps the duration for a sort with no figure of its own', () => {
+    renderList([track({ id: 'a', duration: 287, meta: { bpm: '124' } })], null, [], {
+      sortBy: 'artist',
+      sortDir: 'asc',
+    })
+    expect(screen.getByTestId('track-duration-slot')).toHaveTextContent(/^4:47$/)
+  })
+
+  // Any order can leave the DJ wanting another figure on screen: a click on the selected
+  // row's figure moves every row to the next one, as the iPhone's Stocks app does.
+  it('moves every row to the next figure when the selected row’s figure is clicked', () => {
+    const { onSelect } = renderList(
+      [
+        track({ id: 'a', duration: 287, meta: { bpm: '124', year: '1998' } }),
+        track({ id: 'b', duration: 300, meta: { bpm: '128', year: '2019' } }),
+      ],
+      'a',
+      ['a'],
+      { sortBy: 'bpm', sortDir: 'desc' },
+    )
+    const [first, second] = screen.getAllByTestId('track-duration-slot')
+    fireEvent.click(within(first).getByTestId('track-figure'))
+    expect(first).toHaveTextContent(/^1998$/)
+    expect(second).toHaveTextContent(/^2019$/)
+    expect(onSelect).not.toHaveBeenCalled()
+  })
+
+  // Vicent could not find how to change the figure while it only answered on the selected row.
+  // As in the iPhone's Stocks app, the figure of any row is the switch: a click on it moves
+  // every row on and leaves the selection where it was.
+  it('moves every row on from the figure of a row not selected, without selecting it', () => {
+    const { onSelect } = renderList(
+      [
+        track({ id: 'a', duration: 287, meta: { bpm: '124', year: '1998' } }),
+        track({ id: 'b', duration: 300, meta: { bpm: '128', year: '2019' } }),
+      ],
+      'a',
+      ['a'],
+      { sortBy: 'bpm', sortDir: 'desc' },
+    )
+    const [first, second] = screen.getAllByTestId('track-duration-slot')
+    expect(within(first).getByTestId('track-figure')).toBeInTheDocument()
+    fireEvent.click(within(second).getByTestId('track-figure'))
+    expect(first).toHaveTextContent(/^1998$/)
+    expect(second).toHaveTextContent(/^2019$/)
+    expect(onSelect).not.toHaveBeenCalled()
+  })
+
+  // Only the figure is the switch: the rest of a row not selected still picks the track.
+  it('selects a row not selected when the click lands beside its figure', () => {
+    const { onSelect } = renderList(
+      [
+        track({ id: 'a', duration: 287, meta: { bpm: '124' } }),
+        track({ id: 'b', duration: 300, meta: { bpm: '128' } }),
+      ],
+      'a',
+      ['a'],
+      { sortBy: 'bpm', sortDir: 'desc' },
+    )
+    fireEvent.click(screen.getAllByTestId('track-title-line')[1])
+    expect(onSelect).toHaveBeenCalledWith('b', { meta: false, shift: false })
+    expect(screen.getAllByTestId('track-duration-slot')[1]).toHaveTextContent(/^128$/)
+  })
+
+  // Sorted by a value a track lacks, an empty slot left nothing to click and read as a row
+  // still loading. The dash says the value is missing and is the switch all the same.
+  it('marks a missing figure with a dash that still moves every row on', () => {
+    renderList(
+      [
+        track({ id: 'a', duration: 287, meta: { year: '1998', rating: '3' } }),
+        track({ id: 'b', duration: 300, meta: { year: '' } }),
+      ],
+      null,
+      [],
+      { sortBy: 'year', sortDir: 'asc' },
+    )
+    const [first, second] = screen.getAllByTestId('track-duration-slot')
+    expect(second).toHaveTextContent(/^–$/)
+    fireEvent.click(within(second).getByTestId('track-figure'))
+    expect(within(first).getByRole('img', { name: '3 stars' })).toBeInTheDocument()
+    expect(second).toHaveTextContent(/^–$/)
+  })
+
+  // A duration not read yet is on its way, not missing: a dash on every row of a playlist
+  // being read would flicker in and out as the probes land.
+  it('leaves the slot empty while the duration is still being read', () => {
+    renderList([track({ id: 'a' })], null, [], { sortBy: 'name', sortDir: 'asc' })
+    expect(screen.getByTestId('track-duration-slot')).toHaveTextContent(/^$/)
+  })
+
+  // A quick double click on the figure is two taps on the switch, not "play this": it must
+  // neither load the track nor jump two figures at once.
+  it('neither plays the track nor skips a figure on a double click of the figure', () => {
+    const { onActivate } = renderList(
+      [track({ id: 'a', duration: 287, meta: { bpm: '124', year: '1998' } })],
+      null,
+      [],
+      { sortBy: 'bpm', sortDir: 'desc' },
+    )
+    const figure = screen.getByTestId('track-figure')
+    fireEvent.click(figure, { detail: 1 })
+    fireEvent.click(figure, { detail: 2 })
+    fireEvent.doubleClick(figure)
+    expect(onActivate).not.toHaveBeenCalled()
+    expect(screen.getByTestId('track-duration-slot')).toHaveTextContent(/^1998$/)
+  })
+
+  // Vicent: «si re-ordenamos, coge el valor del orden». A new order shows its own value
+  // again, whatever figure the clicks had reached.
+  it('goes back to the sorted value when the order changes', () => {
+    const { rerender } = renderList(
+      [track({ id: 'a', duration: 287, meta: { bpm: '124', year: '1998' } })],
+      'a',
+      ['a'],
+      { sortBy: 'bpm', sortDir: 'desc' },
+    )
+    fireEvent.click(screen.getByTestId('track-figure'))
+    fireEvent.click(screen.getByTestId('track-figure'))
+    rerender({ sortBy: 'year', sortDir: 'asc' })
+    expect(screen.getByTestId('track-duration-slot')).toHaveTextContent(/^1998$/)
+    rerender({ sortBy: 'bpm', sortDir: 'desc' })
+    expect(screen.getByTestId('track-duration-slot')).toHaveTextContent(/^124$/)
+  })
+
+  // Picking the order already in use is how a DJ who has lost track of the clicks gets the
+  // sorted value back, so the pick counts even when the order itself stays the same.
+  it('goes back to the sorted value when the same order is picked again', () => {
+    const { rerender } = renderList(
+      [track({ id: 'a', duration: 287, meta: { bpm: '124', year: '1998' } })],
+      'a',
+      ['a'],
+      { sortBy: 'bpm', sortDir: 'desc' },
+    )
+    fireEvent.click(screen.getByTestId('track-figure'))
+    expect(screen.getByTestId('track-duration-slot')).toHaveTextContent(/^1998$/)
+    rerender({ sortBy: 'bpm', sortDir: 'desc', sortPicks: 1 })
+    expect(screen.getByTestId('track-duration-slot')).toHaveTextContent(/^124$/)
+  })
+
+  // A click on one playlist must not leave the next one, opened under the same sort, with a dash
+  // on every row because its program gives no such value.
+  it.each([
+    ['plays', { playsOf: new Map([['a', 41]]) }, { playsOf: new Map() }, /^41×$/],
+    [
+      'date added',
+      { addedOf: new Map([['a', new Date(2026, 11, 12).getTime()]]) },
+      { addedOf: new Map() },
+      /26$/,
+    ],
+  ])('drops the clicked %s in a playlist without any', (_name, having, lacking, shown) => {
+    const sorted = { sortBy: 'loudness', sortDir: 'desc' } as const
+    const { rerender } = renderList([track({ id: 'a', duration: 287, lufs: -8 })], 'a', ['a'], {
+      ...sorted,
+      ...having,
+    })
+    const slot = () => screen.getByTestId('track-duration-slot')
+    const sortedValue = slot().textContent
+    fireEvent.click(screen.getByTestId('track-figure'))
+    expect(slot()).toHaveTextContent(shown)
+    rerender({ ...sorted, ...lacking })
+    expect(slot().textContent).toBe(sortedValue)
+  })
+
+  it('draws the rating as stars and the date added from the playlist', () => {
+    const added = new Date(2026, 11, 12).getTime()
+    renderList([track({ id: 'a', meta: { rating: '4' } })], null, [], {
+      sortBy: 'rating',
+      sortDir: 'asc',
+    })
+    expect(screen.getByRole('img', { name: '4 stars' })).toBeInTheDocument()
+    cleanup()
+    renderList([track({ id: 'a' })], null, [], {
+      sortBy: 'dateAdded',
+      sortDir: 'desc',
+      addedOf: new Map([['a', added]]),
+    })
+    expect(screen.getByTestId('track-duration-slot')).toHaveTextContent(
+      new Intl.DateTimeFormat(i18n.language, { dateStyle: 'short' }).format(added),
+    )
+  })
+
+  // Sorted by plays, the number beside each title is what explains the order. A track without a
+  // count shows the dash, since a 0 would claim something its program never said.
+  it('draws the plays beside each title, named in full, and a dash without a count', () => {
+    renderList([track({ id: 'a' }), track({ id: 'b' }), track({ id: 'c' })], null, [], {
+      sortBy: 'plays',
+      sortDir: 'asc',
+      playsOf: new Map([
+        ['a', 41],
+        ['b', 1],
+      ]),
+    })
+    const [many, one, none] = screen.getAllByTestId('track-duration-slot')
+    expect(many).toHaveTextContent(/^41×$/)
+    expect(within(many).getByRole('img', { name: '41 plays' })).toBeInTheDocument()
+    expect(one).toHaveTextContent(/^1×$/)
+    expect(within(one).getByRole('img', { name: '1 play' })).toBeInTheDocument()
+    expect(none).toHaveTextContent(/^–$/)
+    expect(hoverTooltip(within(many).getByTestId('track-figure'))).toBe('Plays')
+  })
+
+  it('leaves the plays out of the figures a click walks when no track has any', () => {
+    renderList([track({ id: 'a', duration: 287, lufs: -8 })], null, [], {
+      sortBy: 'loudness',
+      sortDir: 'desc',
+      playsOf: new Map(),
+    })
+    fireEvent.click(screen.getByTestId('track-figure'))
+    expect(screen.getByTestId('track-duration-slot')).toHaveTextContent(/^4:47$/)
   })
 
   it('paints a row opened from rekordbox complete while its file is still being read', () => {
@@ -1709,20 +2046,31 @@ describe('TrackList', () => {
   })
 
   // Walking a playlist the DJ has to see which rows are already up, so the one on B is not
-  // tried again.
-  it('marks the rows on each deck', () => {
+  // tried again. A word at the far end of the row sat away from where the eye scans, so the
+  // whole row takes its deck's colour, blue for A and amber for B as on the decks, and the
+  // word stays only for a screen reader. A's blue tint is close to the selected row's fill, so
+  // the row's number gives way to the deck's letter and the two never read the same.
+  it('tints the rows on each deck in its colour', () => {
     renderList(
       [track({ id: 'a' }), track({ id: 'b' }), track({ id: 'c', metaFileMissing: true })],
       null,
       [],
-      { player: true, columns: true, onDeckA: 'a', onDeckB: 'b' },
+      { player: true, columns: true, onDeckA: 'a', onDeckB: 'b', positions: [1, 2, 3] },
     )
     const rows = screen.getAllByTestId('track-row')
     expect(rows[0]).toHaveAttribute('data-on-deck', 'a')
     expect(rows[1]).toHaveAttribute('data-on-deck', 'b')
     expect(rows[2]).not.toHaveAttribute('data-on-deck')
+    expect(rows[0].className).toContain('bg-[var(--color-accent)]/15')
+    expect(rows[1].className).toContain('bg-[var(--color-warn)]/15')
+    expect(rows[2].className).not.toMatch(/color-(accent|warn)\)\/15/)
+    expect(within(rows[0]).getByTestId('list-position')).toHaveTextContent(/^A$/)
+    expect(within(rows[1]).getByTestId('list-position')).toHaveTextContent(/^B$/)
+    expect(within(rows[2]).getByTestId('list-position')).toHaveTextContent(/^3$/)
     expect(within(rows[1]).getByTestId('row-on-b')).toHaveTextContent(i18n.t('player.onB'))
+    expect(within(rows[1]).getByTestId('row-on-b')).toHaveClass('sr-only')
     expect(within(rows[0]).queryByTestId('row-on-b')).toBeNull()
+    expect(screen.queryByTestId('row-col-deck')).toBeNull()
   })
 
   // Vicent found the three buttons ate the title on a narrow list: a row loads by dragging, by
@@ -1873,12 +2221,12 @@ describe('TrackList in columns', () => {
       player: true,
       columns: true,
       playerColumns: {
-        shown: shownColumns(['year', 'rating', 'fileType', 'dateAdded', 'preview']),
+        shown: shownColumns(['year', 'rating', 'fileType', 'dateAdded', 'plays', 'preview']),
         widths: {},
       },
     })
     const row = screen.getByTestId('track-row')
-    for (const column of ['year', 'fileType', 'dateAdded'])
+    for (const column of ['year', 'fileType', 'dateAdded', 'plays'])
       expect(cell(row, column)).toHaveClass('min-w-0', 'truncate')
     expect(cell(row, 'rating')).toHaveClass('min-w-0', 'overflow-hidden')
     expect(cell(row, 'preview')).toHaveClass('min-w-0', 'overflow-hidden')
@@ -1922,9 +2270,9 @@ describe('TrackList in columns', () => {
   const fitOfRows = (rows: Record<string, RowFit>): ReadonlyMap<string, RowFit> =>
     new Map(Object.entries(rows))
 
-  // The tempo shift rides beside the BPM, small and muted, and the key keeps its fit dot, both
-  // against the reference deck; the deck mark stays last.
-  it('shows the shift beside the BPM and the fit dot by the key', () => {
+  // The tempo shift rides beside the BPM, small and muted, and the key pill itself says whether it
+  // mixes, both against the reference deck; the row on B wears its deck's tint.
+  it('shows the shift beside the BPM and the fit on the key pill', () => {
     renderList(
       [
         track({ id: 'fast', meta: { bpm: '148', key: '9A' } }),
@@ -1939,10 +2287,26 @@ describe('TrackList in columns', () => {
       /^[−-]2[.,]4 ?%$/,
     )
     expect(cell(fast, 'bpm')).toHaveTextContent('148')
-    expect(within(cell(fast, 'key')).getByTestId('row-key-fit')).toHaveAttribute('data-fit', 'fits')
-    expect(within(cell(onb, 'deck')).getByTestId('row-on-b')).toHaveTextContent(
-      i18n.t('player.onB'),
+    expect(within(cell(fast, 'key')).getByTestId('track-key')).toHaveAttribute('data-fit', 'fits')
+    expect(onb).toHaveAttribute('data-on-deck', 'b')
+  })
+
+  // A DJ scanning for the next track hunts the keys that mix with the one playing. A small dot on
+  // every row, green or amber at the same brightness, made them read each row; only the fitting
+  // pills light up now, filled, and the clashing ones fade, so the eye lands on them at once.
+  it('fills the key pills that mix with the reference and fades the rest, with no dot beside', () => {
+    renderList(
+      [track({ id: 'fits', meta: { key: '9A' } }), track({ id: 'clash', meta: { key: '3B' } })],
+      null,
+      [],
+      { player: true, columns: true, reference: { key: '8A' } },
     )
+    const [fits, clash] = screen.getAllByTestId('track-key')
+    expect(fits).toHaveAttribute('data-fit', 'fits')
+    expect(fits).toHaveAccessibleName(`9A, ${i18n.t('editor.matchingMixFits')}`)
+    expect(clash).toHaveAttribute('data-fit', 'clashes')
+    expect(clash).toHaveAccessibleName(`3B, ${i18n.t('editor.matchingMixClashes')}`)
+    expect(screen.queryByTestId('row-key-fit')).toBeNull()
   })
 
   describe('Encaje cell', () => {
@@ -2038,7 +2402,7 @@ describe('TrackList in columns', () => {
     })
 
     // With Encaje off the score, its bar and the type are not asked for, but the shift and the key
-    // dot are the DJ's read of the reference and stay.
+    // fit are the DJ's read of the reference and stay.
     it('leaves the Encaje and type cells empty when the row is unscored, keeping shift and key', () => {
       renderList([track({ id: 'a', meta: { bpm: '148', key: '8A' } })], null, [], {
         player: true,
@@ -2052,10 +2416,7 @@ describe('TrackList in columns', () => {
       expect(within(row).getByTestId('row-fit')).toBeEmptyDOMElement()
       expect(within(row).getByTestId('row-type')).toBeEmptyDOMElement()
       expect(within(cell(row, 'bpm')).getByTestId('row-tempo-shift')).toBeInTheDocument()
-      expect(within(cell(row, 'key')).getByTestId('row-key-fit')).toHaveAttribute(
-        'data-fit',
-        'fits',
-      )
+      expect(within(cell(row, 'key')).getByTestId('track-key')).toHaveAttribute('data-fit', 'fits')
     })
 
     it('draws the slots in the same cells loaded or not', () => {
@@ -2228,10 +2589,78 @@ describe('TrackList in columns', () => {
         'row-col-key',
         'row-col-type',
         'row-col-fit',
-        'row-col-deck',
       ])
       const grid = [...row.children].map((n) => n.getAttribute('data-testid'))
       expect(grid.indexOf('list-position')).toBeLessThan(grid.indexOf('track-status'))
+    })
+
+    // Under Compact the player's row shrinks to 28 px so more tracks fit under the decks; the
+    // cue marks must then share the wave's line, as a second line would not fit.
+    it('draws the preview on one 16 px line with the cues over the wave', () => {
+      renderList(
+        [
+          track({
+            id: 'a',
+            duration: 287,
+            sourcePreview: {
+              title: 'a',
+              artist: 'DJ',
+              durationSec: 287,
+              cues: [{ ms: 1000, kind: 1, color: null }],
+            },
+          }),
+        ],
+        null,
+        [],
+        {
+          player: true,
+          columns: true,
+          density: 'compact',
+          playerColumns: { shown: shownColumns(undefined), widths: {} },
+        },
+      )
+      const cell = screen.getByTestId('row-col-preview')
+      expect(classPx(cell.className, 'h', true)).toBe(16)
+      expect(cell).toContainElement(screen.getByTestId('track-hot-cue'))
+      expect(screen.getByTestId('track-hot-cue').style.top).toBe('0px')
+      expect(classPx(cell.className, 'h', false)).toBe(16)
+    })
+
+    it('sizes the cover at 22 px whatever the density, as the player list is always compact', () => {
+      expect(classPx(COVER_SIZE.row, 'h', true)).toBe(22)
+      expect(classPx(COVER_SIZE.row, 'h', false)).toBe(22)
+    })
+
+    // The play button stands over the cover on hover: a larger one stuck out of the cover
+    // and out of the 26 px row.
+    it('sizes the hover play over a player row as its cover', () => {
+      renderList([track({ id: 'a' })], null, [], {
+        player: true,
+        columns: true,
+        density: 'compact',
+        playerColumns: { shown: shownColumns(undefined), widths: {} },
+      })
+      const play = screen.getByTestId('track-play')
+      expect(classPx(play.className, 'h', true)).toBe(classPx(COVER_SIZE.row, 'h', true))
+    })
+
+    it('draws the loading rows of the player as tall as its real rows under Compact', () => {
+      render(
+        <TrackListSkeleton
+          testid="sk"
+          label="Loading"
+          showWaves={false}
+          showLocation={false}
+          columns
+        />,
+      )
+      const skeleton = screen.getAllByTestId('track-row-skeleton')[0]
+      const cover = within(skeleton).getByTestId('track-row-skeleton-cover')
+      const rowPx =
+        classPx(cover.className, 'h', true) +
+        2 * classPx(skeleton.className, 'py', true) +
+        ROW_GAP_PX
+      expect(rowPx).toBe(estimatedRowPx(false, true, true))
     })
 
     // Every cell sits under its name only if the row lays them out in the columns' own order.
@@ -2256,6 +2685,7 @@ describe('TrackList in columns', () => {
         'bitrate',
         'sampleRate',
         'dateAdded',
+        'plays',
         'fit',
       ])
       renderList([track({ id: 'a' })], null, [], {
@@ -2310,6 +2740,20 @@ describe('TrackList in columns', () => {
       } finally {
         await i18n.changeLanguage('en')
       }
+    })
+
+    // The name over the column already says what it counts, so the number goes bare. A 0 would
+    // claim the program counted none, when it said nothing.
+    it('shows the plays as a bare number whatever the sort, and nothing without a count', () => {
+      renderList([track({ id: 'a' }), track({ id: 'b' })], null, [], {
+        player: true,
+        columns: true,
+        playerColumns: picked(['title', 'cover', 'plays']),
+        playsOf: new Map([['a', 41]]),
+      })
+      const [a, b] = screen.getAllByTestId('track-row')
+      expect(cell(a, 'plays')).toHaveTextContent(/^41$/)
+      expect(cell(b, 'plays')).toBeEmptyDOMElement()
     })
 
     // Probing a file costs an ffprobe: the list only asks when a file column is on.
@@ -2661,6 +3105,23 @@ describe('TrackList quality badge', () => {
   it('flags a lossless container hiding a codec cut as transcoded', () => {
     renderList([track({ id: 'a', inputPath: '/music/a.flac', spectrum: spectrum(16000) })])
     expect(screen.getByTestId('track-quality')).toHaveAttribute('data-quality', 'transcoded')
+  })
+
+  // Its bands reach the top because all of them are empty: the row called it good quality.
+  it('tells a track with no signal apart from a good one, with a mark and no stripe', () => {
+    renderList([
+      track({
+        id: 'a',
+        inputPath: '/music/a.wav',
+        spectrum: { ...spectrum(22050), hasKnee: false, silent: true },
+      }),
+    ])
+    const pill = screen.getByTestId('track-quality')
+    expect(pill).toHaveAttribute('data-quality', 'silent')
+    expect(pill).toHaveAttribute('data-tone', 'neutral')
+    expect(pill.querySelector('svg')).not.toBeNull()
+    expect(screen.getByTestId('track-quality-label')).toHaveTextContent('No audio')
+    expect(screen.queryByTestId('track-quality-stripe')).not.toBeInTheDocument()
   })
 
   it('shows a possible reprocessing as an amber suspicion, never as the red of a measured defect', () => {
@@ -3483,6 +3944,34 @@ describe('TrackList grid review mark', () => {
     expect(screen.getByTestId('grid-review-pill')).toBeInTheDocument()
   })
 
+  // The pill's words push the row's chips out in every language: on the row it is the mark,
+  // named in full, and the note of the same reason is not drawn beside it.
+  it('draws the other audio pill as its mark alone, with no note beside it', () => {
+    const sentence = 'rekordbox analysed other audio. Analyse it again there.'
+    renderList([track({ id: 'a' })], null, [], {
+      gridReviews: new Map([['a', { kind: 'aside', reason: { kind: 'otherAudio' } } as const]]),
+      noteOf: () => [{ text: sentence, title: sentence, icon: true }],
+      reviewProgram: 'rekordbox',
+    })
+    const pill = screen.getByTestId('grid-review-pill')
+    expect(pill).toHaveAccessibleName(sentence)
+    expect(pill).not.toHaveTextContent('other audio')
+    expect(screen.queryByTestId('track-note')).toBeNull()
+  })
+
+  // A few frames off its file the track can be reviewed as it is, so the mark names only what
+  // rekordbox did, with nothing to do in the program.
+  it('draws the pill of a track analysed a few frames off its file as its mark alone, named', () => {
+    renderList([track({ id: 'a' })], null, [], {
+      gridReviews: new Map([['a', { kind: 'aside', reason: { kind: 'shiftedAudio' } } as const]]),
+      reviewProgram: 'rekordbox',
+    })
+    const pill = screen.getByTestId('grid-review-pill')
+    expect(pill).toHaveAttribute('data-state', 'aside')
+    expect(pill).toHaveAccessibleName('rekordbox analysed other audio')
+    expect(pill).not.toHaveTextContent('other audio')
+  })
+
   it('shows no grid mark outside the list, so other rows stay as they were', () => {
     renderList([track({ id: 'a' })])
     expect(screen.queryByTestId('grid-review-pill')).toBeNull()
@@ -3495,7 +3984,6 @@ describe('TrackList kept-in-place mark', () => {
   it.each([
     ['listed', 'Updated in place because a library uses the file'],
     ['unverified', 'Updated in place because a library could not be checked'],
-    ['converted', 'Converted in its folder because a library uses the file'],
   ] as const)('says the track was kept in place (%s)', (kept, label) => {
     renderList([track({ id: 'a', status: 'done', keptInPlace: kept })])
     const mark = screen.getByTestId('track-kept-in-place')
@@ -4577,10 +5065,16 @@ describe('TrackList past a few hundred rows', () => {
   )
 
   // The player's rows in columns are shorter than any other, and the scrollbar must know it.
+  it('sizes the rows in columns at 28 px under either density, as the player list is always compact', () => {
+    expect(columnRowPx(false)).toBe(28)
+    expect(estimatedRowPx(false, false, true)).toBe(28)
+  })
+
   it('sizes the whole list as rows in columns really measure', () => {
-    rowPx = columnRowPx()
+    rowPx = columnRowPx(true)
     renderScrolled(many(1000), { showWaves: false, columns: true })
     expect(rowPx).toBe(estimatedRowPx(false, true, true))
+    expect(rowPx).toBe(28)
     expect(screen.getByTestId('track-list-window').style.height).toBe(`${1000 * rowPx}px`)
     expect(screen.getAllByTestId('track-row').length).toBeLessThan(40)
   })
@@ -4806,6 +5300,38 @@ describe('TrackList row notes', () => {
     expect(hoverTooltip(note)).toEqual('Rejilla 92 ms adelantada')
     expect(within(first).getByTestId('track-artist')).toBeInTheDocument()
     expect(within(second).queryByTestId('track-note')).toBeNull()
+  })
+
+  // A track can be in Cues mal for several reasons at once; each is its own note, and the one
+  // that depends on a judgement reads quieter than what the DJ hears at the decks.
+  it('gives each reason its own note, the soft one in the quiet colour', () => {
+    render(
+      <TrackList
+        tracks={[track({ id: 'a' })]}
+        selectedId={null}
+        selectedIds={new Set()}
+        outputFormat="aiff"
+        bindings={bindings}
+        onSelect={vi.fn()}
+        onActivate={vi.fn()}
+        onPlayKey={vi.fn()}
+        onRemove={vi.fn()}
+        onSwipeRemove={vi.fn()}
+        onAcceptReview={vi.fn()}
+        onPrefetch={vi.fn()}
+        renderMenu={() => null}
+        noteOf={() => [
+          { text: 'Silencio', title: 'Hay un cue 1,5 s antes de que suene la pista' },
+          { text: 'Compás', title: 'Hay cues que no caen en el 1 del compás', soft: true },
+        ]}
+      />,
+    )
+    const [silence, bar] = screen.getAllByTestId('track-note')
+    expect(silence).toHaveTextContent('Silencio')
+    expect(silence).toHaveClass('text-warn')
+    expect(bar).toHaveTextContent('Compás')
+    expect(bar).toHaveClass('text-fg-muted')
+    expect(hoverTooltip(bar)).toEqual('Hay cues que no caen en el 1 del compás')
   })
 })
 

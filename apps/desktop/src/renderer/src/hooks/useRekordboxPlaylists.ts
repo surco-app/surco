@@ -15,12 +15,14 @@ import {
   bulkPlaylistState,
   effectivePlaylists,
   type Membership,
+  membershipWithout,
   type PlaylistOption,
   type PlaylistsEdit,
   playlistOptions,
   playlistsEdit,
   playlistsOfPath,
   rekordboxPathOf,
+  withoutPlaylists,
   withTarget,
 } from '../lib/rekordboxPlaylists'
 import { useAppSettings } from '../lib/settingsContext'
@@ -29,6 +31,7 @@ import { useToast } from '../lib/toastContext'
 import type { TrackItem } from '../types'
 import { queuedKey, useCopyPlaylistEdits } from './useCopyPlaylistEdits'
 import { useProgramsAvailable } from './useProgramsAvailable'
+import { useSmartPlaylistIds } from './useSmartTree'
 
 const OFFERED = {
   rekordbox: 'rekordboxPlaylistsFieldOffered',
@@ -42,18 +45,32 @@ export function useLibraryAvailable(library: PlaylistLibrary): boolean {
   return useProgramsAvailable()[library] ?? false
 }
 
+const treeQuery = (enabled: boolean, library: PlaylistLibrary) => ({
+  queryKey: ['source-tree', library],
+  queryFn: SOURCE_READ[library].tree,
+  enabled,
+  staleTime: Number.POSITIVE_INFINITY,
+})
+
 export function useRekordboxPlaylistTree(
   enabled: boolean,
   library: PlaylistLibrary = 'rekordbox',
 ): SourceNode[] | undefined {
-  const { data } = useQuery({
-    queryKey: ['source-tree', library],
-    queryFn: SOURCE_READ[library].tree,
-    enabled,
-    staleTime: Number.POSITIVE_INFINITY,
-  })
-  return data
+  return useQuery(treeQuery(enabled, library)).data
 }
+
+// The row a program will fill, drawn from the start so its answer never pushes the form down.
+const blankSpec = (
+  library: PlaylistLibrary,
+  disabled: 'reading' | 'unreadable',
+): PlaylistsSpec => ({
+  library,
+  disabled,
+  tree: [],
+  options: [],
+  single: { value: [], onChange: () => {} },
+  bulk: { states: [], onToggle: () => {} },
+})
 
 export function useRekordboxPlaylistOptions(
   enabled: boolean,
@@ -70,15 +87,15 @@ export function useRekordboxMembership(
   paths: string[],
   enabled: boolean,
   library: PlaylistLibrary = 'rekordbox',
-): Membership | undefined {
+): { data: Membership | undefined; isError: boolean } {
   const key = useMemo(() => [...new Set(paths)].sort(), [paths])
-  const { data } = useQuery({
+  const { data, isError } = useQuery({
     queryKey: [SOURCE_PROGRAMS[library].membershipKey, key],
     queryFn: readMembershipOf(library, key),
     enabled: enabled && key.length > 0,
     staleTime: Number.POSITIVE_INFINITY,
   })
-  return data
+  return { data, isError }
 }
 
 export function useOfferPlaylistFields(
@@ -125,8 +142,20 @@ export function usePlaylistsSpec(
 ): PlaylistsSpec | undefined {
   const { item, tracks, onChange, onChangeTracks, copyPathOf } = opts
   const shown = useLibraryAvailable(library) && opts.shown
-  const tree = useRekordboxPlaylistTree(shown, library)
-  const options = useRekordboxPlaylistOptions(shown, library)
+  const { data: fullTree, isError: unreadable } = useQuery(treeQuery(shown, library))
+  const allOptions = useRekordboxPlaylistOptions(shown, library)
+  const surco = useSmartPlaylistIds(library)
+  const tree = useMemo(
+    () => fullTree && surco && (surco.size > 0 ? withoutPlaylists(fullTree, surco) : fullTree),
+    [fullTree, surco],
+  )
+  const options = useMemo(
+    () =>
+      allOptions &&
+      surco &&
+      (surco.size > 0 ? allOptions.filter((o) => !surco.has(o.id)) : allOptions),
+    [allOptions, surco],
+  )
   const paths = useMemo(
     () =>
       shown
@@ -134,8 +163,21 @@ export function usePlaylistsSpec(
         : [],
     [shown, tracks, copyPathOf, library],
   )
-  const membership = useRekordboxMembership(paths, shown, library)
-  const { toggle, queued, canRemove } = useCopyPlaylistEdits(library, membership)
+  // Without Surco's lists in the base too: a playlist the field never offers would read as
+  // one the DJ unticked, and the edit would take the track out of it.
+  const { data: fullMembership, isError: trackUnreadable } = useRekordboxMembership(
+    paths,
+    shown,
+    library,
+  )
+  const membership = useMemo(
+    () =>
+      fullMembership && surco && surco.size > 0
+        ? membershipWithout(fullMembership, surco)
+        : fullMembership,
+    [fullMembership, surco],
+  )
+  const { toggle, queued } = useCopyPlaylistEdits(library, membership)
   const { t: tr } = useTranslation()
   const { reportError } = useToast()
   const gated = SOURCE_PROGRAMS[library].edit?.gate === 'traktorCollection'
@@ -147,7 +189,9 @@ export function usePlaylistsSpec(
   })
   const copy = copyPathOf && copyOf(item, library, copyPathOf)
   return useMemo(() => {
-    if (!shown || !tree || !options || !membership) return undefined
+    if (!shown || (unreadable && !tree)) return undefined
+    if (!membership && trackUnreadable) return blankSpec(library, 'unreadable')
+    if (!tree || !options || !membership) return blankSpec(library, 'reading')
     const copyIn = copyPathOf && ((t: TrackItem) => copyOf(t, library, copyPathOf))
     const copies = tracks.map((t) => copyIn?.(t))
     const isBulk = tracks.length > 1
@@ -183,19 +227,11 @@ export function usePlaylistsSpec(
     return {
       library,
       disabled,
-      locked: canRemove
-        ? undefined
-        : isBulk
-          ? lockedOnCopies(copies, membership)
-          : copy
-            ? single.value.flatMap((t) => (t.id ? [t.id] : []))
-            : undefined,
       tree,
       options,
       single,
       bulk: {
         states: bulkPlaylistState(tracks, membership, options, library, copyIn) ?? [],
-        count: tracks.length,
         onToggle: (target, on) => {
           const paths = [...new Set(copies.filter((path) => path !== undefined))]
           if (paths.length > 0) toggleCopies(paths, target, on)
@@ -209,6 +245,8 @@ export function usePlaylistsSpec(
     copyPathOf,
     gated,
     shown,
+    unreadable,
+    trackUnreadable,
     tree,
     options,
     membership,
@@ -220,22 +258,9 @@ export function usePlaylistsSpec(
     copy,
     queued,
     toggle,
-    canRemove,
     reportError,
     tr,
   ])
-}
-
-// A program that cannot take a track out keeps ticked the playlists every selected track is in
-// through its copy; a track without a copy is only staged, so none of its playlists is locked.
-function lockedOnCopies(
-  copies: readonly (string | undefined)[],
-  membership: Membership,
-): string[] | undefined {
-  if (copies.some((path) => path === undefined)) return undefined
-  const [first, ...rest] = copies.map((path) => membership[path as string] ?? [])
-  const locked = first.filter((id) => rest.every((ids) => ids.includes(id)))
-  return locked.length > 0 ? locked : undefined
 }
 
 function copyOf(

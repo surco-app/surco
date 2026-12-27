@@ -62,6 +62,14 @@ describe('theme text contrast (WCAG 1.4.3 AA)', () => {
       })
     }
 
+    // The tone of a section's title strip: apart from the panel at a glance, and everything a
+    // header writes on it still readable.
+    it(`${theme} reads every text tone at 4.5:1 on the title strip, a step off the panel`, () => {
+      expect(contrast(t['color-strip'], t['color-panel'])).toBeGreaterThan(1.1)
+      for (const token of ['fg', 'fg-muted', 'fg-dim', 'fg-faint', 'warn', 'danger', 'accent'])
+        expect(contrast(t[`color-${token}`], t['color-strip'])).toBeGreaterThanOrEqual(4.5)
+    })
+
     it(`${theme} keeps fg, fg-muted, fg-dim and fg-faint in descending order of emphasis`, () => {
       const [fg, muted, dim, faint] = [
         'color-fg',
@@ -123,18 +131,6 @@ describe('light selected fill reads at a glance, like Finder', () => {
   it('keeps the accent a blue inside the tint rather than the label ink', () => {
     expect(painted('color-accent')).not.toBe(on)
     expect(painted('color-accent')).toBe(light['color-accent-hover'])
-  })
-
-  // The amber label of En B (warn on the picked fill) is 4.35:1 in the dark theme and nearly
-  // vanishes in the light one, so on the picked row it takes the on-selection colour.
-  it('paints the En B mark of the picked row in the on-selection colour, readable on the fill in both themes', () => {
-    const at = css.indexOf('.is-primary [data-testid="row-on-b"]')
-    const block = at < 0 ? '' : css.slice(at, css.indexOf('}', at))
-    expect(block).toMatch(/color:\s*var\(--color-on-row-selected\)/)
-    for (const t of [dark, light])
-      expect(contrast(t['color-on-row-selected'], t['color-row-selected'])).toBeGreaterThanOrEqual(
-        4.5,
-      )
   })
 
   it('keeps cover placeholders a tile apart from the fill, with their glyph still visible', () => {
@@ -631,8 +627,10 @@ const BLENDS: Record<Theme, Record<string, Blend>> = {
   dark: {
     'color-accent-hover': ['blue', 60, 'fg'],
     'color-fg-faint': ['dark5', 50, 'fg_dark'],
+    'color-strip': ['bg_highlight', 55, 'bg'],
   },
   light: {
+    'color-strip': ['window', 50, 'background'],
     'color-accent-hover': ['link', 85, 'label'],
     'color-accent-soft': ['link', 15, 'white'],
     'color-row-selected': ['link', 26, 'white'],
@@ -950,6 +948,25 @@ describe('dropdown menu keyboard focus', () => {
   })
 })
 
+// A flow row draws red CALLs and coloured hot cues: on the accent fill they drowned (1.25:1 in
+// the light theme), so a drawn row takes the quiet hover surface and keeps every colour it draws.
+describe('drawn menu row keyboard focus', () => {
+  const quiet = '[data-menu] [role="option"][data-quiet-focus]:focus-visible'
+  const own = css.indexOf(`${quiet} {`)
+  const inner = css.indexOf(`${quiet} * {`)
+
+  it('lays the hover surface under the focused row instead of the accent', () => {
+    const rule = own < 0 ? '' : css.slice(own, css.indexOf('}', own))
+    expect(rule).toContain('background-color: var(--color-hover)')
+    expect(rule).toContain('color: revert-layer')
+  })
+
+  it('gives every part of the row its own colour back', () => {
+    const rule = inner < 0 ? '' : css.slice(inner, css.indexOf('}', inner))
+    expect(rule).toContain('color: revert-layer')
+  })
+})
+
 function block(open: string): string {
   const start = css.indexOf(open)
   if (start === -1) return ''
@@ -1248,14 +1265,18 @@ describe('spectrum ramp', () => {
     )
   })
 
-  it('keeps the dark ramp from panel through accent to warn', () => {
-    expect(raw(darkBlock, 'color-spectrum-floor')).toBe('var(--color-panel)')
+  // Silence in the panel's own colour read as a missing piece of the picture, not as silence.
+  it('sinks silence into a tone of its own, apart from the panel, in both themes', () => {
+    expect(raw(darkBlock, 'color-spectrum-floor')).toBe('var(--color-field)')
+    expect(raw(lightBlock, 'color-spectrum-floor')).toBe('var(--color-panel-2)')
+  })
+
+  it('keeps the dark ramp through accent to warn', () => {
     expect(raw(darkBlock, 'color-spectrum-mid')).toBe('var(--color-accent)')
     expect(raw(darkBlock, 'color-spectrum-peak')).toBe('var(--color-warn)')
   })
 
   it('climbs the light ramp through grey and saves the accent for the peaks', () => {
-    expect(raw(lightBlock, 'color-spectrum-floor')).toBe('var(--color-panel)')
     expect(raw(lightBlock, 'color-spectrum-peak')).toBe('var(--color-accent)')
     const mid = light['color-spectrum-mid']
     const [r, g, b] = [1, 3, 5].map((i) => parseInt(mid.slice(i, i + 2), 16))
@@ -1276,7 +1297,7 @@ describe('resting field fill', () => {
     )
   })
 
-  for (const file of ['Field.tsx', 'IncompleteDetail.tsx', 'PlaylistsField.tsx']) {
+  for (const file of ['Field.tsx', 'IncompleteDetail.tsx']) {
     it(`fills ${file} from the resting field token`, () => {
       const code = readFileSync(
         fileURLToPath(new URL(`./components/${file}`, import.meta.url)),

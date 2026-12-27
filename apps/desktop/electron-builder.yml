@@ -186,6 +186,20 @@ mac:
   # Arch in the name so the arm64 and x64 builds (each from its own native runner)
   # don't collide as the same asset on the shared GitHub release.
   artifactName: ${productName}-${version}-${arch}.${ext}
+  # Shared cue flows open from a double-clicked .surcoflow and a surcoapp://flow/ link.
+  # Declared here and under win, not at the top level, because platformPackager
+  # concatenates the top-level lists into Linux too, and the AppImage takes flows only
+  # through Import and a drop on the window. rank Owner: Surco is the one app that
+  # opens this format.
+  fileAssociations:
+    - ext: surcoflow
+      name: Surco flow
+      role: Editor
+      rank: Owner
+  protocols:
+    - name: Surco
+      schemes:
+        - surcoapp
 win:
   icon: build/icon.ico
   files:
@@ -200,6 +214,18 @@ win:
   target:
     - nsis
   artifactName: ${productName}-${version}-Setup.${ext}
+  # Same as under mac. The Store package gets both through the ${extensions} slot in
+  # build/appx-manifest.xml, which electron-builder fills from these two lists. NSIS
+  # registers only the file type; the app registers the scheme itself at launch.
+  fileAssociations:
+    - ext: surcoflow
+      name: Surco flow
+      role: Editor
+      rank: Owner
+  protocols:
+    - name: Surco
+      schemes:
+        - surcoapp
 nsis:
   oneClick: false
   perMachine: false

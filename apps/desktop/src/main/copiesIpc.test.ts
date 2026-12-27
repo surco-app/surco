@@ -49,6 +49,7 @@ function program(over: Partial<CopiesProgram> = {}): CopiesProgram {
       inRunFlush: () => {},
       ensureForRun: async () => {},
       endRun: () => {},
+      hold: () => {},
       failed: () => new Set(),
     },
     queue: { state: () => ({ tracks: 0, changes: 0 }), discardCurrent: vi.fn() },
@@ -108,6 +109,27 @@ describe('copies:status', () => {
     expect(traktor.copies).toEqual([])
   })
 
+  // Replacing m.db waits for the reads of a big library, up to half a minute: a panel that only
+  // lists copies must not pay it, only the restore.
+  it('takes the wait for replacing the library only for a restore, never to list the copies', async () => {
+    const mdb = collection('m.db')
+    await takeCopy(mdb, [], 'run', 1000)
+    const waited: string[] = []
+    const replacing: CopiesProgram['replacing'] = (path, task) => {
+      waited.push(path)
+      return task()
+    }
+    registerCopiesIpc(
+      programs({ engine: { collectionPath: () => mdb, replacing } }),
+      broadcast,
+      () => false,
+    )
+    await status()
+    expect(waited).toEqual([])
+    expect(await handlerFor('copies:restore')({}, 'engine', '1000')).toMatchObject({ ok: true })
+    expect(waited).toEqual([mdb])
+  })
+
   it('lists only programs found on this machine', async () => {
     registerCopiesIpc(
       programs({ engine: { collectionPath: () => collection('m.db') } }),
@@ -150,6 +172,7 @@ describe('copies:status', () => {
             inRunFlush: () => {},
             ensureForRun: async () => {},
             endRun: () => {},
+            hold: () => {},
             failed: () => new Set([path]),
           },
         },
@@ -373,6 +396,23 @@ describe('copies:restore', () => {
     const result = await handlerFor('copies:restore')({ sender: {} }, 'traktor', copy.id)
     expect(result).toEqual({ ok: true })
     expect(discard).toHaveBeenCalled()
+  })
+
+  // What waits on the collection, such as the tracks waiting for rekordbox's analysis, may be
+  // gone with the copy back: it is read again, or the pill keeps counting tracks no longer there.
+  it('tells the program its collection is back once the copy is restored, and only then', async () => {
+    const path = collection('collection.nml')
+    const copy = await takeCopy(path, [], 'run', 1000)
+    const onRestored = vi.fn()
+    registerCopiesIpc(
+      programs({ traktor: { collectionPath: () => path, onRestored } }),
+      broadcast,
+      () => false,
+    )
+    await handlerFor('copies:restore')({ sender: {} }, 'traktor', 'nope')
+    expect(onRestored).not.toHaveBeenCalled()
+    await handlerFor('copies:restore')({ sender: {} }, 'traktor', copy.id)
+    expect(onRestored).toHaveBeenCalledTimes(1)
   })
 
   // A log the program left behind is folded before the restore looks for one, so Engine's

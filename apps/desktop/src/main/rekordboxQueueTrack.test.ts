@@ -3,8 +3,11 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { emptyMetadata } from '../shared/metadata'
+import { listCopies } from './libraryHistory'
+import { restoreCopy } from './libraryRestore'
 import type { ContentFacts } from './rekordboxContentAdd'
-import { openRekordboxDb } from './rekordboxDb'
+import { openRekordboxDb, trackFinder } from './rekordboxDb'
+import { playlistXmlPath, withNodeTimestamp } from './rekordboxMasterXml'
 import { rekordboxMetaFrom } from './rekordboxMetadata'
 import {
   ORGANISE_FIXTURE,
@@ -12,9 +15,15 @@ import {
   TWIN_PATHS,
   writeRekordboxPlaylistFixture,
 } from './rekordboxPlaylistsFixture'
+import { createRekordboxQueue } from './rekordboxQueue'
 import type { EditOp, TrackOp } from './rekordboxQueueOps'
+import { createSessionBackup } from './rekordboxSessionBackup'
 
 vi.mock('./rekordboxProcess', () => ({ isRekordboxRunning: vi.fn(async () => false) }))
+vi.mock('./rekordboxDb', async (importOriginal) => {
+  const real = await importOriginal<typeof import('./rekordboxDb')>()
+  return { ...real, trackFinder: vi.fn(real.trackFinder) }
+})
 
 import { applyRekordboxBatch } from './rekordboxPlaylistWrite'
 
@@ -122,6 +131,25 @@ describe('track operations', () => {
     expect(xml).toContain(`Id="${BigInt(bolos.ID).toString(16).toUpperCase()}" ParentId="0"`)
     expect(xml).toMatch(new RegExp(`Id="BB8" [^>]*Timestamp="${NOW.getTime()}"`))
     expect(xml).toMatch(/Id="7D0" [^>]*Timestamp="1767225600000"/)
+  })
+
+  // A transfer adds thousands of tracks in one batch: indexing every file of the collection
+  // again for each one held Surco still for seconds at 8.000.
+  it('indexes the files of the collection as many times for twenty new tracks as for two', async () => {
+    const indexes = async (count: number): Promise<number> => {
+      dir = await mkdtemp(join(tmpdir(), 'surco-rbtrack-'))
+      const path = await collection()
+      const ops: TrackOp[] = []
+      for (let i = 0; i < count; i++) {
+        const file = await newFile(`New ${i}.wav`)
+        ops.push(op({ id: `t${i}`, path: file, facts: facts(file), add: true }))
+      }
+      vi.mocked(trackFinder).mockClear()
+      const result = await applyRekordboxBatch(path, ops, deps())
+      expect(result.ok && result.outcomes.every((o) => o.applied)).toBe(true)
+      return vi.mocked(trackFinder).mock.calls.length
+    }
+    expect(await indexes(20)).toBe(await indexes(2))
   })
 
   it('registers an add op with no playlists so a new track reaches the collection on its own', async () => {
@@ -497,6 +525,42 @@ describe('track operations', () => {
     expect(contentsOf(path, '3000')).not.toContain(entry)
   })
 
+  // The failed op's entry was rolled back with it: a later pick filed into it would link the
+  // playlist to a track the collection does not have.
+  it('forgets the entry a failed op of the batch inserted, so a later pick for its file is refused', async () => {
+    const path = await collection()
+    const xmlPath = join(dir, 'masterPlaylists6.xml')
+    const xml = await readFile(xmlPath, 'utf8')
+    await writeFile(
+      xmlPath,
+      xml.replace(
+        '</PLAYLISTS>',
+        '    <NODE Id="ABCDEF" ParentId="0" Attribute="0" Timestamp="1767225600000" Lib_Type="0" CheckType="0"/>\n</PLAYLISTS>',
+      ),
+    )
+    const file = await newFile('Bam Bam.wav')
+    const before = read(path, 'SELECT ID FROM djmdContent').length
+    const result = await applyRekordboxBatch(
+      path,
+      [
+        op({
+          id: 't1',
+          path: file,
+          facts: facts(file),
+          wanted: [{ name: 'Bolos' }],
+          made: { playlistIds: [String(0xabcdef)], linkIds: ['l1'] },
+        }),
+        op({ id: 't2', path: file, wanted: [{ id: '2000', name: 'Factory' }] }),
+      ],
+      deps(),
+    )
+    expect(result.ok && result.outcomes.map((o) => [o.id, o.applied])).toEqual([
+      ['t1', false],
+      ['t2', false],
+    ])
+    expect(read(path, 'SELECT ID FROM djmdContent')).toHaveLength(before)
+  })
+
   it('still refuses a pick without facts when the earlier op for its file inserted nothing', async () => {
     const path = await collection()
     const file = await newFile('Bam Bam.wav')
@@ -538,5 +602,224 @@ describe('track operations', () => {
       ],
     })
     expect(read(path, 'SELECT ID FROM djmdContent')).toHaveLength(before)
+  })
+})
+
+// One transaction over a transfer's thousands of ops held Surco still for over a second: a
+// batch bigger than one write goes in several, each whole, with the app running between them.
+describe('a batch bigger than one write', () => {
+  const tracks = async (count: number): Promise<TrackOp[]> => {
+    const ops: TrackOp[] = []
+    for (let i = 0; i < count; i++) {
+      const file = await newFile(`Chunk ${i}.wav`)
+      ops.push(op({ id: `t${i}`, path: file, facts: facts(file), add: true }))
+    }
+    return ops
+  }
+  const entries = (path: string) =>
+    read<{ ID: string }>(path, 'SELECT ID FROM djmdContent ORDER BY ID').map((r) => r.ID)
+
+  it('writes it in several, letting the app run between them, and applies every op', async () => {
+    const path = await collection()
+    const writes = vi.fn()
+    const pause = vi.fn(async () => {})
+    const result = await applyRekordboxBatch(path, await tracks(5), {
+      ...deps(),
+      perWrite: 2,
+      onWrite: writes,
+      pause,
+    })
+    expect(result.ok && result.outcomes.map((o) => o.applied)).toEqual([
+      true,
+      true,
+      true,
+      true,
+      true,
+    ])
+    expect(writes).toHaveBeenCalledTimes(3)
+    expect(pause).toHaveBeenCalledTimes(2)
+  })
+
+  it('keeps one write for a batch that fits in it', async () => {
+    const path = await collection()
+    const writes = vi.fn()
+    await applyRekordboxBatch(path, await tracks(2), { ...deps(), perWrite: 2, onWrite: writes })
+    expect(writes).toHaveBeenCalledTimes(1)
+  })
+
+  // What the earlier writes put in stays, so the queue must not write those ops twice, and
+  // Deshacer must still take the collection back to before the whole batch.
+  it('says which ops a failed later write leaves written, and the session copy puts the whole batch back', async () => {
+    const path = await collection()
+    const before = entries(path)
+    const session = createSessionBackup({})
+    let write = 0
+    const result = await applyRekordboxBatch(path, await tracks(4), {
+      ...deps(),
+      sessionBackup: (p: string) => session.ensure(p),
+      perWrite: 2,
+      onWrite: () => {
+        if (++write === 2) throw new Error('disk gone')
+      },
+    })
+    expect(result).toMatchObject({
+      ok: false,
+      reason: 'write-failed',
+      written: [
+        { id: 't0', applied: true },
+        { id: 't1', applied: true },
+      ],
+    })
+    expect(entries(path)).toHaveLength(before.length + 2)
+    const [copy] = await listCopies(path)
+    const restored = await restoreCopy(
+      { collectionPath: path, copyId: copy.id },
+      {
+        ensureClosed: async () => true,
+        isRunning: async () => false,
+        pendingLog: () => false,
+        discardQueue: () => {},
+        busy: () => false,
+        exclusive: (task) => task(),
+      },
+    )
+    expect(restored).toEqual({ ok: true })
+    expect(entries(path)).toEqual(before)
+  })
+
+  // Another of Surco's rekordbox writes may run between two writes of the batch; the next one
+  // is worked out on the collection as it then is, so that write is kept.
+  it('keeps what another write put in between two of its writes', async () => {
+    const path = await collection()
+    const ops = await tracks(4)
+    let paused = 0
+    const result = await applyRekordboxBatch(path, ops, {
+      ...deps(),
+      perWrite: 2,
+      pause: async () => {
+        if (++paused > 1) return
+        const db = openRekordboxDb(path)
+        if (!db) throw new Error('did not open')
+        try {
+          db.prepare("UPDATE djmdPlaylist SET Name = 'Renamed meanwhile' WHERE ID = '3000'").run()
+        } finally {
+          db.close()
+        }
+      },
+    })
+    expect(result.ok && result.outcomes.every((o) => o.applied)).toBe(true)
+    expect(named(path, 'Renamed meanwhile')).toHaveLength(1)
+  })
+
+  // A later write fails after an earlier one stamped a playlist: what stays queued must carry
+  // that stamp along, or the next try calls the playlist changed in rekordbox and leaves the
+  // track out. The node stamps read around the batch tell nothing here, so only what the
+  // writes say they stamped can move it.
+  it('lets what a failed batch leaves queued go in on the next try, its stamps moved with what earlier writes stamped', async () => {
+    const path = await collection()
+    let write = 0
+    let failing = true
+    const queue = createRekordboxQueue({
+      store: { read: () => null, write: () => {}, setAside: () => {} },
+      collection: () => path,
+      applyBatch: (c, ops, ensureClosed, stillQueued) =>
+        applyRekordboxBatch(c, ops, {
+          ...deps(),
+          ensureClosed,
+          stillQueued,
+          perWrite: 1,
+          onWrite: () => {
+            if (failing && ++write === 2) throw new Error('disk gone')
+          },
+        }),
+      repoint: async () => [],
+      nodeStamps: async () => ({}),
+      onChange: () => {},
+    })
+    queue.enqueue([
+      op({ id: 't0', wanted: [{ id: '3000', name: 'House' }] }),
+      op({
+        id: 't1',
+        path: '/Volumes/Public/Music/Night Train.aiff',
+        wanted: [{ id: '3000', name: 'House' }],
+      }),
+    ])
+    expect(await queue.apply(async () => true)).toMatchObject({
+      status: 'refused',
+      reason: 'write-failed',
+    })
+    failing = false
+    const again = await queue.apply(async () => true)
+    expect(
+      again.status === 'applied' && again.outcomes.map((o) => [o.id, o.applied, o.notices]),
+    ).toEqual([['t1', true, []]])
+    expect(contentsOf(path, '3000')).toEqual(['102', '110', '103', '101'])
+  })
+
+  // Every write asks the DJ to close rekordbox again; a playlist he changes there meanwhile
+  // is his, and a later write of the batch must still leave it alone and say so, as one
+  // transaction would.
+  it('still leaves alone a playlist the DJ changed in rekordbox before closing it for a later write', async () => {
+    const path = await collection()
+    const xmlPath = playlistXmlPath(path)
+    let asked = 0
+    const reorder: EditOp = {
+      id: 'o1',
+      kind: 'edit',
+      edit: { kind: 'reorder', playlistId: '3000', linkIds: ['h2', 'h1'] },
+      stamps: { '3000': 1767225600000 },
+      label: 'House',
+    }
+    const result = await applyRekordboxBatch(
+      path,
+      [
+        op({ id: 't0', wanted: [{ id: '2000', name: 'Factory' }] }),
+        op({
+          id: 't1',
+          path: '/Volumes/Public/Music/Night Train.aiff',
+          wanted: [{ id: '3000', name: 'House' }],
+        }),
+        reorder,
+      ],
+      {
+        ...deps(),
+        perWrite: 1,
+        ensureClosed: vi.fn(async () => {
+          if (++asked === 1)
+            await writeFile(xmlPath, withNodeTimestamp(await readFile(xmlPath, 'utf8'), '3000', 5))
+          return true
+        }),
+      },
+    )
+    expect(result.ok && result.outcomes.map((o) => [o.id, o.applied, o.notices])).toEqual([
+      ['t0', true, []],
+      ['t1', true, [{ code: 'playlist-changed', track: 'Bam Bam', playlist: 'House' }]],
+      ['o1', false, [{ code: 'edit-changed', playlist: 'House' }]],
+    ])
+    expect(contentsOf(path, '3000')).toEqual(['102', '110'])
+  })
+
+  // A write stamps the playlists it changes; the next write of the same batch must not take
+  // that stamp for rekordbox's and leave its tracks out with «changed in rekordbox».
+  it('files tracks into the same playlist from two of its writes without calling it changed', async () => {
+    const path = await collection()
+    const result = await applyRekordboxBatch(
+      path,
+      [
+        op({ id: 't0', wanted: [{ id: '3000', name: 'House' }] }),
+        op({
+          id: 't1',
+          path: '/Volumes/Public/Music/Night Train.aiff',
+          wanted: [{ id: '3000', name: 'House' }],
+        }),
+      ],
+      { ...deps(), perWrite: 1 },
+    )
+    expect(result.ok && result.outcomes.map((o) => [o.applied, o.notices])).toEqual([
+      [true, []],
+      [true, []],
+    ])
+    expect(contentsOf(path, '3000')).toEqual(['102', '110', '103', '101'])
+    expect(result.ok && Object.keys(result.stamped ?? {})).toEqual(['3000'])
   })
 })

@@ -2,11 +2,13 @@ import type { LucideIcon } from 'lucide-react'
 import type React from 'react'
 import { useTranslation } from 'react-i18next'
 import { useFittingLabel } from '../hooks/useFittingLabel'
+import { SECONDARY_BUTTON_SMALL } from '../lib/buttons'
 import { BatchDoneLine } from './BatchDoneLine'
+import { SECTION_FOOT, SECTION_ROOT, SectionTitle } from './SectionStrip'
 import { Tooltip } from './Tooltip'
 
-// The button's px-3, 1 px borders, 12 px icon and gap-2: what it holds besides its words.
-const BUTTON_CHROME_PX = 46
+// The button's px-3, 12 px icon and gap-2: what it holds besides its words.
+const BUTTON_CHROME_PX = 44
 
 // The three panels a section slot shows when its per-track control has no story to tell —
 // under a multi-selection, or in overwrite mode. They were written inline inside the section
@@ -41,38 +43,37 @@ export function BulkActionSection({
   const { t: tr } = useTranslation()
   const fit = useFittingLabel(label, verb, BUTTON_CHROME_PX)
   return (
-    <div
-      data-testid={testid}
-      className="mt-6 border-t border-[var(--color-line)] pt-6 compact:mt-3 compact:pt-3"
-    >
-      <p className="text-section font-semibold text-fg-muted">{title}</p>
-      <div ref={fit.slotRef} className="mt-3 text-xs">
-        <button
-          type="button"
-          data-testid={buttonTestid}
-          aria-label={fit.shortened ? label : undefined}
-          onClick={onClick}
-          className="press relative inline-flex items-center gap-2 rounded-lg border border-[var(--color-line-strong)] px-3 py-1.5 text-fg-muted transition-colors hover:text-fg"
-        >
-          <Icon className="h-3 w-3" aria-hidden="true" />
-          {fit.text}
-          <Tooltip label={tip} />
-        </button>
-      </div>
-      {done && (
-        <div className="mt-3">
-          {done.onUndo ? (
-            <BatchDoneLine
-              testid={`${testid}-done`}
-              text={done.text}
-              undoLabel={tr('notices.trimUndo')}
-              onUndo={done.onUndo}
-            />
-          ) : (
-            <BatchDoneLine testid={`${testid}-done`} text={done.text} empty={done.empty} />
-          )}
+    <div data-testid={testid} className={SECTION_ROOT}>
+      <SectionTitle>{title}</SectionTitle>
+      <div className={SECTION_FOOT}>
+        <div ref={fit.slotRef} className="mt-3 text-xs">
+          <button
+            type="button"
+            data-testid={buttonTestid}
+            aria-label={fit.shortened ? label : undefined}
+            onClick={onClick}
+            className={`relative ${SECONDARY_BUTTON_SMALL}`}
+          >
+            <Icon className="h-3 w-3" aria-hidden="true" />
+            {fit.text}
+            <Tooltip label={tip} />
+          </button>
         </div>
-      )}
+        {done && (
+          <div className="mt-3">
+            {done.onUndo ? (
+              <BatchDoneLine
+                testid={`${testid}-done`}
+                text={done.text}
+                undoLabel={tr('notices.trimUndo')}
+                onUndo={done.onUndo}
+              />
+            ) : (
+              <BatchDoneLine testid={`${testid}-done`} text={done.text} empty={done.empty} />
+            )}
+          </div>
+        )}
+      </div>
     </div>
   )
 }
@@ -90,13 +91,10 @@ export function OverwriteNotice({
   lossy: boolean
 }): React.JSX.Element {
   return (
-    <div
-      data-testid="overwrite-notice"
-      className="mt-6 border-t border-[var(--color-line)] pt-6 compact:mt-3 compact:pt-3"
-    >
-      <p className="text-section font-semibold text-fg-muted">{title}</p>
+    <div data-testid="overwrite-notice" className={SECTION_ROOT}>
+      <SectionTitle>{title}</SectionTitle>
       <p
-        className={`mt-2 text-xs ${lossy ? 'text-danger' : 'text-fg-dim'}`}
+        className={`mt-3 ${SECTION_FOOT} text-xs ${lossy ? 'text-danger' : 'text-fg-dim'}`}
         data-testid="overwrite-hint"
       >
         {hint}

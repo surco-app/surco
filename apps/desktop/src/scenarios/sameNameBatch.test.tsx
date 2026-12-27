@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('electron', async () => (await import('./electronFake')).electronFake())
 
-import type { Destination } from '../renderer/src/lib/destination'
+import type { SettingsDestination } from '../renderer/src/lib/destination'
 import { type AppScenario, openApp } from './app'
 import { audioMd5, listFiles, makeTrack, scenarioDir } from './fixtures'
 
@@ -29,7 +29,7 @@ describe('Convert two files that share a name in one go, without one replacing t
     surco = undefined
   })
 
-  it.each<[string, Destination]>([
+  it.each<[string, SettingsDestination]>([
     ['beside the originals', 'beside'],
     ['replacing the originals', 'overwrite'],
   ])(

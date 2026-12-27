@@ -8,6 +8,7 @@ export interface SeratoTrack {
   key: string
   addedAt: number | null
   durationSec?: number
+  playCount?: number
 }
 
 export interface SeratoCrateNode {
@@ -38,8 +39,8 @@ function framesOf(bytes: Uint8Array): { frames: Frame[]; truncated: boolean } {
   return { frames, truncated: at !== bytes.length }
 }
 
-function textsOf(body: Uint8Array): Map<string, string> {
-  return new Map(framesOf(body).frames.map((f) => [f.tag, utf16.decode(f.body)]))
+function textsOf(frames: Frame[]): Map<string, string> {
+  return new Map(frames.map((f) => [f.tag, utf16.decode(f.body)]))
 }
 
 function addedAtOf(text: string | undefined): number | null {
@@ -49,6 +50,12 @@ function addedAtOf(text: string | undefined): number | null {
 function durationOf(text: string | undefined): { durationSec?: number } {
   const durationSec = text === undefined ? undefined : parseSeratoLength(text)
   return durationSec === undefined ? {} : { durationSec }
+}
+
+function playCountOf(body: Uint8Array | undefined): { playCount?: number } {
+  if (body?.length !== 4) return {}
+  const plays = new DataView(body.buffer, body.byteOffset).getUint32(0)
+  return plays > 0 ? { playCount: plays } : {}
 }
 
 export function parseSeratoLength(text: string): number | undefined {
@@ -63,7 +70,8 @@ export function parseSeratoDatabase(bytes: Uint8Array): SeratoTrack[] {
   const tracks: SeratoTrack[] = []
   for (const frame of framesOf(bytes).frames) {
     if (frame.tag !== 'otrk') continue
-    const texts = textsOf(frame.body)
+    const fields = framesOf(frame.body).frames
+    const texts = textsOf(fields)
     const path = texts.get('pfil')
     if (!path) continue
     tracks.push({
@@ -76,6 +84,7 @@ export function parseSeratoDatabase(bytes: Uint8Array): SeratoTrack[] {
       key: texts.get('tkey') ?? '',
       addedAt: addedAtOf(texts.get('tadd')),
       ...durationOf(texts.get('tlen')),
+      ...playCountOf(fields.find((f) => f.tag === 'utpc')?.body),
     })
   }
   return tracks
@@ -88,7 +97,7 @@ export function seratoDatabaseTruncated(bytes: Uint8Array): boolean {
 export function parseSeratoCrate(bytes: Uint8Array): string[] {
   return framesOf(bytes)
     .frames.filter((f) => f.tag === 'otrk')
-    .map((f) => textsOf(f.body).get('ptrk'))
+    .map((f) => textsOf(framesOf(f.body).frames).get('ptrk'))
     .filter((path): path is string => !!path)
 }
 

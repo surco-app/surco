@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import {
   autoFitGrid,
   carryOntoGrid,
@@ -8,17 +8,26 @@ import {
   editAt,
   editableGridOf,
   fitGrid,
+  type GridFit,
   gridBeats,
   gridFingerprint,
+  gridLayingOf,
   gridOffsets,
   gridTempos,
+  isTouchUp,
+  linesCarriedOver,
   pinGrid,
+  queuedGridOf,
+  readsOnOwnLines,
   retempoGrid,
   sameGrid,
   scaleGrid,
   shiftGrid,
   toggleAnchor,
 } from './gridEdit'
+import { basicGridEngine } from './gridEngine/basic'
+import type { GridEngine } from './gridEngine/engine'
+import { fixtureGridEngine } from './gridEngine/fixture'
 
 const drawn = (grid: EditableGrid, durationMs: number) =>
   gridBeats(grid, durationMs).map((b) => b.ms)
@@ -609,6 +618,466 @@ describe('a detector locked on the offbeat', () => {
   })
 })
 
+describe('a grid a little more than a quarter beat from the kick heard', () => {
+  // The grid tells the kick from the offbeat by which of the two its lines sit nearer. Just past
+  // a quarter beat they sit about as near either, and the audit, folded at a quarter beat, cannot
+  // tell either: laid on the offbeat, the grid was saved half a beat off.
+  for (const bpm of [128, 140]) {
+    const period = 60000 / bpm
+    const fit = {
+      bpm,
+      firstMs: 3,
+      phases: Array.from({ length: 50 }, (_, i) => ({ ms: 6800 * (i + 1), firstMs: 3 })),
+    }
+
+    it(`hands the grid back as it was at ${bpm} BPM, late or early`, () => {
+      for (const off of [period / 4 + 2, period / 4 + 8, -(period / 4 + 2), -(period / 4 + 8)]) {
+        const grid = { bpm, anchorMs: 3 + 4 * period + off }
+        const program = drawn(grid, 300000)
+        expect(fitGrid(grid, fit, 0, program), `${off}`).toBe(grid)
+        expect(fitGrid(grid, fit, 30000, program), `${off}`).toBe(grid)
+        expect(autoFitGrid(grid, fit, 0, program, true), `${off}`).toBe(grid)
+        expect(autoFitGrid(grid, fit, 0, program, false), `${off}`).toBe(grid)
+      }
+    })
+
+    it(`still lays a grid a little short of a quarter beat on the kick at ${bpm} BPM`, () => {
+      for (const off of [period / 4 - 8, -(period / 4 - 8)]) {
+        const grid = { bpm, anchorMs: 3 + 4 * period + off }
+        const fitted = fitGrid(grid, fit, 0, drawn(grid, 300000))
+        expect(fitted.anchorMs, `${off}`).toBeCloseTo(3 + 4 * period, 6)
+      }
+    })
+
+    // Past a sixteenth beat beyond the quarter the program's lines sit clearly nearer one side,
+    // and that is the kick the program analysed: on Onirik the detector hears the offbeat. A
+    // wider band would hand those grids back off the kick for good.
+    it(`still moves a grid just past that band onto the beat its lines sit nearer at ${bpm} BPM`, () => {
+      for (const off of [period * (1 / 4 + 1 / 16) + 2, -(period * (1 / 4 + 1 / 16) + 2)]) {
+        const grid = { bpm, anchorMs: 3 + 4 * period + off }
+        const program = drawn(grid, 300000)
+        const nearer = 3 + 4 * period + (Math.sign(off) * period) / 2
+        expect(fitGrid(grid, fit, 0, program).anchorMs, `${off}`).toBeCloseTo(nearer, 6)
+        expect(autoFitGrid(grid, fit, 0, program, true).anchorMs, `${off}`).toBeCloseTo(nearer, 6)
+        expect(Math.abs(nearer - grid.anchorMs)).toBeLessThan(period / 4)
+      }
+    })
+  }
+})
+
+// The grid engine decides where a grid goes only through what it is asked: the stand-in engine
+// lays on the beat it hears wherever the tempo holds. The plumbing has to put the grid there in
+// front of the DJ, leave it where it was in a batch nobody watches, and tell whoever reads the
+// grid after that it sits on its own lines, and nothing else.
+describe('a grid the engine lays on the beat it hears', () => {
+  for (const bpm of [128, 140]) {
+    const period = 60000 / bpm
+    const heard = 3 + 4 * period
+    const readings = (count: number) =>
+      Array.from({ length: count }, (_, i) => ({ ms: 6800 * (i + 1), firstMs: 3 }))
+    const fit: GridFit = { bpm, firstMs: 3, phases: readings(50), engineData: { lays: 1 } }
+    const past = [(3 / 8) * period, -(3 / 8) * period]
+    const laid = (grid: EditableGrid, zones: boolean, watched?: boolean, on = fit) =>
+      autoFitGrid(grid, on, 0, drawn(grid, 300000), zones, null, {
+        engine: fixtureGridEngine,
+        watched,
+      })
+
+    it(`puts a grid across the program's lines onto the beat heard in front of the DJ, and tells it, at ${bpm} BPM`, () => {
+      for (const off of past) {
+        const grid = { bpm, anchorMs: heard + off }
+        for (const zones of [false, true]) {
+          const fitted = laid(grid, zones, true)
+          expect(fitted.anchorMs, `${off} ${zones}`).toBeCloseTo(heard, 6)
+          expect(readsOnOwnLines(fitted), `${off} ${zones}`).toBe(true)
+        }
+        const at = fitGrid(grid, fit, 30000, drawn(grid, 300000), null, {
+          engine: fixtureGridEngine,
+          watched: true,
+        })
+        expect(at.anchorMs, `${off}`).toBeCloseTo(heard, 6)
+        expect(readsOnOwnLines(at), `${off}`).toBe(true)
+      }
+    })
+
+    // Where the engine and the program's lines name different beats, a batch saves with nobody
+    // to see the move: it hands back the very grid, which is how callers tell nothing moved.
+    it(`hands back the very grid it was given with nobody watching at ${bpm} BPM`, () => {
+      for (const off of past) {
+        const grid = { bpm, anchorMs: heard + off }
+        for (const zones of [false, true]) {
+          expect(laid(grid, zones), `${off} ${zones}`).toBe(grid)
+          expect(readsOnOwnLines(laid(grid, zones)), `${off} ${zones}`).toBe(false)
+        }
+      }
+    })
+
+    // A grid moved without crossing the program's lines reads on them as ever.
+    it(`tells nothing of a grid it moved without crossing the program's lines at ${bpm} BPM`, () => {
+      const grid = { bpm, anchorMs: heard + 12 }
+      for (const zones of [false, true])
+        for (const watched of [false, true]) {
+          const fitted = laid(grid, zones, watched)
+          expect(fitted.anchorMs, `${zones} ${watched}`).toBeCloseTo(heard, 6)
+          expect(readsOnOwnLines(fitted), `${zones} ${watched}`).toBe(false)
+        }
+      expect(readsOnOwnLines({ bpm, anchorMs: heard })).toBe(false)
+      expect(readsOnOwnLines(null)).toBe(false)
+    })
+
+    it(`lays a fit the engine has no data on as it ever did at ${bpm} BPM`, () => {
+      const { engineData: _, ...kept } = fit
+      for (const off of past) {
+        const grid = { bpm, anchorMs: heard + off }
+        for (const zones of [false, true])
+          expect(laid(grid, zones, true, kept), `${off} ${zones}`).toEqual(
+            autoFitGrid(grid, kept, 0, drawn(grid, 300000), zones),
+          )
+      }
+    })
+
+    // At a tempo that is not the grid's the beat heard is no line of it, so there is nothing to
+    // lay on the beat heard and the engine is not asked.
+    it(`does not ask the engine about a grid at another tempo at ${bpm} BPM`, () => {
+      const engine: GridEngine = { ...fixtureGridEngine, laysOnHeard: vi.fn(() => true) }
+      for (const gridBpm of [bpm / 2, bpm * 1.03]) {
+        const grid = { bpm: gridBpm, anchorMs: heard + (3 / 8) * period }
+        for (const zones of [false, true])
+          expect(
+            autoFitGrid(grid, fit, 0, drawn(grid, 300000), zones, null, { engine, watched: true }),
+            `${gridBpm} ${zones}`,
+          ).toEqual(autoFitGrid(grid, fit, 0, drawn(grid, 300000), zones))
+      }
+      expect(engine.laysOnHeard).not.toHaveBeenCalled()
+    })
+
+    // The engine is another module, out of the public tests' reach: one that fails lays as the
+    // basic one does, and Cuadrar, the batch and Accept carry on.
+    it(`lays as the basic engine where the engine fails at ${bpm} BPM`, () => {
+      const engine: GridEngine = {
+        ...fixtureGridEngine,
+        laysOnHeard: () => {
+          throw new Error('engine')
+        },
+      }
+      const grid = { bpm, anchorMs: heard + (3 / 8) * period }
+      const lay = { engine, watched: true }
+      const basic = { engine: basicGridEngine, watched: true }
+      for (const zones of [false, true]) {
+        const auto = autoFitGrid(grid, fit, 0, drawn(grid, 300000), zones, null, lay)
+        expect(auto, `${zones}`).toEqual(
+          autoFitGrid(grid, fit, 0, drawn(grid, 300000), zones, null, basic),
+        )
+        expect(readsOnOwnLines(auto)).toBe(false)
+      }
+      expect(fitGrid(grid, fit, 0, drawn(grid, 300000), null, lay)).toEqual(
+        fitGrid(grid, fit, 0, drawn(grid, 300000), null, basic),
+      )
+    })
+
+    it(`asks the engine once for each grid it lays at ${bpm} BPM`, () => {
+      const engine: GridEngine = { ...fixtureGridEngine, laysOnHeard: vi.fn(() => false) }
+      const grid = { bpm, anchorMs: heard + (3 / 8) * period }
+      for (const zones of [false, true])
+        autoFitGrid(grid, fit, 0, drawn(grid, 300000), zones, null, { engine })
+      expect(engine.laysOnHeard).toHaveBeenCalledTimes(2)
+    })
+
+    // The engine the app is built with without the private one lays nothing, and every Cuadrar,
+    // batch and bench pass lays grids: reading the track for it would be work thrown away.
+    it(`neither reads the track for an engine that lays nothing nor asks it at ${bpm} BPM`, () => {
+      const phases = readings(50)
+      const read = vi.spyOn(phases, 'map')
+      const engine: GridEngine = {
+        ...fixtureGridEngine,
+        lays: false,
+        laysOnHeard: vi.fn(() => true),
+        wantsMeasure: vi.fn(() => true),
+      }
+      const grid = { bpm, anchorMs: heard + (3 / 8) * period }
+      for (const zones of [false, true])
+        expect(
+          autoFitGrid(grid, { ...fit, phases }, 0, drawn(grid, 300000), zones, null, {
+            engine,
+            watched: true,
+          }),
+          `${zones}`,
+        ).toEqual(
+          autoFitGrid(grid, fit, 0, drawn(grid, 300000), zones, null, { engine: basicGridEngine }),
+        )
+      expect(read).not.toHaveBeenCalled()
+      expect(engine.laysOnHeard).not.toHaveBeenCalled()
+      expect(engine.wantsMeasure).not.toHaveBeenCalled()
+    })
+  }
+
+  it('tells which engines lay anything', () => {
+    expect(basicGridEngine.lays).toBe(false)
+    expect(fixtureGridEngine.lays).toBe(true)
+  })
+
+  // What the engine is handed is the tempo and, for each reading, the beat heard and the
+  // program's line nearest it along the track, so it can tell where the lines sit everywhere and
+  // not only at the playhead.
+  it('hands the engine each beat heard with the program line nearest it, and whether the tempo holds', () => {
+    const bpm = 128
+    const period = 60000 / bpm
+    const phases = Array.from({ length: 5 }, (_, i) => ({ ms: 6800 * (i + 1), firstMs: 3 }))
+    const fit: GridFit = { bpm, firstMs: 3, phases }
+    const grid = { bpm, anchorMs: 3 + (3 / 8) * period }
+    const laying = gridLayingOf(grid, fit, 0, drawn(grid, 300000), false)
+    expect(laying.fit).toBe(fit)
+    expect(laying.sameTempo).toBe(true)
+    expect(laying.readings).toHaveLength(5)
+    for (const [i, { heardMs, lineMs }] of laying.readings.entries()) {
+      expect(heardMs - 3 - Math.round((heardMs - 3) / period) * period).toBeCloseTo(0, 6)
+      expect(Math.abs(heardMs - phases[i].ms)).toBeLessThanOrEqual(period / 2)
+      expect(lineMs - heardMs).toBeCloseTo((3 / 8) * period, 6)
+    }
+    const lines = gridLayingOf(grid, fit, 0, [], false).readings
+    expect(lines.map((r) => r.lineMs - r.heardMs)).toEqual(
+      laying.readings.map((r) => r.lineMs - r.heardMs),
+    )
+    expect(gridLayingOf({ bpm: bpm * 1.03, anchorMs: 3 }, fit, 0, [], false).sameTempo).toBe(false)
+    expect(
+      gridLayingOf(
+        { bpm: 100, anchorMs: 0, zones: [{ fromMs: 60000, bpm, anchorMs: 60000 }] },
+        fit,
+        0,
+        [],
+        true,
+      ).sameTempo,
+    ).toBe(true)
+  })
+})
+
+// The engine the app is built without has no opinion, and Auto has to lay every grid exactly as
+// v1.54.0 did: these are the grids it laid then, from on the beat heard to 7/16 of a beat off it
+// on either side, with the playhead's zone and over the whole track. A fit carrying engine data
+// and a DJ watching change nothing.
+describe('Auto with the basic grid engine', () => {
+  const shares = Array.from({ length: 15 }, (_, i) => (i - 7) / 16)
+  const laidByV154: (EditableGrid | 'same')[][] = [
+    [
+      { bpm: 128, anchorMs: 1643.625 },
+      { bpm: 128, anchorMs: 1643.625 },
+      { bpm: 128, anchorMs: 1643.625 },
+    ],
+    [
+      { bpm: 128, anchorMs: 1643.625 },
+      { bpm: 128, anchorMs: 1643.625 },
+      { bpm: 128, anchorMs: 1643.625 },
+    ],
+    [
+      { bpm: 128, anchorMs: 1643.625 },
+      { bpm: 128, anchorMs: 1643.625 },
+      { bpm: 128, anchorMs: 1643.625 },
+    ],
+    [
+      { bpm: 128, anchorMs: 1878 },
+      { bpm: 128, anchorMs: 1878 },
+      { bpm: 128, anchorMs: 1878 },
+    ],
+    [
+      { bpm: 128, anchorMs: 1878 },
+      { bpm: 128, anchorMs: 1878 },
+      { bpm: 128, anchorMs: 1878 },
+    ],
+    [
+      { bpm: 128, anchorMs: 1878 },
+      { bpm: 128, anchorMs: 1878 },
+      { bpm: 128, anchorMs: 1878 },
+    ],
+    [
+      { bpm: 128, anchorMs: 1878 },
+      { bpm: 128, anchorMs: 1878 },
+      { bpm: 128, anchorMs: 1878 },
+    ],
+    [
+      { bpm: 128, anchorMs: 1878 },
+      { bpm: 128, anchorMs: 1878 },
+      { bpm: 128, anchorMs: 1878 },
+    ],
+    [
+      { bpm: 128, anchorMs: 1878 },
+      { bpm: 128, anchorMs: 1878 },
+      { bpm: 128, anchorMs: 1878 },
+    ],
+    [
+      { bpm: 128, anchorMs: 1878 },
+      { bpm: 128, anchorMs: 1878 },
+      { bpm: 128, anchorMs: 1878 },
+    ],
+    [
+      { bpm: 128, anchorMs: 1878 },
+      { bpm: 128, anchorMs: 1878 },
+      { bpm: 128, anchorMs: 1878 },
+    ],
+    [
+      { bpm: 128, anchorMs: 1878 },
+      { bpm: 128, anchorMs: 1878 },
+      { bpm: 128, anchorMs: 1878 },
+    ],
+    [
+      { bpm: 128, anchorMs: 2112.375 },
+      { bpm: 128, anchorMs: 2112.375 },
+      { bpm: 128, anchorMs: 2112.375 },
+    ],
+    [
+      { bpm: 128, anchorMs: 2112.375 },
+      { bpm: 128, anchorMs: 2112.375 },
+      { bpm: 128, anchorMs: 2112.375 },
+    ],
+    [
+      { bpm: 128, anchorMs: 2112.375 },
+      { bpm: 128, anchorMs: 2112.375 },
+      { bpm: 128, anchorMs: 2112.375 },
+    ],
+    [
+      { bpm: 140, anchorMs: 1503 },
+      { bpm: 140, anchorMs: 1503 },
+      { bpm: 140, anchorMs: 1503 },
+    ],
+    [
+      { bpm: 140, anchorMs: 1503 },
+      { bpm: 140, anchorMs: 1503 },
+      { bpm: 140, anchorMs: 1503 },
+    ],
+    [
+      { bpm: 140, anchorMs: 1503 },
+      { bpm: 140, anchorMs: 1503 },
+      { bpm: 140, anchorMs: 1503 },
+    ],
+    ['same', 'same', { bpm: 140, anchorMs: 1717.2857142857138 }],
+    [
+      { bpm: 140, anchorMs: 1717.2857142857142 },
+      { bpm: 140, anchorMs: 1717.2857142857142 },
+      { bpm: 140, anchorMs: 1717.2857142857138 },
+    ],
+    [
+      { bpm: 140, anchorMs: 1717.2857142857142 },
+      { bpm: 140, anchorMs: 1717.2857142857142 },
+      { bpm: 140, anchorMs: 1717.2857142857138 },
+    ],
+    [
+      { bpm: 140, anchorMs: 1717.2857142857142 },
+      { bpm: 140, anchorMs: 1717.2857142857142 },
+      { bpm: 140, anchorMs: 1717.2857142857138 },
+    ],
+    [
+      { bpm: 140, anchorMs: 1717.2857142857142 },
+      { bpm: 140, anchorMs: 1717.2857142857142 },
+      { bpm: 140, anchorMs: 1717.2857142857138 },
+    ],
+    [
+      { bpm: 140, anchorMs: 1717.2857142857142 },
+      { bpm: 140, anchorMs: 1717.2857142857142 },
+      { bpm: 140, anchorMs: 1717.2857142857138 },
+    ],
+    [
+      { bpm: 140, anchorMs: 1717.2857142857142 },
+      { bpm: 140, anchorMs: 1717.2857142857142 },
+      { bpm: 140, anchorMs: 1717.2857142857138 },
+    ],
+    [
+      { bpm: 140, anchorMs: 1717.2857142857142 },
+      { bpm: 140, anchorMs: 1717.2857142857142 },
+      { bpm: 140, anchorMs: 1717.2857142857138 },
+    ],
+    [
+      { bpm: 140, anchorMs: 1717.2857142857142 },
+      { bpm: 140, anchorMs: 1717.2857142857142 },
+      'same',
+    ],
+    ['same', 'same', { bpm: 140, anchorMs: 1931.5714285714275 }],
+    [
+      { bpm: 140, anchorMs: 1931.5714285714284 },
+      { bpm: 140, anchorMs: 1931.5714285714284 },
+      { bpm: 140, anchorMs: 1931.5714285714275 },
+    ],
+    [
+      { bpm: 140, anchorMs: 1931.5714285714284 },
+      { bpm: 140, anchorMs: 1931.5714285714284 },
+      { bpm: 140, anchorMs: 1931.5714285714275 },
+    ],
+  ]
+  const bentByV154: (EditableGrid | 'same')[] = [
+    {
+      bpm: 142.10432026813595,
+      anchorMs: 33.09266057304376,
+      zones: [{ fromMs: 266879.3386070362, bpm: 142.17173020033852, anchorMs: 266879.3386070362 }],
+    },
+    {
+      bpm: 142.10432026813595,
+      anchorMs: 244.20564824404482,
+      zones: [
+        { fromMs: 267090.35102109157, bpm: 142.17173020033852, anchorMs: 267090.35102109157 },
+      ],
+    },
+    {
+      bpm: 142.10432026813595,
+      anchorMs: 455.3186359150459,
+      zones: [{ fromMs: 266879.3386065829, bpm: 142.17173020033852, anchorMs: 265613.2641222508 }],
+    },
+  ]
+  const of = (grid: EditableGrid, laid: EditableGrid): EditableGrid | 'same' =>
+    laid === grid ? 'same' : laid
+
+  it('lays every grid a fixed number of sixteenths off the beat heard as v1.54.0 did', () => {
+    const laid: (EditableGrid | 'same')[][] = []
+    for (const bpm of [128, 140]) {
+      const period = 60000 / bpm
+      const readings = (count: number) =>
+        Array.from({ length: count }, (_, i) => ({ ms: 6800 * (i + 1), firstMs: 3 }))
+      const fit: GridFit = {
+        bpm,
+        firstMs: 3,
+        phases: readings(50),
+        fine: readings(60),
+        engineData: { lays: 1 },
+      }
+      for (const share of shares) {
+        const grid = { bpm, anchorMs: 3 + 4 * period + share * period }
+        const program = drawn(grid, 300000)
+        for (const lay of [undefined, { engine: basicGridEngine, watched: true }]) {
+          const row = [
+            of(grid, autoFitGrid(grid, fit, 0, program, false, null, lay)),
+            of(grid, autoFitGrid(grid, fit, 0, program, true, null, lay)),
+            of(grid, fitGrid(grid, fit, 30000, program, null, lay)),
+          ]
+          for (const g of row) if (g !== 'same') expect(readsOnOwnLines(g)).toBe(false)
+          if (lay) laid.push(row)
+          else expect(row).toEqual(laidByV154[laid.length])
+        }
+      }
+    }
+    expect(laid).toEqual(laidByV154)
+  })
+
+  it('bends a grid over the whole track as v1.54.0 did', () => {
+    const P_142 = 60000 / 142.104
+    const fit: GridFit = {
+      bpm: 142.104,
+      firstMs: 244,
+      engineData: { lays: 1 },
+      phases: Array.from({ length: Math.floor((372000 - 6800) / 6757) + 1 }, (_, i) => {
+        const ms = 6800 + i * 6757
+        return { ms, firstMs: 244 + (ms < 264000 ? 0 : (-(ms - 264000) * 50) / 108000) }
+      }),
+    }
+    const bent = [-3 / 8, 0, 3 / 8].map((share) => {
+      const grid = { bpm: 142.13, anchorMs: 244 + share * P_142 }
+      const program = drawn(grid, 381000)
+      const today = of(grid, autoFitGrid(grid, fit, 0, program, true))
+      expect(of(grid, autoFitGrid(grid, fit, 0, program, true, null, { watched: true }))).toEqual(
+        today,
+      )
+      return today
+    })
+    expect(bent).toEqual(bentByV154)
+  })
+})
+
 describe('telling the kick by the grid the program analysed', () => {
   // Onirik (09/11): an earlier Auto left the draft half a beat off, on the offbeat. Folding the
   // detector toward that draft kept the error and read it as 0 ms. The program's own grid is
@@ -689,6 +1158,32 @@ describe('Auto over the whole track', () => {
     expect(Math.abs((auto.zones?.[0].fromMs ?? 0) - 264000)).toBeLessThan(7000)
     for (const off of offsetsAlong(auto, steadyThenFaster))
       expect(Math.abs(off)).toBeLessThanOrEqual(3)
+  })
+
+  // Bending into zones lays the first zone by the same side the grid names, and a little past a
+  // quarter beat the grid names neither the kick nor the offbeat.
+  it('hands back a grid a little more than a quarter beat off the kick, though the track bends into a zone', () => {
+    for (const off of [P_142 / 4 + 2, P_142 / 4 + 8, -(P_142 / 4 + 2), -(P_142 / 4 + 8)]) {
+      const grid = { bpm: 142.13, anchorMs: 244 + off }
+      expect(autoFitGrid(grid, steadyThenFaster, 0, drawn(grid, DURATION), true), `${off}`).toBe(
+        grid,
+      )
+    }
+  })
+
+  it('bends a grid 3/8 of a beat off onto the beat heard in front of the DJ when the engine lays it there, and the batch leaves it', () => {
+    const laysThere = { ...steadyThenFaster, engineData: { lays: 1 } }
+    const engine = fixtureGridEngine
+    for (const off of [(3 / 8) * P_142, -(3 / 8) * P_142]) {
+      const grid = { bpm: 142.13, anchorMs: 244 + off }
+      const program = drawn(grid, DURATION)
+      const auto = autoFitGrid(grid, laysThere, 0, program, true, null, { engine, watched: true })
+      expect(auto.zones, `${off}`).toHaveLength(1)
+      expect(readsOnOwnLines(auto), `${off}`).toBe(true)
+      for (const at of offsetsAlong(auto, steadyThenFaster))
+        expect(Math.abs(at), `${off}`).toBeLessThanOrEqual(3)
+      expect(autoFitGrid(grid, laysThere, 0, program, true, null, { engine }), `${off}`).toBe(grid)
+    }
   })
 
   // The measured stretches are prepared once per fit and shared, so a kick lookup in between
@@ -1144,6 +1639,284 @@ describe('Auto on the fine measurements', () => {
       expect(offAt(once, ms, phaseAt(ms))).toBeLessThanOrEqual(12)
   })
 
+  // Bin noise as the detector reads it, a different draw for every seed, so a rule that only
+  // holds for one lucky pattern fails on another.
+  const binsOf = (seed: number) => {
+    let state = seed * 7919 + 17
+    return () => {
+      state = (state * 16807) % 2147483647
+      return [-2.2, -1.1, 0, 1.1, 2.2][state % 5]
+    }
+  }
+  const SEEDS = Array.from({ length: 32 }, (_, i) => i + 1)
+  const period = 60000 / BPM
+  const beatsOf = (from: number, to: number, count: number) =>
+    Array.from({ length: count }, (_, i) => from + Math.round(((to - from) * i) / (count - 1)))
+  const clusters = [...beatsOf(4, 60, 13), ...beatsOf(143, 173, 4), ...beatsOf(707, 735, 7)]
+
+  // A fixed-tempo track whose coarse tempo was misheard 0.15 % fast: every reading walks 1.5 ms
+  // a second, the fold keeps three short parts of the walk minutes apart, and the one tempo laid
+  // through them asking for no cut landed half a beat off over the gaps. The grid the track had
+  // was the better guess.
+  it('leaves the grid as it was when the one tempo it would lay misses readings it heard', () => {
+    const noise = [-2.2, -2.2, -1.1, 0, 1.1, 2.2, 2.2]
+    const fit = {
+      bpm: BPM * 1.0015,
+      firstMs: 200,
+      fine: clusters.map((n, i) => ({
+        ms: 100 + n * period,
+        firstMs: 100 + n * period + (i >= 17 ? noise[i - 17] : 0),
+      })),
+    }
+    const given = { bpm: BPM, anchorMs: 100 }
+    expect(autoFitGrid(given, fit, 0, [], true)).toBe(given)
+  })
+
+  // Whatever Auto does with zones on these, it either lays what it always laid or leaves the grid:
+  // the single tempo it lays is the one Auto without zones lays on the same grid, and a master
+  // that breathes keeps every zone it follows.
+  const sameGridAs = (a: EditableGrid, b: EditableGrid) => JSON.stringify(a) === JSON.stringify(b)
+  const laysOnlyWhatItAlwaysLaid = (fit: GridFit, anchorMs: number) => {
+    const given = { bpm: BPM, anchorMs }
+    const auto = autoFitGrid(given, fit, 0, [], true)
+    return (
+      auto === given ||
+      auto.zones !== undefined ||
+      sameGridAs(auto, autoFitGrid(given, fit, 0, [], false))
+    )
+  }
+
+  it('lays only what it always laid, or nothing, on three short parts of a walk whatever the noise and the tempo heard', () => {
+    for (const err of [0.0015, -0.0015])
+      for (const near of [false, true])
+        for (const seed of SEEDS) {
+          const bin = binsOf(seed)
+          const fit = {
+            bpm: BPM * (1 + err),
+            firstMs: near ? 100 + ((seed * 7) % 21) - 10 : 100 + ((seed * 37) % Math.round(period)),
+            fine: clusters.map((n) => ({
+              ms: 100 + n * period,
+              firstMs: 100 + n * period + bin(),
+            })),
+          }
+          expect(laysOnlyWhatItAlwaysLaid(fit, 100), `err ${err} near ${near} seed ${seed}`).toBe(
+            true,
+          )
+        }
+  })
+
+  it('follows a master whose tempo breathes through any draw of bin noise, heard all along or with windows unheard', () => {
+    for (const unheard of [false, true])
+      for (const seed of SEEDS) {
+        const bin = binsOf(seed)
+        const fit = fitOf(
+          fineEvery(1000, 378000, (ms) => 10 * Math.sin((2 * Math.PI * ms) / 60000) + bin()).filter(
+            (_, i) => !unheard || ![3, 4].includes(i % 7),
+          ),
+        )
+        const auto = autoFitGrid({ bpm: BPM, anchorMs: 120 }, fit, 0, [], true)
+        expect(auto.zones?.length, `unheard ${unheard} seed ${seed}`).toBeGreaterThan(8)
+        expect(laysOnlyWhatItAlwaysLaid(fit, 120), `unheard ${unheard} seed ${seed}`).toBe(true)
+      }
+  }, 60000)
+
+  // Music After Death comes back 0.44 of a beat late after a pause: folded, the kicks after it
+  // read 26 ms before the line, and the zone Auto laid there sat on the off-beat hats.
+  it('lays the part after a jump of nearly half a beat on its kicks, whichever side the fit heard', () => {
+    const jump = 0.44 * (60000 / BPM)
+    for (const lineAfter of [false, true]) {
+      const phaseAt = (ms: number) => (ms < 130000 ? 0 : jump) - (lineAfter ? jump : 0)
+      const fit = fitOf([
+        ...fineEvery(1000, 120000, phaseAt),
+        ...fineEvery(140000, 378000, phaseAt),
+      ])
+      const auto = autoFitGrid({ bpm: BPM, anchorMs: 120 + phaseAt(0) }, fit, 0, [], true)
+      for (const ms of [30000, 110000, 145000, 250000, 370000])
+        expect(
+          offAt(auto, ms, phaseAt(ms)),
+          `line after ${lineAfter} at ${ms}`,
+        ).toBeLessThanOrEqual(3)
+    }
+  })
+
+  // One tempo cannot follow both sides of that jump. Folded, the side 0.44 of a beat away read
+  // 26 ms off the line and leaned the tempo towards it, sliding the side it lays off its kicks
+  // towards the hats; it has to be left out, as any part a single tempo cannot follow.
+  it('keeps a one-tempo Auto on the kicks of the side it lays, never leaning it towards the side a jump of nearly half a beat away', () => {
+    const jump = 0.44 * (60000 / BPM)
+    const wobble = (ms: number) => (Math.round(ms / 1714) % 3) - 1
+    const phaseAt = (ms: number) => (ms < 130000 ? -jump : 0)
+    const fit = fitOf([
+      ...fineEvery(1000, 120000, (ms) => phaseAt(ms) + wobble(ms)),
+      ...fineEvery(140000, 378000, (ms) => phaseAt(ms) + wobble(ms) / 2),
+    ])
+    const once = autoFitGrid({ bpm: BPM, anchorMs: 120 }, fit, 0, [], false)
+    for (const ms of [145000, 250000, 370000])
+      expect(offAt(once, ms, phaseAt(ms)), `at ${ms}`).toBeLessThanOrEqual(3)
+  })
+
+  // The owner's rule: a detector on the off-beat for stretches at the kicks' folded level still
+  // reads on the line. Kicks heard between two longer hat stretches, with no pause where the
+  // music could have jumped, must not be taken for hats and move a right grid half a beat.
+  it('leaves a grid on the kicks where the detector hears the hats around a stretch of kicks', () => {
+    const hats = 30000 / BPM
+    const read = (parts: [number, number][]) =>
+      fitOf(
+        parts
+          .flatMap(([phase, count]) => Array<number>(count).fill(phase))
+          .map((phase, i) => ({ ms: 1000 + i * 1714, firstMs: 100 + phase })),
+      )
+    const probes: [number, number][][] = [
+      [
+        [12, 30],
+        [hats, 25],
+        [0, 18],
+        [hats, 25],
+      ],
+      [
+        [15, 20],
+        [hats, 20],
+        [0, 15],
+        [hats, 20],
+        [15, 20],
+      ],
+    ]
+    for (const [p, parts] of probes.entries())
+      for (const zones of [false, true]) {
+        const fit = read(parts)
+        const auto = autoFitGrid({ bpm: BPM, anchorMs: 100 }, fit, 0, [], zones)
+        const end = fit.fine[fit.fine.length - 1].ms
+        for (const ms of [5000, end / 2, end - 2000])
+          expect(offAt(auto, ms, 0), `probe ${p}, zones ${zones}, at ${ms}`).toBeLessThanOrEqual(16)
+      }
+  })
+
+  // Owner's ruling 17/12: after a pause only a stretch as short as Music After Death's hats, six
+  // readings, is taken for the hats. Ten or twelve readings of kicks between hat stretches after
+  // a pause are the kicks, and a grid on them must stay there.
+  it('leaves a grid on the kicks where the detector hears the hats around longer kicks after a pause', () => {
+    const hats = 30000 / BPM
+    const PAUSE = Number.NaN
+    const read = (parts: [number, number][]) =>
+      fitOf(
+        parts
+          .flatMap(([phase, count]) => Array<number>(count).fill(phase))
+          .map((phase, i) => ({ ms: 1000 + i * 1714, firstMs: 100 + phase }))
+          .filter((p) => !Number.isNaN(p.firstMs)),
+      )
+    const probes: [number, number][][] = [
+      [
+        [15, 20],
+        [PAUSE, 8],
+        [hats, 20],
+        [0, 10],
+        [hats, 20],
+        [15, 20],
+      ],
+      [
+        [12, 30],
+        [PAUSE, 8],
+        [hats, 25],
+        [0, 12],
+        [hats, 25],
+      ],
+    ]
+    for (const [p, parts] of probes.entries())
+      for (const zones of [false, true]) {
+        const fit = read(parts)
+        const auto = autoFitGrid({ bpm: BPM, anchorMs: 100 }, fit, 0, [], zones)
+        for (const { ms } of fit.fine.filter((_, i) => i % 5 === 0))
+          expect(offAt(auto, ms, 0), `probe ${p}, zones ${zones}, at ${ms}`).toBeLessThanOrEqual(16)
+      }
+  })
+
+  // The accepted limit (owner, 17/12): six readings of kicks between hat runs of a jump's length
+  // after a pause read as Music After Death's hats do. With zones Auto lays the part after the
+  // pause on the hats; with one tempo it stays on the kicks of the longer side.
+  it('lays six readings of kicks between long hat runs after a pause on the hats, with zones only', () => {
+    const hats = 30000 / BPM
+    const parts: [number, number][] = [
+      [12, 30],
+      [Number.NaN, 8],
+      [hats, 25],
+      [0, 6],
+      [hats, 25],
+    ]
+    const fit = fitOf(
+      parts
+        .flatMap(([phase, count]) => Array<number>(count).fill(phase))
+        .map((phase, i) => ({ ms: 1000 + i * 1714, firstMs: 100 + phase }))
+        .filter((p) => !Number.isNaN(p.firstMs)),
+    )
+    const once = autoFitGrid({ bpm: BPM, anchorMs: 100 }, fit, 0, [], false)
+    const split = autoFitGrid({ bpm: BPM, anchorMs: 100 }, fit, 0, [], true)
+    for (const ms of [10000, 80000, 150000])
+      expect(offAt(once, ms, 12), `one tempo at ${ms}`).toBeLessThanOrEqual(1)
+    expect(offAt(split, 10000, 12)).toBeLessThanOrEqual(1)
+    for (const ms of [80000, 150000])
+      expect(offAt(split, ms, hats), `zones at ${ms}`).toBeLessThanOrEqual(1)
+  })
+
+  // The audit reads every eight beats and drops a window it is not sure of, so a run held for
+  // minutes after a jump often misses a reading; one missing reading is no silence.
+  it('opens the level a jump leaves though a reading of it is missing every few', () => {
+    const step = (8 * 60000) / BPM
+    const phaseAt = (ms: number) => (ms < 130000 ? 0 : 60)
+    const fine = Array.from({ length: Math.floor(377000 / step) }, (_, i) => 1000 + i * step)
+      .filter((ms) => ms < 120000 || ms > 140000)
+      .filter((ms, i) => ms < 130000 || i % 4 !== 3)
+      .map((ms) => ({ ms, firstMs: 100 + phaseAt(ms) }))
+    const auto = autoFitGrid({ bpm: BPM, anchorMs: 120 }, fitOf(fine), 0, [], true)
+    for (const ms of [30000, 110000, 145000, 250000, 370000])
+      expect(offAt(auto, ms, phaseAt(ms)), `at ${ms}`).toBeLessThanOrEqual(3)
+  })
+
+  // Two scraps of misreadings at one level with a silence between them span the 56 beats from
+  // first to last, but nothing was heard holding that level in between, so they open no zone.
+  it('opens no level for two scraps of stray readings at one level a silence apart', () => {
+    const at = (ms: number, phase: number) => ({ ms, firstMs: 100 + phase })
+    const fit = fitOf([
+      ...fineEvery(1000, 149000, () => 0),
+      at(150000, 60),
+      at(152000, 60),
+      at(154000, 60),
+      at(195000, 61),
+      at(197000, 61),
+      at(199000, 61),
+      ...fineEvery(200000, 378000, () => 0),
+    ])
+    const auto = autoFitGrid({ bpm: BPM, anchorMs: 120 }, fit, 0, [], true)
+    for (const ms of [100000, 152000, 175000, 197000, 250000])
+      expect(offAt(auto, ms, 0), `at ${ms}`).toBeLessThanOrEqual(3)
+  })
+
+  // A step past an eighth of a beat after a break: no reading after it carries on from one
+  // before, yet two minutes of readings that hold together are the music, not a misreading.
+  it('lays the part after a step past an eighth of a beat on its kicks when it holds for minutes', () => {
+    const phaseAt = (ms: number) => (ms < 130000 ? 0 : 60)
+    const fit = fitOf([...fineEvery(1000, 120000, phaseAt), ...fineEvery(140000, 378000, phaseAt)])
+    const auto = autoFitGrid({ bpm: BPM, anchorMs: 120 }, fit, 0, [], true)
+    for (const ms of [30000, 110000, 145000, 250000, 370000])
+      expect(offAt(auto, ms, phaseAt(ms)), `at ${ms}`).toBeLessThanOrEqual(3)
+  })
+
+  // Music After Death comes back after a 20 s pause 180 ms off, its first reading 6 ms past the
+  // rest. A step waited for the kicks to settle from that first reading, and the line bent
+  // through the pause instead, 25-37 ms off the last kicks before it. A first reading off the
+  // way a ramp takes is no ramp.
+  it('steps across a pause when only the first reading after it is still settling, off the way a ramp takes', () => {
+    const phaseAt = (ms: number) => (ms < 130000 ? 0 : 60)
+    const settling = [6, 0, 0, -2]
+    const after = fineEvery(140000, 378000, phaseAt).map((p, i) => ({
+      ...p,
+      firstMs: p.firstMs + (settling[i] ?? 0),
+    }))
+    const fit = fitOf([...fineEvery(1000, 120000, phaseAt), ...after])
+    const auto = autoFitGrid({ bpm: BPM, anchorMs: 120 }, fit, 0, [], true)
+    for (const ms of [100000, 116000, 119000, 150000, 250000])
+      expect(offAt(auto, ms, phaseAt(ms)), `at ${ms}`).toBeLessThanOrEqual(3)
+  })
+
   // Blackhole's master was spliced in a 23 s break: the kicks sit 13 ms later after it and
   // stay there. Bending through the break instead would leave the minute after it off the kick.
   it('steps at a splice hidden in a break when the kicks settle right after it', () => {
@@ -1214,5 +1987,225 @@ describe('autoFitGrid keeps the bar of the program grid', () => {
     expect(
       autoFitGrid(shiftGrid(program, -250), fit, 30000, kicks, true, null).anchorMs,
     ).toBeCloseTo(1200, 3)
+  })
+})
+
+describe('Auto on a track whose kicks come back 0.45 of a beat late after a pause', () => {
+  // Music After Death (Di Carlo Roller Mix): the fine readings of the real file, every four beats,
+  // as [first reading, readings in a row, ms from the line of one tempo]. The kicks sit 13-22 ms
+  // after the line until the pause at 2:25 and come back 180 ms later at 2:45, so they read near
+  // half a beat either side of the line; the hats are heard instead at 3:01-3:09.
+  const BPM = 150.98375194454513
+  const LINE_MS = 382.9054401909019
+  const P = 60000 / BPM
+  const READ: [number, number, number][] = [
+    [1, 14, 13.5],
+    [15, 13, 15.5],
+    [28, 5, 17.6],
+    [33, 1, 19.7],
+    [34, 1, 17.6],
+    [35, 5, 19.7],
+    [40, 4, -179],
+    [47, 2, 17.6],
+    [49, 23, 19.7],
+    [72, 1, 21.7],
+    [73, 1, 19.7],
+    [74, 3, 21.7],
+    [77, 2, 19.7],
+    [79, 10, 21.7],
+    [90, 1, 15.5],
+    [91, 1, 13.5],
+    [104, 1, -191.5],
+    [105, 2, -197.7],
+    [107, 1, 197.7],
+    [108, 5, -197.7],
+    [113, 1, -193.5],
+    [114, 6, 1],
+    [120, 2, -195.6],
+    [122, 2, 5.2],
+    [124, 1, -193.5],
+    [127, 1, -187.3],
+    [128, 1, -197.7],
+    [129, 3, -193.5],
+    [132, 6, -191.5],
+    [138, 3, -193.5],
+    [141, 1, -195.6],
+    [142, 6, -193.5],
+    [148, 10, -195.6],
+    [158, 1, -197.7],
+    [159, 1, -195.6],
+    [160, 3, -197.7],
+    [163, 3, 197.7],
+    [166, 1, -197.7],
+    [167, 2, 197.7],
+    [169, 2, -1],
+    [175, 1, 195.6],
+    [176, 2, 197.7],
+    [178, 2, 195.6],
+    [180, 2, 197.7],
+    [182, 6, 195.6],
+    [188, 5, 193.5],
+    [193, 7, 191.5],
+    [200, 5, 189.4],
+    [205, 4, 187.3],
+  ]
+  const fine = READ.flatMap(([from, count, d]) =>
+    Array.from({ length: count }, (_, i) => ({ ms: (from + i) * 4 * P, firstMs: LINE_MS + d })),
+  )
+  const fit = { bpm: BPM, firstMs: LINE_MS, fine }
+  const program = { bpm: 150.96, anchorMs: 75 }
+  const kicks = drawn(program, 335000)
+  const offKick = (grid: EditableGrid, ms: number, d: number) => {
+    const kick = LINE_MS + d + Math.round((ms - LINE_MS - d) / P) * P
+    return Math.min(...drawn(grid, 335000).map((b) => Math.abs(b - kick)))
+  }
+
+  // Auto laid the whole part after the pause on the hats, half a beat off the kicks, with
+  // zones at 1:31, 2:12, 2:54 and 3:33 and none where the kicks jump; followed onto the kicks, it
+  // still bent through the pause and left the kicks before it 16 ms off at 2:17.
+  it('lays the part after the pause on its kicks and the part before on its own', () => {
+    const auto = autoFitGrid(program, fit, 0, kicks, true, program)
+    for (const [ms, d] of [
+      [30000, 15.5],
+      [120000, 21.7],
+      [136700, 21.7],
+      [175000, -197.7],
+      [230000, -193.5],
+      [300000, 193.5],
+      [325000, 189.4],
+    ])
+      expect(offKick(auto, ms, d), `at ${ms}`).toBeLessThanOrEqual(5)
+  })
+})
+
+// A grid read on its own lines stays so while the DJ only touches it up: the lines it was read
+// on are still the ones it has. Past a quarter beat a line sits nearer another beat, and a grid
+// of another shape is another grid, so there the reading starts again on the program's lines.
+describe('a touch-up of a grid', () => {
+  const bpm = 120
+  const grid: EditableGrid = { bpm, anchorMs: 187.5 }
+  const until = 400000
+  const zoned: EditableGrid = { ...grid, zones: [{ fromMs: 200000, bpm, anchorMs: 200187.5 }] }
+
+  it.each([
+    ['nudged 5 ms', shiftGrid(grid, 5), true],
+    ['nudged back 5 ms', shiftGrid(grid, -5), true],
+    ['moved just short of a quarter beat', shiftGrid(grid, 124), true],
+    ['on its downbeat a beat on', shiftGrid(grid, 500), true],
+    ['laid from a line two beats on, 5 ms back', shiftGrid(grid, 995), true],
+    ['at a tempo a hair off over the track', { bpm: 120.005, anchorMs: 187.5 }, true],
+    ['moved a quarter beat', shiftGrid(grid, 125), false],
+    ['moved half a beat', shiftGrid(grid, 250), false],
+    [
+      'at a tempo that drifts a quarter beat away along the track',
+      { bpm: 120.1, anchorMs: 187.5 },
+      false,
+    ],
+    ['at double the tempo', { bpm: 240, anchorMs: 187.5 }, false],
+    ['at half the tempo', { bpm: 60, anchorMs: 187.5 }, false],
+    ['with an anchor added where its lines already are', zoned, true],
+    [
+      'with an anchor added and the zone after it moved half a beat',
+      { ...grid, zones: [{ fromMs: 200000, bpm, anchorMs: 200437.5 }] },
+      false,
+    ],
+    [
+      'with two anchors added at once',
+      {
+        ...grid,
+        zones: [
+          { fromMs: 100000, bpm, anchorMs: 100187.5 },
+          { fromMs: 200000, bpm, anchorMs: 200187.5 },
+        ],
+      },
+      false,
+    ],
+  ])('is a touch-up %s: %s', (_case, now, touched) => {
+    expect(isTouchUp(grid, now as EditableGrid, until)).toBe(touched)
+  })
+
+  it('is no touch-up where a zone is taken away', () => {
+    expect(isTouchUp(zoned, grid, until)).toBe(false)
+  })
+
+  it('is a touch-up of a zoned grid nudged in one zone', () => {
+    const nudged = { ...zoned, zones: [{ fromMs: 200000, bpm, anchorMs: 200192.5 }] }
+    expect(isTouchUp(zoned, nudged, until)).toBe(true)
+  })
+
+  it('says nothing of grids with no line to compare', () => {
+    expect(isTouchUp(grid, shiftGrid(grid, 5), 0)).toBe(false)
+  })
+
+  // A first line a few ms into the track nudged back falls before 0, and one a few ms before it
+  // nudged on comes in: the line is the same, only the track's edge cuts it from one grid.
+  it.each([
+    ['a first line at 3 ms nudged back 10 ms', { bpm, anchorMs: 3 }, -10, true],
+    ['a first line at -3 ms nudged on 10 ms', { bpm, anchorMs: -3 }, 10, true],
+    ['a first line at 3 ms moved back a quarter beat', { bpm, anchorMs: 3 }, -125, false],
+    ['a first line at -3 ms moved on half a beat', { bpm, anchorMs: -3 }, 250, false],
+  ])('at the start of the track, is a touch-up %s: %s', (_case, start, by, touched) => {
+    expect(isTouchUp(start, shiftGrid(start, by as number), until)).toBe(touched)
+  })
+
+  // A zone's first line can sit a few ms past where the zone begins: nudged back, the zone before
+  // takes that span and the line is cut, though it moved no more than the rest.
+  it.each([
+    ['nudged back over the start of its zone', 200253, 200243, true],
+    ['nudged on over the start of its zone', 200243, 200253, true],
+    ['moved half a beat over the start of its zone', 200253, 200003, false],
+  ])('is a touch-up of a zone %s: %s', (_case, wasAnchor, nowAnchor, touched) => {
+    const base = { bpm, anchorMs: 437.5 }
+    const zone = (anchorMs: number): EditableGrid => ({
+      ...base,
+      zones: [{ fromMs: 200000, bpm, anchorMs }],
+    })
+    expect(isTouchUp(zone(wasAnchor as number), zone(nowAnchor as number), until)).toBe(touched)
+  })
+
+  const laid = autoFitGrid(
+    grid,
+    {
+      bpm,
+      firstMs: 0,
+      phases: Array.from({ length: 40 }, (_, i) => ({ ms: 9000 * (i + 1), firstMs: 0 })),
+      engineData: { lays: 1 },
+    },
+    0,
+    drawn(grid, until),
+    false,
+    null,
+    { engine: fixtureGridEngine, watched: true },
+  )
+
+  it('carries the reading on its own lines over to a touch-up of a grid read so', () => {
+    expect(readsOnOwnLines(laid)).toBe(true)
+    expect(readsOnOwnLines(linesCarriedOver(laid, shiftGrid(laid, 5), until))).toBe(true)
+  })
+
+  it('carries nothing past a touch-up, nor from a grid read on the program’s lines', () => {
+    expect(readsOnOwnLines(linesCarriedOver(laid, shiftGrid(laid, 250), until))).toBe(false)
+    expect(readsOnOwnLines(linesCarriedOver(grid, shiftGrid(grid, 5), until))).toBe(false)
+    expect(readsOnOwnLines(linesCarriedOver(null, shiftGrid(grid, 5), until))).toBe(false)
+  })
+})
+
+// A save waits in the program's queue as data: it comes back over IPC, or after a restart, as
+// another object than the grid the editor read on its own lines, and only its flag tells so.
+describe('a grid back from the program’s queue', () => {
+  const grid: EditableGrid = { bpm: 120, anchorMs: 0 }
+
+  it('reads on its own lines when it was saved so', () => {
+    const back = queuedGridOf({ grid: { ...grid }, ownLines: true })
+    expect(back).toEqual(grid)
+    expect(readsOnOwnLines(back ?? null)).toBe(true)
+  })
+
+  it('reads on the program’s lines when it was saved with no flag', () => {
+    expect(readsOnOwnLines(queuedGridOf({ grid: { ...grid } }) ?? null)).toBe(false)
+  })
+
+  it('is no grid where the save carries none', () => {
+    expect(queuedGridOf({ ownLines: true })).toBeUndefined()
   })
 })

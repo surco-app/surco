@@ -7,6 +7,7 @@ import '../i18n'
 import { startDraft } from '../../../shared/cueDraft'
 import { MIX_IN } from '../../../shared/cueFlows'
 import type { QuitApi, QuitAsk } from '../../../shared/quitApi'
+import { trackCuesQuery } from '../hooks/useTrackCues'
 import { cueDraftKey, keepDraft, resetCueSession } from '../lib/cueSession'
 import type { CueDraftsSaveAll } from '../lib/saveCueDrafts'
 import { installApi } from '../test/api'
@@ -15,7 +16,12 @@ import { QuitConfirm, type QuitTrack } from './QuitConfirm'
 const saveAllCueDrafts = vi.hoisted(() => vi.fn<() => Promise<CueDraftsSaveAll>>())
 const quitSaveRunning = vi.hoisted(() => vi.fn(() => false))
 const quitSaveSettled = vi.hoisted(() => vi.fn(async (): Promise<CueDraftsSaveAll | null> => null))
-vi.mock('../lib/saveCueDrafts', () => ({ saveAllCueDrafts, quitSaveRunning, quitSaveSettled }))
+vi.mock('../lib/saveCueDrafts', async (actual) => ({
+  readsOtherAudio: (await actual<typeof import('../lib/saveCueDrafts')>()).readsOtherAudio,
+  saveAllCueDrafts,
+  quitSaveRunning,
+  quitSaveSettled,
+}))
 
 let ask: (question: QuitAsk) => void = () => {}
 let withdraw: (id: number) => void = () => {}
@@ -48,6 +54,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  sounding = []
   cleanup()
   resetCueSession()
 })
@@ -66,17 +73,19 @@ function unsaved(path: string, label = path): void {
   })
 }
 
-function mount() {
+let sounding: string[] = []
+
+function mount(client = new QueryClient()) {
   return render(
-    <QueryClientProvider client={new QueryClient()}>
-      <QuitConfirm trackOf={(path) => LIBRARY[path]} />
+    <QueryClientProvider client={client}>
+      <QuitConfirm trackOf={(path) => LIBRARY[path]} nowPlaying={() => sounding} />
     </QueryClientProvider>,
   )
 }
 
 function askNow(question: Partial<QuitAsk> = {}, mounted = false): void {
   if (!mounted) mount()
-  act(() => ask({ id: 4, running: 0, exporting: false, ...question }))
+  act(() => ask({ id: 4, running: 0, exporting: false, playing: false, ...question }))
 }
 
 const pending = (): { resolve: (result: CueDraftsSaveAll) => void } => {
@@ -109,6 +118,51 @@ describe('QuitConfirm', () => {
     expect(rows[0]).toHaveTextContent('Strings of Life')
     expect(rows[0]).toHaveTextContent('Rhythim Is Rhythim')
     expect(rows[1]).toHaveTextContent('Spastik')
+  })
+
+  // Save all leaves out a track whose program analysed another audio, so listing it would
+  // promise a save that never happens; its draft, made before Surco knew, goes with the quit.
+  it('lists no track whose program analysed another audio, as Save and quit leaves it unsaved', () => {
+    const client = new QueryClient()
+    client.setQueryData(trackCuesQuery('id:/m/spastik.wav').queryKey, {
+      analysisMs: 389_170,
+      fileMs: 411_340,
+    })
+    unsaved('/m/strings.wav')
+    unsaved('/m/spastik.wav')
+    mount(client)
+    act(() => ask({ id: 4, running: 0, exporting: false, playing: false }))
+    const rows = screen.getAllByTestId('quit-track')
+    expect(rows).toHaveLength(1)
+    expect(rows[0]).toHaveTextContent('Strings of Life')
+  })
+
+  // A few frames off, what the DJ placed by ear is on today's audio and his save goes through:
+  // the dialog lists it as any other.
+  it('lists a track whose analysis sits a few frames off its file, as Save and quit saves it', () => {
+    const client = new QueryClient()
+    client.setQueryData(trackCuesQuery('id:/m/spastik.wav').queryKey, {
+      analysisMs: 389_170,
+      fileMs: 389_302,
+      format: 'lossless',
+    })
+    unsaved('/m/spastik.wav')
+    mount(client)
+    act(() => ask({ id: 4, running: 0, exporting: false, playing: false }))
+    expect(screen.getByTestId('quit-track')).toHaveTextContent('Spastik')
+  })
+
+  it('quits at once when the only unsaved track is one whose program analysed another audio', () => {
+    const client = new QueryClient()
+    client.setQueryData(trackCuesQuery('id:/m/spastik.wav').queryKey, {
+      analysisMs: 389_170,
+      fileMs: 411_340,
+    })
+    unsaved('/m/spastik.wav')
+    mount(client)
+    act(() => ask({ id: 4, running: 0, exporting: false, playing: false }))
+    expect(screen.queryByTestId('quit-dialog')).not.toBeInTheDocument()
+    expect(answer).toHaveBeenCalledWith(4, true)
   })
 
   it('falls back to the label the editor kept for a track the list no longer shows', () => {
@@ -284,7 +338,7 @@ describe('QuitConfirm', () => {
       resetCueSession()
       return { ok: true }
     })
-    ask({ id: 5, running: 0, exporting: false })
+    ask({ id: 5, running: 0, exporting: false, playing: false })
     await waitFor(() => expect(answer).toHaveBeenCalledWith(5, true))
   })
 
@@ -319,7 +373,7 @@ describe('QuitConfirm', () => {
     unsaved('/m/strings.wav')
     const save = earlierSave()
     askNow({ id: 5 })
-    act(() => ask({ id: 6, running: 0, exporting: false }))
+    act(() => ask({ id: 6, running: 0, exporting: false, playing: false }))
     resetCueSession()
     await save.land()
     expect(answer).toHaveBeenCalledWith(6, true)
@@ -375,6 +429,48 @@ describe('QuitConfirm', () => {
     askNow({ exporting: true })
     expect(screen.getByTestId('quit-cancel')).toHaveTextContent('Keep exporting')
     expect(screen.getByTestId('quit-discard')).toHaveTextContent('Quit anyway')
+  })
+
+  // Quitting cut the music in the room with no word, as rekordbox never does. Only the music
+  // is at stake, so the dialog says just that, and a reflex Enter keeps it playing.
+  it('asks to quit or keep listening while music plays', () => {
+    askNow({ playing: true })
+    expect(screen.getByRole('heading')).toHaveTextContent('Quit Surco?')
+    expect(screen.getByTestId('quit-discard')).toHaveTextContent('Quit')
+    expect(screen.getByTestId('quit-cancel')).toHaveTextContent('Keep listening')
+    expect(screen.getByTestId('quit-cancel')).toHaveFocus()
+    expect(screen.queryByTestId('quit-save')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByTestId('quit-cancel'))
+    expect(answer).toHaveBeenCalledWith(4, false)
+  })
+
+  // The question says what stops, so the DJ answers knowing which track the room loses.
+  it('names the track that stops playing', () => {
+    sounding = ['Strings of Life']
+    askNow({ playing: true })
+    expect(screen.getByTestId('quit-playing')).toHaveTextContent(
+      'Strings of Life will stop playing.',
+    )
+  })
+
+  it('says both decks stop when both are playing', () => {
+    sounding = ['Strings of Life', 'Spastik']
+    askNow({ playing: true })
+    expect(screen.getByTestId('quit-playing')).toHaveTextContent('Both decks will stop playing.')
+  })
+
+  it('quits when the DJ chooses to stop the music', () => {
+    askNow({ playing: true })
+    fireEvent.click(screen.getByTestId('quit-discard'))
+    expect(answer).toHaveBeenCalledWith(4, true)
+  })
+
+  // The cues are what is lost; the music stops either way, so the question stays the cues one.
+  it('asks about the unsaved cues when music plays too', () => {
+    unsaved('/m/strings.wav')
+    askNow({ playing: true })
+    expect(screen.getByTestId('quit-save')).toHaveFocus()
+    expect(screen.getByTestId('quit-discard')).toHaveTextContent('Quit without saving')
   })
 
   // German's «Ohne Speichern beenden» broke onto three lines; a button label must stay on one

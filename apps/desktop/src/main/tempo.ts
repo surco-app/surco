@@ -31,6 +31,10 @@ const MAX_BPM = 180
 // null beats suggesting a confident-looking random number.
 const MIN_CONFIDENCE = 0.25
 
+// The share of the beat's correlation a far multiple must keep for the refinement to read it;
+// see the walk in detectBpm.
+const LEFT_OF_BEAT = 0.15
+
 // RMS energy per hop.
 function energyEnvelope(samples: Float32Array): Float32Array {
   const frames = Math.floor(samples.length / HOP)
@@ -116,9 +120,9 @@ export function detectBpm(samples: Float32Array, sampleRate: number): BpmResult 
     for (let f = 0; f + lag < frames; f++) sum += env[f] * env[f + lag]
     return sum / r0
   }
-  const interpolate = (peakLag: number, peakValue: number): number => {
-    const before = acfAt(peakLag - 1)
-    const after = acfAt(peakLag + 1)
+  const interpolate = (at: (lag: number) => number, peakLag: number, peakValue: number): number => {
+    const before = at(peakLag - 1)
+    const after = at(peakLag + 1)
     const denom = before - 2 * peakValue + after
     const offset = denom === 0 ? 0 : (0.5 * (before - after)) / denom
     return peakLag + Math.max(-0.5, Math.min(0.5, offset))
@@ -146,7 +150,29 @@ export function detectBpm(samples: Float32Array, sampleRate: number): BpmResult 
     }
   }
 
-  let period = interpolate(bestLag, bestValue)
+  // The walk reads a [1, 2, 1] smoothing of the autocorrelation, not the raw lags. A sound
+  // whose loudness pulses near half the envelope's frame rate makes the envelope flip from
+  // frame to frame, and its autocorrelation then alternates sign at every lag: teeth two lags
+  // apart beside every beat multiple. Where k periods land half-way between two lags the beat
+  // peak splits in two and a tooth a few lags off outgrows both halves; once the walk takes
+  // it, the next doubling predicts outside the window and the error compounds (a 140.000
+  // track read as 140.2). The kernel cancels a lag-to-lag alternation, and nearly all of one
+  // that drifts slowly off it, and only widens a beat peak, which already spans a few lags;
+  // being symmetric, it moves no symmetric peak. A wider search window would not help: it
+  // lets in more teeth.
+  const smoothAt = (lag: number): number => (acfAt(lag - 1) + 2 * acfAt(lag) + acfAt(lag + 1)) / 4
+
+  // The height of a multiple's peak against the beat's own, at one period, is the share of the
+  // kicked time that still meets a kick k beats later. Across a break of minutes the far
+  // multiples pair kicks on one side with the break on the other: no beat is left there, the
+  // window takes a noise wiggle near zero, and a 140 track read as 140.16. The walk stops at
+  // the last multiple still carried by the beat. Measured on the bench and on broken click
+  // trains, a far peak with no beat behind it stays at 0.09 or under, a steady track keeps 0.42
+  // or more and the bench's tempo changes 0.22 or more. A real peak the beat barely covers, on
+  // a sparse track or a slow ramp, can also sit under 0.15; stopping before it costs under
+  // 0.003 %.
+  const beatPeak = smoothAt(bestLag)
+  let period = interpolate(acfAt, bestLag, acfAt(bestLag))
   let k = 1
   while (4 * k * period < frames) {
     k *= 2
@@ -154,13 +180,14 @@ export function detectBpm(samples: Float32Array, sampleRate: number): BpmResult 
     let peakLag = centre
     let peakValue = -Infinity
     for (let lag = centre - 4; lag <= centre + 4; lag++) {
-      const value = acfAt(lag)
+      const value = smoothAt(lag)
       if (value > peakValue) {
         peakValue = value
         peakLag = lag
       }
     }
-    period = interpolate(peakLag, peakValue) / k
+    if (peakValue < LEFT_OF_BEAT * beatPeak) break
+    period = interpolate(smoothAt, peakLag, peakValue) / k
   }
 
   return { bpm: (60 * fps) / period, confidence: Math.min(1, bestValue) }

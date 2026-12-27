@@ -54,7 +54,7 @@ const READ: TrackCues = {
 }
 
 function setup(read: TrackCues | null | Error = READ, running = false, over: ApiOverrides = {}) {
-  const saveRekordboxCues = vi.fn<Api['cues']['save']>(async () => {})
+  const saveRekordboxCues = vi.fn<Api['cues']['save']>(async () => ({ skipped: [] }))
   const seratoRunning = vi.fn<ProgramReads['running']>(async () => running)
   installApi({
     dj: djReads({ serato: { running: seratoRunning } }),
@@ -220,6 +220,18 @@ describe('CuesSection on a Serato track', () => {
       "Serato's beat grid comes from Serato and can't be changed here",
     )
     expect(screen.getByTestId('cues-grid-right')).toBeDisabled()
+  })
+
+  // An off Cuadrar with an empty slot left the reason to a tooltip nobody hovers.
+  it('shows on the off Cuadrar, in both editors, the lock of a grid that is changed in Serato', async () => {
+    setup({ ...READ, clockLeadMs: 0 })
+    await ready()
+    expect(screen.getByTestId('cues-fit-grid')).toBeDisabled()
+    expect(screen.getByTestId('cues-fit-grid-slot')).toHaveAttribute('data-kind', 'fixed')
+    expect(screen.getByTestId('cues-fit-grid-slot-icon')).toHaveAttribute('data-icon', 'lock')
+    fireEvent.click(screen.getByTestId('section-maximize'))
+    await waitFor(() => expect(screen.getByTestId('cues-grid-auto')).toBeDisabled())
+    expect(screen.getByTestId('cues-grid-auto-slot-icon')).toHaveAttribute('data-icon', 'lock')
   })
 
   it('does not warn when Serato is closed', async () => {

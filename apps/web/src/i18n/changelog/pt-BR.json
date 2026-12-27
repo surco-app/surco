@@ -1,5 +1,311 @@
 [
   {
+    "version": "1.58",
+    "date": "December 27, 2026",
+    "title": "Separe um lado de vinil em faixas",
+    "items": [
+      {
+        "text": "Gravou um lado inteiro de um vinil de uma vez? “Separar em faixas…” salva a gravação como um arquivo por música. O Surco sugere onde cortar e você corrige à mão se algum sair errado. Sua gravação fica como estava.",
+        "in": "1.58.0"
+      },
+      {
+        "text": "Na mesma janela você pode buscar o disco. A duração das faixas ajuda a posicionar os cortes, e cada música recebe suas tags e sua capa.",
+        "in": "1.58.0"
+      },
+      {
+        "text": "Clique com o botão direito em uma pasta de playlists e escolha “Ordenar por nome”. Funciona no rekordbox, Traktor, Engine DJ e VirtualDJ, e dá para desfazer.",
+        "in": "1.58.0"
+      },
+      {
+        "text": "“Avaliação” agora é uma regra das listas inteligentes do Surco. Peça, por exemplo, as faixas com mais de 3 estrelas. No Engine DJ valem as estrelas que você deu lá.",
+        "in": "1.58.0"
+      },
+      {
+        "text": "Os cues novos que você salva no Engine DJ se chamam “Cue 1”, “Cue 2” e assim por diante, como o Engine faz.",
+        "in": "1.58.0"
+      },
+      {
+        "text": "No Windows, salvar no Engine DJ não espera mais o Surco terminar de ler sua biblioteca.",
+        "in": "1.58.0"
+      },
+      {
+        "text": "Alguns discos no Discogs juntam várias músicas em uma linha. O Surco agora mostra uma por uma.",
+        "in": "1.58.0"
+      },
+      {
+        "text": "No Mac, “Revisar metadados” abre na hora a partir da Lista, sem esperar o Apple Music.",
+        "in": "1.58.0"
+      }
+    ]
+  },
+  {
+    "version": "1.57",
+    "date": "December 26, 2026",
+    "title": "Listas com o que você mais toca",
+    "items": [
+      {
+        "text": "“Reproduções” agora é uma regra das listas inteligentes do Surco. Peça, por exemplo, os anos 90 com mais de 3 reproduções, e a lista se mantém atualizada sozinha. Cada programa conta as suas.",
+        "in": "1.57.0"
+      },
+      {
+        "text": "Ordene a Lista por gênero, álbum ou número da faixa e cada linha mostra esse dado.",
+        "in": "1.57.0"
+      },
+      {
+        "text": "No Windows, salvar alterações no Engine DJ não falha mais quando o Surco está lendo sua biblioteca ao mesmo tempo.",
+        "in": "1.57.0"
+      },
+      {
+        "text": "“Revisar metadados” compara cada gênero separadamente nas faixas que têm vários. Assim corrige “Euro-disco, New Beat” quando o resto da sua música diz “Euro-Disco”.",
+        "in": "1.57.0"
+      },
+      {
+        "text": "Quando você unifica grafias, o Surco diz qual programa tinha outro texto e em quantas faixas ele ficou como estava.",
+        "in": "1.57.0"
+      },
+      {
+        "text": "Alguns MP3 trazem outra data além do ano. O Surco agora lê o ano certo.",
+        "in": "1.57.0"
+      }
+    ]
+  },
+  {
+    "version": "1.56",
+    "date": "December 25, 2026",
+    "title": "Um editor que diz o que encontrou",
+    "items": [
+      {
+        "text": "O editor está redesenhado. Cada seção tem uma faixa de título que fica no topo enquanto você a percorre, então você sempre sabe onde está. E nada muda de lugar quando chega uma análise.",
+        "in": "1.56.0"
+      },
+      {
+        "text": "«Normalização de volume» mostra a onda no topo e sempre no mesmo lugar. Você vê na hora o que cada opção faz. Se a faixa tem margem, ela diz quanto pode subir sem limitador e você sobe com um clique.",
+        "in": "1.56.0"
+      },
+      {
+        "text": "Os metadados cabem em menos espaço. O título e o artista ficam grandes ao lado da capa, e as playlists de cada programa têm seu próprio grupo.",
+        "in": "1.56.0"
+      },
+      {
+        "text": "«Qualidade de áudio» se lê de relance. Os números ficam em linhas e só é marcado o que precisa ser olhado. A dinâmica não avisa mais em faixas que estão bem.",
+        "in": "1.56.0"
+      },
+      {
+        "text": "«Corte de silêncio» diz quanto silêncio há no início e no fim. Com «Cortar os dois» você tira tudo de uma vez.",
+        "in": "1.56.0"
+      },
+      {
+        "text": "«Reparo de vinil» diz onde estão os cliques. Com «Ouvir os cliques» você os escuta antes de decidir se repara.",
+        "in": "1.56.0"
+      },
+      {
+        "text": "Ordene uma playlist por «Reproduções» e o que você mais tocou aparece no topo. Funciona com rekordbox, Traktor, Engine DJ, Serato, VirtualDJ e Apple Music.",
+        "in": "1.56.0"
+      },
+      {
+        "text": "Nos ajustes você pode escrever os «Gêneros que você não quer», como Electronic. Ao aplicar um resultado, o Surco coloca o estilo do disco no lugar.",
+        "in": "1.56.0"
+      },
+      {
+        "text": "Uma faixa que você já cortou, nivelou ou reparou não é processada de novo quando você a converte outra vez, nem se você fechar o Surco e recuperar a sessão.",
+        "in": "1.56.0"
+      },
+      {
+        "text": "Com uma biblioteca grande em um disco de rede, a faixa que você escolhe e as que estão na tela são preenchidas primeiro.",
+        "in": "1.56.0"
+      },
+      {
+        "text": "As listas inteligentes mantêm suas faixas mesmo quando o disco onde elas estão não está conectado.",
+        "in": "1.56.0"
+      },
+      {
+        "text": "Mude as estrelas de uma faixa do Engine DJ no Surco e o Engine DJ também vai ter. Antes elas só eram salvas no arquivo.",
+        "in": "1.56.1"
+      },
+      {
+        "text": "Na visualização Lista você já pode ordenar por «Gênero». Está no menu de ordem, depois de Artista.",
+        "in": "1.56.1"
+      },
+      {
+        "text": "«Na sua biblioteca» mostra cada programa em uma única linha, com os bits, os kbps e os kHz da sua cópia.",
+        "in": "1.56.1"
+      },
+      {
+        "text": "Os botões e as linhas não se mexem mais enquanto o Surco busca, mede ou analisa.",
+        "in": "1.56.1"
+      },
+      {
+        "text": "Com Serato ou VirtualDJ e vários discos conectados, o Surco não trava mais enquanto procura suas bibliotecas.",
+        "in": "1.56.1"
+      },
+      {
+        "text": "Se o Engine DJ não aceita a mudança de uma faixa, o resto do lote é salvo mesmo assim. O Surco diz qual foi.",
+        "in": "1.56.2"
+      },
+      {
+        "text": "Em uma janela pequena, exportar e renomear agora rolam por dentro. Os botões ficam sempre à vista.",
+        "in": "1.56.2"
+      }
+    ]
+  },
+  {
+    "version": "1.55",
+    "date": "December 23, 2026",
+    "title": "Listas inteligentes e revisão rápida",
+    "items": [
+      {
+        "text": "Listas inteligentes do Surco. Com «Nova lista inteligente» você cria uma lista por regras sobre as tags dos seus arquivos, como agrupamento, gênero, BPM, tom ou avaliação. Ela se mantém atualizada sozinha e aparece no seu programa de DJ como uma playlist normal. No Mac, o agrupamento que você põe no Music chega também aos seus WAV, para que essas listas o encontrem.",
+        "in": "1.55.0"
+      },
+      {
+        "text": "Compartilhe seu jeito de marcar. Em Ajustes, Cues, «Copiar link» ou «Exportar arquivo…» mandam um fluxo de Marcar automático para outro DJ. Quem recebe abre no Surco e ele entra nos seus, sem substituir nenhum. Em getsurco.app/maneras-de-marcar há fluxos prontos para testar.",
+        "in": "1.55.0"
+      },
+      {
+        "text": "Revisão rápida. Depois de alinhar várias faixas, «Revisar» leva você uma a uma pelas que o Surco não ousou tocar, com a grade que ele propõe desenhada sobre a onda. Com A você aceita e com D deixa como está. Ele passa sozinho para a seguinte e ⌘Z desfaz a última.",
+        "in": "1.55.0"
+      },
+      {
+        "text": "Ao apertar «Alinhar», a grade desliza de onde estava até o seu lugar. A de antes aparece por um instante e some, então em repouso há uma só grade na onda. Ela volta a aparecer enquanto você deixa o ponteiro sobre «Alinhar».",
+        "in": "1.55.0"
+      },
+      {
+        "text": "«Alinhar» agora corrige no editor uma grade que estava meio tempo fora, no contratempo, quando o bumbo se ouve claro. Com várias faixas ele não faz isso sozinho e deixa a faixa para o editor. E ⌘Z desfaz um «Alinhar» mesmo que você tenha mexido em algo depois.",
+        "in": "1.55.0"
+      },
+      {
+        "text": "«Marcar automático» lembra o que você tira. Se você tira uma proposta com o ✕ dela, ela não é proposta de novo nessa faixa. No Traktor, Engine DJ, Serato e VirtualDJ ele também encontra mais drops do que antes.",
+        "in": "1.55.0"
+      },
+      {
+        "text": "A lista mostra ao lado de cada título o dado pelo qual você a ordena, como BPM, ano ou avaliação. Um clique nesse dado o troca por outro em todas as linhas.",
+        "in": "1.55.0"
+      },
+      {
+        "text": "O filtro que você põe na Lista continua ativo ao passar para o Player, à vista e com um ✕ para tirar. Assim você testa mixagens só com as faixas que estava olhando.",
+        "in": "1.55.0"
+      },
+      {
+        "text": "Com o botão direito sobre uma faixa você a busca em cada fonte ativa, além do Google. Se a faixa já tem o seu lançamento do Discogs, «Abrir no Discogs» leva você direto a ele.",
+        "in": "1.55.0"
+      },
+      {
+        "text": "O Surco reconhece melhor quais faixas você já tem. Ele encontra a sua cópia mesmo quando o artista aparece junto de outros, e não toma mais por uma só faixa duas mixagens com o mesmo título e durações diferentes.",
+        "in": "1.55.0"
+      },
+      {
+        "text": "Com a música em um disco de rede, abrir e criar listas inteligentes não deixa mais o Surco esperando. E uma faixa que o Surco já mediu não é medida de novo sozinha.",
+        "in": "1.55.0"
+      },
+      {
+        "text": "Ao converter para outro formato uma faixa da sua biblioteca DJ, agora você escolhe para onde ela vai. «Ao lado do original» e «Pasta de saída» fazem uma cópia e deixam sua biblioteca como está. «Substituir na biblioteca» troca a faixa pelo arquivo novo.",
+        "in": "1.55.1"
+      }
+    ]
+  },
+  {
+    "version": "1.54",
+    "date": "December 19, 2026",
+    "title": "Grade e cues em um clique",
+    "items": [
+      {
+        "text": "“Auto” e “Ajustar grade” agora se chamam “Alinhar”. O ícone mostra como foi e, ao passar o mouse, a quantos ms das batidas a grade estava e a quantos está agora. Depois de alinhar, a onda desenha a grade de antes por baixo, para você ver o que mudou.",
+        "in": "1.54.0"
+      },
+      {
+        "text": "Alinhar não põe mais a grade nos contratempos quando o bumbo volta um pouco atrasado depois de uma pausa, nem tira das batidas um trecho que estava nelas. Com várias faixas, “Verificar de novo” relê a grade que o seu programa tem agora.",
+        "in": "1.54.0"
+      },
+      {
+        "text": "Cinco fluxos novos em “Marcar automático”, de “Só drops” a “Entrada e saída”. O menu de fluxos desenha numa faixa de exemplo as marcas que cada um põe. Uma instalação nova começa em “Entrada e drop”, e se você já usava o Surco continua com o seu fluxo.",
+        "in": "1.54.0"
+      },
+      {
+        "text": "Clicar em “Marcar automático” coloca de uma vez tudo o que encontra, sem passar por “Aceitar”. Se não gostar, um ⌘Z tira tudo, grade incluída. O que o Surco propõe sozinho, ao abrir uma faixa ou em várias de uma vez, continua esperando você aceitar.",
+        "in": "1.54.0"
+      },
+      {
+        "text": "Se você mudou o áudio de uma faixa depois que o rekordbox a analisou, o Surco avisa em vez de alinhar sobre uma análise que já não vale. Se a diferença é pequena, “Realinhar” leva seus cues e a grade para o áudio de hoje em um clique. Se é grande, pede que você analise a faixa de novo no rekordbox.",
+        "in": "1.54.0"
+      },
+      {
+        "text": "Faixas com mais de 8 hot cues seus agora salvam a grade e as mudanças do Surco, e todos os seus hot cues ficam. Se o seu programa não aceitar um salvamento, o editor avisa e você não perde nada, também ao salvar várias faixas de uma vez.",
+        "in": "1.54.0"
+      },
+      {
+        "text": "Ao tirar um duplicado, seus cues continuam no lugar mesmo que a cópia que você mantém seja outro rip. O Surco mede a diferença entre os dois áudios e move os cues só o necessário no rekordbox, Engine DJ, Traktor e VirtualDJ. A faixa vai para “Para revisar” para você conferir.",
+        "in": "1.54.0"
+      },
+      {
+        "text": "Leve sua biblioteca de um programa de DJ para outro com clique direito › “Levar para”, numa playlist ou em algumas faixas. Os cues e as playlists viajam com suas pastas, e as faixas que faltam são adicionadas. Se não gostar do resultado, “Desfazer” deixa tudo como estava.",
+        "in": "1.54.0"
+      },
+      {
+        "text": "Organize o Engine DJ pelo Surco como o rekordbox. Renomeie e mova na árvore playlists e playlists inteligentes, apague playlists inteligentes, tire faixas de uma playlist e mude a ordem delas.",
+        "in": "1.54.0"
+      },
+      {
+        "text": "Mais faixas à vista enquanto você prepara um set. A lista do Player tem linhas mais baixas, e um clique direito nos decks esconde as “Ondas empilhadas”. Onde você via 14 faixas agora vê até 23.",
+        "in": "1.54.0"
+      },
+      {
+        "text": "No Player, o tom das faixas que combinam com o deck fica preenchido de verde e o resto se apaga. “Encaixe com” também sobe as faixas com uma subida longa quando a do deck tem uma.",
+        "in": "1.54.0"
+      },
+      {
+        "text": "Os pads de hot cue e as marcas da onda pequena do deck respondem assim que você clica, com mais área para acertar. As faixas carregadas ganham a cor do seu deck e levam a letra dele, e o tempo do deck mostra uma casa decimal, como num CDJ.",
+        "in": "1.54.0"
+      },
+      {
+        "text": "Dois avisos novos. Se você sair com música tocando, o Surco pergunta antes, com “Continuar ouvindo” à mão. Se adicionar a uma playlist faixas que ela já tem, você escolhe “Pular repetidas” ou “Adicionar mesmo assim”, como no rekordbox.",
+        "in": "1.54.0"
+      }
+    ]
+  },
+  {
+    "version": "1.53",
+    "date": "December 16, 2026",
+    "title": "Um grid confiável",
+    "items": [
+      {
+        "text": "O Auto só ajusta o grid quando ele fica melhor. Antes de mexer, mede como fica. Se não melhora, se moveria um cue para outra batida ou se ouve outro tempo, deixa o grid como está e diz por quê.",
+        "in": "1.53.0"
+      },
+      {
+        "text": "Selecione várias faixas, clique em “Ajustar N faixas” e o Surco salva os grids que melhoram sem mexer nos duvidosos. Todos ficam em “Para revisar”, onde você vê o motivo de cada duvidoso e desfaz qualquer ajuste. Um grid que você travou no rekordbox, ou um de um só tempo que precisaria ser dividido, fica como está até você olhar.",
+        "in": "1.53.0"
+      },
+      {
+        "text": "O Surco mede o grid com mais precisão, inclusive em faixas com breaks longos, e lê o do rekordbox com todos os detalhes. Depois de atualizar, ele mede sua coleção de novo uma vez, em segundo plano, enquanto você continua trabalhando.",
+        "in": "1.53.0"
+      },
+      {
+        "text": "O filtro “Cues fora da grade” agora se chama “Cues errados”. Ele separa as faixas com um cue fora da batida e, no rekordbox, também as com um cue antes de a música começar ou fora do 1 do compasso. Cada linha diz o que está errado.",
+        "in": "1.53.0"
+      },
+      {
+        "text": "No rekordbox, “Marcar automático” põe o cue de início na primeira batida que soa, não no silêncio antes dela, e não deixa mais contagens regressivas onde nada toca. Se o Surco deixou seu cue de início no silêncio, ele o move quando você marca a faixa de novo.",
+        "in": "1.53.0"
+      },
+      {
+        "text": "Pré-escuta nos fones no Player. Em Ajustes › Geral, escolha em “Fones de ouvido” a saída dos seus fones e cada canal ganha seu CUE, com MIX e LEVEL entre os decks.",
+        "in": "1.53.0"
+      },
+      {
+        "text": "As playlists inteligentes do Engine DJ aparecem na árvore dele com as faixas que suas regras escolhem. São só de leitura e vão para o USB na exportação.",
+        "in": "1.53.0"
+      },
+      {
+        "text": "Com “Retirar o arquivo de origem”, em Ajustes, o Surco tira o original quando a cópia dele já foi conferida na pasta de saída. Ele vai para Cópias ou para a lixeira, ou é apagado de vez se em “O que é guardado” você escolher “Nunca”. Uma faixa que um programa de DJ ou o Apple Music usa nunca é retirada.",
+        "in": "1.53.0"
+      },
+      {
+        "text": "Abra um programa de DJ sem uma lista escolhida e o Surco mostra “Todas as faixas”, agora no topo da árvore dele.",
+        "in": "1.53.0"
+      }
+    ]
+  },
+  {
     "version": "1.52",
     "date": "December 14, 2026",
     "title": "Serato como os outros",

@@ -27,6 +27,20 @@ const READS = {
     ...library.songs.map((s) => s.path),
     ...listPaths(library.lists),
   ],
+  // The tracks of the database alone, for main to name a file's track.
+  songFiles: (library: Library, _arg: undefined) => library.songs.map((s) => s.path),
+  // What main needs to say, copy by copy, how many cues it has and how many lists hold it.
+  listing: (library: Library, _arg: undefined) => ({
+    songs: library.songs.map((s) => ({
+      path: s.path,
+      cues: s.pois.filter((p) => p.kind === 'cue' && (p.num ?? 0) >= 1 && (p.num ?? 0) <= 8).length,
+    })),
+    lists: playlistsOf(library.lists).map((n) => n.paths),
+  }),
+}
+
+function playlistsOf(nodes: VirtualdjNode[]): VirtualdjNode[] {
+  return nodes.flatMap((n) => (n.kind === 'playlist' ? [n] : playlistsOf(n.children ?? [])))
 }
 
 function listPaths(nodes: VirtualdjNode[]): string[] {

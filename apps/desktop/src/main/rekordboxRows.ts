@@ -28,6 +28,13 @@ export function rekordboxStamp(now: Date): string {
   return `${now.toISOString().replace('T', ' ').replace('Z', '')} +00:00`
 }
 
+// rekordbox 7 stamps every row '2026-10-15 18:00:00.000 +00:00' (all 95 playlists of
+// Vicent's collection, 19/10); dropping the two spaces makes it ISO 8601, which every
+// engine parses the same.
+export function rekordboxStampMs(stamp: string): number {
+  return Date.parse(stamp.replace(' ', 'T').replace(' ', '')) || 0
+}
+
 export function localDate(d: Date): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 }

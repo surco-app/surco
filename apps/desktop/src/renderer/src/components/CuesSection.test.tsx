@@ -2,16 +2,24 @@
 import '@testing-library/jest-dom/vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import type { Api } from '../../../preload/api'
-import { CALLS_ONLY, type CueFlow, MY_FLOW, ONE_AT_32 } from '../../../shared/cueFlows'
+import {
+  BUNDLED_FLOWS,
+  CALLS_ONLY,
+  type CueFlow,
+  MY_FLOW,
+  ONE_AT_32,
+} from '../../../shared/cueFlows'
 
 const KEPT: CueFlow[] = [MY_FLOW, ONE_AT_32, CALLS_ONLY]
 
 import type React from 'react'
-import { cueChanges, validWantedSet, type WantedCue } from '../../../shared/cueRules'
+import { flowOutcome, validWantedSet, type WantedCue } from '../../../shared/cueRules'
+import { CUE_SLOTS } from '../../../shared/cueSlots'
 import type { DjProgram } from '../../../shared/djProgram'
-import { gridBeats } from '../../../shared/gridEdit'
+import { type EditableGrid, gridBeats } from '../../../shared/gridEdit'
+import { hotCueColor, MEMORY_CUE_COLOR } from '../../../shared/rekordboxCueColors'
 import type { ReplacedEntry } from '../../../shared/toReview'
 import type { QueuedCues, Settings, SurcoGrid, TrackCues } from '../../../shared/types'
 import '../i18n'
@@ -19,12 +27,51 @@ import { withCutFirstBeat } from '../../../shared/cueBeats'
 import { startDraft } from '../../../shared/cueDraft'
 import { resetEditorSections } from '../hooks/useEditorSections'
 import { claimCueSave } from '../lib/cueSaveEcho'
-import { focusCue, keepDraft, resetCueSession } from '../lib/cueSession'
+import {
+  draftsToSave,
+  focusCue,
+  forgetAutoMark,
+  keepAutoMark,
+  keepDraft,
+  keepGridAdjust,
+  keepSavingAll,
+  keptDrafts,
+  resetCueSession,
+  savingAllNow,
+  undoGridAdjusts,
+  unsavedCueTracks,
+} from '../lib/cueSession'
+import { recordCueEdits } from '../lib/cueTasteEdits'
+import { flowTimeline } from '../lib/flowTimeline'
+import { cueLetter } from '../lib/rowCues'
 import { SettingsProvider } from '../lib/settingsContext'
 import { offerShortcutUndo, takeShortcutUndo } from '../lib/shortcutUndo'
 import { type ApiOverrides, installApi } from '../test/api'
+import { savedRead } from '../test/savedRead'
 import { hoverTooltip } from '../test/tooltip'
 import { CuesSection } from './CuesSection'
+
+const engine = vi.hoisted(() => ({ canLearn: false }))
+vi.mock('../../../shared/autoCue', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../../shared/autoCue')>()
+  return {
+    ...actual,
+    autoCue: {
+      ...actual.autoCue,
+      get canLearn() {
+        return engine.canLearn
+      },
+    },
+  }
+})
+afterEach(() => {
+  engine.canLearn = false
+})
+
+vi.mock('../lib/cueTasteEdits', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../lib/cueTasteEdits')>()
+  return { ...real, recordCueEdits: vi.fn(real.recordCueEdits) }
+})
 
 afterEach(cleanup)
 afterEach(() => {
@@ -71,11 +118,20 @@ function setup(
 ) {
   const logError = vi.fn<Api['logError']>()
   const onFlow = vi.fn<(id: string) => void>()
-  const saveRekordboxCues = vi.fn<Api['cues']['save']>(async () => {})
+  // rekordbox takes each save, but for the tracks a test has it refuse: the editor counts a
+  // save only once the track reads as saved.
+  const saved = new Map<string, TrackCues>()
+  const refusing = new Set<string>()
+  const saveRekordboxCues = vi.fn<Api['cues']['save']>(async (reqs) => {
+    for (const r of reqs)
+      if (read && !(read instanceof Error) && !refusing.has(r.contentId))
+        saved.set(r.contentId, savedRead({ ...read, contentId: r.contentId }, r))
+    return { skipped: [] }
+  })
   const undoRekordboxCues = vi.fn<Api['cues']['undo']>(async () => {})
-  const rekordboxTrackCues = vi.fn<Api['cues']['trackCues']>(async () => {
+  const rekordboxTrackCues = vi.fn<Api['cues']['trackCues']>(async (id) => {
     if (read instanceof Error) throw read
-    return read
+    return saved.get(id) ?? (read && { ...read, contentId: id })
   })
   const rekordboxQueuedCues = vi.fn<Api['cues']['queued']>(async () => {
     if (queued instanceof Error) throw queued
@@ -119,6 +175,8 @@ function setup(
     rekordboxTrackCues,
     rekordboxQueuedCues,
     client,
+    refuse: (contentId: string) => refusing.add(contentId),
+    take: (contentId: string) => refusing.delete(contentId),
   }
 }
 
@@ -145,16 +203,22 @@ const pick = (testId: string, ms: number) =>
   fireEvent.click(screen.getByTestId(testId), { clientX: ms / 1000 })
 
 const writtenPlan = (): WantedCue[] => {
-  const outcome = cueChanges(
-    [],
-    [bar(64)],
-    [],
-    GRID.map((g) => g.ms),
-    [],
-  )
+  const outcome = flowOutcome({
+    existing: [],
+    drops: [bar(64)],
+    previousDrops: [],
+    beats: GRID.map((g) => g.ms),
+    strong: [],
+    phrases: [],
+    flow: MY_FLOW,
+  })
   if (outcome.status !== 'plan') throw new Error('expected a plan')
-  return outcome.changes.insert
+  return outcome.wanted
 }
+
+// A flow row says more than its name, which it keeps apart; Manual is a name alone.
+const optionName = (o: HTMLElement) =>
+  within(o).queryByTestId(/-name$/)?.textContent ?? o.textContent
 
 function chooseFlow(id: string): void {
   fireEvent.click(screen.getByTestId('cues-flow'))
@@ -267,6 +331,135 @@ describe('CuesSection', () => {
     fireEvent.click(screen.getByTestId('cues-save'))
     expect(await screen.findByTestId('cues-save-failed')).toBeInTheDocument()
     expect(onSaved).not.toHaveBeenCalled()
+  })
+
+  // Save all forgot every draft it sent as written, and a track the program refused lost its
+  // cues for good, as the DJ's own save did on a track rekordbox would not take. The open track
+  // was taken, so telling it its cues were not saved would be false.
+  it('keeps unsaved the track of Save all the program refused and forgets the one it took, without a word on the one taken', async () => {
+    keepDraft('104', '104|f0|null', startDraft([{ ms: bar(32), kind: 0, color: null }], 'mine'), {
+      path: '/m/h.wav',
+      label: 'Other',
+      fingerprint: 'f0',
+    })
+    const { saveRekordboxCues, client, refuse } = setup(READ, null, undefined, {
+      cues: {
+        liveCues: vi.fn<Api['cues']['liveCues']>(async (ids) =>
+          Object.fromEntries(
+            ids.map((id) => [id, { cues: READ.cues, fingerprint: READ.fingerprint }]),
+          ),
+        ),
+      },
+    })
+    refuse('104')
+    client.setQueryData(['rekordbox-track-cues', '104'], { ...READ, contentId: '104' })
+    await ready()
+    markAt(bar(64))
+    fireEvent.click(screen.getByTestId('cues-save-more'))
+    fireEvent.click(screen.getByTestId('cues-save-all'))
+    await waitFor(() => expect(saveRekordboxCues).toHaveBeenCalledTimes(1))
+    expect(saveRekordboxCues.mock.calls[0][0].map((r) => r.contentId).sort()).toEqual([
+      '103',
+      '104',
+    ])
+    await waitFor(() => expect([...unsavedCueTracks()]).toEqual(['104']))
+    await waitFor(() => expect(screen.getByTestId('cues-save-more')).toBeEnabled())
+    expect(screen.queryByTestId('cues-save-failed')).toBeNull()
+    expect(keptDrafts().find((d) => d.contentId === '104')?.draft.cues).toEqual([
+      expect.objectContaining({ ms: bar(32), kind: 0 }),
+    ])
+  })
+
+  // The refused draft was kept with the whole request it went out in, grid included, and with
+  // the grid put back from To review the next save still wrote the one undone.
+  it('keeps of a refused track of Save all only where it goes, so a grid put back since is not written', async () => {
+    const BASE: EditableGrid = { bpm: 120, anchorMs: 0 }
+    const before = startDraft([{ ms: bar(32), kind: 0, color: null }], 'mine', [], BASE, 'g0', BASE)
+    const after = { ...before, grid: { bpm: 120, anchorMs: 5 } }
+    keepDraft('104', '104|f0|null', after, { path: '/m/h.wav', label: 'Other', fingerprint: 'f0' })
+    keepGridAdjust('104', { kind: 'adjusted', before, after })
+    const { client, refuse } = setup(READ, null, undefined, {
+      cues: {
+        liveCues: vi.fn<Api['cues']['liveCues']>(async (ids) =>
+          Object.fromEntries(
+            ids.map((id) => [id, { cues: READ.cues, fingerprint: READ.fingerprint }]),
+          ),
+        ),
+      },
+    })
+    refuse('104')
+    client.setQueryData(['rekordbox-track-cues', '104'], { ...READ, contentId: '104' })
+    await ready()
+    markAt(bar(64))
+    fireEvent.click(screen.getByTestId('cues-save-more'))
+    fireEvent.click(screen.getByTestId('cues-save-all'))
+    await waitFor(() => expect([...unsavedCueTracks()]).toEqual(['104']))
+    await waitFor(() => expect(screen.getByTestId('cues-save-more')).toBeEnabled())
+    expect(draftsToSave().find((r) => r.contentId === '104')?.grid).toEqual(after.grid)
+    undoGridAdjusts(['104'])
+    const next = draftsToSave().find((r) => r.contentId === '104')
+    expect(next).not.toHaveProperty('grid')
+    expect(next).not.toHaveProperty('gridFingerprint')
+  })
+
+  it('tells the open track when the program refused it in Save all and took the others', async () => {
+    keepDraft('104', '104|f0|null', startDraft([{ ms: bar(32), kind: 0, color: null }], 'mine'), {
+      path: '/m/h.wav',
+      label: 'Other',
+      fingerprint: 'f0',
+    })
+    const { client, refuse } = setup(READ, null, undefined, {
+      cues: {
+        liveCues: vi.fn<Api['cues']['liveCues']>(async (ids) =>
+          Object.fromEntries(
+            ids.map((id) => [id, { cues: READ.cues, fingerprint: READ.fingerprint }]),
+          ),
+        ),
+      },
+    })
+    refuse('103')
+    client.setQueryData(['rekordbox-track-cues', '104'], { ...READ, contentId: '104' })
+    await ready()
+    markAt(bar(64))
+    fireEvent.click(screen.getByTestId('cues-save-more'))
+    fireEvent.click(screen.getByTestId('cues-save-all'))
+    expect(await screen.findByTestId('cues-save-failed')).toBeInTheDocument()
+    await waitFor(() => expect([...unsavedCueTracks()]).toEqual(['103']))
+  })
+
+  // The list only marked the refused track unsaved, and opened, it read as cues not yet saved
+  // with no word that the program had turned them down.
+  it('tells a track of Save all the program refused once the DJ opens it, until it is saved', async () => {
+    keepDraft('104', '104|f0|null', startDraft([{ ms: bar(32), kind: 0, color: null }], 'mine'), {
+      path: '/m/h.wav',
+      label: 'Other',
+      fingerprint: 'f0',
+    })
+    const { saveRekordboxCues, client, refuse, take, changeTrack } = setup(READ, null, undefined, {
+      cues: {
+        liveCues: vi.fn<Api['cues']['liveCues']>(async (ids) =>
+          Object.fromEntries(
+            ids.map((id) => [id, { cues: READ.cues, fingerprint: READ.fingerprint }]),
+          ),
+        ),
+      },
+    })
+    refuse('104')
+    client.setQueryData(['rekordbox-track-cues', '104'], { ...READ, contentId: '104' })
+    await ready()
+    markAt(bar(64))
+    fireEvent.click(screen.getByTestId('cues-save-more'))
+    fireEvent.click(screen.getByTestId('cues-save-all'))
+    await waitFor(() => expect([...unsavedCueTracks()]).toEqual(['104']))
+    await waitFor(() => expect(screen.getByTestId('cues-save-more')).toBeEnabled())
+    changeTrack({ contentId: '104', path: '/m/h.wav', label: 'Other' })
+    await ready()
+    expect(await screen.findByTestId('cues-save-failed')).toBeInTheDocument()
+    take('104')
+    fireEvent.click(screen.getByTestId('cues-save'))
+    await waitFor(() => expect(saveRekordboxCues).toHaveBeenCalledTimes(2))
+    await waitFor(() => expect(screen.queryByTestId('cues-save-failed')).toBeNull())
+    expect([...unsavedCueTracks()]).toEqual([])
   })
 
   it('hands over every track of Save all that it has read, so none of the lot is left behind', async () => {
@@ -464,8 +657,12 @@ describe('CuesSection', () => {
     expect(screen.getByTestId('cues-save-more')).toBeDisabled()
     expect(onSaved).not.toHaveBeenCalled()
     await act(async () => release())
+    await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1))
+    await waitFor(() =>
+      expect(rekordboxTrackCues.mock.calls.filter(([id]) => id === '104')).toHaveLength(2),
+    )
+    await act(async () => release())
     await waitFor(() => expect(screen.getByTestId('cues-save-more')).toBeEnabled())
-    expect(onSaved).toHaveBeenCalledTimes(1)
     expect(onSaved.mock.calls[0][0].map((x: { contentId: string }) => x.contentId).sort()).toEqual([
       '103',
       '104',
@@ -473,7 +670,8 @@ describe('CuesSection', () => {
   })
 
   // Opening full screen mounts the editor anew, which knew nothing of the Save all still handing
-  // over: its own save handed over first and Save all's older counts landed after it.
+  // over: its own save handed over first and Save all's older counts landed after it. It cannot
+  // save until Save all is done, and its save then hands over after the lot's.
   it('holds a save from the editor mounted anew until the Save all before it has handed over', async () => {
     keepUnopened(['104'])
     const onSaved = vi.fn()
@@ -498,11 +696,19 @@ describe('CuesSection', () => {
     await openFull()
     await ready()
     markAt(bar(96))
-    fireEvent.click(screen.getByTestId('cues-save'))
+    expect(screen.getByTestId('cues-save')).toBeDisabled()
+    fireEvent.keyDown(screen.getByTestId('cues-editor'), { key: 's', metaKey: true })
     await act(() => new Promise((r) => setTimeout(r, 20)))
     expect(saveRekordboxCues).toHaveBeenCalledTimes(1)
     expect(onSaved).not.toHaveBeenCalled()
     await act(async () => release())
+    await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1))
+    await waitFor(() =>
+      expect(rekordboxTrackCues.mock.calls.filter(([id]) => id === '104')).toHaveLength(2),
+    )
+    await act(async () => release())
+    await waitFor(() => expect(screen.getByTestId('cues-save')).toBeEnabled())
+    fireEvent.click(screen.getByTestId('cues-save'))
     await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(2))
     const handedOver = onSaved.mock.calls.map(([saved]) =>
       saved.map((x: { contentId: string }) => x.contentId).sort(),
@@ -530,6 +736,92 @@ describe('CuesSection', () => {
     await waitFor(() => expect(reads()).toHaveLength(2))
     release.get(reads()[1])?.()
     await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1))
+  })
+
+  // Forgetting the lesson of a track saved without drops reads nothing: with an engine that
+  // learns, a Save all of many such tracks would read each one at once in the main process, and
+  // cross the reads Save all takes one after another.
+  it('reads nothing more of the tracks Save all leaves without drops, with an engine that learns', async () => {
+    engine.canLearn = true
+    keepUnopened(['104', '105'])
+    const onSaved = vi.fn()
+    const waveDetail = vi.fn<Api['cues']['waveDetail']>(async () => null)
+    const dropInput = vi.fn<Api['cues']['dropInput']>(async () => null)
+    const { rekordboxTrackCues } = setup(
+      READ,
+      null,
+      undefined,
+      { cues: { ...liveCuesOfRead().cues, waveDetail, dropInput } },
+      { onSaved },
+    )
+    await ready()
+    saveAll()
+    await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1))
+    await Promise.all(vi.mocked(recordCueEdits).mock.results.map((r) => r.value))
+    const unopened = (calls: [string][]) => calls.filter(([id]) => id !== '103')
+    expect(unopened(rekordboxTrackCues.mock.calls).sort()).toEqual([
+      ['104'],
+      ['104'],
+      ['105'],
+      ['105'],
+    ])
+    expect(unopened(waveDetail.mock.calls)).toEqual([])
+    expect(dropInput).not.toHaveBeenCalled()
+  })
+
+  // A track the batch half answered still holds suggestions nobody looked at: Save all writes
+  // it, but learning from it would teach a «no» where the DJ said nothing.
+  it('teaches Auto nothing from a track of Save all whose suggestions wait for an answer', async () => {
+    keepUnopened(['104', '105'], 0)
+    keepAutoMark('104', {
+      kind: 'proposed',
+      proposals: [{ ms: bar(96), sure: false, quietBars: 1 }],
+    })
+    const onSaved = vi.fn()
+    setup(READ, null, undefined, liveCuesOfRead(), { onSaved })
+    await ready()
+    vi.mocked(recordCueEdits).mockClear()
+    saveAll()
+    await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1))
+    const learned = vi
+      .mocked(recordCueEdits)
+      .mock.calls.flatMap(([, saved]) => saved.map((s) => s.contentId))
+    expect(learned.sort()).toEqual(['103', '105'])
+  })
+
+  // What was left unanswered is told by when the DJ pressed Save all: suggestions forgotten while
+  // it read the tracks were still waiting when he chose to save.
+  it('decides what waited by the moment Save all was pressed', async () => {
+    keepUnopened(['104'], 0)
+    keepAutoMark('104', {
+      kind: 'proposed',
+      proposals: [{ ms: bar(96), sure: false, quietBars: 1 }],
+    })
+    const onSaved = vi.fn()
+    setup(
+      READ,
+      null,
+      undefined,
+      {
+        cues: {
+          liveCues: vi.fn<Api['cues']['liveCues']>(async (ids) => {
+            forgetAutoMark('104')
+            return Object.fromEntries(
+              ids.map((id) => [id, { cues: READ.cues, fingerprint: READ.fingerprint }]),
+            )
+          }),
+        },
+      },
+      { onSaved },
+    )
+    await ready()
+    vi.mocked(recordCueEdits).mockClear()
+    saveAll()
+    await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1))
+    const learned = vi
+      .mocked(recordCueEdits)
+      .mock.calls.flatMap(([, saved]) => saved.map((s) => s.contentId))
+    expect(learned).toEqual(['103'])
   })
 
   it('still hands over the others when one grid cannot be read, so one bad read does not cost the lot its counts', async () => {
@@ -577,7 +869,117 @@ describe('CuesSection', () => {
     expect(onSaved.mock.calls[0][0].map((x: { contentId: string }) => x.contentId)).toEqual(['103'])
   })
 
-  it('reads no grid after Save all when nobody asked for the phrases, so a DJ who does not use them pays nothing', async () => {
+  // The session resets when the DJ points Surco at another collection, and a Save all of the
+  // old one still checking would put its refused drafts and its end into the new one.
+  it('lands nothing of a Save all in a session reset while it was checking', async () => {
+    keepUnopened(['104'])
+    let release = () => {}
+    const settle = vi.fn<Api['cues']['settle']>((id) =>
+      id === '104'
+        ? new Promise<void>((resolve) => {
+            release = resolve
+          })
+        : Promise.resolve(),
+    )
+    const { refuse } = setup(READ, null, undefined, {
+      cues: { ...liveCuesOfRead().cues, settle },
+    })
+    refuse('104')
+    await ready()
+    saveAll()
+    await waitFor(() => expect(settle).toHaveBeenCalledWith('104'))
+    act(() => resetCueSession())
+    act(() => keepSavingAll(true))
+    await act(async () => release())
+    await act(() => new Promise((r) => setTimeout(r, 20)))
+    expect([...unsavedCueTracks()]).toEqual([])
+    expect(keptDrafts()).toEqual([])
+    expect(savingAllNow()).toBe(true)
+  })
+
+  // Each check reads the whole track in the main process, rekordbox's database and analysis
+  // files included, so a large lot checked all at once would stall the app.
+  it('checks at most four tracks of Save all at a time', async () => {
+    keepUnopened(['104', '105', '106', '107', '108'])
+    const held: (() => void)[] = []
+    const settle = vi.fn<Api['cues']['settle']>(
+      () =>
+        new Promise<void>((resolve) => {
+          held.push(resolve)
+        }),
+    )
+    setup(READ, null, undefined, { cues: { ...liveCuesOfRead().cues, settle } })
+    await ready()
+    saveAll()
+    await waitFor(() => expect(settle).toHaveBeenCalledTimes(4))
+    await act(() => new Promise((r) => setTimeout(r, 20)))
+    expect(settle).toHaveBeenCalledTimes(4)
+    await act(async () => held[0]())
+    await waitFor(() => expect(settle).toHaveBeenCalledTimes(5))
+    await act(async () => {
+      for (const resolve of held) resolve()
+    })
+    await waitFor(() => expect(settle).toHaveBeenCalledTimes(6))
+    await act(async () => {
+      for (const resolve of held) resolve()
+    })
+    await waitFor(() => expect(screen.getByTestId('cues-save-more')).toBeEnabled())
+  })
+
+  // The open track is mounted anew once its read shows the save, and that editor knew nothing
+  // of the checks still running: Save all opened again there and wrote the lot a second time.
+  it('keeps Save all busy until every track is checked, even in the editor mounted anew on the saved track', async () => {
+    keepUnopened(['105'])
+    let release = () => {}
+    const settle = vi.fn<Api['cues']['settle']>((id) =>
+      id === '105'
+        ? new Promise<void>((resolve) => {
+            release = resolve
+          })
+        : Promise.resolve(),
+    )
+    const { saveRekordboxCues, rekordboxTrackCues } = setup(READ, null, undefined, {
+      cues: { ...liveCuesOfRead().cues, settle },
+    })
+    await ready()
+    saveAll()
+    await waitFor(() => expect(settle).toHaveBeenCalledWith('105'))
+    await waitFor(() => expect(rekordboxTrackCues).toHaveBeenCalledWith('103'))
+    await act(() => new Promise((r) => setTimeout(r, 20)))
+    expect(screen.getByTestId('cues-save-more')).toBeDisabled()
+    await act(async () => release())
+    await waitFor(() => expect(screen.getByTestId('cues-save-more')).toBeEnabled())
+    expect(saveRekordboxCues).toHaveBeenCalledTimes(1)
+  })
+
+  // Each track's check waits for that track's own writes only, so one still being written does
+  // not keep the DJ from hearing that another was turned down.
+  it('tells a refused track of Save all while another is still being checked, so one slow track does not hold the verdict of the rest', async () => {
+    keepUnopened(['105', '104'])
+    let release = () => {}
+    const settle = vi.fn<Api['cues']['settle']>((id) =>
+      id === '105'
+        ? new Promise<void>((resolve) => {
+            release = resolve
+          })
+        : Promise.resolve(),
+    )
+    const { refuse } = setup(READ, null, undefined, {
+      cues: { ...liveCuesOfRead().cues, settle },
+    })
+    refuse('104')
+    await ready()
+    saveAll()
+    await waitFor(() => expect(settle).toHaveBeenCalledWith('105'))
+    await waitFor(() => expect([...unsavedCueTracks()]).toEqual(['104']))
+    await act(async () => release())
+    await waitFor(() => expect(screen.getByTestId('cues-save-more')).toBeEnabled())
+    expect([...unsavedCueTracks()]).toEqual(['104'])
+  })
+
+  // The one read left is the check that the program took the save, which a refused track
+  // needs so its cues are not forgotten as written.
+  it('reads each track of Save all only to check its save when nobody asked for the phrases, so a DJ who does not use them pays nothing more', async () => {
     keepUnopened(['104'])
     const { rekordboxTrackCues, saveRekordboxCues } = setup(READ, null, undefined, liveCuesOfRead())
     await ready()
@@ -588,7 +990,7 @@ describe('CuesSection', () => {
       '103',
       '104',
     ])
-    expect(rekordboxTrackCues.mock.calls.map(([id]) => id)).not.toContain('104')
+    expect(rekordboxTrackCues.mock.calls.filter(([id]) => id === '104')).toHaveLength(1)
   })
 
   it('saves and stays on the track by default, so editing cue by cue never jumps away', async () => {
@@ -678,7 +1080,9 @@ describe('CuesSection', () => {
       {},
       { saveThen: 'next', onStepTrack },
     )
-    saveRekordboxCues.mockImplementation(() => new Promise<void>((r) => (land = r)))
+    saveRekordboxCues.mockImplementation(
+      () => new Promise((r) => (land = () => r({ skipped: [] }))),
+    )
     await ready()
     markAt(bar(64))
     fireEvent.click(screen.getByTestId('cues-save'))
@@ -1151,15 +1555,25 @@ describe('CuesSection', () => {
     )
   })
 
-  it('lists only the three bundled flows for a new DJ, Mix in 64 already chosen', async () => {
+  it('lists only the bundled flows for a new DJ, Entrada y drop already chosen', async () => {
     setup(READ, null, { cueFlows: undefined, activeCueFlow: undefined })
     await ready()
-    expect(screen.getByTestId('cues-flow')).toHaveAccessibleName('Flow: Mix in 64')
+    expect(screen.getByTestId('cues-flow')).toHaveAccessibleName('Flow: Start and drop')
     fireEvent.click(screen.getByTestId('cues-flow'))
     const names = within(screen.getByTestId('cues-flow-listbox'))
       .getAllByRole('option')
-      .map((o) => o.textContent)
-    expect(names).toEqual(['Mix in 64', 'Mix in 32', 'Mix in 64 ×3', 'Manual'])
+      .map(optionName)
+    expect(names).toEqual([
+      'Drops only',
+      'rekordbox phrases',
+      'Mix in 32',
+      'Mix in 64',
+      'After the drop',
+      'Start and drop',
+      'Start and way out',
+      'Mix in 64 ×3',
+      'Manual',
+    ])
   })
 
   it('lists two flows that share a name apart and picks the one chosen, since flows are told apart by id', async () => {
@@ -1173,7 +1587,7 @@ describe('CuesSection', () => {
     fireEvent.click(screen.getByTestId('cues-flow'))
     const names = within(screen.getByTestId('cues-flow-listbox'))
       .getAllByRole('option')
-      .map((o) => o.textContent)
+      .map(optionName)
     expect(names.filter((n) => n === 'Subidón')).toHaveLength(2)
     fireEvent.click(screen.getByTestId('cues-flow-option-twin'))
     expect(onFlow).toHaveBeenLastCalledWith('twin')
@@ -1183,16 +1597,183 @@ describe('CuesSection', () => {
     )
   })
 
+  // A DJ tells the flows apart by what they place, not by reading their rules: each row draws
+  // what its flow places on one example track, from the same plan Auto marcar runs.
+  describe('the flow picker', () => {
+    const openBundled = async (full = false) => {
+      const out = setup(READ, null, { cueFlows: undefined, activeCueFlow: undefined })
+      await ready()
+      if (full) await openFull()
+      fireEvent.click(screen.getByTestId('cues-flow'))
+      return out
+    }
+    const row = (id: string) => screen.getByTestId(`cues-flow-option-${id}`)
+    const at = (els: HTMLElement[]) => els.map((el) => Number(el.getAttribute('data-ms')))
+    const hots = (id: string) =>
+      within(row(id))
+        .queryAllByTestId(new RegExp(`^cues-flow-option-${id}-hot-`))
+        .map((el) => [el.textContent, Number(el.getAttribute('data-ms')), el.getAttribute('fill')])
+    const BAR = 1875
+
+    it.each([false, true])(
+      'draws on the example track what each shipped flow places, maximized %s',
+      async (full) => {
+        await openBundled(full)
+        const calls = (id: string) =>
+          at(within(row(id)).queryAllByTestId(`cues-flow-option-${id}-call`))
+        expect(calls('solo-drops')).toEqual([120000, 255000])
+        expect(hots('solo-drops')).toEqual([])
+        expect(hots('frases-rekordbox')).toEqual([['A', 300000, hotCueColor(42)]])
+        expect(hots('entrada-y-salida')).toEqual([
+          ['A', 0, hotCueColor(32)],
+          ['B', 120000 - 16 * BAR, hotCueColor(22)],
+          ['C', 255000 - 16 * BAR, hotCueColor(22)],
+          ['D', 300000, hotCueColor(42)],
+        ])
+        for (const f of BUNDLED_FLOWS) {
+          const plan = flowTimeline(f, CUE_SLOTS.rekordbox)
+          expect(calls(f.id), f.id).toEqual(plan.calls)
+          expect(
+            hots(f.id).map(([letter, ms]) => [letter, ms]),
+            f.id,
+          ).toEqual(plan.hots.map((h) => [cueLetter(h.kind), h.ms]))
+        }
+      },
+    )
+
+    it('draws the CALLs in the colour of a CALL whatever the flow', async () => {
+      await openBundled()
+      const fills = within(row('mix-in-3x64'))
+        .getAllByTestId('cues-flow-option-mix-in-3x64-call')
+        .map((el) => el.getAttribute('fill'))
+      expect(new Set(fills)).toEqual(new Set([MEMORY_CUE_COLOR]))
+    })
+
+    it('says how many CALLs and hot cues each flow places', async () => {
+      await openBundled()
+      expect(screen.getByTestId('cues-flow-option-mix-in-3x64-calls')).toHaveTextContent('8')
+      expect(screen.getByTestId('cues-flow-option-mix-in-3x64-hots')).toHaveTextContent('6')
+      expect(screen.getByTestId('cues-flow-option-solo-drops-hots')).toHaveTextContent('0')
+    })
+
+    // The drawing is for the eye: a screen reader hears the name, the line and the two
+    // counts, never thirteen marks one after another.
+    it('names each row by the flow, its line and its counts in words, and hides the drawing', async () => {
+      await openBundled()
+      expect(row('entrada-y-salida')).toHaveAccessibleName(
+        'Start and way out. Start, before the drop and where the outro starts. 2 CALLs, 4 hot cues',
+      )
+      expect(row('solo-drops')).toHaveAccessibleName(
+        'Drops only. A CALL on each drop. 2 CALLs, 0 hot cues',
+      )
+      expect(screen.getByTestId('cues-flow-option-entrada-y-salida-timeline')).toHaveAttribute(
+        'aria-hidden',
+        'true',
+      )
+    })
+
+    // Serato takes no CALL beside a hot cue: the countdown of Mix in 64 ×3 places its six hot
+    // cues and only the CALLs on the drops there, and the picker says so.
+    it('draws and counts what the flow places in the program of the track being edited', async () => {
+      const SERATO = 'serato:/m/g.wav'
+      setup(
+        { ...READ, contentId: SERATO },
+        null,
+        { cueFlows: undefined, activeCueFlow: undefined },
+        {},
+        { cue: { contentId: SERATO, path: '/m/g.wav', label: 'Gowan' } },
+      )
+      await ready()
+      fireEvent.click(screen.getByTestId('cues-flow'))
+      expect(screen.getByTestId('cues-flow-option-mix-in-3x64-calls')).toHaveTextContent('2')
+      expect(screen.getByTestId('cues-flow-option-mix-in-3x64-hots')).toHaveTextContent('6')
+      expect(row('mix-in-3x64')).toHaveAccessibleName(
+        'Mix in 64 ×3. 16, 32 and 48 bars before. 2 CALLs, 6 hot cues',
+      )
+    })
+
+    // Traktor has seven hot cue letters: a flow asking for eight places seven there, and the
+    // row draws and counts the seven, never the eight it asked for.
+    it('counts only the hot cues the program holds for a flow that asks for more', async () => {
+      const TRAKTOR = 'traktor:HD/:m/:e.wav'
+      const eight: CueFlow = {
+        ...ONE_AT_32,
+        id: 'eight',
+        name: 'Ocho',
+        rules: [{ ...ONE_AT_32.rules[0], bars: 8, repeat: 4, when: 'always' }],
+      }
+      setup(
+        { ...READ, contentId: TRAKTOR },
+        null,
+        { cueFlows: [eight], activeCueFlow: 'eight' },
+        {},
+        { cue: { contentId: TRAKTOR, path: '/m/e.wav', label: 'Gowan' } },
+      )
+      await ready()
+      fireEvent.click(screen.getByTestId('cues-flow'))
+      expect(screen.getByTestId('cues-flow-option-eight-hots')).toHaveTextContent('7')
+      expect(screen.getAllByTestId(/^cues-flow-option-eight-hot-/)).toHaveLength(7)
+      expect(row('eight')).toHaveAccessibleName('Ocho. 2 CALLs, 7 hot cues')
+    })
+
+    it('names a flow of the DJ by its name and counts, with no line it could not keep', async () => {
+      setup(READ, null, {
+        cueFlows: [{ ...ONE_AT_32, id: 'own', name: 'Subidón' }],
+        activeCueFlow: 'own',
+      })
+      await ready()
+      fireEvent.click(screen.getByTestId('cues-flow'))
+      expect(row('own')).toHaveAccessibleName('Subidón. 2 CALLs, 2 hot cues')
+      expect(at(screen.getAllByTestId(/^cues-flow-option-own-hot-/))).toEqual([
+        120000 - 32 * BAR,
+        255000 - 32 * BAR,
+      ])
+    })
+
+    // Outside rekordbox no program analyses phrases, so the outro mark never comes there.
+    it('tags the flows whose outro mark needs rekordbox’s phrases, and only those', async () => {
+      await openBundled()
+      const tagged = BUNDLED_FLOWS.filter(
+        (f) => screen.queryByTestId(`cues-flow-option-${f.id}-tag-rekordbox`) !== null,
+      ).map((f) => f.id)
+      expect(tagged).toEqual(['frases-rekordbox', 'entrada-y-salida'])
+      expect(row('frases-rekordbox')).toHaveAccessibleDescription(
+        "Marks on phrases, like the outro's, need rekordbox's phrase analysis",
+      )
+      expect(row('mix-in')).not.toHaveAccessibleDescription(/rekordbox/)
+    })
+
+    it('opens on the flow in use, walks the rows with the arrows and picks the one clicked', async () => {
+      const { onFlow } = setup(READ, null, { cueFlows: undefined, activeCueFlow: undefined })
+      await ready()
+      fireEvent.keyDown(screen.getByTestId('cues-flow'), { key: 'ArrowDown' })
+      expect(row('entrada-y-drop')).toHaveFocus()
+      fireEvent.keyDown(screen.getByTestId('cues-flow-listbox'), { key: 'ArrowDown' })
+      expect(row('entrada-y-salida')).toHaveFocus()
+      fireEvent.keyDown(screen.getByTestId('cues-flow-listbox'), { key: 'ArrowUp' })
+      fireEvent.keyDown(screen.getByTestId('cues-flow-listbox'), { key: 'ArrowUp' })
+      expect(row('despues-del-drop')).toHaveFocus()
+      fireEvent.click(row('despues-del-drop'))
+      expect(onFlow).toHaveBeenLastCalledWith('despues-del-drop')
+      expect(screen.getByTestId('cues-flow')).toHaveAccessibleName('Flow: After the drop')
+    })
+  })
+
   it('names the bundled flows in the flow list instead of showing them blank', async () => {
     setup()
     await ready()
     fireEvent.click(screen.getByTestId('cues-flow'))
     const names = within(screen.getByTestId('cues-flow-listbox'))
       .getAllByRole('option')
-      .map((o) => o.textContent)
+      .map(optionName)
     expect(names).toEqual([
-      'Mix in 64',
+      'Drops only',
+      'rekordbox phrases',
       'Mix in 32',
+      'Mix in 64',
+      'After the drop',
+      'Start and drop',
+      'Start and way out',
       'Mix in 64 ×3',
       'My flow',
       'One cue at 32',
@@ -1646,6 +2227,22 @@ describe('CuesSection', () => {
     expect(req.wanted).toContainEqual({ ...extra, kind: expect.any(Number) })
   })
 
+  it('reopens a relocated queued save as relocated, so a later save still carries it and nothing moves twice', async () => {
+    const relocated = [{ fromMs: 0, shiftMs: -75 }]
+    const { saveRekordboxCues } = setup(READ, {
+      wanted: [{ ms: bar(64), kind: 0, color: null }],
+      fingerprint: 'f0',
+      grid: { bpm: 120, anchorMs: 5 },
+      gridFingerprint: READ.gridFingerprint,
+      relocated,
+    })
+    await ready()
+    markAt(bar(32))
+    fireEvent.click(screen.getByTestId('cues-save'))
+    await waitFor(() => expect(saveRekordboxCues).toHaveBeenCalled())
+    expect(saveRekordboxCues.mock.calls[0][0][0].relocated).toEqual(relocated)
+  })
+
   it('says nothing about an old save when the queued one was built on the read it shows', async () => {
     setup(READ, { wanted: [{ ms: bar(64), kind: 0, color: null }], fingerprint: 'f0' })
     await ready()
@@ -1747,6 +2344,10 @@ describe('CuesSection', () => {
     expect(screen.queryByTestId('cue-wave-hot-A')).toBeNull()
   })
 
+  // A save the program takes always changes the track's fingerprint, and the editor mounted
+  // anew on it drops a draft equal to what it reads: for the open track that, and not the
+  // save's forgetDrafts, is what keeps the draft from coming back. forgetDrafts is what Save
+  // all relies on for the tracks not open, and its tests pin it there.
   it('forgets the draft of a track once it is saved', async () => {
     const { changeTrack, client, saveRekordboxCues } = setup()
     client.setQueryData(['rekordbox-track-cues', '104'], { ...READ, contentId: '104' })
@@ -1759,7 +2360,8 @@ describe('CuesSection', () => {
     await waitFor(() => expect(screen.queryByTestId('cue-wave-hot-A')).toBeNull())
     changeTrack({ contentId: '103', path: '/m/g.wav', label: 'Gowan' })
     await ready()
-    expect(screen.queryByTestId('cue-wave-hot-A')).toBeNull()
+    expect(screen.queryByTestId('cues-unsaved')).toBeNull()
+    expect([...unsavedCueTracks()]).toEqual([])
   })
 
   it('says Sin guardar in the header while the track has changes, folded or full, and stops after Descartar', async () => {
@@ -1772,6 +2374,34 @@ describe('CuesSection', () => {
     expect(screen.getByTestId('cues-header')).toContainElement(screen.getByTestId('cues-unsaved'))
     fireEvent.click(screen.getByTestId('cues-undo'))
     await waitFor(() => expect(screen.queryByTestId('cues-unsaved')).toBeNull())
+  })
+
+  // Auto saves or leaves a change in one press, and the words that said so sat in the folded
+  // header's row before the flow and Auto: their arrival pushed them along and wrapped them
+  // onto a second line, the button jumping away under the pointer that had just pressed it.
+  // Laid after them, the words dropped onto a line of their own and the header grew. Over the
+  // title's corner the mark takes no room in the row at all.
+  it('marks Sin guardar over the folded header title, out of the row of the flow and Auto', async () => {
+    setup()
+    await ready()
+    markAt(bar(64))
+    const unsaved = await screen.findByTestId('cues-unsaved')
+    expect(screen.getByTestId('section-title-mark')).toContainElement(unsaved)
+    expect(screen.getByTestId('cues-flow-menu')).not.toContainElement(unsaved)
+  })
+
+  // A live region mounted with its words is often not read: the place that says it is there
+  // from the start, empty, and only its content changes.
+  it('keeps the folded header mark in the place it held before there was anything to say', async () => {
+    setup()
+    await ready()
+    const place = screen.getByTestId('cues-save-mark')
+    expect(place).toBeEmptyDOMElement()
+    markAt(bar(64))
+    const unsaved = await screen.findByTestId('cues-unsaved')
+    expect(screen.getByTestId('cues-save-mark')).toBe(place)
+    expect(place).toContainElement(unsaved)
+    expect(place).toHaveTextContent('Not saved')
   })
 
   it('offers no marking on a track rekordbox has not analysed', async () => {
@@ -1955,6 +2585,29 @@ describe('CuesSection on a track rekordbox has not analysed', () => {
     expect(screen.queryByTestId('cues-unanalysed')).toBeNull()
   })
 
+  // Surco's grid is measured after the section opens: a chip that appeared from nothing in the
+  // header could push its controls onto a second line. Its place is held while Surco measures.
+  it("holds the Surco grid chip's place in the header while Surco measures", async () => {
+    setup(UNANALYSED, null, undefined, {
+      cues: {
+        surcoGrid: vi.fn<Api['cues']['surcoGrid']>(() => new Promise(() => {})),
+      },
+    })
+    await waitFor(() => expect(screen.getByTestId('cues-measuring')).toBeInTheDocument())
+    const place = within(screen.getByTestId('cues-header-room')).getByTestId(
+      'cues-provisional-place',
+    )
+    expect(place).toHaveAttribute('aria-hidden', 'true')
+    expect(screen.queryByTestId('cues-provisional')).toBeNull()
+  })
+
+  it('gives the Surco grid chip its held place once the grid is measured', async () => {
+    setup(UNANALYSED, null, undefined, { cues: { surcoGrid: surcoGrid() } })
+    await ready()
+    expect(screen.getByTestId('cues-provisional')).toBeInTheDocument()
+    expect(screen.queryByTestId('cues-provisional-place')).toBeNull()
+  })
+
   it('falls back to saying rekordbox has not analysed it when Surco hears no beat either', async () => {
     setup(UNANALYSED, null, undefined, { cues: { surcoGrid: surcoGrid(null) } })
     await waitFor(() => expect(screen.getByTestId('cues-unanalysed')).toBeInTheDocument())
@@ -2062,5 +2715,74 @@ describe('CuesSection replaced track', () => {
     expect(document.activeElement).toBe(screen.getByTestId('cues-editor'))
     fireEvent.keyDown(document.activeElement as Element, { key: 'z', metaKey: true })
     await waitFor(() => expect(restoreReplaced).toHaveBeenCalledOnce())
+  })
+
+  // A track moved to another file with a shift, on Surco's grid while rekordbox has not
+  // analysed it, carries both the grid chip and the pill in its header, and opening it from
+  // To review crashed the app (React #185). The chip takes the header button's semibold beside
+  // the title and the plain weight under it, about 6 px narrower: measured where it sat, at a
+  // panel width between the two it was too wide beside and fit under, so each place sent it to
+  // the other, forever.
+  // jsdom lays nothing out, so the widths follow the weight the chip inherits, and the status's
+  // resize report, which set the first move off in the app, is fired by hand.
+  it('keeps the header of a moved track on a provisional grid from bouncing its status between lines', async () => {
+    const statusResized: (() => void)[] = []
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(private cb: ResizeObserverCallback) {}
+        observe(target: Element): void {
+          if (target.parentElement?.dataset.testid === 'section-status')
+            statusResized.push(() => this.cb([], this as unknown as ResizeObserver))
+        }
+        unobserve(): void {}
+        disconnect(): void {}
+      },
+    )
+    onTestFinished(() => {
+      vi.unstubAllGlobals()
+    })
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: Element,
+    ) {
+      const chip = this.querySelector('[data-testid="cues-provisional"]')
+      const bold = chip
+        ?.closest('.font-semibold, .font-normal')
+        ?.classList.contains('font-semibold')
+      const width =
+        this instanceof HTMLElement && this.dataset.testid === 'section-header-lead'
+          ? 300
+          : this instanceof HTMLElement && this.dataset.testid === 'section-title'
+            ? 40
+            : this.parentElement?.dataset.testid === 'section-status'
+              ? 245 + (bold ? 6 : 0)
+              : 0
+      return { width, height: 0, x: 0, y: 0, top: 0, left: 0, right: width, bottom: 0 } as DOMRect
+    })
+    setup({ ...READ, analysed: false, grid: [] }, null, undefined, {
+      cues: {
+        surcoGrid: async () => ({
+          bpm: 140,
+          grid: Array.from({ length: 800 }, (_, i) => ({ ms: 37 + i * 500, beat: 0 })),
+          words: null,
+        }),
+      },
+      replacedTracks: async () => [
+        { ...entry(['rekordbox']), shift: { moved: -120, master: 'other' } },
+      ],
+    })
+    await ready()
+    expect(await screen.findByTestId('cues-replaced-pill')).toHaveTextContent('−120 ms')
+    expect(screen.getByTestId('cues-provisional')).toBeInTheDocument()
+    act(() => {
+      for (const fire of statusResized) fire()
+    })
+    const status = screen.getByTestId('section-status')
+    expect(screen.getByRole('heading', { level: 3 })).not.toContainElement(status)
+    expect(status).toHaveAttribute('data-under', 'controls')
+    expect(status.firstElementChild).toHaveAttribute(
+      'class',
+      'flex w-max items-center gap-x-4 max-w-full flex-wrap gap-y-1',
+    )
   })
 })

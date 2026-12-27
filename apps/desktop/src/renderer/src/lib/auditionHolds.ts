@@ -2,14 +2,30 @@
 // On Windows their open descriptor blocks a conversion's rename over that file just as the
 // player's does, so the player's release stops them as well.
 const holds = new Set<{ path: string; stop: () => void; group?: symbol }>()
+const watchers = new Set<(paths: string[]) => void>()
+
+const tell = (): void => {
+  const paths = [...new Set([...holds].map((h) => h.path))]
+  for (const watch of watchers) watch(paths)
+}
+
+// Hands `watch` the files held now and again on every change; returns its removal.
+export function watchHeldPaths(watch: (paths: string[]) => void): () => void {
+  watchers.add(watch)
+  watch([...new Set([...holds].map((h) => h.path))])
+  return () => {
+    watchers.delete(watch)
+  }
+}
 
 // Registers an audition of `path` and returns its removal. Holds of one `group` are players that
 // may share a file: starting one does not stop the others.
 export function holdForAudition(path: string, stop: () => void, group?: symbol): () => void {
   const hold = { path, stop, group }
   holds.add(hold)
+  tell()
   return () => {
-    holds.delete(hold)
+    if (holds.delete(hold)) tell()
   }
 }
 

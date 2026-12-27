@@ -17,10 +17,17 @@ import type { ReplacedEntry } from '../../../shared/toReview'
 import type { QueuedCues, SaveCuesRequest, TrackCues } from '../../../shared/types'
 import '../i18n'
 import { resetEditorSections } from '../hooks/useEditorSections'
-import { cueDraftKey, keepDraft, resetCueSession } from '../lib/cueSession'
+import {
+  cueDraftKey,
+  keepAutoTold,
+  keepDraft,
+  keepGridAdjust,
+  resetCueSession,
+} from '../lib/cueSession'
 import { SettingsProvider } from '../lib/settingsContext'
 import { takeShortcutUndo } from '../lib/shortcutUndo'
 import { type ApiOverrides, installApi } from '../test/api'
+import { findInNotice, inNotice } from '../test/gridReviewNotice'
 import { CuesSection } from './CuesSection'
 
 const KEPT: CueFlow[] = [MY_FLOW, ONE_AT_32]
@@ -121,6 +128,7 @@ function setup({
     save ??
       (async (reqs: SaveCuesRequest[]) => {
         if (reqs[0].grid?.anchorMs === OLD.anchorMs) now = AS_BEFORE
+        return { skipped: [] }
       }),
   )
   const gridReviews = {
@@ -139,6 +147,8 @@ function setup({
       reviews.accepted[gridReviewKey(ref)] = gridFingerprint
       return true
     }),
+    replace: async () => true,
+    reviewAudio: async () => true,
     onChanged: () => () => {},
   }
   installApi({
@@ -174,15 +184,42 @@ const notice = () => screen.findByTestId('grid-review-notice')
 const settled = () => new Promise((resolve) => setTimeout(resolve, 20))
 
 describe('the grid Surco adjusted or set aside, on the open track', () => {
-  // Surco saved this grid with nobody watching. Open, the track itself has to say so.
-  it('says what Surco did above the folded editor', async () => {
+  // Surco saved this grid with nobody watching. Open, the track itself has to say so: folded,
+  // by a pill beside the title, where its coming and going moves nothing (as a row over the
+  // wave it pushed the wave 36 px down).
+  it('says what Surco did beside the folded editor’s title, with nothing over the wave', async () => {
     const { gridReviews } = setup({ entries: [OF_ANOTHER, ADJUSTED] })
     await ready()
     expect(await notice()).toHaveAttribute('data-state', 'adjusted')
     expect(screen.getByTestId('grid-review-pill')).toHaveTextContent('38 → 3 ms')
-    expect(screen.getByTestId('cues-bars-layer')).toContainElement(await notice())
+    expect(screen.getByTestId('section-title-aside')).toContainElement(await notice())
+    expect(screen.getByTestId('cues-bars-layer')).not.toContainElement(await notice())
     await settled()
     expect(gridReviews.remove).not.toHaveBeenCalled()
+  })
+
+  // The batch set the track aside for a cue it would move, and Cuadrar, pressed on the same
+  // grid, shows it by its icon alone, so the line stays the only words for the reason in both
+  // editors, with the pill and Reviewed.
+  it('keeps the reason line where Cuadrar’s slot shows the same reason', async () => {
+    keepAutoTold('103', {
+      grid: NEW,
+      result: { kind: 'review', reason: { kind: 'cueJump', ms: 41 } },
+    })
+    setup({ entries: [ASIDE] })
+    await ready()
+    await notice()
+    await waitFor(() =>
+      expect(screen.getByTestId('cues-fit-grid-slot')).toHaveAttribute('data-kind', 'cueJump'),
+    )
+    expect(inNotice('grid-review-line').className).not.toMatch(/:hidden/)
+    expect(screen.getByTestId('grid-review-pill').className).not.toMatch(/:hidden/)
+    expect(inNotice('grid-review-done')).toBeInTheDocument()
+    fireEvent.click(screen.getByTestId('section-maximize'))
+    await waitFor(() =>
+      expect(screen.getByTestId('cues-editor')).toHaveAttribute('data-maximized', 'true'),
+    )
+    expect(inNotice('grid-review-line').className).not.toMatch(/:hidden/)
   })
 
   it('says it in the notices of the full editor too, where there is no header to hold it', async () => {
@@ -193,7 +230,7 @@ describe('the grid Surco adjusted or set aside, on the open track', () => {
       expect(screen.getByTestId('cues-editor')).toHaveAttribute('data-maximized', 'true'),
     )
     expect(screen.getByTestId('cues-notices')).toContainElement(await notice())
-    expect(screen.getByTestId('grid-review-line')).toHaveTextContent('A cue would move 41 ms')
+    expect(inNotice('grid-review-line')).toHaveTextContent('A cue would move 41 ms')
   })
 
   // Content id 103 of another rekordbox database is another track: its notice here would
@@ -252,7 +289,7 @@ describe('the grid Surco adjusted or set aside, on the open track', () => {
     expect(settle).toHaveBeenCalledWith('103')
     await settled()
     expect(gridReviews.remove).not.toHaveBeenCalled()
-    expect(screen.getByTestId('grid-review-back')).toBeEnabled()
+    expect(inNotice('grid-review-back')).toBeEnabled()
   })
 
   // Changes of the DJ's still unsaved sit on the grid Surco left: the track reads otherwise
@@ -286,8 +323,8 @@ describe('the grid Surco adjusted or set aside, on the open track', () => {
     expect(await notice()).toBeInTheDocument()
     await settled()
     expect(gridReviews.remove).not.toHaveBeenCalled()
-    fireEvent.click(screen.getByTestId('grid-review-back'))
-    expect(await screen.findByTestId('grid-review-not-back')).toBeInTheDocument()
+    fireEvent.click(inNotice('grid-review-back'))
+    expect(await findInNotice('grid-review-not-back')).toBeInTheDocument()
     expect(save).not.toHaveBeenCalled()
     expect(gridReviews.remove).not.toHaveBeenCalled()
     expect(screen.queryByTestId('cues-save-failed')).toBeNull()
@@ -295,24 +332,30 @@ describe('the grid Surco adjusted or set aside, on the open track', () => {
 
   it('puts back the grid and the cues the track had and closes the entry, with both actions held while it saves', async () => {
     let taken: () => void = () => {}
+    // The program holds the old grid once it is done with the save.
+    let held = AS_LEFT
     const { gridReviews, save, reviews } = setup({
       entries: [ADJUSTED],
+      read: () => held,
       save: () =>
-        new Promise<void>((resolve) => {
-          taken = resolve
+        new Promise((resolve) => {
+          taken = () => {
+            held = AS_BEFORE
+            resolve({ skipped: [] })
+          }
         }),
     })
     await ready()
     await notice()
-    fireEvent.click(screen.getByTestId('grid-review-back'))
+    fireEvent.click(inNotice('grid-review-back'))
     await waitFor(() => expect(save).toHaveBeenCalled())
     expect(save.mock.calls[0][0][0]).toMatchObject({
       contentId: '103',
       grid: OLD,
       wanted: [{ id: 'c1', ms: 32040, kind: 1 }],
     })
-    expect(screen.getByTestId('grid-review-back')).toBeDisabled()
-    expect(screen.getByTestId('grid-review-done')).toBeDisabled()
+    expect(inNotice('grid-review-back')).toHaveAttribute('aria-disabled', 'true')
+    expect(inNotice('grid-review-done')).toHaveAttribute('aria-disabled', 'true')
     taken()
     await waitFor(() => expect(gridReviews.remove).toHaveBeenCalledWith([REF]))
     expect(reviews.entries).toEqual([])
@@ -330,10 +373,10 @@ describe('the grid Surco adjusted or set aside, on the open track', () => {
     })
     await ready()
     await notice()
-    fireEvent.click(screen.getByTestId('grid-review-back'))
+    fireEvent.click(inNotice('grid-review-back'))
     expect(await screen.findByTestId('cues-save-failed')).toBeInTheDocument()
     expect(gridReviews.remove).not.toHaveBeenCalled()
-    expect(screen.getByTestId('grid-review-back')).toBeEnabled()
+    expect(inNotice('grid-review-back')).toBeEnabled()
     expect(screen.queryByTestId('grid-review-not-back')).toBeNull()
   })
 
@@ -342,8 +385,8 @@ describe('the grid Surco adjusted or set aside, on the open track', () => {
     const { gridReviews } = setup({ entries: [ASIDE] })
     await ready()
     await notice()
-    screen.getByTestId('grid-review-done').focus()
-    fireEvent.click(screen.getByTestId('grid-review-done'))
+    inNotice('grid-review-done').focus()
+    fireEvent.click(inNotice('grid-review-done'))
     await waitFor(() => expect(gridReviews.accept).toHaveBeenCalledWith(REF, 'g-left'))
     await waitFor(() => expect(screen.queryByTestId('grid-review-notice')).toBeNull())
     expect(document.activeElement).toBe(screen.getByTestId('cues-editor'))
@@ -353,7 +396,7 @@ describe('the grid Surco adjusted or set aside, on the open track', () => {
     const { gridReviews, save } = setup({ entries: [ADJUSTED] })
     await ready()
     await notice()
-    fireEvent.click(screen.getByTestId('grid-review-done'))
+    fireEvent.click(inNotice('grid-review-done'))
     await waitFor(() => expect(gridReviews.remove).toHaveBeenCalledWith([REF]))
     await waitFor(() => expect(screen.queryByTestId('grid-review-notice')).toBeNull())
     expect(gridReviews.accept).not.toHaveBeenCalled()
@@ -453,7 +496,7 @@ describe('the grid Surco adjusted or set aside, on the open track', () => {
     await ready()
     await notice()
     await screen.findByTestId('cues-reviewed')
-    fireEvent.click(screen.getByTestId('grid-review-done'))
+    fireEvent.click(inNotice('grid-review-done'))
     await waitFor(() => expect(gridReviews.accept).toHaveBeenCalledWith(REF, 'g-left'))
     await waitFor(() => expect(reviewReplaced).toHaveBeenCalledWith('/m/g.wav', undefined))
     await waitFor(() => expect(screen.queryByTestId('cues-reviewed')).toBeNull())
@@ -464,8 +507,110 @@ describe('the grid Surco adjusted or set aside, on the open track', () => {
     const { gridReviews } = setup({ entries: [ASIDE], api: { reviewReplaced } })
     await ready()
     await notice()
-    fireEvent.click(screen.getByTestId('grid-review-done'))
+    fireEvent.click(inNotice('grid-review-done'))
     await waitFor(() => expect(gridReviews.accept).toHaveBeenCalled())
     expect(reviewReplaced).not.toHaveBeenCalled()
+  })
+})
+
+// A grid the DJ moved and saved himself is his look at it: the next batch must not lay its own
+// fit over it. The save carries the mark, and main takes the grid as reviewed once the program
+// has written it (handGridReview.ts), which with the program open is only after it closes.
+describe('a grid the DJ saved by hand', () => {
+  const SPLIT: GridReviewEntry = { ...ASIDE, state: { kind: 'aside', reason: { kind: 'split' } } }
+  const MOVED: EditableGrid = { bpm: 120, anchorMs: 5 }
+  const moveAndSave = async () => {
+    await ready()
+    fireEvent.click(screen.getByTestId('section-maximize'))
+    fireEvent.click(await screen.findByTestId('cues-grid-right'))
+  }
+
+  // The store as the code before the mark left it after his Save is the reference: the entry
+  // of the track gone, every other entry kept, nothing accepted from here, one save. The mark
+  // on the request is all that may differ.
+  it.each([
+    ['no entry', []],
+    ['an adjusted entry', [ADJUSTED]],
+    ['an entry set aside', [ASIDE]],
+    ['an entry set aside for a split', [SPLIT]],
+  ])(
+    'marks his grid and loses nothing the save did not lose already on a track with %s',
+    async (_, own) => {
+      const { gridReviews, reviews, save } = setup({ entries: [OF_ANOTHER, ...own] })
+      await moveAndSave()
+      fireEvent.click(screen.getByTestId('cues-save'))
+      await waitFor(() => expect(save).toHaveBeenCalled())
+      await settled()
+      await settled()
+      expect(reviews.entries).toEqual([OF_ANOTHER])
+      expect(reviews.accepted).toEqual({})
+      expect(gridReviews.accept).not.toHaveBeenCalled()
+      expect(save).toHaveBeenCalledTimes(1)
+      expect(save.mock.calls[0][0]).toEqual([
+        expect.objectContaining({ contentId: '103', grid: MOVED, handGridIn: '' }),
+      ])
+    },
+  )
+
+  it('marks nothing on a save of cues alone', async () => {
+    const { save } = setup({ entries: [ASIDE] })
+    await ready()
+    fireEvent.mouseDown(screen.getByTestId('cue-wave'), { button: 0, clientX: 128 })
+    fireEvent.mouseUp(window, { clientX: 128 })
+    fireEvent.keyDown(screen.getByTestId('cues-editor'), { key: 'Enter' })
+    fireEvent.click(screen.getByTestId('cues-save'))
+    await waitFor(() => expect(save).toHaveBeenCalled())
+    expect(save.mock.calls[0][0][0].grid).toBeUndefined()
+    expect(save.mock.calls[0][0][0].handGridIn).toBeUndefined()
+  })
+
+  // Save all writes the tracks he left changes on too: each grid he moved there is his.
+  // Save all writes the tracks he left changes on too: each grid he moved there is his. A
+  // fit the batch kept on a track, untouched since, is Surco's grid and nobody looked at it.
+  it('marks every grid he moved among the tracks Save all writes, and neither the batch fit nor a track of cues alone', async () => {
+    const kept = (id: string, grid: EditableGrid) => {
+      const draft = {
+        ...startDraft([{ id: 'c1', ms: 64000, kind: 1, color: 0 }], 'mine', [], NEW, 'g-f0', NEW),
+        grid,
+      }
+      keepDraft(id, cueDraftKey(id, AS_LEFT.fingerprint, null), draft, {
+        path: `/m/${id}.wav`,
+        label: id,
+        fingerprint: AS_LEFT.fingerprint,
+      })
+      return draft
+    }
+    kept('104', MOVED)
+    kept('105', NEW)
+    keepGridAdjust('106', { kind: 'adjusted', before: null, after: kept('106', MOVED) })
+    const { save } = setup({ entries: [] })
+    await moveAndSave()
+    fireEvent.click(screen.getByTestId('cues-save-more'))
+    fireEvent.click(screen.getByTestId('cues-save-all'))
+    await waitFor(() => expect(save).toHaveBeenCalled())
+    const marked = Object.fromEntries(
+      save.mock.calls[0][0].map((r) => [r.contentId, r.handGridIn ?? null]),
+    )
+    expect(marked).toEqual({ '103': '', '104': '', '105': null, '106': null })
+  })
+
+  // With rekordbox open, Auto's grid waits in the queue and the track opens on it. A save of
+  // his cues carries that grid, which is still Auto's.
+  it("marks nothing on a save of his cues over Auto's grid waiting in the queue", async () => {
+    const queued: QueuedCues = {
+      wanted: [{ id: 'c1', ms: 32000, kind: 1, color: 0 }],
+      fingerprint: AS_LEFT.fingerprint,
+      grid: MOVED,
+      gridFingerprint: 'g-left',
+    }
+    const { save } = setup({ entries: [], queued })
+    await ready()
+    fireEvent.mouseDown(screen.getByTestId('cue-wave'), { button: 0, clientX: 128 })
+    fireEvent.mouseUp(window, { clientX: 128 })
+    fireEvent.keyDown(screen.getByTestId('cues-editor'), { key: 'Enter' })
+    fireEvent.click(screen.getByTestId('cues-save'))
+    await waitFor(() => expect(save).toHaveBeenCalled())
+    expect(save.mock.calls[0][0][0].grid).toEqual(MOVED)
+    expect(save.mock.calls[0][0][0].handGridIn).toBeUndefined()
   })
 })

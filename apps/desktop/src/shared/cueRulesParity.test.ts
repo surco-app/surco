@@ -1,17 +1,47 @@
 import { describe, expect, it } from 'vitest'
 import { MY_FLOW } from './cueFlows'
 import {
-  type CueOutcome,
-  cueChanges,
+  type CueChangeSet,
+  type DrawnHotCue,
+  diffCues,
   type ExistingCue,
   evaluateFlow,
   fitsPlan,
+  flowOutcome,
   HOT_KINDS,
   nearestBeat,
   type PlannedCue,
   planCues,
   type StrongPart,
 } from './cueRules'
+
+type CueOutcome =
+  | { status: 'plan'; changes: CueChangeSet; hot: DrawnHotCue[] }
+  | { status: 'manual'; changes: CueChangeSet }
+  | { status: 'too-many'; needed: number }
+
+const cueChanges = (
+  existing: ExistingCue[],
+  drops: number[],
+  previousDrops: number[],
+  beats: number[],
+  strong: StrongPart[],
+): CueOutcome => {
+  const out = flowOutcome({
+    existing,
+    drops,
+    previousDrops,
+    beats,
+    strong,
+    phrases: [],
+    flow: MY_FLOW,
+  })
+  if (out.status === 'too-many') return out
+  const changes = diffCues(existing, out.wanted)
+  return out.status === 'manual'
+    ? { status: 'manual', changes }
+    : { status: 'plan', changes, hot: out.hot }
+}
 
 const SAME = 50
 const LEGACY_DISTANCES = [16, 32, 48] as const
@@ -261,11 +291,25 @@ describe('Mi flujo through wanted sets against the frozen cueChanges', () => {
       )
       const overLimit = wanted.cues.filter((c) => c.place !== 'call').length > HOT_KINDS.length
       if (marksNew && overLimit) continue
+      const ours = cueChanges(existing, drops, previousDrops, beats, strong)
+      const legacy = legacyCueChanges(existing, drops, previousDrops, beats, strong)
+      // cues.py said too many even when every hot cue its plan asked for was already on the
+      // track. Surco adds none there, so it leaves the DJ's own hot cues as they are.
+      if (legacy.status === 'too-many' && ours.status === 'manual') {
+        const hot = new Set(existing.filter((c) => c.kind !== 0).map((c) => c.id))
+        expect(
+          ours.changes.insert.filter((c) => c.kind !== 0),
+          `case ${i}`,
+        ).toEqual([])
+        expect(ours.changes.update, `case ${i}`).toEqual([])
+        expect(
+          ours.changes.remove.filter((id) => hot.has(id)),
+          `case ${i}`,
+        ).toEqual([])
+        continue
+      }
       compared++
-      expect(
-        removalsAsSet(cueChanges(existing, drops, previousDrops, beats, strong)),
-        `case ${i}`,
-      ).toEqual(removalsAsSet(legacyCueChanges(existing, drops, previousDrops, beats, strong)))
+      expect(removalsAsSet(ours), `case ${i}`).toEqual(removalsAsSet(legacy))
     }
     expect(compared).toBeGreaterThan(2600)
   })

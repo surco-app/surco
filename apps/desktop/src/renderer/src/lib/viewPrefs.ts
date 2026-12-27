@@ -21,6 +21,7 @@ export type ViewPrefs = {
   searchProviders: SearchProviderId[]
   importFields: MetaTextKey[]
   genrePresets: string[]
+  ignoredGenres: string[]
   fullReleaseDate: boolean
   replaceLowResCover: boolean
   hiddenSources: PlaylistSource[]
@@ -34,6 +35,7 @@ export type ViewPrefs = {
   matchingDismissed: string[]
   suggestionsOpen: boolean
   showListWaves: boolean
+  showStackedWaves: boolean
   toReviewShown: boolean
 }
 
@@ -45,6 +47,7 @@ export function viewPrefsOf(settings: Settings | null): ViewPrefs {
     searchProviders: settings ? usableProviders(settings) : DEFAULT_SEARCH_PROVIDERS,
     importFields: normalizeImportFields(settings?.importFields),
     genrePresets: settings?.genrePresets ?? [],
+    ignoredGenres: settings?.ignoredGenres ?? [],
     fullReleaseDate: settings?.fullReleaseDate ?? false,
     replaceLowResCover: settings?.replaceLowResCover ?? false,
     hiddenSources: settings?.hiddenSources ?? NO_HIDDEN_SOURCES,
@@ -58,6 +61,7 @@ export function viewPrefsOf(settings: Settings | null): ViewPrefs {
     matchingDismissed: settings?.matchingDismissed ?? [],
     suggestionsOpen: settings?.matchingSuggestionsOpen ?? true,
     showListWaves: settings?.showListWaves ?? true,
+    showStackedWaves: settings?.showStackedWaves ?? true,
     toReviewShown: settings?.toReviewShown ?? true,
   }
 }

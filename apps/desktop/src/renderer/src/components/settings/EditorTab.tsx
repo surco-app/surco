@@ -204,6 +204,21 @@ export function EditorTab({
               className="w-full rounded-lg border border-[var(--color-input-border)] bg-[var(--color-field)] px-3 py-2 text-sm outline-none focus:border-[var(--color-accent)]"
             />
           </SettingsField>
+          <SettingsField
+            label={tr('settings.ignoredGenres')}
+            searchId="ignoredGenres"
+            htmlFor="settings-ignored-genres"
+            hint={tr('settings.ignoredGenresHint')}
+          >
+            <input
+              id="settings-ignored-genres"
+              data-testid="settings-ignored-genres"
+              value={synced.ignoredGenres}
+              onChange={(e) => patch('ignoredGenres', e.target.value)}
+              placeholder={tr('settings.ignoredGenresPlaceholder')}
+              className="w-full rounded-lg border border-[var(--color-input-border)] bg-[var(--color-field)] px-3 py-2 text-sm outline-none focus:border-[var(--color-accent)]"
+            />
+          </SettingsField>
         </div>
       </SettingsSection>
 

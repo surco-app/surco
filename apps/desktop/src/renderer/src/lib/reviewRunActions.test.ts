@@ -1,0 +1,130 @@
+// @vitest-environment jsdom
+import { QueryClient } from '@tanstack/react-query'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { Api } from '../../../preload/api'
+import type { GridReviewEntry } from '../../../shared/gridReview'
+import { installApi } from '../test/api'
+import type { GridBefore } from './cueSession'
+import { putGridsBack } from './putGridsBack'
+import type { ReviewStep } from './reviewRun'
+import { undoDecision } from './reviewRunActions'
+
+const order: string[] = []
+
+vi.mock('./putGridsBack', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./putGridsBack')>()),
+  putGridsBack: vi.fn(),
+}))
+
+vi.mock('./gridReviewActions', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./gridReviewActions')>()
+  return {
+    ...actual,
+    surcoSavesGrid: (contentId: string) => {
+      order.push(`saving ${contentId}`)
+      const done = actual.surcoSavesGrid(contentId)
+      return () => {
+        order.push(`done ${contentId}`)
+        done()
+      }
+    },
+  }
+})
+
+const putBack = vi.mocked(putGridsBack)
+const S = { cueFlowToRekordbox: false } as Parameters<typeof undoDecision>[1]
+const ok = () => true
+
+const G = { bpm: 128, anchorMs: 12 }
+const ENTRY: GridReviewEntry = {
+  collection: '/db/master.db',
+  contentId: '101',
+  path: '/m/101.mp3',
+  label: 'Track 101',
+  at: 1,
+  state: {
+    kind: 'aside',
+    reason: { kind: 'split' },
+    proposed: { grid: G, heardBpm: 128, on: 'fp1' },
+  },
+}
+const B: GridBefore = {
+  contentId: '101',
+  path: '/m/101.mp3',
+  label: 'Track 101',
+  grid: { bpm: 128, anchorMs: 40 },
+  cues: [{ ms: 40, kind: 0, color: null }],
+  flowId: 'f',
+  left: { grid: G, cues: [{ ms: 12, kind: 0 }] },
+}
+const accepted: ReviewStep = { contentId: '101', kind: 'accepted', before: B }
+
+let client: QueryClient
+let add: ReturnType<typeof vi.fn<Api['gridReviews']['add']>>
+
+beforeEach(() => {
+  order.length = 0
+  putBack.mockReset()
+  add = vi.fn<Api['gridReviews']['add']>(async () => {
+    order.push('add')
+    return true
+  })
+  installApi({
+    gridReviews: {
+      list: async () => ({ entries: [], accepted: {} }),
+      add,
+      remove: async () => true,
+      accept: async () => true,
+      reviewAudio: async () => true,
+      replace: async () => true,
+      onChanged: () => () => {},
+    },
+  })
+  client = new QueryClient()
+})
+
+describe('undoDecision', () => {
+  // Undone, the track is back where the review found it: its old grid, and in To review with
+  // the proposal, so coming back to it draws it again with nothing measured.
+  it('puts back the grid an Accept saved and sets the track aside again, proposal and all', async () => {
+    putBack.mockImplementation(async () => {
+      order.push('put back')
+      return { back: ['101'], skipped: [], failed: false }
+    })
+    expect(await undoDecision(client, S, ok, accepted, ENTRY)).toBe('undone')
+    expect(putBack).toHaveBeenCalledWith(client, S, ok, [B])
+    expect(add).toHaveBeenCalledWith([ENTRY])
+    // The entry is rewritten only once the grid is back: retired meanwhile, it would be lost.
+    expect(order).toEqual(['saving 101', 'put back', 'add', 'done 101'])
+  })
+
+  // Adding the entry again is what takes back the acceptance Leave wrote.
+  it('sets a track left as it was aside again, which takes its acceptance back', async () => {
+    expect(await undoDecision(client, S, ok, { contentId: '101', kind: 'left' }, ENTRY)).toBe(
+      'undone',
+    )
+    expect(putBack).not.toHaveBeenCalled()
+    expect(add).toHaveBeenCalledWith([ENTRY])
+  })
+
+  // The DJ changed the track in the program after the Accept: writing the old grid would undo
+  // their work, and the entry back in To review would tell a grid the track no longer has.
+  it('keeps the decision when the program no longer holds what was saved', async () => {
+    putBack.mockResolvedValue({ back: [], skipped: ['101'], failed: false })
+    expect(await undoDecision(client, S, ok, accepted, ENTRY)).toBe('skipped')
+    expect(add).not.toHaveBeenCalled()
+    expect(order).toEqual(['saving 101', 'done 101'])
+  })
+
+  it('tells a failed put back as failed, and sets nothing aside', async () => {
+    putBack.mockResolvedValue({ back: [], skipped: [], failed: true })
+    expect(await undoDecision(client, S, ok, accepted, ENTRY)).toBe('failed')
+    expect(add).not.toHaveBeenCalled()
+  })
+
+  it('lets go of the track when the put back throws', async () => {
+    putBack.mockRejectedValue(new Error('locked'))
+    await expect(undoDecision(client, S, ok, accepted, ENTRY)).rejects.toThrow('locked')
+    expect(order).toEqual(['saving 101', 'done 101'])
+  })
+})

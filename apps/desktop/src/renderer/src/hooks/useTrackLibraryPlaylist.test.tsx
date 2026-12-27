@@ -8,6 +8,8 @@ import type { Release, TrackMetadata } from '../../../shared/types'
 import { coverSourceOf, keepCoverArg } from '../lib/coverSource'
 import { trackSignature } from '../lib/dirty'
 import { buildReleaseMeta } from '../lib/release'
+import { hasStagedEdits } from '../lib/sessionEdits'
+import type { TrackItem } from '../types'
 import { resetEditorSections, useMaximizedSection } from './useEditorSections'
 import { useTrackLibrary } from './useTrackLibrary'
 
@@ -137,6 +139,192 @@ describe('files found gone after a playlist opened', () => {
     expect(result.current.tracks).toHaveLength(1)
     expect(result.current.tracks[0].metaReadFailed).toBe(true)
     expect(onSourceFilesGone).not.toHaveBeenCalled()
+  })
+})
+
+// The DJ put another rip in the file's place: what was measured on the old audio says nothing
+// about the new one. Tags written by another program leave the audio, and its length, alone.
+describe('a file changed under its row', () => {
+  const trim = { startSec: 2 }
+  const inputBaked = { noise: { value: 'medium' as const, at: 1 } }
+  const changedTo = async (
+    duration: number,
+    durationWithTags?: number,
+    over: Partial<TrackItem> = {},
+  ) => {
+    const read = { tags: tags({ title: 'A' }), duration: 200, cover: null, foreignTags: [] }
+    const readMeta = vi.fn().mockResolvedValue(read)
+    const onTrimReplaced = vi.fn()
+    const { result, fireChanged } = setup({ readMeta }, { onTrimReplaced })
+    await act(async () => {
+      await result.current.addPaths(['/m/a.aiff'])
+    })
+    act(() =>
+      result.current.updateTrack(result.current.tracks[0].id, { trim, inputBaked, ...over }),
+    )
+    readMeta.mockResolvedValue({ ...read, duration, durationWithTags })
+    await act(async () => {
+      fireChanged({ changed: ['/m/a.aiff'], gone: [] })
+      await new Promise((r) => setTimeout(r, 0))
+    })
+    return { row: result.current.tracks[0], onTrimReplaced }
+  }
+
+  it('forgets the cut and the filters of audio of another length', async () => {
+    const { row, onTrimReplaced } = await changedTo(204)
+    expect(onTrimReplaced).toHaveBeenCalledExactlyOnceWith('A')
+    expect(row.duration).toBe(204)
+    expect(row.trim).toBeUndefined()
+    expect(row.inputBaked).toEqual({})
+  })
+
+  // A share that dropped for one read must not make the next one pass for the same audio.
+  it('still tells another length after a read that gave none', async () => {
+    const read = { tags: tags({ title: 'A' }), duration: 200, cover: null, foreignTags: [] }
+    const readMeta = vi.fn().mockResolvedValue(read)
+    const { result, fireChanged } = setup({ readMeta })
+    await act(async () => {
+      await result.current.addPaths(['/m/a.aiff'])
+    })
+    act(() => result.current.updateTrack(result.current.tracks[0].id, { trim, inputBaked }))
+    for (const duration of [null, 204]) {
+      expect(result.current.tracks[0]).toMatchObject({ trim, inputBaked })
+      readMeta.mockResolvedValue({ ...read, duration })
+      await act(async () => {
+        fireChanged({ changed: ['/m/a.aiff'], gone: [] })
+        await new Promise((r) => setTimeout(r, 0))
+      })
+    }
+    expect(result.current.tracks[0].trim).toBeUndefined()
+  })
+
+  // Read before the tags at the end were left out of the length, the row holds a longer one.
+  it('keeps them when the tags at the end explain the longer length it had', async () => {
+    const { row, onTrimReplaced } = await changedTo(180, 200)
+    expect(onTrimReplaced).not.toHaveBeenCalled()
+    expect(row).toMatchObject({ trim, inputBaked, duration: 180 })
+    const other = await changedTo(180, 190)
+    expect(other.row.trim).toBeUndefined()
+  })
+
+  it('compares nothing with a length worked out from another file', async () => {
+    const { row } = await changedTo(204, undefined, { lengthUnread: true })
+    expect(row).toMatchObject({ trim, inputBaked, duration: 204 })
+    expect(row.lengthUnread).toBeUndefined()
+  })
+
+  it('keeps them when the audio is as long as it was', async () => {
+    const { row, onTrimReplaced } = await changedTo(200.05)
+    expect(onTrimReplaced).not.toHaveBeenCalled()
+    expect(row).toMatchObject({ trim, inputBaked })
+  })
+})
+
+// The last session says what each file carries, with the length it had: the row reopens knowing
+// it, and nothing else about it changes.
+describe('what a reopened file carries', () => {
+  const dials = { noise: { value: 'medium' as const, at: 1 } }
+  const reopened = async (
+    duration: number | null | Error,
+    edit?: { meta: TrackMetadata; trim: { startSec: number } },
+    durationWithTags?: number,
+  ) => {
+    const onTrimReplaced = vi.fn()
+    const read = {
+      tags: tags({ title: 'New' }),
+      duration,
+      durationWithTags,
+      cover: null,
+      foreignTags: [],
+    }
+    const readMeta = vi.fn(async () => {
+      if (duration instanceof Error) throw duration
+      return read
+    })
+    const { result, fireChanged } = setup({ readMeta }, { onTrimReplaced })
+    act(() => result.current.seedRestoredBaked({ '/m/a.aiff': { dials, duration: 200 } }))
+    await act(async () => {
+      await result.current.addPaths(['/m/a.aiff'], edit && { '/m/a.aiff': edit })
+    })
+    return {
+      result,
+      row: () => result.current.tracks[0],
+      fireChanged,
+      readMeta,
+      read,
+      onTrimReplaced,
+    }
+  }
+
+  it('comes back alone, leaving the tags of the file and the row as just dropped', async () => {
+    const { row } = await reopened(200.05)
+    expect(row().inputBaked).toEqual(dials)
+    expect(row().meta.title).toBe('New')
+    expect(row().status).toBe('idle')
+    expect(hasStagedEdits(row())).toBe(false)
+  })
+
+  it('is ignored, with the cut, for a file replaced while Surco was closed', async () => {
+    const edit = { meta: tags({ title: 'Saved' }), trim: { startSec: 2 } }
+    const { row, onTrimReplaced } = await reopened(204, edit)
+    expect(row().inputBaked).toBeUndefined()
+    expect(row().trim).toBeUndefined()
+    expect(row().meta.title).toBe('Saved')
+    expect(onTrimReplaced).toHaveBeenCalledExactlyOnceWith('New')
+  })
+
+  it('is kept, with the cut, when the length saved had the tags at the end in it', async () => {
+    const edit = { meta: tags({ title: 'Saved' }), trim: { startSec: 2 } }
+    const { row, onTrimReplaced } = await reopened(180, edit, 200)
+    expect(row()).toMatchObject({ inputBaked: dials, trim: edit.trim })
+    expect(onTrimReplaced).not.toHaveBeenCalled()
+  })
+
+  // A read can answer that it failed or throw outright (the main process gone away).
+  it.each([
+    ['answers with none', null],
+    ['throws', new Error('EIO')],
+  ])('waits for the first read that gives a length when one %s', async (_, first) => {
+    const edit = { meta: tags({ title: 'Saved' }), trim: { startSec: 2 } }
+    const { row, fireChanged, readMeta, read } = await reopened(first, edit)
+    expect(row()).toMatchObject({ inputBaked: dials, trim: edit.trim })
+    readMeta.mockResolvedValue({ ...read, duration: 204 })
+    await act(async () => {
+      fireChanged({ changed: ['/m/a.aiff'], gone: [] })
+      await new Promise((r) => setTimeout(r, 0))
+    })
+    expect(row().inputBaked).toEqual({})
+    expect(row().trim).toBeUndefined()
+  })
+})
+
+// The row moved to its copy with a length worked out from the original. Read at once, a file
+// put in its place later is told from it.
+describe('the length of a copy the row moved to', () => {
+  it('is read from the copy, or left unknown when it cannot be', async () => {
+    const readMeta = vi.fn().mockResolvedValue({
+      tags: tags({ title: 'A' }),
+      duration: 200,
+      cover: null,
+      foreignTags: [],
+    })
+    const { result } = setup({ readMeta })
+    await act(async () => {
+      await result.current.addPaths(['/m/a.aiff'])
+    })
+    const { id } = result.current.tracks[0]
+    act(() =>
+      result.current.updateTrack(id, { duration: 190, lengthUnread: true, coverUrl: 'blob:new' }),
+    )
+    await act(() => result.current.refreshLengthFromDisk(id, '/m/a.aiff'))
+    expect(result.current.tracks[0]).toMatchObject({ duration: 200, coverUrl: 'blob:new' })
+    expect(result.current.tracks[0].lengthUnread).toBeUndefined()
+    readMeta.mockRejectedValue(new Error('ENOENT'))
+    await act(() => result.current.refreshLengthFromDisk(id, '/m/a.aiff'))
+    expect(result.current.tracks[0].duration).toBeUndefined()
+    act(() => result.current.updateTrack(id, { duration: 190 }))
+    await act(() => result.current.refreshTrackFromDisk(id, '/m/a.aiff'))
+    expect(result.current.tracks[0].duration).toBeUndefined()
   })
 })
 
@@ -1090,13 +1278,63 @@ describe('the light read of a rekordbox row', () => {
     expect(result.current.tracks[0].metaPartial).toBe(true)
 
     await act(async () => {
-      result.current.readCoversOnScreen([result.current.tracks[0].id])
+      result.current.readCoversOnScreen([result.current.tracks[0].id], [])
     })
     await waitFor(() => expect(result.current.tracks[0].metaPartial).toBe(false))
 
     const row = result.current.tracks[0]
     expect(row.embeddedCover).toBe('surco://cover/a.jpg')
     expect(row.diskSignature).toBe(trackSignature(row))
+  })
+
+  // Each row on screen asks for its art as its tags land: ahead of the queue, the arts of the
+  // first rows held back the tags of the rest of the screen, at three times the cost each.
+  it('reads the tags still missing on screen before the art of the rows that have theirs', async () => {
+    const order: string[] = []
+    const finish = new Map<string, () => void>()
+    const { result } = setup({
+      readMetaLight: vi.fn<Api['readMetaLight']>((path) => {
+        order.push(`tags ${path}`)
+        return new Promise((resolve) => finish.set(path, () => resolve(light)))
+      }),
+      readMeta: vi.fn<Api['readMeta']>((path) => {
+        order.push(`art ${path}`)
+        return Promise.resolve(full)
+      }),
+    })
+    const { coverUrl: _, ...bare } = entry.preview
+    await act(async () => {
+      void result.current.openSourcePlaylist(
+        Array.from({ length: 12 }, (_, i) => ({ ...entry, preview: bare, path: `/m/${i}.aiff` })),
+        'rekordbox',
+      )
+    })
+    await waitFor(() => expect(order).toHaveLength(6))
+    const ids = result.current.tracks.map((t) => t.id)
+    await act(async () => finish.get('/m/0.aiff')?.())
+    await waitFor(() => expect(result.current.tracks[0].loadingMeta).toBe(false), { timeout: 2000 })
+    act(() => result.current.readCoversOnScreen([ids[0]], [ids[0], ids[9], ids[10]]))
+    const before = order.length
+    for (const i of [1, 2, 3]) await act(async () => finish.get(`/m/${i}.aiff`)?.())
+
+    expect(order.slice(before, before + 3)).toEqual([
+      'tags /m/9.aiff',
+      'tags /m/10.aiff',
+      'art /m/0.aiff',
+    ])
+  })
+
+  it('reads light again a row put back before its file was read', async () => {
+    const readMetaLight = vi.fn<Api['readMetaLight']>(() => new Promise(() => {}))
+    const readMeta = vi.fn<Api['readMeta']>().mockResolvedValue(full)
+    const { result } = setup({ readMetaLight, readMeta })
+    await act(async () => void result.current.openSourcePlaylist([entry], 'rekordbox'))
+    const rows = [...result.current.tracks]
+    act(() => result.current.removeTracks([rows[0].id], true))
+    await act(async () => result.current.restoreTracks(rows))
+
+    expect(readMetaLight).toHaveBeenCalledTimes(2)
+    expect(readMeta).not.toHaveBeenCalled()
   })
 
   it('leaves the read of a row on screen alone when its library already paints it', async () => {
@@ -1111,7 +1349,7 @@ describe('the light read of a rekordbox row', () => {
     await waitFor(() => expect(result.current.tracks[0]?.loadingMeta).toBeFalsy())
 
     await act(async () => {
-      result.current.readCoversOnScreen([result.current.tracks[0].id])
+      result.current.readCoversOnScreen([result.current.tracks[0].id], [])
     })
 
     expect(readMeta).not.toHaveBeenCalled()
@@ -1467,6 +1705,25 @@ describe('Files and the source playlists keep their own tracks', () => {
     ])
   })
 
+  // The dial the row got since wins, yet the file still has what the last session wrote into it.
+  it('keeps what the file carries when the row already had a dial of its own', async () => {
+    const { result } = setup()
+    await act(async () => {
+      await result.current.openSourcePlaylist(entries(['/m/a.aiff']), 'rekordbox')
+    })
+    await waitFor(() => expect(result.current.tracks[0]?.loadingMeta).toBeFalsy())
+    const declick = { mode: 'off', noise: 'medium' } as const
+    const dials = { noise: { value: 'medium' as const, at: 1 } }
+    act(() => result.current.updateTrack(result.current.tracks[0].id, { declick }))
+    act(() => result.current.seedRestoredBaked({ '/m/a.aiff': { dials } }))
+    await act(async () => {
+      await result.current.addPaths(['/m/a.aiff'], {
+        '/m/a.aiff': { meta: tags({ title: 'Saved' }), declick },
+      })
+    })
+    expect(result.current.tracks[0]).toMatchObject({ declick, inputBaked: dials })
+  })
+
   // The same restore for a row a playlist loaded first: its Discogs cover must reach the
   // conversion as the URL, or a file with no art of its own is converted with none.
   it('sends the Discogs cover of a session row a playlist had loaded to the conversion as the URL', async () => {
@@ -1646,7 +1903,7 @@ describe('a playlist whose files were read before', () => {
       await result.current.openSourcePlaylist([withArt], 'rekordbox')
     })
 
-    expect(readMetaCached).toHaveBeenCalledWith([{ path: '/m/a.aiff', light: true }])
+    expect(readMetaCached).toHaveBeenCalledWith([{ path: '/m/a.aiff', light: true }], false)
     expect(result.current.tracks[0].metaPartial).toBe(true)
   })
 })

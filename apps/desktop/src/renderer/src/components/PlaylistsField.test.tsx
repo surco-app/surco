@@ -72,6 +72,16 @@ const open = () => fireEvent.click(summary())
 const visiblePlaylists = () =>
   screen.queryAllByTestId(/^playlists-check-/).map((el) => el.getAttribute('data-testid'))
 
+// Dressed as the text fields above it, it read as a box to type in, and the five programs
+// looked three different ways. A bare row that fills under the pointer, with its chevron,
+// says it opens a menu, the way "Configurar" already reads as an action.
+it('reads as a row that opens a menu, not as a box to type in', () => {
+  render(<Harness initial={[]} />)
+  expect(summary().className).not.toMatch(/(^|\s)border(\s|-\[)/)
+  expect(summary()).not.toHaveClass('bg-[var(--color-field-rest)]')
+  expect(summary()).toHaveClass('enabled:hover:bg-[var(--color-hover)]')
+})
+
 describe('PlaylistsField for Traktor and Engine DJ', () => {
   it('enters like every other dropdown, growing from the edge its trigger is on', () => {
     render(
@@ -175,11 +185,71 @@ describe('PlaylistsField for Traktor and Engine DJ', () => {
     expect(openSettings).toHaveBeenCalledWith('programs', 'traktor')
     expect(screen.queryByTestId('playlists-popover')).toBeNull()
   })
+
+  // Dressed as a bordered box it read as a value already typed into a field, when it is
+  // the one step that gets the collection confirmed.
+  it('reads as an action, not as a value typed in a field', () => {
+    const openSettings = vi.fn()
+    render(
+      <OpenSettingsProvider open={openSettings}>
+        <PlaylistsField
+          library="rekordbox"
+          disabled="unconfirmed"
+          label="Playlists"
+          tree={TREE}
+          options={OPTIONS}
+          value={[]}
+          onChange={vi.fn()}
+        />
+      </OpenSettingsProvider>,
+    )
+    const setUp = screen.getByTestId('playlists-set-up')
+    expect(setUp).not.toHaveAttribute('role', 'combobox')
+    expect(setUp).toHaveAccessibleName(i18n.t('editor.playlists.setUp'))
+    fireEvent.click(setUp)
+    expect(openSettings).toHaveBeenCalledWith('programs', 'rekordbox')
+  })
 })
 
 describe('PlaylistsField while the collection is checked', () => {
   // Set up is only for a collection known not to be confirmed. While the check runs the
   // field stays the field, dimmed, so nothing claims it is not set up and nothing jumps.
+  it('is not announced as loading once the playlists turned out unreadable', () => {
+    render(
+      <PlaylistsField
+        disabled="unreadable"
+        label="Playlists"
+        tree={[]}
+        options={[]}
+        value={[]}
+        onChange={vi.fn()}
+      />,
+    )
+    const row = screen.getByTestId('playlists-summary')
+    expect(row).toBeDisabled()
+    expect(row).not.toHaveAttribute('aria-busy')
+    expect(row.textContent).toBe('')
+  })
+
+  // "Add to a playlist" before the answer reads as a track in none, and it may be in eight.
+  it('says nothing about the playlists of a track while they are being read', () => {
+    render(
+      <PlaylistsField
+        disabled="reading"
+        label="Playlists"
+        tree={[]}
+        options={[]}
+        value={[]}
+        onChange={vi.fn()}
+      />,
+    )
+    const row = screen.getByTestId('playlists-summary')
+    expect(row).toBeDisabled()
+    expect(row).toHaveAttribute('aria-busy', 'true')
+    expect(row).toHaveTextContent('')
+    expect(row.textContent).toBe('')
+  })
+
   it('keeps the dimmed field, not Set up, while the check is running', () => {
     render(
       <PlaylistsField
@@ -601,84 +671,6 @@ describe('the program mark', () => {
       expect(maskOf(screen.getByTestId(testId))).toBe(own)
     },
   )
-})
-
-describe('PlaylistsField with locked playlists', () => {
-  const renderLocked = (onChange = vi.fn()) => {
-    render(
-      <PlaylistsField
-        library="engine"
-        label="Engine DJ playlists"
-        tree={TREE}
-        options={OPTIONS}
-        value={[target('house')]}
-        locked={['house']}
-        onChange={onChange}
-      />,
-    )
-    open()
-    return onChange
-  }
-
-  it('will not untick a locked playlist, since that program cannot take the track out', () => {
-    const onChange = renderLocked()
-    const check = screen.getByTestId('playlists-check-house')
-    fireEvent.click(check)
-    expect(onChange).not.toHaveBeenCalled()
-    expect(check).toHaveAttribute('aria-disabled', 'true')
-  })
-
-  const arrowDown = () =>
-    fireEvent.keyDown(document.activeElement as HTMLElement, { key: 'ArrowDown' })
-
-  it('lets the arrow keys land on a locked row and move past it', () => {
-    renderLocked()
-    const house = screen.getByTestId('playlists-check-house')
-    for (let i = 0; i < 10 && document.activeElement !== house; i++) arrowDown()
-    expect(document.activeElement).toBe(house)
-    arrowDown()
-    expect(document.activeElement).toBe(screen.getByTestId('playlists-check-mash'))
-  })
-
-  it('will not untick a focused locked playlist with the space bar', () => {
-    const onChange = renderLocked()
-    const house = screen.getByTestId('playlists-check-house')
-    for (let i = 0; i < 10 && document.activeElement !== house; i++) arrowDown()
-    fireEvent.keyDown(house, { key: ' ' })
-    expect(onChange).not.toHaveBeenCalled()
-  })
-
-  it('still ticks other playlists when some are locked', () => {
-    const onChange = renderLocked()
-    fireEvent.click(screen.getByTestId('playlists-check-mash'))
-    expect(onChange).toHaveBeenCalledWith([target('house'), target('mash')])
-  })
-
-  it('says where to remove a locked playlist', () => {
-    renderLocked()
-    const house = screen.getByTestId('playlists-check-house')
-    for (let i = 0; i < 10 && document.activeElement !== house; i++) arrowDown()
-    expect(screen.getByRole('tooltip')).toHaveTextContent('Remove it in Engine DJ')
-  })
-
-  it('says where to remove a locked playlist in the plural when several tracks are selected', () => {
-    render(
-      <PlaylistsBulkField
-        library="engine"
-        label="Engine DJ playlists"
-        tree={TREE}
-        options={OPTIONS}
-        states={[{ target: target('house'), state: 'all' }]}
-        locked={['house']}
-        count={3}
-        onToggle={vi.fn()}
-      />,
-    )
-    open()
-    const house = screen.getByTestId('playlists-check-house')
-    for (let i = 0; i < 10 && document.activeElement !== house; i++) arrowDown()
-    expect(screen.getByRole('tooltip')).toHaveTextContent('Remove them in Engine DJ')
-  })
 })
 
 // Space or Enter on the summary opens the tree from the keyboard, and a keystroke expects

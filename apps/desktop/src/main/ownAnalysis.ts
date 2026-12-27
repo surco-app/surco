@@ -133,6 +133,15 @@ const WAVE_MAX_RATE = 48000
 const KEY_SECONDS = 240
 const DECODE_TIMEOUT_MS = 120_000
 
+// Each channel cut at full scale before the downmix, as rekordbox's decode does: an MP3 or M4A
+// often decodes past it, and the wave heights hang from the track's peak. A float file can also
+// hold a sample that is not a number or is infinite, and one would spoil every filter after it.
+// The samples within it are answered first because aeval works each expression out per sample.
+const FULL_SCALE =
+  "aeval='if(between(val(ch),-1,1),val(ch),if(isnan(val(ch))+isinf(val(ch)),0,clip(val(ch),-1,1)))':c=same"
+// Samples stored as integers can do neither, and the cut takes seconds on a long file.
+const INTEGER_CODEC = /^(pcm_[su]\d|flac$|alac$)/
+
 async function timelineEnd(input: string, ext: string): Promise<TimelineEnd | null> {
   if (ext === '.mp3') {
     const head = await mp3Head(input)
@@ -153,6 +162,7 @@ function decodeMono(
   sampleRate: number,
   at: number,
   durationMs: number,
+  filter: string[] = [],
 ): Promise<{ pcm: Float32Array; end: number } | null> {
   const limit = at + Math.ceil((MAX_DURATION_MS * sampleRate) / 1000)
   let pcm = new Float32Array(at + Math.ceil(((durationMs + 1000) * sampleRate) / 1000))
@@ -171,6 +181,7 @@ function decodeMono(
         ...forcedInputArgs(input),
         '-i',
         input,
+        ...filter,
         // Unity-gain downmix, as decodePcm: the heights are read as the file's own level.
         '-ac',
         '1',
@@ -247,6 +258,8 @@ export interface OwnAnalysisJob {
   input: string
   ffmpegPath: string
   sampleRate: number
+  // As ffprobe names it.
+  codec?: string
   shiftMs: number
   durationMs: number
 }
@@ -272,22 +285,59 @@ export async function runOwnAnalysis(
     )
     return null
   }
-  const rate = Math.min(job.sampleRate, WAVE_MAX_RATE)
-  const timeline = rekordboxTimeline(rate, job.shiftMs, end)
-  const decoded = await decodeMono(job.input, job.ffmpegPath, rate, timeline.lead, job.durationMs)
-  if (!decoded) return null
-  const length = timeline.length(decoded.end - timeline.lead)
-  const placed = padded(decoded.pcm, length)
+  const waves = await wavesOf(job, end)
+  if (!waves) return null
   return {
     files: buildAnlzFiles({
       fileName: basename(job.input),
       beats: grid.beats,
       bpm: grid.bpm,
-      mono: monoWaves(placed, rate),
-      colour: colourWaves(placed, rate),
+      ...waves,
       mp3Frames: typeof end === 'object' ? end.mp3Frames : undefined,
     }),
     bpm: grid.bpm,
     key: grid.key,
   }
+}
+
+async function wavesOf(job: OwnAnalysisJob, end: TimelineEnd) {
+  const rate = Math.min(job.sampleRate, WAVE_MAX_RATE)
+  const timeline = rekordboxTimeline(rate, job.shiftMs, end)
+  const decoded = await decodeMono(
+    job.input,
+    job.ffmpegPath,
+    rate,
+    timeline.lead,
+    job.durationMs,
+    INTEGER_CODEC.test(job.codec ?? '') ? [] : ['-af', FULL_SCALE],
+  )
+  if (!decoded) return null
+  const length = timeline.length(decoded.end - timeline.lead)
+  const placed = padded(decoded.pcm, length)
+  return { mono: monoWaves(placed, rate), colour: colourWaves(placed, rate) }
+}
+
+// The waveforms alone, on the timeline rekordbox lays the file on, for an analysis rekordbox
+// already has: a track relocated onto today's audio gets its wave drawn again, with its grid and
+// cues left to the save. The same caps as the whole analysis hold.
+export async function runAnalysisWaves(
+  job: OwnAnalysisJob,
+): Promise<{ mono: ReturnType<typeof monoWaves>; colour: ReturnType<typeof colourWaves> } | null> {
+  if (job.durationMs > MAX_DURATION_MS) return null
+  if (!OWN_FORMATS.has(extname(job.input).toLowerCase())) return null
+  const ext = extname(job.input).toLowerCase()
+  // An MP3 whose frame count rekordbox's seek index needs is not known (VBR, another encoder)
+  // only leaves the end of the wave to the decode: the codec delay before it is shiftMs, and
+  // the wave runs to within a frame (26 ms) of rekordbox's.
+  const end = (await timelineEnd(job.input, ext)) ?? (ext === '.mp3' ? 'exact' : null)
+  if (end === null) return null
+  return wavesOf(job, end)
+}
+
+// Whether today's waves of a file can be drawn at all, told without decoding it: what
+// runAnalysisWaves takes.
+export async function wavesDrawable(input: string, durationMs: number): Promise<boolean> {
+  const ext = extname(input).toLowerCase()
+  if (durationMs > MAX_DURATION_MS || !OWN_FORMATS.has(ext)) return false
+  return ext !== '.m4a' || (await timelineEnd(input, ext)) !== null
 }

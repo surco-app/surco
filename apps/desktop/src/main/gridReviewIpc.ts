@@ -23,8 +23,20 @@ export function registerGridReviewIpc(store: GridReviewStore, changed: () => voi
       Array.isArray(refs) && refs.length > 0 && refs.every(isGridRef) && done(store.remove(refs)),
   )
   ipcMain.handle(
+    'gridReviews:replace',
+    (_e, expected: unknown, next: unknown) =>
+      isGridReviewEntry(expected) &&
+      (next === null || isGridReviewEntry(next)) &&
+      done(store.replace(expected, next)),
+  )
+  ipcMain.handle(
     'gridReviews:accept',
     (_e, ref: unknown, gridFingerprint: unknown) =>
       isGridRef(ref) && isName(gridFingerprint) && done(store.accept(ref, gridFingerprint)),
+  )
+  ipcMain.handle(
+    'gridReviews:reviewAudio',
+    (_e, ref: unknown, audio: unknown) =>
+      isGridRef(ref) && isName(audio) && done(store.reviewAudio(ref, audio)),
   )
 }

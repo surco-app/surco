@@ -33,6 +33,7 @@ const settings: Settings = {
   keepOutputCopy: true,
   overwriteOriginal: false,
   convertBesideOriginal: false,
+  removeSourceAfterOutput: false,
   backupPolicy: 'always',
   backupRetentionDays: 30,
   backupMaxGb: 10,
@@ -194,6 +195,14 @@ describe('buildSettingsPatch', () => {
     expect(patch.addToTraktor).toBe(true)
   })
 
+  // Save is the only way the checkbox's value reaches the stored settings, so a dropped
+  // key would look saved and silently keep the source file.
+  it('round-trips the remove-source switch, or Save would drop it', () => {
+    const draft = pickSynced({ ...settings, removeSourceAfterOutput: true })
+    expect(draft.removeSourceAfterOutput).toBe(true)
+    expect(buildSettingsPatch(draft, local).removeSourceAfterOutput).toBe(true)
+  })
+
   it('round-trips the Serato switches', () => {
     const patch = buildSettingsPatch(
       pickSynced({ ...settings, addToSerato: true, syncSerato: true }),
@@ -232,6 +241,16 @@ describe('buildSettingsPatch', () => {
       local,
     )
     expect(patch.searchIgnoreWords).toEqual(['rip djotas good', 'remaster'])
+  })
+
+  // Same shape as the presets, with one difference that matters: a settings file written
+  // before the list existed has no such key, and opening Settings on it must not throw.
+  it('round-trips the ignored genres as comma text, starting empty on older settings', () => {
+    expect(pickSynced(settings).ignoredGenres).toBe('')
+    const draft = pickSynced({ ...settings, ignoredGenres: ['Electronic', 'Pop'] })
+    expect(draft.ignoredGenres).toBe('Electronic, Pop')
+    const patch = buildSettingsPatch({ ...draft, ignoredGenres: ' Electronic ,, Pop ,' }, local)
+    expect(patch.ignoredGenres).toEqual(['Electronic', 'Pop'])
   })
 
   // Presets edit as free comma text; on save they must split back into clean arrays with

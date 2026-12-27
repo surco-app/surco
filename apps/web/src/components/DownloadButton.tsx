@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react'
-import { useTranslation } from 'react-i18next'
+import { Trans, useTranslation } from 'react-i18next'
+import desktop from '../../../desktop/package.json'
 import { type DownloadLocation, trackDownload } from '../lib/analytics'
 import { downloadState } from '../lib/downloadState'
 import { fetchInstallerReleasesCached, pickInstallerRelease } from '../lib/downloads'
 import {
   detectMacArch,
   detectOS,
+  directInstallerUrl,
   installerSuffix,
   type MacArch,
   macInstallers,
@@ -14,6 +16,7 @@ import {
 } from '../lib/os'
 import { btnPrimary } from '../lib/ui'
 import { formatVersion } from '../lib/version'
+import SendToComputer from './SendToComputer'
 
 const REPO = 'surco-app/surco-releases'
 const RELEASES = `https://github.com/${REPO}/releases/latest`
@@ -75,9 +78,9 @@ export default function DownloadButton({
   center?: boolean
 }) {
   const { t } = useTranslation()
-  // Starts 'unknown' in the prerender (no window) and resolves on mount, so the
-  // static HTML carries a pending CTA rather than the generic fallback link.
-  const [os, setOs] = useState(detectOS)
+  // Resolved after mount and never in the first render: that one has to match the prerendered
+  // HTML, which cannot name a platform, or React discards the whole page and builds it again.
+  const [os, setOs] = useState<OS>('unknown')
   useEffect(() => {
     setOs(detectOS())
   }, [])
@@ -90,10 +93,6 @@ export default function DownloadButton({
   // and the number rides in the release payload already fetched for the URL.
   const [size, setSize] = useState<number | null>(null)
   const [settled, setSettled] = useState(false)
-  // Whether the releases request itself broke, as opposed to answering with no build
-  // for this OS. Swallowing it (the old bare `.catch`) left the page unable to tell a
-  // GitHub outage from an unshipped product, so both got the same apology.
-  const [failed, setFailed] = useState(false)
 
   useEffect(() => {
     if (os === 'other' || os === 'unknown') return
@@ -114,8 +113,19 @@ export default function DownloadButton({
         setSize(rel.assets?.find((a) => a.name.endsWith(suffix))?.size ?? null)
         if (os === 'mac') setOtherMacHref(url(mac.secondary))
       })
-      .catch(() => {
-        if (!cancelled) setFailed(true)
+      // GitHub's API allows 60 calls an hour per IP, and a shared office or a mobile
+      // carrier's address runs out of them. The installers themselves download without the
+      // API, so the button builds their URLs from the version this site was built with.
+      .catch(async () => {
+        const known = await arch
+        if (cancelled) return
+        const mac = macInstallers(known)
+        setMacArch(known)
+        setVersion(formatVersion(desktop.version))
+        setHref(
+          directInstallerUrl(os === 'mac' ? mac.primary : installerSuffix(os), desktop.version),
+        )
+        if (os === 'mac') setOtherMacHref(directInstallerUrl(mac.secondary, desktop.version))
       })
       .finally(() => {
         if (!cancelled) setSettled(true)
@@ -127,17 +137,18 @@ export default function DownloadButton({
 
   // 'other' has no installer to resolve — its CTA is the generic releases link, which
   // is already a working answer — so it counts as settled rather than as a failure.
-  const state = os === 'other' ? 'ready' : downloadState({ href, failed, settled })
+  const state = os === 'other' ? 'ready' : downloadState({ href, settled })
   // Before detection runs (the prerender) the CTA can't name a platform, so it shows the
   // same pending spinner as an in-flight fetch rather than the 'other' fallback link.
   const pending = os === 'unknown'
-  // Shown once the other Mac build resolves, never on the OS check alone: the OS is already
-  // known in the first client render, and hydration never patches that onto the attributes
-  // of the prerendered HTML, so a line gated on it alone stayed invisible.
   const showAlternatives = os === 'mac' && otherMacHref !== null
   const chip = t(macArch === 'x64' ? 'download.archIntel' : 'download.archAppleSilicon')
   const otherChip = t(macArch === 'x64' ? 'download.archAppleSilicon' : 'download.archIntel')
   const montereyHref = montereyUrl(macArch)
+  // A Windows or Linux tablet is touched like a phone but installs Surco. An iPad never does, and
+  // it calls itself a Mac, so on a touch screen that name is not taken at its word.
+  const runsOnTouch = os === 'windows' || os === 'linux'
+  const offTouch = runsOnTouch ? '' : 'touch:hidden'
   const facts = [
     version,
     os === 'mac' && href ? chip : null,
@@ -146,39 +157,55 @@ export default function DownloadButton({
   ].filter((fact): fact is string => fact !== null)
 
   const alternatives = showAlternatives && otherMacHref && (
-    <span data-testid="download-alternatives">
-      {t('download.alsoFor')}{' '}
-      <a
-        href={otherMacHref}
-        data-testid="download-other-mac"
-        className={altLink}
-        onClick={() =>
-          trackDownload({
-            href: otherMacHref,
-            os,
-            location,
-            ...(version ? { version } : {}),
-          })
-        }
-      >
-        {t('download.macWith', { chip: otherChip })}
-      </a>
-      <span aria-hidden="true"> · </span>
-      <a
-        href={montereyHref}
-        data-testid="download-monterey"
-        className={altLink}
-        onClick={() => trackDownload({ href: montereyHref, os, location, version: 'v1.2.3' })}
-      >
-        {t('download.monterey')}
-      </a>
-    </span>
+    <p
+      data-testid="download-alternatives"
+      className={`mt-2.5 text-sm text-muted touch:hidden ${center ? 'text-center' : ''}`}
+    >
+      <Trans
+        i18nKey="download.otherMac"
+        values={{ chip: otherChip }}
+        components={{
+          other: (
+            <a
+              href={otherMacHref}
+              data-testid="download-other-mac"
+              className={altLink}
+              onClick={() =>
+                trackDownload({
+                  href: otherMacHref,
+                  os,
+                  location,
+                  ...(version ? { version } : {}),
+                })
+              }
+            >
+              {otherChip}
+            </a>
+          ),
+          monterey: (
+            <a
+              href={montereyHref}
+              data-testid="download-monterey"
+              className={altLink}
+              onClick={() => trackDownload({ href: montereyHref, os, location, version: 'v1.2.3' })}
+            >
+              macOS 12
+            </a>
+          ),
+        }}
+      />
+    </p>
   )
 
   return (
     <>
+      {!runsOnTouch && (
+        <div className={`mt-7 hidden touch:flex ${center ? 'justify-center' : ''}`}>
+          <SendToComputer />
+        </div>
+      )}
       <div
-        className={`mt-7 flex flex-col gap-4 sm:flex-row sm:items-center ${
+        className={`mt-7 flex flex-col gap-4 ${offTouch} sm:flex-row sm:items-center ${
           center ? 'items-center sm:justify-center' : 'items-start'
         }`}
       >
@@ -224,11 +251,20 @@ export default function DownloadButton({
             <DownloadArrow />
             {t('download.viewDownloads')}
           </a>
-        ) : href ? (
+        ) : href || settled ? (
+          // With no installer resolved (GitHub's 60-an-hour API limit, or no build for this
+          // OS) the button still leads somewhere: the release page loads without the API.
           <a
-            href={href}
+            href={href ?? RELEASES}
+            data-testid="download-cta"
             className={primary}
-            onClick={() => trackDownload({ href, os, location, ...(version ? { version } : {}) })}
+            onClick={() =>
+              trackDownload(
+                href
+                  ? { href, os, location, ...(version ? { version } : {}) }
+                  : { href: RELEASES, os, location },
+              )
+            }
           >
             <DownloadArrow />
             {t('download.cta', { os: LABEL[os] })}
@@ -287,47 +323,23 @@ export default function DownloadButton({
             <p className={`mt-3.5 text-sm text-muted ${center ? 'text-center' : ''}`}>{note}</p>
           )}
           <div
-            className={`${note ? 'mt-1.5' : 'mt-3.5'} flex min-h-5 flex-wrap items-center gap-x-2 gap-y-1 text-[0.8125rem] text-faint ${
+            className={`${note ? 'mt-1.5' : 'mt-3.5'} flex min-h-5 flex-wrap items-center gap-x-2 gap-y-1 text-[0.8125rem] text-faint ${offTouch} ${
               center ? 'justify-center' : ''
             }`}
           >
-            {state === 'pending' ? null : state === 'unreachable' ? (
-              // The releases lookup broke — GitHub's REST listing has answered 504 for
-              // every repo at once before now, while /releases/latest stayed up. Saying
-              // "not available yet" here would blame the product for someone else's
-              // outage and leave the visitor stuck, so name it and hand over the link
-              // that still works.
-              <p data-testid="download-unreachable">
-                {t('download.unreachable')}{' '}
-                <a
-                  href={RELEASES}
-                  className="text-muted underline underline-offset-2 transition-colors hover:text-blue"
-                  onClick={() => trackDownload({ href: RELEASES, os, location })}
-                >
-                  {t('download.unreachableLink')}
-                </a>
-              </p>
-            ) : state === 'unsupported' ? (
+            {state === 'pending' ? null : state === 'unsupported' ? (
               <p data-testid="download-unsupported">{t('download.unsupported')}</p>
             ) : (
-              <>
-                {facts.length > 0 && (
-                  <span data-testid="download-facts" className="font-mono text-faint tabular-nums">
-                    {facts.map((fact) => fact.replaceAll(' ', '\u00a0')).join(' · ')}
-                  </span>
-                )}
-                {alternatives && (
-                  <span aria-hidden="true" className="hidden sm:inline">
-                    ·
-                  </span>
-                )}
-                {alternatives}
-              </>
+              facts.length > 0 && (
+                <span data-testid="download-facts" className="font-mono text-faint tabular-nums">
+                  {facts.map((fact) => fact.replaceAll(' ', '\u00a0')).join(' · ')}
+                </span>
+              )
             )}
           </div>
         </>
       )}
-      {!showMeta && alternatives && <p className="mt-2 text-sm text-faint">{alternatives}</p>}
+      {alternatives}
     </>
   )
 }

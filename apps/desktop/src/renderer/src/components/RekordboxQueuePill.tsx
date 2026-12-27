@@ -1,4 +1,4 @@
-import { Clock } from 'lucide-react'
+import { Clock, Loader2 } from 'lucide-react'
 import type React from 'react'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -55,8 +55,28 @@ export function RekordboxQueuePill({
     setConfirming(false)
   }, [hidden])
   if (!text) return null
+  // Once the program closes the same tracks are written and the words change length: the pill
+  // holds both, unseen in its own cell, so the pills to its left never slide when they change.
+  const sizes =
+    state.tracks > 0 || state.changes > 0
+      ? [
+          pillText(tr, { ...state, writing: undefined, halted: undefined }, words),
+          pillText(tr, { ...state, writing: true, halted: undefined }, words),
+        ]
+      : []
   return (
-    <div ref={rootRef} className="relative">
+    <div ref={rootRef} className="relative grid">
+      {sizes.map((size) => (
+        <span
+          key={size}
+          data-testid={`${testid}-pill-sizer`}
+          aria-hidden="true"
+          className="invisible col-start-1 row-start-1 flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs"
+        >
+          <span className="h-3 w-3 shrink-0" />
+          {size}
+        </span>
+      ))}
       <button
         type="button"
         data-testid={`${testid}-pill`}
@@ -65,9 +85,17 @@ export function RekordboxQueuePill({
           setOpen((v) => !v)
           setConfirming(false)
         }}
-        className="press flex items-center gap-1.5 rounded-full border border-[var(--color-line-strong)] px-2.5 py-1 text-xs text-fg-muted hover:bg-[var(--color-hover)] hover:text-fg"
+        className="press col-start-1 row-start-1 flex items-center justify-center gap-1.5 rounded-full border border-[var(--color-line-strong)] px-2.5 py-1 text-xs text-fg-muted hover:bg-[var(--color-hover)] hover:text-fg"
       >
-        <Clock className="h-3 w-3" aria-hidden="true" />
+        {state.writing && !state.halted ? (
+          <Loader2
+            data-testid={`${testid}-pill-writing`}
+            className="h-3 w-3 animate-spin motion-reduce:animate-none"
+            aria-hidden="true"
+          />
+        ) : (
+          <Clock data-testid={`${testid}-pill-waiting`} className="h-3 w-3" aria-hidden="true" />
+        )}
         {text}
       </button>
       {open && (

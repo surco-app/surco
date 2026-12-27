@@ -183,6 +183,16 @@ describe('settings search index labels', () => {
   })
 })
 
+describe('the Settings hint of the automatic name', () => {
+  // It says which button of the editor is no longer needed, so it has to use its words.
+  it.each(Object.entries({ ca, de, en, es, fr, it: itIT, ja, 'pt-BR': ptBR }))(
+    'names the button as the editor shows it in %s',
+    (_, l) => {
+      expect(l.settings.autoApplyFilenameHint).toContain(l.editor.regenerate)
+    },
+  )
+})
+
 describe('Japanese help names the translated controls', () => {
   it('uses the labels shown in settings and the editor', () => {
     expect(ja.editor.qualityBitsPaddedNote).toContain(ja.settings.bitDepths.corrected)

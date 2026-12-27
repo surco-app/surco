@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   CUE_GRID_TOLERANCE,
   cueGridDrift,
+  cuesOffBar,
   DEFAULT_CUE_GRID_TOLERANCE,
   nearestBeatMs,
   normalizeCueGridTolerance,
@@ -88,5 +89,30 @@ describe('nearestBeatMs', () => {
     expect(nearestBeatMs(1086, beats)).toBe(1100)
     expect(nearestBeatMs(5585, beats)).toBe(5600)
     expect(nearestBeatMs(-380, beats)).toBe(-400)
+  })
+})
+
+// A cue the DJ jumps to starts a phrase: on the 2 or the 4 of the bar the deck counts from the
+// wrong beat. When every cue of a track is off the 1 it is the grid's 1 that is shifted.
+describe('cuesOffBar', () => {
+  const bars = Array.from({ length: 64 }, (_, i) => ({ ms: 100 + i * 500, beat: (i % 4) + 1 }))
+
+  it('says nothing while every cue on a beat is on the 1 of its bar', () => {
+    expect(cuesOffBar([100, 2100, 4105], bars)).toBeNull()
+  })
+
+  it('tells some cues from all of them', () => {
+    expect(cuesOffBar([100, 2600], bars)).toBe('some')
+    expect(cuesOffBar([600, 3100], bars)).toBe('all')
+  })
+
+  it('leaves to the off-beat measure a cue that sits on no beat at all', () => {
+    expect(cuesOffBar([850], bars)).toBeNull()
+    expect(cuesOffBar([850, 600], bars)).toBe('all')
+  })
+
+  it('says nothing without cues or without a grid', () => {
+    expect(cuesOffBar([], bars)).toBeNull()
+    expect(cuesOffBar([600], [])).toBeNull()
   })
 })

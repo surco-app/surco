@@ -2,6 +2,7 @@ import type React from 'react'
 import { useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { UsbFilesystem } from '../../../shared/types'
+import { PRIMARY_BUTTON, SECONDARY_BUTTON } from '../lib/buttons'
 import { formatFileSize } from '../lib/properties'
 import { bytesDone, bytesToCopy, exportCounts, formatSpan, speed, timeLeft } from '../lib/usbExport'
 import { type UsbExportStore, usbExportStore, useUsbExportState } from '../lib/usbExportStore'
@@ -46,7 +47,7 @@ export function UsbExportProgress({
   }, [copying])
   return (
     <div className="flex max-h-[80vh] min-h-0 flex-col">
-      <header className="px-4 pt-4 pb-2">
+      <header className="px-6 pt-4 pb-2">
         <div className="h-0.5 w-full overflow-hidden rounded bg-[var(--color-line)]">
           <div
             data-testid="usb-overall"
@@ -76,7 +77,7 @@ export function UsbExportProgress({
         ))}
       </ol>
       {state.phase === 'done' && state.result && (
-        <p data-testid="usb-done" role="status" className="px-4 pt-3 text-sm">
+        <p data-testid="usb-done" role="status" className="px-6 pt-3 text-sm">
           {tr('usbExport.progress.done', {
             count: state.result.tracks,
             time: formatSpan(state.result.ms, tr),
@@ -86,21 +87,21 @@ export function UsbExportProgress({
         </p>
       )}
       {state.phase === 'done' && state.result?.syncFiles === false && (
-        <p data-testid="usb-sync-files" role="alert" className="px-4 pt-1 text-sm text-danger">
+        <p data-testid="usb-sync-files" role="alert" className="px-6 pt-1 text-sm text-danger">
           {tr('usbExport.errors.sync-files')}
         </p>
       )}
       {state.phase === 'cancelled' && (
-        <p data-testid="usb-cancelled" role="status" className="px-4 pt-3 text-sm">
+        <p data-testid="usb-cancelled" role="status" className="px-6 pt-3 text-sm">
           {tr('usbExport.progress.cancelled')}
         </p>
       )}
       {state.phase === 'error' && state.reason && (
-        <p data-testid="usb-error" role="alert" className="px-4 pt-3 text-sm text-danger">
+        <p data-testid="usb-error" role="alert" className="px-6 pt-3 text-sm text-danger">
           {tr(`usbExport.errors.${state.reason}`)}
         </p>
       )}
-      <footer className="flex items-center gap-3 border-t border-[var(--color-line)] px-4 py-3 text-xs text-fg-muted">
+      <footer className="flex items-center gap-3 border-t border-[var(--color-line)] px-6 py-3 text-xs text-fg-muted">
         <span data-testid="usb-footer" className="min-w-0 truncate">
           {[
             footer.name,
@@ -120,18 +121,22 @@ export function UsbExportProgress({
               type="button"
               data-testid="usb-cancel"
               onClick={onCancel}
-              className="press rounded-md px-3 py-1.5 text-sm hover:bg-[var(--color-hover)]"
+              className={SECONDARY_BUTTON}
             >
               {tr('usbExport.progress.cancel')}
             </button>
           )}
           {state.phase === 'copying' && state.cancelling && (
-            <span data-testid="usb-cancelling" role="status" className="px-3 py-1.5 text-sm">
+            <span
+              data-testid="usb-cancelling"
+              role="status"
+              className="px-3 py-2 text-sm font-medium"
+            >
               {tr('usbExport.progress.cancelling')}
             </span>
           )}
           {state.phase === 'database' && (
-            <span data-testid="usb-finishing" className="px-3 py-1.5 text-sm">
+            <span data-testid="usb-finishing" className="px-3 py-2 text-sm font-medium">
               {tr('usbExport.progress.finishing')}
             </span>
           )}
@@ -140,7 +145,7 @@ export function UsbExportProgress({
               type="button"
               data-testid="usb-background"
               onClick={onBackground}
-              className="press rounded-md bg-[var(--color-hover)] px-3 py-1.5 text-sm"
+              className={SECONDARY_BUTTON}
             >
               {tr('usbExport.progress.background')}
             </button>
@@ -149,7 +154,7 @@ export function UsbExportProgress({
               type="button"
               data-testid="usb-close"
               onClick={onClose}
-              className="press rounded-md bg-[var(--color-accent)] px-3 py-1.5 text-sm text-[var(--color-on-accent)]"
+              className={PRIMARY_BUTTON}
             >
               {tr('usbExport.progress.close')}
             </button>

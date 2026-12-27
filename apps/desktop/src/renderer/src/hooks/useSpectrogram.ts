@@ -1,6 +1,7 @@
 import { type QueryClient, skipToken, type UseQueryResult, useQuery } from '@tanstack/react-query'
-import type { SpectrumResult, SpectrumVerdict } from '../../../shared/types'
-import { analysisOptions, cancellableAnalysisOptions } from '../lib/analysisQueries'
+import type { LoudnessResult, SpectrumResult, SpectrumVerdict } from '../../../shared/types'
+import { analysisKey, analysisOptions, cancellableAnalysisOptions } from '../lib/analysisQueries'
+import { withSignal } from '../lib/quality'
 
 // The one definition of a spectrogram cache entry. Four call sites share the cache —
 // this hook, the hover prefetch, the analyze sweep and the list's verdict reader —
@@ -42,14 +43,25 @@ export function cachedSpectrumOf(
   client: QueryClient,
   inputPath: string,
 ): SpectrumVerdict | undefined {
-  return (
+  return withSignal<SpectrumVerdict>(
     client.getQueryData<SpectrumResult>(spectrogramOptions(inputPath).queryKey) ??
-    client.getQueryData<SpectrumVerdict>(spectrumVerdictKey(inputPath))
+      client.getQueryData<SpectrumVerdict>(spectrumVerdictKey(inputPath)),
+    client.getQueryData<LoudnessResult | null>(analysisKey('loudness', inputPath)),
+    client.getQueryData<number>(['loudnessVerdict', inputPath]),
   )
 }
 
 export function useCachedSpectrum(inputPath: string): SpectrumVerdict | undefined {
   const full = useQuery({ ...spectrogramOptions(inputPath), enabled: false }).data
   const verdict = useQuery({ queryKey: spectrumVerdictKey(inputPath), queryFn: skipToken }).data
-  return full ?? (verdict as SpectrumVerdict | undefined)
+  const loudness = useQuery({
+    ...analysisOptions('loudness', inputPath, () => window.api.loudness(inputPath, 'low')),
+    enabled: false,
+  }).data
+  const lufs = useQuery({ queryKey: ['loudnessVerdict', inputPath], queryFn: skipToken }).data
+  return withSignal(
+    full ?? (verdict as SpectrumVerdict | undefined),
+    loudness,
+    lufs as number | undefined,
+  )
 }

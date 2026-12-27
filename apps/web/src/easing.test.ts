@@ -8,6 +8,10 @@ import Header from './components/Header'
 import { loadI18n } from './i18n'
 
 const css = readFileSync(fileURLToPath(new URL('./index.css', import.meta.url)), 'utf8')
+const portada = readFileSync(
+  fileURLToPath(new URL('./components/scrollHome.css', import.meta.url)),
+  'utf8',
+)
 const CURVE = 'cubic-bezier(0.22, 1, 0.36, 1)'
 const i18n = await loadI18n('en')
 
@@ -24,6 +28,7 @@ describe('the strong ease-out curve', () => {
   it('is declared once on :root and nowhere else spelled out', () => {
     expect(css).toMatch(/:root\s*\{[^}]*--ease-strong:\s*cubic-bezier\(0\.22, 1, 0\.36, 1\)/)
     expect(css.split(CURVE)).toHaveLength(2)
+    expect(portada).not.toContain(CURVE)
   })
 
   it('drives the label pop and the language offer instead of the weak built-in ease-out', () => {

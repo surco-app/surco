@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import en from '../i18n/locales/en.json'
+import es from '../i18n/locales/es.json'
 import { groupByTab, searchSettings } from './settingsSearch'
 import { SETTINGS_SEARCH_INDEX, type SettingsSearchEntry } from './settingsSearchIndex'
 
@@ -118,6 +119,24 @@ describe('the shipped index', () => {
     const general = SETTINGS_SEARCH_INDEX.filter((e) => e.tab === 'general').map((e) => e.id)
     expect(general.indexOf('headphones')).toBe(general.indexOf('audioOutput') + 1)
     expect(ids('headphones')).toContain('headphones')
+  })
+
+  // Both checkboxes change what is left after a batch: a DJ who wants the list or the source
+  // gone types what the label says and has to land on it, in their own language too.
+  it.each([
+    ['en', 'clearListAfterConvert', en],
+    ['en', 'removeSourceAfterOutput', en],
+    ['es', 'clearListAfterConvert', es],
+    ['es', 'removeSourceAfterOutput', es],
+  ])('finds %s «%s» under Output by typing its label', (_lang, id, locale) => {
+    const tr = (key: string): string => {
+      const value = key
+        .split('.')
+        .reduce<unknown>((node, part) => (node as Record<string, unknown>)?.[part], locale)
+      return typeof value === 'string' ? value : key
+    }
+    const hits = searchSettings(tr(`settings.${id}`), SETTINGS_SEARCH_INDEX, tr)
+    expect(hits.map((h) => [h.entry.id, h.entry.tab])).toContainEqual([id, 'destination'])
   })
 
   it('finds a tab with no labelled settings by its name', () => {

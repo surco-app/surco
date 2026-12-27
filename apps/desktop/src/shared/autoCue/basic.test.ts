@@ -52,7 +52,15 @@ describe('basicEngine', () => {
   it('never claims a proposal is sure, so the editor shows them as doubtful', () => {
     const out = basicEngine.dropProposals(input([{ ms: barMs(16), kind: 'chorus' }]), null)
     expect(out).toHaveLength(1)
-    expect(out.every((p) => !p.sure && p.quietBars === 0)).toBe(true)
+    expect(out.every((p) => !p.sure)).toBe(true)
+  })
+
+  // It reads rekordbox's phrases and never listens for the bass, so it cannot say whether
+  // there was a break before a drop: it leaves the measure out rather than claim none.
+  it('leaves out the bass it never listened to, so no reason is shown for it', () => {
+    const out = basicEngine.dropProposals(input([{ ms: barMs(16), kind: 'chorus' }]), null)
+    expect(out).toEqual([{ ms: barMs(16), sure: false }])
+    expect(out.every((p) => !('quietBars' in p))).toBe(true)
   })
 
   it('ignores a taste learned by the official build', () => {

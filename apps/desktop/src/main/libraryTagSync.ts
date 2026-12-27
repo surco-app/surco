@@ -14,16 +14,32 @@ export function tagSyncOf(result: FlushResult, runningReason: string): LibraryTa
   if (result.blocked === runningReason) return { outcome: 'open' }
   if (result.blocked === 'collection-missing') return { outcome: 'missing' }
   if (result.blocked) return { outcome: 'failed' }
-  return result.written > 0 ? { outcome: 'updated', count: result.written } : { outcome: 'nothing' }
+  const left = result.skipped.filter((s) => s.reason === 'changed').length
+  return landedOf(result.written, left + (result.keptInPart ?? 0))
+}
+
+export function landedOf(count: number, left = 0): LibraryTagSync {
+  const kept = left > 0 ? { kept: left } : {}
+  return count > 0 ? { outcome: 'updated', count, ...kept } : { outcome: 'nothing', ...kept }
 }
 
 let flushChain: Promise<unknown> = Promise.resolve()
+let beforeFlush: (() => Promise<unknown>) | undefined
+
+export function beforeEachLibraryFlush(run: () => Promise<unknown>): () => void {
+  beforeFlush = run
+  return () => {
+    beforeFlush = undefined
+  }
+}
 
 // One library write at a time across the app: a conversion run's flush and a review's
 // sync touch the same databases, and Engine's m.db is rewritten outside engineLibrary's
 // own queue, under the same temp names.
 export function serialLibraryFlush<T>(task: () => Promise<T>): Promise<T> {
-  const run = flushChain.then(task, task)
+  const before = beforeFlush
+  const turn = before ? () => before().then(task, task) : task
+  const run = flushChain.then(turn, turn)
   flushChain = run.catch(() => undefined)
   return run
 }

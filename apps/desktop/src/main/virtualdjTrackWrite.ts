@@ -1,18 +1,28 @@
 import { existsSync, readFileSync, statSync } from 'node:fs'
+import { posix } from 'node:path'
 import log from 'electron-log/main'
+import { sameName, saysNew } from '../shared/sameName'
 import type { LibraryRepointResult } from './libraryRepointFlush'
+import { DRIVE_NOTICE, type DriveAccess, macDriveOf, throughBootLink } from './macDrive'
 import type { RekordboxRepoint } from './rekordboxBatch'
 import type { OpOutcome, TagsOp, TrackOp } from './rekordboxQueueOps'
 import type { SeratoTagField } from './seratoDatabaseWrite'
 import { songIn } from './virtualdjCuesWrite'
 import { parseVirtualdjDatabase } from './virtualdjDatabase'
 import {
+  virtualdjEmptyDatabase,
   virtualdjLengthWritable,
-  withVirtualdjSongAdded,
+  virtualdjSongBlock,
+  virtualdjTakesSongs,
   withVirtualdjSongMoved,
   withVirtualdjTags,
 } from './virtualdjDatabaseWrite'
-import { type VirtualdjRoot, virtualdjPathOf, virtualdjStoredPath } from './virtualdjLibrary'
+import {
+  isVirtualdjHome,
+  type VirtualdjRoot,
+  virtualdjPathOf,
+  virtualdjStoredPath,
+} from './virtualdjLibrary'
 import {
   commitVirtualdjDraft,
   createVirtualdjDraft,
@@ -116,10 +126,70 @@ function sizeOf(path: string): number | null {
   }
 }
 
+interface Held {
+  xml: string
+  keys: Set<string>
+  stored: Set<string>
+}
+
+const heldIn = new WeakMap<VirtualdjDraft, Map<string, { rewrites: number; held: Held | null }>>()
+
+// What a database of the draft holds, read once while only songs are added: a transfer adds
+// thousands of tracks in one batch, and reading the whole database again for each one made
+// 8.000 take a minute and a half.
+function heldBy(draft: VirtualdjDraft, root: VirtualdjRoot): Held | null {
+  const file = virtualdjDatabaseOf(root)
+  let files = heldIn.get(draft)
+  if (!files) {
+    files = new Map()
+    heldIn.set(draft, files)
+  }
+  const known = files.get(file)
+  if (known && known.rewrites === draft.rewrites(file)) return known.held
+  const xml = draft.read(file)
+  const songs = xml === null ? null : draft.songsOf(file)
+  const held =
+    xml === null || songs === null
+      ? null
+      : {
+          xml,
+          keys: new Set(songs.map((s) => virtualdjPathKey(virtualdjPathOf(root, s.path)))),
+          stored: new Set(songs.map((s) => s.path)),
+        }
+  files.set(file, { rewrites: draft.rewrites(file), held })
+  return held
+}
+
+const heldAnywhere = (draft: VirtualdjDraft, roots: VirtualdjRoot[], path: string): boolean =>
+  roots.some((root) => heldBy(draft, root)?.keys.has(virtualdjPathKey(path)))
+
+// A Mac drive with no VirtualDJ database yet gets the one VirtualDJ would make there, in the
+// draft, once a track of the batch is going in on that drive: empty is that database.
+function newDriveRoot(
+  draft: VirtualdjDraft,
+  path: string,
+  roots: VirtualdjRoot[],
+  volumes: string,
+): { root: VirtualdjRoot; path: string; access: DriveAccess; empty?: string } | null {
+  const on = macDriveOf(path, volumes, roots, draft)
+  const home = roots.find(isVirtualdjHome)
+  if (!on || !home || home.root !== '/') return null
+  const found = { path: on.path, access: on.access }
+  const known = roots.find((r) => r.root === on.drive)
+  if (known) return { ...found, root: known }
+  const root: VirtualdjRoot = { dir: posix.join(on.drive, 'VirtualDJ'), root: on.drive }
+  if (draft.read(virtualdjDatabaseOf(root)) !== null) return { ...found, root }
+  const homeXml = draft.read(virtualdjDatabaseOf(home))
+  const empty = homeXml === null ? null : virtualdjEmptyDatabase(homeXml)
+  if (empty === null) return null
+  return { ...found, root, empty }
+}
+
 export function applyVirtualdjTrack(
   draft: VirtualdjDraft,
   op: TrackOp,
   roots: VirtualdjRoot[],
+  volumes: string,
 ): OpOutcome {
   const done: OpOutcome = { id: op.id, applied: true, notices: [] }
   const notAdded: OpOutcome = {
@@ -127,8 +197,8 @@ export function applyVirtualdjTrack(
     applied: false,
     notices: [{ code: 'not-added', track: op.label }],
   }
-  if (songIn(draft, roots, op.path) || (!op.add && op.wanted.length === 0)) return done
-  if (op.from && songIn(draft, roots, op.from))
+  if (heldAnywhere(draft, roots, op.path) || (!op.add && op.wanted.length === 0)) return done
+  if (op.from && heldAnywhere(draft, roots, op.from))
     return {
       id: op.id,
       applied: op.wanted.length > 0,
@@ -139,21 +209,47 @@ export function applyVirtualdjTrack(
         playlist: target.name,
       })),
     }
-  const root = virtualdjRootFor(op.path, roots)
-  const file = root && virtualdjDatabaseOf(root)
-  const xml = file && draft.read(file)
-  const size = sizeOf(op.path)
-  if (!root || !file || !xml || !op.meta || size === null) return notAdded
-  const next = withVirtualdjSongAdded(xml, {
-    path: virtualdjStoredPath(root, op.path, xml),
-    size,
-    title: op.meta.title,
-    artist: op.meta.artist,
-    album: op.meta.album,
-    genre: op.meta.genre,
-  })
-  if (!next) return notAdded
-  draft.write(file, next)
+  // How VirtualDJ stores a network path is not measured: no database takes one new.
+  if (/^[\\/]{2}/.test(op.path))
+    return { ...notAdded, notices: [{ code: 'network-path', track: op.label }] }
+  // A disk that did not answer is not read either: reading it would hang the batch.
+  if (macDriveOf(op.path, volumes, roots, draft)?.access === 'silent')
+    return { ...notAdded, notices: [{ code: 'disk-not-answering', track: op.label }] }
+  const onDrive = newDriveRoot(draft, op.path, roots, volumes)
+  const file = onDrive?.path ?? throughBootLink(op.path, volumes, draft)
+  const root = onDrive?.root ?? virtualdjRootFor(file, roots)
+  if (!root) return { ...notAdded, notices: [{ code: 'disk-unknown', track: op.label }] }
+  const empty = onDrive?.empty
+  const held =
+    empty === undefined ? heldBy(draft, root) : { xml: empty, keys: new Set(), stored: new Set() }
+  const size = sizeOf(file)
+  if (size === null) return { ...notAdded, notices: [{ code: 'file-missing', track: op.label }] }
+  if (!held || !op.meta) return notAdded
+  // The songs added before this one spell their paths after the ones held, so the database
+  // as read spells this one the same.
+  const path = virtualdjStoredPath(root, file, held.xml)
+  // Held under another spelling of the drive's name: already there.
+  if (held.stored.has(path)) return done
+  // Writing there would fail the whole batch, the other disks' tracks with it.
+  if (onDrive && onDrive.access !== 'writable')
+    return { ...notAdded, notices: [{ code: DRIVE_NOTICE[onDrive.access], track: op.label }] }
+  if (!virtualdjTakesSongs(held.xml))
+    return { ...notAdded, notices: [{ code: 'library-unwritable', track: op.label }] }
+  if (empty !== undefined) draft.write(virtualdjDatabaseOf(root), empty)
+  draft.append(
+    virtualdjDatabaseOf(root),
+    virtualdjSongBlock({
+      path,
+      size,
+      title: op.meta.title,
+      artist: op.meta.artist,
+      album: op.meta.album,
+      genre: op.meta.genre,
+    }),
+  )
+  const heldNow = heldBy(draft, root) ?? held
+  heldNow.stored.add(path)
+  heldNow.keys.add(virtualdjPathKey(virtualdjPathOf(root, path)))
   return done
 }
 
@@ -171,8 +267,6 @@ const HELD: Record<SeratoTagField, 'title' | 'artist' | 'album' | 'genre'> = {
   tgen: 'genre',
 }
 
-const sameText = (a: string, b: string): boolean => a.normalize('NFC') === b.normalize('NFC')
-
 export function applyVirtualdjTags(
   draft: VirtualdjDraft,
   op: TagsOp,
@@ -188,9 +282,9 @@ export function applyVirtualdjTags(
   const { file, xml, song } = found
   const from = Object.entries(op.from ?? {}) as [SeratoTagField, string][]
   const fields = Object.entries(op.fields) as [SeratoTagField, string][]
-  if (fields.every(([tag, to]) => sameText(song[HELD[tag]], to)))
+  if (fields.every(([tag, to]) => saysNew(song[HELD[tag]], { from: op.from?.[tag] ?? '', to })))
     return { id: op.id, applied: true, notices: [] }
-  if (!from.every(([tag, was]) => sameText(song[HELD[tag]], was))) return refused('tags-changed')
+  if (!from.every(([tag, was]) => sameName(song[HELD[tag]], was))) return refused('tags-changed')
   const tags: Partial<Record<'Title' | 'Author' | 'Album' | 'Genre', string>> = {}
   for (const [tag, value] of Object.entries(op.fields) as [SeratoTagField, string][])
     tags[TAG[tag]] = value

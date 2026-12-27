@@ -1,3 +1,6 @@
+import { mkdtemp } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import type { ActivityEvent, LibraryReplaceOutcome } from '../shared/types'
 import { createActivity } from './activity'
@@ -7,7 +10,9 @@ vi.mock('./settings', () => ({ getSettings: () => ({ traktorNmlPath: '' }) }))
 
 import {
   libraryOutcomes,
+  type MeasuredPair,
   outcomeOf,
+  type PairMeasure,
   type ReplaceDuplicatesDeps,
   type ReplacePair,
   replaceDuplicates,
@@ -15,12 +20,23 @@ import {
   traktorDuplicateStep,
   virtualdjDuplicateStep,
 } from './duplicateReplace'
+import { createReplacedStore } from './replacedStore'
 
 const PAIR: ReplacePair = { from: '/m/old.aiff', to: '/m/keep.aiff', shared: false }
 const SHARED: ReplacePair = { from: '/m/same.aiff', to: '/m/same2.aiff', shared: true }
+const MEASURE: PairMeasure = {
+  shift: { moved: 120 },
+  replaceAudio: { oldShiftMs: 0, newShiftMs: 0, sampleRateHz: 44100 },
+}
 
 const step = (outcome: LibraryReplaceOutcome) =>
   vi.fn(async (pairs: unknown[]) => pairs.map(() => outcome))
+// A writer that moves every pair as a Replace, so it takes each one's measure first.
+const moving = (outcome: LibraryReplaceOutcome) =>
+  vi.fn(async (pairs: MeasuredPair[]) => {
+    for (const pair of pairs) await pair.measure?.()
+    return pairs.map(() => outcome)
+  })
 
 function deps(over: Partial<ReplaceDuplicatesDeps> = {}): ReplaceDuplicatesDeps {
   return {
@@ -72,6 +88,109 @@ describe('replaceDuplicates', () => {
     ])
     expect(calls).toEqual(['traktor', 'rekordbox', 'engine', 'used', 'trash'])
     expect(d.libraries.rekordbox).toHaveBeenCalledWith([{ from: PAIR.from, to: PAIR.to }])
+  })
+
+  // Decoding costs seconds a pair, and only a writer knows, once it has read its library, which
+  // pairs it moves as a Replace: each pair carries its measure for the writer to take.
+  it('measures a pair only when a library takes its measure', async () => {
+    const measure = vi.fn(async () => MEASURE)
+    const d = deps({
+      measure,
+      libraries: { rekordbox: step('repointed'), serato: step('replaced') },
+    })
+    await replaceDuplicates([PAIR], d)
+    expect(measure).not.toHaveBeenCalled()
+  })
+
+  // Every library moves its row by the same shift, so the pair is decoded once however many
+  // libraries ask, and pairs one after the other so a review never starves the analyses.
+  it('decodes each pair once, one pair at a time, however many libraries take its measure', async () => {
+    const other: ReplacePair = { from: '/m/old2.aiff', to: '/m/keep2.aiff', shared: false }
+    let running = 0
+    let most = 0
+    const measure = vi.fn(async () => {
+      running += 1
+      most = Math.max(most, running)
+      await new Promise((resolve) => setTimeout(resolve, 5))
+      running -= 1
+      return MEASURE
+    })
+    const seen: PairMeasure[] = []
+    const taking = vi.fn(async (pairs: MeasuredPair[]) => {
+      const found = await Promise.all(pairs.map((p) => p.measure?.()))
+      seen.push(...(found as PairMeasure[]))
+      return pairs.map(() => 'repointed' as const)
+    })
+    const d = deps({ measure, libraries: { rekordbox: taking, engine: taking } })
+    await replaceDuplicates([PAIR, SHARED, other], d)
+    expect(measure.mock.calls).toEqual([
+      [{ from: PAIR.from, to: PAIR.to }],
+      [{ from: other.from, to: other.to }],
+    ])
+    expect(most).toBe(1)
+    expect(seen).toEqual([MEASURE, MEASURE, MEASURE, MEASURE])
+  })
+
+  // Counting the kept file's samples decodes it whole, and only Engine DJ and VirtualDJ store
+  // the count: it is taken when such a library asks, once per pair, never beside another decode.
+  it("counts the kept file's samples only when a library asks, once, one decode at a time", async () => {
+    let running = 0
+    let most = 0
+    const decode = <T>(value: T) =>
+      vi.fn(async () => {
+        running += 1
+        most = Math.max(most, running)
+        await new Promise((resolve) => setTimeout(resolve, 5))
+        running -= 1
+        return value
+      })
+    const measure = decode(MEASURE)
+    const countSamples = decode(44100 * 61)
+    const counting = vi.fn(async (pairs: MeasuredPair[]) => {
+      await Promise.all(pairs.map((p) => Promise.all([p.measure?.(), p.samples?.()])))
+      return pairs.map(() => 'repointed' as const)
+    })
+    const other: ReplacePair = { from: '/m/old2.aiff', to: '/m/keep2.aiff', shared: false }
+    await replaceDuplicates(
+      [PAIR, other],
+      deps({ measure, countSamples, libraries: { engine: counting, virtualdj: counting } }),
+    )
+    expect(countSamples.mock.calls).toEqual([[PAIR.to], [other.to]])
+    expect(most).toBe(1)
+  })
+
+  it('counts no samples when only libraries that do not store them move the pair', async () => {
+    const countSamples = vi.fn(async () => 1)
+    await replaceDuplicates(
+      [PAIR],
+      deps({
+        measure: vi.fn(async () => MEASURE),
+        countSamples,
+        libraries: { rekordbox: moving('repointed'), traktor: moving('repointed') },
+      }),
+    )
+    expect(countSamples).not.toHaveBeenCalled()
+  })
+
+  // A file that cannot be decoded is a Replace's unreadable measure: the row still moves, with
+  // its analysis cleared and no cue moved, and the DJ is told.
+  it('hands on a measure that failed as unreadable', async () => {
+    let found: PairMeasure | undefined
+    const d = deps({
+      measure: vi.fn().mockRejectedValue(new Error('no audio')),
+      libraries: {
+        rekordbox: async (pairs) => {
+          found = await pairs[0].measure?.()
+          return ['repointed']
+        },
+      },
+    })
+    await replaceDuplicates([PAIR], d)
+    expect(found).toEqual({
+      shift: { unmoved: 'unreadable' },
+      replaceAudio: { oldShiftMs: 0, newShiftMs: 0 },
+    })
+    expect(d.warn).toHaveBeenCalled()
   })
 
   // Measured: some Music duplicates are two entries on one file. Trashing it would take the
@@ -301,6 +420,269 @@ describe('replaceDuplicates', () => {
   })
 })
 
+// The kept file may be another download, rip or master, and a Replace onto it would leave the
+// track in To review: removing the copy leaves it there the same way, so the DJ checks the cues.
+describe('replaceDuplicates in To review', () => {
+  async function store() {
+    return createReplacedStore(join(await mkdtemp(join(tmpdir(), 'surco-dupreview-')), 'r.json'))
+  }
+  const measured = (shift: PairMeasure['shift']) => vi.fn(async () => ({ ...MEASURE, shift }))
+
+  it.each([
+    ['a measured shift', { moved: 120 }],
+    ['no match', { unmoved: 'noMatch' }],
+  ] as const)(
+    'leaves a moved rekordbox row in To review with %s, as a Replace does',
+    async (_, shift) => {
+      const review = await store()
+      await replaceDuplicates(
+        [PAIR],
+        deps({ libraries: { rekordbox: moving('repointed') }, measure: measured(shift), review }),
+      )
+      expect(review.list()).toEqual([
+        {
+          newPath: PAIR.to,
+          oldPath: PAIR.from,
+          replacedAt: expect.any(Number),
+          shift,
+          pending: ['rekordbox'],
+        },
+      ])
+      expect(review.review(PAIR.to, ['rekordbox'])).not.toBeNull()
+      expect(review.list()).toEqual([])
+    },
+  )
+
+  // Engine DJ, VirtualDJ and Traktor move the row by the same measure, and Serato moves it with
+  // its cues left in the removed file: the DJ checks the cues there too, in the one entry, since
+  // a second entry on the kept file would drop the first one's programs.
+  it.each([
+    ['Engine DJ', { engine: moving('repointed') }, ['engine']],
+    ['VirtualDJ', { virtualdj: moving('repointed') }, ['virtualdj']],
+    ['Traktor', { traktor: moving('repointed') }, ['traktor']],
+    ['Serato', { serato: moving('repointed') }, ['serato']],
+    [
+      'rekordbox and Engine DJ',
+      { rekordbox: moving('repointed'), engine: moving('repointed') },
+      ['rekordbox', 'engine'],
+    ],
+  ] as const)('leaves a row %s moved in To review', async (_, libraries, pending) => {
+    const review = await store()
+    await replaceDuplicates(
+      [PAIR],
+      deps({ libraries, measure: measured({ unmoved: 'noMatch' }), review }),
+    )
+    expect(review.list()).toEqual([expect.objectContaining({ newPath: PAIR.to, pending })])
+  })
+
+  // VirtualDJ moves a removed copy only its lists name, with no song and no cues of its own to
+  // check: it must not be told to check cues that a measure moved elsewhere.
+  it('leaves out a library that moved the pair without taking its measure', async () => {
+    const review = await store()
+    await replaceDuplicates(
+      [PAIR],
+      deps({
+        libraries: { rekordbox: moving('repointed'), virtualdj: step('repointed') },
+        measure: measured({ moved: 120 }),
+        review,
+      }),
+    )
+    expect(review.list()).toEqual([expect.objectContaining({ pending: ['rekordbox'] })])
+  })
+
+  // Serato's row moved without its cues, which stayed in the removed file's tags: whatever the
+  // measure said, Serato shows not moved, while rekordbox, which moved its cues, keeps the shift.
+  it.each([
+    ['alone', { serato: moving('repointed') }, ['serato']],
+    [
+      'with rekordbox',
+      { rekordbox: moving('repointed'), serato: moving('repointed') },
+      ['rekordbox', 'serato'],
+    ],
+  ] as const)('marks Serato as having left its cues behind %s', async (_, libraries, pending) => {
+    const review = await store()
+    await replaceDuplicates([PAIR], deps({ libraries, measure: measured({ moved: 120 }), review }))
+    expect(review.list()).toEqual([
+      expect.objectContaining({ shift: { moved: 120 }, pending, cuesLeftIn: ['serato'] }),
+    ])
+  })
+
+  // An earlier duplicate move left Serato's cues behind and still waits there; rekordbox moving
+  // the kept file again must not turn Serato's check green.
+  it('keeps Serato amber when a later move carries its pending check over', async () => {
+    const review = await store()
+    review.add({
+      newPath: PAIR.from,
+      oldPath: '/m/older.mp3',
+      replacedAt: 1,
+      shift: { moved: 30 },
+      pending: ['serato'],
+      cuesLeftIn: ['serato'],
+    })
+    await replaceDuplicates(
+      [PAIR],
+      deps({
+        libraries: { rekordbox: moving('repointed') },
+        measure: measured({ moved: 120 }),
+        review,
+      }),
+    )
+    expect(review.list()).toEqual([
+      expect.objectContaining({ pending: ['rekordbox', 'serato'], cuesLeftIn: ['serato'] }),
+    ])
+  })
+
+  // The removed file was itself a Replace still waiting for the DJ in Traktor: Traktor's row
+  // moved to the kept file too, so its check follows instead of leaving To review unseen.
+  it('keeps what an earlier entry of the removed file still had pending', async () => {
+    const review = await store()
+    review.add({
+      newPath: PAIR.from,
+      oldPath: '/m/older.mp3',
+      replacedAt: 1,
+      shift: { moved: 30 },
+      pending: ['rekordbox', 'traktor'],
+    })
+    await replaceDuplicates(
+      [PAIR],
+      deps({
+        libraries: { rekordbox: moving('repointed') },
+        measure: measured({ moved: 120 }),
+        review,
+      }),
+    )
+    expect(review.list()).toEqual([
+      expect.objectContaining({
+        newPath: PAIR.to,
+        oldPath: PAIR.from,
+        shift: { moved: 120 },
+        pending: ['rekordbox', 'traktor'],
+      }),
+    ])
+    review.review(PAIR.to, ['rekordbox'])
+    expect(review.list()).toEqual([expect.objectContaining({ pending: ['traktor'] })])
+  })
+
+  // rekordbox still waits on the kept file for a Replace it never verified, and a duplicate then
+  // moves only Traktor's row: rekordbox took none of this pair's measure, so it must not show
+  // Traktor's green shift over cues nobody checked.
+  it('shows a program carried from an earlier entry with no shift, and the mover with its own', async () => {
+    const review = await store()
+    review.add({
+      newPath: PAIR.to,
+      oldPath: '/m/older.mp3',
+      replacedAt: 1,
+      shift: { unmoved: 'drift' },
+      pending: ['rekordbox'],
+    })
+    await replaceDuplicates(
+      [PAIR],
+      deps({
+        libraries: { traktor: moving('repointed') },
+        measure: measured({ moved: 0 }),
+        review,
+      }),
+    )
+    // markedIn is how To review shows a program with no shift (shiftShownIn).
+    expect(review.list()).toEqual([
+      expect.objectContaining({
+        shift: { moved: 0 },
+        pending: ['rekordbox', 'traktor'],
+        markedIn: ['rekordbox'],
+      }),
+    ])
+  })
+
+  // Two removed copies of one kept file, the first moved in rekordbox and the second in
+  // Traktor: the second's measure says nothing of the row rekordbox moved by the first.
+  it('does not repaint the first copy’s program with the second copy’s shift', async () => {
+    const review = await store()
+    const second: ReplacePair = { from: '/m/old2.aiff', to: PAIR.to, shared: false }
+    const shifts = new Map([
+      [PAIR.from, { moved: 30 }],
+      [second.from, { moved: 120 }],
+    ])
+    await replaceDuplicates(
+      [PAIR, second],
+      deps({
+        libraries: {
+          rekordbox: vi.fn(async (pairs: MeasuredPair[]) => {
+            await pairs[0].measure?.()
+            return ['repointed' as const, 'none' as const]
+          }),
+          traktor: vi.fn(async (pairs: MeasuredPair[]) => {
+            await pairs[1].measure?.()
+            return ['none' as const, 'repointed' as const]
+          }),
+        },
+        measure: vi.fn(async ({ from }) => ({
+          ...MEASURE,
+          shift: shifts.get(from) ?? MEASURE.shift,
+        })),
+        review,
+      }),
+    )
+    expect(review.list()).toEqual([
+      expect.objectContaining({
+        shift: { moved: 120 },
+        pending: ['rekordbox', 'traktor'],
+        markedIn: ['rekordbox'],
+      }),
+    ])
+  })
+
+  // Surco marked the kept track in Engine DJ with the DJ's cue flow: those cues are Surco's and
+  // still wait for the DJ, whatever rekordbox's move says.
+  it('keeps a mark Surco left on the kept track', async () => {
+    const review = await store()
+    review.markedFor(PAIR.to, 'engine')
+    await replaceDuplicates(
+      [PAIR],
+      deps({
+        libraries: { rekordbox: moving('repointed') },
+        measure: measured({ moved: 120 }),
+        review,
+      }),
+    )
+    expect(review.list()).toEqual([
+      expect.objectContaining({
+        newPath: PAIR.to,
+        oldPath: PAIR.from,
+        pending: ['rekordbox', 'engine'],
+        markedIn: ['engine'],
+      }),
+    ])
+  })
+
+  // Both copies were there: the kept row has its own cues and analysis, nothing to check. An
+  // entry speaks only of a measure some library took.
+  it.each([
+    ['rekordbox kept both rows', { rekordbox: moving('replaced') }],
+    ['Traktor moved the row without taking the measure', { traktor: step('repointed') }],
+    ['no library took the measure', { rekordbox: step('repointed') }],
+  ])('leaves nothing in To review when %s', async (_, libraries) => {
+    const review = await store()
+    await replaceDuplicates([PAIR], deps({ libraries, measure: measured({ moved: 0 }), review }))
+    expect(review.list()).toEqual([])
+  })
+
+  // The libraries have moved: a store that cannot be written costs the entry, never the run.
+  it('still trashes the removed copy when To review cannot be written', async () => {
+    const add = vi.fn(() => {
+      throw new Error('disk full')
+    })
+    const d = deps({
+      libraries: { rekordbox: moving('repointed') },
+      measure: measured({ moved: 0 }),
+      review: { add, list: () => [] },
+    })
+    const [r] = await replaceDuplicates([PAIR], d)
+    expect(add).toHaveBeenCalled()
+    expect(r).toMatchObject({ rekordbox: 'repointed', fileTrashed: true })
+    expect(d.warn).toHaveBeenCalled()
+  })
+})
+
 describe('outcomeOf', () => {
   it('names what a library writer did', () => {
     expect(outcomeOf({ written: true, outcome: 'replaced' })).toBe('replaced')
@@ -399,6 +781,20 @@ describe('traktorDuplicateStep', () => {
         to: { volume: '', dir: '/:m/:', file: 'keep.aiff' },
       },
     ])
+  })
+
+  // The collection moves a lone removed copy's entry by its measure, so the step hands it on.
+  it("hands the collection writer each pair's measure", async () => {
+    const replace = vi.fn().mockResolvedValue({ written: true, outcomes: ['repointed'] })
+    const measure = vi.fn(async () => MEASURE)
+    await traktorDuplicateStep([{ ...PAIR, measure }], {
+      nmlPath: '/c.nml',
+      ensureTraktorClosed: async () => true,
+      showBlockedDialog: vi.fn(),
+      track: vi.fn((_kind, _key, run) => run()),
+      replace,
+    })
+    expect(replace.mock.calls[0][1][0].measure).toBe(measure)
   })
 })
 

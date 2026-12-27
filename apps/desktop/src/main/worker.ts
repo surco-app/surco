@@ -1,16 +1,20 @@
 import os from 'node:os'
 import type { Transferable, Worker } from 'node:worker_threads'
 import { createEmbeddingThread } from './embeddingThread'
+import { engineReading } from './engineReadGate'
 import {
   type EngineReadAnswer,
   type EngineReadArg,
   type EngineReadName,
   emptyEngineRead,
 } from './engineReads'
+import { slowEngineLog } from './engineSlow'
 import type { PathMatchOptions } from './libraryPathKey'
+import type { VolumeNames } from './macVolumeName'
 import type { OwnAnalysisJob, OwnAnalysisRun } from './ownAnalysis'
 import { createOwnAnalysisThread } from './ownAnalysisThread'
 import type { AmbiguousMatch, FindOptions, RekordboxTrack } from './rekordboxDb'
+import type { QueueOp } from './rekordboxQueueOps'
 import {
   emptyRekordboxRead,
   type RekordboxReadAnswer,
@@ -18,9 +22,11 @@ import {
   type RekordboxReadName,
   trackOfCollection,
 } from './rekordboxReads'
+import type { AnalysisWaves } from './rekordboxWaveWrite'
 import type { SeratoLibraryRoot } from './seratoLibrary'
 import type { SeratoReadAnswer, SeratoReadArg, SeratoReadName } from './seratoReads'
 import { type ThreadLogMessage, threadLog } from './threadLog'
+import type { TraktorBatchPlan } from './traktorBatchPlan'
 import {
   emptyTraktorRead,
   type TraktorReadAnswer,
@@ -102,6 +108,9 @@ const ownAnalysisThread = createOwnAnalysisThread(
 export const ownAnalysisInThread = (job: OwnAnalysisJob): Promise<OwnAnalysisRun | null> =>
   ownAnalysisThread.run(job)
 
+export const analysisWavesInThread = (job: OwnAnalysisJob): Promise<AnalysisWaves | null> =>
+  ownAnalysisThread.waves(job)
+
 export const releaseOwnAnalysisThread = (): void => ownAnalysisThread.release()
 
 export async function readRekordbox<N extends RekordboxReadName>(
@@ -142,6 +151,10 @@ export async function readVirtualdj<N extends VirtualdjReadName>(
   return answer as VirtualdjReadAnswer<N>
 }
 
+// Counted from the question, so the wait behind the other programs' reads on the same thread
+// and behind a write shows too.
+const slowRead = slowEngineLog((line) => threadLog.warn(line))
+
 export async function readEngine<N extends EngineReadName>(
   dir: string,
   name: N,
@@ -149,10 +162,10 @@ export async function readEngine<N extends EngineReadName>(
 ): Promise<EngineReadAnswer<N>> {
   if (!dir) return emptyEngineRead(name)
   const job: WorkerJob = { type: 'engineRead', dir, name, arg }
-  const client = await getCollectionClient()
-  const answer = client
-    ? await client.run(job)
-    : await (await import('./workerJobs')).runWorkerJob(job)
+  const asked = performance.now()
+  const answer = await engineReading(() => onCollectionThread(job))
+  const took = Math.round(performance.now() - asked)
+  slowRead(took, `Engine DJ read slow: ${name} answered after ${took} ms`)
   return answer as unknown as EngineReadAnswer<N>
 }
 
@@ -169,6 +182,24 @@ export async function readTraktor<N extends TraktorReadName>(
     ? await client.run(job)
     : await (await import('./workerJobs')).runWorkerJob(job)
   return answer as unknown as TraktorReadAnswer<N>
+}
+
+export async function runTraktorBatchPlan(
+  nml: string,
+  ops: QueueOp[],
+  bootVolume: string,
+  now: Date,
+  disks: VolumeNames,
+): Promise<TraktorBatchPlan> {
+  const plan = await onCollectionThread({
+    type: 'traktorBatchPlan',
+    nml,
+    ops,
+    bootVolume,
+    now,
+    disks,
+  })
+  return plan as TraktorBatchPlan
 }
 
 export async function traktorHoldsFile(

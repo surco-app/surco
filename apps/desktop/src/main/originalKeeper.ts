@@ -32,9 +32,17 @@ export interface KeepContext {
   untilChecked?: boolean
   // Set by policyKeeper on that copy: the store pins it, evicting nothing for it.
   held?: boolean
+  // A loose source removed once its copy reached the output folder: it takes only the room
+  // that is free, and short of it goes to the system Trash. A batch of large sources evicted
+  // the first ones of the same batch and every older copy, deleted for good minutes later.
+  evictsNothing?: boolean
   // Kept on the copy, for a restore to move Engine DJ's row back (TrashEntry.engine).
   engine?: TrashEntry['engine']
 }
+
+// What a copy carries into the store beyond its place: Engine DJ's row to move back on a
+// restore, and whether it may only take room that is free (KeepContext.evictsNothing).
+export type StashExtra = Pick<TrashEntry, 'engine'> & { evictsNothing?: boolean }
 
 export type OriginalKeeper = (
   path: string,
@@ -195,7 +203,7 @@ export function configureBackupStore(
       outputPath?: string,
       trashedAt?: number,
       held?: boolean,
-      extra?: Pick<TrashEntry, 'engine'>,
+      extra?: StashExtra,
     ) => Promise<TrashEntry | null>
     remove: (id: string) => Promise<void>
     release?: (id: string) => void
@@ -210,9 +218,11 @@ export function configureBackupStore(
       (path, reason, outputPath, ctx) =>
         ctx?.engine
           ? store.stash(path, reason, outputPath, undefined, ctx.held, { engine: ctx.engine })
-          : ctx?.held
-            ? store.stash(path, reason, outputPath, undefined, true)
-            : store.stash(path, reason, outputPath),
+          : ctx?.evictsNothing
+            ? store.stash(path, reason, outputPath, undefined, ctx.held, { evictsNothing: true })
+            : ctx?.held
+              ? store.stash(path, reason, outputPath, undefined, true)
+              : store.stash(path, reason, outputPath),
       noRoom,
     ),
   )

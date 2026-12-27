@@ -4,6 +4,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { GridReviewEntry } from '../../../shared/gridReview'
 import i18n from '../i18n'
+import { hoverTooltip } from '../test/tooltip'
 import { GridReviewNotice } from './GridReviewNotice'
 
 afterEach(async () => {
@@ -63,7 +64,7 @@ describe('GridReviewNotice', () => {
     const notice = screen.getByTestId('grid-review-notice')
     expect(notice).toHaveAttribute('data-state', 'adjusted')
     expect(screen.getByTestId('grid-review-pill')).toHaveTextContent('38 → 3 ms')
-    expect(notice).toHaveAccessibleName('Surco ajustó esta rejilla el 15 dic')
+    expect(notice).toHaveAccessibleName('Surco cuadró esta rejilla el 15 dic')
     expect(screen.getByTestId('grid-review-line')).toHaveTextContent(/^15 dic$/)
     expect(screen.getByTestId('grid-review-back')).toHaveTextContent('Volver a la anterior')
     expect(screen.getByTestId('grid-review-done')).toHaveTextContent('Revisada')
@@ -97,6 +98,23 @@ describe('GridReviewNotice', () => {
     expect(screen.getByTestId('grid-review-done')).toBeEnabled()
   })
 
+  // Over a lit Cuadrar that does square it, «does not improve it» read as a lie: the line sends
+  // the DJ to the button beside it, and the pill keeps the figure the batch read.
+  it('sends a track the batch left for the editor to Cuadrar, in each language', async () => {
+    const editor: GridReviewEntry = {
+      ...aside,
+      state: { kind: 'aside', reason: { kind: 'editor', beforeMs: 60 } },
+    }
+    show(editor)
+    expect(screen.getByTestId('grid-review-line')).toHaveTextContent(/^Align it in the editor$/)
+    expect(screen.getByTestId('grid-review-pill')).toHaveTextContent('60 ms')
+    expect(screen.getByTestId('grid-review-done')).toBeEnabled()
+    cleanup()
+    await i18n.changeLanguage('es')
+    show(editor)
+    expect(screen.getByTestId('grid-review-line')).toHaveTextContent(/^Cuádrala en el editor$/)
+  })
+
   // Hidden while saving, the words would make the line jump; pressed twice, the save would
   // run over itself.
   it('keeps both actions in place and disabled while the way back is being saved', () => {
@@ -111,5 +129,86 @@ describe('GridReviewNotice', () => {
       '1 could not be put back because it changed since',
     )
     expect(screen.queryByTestId('grid-review-line')).toBeNull()
+  })
+
+  // Another audio's notice wraps its line under the pill, and the way back can still fail
+  // there: what failed goes in the line's place, or the press looked like it did nothing.
+  it('says the grid did not go back on a notice that wraps its line too', () => {
+    const otherAudio: GridReviewEntry = {
+      ...aside,
+      state: { kind: 'aside', reason: { kind: 'otherAudio' } },
+    }
+    render(
+      <GridReviewNotice
+        entry={otherAudio}
+        busy={false}
+        notBack
+        canGoBack
+        onBack={vi.fn()}
+        onDone={vi.fn()}
+      />,
+    )
+    const notBack = screen.getByTestId('grid-review-not-back')
+    expect(notBack).toHaveTextContent('1 could not be put back because it changed since')
+    expect(notBack).toHaveClass('whitespace-normal')
+    expect(screen.queryByTestId('grid-review-line')).toBeNull()
+  })
+
+  // A reason cut to «Cuadr…» says nothing and reads as a fault: in a folded editor too narrow
+  // for it, the line goes whole out of sight, on a second line of a box one line tall, and the
+  // pill and the actions keep their place.
+  it('shows the reason whole or drops it out of sight, never cut', () => {
+    show(aside)
+    const line = screen.getByTestId('grid-review-line')
+    expect(line.className).not.toMatch(/truncate/)
+    expect(line.className).toMatch(/whitespace-nowrap/)
+    const room = screen.getByTestId('grid-review-line-room')
+    expect(room).toContainElement(line)
+    expect(room.className).toMatch(/\bh-7\b/)
+    expect(room.className).toMatch(/\bflex-wrap\b/)
+    expect(room.className).toMatch(/\boverflow-hidden\b/)
+    expect(room.className).toMatch(/\bcontent-start\b/)
+  })
+
+  // Out of sight, the reason is still the pill's: read with its figure and shown on hover.
+  it('names the pill with its figure and the reason', () => {
+    show({ ...aside, state: { kind: 'aside', reason: { kind: 'cueJump', ms: 60 } } })
+    expect(screen.getByTestId('grid-review-pill')).toHaveAccessibleName(
+      '60 ms · A cue would move 60 ms',
+    )
+  })
+
+  // Over a reason that is on screen the tooltip only says it again.
+  it('shows the reason on the pill only while the line is out of sight', () => {
+    show(aside)
+    const pill = screen.getByTestId('grid-review-pill')
+    const room = screen.getByTestId('grid-review-line-room')
+    Object.defineProperty(room, 'clientHeight', { configurable: true, value: 28 })
+    Object.defineProperty(room, 'scrollHeight', { configurable: true, value: 28 })
+    expect(hoverTooltip(pill)).toBeNull()
+    Object.defineProperty(room, 'scrollHeight', { configurable: true, value: 44 })
+    expect(hoverTooltip(pill)).toBe('Surco hears 126 BPM and rekordbox says 63')
+  })
+
+  it('says that Surco adjusted the grid on the pill when the date is out of sight', async () => {
+    await i18n.changeLanguage('es')
+    show(adjusted(3))
+    const room = screen.getByTestId('grid-review-line-room')
+    Object.defineProperty(room, 'clientHeight', { configurable: true, value: 28 })
+    Object.defineProperty(room, 'scrollHeight', { configurable: true, value: 44 })
+    expect(hoverTooltip(screen.getByTestId('grid-review-pill'))).toBe(
+      'Surco cuadró esta rejilla el 15 dic · 3 tramos',
+    )
+  })
+
+  // The line is the only thing the DJ can act on for another audio, so it never drops: it goes
+  // under the pill, whole.
+  it('keeps the line of another audio in sight in every width', () => {
+    show({ ...aside, state: { kind: 'aside', reason: { kind: 'otherAudio' } } })
+    expect(screen.getByTestId('grid-review-pill').className).not.toMatch(/:hidden/)
+    expect(screen.getByTestId('grid-review-line').className).not.toMatch(/:hidden/)
+    expect(screen.getByTestId('grid-review-line')).toHaveTextContent(
+      'Analyse it again in rekordbox',
+    )
   })
 })

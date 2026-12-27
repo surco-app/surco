@@ -14,20 +14,30 @@ import type { RowFit } from '../hooks/useFitScores'
 import type { TrackItem } from '../types'
 import type { CopyVerdict } from './bestCopy'
 import { foldText } from './normalizeText'
-import { gradedExt, isLowResCover, isTranscode, qualityVerdict, type Verdict } from './quality'
+import {
+  awaitsSignal,
+  gradedExt,
+  isLowResCover,
+  isTranscode,
+  qualityVerdict,
+  type Verdict,
+} from './quality'
 
 // The per-track quality verdict surfaced as a row badge, so a whole dropped folder
 // can be triaged at a glance instead of opening each track. 'unanalyzed' covers both
-// "spectrum not measured yet" and "cutoff pass was inconclusive" — neither has a
-// verdict to show, and both leave the row blank. 'transcoded' is a fake-lossless: a
+// "spectrum not measured yet" and "cutoff pass was inconclusive", and a blank spectrum whose
+// loudness is not known — none has a verdict to show, and all leave the row blank. 'transcoded' is a fake-lossless: a
 // lossy cut hidden in a lossless container — the editor's headline verdict, promoted
 // to the row so the deception is spottable without opening the track.
-export type TrackQuality = Verdict | 'unanalyzed' | 'transcoded' | 'damaged'
+// 'silent' is a file with no signal, which has nothing to judge and sits in no quality filter.
+export type TrackQuality = Verdict | 'unanalyzed' | 'transcoded' | 'damaged' | 'silent'
 
 export function trackQuality(track: Pick<TrackItem, 'inputPath' | 'spectrum'>): TrackQuality {
   const s = track.spectrum
   if (s?.damaged) return 'damaged'
   if (!s || s.cutoffHz === null) return 'unanalyzed'
+  if (s.silent) return 'silent'
+  if (awaitsSignal(s)) return 'unanalyzed'
   // Transcode outranks the plain 'bad' grade the same way it does in the editor: a codec
   // knee in a .flac/.wav/.aiff means the file lies about its format, which is the headline.
   // Needs the extension, so it reads inputPath — the spectrum alone can't tell the container.
@@ -36,11 +46,12 @@ export function trackQuality(track: Pick<TrackItem, 'inputPath' | 'spectrum'>): 
   return qualityVerdict(s.cutoffHz, s.sampleRateHz, s.processed, s.hasKnee, ext)
 }
 
-// The tracks a "analyze quality" sweep should measure: those with no spectrum yet that
-// aren't already being analyzed (by a hover prefetch or an earlier worker), so the run
-// never double-spawns ffmpeg for the same file.
-export function tracksToAnalyze(tracks: TrackItem[], inFlight: ReadonlySet<string>): TrackItem[] {
-  return tracks.filter((t) => !t.spectrum && !inFlight.has(t.id))
+// Whether a sweep still has something to read before this track can have a verdict: its
+// spectrum, or the loudness that tells whether a blank one is of silence. A loudness that gave
+// no result was read all the same.
+export function needsAnalysis(track: Pick<TrackItem, 'spectrum'>): boolean {
+  const s = track.spectrum
+  return !s || (awaitsSignal(s) && !s.signalUnread)
 }
 
 // The list filter, split into independent dimensions so a DJ can stack one choice from
@@ -137,6 +148,8 @@ export interface FilterFacts {
   gridCheck: (track: TrackItem) => GridCheck | null | undefined
   // The DJ reviewed the grid this track holds and took it as it is.
   gridAccepted: (track: TrackItem) => boolean
+  // How many ms before its music the track holds a cue, once that has been read.
+  cueSilence: (track: TrackItem) => number | undefined
   libraryCopy: (track: TrackItem) => CopyVerdict | null | undefined
   played: (track: TrackItem) => boolean
   selected: (track: TrackItem) => boolean
@@ -150,6 +163,7 @@ export const NO_FACTS: FilterFacts = {
   gridTolerance: DEFAULT_CUE_GRID_TOLERANCE,
   gridCheck: () => undefined,
   gridAccepted: () => false,
+  cueSilence: () => undefined,
   libraryCopy: () => undefined,
   played: () => false,
   selected: () => false,
@@ -331,14 +345,24 @@ function isUpsampled(track: TrackItem): boolean {
   return Boolean(track.spectrum?.upsampled || track.spectrum?.resolution === 'upsampled')
 }
 
+// Cues mal: a cue off the beat past the tolerance, on a beat that is not the 1 of its bar, or
+// before the music starts.
 function isOffGrid(track: TrackItem, facts: FilterFacts): boolean {
-  const drift = track.sourcePreview?.gridDriftMs
-  return drift !== undefined && drift > facts.gridTolerance
+  const preview = track.sourcePreview
+  const drift = preview?.gridDriftMs
+  return (
+    (drift !== undefined && drift > facts.gridTolerance) ||
+    preview?.cueOffBar !== undefined ||
+    (facts.cueSilence(track) ?? 0) > 0
+  )
 }
 
 function hasBadGrid(track: TrackItem, facts: FilterFacts): boolean {
   const check = facts.gridCheck(track)
-  return Boolean(check && needsGridFix(check, facts.gridTolerance) && !facts.gridAccepted(track))
+  // A file replaced in place keeps the fingerprint the DJ accepted, on an analysis of another
+  // audio: what he accepted is not what the program holds now.
+  const accepted = facts.gridAccepted(track) && check?.kind !== 'otherAudio'
+  return Boolean(check && needsGridFix(check, facts.gridTolerance) && !accepted)
 }
 
 function hasNoCues(track: TrackItem): boolean {
@@ -503,6 +527,7 @@ export type TrackSort =
   | 'quality'
   | 'rating'
   | 'dateAdded'
+  | 'plays'
   | 'loudness'
   | 'fit'
 
@@ -513,8 +538,8 @@ export type SortDir = 'asc' | 'desc'
 const DESCENDING_FIRST: ReadonlySet<TrackSort> = new Set(['bpm', 'quality', 'loudness'])
 
 // What you look for in these fields sits at the top of a descending list: the fastest, the
-// best and the loudest. Stars and date added keep their values negated in sortTracks, so
-// their ascending list already starts with the best rated and the newest.
+// best and the loudest. Stars, date added and plays keep their values negated in sortTracks,
+// so their ascending list already starts with the best rated, the newest and the most played.
 export function initialSortDir(sort: TrackSort): SortDir {
   return DESCENDING_FIRST.has(sort) ? 'desc' : 'asc'
 }
@@ -605,6 +630,7 @@ export function sortTracks(
   dir: SortDir = 'asc',
   addedOf?: ReadonlyMap<string, number>,
   fit?: ReadonlyMap<string, RowFit> | null,
+  playsOf?: ReadonlyMap<string, number>,
 ): TrackItem[] {
   if (sort === 'import') return tracks
   if (sort === 'fit') {
@@ -620,11 +646,12 @@ export function sortTracks(
       .map((entry) => entry.track)
   }
   const sign = dir === 'desc' ? -1 : 1
+  const playlistValues = sort === 'dateAdded' ? addedOf : sort === 'plays' ? playsOf : undefined
   const sortValue =
-    sort === 'dateAdded'
+    sort === 'dateAdded' || sort === 'plays'
       ? (t: TrackItem) => {
-          const added = addedOf?.get(t.id)
-          return added === undefined ? null : -added
+          const value = playlistValues?.get(t.id)
+          return value === undefined ? null : -value
         }
       : NUMERIC_SORTS[sort]
   if (sortValue) {

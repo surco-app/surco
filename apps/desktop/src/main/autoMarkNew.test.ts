@@ -1,7 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { DropInput, DropProposal, DropTaste } from '../shared/autoCue'
-import { MANUAL_CUE_FLOW, MIX_IN, normalizeCueFlows } from '../shared/cueFlows'
+import { type CueFlow, MANUAL_CUE_FLOW, MIX_IN, normalizeCueFlows } from '../shared/cueFlows'
 import type { DjProgram } from '../shared/djProgram'
+import { gridReviewKey, reviewedAudioOf } from '../shared/gridReview'
+import { type ProposalRefusal, refusalTrackOf } from '../shared/proposalRefusals'
 import type { RekordboxQueueState, SurcoGrid, TrackCues } from '../shared/types'
 import { type AutoMarkDeps, markPending, settleMarks } from './autoMarkNew'
 import { createAutoMarkPending } from './autoMarkPending'
@@ -64,8 +66,11 @@ function setup(
     unsaved?: string[]
     enabled?: boolean
     activeCueFlow?: string
+    cueFlows?: CueFlow[]
     state?: RekordboxQueueState
     ownAnalysed?: string[]
+    audioReviewed?: Record<string, string>
+    refused?: ProposalRefusal[]
   } = {},
 ) {
   const pending = createAutoMarkPending(memoryStore())
@@ -96,7 +101,7 @@ function setup(
     enabled: () => over.enabled ?? true,
     settings: () => ({
       activeCueFlow: over.activeCueFlow ?? MIX_IN.id,
-      cueFlows: normalizeCueFlows(undefined),
+      cueFlows: over.cueFlows ?? normalizeCueFlows(undefined),
       cueQuantize: 'bar',
       cueLettersByTime: false,
     }),
@@ -112,7 +117,13 @@ function setup(
     source: () => source,
     queue: () => queue,
     taste: () => null,
+    refused: () => over.refused ?? [],
     unsaved: () => new Set(over.unsaved ?? []),
+    reviews: () => ({
+      entries: [],
+      accepted: {},
+      ...(over.audioReviewed ? { audioReviewed: over.audioReviewed } : {}),
+    }),
     provisional,
     newId: () => 'op-1',
   }
@@ -202,12 +213,61 @@ describe('markPending', () => {
     expect(ops[0].wanted?.map((c) => c.ms)).not.toContain(bar(64) + 500)
   })
 
+  // Opened while it waited, a ✕ there answers that break for the track: marked on its own
+  // afterwards, it must not get back what the DJ removed.
+  it('leaves out what the DJ removed with its ✕ on that track, a second of length either way', async () => {
+    dropProposals.mockReturnValue([
+      { ms: bar(64), sure: true, quietBars: 8 },
+      { ms: bar(128), sure: true, quietBars: 8 },
+    ])
+    const { deps, queue } = setup('rekordbox', {
+      refused: [
+        { track: refusalTrackOf('101', 401_000), ms: bar(64) },
+        { track: refusalTrackOf('102', 400_000), ms: bar(128) },
+      ],
+    })
+    await markPending('rekordbox', deps)
+    const [[ops]] = queue.enqueue.mock.calls as unknown as [[CuesOp[]]]
+    const calls = ops[0].wanted?.filter((c) => c.kind === 0).map((c) => c.ms)
+    expect(calls).not.toContain(bar(64))
+    expect(calls).toContain(bar(128))
+  })
+
   it('marks an analysed track on its program’s grid without calling it provisional', async () => {
     const { deps, queue, provisional } = setup('engine')
     await markPending('engine', deps)
     const [[ops]] = queue.enqueue.mock.calls as unknown as [[CuesOp[]]]
     expect(ops[0].provisional).toBeUndefined()
     expect(provisional.add).not.toHaveBeenCalled()
+  })
+
+  // Eternity: rekordbox's grid starts three beats before the music. Marked from the list the
+  // start cue lands on the first beat that sounds, so a new track must get the same.
+  it('puts the start cue of an analysed track on the first beat that sounds, as marking it from the list does', async () => {
+    const opener: CueFlow = {
+      id: 'opener',
+      name: 'Opener',
+      markPoint: true,
+      rules: [
+        {
+          from: 'first-beat',
+          direction: 'back',
+          bars: 0,
+          repeat: 1,
+          when: 'always',
+          place: 'hot',
+          color: { fixed: 32 },
+        },
+      ],
+    }
+    const { deps, queue } = setup('rekordbox', {
+      read: read({ soundFromMs: 1500 }),
+      activeCueFlow: opener.id,
+      cueFlows: [...normalizeCueFlows(undefined), opener],
+    })
+    await markPending('rekordbox', deps)
+    const [[ops]] = queue.enqueue.mock.calls as unknown as [[CuesOp[]]]
+    expect(ops[0].wanted?.filter((c) => c.kind !== 0).map((c) => c.ms)).toEqual([1500])
   })
 
   it('waits while the add is still queued, because the program has not got the track yet', async () => {
@@ -306,6 +366,43 @@ describe('markPending', () => {
     await markPending('rekordbox', deps)
     expect(queue.enqueue).not.toHaveBeenCalled()
     expect(pending.of('rekordbox')).toHaveLength(1)
+  })
+
+  // Its phrases and grid are of another master: cues placed on them miss the breaks of the file
+  // that plays. Analysed again in the program, the track is marked then.
+  it('waits for rekordbox to analyse again a track whose analysis is of another audio, writing nothing', async () => {
+    const { deps, pending, queue } = setup('rekordbox', {
+      read: read({ analysisMs: 389_170, fileMs: 411_340 }),
+    })
+    await markPending('rekordbox', deps)
+    expect(queue.enqueue).not.toHaveBeenCalled()
+    expect(pending.of('rekordbox')).toHaveLength(1)
+  })
+
+  // Its analysis sits a few frames off the file, edited since: cues placed on it land off the
+  // music by as much. Reviewed by the DJ on this file and analysis, it is marked as any track.
+  it('waits on a track a few frames off its file until the DJ reviews it', async () => {
+    const fine = { analysisMs: 389_170, fileMs: 389_302, format: 'lossless' as const }
+    const held = setup('rekordbox', { read: read(fine) })
+    await markPending('rekordbox', held.deps)
+    expect(held.queue.enqueue).not.toHaveBeenCalled()
+    expect(held.pending.of('rekordbox')).toHaveLength(1)
+    const reviewed = setup('rekordbox', {
+      read: read(fine),
+      audioReviewed: {
+        [gridReviewKey({ collection: '/c', contentId: '101' })]: reviewedAudioOf(fine),
+      },
+    })
+    await markPending('rekordbox', reviewed.deps)
+    expect(reviewed.queue.enqueue).toHaveBeenCalledOnce()
+  })
+
+  // rekordbox's marks are read from its own wave, decoding nothing that could give the file's
+  // length; waiting on a header that gives none would never end.
+  it('marks a track whose file length is not known, rather than waiting on it forever', async () => {
+    const { deps, queue } = setup('rekordbox', { read: read({ analysisMs: 389_170 }) })
+    await markPending('rekordbox', deps)
+    expect(queue.enqueue).toHaveBeenCalledOnce()
   })
 
   it('waits for Traktor to analyse, since there is no grid to mark on yet', async () => {

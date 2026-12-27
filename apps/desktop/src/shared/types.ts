@@ -1,3 +1,4 @@
+import type { OtherAudioFormat, OtherAudioPiece } from './analysisShift'
 import type { BackupPolicy } from './backupPolicy'
 import type { CueFlow, FlowPhrase, PhraseSection } from './cueFlows'
 import type { CueGridTolerance } from './cueGrid'
@@ -167,6 +168,14 @@ export interface TrimRange {
   endSec?: number
 }
 
+// One track of a recorded side: its file name without extension, and where it sits in the
+// recording.
+export interface SplitPiece {
+  name: string
+  startSec: number
+  endSec: number
+}
+
 export type KeyNotation = 'camelot' | 'musical'
 
 export interface ColumnShares {
@@ -241,9 +250,15 @@ export interface Settings {
   // same-format export takes a "(n)" name (like keep-both) instead of prompting or
   // rewriting the source. Mutually exclusive with the other destinations (one radio).
   convertBesideOriginal: boolean
-  // How much of an in-place rewrite Surco keeps a copy of before replacing the file.
-  // Only the overwrite destination reaches it: every other destination writes a new
-  // file and leaves the source alone. See backupPolicy.ts for what the levels mean.
+  // Removes a loose source once its copy is in the output folder. Never with Apple Music: Music
+  // may point at the source file, and removing it would leave its entry broken. Acts only while
+  // the destination in Settings is the output folder, where its checkbox is enabled.
+  removeSourceAfterOutput: boolean
+  // How much of a source Surco keeps a copy of before the file is replaced or taken away: an
+  // in-place rewrite (Edit the original, a library track updated where it is) and a loose
+  // source that Remove the source file takes once its copy is in the output folder. Beside the
+  // original and a plain copy to the output folder leave the source alone. See backupPolicy.ts
+  // for what the levels mean.
   backupPolicy: BackupPolicy
   // How long an original is kept before the sweep drops it, and how much room the whole
   // store may take. Sanitized on save (see backupPolicy.ts): they come from text fields.
@@ -324,6 +339,10 @@ export interface Settings {
   autoApplyFilename: boolean
   groupingPresets: string[]
   genrePresets: string[]
+  // Genres the DJ does not want a catalog to write ("Electronic" in an all-electronic
+  // crate): applying a release skips them and takes the next genre or style. Optional
+  // because settings files written before it existed carry no such key.
+  ignoredGenres?: string[]
   // What joins several tags in the one Genre or Grouping text: ", " by default, "; " for
   // Plex, which splits a genre only there. Reading splits on it and nothing else.
   genreSeparator: string
@@ -378,7 +397,7 @@ export interface Settings {
   showLoudness: boolean
   // The one-line teaching copy under the editor controls (what each normalization
   // mode does, what the peak ceiling is). On for newcomers; a user who knows the
-  // section by heart turns it off here without losing the per-track plan card.
+  // section by heart turns it off here without losing the figures measured on each track.
   showEditorHints: boolean
   // Where the floating activity panel was last parked and its size, in window pixels.
   // Machine-local (screen-dependent), null until the user first moves or resizes it.
@@ -396,6 +415,8 @@ export interface Settings {
   // full-file decode entirely. Persisted so the choice sticks across tracks and restarts.
   showWaveform: boolean
   showListWaves: boolean
+  // Optional so a settings.json from before it reads as on: the stacked A/B lanes over the decks.
+  showStackedWaves?: boolean
   // undefined means the player's default columns; widths are the ones the DJ fitted by hand.
   playerColumns?: string[]
   playerColumnWidths: Record<string, number>
@@ -462,6 +483,11 @@ export interface Settings {
   // appeared (ISO date, '' = never), which lib/donateNudge gates on.
   donateNudgeDismissed: boolean
   donateNudgeLastShown: string
+  // The last conversion milestone the modal was shown for, so each one asks once.
+  donateNudgeMilestone?: number
+  // When a donation page was last opened from the app (ISO date). Written by the main
+  // process as the link leaves, whichever button it came from.
+  donationOpenedAt?: string
   silenceInPlaceWarning: boolean
   silenceLossyWarning: boolean
   // The app version whose changelog the user last saw ('' = never stamped), which
@@ -499,9 +525,10 @@ export interface LifetimeStats {
 }
 
 // An entry in Surco's own trash (main/surcoTrash.ts): a file a conversion replaced or
-// renamed away, or one the user deleted on a volume with no OS Trash, kept for a while
-// so a bad write is a restore rather than a loss.
-export type TrashReason = 'replaced' | 'renamed' | 'deleted' | 'restored-over'
+// renamed away, a loose source removed once its copy reached the output folder ('moved'), or
+// one the user deleted on a volume with no OS Trash, kept for a while so a bad write is a
+// restore rather than a loss.
+export type TrashReason = 'replaced' | 'renamed' | 'moved' | 'deleted' | 'restored-over'
 
 export type DamageKind =
   | 'genre-number'
@@ -576,6 +603,10 @@ export interface TrashEntry {
   // file of `over` bytes that write left, and undo is the move back, kept with whatever this
   // restore sets aside in its turn.
   engine?: { shift: EngineMoveShift; over: number; undo: EngineMoveShift }
+  // The filters already written into this file when it was kept, so going back to it neither
+  // runs them again nor believes one it lacks. Absent on an older backup, or on a file no row
+  // knew: its time against each filter's is all there is to judge by.
+  baked?: BakedDials
 }
 
 export interface EngineMoveShift {
@@ -673,6 +704,21 @@ export interface AppliedRelease {
   releaseDate?: string
 }
 
+// A dial written into a file, and when: a backup of the file taken earlier does not have it.
+export interface BakedDial<T> {
+  value: T
+  at: number
+}
+
+// The loudness and vinyl repair already written into a file. They stay with the file whatever
+// its row goes through (a failed update, a move, a later copy), so no job runs them again on
+// it. Each filter apart, since an update may write one and leave out another the file has.
+export interface BakedDials {
+  normalize?: BakedDial<NormalizeConfig>
+  clicks?: BakedDial<DeclickMode>
+  noise?: BakedDial<NoiseMode>
+}
+
 // One track's editable state, persisted alongside the session paths so a crash or
 // forced quit never loses metadata the user staged but hadn't converted yet. Keyed
 // by the track's source path in the session file and overlaid onto the fresh file
@@ -689,6 +735,9 @@ export interface SessionEdit extends TrackOrigin {
   coverRemoved?: boolean
   // A cover the DJ chose by hand, which a library copy found after the relaunch leaves alone.
   coverPicked?: boolean
+  // The cover is one a release brought before the art of the file was known: the file's own
+  // goes back over it once read.
+  releasedUnread?: boolean
   // The library copy already lent its fields and its playlists, once: an empty field after
   // that is the DJ's choice, and a restored session must not fill it again.
   copyFilled?: boolean
@@ -723,6 +772,13 @@ export interface SessionEdit extends TrackOrigin {
   declick?: DeclickConfig
 }
 
+// What a file carries, edited or not, and the length it had: at reopening, another length means
+// other audio, which has none of it and does not fit a cut placed on the old one.
+export interface SessionBaked {
+  dials: BakedDials
+  duration?: number
+}
+
 // What the session store round-trips: the loaded source paths (the reopen offer)
 // plus each track's staged edits, and the list view they were being worked through.
 // The view is opaque to main: only the renderer knows which filters and sorts exist, so
@@ -731,6 +787,9 @@ export interface SessionData {
   paths: string[]
   edits: Record<string, SessionEdit>
   view?: unknown
+  baked?: Record<string, SessionBaked>
+  // The preview of each picked cover, by its file: a cover shared by many tracks is sent once.
+  coverPreviews?: Record<string, string>
 }
 
 // An auto-match verdict kept per file: the search, title and providers it was reached
@@ -790,6 +849,8 @@ export interface ReleaseTrack {
   key?: string
   mixName?: string
   isrc?: string
+  // The tracks a Discogs index row groups under itself.
+  sub_tracks?: ReleaseTrack[]
 }
 
 export interface Release {
@@ -848,6 +909,9 @@ export interface ForeignTag {
 export interface MetaRead {
   tags: TrackMetadata
   duration: number | null
+  // The length an MP3 with no frame count reads with the tags at its end counted as audio, as
+  // it was read before they were left out: a row or a session can still hold that one.
+  durationWithTags?: number
   cover: CoverRead | null
   foreignTags: ForeignTag[]
   // The review fields as the file spells them, only where that differs from the trimmed
@@ -880,6 +944,10 @@ export interface ProcessJob extends TrackOrigin {
   // the cover. Only meaningful when no coverUrl/coverPath is supplied — a cover
   // source always wins over removal.
   removeCover?: boolean
+  // The stars the editor loaded for the track: the file's, or where it carries none the ones
+  // its DJ program holds. Against meta.rating it says whether the DJ changed them, which the
+  // file's tag alone cannot for stars only Engine DJ keeps (see EngineRepoint).
+  ratingLoaded?: string
   // The "clear metadata" action wiped every field, so the rating (which a normal
   // convert preserves-on-empty) must go too. Set alongside removeCover so a cleared
   // record keeps none of the tags the app manages. See writeTags.
@@ -942,6 +1010,11 @@ export interface ProcessJob extends TrackOrigin {
   // Set by the renderer for a track it knows a DJ program or Music uses: it is updated where
   // it is, in its own format, and never sent anywhere else.
   library?: true
+  // A library track converted to another format next to the original or in the output folder:
+  // a new file written as a loose track's would be, while the source, its program rows and its
+  // Music entry stay exactly as they were. The DJ asked for a copy to take away (an MP3 to send),
+  // not to replace the file the library plays.
+  copyOutOfLibrary?: true
   // The DJ said yes to replacing a lossless library track with an MP3 under the "Never"
   // backup policy, which keeps nothing of the master.
   lossyReplaceConfirmed?: true
@@ -1277,6 +1350,12 @@ export interface SourceNode {
   count?: number
   children?: SourceNode[]
   smart?: true
+  // A smart list whose rules need what only its program can compute (Engine's stems), so
+  // Surco shows it empty rather than with tracks the program would not put in it.
+  unsupported?: true
+  // An Engine playlist holding tracks counted for hidden lists inside it, as a folder holds
+  // its lists' tracks: its rows are not the DJ's to take out or reorder.
+  folderRows?: true
   waiting?: true
   // Music's playlist of every song, which keeps Music's own id rather than ALL_TRACKS_ID.
   library?: true
@@ -1296,12 +1375,19 @@ export interface SourcePreview {
   analysisPath?: string
   unanalysed?: true
   gridDriftMs?: number
+  // Cues that sit on a beat the program does not count as the 1 of its bar: some of the
+  // track's, or every one of them, which says the 1 of the grid is the shifted one.
+  cueOffBar?: 'some' | 'all'
   cues: RowCue[]
 }
 
 export interface RowWaveRequest {
   path: string
   analysisPath?: string
+}
+
+export interface RiseRequest extends RowWaveRequest {
+  bpm: number
 }
 
 // One row of a playlist, in the playlist's own order. A separator is a placeholder file the
@@ -1344,6 +1430,11 @@ export interface CollectionTrack {
   durationSec?: number
   bpm?: number
   key?: string
+  // Zero for a track never played; left out when the program's plays could not be read.
+  playCount?: number
+  // The stars the program holds, "1" to "5" or "" for none, told only by the one that never
+  // writes them to the file nor reads them from it (Engine DJ).
+  rating?: string
 }
 
 // One organising action on rekordbox, as the user made it: one drop, one menu choice, one
@@ -1373,6 +1464,10 @@ export type RekordboxPlaylistEdit =
   | { kind: 'rename'; playlistId: string; name: string }
   | { kind: 'delete'; playlistId: string }
   | { kind: 'moveNode'; playlistId: string; parentId: string; beforeId: string | null }
+  // The whole order of one folder's children, so sorting it by name is one write and one backup,
+  // and undoing it is the same edit with the order it had. A child that has gone since is skipped
+  // and one not named keeps its place among the rest.
+  | { kind: 'sortNodes'; parentId: string; ids: string[] }
 
 // Why an edit was not written. Every one leaves the collection exactly as it was.
 export type RekordboxEditRefusal =
@@ -1400,7 +1495,9 @@ export interface PlaylistAddReport {
 
 export type RekordboxEditResult =
   | { applied: true; createdId?: string; report?: PlaylistAddReport }
-  | { applied: false; reason: RekordboxEditRefusal; report?: PlaylistAddReport }
+  // told: the refusal reached the window in the queue's notice of what earlier writes of the
+  // same batch put in, so the edit says nothing of its own.
+  | { applied: false; reason: RekordboxEditRefusal; report?: PlaylistAddReport; told?: true }
   | { applied: false; queued: true; opId: string }
 
 export interface QueuedCreate {
@@ -1414,11 +1511,26 @@ export type RekordboxQueueNotice =
         | 'ambiguous'
         | 'file-missing'
         | 'not-added'
+        // The program keeps no library on the file's disk, nor can Surco make one there.
+        | 'disk-unknown'
+        // The file is on a network path, whose spelling in the library is not measured.
+        | 'network-path'
+        // The file's disk did not say its name in time (asleep, or a share gone).
+        | 'disk-not-answering'
+        // The file's disk is mounted read-only, so no library there can take it.
+        | 'disk-read-only'
+        // The program does not play the file's format.
+        | 'format-refused'
+        // The library there is laid out in a way Surco cannot add to safely.
+        | 'library-unwritable'
         | 'cues-changed'
         | 'cues-too-many'
         | 'cues-invalid'
         | 'cues-write-failed'
+        // Another process held the file past every retry.
+        | 'cues-file-busy'
         | 'cues-old-block'
+        | 'cues-no-wave'
         | 'cues-slot-dropped'
         | 'not-in-library'
         | 'tags-not-in-library'
@@ -1428,6 +1540,7 @@ export type RekordboxQueueNotice =
         | 'repoint-song-taken-gone'
         | 'repoint-unwritable'
         | 'repoint-occupied'
+        | 'repoint-turned-down'
       track: string
     }
   | {
@@ -1440,7 +1553,8 @@ export type RekordboxQueueNotice =
       track: string
       playlist: string
     }
-  | { code: 'edit-changed'; playlist: string }
+  // edit-changed: the playlist changed in the program; edit-refused: refused for another reason.
+  | { code: 'edit-changed' | 'edit-refused'; playlist: string }
   | { code: 'cues-calls-dropped'; track: string; calls: number[] }
   | { code: 'cues-adjusted'; track: string; moved: number; maxMs: number }
   | { code: 'cues-unfit'; track: string; count: number; contentId: string; ms: number }
@@ -1602,13 +1716,23 @@ export interface ProcessResult {
   appleMusicFailed?: true
   // The stamped reason the Apple Music step failed, when it had one the user can act on.
   appleMusicErrorKey?: ErrorKey
-  // Set when the converted file landed but the original it replaced in a format change
-  // could not be retired, so both are in the folder.
+  // Set when the converted file landed but its original is still where it was: the original a
+  // format change replaced in its folder could not be retired, so both are there, or a loose
+  // source Remove the source file would take stayed, on purpose (Apple Music plays it, a library
+  // could not be read) or because it could not be removed.
   originalKept?: true
+  // The loose source was removed into Backups, or the system Trash when Backups had no free
+  // room, once its copy in the output folder checked out (Remove the source file). The source
+  // path is gone from disk, so the renderer moves the row to outputPath as after an in-place
+  // rename.
+  sourceRetired?: true
   // The job did not say the track was a library one, but main found a DJ program or Music
   // using the file ('listed') or could not read one ('unverified'), so it was updated where
   // it is under its own name instead of going to the destination.
   keptInPlace?: 'listed' | 'unverified'
+  // The job did not say the track was a library one, and main found a DJ program listing it
+  // before a format change: the conversion was a copy, and the row is a library one from now on.
+  libraryHeld?: 'listed'
   originalHeldBy?: DjProgram[]
   // A rename the programs using the file could not follow, so it kept its name: the ones that
   // play it, or none when a library could not be read and might.
@@ -1720,6 +1844,16 @@ export interface SpectrumResult {
   // Share of content samples whose lowest byte is non-zero, 0-100.
   bitsLowPct?: number
   damaged?: boolean
+  // Whether the file has no signal at all, so nothing above is a verdict on it. No spectrum pass
+  // can tell; the renderer adds it from the measured loudness (withSignal), only where the
+  // spectrum looks blank, and it is never cached. Absent on one of those, it is not known yet.
+  silent?: boolean
+  // The loudness was asked and gave no result, so a blank spectrum stays without a verdict and
+  // there is nothing left to measure in this session. Added and kept like silent.
+  signalUnread?: boolean
+  // The picture was let go and had nothing in it, where nothing else here can say so
+  // (listVerdict). Added by the renderer and never cached, like silent.
+  blankPicture?: boolean
 }
 
 // Everything the list reads off a spectrum: the whole result but the ~300 KB image,
@@ -1856,6 +1990,8 @@ export interface DockIconFrames {
 export interface RekordboxSyncIssue {
   blocked?: 'backup-failed' | 'read-only' | 'unreadable' | 'write-failed'
   ambiguous: string[]
+  // Tracks whose row Engine DJ's own database refused to change; the others were written.
+  turnedDown?: string[]
 }
 
 // Per DJ library: whether its sync is on, and whether the collection it points at is
@@ -1864,9 +2000,11 @@ export type LibraryStatus = Record<LibraryProgram, { enabled: boolean; found: bo
 
 // What one library did with a review's tag changes, so the done sheet can say it per
 // library instead of claiming every change landed: how many tracks it updated, or why none.
+// `kept` counts the tracks it left alone because it held another text than the file did.
 export type LibraryTagSync =
-  | { outcome: 'updated'; count: number }
-  | { outcome: 'nothing' | 'open' | 'missing' | 'failed' | 'queued' }
+  | { outcome: 'updated'; count: number; kept?: number }
+  | { outcome: 'nothing'; kept?: number }
+  | { outcome: 'open' | 'missing' | 'failed' | 'queued' }
 
 export type LibraryTagSyncReport = Record<LibraryProgram, LibraryTagSync>
 
@@ -2079,6 +2217,8 @@ export interface RekordboxQueueState {
   elsewhere?: number
   // What waits is for the collection the settings name, on a drive that is not connected.
   unplugged?: true
+  // The program was found closed and what waits is being written now.
+  writing?: true
   filed?: RekordboxQueueWritten[]
 }
 
@@ -2108,6 +2248,9 @@ export type RekordboxQueueApplied =
       cues?: string[]
       created?: QueuedCreate[]
       unfiled?: RekordboxQueueUnfiled[]
+      // A big rekordbox batch goes in several writes: what the earlier ones put in, told
+      // with the refusal of the later one that failed.
+      rest?: RekordboxEditRefusal
     }
   | { refused: RekordboxEditRefusal }
 
@@ -2143,13 +2286,26 @@ export interface TrackCues {
   // Where the track starts to sound, when the program's own wave tells: a grid may start in
   // the silence before it.
   soundFromMs?: number
+  // And where it stops, so no cue of a rule kept in the music goes after it.
+  soundToMs?: number
   durationMs: number
+  // How long the audio the program analysed was, told by its analysis alone, and how long the
+  // file is as Surco decoded it. Apart, the analysis is of another audio (otherAudio.ts).
+  analysisMs?: number
+  fileMs?: number
+  // Each format sits its own few frames apart from its analysis (analysisShift.ts). It is the
+  // format only as far as this read's verdict needs it: an ALAC whose lengths both bands judge
+  // alike reads 'aac'. Not to be held against the lengths of another read.
+  format?: OtherAudioFormat
   fingerprint: string
   gridFingerprint: string
   clockLeadMs?: number | null
   // Surco wrote this grid into rekordbox itself: its beats are measured, but which beat
   // is the 1 of each bar is only Surco's guess, so cues snap to beats, never to bars.
   ownAnalysed?: true
+  // The grid is locked in rekordbox and Surco never saved it: the lock is the DJ's own, who
+  // took the grid as it is. Surco locks every grid it saves, so a lock alone says nothing.
+  gridLockedByDj?: true
 }
 
 export interface SurcoGrid {
@@ -2163,6 +2319,8 @@ export interface QueuedCues {
   fingerprint: string
   grid?: EditableGrid
   gridFingerprint?: string
+  relocated?: OtherAudioPiece[]
+  ownLines?: true
 }
 
 export interface SaveCuesRequest {
@@ -2174,6 +2332,16 @@ export interface SaveCuesRequest {
   provisional?: true
   grid?: EditableGrid
   gridFingerprint?: string
+  // A grid the DJ moved and saved himself, with the collection as the renderer names it: once
+  // the program has it, it is taken as reviewed there. Riding on the request, it waits in the
+  // queue with it and goes when a later save of the track replaces it.
+  handGridIn?: string
+  // The draft was moved onto today's audio from an analysis of another one.
+  relocated?: OtherAudioPiece[]
+  // The grid is read on its own lines (gridEdit.ts readsOnOwnLines). The editor keeps that on the
+  // grid object, which the save loses in the queue, over IPC and across a restart, so it rides
+  // here until the program takes the grid and its lines become the program's.
+  ownLines?: true
 }
 
 export interface SaveCommentRequest {
@@ -2194,6 +2362,7 @@ export type CopyReason =
   | 'restore'
   | 'tracks'
   | 'lists'
+  | 'transfer'
 
 export interface LibraryCopy {
   id: string

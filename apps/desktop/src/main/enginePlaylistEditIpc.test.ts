@@ -108,6 +108,21 @@ describe('engineEdit', () => {
     expect(queue.enqueue).not.toHaveBeenCalled()
   })
 
+  it('refuses an edit of an Engine smart list without queueing it, so it never waits to be written into a list Engine fills from its rules', async () => {
+    const { handle, queue } = registerWith({ running: true })
+    expect(
+      await handle(
+        {
+          kind: 'add',
+          playlistId: 'engine-smart:x-ext',
+          tracks: [{ contentId: 'engine:1', paths: [] }],
+        },
+        'Extended',
+      ),
+    ).toEqual({ applied: false, reason: 'read-only' })
+    expect(queue.enqueue).not.toHaveBeenCalled()
+  })
+
   it('announces what else the queue wrote alongside the edit', async () => {
     const { handle, host } = registerWith({
       result: (op) => ({

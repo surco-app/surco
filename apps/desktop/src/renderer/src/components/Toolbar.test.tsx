@@ -51,12 +51,10 @@ function renderBar(over: Partial<Props> = {}): Props {
     onReview: vi.fn(),
     canReview: true,
     onPalette: vi.fn(),
-    onStats: vi.fn(),
     onActivity: vi.fn(),
     activityRunning: false,
     onSettings: vi.fn(),
     onHelp: vi.fn(),
-    onFeedback: vi.fn(),
     player: false,
     onPlayer: vi.fn(),
     ...over,
@@ -65,7 +63,26 @@ function renderBar(over: Partial<Props> = {}): Props {
   return props
 }
 
+// The classes that set a box's width, to compare a button idle and running without a layout.
+function sizing(el: HTMLElement): string[] {
+  return el.className.split(/\s+/).filter((c) => /^(min-w|max-w|w|px|pl|pr|gap)-/.test(c))
+}
+
 describe('Toolbar', () => {
+  // Below 70rem the sweeps show only their icons: a running sweep that grew its button pushed
+  // the next one and the review button along the title bar the moment it started and back
+  // when it ended. Running only recolours the button.
+  it.each([
+    ['analyze-quality', { analysis: { done: 1, total: 9 } }],
+    ['auto-match', { matching: { done: 1, total: 9 } }],
+  ] as const)('keeps %s as wide running as idle', (id, running) => {
+    renderBar()
+    const idle = sizing(screen.getByTestId(id))
+    cleanup()
+    renderBar(running)
+    expect(sizing(screen.getByTestId(id))).toEqual(idle)
+  })
+
   it('keeps the list sweeps together above the list, apart from the app controls', () => {
     renderBar({ trackCount: 3 })
     const list = screen.getByTestId('toolbar-list-actions')
@@ -242,6 +259,22 @@ describe('Toolbar', () => {
     expect(screen.getByTestId('analyze-quality')).not.toHaveTextContent(/\d/)
   })
 
+  // The right group is set against the window's edge, so whatever appears inside it pushes
+  // everything to its left. The sweeps pill comes and goes most often, with every import,
+  // analysis or match, so it leads the group and pushes nothing when it appears.
+  it('leads the right group with the sweeps pill so it moves nothing when a sweep starts', () => {
+    renderBar({
+      batchSummary: { converted: 3, skipped: 0, failed: 0 },
+      matching: { done: 1, total: 10 },
+    })
+    expect(
+      screen
+        .getByTestId('sweeps-pill')
+        .compareDocumentPosition(screen.getByTestId('batch-summary')) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+  })
+
   it('gathers every running sweep in one pill that shows how far the leading one is', () => {
     renderBar()
     expect(screen.queryByTestId('sweeps-pill')).toBeNull()
@@ -318,6 +351,13 @@ describe('Toolbar', () => {
     expect(screen.getByRole('status').textContent).toBe(name)
   })
 
+  it('announces an update, not a conversion, when the batch only rewrites tags', () => {
+    renderBar({ batching: true, batchUpdating: true, batchProgress: { done: 1, total: 2 } })
+    expect(screen.getByRole('status').textContent).toBe(
+      i18n.t('header.updatingCount', { done: 1, total: 2 }),
+    )
+  })
+
   // The three sweeps read in the order the work happens: judge the files, fill their tags,
   // then fix what is still wrong. Review used to sit two levels down in the list's menu,
   // the least visible of the three although it is where every fix ends up.
@@ -369,16 +409,21 @@ describe('Toolbar', () => {
     expect(screen.getByTestId('open-palette').querySelector('svg')).toBeNull()
   })
 
-  // The menus gained these entries, but the bar is where the user has always found them:
-  // the palette, the stats and the activity log stay one click away.
-  it('opens the palette, the stats and the activity log from the bar', () => {
+  it('opens the palette and the activity log from the bar', () => {
     const props = renderBar()
     fireEvent.click(screen.getByTestId('open-palette'))
-    fireEvent.click(screen.getByTestId('open-stats'))
     fireEvent.click(screen.getByTestId('open-activity'))
     expect(props.onPalette).toHaveBeenCalledOnce()
-    expect(props.onStats).toHaveBeenCalledOnce()
     expect(props.onActivity).toHaveBeenCalledOnce()
+  })
+
+  it('keeps three app icons, since Stats lives in Settings and feedback in Help', () => {
+    renderBar()
+    expect(screen.getByTestId('open-activity')).toBeInTheDocument()
+    expect(screen.getByTestId('open-settings')).toBeInTheDocument()
+    expect(screen.getByTestId('open-help')).toBeInTheDocument()
+    expect(screen.queryByTestId('open-stats')).toBeNull()
+    expect(screen.queryByTestId('open-feedback')).toBeNull()
   })
 
   // The help only opened by typing "ayuda" into the command palette, so a DJ who had never
@@ -387,12 +432,6 @@ describe('Toolbar', () => {
     const props = renderBar()
     fireEvent.click(screen.getByTestId('open-help'))
     expect(props.onHelp).toHaveBeenCalledOnce()
-  })
-
-  it('opens the feedback dialog from the bar, so a DJ who never opens the menu can still write', () => {
-    const props = renderBar()
-    fireEvent.click(screen.getByTestId('open-feedback'))
-    expect(props.onFeedback).toHaveBeenCalledOnce()
   })
 
   // The backups icon counted every copy Surco keeps, so it climbed with each conversion

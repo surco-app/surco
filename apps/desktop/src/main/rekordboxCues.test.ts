@@ -13,7 +13,14 @@ import {
   pwv5Section,
   section,
 } from './anlzFixture'
-import { applyCueChanges, cueFingerprint, readTrackCues, shiftCues } from './rekordboxCues'
+import { encodePqt2 } from './anlzWrite'
+import {
+  applyCueChanges,
+  cueFingerprint,
+  readTrackCues,
+  shiftCues,
+  silentCues,
+} from './rekordboxCues'
 import { openRekordboxDb } from './rekordboxDb'
 import { ORGANISE_FIXTURE, writeRekordboxPlaylistFixture } from './rekordboxPlaylistsFixture'
 
@@ -27,13 +34,18 @@ async function collection(
     dat?: Buffer
     path?: string
     extraRows?: { ID: string; InMsec: number; Kind: number; OutMsec: number | null }[]
+    analysedBits?: number
   } = {},
 ) {
   const dir = await mkdtemp(join(tmpdir(), 'surco-rbcues-'))
   const path = join(dir, 'master.db')
   const content = ORGANISE_FIXTURE.content.map((c) =>
     c.ID === '103'
-      ? { ...c, AnalysisDataPath: over.analysed === false ? '' : (over.path ?? ANLZ) }
+      ? {
+          ...c,
+          AnalysisDataPath: over.analysed === false ? '' : (over.path ?? ANLZ),
+          ...(over.analysedBits === undefined ? {} : { Analysed: over.analysedBits }),
+        }
       : c,
   )
   writeRekordboxPlaylistFixture(path, {
@@ -70,6 +82,61 @@ async function collection(
 }
 
 describe('readTrackCues', () => {
+  // rekordbox's lock says the DJ took that grid as it is, but Surco sets the same bit on
+  // every grid it saves so rekordbox does not analyse it away. Only a lock on a grid Surco
+  // never wrote is the DJ's own word, and the batch must not write over it.
+  it('says the DJ locked the grid when it is locked and Surco never wrote it', async () => {
+    const { db, share } = await collection({ analysedBits: 233 })
+    const asked: string[] = []
+    const read = readTrackCues(db, share, '103', {
+      ownGrid: (dat) => {
+        asked.push(dat)
+        return false
+      },
+    })
+    expect(read?.gridLockedByDj).toBe(true)
+    expect(asked).toEqual([join(share, ANLZ)])
+  })
+
+  it("does not take for the DJ's the lock Surco put when it saved the grid", async () => {
+    const { db, share } = await collection({ analysedBits: 233 })
+    expect(readTrackCues(db, share, '103', { ownGrid: () => true })?.gridLockedByDj).toBeUndefined()
+  })
+
+  // Surco writes a grid in whole milliseconds, so the fractions rekordbox keeps beside it are
+  // all zero; rekordbox's own analysis and a grid moved by hand leave fractions. The copy
+  // Surco left says less: it is still there after the DJ put their grid back, and it is not
+  // there on another Mac.
+  const fine = (beats: number[]) =>
+    anlzFile(
+      encodePqt2(
+        beats.map((ms, i) => ({ ms, beat: (i % 4) + 1 })),
+        120,
+      ),
+    )
+
+  it("takes for the DJ's a locked grid with fractions of a millisecond, even with a copy of Surco's there", async () => {
+    const { db, share } = await collection({
+      analysedBits: 233,
+      ext: fine(BEATS.map((ms) => ms + 0.4)),
+    })
+    expect(readTrackCues(db, share, '103', { ownGrid: () => true })?.gridLockedByDj).toBe(true)
+  })
+
+  it("takes for Surco's a locked grid in whole milliseconds, with no copy of it on this Mac", async () => {
+    const { db, share } = await collection({ analysedBits: 233, ext: fine(BEATS) })
+    expect(
+      readTrackCues(db, share, '103', { ownGrid: () => false })?.gridLockedByDj,
+    ).toBeUndefined()
+  })
+
+  it('says nothing of a lock on a grid rekordbox holds unlocked', async () => {
+    const { db, share } = await collection({ analysedBits: 105 })
+    expect(
+      readTrackCues(db, share, '103', { ownGrid: () => false })?.gridLockedByDj,
+    ).toBeUndefined()
+  })
+
   it('fingerprints the grid it read, so a save can tell rekordbox moved the grid since', async () => {
     const { db, share } = await collection()
     const read = readTrackCues(db, share, '103')
@@ -141,9 +208,20 @@ describe('readTrackCues', () => {
     db.close()
   })
 
+  it('tells where the track stops sounding, so the way-out cue counts from the music and not from the silence after it', async () => {
+    const entries = [
+      ...Array.from({ length: 300 }, () => ({ r: 7, g: 7, b: 7, h: 20 })),
+      ...Array.from({ length: 300 }, () => ({ r: 0, g: 0, b: 0, h: 0 })),
+    ]
+    const { db, share } = await collection({ ext: anlzFile(pwv5Section(entries)) })
+    expect(readTrackCues(db, share, '103', { wave: false })?.soundToMs).toBe(2000)
+    db.close()
+  })
+
   it('says nothing of where the sound starts without a colour waveform', async () => {
     const { db, share } = await collection({ ext: null })
     expect(readTrackCues(db, share, '103')).not.toHaveProperty('soundFromMs', expect.anything())
+    expect(readTrackCues(db, share, '103')).not.toHaveProperty('soundToMs', expect.anything())
     db.close()
   })
 
@@ -151,6 +229,19 @@ describe('readTrackCues', () => {
     const { db, share } = await collection({ ext: null })
     expect(readTrackCues(db, share, '103')?.durationMs).toBe(300000)
     db.close()
+  })
+
+  it('tells how long the analysed audio was only from the colour waveform, as Length goes stale with the analysis and cannot tell another audio', async () => {
+    const entries = Array.from({ length: 45526 }, () => ({ r: 7, g: 7, b: 7, h: 31 }))
+    const drawn = await collection({ ext: anlzFile(pwv5Section(entries)) })
+    expect(readTrackCues(drawn.db, drawn.share, '103', { wave: false })?.analysisMs).toBeCloseTo(
+      (45526 * 1000) / 150,
+      6,
+    )
+    drawn.db.close()
+    const bare = await collection({ ext: null })
+    expect(readTrackCues(bare.db, bare.share, '103')).not.toHaveProperty('analysisMs')
+    bare.db.close()
   })
 
   it('falls back to the monochrome preview waveform without an .EXT', async () => {
@@ -229,6 +320,62 @@ describe('readTrackCues', () => {
     const { db, share } = await collection()
     const existing: ExistingCue[] = readTrackCues(db, share, '103')?.cues ?? []
     expect(existing.find((c) => c.id === 'q2')).toEqual({ id: 'q2', ms: 8000, kind: 1, color: 1 })
+    db.close()
+  })
+})
+
+// A cue before the music loads the deck on nothing. The list asks this of every track it shows,
+// so it is its own light read: the grid, where the sound starts and the cues, and no more.
+describe('silentCues', () => {
+  const quietThenLoud = anlzFile(
+    pwv5Section([
+      ...Array.from({ length: 300 }, () => ({ r: 0, g: 0, b: 0, h: 0 })),
+      ...Array.from({ length: 300 }, () => ({ r: 7, g: 7, b: 7, h: 20 })),
+    ]),
+  )
+  const early = { ID: 'q9', InMsec: 500, Kind: 1, OutMsec: null }
+
+  it('tells how long before the first beat that sounds the earliest cue sits', async () => {
+    const { db, share } = await collection({ ext: quietThenLoud, extraRows: [early] })
+    expect(silentCues(db, share, ['103', '101'])).toEqual({ '103': 1500 })
+    db.close()
+  })
+
+  it('names no track whose cues all come with the music', async () => {
+    const { db, share } = await collection({ ext: quietThenLoud })
+    expect(silentCues(db, share, ['103'])).toEqual({})
+    db.close()
+  })
+
+  it('counts no loop, which the DJ may hold anywhere', async () => {
+    const { db, share } = await collection({
+      ext: quietThenLoud,
+      extraRows: [{ ...early, OutMsec: 2500 }],
+    })
+    expect(silentCues(db, share, ['103'])).toEqual({})
+    db.close()
+  })
+
+  it('reads the others of the batch when one track’s analysis cannot be read', async () => {
+    const { db, share } = await collection({ ext: quietThenLoud, extraRows: [early] })
+    const throwing = (id: string) => {
+      if (id === 'bad') throw new RangeError('cut short')
+      return undefined
+    }
+    expect(silentCues(db, share, ['bad', '103'], throwing)).toEqual({ '103': 1500 })
+    db.close()
+  })
+
+  it('takes the cues a queued save will leave over the ones in the collection', async () => {
+    const { db, share } = await collection({ ext: quietThenLoud, extraRows: [early] })
+    expect(silentCues(db, share, ['103'], () => [{ ms: 2000 }, { ms: 8000 }])).toEqual({})
+    expect(silentCues(db, share, ['103'], () => undefined)).toEqual({ '103': 1500 })
+    db.close()
+  })
+
+  it('names no track while nothing says where its sound starts', async () => {
+    const { db, share } = await collection({ ext: null, extraRows: [early] })
+    expect(silentCues(db, share, ['103'])).toEqual({})
     db.close()
   })
 })
@@ -321,6 +468,57 @@ describe('applyCueChanges', () => {
         updated_at: '2026-10-18T19:00:00.000+00:00',
       },
     ])
+    db.close()
+  })
+
+  // A loop moved onto today's audio moves its end with it, both in djmdCue and in contentCue,
+  // the two places rekordbox reads it from.
+  it('moves the end of a loop it is told to, beside its start', async () => {
+    const db = await writable()
+    db.prepare(
+      `INSERT INTO djmdCue (ID, ContentID, InMsec, InFrame, Kind, Color, ColorTableIndex, OutMsec,
+         OutFrame, OutMpegFrame, rb_local_deleted) VALUES ('l', '103', 158000, 23700, 0, -1, NULL,
+         166000, 24900, 7, 0)`,
+    ).run()
+    db.prepare(
+      `INSERT INTO contentCue (ID, ContentID, Cues, rb_cue_count) VALUES ('uuid-c-103', '103', ?, 1)`,
+    ).run(
+      JSON.stringify([
+        {
+          ID: 'l',
+          Kind: 0,
+          InMsec: 158000,
+          InFrame: 23700,
+          OutMsec: 166000,
+          OutFrame: 24900,
+          OutMpegFrame: 7,
+        },
+      ]),
+    )
+    applyCueChanges(
+      db,
+      '103',
+      {
+        insert: [],
+        update: [{ id: 'l', kind: 0, color: null, ms: 157925, outMs: 166070 }],
+        remove: [],
+      },
+      { now: NOW },
+    )
+    expect(
+      db
+        .prepare(`SELECT InMsec, OutMsec, OutFrame, OutMpegFrame FROM djmdCue WHERE ID = 'l'`)
+        .get(),
+    ).toEqual({ InMsec: 157925, OutMsec: 166070, OutFrame: 24910, OutMpegFrame: 0 })
+    const cc = db.prepare(`SELECT Cues FROM contentCue WHERE ContentID = '103'`).get() as {
+      Cues: string
+    }
+    expect(JSON.parse(cc.Cues)[0]).toMatchObject({
+      InMsec: 157925,
+      OutMsec: 166070,
+      OutFrame: 24910,
+      OutMpegFrame: 0,
+    })
     db.close()
   })
 

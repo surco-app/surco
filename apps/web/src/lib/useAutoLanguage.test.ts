@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { suggestedLanguage } from './useAutoLanguage'
+import { suggestedLanguage, visitorLanguage } from './useAutoLanguage'
 
 // Googlebot renders with an English browser and no saved choice. When that visit was
 // redirected to /en, the Spanish pages read as redirects and fell out of the index, so
@@ -58,5 +58,32 @@ describe('suggestedLanguage', () => {
   it('never overrides a language the visitor picked or dismissed', () => {
     expect(suggestedLanguage('es', '/', 'en-US')).toBeNull()
     expect(suggestedLanguage('es', '/', 'ja-JP')).toBeNull()
+  })
+
+  // The shared cue flow page already speaks the visitor's language. An offer there named the
+  // language on screen, and dismissing it saved Spanish, so the next link opened in Spanish.
+  it('stays quiet on the shared cue flow page', () => {
+    expect(suggestedLanguage(null, '/marcar', 'de-DE')).toBeNull()
+    expect(suggestedLanguage(null, '/marcar', 'sv-SE')).toBeNull()
+  })
+})
+
+// A link to a shared cue flow has one address for every language, so the page picks the
+// visitor's own: the one they chose on the site, else their browser's, else English.
+describe('visitorLanguage', () => {
+  it('keeps the language the visitor chose on the site', () => {
+    expect(visitorLanguage('it', 'de-DE')).toBe('it')
+    expect(visitorLanguage('es', 'en-US')).toBe('es')
+  })
+
+  it('speaks the browser language when the site has it', () => {
+    expect(visitorLanguage(null, 'pt-PT')).toBe('pt-BR')
+    expect(visitorLanguage(null, 'es-MX')).toBe('es')
+    expect(visitorLanguage(null, 'ja')).toBe('ja')
+  })
+
+  it('falls back to English for a language the site does not have or a saved value it never wrote', () => {
+    expect(visitorLanguage(null, 'sv-SE')).toBe('en')
+    expect(visitorLanguage('xx', 'nl-NL')).toBe('en')
   })
 })

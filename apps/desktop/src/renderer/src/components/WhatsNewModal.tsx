@@ -1,12 +1,17 @@
-import { Sparkles } from 'lucide-react'
+import { Heart } from 'lucide-react'
 import type React from 'react'
-import { useEffect, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { DONATE_URL } from '../../../shared/donate'
 import { baseLocale } from '../i18n/locale'
+import { PRIMARY_BUTTON } from '../lib/buttons'
 import { changelogReleases } from '../lib/changelog'
 import { shortcutsInText } from '../lib/shortcuts'
 import { type ChangelogRelease, selectWhatsNew } from '../lib/whatsNew'
+import { WINDOW_SCROLL } from '../lib/windowScroll'
+import { ModalCloseButton, ModalHeader } from './ModalHeader'
 import { ModalShell } from './ModalShell'
+import { SETTINGS_ACTION } from './settings/SettingsPrimitives'
 
 interface Props {
   // The version stamp the user last saw, snapshotted by App BEFORE it stamps the
@@ -34,6 +39,9 @@ export function WhatsNewModal({ lastSeen, onClose }: Props): React.JSX.Element {
       live = false
     }
   }, [locale])
+  // Before the shell's focus trap, which would take the first control: the support link.
+  const closeRef = useRef<HTMLButtonElement>(null)
+  useLayoutEffect(() => closeRef.current?.focus(), [])
   const releases =
     selectWhatsNew(
       history,
@@ -49,12 +57,11 @@ export function WhatsNewModal({ lastSeen, onClose }: Props): React.JSX.Element {
       cap="70vh"
       className="flex w-[480px] flex-col rounded-2xl border border-[var(--color-line-strong)] bg-[var(--color-panel)] p-6"
     >
-      <h2 id="whats-new-title" className="flex items-center gap-2 text-base font-semibold">
-        <Sparkles size={16} aria-hidden="true" className="text-[var(--color-accent)]" />
-        {tr('whatsNew.title')}
-      </h2>
+      <ModalHeader id="whats-new-title" title={tr('whatsNew.title')}>
+        <ModalCloseButton testid="whats-new-dismiss" onClose={onClose} />
+      </ModalHeader>
 
-      <div className="mt-4 flex-1 space-y-5 overflow-y-auto pr-1">
+      <div className={`${WINDOW_SCROLL} flex-1 space-y-5`}>
         {releases.map((release) => (
           <section key={release.version}>
             <div className="flex items-baseline gap-2">
@@ -77,12 +84,23 @@ export function WhatsNewModal({ lastSeen, onClose }: Props): React.JSX.Element {
         ))}
       </div>
 
-      <div className="mt-5 flex justify-end border-t border-[var(--color-line)] pt-4">
+      <div className="mt-5 flex items-center justify-between border-t border-[var(--color-line)] pt-4">
+        <a
+          data-testid="whats-new-support"
+          href={DONATE_URL}
+          target="_blank"
+          rel="noopener noreferrer"
+          className={`${SETTINGS_ACTION} inline-flex items-center gap-2 hover:bg-[var(--color-hover)]`}
+        >
+          <Heart size={14} aria-hidden="true" />
+          {tr('whatsNew.support')}
+        </a>
         <button
+          ref={closeRef}
           type="button"
           data-testid="whats-new-close"
           onClick={onClose}
-          className="press rounded-lg bg-[var(--color-accent)] px-4 py-2 text-sm font-medium text-[var(--color-on-accent)] hover:bg-[var(--color-accent-hover)]"
+          className={PRIMARY_BUTTON}
         >
           {tr('whatsNew.ok')}
         </button>

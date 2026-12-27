@@ -1,8 +1,9 @@
+import { EventEmitter } from 'node:events'
 import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { loadWindowState, resolveWindowBounds, saveWindowState } from './windowState'
+import { loadWindowState, resolveWindowBounds, saveWindowState, showWhenReady } from './windowState'
 
 const display = { x: 0, y: 0, width: 1920, height: 1080 }
 const size = { width: 1320, height: 820 }
@@ -79,5 +80,41 @@ describe('window state file', () => {
       JSON.stringify({ bounds: { x: 'a', y: 0, width: 1, height: 1 }, maximized: false }),
     )
     expect(loadWindowState(path)).toBeNull()
+  })
+})
+
+// Electron shows a hidden window when it is maximized: done as it is created, the window came up
+// black for the seconds its first frame takes.
+describe('showWhenReady', () => {
+  function fakeWindow() {
+    const calls: string[] = []
+    const win = Object.assign(new EventEmitter(), {
+      maximize: () => void calls.push('maximize'),
+      show: () => void calls.push('show'),
+    })
+    return { win, calls }
+  }
+
+  it('maximizes a window closed maximized only once its first frame is ready', () => {
+    const { win, calls } = fakeWindow()
+    showWhenReady(win, true)
+    expect(calls).toEqual([])
+    win.emit('ready-to-show')
+    expect(calls).toEqual(['maximize', 'show'])
+  })
+
+  it('does not maximize again when the page is loaded again', () => {
+    const { win, calls } = fakeWindow()
+    showWhenReady(win, true)
+    win.emit('ready-to-show')
+    win.emit('ready-to-show')
+    expect(calls.filter((c) => c === 'maximize')).toHaveLength(1)
+  })
+
+  it('leaves the size alone when it was not closed maximized', () => {
+    const { win, calls } = fakeWindow()
+    showWhenReady(win, false)
+    win.emit('ready-to-show')
+    expect(calls).toEqual(['show'])
   })
 })

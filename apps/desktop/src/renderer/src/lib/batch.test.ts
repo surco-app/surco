@@ -6,7 +6,9 @@ import { buildLibraryIndex } from './appleMusicLibrary'
 import {
   type BatchPick,
   batchFormats,
+  batchKeepsFormats,
   batchUpdatesInPlace,
+  batchWritePlace,
   batchWritesTagsOnly,
   canProcessTrack,
   convertGate,
@@ -16,8 +18,11 @@ import {
   leftOutForMissing,
   leftOutNote,
   offersSourceFormat,
+  runDestination,
   summarizeBatch,
 } from './batch'
+import { isDialStale } from './dirty'
+import { exportedPatch, restoredBackupPatch } from './export'
 
 function track(id: string, status: TrackStatus, meta: Partial<TrackMetadata> = {}): TrackItem {
   return {
@@ -196,6 +201,34 @@ describe('convertGate', () => {
     const gate = convertGate(tracks, ['title', 'artist'], [], index)
     expect(gate.ready).toEqual([])
     expect(gate.mixed).toBe(true)
+  })
+
+  // A Music track is updated where it is: it neither replaces another copy nor is added. Read
+  // by title, a song Music holds twice counted as ambiguous and held a WAV+AIFF pair back.
+  it('leaves library tracks out of the replace or add decision', () => {
+    const index = buildLibraryIndex([
+      { title: 'Summer In Space', artist: '2 Fabiola', persistentId: 'PID1' },
+      { title: 'Summer In Space', artist: '2 Fabiola', persistentId: 'PID2' },
+    ])
+    const music = (id: string, inputPath: string) => ({
+      ...track(id, 'idle', { title: 'Summer In Space', artist: '2 Fabiola' }),
+      inputPath,
+      fromAppleMusic: true,
+    })
+    const tracks = [music('a', '/m/a.aiff'), music('b', '/m/b.wav')]
+    const gate = convertGate(tracks, ['title', 'artist'], [], index)
+    expect(gate.mixed).toBe(false)
+    expect(gate.ready.map((t) => t.id)).toEqual(['a', 'b'])
+  })
+
+  it('still holds back loose tracks that mix replacing with adding beside a library track', () => {
+    const index = buildLibraryIndex([{ title: 'Sunrise', artist: 'Halo', persistentId: 'PID2' }])
+    const tracks = [
+      track('a', 'idle', { title: 'Sunrise', artist: 'Halo' }),
+      track('b', 'idle', { title: 'Unknown Song', artist: 'Nobody' }),
+      { ...track('c', 'idle', { title: 'Other', artist: 'X' }), fromAppleMusic: true },
+    ]
+    expect(convertGate(tracks, ['title', 'artist'], [], index).mixed).toBe(true)
   })
 
   // The done menu's Convert is a deliberate re-run over converted tracks, so the
@@ -549,6 +582,42 @@ describe('batchFormats', () => {
   })
 })
 
+// A rekordbox WAV and a rekordbox AIFF under an AIFF default both stay as they are, yet the
+// button read AIFF and the DJ believed the WAV had been converted.
+describe('batchKeepsFormats', () => {
+  const quiet = (): object => ({})
+  const pick = (over: Partial<BatchPick> = {}): BatchPick => ({
+    format: 'aiff',
+    formatByHand: false,
+    settings: {
+      outputFormat: 'aiff',
+      keepMp3Sources: false,
+      overwriteOriginal: false,
+      convertBesideOriginal: false,
+      addToAppleMusic: false,
+      outputDir: '/out',
+    },
+    macOS: true,
+    ...over,
+  })
+  const wav = { ...track('w', 'idle'), inputPath: '/w.wav', programs: ['rekordbox' as const] }
+  const aiff = { ...track('a', 'idle'), inputPath: '/a.aiff', programs: ['rekordbox' as const] }
+  const looseWav = { ...track('l', 'idle'), inputPath: '/l.wav' }
+
+  it('holds when every track the run writes stays in its own format', () => {
+    expect(batchKeepsFormats([wav, aiff], pick(), quiet)).toBe(true)
+  })
+
+  it('fails when any track is converted', () => {
+    expect(batchKeepsFormats([wav, looseWav], pick(), quiet)).toBe(false)
+    expect(batchKeepsFormats([wav, aiff], pick({ formatByHand: true }), quiet)).toBe(false)
+  })
+
+  it('fails with nothing to write', () => {
+    expect(batchKeepsFormats([], pick(), quiet)).toBe(false)
+  })
+})
+
 // "Same as source" only does something a real format does not when the files differ: over
 // two FLACs it is FLAC, a second name for one choice.
 describe('offersSourceFormat', () => {
@@ -577,6 +646,64 @@ describe('offersSourceFormat', () => {
   // Settings may already say Same as source: the menu must still show it, checked.
   it('stays offered while it is the format in use', () => {
     expect(offersSourceFormat([flacA, flacB], 'source')).toBe(true)
+  })
+})
+
+// A selection of library tracks gets the one track's button (single y multi homogéneos):
+// converted to another format each one is a copy next to the original unless the menu says
+// otherwise, since a batch Convert retired every AIFF a crate used (23/12). Beside a loose
+// track the menu is the loose one, so only its picks reach the run.
+describe('a selection of library tracks converted to another format', () => {
+  const quiet = {}
+  const pick = (over: Partial<BatchPick> = {}): BatchPick => ({
+    format: 'mp3',
+    formatByHand: true,
+    settings: {
+      outputFormat: 'aiff',
+      keepMp3Sources: false,
+      overwriteOriginal: false,
+      convertBesideOriginal: false,
+      addToAppleMusic: false,
+      outputDir: '/out',
+    },
+    macOS: true,
+    ...over,
+  })
+  const aiff = {
+    ...track('a', 'idle'),
+    inputPath: '/crate/a.aiff',
+    programs: ['rekordbox' as const],
+  }
+
+  it('writes a copy next to the original when nothing was picked, and leaves the AIFF where it is', () => {
+    expect(batchWritePlace(aiff, pick(), quiet)).toEqual({ inPlace: false, inSourceFolder: true })
+  })
+
+  it('follows the pick the menu shows: the output folder, or Replace in library', () => {
+    expect(batchWritePlace(aiff, pick({ destination: 'folder' }), quiet)).toEqual({
+      inPlace: false,
+      inSourceFolder: false,
+    })
+    expect(batchWritePlace(aiff, pick({ destination: 'library' }), quiet)).toEqual({
+      inPlace: true,
+      inSourceFolder: true,
+    })
+  })
+
+  it('takes the menu default for a loose pick carried over that the library menu does not show', () => {
+    expect(runDestination(false, 'overwrite')).toBe('beside')
+    expect(runDestination(false, 'appleMusic')).toBe('beside')
+    expect(runDestination(false, undefined)).toBe('beside')
+    expect(runDestination(false, 'folder')).toBe('folder')
+    expect(runDestination(false, 'library')).toBe('library')
+  })
+
+  // The loose menu has no Replace in library: carried into it the pick would leave nothing
+  // checked, and the loose tracks would go where Settings say while the menu said nowhere.
+  it('drops Replace in library beside a loose track, which then goes where Settings say', () => {
+    expect(runDestination(true, 'library')).toBeUndefined()
+    expect(runDestination(true, undefined)).toBeUndefined()
+    expect(runDestination(true, 'overwrite')).toBe('overwrite')
   })
 })
 
@@ -693,5 +820,41 @@ describe('convertReadiness', () => {
     multiGate.missing = { count: 1, fields: ['title'] }
     const r = convertReadiness(ctx(track('a', 'idle'), { isMulti: true, multiGate }))
     expect(r.firstMissing).toBeUndefined()
+  })
+})
+
+// Nothing in the file changes between two tries, so the measure fails again, and each one cost
+// an MP3 rewritten in place another generation.
+describe('a track whose loudness could not be measured', () => {
+  const loudness = { mode: 'loudness' as const, targetLufs: -9, truePeakDb: -1, peakDb: -1 }
+  const base = { ...track('a', 'idle'), normalize: loudness }
+  const skipped: TrackItem = {
+    ...base,
+    ...exportedPatch(
+      base,
+      { outputPath: base.inputPath, inPlace: true, normalizeSkipped: true },
+      loudness,
+    ),
+  }
+  const other = track('b', 'idle')
+
+  it('stays pending but out of a plain batch', () => {
+    expect(isDialStale(skipped)).toBe(true)
+    expect(eligibleForBatch([skipped, other], [])).toEqual(['b'])
+    expect(convertGate([skipped, other], []).ready).toEqual([other])
+  })
+
+  it('is tried again when asked for by itself or converted again', () => {
+    expect(canProcessTrack(skipped, [])).toBe(true)
+    expect(eligibleForBatch([skipped], [])).toEqual(['a'])
+    expect(eligibleForBatch([skipped, other], [], [], true)).toEqual(['a', 'b'])
+  })
+
+  it('goes back in with another target, another edit or another file', () => {
+    const quieter = { ...skipped, normalize: { ...loudness, targetLufs: -14 } }
+    const edited = { ...skipped, meta: { ...skipped.meta, genre: 'House' } }
+    const restored = { ...skipped, ...restoredBackupPatch(skipped, undefined, { trashedAt: 1 }) }
+    for (const t of [quieter, edited, restored])
+      expect(eligibleForBatch([t, other], [])).toEqual(['a', 'b'])
   })
 })

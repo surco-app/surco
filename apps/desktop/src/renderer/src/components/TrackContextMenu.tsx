@@ -2,12 +2,16 @@ import type React from 'react'
 import { Fragment, isValidElement, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
+import type { DjProgram } from '../../../shared/djProgram'
+import { isLosslessFile } from '../../../shared/sideCuts'
 import type { SourceNode } from '../../../shared/types'
 import { MENU_SURFACE } from '../lib/floatSurface'
 import { lastInputWasKeyboard } from '../lib/inputModality'
 import { ignoreDisabledClick, menuItems, menuStep } from '../lib/menuStep'
 import { isWindows } from '../lib/platform'
+import { LIBRARY_NAME } from '../lib/reviewLibraries'
 import { isSeparatorPlaylist } from '../lib/separatorPlaylist'
+import { INLINE_WEB_SEARCHES, type WebSearchTarget, webSearchSite } from '../lib/webSearch'
 import type { TrackItem } from '../types'
 
 // What the menu offers for the open rekordbox crate. Present only while rekordbox is the
@@ -18,10 +22,13 @@ export interface TrackPlaylistMenu {
   openName: string | null
   canInsertSeparator: boolean
   onAddTo: (node: SourceNode) => void
-  onInsertSeparator: () => void
+  // Only where the program's writer takes a separator at all.
+  onInsertSeparator?: () => void
   // Only for a row with a separator right above it.
   onRemoveSeparatorAbove?: () => void
-  onRemove: () => void
+  // Absent where a row taken out would come back: one of Surco's smart lists, refilled by its
+  // rules. The menu then takes the row out of the list on screen only.
+  onRemove?: () => void
 }
 
 interface Props {
@@ -36,8 +43,14 @@ interface Props {
   convertLabel: React.ReactNode
   canConvert: boolean
   onConvert: () => void
+  // Cuts a recorded side into its tracks.
+  onSplitSide?: () => void
   onSearch: (id: string) => void
-  onSearchWeb: (track: TrackItem) => void
+  // Google and the sources turned on in Settings, in the order the menu lists them.
+  searchTargets: WebSearchTarget[]
+  onSearchWeb: (track: TrackItem, target: WebSearchTarget) => void
+  // Only for a track matched on Discogs: opens that release.
+  onOpenDiscogs?: (track: TrackItem) => void
   onStartOver: (track: TrackItem) => void
   onStartSession?: (track: TrackItem) => void
   onMatch?: () => void
@@ -65,6 +78,8 @@ interface Props {
   hasBackup?: boolean
   onOpenBackup?: (track: TrackItem) => void
   playlist?: TrackPlaylistMenu
+  // Llevar a: the other programs Surco reads here, for the rows the menu acts on.
+  takeTo?: { targets: readonly DjProgram[]; onTake: (to: DjProgram) => void }
   // The Apple Music tab, where the row is its Music entry: one Delete takes it out of Music and
   // the DJ libraries with its file, so neither Remove from Surco nor the Trash is offered.
   musicTab?: boolean
@@ -88,6 +103,9 @@ const SUBMENU_CLOSE_DELAY_MS = 250
 const FOLDER_GAP = 4
 const FOLDER_RISE = 5
 type Side = 'right' | 'left'
+
+const searchTestid = (target: WebSearchTarget): string =>
+  target === 'google' ? 'track-menu-search-web' : `track-menu-search-web-${target}`
 
 function MenuItem({
   label,
@@ -365,8 +383,11 @@ export function TrackContextMenu({
   convertLabel,
   canConvert,
   onConvert,
+  onSplitSide,
   onSearch,
+  searchTargets,
   onSearchWeb,
+  onOpenDiscogs,
   onStartOver,
   onStartSession,
   onMatch,
@@ -389,6 +410,7 @@ export function TrackContextMenu({
   hasBackup = false,
   onOpenBackup,
   playlist,
+  takeTo,
   musicTab,
   decks,
 }: Props): React.JSX.Element {
@@ -397,23 +419,23 @@ export function TrackContextMenu({
   const menuRef = useRef<HTMLDivElement>(null)
   const [pos, setPos] = useState({ x, y })
   const isWin = isWindows()
-  const [openSub, setOpenSub] = useState(false)
+  const [openSub, setOpenSub] = useState<'addTo' | 'takeTo' | 'searchOn' | null>(null)
   const closeTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   useEffect(() => () => clearTimeout(closeTimer.current), [])
   const keepSub = (): void => clearTimeout(closeTimer.current)
   // Resting on the item and clicking it both come here, so neither undoes the other: the
   // pointer has opened the submenu by the time the click lands, and a click that toggled
   // shut it again.
-  const hoverSub = (): void => {
+  const hoverSub = (which: 'addTo' | 'takeTo' | 'searchOn'): void => {
     keepSub()
-    if (!openSub) setSub(SUBMENU_REST)
-    setOpenSub(true)
+    if (openSub !== which) setSub(SUBMENU_REST)
+    setOpenSub(which)
   }
   const leaveSub = (): void => {
     keepSub()
     closeTimer.current = setTimeout(() => {
       keepFocusIn(subRef.current?.parentElement)
-      setOpenSub(false)
+      setOpenSub(null)
     }, SUBMENU_CLOSE_DELAY_MS)
   }
   const subRef = useRef<HTMLDivElement>(null)
@@ -548,6 +570,15 @@ export function TrackContextMenu({
         disabled={!canConvert}
         onClick={() => run(onConvert)}
       />,
+      onSplitSide && !multi && isLosslessFile(track.inputPath) && (
+        <MenuItem
+          key="split-side"
+          onHover={leaveSub}
+          testid="track-menu-split-side"
+          label={tr('trackList.context.splitSide')}
+          onClick={() => run(onSplitSide)}
+        />
+      ),
     ],
     [
       !multi && (
@@ -559,14 +590,61 @@ export function TrackContextMenu({
           onClick={() => run(() => onSearch(track.id))}
         />
       ),
-      !multi && (
+      !multi && onOpenDiscogs && (
         <MenuItem
-          key="search-web"
+          key="open-discogs"
           onHover={leaveSub}
-          testid="track-menu-search-web"
-          label={tr('trackList.context.searchWeb')}
-          onClick={() => run(() => onSearchWeb(track))}
+          testid="track-menu-open-discogs"
+          label={tr('trackList.context.openOnDiscogs')}
+          onClick={() => run(() => onOpenDiscogs(track))}
         />
+      ),
+      ...(!multi && searchTargets.length <= INLINE_WEB_SEARCHES
+        ? searchTargets.map((target) => (
+            <MenuItem
+              key={searchTestid(target)}
+              onHover={leaveSub}
+              testid={searchTestid(target)}
+              label={tr('trackList.context.searchWeb', { site: webSearchSite(tr, target) })}
+              onClick={() => run(() => onSearchWeb(track, target))}
+            />
+          ))
+        : []),
+      !multi && searchTargets.length > INLINE_WEB_SEARCHES && (
+        <div key="search-on" className="relative">
+          <MenuItem
+            testid="track-menu-search-on"
+            label={`${tr('trackList.context.searchOn')} ›`}
+            expanded={openSub === 'searchOn'}
+            onHover={() => hoverSub('searchOn')}
+            onClick={() => hoverSub('searchOn')}
+          />
+          {openSub === 'searchOn' && (
+            <div
+              ref={subRef}
+              role="menu"
+              aria-label={tr('trackList.context.searchOn')}
+              data-testid="track-menu-search-on-sites"
+              onPointerEnter={keepSub}
+              data-side={sub.side}
+              style={{ top: sub.top }}
+              className={`${MENU_SURFACE} absolute min-w-[160px] ${
+                sub.side === 'right' ? 'left-full ml-1' : 'right-full mr-1'
+              }`}
+            >
+              {searchTargets.map((target, i) => (
+                <Fragment key={target}>
+                  {i === 1 && <hr className="my-1 h-px border-0 bg-[var(--color-line)]" />}
+                  <MenuItem
+                    testid={searchTestid(target)}
+                    label={webSearchSite(tr, target)}
+                    onClick={() => run(() => onSearchWeb(track, target))}
+                  />
+                </Fragment>
+              ))}
+            </div>
+          )}
+        </div>
       ),
       !multi && (
         <MenuItem
@@ -600,11 +678,11 @@ export function TrackContextMenu({
           <MenuItem
             testid="track-menu-add-to"
             label={`${tr('sources.menu.addTo')} ›`}
-            expanded={openSub}
-            onHover={hoverSub}
-            onClick={hoverSub}
+            expanded={openSub === 'addTo'}
+            onHover={() => hoverSub('addTo')}
+            onClick={() => hoverSub('addTo')}
           />
-          {openSub && (
+          {openSub === 'addTo' && (
             <div
               ref={subRef}
               role="menu"
@@ -628,7 +706,41 @@ export function TrackContextMenu({
           )}
         </div>
       ),
-      !multi && playlist && playlist.openName !== null && (
+      takeTo && takeTo.targets.length > 0 && (
+        <div key="take-to" className="relative">
+          <MenuItem
+            testid="track-menu-take-to"
+            label={`${tr('sources.menu.takeTo')} ›`}
+            expanded={openSub === 'takeTo'}
+            onHover={() => hoverSub('takeTo')}
+            onClick={() => hoverSub('takeTo')}
+          />
+          {openSub === 'takeTo' && (
+            <div
+              ref={subRef}
+              role="menu"
+              aria-label={tr('sources.menu.takeTo')}
+              data-testid="track-menu-take-to-programs"
+              onPointerEnter={keepSub}
+              data-side={sub.side}
+              style={{ top: sub.top }}
+              className={`${MENU_SURFACE} absolute min-w-[160px] ${
+                sub.side === 'right' ? 'left-full ml-1' : 'right-full mr-1'
+              }`}
+            >
+              {takeTo.targets.map((program) => (
+                <MenuItem
+                  key={program}
+                  testid={`track-menu-take-to-${program}`}
+                  label={LIBRARY_NAME[program]}
+                  onClick={() => run(() => takeTo.onTake(program))}
+                />
+              ))}
+            </div>
+          )}
+        </div>
+      ),
+      !multi && playlist && playlist.openName !== null && playlist.onInsertSeparator && (
         <MenuItem
           key="insert-separator"
           onHover={leaveSub}
@@ -636,7 +748,7 @@ export function TrackContextMenu({
           label={tr('sources.menu.insertSeparator')}
           disabled={!playlist.canInsertSeparator}
           hint={playlist.canInsertSeparator ? undefined : tr('sources.edit.refused.noSeparator')}
-          onClick={() => run(playlist.onInsertSeparator)}
+          onClick={() => run(() => playlist.onInsertSeparator?.())}
         />
       ),
       !multi && playlist && playlist.openName !== null && playlist.onRemoveSeparatorAbove && (
@@ -741,7 +853,7 @@ export function TrackContextMenu({
         key="info"
         onHover={leaveSub}
         testid="track-menu-info"
-        label={tr('trackList.context.info')}
+        label={tr(isWin ? 'trackList.context.infoWin' : 'trackList.context.info')}
         onClick={() => run(() => onInfo(track))}
       />,
       hasBackup && onOpenBackup && (
@@ -755,7 +867,7 @@ export function TrackContextMenu({
       ),
     ],
     [
-      !musicTab && !(playlist && playlist.openName !== null) && (
+      !musicTab && !(playlist?.openName != null && playlist.onRemove) && (
         <MenuItem
           key="remove"
           onHover={leaveSub}
@@ -764,14 +876,14 @@ export function TrackContextMenu({
           onClick={() => run(() => onRemove(track.id))}
         />
       ),
-      playlist && playlist.openName !== null && (
+      playlist?.openName != null && playlist.onRemove && (
         <MenuItem
           key="remove-from"
           onHover={leaveSub}
           testid="track-menu-remove-from"
           danger
           label={tr('sources.menu.removeFrom', { name: playlist.openName })}
-          onClick={() => run(playlist.onRemove)}
+          onClick={() => run(() => playlist.onRemove?.())}
         />
       ),
       musicTab ? (

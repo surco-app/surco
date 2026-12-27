@@ -3,12 +3,12 @@ import {
   contextNow,
   DECLICK_SEC,
   heardNow,
+  LOCK_BAND,
+  LOCK_HOLD_SEC,
   moved,
   positionAt,
   startLeadSec,
   startTime,
-  LOCK_BAND,
-  LOCK_HOLD_SEC,
   voiceKind,
 } from './deckClock'
 import type { DeckPcm, FillingPcm } from './loadDeckPcm'

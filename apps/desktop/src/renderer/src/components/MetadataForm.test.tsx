@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest'
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import type React from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { GROUPING_TAGS } from '../lib/bulkEdit'
@@ -18,24 +18,28 @@ vi.mock('react-i18next', () => ({
 
 // The Field/CoverPicker/StarRating children pull in heavy deps and aren't under test here;
 // stub them to plain nodes so the test exercises only MetadataForm's grouping/fold logic.
-vi.mock('./Field', () => ({
+vi.mock('./Field', async (original) => ({
+  ...(await original<typeof import('./Field')>()),
   Field: ({
     name,
     value,
     inline,
     trailing,
     multiline,
+    heading,
   }: {
     name: string
     value: string
     inline?: boolean
     trailing?: React.ReactNode
     multiline?: boolean
+    heading?: string
   }) => (
     <div
       data-testid={`field-${name}`}
       data-inline={inline ? 'true' : undefined}
       data-multiline={multiline ? 'true' : undefined}
+      data-heading={heading}
     >
       {value}
       {trailing}
@@ -68,7 +72,9 @@ vi.mock('./TagListBulkField', () => ({
 }))
 
 vi.mock('./PlaylistsField', () => ({
-  PlaylistsField: () => <div data-testid="playlists-field" />,
+  PlaylistsField: ({ library }: { library: string }) => (
+    <div data-testid="playlists-field" data-library={library} />
+  ),
   PlaylistsBulkField: () => <div data-testid="playlists-bulk" />,
 }))
 
@@ -93,6 +99,30 @@ function renderForm(fields: FieldSpec[]): void {
   )
 }
 
+const testids = (within: HTMLElement): (string | null)[] =>
+  [...within.querySelectorAll('[data-testid^="field-"]')].map((n) => n.getAttribute('data-testid'))
+
+// Title and artist say which track is open, so they stand beside the cover wherever the user
+// placed them in Settings; the order of everything else is the user's.
+describe('MetadataForm heading', () => {
+  it('puts the title and then the artist beside the cover, whatever their place in the list', () => {
+    renderForm([spec('bpm', '134'), spec('artist', 'A'), spec('year', '1998'), spec('title', 'T')])
+    const heading = screen.getByTestId('metadata-heading')
+    expect(testids(heading)).toEqual(['field-title', 'field-artist'])
+    expect(screen.getByTestId('field-title')).toHaveAttribute('data-heading', 'title')
+    expect(screen.getByTestId('field-artist')).toHaveAttribute('data-heading', 'artist')
+    expect(testids(screen.getByTestId('metadata-rows'))).toEqual(['field-bpm', 'field-year'])
+  })
+
+  it('shows only the ones the user keeps visible, and nothing when both are hidden', () => {
+    renderForm([spec('artist', 'A'), spec('album', 'B')])
+    expect(testids(screen.getByTestId('metadata-heading'))).toEqual(['field-artist'])
+    cleanup()
+    renderForm([spec('album', 'B')])
+    expect(screen.queryByTestId('metadata-heading')).toBeNull()
+  })
+})
+
 describe('MetadataForm', () => {
   // The form is a flat list now: every shown field renders in the order it arrives
   // (the user's own field order), with no group headers or collapse toggles between
@@ -110,15 +140,21 @@ describe('MetadataForm', () => {
     expect(screen.queryByTestId('metadata-fields')).toBeNull()
   })
 
-  it('keeps the field order verbatim across group boundaries', () => {
-    // catalogNumber (a Catalog field) placed between title and artist (Identity)
-    // stays exactly where the user put it — no re-bucketing.
-    renderForm([spec('title', 'X'), spec('catalogNumber', 'C'), spec('artist', 'A')])
-    const nodes = screen.getAllByTestId(/^field-/)
-    expect(nodes.map((n) => n.getAttribute('data-testid'))).toEqual([
-      'field-title',
+  // The rest of the list keeps the user's order as it is, with no re-bucketing.
+  it('keeps the order of the fields under the heading verbatim across group boundaries', () => {
+    renderForm([
+      spec('title', 'X'),
+      spec('catalogNumber', 'C'),
+      spec('artist', 'A'),
+      spec('album', 'B'),
+      spec('bpm', '1'),
+      spec('genre', 'G'),
+    ])
+    expect(testids(screen.getByTestId('metadata-rows'))).toEqual([
       'field-catalogNumber',
-      'field-artist',
+      'field-album',
+      'field-bpm',
+      'field-genre',
     ])
   })
 
@@ -150,6 +186,19 @@ describe('MetadataForm', () => {
     renderForm([spec('compilation')])
     expect(screen.getByTestId('field-compilation')).not.toBePartiallyChecked()
     expect(screen.getByTestId('field-compilation')).not.toBeChecked()
+  })
+
+  // The row crosses the whole form, so a stray click far from the box marked the track.
+  it('ticks the compilation only from its box and its name', () => {
+    const onChange = vi.fn()
+    renderForm([{ ...spec('compilation'), onChange }])
+    const box = screen.getByRole('checkbox', { name: 'compilation' })
+    fireEvent.click(screen.getByText('compilation').parentElement as HTMLElement)
+    fireEvent.click(box.parentElement as HTMLElement)
+    expect(onChange).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByText('compilation'))
+    fireEvent.click(box)
+    expect(onChange).toHaveBeenCalledTimes(2)
   })
 
   // Pairing any two short fields that happened to follow each other put "Disc no." beside
@@ -258,6 +307,33 @@ describe('the rekordbox Playlists field', () => {
     cleanup()
     renderForm([{ ...spec('rekordboxPlaylists'), playlists: { ...playlists, multi: true } }])
     expect(screen.getByTestId('playlists-bulk')).toBeInTheDocument()
+  })
+
+  // Which lists a track is in is not a tag of the file, so the programs go together under all the
+  // tags, in the user's order among themselves.
+  it('groups the playlists of every program under the last tag', () => {
+    const of = (library: 'rekordbox' | 'traktor'): FieldSpec => ({
+      ...spec(`${library}Playlists`),
+      playlists: { ...playlists, library, multi: false },
+    })
+    renderForm([of('traktor'), spec('album', 'B'), of('rekordbox'), spec('comment', 'C')])
+    const group = screen.getByRole('group', { name: 'editor.playlists.group' })
+    expect(group).toBe(screen.getByTestId('metadata-playlists'))
+    expect(screen.getAllByTestId('playlists-field').map((n) => n.dataset.library)).toEqual([
+      'traktor',
+      'rekordbox',
+    ])
+    for (const field of screen.getAllByTestId('playlists-field'))
+      expect(group).toContainElement(field)
+    expect(
+      screen.getByTestId('field-comment').compareDocumentPosition(group) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+  })
+
+  it('draws no playlists group without a program to show', () => {
+    renderForm([spec('album', 'B')])
+    expect(screen.queryByTestId('metadata-playlists')).toBeNull()
   })
 
   it('hands the multi-line request down to the field', () => {

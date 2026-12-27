@@ -19,6 +19,8 @@ import {
   replaceDuplicateInNml,
   spareEditedEntries,
   stayedRelocations,
+  traktorDisksOf,
+  volumeOf,
 } from './traktorNml'
 
 const NML = `<?xml version="1.0" encoding="UTF-8" standalone="no"?>
@@ -1388,6 +1390,30 @@ describe('replaceDuplicateInNml', () => {
     expect(keysOf(out, 'A')).toEqual({ count: '2', keys: [TO_KEY, OTHER] })
   })
 
+  // A measured move goes through the patch a Replace records: the entry moves whole and its
+  // cues follow the shift, here the kept file's audio 120 ms later.
+  it('repoints a measured lone copy as a Replace does, its cues moved by the shift', () => {
+    const { nml: out, outcome } = replaceDuplicateInNml(nml(false), {
+      from,
+      to,
+      asReplace: { cueShift: { shiftMs: -120 } },
+    })
+    expect(outcome).toBe('repointed')
+    const moved = out.match(/<ENTRY TITLE="Old">[\s\S]*?<\/ENTRY>/)?.[0] ?? ''
+    expect(moved).toContain('DIR="/:Music/:New/:" FILE="this rap.aiff"')
+    expect(Number(moved.match(/<CUE_V2 [^>]*START="([^"]*)"/)?.[1])).toBeCloseTo(121, 3)
+    expect(out).toContain('<COLLECTION ENTRIES="2">')
+    expect(keysOf(out, 'A')).toEqual({ count: '2', keys: [TO_KEY, OTHER] })
+  })
+
+  // A measure that moves nothing records no shift, as a Replace records none: the entry is the
+  // one the plain repoint writes, CUE_V2 byte for byte.
+  it('repoints a measured lone copy with no shift exactly as the plain repoint does', () => {
+    expect(replaceDuplicateInNml(nml(false), { from, to, asReplace: {} })).toEqual(
+      replaceDuplicateInNml(nml(false), { from, to }),
+    )
+  })
+
   it('matches the boot disk whatever Traktor calls it', () => {
     const boot = nml(true).replaceAll('Public', 'Macintosh HD')
     const { outcome, nml: out } = replaceDuplicateInNml(
@@ -2046,5 +2072,31 @@ describe('a replace moves the entry whole', () => {
     const out = applyPatches(NML_, [plain])
 
     expect(locationOf(out, 'Song.mp3')).toBe(locationOf(NML_, 'Song.mp3'))
+  })
+})
+
+// The plan asks which Windows drives the collection knows once per Llevar: reading the
+// collection once for each of 26 letters froze main on a collection of tens of thousands.
+describe('traktorDisksOf', () => {
+  const location = (volume: string, id = 'x') =>
+    `<ENTRY><LOCATION DIR="/:m/:" FILE="a.mp3" VOLUME="${volume}" VOLUMEID="${id}"></LOCATION></ENTRY>`
+  const nml = (...entries: string[]) =>
+    `<NML><COLLECTION ENTRIES="${entries.length}">${entries.join('')}</COLLECTION><PLAYLISTS><NODE><LOCATION VOLUME="F:" VOLUMEID="y"></LOCATION></NODE></PLAYLISTS></NML>`
+
+  it('names, upper case, every drive letter a collection entry lends an id, as volumeOf finds them', () => {
+    const doc = nml(location('C:'), location('d:'), location('E:', ''), location('Macintosh HD'))
+    const { letters } = traktorDisksOf(doc)
+    expect([...letters].sort()).toEqual(['C', 'D'])
+    for (const letter of 'ABCDEFGHIJKLMNOPQRSTUVWXYZ')
+      expect(letters.includes(letter)).toBe(volumeOf(doc, `${letter}:`, '') !== null)
+  })
+
+  // A disk the collection already names lends its id to a new track there, name read or not.
+  it('names, composed, every Mac disk a collection entry lends an id, as volumeOf finds them', () => {
+    const doc = nml(location('USB 1'), location('Cafe\u0301'), location('Gone', ''), location('C:'))
+    const { volumes } = traktorDisksOf(doc)
+    expect([...volumes].sort()).toEqual(['Caf\u00e9', 'USB 1'])
+    for (const name of ['USB 1', 'Caf\u00e9', 'Gone'])
+      expect(volumes.includes(name)).toBe(volumeOf(doc, name, '') !== null)
   })
 })

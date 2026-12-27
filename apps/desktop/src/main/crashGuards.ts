@@ -53,8 +53,8 @@ export function logHandlerFailures<E, A extends unknown[]>(
     })
 }
 
-// Normal teardowns the recovery must not fight: closing the window ('clean-exit')
-// or the OS/user killing the process on purpose ('killed').
+// Not crashes of Surco's: a normal teardown ('clean-exit') or the system ending the process
+// ('killed').
 const EXPECTED_EXITS = new Set(['clean-exit', 'killed'])
 
 interface GoneDetails {
@@ -65,6 +65,7 @@ interface GoneDetails {
 interface RendererContents {
   on(event: 'render-process-gone', cb: (event: unknown, details: GoneDetails) => void): unknown
   reload(): void
+  isDestroyed(): boolean
 }
 
 // A dead renderer (an OOM during a big spectrogram batch is the plausible case)
@@ -77,7 +78,11 @@ export function wireRendererRecovery(
   onGone?: (crash: LastCrash) => void,
 ): void {
   contents.on('render-process-gone', (_event, details) => {
-    if (details.reason === 'killed') logger.warn('render process killed', details)
+    if (details.reason === 'killed') {
+      logger.warn('render process killed', details)
+      // Memory pressure kills this way, and the window it leaves is as blank as a crashed one.
+      if (!contents.isDestroyed()) contents.reload()
+    }
     if (EXPECTED_EXITS.has(details.reason)) return
     logger.error('render process gone', details)
     onGone?.({ reason: details.reason, exitCode: details.exitCode, at: Date.now() })

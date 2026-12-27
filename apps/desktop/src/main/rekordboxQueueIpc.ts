@@ -6,10 +6,13 @@ import { stillWaiting } from './rekordboxQueueWatch'
 
 export function appliedNotice(result: QueueApply): RekordboxQueueApplied | null {
   if (result.status === 'empty') return null
-  if (result.status === 'refused')
-    return result.quiet || result.reason === 'cancelled' || result.reason === 'rekordbox-running'
-      ? null
-      : { refused: result.reason }
+  if (result.status === 'refused') {
+    const told =
+      result.quiet || result.reason === 'cancelled' || result.reason === 'rekordbox-running'
+    const written = result.applied && appliedNotice(result.applied)
+    if (written) return told ? written : { ...written, rest: result.reason }
+    return told ? null : { refused: result.reason }
+  }
   const created = result.outcomes.flatMap((o) =>
     o.applied && o.createdId ? [{ opId: o.id, createdId: o.createdId }] : [],
   )

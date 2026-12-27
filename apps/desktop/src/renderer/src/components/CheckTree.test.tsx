@@ -4,7 +4,8 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import type { SourceNode } from '../../../shared/types'
 import i18n from '../i18n'
-import { CheckTree, folderState, foldersHolding, playlistIdsUnder } from './CheckTree'
+import { playlistIdsUnder } from '../lib/playlistEdits'
+import { CheckTree, folderState, foldersHolding } from './CheckTree'
 
 beforeAll(async () => {
   await i18n.changeLanguage('es')
@@ -47,6 +48,16 @@ describe('folder helpers', () => {
 })
 
 describe('CheckTree', () => {
+  // The name is the larger target: a 14 px box alone makes every pick a precise aim.
+  it('ticks a playlist or a whole folder from a click on its name', () => {
+    const onChange = vi.fn()
+    render(<CheckTree nodes={NODES} checked={new Set()} onChange={onChange} />)
+    fireEvent.click(screen.getByText('House'))
+    expect([...onChange.mock.calls[0][0]]).toEqual(['house'])
+    fireEvent.click(screen.getByText('BASES'))
+    expect([...onChange.mock.calls[1][0]].sort()).toEqual(['mak', 'todas'])
+  })
+
   it('ticks a whole folder, and unticks it when all was ticked', () => {
     const onChange = vi.fn()
     const { rerender } = render(<CheckTree nodes={NODES} checked={new Set()} onChange={onChange} />)

@@ -12,7 +12,10 @@
     "allowImportingTsExtensions": true,
     "esModuleInterop": true,
     "resolveJsonModule": true,
-    "paths": { "@surco/auto-cue-impl": ["./src/shared/autoCue/basic.ts"] }
+    "paths": {
+      "@surco/auto-cue-impl": ["./src/shared/autoCue/basic.ts"],
+      "@surco/grid-engine-impl": ["./src/shared/gridEngine/basic.ts"]
+    }
   },
   "include": [
     "src/testTmpRoot.ts",

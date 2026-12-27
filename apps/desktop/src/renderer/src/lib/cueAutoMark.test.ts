@@ -11,7 +11,10 @@ import { MIX_IN, MIX_IN_32, normalizeCueFlows } from '../../../shared/cueFlows'
 import type { CueProfile } from '../../../shared/cueProfile'
 import { ALL_SLOTS } from '../../../shared/cueRules'
 import { editableGridOf } from '../../../shared/gridEdit'
+import { type GridReviews, gridReviewKey, reviewedAudioOf } from '../../../shared/gridReview'
+import { type ProposalRefusal, refusalTrackOf } from '../../../shared/proposalRefusals'
 import type { QueuedCues, TrackCues } from '../../../shared/types'
+import { gridReviewsQuery } from '../hooks/useGridReviews'
 import { installApi } from '../test/api'
 import {
   type AutoMarkRun,
@@ -24,6 +27,7 @@ import {
   autoMarkOf,
   cueDraftKey,
   draftsToSave,
+  keepAutoMark,
   keepDraft,
   resetCueSession,
   subscribeCueDrafts,
@@ -63,6 +67,14 @@ const READ: TrackCues = {
   gridFingerprint: '',
 }
 
+// 132 ms between the AIFF and its analysis, out of the ±20 ms of a lossless file.
+const SHIFTED = { analysisMs: 389_170, fileMs: 389_302, format: 'lossless' as const }
+const reviewedOn = (contentId: string, read: TrackCues): GridReviews => ({
+  entries: [],
+  accepted: {},
+  audioReviewed: { [gridReviewKey({ collection: '', contentId })]: reviewedAudioOf(read) },
+})
+
 afterEach(resetCueSession)
 
 beforeEach(() => {
@@ -75,7 +87,9 @@ function setup({
   queued = {},
   dropInputs = {},
   profile = null,
+  refusals = [],
 }: {
+  refusals?: ProposalRefusal[]
   reads?: Record<string, TrackCues | null>
   words?: Record<string, Uint16Array | null>
   queued?: Record<string, QueuedCues | null>
@@ -98,13 +112,14 @@ function setup({
       queued: vi.fn<Api['cues']['queued']>(async (id) => queued[id] ?? null),
       waveDetail: vi.fn<Api['cues']['waveDetail']>(async (id) => (id in words ? words[id] : WORDS)),
       dropInput: vi.fn<Api['cues']['dropInput']>(async (id) => dropInputs[id] ?? null),
-      save: vi.fn<Api['cues']['save']>(async () => {}),
+      save: vi.fn<Api['cues']['save']>(async () => ({ skipped: [] })),
     },
     cueProfile: vi.fn<Api['cueProfile']>(async () => ({
       profile,
       edits: { count: 0, sinceLearn: 0, corrected: 0 },
       marked: 0,
     })),
+    cueRefusals: vi.fn<Api['cueRefusals']>(async () => refusals),
   })
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return { api, client }
@@ -160,6 +175,45 @@ describe('Auto marcar over several tracks', () => {
     await act(() => finishNewer)
   })
 
+  // A grid can start beats before the music, and a CALL there starts the deck on nothing.
+  it('leaves out a break heard before the track starts to sound', async () => {
+    dropProposals.mockReturnValue(found(bar(1), bar(64)))
+    const { client } = setup({ reads: { '103': { ...READ, soundFromMs: bar(2) } } })
+    await autoMarkTracks(client, ['103'])
+    expect(autoMarkOf('103')).toEqual(proposed(bar(64)))
+  })
+
+  // A ✕ is the DJ's answer for that track: proposing it again in a batch would ask twice.
+  it('leaves out a break removed with its ✕ on that track', async () => {
+    const { client } = setup({
+      refusals: [{ track: refusalTrackOf('103', READ.durationMs), ms: bar(64) }],
+    })
+    await autoMarkTracks(client, ['103'])
+    expect(autoMarkOf('103')).toEqual(proposed(bar(128)))
+  })
+
+  // A track without a single CALL is not «already marked», and Auto did find breaks there: with
+  // every one of them refused there is nothing true to say, so the track sits in no row.
+  it('leaves a track whose every break was removed with its ✕ with nothing to say', async () => {
+    const { client } = setup({
+      refusals: [bar(64), bar(128)].map((ms) => ({
+        track: refusalTrackOf('103', READ.durationMs),
+        ms,
+      })),
+    })
+    keepAutoMark('103', { kind: 'proposed', proposals: found(bar(64)) })
+    await autoMarkTracks(client, ['103'])
+    expect(autoMarkOf('103')).toBeUndefined()
+  })
+
+  it('keeps proposing a break removed on another track', async () => {
+    const { client } = setup({
+      refusals: [{ track: refusalTrackOf('104', READ.durationMs), ms: bar(64) }],
+    })
+    await autoMarkTracks(client, ['103'])
+    expect(autoMarkOf('103')).toEqual(proposed(bar(64), bar(128)))
+  })
+
   it('reads each track’s grid, phrases and detailed wave, as the editor’s button does', async () => {
     const { client } = setup()
     await autoMarkTracks(client, ['103'])
@@ -179,6 +233,41 @@ describe('Auto marcar over several tracks', () => {
     expect(autoMarkOf('105')).toEqual({ kind: 'unanalysed' })
     expect(autoMarkOf('106')).toEqual({ kind: 'unanalysed' })
     expect(dropProposals).not.toHaveBeenCalled()
+  })
+
+  // Found on the phrases and grid of another master, the breaks would be the other audio's.
+  it('says a track has no analysis when its program analysed another audio, detecting nothing', async () => {
+    const { client } = setup({
+      reads: { '104': { ...READ, contentId: '104', analysisMs: 389_170, fileMs: 411_340 } },
+    })
+    await autoMarkTracks(client, ['104'])
+    expect(autoMarkOf('104')).toEqual({ kind: 'unanalysed' })
+    expect(dropProposals).not.toHaveBeenCalled()
+  })
+
+  // Music After Death: edited after rekordbox analysed it, its analysis sits 132 ms off the file,
+  // and breaks found on that grid would be marked off the music.
+  it('says a track has no analysis when it sits a few frames off its file, until the DJ reviews it there', async () => {
+    const shifted = { ...READ, contentId: '104', ...SHIFTED }
+    const { client } = setup({ reads: { '104': shifted } })
+    await autoMarkTracks(client, ['104'])
+    expect(autoMarkOf('104')).toEqual({ kind: 'unanalysed' })
+    expect(dropProposals).not.toHaveBeenCalled()
+    client.setQueryData(gridReviewsQuery.queryKey, reviewedOn('104', shifted))
+    await autoMarkTracks(client, ['104'])
+    expect(autoMarkOf('104')).toEqual(proposed(bar(64), bar(128)))
+  })
+
+  // A file whose header gives no length (a VBR MP3 with no frame count) is rare, and Auto
+  // marcar reads no audio that could tell it: refusing it would break a working feature on a
+  // bad header to guard a rarer miss.
+  it('marks a track whose file length is not known, as on any analysed track', async () => {
+    dropProposals.mockReturnValue(found(bar(64)))
+    const { client } = setup({
+      reads: { '104': { ...READ, contentId: '104', analysisMs: 389_170 } },
+    })
+    await autoMarkTracks(client, ['104'])
+    expect(autoMarkOf('104')).toEqual(proposed(bar(64)))
   })
 
   it('keeps whether each proposal is sure, so the list and the editor can show the doubtful apart', async () => {
@@ -439,6 +528,40 @@ describe('accepting Auto marcar over several tracks', () => {
     await acceptAutoMarks(client, [target('103')], settings(MIX_IN.id))
     const calls = draftsToSave()[0].wanted.filter((c) => c.kind === 0)
     expect(calls.map((c) => c.ms)).toContain(bar(64) + 300)
+  })
+
+  // Proposed before Surco had decoded the file; known now to sit on another audio's timeline.
+  it('places nothing for a track whose program analysed another audio, whatever was proposed', async () => {
+    const reads: Record<string, TrackCues> = { '104': { ...READ, contentId: '104' } }
+    const { client } = setup({ reads })
+    await autoMarkTracks(client, ['104'])
+    reads['104'] = { ...reads['104'], analysisMs: 389_170, fileMs: 411_340 }
+    await client.invalidateQueries()
+
+    expect(await acceptAutoMarks(client, [target('104')], settings(MIX_IN.id))).toHaveLength(0)
+    expect([...unsavedCueTracks()]).toEqual([])
+  })
+
+  it('places nothing for a track known since to sit a few frames off its file', async () => {
+    const reads: Record<string, TrackCues> = { '104': { ...READ, contentId: '104' } }
+    const { client } = setup({ reads })
+    await autoMarkTracks(client, ['104'])
+    reads['104'] = { ...reads['104'], ...SHIFTED }
+    await client.invalidateQueries()
+
+    expect(await acceptAutoMarks(client, [target('104')], settings(MIX_IN.id))).toHaveLength(0)
+    expect([...unsavedCueTracks()]).toEqual([])
+  })
+
+  it('places the proposals of a track whose file length is not known', async () => {
+    dropProposals.mockReturnValue(found(bar(64)))
+    const { client } = setup({
+      reads: { '104': { ...READ, contentId: '104', analysisMs: 389_170 } },
+    })
+    await autoMarkTracks(client, ['104'])
+
+    expect(await acceptAutoMarks(client, [target('104')], settings(MIX_IN.id))).toHaveLength(1)
+    expect([...unsavedCueTracks()]).toEqual(['104'])
   })
 
   it('leaves alone the tracks with nothing proposed', async () => {

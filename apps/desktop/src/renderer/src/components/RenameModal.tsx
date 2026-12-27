@@ -2,9 +2,12 @@ import type React from 'react'
 import { useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { CustomField, TrackMetadata } from '../../../shared/types'
+import { PRIMARY_BUTTON, SECONDARY_BUTTON } from '../lib/buttons'
 import { groupOfField, labeledFields } from '../lib/fields'
 import { insertToken } from '../lib/insertToken'
 import { renderOutputName } from '../lib/outputName'
+import { WINDOW_SCROLL } from '../lib/windowScroll'
+import { ModalCloseButton, ModalHeader } from './ModalHeader'
 import { ModalShell } from './ModalShell'
 import { Tooltip } from './Tooltip'
 
@@ -221,14 +224,12 @@ export function RenameModal({
       onClose={onClose}
       backdropTestId="rename-backdrop"
       labelledBy="rename-title"
-      className="w-[560px] rounded-2xl border border-[var(--color-line-strong)] bg-[var(--color-panel)] p-6"
+      className="flex w-[560px] flex-col rounded-2xl border border-[var(--color-line-strong)] bg-[var(--color-panel)] p-6"
       onSubmit={apply}
     >
-      <div className="-mx-6 -mt-6 mb-4 border-b border-[var(--color-line)] px-6 pt-5 pb-3">
-        <h2 id="rename-title" className="text-base font-semibold">
-          {tr('rename.title')}
-        </h2>
-      </div>
+      <ModalHeader id="rename-title" title={tr('rename.title')}>
+        <ModalCloseButton testid="rename-close" onClose={onClose} />
+      </ModalHeader>
 
       {/* biome-ignore lint/a11y/useSemanticElements: an input holds only text, and the pattern's fields show as chips inside the line */}
       <div
@@ -269,44 +270,46 @@ export function RenameModal({
           edit(format.slice(0, at.start) + format.slice(at.end), at.start)
         }}
         onDrop={(e) => e.preventDefault()}
-        className="min-h-[38px] w-full whitespace-pre-wrap break-words rounded-lg border border-[var(--color-input-border)] bg-[var(--color-field)] px-3 py-2 text-sm leading-[1.6] outline-none focus:border-[var(--color-accent)]"
+        className="min-h-[38px] w-full shrink-0 whitespace-pre-wrap break-words rounded-lg border border-[var(--color-input-border)] bg-[var(--color-field)] px-3 py-2 text-sm leading-[1.6] outline-none focus:border-[var(--color-accent)]"
       />
       <p className="mt-2.5 mb-1.5 text-xs text-fg-dim">{tr('settings.insertToken')}</p>
-      {sections.map(({ id, label, fields }) => (
-        <div key={id}>
-          <p
-            data-testid={`rename-group-${id}`}
-            className="mt-2 mb-1 text-label font-medium text-fg-faint"
-          >
-            {label}
-          </p>
-          <div className="flex flex-wrap gap-1.5">
-            {fields.map((f) => (
-              <button
-                key={f.key}
-                type="button"
-                data-testid={`rename-token-${f.key}`}
-                onClick={() => addToken(f.key)}
-                className="press group relative rounded-full border border-[var(--color-line-strong)] px-2.5 py-0.5 text-label text-fg-muted hover:bg-[var(--color-hover)] hover:text-fg"
-              >
-                {f.label}
-                <Tooltip label={`{${f.key}}`} />
-              </button>
-            ))}
+      <div data-testid="rename-fields" className={`${WINDOW_SCROLL} -my-1 py-1`}>
+        {sections.map(({ id, label, fields }) => (
+          <div key={id}>
+            <p
+              data-testid={`rename-group-${id}`}
+              className="mt-2 mb-1 text-label font-medium text-fg-faint"
+            >
+              {label}
+            </p>
+            <div className="flex flex-wrap gap-1.5">
+              {fields.map((f) => (
+                <button
+                  key={f.key}
+                  type="button"
+                  data-testid={`rename-token-${f.key}`}
+                  onClick={() => addToken(f.key)}
+                  className="press group relative rounded-full border border-[var(--color-line-strong)] px-2.5 py-0.5 text-label text-fg-muted hover:bg-[var(--color-hover)] hover:text-fg"
+                >
+                  {f.label}
+                  <Tooltip label={`{${f.key}}`} />
+                </button>
+              ))}
+            </div>
           </div>
-        </div>
-      ))}
-      {rare.length > 0 && (
-        <button
-          type="button"
-          data-testid="rename-more-fields"
-          aria-expanded={moreOpen}
-          onClick={() => setMoreOpen((v) => !v)}
-          className="press mt-2.5 rounded-full border border-dashed border-[var(--color-line-strong)] px-2.5 py-0.5 text-label text-[var(--color-accent)] hover:bg-[var(--color-hover)]"
-        >
-          {moreOpen ? tr('rename.fewerFields') : tr('rename.moreFields', { count: rare.length })}
-        </button>
-      )}
+        ))}
+        {rare.length > 0 && (
+          <button
+            type="button"
+            data-testid="rename-more-fields"
+            aria-expanded={moreOpen}
+            onClick={() => setMoreOpen((v) => !v)}
+            className="press mt-2.5 rounded-full border border-dashed border-[var(--color-line-strong)] px-2.5 py-0.5 text-label text-[var(--color-accent)] hover:bg-[var(--color-hover)]"
+          >
+            {moreOpen ? tr('rename.fewerFields') : tr('rename.moreFields', { count: rare.length })}
+          </button>
+        )}
+      </div>
       <p className="mt-3 text-xs text-fg-dim">
         {tr('settings.preview')}{' '}
         <span data-testid="rename-preview" className="font-mono text-fg-muted">
@@ -319,7 +322,7 @@ export function RenameModal({
           type="button"
           data-testid="rename-cancel"
           onClick={onClose}
-          className="press rounded-lg border border-[var(--color-line-strong)] px-4 py-2 text-sm font-medium hover:bg-[var(--color-hover)]"
+          className={SECONDARY_BUTTON}
         >
           {tr('common.cancel')}
         </button>
@@ -327,7 +330,7 @@ export function RenameModal({
           type="submit"
           data-testid="rename-apply"
           disabled={!preview}
-          className="press rounded-lg bg-[var(--color-accent)] px-4 py-2 text-sm font-medium text-[var(--color-on-accent)] hover:bg-[var(--color-accent-hover)] disabled:opacity-40"
+          className={PRIMARY_BUTTON}
         >
           {tr('rename.apply')}
         </button>

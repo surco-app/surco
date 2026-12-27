@@ -8,7 +8,7 @@ vi.mock('./worker', async (importOriginal) => ({
   readVirtualdj: THREAD.readVirtualdj,
 }))
 
-import { djLibraryFileUse } from './libraryFileUse'
+import { djLibraryFileUse, libraryCopyInfo, libraryTracksOf } from './libraryFileUse'
 
 const NONE = { rekordbox: '', engine: '', traktor: '', serato: [], virtualdj: [] }
 const roots = [{ dir: '/lib', root: '/' }]
@@ -58,5 +58,31 @@ describe('djLibraryFileUse off the main process', () => {
     } finally {
       normalize.mockRestore()
     }
+  })
+})
+
+// Reading the whole VirtualDJ library froze the window after each change to it, when a transfer
+// or the duplicate detail asked what it holds.
+describe('the VirtualDJ library off the main process', () => {
+  it('asks the collection thread which songs it holds', async () => {
+    THREAD.readVirtualdj.mockResolvedValue(['/m/b.aiff'])
+    const at = { ...NONE, virtualdj: roots }
+    expect(await libraryTracksOf('/m/b.aiff', at)).toEqual({ virtualdj: 'virtualdj:/m/b.aiff' })
+    expect(await libraryTracksOf('/m/c.aiff', at)).toEqual({})
+    expect(THREAD.readVirtualdj).toHaveBeenCalledWith(roots, 'songFiles', undefined)
+  })
+
+  it('asks the collection thread for the cues and lists of each copy', async () => {
+    THREAD.readVirtualdj.mockResolvedValue({
+      songs: [{ path: '/m/b.aiff', cues: 3 }],
+      lists: [['/m/b.aiff', '/m/z.aiff'], ['/m/z.aiff']],
+    })
+    const { rekordbox, engine, traktor } = NONE
+    const at = { rekordbox, engine, traktor, serato: [], virtualdj: roots }
+    expect(await libraryCopyInfo(['/m/b.aiff', '/m/c.aiff'], at)).toEqual({
+      '/m/b.aiff': { virtualdj: { cues: 3, playlists: 1 } },
+      '/m/c.aiff': { virtualdj: null },
+    })
+    expect(THREAD.readVirtualdj).toHaveBeenCalledWith(roots, 'listing', undefined)
   })
 })

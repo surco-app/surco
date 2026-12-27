@@ -23,6 +23,23 @@ interface Props<T extends string> {
   disabled?: (option: T) => boolean
 }
 
+const GAP_PX = 2
+// Between a label and the edge of its segment in the grid, where the segments are as wide as
+// their column and the padding of the row would only take room from the label.
+const GRID_PAD_PX = 8
+
+// How many columns hold the widest label, from the two rows the options are meant to take down
+// to two columns. `tight` when not even those do, and the type gives way instead.
+function gridFor(count: number, widest: number, room: number): { columns: number; tight: boolean } {
+  const fits = (columns: number): boolean =>
+    (room - GAP_PX * (columns - 1)) / columns >= widest + 2 * GRID_PAD_PX
+  const most = Math.ceil(count / 2)
+  const least = Math.min(most, 2)
+  for (let columns = most; columns >= least; columns--)
+    if (fits(columns)) return { columns, tight: false }
+  return { columns: least, tight: true }
+}
+
 // The option row used for normalization mode, theme, output format and key notation
 // (here and in onboarding). The raised active segment alone marks the row as one
 // setting with N values rather than tabs or loose buttons; the row paints no box or
@@ -50,8 +67,10 @@ export function SegmentedControl<T extends string>({
   dense = false,
   disabled,
 }: Props<T>): React.JSX.Element {
-  const segmentX = compact || dense ? 'px-2.5' : 'px-4'
-  const segmentType = dense ? 'py-1 text-xs' : 'py-1.5 text-sm'
+  const rowX = compact || dense ? 'px-2.5' : 'px-4'
+  // The same padding in px, to take it off the measured copies.
+  const rowPad = compact || dense ? 10 : 16
+  const rowType = dense ? 'py-1 text-xs' : 'py-1.5 text-sm'
   const stretch = fill ? 'flex-auto' : ''
   const overlayRef = useRef<HTMLDivElement>(null)
   // null = no real measurement yet. A control can mount before it has geometry (a
@@ -69,30 +88,44 @@ export function SegmentedControl<T extends string>({
   // (and the first after being re-hidden) lands instantly.
   const [settled, setSettled] = useState(false)
   // A row too wide for its panel used to wrap and leave its last option alone on a second
-  // line. It becomes an even grid of two rows instead, measured against a hidden copy of the
-  // row at its natural width, and goes back to one row once the panel can hold it.
+  // line. It becomes an even grid instead, of two rows or as many as its longest label needs,
+  // measured against a hidden copy of the row at its natural width, and goes back to one row
+  // once the panel can hold it. The chosen option takes no part, so picking never resizes it.
   const measureRef = useRef<HTMLDivElement>(null)
-  const [grid, setGrid] = useState(false)
+  const [grid, setGrid] = useState<{ columns: number; tight: boolean } | null>(null)
   useLayoutEffect(() => {
     const measure = measureRef.current
     const room = measure?.closest('[role="group"]')?.parentElement
     if (!measure || !room) return
-    const check = (): void =>
-      setGrid(room.clientWidth > 0 && measure.offsetWidth > room.clientWidth)
+    const check = (): void => {
+      const width = room.clientWidth
+      if (width === 0 || measure.offsetWidth <= width) {
+        setGrid(null)
+        return
+      }
+      const copies = [...measure.children] as HTMLElement[]
+      const widest = Math.max(...copies.map((el) => el.offsetWidth)) - 2 * rowPad
+      const next = gridFor(copies.length, widest, width)
+      setGrid((now) => (now?.columns === next.columns && now.tight === next.tight ? now : next))
+    }
     check()
     if (typeof ResizeObserver === 'undefined') return
     const ro = new ResizeObserver(check)
     ro.observe(room)
     ro.observe(measure)
     return () => ro.disconnect()
-  }, [])
+  }, [rowPad])
+  const segmentX = grid ? (grid.tight ? 'px-1' : 'px-2') : rowX
+  const segmentType = grid?.tight && !dense ? 'py-1.5 text-xs' : rowType
   const columns = grid
-    ? { gridTemplateColumns: `repeat(${Math.ceil(options.length / 2)}, minmax(0, 1fr))` }
+    ? { gridTemplateColumns: `repeat(${grid.columns}, minmax(0, 1fr))` }
     : undefined
   // Measured before paint, so the highlight lands on the mounted value without a
   // slide from the far left. The ResizeObserver re-measures when the labels change
   // width under it (language switch, late font) — the value itself is a dep, so a
-  // pick re-measures directly and the clip transition does the travelling.
+  // pick re-measures directly and the clip transition does the travelling. So is the grid: it
+  // can be as wide and as tall as the row it replaces, which the observer never hears about.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the grid moves the options without this effect reading it.
   useLayoutEffect(() => {
     const overlay = overlayRef.current
     const track = overlay?.parentElement
@@ -132,7 +165,7 @@ export function SegmentedControl<T extends string>({
     const ro = new ResizeObserver(measure)
     ro.observe(track)
     return () => ro.disconnect()
-  }, [value, testidPrefix])
+  }, [value, testidPrefix, grid])
   useEffect(() => {
     if (clip) setSettled(true)
   }, [clip])
@@ -199,7 +232,7 @@ export function SegmentedControl<T extends string>({
         {options.map((id) => (
           <span
             key={id}
-            className={`rounded-md bg-[var(--color-panel-2)] ${segmentX} ${stretch} ${segmentType} text-center text-fg shadow-[inset_0_0_0_1px_var(--color-line-strong)]`}
+            className={`rounded-md bg-[var(--color-panel-2)] ${segmentX} ${stretch} ${segmentType} flex items-center justify-center text-center text-fg shadow-[inset_0_0_0_1px_var(--color-line-strong)]`}
           >
             {labelFor(id)}
           </span>
@@ -217,7 +250,7 @@ export function SegmentedControl<T extends string>({
           className="flex w-max gap-0.5"
         >
           {options.map((id) => (
-            <span key={id} className={`whitespace-nowrap ${segmentX} ${segmentType}`}>
+            <span key={id} className={`whitespace-nowrap ${rowX} ${rowType}`}>
               {labelFor(id)}
             </span>
           ))}

@@ -26,6 +26,9 @@ export interface QueueWords {
   discardConfirm: string
   applied: string
   appliedChanges: string
+  // Only rekordbox writes a batch in several writes, so only it can stop halfway.
+  appliedPartly?: string
+  appliedChangesPartly?: string
   backupFailed: string
   refused: (reason: Exclude<RekordboxEditRefusal, 'nothing-to-add'>) => string
   notices: Record<RekordboxQueueNotice['code'], NoticeWords>
@@ -38,9 +41,16 @@ const NOTICES: Record<RekordboxQueueNotice['code'], NoticeWords> = {
   ambiguous: { title: 'queueNotice.notAdded', why: 'queueNotice.why.twice' },
   'file-missing': { title: 'queueNotice.notAdded', why: 'queueNotice.why.fileGone' },
   'not-added': { title: 'queueNotice.notAdded', why: 'queueNotice.why.unreadable' },
+  'disk-unknown': { title: 'queueNotice.notAdded', why: 'queueNotice.why.diskUnknown' },
+  'network-path': { title: 'queueNotice.notAdded', why: 'queueNotice.why.networkPath' },
+  'disk-read-only': { title: 'queueNotice.notAdded', why: 'queueNotice.why.diskReadOnly' },
+  'format-refused': { title: 'queueNotice.notAdded', why: 'queueNotice.why.formatRefused' },
+  'disk-not-answering': { title: 'queueNotice.notAdded', why: 'queueNotice.why.diskSilent' },
+  'library-unwritable': { title: 'queueNotice.notAdded', why: 'queueNotice.why.notWrittenIn' },
   'playlist-changed': { title: 'queueNotice.notChangedIn', why: 'queueNotice.why.listChanged' },
   'playlist-gone': { title: 'queueNotice.notAddedToList', why: 'queueNotice.why.listGone' },
   'edit-changed': { title: 'queueNotice.listNotChanged', why: 'queueNotice.why.listChanged' },
+  'edit-refused': { title: 'queueNotice.listNotChanged', why: 'queueNotice.why.notWrittenIn' },
   'other-volume': { title: 'queueNotice.notAddedToList', why: 'queueNotice.why.otherDrive' },
   'source-in-serato': { title: 'queueNotice.notAddedToList', why: 'queueNotice.why.originalKept' },
   'source-in-virtualdj': {
@@ -51,7 +61,9 @@ const NOTICES: Record<RekordboxQueueNotice['code'], NoticeWords> = {
   'cues-too-many': { title: 'queueNotice.cuesNotSaved', why: 'queueNotice.why.tooMany' },
   'cues-invalid': { title: 'queueNotice.cuesNotSaved', why: 'queueNotice.why.notCues' },
   'cues-write-failed': { title: 'queueNotice.cuesNotSaved', why: 'queueNotice.why.notWritten' },
+  'cues-file-busy': { title: 'queueNotice.cuesNotSaved', why: 'queueNotice.why.fileBusy' },
   'cues-old-block': { title: 'queueNotice.cuesNotSaved', why: 'queueNotice.why.oldBlock' },
+  'cues-no-wave': { title: 'queueNotice.cuesNotSaved', why: 'queueNotice.why.noWave' },
   'cues-calls-dropped': { title: 'queueNotice.callsNotSaved', why: 'queueNotice.why.hotCuesOnly' },
   'cues-slot-dropped': { title: 'queueNotice.cueHNotSaved', why: 'queueNotice.why.sevenButtons' },
   'cues-adjusted': { title: 'queueNotice.cuesMoved', why: 'queueNotice.why.furthest' },
@@ -63,6 +75,10 @@ const NOTICES: Record<RekordboxQueueNotice['code'], NoticeWords> = {
   'repoint-song-taken': { title: 'queueNotice.keptOriginal', why: 'queueNotice.why.songTaken' },
   'repoint-unwritable': { title: 'queueNotice.keptOriginal', why: 'queueNotice.why.lengthUnfit' },
   'repoint-occupied': { title: 'queueNotice.keptOriginal', why: 'queueNotice.why.fileTaken' },
+  'repoint-turned-down': {
+    title: 'queueNotice.keptOriginal',
+    why: 'queueNotice.why.notWrittenIn',
+  },
   'repoint-song-taken-gone': {
     title: 'queueNotice.oldSongMissing',
     why: 'queueNotice.why.songTakenGone',
@@ -82,6 +98,8 @@ export const REKORDBOX_QUEUE_WORDS: QueueWords = {
   discardConfirm: 'rekordboxQueue.discardConfirm',
   applied: 'rekordboxQueue.applied',
   appliedChanges: 'rekordboxQueue.appliedChanges',
+  appliedPartly: 'rekordboxQueue.appliedPartly',
+  appliedChangesPartly: 'rekordboxQueue.appliedChangesPartly',
   backupFailed: 'rekordboxQueue.backupFailed',
   refused: refusalKey,
   notices: NOTICES,
@@ -183,6 +201,11 @@ export function pillText(
   words: QueueWords = REKORDBOX_QUEUE_WORDS,
 ): string | null {
   if (state.halted) return tr(words.pillHalted)
+  if (state.writing) {
+    const program = words.program
+    if (state.tracks > 0) return tr('queuePill.writingTracks', { count: state.tracks, program })
+    return tr('queuePill.writingChanges', { count: state.changes, program })
+  }
   const tracks = state.unplugged ? words.pillTracksUnplugged : words.pillTracks
   const changes = state.unplugged ? words.pillChangesUnplugged : words.pillChanges
   if (state.tracks > 0) return tr(tracks, { count: state.tracks })
@@ -273,13 +296,29 @@ export function appliedMessage(
           : words.refused(applied.refused)
     return key ? { text: tr(key), tone: 'danger' } : null
   }
+  const rows = noticeRows(tr, applied.notices, words)
+  // What earlier writes put in stays in: a refusal said alone would read as nothing changed.
+  // One the collection may be left half-written by keeps its own words, which say so.
+  if (applied.rest) {
+    const partly =
+      applied.rest === 'write-unknown'
+        ? null
+        : applied.tracks > 0
+          ? words.appliedPartly && tr(words.appliedPartly, { count: applied.tracks })
+          : applied.changes > 0
+            ? words.appliedChangesPartly &&
+              tr(words.appliedChangesPartly, { count: applied.changes })
+            : null
+    const refused = appliedMessage(tr, { refused: applied.rest }, words)
+    const text = partly || refused?.text
+    return text ? { text, tone: 'danger', rows } : null
+  }
   const text =
     applied.tracks > 0
       ? tr(words.applied, { count: applied.tracks })
       : applied.changes > 0
         ? tr(words.appliedChanges, { count: applied.changes })
         : ''
-  const rows = noticeRows(tr, applied.notices, words)
   if (!text && rows.length === 0) return null
   return { text, tone: 'neutral', rows }
 }

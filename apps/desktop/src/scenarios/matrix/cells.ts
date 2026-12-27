@@ -68,6 +68,9 @@ export interface Cell {
   edit?: { rename?: string; title?: string; keptBy?: MatrixProgram[] }
   // «Actualizar» in the editor on the library copy, in place of a conversion.
   update?: true
+  // No library lists the track: only a loose track has a destination of its own, so only it
+  // goes to the output folder, and only its source may be removed once it is there.
+  loose?: true
   core: boolean
 }
 
@@ -413,6 +416,41 @@ const K_ROWS: Row[] = [
     state: 'open',
     quality: 'source',
     core: true,
+  },
+  {
+    id: 'K15',
+    name: 'WAV suelto a AIFF en carpeta quitando el origen, el WAV pasa a Originales y solo queda el AIFF',
+    origin: 'wav16',
+    target: 'aiff',
+    dest: 'folder',
+    programs: 'rekordbox',
+    state: 'closed',
+    quality: 'source',
+    settings: { removeSourceAfterOutput: true },
+    loose: true,
+  },
+  {
+    id: 'K16',
+    name: 'AIFF suelto copiado a la carpeta quitando el origen, el de la entrada pasa a Originales',
+    origin: 'aiff',
+    target: 'aiff',
+    dest: 'folder',
+    programs: 'rekordbox',
+    state: 'closed',
+    quality: 'source',
+    settings: { removeSourceAfterOutput: true },
+    loose: true,
+  },
+  {
+    id: 'K17',
+    name: 'AIFF de la biblioteca a AIFF con el ajuste de quitar el origen se queda en su sitio para los programas',
+    origin: 'aiff',
+    target: 'aiff',
+    dest: 'folder',
+    programs: 'all',
+    state: 'closed',
+    quality: 'source',
+    settings: { removeSourceAfterOutput: true },
   },
 ]
 

@@ -146,7 +146,17 @@ export const SOURCE_PROGRAMS: {
       save: (...args) => window.api.dj.editPlaylist('engine', ...args),
       messagePrefix: 'sources.editEngine.',
       gate: 'none',
-      kinds: new Set(['create', 'add', 'delete']),
+      kinds: new Set([
+        'create',
+        'add',
+        'delete',
+        'remove',
+        'move',
+        'reorder',
+        'rename',
+        'moveNode',
+        'sortNodes',
+      ]),
       folders: false,
     },
     fixedNode: null,
@@ -211,6 +221,20 @@ export function isUsbProgram(program: DjProgram): program is UsbProgram {
   return SOURCE_PROGRAMS[program].usb
 }
 
+// The rail's own list is the rule: a program turned off in Settings or not found is not drawn
+// there, so it is not offered as a destination either. Serato is read on Windows but how it
+// keeps a library there is not measured, so nothing is taken to it.
+export function takeTargetsOf(
+  from: DjProgram,
+  railSources: readonly PlaylistSource[],
+  platform: string,
+): DjProgram[] {
+  return railSources.filter(
+    (s): s is DjProgram =>
+      s !== 'appleMusic' && s !== from && !(s === 'serato' && platform === 'win32'),
+  )
+}
+
 export function canEdit(
   sourceEdit: SourceEdit | null,
   kind: RekordboxPlaylistEdit['kind'],
@@ -264,6 +288,7 @@ export interface ProgramEdits {
   fixedNode: SourceProgram['fixedNode']
   canRename: boolean
   canMoveNode: boolean
+  canSortNodes: boolean
   noFolders: boolean
   readsCollection: boolean
 }
@@ -301,6 +326,9 @@ export function programEditsOf({
     fixedNode: sourceProgram && SOURCE_PROGRAMS[sourceProgram].fixedNode,
     canRename: canEdit(sourceEdit, 'rename'),
     canMoveNode: canEdit(sourceEdit, 'moveNode'),
+    canSortNodes:
+      canEdit(sourceEdit, 'sortNodes') &&
+      Boolean(sourceProgram && !SOURCE_PROGRAMS[sourceProgram].crates),
     noFolders: sourceEdit?.folders === false,
     readsCollection: Boolean(sourceProgram && SOURCE_READ[sourceProgram].collection),
   }

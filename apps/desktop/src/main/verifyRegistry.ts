@@ -59,6 +59,9 @@ export interface VerifyEntry {
   engineShift?: EngineShift
   // The source's size before a rewrite in place, handed again with the repoint.
   fromBytes?: number
+  // The stars the save changed for Engine DJ's row (see EngineRepoint), handed again with
+  // the repoint: by a retry the editor no longer counts them as a change.
+  engineRating?: number
   // A replacement no measure vouches for the same audio, whose analysis Engine is to redo.
   reanalyse?: true
   // Another master, whose cues rekordbox settles on the new grid, handed again with the repoint.

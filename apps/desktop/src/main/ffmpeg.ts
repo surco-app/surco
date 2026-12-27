@@ -16,6 +16,7 @@ import { forcedInputArgs } from '../shared/inputFormat'
 import { bpmText } from '../shared/metadata'
 import { formatRatingTag, starsToRating, starsToWmpRating } from '../shared/rating'
 import type { ReplaceShift } from '../shared/replaceShift'
+import { SIDE_LEVEL_STEP_SEC } from '../shared/sideCuts'
 import { MANAGED_ALIASES, TAG_FIELDS } from '../shared/tagFields'
 import { trimFilter } from '../shared/trim'
 import type {
@@ -23,6 +24,7 @@ import type {
   ConversionQuality,
   CoverRead,
   DeclickConfig,
+  DuplicatePair,
   ForeignTag,
   KeyResult,
   LimiterGlimpse,
@@ -69,6 +71,7 @@ import {
 } from './cutoff'
 import { declickRepairedArgs, parseDeclickedSamples, parseProgressSeconds } from './declick'
 import { isPcmOverrun, slimDecodeError } from './decodeError'
+import type { PairMeasure } from './duplicateReplace'
 import { stripPaths } from './errorReport'
 import { floatsFrom } from './ffmpegStream'
 import { measureBands } from './fftBands'
@@ -119,7 +122,7 @@ import { rekordboxMetaFrom } from './rekordboxMetadata'
 import { rekordboxRepointFor } from './rekordboxRepointFor'
 import { isMp4, rekordboxShiftOfFile } from './rekordboxTimeline'
 import { removeTemp, renameWithRetry, rescuePath } from './renameRetry'
-import { traktorReplaceShift } from './replaceCueShift'
+import { replacedCueShift, traktorReplaceShift } from './replaceCueShift'
 import {
   MASTER_RATE,
   REPLACE_HEAD_AT_SECONDS,
@@ -149,6 +152,7 @@ import {
 } from './tags'
 import { TEMPO_SAMPLE_RATE } from './tempo'
 import { tmpName } from './tmp'
+import { audioShare } from './trailingTags'
 import type { NmlPatch } from './traktorNml'
 import { digestCodec, type PcmDigest, pcmDigest, pcmTimeoutMs } from './verifyPcm'
 import { WAVEFORM_BUCKETS, WAVEFORM_SAMPLE_RATE } from './waveform'
@@ -193,7 +197,14 @@ const exited = (child: ChildProcess | undefined): Promise<void> =>
 
 const niceDecode = (file: string, args: string[], opts?: RunOpts) => {
   const { onChild, ...execOpts } = opts ?? {}
-  const started = execFileAsync(file, backgroundThreads(file, args), execOpts as never)
+  // A bound or an abort must end the child, and SIGTERM does not always: on Linux an ffmpeg
+  // blocked opening a source that never answers (a fifo with no writer, a stalled mount)
+  // takes SIGTERM as a request, the open restarts, and the promise waits for an exit that
+  // never comes. Windows already ends the child outright.
+  const started = execFileAsync(file, backgroundThreads(file, args), {
+    killSignal: 'SIGKILL',
+    ...execOpts,
+  } as never)
   const pending = Object.assign(
     started.catch(async (err) => {
       await exited(started.child)
@@ -256,7 +267,7 @@ export const run = (async (file: string, args: string[], opts?: RunOpts) => {
 // ffmpeg/ffprobe decode block forever. Without a bound, the analysisLimiter slot — and
 // the renderer's quality-sweep slot awaiting it — never frees, so the whole "Analizar
 // calidad" sweep freezes mid-run while CPU falls to idle. execFile's own timeout kills
-// the child (SIGTERM) and rejects, so the hung file is dropped and the sweep moves on.
+// the child (SIGKILL) and rejects, so the hung file is dropped and the sweep moves on.
 // Generous on purpose: a working decode of a long track over a slow-but-alive drive
 // still finishes well under this, while a true stall is effectively infinite. Only the
 // analysis reads carry it — conversions can legitimately run for minutes, so they keep
@@ -287,9 +298,15 @@ function withTotal(number: string, total: string): string {
 
 // The containers whose tags ffprobe reads from ID3, where a TagField's id3Aliases apply.
 const ID3_CONTAINER = /^(mp3|aiff|wav)$/
+const ID3_ALIASES = new Set(
+  TAG_FIELDS.flatMap((f) => f.id3Aliases ?? []).map((a) => a.toLowerCase()),
+)
 // ffprobe names the iTunes content advisory atom (rtng: 0 none, 1/4 Explicit, 2 Clean)
 // `rating`. Surco writes no star rating to MP4, so that value is never stars.
 const MP4_CONTAINER = /\bmp4\b/
+// ffmpeg reads an MP4's file-type box (ftyp) as these three tags: they name the container,
+// not anything a tagger wrote.
+const MP4_FILE_TYPE_TAGS = new Set(['major_brand', 'minor_version', 'compatible_brands'])
 
 // Skip the attached-picture stream: FLAC stores the cover's "Cover (front)"
 // description as a comment tag on that video stream, which would otherwise be read
@@ -375,9 +392,12 @@ export function tagsFromProbe(data: ProbeTags): TrackMetadata {
 //
 // ffmetadata format: `KEY=VALUE` per line; lines starting with `;` or `#` are comments; a
 // value continues onto the next line when it ends with a backslash, and `=`, `;`, `#`, `\`
-// and newlines inside a value are backslash-escaped. Only the FFMETADATA1 header line and
-// the encoder stamp are dropped beyond the managed-alias filter.
-export function foreignTagsFromFfmetadata(text: string): ForeignTag[] {
+// and newlines inside a value are backslash-escaped. Only the FFMETADATA1 header line, the
+// encoder stamp and the container's own fields are dropped beyond the managed-alias filter.
+// `container` is ffprobe's format_name.
+export function foreignTagsFromFfmetadata(text: string, container = ''): ForeignTag[] {
+  const id3 = ID3_CONTAINER.test(container)
+  const mp4 = MP4_CONTAINER.test(container)
   const seen = new Set<string>()
   const foreign: ForeignTag[] = []
   const lines = text.split('\n')
@@ -398,6 +418,9 @@ export function foreignTagsFromFfmetadata(text: string): ForeignTag[] {
     }
     const lower = name.toLowerCase()
     if (lower === 'encoder' || MANAGED_ALIASES.has(lower) || seen.has(lower)) continue
+    // On ID3 the dump names the conductor's TPE3 "performer", already read as the field.
+    if (id3 && ID3_ALIASES.has(lower)) continue
+    if (mp4 && MP4_FILE_TYPE_TAGS.has(lower)) continue
     seen.add(lower)
     foreign.push({ name: detached(name), value: detached(unescapeFfmetadata(rawValue)) })
   }
@@ -421,14 +444,14 @@ function unescapeFfmetadata(text: string): string {
 // `-i input -f ffmetadata -` writes the tags to stdout without decoding the audio, so it's
 // as cheap as a probe. Best-effort — a failure yields no foreign tags rather than aborting
 // the import, matching readMeta's degraded-on-failure contract.
-export async function readForeignTags(input: string): Promise<ForeignTag[]> {
+export async function readForeignTags(input: string, container = ''): Promise<ForeignTag[]> {
   try {
     const { stdout } = await run(
       ffmpegPath,
       ['-v', 'error', ...forcedInputArgs(input), '-i', input, '-f', 'ffmetadata', '-'],
       { timeout: ANALYSIS_TIMEOUT_MS },
     )
-    return foreignTagsFromFfmetadata(String(stdout))
+    return foreignTagsFromFfmetadata(String(stdout), container)
   } catch {
     return []
   }
@@ -444,22 +467,51 @@ export async function probeDuration(input: string, signal?: AbortSignal): Promis
       const gapless = await mp3GaplessSeconds(input)
       if (gapless !== null) return gapless
     }
-    const { stdout } = await run(
-      ffprobePath,
-      [
-        '-v',
-        'error',
-        '-show_entries',
-        'format=duration',
-        '-of',
-        'json',
-        ...forcedInputArgs(input),
-        input,
-      ],
-      { timeout: ANALYSIS_TIMEOUT_MS, signal },
-    )
-    const seconds = Number(JSON.parse(stdout).format?.duration)
-    return Number.isFinite(seconds) ? seconds : await measureDurationByDecoding(input, signal)
+    return (await headerSeconds(input, signal)) ?? (await measureDurationByDecoding(input, signal))
+  } catch {
+    return null
+  }
+}
+
+async function headerSeconds(
+  input: string,
+  signal?: AbortSignal,
+  { estimated = true } = {},
+): Promise<number | null> {
+  const { stdout, stderr } = await run(
+    ffprobePath,
+    [
+      '-v',
+      estimated ? 'error' : 'warning',
+      '-show_entries',
+      'format=duration',
+      '-of',
+      'json',
+      ...forcedInputArgs(input),
+      input,
+    ],
+    { timeout: ANALYSIS_TIMEOUT_MS, signal },
+  )
+  if (!estimated && String(stderr).includes(BITRATE_ESTIMATE)) return null
+  const seconds = Number(JSON.parse(stdout).format?.duration)
+  return Number.isFinite(seconds) ? seconds : null
+}
+
+// ffprobe's own word that it divided the file size by a bitrate, having no frame or sample
+// count: on a VBR MP3 with no Xing frame that is percents off (27.7 s for 30 s, measured).
+const BITRATE_ESTIMATE = 'Estimating duration from bitrate'
+
+// The length the header gives, never decoding: null when it gives none or ffprobe could only
+// estimate it. For reads made per track of a whole list, where a decode would stall the rest.
+// Within ~50 ms of the audio on every format it accepts (an MP3's Xing/VBRI count with LAME's
+// delay and padding, an M4A's priming; WAV, AIFF and FLAC exact).
+export async function probeHeaderDuration(input: string): Promise<number | null> {
+  try {
+    if (extname(input).toLowerCase() === '.mp3') {
+      const gapless = await mp3GaplessSeconds(input)
+      if (gapless !== null) return gapless
+    }
+    return await headerSeconds(input, undefined, { estimated: false })
   } catch {
     return null
   }
@@ -534,6 +586,7 @@ function withTagLibRead(input: string, tags: TrackMetadata, tagLib: TagLibRead):
   // fall back to reading GRP1 directly through TagLib (ID3 containers only; a no-op elsewhere).
   if (!tags.grouping.trim() && tagLib.grouping) tags.grouping = tagLib.grouping
   withTagLibExtras(input, tags, tagLib.extras)
+  if (tagLib.year && ID3_INPUT.test(input)) tags.year = tagLib.year
   withId3Lists(input, tags, tagLib.id3Lists)
   // Same gap for the star rating: ffprobe surfaces FLAC's Vorbis RATING comment but never
   // the ID3 POPM frame, so a track rated in Traktor read back unrated on MP3/AIFF and the
@@ -790,11 +843,12 @@ export async function readMetaLight(input: string): Promise<MetaRead & { partial
 export async function peekMeta(
   input: string,
   light: boolean,
+  queue: { urgent?: boolean } = {},
 ): Promise<(MetaRead & { partial: boolean }) | null> {
-  const full = await peekAnalysis<MetaRead>(readMetaNamespace(input), input)
+  const full = await peekAnalysis<MetaRead>(readMetaNamespace(input), input, queue)
   if (full) return { ...composed(full), partial: false }
   if (!light) return null
-  const partial = await peekAnalysis<MetaRead>(readMetaLightNamespace(input), input)
+  const partial = await peekAnalysis<MetaRead>(readMetaLightNamespace(input), input, queue)
   return partial ? { ...composed(partial), partial: true } : null
 }
 
@@ -803,11 +857,11 @@ export async function peekMeta(
 // the next call rather than serving the degraded result forever).
 async function readMetaUncached(input: string, full = true): Promise<MetaRead | null> {
   try {
-    const { stdout } = await run(
+    const { stdout, stderr } = await run(
       ffprobePath,
       [
         '-v',
-        'error',
+        'warning',
         '-show_entries',
         'format=duration,format_name:format_tags:stream_tags:stream=codec_type,width,height',
         '-of',
@@ -832,19 +886,25 @@ async function readMetaUncached(input: string, full = true): Promise<MetaRead | 
     const tagLib = await runInWorker<TagLibRead>({ type: 'tagLibRead', file: input })
     withTagLibRead(input, tags, tagLib)
     const reviewRaw = reviewRawOf(tags, reviewRawFromProbe(data), () => tagLib.reviewRaw)
-    const duration = Number.isFinite(seconds) ? seconds : await measureDurationByDecoding(input)
+    const estimated = String(stderr).includes(BITRATE_ESTIMATE)
+    const measurable = Number.isFinite(seconds)
+    const share = measurable && estimated ? await audioShare(input) : 1
+    const duration = measurable ? seconds * share : await measureDurationByDecoding(input)
     // Read through ffmpeg, not the ffprobe JSON above: the bundled ffprobe (4.4.1) hides a
     // WAV's ID3 TXXX frames, so foreignTagsFromProbe(data) would miss them. readForeignTags
     // runs its own ffmpeg pass (best-effort) that surfaces them on every container.
     const [cover, foreignTags] = full
       ? await Promise.all([
           extractCover(input, dims),
-          readForeignTags(input).then((read) => withForeignLists(read, tagLib.foreignLists)),
+          readForeignTags(input, data.format?.format_name).then((read) =>
+            withForeignLists(read, tagLib.foreignLists),
+          ),
         ])
       : [null, []]
     return {
       tags,
       duration,
+      ...(share < 1 && { durationWithTags: seconds }),
       cover,
       foreignTags,
       ...(reviewRaw && { reviewRaw }),
@@ -897,7 +957,7 @@ function withForeignLists(tags: ForeignTag[], lists: ShownList[] = []): ForeignT
   ]
 }
 
-interface ProbeResult {
+export interface ProbeResult {
   // The stream's codec — what tells a genuine float PCM source (pcm_f32le) apart from
   // a lossy decoder that merely emits float (mp3float/aac), see sourceDepth.
   codecName: string
@@ -1262,8 +1322,11 @@ export function convertArgs(
   // format reads back as stars, and its file-type box as three tags naming a container the
   // output is not.
   if (M4A_INPUT.test(input))
-    for (const name of ['rating', 'major_brand', 'minor_version', 'compatible_brands'])
-      args.push('-metadata', `${name}=`)
+    for (const name of ['rating', ...MP4_FILE_TYPE_TAGS]) args.push('-metadata', `${name}=`)
+  // -map_metadata 0 carries an ID3 conductor under ffmpeg's name for TPE3, "performer",
+  // which a FLAC keeps as a PERFORMER credit beside the CONDUCTOR written below.
+  if (ID3_INPUT.test(input) && FLAC_INPUT.test(output))
+    for (const name of ID3_ALIASES) args.push('-metadata', `${name}=`)
   args.push(...metadataArgs(meta, FLAC_INPUT.test(output)))
   // FLAC carries the rating as a Vorbis RATING comment (POPM is ID3-only, written
   // by the TagLib pass for the other formats). Steps of 51, matching Traktor.
@@ -2286,14 +2349,6 @@ function changedNames(before: TrackMetadata, after: TrackMetadata): NmlPatch['ta
   return Object.keys(changes).length > 0 ? changes : undefined
 }
 
-// Only a shift that moves something is recorded for a replace, so a zero leaves the entry's
-// CUE_V2 byte for byte as they were.
-function replacedCueShift(shift: CueShift): NmlPatch['cueShift'] {
-  return shift.shiftMs !== 0 || shift.maxMs !== undefined
-    ? { shiftMs: shift.shiftMs, maxMs: shift.maxMs }
-    : undefined
-}
-
 function recordConversionPatch(
   input: string,
   output: string,
@@ -2430,7 +2485,7 @@ async function engineMoveKept(
 async function decodedSource(
   input: string,
   probeOnce: (file: string) => Promise<ProbeResult>,
-  signal: AbortSignal,
+  signal: AbortSignal | undefined,
   countSamples: boolean,
 ): Promise<{ durationSec?: number; samples?: number }> {
   try {
@@ -2506,6 +2561,60 @@ async function readReplaced(
     ...(newRate ? { newRate } : {}),
     ...(oldBytes !== undefined ? { oldBytes } : {}),
   }
+}
+
+// A removed duplicate's row moves to the kept copy the way a Replace moves it, so the pair
+// takes the measures a Replace takes before its rename, on the kept file in place of the temp.
+// As there, a shift that fails is unreadable and the rest is still read.
+// Copies with the same bytes are the same audio at the same spot, which the windows cannot always
+// say: a track too short for a tail window, or a loop whose beat-long rival peak sends the measure
+// to another master, would leave the cues unmoved or throw the analysis away.
+export async function measureDuplicatePair({ from, to }: DuplicatePair): Promise<PairMeasure> {
+  const same = await sameBytes(from, to).catch(() => false)
+  const shift = same
+    ? { moved: 0 }
+    : await measureReplaceShift(from, to).catch((err): ReplaceShift => {
+        log.warn(`duplicate shift not measured for ${basename(from)}: ${err}`)
+        return { unmoved: 'unreadable' }
+      })
+  log.info(
+    `duplicate pair measure: from=${JSON.stringify(from)} to=${JSON.stringify(to)} result=${same ? 'identical' : JSON.stringify(shift)}`,
+  )
+  const { oldShiftMs, newRate, codecMs } = await readReplaced(from, to, to)
+  const newShiftMs = await rekordboxShiftOfFile(to, newRate ?? 44100).catch(() => 0)
+  return {
+    shift,
+    replaceAudio: { oldShiftMs, newShiftMs, ...(newRate ? { sampleRateHz: newRate } : {}) },
+    traktorCodecMs: codecMs,
+  }
+}
+
+// Read a chunk at a time: a duplicate can be a WAV of hundreds of MB on a share.
+async function sameBytes(a: string, b: string): Promise<boolean> {
+  const [sa, sb] = await Promise.all([stat(a), stat(b)])
+  if (sa.size !== sb.size) return false
+  const [fa, fb] = await Promise.all([open(a, 'r'), open(b, 'r')])
+  try {
+    const chunk = 1 << 20
+    const ba = Buffer.alloc(chunk)
+    const bb = Buffer.alloc(chunk)
+    for (let at = 0; at < sa.size; at += chunk) {
+      const [ra, rb] = await Promise.all([fa.read(ba, 0, chunk, at), fb.read(bb, 0, chunk, at)])
+      if (ra.bytesRead !== rb.bytesRead || ra.bytesRead === 0) return false
+      if (!ba.subarray(0, ra.bytesRead).equals(bb.subarray(0, rb.bytesRead))) return false
+    }
+    return true
+  } finally {
+    await Promise.all([fa.close(), fb.close()])
+  }
+}
+
+// The kept file's exact length, counted by a whole decode as a Replace counts its source's:
+// Engine DJ and VirtualDJ store it, and the old length moved by the shift is not it. The same
+// bound gives up on a share that stalls mid-read, which would otherwise hold every decode
+// queued behind this one.
+export async function countKeptSamples(path: string): Promise<number | undefined> {
+  return (await decodedSource(path, probeAudio, undefined, true)).samples
 }
 
 export function settleQuality(
@@ -3233,6 +3342,9 @@ export async function convertAudio(
   // The copy a DJ program already held, which this conversion lands beside without replacing:
   // its cues were set on that audio, so "To review" says whether the new file still lines up.
   reviewAgainst?: string,
+  // A copy taken out of the library (ProcessJob.copyOutOfLibrary): the source stays the file
+  // every program plays, so none is told to follow the output.
+  copyOutOfLibrary?: boolean,
 ): Promise<{
   normalizeSkipped: boolean
   declickedSamples?: number
@@ -3615,16 +3727,17 @@ export async function convertAudio(
     // Comes after the rename, not before: the patch has to describe the file as
     // it now exists at `output`, and the cue-writing branches above (copyCueFrames,
     // copyCuesToFlac, shiftFlacCues) only ever touched `tmp`.
-    recordConversionPatch(
-      input,
-      output,
-      meta,
-      !removeCover,
-      clearExtras ?? false,
-      cueShift(),
-      namesBefore,
-      replacesPath ? { path: replacesPath, cueShift: replaceTraktorShift } : undefined,
-    )
+    if (!copyOutOfLibrary)
+      recordConversionPatch(
+        input,
+        output,
+        meta,
+        !removeCover,
+        clearExtras ?? false,
+        cueShift(),
+        namesBefore,
+        replacesPath ? { path: replacesPath, cueShift: replaceTraktorShift } : undefined,
+      )
     // rekordbox indexes by path too, and unlike Traktor it stores the whole path in one
     // column, so the entry can follow the file even into another folder. Recorded here
     // for the same reason as the patch above: the file now exists at `output`.
@@ -3646,7 +3759,7 @@ export async function convertAudio(
       fromBytes: replaced ? replaced.oldBytes : fromBytes,
       names: namesBefore && changedNames(namesBefore, meta),
     })
-    if (repoint)
+    if (repoint && !copyOutOfLibrary)
       recordRekordboxRepoint({
         ...repoint,
         ...(seratoCarryFailed ? { seratoCarryFailed: true as const } : {}),
@@ -4736,6 +4849,7 @@ async function decodePcm(
     maxBufferMb: number
     signal?: AbortSignal
     exactStart?: boolean
+    timeoutMs?: number
   },
 ): Promise<Float32Array> {
   const args = ['-hide_banner', '-loglevel', 'error']
@@ -4766,7 +4880,7 @@ async function decodePcm(
     ;({ stdout } = await run(ffmpegPath, args, {
       encoding: 'buffer',
       maxBuffer: 1024 * 1024 * opts.maxBufferMb,
-      timeout: ANALYSIS_TIMEOUT_MS,
+      timeout: opts.timeoutMs ?? ANALYSIS_TIMEOUT_MS,
       signal: opts.signal,
     }))
   } catch (err) {
@@ -5173,6 +5287,44 @@ export async function measureWaveformWindow(
     [samples.buffer as ArrayBuffer],
   )
   return wave ?? null
+}
+
+// Read in stretches because a whole side at once overruns the decode's buffer.
+const SIDE_READ_SEC = 600
+const SILENCE_DB = -100
+
+// The level of a recorded side in dB RMS, one value per SIDE_LEVEL_STEP_SEC. Where it
+// splits (shared/sideCuts.ts) was tuned on these numbers: mono, at this rate, samples in ±1.
+export async function measureSideLevels(
+  input: string,
+  signal?: AbortSignal,
+  readSec = SIDE_READ_SEC,
+): Promise<number[] | null> {
+  const timeoutMs = pcmTimeoutMs((await stat(input)).size)
+  const step = Math.round(WAVEFORM_SAMPLE_RATE * SIDE_LEVEL_STEP_SEC)
+  const levels: number[] = []
+  let samples: Float32Array
+  let startSec = 0
+  do {
+    samples = await decodePcm(input, {
+      sampleRate: WAVEFORM_SAMPLE_RATE,
+      startSec,
+      seconds: readSec,
+      maxBufferMb: 16,
+      timeoutMs,
+      signal,
+    })
+    for (let from = 0; from < samples.length; from += step) {
+      const window = samples.subarray(from, from + step)
+      let sum = 0
+      for (const sample of window) sum += sample * sample
+      const level = 10 * Math.log10(sum / window.length + 1e-10)
+      // A float recording can hold samples that are not numbers.
+      levels.push(Number.isFinite(level) ? level : SILENCE_DB)
+    }
+    startSec += readSec
+  } while (samples.length >= readSec * WAVEFORM_SAMPLE_RATE)
+  return levels.length > 0 ? levels : null
 }
 
 // The one native-rate, native-channel pass both waveform probes now read: true-clipping

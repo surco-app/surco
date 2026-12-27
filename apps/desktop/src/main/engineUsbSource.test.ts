@@ -14,6 +14,9 @@ async function opened(data: EngineFixture) {
   return { dir, db }
 }
 
+const EXTENDED = `{"match":"all","rules":[{"col":"album","con":"LIKE","param":"'%Extended%'","v":"2.20.0"}],"rv":2}`
+const STEMS = `{"match":"all","rules":[{"col":"stemsStatus","con":"=","param":"true","v":"2.20.0"}],"rv":2}`
+
 const LIBRARY: EngineFixture = {
   tracks: [
     { id: 1, path: '../Music/Night Train.aiff', title: 'Night Train', artist: 'Rebel' },
@@ -69,6 +72,40 @@ describe('readEngineUsbSelection', () => {
       }),
       expect.objectContaining({ id: 4, title: 'Streamed', path: null }),
     ])
+    db.close()
+  })
+
+  it('puts a smart list on the USB with the tracks its rules pick, so the player gets the list the DJ sees', async () => {
+    const { db } = await opened({
+      ...LIBRARY,
+      tracks: [
+        { id: 1, path: '../Music/a.mp3', title: 'A', album: 'Extended', dateAdded: 100 },
+        { id: 2, path: '../Music/b.mp3', title: 'B', album: 'Radio', dateAdded: 200 },
+        { id: 3, path: '../Music/c.mp3', title: 'C', album: 'The Extended', dateAdded: 300 },
+      ],
+      smartlists: [
+        {
+          listUuid: 'x-ext',
+          title: 'Extended',
+          parentPlaylistPath: 'Sets;',
+          nextListUuid: 's-stems',
+          rules: EXTENDED,
+        },
+        {
+          listUuid: 's-stems',
+          title: 'No stems',
+          parentPlaylistPath: 'Sets;',
+          nextListUuid: '',
+          rules: STEMS,
+        },
+      ],
+    })
+    const sel = readEngineUsbSelection(db, '', ['engine-smart:x-ext', 'engine-smart:s-stems'])
+    expect(sel.playlists).toEqual([
+      { id: 'engine-smart:x-ext', name: 'Extended', folders: ['Sets'], trackIds: [3, 1] },
+      { id: 'engine-smart:s-stems', name: 'No stems', folders: ['Sets'], trackIds: [] },
+    ])
+    expect(sel.tracks.map((t) => t.id)).toEqual([3, 1])
     db.close()
   })
 })

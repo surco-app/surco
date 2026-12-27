@@ -299,6 +299,7 @@ export function readTraktorCollection(nml: string, bootVolume: string): Collecti
       title: attr(head, 'TITLE').trim(),
       artist: attr(head, 'ARTIST').trim(),
       ...(durationSec > 0 ? { durationSec } : {}),
+      playCount: Number(attr(info, 'PLAYCOUNT')) || 0,
     }
   })
 }

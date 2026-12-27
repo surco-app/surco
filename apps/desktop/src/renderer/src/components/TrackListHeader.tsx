@@ -9,6 +9,7 @@ import {
   Calendar,
   CalendarPlus,
   CaseSensitive,
+  CirclePlay,
   Clock,
   Copy,
   Disc3,
@@ -61,7 +62,7 @@ import type { FilterSelection, FilterTab, TrackSort } from '../lib/triage'
 import type { TrackItem } from '../types'
 import { FitReference, type FitReferenceProps } from './FitReference'
 import { type MenuPlacement, placeMenu, useCloseOnMove, useKeepInWindow } from './menuPlacement'
-import { ActiveFilters, QualityFilterBar, SimilarLead } from './QualityFilterBar'
+import { ActiveFilters, PlayerFilters, QualityFilterBar, SimilarLead } from './QualityFilterBar'
 import { SearchInput } from './SearchInput'
 import { Select } from './Select'
 import { useSplitMenu } from './SplitButton'
@@ -112,6 +113,7 @@ interface Props {
   sortBy: TrackSort
   setSortBy: (v: TrackSort) => void
   hasAddedDates?: boolean
+  hasPlays?: boolean
   sortDir: 'asc' | 'desc'
   toggleSortDir: () => void
   // The whole order a name's first click is about to change, held by App, which owns it, and
@@ -119,6 +121,8 @@ interface Props {
   holdSort: () => void
   restoreHeldSort: () => void
   tracks: TrackItem[]
+  // The player's head count: the playlist the filter leaves, before the search.
+  headCount?: number
   // The rows on screen: a track a playlist holds twice is two of them, as the pill counts.
   visibleRows: TrackItem[]
   selectedId: string | null
@@ -157,6 +161,9 @@ interface Props {
   onOpenLocation: () => void
   onFocusList: () => void
 }
+
+// Not a sort: the sort menu's last entry, which writes the order on screen into the playlist.
+const RENUMBER = 'renumber'
 
 const LIST_COMMAND_ICONS: [string, LucideIcon][] = [
   ['number-tracks', ListOrdered],
@@ -284,9 +291,9 @@ function RenumberMenu({
 
 // Over the covers a «#» gives back the playlist's own order, as the first column of rekordbox
 // does: it is the DJ's set, and once a column had sorted the list nothing went back to it. It sits
-// over the row numbers, not over the covers. The cover, type and deck columns have no name: the
+// over the row numbers, not over the covers. The cover and type columns have no name: the
 // type's icon says what it is. The figures are right-aligned in the rows, so their names are too.
-const UNNAMED: ReadonlySet<PlayerColumnId> = new Set<PlayerColumnId>(['cover', 'type', 'deck'])
+const UNNAMED: ReadonlySet<PlayerColumnId> = new Set<PlayerColumnId>(['cover', 'type'])
 const RIGHT_ALIGNED: ReadonlySet<PlayerColumnId> = new Set<PlayerColumnId>([
   'order',
   'year',
@@ -295,6 +302,7 @@ const RIGHT_ALIGNED: ReadonlySet<PlayerColumnId> = new Set<PlayerColumnId>([
   'bitrate',
   'sampleRate',
   'dateAdded',
+  'plays',
   'fit',
 ])
 
@@ -468,11 +476,13 @@ export function TrackListHeader({
   sortBy,
   setSortBy,
   hasAddedDates = false,
+  hasPlays = false,
   sortDir,
   toggleSortDir,
   holdSort,
   restoreHeldSort,
   tracks,
+  headCount,
   visibleRows,
   selectedId,
   selectedIds,
@@ -511,7 +521,7 @@ export function TrackListHeader({
   // Portaled out of the sticky header, whose layer would hold it under the activity panel
   // and anything else layered over the list, and placed from its toggle in the window.
   const [menuPos, setMenuPos] = useState<MenuPlacement | null>(null)
-  useCloseOnMove(open, menuRef, setOpen)
+  useCloseOnMove(open, menuRef, setOpen, () => toggleRef.current)
   useKeepInWindow(open, menuPos, menuRef, setMenuPos)
   const [scrolled, setScrolled] = useState(false)
   const [viewMenu, setViewMenu] = useState<{ x: number; y: number } | null>(null)
@@ -685,15 +695,16 @@ export function TrackListHeader({
         portal
         steady
         value={sortBy}
-        onChange={(v) => setSortBy(v as TrackSort)}
+        onChange={(v) => {
+          if (v === RENUMBER) renumber?.onRun()
+          else setSortBy(v as TrackSort)
+        }}
         label={tr('sidebar.sort.label')}
         options={[
           { value: 'import', label: tr('sidebar.sort.import'), icon: ArrowDownUp },
           { value: 'name', label: tr('sidebar.sort.name'), icon: CaseSensitive },
           { value: 'artist', label: tr('sidebar.sort.artist'), icon: User },
-          ...(sortBy === 'genre'
-            ? [{ value: 'genre', label: tr('trackList.columns.genre'), icon: Tag }]
-            : []),
+          { value: 'genre', label: tr('trackList.columns.genre'), icon: Tag },
           { value: 'album', label: tr('sidebar.sort.album'), icon: Disc3 },
           { value: 'duration', label: tr('sidebar.sort.duration'), icon: Clock },
           { value: 'format', label: tr('sidebar.sort.format'), icon: FileAudio },
@@ -710,6 +721,24 @@ export function TrackListHeader({
             icon: CalendarPlus,
             disabled: !hasAddedDates,
           },
+          {
+            value: 'plays',
+            label: tr('sidebar.sort.plays'),
+            icon: CirclePlay,
+            disabled: !hasPlays,
+          },
+          ...(renumber && !player
+            ? [
+                {
+                  value: RENUMBER,
+                  label: tr('trackList.renumber.label'),
+                  icon: ListOrdered,
+                  divided: true,
+                  disabled: renumber.reason !== null,
+                  note: renumber.reason ? tr(`trackList.renumber.${renumber.reason}`) : undefined,
+                },
+              ]
+            : []),
         ]}
       />
       <button
@@ -920,13 +949,18 @@ export function TrackListHeader({
               {name}{' '}
               <span className="font-normal text-fg-faint">
                 {tr('trackList.headCount', {
-                  count: tracks.length,
-                  shown: formatCount(tracks.length, i18n.language),
+                  count: headCount ?? tracks.length,
+                  shown: formatCount(headCount ?? tracks.length, i18n.language),
                 })}
               </span>
             </h2>
           )}
           {similar && <SimilarLead similar={similar} />}
+          <PlayerFilters
+            value={filterSelection}
+            onChange={setFilterSelection}
+            librarySource={librarySource}
+          />
           {viewAction}
           {fit && <FitReference {...fit} />}
           {searchField(crowded ? 'w-32 shrink-0' : 'w-40 shrink-0')}
@@ -999,7 +1033,8 @@ export function TrackListHeader({
                 sortDir={sortDir}
                 disabled={
                   (sort === 'fit' && !(fit?.on && deckALoaded)) ||
-                  (sort === 'dateAdded' && !hasAddedDates)
+                  (sort === 'dateAdded' && !hasAddedDates) ||
+                  (sort === 'plays' && !hasPlays)
                 }
                 onPress={() => {
                   clickedName.current = id

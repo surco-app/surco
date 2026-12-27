@@ -12,7 +12,7 @@ import { duplicateGroups } from './duplicates'
 import { type IncompleteRowDeps, incompleteOfRows } from './incompleteReview'
 import { listReviewEntries, withListChanges } from './listReviewEntries'
 import { spellingGroups } from './musicSpelling'
-import type { ReviewSource } from './reviewSource'
+import type { ReviewLoad, ReviewSource } from './reviewSource'
 
 export interface ListSourceDeps {
   rows: () => TrackItem[]
@@ -20,6 +20,7 @@ export interface ListSourceDeps {
   // Whether Music may be opened to answer; otherwise it is asked only if already open.
   launchMusic: () => boolean
   onRowsRemoved: (paths: string[]) => void
+  genreSeparator?: () => string | undefined
   incomplete?: IncompleteRowDeps
 }
 
@@ -53,29 +54,46 @@ export function listReviewSource(deps: ListSourceDeps): ReviewSource {
       ...(keep && { keep: { persistentId: keep.persistentId, label: keep.label } }),
     }
   }
+  const read = (): Pick<ReviewLoad, 'entries' | 'skipped'> & {
+    found: Pick<ReviewLoad, 'incomplete'>
+  } => {
+    const listed = listReviewEntries(deps.rows())
+    const incomplete =
+      deps.incomplete &&
+      incompleteOfRows(
+        deps.rows().filter((row) => !gone.has(row.inputPath)),
+        (row) => row.inputPath,
+        changes,
+        deps.incomplete,
+      )
+    return {
+      entries: withListChanges(listed.entries, changes, gone),
+      skipped: listed.skipped,
+      found: incomplete ? { incomplete } : {},
+    }
+  }
   return {
     kind: 'list',
+    preview: () => {
+      const { entries, skipped, found } = read()
+      return { entries, skipped, ...found }
+    },
+    close: () => {
+      if (deps.mac) void window.api.cancelMusicFileEntries()
+    },
     load: async () => {
-      const read = listReviewEntries(deps.rows())
-      const entries = withListChanges(read.entries, changes, gone)
+      const { entries, skipped, found } = read()
       titles = new Map(entries.map((e) => [e.id, e.title]))
-      const incomplete =
-        deps.incomplete &&
-        incompleteOfRows(
-          deps.rows().filter((row) => !gone.has(row.inputPath)),
-          (row) => row.inputPath,
-          changes,
-          deps.incomplete,
-        )
-      const found = incomplete ? { incomplete } : {}
-      if (!deps.mac) return { entries, skipped: read.skipped, ...found }
+      if (!deps.mac) return { entries, skipped, ...found }
       lookup = { consulted: false, entries: {} }
       // Only a grouped file is ever written or removed, so only those need Music; the rest of
       // a large list would cost about 15 ms each on a NAS library for nothing.
       const grouped = new Set([
-        ...spellingGroups(entries).flatMap((g) => g.variants.flatMap((v) => v.ids)),
+        ...spellingGroups(entries, deps.genreSeparator?.()).flatMap((g) =>
+          g.variants.flatMap((v) => v.ids),
+        ),
         ...duplicateGroups(entries).flatMap((g) => g.ids),
-        ...(incomplete ?? []).map((f) => f.id),
+        ...(found.incomplete ?? []).map((f) => f.id),
       ])
       const asked = entries.filter(
         (e) => grouped.has(e.id) && !answered.has(answerKey(e.id, e.title)),
@@ -93,8 +111,8 @@ export function listReviewSource(deps: ListSourceDeps): ReviewSource {
             consulted: true,
             entries: Object.fromEntries(
               entries.flatMap((e) => {
-                const found = answered.get(answerKey(e.id, e.title)) ?? []
-                return found.length ? [[e.id, found]] : []
+                const held = answered.get(answerKey(e.id, e.title)) ?? []
+                return held.length ? [[e.id, held]] : []
               }),
             ),
           }
@@ -104,7 +122,7 @@ export function listReviewSource(deps: ListSourceDeps): ReviewSource {
           const dateAdded = only(e.id)?.dateAdded
           return dateAdded ? { ...e, dateAdded } : e
         }),
-        skipped: read.skipped,
+        skipped,
         musicConsulted: lookup.consulted,
         ...found,
       }

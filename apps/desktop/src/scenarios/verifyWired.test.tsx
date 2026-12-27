@@ -67,7 +67,8 @@ async function convertInTraktor(name: string) {
     destination: 'beside',
   })
   await surco.drop(join(root, 'Crate'))
-  await surco.convertAll()
+  surco.patchTrack('x.flac', { held: 'listed' })
+  await surco.convertAll('confirm', 'aiff', 'library')
   await surco.settled()
   return { surco, nml }
 }
@@ -113,7 +114,8 @@ async function convertInBothLibraries(
     destination: 'folder',
   })
   await surco.drop(join(root, 'Crate'))
-  await surco.convertAll()
+  surco.patchTrack('x.flac', { held: 'listed' })
+  await surco.convertAll('confirm', 'aiff', 'library')
   await surco.settled()
   return surco
 }
@@ -561,7 +563,8 @@ describe('The self-check follows a VirtualDJ list row Surco wrote with no song o
       readFileSync(join(library.virtualdjLibraryDir ?? '', 'database.xml'), 'utf8'),
     ).not.toContain('x.flac')
     await surco.drop(join(root, 'Crate'))
-    await surco.convertAll()
+    surco.patchTrack('x.flac', { held: 'listed' })
+    await surco.convertAll('confirm', 'aiff', 'library')
     await surco.settled()
     expect((await rows()).map((r) => r.path)).toEqual([join(root, 'Crate', 'x.aiff')])
     expect(surco.verification('x.aiff')?.checks.find((c) => c.place === 'virtualdj')).toEqual({

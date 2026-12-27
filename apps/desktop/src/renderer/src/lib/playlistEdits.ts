@@ -1,13 +1,15 @@
 import type { TFunction } from 'i18next'
 import type {
+  PlaylistTrackRef,
   RekordboxEditRefusal,
   RekordboxEditResult,
   RekordboxPlaylistEdit,
   SourceNode,
+  SourcePlaylistEntry,
 } from '../../../shared/types'
 import type { EditMessagePrefix } from './sourcePrograms'
 
-export { movedEntries, moveBefore, reorderedEntries } from '../../../shared/playlistOrder'
+export { moveBefore, movedEntries, reorderedEntries } from '../../../shared/playlistOrder'
 export {
   editedTree,
   isPendingNode,
@@ -15,6 +17,14 @@ export {
   PENDING_NODE,
   subtreeIds,
 } from '../../../shared/playlistTree'
+
+// Every playlist id at or under a node: a folder stands for all it holds.
+export function playlistIdsUnder(node: SourceNode): string[] {
+  return [
+    ...(node.kind === 'playlist' ? [node.id] : []),
+    ...(node.children ?? []).flatMap(playlistIdsUnder),
+  ]
+}
 
 // The drop target that moves `moving` one line up or down, so ⌥⌘↑/↓ writes what a drag
 // would: null for the end, undefined when the block already sits at that edge. Down lands
@@ -31,6 +41,40 @@ export function stepBefore(
   const j = order.findLastIndex((k) => moving.has(k))
   if (j === -1 || j === order.length - 1) return undefined
   return order.slice(j + 2).find((k) => !moving.has(k)) ?? null
+}
+
+// The entry of the playlist a track being added already is, if any. A track counts by its
+// collection entry or by any of its files (the converted one included, since a conversion
+// moves the entry to it). Both copies of a track the set plays twice find the same entry.
+function heldIn(entries: SourcePlaylistEntry[]): (t: PlaylistTrackRef) => number | undefined {
+  const ids = new Map<string, number>()
+  const files = new Map<string, number>()
+  entries.forEach((e, i) => {
+    if (e.separator) return
+    if (e.contentId && !ids.has(e.contentId)) ids.set(e.contentId, i)
+    const file = e.path?.normalize('NFC')
+    if (file && !files.has(file)) files.set(file, i)
+  })
+  return (t) =>
+    (t.contentId !== undefined ? ids.get(t.contentId) : undefined) ??
+    t.paths.map((p) => files.get(p.normalize('NFC'))).find((i) => i !== undefined)
+}
+
+// How many tracks the playlist already holds of those being added, so the DJ is asked about
+// repeats only when there are some. A track the set plays twice is one track there.
+export function alreadyIn(entries: SourcePlaylistEntry[], tracks: PlaylistTrackRef[]): number {
+  const held = heldIn(entries)
+  return new Set(tracks.map(held).filter((i) => i !== undefined)).size
+}
+
+// The tracks being added that the playlist does not hold yet, in their order: «Saltar
+// repetidas» leaves out what the playlist had and keeps a repeat the set itself plays.
+export function notIn(
+  entries: SourcePlaylistEntry[],
+  tracks: PlaylistTrackRef[],
+): PlaylistTrackRef[] {
+  const held = heldIn(entries)
+  return tracks.filter((t) => held(t) === undefined)
 }
 
 const REFUSED: Record<Exclude<RekordboxEditRefusal, 'nothing-to-add'>, string> = {
@@ -66,6 +110,22 @@ export function refusalKey(reason: Exclude<RekordboxEditRefusal, 'nothing-to-add
   return REFUSED[reason]
 }
 
+// The line a refused edit says, or null when there is none of its own: an add that found
+// nothing to add reports elsewhere, and a refusal told in the queue's notice of what earlier
+// writes of the batch put in would only cover that notice and say nothing changed.
+export function refusalMessage(
+  tr: TFunction | ((key: string) => string),
+  result: RekordboxEditResult,
+  messagePrefix: EditMessagePrefix = 'sources.edit.',
+): { text: string; tone: 'neutral' | 'danger' } | null {
+  if (result.applied || 'queued' in result || result.reason === 'nothing-to-add' || result.told)
+    return null
+  return {
+    text: tr(REFUSED[result.reason].replace('sources.edit.', messagePrefix)),
+    tone: WAITING.has(result.reason) ? 'neutral' : 'danger',
+  }
+}
+
 // The line the user reads after an edit, or null when the list itself already shows what
 // happened. An add always reports, because tracks it could not add vanish from the gesture
 // with no other trace. A queued edit has its own notice, which can close the program.
@@ -79,10 +139,7 @@ export function editMessage(
   const own = (key: string): string => key.replace('sources.edit.', messagePrefix)
   if (!result.applied && 'queued' in result) return null
   if (!result.applied && result.reason !== 'nothing-to-add')
-    return {
-      text: tr(own(REFUSED[result.reason])),
-      tone: WAITING.has(result.reason) ? 'neutral' : 'danger',
-    }
+    return refusalMessage(tr, result, messagePrefix)
   if ((edit.kind !== 'add' && edit.kind !== 'create') || !result.report) return null
   const r = result.report
   const parts = [

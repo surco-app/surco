@@ -5,9 +5,10 @@ import type { Api } from '../../../preload/api'
 import { emptyMetadata } from '../../../shared/metadata'
 import type { Settings } from '../../../shared/types'
 import i18n from '../i18n'
+import { trackSignature } from '../lib/dirty'
 import { installApi, oneByOne, type TrashOne } from '../test/api'
 import type { TrackItem } from '../types'
-import { useConfirmFlows } from './useConfirmFlows'
+import { trackRun, useConfirmFlows } from './useConfirmFlows'
 import type { ConfirmModal } from './useOverlays'
 
 function track(id: string, over: Partial<TrackItem> = {}): TrackItem {
@@ -38,6 +39,8 @@ function setup(
     settings?: Settings | null
     deriveTracks?: ReturnType<typeof vi.fn<(patches: unknown[]) => void>>
     notify?: ReturnType<typeof vi.fn<(message: string) => void>>
+    onTrimDropped?: ReturnType<typeof vi.fn<(name: string) => void>>
+    refreshLength?: ReturnType<typeof vi.fn<(id: string, path: string) => void>>
     saveSettings?: ReturnType<typeof vi.fn<(patch: Partial<Settings>) => void>>
   } = {},
 ) {
@@ -51,6 +54,8 @@ function setup(
       updateTrack: extra.updateTrack ?? vi.fn(),
       deriveTracks: extra.deriveTracks ?? vi.fn(),
       notify: extra.notify ?? vi.fn(),
+      onTrimDropped: extra.onTrimDropped ?? vi.fn(),
+      refreshLength: extra.refreshLength ?? vi.fn(),
       saveSettings: extra.saveSettings ?? vi.fn(),
       processAll,
       openConfirm: (c) => opened.push(c),
@@ -707,8 +712,101 @@ describe('useConfirmFlows clean up previous files', () => {
         inputPath: '/out/Artist - a.aiff',
         fileName: 'Artist - a',
         movedFrom: ['/a.wav'],
+        lengthUnread: true,
       }),
     )
+  })
+
+  it('takes no record from a copy someone replaced before its original went', async () => {
+    const fileIdentity = vi.fn().mockResolvedValue('1:2')
+    installApi({
+      trashFiles: oneByOne(vi.fn<TrashOne>().mockResolvedValue({ where: 'trash' })),
+      keepsTrash: vi.fn().mockResolvedValue(true),
+      fileIdentity,
+    })
+    const outputBaked = { noise: { value: 'medium' as const, at: 1 } }
+    const moved = async (outputIdentity: string) => {
+      const updateTrack = vi.fn()
+      const a = track('a', {
+        status: 'done',
+        outputPath: '/out/Artist - a.aiff',
+        outputIdentity,
+        outputBaked,
+      })
+      const { flows, opened } = setup([a], { updateTrack })
+      await flows.askCleanUp(a, { originalPath: '/a.wav', superseded: [], staleMusicCopy: null })
+      opened[0].onConfirm()
+      await waitFor(() => expect(updateTrack).toHaveBeenCalled())
+      return updateTrack.mock.calls[0][1].inputBaked
+    }
+    expect(await moved('1:1')).toEqual({})
+    expect(await moved('1:2')).toEqual(outputBaked)
+    // A NAS or USB disk mounted again can come back under another device number.
+    fileIdentity.mockResolvedValue('9:1')
+    expect(await moved('1:1')).toEqual(outputBaked)
+    fileIdentity.mockResolvedValue('9:2')
+    expect(await moved('1:1')).toEqual(outputBaked)
+    fileIdentity.mockRejectedValue(new Error('EIO'))
+    expect(await moved('1:1')).toEqual(outputBaked)
+    expect(fileIdentity).toHaveBeenCalledWith('/out/Artist - a.aiff')
+  })
+
+  // The cut placed after the conversion never reached the copy and cannot: its seconds were
+  // chosen on the original that just went. Said, or the DJ believes it is still waiting.
+  it('says so when a cut placed after the conversion goes with the original', async () => {
+    installApi({
+      trashFiles: oneByOne(vi.fn<TrashOne>().mockResolvedValue({ where: 'trash' })),
+      keepsTrash: vi.fn().mockResolvedValue(true),
+    })
+    const cut = track('a', {
+      status: 'done',
+      outputPath: '/out/Artist - a.aiff',
+      trim: { startSec: 3 },
+    })
+    const done = { ...cut, processedSignature: trackSignature(cut) }
+    const ask = async (t: TrackItem) => {
+      const onTrimDropped = vi.fn()
+      const refreshLength = vi.fn()
+      const updateTrack = vi.fn()
+      const { flows, opened } = setup([t], { updateTrack, onTrimDropped, refreshLength })
+      await flows.askCleanUp(t, { originalPath: '/a.wav', superseded: [], staleMusicCopy: null })
+      opened[0].onConfirm()
+      await waitFor(() => expect(updateTrack).toHaveBeenCalled())
+      expect(refreshLength).toHaveBeenCalledExactlyOnceWith('a', '/out/Artist - a.aiff')
+      return onTrimDropped
+    }
+    expect(await ask({ ...done, trim: { startSec: 5 } })).toHaveBeenCalledExactlyOnceWith(
+      done.listLabel,
+    )
+    expect(await ask(done)).not.toHaveBeenCalled()
+  })
+
+  // Asking for the copy takes a stat, and a cut placed meanwhile was cleared without a word.
+  it('says so when the cut was placed while the copy was being looked at', async () => {
+    let answer: (identity: string) => void = () => {}
+    const fileIdentity = vi.fn(() => new Promise<string>((resolve) => (answer = resolve)))
+    installApi({
+      trashFiles: oneByOne(vi.fn<TrashOne>().mockResolvedValue({ where: 'trash' })),
+      keepsTrash: vi.fn().mockResolvedValue(true),
+      fileIdentity,
+    })
+    const cut = track('a', {
+      status: 'done',
+      outputPath: '/out/Artist - a.aiff',
+      outputIdentity: '1:1',
+      outputBaked: { noise: { value: 'medium', at: 1 } },
+      trim: { startSec: 3 },
+    })
+    const done = { ...cut, processedSignature: trackSignature(cut) }
+    const rows = [done]
+    const onTrimDropped = vi.fn()
+    const { flows, opened } = setup(rows, { onTrimDropped })
+    await flows.askCleanUp(done, { originalPath: '/a.wav', superseded: [], staleMusicCopy: null })
+    opened[0].onConfirm()
+    await waitFor(() => expect(fileIdentity).toHaveBeenCalled())
+    rows[0] = { ...done, trim: { startSec: 5 } }
+    answer('1:1')
+    await waitFor(() => expect(onTrimDropped).toHaveBeenCalledExactlyOnceWith(done.listLabel))
   })
 
   it('moves a row whose file the old library copy took with it to its converted copy', async () => {
@@ -815,6 +913,57 @@ describe('useConfirmFlows single-track overwrite', () => {
     flows.askConvertOne(run)
     expect(opened[0].destructive).toBe(true)
     expect(run).not.toHaveBeenCalled()
+  })
+})
+
+// The MP3 question is about the master a Replace retires under "Never". A copy out of the
+// library leaves the master where it is, so asking about losing it would be a false alarm.
+describe('useConfirmFlows single library track to MP3', () => {
+  const never = { backupPolicy: 'never' } as Settings
+  const rb = track('a', { inputPath: '/m/a.aiff', programs: ['rekordbox'] })
+  beforeEach(() => installApi())
+
+  it('copies next to the original without asking about the master', () => {
+    const { flows, opened } = setup([rb], { settings: never })
+    const run = vi.fn()
+    flows.askConvertOne(run, { destination: 'beside', track: rb, format: 'mp3' })
+    expect(opened).toHaveLength(0)
+    expect(run).toHaveBeenCalledWith(undefined)
+  })
+
+  it('asks before Replace in library retires the master for an MP3', () => {
+    const { flows, opened } = setup([rb], { settings: never })
+    const run = vi.fn()
+    flows.askConvertOne(run, { destination: 'library', track: rb, format: 'mp3' })
+    expect(opened).toHaveLength(1)
+    expect(run).not.toHaveBeenCalled()
+    opened[0].onConfirm()
+    expect(run).toHaveBeenCalledWith(true)
+  })
+})
+
+// The run the dialogs read must be the one the job sends: a pick carried from a loose track
+// (Edit the original) lands a library track's copy next to the original, so the facets the run
+// reads are the copy's, not the pick's.
+describe('trackRun for a library track copied out', () => {
+  beforeEach(() => installApi())
+
+  it('reads the copy next to the original from a carried Edit the original pick', () => {
+    const rb = track('a', { inputPath: '/m/a.aiff', programs: ['rekordbox'] })
+    const run = trackRun(
+      rb,
+      {
+        format: 'mp3',
+        destination: 'overwrite',
+        normalize: undefined,
+        declick: undefined,
+        keepMp3: false,
+        loose: false,
+      },
+      null,
+    )
+    expect(run.write).toMatchObject({ library: false, inSourceFolder: true, overwrites: false })
+    expect(run.copiesToFolder).toBe(true)
   })
 })
 
@@ -1049,6 +1198,12 @@ describe('useConfirmFlows lossy in-place re-encode', () => {
       outputPath: '/a.mp3',
       status: 'done',
       processedNormalize: { mode: 'peak', targetLufs: -14, truePeakDb: -1, peakDb: -1 },
+      inputBaked: {
+        normalize: {
+          value: { mode: 'peak', targetLufs: -14, truePeakDb: -1, peakDb: -1 },
+          at: 1,
+        },
+      },
     })
     const { flows, opened } = setup([mp3], {
       settings: {
@@ -1321,7 +1476,7 @@ describe('useConfirmFlows two buttons', () => {
     const { flows, opened, processAll } = setup([rekordboxFlac], {
       settings: { backupPolicy: 'never' } as Settings,
     })
-    flows.askConvertAll([rekordboxFlac], 'mp3')
+    flows.askConvertAll([rekordboxFlac], 'mp3', undefined, 'library')
     expect(opened).toHaveLength(1)
     expect(processAll).not.toHaveBeenCalled()
     opened[0].onConfirm()
@@ -1329,10 +1484,28 @@ describe('useConfirmFlows two buttons', () => {
       [rekordboxFlac],
       'mp3',
       undefined,
-      undefined,
+      'library',
       undefined,
       false,
       true,
+    )
+  })
+
+  // With no pick a selection of library tracks is copied next to the originals, as its menu
+  // shows: the masters stay, so there is no loss to ask about.
+  it('copies a library batch with no pick next to the originals without asking', () => {
+    const { flows, opened, processAll } = setup([rekordboxFlac], {
+      settings: { backupPolicy: 'never' } as Settings,
+    })
+    flows.askConvertAll([rekordboxFlac], 'mp3')
+    expect(opened).toHaveLength(0)
+    expect(processAll).toHaveBeenCalledWith(
+      [rekordboxFlac],
+      'mp3',
+      undefined,
+      'beside',
+      undefined,
+      false,
     )
   })
 

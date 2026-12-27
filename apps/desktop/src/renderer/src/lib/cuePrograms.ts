@@ -105,6 +105,13 @@ export const CUE_PROGRAMS: Record<DjProgram, CueProgram> = {
 
 export const cueProgramOf = (contentId: string): CueProgram => CUE_PROGRAMS[programOf(contentId)]
 
+// The cues a program keeps of a save: Engine DJ, Traktor, Serato and VirtualDJ write no CALLs,
+// and no program writes a hot cue past its own buttons. What it leaves out never reads back.
+export const storedBy =
+  (program: CueProgram) =>
+  (c: { kind: number }): boolean =>
+    c.kind === 0 ? program.writesCalls : program.slots.kinds.includes(c.kind)
+
 export function programsOfSave(reqs: { contentId: string }[]): DjProgram[] {
   return [...new Set(reqs.map((r) => programOf(r.contentId)))]
 }

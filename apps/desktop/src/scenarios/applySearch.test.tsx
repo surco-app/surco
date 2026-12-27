@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
-import { fireEvent, screen } from '@testing-library/react'
+import { fireEvent, screen, waitFor } from '@testing-library/react'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 
 vi.mock('electron', async () => (await import('./electronFake')).electronFake())
@@ -44,6 +44,9 @@ describe('Tag a single track from a release found in the editor', () => {
     fireEvent.click(picked)
     fireEvent.click(screen.getByTestId('process-btn'))
     await vi.waitFor(() => expect(existsSync(out)).toBe(true), { timeout: 60_000, interval: 200 })
+    await waitFor(() => expect(screen.queryByTestId('done-more')).not.toBeNull(), {
+      timeout: 60_000,
+    })
   }, 120_000)
 
   afterAll(() => {

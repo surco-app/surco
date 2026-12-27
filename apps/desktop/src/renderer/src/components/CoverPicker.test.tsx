@@ -5,6 +5,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import type React from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Api } from '../../../preload/api'
+import type { Release } from '../../../shared/types'
 import i18n from '../i18n'
 import type { TrackItem } from '../types'
 import { CoverPicker } from './CoverPicker'
@@ -1001,5 +1002,84 @@ describe('CoverPicker multi-select with different artwork', () => {
   it('keeps the plain empty well when no track has artwork', () => {
     renderMulti([undefined, undefined])
     expect(screen.queryByTestId('cover-stack')).toBeNull()
+  })
+})
+
+describe('CoverPicker with its stepper over the cover', () => {
+  const release = {
+    images: [{ uri: 'http://img/1.jpg' }, { uri: 'http://img/2.jpg' }],
+  } as unknown as Release
+  const show = (over: Partial<TrackItem>) =>
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <CoverPicker
+          item={item(over)}
+          isMulti={false}
+          selectedTracks={undefined}
+          release={release}
+          coverDims={null}
+          setCoverDims={vi.fn()}
+          onChange={vi.fn()}
+        />
+      </QueryClientProvider>,
+    )
+
+  // What lies over the cover lets the pointer through to it. The dialog is drawn in place, so
+  // inside of it every click on the big artwork landed on the form behind. fireEvent does not
+  // read pointer-events, so the place is what is checked.
+  it('keeps the big artwork out of what lets the pointer through', () => {
+    show({ coverUrl: 'http://img/1.jpg' })
+    fireEvent.click(screen.getByTestId('cover-zoom'))
+    const dialog = screen.getByTestId('cover-lightbox')
+    const over = screen.getByTestId('cover-image-picker').parentElement as HTMLElement
+    expect(over.className).toContain('pointer-events-none')
+    expect(over).not.toContainElement(dialog)
+    expect(dialog.parentElement?.parentElement).toBe(screen.getByTestId('cover-dropzone'))
+  })
+
+  // Cut by the well, the picture was a few pixels wide and the last line of the text lay under
+  // the actions, so in the small well each is drawn only where there is room for it.
+  it('draws the picture or the text in the small empty well, never both', () => {
+    show({})
+    const small = '@[17rem]:hidden'
+    const well = screen.getByTestId('cover-pick')
+    const picture = well.querySelector('svg')
+    const text = well.querySelector('span') as HTMLElement
+    expect(picture).toHaveClass('shrink-0')
+    expect(picture).not.toHaveClass(small)
+    expect(text).toHaveClass(small)
+    // The colour of the outline alone said that the image can be let go there.
+    fireEvent.dragOver(screen.getByTestId('cover-dropzone'))
+    expect(text).toHaveTextContent('Drop')
+    expect(text).not.toHaveClass(small)
+    expect(picture).toHaveClass(small)
+  })
+
+  // What the drag swaps lay under the pointer, so the swap itself read as leaving the well and
+  // undid it, over and over.
+  it('keeps the drop text while the image moves inside the cover', () => {
+    show({})
+    const zone = screen.getByTestId('cover-dropzone')
+    const well = screen.getByTestId('cover-pick')
+    for (const content of well.children) expect(content).toHaveClass('pointer-events-none')
+    const invited = () => well.getAttribute('aria-label')
+    const rest = invited()
+    fireEvent.dragOver(well)
+    const over = invited()
+    expect(over).not.toBe(rest)
+    // jsdom has no DragEvent, and fireEvent leaves out where the pointer goes.
+    const leaveTo = (relatedTarget: Element) =>
+      new MouseEvent('dragleave', { bubbles: true, relatedTarget })
+    fireEvent(well, leaveTo(screen.getByTestId('cover-next')))
+    expect(invited()).toBe(over)
+    fireEvent(zone, leaveTo(document.body))
+    expect(invited()).toBe(rest)
+  })
+
+  it('draws the text alone in the small empty well with nothing to step through', () => {
+    renderPicker()
+    const well = screen.getByTestId('cover-pick')
+    expect(well.querySelector('svg')).toHaveClass('@[17rem]:hidden', 'compact:@[26rem]:hidden')
+    expect(well.querySelector('span')).not.toHaveClass('@[17rem]:hidden')
   })
 })

@@ -21,7 +21,7 @@ export async function traktorDropInput(
   const read = entry && readTraktorTrackCues(sources.nml, contentId)
   if (!entry || !read?.analysed) return null
   const file = traktorFileOf(entry.block, sources.bootVolume)
-  const fromRekordbox = rekordboxInput(file, sources)
+  const fromRekordbox = await rekordboxInput(file, sources)
   if (fromRekordbox) return fromRekordbox
   const words = await sources.words(file)
   return words ? { grid: read.grid, phrases: [], words } : null

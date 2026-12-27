@@ -23,8 +23,10 @@ describe('createCuesApi', () => {
   it.each([
     ['trackCues', 'cues:trackCues', ['engine:4']],
     ['liveCues', 'cues:liveCues', [['engine:4', 'engine:5']]],
+    ['silentCues', 'cues:silentCues', [['103', '104']]],
     ['waveDetail', 'cues:waveDetail', ['engine:4']],
     ['waveFine', 'cues:waveFine', ['engine:4']],
+    ['analysisShift', 'cues:analysisShift', ['103']],
     ['dropInput', 'cues:dropInput', ['engine:4']],
     ['twins', 'cues:twins', ['/m/a.aiff']],
     ['auditionLead', 'cues:auditionLead', ['engine:4']],
@@ -34,7 +36,8 @@ describe('createCuesApi', () => {
     ['queued', 'cues:queued', ['engine:4']],
     ['undo', 'cues:undo', ['engine:4']],
     ['settle', 'cues:settle', ['engine:4']],
-    ['save', 'cues:save', [REQUESTS]],
+    ['stopHearing', 'cues:stopHearing', ['/m/a.wav']],
+    ['save', 'cues:save', [REQUESTS, { restores: true }]],
     ['saveComments', 'cues:saveComments', [COMMENTS, true]],
     ['cancelComments', 'cues:cancelComments', []],
   ] as const)(

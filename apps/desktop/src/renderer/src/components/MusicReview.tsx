@@ -13,7 +13,8 @@ import {
   SpellCheck,
 } from 'lucide-react'
 import type React from 'react'
-import { memo, useEffect, useMemo, useRef, useState } from 'react'
+import { createContext, memo, useContext, useEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import type { LibraryProgram } from '../../../shared/djProgram'
 import { KEEPS_REPLACED } from '../../../shared/keepsReplaced'
@@ -28,13 +29,14 @@ import {
   type ReviewSpellingGroup,
 } from '../hooks/useMusicReview'
 import { useStableCallback } from '../hooks/useStableCallback'
+import { PRIMARY_BUTTON, SECONDARY_BUTTON } from '../lib/buttons'
 import { damageKey } from '../lib/damageReview'
 import { errorKeyOf } from '../lib/ipcError'
 import { ownsKeystroke } from '../lib/keymap'
 import { INVISIBLE } from '../lib/musicSpelling'
 import { LIBRARY_NAME, TAG_LIBRARIES } from '../lib/reviewLibraries'
 import { REVIEW_COPY } from '../lib/reviewSource'
-import { DIALOG_BUTTON, DIALOG_CANCEL, DIALOG_OK, DIALOG_PANEL } from './ConfirmDialog'
+import { DIALOG_DESTRUCTIVE, DIALOG_PANEL } from './ConfirmDialog'
 import {
   DamageCertainty,
   damageAfter,
@@ -42,6 +44,7 @@ import {
   damageNote,
   damageTitle,
 } from './DamageDetail'
+import { Fact, FactList } from './FactList'
 import { FilterBar, FilterOption } from './FilterBar'
 import {
   CoverPlaceholder,
@@ -61,13 +64,16 @@ import { PrimaryAction } from './Toolbar'
 import { Tooltip } from './Tooltip'
 import { TopProgressBar } from './TopProgressBar'
 
-const OK = `${DIALOG_BUTTON} ${DIALOG_OK}`
-
 export function fieldsLabel(t: TFunction, group: ReviewSpellingGroup): string {
   return group.fields.length > 1
     ? t('musicReview.bothArtists')
     : t(`musicReview.field.${group.fields[0]}`)
 }
+
+// Where the review's dialogs are drawn: beside the panes, in the app's root. The list has its own
+// stacking context, which left them under the detail's titles; on the body they would cover the
+// toasts and turn them inert.
+export const ReviewDialogSlot = createContext<HTMLElement | null>(null)
 
 function Sheet({
   testId,
@@ -96,7 +102,8 @@ function Sheet({
     window.addEventListener('keydown', onKey, true)
     return () => window.removeEventListener('keydown', onKey, true)
   }, [onClose])
-  return (
+  const slot = useContext(ReviewDialogSlot)
+  const dialog = (
     <ModalShell
       onClose={onClose}
       backdropTestId={`${testId}-backdrop`}
@@ -107,6 +114,7 @@ function Sheet({
       {children}
     </ModalShell>
   )
+  return slot ? createPortal(dialog, slot) : dialog
 }
 
 function Confirm({
@@ -131,7 +139,8 @@ function Confirm({
     {},
   )
   const repairs = Object.values(damage).reduce((a, b) => a + b, 0)
-  const noMusic = review.kind === 'list' && review.musicConsulted === undefined
+  const noMusic =
+    review.kind === 'list' && review.musicConsulted === undefined && !review.musicPending
   const applyRef = useRef<HTMLButtonElement>(null)
   const cancelRef = useRef<HTMLButtonElement>(null)
   // Duplicates go to the Trash with no undo, so a reflex Enter lands on Cancel, as in
@@ -147,33 +156,23 @@ function Confirm({
       <h3 id="music-review-confirm-title" className="text-base font-semibold">
         {t('musicReview.confirm.title', { count: tracks + duplicates + repairs })}
       </h3>
-      <dl className="grid gap-1 text-sm">
+      <FactList>
         {Object.entries(byField).map(([field, n]) => (
-          <div
-            key={field}
-            className="flex justify-between border-b border-[var(--color-line)] py-1"
-          >
-            <dt>{t(`musicReview.field.${field}`)}</dt>
-            <dd className="tabular-nums">{n}</dd>
-          </div>
+          <Fact key={field} label={t(`musicReview.field.${field}`)}>
+            {n}
+          </Fact>
         ))}
-        {duplicates > 0 && (
-          <div className="flex justify-between border-b border-[var(--color-line)] py-1">
-            <dt>{t(copy.confirmRemoved)}</dt>
-            <dd className="tabular-nums">{duplicates}</dd>
-          </div>
-        )}
+        {duplicates > 0 && <Fact label={t(copy.confirmRemoved)}>{duplicates}</Fact>}
         {Object.entries(damage).map(([label, n]) => (
-          <div
+          <Fact
             key={label}
-            data-testid={`music-review-confirm-damage-${label}`}
-            className="flex justify-between border-b border-[var(--color-line)] py-1"
+            testid={`music-review-confirm-damage-${label}`}
+            label={t(`damage.kind.${label}`)}
           >
-            <dt>{t(`damage.kind.${label}`)}</dt>
-            <dd className="tabular-nums">{n}</dd>
-          </div>
+            {n}
+          </Fact>
         ))}
-      </dl>
+      </FactList>
       <ul
         data-testid="music-review-confirm-changes"
         className="grid max-h-48 gap-1 overflow-y-auto text-xs text-fg-dim"
@@ -239,7 +238,7 @@ function Confirm({
           type="button"
           data-testid="music-review-confirm-cancel"
           ref={cancelRef}
-          className={DIALOG_CANCEL}
+          className={SECONDARY_BUTTON}
           onClick={onCancel}
         >
           {t('musicReview.confirm.cancel')}
@@ -249,9 +248,7 @@ function Confirm({
           data-testid="music-review-confirm-apply"
           ref={applyRef}
           data-destructive={destructive ? 'true' : 'false'}
-          className={
-            destructive ? `${DIALOG_BUTTON} bg-[var(--color-danger)] hover:brightness-110` : OK
-          }
+          className={destructive ? DIALOG_DESTRUCTIVE : PRIMARY_BUTTON}
           disabled={busy}
           onClick={() => {
             onCancel()
@@ -381,6 +378,10 @@ function Done({
     ]),
   ]
   const reachedLibraries = run.librarySync !== 'none' || run.replaced.length > 0
+  const keptIn = (library: (typeof TAG_LIBRARIES)[number][0]): number => {
+    const tags = run.tagSync?.[library]
+    return tags?.outcome === 'updated' || tags?.outcome === 'nothing' ? (tags.kept ?? 0) : 0
+  }
   const libraryWarnings = TAG_LIBRARIES.flatMap(([library, name]) => {
     const count = (o: string) => replacedIn(library).filter((x) => x === o).length
     const tags = run.tagSync?.[library].outcome
@@ -395,6 +396,9 @@ function Done({
       ...(count('failed') ? [t(copy.libraryReplaceFailed, { library: name })] : []),
       ...(tags === 'open' ? [t(open, { library: name })] : []),
       ...(tags === 'failed' ? [t(tagsFailed, { library: name })] : []),
+      ...(keptIn(library)
+        ? [t('musicReview.done.libraryTagsKept', { library: name, count: keptIn(library) })]
+        : []),
     ]
   })
   const libraryQueued = TAG_LIBRARIES.some(
@@ -498,8 +502,9 @@ function Done({
       updated > 0 && t('musicReview.done.where.updated', { count: updated }),
       moved > 0 && t('musicReview.done.where.replaced', { count: moved }),
       held > 0 && t('musicReview.done.where.held', { count: held }),
+      keptIn(library) > 0 && t('musicReview.done.where.failed', { count: keptIn(library) }),
     ])
-    return detail ? row('ok', detail) : null
+    return detail ? row(keptIn(library) > 0 ? 'warn' : 'ok', detail) : null
   }
   const written = run.outcomes.filter((o) => o.file === 'written').length
   const backups = run.outcomes.filter((o) => o.backupId !== undefined).length
@@ -750,7 +755,7 @@ function Done({
           <button
             type="button"
             data-testid="music-review-undo"
-            className={DIALOG_CANCEL}
+            className={SECONDARY_BUTTON}
             disabled={busy}
             onClick={() => void review.undo()}
           >
@@ -761,7 +766,7 @@ function Done({
           type="button"
           data-testid="music-review-continue"
           ref={continueRef}
-          className={`ml-auto ${OK}`}
+          className={`ml-auto ${PRIMARY_BUTTON}`}
           onClick={onContinue}
         >
           {t('musicReview.done.continue')}
@@ -1277,6 +1282,11 @@ export function MusicReview({
                 t('damage.unread', { library: LIBRARY_NAME[library] }),
               ),
             ].join(' · ')}
+            {review.musicPending && (
+              <span data-testid="list-review-music-pending" aria-live="polite">
+                {` · ${t('listReview.phase.checkingMusic')}…`}
+              </span>
+            )}
             {review.damageLoading && (
               <span data-testid="list-review-damage-loading" aria-live="polite">
                 {` · ${t('damage.loading')}`}
@@ -1287,7 +1297,7 @@ export function MusicReview({
       </div>
       <div
         data-testid="music-review-scroll"
-        className="grid min-h-0 flex-1 content-start gap-2 overflow-y-auto p-1.5"
+        className="grid grid-cols-1 min-h-0 flex-1 content-start gap-2 overflow-y-auto p-1.5"
       >
         {review.status === 'loading' && (
           <p
@@ -1328,7 +1338,7 @@ export function MusicReview({
           ref={listRef}
           role="listbox"
           aria-label={t('musicReview.title')}
-          className="grid"
+          className="grid grid-cols-1"
           onKeyDown={(e) => {
             if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return
             e.preventDefault()
@@ -1457,7 +1467,7 @@ export function MusicReviewAction({
   // removes all its copies, Music deletions included, in that same single call.
   const stoppable =
     !review.undoing &&
-    review.phase?.name !== 'checking-music' &&
+    !(review.phase?.name === 'checking-music' && !review.phase.waiting) &&
     !(review.kind === 'list' && review.phase?.name === 'duplicates')
   // Nothing is reserved until there is something to apply, so entering a review that finds
   // nothing leaves the toolbar where it was. Once in, Apply stays until the review closes:

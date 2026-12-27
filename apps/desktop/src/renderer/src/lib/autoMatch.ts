@@ -150,6 +150,7 @@ export function acceptReviewPatch(
   genrePresets?: readonly string[],
   fullReleaseDate = false,
   replaceLowResCover = false,
+  ignoredGenres?: readonly string[],
 ): Partial<TrackItem> | undefined {
   const rm = track.reviewMatch
   if (!rm) return undefined
@@ -162,6 +163,7 @@ export function acceptReviewPatch(
     genrePresets,
     fullReleaseDate,
     track.appliedRelease,
+    ignoredGenres,
   )
   return {
     meta: patch.meta,
@@ -209,6 +211,7 @@ export async function acceptReviewOf(
   genrePresets?: readonly string[],
   fullReleaseDate = false,
   replaceLowResCover = false,
+  ignoredGenres?: readonly string[],
 ): Promise<{ patch: Partial<TrackItem>; provider: Release['provider'] } | undefined> {
   const track = await readFullTrack(id)
   if (!track?.reviewMatch || track.metaPartial) return undefined
@@ -218,6 +221,7 @@ export async function acceptReviewOf(
     genrePresets,
     fullReleaseDate,
     replaceLowResCover,
+    ignoredGenres,
   )
   return patch && { patch, provider: track.reviewMatch.release.provider }
 }

@@ -1,3 +1,4 @@
+import { pbkdf2Sync } from 'node:crypto'
 import { writeFileSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 import Database from 'better-sqlite3-multiple-ciphers'
@@ -99,11 +100,23 @@ const LOOKUP_COLUMNS = `UUID VARCHAR(255), rb_data_status INTEGER DEFAULT 0,
   rb_local_synced TINYINT(1) DEFAULT 0, usn BIGINT, rb_local_usn BIGINT, created_at DATETIME,
   updated_at DATETIME`
 
+// Every fixture shares one salt and is written with the key already derived from it. With the
+// passphrase, SQLCipher derived a key for each new file and each open (about 100 ms of CPU
+// apiece), and under a whole suite on every core one test spent over 5 s just deriving keys.
+// rekordbox's passphrase still opens these files: it derives this same key from this salt.
+const FIXTURE_SALT = Buffer.from('537572636f2d666978747572652d3031', 'hex')
+let fixtureKey: string | undefined
+
+export function rekordboxFixtureKey(): string {
+  fixtureKey ??= `x'${pbkdf2Sync(REKORDBOX_KEY, FIXTURE_SALT, 256000, 32, 'sha512').toString('hex')}${FIXTURE_SALT.toString('hex')}'`
+  return fixtureKey
+}
+
 export function writeRekordboxPlaylistFixture(path: string, data: PlaylistFixture): void {
   const db = new Database(path)
   db.pragma(`cipher='sqlcipher'`)
   db.pragma('legacy=4')
-  db.pragma(`key='${REKORDBOX_KEY}'`)
+  db.pragma(`key="${rekordboxFixtureKey()}"`)
   if (data.wal) db.pragma('journal_mode = WAL')
   db.exec(`
     CREATE TABLE djmdContent (ID VARCHAR(255) PRIMARY KEY, FolderPath VARCHAR(255),

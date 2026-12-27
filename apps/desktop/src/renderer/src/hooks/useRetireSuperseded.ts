@@ -1,11 +1,12 @@
 import { useEffect, useRef } from 'react'
 import { retireDecision } from '../lib/autoRetiredFile'
 import { baseName } from '../lib/baseName'
-import { sourceTrashedPatch } from '../lib/export'
+import { copyReplaced } from '../lib/copyReplaced'
+import { losesLaterTrim, sourceTrashedPatch } from '../lib/export'
 import { isMacOS, isWindows } from '../lib/platform'
 import type { TrackItem } from '../types'
 
-const sameFileKey = (path: string) => {
+export const sameFileKey = (path: string) => {
   const composed = path.normalize('NFC')
   return isMacOS() || isWindows() ? composed.toLowerCase() : composed
 }
@@ -15,6 +16,8 @@ interface Params {
   updateTrack: (id: string, patch: Partial<TrackItem>) => void
   removeTracks: (ids: string[], everywhere?: boolean) => void
   reportTrashFailure: (fileName: string) => void
+  onTrimDropped: (name: string) => void
+  refreshLength: (id: string, path: string) => void
 }
 
 export function useRetireSuperseded({
@@ -22,7 +25,11 @@ export function useRetireSuperseded({
   updateTrack,
   removeTracks,
   reportTrashFailure,
+  onTrimDropped,
+  refreshLength,
 }: Params): void {
+  const latest = useRef(tracks)
+  latest.current = tracks
   const started = useRef(new Set<string>())
   // Logged once per row and reason: a check run again can still clear the original.
   const told = useRef(new Set<string>())
@@ -63,10 +70,6 @@ export function useRetireSuperseded({
         updateTrack(track.id, { supersededKept: true })
         continue
       }
-      const patch: Partial<TrackItem> =
-        path === track.inputPath
-          ? { supersededTrashed: true, ...sourceTrashedPatch(track) }
-          : { supersededTrashed: true }
       const name = baseName(path).replace(/\.[^.]+$/, '')
       const label = track.replacesLabel ?? ''
       const musicNames = label.split(' - ').map((_, i, parts) => parts.slice(i).join(' - '))
@@ -75,10 +78,21 @@ export function useRetireSuperseded({
       )
       window.api
         .retireSuperseded(path, titles)
-        .then((done) => {
+        .then(async (done) => {
+          const follows = done === 'retired' && path === track.inputPath
+          const replaced = follows && (await copyReplaced(track))
           if (gone.current) return
+          // Asking takes a stat, and a cut placed meanwhile has to be said to go.
+          const now = latest.current.find((t) => t.id === track.id) ?? track
+          const patch: Partial<TrackItem> = follows
+            ? { supersededTrashed: true, ...sourceTrashedPatch(now, replaced) }
+            : { supersededTrashed: true }
           if (done !== 'retired') kept('a DJ library or Apple Music uses it, or could not be asked')
           updateTrack(track.id, done === 'retired' ? patch : { supersededKept: true })
+          if (done === 'retired' && patch.inputPath) {
+            refreshLength(track.id, patch.inputPath)
+            if (losesLaterTrim(now)) onTrimDropped(now.listLabel)
+          }
           if (done === 'retired' && onOldFile.length > 0)
             removeTracks(
               onOldFile.map((t) => t.id),
@@ -91,5 +105,5 @@ export function useRetireSuperseded({
           reportTrashFailure(baseName(path))
         })
     }
-  }, [tracks, updateTrack, removeTracks, reportTrashFailure])
+  }, [tracks, updateTrack, removeTracks, reportTrashFailure, onTrimDropped, refreshLength])
 }

@@ -47,15 +47,25 @@ export function audioSummaryParts(
 }
 
 // The library copy's format as one glance, so the user can weigh replacing it: a lossy file
-// by its bitrate ("MP3 320"), a lossless one by its resolution ("AIFF 24/96"). The codec
-// names an .m4a, whose extension cannot tell AAC from ALAC; everything else goes by the
-// extension, the name the rest of the app uses.
-export function libraryCopyFormat(p: TrackProperties, path: string, language: string): string {
+// by its bitrate ("MP3 · 320 kbps · 44,1 kHz"), a lossless one by its resolution ("AIFF · 24
+// bits · 96 kHz"). The codec names an .m4a, whose extension cannot tell AAC from ALAC;
+// everything else goes by the extension, the name the rest of the app uses.
+export function libraryCopyFormat(
+  p: TrackProperties,
+  path: string,
+  tr: (key: string, params?: Record<string, unknown>) => string,
+  language: string,
+): string {
   const name = p.codec === 'aac' || p.codec === 'alac' ? p.codec.toUpperCase() : fileExtension(path)
   const lossless = /^(pcm_|flac$|alac$)/.test(p.codec)
-  if (lossless && p.bitDepth !== null && p.sampleRateHz) {
-    return `${name} ${p.bitDepth}/${formatUpTo(p.sampleRateHz / 1000, 1, language)}`
-  }
-  if (!lossless && p.bitrateKbps !== null) return `${name} ${p.bitrateKbps}`
-  return name
+  return [
+    name,
+    lossless && p.bitDepth !== null ? tr('editor.propBitDepthValue', { bits: p.bitDepth }) : '',
+    !lossless && p.bitrateKbps !== null
+      ? tr('editor.propBitrateValue', { kbps: p.bitrateKbps })
+      : '',
+    p.sampleRateHz ? `${formatUpTo(p.sampleRateHz / 1000, 1, language)} kHz` : '',
+  ]
+    .filter(Boolean)
+    .join(' · ')
 }

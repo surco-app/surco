@@ -42,6 +42,7 @@ const SETTINGS_IDS: [SettingsTab, string[]][] = [
     [
       'grouping',
       'genre',
+      'ignoredGenres',
       'titleFormat',
       'fullReleaseDate',
       'showSpectrum',
@@ -77,7 +78,16 @@ const SETTINGS_IDS: [SettingsTab, string[]][] = [
     'naming',
     ['filenameFormat', 'autoApplyFilename', 'asciiFileNames', 'trimWhitespace', 'zeroPadTrack'],
   ],
-  ['destination', ['destination', 'originals', 'originalBackup']],
+  [
+    'destination',
+    [
+      'destination',
+      'clearListAfterConvert',
+      'removeSourceAfterOutput',
+      'originals',
+      'originalBackup',
+    ],
+  ],
   [
     'programs',
     [

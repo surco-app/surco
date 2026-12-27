@@ -1,7 +1,9 @@
 import { mkdir } from 'node:fs/promises'
 import { ipcMain, shell } from 'electron'
 import log from 'electron-log/main'
+import type { BakedDials } from '../shared/types'
 import { activity } from './activity'
+import { setBakedFiles } from './bakedFiles'
 import type { MediaAccess } from './mediaAccess'
 import type { Rewritten } from './musicFieldWrite'
 import { musicReviewLog, restoreLogged } from './musicReviewLog'
@@ -13,8 +15,13 @@ import type { SurcoTrash } from './surcoTrash'
 export function registerTrashIpc(
   trash: SurcoTrash,
   mediaAccess: MediaAccess,
-  deps: { followEngineSize?: Rewritten; followVirtualdjSize?: Rewritten } = {},
+  deps: {
+    followEngineSize?: Rewritten
+    followVirtualdjSize?: Rewritten
+    tagsWritten?: (paths: string[]) => void
+  } = {},
 ): void {
+  ipcMain.handle('files:baked', (_e, files: Record<string, BakedDials>) => setBakedFiles(files))
   ipcMain.handle('trash:list', () => trash.list())
   ipcMain.handle('trash:restore', async (_e, id: string, from?: 'undo') => {
     const result = await restoreLogged(
@@ -25,6 +32,7 @@ export function registerTrashIpc(
     )
     // The row that pointed at this file can stream it again straight away.
     mediaAccess.allow(result.restoredTo)
+    deps.tagsWritten?.([result.restoredTo])
     // A move written for another file than the one set aside (a later cut, a retag between)
     // would land half right: the row is left as it is, for the next check to call stale.
     const displaced = result.displaced

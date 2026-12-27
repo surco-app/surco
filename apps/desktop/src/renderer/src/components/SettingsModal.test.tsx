@@ -104,6 +104,7 @@ const settings: Settings = {
   keepOutputCopy: true,
   overwriteOriginal: false,
   convertBesideOriginal: false,
+  removeSourceAfterOutput: false,
   backupPolicy: 'always',
   backupRetentionDays: 30,
   backupMaxGb: 10,
@@ -462,6 +463,21 @@ describe('SettingsModal applies changes as they are made', () => {
       />,
     )
   }
+
+  // What the DJ types is free comma text; what the apply paths read is a clean list, so a
+  // stray space or a doubled comma must not become a name that never matches.
+  it('saves the genres the DJ does not want as a clean list', () => {
+    const onSave = vi.fn()
+    renderModal({ onSave })
+    fireEvent.click(screen.getByTestId('settings-tab-editor'))
+    fireEvent.change(screen.getByTestId('settings-ignored-genres'), {
+      target: { value: ' Electronic ,, Pop ' },
+    })
+    fireEvent.click(screen.getByTestId('settings-close'))
+    expect(onSave).toHaveBeenCalledWith(
+      expect.objectContaining({ ignoredGenres: ['Electronic', 'Pop'] }),
+    )
+  })
 
   it('applies a choice on its own, as macOS System Settings does, with no Save to forget', async () => {
     const onSave = vi.fn()

@@ -160,6 +160,19 @@ describe('RenameModal', () => {
     expect(chips()).toEqual(['Artist', 'Title', 'ISRC'])
   })
 
+  // With every field listed the dialog outgrew the smallest window and Apply went out through
+  // its bottom edge. The fields scroll; the pattern, the preview and the buttons stay in sight.
+  it('scrolls its fields inside the dialog and keeps the preview and Apply out of the scroll', () => {
+    renderModal()
+    const list = screen.getByTestId('rename-fields')
+    expect(list).toHaveClass('min-h-0', 'overflow-y-auto')
+    expect(list).toContainElement(screen.getByTestId('rename-more-fields'))
+    for (const id of ['rename-format', 'rename-preview', 'rename-apply'])
+      expect(list).not.toContainElement(screen.getByTestId(id))
+    // A pattern of two lines was squeezed along with the fields and spilled out of its box.
+    expect(screen.getByTestId('rename-format')).toHaveClass('shrink-0')
+  })
+
   it('exposes an accessible name on the dialog', () => {
     renderModal()
     expect(screen.getByRole('dialog')).toHaveAccessibleName()

@@ -1,0 +1,235 @@
+{
+  "settings": {
+    "cueFlows": {
+      "flows": "Flussi",
+      "newFlow": "Nuovo flusso",
+      "newFromLearned": "Da come marchi",
+      "newFromTrack": "Da «{{track}}»",
+      "newFlowName": "Flusso {{n}}",
+      "addFlow": "Aggiungi flusso",
+      "rename": "Rinomina",
+      "moreActions": "Altre azioni del flusso",
+      "name": "Nome",
+      "use": "Imposta come predefinito",
+      "inUse": "Predefinito",
+      "delete": "Elimina flusso",
+      "copyLink": "Copia link",
+      "exportFile": "Esporta file…",
+      "exportFailed": "Impossibile salvare il file del flusso. {{reason}}",
+      "importFile": "Importa file…",
+      "linkCopied": "Link copiato",
+      "notAFlow": "Questo non è un flusso di Surco.",
+      "newerFlow": "Questo flusso è di una versione più recente di Surco. Aggiorna Surco per aprirlo.",
+      "restore": "Ripristina",
+      "rules": "Regole",
+      "addRule": "Aggiungi regola",
+      "removeRule": "Rimuovi regola",
+      "moveRule": "Sposta la regola {{n}}",
+      "moveRuleHint": "Trascina per cambiare l'ordine",
+      "noRules": "Nessuna regola. Il flusso mette solo un CALL dove marchi.",
+      "preview": "Anteprima",
+      "exampleTrack": "Brano di esempio",
+      "searchCollection": "Cerca nella tua collezione di {{program}}",
+      "previewProgram": "Programma",
+      "noTrackFound": "Nessun brano con questo nome",
+      "loadingTracks": "Lettura della tua collezione…",
+      "noMark": "{{label}} non ha ancora nessun segno, quindi l'anteprima usa il brano di esempio",
+      "findingPoints": "Ricerca dei punti del brano…",
+      "autoPoint": "Punto trovato da Auto marca",
+      "compareSame": "Gli stessi hot cue che ha ora questo brano",
+      "diffNew_one": "{{count}} nuovo",
+      "diffNew_other": "{{count}} nuovi",
+      "diffGone_one": "{{count}} che si toglie",
+      "diffGone_other": "{{count}} che si tolgono",
+      "diffBoth": "{{added}} e {{gone}}",
+      "diffGoneNow_one": "{{count}} che il flusso toglierebbe",
+      "diffGoneNow_other": "{{count}} che il flusso toglierebbe",
+      "diffNewHint": "Nuovo con questo flusso. Il brano non ce l'ha",
+      "diffGoneHint": "Il brano ha il {{letter}} e il flusso non lo metterebbe",
+      "previewMode": {
+        "label": "Cosa si disegna",
+        "flow": "Con il flusso",
+        "now": "Adesso"
+      },
+      "leftOut": {
+        "back_one": "Regola {{rule}}, {{count}} battuta indietro",
+        "back_other": "Regola {{rule}}, {{count}} battute indietro",
+        "forward_one": "Regola {{rule}}, {{count}} battuta avanti",
+        "forward_other": "Regola {{rule}}, {{count}} battute avanti",
+        "reason": {
+          "strong": "Dentro un ritornello",
+          "point": "Supera un altro segno",
+          "start": "Prima che inizi il brano",
+          "end": "Dopo che finisce il brano",
+          "section": "Fuori da quella sezione",
+          "near": "Un altro cue troppo vicino"
+        }
+      },
+      "tooMany": "Questo flusso chiede {{count}} hot cue e rekordbox ne ammette 8",
+      "block": {
+        "from": "Da",
+        "direction": "Direzione",
+        "bars": "Distanza",
+        "repeat": "Ripeti",
+        "when": "Condizione",
+        "gap": "Battute di margine",
+        "place": "Metti",
+        "colorMode": "Colore",
+        "color": "Colore {{n}}"
+      },
+      "from": {
+        "drop": "Da dove marchi",
+        "first-beat": "Dal primo beat del brano",
+        "last-beat": "Dall'ultimo beat del brano",
+        "intro": "Da ogni intro",
+        "up": "Da ogni salita",
+        "down": "Da ogni calo",
+        "chorus": "Da ogni ritornello",
+        "outro": "Da ogni outro"
+      },
+      "direction": {
+        "back": "indietro",
+        "forward": "avanti"
+      },
+      "bars_one": "{{count}} battuta",
+      "bars_other": "{{count}} battute",
+      "barsZero": "sullo stesso beat",
+      "repeat_one": "1 volta",
+      "repeat_other": "{{count}} volte",
+      "repeatEdge": "fino al bordo",
+      "when": {
+        "always": "sempre",
+        "fits": "se c'è spazio",
+        "previous": "fino al segno precedente",
+        "room": "se subito dopo non arriva un altro cue",
+        "clear": "se non c'è un altro cue in quella battuta",
+        "first": "se non c'è un altro prima di dove marchi"
+      },
+      "whenHint": {
+        "always": "A ogni ripetizione, anche se passa sopra un altro segno",
+        "fits": "Si ferma al segno precedente e ai ritornelli che segna rekordbox. Sui segni che metti a mano, solo al segno precedente",
+        "previous": "Attraversa i ritornelli di rekordbox senza segno e si ferma al segno precedente o al ritornello in cui si trova. Sui segni che metti a mano, solo al segno precedente",
+        "room": "Lo esclude se una regola più in alto mette un cue nelle battute che scegli",
+        "clear": "Lo esclude se una regola più in alto mette un cue a meno di una battuta",
+        "first": "Solo prima del primo segno, se nessuna regola più in alto ci mette un cue"
+      },
+      "whenEach": {
+        "fits": "se c'è spazio",
+        "before_one": "senza un altro cue {{bars}} battuta prima",
+        "before_other": "senza un altro cue nelle {{bars}} battute precedenti",
+        "after_one": "senza un altro cue {{bars}} battuta dopo",
+        "after_other": "senza un altro cue nelle {{bars}} battute successive",
+        "beforeAny": "senza un altro cue nelle battute precedenti",
+        "afterAny": "senza un altro cue nelle battute successive",
+        "beforeShort": "nessun cue prima",
+        "afterShort": "nessun cue dopo",
+        "in": "in {{sections}}",
+        "only": "Solo in",
+        "lineAll": "Solo {{conditions}}."
+      },
+      "section": {
+        "intro": "intro",
+        "up": "salita",
+        "down": "calo",
+        "chorus": "ritornello",
+        "outro": "outro"
+      },
+      "inSection": {
+        "intro": "un'intro",
+        "up": "una salita",
+        "down": "un calo",
+        "chorus": "un ritornello",
+        "outro": "un outro"
+      },
+      "whenEachLead": ". ",
+      "place": {
+        "hot": "hot cue",
+        "call": "CALL",
+        "both": "hot cue + CALL"
+      },
+      "colorMode": {
+        "fixed": "un colore",
+        "each": "un colore per ripetizione"
+      },
+      "learnedName": "Imparato dalla mia collezione",
+      "fromTrackName": "Come «{{track}}»",
+      "learnFailed": "Impossibile leggere la collezione di rekordbox",
+      "sentence": {
+        "every": "ogni",
+        "put": "metti",
+        "roomLead": "se non arriva un altro cue nelle prossime",
+        "roomBars_one": "{{count}} battuta",
+        "roomBars_other": "{{count}} battute",
+        "roomAfter": ""
+      },
+      "manual": {
+        "title": "Editor manuale",
+        "jump": "Salto delle frecce ← →",
+        "unit": "In battute",
+        "quantize": "Quantizza",
+        "gridTolerance": "Tolleranza della griglia",
+        "gridToleranceUnit": "Per il filtro Cue fuori griglia"
+      },
+      "lettersByTime": "Lettere in ordine di brano",
+      "autoMarkNew": "Segna i brani nuovi con il mio flusso",
+      "autoMarkNewHint": "Dopo aver salvato un brano nuovo, Surco ci mette il tuo flusso e lo lascia in Da rivedere.",
+      "toReviewShown": "Mostra Da rivedere",
+      "toReviewShownHint": "Qui finiscono i brani che Surco ha convertito o sostituito e quelli che ha segnato con il tuo flusso, così puoi controllare i loro cue. Se la nascondi, Surco li conserva.",
+      "lettersByTimeHint": "La A è sempre il primo cue del brano. Disattivalo se per te ogni lettera è un pad fisso.",
+      "autoMarkOnOpen": "Suggerisci segni quando apri un brano senza cue",
+      "phrases": {
+        "title": "Frasi",
+        "show": "Mostra sotto i cue",
+        "auto": "Metti nel commento quando salvi i cue",
+        "autoHint": "Ogni volta che salvi i cue, il conteggio va davanti a quello che hai scritto nel commento."
+      },
+      "markPoint": "Metti un CALL dove marchi",
+      "targets": {
+        "title": "Applica i flussi anche in",
+        "hint": "Il programma da cui marchi riceve sempre i cue. Surco cerca lo stesso brano negli altri tramite il file e applica il flusso con la griglia e i cue che ha già lì. I cue che metti a mano restano nel programma in cui li marchi.",
+        "gets": {
+          "rekordbox": "Hot cue e CALL",
+          "traktor": "Solo hot cue, in blu, dalla A alla G",
+          "engine": "Solo hot cue",
+          "serato": "Solo hot cue, dalla A alla H",
+          "virtualdj": "Solo hot cue, dalla A alla H"
+        },
+        "caveat": {
+          "traktor": "Traktor legge la sua collezione all'avvio, quindi al salvataggio Surco ti chiederà di chiuderlo",
+          "serato": "Se Serato è aperto, Surco li salva quando lo chiudi",
+          "virtualdj": "Se VirtualDJ è aperto, Surco li salva quando lo chiudi"
+        }
+      }
+    }
+  },
+  "cueFlows": {
+    "unnamed": "Flusso senza nome",
+    "builtIn": {
+      "mix-in": "Mix in 64",
+      "mix-in-32": "Mix in 32",
+      "mix-in-3x64": "Mix in 64 ×3",
+      "mine": "Il mio flusso",
+      "one-at-32": "Un cue a 32",
+      "calls-only": "Solo CALL",
+      "solo-drops": "Solo drop",
+      "frases-rekordbox": "Frasi di rekordbox",
+      "despues-del-drop": "Dopo il drop",
+      "entrada-y-drop": "Entrata e drop",
+      "entrada-y-salida": "Entrata e uscita"
+    },
+    "description": {
+      "solo-drops": "Un CALL su ogni drop",
+      "frases-rekordbox": "Un CALL su ogni drop e un hot cue dove inizia l'outro",
+      "mix-in-32": "Hot cue 8 battute prima",
+      "mix-in": "Hot cue 16 battute prima",
+      "despues-del-drop": "Hot cue 16 battute dopo",
+      "entrada-y-drop": "Inizio e 16 battute prima",
+      "entrada-y-salida": "Inizio, prima del drop e dove inizia l'outro",
+      "mix-in-3x64": "16, 32 e 48 battute prima"
+    },
+    "tag": {
+      "rekordbox": "rekordbox",
+      "rekordboxHint": "Le marche sulle frasi, come quella dell'outro, hanno bisogno dell'analisi delle frasi di rekordbox"
+    }
+  }
+}

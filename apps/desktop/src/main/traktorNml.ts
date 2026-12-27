@@ -2,6 +2,7 @@
 // normaliza comillas, entidades y espaciado del documento entero, y convertiría un
 // cambio de tres atributos en un diff de toda la colección del usuario. Aquí cada
 // ENTRY se localiza por posición y sólo se sustituyen los tramos que cambian.
+import { keepsOwnName, sameName, sameText } from '../shared/sameName'
 import type { TagChange } from '../shared/types'
 import { stripXmlIllegal } from '../shared/xml'
 import { readTraktorMarkers, shiftCueStart, type TraktorMarker } from './traktor4'
@@ -755,7 +756,7 @@ function replaceTags(block: string, tags: NonNullable<NmlPatch['tags']>): string
   for (const [field, change] of Object.entries(tags) as [keyof typeof TAG_SPOTS, TagChange][]) {
     if (TAG_SPOTS[field].test(out)) {
       out = out.replace(TAG_SPOTS[field], (whole, open, value, close) =>
-        unescapeAttr(value).normalize('NFC') === change.from.normalize('NFC')
+        sameName(unescapeAttr(value), change.from)
           ? `${open}${escapeAttr(change.to)}${close}`
           : whole,
       )
@@ -765,6 +766,28 @@ function replaceTags(block: string, tags: NonNullable<NmlPatch['tags']>): string
     }
   }
   return out
+}
+
+// How many tracks keep a name replaceTags leaves alone, the DJ's own in Traktor. Only the
+// entry of the file itself counts, the one patchFor lets the names reach.
+export function namesKept(nml: string, patches: NmlPatch[], bootVolume: string): number {
+  const named = patches.filter((p) => p.tags)
+  if (named.length === 0) return 0
+  const matched = matchedEntries(nml, named, bootVolume)
+  return named.filter((patch, i) => {
+    const entry = matched[i]
+    if (
+      !entry ||
+      locationKey(entry.volume, entry.dir, entry.file) !==
+        locationKey(patch.volume || bootVolume, patch.dir, patch.file)
+    )
+      return false
+    const block = nml.slice(entry.start, entry.end)
+    return (Object.entries(patch.tags ?? {}) as [keyof typeof TAG_SPOTS, TagChange][]).some(
+      ([field, change]) =>
+        keepsOwnName(unescapeAttr(block.match(TAG_SPOTS[field])?.[2] ?? ''), change),
+    )
+  }).length
 }
 
 // Matches each patch against the collection and rewrites only the ENTRY blocks
@@ -1134,8 +1157,6 @@ const PLAYLIST_RE = /<PLAYLIST\b[^>]*?(?:\/>|>[\s\S]*?<\/PLAYLIST>)/g
 const ITEM_RE = /<ENTRY\b[^>]*>(?:(?!<\/ENTRY>)[\s\S])*<\/ENTRY>\r?\n?/g
 const ITEM_KEY_RE = /(<PRIMARYKEY\b[^>]*\sKEY=")([^"]*)(")/
 
-const sameText = (a: string, b: string) => a.normalize('NFC') === b.normalize('NFC')
-
 // An empty volume is the boot disk, which Traktor stores under its own name.
 const atAnyVolume = (entry: NmlEntry, loc: NmlLocation) =>
   sameText(entry.dir, loc.dir) && sameText(entry.file, loc.file)
@@ -1227,10 +1248,11 @@ function replaceLocation(block: string, dir: string, file: string): string {
 
 // When the user removes a duplicate copy from Music, Traktor moves to the copy they kept:
 // the removed copy's entry is repointed when it is the only one, and otherwise its
-// playlist places go to the kept entry and the entry leaves the collection.
+// playlist places go to the kept entry and the entry leaves the collection. A measured pair
+// (asReplace) is repointed with the patch a Replace records, its cues moved by the shift.
 export function replaceDuplicateInNml(
   nml: string,
-  pair: { from: NmlLocation; to: NmlLocation },
+  pair: { from: NmlLocation; to: NmlLocation; asReplace?: Pick<NmlPatch, 'cueShift'> },
   bootVolume = '',
 ): { nml: string; outcome: NmlReplaceOutcome } {
   const collection = nml.match(COLLECTION_RE)
@@ -1251,6 +1273,19 @@ export function replaceDuplicateInNml(
     // Another volume has another VOLUMEID, which only Traktor knows.
     const volume = pair.to.volume || (pair.from.volume ? '' : source.volume)
     if (!volume || !sameText(volume, source.volume)) return { nml, outcome: 'failed' }
+    if (pair.asReplace) {
+      const patch: NmlPatch = {
+        volume: source.volume,
+        dir: source.dir,
+        file: source.file,
+        relocates: true,
+        outputVolume: source.volume,
+        outputDir: pair.to.dir,
+        outputFile: pair.to.file,
+        ...pair.asReplace,
+      }
+      return { nml: applyPatches(nml, [patch]), outcome: 'repointed' }
+    }
     const moved =
       nml.slice(0, base + source.start) +
       replaceLocation(block, pair.to.dir, pair.to.file) +
@@ -1336,4 +1371,19 @@ export function volumeOf(
     if (same) return { volume: name, id }
   }
   return null
+}
+
+// The disks whose entries lend an id, as volumeOf finds them, read in one pass over the
+// collection: Windows drive letters upper case, and Mac disk names composed.
+export function traktorDisksOf(nml: string): { letters: string[]; volumes: string[] } {
+  const collection = nml.match(/<COLLECTION\b[^>]*>[\s\S]*?<\/COLLECTION>/)?.[0] ?? ''
+  const letters = new Set<string>()
+  const volumes = new Set<string>()
+  for (const [tag] of collection.matchAll(/<LOCATION\b[^>]*>/g)) {
+    const name = attr(tag, 'VOLUME')
+    if (!attr(tag, 'VOLUMEID') || !name) continue
+    if (/^[A-Za-z]:$/.test(name)) letters.add(name[0].toUpperCase())
+    else volumes.add(name.normalize('NFC'))
+  }
+  return { letters: [...letters], volumes: [...volumes] }
 }

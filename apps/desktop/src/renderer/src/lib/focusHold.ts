@@ -9,22 +9,38 @@
 let held = false
 const listeners = new Set<() => void>()
 
+// A save of the track mounts the editor anew on it too, and the focus dies with the control it
+// was on, Cuadrar or Undo pressed from the keyboard, often one turned busy by that very press.
+// The editor mounted on the same track gives the focus back to that control, by its test id,
+// once it takes a press again; meanwhile the editor holds it, for its keys. The DJ putting the
+// focus anywhere, or pressing the mouse, ends that wait as it ends the hold.
+type FocusedControl = { contentId: string; testid: string }
+let control: FocusedControl | null = null
+
 function set(next: boolean): void {
   if (held === next) return
   held = next
   for (const listener of listeners) listener()
 }
 
-export function releaseHeldFocus(): void {
-  set(false)
-  document.removeEventListener('focusin', releaseHeldFocus, true)
-  document.removeEventListener('pointerdown', releaseHeldFocus, true)
+function listen(on: boolean): void {
+  const method = on ? 'addEventListener' : 'removeEventListener'
+  document[method]('focusin', releaseHeldFocus, true)
+  document[method]('pointerdown', releaseHeldFocus, true)
 }
 
-export function holdFocus(): void {
+export function releaseHeldFocus(): void {
+  set(false)
+  control = null
+  listen(false)
+}
+
+// A hold with no control named keeps the one still waiting: the editor holding the focus for
+// it is mounted anew once more.
+export function holdFocus(on?: FocusedControl): void {
+  if (on) control = on
   set(true)
-  document.addEventListener('focusin', releaseHeldFocus, true)
-  document.addEventListener('pointerdown', releaseHeldFocus, true)
+  listen(true)
 }
 
 // Whether the focus is waiting for the next section, for the section that must answer its keys
@@ -44,8 +60,29 @@ export function focusHeld(): boolean {
   return held || !!document.activeElement?.closest('[data-holds-focus]')
 }
 
-export function takeHeldFocus(el: HTMLElement): void {
+// The control is given back only on the track it was on: a step to another track hands the
+// focus to its editor, as always.
+export function takeHeldFocus(
+  el: HTMLElement,
+  contentId?: string,
+  find?: (testid: string) => HTMLElement | null,
+): void {
   if (!held) return
+  const waiting = control?.contentId === contentId ? control : null
   el.focus({ preventScroll: true })
   releaseHeldFocus()
+  if (!waiting || !find) return
+  control = waiting
+  listen(true)
+  giveFocusBack(find)
+}
+
+// A control gone, or off for good, leaves the focus with the editor, as a disabled control
+// takes none; one only busy is waited for.
+export function giveFocusBack(find: (testid: string) => HTMLElement | null): void {
+  if (held || !control) return
+  const target = find(control.testid)
+  if (target?.matches(':disabled') && target.getAttribute('aria-busy') === 'true') return
+  releaseHeldFocus()
+  target?.focus({ preventScroll: true })
 }

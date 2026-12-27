@@ -4,6 +4,7 @@ import { autoCue, type TasteTrack, type TunedTaste } from '../shared/autoCue'
 import { fingerprintOf, roundedCandidates } from '../shared/autoCue/tasteTracks'
 import type { CueProfile } from '../shared/cueProfile'
 import { diagnoseLearnFlow, learnFlow } from '../shared/learnFlow'
+import { sameRefusalTrack } from '../shared/proposalRefusals'
 import type { CollectionMarks } from './rekordboxLearnFlow'
 import type { QueueStore } from './rekordboxQueue'
 
@@ -35,6 +36,7 @@ export interface CueTaste {
   learn: () => Promise<CueProfile>
   refresh: (learnNow: boolean) => Promise<void>
   flush: () => void
+  forget: (track: string) => void
 }
 
 interface Saved {
@@ -46,23 +48,78 @@ interface Saved {
   machine?: string
 }
 
-function parse(text: string | null): Saved {
+// The taste is opened as the app starts, and the next save writes the whole file again: one the
+// system will not hand over or that no longer parses is kept next to it, for a person to mend,
+// and Surco learns again from the collection.
+function open(store: QueueStore): { saved: Saved; kept: boolean } {
   const empty: Saved = { profile: null, edits: [], sinceLearn: 0 }
-  if (!text) return empty
   try {
+    const text = store.read()
+    if (!text) return { saved: empty, kept: true }
     const saved = { ...empty, ...(JSON.parse(text) as Saved) }
     return {
-      ...saved,
-      edits: saved.edits.map((e) => ({
-        ...e,
-        key: fingerprintOf(e.candidates),
-        candidates: roundedCandidates(e.candidates),
-      })),
+      saved: {
+        ...saved,
+        edits: saved.edits.map((e) => ({
+          ...e,
+          key: fingerprintOf(e.candidates),
+          candidates: roundedCandidates(e.candidates),
+        })),
+      },
+      kept: true,
     }
   } catch (err) {
-    log.warn(`cue taste unreadable, starting empty: ${String(err)}`)
-    return empty
+    log.warn(`cue taste unreadable, set aside as .unreadable: ${String(err)}`)
+    try {
+      store.setAside()
+      return { saved: empty, kept: true }
+    } catch (aside) {
+      // Whatever held the file from being read holds it from being moved too, an antivirus or a
+      // sync client for a moment as likely as not: nothing is written over it this session.
+      log.warn(`cue taste could not be set aside, not saved this session: ${String(aside)}`)
+      return { saved: empty, kept: false }
+    }
   }
+}
+
+const sameDrops = (a: number[], b: number[]) =>
+  new Set(a).size === new Set(b).size && a.every((d) => b.includes(d))
+
+// The key follows the candidates, which a new analysis or a grid moved by hand changes: the
+// track's own name tells it, and only lessons saved before they carried one go by key.
+const sameTrack = (a: TasteTrack, b: TasteTrack) =>
+  a.track !== undefined && b.track !== undefined
+    ? sameRefusalTrack(a.track, b.track)
+    : a.key === b.key
+
+// What each track teaches: an edit wins over rekordbox's reading of the same track, another
+// Mac's first and this Mac's over it, unless rekordbox changed the track's drops after the edit
+// was saved. Without both dates the edit wins, as edits from before they were dated did.
+export function lessonsToLearn(
+  collection: TasteTrack[],
+  others: TasteTrack[],
+  own: TasteTrack[],
+): TasteTrack[] {
+  const edits: TasteTrack[] = []
+  for (const edit of [...others, ...own]) {
+    const at = edits.findIndex((e) => sameTrack(e, edit))
+    if (at < 0) edits.push(edit)
+    else edits[at] = edit
+  }
+  const lessons = [...collection]
+  for (const edit of edits) {
+    const at = collection.findIndex((t) => sameTrack(t, edit))
+    if (at < 0) {
+      lessons.push(edit)
+      continue
+    }
+    const read = collection[at]
+    const newer =
+      Date.parse(read.changedAt ?? '') > Date.parse(edit.savedAt ?? '') &&
+      !sameDrops(read.drops, edit.drops)
+    if (!newer) lessons[at] = edit
+  }
+  return lessons
 }
 
 function flowFacts(collection: CollectionMarks) {
@@ -77,17 +134,17 @@ function flowFacts(collection: CollectionMarks) {
   }
 }
 
-export function createCueTaste(
-  store: Pick<QueueStore, 'read' | 'write'>,
-  deps: CueTasteDeps,
-): CueTaste {
-  let saved = parse(store.read())
+export function createCueTaste(store: QueueStore, deps: CueTasteDeps): CueTaste {
+  const opened = open(store)
+  let saved = opened.saved
   const machine = saved.machine ?? (deps.newId ?? randomUUID)()
   saved = { ...saved, machine }
   let learning: Promise<CueProfile> | null = null
   let asked = false
   let hurry = (): void => {}
-  const save = () => store.write(JSON.stringify({ version: 1, ...saved }))
+  const save = () => {
+    if (opened.kept) store.write(JSON.stringify({ version: 1, ...saved }))
+  }
   const now = deps.now ?? (() => new Date())
 
   const othersEdits = (): TasteTrack[] => {
@@ -150,13 +207,10 @@ export function createCueTaste(
     saved = { ...saved, sinceLearn: 0, corrections: 0 }
     const collection = (await deps.readCollection(rest)) ?? { learn: [], taste: [] }
     await rest()
-    const byKey = new Map(collection.taste.map((t) => [t.key, t]))
     const others = othersEdits()
     saved = { ...saved, othersSeen: others.length }
-    for (const edit of others) byKey.set(edit.key, edit)
-    for (const edit of saved.edits) byKey.set(edit.key, edit)
     const tuned = autoCue.canLearn
-      ? await deps.tune([...byKey.values()])
+      ? await deps.tune(lessonsToLearn(collection.taste, others, saved.edits))
       : { taste: saved.profile?.taste ?? null, check: saved.profile?.check ?? null }
     const profile: CueProfile = {
       learnedAt: now().toISOString(),
@@ -200,7 +254,10 @@ export function createCueTaste(
         .length,
     }),
     record(track, learnNow) {
-      const edits = [...saved.edits.filter((e) => e.key !== track.key), track].slice(-MAX_EDITS)
+      const edits = [
+        ...saved.edits.filter((e) => !sameTrack(e, track)),
+        { ...track, savedAt: now().toISOString() },
+      ].slice(-MAX_EDITS)
       const corrected = track.outcome === 'corrected' || track.outcome === 'manual'
       saved = {
         ...saved,
@@ -221,6 +278,16 @@ export function createCueTaste(
       const othersChanged = count > 0 && count !== (saved.othersSeen ?? 0)
       const firstTime = !saved.profile && (saved.edits.length > 0 || (await markedCount()) > 0)
       if (othersChanged || firstTime) learnInBackground()
+    },
+    // Saving a track empty takes its lesson back without counting as one: the DJ taught nothing.
+    forget(track) {
+      const edits = saved.edits.filter(
+        (e) => e.track === undefined || !sameRefusalTrack(e.track, track),
+      )
+      if (edits.length === saved.edits.length) return
+      saved = { ...saved, edits }
+      save()
+      shareSoon()
     },
     learn,
     flush,

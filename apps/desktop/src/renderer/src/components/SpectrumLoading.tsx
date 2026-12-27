@@ -20,7 +20,7 @@ export function SpectrumLoading(): React.JSX.Element {
     <div
       data-testid="spectrum-loading"
       data-tall={maximized === 'quality'}
-      className={`relative ${maximized === 'quality' ? 'h-[70vh]' : 'h-80'} w-full overflow-hidden rounded-lg bg-[var(--color-field)]`}
+      className={`relative ${maximized === 'quality' ? 'h-[70vh]' : 'h-80'} w-full overflow-hidden rounded-lg bg-[var(--color-spectrum-floor)]`}
     >
       {/* The column field: vertical bars of varied height, brightest along the bottom,
           masked to fade out toward the top the way real spectral energy thins with pitch.

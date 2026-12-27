@@ -1,5 +1,6 @@
 import { realpathSync } from 'node:fs'
 import { readFile, stat } from 'node:fs/promises'
+import type { GridReviews } from '../shared/gridReview'
 import { traktorKey } from '../shared/traktorContent'
 import type { LiveCues } from '../shared/types'
 import type { CueQueue, CueSource } from './cueSource'
@@ -21,6 +22,8 @@ export function traktorCueSource(
     applyQuietly: () => void
     words: (file: string, priority?: 'high' | 'low') => Promise<Uint16Array | null>
     fine?: (file: string) => Promise<Uint8Array | null>
+    fileMs?: (file: string) => Promise<number | null>
+    reviews?: () => GridReviews
   },
   collection: () => string,
   beatGrid: BeatGridOf,
@@ -123,6 +126,8 @@ export function traktorCueSource(
         key: path ? await keyOf(path) : undefined,
         realPath: (p) => realpathSync(p),
         words: (file) => shiftedWordsOf(file, priority),
+        fileMs: traktor.fileMs,
+        reviews: traktor.reviews,
       })
     },
     auditionLead: async (contentId) => (await leadOf(await traktorFile(contentId))) ?? 0,

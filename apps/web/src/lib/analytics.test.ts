@@ -236,6 +236,11 @@ describe('contentGroup', () => {
     expect(contentGroup('/datos')).toBe('facts')
   })
 
+  it('counts the marking ways DJs share apart from the rest of the site', () => {
+    expect(contentGroup('/maneras-de-marcar')).toBe('marking-ways')
+    expect(contentGroup('/ja/marking-ways')).toBe('marking-ways')
+  })
+
   it('ignores a trailing slash', () => {
     expect(contentGroup('/en/facts/')).toBe('facts')
   })

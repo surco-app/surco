@@ -20,6 +20,21 @@ describe('createQueryClient', () => {
     })
   })
 
+  // At this rate only the picture tells silence from music, so what it says stays behind.
+  it('keeps that the picture was empty on the verdict of a low-rate file', () => {
+    const client = createQueryClient()
+    const low = { cutoffHz: 11025, sampleRateHz: 22050, hasKnee: false, fineStepDb: 0 }
+
+    client.setQueryData(['spectrogram', '/m/silent.wav'], { ...low, image: 'x'.repeat(411) })
+    client.setQueryData(['spectrogram', '/m/music.wav'], { ...low, image: 'x'.repeat(9000) })
+
+    expect(client.getQueryData(['spectrumVerdict', '/m/silent.wav'])).toEqual({
+      ...low,
+      blankPicture: true,
+    })
+    expect(client.getQueryData(['spectrumVerdict', '/m/music.wav'])).toEqual(low)
+  })
+
   // Same for the channel scan: its per-channel lanes are ~400 KB a track and collectable,
   // but the list's clipping flag is one boolean and must stay for the session.
   it('files every channel scan verdict apart, as the clipping fact alone', () => {

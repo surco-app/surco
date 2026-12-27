@@ -1,0 +1,235 @@
+{
+  "settings": {
+    "cueFlows": {
+      "flows": "Flows",
+      "newFlow": "New flow",
+      "newFromLearned": "From how you mark",
+      "newFromTrack": "From “{{track}}”",
+      "newFlowName": "Flow {{n}}",
+      "addFlow": "Add flow",
+      "rename": "Rename",
+      "moreActions": "More flow actions",
+      "name": "Name",
+      "use": "Set as default",
+      "inUse": "Default",
+      "delete": "Delete flow",
+      "copyLink": "Copy link",
+      "exportFile": "Export file…",
+      "exportFailed": "Couldn't save the flow file. {{reason}}",
+      "importFile": "Import file…",
+      "linkCopied": "Link copied",
+      "notAFlow": "This is not a Surco flow.",
+      "newerFlow": "This flow is from a newer version of Surco. Update Surco to open it.",
+      "restore": "Restore",
+      "rules": "Rules",
+      "addRule": "Add rule",
+      "removeRule": "Remove rule",
+      "moveRule": "Move rule {{n}}",
+      "moveRuleHint": "Drag to change the order",
+      "noRules": "No rules. The flow only puts a CALL where you mark.",
+      "preview": "Preview",
+      "exampleTrack": "Example track",
+      "searchCollection": "Search your {{program}} collection",
+      "previewProgram": "Program",
+      "noTrackFound": "No track with that name",
+      "loadingTracks": "Reading your collection…",
+      "noMark": "{{label}} has no mark yet, so the preview uses the example track",
+      "findingPoints": "Finding the points of the track…",
+      "autoPoint": "Point found by Auto mark",
+      "compareSame": "Same hot cues this track has now",
+      "diffNew_one": "{{count}} new",
+      "diffNew_other": "{{count}} new",
+      "diffGone_one": "{{count}} taken away",
+      "diffGone_other": "{{count}} taken away",
+      "diffBoth": "{{added}} and {{gone}}",
+      "diffGoneNow_one": "{{count}} the flow would take away",
+      "diffGoneNow_other": "{{count}} the flow would take away",
+      "diffNewHint": "New with this flow. The track does not have it",
+      "diffGoneHint": "The track has {{letter}} and the flow would not place it",
+      "previewMode": {
+        "label": "What is drawn",
+        "flow": "With the flow",
+        "now": "Now"
+      },
+      "leftOut": {
+        "back_one": "Rule {{rule}}, {{count}} bar back",
+        "back_other": "Rule {{rule}}, {{count}} bars back",
+        "forward_one": "Rule {{rule}}, {{count}} bar ahead",
+        "forward_other": "Rule {{rule}}, {{count}} bars ahead",
+        "reason": {
+          "strong": "Inside a chorus",
+          "point": "Past another mark",
+          "start": "Before the track starts",
+          "end": "After the track ends",
+          "section": "Outside that section",
+          "near": "Another cue too close"
+        }
+      },
+      "tooMany": "This flow asks for {{count}} hot cues and rekordbox allows 8",
+      "block": {
+        "from": "From",
+        "direction": "Direction",
+        "bars": "Distance",
+        "repeat": "Repeat",
+        "when": "Condition",
+        "gap": "Bars ahead",
+        "place": "Place",
+        "colorMode": "Colour",
+        "color": "Colour {{n}}"
+      },
+      "from": {
+        "drop": "From where you mark",
+        "first-beat": "From the track's first beat",
+        "last-beat": "From the track's last beat",
+        "intro": "From each intro",
+        "up": "From each build",
+        "down": "From each breakdown",
+        "chorus": "From each chorus",
+        "outro": "From each outro"
+      },
+      "direction": {
+        "back": "backwards",
+        "forward": "forwards"
+      },
+      "bars_one": "{{count}} bar",
+      "bars_other": "{{count}} bars",
+      "barsZero": "on the same beat",
+      "repeat_one": "once",
+      "repeat_other": "{{count}} times",
+      "repeatEdge": "to the edge",
+      "when": {
+        "always": "always",
+        "fits": "if it fits",
+        "previous": "until the previous mark",
+        "room": "if no other cue comes right after",
+        "clear": "if there is no other cue in that bar",
+        "first": "if there is none before where you mark"
+      },
+      "whenHint": {
+        "always": "Every repeat, even over another mark",
+        "fits": "Stops at the previous mark and at the choruses rekordbox marks. On marks you place by hand, only at the previous mark",
+        "previous": "Crosses rekordbox choruses with no mark in them and stops at the previous mark or at the chorus it sits in. On marks you place by hand, only at the previous mark",
+        "room": "Leaves it out when a rule above puts a cue within the bars you choose",
+        "clear": "Leaves it out when a rule above puts a cue less than a bar away",
+        "first": "Only before the first mark, if no rule above puts a cue there"
+      },
+      "whenEach": {
+        "fits": "if it fits",
+        "before_one": "with no other cue in the {{bars}} bar before",
+        "before_other": "with no other cue in the {{bars}} bars before",
+        "after_one": "with no other cue in the {{bars}} bar after",
+        "after_other": "with no other cue in the {{bars}} bars after",
+        "beforeAny": "with no other cue in the bars before",
+        "afterAny": "with no other cue in the bars after",
+        "beforeShort": "no cue before",
+        "afterShort": "no cue after",
+        "in": "in {{sections}}",
+        "only": "Only in",
+        "lineAll": "Only {{conditions}}."
+      },
+      "section": {
+        "intro": "intro",
+        "up": "build",
+        "down": "breakdown",
+        "chorus": "chorus",
+        "outro": "outro"
+      },
+      "inSection": {
+        "intro": "an intro",
+        "up": "a build",
+        "down": "a breakdown",
+        "chorus": "a chorus",
+        "outro": "an outro"
+      },
+      "whenEachLead": ". ",
+      "place": {
+        "hot": "hot cue",
+        "call": "CALL",
+        "both": "hot cue + CALL"
+      },
+      "colorMode": {
+        "fixed": "one colour",
+        "each": "a colour per repeat"
+      },
+      "learnedName": "Learned from my collection",
+      "fromTrackName": "Like “{{track}}”",
+      "learnFailed": "The rekordbox collection could not be read",
+      "sentence": {
+        "every": "every",
+        "put": "place",
+        "roomLead": "if no other cue comes in the next",
+        "roomBars_one": "{{count}} bar",
+        "roomBars_other": "{{count}} bars",
+        "roomAfter": ""
+      },
+      "manual": {
+        "title": "Manual editor",
+        "jump": "Arrow jump ← →",
+        "unit": "In bars",
+        "quantize": "Quantize",
+        "gridTolerance": "Grid tolerance",
+        "gridToleranceUnit": "For the Cues off the grid filter"
+      },
+      "lettersByTime": "Letters in track order",
+      "autoMarkNew": "Mark new tracks with my flow",
+      "autoMarkNewHint": "After saving a new track, Surco places your flow on it and lists it in To review.",
+      "toReviewShown": "Show To review",
+      "toReviewShownHint": "Tracks Surco converted or replaced and tracks it marked with your flow go here, so you can check their cues. If you hide it, Surco keeps them.",
+      "lettersByTimeHint": "A is always the first cue of the track. Turn it off if each letter is a fixed pad for you.",
+      "autoMarkOnOpen": "Suggest marks when a track without cues opens",
+      "phrases": {
+        "title": "Phrases",
+        "show": "Show under the cues",
+        "auto": "Put in the comment when saving cues",
+        "autoHint": "Each time you save the cues, the count goes in front of what you wrote in the comment."
+      },
+      "markPoint": "Put a CALL where you mark",
+      "targets": {
+        "title": "Also place the flows in",
+        "hint": "The program you mark in always gets the cues. Surco finds the same track in the others by its file and places the flow on the grid and cues it already has there. Cues you place by hand stay in the program where you place them.",
+        "gets": {
+          "rekordbox": "Hot cues and CALLs",
+          "traktor": "Hot cues only, in blue, from A to G",
+          "engine": "Hot cues only",
+          "serato": "Hot cues only, from A to H",
+          "virtualdj": "Hot cues only, from A to H"
+        },
+        "caveat": {
+          "traktor": "Traktor reads its collection when it starts, so Surco will ask you to close it when you save",
+          "serato": "If Serato is open, Surco saves them when you close it",
+          "virtualdj": "If VirtualDJ is open, Surco saves them when you close it"
+        }
+      }
+    }
+  },
+  "cueFlows": {
+    "unnamed": "Unnamed flow",
+    "builtIn": {
+      "mix-in": "Mix in 64",
+      "mix-in-32": "Mix in 32",
+      "mix-in-3x64": "Mix in 64 ×3",
+      "mine": "My flow",
+      "one-at-32": "One cue at 32",
+      "calls-only": "CALL only",
+      "solo-drops": "Drops only",
+      "frases-rekordbox": "rekordbox phrases",
+      "despues-del-drop": "After the drop",
+      "entrada-y-drop": "Start and drop",
+      "entrada-y-salida": "Start and way out"
+    },
+    "description": {
+      "solo-drops": "A CALL on each drop",
+      "frases-rekordbox": "A CALL on each drop and a hot cue where the outro starts",
+      "mix-in-32": "Hot cue 8 bars before",
+      "mix-in": "Hot cue 16 bars before",
+      "despues-del-drop": "Hot cue 16 bars after",
+      "entrada-y-drop": "Start and 16 bars before",
+      "entrada-y-salida": "Start, before the drop and where the outro starts",
+      "mix-in-3x64": "16, 32 and 48 bars before"
+    },
+    "tag": {
+      "rekordbox": "rekordbox",
+      "rekordboxHint": "Marks on phrases, like the outro's, need rekordbox's phrase analysis"
+    }
+  }
+}

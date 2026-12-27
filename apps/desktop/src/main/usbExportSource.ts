@@ -7,6 +7,7 @@ import {
   readRekordboxTree,
   smartPlaylistContent,
 } from './rekordboxPlaylists'
+import { rekordboxStampMs } from './rekordboxRows'
 
 // What the USB export takes from master.db: the ticked playlists (a ticked folder means all
 // of it), each track once, with everything baken's XML carries and the paths of rekordbox's
@@ -92,13 +93,6 @@ export function selectedPlaylists(
   }
   walk(tree, [], [], false)
   return out
-}
-
-// rekordbox 7 stamps every row '2026-10-15 18:00:00.000 +00:00' (all 95 playlists of
-// Vicent's collection, 19/10); dropping the two spaces makes it ISO 8601, which every
-// engine parses the same.
-function rekordboxStampMs(stamp: string): number {
-  return Date.parse(stamp.replace(' ', 'T').replace(' ', '')) || 0
 }
 
 interface Row {

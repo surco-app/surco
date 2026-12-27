@@ -45,20 +45,20 @@
   "hero": {
     "latestRelease": "Nouveau dans la {{version}}",
     "h1a": "Du téléchargement",
-    "h1b": "à la cabine, en un clic.",
-    "ledeShort": "Convertir, taguer, vérifier la qualité et ranger dans Apple Music ou Engine DJ : ce qui demandait quatre ou cinq applis, Surco le fait dans une seule. De plusieurs minutes par morceau à quelques secondes."
+    "h1b": "à la cabine, en un clic."
   },
   "features": {
     "kicker": "Fonctions",
     "title": "Chaque étape, du téléchargement à la cabine",
-    "lede": "Ce que fait Surco, une ligne par fonction. Ouvre n’importe laquelle pour voir le détail complet.",
-    "count_one": "{{count}} fonction",
-    "count_other": "{{count}} fonctions",
+    "lede": "Ce que fait Surco, avec l’app sous les yeux. {{total}} fonctions en sept groupes.",
+    "seeAll": "Voir les {{total}} fonctions",
+    "seeLess": "Voir moins",
+    "closing": "Essaie-le avec tes morceaux.",
     "groups": [
       {
-        "kick": "convertir",
         "title": "Convertir",
         "replaces": "au lieu d’un convertisseur",
+        "short": "Convertir",
         "items": [
           {
             "t": "N’importe quel format vers n’importe quel autre",
@@ -96,26 +96,31 @@
             "d": "La coupe visible sur la forme d’onde, ajustable à la milliseconde."
           },
           {
-            "t": "Tu choisis où ça arrive",
-            "s": "Un dossier, à côté de l’original, Apple Music, rekordbox, Engine DJ, Traktor, Serato ou VirtualDJ.",
-            "d": "Un dossier, à côté de l’original ou Apple Music. Et pour rekordbox, Engine DJ, Traktor, Serato et VirtualDJ, tu choisis si le morceau est mis à jour ou aussi ajouté. Un morceau que ton logiciel DJ utilise déjà n’a pas de destination. Surco le met à jour là où il est."
+            "t": "Une face de vinyle, en morceaux",
+            "s": "Sépare l’enregistrement d’une face en un fichier par morceau, avec les coupes visibles.",
+            "d": "Surco propose les coupes d’un enregistrement en WAV, FLAC ou AIFF, et tu les déplaces, en ajoutes ou en retires sur la forme d’onde. Si tu cherches le disque, la durée de ses morceaux aide à les placer et chaque morceau reçoit ses tags et sa pochette. L’enregistrement n’est pas touché."
           },
           {
-            "t": "Fréquence corrigée",
+            "t": "Tu choisis où ça arrive",
+            "s": "Un dossier, à côté de l’original, Apple Music, rekordbox, Engine DJ, Traktor, Serato ou VirtualDJ.",
+            "d": "Un dossier, à côté de l’original ou Apple Music. Et pour rekordbox, Engine DJ, Traktor, Serato et VirtualDJ, tu choisis si le morceau est mis à jour ou aussi ajouté. Un morceau que ton logiciel DJ ou Apple Music utilise déjà, dans son propre format, n’a pas de destination. Surco le met à jour là où il est. Si tu le convertis dans un autre format, « À côté de l’original » et « Dossier de sortie » font une copie et laissent ta bibliothèque telle quelle. « Remplacer dans la bibliothèque » échange le morceau contre le nouveau fichier."
+          },
+          {
+            "t": "Fréquence automatique",
             "s": "Ramène en 44,1 et 16 bits ce qui était suréchantillonné ou complété, et laisse intact ce qui est authentique.",
-            "d": "Le mode « Corrigé » réécrit en 44,1 uniquement les morceaux mesurés comme suréchantillonnés ; les fichiers authentiques et invérifiables ressortent intacts. Et la profondeur de bits « Corrigé » enregistre l’audio 16 bits complété en 24 en vrai 16 bits, sans perte ; « Comme la source » garde le conteneur tel quel."
+            "d": "Le mode « Automatique » réécrit en 44,1 uniquement les morceaux mesurés comme suréchantillonnés ; les fichiers authentiques et invérifiables ressortent intacts. Et la profondeur de bits « Automatique » enregistre l’audio 16 bits complété en 24 en vrai 16 bits, sans perte ; « Comme la source » garde le conteneur tel quel."
           }
         ]
       },
       {
-        "kick": "taguer",
         "title": "Taguer",
         "replaces": "au lieu de six sites et d’un éditeur de tags",
+        "short": "Taguer",
         "items": [
           {
             "t": "Discogs, Bandcamp, Deezer, Beatport, MusicBrainz, Apple Music",
             "s": "Cherche artiste, album, année, BPM, tonalité, label et catalogue dans six sources.",
-            "d": "Artiste, album, année, BPM et tonalité. Le label et le numéro de catalogue viennent de Discogs, Beatport et MusicBrainz, et Beatport ajoute le mix et l’ISRC. Si rien ne correspond sur Discogs par artiste et titre, Surco essaie avec l’album des tags."
+            "d": "Artiste, album, année, BPM et tonalité. Le label et le numéro de catalogue viennent de Discogs, Beatport et MusicBrainz, et Beatport ajoute le mix et l’ISRC. Si rien ne correspond sur Discogs par artiste et titre, Surco essaie avec l’album des tags. D’un clic droit sur un morceau, tu le cherches sur chaque source active, en plus de Google. S’il a déjà sa sortie Discogs, « Ouvrir sur Discogs » t’y emmène directement."
           },
           {
             "t": "Associe une release entière",
@@ -180,9 +185,9 @@
         ]
       },
       {
-        "kick": "analyser",
         "title": "Analyser la qualité",
         "replaces": "au lieu d’un analyseur de spectre",
+        "short": "Qualité",
         "items": [
           {
             "t": "Démasque les MP3 déguisés",
@@ -210,8 +215,8 @@
             "d": "Sa coupure, c’est le format, pas une faille. Il est noté sur sa propre échelle et ressort propre quand il l’est."
           },
           {
-            "t": "Lecture en couleurs",
-            "s": "Loudness, crêtes, dynamique, balance et bruit de fond, en couleurs.",
+            "t": "Alertes en couleur",
+            "s": "Loudness, crêtes, dynamique, balance et bruit de fond, avec de la couleur là où il faut regarder.",
             "d": "LUFS, true peak, dynamique, balance G/D et bruit de fond."
           },
           {
@@ -247,19 +252,24 @@
         ]
       },
       {
-        "kick": "logiciels DJ",
         "title": "rekordbox, Traktor, Engine DJ, Serato et VirtualDJ",
         "replaces": "au lieu de ton gestionnaire de bibliothèque",
+        "short": "Logiciels",
         "items": [
           {
             "t": "Tes playlists rekordbox",
             "s": "Ouvre et organise tes playlists rekordbox sans quitter Surco.",
-            "d": "Ouvre-les dans Surco avec leurs dossiers et dans leur ordre, avec la forme d’onde et les cues de rekordbox sur chaque morceau. Et organise-les d’ici. Crée, renomme et supprime playlists et dossiers, déplace-les en les faisant glisser, ajoute, retire et réordonne les morceaux, et choisis dans l’éditeur dans quelles playlists est chaque morceau. Si rekordbox est ouvert, les changements attendent que tu le fermes. « Ajoutées récemment » arrive en premier, avec ce que tu as ajouté à la collection ces 30 derniers jours, puis « Tous les morceaux », avec toute ta collection, y compris ce qui n’est dans aucune playlist. Si tu n’utilises pas rekordbox ou Apple Music, masque cette source. Et si tu as la tracklist d’un set, tu la colles sur une playlist avec « Coller une tracklist… » et Surco cherche chaque ligne dans ta collection, te montre ce qu’il a trouvé et ajoute les morceaux dans l’ordre du set. Dans Traktor, Serato et VirtualDJ aussi."
+            "d": "Ouvre-les dans Surco avec leurs dossiers et dans leur ordre, avec la forme d’onde et les cues de rekordbox sur chaque morceau. Et organise-les d’ici. Crée, renomme et supprime playlists et dossiers, déplace-les en les faisant glisser, ajoute, retire et réordonne les morceaux, et choisis dans l’éditeur dans quelles playlists est chaque morceau. Si rekordbox est ouvert, les changements attendent que tu le fermes. « Tous les morceaux » arrive en premier, avec toute ta collection, y compris ce qui n’est dans aucune playlist, et s’ouvre si tu ne choisis pas d’autre liste. Puis vient « Ajoutées récemment », avec ce que tu as ajouté à la collection ces 30 derniers jours. Si tu n’utilises pas rekordbox ou Apple Music, masque cette source. Et si tu as la tracklist d’un set, tu la colles sur une playlist avec « Coller une tracklist… » et Surco cherche chaque ligne dans ta collection, te montre ce qu’il a trouvé et ajoute les morceaux dans l’ordre du set. Dans Traktor, Serato et VirtualDJ aussi."
           },
           {
-            "t": "Renuméroter",
+            "t": "Les listes intelligentes de Surco",
+            "s": "Une liste par règles sur tes tags, que ton logiciel DJ voit comme une playlist normale.",
+            "d": "Avec « Nouvelle liste intelligente », tu crées une liste à partir de règles sur les tags de tes fichiers, comme le regroupement, le genre, le BPM, la tonalité ou la note. Elle se tient à jour toute seule et apparaît comme une playlist normale dans chaque logiciel DJ que Surco met à jour, que ce soit rekordbox, Traktor, Engine DJ, Serato ou VirtualDJ. Chaque logiciel ne reçoit que les morceaux qu’il a déjà dans sa collection. Les règles lisent les tags du fichier, pas ce que tu changes seulement dans le logiciel. Seule la règle « Lectures » vient de chaque logiciel, qui compte les siennes. Si le logiciel est ouvert, elle attend que tu le fermes."
+          },
+          {
+            "t": "Enregistrer cet ordre",
             "s": "Enregistre l’ordre de ta liste dans la playlist de ton logiciel DJ.",
-            "d": "Dans le Lecteur, la colonne « # » numérote les morceaux d’une playlist et un clic dessus revient à son ordre. Trie la liste comme tu veux, puis clic droit sur « # » et « Renuméroter » écrit cet ordre dans la playlist de rekordbox, Traktor, Serato ou VirtualDJ. Engine DJ ne l’a pas."
+            "d": "Dans le Lecteur, la colonne « # » numérote les morceaux d’une playlist et un clic dessus revient à son ordre. Trie la liste comme tu veux, puis clic droit sur « # » et « Enregistrer cet ordre » écrit cet ordre dans la playlist de rekordbox, Traktor, Engine DJ, Serato ou VirtualDJ. Il est aussi à la fin du menu de tri de la Liste."
           },
           {
             "t": "Session automatique",
@@ -273,28 +283,28 @@
           },
           {
             "t": "Sonnent pareil",
-            "s": "Trouve dans ta collection les morceaux qui sonnent comme celui que tu as ouvert.",
-            "d": "Tu l’actives dans Réglages avec « Trouver des morceaux qui sonnent pareil ». Surco télécharge YAMNet, un modèle de son de Google d’environ 31 Mo, et écoute ta musique en arrière-plan. La section Matching de la fiche montre les morceaux les plus proches, avec leur tonalité et leur BPM marqués quand ils se mixent. Un morceau chanté fait d’abord remonter des instrumentaux, et un instrumental des morceaux chantés. Avec un clic droit, « Trouver des similaires » trie la liste par son. Il ne cherche que parmi tes morceaux, pas dans un catalogue, et tout reste sur ton ordinateur."
+            "s": "Trouve dans ta collection les morceaux qui sonnent comme celui que tu choisis.",
+            "d": "Tu l’actives dans Réglages avec « Trouver des morceaux qui sonnent pareil ». Surco télécharge YAMNet, un modèle de son de Google d’environ 31 Mo, et écoute ta musique en arrière-plan. Avec un clic droit sur un morceau de ton logiciel DJ ou d’Apple Music, « Trouver des similaires » remplit la liste avec les plus proches et marque la tonalité de ceux qui se mixent. Un morceau chanté fait d’abord remonter des instrumentaux, et un instrumental des morceaux chantés. Il ne cherche que parmi tes morceaux, pas dans un catalogue, et tout reste sur ton ordinateur."
           },
           {
             "t": "Cues rekordbox",
             "s": "Place des hot cues sur la forme d’onde de rekordbox, à la main ou avec ton flux.",
-            "d": "Hot cues de A à H et CALL, sur la forme d’onde et la grille de rekordbox. Fais-les glisser, ils s’aimantent à la mesure ou au temps, et tu peux annuler. En zoomant, tu vois chaque temps en détail, mesuré sur l’audio lui-même, et Play démarre tout de suite. Choisis un flux, comme Mix in 64, Mix in 32 ou l’un des tiens, monté à partir de blocs ou appris de ta collection, et en survolant la forme d’onde tu vois un fantôme de ce qu’il placerait. Un clic le place et te dit ce qui ne rentre pas. Le marquage auto suggère où chaque morceau décolle, aussi sur plusieurs à la fois. Il apprend ta façon de marquer à partir des cues que tu as déjà posés et de ceux que tu enregistres, et sépare ce dont il est sûr de ce dont il doute. Et si tu marques les CALL dans rekordbox, Surco place les hot cues de ton flux quand tu le fermes. Sur un morceau que rekordbox n’a pas encore analysé, tu travailles sur la grille de Surco, et une fois que rekordbox l’analyse, tes cues passent sur la sienne. Les lettres suivent l’ordre du morceau, et si chaque lettre est un pad fixe pour toi, désactive-le dans les Réglages. Si le même morceau est dans Traktor, Engine DJ, Serato ou VirtualDJ, l’enregistrement y place aussi le flux, sur sa grille et autour de ses cues. Écrit dans rekordbox après une sauvegarde."
+            "d": "Hot cues de A à H et CALL, sur la forme d’onde et la grille de rekordbox. Fais-les glisser, ils s’aimantent à la mesure ou au temps, et tu peux annuler. En zoomant, tu vois chaque temps en détail, mesuré sur l’audio lui-même, et Play démarre tout de suite. Choisis un flux, comme Entrée et drop, Mix in 64 ou l’un des tiens, monté à partir de blocs ou appris de ta collection, et en survolant la forme d’onde tu vois un fantôme de ce qu’il placerait. Un clic le place et te dit ce qui ne rentre pas. Le marquage auto suggère où chaque morceau décolle, aussi sur plusieurs à la fois. Il apprend ta façon de marquer à partir des cues que tu as déjà posés et de ceux que tu enregistres, et sépare ce dont il est sûr de ce dont il doute. Si tu retires une proposition avec son ✕, il ne te la repropose plus sur ce morceau. Et si tu marques les CALL dans rekordbox, Surco place les hot cues de ton flux quand tu le fermes. Sur un morceau que rekordbox n’a pas encore analysé, tu travailles sur la grille de Surco, et une fois que rekordbox l’analyse, tes cues passent sur la sienne. Les lettres suivent l’ordre du morceau, et si chaque lettre est un pad fixe pour toi, désactive-le dans les Réglages. Dans Réglages → Cues, « Copier le lien » ou « Exporter le fichier… » envoient un flux à un autre DJ, qui l’ajoute aux siens sans en remplacer aucun. Si le même morceau est dans Traktor, Engine DJ, Serato ou VirtualDJ, l’enregistrement y place aussi le flux, sur sa grille et autour de ses cues. Écrit dans rekordbox après une sauvegarde."
           },
           {
-            "t": "Cues hors de la grille",
-            "s": "Sort les morceaux dont les cues ne tombent pas sur le temps de la grille.",
+            "t": "Cues mal placés",
+            "s": "Sort les morceaux avec un cue à côté du temps et, dans rekordbox, dans un silence ou hors du 1 de la mesure.",
             "d": "Quand tu les ouvres, l’éditeur te dit quels cues sont à côté et de combien, et « Sur le temps » les ramène sur leur temps d’un coup. Dans rekordbox, Traktor et Engine DJ, Surco mesure chaque cue par rapport à la grille du morceau et te dit combien de morceaux s’en écartent. À partir de combien de ms ça compte, tu le choisis dans les réglages des cues, 5, 10 ou 20 ms. 10 par défaut."
           },
           {
             "t": "La grille, à sa place",
-            "s": "Corrige la grille d’un morceau à la main ou avec Auto, et le filtre « Grille fausse » te dit lesquels.",
-            "d": "Avec la section des cues agrandie, tu déplaces la grille, tu changes le BPM, tu mets le premier temps sur la tête de lecture ou tu lances « Auto », qui la cale sur les temps, et tu vois de combien elle s’écarte ici et à la fin du morceau. Tu peux aussi la faire glisser sur la forme d’onde avec ⌥, et « Aimanter sur le kick » la colle au kick. « Épingler » (G) la fixe sur le temps le plus proche de la tête de lecture, ou pile sur la tête de lecture avec ⇧. Une deuxième épingle loin de la première compte les temps entre les deux et donne le BPM exact, et dans rekordbox une troisième ouvre un tronçon avec son propre tempo. Six contrôles sous l'onde de toute la piste te disent si elle reste sur le kick tout au long du morceau, et un clic sur l'un d'eux amène la tête de lecture sur ce temps. Auto donne la même réponse depuis n'importe quel endroit du morceau et prend le kick dans la grille que ton logiciel a analysée, donc il ne décale jamais la grille d'un demi-temps sur le contretemps. Elle s’enregistre dans rekordbox, Traktor et Engine DJ, et dans rekordbox aussi par tronçons avec leur propre tempo. Le filtre « Grille fausse » te sort les morceaux dont la grille rate les temps. Dans Traktor et Engine DJ, pour l’instant, pour le WAV, l’AIFF et le FLAC, et dans Traktor aussi pour les MP3 créés avec iTunes. Surco laisse verrouillée la grille qu'il enregistre, et enregistre aussi par-dessus une grille déjà verrouillée dans le logiciel. Avec plusieurs morceaux sélectionnés, « Ajuster » corrige d'un coup ceux dont la grille est décalée, et « Ajuster la grille » est aussi dans le petit éditeur de cues."
+            "s": "Corrige la grille d’un morceau à la main ou avec « Caler », et le filtre « Grille fausse » te dit lesquels.",
+            "d": "Avec la section des cues agrandie, tu déplaces la grille, tu changes le BPM, tu mets le premier temps sur la tête de lecture ou tu lances « Caler », qui la cale sur les temps, et tu vois de combien elle s’écarte ici et à la fin du morceau. Tu peux aussi la faire glisser sur la forme d’onde avec ⌥, et « Aimanter sur le kick » la colle au kick. « Épingler » (G) la fixe sur le temps le plus proche de la tête de lecture, ou pile sur la tête de lecture avec ⇧. Une deuxième épingle loin de la première compte les temps entre les deux et donne le BPM exact, et dans rekordbox une troisième ouvre un tronçon avec son propre tempo. Six contrôles sous l'onde de toute la piste te disent si elle reste sur le kick tout au long du morceau, et un clic sur l'un d'eux amène la tête de lecture sur ce temps. « Caler » donne la même réponse depuis n'importe quel endroit du morceau. Dans l'éditeur, il corrige une grille décalée d'un demi-temps, sur le contretemps, quand le kick s'entend bien. Avec plusieurs morceaux, il ne le fait pas tout seul et te laisse le morceau pour l'éditeur. Elle s’enregistre dans rekordbox, Traktor et Engine DJ, et dans rekordbox aussi par tronçons avec leur propre tempo. Le filtre « Grille fausse » te sort les morceaux dont la grille rate les temps. Dans Traktor et Engine DJ, pour l’instant, pour le WAV, l’AIFF et le FLAC, et dans Traktor aussi pour les MP3 créés avec iTunes. Surco laisse verrouillée la grille qu'il enregistre, et enregistre aussi par-dessus une grille déjà verrouillée dans le logiciel. « Caler » mesure l'ajustement avant de toucher la grille et ne la change que si elle en sort meilleure. Sinon, il la laisse et te dit pourquoi. Avec plusieurs morceaux sélectionnés, « Caler N morceaux » enregistre d'un coup les grilles qui s'améliorent et laisse les douteuses intactes. Toutes vont dans « À vérifier », où tu peux annuler n'importe quel ajustement. « Vérifier » te fait passer un par un ceux qu'il a laissés intacts, avec la grille qu'il propose, s'il y en a une, dessinée sur la forme d'onde. A l'accepte et D la laisse telle quelle. Il passe tout seul au suivant et ⌘Z annule la dernière décision. « Caler » est aussi dans le petit éditeur de cues. Quand tu appuies sur « Caler », la grille glisse de là où elle était jusqu’à sa place. L’ancienne se voit un instant puis s’en va, et revient tant que tu laisses le pointeur sur « Caler ». ⌘Z annule un « Caler » déjà enregistré, même si tu as touché autre chose après."
           },
           {
             "t": "Ta collection rekordbox",
-            "s": "Après la conversion, le morceau reste le même dans rekordbox, avec ses playlists et ses cues.",
-            "d": "Après la conversion, le morceau reste le même morceau dans rekordbox, avec ses playlists, ses cue points et son historique, et modifier ses tags ne renomme jamais le fichier. Active-le dans les Réglages. Il sauvegarde d’abord, et si rekordbox est ouvert, il attend que tu le fermes."
+            "s": "Si tu remplaces un morceau par un autre format, il reste le même dans rekordbox, avec playlists et cues.",
+            "d": "Si tu remplaces un morceau par un autre format, il reste le même morceau dans rekordbox, avec ses playlists, ses cue points et son historique, et modifier ses tags ne renomme jamais le fichier. Active-le dans les Réglages. Il sauvegarde d’abord, et si rekordbox est ouvert, il attend que tu le fermes."
           },
           {
             "t": "Une clé USB pour tes CDJ",
@@ -323,8 +333,8 @@
           },
           {
             "t": "Tes playlists Engine DJ",
-            "s": "Ouvre tes playlists Engine DJ, place des hot cues et exporte-les sur une clé USB.",
-            "d": "Ouvre-les dans Surco et place des hot cues sur leurs morceaux avec le même éditeur, marquage auto compris. Pas de CALL, puisqu’Engine DJ ne garde que les hot cues. Et exporte-les sur une clé USB avec sa bibliothèque Engine, prêtes pour le lecteur. Dans l’éditeur, tu choisis dans quelles playlists va chaque morceau, et si Engine DJ ne l’avait pas, Surco l’ajoute à ta bibliothèque en le convertissant."
+            "s": "Ouvre et organise tes playlists Engine DJ, place des hot cues et exporte-les sur une clé USB.",
+            "d": "Ouvre-les dans Surco et place des hot cues sur leurs morceaux avec le même éditeur, marquage auto compris. Pas de CALL, puisqu’Engine DJ ne garde que les hot cues. Tu les organises aussi d’ici. Tu crées, renommes, déplaces et supprimes des playlists, et tu ajoutes, retires et réordonnes des morceaux. Si Engine DJ est ouvert, les changements attendent que tu le fermes. Et exporte-les sur une clé USB avec sa bibliothèque Engine, prêtes pour le lecteur. Dans l’éditeur, tu choisis dans quelles playlists va chaque morceau, et si Engine DJ ne l’avait pas, Surco l’ajoute à ta bibliothèque en le convertissant. Ses playlists intelligentes apparaissent avec les morceaux que leurs règles choisissent, tu peux les renommer, les déplacer et les supprimer, et elles partent aussi sur la clé USB."
           },
           {
             "t": "Engine DJ (Denon)",
@@ -334,19 +344,24 @@
           {
             "t": "Tes listes VirtualDJ",
             "s": "Organise tes listes VirtualDJ et place des hot cues avec le même éditeur.",
-            "d": "Ouvre-les dans Surco avec leurs dossiers et organise-les comme tes playlists rekordbox, aussi en collant une tracklist ou avec une session automatique. Place des hot cues sur leurs morceaux avec le même éditeur, marquage auto compris. Pas de CALL, puisque VirtualDJ ne reçoit que les hot cues, et la grille est celle qu’a analysée VirtualDJ. À la conversion, VirtualDJ suit le nouveau morceau avec ses cues et ses listes, et s’il ne l’avait pas, Surco l’ajoute. Sur macOS, tu peux aussi les exporter sur une clé USB pour tes CDJ. Surco garde une copie avant d’écrire, que tu restaures dans Sauvegardes, et si VirtualDJ est ouvert, les changements attendent que tu le fermes. Sur Windows, c’est une bêta."
+            "d": "Ouvre-les dans Surco avec leurs dossiers et organise-les comme tes playlists rekordbox, aussi en collant une tracklist ou avec une session automatique. Place des hot cues sur leurs morceaux avec le même éditeur, marquage auto compris. Pas de CALL, puisque VirtualDJ ne reçoit que les hot cues, et la grille est celle qu’a analysée VirtualDJ. Si tu remplaces un morceau par un autre format, VirtualDJ suit le nouveau avec ses cues et ses listes. Et s’il n’avait pas le morceau, Surco l’ajoute à la conversion. Sur macOS, tu peux aussi les exporter sur une clé USB pour tes CDJ. Surco garde une copie avant d’écrire, que tu restaures dans Sauvegardes, et si VirtualDJ est ouvert, les changements attendent que tu le fermes. Sur Windows, c’est une bêta."
           },
           {
             "t": "Fichiers pour rekordbox, Serato, M3U8",
             "s": "Exporte des listes pour rekordbox, Serato et M3U8.",
             "d": "Chemins et métadonnées, sans cues ni notes. Pour la crate Serato, chemins uniquement."
+          },
+          {
+            "t": "Transférer vers un autre logiciel",
+            "s": "Emmène tes morceaux et tes playlists d’un logiciel DJ à un autre, avec leurs cues.",
+            "d": "Clic droit sur une playlist, un dossier ou des morceaux, et « Transférer vers » les emmène dans rekordbox, Traktor, Engine DJ, Serato ou VirtualDJ, dans n’importe quel sens. Avant d’écrire, tu vois le plan, combien de morceaux y sont déjà et combien sont nouveaux. Les cues voyagent, et la grille aussi dans rekordbox, Traktor et Engine DJ. Les playlists sont refaites avec leurs dossiers et les morceaux qui manquent sont ajoutés. Si le logiciel est ouvert, Surco attend que tu le fermes, et Annuler remet la destination comme avant. Les playlists intelligentes, l’historique et les étoiles ne voyagent pas."
           }
         ]
       },
       {
-        "kick": "lecteur",
         "title": "Lecteur",
         "replaces": "essaie le mix avant de le passer",
+        "short": "Lecteur",
         "items": [
           {
             "t": "Deux decks avec tes cues et ta grille",
@@ -376,7 +391,7 @@
           {
             "t": "Accord avec Auto, A ou B",
             "s": "Chaque morceau de la liste reçoit une note de 0 à 100 % face au deck que tu choisis.",
-            "d": "Accord compare chaque morceau à un deck. Il démarre sur « Désactivé », et choisir Auto, A ou B l'active. En Auto, c'est le Master, ou celui qui a un morceau, et avec A ou B tu le fixes toi-même. La note compte si c'est un instrumental ou une voix, la tonalité, de combien il faut bouger le tempo, s'ils sonnent pareil et si tu les passes déjà ensemble. Une paire enregistrée vaut 100 %. Trie la liste par Accord et les meilleurs accords remontent."
+            "d": "Accord compare chaque morceau à un deck. Il démarre sur « Désactivé », et choisir Auto, A ou B l'active. En Auto, c'est le Master, ou celui qui a un morceau, et avec A ou B tu le fixes toi-même. La note compte si c'est un instrumental ou une voix, la tonalité, de combien il faut bouger le tempo, s'ils sonnent pareil et si tu les passes déjà ensemble. Si le morceau du deck a une longue montée avant le drop, elle compte aussi si l’autre en a une semblable. Une paire enregistrée vaut 100 %. Trie la liste par Accord et les meilleurs accords remontent. Le filtre que tu mets dans la Liste reste en place dans le Lecteur, visible et avec un ✕ pour l'enlever."
           },
           {
             "t": "Instrumentaux et voix",
@@ -401,9 +416,9 @@
         ]
       },
       {
-        "kick": "bibliothèque",
         "title": "Apple Music et tes dossiers",
         "replaces": "sans rien en double",
+        "short": "Bibliothèque",
         "items": [
           {
             "t": "Apple Music",
@@ -428,7 +443,7 @@
           {
             "t": "Regroupement d’Apple Music",
             "s": "Écrit le regroupement là où Apple Music le lit.",
-            "d": "Il l’écrit dans sa propre frame, invisible pour presque tous les autres outils."
+            "d": "Il l’écrit dans sa propre frame, invisible pour presque tous les autres outils. Sur Mac, le regroupement que tu mets dans Music arrive aussi dans le fichier s’il n’en a aucun, WAV compris, pour que tes logiciels DJ et les listes intelligentes de Surco le lisent. Seulement avec Music ouvert, et il n’en écrase jamais un déjà écrit."
           },
           {
             "t": "Tes téléchargements, toujours à jour",
@@ -453,9 +468,9 @@
         ]
       },
       {
-        "kick": "filet de sécurité",
         "title": "Rien ne se perd",
         "replaces": "des copies avant chaque écriture",
+        "short": "Sauvegardes",
         "items": [
           {
             "t": "Copies de tes bibliothèques",
@@ -465,7 +480,7 @@
           {
             "t": "Fichiers audio d’origine",
             "s": "Garde les fichiers qu’il remplace ou renomme pour que tu puisses les restaurer.",
-            "d": "Les fichiers que Surco remplace ou renomme sont gardés dans Sauvegardes › Fichiers de musique ; tu les restaures de là ou depuis la marque de sauvegarde du morceau. Tu choisis toujours, seulement si l’audio change, ou jamais. Par défaut 7 jours ou jusqu’à 2 Go. Si le disque passe sous 5 Go libres, les plus anciens partent en premier."
+            "d": "Les fichiers que Surco remplace ou renomme sont gardés dans Sauvegardes › Fichiers de musique ; tu les restaures de là ou depuis la marque de sauvegarde du morceau. Tu choisis toujours, seulement si l’audio change, ou jamais. Par défaut 7 jours ou jusqu’à 2 Go. Si le disque passe sous 5 Go libres, les plus anciens partent en premier. Avec « Retirer le fichier source », dans Réglages → Sortie, l’original d’un morceau isolé y part aussi dès que sa copie dans le dossier de sortie est vérifiée. Un morceau qu’utilise ton logiciel DJ ou Apple Music n’est jamais retiré."
           },
           {
             "t": "Rien supprimé sans prévenir",
@@ -542,7 +557,6 @@
     "metaDescription": "Convertis, tague depuis Discogs, Bandcamp, Deezer, Beatport, MusicBrainz ou Apple Music, analyse la qualité, répare les clics, rogne les silences et exporte vers rekordbox, Engine DJ, Traktor, Serato ou VirtualDJ. Gratuit."
   },
   "shortcuts": {
-    "kicker": "Le clavier d’abord",
     "title": "Fonce sans toucher à la souris",
     "lede": "Une palette de commandes et des raccourcis pour tout le processus : ajouter, taguer, analyser et traiter morceau après morceau sans quitter le clavier, et tu peux tous les réassigner.",
     "items": [
@@ -554,56 +568,11 @@
       "Rechercher sur Discogs"
     ]
   },
-  "how": {
-    "kicker": "Comment ça marche",
-    "title": "Trois étapes et tu mixes",
-    "guideCta": "Voir le guide complet →",
-    "steps": [
-      {
-        "title": "Dépose tes morceaux",
-        "body": "Glisse tes WAV, FLAC, AIFF ou MP3. Surco lit les tags et la pochette à la volée."
-      },
-      {
-        "title": "Choisis la release",
-        "body": "Cherche sur Discogs, Bandcamp, Deezer, Beatport, MusicBrainz ou Apple Music et applique artiste, album, année, genre et pochette en un clic."
-      },
-      {
-        "title": "Exporte et c’est fini",
-        "body": "Convertis en AIFF, WAV, FLAC, ALAC ou MP3, vérifie le spectre et envoie le morceau vers Apple Music ou Engine DJ."
-      }
-    ]
-  },
-  "showcase": {
-    "alt": "Surco sur macOS : liste des morceaux, correspondance Discogs, éditeur de métadonnées et analyse de qualité",
-    "zoom": "Agrandir la capture",
-    "pause": "Mettre la vidéo en pause",
-    "tour": {
-      "tracks": {
-        "title": "Liste des morceaux",
-        "desc": "Tes morceaux, avec un filtre pour ce qui est déjà dans ta bibliothèque Apple Music ou Engine DJ."
-      },
-      "discogs": {
-        "title": "Correspondance Discogs, Bandcamp, Deezer, Beatport, MusicBrainz et Apple Music",
-        "desc": "Trouve la release exacte sur Discogs, Bandcamp, Deezer, Beatport, MusicBrainz ou Apple Music, des pressages club aux singles du top, et choisis la bonne version."
-      },
-      "metadata": {
-        "title": "Éditeur de métadonnées",
-        "desc": "Titre, artiste, album, genre et pochette : tout se modifie au même endroit."
-      },
-      "quality": {
-        "title": "Qualité audio",
-        "desc": "Le spectre démasque les faux : des aigus absents dans un fichier soi-disant sans perte."
-      },
-      "convert": {
-        "title": "Convertir et ranger",
-        "desc": "En AIFF, WAV, FLAC, ALAC ou MP3 et directement dans ta bibliothèque Apple Music ou Engine DJ, en un clic."
-      }
-    }
-  },
   "footer": {
     "tagline": "Convertis, tague et range tes morceaux DJ, prêts à jouer en quelques secondes.",
     "product": "Produit",
-    "contactHeading": "Contact",
+    "learnHeading": "Apprendre",
+    "projectHeading": "Projet",
     "copyright": "© 2026 Surco · getsurco.app",
     "slogan": "ta musique, en ordre",
     "convertHeading": "Convertir",
@@ -624,6 +593,14 @@
     "copied": "Copié !",
     "note": "Homebrew : macOS uniquement. Windows et Linux, depuis le bouton de téléchargement."
   },
+  "support": {
+    "title": "Soutiens Surco",
+    "pitch": "Je suis Vicent et je développe Surco. S’il te fait gagner du temps, tu peux m’aider à le faire grandir.",
+    "amount": "Montant",
+    "other": "Autre",
+    "donate": "Faire un don",
+    "donateAmount": "Donner {{amount}}"
+  },
   "faq": {
     "kicker": "FAQ",
     "title": "Avant de télécharger",
@@ -642,7 +619,7 @@
       },
       {
         "q": "Est-ce qu’il garde les cues ?",
-        "a": "Ceux de Traktor, oui. Ils survivent entre MP3, AIFF, FLAC et WAV dans toutes les combinaisons, car Surco lit l’arbre que Traktor stocke dans le fichier et le réécrit dans le format cible. Seul l’ALAC les perd, car il n’a nulle part où les garder. Ceux de rekordbox, d’Engine DJ et de VirtualDJ vivent dans leur bibliothèque et suivent le morceau si tu mets à jour cette bibliothèque à la conversion. Si tu rognes le silence, les cues se déplacent avec, beatgrid compris (il est réancré par phase pour que la grille ne dérive pas), et ce qui ne peut pas être réancré de façon fiable est abandonné plutôt que de pointer au mauvais endroit. Surco te prévient avant de convertir."
+        "a": "Ceux de Traktor, oui. Ils survivent entre MP3, AIFF, FLAC et WAV dans toutes les combinaisons, car Surco lit l’arbre que Traktor stocke dans le fichier et le réécrit dans le format cible. Seul l’ALAC les perd, car il n’a nulle part où les garder. Ceux de rekordbox, d’Engine DJ et de VirtualDJ vivent dans leur bibliothèque et suivent le morceau si tu mets à jour cette bibliothèque à la conversion. Si tu rognes le silence, les cues se déplacent avec, beatgrid compris (il est réancré par phase pour que la grille ne dérive pas), et ce qui ne peut pas être réancré de façon fiable est abandonné plutôt que de pointer au mauvais endroit. L’aide de « Rognage du silence » t’explique que les cues se déplacent avec la coupe."
       },
       {
         "q": "Je peux rogner le silence de mes rips ?",
@@ -688,28 +665,23 @@
   },
   "download": {
     "viewDownloads": "Voir les téléchargements",
+    "send": "L’envoyer à mon ordinateur",
+    "sent": "Lien copié",
     "cta": "Télécharger pour {{os}}",
     "archAppleSilicon": "Apple Silicon",
     "archIntel": "Intel",
     "macRequirement": "macOS 13 ou ultérieur",
-    "alsoFor": "Aussi pour",
-    "macWith": "Mac {{chip}}",
-    "monterey": "macOS 12",
+    "otherMac": "Ton Mac est <other>{{chip}}</other> ou sous <monterey>macOS 12</monterey> ?",
     "smartscreen": "À l’ouverture de l’installateur, Windows affichera « Windows a protégé votre ordinateur » : clique sur « Informations complémentaires », puis sur « Exécuter quand même ». C’est SmartScreen qui ne reconnaît pas l’éditeur, pas un problème avec le fichier.",
-    "unsupported": "Il n’y a pas encore d’installateur pour ton système.",
-    "unreachable": "Impossible de vérifier les téléchargements pour le moment.",
-    "unreachableLink": "Télécharge-le depuis GitHub"
+    "unsupported": "Il n’y a pas encore d’installateur pour ton système."
   },
   "guide": {
     "metaTitle": "Comment utiliser Surco : guide pas à pas",
     "metaDescription": "Surco pas à pas : importer des morceaux, les taguer depuis Discogs, Bandcamp, Deezer, Beatport, MusicBrainz et Apple Music, analyser le spectre, convertir, poser des cues et tout envoyer vers Apple Music, rekordbox, Engine DJ, Traktor, Serato ou VirtualDJ.",
-    "kicker": "Guide",
     "title": "Comment utiliser Surco",
-    "lede": "Du moment où tu déposes tes morceaux jusqu’à ce qu’ils soient prêts à jouer, en seize étapes courtes.",
+    "lede": "Du moment où tu déposes tes morceaux jusqu’à ce qu’ils soient prêts à jouer, en vingt-deux étapes courtes.",
     "tocLabel": "Dans ce guide",
-    "shotPlaceholder": "Capture bientôt disponible",
     "outroTitle": "Prêt à l’essayer",
-    "outroLede": "Télécharge Surco et prépare tes premiers morceaux en quelques minutes.",
     "groups": [
       {
         "id": "start",
@@ -842,7 +814,7 @@
         ],
         "points": [
           "Copie et colle les métadonnées d’un morceau à l’autre depuis le menu contextuel. ⌘Z annule jusqu’à vingt étapes.",
-          "Les champs obligatoires passent au rouge quand ils sont vides.",
+          "Les champs obligatoires portent un point ambre quand ils sont vides.",
           "Les sections de l’éditeur se replient, se réordonnent et se masquent dans Réglages → Sections."
         ],
         "shot": "editor-fr.webp",
@@ -903,7 +875,7 @@
         ],
         "points": [
           "Il n’écrase jamais ton travail. Il saute les morceaux déjà associés et garde ta pochette.",
-          "Dans les playlists de tes bibliothèques, il ne cherche pas tout seul. Là, le bouton Associer agit sur les morceaux que tu sélectionnes.",
+          "Dans les playlists de tes bibliothèques, il ne cherche pas tout seul. Là, le bouton Chercher les tags agit sur les morceaux que tu sélectionnes.",
           "Le filtre « Auto-associés » regroupe ce qu’il a fait, et le panneau Activité explique chaque verdict."
         ],
         "shot": "automatch-fr.webp",
@@ -986,7 +958,7 @@
           },
           {
             "lead": "Écoute le résultat.",
-            "text": "« Écouter le résultat » bascule sans coupure entre le morceau réparé et l’original, pour entendre si la réparation a emporté de la musique."
+            "text": "Une fois la réparation choisie, le bouton de lecture prépare le morceau réparé. Juste à côté, tu passes de celui-ci à l’original sans coupure, pour entendre si la réparation a emporté de la musique."
           },
           {
             "lead": "Rogne le silence.",
@@ -1056,7 +1028,7 @@
         "points": [
           "Si la conversion change l’audio d’un original, Surco en garde d’abord une sauvegarde. La marque sur la ligne te ramène à lui.",
           "Avec « Modifier l’original », changer de format supprime l’original.",
-          "Convertir ne cherche pas dans tes sources. Si tu veux des données fraîches, lance d’abord Associer (⇧⌘D)."
+          "Convertir ne cherche pas dans tes sources. Si tu veux des données fraîches, lance d’abord Chercher les tags (⇧⌘D)."
         ],
         "shot": "convertir-fr.webp",
         "shotCaption": "Le bouton de conversion avec son choix de format."
@@ -1080,7 +1052,7 @@
           },
           {
             "lead": "Applique-le.",
-            "text": "Le bouton régénérer de l’éditeur l’applique à un morceau ou à toute la sélection. Si tu préfères ne pas y penser, un réglage l’applique à la conversion."
+            "text": "Dans « Nom de sortie », « Réinitialiser » l’applique au morceau. Avec plusieurs morceaux sélectionnés, un bouton l’applique à tous. Si tu préfères ne pas y penser, un réglage l’applique à la conversion."
           }
         ],
         "points": [
@@ -1122,6 +1094,71 @@
         "shotCaption": "Envoyer le morceau vers Apple Music ou exporter la collection."
       },
       {
+        "id": "listas",
+        "group": "out",
+        "title": "Crée des listes intelligentes",
+        "s": "Des listes par règles sur les tags de tes fichiers, que ton logiciel DJ voit comme une playlist normale",
+        "body": [
+          "Elles vivent dans l’arborescence de chaque logiciel DJ que Surco tient à jour. Choisis d’abord « Mettre à jour » pour ce logiciel dans Réglages → Logiciels DJ."
+        ],
+        "steps": [
+          {
+            "lead": "Appuie sur « Nouvelle liste intelligente ».",
+            "text": "Le bouton est à côté de « Nouvelle playlist », au-dessus de l’arborescence, et dans le menu d’un dossier."
+          },
+          {
+            "lead": "Pose les règles.",
+            "text": "Choisis un champ, comme Regroupement, Genre ou Année, et ce qu’il doit respecter. Décide si les morceaux doivent respecter toutes les règles ou au moins une. En dessous, tu vois combien entrent dans chaque logiciel."
+          },
+          {
+            "lead": "Crée la liste.",
+            "text": "Surco l’écrit comme une playlist normale, un crate dans Serato. Une clé USB ou un CDJ la lisent sans rien savoir des règles."
+          }
+        ],
+        "points": [
+          "Elle se met à jour toute seule quand Surco enregistre des tags, au démarrage et quand tu fermes ton logiciel DJ.",
+          "Les règles lisent les tags du fichier, sauf « Lectures », qui vient de chaque logiciel. Une liste réunit des morceaux que le logiciel a déjà et n’en ajoute jamais d’autres.",
+          "Les règles commandent. Ce que tu ajoutes ou retires à la main dans cette playlist, dans le logiciel, revient à ce qu’elles disent.",
+          "Dans le menu de la liste, tu as « Modifier les règles… », « Dupliquer » et « Supprimer », qui la retire de tous les logiciels."
+        ],
+        "shot": "listas-fr.webp",
+        "shotCaption": "Les règles d’une liste intelligente. En dessous, le nombre de morceaux de rekordbox qui les respectent."
+      },
+      {
+        "id": "rejilla",
+        "group": "out",
+        "title": "Cale la grille",
+        "s": "« Caler » amène la grille de rekordbox, Traktor ou Engine DJ sur les temps, sur un morceau ou sur plusieurs",
+        "body": [
+          "Choisis un morceau dans une playlist de ton logiciel. La section Cues dessine sa grille sur la forme d’onde."
+        ],
+        "steps": [
+          {
+            "lead": "Appuie sur « Caler ».",
+            "text": "Surco amène la grille sur les temps, avec tes cues. Au survol du bouton, tu vois à combien de ms des temps elle était et à combien elle est maintenant."
+          },
+          {
+            "lead": "Annule avec ⌘Z.",
+            "text": "Sans autres modifications en attente, la grille calée est enregistrée aussitôt. ⌘Z la remet comme avant, avec ses cues."
+          },
+          {
+            "lead": "Cales-en plusieurs d’un coup.",
+            "text": "Avec plusieurs morceaux sélectionnés, le bloc « Grille » propose, par exemple, « Caler 12 morceaux ». Il cale et enregistre les sûrs et laisse les douteux intacts dans « À vérifier », avec leur motif."
+          },
+          {
+            "lead": "Passe en revue ceux mis de côté.",
+            "text": "« Vérifier » te les montre un par un, avec la proposition de Surco sur la grille de ton logiciel. A l’accepte et D laisse le morceau tel quel. Ça passe tout seul au suivant, et ⌘Z annule la dernière décision."
+          }
+        ],
+        "points": [
+          "« Caler » ne touche pas une grille déjà sur les temps.",
+          "Le filtre « Grille fausse » réunit les morceaux à côté des temps.",
+          "Dans « À vérifier », « Rétablir » annule un calage déjà enregistré."
+        ],
+        "shot": "rejilla-fr.webp",
+        "shotCaption": "« Caler » a mesuré le morceau et posé la grille sur les temps. À sa gauche, le peu d’écart qui reste."
+      },
+      {
         "id": "rekordbox",
         "group": "out",
         "title": "Pose tes cues",
@@ -1132,11 +1169,11 @@
         "steps": [
           {
             "lead": "Choisis un flux.",
-            "text": "Trois sont fournis, Mix in 64, Mix in 32 et Mix in 64 ×3, et dans Réglages › Cues Surco apprend le tien à partir des cues que tu as déjà."
+            "text": "Plusieurs sont fournis, et une nouvelle installation démarre sur Entrée et drop. Dans Réglages › Cues, tu crées le tien ou Surco l’apprend à partir de tes cues."
           },
           {
             "lead": "Clique là où le morceau décolle.",
-            "text": "Le flux pose le reste en comptant à rebours. Quand tu ouvres un morceau sans cues, Marquage auto te propose ce point tout seul et tu l’acceptes avec Entrée."
+            "text": "Le flux pose le reste. Ou appuie sur Marquage auto, qui cherche ces points et pose les cues. Un ⌘Z enlève tout."
           },
           {
             "lead": "Enregistre.",
@@ -1144,13 +1181,44 @@
           }
         ],
         "points": [
-          "Marquage auto propose, il ne décide pas. Les propositions sûres ont un trait plein et les douteuses un trait pointillé.",
-          "Avec plusieurs morceaux sélectionnés, tu les marques et les enregistres tous d’un coup.",
+          "Une proposition de Marquage auto que tu retires avec son ✕ ne revient plus sur ce morceau.",
+          "Dans Réglages › Cues, « Copier le lien » et « Exporter le fichier… » passent ton flux à un autre DJ, qui l’ajoute aux siens.",
           "Engine DJ, Traktor, Serato et VirtualDJ ne reçoivent que les hot cues. Dans Traktor, ils vont sur les boutons 2 à 8, car le 1 est sa grille.",
-          "Le filtre « Cues hors de la grille » sort les morceaux avec un cue qui tombe à côté du temps."
+          "Le filtre « Cues mal placés » sort les morceaux avec un cue à côté du temps et, dans rekordbox, aussi hors du 1 de la mesure ou dans un silence."
         ],
         "shot": "rekordbox-fr.webp",
-        "shotCaption": "Marquage auto suggère où le morceau décolle, avec ton flux prêt à accepter."
+        "shotCaption": "Le menu « Flux » ouvert à côté de Marquage auto, avec les flux fournis et les cues que chacun pose."
+      },
+      {
+        "id": "llevar",
+        "group": "out",
+        "title": "Transfère ta bibliothèque vers un autre logiciel",
+        "s": "Tes morceaux, cues et playlists d'un logiciel de DJ à l'autre, dans les deux sens.",
+        "body": [
+          "Fais un clic droit sur une playlist, un dossier ou la collection dans l'arbre, ou sur plusieurs morceaux de la liste, et choisis «Transférer vers ›» puis le logiciel."
+        ],
+        "steps": [
+          {
+            "lead": "Regarde le plan.",
+            "text": "Surco te dit combien de morceaux la destination a déjà, combien sont nouveaux et quelles playlists il crée."
+          },
+          {
+            "lead": "Appuie sur Transférer.",
+            "text": "Surco fait une sauvegarde et écrit. Si le logiciel de destination est ouvert, il attend que tu le fermes."
+          },
+          {
+            "lead": "Ce n'était pas ça ?",
+            "text": "Annuler remet la destination comme elle était."
+          }
+        ],
+        "points": [
+          "Un morceau présent dans cinq playlists ne voyage qu'une fois, et les playlists ne voyagent que si tu les choisis.",
+          "Les cues que le morceau avait déjà dans la destination sont remplacés par ceux de la source, et tombent sur le temps même si chaque logiciel lit l'audio avec son propre décalage.",
+          "Ce qui ne rentre pas reste dehors avec un avis, comme les CALL hors de rekordbox, le H dans Traktor ou un morceau sur un disque qui ne répond pas.",
+          "Les listes intelligentes et l'historique ne voyagent pas. Dans Engine DJ, un nouveau morceau reçoit ses cues quand tu le transfères à nouveau après l'avoir analysé."
+        ],
+        "shot": "llevar-fr.webp",
+        "shotCaption": "Le plan avant de transférer une playlist rekordbox vers Traktor."
       },
       {
         "id": "tracklist",
@@ -1332,312 +1400,13 @@
     "outroLede": "Télécharge Surco et prépare tes premiers morceaux en quelques minutes."
   },
   "home": {
-    "replay": "Rejouer l’animation",
-    "anchorLink": "Lien vers cet exemple",
-    "quality": {
-      "title": "Ce fichier sans perte était un MP3.",
-      "lede": "Acheter en sans perte ne garantit pas que ça le soit. Si quelqu’un a converti un MP3 en FLAC, WAV ou AIFF, le fichier pèse pareil mais le spectre montre le mur. Surco le signale avant même que le morceau sorte de chez toi.",
-      "goodAlt": "Spectre d’un vrai FLAC : l’énergie monte jusqu’en haut sans coupure",
-      "fakeAlt": "Spectre d’un MP3 transcodé en FLAC : bande vide au-dessus de 16 kHz avec un bord net",
-      "section": "Qualité audio",
-      "good": "Bonne qualité",
-      "bad": "Mauvaise qualité",
-      "analyzing": "Analyse du spectre…",
-      "highsGood": "aigus jusqu’à ~21,2 kHz",
-      "highsBad": "aigus jusqu’à ~16 kHz",
-      "evidenceGood": "Aucune coupure de codec détectée ; aigus jusqu’à ~21,2 kHz.",
-      "evidenceBad": "Coupure de codec à ~16 kHz : la source était avec pertes.",
-      "goodBadge": "● Bonne qualité",
-      "fakeBadge": "● Faux sans perte"
-    },
-    "tag": {
-      "title": "Les tags, depuis Discogs, en un clic.",
-      "lede": "Discogs pour les labels, Bandcamp pour l’autoproduction, Deezer et Apple Music pour les charts, Beatport pour le club, MusicBrainz pour tout le reste. Un clic remplit tout : artiste, label, année, BPM et pochette.",
-      "all": "Toutes ({{count}})"
-    },
-    "batch": {
-      "title": "Et il atterrit dans ton Apple Music.",
-      "lede": "Choisis le format et la destination et convertis le dossier entier. Tu n’importes rien. Le morceau apparaît dans Apple Music avec sa pochette, dans Engine DJ avec sa note et sa playlist, et dans rekordbox, Traktor, Serato et VirtualDJ si tu les synchronises.",
-      "stage": "Conversion en AIFF…",
-      "converting": "Conversion… {{done}}/{{total}}",
-      "converted": "{{count}} convertis",
-      "editing": "Édition de {{count}} morceaux",
-      "mixed": "Valeurs multiples",
-      "genreAll": "Genre · tous les morceaux",
-      "button": "Convertir ({{count}}) · AIFF + Apple Music",
-      "added": "✓ {{count}} morceaux ajoutés à Apple Music"
-    },
     "heroFree": "Gratuit. macOS, Windows et Linux. Sans compte.",
-    "heroStatsTotal_one": "<n>{{total}}</n> nouvelle installation",
-    "heroStatsTotal_other": "<n>{{total}}</n> nouvelles installations",
+    "heroStatsTotal_one": "<n>{{total}}</n> téléchargement",
+    "heroStatsTotal_other": "<n>{{total}}</n> téléchargements",
     "closeTitle": "Tout ça, dans une seule fenêtre.",
-    "closeNote": "Pas de cloud, pas de limites, aucune inscription. Il se met à jour tout seul.",
-    "closeDirect": "Téléchargement direct",
-    "closeSafeLead": "Tes originaux, à l’abri.",
-    "closeSafeRest": "Ce qu’utilisent ton logiciel DJ ou Apple Music change sur place, et ils le suivent. Le reste va où tu veux. Notarisé par Apple.",
-    "closeStatsLead": "Sans télémétrie.",
-    "closeStatsRest": "Surco ne sait pas qui l’utilise ni ce que tu fais de ta musique. Les seuls chiffres publics sont les téléchargements, et tu les trouves dans <stats>Statistiques</stats>.",
     "allFeatures": "Voir tout ce qu’il fait →",
-    "worksWithSources": "Tags depuis",
-    "worksWithPrograms": "Exporte vers",
-    "heroLede": "Surco convertit tes morceaux, les tague depuis Discogs ou Beatport, vérifie que tes fichiers sans perte le sont vraiment et les dépose dans rekordbox, Traktor, Engine DJ, Serato, VirtualDJ ou Apple Music.",
-    "anchors": {
-      "see": "Voir comment",
-      "quality": {
-        "lead": "Démasque le faux sans perte.",
-        "rest": "Le FLAC que tu as acheté peut être un MP3 gonflé."
-      },
-      "tag": {
-        "title": "Tous les tags, en un clic",
-        "note": "Discogs, Bandcamp, Deezer, Beatport, MusicBrainz et Apple Music. Artiste, label, année, BPM et pochette.",
-        "lead": "Les tags en un clic.",
-        "rest": "Artiste, label, année, BPM et pochette depuis six sources."
-      },
-      "export": {
-        "title": "Et ils arrivent dans ton logiciel",
-        "note": "Apple Music, Engine DJ, rekordbox, Traktor, Serato ou VirtualDJ. Rien à importer.",
-        "lead": "Direct dans ton logiciel.",
-        "rest": "Il apparaît dans rekordbox, Traktor, Engine DJ, Serato, VirtualDJ ou Apple Music."
-      }
-    },
-    "replace": {
-      "title": "Améliore le fichier. Tes playlists n’y voient que du feu.",
-      "lede": "Si le morceau est déjà dans ton Apple Music ou ton logiciel DJ, le bouton te propose « Remplacer ». Surco change le fichier et chaque logiciel pointe vers le nouveau, donc tu n’as pas à remettre le morceau à la main dans chaque playlist.",
-      "convertAll": "Convertir 1 morceau",
-      "search": "Rechercher des morceaux",
-      "file": "Fichier",
-      "metadata": "Métadonnées",
-      "fieldTitle": "Titre",
-      "fieldArtist": "Artiste",
-      "fieldAlbum": "Album",
-      "button": "Remplacer",
-      "converting": "Conversion en AIFF…",
-      "appleMusic": "Remplacement dans Apple Music…",
-      "added": "✓ Remplacé dans Apple Music",
-      "activity": "Activité",
-      "activityRow": "Mise à jour de la collection rekordbox",
-      "activityDetail": "1 morceau pointe désormais vers le nouveau fichier",
-      "collection": "Collection",
-      "location": "Emplacement",
-      "inPlaylists": "Dans",
-      "playlistsLabel": "Playlists",
-      "cuesLabel": "Cue points",
-      "intact": "intacts",
-      "inPlace": "en place",
-      "fieldYear": "Année",
-      "points": {
-        "anyFormat": {
-          "title": "Du MP3 à l’AIFF, ou ce que tu veux",
-          "text": "N’importe quel format convient, le même compris, d’un MP3 128 vers un 320."
-        },
-        "playlists": {
-          "title": "Playlists intactes",
-          "text": "Le morceau reste dans toutes les playlists où il était, et ses cues suivent l’audio si la nouvelle copie commence un peu avant ou après."
-        },
-        "programs": {
-          "title": "Dans tous tes logiciels",
-          "text": "Apple Music, et aussi rekordbox, Engine DJ, Traktor, Serato et VirtualDJ si tu les synchronises."
-        }
-      }
-    },
-    "sync": {
-      "title": "Tu le changes une fois. Tous tes logiciels le voient.",
-      "lede": "Ouvre le morceau depuis l’onglet Apple Music ou rekordbox, corrige le titre, le genre ou le nom du fichier et appuie sur Mettre à jour. Surco porte le changement dans Apple Music, rekordbox, Traktor, Engine DJ, Serato et VirtualDJ, et c’est le même morceau dans chacun.",
-      "tabAppleMusic": "Onglet Apple Music",
-      "tabRekordbox": "Onglet rekordbox",
-      "fieldTitle": "Titre",
-      "fieldGenre": "Genre",
-      "fieldFile": "Nom du fichier",
-      "button": "Mettre à jour",
-      "saved": "Tags mis à jour",
-      "origin": "source",
-      "points": {
-        "anyTab": {
-          "title": "Depuis n’importe quel onglet",
-          "text": "Peu importe le logiciel d’où tu ouvres le morceau. Le changement part de Surco et arrive dans les autres."
-        },
-        "sameTrack": {
-          "title": "Le même morceau partout",
-          "text": "Renomme le fichier et chaque logiciel pointe vers le nouveau, avec ses playlists et ses cues."
-        },
-        "waits": {
-          "title": "S’il est ouvert, il attend",
-          "text": "Un logiciel ouvert reçoit le changement dès que tu le fermes. Chacun avec sa synchronisation activée."
-        }
-      }
-    },
     "cues": {
-      "title": "Marque le drop. Le reste des cues se place tout seul.",
-      "lede": "Clique là où le morceau décolle, ou laisse Marquage auto le trouver. Ton flux place les autres cues de la même façon sur chaque morceau et Surco les enregistre dans rekordbox, Engine DJ, Traktor, Serato ou VirtualDJ.",
-      "unsaved": "Non enregistré",
-      "flow": "Flux",
-      "flowName": "Subidón",
-      "discard": "Annuler les changements",
-      "save": "Enregistrer dans rekordbox",
-      "addCall": "+ CALL",
-      "autoButton": "Marquage auto",
-      "ask": "Ça décolle ici ?",
-      "points": {
-        "oneClick": {
-          "title": "Un clic, pas huit",
-          "text": "Tu marques où le morceau décolle et ton flux place tous les autres cues."
-        },
-        "yourFlow": {
-          "title": "Ton flux, pas celui d’un autre",
-          "text": "Les cues tombent là où tu les mets toujours, pareil sur chaque morceau."
-        },
-        "programs": {
-          "title": "Directement dans ton logiciel",
-          "text": "rekordbox, Engine DJ, Traktor, Serato et VirtualDJ. Engine DJ, Traktor, Serato et VirtualDJ ne prennent que les hot cues."
-        }
-      },
-      "grid": {
-        "title": "Trouve les cues qui tombent à côté du temps.",
-        "text": "Dans rekordbox, Engine DJ et Traktor, Surco mesure chaque cue par rapport à la grille et te sort les morceaux qui dépassent. Si c’est la grille qui est décalée, tu la fais glisser avec ⌥ et « Aimanter sur le kick » la colle à la grosse caisse. C’est toi qui choisis à partir de combien de ms.",
-        "clearAll": "Effacer tous les cues",
-        "miss": "à {{ms}} ms du temps",
-        "hit": "sur le temps",
-        "filters": {
-          "silence": "Silence à rogner",
-          "noCues": "Sans cues",
-          "offGrid": "Cues hors de la grille"
-        }
-      }
-    },
-    "app": {
-      "search": "Rechercher des morceaux",
-      "file": "Fichier",
-      "metadata": "Métadonnées",
-      "notInLibrary": "Pas dans Apple Music",
-      "fieldTitle": "Titre",
-      "fieldArtist": "Artiste",
-      "fieldAlbum": "Album",
-      "fieldYear": "Année",
-      "fieldGenre": "Genre",
-      "convert": "Convertir",
-      "convertCount": "Convertir {{count}} morceaux",
-      "convertTo": "Convertir en AIFF",
-      "missingArtist": "Artiste manquant"
-    },
-    "matching": {
-      "title": "Les morceaux qui se mixent bien, tous réunis.",
-      "lede": "Marque les morceaux qui se mixent bien dans rekordbox ou directement dans Surco. Surco te montre tes paires en blocs, te propose celles que tu enchaînes déjà et te laisse les essayer dans le Lecteur. En un clic, tes blocs deviennent une playlist.",
-      "button": "Créer une playlist",
-      "playlist": "Playlist Matching",
-      "points": {
-        "programs": {
-          "title": "Dans tes cinq logiciels",
-          "text": "rekordbox garde tes paires dans son Matching. Pour Traktor, Engine DJ, Serato et VirtualDJ, c’est Surco qui les garde, et elles restent quand tu convertis un morceau."
-        },
-        "mixes": {
-          "title": "Ceux que tu enchaînes déjà",
-          "text": "Surco lit tes playlists de mix et te propose les paires que tu répètes le plus. Tu les acceptes en un clic, ou tu choisis plusieurs morceaux et tu les associes entre eux."
-        },
-        "try": {
-          "title": "Essaie-les dans le Lecteur",
-          "text": "Survole une suggestion et un bouton lecture apparaît. Il charge la paire dans le Lecteur à côté du morceau de l’éditeur, pour entendre le mix avant de l’accepter."
-        }
-      },
-      "editor": {
-        "suggested": "Tu les enchaînes souvent",
-        "search": "Rechercher dans rekordbox"
-      }
-    },
-    "player": {
-      "title": "Essaie le mix avant de le passer.",
-      "lede": "Ouvre le Lecteur et charge deux morceaux de ta playlist. Chaque deck apporte tes cues, ta grille, le tempo, Sync et les boucles, et la liste te dit quel morceau s'accorde le mieux avec celui qui joue.",
-      "points": {
-        "fit": {
-          "title": "Accord",
-          "text": "Chaque morceau reçoit une note de 0 à 100 % face à celui qui joue. Elle compte la tonalité, le tempo, s'ils sonnent pareil et si tu les as déjà passés ensemble."
-        },
-        "types": {
-          "title": "Instrumentaux et voix",
-          "text": "Si un instrumental joue, les voix remontent. Si une voix joue, les instrumentaux remontent. Surco écoute ta musique sur ton ordinateur pour les distinguer."
-        },
-        "cues": {
-          "title": "Tes cues, ta grille",
-          "text": "Les decks lisent les cues et la grille de ton logiciel DJ. Sync cale les deux morceaux sur le tempo, et les sauts et les boucles sont quantifiés."
-        }
-      },
-      "ui": {
-        "drop": "Glisse un morceau ici",
-        "list": "Liste",
-        "player": "Lecteur",
-        "fitWith": "Accord avec",
-        "off": "Désactivé",
-        "auto": "Auto",
-        "call": "Call",
-        "jump": "Saut",
-        "loop": "Boucle",
-        "search": "Rechercher",
-        "title": "Titre",
-        "artist": "Artiste",
-        "bpm": "BPM",
-        "key": "Ton",
-        "fit": "Accord",
-        "vocal": "Voix",
-        "tracks_one": "{{count}} morceau",
-        "tracks_other": "{{count}} morceaux"
-      }
-    },
-    "speed": {
-      "title": "Rapide, très rapide.",
-      "lede": "Surco répond instantanément, quelle que soit la taille de ta bibliothèque.",
-      "figures": {
-        "open": "Le temps que met l’onglet rekordbox à répondre avec 14 835 morceaux",
-        "select": "Morceaux Traktor sélectionnés d’un coup, sans attendre",
-        "clear": "Effacer les cues de 13 280 morceaux dans Engine DJ"
-      }
-    },
-    "review": {
-      "title": "Repère les fautes et les doublons de ta bibliothèque",
-      "lede": "Surco parcourt ta bibliothèque Apple Music, le dossier que tu déposes ou une playlist rekordbox, Engine DJ, Traktor, Serato ou VirtualDJ, et regroupe ce qui s’écrit de plusieurs façons, les espaces et caractères invisibles qui se glissent quand tu copies depuis un site web, et les morceaux que tu as en double. Tu choisis la bonne écriture et le changement arrive jusqu’aux fichiers, à Apple Music et, si tu les synchronises, à rekordbox, Engine DJ, Traktor, Serato et VirtualDJ.",
-      "points": {
-        "spelling": {
-          "title": "Graphies",
-          "text": "DJ Lara et Dj Lara, Head Horny’s avec deux apostrophes différentes, des accents qui ne correspondent pas."
-        },
-        "typo": {
-          "title": "Fautes",
-          "text": "Rahcel pour Rachel. Une faute n’entre jamais dans le lot d’elle-même, c’est toi qui décides."
-        },
-        "duplicate": {
-          "title": "Doublons",
-          "text": "Le même morceau en double. La copie que tu gardes reprend les playlists de celle que tu retires."
-        },
-        "everywhere": {
-          "title": "Partout",
-          "text": "Fichiers, Apple Music, rekordbox, Engine DJ, Traktor, Serato et VirtualDJ, avec une sauvegarde de chaque fichier et de chaque bibliothèque DJ, restaurable dans Sauvegardes. Et chaque correction peut s’annuler."
-        }
-      },
-      "all": "Tout",
-      "artist": "Artiste",
-      "bothArtists": "Artiste et artiste de l’album",
-      "tracks_one": "{{count}} morceau",
-      "tracks_other": "{{count}} morceaux",
-      "copies": "{{count}} copies",
-      "inBatch": "dans le lot",
-      "badge": {
-        "case": "Majuscules",
-        "invisible": "Invisibles",
-        "punctuation": "Signes",
-        "typo": "Faute",
-        "duplicate": "Doublon"
-      },
-      "typo": "faute possible",
-      "tie": "Égalité. Choisis laquelle garder.",
-      "options": "Comment c’est et comment ça finit",
-      "keeps": "Gardée",
-      "fieldTitle": "Titre",
-      "now": "Maintenant",
-      "after": "Devient",
-      "where": "Où",
-      "music": "Music",
-      "file": "Fichier",
-      "applyCount_one": "Appliquer {{count}} changement",
-      "applyCount_other": "Appliquer {{count}} changements",
-      "done": "rekordbox · 4 morceaux mis à jour, playlists et cues intacts"
+      "moreWays": "Découvre d’autres façons de marquer →"
     }
   },
   "convert": {
@@ -1648,19 +1417,11 @@
     "lede": "Du FLAC à l’AIFF pour le CDJ, du WAV au MP3 pour que ça tienne sur la clé USB, ou du MP3 vers ce que demande ton logiciel. Surco convertit dans tous les sens et emporte avec l’audio les tags, la pochette et les cues Traktor.",
     "note": "macOS, Windows et Linux. Sans compte, sans abonnement.",
     "example": {
-      "label": "Formats en entrée et en sortie",
-      "arrow": "dans tous les sens",
       "in": "Entrée",
-      "out": "Sortie",
-      "keeps": [
-        "Tags et pochette",
-        "Cues et grille Traktor",
-        "Profondeur de bits et fréquence, sauf si tu les changes",
-        "Par lots et en parallèle"
-      ]
+      "out": "Sortie"
     },
+    "cardAltMp3": "La fiche d’un morceau dans Surco, avec sa pochette et ses tags remplis, déjà converti en MP3",
     "carry": {
-      "kicker": "Ce qui suit",
       "title": "Ce que contient le fichier arrive dans l’autre format",
       "lede": "Chaque format stocke les tags à sa façon. Surco les réécrit sous la forme qu’attend le format cible.",
       "head": {
@@ -1697,7 +1458,6 @@
       ]
     },
     "why": {
-      "kicker": "À quoi ça sert",
       "title": "Chaque format a son usage",
       "items": [
         {
@@ -1715,7 +1475,6 @@
       ]
     },
     "steps": {
-      "kicker": "Mode d’emploi",
       "title": "Convertir en trois étapes",
       "items": [
         {
@@ -1734,12 +1493,10 @@
       "guide": "Étape par étape dans le guide"
     },
     "quality": {
-      "kicker": "Avant de convertir",
       "title": "Ton sans perte l’est-il vraiment ?",
       "lede": "Un MP3 converti en FLAC, en WAV ou en AIFF pèse autant que le vrai. Le spectre le trahit, car le son s’arrête net. Surco vérifie chaque morceau avant que tu le convertisses."
     },
     "faq": {
-      "kicker": "FAQ",
       "title": "Questions sur la conversion",
       "items": [
         {
@@ -1776,18 +1533,7 @@
     "h1b": "sans perdre un seul tag.",
     "lede": "Dépose un dossier de FLAC et récupère des AIFF prêts pour rekordbox, Serato ou les anciens CDJ. L’audio reste sans perte au bit près, et les tags, la pochette et les cue points Traktor suivent avec lui.",
     "note": "macOS, Windows et Linux. Sans compte, sans abonnement.",
-    "example": {
-      "label": "Exemple de conversion",
-      "arrow": "sans perte, même profondeur de bits et même fréquence d’échantillonnage",
-      "keeps": [
-        "Artiste, titre, album et tous les autres tags",
-        "Pochette",
-        "Cues et grille Traktor",
-        "Profondeur de bits et fréquence d’échantillonnage"
-      ]
-    },
     "carry": {
-      "kicker": "Ce qui suit",
       "title": "Tout ce qu’il y a dans le FLAC se retrouve dans l’AIFF",
       "lede": "Les convertisseurs en ligne te rendent l’audio et jettent le reste. Surco réécrit chaque tag sous la forme qu’attend l’AIFF.",
       "head": {
@@ -1824,7 +1570,6 @@
       ]
     },
     "why": {
-      "kicker": "Pourquoi l’AIFF",
       "title": "Pourquoi les DJ convertissent le FLAC en AIFF",
       "items": [
         {
@@ -1842,7 +1587,6 @@
       ]
     },
     "steps": {
-      "kicker": "Mode d’emploi",
       "title": "Du FLAC à l’AIFF en trois étapes",
       "items": [
         {
@@ -1861,12 +1605,10 @@
       "guide": "Étape par étape dans le guide"
     },
     "quality": {
-      "kicker": "Avant de convertir",
       "title": "Ce FLAC est-il vraiment sans perte ?",
       "lede": "Un MP3 converti en FLAC pèse pareil et a la même allure dans une liste de fichiers. Le spectre le trahit : le son s’arrête net contre un mur. Surco vérifie chaque morceau avant que tu le convertisses."
     },
     "faq": {
-      "kicker": "FAQ",
       "title": "Questions sur le FLAC en AIFF",
       "items": [
         {
@@ -1903,18 +1645,7 @@
     "h1b": "avec ses tags en place.",
     "lede": "Le WAV et l’AIFF contiennent le même audio, échantillon par échantillon. La différence, ce sont les tags, que n’importe quel logiciel DJ lit dans un AIFF. Surco convertit le dossier entier et emporte aussi la pochette et les cues Traktor.",
     "note": "macOS, Windows et Linux. Sans compte, sans abonnement.",
-    "example": {
-      "label": "Exemple de conversion",
-      "arrow": "même audio, même taille",
-      "keeps": [
-        "Artiste, titre, album et tous les autres tags",
-        "Pochette",
-        "Cues et grille Traktor",
-        "Profondeur de bits et fréquence d’échantillonnage"
-      ]
-    },
     "carry": {
-      "kicker": "Ce qui suit",
       "title": "Tout ce qu’il y a dans le WAV se retrouve dans l’AIFF",
       "lede": "Beaucoup de convertisseurs te rendent l’audio et perdent les tags en route. Surco les écrit là où l’AIFF les stocke.",
       "head": {
@@ -1951,7 +1682,6 @@
       ]
     },
     "why": {
-      "kicker": "Pourquoi l’AIFF",
       "title": "Pourquoi passer du WAV à l’AIFF",
       "items": [
         {
@@ -1969,7 +1699,6 @@
       ]
     },
     "steps": {
-      "kicker": "Mode d’emploi",
       "title": "Du WAV à l’AIFF en trois étapes",
       "items": [
         {
@@ -1988,12 +1717,10 @@
       "guide": "Étape par étape dans le guide"
     },
     "quality": {
-      "kicker": "Avant de convertir",
       "title": "Ce WAV est-il vraiment sans perte ?",
       "lede": "Un MP3 enregistré en WAV pèse autant qu’un vrai. Le spectre le trahit, car le son s’arrête net. Surco vérifie chaque morceau avant que tu le convertisses."
     },
     "faq": {
-      "kicker": "FAQ",
       "title": "Questions sur le WAV en AIFF",
       "items": [
         {
@@ -2030,18 +1757,7 @@
     "h1b": "pour que ça tienne sur la clé USB.",
     "lede": "Passe tes FLAC en MP3 320 kbps, ou dans la qualité de ton choix, pour une petite clé USB, un appareil qui ne lit pas le FLAC ou ton téléphone. Les tags, la pochette et les cues Traktor suivent l’audio.",
     "note": "macOS, Windows et Linux. Sans compte, sans abonnement.",
-    "example": {
-      "label": "Exemple de conversion",
-      "arrow": "MP3 320 kbps, moins de la moitié du poids",
-      "keeps": [
-        "Artiste, titre, album et tous les autres tags",
-        "Pochette",
-        "Cues et grille Traktor",
-        "Qualité MP3 au choix"
-      ]
-    },
     "carry": {
-      "kicker": "Ce qui suit",
       "title": "Tout ce qu’il y a dans le FLAC se retrouve dans le MP3",
       "lede": "Les convertisseurs en ligne te rendent l’audio et jettent le reste. Surco réécrit chaque tag sous la forme qu’attend le MP3.",
       "head": {
@@ -2073,7 +1789,6 @@
       ]
     },
     "why": {
-      "kicker": "Pourquoi le MP3",
       "title": "Pourquoi passer du FLAC au MP3",
       "items": [
         {
@@ -2091,7 +1806,6 @@
       ]
     },
     "steps": {
-      "kicker": "Mode d’emploi",
       "title": "Du FLAC au MP3 en trois étapes",
       "items": [
         {
@@ -2110,12 +1824,10 @@
       "guide": "Étape par étape dans le guide"
     },
     "quality": {
-      "kicker": "Avant de convertir",
       "title": "Ce FLAC est-il vraiment sans perte ?",
       "lede": "Un MP3 converti en FLAC pèse pareil et a la même allure dans une liste de fichiers. Le spectre le trahit, car le son s’arrête net. Surco vérifie chaque morceau avant que tu le convertisses."
     },
     "faq": {
-      "kicker": "FAQ",
       "title": "Questions sur le FLAC en MP3",
       "items": [
         {
@@ -2152,18 +1864,7 @@
     "h1b": "quatre fois plus léger.",
     "lede": "Un WAV prend environ 10 Mo par minute et un MP3 320 kbps environ 2,4. Surco passe tes WAV en MP3 par lots et emporte avec eux les tags, la pochette et les cues Traktor.",
     "note": "macOS, Windows et Linux. Sans compte, sans abonnement.",
-    "example": {
-      "label": "Exemple de conversion",
-      "arrow": "MP3 320 kbps, quatre fois plus léger",
-      "keeps": [
-        "Artiste, titre, album et tous les autres tags",
-        "Pochette",
-        "Cues et grille Traktor",
-        "Qualité MP3 au choix"
-      ]
-    },
     "carry": {
-      "kicker": "Ce qui suit",
       "title": "Tout ce qu’il y a dans le WAV se retrouve dans le MP3",
       "lede": "Beaucoup de convertisseurs te rendent l’audio et perdent les tags en route. Surco les écrit là où le MP3 les stocke.",
       "head": {
@@ -2200,7 +1901,6 @@
       ]
     },
     "why": {
-      "kicker": "Pourquoi le MP3",
       "title": "Pourquoi passer du WAV au MP3",
       "items": [
         {
@@ -2218,7 +1918,6 @@
       ]
     },
     "steps": {
-      "kicker": "Mode d’emploi",
       "title": "Du WAV au MP3 en trois étapes",
       "items": [
         {
@@ -2237,12 +1936,10 @@
       "guide": "Étape par étape dans le guide"
     },
     "quality": {
-      "kicker": "Avant de convertir",
       "title": "Ce WAV est-il vraiment sans perte ?",
       "lede": "Un MP3 enregistré en WAV pèse autant qu’un vrai. Le spectre le trahit, car le son s’arrête net. Surco vérifie chaque morceau avant que tu le convertisses."
     },
     "faq": {
-      "kicker": "FAQ",
       "title": "Questions sur le WAV en MP3",
       "items": [
         {
@@ -2283,7 +1980,6 @@
     "backLabel": "Tous les cas d’usage",
     "settingsLabel": "Réglages, une seule fois",
     "settingsHint": "Ouvre les Réglages de Surco (⌘ , sur Mac) et trouve chaque option par son nom.",
-    "showShot": "Voir où c’est dans {{place}}",
     "settingsRoot": "Réglages",
     "on": "Activé",
     "optional": "Facultatif",
@@ -3377,7 +3073,7 @@
           },
           {
             "title": "Regarde ce qui va arriver à un morceau",
-            "text": "Ouvre-en un. La carte « Ce qui arrivera à ce morceau » indique de combien il monte ou descend et s’il faut limiter les crêtes."
+            "text": "Ouvre-en un. L’onde montre ce que ça donnera et la phrase en dessous indique de combien il monte ou descend et s’il faut limiter les crêtes."
           },
           {
             "title": "Clique sur « Convertir »",
@@ -3386,7 +3082,7 @@
         ],
         "points": [
           "Le plafond de crête est à −1 dBTP par défaut. C’est une limite de sécurité, pas une deuxième cible.",
-          "S’il faut beaucoup limiter pour y arriver, la carte te prévient qu’un peu de punch se perd.",
+          "S’il faut beaucoup limiter pour y arriver, un peu de punch se perd. La phrase sous l’onde indique combien de dB le limiteur retient.",
           "L’égalisation réencode l’audio. Si le format de sortie est MP3 et que tu écris sur l’original, Surco te le demande d’abord. Avec le format par défaut, chaque morceau sort en AIFF.",
           "Réenregistrer un morceau déjà égalisé ne le remonte pas une deuxième fois.",
           "Les cue points de Traktor sont conservés, sauf en ALAC."
@@ -3430,7 +3126,7 @@
           },
           {
             "title": "Choisis leurs playlists",
-            "text": "Dans l’éditeur, le champ « Playlists Engine DJ » indique dans quelles playlists va chaque morceau, même si Engine ne l’a pas encore."
+            "text": "Dans l’éditeur, la ligne « Engine DJ » du groupe « Playlists » indique dans quelles playlists va chaque morceau, même si Engine ne l’a pas encore."
           },
           {
             "title": "Clique sur « Convertir »",
@@ -3873,43 +3569,33 @@
   },
   "stats": {
     "metaTitle": "Statistiques · Surco",
-    "metaDescription": "Combien de nouvelles installations Surco compte sur Mac et Windows, sans les mises à jour ni les bots, et combien d’ordinateurs l’utilisent chaque semaine.",
-    "kicker": "Statistiques",
-    "title": "Combien de personnes installent Surco",
-    "lede": "Surco n’a pas de télémétrie, il ne sait donc pas qui l’utilise. Ce qui est public, c’est le nombre de téléchargements de chaque installateur sur GitHub. Ces chiffres en viennent.",
-    "total": "Nouvelles installations, sans les mises à jour ni les bots",
+    "metaDescription": "Combien de fois Surco a été téléchargé, et combien de nouvelles installations il compte chaque semaine sur Mac et Windows, sans les bots.",
+    "title": "Téléchargements de Surco",
+    "installs": "nouvelles installations",
+    "updates": "mises à jour",
     "mac": "Mac",
     "windows": "Windows",
-    "lastWeek": "ces 7 derniers jours",
-    "lastMonth": "ces 30 derniers jours",
+    "lastMonth": "en 30 jours",
     "weeklyHeading": "Nouvelles installations par semaine",
-    "partialWeek": "Semaine incomplète",
+    "weekOf": "{{total}} · semaine du {{date}}",
     "partialWeekNote": "semaine incomplète",
-    "usageHeading": "Ordinateurs qui utilisent Surco",
-    "usageFigure_one": "<n>{{total}}</n> ordinateur est passé à la {{version}}",
-    "usageFigure_other": "<n>{{total}}</n> ordinateurs sont passés à la {{version}}",
-    "usageLede": "Les ordinateurs passés à une même version, la plus téléchargée de chaque semaine. C’est un minimum, car ceux qui n’ouvrent pas Surco ces jours-là ne sont pas comptés.",
-    "versionsHeading": "Dernières versions",
-    "versionsLede": "Combien de Mac et de PC sont passés à chaque version et combien de nouvelles installations elle a apportées.",
-    "versionsVersion": "Version",
-    "versionsInstalls": "Nouvelles installations",
-    "versionsUpdates": "Mises à jour",
+    "updated_one": "<n>{{total}}</n> ordinateur est passé à la même version au cours du dernier mois",
+    "updated_other": "<n>{{total}}</n> ordinateurs sont passés à la même version au cours du dernier mois",
     "howHeading": "Comment on compte",
     "howItems": [
-      "Sur Mac, seul l’installateur .dmg compte. Les mises à jour téléchargent un autre fichier, les deux ne se mélangent donc pas.",
-      "Sur Windows, l’installateur sert aussi de mise à jour, mais chaque mise à jour télécharge en plus un petit fichier dont une nouvelle installation n’a pas besoin. En le retirant, il reste les nouvelles installations.",
-      "Chaque version reçoit un ou deux téléchargements de programmes automatiques qui récupèrent tous les fichiers. On les retire grâce à un fichier dont personne n’a besoin.",
-      "Linux n’est pas compté. Les téléchargements automatiques y dépassent ceux des personnes et rien ne permet de les séparer."
+      "Surco n’a pas de télémétrie. Les chiffres viennent des téléchargements publics de GitHub, sans les programmes automatiques.",
+      "Les téléchargements additionnent les nouvelles installations et les mises à jour, donc un même ordinateur compte à chaque mise à jour.",
+      "C’est un minimum. Linux et winget ne sont pas comptés, et sur Windows il manque de nouvelles installations du 14 au 25 décembre 2026, car on ne peut pas y distinguer une personne d’un téléchargement automatique."
     ],
-    "measuredSince": "GitHub ne garde que le total du jour. Tout ce qui précède le {{date}} est reconstruit à partir de la date de chaque version, et depuis on enregistre un relevé chaque jour.",
+    "measuredSince": "Tout ce qui précède le {{date}} est reconstruit à partir de la date de chaque version.",
     "loading": "Chargement des chiffres…",
     "error": "Impossible de charger les chiffres. Essaie de recharger la page."
   },
   "productPages": {
     "common": {
-      "home": "Accueil",
       "feature": "Fonction",
-      "note": "Gratuit. Aussi pour Windows et Linux. Sans compte."
+      "note": "Gratuit. Aussi pour Windows et Linux. Sans compte.",
+      "cardAlt": "La fiche d’un morceau dans Surco, avec sa pochette et ses tags remplis, déjà converti en AIFF"
     },
     "fakeFlacDetector": {
       "metaTitle": "Détecteur de faux FLAC gratuit pour Mac, Windows et Linux",
@@ -3924,6 +3610,43 @@
           "kind": "spectra",
           "title": "À quoi ressemble un faux",
           "lede": "Un MP3 jette les fréquences les plus hautes pour gagner de la place. Repasse-le en FLAC ou en WAV et le fichier grossit, mais ce qui a été coupé reste coupé. Le spectre le montre comme un plafond plat."
+        },
+        {
+          "kind": "verdicts",
+          "title": "Ce qu’il détecte",
+          "lede": "Cinq exemples. Le contour, c’est ce que le fichier promet. Le remplissage, ce qu’il contient.",
+          "items": [
+            {
+              "title": "Source avec pertes",
+              "measure": "17 sur 22 kHz",
+              "text": "C’était un MP3 ou un AAC.",
+              "tone": "danger"
+            },
+            {
+              "title": "Mauvaise qualité",
+              "measure": "11 sur 22 kHz",
+              "text": "Issu d’un faible débit.",
+              "tone": "danger"
+            },
+            {
+              "title": "Retraitement possible",
+              "measure": "Aigus reconstruits",
+              "text": "Un soupçon, pas une preuve.",
+              "tone": "warn"
+            },
+            {
+              "title": "Faux hi-res",
+              "measure": "22 sur 48 kHz",
+              "text": "Étiré depuis du 44,1 kHz.",
+              "tone": "neutral"
+            },
+            {
+              "title": "Profondeur de bits complétée",
+              "measure": "16 sur 24 bits",
+              "text": "Même son qu’en 16 bits.",
+              "tone": "neutral"
+            }
+          ]
         },
         {
           "kind": "steps",
@@ -3960,37 +3683,6 @@
             {
               "title": "Convertis-le",
               "text": "En AIFF pour les CDJ ou en MP3 pour la clé USB, avec les tags, la pochette et les cues Traktor."
-            }
-          ]
-        },
-        {
-          "kind": "list",
-          "title": "Ce qu’il détecte",
-          "items": [
-            {
-              "title": "Source avec pertes.",
-              "text": "Un FLAC, WAV ou AIFF fait à partir d’un MP3 ou d’un AAC.",
-              "tone": "danger"
-            },
-            {
-              "title": "Mauvaise qualité.",
-              "text": "Des aigus coupés si bas que l’audio vient d’un fichier à faible débit.",
-              "tone": "danger"
-            },
-            {
-              "title": "Retraitement possible.",
-              "text": "Un soupçon, pas une preuve, donc il s’affiche en ambre.",
-              "tone": "warn"
-            },
-            {
-              "title": "Faux hi-res.",
-              "text": "Un fichier « hi-res » étiré depuis du 44,1 kHz, coupé là où le serait un 44,1.",
-              "tone": "neutral"
-            },
-            {
-              "title": "Profondeur de bits complétée.",
-              "text": "De l’audio 16 bits stocké en 24. Le son est le même, et Surco peut l’enregistrer en vrai 16 bits.",
-              "tone": "neutral"
             }
           ]
         },
@@ -4375,8 +4067,9 @@
       "crumb": "Comparer",
       "h1": "Surco face aux autres outils.",
       "lede": "Prix et plateformes vérifiés sur le site de chaque produit en décembre 2026, et ce que chaque outil fait mieux que Surco.",
-      "shotAlt": "Surco avec la liste des morceaux, l’éditeur et l’éditeur de cues",
-      "shotCaption": "Une seule fenêtre pour taguer, vérifier, convertir et envoyer tes morceaux vers ton logiciel DJ.",
+      "shotAlt": "Surco cherche un morceau sur Discogs, remplit ses tags et le convertit en AIFF",
+      "shotTitle": "Une seule fenêtre.",
+      "shotCaption": "Pour taguer, vérifier, convertir et envoyer tes morceaux vers ton logiciel DJ.",
       "blocks": [
         {
           "kind": "compare",
@@ -4514,7 +4207,7 @@
       "crumb": "En bref",
       "h1": "Surco en bref.",
       "lede": "Une app de bureau gratuite et open source pour les DJ et les collectionneurs de musique, qui tague, vérifie, convertit et organise les morceaux pour leur logiciel DJ.",
-      "shotAlt": "Surco avec la liste des morceaux, l’éditeur et l’éditeur de cues",
+      "shotAlt": "Surco cherche un morceau sur Discogs, remplit ses tags et le convertit en AIFF",
       "shotCaption": "Une seule fenêtre pour taguer, vérifier, convertir et envoyer tes morceaux vers ton logiciel DJ.",
       "blocks": [
         {
@@ -4576,22 +4269,22 @@
           "title": "Limites",
           "items": [
             {
-              "title": "macOS uniquement.",
+              "title": "macOS uniquement",
               "text": "L’intégration Apple Music et l’installation avec Homebrew.",
               "tone": "neutral"
             },
             {
-              "title": "ALAC.",
+              "title": "ALAC",
               "text": "Il ne peut pas stocker les cue points Traktor. Les autres formats les gardent.",
               "tone": "neutral"
             },
             {
-              "title": "Clés USB rekordbox.",
+              "title": "Clés USB rekordbox",
               "text": "Pour en écrire une, rekordbox doit être fermé.",
               "tone": "neutral"
             },
             {
-              "title": "Cues automatiques.",
+              "title": "Cues automatiques",
               "text": "Les versions officielles incluent un moteur de cues privé. Le code open source en livre un plus simple derrière la même interface.",
               "tone": "neutral"
             }
@@ -4615,5 +4308,23 @@
       "closing": "Essaie-le sur ta propre bibliothèque.",
       "related": ["Toutes les fonctions", "Guide", "Comparer", "Confidentialité"]
     }
+  },
+  "sharedFlow": {
+    "kicker": "Façon de marquer partagée",
+    "markingWays": "Façons de marquer",
+    "open": "Ouvrir dans Surco",
+    "download": "Télécharger le fichier",
+    "notOpening": "Ça ne s’ouvre pas ?",
+    "getSurco": "Télécharge Surco",
+    "invalid": "Ce lien ne contient aucune façon de marquer que Surco sait lire.",
+    "newer": "Cette façon de marquer vient d’une version plus récente de Surco. Mets Surco à jour pour l’ouvrir.",
+    "drop": "drop"
+  },
+  "markingWays": {
+    "metaTitle": "Façons de marquer · Surco",
+    "metaDescription": "Des façons de marquer les cues dans Surco, prêtes à ouvrir, avec l’onde qui montre où chaque cue est posé.",
+    "title": "Façons de marquer",
+    "intro": "Des flux qui placent tes cues tout seuls. Ouvre-en un dans Surco et il s’ajoute à tes flux sans toucher aux tiens.",
+    "closing": "Tu as une façon de marquer qui marche ? Partage-la depuis Surco avec Copier le lien et <share>envoie-la-nous</share>."
   }
 }

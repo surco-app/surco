@@ -1,10 +1,11 @@
 import type React from 'react'
 import { createContext, useContext, useEffect, useMemo, useRef } from 'react'
+import { DEFAULT_SEPARATOR } from '../../../shared/csv'
 import {
   BUNDLED_FLOWS,
   type CueFlow,
-  DEFAULT_CUE_FLOW_ID,
   keepLegacyFlow,
+  NEW_INSTALL_CUE_FLOW_ID,
   normalizeCueFlows,
 } from '../../../shared/cueFlows'
 import {
@@ -57,7 +58,6 @@ import type {
   Settings,
 } from '../../../shared/types'
 import { seedEditorSections } from '../hooks/useEditorSections'
-import { DEFAULT_SEPARATOR } from './csv'
 import type { DjAddKey, DjSyncKey } from './djReach'
 import { DEFAULT_FIELDS, DEFAULT_REQUIRED_FIELDS, requiredFieldsOf } from './fields'
 
@@ -96,6 +96,7 @@ interface ResolvedSettings extends Record<DjAddKey | DjSyncKey, boolean> {
   titleFormat: string
   groupingPresets: string[]
   genrePresets: string[]
+  ignoredGenres: string[]
   genreSeparator: string
   groupingSeparator: string
   fullReleaseDate: boolean
@@ -184,6 +185,7 @@ const DEFAULTS: ResolvedSettings = {
   titleFormat: '',
   groupingPresets: [],
   genrePresets: [],
+  ignoredGenres: [],
   genreSeparator: DEFAULT_SEPARATOR,
   groupingSeparator: DEFAULT_SEPARATOR,
   fullReleaseDate: false,
@@ -205,7 +207,7 @@ const DEFAULTS: ResolvedSettings = {
   declick: DEFAULT_DECLICK,
   editorSections: DEFAULT_EDITOR_SECTIONS,
   cueFlows: BUNDLED_FLOWS,
-  activeCueFlow: DEFAULT_CUE_FLOW_ID,
+  activeCueFlow: NEW_INSTALL_CUE_FLOW_ID,
   cueJumpBars: DEFAULT_CUE_JUMP_BARS,
   cueQuantize: DEFAULT_CUE_QUANTIZE,
   cueGridTolerance: DEFAULT_CUE_GRID_TOLERANCE,
@@ -270,6 +272,7 @@ function resolveSettings(settings: Partial<Settings> | null): ResolvedSettings {
     titleFormat: settings.titleFormat ?? DEFAULTS.titleFormat,
     groupingPresets: settings.groupingPresets ?? DEFAULTS.groupingPresets,
     genrePresets: settings.genrePresets ?? DEFAULTS.genrePresets,
+    ignoredGenres: settings.ignoredGenres ?? DEFAULTS.ignoredGenres,
     genreSeparator: settings.genreSeparator ?? DEFAULTS.genreSeparator,
     groupingSeparator: settings.groupingSeparator ?? DEFAULTS.groupingSeparator,
     fullReleaseDate: settings.fullReleaseDate ?? DEFAULTS.fullReleaseDate,

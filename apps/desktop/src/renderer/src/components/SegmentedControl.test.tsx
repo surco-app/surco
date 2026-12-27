@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { SegmentedControl } from './SegmentedControl'
 
@@ -307,11 +307,15 @@ describe('SegmentedControl in a narrow panel', () => {
   // A row that does not fit used to wrap and leave its last option alone on a second line
   // ("Benutzerdefiniert" under three presets). It lays out as an even grid of two rows
   // instead, and goes back to one row as soon as the panel is wide enough.
-  function withWidths(natural: number, available: number) {
+  function withWidths(natural: number, available: number, each: number[] = []) {
     const offset = vi
       .spyOn(HTMLElement.prototype, 'offsetWidth', 'get')
       .mockImplementation(function (this: HTMLElement) {
-        return this.dataset.testid === 'seg-measure' ? natural : 0
+        if (this.dataset.testid === 'seg-measure') return natural
+        const row = this.parentElement
+        return row?.dataset.testid === 'seg-measure'
+          ? (each[[...row.children].indexOf(this)] ?? 0)
+          : 0
       })
     const client = vi
       .spyOn(HTMLElement.prototype, 'clientWidth', 'get')
@@ -345,6 +349,132 @@ describe('SegmentedControl in a narrow panel', () => {
     expect(group.style.gridTemplateColumns).toBe('repeat(2, minmax(0, 1fr))')
     restore()
   })
+
+  // Narrowing the window turned the row into a grid as wide and as tall as the wrapped row it
+  // replaced, so nothing measured the raised segment again and it stayed where the option had
+  // been, beside its own label.
+  it('moves the raised segment with its option when the row becomes a grid of the same size', () => {
+    const watchers: { target: Element; run: () => void }[] = []
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        run: () => void
+        constructor(run: () => void) {
+          this.run = run
+        }
+        observe(target: Element) {
+          watchers.push({ target, run: this.run })
+        }
+        disconnect() {}
+      },
+    )
+    const style = window.getComputedStyle.bind(window)
+    const computed = vi.spyOn(window, 'getComputedStyle').mockImplementation((el, pseudo) => {
+      const of = style(el, pseudo)
+      return (el as HTMLElement).dataset?.testid === 'seg-highlight'
+        ? ({ ...of, width: '400px' } as CSSStyleDeclaration)
+        : of
+    })
+    const box = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: Element,
+    ) {
+      if (this.getAttribute('data-testid') === 'seg-highlight') return new DOMRect(0, 0, 400, 66)
+      const inGrid = this.parentElement?.getAttribute('data-layout') === 'grid'
+      return new DOMRect(0, 0, inGrid ? 199 : 50, 32)
+    })
+    let restore = withWidths(300, 353)
+    four()
+    const highlight = screen.getByTestId('seg-highlight')
+    expect(highlight.style.clipPath).toContain('350px')
+    restore()
+    restore = withWidths(445, 353)
+    const room = screen.getByRole('group', { name: 'Preset' }).parentElement
+    act(() => {
+      for (const w of watchers) if (w.target === room) w.run()
+    })
+    expect(screen.getByRole('group', { name: 'Preset' })).toHaveAttribute('data-layout', 'grid')
+    expect(highlight.style.clipPath).toContain('201px')
+    restore()
+    box.mockRestore()
+    computed.mockRestore()
+    vi.unstubAllGlobals()
+  })
+
+  // The volume options of the editor, in the widths San Francisco gives their labels.
+  it.each<[string, number[], Record<number, [columns: number, tight: boolean]>]>([
+    [
+      'ca',
+      [19, 39, 94, 51, 84],
+      { 197: [2, true], 260: [2, false], 320: [2, false], 395: [3, false], 438: [3, false] },
+    ],
+    [
+      'de',
+      [25, 51, 94, 51, 79],
+      { 197: [2, true], 260: [2, false], 320: [2, false], 395: [3, false], 438: [3, false] },
+    ],
+    [
+      'en',
+      [21, 51, 94, 51, 50],
+      { 197: [2, true], 260: [2, false], 320: [2, false], 395: [3, false], 438: [1, false] },
+    ],
+    [
+      'es',
+      [19, 47, 94, 51, 91],
+      { 197: [2, true], 260: [2, false], 320: [2, false], 395: [3, false], 438: [3, false] },
+    ],
+    [
+      'fr',
+      [64, 39, 94, 51, 83],
+      { 197: [2, true], 260: [2, false], 320: [2, false], 395: [3, false], 438: [3, false] },
+    ],
+    [
+      'it',
+      [19, 55, 94, 51, 95],
+      { 197: [2, true], 260: [2, false], 320: [2, false], 395: [3, false], 438: [3, false] },
+    ],
+    [
+      'ja',
+      [27, 59, 121, 62, 54],
+      { 197: [2, true], 260: [2, true], 320: [2, false], 395: [2, false], 438: [3, false] },
+    ],
+    [
+      'pt-BR',
+      [65, 47, 94, 51, 91],
+      { 197: [2, true], 260: [2, false], 320: [2, false], 395: [3, false], 438: [3, false] },
+    ],
+  ])(
+    'gives the %s volume options only the columns their longest label fits in',
+    (_, labels, at) => {
+      const natural = labels.reduce((sum, w) => sum + w + 32, 0) + 2 * (labels.length - 1)
+      const options = labels.map((_, i) => `o${i}`)
+      for (const [room, [columns, tight]] of Object.entries(at)) {
+        const restore = withWidths(
+          natural,
+          Number(room),
+          labels.map((w) => w + 32),
+        )
+        render(
+          <div>
+            <SegmentedControl
+              options={options}
+              value="o0"
+              onChange={vi.fn()}
+              testidPrefix="seg"
+              labelFor={(id) => id}
+              label="Volume"
+            />
+          </div>,
+        )
+        const group = screen.getByRole('group', { name: 'Volume' })
+        expect(group.style.gridTemplateColumns, room).toBe(
+          columns === 1 ? '' : `repeat(${columns}, minmax(0, 1fr))`,
+        )
+        expect(screen.getByTestId('seg-o0').classList.contains('text-xs'), room).toBe(tight)
+        restore()
+        cleanup()
+      }
+    },
+  )
 
   it('keeps one row while it fits', () => {
     const restore = withWidths(300, 353)
@@ -390,6 +520,16 @@ describe('SegmentedControl in a narrow panel', () => {
     fourFilling()
     expect(screen.getByRole('group', { name: 'Preset' })).toHaveAttribute('data-layout', 'grid')
     restore()
+  })
+})
+
+// When a neighbour takes two lines every segment grows to its height, and the raised copy wrote
+// its label at the top while the button keeps it in the middle.
+describe('SegmentedControl raised label', () => {
+  it('centres its label in the segment as the button does', () => {
+    renderControl()
+    for (const copy of screen.getByTestId('seg-highlight').children)
+      expect(copy).toHaveClass('flex', 'items-center', 'justify-center')
   })
 })
 

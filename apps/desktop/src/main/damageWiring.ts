@@ -45,6 +45,7 @@ export interface DamageEnv {
   followEngineSize?: Rewritten
   followVirtualdjSize?: Rewritten
   queued?: DamageIpcDeps['queued']
+  tagsWritten?: (paths: string[]) => void
 }
 
 export function damageDeps(env: DamageEnv): DamageIpcDeps {
@@ -109,6 +110,7 @@ export function damageDeps(env: DamageEnv): DamageIpcDeps {
             ),
           rewrite: (file, changes) =>
             rewriteTagFields(file, changes, env.tmp, rewritten, 'setGenreFrame'),
+          ...(env.tagsWritten && { tagsWritten: env.tagsWritten }),
         },
         rewriteTree: (file, addMs, expected) =>
           rewriteCueTree(file, addMs, expected, env.tmp, rewritten),

@@ -46,10 +46,10 @@ import { join } from 'node:path'
 import { app } from 'electron'
 import {
   activeCueFlow,
+  BUNDLED_FLOWS,
   CALLS_ONLY,
   type CueFlow,
   MIX_IN,
-  MIX_IN_3X64,
   MIX_IN_32,
   MY_FLOW,
   ONE_AT_32,
@@ -69,6 +69,7 @@ import {
   migrateMixInBars,
   migrateProviderDefaults,
   recordConversion,
+  recordDonationOpened,
   recordStat,
   replaceSettings,
   sanitizeSettingsPatch,
@@ -110,6 +111,12 @@ describe('defaults for a fresh install', () => {
     expect(defaults.backupRetentionDays).toBe(7)
   })
 
+  // Removing a DJ's source file is destructive enough to need an explicit opt-in, so a
+  // fresh install never does it.
+  it('leaves the source file where it is after the output is checked', () => {
+    expect(defaults.removeSourceAfterOutput).toBe(false)
+  })
+
   // A week of copies from the conversions that re-encode fits in a couple of gigabytes;
   // ten was room for a whole crate of AIFFs, disk the user saw spent on nothing.
   it('caps originals at 2 GB, not 10', () => {
@@ -132,6 +139,11 @@ describe('defaults for a fresh install', () => {
     expect(defaults.addToAppleMusic).toBe(false)
   })
 
+  // The lanes over the decks are what the player has always shown; hiding them is the DJ's choice.
+  it('keeps the stacked waves over the decks on a fresh install', () => {
+    expect(defaults.showStackedWaves).toBe(true)
+  })
+
   it('keeps MP3 and M4A sources in their format', () => {
     expect(defaults.keepMp3Sources).toBe(true)
   })
@@ -141,6 +153,11 @@ describe('defaults for a fresh install', () => {
   it('leaves the load-time clean-ups off', () => {
     expect(defaults.autoCleanSpacing).toBe(false)
     expect(defaults.autoCleanCase).toBe(false)
+  })
+
+  // Approved on 17/12: a start cue, then the mix-in cue and the CALL of each drop.
+  it('starts on Entrada y drop', () => {
+    expect(defaults.activeCueFlow).toBe('entrada-y-drop')
   })
 })
 
@@ -209,6 +226,16 @@ describe('recordConversion', () => {
     saveSettings({ firstConversionAt: '2026-01-01T00:00:00.000Z' })
     recordConversion()
     expect(getSettings().firstConversionAt).toBe('2026-01-01T00:00:00.000Z')
+  })
+})
+
+describe('recordDonationOpened', () => {
+  // Someone who went to donate must not be asked again, and a settings window left open
+  // since before must not write the old empty date back over it.
+  it('stamps the visit and keeps the window from erasing it', () => {
+    recordDonationOpened()
+    expect(Number.isNaN(Date.parse(getSettings().donationOpenedAt ?? ''))).toBe(false)
+    expect(sanitizeSettingsPatch({ donationOpenedAt: '' })).toEqual({})
   })
 })
 
@@ -827,6 +854,18 @@ describe('shortcutOverrides', () => {
 })
 
 describe('replaceSettings', () => {
+  // A backup without the active flow was exported before flows existed, by an install that ran
+  // Mix in 64, as a settings file without it is read. Restoring it put that DJ on the new
+  // install's Entrada y drop.
+  it('restores a backup from before flows on Mix in 64, as the install that exported it ran', () => {
+    saveSettings({ activeCueFlow: 'entrada-y-drop' })
+    replaceSettings({ theme: 'dark' })
+    expect(getSettings().activeCueFlow).toBe('mix-in')
+    expect(activeCueFlow(getSettings()).id).toBe('mix-in')
+    replaceSettings({ theme: 'dark', activeCueFlow: 'entrada-y-drop' })
+    expect(getSettings().activeCueFlow).toBe('entrada-y-drop')
+  })
+
   // An imported backup is an untrusted input boundary, same as a renderer patch: a
   // corrupted file with string values under stats/conversionCount must not resurrect
   // or corrupt this machine's lifetime tallies. recordStat/recordConversion then do
@@ -864,6 +903,16 @@ describe('replaceSettings', () => {
     expect(getSettings().conversionCount).toBe(conversions)
     expect(getSettings().stats.imported).toBe(imported)
     expect(getSettings().theme).toBe('dark')
+  })
+
+  // The milestone is read against this machine's count, which a restore keeps: taking the
+  // backup's would ask again for one already asked, or skip the next ones.
+  it('keeps the donation milestone already asked about', () => {
+    saveSettings({ donateNudgeMilestone: 2500 })
+    replaceSettings({ theme: 'dark' })
+    expect(getSettings().donateNudgeMilestone).toBe(2500)
+    replaceSettings({ donateNudgeMilestone: 10000 })
+    expect(getSettings().donateNudgeMilestone).toBe(2500)
   })
 
   it("keeps this machine's headphones over the backup's", () => {
@@ -1728,9 +1777,17 @@ describe('cue flows', () => {
     rmSync(dir, { recursive: true, force: true })
   })
 
+  it('starts a new install, with no settings file yet, on Entrada y drop', () => {
+    rmSync(join(app.getPath('userData'), 'settings.json'), { force: true })
+    expect(getSettings().activeCueFlow).toBe('entrada-y-drop')
+    expect(activeCueFlow(getSettings()).id).toBe('entrada-y-drop')
+  })
+
+  // A file without the key was written before flows existed, by an install that ran Mix in 64:
+  // the new default is for a new install only.
   it('gives a settings file from before flows the one bundled flow, active', () => {
     writeFileSync(join(app.getPath('userData'), 'settings.json'), JSON.stringify({}))
-    expect(getSettings().cueFlows.map((f) => f.id)).toEqual(['mix-in', 'mix-in-32', 'mix-in-3x64'])
+    expect(getSettings().cueFlows.map((f) => f.id)).toEqual(BUNDLED_FLOWS.map((f) => f.id))
     expect(getSettings().activeCueFlow).toBe('mix-in')
   })
 
@@ -1740,9 +1797,7 @@ describe('cue flows', () => {
       JSON.stringify({ cueFlows: [{ id: 'x', name: 'Solo 64', rules: [] }], activeCueFlow: 'x' }),
     )
     expect(getSettings().cueFlows.map((f) => f.id)).toEqual([
-      'mix-in',
-      'mix-in-32',
-      'mix-in-3x64',
+      ...BUNDLED_FLOWS.map((f) => f.id),
       'x',
     ])
     expect(getSettings().activeCueFlow).toBe('x')
@@ -1754,7 +1809,7 @@ describe('cue flows', () => {
       join(app.getPath('userData'), 'settings.json'),
       JSON.stringify({ cueFlows: [mine, ONE_AT_32, CALLS_ONLY], activeCueFlow: 'mine' }),
     )
-    expect(getSettings().cueFlows).toEqual([MIX_IN, MIX_IN_32, MIX_IN_3X64, mine])
+    expect(getSettings().cueFlows).toEqual([...BUNDLED_FLOWS, mine])
     expect(getSettings().activeCueFlow).toBe('mine')
   })
 
@@ -1763,7 +1818,7 @@ describe('cue flows', () => {
       join(app.getPath('userData'), 'settings.json'),
       JSON.stringify({ cueFlows: [MY_FLOW, ONE_AT_32, CALLS_ONLY], activeCueFlow: 'one-at-32' }),
     )
-    expect(getSettings().cueFlows).toEqual([MIX_IN, MIX_IN_32, MIX_IN_3X64, MY_FLOW])
+    expect(getSettings().cueFlows).toEqual([...BUNDLED_FLOWS, MY_FLOW])
     expect(getSettings().activeCueFlow).toBe('mix-in')
   })
 
@@ -1774,7 +1829,7 @@ describe('cue flows', () => {
       JSON.stringify({ cueFlows: [MY_FLOW, shipped, CALLS_ONLY], activeCueFlow: 'mix-in' }),
     )
     migrateMixInBars()
-    expect(getSettings().cueFlows).toEqual([MIX_IN, MIX_IN_32, MIX_IN_3X64, MY_FLOW])
+    expect(getSettings().cueFlows).toEqual([...BUNDLED_FLOWS, MY_FLOW])
     expect(getSettings().activeCueFlow).toBe('mix-in')
     expect(getSettings().mixInBarsMigrated).toBe(true)
   })
@@ -1785,7 +1840,7 @@ describe('cue flows', () => {
     const at64: CueFlow = { ...MIX_IN, rules: [{ ...MIX_IN.rules[0], bars: 64 }] }
     saveSettings({ cueFlows: [at64, MIX_IN_32] })
     migrateMixInBars()
-    expect(getSettings().cueFlows[0]).toEqual(at64)
+    expect(getSettings().cueFlows.find((f) => f.id === at64.id)).toEqual(at64)
   })
 
   it('drops an untouched Solo CALL, moving the choice to Mix in 64 when it was the one in use, since Surco no longer offers it', () => {
@@ -1793,7 +1848,7 @@ describe('cue flows', () => {
       join(app.getPath('userData'), 'settings.json'),
       JSON.stringify({ cueFlows: [MY_FLOW, CALLS_ONLY], activeCueFlow: 'calls-only' }),
     )
-    expect(getSettings().cueFlows).toEqual([MIX_IN, MIX_IN_32, MIX_IN_3X64, MY_FLOW])
+    expect(getSettings().cueFlows).toEqual([...BUNDLED_FLOWS, MY_FLOW])
     expect(getSettings().activeCueFlow).toBe('mix-in')
   })
 
@@ -1803,7 +1858,7 @@ describe('cue flows', () => {
       JSON.stringify({ activeCueFlow: 'calls-only' }),
     )
     expect(getSettings().activeCueFlow).toBe('mix-in')
-    expect(getSettings().cueFlows.map((f) => f.id)).toEqual(['mix-in', 'mix-in-32', 'mix-in-3x64'])
+    expect(getSettings().cueFlows.map((f) => f.id)).toEqual(BUNDLED_FLOWS.map((f) => f.id))
   })
 
   it('keeps a Solo CALL the DJ edited or renamed as a flow of the DJ', () => {
@@ -1813,13 +1868,13 @@ describe('cue flows', () => {
       join(app.getPath('userData'), 'settings.json'),
       JSON.stringify({ cueFlows: [renamed], activeCueFlow: 'calls-only' }),
     )
-    expect(getSettings().cueFlows).toEqual([MIX_IN, MIX_IN_32, MIX_IN_3X64, renamed])
+    expect(getSettings().cueFlows).toEqual([...BUNDLED_FLOWS, renamed])
     expect(getSettings().activeCueFlow).toBe('calls-only')
     writeFileSync(
       join(app.getPath('userData'), 'settings.json'),
       JSON.stringify({ cueFlows: [edited], activeCueFlow: 'mine' }),
     )
-    expect(getSettings().cueFlows).toEqual([MIX_IN, MIX_IN_32, MIX_IN_3X64, edited, MY_FLOW])
+    expect(getSettings().cueFlows).toEqual([...BUNDLED_FLOWS, edited, MY_FLOW])
   })
 
   it('keeps a Mix in 64 the DJ edited as the DJ made it', () => {
@@ -1828,7 +1883,9 @@ describe('cue flows', () => {
       join(app.getPath('userData'), 'settings.json'),
       JSON.stringify({ cueFlows: [edited], activeCueFlow: 'mix-in' }),
     )
-    expect(getSettings().cueFlows).toEqual([edited, MIX_IN_32, MIX_IN_3X64])
+    expect(getSettings().cueFlows).toEqual(
+      BUNDLED_FLOWS.map((f) => (f.id === edited.id ? edited : f)),
+    )
   })
 
   it('keeps a Una cue a 32 the DJ edited or renamed as a flow of the DJ, never losing it', () => {
@@ -1839,7 +1896,7 @@ describe('cue flows', () => {
         join(app.getPath('userData'), 'settings.json'),
         JSON.stringify({ cueFlows: [stored], activeCueFlow: 'one-at-32' }),
       )
-      expect(getSettings().cueFlows).toEqual([MIX_IN, MIX_IN_32, MIX_IN_3X64, stored])
+      expect(getSettings().cueFlows).toEqual([...BUNDLED_FLOWS, stored])
       expect(getSettings().activeCueFlow).toBe('one-at-32')
     }
   })
@@ -1849,7 +1906,7 @@ describe('cue flows', () => {
       join(app.getPath('userData'), 'settings.json'),
       JSON.stringify({ cueFlows: [MIX_IN, ONE_AT_32], activeCueFlow: 'one-at-32' }),
     )
-    expect(getSettings().cueFlows).toEqual([MIX_IN, MIX_IN_32, MIX_IN_3X64])
+    expect(getSettings().cueFlows).toEqual(BUNDLED_FLOWS)
     expect(getSettings().activeCueFlow).toBe('mix-in')
   })
 
@@ -1858,7 +1915,7 @@ describe('cue flows', () => {
       join(app.getPath('userData'), 'settings.json'),
       JSON.stringify({ activeCueFlow: 'mine' }),
     )
-    expect(getSettings().cueFlows).toEqual([MIX_IN, MIX_IN_32, MIX_IN_3X64, MY_FLOW])
+    expect(getSettings().cueFlows).toEqual([...BUNDLED_FLOWS, MY_FLOW])
     expect(activeCueFlow(getSettings())).toEqual(MY_FLOW)
   })
 
@@ -1871,9 +1928,7 @@ describe('cue flows', () => {
     )
     setConfigDir(dir)
     expect(getSettings().cueFlows.map((f) => f.id)).toEqual([
-      'mix-in',
-      'mix-in-32',
-      'mix-in-3x64',
+      ...BUNDLED_FLOWS.map((f) => f.id),
       'mine',
     ])
     expect(activeCueFlow(getSettings())).toEqual(MY_FLOW)
@@ -2017,6 +2072,7 @@ describe('settingsPatchEffects', () => {
       { shortcutOverrides: {} },
       { language: 'de' },
       { showListWaves: false },
+      { showStackedWaves: false },
       { showListPositions: true },
       { showRailNames: false },
       { showSidebar: true },
@@ -2030,7 +2086,29 @@ describe('settingsPatchEffects', () => {
       pokeRekordboxWatch: true,
       announce: [],
       clearAutoMarkPending: false,
+      syncSmartLists: false,
     })
+  })
+
+  // Ajustes always apply: turning a program on must create every smart list there, and a new
+  // separator changes which tracks each list holds.
+  it('syncs the smart lists for the settings that decide where they go and what they hold', () => {
+    for (const patch of [
+      { syncRekordbox: true },
+      { syncTraktor: false },
+      { syncEngineDj: true },
+      { syncSerato: true },
+      { syncVirtualdj: true },
+      { groupingSeparator: ';' },
+      { genreSeparator: '/' },
+      { rekordboxDbPath: '/Volumes/USB/master.db' },
+      { engineLibraryDir: '/Volumes/USB/Engine Library' },
+      { traktorNmlPath: '/Volumes/USB/collection.nml' },
+      { virtualdjLibraryDir: '/Volumes/USB/VirtualDJ' },
+    ] as Partial<Settings>[])
+      expect(settingsPatchEffects(patch).syncSmartLists).toBe(true)
+    expect(settingsPatchEffects({ addToRekordbox: true }).syncSmartLists).toBe(false)
+    expect(settingsPatchEffects({ visibleFields: ['genre'] }).syncSmartLists).toBe(false)
   })
 
   // Tracks left waiting would be marked the day the setting is turned on again, long after

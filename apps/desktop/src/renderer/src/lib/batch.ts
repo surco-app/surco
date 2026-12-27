@@ -11,8 +11,14 @@ import { isLibraryTrack } from '../../../shared/trackOrigin'
 import type { CustomField, FormatSetting, OutputFormat, TrackMetadata } from '../../../shared/types'
 import type { TrackItem } from '../types'
 import type { AppleMusicIndex } from './appleMusicLibrary'
-import { type Destination, fromDestination, isLibraryRow, plannedWrite } from './destination'
-import { isDialStale, isStale } from './dirty'
+import {
+  type Destination,
+  isLibraryRow,
+  LIBRARY_DESTINATIONS,
+  looseFacets,
+  plannedWrite,
+} from './destination'
+import { isDialStale, isStale, onlyUnmeasured } from './dirty'
 import { missingRequired, missingRequiredOf } from './fields'
 import { missingSummary } from './missingSummary'
 import { selectionReplaceMode } from './replaceSelection'
@@ -30,6 +36,12 @@ function isConvertible(track: TrackItem): boolean {
 // re-export ran the plain gate and converted nothing (06/11).
 function inScope(track: TrackItem, again: boolean): boolean {
   return again ? track.status !== 'processing' : isConvertible(track)
+}
+
+// The tracks a run considers. One left pending by a loudness no try could measure stays out of a
+// run over several, but asking for it alone, or to convert again, still tries.
+function candidates(tracks: TrackItem[], again: boolean): TrackItem[] {
+  return again || tracks.length === 1 ? tracks : tracks.filter((t) => !onlyUnmeasured(t))
 }
 
 // Whether a single track can be converted right now: a convertible state plus every required
@@ -57,7 +69,7 @@ export function eligibleForBatch(
   customFields: readonly CustomField[] = [],
   again = false,
 ): string[] {
-  return tracks
+  return candidates(tracks, again)
     .filter((t) => canProcessTrack(t, requiredFields, customFields, again))
     .map((t) => t.id)
 }
@@ -70,7 +82,7 @@ export function leftOutForMissing(
 ): { count: number; fields: string[]; apart?: boolean } {
   const missing = new Set<string>()
   const perTrack: number[] = []
-  for (const track of tracks) {
+  for (const track of candidates(tracks, again)) {
     if (!inScope(track, again)) continue
     const fields = missingRequiredOf(track, requiredFields, customFields)
     if (fields.length === 0) continue
@@ -104,11 +116,16 @@ export function convertGate(
   libraryIndex: AppleMusicIndex | null = null,
   again = false,
 ): ConvertGate {
-  const mixed = tracks.length > 1 && selectionReplaceMode(libraryIndex, tracks) === 'mixed'
+  // Only loose tracks replace a library copy or are added: a library track is updated where it
+  // is, and matching it by title to another entry (a song Music holds twice) held it back.
+  const loose = tracks.filter((t) => !isLibraryRow(t))
+  const mixed = loose.length > 1 && selectionReplaceMode(libraryIndex, loose) === 'mixed'
   return {
     ready: mixed
       ? []
-      : tracks.filter((t) => canProcessTrack(t, requiredFields, customFields, again)),
+      : candidates(tracks, again).filter((t) =>
+          canProcessTrack(t, requiredFields, customFields, again),
+        ),
     missing: leftOutForMissing(tracks, requiredFields, customFields, again),
     mixed,
   }
@@ -213,6 +230,19 @@ export function formatChosenFor(
 export const holdsLooseTrack = (tracks: readonly TrackItem[]): boolean =>
   tracks.some((t) => !isLibraryRow(t))
 
+// The destination a run goes under, the one its menu shows checked. A selection of library
+// tracks has the library button's picks, Next to the original first, so a pick it does not
+// show (a loose one carried over from another track) is that default: carried, a hand-picked
+// Output folder made copies with no row saying so. Beside a loose track the menu is the loose
+// one, which has no Replace in library, so without a pick of its own the run reads Settings.
+export function runDestination(
+  looseInSelection: boolean,
+  pick: Destination | undefined,
+): Destination | undefined {
+  if (looseInSelection) return pick === 'library' ? undefined : pick
+  return pick !== undefined && LIBRARY_DESTINATIONS.includes(pick) ? pick : 'beside'
+}
+
 interface TrackPlan {
   format: OutputFormat
   sameFormat: boolean
@@ -240,8 +270,20 @@ function planOf(track: TrackItem, pick: BatchPick, audio: AudioProcessing): Trac
     formatChosenFor(track, pick.formatByHand, !!pick.looseInSelection),
     pick.codecOf?.(track.inputPath),
   )
-  const facets = pick.destination ? fromDestination(pick.destination) : settings
-  const write = plannedWrite({ track, format, picked: facets, settings, macOS: pick.macOS })
+  // A loose track is itself the loose track of its run.
+  const destination = runDestination(
+    !isLibraryRow(track) || !!pick.looseInSelection,
+    pick.destination,
+  )
+  const facets = looseFacets(destination) ?? settings
+  const write = plannedWrite({
+    track,
+    format,
+    picked: facets,
+    settings,
+    macOS: pick.macOS,
+    destination,
+  })
   const beside = !write.library && facets.convertBesideOriginal && !facets.overwriteOriginal
   if (keep && format !== pick.format && beside && !processesAudio(audio)) return null
   return {
@@ -313,6 +355,23 @@ export function batchFormats(
     if (plan) formats.add(plan.format)
   }
   return [...formats]
+}
+
+// Whether every track the run writes stays in its own format. Over files of several formats no
+// one format names that, so the button shows "Same as source" instead of the setting.
+export function batchKeepsFormats(
+  ready: TrackItem[],
+  pick: BatchPick,
+  audioOf: (track: TrackItem) => AudioProcessing,
+): boolean {
+  let written = 0
+  for (const track of ready) {
+    const plan = planOf(track, pick, audioOf(track))
+    if (plan === null) continue
+    written += 1
+    if (!plan.sameFormat) return false
+  }
+  return written > 0
 }
 
 // A file's own format, .aif and .aiff alike; one no output format names keeps its extension,

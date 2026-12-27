@@ -1,10 +1,22 @@
 import { randomBytes } from 'node:crypto'
 import { statSync } from 'node:fs'
+import { sortedSlots } from '../shared/playlistOrder'
 import { settleSeparators, withoutBreaks } from '../shared/separatorRefs'
-import { TRAKTOR_BUILT_IN, TRAKTOR_HISTORY, traktorKey } from '../shared/traktorContent'
+import {
+  TRAKTOR_BUILT_IN,
+  TRAKTOR_HISTORY,
+  traktorContentId,
+  traktorKey,
+} from '../shared/traktorContent'
 import type { PlaylistAddReport, PlaylistTrackRef, RekordboxEditRefusal } from '../shared/types'
 import type { RekordboxMeta } from './rekordboxMetadata'
-import { type EditOp, type OpOutcome, opRank, type TrackOp } from './rekordboxQueueOps'
+import {
+  type EditOp,
+  type OpOutcome,
+  opRank,
+  type QueueOp,
+  type TrackOp,
+} from './rekordboxQueueOps'
 import { attr, escapeAttr, volumeOf, withAttr } from './traktorNml'
 import {
   type ModelNode,
@@ -15,7 +27,7 @@ import {
   serializePlaylists,
   stampOf,
 } from './traktorPlaylistModel'
-import { traktorCollectionIndex, traktorSeparatorKey } from './traktorPlaylists'
+import { traktorCollectionIndex, traktorFileOf, traktorSeparatorKey } from './traktorPlaylists'
 
 const builtIn = (node: ModelNode): boolean =>
   node.parent?.id === 'root' && TRAKTOR_BUILT_IN.has(node.name)
@@ -65,7 +77,7 @@ function rowAt(node: ModelNode | null, linkId: string): ModelRow | undefined {
 
 function resolve(model: PlaylistModel | null, op: EditOp): Resolved | null {
   const { edit } = op
-  const id = edit.kind === 'create' ? edit.parentId : edit.playlistId
+  const id = edit.kind === 'create' || edit.kind === 'sortNodes' ? edit.parentId : edit.playlistId
   const node = nodeById(model, id)
   if (!node) return null
   const rows =
@@ -113,6 +125,8 @@ interface Sources {
   // Logged by the caller at the real write: the batch is also worked out while planning.
   warnings: string[]
   eol: string
+  // Tracks not added since their disk has no name Traktor knows or did not answer in time.
+  diskless: Map<string, 'disk-unknown' | 'disk-not-answering'>
 }
 
 // A separator ref is never a track: it becomes `separator` in place, as often as it comes,
@@ -227,6 +241,15 @@ function apply(r: Resolved, src: Sources): OpOutcome {
     parent.dirty = true
     return done()
   }
+  if (edit.kind === 'sortNodes') {
+    if (node.kind !== 'folder') return refused('stale')
+    const next = sortedSlots(node.children, (c) => c.id, edit.ids)
+    if (next.some((c, i) => c !== node.children[i])) {
+      node.children = next
+      node.dirty = true
+    }
+    return done()
+  }
   if (!playlist) return refused('stale')
   if (edit.kind === 'add') {
     const { keys, report } = resolveKeys(edit.tracks, node.rows, src, null, edit.repeats)
@@ -290,9 +313,15 @@ function playlistsOf(model: PlaylistModel | null): ModelNode[] {
 
 function applyTrack(op: TrackOp, model: PlaylistModel | null, src: Sources): OpOutcome {
   const key = keyOfTrack(op, src.index)
+  const diskless = src.diskless.get(op.id)
+  if (!key && diskless)
+    return { id: op.id, applied: false, notices: [{ code: diskless, track: op.label }] }
   if (!key || !model)
     return { id: op.id, applied: false, notices: [{ code: 'not-in-library', track: op.label }] }
-  if (op.add && op.wanted.length === 0) return { id: op.id, applied: true, notices: [] }
+  // The entry a track added is told by its id, so a later step finds it exactly, never by a
+  // path search that a disk not answering could send to another disk's entry.
+  const entry = op.add ? { contentId: traktorContentId(key) } : {}
+  if (op.add && op.wanted.length === 0) return { id: op.id, applied: true, ...entry, notices: [] }
   const notices: OpOutcome['notices'] = []
   const lists = playlistsOf(model)
   const holding = lists.filter((l) => l.rows.some((r) => r.key === key))
@@ -326,7 +355,27 @@ function applyTrack(op: TrackOp, model: PlaylistModel | null, src: Sources): OpO
     node.rows = node.rows.filter((r) => r.key !== key)
     node.dirty = true
   }
-  return { id: op.id, applied: true, notices }
+  return { id: op.id, applied: true, ...entry, notices }
+}
+
+// The mount folders, under /Volumes, of every file the ops name, the tracks a playlist edit
+// adds by path too: the disks whose volume names the edit needs read before it. Llevar makes
+// its playlists in batches of their own, with no track op in them.
+export function traktorMountsOf(ops: readonly QueueOp[]): string[] {
+  const paths: string[] = []
+  for (const op of ops)
+    if (op.kind === 'track' || op.kind === 'edit')
+      onDisks(op, (path) => {
+        paths.push(path)
+        return path
+      })
+  const mounts = paths.flatMap((path) => traktorMountOf(path) ?? [])
+  return [...new Set(mounts)]
+}
+
+export function traktorMountOf(path: string): string | null {
+  const volume = locationOf(path).volume
+  return volume && !/^[A-Za-z]:$/.test(volume) ? volume : null
 }
 
 function locationOf(path: string): { volume: string | null; dir: string; file: string } {
@@ -346,24 +395,28 @@ function attrs(pairs: [string, string][]): string {
     .join('')
 }
 
-function withCollectionEntry(
-  nml: string,
+interface NewEntry {
+  block: string
+  key: string
+}
+
+function collectionEntry(
   path: string,
   meta: RekordboxMeta,
-  bootVolume: string,
+  disk: { volume: string; id: string },
+  eol: string,
   now: Date,
   playtime = '',
-): { nml: string; key: string } | null {
+  // Where the file is mounted, when Traktor names it otherwise: its size is read there.
+  file = path,
+): NewEntry | null {
   const loc = locationOf(path)
-  const disk = volumeOf(nml, loc.volume, bootVolume)
-  const close = nml.indexOf('</COLLECTION>')
-  if (!disk || !loc.file || close < 0) return null
-  const eol = nml.includes('\r\n') ? '\r\n' : '\n'
+  if (!loc.file) return null
   const date = `${now.getFullYear()}/${now.getMonth() + 1}/${now.getDate()}`
   const seconds = now.getHours() * 3600 + now.getMinutes() * 60 + now.getSeconds()
   let kb = ''
   try {
-    kb = String(Math.round(statSync(path).size / 1024))
+    kb = String(Math.round(statSync(file).size / 1024))
   } catch {}
   const year = Number.parseInt(meta.year, 10)
   const location = `<LOCATION${attrs([
@@ -393,15 +446,88 @@ function withCollectionEntry(
     ])}></INFO>`,
     '</ENTRY>',
   ].join(eol)
-  const lead = /\n$/.test(nml.slice(0, close)) ? '' : eol
-  const added = `${nml.slice(0, close)}${lead}${block}${eol}${nml.slice(close)}`
   return {
-    nml: added.replace(/<COLLECTION\b[^>]*>/, (open) =>
-      open.replace(/(\sENTRIES=")(\d+)(")/, (_m, a, n, b) => `${a}${Number(n) + 1}${b}`),
-    ),
+    block,
     // The key every reader gives an entry: its VOLUME, DIR and FILE as written.
     key: `${attr(location, 'VOLUME')}${attr(location, 'DIR')}${attr(location, 'FILE')}`,
   }
+}
+
+const eolOf = (nml: string): string => (nml.includes('\r\n') ? '\r\n' : '\n')
+
+// Every new entry goes in at the end of the collection in one rewrite of the text: a
+// transfer adds thousands, and a rewrite per entry made that quadratic.
+function withCollectionEntries(nml: string, blocks: string[]): string {
+  const close = nml.indexOf('</COLLECTION>')
+  if (blocks.length === 0 || close < 0) return nml
+  const eol = eolOf(nml)
+  const lead = /\n$/.test(nml.slice(0, close)) ? '' : eol
+  const added = `${nml.slice(0, close)}${lead}${blocks.map((b) => `${b}${eol}`).join('')}${nml.slice(close)}`
+  return added.replace(/<COLLECTION\b[^>]*>/, (open) =>
+    open.replace(/(\sENTRIES=")(\d+)(")/, (_m, a, n, b) => `${a}${Number(n) + blocks.length}${b}`),
+  )
+}
+
+// A disk the collection already names lends its id. Traktor on a Mac names a disk by its name,
+// VOLUMEID too (a real Mac collection with five disks does so for all of them), so a disk the
+// collection names nowhere yet is named that way, composed as the collection spells names. The
+// name is the volume's own, read before (named): macOS mounts a second disk of one name as
+// «USB 1», and a disk whose name was not read is refused, not guessed. On Windows a drive's id
+// is one only Traktor works out, and a network path names no drive.
+function diskOf(
+  nml: string,
+  volume: string | null,
+  bootVolume: string,
+  named: string | null,
+): { volume: string; id: string } | null {
+  const known = volumeOf(nml, volume, bootVolume)
+  if (known || (volume !== null && /^[A-Za-z]:$/.test(volume))) return known
+  const name = (volume === null ? bootVolume : (named ?? '')).normalize('NFC')
+  if (!name) return null
+  return volumeOf(nml, name, bootVolume) ?? { volume: name, id: name }
+}
+
+// A path as Traktor names it: on a disk mounted at /Volumes/<folder>, under the disk's volume
+// name, and on the boot disk reached through its link in /Volumes, from /. Traktor reads its
+// entries back that way, so a track looked up by the mount folder is never found and is added
+// again on every run.
+export function traktorPathOn(
+  path: string,
+  volumeNames: Readonly<Record<string, string>>,
+  bootVolume: string,
+): string {
+  const mount = traktorMountOf(path)
+  if (mount === null) return path
+  const boot = bootVolume.normalize('NFC')
+  const rest = path.slice(`/Volumes/${mount}`.length)
+  // The boot disk's name is the folder in /Volumes that links to /, with no name to read.
+  if (boot && mount.normalize('NFC') === boot) return rest
+  const name = volumeNames[mount]
+  if (!name) return path
+  return name.normalize('NFC') === boot ? rest : `/Volumes/${name}${rest}`
+}
+
+function onDisks(op: EditOp | TrackOp, on: (path: string) => string): EditOp | TrackOp {
+  if (op.kind === 'track')
+    return { ...op, path: on(op.path), ...(op.from ? { from: on(op.from) } : {}) }
+  const edit = op.edit
+  if ((edit.kind !== 'add' && edit.kind !== 'create') || !edit.tracks) return op
+  const tracks = edit.tracks.map((t) => ({ ...t, paths: t.paths.map(on) }))
+  return { ...op, edit: { ...edit, tracks } }
+}
+
+function withCollectionEntry(
+  nml: string,
+  path: string,
+  meta: RekordboxMeta,
+  bootVolume: string,
+  now: Date,
+  playtime = '',
+): { nml: string; key: string } | null {
+  const disk = volumeOf(nml, locationOf(path).volume, bootVolume)
+  if (!disk || nml.indexOf('</COLLECTION>') < 0) return null
+  const entry = collectionEntry(path, meta, disk, eolOf(nml), now, playtime)
+  return entry && { nml: withCollectionEntries(nml, [entry.block]), key: entry.key }
 }
 
 const SEPARATOR_SLOT = '\0separator'
@@ -419,9 +545,8 @@ function keepsBreak(r: Resolved, index: Sources['index']): boolean {
 
 // The DJ's own separator first. Surco's is found by its file, so an entry whose title the DJ
 // filled in later is never added a second time; it gets the blank title and short playtime
-// Traktor's separators have, which isSeparator reads. Every write works the batch out twice
-// on the main thread, before and after Traktor closes, so this reads the collection as few
-// times as it can.
+// Traktor's separators have, which isSeparator reads. Every write works the batch out twice,
+// before and after Traktor closes, so this reads the collection as few times as it can.
 function withSurcoSeparator(
   nml: string,
   model: PlaylistModel,
@@ -453,20 +578,49 @@ function withSurcoSeparator(
 
 export function applyTraktorEdits(
   read: string,
-  allOps: (EditOp | TrackOp)[],
+  askedOps: (EditOp | TrackOp)[],
   bootVolume: string,
   now: Date = new Date(),
+  volumeNames: Readonly<Record<string, string>> = {},
+  silentMounts: readonly string[] = [],
 ): { nml: string; outcomes: Map<string, OpOutcome>; added: string[]; warnings: string[] } {
-  let nml = read
+  const asked = new Map(askedOps.map((op) => [op.id, op]))
+  const allOps = askedOps.map((op) =>
+    onDisks(op, (path) => traktorPathOn(path, volumeNames, bootVolume)),
+  )
   const added: string[] = []
+  const index = traktorCollectionIndex(read, bootVolume)
+  // The entries added below go at the end of the collection, so the disk an earlier entry
+  // names is the one the collection named before them.
+  const disks = new Map<string | null, ReturnType<typeof diskOf>>()
+  const takesTracks = read.includes('</COLLECTION>') && parsePlaylists(read) !== null
+  const eol = eolOf(read)
+  const blocks: string[] = []
+  const diskless: Sources['diskless'] = new Map()
   for (const op of allOps) {
-    if (op.kind !== 'track' || !op.meta || !parsePlaylists(nml)) continue
-    if (keyOfTrack(op, traktorCollectionIndex(nml, bootVolume))) continue
-    const withEntry = withCollectionEntry(nml, op.path, op.meta, bootVolume, now)
-    if (withEntry === null) continue
-    nml = withEntry.nml
-    added.push(op.path)
+    if (op.kind !== 'track' || !op.meta || !takesTracks) continue
+    if (keyOfTrack(op, index)) continue
+    const original = (asked.get(op.id) as TrackOp).path
+    const mount = traktorMountOf(original)
+    const volume = locationOf(op.path).volume
+    const at = mount ?? volume
+    if (!disks.has(at))
+      disks.set(at, diskOf(read, volume, bootVolume, mount === null ? null : volumeNames[mount]))
+    const disk = disks.get(at)
+    if (!disk)
+      diskless.set(
+        op.id,
+        mount !== null && silentMounts.includes(mount) ? 'disk-not-answering' : 'disk-unknown',
+      )
+    const entry = disk && collectionEntry(op.path, op.meta, disk, eol, now, '', original)
+    if (!entry) continue
+    blocks.push(entry.block)
+    const path = traktorFileOf(entry.block, bootVolume).normalize('NFC')
+    index.keys.add(entry.key)
+    index.byPath.set(path, [...(index.byPath.get(path) ?? []), entry.key])
+    added.push(original)
   }
+  let nml = withCollectionEntries(read, blocks)
   const model = parsePlaylists(nml)
   const outcomes = new Map<string, OpOutcome>()
   const resolved: Resolved[] = []
@@ -478,10 +632,11 @@ export function applyTraktorEdits(
     else if (!r) outcomes.set(op.id, { id: op.id, applied: false, reason: 'stale', notices: [] })
     else resolved.push(r)
   }
-  const index = traktorCollectionIndex(nml, bootVolume)
-  const surco = model
-    ? withSurcoSeparator(nml, model, resolved, index, bootVolume, now)
-    : { nml, separator: null, added: null, missing: '' }
+  // Only an edit takes a separator: finding the collection's own reads every entry.
+  const surco =
+    model && resolved.length > 0
+      ? withSurcoSeparator(nml, model, resolved, index, bootVolume, now)
+      : { nml, separator: null, added: null, missing: '' }
   if (model) {
     model.start += surco.nml.length - nml.length
     model.end += surco.nml.length - nml.length
@@ -493,7 +648,8 @@ export function applyTraktorEdits(
     separator: surco.separator,
     missing: surco.missing,
     warnings: [],
-    eol: nml.includes('\r\n') ? '\r\n' : '\n',
+    eol: eolOf(nml),
+    diskless,
   }
   for (const r of [...resolved].sort((a, b) => opRank(a.op) - opRank(b.op)))
     outcomes.set(r.op.id, apply(r, src))

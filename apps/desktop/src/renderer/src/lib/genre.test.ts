@@ -44,4 +44,17 @@ describe('genreChips', () => {
   it('works with no release (just the user presets)', () => {
     expect(genreChips(['House', 'Trance'], null)).toEqual(['House', 'Trance'])
   })
+
+  // A chip for a genre the DJ said they do not want is one tap away from writing it again.
+  it('offers no chip for a release genre or style the DJ ignores', () => {
+    const r = release({ genres: ['Electronic'], styles: ['House', 'Techno'] })
+    expect(genreChips([], r, [' electronic ', 'TECHNO'])).toEqual(['House'])
+  })
+
+  // The presets are the DJ's own list: what they typed there is what they want to tap,
+  // and the ignored list only speaks about what the catalog sends.
+  it('keeps a preset even when the same name is ignored', () => {
+    const r = release({ genres: ['electronic'], styles: ['House'] })
+    expect(genreChips(['Electronic'], r, ['Electronic'])).toEqual(['Electronic', 'House'])
+  })
 })

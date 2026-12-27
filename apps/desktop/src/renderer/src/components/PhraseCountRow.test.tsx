@@ -51,6 +51,13 @@ describe('PhraseCountRow', () => {
     expect(screen.getByTestId('phrase-count-value')).toHaveTextContent('2 - 7 (16) - 8 (4)')
   })
 
+  // Counted on the grid of another audio, the phrases say nothing of the file that plays: the
+  // row is left out, as on a track with no analysis.
+  it('shows nothing for a track whose program analysed another audio', () => {
+    renderRow({ ...read([0, 64, 320].map(callAt)), analysisMs: 389_170, fileMs: 411_340 }, '')
+    expect(screen.queryByTestId('phrase-count')).toBeNull()
+  })
+
   it('puts the count in front of the comment and keeps what the DJ wrote', () => {
     const onApply = renderRow(read([0, 64, 320].map(callAt)), 'Vocal fuerte')
     fireEvent.click(screen.getByTestId('phrase-count-apply'))

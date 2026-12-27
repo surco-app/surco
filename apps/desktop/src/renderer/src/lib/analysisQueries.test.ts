@@ -1,12 +1,14 @@
 // @vitest-environment jsdom
-import { QueryClient } from '@tanstack/react-query'
+import { QueryClient, QueryObserver } from '@tanstack/react-query'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   analysisOptions,
+  cancellableAnalysisOptions,
   HEAVY_PROBE_GC_MS,
   removeAnalysisQueries,
   seedCachedAnalyses,
 } from './analysisQueries'
+import { createQueryClient } from './queryClient'
 
 function setApi(over: Record<string, unknown>): void {
   ;(window as unknown as { api: unknown }).api = over
@@ -48,6 +50,61 @@ describe('analysisOptions', () => {
   })
 })
 
+// Cancelling a path stops every read of it, and main answers them all with the null it gives
+// for a file it cannot measure. Filed as one, the track read as unmeasurable until quit.
+describe('an aborted read', () => {
+  function abortable(client: QueryClient, results: unknown[]) {
+    setApi({ cancelAnalysis: vi.fn().mockResolvedValue(undefined) })
+    let settle: (value: unknown) => void = () => {}
+    const probe = vi.fn(
+      () =>
+        new Promise((resolve) => {
+          settle = resolve
+          if (probe.mock.calls.length > 1) resolve(results.shift())
+        }),
+    )
+    const wave = new QueryObserver(
+      client,
+      cancellableAnalysisOptions('waveform', '/m/a.wav', () => new Promise(() => {})),
+    )
+    const abort = (): void => {
+      wave.subscribe(() => {})()
+      settle(null)
+    }
+    return { probe, abort }
+  }
+
+  it('is read again at once while something still wants it', async () => {
+    const client = createQueryClient()
+    const { probe, abort } = abortable(client, [{ integratedLufs: -9 }])
+    const loudness = new QueryObserver(client, analysisOptions('loudness', '/m/a.wav', probe))
+    const stop = loudness.subscribe(() => {})
+    abort()
+    await vi.waitFor(() => expect(loudness.getCurrentResult().data).toEqual({ integratedLufs: -9 }))
+    expect(probe).toHaveBeenCalledTimes(2)
+    stop()
+  })
+
+  it('leaves nothing filed once nothing wants it', async () => {
+    const client = createQueryClient()
+    const { probe, abort } = abortable(client, [])
+    const read = client.fetchQuery(analysisOptions('loudness', '/m/a.wav', probe))
+    abort()
+    await expect(read).rejects.toThrow()
+    expect(client.getQueryData(['loudness', '/m/a.wav'])).toBeUndefined()
+    expect(probe).toHaveBeenCalledOnce()
+  })
+
+  // Nobody cancelled this one: main tried and could not, and trying again would not help.
+  it('is not confused with a file that cannot be measured', async () => {
+    const client = createQueryClient()
+    const probe = vi.fn().mockResolvedValue(null)
+    await client.fetchQuery(analysisOptions('loudness', '/m/b.wav', probe))
+    expect(await client.fetchQuery(analysisOptions('loudness', '/m/b.wav', probe))).toBeNull()
+    expect(probe).toHaveBeenCalledOnce()
+  })
+})
+
 describe('seedCachedAnalyses', () => {
   // The whole point: a fresh import's rows show their quality dot and clipping flag the
   // instant the batch IPC resolves, with no per-track probe IPC ever firing for a warm hit.
@@ -83,6 +140,25 @@ describe('seedCachedAnalyses', () => {
 
     expect(client.getQueryData(['loudnessVerdict', '/m/a.wav'])).toBe(-10.3)
     expect(client.getQueryData(['loudness', '/m/a.wav'])).toBeUndefined()
+  })
+
+  // The number alone reads the same for silence and for a track under the gate, and the row
+  // must not call good quality a file with nothing in it.
+  it('reads the whole stored loudness of a track at the gate, and of no other', async () => {
+    const client = new QueryClient()
+    const whole = { integratedLufs: -70, truePeakDb: null }
+    const loudness = vi.fn().mockResolvedValue(whole)
+    setApi({
+      loadCachedAnalyses: vi
+        .fn()
+        .mockResolvedValue({ '/m/a.wav': { lufs: -10.3 }, '/m/s.wav': { lufs: -70 } }),
+      loudness,
+    })
+
+    await seedCachedAnalyses(client, ['/m/a.wav', '/m/s.wav'])
+
+    await vi.waitFor(() => expect(client.getQueryData(['loudness', '/m/s.wav'])).toEqual(whole))
+    expect(loudness).toHaveBeenCalledExactlyOnceWith('/m/s.wav', 'low')
   })
 
   // A path with no cached entry either family must be left untouched — no placeholder,

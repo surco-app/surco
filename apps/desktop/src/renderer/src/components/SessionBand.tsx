@@ -2,9 +2,7 @@ import { Sparkles } from 'lucide-react'
 import type React from 'react'
 import { useTranslation } from 'react-i18next'
 import type { SessionPlan } from '../../../shared/sessionBuild'
-
-const BUTTON =
-  'press rounded-lg border border-[var(--color-line-strong)] px-3 py-1.5 text-xs font-medium hover:bg-[var(--color-hover)] disabled:opacity-40'
+import { SECONDARY_BUTTON_SMALL } from '../lib/buttons'
 
 function clock(secs: number): string {
   const minutes = Math.floor(secs / 60)
@@ -97,7 +95,7 @@ export function SessionBand({
           data-testid="session-band-redo"
           disabled={busy}
           onClick={onRedo}
-          className={BUTTON}
+          className={SECONDARY_BUTTON_SMALL}
         >
           {tr('sessions.band.redo')}
         </button>
@@ -106,7 +104,7 @@ export function SessionBand({
           data-testid="session-band-adjust"
           disabled={busy}
           onClick={onAdjust}
-          className={BUTTON}
+          className={SECONDARY_BUTTON_SMALL}
         >
           {tr('sessions.band.adjust')}
         </button>

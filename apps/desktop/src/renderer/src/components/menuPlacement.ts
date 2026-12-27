@@ -1,5 +1,5 @@
 import type React from 'react'
-import { useEffect, useLayoutEffect } from 'react'
+import { useEffect, useLayoutEffect, useRef } from 'react'
 
 // Breathing room between the trigger and its menu, and the height below which dropping
 // down is not worth it and the menu flips above instead.
@@ -85,23 +85,36 @@ export function useKeepInWindow(
 // would strand it away from what it points at, so close instead of chasing the trigger
 // every frame — the same thing a native select does. The scroll is caught on the way down,
 // so the editor's own scrolling column counts, not just the window; the menu's own list
-// scrolling moves nothing it points at.
+// scrolling moves nothing it points at. A scroll that leaves the trigger where it was (another
+// scroller, or the browser's scroll anchoring holding the view while something above loads)
+// strands nothing, so the menu stays: closing on it lost the DJ's click on a picker opened
+// while the editor settled. A resize always closes, since a menu anchored to the window's
+// right or bottom edge moves with the window even when its trigger stays.
 export function useCloseOnMove(
   active: boolean,
   menuRef: React.RefObject<HTMLElement | null>,
   setOpen: (open: boolean) => void,
+  anchor: () => Element | null | undefined,
 ): void {
+  const anchorRef = useRef(anchor)
+  anchorRef.current = anchor
   useEffect(() => {
     if (!active) return
-    const dismiss = (e: Event): void => {
-      if (e.target instanceof Node && menuRef.current?.contains(e.target)) return
-      setOpen(false)
+    const at = anchorRef.current()?.getBoundingClientRect()
+    const moved = (): boolean => {
+      const now = anchorRef.current()?.getBoundingClientRect()
+      return !at || !now || Math.abs(now.left - at.left) >= 1 || Math.abs(now.top - at.top) >= 1
     }
-    window.addEventListener('resize', dismiss)
-    window.addEventListener('scroll', dismiss, true)
+    const onScroll = (e: Event): void => {
+      if (e.target instanceof Node && menuRef.current?.contains(e.target)) return
+      if (moved()) setOpen(false)
+    }
+    const onResize = (): void => setOpen(false)
+    window.addEventListener('resize', onResize)
+    window.addEventListener('scroll', onScroll, true)
     return () => {
-      window.removeEventListener('resize', dismiss)
-      window.removeEventListener('scroll', dismiss, true)
+      window.removeEventListener('resize', onResize)
+      window.removeEventListener('scroll', onScroll, true)
     }
   }, [active, menuRef, setOpen])
 }

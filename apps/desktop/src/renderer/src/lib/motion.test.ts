@@ -1,6 +1,12 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { panelDurationMs, prefersReducedMotion, scrollBehavior, standardEasing } from './motion'
+import {
+  fastDurationMs,
+  panelDurationMs,
+  prefersReducedMotion,
+  scrollBehavior,
+  standardEasing,
+} from './motion'
 
 afterEach(() => {
   vi.unstubAllGlobals()
@@ -70,6 +76,13 @@ describe('script-driven motion reads the same duration and curve as the CSS, so 
   it.each(['', 'soon'])('falls back to 240 ms when the panel duration is %j', (value) => {
     setRoot('--duration-panel', value)
     expect(panelDurationMs()).toBe(240)
+  })
+
+  it('reads the fast duration, and falls back to 120 ms without it', () => {
+    setRoot('--duration-fast', '0.2s')
+    expect(fastDurationMs()).toBe(200)
+    setRoot('--duration-fast', '')
+    expect(fastDurationMs()).toBe(120)
   })
 
   it('returns the standard curve set on the root', () => {

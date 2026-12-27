@@ -37,6 +37,7 @@ vi.mock('./applemusic', () => ({
   deleteFromAppleMusic: vi.fn(),
   dumpAppleMusicLibrary: vi.fn(),
   revealInAppleMusic: vi.fn(),
+  runOsascript: vi.fn(),
   updateInAppleMusic: vi.fn(),
 }))
 vi.mock('./activity', () => ({

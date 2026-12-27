@@ -1,19 +1,22 @@
+import { DEFAULT_SEPARATOR } from '../../../shared/csv'
 import type {
   MusicReviewField,
   ReviewEntry,
   ReviewFix,
   ReviewWriteField,
 } from '../../../shared/types'
-import { replaceAct, type SpellingGroup } from './musicSpelling'
+import { replaceSpelling, type SpellingGroup } from './musicSpelling'
 
 export interface GroupChoice {
   group: SpellingGroup
   to: string
 }
 
-const ACT_FIELDS: ReadonlySet<MusicReviewField> = new Set(['artist', 'albumArtist'])
-
-export function planFixes(entries: ReviewEntry[], choices: GroupChoice[]): ReviewFix[] {
+export function planFixes(
+  entries: ReviewEntry[],
+  choices: GroupChoice[],
+  genreSeparator: string = DEFAULT_SEPARATOR,
+): ReviewFix[] {
   const byId = new Map(entries.map((entry) => [entry.id, entry]))
   const next = new Map<string, { id: string; field: MusicReviewField; value: string }>()
   for (const { group, to } of choices) {
@@ -25,11 +28,7 @@ export function planFixes(entries: ReviewEntry[], choices: GroupChoice[]): Revie
         const key = `${id}|${group.field}`
         // Several choices can touch one credit; each must build on the previous result.
         const before = next.get(key)?.value ?? entry[group.field]
-        const after = ACT_FIELDS.has(group.field)
-          ? replaceAct(before, variant.value, to)
-          : before === variant.value
-            ? to
-            : before
+        const after = replaceSpelling(group.field, before, variant.value, to, genreSeparator)
         next.set(key, { id, field: group.field, value: after })
       }
     }

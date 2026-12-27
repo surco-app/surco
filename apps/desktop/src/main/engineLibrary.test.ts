@@ -48,6 +48,7 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { errorKeyOf } from '../shared/errorKeys'
 import type { TrackMetadata } from '../shared/types'
 import { buildEngineDatabase } from './engine'
+import { openingEngineDuringTheWait } from './engineLateOpen.fixture'
 import {
   addToEngineLibrary,
   dumpEngineLibrary,
@@ -443,6 +444,22 @@ describe('addToEngineLibrary', () => {
 
     await expect(addToEngineLibrary(lib, file, meta({ title: 'Changed' }))).rejects.toThrow()
 
+    const db = await open(join(lib, 'Database2', 'm.db'))
+    expect(rows(db, 'SELECT title FROM Track')[0].title).toBe('Seed')
+    db.close()
+  })
+
+  // The write waits for Surco's own read of a big library, long enough for the DJ to open
+  // Engine, whose changes the swap would throw away.
+  it('says Engine DJ is open when it opens while the write waits for a read', async () => {
+    const lib = join(root, 'late', 'Engine Library')
+    const file = await makeFile(root, 'late.aiff')
+    await addToEngineLibrary(lib, file, meta({ title: 'Seed' }))
+    await expect(
+      openingEngineDuringTheWait(join(lib, 'Database2', 'm.db'), () =>
+        addToEngineLibrary(lib, file, meta({ title: 'Changed' })),
+      ),
+    ).rejects.toThrow('engineDjOpen')
     const db = await open(join(lib, 'Database2', 'm.db'))
     expect(rows(db, 'SELECT title FROM Track')[0].title).toBe('Seed')
     db.close()

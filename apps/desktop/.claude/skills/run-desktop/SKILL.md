@@ -118,15 +118,37 @@ first; both launch the `out/` of the tree they live in.
 
 ```bash
 cd apps/desktop/.claude/skills/run-desktop
-node use-case-shots.mjs [caseId ...]                 # /casos-de-uso Settings tabs
+node use-case-shots.mjs [caseId ...] [--lang es,en]   # /casos-de-uso Settings tabs
 node guide-shots.mjs [sectionId ...] [--lang es,en]  # /guia walkthrough
 ```
 
 - `use-case-shots.mjs` marks the settings each recipe names; `recipe-labels.mjs` names
   them in languages the website does not carry, through the app catalogues.
-- `guide-shots.mjs` plays every scene on the reference track (Tina Cousins, Pray, on the
-  NAS) and needs the network for the live search. The rekordbox scene runs on an APFS
-  clone of this Mac's collection and never saves; conversions go to a throwaway profile.
+  It prints any setting or value it could not find: that capture would contradict its recipe.
+- `importarwav`, `convertirmp`, `exportarmp` and `fichamp` are for the pages about WAV and MP3
+  (`convertShots` in `apps/web/src/lib/convertPages.ts`), not for the guide.
+- Every guide shot is a crop, three device pixels a point: a scene's `frame` names what to keep
+  and `save()` writes the size to `apps/web/src/lib/guideShots.json`, which the pages declare and
+  `guideShots.test.ts` checks against the files. `importar` and `lista` list the tracks of
+  `$SURCO_HERO_DIR` (default, the hero's folder on the NAS); a copy with covers looks better.
+- The shots are public and the DJ's playlists are not: `rekordboxClone(lang)` renames the clone's
+  folders by their id (`PLAYLIST_NAMES`) before any scene opens it, and the reference track's
+  Grouping is emptied. Look at a new shot for real names before committing it.
+- `guide-shots.mjs` plays every scene on a copy of the reference track (Tina Cousins, Pray, on the
+  NAS) and needs the network for the live search. The rekordbox scenes run on an APFS
+  clone of this Mac's collection, kept as `$TMPDIR/surco-guide-rekordbox-<lang>`; conversions go to a throwaway profile. Most of them
+  never save. The two that do (`rejilla` and `sesion`) get a clone to themselves, made
+  anew and removed after the shot, so rekordbox must be closed when they start.
+  The grid and cue scenes (`rejilla`, `rekordbox`) share one launch. The flow menu is only
+  opened. Cuadrar would leave the reference track's grid alone, so `rejilla` first saves it
+  40 ms late in every tempo zone (`ZONE_STEPS`, one stop of the playhead in each) and then
+  presses Cuadrar, which saves the grid it lays; the shot waits, pointer away, until the
+  dashed lines of the grid it replaced are gone. The smart list scene (`listas`) waits for
+  the number under the rules, which needs the tags of the whole collection read off the
+  NAS, and cancels the dialog. The first profile to count leaves its index in
+  `$TMPDIR/surco-guide-tag-index.json` and every later launch starts from it; delete the
+  file to read the collection again. Every scene launches with Music hidden, so no profile
+  copies Music's Grouping into the audio files.
 
 ## Worst-case data (break-ui)
 
@@ -322,6 +344,10 @@ Renderer components (e.g. `src/renderer/src/components/Player.tsx`) likewise hav
   after opening the `settings-tab-naming` row), or two sections end up with the same picture.
   Shoot the onboarding wizard LAST: it needs `hasSeenOnboarding:false`, which otherwise
   covers every later screen.
+- **A fresh temporary profile writes to your real audio files.** It sees the real Apple Music
+  library and starts copying Music's Grouping into the audio files (`groupingFillEnabled` in
+  `src/main/musicGroupingFill.ts`), NAS included. Every test profile's `settings.json` needs
+  `"hiddenSources": ["appleMusic"]` (with `addToAppleMusic` left `false`) before its first launch.
 - **A running rekordbox blocks every write, even to a clone.** Surco asks to quit rekordbox
   whenever `pgrep -x rekordbox` finds it, whatever `rekordboxDbPath` points at, so a scene
   that writes to the clone waits on that question. `fake-bin/pgrep` answers "not running" for

@@ -1,10 +1,11 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Check, ChevronDown, ChevronRight, Sparkle } from 'lucide-react'
+import { Check, ChevronDown, Sparkle } from 'lucide-react'
 import type React from 'react'
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { activeCueFlow, MANUAL_CUE_FLOW } from '../../../shared/cueFlows'
-import { programOf, programsInOrder } from '../../../shared/djProgram'
+import { CUE_SLOTS, strictestSlots } from '../../../shared/cueSlots'
+import { type DjProgram, programOf, programsInOrder } from '../../../shared/djProgram'
 import type { GridCheck } from '../../../shared/gridAudit'
 import type { CommentMode } from '../../../shared/phraseCount'
 import type { CueLibrary, Settings, TrackCues } from '../../../shared/types'
@@ -21,6 +22,7 @@ import {
 import type { LocalActivityReport } from '../lib/activityLog'
 import { askToApply } from '../lib/appliesLater'
 import { askTraktorCanSave } from '../lib/askTraktorCanSave'
+import { PRIMARY_BUTTON_SMALL } from '../lib/buttons'
 import {
   type AutoMarkTarget,
   acceptAutoMarks,
@@ -28,7 +30,6 @@ import {
   clearCueDrafts,
   useAutoMarkRun,
 } from '../lib/cueAutoMark'
-import { flowName } from '../lib/cueFlowName'
 import { cueProgramOf, programsOfSave } from '../lib/cuePrograms'
 import {
   forgetDrafts,
@@ -40,21 +41,24 @@ import {
 } from '../lib/cueSession'
 import { planTwins, twinSettingsOf } from '../lib/cueTwins'
 import { MENU_SURFACE } from '../lib/floatSurface'
+import { useGridBatchBusy } from '../lib/gridBatchRun'
 import {
   handOverSavedCues,
   type PhrasedComment,
   recountedComments,
   type SavedCues,
 } from '../lib/phraseCountBatch'
-import { type CueDraftsSaved, saveCueDrafts } from '../lib/saveCueDrafts'
+import { type CueDraftsSaved, readsOtherAudio, saveCueDrafts } from '../lib/saveCueDrafts'
 import { useAppSettings } from '../lib/settingsContext'
 import type { AutoMarkKind } from '../lib/triage'
 import { BatchDoneLine } from './BatchDoneLine'
 import { BatchProgress } from './BatchProgress'
-import { ACTION, LINED, ROW } from './batchRows'
+import { ACTION, BatchRow, DOT } from './BatchRow'
 import { saveAllKey } from './CuesSection'
+import { flowOption } from './FlowRow'
 import { GridBatchBlock } from './GridBatchBlock'
 import { SAVE_FAILED, type SaveFailure } from './QuitConfirm'
+import { SECTION_FOOT, SECTION_ROOT, SectionTitle } from './SectionStrip'
 import { Select } from './Select'
 import { useSplitMenu } from './SplitButton'
 
@@ -70,10 +74,8 @@ const LIBRARY_NAME: Record<CueLibrary, string> = {
 const HOLLOW_DOT = 'border border-[var(--color-fg-faint)]'
 const WORD =
   'press inline-flex items-center gap-1 text-xs text-[var(--color-accent)] hover:text-[var(--color-accent-hover)] disabled:opacity-40'
-const PRIMARY =
-  'press inline-flex items-center gap-2 rounded-lg bg-[var(--color-accent)] px-3 py-1.5 text-xs font-semibold text-[var(--color-on-accent)] hover:bg-[var(--color-accent-hover)] disabled:opacity-40'
 const PRIMARY_BODY =
-  'press -mr-px inline-flex items-center gap-2 rounded-l-lg bg-[var(--color-accent)] px-3 py-1.5 text-xs font-semibold text-[var(--color-on-accent)] hover:bg-[var(--color-accent-hover)] disabled:opacity-40'
+  'press -mr-px inline-flex items-center gap-2 rounded-l-lg bg-[var(--color-accent)] px-3 py-1.5 text-xs font-medium text-[var(--color-on-accent)] hover:bg-[var(--color-accent-hover)] disabled:opacity-40'
 const PRIMARY_TOGGLE =
   'press relative inline-flex items-center rounded-r-lg bg-[var(--color-accent)] px-1.5 text-[var(--color-on-accent)] before:absolute before:inset-y-1.5 before:left-0 before:w-px before:bg-[var(--color-on-accent)]/20 hover:bg-[var(--color-accent-hover)] disabled:opacity-40'
 const OPTIONS_MENU = `${MENU_SURFACE} animate-pop-flat absolute bottom-full left-0 z-50 mb-2 min-w-48 origin-bottom-left overflow-hidden`
@@ -91,6 +93,8 @@ export function CuesBatchSection({
   onShowBadGrid,
   onShowMarked,
   onShowGridReview,
+  gridReviewComing,
+  onOpenGridTrack,
   inReview,
   onPhrases,
   onRestoreComments,
@@ -107,6 +111,8 @@ export function CuesBatchSection({
   onShowBadGrid: () => void
   onShowMarked: (kind: AutoMarkKind) => void
   onShowGridReview?: () => void
+  gridReviewComing?: boolean
+  onOpenGridTrack?: (contentId: string) => void
   inReview: boolean
   onPhrases: (
     mode: CommentMode,
@@ -124,6 +130,11 @@ export function CuesBatchSection({
   const marks = useAutoMarks()
   const run = useAutoMarkRun()
   const unsavedAll = useUnsavedCueTracks()
+  // A grid run saves the tracks it adjusted at its end, and the block's own actions save or
+  // undo them: saved from here meanwhile, a track would go to the program twice, and cues
+  // marked, accepted, put aside, phrased or cleared here would change the very tracks the run
+  // is adjusting.
+  const gridBusy = useGridBatchBusy()
   const [busy, setBusy] = useState(false)
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null)
   const [saveFailed, setSaveFailed] = useState<{ program: SaveFailure; forIds: string } | null>(
@@ -201,12 +212,17 @@ export function CuesBatchSection({
         )
       setCommentsFailed(!result ? 'rekordbox' : result.failed.length || null)
       if (!result) return
+      // failed and unwritten name files; skipped names the tracks main told as analysed on
+      // another audio, of which nothing was written.
       const pending = new Set([...result.failed, ...result.unwritten])
+      const refused = new Set(result.skipped)
+      const stays = (c: { path: string; contentId: string }) =>
+        pending.has(c.path) || refused.has(c.contentId)
       onCommentsSaved(
-        unsavedComments.filter((c) => !pending.has(c.path)),
+        unsavedComments.filter((c) => !stays(c)),
         toFile,
       )
-      setUnsavedComments(unsavedComments.filter((c) => pending.has(c.path)))
+      setUnsavedComments(unsavedComments.filter(stays))
     } finally {
       savingNow.current = false
       setProgress(null)
@@ -261,6 +277,9 @@ export function CuesBatchSection({
     enabled: gated,
   })
   const savable = (contentId: string) => canSave || cueProgramOf(contentId).collectionGate === null
+  // Written over an analysis of another audio, the cues would land off the file's own music.
+  const writable = (contentId: string) =>
+    savable(contentId) && !readsOtherAudio(queryClient, contentId)
   const unsaved = new Set(ids.filter((id) => unsavedAll.has(id) && savable(id)))
   const drafts = keptDrafts().filter((d) => unsaved.has(d.contentId))
   const twinSettings = twinSettingsOf(settings)
@@ -357,10 +376,26 @@ export function CuesBatchSection({
     },
   ]
   const manual = settings.activeCueFlow === MANUAL_CUE_FLOW
-  const flowOptions = [
-    ...settings.cueFlows.map((f) => ({ value: f.id, label: flowName(f, tr) })),
-    { value: MANUAL_CUE_FLOW, label: tr('editor.cues.manualMode'), divided: true },
-  ]
+  // Each track is marked with its own program's slots. The picker draws one plan, so on a
+  // selection that mixes programs it draws only what every one of them would get.
+  const programs = [...new Set(ids.map(programOf))].sort().join(' ')
+  const flowSlots = useMemo(
+    () =>
+      strictestSlots(
+        programs
+          .split(' ')
+          .filter(Boolean)
+          .map((p) => CUE_SLOTS[p as DjProgram]),
+      ),
+    [programs],
+  )
+  const flowOptions = useMemo(
+    () => [
+      ...settings.cueFlows.map((f) => flowOption(f, tr, 'cues-batch-flow', flowSlots)),
+      { value: MANUAL_CUE_FLOW, label: tr('editor.cues.manualMode'), divided: true },
+    ],
+    [settings.cueFlows, tr, flowSlots],
+  )
   const splitAccept = sureProposals > 0 && sureProposals < proposals
   const programsReached = (programs: MarksDone['programs']) =>
     programs.length > 2
@@ -396,7 +431,7 @@ export function CuesBatchSection({
       text={doneText}
       undoLabel={tr('editor.cues.marks.undo')}
       onUndo={() => void undo(marksDone)}
-      busy={busy}
+      busy={busy || gridBusy}
     />
   )
   const accept = async (onlySure = false) => {
@@ -404,7 +439,7 @@ export function CuesBatchSection({
     setBusy(true)
     try {
       const accepted = await acceptAutoMarks(queryClient, targets, settings, { onlySure })
-      const result = await saveAcceptedMarks(queryClient, accepted, settings, savable)
+      const result = await saveAcceptedMarks(queryClient, accepted, settings, writable)
       setUndoNote(null)
       const refused = result?.ok === false ? (result.program ?? 'unknown') : result?.refused
       setSaveFailed(refused ? { program: refused, forIds: idsKey } : null)
@@ -512,8 +547,8 @@ export function CuesBatchSection({
       const done = await saveCueDrafts(
         queryClient,
         settings,
-        (contentId) => wanted.has(contentId) && savable(contentId),
-        savable,
+        (contentId) => wanted.has(contentId) && writable(contentId),
+        writable,
       )
       if (!done) return
       setSaveFailed(done.ok ? null : { program: done.program ?? 'unknown', forIds: idsKey })
@@ -551,439 +586,425 @@ export function CuesBatchSection({
     ).catch((error) => window.api.logError(String(error)))
   }
   return (
-    <div
-      data-testid="cues-multi"
-      className="mt-6 border-t border-[var(--color-line)] pt-5 compact:mt-3 compact:pt-3"
-    >
-      <div data-testid="cues-multi-header" className="flex items-baseline justify-between gap-3">
-        <p className="text-sm font-medium text-fg-muted">{tr('editor.cues.title')}</p>
-        <Select
-          testid="cues-batch-flow"
-          portal
-          bare
-          lead={tr('editor.cues.flow')}
-          label={tr('editor.cues.flow')}
-          value={manual ? MANUAL_CUE_FLOW : activeCueFlow(settings).id}
-          onChange={onFlow}
-          options={flowOptions}
-        />
-      </div>
-      <div data-testid="cues-marks" className="mt-3">
-        <p className="text-sm font-medium text-fg-muted">{tr('editor.cues.marks.title')}</p>
-        <ul className="mt-1 max-w-80 text-xs">
-          {marksRows
-            .filter((r) => r.always || r.count > 0)
-            .map((r) => {
-              const inner = (
-                <>
-                  <span
-                    aria-hidden="true"
-                    className={`h-1.5 w-1.5 shrink-0 rounded-full ${r.dot}`}
-                  />
-                  <span className="text-fg-dim">{r.label}</span>
+    <div data-testid="cues-multi" className={SECTION_ROOT}>
+      <SectionTitle
+        trailing={
+          <Select
+            testid="cues-batch-flow"
+            portal
+            bare
+            lead={tr('editor.cues.flow')}
+            label={tr('editor.cues.flow')}
+            value={manual ? MANUAL_CUE_FLOW : activeCueFlow(settings).id}
+            onChange={onFlow}
+            options={flowOptions}
+          />
+        }
+      >
+        {tr('editor.cues.title')}
+      </SectionTitle>
+      <div className={SECTION_FOOT}>
+        <div data-testid="cues-marks" className="mt-3">
+          <p className="text-sm font-medium text-fg-muted">{tr('editor.cues.marks.title')}</p>
+          <div className="mt-1 text-xs">
+            {marksRows
+              .filter((r) => r.always || r.count > 0)
+              .map((r) => (
+                <BatchRow
+                  key={r.kind}
+                  testid={`cues-marks-row-${r.kind}`}
+                  mark={<span className={`${DOT} ${r.dot}`} aria-hidden="true" />}
+                  label={
+                    r.detail ? (
+                      <>
+                        {r.label}{' '}
+                        <span data-testid="cues-marks-detail" className="text-fg-dim">
+                          {r.detail}
+                        </span>
+                      </>
+                    ) : (
+                      r.label
+                    )
+                  }
+                  count={r.count}
+                  onClick={r.opens ? () => onShowMarked(r.kind as AutoMarkKind) : undefined}
+                >
                   {r.kind === 'unmarked' && (proposals > 0 || marksDone) && !run && (
                     <button
                       type="button"
                       data-testid="cues-marks-mark-rest"
                       aria-label={tr('editor.cues.marks.mark', { count: unmarkedIds.length })}
+                      disabled={gridBusy}
                       onClick={() => onMark(unmarkedIds)}
-                      className={`${ACTION} ml-3`}
+                      className={ACTION}
                     >
                       {tr('editor.cues.marks.markRest')}
                     </button>
                   )}
-                  {r.detail && (
-                    <span data-testid="cues-marks-detail" className="text-fg-dim">
-                      {r.detail}
-                    </span>
-                  )}
-                  <span
-                    data-testid={`cues-marks-count-${r.kind}`}
-                    className="ml-auto tabular-nums text-fg"
-                  >
-                    {r.count}
-                  </span>
-                  {r.opens ? (
-                    <ChevronRight className="h-3 w-3 text-fg-faint" aria-hidden="true" />
-                  ) : (
-                    <span className="w-3" />
-                  )}
-                </>
-              )
-              return (
-                <li key={r.kind} className={LINED}>
-                  {r.opens ? (
-                    <button
-                      type="button"
-                      data-testid={`cues-marks-row-${r.kind}`}
-                      onClick={() => onShowMarked(r.kind as AutoMarkKind)}
-                      className={`press w-full text-left ${ROW}`}
-                    >
-                      {inner}
-                    </button>
-                  ) : (
-                    <p data-testid={`cues-marks-row-${r.kind}`} className={ROW}>
-                      {inner}
-                    </p>
-                  )}
-                </li>
-              )
-            })}
-        </ul>
-        {run && (
-          <BatchProgress
-            testid="cues-marks-progress"
-            done={run.index}
-            total={run.total}
-            text={tr('editor.cues.marks.progress', { done: run.index + 1, total: run.total })}
-            track={targets.find((t) => t.contentId === run.contentId)?.label ?? ''}
-          />
-        )}
-        {/* While marking only the progress shows, as Marcar is hidden then: the accept would
+                </BatchRow>
+              ))}
+          </div>
+          {run && (
+            <BatchProgress
+              testid="cues-marks-progress"
+              done={run.index}
+              total={run.total}
+              text={tr('editor.cues.marks.progress', { done: run.index + 1, total: run.total })}
+              track={targets.find((t) => t.contentId === run.contentId)?.label ?? ''}
+            />
+          )}
+          {/* While marking only the progress shows, as Marcar is hidden then: the accept would
             grow with every track the run finds breaks on, and accepting halfway would leave the
             rest unanswered. */}
-        {!run && (proposals > 0 || marksDone || unmarkedIds.length > 0) && (
-          <div
-            data-testid="cues-marks-footer"
-            className="mt-3 flex min-h-7 flex-wrap items-center gap-3.5 text-xs"
-          >
-            {proposals === 0 && doneLine ? (
-              doneLine
-            ) : proposals === 0 ? (
-              <button
-                type="button"
-                data-testid="cues-auto-mark-all"
-                data-boxed="true"
-                onClick={() => onMark(unmarkedIds)}
-                className={PRIMARY}
-              >
-                <Sparkle className="h-3.5 w-3.5" aria-hidden="true" />
-                {tr('editor.cues.marks.mark', { count: unmarkedIds.length })}
-              </button>
-            ) : (
-              <>
-                <div ref={acceptMenu.ref} className="relative flex">
-                  <button
-                    type="button"
-                    data-testid="cues-batch-accept"
-                    data-boxed="true"
-                    disabled={busy}
-                    onClick={() => void accept()}
-                    className={splitAccept ? PRIMARY_BODY : PRIMARY}
-                  >
-                    {tr('editor.cues.marks.accept', { count: proposals })}
-                  </button>
-                  {splitAccept && (
-                    <button
-                      type="button"
-                      data-testid="cues-batch-accept-options"
-                      ref={acceptMenu.toggleRef}
-                      disabled={busy}
-                      aria-label={tr('editor.cues.marks.acceptOptions')}
-                      aria-haspopup="menu"
-                      aria-expanded={acceptMenu.open}
-                      onClick={() => acceptMenu.setOpen((v) => !v)}
-                      className={PRIMARY_TOGGLE}
-                    >
-                      <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
-                    </button>
-                  )}
-                  {splitAccept && acceptMenu.open && (
-                    <div
-                      ref={acceptMenu.menuRef}
-                      data-bare={acceptMenu.keyed}
-                      role="menu"
-                      aria-label={tr('editor.cues.marks.acceptOptions')}
-                      onKeyDown={acceptMenu.onMenuKeyDown}
-                      className={OPTIONS_MENU}
-                    >
-                      <button
-                        type="button"
-                        data-testid="cues-batch-accept-all"
-                        role="menuitem"
-                        onClick={() => void accept()}
-                        className={OPTIONS_ITEM}
-                      >
-                        {tr('editor.cues.marks.acceptAll', { count: proposals })}
-                        <span className="ml-auto tabular-nums text-fg-faint">{proposals}</span>
-                      </button>
-                      <button
-                        type="button"
-                        data-testid="cues-batch-accept-sure"
-                        role="menuitem"
-                        onClick={() => void accept(true)}
-                        className={OPTIONS_ITEM}
-                      >
-                        {tr('editor.cues.marks.acceptSure', { count: sureProposals })}
-                        <span className="ml-auto tabular-nums text-fg-faint">{sureProposals}</span>
-                      </button>
-                    </div>
-                  )}
-                </div>
+          {!run && (proposals > 0 || marksDone || unmarkedIds.length > 0) && (
+            <div
+              data-testid="cues-marks-footer"
+              className="mt-3 flex min-h-7 flex-wrap items-center gap-3.5 text-xs"
+            >
+              {proposals === 0 && doneLine ? (
+                doneLine
+              ) : proposals === 0 ? (
                 <button
                   type="button"
-                  data-testid="cues-batch-discard"
-                  disabled={busy}
-                  onClick={discard}
-                  className="press text-xs text-fg-dim hover:text-fg disabled:opacity-40"
+                  data-testid="cues-auto-mark-all"
+                  data-boxed="true"
+                  disabled={gridBusy}
+                  onClick={() => onMark(unmarkedIds)}
+                  className={PRIMARY_BUTTON_SMALL}
                 >
-                  {tr('editor.cues.auto.drop')}
+                  <Sparkle className="h-3.5 w-3.5" aria-hidden="true" />
+                  {tr('editor.cues.marks.mark', { count: unmarkedIds.length })}
                 </button>
-              </>
-            )}
-          </div>
-        )}
-        {!run && proposals > 0 && doneLine && <div className="mt-2">{doneLine}</div>}
-        {undoNote?.failed && (
-          <p data-testid="cues-marks-undo-failed" className="mt-2 text-xs text-warn">
-            {tr('editor.cues.marks.undoFailed')}
-          </p>
-        )}
-        {undoNote?.locked && (
-          <p data-testid="cues-marks-undo-locked" className="mt-2 text-xs text-warn">
-            {tr('editor.playlists.unconfirmed')}
-          </p>
-        )}
-        {!!undoNote?.skipped && (
-          <p data-testid="cues-marks-undo-skipped" className="mt-2 text-xs text-warn">
-            {tr('editor.cues.marks.undoSkipped', { count: undoNote.skipped })}
-          </p>
-        )}
-        {!!undoNote?.unknown && (
-          <p data-testid="cues-marks-undo-unknown" className="mt-2 text-xs text-warn">
-            {tr('editor.cues.marks.undoUnknown', { count: undoNote.unknown })}
-          </p>
-        )}
-      </div>
-      {settings.cuePhrasesShown && (
-        <div className="mt-3 flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            data-testid="cues-batch-phrases"
-            disabled={phrasing || busy}
-            onClick={() => void putPhrases()}
-            className={WORD}
-          >
-            {tr('editor.cues.batch.phrases')}
-          </button>
-        </div>
-      )}
-      {phrased && (
-        <p className="mt-2 text-xs text-fg-dim">
-          <span data-testid="cues-batch-phrases-done">
-            {tr('editor.cues.batch.phrasesDone', { count: phrased.done })}
-          </span>
-          {phrased.skipped > 0 && (
-            <>
-              {' · '}
-              <span data-testid="cues-batch-phrases-skipped">
-                {tr('editor.cues.batch.phrasesSkipped', { count: phrased.skipped })}
-              </span>
-            </>
-          )}
-        </p>
-      )}
-      {unsavedComments.length > 0 && (
-        <div className="mt-3 grid gap-2">
-          <div className="flex flex-wrap items-center gap-2">
-            <div ref={commentsMenu.ref} className="relative flex items-center gap-0.5">
-              <button
-                type="button"
-                data-testid="cues-batch-comments-save"
-                disabled={busy && !progress}
-                aria-label={progress ? tr('common.cancel') : undefined}
-                aria-describedby={progress ? progressId : undefined}
-                onClick={() =>
-                  progress ? void window.api.cues.cancelComments() : void saveComments()
-                }
-                className={`${WORD} group`}
-              >
-                <span data-testid="cues-batch-comments-labels" className="relative grid">
-                  <span
-                    aria-hidden={!!progress}
-                    className={`[grid-area:1/1] ${progress ? 'invisible' : ''}`}
-                  >
-                    {tr('editor.cues.batch.saveComments', { count: unsavedComments.length })}
-                  </span>
-                  <span
-                    data-testid="cues-batch-comments-sizer"
-                    aria-hidden="true"
-                    className="invisible tabular-nums [grid-area:1/1]"
-                  >
-                    {tr('editor.cues.batch.savingComments', {
-                      done: progress?.total ?? unsavedComments.length,
-                      total: progress?.total ?? unsavedComments.length,
-                    })}
-                  </span>
-                  <span
-                    id={progressId}
-                    data-testid="cues-batch-comments-progress"
-                    aria-hidden={!progress}
-                    className={`[grid-area:1/1] tabular-nums ${progress ? 'group-hover:invisible group-focus-visible:invisible' : 'invisible'}`}
-                  >
-                    {progress &&
-                      tr('editor.cues.batch.savingComments', {
-                        done: progress.done,
-                        total: progress.total,
-                      })}
-                  </span>
-                  <span
-                    aria-hidden="true"
-                    className={`[grid-area:1/1] invisible ${progress ? 'group-hover:visible group-focus-visible:visible' : ''}`}
-                  >
-                    {tr('common.cancel')}
-                  </span>
-                </span>
-              </button>
-              <button
-                type="button"
-                data-testid="cues-batch-comments-options"
-                ref={commentsMenu.toggleRef}
-                disabled={busy}
-                aria-label={tr('editor.cues.batch.commentsWhere')}
-                aria-haspopup="menu"
-                aria-expanded={commentsMenu.open}
-                onClick={() => commentsMenu.setOpen((v) => !v)}
-                className={WORD}
-              >
-                <ChevronDown className="h-3 w-3" aria-hidden="true" />
-              </button>
-              {commentsMenu.open && (
-                <div
-                  ref={commentsMenu.menuRef}
-                  data-bare={commentsMenu.keyed}
-                  role="menu"
-                  aria-label={tr('editor.cues.batch.commentsWhere')}
-                  onKeyDown={commentsMenu.onMenuKeyDown}
-                  className={OPTIONS_MENU}
-                >
-                  <fieldset className="min-w-0">
-                    {commentOption('to-file', 'commentsToFile', settings.commentsToFile, () =>
-                      pickToFile(true),
+              ) : (
+                <>
+                  <div ref={acceptMenu.ref} className="relative flex">
+                    <button
+                      type="button"
+                      data-testid="cues-batch-accept"
+                      data-boxed="true"
+                      disabled={busy || gridBusy}
+                      onClick={() => void accept()}
+                      className={splitAccept ? PRIMARY_BODY : PRIMARY_BUTTON_SMALL}
+                    >
+                      {tr('editor.cues.marks.accept', { count: proposals })}
+                    </button>
+                    {splitAccept && (
+                      <button
+                        type="button"
+                        data-testid="cues-batch-accept-options"
+                        ref={acceptMenu.toggleRef}
+                        disabled={busy || gridBusy}
+                        aria-label={tr('editor.cues.marks.acceptOptions')}
+                        aria-haspopup="menu"
+                        aria-expanded={acceptMenu.open}
+                        onClick={() => acceptMenu.setOpen((v) => !v)}
+                        className={PRIMARY_TOGGLE}
+                      >
+                        <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+                      </button>
                     )}
-                    {commentOption(
-                      'rekordbox-only',
-                      'commentsRekordboxOnly',
-                      !settings.commentsToFile,
-                      () => pickToFile(false),
+                    {splitAccept && acceptMenu.open && !gridBusy && (
+                      <div
+                        ref={acceptMenu.menuRef}
+                        data-bare={acceptMenu.keyed}
+                        role="menu"
+                        aria-label={tr('editor.cues.marks.acceptOptions')}
+                        onKeyDown={acceptMenu.onMenuKeyDown}
+                        className={OPTIONS_MENU}
+                      >
+                        <button
+                          type="button"
+                          data-testid="cues-batch-accept-all"
+                          role="menuitem"
+                          onClick={() => void accept()}
+                          className={OPTIONS_ITEM}
+                        >
+                          {tr('editor.cues.marks.acceptAll', { count: proposals })}
+                          <span className="ml-auto tabular-nums text-fg-faint">{proposals}</span>
+                        </button>
+                        <button
+                          type="button"
+                          data-testid="cues-batch-accept-sure"
+                          role="menuitem"
+                          onClick={() => void accept(true)}
+                          className={OPTIONS_ITEM}
+                        >
+                          {tr('editor.cues.marks.acceptSure', { count: sureProposals })}
+                          <span className="ml-auto tabular-nums text-fg-faint">
+                            {sureProposals}
+                          </span>
+                        </button>
+                      </div>
                     )}
-                  </fieldset>
-                  <fieldset className="mt-1 min-w-0 border-t border-[var(--color-line)] pt-1">
-                    {commentOption('prepend', 'commentsPrepend', mode === 'prepend', () =>
-                      pickReplace(false),
-                    )}
-                    {commentOption('replace', 'commentsReplace', mode === 'replace', () =>
-                      pickReplace(true),
-                    )}
-                  </fieldset>
-                </div>
+                  </div>
+                  <button
+                    type="button"
+                    data-testid="cues-batch-discard"
+                    disabled={busy || gridBusy}
+                    onClick={discard}
+                    className="press text-xs text-fg-dim hover:text-fg disabled:opacity-40"
+                  >
+                    {tr('editor.cues.auto.drop')}
+                  </button>
+                </>
               )}
             </div>
-            <button
-              type="button"
-              data-testid="cues-batch-comments-discard"
-              disabled={busy}
-              onClick={discardComments}
-              className="press -ml-2 px-2 py-1.5 text-xs text-fg-dim hover:text-fg disabled:opacity-40 disabled:hover:text-fg-dim"
-            >
-              {tr('editor.cues.batch.clearDiscard')}
-            </button>
-          </div>
-          {commentsFailed !== null && (
-            <p data-testid="cues-batch-comments-failed" className="text-xs text-warn">
-              {commentsFailed === 'rekordbox'
-                ? tr('editor.cues.saveFailed')
-                : tr('editor.cues.batch.commentsFileFailed', { count: commentsFailed })}
+          )}
+          {!run && proposals > 0 && doneLine && <div className="mt-2">{doneLine}</div>}
+          {undoNote?.failed && (
+            <p data-testid="cues-marks-undo-failed" className="mt-2 text-xs text-warn">
+              {tr('editor.cues.marks.undoFailed')}
+            </p>
+          )}
+          {undoNote?.locked && (
+            <p data-testid="cues-marks-undo-locked" className="mt-2 text-xs text-warn">
+              {tr('editor.playlists.unconfirmed')}
+            </p>
+          )}
+          {!!undoNote?.skipped && (
+            <p data-testid="cues-marks-undo-skipped" className="mt-2 text-xs text-warn">
+              {tr('editor.cues.marks.undoSkipped', { count: undoNote.skipped })}
+            </p>
+          )}
+          {!!undoNote?.unknown && (
+            <p data-testid="cues-marks-undo-unknown" className="mt-2 text-xs text-warn">
+              {tr('editor.cues.marks.undoUnknown', { count: undoNote.unknown })}
             </p>
           )}
         </div>
-      )}
-      <GridBatchBlock
-        targets={targets}
-        checkOf={gridCheckOf}
-        onShowInList={onShowBadGrid}
-        onShowReview={onShowGridReview}
-        inReview={inReview}
-      />
-      <div className="mt-5 flex min-h-7 items-center">
-        <button
-          type="button"
-          data-testid="cues-batch-clear"
-          disabled={busy || (shown?.cleared.length ?? 0) > 0}
-          onClick={() => void clear()}
-          className="press -ml-2 px-2 py-1.5 text-xs text-fg-dim hover:text-fg disabled:opacity-40 disabled:hover:text-fg-dim"
-        >
-          {tr('editor.cues.clearAll')}
-        </button>
-      </div>
-      {clearedRows.length > 0 && (
-        <dl data-testid="cues-batch-cleared" className="mt-3 grid gap-1 text-xs">
-          {clearedRows.map(([kind, label]) => (
-            <div key={kind} data-testid={`cues-batch-cleared-${kind}`}>
-              <dt className={kind === 'unsaved' ? 'text-warn' : 'text-fg-dim'}>{label}</dt>
-            </div>
-          ))}
-        </dl>
-      )}
-      {reachesOthers && (
-        <div
-          data-testid="cues-batch-twins"
-          className="mt-3 rounded-lg border border-[var(--color-line)] text-xs"
-        >
-          <p className="px-3 pt-2.5 pb-1.5 text-fg-dim">{tr('editor.cues.batch.twinsTitle')}</p>
-          <dl>
-            {reach.map(({ library, tracks, kept }) => (
-              <div
-                key={library}
-                data-testid={`cues-batch-twin-${library}`}
-                className="grid grid-cols-[5.5rem_3rem_minmax(0,1fr)] items-baseline gap-2 border-t border-[var(--color-line)] px-3 py-2"
-              >
-                <dt className="text-fg">{LIBRARY_NAME[library]}</dt>
-                <dd className="tabular-nums text-fg">{tracks}</dd>
-                <dd className="text-warn">
-                  {kept > 0 && tr('editor.cues.batch.twinsUnsaved', { count: kept })}
-                </dd>
-              </div>
-            ))}
-          </dl>
-        </div>
-      )}
-      {(unsaved.size > 0 || clearDiscardable) && (
-        <div className="mt-3 grid gap-2">
-          <div className="flex flex-wrap items-center gap-2">
-            {unsaved.size > 0 && (
-              <button
-                type="button"
-                data-testid="cues-batch-save"
-                disabled={busy}
-                onClick={() => void save()}
-                className={WORD}
-              >
-                {tr(reachesOthers ? 'editor.cues.saveAllMixed' : saveAllKey(unsaved), {
-                  count: unsaved.size,
-                })}
-              </button>
+        {settings.cuePhrasesShown && (
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              data-testid="cues-batch-phrases"
+              disabled={phrasing || busy || gridBusy}
+              onClick={() => void putPhrases()}
+              className={WORD}
+            >
+              {tr('editor.cues.batch.phrases')}
+            </button>
+          </div>
+        )}
+        {phrased && (
+          <p className="mt-2 text-xs text-fg-dim">
+            <span data-testid="cues-batch-phrases-done">
+              {tr('editor.cues.batch.phrasesDone', { count: phrased.done })}
+            </span>
+            {phrased.skipped > 0 && (
+              <>
+                {' · '}
+                <span data-testid="cues-batch-phrases-skipped">
+                  {tr('editor.cues.batch.phrasesSkipped', { count: phrased.skipped })}
+                </span>
+              </>
             )}
-            {clearDiscardable && (
+          </p>
+        )}
+        {unsavedComments.length > 0 && (
+          <div className="mt-3 grid gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <div ref={commentsMenu.ref} className="relative flex items-center gap-0.5">
+                <button
+                  type="button"
+                  data-testid="cues-batch-comments-save"
+                  disabled={busy && !progress}
+                  aria-label={progress ? tr('common.cancel') : undefined}
+                  aria-describedby={progress ? progressId : undefined}
+                  onClick={() =>
+                    progress ? void window.api.cues.cancelComments() : void saveComments()
+                  }
+                  className={`${WORD} group`}
+                >
+                  <span data-testid="cues-batch-comments-labels" className="relative grid">
+                    <span
+                      aria-hidden={!!progress}
+                      className={`[grid-area:1/1] ${progress ? 'invisible' : ''}`}
+                    >
+                      {tr('editor.cues.batch.saveComments', { count: unsavedComments.length })}
+                    </span>
+                    <span
+                      data-testid="cues-batch-comments-sizer"
+                      aria-hidden="true"
+                      className="invisible tabular-nums [grid-area:1/1]"
+                    >
+                      {tr('editor.cues.batch.savingComments', {
+                        done: progress?.total ?? unsavedComments.length,
+                        total: progress?.total ?? unsavedComments.length,
+                      })}
+                    </span>
+                    <span
+                      id={progressId}
+                      data-testid="cues-batch-comments-progress"
+                      aria-hidden={!progress}
+                      className={`[grid-area:1/1] tabular-nums ${progress ? 'group-hover:invisible group-focus-visible:invisible' : 'invisible'}`}
+                    >
+                      {progress &&
+                        tr('editor.cues.batch.savingComments', {
+                          done: progress.done,
+                          total: progress.total,
+                        })}
+                    </span>
+                    <span
+                      aria-hidden="true"
+                      className={`[grid-area:1/1] invisible ${progress ? 'group-hover:visible group-focus-visible:visible' : ''}`}
+                    >
+                      {tr('common.cancel')}
+                    </span>
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  data-testid="cues-batch-comments-options"
+                  ref={commentsMenu.toggleRef}
+                  disabled={busy}
+                  aria-label={tr('editor.cues.batch.commentsWhere')}
+                  aria-haspopup="menu"
+                  aria-expanded={commentsMenu.open}
+                  onClick={() => commentsMenu.setOpen((v) => !v)}
+                  className={WORD}
+                >
+                  <ChevronDown className="h-3 w-3" aria-hidden="true" />
+                </button>
+                {commentsMenu.open && (
+                  <div
+                    ref={commentsMenu.menuRef}
+                    data-bare={commentsMenu.keyed}
+                    role="menu"
+                    aria-label={tr('editor.cues.batch.commentsWhere')}
+                    onKeyDown={commentsMenu.onMenuKeyDown}
+                    className={OPTIONS_MENU}
+                  >
+                    <fieldset className="min-w-0">
+                      {commentOption('to-file', 'commentsToFile', settings.commentsToFile, () =>
+                        pickToFile(true),
+                      )}
+                      {commentOption(
+                        'rekordbox-only',
+                        'commentsRekordboxOnly',
+                        !settings.commentsToFile,
+                        () => pickToFile(false),
+                      )}
+                    </fieldset>
+                    <fieldset className="mt-1 min-w-0 border-t border-[var(--color-line)] pt-1">
+                      {commentOption('prepend', 'commentsPrepend', mode === 'prepend', () =>
+                        pickReplace(false),
+                      )}
+                      {commentOption('replace', 'commentsReplace', mode === 'replace', () =>
+                        pickReplace(true),
+                      )}
+                    </fieldset>
+                  </div>
+                )}
+              </div>
               <button
                 type="button"
-                data-testid="cues-batch-clear-discard"
-                onClick={discardCleared}
-                className="press px-2 py-1.5 text-xs text-fg-dim hover:text-fg"
+                data-testid="cues-batch-comments-discard"
+                disabled={busy}
+                onClick={discardComments}
+                className="press -ml-2 px-2 py-1.5 text-xs text-fg-dim hover:text-fg disabled:opacity-40 disabled:hover:text-fg-dim"
               >
                 {tr('editor.cues.batch.clearDiscard')}
               </button>
+            </div>
+            {commentsFailed !== null && (
+              <p data-testid="cues-batch-comments-failed" className="text-xs text-warn">
+                {commentsFailed === 'rekordbox'
+                  ? tr('editor.cues.saveFailed')
+                  : tr('editor.cues.batch.commentsFileFailed', { count: commentsFailed })}
+              </p>
             )}
           </div>
+        )}
+        <GridBatchBlock
+          targets={targets}
+          checkOf={gridCheckOf}
+          onShowInList={onShowBadGrid}
+          onShowReview={onShowGridReview}
+          reviewComing={gridReviewComing}
+          onOpen={onOpenGridTrack}
+          inReview={inReview}
+        />
+        <div className="mt-5 flex min-h-7 items-center">
+          <button
+            type="button"
+            data-testid="cues-batch-clear"
+            disabled={busy || gridBusy || (shown?.cleared.length ?? 0) > 0}
+            onClick={() => void clear()}
+            className="press -ml-2 px-2 py-1.5 text-xs text-fg-dim hover:text-fg disabled:opacity-40 disabled:hover:text-fg-dim"
+          >
+            {tr('editor.cues.clearAll')}
+          </button>
         </div>
-      )}
-      {/* Outside the drafts row: an accept held back for a Traktor collection not confirmed
+        {clearedRows.length > 0 && (
+          <dl data-testid="cues-batch-cleared" className="mt-3 grid gap-1 text-xs">
+            {clearedRows.map(([kind, label]) => (
+              <div key={kind} data-testid={`cues-batch-cleared-${kind}`}>
+                <dt className={kind === 'unsaved' ? 'text-warn' : 'text-fg-dim'}>{label}</dt>
+              </div>
+            ))}
+          </dl>
+        )}
+        {reachesOthers && (
+          <div
+            data-testid="cues-batch-twins"
+            className="mt-3 rounded-lg border border-[var(--color-line)] text-xs"
+          >
+            <p className="px-3 pt-2.5 pb-1.5 text-fg-dim">{tr('editor.cues.batch.twinsTitle')}</p>
+            <dl>
+              {reach.map(({ library, tracks, kept }) => (
+                <div
+                  key={library}
+                  data-testid={`cues-batch-twin-${library}`}
+                  className="grid grid-cols-[5.5rem_3rem_minmax(0,1fr)] items-baseline gap-2 border-t border-[var(--color-line)] px-3 py-2"
+                >
+                  <dt className="text-fg">{LIBRARY_NAME[library]}</dt>
+                  <dd className="tabular-nums text-fg">{tracks}</dd>
+                  <dd className="text-warn">
+                    {kept > 0 && tr('editor.cues.batch.twinsUnsaved', { count: kept })}
+                  </dd>
+                </div>
+              ))}
+            </dl>
+          </div>
+        )}
+        {(unsaved.size > 0 || clearDiscardable) && (
+          <div className="mt-3 grid gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              {unsaved.size > 0 && (
+                <button
+                  type="button"
+                  data-testid="cues-batch-save"
+                  disabled={busy || gridBusy}
+                  onClick={() => void save()}
+                  className={WORD}
+                >
+                  {tr(reachesOthers ? 'editor.cues.saveAllMixed' : saveAllKey(unsaved), {
+                    count: unsaved.size,
+                  })}
+                </button>
+              )}
+              {clearDiscardable && (
+                <button
+                  type="button"
+                  data-testid="cues-batch-clear-discard"
+                  disabled={gridBusy}
+                  onClick={discardCleared}
+                  className="press px-2 py-1.5 text-xs text-fg-dim hover:text-fg disabled:opacity-40 disabled:hover:text-fg-dim"
+                >
+                  {tr('editor.cues.batch.clearDiscard')}
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+        {/* Outside the drafts row: an accept held back for a Traktor collection not confirmed
           leaves drafts that row does not count. */}
-      {failed && (
-        <p data-testid="cues-batch-save-failed" className="mt-2 text-xs text-warn">
-          {tr(failed === 'unknown' ? 'quit.saveFailed' : SAVE_FAILED[failed])}
-        </p>
-      )}
+        {failed && (
+          <p data-testid="cues-batch-save-failed" className="mt-2 text-xs text-warn">
+            {tr(failed === 'unknown' ? 'quit.saveFailed' : SAVE_FAILED[failed])}
+          </p>
+        )}
+      </div>
     </div>
   )
 }

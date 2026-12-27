@@ -48,7 +48,7 @@ describe('wireRendererRecovery', () => {
   // window: the React ErrorBoundary lives inside the very process that died, so
   // recovery has to come from main.
   it('logs and reloads when the renderer dies unexpectedly', () => {
-    const contents = { ...fakeEmitter(), reload: vi.fn() }
+    const contents = { ...fakeEmitter(), reload: vi.fn(), isDestroyed: () => false }
     const logger = { error: vi.fn(), warn: vi.fn() }
     wireRendererRecovery(contents, logger)
     const details = { reason: 'oom', exitCode: 1 }
@@ -58,7 +58,7 @@ describe('wireRendererRecovery', () => {
   })
 
   it('leaves a clean-exit teardown alone', () => {
-    const contents = { ...fakeEmitter(), reload: vi.fn() }
+    const contents = { ...fakeEmitter(), reload: vi.fn(), isDestroyed: () => false }
     const logger = { error: vi.fn(), warn: vi.fn() }
     wireRendererRecovery(contents, logger)
     contents.fire('render-process-gone', {}, { reason: 'clean-exit', exitCode: 0 })
@@ -67,14 +67,23 @@ describe('wireRendererRecovery', () => {
     expect(contents.reload).not.toHaveBeenCalled()
   })
 
-  it('notes a killed window without reloading it, since the system killing it is a lead when the app vanishes', () => {
-    const contents = { ...fakeEmitter(), reload: vi.fn() }
+  // Low on memory, macOS kills the window's process with this same reason: left as it was, the
+  // window stayed blank until Surco was started again.
+  it('reloads a window whose process the system killed, noting it as a lead', () => {
+    const contents = { ...fakeEmitter(), reload: vi.fn(), isDestroyed: () => false }
     const logger = { error: vi.fn(), warn: vi.fn() }
     wireRendererRecovery(contents, logger)
     const details = { reason: 'killed', exitCode: 9 }
     contents.fire('render-process-gone', {}, details)
     expect(logger.warn).toHaveBeenCalledWith('render process killed', details)
     expect(logger.error).not.toHaveBeenCalled()
+    expect(contents.reload).toHaveBeenCalledTimes(1)
+  })
+
+  it('leaves alone a window that is closing when its process is killed', () => {
+    const contents = { ...fakeEmitter(), reload: vi.fn(), isDestroyed: () => true }
+    wireRendererRecovery(contents, { error: vi.fn(), warn: vi.fn() })
+    contents.fire('render-process-gone', {}, { reason: 'killed', exitCode: 9 })
     expect(contents.reload).not.toHaveBeenCalled()
   })
 })
@@ -163,7 +172,11 @@ describe('logHandlerFailures', () => {
 describe('wireRendererRecovery onGone', () => {
   it('hands the crash to onGone before reloading, so the dump and the notice see the dead window state', () => {
     const calls: string[] = []
-    const contents = { ...fakeEmitter(), reload: vi.fn(() => calls.push('reload')) }
+    const contents = {
+      ...fakeEmitter(),
+      reload: vi.fn(() => calls.push('reload')),
+      isDestroyed: () => false,
+    }
     const onGone = vi.fn(() => calls.push('onGone'))
     wireRendererRecovery(contents, { error: vi.fn(), warn: vi.fn() }, onGone)
     contents.fire('render-process-gone', {}, { reason: 'crashed', exitCode: 5 })

@@ -20,7 +20,12 @@ import {
 } from './engineBlobs'
 import { type EnginePerformance, engineCuesOf } from './engineCues'
 import { applyEngineEdit, type EngineEditDone } from './engineEdits'
-import { assertEngineClosed, foldLeftJournal, writeEngineDatabase } from './engineLibrary'
+import {
+  assertEngineClosed,
+  engineOpened,
+  foldLeftJournal,
+  writeEngineDatabase,
+} from './engineLibrary'
 import { engineDatabasePath } from './enginePlaylists'
 import { renameEngineDatabase } from './engineRename'
 import { planEngineTrackPlaylists } from './engineTrackPlaylists'
@@ -34,6 +39,27 @@ const NO_MAIN_CUE = Buffer.from('bff000000000000000bff0000000000000', 'hex')
 export interface EngineCuesWriteDeps {
   ensureClosed: () => Promise<boolean>
   sessionBackup: (dbPath: string) => Promise<void>
+  stillQueued?: (id: string) => boolean
+  pause?: () => Promise<void>
+}
+
+const OPS_PER_PAUSE = 100
+const nextTurn = (): Promise<void> => new Promise((resolve) => setImmediate(resolve))
+
+// The library is a copy in memory until one rename replaces the file, and Surco's Engine
+// writers take turns, so the rest of the app runs between groups of ops: a batch of
+// thousands held Surco still for seconds. A playlist edit reads the whole library to find its
+// tracks, so it gets a turn of its own.
+function turns(pause: () => Promise<void>): (op: QueueOp) => Promise<void> {
+  let done = 0
+  return async (op) => {
+    const weight = op.kind === 'edit' ? OPS_PER_PAUSE : 1
+    if (done > 0 && done + weight > OPS_PER_PAUSE) {
+      await pause()
+      done = 0
+    }
+    done += weight
+  }
 }
 
 function currentQuickCues(blob: Uint8Array | null): EngineQuickCues {
@@ -48,6 +74,14 @@ function currentQuickCues(blob: Uint8Array | null): EngineQuickCues {
     ...decoded,
     slots: [...decoded.slots, ...empty().slots.slice(0, missing)],
   }
+}
+
+// Engine calls a pad «Cue 1» to «Cue 8» after its number until the DJ names it. A cue saved
+// without a name showed an empty pad there, and one moved with its old number, two alike.
+const PAD_NAME = /^Cue [1-8]$/
+
+function padLabel(label: string | undefined, pad: number): string {
+  return label && !PAD_NAME.test(label) ? label : `Cue ${pad}`
 }
 
 function withHotCues(
@@ -66,7 +100,7 @@ function withHotCues(
       return slot.bytes
     const color = w.color ?? nearestHotCueColor(hotCueArgb(null))
     return quickCueSlotBytes({
-      label: from?.label ?? '',
+      label: padLabel(from?.label, i + 1),
       sample: was && from && was.ms === w.ms ? from.sample : (w.ms / 1000) * sampleRate,
       argb: from && nearestHotCueColor(from.argb) === color ? from.argb : hotCueArgb(color),
     })
@@ -74,10 +108,18 @@ function withHotCues(
   return encodeQuickCues(slots, stored.tail)
 }
 
+// A list's place in the tree is the place before a sibling, which any other move, new list
+// or delete of the batch can shift: a move that changes nothing on its own is written when
+// one of those is.
+const TREE = 'engine-tree'
+
 interface Planned {
   op: QueueOp
   write: (db: Database) => EngineEditDone | undefined
   notices: RekordboxQueueNotice[]
+  // The playlist of an edit, or the tree for a move, that tried on the library as it was
+  // changes nothing.
+  unchangedIn?: string
 }
 
 type Plan = { outcome: OpOutcome } | Planned
@@ -134,6 +176,7 @@ function plan(db: Database, op: QueueOp, libraryDir: string): Plan {
       op,
       write: (target) => {
         const written = applyEngineEdit(target, op.edit, libraryDir, key)
+        if (written.applied && written.unchanged) return { applied: true }
         if (!written.applied || !written.breaksLeftOut) return written
         log.warn(
           "Engine DJ: playlist written without separators: a playlist can't hold the same track twice, so the breaks between blocks were left out",
@@ -142,6 +185,11 @@ function plan(db: Database, op: QueueOp, libraryDir: string): Plan {
         return kept
       },
       notices: [],
+      ...(done.unchanged &&
+        ('playlistId' in op.edit || op.edit.kind === 'sortNodes') && {
+          unchangedIn:
+            op.edit.kind === 'moveNode' || op.edit.kind === 'sortNodes' ? TREE : op.edit.playlistId,
+        }),
     }
   }
   const refused = (code: 'cues-changed' | 'cues-invalid'): Plan => ({
@@ -242,6 +290,7 @@ export function applyEngineCuesBatch(
 async function openPlanned(
   dbPath: string,
   ops: QueueOp[],
+  pause: () => Promise<void>,
 ): Promise<{ db: Database; outcomes: Map<string, OpOutcome>; planned: Planned[] } | null> {
   let db: Database
   try {
@@ -254,12 +303,37 @@ async function openPlanned(
   }
   const outcomes = new Map<string, OpOutcome>()
   const planned: Planned[] = []
+  const turn = turns(pause)
   for (const op of ops) {
+    await turn(op)
     const p = plan(db, op, dirname(dirname(dbPath)))
     if ('outcome' in p) outcomes.set(op.id, p.outcome)
     else planned.push(p)
   }
-  return { db, outcomes, planned }
+  // A drop onto a row's own place writes nothing, so it must not cost the DJ a closed Engine.
+  // Each edit is tried alone on the library as it was, so one that only looks unchanged
+  // because another edit of the batch changes the same playlist first is written all the same.
+  const changed = new Set(
+    planned.flatMap((p) => {
+      if (p.unchangedIn !== undefined || p.op.kind !== 'edit') return []
+      const edit = p.op.edit
+      return [
+        ...('playlistId' in edit ? [edit.playlistId] : []),
+        ...(edit.kind === 'moveNode' ||
+        edit.kind === 'sortNodes' ||
+        edit.kind === 'create' ||
+        edit.kind === 'delete'
+          ? [TREE]
+          : []),
+      ]
+    }),
+  )
+  const kept = planned.filter((p) => {
+    if (p.unchangedIn === undefined || changed.has(p.unchangedIn)) return true
+    outcomes.set(p.op.id, { id: p.op.id, applied: true, notices: [] })
+    return false
+  })
+  return { db, outcomes, planned: kept }
 }
 
 async function writeEngineCuesBatch(
@@ -267,9 +341,17 @@ async function writeEngineCuesBatch(
   ops: QueueOp[],
   deps: EngineCuesWriteDeps,
 ): Promise<BatchResult> {
+  // An op taken out of the queue after the queue handed it over (an undo) is left out, both
+  // before asking Engine DJ to close and again once it has.
+  const queuedNow = (): QueueOp[] =>
+    ops.filter((op) => !deps.stillQueued || deps.stillQueued(op.id))
   const inOrder = (outcomes: Map<string, OpOutcome>): OpOutcome[] =>
-    ops.map((op) => outcomes.get(op.id) as OpOutcome)
-  const first = await openPlanned(dbPath, ops)
+    ops.map(
+      (op) =>
+        outcomes.get(op.id) ?? { id: op.id, applied: false, reason: 'cancelled', notices: [] },
+    )
+  const pause = deps.pause ?? nextTurn
+  const first = await openPlanned(dbPath, queuedNow(), pause)
   if (!first) return { ok: false, reason: 'unreadable' }
   first.db.close()
   if (first.planned.length === 0)
@@ -285,7 +367,7 @@ async function writeEngineCuesBatch(
   // Engine DJ saves the library on its way out, so what was read above is out of date once
   // it quits: the batch is worked out again on what it left, which also catches pads the
   // DJ changed in Engine meanwhile.
-  const fresh = await openPlanned(dbPath, ops)
+  const fresh = await openPlanned(dbPath, queuedNow(), pause)
   if (!fresh) return { ok: false, reason: 'unreadable' }
   const { db, outcomes, planned } = fresh
   try {
@@ -297,7 +379,22 @@ async function writeEngineCuesBatch(
       log.warn(`Engine DJ cues: backup failed: ${(e as Error).message}`)
       return { ok: false, reason: 'backup-failed' }
     }
-    const done = new Map(planned.map((p) => [p.op.id, p.write(db)]))
+    const done = new Map<string, EngineEditDone | undefined>()
+    const turn = turns(pause)
+    for (const p of planned) {
+      await turn(p.op)
+      // An edit can be refused halfway once the ops before it have changed the library (a new
+      // list is already in the chain when its tracks are refused), and the file is written
+      // whole: what it wrote before refusing must not reach Engine.
+      db.exec('SAVEPOINT engine_write')
+      const written = p.write(db)
+      db.exec(
+        written?.applied === false
+          ? 'ROLLBACK TO engine_write; RELEASE engine_write'
+          : 'RELEASE engine_write',
+      )
+      done.set(p.op.id, written)
+    }
     try {
       await assertEngineClosed(dbPath)
     } catch {
@@ -306,11 +403,11 @@ async function writeEngineCuesBatch(
     const tmp = `${dbPath}.surco-tmp`
     try {
       await writeFile(tmp, db.export())
-      await renameEngineDatabase(tmp, dbPath)
+      await renameEngineDatabase(tmp, dbPath, () => assertEngineClosed(dbPath))
     } catch (e) {
       log.warn(`Engine DJ cues: write failed: ${(e as Error).message}`)
       await unlink(tmp).catch(() => {})
-      return { ok: false, reason: 'write-failed' }
+      return { ok: false, reason: engineOpened(e) ? 'rekordbox-running' : 'write-failed' }
     }
     for (const p of planned)
       outcomes.set(p.op.id, {

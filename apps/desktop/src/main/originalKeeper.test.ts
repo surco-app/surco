@@ -171,6 +171,15 @@ describe('configureBackupStore', () => {
     ).not.toBeNull()
   })
 
+  it('asks the store to evict nothing for a source removed after output', async () => {
+    const s = store()
+    configureBackupStore(s, () => 'always')
+    await keepOriginal('/a.wav', 'moved', '/out/a.aiff', { evictsNothing: true })
+    expect(s.stash).toHaveBeenCalledWith('/a.wav', 'moved', '/out/a.aiff', undefined, undefined, {
+      evictsNothing: true,
+    })
+  })
+
   it('discards a backup through the same store', async () => {
     const s = store()
     configureBackupStore(s, () => 'always')

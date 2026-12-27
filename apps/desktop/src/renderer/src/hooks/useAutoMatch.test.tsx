@@ -55,6 +55,7 @@ function setup(
   genrePresets: string[] = [],
   fullReleaseDate = false,
   providers: SearchProviderId[] = ['discogs'],
+  ignoredGenres: string[] = [],
 ): {
   result: { current: ReturnType<typeof useAutoMatch> }
   updateTrack: ReturnType<typeof vi.fn>
@@ -70,6 +71,7 @@ function setup(
   const searchProvidersRef: { current: SearchProviderId[] } = { current: providers }
   const importFieldsRef = { current: importFields }
   const genrePresetsRef = { current: genrePresets }
+  const ignoredGenresRef = { current: ignoredGenres }
   const fullReleaseDateRef = { current: fullReleaseDate }
   const replaceLowResCoverRef = { current: false }
   const matchCleanupRef = { current: {} }
@@ -82,6 +84,7 @@ function setup(
       searchProvidersRef,
       importFieldsRef,
       genrePresetsRef,
+      ignoredGenresRef,
       fullReleaseDateRef,
       replaceLowResCoverRef,
       matchCleanupRef,
@@ -107,6 +110,39 @@ describe('useAutoMatch', () => {
     expect(updateTrack).toHaveBeenCalledWith('a', expect.objectContaining({ autoMatched: true }))
     expect(updateTrack).toHaveBeenCalledWith('b', expect.objectContaining({ autoMatched: true }))
     await waitFor(() => expect(result.current.matching).toBeNull())
+  })
+
+  // The sweep writes hundreds of tracks with nobody watching: if it ignored the list, the
+  // DJ would be back to deleting "Electronic" by hand, now on a whole crate at once.
+  it('leaves out the genres the DJ ignores when it applies a confident match', async () => {
+    setApi({
+      getRelease: vi
+        .fn<Api['getRelease']>()
+        .mockResolvedValue({ ...release, genres: ['Electronic'], styles: ['House'] }),
+    })
+    const tracks = [track('a')]
+    const { result, updateTrack } = setup(
+      tracks,
+      null,
+      { current: [] },
+      undefined,
+      [],
+      false,
+      ['discogs'],
+      ['electronic'],
+    )
+
+    act(() => result.current.enqueueAutoMatch(tracks))
+
+    await waitFor(() =>
+      expect(updateTrack).toHaveBeenCalledWith(
+        'a',
+        expect.objectContaining({
+          autoMatched: true,
+          meta: expect.objectContaining({ genre: 'House', style: 'House' }),
+        }),
+      ),
+    )
   })
 
   // Measured 01/11 on a 2042-track Music library: every launch probed every track again,
@@ -343,6 +379,24 @@ describe('useAutoMatch', () => {
       expect(updateTrack).toHaveBeenCalledWith('a', expect.objectContaining({ autoMatched: true })),
     )
     expect(result.current.isDeclined('a')).toBe(false)
+  })
+
+  // Its hold can outlast its reason when the disk never answers: the user is not refused.
+  it('looks for a held file once the user asks for it, and counts it as declined until then', async () => {
+    setApi()
+    const tracks = [track('a'), track('b')]
+    const { result, updateTrack } = setup(tracks)
+
+    act(() => result.current.holdPaths([tracks[0].inputPath]))
+    expect(result.current.isDeclined('a')).toBe(true)
+    expect(result.current.isDeclined('b')).toBe(false)
+
+    act(() => result.current.allowTracks(['a']))
+    expect(result.current.isDeclined('a')).toBe(false)
+    act(() => result.current.enqueueAutoMatch([tracks[0]]))
+    await waitFor(() =>
+      expect(updateTrack).toHaveBeenCalledWith('a', expect.objectContaining({ autoMatched: true })),
+    )
   })
 
   it('records each applied track, cover included, under one step per sweep so ⌘Z takes back a whole sweep at once', async () => {
@@ -1014,6 +1068,7 @@ describe('a row listed before its full read', () => {
         searchProvidersRef: { current: ['discogs'] },
         importFieldsRef: { current: [...DEFAULT_IMPORT_FIELDS] },
         genrePresetsRef: { current: [] },
+        ignoredGenresRef: { current: [] },
         fullReleaseDateRef: { current: false },
         replaceLowResCoverRef: { current: replaceLowResCover },
         matchCleanupRef: { current: {} },

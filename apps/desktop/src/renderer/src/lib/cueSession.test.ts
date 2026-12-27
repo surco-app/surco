@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { renderHook } from '@testing-library/react'
+import { act, renderHook } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { reduceDraft, startDraft } from '../../../shared/cueDraft'
 import {
@@ -10,15 +10,19 @@ import {
   forgetDraft,
   forgetDrafts,
   keepAutoMark,
+  keepCueSaveRefused,
   keepDraft,
   keepDrafts,
   keepPlayhead,
+  keepSavingAll,
   keptDraft,
   keptPlayhead,
   resetCueSession,
   subscribeCueDrafts,
   unsavedCueTracks,
+  useCueSaveRefused,
   useCueSessionFor,
+  useSavingAll,
 } from './cueSession'
 
 const TARGET = { path: '/m/g.wav', label: 'Gowan', fingerprint: 'f0' }
@@ -26,6 +30,41 @@ const TARGET = { path: '/m/g.wav', label: 'Gowan', fingerprint: 'f0' }
 afterEach(resetCueSession)
 
 describe('cue session', () => {
+  // Reset for another collection, an editor still showing Save all as busy would keep its
+  // saves off for good.
+  it('tells the editors that Save all is no longer running once the session is reset', () => {
+    const { result } = renderHook(() => useSavingAll())
+    act(() => keepSavingAll(true))
+    expect(result.current).toBe(true)
+    act(() => resetCueSession())
+    expect(result.current).toBe(false)
+  })
+
+  // Discarded, the cues the program turned down are gone, and a draft started afresh was never
+  // sent: telling it as refused would send the DJ looking for a failure that is not there.
+  it('stops telling a refused save once its draft is discarded or saved', () => {
+    const draft = startDraft([{ ms: 1000, kind: 1, color: 22 }], 'mine')
+    keepDraft('103', 'k', draft, TARGET)
+    keepDraft('104', 'k', draft, TARGET)
+    keepCueSaveRefused('103')
+    keepCueSaveRefused('104')
+    const { result, rerender } = renderHook(({ id }) => useCueSaveRefused(id), {
+      initialProps: { id: '103' },
+    })
+    expect(result.current).toBe(true)
+    forgetDraft('103')
+    rerender({ id: '103' })
+    expect(result.current).toBe(false)
+    keepDraft('103', 'k', draft, TARGET)
+    rerender({ id: '103' })
+    expect(result.current).toBe(false)
+    rerender({ id: '104' })
+    expect(result.current).toBe(true)
+    forgetDrafts(['104'])
+    rerender({ id: '104' })
+    expect(result.current).toBe(false)
+  })
+
   it('gives back the draft kept for the same track and read, and none for another', () => {
     const draft = startDraft([{ ms: 1000, kind: 1, color: 22 }], 'mine')
     keepDraft('103', '103|f0|null', draft, TARGET)

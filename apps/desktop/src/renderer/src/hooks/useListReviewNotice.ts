@@ -18,6 +18,7 @@ export function useListReviewNotice({
   settled,
   reviewOpen,
   ignored,
+  genreSeparator,
   openListReview,
   onSettled,
 }: {
@@ -27,6 +28,7 @@ export function useListReviewNotice({
   settled: boolean
   reviewOpen: boolean
   ignored: () => readonly string[]
+  genreSeparator: () => string | undefined
   openListReview: () => void
   onSettled: (paths: ReadonlySet<string>) => void
 }) {
@@ -66,6 +68,7 @@ export function useListReviewNotice({
       listReviewEntries(rows).entries,
       ignored(),
       current.paths,
+      genreSeparator(),
     )
     if (loaded === 0 || duplicates + spelling === 0) return
     const parts = [

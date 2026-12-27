@@ -2,6 +2,7 @@ import { QueryClient } from '@tanstack/react-query'
 import type { SpectrumResult, WaveformResult, WaveformScan } from '../../../shared/types'
 import { spectrumVerdictKey } from '../hooks/useSpectrogram'
 import { scanVerdictKey, waveVerdictKey } from '../hooks/useWaveform'
+import { listVerdict } from './quality'
 import { detectTrim } from './trim'
 
 // The app's only async source is the main process over IPC: file probes (ffprobe,
@@ -33,8 +34,7 @@ export function createQueryClient(): QueryClient {
     if (name === 'spectrogram') {
       const data = event.query.state.data as SpectrumResult | undefined
       if (!data) return
-      const { image: _image, ...verdict } = data
-      client.setQueryData(spectrumVerdictKey(path), verdict)
+      client.setQueryData(spectrumVerdictKey(path), listVerdict(data))
     } else if (name === 'waveformScan') {
       const data = event.query.state.data as WaveformScan | null | undefined
       if (!data) return

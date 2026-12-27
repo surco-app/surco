@@ -8,11 +8,13 @@ import log from 'electron-log/main'
 import type React from 'react'
 import { useRef } from 'react'
 import { expect } from 'vitest'
+import { createActiveConversions } from '../main/activeConversions'
 import { activity } from '../main/activity'
 import { registerAppleMusicIpc } from '../main/appleMusicIpc'
 import { loadLibraryCache } from '../main/appleMusicLibraryCache'
 import * as appleMusic from '../main/applemusic'
-import { registerAudioIpc } from '../main/audioIpc'
+import { registerAudioIpc, registerSplitSideIpc } from '../main/audioIpc'
+import { convertAudioArgs } from '../main/convertAudioArgs'
 import { hasCoverSource, prepareProcessedCover } from '../main/cover'
 import { registerDamageIpc } from '../main/damageIpc'
 import { damageDeps } from '../main/damageWiring'
@@ -29,7 +31,7 @@ import {
   readTags,
   toNmlLocation,
 } from '../main/ffmpeg'
-import { fileIdentity, isSameFile, removeRenamedOriginal } from '../main/inplace'
+import { fileIdentity, isSameFile, looksLikeSameFile, removeRenamedOriginal } from '../main/inplace'
 import {
   currentLibraryStatus,
   duplicateLibraryDeps,
@@ -106,6 +108,7 @@ import type { Api, CuesApi } from '../preload/api'
 import { AlbumMatchRows } from '../renderer/src/components/AlbumMatchRows'
 import { FindReplaceModal } from '../renderer/src/components/FindReplaceModal'
 import { useAppleMusicFill } from '../renderer/src/hooks/useAppleMusicFill'
+import { useBakedReport } from '../renderer/src/hooks/useBakedReport'
 import { useConfirmFlows } from '../renderer/src/hooks/useConfirmFlows'
 import { useLibraryVerdict } from '../renderer/src/hooks/useLibraryVerdict'
 import {
@@ -133,7 +136,12 @@ import { musicEntries } from '../renderer/src/lib/appleMusicSource'
 import { onAppliesLater } from '../renderer/src/lib/appliesLater'
 import { acceptReviewPatch } from '../renderer/src/lib/autoMatch'
 import type { BatchOutcome, BatchSummary } from '../renderer/src/lib/batch'
-import { type Destination, fromDestination, toDestination } from '../renderer/src/lib/destination'
+import {
+  type Destination,
+  fromDestination,
+  type SettingsDestination,
+  toDestination,
+} from '../renderer/src/lib/destination'
 import {
   type LibraryCopyRef,
   pickLibraryCopy,
@@ -175,7 +183,7 @@ export type ConflictChoice = 'overwrite' | 'keepBoth' | 'skip'
 
 export interface ScenarioOptions {
   settings: Partial<Settings>
-  destination?: Destination
+  destination?: SettingsDestination
   onConflict?: (outputName: string) => ConflictChoice
   verify?: boolean
   sabotage?: Sabotage
@@ -339,15 +347,8 @@ export async function mainSettled(): Promise<void> {
   while (mainInFlight.size > 0) await Promise.allSettled([...mainInFlight])
 }
 
-function processTrackInMain(
-  job: ProcessJob,
-  reservations: ReturnType<typeof createOutputReservations>,
-  options: ScenarioOptions,
-  errors: string[],
-  appleMusicSends: string[],
-  verify?: VerifyWiring,
-): Promise<ProcessResult> {
-  const manifest = createTmpManifest(join(app.getPath('userData'), 'pending-tmp.json'), {
+function tmpManifest(): ReturnType<typeof createTmpManifest> {
+  return createTmpManifest(join(app.getPath('userData'), 'pending-tmp.json'), {
     readFileSync: (p) => readFileSync(p, 'utf8'),
     writeFileSync,
     existsSync,
@@ -359,6 +360,17 @@ function processTrackInMain(
         () => false,
       ),
   })
+}
+
+function processTrackInMain(
+  job: ProcessJob,
+  reservations: ReturnType<typeof createOutputReservations>,
+  options: ScenarioOptions,
+  errors: string[],
+  appleMusicSends: string[],
+  verify?: VerifyWiring,
+): Promise<ProcessResult> {
+  const manifest = tmpManifest()
   const withMusic = drivesMusic(options)
   return runProcessTrack(job, {
     settings: getSettings(),
@@ -375,54 +387,20 @@ function processTrackInMain(
     endJob: () => {},
     trackTmp: manifest.track,
     untrackTmp: manifest.untrack,
-    convertAudio: (
-      input,
-      output,
-      format,
-      meta,
-      coverPath,
-      normalize,
-      removeCover,
-      onChild,
-      onTmp,
-      declick,
-      trim,
-      clearExtras,
-      foreignRemoved,
-      replacesPath,
-      keepOverwritten,
-      rewritesSource,
-      keepAudio,
-      reviewAgainst,
-    ) => {
+    convertAudio: (...args) => {
       const s = getSettings()
+      const output = args[1]
       const converting = convertAudio(
-        input,
-        output,
-        format,
-        meta,
-        coverPath,
-        normalize,
-        removeCover,
-        {
-          mp3Quality: s.mp3Quality,
-          bitDepth: s.outputBitDepth,
-          sampleRate: s.outputSampleRate,
-          flacCompression: s.flacCompression,
-        },
-        onChild,
-        onTmp,
-        s.flacFinderCovers && process.platform === 'darwin',
-        declick,
-        trim,
-        clearExtras,
-        foreignRemoved,
-        replacesPath,
-        undefined,
-        keepOverwritten,
-        rewritesSource,
-        keepAudio,
-        reviewAgainst,
+        ...convertAudioArgs(args, {
+          quality: {
+            mp3Quality: s.mp3Quality,
+            bitDepth: s.outputBitDepth,
+            sampleRate: s.outputSampleRate,
+            flacCompression: s.flacCompression,
+          },
+          finderCovers: s.flacFinderCovers && process.platform === 'darwin',
+          isCancelled: () => false,
+        }),
       )
       const afterConvert = options.sabotage?.afterConvert
       return afterConvert
@@ -455,6 +433,13 @@ function processTrackInMain(
         return appleMusic.musicEntryForFile(path, titles, launch !== false)
       },
       refreshAppleMusicEntry: (pid: string) => appleMusic.refreshAppleMusicEntry(pid),
+      musicPlaysFile: (path: string) =>
+        appleMusic.musicPlaysFile(
+          path,
+          (script, options) =>
+            appleMusic.appleMusicLimiter.run(() => musicBatchRunner.run(script, options)),
+          musicPathKey,
+        ),
     }),
     librariesKeepingOriginal: (path, target, seratoStays) =>
       librariesKeepingOriginal(
@@ -488,6 +473,7 @@ function processTrackInMain(
     allowMedia: (path) => mediaAccess.allow(path),
     existsSync,
     isSameFile,
+    looksLikeSameFile,
     fileIdentity,
     mkdir,
     mkdtemp,
@@ -585,6 +571,8 @@ function libraryHost(errors: string[]): LibraryHost {
     },
     rekordboxHeld: () => false,
     provisional: { add: () => {} },
+    review: { add: () => {}, list: () => [] },
+    rekordboxWitnessed: () => {},
   }
 }
 
@@ -717,6 +705,7 @@ function virtualdjQueueInMemory(checks: { current?: QueueChecks }): RekordboxQue
     applyBatch: (_library, ops, ensureClosed, stillQueued) =>
       applyVirtualdjBatch(ops, {
         roots: virtualdjRoots,
+        volumes: join(app.getPath('userData'), 'Volumes'),
         backupDir,
         ensureClosed,
         stillQueued,
@@ -753,6 +742,7 @@ function seratoQueueInMemory(checks: { current?: QueueChecks }): RekordboxQueue 
     applyBatch: (_library, ops, ensureClosed, stillQueued) =>
       applySeratoBatch(ops, {
         roots: seratoRoots,
+        volumes: join(app.getPath('userData'), 'Volumes'),
         backupDir: join(app.getPath('userData'), 'serato-backups'),
         ensureClosed,
         stillQueued,
@@ -1058,12 +1048,18 @@ function notWiredCues(op: string): never {
   throw new Error(`scenario: window.api.cues.${op} is not wired`)
 }
 
+function notWiredTransfer(op: string): never {
+  throw new Error(`scenario: window.api.transfer.${op} is not wired`)
+}
+
 function wiredCues(): CuesApi {
   return {
     trackCues: async () => null,
     liveCues: async () => ({}),
+    silentCues: async () => ({}),
     waveDetail: async () => null,
     waveFine: () => notWiredCues('waveFine'),
+    analysisShift: async () => null,
     dropInput: async () => null,
     twins: () => notWiredCues('twins'),
     auditionLead: async () => 0,
@@ -1073,8 +1069,10 @@ function wiredCues(): CuesApi {
     gridAudit: () => notWiredCues('gridAudit'),
     queued: async () => null,
     undo: async () => {},
-    save: async () => {},
+    answerRelocated: async () => false,
+    save: async () => ({ skipped: [] }),
     settle: async () => {},
+    stopHearing: async () => {},
     saveComments: async () => ({ failed: [], unwritten: [] }),
     cancelComments: async () => {},
     onCommentProgress: () => () => {},
@@ -1131,6 +1129,14 @@ function scenarioApi(
       rank: async () => [],
       fit: async () => ({ seedVocal: null, rows: [] }),
     },
+    // App listens for transfer events on mount; no scenario takes tracks to another program.
+    transfer: {
+      plan: () => notWiredTransfer('plan'),
+      start: () => notWiredTransfer('start'),
+      undo: () => notWiredTransfer('undo'),
+      forget: () => notWiredTransfer('forget'),
+      onEvent: () => () => {},
+    },
     rowWaves: async () => ({}),
     prewarmPlayback: () => {},
     checkZoom: () => {},
@@ -1144,6 +1150,10 @@ function scenarioApi(
       throw new Error('no collection to learn from')
     },
     recordCueEdit: async () => {},
+    forgetCueEdit: async () => {},
+    cueRefusals: async () => [],
+    refuseProposal: async () => {},
+    forgetRefusals: async () => {},
     onCueProfileChanged: () => () => {},
     onVerifyUpdate: (listener) => listen('verify:update', listener),
     ...(verify && {
@@ -1161,7 +1171,30 @@ function scenarioApi(
       add: async () => true,
       remove: async () => true,
       accept: async () => true,
+      reviewAudio: async () => true,
+      replace: async () => true,
       onChanged: () => () => {},
+    },
+    // The tree reads the lists on mount; no scenario makes one yet, so a write fails loud.
+    smartLists: {
+      list: async () => [],
+      save: async () => {
+        throw new Error('scenario: smart lists are not wired')
+      },
+      remove: async () => {
+        throw new Error('scenario: smart lists are not wired')
+      },
+      duplicate: async () => {
+        throw new Error('scenario: smart lists are not wired')
+      },
+      preview: async () => {
+        throw new Error('scenario: smart lists are not wired')
+      },
+      nameTaken: async () => {
+        throw new Error('scenario: smart lists are not wired')
+      },
+      onChanged: () => () => {},
+      onIndexed: () => () => {},
     },
     traktorCanSave: async () => false,
     usbVolumes: async () => ({ volumes: [], lastKey: null }),
@@ -1201,11 +1234,16 @@ function scenarioApi(
     sourceChanged: async () => false,
     reportSnapshot: () => {},
     takePendingFiles: async () => [],
+    takePendingCueFlows: async () => [],
+    onCueFlow: () => () => {},
+    openCueFlowFile: async () => {},
+    importCueFlow: async () => {},
+    exportCueFlow: async () => null,
     unwatchFolders: async () => watcher?.close(),
     recordStat: (key, by) => recordStat(key, by),
     readMeta: (path) => invokeMain('audio:meta', path),
     readMetaLight: (path) => invokeMain('audio:metaLight', path),
-    readMetaCached: (rows) => invokeMain('audio:metaCached', rows),
+    readMetaCached: (rows, onScreen) => invokeMain('audio:metaCached', rows, onScreen),
     spectrogram: (path, priority) => invokeMain('audio:spectrogram', path, priority),
     loudness: (path, priority) => invokeMain('audio:loudness', path, priority),
     fingerprint: (path, priority) => invokeMain('audio:fingerprint', path, priority),
@@ -1216,6 +1254,9 @@ function scenarioApi(
     clicks: (path, priority) => invokeMain('audio:clicks', path, priority),
     waveform: (path, priority) => invokeMain('audio:waveform', path, priority),
     waveformScan: (path) => invokeMain('audio:waveform-scan', path),
+    sideLevels: (path) => invokeMain('audio:sideLevels', path),
+    splitSide: (path, pieces) => invokeMain('audio:splitSide', path, pieces),
+    cancelSplitSide: (path) => invokeMain('audio:cancelSplitSide', path),
     cancelAnalysis: (path) => invokeMain('audio:cancelAnalysis', path),
     onWindowFocus: () => () => {},
     libraryStatus: async () => currentLibraryStatus(),
@@ -1254,10 +1295,12 @@ function scenarioApi(
     scanDamage: (paths) => invokeMain('damage:scan', paths),
     repairDamage: (items) => invokeMain('damage:repair', items),
     trashRestore: (id, from) => invokeMain('trash:restore', id, from),
+    reportBaked: (files) => void invokeMain('files:baked', files),
     trashFiles: (files) => invokeMain('shell:trash', files),
     trashHolds: (paths) => invokeMain('shell:trashHolds', paths),
     keepsTrash: (path) => invokeMain('shell:keepsTrash', path),
     sameFile: (a, b) => invokeMain('files:sameFile', a, b),
+    fileIdentity: (path) => invokeMain('files:identity', path),
     retireSuperseded: (path, titles) => invokeMain('shell:retireSuperseded', path, titles),
     // Only the log line saying why an old file was kept; there is no main log to write to.
     logInfo: () => {},
@@ -1265,6 +1308,9 @@ function scenarioApi(
     readTags: (path) => invokeMain('audio:tags', path),
     readCoverFull: (path) => invokeMain('audio:coverFull', path),
     fileExists: (path) => invokeMain('audio:fileExists', path),
+    // A review closed on a Mac stops the look in Music whether or not one began; a scenario
+    // without Music has none to stop.
+    cancelMusicFileEntries: async () => {},
     ...(drivesMusic(options) && {
       appleMusicEntryLocation: (pid) => invokeMain('applemusic:entryLocation', pid),
       appleMusicEntryMeta: (path, pids) => invokeMain('applemusic:entryMeta', path, pids),
@@ -1272,6 +1318,7 @@ function scenarioApi(
       loadAppleMusicLibraryCached: () => invokeMain('applemusic:libraryCached'),
       appleMusicFileEntries: (candidates, launch) =>
         invokeMain('applemusic:fileEntries', candidates, launch),
+      cancelMusicFileEntries: () => invokeMain('applemusic:cancelFileEntries'),
       loadMusicReview: () => invokeMain('applemusic:reviewDump'),
       applyMusicFixes: (fixes) => invokeMain('applemusic:applyFixes', fixes),
       cancelMusicFixes: () => invokeMain('applemusic:cancelFixes'),
@@ -1404,7 +1451,13 @@ function searchResultOf(release: Release): SearchResult {
 export interface Scenario {
   tracks: () => TrackItem[]
   drop: (...paths: string[]) => Promise<void>
-  convertAll: (answer?: 'confirm' | 'cancel', format?: FormatSetting) => Promise<void>
+  // The destination is the editor's hand pick, as App hands it on: a selection of library
+  // tracks converted with none is copied next to the originals.
+  convertAll: (
+    answer?: 'confirm' | 'cancel',
+    format?: FormatSetting,
+    destination?: Destination,
+  ) => Promise<void>
   importPlaylist: (
     persistentId: string,
     name: string,
@@ -1421,9 +1474,11 @@ export interface Scenario {
   reviewNotice: (dropped: string[]) => ReturnType<typeof pendingGroups>
   openListReview: () => Promise<() => MusicReview>
   // 'convert' is the body's plain press; 'replace' is Replace picked for the Apple Music copy.
+  // The destination is the menu's pick, as App hands it on; with none the run takes Settings'.
   convertInEditor: (
     fileName: string,
     press?: 'convert' | 'replace',
+    pick?: Destination,
   ) => Promise<{ replaces: boolean; target: ReplaceCandidate | null }>
   // The editor's Update on the library copy the open row stands for, as App wires it.
   updateLibraryCopy: (fileName: string, copy: LibraryCopyRef) => Promise<BatchOutcome>
@@ -1491,6 +1546,12 @@ export function bootMain(options: ScenarioOptions): MainBoot {
   configureBackupStore(trash, () => getSettings().backupPolicy)
   if (!ipcHandlers.has('audio:meta')) {
     registerAudioIpc((path) => mediaAccess.allow(path))
+    registerSplitSideIpc({
+      media: mediaAccess,
+      conversions: createActiveConversions(),
+      tmpFiles: tmpManifest(),
+      keepAwake: { hold: (work) => work(() => {}) },
+    })
     registerTrashIpc(trash, mediaAccess, { followEngineSize })
     registerShellIpc(
       mediaAccess,
@@ -1523,7 +1584,7 @@ export function bootMain(options: ScenarioOptions): MainBoot {
       },
       drivesMusic(options) && process.platform === 'darwin'
         ? {
-            steps: () => removalLibraryDeps(libraryHost(errors), sessions, rootLibraries),
+            steps: async () => removalLibraryDeps(libraryHost(errors), sessions, rootLibraries),
             checkMusic: async (persistentId, location) =>
               entryStillAt(await appleMusic.appleMusicEntry(persistentId), location),
             deleteMusic: (persistentId, location) =>
@@ -1637,12 +1698,15 @@ export async function openSurco(options: ScenarioOptions): Promise<Scenario> {
         onOriginalHeld: (name, programs) => originalsHeld.push(`${name}: ${programs.join(', ')}`),
         onNameHeld: (name, programs) => namesHeld.push({ name, programs }),
       })
+      useBakedReport(library.tracks)
       useVerificationUpdates({ tracksRef: library.tracksRef, updateTrack: library.updateTrack })
       useRetireSuperseded({
         tracks: library.tracks,
         updateTrack: library.updateTrack,
         removeTracks: library.removeTracks,
         reportTrashFailure: (fileName) => errors.push(`retire failed: ${fileName}`),
+        refreshLength: library.refreshLengthFromDisk,
+        onTrimDropped: (name) => errors.push(`trim dropped: ${name}`),
       })
       const quality = useQualityAnalysis({
         targetsRef: library.tracksRef,
@@ -1661,6 +1725,8 @@ export async function openSurco(options: ScenarioOptions): Promise<Scenario> {
         updateTrack: library.updateTrack,
         deriveTracks: () => {},
         notify: () => {},
+        onTrimDropped: (name) => errors.push(`trim dropped: ${name}`),
+        refreshLength: library.refreshLengthFromDisk,
         saveSettings: () => {},
         processAll: (...args) => {
           running = processing.processAll(...args)
@@ -1734,7 +1800,7 @@ export async function openSurco(options: ScenarioOptions): Promise<Scenario> {
       return mountReview(source, 'all')
     },
     openMusicReview: (filter = 'all') => mountReview(musicSource, filter),
-    convertInEditor: async (fileName, press = 'convert') => {
+    convertInEditor: async (fileName, press = 'convert', pick) => {
       const id = trackNamed(fileName).id
       await waitFor(() => expect(result.current.view.libraryIndex).not.toBeNull())
       const editor = renderHook(() => {
@@ -1770,12 +1836,14 @@ export async function openSurco(options: ScenarioOptions): Promise<Scenario> {
         )
       const offered = editor.result.current.replaceTarget
       const replaces = !!offered && !isAmbiguousCandidate(offered)
-      const destination = toDestination(
-        settings.addToAppleMusic,
-        settings.outputFormat === 'flac',
-        settings.overwriteOriginal,
-        settings.convertBesideOriginal,
-      )
+      const destination =
+        pick ??
+        toDestination(
+          settings.addToAppleMusic,
+          settings.outputFormat === 'flac',
+          settings.overwriteOriginal,
+          settings.convertBesideOriginal,
+        )
       await act(async () => {
         const open = tracks().find((t) => t.id === id) as TrackItem
         if (press === 'replace') {
@@ -1952,6 +2020,8 @@ export async function openSurco(options: ScenarioOptions): Promise<Scenario> {
         normalizeImportFields(settings.importFields),
         settings.genrePresets,
         settings.fullReleaseDate,
+        false,
+        settings.ignoredGenres,
       )
       if (!patch) throw new Error('scenario: the match produced no patch')
       act(() => result.current.library.updateTrack(track.id, patch))
@@ -2015,10 +2085,10 @@ export async function openSurco(options: ScenarioOptions): Promise<Scenario> {
         missing: entries.filter((e) => e.path === null).length,
       }
     },
-    convertAll: async (answer = 'confirm', format) => {
+    convertAll: async (answer = 'confirm', format, destination) => {
       running = undefined
       const asked = prompts.length
-      act(() => result.current.confirmFlows.askConvertAll(tracks(), format))
+      act(() => result.current.confirmFlows.askConvertAll(tracks(), format, undefined, destination))
       await waitFor(() => expect(running !== undefined || prompts.length > asked).toBe(true))
       if (!running && answer === 'confirm') act(() => prompts[prompts.length - 1].onConfirm())
       await act(async () => {

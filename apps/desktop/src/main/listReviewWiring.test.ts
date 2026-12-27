@@ -26,4 +26,19 @@ describe('listReviewDeps', () => {
     await deps.apply.rewrite('/m/c.aiff', changes)
     expect(rewriteTagFields).toHaveBeenCalledWith('/m/c.aiff', changes, tmp, followLibrarySize)
   })
+
+  // The smart lists match on the tags in the file, which a fix has just changed.
+  it('hands the run what tells the smart lists which files it changed', () => {
+    const tagsWritten = vi.fn()
+    const deps = listReviewDeps({
+      mediaAccess: {} as never,
+      tmp: { track: vi.fn(), untrack: vi.fn() },
+      hostFor: vi.fn(),
+      sessions: {} as never,
+      rootLibraries: () => ({ serato: [], virtualdj: [] }),
+      tagsWritten,
+    })
+    deps.apply.tagsWritten?.(['/m/c.aiff'])
+    expect(tagsWritten).toHaveBeenCalledWith(['/m/c.aiff'])
+  })
 })

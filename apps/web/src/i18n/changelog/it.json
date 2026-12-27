@@ -1,5 +1,311 @@
 [
   {
+    "version": "1.58",
+    "date": "December 27, 2026",
+    "title": "Dividi un lato di vinile in brani",
+    "items": [
+      {
+        "text": "Hai registrato un lato intero di un vinile in una volta sola? «Dividi in brani…» lo salva come un file per ogni canzone. Surco propone dove tagliare e tu correggi a mano se ne sbaglia uno. La tua registrazione resta com'era.",
+        "in": "1.58.0"
+      },
+      {
+        "text": "Nella stessa finestra puoi cercare il disco. La durata dei suoi brani aiuta a mettere i tagli, e ogni canzone riceve i suoi tag e la sua copertina.",
+        "in": "1.58.0"
+      },
+      {
+        "text": "Fai clic destro su una cartella di playlist e scegli «Ordina per nome». Funziona in rekordbox, Traktor, Engine DJ e VirtualDJ, e si può annullare.",
+        "in": "1.58.0"
+      },
+      {
+        "text": "«Valutazione» ora è una regola delle liste smart di Surco. Chiedi per esempio i brani con più di 3 stelle. In Engine DJ contano le stelle che hai messo lì.",
+        "in": "1.58.0"
+      },
+      {
+        "text": "I nuovi cue che salvi in Engine DJ si chiamano «Cue 1», «Cue 2» e così via, come fa Engine.",
+        "in": "1.58.0"
+      },
+      {
+        "text": "Su Windows, salvare in Engine DJ non aspetta più che Surco finisca di leggere la tua libreria.",
+        "in": "1.58.0"
+      },
+      {
+        "text": "Alcuni dischi su Discogs mettono più canzoni in una riga. Ora Surco te le mostra una per una.",
+        "in": "1.58.0"
+      },
+      {
+        "text": "Su Mac, «Revisiona metadati» si apre subito dalla Lista, senza aspettare Apple Music.",
+        "in": "1.58.0"
+      }
+    ]
+  },
+  {
+    "version": "1.57",
+    "date": "December 26, 2026",
+    "title": "Liste con quello che suoni di più",
+    "items": [
+      {
+        "text": "«Riproduzioni» ora è una regola delle liste smart di Surco. Chiedi per esempio gli anni 90 con più di 3 riproduzioni, e la lista si tiene aggiornata da sola. Ogni programma conta le sue.",
+        "in": "1.57.0"
+      },
+      {
+        "text": "Ordina la Lista per genere, album o numero di brano e ogni riga ti mostra quel dato.",
+        "in": "1.57.0"
+      },
+      {
+        "text": "Su Windows, salvare le modifiche in Engine DJ non fallisce più se Surco sta leggendo la tua libreria nello stesso momento.",
+        "in": "1.57.0"
+      },
+      {
+        "text": "«Rivedi i metadati» confronta ogni genere per conto suo nei brani che ne hanno più di uno. Così corregge «Euro-disco, New Beat» quando il resto della tua musica dice «Euro-Disco».",
+        "in": "1.57.0"
+      },
+      {
+        "text": "Quando unifichi le grafie, Surco ti dice quale programma aveva un testo diverso e in quanti brani l'ha lasciato com'era.",
+        "in": "1.57.0"
+      },
+      {
+        "text": "Alcuni MP3 hanno un'altra data oltre all'anno. Ora Surco legge l'anno giusto.",
+        "in": "1.57.0"
+      }
+    ]
+  },
+  {
+    "version": "1.56",
+    "date": "December 25, 2026",
+    "title": "Un editor che ti dice cosa ha trovato",
+    "items": [
+      {
+        "text": "L'editor ha un nuovo design. Ogni sezione ha una barra del titolo che resta in alto mentre la scorri, così sai sempre dove sei. E niente si sposta quando arriva un'analisi.",
+        "in": "1.56.0"
+      },
+      {
+        "text": "«Uniforma il volume» mostra l'onda in alto e sempre nello stesso posto. Vedi subito cosa fa ogni opzione. Se il brano ha margine, ti dice di quanto può salire senza limiter e lo alzi con un clic.",
+        "in": "1.56.0"
+      },
+      {
+        "text": "I metadati occupano meno spazio. Il titolo e l'artista sono in grande accanto alla copertina, e le playlist di ogni programma hanno il loro gruppo.",
+        "in": "1.56.0"
+      },
+      {
+        "text": "«Qualità audio» si legge a colpo d'occhio. I valori sono in righe ed è segnato solo quello che va guardato. La dinamica non avvisa più sui brani che vanno bene.",
+        "in": "1.56.0"
+      },
+      {
+        "text": "«Taglio del silenzio» ti dice quanto silenzio c'è all'inizio e alla fine. Con «Taglia entrambi» lo togli in una volta.",
+        "in": "1.56.0"
+      },
+      {
+        "text": "«Riparazione vinile» ti dice dove sono i clic. Con «Ascolta i clic» li senti prima di decidere se ripararli.",
+        "in": "1.56.0"
+      },
+      {
+        "text": "Ordina una playlist per «Riproduzioni» e in alto trovi quello che hai suonato di più. Funziona con rekordbox, Traktor, Engine DJ, Serato, VirtualDJ e Apple Music.",
+        "in": "1.56.0"
+      },
+      {
+        "text": "Nelle impostazioni puoi scrivere i «Generi che non vuoi», come Electronic. Quando applichi un risultato, Surco mette al suo posto lo stile del disco.",
+        "in": "1.56.0"
+      },
+      {
+        "text": "Un brano che hai già tagliato, uniformato o riparato non viene elaborato di nuovo quando lo converti un'altra volta, nemmeno se chiudi Surco e ripristini la sessione.",
+        "in": "1.56.0"
+      },
+      {
+        "text": "Con una libreria grande su un disco di rete, il brano che scegli e quelli sullo schermo si riempiono per primi.",
+        "in": "1.56.0"
+      },
+      {
+        "text": "Le liste smart conservano i loro brani anche quando il disco su cui si trovano non è collegato.",
+        "in": "1.56.0"
+      },
+      {
+        "text": "Cambia le stelle di un brano di Engine DJ in Surco e le avrà anche Engine DJ. Prima si salvavano solo nel file.",
+        "in": "1.56.1"
+      },
+      {
+        "text": "Nella vista Lista ora puoi ordinare per «Genere». Lo trovi nel menu di ordinamento, dopo Artista.",
+        "in": "1.56.1"
+      },
+      {
+        "text": "«Nella tua libreria» mostra ogni programma su una sola riga, con i bit, i kbps e i kHz della tua copia.",
+        "in": "1.56.1"
+      },
+      {
+        "text": "I pulsanti e le righe non si spostano più mentre Surco cerca, misura o analizza.",
+        "in": "1.56.1"
+      },
+      {
+        "text": "Con Serato o VirtualDJ e più dischi collegati, Surco non si blocca più mentre cerca le tue librerie.",
+        "in": "1.56.1"
+      },
+      {
+        "text": "Se Engine DJ non accetta la modifica di un brano, il resto del lotto si salva lo stesso. Surco ti dice qual è stato.",
+        "in": "1.56.2"
+      },
+      {
+        "text": "In una finestra piccola, esportare e rinominare ora scorrono all'interno. I pulsanti restano sempre visibili.",
+        "in": "1.56.2"
+      }
+    ]
+  },
+  {
+    "version": "1.55",
+    "date": "December 23, 2026",
+    "title": "Liste smart e revisione rapida",
+    "items": [
+      {
+        "text": "Le liste smart di Surco. Con «Nuova lista smart» crei una lista da regole sui tag dei tuoi file, come raggruppamento, genere, BPM, tonalità o valutazione. Si tiene aggiornata da sola e compare nel tuo programma DJ come una playlist normale. Su Mac, il raggruppamento che metti in Music arriva anche nei tuoi WAV, così queste liste lo trovano.",
+        "in": "1.55.0"
+      },
+      {
+        "text": "Condividi il tuo modo di marcare. In Impostazioni, Cues, «Copia link» o «Esporta file…» mandano un flusso di Auto marca a un altro DJ. Chi lo riceve lo apre in Surco e si aggiunge ai suoi, senza sostituirne nessuno. Su getsurco.app/maneras-de-marcar trovi flussi pronti da provare.",
+        "in": "1.55.0"
+      },
+      {
+        "text": "Revisione rapida. Dopo aver allineato più brani, «Rivedi» ti porta uno a uno su quelli che Surco non ha osato toccare, con la griglia che propone disegnata sulla forma d'onda. Con A la accetti e con D la lasci com'è. Passa da sola al successivo e ⌘Z annulla l'ultimo.",
+        "in": "1.55.0"
+      },
+      {
+        "text": "Quando premi «Allinea», la griglia scivola da dov'era fino al suo posto. Quella di prima si vede un attimo e se ne va, quindi a riposo c'è una sola griglia sulla forma d'onda. Torna a vedersi finché tieni il puntatore su «Allinea».",
+        "in": "1.55.0"
+      },
+      {
+        "text": "«Allinea» ora corregge nell'editor una griglia che era fuori di mezzo battito, sul levare, quando la cassa si sente chiara. Con più brani non lo fa da solo e ti lascia il brano per l'editor. E ⌘Z annulla un «Allinea» anche se dopo hai toccato altro.",
+        "in": "1.55.0"
+      },
+      {
+        "text": "«Auto marca» ricorda quello che togli. Se togli una proposta con la sua ✕, non te la ripropone su quel brano. In Traktor, Engine DJ, Serato e VirtualDJ trova anche più drop di prima.",
+        "in": "1.55.0"
+      },
+      {
+        "text": "La lista mostra accanto a ogni titolo il dato per cui la ordini, come BPM, anno o valutazione. Un clic su quel dato lo cambia con un altro in tutte le righe.",
+        "in": "1.55.0"
+      },
+      {
+        "text": "Il filtro che metti nella Lista resta attivo quando passi al Player, in vista e con una ✕ per toglierlo. Così provi i mix solo con i brani che stavi guardando.",
+        "in": "1.55.0"
+      },
+      {
+        "text": "Con il clic destro su un brano lo cerchi su ogni fonte attiva, oltre che su Google. Se il brano ha già la sua uscita Discogs, «Apri su Discogs» ti ci porta direttamente.",
+        "in": "1.55.0"
+      },
+      {
+        "text": "Surco riconosce meglio quali brani hai già. Trova la tua copia anche quando l'artista è accreditato con altri, e non prende più per lo stesso brano due mix con lo stesso titolo e durata diversa.",
+        "in": "1.55.0"
+      },
+      {
+        "text": "Con la musica su un disco di rete, aprire e creare liste smart non lascia più Surco in attesa. E un brano che Surco ha già misurato non viene misurato di nuovo da solo.",
+        "in": "1.55.0"
+      },
+      {
+        "text": "Quando converti in un altro formato un brano della tua libreria DJ, ora scegli dove va. «Accanto all'originale» e «Cartella di destinazione» fanno una copia e lasciano la libreria com'è. «Sostituisci nella libreria» scambia il brano con il file nuovo.",
+        "in": "1.55.1"
+      }
+    ]
+  },
+  {
+    "version": "1.54",
+    "date": "December 19, 2026",
+    "title": "Griglia e cue in un clic",
+    "items": [
+      {
+        "text": "«Auto» e «Adatta la griglia» ora si chiamano «Allinea». La sua icona ti dice com'è andata e, passandoci sopra col mouse, a quanti ms dai beat era la griglia e a quanti è ora. Dopo l'allineamento, l'onda disegna sotto la griglia di prima, così vedi cosa è cambiato.",
+        "in": "1.54.0"
+      },
+      {
+        "text": "Allinea non mette più la griglia sui controtempi quando la cassa torna un po' in ritardo dopo una pausa, e non porta più fuori dai beat un tratto che ci stava sopra. Con più brani, «Ricontrolla» rilegge la griglia che il tuo programma ha adesso.",
+        "in": "1.54.0"
+      },
+      {
+        "text": "Cinque nuovi flussi in «Auto marca», da «Solo drop» a «Entrata e uscita». Il menu dei flussi disegna su un brano di esempio quali segni mette ciascuno. Una nuova installazione parte con «Entrata e drop», e se usavi già Surco tieni il tuo flusso.",
+        "in": "1.54.0"
+      },
+      {
+        "text": "Premere «Auto marca» mette in una volta tutto quello che trova, senza passare da «Accetta». Se non ti convince, un ⌘Z toglie tutto, griglia compresa. Quello che Surco propone da solo, all'apertura di un brano o su più brani insieme, aspetta ancora che lo accetti.",
+        "in": "1.54.0"
+      },
+      {
+        "text": "Se hai cambiato l'audio di un brano dopo che rekordbox l'ha analizzato, Surco ti avvisa invece di allineare su un'analisi che non vale più. Se la differenza è piccola, «Riallinea» porta i tuoi cue e la griglia sull'audio di oggi con un clic. Se è grande, ti chiede di rianalizzarlo in rekordbox.",
+        "in": "1.54.0"
+      },
+      {
+        "text": "I brani con più di 8 hot cue tuoi ora salvano la griglia e le modifiche di Surco, e tutti i tuoi hot cue restano. Se il tuo programma non accetta un salvataggio, l'editor te lo dice e non perdi niente, anche quando salvi più brani insieme.",
+        "in": "1.54.0"
+      },
+      {
+        "text": "Quando togli un doppione, i tuoi cue restano al loro posto anche se la copia che tieni è un altro rip. Surco misura la differenza tra i due audio e sposta i cue proprio di quella in rekordbox, Engine DJ, Traktor e VirtualDJ. Il brano finisce in «Da rivedere» così lo controlli.",
+        "in": "1.54.0"
+      },
+      {
+        "text": "Porta la tua libreria da un programma DJ a un altro con clic destro › «Porta in», su una playlist o su alcuni brani. Viaggiano i cue e le playlist con le loro cartelle, e i brani che mancano vengono aggiunti. Se il risultato non ti piace, «Annulla» rimette tutto com'era.",
+        "in": "1.54.0"
+      },
+      {
+        "text": "Organizza Engine DJ da Surco come rekordbox. Rinomina e sposta nell'albero playlist e playlist intelligenti, elimina playlist intelligenti, togli brani da una playlist e cambia il loro ordine.",
+        "in": "1.54.0"
+      },
+      {
+        "text": "Più brani a vista mentre prepari un set. La lista del Player ha righe più basse, e con un clic destro sui deck nascondi le «Onde in pila». Dove vedevi 14 brani ora ne vedi fino a 23.",
+        "in": "1.54.0"
+      },
+      {
+        "text": "Nel Player, la tonalità dei brani che legano con il deck si riempie di verde e il resto si spegne. «Intesa con» fa anche salire i brani con una lunga salita quando quello del deck ne ha una.",
+        "in": "1.54.0"
+      },
+      {
+        "text": "I pad di hot cue e i segni dell'onda piccola del deck rispondono appena premi, con più spazio per centrarli. I brani caricati prendono il colore del loro deck e ne portano la lettera, e il tempo del deck mostra un decimale, come su un CDJ.",
+        "in": "1.54.0"
+      },
+      {
+        "text": "Due nuovi avvisi. Se esci mentre suona la musica, Surco chiede prima, con «Continua ad ascoltare» a portata di mano. Se aggiungi a una playlist brani che ha già, scegli «Salta i ripetuti» o «Aggiungi comunque», come in rekordbox.",
+        "in": "1.54.0"
+      }
+    ]
+  },
+  {
+    "version": "1.53",
+    "date": "December 16, 2026",
+    "title": "Una griglia di cui fidarti",
+    "items": [
+      {
+        "text": "Auto regola la griglia solo quando la migliora. Prima di toccarla misura il risultato. Se non migliora, se sposterebbe un cue su un altro beat o se sente un altro tempo, la lascia com'è e ti dice perché.",
+        "in": "1.53.0"
+      },
+      {
+        "text": "Seleziona più brani, premi «Regola N brani» e Surco salva le griglie che migliorano senza toccare quelle dubbie. Finiscono tutte in «Da rivedere», dove vedi il motivo di ogni dubbia e puoi annullare qualsiasi regolazione. Una griglia che hai bloccato in rekordbox, o una a tempo unico che andrebbe divisa, resta com'è finché non la guardi tu.",
+        "in": "1.53.0"
+      },
+      {
+        "text": "Surco misura la griglia con più precisione, anche nei brani con break lunghi, e legge quella di rekordbox in ogni dettaglio. Dopo l'aggiornamento misura di nuovo la tua collezione una volta, in background, mentre continui a lavorare.",
+        "in": "1.53.0"
+      },
+      {
+        "text": "Il filtro «Cue fuori griglia» ora si chiama «Cue sbagliati». Ti tira fuori i brani con un cue fuori dal beat e, in rekordbox, anche quelli con un cue prima che parta la musica o fuori dall'1 della battuta. Ogni riga dice cosa non va.",
+        "in": "1.53.0"
+      },
+      {
+        "text": "In rekordbox, «Auto marca» mette il cue di inizio sul primo beat che suona, non nel silenzio prima, e non lascia più conti alla rovescia dove non suona niente. Se Surco aveva lasciato il cue di inizio nel silenzio, lo sposta quando marchi di nuovo il brano.",
+        "in": "1.53.0"
+      },
+      {
+        "text": "Preascolto in cuffia nel Player. In Impostazioni › Generali, scegli in «Cuffie» l'uscita delle tue cuffie e ogni canale ha il suo CUE, con MIX e LEVEL tra i deck.",
+        "in": "1.53.0"
+      },
+      {
+        "text": "Le playlist intelligenti di Engine DJ compaiono nel suo albero con i brani scelti dalle loro regole. Sono di sola lettura e si esportano su USB.",
+        "in": "1.53.0"
+      },
+      {
+        "text": "Con «Rimuovi il file di origine», nelle Impostazioni, Surco toglie l'originale quando la sua copia è già verificata nella cartella di uscita. Passa in Copie o nel cestino, oppure viene eliminato del tutto se in «Cosa viene salvato» scegli «Mai». Un brano che usa un programma DJ o Apple Music non viene mai rimosso.",
+        "in": "1.53.0"
+      },
+      {
+        "text": "Apri un programma DJ senza una lista scelta e Surco ti mostra «Tutti i brani», ora in cima al suo albero.",
+        "in": "1.53.0"
+      }
+    ]
+  },
+  {
     "version": "1.52",
     "date": "December 14, 2026",
     "title": "Serato come gli altri",

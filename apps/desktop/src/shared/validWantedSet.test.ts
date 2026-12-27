@@ -119,4 +119,27 @@ describe('validWantedSet, the only gate before a hand-edited set reaches master.
     expect(check([same[0], { ...same[1], kind: 3 }], loops)).toEqual({ ok: false, reason: 'loop' })
     expect(check([same[0], { ...same[1], color: 5 }], loops)).toEqual({ ok: false, reason: 'loop' })
   })
+
+  // Relocated onto today's audio, a loop moves with the piece of audio it holds, its start and
+  // its end each with their own: the save writes both. Any other move still shifts its start
+  // alone and is refused.
+  it('takes a loop moved by its piece in a relocated save, and no other move of it', () => {
+    const pieces = [
+      { fromMs: 0, shiftMs: -75 },
+      { fromMs: 159000, shiftMs: 70 },
+    ]
+    const loops: ExistingCue[] = [{ id: 'l', ms: 158000, kind: 2, color: 1, loop: true }]
+    const moved = [{ id: 'l', ms: 157925, kind: 2, color: 1 }]
+    expect(validWantedSet(moved, loops, pieces)).toEqual({ ok: true })
+    expect(validWantedSet(moved, loops)).toEqual({ ok: false, reason: 'loop' })
+    expect(validWantedSet([{ ...moved[0], ms: 158070 }], loops, pieces)).toEqual({
+      ok: false,
+      reason: 'loop',
+    })
+    expect(validWantedSet([{ ...moved[0], kind: 3 }], loops, pieces)).toEqual({
+      ok: false,
+      reason: 'loop',
+    })
+    expect(validWantedSet([{ ...moved[0], ms: 158000 }], loops, pieces)).toEqual({ ok: true })
+  })
 })

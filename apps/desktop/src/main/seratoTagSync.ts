@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { basename } from 'node:path'
 import type { LibraryTagSync, LibraryTagUpdate, MusicReviewField, TagChange } from '../shared/types'
+import { landedOf } from './libraryTagSync'
 import type { QueueApply, RekordboxQueue } from './rekordboxQueue'
 import type { TagsOp } from './rekordboxQueueOps'
 import { stillWaiting } from './rekordboxQueueWatch'
@@ -109,5 +110,6 @@ export async function syncTagOps(ops: TagsOp[], deps: TagQueueDeps): Promise<Lib
     outcomes,
   }
   if (outcomes.some((o) => o.applied) || others.notices.length > 0) deps.onApplied(others)
-  return count > 0 ? { outcome: 'updated', count } : { outcome: 'nothing' }
+  const kept = mine.filter((o) => o.notices.some((n) => n.code === 'tags-changed')).length
+  return landedOf(count, kept)
 }

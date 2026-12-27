@@ -8,6 +8,7 @@ import type {
   ScanVerdict,
   SpectrumResult,
   SpectrumVerdict,
+  SplitPiece,
   TrackProperties,
   WaveformResult,
   WaveformScan,
@@ -106,5 +107,17 @@ export interface AudioAnalysisIpc {
   'audio:waveformWindow': {
     args: [inputPath: string, startSec: number, durSec: number, buckets: number]
     result: { peaks: number[]; rms: number[] } | null
+  }
+  'audio:sideLevels': {
+    args: [inputPath: string]
+    result: number[] | null
+  }
+  'audio:splitSide': {
+    args: [inputPath: string, pieces: SplitPiece[]]
+    result: string[]
+  }
+  'audio:cancelSplitSide': {
+    args: [inputPath: string]
+    result: undefined
   }
 }

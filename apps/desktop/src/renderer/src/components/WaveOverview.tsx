@@ -13,6 +13,8 @@ interface Props {
   // The slice the zoomed strip above shows, as 0..1 fractions of the track.
   view: { from: number; to: number }
   marks: number[]
+  // The clicks will be repaired: the marks take the colour they have on the strip above.
+  repaired: boolean
   atSec: number
   // Asks for the view to start at this fraction; the owner clamps and scrolls.
   onPan: (from: number) => void
@@ -22,7 +24,15 @@ interface Props {
 // Zoomed in, the strip alone hides where you are and where the other clicks are; this
 // answers both and is the handle a mouse needs to get there — grab the box and drag it,
 // or click anywhere else to centre the view there.
-export function WaveOverview({ wave, color, view, marks, atSec, onPan }: Props): React.JSX.Element {
+export function WaveOverview({
+  wave,
+  color,
+  view,
+  marks,
+  repaired,
+  atSec,
+  onPan,
+}: Props): React.JSX.Element {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const grabRef = useRef<number | null>(null)
   const span = view.to - view.from
@@ -70,7 +80,7 @@ export function WaveOverview({ wave, color, view, marks, atSec, onPan }: Props):
       {clickMarks(marks, dur, { from: 0, to: 1 }).map((m) => (
         <span
           key={m.sec}
-          className="pointer-events-none absolute inset-y-0 w-px bg-warn"
+          className={`pointer-events-none absolute inset-y-0 w-px ${repaired ? 'bg-good' : 'bg-warn'}`}
           style={{ left: `${m.pct}%` }}
         />
       ))}

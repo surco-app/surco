@@ -9,6 +9,8 @@ import { type CueQuantize, quantizeOf } from '../shared/cueQuantize'
 import { CUE_SLOTS } from '../shared/cueSlots'
 import { hasDjCues } from '../shared/djCues'
 import type { DjProgram } from '../shared/djProgram'
+import type { GridReviews } from '../shared/gridReview'
+import { type ProposalRefusal, refusedMsOf } from '../shared/proposalRefusals'
 import type { Settings, TrackCues } from '../shared/types'
 import type { AutoMarkPending, PendingMark } from './autoMarkPending'
 import type { CueSource } from './cueSource'
@@ -17,6 +19,7 @@ import type { ProvisionalList } from './rekordboxProvisional'
 import type { RekordboxQueue } from './rekordboxQueue'
 import type { OpOutcome } from './rekordboxQueueOps'
 import type { ReplacedStore } from './replacedStore'
+import { surcoLeavesAlone } from './surcoLeavesAlone'
 
 export interface AutoMarkDeps {
   enabled: () => boolean
@@ -33,7 +36,10 @@ export interface AutoMarkDeps {
     applyQuietly: () => void
   }
   taste: () => DropTaste | null
+  refused: () => ProposalRefusal[]
   unsaved: () => ReadonlySet<string>
+  // What the DJ reviewed, among it the audio of tracks a few frames off their file.
+  reviews: () => GridReviews
   provisional: Pick<ProvisionalList, 'add'>
   newId?: () => string
 }
@@ -50,8 +56,14 @@ async function readingOf(
   contentId: string,
   read: TrackCues,
   source: CueSource,
+  reviews: () => GridReviews,
 ): Promise<Reading | null> {
   if (read.analysed && read.grid.length > 0) {
+    // Its grid and phrases are of another audio, or sit a few frames off the file and nobody
+    // reviewed them: it waits, as an unanalysed track does, for the program to analyse the file
+    // that plays or the DJ to look at it. With the file's length unknown it does not wait:
+    // rekordbox's marks come from its own wave, decoding nothing that would ever give it.
+    if (surcoLeavesAlone(contentId, read, reviews())) return null
     const input =
       program === 'rekordbox'
         ? await source
@@ -59,9 +71,9 @@ async function readingOf(
             .then((words) => (words ? { grid: read.grid, phrases: read.phrases, words } : null))
         : await source.dropInput(contentId, 'low')
     if (!input) return null
-    const { cues, grid, strong, phrases } = read
+    const { cues, grid, strong, phrases, soundFromMs, soundToMs } = read
     return {
-      read: { cues, grid, strong, phrases },
+      read: { cues, grid, strong, phrases, soundFromMs, soundToMs },
       input,
       quantize: null,
       provisional: false,
@@ -79,6 +91,7 @@ async function readingOf(
       strong: read.strong,
       phrases: [],
       soundFromMs: read.soundFromMs,
+      soundToMs: read.soundToMs,
     },
     input: { grid, phrases: [], words: surco.words },
     quantize: 'beat',
@@ -104,7 +117,7 @@ async function markOne(
     pending.remove(mark.path, program)
     return false
   }
-  const reading = await readingOf(program, contentId, read, source)
+  const reading = await readingOf(program, contentId, read, source, deps.reviews)
   if (!reading) return false
   const settings = deps.settings()
   const wanted = autoMarkNew({
@@ -116,6 +129,7 @@ async function markOne(
     quantize: reading.quantize ?? quantizeOf(read, settings.cueQuantize),
     lettersByTime: settings.cueLettersByTime,
     slots: CUE_SLOTS[program],
+    refused: refusedMsOf(deps.refused(), contentId, read.durationMs),
   })
   if (!wanted) {
     pending.remove(mark.path, program)

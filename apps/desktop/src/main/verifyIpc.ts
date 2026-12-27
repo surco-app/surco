@@ -230,15 +230,17 @@ interface RequeueTarget<T> {
 // first repoint carried: that one never touched the row, and all of them go with the move in
 // the same write. A row already moved is not found by the old path, so nothing shifts twice.
 // rekordbox takes the review's tags with the move too, as its check does not read them. The
-// grid and the stars are left out, so a repoint still queued for the source, which may carry
-// them, is left as it is and only applied. True when the library is not there to take
-// it now.
+// grid and the stars of Traktor's patch are left out, so a repoint still queued for the source,
+// which may carry them, is left as it is and only applied. The stars a save changed for Engine
+// DJ go with the move: by a retry the editor holds them as loaded, and no later save hands
+// them again. True when the library is not there to take it now.
 type Move = {
   from: string
   to: string
   audio?: { cueShiftMs: number }
   engineShift?: EngineShift
   fromBytes?: number
+  engineRating?: number
   reanalyse?: true
   snapToGrid?: true
   names?: VerifyEntry['names']
@@ -264,6 +266,7 @@ export function libraryRequeue(queues: {
               ...(e.cueShiftMs === undefined ? {} : { audio: { cueShiftMs: e.cueShiftMs } }),
               ...(e.engineShift ? { engineShift: e.engineShift } : {}),
               ...(e.fromBytes === undefined ? {} : { fromBytes: e.fromBytes }),
+              ...(e.engineRating === undefined ? {} : { engineRating: e.engineRating }),
               ...(e.reanalyse ? { reanalyse: true as const } : {}),
               ...(e.snapToGrid ? { snapToGrid: true as const } : {}),
               ...(e.names ? { names: e.names } : {}),

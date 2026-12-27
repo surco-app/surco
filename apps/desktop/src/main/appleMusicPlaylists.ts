@@ -146,6 +146,7 @@ export function buildPlaylistTracksScript(persistentId: string, from = 1, to?: n
     // all 400 of one playlist). Importing those would write stars nobody gave, so the kind
     // travels too and only `user` survives the parse.
     '  set theRatingKinds to rating kind of tracks f thru u of theList',
+    '  set thePlays to played count of tracks f thru u of theList',
     'end tell',
     'if class of theLocs is not list then set theLocs to {theLocs}',
     'if class of thePids is not list then set thePids to {thePids}',
@@ -157,6 +158,7 @@ export function buildPlaylistTracksScript(persistentId: string, from = 1, to?: n
     'if class of theBpms is not list then set theBpms to {theBpms}',
     'if class of theRatings is not list then set theRatings to {theRatings}',
     'if class of theRatingKinds is not list then set theRatingKinds to {theRatingKinds}',
+    'if class of thePlays is not list then set thePlays to {thePlays}',
     'set out to {}',
     'repeat with i from 1 to count of thePids',
     '  set loc to item i of theLocs',
@@ -171,9 +173,10 @@ export function buildPlaylistTracksScript(persistentId: string, from = 1, to?: n
     '  end if',
     // Unit separator between fields, record separator between rows. Grouping and comment
     // are user-typed, so both a tab and a newline can really appear inside them, and with
-    // ten columns one stray tab would misread every field after it. These two control
+    // this many columns one stray tab would misread every field after it. These two control
     // characters cannot be typed into a Music field.
-    '  set end of out to p & (ASCII character 31) & (item i of thePids) & (ASCII character 31) & (item i of theGroupings) & (ASCII character 31) & (item i of theYears) & (ASCII character 31) & (item i of theComments) & (ASCII character 31) & (item i of theTrackNos) & (ASCII character 31) & (item i of theDiscNos) & (ASCII character 31) & (item i of theBpms) & (ASCII character 31) & (item i of theRatings) & (ASCII character 31) & (item i of theRatingKinds)',
+    // The empty field holds the place of the modified date, which only the database read sends.
+    '  set end of out to p & (ASCII character 31) & (item i of thePids) & (ASCII character 31) & (item i of theGroupings) & (ASCII character 31) & (item i of theYears) & (ASCII character 31) & (item i of theComments) & (ASCII character 31) & (item i of theTrackNos) & (ASCII character 31) & (item i of theDiscNos) & (ASCII character 31) & (item i of theBpms) & (ASCII character 31) & (item i of theRatings) & (ASCII character 31) & (item i of theRatingKinds) & (ASCII character 31) & "" & (ASCII character 31) & (item i of thePlays)',
     'end repeat',
     "set AppleScript's text item delimiters to (ASCII character 30)",
     'return (total as text) & (ASCII character 29) & (out as text)',
@@ -254,6 +257,8 @@ export function parsePlaylistTracks(stdout: string): AppleMusicPlaylistTracks {
       const rating = Number(f[8])
       if (Number.isFinite(rating) && rating > 0) entry.rating = rating
     }
+    const plays = Number(f[11])
+    if (plays > 0) entry.playCount = plays
     meta[path] = entry
   }
   return { paths, persistentIds, meta, missing, ...told }
@@ -317,6 +322,7 @@ export function buildLibraryPlaylistScript(
     "const ratings = col('rating')",
     "const computed = col('ratingComputed')",
     "const modified = col('modifiedDate')",
+    "const plays = col('playCount')",
     "const text = (v) => (v === null || v === undefined ? '' : String(v))",
     recent
       ? 'const order = picked.map((_, k) => k).sort((a, b) => added[picked[b]] - added[picked[a]])'
@@ -324,7 +330,7 @@ export function buildLibraryPlaylistScript(
     'const rows = order.map((i) =>',
     "  ['', hex(pids[i]), text(groupings[i]), text(years[i]), text(comments[i]),",
     '   text(trackNos[i]), text(discNos[i]), text(bpms[i]), text(ratings[i]),',
-    "   computed[i] ? 'computed' : 'user', modified[i] ? String(modified[i].getTime()) : ''].join('\\u001f'))",
+    "   computed[i] ? 'computed' : 'user', modified[i] ? String(modified[i].getTime()) : '', text(plays[i])].join('\\u001f'))",
     "order.length + '\\u001d' + rows.join('\\u001e')",
   ].join('\n')
 }
@@ -569,8 +575,21 @@ export async function readLibraryPlaylist(
     .split(RS)
     .filter(Boolean)
     .map((row) => row.split(US))
-  let known = loadTrackLocations()
   const modifiedOf = new Map(rows.map((f) => [f[1], f[10] ?? '']))
+  const known = await currentLocations(modifiedOf, run, exists, mounts)
+  const body = rows.map((f) => [known[f[1]]?.path ?? '', ...f.slice(1)].join(US))
+  return parsePlaylistTracks(`${stdout.slice(0, at + 1)}${body.join(RS)}`)
+}
+
+// Each track's file, by persistent ID: the one kept from before when Music has not modified
+// the track since and its folder was not moved, otherwise asked of Music again.
+async function currentLocations(
+  modifiedOf: Map<string, string>,
+  run: typeof runOsascript,
+  exists: (path: string) => Promise<boolean>,
+  mounts: () => Promise<string[]>,
+): Promise<TrackLocations> {
+  let known = loadTrackLocations()
   const shares = await mounts()
   const onShare = (path: string) => shares.some((m) => path.startsWith(`${m}/`))
   const checked: string[] = []
@@ -594,8 +613,103 @@ export async function readLibraryPlaylist(
       (movedRoots.has(mediaRoot(known[pid].path)) && (gone.has(pid) || onShare(known[pid].path))),
   )
   if (stale.length > 0) known = await resolveAgain(new Map(stale), run)
-  const body = rows.map((f) => [known[f[1]]?.path ?? '', ...f.slice(1, 10)].join(US))
-  return parsePlaylistTracks(`${stdout.slice(0, at + 1)}${body.join(RS)}`)
+  return known
+}
+
+// Every library track with a grouping, from the database in one read: Music keeps a WAV's
+// grouping in its library and never writes it into the file (measured: 589 WAVs grouped
+// «Bases» in Music, none with a grouping on disk). Three bulk columns, as the playlist read;
+// the grouping sits between two fields of fixed shape, so a tab or newline in it reads whole.
+export function buildLibraryGroupingsScript(): string {
+  return [
+    "ObjC.import('iTunesLibrary')",
+    "const hex = (n) => BigInt(n).toString(16).toUpperCase().padStart(16, '0')",
+    "const lib = $.ITLibrary.libraryWithAPIVersionError('1.0', null)",
+    'const lists = lib.allPlaylists',
+    'let found = null',
+    'for (let i = 0; i < lists.count && !found; i++) {',
+    '  const p = lists.objectAtIndex(i)',
+    '  if (p.master) found = p',
+    '}',
+    "if (!found) throw new Error('library playlist not in the library database')",
+    'const col = (key) => ObjC.deepUnwrap(found.items.valueForKeyPath(key)) || []',
+    "const groupings = col('grouping')",
+    "const pids = col('persistentID.description')",
+    "const modified = col('modifiedDate')",
+    'const rows = []',
+    'groupings.forEach((g, i) => {',
+    "  if (typeof g === 'string' && g.trim())",
+    "    rows.push([hex(pids[i]), g, modified[i] ? String(modified[i].getTime()) : ''].join('\\u001f'))",
+    '})',
+    "rows.join('\\u001e')",
+  ].join('\n')
+}
+
+const PID_FIELD = /^[0-9A-F]{16}$/
+
+export interface MusicGroupingRow {
+  persistentId: string
+  grouping: string
+  modified: string
+}
+
+// The rows alone: no file is resolved here, which is what asks the NAS track by track.
+export async function readMusicGroupings(
+  run: typeof runOsascript = runOsascript,
+): Promise<MusicGroupingRow[]> {
+  const stdout = await run(buildLibraryGroupingsScript(), {
+    maxBuffer: 64 * 1024 * 1024,
+    language: 'JavaScript',
+  })
+  return stdout
+    .replace(/\n$/, '')
+    .split(RS)
+    .flatMap((row) => {
+      const persistentId = row.slice(0, 16)
+      const last = row.lastIndexOf(US)
+      const grouping = row.slice(17, last).trim()
+      if (!PID_FIELD.test(persistentId) || row[16] !== US || last <= 16 || !grouping) return []
+      return [{ persistentId, grouping, modified: row.slice(last + 1) }]
+    })
+}
+
+// Each track's file, checked as a playlist's are: kept from before unless Music modified the
+// track or moved its folder; only the rest are asked of the NAS. A track with no file is left out.
+export async function locateMusicTracks(
+  tracks: { persistentId: string; modified: string }[],
+  run: typeof runOsascript = runOsascript,
+  exists: (path: string) => Promise<boolean> = fileExists,
+  mounts: () => Promise<string[]> = networkMounts,
+): Promise<Map<string, string>> {
+  const known = await currentLocations(
+    new Map(tracks.map((t) => [t.persistentId, t.modified])),
+    run,
+    exists,
+    mounts,
+  )
+  return new Map(
+    tracks.flatMap((t) => {
+      const path = known[t.persistentId]?.path
+      return path ? [[t.persistentId, path] as const] : []
+    }),
+  )
+}
+
+// Where Music has one track now, asked past the kept files: one location read, for the file
+// the fill is about to write.
+export async function musicLocationNow(
+  persistentId: string,
+  run: typeof runOsascript = runOsascript,
+): Promise<string | null> {
+  const answer = await run(buildLocationsScript([persistentId]), {
+    maxBuffer: 1024 * 1024,
+    language: 'JavaScript',
+  })
+  for (const row of answer.replace(/\n$/, '').split(RS)) {
+    const [pid, path] = row.split(US)
+    if (pid === persistentId && path) return path
+  }
+  return null
 }
 
 // Which tracks every playlist holds, by persistent ID, from the library database: no file is
@@ -647,7 +761,7 @@ export function buildEntriesScript(persistentIds: string[]): string {
     `    set theMatches to (every track of library playlist 1 whose persistent ID is ${appleScriptString(persistentId)})`,
     '    if (count of theMatches) > 0 then',
     '      set theTrack to item 1 of theMatches',
-    '      set end of found to {location of theTrack, persistent ID of theTrack, grouping of theTrack, year of theTrack, comment of theTrack, track number of theTrack, disc number of theTrack, bpm of theTrack, rating of theTrack, rating kind of theTrack}',
+    '      set end of found to {location of theTrack, persistent ID of theTrack, grouping of theTrack, year of theTrack, comment of theTrack, track number of theTrack, disc number of theTrack, bpm of theTrack, rating of theTrack, rating kind of theTrack, played count of theTrack}',
     '    end if',
     '  on error errText number errNum',
     `    ${RETHROW_QUIT}`,
@@ -667,7 +781,7 @@ export function buildEntriesScript(persistentIds: string[]): string {
     '      set p to POSIX path of loc',
     '    end try',
     '  end if',
-    '  set end of out to p & (ASCII character 31) & (item 2 of theRow) & (ASCII character 31) & (item 3 of theRow) & (ASCII character 31) & (item 4 of theRow) & (ASCII character 31) & (item 5 of theRow) & (ASCII character 31) & (item 6 of theRow) & (ASCII character 31) & (item 7 of theRow) & (ASCII character 31) & (item 8 of theRow) & (ASCII character 31) & (item 9 of theRow) & (ASCII character 31) & (item 10 of theRow)',
+    '  set end of out to p & (ASCII character 31) & (item 2 of theRow) & (ASCII character 31) & (item 3 of theRow) & (ASCII character 31) & (item 4 of theRow) & (ASCII character 31) & (item 5 of theRow) & (ASCII character 31) & (item 6 of theRow) & (ASCII character 31) & (item 7 of theRow) & (ASCII character 31) & (item 8 of theRow) & (ASCII character 31) & (item 9 of theRow) & (ASCII character 31) & (item 10 of theRow) & (ASCII character 31) & "" & (ASCII character 31) & (item 11 of theRow)',
     'end repeat',
     "set AppleScript's text item delimiters to (ASCII character 30)",
     'return out as text',

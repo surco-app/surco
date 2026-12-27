@@ -104,3 +104,12 @@ describe('the beta block', () => {
     for (const item of [...beta.items, ...betaOf(enLocale).items]) expect(item.trim()).not.toBe('')
   })
 })
+
+// The page prints the Spanish dates as written, so one pasted from the English file shows up
+// in English in the middle of a Spanish list.
+describe('Spanish release dates', () => {
+  it('are written in Spanish', () => {
+    const dates = (es as Release[]).map((r) => r.date)
+    expect(dates.filter((d) => !/^\d{1,2} de [a-z]+ de \d{4}$/.test(d))).toEqual([])
+  })
+})

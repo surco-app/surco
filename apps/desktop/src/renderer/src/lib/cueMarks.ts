@@ -31,7 +31,6 @@ export interface CueDiff {
   focused: boolean
 }
 
-export const GHOST_OPACITY = 0.5
 export const GONE_OPACITY = 0.3
 export const DROPPED_OPACITY = 0.3
 export const DIFF_REST_OPACITY = 0.25

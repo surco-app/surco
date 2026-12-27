@@ -26,6 +26,9 @@ import {
   virtualdjEditFiles,
 } from './virtualdjListsWrite'
 
+// Where these tests mount drives: nowhere a track lives, so no test makes a drive library.
+const NO_VOLUMES = join(tmpdir(), 'surco-vdj-no-volumes')
+
 const fixture = join(__dirname, 'virtualdjFixtures')
 const LIST_HEAD = '<?xml version="1.0" encoding="UTF-8"?>\r\n<VirtualFolder noDuplicates="no">\r\n'
 const FOLDER = readFileSync(join(fixture, 'MyLists', 'Carpeta.vdjfolder'))
@@ -662,6 +665,17 @@ describe('applyVirtualdjListOps', () => {
     expect(lib.bytes('Surco escrita.vdjfolder')).toEqual(original('Surco escrita.vdjfolder'))
   })
 
+  it('sorts the lists of a folder by their order lines alone, skipping one that has gone', async () => {
+    const lib = library()
+    await lib.run({
+      kind: 'sortNodes',
+      parentId: 'root',
+      ids: ['Surco prueba', 'Ya no esta', 'Surco escrita', 'Carpeta'],
+    })
+    expect(lib.text('order')).toBe('Surco prueba\nSurco escrita\nCarpeta\n')
+    expect(lib.bytes('Surco escrita.vdjfolder')).toEqual(original('Surco escrita.vdjfolder'))
+  })
+
   it('leaves every list it did not change byte for byte as VirtualDJ wrote it', async () => {
     const lib = library()
     await lib.run({
@@ -753,7 +767,7 @@ describe('the VirtualDJ list queue', () => {
       store: { read: () => null, write: () => {}, setAside: () => {} },
       collection: () => lib.dir,
       applyBatch: (_c, ops, ensureClosed, stillQueued) =>
-        applyVirtualdjBatch(ops, { ...lib.deps, ensureClosed, stillQueued }),
+        applyVirtualdjBatch(ops, { ...lib.deps, volumes: NO_VOLUMES, ensureClosed, stillQueued }),
       repoint: async () => [],
       nodeStamps: async () => ({}),
       onChange: () => {},

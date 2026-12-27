@@ -24,6 +24,7 @@ export function Tooltip({
   hint,
   hoverOnly = false,
   showIf,
+  shown,
 }: {
   label: string
   // An optional keyboard chord (e.g. "⌘O"), shown dimmed after the label so a control's
@@ -38,6 +39,11 @@ export function Tooltip({
   // Asked when the pointer or focus arrives, never while rendering, so a trigger can measure
   // its own layout (is the text cut?) without every row paying for it up front.
   showIf?: () => boolean
+  // Raised with no pointer or focus on the trigger, to confirm an action that just ended (a
+  // link copied from its menu). It hangs under the trigger with its right edge on the
+  // trigger's, so a button at the right edge of a dialog keeps it inside the dialog. The
+  // trigger takes it down by emptying the label.
+  shown?: boolean
 }): React.JSX.Element {
   const markerRef = useRef<HTMLSpanElement>(null)
   const [pos, setPos] = useState<{ x: number; y: number; flipX: boolean } | null>(null)
@@ -47,6 +53,9 @@ export function Tooltip({
   // The mount effect's own hide, so the document-level Escape below resets the same
   // closure state the trigger's listeners do instead of only clearing the position.
   const hideRef = useRef<() => void>(() => setPos(null))
+  const revealRef = useRef<() => void>(() => {})
+  const revealAtEndRef = useRef<() => void>(() => {})
+  const focusHeldRef = useRef(false)
   const showIfRef = useRef(showIf)
   showIfRef.current = showIf
   const visible = pos !== null && label !== ''
@@ -133,6 +142,7 @@ export function Tooltip({
       onMove(e)
     }
     const onLeave = (): void => {
+      focusHeldRef.current = false
       clearTimer()
       shown = false
       stopTracking()
@@ -159,16 +169,32 @@ export function Tooltip({
     // Keyboard users get the same hint: with no cursor to follow, anchor it to the
     // trigger's box, and let Escape dismiss it without moving focus (WCAG 1.4.13). Focus
     // skips the hover delay — the wait only earns its keep against an idle pointer.
-    const onFocus = (): void => {
-      if (pointerFocus || isReturningFocus()) return
-      if (showIfRef.current && !showIfRef.current()) return
+    const reveal = (): void => {
       clearTimer()
       shown = true
       setInstant(true)
       const { x, y } = anchor()
       showAt(x, y)
     }
+    const onFocus = (): void => {
+      if (pointerFocus || isReturningFocus()) return
+      // Kept down only by what the text measures now: the text may change while the focus
+      // stays, and the reveal is owed once it does (below).
+      if (showIfRef.current && !showIfRef.current()) {
+        focusHeldRef.current = true
+        return
+      }
+      reveal()
+    }
     hideRef.current = onLeave
+    revealRef.current = reveal
+    revealAtEndRef.current = () => {
+      clearTimer()
+      shown = true
+      setInstant(true)
+      const r = trigger.getBoundingClientRect()
+      setPos({ x: r.right + OFFSET, y: r.bottom, flipX: true })
+    }
     trigger.addEventListener('pointerenter', onEnter)
     // An editable trigger opts out of the focus reveal (it would cover the text being
     // typed); the pointer listeners above still give it a normal hover hint.
@@ -193,6 +219,27 @@ export function Tooltip({
     }
   }, [hoverOnly])
 
+  useEffect(() => {
+    if (shown) revealAtEndRef.current()
+  }, [shown])
+
+  // A trigger's text can change while it holds the focus (a select hands the focus back before
+  // it draws the option just picked), and the focus asked about the text before the change.
+  // Asked again once the new text is laid out, a hint that no longer applies goes down, and one
+  // the focus held back for a whole text comes up for a cut one.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: label is not read inside, but a new label is the trigger's new text, which is what has to be measured again.
+  useLayoutEffect(() => {
+    const showIf = showIfRef.current
+    if (!showIf) return
+    if (visible && !showIf()) {
+      hideRef.current()
+      focusHeldRef.current = !!markerRef.current?.parentElement?.contains(document.activeElement)
+    } else if (!visible && focusHeldRef.current && showIf()) {
+      focusHeldRef.current = false
+      revealRef.current()
+    }
+  }, [visible, label])
+
   // While it shows, the hint is the description of the control it belongs to: a portal
   // tooltip is otherwise unreachable to a screen reader. It goes on the nearest interactive
   // element (the trigger itself or the button it sits in), and is skipped when that
@@ -207,8 +254,13 @@ export function Tooltip({
     if ((target.getAttribute('aria-label') ?? target.textContent?.trim()) === label) return
     const before = target.getAttribute('aria-describedby')
     target.setAttribute('aria-describedby', before ? `${before} ${id}` : id)
+    // Only its own id goes: the control may have changed the rest while the hint was up.
     return () => {
-      if (before) target.setAttribute('aria-describedby', before)
+      const rest = (target.getAttribute('aria-describedby') ?? '')
+        .split(' ')
+        .filter((part) => part && part !== id)
+        .join(' ')
+      if (rest) target.setAttribute('aria-describedby', rest)
       else target.removeAttribute('aria-describedby')
     }
   }, [visible, id, label])

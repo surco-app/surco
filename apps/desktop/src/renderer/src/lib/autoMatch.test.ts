@@ -922,6 +922,23 @@ describe('acceptReviewPatch', () => {
     expect(patch?.matchProvider).toBe('discogs')
   })
 
+  // Accepting from the list is the same apply as a click in the editor, so the genres the
+  // DJ listed as unwanted must stay out here too, or the setting would hold on one path only.
+  it('leaves out the genres the DJ ignores, like the editor does', () => {
+    const rel = release(1, { genres: ['Electronic'], styles: ['House'] })
+    const t = track({
+      reviewMatch: {
+        release: rel,
+        track: { position: '1', title: 'One' },
+        result: searchResult(1),
+      },
+    })
+    expect(acceptReviewPatch(t)?.meta?.genre).toBe('Electronic')
+    expect(
+      acceptReviewPatch(t, undefined, undefined, false, false, ['electronic'])?.meta?.genre,
+    ).toBe('House')
+  })
+
   it('replaces a small embedded cover only when the setting asks for it, since accepting from the list is a batch apply like the editor', () => {
     const rel = release(1, {
       images: [{ type: 'primary', uri: 'https://d/c.jpg', resource_url: '' }],

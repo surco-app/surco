@@ -19,12 +19,15 @@ const row = (path: string, artist: string, over: Partial<TrackItem> = {}): Track
     ...over,
   }
 }
+const signed = (title: string, genre: string) =>
+  trackSignature({ meta: { ...emptyMetadata(), title, genre } })
 let api: Record<string, ReturnType<typeof vi.fn>>
 let askToApply: ReturnType<typeof vi.fn>
 beforeEach(() => {
   askToApply = vi.fn().mockResolvedValue({})
   api = {
     appleMusicFileEntries: vi.fn().mockResolvedValue({ consulted: true, entries: {} }),
+    cancelMusicFileEntries: vi.fn().mockResolvedValue(undefined),
     applyListFixes: vi.fn().mockResolvedValue([]),
     cancelListFixes: vi.fn().mockResolvedValue(undefined),
     onListFixProgress: vi.fn(() => () => {}),
@@ -77,6 +80,22 @@ describe('listReviewSource', () => {
         { path: '/m/c.aiff', title: 'Song' },
       ],
       true,
+    )
+  })
+
+  // A file Music is never asked about would be written without its Music entry following.
+  it('asks Music about a track whose fix is one genre of several', async () => {
+    const rows = [
+      row('/m/a.aiff', 'A', { diskSignature: signed('One', 'Euro-Disco') }),
+      row('/m/b.aiff', 'B', { diskSignature: signed('Two', 'Euro-disco; New Beat') }),
+    ]
+    await source(rows, { genreSeparator: () => '; ' }).load()
+    expect(api.appleMusicFileEntries).toHaveBeenCalledWith(
+      [
+        { path: '/m/a.aiff', title: 'One' },
+        { path: '/m/b.aiff', title: 'Two' },
+      ],
+      false,
     )
   })
 
@@ -382,6 +401,21 @@ describe('listReviewSource', () => {
       await s.load()
       expect(api.appleMusicFileEntries).toHaveBeenCalledTimes(2)
     })
+  })
+
+  // Music can take minutes on a library in a NAS, and nothing the review finds depends on it.
+  it('shows what the files say without asking Music', () => {
+    const s = source([row('/m/a.aiff', 'A'), row('/m/b.aiff', 'A', { loadingMeta: true })])
+    const shown = s.preview?.()
+    expect(shown?.entries.map((e) => e.id)).toEqual(['/m/a.aiff'])
+    expect(shown?.skipped).toBe(1)
+    expect(shown?.musicConsulted).toBeUndefined()
+    expect(api.appleMusicFileEntries).not.toHaveBeenCalled()
+  })
+
+  it('takes its question to Music back when the review closes', () => {
+    source([]).close?.()
+    expect(api.cancelMusicFileEntries).toHaveBeenCalledTimes(1)
   })
 
   // Only a file in some group can be written or removed, so only those need Music. Asking

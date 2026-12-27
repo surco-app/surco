@@ -46,7 +46,7 @@ function settledDuration(result: Settled<unknown>): number | null | undefined {
 }
 
 export function useCopyVerdicts(herePath: string, copyPaths: string[]): CopyVerdictState[] {
-  const { i18n } = useTranslation()
+  const { t: tr, i18n } = useTranslation()
   const on = copyPaths.length > 0 && !!herePath
   const results = useQueries({
     queries: [
@@ -99,7 +99,7 @@ export function useCopyVerdicts(herePath: string, copyPaths: string[]): CopyVerd
       wanted,
     )
     const props = results[start + FACTS_PER_FILE + 2].data as TrackProperties | null | undefined
-    const format = props ? libraryCopyFormat(props, path, i18n.language) : ''
+    const format = props ? libraryCopyFormat(props, path, tr, i18n.language) : ''
     const measuring = hereFacts === undefined || copy === undefined || pair === undefined
     const verdict =
       hereFacts && copy && pair !== undefined ? compareCopies(hereFacts, copy, pair) : null

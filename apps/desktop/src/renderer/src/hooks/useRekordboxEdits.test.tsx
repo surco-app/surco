@@ -152,7 +152,10 @@ describe('useRekordboxEdits', () => {
       wrapper,
     })
     await act(async () => {
-      await result.current({ kind: 'rename', playlistId: '7', name: 'X' }, 'Sesion')
+      await result.current(
+        { kind: 'insertSeparator', playlistId: '7', beforeLinkId: '1' },
+        'Sesion',
+      )
     })
     expect(beforeWrite).not.toHaveBeenCalled()
   })
@@ -206,7 +209,10 @@ describe('useRekordboxEdits', () => {
     const { result } = renderHook(() => useRekordboxEdits(vi.fn(), 'engine'), { wrapper })
     let answer: RekordboxEditResult | undefined
     await act(async () => {
-      answer = await result.current({ kind: 'rename', playlistId: '7', name: 'X' }, 'Sesion')
+      answer = await result.current(
+        { kind: 'insertSeparator', playlistId: '7', beforeLinkId: '1' },
+        'Sesion',
+      )
     })
     expect(answer).toEqual({ applied: false, reason: 'read-only' })
     expect(dj.editPlaylist).not.toHaveBeenCalled()

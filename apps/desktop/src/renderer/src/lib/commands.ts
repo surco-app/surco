@@ -1,5 +1,7 @@
 import { autoMatchAvailable } from '../../../shared/autoMatch'
+import { DONATE_URL } from '../../../shared/donate'
 import { resolveJobFormat } from '../../../shared/format'
+import { isLosslessFile } from '../../../shared/sideCuts'
 import { isLibraryTrack } from '../../../shared/trackOrigin'
 import type {
   DeclickConfig,
@@ -13,10 +15,9 @@ import i18n from '../i18n'
 import type { TrackItem } from '../types'
 import { canAddToAppleMusic } from './appleMusic'
 import { type Destination, isLibraryRow, neverToMusic } from './destination'
-import { DONATE_URL } from './donate'
 import { openFeedback } from './feedback'
 import { flushPendingEdits } from './pendingEdits'
-import { suspectTracks } from './triage'
+import { needsAnalysis, suspectTracks } from './triage'
 
 // The palette's section for a command, Raycast-style: a fixed set of buckets so 47
 // commands read as six short lists instead of one wall. 'tracks' is reserved for the
@@ -330,6 +331,8 @@ export interface CommandDeps {
   openFindReplace: () => void
   openExport: () => void
   openRename: () => void
+  // Undefined in the player, which has no list to add the new tracks to.
+  openSplitSide?: () => void
   openInfo: (track: TrackItem) => void
   openActivity: () => void
   // Opens Surco's backups panel, which no longer has a toolbar icon of its own.
@@ -343,6 +346,7 @@ export interface CommandDeps {
   // Rotates the UI theme through system → light → dark; global chrome, so it's always live.
   toggleTheme: () => void
   toggleListWaves: () => void
+  toggleStackedWaves: () => void
   toggleListPositions: () => void
   toggleRailNames: () => void
   toggleSidebar: () => void
@@ -500,6 +504,7 @@ export function buildCommands(deps: CommandDeps): Command[] {
     openFindReplace,
     openExport,
     openRename,
+    openSplitSide,
     openInfo,
     openActivity,
     openBackups,
@@ -510,6 +515,7 @@ export function buildCommands(deps: CommandDeps): Command[] {
     toggleLanguage,
     toggleTheme,
     toggleListWaves,
+    toggleStackedWaves,
     toggleListPositions,
     toggleRailNames,
     toggleSidebar,
@@ -1003,7 +1009,7 @@ export function buildCommands(deps: CommandDeps): Command[] {
         )
       },
     },
-    // A library track has no destination, so Edit the original is not among its commands.
+    // A library track has no Edit the original, so it is not among its commands.
     ...(editedTracks.length > 0 && editedTracks.every(isLibraryRow)
       ? []
       : [
@@ -1036,14 +1042,28 @@ export function buildCommands(deps: CommandDeps): Command[] {
       enabled: batching ? true : canProcessAll,
       run: () => {
         if (batching) cancelBatch()
-        else
+        else {
+          // Replace in library is a pick of the menu that showed it, the open track's or the
+          // selection's the editor shows. Over the whole list no row on screen says Replace,
+          // so there it counts as no pick and the library rows are copied.
+          const pick = editorDestinationPickRef.current ?? undefined
+          const listWide =
+            selectedTracksCount <= 1 && convertTracks.some((t) => t.id !== selected?.id)
+          // Over the open track alone it is the body's run: one that acts on another program's
+          // copy hides the destinations, and a Replace in library left behind would run unseen.
+          const openAlone = convertTracks.length === 1 && convertTracks[0].id === selected?.id
+          if (openAlone && editorLibraryRunRef.current) {
+            editorLibraryRunRef.current()
+            return
+          }
           askConvertAll(
             convertTracks,
             editorFormatRef.current ?? undefined,
             editorNormalizeRef.current ?? undefined,
-            editorDestinationPickRef.current ?? undefined,
+            listWide && pick === 'library' ? undefined : pick,
             editorDeclickRef.current ?? undefined,
           )
+        }
       },
     },
     {
@@ -1054,7 +1074,7 @@ export function buildCommands(deps: CommandDeps): Command[] {
       group: 'library',
       title: tr('commands.analyzeQuality'),
       hint: hintFor('analyze-quality'),
-      enabled: analysis ? true : !visibleTracks.every((t) => Boolean(t.spectrum)),
+      enabled: analysis ? true : visibleTracks.some(needsAnalysis),
       run: () => {
         if (analysis) cancelAnalysis()
         else analyzeAllQuality()
@@ -1179,6 +1199,19 @@ export function buildCommands(deps: CommandDeps): Command[] {
       enabled: !!selected,
       run: trimDetected,
     },
+    {
+      id: 'split-side',
+      group: 'convert',
+      title: tr('trackList.context.splitSide'),
+      keywords: tr('commands.splitSideKeywords'),
+      hint: hintFor('split-side'),
+      enabled:
+        !!openSplitSide &&
+        !!selected &&
+        selectedTracksCount <= 1 &&
+        isLosslessFile(selected.inputPath),
+      run: () => openSplitSide?.(),
+    },
     ...(platform === 'darwin' && !(selected && neverToMusic([selected]))
       ? [
           {
@@ -1300,6 +1333,14 @@ export function buildCommands(deps: CommandDeps): Command[] {
       hint: hintFor('toggle-list-waves'),
       enabled: true,
       run: toggleListWaves,
+    },
+    {
+      id: 'toggle-stacked-waves',
+      group: 'app',
+      title: tr('commands.toggleStackedWaves'),
+      hint: hintFor('toggle-stacked-waves'),
+      enabled: true,
+      run: toggleStackedWaves,
     },
     {
       id: 'toggle-list-positions',

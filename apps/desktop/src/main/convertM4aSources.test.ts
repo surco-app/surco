@@ -93,6 +93,17 @@ describe.each(['aac', 'alac'] as const)('an %s M4A', (codec) => {
       ).toEqual([])
     },
   )
+
+  // The same three rows showed in «Otras etiquetas» of any M4A before converting it: the DJ
+  // read them as tags someone wrote, and «Vaciar todo» offered to delete the container's box.
+  it('reads its container brands as no foreign tag', async () => {
+    const { foreignTags } = await readMeta(m4a(codec))
+    expect(
+      foreignTags
+        .map((tag) => tag.name.toLowerCase())
+        .filter((name) => ['major_brand', 'minor_version', 'compatible_brands'].includes(name)),
+    ).toEqual([])
+  })
 })
 
 const box = (type: string) => ByteVector.fromString(type, StringType.Latin1)

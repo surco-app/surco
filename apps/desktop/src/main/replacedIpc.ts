@@ -29,7 +29,8 @@ function isEntry(e: unknown): e is ToReviewEntry {
     isProgramList(x.pending) &&
     (x.formerPaths === undefined ||
       (Array.isArray(x.formerPaths) && x.formerPaths.every((p) => typeof p === 'string'))) &&
-    (x.markedIn === undefined || isProgramList(x.markedIn))
+    (x.markedIn === undefined || isProgramList(x.markedIn)) &&
+    (x.cuesLeftIn === undefined || isProgramList(x.cuesLeftIn))
   )
 }
 

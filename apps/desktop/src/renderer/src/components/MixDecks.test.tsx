@@ -116,7 +116,6 @@ function mixOf(over: Partial<MixDecks> = {}): MixDecks {
     b: { ...deckOf(ALIKE[0], [cue(6_000, 0), cue(10_000, 2)]), sync: true },
     loadA: vi.fn(),
     loadB: vi.fn(),
-    handOver: vi.fn(),
     tryMix: vi.fn(),
     alignDrops: vi.fn(),
     master: 'a',
@@ -172,7 +171,11 @@ function renderDecks(
     covers,
     rows,
     overlayOpen = false,
+    stacked,
+    onToggleStacked,
   }: {
+    stacked?: boolean
+    onToggleStacked?: () => void
     onSave?: (track: CollectionTrack) => void
     strict?: boolean
     edit?: { a?: () => void; b?: () => void }
@@ -194,6 +197,8 @@ function renderDecks(
             covers={covers}
             rows={rows}
             overlayOpen={overlayOpen}
+            stacked={stacked}
+            onToggleStacked={onToggleStacked}
           />
         </Profiler>
       </QueryClientProvider>
@@ -431,6 +436,22 @@ describe('the two decks', () => {
         .getByTestId('cue-detail-loop')
         .style.getPropertyValue('--loop'),
     ).toBe('var(--color-warn-label)')
+  })
+
+  // A press on the overview past what the deck has decoded is not taken: with nothing drawn,
+  // the first seconds after loading read as a wave that ignores the click.
+  it('dims the part of the overview the deck has not decoded yet, like a progress bar', () => {
+    const mix = mixOf()
+    mix.a = { ...mix.a, decodedMs: 75_000 }
+    renderDecks(mix)
+    const rest = within(deck('a').getByTestId('mix-overview-a')).getByTestId(
+      'mix-overview-undecoded',
+    )
+    expect(rest.style.left).toBe('25%')
+    expect(rest.style.right).toBe('0px')
+    expect(
+      within(deck('b').getByTestId('mix-overview-b')).queryByTestId('mix-overview-undecoded'),
+    ).toBeNull()
   })
 
   it('draws no loop on a deck whose loop is off', () => {
@@ -880,9 +901,9 @@ describe('the two decks', () => {
       b: { ...deckOf(ALIKE[0]), sync: true, liveBpm: 140, pitch: (140 / 137 - 1) * 100 },
     })
     renderDecks(mix)
-    expect(deck('b').getByTestId('mix-bpm')).toHaveTextContent('140.00')
+    expect(deck('b').getByTestId('mix-bpm')).toHaveTextContent(/^140\.0$/)
     expect(deck('b').getByTestId('mix-pitch')).toHaveTextContent('+2.19%')
-    expect(deck('a').getByTestId('mix-bpm')).toHaveTextContent('140.00')
+    expect(deck('a').getByTestId('mix-bpm')).toHaveTextContent(/^140\.0$/)
     expect(deck('a').getByTestId('mix-pitch')).toHaveTextContent('0.00%')
   })
 
@@ -1668,7 +1689,7 @@ describe('the two decks', () => {
       const sizer = deck(letter).getByTestId('mix-pitch-sizer')
       expect(sizer).toHaveTextContent('+88.88%')
       expect(deck(letter).getByTestId('mix-pitch-slot')).toContainElement(sizer)
-      expect(deck(letter).getByTestId('mix-bpm-sizer')).toHaveTextContent('888.88')
+      expect(deck(letter).getByTestId('mix-bpm-sizer')).toHaveTextContent(/^888\.8$/)
     }
   })
 
@@ -2215,7 +2236,7 @@ describe('the decks laid out as djay', () => {
     expect(column.getByTestId('mix-tempo')).toBeInTheDocument()
     expect(openRange('b').getByTestId('mix-range')).toBeInTheDocument()
     expect(column.queryByTestId('mix-bpm')).toBeNull()
-    expect(column.getByTestId('mix-bpm-sizer')).toHaveTextContent('888.88')
+    expect(column.getByTestId('mix-bpm-sizer')).toHaveTextContent(/^888\.8$/)
     expect(column.queryByTestId('mix-bpm-unit')).toBeNull()
   })
 
@@ -2497,6 +2518,54 @@ describe('the decks laid out as djay', () => {
       expect(follows(deck(letter).getByTestId(`mix-head-${letter}`), line)).toBe(true)
       expect(follows(line, deck(letter).getByTestId(`mix-overview-${letter}`))).toBe(true)
     }
+  })
+
+  // A pad sounds on the press, as a CDJ's: one that waited for the release felt late and, when
+  // the hand moved a little between down and up, did nothing at all.
+  it('jumps to a hot cue as the pad is pressed, once, and still from the keyboard', () => {
+    const mix = mixOf()
+    renderDecks(mix)
+    const pad = deck('b').getByTestId('mix-pad-B')
+    fireEvent.mouseDown(pad, { button: 0 })
+    expect(mix.b.jumpHot).toHaveBeenCalledOnce()
+    expect(mix.b.jumpHot).toHaveBeenCalledWith(1)
+    fireEvent.mouseUp(pad, { button: 0 })
+    fireEvent.click(pad, { detail: 1 })
+    expect(mix.b.jumpHot).toHaveBeenCalledOnce()
+    fireEvent.mouseDown(pad, { button: 2 })
+    expect(mix.b.jumpHot).toHaveBeenCalledOnce()
+    fireEvent.click(pad, { detail: 0 })
+    expect(mix.b.jumpHot).toHaveBeenCalledTimes(2)
+  })
+
+  // The two pixels between pads read as a gap but answered nothing: a press that fell there was
+  // lost. The gap is now each pad's own transparent edge, so every pixel of the row is a pad.
+  it('leaves no dead gap between the pads', () => {
+    renderDecks(mixOf())
+    const row = deck('a').getByTestId('mix-cues-a')
+    expect(row.className).not.toMatch(/\bgap-/)
+    expect(deck('a').getByTestId('mix-pad-A')).toHaveClass(
+      'border-x',
+      'border-transparent',
+      'bg-clip-padding',
+    )
+  })
+
+  // A hot cue on the overview is a 12 px square: grabbed only on its exact pixels, a press a
+  // little off seeked the deck to where it fell instead. It is caught over 24 px and the whole
+  // strip's height, and on the press, so the deck never first jumps to the pixel pressed.
+  it('takes a hot cue on the overview on the press, over a hit wider than its square', () => {
+    const mix = mixOf()
+    renderDecks(mix)
+    const overview = within(deck('a').getByTestId('mix-overview-a'))
+    const mark = overview.getByTestId('cue-wave-hot-A')
+    expect(mark).toHaveClass('after:w-6', 'after:h-7')
+    expect(overview.getByTestId('cue-wave-call-4000')).toHaveClass('after:w-6', 'after:h-7')
+    fireEvent.mouseDown(mark, { button: 0 })
+    expect(mix.a.seek).toHaveBeenCalledOnce()
+    expect(mix.a.seek).toHaveBeenCalledWith(8_000, true)
+    fireEvent.click(mark, { detail: 1 })
+    expect(mix.a.seek).toHaveBeenCalledOnce()
   })
 
   // Cues read the same everywhere in Surco, as on the list row: a hot cue a small square in
@@ -2862,6 +2931,81 @@ describe('the decks in a short window', () => {
     resizeTo(1000)
     expect(screen.getByTestId('mix-decks')).not.toHaveAttribute('data-compact')
     expect(screen.getByTestId('mix-lanes')).toHaveStyle({ gridTemplateRows: '88px 88px' })
+  })
+
+  // The DJ who hides the stacked waves gets their 176 px back for the list, on a tall window
+  // too; each deck keeps its own big wave, so no wave is lost.
+  it('hides the stacked lanes when the setting is off, and keeps each deck wave', () => {
+    renderDecks(mixOf(), { stacked: false })
+    expect(screen.queryByTestId('mix-lanes')).toBeNull()
+    for (const letter of ['a', 'b'] as const) {
+      expect(deck(letter).getByTestId('cue-wave')).toBeInTheDocument()
+    }
+  })
+
+  it('draws the stacked lanes when the setting is missing', () => {
+    renderDecks(mixOf())
+    expect(screen.getByTestId('mix-lanes')).toBeInTheDocument()
+  })
+
+  it('reserves the same room as the real decks when the lanes are hidden by the setting', () => {
+    renderDecks(mixOf(), { stacked: false })
+    const real = screen.getByTestId('mix-deck-row').style.gridTemplateRows
+    cleanup()
+    render(<PlayerDecksPlaceholder stacked={false} />)
+    expect(screen.queryByTestId('player-decks-placeholder-lanes')).toBeNull()
+    expect(screen.getByTestId('player-decks-placeholder-deck').style.gridTemplateRows).toBe(real)
+  })
+
+  it('still draws the placeholder lanes while the setting is missing', () => {
+    render(<PlayerDecksPlaceholder />)
+    expect(screen.getByTestId('player-decks-placeholder-lanes')).toBeInTheDocument()
+  })
+
+  // Hiding the lanes is a choice made on the decks themselves, where the DJ sees the lanes.
+  it('toggles the stacked waves from a right click on the decks', () => {
+    const onToggleStacked = vi.fn()
+    renderDecks(mixOf(), { stacked: true, onToggleStacked })
+    fireEvent.contextMenu(screen.getByTestId('mix-bar'))
+    const item = screen.getByTestId('view-menu-stacked-waves')
+    expect(item).toHaveAttribute('aria-checked', 'true')
+    expect(item).toHaveTextContent('Stacked waves')
+    fireEvent.click(item)
+    expect(onToggleStacked).toHaveBeenCalledTimes(1)
+  })
+
+  // The menu only opens from a right click, and a ring drawn on the control the DJ was on
+  // reads as a stray selection after a mouse gesture.
+  it('returns the focus without a ring when the stacked waves menu closes', () => {
+    renderDecks(mixOf(), { stacked: true, onToggleStacked: vi.fn() })
+    const bar = screen.getByTestId('mix-bar')
+    const opener = within(bar).getAllByRole('button')[0]
+    opener.focus()
+    fireEvent.contextMenu(bar)
+    const focus = vi.spyOn(HTMLElement.prototype, 'focus')
+    fireEvent.keyDown(screen.getByTestId('view-menu'), { key: 'Escape' })
+    const back = focus.mock.contexts.indexOf(opener)
+    expect(focus.mock.calls[back]).toEqual([{ focusVisible: false }])
+    focus.mockRestore()
+  })
+
+  it('leaves the right click to what already uses it inside the decks', () => {
+    renderDecks(mixOf(), { stacked: true, onToggleStacked: vi.fn() })
+    const wave = deck('a').getByTestId('cue-wave')
+    fireEvent.contextMenu(wave)
+    expect(screen.queryByTestId('view-menu-stacked-waves')).toBeNull()
+  })
+
+  it('keeps the checkbox active on a short window, where the lanes stay hidden', () => {
+    windowHeight(620)
+    const onToggleStacked = vi.fn()
+    renderDecks(mixOf(), { stacked: true, onToggleStacked })
+    expect(screen.queryByTestId('mix-lanes')).toBeNull()
+    fireEvent.contextMenu(screen.getByTestId('mix-bar'))
+    const item = screen.getByTestId('view-menu-stacked-waves')
+    expect(item).not.toHaveAttribute('aria-disabled')
+    fireEvent.click(item)
+    expect(onToggleStacked).toHaveBeenCalledTimes(1)
   })
 
   // The first time the player opens, the decks' chunk can still be on its way. What stands in

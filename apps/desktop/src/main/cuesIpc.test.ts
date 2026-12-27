@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, utimesSync, writeFileSync } from 'node:fs'
 import { mkdtemp } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -19,8 +19,11 @@ vi.mock('./rekordboxDb', async (actual) => {
 import type { DropInput } from '../shared/autoCue'
 import { CALLS_ONLY, MY_FLOW } from '../shared/cueFlows'
 import { flowOutcome, HOT_KINDS } from '../shared/cueRules'
+import { gridReviewKey } from '../shared/gridReview'
 import type { TrackCues } from '../shared/types'
 import { anlzFile, pqtzSection, pwv5Section } from './anlzFixture'
+import { GRID_DETECTOR } from './beatGrid'
+import type { CueSource } from './cueSource'
 import { registerCuesIpc } from './cuesIpc'
 import { engineCueSource } from './engineCueSource'
 import { analysedTrack } from './enginePerformanceFixture'
@@ -45,6 +48,7 @@ function registerWithSources(host: {
   gridAudit?: Parameters<typeof rekordboxCueSource>[0]['gridAudit']
   words: Parameters<typeof rekordboxCueSource>[0]['words']
   fine?: Parameters<typeof rekordboxCueSource>[0]['fine']
+  fileMs?: Parameters<typeof rekordboxCueSource>[0]['fileMs']
   ownAnalysed?: Parameters<typeof rekordboxCueSource>[0]['ownAnalysed']
   provisional: Parameters<typeof registerCuesIpc>[0]['provisional']
   twins: Parameters<typeof registerCuesIpc>[0]['twins']
@@ -222,6 +226,228 @@ describe('registerCuesIpc', () => {
     expect(readFileSync(path).equals(before)).toBe(true)
   })
 
+  it('gives the length of the file Surco decoded beside the length rekordbox analysed, so the editor can tell an analysis of another audio', async () => {
+    const fileMs = vi.fn(async (_file: string) => 411_340)
+    const base = {
+      queue: queue(),
+      applyQuietly: quietly(),
+      flow: () => MY_FLOW,
+      beatGrid: async () => null,
+      words: async () => null,
+      provisional: { add: vi.fn() },
+      twins: async () => ({}),
+      fileMs,
+    }
+    const drawn = await detailCollection(true)
+    registerWithSources({ ...base, collection: () => drawn })
+    const read = (await handler('cues:trackCues')({}, '101')) as TrackCues
+    expect(read.fileMs).toBe(411_340)
+    expect(read.analysisMs).toBeCloseTo((2 * 1000) / 150, 6)
+    expect(fileMs).toHaveBeenCalledWith('/Volumes/Public/Music/Night Train.aiff')
+
+    fileMs.mockClear()
+    const bare = await detailCollection(false)
+    registerWithSources({ ...base, collection: () => bare })
+    expect(await handler('cues:trackCues')({}, '101')).not.toHaveProperty('fileMs')
+    expect(fileMs).not.toHaveBeenCalled()
+  })
+
+  // A WAV or AIFF and an MP3 sit apart from their analysis by different amounts on the same
+  // audio: the read says which the file is, so the editor holds it to its own band.
+  it('says the format of the file beside its length, so a few frames off its analysis are told by its own codec', async () => {
+    const path = await detailCollection(true)
+    registerWithSources({
+      collection: () => path,
+      queue: queue(),
+      applyQuietly: quietly(),
+      flow: () => MY_FLOW,
+      beatGrid: async () => null,
+      words: async () => null,
+      provisional: { add: vi.fn() },
+      twins: async () => ({}),
+      fileMs: async () => 411_340,
+    })
+    const read = (await handler('cues:trackCues')({}, '101')) as TrackCues
+    expect(read.format).toBe('lossless')
+  })
+
+  // What Surco does by itself in main reads the lengths alone, and holds them to the file's own
+  // band as the editor does.
+  it('says the format of the file beside the two lengths it gives for a crate', async () => {
+    const path = await detailCollection(true)
+    const source = rekordboxCueSource({
+      collection: () => path,
+      queue: queue(),
+      applyQuietly: quietly(),
+      beatGrid: async () => null,
+      gridAudit: async () => null,
+      words: async () => null,
+      ownAnalysed: () => false,
+      fileMs: async () => 145,
+    })
+    const lengths = await source.lengthsOf?.(['101'])
+    expect(lengths?.['101']).toEqual({
+      analysisMs: (2 * 1000) / 150,
+      fileMs: 145,
+      format: 'lossless',
+    })
+  })
+
+  // The check of a whole list's grids asks both of every track. Each opening of the collection
+  // waits on the main process and writes its shared memory file again beside master.db.
+  it('opens the collection once to read a track and check its grid, and again once it changes', async () => {
+    const path = await detailCollection(true)
+    const source = rekordboxCueSource({
+      collection: () => path,
+      queue: queue(),
+      applyQuietly: quietly(),
+      beatGrid: async () => null,
+      gridAudit: async () => null,
+      words: async () => null,
+      ownAnalysed: () => false,
+      fileMs: async () => 145,
+    })
+    vi.mocked(openRekordboxDb).mockClear()
+    await source.trackCues('101')
+    await source.gridAudit?.('101', BEATS, 'low')
+    expect(openRekordboxDb).toHaveBeenCalledTimes(1)
+    const later = new Date(Date.now() + 10_000)
+    utimesSync(path, later, later)
+    await source.gridAudit?.('101', BEATS, 'low')
+    expect(openRekordboxDb).toHaveBeenCalledTimes(2)
+  })
+
+  it('measures on request how far the audio of a rekordbox track moved from the wave it analysed', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'surco-rbshift-'))
+    const path = join(dir, 'master.db')
+    const file = join(dir, 'a.aiff')
+    writeFileSync(file, 'audio')
+    writeRekordboxPlaylistFixture(path, {
+      ...ORGANISE_FIXTURE,
+      content: ORGANISE_FIXTURE.content.map((c) =>
+        c.ID === '101' ? { ...c, FolderPath: file, AnalysisDataPath: ANLZ } : c,
+      ),
+    })
+    mkdirSync(join(dir, 'share/PIONEER/USBANLZ/1/a'), { recursive: true })
+    writeFileSync(join(dir, 'share', ANLZ), anlzFile(pqtzSection(BEATS)))
+    let seed = 3
+    const heights = Array.from({ length: 150 * 40 }, (_, i) => {
+      if (i % 60 === 0) seed = (seed * 1103515245 + 12345) % 2147483648
+      return 4 + Math.round((seed / 2147483648) * 26 * Math.exp(-(i % 60) / 9))
+    })
+    writeFileSync(
+      join(dir, 'share', ANLZ.replace(/\.DAT$/, '.EXT')),
+      anlzFile(pwv5Section(heights.map((h) => ({ r: 0, g: 0, b: 0, h })))),
+    )
+    const today = Uint16Array.from(
+      [...Array.from({ length: 15 }, () => 4), ...heights],
+      (h) => h << 2,
+    )
+    const words = vi.fn(async () => Uint16Array.from(today))
+    registerWithSources({
+      collection: () => path,
+      queue: queue(),
+      applyQuietly: quietly(),
+      flow: () => MY_FLOW,
+      beatGrid: async () => null,
+      words,
+      provisional: { add: vi.fn() },
+      twins: async () => ({}),
+    })
+    const shift = (await handler('cues:analysisShift')({}, '101')) as {
+      pieces: { fromMs: number; shiftMs: number }[]
+    }
+    expect(shift.pieces.map((p) => p.shiftMs)).toEqual([100])
+    expect(words).toHaveBeenCalledWith(file, 'high')
+    expect(await handler('cues:analysisShift')({}, '999')).toBeNull()
+    expect(await handler('cues:analysisShift')({}, 'engine:4')).toBeNull()
+  })
+
+  // Recolocar writes today's wave under the moved cues; a file whose wave Surco cannot draw (a
+  // format the own analysis does not read, past 20 minutes) is told so with the measure, and
+  // the editor offers Revisada instead of a relocation its save would refuse.
+  it('says a measured track cannot be relocated when its wave cannot be drawn', async () => {
+    const measureOf = async (name: string, fileMs: number) => {
+      const dir = await mkdtemp(join(tmpdir(), 'surco-rbshift-'))
+      const path = join(dir, 'master.db')
+      const file = join(dir, name)
+      writeFileSync(file, 'audio')
+      writeRekordboxPlaylistFixture(path, {
+        ...ORGANISE_FIXTURE,
+        content: ORGANISE_FIXTURE.content.map((c) =>
+          c.ID === '101' ? { ...c, FolderPath: file, AnalysisDataPath: ANLZ } : c,
+        ),
+      })
+      mkdirSync(join(dir, 'share/PIONEER/USBANLZ/1/a'), { recursive: true })
+      writeFileSync(join(dir, 'share', ANLZ), anlzFile(pqtzSection(BEATS)))
+      let seed = 3
+      const heights = Array.from({ length: 150 * 40 }, (_, i) => {
+        if (i % 60 === 0) seed = (seed * 1103515245 + 12345) % 2147483648
+        return 4 + Math.round((seed / 2147483648) * 26 * Math.exp(-(i % 60) / 9))
+      })
+      writeFileSync(
+        join(dir, 'share', ANLZ.replace(/\.DAT$/, '.EXT')),
+        anlzFile(pwv5Section(heights.map((h) => ({ r: 0, g: 0, b: 0, h })))),
+      )
+      const today = Uint16Array.from(
+        [...Array.from({ length: 15 }, () => 4), ...heights],
+        (h) => h << 2,
+      )
+      registerWithSources({
+        collection: () => path,
+        queue: queue(),
+        applyQuietly: quietly(),
+        flow: () => MY_FLOW,
+        beatGrid: async () => null,
+        words: async () => Uint16Array.from(today),
+        provisional: { add: vi.fn() },
+        twins: async () => ({}),
+        fileMs: async () => fileMs,
+      })
+      return (await handler('cues:analysisShift')({}, '101')) as {
+        sure: boolean
+        relocatable?: boolean
+      }
+    }
+    expect(await measureOf('a.aiff', 40_100)).not.toHaveProperty('relocatable')
+    expect(await measureOf('a.ogg', 40_100)).toMatchObject({ sure: true, relocatable: false })
+    expect(await measureOf('b.aiff', 20 * 60_000 + 1)).toMatchObject({
+      sure: true,
+      relocatable: false,
+    })
+  })
+
+  // A save of a crate must not open the collection once per track before writing.
+  it('opens the collection once to tell which saved tracks rekordbox analysed on another audio', async () => {
+    const fileMs = vi.fn(async (_file: string) => 411_340)
+    const enqueue = vi.fn<RekordboxQueue['enqueue']>(() => true)
+    const path = await detailCollection(true)
+    registerWithSources({
+      collection: () => path,
+      queue: queue({ enqueue }),
+      applyQuietly: quietly(),
+      flow: () => MY_FLOW,
+      beatGrid: async () => null,
+      words: async () => null,
+      provisional: { add: vi.fn() },
+      twins: async () => ({}),
+      fileMs,
+    })
+    vi.mocked(openRekordboxDb).mockClear()
+    const asked = ['101', '102', '103'].map((contentId) => ({
+      contentId,
+      path: `/m/${contentId}.wav`,
+      label: contentId,
+      wanted: [],
+      fingerprint: 'f',
+    }))
+    const result = await handler('cues:save')({}, asked)
+    expect(result).toEqual({ skipped: ['101'] })
+    expect(vi.mocked(openRekordboxDb)).toHaveBeenCalledTimes(1)
+    expect(fileMs).toHaveBeenCalledTimes(1)
+    expect(fileMs).toHaveBeenCalledWith('/Volumes/Public/Music/Night Train.aiff')
+  })
+
   it('reads nothing outside the share folder and survives an unreadable EXT', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'surco-rbescape-'))
     const path = join(dir, 'master.db')
@@ -291,6 +517,31 @@ describe('registerCuesIpc', () => {
     expect(await handler('rekordbox:countCompletable')({})).toBe(0)
   })
 
+  // The count says what closing rekordbox will write, and a track analysed on another audio
+  // gets nothing written.
+  it('counts no track whose analysis is of another audio', async () => {
+    const path = await completableCollection()
+    writeFileSync(
+      join(path, '../share', ANLZ.replace(/\.DAT$/, '.EXT')),
+      anlzFile(pwv5Section(Array.from({ length: 150 * 360 }, () => ({ r: 7, g: 0, b: 0, h: 31 })))),
+    )
+    const host = (fileMs: number) => ({
+      collection: () => path,
+      queue: queue(),
+      applyQuietly: quietly(),
+      flow: () => MY_FLOW,
+      beatGrid: async () => null,
+      words: async () => null,
+      provisional: { add: vi.fn() },
+      twins: async () => ({}),
+      fileMs: async () => fileMs,
+    })
+    registerWithSources(host(411_340))
+    expect(await handler('rekordbox:countCompletable')({})).toBe(0)
+    registerWithSources(host(360_000))
+    expect(await handler('rekordbox:countCompletable')({})).toBe(1)
+  })
+
   it('queues the cues and applies quietly, since "Guardar en rekordbox" never asks', async () => {
     const enqueue = vi.fn<RekordboxQueue['enqueue']>(() => true)
     const applyQuietly = quietly()
@@ -345,6 +596,21 @@ describe('registerCuesIpc', () => {
     done()
     await asked
     expect(settled).toBe(true)
+  })
+
+  it('drops the hearings of a file the review moved past', async () => {
+    const stopHearing = vi.fn()
+    registerCuesIpc({
+      collection: () => '',
+      flow: () => MY_FLOW,
+      provisional: { add: vi.fn() },
+      twins: async () => ({}),
+      writeCommentToFile: async () => true,
+      sources: { rekordbox: null, engine: null, traktor: null, serato: null, virtualdj: null },
+      stopHearing,
+    })
+    await handler('cues:stopHearing')({}, '/m/a.wav')
+    expect(stopHearing).toHaveBeenCalledWith('/m/a.wav')
   })
 
   // Main waits for the cue writes queued when the DJ confirms quitting; a save the page was
@@ -1123,7 +1389,7 @@ describe('registerCuesIpc', () => {
       queue: queue(),
       applyQuietly: quietly(),
       flow: () => MY_FLOW,
-      beatGrid: async () => ({ bpm: 150, firstMs: 10 }),
+      beatGrid: async () => ({ bpm: 150, firstMs: 10, detector: GRID_DETECTOR }),
       words: async () => null,
       provisional: { add: vi.fn() },
       twins: async () => ({}),
@@ -1303,7 +1569,7 @@ describe('registerCuesIpc', () => {
     expect(beatGrid).not.toHaveBeenCalled()
   })
 
-  it("remembers a save made on Surco's grid, so the cues can be moved onto rekordbox's once it analyses the track", () => {
+  it("remembers a save made on Surco's grid, so the cues can be moved onto rekordbox's once it analyses the track", async () => {
     const add = vi.fn()
     registerWithSources({
       collection: () => '/c/master.db',
@@ -1316,7 +1582,7 @@ describe('registerCuesIpc', () => {
       twins: async () => ({}),
     })
     const wanted = [{ ms: 1000, kind: 0, color: null }]
-    handler('cues:save')({}, [
+    await handler('cues:save')({}, [
       {
         contentId: '103',
         path: '/m/a.wav',
@@ -1343,7 +1609,7 @@ describe('registerCuesIpc', () => {
       twins: async () => ({}),
     })
     expect(await handler('cues:trackCues')({}, '103')).toBeNull()
-    expect(handler('rekordbox:countCompletable')({})).toBe(0)
+    expect(await handler('rekordbox:countCompletable')({})).toBe(0)
     expect(await handler('cues:auditionLead')({}, '103')).toBe(0)
   })
 
@@ -1388,6 +1654,55 @@ describe('registerCuesIpc', () => {
       fingerprint: 'F1',
       grid,
       gridFingerprint: 'g0',
+    })
+  })
+
+  // The editor reads the grid it saved on its own lines so again, reopened over the queue or
+  // after a restart, while the program has not taken it yet.
+  it('reports the queued grid with the flag it was saved with', async () => {
+    const wanted = [{ ms: 1000, kind: 0, color: null }]
+    const grid = { bpm: 120.5, anchorMs: 40 }
+    const queued = savedOp({ wanted, grid, gridFingerprint: 'g0', ownLines: true })
+    registerWithSources({
+      collection: () => '/c/master.db',
+      queue: queue({ cuesOp: (id) => (id === '103' ? queued : undefined) }),
+      applyQuietly: quietly(),
+      flow: () => MY_FLOW,
+      beatGrid: async () => null,
+      words: async () => null,
+      provisional: { add: vi.fn() },
+      twins: async () => ({}),
+    })
+    expect(await handler('cues:queued')({}, '103')).toEqual({
+      wanted,
+      fingerprint: 'F1',
+      grid,
+      gridFingerprint: 'g0',
+      ownLines: true,
+    })
+  })
+
+  it('reports that the queued save was relocated onto today’s audio, so reopening it never offers to relocate again', async () => {
+    const wanted = [{ ms: 1000, kind: 0, color: null }]
+    const grid = { bpm: 120.5, anchorMs: 40 }
+    const relocated = [{ fromMs: 0, shiftMs: -75 }]
+    const queued = savedOp({ wanted, grid, gridFingerprint: 'g0', relocated })
+    registerWithSources({
+      collection: () => '/c/master.db',
+      queue: queue({ cuesOp: (id) => (id === '103' ? queued : undefined) }),
+      applyQuietly: quietly(),
+      flow: () => MY_FLOW,
+      beatGrid: async () => null,
+      words: async () => null,
+      provisional: { add: vi.fn() },
+      twins: async () => ({}),
+    })
+    expect(await handler('cues:queued')({}, '103')).toEqual({
+      wanted,
+      fingerprint: 'F1',
+      grid,
+      gridFingerprint: 'g0',
+      relocated,
     })
   })
 
@@ -1588,6 +1903,34 @@ describe('cues:liveCues', () => {
       '101': { cues: [], fingerprint: 'rb' },
       'engine:4': { cues: [{ id: 'x', ms: 1, kind: 1, color: null }], fingerprint: 'en' },
     })
+  })
+})
+
+describe('cues:silentCues', () => {
+  it('asks each program that can tell for its own tracks, and names none of a program that cannot', async () => {
+    const silentCues = vi.fn(async (ids: string[]) =>
+      Object.fromEntries(ids.map((id) => [id, 900])),
+    )
+    const source = (over: object) => ({ queue: queue(), applyQuietly: quietly(), ...over }) as never
+    registerCuesIpc({
+      collection: () => '',
+      flow: () => MY_FLOW,
+      provisional: { add: vi.fn() },
+      twins: async () => ({}),
+      writeCommentToFile: async () => true,
+      sources: {
+        rekordbox: source({ trackCues: vi.fn(), silentCues }),
+        engine: source({ trackCues: vi.fn() }),
+        traktor: null,
+        serato: null,
+        virtualdj: null,
+      },
+    })
+
+    const silent = await handler('cues:silentCues')({}, ['101', 'engine:4', 'traktor:/a.mp3'])
+
+    expect(silentCues).toHaveBeenCalledWith(['101'])
+    expect(silent).toEqual({ '101': 900 })
   })
 })
 
@@ -1878,6 +2221,7 @@ describe('registerCuesIpc for Traktor tracks', () => {
         [100, 600],
         0,
         'low',
+        [100, 600],
       )
     })
 
@@ -2046,5 +2390,273 @@ describe('registerCuesIpc for Serato tracks', () => {
     await handler('cues:undo')({}, ID)
     expect(drop).toHaveBeenCalledWith('s1')
     expect(queues.rekordbox.drop).not.toHaveBeenCalled()
+  })
+})
+
+// Every write to a program passes here, whatever path in the page made it: a track main can
+// tell as analysed on another audio is never written into that analysis, as the page's own
+// checks could be missed by a path that forgot them.
+describe('writes for a track whose program analysed another audio', () => {
+  const OTHER = { analysisMs: 389_170, fileMs: 411_340 }
+  const SAME = { analysisMs: 389_170, fileMs: 389_200 }
+  const setupWrites = () => {
+    const enqueue = vi.fn<RekordboxQueue['enqueue']>(() => true)
+    const writeCommentToFile = vi.fn(async () => true)
+    const reads: Record<string, Partial<TrackCues> | null> = {
+      '104': SAME,
+      '105': OTHER,
+      '106': { analysisMs: 389_170 },
+    }
+    const lengthsOf = vi.fn(async (ids: string[]) =>
+      Object.fromEntries(ids.flatMap((id) => (reads[id] ? [[id, reads[id]]] : []))),
+    )
+    const trackCues = vi.fn(async () => null)
+    const source = {
+      trackCues,
+      lengthsOf,
+      queue: queue({ enqueue }),
+      applyQuietly: quietly(),
+    } as unknown as CueSource
+    const engineEnqueue = vi.fn<RekordboxQueue['enqueue']>(() => true)
+    const engineRead = vi.fn(async () => null)
+    const engine = {
+      trackCues: engineRead,
+      lengthsOf: async (ids: string[]) =>
+        Object.fromEntries(ids.filter((id) => id === 'engine:5').map((id) => [id, OTHER])),
+      queue: queue({ enqueue: engineEnqueue }),
+      applyQuietly: quietly(),
+    } as unknown as CueSource
+    registerCuesIpc({
+      collection: () => '/c/master.db',
+      flow: () => MY_FLOW,
+      provisional: { add: vi.fn() },
+      twins: async () => ({}),
+      writeCommentToFile,
+      sources: { rekordbox: source, engine, traktor: null, serato: null, virtualdj: null },
+    })
+    return { enqueue, writeCommentToFile, lengthsOf, trackCues, engineEnqueue, engineRead }
+  }
+  const req = (contentId: string) => ({
+    contentId,
+    path: `/m/${contentId}.wav`,
+    label: contentId,
+    wanted: [{ ms: 1000, kind: 0, color: null }],
+    fingerprint: 'f',
+  })
+  const written = (enqueue: ReturnType<typeof vi.fn>) =>
+    enqueue.mock.calls.flatMap(([ops]) => (ops as { contentId: string }[]).map((o) => o.contentId))
+
+  it('writes the others and tells the track skipped, its length known or not', async () => {
+    const { enqueue } = setupWrites()
+    const result = await handler('cues:save')({}, ['104', '105', '106'].map(req))
+    expect(written(enqueue)).toEqual(['104', '106'])
+    expect(result).toEqual({ skipped: ['105'] })
+  })
+
+  // A save is on the DJ's click: the check must not cost a full read of each track.
+  it('asks the program only for the two lengths, all its tracks in one call', async () => {
+    const { lengthsOf, trackCues } = setupWrites()
+    await handler('cues:save')({}, ['104', '105', '106'].map(req))
+    expect(lengthsOf).toHaveBeenCalledTimes(1)
+    expect(lengthsOf).toHaveBeenCalledWith(['104', '105', '106'])
+    expect(trackCues).not.toHaveBeenCalled()
+  })
+
+  // Only rekordbox can tell another audio today, so a save to any other program reads nothing.
+  it('reads nothing for a program that cannot tell another audio', async () => {
+    const { engineEnqueue, engineRead, lengthsOf } = setupWrites()
+    const result = await handler('cues:save')({}, ['engine:1', 'engine:2', 'engine:3'].map(req))
+    expect(engineRead).not.toHaveBeenCalled()
+    expect(lengthsOf).not.toHaveBeenCalled()
+    expect(written(engineEnqueue)).toEqual(['engine:1', 'engine:2', 'engine:3'])
+    expect(result).toEqual({ skipped: [] })
+  })
+
+  // The check waits on reads, and a later save must not overtake an earlier one in the queue:
+  // the program would end with the older cues.
+  it('queues the saves in the order they were asked, whatever each check takes', async () => {
+    const { enqueue, lengthsOf } = setupWrites()
+    let release = (): void => {}
+    lengthsOf.mockImplementationOnce(() => new Promise((r) => (release = () => r({ '104': SAME }))))
+    const first = handler('cues:save')({}, [req('104')])
+    const second = handler('cues:save')({}, [req('106')])
+    await new Promise((r) => setTimeout(r, 0))
+    release()
+    await Promise.all([first, second])
+    expect(written(enqueue)).toEqual(['104', '106'])
+  })
+
+  // Relocated, the draft sits on today's audio and the save writes today's wave under it, so
+  // the analysis is of the file again. A save of the DJ's on that analysis without relocating it
+  // is still turned away (above).
+  it("writes a save relocated onto today's audio", async () => {
+    const { enqueue } = setupWrites()
+    const relocated = { ...req('105'), relocated: [{ fromMs: 0, shiftMs: 22_170 }] }
+    const result = await handler('cues:save')({}, [relocated, req('104')])
+    expect(written(enqueue)).toEqual(['105', '104'])
+    expect(enqueue.mock.calls[0][0][0]).toMatchObject({ relocated: relocated.relocated })
+    expect(result).toEqual({ skipped: [] })
+  })
+
+  // Only rekordbox's save writes today's wave under a relocation; relocated by nothing, a save
+  // writes none either.
+  it('holds to the analysis of another audio a save relocated by nothing, or not into rekordbox', async () => {
+    const { enqueue } = setupWrites()
+    const result = await handler('cues:save')({}, [{ ...req('105'), relocated: [] }])
+    expect(written(enqueue)).toEqual([])
+    expect(result).toEqual({ skipped: ['105'] })
+    const engine = await handler('cues:save')({}, [
+      { ...req('engine:5'), relocated: [{ fromMs: 0, shiftMs: 22_170 }] },
+    ])
+    expect(engine).toEqual({ skipped: ['engine:5'] })
+  })
+
+  // Putting back a grid, or undoing the one Auto saved, writes what the program held before.
+  it('writes a grid put back, as it restores what was there', async () => {
+    const { enqueue } = setupWrites()
+    const result = await handler('cues:save')({}, [req('105')], { restores: true })
+    expect(written(enqueue)).toEqual(['105'])
+    expect(result).toEqual({ skipped: [] })
+  })
+
+  it('writes no phrase count of it, to the program or the file', async () => {
+    const { enqueue, writeCommentToFile } = setupWrites()
+    const item = (contentId: string) => ({
+      contentId,
+      path: `/m/${contentId}.wav`,
+      label: contentId,
+      count: '8',
+      mode: 'replace',
+    })
+    const result = await handler('cues:saveComments')(
+      fakeCommentEvent(),
+      ['104', '105'].map(item),
+      true,
+    )
+    expect(written(enqueue)).toEqual(['104'])
+    expect(writeCommentToFile).toHaveBeenCalledTimes(1)
+    expect(writeCommentToFile).toHaveBeenCalledWith('/m/104.wav', '8', 'replace')
+    expect(result).toMatchObject({ skipped: ['105'] })
+  })
+})
+
+const fakeCommentEvent = () => ({ sender: { isDestroyed: () => false, send: vi.fn() } })
+
+// The undo of a relocated save, its discard or its refusal takes back the answer the save gave
+// its track (relocatedAnswers.ts): the op carries what the track was answered on before it.
+describe('a relocated save remembers what its track was answered on before it', () => {
+  const C = '/c/master.db'
+  const KEY = gridReviewKey({ collection: C, contentId: '105' })
+  const setup = (audioReviewed: Record<string, string>, queued?: CuesOp) => {
+    const enqueue = vi.fn<RekordboxQueue['enqueue']>(() => true)
+    const reviews = {
+      list: () => ({ entries: [], accepted: {}, audioReviewed: { ...audioReviewed } }),
+      reviewAudio: () => true,
+    }
+    const source = {
+      trackCues: async () => null,
+      lengthsOf: async () => ({}),
+      queue: queue({ enqueue, cuesOp: (id) => (id === queued?.contentId ? queued : undefined) }),
+      applyQuietly: quietly(),
+    } as unknown as CueSource
+    registerCuesIpc({
+      collection: () => C,
+      flow: () => MY_FLOW,
+      provisional: { add: vi.fn() },
+      twins: async () => ({}),
+      writeCommentToFile: async () => true,
+      reviews,
+      sources: { rekordbox: source, engine: null, traktor: null, serato: null, virtualdj: null },
+    })
+    return enqueue
+  }
+  const req = (relocated: boolean) => ({
+    contentId: '105',
+    path: '/m/105.wav',
+    label: '105',
+    wanted: [{ ms: 1000, kind: 0, color: null }],
+    fingerprint: 'f',
+    ...(relocated ? { relocated: [{ fromMs: 0, shiftMs: 132 }] } : {}),
+  })
+  const sent = (enqueue: ReturnType<typeof setup>, call = 0) =>
+    enqueue.mock.calls[call][0][0] as CuesOp
+
+  it('keeps on the queued save the answers its track had', async () => {
+    const enqueue = setup({ [KEY]: 'old' })
+    await handler('cues:save')({}, [req(true)])
+    expect(sent(enqueue).answeredBefore).toEqual({ [KEY]: 'old' })
+  })
+
+  // The answer the first save gave is in the store by the second: taken as the track's own,
+  // an undo of the second would leave it answered without a relocation.
+  it('keeps the answers from before the first of two relocated saves', async () => {
+    const first: CuesOp = { ...req(true), id: 'a', kind: 'cues', answeredBefore: {} }
+    const enqueue = setup({ [KEY]: 'given-by-first' }, first)
+    await handler('cues:save')({}, [req(true)])
+    expect(sent(enqueue).answeredBefore).toEqual({})
+  })
+
+  it('remembers nothing for a save that was not relocated, or relocated by nothing', async () => {
+    const enqueue = setup({ [KEY]: 'old' })
+    await handler('cues:save')({}, [req(false)])
+    expect(sent(enqueue)).not.toHaveProperty('answeredBefore')
+    await handler('cues:save')({}, [{ ...req(true), relocated: [] }])
+    expect(sent(enqueue, 1)).not.toHaveProperty('answeredBefore')
+  })
+})
+
+// The page answers a relocated save once it reads as taken; by then the save may have left the
+// queue. Applied, it wrote today's wave and the two lengths agree; refused, there is nothing to
+// keep. Kept only while the relocated save still waits, an answer can never outlive it.
+describe('the answer a relocated save gives its track', () => {
+  const C = '/c/master.db'
+  const REF = { collection: C, contentId: '105' }
+  const setup = (queued?: Partial<CuesOp>) => {
+    const reviewAudio = vi.fn(() => true)
+    const changed = vi.fn()
+    const op: CuesOp | undefined = queued && {
+      id: 'a',
+      kind: 'cues',
+      contentId: '105',
+      path: '/m/105.wav',
+      label: '105',
+      fingerprint: 'f',
+      ...queued,
+    }
+    const source = {
+      trackCues: async () => null,
+      queue: queue({ cuesOp: (id) => (id === op?.contentId ? op : undefined) }),
+      applyQuietly: quietly(),
+    } as unknown as CueSource
+    registerCuesIpc({
+      collection: () => C,
+      flow: () => MY_FLOW,
+      provisional: { add: vi.fn() },
+      twins: async () => ({}),
+      writeCommentToFile: async () => true,
+      reviews: { list: () => ({ entries: [], accepted: {} }), reviewAudio },
+      reviewsChanged: changed,
+      sources: { rekordbox: source, engine: null, traktor: null, serato: null, virtualdj: null },
+    })
+    return { reviewAudio, changed }
+  }
+
+  it('is kept while the relocated save waits in the queue', async () => {
+    const { reviewAudio, changed } = setup({ relocated: [{ fromMs: 0, shiftMs: 132 }] })
+    expect(await handler('cues:answerRelocated')({}, REF, '389170:389302')).toBe(true)
+    expect(reviewAudio).toHaveBeenCalledWith(REF, '389170:389302')
+    expect(changed).toHaveBeenCalledOnce()
+  })
+
+  it('is not kept once the save left the queue, applied or refused', async () => {
+    const { reviewAudio } = setup()
+    expect(await handler('cues:answerRelocated')({}, REF, '389170:389302')).toBe(false)
+    expect(reviewAudio).not.toHaveBeenCalled()
+  })
+
+  it('is not kept for a save waiting that was not relocated', async () => {
+    const { reviewAudio } = setup({ relocated: [] })
+    expect(await handler('cues:answerRelocated')({}, REF, '389170:389302')).toBe(false)
+    expect(reviewAudio).not.toHaveBeenCalled()
   })
 })

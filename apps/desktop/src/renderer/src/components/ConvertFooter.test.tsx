@@ -311,9 +311,10 @@ describe('ConvertFooter done footer stays on one line', () => {
 })
 
 describe('ConvertFooter blocked by missing fields', () => {
-  // The full reason can list every required field; its short form goes on the main
-  // button's face, so the footer stays one control tall and the button keeps its width.
-  it('puts the short form of what is missing on the main button', () => {
+  // The full reason can list every required field; its short form rides the main button's
+  // name while the face keeps its verb, so the footer stays one control tall and the
+  // button still reads as the button.
+  it('names the short form of what is missing on the main button', () => {
     render(
       footer(
         false,
@@ -321,7 +322,8 @@ describe('ConvertFooter blocked by missing fields', () => {
         '6 required fields missing',
       ),
     )
-    expect(screen.getByTestId('process-btn')).toHaveTextContent('6 required fields missing')
+    expect(screen.getByTestId('process-btn')).toHaveAccessibleName(/^6 required fields missing · /)
+    expect(screen.getByTestId('process-btn')).not.toHaveTextContent('missing')
   })
 
   it('keeps the action on the button when the track is ready to convert', () => {
@@ -497,6 +499,35 @@ describe('ConvertFooter done layout', () => {
     expect(
       within(screen.getByTestId('done-actions')).getByTestId('add-apple-music'),
     ).toHaveTextContent('Update in Apple Music')
+  })
+
+  // Pressed, the button says it is adding: longer words in every language, so the button grew
+  // and pushed the more-actions menu beside it. It holds both its words from the start.
+  it.each([
+    ['an add', false, ['Add to Apple Music', 'Adding to Apple Music…']],
+    ['an update', true, ['Update in Apple Music', 'Updating in Apple Music…']],
+  ] as const)('is as wide for %s while it runs as before', (_, update, words) => {
+    render(
+      <ConvertFooter
+        {...footer(true).props}
+        item={
+          {
+            id: 't1',
+            status: 'done',
+            inputPath: '/a.wav',
+            meta: {},
+            musicPersistentId: update ? 'ABCD1234' : undefined,
+          } as TrackItem
+        }
+        musicExt="aiff"
+        destination="appleMusic"
+        status={status(true)}
+      />,
+    )
+    const button = within(screen.getByTestId('done-actions')).getByTestId('add-apple-music')
+    const sizers = within(button).getAllByTestId('add-apple-music-sizer')
+    expect(sizers.map((sizer) => sizer.textContent)).toEqual(words)
+    for (const sizer of sizers) expect(sizer).toHaveAttribute('aria-hidden', 'true')
   })
 
   // Reported in the UX audit: a track converted to the output folder came back with "Add to
@@ -1415,6 +1446,15 @@ describe('ConvertFooter selection split button', () => {
     expect(screen.getByTestId('process-format-mp3')).toHaveAttribute('aria-checked', 'true')
   })
 
+  // Library tracks of two formats each stay in their own: the dropdown read the AIFF setting
+  // and the DJ believed the WAV had been converted.
+  it('shows "Same as source" when every track of the selection keeps its own format', () => {
+    render(plan({ format: 'aiff', batchFormats: ['wav', 'aiff'], batchKeepsFormats: true }))
+    expect(screen.getByTestId('process-format-current')).toHaveTextContent(
+      i18n.t('editor.formatSourceShort'),
+    )
+  })
+
   it('keeps showing the picked format when the plan writes several', () => {
     render(plan({ format: 'aiff', batchFormats: ['aiff', 'mp3'] }))
     expect(screen.getByTestId('process-format-current')).toHaveTextContent('AIFF')
@@ -1427,6 +1467,31 @@ describe('ConvertFooter selection split button', () => {
     )
     expect(screen.getByTestId('process-btn')).toHaveAccessibleName(
       i18n.t('header.convertSomeSelected', { ready: 2, total: 3 }),
+    )
+  })
+
+  // Replace in library over a selection of library tracks says Replace, as one track's button
+  // does, and its note names every format the run removes.
+  it('says Replace for a selection of library tracks under Replace in library, out of how many too', () => {
+    render(
+      plan({
+        batchFormats: ['mp3'],
+        selectedCount: 3,
+        library: true,
+        destination: 'library',
+        destinations: ['beside', 'folder', 'library'],
+        replacedSources: ['/m/a.aiff', '/m/b.wav', '/m/c.aiff'],
+      }),
+    )
+    expect(screen.getByTestId('process-btn')).toHaveTextContent(
+      new RegExp(`^${i18n.t('editor.replaceTracks', { count: 2 })}$`),
+    )
+    expect(screen.getByTestId('process-btn')).toHaveAccessibleName(
+      i18n.t('header.replaceSomeSelected', { ready: 2, total: 3 }),
+    )
+    openMenu()
+    expect(screen.getByTestId('process-destination-library-note')).toHaveTextContent(
+      /^Removes the AIFF and WAV files$/,
     )
   })
 
@@ -1538,7 +1603,7 @@ describe('ConvertFooter selection split button', () => {
 
   // With nothing ready the button wore a greyed "Convert 0 of 2" that did nothing; one
   // track in the same spot names what is missing and takes the DJ to it.
-  it('wears the blocked face of one track when nothing is ready, and a press goes to the field', () => {
+  it('names what one track is missing when nothing is ready, and a press goes to the field', () => {
     const onBlockedPress = vi.fn()
     const onConvertSelection = vi.fn()
     render(
@@ -1550,7 +1615,8 @@ describe('ConvertFooter selection split button', () => {
         onConvertSelection,
       }),
     )
-    expect(screen.getByTestId('process-blocked-face')).toHaveTextContent('Falta Artista')
+    expect(screen.getByTestId('process-btn')).toHaveAccessibleName(/^Falta Artista · /)
+    expect(screen.getByTestId('process-btn')).not.toHaveTextContent('Falta Artista')
     expect(screen.getByTestId('batch-plan-blocked')).toHaveTextContent('2 fuera')
     fireEvent.click(screen.getByTestId('process-btn'))
     expect(onBlockedPress).toHaveBeenCalledOnce()
@@ -1612,6 +1678,37 @@ describe('ConvertFooter running batch', () => {
   it('still says how far the batch has come to a screen reader, once the count lives inside the button', () => {
     render(cloneElement(footer(false), { batchRun: run, onCancelBatch: vi.fn() }))
     expect(screen.getByTestId('batch-run-cancel')).toHaveAccessibleDescription(
+      i18n.t('header.convertingCount', run),
+    )
+  })
+})
+
+// A batch that only rewrote tags in place read "Converting… 1/2" under a button that had said
+// Update, and the DJ believed the files had been converted.
+describe('ConvertFooter batch verb', () => {
+  const run = { done: 1, total: 2 }
+  const selection = cloneElement(footer(false), {
+    isMulti: true,
+    selectedCount: 2,
+    readyCount: 2,
+    status: { ...status(false), superseded: [] },
+    onConvertSelection: vi.fn(),
+    onCancelBatch: vi.fn(),
+  })
+
+  // App fixes the verb when the batch starts, so the footer shows that one, not what the
+  // selection would do now that tracks have left the plan.
+  it('says it updates while running a batch App started as an update', () => {
+    render(cloneElement(selection, { batchRun: run, batchUpdating: true, batchUpdates: false }))
+    expect(screen.getByTestId('batch-run-progress')).toHaveTextContent(
+      i18n.t('header.updatingCount', run),
+    )
+  })
+
+  it('says it converts while running a batch the button called Convert', () => {
+    const { rerender } = render(selection)
+    rerender(cloneElement(selection, { batchRun: run }))
+    expect(screen.getByTestId('batch-run-progress')).toHaveTextContent(
       i18n.t('header.convertingCount', run),
     )
   })

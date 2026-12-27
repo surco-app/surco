@@ -16,13 +16,16 @@ const FLOATING_SHADOW = 'shadow-[0_16px_40px_color-mix(in_srgb,var(--color-scrim
 // `page` marks which standalone page renders the header; section links then
 // point back to the landing instead of to anchors that don't exist here. Pages
 // outside PAGES, like the English product pages, pass only `alternates`, and are
-// just as far from the landing's anchors.
+// just as far from the landing's anchors. A page that speaks every language at one address
+// passes `onLanguage` and switches in place.
 export default function Header({
   page,
   alternates,
+  onLanguage,
 }: {
   page?: Page
   alternates?: Record<Language, string>
+  onLanguage?: (code: Language) => void
 }) {
   const { t, i18n } = useTranslation()
   const [scrolled, setScrolled] = useState(false)
@@ -43,6 +46,11 @@ export default function Header({
   // A manual choice persists, and landing-page section ids survive the switch.
   const switchLanguage = (code: Language) => (e: React.MouseEvent) => {
     rememberLanguage(code)
+    if (onLanguage) {
+      e.preventDefault()
+      onLanguage(code)
+      return
+    }
     if (typeof window !== 'undefined' && window.location.hash) {
       e.preventDefault()
       window.location.href = languageHref(code) + window.location.hash
@@ -51,6 +59,7 @@ export default function Header({
   const featuresHref = PAGES.features[lang]
   const guideHref = PAGES.guide[lang]
   const useCasesHref = PAGES.useCases[lang]
+  const markingWaysHref = PAGES.markingWays[lang]
   const changelogHref = PAGES.changelog[lang]
 
   useEffect(() => {
@@ -145,7 +154,7 @@ export default function Header({
     >
       <a
         href="#main"
-        className="sr-only focus:not-sr-only focus:absolute focus:top-4 focus:left-4 focus:z-50 focus:rounded-full focus:bg-blue focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-bg"
+        className="sr-only focus:not-sr-only focus:absolute focus:top-20 focus:left-4 focus:z-50 focus:rounded-full focus:bg-blue focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-bg"
       >
         {t('nav.skipToContent')}
       </a>
@@ -180,6 +189,13 @@ export default function Header({
               className="transition-colors hover:text-fg"
             >
               {t('nav.casos')}
+            </a>
+            <a
+              href={markingWaysHref}
+              data-testid="header-marking-ways"
+              className="transition-colors hover:text-fg"
+            >
+              {t('markingWays.title')}
             </a>
             <a href={changelogHref} className="transition-colors hover:text-fg">
               {t('nav.cambios')}
@@ -351,7 +367,7 @@ export default function Header({
           <a
             href={onLanding ? '#instalar' : `${home}#instalar`}
             data-testid="header-download"
-            className={`hidden ${btnPrimary} transition-[opacity,translate,visibility,scale]! motion-reduce:transition-[opacity,visibility]! duration-200! ease-(--ease-strong)! px-4 py-1.5 text-sm sm:inline-flex ${
+            className={`hidden ${btnPrimary} transition-[opacity,translate,visibility,scale,background-color,color]! motion-reduce:transition-[opacity,visibility]! duration-[200ms,200ms,200ms,200ms,300ms,300ms]! ease-(--ease-strong)! px-4 py-1.5 text-sm sm:inline-flex ${
               heroCtaPassed ? '' : 'pointer-events-none invisible translate-y-1 opacity-0'
             }`}
           >
@@ -436,6 +452,14 @@ export default function Header({
             className="block py-3 text-sm text-muted transition-colors hover:text-fg active:text-fg"
           >
             {t('nav.casos')}
+          </a>
+          <a
+            href={markingWaysHref}
+            data-testid="header-mobile-marking-ways"
+            onClick={() => setOpen(false)}
+            className="block py-3 text-sm text-muted transition-colors hover:text-fg active:text-fg"
+          >
+            {t('markingWays.title')}
           </a>
           <a
             href={changelogHref}

@@ -1,5 +1,311 @@
 [
   {
+    "version": "1.58",
+    "date": "December 27, 2026",
+    "title": "Eine Vinylseite in Tracks aufteilen",
+    "items": [
+      {
+        "text": "Hast du eine ganze Vinylseite am Stück aufgenommen? „In Tracks aufteilen…“ speichert sie als eine Datei pro Song. Surco schlägt die Schnitte vor, und du korrigierst von Hand, wenn einer nicht stimmt. Deine Aufnahme bleibt, wie sie war.",
+        "in": "1.58.0"
+      },
+      {
+        "text": "Im selben Fenster kannst du die Platte suchen. Die Länge der Tracks hilft beim Setzen der Schnitte, und jeder Song bekommt seine Tags und sein Cover.",
+        "in": "1.58.0"
+      },
+      {
+        "text": "Klicke mit rechts auf einen Playlist-Ordner und wähle „Nach Namen sortieren“. Das geht in rekordbox, Traktor, Engine DJ und VirtualDJ, und du kannst es rückgängig machen.",
+        "in": "1.58.0"
+      },
+      {
+        "text": "„Bewertung“ ist jetzt eine Regel in Surcos intelligenten Listen. Hol dir zum Beispiel Tracks mit mehr als 3 Sternen. In Engine DJ zählen die Sterne, die du dort vergeben hast.",
+        "in": "1.58.0"
+      },
+      {
+        "text": "Neue Cues, die du in Engine DJ speicherst, heißen „Cue 1“, „Cue 2“ und so weiter, wie bei Engine.",
+        "in": "1.58.0"
+      },
+      {
+        "text": "Unter Windows wartet das Speichern in Engine DJ nicht mehr, bis Surco deine Bibliothek fertig gelesen hat.",
+        "in": "1.58.0"
+      },
+      {
+        "text": "Manche Platten auf Discogs fassen mehrere Songs in einer Zeile zusammen. Surco zeigt sie dir jetzt einzeln.",
+        "in": "1.58.0"
+      },
+      {
+        "text": "Auf dem Mac öffnet sich „Metadaten prüfen“ aus der Liste sofort, ohne auf Apple Music zu warten.",
+        "in": "1.58.0"
+      }
+    ]
+  },
+  {
+    "version": "1.57",
+    "date": "December 26, 2026",
+    "title": "Listen mit dem, was du am meisten spielst",
+    "items": [
+      {
+        "text": "„Wiedergaben“ ist jetzt eine Regel in Surcos intelligenten Listen. Hol dir zum Beispiel die 90er mit mehr als 3 Wiedergaben, und die Liste hält sich selbst aktuell. Jedes Programm zählt seine eigenen.",
+        "in": "1.57.0"
+      },
+      {
+        "text": "Sortiere die Liste nach Genre, Album oder Tracknummer, und jede Zeile zeigt dir diesen Wert.",
+        "in": "1.57.0"
+      },
+      {
+        "text": "Unter Windows schlägt das Speichern in Engine DJ nicht mehr fehl, wenn Surco gerade deine Bibliothek liest.",
+        "in": "1.57.0"
+      },
+      {
+        "text": "„Metadaten prüfen“ vergleicht bei Tracks mit mehreren Genres jedes für sich. So korrigiert es „Euro-disco, New Beat“, wenn der Rest deiner Musik „Euro-Disco“ sagt.",
+        "in": "1.57.0"
+      },
+      {
+        "text": "Wenn du Schreibweisen vereinheitlichst, sagt dir Surco, welches Programm einen anderen Text hatte und bei wie vielen Tracks er so geblieben ist.",
+        "in": "1.57.0"
+      },
+      {
+        "text": "Manche MP3s tragen neben dem Jahr noch ein anderes Datum. Surco liest jetzt das richtige Jahr.",
+        "in": "1.57.0"
+      }
+    ]
+  },
+  {
+    "version": "1.56",
+    "date": "December 25, 2026",
+    "title": "Ein Editor, der dir sagt, was er gefunden hat",
+    "items": [
+      {
+        "text": "Der Editor ist neu gestaltet. Jeder Bereich hat eine Titelleiste, die oben bleibt, während du ihn durchscrollst. So weißt du immer, wo du bist. Und nichts verschiebt sich, wenn eine Analyse eintrifft.",
+        "in": "1.56.0"
+      },
+      {
+        "text": "„Lautheitsnormalisierung“ zeigt die Wellenform oben und immer an derselben Stelle. Du siehst sofort, was jede Option bewirkt. Hat der Track Luft nach oben, erfährst du, wie weit er ohne Limiter steigen kann, und hebst ihn mit einem Klick an.",
+        "in": "1.56.0"
+      },
+      {
+        "text": "Die Metadaten brauchen weniger Platz. Titel und Artist stehen groß neben dem Cover, und die Playlists jedes Programms haben ihre eigene Gruppe.",
+        "in": "1.56.0"
+      },
+      {
+        "text": "„Audioqualität“ erfasst du auf einen Blick. Die Werte stehen in Zeilen, und markiert ist nur, was du dir ansehen solltest. Die Dynamik warnt nicht mehr bei Tracks, die in Ordnung sind.",
+        "in": "1.56.0"
+      },
+      {
+        "text": "„Stille kürzen“ sagt dir, wie viel Stille am Anfang und am Ende ist. Mit „Beides abschneiden“ entfernst du sie auf einmal.",
+        "in": "1.56.0"
+      },
+      {
+        "text": "„Vinyl-Reparatur“ sagt dir, wo die Knackser sind. Mit „Knackser anhören“ hörst du sie dir an, bevor du entscheidest, ob du sie reparierst.",
+        "in": "1.56.0"
+      },
+      {
+        "text": "Sortiere eine Playlist nach „Wiedergaben“, und oben steht, was du am meisten gespielt hast. Das geht mit rekordbox, Traktor, Engine DJ, Serato, VirtualDJ und Apple Music.",
+        "in": "1.56.0"
+      },
+      {
+        "text": "In den Einstellungen kannst du „Genres, die du nicht willst“ eintragen, zum Beispiel Electronic. Übernimmst du ein Ergebnis, setzt Surco stattdessen den Stil der Platte ein.",
+        "in": "1.56.0"
+      },
+      {
+        "text": "Ein Track, den du schon gekürzt, angeglichen oder repariert hast, wird beim nächsten Konvertieren nicht noch einmal bearbeitet. Das gilt auch, wenn du Surco schließt und die Sitzung wiederherstellst.",
+        "in": "1.56.0"
+      },
+      {
+        "text": "Bei einer großen Bibliothek auf einem Netzlaufwerk werden der ausgewählte Track und die sichtbaren zuerst ausgefüllt.",
+        "in": "1.56.0"
+      },
+      {
+        "text": "Intelligente Listen behalten ihre Tracks, auch wenn das Laufwerk, auf dem sie liegen, nicht verbunden ist.",
+        "in": "1.56.0"
+      },
+      {
+        "text": "Ändere die Sterne eines Tracks aus Engine DJ in Surco, und Engine DJ bekommt sie auch. Bisher wurden sie nur in der Datei gespeichert.",
+        "in": "1.56.1"
+      },
+      {
+        "text": "In der Ansicht Liste kannst du jetzt nach „Genre“ sortieren. Du findest es im Sortiermenü nach Künstler.",
+        "in": "1.56.1"
+      },
+      {
+        "text": "„In deiner Bibliothek“ zeigt jedes Programm in einer einzigen Zeile, mit Bit, kbps und kHz deiner Kopie.",
+        "in": "1.56.1"
+      },
+      {
+        "text": "Knöpfe und Zeilen verschieben sich nicht mehr, während Surco sucht, misst oder analysiert.",
+        "in": "1.56.1"
+      },
+      {
+        "text": "Mit Serato oder VirtualDJ und mehreren angeschlossenen Laufwerken friert Surco nicht mehr ein, während es deine Bibliotheken sucht.",
+        "in": "1.56.1"
+      },
+      {
+        "text": "Nimmt Engine DJ die Änderung an einem Track nicht an, wird der Rest des Stapels trotzdem gespeichert. Surco sagt dir, welcher es war.",
+        "in": "1.56.2"
+      },
+      {
+        "text": "In einem kleinen Fenster scrollen Exportieren und Umbenennen jetzt im Inneren. Die Knöpfe bleiben immer sichtbar.",
+        "in": "1.56.2"
+      }
+    ]
+  },
+  {
+    "version": "1.55",
+    "date": "December 23, 2026",
+    "title": "Intelligente Listen und schnelles Prüfen",
+    "items": [
+      {
+        "text": "Intelligente Listen von Surco. Mit „Neue intelligente Liste“ baust du eine Liste aus Regeln über die Tags deiner Dateien, etwa Gruppierung, Genre, BPM, Tonart oder Bewertung. Sie hält sich selbst aktuell und erscheint in deinem DJ-Programm als normale Playlist. Auf dem Mac kommt die Gruppierung, die du in Music setzt, auch in deine WAV-Dateien, damit diese Listen sie finden.",
+        "in": "1.55.0"
+      },
+      {
+        "text": "Teile, wie du markierst. In Einstellungen, Cues, schicken „Link kopieren“ oder „Datei exportieren…“ einen Auto-Markieren-Ablauf an einen anderen DJ. Wer ihn bekommt, öffnet ihn in Surco, und er kommt zu den eigenen dazu, ohne einen zu ersetzen. Auf getsurco.app/maneras-de-marcar findest du fertige Abläufe zum Ausprobieren.",
+        "in": "1.55.0"
+      },
+      {
+        "text": "Schnelles Prüfen. Nach dem Ausrichten mehrerer Tracks führt dich „Prüfen“ einzeln durch die, die Surco nicht anzufassen wagte, mit dem vorgeschlagenen Raster über der Wellenform. Mit A übernimmst du es, mit D bleibt es, wie es ist. Es geht von selbst weiter, und ⌘Z macht den letzten rückgängig.",
+        "in": "1.55.0"
+      },
+      {
+        "text": "Wenn du „Ausrichten“ drückst, gleitet das Raster von seiner alten Stelle an seinen Platz. Das alte ist kurz zu sehen und verschwindet, sodass in Ruhe nur ein Raster auf der Wellenform liegt. Es kommt zurück, solange der Zeiger auf „Ausrichten“ bleibt.",
+        "in": "1.55.0"
+      },
+      {
+        "text": "„Ausrichten“ korrigiert im Editor jetzt ein Raster, das einen halben Beat daneben lag, auf dem Offbeat, wenn die Kick klar zu hören ist. Bei mehreren Tracks tut es das nicht von selbst und überlässt dir den Track für den Editor. Und ⌘Z macht ein „Ausrichten“ rückgängig, auch wenn du danach etwas angefasst hast.",
+        "in": "1.55.0"
+      },
+      {
+        "text": "„Auto-Markieren“ merkt sich, was du entfernst. Nimmst du einen Vorschlag mit seinem ✕ weg, wird er in diesem Track nicht noch einmal vorgeschlagen. In Traktor, Engine DJ, Serato und VirtualDJ findet es außerdem mehr Drops als zuvor.",
+        "in": "1.55.0"
+      },
+      {
+        "text": "Die Liste zeigt neben jedem Titel den Wert, nach dem du sortierst, etwa BPM, Jahr oder Bewertung. Ein Klick auf diesen Wert tauscht ihn in allen Zeilen gegen einen anderen.",
+        "in": "1.55.0"
+      },
+      {
+        "text": "Der Filter, den du in der Liste setzt, bleibt beim Wechsel in den Player gesetzt, sichtbar und mit einem ✕ zum Entfernen. So probierst du Mixe nur mit den Tracks, die du gerade angesehen hast.",
+        "in": "1.55.0"
+      },
+      {
+        "text": "Mit Rechtsklick auf einen Track suchst du ihn in jeder aktiven Quelle, zusätzlich zu Google. Hat der Track schon sein Discogs-Release, bringt dich „Auf Discogs öffnen“ direkt dorthin.",
+        "in": "1.55.0"
+      },
+      {
+        "text": "Surco erkennt besser, welche Tracks du schon hast. Es findet deine Kopie, auch wenn der Künstler neben anderen steht, und hält zwei Mixe mit gleichem Titel und verschiedener Länge nicht mehr für denselben Track.",
+        "in": "1.55.0"
+      },
+      {
+        "text": "Liegt deine Musik auf einem Netzlaufwerk, lässt das Öffnen und Anlegen intelligenter Listen Surco nicht mehr warten. Und ein Track, den Surco schon gemessen hat, wird nicht von selbst noch einmal gemessen.",
+        "in": "1.55.0"
+      },
+      {
+        "text": "Wenn du einen Track aus deiner DJ-Bibliothek in ein anderes Format umwandelst, wählst du jetzt, wohin er geht. „Neben dem Original“ und „Ausgabeordner“ legen eine Kopie an und lassen deine Bibliothek, wie sie ist. „In der Bibliothek ersetzen“ tauscht den Track gegen die neue Datei.",
+        "in": "1.55.1"
+      }
+    ]
+  },
+  {
+    "version": "1.54",
+    "date": "December 19, 2026",
+    "title": "Raster und Cues mit einem Klick",
+    "items": [
+      {
+        "text": "„Auto“ und „Raster anpassen“ heißen jetzt „Ausrichten“. Sein Symbol zeigt dir, wie es gelaufen ist, und wenn du mit der Maus darüberfährst, wie viele ms das Raster neben den Beats lag und wie viele jetzt. Nach dem Ausrichten zeichnet die Wellenform das alte Raster darunter, damit du siehst, was sich geändert hat.",
+        "in": "1.54.0"
+      },
+      {
+        "text": "Ausrichten legt das Raster nicht mehr auf die Offbeats, wenn die Bassdrum nach einer Pause etwas zu spät zurückkommt, und schiebt keinen Abschnitt mehr von den Beats, der schon darauf lag. Bei mehreren Tracks liest „Erneut prüfen“ das Raster, das dein Programm jetzt hat.",
+        "in": "1.54.0"
+      },
+      {
+        "text": "Fünf neue Abläufe in „Auto-Markieren“, von „Nur Drops“ bis „Start und Ausstieg“. Das Menü der Abläufe zeigt an einem Beispieltrack, welche Marken jeder setzt. Eine neue Installation startet mit „Start und Drop“, und wenn du Surco schon genutzt hast, bleibt dein Ablauf.",
+        "in": "1.54.0"
+      },
+      {
+        "text": "Ein Druck auf „Auto-Markieren“ setzt alles, was es findet, auf einmal, ohne den Umweg über „Übernehmen“. Gefällt es dir nicht, nimmt ein ⌘Z alles zurück, Raster inklusive. Was Surco von selbst vorschlägt, beim Öffnen eines Tracks oder für mehrere auf einmal, wartet weiter darauf, dass du es übernimmst.",
+        "in": "1.54.0"
+      },
+      {
+        "text": "Hast du das Audio eines Tracks geändert, nachdem rekordbox ihn analysiert hat, warnt dich Surco, statt auf einer Analyse auszurichten, die nicht mehr passt. Ist der Unterschied klein, bringt „Neu ausrichten“ deine Cues und das Raster mit einem Klick auf das heutige Audio. Ist er groß, bittet Surco dich, den Track in rekordbox neu zu analysieren.",
+        "in": "1.54.0"
+      },
+      {
+        "text": "Tracks mit mehr als 8 eigenen Hot Cues speichern jetzt das Raster und die Änderungen von Surco, und alle deine Hot Cues bleiben. Nimmt dein Programm eine Speicherung nicht an, sagt es dir der Editor und du verlierst nichts, auch wenn du mehrere Tracks auf einmal speicherst.",
+        "in": "1.54.0"
+      },
+      {
+        "text": "Entfernst du ein Duplikat, bleiben deine Cues an ihrem Platz, auch wenn die Kopie, die du behältst, ein anderer Rip ist. Surco misst den Unterschied zwischen beiden Audiodateien und verschiebt die Cues genau so weit, in rekordbox, Engine DJ, Traktor und VirtualDJ. Der Track landet in „Zu prüfen“, damit du ihn kontrollierst.",
+        "in": "1.54.0"
+      },
+      {
+        "text": "Bring deine Bibliothek per Rechtsklick › „Übernehmen in“ von einem DJ-Programm in ein anderes, auf einer Playlist oder auf einigen Tracks. Cues und Playlists reisen mit ihren Ordnern mit, und fehlende Tracks werden angelegt. Gefällt dir das Ergebnis nicht, stellt „Rückgängig“ alles wieder her.",
+        "in": "1.54.0"
+      },
+      {
+        "text": "Organisiere Engine DJ aus Surco heraus wie rekordbox. Benenne Playlists und intelligente Playlists um und verschiebe sie im Baum, lösche intelligente Playlists, nimm Tracks aus einer Playlist und ändere ihre Reihenfolge.",
+        "in": "1.54.0"
+      },
+      {
+        "text": "Mehr Tracks im Blick, während du ein Set vorbereitest. Die Liste im Player hat niedrigere Zeilen, und ein Rechtsklick auf die Decks blendet „Gestapelte Wellenformen“ aus. Wo du 14 Tracks gesehen hast, siehst du jetzt bis zu 23.",
+        "in": "1.54.0"
+      },
+      {
+        "text": "Im Player füllt sich die Tonart der Tracks, die zum Deck passen, grün, der Rest wird blasser. „Passung mit“ hebt außerdem Tracks mit einem langen Aufbau hervor, wenn der Track im Deck einen hat.",
+        "in": "1.54.0"
+      },
+      {
+        "text": "Hot-Cue-Pads und die Marken in der kleinen Wellenform des Decks reagieren sofort beim Drücken, mit mehr Fläche zum Treffen. Geladene Tracks sind in der Farbe ihres Decks getönt und tragen seinen Buchstaben, und das Tempo des Decks zeigt eine Nachkommastelle, wie ein CDJ.",
+        "in": "1.54.0"
+      },
+      {
+        "text": "Zwei neue Rückfragen. Beendest du Surco, während Musik läuft, fragt es vorher, und „Weiterhören“ liegt griffbereit. Fügst du einer Playlist Tracks hinzu, die sie schon hat, wählst du „Doppelte überspringen“ oder „Trotzdem hinzufügen“, wie in rekordbox.",
+        "in": "1.54.0"
+      }
+    ]
+  },
+  {
+    "version": "1.53",
+    "date": "December 16, 2026",
+    "title": "Ein Raster, dem du trauen kannst",
+    "items": [
+      {
+        "text": "Auto passt das Raster nur an, wenn es danach besser sitzt. Vorher misst es, wie es aussehen würde. Wird es nicht besser, würde ein Cue auf einen anderen Beat rutschen oder hört Surco ein anderes Tempo, bleibt das Raster, wie es ist, und du erfährst, warum.",
+        "in": "1.53.0"
+      },
+      {
+        "text": "Wähle mehrere Tracks, drück „N Tracks anpassen“ und Surco speichert die Raster, die besser werden, ohne die zweifelhaften anzurühren. Alle landen in „Zu prüfen“, wo du bei jedem zweifelhaften den Grund siehst und jede Anpassung zurücknehmen kannst. Ein Raster, das du in rekordbox gesperrt hast, oder eines mit nur einem Tempo, das geteilt werden müsste, bleibt, wie es ist, bis du es dir ansiehst.",
+        "in": "1.53.0"
+      },
+      {
+        "text": "Surco misst das Raster genauer, auch bei langen Breaks, und liest das Raster von rekordbox mit allen Details. Nach dem Update misst es deine Sammlung einmal neu, im Hintergrund, während du weiterarbeitest.",
+        "in": "1.53.0"
+      },
+      {
+        "text": "Der Filter „Cues neben dem Raster“ heißt jetzt „Cues falsch“. Er zeigt dir die Tracks mit einem Cue neben dem Beat und in rekordbox auch die mit einem Cue, bevor die Musik einsetzt, oder neben der 1 des Takts. Jede Zeile sagt, was nicht stimmt.",
+        "in": "1.53.0"
+      },
+      {
+        "text": "In rekordbox setzt „Auto-Markieren“ den Start-Cue auf den ersten Beat, der klingt, nicht in die Stille davor, und setzt keine Countdowns mehr, wo nichts spielt. Hat Surco deinen Start-Cue in die Stille gesetzt, verschiebt es ihn, wenn du den Track noch einmal markierst.",
+        "in": "1.53.0"
+      },
+      {
+        "text": "Vorhören über Kopfhörer im Player. Wähle unter Einstellungen › Allgemein bei „Kopfhörer“ den Ausgang deiner Kopfhörer, und jeder Kanal bekommt sein CUE, mit MIX und LEVEL zwischen den Decks.",
+        "in": "1.53.0"
+      },
+      {
+        "text": "Die intelligenten Playlists von Engine DJ erscheinen in seinem Baum mit den Tracks, die ihre Regeln auswählen. Sie sind schreibgeschützt und kommen beim Export mit auf den USB-Stick.",
+        "in": "1.53.0"
+      },
+      {
+        "text": "Mit „Quelldatei entfernen“ in den Einstellungen entfernt Surco das Original, sobald seine Kopie im Ausgabeordner geprüft ist. Es wandert in die Backups oder in den Papierkorb, oder es wird endgültig gelöscht, wenn „Was aufbewahrt wird“ auf „Nie“ steht. Einen Track, den ein DJ-Programm oder Apple Music nutzt, entfernt Surco nie.",
+        "in": "1.53.0"
+      },
+      {
+        "text": "Öffnest du ein DJ-Programm, ohne eine Liste gewählt zu haben, zeigt dir Surco „Alle Tracks“, das jetzt ganz oben in seinem Baum steht.",
+        "in": "1.53.0"
+      }
+    ]
+  },
+  {
     "version": "1.52",
     "date": "December 14, 2026",
     "title": "Serato wie die anderen",

@@ -5,9 +5,11 @@ import { Tooltip } from './Tooltip'
 
 export function BatchRun({
   progress,
+  updating = false,
   onCancel,
 }: {
   progress: { done: number; total: number }
+  updating?: boolean
   onCancel: () => void
 }): React.JSX.Element {
   const { t: tr } = useTranslation()
@@ -35,7 +37,7 @@ export function BatchRun({
           data-testid="batch-run-progress"
           className="relative tabular-nums group-hover:hidden group-focus-visible:hidden"
         >
-          {tr('header.convertingCount', progress)}
+          {tr(updating ? 'header.updatingCount' : 'header.convertingCount', progress)}
         </span>
         <span className="relative hidden group-hover:inline group-focus-visible:inline">
           {tr('common.cancel')}

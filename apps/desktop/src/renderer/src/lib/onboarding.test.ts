@@ -77,6 +77,7 @@ const settings: Settings = {
   keepOutputCopy: true,
   overwriteOriginal: false,
   convertBesideOriginal: false,
+  removeSourceAfterOutput: false,
   backupPolicy: 'always',
   backupRetentionDays: 30,
   backupMaxGb: 10,

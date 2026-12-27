@@ -21,20 +21,35 @@ export async function mapWithConcurrency<T, R>(
 export interface PriorityLimit {
   run<R>(key: string, task: () => Promise<R>): Promise<R>
   prioritize(keys: readonly string[]): void
+  // Holds a place in the queue for work not known to be needed yet. It takes no slot and
+  // prioritize moves it like the rest; the next run of the key starts from it.
+  reserve(keys: readonly string[]): void
+  // The places still held among these keys, up to `count`, in the order of the queue.
+  reserved(keys: { has(key: string): boolean }, count: number): string[]
+  unreserve(keys: ReadonlySet<string>): void
 }
 
 export function createPriorityLimit(limit: number): PriorityLimit {
   let active = 0
-  let waiting: { key: string; start: () => void }[] = []
+  let waiting: { key: string; start?: () => void }[] = []
+  const held = new Map<string, (typeof waiting)[number]>()
   const release = (): void => {
-    const next = waiting.shift()
-    if (next) next.start()
-    else active--
+    const next = waiting.findIndex((w) => w.start)
+    if (next < 0) active--
+    else waiting.splice(next, 1)[0].start?.()
   }
   return {
     async run(key, task) {
-      if (active >= limit) await new Promise<void>((start) => waiting.push({ key, start }))
-      else active++
+      const place = held.get(key)
+      held.delete(key)
+      if (active < limit) {
+        if (place) waiting.splice(waiting.indexOf(place), 1)
+        active++
+      } else
+        await new Promise<void>((start) => {
+          if (place) place.start = start
+          else waiting.push({ key, start })
+        })
       try {
         return await task()
       } finally {
@@ -49,6 +64,26 @@ export function createPriorityLimit(limit: number): PriorityLimit {
       const first = [...wanted.values()].flat()
       if (first.length === 0) return
       waiting = [...first, ...rest]
+    },
+    reserve(keys) {
+      for (const key of keys) {
+        const place = { key }
+        held.set(key, place)
+        waiting.push(place)
+      }
+    },
+    reserved(keys, count) {
+      const found: string[] = []
+      for (const w of waiting) {
+        if (found.length === count) break
+        if (!w.start && keys.has(w.key)) found.push(w.key)
+      }
+      return found
+    },
+    unreserve(keys) {
+      let any = false
+      for (const key of keys) any = held.delete(key) || any
+      if (any) waiting = waiting.filter((w) => w.start || !keys.has(w.key))
     },
   }
 }

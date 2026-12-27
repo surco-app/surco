@@ -7,6 +7,7 @@ import { emptyMetadata } from '../../../shared/metadata'
 import type {
   DamageFinding,
   DamageScan,
+  MusicFileLookup,
   MusicReviewEntry,
   RemoveCopyResult,
 } from '../../../shared/types'
@@ -56,6 +57,7 @@ function setApi(over: Partial<Record<keyof Api, unknown>> = {}) {
     syncLibraryTags: vi.fn<Api['syncLibraryTags']>().mockResolvedValue(SYNCED),
     tagSyncPrograms: vi.fn<Api['tagSyncPrograms']>().mockResolvedValue([]),
     cancelMusicFixes: vi.fn<Api['cancelMusicFixes']>().mockResolvedValue(undefined),
+    cancelMusicFileEntries: vi.fn<Api['cancelMusicFileEntries']>().mockResolvedValue(undefined),
     onMusicFixProgress: vi.fn<Api['onMusicFixProgress']>().mockReturnValue(() => {}),
     setMusicField: vi.fn<Api['setMusicField']>().mockResolvedValue('set'),
     removeMusicDuplicate: vi
@@ -120,6 +122,30 @@ describe('useMusicReview', () => {
     const { result } = await ready()
     const [g] = result.current.spelling
     expect(result.current.choice(g.key)).toBe('DJ Lara')
+  })
+
+  // The separator is the one Settings joins genres with: the group, the tracks it lists and
+  // what is written all have to split on the same one.
+  it('fixes one genre of a track that has several', async () => {
+    const lib = [
+      e('A', '', { genre: 'Euro-Disco' }),
+      e('B', '', { genre: 'Euro-Disco' }),
+      e('C', '', { genre: 'Euro-disco; New Beat' }),
+    ]
+    const applyMusicFixes = vi.fn().mockResolvedValue([])
+    setApi({ loadMusicReview: vi.fn().mockResolvedValue(lib), applyMusicFixes })
+    const { result } = await ready({ genreSeparator: '; ' })
+    const [g] = result.current.spelling
+    const fix = {
+      id: 'C',
+      field: 'genre',
+      from: 'Euro-disco; New Beat',
+      to: 'Euro-Disco; New Beat',
+    }
+    expect(result.current.affected(g.key)).toEqual([expect.objectContaining(fix)])
+    act(() => result.current.toggleStaged(g.key))
+    await act(() => result.current.apply())
+    expect(JSON.stringify(applyMusicFixes.mock.calls)).toContain('Euro-Disco; New Beat')
   })
 
   it('says the library is empty instead of showing an empty review', async () => {
@@ -1762,6 +1788,137 @@ describe('with the list as source', () => {
       }),
     )
 
+  // Asked file by file, Music took minutes on 2,439 tracks in a NAS, with nothing on screen but
+  // «Reading the list…» for problems the files alone had already told.
+  describe('while Music has not answered', () => {
+    const slowMusic = (over = {}) => {
+      let answer = (_: MusicFileLookup) => {}
+      const appleMusicFileEntries = vi.fn(
+        () => new Promise<MusicFileLookup>((resolve) => (answer = resolve)),
+      )
+      const api = listApi({
+        appleMusicFileEntries,
+        cancelMusicFileEntries: vi.fn(async () => answer({ consulted: false, entries: {} })),
+        ...over,
+      })
+      return { api, answer: (found: MusicFileLookup) => answer(found) }
+    }
+    const IN_MUSIC: MusicFileLookup = {
+      consulted: true,
+      entries: { '/m/c.aiff': [{ persistentId: 'C1', label: 'Dj Lara - Song' }] },
+    }
+    const staged = async (hook: ReturnType<typeof listHook>) => {
+      await waitFor(() => expect(hook.result.current.status).toBe('ready'))
+      act(() => hook.result.current.toggleStaged(hook.result.current.spelling[0].key))
+    }
+
+    it('shows the groups at once and adds what Music holds when it answers', async () => {
+      const { answer } = slowMusic()
+      const hook = listHook(LARA)
+      await staged(hook)
+      expect(hook.result.current.musicPending).toBe(true)
+      expect(hook.result.current.inMusic('/m/c.aiff')).toBe(false)
+      await act(async () => answer(IN_MUSIC))
+      expect(hook.result.current.musicPending).toBe(false)
+      expect(hook.result.current.musicConsulted).toBe(true)
+      expect(hook.result.current.inMusic('/m/c.aiff')).toBe(true)
+      expect(hook.result.current.staged.size).toBe(1)
+    })
+
+    // Written before the answer, the file would change and its Music entry would not.
+    it('holds an apply until Music says which entry each file has', async () => {
+      const { api, answer } = slowMusic()
+      const hook = listHook(LARA)
+      await staged(hook)
+      let applied = Promise.resolve()
+      act(() => {
+        applied = hook.result.current.apply()
+      })
+      expect(hook.result.current.phase).toEqual({ name: 'checking-music', waiting: true })
+      expect(api.applyListFixes).not.toHaveBeenCalled()
+      await act(async () => {
+        answer(IN_MUSIC)
+        await applied
+      })
+      expect(api.applyListFixes).toHaveBeenCalledWith(
+        expect.objectContaining({ music: { '/m/c.aiff': 'C1' } }),
+      )
+    })
+
+    it('writes nothing when it is stopped during that wait, and keeps what was picked', async () => {
+      const { api } = slowMusic()
+      const hook = listHook(LARA)
+      await staged(hook)
+      let applied = Promise.resolve()
+      act(() => {
+        applied = hook.result.current.apply()
+      })
+      await act(async () => {
+        hook.result.current.cancel()
+        await applied
+      })
+      expect(hook.result.current.status).toBe('ready')
+      expect(hook.result.current.staged.size).toBe(1)
+      expect(api.applyListFixes).not.toHaveBeenCalled()
+    })
+
+    const heldApply = async (over = {}) => {
+      const music = slowMusic()
+      const hook = listHook(LARA, vi.fn(), over)
+      await staged(hook)
+      let applied = Promise.resolve()
+      act(() => {
+        applied = hook.result.current.apply()
+      })
+      return {
+        ...music,
+        hook,
+        answered: (found: MusicFileLookup) =>
+          act(async () => {
+            music.answer(found)
+            await applied
+          }),
+      }
+    }
+
+    // Confirmed while the answer was pending: nobody told them Music would be left out.
+    it('goes back to the tray when Music could not be asked, for the user to decide', async () => {
+      const { api, hook, answered } = await heldApply()
+      await answered({ consulted: false, entries: {} })
+      expect(hook.result.current).toMatchObject({ status: 'ready', musicConsulted: false })
+      expect(hook.result.current.staged.size).toBe(1)
+      expect(api.applyListFixes).not.toHaveBeenCalled()
+      await act(() => hook.result.current.apply())
+      expect(api.applyListFixes).toHaveBeenCalledTimes(1)
+    })
+
+    // Both would rewrite the same files; the button is held for a conversion already running,
+    // and this wait is long enough for one to start.
+    it('goes back to the tray when a conversion started during the wait', async () => {
+      let converting = false
+      const { api, hook, answered } = await heldApply({ isBusy: () => converting })
+      converting = true
+      await answered(IN_MUSIC)
+      expect(hook.result.current.status).toBe('ready')
+      expect(hook.result.current.staged.size).toBe(1)
+      expect(api.applyListFixes).not.toHaveBeenCalled()
+    })
+
+    it('takes the question back when it closes, and an apply waiting on it writes nothing', async () => {
+      const { api } = slowMusic()
+      const hook = listHook(LARA)
+      await staged(hook)
+      let applied = Promise.resolve()
+      act(() => {
+        applied = hook.result.current.apply()
+      })
+      hook.unmount()
+      await applied
+      expect(api.cancelMusicFileEntries).toHaveBeenCalledTimes(1)
+      expect(api.applyListFixes).not.toHaveBeenCalled()
+    })
+  })
+
   it('writes the file, follows the libraries and recounts without the fixed group', async () => {
     const api = listApi()
     const onRowsRemoved = vi.fn()
@@ -1853,7 +2010,8 @@ describe('with the list as source', () => {
     })
     const { result } = listHook([...LARA, row('/m/d.aiff', 'X', 'Td', { metaReadFailed: true })])
     await waitFor(() => expect(result.current.status).toBe('ready'))
-    expect(result.current).toMatchObject({ reviewed: 3, skipped: 1, musicConsulted: false })
+    await waitFor(() => expect(result.current.musicConsulted).toBe(false))
+    expect(result.current).toMatchObject({ reviewed: 3, skipped: 1 })
     expect(result.current.inMusic('/m/c.aiff')).toBe(false)
   })
 
@@ -1867,8 +2025,7 @@ describe('with the list as source', () => {
         .mockRejectedValueOnce(new Error('ipc')),
     })
     const { result } = listHook([...LARA, row('/m/d.aiff', 'DJ Lara', 'Tc')])
-    await waitFor(() => expect(result.current.status).toBe('ready'))
-    expect(result.current.musicConsulted).toBe(true)
+    await waitFor(() => expect(result.current.musicConsulted).toBe(true))
     act(() => result.current.toggleStaged(result.current.spelling[0].key))
     await act(() => result.current.apply())
     expect(result.current.lastRun?.after).toBeNull()

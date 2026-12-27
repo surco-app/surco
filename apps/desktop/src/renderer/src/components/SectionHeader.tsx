@@ -1,17 +1,16 @@
 import { ChevronRight, Info, Maximize2, Minimize2 } from 'lucide-react'
 import type React from 'react'
-import { useId, useLayoutEffect, useRef, useState } from 'react'
+import { useContext, useId, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { type EditorSection, useMaximizedSection } from '../hooks/useEditorSections'
-import { useFittingLabel } from '../hooks/useFittingLabel'
 import { useKeyedChange } from '../hooks/useKeyedChange'
+import { holdStripOnFold } from '../lib/sectionStrip'
+import { STATE_TEXT } from './SectionPill'
+import { SectionStrip, SectionStripContext } from './SectionStrip'
 import { Tooltip } from './Tooltip'
 
 interface SectionHeaderProps {
   title: string
-  // What the title becomes when it would not fit the room the header's icons leave it, so
-  // it never ends in an ellipsis. The button's name stays the full title.
-  shortTitle?: string
   open: boolean
   onToggle: () => void
   // One-line digest of the section's state, shown only while folded — open, the
@@ -29,6 +28,9 @@ interface SectionHeaderProps {
   // than a paragraph under it: the explanation is read once and the two lines it
   // cost were charged on every visit, pushing the actual work down the panel.
   help?: string
+  // What the fold button is described with when `help` is too long to hear on every focus. The
+  // whole help is then a stop of its own, or only a pointer would reach it.
+  helpDescription?: string
   // Which section this header belongs to. Always set: the ⌘[ / ⌘] jumps find headers by
   // it. Whether the section earns a maximize toggle is a separate question — see
   // `maximizable`, which used to be conflated with this and started offering the button
@@ -51,6 +53,21 @@ interface SectionHeaderProps {
   // its numbers). It follows the status it qualifies, outside the fold button: nested there,
   // a click on it folded the section and the keyboard could not reach it.
   statusAction?: React.ReactNode
+  // A state that comes and goes with a press next to the header (the cue editor's Saved and
+  // Unsaved), drawn as a dot over the title's corner: in the row it pushed the section's own
+  // controls along under the pointer. Its words ride the title's tooltip.
+  titleMark?: React.ReactNode
+  titleMarkLabel?: string
+  // A pill that comes and goes beside the title (the folded cue editor's notice). Its place is
+  // kept on every track, the width of the pill's mark, so neither its coming nor its going moves
+  // the section's controls or what is under them. It takes the rest of the title's line where
+  // the state control went under the title, and none of it where they share the line.
+  titleAside?: React.ReactNode
+  // What the section found (a quality verdict, a count of clicks), as SectionPills. It gives way
+  // to the title, so its words are wanted apart too, for when they are cut. Null while there is
+  // none yet: the header is then laid out as one that waits for it.
+  state?: React.ReactNode
+  stateLabel?: string
 }
 
 // Only one section is maximized at a time, so its title can carry a fixed id that the
@@ -61,11 +78,24 @@ export const MAXIMIZED_TITLE_ID = 'maximized-section-title'
 // status when they share a line. If those classes change, this changes with them.
 const STATUS_OFFSET_PX = 14
 
-const DIGEST_GAP_PX = 12
+const cutShort = (el: HTMLElement): boolean => {
+  const line = el.parentElement ?? el
+  return (
+    el.scrollWidth > el.clientWidth ||
+    el.getBoundingClientRect().top > line.getBoundingClientRect().top + 1
+  )
+}
+
+const cutIn = (el: HTMLElement | null | undefined): boolean =>
+  [...(el?.querySelectorAll<HTMLElement>('[data-state-text]') ?? [])].some(cutShort)
+
+const STATUS_LINE = 'flex w-max items-center gap-x-4'
+// The fold button's type, which the status inherits beside the title. If the button's text
+// classes change, this changes with them.
+const BUTTON_TYPE = 'text-section font-semibold'
 
 export function SectionHeader({
   title,
-  shortTitle,
   open,
   onToggle,
   summary,
@@ -73,29 +103,43 @@ export function SectionHeader({
   summaryMuted,
   right,
   help,
+  helpDescription,
   sectionId,
   maximizable,
   bodyId,
   status,
   statusAction,
+  titleMark,
+  titleMarkLabel,
+  titleAside,
+  state,
+  stateLabel,
 }: SectionHeaderProps): React.JSX.Element {
   const { t: tr } = useTranslation()
   const statusId = useId()
   const helpId = useId()
+  const stateId = useId()
+  const summaryId = useId()
   const { maximized, setMaximized } = useMaximizedSection()
   const keyed = useKeyedChange(open)
   const isMaximized = sectionId !== undefined && maximized === sectionId
-  const fit = useFittingLabel(title, shortTitle ?? title)
   const leadRef = useRef<HTMLDivElement>(null)
   const titleRef = useRef<HTMLSpanElement>(null)
   // A title wider than the room the header's actions leave gives way with an ellipsis
   // instead of running under them; only then does the tooltip carry the words it cut. It is
   // measured as the pointer or focus reaches the header, the only moments a tooltip shows.
   const [titleCut, setTitleCut] = useState(false)
+  const stateRef = useRef<HTMLDivElement>(null)
+  const summaryRef = useRef<HTMLSpanElement>(null)
+  const [stateCut, setStateCut] = useState(false)
+  const [summaryCut, setSummaryCut] = useState(false)
   const measureTitle = (): void => {
     const titleEl = titleRef.current
     if (titleEl) setTitleCut(titleEl.scrollWidth > titleEl.clientWidth)
+    setStateCut(cutIn(stateRef.current))
+    setSummaryCut(cutIn(summaryRef.current))
   }
+  const waitsForState = state !== undefined
   const [statusEl, setStatusEl] = useState<HTMLSpanElement | null>(null)
   const [statusBelow, setStatusBelow] = useState(false)
   useLayoutEffect(() => {
@@ -111,12 +155,20 @@ export function SectionHeader({
       // make the status seem to fit beside it, so the status moves down before the title
       // gives way.
       const titleBox = titleEl.getBoundingClientRect()
+      // Taken in the type it has beside the title wherever it sits: under the title it takes
+      // the plain weight, a few px narrower, so at a width between the two it measured too
+      // wide beside and fitting under, and each place sent it to the other until React gave
+      // up. Set and put back before the frame is drawn, so nothing of it shows.
+      const shown = statusContent.className
+      statusContent.className = `${STATUS_LINE} ${BUTTON_TYPE}`
+      const statusWidth = statusContent.getBoundingClientRect().width
+      statusContent.className = shown
       const needed =
         titleBox.left +
         Math.max(titleBox.width, titleEl.scrollWidth) -
         leadBox.left +
         STATUS_OFFSET_PX +
-        statusContent.getBoundingClientRect().width
+        statusWidth
       setStatusBelow(room > 0 && needed > room)
     }
     measure()
@@ -126,12 +178,23 @@ export function SectionHeader({
     ro.observe(statusEl)
     return () => ro.disconnect()
   }, [statusEl])
-  const describedBy = [status && statusId, help && helpId].filter(Boolean).join(' ') || undefined
+  const describedBy =
+    [status && statusId, state && stateId, !open && summary && summaryId, help && helpId]
+      .filter(Boolean)
+      .join(' ') || undefined
+  const inStrip = useContext(SectionStripContext) !== 'off'
+  const toggle = (): void => {
+    if (open && leadRef.current) holdStripOnFold(leadRef.current)
+    onToggle()
+  }
   const statusNode = status && (
     <span
       id={statusId}
       data-testid="section-status"
-      className={statusBelow ? 'mt-1 flex pl-4.5' : 'flex shrink-0 pl-2'}
+      data-under={statusBelow ? (statusAction ? 'controls' : 'title') : undefined}
+      className={
+        statusBelow ? (statusAction ? 'mt-1 flex' : 'mt-1 flex pl-4.5') : 'flex shrink-0 pl-2'
+      }
     >
       {/* Under the title the line is held to the header's width and its marks wrap one
       under the other: two marks side by side (an amber pill and "Nicht gespeichert") ran
@@ -140,139 +203,217 @@ export function SectionHeader({
       <span
         ref={setStatusEl}
         data-wrap={statusBelow || undefined}
-        className={`flex w-max items-center gap-x-4 ${statusBelow ? 'max-w-full flex-wrap gap-y-1' : ''}`}
+        className={`${STATUS_LINE} ${statusBelow ? 'max-w-full flex-wrap gap-y-1' : ''}`}
       >
         {status}
       </span>
     </span>
   )
-  // The digest is the secondary text: the title keeps its whole width and the digest shows
-  // only when it fits whole in what is left, since a cut one ("Origin…") says nothing. It
-  // stays in the layout, hidden, so the room is still measured. The padding is its gap from the title.
-  const digest = useFittingLabel(summary ?? '', '', DIGEST_GAP_PX)
   const summaryNode = !open && summary && (
+    // The space before it is a gap after an empty first item, so it goes with the words when
+    // they do not fit instead of taking it from the title.
     <span
-      ref={digest.slotRef}
+      ref={summaryRef}
+      id={summaryId}
       data-testid={summaryTestId}
       data-muted={summaryMuted || undefined}
-      style={digest.shortened ? { visibility: 'hidden' } : undefined}
-      className={`w-0 min-w-0 flex-1 overflow-hidden text-right text-xs font-normal tabular-nums ${
-        summaryMuted ? 'text-fg-faint' : 'text-fg-dim'
-      }`}
+      className={`flex h-[1lh] w-0 min-w-0 flex-1 flex-wrap content-start justify-end overflow-hidden text-xs font-normal tabular-nums ${
+        statusAction ? 'gap-x-3' : '-ml-1.5 gap-x-4.5'
+      } ${summaryMuted ? 'text-fg-faint' : 'text-fg-dim'}`}
     >
-      <span className="block whitespace-nowrap pl-3">{summary}</span>
+      <span aria-hidden="true" className="h-[1lh]" />
+      <span data-state-text className={STATE_TEXT}>
+        {summary}
+      </span>
     </span>
   )
   return (
-    <div>
-      <div className="flex items-start justify-between gap-x-3">
+    <SectionStrip>
+      <div className={waitsForState ? '@container' : undefined}>
+        {/* With a state, everything is on one row for the state to shrink against. It stands
+        before the actions, so its coming moves none of them. The narrowest editor closes the
+        gaps, or the longest titles were cut beside a lone mark. */}
         <div
-          ref={leadRef}
-          data-testid="section-header-lead"
-          data-wrap="true"
-          className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-2"
+          className={
+            waitsForState
+              ? 'flex h-6 items-center gap-x-1.5 @[230px]:gap-x-3'
+              : 'flex items-start justify-between gap-x-3'
+          }
         >
-          {/* The button stretches across the free width (and pads a few px vertically)
-          so the whole header row folds the section, not just the title's letters;
-          the right-slot actions stay outside it. aria-label pins the accessible
-          name to the title alone — the summary is state, not name. The h3 puts each
-          section in a screen reader's heading list; it takes the button's flex slot.
-          The heading never narrows below its chevron and title. When the state control (the
-          cue flow and Auto marcar) does not fit beside it, only that control wraps onto a
-          second line: the help, pills and maximize sit in their own group on the title's line,
-          where the whole row's wrap used to drop the maximize alone onto a line of its own.
-          Both groups are a line of 24px so the title and the icons share a centre. The folded
-          summary is zero-width at rest and only grows into free space, so a long digest
-          truncates rather than forcing a wrap. */}
-          <h3 className={`flex min-h-6 ${statusAction ? 'min-w-min shrink-0' : 'min-w-0 flex-1'}`}>
-            <button
-              type="button"
-              // The section jumps (⌘[ / ⌘]) move focus header to header, so each one has to be
-              // findable from outside React without a ref registry to keep in sync.
-              data-section-header={sectionId}
-              onClick={onToggle}
-              aria-label={title}
-              aria-expanded={open}
-              aria-controls={bodyId}
-              aria-describedby={describedBy}
-              onPointerMove={measureTitle}
-              onFocus={measureTitle}
-              className="-my-1.5 flex min-w-0 flex-1 items-center gap-1.5 py-1.5 text-left text-section font-semibold text-fg-muted transition-colors hover:text-fg"
+          <div
+            ref={leadRef}
+            data-testid="section-header-lead"
+            data-wrap="true"
+            className={`flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 ${waitsForState ? 'flex-auto' : 'flex-1'}`}
+          >
+            {/* The button stretches across the free width (and pads a few px vertically)
+            so the whole header row folds the section, not just the title's letters;
+            the right-slot actions stay outside it. aria-label pins the accessible
+            name to the title alone — the summary is state, not name. The h3 puts each
+            section in a screen reader's heading list; it takes the button's flex slot.
+            The heading never narrows below its chevron and title. When the state control (the
+            cue flow and Auto marcar) does not fit beside it, only that control wraps onto a
+            second line: the help, pills and maximize sit in their own group on the title's line,
+            where the whole row's wrap used to drop the maximize alone onto a line of its own.
+            Both groups are a line of 24px so the title and the icons share a centre. The folded
+            summary is zero-width at rest and only grows into free space, so a long digest
+            truncates rather than forcing a wrap. */}
+            <h3
+              className={`flex min-h-6 ${statusAction ? 'min-w-min shrink-0' : 'min-w-0 flex-1'}`}
             >
-              <ChevronRight
-                aria-hidden="true"
-                className={`h-3 w-3 shrink-0 ${keyed ? '' : 'transition-transform'} ${open ? 'rotate-90' : ''}`}
-              />
-              <span
-                ref={(el) => {
-                  titleRef.current = el
-                  fit.slotRef(el)
-                }}
-                id={isMaximized ? MAXIMIZED_TITLE_ID : undefined}
-                data-testid="section-title"
-                data-truncate="true"
-                className={`min-w-0 truncate ${shortTitle ? 'flex-1' : ''}`}
-              >
-                {fit.text}
-              </span>
-              <Tooltip label={titleCut || fit.shortened ? title : ''} />
-              {!statusBelow && statusNode}
-              {!statusAction && summaryNode}
-            </button>
-          </h3>
-          {statusAction && (
-            <>
-              {statusAction}
-              {/* The rest of the row still folds the section for a pointer, as the one button
-              did before the state's own control split it; the keyboard has that button. */}
               <button
                 type="button"
-                tabIndex={-1}
-                aria-hidden="true"
-                onClick={onToggle}
-                className="-my-1.5 -ml-3 flex min-w-0 flex-1 self-stretch py-1.5"
+                // The section jumps (⌘[ / ⌘]) move focus header to header, so each one has to be
+                // findable from outside React without a ref registry to keep in sync.
+                data-section-header={sectionId}
+                onClick={toggle}
+                aria-label={title}
+                aria-expanded={open}
+                aria-controls={bodyId}
+                aria-describedby={describedBy}
+                onPointerMove={measureTitle}
+                onFocus={measureTitle}
+                className={`flex min-w-0 flex-1 items-center gap-1.5 text-left text-section font-semibold ${
+                  inStrip
+                    ? '-my-1.5 py-1.5 text-fg compact:-my-0.5 compact:py-0.5'
+                    : '-my-1.5 py-1.5 text-fg-muted transition-colors hover:text-fg'
+                }`}
               >
-                {summaryNode}
+                <ChevronRight
+                  aria-hidden="true"
+                  className={`h-3 w-3 shrink-0 ${keyed ? '' : 'transition-transform'} ${open ? 'rotate-90' : ''}`}
+                />
+                <span className="relative flex min-w-0">
+                  <span
+                    ref={titleRef}
+                    id={isMaximized ? MAXIMIZED_TITLE_ID : undefined}
+                    data-testid="section-title"
+                    data-truncate="true"
+                    className="min-w-0 truncate"
+                  >
+                    {title}
+                  </span>
+                  {titleMark && (
+                    <span
+                      data-testid="section-title-mark"
+                      className="absolute top-0.5 left-full ml-[3px] flex"
+                    >
+                      {titleMark}
+                    </span>
+                  )}
+                </span>
+                <Tooltip
+                  label={[
+                    titleCut && title,
+                    titleMarkLabel,
+                    stateCut && stateLabel,
+                    summaryCut && summary,
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')}
+                />
+                {!statusBelow && statusNode}
+                {!statusAction && summaryNode}
               </button>
-            </>
-          )}
-        </div>
-        <div className="flex min-h-6 shrink-0 items-center gap-x-3">
-          {help && (
-            <span
-              data-testid="section-help"
-              role="note"
-              className="relative flex h-5 w-5 shrink-0 items-center justify-center text-fg-dim after:absolute after:-inset-0.5 after:content-[''] hover:text-fg-muted"
+            </h3>
+            {titleAside !== undefined && (
+              <div
+                data-testid="section-title-aside"
+                className="flex min-h-6 min-w-7 shrink-0 grow basis-7 items-center"
+              >
+                {titleAside}
+              </div>
+            )}
+            {statusAction && (
+              <div
+                data-testid="section-header-status"
+                className={`flex min-w-0 flex-nowrap items-center ${titleAside === undefined ? 'grow' : 'grow-[999]'}`}
+              >
+                {statusAction}
+                {/* The rest of the row still folds the section for a pointer, as the one button
+                did before the state's own control split it; the keyboard has that button. It
+                shares the state's line, which never wraps: in the title's wrapping row a button
+                with no width of its own still dropped to a row of its own, 12 px high, whenever
+                the state filled the header, and pushed the cue section's wave down. The line
+                grows from the state's own width, not from nothing, so it still goes under the
+                title when it does not fit beside it. */}
+                <button
+                  type="button"
+                  data-testid="section-header-fold"
+                  tabIndex={-1}
+                  aria-hidden="true"
+                  onClick={toggle}
+                  className="-my-1.5 flex min-w-0 flex-1 self-stretch py-1.5"
+                >
+                  {summaryNode}
+                </button>
+              </div>
+            )}
+          </div>
+          {state && (
+            <div
+              ref={stateRef}
+              id={stateId}
+              data-testid="section-state"
+              className="relative -ml-1.5 flex h-6 min-w-0 shrink-[99999] items-center has-[[data-tone]:not([data-tone=neutral])]:min-w-3.5"
             >
-              <Info className="h-3 w-3" aria-hidden="true" />
-              {/* The sentence is the note's content for a screen reader, and the
-              tooltip's label for a pointer — one source, both audiences. */}
-              <span id={helpId} className="sr-only">
-                {help}
+              {state}
+              <Tooltip label={stateLabel ?? ''} showIf={() => cutIn(stateRef.current)} />
+            </div>
+          )}
+          {/* In the strip the actions keep to the title's 24 px line, a taller one centred over it, so
+          the title shares their centre and the strip is as tall open as folded. */}
+          <div
+            className={
+              waitsForState
+                ? 'contents'
+                : `flex shrink-0 items-center gap-x-3 ${inStrip ? 'h-6' : 'min-h-6'}`
+            }
+          >
+            {helpDescription && (
+              <span id={helpId} hidden>
+                {helpDescription}
               </span>
-              <Tooltip label={help} />
-            </span>
-          )}
-          {right}
-          {maximizable === true && sectionId !== undefined && (
-            <button
-              type="button"
-              data-testid="section-maximize"
-              data-maximize-for={sectionId}
-              aria-label={isMaximized ? tr('editor.sectionRestore') : tr('editor.sectionMaximize')}
-              onClick={() => setMaximized(isMaximized ? null : sectionId)}
-              className="press relative flex h-5 w-5 shrink-0 items-center justify-center rounded text-fg-dim after:absolute after:-inset-0.5 after:content-[''] hover:text-fg"
-            >
-              {isMaximized ? (
-                <Minimize2 className="h-3 w-3" aria-hidden="true" />
-              ) : (
-                <Maximize2 className="h-3 w-3" aria-hidden="true" />
-              )}
-            </button>
-          )}
+            )}
+            {help && (
+              <span
+                data-testid="section-help"
+                role="note"
+                tabIndex={helpDescription ? 0 : undefined}
+                className="relative flex h-5 w-5 shrink-0 items-center justify-center text-fg-dim after:absolute after:-inset-0.5 after:content-[''] hover:text-fg-muted"
+              >
+                <Info className="h-3 w-3" aria-hidden="true" />
+                {/* The sentence is the note's content for a screen reader, and the
+                tooltip's label for a pointer — one source, both audiences. */}
+                <span id={helpDescription ? undefined : helpId} className="sr-only">
+                  {help}
+                </span>
+                <Tooltip label={help} />
+              </span>
+            )}
+            {right}
+            {maximizable === true && sectionId !== undefined && (
+              <button
+                type="button"
+                data-testid="section-maximize"
+                data-maximize-for={sectionId}
+                aria-label={
+                  isMaximized ? tr('editor.sectionRestore') : tr('editor.sectionMaximize')
+                }
+                onClick={() => setMaximized(isMaximized ? null : sectionId)}
+                className="press relative flex h-5 w-5 shrink-0 items-center justify-center rounded text-fg-dim after:absolute after:-inset-0.5 after:content-[''] hover:text-fg"
+              >
+                {isMaximized ? (
+                  <Minimize2 className="h-3 w-3" aria-hidden="true" />
+                ) : (
+                  <Maximize2 className="h-3 w-3" aria-hidden="true" />
+                )}
+              </button>
+            )}
+          </div>
         </div>
+        {statusBelow && statusNode}
       </div>
-      {statusBelow && statusNode}
-    </div>
+    </SectionStrip>
   )
 }

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest'
 import { QueryClientProvider } from '@tanstack/react-query'
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { NormalizeConfig, SpectrumResult } from '../../../shared/types'
 import { spectrogramOptions } from '../hooks/useSpectrogram'
@@ -204,6 +204,65 @@ describe('QualitySection skeleton handoff', () => {
   })
 })
 
+// Only peak mode sizes its gain from the loudest sample, and reading it decodes the whole
+// file, so a track with any other option must not pay for it.
+describe('QualitySection peak estimate', () => {
+  function mount(
+    mode: NormalizeConfig['mode'],
+    over: Partial<TrackItem> = {},
+  ): ReturnType<typeof vi.fn> {
+    const lane = { peaks: [0.1, 10 ** (-5.3 / 20)], clipped: [false, false] }
+    const waveformScan = vi.fn().mockResolvedValue({ clipped: [], channels: [lane, lane] })
+    ;(window as unknown as { api: unknown }).api = {
+      loudness: vi.fn().mockResolvedValue({
+        integratedLufs: -18,
+        truePeakDb: -4.5,
+        lra: 5,
+        channelBalanceDb: null,
+        dcOffset: null,
+        crestDb: null,
+        noiseFloorDb: null,
+      }),
+      waveformScan,
+      cancelAnalysis: vi.fn(),
+      peekAnalysis: async () => null,
+    }
+    render(
+      <QueryClientProvider client={createQueryClient()}>
+        <QualitySection
+          item={{ ...track(), ...over }}
+          showSpectrum={false}
+          showLoudness
+          normalize={{ ...OFF, mode, peakDb: -1 }}
+          open
+          onToggle={vi.fn()}
+          onShowLoudnessHelp={vi.fn()}
+        />
+      </QueryClientProvider>,
+    )
+    return waveformScan
+  }
+
+  it('announces the gain of the loudest sample, like the volume section', async () => {
+    mount('peak')
+    expect(await screen.findByTestId('loudness-estimate-lufs')).toHaveTextContent('→ -13.7')
+    expect(screen.getByTestId('loudness-estimate-peak')).toHaveTextContent('→ -0.2')
+  })
+
+  it('does not read the samples for a loudness target', async () => {
+    const waveformScan = mount('loudness')
+    expect(await screen.findByTestId('loudness-estimate-lufs')).toBeInTheDocument()
+    expect(waveformScan).not.toHaveBeenCalled()
+  })
+
+  // Whether the limiter engages then depends on the peak of the part kept.
+  it('reads them for a loudness target once a trim narrows the file', async () => {
+    const waveformScan = mount('loudness', { trim: { startSec: 1 }, duration: 10 })
+    expect(await screen.findByTestId('loudness-estimate-lufs')).toBeInTheDocument()
+    expect(waveformScan).toHaveBeenCalled()
+  })
+})
+
 describe('QualitySection analysis gating', () => {
   it('does not analyze while the section is collapsed', async () => {
     const spectrogram = vi
@@ -321,6 +380,10 @@ describe('QualitySection analysis gating', () => {
     expect(await screen.findByTestId('loudness-failed')).toHaveTextContent(
       'The volume of this track could not be measured.',
     )
+    // Volume and peak hold their place, empty, so the section reads the same.
+    const main = screen.getByTestId('loudness-figures')
+    expect(within(main).getByTestId('loudness-pill-lufs')).toHaveTextContent('–')
+    expect(within(main).getByTestId('loudness-pill-peak')).toHaveTextContent('–')
   })
 
   // The image drew but no cutoff could be read (a silent or ungradeable file): no badge,
@@ -586,6 +649,35 @@ describe('QualitySection verdict caption', () => {
     expect(screen.queryByTestId('quality-damaged-note')).toBeNull()
     expect(document.body).not.toHaveTextContent('stops decoding')
     expect(screen.queryByTestId('quality-badge')).toBeNull()
+  })
+
+  // At the narrowest editor the badge is only a dot, and a dot says nothing to a screen reader.
+  it('describes the section with its verdict and its padding', async () => {
+    renderSection({
+      image: '',
+      cutoffHz: 22000,
+      sampleRateHz: 44100,
+      processed: false,
+      hasKnee: false,
+      bitsUsage: 'padded16',
+    })
+    await screen.findByTestId('quality-bits-pill')
+    expect(
+      screen.getByRole('button', { name: i18n.t('editor.qualityTitle') }),
+    ).toHaveAccessibleDescription(
+      `${i18n.t('editor.qualityGood')} ${i18n.t('editor.qualityBitsPill')}`,
+    )
+  })
+
+  // The verdict lands late: after the button in the row, it pushed it along under the pointer.
+  // Where they are drawn is measured in a browser; this holds the order in the page.
+  it('puts the verdict before the save image button in the page', async () => {
+    renderSection({ image: '', cutoffHz: 22000, sampleRateHz: 44100, processed: false })
+    const badge = await screen.findByTestId('quality-badge')
+    expect(
+      badge.compareDocumentPosition(screen.getByTestId('quality-save-report')) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
   })
 
   it('flags regenerated highs with a Reprocessed badge, not Bad quality over cutoff boilerplate', async () => {
@@ -1267,7 +1359,22 @@ describe('bit depth verdict and corrected-rate plan', () => {
     expect(plan).toHaveTextContent('44.1 kHz')
   })
 
-  it('shows no rewrite card when the policy is off or the verdict clears the file', async () => {
+  // A bordered card gave a side note more weight than the verdict above it.
+  it('says the rewrite in one line of plain text, not a card', async () => {
+    renderSection(
+      { ...base, sampleRateHz: 48000, resolution: 'upsampled' },
+      '/m/a.flac',
+      true,
+      'corrected',
+    )
+    const plan = await screen.findByTestId('quality-convert-plan')
+    expect(plan.tagName).toBe('P')
+    expect(plan.childElementCount).toBe(0)
+    expect(plan.className).not.toMatch(/\b(border|bg-|rounded)/)
+    expect(plan).toHaveTextContent("On convert, 48 kHz → 44.1 kHz, the audio's real rate")
+  })
+
+  it('shows no rewrite line when the policy is off or the verdict clears the file', async () => {
     renderSection(
       { ...base, sampleRateHz: 48000, resolution: 'upsampled' },
       '/m/a.flac',
@@ -1302,5 +1409,302 @@ describe('QualitySection announcements', () => {
     expect(screen.getByTestId('quality-status')).toBe(status)
     expect(status).toHaveTextContent(i18n.t('editor.qualityBad'))
     expect(status).toHaveTextContent(i18n.t('editor.spectrumCutoff', { cutoff: '16.0 kHz' }))
+  })
+})
+
+// 18/12 Vicent disliked the three full sentences stacked under the spectrogram, each in its
+// own format. The findings now read as one line of short facts beside the image's own chip;
+// the sentence that proves each one moves to its tooltip and stays in the text a screen
+// reader hears, so nothing measured is lost, only the wall of prose.
+describe('facts line under the spectrogram', () => {
+  const labels = (): string[] =>
+    screen.getAllByTestId('quality-fact-label').map((el) => el.textContent ?? '')
+
+  it('sums up a good 48 kHz real 24-bit file as three short facts on one line', async () => {
+    renderSection({
+      image: '',
+      cutoffHz: 21000,
+      sampleRateHz: 48000,
+      processed: false,
+      hasKnee: false,
+      fineStepDb: 7,
+      resolution: 'hires',
+      bitsUsage: 'full',
+      bitsLowPct: 99.6,
+    })
+    await screen.findByTestId('quality-spectrum')
+    expect(labels()).toEqual([
+      i18n.t('editor.qualityFactNoCut'),
+      i18n.t('editor.qualityFactHiRes', { rate: '48 kHz' }),
+      i18n.t('editor.qualityFactBitsFull'),
+    ])
+    expect(screen.getByTestId('quality-bits-full')).toHaveTextContent(
+      i18n.t('editor.qualityBitsFull', { pct: 99.6 }),
+    )
+  })
+
+  it('names the problems of a fake-lossless upsampled padded file in a few words each', async () => {
+    renderSection(
+      {
+        image: '',
+        cutoffHz: 16000,
+        sampleRateHz: 48000,
+        processed: false,
+        hasKnee: true,
+        fineStepDb: 43,
+        resolution: 'upsampled',
+        bitsUsage: 'padded16',
+        bitsLowPct: 0,
+      },
+      '/m/a.flac',
+    )
+    await screen.findByTestId('quality-spectrum')
+    expect(labels()).toEqual([
+      i18n.t('editor.qualityFactCut', { cutoff: '16.0 kHz' }),
+      i18n.t('editor.qualityFactUpsampled'),
+      i18n.t('editor.qualityFactBitsPadded'),
+    ])
+  })
+
+  it('keeps the short words free of the long sentence, which only the tooltip and screen reader carry', async () => {
+    renderSection(
+      {
+        image: '',
+        cutoffHz: 16000,
+        sampleRateHz: 44100,
+        processed: false,
+        hasKnee: true,
+        fineStepDb: 43,
+      },
+      '/m/a.flac',
+    )
+    const evidence = await screen.findByTestId('quality-evidence')
+    const label = evidence.querySelector('[data-testid="quality-fact-label"]')
+    expect(label).toHaveAttribute('aria-hidden', 'true')
+    expect(label).not.toHaveTextContent(
+      i18n.t('editor.qualityEvidenceTranscode', { cutoff: '16.0 kHz' }),
+    )
+    expect(evidence).toHaveTextContent(
+      i18n.t('editor.qualityEvidenceTranscode', { cutoff: '16.0 kHz' }),
+    )
+  })
+
+  it('says regenerated highs, a flat shelf and unverified checks in their own short words', async () => {
+    renderSection({
+      image: '',
+      cutoffHz: 16000,
+      sampleRateHz: 96000,
+      processed: true,
+      hasKnee: false,
+      humpPeakHz: 19000,
+      resolution: 'unknown',
+      bitsUsage: 'unknown',
+    })
+    await screen.findByTestId('quality-spectrum')
+    expect(labels()).toEqual([
+      i18n.t('editor.qualityFactRegenerated'),
+      i18n.t('editor.qualityFactResolutionUnknown'),
+      i18n.t('editor.qualityFactBitsUnknown'),
+    ])
+    cleanup()
+    renderSection({
+      image: '',
+      cutoffHz: 21000,
+      sampleRateHz: 44100,
+      processed: false,
+      hasKnee: false,
+      flatShelf: true,
+    })
+    await screen.findByTestId('quality-spectrum')
+    expect(labels()).toEqual([i18n.t('editor.qualityFactShelf')])
+  })
+})
+
+// A file with nothing in it has every band equally empty, which read as highs that reach the
+// top: it said good quality of no audio at all.
+describe('a track with no signal', () => {
+  const BLANK = {
+    image: '',
+    cutoffHz: 22050,
+    sampleRateHz: 44100,
+    processed: false,
+    hasKnee: false,
+    fineStepDb: 0,
+  }
+  const NOTHING = {
+    integratedLufs: -70,
+    truePeakDb: null,
+    lra: 0,
+    channelBalanceDb: null,
+    dcOffset: 0,
+    crestDb: null,
+    noiseFloorDb: null,
+  }
+
+  function mount(
+    loudness: () => Promise<unknown>,
+    showLoudness = true,
+    spectrum: Omit<typeof BLANK, 'fineStepDb'> & { fineStepDb?: number } = BLANK,
+  ) {
+    const exportQualityReport = vi.fn().mockResolvedValue('/tmp/r.png')
+    ;(window as unknown as { api: unknown }).api = {
+      spectrogram: vi.fn().mockResolvedValue(spectrum),
+      loudness,
+      exportQualityReport,
+      cancelAnalysis: vi.fn(),
+      peekAnalysis: async () => null,
+    }
+    render(
+      <QueryClientProvider client={createQueryClient()}>
+        <QualitySection
+          item={track()}
+          showSpectrum
+          showLoudness={showLoudness}
+          normalize={OFF}
+          open
+          onToggle={vi.fn()}
+          onShowLoudnessHelp={vi.fn()}
+        />
+      </QueryClientProvider>,
+    )
+  }
+
+  it.each([true, false])(
+    'says there is no audio, with a neutral mark (volume figures shown: %s)',
+    async (showLoudness) => {
+      mount(async () => NOTHING, showLoudness)
+      const badge = await screen.findByTestId('quality-badge')
+      expect(badge).toHaveTextContent('No audio')
+      expect(badge).toHaveAttribute('data-tone', 'neutral')
+      expect(screen.getByTestId('quality-status')).toHaveTextContent('Audio quality: No audio')
+      expect(screen.getByTestId('quality-silent')).toHaveAttribute('data-tone', 'neutral')
+      expect(screen.queryByTestId('quality-evidence')).not.toBeInTheDocument()
+      expect(screen.getByTestId('quality-spectrum')).not.toHaveTextContent('22 kHz')
+      expect(document.querySelector('[data-grade]')).toBeNull()
+    },
+  )
+
+  it('says so in the saved report too', async () => {
+    reportInputs.length = 0
+    mount(async () => NOTHING)
+    await screen.findByText('No audio')
+    fireEvent.click(await enabledReport())
+    await waitFor(() => expect(reportInputs).toHaveLength(1))
+    expect(reportInputs[0]).toMatchObject({
+      verdict: 'silent',
+      verdictLabel: 'No audio',
+      cutoffLabel: null,
+      notes: [],
+    })
+  })
+
+  it('gives no verdict while it does not know yet, so none is taken back', async () => {
+    mount(() => new Promise(() => {}))
+    await screen.findByTestId('quality-spectrum')
+    expect(screen.queryByTestId('quality-badge')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('quality-evidence')).not.toBeInTheDocument()
+    expect(screen.getByTestId('quality-spectrum')).not.toHaveTextContent('22 kHz')
+  })
+
+  it.each([
+    ['resolves empty', async () => null],
+    ['fails', () => Promise.reject(new Error('EIO'))],
+  ])('gives no verdict on a blank spectrum when the loudness %s', async (_, loudness) => {
+    mount(loudness, false)
+    expect(await screen.findByTestId('quality-no-cutoff', {}, { timeout: 5000 })).toHaveTextContent(
+      'no quality verdict',
+    )
+    expect(screen.queryByTestId('quality-badge')).not.toBeInTheDocument()
+    expect(screen.getByTestId('quality-save-report')).toBeDisabled()
+  })
+
+  // An analysis from before the steepest step was kept. Its picture is still there, and one
+  // of nothing weighs 411 bytes against the hundreds of KB of music.
+  describe('analyzed by an older version', () => {
+    const old = (bytes: number) => ({
+      ...BLANK,
+      fineStepDb: undefined,
+      image: `data:image/png;base64,${'A'.repeat(bytes)}`,
+    })
+
+    it('is told by its empty picture, with the volume figures hidden too', async () => {
+      mount(async () => NOTHING, false, old(548))
+      expect(await screen.findByTestId('quality-badge')).toHaveTextContent('No audio')
+    })
+
+    it('is not measured again when the picture has something in it', async () => {
+      const loudness = vi.fn(async () => NOTHING)
+      mount(loudness, false, old(17_000))
+      expect(await screen.findByTestId('quality-badge')).toHaveTextContent('Good quality')
+      expect(loudness).not.toHaveBeenCalled()
+    })
+  })
+
+  it('keeps the verdict of a very quiet track', async () => {
+    mount(async () => ({ ...NOTHING, truePeakDb: -68.3 }))
+    expect(await screen.findByTestId('quality-badge')).toHaveTextContent('Good quality')
+  })
+
+  it('does not measure the volume of a track with highs just to know this', async () => {
+    const loudness = vi.fn(async () => NOTHING)
+    mount(loudness, false, { ...BLANK, fineStepDb: 4 })
+    expect(await screen.findByTestId('quality-badge')).toHaveTextContent('Good quality')
+    expect(loudness).not.toHaveBeenCalled()
+  })
+})
+
+// The row under the spectrum landed with the analysis and pushed the volume 24 px down.
+describe('the room of the notes under the spectrum', () => {
+  async function rowOf(outputSampleRate: 'source' | 'corrected', showHints = true) {
+    let analysed: (value: unknown) => void = () => {}
+    ;(window as unknown as { api: unknown }).api = {
+      spectrogram: () =>
+        new Promise((resolve) => {
+          analysed = resolve
+        }),
+      cancelAnalysis: vi.fn(),
+      peekAnalysis: async () => null,
+    }
+    render(
+      <QueryClientProvider client={createQueryClient()}>
+        <QualitySection
+          item={track()}
+          showSpectrum
+          showLoudness={false}
+          normalize={OFF}
+          open
+          onToggle={vi.fn()}
+          onShowLoudnessHelp={vi.fn()}
+          showHints={showHints}
+          outputSampleRate={outputSampleRate}
+        />
+      </QueryClientProvider>,
+    )
+    const room = () =>
+      ['quality-facts', 'quality-plan-line'].map((id) => screen.queryByTestId(id)?.className)
+    await screen.findByTestId('spectrum-loading')
+    const waiting = room()
+    await act(async () => {
+      analysed({ image: '', cutoffHz: 21000, sampleRateHz: 44100, processed: false })
+    })
+    await screen.findByTestId('spectrogram')
+    return { waiting, landed: room() }
+  }
+
+  it('is kept from the skeleton on, with or without anything to say', async () => {
+    for (const hints of [true, false]) {
+      const { waiting, landed } = await rowOf('source', hints)
+      expect(waiting[0]).toContain('min-h-')
+      expect(landed).toEqual(waiting)
+      cleanup()
+    }
+  })
+
+  it('counts the line of the rate plan only where a plan can come', async () => {
+    const { waiting, landed } = await rowOf('corrected')
+    expect(waiting[1]).toContain('min-h-')
+    expect(landed).toEqual(waiting)
+    cleanup()
+    expect((await rowOf('source')).waiting[1]).toBeUndefined()
   })
 })

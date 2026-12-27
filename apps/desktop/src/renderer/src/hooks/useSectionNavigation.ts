@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 import { nextSection } from '../lib/sectionNav'
+import { focusInStrip, sectionOf } from '../lib/sectionStrip'
 import { claimKeys } from '../lib/spaceClaim'
 
 // Moves focus from one section header to the next, over the fields in between: the
@@ -28,11 +29,11 @@ export function useSectionNavigation(): void {
       // the section after the form rather than back at the top.
       const from =
         current?.dataset.sectionHeader ??
-        headers.findLast((h) => h.parentElement?.parentElement?.contains(document.activeElement))
-          ?.dataset.sectionHeader ??
+        headers.findLast((h) => sectionOf(h)?.contains(document.activeElement))?.dataset
+          .sectionHeader ??
         null
       const to = nextSection(shown, from, dir)
-      if (to) headers[shown.indexOf(to)]?.focus()
+      if (to) focusInStrip(headers[shown.indexOf(to)])
     }
     return claimKeys({
       'section-next': () => jump(1),

@@ -2,7 +2,7 @@ import { queryOptions, useQueries, useQuery } from '@tanstack/react-query'
 import type { LoudnessResult, PairProbe, SpectrumVerdict } from '../../../shared/types'
 import { analysisOptions, cancellableAnalysisOptions } from '../lib/analysisQueries'
 import type { CopyFacts } from '../lib/bestCopy'
-import { gradedExt } from '../lib/quality'
+import { gradedExt, listVerdict } from '../lib/quality'
 
 // Not an ANALYSIS_QUERY_KEYS family: that eviction matches [family, path], and a pair key
 // carries two paths, so removeAnalysisQueries evicts it on its own when either path goes.
@@ -37,10 +37,11 @@ export function usePairFacts(a: string, b: string, enabled: boolean): PairProbe 
 // returns. Observing the 'spectrogram' entry from every duplicate row would keep each image
 // alive for as long as the row is mounted, so the verdict gets its own image-less entry.
 export function copySpectrumOptions(path: string) {
-  return analysisOptions('copySpectrum', path, async (): Promise<SpectrumVerdict> => {
-    const { image: _image, ...verdict } = await window.api.spectrogram(path, 'low')
-    return verdict
-  })
+  return analysisOptions(
+    'copySpectrum',
+    path,
+    async (): Promise<SpectrumVerdict> => listVerdict(await window.api.spectrogram(path, 'low')),
+  )
 }
 
 // The loudness entry is the one useTrackLoudness reads for the open track at 'high',

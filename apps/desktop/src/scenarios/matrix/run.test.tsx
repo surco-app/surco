@@ -1,4 +1,6 @@
 // @vitest-environment jsdom
+import { existsSync } from 'node:fs'
+import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 
 vi.mock('electron', async () => (await import('../electronFake')).electronFake())
@@ -42,5 +44,38 @@ describe.skipIf(process.platform !== 'darwin')('a matrix batch through the real 
     const [outcome] = await runGroup({ key: cell.id, cells: [cell] })
     expect(outcome.finalPath.endsWith('.mp3')).toBe(true)
     expect(cellFailure(outcome)).toBeNull()
+  }, 120_000)
+
+  // With «remove the source» on, a loose track ends with one file, in the output folder, and
+  // its source in Originals; a track a DJ program lists keeps its file where the program plays
+  // it. The oracle judges each against that, so green means the setting was kept.
+  it.each(CELLS.filter((c) => c.settings?.removeSourceAfterOutput).map((c) => [c.id, c] as const))(
+    'runs %s, with the source removed after output, green',
+    async (_id, cell) => {
+      const [outcome] = await runGroup({ key: cell.id, cells: [cell] })
+      expect(cellFailure(outcome)).toBeNull()
+    },
+    120_000,
+  )
+
+  // The copy left alone in the output folder must have read back right: one broken after it
+  // is written fails the file check, and the source has to stay where it was.
+  it('keeps the loose source when the copy in the output folder does not check out', async () => {
+    const loose = CELLS.find((c) => c.loose && c.origin !== c.target)
+    if (!loose) throw new Error('no loose cell that converts')
+    const cell = { ...loose, sabotage: 'fileTruncated', expectedKey: 'fileTruncated' as const }
+    let root = ''
+    const [outcome] = await runGroup(
+      { key: cell.id, cells: [cell] },
+      {
+        prepared: async (set) => {
+          root = set.root
+        },
+      },
+    )
+    expect(outcome.verdict?.status).not.toBe('ok')
+    expect(outcome.broken.filter((b) => b.detail.startsWith('origen:'))).toEqual([])
+    expect(cellFailure(outcome)).toBeNull()
+    expect(existsSync(join(root, 'Origen', `${cell.id} Café Olé.wav`.normalize('NFD')))).toBe(true)
   }, 120_000)
 })

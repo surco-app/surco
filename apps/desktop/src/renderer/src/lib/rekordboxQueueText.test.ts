@@ -64,6 +64,27 @@ describe('rekordbox queue text', () => {
     ).toBe('1 track waits for you to connect the Traktor drive')
   })
 
+  // rekordbox was closed and the pill still asked to close it: what waited is being written.
+  it('says what waits is going in once the program is closed and it is being written', () => {
+    expect(pillText(tr, { tracks: 310, changes: 0, items: [], writing: true })).toBe(
+      'Writing 310 tracks to rekordbox',
+    )
+    expect(pillText(tr, { tracks: 0, changes: 1, items: [], writing: true })).toBe(
+      'Writing 1 change to rekordbox',
+    )
+    expect(
+      pillText(tr, { tracks: 2, changes: 0, items: [], writing: true }, ENGINE_QUEUE_WORDS),
+    ).toBe('Writing 2 tracks to Engine DJ')
+    const es = fixedT('es', LOCALES.es)
+    expect(pillText(es, { tracks: 310, changes: 0, items: [], writing: true })).toBe(
+      'Escribiendo 310 pistas en rekordbox',
+    )
+    const de = fixedT('de', LOCALES.de)
+    expect(pillText(de, { tracks: 310, changes: 0, items: [], writing: true })).toBe(
+      '310 Tracks werden in rekordbox geschrieben',
+    )
+  })
+
   it('says the queue is on hold after a write left the collection unknown, whatever waits', () => {
     expect(pillText(tr, { tracks: 3, changes: 0, items: [], halted: true })).toBe(
       'rekordbox changes on hold',
@@ -152,6 +173,7 @@ describe('rekordbox queue text', () => {
       remove: true,
       insertSeparator: true,
       moveNode: true,
+      sortNodes: true,
     }
     for (const [lng, bundle] of Object.entries(LOCALES)) {
       const t = fixedT(lng, bundle)
@@ -263,6 +285,31 @@ describe('rekordbox queue text', () => {
     })
   })
 
+  // A big batch goes in several writes: when a later one fails, the tracks of the earlier ones
+  // are in rekordbox, and a refusal saying nothing changed would send the DJ looking for them.
+  it('says what earlier writes of a failed batch put in and that the rest could not be saved', () => {
+    expect(
+      appliedMessage(tr, { tracks: 300, changes: 0, notices: [], written: [], rest: 'read-only' }),
+    ).toEqual({
+      text: '300 tracks in rekordbox. The rest could not be saved',
+      tone: 'danger',
+      rows: [],
+    })
+    expect(
+      appliedMessage(tr, { tracks: 0, changes: 2, notices: [], written: [], rest: 'write-failed' })
+        ?.text,
+    ).toBe('2 changes in rekordbox. The rest could not be saved')
+    expect(
+      appliedMessage(tr, {
+        tracks: 300,
+        changes: 0,
+        notices: [],
+        written: [],
+        rest: 'write-unknown',
+      })?.text,
+    ).toBe(tr('sources.edit.refused.writeUnknown'))
+  })
+
   it('reports a write that failed on close as an error instead of staying quiet', () => {
     expect(appliedMessage(tr, { refused: 'write-failed' })).toEqual({
       text: tr('sources.edit.refused.writeFailed'),
@@ -362,6 +409,14 @@ describe('Traktor queue text', () => {
     expect(
       rows([{ code: 'edit-changed', playlist: 'Friday' }], TRAKTOR_QUEUE_WORDS)?.[0],
     ).toMatchObject({ title: 'Friday not changed', sub: 'It changed in Traktor' })
+  })
+
+  // Only a playlist the DJ changed meanwhile is said to have changed; a refusal for any other
+  // reason must not send him looking for an edit he never made.
+  it('says a playlist could not be written when Engine refused it for another reason', () => {
+    expect(
+      rows([{ code: 'edit-refused', playlist: 'Sets' }], ENGINE_QUEUE_WORDS)?.[0],
+    ).toMatchObject({ title: 'Sets not changed', sub: "Couldn't write to Engine DJ" })
   })
 
   it('speaks of changes, not only cues, now that playlists wait in the same queue', () => {
@@ -506,6 +561,90 @@ describe('Serato queue text', () => {
         sub: 'Changed in Serato · Tengo',
       },
     )
+  })
+
+  // The file reads fine: what is missing is a library on its disk, and that is what the row
+  // must say, in every program's queue and every language.
+  it('says a track was not added because the program does not know its disk yet', () => {
+    expect(rows([{ code: 'disk-unknown', track: 'Tengo' }], SERATO_QUEUE_WORDS)?.[0]).toMatchObject(
+      {
+        title: '1 track not added to Serato',
+        sub: "Serato doesn't know that drive yet · Tengo",
+      },
+    )
+    expect(
+      rows(
+        [{ code: 'disk-unknown', track: 'Tengo' }],
+        VIRTUALDJ_QUEUE_WORDS,
+        fixedT('es', es),
+      )?.[0],
+    ).toMatchObject({
+      title: '1 pista no se añadió a VirtualDJ',
+      sub: 'VirtualDJ aún no conoce ese disco · Tengo',
+    })
+    for (const [lng, bundle] of Object.entries(LOCALES)) {
+      const r = rows(
+        [{ code: 'disk-unknown', track: 'Tengo' }],
+        SERATO_QUEUE_WORDS,
+        fixedT(lng, bundle),
+      )?.[0]
+      expect(r?.sub, lng).toContain('Serato')
+      expect(r?.sub, lng).not.toContain('queueNotice')
+    }
+  })
+
+  it('says a track was not added because Surco cannot write on its disk', () => {
+    expect(
+      rows([{ code: 'disk-read-only', track: 'Tengo' }], SERATO_QUEUE_WORDS)?.[0],
+    ).toMatchObject({
+      title: '1 track not added to Serato',
+      sub: "Surco can't write to that drive · Tengo",
+    })
+    for (const [lng, bundle] of Object.entries(LOCALES)) {
+      const r = rows(
+        [{ code: 'disk-read-only', track: 'Tengo' }],
+        VIRTUALDJ_QUEUE_WORDS,
+        fixedT(lng, bundle),
+      )?.[0]
+      expect(r?.sub, lng).not.toBe('Tengo')
+      expect(r?.sub, lng).not.toContain('queueNotice')
+    }
+  })
+
+  it('says a track was not added because it is on a network path', () => {
+    expect(
+      rows([{ code: 'network-path', track: 'Tengo' }], VIRTUALDJ_QUEUE_WORDS)?.[0],
+    ).toMatchObject({
+      title: '1 track not added to VirtualDJ',
+      sub: "It's on a network path Surco can't write to VirtualDJ yet · Tengo",
+    })
+  })
+
+  it('says a track was not added because its drive did not answer', () => {
+    expect(
+      rows([{ code: 'disk-not-answering', track: 'Tengo' }], VIRTUALDJ_QUEUE_WORDS)?.[0],
+    ).toMatchObject({
+      title: '1 track not added to VirtualDJ',
+      sub: "That drive isn't answering · Tengo",
+    })
+  })
+
+  it('says a track was not added to Serato for its format', () => {
+    expect(
+      rows([{ code: 'format-refused', track: 'Tengo' }], SERATO_QUEUE_WORDS)?.[0],
+    ).toMatchObject({
+      title: '1 track not added to Serato',
+      sub: "Serato doesn't take that format · Tengo",
+    })
+  })
+
+  it('says a track was not written when the database cannot take it', () => {
+    expect(
+      rows([{ code: 'library-unwritable', track: 'Tengo' }], VIRTUALDJ_QUEUE_WORDS)?.[0],
+    ).toMatchObject({
+      title: '1 track not added to VirtualDJ',
+      sub: "Couldn't write to VirtualDJ · Tengo",
+    })
   })
 
   it('says only that a track was not added to Serato, since Serato gives no reason', () => {

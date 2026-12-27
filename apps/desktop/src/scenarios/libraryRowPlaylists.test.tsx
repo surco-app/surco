@@ -123,9 +123,13 @@ const FIELD = { traktor: 'traktor-playlists-field', rekordbox: 'playlists-field'
 const shownIn = (program: keyof typeof FIELD): string =>
   within(screen.getByTestId(FIELD[program])).getByTestId('playlists-where').textContent ?? ''
 
+// Replace in library: in another format a library row is copied next to the original unless
+// the DJ picks it, and only the replaced file is one the programs move to.
 async function convertToAiff(): Promise<void> {
   fireEvent.click(screen.getByTestId('process-format-toggle'))
   fireEvent.click(screen.getByTestId('process-format-aiff'))
+  fireEvent.click(screen.getByTestId('process-format-toggle'))
+  fireEvent.click(screen.getByTestId('process-destination-library'))
   fireEvent.click(screen.getByTestId('process-btn'))
 }
 

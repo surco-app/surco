@@ -21,7 +21,7 @@ export type DownloadLocation =
 // Which donate link left for PayPal. 'donate-retry' is the odd one out and the reason
 // this is not just a boolean: it sits on the page PayPal returns a cancelled payment to,
 // so it counts recovered donations rather than intent.
-export type DonateLocation = 'footer' | 'donate-retry'
+export type DonateLocation = 'footer' | 'donate-retry' | 'home' | 'changelog'
 
 // Sections worth knowing a visitor reached.
 export type SectionLocation =
@@ -29,13 +29,9 @@ export type SectionLocation =
   | 'install'
   | 'home-quality'
   | 'home-tag'
-  | 'home-export'
   | 'home-cues'
-  | 'home-replace'
   | 'home-sync'
-  | 'home-matching'
   | 'home-player'
-  | 'home-speed'
   | 'home-review'
 
 // Where a link to GitHub was clicked: the repository in the footer, or the two "ask for
@@ -54,6 +50,7 @@ type ContentGroup =
   | 'alternative'
   | 'compare'
   | 'facts'
+  | 'marking-ways'
   | 'other'
 
 const PAGE_GROUP: Partial<Record<Page, ContentGroup>> = {
@@ -66,6 +63,7 @@ const PAGE_GROUP: Partial<Record<Page, ContentGroup>> = {
   wavToAiff: 'convert',
   flacToMp3: 'convert',
   wavToMp3: 'convert',
+  markingWays: 'marking-ways',
 }
 
 const PRODUCT_GROUP: Record<ProductPageId, ContentGroup> = {

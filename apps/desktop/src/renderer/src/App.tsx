@@ -15,6 +15,8 @@ import { useTranslation } from 'react-i18next'
 import { ALL_TRACKS_ID } from '../../shared/allTracks'
 import { autoMatchAvailable, autoMatchProviders } from '../../shared/autoMatch'
 import { trashLimits } from '../../shared/backupPolicy'
+import { DEFAULT_SEPARATOR } from '../../shared/csv'
+import { CUE_FLOW_EXT, type SharedFlow, unpackCueFlow } from '../../shared/cueFlowPackage'
 import { DEFAULT_CUE_GRID_TOLERANCE } from '../../shared/cueGrid'
 import type { CueJumpBars } from '../../shared/cueJump'
 import type { CueQuantize } from '../../shared/cueQuantize'
@@ -53,6 +55,7 @@ import {
 } from '../../shared/sessionSettings'
 import { resolveBindings } from '../../shared/shortcutDefaults'
 import { TO_REVIEW_ID } from '../../shared/toReview'
+import { travellingTree } from '../../shared/transferPlan'
 import { TRASH_MAX_BYTES, TRASH_RETENTION_DAYS } from '../../shared/trash'
 import type {
   BpmResult,
@@ -111,11 +114,13 @@ import { QuitConfirm } from './components/QuitConfirm'
 import { RekordboxAwaitingPill } from './components/RekordboxAwaitingPill'
 import { RekordboxQueuePill } from './components/RekordboxQueuePill'
 import { ResizeHandle } from './components/ResizeHandle'
+import { ReviewRunStart } from './components/ReviewRun'
 import { SessionBand } from './components/SessionBand'
 import type { SessionDestination } from './components/SessionWizard'
 import { SidebarPanel } from './components/SidebarPanel'
 import { flattenPlaylists } from './components/SourceTree'
 import { FOOTER_BAR } from './components/SplitButton'
+import type { SplitMatch } from './components/SplitSideModal'
 import { ToastStack } from './components/ToastStack'
 import { Toolbar } from './components/Toolbar'
 import { TopProgressBar } from './components/TopProgressBar'
@@ -130,6 +135,7 @@ import { useAppleMusicArtwork } from './hooks/useAppleMusicArtwork'
 import { useAppliesLaterToasts } from './hooks/useAppliesLaterToasts'
 import { useAppNotifications } from './hooks/useAppNotifications'
 import { useAutoMatch } from './hooks/useAutoMatch'
+import { useBakedReport } from './hooks/useBakedReport'
 import { useCheckedPlaylist } from './hooks/useCheckedPlaylist'
 import { useColumnLayout } from './hooks/useColumnLayout'
 import { type CleanupOffer, useConfirmFlows } from './hooks/useConfirmFlows'
@@ -166,6 +172,7 @@ import { useMetaUndo } from './hooks/useMetaUndo'
 import { fitOverflow } from './hooks/useMiddleTruncatedTitle'
 import { type DeckTrack, useMixDecks } from './hooks/useMixDecks'
 import { type SettingsTab, useOverlays } from './hooks/useOverlays'
+import { usePlaybackSounding } from './hooks/usePlaybackSounding'
 import { usePlayer } from './hooks/usePlayer'
 import { usePlayerColumns } from './hooks/usePlayerColumns'
 import { usePlaylistReadPriority } from './hooks/usePlaylistReadPriority'
@@ -173,6 +180,7 @@ import { useProgramsAvailable } from './hooks/useProgramsAvailable'
 import { usePruneSelection } from './hooks/usePruneSelection'
 import { useQualityAnalysis } from './hooks/useQualityAnalysis'
 import { useQueuedMatches } from './hooks/useQueuedMatches'
+import { useRejudgedGridAsides } from './hooks/useRejudgedGridAsides'
 import { useRekordboxAwaiting } from './hooks/useRekordboxAwaiting'
 import { useRekordboxEdits } from './hooks/useRekordboxEdits'
 import { useRekordboxMatching } from './hooks/useRekordboxMatching'
@@ -185,10 +193,12 @@ import { useSessionRows } from './hooks/useSessionRows'
 import { type FillTarget, useSessionRun } from './hooks/useSessionRun'
 import { useSessionWrite } from './hooks/useSessionWrite'
 import { useSettings } from './hooks/useSettings'
+import { useSilentCues } from './hooks/useSilentCues'
 import { useSimilarIndex } from './hooks/useSimilarIndex'
 import { useSimilarStatus } from './hooks/useSimilarStatus'
 import { useSimilarTracks } from './hooks/useSimilarTracks'
 import { useSkeletonHandoff } from './hooks/useSkeletonHandoff'
+import { useSmartTree } from './hooks/useSmartTree'
 import { readAllTracksOf, readPlaylistAfresh, useSourceBrowser } from './hooks/useSourceBrowser'
 import { cachedSpectrumOf, spectrogramOptions } from './hooks/useSpectrogram'
 import { useStableCallback } from './hooks/useStableCallback'
@@ -234,6 +244,7 @@ import {
 import { revokeCoverUrlIfUnused, revokeDisplacedCovers } from './lib/coverUrl'
 import { autoMarkTracks } from './lib/cueAutoMark'
 import { forgetStaleDrafts } from './lib/cueDrafts'
+import { cueNotes } from './lib/cueNote'
 import {
   type AutoMark,
   focusCue,
@@ -242,8 +253,9 @@ import {
   useUnsavedCueTracks,
 } from './lib/cueSession'
 import { deriveTagPatches } from './lib/deriveTags'
-import { type Destination, fromDestination } from './lib/destination'
+import { type Destination, looseFacets } from './lib/destination'
 import { createDragDepth } from './lib/dragDepth'
+import { restoredBackupPatch } from './lib/export'
 import { onFeedbackRequested } from './lib/feedback'
 import { missingRequiredOf, requiredFieldsOf } from './lib/fields'
 import { parseFileName } from './lib/filename'
@@ -251,8 +263,8 @@ import { fillMeasuredPatches } from './lib/fillMeasured'
 import { fitMovedBesides } from './lib/fitMovedBesides'
 import { type FitMode, referenceDeck } from './lib/fitReference'
 import { focusWhenMounted } from './lib/focusWhenMounted'
-import { gridNote } from './lib/gridNote'
 import type { GridReviewsHere } from './lib/gridCollection'
+import { gridNote } from './lib/gridNote'
 import { acceptedGrid } from './lib/gridReviewActions'
 import { setHeadphones } from './lib/headphones'
 import { pushImportNotice } from './lib/importNotices'
@@ -292,7 +304,9 @@ import {
   overlayOpenOf,
   type PasteTracklistOpening,
   type SessionWizardOpening,
+  type SplitSideOpening,
   showListOf,
+  type TransferOpening,
   type UsbOpening,
 } from './lib/overlayLayers'
 import { clampPanelGeometry, type PanelAnchor } from './lib/panelGeometry'
@@ -306,7 +320,14 @@ import {
 } from './lib/phraseCountBatch'
 import { isMacOS, isWindows } from './lib/platform'
 import type { PlayerColumnId, PlayerColumns } from './lib/playerColumns'
-import { moveBefore, reopenedPlaylist, stepBefore } from './lib/playlistEdits'
+import {
+  alreadyIn,
+  moveBefore,
+  notIn,
+  playlistIdsUnder,
+  reopenedPlaylist,
+  stepBefore,
+} from './lib/playlistEdits'
 import {
   blockGroupsOf,
   blocksWith,
@@ -328,7 +349,7 @@ import {
   trackIdOfKey,
 } from './lib/playlistView'
 import { needsDiscogsPrefetch } from './lib/prefetch'
-import { similarSweep, sweepTasks, topBarProgress } from './lib/progress'
+import { readingBeforeTotal, similarSweep, sweepTasks } from './lib/progress'
 import { withCachedQualityTag } from './lib/qualityTag'
 import {
   clearWrittenPlaylists,
@@ -341,6 +362,7 @@ import {
 import type { CueSpot, QueueRow } from './lib/rekordboxQueueText'
 import type { ReleaseMetaPatch } from './lib/release'
 import { followReleaseDate } from './lib/releaseDateSetting'
+import { releasePatches } from './lib/releasePatches'
 import {
   clearDraggedRows,
   draggedDeckTrack,
@@ -353,6 +375,13 @@ import {
 import { contentDeficit } from './lib/resize'
 import { revealStep, revealTrackStep } from './lib/revealCue'
 import { LIBRARY_NAME } from './lib/reviewLibraries'
+import {
+  endReviewRun,
+  reviewQueueOf,
+  runSelectStep,
+  startReviewRun,
+  useReviewRun,
+} from './lib/reviewRun'
 import { scopedMusicSource } from './lib/reviewSource'
 import {
   duplicatesDetail,
@@ -382,6 +411,7 @@ import { filterSelectionOf } from './lib/sessionView'
 import { SettingsProvider } from './lib/settingsContext'
 import { formatShortcut } from './lib/shortcuts'
 import { hasShortcutUndo, offerShortcutUndo, takeShortcutUndo } from './lib/shortcutUndo'
+import { sideQuery } from './lib/sideQuery'
 import {
   canEdit,
   openProgramOf,
@@ -389,6 +419,7 @@ import {
   SOURCE_PROGRAMS,
   SOURCE_READ,
   sourceCollectionOptions,
+  takeTargetsOf,
 } from './lib/sourcePrograms'
 import { matchStatKey } from './lib/stats'
 import { titleMarksOf } from './lib/titleMarks'
@@ -396,6 +427,7 @@ import { ToastProvider, type ToastReporter } from './lib/toastContext'
 import { dismissToast, dismissToastByExpiry, dismissToastByUser, pushToast } from './lib/toastQueue'
 import { replacedEntryOf, shiftShownIn } from './lib/toReview'
 import { tracklistText } from './lib/tracklistText'
+import { closeTransfer, connectTransferFeed } from './lib/transferStore'
 import { latestBackupByPath } from './lib/trashView'
 import {
   AUTO_MARK_FILTERS,
@@ -411,6 +443,7 @@ import {
   holdOrder,
   initialSortDir,
   matchesFilter,
+  needsAnalysis,
   outsideFilter,
   qualityCounts,
   searchMatcher,
@@ -422,6 +455,12 @@ import { detectTrim } from './lib/trim'
 import { isRunning } from './lib/usbExport'
 import { connectUsbExportFeed, usbExportStore, useUsbExportState } from './lib/usbExportStore'
 import { DEFAULT_SEARCH_PROVIDERS, viewPrefsOf } from './lib/viewPrefs'
+import {
+  discogsReleasePage,
+  type WebSearchTarget,
+  webSearchTargets,
+  webSearchUrl,
+} from './lib/webSearch'
 import type { CopiedTags, TrackItem } from './types'
 
 // Hovering counts as intent only after the cursor rests briefly, so sweeping the
@@ -432,6 +471,18 @@ const PLAYER_LEAVE_MS = 200
 const NOTICE_NAMES = 3
 const QUEUE_PILL_ORDER = CUE_PROGRAMS
 const inFiles = (t: TrackItem): boolean => !!t.inFiles
+const isCueFlowFile = (path: string): boolean => path.toLowerCase().endsWith(CUE_FLOW_EXT)
+// Settings replaces whatever modal is open, and these would lose the DJ's work or choice with
+// it: the wizard, a pending confirm, typed text, export options.
+const KEEPS_FLOW_WAITING = new Set<string>([
+  'onboarding',
+  'confirm',
+  'findReplace',
+  'stripNumbering',
+  'rename',
+  'feedback',
+  'export',
+])
 const putsPhrasesAfterSave = (s: Settings | null | undefined): boolean =>
   !!s?.cuePhrasesShown && !!s.cuePhrasesAuto
 
@@ -467,6 +518,7 @@ const filterFactsOf = (i: {
   contentOf: ReadonlyMap<string, string> | undefined
   unsavedCues: ReadonlySet<string>
   gridCheckOf: (contentId: string) => ReturnType<FilterFacts['gridCheck']>
+  cueSilenceOf: (contentId: string) => number | undefined
   gridReviews: GridReviewsHere
   libraryCopy: FilterFacts['libraryCopy']
   playedPaths: ReadonlySet<string>
@@ -493,6 +545,10 @@ const filterFactsOf = (i: {
       fingerprint !== undefined &&
       acceptedGrid(i.gridReviews, contentId, fingerprint)
     )
+  },
+  cueSilence: (t) => {
+    const contentId = i.contentOf?.get(t.id)
+    return contentId === undefined ? undefined : i.cueSilenceOf(contentId)
   },
   libraryCopy: i.libraryCopy,
   played: (t) => i.playedPaths.has(t.inputPath),
@@ -531,8 +587,11 @@ const gridNoteReader =
   ) =>
   (t: TrackItem) => {
     const contentId = contentOf?.get(t.id)
-    const check = contentId === undefined ? undefined : gridCheckOf(contentId)
-    return check ? gridNote(check, toleranceMs, tr, language) : undefined
+    if (contentId === undefined) return undefined
+    const check = gridCheckOf(contentId)
+    return check
+      ? gridNote(check, toleranceMs, tr, language, LIBRARY_NAME[programOf(contentId)])
+      : undefined
   }
 
 // The query functions App hands React Query are built out here: the cache keeps a query's
@@ -558,8 +617,17 @@ const CopiesScreen = lazyChunk(() =>
 const UsbExportModal = lazyChunk(() =>
   import('./components/UsbExportModal').then((m) => ({ default: m.UsbExportModal })),
 )
+const TransferModal = lazyChunk(() =>
+  import('./components/TransferModal').then((m) => ({ default: m.TransferModal })),
+)
 const PasteTracklistModal = lazyChunk(() =>
   import('./components/PasteTracklistModal').then((m) => ({ default: m.PasteTracklistModal })),
+)
+const SmartListModal = lazyChunk(() =>
+  import('./components/SmartListModal').then((m) => ({ default: m.SmartListModal })),
+)
+const SplitSideModal = lazyChunk(() =>
+  import('./components/SplitSideModal').then((m) => ({ default: m.SplitSideModal })),
 )
 const SessionWizard = lazyChunk(() =>
   import('./components/SessionWizard').then((m) => ({ default: m.SessionWizard })),
@@ -622,6 +690,10 @@ interface ListRemoval {
   covers: (string | undefined)[]
   batches: { rows: TrackItem[]; positions: number[]; seq: number }[]
 }
+
+// The list's own actions are a loose word in the accent, as the secondary actions of Settings.
+const LIST_ACTION =
+  'press rounded-md px-2 py-1 text-xs text-[var(--color-accent)] hover:bg-[var(--color-hover)]'
 
 // How long a search left on in Tracks waits for the tags of the files just added before it is
 // judged on their names alone (decided with Vicent on 08/12).
@@ -707,6 +779,20 @@ export default function App(): React.JSX.Element {
       })
     },
     [store],
+  )
+  const reportTrimDropped = useStableCallback((name: string) =>
+    tallyNotice('trimDropped', name, (tracks) =>
+      tracks === 1
+        ? tr('notices.trimDropped', { name })
+        : tr('notices.trimDroppedMany', { count: tracks }),
+    ),
+  )
+  const reportTrimReplaced = useStableCallback((name: string) =>
+    tallyNotice('trimReplaced', name, (tracks) =>
+      tracks === 1
+        ? tr('notices.trimReplaced', { name })
+        : tr('notices.trimReplacedMany', { count: tracks }),
+    ),
   )
   // A surfaced background failure: red, keyed so a repeat collapses onto one card, and
   // persistent (no duration) since the user should see it before it goes.
@@ -805,6 +891,7 @@ export default function App(): React.JSX.Element {
   const [review, setReview] = useState<ReviewOpening | null>(null)
   const openListReview = useStableCallback(() => setReview({ source: 'list', filter: 'all' }))
   const listReviewIgnored = useStableCallback(() => settingsRef.current?.listReviewIgnored ?? [])
+  const reviewGenreSeparator = useStableCallback(() => settingsRef.current?.genreSeparator)
   const { settings, setSettings, saveSettings, setThemePreview } = useSettings({
     settingsOpen,
     // Fired async after the first read lands, so closing over the hook defined right
@@ -895,11 +982,16 @@ export default function App(): React.JSX.Element {
       // An order picked by hand ends the wait for the switch's first scores, or a later first
       // scoring would be let through under the pointer.
       awaitingFitScores.current = false
-      store.setState({ sortBy: v, sortDir: initialSortDir(v) })
+      store.setState({
+        sortBy: v,
+        sortDir: initialSortDir(v),
+        sortPicks: store.getState().sortPicks + 1,
+      })
     },
     [store],
   )
   const sortDir = useAppStore(store, (s) => s.sortDir)
+  const sortPicks = useAppStore(store, (s) => s.sortPicks)
   const toggleSortDir = useCallback(() => {
     sortSetByDecks.current = ''
     awaitingFitScores.current = false
@@ -983,6 +1075,7 @@ export default function App(): React.JSX.Element {
     searchProviders,
     importFields,
     genrePresets,
+    ignoredGenres,
     fullReleaseDate,
     replaceLowResCover,
     hiddenSources,
@@ -996,6 +1089,7 @@ export default function App(): React.JSX.Element {
     matchingDismissed,
     suggestionsOpen,
     showListWaves,
+    showStackedWaves,
     toReviewShown,
   } = viewPrefsOf(settings)
   // Refs so the prefetch callback can stay stable (memoized rows depend on it)
@@ -1016,6 +1110,8 @@ export default function App(): React.JSX.Element {
   importFieldsRef.current = importFields
   const genrePresetsRef = useRef<string[]>(genrePresets)
   genrePresetsRef.current = genrePresets
+  const ignoredGenresRef = useRef<string[]>(ignoredGenres)
+  ignoredGenresRef.current = ignoredGenres
   const fullReleaseDateRef = useRef(fullReleaseDate)
   fullReleaseDateRef.current = fullReleaseDate
   const replaceLowResCoverRef = useRef(replaceLowResCover)
@@ -1112,11 +1208,13 @@ export default function App(): React.JSX.Element {
     normalizeRef: editorNormalizeRef,
     declickRef: editorDeclickRef,
     convertLabelRef: editorConvertLabelRef,
+    batchUpdatesRef: editorBatchUpdatesRef,
     onFormatChange,
     onDestinationChange,
     onNormalizeChange,
     onDeclickChange,
     onConvertLabelChange,
+    onBatchUpdatesChange,
     subscribeConvertLabel,
     rememberedPick,
     reset: resetEditorPicks,
@@ -1182,6 +1280,7 @@ export default function App(): React.JSX.Element {
   const heldCovers = () => [...metaUndo.heldCovers(), ...listUndoCovers.current.flat()]
   const replacedEntries = useReplacedTracks()
   const gridReviews = useGridReviews(settings ?? undefined)
+  useRejudgedGridAsides(gridReviews, settings?.cueGridTolerance ?? DEFAULT_CUE_GRID_TOLERANCE)
   const [selectedPaths, setSelectedPaths] = useState<ReadonlySet<string>>(NO_SELECTED_PATHS)
   // Declared before the source browser, which leaves To review out of the player.
   const [playerMode, setPlayerMode] = useState(false)
@@ -1222,6 +1321,8 @@ export default function App(): React.JSX.Element {
   // How many tracks of each opened playlist have no file on disk, keyed `source:id`. The tree
   // marks them beside the playlist's count: a floating notice covered the sidebar it named.
   const [missingFiles, setMissingFiles] = useState<Record<string, number>>({})
+  // The search each track of a split side is waiting for its file to be read to take, by path.
+  const splitSearches = useRef(new Map<string, string>())
   const {
     tracks,
     pendingNew,
@@ -1233,11 +1334,13 @@ export default function App(): React.JSX.Element {
     tracksRef,
     addPaths,
     seedRestoredEdits,
+    seedRestoredBaked,
     holdTracks,
     heldTrack,
     dropHeldTracks,
     restoreTracks,
     prioritizeReads,
+    readNext,
     openSourcePlaylist,
     updateTrack,
     stageTrack,
@@ -1254,6 +1357,7 @@ export default function App(): React.JSX.Element {
     readCoversOnScreen,
     readCoversInBackground,
     refreshTrackFromDisk,
+    refreshLengthFromDisk,
     patchReviewedFields,
     removeTracks,
     clearTracks,
@@ -1279,7 +1383,11 @@ export default function App(): React.JSX.Element {
         discogsPrefetched.current.delete(track.id)
         viewCache.current.delete(track.id)
         forgetAutoMatch(track.id)
+        splitSearches.current.delete(track.inputPath)
       }
+      // Added again, they are files like any other.
+      releaseAutoMatchPaths(removed.map((t) => t.inputPath))
+      forgetProcessedTracks(removed.map((t) => t.id))
       removeAnalysisQueries(
         queryClient,
         removed.map((t) => t.inputPath),
@@ -1306,6 +1414,7 @@ export default function App(): React.JSX.Element {
       viewCache.current.clear()
       resetAutoMatch()
       forgetAnalysisTracks(cleared.map((t) => t.id))
+      forgetProcessedTracks(cleared.map((t) => t.id))
       removeAnalysisQueries(
         queryClient,
         cleared.map((t) => t.inputPath),
@@ -1317,7 +1426,7 @@ export default function App(): React.JSX.Element {
     },
     onMetaLoaded: (t) => {
       // A row already on screen when its light read lands never comes into view again.
-      if (t.metaPartial && rowsOnScreen.current.has(t.id)) readCoversOnScreen([t.id])
+      if (t.metaPartial && rowsOnScreen.current.has(t.id)) readCoversOnScreen([t.id], lookedAt())
       // With auto-match on, every imported track is probed whether or not its row is on
       // screen; already-matched ones are never re-probed.
       if (browser.source === null && settings?.autoMatch && autoMatchAvailable(settings))
@@ -1359,6 +1468,7 @@ export default function App(): React.JSX.Element {
     },
     // Added to the files missing when the playlist opened: the background check found these
     // gone later, since the files Surco knows are taken as there at the opening.
+    onTrimReplaced: reportTrimReplaced,
     onSourceFilesGone: (count) => {
       const key =
         browser.source && browser.playlist ? `${browser.source}:${browser.playlist.id}` : null
@@ -1374,6 +1484,7 @@ export default function App(): React.JSX.Element {
       noticeOnPathsAdded(paths)
     },
     filesOpen: browser.source === null,
+    replaceLowResCover,
   })
   const quitTrackOf = useStableCallback((path: string) => {
     const track = tracksRef.current.find((t) => t.inputPath === path)
@@ -1392,9 +1503,9 @@ export default function App(): React.JSX.Element {
   // Music is asked under the word the next job carries: the picked destination, or Settings.
   const { reask: reaskLibraryHolds } = useLibraryHeld({
     tracks,
-    askMusic: editorDestinationPickRef.current
-      ? fromDestination(editorDestinationPickRef.current).addToAppleMusic
-      : !!settings?.addToAppleMusic,
+    askMusic:
+      looseFacets(editorDestinationPickRef.current ?? undefined)?.addToAppleMusic ??
+      !!settings?.addToAppleMusic,
     first: tracks.find((t) => t.id === selectedId)?.inputPath,
     onHolds: (holds) => {
       if (
@@ -1468,6 +1579,7 @@ export default function App(): React.JSX.Element {
     traktorNmlPath,
     checksTraktorCollection,
   } = openProgramOf({ browser, settings })
+  const smartTree = useSmartTree(sourceProgram, settings)
   // The column's menu leaves auto-match on the list it had, frozen here the first time the
   // two part (see Settings.autoMatchProviders).
   const saveSearchProviders = useStableCallback((on: SearchProviderId[]): void =>
@@ -1498,6 +1610,7 @@ export default function App(): React.JSX.Element {
     fixedNode,
     canRename,
     canMoveNode,
+    canSortNodes,
     noFolders,
     readsCollection,
   } = programEditsOf({
@@ -1670,6 +1783,15 @@ export default function App(): React.JSX.Element {
   // Its state lives in usbExportStore, outside React; App reads only the phase (for
   // the notices), so a byte tick never re-renders the app.
   useEffect(() => connectUsbExportFeed(), [])
+  // Kept outside React like the USB export's, so En segundo plano can close the modal while
+  // main goes on reporting.
+  useEffect(() => connectTransferFeed(), [])
+  const [transferModal, setTransferModal] = useState<TransferOpening | null>(null)
+  const [splitSide, setSplitSide] = useState<SplitSideOpening | null>(null)
+  const splitSideOpenings = useRef(0)
+  const openSplitSide = (track: TrackItem | null): void => {
+    if (track) setSplitSide({ track, key: ++splitSideOpenings.current })
+  }
   const usbPhase = useUsbExportState((s) => s.phase)
   const usbRunning = useUsbExportState(isRunning)
   const [usbModal, setUsbModal] = useState<UsbOpening | null>(null)
@@ -1943,7 +2065,7 @@ export default function App(): React.JSX.Element {
   // comes forward with them on screen; a cancelled picker added nothing and stays. A drop on
   // a tree playlist never reaches here. Picked and dropped paths expand alike: a folder
   // walks to its audio files, and ._ AppleDouble and hidden entries are filtered out.
-  const addToWorkingList = useStableCallback(async (paths: string[]): Promise<void> => {
+  const addToWorkingList = useStableCallback(async (paths: string[], selectAll = false) => {
     const selectedBefore = paths.length > 0 ? selectSource(null) : selection
     // The search and filter the drop was made under: one typed while a slow folder is walked
     // is the user's choice about the rows streamed in meanwhile, and is not judged.
@@ -1972,6 +2094,7 @@ export default function App(): React.JSX.Element {
       ])
     // The first file that arrived becomes the selection, as a click on it would: the whole
     // drop selected put the editor on a batch of hundreds nobody asked for, and ⌘A gets it.
+    // The tracks of a split side are selected all together: they are one record.
     // Not when that would pull the editor away from something: a field being typed in or a
     // selection the user made while a slow folder was still being walked. The first row
     // addPaths opens on an empty list is the add's own doing and does not count as one. On
@@ -1980,6 +2103,7 @@ export default function App(): React.JSX.Element {
     const typingInEditor =
       ownsKeystroke(document.activeElement) && columnOf(document.activeElement) !== 'list'
     if (added.length === 0 || typingInEditor) return
+    const arrived = { ids: selectAll ? added : [added[0]], anchor: added[0] }
     if (viewOwner.current !== null) {
       const shown = new Set(visibleTracksRef.current.map((t) => t.id))
       setSelection((current) =>
@@ -1993,7 +2117,7 @@ export default function App(): React.JSX.Element {
         (kept?.anchor ?? null) === selectedBefore.anchor &&
         (kept?.ids.length ?? 0) === selectedBefore.ids.length
       )
-        selectionBySource.current.set(null, { ids: [added[0]], anchor: added[0] })
+        selectionBySource.current.set(null, arrived)
       return
     }
     setSelection((current) => {
@@ -2001,7 +2125,7 @@ export default function App(): React.JSX.Element {
         current.anchor === selectedBefore.anchor && current.ids.length === selectedBefore.ids.length
       const openedByTheAdd =
         selectedBefore.anchor === null && current.ids.every((id) => fresh.has(id))
-      return untouched || openedByTheAdd ? { ids: [added[0]], anchor: added[0] } : current
+      return untouched || openedByTheAdd ? arrived : current
     })
   })
   const loadPendingIntoTracks = useStableCallback(() => loadPending(addToWorkingList))
@@ -2150,6 +2274,7 @@ export default function App(): React.JSX.Element {
     tracksRef,
     addPaths,
     seedRestoredEdits,
+    seedRestoredBaked,
     store,
     withdrawOffer: review !== null,
     selectedPath: selectedSourcePath,
@@ -2182,7 +2307,10 @@ export default function App(): React.JSX.Element {
     // A separator let go outside the list carries no files; it is not an import either.
     if (own || isReorderDrag(e) || isTreeNodeDrag(e)) return
     const dropped = Array.from(e.dataTransfer.files).map((f) => window.api.getPathForFile(f))
-    await watchLoad(() => addToWorkingList(dropped))
+    const flowFiles = dropped.filter(isCueFlowFile)
+    for (const path of flowFiles) void window.api.openCueFlowFile(path)
+    const audio = dropped.filter((path) => !isCueFlowFile(path))
+    if (flowFiles.length === 0 || audio.length > 0) await watchLoad(() => addToWorkingList(audio))
   }
 
   // Warms a hovered track's spectrum and waveform so opening it is instant. Debounced
@@ -2300,6 +2428,8 @@ export default function App(): React.JSX.Element {
     declineTracks: declineAutoMatch,
     allowTracks: allowAutoMatch,
     isDeclined: autoMatchDeclined,
+    holdPaths: holdAutoMatchPaths,
+    releasePaths: releaseAutoMatchPaths,
   } = useAutoMatch({
     tracksRef,
     updateTrack,
@@ -2308,6 +2438,7 @@ export default function App(): React.JSX.Element {
     searchProvidersRef,
     importFieldsRef,
     genrePresetsRef,
+    ignoredGenresRef,
     fullReleaseDateRef,
     replaceLowResCoverRef,
     matchCleanupRef,
@@ -2461,6 +2592,7 @@ export default function App(): React.JSX.Element {
     })
   }
 
+  useBakedReport(tracks)
   useVerificationUpdates({ tracksRef, updateTrack, heldTrack })
   const reportRetireFailure = useStableCallback((fileName: string) =>
     setAppError({ kind: 'trash', detail: fileName }),
@@ -2470,6 +2602,8 @@ export default function App(): React.JSX.Element {
     updateTrack,
     removeTracks,
     reportTrashFailure: reportRetireFailure,
+    onTrimDropped: reportTrimDropped,
+    refreshLength: refreshLengthFromDisk,
   })
 
   const {
@@ -2484,12 +2618,15 @@ export default function App(): React.JSX.Element {
     cancelBatch,
     cancelOne,
     updateLibraryCopy,
+    forgetTracks: forgetProcessedTracks,
   } = useTrackProcessing({
     tracks,
     tracksRef,
     settings,
     updateTrack,
+    patchTracks,
     refreshTrackFromDisk,
+    removeTracks,
     rememberedPick,
     releaseFile: (path) => releaseFileRef.current(path),
     reclaimFile: (path) => reclaimFileRef.current(path),
@@ -2863,6 +3000,8 @@ export default function App(): React.JSX.Element {
     updateTrack,
     deriveTracks: deriveTracksUndoable,
     notify: setNotice,
+    onTrimDropped: reportTrimDropped,
+    refreshLength: refreshLengthFromDisk,
     saveSettings,
     processAll,
     openConfirm: overlays.openConfirm,
@@ -3032,6 +3171,10 @@ export default function App(): React.JSX.Element {
   // The rows in view of each track. A playlist that holds a track twice has two rows for it,
   // and the track is on screen while either of them is.
   const rowsOnScreen = useRef(new Map<string, Set<string>>())
+  const lookedAt = (): string[] => [
+    ...(selectedId ? [selectedId] : []),
+    ...rowsOnScreen.current.keys(),
+  ]
   const cameIntoView = useRef<string[]>([])
   const seenDwell = useRef(new Map<string, ReturnType<typeof setTimeout>>())
   const markSeenInAll = useStableCallback((id: string): void => {
@@ -3061,7 +3204,7 @@ export default function App(): React.JSX.Element {
       queueMicrotask(() => {
         const came = cameIntoView.current.splice(0)
         prioritizeReads(came)
-        readCoversOnScreen(came)
+        readCoversOnScreen(came, lookedAt())
       })
     if (
       visible &&
@@ -3133,6 +3276,22 @@ export default function App(): React.JSX.Element {
       ),
     [browser.tree, browser.playlist?.id],
   )
+  const openFolderRows = useMemo(
+    () =>
+      flattenPlaylists(browser.tree ?? []).some(
+        (h) => h.node.folderRows && h.node.id === browser.playlist?.id,
+      ),
+    [browser.tree, browser.playlist?.id],
+  )
+  // An Engine smart list with a Stems rule reads empty: only Engine knows which tracks have
+  // stems, so the empty list says that rather than look like a list that lost its tracks.
+  const openNeedsStems = useMemo(
+    () =>
+      flattenPlaylists(browser.tree ?? []).some(
+        (h) => h.node.unsupported && h.node.id === browser.playlist?.id,
+      ),
+    [browser.tree, browser.playlist?.id],
+  )
   const repeatsShown = rowsRepeat(
     sourceProgram,
     browser.playlist?.id,
@@ -3150,11 +3309,7 @@ export default function App(): React.JSX.Element {
   const playlistIds = playlistScope?.ids
   const playlistPathOf = playlistScope?.pathOf
   const playlistContentOf = playlistScope?.contentOf
-  usePlaylistReadPriority(
-    browser.playlist?.id ?? null,
-    playlistScope?.tracks ?? [],
-    prioritizeReads,
-  )
+  usePlaylistReadPriority(browser.playlist?.id ?? null, playlistScope?.tracks ?? [], readNext)
   const filesView = useMemo(() => tracksView.filter(inFiles), [tracksView])
   // A source with no playlist applied yet (none picked, or its entries still loading) shows
   // nothing: the working list's rows there read as tracks of that library.
@@ -3181,10 +3336,7 @@ export default function App(): React.JSX.Element {
   // the review's detail lives where the editor does, which the player hides. The player comes
   // back when they close.
   const inPlayer = decksShown && sourceProgram !== null
-  // A filter set in Lista is for tidying a list, and the player has nowhere to show or clear it:
-  // the player lists the whole playlist, narrowed only by the search.
-  const appliedFilter = inPlayer ? EMPTY_FILTER : filterSelection
-  const filterActive = filterNarrows(appliedFilter)
+  const filterActive = filterNarrows(filterSelection)
   // Off whenever the player is entered: loading a track must not reorder a playlist the DJ
   // numbered by hand, so Encaje is something they turn on.
   const [fitOn, setFitOn] = useState(false)
@@ -3203,6 +3355,7 @@ export default function App(): React.JSX.Element {
   )
   const {
     hasAddedDates,
+    hasPlays,
     sortBy,
     listedCount,
     filesAway,
@@ -3225,7 +3378,7 @@ export default function App(): React.JSX.Element {
     showListPositions,
     autoAnalyze: settings?.autoAnalyze,
     analyzeAsked,
-    filterSelection: appliedFilter,
+    filterSelection,
     librarySource,
     sourceProgram,
     selectedTracks,
@@ -3427,8 +3580,25 @@ export default function App(): React.JSX.Element {
     comparesLibraryCopy ? libraryIndex : null,
     measuringLibrary,
   )
+  const silentEntries = useMemo(
+    () => [...(playlistContentOf?.values() ?? [])].filter((id) => programOf(id) === 'rekordbox'),
+    [playlistContentOf],
+  )
+  const cueSilenceOf = useSilentCues(silentEntries, settings?.rekordboxDbPath)
   const gridNoteOf = useMemo(() => {
-    if (appliedFilter.attention !== 'badGrid') return undefined
+    const tolerance = settings?.cueGridTolerance ?? DEFAULT_CUE_GRID_TOLERANCE
+    if (filterSelection.attention === 'offGrid')
+      return (t: TrackItem) => {
+        const contentId = playlistContentOf?.get(t.id)
+        return cueNotes(
+          t.sourcePreview,
+          contentId === undefined ? undefined : cueSilenceOf(contentId),
+          tolerance,
+          tr,
+          i18n.language,
+        )
+      }
+    if (filterSelection.attention !== 'badGrid') return undefined
     return gridNoteReader(
       playlistContentOf,
       gridCheckOf,
@@ -3437,16 +3607,25 @@ export default function App(): React.JSX.Element {
       i18n.language,
     )
   }, [
-    appliedFilter.attention,
+    filterSelection.attention,
     gridCheckOf,
+    cueSilenceOf,
     playlistContentOf,
     settings?.cueGridTolerance,
     tr,
     i18n.language,
   ])
+  // Told from the checks already held, as the filters are: a row never reads its track for it.
+  const otherAudioRowOf = useMemo(
+    () => (t: TrackItem) => {
+      const contentId = playlistContentOf?.get(t.id)
+      return contentId !== undefined && gridCheckOf(contentId)?.kind === 'otherAudio'
+    },
+    [playlistContentOf, gridCheckOf],
+  )
   // The selection reaches the filter only while it filters by it: every click or arrow
   // moves the selection, and rebuilding the facts recounts every filter over the whole list.
-  const filteredSelection = appliedFilter.selection ? selectedIdSet : null
+  const filteredSelection = filterSelection.selection ? selectedIdSet : null
   const awaitingRekordbox = useRekordboxAwaiting()
   // Matched the way the program copies are: by pathKey, so case and Unicode form never hide a row.
   const awaitingKeys = useMemo(
@@ -3474,9 +3653,9 @@ export default function App(): React.JSX.Element {
     setFilterSelection({ ...EMPTY_FILTER, attention: 'awaitingRekordbox' })
     setSearch('')
   })
-  // Showing the waiting tracks needs the list's filter, which the player does not apply, and
-  // leaving the player unmounts the decks and stops the music.
-  const canShowAwaiting = browser.sources.includes('rekordbox') && !inPlayer
+  // The player draws the waiting filter as a chip with its ✕, so the tracks open there too and
+  // the decks keep playing.
+  const canShowAwaiting = browser.sources.includes('rekordbox')
   const openRekordbox = useStableCallback(() => {
     void window.api.dj.openRekordbox()
   })
@@ -3523,6 +3702,7 @@ export default function App(): React.JSX.Element {
         contentOf: playlistContentOf,
         unsavedCues,
         gridCheckOf,
+        cueSilenceOf,
         gridReviews,
         libraryCopy: libraryCopyVerdicts.verdictOf,
         playedPaths,
@@ -3534,6 +3714,7 @@ export default function App(): React.JSX.Element {
     [
       awaitingKeys,
       gridCheckOf,
+      cueSilenceOf,
       gridReviews,
       libraryCopyVerdicts,
       requiredFields,
@@ -3550,8 +3731,8 @@ export default function App(): React.JSX.Element {
   const filterFactsRef = useRef(filterFacts)
   filterFactsRef.current = filterFacts
   const autoMatchScope = useMemo(
-    () => autoMatchScopeOf(sweepScope, deferredSearch, appliedFilter, filterFactsRef),
-    [sweepScope, deferredSearch, appliedFilter],
+    () => autoMatchScopeOf(sweepScope, deferredSearch, filterSelection, filterFactsRef),
+    [sweepScope, deferredSearch, filterSelection],
   )
   useEffect(() => {
     scopeAutoMatch(autoMatchScope)
@@ -3559,8 +3740,8 @@ export default function App(): React.JSX.Element {
   // A row whose art is not read yet is not known to have none, so the filter leaves it out
   // until it is: picking it reads the art of every row of the list in the background.
   useEffect(() => {
-    if (appliedFilter.tags === 'noCover') readCoversInBackground(scopeTracks.map((t) => t.id))
-  }, [appliedFilter.tags, scopeTracks, readCoversInBackground])
+    if (filterSelection.tags === 'noCover') readCoversInBackground(scopeTracks.map((t) => t.id))
+  }, [filterSelection.tags, scopeTracks, readCoversInBackground])
   const qualityTally = useMemo(
     () => qualityCounts(scopeTracks, filterFacts),
     [scopeTracks, filterFacts],
@@ -3599,7 +3780,7 @@ export default function App(): React.JSX.Element {
   // renders when a pick made under the pointer is still waiting for the order to catch up.
   const listHovered = useRef(false)
   const [heldRelease, setHeldRelease] = useState(0)
-  const filterKey = filterSessionKey(appliedFilter)
+  const filterKey = filterSessionKey(filterSelection)
   // The reference track's saved and played pairs arrive from reads made further down, so they
   // come back up in state. None of them is waited for: a row gains its score as they arrive, and
   // the order catches up once the pointer is off the list.
@@ -3619,6 +3800,7 @@ export default function App(): React.JSX.Element {
     rows: sortedTracks,
     separatorBefore: shownSeparators,
     hidesNone,
+    filteredCount,
   } = useMemo(() => {
     // Reset the pinned set the moment any filter axis changes, so each filter session
     // starts from the live verdicts; within a session filterWithSticky keeps already-shown
@@ -3627,7 +3809,7 @@ export default function App(): React.JSX.Element {
       stickyFilter.current = filterKey
       stickyIds.current = new Set()
     }
-    const filtered = filterWithSticky(scopeRows, appliedFilter, stickyIds.current, filterFacts)
+    const filtered = filterWithSticky(scopeRows, filterSelection, stickyIds.current, filterFacts)
     const shown = new Set(filtered)
     // A Similar to view opened in Matching lists a ranking, not Matching's blocks.
     const inBlocks =
@@ -3651,13 +3833,21 @@ export default function App(): React.JSX.Element {
         sortDir,
         playlistScope?.addedOf,
         fitScores,
+        playlistScope?.playsOf,
       ),
       separatorBefore: found.separatorBefore,
       hidesNone: filtered.length === scopeRows.length,
+      // Only the player's head reads it, so Lista pays for no extra pass.
+      filteredCount: !inPlayer
+        ? undefined
+        : inBlocks
+          ? distinctById(filtered).length
+          : filtered.length,
     }
   }, [
+    inPlayer,
     scopeRows,
-    appliedFilter,
+    filterSelection,
     filterKey,
     filterFacts,
     deferredSearch,
@@ -3668,6 +3858,7 @@ export default function App(): React.JSX.Element {
     similarTo,
     playlistScope?.separatorBefore,
     playlistScope?.addedOf,
+    playlistScope?.playsOf,
     fitScores,
   ])
   // Fit is a new question whenever the reference deck holds another track, so the order held for
@@ -3744,8 +3935,8 @@ export default function App(): React.JSX.Element {
     setAnnouncedResults({ ...resultsNow.current, key: searchedKey })
   }, [searchedKey])
   const outsideFilterIds = useMemo(
-    () => outsideFilter(visibleTracks, appliedFilter, filterFacts),
-    [visibleTracks, appliedFilter, filterFacts],
+    () => outsideFilter(visibleTracks, filterSelection, filterFacts),
+    [visibleTracks, filterSelection, filterFacts],
   )
   // Find & Replace overwrites text tags across many rows, so it obeys the same rule as the
   // other bulk actions: a deliberate multi-selection when there is one, else the visible
@@ -3788,8 +3979,6 @@ export default function App(): React.JSX.Element {
     selectsByTrack: useStableCallback(() => removablePlaylist === null),
     setSelection,
     continuousPlayback,
-    playerVisible,
-    playerTrack,
     closePlayer,
     replay,
     rowEls,
@@ -3951,7 +4140,7 @@ export default function App(): React.JSX.Element {
     return i < 0 ? null : i + 1
   }, [visibleKeys, selectedKey])
   usePruneSelection({
-    filterSelection: appliedFilter,
+    filterSelection,
     deferredSearch,
     searchSettled: deferredSearch === search,
     source: browser.source,
@@ -3997,9 +4186,18 @@ export default function App(): React.JSX.Element {
       document.querySelector<HTMLElement>('[data-testid="track-row"][tabindex="0"]')
     target?.focus()
   })
+  // The verb the batch started with, fixed for the whole run: tracks leave the plan as they
+  // finish, and the DJ may open another track, either of which would turn an update into
+  // "Converting…" halfway through.
+  // Read on the render the run starts, not on every idle one: the editor reports its verb in
+  // an effect after it renders, so an idle render can still hold the last selection's.
+  const batchUpdating = useRef(false)
+  const wasBatching = useRef(false)
+  if (batching && !wasBatching.current) batchUpdating.current = editorBatchUpdatesRef.current
+  wasBatching.current = batching
   const batchStrip = (
     <div ref={batchStripRef} className={FOOTER_BAR}>
-      <BatchRun progress={batchProgress} onCancel={cancelBatch} />
+      <BatchRun progress={batchProgress} updating={batchUpdating.current} onCancel={cancelBatch} />
     </div>
   )
 
@@ -4058,7 +4256,6 @@ export default function App(): React.JSX.Element {
     removeTargets(shownOnly(editScope(selectedTracks, selected)), shownSelectedRows()),
   )
   const onOpenPalette = useStableCallback(overlays.openPalette)
-  const onOpenStats = useStableCallback(() => openSettings('stats'))
   const onOpenSettings = useStableCallback(openSettings)
   // The toolbar's "add a token" fix (shown when auto-match is on but no token is set) opens
   // Settings straight to Search, where the Discogs token lives.
@@ -4085,10 +4282,18 @@ export default function App(): React.JSX.Element {
   )
   const onRestoreFromTrash = useStableCallback(async (entry: TrashEntry): Promise<void> => {
     try {
+      // Taken before the restore: the folder watcher can read the new length first, and the old
+      // one is what tells a trim placed on other audio.
+      const row = tracksRef.current.find((tr) => tr.inputPath === entry.originalPath)
       const { restoredTo } = await window.api.trashRestore(entry.id)
       // A row that still points at the restored path describes the file again.
-      const row = tracksRef.current.find((tr) => tr.inputPath === restoredTo)
-      if (row) await refreshTrackFromDisk(row.id, restoredTo)
+      if (row) {
+        await refreshTrackFromDisk(row.id, restoredTo)
+        const now = tracksRef.current.find((tr) => tr.id === row.id)
+        const patch = restoredBackupPatch(row, now?.duration, entry, now?.durationWithTags)
+        if ('trim' in patch) reportTrimReplaced(row.listLabel)
+        updateTrack(row.id, patch)
+      }
       setNotice(tr('trash.restored', { name: entry.name }))
     } catch (e) {
       setNotice(
@@ -4151,6 +4356,79 @@ export default function App(): React.JSX.Element {
         updateTrack(p.id, { ...p.patch, matched: true, matchProvider: provider })
     },
   )
+  // Releases chosen while splitting a side, waiting for the new files to be read: a read that
+  // lands later would put the tags of the file back.
+  const [splitMatches, setSplitMatches] = useState<{ paths: string[]; match: SplitMatch }[]>([])
+  const addSplitTracks = async (
+    recording: TrackItem,
+    paths: string[],
+    match?: SplitMatch,
+  ): Promise<void> => {
+    // Until they have their release or their search, or they would go out looking for "A1".
+    holdAutoMatchPaths(paths)
+    if (!match) for (const path of paths) splitSearches.current.set(path, sideQuery(recording))
+    try {
+      await addToWorkingList(paths, true)
+    } catch (e) {
+      releaseAutoMatchPaths(paths)
+      setNotice(mainErrorMessage(e, tr, tr('errors.unexpected', { detail: '' })))
+      return
+    }
+    if (!match) return
+    // The user has said which release these are, and which of them are not on it.
+    declineAutoMatch(tracksRef.current.filter((t) => paths.includes(t.inputPath)).map((t) => t.id))
+    releaseAutoMatchPaths(paths)
+    setSplitMatches((prev) => [...prev, { paths, match }])
+  }
+  // The search the results column opens on: the record the recording names, and none when it
+  // names none. Given to each track as soon as it is read, before it looks for its own name.
+  const seedSplitSearch = useStableCallback((read: TrackItem[]): void => {
+    for (const { id, inputPath, queryTyped } of read) {
+      const query = splitSearches.current.get(inputPath)
+      splitSearches.current.delete(inputPath)
+      if (!queryTyped) updateTrack(id, { query })
+    }
+    releaseAutoMatchPaths(read.map((t) => t.inputPath))
+    if (browser.source === null && settings?.autoMatch && autoMatchAvailable(settings)) {
+      const ids = new Set(read.map((t) => t.id))
+      enqueueAutoMatch(
+        tracksRef.current.filter((t) => ids.has(t.id)),
+        true,
+      )
+    }
+  })
+  useEffect(() => {
+    if (splitSearches.current.size === 0) return
+    const read = tracks.filter((t) => !t.loadingMeta && splitSearches.current.has(t.inputPath))
+    if (read.length > 0) seedSplitSearch(read)
+  }, [tracks, seedSplitSearch])
+  useEffect(() => {
+    const read = splitMatches.filter(
+      ({ paths }) => !tracks.some((t) => t.loadingMeta && paths.includes(t.inputPath)),
+    )
+    if (read.length === 0) return
+    setSplitMatches((prev) => prev.filter((waiting) => !read.includes(waiting)))
+    for (const { paths, match } of read) {
+      const { provider } = match.release
+      const patches = releasePatches(
+        paths.map((path, i) => ({
+          file: tracks.find((t) => t.inputPath === path),
+          track: match.tracks[i],
+        })),
+        match.release,
+        {
+          importFields: importFieldsRef.current,
+          genrePresets: genrePresetsRef.current,
+          ignoredGenres: ignoredGenresRef.current,
+          fullReleaseDate: fullReleaseDateRef.current,
+          replaceLowResCover: replaceLowResCoverRef.current,
+        },
+      )
+      if (patches.length === 0) continue
+      onApplyMatches(patches, provider)
+      window.api.recordStat(matchStatKey(provider), patches.length)
+    }
+  }, [tracks, splitMatches, onApplyMatches])
   // The editor's done menu over a selection: a deliberate "convert again", so done tracks
   // are in — the plain batch gate skipped them and the menu converted nothing (06/11).
   const onProcessAllSelected = useStableCallback(() =>
@@ -4321,17 +4599,19 @@ export default function App(): React.JSX.Element {
   const onCancelSelected = useStableCallback(() => {
     if (selected) cancelOne(selected.id)
   })
-  const onProcessSelected = useStableCallback((_format?: OutputFormat, onStarted?: () => void) => {
-    if (selected)
-      void convertSelected(
-        selected.id,
-        editorFormatRef.current ?? undefined,
-        editorNormalizeRef.current ?? undefined,
-        editorDestinationRef.current ?? undefined,
-        editorDeclickRef.current ?? undefined,
-        onStarted,
-      )
-  })
+  const onProcessSelected = useStableCallback(
+    (_format?: OutputFormat, onStarted?: () => void, destination?: Destination) => {
+      if (selected)
+        void convertSelected(
+          selected.id,
+          editorFormatRef.current ?? undefined,
+          editorNormalizeRef.current ?? undefined,
+          destination ?? editorDestinationRef.current ?? undefined,
+          editorDeclickRef.current ?? undefined,
+          onStarted,
+        )
+    },
+  )
   const onAddSelectedToAppleMusic = useStableCallback(() => {
     if (selected) void addTrackToAppleMusic(selected.id)
   })
@@ -4339,9 +4619,6 @@ export default function App(): React.JSX.Element {
     if (selected) void askCleanUp(selected, offer)
   })
   const onShowLoudnessHelp = useStableCallback(overlays.openLoudnessHelp)
-  // The X on the plan card: the same synced flag the Settings checkbox writes, so one
-  // click quiets every inline explanation and Settings > Editor brings them back.
-  const onHideEditorHints = useStableCallback(() => saveSettings({ showEditorHints: false }))
   const onToggleClearList = useStableCallback(() =>
     saveSettings({ clearListAfterConvert: !(settings?.clearListAfterConvert ?? false) }),
   )
@@ -4407,6 +4684,7 @@ export default function App(): React.JSX.Element {
     (contentIds: string[]) => void autoMarkTracks(queryClient, contentIds),
   )
   const onOpenRename = useStableCallback(overlays.openRename)
+  const onSplitSide = useStableCallback(() => openSplitSide(selected))
   // How the last trim or rename over a selection ended, said under its button.
   const [bulkDone, setBulkDone] = useState<{
     section: 'trim' | 'output'
@@ -4533,22 +4811,30 @@ export default function App(): React.JSX.Element {
   const onTrimDetectedAll = useStableCallback(() => {
     void onTrimDetected()
   })
-  // The copy button's one-click twin: opens a Google search for the same name in the
-  // default browser. window.open routes through the main process's window-open handler
-  // (shell.openExternal), the same path every external link takes. The editor button acts
-  // on the current selection; the track context menu passes the right-clicked track.
-  const searchTrackWeb = useStableCallback((track: TrackItem) => {
+  // The copy button's one-click twin: opens a search for the same name on Google or one of
+  // the enabled sources in the default browser. window.open routes through the main process's
+  // window-open handler (shell.openExternal), the same path every external link takes. The
+  // editor button acts on the current selection; the track context menu passes the
+  // right-clicked track.
+  const searchTrackWeb = useStableCallback((track: TrackItem, target: WebSearchTarget) => {
     const name = renderOutputName(
       settings?.filenameFormat ?? '{artist} - {title}',
       effectiveMeta(track, settings?.customFields ?? []),
     )
     if (name) {
       const query = name.split('/').pop() ?? name
-      window.open(`https://www.google.com/search?q=${encodeURIComponent(query)}`)
+      window.open(webSearchUrl(target, query))
     }
   })
-  const onSearchWeb = useStableCallback(() => {
-    if (selected) searchTrackWeb(selected)
+  const onSearchWeb = useStableCallback((target: WebSearchTarget) => {
+    if (selected) searchTrackWeb(selected, target)
+  })
+  const openDiscogsPage = useStableCallback((track: TrackItem) => {
+    const page = discogsReleasePage(track.meta)
+    if (page) window.open(page)
+  })
+  const onOpenDiscogs = useStableCallback(() => {
+    if (selected) openDiscogsPage(selected)
   })
   const { data: programRunning = false } = useQuery({
     queryKey: [`${sourceProgram}-running`],
@@ -4623,6 +4909,40 @@ export default function App(): React.JSX.Element {
     setFilterSelection({ ...filterSelection, attention: AUTO_MARK_FILTERS[kind] })
     setAutoMarkBatch({ list: openList, ids: new Set(cueTargets.map((t) => t.contentId)) })
   })
+  // Opening a track set aside by a batch replaces the selection the batch ran on. It is kept
+  // while that one track stays selected, so the DJ goes back to the batch as they left it.
+  const [openedFrom, setOpenedFrom] = useState<{ selection: typeof selection; id: string } | null>(
+    null,
+  )
+  const openCueTrack = useStableCallback((contentId: string) => {
+    const track = selectedTracks.find((t) => playlistScope?.contentOf.get(t.id) === contentId)
+    if (!track) return
+    setOpenedFrom({ selection, id: track.id })
+    onSelectTrack(track.id, {})
+  })
+  const onOpened =
+    openedFrom !== null && selection.ids.length === 1 && selection.ids[0] === openedFrom.id
+  // Any selection the DJ makes after that is their own: coming back to the same track by a
+  // click must not offer a batch they had already left.
+  if (openedFrom && !onOpened) setOpenedFrom(null)
+  // Rows that left the list while the one track was open (a re-read of the playlist, a filter)
+  // are not selected again: selected unseen, they would reach the bulk actions.
+  const stillShown = (): typeof selection => {
+    const shown = new Set(visibleKeys)
+    const ids = (openedFrom?.selection.ids ?? []).filter((id) => shown.has(id))
+    const anchor = openedFrom?.selection.anchor ?? null
+    return { ids, anchor: anchor !== null && shown.has(anchor) ? anchor : (ids.at(-1) ?? null) }
+  }
+  const backToSelection =
+    openedFrom && onOpened
+      ? {
+          count: stillShown().ids.length,
+          back: () => {
+            setSelection(stillShown())
+            setOpenedFrom(null)
+          },
+        }
+      : undefined
   // The node is in the tree only while To review is shown in Settings and this program has
   // something in it: the grid block offers no way to a list that is not there.
   const toReviewNode = browser.tree?.find((n) => n.id === TO_REVIEW_ID)
@@ -4630,6 +4950,18 @@ export default function App(): React.JSX.Element {
   const showGridReview = useStableCallback(() => {
     if (toReviewNode) selectPlaylist(toReviewNode, [])
   })
+  // In the order of the rows the DJ sees, as the list stands.
+  const reviewQueueHere = useMemo(
+    () =>
+      inToReview && !inPlayer && playlistScope
+        ? reviewQueueOf(
+            gridReviews.entries,
+            visibleTracks.flatMap((t) => playlistScope.contentOf.get(t.id) ?? []),
+          )
+        : [],
+    [inToReview, inPlayer, playlistScope, gridReviews.entries, visibleTracks],
+  )
+  const startRunHere = useStableCallback(() => startReviewRun(reviewQueueHere))
   const autoMarkSelected = useStableCallback(() => {
     const ids = selectedTracks.flatMap((t) => {
       const contentId = playlistScope?.contentOf.get(t.id)
@@ -4749,6 +5081,8 @@ export default function App(): React.JSX.Element {
     // Its rows are a ranking of the whole collection, so a drop, reorder or removal there
     // would edit the playlist underneath with rows it never held.
     openSmart: openSmart || similarTo !== null,
+    surcoSmart: !!browser.playlist && smartTree.smart?.idsHere.has(browser.playlist.id) === true,
+    folderRows: openFolderRows,
     selectedContentId,
     sortBy,
     search,
@@ -5439,6 +5773,15 @@ export default function App(): React.JSX.Element {
   // turns playing while hidden is stopped as it does.
   const decksHidden = playerMode && !inPlayer
   const decksSounding = mix.a.playing || mix.b.playing
+  usePlaybackSounding(audioRef, decksSounding)
+  const quitNowPlaying = useStableCallback((): string[] => {
+    const list =
+      playerTrack && audioRef.current?.paused === false ? [rowDisplay(playerTrack).title] : []
+    const decks = [mix.a, mix.b].flatMap((deck) =>
+      deck.playing && deck.track ? [deck.track.title] : [],
+    )
+    return [...list, ...decks]
+  })
   useEffect(() => {
     if (decksHidden && decksSounding) stopDecksRef.current()
   }, [decksHidden, decksSounding])
@@ -5454,9 +5797,12 @@ export default function App(): React.JSX.Element {
   // so the picked row is brought back into view both ways. Leaving on the fit order, the DJ's
   // earlier order only comes back once the decks have emptied, two commits on: the row is brought
   // into view again then, or it stayed where the order shown on the way had put it.
+  // The small player closes on the way in, whatever it holds: its card stayed under the decks
+  // otherwise, across the whole list, sounding apart from them.
   // biome-ignore lint/correctness/useExhaustiveDependencies: only arriving in the player arms the load; the row is read as it is then.
   useEffect(() => {
     arrivedOn.current = inPlayer ? selectedId : null
+    if (inPlayer) closePlayer()
     if (!inPlayer && pickedSort === 'fit') {
       pendingRestoredReveal.current = selectedKey
       revealAfterRestore.current = true
@@ -5465,8 +5811,8 @@ export default function App(): React.JSX.Element {
   }, [inPlayer])
   // The reveal armed above is spent with the order's return, whether that moved rows or not: left
   // armed, a later change of rows with the same row picked would scroll the list under the DJ.
-  // While the row is not in the rows yet (a filter Lista applies again hides it) the reveal stays:
-  // it is the one that brings the row into view when it arrives, as selectSource arms it too.
+  // While the row is not in the rows yet the reveal stays: it is the one that brings the row into
+  // view when it arrives, as selectSource arms it too.
   // biome-ignore lint/correctness/useExhaustiveDependencies: only the order's return spends it; the rows are read as they are then.
   useEffect(() => {
     if (!revealAfterRestore.current || pickedSort === 'fit') return
@@ -5475,9 +5821,6 @@ export default function App(): React.JSX.Element {
     if (id !== null && !visibleKeys.includes(id)) return
     pendingRestoredReveal.current = null
   }, [pickedSort])
-  // A track the small player holds on arrival is the one the DJ was hearing: A takes it over,
-  // where it was and playing on if it played, and the small player closes. Its card stayed
-  // under the decks otherwise, across the whole list, sounding apart from them.
   // biome-ignore lint/correctness/useExhaustiveDependencies: the decks are read as they are when the picked row's track resolves.
   useEffect(() => {
     if (!inPlayer || arrivedOn.current === null) return
@@ -5485,29 +5828,9 @@ export default function App(): React.JSX.Element {
       arrivedOn.current = null
       return
     }
-    // The card names the selection while its track is being changed: only the file sounding
-    // is handed over.
-    const sounding = playbackPosition()?.path
-    const card = playerTrack ? deckTrackOf(playerTrack) : undefined
-    const heard =
-      card?.path && sounding?.normalize('NFC') === card.path.normalize('NFC') ? card : undefined
-    const seed = heard ?? mixSeed
-    if (!seed) return
+    if (!mixSeed) return
     arrivedOn.current = null
-    if (!heard) {
-      mix.loadA(seed)
-      return
-    }
-    mix.handOver(
-      seed,
-      () => {
-        const audio = audioRef.current
-        return audio && playbackPosition()
-          ? { seconds: audio.currentTime, playing: !audio.paused }
-          : null
-      },
-      closePlayer,
-    )
+    mix.loadA(mixSeed)
   }, [inPlayer, mixSeed, selectedId])
   const togglePlayer = useStableCallback(() => (inPlayer ? leavePlayer() : enterPlayer()))
   const onPlayer = useStableCallback((on: boolean) => (on ? enterPlayer() : leavePlayer()))
@@ -5914,10 +6237,38 @@ export default function App(): React.JSX.Element {
   // pastes a set that plays it twice, means another row, as the program itself would add.
   // Not where a playlist holds a track once: the writer would skip the repeat without a word.
   const askRepeats = SOURCE_PROGRAMS[editProgram].repeats && { repeats: true as const }
+  // rekordbox asks before it adds a track the playlist already holds, so Surco does too: a
+  // drop by reflex must not leave a second copy. Only what the playlist had counts, and a
+  // playlist that cannot be read is added to as before rather than holding the gesture up.
+  // Skipping sends the rest still with repeats: a writer told not to repeat would also drop
+  // the second play of a pasted set that repeats a track on purpose.
+  const addByHand = useStableCallback(
+    async (
+      node: SourceNode,
+      tracks: PlaylistTrackRef[],
+      send: (tracks: PlaylistTrackRef[], repeats: typeof askRepeats) => Promise<unknown>,
+    ) => {
+      if (!askRepeats) return send(tracks, false)
+      const entries = await window.api.dj.playlist(editProgram, node.id).catch(() => [])
+      const held = alreadyIn(entries, tracks)
+      if (held === 0) return send(tracks, askRepeats)
+      const fresh = notIn(entries, tracks)
+      overlays.openConfirm({
+        title: tr('confirm.repeatsTitle', { count: held, name: node.name }),
+        message: tr('confirm.repeatsMessage', { count: held }),
+        confirmLabel: tr('confirm.repeatsSkip'),
+        cancelLabel: tr('confirm.repeatsAddAnyway'),
+        onConfirm: () => {
+          if (fresh.length > 0) void send(fresh, askRepeats)
+        },
+        onCancel: () => void send(tracks, askRepeats),
+      })
+    },
+  )
   const addToRekordbox = useStableCallback((node: SourceNode, targets: TrackItem[]) => {
-    void editRekordbox(
-      { kind: 'add', playlistId: node.id, tracks: targets.map(trackRef), ...askRepeats },
-      node.name,
+    const tracks = targets.map(trackRef)
+    void addByHand(node, tracks, (sent, repeats) =>
+      editRekordbox({ kind: 'add', playlistId: node.id, tracks: sent, ...repeats }, node.name),
     )
   })
   // Tracks dropped on a playlist in the tree: the rows a drag out of the list recorded
@@ -5965,7 +6316,9 @@ export default function App(): React.JSX.Element {
             return t ? trackRef(t) : { paths: [p] }
           })
     if (tracks.length > 0)
-      void editRekordbox({ kind: 'add', playlistId: node.id, tracks, ...askRepeats }, node.name)
+      void addByHand(node, tracks, (sent, repeats) =>
+        editRekordbox({ kind: 'add', playlistId: node.id, tracks: sent, ...repeats }, node.name),
+      )
   })
   const createInRekordbox = useStableCallback((parentId: string, name: string, folder: boolean) => {
     void editRekordbox({ kind: 'create', parentId, name, folder }, name)
@@ -6007,8 +6360,8 @@ export default function App(): React.JSX.Element {
     async (tracks: PlaylistTrackRef[], newName: string | null) => {
       if (!pasteTracklist) return
       const { node, create } = pasteTracklist
-      await askToApplyEdit()
-      if (create && newName)
+      if (create && newName) {
+        await askToApplyEdit()
         await editRekordboxAfterAsking(
           {
             kind: 'create',
@@ -6020,11 +6373,17 @@ export default function App(): React.JSX.Element {
           },
           newName,
         )
-      else
-        await editRekordboxAfterAsking(
-          { kind: 'add', playlistId: node.id, tracks, ...askRepeats },
+        return
+      }
+      // The question about repeats comes before the one about closing the program, as on a
+      // drop: a DJ who backs out of the add is not asked to close rekordbox for nothing.
+      await addByHand(node, tracks, async (sent, repeats) => {
+        await askToApplyEdit()
+        return editRekordboxAfterAsking(
+          { kind: 'add', playlistId: node.id, tracks: sent, ...repeats },
           node.name,
         )
+      })
     },
   )
   const moveInTree = useStableCallback(
@@ -6043,6 +6402,19 @@ export default function App(): React.JSX.Element {
         })
     },
   )
+  const sortInTree = useStableCallback(async (node: SourceNode, ids: string[]) => {
+    const was = (node.children ?? []).map((n) => n.id)
+    // The Undo outlives the tab: it writes to the program sorted, whichever is open by then.
+    const program = editProgram
+    const save = editRekordboxRaw
+    const result = await editRekordbox({ kind: 'sortNodes', parentId: node.id, ids }, node.name)
+    if (!result.applied && !('queued' in result)) return
+    offerUndo(tr('notices.folderSorted', { name: node.name }), () => {
+      void askToApply([program]).then(() =>
+        save({ kind: 'sortNodes', parentId: node.id, ids: was }, node.name),
+      )
+    })
+  })
   const treeEdit = useMemo(
     () => ({
       onCreate: createInRekordbox,
@@ -6053,6 +6425,7 @@ export default function App(): React.JSX.Element {
       onSession: (node: SourceNode) => openSessionAt(node.id),
       onFill: openSessionFill,
       ...(canMoveNode && { onMove: moveInTree }),
+      ...(canSortNodes && { onSort: sortInTree }),
       ...(sourceProgram && SOURCE_PROGRAMS[sourceProgram].crates && { crates: true as const }),
       ...(noFolders && { folders: false as const }),
     }),
@@ -6065,9 +6438,11 @@ export default function App(): React.JSX.Element {
       openSessionAt,
       openSessionFill,
       moveInTree,
+      sortInTree,
       sourceProgram,
       canRename,
       canMoveNode,
+      canSortNodes,
       noFolders,
       readsCollection,
     ],
@@ -6216,7 +6591,7 @@ export default function App(): React.JSX.Element {
   onScreen.current = { playlistId: browser.playlist?.id, sortBy, inPlayer }
   const renumberInRekordbox = useStableCallback(async () => {
     if (!browser.playlist) return
-    const launched = { playlistId: browser.playlist.id, sortBy }
+    const launched = { playlistId: browser.playlist.id, sortBy, inPlayer }
     const result = await editRekordbox(
       {
         kind: 'reorder',
@@ -6228,15 +6603,18 @@ export default function App(): React.JSX.Element {
     const now = onScreen.current
     if (
       result.applied &&
-      now.inPlayer &&
+      now.inPlayer === launched.inPlayer &&
       now.playlistId === launched.playlistId &&
       now.sortBy === launched.sortBy
     )
       setSortBy('import')
   })
+  // The Player offers it in the # menu on any tab; Lista at the foot of its sort menu, and only
+  // over a playlist, the one place it can mean anything there.
   const renumber = useMemo(
-    () => (inPlayer ? { reason: renumberReason, onRun: renumberInRekordbox } : undefined),
-    [inPlayer, renumberReason, renumberInRekordbox],
+    () =>
+      inPlayer || crateOpen ? { reason: renumberReason, onRun: renumberInRekordbox } : undefined,
+    [inPlayer, crateOpen, renumberReason, renumberInRekordbox],
   )
   // Rows asked out of a playlist and not answered yet, each as its playlist and link. The
   // answer comes once the playlist is read again; until then such a row is still on screen,
@@ -6376,6 +6754,35 @@ export default function App(): React.JSX.Element {
       testid: 'reorder-hint',
     })
   })
+  // Llevar a offers the other programs the rail draws. Held by its names, since the rail's
+  // list is a new array whenever Settings change and the tree is memoized.
+  const takeKey = sourceProgram
+    ? takeTargetsOf(sourceProgram, browser.sources, window.api.platform).join(' ')
+    : ''
+  const takeTargets = useMemo(
+    () => (takeKey === '' ? [] : (takeKey.split(' ') as DjProgram[])),
+    [takeKey],
+  )
+  // The modal ticks what was right-clicked in a tree without Surco's own views or anything
+  // that cannot travel. A folder is ticked as the playlists under it, as the modal's tree
+  // holds only playlist ids; the collection is ALL_TRACKS_ID, which main reads as everything.
+  const takeFromTree = useStableCallback((node: SourceNode, to: DjProgram): void => {
+    if (!sourceProgram) return
+    const nodes = travellingTree(
+      sourceProgram,
+      (browser.tree ?? []).filter(
+        (n) => n.id !== RECENTLY_ADDED_ID && n.id !== TO_REVIEW_ID && n.id !== MATCHING_ID,
+      ),
+      true,
+      smartTree.smart?.idsHere,
+    )
+    const travelling = (of: SourceNode[]): SourceNode | undefined =>
+      of.find((n) => n.id === node.id) ??
+      of.map((n) => travelling(n.children ?? [])).find((n) => n !== undefined)
+    const folder = node.kind === 'folder' ? travelling(nodes) : undefined
+    const playlistIds = folder ? playlistIdsUnder(folder) : [node.id]
+    setTransferModal({ request: { from: sourceProgram, to, playlistIds }, nodes })
+  })
   // The right-clicked row acts with the selection it belongs to through App's existing
   // menuTargets (the one remove and trash use). Added tracks therefore go in working-list
   // order, which is the order they were loaded in.
@@ -6391,12 +6798,15 @@ export default function App(): React.JSX.Element {
           h.node.id !== MATCHING_ID &&
           h.node.id !== TO_REVIEW_ID &&
           !h.node.smart &&
+          !smartTree.smart?.idsHere.has(h.node.id) &&
           fixed?.(h.node) !== 'locked',
       ),
       openName: crateOpen && playlist && canEdit(sourceEdit, 'remove') ? playlist.name : null,
       canInsertSeparator: insertsSeparator,
       onAddTo: (node) => addToRekordbox(node, menuTargets(track.id)),
-      onInsertSeparator: () => insertSeparatorAt(rowKey),
+      ...(canEdit(sourceEdit, 'insertSeparator') && {
+        onInsertSeparator: () => insertSeparatorAt(rowKey),
+      }),
       // Only where separators are drawn (the playlist's own order): under another sort the
       // one "above" is neither on screen nor above the row as shown.
       onRemoveSeparatorAbove:
@@ -6408,7 +6818,7 @@ export default function App(): React.JSX.Element {
               if (above?.length) removeSeparator(above[above.length - 1])
             }
           : undefined,
-      onRemove: () => removeFromPlaylist(menuRows(rowKey)),
+      ...(removablePlaylist && { onRemove: () => removeFromPlaylist(menuRows(rowKey)) }),
     }
   }
   const loadedInPlayer = (track: TrackItem): boolean =>
@@ -6451,8 +6861,15 @@ export default function App(): React.JSX.Element {
           convertLabel={<LiveLabel subscribe={subscribeConvertLabel} read={readConvertLabel} />}
           canConvert={targets.length > 1 ? canProcessAll : canProcessSelected}
           onConvert={() => convertFromMenu(menu.track)}
+          // The new tracks open in Lista, and leaving the player ejects both decks.
+          onSplitSide={inPlayer ? undefined : () => openSplitSide(menu.track)}
           onSearch={onSearchTrack}
+          searchTargets={webSearchTargets(
+            settings?.searchProviders ?? DEFAULT_SEARCH_PROVIDERS,
+            !!settings?.beatportUsername,
+          )}
           onSearchWeb={searchTrackWeb}
+          onOpenDiscogs={discogsReleasePage(menu.track.meta) ? openDiscogsPage : undefined}
           onStartOver={startOverTrack}
           onStartSession={sessionProgram && browser.playlist ? openSessionFromTrack : undefined}
           onMatch={
@@ -6489,6 +6906,22 @@ export default function App(): React.JSX.Element {
           hasBackup={backupAtByPath.has(menu.track.inputPath)}
           onOpenBackup={onOpenBackup}
           playlist={trackMenuPlaylist(menu.track, menu.rowKey)}
+          takeTo={
+            sourceProgram && !inPlayer
+              ? {
+                  targets: takeTargets,
+                  onTake: (to) =>
+                    setTransferModal({
+                      request: {
+                        from: sourceProgram,
+                        to,
+                        paths: targets.map((t) => t.inputPath),
+                      },
+                      nodes: [],
+                    }),
+                }
+              : undefined
+          }
           decks={
             inPlayer
               ? {
@@ -6639,6 +7072,7 @@ export default function App(): React.JSX.Element {
       genrePresets,
       fullReleaseDate,
       replaceLowResCover,
+      ignoredGenres,
     )
     if (!accepted) return
     recordMetaUndo([id], { cover: true })
@@ -6652,6 +7086,9 @@ export default function App(): React.JSX.Element {
     saveSettings({ theme: order[(order.indexOf(current) + 1) % order.length] })
   })
   const toggleListWaves = useStableCallback(() => saveSettings({ showListWaves: !showListWaves }))
+  const toggleStackedWaves = useStableCallback(() =>
+    saveSettings({ showStackedWaves: !showStackedWaves }),
+  )
   const toggleListPositions = useStableCallback(() =>
     saveSettings({ showListPositions: !showListPositions }),
   )
@@ -6740,7 +7177,7 @@ export default function App(): React.JSX.Element {
   // unanalysed tracks and the button re-enables. O(N), memoised over the visible set.
   const allAnalyzed = useMemo(
     () =>
-      visibleTracks.every((t) => Boolean(t.spectrum)) &&
+      !visibleTracks.some(needsAnalysis) &&
       gridChecks.done >= gridEntries.length &&
       libraryCopyVerdicts.done >= libraryCopyVerdicts.total,
     [
@@ -6915,6 +7352,7 @@ export default function App(): React.JSX.Element {
       openStripNumbering: overlays.openStripNumbering,
       openExport: overlays.openExport,
       openRename: overlays.openRename,
+      openSplitSide: inPlayer ? undefined : onSplitSide,
       openInfo: overlays.openInfo,
       openActivity: () => {
         measureActivityAnchor()
@@ -6928,6 +7366,7 @@ export default function App(): React.JSX.Element {
       toggleLanguage: () => void i18n.changeLanguage(nextLocale(i18n.language)),
       toggleTheme,
       toggleListWaves,
+      toggleStackedWaves,
       toggleListPositions,
       toggleRailNames,
       toggleSidebar,
@@ -7050,6 +7489,81 @@ export default function App(): React.JSX.Element {
     setSelection,
     showRevealed,
   ])
+  const run = useReviewRun()
+  const runShown = useRef<{
+    id: number
+    at: number
+    opened: boolean
+    back: { selection: Selection; filter: FilterSelection; search: string }
+  } | null>(null)
+  const leaveRun = useStableCallback(() => {
+    const back = runShown.current?.back
+    runShown.current = null
+    endReviewRun()
+    if (!back) return
+    if (back.filter !== filterSelection) setFilterSelection(back.filter)
+    if (back.search !== search) setSearch(back.search)
+    setSelection(back.selection)
+  })
+  useEffect(() => {
+    if (!run) {
+      runShown.current = null
+      return
+    }
+    let shown = runShown.current
+    if (shown?.id !== run.id) {
+      shown = runShown.current = {
+        id: run.id,
+        at: -1,
+        opened: false,
+        back: { selection, filter: filterSelection, search },
+      }
+    }
+    if (shown.opened && maximized === null) {
+      leaveRun()
+      return
+    }
+    const item = run.queue[run.at]
+    if (!item) return
+    if (shown.at === run.at) {
+      // The DJ picked another row under the run: the editor is no longer on its queue.
+      if (selectedId && playlistScope?.contentOf.get(selectedId) !== item.contentId) leaveRun()
+      return
+    }
+    const step = runSelectStep(item.contentId, {
+      contentOf: playlistScope?.contentOf,
+      visible: visibleTracks.map((t) => t.id),
+    })
+    if (step.do === 'give-up') {
+      leaveRun()
+      return
+    }
+    if (step.do === 'show') {
+      setFilterSelection(EMPTY_FILTER)
+      setSearch('')
+      return
+    }
+    shown.at = run.at
+    setSelection({ ids: [step.id], anchor: step.id })
+    if (!shown.opened) {
+      shown.opened = true
+      setMaximized('cues')
+    }
+  }, [
+    run,
+    maximized,
+    selection,
+    selectedId,
+    filterSelection,
+    search,
+    playlistScope,
+    visibleTracks,
+    leaveRun,
+    setFilterSelection,
+    setSearch,
+    setSelection,
+    setMaximized,
+  ])
   const onRevealIn = useStableCallback((source: PlaylistSource) => {
     if (selected) setRevealingTrack({ source, trackId: selected.id })
   })
@@ -7072,8 +7586,18 @@ export default function App(): React.JSX.Element {
       closeUsbExport()
       return
     }
+    if (transferModal) {
+      if (closeTransfer()) setTransferModal(null)
+      return
+    }
+    // The window answers its own Esc: it knows whether it is writing.
+    if (splitSide) return
     if (pasteTracklist) {
       setPasteTracklist(null)
+      return
+    }
+    if (smartTree.modal) {
+      if (!smartTree.saving) smartTree.modal.onClose()
       return
     }
     if (sessionWizard) {
@@ -7112,6 +7636,9 @@ export default function App(): React.JSX.Element {
     usbModal,
     pasteTracklist,
     sessionWizard,
+    transferModal,
+    smartList: smartTree.modal,
+    splitSide,
   })
   overlayOpenRef.current = overlayOpen
 
@@ -7152,6 +7679,7 @@ export default function App(): React.JSX.Element {
       targets: paths,
       spacing: !!s.autoCleanSpacing,
       unifyCase: !!s.autoCleanCase,
+      genreSeparator: s.genreSeparator ?? DEFAULT_SEPARATOR,
       ignored: s.listReviewIgnored ?? [],
       editing: editingRef.current,
     })
@@ -7171,6 +7699,7 @@ export default function App(): React.JSX.Element {
     settled: importProgress === null && !anyLoadingMeta,
     reviewOpen: review !== null,
     ignored: listReviewIgnored,
+    genreSeparator: reviewGenreSeparator,
     openListReview,
     onSettled: cleanLoad,
   })
@@ -7181,6 +7710,35 @@ export default function App(): React.JSX.Element {
     void window.api.takePendingFiles().then(openFromOs)
     return window.api.onOpenFiles(openFromOs)
   }, [openFromOs])
+  // Flows queue here in the order they came and reach Settings › Cues together once nothing
+  // holds them back: the settings not loaded yet, or a modal they must not replace (at launch
+  // the wizard may still open over them). Handing each one over on its own would keep only the
+  // last, as every opening of Settings replaces the one before it.
+  const [arrivedCueFlows, setArrivedCueFlows] = useState<SharedFlow[]>([])
+  const flowMustWait = (): boolean =>
+    settings === null || KEEPS_FLOW_WAITING.has(overlays.activeModal?.type ?? '')
+  const openCueFlow = useStableCallback((text: string) => {
+    const unpacked = unpackCueFlow(text)
+    if (unpacked.ok) setArrivedCueFlows((arrived) => [...arrived, unpacked.flow])
+    else if (unpacked.reason === 'newer') setNotice(tr('settings.cueFlows.newerFlow'))
+    else toastReporter.reportError(tr('settings.cueFlows.notAFlow'))
+  })
+  // Listening first, then taking what arrived before: a flow pushed in between is not lost.
+  useEffect(() => {
+    const stop = window.api.onCueFlow(openCueFlow)
+    void window.api.takePendingCueFlows().then((texts) => {
+      for (const text of texts) openCueFlow(text)
+    })
+    return stop
+  }, [openCueFlow])
+  // biome-ignore lint/correctness/useExhaustiveDependencies: flowMustWait reads these two, which are what can let the waiting flows through.
+  useEffect(() => {
+    if (arrivedCueFlows.length === 0 || flowMustWait()) return
+    // Only what is handed over leaves the queue: a flow pushed after this render committed
+    // is already queued behind it and goes in the next hand-over.
+    setArrivedCueFlows((now) => now.slice(arrivedCueFlows.length))
+    overlays.openSettings('cues', undefined, arrivedCueFlows)
+  }, [arrivedCueFlows, settings, overlays.activeModal])
   // One source per opening: it remembers what it wrote and trashed until the review closes,
   // and it keeps to the rows it opened on. Picking another playlist while it is open does
   // not move it: what the menu said it would touch is what it touches.
@@ -7196,6 +7754,7 @@ export default function App(): React.JSX.Element {
           genrePresetsRef.current,
           fullReleaseDateRef.current,
           replaceLowResCoverRef.current,
+          ignoredGenresRef.current,
         )?.meta,
     }
     if (reviewKind === 'music')
@@ -7212,23 +7771,31 @@ export default function App(): React.JSX.Element {
         ? () => tracksViewRef.current.filter((t) => reviewPaths.has(t.inputPath))
         : () => tracksViewRef.current.filter(inFiles),
       mac: isMacOS(),
+      genreSeparator: reviewGenreSeparator,
       launchMusic: () =>
         !!settingsRef.current?.addToAppleMusic ||
         tracksRef.current.some((t) => t.fromAppleMusic || t.musicPersistentId),
       onRowsRemoved: (paths) =>
         removeTracks(tracksRef.current.filter((t) => paths.includes(t.inputPath)).map((t) => t.id)),
     })
-  }, [reviewKind, reviewPaths, reviewIds, reviewMode, removeTracks, tracksRef])
+  }, [
+    reviewKind,
+    reviewPaths,
+    reviewIds,
+    reviewMode,
+    removeTracks,
+    tracksRef,
+    reviewGenreSeparator,
+  ])
   // A conversion writes the same files and library databases the review would, so the
   // review holds its writes until it ends.
   const reviewBusy = batching || tracks.some((t) => t.status === 'processing')
+  const reviewIsBusy = useStableCallback(() => reviewBusy)
   const reviewAction = useMemo(
     () =>
       review !== null && !batching ? <MusicReviewToolbarAction busy={reviewBusy} /> : undefined,
     [review, batching, reviewBusy],
   )
-  // Drives the slim top bar: it follows the sweep the toolbar pill leads with,
-  // and a fresh drop still reading its tags shows as an indeterminate run.
   const { showList } = showListOf({
     copiesOpen,
     browser,
@@ -7237,18 +7804,19 @@ export default function App(): React.JSX.Element {
     playerMounted: player.mounted,
   })
   const similarSweepProgress = similarSweep(similarStatus, similarProgress)
-  const progress = topBarProgress(
-    [
-      ...sweepTasks({
-        importing: importProgress,
-        analysis,
-        matching,
-        similar: similarSweepProgress,
-      }),
-      batchProgress,
-    ],
-    anyLoadingMeta,
-  )
+  // The slim top line is only for work no other indicator shows: a fresh drop reading its
+  // tags before any total is known. Sweeps live in the toolbar pill and a batch in the main
+  // button, so the line would repeat them.
+  const readingFiles = readingBeforeTotal({
+    loadingMeta: anyLoadingMeta,
+    tasks: sweepTasks({
+      importing: importProgress,
+      analysis,
+      matching,
+      similar: similarSweepProgress,
+    }),
+    batch: batchProgress,
+  })
 
   return (
     <SettingsProvider settings={settings}>
@@ -7304,12 +7872,12 @@ export default function App(): React.JSX.Element {
                 )
               }
               onFilesChanged={onReviewFilesChanged}
+              genreSeparator={settings?.genreSeparator}
+              isBusy={reviewIsBusy}
             >
               <div className="relative">
                 <MusicReviewTopProgress
-                  fallback={
-                    progress ? <TopProgressBar fraction={progress.fraction} /> : <UsbTopProgress />
-                  }
+                  fallback={readingFiles ? <TopProgressBar fraction={null} /> : <UsbTopProgress />}
                 />
                 <Toolbar
                   hintFor={hintFor}
@@ -7320,6 +7888,7 @@ export default function App(): React.JSX.Element {
                   onShowSkipped={onShowSkipped}
                   batching={batching}
                   batchProgress={batchProgress}
+                  batchUpdating={batchUpdating.current}
                   analysis={analysis}
                   analysisSlowed={analysisSlowed}
                   allAnalyzed={allAnalyzed}
@@ -7339,12 +7908,10 @@ export default function App(): React.JSX.Element {
                   onReview={onReviewAll}
                   canReview={canReviewList}
                   onPalette={onOpenPalette}
-                  onStats={onOpenStats}
                   onActivity={onToggleActivity}
                   activityRunning={activityRunning}
                   onSettings={onOpenSettings}
                   onHelp={overlays.openHelp}
-                  onFeedback={overlays.openFeedback}
                   primary={reviewAction}
                   usbPill={usbPill}
                   awaitingPill={awaitingPill}
@@ -7355,7 +7922,7 @@ export default function App(): React.JSX.Element {
                 />
               </div>
               {inPlayer && (
-                <Suspense fallback={<PlayerDecksPlaceholder />}>
+                <Suspense fallback={<PlayerDecksPlaceholder stacked={showStackedWaves} />}>
                   <PlayerDecks
                     mix={mix}
                     onSave={savePlayerPair}
@@ -7365,6 +7932,8 @@ export default function App(): React.JSX.Element {
                     loadKeys={deckLoadKeys}
                     deckKeys={deckKeys}
                     overlayOpen={overlayOpen}
+                    stacked={showStackedWaves}
+                    onToggleStacked={toggleStackedWaves}
                   />
                 </Suspense>
               )}
@@ -7394,6 +7963,7 @@ export default function App(): React.JSX.Element {
                   selectTreePlaylist={selectTreePlaylist}
                   editableSource={editableSource}
                   treeEdit={treeEdit}
+                  smart={smartTree.smart}
                   fixed={fixed}
                   treeUsbProgram={treeUsbProgram}
                   exportTreeToUsb={exportTreeToUsb}
@@ -7401,6 +7971,8 @@ export default function App(): React.JSX.Element {
                   missingFiles={missingFiles}
                   hideToReview={hideToReview}
                   copyTracklist={copyTracklist}
+                  takeTo={takeFromTree}
+                  takeTargets={takeTargets}
                   player={
                     inPlayer
                       ? {
@@ -7474,8 +8046,12 @@ export default function App(): React.JSX.Element {
                       // Keeps the rows' own layers (the separator gap rides z-10 over its row)
                       // inside the list: the small player floats over the list's foot without a
                       // layer of its own, and a row under it drew its gap over the waveform.
+                      // The reserve also clears the 1.5rem fade the player paints above its card:
+                      // a row stepped to with the arrows stopped at the card's edge, half under
+                      // the fade with its selection outline cut. The -1.5rem fallback keeps the
+                      // reserve at zero while there is no player.
                       style={{ isolation: 'isolate' }}
-                      className={`min-h-0 flex-1 pb-[var(--player-space,0px)] scroll-pb-[var(--player-space,0px)] ${review !== null ? 'flex flex-col overflow-hidden' : 'overflow-y-auto'}`}
+                      className={`min-h-0 flex-1 pb-[calc(var(--player-space,-1.5rem)+1.5rem)] scroll-pb-[calc(var(--player-space,-1.5rem)+1.5rem)] ${review !== null ? 'flex flex-col overflow-hidden' : 'overflow-y-auto'}`}
                     >
                       {review !== null ? (
                         <MusicReviewColumn
@@ -7514,10 +8090,11 @@ export default function App(): React.JSX.Element {
                         <div data-testid="track-list-content" {...listHandoff}>
                           <TrackListHeader
                             viewAction={
-                              inMatching &&
-                              similarTo === null &&
-                              nameable(matchingSuggestions, suggestionTracks).length > 0 ? (
+                              inMatching && similarTo === null ? (
                                 <MatchingSuggestionsToggle
+                                  pending={
+                                    nameable(matchingSuggestions, suggestionTracks).length === 0
+                                  }
                                   open={suggestionsOpen}
                                   disabled={deferredSearch.trim() !== ''}
                                   onToggle={() =>
@@ -7527,7 +8104,9 @@ export default function App(): React.JSX.Element {
                               ) : undefined
                             }
                             listAction={
-                              matchingOpen && editableSource !== null ? (
+                              reviewQueueHere.length > 0 ? (
+                                <ReviewRunStart onStart={startRunHere} />
+                              ) : matchingOpen && editableSource !== null ? (
                                 <MatchingCreate
                                   tracks={scopeTracks.length}
                                   selected={scopeTracks.some((t) => selectedIdSet.has(t.id))}
@@ -7642,6 +8221,7 @@ export default function App(): React.JSX.Element {
                             sortBy={sortBy}
                             setSortBy={setSortBy}
                             hasAddedDates={hasAddedDates}
+                            hasPlays={hasPlays}
                             sortDir={sortDir}
                             toggleSortDir={toggleSortDir}
                             holdSort={holdSort}
@@ -7650,6 +8230,9 @@ export default function App(): React.JSX.Element {
                             // holds a track twice; Matching repeats a track per block and
                             // goes on counting its tracks.
                             tracks={matchingOpen ? scopeTracks : scopeRows}
+                            // The player's head counts the playlist the filter leaves: a search
+                            // only looks for a row in it, so it does not shrink the count.
+                            headCount={filteredCount}
                             visibleRows={visibleRows}
                             selectedId={selectedId}
                             selectedIds={selectedKeys}
@@ -7741,9 +8324,9 @@ export default function App(): React.JSX.Element {
                                   data-testid="reset-view"
                                   onClick={() => {
                                     setSearch('')
-                                    if (!inPlayer) setFilterSelection(EMPTY_FILTER)
+                                    setFilterSelection(EMPTY_FILTER)
                                   }}
-                                  className="press rounded-md border border-[var(--color-line)] bg-[var(--color-field)] px-2.5 py-1 text-xs text-fg-dim outline-none hover:text-fg focus:border-[var(--color-accent)]"
+                                  className={LIST_ACTION}
                                 >
                                   {tr('sidebar.search.reset')}
                                 </button>
@@ -7752,77 +8335,110 @@ export default function App(): React.JSX.Element {
                               // Lista says it beside the list, in the editor's pane, which the
                               // player does not have: here it would be a blank under the columns.
                               <p
-                                data-testid="player-empty-playlist"
+                                data-testid={
+                                  openNeedsStems ? 'player-engine-stems' : 'player-empty-playlist'
+                                }
                                 className="p-6 text-center text-xs text-fg-faint"
                               >
-                                {tr('sources.emptyPlaylist')}
+                                {tr(
+                                  openNeedsStems ? 'sources.engineStems' : 'sources.emptyPlaylist',
+                                )}
                               </p>
                             ) : null
                           ) : (
-                            <TrackList
-                              showWaves={listWaves}
-                              columns={inPlayer}
-                              playerColumns={playerColumns}
-                              addedOf={playlistScope?.addedOf}
-                              tracks={visibleRows}
-                              selectedId={selectedKey}
-                              selectedIds={selectedKeySet}
-                              outputFormat={
-                                settings?.outputFormat === 'source'
-                                  ? 'aiff'
-                                  : (settings?.outputFormat ?? 'aiff')
-                              }
-                              bindings={bindings}
-                              onSelect={onSelectTrack}
-                              onActivate={toggleTrack}
-                              onPlayKey={playFromKey}
-                              onRemove={removeFromList}
-                              removesRows={removablePlaylist !== null}
-                              onSwipeRemove={sourceProgram === null ? removeOne : undefined}
-                              musicTab={browser.source === 'appleMusic'}
-                              fitsKey={similarTo?.key}
-                              onAcceptReview={acceptReviewRow}
-                              onPrefetch={handlePrefetch}
-                              renderMenu={renderTrackMenu}
-                              scrollRootRef={listScrollRef}
-                              separatorBefore={
-                                playlistScope && sortBy === 'import' ? shownSeparators : undefined
-                              }
-                              trailingSeparators={
-                                playlistScope && sortBy === 'import'
-                                  ? playlistScope.trailingSeparators
-                                  : undefined
-                              }
-                              positions={listPositions}
-                              reorder={reorder}
-                              onReorderBlocked={
-                                crateOpen && canEdit(sourceEdit, 'move') && !reorderEnabled
-                                  ? tellReorderBlocked
-                                  : undefined
-                              }
-                              outsideFilter={outsideFilterIds}
-                              noteOf={gridNoteOf}
-                              onVisible={onListRowVisible}
-                              rowRegistry={rowEls}
-                              revealRowRef={revealRowRef}
-                              backupAtByPath={backupAtByPath}
-                              pendingCuePaths={pendingCuePaths}
-                              matchingIds={matchingIds}
-                              replacedShifts={replacedShifts}
-                              gridReviews={gridReviewStates}
-                              unsavedCueIds={unsavedCueIds}
-                              playedPaths={playedPaths}
-                              autoMarkById={autoMarkById}
-                              onOpenBackup={onOpenBackup}
-                              duplicateRankById={duplicateRankById}
-                              onLoadA={inPlayer ? loadRowA : undefined}
-                              onLoadB={inPlayer ? loadRowB : undefined}
-                              onDeckA={onDeckA}
-                              onDeckB={onDeckB}
-                              offDeck={offDeck}
-                              reference={fitReference ?? undefined}
-                              fitOf={inPlayer ? fitScores : undefined}
-                            />
+                            <>
+                              <TrackList
+                                showWaves={listWaves}
+                                columns={inPlayer}
+                                playerColumns={playerColumns}
+                                addedOf={playlistScope?.addedOf}
+                                playsOf={playlistScope?.playsOf}
+                                tracks={visibleRows}
+                                selectedId={selectedKey}
+                                selectedIds={selectedKeySet}
+                                outputFormat={
+                                  settings?.outputFormat === 'source'
+                                    ? 'aiff'
+                                    : (settings?.outputFormat ?? 'aiff')
+                                }
+                                bindings={bindings}
+                                onSelect={onSelectTrack}
+                                onActivate={toggleTrack}
+                                onPlayKey={playFromKey}
+                                onRemove={removeFromList}
+                                removesRows={removablePlaylist !== null}
+                                onSwipeRemove={sourceProgram === null ? removeOne : undefined}
+                                musicTab={browser.source === 'appleMusic'}
+                                fitsKey={similarTo?.key}
+                                onAcceptReview={acceptReviewRow}
+                                onPrefetch={handlePrefetch}
+                                renderMenu={renderTrackMenu}
+                                scrollRootRef={listScrollRef}
+                                separatorBefore={
+                                  playlistScope && sortBy === 'import' ? shownSeparators : undefined
+                                }
+                                trailingSeparators={
+                                  playlistScope && sortBy === 'import'
+                                    ? playlistScope.trailingSeparators
+                                    : undefined
+                                }
+                                positions={listPositions}
+                                reorder={reorder}
+                                onReorderBlocked={
+                                  crateOpen && canEdit(sourceEdit, 'move') && !reorderEnabled
+                                    ? tellReorderBlocked
+                                    : undefined
+                                }
+                                outsideFilter={outsideFilterIds}
+                                noteOf={gridNoteOf}
+                                otherAudioOf={otherAudioRowOf}
+                                onVisible={onListRowVisible}
+                                rowRegistry={rowEls}
+                                revealRowRef={revealRowRef}
+                                backupAtByPath={backupAtByPath}
+                                pendingCuePaths={pendingCuePaths}
+                                matchingIds={matchingIds}
+                                replacedShifts={replacedShifts}
+                                gridReviews={gridReviewStates}
+                                reviewProgram={
+                                  sourceProgram === null ? undefined : LIBRARY_NAME[sourceProgram]
+                                }
+                                unsavedCueIds={unsavedCueIds}
+                                playedPaths={playedPaths}
+                                autoMarkById={autoMarkById}
+                                onOpenBackup={onOpenBackup}
+                                duplicateRankById={duplicateRankById}
+                                onLoadA={inPlayer ? loadRowA : undefined}
+                                onLoadB={inPlayer ? loadRowB : undefined}
+                                onDeckA={onDeckA}
+                                onDeckB={onDeckB}
+                                offDeck={offDeck}
+                                reference={fitReference ?? undefined}
+                                fitOf={inPlayer ? fitScores : undefined}
+                                sortBy={sortBy}
+                                sortDir={sortDir}
+                                sortPicks={sortPicks}
+                              />
+                              {filterActive && !inPlayer && (
+                                // Under the last row, where a short list ends and the eye
+                                // asks where the rest went. The search clears from its field.
+                                // The player names each filter with a chip and its ✕ in the
+                                // toolbar, so a second way to clear them there is noise.
+                                <button
+                                  type="button"
+                                  data-testid="clear-filters"
+                                  onClick={() => {
+                                    setFilterSelection(EMPTY_FILTER)
+                                    // The button leaves with the filter and would take the
+                                    // focus with it, and the row's keys with the focus.
+                                    focusList()
+                                  }}
+                                  className={`${LIST_ACTION} mx-auto my-2 block`}
+                                >
+                                  {tr('sidebar.filter.clear')}
+                                </button>
+                              )}
+                            </>
                           )}
                         </div>
                       )}
@@ -7933,7 +8549,12 @@ export default function App(): React.JSX.Element {
                               onShowGridReview={
                                 toReviewNode && !inToReview ? showGridReview : undefined
                               }
+                              gridReviewComing={
+                                !toReviewNode && !inToReview && browser.toReviewReading
+                              }
                               cuesInReview={inToReview}
+                              onOpenCueTrack={openCueTrack}
+                              backToSelection={backToSelection}
                               cueActionsRef={cueActionsRef}
                               libraryIndex={libraryIndex}
                               libraryLoading={libraryLoading}
@@ -7963,6 +8584,7 @@ export default function App(): React.JSX.Element {
                               convertHint={hintFor('process-all')}
                               processHint={hintFor('process-current')}
                               batchRun={batching ? batchProgress : null}
+                              batchUpdating={batchUpdating.current}
                               onCancelBatch={cancelBatch}
                               onFormatChange={onFormatChange}
                               onDestinationChange={onDestinationChange}
@@ -7972,6 +8594,7 @@ export default function App(): React.JSX.Element {
                               onNormalizeChange={onNormalizeChange}
                               onDeclickChange={onDeclickChange}
                               onConvertLabelChange={onConvertLabelChange}
+                              onBatchUpdatesChange={onBatchUpdatesChange}
                               onAddToAppleMusic={onAddSelectedToAppleMusic}
                               onCleanUp={onCleanUp}
                               resultsFolded={resultsFolded}
@@ -7981,11 +8604,11 @@ export default function App(): React.JSX.Element {
                               onResultsResizeStart={onResultsResizeStart}
                               onResultsFit={onResultsFit}
                               onShowLoudnessHelp={onShowLoudnessHelp}
-                              onHideEditorHints={onHideEditorHints}
                               onToggleClearList={
                                 browser.source === null ? onToggleClearList : undefined
                               }
                               onOpenRename={onOpenRename}
+                              onSplitSide={onSplitSide}
                               onRegenerateName={onRegenerateName}
                               onTrimDetectedAll={onTrimDetectedAll}
                               onBatchDone={reportActivity}
@@ -8009,6 +8632,7 @@ export default function App(): React.JSX.Element {
                               onCopyFilename={onCopyFilename}
                               onCopyPath={onCopyPath}
                               onSearchWeb={onSearchWeb}
+                              onOpenDiscogs={onOpenDiscogs}
                               onCopyMeta={onCopySelectedMeta}
                               onPasteMeta={onPasteSelectedMeta}
                               copiedMetaTitle={copiedMeta ? (copiedMeta.meta.title ?? '') : null}
@@ -8042,7 +8666,9 @@ export default function App(): React.JSX.Element {
                                 !browser.playlist
                                   ? 'source-pick-playlist'
                                   : browser.entries?.length === 0
-                                    ? 'source-empty-playlist'
+                                    ? openNeedsStems
+                                      ? 'source-engine-stems'
+                                      : 'source-empty-playlist'
                                     : 'source-pick-track'
                               }
                               className="empty-copy-in text-sm text-pretty text-fg-dim"
@@ -8052,7 +8678,9 @@ export default function App(): React.JSX.Element {
                                 !browser.playlist
                                   ? 'sources.pickPlaylist'
                                   : browser.entries?.length === 0
-                                    ? 'sources.emptyPlaylist'
+                                    ? openNeedsStems
+                                      ? 'sources.engineStems'
+                                      : 'sources.emptyPlaylist'
                                     : 'sources.pickTrack',
                               )}
                             </p>
@@ -8193,6 +8821,44 @@ export default function App(): React.JSX.Element {
                 )}
               </ModalExit>
               <ModalExit>
+                {/* Keyed so a modal opened while the last one leaves starts on its own ticks. */}
+                {transferModal && (
+                  <TransferModal
+                    key={JSON.stringify(transferModal.request)}
+                    request={transferModal.request}
+                    nodes={transferModal.nodes}
+                    onClose={() => setTransferModal(null)}
+                    onUndone={() => {
+                      for (const toast of store.getState().toasts)
+                        if (toast.key === 'rekordbox-edit') dismissToast(store, toast.id)
+                      // The copy put back is announced by no queue apply, and the window keeps
+                      // its focus, so the tabs would still offer what the transfer wrote.
+                      void queryClient.invalidateQueries({ queryKey: ['source-tree'] })
+                      void queryClient.invalidateQueries({ queryKey: ['source-playlist'] })
+                      for (const program of LIBRARY_PROGRAMS)
+                        void queryClient.invalidateQueries({
+                          queryKey: [SOURCE_PROGRAMS[program].membershipKey],
+                        })
+                    }}
+                  />
+                )}
+              </ModalExit>
+              <ModalExit>
+                {/* Keyed so a window opened while the last one leaves starts on its own cuts. */}
+                {splitSide && (
+                  <SplitSideModal
+                    key={splitSide.key}
+                    track={splitSide.track}
+                    onClose={() => setSplitSide(null)}
+                    onSplit={(paths, match) => {
+                      setSplitSide(null)
+                      void addSplitTracks(splitSide.track, paths, match)
+                    }}
+                  />
+                )}
+              </ModalExit>
+              <ModalExit>{smartTree.modal && <SmartListModal {...smartTree.modal} />}</ModalExit>
+              <ModalExit>
                 {pasteTracklist && editableSource && (
                   <PasteTracklistModal
                     program={editableSource}
@@ -8245,7 +8911,7 @@ export default function App(): React.JSX.Element {
                 )}
               </ModalExit>
             </Suspense>
-            <QuitConfirm trackOf={quitTrackOf} />
+            <QuitConfirm trackOf={quitTrackOf} nowPlaying={quitNowPlaying} />
             {/* After every other dialog, so a close question raised by one of them sits on top. */}
             <DjCloseConfirm />
             {confettiBurst > 0 && <Confetti key={confettiBurst} />}

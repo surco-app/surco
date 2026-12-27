@@ -9,7 +9,13 @@ interface Params {
   checkForUpdates: () => void
   mac: boolean
   windows: boolean
-  view: { listWaves: boolean; listPositions: boolean; railNames: boolean; sidebar: boolean }
+  view: {
+    listWaves: boolean
+    stackedWaves: boolean
+    listPositions: boolean
+    railNames: boolean
+    sidebar: boolean
+  }
 }
 
 export function appMenuTemplate({
@@ -111,6 +117,12 @@ export function appMenuTemplate({
           type: 'checkbox',
           checked: view.listWaves,
           click: () => run('toggle-list-waves'),
+        },
+        {
+          label: t('stackedWaves'),
+          type: 'checkbox',
+          checked: view.stackedWaves,
+          click: () => run('toggle-stacked-waves'),
         },
         {
           label: t('listPositions'),

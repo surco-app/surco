@@ -4,12 +4,13 @@ import { act, renderHook, waitFor } from '@testing-library/react'
 import type React from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import type { Api } from '../../../preload/api'
+import type { SmartList } from '../../../shared/smartList'
 import type { PlaylistLibrary, RekordboxEditResult, Settings } from '../../../shared/types'
 import '../i18n'
 import { type Membership, rekordboxPathOf } from '../lib/rekordboxPlaylists'
 import { SettingsProvider } from '../lib/settingsContext'
 import { ToastProvider } from '../lib/toastContext'
-import { djReads, installApi, type ProgramReads } from '../test/api'
+import { djReads, installApi, type ProgramReads, stubApi } from '../test/api'
 import type { TrackItem } from '../types'
 import {
   useLibraryAvailable,
@@ -88,7 +89,7 @@ describe('useRekordboxPlaylists', () => {
       () => useRekordboxMembership(['/m/b.wav', '/m/a.wav', '/m/b.wav'], true),
       { wrapper },
     )
-    await waitFor(() => expect(result.current).toEqual({ '/m/a.wav': ['3000'] }))
+    await waitFor(() => expect(result.current.data).toEqual({ '/m/a.wav': ['3000'] }))
     expect(rekordboxMembership).toHaveBeenCalledTimes(1)
     expect(rekordboxMembership).toHaveBeenCalledWith(['/m/a.wav', '/m/b.wav'])
   })
@@ -98,7 +99,7 @@ describe('useRekordboxPlaylists', () => {
     installApi({ dj: djReads({ rekordbox: { membership: rekordboxMembership } }) })
     const { result } = renderHook(() => useRekordboxMembership(['/m/a.wav'], false), { wrapper })
     expect(rekordboxMembership).not.toHaveBeenCalled()
-    expect(result.current).toBeUndefined()
+    expect(result.current.data).toBeUndefined()
   })
 
   it('offers the field once, when a collection is there', () => {
@@ -167,7 +168,7 @@ describe('the Traktor and Engine DJ playlists', () => {
     await waitFor(() =>
       expect(options.result.current).toEqual([{ id: 'fri', name: 'Friday', path: '' }]),
     )
-    await waitFor(() => expect(membership.result.current).toEqual({ '/m/a.wav': ['7'] }))
+    await waitFor(() => expect(membership.result.current.data).toEqual({ '/m/a.wav': ['7'] }))
     await waitFor(() => expect(available.result.current).toBe(true))
   })
 
@@ -251,9 +252,17 @@ describe('the Serato crates field', () => {
 describe('usePlaylistsSpec', () => {
   const fresh = { id: 't1', inputPath: '/m/new.flac', meta: {} } as TrackItem
   let settings: Partial<Settings> = {}
-  function spec(library: 'engine' | 'traktor', canSave = true) {
+  const changed = vi.fn()
+  function spec(
+    library: 'engine' | 'traktor',
+    canSave = true,
+    smartLists: SmartList[] | Promise<SmartList[]> = [],
+    engineMembership: Membership = {},
+    failing?: 'tree' | 'membership',
+  ) {
+    changed.mockClear()
     settings = { traktorNmlPath: '' }
-    const client = new QueryClient()
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     const withSettings = ({ children }: { children: React.ReactNode }) => (
       <QueryClientProvider client={client}>
         <SettingsProvider settings={{ ...settings }}>{children}</SettingsProvider>
@@ -263,10 +272,22 @@ describe('usePlaylistsSpec', () => {
       dj: djReads({
         engine: {
           available: vi.fn<ProgramReads['available']>(async () => true),
-          tree: vi.fn<ProgramReads['tree']>(async () => [
-            { id: '7', name: 'Friday', kind: 'playlist', count: 1 },
-          ]),
-          membership: vi.fn<ProgramReads['membership']>(async () => ({})),
+          tree: vi.fn<ProgramReads['tree']>(async () => {
+            if (failing === 'tree') throw new Error('locked')
+            return [
+              { id: '7', name: 'Friday', kind: 'playlist', count: 1 },
+              {
+                id: 'f1',
+                name: 'BASES',
+                kind: 'folder',
+                children: [{ id: '9', name: 'Bases makina', kind: 'playlist', count: 47 }],
+              },
+            ]
+          }),
+          membership: vi.fn<ProgramReads['membership']>(async () => {
+            if (failing === 'membership') throw new Error('locked')
+            return engineMembership
+          }),
         },
         traktor: {
           available: vi.fn<ProgramReads['available']>(async () => true),
@@ -277,13 +298,88 @@ describe('usePlaylistsSpec', () => {
         },
       }),
       traktorCanSave: vi.fn<Api['traktorCanSave']>(async () => canSave),
+      smartLists: { ...stubApi().smartLists, list: () => Promise.resolve(smartLists) },
     })
     return renderHook(
       () =>
-        usePlaylistsSpec(library, { shown: true, item: fresh, tracks: [fresh], onChange: vi.fn() }),
+        usePlaylistsSpec(library, { shown: true, item: fresh, tracks: [fresh], onChange: changed }),
       { wrapper: withSettings },
     )
   }
+
+  // Surco fills its own smart lists from their rules: a track ticked into one would be taken
+  // out again at the next sync, so the field offers them neither in its search nor its tree.
+  it('offers no Surco smart list of the program as a playlist to add to', async () => {
+    const hook = spec('engine', true, [
+      {
+        id: 's',
+        name: 'Bases makina',
+        match: 'all',
+        rules: [{ field: 'bpm', op: 'gt', value: '135' }],
+        links: { engine: { playlistId: '9' }, rekordbox: { playlistId: '7' } },
+      },
+    ])
+    await waitFor(() => expect(hook.result.current?.options.map((o) => o.id)).toEqual(['7']))
+    expect(JSON.stringify(hook.result.current?.tree)).not.toContain('"9"')
+    expect(hook.result.current?.tree.map((n) => n.id)).toEqual(['7', 'f1'])
+  })
+
+  // The track sits in a Surco list by its rules: the field shows no chip to take it out, and
+  // no edit made in the field takes it out either, since the next sync would put it back.
+  it('never takes a track out of a Surco smart list from the field', async () => {
+    const list: SmartList = {
+      id: 's',
+      name: 'Bases makina',
+      match: 'all',
+      rules: [{ field: 'bpm', op: 'gt', value: '135' }],
+      links: { engine: { playlistId: '9' } },
+    }
+    const hook = spec('engine', true, [list], { '/m/new.flac': ['7', '9'] })
+    await waitFor(() =>
+      expect(hook.result.current?.single.value).toEqual([{ id: '7', name: 'Friday' }]),
+    )
+    act(() => hook.result.current?.single.onChange([]))
+    expect(changed).toHaveBeenLastCalledWith({
+      playlists: { engine: { targets: [], base: ['7'] } },
+    })
+  })
+
+  // Until Surco's lists are known a Surco list would show as a plain playlist to tick, and an
+  // edit then would add the track to it or take it out: the field waits, as for its tree, in a
+  // row already drawn so that the answer pushes nothing under it down.
+  it('offers no playlist before the smart lists are known', async () => {
+    let answer: (lists: SmartList[]) => void = () => {}
+    const hook = spec(
+      'engine',
+      true,
+      new Promise<SmartList[]>((resolve) => {
+        answer = resolve
+      }),
+    )
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(hook.result.current).toMatchObject({ disabled: 'reading', tree: [], options: [] })
+    act(() => hook.result.current?.single.onChange([{ id: '7', name: 'Friday' }]))
+    expect(changed).not.toHaveBeenCalled()
+    await act(async () => answer([]))
+    await waitFor(() => expect(hook.result.current?.disabled).toBeUndefined())
+    expect(hook.result.current?.options.map((o) => o.id)).toEqual(['7', '9'])
+  })
+
+  // Nothing is known of this track, so nothing can be picked, but the wait is over: a row still
+  // busy would be announced as loading for as long as the track is open.
+  it('stops waiting when the playlists of the track cannot be read, and takes no pick', async () => {
+    const hook = spec('engine', true, [], undefined, 'membership')
+    await waitFor(() => expect(hook.result.current?.disabled).toBe('unreadable'))
+    act(() => hook.result.current?.single.onChange([{ id: '7', name: 'Friday' }]))
+    expect(changed).not.toHaveBeenCalled()
+  })
+
+  it('draws no row for a program whose playlists cannot be read at all', async () => {
+    const hook = spec('engine', true, [], undefined, 'tree')
+    await waitFor(() => expect(window.api.dj.tree).toHaveBeenCalledWith('engine'))
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 20)))
+    expect(hook.result.current).toBeUndefined()
+  })
 
   it('lets a track Engine DJ does not have yet be sent to its playlists, since converting adds it to the collection', async () => {
     const hook = spec('engine')
@@ -490,15 +586,6 @@ describe('usePlaylistsSpec on a library copy', () => {
     expect(editPlaylist).not.toHaveBeenCalled()
   })
 
-  it('locks the copy playlists in Engine DJ, which cannot take a track out', async () => {
-    const engine = onCopy({ library: 'engine' })
-    await waitFor(() => expect(engine.hook.result.current?.single.value).toHaveLength(1))
-    expect(engine.hook.result.current?.locked).toEqual(['p1'])
-    const rekordbox = onCopy()
-    await waitFor(() => expect(rekordbox.hook.result.current?.single.value).toHaveLength(1))
-    expect(rekordbox.hook.result.current?.locked).toBeUndefined()
-  })
-
   it('writes nothing to Traktor’s collection on the copy until it is confirmed', async () => {
     const { hook, onChange, editPlaylist } = onCopy({ library: 'traktor', canSave: false })
     await waitFor(() => expect(hook.result.current?.disabled).toBe('unconfirmed'))
@@ -611,31 +698,6 @@ describe('usePlaylistsSpec on a library copy', () => {
       await waitFor(() =>
         expect(hook.result.current?.bulk.states).toEqual([{ target: verano, state: 'all' }]),
       )
-    })
-
-    it('locks in Engine DJ the playlists every selected track is in through its copy', async () => {
-      const other = '/r/b.aiff'
-      const { hook } = onCopy({
-        library: 'engine',
-        item: withCopy,
-        tracks: [withCopy, without],
-        copyPathOf: (t) => (t.id === 'a' ? COPY : other),
-        membership: { [COPY]: ['p1', 'p2'], [other]: ['p1'] },
-      })
-      await waitFor(() => expect(hook.result.current?.bulk.states).toHaveLength(2))
-      expect(hook.result.current?.locked).toEqual(['p1'])
-    })
-
-    it('tells the bulk field how many tracks are selected, so a locked row speaks of all of them', async () => {
-      const other = '/r/b.aiff'
-      const { hook } = onCopy({
-        library: 'engine',
-        item: withCopy,
-        tracks: [withCopy, without],
-        copyPathOf: (t) => (t.id === 'a' ? COPY : other),
-        membership: { [COPY]: ['p1'], [other]: ['p1'] },
-      })
-      await waitFor(() => expect(hook.result.current?.bulk.count).toBe(2))
     })
 
     it('writes nothing to Traktor’s collection on the copies until it is confirmed', async () => {

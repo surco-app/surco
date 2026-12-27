@@ -1,14 +1,17 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest'
-import { act, fireEvent, render, screen, within } from '@testing-library/react'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import type React from 'react'
-import { Profiler } from 'react'
+import { Profiler, useLayoutEffect } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import '../i18n'
 import { RotateCcw, Search } from 'lucide-react'
 import { hotCueColor, MEMORY_CUE_COLOR } from '../../../shared/rekordboxCueColors'
 import { HOT_MARK_PX, WAVE_MARK_LANE_PX } from '../lib/cueMarks'
 import { playheadStore } from '../lib/cuePlayhead'
+import { gridBeforeShown } from '../lib/gridBeforeShown'
 import { CueWaveDetail, CueZoom } from './CueWaveDetail'
 
 const GRID = Array.from({ length: 800 }, (_, i) => ({ ms: i * 500, beat: (i % 4) + 1 }))
@@ -382,9 +385,11 @@ describe('CueWaveDetail', () => {
     expect(ghost).toHaveStyle({ borderStyle: 'solid', borderColor: hotCueColor(42) })
     expect(ghost.style.opacity).toBe('')
     expect(ghost.style.backgroundColor).not.toBe('')
-    expect(screen.getByTestId(`cue-detail-ghost-call-${bar(36)}`)).toHaveStyle({
-      opacity: '0.5',
-    })
+    expect(screen.getByTestId(`cue-detail-ghost-call-${bar(36)}`).style.opacity).toBe('')
+    expect(screen.getByTestId(`cue-detail-ghost-call-${bar(36)}`)).toHaveAttribute(
+      'data-outline',
+      'true',
+    )
     expect(screen.getByTestId('cue-detail-hot-B')).toHaveAttribute('data-gone', 'true')
     expect(screen.getByTestId('cue-detail-hot-B')).toHaveStyle({ opacity: '0.3' })
   })
@@ -1882,6 +1887,268 @@ describe('CueWaveDetail bar numbers', () => {
   })
 })
 
+// Cuadrar moved the grid: the DJ judges by eye on the kicks whether the new lines are right
+// before saving, so the grid it had before stays drawn, dashed and dim, under the new one.
+describe('CueWaveDetail grid before Cuadrar', () => {
+  afterEach(() => vi.unstubAllGlobals())
+  const shifted = (ms: number) => GRID.map((b) => ({ ...b, ms: b.ms + ms }))
+  const oldGrid = (beats: { ms: number; beat: number }[], moveMs: number | null = null) => ({
+    beats,
+    moveMs,
+  })
+  const oldLines = () => screen.queryAllByTestId('cue-detail-grid-before')
+  const beforeMs = () => oldLines().map((l) => Number(l.dataset.ms))
+  const oldAt = (ms: number) => oldLines().find((l) => Number(l.dataset.ms) === ms)
+
+  it('draws each line of the grid it had where that grid had it, dashed and dim', () => {
+    setup({ bars: 8, gridBefore: oldGrid(shifted(46)) })
+    const inWindow = shifted(46).filter((b) => b.ms >= bar(28) && b.ms <= bar(36))
+    expect(beforeMs()).toEqual(inWindow.map((b) => b.ms))
+    for (const line of oldLines()) {
+      expect(line).toHaveClass('pointer-events-none')
+      expect(Number(line.style.opacity)).toBeLessThan(0.75)
+    }
+  })
+
+  // Under a quick review the program's grid is what the proposal is judged against: at the
+  // replaced grid's half strength it all but vanished in the light theme. Its strength comes from
+  // each theme, enough for 3:1 against the stage and still dashed under the proposal.
+  it('draws the program’s grid under review at the strength its theme gives it, readable in both', () => {
+    setup({ bars: 8, gridBefore: { ...oldGrid(shifted(46)), program: true } })
+    for (const line of oldLines()) {
+      expect(line).toHaveClass('opacity-[var(--grid-before-opacity)]')
+      expect(line.style.opacity).toBe('')
+    }
+    const css = readFileSync(join(__dirname, '..', 'index.css'), 'utf8')
+    const light = css.slice(css.indexOf(':root[data-theme="light"] {'))
+    const token = (sheet: string, name: string): string =>
+      new RegExp(`${name}: ([#0-9a-f.]+);`).exec(sheet)?.[1] ?? ''
+    const rgb = (hex: string): number[] =>
+      [1, 3, 5].map((i) => Number.parseInt(hex.slice(i, i + 2), 16))
+    const luminance = (colour: number[]): number => {
+      const [r, g, b] = colour.map((c) =>
+        c / 255 <= 0.04045 ? c / 255 / 12.92 : ((c / 255 + 0.055) / 1.055) ** 2.4,
+      )
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b
+    }
+    for (const sheet of [css, light]) {
+      const share = Number(token(sheet, '--grid-before-opacity'))
+      const line = rgb(token(sheet, '--color-fg-dim'))
+      const ground = rgb(token(sheet, '--color-panel'))
+      const seen = luminance(line.map((c, i) => c * share + ground[i] * (1 - share)))
+      const [hi, lo] = [seen, luminance(ground)].sort((x, y) => y - x)
+      expect((hi + 0.05) / (lo + 0.05)).toBeGreaterThanOrEqual(3)
+      expect(share).toBeLessThan(1)
+    }
+  })
+
+  // The replaced grid must never look stronger than the one in force: a plain old beat is the
+  // same two short notches a live beat is, only dashed and dimmer, and a full line is drawn only
+  // where the grid it had drew a full line, on its downbeats.
+  it('draws an old beat as the notches a live beat has and an old downbeat as a full line', () => {
+    setup({ bars: 8, gridBefore: oldGrid(shifted(46)) })
+    const plain = oldAt(bar(32) + 546) as HTMLElement
+    const live = within(screen.getAllByTestId('cue-detail-beat')[0]).getAllByTestId(
+      'cue-detail-notch',
+    )
+    const notches = within(plain).getAllByTestId('cue-detail-grid-before-notch')
+    expect(notches).toHaveLength(2)
+    expect(plain).not.toHaveClass('border-l')
+    notches.forEach((notch, i) => {
+      expect(notch.style.height).toBe(live[i].style.height)
+      expect(notch).toHaveClass('border-dashed')
+      expect(notch.style.borderColor).toBe('var(--color-fg-dim)')
+    })
+    const downbeat = oldAt(bar(32) + 46) as HTMLElement
+    expect(within(downbeat).queryAllByTestId('cue-detail-grid-before-notch')).toHaveLength(0)
+    expect(downbeat).toHaveClass('border-l', 'border-dashed', 'bottom-0')
+    expect(downbeat.style.borderColor).toBe('var(--color-fg-dim)')
+  })
+
+  // Under a quick review the program's grid is what the DJ judges the proposal against: at 4
+  // bars a 6 to 21 ms move is 1 to 4 px, and two short notches that close read as one. A dashed
+  // line the stage's full height beside the proposal's beat shows both, as the sketch draws them.
+  it('draws each beat of the program’s grid under review as a dashed line of the stage’s height', () => {
+    setup({ bars: 4, gridBefore: { ...oldGrid(shifted(46)), program: true } })
+    for (const ms of [bar(32) + 546, bar(32) + 46]) {
+      const line = oldAt(ms) as HTMLElement
+      expect(within(line).queryAllByTestId('cue-detail-grid-before-notch')).toHaveLength(0)
+      expect(line).toHaveClass('border-l', 'border-dashed', 'bottom-0')
+      expect(line.style.top).toBe(screen.getAllByTestId('cue-detail-beat')[0].style.top)
+      expect(line.style.borderColor).toBe('var(--color-fg-dim)')
+    }
+  })
+
+  // On the stage of a quick review at 16 bars the program's beats stand 21 px apart: 64 dashed
+  // lines of the stage's height beside the proposal's read as a curtain over the wave. Its beats
+  // step out there and its bars stay; at 4 bars every beat is still drawn.
+  it('keeps the program’s beats out under review where they would draw a curtain, its bars kept', () => {
+    vi.mocked(Element.prototype.getBoundingClientRect).mockReturnValue({
+      left: 0,
+      top: 0,
+      width: 1367,
+      height: 360,
+      right: 1367,
+      bottom: 360,
+      x: 0,
+      y: 0,
+      toJSON: () => ({}),
+    })
+    const program = { ...oldGrid(shifted(46)), program: true as const }
+    const { unmount } = setup({ bars: 4, gridBefore: program })
+    expect(oldAt(bar(32) + 546)).toBeDefined()
+    expect(oldAt(bar(32) + 46)).toBeDefined()
+    unmount()
+    setup({ bars: 16, gridBefore: program })
+    expect(screen.getAllByTestId('cue-detail-beat').length).toBeGreaterThan(0)
+    expect(oldAt(bar(32) + 546)).toBeUndefined()
+    expect(oldAt(bar(32) + 46)).toBeDefined()
+    expect(oldLines().every((l) => l.dataset.beat === '1')).toBe(true)
+  })
+
+  it('draws the lines under the new grid, so the red downbeats stay what the DJ reads first', () => {
+    setup({ bars: 8, gridBefore: oldGrid(shifted(46)) })
+    const firstBar = screen.getAllByTestId('cue-detail-bar')[0]
+    expect(
+      oldLines()[0].compareDocumentPosition(firstBar) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+  })
+
+  // At 40 ms a pixel a 12 ms move is a third of a pixel: a second line there doubled or
+  // thickened the new one on a track that barely moved.
+  it('leaves out a line within half a device pixel of a new one, which would only thicken it', () => {
+    const { unmount } = setup({ bars: 8, gridBefore: oldGrid(shifted(12)) })
+    expect(oldLines()).toHaveLength(0)
+    unmount()
+    vi.stubGlobal('devicePixelRatio', 2)
+    setup({ bars: 8, gridBefore: oldGrid(shifted(12)) })
+    expect(oldLines().length).toBeGreaterThan(0)
+  })
+
+  // A grid moved by one beat has its old downbeats on new plain beats: drawn there as full
+  // lines, the bar that moved shows, where the notches alone would read as nothing moved.
+  it('keeps an old downbeat that lands on a new plain beat, so a bar moved by a beat shows', () => {
+    const byOneBeat = GRID.map((b, i) => ({ ms: b.ms, beat: ((i + 3) % 4) + 1 }))
+    setup({ bars: 8, gridBefore: oldGrid(byOneBeat) })
+    expect(beforeMs()).toContain(bar(32) + 500)
+    for (const line of oldLines()) expect(line.dataset.beat).toBe('1')
+  })
+
+  // A fit that changed the tempo lays beats that drift from the old ones: the old grid is drawn
+  // on its own beats, not as the new one shifted.
+  it('draws the beats the old grid had, at its own tempo', () => {
+    const slower = GRID.map((b, i) => ({ ...b, ms: i * 510 }))
+    setup({ bars: 8, gridBefore: oldGrid(slower) })
+    const near = beforeMs().filter((ms) => ms > bar(30) && ms < bar(34))
+    expect(near.length).toBeGreaterThan(0)
+    for (const ms of near) expect(ms % 510).toBe(0)
+  })
+
+  it('draws only the old bars where the zoom leaves the beats out', () => {
+    setup({ bars: 24, gridBefore: oldGrid(shifted(400)) })
+    expect(screen.queryAllByTestId('cue-detail-beat')).toHaveLength(0)
+    expect(oldLines().length).toBeGreaterThan(0)
+    for (const line of oldLines()) expect(line.dataset.beat).toBe('1')
+  })
+
+  // Thinned to one bar in four, each grid counts its phrases from its own first bar, and the old
+  // phrase lines could sit a bar off the new ones and read as a move of a whole bar.
+  it('draws no old lines where the zoom thins the bars to phrases', () => {
+    setup({ bars: 64, gridBefore: oldGrid(shifted(400)) })
+    expect(oldLines()).toHaveLength(0)
+  })
+
+  // The figure is how far the lines drawn under the new grid moved. Where the zoom draws none
+  // of them, it named a move of lines nowhere on the wave.
+  it('says the move only at the zooms that draw the grid it had', () => {
+    const { rerender } = setup({ bars: 64, gridBefore: oldGrid(shifted(-200), 200) })
+    expect(shiftSaid()).toBeNull()
+    rerender({ bars: 8 })
+    expect(shiftSaid()).toBe('+200 ms')
+  })
+
+  // The grid in hand is being moved by the DJ, and a grab shows every beat at once: the old
+  // ones would burst onto the wave before the first move even edits the grid.
+  it('draws no old lines while a grid line is in hand', () => {
+    setup({
+      bars: 32,
+      gridBefore: oldGrid(shifted(-200), 200),
+      gridDrag: { armed: false, onMove: vi.fn(), onEnd: vi.fn() },
+    })
+    expect(oldLines().length).toBeGreaterThan(0)
+    const shown = beforeMs()
+    fireEvent.mouseDown(screen.getByTestId('cue-detail'), { button: 0, clientX: 200, altKey: true })
+    expect(oldLines()).toHaveLength(0)
+    expect(shiftSaid()).toBeNull()
+    fireEvent.mouseUp(window, { clientX: 200 })
+    expect(beforeMs()).toEqual(shown)
+    expect(shiftSaid()).toBe('+200 ms')
+  })
+
+  it('draws nothing of a grid before when there is none', () => {
+    setup({ bars: 8 })
+    expect(oldLines()).toHaveLength(0)
+    expect(screen.queryByTestId('cue-detail-grid-shift')).toBeNull()
+  })
+
+  const shiftSaid = () => screen.queryByTestId('cue-detail-grid-shift')?.textContent ?? null
+
+  // The move of a grid of one tempo is one figure, the one the fit made: a move of half a beat or
+  // more keeps its size and sign, where pairing each beat with its nearest old one wrapped it.
+  it('says the move the fit made, with its sign, however far, in a corner out of the layout', () => {
+    const at130 = (ms: number) =>
+      Array.from({ length: 800 }, (_, i) => ({ ms: ms + (i * 60000) / 130, beat: (i % 4) + 1 }))
+    const { unmount } = setup({ bars: 8, grid: at130(300), gridBefore: oldGrid(at130(0), 300) })
+    expect(shiftSaid()).toBe('+300 ms')
+    const label = screen.getByTestId('cue-detail-grid-shift')
+    expect(label).toHaveAttribute('aria-hidden', 'true')
+    expect(label).toHaveClass('absolute', 'bottom-1', 'right-1', 'pointer-events-none')
+    unmount()
+    setup({ bars: 8, grid: at130(0), gridBefore: oldGrid(at130(300), -300) })
+    expect(shiftSaid()).toBe('−300 ms')
+  })
+
+  it('says the move even where the lines are too close to tell apart', () => {
+    setup({ bars: 8, gridBefore: oldGrid(shifted(-12), 12) })
+    expect(oldLines()).toHaveLength(0)
+    expect(shiftSaid()).toBe('+12 ms')
+  })
+
+  // With another tempo or other stretches the move differs along the track: a figure for the
+  // centre beat alone could read «+40 ms» where the lines stand a beat and 40 ms apart, and it
+  // came and went as the DJ scrubbed past a quarter of a beat. The lines tell it there.
+  it('says no figure where the tempo or the stretches differ, wherever the playhead is', () => {
+    const slower = GRID.map((b, i) => ({ ...b, ms: i * 510 }))
+    const { rerender } = setup({ bars: 8, playheadMs: bar(10), gridBefore: oldGrid(slower) })
+    expect(oldLines().length).toBeGreaterThan(0)
+    expect(shiftSaid()).toBeNull()
+    rerender({ playheadMs: bar(32) })
+    expect(shiftSaid()).toBeNull()
+  })
+
+  // The old grid is only to look at: a cue placed, a line grabbed or a wave scrubbed goes by
+  // the grid the track has now.
+  it('places on the new grid and grabs its lines, never the old ones', () => {
+    const onPlace = vi.fn<(ms: number) => void>()
+    const onMove = vi.fn<(lineMs: number, deltaMs: number) => void>()
+    setup({
+      bars: 8,
+      gridBefore: oldGrid(shifted(200)),
+      onPlace,
+      gridDrag: { armed: false, onMove, onEnd: vi.fn() },
+    })
+    const stage = screen.getByTestId('cue-detail')
+    const x = 200 + 200 / 40
+    fireEvent.mouseDown(stage, { button: 0, clientX: x })
+    fireEvent.mouseUp(window, { clientX: x })
+    expect(onPlace).toHaveBeenCalledWith(bar(32))
+    fireEvent.mouseDown(stage, { button: 0, clientX: x, altKey: true })
+    fireEvent.mouseMove(window, { clientX: x + 20, altKey: true })
+    expect(onMove.mock.calls[0][0]).toBe(bar(32))
+    fireEvent.mouseUp(window, { clientX: x + 20 })
+  })
+})
+
 // A deck playing moves its playhead sixty times a second. Each of those ticks used to render
 // the whole strip, and those renders starved every deferred update of the app: a search took 5 s.
 describe('CueWaveDetail following a playhead', () => {
@@ -2071,6 +2338,152 @@ describe('CueWaveDetail following a playhead', () => {
     expect(shift()).toBeLessThan(0)
   })
 
+  // The grid before Cuadrar holds still between grid changes: it slides in the layer the lines
+  // already slide in, and a frame of playing draws it no more than it draws them.
+  it('slides the grid before Cuadrar with the lines, drawing nothing in React while it plays', () => {
+    const gridBefore = { beats: GRID.map((b) => ({ ...b, ms: b.ms + 46 })), moveMs: 46 }
+    const { renders, tick, layers } = follow({ exactWhenPaused: true, playing: true, gridBefore })
+    const lines = screen.getAllByTestId('cue-detail-grid-before')
+    expect(lines.length).toBeGreaterThan(0)
+    for (const line of lines) expect(layers()[0]).toContainElement(line)
+    for (let i = 1; i <= 60; i++) tick(bar(32) + i * 16)
+    expect(renders).not.toHaveBeenCalled()
+    expect(screen.getAllByTestId('cue-detail-grid-before')).toEqual(lines)
+  })
+
+  // The grid Cuadrar replaced is shown a moment after the press and while the DJ points at
+  // Cuadrar: the lines and the figure come and go together, and the playing wave is not drawn
+  // again for it, as each show or hide only flips the layer that holds them.
+  it('shows and hides the grid before Cuadrar with its figure, drawing nothing in React', () => {
+    const gridBefore = { beats: GRID.map((b) => ({ ...b, ms: b.ms + 46 })), moveMs: 46 }
+    const shown = gridBeforeShown()
+    const { renders, layers } = follow({
+      exactWhenPaused: true,
+      playing: true,
+      gridBefore,
+      gridBeforeShown: shown,
+    })
+    const held = screen.getByTestId('cue-detail-grid-before-layer')
+    const label = screen.getByTestId('cue-detail-grid-shift')
+    expect(layers()[0]).toContainElement(held)
+    for (const line of screen.getAllByTestId('cue-detail-grid-before'))
+      expect(held).toContainElement(line)
+    expect(held).toHaveAttribute('data-shown', 'false')
+    expect(label).toHaveAttribute('data-shown', 'false')
+    act(() => shown.point('hover', true))
+    expect(held).toHaveAttribute('data-shown', 'true')
+    expect(label).toHaveAttribute('data-shown', 'true')
+    act(() => shown.point('hover', false))
+    expect(held).toHaveAttribute('data-shown', 'false')
+    expect(label).toHaveAttribute('data-shown', 'false')
+    expect(layers()[0]).toContainElement(screen.getByTestId('cue-detail-grid-live'))
+    expect(renders).not.toHaveBeenCalled()
+  })
+
+  // Under a quick review the program's grid is what the proposal is judged against: it stays.
+  it('keeps a grid before shown when nothing says when to show it', () => {
+    const gridBefore = { beats: GRID.map((b) => ({ ...b, ms: b.ms + 46 })), moveMs: 46 }
+    const { rerender } = render(
+      <CueWaveDetail
+        source={null}
+        grid={GRID}
+        cues={[]}
+        selected={null}
+        bars={16}
+        quantize="bar"
+        onScrub={vi.fn()}
+        onZoom={vi.fn()}
+        gridBefore={gridBefore}
+        gridBeforeShown={gridBeforeShown()}
+      />,
+    )
+    expect(screen.getByTestId('cue-detail-grid-before-layer')).toHaveAttribute(
+      'data-shown',
+      'false',
+    )
+    rerender(
+      <CueWaveDetail
+        source={null}
+        grid={GRID}
+        cues={[]}
+        selected={null}
+        bars={16}
+        quantize="bar"
+        onScrub={vi.fn()}
+        onZoom={vi.fn()}
+        gridBefore={{ ...gridBefore, program: true }}
+      />,
+    )
+    expect(screen.getByTestId('cue-detail-grid-before-layer')).not.toHaveAttribute('data-shown')
+    expect(screen.getByTestId('cue-detail-grid-shift')).not.toHaveAttribute('data-shown')
+  })
+
+  // Shown at once, so the pointer on Cuadrar is answered with no wait; gone with the theme's
+  // short fade, and with none where the DJ asked for less motion.
+  it('fades the grid before out with the theme’s timing and shows it with no fade', () => {
+    const gridBefore = { beats: GRID.map((b) => ({ ...b, ms: b.ms + 46 })), moveMs: 46 }
+    follow({ gridBefore, gridBeforeShown: gridBeforeShown() })
+    for (const id of ['cue-detail-grid-before-layer', 'cue-detail-grid-shift'])
+      expect(screen.getByTestId(id)).toHaveClass(
+        'transition-opacity',
+        'duration-200',
+        'ease-standard',
+        'data-[shown=true]:transition-none',
+        'data-[shown=false]:opacity-0',
+        'motion-reduce:transition-none',
+      )
+  })
+
+  // The editor mounts anew on opening the track, coming back to it, full screen and folding:
+  // a layer put in the page shown and hidden a moment later faded out over the new grid each
+  // time, as if Cuadrar had just laid it. Each comes in already as it is to be seen.
+  it('puts the grid before in the page already hidden, with the editor opened or the grid before come in later', () => {
+    const insertedAs: (string | undefined)[] = []
+    const record = (into: Node, node: Node) => {
+      if (!into.isConnected || !(node instanceof HTMLElement)) return
+      for (const id of ['cue-detail-grid-before-layer', 'cue-detail-grid-shift']) {
+        const el = node.matches(`[data-testid="${id}"]`)
+          ? node
+          : node.querySelector<HTMLElement>(`[data-testid="${id}"]`)
+        if (el) insertedAs.push(el.dataset.shown)
+      }
+    }
+    const append = Node.prototype.appendChild
+    const insert = Node.prototype.insertBefore
+    vi.spyOn(Node.prototype, 'appendChild').mockImplementation(function <T extends Node>(
+      this: Node,
+      node: T,
+    ): T {
+      record(this, node)
+      return append.call(this, node) as T
+    })
+    vi.spyOn(Node.prototype, 'insertBefore').mockImplementation(function <T extends Node>(
+      this: Node,
+      node: T,
+      child: Node | null,
+    ): T {
+      record(this, node)
+      return insert.call(this, node, child) as T
+    })
+    const gridBefore = { beats: GRID.map((b) => ({ ...b, ms: b.ms + 46 })), moveMs: 46 }
+    const shown = gridBeforeShown()
+    follow({ gridBefore, gridBeforeShown: shown })
+    expect(insertedAs).toEqual(['false', 'false'])
+    cleanup()
+    insertedAs.length = 0
+    const { rerender } = setup({ gridBeforeShown: shown })
+    rerender({ gridBefore, gridBeforeShown: shown })
+    expect(insertedAs).toEqual(['false', 'false'])
+  })
+
+  // The figure stays put in its corner as the wave slides under it, so no tick moves it.
+  it('keeps the figure of the move out of the sliding layers', () => {
+    const gridBefore = { beats: GRID.map((b) => ({ ...b, ms: b.ms + 46 })), moveMs: 46 }
+    const { layers } = follow({ exactWhenPaused: true, playing: true, gridBefore })
+    const label = screen.getByTestId('cue-detail-grid-shift')
+    for (const layer of layers()) expect(layer).not.toContainElement(label)
+  })
+
   // Slid, the window drawn is the one the playhead had when it was last drawn: a click read
   // against it placed the cue up to half a window away from the bar under the pointer.
   it('places on the bar under a click as the wave stands now, though it slid since it was drawn', () => {
@@ -2212,5 +2625,369 @@ describe('CueWaveDetail following a playhead', () => {
     tick(bar(32) + 3000)
     fireEvent.wheel(screen.getByTestId('cue-detail'), { deltaX: 100, deltaY: 0 })
     expect(onScrub.mock.calls[0][0]).toBeGreaterThan(bar(32) + 3000)
+  })
+})
+
+// Cuadrar lays a grid tens of times a day: the new lines slide from where the old ones stood, by
+// the few pixels the fit moved them, so the eye sees where they went without the motion asking
+// for it. Only an action that lays the fit moves them, and only their own layer moves.
+describe('CueWaveDetail laying the grid Cuadrar fitted', () => {
+  const PX_PER_MS = 400 / (16 * 2000)
+  const later = (by: number) => GRID.map((b) => ({ ...b, ms: b.ms + by }))
+  const TRANSITION =
+    'transform var(--duration-state) var(--ease-standard), opacity var(--duration-state) var(--ease-standard)'
+  const live = () => screen.getByTestId('cue-detail-grid-live')
+  // The style the lines start from is the one the browser lays out before the transition is set.
+  const startOf = () => {
+    const el = live()
+    const starts: { transform: string; opacity: string; transition: string }[] = []
+    vi.spyOn(el, 'getBoundingClientRect').mockImplementation(() => {
+      starts.push({
+        transform: el.style.transform,
+        opacity: el.style.opacity,
+        transition: el.style.transition,
+      })
+      return {
+        left: 0,
+        top: 0,
+        width: 400,
+        height: 160,
+        right: 400,
+        bottom: 160,
+        x: 0,
+        y: 0,
+        toJSON: () => ({}),
+      }
+    })
+    return starts
+  }
+  const movedPx = (transform: string) =>
+    Number.parseFloat(transform.replace('translateX(', '').replace('px)', ''))
+  // As the editor does: the fit is laid in one commit and told in the same commit's layout phase.
+  function Laying({
+    grid,
+    before,
+    shown,
+    bars = 16,
+    quiet = false,
+    over = {},
+  }: {
+    grid: { ms: number; beat: number }[]
+    before: { ms: number; beat: number }[]
+    shown: ReturnType<typeof gridBeforeShown>
+    bars?: number
+    quiet?: boolean
+    over?: Partial<React.ComponentProps<typeof CueWaveDetail>>
+  }) {
+    // biome-ignore lint/correctness/useExhaustiveDependencies: each new grid is a fit laid, as the editor tells it, unless it is a hand edit.
+    useLayoutEffect(() => {
+      if (!quiet) shown.flash()
+    }, [grid, shown])
+    return (
+      <CueWaveDetail
+        source={null}
+        grid={grid}
+        cues={[{ key: 'a', ms: bar(33), kind: 1, color: null, pending: false }]}
+        selected={null}
+        playheadMs={bar(32)}
+        bars={bars}
+        quantize="bar"
+        onScrub={vi.fn()}
+        onZoom={vi.fn()}
+        gridBefore={{ beats: before, moveMs: null }}
+        gridBeforeShown={shown}
+        {...over}
+      />
+    )
+  }
+  const still = (
+    over: Partial<React.ComponentProps<typeof CueWaveDetail>> = {},
+    shown = gridBeforeShown(),
+  ) => {
+    const props = {
+      source: null,
+      grid: GRID,
+      cues: [],
+      selected: null,
+      playheadMs: bar(32),
+      bars: 16,
+      quantize: 'bar' as const,
+      onScrub: vi.fn(),
+      onZoom: vi.fn(),
+      gridBefore: { beats: later(46), moveMs: 46 },
+      gridBeforeShown: shown,
+      ...over,
+    }
+    const view = render(<CueWaveDetail {...props} />)
+    return {
+      shown,
+      rerender: (next: Partial<React.ComponentProps<typeof CueWaveDetail>>) =>
+        view.rerender(<CueWaveDetail {...props} {...next} />),
+    }
+  }
+
+  it('holds the new grid’s beats and bars and nothing else of the wave', () => {
+    render(<Laying grid={GRID} before={later(46)} shown={gridBeforeShown()} bars={8} />)
+    for (const id of ['cue-detail-beat', 'cue-detail-bar'])
+      for (const line of screen.getAllByTestId(id)) expect(live()).toContainElement(line)
+    for (const line of screen.getAllByTestId('cue-detail-grid-before'))
+      expect(live()).not.toContainElement(line)
+    expect(live()).not.toContainElement(screen.getByTestId('cue-detail-hot-A'))
+    expect(live()).not.toContainElement(screen.getByTestId('cue-detail').querySelector('canvas'))
+  })
+
+  it('slides the new lines from where the old grid stood to their place, on transform alone', () => {
+    const shown = gridBeforeShown()
+    const { rerender } = render(<Laying grid={GRID} before={later(46)} shown={shown} />)
+    const starts = startOf()
+    rerender(<Laying grid={later(46)} before={GRID} shown={shown} />)
+    expect(starts).toHaveLength(1)
+    expect(movedPx(starts[0].transform)).toBeCloseTo(-46 * PX_PER_MS, 6)
+    expect(starts[0]).toMatchObject({ opacity: '', transition: '' })
+    expect(live()).toHaveAttribute('data-laid', 'slide')
+    expect(live().style.transition).toBe(TRANSITION)
+    expect(live().style.transform).toBe('')
+    expect(live().style.willChange).toBe('transform')
+  })
+
+  // Nothing of the motion is left on the layer: no transform, and no layer the GPU keeps for good.
+  it('leaves the lines with no transform, transition or will-change once the slide ends', () => {
+    const shown = gridBeforeShown()
+    const { rerender } = render(<Laying grid={GRID} before={GRID} shown={shown} />)
+    rerender(<Laying grid={later(46)} before={GRID} shown={shown} />)
+    expect(live()).toHaveAttribute('data-laid', 'slide')
+    fireEvent.transitionEnd(live())
+    expect(live()).not.toHaveAttribute('data-laid')
+    expect(live().getAttribute('style') ?? '').toBe('')
+  })
+
+  // A press halfway through the last slide goes on from where the lines are on screen.
+  it('goes on from where the lines are when a grid is laid again halfway', () => {
+    const shown = gridBeforeShown()
+    const { rerender } = render(<Laying grid={GRID} before={GRID} shown={shown} />)
+    rerender(<Laying grid={later(46)} before={GRID} shown={shown} />)
+    const el = live()
+    expect(el).toHaveAttribute('data-laid', 'slide')
+    const real = window.getComputedStyle.bind(window)
+    vi.spyOn(window, 'getComputedStyle').mockImplementation((of, pseudo) =>
+      of === el && el.dataset.laid
+        ? ({ transform: 'matrix(1, 0, 0, 1, 0.3, 0)', opacity: '1' } as CSSStyleDeclaration)
+        : real(of, pseudo),
+    )
+    const starts = startOf()
+    rerender(<Laying grid={later(80)} before={later(46)} shown={shown} />)
+    expect(movedPx(starts[0].transform)).toBeCloseTo(-34 * PX_PER_MS + 0.3, 6)
+    expect(live()).toHaveAttribute('data-laid', 'slide')
+  })
+
+  // ⌘Z back onto a fit after the DJ moved its grid by hand lays the fit again, and its lines
+  // jumped back to the grid the fit replaced to slide the whole way from there, past where they
+  // stood. They go from the lines on screen.
+  it('slides from the lines on screen, not the grid the fit replaced, when an undo lays it again', () => {
+    const shown = gridBeforeShown()
+    const { rerender } = render(<Laying grid={GRID} before={GRID} shown={shown} quiet />)
+    rerender(<Laying grid={later(46)} before={GRID} shown={shown} />)
+    fireEvent.transitionEnd(live())
+    rerender(<Laying grid={later(166)} before={GRID} shown={shown} quiet />)
+    const starts = startOf()
+    rerender(<Laying grid={later(46)} before={GRID} shown={shown} />)
+    expect(starts).toHaveLength(1)
+    expect(movedPx(starts[0].transform)).toBeCloseTo(120 * PX_PER_MS, 6)
+    expect(live()).toHaveAttribute('data-laid', 'slide')
+  })
+
+  // An Accept under a quick review lays the very grid the proposal already drew.
+  it('moves nothing where the lines drawn before are the grid laid', () => {
+    const shown = gridBeforeShown()
+    const { rerender } = render(<Laying grid={later(46)} before={GRID} shown={shown} quiet />)
+    rerender(<Laying grid={later(46).map((b) => ({ ...b }))} before={GRID} shown={shown} />)
+    expect(live()).not.toHaveAttribute('data-laid')
+    expect(live().getAttribute('style') ?? '').toBe('')
+  })
+
+  // While the track plays the wave slides outside React: laying the grid is no reason to draw
+  // it again, nor is the end of the slide.
+  it('lays the grid on a playing wave with no render of its own', () => {
+    const shown = gridBeforeShown()
+    const head = playheadStore(bar(32))
+    const renders = vi.fn()
+    const tree = (grid: { ms: number; beat: number }[], quiet: boolean) => (
+      <Profiler id="laid" onRender={renders}>
+        <Laying
+          grid={grid}
+          before={GRID}
+          shown={shown}
+          quiet={quiet}
+          over={{ head, playing: true, exactWhenPaused: true }}
+        />
+      </Profiler>
+    )
+    const { rerender } = render(tree(GRID, true))
+    renders.mockClear()
+    rerender(tree(later(46), true))
+    const handEdit = renders.mock.calls.length
+    rerender(tree(GRID, true))
+    renders.mockClear()
+    rerender(tree(later(46), false))
+    expect(live()).toHaveAttribute('data-laid', 'slide')
+    expect(screen.getAllByTestId('cue-detail-layer')[0]).toContainElement(live())
+    expect(screen.getAllByTestId('cue-detail-layer')[0].style.transform).not.toContain('0.575')
+    expect(renders).toHaveBeenCalledTimes(handEdit)
+    renders.mockClear()
+    act(() => head.set(bar(32) + 16))
+    fireEvent.transitionEnd(live())
+    expect(renders).not.toHaveBeenCalled()
+  })
+
+  // A new tempo opens the lines like a fan: no one slide carries each to its place.
+  it('fades in a grid whose lines part from the old ones, with no slide', () => {
+    const shown = gridBeforeShown()
+    const fanned = GRID.map((b) => ({ ...b, ms: b.ms * 1.01 }))
+    const { rerender } = render(<Laying grid={GRID} before={GRID} shown={shown} />)
+    const starts = startOf()
+    rerender(<Laying grid={fanned} before={GRID} shown={shown} />)
+    expect(starts).toEqual([{ transform: '', opacity: '0.4', transition: '' }])
+    expect(live()).toHaveAttribute('data-laid', 'fade')
+    expect(live().style.transition).toBe(TRANSITION)
+    expect(live().style.opacity).toBe('')
+    expect(live().style.willChange).toBe('')
+  })
+
+  it('fades in a grid that moved more than a slide carries', () => {
+    const shown = gridBeforeShown()
+    const { rerender } = render(<Laying grid={GRID} before={GRID} shown={shown} bars={1} />)
+    const starts = startOf()
+    rerender(<Laying grid={later(200)} before={GRID} shown={shown} bars={1} />)
+    expect(starts).toEqual([{ transform: '', opacity: '0.4', transition: '' }])
+  })
+
+  it('only fades where the DJ asked for less motion', () => {
+    vi.stubGlobal(
+      'matchMedia',
+      vi.fn((query: string) => ({
+        matches: query === '(prefers-reduced-motion: reduce)',
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+      })),
+    )
+    try {
+      const shown = gridBeforeShown()
+      const { rerender } = render(<Laying grid={GRID} before={later(46)} shown={shown} />)
+      const starts = startOf()
+      rerender(<Laying grid={later(46)} before={GRID} shown={shown} />)
+      expect(starts).toEqual([{ transform: '', opacity: '0.4', transition: '' }])
+      expect(live()).toHaveAttribute('data-laid', 'fade')
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  // Opening the editor, another track, a zoom or the DJ's own move of the grid lays no fit.
+  it('moves nothing as the wave opens, zooms or the grid changes by hand', () => {
+    const { rerender } = still()
+    const watch = new MutationObserver(() => {})
+    watch.observe(live(), { attributes: true, attributeFilter: ['data-laid', 'style'] })
+    rerender({ bars: 8 })
+    rerender({ grid: later(10) })
+    rerender({ playheadMs: bar(40) })
+    expect(watch.takeRecords()).toEqual([])
+    watch.disconnect()
+    expect(live()).not.toHaveAttribute('data-laid')
+    expect(live().getAttribute('style') ?? '').toBe('')
+  })
+
+  // A transition that changes nothing never ends, and would leave the layer marked as moving.
+  it('marks nothing where the fit moved no line on screen', () => {
+    const shown = gridBeforeShown()
+    const offScreen = GRID.map((b) => (b.ms > bar(100) ? { ...b, ms: b.ms + 46 } : b))
+    const { rerender } = render(<Laying grid={GRID} before={GRID} shown={shown} quiet />)
+    rerender(<Laying grid={offScreen} before={later(46)} shown={shown} />)
+    expect(live()).not.toHaveAttribute('data-laid')
+    expect(live().getAttribute('style') ?? '').toBe('')
+  })
+
+  // Cuadrar's own save mounts the editor anew a moment into the slide: the new wave goes on with
+  // it from where it is by the time gone, neither starting it over nor jumping to the end.
+  const mountedAnew = () => {
+    const starts: { transform: string; transition: string }[] = []
+    const rect = Element.prototype.getBoundingClientRect.call(document.body)
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: Element,
+    ) {
+      if (this instanceof HTMLElement && this.dataset.testid === 'cue-detail-grid-live')
+        starts.push({ transform: this.style.transform, transition: this.style.transition })
+      return rect
+    })
+    return starts
+  }
+  const slidOnce = (shown: ReturnType<typeof gridBeforeShown>) => {
+    vi.spyOn(Date, 'now').mockReturnValue(1_000_000)
+    const view = render(<Laying grid={GRID} before={GRID} shown={shown} />)
+    view.rerender(<Laying grid={later(46)} before={GRID} shown={shown} />)
+    expect(live()).toHaveAttribute('data-laid', 'slide')
+    return view
+  }
+  it('goes on with the slide from where it is when the wave mounts anew halfway', () => {
+    const shown = gridBeforeShown()
+    slidOnce(shown).unmount()
+    vi.spyOn(Date, 'now').mockReturnValue(1_000_080)
+    const starts = mountedAnew()
+    render(<Laying grid={later(46).map((b) => ({ ...b }))} before={GRID} shown={shown} quiet />)
+    expect(starts).toHaveLength(1)
+    expect(movedPx(starts[0].transform)).toBeCloseTo(-46 * PX_PER_MS, 6)
+    expect(starts[0].transition).toBe('')
+    expect(live()).toHaveAttribute('data-laid', 'slide')
+    expect(live().style.transition).toBe(
+      'transform var(--duration-state) var(--ease-standard) -80ms, opacity var(--duration-state) var(--ease-standard) -80ms',
+    )
+    expect(live().style.transform).toBe('')
+    fireEvent.transitionEnd(live())
+    expect(live().getAttribute('style') ?? '').toBe('')
+    cleanup()
+    render(<Laying grid={later(46)} before={GRID} shown={shown} quiet />)
+    expect(live()).not.toHaveAttribute('data-laid')
+  })
+
+  it('mounts anew with the lines in place once the slide is over, or on another grid', () => {
+    for (const [at, grid] of [
+      [1_000_200, later(46)],
+      [1_000_080, later(80)],
+    ] as const) {
+      const shown = gridBeforeShown()
+      slidOnce(shown).unmount()
+      vi.spyOn(Date, 'now').mockReturnValue(at)
+      render(<Laying grid={grid} before={GRID} shown={shown} quiet />)
+      expect(live()).not.toHaveAttribute('data-laid')
+      expect(live().getAttribute('style') ?? '').toBe('')
+      cleanup()
+    }
+  })
+
+  // A save read back, a busy button or anything else that draws the wave again with the very
+  // lines on screen lays nothing and stops nothing.
+  it('lets the slide run on through a redraw of the very lines it moves', () => {
+    const shown = gridBeforeShown()
+    const view = slidOnce(shown)
+    const style = live().getAttribute('style')
+    view.rerender(
+      <Laying grid={later(46).map((b) => ({ ...b }))} before={GRID} shown={shown} quiet />,
+    )
+    expect(live()).toHaveAttribute('data-laid', 'slide')
+    expect(live().getAttribute('style')).toBe(style)
+  })
+
+  // A hand move or a zoom halfway through a slide puts the lines where they belong at once: a
+  // slide meant for another grid or another zoom would carry them past it.
+  it('stops a slide where a hand edit or a zoom comes halfway', () => {
+    for (const next of [{ grid: later(56) }, { bars: 8 }]) {
+      const shown = gridBeforeShown()
+      const { rerender } = render(<Laying grid={GRID} before={GRID} shown={shown} />)
+      rerender(<Laying grid={later(46)} before={GRID} shown={shown} />)
+      expect(live()).toHaveAttribute('data-laid', 'slide')
+      rerender(<Laying grid={later(46)} before={GRID} shown={shown} quiet {...next} />)
+      expect(live()).not.toHaveAttribute('data-laid')
+      expect(live().getAttribute('style') ?? '').toBe('')
+      cleanup()
+    }
   })
 })

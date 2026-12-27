@@ -83,6 +83,15 @@ describe('registerReplacedIpc', () => {
     expect(store.list()).toEqual([{ ...entry, markedIn: ['rekordbox'] }])
   })
 
+  // Undo brings back a duplicate whose Serato cues stayed behind still amber in Serato.
+  it('restores the programs a replaced track left its cues in and refuses programs that do not exist', async () => {
+    const store = await setup()
+    await handler('replaced:restore')({}, { ...entry, cuesLeftIn: ['bogus'] })
+    expect(store.list()).toEqual([])
+    await handler('replaced:restore')({}, { ...entry, cuesLeftIn: ['serato'] })
+    expect(store.list()).toEqual([{ ...entry, cuesLeftIn: ['serato'] }])
+  })
+
   it('restores a moved marked track with its earlier paths and refuses earlier paths that are not paths', async () => {
     const store = await setup()
     const marked = { newPath: '/m/m.flac', marked: true, replacedAt: 2, pending: ['rekordbox'] }

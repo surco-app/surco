@@ -293,6 +293,29 @@ describe('Tooltip semantics', () => {
     expect(trigger).not.toHaveAttribute('aria-describedby')
   })
 
+  // A control can change its own description while the hint is up (a section folds under the
+  // focus and its summary joins it); putting the old one back on closing lost the change.
+  it('takes only itself out of a description that changed while it was up', () => {
+    const control = (described?: string): React.JSX.Element => (
+      <button type="button" data-testid="trigger" aria-describedby={described}>
+        Go
+        <Tooltip label="Helpful hint" />
+      </button>
+    )
+    const { rerender } = render(control('help'))
+    const trigger = screen.getByTestId('trigger')
+    fireEvent.focusIn(trigger)
+    expect(trigger.getAttribute('aria-describedby')).toBe(`help ${screen.getByRole('tooltip').id}`)
+    rerender(control('summary help'))
+    fireEvent.focusOut(trigger)
+    expect(screen.queryByRole('tooltip')).toBeNull()
+    expect(trigger.getAttribute('aria-describedby')).toBe('summary help')
+    fireEvent.focusIn(trigger)
+    rerender(control())
+    fireEvent.focusOut(trigger)
+    expect(trigger).not.toHaveAttribute('aria-describedby')
+  })
+
   // An icon button often carries the tooltip text as its aria-label too; describing it with
   // the same words would make VoiceOver say "Close, Close".
   it('does not describe a trigger whose name already is the tooltip text', () => {
@@ -490,5 +513,31 @@ describe('Tooltip flip', () => {
       if (original) Object.defineProperty(HTMLElement.prototype, 'offsetHeight', original)
       else Reflect.deleteProperty(HTMLElement.prototype, 'offsetHeight')
     }
+  })
+})
+
+// A confirmation raised with `shown` belongs to the button, not to a pointer: it hangs under
+// the button with its right edge on the button's, so a button at the right edge of a dialog
+// keeps it inside the dialog whatever the length of the words in each language.
+describe('Tooltip shown', () => {
+  function Confirmed({ shown }: { shown: boolean }) {
+    return (
+      <button type="button" data-testid="trigger">
+        Go
+        <Tooltip label={shown ? 'Link copied' : ''} shown={shown} />
+      </button>
+    )
+  }
+
+  it('lines its right edge up with the right edge of its button, just under it', () => {
+    const { rerender } = render(<Confirmed shown={false} />)
+    const trigger = screen.getByTestId('trigger')
+    trigger.getBoundingClientRect = () =>
+      ({ left: 500, right: 540, top: 12, bottom: 40, width: 40, height: 28 }) as DOMRect
+    rerender(<Confirmed shown />)
+    const tip = screen.getByRole('tooltip')
+    expect(tip.style.left).toBe('540px')
+    expect(tip.style.transform).toBe('translate(-100%, 0)')
+    expect(Number.parseFloat(tip.style.top)).toBeGreaterThan(40)
   })
 })

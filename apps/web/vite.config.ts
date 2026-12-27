@@ -1,4 +1,5 @@
 import { readFile } from 'node:fs/promises'
+import { resolve } from 'node:path'
 import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
 import { defineConfig, type Plugin } from 'vite'
@@ -30,4 +31,12 @@ export function jsonDigests(): Plugin {
 
 export default defineConfig({
   plugins: [jsonDigests(), react(), tailwindcss()],
+  // The site draws shared cue flows with the desktop's own code. The website never has the
+  // private grid engine, so it gets the basic one.
+  resolve: {
+    alias: {
+      '@surco/grid-engine-impl': resolve(__dirname, '../desktop/src/shared/gridEngine/basic.ts'),
+      '@surco/shared': resolve(__dirname, '../desktop/src/shared'),
+    },
+  },
 })

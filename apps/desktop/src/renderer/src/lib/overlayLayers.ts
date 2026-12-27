@@ -1,3 +1,4 @@
+import type { TransferRequest } from '../../../shared/transferPlan'
 import type { SourceNode, UsbProgram } from '../../../shared/types'
 import type { ActiveModal } from '../hooks/useOverlays'
 import type { FillTarget } from '../hooks/useSessionRun'
@@ -11,6 +12,11 @@ export type CopiesOpening = {
   key: number
 }
 
+export type SplitSideOpening = {
+  track: TrackItem
+  key: number
+}
+
 export type UsbOpening = {
   preselect: string | null
   source: UsbProgram
@@ -19,6 +25,11 @@ export type UsbOpening = {
 export type PasteTracklistOpening = {
   node: SourceNode
   create: boolean
+}
+
+export type TransferOpening = {
+  request: TransferRequest
+  nodes: SourceNode[]
 }
 
 export type SessionWizardOpening = {
@@ -35,6 +46,11 @@ export interface OverlayLayers {
   usbModal: UsbOpening | null
   pasteTracklist: PasteTracklistOpening | null
   sessionWizard: SessionWizardOpening | null
+  transferModal: TransferOpening | null
+  // The rules dialog of a smart list, open.
+  smartList: object | null
+  // The recorded side whose window is open.
+  splitSide: SplitSideOpening | null
 }
 
 export interface OverlayOpen {
@@ -50,6 +66,9 @@ export function overlayOpenOf({
   usbModal,
   pasteTracklist,
   sessionWizard,
+  transferModal,
+  smartList,
+  splitSide,
 }: OverlayLayers): OverlayOpen {
   const overlayOpen =
     activeModal !== null ||
@@ -57,7 +76,10 @@ export function overlayOpenOf({
     review !== null ||
     usbModal !== null ||
     pasteTracklist !== null ||
-    sessionWizard !== null
+    sessionWizard !== null ||
+    transferModal !== null ||
+    smartList !== null ||
+    splitSide !== null
   return { overlayOpen }
 }
 

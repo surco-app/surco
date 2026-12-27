@@ -4,7 +4,6 @@ import { I18nextProvider, useTranslation } from 'react-i18next'
 import { Outlet } from 'react-router-dom'
 import type { RouteRecord } from 'vite-react-ssg'
 import { Head } from 'vite-react-ssg'
-import App from './App'
 import Changelog from './components/Changelog'
 import ConvertPageView from './components/ConvertPage'
 import DonateCancel from './components/DonateCancel'
@@ -12,14 +11,17 @@ import DonateCompleted from './components/DonateCompleted'
 import Features from './components/Features'
 import GoogleAnalytics from './components/GoogleAnalytics'
 import Guide from './components/Guide'
+import MarkingWays from './components/MarkingWays'
 import NotFound from './components/NotFound'
 import Privacy from './components/Privacy'
 import ProductPageView from './components/ProductPage'
+import ScrollHome from './components/ScrollHome'
 import Stats from './components/Stats'
 import UseCasePage, { type UseCase } from './components/UseCase'
 import UseCases from './components/UseCases'
 import { LANGUAGES, type Language, loadI18n } from './i18n'
 import { CONVERT_PAGES, type ConvertPage } from './lib/convertPages'
+import { loadCueFlowWords } from './lib/cueFlowWords'
 import { HOME, PAGES } from './lib/nav'
 import {
   PRODUCT_PAGE_IDS,
@@ -28,6 +30,7 @@ import {
   productCopy,
   productPath,
 } from './lib/productPages'
+import { SCROLL_HOME } from './lib/scrollHomeCopy'
 import { alternates, productJsonLd, SOFTWARE_BASE, siteJsonLd } from './lib/seo'
 import { SITE } from './lib/sitemap'
 import { type RecipePage, recipePages } from './lib/useCases'
@@ -39,6 +42,7 @@ const USE_CASES_PATHS = PAGES.useCases
 const CHANGELOG_PATHS = PAGES.changelog
 const PRIVACY_PATHS = PAGES.privacy
 const STATS_PATHS = PAGES.stats
+const MARKING_WAYS_PATHS = PAGES.markingWays
 
 function localized(lng: Language, page: ReactNode, releases = false) {
   return {
@@ -87,7 +91,7 @@ function LocalizedApp({ lng }: { lng: Language }) {
   return (
     <>
       <DocumentHead lng={lng} />
-      <App />
+      <ScrollHome copy={SCROLL_HOME[lng]} />
     </>
   )
 }
@@ -374,6 +378,36 @@ function LocalizedStats({ lng }: { lng: Language }) {
   )
 }
 
+function MarkingWaysHead({ lng }: { lng: Language }) {
+  const { t } = useTranslation()
+  const url = SITE + MARKING_WAYS_PATHS[lng]
+  return (
+    <Head>
+      <html lang={t('meta.htmlLang')} />
+      <title>{t('markingWays.metaTitle')}</title>
+      <meta name="description" content={t('markingWays.metaDescription')} />
+      <link rel="canonical" href={url} />
+      {alternateLinks(MARKING_WAYS_PATHS)}
+      <meta property="og:locale" content={t('meta.ogLocale')} />
+      <meta property="og:url" content={url} />
+      <meta property="og:title" content={t('markingWays.metaTitle')} />
+      <meta property="og:description" content={t('markingWays.metaDescription')} />
+      <meta name="twitter:title" content={t('markingWays.metaTitle')} />
+      <meta name="twitter:description" content={t('markingWays.metaDescription')} />
+    </Head>
+  )
+}
+
+function SharedFlowHead() {
+  const { t } = useTranslation()
+  return (
+    <Head>
+      <html lang={t('meta.htmlLang')} />
+      <title>{`${t('sharedFlow.kicker')} · Surco`}</title>
+    </Head>
+  )
+}
+
 function NotFoundPage() {
   return (
     <>
@@ -432,6 +466,21 @@ export const routes: RouteRecord[] = [
           path: paths[lng].slice(1),
           ...localized(lng, <Page lng={lng} />, paths === CHANGELOG_PATHS),
         })),
+        {
+          path: MARKING_WAYS_PATHS[lng].slice(1),
+          lazy: async () => {
+            const [i18n, words] = await Promise.all([loadI18n(lng), loadCueFlowWords(lng)])
+            return {
+              element: (
+                <I18nextProvider i18n={i18n}>
+                  <MarkingWaysHead lng={lng} />
+                  <MarkingWays words={words} />
+                </I18nextProvider>
+              ),
+            }
+          },
+          entry: 'src/routes.tsx',
+        },
         ...CONVERT_PAGES.map((page) => ({
           path: PAGES[page][lng].slice(1),
           ...localized(lng, <LocalizedConvert lng={lng} page={page} />),
@@ -458,6 +507,24 @@ export const routes: RouteRecord[] = [
             <DonateCancel />
           </NoIndex>
         ),
+        entry: 'src/routes.tsx',
+      },
+      // The flow a DJ shared travels in the hash, which never reaches the server, so the page is
+      // one English shell for every language and only the browser draws the flow.
+      {
+        path: 'marcar',
+        lazy: async () => {
+          const { default: SharedFlowPage } = await import('./components/SharedFlow')
+          return {
+            element: (
+              <NoIndex>
+                <SharedFlowPage i18n={await loadI18n('en')}>
+                  <SharedFlowHead />
+                </SharedFlowPage>
+              </NoIndex>
+            ),
+          }
+        },
         entry: 'src/routes.tsx',
       },
       {

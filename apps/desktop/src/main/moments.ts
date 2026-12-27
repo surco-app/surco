@@ -9,6 +9,7 @@ type Serial = <T>(task: () => Promise<T>) => Promise<T>
 export function createMoments(sessions: Record<LibraryProgram, SessionBackup>): {
   begin: (reason: CopyReason, programs?: readonly LibraryProgram[]) => void
   beginLoose: (collectionPath: string) => void
+  hold: (programs: readonly LibraryProgram[], on: boolean) => void
   duringRunFlush: <T>(task: () => Promise<T>) => Promise<T>
   runFlush: <T>(
     serial: Serial,
@@ -30,6 +31,9 @@ export function createMoments(sessions: Record<LibraryProgram, SessionBackup>): 
     },
     beginLoose: (collectionPath) => {
       for (const program of PROGRAMS) sessions[program].beginLoose(collectionPath)
+    },
+    hold: (programs, on) => {
+      for (const program of programs) sessions[program].hold(on)
     },
     duringRunFlush,
     runFlush: (serial, batchOpen, flush) =>

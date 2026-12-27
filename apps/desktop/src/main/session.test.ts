@@ -183,6 +183,39 @@ describe('session store', () => {
     expect(bad.declick).toBeUndefined()
   })
 
+  // Kept apart from the edits, so a row nobody edited is not saved as one.
+  it('round-trips what the files already carry and drops malformed entries', async () => {
+    const kept = join(app.getPath('userData'), 'kept.wav')
+    writeFileSync(kept, 'x')
+    const dials = {
+      normalize: {
+        value: { mode: 'peak' as const, targetLufs: -14, truePeakDb: -1, peakDb: -0.5 },
+        at: 1_700_000_000_000,
+      },
+      clicks: { value: 'soft' as const, at: 1_700_000_000_000 },
+      noise: { value: 'medium' as const, at: 1_700_000_005_000 },
+    }
+    saveLastSession([kept], {}, undefined, { [kept]: { dials, duration: 200.5 } })
+    expect(await loadLastSession()).toEqual({
+      paths: [kept],
+      edits: {},
+      baked: { [kept]: { dials, duration: 200.5 } },
+    })
+    saveLastSession([kept], {}, undefined, {
+      [kept]: {
+        dials: {
+          normalize: { value: { mode: 'loud' }, at: 1 },
+          clicks: { value: 'max', at: 1 },
+          noise: { value: 'medium', at: 'now' },
+        } as never,
+        duration: 'long' as never,
+      },
+    })
+    expect((await loadLastSession()).baked).toEqual({ [kept]: { dials: {} } })
+    saveLastSession([kept], {}, undefined, { [kept]: 'yes' as never })
+    expect((await loadLastSession()).baked).toBeUndefined()
+  })
+
   // The next release applied reads it field by field, so a hand-edited value that is not
   // the known shape reads as "no release remembered" rather than breaking that apply.
   it('round-trips what the applied release wrote and drops a malformed one', async () => {
@@ -304,9 +337,22 @@ describe('session store', () => {
     writeFileSync(kept, 'x')
     writeFileSync(cover, 'img')
     saveLastSession([kept], { [kept]: edit({ coverPath: cover }) })
-    const restored = (await loadLastSession()).edits[kept]
-    expect(restored.coverPath).toBe(cover)
-    expect(restored.coverUrl).toContain(`data:image/png;base64,preview:${cover}`)
+    const restored = await loadLastSession()
+    expect(restored.edits[kept].coverPath).toBe(cover)
+    expect(restored.coverPreviews?.[cover]).toContain(`data:image/png;base64,preview:${cover}`)
+  })
+
+  // The answer crosses to the window as a copy, and a shared string is copied once per track:
+  // a 500 KB cover picked for 200 tracks sent 100 MB at launch.
+  it('sends the preview of a cover shared by many tracks once', async () => {
+    const dir = app.getPath('userData')
+    const cover = join(dir, 'shared-cover.png')
+    writeFileSync(cover, 'img')
+    const paths = Array.from({ length: 20 }, (_, i) => join(dir, `shared-${i}.wav`))
+    for (const path of paths) writeFileSync(path, 'x')
+    saveLastSession(paths, Object.fromEntries(paths.map((p) => [p, edit({ coverPath: cover })])))
+    const sent = JSON.stringify(await loadLastSession())
+    expect(sent.split(`preview:${cover}`)).toHaveLength(2)
   })
 
   // Clearing the list is a deliberate start-over; the next launch must not offer the

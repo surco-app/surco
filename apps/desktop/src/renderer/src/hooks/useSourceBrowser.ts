@@ -17,6 +17,7 @@ import {
 } from '../lib/appleMusicSource'
 import { matchingEntriesFor } from '../lib/matchingPaths'
 import { takeOwnRemoval } from '../lib/ownRemovals'
+import { openDuringRun, useReviewRun } from '../lib/reviewRun'
 import { SOURCE_PROGRAMS, SOURCE_READ } from '../lib/sourcePrograms'
 import { keepOpenRows, toReviewEntriesFor } from '../lib/toReview'
 import { useProgramsAvailable } from './useProgramsAvailable'
@@ -37,6 +38,8 @@ export interface SourceBrowser {
   playlistPending: boolean
   tree: SourceNode[] | undefined
   treeFailed: boolean
+  // To review's node waits on the whole collection, read about a second after the library.
+  toReviewReading: boolean
   libraryMissing: boolean
   entries: SourcePlaylistEntry[] | undefined
   entriesLoading: boolean
@@ -274,30 +277,49 @@ export function useSourceBrowser({
       : otherCount && otherCount > 0
         ? otherCount
         : undefined
+  // A DJ program opens on All tracks, the first list of its tree. Music's tree starts with
+  // Recently added, its library playlist below it, so Music opens on that.
   const startingPlaylist = useMemo(
     () =>
-      (recent.data ?? 0) > 0
-        ? { id: RECENTLY_ADDED_ID, name: tr('sources.recentlyAdded'), folders: [] }
-        : (all.data ?? 0) > 0
+      program !== null
+        ? (all.data ?? 0) > 0
           ? { id: ALL_TRACKS_ID, name: tr('sources.allTracks'), folders: [] }
+          : null
+        : (recent.data ?? 0) > 0
+          ? { id: RECENTLY_ADDED_ID, name: tr('sources.recentlyAdded'), folders: [] }
           : null,
-    [recent.data, all.data, tr],
+    [program, recent.data, all.data, tr],
   )
   const playlist = source ? (playlists[source] ?? (hasRecent ? startingPlaylist : null)) : null
   const reviewOpen = program !== null && playlist?.id === TO_REVIEW_ID
   const shownReview = useRef<SourcePlaylistEntry[] | undefined>(undefined)
+  const run = useReviewRun()
   const reviewRows = useMemo(() => {
     const rows =
       reviewOpen && toReviewEntries
-        ? keepOpenRows(shownReview.current ?? [], toReviewEntries, selectedPaths)
+        ? keepOpenRows(
+            shownReview.current ?? [],
+            toReviewEntries,
+            openDuringRun(selectedPaths, run),
+          )
         : toReviewEntries
     shownReview.current = reviewOpen ? rows : undefined
     return rows
-  }, [reviewOpen, toReviewEntries, selectedPaths])
+  }, [reviewOpen, toReviewEntries, selectedPaths, run])
   const shownTree = useMemo(
     () =>
       hasRecent && tree.data
         ? [
+            ...(all.data !== undefined
+              ? [
+                  {
+                    id: ALL_TRACKS_ID,
+                    name: tr('sources.allTracks'),
+                    kind: 'playlist' as const,
+                    count: all.data,
+                  },
+                ]
+              : []),
             ...(recent.data !== undefined
               ? [
                   {
@@ -315,16 +337,6 @@ export function useSourceBrowser({
                     name: tr('sources.toReview'),
                     kind: 'playlist' as const,
                     count: reviewCount,
-                  },
-                ]
-              : []),
-            ...(all.data !== undefined
-              ? [
-                  {
-                    id: ALL_TRACKS_ID,
-                    name: tr('sources.allTracks'),
-                    kind: 'playlist' as const,
-                    count: all.data,
                   },
                 ]
               : []),
@@ -464,9 +476,7 @@ export function useSourceBrowser({
     source,
     playlist,
     playlistPending:
-      source !== null &&
-      playlist === null &&
-      (recent.isPending || (program !== null && all.isPending)),
+      source !== null && playlist === null && (program !== null ? all.isPending : recent.isPending),
     tree:
       source === 'appleMusic' && shownTree
         ? withReadCounts(shownTree, (id) => {
@@ -477,6 +487,7 @@ export function useSourceBrowser({
           })
         : shownTree,
     treeFailed: tree.isError,
+    toReviewReading: reviewHere && allForMatching.isLoading,
     libraryMissing:
       program !== null && SOURCE_PROGRAMS[program].missingLibraryCheck && found[program] === false,
     entries: shownEntries,

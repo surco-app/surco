@@ -149,7 +149,12 @@ describe('Convert into AIFF while Engine DJ is open and follows moves', () => {
         addToEngineDj: true,
       },
     })
-    await surco.drop(crate)
+    // Replace in library for the track Engine has, then a loose download: a selection with
+    // both would copy the library one, which never reaches Engine.
+    await surco.drop(join(crate, 'a.flac'))
+    surco.patchTrack('a.flac', { held: 'listed' })
+    await surco.convertAll('confirm', 'aiff', 'library')
+    await surco.drop(join(crate, 'b.flac'))
     await surco.convertAll()
   }, 60_000)
 

@@ -14,6 +14,16 @@ describe('index.css', () => {
     const rule = /details::details-content\s*\{([^}]*)\}/.exec(reducedMotionBlock())?.[1] ?? ''
     expect(rule).toContain('transition: none')
   })
+
+  // Smooth, the header's Download ran through eleven thousand pixels of black and white rooms.
+  it('jumps at once on the moving home and keeps gliding everywhere else', () => {
+    const smooth = css.indexOf('\nhtml {\n  scroll-behavior: smooth;')
+    const jump = css.search(
+      /\nhtml:has\(\.portada\[data-motion\]\) \{\n {2}scroll-behavior: auto;\n\}/,
+    )
+    expect(smooth).toBeGreaterThan(-1)
+    expect(jump).toBeGreaterThan(smooth)
+  })
 })
 
 describe('family typography', () => {

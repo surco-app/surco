@@ -1,6 +1,6 @@
+import { csvHas, GENRE_WHOLE, splitCsv, toggleCsv } from '../../../shared/csv'
 import type { MetaTextKey, TrackMetadata } from '../../../shared/types'
 import type { TrackItem } from '../types'
-import { csvHas, splitCsv, toggleCsv } from './csv'
 
 // The release-level fields, the ones every track on an album shares, so setting one
 // across a multi-selection is meaningful, plus Comment, which a batch of downloads shares
@@ -53,9 +53,7 @@ export interface TagList {
 
 export const GROUPING_TAGS: TagList = { key: 'grouping' }
 
-// Discogs names one genre "Folk, World, & Country": split on its commas it would become
-// three tags. Apple Music keeps the field as one text either way.
-export const GENRE_TAGS: TagList = { key: 'genre', whole: ['Folk, World, & Country'] }
+export const GENRE_TAGS: TagList = { key: 'genre', whole: GENRE_WHOLE }
 
 export type TagListState = 'all' | 'some' | 'none'
 

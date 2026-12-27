@@ -7,10 +7,11 @@ import type { PlaylistsDisabled } from '../lib/fieldSpecs'
 import { FLOAT_SURFACE } from '../lib/floatSurface'
 import { lastInputWasKeyboard } from '../lib/inputModality'
 import { useOpenSettings } from '../lib/openSettingsContext'
+import { playlistIdsUnder } from '../lib/playlistEdits'
 import { type PopoverPlacement, popoverPlacement } from '../lib/popoverPlacement'
 import { type PlaylistOption, targetKey } from '../lib/rekordboxPlaylists'
 import { SOURCE_PROGRAMS } from '../lib/sourcePrograms'
-import { playlistIdsUnder } from './CheckTree'
+import { FIELD_ROW_CLASS, FIELD_STACKED_LABEL_CLASS } from './Field'
 import { chosenIdsOf, PlaylistTree, type Token } from './PlaylistTree'
 import { LIBRARY_ICON } from './SourceIcons'
 import { Tooltip } from './Tooltip'
@@ -53,8 +54,6 @@ function TreePopover({
   tree,
   options,
   tokens,
-  locked,
-  count,
   onToggle,
   onClose,
 }: {
@@ -62,8 +61,6 @@ function TreePopover({
   tree: readonly SourceNode[]
   options: readonly PlaylistOption[]
   tokens: readonly Token[]
-  locked?: readonly string[]
-  count?: number
   onToggle: (target: RekordboxPlaylistTarget, on: boolean) => void
   onClose: () => void
 }): React.JSX.Element {
@@ -94,7 +91,7 @@ function TreePopover({
       role="dialog"
       aria-label={tr('editor.playlists.options', { app })}
       style={{ maxHeight: place?.maxHeight }}
-      className={`${FLOAT_SURFACE} animate-pop-flat absolute right-0 left-0 z-20 flex flex-col overflow-hidden ${
+      className={`${FLOAT_SURFACE} animate-pop-flat absolute right-0 left-0 z-30 flex flex-col overflow-hidden ${
         place?.side === 'up' ? 'bottom-full mb-1 origin-bottom' : 'top-full mt-1 origin-top'
       }`}
     >
@@ -102,9 +99,6 @@ function TreePopover({
         tree={tree}
         options={options}
         tokens={tokens}
-        locked={locked}
-        count={count}
-        app={app}
         onToggle={onToggle}
         onEscape={onClose}
       />
@@ -120,8 +114,6 @@ function TreeField({
   tree,
   options,
   tokens,
-  locked,
-  count,
   onToggle,
 }: {
   library: PlaylistLibrary
@@ -131,8 +123,6 @@ function TreeField({
   tree: readonly SourceNode[]
   options: readonly PlaylistOption[]
   tokens: readonly Token[]
-  locked?: readonly string[]
-  count?: number
   onToggle: (target: RekordboxPlaylistTarget, on: boolean) => void
 }): React.JSX.Element {
   const { t: tr } = useTranslation()
@@ -154,20 +144,21 @@ function TreeField({
   }, [open])
 
   const parts = whereParts(tree, tokens)
+  const unknown = disabled === 'reading' || disabled === 'unreadable'
   const app = tr(`sources.${library}`)
   const Icon = LIBRARY_ICON[library]
   return (
-    <div data-testid={fieldTestId(library, testId)} className="group block beside:contents">
+    <div data-testid={fieldTestId(library, testId)} className={FIELD_ROW_CLASS}>
       <label
         htmlFor={disabled === 'unconfirmed' ? undefined : buttonId}
         data-testid="playlists-field-label"
-        className="mb-1.5 compact:mb-0.5 flex items-center gap-1.5 text-xs font-medium text-fg-dim beside:col-start-1 beside:mb-0 beside:min-h-[34px] compact:beside:min-h-[30px] beside:max-w-32 beside:flex-row-reverse beside:justify-start beside:text-right"
+        className={FIELD_STACKED_LABEL_CLASS}
       >
+        <Icon size={12} />
         <span aria-hidden="true">{app}</span>
         <span className="sr-only">{label}</span>
-        <Icon size={12} />
       </label>
-      <div ref={rootRef} className="relative min-w-0 beside:col-start-2">
+      <div ref={rootRef} className="relative min-w-0">
         {/* Until the collection is confirmed nothing here can be picked: the field was a
             dead box whose sentence about where to set it up was cut off. A short button
             takes the DJ to that program's settings, the sentence kept for hover. */}
@@ -176,7 +167,7 @@ function TreeField({
             type="button"
             data-testid="playlists-set-up"
             onClick={() => openSettings('programs', library)}
-            className="press flex h-[34px] compact:h-[30px] w-full items-center rounded-lg border border-[var(--color-line-strong)] px-2.5 text-sm text-fg-muted hover:bg-[var(--color-line)] hover:text-fg"
+            className="press flex h-[34px] compact:h-[30px] w-full items-center pl-[11px] text-left text-sm text-[var(--color-accent)] hover:underline"
           >
             <Tooltip label={tr('editor.playlists.unconfirmed')} />
             {tr('editor.playlists.setUp')}
@@ -190,10 +181,11 @@ function TreeField({
             aria-expanded={open}
             aria-haspopup="dialog"
             aria-describedby={tokens.length > 0 ? `${countId} ${whereId}` : countId}
-            disabled={disabled === 'checking'}
+            disabled={disabled !== undefined}
+            aria-busy={disabled === 'reading' || undefined}
             onClick={() => setOpen((v) => !v)}
-            className={`flex h-[34px] compact:h-[30px] w-full items-center gap-2 rounded-lg border bg-[var(--color-field-rest)] px-2.5 text-left text-sm outline-none transition-colors hover:bg-[var(--color-hover)]/50 focus-visible:border-[var(--color-accent)] disabled:cursor-not-allowed disabled:opacity-40 ${
-              open ? 'border-[var(--color-accent)]' : 'border-[var(--color-line-strong)]'
+            className={`flex h-[34px] compact:h-[30px] w-full items-center gap-2 rounded-lg pr-2.5 pl-[11px] text-left text-sm transition-colors disabled:cursor-not-allowed disabled:opacity-40 enabled:hover:bg-[var(--color-hover)] ${
+              open ? 'bg-[var(--color-hover)]' : ''
             }`}
           >
             {tokens.length > 0 ? (
@@ -231,7 +223,7 @@ function TreeField({
               </>
             ) : (
               <span id={countId} className="min-w-0 flex-1 truncate text-fg-faint">
-                {tr('editor.playlists.placeholder')}
+                {!unknown && tr('editor.playlists.placeholder')}
               </span>
             )}
             <ChevronDown size={12} className="shrink-0 text-fg-faint" aria-hidden="true" />
@@ -243,8 +235,6 @@ function TreeField({
             tree={tree}
             options={options}
             tokens={tokens}
-            locked={locked}
-            count={count}
             onToggle={onToggle}
             onClose={() => {
               setOpen(false)
@@ -264,7 +254,6 @@ export function PlaylistsField({
   tree,
   options,
   value,
-  locked,
   onChange,
 }: {
   library?: PlaylistLibrary
@@ -273,7 +262,6 @@ export function PlaylistsField({
   tree: SourceNode[]
   options: PlaylistOption[]
   value: RekordboxPlaylistTarget[]
-  locked?: readonly string[]
   onChange: (next: RekordboxPlaylistTarget[]) => void
 }): React.JSX.Element {
   return (
@@ -285,7 +273,6 @@ export function PlaylistsField({
       tree={tree}
       options={options}
       tokens={value.map((target) => ({ target, state: 'all' }))}
-      locked={locked}
       onToggle={(target, on) =>
         onChange(on ? [...value, target] : value.filter((t) => targetKey(t) !== targetKey(target)))
       }
@@ -300,8 +287,6 @@ export function PlaylistsBulkField({
   tree,
   options,
   states,
-  locked,
-  count,
   onToggle,
 }: {
   library?: PlaylistLibrary
@@ -310,8 +295,6 @@ export function PlaylistsBulkField({
   tree: SourceNode[]
   options: PlaylistOption[]
   states: Token[]
-  locked?: readonly string[]
-  count?: number
   onToggle: (target: RekordboxPlaylistTarget, on: boolean) => void
 }): React.JSX.Element {
   return (
@@ -323,8 +306,6 @@ export function PlaylistsBulkField({
       tree={tree}
       options={options}
       tokens={states}
-      locked={locked}
-      count={count}
       onToggle={onToggle}
     />
   )

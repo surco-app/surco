@@ -222,6 +222,58 @@ describe.each(['mp3', 'aiff', 'wav'] as const)('an ID3v2.4 %s', (ext) => {
   })
 })
 
+// ffmpeg names an ID3 conductor (TPE3, or a TXXX PERFORMER) "performer", the name a FLAC or
+// an M4A gives a different credit. Measured 22/12/2026 with the bundled ffmpeg: the inspector
+// listed it as a foreign tag beside the Conductor field, and a conversion to FLAC wrote it a
+// second time as PERFORMER, so the conductor came out of Surco also credited as a performer.
+describe.each(['mp3', 'aiff', 'wav'] as const)('the conductor of an %s', (ext) => {
+  function withConductor(txxx?: string[]): string {
+    const path = encodeSine(dir, `src${n++}`, ext)
+    const f = TagFile.createFromPath(path)
+    const id3 = f.getTag(TagTypes.Id3v2, true) as Id3v2Tag
+    id3.version = 4
+    const frame = txxx
+      ? Id3v2UserTextInformationFrame.fromDescription('PERFORMER')
+      : Id3v2TextInformationFrame.fromIdentifier(Id3v2FrameIdentifiers.TPE3)
+    frame.text = txxx ?? ['Karajan']
+    id3.addFrame(frame)
+    f.save()
+    f.dispose()
+    return path
+  }
+
+  it('reads as the Conductor field alone, not again as a foreign tag', async () => {
+    const read = await readMeta(withConductor())
+    expect(read.tags.conductor).toBe('Karajan')
+    expect(read.foreignTags.map((t) => t.name.toLowerCase())).not.toContain('performer')
+  })
+
+  it('reaches a FLAC as its CONDUCTOR, never as a PERFORMER credit', async () => {
+    const src = withConductor()
+    const out = await convert(src, 'flac', await edited(src))
+    const f = TagFile.createFromPath(out)
+    const xiph = f.getTag(TagTypes.Xiph, false) as XiphComment
+    expect(xiph.getField('CONDUCTOR')).toEqual(['Karajan'])
+    expect(xiph.getField('PERFORMER')).toEqual([])
+    f.dispose()
+  })
+
+  it.each(['flac', 'alac'] as const)(
+    'held in a TXXX with several values, reaches %s as no PERFORMER credit',
+    async (target) => {
+      const src = withConductor(['Karajan', 'Abbado'])
+      const out = await convert(src, target, await edited(src))
+      const f = TagFile.createFromPath(out)
+      const performer =
+        target === 'alac'
+          ? (f.tag as Mpeg4AppleTag).getItunesStrings(ITUNES, 'PERFORMER')
+          : (f.getTag(TagTypes.Xiph, false) as XiphComment).getField('PERFORMER')
+      f.dispose()
+      expect(performer).toEqual([])
+    },
+  )
+})
+
 describe('a FLAC', () => {
   it.each(['mp3', 'aiff', 'wav'] as const)('keeps its comments converted to %s', async (target) => {
     const src = flacSource()
@@ -253,6 +305,17 @@ describe('a FLAC', () => {
       expect((await readMeta(out)).tags.conductor).toBe('')
     },
   )
+
+  it('lists its PERFORMER credit among the foreign tags', async () => {
+    const src = flacSource()
+    const f = TagFile.createFromPath(src)
+    ;(f.getTag(TagTypes.Xiph, true) as XiphComment).setFieldAsStrings('PERFORMER', 'Jane (vocals)')
+    f.save()
+    f.dispose()
+    const read = await readMeta(src)
+    expect(read.foreignTags).toContainEqual({ name: 'PERFORMER', value: 'Jane (vocals)' })
+    expect(read.tags.conductor).toBe('')
+  })
 
   it('keeps its PERFORMER credit converted to ALAC', async () => {
     const src = flacSource()

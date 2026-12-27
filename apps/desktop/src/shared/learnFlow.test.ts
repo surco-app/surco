@@ -6,7 +6,7 @@ import { diagnoseLearnFlow, type LearnTrack, learnFlow } from './learnFlow'
 const BEATS = Array.from({ length: 1000 }, (_, i) => i * 500)
 const bar = (n: number): number => BEATS[n * 4]
 
-function track(dropBars: number[], flow: CueFlow = MY_FLOW): LearnTrack {
+function track(dropBars: number[], flow: CueFlow = MY_FLOW, soundFromMs?: number): LearnTrack {
   const out = flowOutcome({
     existing: [],
     drops: dropBars.map(bar),
@@ -15,6 +15,7 @@ function track(dropBars: number[], flow: CueFlow = MY_FLOW): LearnTrack {
     strong: [],
     phrases: [],
     flow,
+    soundFromMs,
   })
   if (out.status !== 'plan') throw new Error('the fixture flow must plan')
   return {
@@ -22,6 +23,7 @@ function track(dropBars: number[], flow: CueFlow = MY_FLOW): LearnTrack {
     cues: out.wanted.map(({ ms, kind, color }) => ({ ms, kind, color })),
     strong: [],
     phrases: [],
+    soundFromMs,
   }
 }
 
@@ -90,6 +92,65 @@ describe('learnFlow', () => {
       ...Array.from({ length: 5 }, () => track([8])),
     ]
     expect(learnFlow(tracks)?.flow.rules).toEqual(MY_FLOW.rules)
+  })
+
+  // Earlier versions put the start cue on the grid's first beat even in the silence before the
+  // music; now it goes on the first beat that sounds. A collection holds both, and both are the
+  // DJ's start cue.
+  it('learns the start cue from tracks marked on the silent first beat and on the first beat that sounds', () => {
+    const silence = BEATS[2]
+    const earlier = VICENT_DROPS.map((d) => ({ ...track(d), soundFromMs: silence }))
+    const now = VICENT_DROPS.map((d) => track(d, MY_FLOW, silence))
+    expect(learnFlow(earlier)?.flow.rules).toEqual(MY_FLOW.rules)
+    expect(learnFlow(now)?.flow.rules).toEqual(MY_FLOW.rules)
+    expect(learnFlow([...earlier.slice(0, 10), ...now.slice(10)])?.flow.rules).toEqual(
+      MY_FLOW.rules,
+    )
+  })
+
+  // A grid that starts three beats before the music: the start cue goes on the first beat
+  // that sounds, where Auto mark puts it. Checked against the grid's first beat, every such
+  // track counted as one whose start cue had moved, and the flow lost its coverage.
+  it('counts as matching a start cue on the first beat that sounds, as the flow itself places it', () => {
+    const soundFromMs = BEATS[3]
+    const sounding = (dropBar: number): LearnTrack => {
+      const out = flowOutcome({
+        existing: [],
+        drops: [bar(dropBar)],
+        previousDrops: [],
+        beats: BEATS,
+        strong: [],
+        phrases: [],
+        flow: MY_FLOW,
+        soundFromMs,
+      })
+      if (out.status !== 'plan') throw new Error('the fixture flow must plan')
+      const cues = out.wanted.map(({ ms, kind, color }) => ({ ms, kind, color }))
+      return { beats: BEATS, cues, strong: [], phrases: [], soundFromMs }
+    }
+    const tracks = [
+      ...Array.from({ length: 15 }, () => sounding(64)),
+      ...Array.from({ length: 5 }, () => sounding(8)),
+    ]
+    expect(tracks[19].cues.some((c) => c.ms === BEATS[3])).toBe(true)
+    const learned = learnFlow(tracks)
+    expect(learned?.flow.rules).toEqual(MY_FLOW.rules)
+    expect(learned?.coverage).toEqual({ matching: 20, marked: 20 })
+  })
+
+  // The collections this was written for were marked before Surco looked for the first beat
+  // that sounds: their start cue is on the first beat of the grid, in the silence. It is the
+  // same start cue, and a flow learned from them must still have its start rule.
+  it('counts as the start cue one left on the first beat of a grid that starts before the music', () => {
+    const old = (dropBar: number): LearnTrack => ({ ...track([dropBar]), soundFromMs: BEATS[3] })
+    const tracks = [
+      ...Array.from({ length: 15 }, () => old(64)),
+      ...Array.from({ length: 5 }, () => old(8)),
+    ]
+    expect(tracks[19].cues.some((c) => c.ms === BEATS[0])).toBe(true)
+    const learned = learnFlow(tracks)
+    expect(learned?.flow.rules).toEqual(MY_FLOW.rules)
+    expect(learned?.coverage).toEqual({ matching: 20, marked: 20 })
   })
 
   it('learns another DJ’s single green cue at 32 without a CALL, because each DJ marks differently', () => {

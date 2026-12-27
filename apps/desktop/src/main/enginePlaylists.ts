@@ -1,12 +1,13 @@
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import Database from 'better-sqlite3-multiple-ciphers'
 import { ALL_TRACKS_ID } from '../shared/allTracks'
 import { cueGridDrift } from '../shared/cueGrid'
-import { engineContentId } from '../shared/engineContent'
+import { engineContentId, engineSmartListId, engineSmartListUuid } from '../shared/engineContent'
 import { MAJOR_CAMELOT, MAJOR_NAMES, MINOR_CAMELOT, MINOR_NAMES } from '../shared/keyNames'
 import { mediaUrl } from '../shared/media'
+import { engineRatingToStarsTag } from '../shared/rating'
 import { RECENTLY_ADDED_ID } from '../shared/recentlyAdded'
 import type {
   AppleMusicTrackMeta,
@@ -17,12 +18,22 @@ import type {
   TrackCues,
 } from '../shared/types'
 import { engineCuesOf, readEnginePerformance } from './engineCues'
+import { openEngineFile } from './engineFile'
+import { type EnginePlays, enginePlaysKey, readEnginePlays } from './enginePlays'
 import { engineRowFinder } from './engineRows'
+import {
+  type ChainedList,
+  chainOrder,
+  type Linked,
+  mergeSiblings,
+  type PointedSmart,
+  SMARTLIST_TABLE,
+} from './engineSiblings'
+import { engineSmartListContent } from './engineSmartList'
+
+export { chainOrder }
 
 export type EngineDb = Database.Database
-
-const WAL_HEADER = 2
-const ROLLBACK_HEADER = 1
 
 export function engineDatabasePath(libraryDir: string): string {
   return join(libraryDir, 'Database2', 'm.db')
@@ -32,13 +43,7 @@ export function openEngineDb(libraryDir: string): EngineDb | null {
   if (!libraryDir) return null
   const file = engineDatabasePath(libraryDir)
   if (!existsSync(file)) return null
-  if (existsSync(`${file}-wal`)) return new Database(file, { readonly: true, fileMustExist: true })
-  const bytes = readFileSync(file)
-  if (bytes[18] !== WAL_HEADER || bytes[19] !== WAL_HEADER)
-    return new Database(file, { readonly: true, fileMustExist: true })
-  bytes[18] = ROLLBACK_HEADER
-  bytes[19] = ROLLBACK_HEADER
-  return new Database(bytes, { readonly: true })
+  return openEngineFile(file)
 }
 
 // Folds what SQLite still keeps beside m.db into it: the frames of its -wal, and the
@@ -74,34 +79,82 @@ export function foldEngineWal(file: string, { alone = false } = {}): boolean {
   }
 }
 
-interface Linked {
-  id: number
-  next: number
-}
-
-export function chainOrder<T extends Linked>(items: T[]): T[] {
-  const byId = new Map(items.map((i) => [i.id, i]))
-  const pointed = new Set(items.map((i) => i.next))
-  const sorted = [...items].sort((a, b) => a.id - b.id)
-  const seen = new Set<number>()
-  const out: T[] = []
-  const walk = (start: T): void => {
-    let at: T | undefined = start
-    while (at && !seen.has(at.id)) {
-      seen.add(at.id)
-      out.push(at)
-      at = byId.get(at.next)
-    }
-  }
-  for (const head of sorted.filter((i) => !pointed.has(i.id))) walk(head)
-  for (const rest of sorted) walk(rest)
-  return out
-}
-
 interface ListRow extends Linked {
   parent: number
   title: string
   n: number
+  hidden: boolean
+  counted: boolean
+}
+
+interface SmartRow {
+  id: string
+  next: string
+  nextPath: string
+  parentPath: string
+  title: string | null
+  rules: string | null
+}
+
+function hasSmartlists(db: EngineDb): boolean {
+  return db.prepare(SMARTLIST_TABLE).get() !== undefined
+}
+
+// Engine files a smart list under the titles of its folders from the top, each followed by
+// ';' ('' at the top, 'Bases;Sub;' two levels down), not under a playlist id.
+function pathsOf(rows: ListRow[]): Map<number, string> {
+  const byId = new Map(rows.map((r) => [r.id, r]))
+  const pathOf = (row: ListRow, depth = 0): string | null => {
+    if (row.parent === 0) return `${row.title};`
+    const parent = byId.get(row.parent)
+    if (!parent || depth > rows.length) return null
+    const above = pathOf(parent, depth + 1)
+    return above === null ? null : `${above}${row.title};`
+  }
+  const out = new Map<number, string>()
+  for (const r of rows) {
+    const path = pathOf(r)
+    if (path !== null) out.set(r.id, path)
+  }
+  return out
+}
+
+interface SmartLists {
+  pointers: Map<number, PointedSmart[]>
+  nodes: Map<string, SourceNode>
+}
+
+function smartListsByParent(db: EngineDb, paths: Map<number, string>): SmartLists {
+  const out: SmartLists = { pointers: new Map(), nodes: new Map() }
+  if (!hasSmartlists(db)) return out
+  const idOfPath = new Map<string, number>([['', 0]])
+  for (const [id, path] of paths) idOfPath.set(path, id)
+  const smart = db
+    .prepare(
+      `SELECT listUuid AS id, coalesce(nextListUuid, '') AS next,
+              coalesce(nextPlaylistPath, '') AS nextPath,
+              coalesce(parentPlaylistPath, '') AS parentPath, title, rules
+         FROM Smartlist`,
+    )
+    .all() as SmartRow[]
+  for (const s of smart) {
+    const parent = idOfPath.get(s.parentPath)
+    if (parent === undefined) continue
+    out.pointers.set(parent, [
+      ...(out.pointers.get(parent) ?? []),
+      { id: s.id, nextPath: s.nextPath, nextUuid: s.next },
+    ])
+    const content = s.rules === null ? null : engineSmartListContent(s.rules)
+    if (content === null) continue
+    out.nodes.set(s.id, {
+      id: engineSmartListId(s.id),
+      name: s.title ?? '',
+      kind: 'playlist',
+      smart: true,
+      ...(content === 'stems' && { unsupported: true as const }),
+    })
+  }
+  return out
 }
 
 export function readEngineTree(db: EngineDb): SourceNode[] {
@@ -109,30 +162,61 @@ export function readEngineTree(db: EngineDb): SourceNode[] {
     .prepare(
       `SELECT p.id, p.nextListId AS next, p.parentListId AS parent, p.title,
               (SELECT count(*) FROM PlaylistEntity e JOIN Track t ON t.id = e.trackId
-                WHERE e.listId = p.id) AS n
-         FROM Playlist p
-        WHERE coalesce(p.isPersisted, 1) = 1`,
+                WHERE e.listId = p.id) AS n,
+              coalesce(p.isPersisted, 1) = 0 AS hidden,
+              EXISTS (SELECT 1 FROM PlaylistEntity e
+                       WHERE e.listId = p.id AND e.membershipReference > 0) AS counted
+         FROM Playlist p`,
     )
     .all() as ListRow[]
   const byParent = new Map<number, ListRow[]>()
   for (const r of rows) byParent.set(r.parent, [...(byParent.get(r.parent) ?? []), r])
+  const paths = pathsOf(rows)
+  const smart = smartListsByParent(db, paths)
   const placed = new Set<number>()
-  const build = (parent: number): SourceNode[] =>
-    chainOrder(byParent.get(parent) ?? [])
-      .filter((r) => !placed.has(r.id))
-      .map((r) => {
+  // Engine shows a smart list among its folder's playlists where nextPlaylistPath says. One
+  // filed under a playlist with tracks and no child playlists follows it as a sibling instead,
+  // so the playlist keeps showing its tracks; under one with no tracks it is a group of smart
+  // lists, so a folder.
+  const build = (parent: number): SourceNode[] => {
+    const lists = chainOrder(byParent.get(parent) ?? [])
+    const byId = new Map(lists.map((r) => [r.id, r]))
+    const chained: ChainedList[] = lists.map((r) => ({ id: r.id, path: paths.get(r.id) ?? null }))
+    return mergeSiblings(chained, smart.pointers.get(parent) ?? []).flatMap(
+      (sibling): SourceNode[] => {
+        if ('smart' in sibling) {
+          const node = smart.nodes.get(sibling.smart)
+          return node ? [node] : []
+        }
+        const r = byId.get(sibling.list)
+        if (!r || r.hidden || placed.has(r.id)) return []
         placed.add(r.id)
         const children = build(r.id)
-        if (children.length > 0)
-          return {
+        if (children.some((c) => !c.smart) || (children.length > 0 && r.n === 0))
+          return [
+            {
+              id: String(r.id),
+              name: r.title,
+              kind: 'folder',
+              count: children.length,
+              children,
+            },
+          ]
+        // A playlist whose lists inside are all hidden still holds their tracks, counted as a
+        // folder's: Engine's writer leaves those rows to the hidden lists.
+        return [
+          {
             id: String(r.id),
             name: r.title,
-            kind: 'folder',
-            count: children.length,
-            children,
-          }
-        return { id: String(r.id), name: r.title, kind: 'playlist', count: r.n }
-      })
+            kind: 'playlist',
+            count: r.n,
+            ...(r.counted && { folderRows: true as const }),
+          },
+          ...children,
+        ]
+      },
+    )
+  }
   return build(0)
 }
 
@@ -148,6 +232,8 @@ interface EntityRow extends Linked {
   key: number | null
   albumArtId: number | null
   dateAdded: number | null
+  originUuid: string | null
+  originTrackId: number | null
 }
 
 function bpmText(row: EntityRow): string | undefined {
@@ -155,7 +241,7 @@ function bpmText(row: EntityRow): string | undefined {
   return bpm && bpm > 0 ? String(Number(bpm.toFixed(2))) : undefined
 }
 
-function metaOf(row: EntityRow): AppleMusicTrackMeta {
+function metaOf(row: EntityRow, plays: EnginePlays): AppleMusicTrackMeta {
   const meta: AppleMusicTrackMeta = {}
   const bpm = bpmText(row)
   if (bpm) meta.bpm = bpm
@@ -163,6 +249,8 @@ function metaOf(row: EntityRow): AppleMusicTrackMeta {
   const key = keyName(row.key)
   if (key) meta.key = key
   if (row.dateAdded && row.dateAdded > 0) meta.addedAt = row.dateAdded * 1000
+  const played = plays.get(enginePlaysKey(row.originUuid, row.originTrackId))
+  if (played) meta.playCount = played
   return meta
 }
 
@@ -219,7 +307,7 @@ function coverFiles(
 }
 
 const ROW_FIELDS =
-  't.id AS trackId, t.path, t.title, t.artist, t.length, t.bpm, t.bpmAnalyzed, t.rating, t.key, t.albumArtId, t.dateAdded'
+  't.id AS trackId, t.path, t.title, t.artist, t.length, t.bpm, t.bpmAnalyzed, t.rating, t.key, t.albumArtId, t.dateAdded, t.originDatabaseUuid AS originUuid, t.originTrackId'
 
 function recentSince(now: Date): number {
   return new Date(now.getFullYear(), now.getMonth(), now.getDate() - 30).getTime() / 1000
@@ -257,20 +345,29 @@ export function readEngineTrackCount(db: EngineDb): number {
 
 export function readEngineCollection(db: EngineDb, libraryDir: string): CollectionTrack[] {
   const rows = db
-    .prepare('SELECT id, path, title, artist, length FROM Track ORDER BY dateAdded DESC, id DESC')
+    .prepare(
+      `SELECT id, path, title, artist, length, rating, originDatabaseUuid AS originUuid, originTrackId
+         FROM Track ORDER BY dateAdded DESC, id DESC`,
+    )
     .all() as {
     id: number
     path: string | null
     title: string | null
     artist: string | null
     length: number | null
+    rating: number | null
+    originUuid: string | null
+    originTrackId: number | null
   }[]
+  const plays = readEnginePlays(libraryDir)
   return rows.map((row) => ({
     contentId: engineContentId(row.id),
     path: row.path ? resolve(libraryDir, row.path) : null,
     title: row.title ?? '',
     artist: row.artist ?? '',
     ...(row.length ? { durationSec: row.length } : {}),
+    rating: engineRatingToStarsTag(row.rating),
+    ...(plays && { playCount: plays.get(enginePlaysKey(row.originUuid, row.originTrackId)) ?? 0 }),
   }))
 }
 
@@ -284,6 +381,25 @@ function readPlaylistRows(db: EngineDb, id: string): EntityRow[] {
       )
       .all(Number(id)) as EntityRow[],
   )
+}
+
+function readSmartRows(db: EngineDb, listUuid: string): EntityRow[] {
+  if (!hasSmartlists(db)) return []
+  const list = db.prepare('SELECT rules FROM Smartlist WHERE listUuid = ?').get(listUuid) as
+    | { rules: string | null }
+    | undefined
+  const content = list?.rules ? engineSmartListContent(list.rules) : null
+  if (content === null || content === 'stems') return []
+  return db
+    .prepare(
+      `SELECT t.id, 0 AS next, ${ROW_FIELDS} FROM Track t
+        WHERE ${content.where} ORDER BY t.dateAdded DESC, t.id DESC`,
+    )
+    .all(...content.params) as EntityRow[]
+}
+
+export function engineSmartTrackIds(db: EngineDb, listUuid: string): number[] {
+  return readSmartRows(db, listUuid).map((r) => r.trackId)
 }
 
 function gridDriftOf(read: TrackCues | null): { gridDriftMs?: number } {
@@ -303,20 +419,26 @@ export function readEnginePlaylist(
   artDir: string,
   now: Date = new Date(),
 ): SourcePlaylistEntry[] {
+  const smart = engineSmartListUuid(id)
+  const linked = id !== RECENTLY_ADDED_ID && id !== ALL_TRACKS_ID && smart === null
   const rows =
     id === RECENTLY_ADDED_ID
       ? readRecentRows(db, now)
       : id === ALL_TRACKS_ID
         ? readAllRows(db)
-        : readPlaylistRows(db, id)
+        : smart !== null
+          ? readSmartRows(db, smart)
+          : readPlaylistRows(db, id)
   const covers = coverFiles(
     db,
     libraryDir,
     rows.flatMap((r) => (r.path && r.albumArtId ? [r.albumArtId] : [])),
     artDir,
   )
+  const plays: EnginePlays = readEnginePlays(libraryDir) ?? new Map()
   return rows.map((r) => {
-    if (!r.path) return { path: null, separator: false, meta: {} }
+    const link = linked && { linkId: String(r.id) }
+    if (!r.path) return { path: null, separator: false, meta: {}, ...link }
     const cover = r.albumArtId ? covers.get(r.albumArtId) : undefined
     const contentId = engineContentId(r.trackId)
     const perf = readEnginePerformance(db, r.trackId)
@@ -333,9 +455,10 @@ export function readEnginePlaylist(
     return {
       path: resolve(libraryDir, r.path),
       separator: false,
-      meta: metaOf(r),
+      meta: metaOf(r, plays),
       contentId,
       preview,
+      ...link,
     }
   })
 }

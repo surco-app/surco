@@ -1,7 +1,7 @@
 import type { Settings } from '../../../shared/types'
 import { resolveLocale } from '../i18n/locale'
 import { changelogReleases } from '../lib/changelog'
-import { shouldShowDonateNudge } from '../lib/donateNudge'
+import { donateMilestone, shouldShowDonateNudge } from '../lib/donateNudge'
 import { shouldShowOnboarding } from '../lib/onboarding'
 import { selectWhatsNew } from '../lib/whatsNew'
 import type { Overlays } from './useOverlays'
@@ -53,14 +53,17 @@ export function useLaunchModals({ overlays, saveSettings, setSettings }: Params)
   // means something. Re-reads settings so the conversion just recorded in main is
   // counted and the modal shows the live total; never stomps an open modal. The
   // showing is stamped immediately (not on close) so a quick quit still counts toward
-  // the cooldown and it can never appear twice in a row.
+  // the cooldown and the same milestone never asks twice.
   const maybeShowDonateNudge = useStableCallback(async () => {
     if (overlays.activeModal !== null) return
     const s = await window.api.getSettings()
-    if (!shouldShowDonateNudge(s, new Date(), Math.random())) return
+    if (!shouldShowDonateNudge(s, new Date())) return
     setSettings(s)
     overlays.openDonateNudge()
-    saveSettings({ donateNudgeLastShown: new Date().toISOString() })
+    saveSettings({
+      donateNudgeLastShown: new Date().toISOString(),
+      donateNudgeMilestone: donateMilestone(s.conversionCount),
+    })
   })
   const finishOnboarding = useStableCallback((patch: Partial<Settings>) => {
     saveSettings(patch)

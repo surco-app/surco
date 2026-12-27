@@ -1,5 +1,5 @@
 import type React from 'react'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useChipOverflow } from '../hooks/useChipOverflow'
 import { Tooltip } from './Tooltip'
@@ -15,6 +15,36 @@ interface SuggestionChipsProps {
   audioDerived?: boolean
   // Names the row so it remembers, across tracks and launches, whether it was left open.
   foldKey?: string
+  // The list landed after the track was on screen, so it takes the one line kept for it.
+  late?: boolean
+  // What tells an arrival from a tag added by hand, when both change the list. The list itself
+  // when absent.
+  arrival?: string
+}
+
+// The line of chips before there is any, built as a chip is so it takes the same height: the
+// list that lands later fills it instead of pushing what is under it.
+export function ChipSlot({
+  testId,
+  loading,
+}: {
+  testId: string
+  loading?: boolean
+}): React.JSX.Element {
+  return (
+    <span aria-hidden="true" className="mt-1.5 flex">
+      <span
+        data-testid={testId}
+        className={`w-11 rounded-full border px-2 py-0.5 text-label ${
+          loading
+            ? 'skeleton-sweep border-[var(--color-line-strong)] bg-[var(--color-panel-2)]'
+            : 'invisible'
+        }`}
+      >
+        &nbsp;
+      </span>
+    </span>
+  )
 }
 
 // Suggestion chips collapse to the first few + a "+N" chip so a long list (a genre with
@@ -50,11 +80,16 @@ export function SuggestionChips({
   dim,
   audioDerived,
   foldKey,
+  late,
+  arrival,
 }: SuggestionChipsProps): React.JSX.Element {
   const { t: tr } = useTranslation()
   const [chipsExpanded, setChipsExpanded] = useState(() => leftOpen(foldKey))
+  const [openedHere, setOpenedHere] = useState(false)
   const setOpen = (open: boolean): void => {
     setChipsExpanded(open)
+    setOpenedHere(open)
+    if (!open) heldCount.current = 0
     rememberOpen(foldKey, open)
   }
   const moreRef = useRef<HTMLButtonElement>(null)
@@ -76,12 +111,32 @@ export function SuggestionChips({
     ...suggestions.filter((s) => stateOf(s) === 'off'),
   ]
   const [lead, setLead] = useState(() => ({ key: listKey, chips: appliedFirst() }))
-  if (lead.key !== listKey) setLead({ key: listKey, chips: appliedFirst() })
+  // Suggestions that land with the track already on screen never push the form down: the row
+  // keeps the chips it was showing, or its one line, and the rest wait behind "+N" even when
+  // the row was left open on another track. The value above already names every applied tag.
+  const arrivalKey = arrival ?? listKey
+  const [firstKey] = useState(arrivalKey)
+  const heldCount = useRef(0)
+  const heldHeight = useRef(0)
+  const [cededIn, setCededIn] = useState<string | null>(null)
+  const atFirst = !late && arrivalKey === firstKey
+  if (lead.key !== listKey) {
+    const kept =
+      heldCount.current > 0 && !partialOf ? lead.chips.filter((s) => suggestions.includes(s)) : []
+    setLead({
+      key: listKey,
+      chips: [...kept, ...appliedFirst().filter((s) => !kept.includes(s))],
+    })
+  }
   const chips = lead.chips
+  const expanded = chipsExpanded && (atFirst || openedHere)
   // Measured open or folded: an open row still has to know how many chips one line holds,
   // to offer the fold only where there is something to fold.
   const { containerRef, measureRef, visibleCount } = useChipOverflow(chips, chips.length > 0)
-  const appliedHidden = !chipsExpanded && chips.slice(visibleCount).some((s) => stateOf(s) === 'on')
+  // Over a selection there is no value above to name what was applied, so its chips always do.
+  const appliedShown = atFirst || !!partialOf
+  const appliedHidden =
+    appliedShown && !expanded && chips.slice(visibleCount).some((s) => stateOf(s) === 'on')
   if (appliedHidden && lead.key === listKey) {
     const next = appliedFirst()
     if (next.join('\n') !== chips.join('\n')) setLead({ key: listKey, chips: next })
@@ -90,14 +145,33 @@ export function SuggestionChips({
   // them: the rest stay behind "+N", so the form is pushed down by what the track carries
   // and not by every suggestion there is.
   const lastApplied = chips.reduce((last, s, i) => (stateOf(s) === 'on' ? i : last), -1)
-  const foldedCount = Math.max(visibleCount, lastApplied + 1)
+  const foldedCount = Math.min(
+    chips.length,
+    Math.max(
+      visibleCount,
+      appliedShown ? lastApplied + 1 : 0,
+      atFirst ? 0 : heldCount.current - (cededIn === listKey ? 1 : 0),
+    ),
+  )
   const foldable = chips.length > foldedCount
-  const shownCount = chipsExpanded ? chips.length : foldedCount
-  const showAll = chipsExpanded || shownCount > visibleCount
+  const shownCount = expanded ? chips.length : foldedCount
+  const showAll = expanded || shownCount > visibleCount
+  useEffect(() => {
+    if (atFirst) heldCount.current = shownCount > visibleCount ? shownCount : 0
+  })
+  // The "+N" that comes with the late ones needs room of its own: where the last line has none
+  // it takes the place of one chip instead of opening another line. One chip, once a list: that
+  // is all it needs, and giving up more until the row fits could render without end.
+  useLayoutEffect(() => {
+    const height = containerRef.current?.offsetHeight ?? 0
+    if (atFirst) heldHeight.current = height
+    else if (!expanded && heldCount.current > visibleCount && height > heldHeight.current)
+      setCededIn(listKey)
+  })
   // Pressing "+N" unmounts it, so focus would fall to the body. Land it on the first chip
   // the expansion revealed, which is where the keyboard user was heading anyway.
   useEffect(() => {
-    if (!chipsExpanded) {
+    if (!expanded) {
       if (foldedByHand.current) moreRef.current?.focus()
       foldedByHand.current = false
       return
@@ -105,7 +179,7 @@ export function SuggestionChips({
     if (revealFromRef.current === null) return
     revealFromRef.current = null
     firstRevealedRef.current?.focus()
-  }, [chipsExpanded])
+  }, [expanded])
   const content = (s: string): React.ReactNode => (
     <span data-chip-name dir="auto" className="min-w-0 truncate">
       {s}
@@ -183,7 +257,7 @@ export function SuggestionChips({
           </button>
         )
       })}
-      {!chipsExpanded && chips.length > shownCount && (
+      {!expanded && chips.length > shownCount && (
         <button
           type="button"
           data-testid="chip-more"
@@ -201,7 +275,7 @@ export function SuggestionChips({
           +{chips.length - shownCount}
         </button>
       )}
-      {chipsExpanded && foldable && (
+      {expanded && foldable && (
         <button
           type="button"
           data-testid="chip-less"

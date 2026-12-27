@@ -1,0 +1,235 @@
+{
+  "settings": {
+    "cueFlows": {
+      "flows": "Flujos",
+      "newFlow": "Nuevo flujo",
+      "newFromLearned": "Desde cómo marcas",
+      "newFromTrack": "Desde «{{track}}»",
+      "newFlowName": "Flujo {{n}}",
+      "addFlow": "Añadir flujo",
+      "rename": "Cambiar nombre",
+      "moreActions": "Más acciones del flujo",
+      "name": "Nombre",
+      "use": "Poner por defecto",
+      "inUse": "Por defecto",
+      "delete": "Borrar flujo",
+      "copyLink": "Copiar enlace",
+      "exportFile": "Exportar archivo…",
+      "exportFailed": "No se pudo guardar el archivo del flujo. {{reason}}",
+      "importFile": "Importar archivo…",
+      "linkCopied": "Enlace copiado",
+      "notAFlow": "Esto no es un flujo de Surco.",
+      "newerFlow": "Este flujo es de una versión más nueva de Surco. Actualiza Surco para abrirlo.",
+      "restore": "Restablecer",
+      "rules": "Reglas",
+      "addRule": "Añadir regla",
+      "removeRule": "Quitar regla",
+      "moveRule": "Mover la regla {{n}}",
+      "moveRuleHint": "Arrastra para cambiar el orden",
+      "noRules": "Sin reglas. El flujo solo pone un CALL donde marcas.",
+      "preview": "Vista previa",
+      "exampleTrack": "Pista de ejemplo",
+      "searchCollection": "Buscar en tu colección de {{program}}",
+      "previewProgram": "Programa",
+      "noTrackFound": "Ninguna pista con ese nombre",
+      "loadingTracks": "Leyendo tu colección…",
+      "noMark": "{{label}} aún no tiene ninguna marca, así que la vista previa usa la pista de ejemplo",
+      "findingPoints": "Buscando los puntos de la pista…",
+      "autoPoint": "Punto que encuentra Auto marcar",
+      "compareSame": "Los mismos hot cues que tiene ahora esta pista",
+      "diffNew_one": "{{count}} nuevo",
+      "diffNew_other": "{{count}} nuevos",
+      "diffGone_one": "{{count}} que se quita",
+      "diffGone_other": "{{count}} que se quitan",
+      "diffBoth": "{{added}} y {{gone}}",
+      "diffGoneNow_one": "{{count}} que el flujo quitaría",
+      "diffGoneNow_other": "{{count}} que el flujo quitaría",
+      "diffNewHint": "Nuevo con este flujo. La pista no lo tiene",
+      "diffGoneHint": "La pista tiene el {{letter}} y el flujo no lo pondría",
+      "previewMode": {
+        "label": "Qué se dibuja",
+        "flow": "Con el flujo",
+        "now": "Ahora"
+      },
+      "leftOut": {
+        "back_one": "Regla {{rule}}, {{count}} compás atrás",
+        "back_other": "Regla {{rule}}, {{count}} compases atrás",
+        "forward_one": "Regla {{rule}}, {{count}} compás adelante",
+        "forward_other": "Regla {{rule}}, {{count}} compases adelante",
+        "reason": {
+          "strong": "Dentro de un estribillo",
+          "point": "Pasa de otra marca",
+          "start": "Antes de que empiece la pista",
+          "end": "Después de que acabe la pista",
+          "section": "Fuera de esa sección",
+          "near": "Otro cue demasiado cerca"
+        }
+      },
+      "tooMany": "Este flujo pide {{count}} hot cues y rekordbox admite 8",
+      "block": {
+        "from": "Desde",
+        "direction": "Sentido",
+        "bars": "Distancia",
+        "repeat": "Repetir",
+        "when": "Condición",
+        "gap": "Compases por delante",
+        "place": "Poner",
+        "colorMode": "Color",
+        "color": "Color {{n}}"
+      },
+      "from": {
+        "drop": "Desde donde marcas",
+        "first-beat": "Desde el primer golpe de la pista",
+        "last-beat": "Desde el último golpe de la pista",
+        "intro": "Desde cada intro",
+        "up": "Desde cada subida",
+        "down": "Desde cada bajada",
+        "chorus": "Desde cada estribillo",
+        "outro": "Desde cada outro"
+      },
+      "direction": {
+        "back": "hacia atrás",
+        "forward": "hacia delante"
+      },
+      "bars_one": "{{count}} compás",
+      "bars_other": "{{count}} compases",
+      "barsZero": "en el mismo golpe",
+      "repeat_one": "1 vez",
+      "repeat_other": "{{count}} veces",
+      "repeatEdge": "hasta el borde",
+      "when": {
+        "always": "siempre",
+        "fits": "si cabe",
+        "previous": "hasta la marca anterior",
+        "room": "si no viene otro cue justo después",
+        "clear": "si no hay otro cue en ese compás",
+        "first": "si no hay otro antes de donde marcas"
+      },
+      "whenHint": {
+        "always": "Cada repetición, aunque pase por encima de otra marca",
+        "fits": "Se para en la marca anterior y en los estribillos que marca rekordbox. En las marcas que pones a mano, solo en la marca anterior",
+        "previous": "Cruza los estribillos de rekordbox sin marca y se para en la marca anterior o en el estribillo donde está. En las marcas que pones a mano, solo en la marca anterior",
+        "room": "Lo deja fuera si una regla de arriba pone un cue en los compases que elijas",
+        "clear": "Lo deja fuera si una regla de arriba pone un cue a menos de un compás",
+        "first": "Solo antes de la primera marca, si ninguna regla de arriba pone un cue ahí"
+      },
+      "whenEach": {
+        "fits": "si cabe",
+        "before_one": "sin otro cue {{bars}} compás antes",
+        "before_other": "sin otro cue en los {{bars}} compases anteriores",
+        "after_one": "sin otro cue {{bars}} compás después",
+        "after_other": "sin otro cue en los {{bars}} compases siguientes",
+        "beforeAny": "sin otro cue en los compases anteriores",
+        "afterAny": "sin otro cue en los compases siguientes",
+        "beforeShort": "sin cue antes",
+        "afterShort": "sin cue después",
+        "in": "en {{sections}}",
+        "only": "Solo en",
+        "lineAll": "Solo {{conditions}}."
+      },
+      "section": {
+        "intro": "intro",
+        "up": "subida",
+        "down": "bajada",
+        "chorus": "estribillo",
+        "outro": "outro"
+      },
+      "inSection": {
+        "intro": "una intro",
+        "up": "una subida",
+        "down": "una bajada",
+        "chorus": "un estribillo",
+        "outro": "un outro"
+      },
+      "whenEachLead": ". ",
+      "place": {
+        "hot": "hot cue",
+        "call": "CALL",
+        "both": "hot cue + CALL"
+      },
+      "colorMode": {
+        "fixed": "un color",
+        "each": "un color por repetición"
+      },
+      "learnedName": "Aprendido de mi colección",
+      "fromTrackName": "Como «{{track}}»",
+      "learnFailed": "No se pudo leer la colección de rekordbox",
+      "sentence": {
+        "every": "cada",
+        "put": "pon",
+        "roomLead": "si no viene otro cue en los siguientes",
+        "roomBars_one": "{{count}} compás",
+        "roomBars_other": "{{count}} compases",
+        "roomAfter": ""
+      },
+      "manual": {
+        "title": "Editor manual",
+        "jump": "Salto de las flechas ← →",
+        "unit": "En compases",
+        "quantize": "Cuantizar",
+        "gridTolerance": "Tolerancia de la rejilla",
+        "gridToleranceUnit": "Para el filtro Cues fuera de la rejilla"
+      },
+      "lettersByTime": "Letras en orden de la pista",
+      "autoMarkNew": "Marcar las pistas nuevas con mi flujo",
+      "autoMarkNewHint": "Al guardar una pista nueva, Surco le pone tu flujo y la deja en Para revisar.",
+      "toReviewShown": "Mostrar Para revisar",
+      "toReviewShownHint": "Aquí van las pistas que Surco convirtió o sustituyó y las que marcó con tu flujo, para que compruebes sus cues. Si la ocultas, Surco las sigue guardando.",
+      "lettersByTimeHint": "La A siempre es el primer cue de la pista. Apágalo si cada letra es un pad fijo para ti.",
+      "autoMarkOnOpen": "Sugerir marcas al abrir una pista sin cues",
+      "phrases": {
+        "title": "Frases",
+        "show": "Mostrar bajo los cues",
+        "auto": "Poner en el comentario al guardar los cues",
+        "autoHint": "Cada vez que guardas los cues, el conteo va delante de lo que tengas escrito en el comentario."
+      },
+      "markPoint": "Poner un CALL donde marcas",
+      "targets": {
+        "title": "Aplicar los flujos también en",
+        "hint": "El programa desde el que marcas siempre recibe los cues. Surco busca la misma pista en los demás por su archivo y pone el flujo con la rejilla y los cues que ya tiene allí. Los cues que pones a mano se quedan en el programa donde los marcas.",
+        "gets": {
+          "rekordbox": "Hot cues y CALL",
+          "traktor": "Solo hot cues, en azul, de la A a la G",
+          "engine": "Solo hot cues",
+          "serato": "Solo hot cues, de la A a la H",
+          "virtualdj": "Solo hot cues, de la A a la H"
+        },
+        "caveat": {
+          "traktor": "Traktor lee su colección al arrancar, así que al guardar Surco te pedirá cerrarlo",
+          "serato": "Si Serato está abierto, Surco los guarda cuando lo cierras",
+          "virtualdj": "Si VirtualDJ está abierto, Surco los guarda cuando lo cierras"
+        }
+      }
+    }
+  },
+  "cueFlows": {
+    "unnamed": "Flujo sin nombre",
+    "builtIn": {
+      "mix-in": "Mix in 64",
+      "mix-in-32": "Mix in 32",
+      "mix-in-3x64": "Mix in 64 ×3",
+      "mine": "Mi flujo",
+      "one-at-32": "Un cue a 32",
+      "calls-only": "Solo CALL",
+      "solo-drops": "Solo drops",
+      "frases-rekordbox": "Frases de rekordbox",
+      "despues-del-drop": "Después del drop",
+      "entrada-y-drop": "Entrada y drop",
+      "entrada-y-salida": "Entrada y salida"
+    },
+    "description": {
+      "solo-drops": "Un CALL en cada drop",
+      "frases-rekordbox": "Un CALL en cada drop y un hot cue donde empieza el outro",
+      "mix-in-32": "Hot cue 8 compases antes",
+      "mix-in": "Hot cue 16 compases antes",
+      "despues-del-drop": "Hot cue 16 compases después",
+      "entrada-y-drop": "Inicio y 16 compases antes",
+      "entrada-y-salida": "Inicio, antes del drop y donde empieza el outro",
+      "mix-in-3x64": "16, 32 y 48 compases antes"
+    },
+    "tag": {
+      "rekordbox": "rekordbox",
+      "rekordboxHint": "Las marcas de las frases, como la del outro, necesitan el análisis de frases de rekordbox"
+    }
+  }
+}

@@ -1,0 +1,235 @@
+{
+  "settings": {
+    "cueFlows": {
+      "flows": "Abläufe",
+      "newFlow": "Neuer Ablauf",
+      "newFromLearned": "Aus deiner Art zu markieren",
+      "newFromTrack": "Aus „{{track}}“",
+      "newFlowName": "Ablauf {{n}}",
+      "addFlow": "Ablauf hinzufügen",
+      "rename": "Umbenennen",
+      "moreActions": "Weitere Aktionen für den Ablauf",
+      "name": "Name",
+      "use": "Als Standard festlegen",
+      "inUse": "Standard",
+      "delete": "Ablauf löschen",
+      "copyLink": "Link kopieren",
+      "exportFile": "Datei exportieren…",
+      "exportFailed": "Die Ablaufdatei konnte nicht gespeichert werden. {{reason}}",
+      "importFile": "Datei importieren…",
+      "linkCopied": "Link kopiert",
+      "notAFlow": "Das ist kein Surco-Ablauf.",
+      "newerFlow": "Dieser Ablauf stammt aus einer neueren Version von Surco. Aktualisiere Surco, um ihn zu öffnen.",
+      "restore": "Zurücksetzen",
+      "rules": "Regeln",
+      "addRule": "Regel hinzufügen",
+      "removeRule": "Regel entfernen",
+      "moveRule": "Regel {{n}} verschieben",
+      "moveRuleHint": "Ziehen, um die Reihenfolge zu ändern",
+      "noRules": "Keine Regeln. Der Ablauf setzt nur einen CALL an deine Markierung.",
+      "preview": "Vorschau",
+      "exampleTrack": "Beispieltrack",
+      "searchCollection": "In deiner {{program}}-Sammlung suchen",
+      "previewProgram": "Programm",
+      "noTrackFound": "Kein Track mit diesem Namen",
+      "loadingTracks": "Deine Sammlung wird gelesen…",
+      "noMark": "{{label}} hat noch keine Markierung, daher nutzt die Vorschau den Beispieltrack",
+      "findingPoints": "Die Punkte des Tracks werden gesucht…",
+      "autoPoint": "Punkt, den Auto-Markieren findet",
+      "compareSame": "Dieselben Hot Cues, die dieser Track jetzt hat",
+      "diffNew_one": "{{count}} neu",
+      "diffNew_other": "{{count}} neu",
+      "diffGone_one": "{{count}} fällt weg",
+      "diffGone_other": "{{count}} fallen weg",
+      "diffBoth": "{{added}} und {{gone}}",
+      "diffGoneNow_one": "{{count}} würde der Ablauf entfernen",
+      "diffGoneNow_other": "{{count}} würde der Ablauf entfernen",
+      "diffNewHint": "Neu mit diesem Ablauf. Der Track hat ihn nicht",
+      "diffGoneHint": "Der Track hat {{letter}} und der Ablauf würde ihn nicht setzen",
+      "previewMode": {
+        "label": "Was gezeichnet wird",
+        "flow": "Mit dem Ablauf",
+        "now": "Jetzt"
+      },
+      "leftOut": {
+        "back_one": "Regel {{rule}}, {{count}} Takt zurück",
+        "back_other": "Regel {{rule}}, {{count}} Takte zurück",
+        "forward_one": "Regel {{rule}}, {{count}} Takt voraus",
+        "forward_other": "Regel {{rule}}, {{count}} Takte voraus",
+        "reason": {
+          "strong": "Mitten in einem Refrain",
+          "point": "Hinter einer anderen Markierung",
+          "start": "Vor dem Anfang des Tracks",
+          "end": "Nach dem Ende des Tracks",
+          "section": "Außerhalb dieses Abschnitts",
+          "near": "Ein anderer Cue zu nah"
+        }
+      },
+      "tooMany": "Dieser Ablauf verlangt {{count}} Hot Cues und rekordbox erlaubt 8",
+      "block": {
+        "from": "Ab",
+        "direction": "Richtung",
+        "bars": "Abstand",
+        "repeat": "Wiederholen",
+        "when": "Bedingung",
+        "gap": "Takte voraus",
+        "place": "Setzen",
+        "colorMode": "Farbe",
+        "color": "Farbe {{n}}"
+      },
+      "from": {
+        "drop": "Ab deiner Markierung",
+        "first-beat": "Ab dem ersten Beat des Tracks",
+        "last-beat": "Ab dem letzten Beat des Tracks",
+        "intro": "Ab jedem Intro",
+        "up": "Ab jedem Aufbau",
+        "down": "Ab jedem Breakdown",
+        "chorus": "Ab jedem Refrain",
+        "outro": "Ab jedem Outro"
+      },
+      "direction": {
+        "back": "rückwärts",
+        "forward": "vorwärts"
+      },
+      "bars_one": "{{count}} Takt",
+      "bars_other": "{{count}} Takte",
+      "barsZero": "auf demselben Beat",
+      "repeat_one": "einmal",
+      "repeat_other": "{{count}} Mal",
+      "repeatEdge": "bis zum Rand",
+      "when": {
+        "always": "immer",
+        "fits": "wenn es passt",
+        "previous": "bis zur vorherigen Markierung",
+        "room": "wenn direkt danach kein anderer Cue kommt",
+        "clear": "wenn in diesem Takt kein anderer Cue liegt",
+        "first": "wenn vor deiner Markierung keiner ist"
+      },
+      "whenHint": {
+        "always": "Jede Wiederholung, auch über eine andere Markierung hinweg",
+        "fits": "Stoppt an der vorherigen Markierung und an den Refrains, die rekordbox markiert. Bei Markierungen, die du von Hand setzt, nur an der vorherigen Markierung",
+        "previous": "Läuft durch Refrains von rekordbox ohne Markierung und stoppt an der vorherigen Markierung oder an dem Refrain, in dem sie liegt. Bei Markierungen, die du von Hand setzt, nur an der vorherigen Markierung",
+        "room": "Lässt ihn weg, wenn eine Regel weiter oben in den gewählten Takten einen Cue setzt",
+        "clear": "Lässt ihn weg, wenn eine Regel weiter oben weniger als einen Takt entfernt einen Cue setzt",
+        "first": "Nur vor der ersten Markierung, wenn keine Regel weiter oben dort einen Cue setzt"
+      },
+      "whenEach": {
+        "fits": "wenn es passt",
+        "before_one": "ohne anderen Cue im {{bars}} Takt davor",
+        "before_other": "ohne anderen Cue in den {{bars}} Takten davor",
+        "after_one": "ohne anderen Cue im {{bars}} Takt danach",
+        "after_other": "ohne anderen Cue in den {{bars}} Takten danach",
+        "beforeAny": "ohne anderen Cue in den Takten davor",
+        "afterAny": "ohne anderen Cue in den Takten danach",
+        "beforeShort": "kein Cue davor",
+        "afterShort": "kein Cue danach",
+        "in": "in {{sections}}",
+        "only": "Nur in",
+        "lineAll": "Nur {{conditions}}."
+      },
+      "section": {
+        "intro": "Intro",
+        "up": "Aufbau",
+        "down": "Breakdown",
+        "chorus": "Refrain",
+        "outro": "Outro"
+      },
+      "inSection": {
+        "intro": "einem Intro",
+        "up": "einem Aufbau",
+        "down": "einem Breakdown",
+        "chorus": "einem Refrain",
+        "outro": "einem Outro"
+      },
+      "whenEachLead": ". ",
+      "place": {
+        "hot": "Hot Cue",
+        "call": "CALL",
+        "both": "Hot Cue + CALL"
+      },
+      "colorMode": {
+        "fixed": "eine Farbe",
+        "each": "eine Farbe pro Wiederholung"
+      },
+      "learnedName": "Aus meiner Sammlung gelernt",
+      "fromTrackName": "Wie „{{track}}“",
+      "learnFailed": "Die rekordbox-Sammlung konnte nicht gelesen werden",
+      "sentence": {
+        "every": "alle",
+        "put": "setze",
+        "roomLead": "wenn in den nächsten",
+        "roomBars_one": "{{count}} Takt",
+        "roomBars_other": "{{count}} Takten",
+        "roomAfter": " kein anderer Cue kommt"
+      },
+      "manual": {
+        "title": "Manueller Editor",
+        "jump": "Sprung der Pfeiltasten ← →",
+        "unit": "In Takten",
+        "quantize": "Quantisieren",
+        "gridTolerance": "Raster-Toleranz",
+        "gridToleranceUnit": "Für den Filter Cues neben dem Raster"
+      },
+      "lettersByTime": "Buchstaben nach Position im Track",
+      "autoMarkNew": "Neue Tracks mit meinem Ablauf markieren",
+      "autoMarkNewHint": "Nach dem Speichern eines neuen Tracks setzt Surco deinen Ablauf darauf und führt ihn unter Zu prüfen auf.",
+      "toReviewShown": "Zu prüfen anzeigen",
+      "toReviewShownHint": "Hier landen Tracks, die Surco konvertiert oder ersetzt hat, und Tracks, die es mit deinem Ablauf markiert hat, damit du ihre Cues prüfen kannst. Wenn du die Liste ausblendest, behält Surco sie.",
+      "lettersByTimeHint": "A ist immer der erste Cue im Track. Schalte es aus, wenn jeder Buchstabe für dich ein festes Pad ist.",
+      "autoMarkOnOpen": "Marken vorschlagen, wenn ein Track ohne Cues geöffnet wird",
+      "phrases": {
+        "title": "Phrasen",
+        "show": "Unter den Cues anzeigen",
+        "auto": "Beim Speichern der Cues in den Kommentar setzen",
+        "autoHint": "Jedes Mal, wenn du die Cues speicherst, kommt die Zählung vor das, was du im Kommentar geschrieben hast."
+      },
+      "markPoint": "Einen CALL an deine Markierung setzen",
+      "targets": {
+        "title": "Abläufe auch setzen in",
+        "hint": "Das Programm, in dem du markierst, bekommt die Cues immer. Surco sucht denselben Track in den anderen über seine Datei und setzt den Ablauf auf das Raster und die Cues, die er dort schon hat. Cues, die du von Hand setzt, bleiben in dem Programm, in dem du sie setzt.",
+        "gets": {
+          "rekordbox": "Hot Cues und CALLs",
+          "traktor": "Nur Hot Cues, in Blau, von A bis G",
+          "engine": "Nur Hot Cues",
+          "serato": "Nur Hot Cues, von A bis H",
+          "virtualdj": "Nur Hot Cues, von A bis H"
+        },
+        "caveat": {
+          "traktor": "Traktor liest seine Sammlung beim Start, deshalb bittet Surco dich beim Speichern, es zu schließen",
+          "serato": "Ist Serato geöffnet, speichert Surco sie, wenn du es schließt",
+          "virtualdj": "Ist VirtualDJ geöffnet, speichert Surco sie, wenn du es schließt"
+        }
+      }
+    }
+  },
+  "cueFlows": {
+    "unnamed": "Ablauf ohne Namen",
+    "builtIn": {
+      "mix-in": "Mix in 64",
+      "mix-in-32": "Mix in 32",
+      "mix-in-3x64": "Mix in 64 ×3",
+      "mine": "Mein Ablauf",
+      "one-at-32": "Ein Cue bei 32",
+      "calls-only": "Nur CALL",
+      "solo-drops": "Nur Drops",
+      "frases-rekordbox": "rekordbox-Phrasen",
+      "despues-del-drop": "Nach dem Drop",
+      "entrada-y-drop": "Start und Drop",
+      "entrada-y-salida": "Start und Ausstieg"
+    },
+    "description": {
+      "solo-drops": "Ein CALL auf jedem Drop",
+      "frases-rekordbox": "Ein CALL auf jedem Drop und ein Hot Cue, wo das Outro beginnt",
+      "mix-in-32": "Hot Cue 8 Takte davor",
+      "mix-in": "Hot Cue 16 Takte davor",
+      "despues-del-drop": "Hot Cue 16 Takte danach",
+      "entrada-y-drop": "Start und 16 Takte davor",
+      "entrada-y-salida": "Start, vor dem Drop und wo das Outro beginnt",
+      "mix-in-3x64": "16, 32 und 48 Takte davor"
+    },
+    "tag": {
+      "rekordbox": "rekordbox",
+      "rekordboxHint": "Marken auf Phrasen, wie die am Outro, brauchen die Phrasenanalyse von rekordbox"
+    }
+  }
+}

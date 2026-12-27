@@ -10,7 +10,10 @@ import type { MatchingPartner } from '../lib/matchingPartners'
 import { SettingsProvider } from '../lib/settingsContext'
 import { MatchingSection } from './MatchingSection'
 
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  vi.restoreAllMocks()
+})
 
 const TAKE: MatchingPartner = {
   contentId: '2',
@@ -104,6 +107,21 @@ describe('MatchingSection', () => {
     expect(screen.getByTestId('matching-partner')).toHaveTextContent('2A')
   })
 
+  // The place of the remove button, unseen until the row is pointed at, came after the key and
+  // left every key short of the edge the other rows of the editor end at. Moved out of the
+  // button to fix that, the key was a part of the row where a click opened nothing.
+  it('ends each partner in its key, still part of what a click opens', () => {
+    const { onPick } = setup([TAKE])
+    const key = screen.getByTestId('matching-partner-key')
+    expect(screen.getByTestId('matching-partner').lastElementChild).toBe(key)
+    expect(key).toHaveClass('col-start-3')
+    // Without a column of its own the grid placed the row's button after the remove one.
+    expect(screen.getByTestId('matching-partner')).toHaveClass('col-start-1', 'col-end-4')
+    expect(screen.getByTestId('matching-partner-remove')).toHaveClass('col-start-2')
+    fireEvent.click(key)
+    expect(onPick).toHaveBeenCalledWith(TAKE)
+  })
+
   it('jumps to a partner when the DJ picks it, to hear or edit the other half of the pair', () => {
     const { onPick } = setup([TAKE])
     fireEvent.click(screen.getByTestId('matching-partner'))
@@ -185,6 +203,108 @@ describe('MatchingSection', () => {
     search('acid')
     fireEvent.blur(screen.getByTestId('matching-search'))
     expect(screen.queryByTestId('matching-result')).not.toBeInTheDocument()
+  })
+
+  // With the partners first, the field moved with how many there were.
+  it('puts the search above the partners and the suggestions', () => {
+    setup([TAKE], true, [suggest(COLLECTION[2], 3)])
+    const follows = (id: string) =>
+      screen.getByTestId('matching-search').compareDocumentPosition(screen.getByTestId(id)) &
+      Node.DOCUMENT_POSITION_FOLLOWING
+    expect(follows('matching-partner')).toBeTruthy()
+    expect(follows('matching-suggested')).toBeTruthy()
+  })
+
+  describe('floating results', () => {
+    const at = (top: number) =>
+      vi
+        .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+        .mockReturnValue(new DOMRect(300, top, 400, 30))
+    const list = () => screen.getByTestId('matching-results')
+
+    it('draws them over what follows, so the partners do not move while typing', () => {
+      setup([TAKE])
+      const section = screen.getByTestId('matching-section')
+      const before = section.querySelectorAll('*').length
+      search('e')
+      expect(section.querySelectorAll('*')).toHaveLength(before)
+      expect(section).not.toContainElement(list())
+      expect(list()).toHaveClass('fixed')
+    })
+
+    it('hangs them from the field, as wide as it', () => {
+      at(100)
+      setup([])
+      search('e')
+      expect(list()).toHaveStyle({ top: '134px', left: '300px', width: '400px' })
+    })
+
+    // Fixed to the window, nothing scrolls it back into sight from past the edge.
+    it('opens them upwards from a field at the bottom of the window', () => {
+      at(window.innerHeight - 40)
+      setup([])
+      search('e')
+      expect(list()).toHaveStyle({ bottom: '44px' })
+      expect(list().style.top).toBe('')
+      expect(Number.parseInt(list().style.maxHeight, 10)).toBeLessThan(window.innerHeight - 40)
+      expect(list()).toHaveClass('overflow-y-auto')
+    })
+
+    it('follows the field when the editor scrolls, and closes once it scrolls out of sight', () => {
+      const rect = at(100)
+      setup([])
+      const editor = screen.getByTestId('matching-section').parentElement as HTMLElement
+      editor.getBoundingClientRect = () => new DOMRect(0, 50, 900, 600)
+      search('e')
+      rect.mockReturnValue(new DOMRect(300, 70, 400, 30))
+      fireEvent.scroll(editor)
+      expect(list()).toHaveStyle({ top: '104px' })
+      rect.mockReturnValue(new DOMRect(300, 0, 400, 30))
+      fireEvent.scroll(editor)
+      expect(screen.queryByTestId('matching-results')).not.toBeInTheDocument()
+    })
+
+    it('stays open when something else on the page scrolls', () => {
+      at(100)
+      setup([])
+      const list2 = document.createElement('div')
+      list2.getBoundingClientRect = () => new DOMRect(0, 400, 200, 300)
+      document.body.append(list2)
+      search('e')
+      fireEvent.scroll(list2)
+      expect(list()).toBeInTheDocument()
+      list2.remove()
+    })
+
+    // ⌘[ and ⌘] step between sections from anywhere the editor's scope covers.
+    it('keeps the editor shortcuts with the focus on a result', () => {
+      setup([])
+      search('e')
+      expect(list()).toHaveAttribute('data-shortcut-scope', 'editor')
+    })
+
+    it('closes them with a click anywhere else, even with the focus on a result', () => {
+      setup([])
+      const field = screen.getByTestId('matching-search')
+      field.focus()
+      search('e')
+      fireEvent.keyDown(field, { key: 'ArrowDown' })
+      fireEvent.pointerDown(screen.getAllByTestId('matching-result')[0])
+      expect(list()).toBeInTheDocument()
+      fireEvent.pointerDown(document.body)
+      expect(screen.queryByTestId('matching-results')).not.toBeInTheDocument()
+      expect(field).toHaveValue('')
+    })
+
+    it('closes them when the focus leaves from a result', () => {
+      setup([])
+      const field = screen.getByTestId('matching-search')
+      field.focus()
+      search('e')
+      fireEvent.keyDown(field, { key: 'ArrowDown' })
+      fireEvent.blur(screen.getAllByTestId('matching-result')[0])
+      expect(screen.queryByTestId('matching-results')).not.toBeInTheDocument()
+    })
   })
 
   it('does not take the focus when a track opens, so the editor shortcuts keep working', () => {
@@ -613,6 +733,24 @@ describe('MatchingSection', () => {
     setup([], true, [suggest(COLLECTION[2], 3)], { onTry })
     fireEvent.click(screen.getByTestId('matching-mix'))
     expect(onTry).toHaveBeenCalledWith(COLLECTION[2])
+  })
+
+  // Play kept a place of its own while unseen, and in a narrow editor the name beside it was
+  // down to four letters. It takes the count's place instead, so nothing changes width.
+  it('shows play in the place of the count while the row is pointed at', () => {
+    setup([], true, [suggest(COLLECTION[2], 3)], { onTry: vi.fn() })
+    const play = screen.getByTestId('matching-mix')
+    const times = screen.getByTestId('matching-suggestion-times')
+    expect(play.parentElement).toBe(times.parentElement)
+    expect(play).toHaveClass('col-start-1', 'row-start-1')
+    expect(times).toHaveClass('col-start-1', 'row-start-1', 'group-hover/row:opacity-0')
+  })
+
+  it('keeps the count in sight where there is no play to take its place', () => {
+    setup([], true, [suggest(COLLECTION[2], 3)])
+    expect(screen.getByTestId('matching-suggestion-times')).not.toHaveClass(
+      'group-hover/row:opacity-0',
+    )
   })
 
   it('still names rekordbox in the rekordbox tab', () => {

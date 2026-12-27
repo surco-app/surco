@@ -15,6 +15,21 @@ function type(testid: string, value: string) {
 }
 
 describe('BeatportAccountField', () => {
+  // The button closes the row of the two fields, in a column as wide as its words: pressed,
+  // «Comprobando…» widened it and narrowed both fields under the typing. It holds both words.
+  it('is as wide while it checks as before', () => {
+    render(<BeatportAccountField username="" disabled={false} onChange={vi.fn()} />)
+    const sizers = screen.getAllByTestId('beatport-connect-sizer')
+    expect(sizers.map((sizer) => sizer.textContent)).toEqual([
+      i18n.t('settings.beatportConnect'),
+      i18n.t('settings.beatportConnecting'),
+    ])
+    for (const sizer of sizers) expect(sizer).toHaveAttribute('aria-hidden', 'true')
+    expect(screen.getByTestId('beatport-connect')).toHaveAccessibleName(
+      i18n.t('settings.beatportConnect'),
+    )
+  })
+
   it('connects with the typed account and hands back the saved settings', async () => {
     const saved = { ...testSettings, beatportUsername: 'dj' }
     const beatportConnect = vi.fn<Api['beatportConnect']>().mockResolvedValue(saved)

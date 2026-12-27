@@ -159,7 +159,7 @@ describe('syncSeratoTags', () => {
     const undo: LibraryTagUpdate[] = [
       { path: PRAY, fields: { title: { from: 'Pray', to: 'Pray (old)' } } },
     ]
-    expect(await syncSeratoTags(undo, sync)).toEqual({ outcome: 'nothing' })
+    expect(await syncSeratoTags(undo, sync)).toEqual({ outcome: 'nothing', kept: 1 })
     expect(titleOfPray(roots)).toBe('Pray (mine)')
   })
 

@@ -8,6 +8,9 @@ import { applyVirtualdjBatch } from './virtualdjBatch'
 import { virtualdjLibraryRoots } from './virtualdjLibrary'
 import { syncVirtualdjTags, virtualdjTagOps } from './virtualdjTagSync'
 
+// Where these tests mount drives: nowhere a track lives, so no test makes a drive library.
+const NO_VOLUMES = join(tmpdir(), 'surco-vdj-no-volumes')
+
 const fixture = join(__dirname, 'virtualdjFixtures')
 const FIXTURE_XML = readFileSync(join(fixture, 'database.xml'), 'utf8')
 const PRAY = '/Music/VirtualDJ Pruebas/Pray.mp3'
@@ -42,7 +45,7 @@ function library({ running = false } = {}) {
     store: memoryStore(),
     collection: () => dir,
     applyBatch: (_l, ops, ensureClosed, stillQueued) =>
-      applyVirtualdjBatch(ops, { ...deps, ensureClosed, stillQueued }),
+      applyVirtualdjBatch(ops, { ...deps, volumes: NO_VOLUMES, ensureClosed, stillQueued }),
     repoint: async () => [],
     nodeStamps: async () => ({}),
     onChange: () => {},
@@ -140,7 +143,7 @@ describe('syncVirtualdjTags', () => {
       ),
     )
     const before = lib.database()
-    expect(await syncVirtualdjTags(REVIEW, lib.sync)).toEqual({ outcome: 'nothing' })
+    expect(await syncVirtualdjTags(REVIEW, lib.sync)).toEqual({ outcome: 'nothing', kept: 1 })
     expect(lib.database()).toBe(before)
   })
 
@@ -166,5 +169,43 @@ describe('syncVirtualdjTags', () => {
       outcome: 'nothing',
     })
     expect(lib.database()).toBe(FIXTURE_XML)
+  })
+})
+
+describe('names VirtualDJ holds otherwise', () => {
+  const retitle = (from: string): LibraryTagUpdate[] => [
+    { path: PRAY, fields: { title: { from, to: 'Pray' } } },
+  ]
+
+  it('says one track kept its name when VirtualDJ spells it otherwise', async () => {
+    const lib = library()
+    expect(await syncVirtualdjTags(retitle('Other'), lib.sync)).toEqual({
+      outcome: 'nothing',
+      kept: 1,
+    })
+    expect(lib.database()).toBe(FIXTURE_XML)
+  })
+
+  // The review also fixes how an accent is composed, which looks the same either way.
+  it('still writes a fix that only changes how the accents are composed', async () => {
+    const lib = library()
+    const [split, whole] = ['Cafe\u0301', 'Caf\u00e9']
+    await syncVirtualdjTags(
+      [{ path: PRAY, fields: { artist: { from: 'Tina Cousins', to: split } } }],
+      lib.sync,
+    )
+    await syncVirtualdjTags(
+      [{ path: PRAY, fields: { artist: { from: split, to: whole } } }],
+      lib.sync,
+    )
+    expect(lib.database()).toContain(`Author="${whole}"`)
+  })
+
+  it('fixes a title that differs from the one the review read only in its spaces', async () => {
+    const lib = library()
+    expect(await syncVirtualdjTags(retitle('Pray (W.I.P. In The Church Mix) '), lib.sync)).toEqual({
+      outcome: 'updated',
+      count: 1,
+    })
   })
 })

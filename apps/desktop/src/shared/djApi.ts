@@ -65,7 +65,7 @@ export interface DjMainProgram {
   cueQueue?: DjCueQueueMain
   exportCollection?(payload: never): Promise<string | null>
   pickLibraryPath?(): Promise<string | null>
-  running?(): Promise<boolean>
+  running(): Promise<boolean>
 }
 
 export type DjMainTable = Record<DjProgram, DjMainProgram>

@@ -1,6 +1,7 @@
 import type React from 'react'
-import { useCallback, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useContext, useLayoutEffect, useRef, useState } from 'react'
 import { useKeyedChange } from '../hooks/useKeyedChange'
+import { SECTION_FOOT, SectionStripContext } from './SectionStrip'
 
 // The open/close transition for an editor section's body. It wraps the `{open && …}` each
 // section used to inline, and adds three things that snapping in and out never had:
@@ -43,6 +44,8 @@ export function SectionBody({ open, children, id }: Props): React.JSX.Element | 
   // The animated ceiling. undefined means "no constraint" — used once fully open so async
   // growth isn't clipped, and as the reduced-motion path.
   const [maxHeight, setMaxHeight] = useState<number | undefined>(open ? undefined : 0)
+  // Inside the measured box, so the section's foot opens and closes with the content.
+  const foot = useContext(SectionStripContext) === 'around'
   const innerRef = useRef<HTMLDivElement>(null)
   // Folded or unfolded from the keyboard, it answers on the next frame like reduced motion.
   const keyed = useKeyedChange(open)
@@ -151,6 +154,7 @@ export function SectionBody({ open, children, id }: Props): React.JSX.Element | 
           faint fade+lift of the content itself softens the reveal beyond the height change. */}
       <div
         ref={measureRef}
+        className={foot ? SECTION_FOOT : undefined}
         style={
           reduce
             ? undefined
@@ -161,7 +165,7 @@ export function SectionBody({ open, children, id }: Props): React.JSX.Element | 
               }
         }
       >
-        {children}
+        <SectionStripContext value="off">{children}</SectionStripContext>
       </div>
     </div>
   )

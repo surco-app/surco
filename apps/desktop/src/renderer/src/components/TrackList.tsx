@@ -31,11 +31,12 @@ import {
 import { useTranslation } from 'react-i18next'
 import { camelotOf, keyIn } from '../../../shared/camelot'
 import type { GridReviewEntry } from '../../../shared/gridReview'
+import { MAJOR_CAMELOT, MAJOR_NAMES, MINOR_CAMELOT, MINOR_NAMES } from '../../../shared/keyNames'
 import { keysFit } from '../../../shared/mixable'
 import type { ReplaceShift } from '../../../shared/replaceShift'
 import { matchChord } from '../../../shared/shortcutDefaults'
 import { type Chord, eventToChord } from '../../../shared/shortcuts'
-import type { Density, OutputFormat } from '../../../shared/types'
+import type { Density, KeyNotation, OutputFormat, RowCue } from '../../../shared/types'
 import type { RowFit } from '../hooks/useFitScores'
 import { useFoldedMarks } from '../hooks/useFoldedMarks'
 import { useMiddleTruncatedTitle } from '../hooks/useMiddleTruncatedTitle'
@@ -65,6 +66,7 @@ import { moveBefore } from '../lib/playlistEdits'
 import { orderKeysOf, rowKeys, trackIdOfKey } from '../lib/playlistView'
 import { STAGE_PROGRESS } from '../lib/progress'
 import { fileExtension } from '../lib/properties'
+import { formatDb } from '../lib/quality'
 import {
   clearDraggedRows,
   draggedDeckTrack,
@@ -75,11 +77,20 @@ import {
   setDraggedRows,
 } from '../lib/reorderDrag'
 import { rowDisplay } from '../lib/rowDisplay'
+import { nextFigure, type RowFigure, rowFigureOf } from '../lib/rowFigure'
 import { rowTextCut } from '../lib/rowTextCut'
 import { type ClickMods, rowAfterRemoval } from '../lib/selection'
 import { hasStagedEdits } from '../lib/sessionEdits'
 import { useAppSettings } from '../lib/settingsContext'
-import { bpmOf, sourceFormat, type TrackQuality, trackQuality, unanalysedIn } from '../lib/triage'
+import {
+  bpmOf,
+  type SortDir,
+  sourceFormat,
+  type TrackQuality,
+  type TrackSort,
+  trackQuality,
+  unanalysedIn,
+} from '../lib/triage'
 import type { TrackItem } from '../types'
 import { CleanSpark } from './CleanSpark'
 import { FitMark, TypeMark } from './FitCells'
@@ -104,6 +115,14 @@ import { RowWave } from './RowWave'
 import { MatchingIcon } from './SourceIcons'
 import { Tooltip } from './Tooltip'
 
+// The widest keys of a notation, set unseen in a row's key place so a key landing during an
+// analysis sweep pushes nothing beside it.
+function widestKeys(notation: KeyNotation): string[] {
+  const keys =
+    notation === 'camelot' ? [...MAJOR_CAMELOT, ...MINOR_CAMELOT] : [...MAJOR_NAMES, ...MINOR_NAMES]
+  const longest = Math.max(...keys.map((key) => key.length))
+  return keys.filter((key) => key.length === longest)
+}
 const isMac = isMacOS()
 
 interface Props {
@@ -122,6 +141,9 @@ interface Props {
   // When each track went into the open playlist, by track id (lib/playlistView), for the
   // Date Added column.
   addedOf?: ReadonlyMap<string, number>
+  // How many times its program counts each track as played, by track id. A track with no count
+  // has no entry.
+  playsOf?: ReadonlyMap<string, number>
   // The effective key bindings (defaults + the user's overrides), read by the row to
   // resolve Shift+F10 (or whatever it's been rebound to) to the track-menu command.
   bindings: Map<string, Chord>
@@ -184,7 +206,12 @@ interface Props {
   // Rows kept on screen after the active filter stopped matching them (filterWithSticky),
   // drawn dimmed so they read as handled until the next filter refresh drops them.
   outsideFilter?: ReadonlySet<string>
-  noteOf?: (track: TrackItem) => GridNote | undefined
+  noteOf?: (track: TrackItem) => GridNote | GridNote[] | undefined
+  // Rows whose check already tells the program's analysis is of another audio: their cues sit
+  // on that audio's timeline, so the row's wave draws none. Told from checks held, never read.
+  otherAudioOf?: (track: TrackItem) => boolean
+  // The program of the To review list, which names the mark of a grid set aside there.
+  reviewProgram?: string
   // Rows a playlist breaks before (lib/playlistView), each separator under its own key and
   // drawn as a dashed line above the row. Only passed while the list shows a playlist in
   // its own order: under any other sort the breaks would land between unrelated rows.
@@ -218,6 +245,10 @@ interface Props {
   reference?: { bpm?: number; key?: string }
   // Each row's score against the reference, drawn in the player's Encaje and type columns.
   fitOf?: ReadonlyMap<string, RowFit>
+  // The list's order: the slot beside a row's title shows the value it sorts on.
+  sortBy?: TrackSort
+  sortPicks?: number
+  sortDir?: SortDir
 }
 
 export type MenuState = {
@@ -301,7 +332,7 @@ type RowVerdict = Exclude<TrackQuality, 'unanalyzed'>
 // can't be mistaken for the round conversion-status light on the cover corner (both share the
 // green/amber/red palette). good stays a quiet check; red is kept for the measured defects
 // (bad, transcoded) and a possible reprocessing is a suspicion, so it takes amber.
-type RowTone = 'good' | 'warn' | 'danger'
+type RowTone = 'good' | 'warn' | 'danger' | 'neutral'
 
 const qualityTone: Record<RowVerdict, RowTone> = {
   good: 'good',
@@ -310,12 +341,13 @@ const qualityTone: Record<RowVerdict, RowTone> = {
   processed: 'warn',
   transcoded: 'danger',
   damaged: 'danger',
+  silent: 'neutral',
 }
 
 // Solid shapes, not outlined icons: two 12px outlines side by side (sparkle and verdict)
 // read as clutter. Each shape is sized to the same optical weight so a column of them
 // scans evenly, and the shape alone tells the verdicts apart for colour-blind users:
-// circle good, triangle suspicion, square measured defect. The colour sits on the wrapper
+// circle good, triangle suspicion, square measured defect, bar nothing to judge. The colour sits on the wrapper
 // and the shape paints currentColor, so it always matches the pill's label.
 const qualityShape: Record<RowTone, React.JSX.Element> = {
   good: <circle cx="6" cy="6" r="3.5" />,
@@ -323,6 +355,7 @@ const qualityShape: Record<RowTone, React.JSX.Element> = {
     <path d="M6 1.4 10.8 10H1.2Z" strokeLinejoin="round" strokeWidth="1.2" stroke="currentColor" />
   ),
   danger: <rect x="2" y="2" width="8" height="8" rx="1.8" />,
+  neutral: <rect x="1.5" y="5" width="9" height="2" rx="1" />,
 }
 
 const qualityLabel: Record<RowVerdict, string> = {
@@ -332,12 +365,13 @@ const qualityLabel: Record<RowVerdict, string> = {
   processed: 'editor.qualityProcessed',
   transcoded: 'editor.qualityTranscode',
   damaged: 'editor.qualityDamaged',
+  silent: 'editor.qualityNoAudio',
 }
 
 // The same verdict as a colour stripe down the row's left edge: ambient, scannable severity
 // you read without parsing the small glyph at the right. good is deliberately absent: a clean
-// file needs no mark, so a page of good rows stays calm.
-const stripeClass: Record<Exclude<RowTone, 'good'>, string> = {
+// file needs no mark, so a page of good rows stays calm. Nor does neutral warn of anything.
+const stripeClass: Partial<Record<RowTone, string>> = {
   warn: 'bg-warn',
   danger: 'bg-danger',
 }
@@ -420,6 +454,7 @@ interface RowProps {
   columns: boolean
   layout: PlayerColumns
   addedAt?: number
+  plays?: number
   position?: number
   onSelect: (id: string, mods: ClickMods) => void
   onActivate: (track: TrackItem) => void
@@ -465,7 +500,9 @@ interface RowProps {
   fits: boolean
   replaced?: ReplaceShift
   gridReview?: GridReviewEntry['state']
-  note?: GridNote
+  note?: GridNote | GridNote[]
+  otherAudio?: boolean
+  reviewProgram?: string
   // Where a reorder drop would land on this row's edge, while a drag hovers.
   insertion?: 'top' | 'bottom'
   onLoadA?: (id: string) => void
@@ -481,6 +518,8 @@ interface RowProps {
   fit: RowFit | undefined
   // The gap above this row offers a separator there.
   onInsertAbove?: (rowKey: string) => void
+  figure: RowFigure
+  onCycleFigure: () => void
 }
 
 // Laid over the edge of the row or separator it points at, never in the flow between them:
@@ -523,6 +562,22 @@ export const TEXT_OF: Record<
   comment: (t) => t.meta.comment,
 }
 
+// One width per figure, so every title in the list ends at the same line whatever the row holds.
+const FIGURE_WIDTH: Record<RowFigure, string> = {
+  duration: 'min-w-[34px]',
+  bpm: 'min-w-[34px]',
+  year: 'min-w-[34px]',
+  // Text of any length: only as wide as it needs, up to a limit, so the title keeps the rest.
+  genre: 'max-w-[88px]',
+  album: 'max-w-[88px]',
+  trackNumber: 'min-w-[34px]',
+  loudness: 'min-w-[34px]',
+  rating: 'min-w-[60px]',
+  dateAdded: 'min-w-[52px]',
+  // Four digits and the ×: a list where one track passes 999 plays still lines up.
+  plays: 'min-w-[38px]',
+}
+
 // These columns give way when the list is narrow, so their text cuts inside the cell.
 const OPTIONAL_FIGURE = `${ROW_TRAILING} min-w-0 truncate`
 
@@ -559,6 +614,9 @@ function FileFactCell({
 // Memoized so a progress event — which replaces only the updated track's object
 // while every other row keeps its identity — re-renders that one row instead of
 // the whole list. Relies on App passing stable onSelect/onSwipeRemove.
+// One empty list for every row that draws no cues, so a memoised wave keeps its props.
+const NO_CUES: RowCue[] = []
+
 const TrackRow = memo(function TrackRow({
   track: t,
   rowKey,
@@ -573,6 +631,7 @@ const TrackRow = memo(function TrackRow({
   columns,
   layout,
   addedAt,
+  plays,
   position,
   onSelect,
   onActivate,
@@ -602,6 +661,8 @@ const TrackRow = memo(function TrackRow({
   outsideFilter,
   played,
   note,
+  otherAudio = false,
+  reviewProgram,
   insertion,
   onLoadA,
   onLoadB,
@@ -611,6 +672,8 @@ const TrackRow = memo(function TrackRow({
   keyFit,
   fit,
   onInsertAbove,
+  figure,
+  onCycleFigure,
 }: RowProps): React.JSX.Element {
   const { t: tr, i18n } = useTranslation()
   const quality = trackQuality(t)
@@ -956,49 +1019,85 @@ const TrackRow = memo(function TrackRow({
         ))}
     </>
   )
-  const noteMark = note && (
-    <span data-testid="track-note" className="ml-auto shrink-0 tabular-nums text-xs text-warn">
-      <Tooltip label={note.title} />
-      {note.text}
-    </span>
-  )
-  const gridMark = gridReview && <GridReviewPill state={gridReview} />
-  const fitSlot = columns && (
-    <span className="flex w-1.5 shrink-0 items-center">
-      {keyFit && (
+  const markedAside =
+    gridReview?.kind === 'aside' && gridReview.reason.kind === 'otherAudio' && reviewProgram
+  // One mark per reason: the pill of the To review entry stands for the note of the same check.
+  const noteMark = [note ?? []]
+    .flat()
+    .filter((n) => !(markedAside && n.icon))
+    .map((n, i) =>
+      n.icon ? (
         <span
-          data-testid="row-key-fit"
-          data-fit={keyFit}
+          key={n.text}
+          data-testid="track-note"
           role="img"
-          aria-label={fitLabel}
-          className={`group/dot relative h-1.5 w-1.5 rounded-full ${
-            keyFit === 'fits' ? 'bg-[var(--color-good-label)]' : 'bg-[var(--color-warn-label)]'
+          aria-label={n.text}
+          className={`group/dot relative flex shrink-0 items-center ${i === 0 ? 'ml-auto' : ''} ${
+            n.soft ? 'text-fg-muted' : 'text-warn'
           }`}
         >
-          <Tooltip label={fitLabel} align="end" scope="dot" />
+          <CircleAlert className="h-3 w-3" aria-hidden="true" />
+          <Tooltip label={n.title} align="end" scope="dot" />
         </span>
-      )}
-    </span>
+      ) : (
+        <span
+          key={n.text}
+          data-testid="track-note"
+          className={`shrink-0 tabular-nums text-xs ${i === 0 ? 'ml-auto' : ''} ${
+            n.soft ? 'text-fg-muted' : 'text-warn'
+          }`}
+        >
+          <Tooltip label={n.title} />
+          {n.text}
+        </span>
+      ),
+    )
+  const shiftedAside = gridReview?.kind === 'aside' && gridReview.reason.kind === 'shiftedAudio'
+  const gridMark = gridReview && (
+    <GridReviewPill
+      state={gridReview}
+      mark={
+        reviewProgram
+          ? tr(
+              shiftedAside ? 'editor.cues.gridBatch.shiftedAudio' : 'editor.cues.grid.otherAudio',
+              {
+                program: reviewProgram,
+              },
+            )
+          : undefined
+      }
+    />
   )
+  // Against the deck playing, the pill itself answers: the keys that mix fill green and the rest
+  // fade, so the eye lands on them at once instead of reading a dot of nearly the same
+  // brightness on every row.
   const keyPill = key && (
     <span
       data-testid="track-key"
       data-fits={fits || undefined}
-      className={`max-w-[3.5rem] shrink-0 truncate rounded px-[5px] ring-1 ring-inset ${PILL_TEXT} ${
-        fits
-          ? 'text-[var(--color-accent)] ring-[var(--color-accent)]/60'
-          : 'text-fg-dim ring-[var(--color-line-strong)]'
+      data-fit={keyFit ?? undefined}
+      role="img"
+      aria-label={keyFit ? `${key}, ${fitLabel}` : key}
+      className={`col-start-1 row-start-1 max-w-[3.5rem] shrink-0 truncate rounded px-[5px] ${PILL_TEXT} ${
+        keyFit === 'fits'
+          ? 'bg-[var(--color-good)] text-[var(--color-on-accent)]'
+          : keyFit === 'clashes'
+            ? 'text-fg-faint opacity-60'
+            : fits
+              ? 'text-[var(--color-accent)] ring-1 ring-inset ring-[var(--color-accent)]/60'
+              : 'text-fg-dim ring-1 ring-inset ring-[var(--color-line-strong)]'
       }`}
     >
-      {camelotOf(t.meta.key) === null && <Tooltip label={key} align="end" scope="dot" />}
+      {keyFit ? (
+        <Tooltip label={fitLabel} align="end" scope="dot" />
+      ) : (
+        camelotOf(t.meta.key) === null && <Tooltip label={key} align="end" scope="dot" />
+      )}
       {key}
     </span>
   )
   const onB = onDeck === 'b' && (
-    <span
-      data-testid="row-on-b"
-      className="shrink-0 text-xs font-semibold text-[var(--color-warn-label)]"
-    >
+    <span data-testid="row-on-b" className="sr-only">
       {tr('player.onB')}
     </span>
   )
@@ -1229,6 +1328,67 @@ const TrackRow = memo(function TrackRow({
   )
   const template = columns ? gridTemplate(layout.shown, layout.widths) : ''
   const stars = Number(t.meta.rating) || 0
+  const ratingStars = stars > 0 && (
+    <span
+      role="img"
+      aria-label={tr('editor.ratingStars', { count: stars })}
+      className="flex text-warn"
+    >
+      {Array.from({ length: stars }, (_, i) => (
+        <Star
+          // biome-ignore lint/suspicious/noArrayIndexKey: the stars are identical and never reorder
+          key={i}
+          className="h-3 w-3"
+          fill="currentColor"
+          strokeWidth={1.6}
+          aria-hidden="true"
+        />
+      ))}
+    </span>
+  )
+  const addedText =
+    addedAt !== undefined &&
+    new Intl.DateTimeFormat(i18n.language, { dateStyle: 'short' }).format(addedAt)
+  const figureShown = (): React.ReactNode => {
+    switch (figure) {
+      case 'duration':
+        return duration
+      case 'bpm':
+        return bpm !== null && Math.round(bpm)
+      case 'year':
+        return t.meta.year
+      case 'rating':
+        return ratingStars
+      case 'genre':
+      case 'album':
+        return t.meta[figure] && <span className="truncate">{t.meta[figure]}</span>
+      case 'trackNumber':
+        return t.meta.trackNumber
+      case 'loudness':
+        return t.lufs !== undefined && formatDb(t.lufs, i18n.language)
+      case 'dateAdded':
+        return addedText
+      case 'plays':
+        return (
+          plays !== undefined && (
+            <span role="img" aria-label={tr('trackList.plays', { count: plays })}>
+              {plays}×
+            </span>
+          )
+        )
+    }
+  }
+  const shownFigure = figureShown()
+  // A duration not read yet is on its way and leaves the slot empty: a dash on every row of a
+  // playlist being read would flicker as the probes land. Any other value the track lacks shows
+  // the dash, so the slot still says what is missing and still has something to click.
+  const figureMissing =
+    shownFigure === undefined || shownFigure === null || shownFigure === false || shownFigure === ''
+  const figureValue = !figureMissing ? (
+    shownFigure
+  ) : figure === 'duration' ? undefined : (
+    <span className="text-fg-faint group-hover/dot:text-fg">–</span>
+  )
   // The number and the cover are drawn before the cells, outside the text the primary row's
   // colours and the cut-name tooltip look into, so they have no cell here.
   const cellOf = (id: PlayerColumnId): React.ReactNode => {
@@ -1237,15 +1397,18 @@ const TrackRow = memo(function TrackRow({
       case 'cover':
         return null
       case 'preview':
+        // The player's list is always compact, so its row is 28 px and the cell one 16 px line:
+        // the cue marks sit at its top over the wave, which RowWave shrinks to 13 px, instead
+        // of in a line of their own.
         return (
           <span
             key={id}
             data-testid="row-col-preview"
-            className="relative block h-7 min-w-0 overflow-hidden"
+            className="relative block h-4 min-w-0 overflow-hidden"
           >
             <RowWave
               request={{ path: t.inputPath, analysisPath: t.sourcePreview?.analysisPath }}
-              cues={t.sourcePreview?.cues ?? []}
+              cues={otherAudio ? NO_CUES : (t.sourcePreview?.cues ?? [])}
               durationSec={shown.duration}
               pending={cuesPending}
               active={seen}
@@ -1262,6 +1425,7 @@ const TrackRow = memo(function TrackRow({
             {/* Sized by the cell, not by the title: the middle cut measures this box, and one
                 that hugged its cut shrank and cut again for good. */}
             <span className="relative block min-w-0 flex-1 truncate">{titleText}</span>
+            {onB}
             {lineMarks}
             {/* The marks end the title's cell, and the review spark's room ends them, so
                 the spark laid over the row lands on the cell's end (see below). They take
@@ -1318,7 +1482,6 @@ const TrackRow = memo(function TrackRow({
       case 'key':
         return (
           <span key={id} data-testid="row-col-key" className="flex min-w-0 items-center gap-1 pl-1">
-            {fitSlot}
             {keyPill}
           </span>
         )
@@ -1335,24 +1498,7 @@ const TrackRow = memo(function TrackRow({
             data-testid="row-col-rating"
             className="flex min-w-0 items-center overflow-hidden"
           >
-            {stars > 0 && (
-              <span
-                role="img"
-                aria-label={tr('editor.ratingStars', { count: stars })}
-                className="flex text-warn"
-              >
-                {Array.from({ length: stars }, (_, i) => (
-                  <Star
-                    // biome-ignore lint/suspicious/noArrayIndexKey: the stars are identical and never reorder
-                    key={i}
-                    className="h-3 w-3"
-                    fill="currentColor"
-                    strokeWidth={1.6}
-                    aria-hidden="true"
-                  />
-                ))}
-              </span>
-            )}
+            {ratingStars}
           </span>
         )
       case 'fileType':
@@ -1368,20 +1514,19 @@ const TrackRow = memo(function TrackRow({
       case 'dateAdded':
         return (
           <span key={id} data-testid="row-col-dateAdded" className={OPTIONAL_FIGURE}>
-            {addedAt !== undefined &&
-              new Intl.DateTimeFormat(i18n.language, { dateStyle: 'short' }).format(addedAt)}
+            {addedText}
+          </span>
+        )
+      case 'plays':
+        return (
+          <span key={id} data-testid="row-col-plays" className={OPTIONAL_FIGURE}>
+            {plays}
           </span>
         )
       case 'fit':
         return (
           <span key={id} data-testid="row-col-fit" className="flex justify-end">
             <FitMark fit={fit} />
-          </span>
-        )
-      case 'deck':
-        return (
-          <span key={id} data-testid="row-col-deck" className="min-w-0 truncate text-right">
-            {onB}
           </span>
         )
     }
@@ -1494,6 +1639,13 @@ const TrackRow = memo(function TrackRow({
               onOpenBackup(t)
               return
             }
+            // The figure of any row is the switch, as in the iPhone's Stocks app: a click on it
+            // moves every row to the next figure and leaves the selection alone, the rest of
+            // the row still picks the track.
+            if ((e.target as Element).closest('[data-row-figure]')) {
+              if (e.detail < 2) onCycleFigure()
+              return
+            }
             onSelect(rowKey, { meta: e.metaKey || e.ctrlKey, shift: e.shiftKey })
           }}
           onKeyDown={(e) => {
@@ -1553,7 +1705,8 @@ const TrackRow = memo(function TrackRow({
             e.preventDefault()
             onRemoveKey(rowKey)
           }}
-          onDoubleClick={() => {
+          onDoubleClick={(e) => {
+            if ((e.target as Element).closest('[data-row-figure]')) return
             if (!onLoadB) onActivate(t)
             else if (loadable) onLoadB(t.id)
           }}
@@ -1575,17 +1728,17 @@ const TrackRow = memo(function TrackRow({
           // settle to Remove or back to 0: while a swipe's wheel events arrive the row follows
           // the fingers with no easing (inline transition: none).
           data-waves={showWaves ? 'true' : 'false'}
-          className={`${listRowClass(primary, selected, !showWaves, columns)}${(outsideFilter || t.metaFileMissing) && !selected ? ' opacity-50' : ''}`}
+          className={`${listRowClass(primary, selected, !showWaves, columns, onDeck)}${(outsideFilter || t.metaFileMissing) && !selected ? ' opacity-50' : ''}`}
         >
           {/* Severity stripe at the left edge: ambient, scannable — a page of rows shows which
               ones want attention before you read a single glyph. Hidden on the primary row,
               whose solid-accent fill already owns that edge. */}
-          {!primary && quality !== 'unanalyzed' && qualityTone[quality] !== 'good' && (
+          {!primary && quality !== 'unanalyzed' && stripeClass[qualityTone[quality]] && (
             <span
               aria-hidden="true"
               data-testid="track-quality-stripe"
               data-tone={qualityTone[quality]}
-              className={`absolute top-1/2 left-0 h-6 w-[3px] -translate-y-1/2 rounded-r-full ${stripeClass[qualityTone[quality] as Exclude<RowTone, 'good'>]}`}
+              className={`absolute top-1/2 left-0 h-6 w-[3px] -translate-y-1/2 rounded-r-full ${stripeClass[qualityTone[quality]]}`}
             />
           )}
           {columns && (
@@ -1595,7 +1748,16 @@ const TrackRow = memo(function TrackRow({
             >
               {/* Not shrunk and not clipped: past four digits it overflows to the left, into the
                   row's padding, and keeps its last digit. */}
-              {position !== undefined && <span className="shrink-0">{position}</span>}
+              {onDeck ? (
+                <span
+                  aria-hidden="true"
+                  className={`shrink-0 font-semibold ${onDeck === 'a' ? 'text-[var(--color-accent)]' : 'text-[var(--color-warn-label)]'}`}
+                >
+                  {onDeck.toUpperCase()}
+                </span>
+              ) : (
+                position !== undefined && <span className="shrink-0">{position}</span>
+              )}
             </span>
           )}
           {statusSlot}
@@ -1628,18 +1790,60 @@ const TrackRow = memo(function TrackRow({
                     <span className="relative block min-w-0 flex-1 truncate">{titleText}</span>
                     <span
                       data-testid="track-duration-slot"
-                      className={`min-w-[34px] ${ROW_TRAILING}`}
+                      className={`flex justify-end ${FIGURE_WIDTH[figure]} ${ROW_TRAILING}`}
                     >
-                      {duration}
+                      {figureValue !== undefined && (
+                        // The padding is there at rest too, and the negative margin hands its
+                        // width back, so the fill that comes with the hover grows around the text
+                        // without moving it or the title. line-strong is a tint of the ink, not
+                        // panel-2: on dark panel-2 is the very fill of a hovered row and close to
+                        // the selected rows' blue, where it would not show.
+                        <span
+                          data-testid="track-figure"
+                          data-row-figure
+                          className="group/dot press relative -mx-1 flex min-w-0 justify-end rounded px-1 hover:bg-[var(--color-line-strong)] hover:text-fg"
+                        >
+                          {figureValue}
+                          <Tooltip
+                            label={
+                              ((figure === 'genre' || figure === 'album') && t.meta[figure]) ||
+                              tr(figure === 'genre' ? 'fields.genre' : `sidebar.sort.${figure}`)
+                            }
+                            align="end"
+                            scope="dot"
+                          />
+                        </span>
+                      )}
                     </span>
                   </span>
-                  <span data-testid="track-detail-line" className="flex h-4 items-center gap-2">
-                    <span className={ROW_DETAIL.replace('min-w-0', 'min-w-12')}>{artistText}</span>
+                  {/* With a filter's note the line's gaps close by 2 px and the artist keeps
+                      5ch, so a «−15 ms» row with the widest chips stays whole inside the row. */}
+                  <span
+                    data-testid="track-detail-line"
+                    className={`flex h-4 items-center ${note ? 'gap-1.5' : 'gap-2'}`}
+                  >
+                    <span
+                      className={ROW_DETAIL.replace('min-w-0', note ? 'min-w-[5ch]' : 'min-w-12')}
+                    >
+                      {artistText}
+                    </span>
                     {lineMarks}
                     {noteMark}
                     {gridMark}
                     {marks}
-                    {keyPill}
+                    <span data-testid="track-key-slot" className="grid shrink-0 justify-items-end">
+                      {widestKeys(keyNotation).map((wide) => (
+                        <span
+                          key={wide}
+                          data-testid="track-key-sizer"
+                          aria-hidden="true"
+                          className={`invisible col-start-1 row-start-1 rounded px-[5px] ${PILL_TEXT}`}
+                        >
+                          {wide}
+                        </span>
+                      ))}
+                      {keyPill}
+                    </span>
                     {formatSlot}
                   </span>
                 </span>
@@ -1664,7 +1868,7 @@ const TrackRow = memo(function TrackRow({
                             path: t.inputPath,
                             analysisPath: t.sourcePreview?.analysisPath,
                           }}
-                          cues={t.sourcePreview?.cues ?? []}
+                          cues={otherAudio ? NO_CUES : (t.sourcePreview?.cues ?? [])}
                           durationSec={shown.duration}
                           pending={cuesPending}
                           active={seen}
@@ -1687,13 +1891,16 @@ const TrackRow = memo(function TrackRow({
                         className="flex h-full items-center gap-1.5"
                         {...waveHandoff}
                       >
-                        <span className="relative block h-full min-w-0 flex-1">
+                        <span
+                          data-testid="track-wave-box"
+                          className="relative block h-full min-w-0 flex-1"
+                        >
                           <RowWave
                             request={{
                               path: t.inputPath,
                               analysisPath: t.sourcePreview?.analysisPath,
                             }}
-                            cues={t.sourcePreview?.cues ?? []}
+                            cues={otherAudio ? NO_CUES : (t.sourcePreview?.cues ?? [])}
                             durationSec={shown.duration}
                             pending={cuesPending}
                             active={seen}
@@ -1718,23 +1925,27 @@ const TrackRow = memo(function TrackRow({
                               <span className="sr-only">{tr('trackList.cuesUnsaved')}</span>
                             </span>
                           )}
-                        </span>
-                        {autoMark?.kind === 'proposed' ? (
-                          <span
-                            data-testid="track-auto-mark"
-                            className="shrink-0 whitespace-nowrap rounded-full border border-dashed border-[var(--color-accent)] px-1.5 text-label font-semibold leading-4 text-[var(--color-accent)]"
-                          >
-                            {tr('trackList.autoMark.proposed', {
-                              count: autoMark.proposals.length,
-                            })}
-                          </span>
-                        ) : (
-                          autoMark && (
-                            <span data-testid="track-auto-mark-status" className="sr-only">
-                              {tr(`trackList.autoMark.${autoMark.kind}`)}
+                          {/* Over the wave's end, never beside it: proposals land after a sweep
+                              and a chip beside the wave shrank it and slid every cue sideways. */}
+                          {autoMark?.kind === 'proposed' ? (
+                            <span
+                              data-testid="track-auto-mark"
+                              className={`absolute top-1/2 -translate-y-1/2 whitespace-nowrap rounded-full border border-dashed border-[var(--color-accent)] px-1.5 text-label font-semibold leading-4 text-[var(--color-accent)] ${selected ? 'bg-[var(--color-row-selected)]' : 'bg-[var(--color-panel)]'} ${
+                                cuesUnsaved ? 'right-3' : 'right-0'
+                              }`}
+                            >
+                              {tr('trackList.autoMark.proposed', {
+                                count: autoMark.proposals.length,
+                              })}
                             </span>
-                          )
-                        )}
+                          ) : (
+                            autoMark && (
+                              <span data-testid="track-auto-mark-status" className="sr-only">
+                                {tr(`trackList.autoMark.${autoMark.kind}`)}
+                              </span>
+                            )
+                          )}
+                        </span>
                       </span>
                     )}
                   </span>
@@ -1789,7 +2000,7 @@ const TrackRow = memo(function TrackRow({
             // overlay to a render surface even at opacity-0, and dozens of backdrop-filter
             // layers inside the scroller are a known compositor jank source. A slightly
             // denser plain fill keeps the glyph readable over any cover.
-            className={`absolute top-1/2 ${columns ? 'left-[3.125rem]' : 'left-2.5'} flex ${showWaves ? 'h-16 w-16 compact:h-12 compact:w-12' : columns ? 'h-7 w-7' : 'h-10 w-10 compact:h-8 compact:w-8'} -translate-y-1/2 items-center justify-center rounded-md bg-scrim/65 text-on-scrim opacity-0 transition-[opacity,scale] motion-safe:active:scale-[0.97] pointer-events-none hover:bg-scrim/75 group-hover:pointer-events-auto group-hover:opacity-100`}
+            className={`absolute top-1/2 ${columns ? 'left-[3.125rem]' : 'left-2.5'} flex ${showWaves ? 'h-16 w-16 compact:h-12 compact:w-12' : columns ? COVER_SIZE.row : 'h-10 w-10 compact:h-8 compact:w-8'} -translate-y-1/2 items-center justify-center rounded-md bg-scrim/65 text-on-scrim opacity-0 transition-[opacity,scale] motion-safe:active:scale-[0.97] pointer-events-none hover:bg-scrim/75 group-hover:pointer-events-auto group-hover:opacity-100`}
           >
             <Play
               className={`${columns ? 'h-3.5 w-3.5' : 'h-5 w-5'} fill-current`}
@@ -1888,6 +2099,7 @@ export const TrackList = memo(function TrackList({
   columns = false,
   playerColumns = DEFAULT_PLAYER_COLUMNS,
   addedOf,
+  playsOf,
   bindings,
   onSelect,
   onActivate,
@@ -1916,6 +2128,8 @@ export const TrackList = memo(function TrackList({
   duplicateRankById,
   outsideFilter,
   noteOf,
+  otherAudioOf,
+  reviewProgram,
   separatorBefore,
   trailingSeparators,
   positions,
@@ -1928,8 +2142,27 @@ export const TrackList = memo(function TrackList({
   offDeck,
   reference,
   fitOf,
+  sortBy = 'import',
+  sortDir = 'asc',
+  sortPicks = 0,
 }: Props): React.JSX.Element {
   const [menu, setMenu] = useState<MenuState | null>(null)
+  // Vicent: «si re-ordenamos, coge el valor del orden». A figure picked by clicking holds only
+  // until the order changes, which brings back the value the new order sorts on. Picking the
+  // order already in use counts too: it is how a DJ lost in the clicks gets that value back.
+  const order = `${sortBy}|${sortDir}|${sortPicks}`
+  const [picked, setPicked] = useState<{ order: string; figure: RowFigure } | null>(null)
+  if (picked !== null && picked.order !== order) setPicked(null)
+  const addedDates = (addedOf?.size ?? 0) > 0
+  const hasPlays = (playsOf?.size ?? 0) > 0
+  const figure = rowFigureOf(picked?.order === order ? picked.figure : undefined, sortBy, {
+    addedDates,
+    plays: hasPlays,
+  })
+  const cycleFigure = useCallback(
+    () => setPicked({ order, figure: nextFigure(figure, { addedDates, plays: hasPlays }) }),
+    [order, figure, addedDates, hasPlays],
+  )
   const [refocusId, setRefocusId] = useState<string | null>(null)
   useEffect(() => {
     if (refocusId === null) return
@@ -2302,7 +2535,8 @@ export const TrackList = memo(function TrackList({
         density={density}
         columns={columns}
         layout={playerColumns}
-        addedAt={columns ? addedOf?.get(t.id) : undefined}
+        addedAt={columns || figure === 'dateAdded' ? addedOf?.get(t.id) : undefined}
+        plays={columns || figure === 'plays' ? playsOf?.get(t.id) : undefined}
         position={positions?.[i]}
         onSelect={select}
         onActivate={onActivate}
@@ -2332,6 +2566,8 @@ export const TrackList = memo(function TrackList({
         outsideFilter={outsideFilter?.has(t.id) ?? false}
         played={playedPaths?.has(t.inputPath) ?? false}
         note={noteOf?.(t)}
+        otherAudio={otherAudioOf?.(t) ?? false}
+        reviewProgram={reviewProgram}
         insertion={insertionAt(keys[i])}
         onLoadA={onLoadA}
         onLoadB={onLoadB}
@@ -2343,6 +2579,8 @@ export const TrackList = memo(function TrackList({
         onInsertAbove={
           i > 0 && !separatorBefore?.get(keys[i])?.length ? reorder?.onInsertSeparator : undefined
         }
+        figure={figure}
+        onCycleFigure={cycleFigure}
       />
     </Fragment>
   )

@@ -5,18 +5,22 @@ import { waitForExit } from './programExit'
 
 const run = promisify(execFile)
 
+// The public beta is another program on Windows (its process introduces itself as "Engine DJ
+// Beta") working on the same library, so every image that starts with the name counts.
+const WINDOWS_IMAGES = 'IMAGENAME eq Engine DJ*'
+
 // Whether the Engine DJ app is running. Engine loads its database once at launch and
 // never re-reads the file, and its SQLite connection runs in rollback-journal mode —
 // so no on-disk artifact reliably says "in use" while it idles. The process itself is
 // the signal: writing m.db under a live Engine loses whichever side saves last.
-// The binary is named "Engine DJ" on both platforms (pgrep -x matches it exactly).
+// On the Mac the binary is named "Engine DJ" (pgrep -x matches it exactly).
 export async function isEngineDjRunning(): Promise<boolean> {
   try {
     if (process.platform === 'win32') {
-      const { stdout } = await run('tasklist', ['/FI', 'IMAGENAME eq Engine DJ.exe', '/NH'])
+      const { stdout } = await run('tasklist', ['/FI', WINDOWS_IMAGES, '/NH'])
       // A line of the listing starts with the image name; a message that merely names
       // Engine DJ (one quoting the filter back) is no process.
-      return /^Engine DJ\.exe/im.test(stdout)
+      return /^Engine DJ/im.test(stdout)
     }
     await run('pgrep', ['-x', 'Engine DJ'])
     return true
@@ -51,7 +55,7 @@ function logUnanswered(err: unknown): void {
 export async function quitEngineDj(): Promise<boolean> {
   try {
     if (process.platform === 'win32') {
-      await run('taskkill', ['/IM', 'Engine DJ.exe'])
+      await run('taskkill', ['/FI', WINDOWS_IMAGES])
     } else {
       await run('osascript', ['-e', 'tell application "Engine DJ" to quit'])
     }

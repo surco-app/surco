@@ -16,6 +16,7 @@ import initSqlJs, { type Database, type SqlJsStatic } from 'sql.js'
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { emptyMetadata } from '../shared/metadata'
 import { ENGINE_3_SCHEMA } from './engine3Fixture'
+import { openingEngineDuringTheWait } from './engineLateOpen.fixture'
 import { addToEngineLibrary, setEngineWriteGatherMs } from './engineLibrary'
 import { isEngineDjRunning } from './engineProcess'
 import { updateEngineTags } from './engineTags'
@@ -85,6 +86,28 @@ const artist = (path: string, from = 'Dj Lara', to = 'DJ Lara') => ({
 })
 
 describe('updateEngineTags', () => {
+  // One name the library turns down (a trigger, a constraint) must not lose the others.
+  it('fixes the other names when the library turns one row down, and says which', async () => {
+    const lib = await library(['../music/c.mp3', '../music/d.mp3'])
+    await writeFile(join(lib.music, 'd.mp3'), Buffer.alloc(100))
+    const db = new SQL.Database(await readFile(lib.dbPath))
+    db.exec(
+      "CREATE TRIGGER turn_down BEFORE UPDATE OF title ON Track WHEN NEW.id = 1 BEGIN SELECT RAISE(ABORT, 'turned down'); END",
+    )
+    await writeFile(lib.dbPath, db.export())
+    db.close()
+    const fields = { title: { from: 'Old Title', to: 'New Title' } }
+
+    const results = await updateEngineTags(lib.dir, [
+      { path: lib.file, fields },
+      { path: join(lib.music, 'd.mp3'), fields },
+    ])
+
+    expect(results).toEqual([{ written: false, reason: 'turned-down' }, { written: true }])
+    expect((await track(lib.dbPath, 1)).title).toBe('Old Title')
+    expect((await track(lib.dbPath, 2)).title).toBe('New Title')
+  })
+
   it('rewrites the artist of the row that names this file and nothing else', async () => {
     const lib = await library()
     const before = await track(lib.dbPath)
@@ -142,8 +165,34 @@ describe('updateEngineTags', () => {
         },
       },
     ])
-    expect(result).toEqual({ written: true })
+    expect(result).toEqual({ written: true, kept: true })
     expect(await track(lib.dbPath)).toMatchObject({ title: 'Old Title', artist: 'DJ Lara' })
+  })
+
+  // Reads trim, and Engine may hold the name with the spaces or without them: that is the
+  // same name, not one the DJ chose, and it left Engine on the old spelling.
+  it.each([
+    ['Dj Lara', 'Dj Lara '],
+    ['Dj Lara ', 'Dj Lara'],
+  ])('fixes "%s" when the review read "%s"', async (stored, from) => {
+    const lib = await library(['../music/c.mp3'], stored)
+    const [result] = await updateEngineTags(lib.dir, [artist(lib.file, from)])
+    expect(result).toEqual({ written: true })
+    expect((await track(lib.dbPath)).artist).toBe('DJ Lara')
+  })
+
+  it('still writes a fix that only changes how the accents are composed', async () => {
+    const [split, whole] = ['Cafe\u0301', 'Caf\u00e9']
+    const lib = await library(['../music/c.mp3'], split)
+    await updateEngineTags(lib.dir, [artist(lib.file, split, whole)])
+    expect((await track(lib.dbPath)).artist).toBe(whole)
+  })
+
+  it('takes away the spaces Engine still holds when that is all the review fixed', async () => {
+    const lib = await library(['../music/c.mp3'], 'DJ Lara ')
+    const [result] = await updateEngineTags(lib.dir, [artist(lib.file, 'DJ Lara ')])
+    expect(result).toEqual({ written: true })
+    expect((await track(lib.dbPath)).artist).toBe('DJ Lara')
   })
 
   // Add to Engine DJ writes the new tags into the row before the name patch runs, so a row that
@@ -226,6 +275,19 @@ describe('updateEngineTags', () => {
     const [result] = await updateEngineTags(lib.dir, [artist(lib.file)])
     expect(result).toEqual({ written: false, reason: 'engine-running' })
     expect(await readFile(lib.dbPath)).toEqual(bytes)
+  })
+
+  // The write waits for Surco's own read of a big library, long enough for the DJ to open
+  // Engine, whose changes the swap would throw away.
+  it('refuses when Engine DJ opens while the write waits for a read', async () => {
+    const lib = await library()
+    const bytes = await readFile(lib.dbPath)
+    const [result] = await openingEngineDuringTheWait(lib.dbPath, () =>
+      updateEngineTags(lib.dir, [artist(lib.file)]),
+    )
+    expect(result).toEqual({ written: false, reason: 'engine-running' })
+    expect(await readFile(lib.dbPath)).toEqual(bytes)
+    expect(await readdir(join(lib.dir, 'Database2'))).not.toContain('m.db.surco-tmp')
   })
 
   // Engine may launch while the rows are being read; it would write its old copy back over

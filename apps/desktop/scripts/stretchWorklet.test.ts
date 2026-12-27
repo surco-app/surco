@@ -672,11 +672,21 @@ describe('a key-locked jump outside the window', () => {
     schedule(p, { output: 0.1, active: true, input: window.bufferSec(30), rate })
     render(p, 300 * 128)
     window.refill(0.2, null)
-    schedule(p, { output: ctx.currentTime + LEAD / SR, active: true, input: window.bufferSec(0.2), rate })
+    schedule(p, {
+      output: ctx.currentTime + LEAD / SR,
+      active: true,
+      input: window.bufferSec(0.2),
+      rate,
+    })
     render(p, 100 * 128)
 
     window.refill(0.02, null)
-    schedule(p, { output: ctx.currentTime + LEAD / SR, active: true, input: window.bufferSec(0.02), rate })
+    schedule(p, {
+      output: ctx.currentTime + LEAD / SR,
+      active: true,
+      input: window.bufferSec(0.02),
+      rate,
+    })
     render(p, LEAD)
     const made = reads(p)
     render(p, 128)
@@ -698,13 +708,25 @@ describe('a key-locked jump outside the window', () => {
     schedule(p, { output: 0.1, active: true, input: window.bufferSec(20), rate })
     render(p, 300 * 128)
     window.refill(50, null)
-    schedule(p, { output: ctx.currentTime + LEAD / SR, active: true, input: window.bufferSec(50), rate })
+    schedule(p, {
+      output: ctx.currentTime + LEAD / SR,
+      active: true,
+      input: window.bufferSec(50),
+      rate,
+    })
     render(p, 100 * 128)
 
-    const { LEAD_UP_SEC } = (await import(/* @vite-ignore */ windowModule)) as { LEAD_UP_SEC: number }
+    const { LEAD_UP_SEC } = (await import(/* @vite-ignore */ windowModule)) as {
+      LEAD_UP_SEC: number
+    }
     const target = 50 - LEAD_UP_SEC + 0.05
     window.refill(target, null)
-    schedule(p, { output: ctx.currentTime + LEAD / SR, active: true, input: window.bufferSec(target), rate })
+    schedule(p, {
+      output: ctx.currentTime + LEAD / SR,
+      active: true,
+      input: window.bufferSec(target),
+      rate,
+    })
     render(p, LEAD)
     const made = reads(p)
     render(p, 128)

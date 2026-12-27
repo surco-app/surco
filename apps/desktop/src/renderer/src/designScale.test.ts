@@ -2,6 +2,13 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
+import {
+  PRIMARY_BUTTON,
+  PRIMARY_BUTTON_SMALL,
+  SECONDARY_BUTTON,
+  SECONDARY_BUTTON_SMALL,
+} from './lib/buttons'
+import { WINDOW_SCROLL, WINDOW_SCROLL_BLEED } from './lib/windowScroll'
 
 const root = fileURLToPath(new URL('.', import.meta.url))
 const sources = (readdirSync(root, { recursive: true }) as string[])
@@ -75,6 +82,7 @@ const NOT_A_RESPONSE = [
   'allow-discrete',
   '--progress',
   'marquee-dist',
+  'auto-working',
 ]
 
 describe('everything that answers the user moves on one curve and three durations, so the app feels of a piece', () => {
@@ -222,12 +230,14 @@ const ROW_BUTTONS = new Set([
   'components/CueGridControls.tsx: data-testid="cues-grid-double"',
   'components/CueGridControls.tsx: data-testid="cues-grid-half"',
   'components/DiscogsPanel.tsx: data-testid="discogs-result"',
+  'components/SplitSideSearch.tsx: data-testid="split-side-result"',
   'components/DiscogsPanel.tsx: data-testid="discogs-track"',
   'components/HelpModal.tsx: data-testid={`help-q-*`}',
   'components/LibrarySection.tsx: data-testid={testid}',
   'components/PlaylistTree.tsx: data-testid="playlists-create"',
   'components/PlaylistTree.tsx: data-testid={`playlists-folder-*`}',
-  'components/SectionHeader.tsx: onClick={onToggle}',
+  'components/SectionHeader.tsx: data-testid="section-header-fold"',
+  'components/SectionHeader.tsx: onClick={toggle}',
   'components/SourceTree.tsx: data-testid={`source-node-*`}',
   'components/TagListBulkField.tsx: data-testid={`*-per-track-toggle`}',
 ])
@@ -263,7 +273,7 @@ const COVER_AREAS = new Set([
 const WORDS_IN_A_SENTENCE = new Set([
   'components/ActivityPanel.tsx: onClick={() => openUrl(part)}',
   'components/ConvertFooter.tsx: data-testid="verify-open-originals"',
-  "components/DiscogsPanel.tsx: onClick={() => onOpenSettings('search')}",
+  'components/SearchResults.tsx: onClick={onOpenSettings}',
 ])
 const UNPRESSED = [
   ROW_BUTTONS,
@@ -371,9 +381,13 @@ const NOT_A_MENU = new Set([
 const OPENS_AT_ONCE = new Set([
   'components/CueDeck.tsx: cues-pad-colours',
   'components/CuesSection.tsx: cues-menu',
+  'components/MetaMoreMenu.tsx: meta-more-submenu',
   'components/SourceTree.tsx: source-tree-menu',
+  'components/SourceTree.tsx: source-tree-take-to-programs',
   'components/TrackContextMenu.tsx: track-menu',
   'components/TrackContextMenu.tsx: track-menu-playlists',
+  'components/TrackContextMenu.tsx: track-menu-search-on-sites',
+  'components/TrackContextMenu.tsx: track-menu-take-to-programs',
   'components/TrackContextMenu.tsx: testid',
   'components/TrackListHeader.tsx: list-column-order-menu',
   'components/ViewMenu.tsx: view-menu',
@@ -459,5 +473,203 @@ describe('every menu and popover floats on one surface, so they all read as the 
       .filter(({ key, classes }) => OPENS_AT_ONCE.has(key) && /\banimate-/.test(classes))
       .map(({ key }) => key)
     expect([...still, ...popping]).toEqual([])
+  })
+})
+
+// Some twenty files wrote the filled button by hand, each with its own height, corners and
+// weight, so the main action looked different in every window.
+describe('the main action of a view is one button, drawn from lib/buttons', () => {
+  // Pieces that are not that button: the two halves of a split one, the pills and the key of a
+  // review that keep the size of the row they sit in.
+  const NOT_THE_MAIN_ACTION = new Set([
+    'components/CuesBatchSection.tsx',
+    'components/CuesSection.tsx',
+    'components/GridFitControl.tsx',
+    'components/RekordboxAwaitingPill.tsx',
+    'components/ReviewRun.tsx',
+  ])
+
+  it('fills no other button with the accent by hand', () => {
+    expect(
+      offenders(
+        /['"`][^'"`\n]*\bpress\b[^'"`\n]*(?<![\w-:])bg-\[var\(--color-accent\)\](?!\/)[^'"`\n]*\bp[xy]-[^'"`\n]*['"`]/g,
+        () => false,
+      ).filter((o) => !NOT_THE_MAIN_ACTION.has(o.split(': ')[0])),
+    ).toEqual([])
+  })
+})
+
+describe('a window opens with one title bar', () => {
+  it('draws the line under the title only in ModalHeader', () => {
+    expect(
+      offenders(/-mx-6 -mt-6 [^'"`\n]*border-b/g, () => false).filter(
+        (o) => !o.startsWith('components/ModalHeader.tsx'),
+      ),
+    ).toEqual([])
+  })
+
+  // Windows with a header of their own. The alerts are a question and its answers, as on
+  // macOS, so a title bar and a ✕ would be a third answer.
+  const OWN_HEADER = new Map([
+    ['components/ConfirmDialog.tsx', 'an alert: a question and its answers'],
+    ['components/QuitConfirm.tsx', 'an alert: a question and its answers'],
+    ['components/MusicReview.tsx', 'alerts on the ConfirmDialog panel: a question, or a result'],
+    ['components/CommandPalette.tsx', 'the search field is its top edge'],
+    ['components/CoverLightbox.tsx', 'the cover fills the window'],
+    ['components/SettingsModal.tsx', 'the tab sidebar runs to the top edge'],
+    ['components/DonateNudgeModal.tsx', 'the count is its heading, and no catalog has a title'],
+  ])
+
+  it('gives every other window the common title and its close button', () => {
+    const windows = sources.filter((file) =>
+      readFileSync(join(root, file), 'utf8').includes('<ModalShell'),
+    )
+    expect(windows.length).toBeGreaterThan(OWN_HEADER.size)
+    expect(
+      windows
+        .filter((file) => !OWN_HEADER.has(file))
+        .filter((file) => {
+          const text = readFileSync(join(root, file), 'utf8')
+          return !text.includes('<ModalHeader') || !text.includes('<ModalCloseButton')
+        }),
+    ).toEqual([])
+  })
+})
+
+// «Guardar 12 pistas en sus bibliotecas» is wider than the narrowest editor: a button of a
+// panel takes two lines there instead of running past the edge.
+describe('the main action of a panel fits the narrowest editor', () => {
+  it('lets the words of a small main button wrap', () => {
+    expect(PRIMARY_BUTTON_SMALL).not.toMatch(/whitespace-nowrap|truncate/)
+  })
+})
+
+// The bar's reserved place inside a scroller made each window's content end 9 px before its
+// footer, and every window took it back its own way or not at all.
+describe('what scrolls inside a window ends where its footer does', () => {
+  it('takes the margins of its scroller from the shared piece', () => {
+    const windows = sources.filter((file) =>
+      /<ModalHeader|aria-modal/.test(readFileSync(join(root, file), 'utf8')),
+    )
+    const byHand = windows.filter((file) =>
+      /['"`][^'"`\n]*-mx-\d[^'"`\n]*overflow-y-auto/.test(readFileSync(join(root, file), 'utf8')),
+    )
+    expect(byHand).toEqual([])
+  })
+
+  // The line between two rows touched the left edge of the box and stopped 9 px short of the
+  // right one.
+  it('insets the rows of the pasted tracklist the same at both sides of their box', () => {
+    const css = readFileSync(join(root, 'index.css'), 'utf8')
+    const gutter = Number(css.match(/::-webkit-scrollbar \{\s*width: (\d+)px/)?.[1])
+    const modal = readFileSync(join(root, 'components/PasteTracklistModal.tsx'), 'utf8')
+    const right = Number(modal.match(/ml-3 mr-\[(\d+)px\]/)?.[1])
+    expect(right + gutter).toBe(12)
+  })
+
+  // Chromium draws the corner of a text box that can be resized as a white square once the
+  // page styles its scrollbars.
+  it('gives the corner that resizes a text box the colour of the theme', () => {
+    const css = readFileSync(join(root, 'index.css'), 'utf8')
+    expect(css).toMatch(/::-webkit-resizer \{[^}]*var\(--color-scrollbar-hover\)/)
+    expect(css).toMatch(/::-webkit-scrollbar-corner \{\s*background: transparent/)
+  })
+
+  it('cancels the 9 px the page reserves for the bar', () => {
+    const css = readFileSync(join(root, 'index.css'), 'utf8')
+    const gutter = Number(css.match(/::-webkit-scrollbar \{\s*width: (\d+)px/)?.[1])
+    const px = (scroll: string, side: string) =>
+      Number(scroll.match(new RegExp(`${side}-\\[(\\d+)px\\]`))?.[1])
+    expect(px(WINDOW_SCROLL, '-mr')).toBe(8 + gutter)
+    expect(px(WINDOW_SCROLL_BLEED, 'pr')).toBe(24 - gutter)
+  })
+})
+
+// Cancel, Back, Redo or Adjust wore a box of their own in each window and panel, so beside the
+// filled main action they read as a second main action, or as a field. A secondary button is a
+// word in the accent, the same height as the main one beside it; only the controls that are
+// not that word keep the edge they need to be seen.
+describe('a secondary button is a bare word in the accent, windows included', () => {
+  // Controls that are not that word: fields and the swatches of a colour, the chips and pills
+  // of a row, the options of a choice, the steppers and the mark over the wave, the deck's
+  // headphones toggle, and the quiet face of the footer's main button with its menu beside it.
+  const NOT_A_SECONDARY_WORD = new Set([
+    'components/CueFlowPreview.tsx: data-testid="cue-preview-track"',
+    'components/CueRuleRow.tsx: data-testid={`*-color-*`}',
+    'components/CuesSection.tsx: data-testid="cues-colour"',
+    'components/RenameModal.tsx: data-testid={`rename-token-*`}',
+    'components/RekordboxAwaitingPill.tsx: data-testid="rekordbox-awaiting-pill"',
+    'components/RekordboxQueuePill.tsx: data-testid={`*-pill`}',
+    'components/ExportModal.tsx: data-testid={`export-*`}',
+    'components/TrimSection.tsx: data-testid={`trim-apply-*`}',
+    'components/TrimSection.tsx: data-testid={`trim-nudge-back-*`}',
+    'components/TrimSection.tsx: data-testid={`trim-nudge-forward-*`}',
+    'components/TrimSection.tsx: data-testid={`trim-audition-*`}',
+    'components/TrimSection.tsx: data-testid={`trim-clear-*`}',
+    'components/ZoomStepper.tsx: data-testid={testids.out}',
+    'components/ZoomStepper.tsx: data-testid={testids.reset}',
+    'components/ZoomStepper.tsx: data-testid={testids.in}',
+    'components/MixDecks.tsx: data-testid={`mix-phones-cue-*`}',
+    'components/ExportButton.tsx: data-testid="process-btn"',
+    'components/DoneMenu.tsx: data-testid="done-more"',
+  ])
+  const BOXED = /(?<![\w:/[-])border border-\[var\(--color-(?:line-strong|line|accent)\)\]/
+
+  it('defines the secondary pair beside the main one, at its height and with no box', () => {
+    for (const [secondary, primary] of [
+      [SECONDARY_BUTTON, PRIMARY_BUTTON],
+      [SECONDARY_BUTTON_SMALL, PRIMARY_BUTTON_SMALL],
+    ]) {
+      expect(secondary).toContain('text-[var(--color-accent)]')
+      expect(secondary).not.toMatch(/(?<![\w:/[-])(?:border|bg-)/)
+      expect(secondary).not.toMatch(/(^|\s)-m[xylr]?-/)
+      for (const size of primary.match(/(?<![\w:/[-])(?:py|text)-[\w.]+/g) ?? []) {
+        expect(secondary.split(/\s+/)).toContain(size)
+      }
+    }
+  })
+
+  it('draws no button or link with a border by hand, outside the controls that are not a secondary word', () => {
+    const boxed = sources.flatMap((file) => {
+      const code = readFileSync(join(root, file), 'utf8')
+      const local = new Map([...code.matchAll(CLASS_STRING)].map((m) => [m[1], m[3]]))
+      return [...openingTags(code, '<button'), ...openingTags(code, '<a ')]
+        .filter((tag) => /^<(?:button|a)\s/.test(tag) && !NOT_A_BUTTON_ROLE.test(tag))
+        .filter((tag) => BOXED.test(classesOf(tag, local)))
+        .map((tag) => `${file}: ${buttonName(tag)}`)
+        .filter((key) => !NOT_A_SECONDARY_WORD.has(key))
+    })
+    expect(boxed).toEqual([])
+  })
+
+  // Cancel and Undo of the USB and transfer windows were written by hand in the colour of the
+  // text, so the same word was blue in one window and white in the next.
+  it('writes no button of a window by hand at the size of the shared pieces', () => {
+    const byHand = sources.flatMap((file) => {
+      const code = readFileSync(join(root, file), 'utf8')
+      const local = new Map([...code.matchAll(CLASS_STRING)].map((m) => [m[1], m[3]]))
+      return (
+        openingTags(code, '<button')
+          .filter((tag) => !NOT_A_BUTTON_ROLE.test(tag))
+          // The red fill of an action that destroys is its own piece.
+          .filter((tag) => !tag.includes('DIALOG_DESTRUCTIVE'))
+          .filter((tag) => {
+            const classes = classesOf(tag, local).split(/\s+/)
+            return (
+              ['rounded-lg', 'py-2', 'text-sm'].every((c) => classes.includes(c)) &&
+              (classes.includes('px-3') || classes.includes('px-4'))
+            )
+          })
+          .map((tag) => `${file}: ${buttonName(tag)}`)
+      )
+    })
+    expect(byHand).toEqual([])
+  })
+
+  it('cancels a confirmation with the shared piece', () => {
+    expect(readFileSync(join(root, 'components/ConfirmDialog.tsx'), 'utf8')).toContain(
+      'SECONDARY_BUTTON',
+    )
+    expect(exportedClasses.has('DIALOG_CANCEL')).toBe(false)
   })
 })

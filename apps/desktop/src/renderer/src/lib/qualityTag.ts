@@ -8,7 +8,7 @@ import { type TrackQuality, trackQuality } from './triage'
 // The list's own words, in English whatever the app language: the value travels with the
 // file into other programs, where a crate rule written on one machine has to match the
 // tag another machine wrote.
-const QUALITY_TAG_WORDS: Record<Exclude<TrackQuality, 'unanalyzed'>, string> = {
+const QUALITY_TAG_WORDS: Record<Exclude<TrackQuality, 'unanalyzed' | 'silent'>, string> = {
   good: 'Good',
   warn: 'Doubtful',
   bad: 'Low quality',
@@ -24,7 +24,9 @@ export function withQualityTag(
 ): TrackMetadata {
   if (!auto) return meta
   const verdict = trackQuality(track)
-  return verdict === 'unanalyzed' ? meta : { ...meta, quality: QUALITY_TAG_WORDS[verdict] }
+  return verdict === 'unanalyzed' || verdict === 'silent'
+    ? meta
+    : { ...meta, quality: QUALITY_TAG_WORDS[verdict] }
 }
 
 // The same, for a caller holding the settings and the query cache rather than the verdict:

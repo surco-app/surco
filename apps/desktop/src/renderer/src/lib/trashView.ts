@@ -13,6 +13,7 @@ export const TRASH_FILTERS: TrashFilter[] = [
   'all',
   'replaced',
   'renamed',
+  'moved',
   'deleted',
   'restored-over',
 ]
@@ -55,6 +56,7 @@ export function countByReason(entries: TrashEntry[]): Record<TrashFilter, number
     all: entries.length,
     replaced: 0,
     renamed: 0,
+    moved: 0,
     deleted: 0,
     'restored-over': 0,
   }

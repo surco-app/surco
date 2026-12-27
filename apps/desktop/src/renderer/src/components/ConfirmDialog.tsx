@@ -1,6 +1,7 @@
 import type React from 'react'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { PRIMARY_BUTTON, SECONDARY_BUTTON } from '../lib/buttons'
 import { ModalShell } from './ModalShell'
 
 interface Props {
@@ -16,6 +17,9 @@ interface Props {
   dontAskAgainLabel?: string
   backdropCloses?: boolean
   onConfirm: (dontAskAgain: boolean) => void
+  // A second answer in the cancel slot (e.g. "add anyway"). Only the button runs it; Esc and
+  // the backdrop dismiss without choosing.
+  onCancel?: () => void
   onClose: () => void
 }
 
@@ -23,11 +27,8 @@ interface Props {
 export const DIALOG_CHROME =
   'rounded-2xl border border-[var(--color-line-strong)] bg-[var(--color-panel)] p-6'
 export const DIALOG_PANEL = `w-[440px] ${DIALOG_CHROME}`
-export const DIALOG_CANCEL =
-  'press rounded-lg border border-[var(--color-line-strong)] px-4 py-2 text-sm font-medium hover:bg-[var(--color-hover)]'
-export const DIALOG_BUTTON =
-  'press rounded-lg px-4 py-2 text-sm font-medium text-[var(--color-on-accent)] disabled:opacity-40'
-export const DIALOG_OK = 'bg-[var(--color-accent)] hover:bg-[var(--color-accent-hover)]'
+export const DIALOG_DESTRUCTIVE =
+  'press rounded-lg bg-[var(--color-danger)] px-4 py-2 text-sm font-medium text-[var(--color-on-accent)] hover:brightness-110 disabled:opacity-40'
 
 // A plain confirm/cancel dialog for consequential bulk actions (e.g. overwriting tags
 // across the whole list). Caller supplies the copy so the same shell explains whatever it
@@ -43,6 +44,7 @@ export function ConfirmDialog({
   dontAskAgainLabel,
   backdropCloses,
   onConfirm,
+  onCancel,
   onClose,
 }: Props): React.JSX.Element {
   const { t: tr } = useTranslation()
@@ -105,8 +107,11 @@ export function ConfirmDialog({
           ref={cancelRef}
           type="button"
           data-testid="confirm-cancel"
-          onClick={onClose}
-          className={DIALOG_CANCEL}
+          onClick={() => {
+            onCancel?.()
+            onClose()
+          }}
+          className={SECONDARY_BUTTON}
         >
           {cancelLabel ?? tr('common.cancel')}
         </button>
@@ -116,7 +121,7 @@ export function ConfirmDialog({
           data-testid="confirm-ok"
           data-destructive={!!destructive}
           disabled={confirmDisabled}
-          className={`${DIALOG_BUTTON} ${destructive ? 'bg-[var(--color-danger)] hover:brightness-110' : DIALOG_OK}`}
+          className={destructive ? DIALOG_DESTRUCTIVE : PRIMARY_BUTTON}
         >
           {confirmLabel}
         </button>

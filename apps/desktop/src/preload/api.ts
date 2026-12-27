@@ -2,6 +2,7 @@
 // index.ts is declared `const api: Api`, so a wrapper whose signature drifts from
 // this contract fails the main-side build instead of surfacing as a runtime IPC
 // mismatch — and the renderer (via index.d.ts) reads the very same shape.
+import type { OtherAudioShift } from '../shared/analysisShift'
 import type { CachedBatchHit, PeekableAnalyses } from '../shared/audioIpcContract'
 import type { DropInput } from '../shared/autoCue'
 import type { CueProfile, CueProfileRead, TasteTrack } from '../shared/cueProfile'
@@ -9,12 +10,15 @@ import type { WindowSnapshot } from '../shared/diagnostics'
 import type { DjApi } from '../shared/djApi'
 import type { CueProgram, LibraryProgram } from '../shared/djProgram'
 import type { FeedbackForm, FeedbackOutcome } from '../shared/feedback'
-import type { GridAudit } from '../shared/gridAudit'
-import type { GridFit } from '../shared/gridEdit'
+import type { GridAudit, GridAuditPriority } from '../shared/gridAudit'
+import type { GridFit, GridFitPriority } from '../shared/gridEdit'
 import type { GridRef, GridReviewEntry, GridReviews } from '../shared/gridReview'
+import type { ProposalRefusal } from '../shared/proposalRefusals'
 import type { QuitApi } from '../shared/quitApi'
 import type { FitSounds, SimilarStatus } from '../shared/similar'
+import type { SmartList, SmartListCounts, SmartListRules } from '../shared/smartList'
 import type { ToReviewEntry } from '../shared/toReview'
+import type { TransferApi } from '../shared/transferApi'
 import type {
   ActivityEvent,
   AppleMusicAddJob,
@@ -23,6 +27,7 @@ import type {
   AppleMusicPlaylistTracks,
   AppleMusicTrackMeta,
   AppleMusicUpdateJob,
+  BakedDials,
   BpmResult,
   CoverExportJob,
   CoverRead,
@@ -67,6 +72,7 @@ import type {
   RestoreResult,
   ReviewOutcome,
   ReviewWriteField,
+  RiseRequest,
   RowWaveRequest,
   SaveCommentRequest,
   SaveCuesRequest,
@@ -78,6 +84,7 @@ import type {
   SessionEdit,
   Settings,
   SpectrumResult,
+  SplitPiece,
   SurcoGrid,
   TrackCues,
   TrackMetadata,
@@ -99,31 +106,44 @@ import type { Verification } from '../shared/verification'
 export interface CuesApi {
   trackCues: (contentId: string) => Promise<TrackCues | null>
   liveCues: (contentIds: string[]) => Promise<Record<string, LiveCues>>
+  silentCues: (contentIds: string[]) => Promise<Record<string, number>>
   waveDetail: (contentId: string) => Promise<Uint16Array | null>
   waveFine: (contentId: string) => Promise<FineWave | null>
+  analysisShift: (contentId: string) => Promise<OtherAudioShift | null>
   dropInput: (contentId: string) => Promise<DropInput | null>
   twins: (file: string) => Promise<LibraryTracks>
   auditionLead: (contentId: string) => Promise<number>
   deckLead: (contentId: string) => Promise<number>
   surcoGrid: (contentId: string) => Promise<SurcoGrid | null>
-  gridFit: (contentId: string, priority?: 'high' | 'low') => Promise<GridFit | null>
+  gridFit: (contentId: string, priority?: GridFitPriority) => Promise<GridFit | null>
   gridAudit: (
     contentId: string,
     beats: number[],
-    priority?: 'high' | 'low',
+    priority?: GridAuditPriority,
+    asWritten?: boolean,
   ) => Promise<GridAudit | null>
   queued: (contentId: string) => Promise<QueuedCues | null>
   undo: (contentId: string) => Promise<void>
-  save: (reqs: SaveCuesRequest[]) => Promise<void>
+  // Kept by main only while the relocated save still waits in the queue (cuesIpc.ts).
+  answerRelocated: (ref: GridRef, audio: string) => Promise<boolean>
+  // restores: a grid put back or Auto's save undone, written even on another audio. The
+  // tracks main told as analysed on another audio come back skipped, with nothing written.
+  save: (reqs: SaveCuesRequest[], opts?: { restores?: boolean }) => Promise<CuesSaved>
   // Done once the program of this track is through applying what was saved so far. A save
   // resolves before that, so what it left is only worth reading after this.
   settle: (contentId: string) => Promise<void>
+  // The hearings of a file the DJ moved past, still waiting their turn, are dropped.
+  stopHearing: (file: string) => Promise<void>
   saveComments: (
     items: SaveCommentRequest[],
     toFile: boolean,
-  ) => Promise<{ failed: string[]; unwritten: string[] }>
+  ) => Promise<{ failed: string[]; unwritten: string[]; skipped?: string[] }>
   cancelComments: () => Promise<void>
   onCommentProgress: (cb: (p: { done: number; total: number }) => void) => () => void
+}
+
+export interface CuesSaved {
+  skipped: string[]
 }
 
 export interface GridReviewsApi {
@@ -132,7 +152,29 @@ export interface GridReviewsApi {
   add: (entries: GridReviewEntry[]) => Promise<boolean>
   remove: (refs: GridRef[]) => Promise<boolean>
   accept: (ref: GridRef, gridFingerprint: string) => Promise<boolean>
+  reviewAudio: (ref: GridRef, audio: string) => Promise<boolean>
+  // Writes next, or takes the entry out, only while expected is still the entry held.
+  replace: (expected: GridReviewEntry, next: GridReviewEntry | null) => Promise<boolean>
   onChanged: (cb: () => void) => () => void
+}
+
+// A list as the editor sends it: the id only when it already exists, the links never.
+export type SmartListDraft = Omit<SmartList, 'id' | 'links'> & { id?: string }
+
+export interface SmartListsApi {
+  list: () => Promise<SmartList[]>
+  save: (list: SmartListDraft) => Promise<SmartList>
+  remove: (id: string) => Promise<void>
+  duplicate: (id: string) => Promise<SmartList>
+  // Known matching tracks in each program written to, counted as the sync would add them; null
+  // while the program's tracks are still being read.
+  preview: (rules: SmartListRules) => Promise<SmartListCounts>
+  // Whether a program that refuses a second playlist of a name in one folder has one of this
+  // name where the list's playlist is or would go.
+  nameTaken: (list: Pick<SmartListDraft, 'id' | 'name' | 'placeIn'>) => Promise<boolean>
+  onChanged: (cb: () => void) => () => void
+  // The tracks a pending count waited on are read.
+  onIndexed: (cb: () => void) => () => void
 }
 
 export interface SimilarApi {
@@ -170,6 +212,12 @@ export interface Api {
   onNotAudioSkipped: (cb: (count: number) => void) => () => void
   takePendingFiles: () => Promise<string[]>
   onOpenFiles: (cb: (paths: string[]) => void) => () => void
+  // A shared cue flow as package text, from a .surcoflow file or a surcoapp:// link. Empty
+  // text means what arrived was not a flow.
+  takePendingCueFlows: () => Promise<string[]>
+  onCueFlow: (cb: (text: string) => void) => () => void
+  openCueFlowFile: (path: string) => Promise<void>
+  importCueFlow: () => Promise<void>
   onFoldersChanged: (cb: (root: string, files: string[]) => void) => () => void
   unwatchFolders: () => Promise<void>
   // The reopen-last-session pair: get returns the paths saved when the app last ran
@@ -180,10 +228,16 @@ export interface Api {
     paths: string[],
     edits: Record<string, SessionEdit>,
     view?: unknown,
+    baked?: SessionData['baked'],
   ) => Promise<void>
   // The same write, blocking until main has it on disk: for the page going away, when an
   // async message might never be handled.
-  saveLastSessionSync: (paths: string[], edits: Record<string, SessionEdit>, view?: unknown) => void
+  saveLastSessionSync: (
+    paths: string[],
+    edits: Record<string, SessionEdit>,
+    view?: unknown,
+    baked?: SessionData['baked'],
+  ) => void
   loadPreviousSession: () => Promise<SessionData | null>
   clearPreviousSession: () => Promise<void>
   getSettings: () => Promise<Settings>
@@ -246,6 +300,8 @@ export interface Api {
     candidates: { path: string; title: string }[],
     launch: boolean,
   ) => Promise<MusicFileLookup>
+  // Drops the question above, waiting or running; it answers as not consulted.
+  cancelMusicFileEntries: () => Promise<void>
   loadMusicReview: () => Promise<MusicReviewEntry[]>
   applyMusicFixes: (fixes: MusicFieldFix[]) => Promise<MusicFixOutcome[]>
   syncLibraryTags: (updates: LibraryTagUpdate[]) => Promise<LibraryTagSyncReport>
@@ -333,6 +389,7 @@ export interface Api {
   dj: DjApi
   quit: QuitApi
   cues: CuesApi
+  transfer: TransferApi
   similar: SimilarApi
   djAppRunning: () => Promise<boolean>
   matchingPairs: () => Promise<[string, string][]>
@@ -341,14 +398,20 @@ export interface Api {
   reviewReplaced: (path: string, programs?: DjProgram[]) => Promise<ToReviewEntry | null>
   restoreReplaced: (entry: ToReviewEntry) => Promise<void>
   gridReviews: GridReviewsApi
+  smartLists: SmartListsApi
   addMatchingPair: (a: string, b: string) => Promise<void>
   removeMatchingPair: (a: string, b: string) => Promise<void>
   removeMatchingPairs: (pairs: [string, string][]) => Promise<void>
   rowWaves: (requests: RowWaveRequest[]) => Promise<Record<string, number[]>>
+  rises: (requests: RiseRequest[]) => Promise<Record<string, number>>
   rekordboxCountCompletable: () => Promise<number>
   cueProfile: () => Promise<CueProfileRead>
   learnCueProfile: () => Promise<CueProfile>
   recordCueEdit: (track: TasteTrack) => Promise<void>
+  forgetCueEdit: (track: string) => Promise<void>
+  cueRefusals: () => Promise<ProposalRefusal[]>
+  refuseProposal: (r: ProposalRefusal) => Promise<void>
+  forgetRefusals: (rs: ProposalRefusal[]) => Promise<void>
   onCueProfileChanged: (cb: () => void) => () => void
   traktorCanSave: () => Promise<boolean>
   // The USB export (macOS and Windows). Volumes come by stable identifier; the event feeds
@@ -418,6 +481,7 @@ export interface Api {
     { ok: true; settings: Settings } | { ok: false; error: string } | null
   >
   exportQualityReport: (dataUrl: string, baseName: string) => Promise<string | null>
+  exportCueFlow: (text: string, baseName: string) => Promise<string | null>
   exportStatsImage: (dataUrl: string) => Promise<string | null>
   prepareCoverDrag: (src: {
     coverUrl?: string
@@ -458,6 +522,8 @@ export interface Api {
   // Whether two paths are one file on disk, as a file opened through a symlinked folder and
   // the path a library indexed for it.
   sameFile: (a: string, b: string) => Promise<boolean>
+  // What tells the file at a path from another put there later (see inplace.ts fileIdentity).
+  fileIdentity: (path: string) => Promise<string | undefined>
   // The file a format change superseded, once its check came back ok: 'used' leaves it where
   // it is because a library still uses it, or one could not be read. `titles` are the names
   // an Apple Music entry on it may carry.
@@ -467,6 +533,8 @@ export interface Api {
   trashList: () => Promise<TrashEntry[]>
   // 'undo' when a review's Undo brings back its own backup, for its Activity row.
   trashRestore: (id: string, from?: 'undo') => Promise<{ restoredTo: string }>
+  // What each file of the list already carries, for its backups.
+  reportBaked: (files: Record<string, BakedDials>) => void
   trashRemove: (id: string) => Promise<void>
   trashEmpty: () => Promise<void>
   trashReveal: () => Promise<void>
@@ -523,6 +591,13 @@ export interface Api {
     durSec: number,
     buckets: number,
   ) => Promise<{ peaks: number[]; rms: number[] } | null>
+  // The level of a recorded side in dB, one value per SIDE_LEVEL_STEP_SEC, for
+  // shared/sideCuts.ts. null when it could not be measured.
+  sideLevels: (path: string) => Promise<number[] | null>
+  // Writes each piece of the recording as its own file in a new folder beside it and answers
+  // their paths, in order. Rejects without leaving any when one fails or it is cancelled.
+  splitSide: (path: string, pieces: SplitPiece[]) => Promise<string[]>
+  cancelSplitSide: (path: string) => Promise<void>
   // Renders the whole track through the given repair mode into a temp WAV playable
   // through surco://, for the A/B against the original. Whole track, not an excerpt:
   // the user judges the repair at the clicks they can see, wherever they sit. Slow
@@ -553,6 +628,7 @@ export interface Api {
   readMetaLight: (path: string) => Promise<MetaRead & { partial: boolean }>
   readMetaCached: (
     rows: { path: string; light: boolean }[],
+    onScreen?: boolean,
   ) => Promise<Record<string, MetaRead & { partial: boolean }>>
   readCover: (path: string) => Promise<CoverRead | null>
   // The file's embedded art at its original resolution, for the cover lightbox.
@@ -572,4 +648,8 @@ export interface Api {
   // frames — main has no DOM to render the SVG — and reports play/pause.
   setDockFrames: (frames: DockIconFrames) => void
   setDockPlaying: (playing: boolean) => void
+  // Whether the list's player or a deck is sounding, so quitting asks first.
+  setPlaybackSounding: (sounding: boolean) => void
+  // The files a deck or an audition holds: main fills nothing into them on its own.
+  setHeldPaths: (paths: string[]) => void
 }

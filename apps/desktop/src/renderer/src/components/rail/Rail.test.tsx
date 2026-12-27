@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import type React from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { DJ_PROGRAMS, type DjProgram } from '../../../../shared/djProgram'
@@ -315,6 +315,19 @@ describe('Rail', () => {
       fireEvent.click(screen.getByTestId('source-rail-hide'))
       expect(onSelect.mock.calls).toEqual([[null]])
       expect(onHide.mock.calls).toEqual([['rekordbox']])
+    })
+
+    // macOS menus keep one tick column for every item once any item can carry a tick, so
+    // the labels start on the same line; a Hide that skipped the column sat out of line.
+    it('starts every label of the menu after the same tick column', () => {
+      setup()
+      fireEvent.contextMenu(screen.getByTestId('source-rail-rekordbox'))
+      const menu = within(screen.getByRole('menu'))
+      const items = [...menu.getAllByRole('menuitem'), ...menu.getAllByRole('menuitemcheckbox')]
+      expect(items.length).toBe(3)
+      for (const item of items) {
+        expect(item.firstElementChild?.getAttribute('aria-hidden')).toBe('true')
+      }
     })
 
     it('offers no Hide on the working list, which cannot be hidden', () => {

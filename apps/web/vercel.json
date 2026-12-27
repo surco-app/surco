@@ -7,7 +7,7 @@
   "cleanUrls": true,
   "headers": [
     {
-      "source": "/(.*)\\.(webp|png|jpg|svg|webm|mp4)",
+      "source": "/(.*)\\.(avif|webp|png|jpg|svg|webm|mp4)",
       "headers": [
         {
           "key": "Cache-Control",

@@ -6,7 +6,7 @@ import log from 'electron-log/main'
 import type { LibraryProgram } from '../shared/djProgram'
 import { errorWithKey } from '../shared/errorKeys'
 import type { LibraryHold, MusicEntryRef, TrashHold, TrashOutcome } from '../shared/types'
-import { isSameFile } from './inplace'
+import { fileIdentity, isSameFile } from './inplace'
 import { libraryBackupRoot } from './libraryBackups'
 import type { MediaAccess } from './mediaAccess'
 import { currentBackupPolicy } from './originalKeeper'
@@ -63,7 +63,7 @@ export function registerShellIpc(
   // steps are built per call because the libraries ask the window that sent it to close
   // their program.
   removal?: {
-    steps: (sender: WebContents) => Partial<Record<LibraryProgram, RemovalStep>>
+    steps: (sender: WebContents) => Promise<Partial<Record<LibraryProgram, RemovalStep>>>
     checkMusic: RemoveEverywhereDeps['checkMusic']
     deleteMusic: RemoveEverywhereDeps['deleteMusic']
     serial: RemoveEverywhereDeps['serial']
@@ -131,10 +131,10 @@ export function registerShellIpc(
           musicOf.set(path, music)
     const throughMusic = (item: (typeof asked)[number]) =>
       item.path !== undefined && musicOf.has(item.path)
-    let steps: ReturnType<NonNullable<typeof removal>['steps']> | undefined
+    let steps: Awaited<ReturnType<NonNullable<typeof removal>['steps']>> | undefined
     if (removal && musicOf.size > 0) {
       try {
-        steps = removal.steps(e.sender)
+        steps = await removal.steps(e.sender)
       } catch (err) {
         log.warn('Library removal steps failed', err instanceof Error ? err.message : String(err))
       }
@@ -213,6 +213,10 @@ export function registerShellIpc(
     if (!mediaAccess.isAllowed(a)) return false
     return isSameFile(a, b)
   })
+  // Whether a copy is still the file Surco wrote there, under the same allowlist.
+  ipcMain.handle('files:identity', (_e, path: string) =>
+    mediaAccess.isAllowed(path) ? fileIdentity(path) : undefined,
+  )
   ipcMain.handle('clipboard:write', (_e, text: string) => clipboard.writeText(text))
   // The log path is resolved here (not sent by the renderer) so this can't be
   // used to reveal arbitrary files.

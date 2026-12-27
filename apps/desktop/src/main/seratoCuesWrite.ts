@@ -13,7 +13,7 @@ import { dropTemp, type Rewritten, type TmpTracking } from './musicFieldWrite'
 import { discardBackup, hasOriginalKeeper, keepOriginal } from './originalKeeper'
 import { cueFingerprint } from './rekordboxCues'
 import type { BatchResult, OpOutcome, QueueOp } from './rekordboxQueueOps'
-import { renameWithRetry } from './renameRetry'
+import { isFileInUseError, renameWithRetry } from './renameRetry'
 import { seratoLeadOfFile } from './seratoClock'
 import { seratoCueRows } from './seratoCueSource'
 import { readSeratoTrack } from './seratoTags'
@@ -33,7 +33,7 @@ export async function writeSeratoCues(
   wanted: SeratoCue[],
   expectedFingerprint: string,
   { tracking, rewritten, seratoOpen }: SeratoWriteDeps = {},
-): Promise<'written' | 'changed' | 'failed' | 'cancelled'> {
+): Promise<'written' | 'changed' | 'failed' | 'busy' | 'cancelled'> {
   const tmp = convertTmpPath(file, extname(file))
   tracking?.track(tmp)
   let archived: TrashEntry | null = null
@@ -73,7 +73,8 @@ export async function writeSeratoCues(
     log.warn(`Serato cues not written to ${file}`, e)
     if (archived) await discardBackup(archived).catch(() => undefined)
     await dropTemp(tmp, tracking)
-    return 'failed'
+    // Held past every retry (a NAS that keeps the file a while): a moment later it goes.
+    return isFileInUseError(e) ? 'busy' : 'failed'
   }
 }
 
@@ -104,7 +105,12 @@ async function applySeratoOp(
   deps: SeratoWriteDeps,
 ): Promise<{ outcome: OpOutcome; wrote: boolean } | 'cancelled'> {
   const refused = (
-    code: 'cues-changed' | 'cues-invalid' | 'cues-write-failed' | 'cues-old-block',
+    code:
+      | 'cues-changed'
+      | 'cues-invalid'
+      | 'cues-write-failed'
+      | 'cues-file-busy'
+      | 'cues-old-block',
   ) => ({
     outcome: {
       id: op.id,
@@ -143,6 +149,7 @@ async function applySeratoOp(
   if (result === 'cancelled') return result
   if (result === 'changed') return refused('cues-changed')
   if (result === 'failed') return refused('cues-write-failed')
+  if (result === 'busy') return refused('cues-file-busy')
   return applied
 }
 

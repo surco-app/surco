@@ -1,5 +1,6 @@
 import { resolve } from 'node:path'
-import { chainOrder, type EngineDb, readEngineTree } from './enginePlaylists'
+import { engineSmartListUuid } from '../shared/engineContent'
+import { chainOrder, type EngineDb, engineSmartTrackIds, readEngineTree } from './enginePlaylists'
 import { selectedPlaylists } from './usbExportSource'
 
 export interface EngineUsbTrack {
@@ -52,7 +53,11 @@ export function readEngineUsbSelection(
   )
   const tracks = new Map<number, EngineUsbTrack>()
   const playlists = picked.map(({ node, folders }) => {
-    const trackIds = chainOrder(entries.all(Number(node.id)) as Entry[]).map((e) => e.trackId)
+    const smart = engineSmartListUuid(node.id)
+    const trackIds =
+      smart !== null
+        ? engineSmartTrackIds(db, smart)
+        : chainOrder(entries.all(Number(node.id)) as Entry[]).map((e) => e.trackId)
     for (const id of trackIds) {
       if (tracks.has(id)) continue
       const r = track.get(id) as TrackRow

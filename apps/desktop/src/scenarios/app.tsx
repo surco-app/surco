@@ -78,7 +78,7 @@ function shellApi(
     getSettings: async () => settingsForRenderer(getSettings()),
     saveSettings: async (patch) => settingsForRenderer(saveSettings(sanitizeSettingsPatch(patch))),
     getLastSession: loadLastSession,
-    saveLastSession: async (paths, edits, view) => saveLastSession(paths, edits, view),
+    saveLastSession: async (...session) => saveLastSession(...session),
     saveLastSessionSync: saveLastSession,
     loadPreviousSession,
     clearPreviousSession: async () => clearPreviousSession(),
@@ -114,6 +114,8 @@ function shellApi(
     detectTraktorNmlPath: async () => null,
     rekordboxCollection: async () => '',
     setDockPlaying: () => {},
+    setPlaybackSounding: () => {},
+    setHeldPaths: () => {},
     setDockFrames: () => {},
     cancelJob: () => {},
     reveal: async () => {},
@@ -231,7 +233,7 @@ export async function openApp(
       fireEvent.click(row)
       await waitFor(
         () => {
-          const field = screen.getByTestId('field-title') as HTMLInputElement
+          const field = screen.getByTestId('field-title') as HTMLTextAreaElement
           if (field.value !== title) throw new Error(`scenario: the editor never opened ${title}`)
         },
         { timeout: 30_000 },

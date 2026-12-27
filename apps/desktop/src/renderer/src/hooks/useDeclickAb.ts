@@ -20,6 +20,10 @@ interface Ab {
   pause: () => void
   seek: (sec: number) => void
   ready: boolean
+  // The audio is on its way: false once it lands, fails or a conversion takes the file.
+  loading: boolean
+  // A leg would not load or died; the next play tries again.
+  failed: boolean
 }
 
 // The A/B: the original and the repaired render as two elements playing the SAME
@@ -45,6 +49,8 @@ export function useDeclickAb(originalPath: string, repairedPath: string | null):
   const [playing, setPlaying] = useState(false)
   const [at, setAt] = useState(0)
   const [ready, setReady] = useState(false)
+  const [loading, setLoading] = useState(false)
+  const [failed, setFailed] = useState(false)
   // The playhead, readable from the load handler without making the pair's effect depend
   // on it — which would tear down and rebuild both elements on every frame of a scrub.
   const atRef = useRef(0)
@@ -55,6 +61,8 @@ export function useDeclickAb(originalPath: string, repairedPath: string | null):
       setReady(false)
       return
     }
+    setLoading(true)
+    setFailed(false)
     const original = new Audio(mediaUrl(originalPath))
     const repaired = new Audio(mediaUrl(repairedPath))
     originalRef.current = original
@@ -117,6 +125,7 @@ export function useDeclickAb(originalPath: string, repairedPath: string | null):
         repaired.currentTime = atRef.current
       }
       setReady(true)
+      setLoading(false)
     }
     original.onloadedmetadata = onLoad
     repaired.onloadedmetadata = onLoad
@@ -135,6 +144,7 @@ export function useDeclickAb(originalPath: string, repairedPath: string | null):
     const letGo = (): void => {
       silence()
       released = true
+      setLoading(false)
       for (const leg of [original, repaired]) {
         leg.removeAttribute('src')
         leg.load()
@@ -144,13 +154,19 @@ export function useDeclickAb(originalPath: string, repairedPath: string | null):
     // plays has its next range refused) leaves the comparison meaningless: the pair stops,
     // rather than showing playing over a dead leg, and lets go of both so the next play
     // reloads them together instead of starting the live leg against a dead one.
-    original.onerror = letGo
-    repaired.onerror = letGo
+    const fail = (): void => {
+      letGo()
+      setFailed(true)
+    }
+    original.onerror = fail
+    repaired.onerror = fail
     const unhold = holdForAudition(originalPath, letGo)
     rearmRef.current = () => {
       if (!released) return
       released = false
       loaded = 0
+      setLoading(true)
+      setFailed(false)
       original.src = mediaUrl(originalPath)
       repaired.src = mediaUrl(repairedPath)
     }
@@ -165,6 +181,7 @@ export function useDeclickAb(originalPath: string, repairedPath: string | null):
       originalRef.current = null
       repairedRef.current = null
       setReady(false)
+      setFailed(false)
       setSide('repaired')
     }
   }, [originalPath, repairedPath])
@@ -230,5 +247,5 @@ export function useDeclickAb(originalPath: string, repairedPath: string | null):
     repaired.currentTime = sec
   }, [])
 
-  return { side, playing, at, toggle, play, pause, seek, ready }
+  return { side, playing, at, toggle, play, pause, seek, ready, loading, failed }
 }

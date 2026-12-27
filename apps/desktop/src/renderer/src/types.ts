@@ -1,6 +1,7 @@
 import type { TrackOrigin } from '../../shared/trackOrigin'
 import type {
   AppliedRelease,
+  BakedDials,
   DeclickConfig,
   ForeignTag,
   LibraryHold,
@@ -74,6 +75,11 @@ export interface TrackItem extends TrackOrigin {
   // Total length in seconds, probed when the file is added. Undefined when the
   // probe failed or has not run yet, so the row simply omits the time.
   duration?: number
+  // MetaRead.durationWithTags of the same read.
+  durationWithTags?: number
+  // The row moved to another file and `duration` was worked out from the one it had: shown, but
+  // compared with nothing and not saved until the file is read.
+  lengthUnread?: true
   sourcePreview?: SourcePreview
   inFiles?: boolean
   coverUrl?: string
@@ -93,6 +99,9 @@ export interface TrackItem extends TrackOrigin {
   // Set when the DJ chooses the artwork by hand (the picker, a drop, a paste, a release they
   // picked), so a library copy found later never puts its own picture over that choice.
   coverPicked?: boolean
+  // A cover staged before anything told what art the file carries: if a release brought it, the
+  // file's own goes back over it once read.
+  releasedUnread?: boolean
   // Set when the user clears ALL metadata, so the conversion also wipes the rating
   // that a normal convert preserves-on-empty (the cover rides coverRemoved above).
   // Cleared the moment any field is edited again, so a retag doesn't keep wiping.
@@ -200,6 +209,14 @@ export interface TrackItem extends TrackOrigin {
   // The click repair the last export actually applied, same staleness contract
   // as processedNormalize.
   processedDeclick?: DeclickConfig
+  // What the file at inputPath already carries, set when the row starts reading a file an
+  // export wrote. processedNormalize and processedDeclick describe the last output instead,
+  // which may be a copy elsewhere.
+  inputBaked?: BakedDials
+  // The same for the file at outputPath, which the row reads once its original is gone.
+  outputBaked?: BakedDials
+  // The loudness asked of this file that could not be measured, so no batch tries it again.
+  normalizeUnmeasured?: NormalizeConfig
   // Snapshot (via trackSignature) of the state some file already carries: stamped
   // from the pure file read when the import lands and re-stamped when a conversion
   // writes the tags out. The live state diverging from it means the user has staged
@@ -279,9 +296,9 @@ export interface TrackItem extends TrackOrigin {
   // rows with no provenance of their own. Undefined until main answers.
   held?: LibraryHold
   // The last conversion was not marked as a library one, yet main found a library using the
-  // file, so it stayed in its folder: updated where it is ('listed', or 'unverified' when a
-  // library could not be read) or converted beside it ('converted'). Cleared by the next one.
-  keptInPlace?: 'listed' | 'unverified' | 'converted'
+  // file, so it was updated where it is ('listed', or 'unverified' when a library could not be
+  // read). Cleared by the next one. Converted to another format it is a copy, kept nowhere.
+  keptInPlace?: 'listed' | 'unverified'
   // The name the last export asked for when a program that cannot follow a rename kept the
   // file under its own. While the pattern still gives it, the row counts it as the name it has,
   // or every press would rewrite the file and read each library for the same refusal.

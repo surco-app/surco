@@ -1,9 +1,11 @@
+import { randomUUID } from 'node:crypto'
 import { access } from 'node:fs/promises'
 import { basename } from 'node:path'
 import type { IpcMainInvokeEvent } from 'electron'
 import { ipcMain } from 'electron'
 import log from 'electron-log/main'
 import type { AudioAnalysisIpc, CachedBatchHit, PeekableAnalyses } from '../shared/audioIpcContract'
+import { errorWithKey } from '../shared/errorKeys'
 import { fullDateOf, yearFromDate } from '../shared/tagFields'
 import type {
   DeclickConfig,
@@ -14,6 +16,7 @@ import type {
   SpectrumVerdict,
   WaveformScan,
 } from '../shared/types'
+import type { ActiveConversions } from './activeConversions'
 import { activity } from './activity'
 import {
   AUTO_MATCH_NAMESPACE,
@@ -30,7 +33,7 @@ import {
   storeAnalysis,
   WAVEFORM_NAMESPACE,
 } from './analysisCache'
-import { analysisCancels, isAbortError } from './analysisCancel'
+import { analysisCancels, createAnalysisCancelRegistry, isAbortError } from './analysisCancel'
 import { analysisLimiter } from './analysisLimiter'
 import { coverThumbUrlFor } from './coverThumbs'
 import {
@@ -50,6 +53,7 @@ import {
   measureChannelScan,
   measureKey,
   measureLoudness,
+  measureSideLevels,
   measureWaveform,
   measureWaveformWindow,
   peekMeta,
@@ -63,8 +67,12 @@ import {
   sourceDamaged,
   tagsFromProbe,
 } from './ffmpeg'
+import type { KeepAwake } from './keepAwake'
+import type { MediaAccess } from './mediaAccess'
 import { previewTempPath } from './playback'
 import { getSettings, recordStat } from './settings'
+import { splitSide } from './splitSide'
+import type { TmpManifest } from './tmpManifest'
 
 // Reports one quality probe to the activity log, grouped under its track so a sweep's
 // six probes per file fold onto a single "Analizando «file»" row rather than flooding
@@ -216,26 +224,32 @@ export function registerAudioIpc(allowMedia: (path: string) => void): void {
   // kept the list reading for minutes. A miss is left out and never read here. A few
   // entries are read at a time: each is a whole file in memory, and thousands at once
   // (8,272 Traktor tracks carrying ~470 KB each) exhausted the main process.
-  ipcMain.handle('audio:metaCached', async (_e, rows: { path: string; light: boolean }[]) => {
-    const hits = new Map<string, unknown>()
-    let next = 0
-    const worker = async (): Promise<void> => {
-      while (next < rows.length) {
-        const { path, light } = rows[next++]
-        const read = await peekMeta(path, light)
-        if (!read) continue
-        const meta = withSettingsDate(read)
-        if (!meta.cover) {
-          hits.set(path, meta)
-          continue
+  // The rows on screen go ahead of what is asked of the same disk in the background.
+  ipcMain.handle(
+    'audio:metaCached',
+    async (_e, rows: { path: string; light: boolean }[], onScreen?: boolean) => {
+      const hits = new Map<string, unknown>()
+      let next = 0
+      const worker = async (): Promise<void> => {
+        while (next < rows.length) {
+          const { path, light } = rows[next++]
+          const read = await (onScreen
+            ? peekMeta(path, light, { urgent: true })
+            : peekMeta(path, light))
+          if (!read) continue
+          const meta = withSettingsDate(read)
+          if (!meta.cover) {
+            hits.set(path, meta)
+            continue
+          }
+          const thumbUrl = await coverThumbUrlFor(meta.cover.thumbUrl)
+          hits.set(path, { ...meta, cover: { ...meta.cover, thumbUrl } })
         }
-        const thumbUrl = await coverThumbUrlFor(meta.cover.thumbUrl)
-        hits.set(path, { ...meta, cover: { ...meta.cover, thumbUrl } })
       }
-    }
-    await Promise.all(Array.from({ length: META_CACHED_READS_AT_ONCE }, worker))
-    return Object.fromEntries(hits)
-  })
+      await Promise.all(Array.from({ length: META_CACHED_READS_AT_ONCE }, worker))
+      return Object.fromEntries(hits)
+    },
+  )
 
   ipcMain.handle('audio:cover', async (_e, inputPath: string) => {
     const cover = await extractCover(inputPath)
@@ -636,6 +650,21 @@ export function registerAudioIpc(allowMedia: (path: string) => void): void {
     },
   )
 
+  // The level of a recorded side, asked once when the window that splits it opens. Not
+  // cached: a recording is split once, and measuring it again takes seconds.
+  handleAudio('audio:sideLevels', async (_e, inputPath: string) => {
+    try {
+      return await probe('activity.probeWaveform', inputPath, () =>
+        cancellable(inputPath, 'high', (signal) =>
+          analysisLimiter.run(() => measureSideLevels(inputPath, signal), 'high', signal),
+        ),
+      )
+    } catch (err) {
+      if (!isAbortError(err)) log.error('audio:sideLevels failed', err)
+      return null
+    }
+  })
+
   // The declick audition: a 20 s excerpt holding only what the chosen repair mode
   // would remove, served back through surco:// (hence the allowMedia). Not cached —
   // the render is a couple of seconds and the renderer replays the same temp WAV
@@ -684,5 +713,68 @@ export function registerAudioIpc(allowMedia: (path: string) => void): void {
   ipcMain.handle('audio:cancelAnalysis', (_e, inputPath: string) => {
     log.debug('audio:cancelAnalysis', inputPath)
     analysisCancels.cancel(inputPath)
+  })
+}
+
+// Each split under way, and how to stop it.
+const splitting = new Map<Promise<unknown>, () => void>()
+
+export const splitsRunning = (): boolean => splitting.size > 0
+
+// Ends once each has deleted what it wrote and its folder, which it does on its own when it is
+// cancelled but not after the app is gone.
+export async function stopSplits(): Promise<void> {
+  const running = [...splitting.keys()]
+  for (const stop of splitting.values()) stop()
+  await Promise.allSettled(running)
+}
+
+// Apart from the read-only family above because it writes: it needs the path allowlist, a
+// place among the running conversions (closing the window asks first, quitting kills it),
+// the list of files a crash leaves behind, and the Mac kept awake.
+export function registerSplitSideIpc(host: {
+  media: Pick<MediaAccess, 'isAllowed' | 'allowAll'>
+  conversions: Pick<ActiveConversions, 'beginJob' | 'endJob' | 'register' | 'unregister'>
+  tmpFiles: Pick<TmpManifest, 'track' | 'untrack'>
+  keepAwake: Pick<KeepAwake, 'hold'>
+}): void {
+  const splits = createAnalysisCancelRegistry()
+
+  // Like the repair preview, not run through analysisLimiter: it lasts as long as a
+  // conversion and would hold a slot the editor's reads are waiting for.
+  handleAudio('audio:splitSide', async (_e, inputPath, pieces) => {
+    if (!host.media.isAllowed(inputPath)) throw errorWithKey('pathNotAllowed')
+    const jobId = randomUUID()
+    host.conversions.beginJob(jobId, [inputPath])
+    const stop = (): void => splits.cancel(inputPath)
+    host.conversions.register(jobId, stop)
+    try {
+      const work = host.keepAwake.hold(() =>
+        splits.run(inputPath, (signal) =>
+          activity.track(
+            'convert',
+            'activity.convert',
+            () => splitSide(inputPath, pieces, signal, host.tmpFiles),
+            { labelParams: { track: basename(inputPath) } },
+          ),
+        ),
+      )
+      splitting.set(work, stop)
+      const written = await work.finally(() => splitting.delete(work))
+      host.media.allowAll(written)
+      return written
+    } catch (err) {
+      if (isAbortError(err)) throw errorWithKey('conversionCancelled')
+      log.error('audio:splitSide failed', err)
+      throw err
+    } finally {
+      host.conversions.unregister(jobId)
+      host.conversions.endJob(jobId)
+    }
+  })
+
+  handleAudio('audio:cancelSplitSide', (_e, inputPath) => {
+    splits.cancel(inputPath)
+    return undefined
   })
 }

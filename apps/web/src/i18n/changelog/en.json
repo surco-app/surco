@@ -1,5 +1,311 @@
 [
   {
+    "version": "1.58",
+    "date": "December 27, 2026",
+    "title": "Split a vinyl side into tracks",
+    "items": [
+      {
+        "text": "Did you record a whole side of a vinyl in one go? “Split into tracks…” saves it as one file per song. Surco suggests where to cut and you fix it by hand if it gets one wrong. Your recording stays as it was.",
+        "in": "1.58.0"
+      },
+      {
+        "text": "In that same window you can find the record. Its track lengths help place the cuts, and each song gets its tags and cover.",
+        "in": "1.58.0"
+      },
+      {
+        "text": "Right-click a playlist folder and choose “Sort by name”. It works in rekordbox, Traktor, Engine DJ and VirtualDJ, and you can undo it.",
+        "in": "1.58.0"
+      },
+      {
+        "text": "“Rating” is now a rule in Surco's smart lists. Ask, for example, for tracks with more than 3 stars. In Engine DJ, the stars you gave there count.",
+        "in": "1.58.0"
+      },
+      {
+        "text": "The new cues you save to Engine DJ are named “Cue 1”, “Cue 2” and so on, as Engine does.",
+        "in": "1.58.0"
+      },
+      {
+        "text": "On Windows, saving to Engine DJ no longer waits for Surco to finish reading your library.",
+        "in": "1.58.0"
+      },
+      {
+        "text": "Some records on Discogs keep several songs in one row. Surco now lists them one by one.",
+        "in": "1.58.0"
+      },
+      {
+        "text": "On Mac, “Review metadata” opens at once from the List, without waiting for Apple Music.",
+        "in": "1.58.0"
+      }
+    ]
+  },
+  {
+    "version": "1.57",
+    "date": "December 26, 2026",
+    "title": "Lists of what you play most",
+    "items": [
+      {
+        "text": "“Plays” is now a rule in Surco's smart lists. Ask, for example, for the 90s with more than 3 plays, and the list keeps itself up to date. Each program counts its own.",
+        "in": "1.57.0"
+      },
+      {
+        "text": "Sort the List by genre, album or track number and each row shows you that value.",
+        "in": "1.57.0"
+      },
+      {
+        "text": "On Windows, saving changes to Engine DJ no longer fails when Surco is reading your library at the same time.",
+        "in": "1.57.0"
+      },
+      {
+        "text": "“Review metadata” compares each genre on its own in tracks that have several. So it fixes “Euro-disco, New Beat” when the rest of your music says “Euro-Disco”.",
+        "in": "1.57.0"
+      },
+      {
+        "text": "When you unify spellings, Surco tells you which program had another text and in how many tracks it left it as it was.",
+        "in": "1.57.0"
+      },
+      {
+        "text": "Some MP3s carry another date besides the year. Surco now reads the right year.",
+        "in": "1.57.0"
+      }
+    ]
+  },
+  {
+    "version": "1.56",
+    "date": "December 25, 2026",
+    "title": "An editor that tells you what it found",
+    "items": [
+      {
+        "text": "The editor has a new design. Each section has a title strip that stays at the top while you scroll through it, so you always know where you are. And nothing moves when an analysis arrives.",
+        "in": "1.56.0"
+      },
+      {
+        "text": "“Loudness normalization” shows the wave at the top, always in the same place. You see at once what each option does. If the track has room, it tells you how far it can go up without the limiter, and one click raises it.",
+        "in": "1.56.0"
+      },
+      {
+        "text": "The metadata takes up less space. The title and artist sit large beside the cover, and each program's playlists have their own group.",
+        "in": "1.56.0"
+      },
+      {
+        "text": "“Audio quality” reads at a glance. The figures are in rows and only what needs a look is marked. Dynamics no longer warns about tracks that are fine.",
+        "in": "1.56.0"
+      },
+      {
+        "text": "“Silence trim” tells you how much silence there is at the start and at the end. “Trim both” removes it in one go.",
+        "in": "1.56.0"
+      },
+      {
+        "text": "“Vinyl repair” tells you where the clicks are. “Hear the clicks” lets you listen to them before you decide whether to repair them.",
+        "in": "1.56.0"
+      },
+      {
+        "text": "Sort a playlist by “Plays” and what you have played most comes first. It works with rekordbox, Traktor, Engine DJ, Serato, VirtualDJ and Apple Music.",
+        "in": "1.56.0"
+      },
+      {
+        "text": "In Settings you can write the “Genres you don't want”, such as Electronic. When you apply a result, Surco uses the style of the release instead.",
+        "in": "1.56.0"
+      },
+      {
+        "text": "A track you already trimmed, levelled or repaired is not processed again when you convert it once more, even if you close Surco and restore the session.",
+        "in": "1.56.0"
+      },
+      {
+        "text": "With a big library on a network drive, the track you select and the ones on screen are filled in first.",
+        "in": "1.56.0"
+      },
+      {
+        "text": "Smart lists keep their tracks even when the drive they are on is not connected.",
+        "in": "1.56.0"
+      },
+      {
+        "text": "Change the stars of an Engine DJ track in Surco and Engine DJ gets them too. Before, they were only saved in the file.",
+        "in": "1.56.1"
+      },
+      {
+        "text": "In the List view you can now sort by “Genre”. It is in the sort menu, after Artist.",
+        "in": "1.56.1"
+      },
+      {
+        "text": "“In your library” gives each program a single line, with the bits, kbps and kHz of your copy.",
+        "in": "1.56.1"
+      },
+      {
+        "text": "Buttons and rows no longer move while Surco searches, measures or analyzes.",
+        "in": "1.56.1"
+      },
+      {
+        "text": "With Serato or VirtualDJ and several disks connected, Surco no longer freezes while it looks for your libraries.",
+        "in": "1.56.1"
+      },
+      {
+        "text": "If Engine DJ doesn't accept the change to one track, the rest of the batch is still saved. Surco tells you which one it was.",
+        "in": "1.56.2"
+      },
+      {
+        "text": "In a small window, exporting and renaming now scroll inside. The buttons always stay in view.",
+        "in": "1.56.2"
+      }
+    ]
+  },
+  {
+    "version": "1.55",
+    "date": "December 23, 2026",
+    "title": "Smart lists and a quick review",
+    "items": [
+      {
+        "text": "Surco smart lists. “New smart list” builds a list from rules on your files' tags, such as grouping, genre, BPM, key or rating. It keeps itself up to date and shows up in your DJ program as a normal playlist. On a Mac, the grouping you set in Music reaches your WAV files too, so these lists can find it.",
+        "in": "1.55.0"
+      },
+      {
+        "text": "Share the way you mark. In Settings, Cues, “Copy link” or “Export file…” send an Auto mark flow to another DJ. Whoever gets it opens it in Surco and it joins their own flows, replacing none. At getsurco.app/maneras-de-marcar there are flows ready to try.",
+        "in": "1.55.0"
+      },
+      {
+        "text": "Quick review. After aligning several tracks, “Review” takes you one by one through those Surco did not dare touch, with the grid it suggests drawn over the waveform. A accepts it and D leaves it as it is. It moves on by itself, and ⌘Z undoes the last one.",
+        "in": "1.55.0"
+      },
+      {
+        "text": "When you press “Align”, the grid slides from where it was to its place. The old one shows for a moment and goes, so at rest there is a single grid on the waveform. It comes back while you keep the pointer on “Align”.",
+        "in": "1.55.0"
+      },
+      {
+        "text": "“Align” now fixes, in the editor, a grid that sat half a beat off, on the offbeat, when the kick is clear. With several tracks it does not do that by itself and leaves the track for the editor. And ⌘Z undoes an “Align” even after you touched something else.",
+        "in": "1.55.0"
+      },
+      {
+        "text": "“Auto mark” remembers what you remove. Take a suggestion off with its ✕ and it is not suggested on that track again. In Traktor, Engine DJ, Serato and VirtualDJ it also finds more drops than before.",
+        "in": "1.55.0"
+      },
+      {
+        "text": "The list shows, beside each title, the value you sort it by, such as BPM, year or rating. A click on that value swaps it for another on every row.",
+        "in": "1.55.0"
+      },
+      {
+        "text": "The filter you set in the List stays on when you go to the Player, in view and with a ✕ to remove it. So you try mixes with just the tracks you were looking at.",
+        "in": "1.55.0"
+      },
+      {
+        "text": "Right-click a track to search for it on every source you have enabled, as well as on Google. If the track already has its Discogs release, “Open on Discogs” takes you straight to it.",
+        "in": "1.55.0"
+      },
+      {
+        "text": "Surco is better at telling which tracks you already have. It finds your copy when the artist is credited with others, and no longer takes two mixes with the same title and different lengths for one track.",
+        "in": "1.55.0"
+      },
+      {
+        "text": "With your music on a network drive, opening and creating smart lists no longer leaves Surco waiting. And a track Surco already measured is not measured again by itself.",
+        "in": "1.55.0"
+      },
+      {
+        "text": "When you convert a track from your DJ library to another format, you now choose where it goes. “Next to the original” and “Output folder” make a copy and leave your library as it is. “Replace in library” swaps the track for the new file.",
+        "in": "1.55.1"
+      }
+    ]
+  },
+  {
+    "version": "1.54",
+    "date": "December 19, 2026",
+    "title": "Grid and cues in one click",
+    "items": [
+      {
+        "text": "“Auto” and “Fit grid” are now “Align”. Its icon tells you how it went and, when you hover it, how many ms off the beats the grid was and how many it is now. After aligning, the wave draws the old grid underneath, so you see what changed.",
+        "in": "1.54.0"
+      },
+      {
+        "text": "Align no longer puts the grid on the offbeats when the kick comes back a little late after a pause, and no longer pulls a stretch that was on the beats off them. With several tracks, “Check again” reads the grid your program holds now.",
+        "in": "1.54.0"
+      },
+      {
+        "text": "Five new flows in “Auto mark”, from “Drops only” to “Start and way out”. The flow menu draws the marks each one places on an example track. A new install starts on “Start and drop”, and if you already used Surco you keep your flow.",
+        "in": "1.54.0"
+      },
+      {
+        "text": "Pressing “Auto mark” places everything it finds in one go, with no “Accept” step. If you don't like it, one ⌘Z takes it all back, grid included. What Surco suggests on its own, when you open a track or for several at once, still waits for you to accept it.",
+        "in": "1.54.0"
+      },
+      {
+        "text": "If you changed a track's audio after rekordbox analysed it, Surco warns you instead of aligning on an analysis that no longer fits. If the difference is small, “Relocate” moves your cues and grid onto today's audio in one click. If it is large, it asks you to analyse the track again in rekordbox.",
+        "in": "1.54.0"
+      },
+      {
+        "text": "Tracks with more than 8 of your hot cues now save the grid and Surco's changes, and all your hot cues stay. If your program does not take a save, the editor tells you and you lose nothing, also when saving several tracks at once.",
+        "in": "1.54.0"
+      },
+      {
+        "text": "Remove a duplicate and your cues stay in place even when the copy you keep is another rip. Surco measures the difference between the two audio files and moves the cues just that much in rekordbox, Engine DJ, Traktor and VirtualDJ. The track goes to “To review” so you can check it.",
+        "in": "1.54.0"
+      },
+      {
+        "text": "Take your library from one DJ program to another with right click › “Take to”, on a playlist or on some tracks. Cues and playlists travel with their folders, and missing tracks are added. If you don't like the result, “Undo” puts everything back.",
+        "in": "1.54.0"
+      },
+      {
+        "text": "Organise Engine DJ from Surco as you do rekordbox. Rename and move playlists and smart lists in the tree, delete smart lists, take tracks out of a playlist and change their order.",
+        "in": "1.54.0"
+      },
+      {
+        "text": "See more tracks while you prepare a set. The Player list has lower rows, and a right click on the decks hides the “Stacked waves”. Where you saw 14 tracks you now see up to 23.",
+        "in": "1.54.0"
+      },
+      {
+        "text": "In the Player, the key of the tracks that mix with the deck fills in green and the rest fade. “Fit with” also lifts tracks with a long build when the deck track has one.",
+        "in": "1.54.0"
+      },
+      {
+        "text": "Hot cue pads and the marks on the deck's small wave respond the moment you press, with more room to hit them. Loaded tracks are tinted in their deck's colour and carry its letter, and the deck tempo shows one decimal, as on a CDJ.",
+        "in": "1.54.0"
+      },
+      {
+        "text": "Two new prompts. Quit while music is playing and Surco asks first, with “Keep listening” at hand. Add tracks a playlist already holds and you choose “Skip repeats” or “Add anyway”, as in rekordbox.",
+        "in": "1.54.0"
+      }
+    ]
+  },
+  {
+    "version": "1.53",
+    "date": "December 16, 2026",
+    "title": "A grid you can trust",
+    "items": [
+      {
+        "text": "Auto only fits the grid when that leaves it better. It measures the result before touching anything. If the fit is no better, would move a cue to another beat or hears another tempo, it leaves the grid alone and tells you why.",
+        "in": "1.53.0"
+      },
+      {
+        "text": "Select several tracks, press “Adjust N tracks” and Surco saves the grids that get better without touching the doubtful ones. They all go to “To review”, where you see why each doubtful one was left and can put any adjustment back. A grid you locked in rekordbox, or a single-tempo grid that would need splitting, stays as it is until you look at it.",
+        "in": "1.53.0"
+      },
+      {
+        "text": "Surco measures the grid more precisely, long breaks included, and reads rekordbox's grid in full detail. After updating it measures your collection again once, in the background, while you keep working.",
+        "in": "1.53.0"
+      },
+      {
+        "text": "The “Cues off the grid” filter is now “Bad cues”. It pulls out the tracks with a cue off the beat and, in rekordbox, also those with a cue before the music starts or off the 1 of the bar. Each row says what is wrong.",
+        "in": "1.53.0"
+      },
+      {
+        "text": "In rekordbox, “Auto mark” puts the start cue on the first beat that sounds, not in the silence before it, and no longer leaves countdown cues where nothing plays. If Surco left your start cue in the silence, marking the track again moves it.",
+        "in": "1.53.0"
+      },
+      {
+        "text": "Headphone pre-cueing in the Player. In Settings › General, pick your headphones' output under “Headphones” and each channel gets its CUE, with MIX and LEVEL between the decks.",
+        "in": "1.53.0"
+      },
+      {
+        "text": "Engine DJ smart lists show in its tree with the tracks their rules pick. They are read-only and export to USB.",
+        "in": "1.53.0"
+      },
+      {
+        "text": "With “Remove the source file”, in Settings, Surco removes the original once its copy is checked in the output folder. It moves to Backups or the Trash, or is deleted for good if “What gets kept” is set to “Never”. A track a DJ program or Apple Music uses is never removed.",
+        "in": "1.53.0"
+      },
+      {
+        "text": "Open a DJ program with no list picked and Surco shows “All tracks”, now first in its tree.",
+        "in": "1.53.0"
+      }
+    ]
+  },
+  {
     "version": "1.52",
     "date": "December 14, 2026",
     "title": "Serato like the rest",

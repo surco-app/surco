@@ -15,7 +15,7 @@ describe('player columns', () => {
   // shows it to anyone who never touched the menu, next to the columns the list always had.
   it('draws the preview and the usual columns for a user who never picked columns', () => {
     expect(gridTemplate(shownColumns(undefined), {})).toBe(
-      '2rem 1.75rem minmax(0,8rem) minmax(8rem,3fr) minmax(5rem,2fr) minmax(0,1.25fr) 3.5rem 4.75rem 4.5rem 1.5rem 7rem 3rem',
+      '2rem 1.75rem minmax(0,8rem) minmax(8rem,3fr) minmax(5rem,2fr) minmax(0,1.25fr) 3.5rem 4.75rem 4.5rem 1.5rem 7rem',
     )
   })
 
@@ -27,7 +27,6 @@ describe('player columns', () => {
       'title',
       'artist',
       'year',
-      'deck',
     ])
   })
 
@@ -42,7 +41,20 @@ describe('player columns', () => {
       'key',
       'type',
       'dateAdded',
-      'deck',
+    ])
+  })
+
+  // Most DJs never look at plays, so the column waits in the menu, beside the other fact that
+  // comes from the program's library.
+  it('keeps the plays off until the DJ turns them on, right after the date added', () => {
+    expect(DEFAULT_COLUMNS).not.toContain('plays')
+    const menu = MENU_GROUPS.flat()
+    expect(menu.indexOf('plays')).toBe(menu.indexOf('dateAdded') + 1)
+    expect(toggleColumn(DEFAULT_COLUMNS, 'plays')).toContain('plays')
+    expect(shownColumns(['fit', 'plays', 'dateAdded']).slice(-3)).toEqual([
+      'dateAdded',
+      'plays',
+      'fit',
     ])
   })
 
@@ -70,7 +82,7 @@ describe('player columns', () => {
     const tracks = gridTemplate(all, {}).split(' ')
     const at = (id: string): string => tracks[all.indexOf(id as never)]
     expect(at('preview')).toBe('minmax(0,8rem)')
-    for (const id of ['year', 'rating', 'fileType', 'bitrate', 'sampleRate', 'dateAdded'])
+    for (const id of ['year', 'rating', 'fileType', 'bitrate', 'sampleRate', 'dateAdded', 'plays'])
       expect(at(id)).toMatch(/^minmax\(0,[\d.]+rem\)$/)
     expect(at('time')).toBe('3.5rem')
     expect(at('fit')).toBe('7rem')
@@ -78,14 +90,14 @@ describe('player columns', () => {
 
   // A fitted width must not stop the column from giving way when the room runs short.
   it('gives a fitted text column its width, still free to give way', () => {
-    expect(
-      gridTemplate(['order', 'cover', 'title', 'comment', 'deck'], { comment: 210 }),
-    ).toContain('minmax(0,210px)')
+    expect(gridTemplate(['order', 'cover', 'title', 'comment', 'fit'], { comment: 210 })).toContain(
+      'minmax(0,210px)',
+    )
   })
 
   // Fitting the title must not let it shrink below its floor, or it would give way before the other columns.
   it('keeps the floor of a fitted title and artist', () => {
-    const grid = gridTemplate(['order', 'cover', 'title', 'artist', 'deck'], {
+    const grid = gridTemplate(['order', 'cover', 'title', 'artist', 'fit'], {
       title: 300,
       artist: 200,
     })

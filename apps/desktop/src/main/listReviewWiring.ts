@@ -24,6 +24,7 @@ export interface ListReviewEnv {
   sessions: Sessions
   followLibrarySize?: Rewritten
   rootLibraries: () => RootLibraries
+  tagsWritten?: (paths: string[]) => void
 }
 
 export function listReviewDeps(env: ListReviewEnv): ListReviewIpcDeps {
@@ -36,6 +37,7 @@ export function listReviewDeps(env: ListReviewEnv): ListReviewIpcDeps {
           () => false,
         ),
       rewrite: (file, changes) => rewriteTagFields(file, changes, env.tmp, env.followLibrarySize),
+      ...(env.tagsWritten && { tagsWritten: env.tagsWritten }),
       ...(process.platform === 'darwin' && {
         setMusicField: (pid, field, from, to, location) =>
           appleMusicLimiter.run(() => setAppleMusicField(pid, field, from, to, location)),

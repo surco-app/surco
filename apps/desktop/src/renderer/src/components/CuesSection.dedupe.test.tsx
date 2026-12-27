@@ -8,12 +8,14 @@ import { MY_FLOW, ONE_AT_32 } from '../../../shared/cueFlows'
 import type { TrackCues } from '../../../shared/types'
 import '../i18n'
 import { resetEditorSections } from '../hooks/useEditorSections'
+import { resetCueSession } from '../lib/cueSession'
 import { SettingsProvider } from '../lib/settingsContext'
 import { installApi } from '../test/api'
 import { CuesSection } from './CuesSection'
 
 afterEach(cleanup)
 afterEach(resetEditorSections)
+afterEach(resetCueSession)
 
 beforeEach(() => {
   vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({
@@ -46,7 +48,7 @@ const READ: TrackCues = {
 // there answers the checkbox, not the cue editor around it.
 describe('CuesSection with focus on a checkbox', () => {
   it('marks no cue on Enter pressed on a checkbox inside the editor', async () => {
-    const saveRekordboxCues = vi.fn<Api['cues']['save']>(async () => {})
+    const saveRekordboxCues = vi.fn<Api['cues']['save']>(async () => ({ skipped: [] }))
     installApi({
       cues: {
         trackCues: vi.fn<Api['cues']['trackCues']>(async () => READ),
@@ -85,7 +87,7 @@ describe('CuesSection with focus on a checkbox', () => {
 
 describe('CuesSection drops', () => {
   it('keeps one drop when the same position is added twice', async () => {
-    const saveRekordboxCues = vi.fn<Api['cues']['save']>(async () => {})
+    const saveRekordboxCues = vi.fn<Api['cues']['save']>(async () => ({ skipped: [] }))
     installApi({
       cues: {
         trackCues: vi.fn<Api['cues']['trackCues']>(async () => READ),

@@ -3,123 +3,23 @@ import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { NormalizeConfig, NormalizeMode } from '../../../shared/types'
 import { scrollBehavior } from '../lib/motion'
+import { LOUDNESS_PRESETS, PEAK_PRESETS } from '../lib/normalizePresets'
+import { NumberField } from './NumberField'
 import { SegmentedControl } from './SegmentedControl'
 
 interface Props {
   value: NormalizeConfig
   onChange: (next: NormalizeConfig) => void
-  // The editor's section shows the warning itself, below its waveform, so it can
-  // silence this inline copy; Settings shows it only for a default format that loses
-  // the cues.
+  // Shown only for a default format that loses the cues.
   showCueWarning?: boolean
   showHints?: boolean
 }
 
 const MODES: NormalizeMode[] = ['none', 'loudness', 'peak']
 
-// Loudness presets cover the common delivery targets; peak presets are just a
-// safe ceiling. Picking one fills the numbers, which stay editable for anything
-// in between — that is the "maximum flexibility" the user asked for.
-const LOUDNESS_PRESETS = [
-  { id: 'streaming', lufs: -14, tp: -1 },
-  { id: 'club', lufs: -9, tp: -1 },
-  { id: 'broadcast', lufs: -23, tp: -1 },
-]
-const PEAK_PRESETS = [
-  { id: 'safe', peak: -1 },
-  { id: 'hot', peak: -0.1 },
-]
-
-const TYPING_PAUSE_MS = 400
-
-function NumberField({
-  testid,
-  label,
-  value,
-  onChange,
-  inputRef,
-  min,
-  max,
-}: {
-  testid: string
-  label: string
-  value: number
-  onChange: (n: number) => void
-  inputRef?: React.RefObject<HTMLInputElement | null>
-  // The range ffmpeg accepts, when it has one: a value outside it is brought back in on
-  // commit, so the field shows the figure the conversion will really use.
-  min?: number
-  max?: number
-}): React.JSX.Element {
-  // The field edits a text draft, not the number: every meaningful value here is
-  // negative (-14 LUFS, -1 dBTP), so intermediate states ('', '-', '-0.') must
-  // survive typing instead of snapping back to the last committed figure. A step of
-  // the arrows is always a whole number and lands at once, so the wave preview follows
-  // it; typing lands after a short pause, or on Enter or blur: typing -10 passes
-  // through -1, and a per-keystroke commit sent that -1 to the plan (and to the saved
-  // default) on the way.
-  const [draft, setDraft] = useState(String(value))
-  useEffect(() => {
-    setDraft((d) => (Number.parseFloat(d) === value ? d : String(value)))
-  }, [value])
-  const pause = useRef<ReturnType<typeof setTimeout>>(undefined)
-  useEffect(() => () => clearTimeout(pause.current), [])
-  function commit(): void {
-    clearTimeout(pause.current)
-    const n = Number.parseFloat(draft)
-    if (!Number.isFinite(n)) {
-      setDraft(String(value))
-      return
-    }
-    const clamped = Math.min(max ?? n, Math.max(min ?? n, n))
-    setDraft(String(clamped))
-    if (clamped !== value) onChange(clamped)
-  }
-  // Mid-typing, only a finished in-range figure lands: an out-of-range -4 on the way to
-  // -45 waits for Enter or blur instead of turning into -5 under the user's fingers.
-  function edit(e: React.ChangeEvent<HTMLInputElement>): void {
-    const text = e.target.value
-    setDraft(text)
-    clearTimeout(pause.current)
-    const n = Number.parseFloat(text)
-    if (!Number.isFinite(n) || n < (min ?? n) || n > (max ?? n)) return
-    if (!(e.nativeEvent instanceof InputEvent)) {
-      if (n !== value) onChange(n)
-      return
-    }
-    pause.current = setTimeout(() => {
-      if (n !== value) onChange(n)
-    }, TYPING_PAUSE_MS)
-  }
-  return (
-    <label className="flex flex-col gap-1 text-xs text-fg-muted">
-      {label}
-      <input
-        ref={inputRef}
-        type="number"
-        data-testid={testid}
-        value={draft}
-        step={0.1}
-        min={min}
-        max={max}
-        onChange={edit}
-        // Enter commits here and stops: inside the Settings form it would otherwise also
-        // submit, before the committed value had reached the draft being saved.
-        onKeyDown={(e) => {
-          if (e.key !== 'Enter') return
-          e.preventDefault()
-          commit()
-        }}
-        onBlur={commit}
-        className="w-24 rounded-lg border border-[var(--color-input-border)] bg-[var(--color-field)] px-2.5 py-1.5 text-sm tabular-nums outline-none focus:border-[var(--color-accent)]"
-      />
-    </label>
-  )
-}
-
-// The normalization picker, shared by Settings (global default) and the Editor
-// (per-track override). Pure controlled component: it never reaches for ffmpeg or
-// settings, it just edits a NormalizeConfig.
+// The normalization picker of Settings, for the global default; the editor's per-track
+// override has its own, NormalizePicker. Pure controlled component: it never reaches for
+// ffmpeg or settings, it just edits a NormalizeConfig.
 export function NormalizeControls({
   value,
   onChange,
@@ -134,8 +34,8 @@ export function NormalizeControls({
   // Switching a mode on reveals the target fields BELOW the segmented control — at the
   // bottom of a scrolling Settings tab they land under the fold, where the scrollbar
   // moves but nothing visibly changes. Scroll the revealed block into view so the click
-  // shows its result. Only on a real change: mounting with a mode already active (the
-  // editor reopening a configured track) must not yank the view.
+  // shows its result. Only on a real change: mounting with a mode already active must not
+  // yank the view.
   const detailRef = useRef<HTMLDivElement>(null)
   const mounted = useRef(false)
   useEffect(() => {

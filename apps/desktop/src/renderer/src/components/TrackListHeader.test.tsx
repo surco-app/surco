@@ -64,6 +64,7 @@ function renderHeader(over: Partial<Parameters<typeof TrackListHeader>[0]> = {})
       sortDir="asc"
       toggleSortDir={() => {}}
       tracks={[track]}
+      headCount={1}
       visibleRows={[track]}
       selectedId="t1"
       selectedIds={['t1']}
@@ -614,6 +615,20 @@ describe('TrackListHeader layout', () => {
     )
   })
 
+  // Without a single play the sort would leave the list as it was, so the option says beforehand
+  // that there is nothing to rank by.
+  it('sorts by plays where the list has them, and says it cannot where it has none', () => {
+    const setSortBy = vi.fn()
+    renderHeader({ setSortBy, hasPlays: true })
+    fireEvent.click(screen.getByTestId('track-sort'))
+    fireEvent.click(screen.getByTestId('track-sort-option-plays'))
+    expect(setSortBy).toHaveBeenCalledWith('plays')
+    cleanup()
+    renderHeader({ setSortBy: vi.fn(), hasAddedDates: true })
+    fireEvent.click(screen.getByTestId('track-sort'))
+    expect(screen.getByTestId('track-sort-option-plays')).toHaveAttribute('aria-disabled', 'true')
+  })
+
   // The stars are read like any rating column, so they sort the list too.
   it('sorts the list by stars', () => {
     const setSortBy = vi.fn()
@@ -824,7 +839,7 @@ describe('TrackListHeader in the player', () => {
     renderHeader({
       player: true,
       name: 'Recently added',
-      tracks: [track, { id: 't2' } as TrackItem],
+      headCount: 2,
     })
     const toolbar = screen.getByTestId('track-list-toolbar')
     const head = within(toolbar).getByTestId('list-head-title')
@@ -849,9 +864,9 @@ describe('TrackListHeader in the player', () => {
       expect(screen.queryByTestId(id)).toBeNull()
   })
 
-  // Lista offers the orders it always did; Genre is a column of the player's, so it shows in the
-  // menu only while it is the order, which keeps the trigger from going blank on return.
-  it("keeps Lista's Order menu as it was, with Genre only while it is the order", () => {
+  // Lista has no column names to click, so an order missing from this menu cannot be picked
+  // there at all: a DJ who arranges playlists by genre had to go through the player for it.
+  it("offers every order in Lista's menu, Genre included, whichever one is on", () => {
     const options = (sortBy: 'import' | 'genre') => {
       renderHeader({ sortBy })
       fireEvent.click(screen.getByTestId('track-sort'))
@@ -861,10 +876,11 @@ describe('TrackListHeader in the player', () => {
       cleanup()
       return found
     }
-    expect(options('import')).toEqual([
+    const all = [
       'import',
       'name',
       'artist',
+      'genre',
       'album',
       'duration',
       'format',
@@ -876,19 +892,66 @@ describe('TrackListHeader in the player', () => {
       'loudness',
       'rating',
       'dateAdded',
-    ])
-    expect(options('genre')).toContain('genre')
+      'plays',
+    ]
+    expect(options('import')).toEqual(all)
+    expect(options('genre')).toEqual(all)
   })
 
-  // A filter set in Lista does not narrow the player's list, so its chips would name a narrowing
-  // that is not there.
-  it('draws no chips for a filter the player does not apply', () => {
-    const filters = { ...EMPTY_FILTER, quality: 'suspect', tags: 'noCover' } as typeof EMPTY_FILTER
-    renderHeader({ player: true, filterSelection: filters })
-    expect(screen.queryByTestId('active-filters')).toBeNull()
+  // The player has no filter button to say a filter is on, so even one filter gets its chip:
+  // without it the DJ would read a short playlist as the whole one, and the ✕ is the only way to
+  // drop it without going back to Lista.
+  it('shows a lone filter as a chip in the player row, whose ✕ drops just that filter', () => {
+    const setFilterSelection = vi.fn()
+    const filters = { ...EMPTY_FILTER, stars: 'stars5', tags: 'noCover' } as typeof EMPTY_FILTER
+    renderHeader({
+      player: true,
+      filterSelection: { ...EMPTY_FILTER, stars: 'stars5' } as typeof EMPTY_FILTER,
+      setFilterSelection,
+    })
+    const row = within(screen.getByTestId('track-list-toolbar')).getByTestId('player-filters')
+    expect(within(row).getAllByRole('listitem')).toHaveLength(1)
+    fireEvent.click(within(row).getByTestId('active-filter-stars-remove'))
+    expect(setFilterSelection).toHaveBeenCalledWith(EMPTY_FILTER)
     cleanup()
-    renderHeader({ filterSelection: filters })
-    screen.getByTestId('active-filters')
+    renderHeader({ player: true, filterSelection: filters, setFilterSelection })
+    const both = screen.getByTestId('player-filters')
+    expect(
+      within(both)
+        .getAllByRole('listitem')
+        .map((chip) => chip.getAttribute('data-testid')),
+    ).toEqual(['active-filter-stars', 'active-filter-tags'])
+    fireEvent.click(within(both).getByTestId('active-filter-tags-remove'))
+    expect(setFilterSelection).toHaveBeenLastCalledWith({ ...filters, tags: null })
+    expect(screen.queryByTestId('active-filters')).toBeNull()
+  })
+
+  // The title says which playlist, the chips say what narrows it, so both come before the
+  // controls; a Similar to list keeps its own chip first, as the list it names comes first.
+  it('lays the filter chips after the title or the Similar to chip, before the search', () => {
+    const filters = { ...EMPTY_FILTER, stars: 'stars5' } as typeof EMPTY_FILTER
+    const order = () =>
+      [...screen.getByTestId('track-list-toolbar').children].map((el) =>
+        el.getAttribute('data-testid'),
+      )
+    renderHeader({ player: true, name: 'Saturday', filterSelection: filters })
+    const plain = order()
+    expect(plain.indexOf('list-head-title')).toBeLessThan(plain.indexOf('player-filters'))
+    expect(plain.indexOf('player-filters')).toBeLessThan(plain.indexOf('fit-reference'))
+    cleanup()
+    renderHeader({
+      player: true,
+      filterSelection: filters,
+      similar: { title: 'Alpha', onClose: vi.fn() },
+    })
+    const similar = order()
+    expect(similar.indexOf('similar-lead')).toBeLessThan(similar.indexOf('player-filters'))
+  })
+
+  // With no filter on there is nothing to name, and an empty list would still take a gap.
+  it('draws no filter row in the player while no filter is on', () => {
+    renderHeader({ player: true })
+    expect(screen.queryByTestId('player-filters')).toBeNull()
   })
 
   // Lista keeps the bar it has: the filter, the order menu with its direction, the counter, the
@@ -1274,6 +1337,41 @@ describe('TrackListHeader in the player', () => {
 
 // Renumbering writes the order on screen into the playlist, so it sits where rekordbox puts it,
 // on the «#» that names that order, and works whether or not that order is the one in use.
+// In Lista the sort menu is where a DJ is when the order is the one wanted, so Renumerar sits
+// at its foot: hidden in the Player's # menu alone, nobody found it.
+describe('TrackListHeader Renumerar in the Lista sort menu', () => {
+  it('writes the order on screen into the playlist instead of sorting', () => {
+    const onRun = vi.fn()
+    const setSortBy = vi.fn()
+    renderHeader({ sortBy: 'year', setSortBy, renumber: { reason: null, onRun } })
+    fireEvent.click(screen.getByTestId('track-sort'))
+    const item = screen.getByTestId('track-sort-option-renumber')
+    expect(item).toHaveTextContent(i18n.t('trackList.renumber.label'))
+    fireEvent.click(item)
+    expect(onRun).toHaveBeenCalledTimes(1)
+    expect(setSortBy).not.toHaveBeenCalled()
+  })
+
+  it('stays dimmed with its reason, and a click on it writes nothing', () => {
+    const onRun = vi.fn()
+    const setSortBy = vi.fn()
+    renderHeader({ sortBy: 'year', setSortBy, renumber: { reason: 'search', onRun } })
+    fireEvent.click(screen.getByTestId('track-sort'))
+    const item = screen.getByTestId('track-sort-option-renumber')
+    expect(item).toHaveAttribute('aria-disabled', 'true')
+    expect(item).toHaveTextContent(i18n.t('trackList.renumber.search'))
+    fireEvent.click(item)
+    expect(onRun).not.toHaveBeenCalled()
+    expect(setSortBy).not.toHaveBeenCalled()
+  })
+
+  it('is not offered outside a playlist', () => {
+    renderHeader({ sortBy: 'year' })
+    fireEvent.click(screen.getByTestId('track-sort'))
+    expect(screen.queryByTestId('track-sort-option-renumber')).toBeNull()
+  })
+})
+
 describe('TrackListHeader renumber menu', () => {
   const ready = { reason: null, onRun: vi.fn() } as const
   const order = () => screen.getByTestId('list-column-order')
@@ -1415,6 +1513,28 @@ describe('TrackListHeader columns menu', () => {
     expect(screen.getByTestId('view-menu-fileType')).toHaveTextContent('File Type')
   })
 
+  // The full word does not fit over a column of two digits, so the name is cut short there and
+  // written whole in the menu, where the DJ looks for it. Its figures end on the right, so it does.
+  it('names the plays in full in the menu and short over their figures', async () => {
+    await i18n.changeLanguage('es')
+    try {
+      const { onColumnsChange } = renderHeader({
+        player: true,
+        playerColumns: { shown: toggleColumn(DEFAULT_COLUMNS, 'plays'), widths: {} },
+      })
+      const name = screen.getByTestId('list-column-plays')
+      expect(name).toHaveTextContent(/^Reprod\.$/)
+      expect(name).toHaveAttribute('data-align', 'right')
+      fireEvent.contextMenu(name)
+      const item = screen.getByTestId('view-menu-plays')
+      expect(item).toHaveTextContent('Reproducciones')
+      fireEvent.click(item)
+      expect(onColumnsChange).toHaveBeenCalledWith({ shown: DEFAULT_COLUMNS, widths: {} })
+    } finally {
+      await i18n.changeLanguage('en')
+    }
+  })
+
   // Without the title or the cover a row is no longer a track the DJ can recognise.
   it('keeps the title and the artwork on, dimmed and inert', () => {
     const { onColumnsChange } = renderHeader({ player: true })
@@ -1487,7 +1607,14 @@ describe('TrackListHeader columns menu', () => {
     let shown = DEFAULT_COLUMNS
     for (const id of ['preview', 'album', 'label', 'remixer', 'mixName', 'year', 'rating'] as const)
       shown = toggleColumn(shown, id)
-    for (const id of ['comment', 'fileType', 'bitrate', 'sampleRate', 'dateAdded'] as const)
+    for (const id of [
+      'comment',
+      'fileType',
+      'bitrate',
+      'sampleRate',
+      'dateAdded',
+      'plays',
+    ] as const)
       shown = toggleColumn(shown, id)
     const widths = { album: 160 }
     renderHeader({ player: true, playerColumns: { shown, widths } })
@@ -1496,8 +1623,7 @@ describe('TrackListHeader columns menu', () => {
     expect(columns.children).toHaveLength(shown.length)
     shown.forEach((id, i) => {
       const cell = columns.children[i]
-      if (id === 'cover' || id === 'type' || id === 'deck')
-        expect(cell).toHaveAttribute('aria-hidden', 'true')
+      if (id === 'cover' || id === 'type') expect(cell).toHaveAttribute('aria-hidden', 'true')
       else expect(cell).toHaveAttribute('data-testid', `list-column-${id}`)
     })
   })
@@ -1521,7 +1647,7 @@ describe('TrackListHeader columns menu', () => {
       expect(name.tagName).toBe('SPAN')
       expect(name).toHaveTextContent(i18n.t(`trackList.columns.${id}`))
     }
-    for (const id of ['album', 'year', 'rating', 'fileType', 'dateAdded'] as const) {
+    for (const id of ['album', 'year', 'rating', 'fileType', 'dateAdded', 'plays'] as const) {
       cleanup()
       renderHeader({
         player: true,
@@ -1734,6 +1860,19 @@ describe('TrackListHeader fits a column on a double-click', () => {
     expect(setSortBy).not.toHaveBeenCalled()
     changeHeader({ playerColumns: { shown, widths: {} }, hasAddedDates: true })
     expect(screen.getByTestId('list-column-dateAdded')).not.toHaveAttribute('aria-disabled')
+  })
+
+  it('disables the plays name where no row has a count, and sorts from it where one does', () => {
+    const shown = toggleColumn(DEFAULT_COLUMNS, 'plays')
+    const { setSortBy } = renderWithSort({ sortBy: 'name', sortDir: 'asc' })
+    changeHeader({ playerColumns: { shown, widths: {} }, hasPlays: false })
+    expect(screen.getByTestId('list-column-plays')).toHaveAttribute('aria-disabled', 'true')
+    fireEvent.click(screen.getByTestId('list-column-plays'), { detail: 1 })
+    expect(setSortBy).not.toHaveBeenCalled()
+    changeHeader({ playerColumns: { shown, widths: {} }, hasPlays: true })
+    expect(screen.getByTestId('list-column-plays')).not.toHaveAttribute('aria-disabled')
+    fireEvent.click(screen.getByTestId('list-column-plays'), { detail: 1 })
+    expect(setSortBy).toHaveBeenCalledWith('plays')
   })
 
   // Setting a canvas font parses it: once per row made a fit over a long playlist pay that for

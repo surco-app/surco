@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import {
+  mediaFileHeld,
   releaseMediaFile,
   trackMediaDecode,
   trackMediaStream,
@@ -133,5 +134,24 @@ describe('releaseMediaFile and a deck decode', () => {
     expect(other).not.toHaveBeenCalled()
     expect(ended).not.toHaveBeenCalled()
     untrackOther()
+  })
+})
+
+// Main writes a grouping from Music into a file on its own, and leaves alone a file the list's
+// player is streaming or a deck is decoding.
+describe('mediaFileHeld', () => {
+  it('holds a file while a stream of it is open', () => {
+    const stream = fakeStream()
+    trackMediaStream('/m/held.wav', stream as never)
+    expect(mediaFileHeld('/m/held.wav')).toBe(true)
+    untrackMediaStream('/m/held.wav', stream as never)
+    expect(mediaFileHeld('/m/held.wav')).toBe(false)
+  })
+
+  it('holds a file while a deck decodes it, whatever normal form names it', () => {
+    const untrack = trackMediaDecode('/m/Café.wav', async () => {})
+    expect(mediaFileHeld('/m/Cafe\u0301.wav')).toBe(true)
+    untrack()
+    expect(mediaFileHeld('/m/Café.wav')).toBe(false)
   })
 })

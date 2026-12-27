@@ -39,7 +39,12 @@ function osascriptError(err: unknown): Error {
 
 export async function runOsascript(
   script: string,
-  options?: { maxBuffer?: number; timeout?: number; language?: 'JavaScript' },
+  options?: {
+    maxBuffer?: number
+    timeout?: number
+    language?: 'JavaScript'
+    signal?: AbortSignal
+  },
 ): Promise<string> {
   const { language, ...execOptions } = options ?? {}
   const args = language ? ['-l', language, '-e', script] : ['-e', script]
@@ -48,6 +53,8 @@ export async function runOsascript(
     return stdout
   } catch (err) {
     const failure = osascriptError(err)
+    // Stopped on purpose: nothing went wrong, and the script can hold thousands of IDs.
+    if (options?.signal?.aborted) throw failure
     // The script goes to the log, never to the user: Music reports a failure by quoting its
     // own error ("Argument out of range: index must be less than -1") with no hint of which
     // statement raised it, and these scripts are assembled per track from the editor's
@@ -1229,16 +1236,23 @@ export async function musicFileEntries(
   run: typeof runOsascript = runOsascript,
   keyOf?: (path: string) => string,
   like?: FileLike,
+  signal?: AbortSignal,
 ): Promise<MusicFileLookup> {
+  const stoppable = signal ? { signal } : {}
   try {
-    if (!launch && (await run(buildMusicRunningScript())).trim() !== 'true')
+    if (
+      !launch &&
+      (
+        await (signal ? run(buildMusicRunningScript(), stoppable) : run(buildMusicRunningScript()))
+      ).trim() !== 'true'
+    )
       return { consulted: false, entries: {} }
     const ask = async (script: string, options: Parameters<typeof runOsascript>[1]) => {
       const out = await run(launch ? script : whileMusicOpen(script), options)
       if (!launch && out.trim() === MUSIC_CLOSED) throw new MusicClosedError()
       return out
     }
-    const bounded = like ? { timeout: LIKE_LOOKUP_TIMEOUT_MS } : {}
+    const bounded = { ...stoppable, ...(like && { timeout: LIKE_LOOKUP_TIMEOUT_MS }) }
     const titles = new Set(candidates.map((c) => nameKey(c.title)))
     const namesOut = await ask(buildFileNamesScript(), {
       maxBuffer: 64 * 1024 * 1024,
@@ -1278,7 +1292,7 @@ export async function musicFileEntries(
       ),
     }
   } catch (err) {
-    if (err instanceof MusicClosedError) return { consulted: false, entries: {} }
+    if (err instanceof MusicClosedError || signal?.aborted) return { consulted: false, entries: {} }
     const message = err instanceof Error ? err.message : String(err)
     log.warn('Music file lookup failed', message)
     return { consulted: false, entries: {} }
@@ -1428,7 +1442,9 @@ export function batchMusicRunner(
         const drop = () => {
           if (dumps.get(script) === dump) dumps.delete(script)
         }
-        dump.then((out) => out.trim() === MUSIC_CLOSED && drop(), drop)
+        // Neither answer is the library: a Music that quit, and a library that changed while
+        // its locations were read, which the next file reads again.
+        dump.then((out) => [MUSIC_CLOSED, 'changed'].includes(out.trim()) && drop(), drop)
         return dump
       }
       await stillOpen()
@@ -1550,6 +1566,26 @@ export async function musicFileLocations(
   const stdout = await run(buildFileLocationsAllScript(), { maxBuffer: 64 * 1024 * 1024 })
   if (stdout.trim() === 'changed') throw new Error('music-library-changed')
   return parseFileLocations(stdout)
+}
+
+// Whether an entry in Music plays this file, asked before a loose source is removed for good
+// after output. Found by its file, not by a title: Music names an untagged import after the
+// file, and a DJ renames tracks inside Music, so a title search missed exactly the entries
+// left broken. Every location is read; through the conversion batch's runner that read is
+// made once per batch (see batchMusicRunner). A closed Music is not opened (it would take the
+// DJ to its window), and neither its saved library nor its media folder can say by file: it
+// answers 'closed' and the caller asks the way the in-place retire does. A read that fails
+// rejects, and the caller keeps the source.
+export async function musicPlaysFile(
+  path: string,
+  run: typeof runOsascript = runOsascript,
+  keyOf: (path: string) => string = (p) => p.normalize('NFC'),
+): Promise<boolean | 'closed'> {
+  if ((await run(buildMusicRunningScript())).trim() !== 'true') return 'closed'
+  const rows = await musicFileLocations((script, options) =>
+    run(script, { ...options, timeout: ALL_LOCATIONS_TIMEOUT_MS }),
+  )
+  return rows.some((row) => keyOf(row.path) === keyOf(path))
 }
 
 export type MusicSetResult = 'set' | 'held' | 'missing' | 'mismatch'

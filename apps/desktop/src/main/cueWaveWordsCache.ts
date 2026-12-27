@@ -4,7 +4,7 @@ import { measureCueWaveWords } from './ffmpeg'
 
 export async function cachedCueWaveWords(
   file: string,
-  priority: 'high' | 'low' = 'high',
+  priority: 'high' | 'low' | 'renew' = 'high',
 ): Promise<Uint16Array | null> {
   const words = await cachedAnalysis(CUE_WAVE_WORDS_NAMESPACE, file, async () => {
     const measured = await analysisLimiter.run(() => measureCueWaveWords(file), priority)

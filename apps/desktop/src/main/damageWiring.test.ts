@@ -96,3 +96,21 @@ describe('damageDeps rewriting a file on its own path, whose new size VirtualDJ 
     expect(followEngineSize.mock.calls).toEqual(followVirtualdjSize.mock.calls)
   })
 })
+
+// A genre frame repaired reads as another genre, and the smart lists match on what the file says.
+describe('damageDeps repairing a genre', () => {
+  it('hands the repair what tells the smart lists which files it changed', () => {
+    const tagsWritten = vi.fn()
+    const deps = damageDeps({
+      mediaAccess: { isAllowed: () => true } as never,
+      tmp: { track: () => {}, untrack: () => {} },
+      hostFor: () => ({}) as LibraryHost,
+      sessions: { traktor: {}, engine: {}, rekordbox: {} } as never,
+      beginMoment: () => {},
+      backups: async () => [],
+      tagsWritten,
+    }).repairDeps({} as never)
+    deps.genre.tagsWritten?.(['/m/a.mp3'])
+    expect(tagsWritten).toHaveBeenCalledWith(['/m/a.mp3'])
+  })
+})

@@ -1,50 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { EMBEDDING_TOTAL_BYTES } from '../../../shared/embeddingAssets'
-import { similarSweep, sweepTasks, topBarProgress } from './progress'
-
-describe('topBarProgress', () => {
-  it('is null when nothing is running so the top bar stays hidden', () => {
-    expect(topBarProgress([null, null, { done: 0, total: 0 }], false)).toBeNull()
-  })
-
-  it('reports the fraction of a single running sweep', () => {
-    expect(topBarProgress([{ done: 3, total: 12 }], false)).toEqual({ fraction: 0.25 })
-  })
-
-  it('follows the first running sweep, the one the toolbar pill shows, instead of a pooled sum that matched no counter', () => {
-    const progress = topBarProgress(
-      [
-        { done: 2, total: 4 },
-        { done: 8, total: 8 },
-      ],
-      false,
-    )
-    expect(progress).toEqual({ fraction: 0.5 })
-  })
-
-  it('ignores idle sweeps whose total is still zero', () => {
-    expect(
-      topBarProgress(
-        [
-          { done: 0, total: 0 },
-          { done: 1, total: 5 },
-        ],
-        false,
-      ),
-    ).toEqual({
-      fraction: 0.2,
-    })
-  })
-
-  it('shows an indeterminate bar while importing, when no determinate sweep is running', () => {
-    // Loading tags has no fixed total, so fraction is null (the bar animates instead).
-    expect(topBarProgress([null], true)).toEqual({ fraction: null })
-  })
-
-  it('prefers the determinate fraction over the import indeterminate state', () => {
-    expect(topBarProgress([{ done: 1, total: 2 }], true)).toEqual({ fraction: 0.5 })
-  })
-})
+import { readingBeforeTotal, similarSweep, sweepTasks } from './progress'
 
 describe('sweepTasks', () => {
   it('is empty while nothing runs, so the pill stays hidden', () => {
@@ -131,5 +87,32 @@ describe('similarSweep', () => {
   it('hands over to the listening run once the engine is ready', () => {
     expect(similarSweep({ state: 'ready' }, { done: 3, total: 10 })).toEqual({ done: 3, total: 10 })
     expect(similarSweep({ state: 'ready' }, null)).toBeNull()
+  })
+})
+
+describe('readingBeforeTotal', () => {
+  it('keeps the line while tags are read and nothing else shows progress yet', () => {
+    expect(readingBeforeTotal({ loadingMeta: true, tasks: [], batch: null })).toBe(true)
+  })
+
+  it('hides the line once the pill lists the import, so the progress is shown once', () => {
+    const tasks = sweepTasks({ importing: { done: 1, total: 4 }, analysis: null, matching: null })
+    expect(readingBeforeTotal({ loadingMeta: true, tasks, batch: null })).toBe(false)
+  })
+
+  it('hides the line while the main button counts a batch', () => {
+    expect(readingBeforeTotal({ loadingMeta: true, tasks: [], batch: { done: 1, total: 3 } })).toBe(
+      false,
+    )
+  })
+
+  it('keeps the line when the batch is idle with nothing counted yet', () => {
+    expect(readingBeforeTotal({ loadingMeta: true, tasks: [], batch: { done: 0, total: 0 } })).toBe(
+      true,
+    )
+  })
+
+  it('draws nothing when no file is being read', () => {
+    expect(readingBeforeTotal({ loadingMeta: false, tasks: [], batch: null })).toBe(false)
   })
 })

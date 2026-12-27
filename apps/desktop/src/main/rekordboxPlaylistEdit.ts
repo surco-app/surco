@@ -1,5 +1,6 @@
 import { randomInt, randomUUID } from 'node:crypto'
 import type Database from 'better-sqlite3-multiple-ciphers'
+import { sortedSlots } from '../shared/playlistOrder'
 import { settleSeparators } from '../shared/separatorRefs'
 import type { PlaylistTrackRef, RekordboxPlaylistEdit } from '../shared/types'
 import {
@@ -163,6 +164,17 @@ export interface Resolution {
   twins: boolean
 }
 
+// The index of the collection's files on a handle, built the first time a path is looked up.
+// A batch shares one across its ops: built per op, 8.000 new tracks held Surco still for
+// seconds.
+export function lazyTrackFinder(db: Db): () => TrackFinder {
+  let built: TrackFinder | undefined
+  return () => {
+    built ??= trackFinder(db)
+    return built
+  }
+}
+
 // The collection entry of each track given, in the order given. A row read from a rekordbox
 // playlist names its entry already; everything else is looked up by path with the same rules
 // the repoint uses (resolved symlinks, and a refusal rather than a guess between two rows for
@@ -172,12 +184,12 @@ export function resolveEach(
   tracks: PlaylistTrackRef[],
   options: FindOptions = {},
   separator?: string,
+  finder: () => TrackFinder = lazyTrackFinder(db),
 ): Resolution[] {
   const known = db.prepare(
     `SELECT 1 FROM djmdContent c WHERE c.ID = ? AND coalesce(c.rb_local_deleted, 0) = 0
         AND c.FileType <> ? AND NOT ${IS_SEPARATOR}`,
   )
-  let trackOf: TrackFinder | undefined
   return tracks.map((track) => {
     if (track.separator) return { id: separator ?? null, twins: false }
     if (track.contentId && known.get(track.contentId, STREAMING_FILE_TYPE))
@@ -185,8 +197,7 @@ export function resolveEach(
     let id: string | null = null
     let twins = false
     for (const path of track.paths) {
-      trackOf ??= trackFinder(db)
-      const match = trackOf(path, options)
+      const match = finder()(path, options)
       if (match === null) continue
       if (isAmbiguous(match)) {
         twins = true
@@ -209,8 +220,14 @@ export function resolveTracks(
   options: FindOptions = {},
   separator?: string,
   repeats = false,
+  finder?: () => TrackFinder,
 ): ResolvedTracks {
-  return settledTracks(resolveEach(db, tracks, options, separator), tracks, separator, repeats)
+  return settledTracks(
+    resolveEach(db, tracks, options, separator, finder),
+    tracks,
+    separator,
+    repeats,
+  )
 }
 
 export function settledTracks(
@@ -464,6 +481,7 @@ export function editProblem(
   if (edit.kind === 'moveNode') {
     return moveRefused(db, edit.playlistId, edit.parentId, edit.beforeId) ? 'stale' : null
   }
+  if (edit.kind === 'sortNodes') return sortRefused(db, edit.parentId) ? 'stale' : null
   if (nodeAttribute(db, edit.playlistId) !== 0) return 'stale'
   const known = new Set(links(db, edit.playlistId).map((l) => l.ID))
   const named =
@@ -644,6 +662,21 @@ export function moveNode(
     })
   settle([...target.slice(0, at), { ID: id, Seq: at + 1 }, ...target.slice(at)])
   if (ParentID !== parentId) settle(liveChildren(db, ParentID))
+}
+
+const sortRefused = (db: Db, parentId: string): boolean =>
+  parentId !== 'root' && nodeAttribute(db, parentId) !== 1
+
+// Smart playlists take their new place too: a move already renumbers the ones beside it.
+export function sortNodes(db: Db, parentId: string, ids: string[], ctx: EditContext): void {
+  if (sortRefused(db, parentId)) throw new EditRefused('stale')
+  const stamp = rekordboxStamp(ctx.now)
+  const renumber = db.prepare(
+    'UPDATE djmdPlaylist SET Seq = ?, rb_local_usn = ?, updated_at = ? WHERE ID = ?',
+  )
+  sortedSlots(liveChildren(db, parentId), (c) => String(c.ID), ids).forEach((child, index) => {
+    if (child.Seq !== index + 1) renumber.run(index + 1, takeLocalUsn(db, stamp), stamp, child.ID)
+  })
 }
 
 export function trackPlaylists(db: Db, contentId: string): string[] {

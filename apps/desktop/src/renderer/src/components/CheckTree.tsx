@@ -3,19 +3,13 @@ import type React from 'react'
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { SourceNode } from '../../../shared/types'
+import { playlistIdsUnder } from '../lib/playlistEdits'
 import { isSeparatorPlaylist } from '../lib/separatorPlaylist'
 import { flattenPlaylists } from './SourceTree'
 
 // The rekordbox tree with a checkbox per playlist and per folder, for choosing what goes on
 // the stick. Only playlist IDs are held: a folder is a shortcut for everything under it, so
 // a playlist later added to the folder in rekordbox is never exported without being ticked.
-
-export function playlistIdsUnder(node: SourceNode): string[] {
-  return [
-    ...(node.kind === 'playlist' ? [node.id] : []),
-    ...(node.children ?? []).flatMap(playlistIdsUnder),
-  ]
-}
 
 const hasFamily = (node: SourceNode): boolean =>
   node.kind === 'folder' || (node.children?.length ?? 0) > 0
@@ -42,10 +36,14 @@ export function CheckTree({
   nodes,
   checked,
   onChange,
+  wholeId,
 }: {
   nodes: SourceNode[]
   checked: ReadonlySet<string>
   onChange: (next: Set<string>) => void
+  // A row that stands for every other one: while it is ticked the rest read ticked and
+  // cannot be unticked, so the tree never shows less than what goes.
+  wholeId?: string
 }): React.JSX.Element {
   const { t: tr } = useTranslation()
   const [query, setQuery] = useState('')
@@ -95,7 +93,14 @@ export function CheckTree({
         </li>
       )
     const isFolder = hasFamily(node)
-    const state = isFolder ? folderState(node, checked) : checked.has(node.id) ? 'all' : 'none'
+    const covered = wholeId !== undefined && node.id !== wholeId && checked.has(wholeId)
+    const state = covered
+      ? 'all'
+      : isFolder
+        ? folderState(node, checked)
+        : checked.has(node.id)
+          ? 'all'
+          : 'none'
     const open = opened.has(node.id)
     const Chevron = open ? ChevronDown : ChevronRight
     return (
@@ -125,21 +130,27 @@ export function CheckTree({
           ) : (
             <span className="w-3" />
           )}
-          <input
-            type="checkbox"
-            data-testid={`check-node-${node.id}`}
-            aria-label={tr('usbExport.choose.tick', { name: node.name })}
-            checked={state === 'all'}
-            ref={(el) => {
-              if (el) el.indeterminate = state === 'some'
-            }}
-            onChange={() => toggle(node)}
-          />
-          <span className={`min-w-0 truncate ${isFolder ? 'font-semibold' : ''}`}>{node.name}</span>
-          {trail && <span className="min-w-0 truncate text-label text-fg-faint">{trail}</span>}
-          {!isFolder && (
-            <span className="ml-auto text-label tabular-nums text-fg-faint">{node.count}</span>
-          )}
+          {/* The whole row past the chevron ticks: the name is a far easier target than the box. */}
+          <label className="flex h-full min-w-0 flex-1 items-center gap-1.5">
+            <input
+              type="checkbox"
+              data-testid={`check-node-${node.id}`}
+              aria-label={tr('usbExport.choose.tick', { name: node.name })}
+              checked={state === 'all'}
+              disabled={covered}
+              ref={(el) => {
+                if (el) el.indeterminate = state === 'some'
+              }}
+              onChange={() => toggle(node)}
+            />
+            <span className={`min-w-0 truncate ${isFolder ? 'font-semibold' : ''}`}>
+              {node.name}
+            </span>
+            {trail && <span className="min-w-0 truncate text-label text-fg-faint">{trail}</span>}
+            {!isFolder && (
+              <span className="ml-auto text-label tabular-nums text-fg-faint">{node.count}</span>
+            )}
+          </label>
         </div>
         {isFolder && open && <ul>{(node.children ?? []).map((c) => row(c, depth + 1))}</ul>}
       </li>

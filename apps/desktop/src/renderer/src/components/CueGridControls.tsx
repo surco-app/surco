@@ -1,4 +1,3 @@
-import { Loader2 } from 'lucide-react'
 import type React from 'react'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -20,7 +19,9 @@ import {
 import { useHoldRepeat } from '../hooks/useHoldRepeat'
 import { FLOAT_SURFACE, MENU_SURFACE } from '../lib/floatSurface'
 import { nextGridGesture } from '../lib/gridDrag'
+import type { GridResultView } from '../lib/gridResultView'
 import { formatFixed } from '../lib/numberFormat'
+import { GridFitControl } from './GridFitControl'
 import { Tooltip } from './Tooltip'
 
 function GridGroup({
@@ -42,6 +43,7 @@ function GridGroup({
     </fieldset>
   )
 }
+
 const ICON =
   'press flex h-7 w-7 items-center justify-center rounded-md text-fg-dim transition-colors enabled:hover:bg-[var(--color-hover)] hover:text-fg disabled:opacity-40'
 const MENU_ITEM =
@@ -78,6 +80,8 @@ export function CueGridControls({
   measuredBpm,
   fit,
   needsFix,
+  view,
+  answered = 0,
   playheadMs,
   livePlayheadMs,
   onChange,
@@ -93,6 +97,8 @@ export function CueGridControls({
   onMagnet,
   magnetReason,
   measuring = false,
+  fitOff = false,
+  onFitPoint,
 }: {
   grid: EditableGrid | null
   disabledReason: string | null
@@ -100,6 +106,9 @@ export function CueGridControls({
   measuredBpm?: number
   fit: GridFit | null
   needsFix: boolean
+  view: GridResultView
+  // The presses of Cuadrar that came back with a verdict, each announced once.
+  answered?: number
   playheadMs: number
   // Where the playhead is at a press. Playing, the controls are drawn again only when what they
   // show changes, so `playheadMs` can be seconds of playing old by then.
@@ -117,6 +126,9 @@ export function CueGridControls({
   onMagnet: (on: boolean) => void
   magnetReason: string | null
   measuring?: boolean
+  // Cuadrar alone off, the rest of the grid still the DJ's to change.
+  fitOff?: boolean
+  onFitPoint?: (by: 'hover' | 'focus', on: boolean) => void
 }): React.JSX.Element {
   const { t: tr, i18n } = useTranslation()
   const [menu, setMenu] = useState(false)
@@ -229,7 +241,7 @@ export function CueGridControls({
           {menu && (
             <div
               data-testid="cues-grid-bpm-menu"
-              className={`${MENU_SURFACE} animate-pop-flat absolute bottom-9 left-0 z-20 flex w-40 origin-bottom-left flex-col gap-0.5`}
+              className={`${MENU_SURFACE} animate-pop-flat absolute bottom-9 left-0 z-30 flex w-40 origin-bottom-left flex-col gap-0.5`}
             >
               <label className="flex flex-col gap-1 px-1 pb-1 text-xs text-fg-dim">
                 {tr('editor.cues.grid.bpmHint')}
@@ -270,39 +282,34 @@ export function CueGridControls({
             </div>
           )}
         </div>
-        <button
-          type="button"
-          data-testid="cues-grid-auto"
-          data-needs-fix={needsFix && !off ? 'true' : undefined}
-          aria-busy={measuring || undefined}
-          disabled={off || fit === null}
-          onClick={() =>
-            grid && fit && onFit(autoFitGrid(grid, fit, pressedAt(), kicks, zones, bars))
-          }
-          // A bare word at rest, as the mix decks draw their controls; the accent fill is a warning
-          // to act on. One weight in both states, so Auto keeps its width when the warning lights.
-          // The margin keeps that fill off the BPM field, which it otherwise all but touches.
-          className="press relative ml-1.5 flex h-7 items-center rounded-md px-2 text-xs font-semibold text-fg-muted transition-colors enabled:hover:bg-[var(--color-hover)] disabled:opacity-40 data-[needs-fix=true]:bg-[var(--color-accent)] data-[needs-fix=true]:enabled:hover:bg-[var(--color-accent)] data-[needs-fix=true]:text-[var(--color-on-accent)]"
-        >
-          {!disabledReason && <Tooltip label={tr('editor.cues.grid.autoHint')} />}
-          {measuring && (
-            <Loader2
-              data-testid="cues-grid-auto-spinner"
-              className="absolute inset-0 m-auto h-3 w-3 animate-spin text-fg-faint"
-              aria-hidden="true"
-            />
-          )}
-          <span
-            data-testid="cues-grid-auto-label"
-            style={measuring ? { visibility: 'hidden' } : undefined}
-          >
-            {tr('editor.cues.grid.auto')}
-          </span>
-        </button>
+        {/* The margin keeps the warning's fill off the BPM field, which it otherwise all but
+            touches. */}
+        <span className="ml-1.5 flex">
+          <GridFitControl
+            testid="cues-grid-auto"
+            view={view}
+            folded={false}
+            lit={needsFix && !off}
+            busy={measuring}
+            disabled={off || fit === null || fitOff}
+            label={disabledReason ?? view.sentence}
+            tooltip={!disabledReason}
+            answered={answered}
+            onPoint={onFitPoint}
+            onPress={() =>
+              grid &&
+              fit &&
+              onFit(autoFitGrid(grid, fit, pressedAt(), kicks, zones, bars, { watched: true }))
+            }
+          />
+        </span>
       </GridGroup>
-      {/* The whole deck line needs up to 1,209 px, in Japanese. Narrower, the fine
+      {/* The whole deck line needed 1,221 px with Auto, in Japanese, measured in the app; no
+          part of it changes width with its state (the offsets keep the width of −888, Cuadrar
+          its width at each window), so that is its widest. Narrower than 1,362 px, the fine
           tools fold behind one button and the same buttons open as a panel over it, so the
-          line never runs off the window at its smallest size. Read from the window, 73 px
+          line never runs off the window at its smallest size. Cuadrar gives way to nothing: it is
+          always its word and the state's icon (DECK_LINE). Read from the window, 73 px
           wider than the line in the full editor as measured in the app, and not from a container query,
           which made Chromium drop the whole line when a notice appeared above it. */}
       <div className="relative flex items-center">
@@ -317,7 +324,7 @@ export function CueGridControls({
             setFineOpen((open) => !open)
             onDone?.()
           }}
-          className={`${ICON} aria-expanded:text-[var(--color-accent)] data-[armed=true]:text-[var(--color-accent)] min-[1289px]:hidden`}
+          className={`${ICON} aria-expanded:text-[var(--color-accent)] data-[armed=true]:text-[var(--color-accent)] min-[1362px]:hidden`}
         >
           <Tooltip label={tr('editor.cues.grid.fine')} />
           <svg width="16" height="14" viewBox="0 0 16 14" aria-hidden="true">
@@ -334,7 +341,7 @@ export function CueGridControls({
         <div
           data-testid="cues-grid-fine-panel"
           data-open={fineOpen ? 'true' : 'false'}
-          className={`${FLOAT_SURFACE} ${fineOpen ? 'animate-pop-flat' : ''} absolute bottom-full left-1/2 z-20 mb-2 hidden origin-bottom -translate-x-1/2 items-center gap-x-3 p-1.5 data-[open=true]:flex min-[1289px]:static min-[1289px]:mb-0 min-[1289px]:flex min-[1289px]:translate-x-0 min-[1289px]:bg-transparent min-[1289px]:p-0 min-[1289px]:shadow-none`}
+          className={`${FLOAT_SURFACE} ${fineOpen ? 'animate-pop-flat' : ''} absolute bottom-full left-1/2 z-30 mb-2 hidden origin-bottom -translate-x-1/2 items-center gap-x-3 p-1.5 data-[open=true]:flex min-[1362px]:static min-[1362px]:mb-0 min-[1362px]:flex min-[1362px]:translate-x-0 min-[1362px]:bg-transparent min-[1362px]:p-0 min-[1362px]:shadow-none`}
         >
           <GridGroup testid="cues-grid-move" label={tr('editor.cues.grid.groupMove')}>
             <button

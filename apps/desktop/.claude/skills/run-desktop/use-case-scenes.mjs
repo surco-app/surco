@@ -20,7 +20,7 @@ const outDir = resolve(here, '../../../../web/public/use-cases')
 
 const SCENES = {
   'organize-playlists': {
-    launchWith: () => ({ rekordboxDbPath: rekordboxClone() }),
+    launchWith: async (lang) => ({ rekordboxDbPath: await rekordboxClone(lang) }),
     run: async (page) => {
       await page.click('[data-testid="source-rail-rekordbox"]')
       await page.waitForTimeout(3000)
@@ -58,7 +58,7 @@ async function main() {
   for (const lang of langs) {
     for (const [id, scene] of Object.entries(SCENES)) {
       if (only.length && !only.includes(id)) continue
-      const { app, page } = await launch(lang, scene.launchWith())
+      const { app, page } = await launch(lang, await scene.launchWith(lang))
       await scene.run(page)
       const png = join(outDir, `${id}-${lang}.png`)
       await page.screenshot({ path: png })

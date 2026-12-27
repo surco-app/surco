@@ -123,7 +123,11 @@ for (let i = 0; i < tracks && !crashed; i++) {
   console.log(`track ${i + 1}/${tracks}: ${series.at(-1)} MB retained`)
 }
 closing = true
-await Promise.race([quietly(app.close()), new Promise((r) => setTimeout(r, 30000))])
+// A track the walk double-clicked is still playing, and Surco asks before it stops one: the app
+// waited on that question for 37 minutes with the walk already done (25/12/2026).
+const left = app.close()
+await quietly(page.locator('[data-testid="quit-dialog"] button').last().click({ timeout: 10000 }))
+await Promise.race([quietly(left), new Promise((r) => setTimeout(r, 30000))])
 proc.kill('SIGKILL')
 
 const peak = Math.max(...series.filter(Number.isFinite))

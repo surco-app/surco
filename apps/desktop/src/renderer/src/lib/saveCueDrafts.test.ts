@@ -1,25 +1,54 @@
 // @vitest-environment jsdom
 import { QueryClient } from '@tanstack/react-query'
+import { act, renderHook } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Api } from '../../../preload/api'
 import { quantizePoints } from '../../../shared/cueBeats'
 import { type DraftContext, reduceDraft, startDraft } from '../../../shared/cueDraft'
 import { MIX_IN, normalizeCueFlows } from '../../../shared/cueFlows'
 import { ALL_SLOTS } from '../../../shared/cueRules'
+import { type GridReviews, gridReviewKey, reviewedAudioOf } from '../../../shared/gridReview'
 import type { LibraryTracks, TrackCues } from '../../../shared/types'
+import { gridReviewsQuery } from '../hooks/useGridReviews'
+import { trackCuesQuery } from '../hooks/useTrackCues'
 import { installApi } from '../test/api'
 import {
   autoMarkAnswered,
+  autoToldOn,
   cueDraftKey,
+  forgetAutoMark,
   forgetDrafts,
+  keepAutoMark,
+  keepAutoTold,
   keepDraft,
+  keepQueueRefused,
   resetCueSession,
   unsavedCueTracks,
+  useQueueRefused,
 } from './cueSession'
 import { quitSaveSettled, saveAllCueDrafts, saveCueDrafts } from './saveCueDrafts'
 
 const recordCueEdits = vi.hoisted(() => vi.fn())
 vi.mock('./cueTasteEdits', () => ({ recordCueEdits }))
+const forgetCoveredRefusals = vi.hoisted(() => vi.fn())
+vi.mock('./proposalRefusals', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./proposalRefusals')>()),
+  forgetCoveredRefusals,
+}))
+
+const engine = vi.hoisted(() => ({ canLearn: false }))
+vi.mock('../../../shared/autoCue', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../../shared/autoCue')>()
+  return {
+    ...actual,
+    autoCue: {
+      ...actual.autoCue,
+      get canLearn() {
+        return engine.canLearn
+      },
+    },
+  }
+})
 
 const GRID = Array.from({ length: 800 }, (_, i) => ({ ms: i * 500, beat: (i % 4) + 1 }))
 const READ: TrackCues = {
@@ -69,6 +98,8 @@ const keep = (contentId: string, path: string, draft = handPlaced()) =>
 afterEach(() => {
   resetCueSession()
   recordCueEdits.mockReset()
+  forgetCoveredRefusals.mockReset()
+  engine.canLearn = false
 })
 
 function setup({
@@ -78,7 +109,7 @@ function setup({
   twins?: Record<string, LibraryTracks>
   traktorCanSave?: boolean
 } = {}) {
-  const save = vi.fn<Api['cues']['save']>(async () => {})
+  const save = vi.fn<Api['cues']['save']>(async () => ({ skipped: [] }))
   const canSave = vi.fn<Api['traktorCanSave']>(async () => traktorCanSave)
   const api = installApi({
     cues: {
@@ -100,6 +131,40 @@ const savedIds = (save: ReturnType<typeof setup>['save']) =>
   save.mock.calls.flatMap(([reqs]) => reqs.map((r) => r.contentId)).sort()
 
 describe('saving every pending draft on quit, with no editor open', () => {
+  // A save the queue could not write is not saved while it waits. A new save of the track starts
+  // over, from the list as from the editor, or the next one to wait read as refused.
+  it('clears the queue’s refusal of a track it saves again', async () => {
+    const { client } = setup()
+    keep('103', '/m/a.wav')
+    keepQueueRefused('103', true, '/m/a.wav')
+    const refused = renderHook(() => useQueueRefused('103'))
+    expect(refused.result.current).toBe(true)
+    await act(() => saveAllCueDrafts(client, SETTINGS))
+    expect(refused.result.current).toBe(false)
+  })
+
+  // «Sin guardar» beside Cuadrar tells a save of the grid it squared that did not go through. A
+  // draft squared in the editor and saved from the list or on quit is that save as much.
+  it('takes the save of a grid Cuadrar squared as tried, and no other grid', async () => {
+    const { client } = setup()
+    const program = { bpm: 120, anchorMs: 0 }
+    const squared = { bpm: 120, anchorMs: 46 }
+    const draft = (grid: typeof program) =>
+      reduceDraft(
+        startDraft([], MIX_IN.id, [], program, '', program),
+        { type: 'set-grid', grid },
+        ctx,
+      )
+    const adjusted = { kind: 'adjusted' as const, draft: draft(squared), beforeMs: 46, afterMs: 2 }
+    keep('103', '/m/a.wav', draft(squared))
+    keepAutoTold('103', { grid: squared, result: adjusted })
+    keep('104', '/m/b.wav', draft({ bpm: 120, anchorMs: 30 }))
+    keepAutoTold('104', { grid: squared, result: adjusted })
+    await saveAllCueDrafts(client, SETTINGS)
+    expect(autoToldOn('103')?.tried).toBe(true)
+    expect(autoToldOn('104')?.tried).toBeUndefined()
+  })
+
   it('saves the drafts of every track in one save and forgets them, so quitting loses nothing', async () => {
     const { save, client } = setup()
     keep('103', '/m/a.wav')
@@ -111,6 +176,318 @@ describe('saving every pending draft on quit, with no editor open', () => {
     expect(recordCueEdits).toHaveBeenCalledOnce()
   })
 
+  // A drop saved from the list or on quit answers a ✕ there as one saved in the editor does.
+  it('lets every track it wrote forget the suggestions removed where a drop now sits', async () => {
+    const { client } = setup()
+    keep('103', '/m/a.wav')
+    keep('engine:7', '/m/b.wav')
+    await saveAllCueDrafts(client, SETTINGS)
+    expect(
+      forgetCoveredRefusals.mock.calls[0][1].map((e: { contentId: string }) => e.contentId),
+    ).toEqual(['103', 'engine:7'])
+  })
+
+  // A track the batch half answered still holds suggestions nobody looked at: learning from it
+  // would teach a «no» where the DJ said nothing.
+  it('learns nothing from a track saved while suggestions the batch left on it wait for an answer', async () => {
+    const { client } = setup()
+    keep('103', '/m/a.wav')
+    keep('engine:7', '/m/b.wav')
+    keepAutoMark('103', {
+      kind: 'proposed',
+      proposals: [{ ms: 64000, sure: false, quietBars: 1 }],
+    })
+    await saveAllCueDrafts(client, SETTINGS)
+    expect(recordCueEdits.mock.calls[0][1].map((e: { contentId: string }) => e.contentId)).toEqual([
+      'engine:7',
+    ])
+    expect(
+      forgetCoveredRefusals.mock.calls[0][1].map((e: { contentId: string }) => e.contentId),
+    ).toEqual(['103', 'engine:7'])
+  })
+
+  // What the DJ left unanswered is told by when he pressed Save: suggestions forgotten while
+  // the save ran were still waiting when he chose to save.
+  it('decides it by what waited when the save began', async () => {
+    const { client, save } = setup()
+    keep('103', '/m/a.wav')
+    keepAutoMark('103', {
+      kind: 'proposed',
+      proposals: [{ ms: 64000, sure: false, quietBars: 1 }],
+    })
+    save.mockImplementation(async () => {
+      forgetAutoMark('103')
+      return { skipped: [] }
+    })
+    await saveAllCueDrafts(client, SETTINGS)
+    expect(recordCueEdits.mock.calls[0][1]).toEqual([])
+  })
+
+  // Before the save, the drafts gone stale are read from the program: suggestions forgotten
+  // while that read ran were as much waiting when the DJ chose to save.
+  it('decides it before reading which drafts went stale', async () => {
+    const { client, api } = setup()
+    keep('103', '/m/a.wav')
+    keepAutoMark('103', {
+      kind: 'proposed',
+      proposals: [{ ms: 64000, sure: false, quietBars: 1 }],
+    })
+    vi.mocked(api.cues.liveCues).mockImplementation(async (ids) => {
+      forgetAutoMark('103')
+      return Object.fromEntries(ids.map((id) => [id, { cues: [], fingerprint: 'f0' }]))
+    })
+    await saveAllCueDrafts(client, SETTINGS)
+    expect(recordCueEdits.mock.calls[0][1]).toEqual([])
+  })
+
+  // Saving many tracks left without drops would read each one in the main process only to
+  // name the lesson to forget, with an engine that learns as with one that does not.
+  it('reads nothing to forget the lessons of the tracks it saves without drops', async () => {
+    engine.canLearn = true
+    const real = await vi.importActual<typeof import('./cueTasteEdits')>('./cueTasteEdits')
+    recordCueEdits.mockImplementation(real.recordCueEdits)
+    const { client, api } = setup()
+    const waveDetail = vi.spyOn(api.cues, 'waveDetail')
+    const dropInput = vi.spyOn(api.cues, 'dropInput')
+    keep('103', '/m/a.wav')
+    keep('104', '/m/c.wav')
+    keep('engine:7', '/m/b.wav')
+    await saveAllCueDrafts(client, SETTINGS)
+    await vi.waitFor(() => expect(recordCueEdits).toHaveBeenCalledOnce())
+    await recordCueEdits.mock.results[0].value
+    expect(api.cues.trackCues).not.toHaveBeenCalled()
+    expect(waveDetail).not.toHaveBeenCalled()
+    expect(dropInput).not.toHaveBeenCalled()
+  })
+
+  // A draft kept from before the track was told apart sits on a grid and phrases of another
+  // audio: quitting keeps it unsaved rather than write it into that analysis.
+  it('leaves unsaved the draft of a track whose program analysed another audio', async () => {
+    const { save, client } = setup()
+    keep('103', '/m/a.wav')
+    keep('engine:7', '/m/b.wav')
+    client.setQueryData(trackCuesQuery('103').queryKey, {
+      ...READ,
+      contentId: '103',
+      analysisMs: 389_170,
+      fileMs: 411_340,
+    })
+    await expect(saveAllCueDrafts(client, SETTINGS)).resolves.toEqual({ ok: true })
+    expect(savedIds(save)).toEqual(['engine:7'])
+    expect([...unsavedCueTracks()]).toEqual(['103'])
+  })
+
+  // Music After Death: its analysis sits 132 ms off the file. What the DJ placed there by ear is
+  // on today's audio and the cues he did not touch stay as rekordbox has them: his save goes
+  // through. What Surco would write by itself waits until he relocates or reviews it.
+  describe('on a track whose analysis sits a few frames off its file', () => {
+    const shifted: TrackCues = {
+      ...READ,
+      contentId: '104',
+      analysisMs: 389_170,
+      fileMs: 389_302,
+      format: 'lossless',
+    }
+    const reviewedOn = (read: TrackCues) =>
+      ({
+        entries: [],
+        accepted: {},
+        audioReviewed: {
+          [gridReviewKey({ collection: '', contentId: '104' })]: reviewedAudioOf(read),
+        },
+      }) satisfies GridReviews
+
+    it("saves the DJ's draft with the rest", async () => {
+      const { save, client } = setup()
+      keep('104', '/m/a.wav')
+      keep('engine:7', '/m/b.wav')
+      client.setQueryData(trackCuesQuery('104').queryKey, shifted)
+      await expect(saveAllCueDrafts(client, SETTINGS)).resolves.toEqual({ ok: true })
+      expect(savedIds(save)).toEqual(['104', 'engine:7'])
+    })
+
+    it('writes no flow onto it as a twin until the DJ reviewed it on this file and analysis', async () => {
+      const { save, client } = setup({ twins: { '/m/a.wav': { rekordbox: '104' } } })
+      client.setQueryData(trackCuesQuery('104').queryKey, shifted)
+      const flowOnto = async () => {
+        save.mockClear()
+        keep('engine:7', '/m/a.wav', flowPlaced())
+        await saveCueDrafts(
+          client,
+          SETTINGS,
+          () => true,
+          () => true,
+        )
+        return savedIds(save)
+      }
+      expect(await flowOnto()).toEqual(['engine:7'])
+      client.setQueryData(gridReviewsQuery.queryKey, reviewedOn({ ...shifted, fileMs: 389_340 }))
+      expect(await flowOnto()).toEqual(['engine:7'])
+      client.setQueryData(
+        gridReviewsQuery.queryKey,
+        reviewedOn({ ...shifted, analysisMs: 389_100 }),
+      )
+      expect(await flowOnto()).toEqual(['engine:7'])
+      client.setQueryData(gridReviewsQuery.queryKey, reviewedOn(shifted))
+      expect(await flowOnto()).toEqual(['104', 'engine:7'])
+    })
+
+    // Relocated onto today's audio, the DJ's flow on it is the DJ's own and goes on to its twins,
+    // each placed on that twin's own breaks. A twin that holds a draft of its own, relocated or
+    // not, takes a flow from another only when the DJ chose to overwrite it.
+    it('carries the flow of a relocated draft onto its twins', async () => {
+      const { save, client } = setup({ twins: { '/m/a.wav': { engine: 'engine:7' } } })
+      client.setQueryData(trackCuesQuery('104').queryKey, shifted)
+      keep('104', '/m/a.wav', { ...flowPlaced(), relocated: [{ fromMs: 0, shiftMs: 132 }] })
+      await saveCueDrafts(
+        client,
+        SETTINGS,
+        (id) => id === '104',
+        () => true,
+      )
+      expect(savedIds(save)).toEqual(['104', 'engine:7'])
+    })
+
+    // The save writes no wave yet, so the lengths still disagree once it is taken: the track is
+    // answered on the audio it was relocated on, or the editor would offer to relocate it again.
+    it('answers a relocated track the program took on its file and analysis, and no other', async () => {
+      const { api, client } = setup()
+      const answerRelocated = vi.fn<Api['cues']['answerRelocated']>(async () => true)
+      api.cues.answerRelocated = answerRelocated
+      api.cues.trackCues = vi.fn<Api['cues']['trackCues']>(async (id) =>
+        id === '104'
+          ? { ...shifted, cues: [{ id: 'x', ms: 1000, kind: 1, color: 22 }] }
+          : { ...READ, contentId: id },
+      )
+      client.setQueryData(trackCuesQuery('104').queryKey, shifted)
+      client.setQueryData(trackCuesQuery('105').queryKey, { ...shifted, contentId: '105' })
+      keep('104', '/m/a.wav', { ...handPlaced(), relocated: [{ fromMs: 0, shiftMs: 132 }] })
+      keep('105', '/m/b.wav', { ...handPlaced(), relocated: [{ fromMs: 0, shiftMs: 132 }] })
+      keep('engine:7', '/m/c.wav')
+      // Answered before the save resolves: on quit the app goes as soon as it does.
+      await saveAllCueDrafts(client, SETTINGS)
+      expect(answerRelocated).toHaveBeenCalledWith(
+        { collection: '', contentId: '104' },
+        reviewedAudioOf(shifted),
+      )
+      expect(answerRelocated).toHaveBeenCalledOnce()
+    })
+
+    // Without the read it was relocated on, which audio to answer is not known: the track is
+    // left unanswered, and that leaves a trace.
+    it('logs a relocated track saved with no read to answer it on', async () => {
+      const { api, client } = setup()
+      const answerRelocated = vi.fn<Api['cues']['answerRelocated']>(async () => true)
+      const logError = vi.fn<Api['logError']>()
+      api.cues.answerRelocated = answerRelocated
+      api.logError = logError
+      api.cues.trackCues = vi.fn<Api['cues']['trackCues']>(async (id) => ({
+        ...READ,
+        contentId: id,
+        cues: [{ id: 'x', ms: 1000, kind: 1, color: 22 }],
+      }))
+      keep('106', '/m/a.wav', { ...handPlaced(), relocated: [{ fromMs: 0, shiftMs: 132 }] })
+      await saveAllCueDrafts(client, SETTINGS)
+      expect(answerRelocated).not.toHaveBeenCalled()
+      expect(logError).toHaveBeenCalledWith(expect.stringContaining('106'))
+    })
+
+    // Relocated, the draft sits on today's audio and its save writes today's wave under it: the
+    // analysis is of the file again. Not relocated, the DJ's draft on it waits.
+    it('saves a relocated draft of a track analysed on another audio altogether, and not one that was not relocated', async () => {
+      const { save, client } = setup()
+      keep('104', '/m/a.wav', { ...handPlaced(), relocated: [{ fromMs: 0, shiftMs: 132 }] })
+      keep('105', '/m/b.wav', handPlaced())
+      client.setQueryData(trackCuesQuery('104').queryKey, { ...shifted, fileMs: 411_340 })
+      client.setQueryData(trackCuesQuery('105').queryKey, {
+        ...shifted,
+        contentId: '105',
+        fileMs: 411_340,
+      })
+      await saveAllCueDrafts(client, SETTINGS)
+      expect(savedIds(save)).toEqual(['104'])
+    })
+  })
+
+  // Main refuses a write into an analysis of another audio whatever the page knew: the track
+  // it turned away keeps its draft, unsaved, and the others are taken as written.
+  it('keeps unsaved the draft of a track main turned away, the others saved', async () => {
+    const { save, client } = setup()
+    save.mockResolvedValue({ skipped: ['103'] })
+    keep('103', '/m/a.wav')
+    keep('engine:7', '/m/b.wav')
+    await saveAllCueDrafts(client, SETTINGS)
+    expect([...unsavedCueTracks()]).toEqual(['103'])
+  })
+
+  // Nothing of it was written: it teaches no taste, and read again the track shows why.
+  it('records no edit of a track main turned away, and reads it again', async () => {
+    const { save, client } = setup()
+    save.mockResolvedValue({ skipped: ['103'] })
+    client.setQueryData(trackCuesQuery('103').queryKey, { ...READ, contentId: '103' })
+    keep('103', '/m/a.wav')
+    keep('engine:7', '/m/b.wav')
+    await saveAllCueDrafts(client, SETTINGS)
+    expect(recordCueEdits.mock.calls[0][1].map((e: { contentId: string }) => e.contentId)).toEqual([
+      'engine:7',
+    ])
+    expect(client.getQueryState(trackCuesQuery('103').queryKey)?.isInvalidated).toBe(true)
+  })
+
+  it('writes no flow onto a twin whose program analysed another audio', async () => {
+    const { save, client } = setup({ twins: { '/m/a.wav': { traktor: TRAKTOR } } })
+    client.setQueryData(trackCuesQuery(TRAKTOR).queryKey, {
+      ...READ,
+      contentId: TRAKTOR,
+      analysisMs: 389_170,
+      fileMs: 411_340,
+    })
+    keep('103', '/m/a.wav', flowPlaced())
+    await saveCueDrafts(
+      client,
+      SETTINGS,
+      () => true,
+      () => true,
+    )
+    expect(savedIds(save)).toEqual(['103'])
+  })
+
+  // Quitting with a grid he moved in the editor saves it as his review of it, as the editor
+  // would. A track of cues alone carries no grid to review.
+  it('marks for review the grid he moved, and not a track of cues alone', async () => {
+    const { save, client } = setup()
+    const program = { bpm: 120, anchorMs: 0 }
+    keep('103', '/m/a.wav', {
+      ...startDraft([{ ms: 1000, kind: 1, color: 22 }], MIX_IN.id, [], program, '', program),
+      grid: { bpm: 120, anchorMs: 5 },
+    })
+    keep('engine:7', '/m/b.wav')
+    await saveAllCueDrafts(client, SETTINGS)
+    const marked = Object.fromEntries(
+      save.mock.calls[0][0].map((r) => [r.contentId, r.handGridIn ?? null]),
+    )
+    expect(marked).toEqual({ '103': '', 'engine:7': null })
+  })
+
+  // A save Surco makes by itself, putting a grid back for one, is nobody's review.
+  it('marks nothing on a save the DJ does not answer with', async () => {
+    const { save, client } = setup()
+    const program = { bpm: 120, anchorMs: 0 }
+    keep('103', '/m/a.wav', {
+      ...startDraft([{ ms: 1000, kind: 1, color: 22 }], MIX_IN.id, [], program, '', program),
+      grid: { bpm: 120, anchorMs: 5 },
+    })
+    await saveCueDrafts(
+      client,
+      SETTINGS,
+      () => true,
+      () => true,
+      { answered: false },
+    )
+    expect(save.mock.calls[0][0][0].grid).toBeDefined()
+    expect(save.mock.calls[0][0][0].handGridIn).toBeUndefined()
+  })
+
   // A saved track is the DJ's answer for it, as in the editor: next session must not
   // propose cues over what they just kept.
   it('takes every saved track as answered, so no suggestion comes back over it', async () => {
@@ -118,6 +495,31 @@ describe('saving every pending draft on quit, with no editor open', () => {
     keep('103', '/m/a.wav')
     await saveAllCueDrafts(client, SETTINGS)
     expect(autoMarkAnswered('103')).toBe(true)
+  })
+
+  // The editor's own save answers what Surco had said about the track's grid. Saved from
+  // anywhere else, the track stayed in To review as adjusted by Surco, with a way back that
+  // no longer applied. Not so its twin in another program, whose grid nobody looked at.
+  it('answers what Surco said about the grid of each track the DJ saved, and not about its twins', async () => {
+    const { api, client } = setup({ twins: { '/m/a.wav': { traktor: TRAKTOR } } })
+    const aside = (contentId: string) => ({
+      collection: '',
+      contentId,
+      path: '/m/a.wav',
+      label: 'A',
+      at: 1,
+      state: { kind: 'aside' as const, reason: { kind: 'unsaved' as const } },
+    })
+    api.gridReviews.list = vi.fn(async () => ({
+      entries: [aside('103'), aside(TRAKTOR)],
+      accepted: {},
+    }))
+    const remove = vi.fn(async () => true)
+    api.gridReviews.remove = remove
+    keep('103', '/m/a.wav', flowPlaced())
+    await saveAllCueDrafts(client, SETTINGS)
+    await vi.waitFor(() => expect(remove).toHaveBeenCalledTimes(1))
+    expect(remove).toHaveBeenCalledWith([{ collection: '', contentId: '103' }])
   })
 
   // The editor's save carries a flow onto the same file in the other programs; saving on
@@ -220,7 +622,7 @@ describe('saving every pending draft on quit, with no editor open', () => {
   it('waits for a save already running instead of writing the same drafts twice', async () => {
     const { save, client } = setup()
     let release = (): void => {}
-    save.mockImplementationOnce(() => new Promise<void>((r) => (release = r)))
+    save.mockImplementationOnce(() => new Promise((r) => (release = () => r({ skipped: [] }))))
     keep('103', '/m/a.wav')
     try {
       const first = saveAllCueDrafts(client, SETTINGS)
@@ -239,7 +641,7 @@ describe('saving every pending draft on quit, with no editor open', () => {
   it('saves what was edited after the running save began before saying the cues are safe', async () => {
     const { save, client } = setup()
     let release = (): void => {}
-    save.mockImplementationOnce(() => new Promise<void>((r) => (release = r)))
+    save.mockImplementationOnce(() => new Promise((r) => (release = () => r({ skipped: [] }))))
     keep('103', '/m/a.wav')
     try {
       const first = saveAllCueDrafts(client, SETTINGS)
@@ -258,7 +660,7 @@ describe('saving every pending draft on quit, with no editor open', () => {
   it('keeps a draft edited again while its save runs, so the newer cues are not lost', async () => {
     const { save, client } = setup()
     let release = (): void => {}
-    save.mockImplementationOnce(() => new Promise<void>((r) => (release = r)))
+    save.mockImplementationOnce(() => new Promise((r) => (release = () => r({ skipped: [] }))))
     keep('103', '/m/a.wav')
     try {
       const first = saveAllCueDrafts(client, SETTINGS)
@@ -276,7 +678,7 @@ describe('saving every pending draft on quit, with no editor open', () => {
   it('leaves a track edited again during its save unanswered', async () => {
     const { save, client } = setup()
     let release = (): void => {}
-    save.mockImplementationOnce(() => new Promise<void>((r) => (release = r)))
+    save.mockImplementationOnce(() => new Promise((r) => (release = () => r({ skipped: [] }))))
     keep('103', '/m/a.wav')
     try {
       const first = saveAllCueDrafts(client, SETTINGS)
@@ -295,7 +697,7 @@ describe('saving every pending draft on quit, with no editor open', () => {
   it('takes a track whose draft was discarded during its save as answered', async () => {
     const { save, client } = setup()
     let release = (): void => {}
-    save.mockImplementationOnce(() => new Promise<void>((r) => (release = r)))
+    save.mockImplementationOnce(() => new Promise((r) => (release = () => r({ skipped: [] }))))
     keep('103', '/m/a.wav')
     try {
       const first = saveAllCueDrafts(client, SETTINGS)
@@ -315,7 +717,10 @@ describe('saving every pending draft on quit, with no editor open', () => {
     const { save, client } = setup()
     let fail = (): void => {}
     save.mockImplementationOnce(
-      () => new Promise<void>((_, reject) => (fail = () => reject(new Error('locked')))),
+      () =>
+        new Promise<{ skipped: string[] }>(
+          (_, reject) => (fail = () => reject(new Error('locked'))),
+        ),
     )
     keep('103', '/m/a.wav')
     try {
@@ -361,7 +766,7 @@ describe('saving every pending draft on quit, with no editor open', () => {
   it('keeps a draft the DJ starts on a twin while the flow is written onto it', async () => {
     const { save, client } = setup({ twins: { '/m/a.wav': { traktor: TRAKTOR } } })
     let release = (): void => {}
-    save.mockImplementationOnce(() => new Promise<void>((r) => (release = r)))
+    save.mockImplementationOnce(() => new Promise((r) => (release = () => r({ skipped: [] }))))
     keep('103', '/m/a.wav', flowPlaced())
     try {
       const first = saveAllCueDrafts(client, SETTINGS)

@@ -6,6 +6,7 @@ import { LIBRARY_PROGRAMS, type LibraryProgram, PROGRAM_CAN } from '../../../sha
 import type { Settings } from '../../../shared/types'
 import { useScrollAffordance } from '../hooks/useScrollAffordance'
 import { useStableCallback } from '../hooks/useStableCallback'
+import { PRIMARY_BUTTON, SECONDARY_BUTTON } from '../lib/buttons'
 import { type DESTINATIONS, fromDestination, toDestination } from '../lib/destination'
 import { type DetectedDjLibrary, detectedDjLibraries } from '../lib/djLibraries'
 import { DJ_REACH_SETTINGS, toDjReach } from '../lib/djReach'
@@ -21,6 +22,7 @@ import {
 import { isMacOS } from '../lib/platform'
 import { formatKHz } from '../lib/quality'
 import { type LocalDraft, pickLocal, pickSynced, type SyncedDraft } from '../lib/settingsDraft'
+import { WINDOW_SCROLL } from '../lib/windowScroll'
 import { AutoMatchControl } from './AutoMatchControl'
 import { DestinationPicker } from './DestinationPicker'
 import { DiscogsTokenField } from './DiscogsTokenField'
@@ -29,6 +31,7 @@ import { FormatSettingControl } from './FormatSettingControl'
 import { InfoTip } from './InfoTip'
 import { MiddleTruncatedPath } from './MiddleTruncated'
 import { OutputFolderField } from './OutputFolderField'
+import { ScrollFade } from './ScrollFade'
 import { SearchProvidersControl } from './SearchProvidersControl'
 import { Tooltip } from './Tooltip'
 import { useFocusTrap } from './useFocusTrap'
@@ -316,7 +319,7 @@ export function OnboardingWizard({
             data-testid="onboarding-step-body"
             data-dir={dir ?? undefined}
             style={{ height: STEP_BODY_HEIGHT }}
-            className={`-mx-1 overflow-y-auto px-1 ${dir ? 'animate-step-in' : ''}`}
+            className={`${WINDOW_SCROLL} ${dir ? 'animate-step-in' : ''}`}
           >
             {STEPS[step] === 'mac' && (
               <>
@@ -360,7 +363,7 @@ export function OnboardingWizard({
                         type="button"
                         data-testid="onboarding-mac-pick"
                         onClick={() => void pickConfigFolder()}
-                        className="press self-start rounded-lg border border-[var(--color-line-strong)] px-3 py-2 text-sm text-fg hover:bg-[var(--color-line)]"
+                        className={`${SECONDARY_BUTTON} self-start`}
                       >
                         {tr('onboarding.macPick')}
                       </button>
@@ -781,14 +784,7 @@ export function OnboardingWizard({
               </>
             )}
           </div>
-          {/* A sibling over the body's last lines, not a mask on it: a mask would also
-              fade the focus ring of a control sitting at the bottom edge. */}
-          <div
-            aria-hidden="true"
-            data-testid="onboarding-scroll-fade"
-            hidden={!moreBelow}
-            className="pointer-events-none relative -mt-10 h-10 shrink-0 bg-gradient-to-b from-transparent to-[var(--color-panel)]"
-          />
+          <ScrollFade testid="onboarding-scroll-fade" show={moreBelow} />
 
           <div className="mt-6 flex shrink-0 items-center justify-between border-t border-[var(--color-line)] pt-4">
             <button
@@ -797,7 +793,7 @@ export function OnboardingWizard({
               onClick={() =>
                 step > lastOpeningStep ? finish() : onFinish(buildOnboardingPatch(null, settings))
               }
-              className="press rounded-lg px-3 py-2 text-sm text-fg-muted hover:text-fg"
+              className={SECONDARY_BUTTON}
             >
               {tr('onboarding.skip')}
             </button>
@@ -829,7 +825,7 @@ export function OnboardingWizard({
                   setDir('back')
                   setStep((s) => s - 1)
                 }}
-                className={`press rounded-lg px-4 py-2 text-sm text-fg-muted hover:text-fg ${step === 0 ? 'invisible' : ''}`}
+                className={`${SECONDARY_BUTTON} ${step === 0 ? 'invisible' : ''}`}
               >
                 {tr('onboarding.back')}
               </button>
@@ -851,7 +847,7 @@ export function OnboardingWizard({
                   type="submit"
                   data-testid="onboarding-next"
                   disabled={STEPS[step] === 'mac' && otherMac && adoptedDir === null}
-                  className="press col-start-1 row-start-1 whitespace-nowrap rounded-lg bg-[var(--color-accent)] px-4 py-2 text-sm font-medium text-[var(--color-on-accent)] hover:bg-[var(--color-accent-hover)] disabled:opacity-40 disabled:hover:bg-[var(--color-accent)]"
+                  className={`col-start-1 row-start-1 whitespace-nowrap ${PRIMARY_BUTTON}`}
                 >
                   {isLast ? tr('onboarding.finish') : tr('onboarding.next')}
                 </button>

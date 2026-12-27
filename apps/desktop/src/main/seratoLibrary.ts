@@ -33,11 +33,15 @@ export interface SeratoLibrary {
   unreadable: string[]
 }
 
-export function seratoLibraryRoots(home: string, volumes: string[]): SeratoLibraryRoot[] {
+export function seratoLibraryRoots(
+  home: string,
+  volumes: string[],
+  exists: (path: string) => boolean = existsSync,
+): SeratoLibraryRoot[] {
   return [
     { dir: join(home, 'Music', '_Serato_'), root: '/' },
     ...volumes.map((volume) => ({ dir: join(volume, '_Serato_'), root: volume })),
-  ].filter((r) => existsSync(r.dir))
+  ].filter((r) => exists(r.dir))
 }
 
 const parsed = new Map<string, { mtimeMs: number; size: number; value: unknown }>()
@@ -157,6 +161,7 @@ export function seratoCollection(library: SeratoLibrary): CollectionTrack[] {
     title: t.title,
     artist: t.artist,
     ...(t.durationSec === undefined ? {} : { durationSec: t.durationSec }),
+    playCount: t.playCount ?? 0,
   }))
 }
 
@@ -166,6 +171,7 @@ function metaOf(track: SeratoLibraryTrack | undefined): AppleMusicTrackMeta {
   if (bpm > 0) meta.bpm = String(Number(bpm.toFixed(2)))
   if (track?.key) meta.key = track.key
   if (track?.addedAt) meta.addedAt = track.addedAt * 1000
+  if (track?.playCount) meta.playCount = track.playCount
   return meta
 }
 

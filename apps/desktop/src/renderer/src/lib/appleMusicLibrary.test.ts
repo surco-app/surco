@@ -37,6 +37,69 @@ describe('buildLibraryIndex / isInLibrary', () => {
     expect(isInLibrary(lib, { title: 'Real', artist: "Head Horny's & DJ Miguel Serna" })).toBe(true)
   })
 
+  it('splits a ";" collaboration so another rip of the library copy is still owned', () => {
+    // Real case (20/12): the FLAC tags "Head Horny's; DJ Miguel Serna" while Music files a WAV
+    // of the same mix, 2 s longer, under "Head Horny's & Miguel Serna". Read whole, the tag
+    // brings a "dj" the library lacks and the library an "and" the tag lacks, so Music and
+    // rekordbox both said the DJ did not have a track they held.
+    const lib = buildLibraryIndex([
+      {
+        title: 'Rock Da House (Base Mix)',
+        artist: "Head Horny's & Miguel Serna",
+        durationSec: 419.48,
+      },
+    ])
+    expect(
+      isInLibrary(lib, {
+        title: 'Rock Da House (Base Mix)',
+        artist: "Head Horny's; DJ Miguel Serna",
+        durationSec: 417.49,
+      }),
+    ).toBe(true)
+  })
+
+  it('owns a track whose library credit names a co-artist other than the lead', () => {
+    // Real case (20/12): Discogs credits "Rockola, Head Horny's & DJ Miguel Serna", while Music
+    // files the track under the producers alone. The lead "Rockola" is nowhere in Music's
+    // credit, yet the act after it is, so the track is the DJ's.
+    const lib = buildLibraryIndex([
+      {
+        title: 'Rock Da House (Base Mix)',
+        artist: "Head Horny's & Miguel Serna",
+        durationSec: 419.48,
+      },
+    ])
+    expect(
+      isInLibrary(lib, {
+        title: 'Rock Da House (Base Mix)',
+        artist: "Rockola, Head Horny's & DJ Miguel Serna",
+        durationSec: 417.49,
+      }),
+    ).toBe(true)
+  })
+
+  it('does not own a same-titled song when no co-artist is in the library credit', () => {
+    const lib = buildLibraryIndex([
+      { title: 'Rock Da House (Base Mix)', artist: 'DJ Positive', durationSec: 419.48 },
+    ])
+    expect(
+      isInLibrary(lib, {
+        title: 'Rock Da House (Base Mix)',
+        artist: "Rockola, Head Horny's & DJ Miguel Serna",
+        durationSec: 417.49,
+      }),
+    ).toBe(false)
+  })
+
+  it('does not let a two-letter co-artist vouch for another act', () => {
+    // "Jo" is a word inside many credits: one co-artist that short would own any same-titled
+    // song by an act that merely contains it.
+    const lib = buildLibraryIndex([{ title: 'Fever', artist: 'Jo Mendez', durationSec: 300 }])
+    expect(isInLibrary(lib, { title: 'Fever', artist: 'Rockola & Jo', durationSec: 330 })).toBe(
+      false,
+    )
+  })
+
   it('matches on the first artist only so a feat./multi-artist tag still finds the library copy', () => {
     // Apple Music keeps only the primary artist ("Alfredo Pareja"), while our tags
     // join collaborators ("Alfredo Pareja, Saint Etien"); an exact-artist compare
@@ -272,6 +335,23 @@ describe('isInLibrary — version-aware scoring with duration', () => {
         title: 'Funky Feelings (Klubb Mix)',
         artist: 'Head Horny´s, Carlos Perez, K-Style',
         durationSec: 367,
+      }),
+    ).toBe(false)
+  })
+
+  // Reported 20/12: "Good Vibration (Hard House Mix)" (6:25.7) read as owned because the
+  // library holds "Good Vibration (Klubbed Mix)" (6:23.7), another mix of the same EP. Two
+  // named mixes two seconds apart are two cuts; only a length that coincides makes them one
+  // recording filed under another name.
+  it('does not match two named versions whose lengths are close but not the same recording', () => {
+    const idx = buildLibraryIndex([
+      { title: 'Good Vibration (Klubbed Mix)', artist: 'Alfredo Pareja', durationSec: 383.706 },
+    ])
+    expect(
+      isInLibrary(idx, {
+        title: 'Good Vibration (Hard House Mix)',
+        artist: 'Alfredo Pareja',
+        durationSec: 385.707,
       }),
     ).toBe(false)
   })

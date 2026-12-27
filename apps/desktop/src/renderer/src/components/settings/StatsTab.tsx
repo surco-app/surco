@@ -13,8 +13,8 @@ import {
 import type React from 'react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { DONATE_URL, PAYPAL_ME_LABEL, PAYPAL_ME_URL } from '../../../../shared/donate'
 import type { LifetimeStats, Settings } from '../../../../shared/types'
-import { DONATE_URL, PAYPAL_ME_LABEL, PAYPAL_ME_URL } from '../../lib/donate'
 import { formatCount, formatMatchCount, nextMilestone, timeSavedText } from '../../lib/stats'
 import { renderStatsImage, statsImageCells } from '../../lib/statsImage'
 import { useToast } from '../../lib/toastContext'
@@ -247,7 +247,7 @@ export function StatsTab({ settings }: Props): React.JSX.Element {
           href={DONATE_URL}
           target="_blank"
           rel="noopener noreferrer"
-          className="press inline-flex items-center gap-2 rounded-lg border border-[var(--color-line-strong)] px-4 py-2 text-sm font-medium hover:bg-[var(--color-hover)]"
+          className={`${SETTINGS_ACTION} inline-flex items-center gap-2 font-medium hover:bg-[var(--color-hover)]`}
         >
           <Heart size={14} />
           {tr('settings.stats.donateCta')}

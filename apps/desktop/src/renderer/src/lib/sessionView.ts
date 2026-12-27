@@ -106,6 +106,7 @@ const SORTS: Record<TrackSort, true> = {
   quality: true,
   rating: true,
   dateAdded: true,
+  plays: true,
   loudness: true,
   fit: true,
 }

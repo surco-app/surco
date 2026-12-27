@@ -4,7 +4,8 @@ import { useTranslation } from 'react-i18next'
 import type { SpectrumResult } from '../../../shared/types'
 import { useSpectrogram } from '../hooks/useSpectrogram'
 import { useSpectrumDuotone } from '../hooks/useSpectrumDuotone'
-import { cutoffLabel, formatKHz } from '../lib/quality'
+import { useTrackLoudness } from '../hooks/useTrackLoudness'
+import { awaitsSignal, cutoffLabel, formatKHz, readableSpectrum } from '../lib/quality'
 import { spectrumTopHz } from '../lib/spectrumAxis'
 
 type Side = 'here' | 'library'
@@ -116,6 +117,14 @@ function Strip({
   )
 }
 
+// The copy's spectrum as the quality section reads it, which for a blank one waits for the
+// loudness to say whether there is music in the file.
+function useReadableSpectrum(path: string) {
+  const query = useSpectrogram(path, true)
+  const { data: loudness } = useTrackLoudness(path, !!query.data && awaitsSignal(query.data))
+  return { isPending: query.isPending, data: query.data && readableSpectrum(query.data, loudness) }
+}
+
 // The two copies' pictures, stacked on one frequency scale so each cutoff sits at the height
 // it really has: the verdict's "cut at 16 kHz against 22" becomes something to see.
 export function SpectrumGlimpse({
@@ -131,8 +140,8 @@ export function SpectrumGlimpse({
   libraryLabel: string
   loser: Side | null
 }): React.JSX.Element | null {
-  const here = useSpectrogram(herePath, true)
-  const library = useSpectrogram(libraryPath, true)
+  const here = useReadableSpectrum(herePath)
+  const library = useReadableSpectrum(libraryPath)
   const ramp = useSpectrumDuotone()
   const filterId = `glimpse-duotone-${useId().replace(/:/g, '')}`
   const [hoverPct, setHoverPct] = useState<number | null>(null)

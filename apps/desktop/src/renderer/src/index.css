@@ -37,6 +37,8 @@
   --color-ink: #16161e;
   --color-panel: #1a1b26;
   --color-panel-2: #292e42;
+  /* The title strip of an editor section: over the panel by its tone alone, with no line. */
+  --color-strip: #222535;
   /* The fill under the pointer. Dark lifts toward the light with panel-2; the light palette
      overrides it with a tint of fg, because there panel-2 is the brightest tone and hovering
      with it turned rows into white cards brighter than the selected one. */
@@ -56,6 +58,9 @@
   --color-fg-muted: #a9b1d6;
   --color-fg-dim: #9aa5ce;
   --color-fg-faint: #8e96bc;
+  /* The program's grid under a quick review, dashed in fg-dim: 3:1 on the stage in each theme,
+     still under the proposal drawn solid. */
+  --grid-before-opacity: 0.6;
   --color-good: #9ece6a;
   --color-warn: #e0af68;
   --color-danger: #f7768e;
@@ -84,7 +89,7 @@
   --color-on-row-selected: #c0caf5;
   --color-source-selected: var(--color-row-selected);
   --color-on-source-selected: var(--color-on-row-selected);
-  --color-spectrum-floor: var(--color-panel);
+  --color-spectrum-floor: var(--color-field);
   --color-spectrum-mid: var(--color-accent);
   --color-spectrum-peak: var(--color-warn);
   --color-field-rest: color-mix(in srgb, var(--color-panel-2) 30%, transparent);
@@ -130,6 +135,7 @@
   --color-ink: #ececec;
   --color-panel: #ffffff;
   --color-panel-2: #f5f5f7;
+  --color-strip: #f1f1f2;
   --color-hover: rgba(29, 29, 31, 0.05);
   --color-field: #ffffff;
   --color-line: rgba(29, 29, 31, 0.1);
@@ -143,6 +149,7 @@
   --color-fg-muted: #424245;
   --color-fg-dim: #4a4a4d;
   --color-fg-faint: #5a5a5e;
+  --grid-before-opacity: 0.65;
   --color-good: #237a39;
   --color-warn: #a34b03;
   --color-danger: #c40316;
@@ -172,7 +179,7 @@
   --color-on-source-selected: var(--color-fg);
   /* As the largest surface on screen a white-to-blue spectrum outshouted the cover and the
      primary button: it climbs through grey and keeps the accent for the loudest content. */
-  --color-spectrum-floor: var(--color-panel);
+  --color-spectrum-floor: var(--color-panel-2);
   --color-spectrum-mid: #6e6e73;
   --color-spectrum-peak: var(--color-accent);
   --color-field-rest: var(--color-field);
@@ -453,6 +460,37 @@ textarea {
 @media (prefers-reduced-motion: reduce) {
   .progress-sweep {
     animation: none;
+  }
+}
+
+/* A quick review moving on by itself: the line grows to the next track for as long as the run
+   waits (ADVANCE_MS, set inline), linear so it reads as time. Reduced motion shows where it ends;
+   the wait itself stays. */
+.review-run-grow {
+  animation-name: review-run-grow;
+  animation-timing-function: linear;
+  animation-fill-mode: forwards;
+}
+
+@keyframes review-run-grow {
+  from {
+    transform: scaleX(var(--from));
+  }
+  to {
+    transform: scaleX(var(--to));
+  }
+}
+
+/* At the end of a run the summary stands where the wave stood: the editor around it keeps its
+   room, out of sight, so the header and bar do not move. */
+[data-run-end="true"] > :not([data-run-keep]) {
+  visibility: hidden;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .review-run-grow {
+    animation: none;
+    transform: scaleX(var(--to));
   }
 }
 
@@ -900,14 +938,10 @@ textarea {
   }
 }
 
-/* The convert button's two faces. Blocked, it names the missing field on a neutral
-   ground, with the amber dot as the only warning; once the field is filled the accent
-   fades in and the action rolls down into place. The fade has no direction on purpose: a left-to-right sweep read as
-   a percentage completing, on the same button that is the convert's progress bar. It
-   is asymmetric: it arrives unhurried and leaves at once, since losing the ready state
-   needs no ceremony. The two labels share
-   one grid cell and trade places with a short travel and a light blur, so they read as
-   one label changing rather than two crossing. */
+/* The convert button's accent fill. The fade has no direction on purpose: a left-to-right
+   sweep read as a percentage completing, on the same button that is the convert's progress
+   bar. It is asymmetric: it arrives unhurried and leaves at once, since losing the ready
+   state needs no ceremony. */
 .process-fill {
   position: absolute;
   inset: 0;
@@ -937,21 +971,6 @@ button:hover > .process-fill {
   display: flex;
   align-items: center;
   gap: 0.5rem;
-  transition:
-    transform var(--duration-panel) var(--ease-standard),
-    opacity var(--duration-state) var(--ease-standard),
-    filter var(--duration-state) var(--ease-standard);
-}
-.process-wrap:not([data-blocked]) .process-face-blocked,
-.process-wrap[data-blocked] .process-face-action {
-  opacity: 0;
-  filter: blur(2px);
-}
-.process-wrap:not([data-blocked]) .process-face-blocked {
-  transform: translateY(25px);
-}
-.process-wrap[data-blocked] .process-face-action {
-  transform: translateY(-25px);
 }
 
 /* A press on the blocked button: a sideways shake whose swings shrink to nothing, a
@@ -986,14 +1005,6 @@ button:hover > .process-fill {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .process-face > * {
-    transition: opacity var(--duration-state) var(--ease-standard);
-  }
-  .process-wrap:not([data-blocked]) .process-face-blocked,
-  .process-wrap[data-blocked] .process-face-action {
-    transform: none;
-    filter: none;
-  }
   .animate-blocked-shake {
     animation: none;
   }
@@ -1078,6 +1089,20 @@ button:hover > .process-fill {
     0 0 0 4px var(--color-accent);
 }
 
+/* Cuadrar at work: the bars in its slot breathe, opacity only so the compositor carries them.
+   Reduced motion leaves them steady, still there, still saying it works. */
+.auto-working {
+  animation: auto-working 1s ease-in-out infinite alternate;
+}
+@keyframes auto-working {
+  from {
+    opacity: 0.35;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
 .press {
   transition-property:
     transform, color, background-color, border-color, outline-color, text-decoration-color, fill,
@@ -1137,6 +1162,21 @@ button:hover > .process-fill {
 }
 ::-webkit-scrollbar-track {
   background: transparent;
+}
+/* With the bars styled, Chromium paints the corner of a text box as a white square, once
+   for where the bars meet and once for the grip over it. */
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+::-webkit-resizer {
+  background: linear-gradient(
+    135deg,
+    transparent 55%,
+    var(--color-scrollbar-hover) 55% 63%,
+    transparent 63% 75%,
+    var(--color-scrollbar-hover) 75% 83%,
+    transparent 83%
+  );
 }
 /* The thumb is invisible at rest and shows only while its pane is scrolling (data-scrolling,
    set by lib/scrollingMark), the way macOS draws overlay scrollbars: a bar parked beside every
@@ -1235,8 +1275,7 @@ button:hover > .process-fill {
 :root:not([data-theme="light"]) .is-primary [data-testid="track-quality-loading"],
 :root:not([data-theme="light"]) .is-primary [data-testid="track-automatched"],
 :root:not([data-theme="light"]) .is-primary [data-testid="track-match-review"],
-:root:not([data-theme="light"]) .is-primary [data-testid="track-backup"],
-:root:not([data-theme="light"]) .is-primary [data-testid="row-on-b"] {
+:root:not([data-theme="light"]) .is-primary [data-testid="track-backup"] {
   color: var(--color-on-row-selected);
 }
 /* The quality verdict is the exception: it keeps its colour on the row the DJ has open
@@ -1257,6 +1296,9 @@ button:hover > .process-fill {
 .is-primary [data-testid="music-review-row-pill"][data-tone="danger"],
 .is-primary [data-testid="track-quality"][data-tone="danger"] {
   background: color-mix(in srgb, var(--color-danger) 20%, var(--color-panel));
+}
+.is-primary [data-testid="track-quality"][data-tone="neutral"] {
+  background: var(--color-panel-2);
 }
 /* Conversion progress is the same story and the one that costs most: the stage label and its
    sweep bar are accent-coloured, and accent on the dark selection fill measures 2.12. The row
@@ -1302,7 +1344,8 @@ button:hover > .process-fill {
   .spectrum-scan,
   .animate-top-progress,
   .animate-spin,
-  .animate-pulse {
+  .animate-pulse,
+  .auto-working {
     animation: none;
   }
 
@@ -1676,6 +1719,16 @@ button:hover > .process-fill {
 }
 :is([data-menu] [role="option"], [role="menu"] [role^="menuitem"]):focus-visible * {
   color: var(--color-on-accent);
+}
+/* A row that draws in colour (a cue flow's CALLs and hot cues) drowns on the accent: it takes
+   the quiet hover surface instead, and revert-layer hands each part back the colour its own
+   utility gives it, which the rule above overrides from outside any layer. */
+[data-menu] [role="option"][data-quiet-focus]:focus-visible {
+  background-color: var(--color-hover);
+  color: revert-layer;
+}
+[data-menu] [role="option"][data-quiet-focus]:focus-visible * {
+  color: revert-layer;
 }
 
 @media (forced-colors: active) {

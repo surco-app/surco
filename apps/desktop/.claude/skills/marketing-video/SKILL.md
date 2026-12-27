@@ -46,15 +46,12 @@ one reads at least 90 % like `say` or `sub`; the closest is kept and printed wit
 score. Seeds are fixed, so voicing a case again gives the same takes. Whisper invents
 text over silence, so do not read its transcript of a whole video's end card.
 
-## The home hero loop
+## The picture of the app
 
-`node hero.mjs [--lang es,en]` records the muted loop under the home headline (and on
-/funciones) in every app language: the folder `SURCO_HERO_DIR` (default
-`/Volumes/Public/Musica/FLAC/bases buenas`) opened, one track picked, its Discogs match
-applied and the track converted. No cursor, no voice. It writes
-`apps/web/public/hero-app-<lang>.{webm,mp4,webp}`, plus `hero-app-<lang>-{800,1200}.webp` for
-smaller screens; the still is the clip's first frame.
-The conversion goes to a throwaway profile.
+`node hero.mjs [--lang es,en]` takes the picture of the whole window that the READMEs show and
+that the site hands search engines, in every app language: the folder `SURCO_HERO_DIR` (default
+`/Volumes/Public/Musica/FLAC/bases buenas`) opened, one track picked and its Discogs match
+applied. It writes `apps/web/public/hero-app-<lang>.webp` and saves nothing else.
 
 ## A case
 

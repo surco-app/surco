@@ -34,6 +34,9 @@ interface AppState {
   sortBy: TrackSort
   // Direction of the active sort. Ignored for the drop order, which has none.
   sortDir: SortDir
+  // Counts the orders picked by hand, the same one again included, so the list can tell a
+  // pick from an order that did not change.
+  sortPicks: number
   // The list filter, one independent axis per dimension, all ANDed together so a DJ can
   // stack "not in Apple Music AND good AND WAV AND unconverted" at once. Null = no
   // constraint on that axis. Quality is the spectrum verdict (suspect/good/unanalyzed/damaged),
@@ -73,6 +76,7 @@ const INITIAL: AppState = {
   search: '',
   sortBy: 'import',
   sortDir: 'asc',
+  sortPicks: 0,
   qualityFilter: null,
   conversionFilter: null,
   libraryFilter: null,

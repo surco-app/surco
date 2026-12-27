@@ -2,7 +2,7 @@ import { extname } from 'node:path'
 import { AUDIO_EXTS } from './expand'
 
 export interface OpenedFileDeps {
-  window: () => { loading: boolean } | null
+  window: () => { drained: boolean } | null
   ready: () => boolean
   createWindow: () => void
   send: (paths: string[]) => void
@@ -22,7 +22,7 @@ export function filesFromArgv(argv: string[], exists: (path: string) => boolean)
 
 export function routeOpenedFile(path: string, deps: OpenedFileDeps): void {
   const win = deps.window()
-  if (win && !win.loading) {
+  if (win?.drained) {
     deps.send([path])
     return
   }

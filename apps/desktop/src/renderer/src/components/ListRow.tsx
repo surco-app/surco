@@ -27,21 +27,30 @@ export const COLUMN_ROW = 'grid items-center gap-2 px-2.5 py-0.5'
 
 // A row's height plus the 2 px gap under it, for the rows the browser hasn't laid out yet:
 // rowTextHeight plus rowBox's padding (a row with waves is never tight), or a row in columns'
-// cover plus its padding. The test rebuilds these from those classes, so a change there that
-// leaves this behind fails it.
+// cover plus its padding. The player's list is always compact (the app forces it there), so a
+// row in columns is 28 px whatever the Density setting. The test rebuilds these from those
+// classes, so a change there that leaves this behind fails it.
 export function estimatedRowPx(waves: boolean, compact: boolean, columns = false): number {
-  if (columns) return 34
+  if (columns) return 28
   if (waves) return compact ? 62 : 82
   return compact ? 42 : 58
 }
 
 export const ROW_WAVE_HEIGHT = 'h-5 compact:h-[15px]'
 
+// The rows loaded on a deck wear its colour, blue for A and amber for B as on the decks, so the
+// DJ walking a playlist sees what is already up without reading a word at the row's far end.
+const DECK_TINT = {
+  a: 'bg-[var(--color-accent)]/15 hover:bg-[var(--color-accent)]/25',
+  b: 'bg-[var(--color-warn)]/15 hover:bg-[var(--color-warn)]/25',
+}
+
 export function listRowClass(
   primary: boolean,
   selected: boolean,
   tight = false,
   columns = false,
+  deck?: 'a' | 'b',
 ): string {
   return `group/row relative ${columns ? COLUMN_ROW : rowBox(tight)} w-full rounded-lg text-left transition-[transform] duration-200 ease-standard ${
     // The primary row (the one open in the editor) takes the selection fill, the way
@@ -53,7 +62,9 @@ export function listRowClass(
       ? 'is-primary bg-[var(--color-row-selected)] focus-visible:outline-[var(--color-on-row-selected)]'
       : selected
         ? 'bg-[var(--color-accent-soft)]/85 focus-visible:outline-[var(--color-accent)]'
-        : 'hover:bg-[var(--color-hover)]/85 focus-visible:outline-[var(--color-accent)]'
+        : deck
+          ? `${DECK_TINT[deck]} focus-visible:outline-[var(--color-accent)]`
+          : 'hover:bg-[var(--color-hover)]/85 focus-visible:outline-[var(--color-accent)]'
   } focus-visible:outline-1 focus-visible:-outline-offset-1`
 }
 
@@ -63,7 +74,7 @@ export const ROW_TRAILING = 'shrink-0 text-right text-xs tabular-nums text-fg-di
 export const PILL_TEXT = 'text-label font-semibold leading-4'
 
 export const COVER_SIZE = {
-  row: 'h-7 w-7',
+  row: 'h-[22px] w-[22px]',
   small: 'h-8 w-8',
   medium: 'h-10 w-10 compact:h-8 compact:w-8',
   large: 'h-16 w-16 compact:h-12 compact:w-12',
@@ -98,12 +109,13 @@ export function CoverPlaceholder({
   )
 }
 
-export type PillTone = 'good' | 'warn' | 'danger'
+export type PillTone = 'good' | 'warn' | 'danger' | 'neutral'
 
 export const PILL_TONE: Record<PillTone, string> = {
   good: 'bg-good/15 text-[var(--color-good-label)]',
   warn: 'bg-warn/20 text-[var(--color-warn-label)]',
   danger: 'bg-danger/20 text-[var(--color-danger-label)]',
+  neutral: 'bg-[var(--color-panel-2)] text-fg-dim',
 }
 
 // The stylesheet keys the selected row's opaque pill off each list's testid and data-tone.

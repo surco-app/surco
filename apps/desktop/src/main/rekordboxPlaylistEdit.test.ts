@@ -248,7 +248,9 @@ describe('addToPlaylist', () => {
   })
 
   it('adds a track listed twice in one gesture as two rows of its own, in order, when the gesture asks for repeats', () => {
-    expect(addToPlaylist(db, '3000', ['103', '101', '103'], ctx, undefined, undefined, true)).toEqual({
+    expect(
+      addToPlaylist(db, '3000', ['103', '101', '103'], ctx, undefined, undefined, true),
+    ).toEqual({
       added: 3,
       already: 0,
     })

@@ -67,6 +67,34 @@ describe('SweepsPill engine download', () => {
   })
 })
 
+// The blank holds the Stop's place during the download, so the bar keeps its width when the
+// listening starts and the Stop arrives. Same box, or the bar jumps.
+describe('SweepsPill Stop placeholder', () => {
+  it('draws the blank with the same box as the Stop it stands in for', () => {
+    const stop = { import: vi.fn(), analyze: vi.fn(), match: vi.fn(), similar: vi.fn() }
+    const { unmount } = render(
+      <SweepsPill tasks={[{ kind: 'similar', done: 3, total: 10 }]} slowed={false} onStop={stop} />,
+    )
+    fireEvent.click(screen.getByTestId('sweeps-pill'))
+    const button = screen.getByTestId('sweep-similar-stop').className
+    unmount()
+    render(
+      <SweepsPill
+        tasks={[{ kind: 'similar', done: 1, total: 10, stage: 'download' }]}
+        slowed={false}
+        onStop={stop}
+      />,
+    )
+    fireEvent.click(screen.getByTestId('sweeps-pill'))
+    const blank = screen
+      .getByTestId('sweep-similar')
+      .querySelector('[aria-hidden="true"].invisible')
+    expect(blank?.className.replace('invisible', '').trim().split(/\s+/).sort()).toEqual(
+      button.split(/\s+/).sort(),
+    )
+  })
+})
+
 // Opened with Space or Return, the menu answers on the next frame; a click keeps the pop.
 describe('SweepsPill entrance', () => {
   function renderPill() {
