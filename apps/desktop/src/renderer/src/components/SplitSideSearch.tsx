@@ -4,11 +4,13 @@ import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { SearchResult } from '../../../shared/types'
 import { useDiscogsBrowser } from '../hooks/useDiscogsBrowser'
+import { useScrollAffordance } from '../hooks/useScrollAffordance'
 import { lastInputWasKeyboard } from '../lib/inputModality'
 import { menuStep } from '../lib/menuStep'
 import { useAppSettings } from '../lib/settingsContext'
 import { WINDOW_SCROLL } from '../lib/windowScroll'
 import type { TrackItem } from '../types'
+import { ScrollFade } from './ScrollFade'
 import { SearchInput } from './SearchInput'
 import {
   DiscogsWait,
@@ -89,7 +91,7 @@ export function SplitSideSearch({
   const waiting = (busy || searchPending) && !listed
 
   const fieldRef = useRef<HTMLInputElement>(null)
-  const listRef = useRef<HTMLDivElement>(null)
+  const { ref: listRef, moreBelow } = useScrollAffordance([results, waiting, browser.held])
   useLayoutEffect(() => {
     fieldRef.current?.focus()
     fieldRef.current?.select()
@@ -154,7 +156,12 @@ export function SplitSideSearch({
               : ''}
       </p>
       {/* biome-ignore lint/a11y/noStaticElementInteractions: the arrows walk the result buttons inside, which keep their own Enter, Space and Tab */}
-      <div ref={listRef} onKeyDown={onListKey} className={`flex-1 ${WINDOW_SCROLL}`}>
+      <div
+        ref={listRef}
+        data-testid="split-side-results"
+        onKeyDown={onListKey}
+        className={`flex-1 ${WINDOW_SCROLL}`}
+      >
         {/* The rows carry the results column's own side padding, which this window does not want. */}
         <div className="-mx-1.5">
           {waiting ? (
@@ -210,6 +217,7 @@ export function SplitSideSearch({
           />
         </div>
       </div>
+      <ScrollFade testid="split-side-results-fade" show={moreBelow} />
     </div>
   )
 }

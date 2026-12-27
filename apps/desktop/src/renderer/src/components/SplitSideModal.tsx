@@ -7,6 +7,7 @@ import { mostTracks, suggestedCount, trackRanges } from '../../../shared/sideCut
 import type { Release, ReleaseTrack, SearchResult } from '../../../shared/types'
 import { useCueAudition } from '../hooks/useCueAudition'
 import { useLatest } from '../hooks/useLatest'
+import { useScrollAffordance } from '../hooks/useScrollAffordance'
 import { useWaveform } from '../hooks/useWaveform'
 import { cancellableAnalysisOptions } from '../lib/analysisQueries'
 import { baseName } from '../lib/baseName'
@@ -47,6 +48,7 @@ import { LengthWarning } from './LengthWarning'
 import { GRADE_MARK } from './LoudnessReadout'
 import { ModalCloseButton, ModalHeader } from './ModalHeader'
 import { ModalShell } from './ModalShell'
+import { ScrollFade } from './ScrollFade'
 import { Select } from './Select'
 import { type SideSearch, SplitSideSearch } from './SplitSideSearch'
 import { SplitSideWave } from './SplitSideWave'
@@ -139,53 +141,59 @@ function Tracks({
 }): React.JSX.Element {
   const { t: tr } = useTranslation()
   const positions = piecePositions(entries, match?.side)
+  const { ref, moreBelow } = useScrollAffordance<HTMLUListElement>([tracks.length])
   return (
-    <ul data-testid="split-side-list" className={LIST}>
-      {tracks.map((track, i) => {
-        const length = seconds(track)
-        const entry = entries[i]
-        return (
-          // biome-ignore lint/suspicious/noArrayIndexKey: the row keeps its open menu when its entry, and with it its position, changes.
-          <li key={i} data-testid={`split-side-track-${i}`} className={ROW}>
-            <AuditionButton
-              testid={`split-side-hear-${i}`}
-              label={tr('splitSide.hearTrack', { n: i + 1 })}
-              playing={playing === i}
-              waiting={waiting}
-              disabled={length < MIN_TRACK_SEC}
-              onClick={() => onPlay(i)}
-            />
-            <span className="min-w-7 shrink-0 text-fg-faint tabular-nums">{positions[i]}</span>
-            {match ? (
-              <Entry row={i} match={match} onCorrect={(next) => onCorrect(i, next)} />
-            ) : (
-              <span className="min-w-0 flex-1 truncate">{tr('splitSide.track', { n: i + 1 })}</span>
-            )}
-            {length < MIN_TRACK_SEC ? (
-              <Warning testid="split-side-too-short">{tr('splitSide.tooShort')}</Warning>
-            ) : entry && durationDiffers(length, entry.duration) ? (
-              <LengthWarning
-                testid="split-side-length-warning"
-                label={tr('match.lengthMismatch', {
-                  track: entry.duration,
-                  length: formatTime(length),
-                })}
+    <>
+      <ul ref={ref} data-testid="split-side-list" className={LIST}>
+        {tracks.map((track, i) => {
+          const length = seconds(track)
+          const entry = entries[i]
+          return (
+            // biome-ignore lint/suspicious/noArrayIndexKey: the row keeps its open menu when its entry, and with it its position, changes.
+            <li key={i} data-testid={`split-side-track-${i}`} className={ROW}>
+              <AuditionButton
+                testid={`split-side-hear-${i}`}
+                label={tr('splitSide.hearTrack', { n: i + 1 })}
+                playing={playing === i}
+                waiting={waiting}
+                disabled={length < MIN_TRACK_SEC}
+                onClick={() => onPlay(i)}
               />
-            ) : (
-              noGapBefore(i) && (
-                <Warning testid="split-side-no-gap">{tr('splitSide.noGap')}</Warning>
-              )
-            )}
-            <span
-              data-testid="split-side-length"
-              className="min-w-12 shrink-0 text-right tabular-nums"
-            >
-              {formatTime(length)}
-            </span>
-          </li>
-        )
-      })}
-    </ul>
+              <span className="min-w-7 shrink-0 text-fg-faint tabular-nums">{positions[i]}</span>
+              {match ? (
+                <Entry row={i} match={match} onCorrect={(next) => onCorrect(i, next)} />
+              ) : (
+                <span className="min-w-0 flex-1 truncate">
+                  {tr('splitSide.track', { n: i + 1 })}
+                </span>
+              )}
+              {length < MIN_TRACK_SEC ? (
+                <Warning testid="split-side-too-short">{tr('splitSide.tooShort')}</Warning>
+              ) : entry && durationDiffers(length, entry.duration) ? (
+                <LengthWarning
+                  testid="split-side-length-warning"
+                  label={tr('match.lengthMismatch', {
+                    track: entry.duration,
+                    length: formatTime(length),
+                  })}
+                />
+              ) : (
+                noGapBefore(i) && (
+                  <Warning testid="split-side-no-gap">{tr('splitSide.noGap')}</Warning>
+                )
+              )}
+              <span
+                data-testid="split-side-length"
+                className="min-w-12 shrink-0 text-right tabular-nums"
+              >
+                {formatTime(length)}
+              </span>
+            </li>
+          )
+        })}
+      </ul>
+      <ScrollFade testid="split-side-list-fade" show={moreBelow} />
+    </>
   )
 }
 

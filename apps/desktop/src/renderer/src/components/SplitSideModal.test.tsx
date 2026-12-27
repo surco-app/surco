@@ -341,6 +341,35 @@ describe('SplitSideModal dragging', () => {
   })
 })
 
+// In a low window the last tracks end up under the fold, cut off right at the edge of a row,
+// and the list looks complete with three tracks out of four.
+describe('SplitSideModal with more than fits', () => {
+  function scrolledTo(scroller: HTMLElement, scrollTop: number): void {
+    Object.defineProperty(scroller, 'clientHeight', { configurable: true, value: 132 })
+    Object.defineProperty(scroller, 'scrollHeight', { configurable: true, value: 176 })
+    scroller.scrollTop = scrollTop
+    fireEvent.scroll(scroller)
+  }
+
+  it('fades the list while there are tracks below, and clears at the last one', async () => {
+    await opened()
+    const list = screen.getByTestId('split-side-list')
+    scrolledTo(list, 0)
+    expect(screen.getByTestId('split-side-list-fade')).toBeVisible()
+    scrolledTo(list, 44)
+    expect(screen.getByTestId('split-side-list-fade')).not.toBeVisible()
+  })
+
+  it('fades the results found in the same way', async () => {
+    await searched()
+    const found = screen.getByTestId('split-side-results')
+    scrolledTo(found, 0)
+    expect(screen.getByTestId('split-side-results-fade')).toBeVisible()
+    scrolledTo(found, 44)
+    expect(screen.getByTestId('split-side-results-fade')).not.toBeVisible()
+  })
+})
+
 describe('SplitSideModal with nothing to split', () => {
   it('holds the place of the wave and the tracks while the side is read', () => {
     api.sideLevels.mockReturnValue(new Promise(() => {}))
