@@ -30829,6 +30829,19 @@ describe('splitting a recorded side', () => {
     await waitFor(() => expect(screen.queryByTestId('split-side-modal')).toBeNull())
   })
 
+  it('opens from the palette, found by the word vinyl', async () => {
+    setApi({
+      pickFiles: vi.fn().mockResolvedValue(['/music/Side A.wav']),
+      sideLevels: vi.fn().mockResolvedValue(levels),
+    })
+    await renderApp()
+    await addOneTrack()
+    fireEvent.keyDown(document.body, { key: 'k', ctrlKey: true })
+    fireEvent.change(await screen.findByTestId('palette-input'), { target: { value: 'vinyl' } })
+    fireEvent.click(document.getElementById('palette-option-split-side') as HTMLElement)
+    expect(await screen.findByTestId('split-side-track-1')).toBeInTheDocument()
+  })
+
   it('closes with Escape and leaves the row behind it selected', async () => {
     await openWindow()
     expect(selectedRowIndexes()).toEqual([0])

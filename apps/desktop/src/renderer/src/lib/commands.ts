@@ -1,6 +1,7 @@
 import { autoMatchAvailable } from '../../../shared/autoMatch'
 import { DONATE_URL } from '../../../shared/donate'
 import { resolveJobFormat } from '../../../shared/format'
+import { isLosslessFile } from '../../../shared/sideCuts'
 import { isLibraryTrack } from '../../../shared/trackOrigin'
 import type {
   DeclickConfig,
@@ -330,6 +331,8 @@ export interface CommandDeps {
   openFindReplace: () => void
   openExport: () => void
   openRename: () => void
+  // Undefined in the player, which has no list to add the new tracks to.
+  openSplitSide?: () => void
   openInfo: (track: TrackItem) => void
   openActivity: () => void
   // Opens Surco's backups panel, which no longer has a toolbar icon of its own.
@@ -501,6 +504,7 @@ export function buildCommands(deps: CommandDeps): Command[] {
     openFindReplace,
     openExport,
     openRename,
+    openSplitSide,
     openInfo,
     openActivity,
     openBackups,
@@ -1194,6 +1198,19 @@ export function buildCommands(deps: CommandDeps): Command[] {
       hint: hintFor('trim-detected'),
       enabled: !!selected,
       run: trimDetected,
+    },
+    {
+      id: 'split-side',
+      group: 'convert',
+      title: tr('trackList.context.splitSide'),
+      keywords: tr('commands.splitSideKeywords'),
+      hint: hintFor('split-side'),
+      enabled:
+        !!openSplitSide &&
+        !!selected &&
+        selectedTracksCount <= 1 &&
+        isLosslessFile(selected.inputPath),
+      run: () => openSplitSide?.(),
     },
     ...(platform === 'darwin' && !(selected && neverToMusic([selected]))
       ? [

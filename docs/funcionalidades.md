@@ -1009,7 +1009,7 @@ impide que cualquiera de los dos textos diga que alguno de esos cuatro los pierd
 
 Parte la grabación de una cara de vinilo en un archivo por canción (issue #60). Sin versión
 publicada todavía. «Separar en pistas…» está en el menú de una pista WAV, FLAC o AIFF
-(`isLosslessFile`, `shared/sideCuts.ts`), y en Recorte cuando dura 8 minutos o más
+(`isLosslessFile`, `shared/sideCuts.ts`), en ⌘K, donde también sale al escribir «vinilo», y en Recorte cuando dura 8 minutos o más
 (`SIDE_SEC`, `TrimSection.tsx`). No está en el reproductor.
 
 **Los cortes se proponen, no se imponen.** Un hueco puntúa por lo que cae el nivel frente a
