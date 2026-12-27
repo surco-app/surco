@@ -1308,6 +1308,9 @@ function scenarioApi(
     readTags: (path) => invokeMain('audio:tags', path),
     readCoverFull: (path) => invokeMain('audio:coverFull', path),
     fileExists: (path) => invokeMain('audio:fileExists', path),
+    // A review closed on a Mac stops the look in Music whether or not one began; a scenario
+    // without Music has none to stop.
+    cancelMusicFileEntries: async () => {},
     ...(drivesMusic(options) && {
       appleMusicEntryLocation: (pid) => invokeMain('applemusic:entryLocation', pid),
       appleMusicEntryMeta: (path, pids) => invokeMain('applemusic:entryMeta', path, pids),
