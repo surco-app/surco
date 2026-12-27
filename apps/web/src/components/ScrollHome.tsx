@@ -240,26 +240,29 @@ export default function ScrollHome({ copy }: { copy: ScrollHomeCopy }) {
             <div className="side">
               <h2>{copy.programs.title}</h2>
               <p>{copy.programs.lede}</p>
-              <ul data-part="names">
-                {PROGRAMS.map(({ name }, i) => (
-                  <li key={name} className={i === 0 ? 'on' : ''}>
-                    {name}
-                  </li>
-                ))}
-              </ul>
             </div>
-            <div className="win" data-part="win" role="img" aria-label={copy.programs.alt}>
-              {PROGRAMS.map(({ file }, i) => (
-                <Picture
-                  key={file}
-                  className={i === 0 ? 'on' : ''}
-                  name={`${lang}/llevar/${file}`}
-                  alt=""
-                  width={2274}
-                  height={1656}
-                  phone={{ name: `${lang}/llevar/${file}-movil`, width: 1170, height: 870 }}
-                />
-              ))}
+            <div className="room">
+              <div className="win" data-part="win" role="img" aria-label={copy.programs.alt}>
+                {PROGRAMS.map(({ file }) => (
+                  <Picture
+                    key={file}
+                    name={`${lang}/llevar/${file}`}
+                    alt=""
+                    width={2274}
+                    height={1656}
+                    phone={{ name: `${lang}/llevar/${file}-movil`, width: 1170, height: 870 }}
+                  />
+                ))}
+                <i data-part="slot" />
+                <div data-part="row">
+                  <Picture
+                    name={`${lang}/llevar/${PROGRAMS[0].file}`}
+                    alt=""
+                    width={2274}
+                    height={1656}
+                  />
+                </div>
+              </div>
             </div>
           </div>
         </section>

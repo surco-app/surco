@@ -362,10 +362,65 @@ describe('the cue editor', () => {
 })
 
 describe('the program windows', () => {
-  it('fade at the pace of the names beside them', () => {
-    const pace = (selector: string) => /opacity ([\d.]+s)/.exec(rule(selector))?.[1]
-    expect(pace('.portada main .win picture')).toBe('0.25s')
-    expect(pace('.portada main .win picture')).toBe(pace('.portada main [data-part="names"] li'))
+  const pending = () => new Promise<Response>(() => {})
+  const TRAVEL = 2
+  const place = (p: number) => {
+    const real = Element.prototype.getBoundingClientRect
+    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(1000)
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(700)
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: Element,
+    ) {
+      const rect = real.call(this)
+      if ((this as HTMLElement).dataset.part !== 'programs') return rect
+      const top = -p * TRAVEL * innerHeight
+      const height = (TRAVEL + 1) * innerHeight
+      return { ...rect, top, height, bottom: top + height }
+    })
+  }
+  const windows = (home: HTMLElement) =>
+    [...home.querySelectorAll<HTMLElement>('[data-part="win"] > picture')].slice(0, PROGRAMS.length)
+  const seen = (home: HTMLElement) =>
+    windows(home).filter((el) => el.style.visibility === 'visible').length
+  const rises = (home: HTMLElement) =>
+    windows(home).map((el) =>
+      Number(/translate3d\(0(?:px)?, ?(-?[\d.]+)px/.exec(el.style.transform)?.[1]),
+    )
+
+  // "You change it once" is one window. Four from the start would give the ending away.
+  it('start as a single one', async () => {
+    place(0)
+    const home = await mount(false, pending)
+    await vi.waitFor(() => expect(seen(home)).toBe(1))
+    expect(windows(home)[0].style.visibility).toBe('visible')
+  })
+
+  // The headline says all your programs see it. One lit while the others go dark says the opposite.
+  it.each([
+    ['at the end of the scroll', false, 1],
+    ['when the page may not move', true, 0],
+  ])('are all in sight %s, each title clear of the window in front', async (_, reduced, p) => {
+    place(p)
+    const home = await mount(reduced, pending)
+    await vi.waitFor(() => expect(seen(home)).toBe(PROGRAMS.length))
+    const up = rises(home)
+    // The title bar takes 180 of the 1656 px the capture is tall.
+    const bar = (700 * 180) / 1656
+    for (let i = 1; i < up.length; i++) expect(up[i - 1] - up[i]).toBeGreaterThan(bar * 0.98)
+  })
+
+  it('lift the playlist from the very capture it lies on, and put it back', async () => {
+    place(0.45)
+    const home = await mount(false, pending)
+    const row = home.querySelector('[data-part="row"]') as HTMLElement
+    const lift = () => Number(/, ?([\d.]+)px\)/.exec(row.style.transform)?.[1])
+    await vi.waitFor(() => expect(lift()).toBeGreaterThan(50))
+    const source = (el: Element) => el.querySelector('img')?.getAttribute('src')
+    expect(source(row)).toBe(source(windows(home)[0]))
+    vi.restoreAllMocks()
+    place(1)
+    dispatchEvent(new Event('scroll'))
+    await vi.waitFor(() => expect(lift()).toBeLessThan(1))
   })
 })
 
