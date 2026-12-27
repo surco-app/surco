@@ -3096,7 +3096,7 @@ programa: aquí las reglas no salen de Surco y el programa solo ve una playlist.
   incluidos, salvo comentario, número y total de pista y de disco, copyright, codificado por, ISRC
   e ID y URL de Discogs (`SMART_EXCLUDED_FIELDS`, `shared/smartList.ts:62-73`; `offered`,
   `SmartListModal.tsx:92-95`). Un campo que se oculta después sigue en su regla, atenuado en el
-  menú. Detrás de ellos va siempre «Reproducciones» (`SMART_PLAYS_FIELD`), que no es una etiqueta
+  menú. Detrás de ellos van siempre «Valoración», que no es un campo del formulario, y «Reproducciones» (`SMART_PLAYS_FIELD`), que no es una etiqueta
   ni se quita en Ajustes. Agrupación y Género: «tiene» y «no tiene», que miran cada valor separado con el separador
   de Ajustes («tiene Bases» encuentra `Bases / Melodía` y no `Bases Raras`), y «contiene» y «no
   contiene», que miran el texto entero. Texto: «es», «no es», «contiene», «no contiene» y «empieza
@@ -3107,13 +3107,16 @@ programa: aquí las reglas no salen de Surco y el programa solo ve una playlist.
   negativas, y un valor que no es un número o un «entre» que acaba por debajo de donde empieza se
   marca y no se guarda (`matchesRule`, `:185-187`; `smartNumberProblem`, `:104`; `rulesOf`,
   `main/smartListIpc.ts`).
-- **Las etiquetas del fichero, no la base del programa.** BPM, tonalidad y rating salen de lo que
+- **Las estrellas de Engine DJ.** Engine las guarda solo en su biblioteca, así que allí la regla de
+  valoración mira las suyas (`CollectionTrack.rating`, `tagsIn` en `main/smartListSync.ts`). En los
+  demás programas mira las del fichero. Una pista sin estrellas no cumple ninguna regla de valoración.
+- **Las etiquetas del fichero, no la base del programa.** BPM, tonalidad y rating (salvo en Engine) salen de lo que
   muestra el formulario de Surco, así que una regla dice lo mismo en todos los programas. Cada
   programa recibe solo las pistas que ya están en su colección, así que las cifras pueden ser
   distintas en cada uno: **una lista nunca da de alta pistas** (`planSmartList`,
   `main/smartListPlan.ts:79-133`). Una pista que la colección tiene dos veces se queda fuera
   (`heldTwice`, `:86`), y los separadores nunca entran.
-- **Reproducciones.** Es la única regla que no mira el fichero: cada programa la evalúa con las
+- **Reproducciones.** Nunca mira el fichero: cada programa la evalúa con las
   suyas, las mismas del «Orden por reproducciones», así que la misma lista puede tener pistas
   distintas en cada uno. Una pista nunca pinchada cuenta como 0. Si el historial de Engine DJ no se
   puede leer, la playlist se queda como está y su cifra no sale, en vez de vaciarse

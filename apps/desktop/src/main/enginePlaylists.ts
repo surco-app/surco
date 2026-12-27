@@ -7,6 +7,7 @@ import { cueGridDrift } from '../shared/cueGrid'
 import { engineContentId, engineSmartListId, engineSmartListUuid } from '../shared/engineContent'
 import { MAJOR_CAMELOT, MAJOR_NAMES, MINOR_CAMELOT, MINOR_NAMES } from '../shared/keyNames'
 import { mediaUrl } from '../shared/media'
+import { engineRatingToStarsTag } from '../shared/rating'
 import { RECENTLY_ADDED_ID } from '../shared/recentlyAdded'
 import type {
   AppleMusicTrackMeta,
@@ -345,7 +346,7 @@ export function readEngineTrackCount(db: EngineDb): number {
 export function readEngineCollection(db: EngineDb, libraryDir: string): CollectionTrack[] {
   const rows = db
     .prepare(
-      `SELECT id, path, title, artist, length, originDatabaseUuid AS originUuid, originTrackId
+      `SELECT id, path, title, artist, length, rating, originDatabaseUuid AS originUuid, originTrackId
          FROM Track ORDER BY dateAdded DESC, id DESC`,
     )
     .all() as {
@@ -354,6 +355,7 @@ export function readEngineCollection(db: EngineDb, libraryDir: string): Collecti
     title: string | null
     artist: string | null
     length: number | null
+    rating: number | null
     originUuid: string | null
     originTrackId: number | null
   }[]
@@ -364,6 +366,7 @@ export function readEngineCollection(db: EngineDb, libraryDir: string): Collecti
     title: row.title ?? '',
     artist: row.artist ?? '',
     ...(row.length ? { durationSec: row.length } : {}),
+    rating: engineRatingToStarsTag(row.rating),
     ...(plays && { playCount: plays.get(enginePlaysKey(row.originUuid, row.originTrackId)) ?? 0 }),
   }))
 }

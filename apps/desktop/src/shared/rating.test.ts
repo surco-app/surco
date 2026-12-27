@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  engineRatingToStarsTag,
   formatRatingTag,
   ratingTagToStars,
   ratingToStars,
@@ -88,5 +89,14 @@ describe('starsTagToEngineRating', () => {
     expect(starsTagToEngineRating('1')).toBe(20)
     expect(starsTagToEngineRating('5')).toBe(100)
     expect(starsTagToEngineRating('9')).toBe(100)
+  })
+})
+
+describe('engineRatingToStarsTag', () => {
+  // A rule compares what the tag would say, so Engine's 0-100 has to come back as its stars.
+  it("reads Engine's steps of 20 back as the tag's stars, and unrated as none", () => {
+    expect([20, 40, 60, 80, 100].map(engineRatingToStarsTag)).toEqual(['1', '2', '3', '4', '5'])
+    expect(engineRatingToStarsTag(0)).toBe('')
+    expect(engineRatingToStarsTag(null)).toBe('')
   })
 })

@@ -18,6 +18,11 @@ export function starsTagToEngineRating(tag: string): number {
   return Math.max(0, Math.min(5, stars)) * 20
 }
 
+export function engineRatingToStarsTag(rating: number | null): string {
+  const stars = Math.max(0, Math.min(5, Math.round((rating ?? 0) / 20)))
+  return stars > 0 ? String(stars) : ''
+}
+
 // Windows Media Player / foobar2000 (%RATING WMP%) read a POPM frame under this
 // user, but with a non-linear byte mapping that differs from Traktor's steps of
 // 51 — so the same rating needs a second POPM frame to round-trip in both.

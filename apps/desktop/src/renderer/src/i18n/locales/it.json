@@ -199,7 +199,7 @@
     "cancelConvert": "Annulla la conversione. I brani in coda vengono saltati, quelli in corso finiscono",
     "cancelImport": "Interrompi la lettura. Quello già letto resta, il resto viene scartato",
     "autoMatch": "Cerca online i tag di tutti i brani",
-    "autoMatchNoToken": "Aggiungi un token di Discogs nelle Impostazioni per l'abbinamento automatico",
+    "autoMatchNoToken": "Aggiungi un token di Discogs nelle Impostazioni per cercare i tag",
     "autoMatchLabel": "Cerca tag",
     "addToken": "Aggiungi token",
     "sweeps": "Attività in corso",
@@ -211,7 +211,7 @@
     "sweepAnalyze": "Analisi della qualità",
     "sweepAnalyzeDetails": "Misura di loudness, BPM e tonalità",
     "sweepAnalyzeSlowed": "Più lento mentre è aperto un programma DJ",
-    "sweepMatch": "Abbinamento automatico",
+    "sweepMatch": "Ricerca dei tag",
     "sweepSimilar": "Suonano simili",
     "sweepSimilarDownload": "Download di YAMNet",
     "sweepMegabytes": "{{done}} di {{total}} MB",
@@ -236,7 +236,7 @@
       },
       "showDuplicates": "Mostra duplicati"
     },
-    "cancelAutoMatch": "Ferma l'abbinamento. I brani già abbinati mantengono i loro tag",
+    "cancelAutoMatch": "Ferma la ricerca. I brani già trovati mantengono i loro tag",
     "cancelAnalyze": "Ferma l'analisi. I brani già analizzati mantengono il loro verdetto"
   },
   "sidebar": {

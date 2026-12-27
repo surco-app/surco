@@ -101,6 +101,7 @@ describe('SmartListModal', () => {
       'grouping',
       'bpm',
       'key',
+      'rating',
       SMART_PLAYS_FIELD,
     ])
     fireEvent.click(screen.getByTestId('smart-rule-0-field'))
@@ -544,5 +545,17 @@ describe('a rule on the plays', () => {
         rules: [{ field: SMART_PLAYS_FIELD, op: 'gt', value: '5' }],
       }),
     )
+  })
+})
+
+// The stars are not a field of the form, so no setting could bring the rule out and nobody
+// could pick it (Andrea, 27/12/2026).
+describe('a rule on the rating', () => {
+  it('is offered whatever fields the form shows, as a number', () => {
+    renderModal({ visibleFields: ['title'] })
+    expect(optionsOf('smart-rule-0-field')).toEqual(['title', 'rating', SMART_PLAYS_FIELD])
+    pick('smart-rule-0-field', 'rating')
+    expect(screen.getByTestId('smart-rule-0-field')).toHaveTextContent('Rating')
+    expect(optionsOf('smart-rule-0-op')).toEqual(['eq', 'gt', 'lt', 'between'])
   })
 })
