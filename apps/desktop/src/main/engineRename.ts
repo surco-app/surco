@@ -1,7 +1,7 @@
 import { statSync } from 'node:fs'
 import log from 'electron-log/main'
 import { errorWithKey } from '../shared/errorKeys'
-import { whileNobodyReadsEngine } from './engineReadGate'
+import { engineReadUnderWay, READS_BRIEF_WAIT_MS, whileNobodyReadsEngine } from './engineReadGate'
 import { whoHolds } from './fileHolders'
 import { isFileInUseError, renameWithRetry } from './renameRetry'
 
@@ -33,14 +33,16 @@ export async function renameEngineDatabase(
   // Engine opened, changed and closed within the wait passes `stillClosed`, and the temp was
   // made from the library as it was before.
   const asItWas = versionOf(dbPath)
+  const swap = () => renameWithRetry(tmp, dbPath)
+  const unchanged = async () => {
+    await stillClosed()
+    if (versionOf(dbPath) !== asItWas) throw errorWithKey('engineDjOpen')
+  }
   try {
-    await whileNobodyReadsEngine(
-      () => renameWithRetry(tmp, dbPath),
-      async () => {
-        await stillClosed()
-        if (versionOf(dbPath) !== asItWas) throw errorWithKey('engineDjOpen')
-      },
-    )
+    await whileNobodyReadsEngine(swap, unchanged, READS_BRIEF_WAIT_MS).catch((err) => {
+      if (!isFileInUseError(err) || !engineReadUnderWay()) throw err
+      return whileNobodyReadsEngine(swap, unchanged)
+    })
   } catch (err) {
     const asked = askedAt.get(dbPath) ?? Number.NEGATIVE_INFINITY
     if (isFileInUseError(err) && Date.now() - asked >= ASK_AGAIN_AFTER_MS) {

@@ -3,6 +3,7 @@ import { resolve } from 'node:path'
 import { engineTrackId } from '../shared/engineContent'
 import type { LiveCues } from '../shared/types'
 import { readEngineTrackCues } from './engineCues'
+import { openEngineCopy, pastTheSwap } from './engineFile'
 import {
   type EngineDb,
   type EngineMembership,
@@ -33,20 +34,28 @@ const stampOf = (dir: string): string =>
 
 let inMemory: { dir: string; stamp: string; db: EngineDb } | null = null
 
-function libraryDb(dir: string): { db: EngineDb; kept: boolean } | null {
+function libraryDb(dir: string, long: boolean): { db: EngineDb; kept: boolean } | null {
   const stamp = stampOf(dir)
   if (inMemory?.dir === dir && inMemory.stamp === stamp) return { db: inMemory.db, kept: true }
   inMemory?.db.close()
   inMemory = null
-  const db = openEngineDb(dir)
+  const copy = long ? pastTheSwap(() => openEngineCopy(engineDatabasePath(dir))) : null
+  if (copy) return { db: copy, kept: false }
+  const db = pastTheSwap(() => {
+    // Throws when Windows refuses it, which openEngineDb would take for a DJ without Engine.
+    statSync(engineDatabasePath(dir), { throwIfNoEntry: false })
+    return openEngineDb(dir)
+  })
   if (!db) return null
   if (!db.memory) return { db, kept: false }
   inMemory = { dir, stamp, db }
   return { db, kept: true }
 }
 
-function withLibrary<T>(dir: string, read: (db: EngineDb) => T, empty: T): T {
-  const open = libraryDb(dir)
+// `long` for a read that goes through the whole library or looks its files up on the disk, which
+// would hold m.db open for as long as it takes. One of a few rows is over before a save notices.
+function withLibrary<T>(dir: string, read: (db: EngineDb) => T, empty: T, long = false): T {
+  const open = libraryDb(dir, long)
   if (!open) return empty
   try {
     return read(open.db)
@@ -68,6 +77,7 @@ function membershipOf(dir: string): EngineMembership | null {
     dir,
     (db) => engineMembership(db, dir),
     null,
+    true,
   )
   if (membership) held = { dir, stamp, membership }
   return membership
@@ -86,12 +96,12 @@ const READS = {
   collection: {
     empty: [],
     run: (dir: string, _arg: undefined) =>
-      withLibrary(dir, (db) => readEngineCollection(db, dir), []),
+      withLibrary(dir, (db) => readEngineCollection(db, dir), [], true),
   },
   playlist: {
     empty: [],
     run: (dir: string, list: { id: string; artDir: string }) =>
-      withLibrary(dir, (db) => readEnginePlaylist(db, dir, list.id, list.artDir), []),
+      withLibrary(dir, (db) => readEnginePlaylist(db, dir, list.id, list.artDir), [], true),
   },
   liveCues: {
     empty: {},
@@ -107,6 +117,7 @@ const READS = {
           return out
         },
         {},
+        contentIds.length > 100,
       ),
   },
   trackCues: {
@@ -144,6 +155,7 @@ const READS = {
         (db) =>
           db.prepare('SELECT path FROM Track WHERE path IS NOT NULL').all() as { path: string }[],
         null,
+        true,
       )
       if (rows === null) throw new Error(`Engine DJ library cannot be opened: ${dir}`)
       return rows

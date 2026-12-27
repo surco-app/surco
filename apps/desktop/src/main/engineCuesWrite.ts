@@ -76,6 +76,14 @@ function currentQuickCues(blob: Uint8Array | null): EngineQuickCues {
   }
 }
 
+// Engine calls a pad «Cue 1» to «Cue 8» after its number until the DJ names it. A cue saved
+// without a name showed an empty pad there, and one moved with its old number, two alike.
+const PAD_NAME = /^Cue [1-8]$/
+
+function padLabel(label: string | undefined, pad: number): string {
+  return label && !PAD_NAME.test(label) ? label : `Cue ${pad}`
+}
+
 function withHotCues(
   stored: EngineQuickCues,
   read: TrackCueRow[],
@@ -92,7 +100,7 @@ function withHotCues(
       return slot.bytes
     const color = w.color ?? nearestHotCueColor(hotCueArgb(null))
     return quickCueSlotBytes({
-      label: from?.label ?? '',
+      label: padLabel(from?.label, i + 1),
       sample: was && from && was.ms === w.ms ? from.sample : (w.ms / 1000) * sampleRate,
       argb: from && nearestHotCueColor(from.argb) === color ? from.argb : hotCueArgb(color),
     })
