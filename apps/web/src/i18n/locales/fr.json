@@ -626,6 +626,10 @@
         "a": "Oui. Surco détecte le silence au début et à la fin et te montre les deux coupes sur la forme d’onde, avec zoom et réglage à la milliseconde, pour entendre comment ça tombe avant d’appliquer quoi que ce soit. Rogne un morceau ou toute une sélection d’un coup. Note que le rognage réencode l’audio, lis donc la réponse sur les cues plus haut."
       },
       {
+        "q": "Puis-je séparer une face de vinyle en morceaux ?",
+        "a": "Oui, si l’enregistrement est en WAV, FLAC ou AIFF. Surco propose les coupes, et si tu cherches le disque, la durée de ses morceaux aide à les placer et chaque morceau reçoit ses tags et sa pochette. Vérifie les coupes avant de séparer, car un long break peut ressembler à la fin d’un morceau. L’enregistrement n’est pas touché."
+      },
+      {
         "q": "Et les clics et le bruit du vinyle ?",
         "a": "Surco les détecte et les fait disparaître par interpolation pendant la conversion, avec quatre intensités. Il marque chaque clic trouvé sur la forme d’onde pour que tu sautes de l’un à l’autre, et il rend le morceau réparé pour que tu le compares en A/B à l’original pendant la lecture, sans coupure du son. Tu entends ainsi si la réparation a retiré les clics, et si elle a emporté un peu de musique avec. Il baisse aussi le bruit de fond du disque, le souffle et le grondement du plateau, sur sa propre échelle de quatre crans. Il ne touche pas la musique d’une façon que tu remarquerais, et sur un morceau propre il ne change rien. C’est désactivé par défaut."
       },
@@ -679,7 +683,7 @@
     "metaTitle": "Comment utiliser Surco : guide pas à pas",
     "metaDescription": "Surco pas à pas : importer des morceaux, les taguer depuis Discogs, Bandcamp, Deezer, Beatport, MusicBrainz et Apple Music, analyser le spectre, convertir, poser des cues et tout envoyer vers Apple Music, rekordbox, Engine DJ, Traktor, Serato ou VirtualDJ.",
     "title": "Comment utiliser Surco",
-    "lede": "Du moment où tu déposes tes morceaux jusqu’à ce qu’ils soient prêts à jouer, en vingt-deux étapes courtes.",
+    "lede": "Du moment où tu déposes tes morceaux jusqu’à ce qu’ils soient prêts à jouer, en vingt-trois étapes courtes.",
     "tocLabel": "Dans ce guide",
     "outroTitle": "Prêt à l’essayer",
     "groups": [
@@ -938,6 +942,39 @@
         ],
         "shot": "calidad-fr.webp",
         "shotCaption": "Le spectre d’un morceau avec son verdict de qualité."
+      },
+      {
+        "id": "separar",
+        "group": "sound",
+        "title": "Sépare une face de vinyle en morceaux",
+        "s": "De l’enregistrement d’une face à un fichier par morceau.",
+        "body": [
+          "Ça marche avec les enregistrements en WAV, FLAC ou AIFF. L’enregistrement n’est pas touché."
+        ],
+        "steps": [
+          {
+            "lead": "Ouvre la fenêtre.",
+            "text": "Fais un clic droit sur l’enregistrement et choisis « Séparer en morceaux… ». Surco propose les coupes là où la musique baisse."
+          },
+          {
+            "lead": "Cherche le disque.",
+            "text": "« Chercher la release… » trouve la face que tu as enregistrée. La durée de ses morceaux place mieux les coupes, et chaque morceau reçoit ses tags et sa pochette."
+          },
+          {
+            "lead": "Vérifie les coupes.",
+            "text": "Fais glisser celle qui n’est pas à sa place et écoute-la. Un double-clic sur la forme d’onde en ajoute une et Suppr retire celle qui est choisie."
+          },
+          {
+            "lead": "Sépare.",
+            "text": "Le bouton indique combien de morceaux tu obtiens, par exemple « Séparer en 2 morceaux ». Les fichiers vont dans un nouveau dossier à côté de l’enregistrement."
+          }
+        ],
+        "points": [
+          "Sans le disque, un long break peut ressembler à une coupe. Cherche-le dès qu’il est dans les catalogues.",
+          "Les morceaux gardent le format de l’enregistrement, sans perte de qualité."
+        ],
+        "shot": "separar-fr.webp",
+        "shotCaption": "La face A d’un vinyle, avec la coupe à sa place et les titres de Discogs."
       },
       {
         "id": "declick",
@@ -2511,9 +2548,9 @@
         "s": "Sans clics, sans souffle, sans silences et avec leurs infos Discogs.",
         "body": [
           "Tu as enregistré tes disques sur l’ordinateur et tu veux qu’ils soient prêts à jouer. Sans clics de diamant, sans souffle de fond, sans silence au début et à la fin, et avec leurs infos Discogs.",
-          "Surco ne découpe pas une face entière en morceaux. Il te faut un fichier par morceau."
+          "Surco sépare une face entière en morceaux. Si tu as déjà un fichier par morceau, saute cette étape."
         ],
-        "keywords": "vinyle disque numériser clics craquements diamant silence rogner bruit souffle rumble vinyl declick",
+        "keywords": "vinyle disque numériser clics craquements diamant silence rogner bruit souffle rumble vinyl declick séparer face couper morceaux",
         "settings": [
           {
             "tab": "Traitement",
@@ -2547,10 +2584,14 @@
         "steps": [
           {
             "title": "Glisse tes enregistrements dans Surco",
-            "text": "Un fichier par morceau."
+            "text": "Une face entière ou un fichier par morceau, les deux conviennent."
           },
           {
-            "title": "Tague tout le disque d’un coup",
+            "title": "Sépare chaque face en morceaux",
+            "text": "Fais un clic droit sur l’enregistrement, choisis « Séparer en morceaux… » et cherche le disque. Les morceaux sortent déjà tagués."
+          },
+          {
+            "title": "Si tu avais déjà un fichier par morceau, tague le disque d’un coup",
             "text": "Sélectionne tous ses morceaux et cherche le disque avec /. Surco associe chaque fichier à son morceau, avec sa position A1, B2."
           },
           {
@@ -2569,6 +2610,10 @@
           "Un clic noyé sous beaucoup de musique en même temps passe parfois au travers."
         ],
         "related": [
+          {
+            "label": "Sépare une face de vinyle en morceaux",
+            "anchor": "separar"
+          },
           {
             "label": "Nettoie tes rips vinyle",
             "anchor": "declick"

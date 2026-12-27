@@ -626,6 +626,10 @@
         "a": "Sim. O Surco detecta o silêncio no início e no fim e mostra os dois cortes na forma de onda, com zoom e ajustes ao milissegundo, para você ouvir como fica antes de aplicar qualquer coisa. Corte uma faixa ou uma seleção inteira de uma vez. Lembre que cortar recodifica o áudio, então confira a resposta sobre cue points acima."
       },
       {
+        "q": "Posso separar um lado de vinil em músicas?",
+        "a": "Sim, se a gravação estiver em WAV, FLAC ou AIFF. O Surco sugere os cortes, e se você buscar o disco a duração das faixas ajuda a posicioná-los e cada música recebe suas tags e sua capa. Confira os cortes antes de separar, porque uma pausa longa pode parecer o fim de uma música. A gravação não é alterada."
+      },
+      {
         "q": "E os cliques e o ruído do vinil?",
         "a": "O Surco os detecta e os remove por interpolação durante a conversão, com quatro intensidades. Ele marca na forma de onda cada clique que encontra para você pular de um para o outro, e renderiza a faixa reparada para você compará-la em A/B com o original enquanto toca, sem nenhum corte no áudio. Assim você ouve se o reparo tirou os cliques, e se levou um pouco da música junto. Ele também reduz o ruído de fundo do disco, o chiado e o rumble do prato, na sua própria escala de quatro passos. Não mexe na música de nenhum jeito que você perceba, e numa faixa limpa não muda nada. Vem desligado."
       },
@@ -679,7 +683,7 @@
     "metaTitle": "Como usar o Surco: guia passo a passo",
     "metaDescription": "Surco passo a passo: importar faixas, etiquetar pelo Discogs, Bandcamp, Deezer, Beatport, MusicBrainz e Apple Music, analisar o espectro, converter, marcar cues e levar tudo para Apple Music, rekordbox, Engine DJ, Traktor, Serato ou VirtualDJ.",
     "title": "Como usar o Surco",
-    "lede": "De soltar suas faixas até deixá-las prontas para tocar, em vinte e dois passos curtos.",
+    "lede": "De soltar suas faixas até deixá-las prontas para tocar, em vinte e três passos curtos.",
     "tocLabel": "Neste guia",
     "outroTitle": "Pronto para experimentar",
     "groups": [
@@ -938,6 +942,37 @@
         ],
         "shot": "calidad-pt-BR.webp",
         "shotCaption": "O espectro de uma faixa com o seu veredito de qualidade."
+      },
+      {
+        "id": "separar",
+        "group": "sound",
+        "title": "Separe um lado de vinil em faixas",
+        "s": "Da gravação de um lado a um arquivo por música.",
+        "body": ["Funciona com gravações em WAV, FLAC ou AIFF. A gravação não é alterada."],
+        "steps": [
+          {
+            "lead": "Abra a janela.",
+            "text": "Clique com o botão direito na gravação e escolha “Separar em faixas…”. O Surco sugere os cortes onde a música baixa."
+          },
+          {
+            "lead": "Busque o disco.",
+            "text": "“Buscar o release…” encontra o lado que você gravou. A duração das faixas posiciona melhor os cortes, e cada música recebe suas tags e sua capa."
+          },
+          {
+            "lead": "Confira os cortes.",
+            "text": "Arraste o que estiver fora do lugar e ouça. Um clique duplo na onda adiciona um, e Delete remove o escolhido."
+          },
+          {
+            "lead": "Separe.",
+            "text": "O botão diz quantas músicas saem, por exemplo “Separar 2 faixas”. Os arquivos vão para uma pasta nova ao lado da gravação."
+          }
+        ],
+        "points": [
+          "Sem o disco, uma pausa longa pode parecer um corte. Busque-o sempre que estiver nos catálogos.",
+          "As músicas saem no mesmo formato da gravação, sem perder qualidade."
+        ],
+        "shot": "separar-pt-BR.webp",
+        "shotCaption": "O lado A de um vinil, com o corte no lugar e os títulos do Discogs."
       },
       {
         "id": "declick",
@@ -2509,9 +2544,9 @@
         "s": "Sem estalos, sem chiado, sem silêncio e com os dados do Discogs.",
         "body": [
           "Você gravou seus discos no computador e quer deixá-los prontos para tocar. Sem estalos da agulha, sem chiado de fundo, sem silêncio no começo e no fim, e com os dados do Discogs.",
-          "O Surco não corta um lado inteiro em faixas. Você precisa de um arquivo por faixa."
+          "O Surco separa um lado inteiro em músicas. Se você já tem um arquivo por faixa, pule esse passo."
         ],
-        "keywords": "vinil disco vinyl estalos cliques agulha silêncio cortar trim ruído chiado hiss rumble ronco",
+        "keywords": "vinil disco vinyl estalos cliques agulha silêncio cortar trim ruído chiado hiss rumble ronco separar lado cortar músicas",
         "settings": [
           {
             "tab": "Processamento",
@@ -2545,10 +2580,14 @@
         "steps": [
           {
             "title": "Arraste suas gravações para o Surco",
-            "text": "Um arquivo por faixa."
+            "text": "Um lado inteiro ou um arquivo por faixa, os dois servem."
           },
           {
-            "title": "Etiquete o disco inteiro de uma vez",
+            "title": "Separe cada lado em músicas",
+            "text": "Clique com o botão direito na gravação, escolha “Separar em faixas…” e busque o disco. As músicas já saem com suas tags."
+          },
+          {
+            "title": "Se você já tinha um arquivo por faixa, etiquete o disco de uma vez",
             "text": "Selecione todas as faixas e busque o disco com /. O Surco liga cada arquivo à sua música, com a posição A1, B2."
           },
           {
@@ -2567,6 +2606,10 @@
           "Um estalo escondido sob muita música ao mesmo tempo às vezes passa."
         ],
         "related": [
+          {
+            "label": "Separe um lado de vinil em faixas",
+            "anchor": "separar"
+          },
           {
             "label": "Limpe seus rips de vinil",
             "anchor": "declick"

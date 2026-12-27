@@ -24,6 +24,7 @@ export type ScrollHomeCopy = {
   programs: { title: string; lede: string; alt: string }
   player: { title: string; text: string; alt: string }
   review: { title: string; text: string; alt: string }
+  vinyl: { title: string; text: string; alt: string }
   copyCommand: string
   copied: string
   close: string
@@ -151,6 +152,11 @@ export const SCROLL_HOME: Record<Language, ScrollHomeCopy> = {
       text: 'Eliges cómo debe quedar y el cambio llega a los archivos y a tus programas.',
       alt: 'La revisión de Surco con las propuestas de una playlist',
     },
+    vinyl: {
+      title: 'Una cara de vinilo, canción a canción.',
+      text: 'Busca el disco y sus duraciones ayudan a colocar los cortes. Los ajustas en la onda y cada canción sale con sus etiquetas.',
+      alt: 'La ventana Separar en pistas, con la cara A de un vinilo cortada en sus dos canciones',
+    },
     copyCommand: 'Copiar el comando',
     copied: 'Copiado',
     close: 'Sin nube, sin límites y sin telemetría. Tus originales, a salvo.',
@@ -194,6 +200,11 @@ export const SCROLL_HOME: Record<Language, ScrollHomeCopy> = {
       title: 'Find the typos and the duplicates.',
       text: 'You choose how it should read, and the change reaches your files and your programs.',
       alt: 'The Surco review with the suggestions for a playlist',
+    },
+    vinyl: {
+      title: 'A vinyl side, song by song.',
+      text: 'Find the record and its track lengths help place the cuts. You adjust them on the wave, and each song comes out tagged.',
+      alt: 'The Split into tracks window, with the A side of a record cut into its two songs',
     },
     copyCommand: 'Copy the command',
     copied: 'Copied!',
@@ -239,6 +250,11 @@ export const SCROLL_HOME: Record<Language, ScrollHomeCopy> = {
       text: 'Du wählst, wie es heißen soll, und die Änderung kommt in deinen Dateien und Programmen an.',
       alt: 'Die Prüfung von Surco mit den Vorschlägen für eine Playlist',
     },
+    vinyl: {
+      title: 'Eine Vinylseite, Song für Song.',
+      text: 'Such die Platte, und ihre Tracklängen helfen beim Setzen der Schnitte. Du passt sie auf der Wellenform an, und jeder Song ist schon getaggt.',
+      alt: 'Das Fenster In Tracks aufteilen mit der A-Seite einer Platte, geschnitten in ihre zwei Songs',
+    },
     copyCommand: 'Befehl kopieren',
     copied: 'Kopiert!',
     close: 'Keine Cloud, keine Limits, keine Telemetrie. Deine Originale bleiben sicher.',
@@ -282,6 +298,11 @@ export const SCROLL_HOME: Record<Language, ScrollHomeCopy> = {
       title: 'Repère les fautes et les doublons.',
       text: 'Tu choisis la bonne version et le changement arrive dans tes fichiers et tes logiciels.',
       alt: 'La révision de Surco avec les propositions pour une playlist',
+    },
+    vinyl: {
+      title: 'Une face de vinyle, morceau par morceau.',
+      text: 'Cherche le disque et la durée de ses morceaux aide à placer les coupes. Tu les ajustes sur la forme d’onde et chaque morceau sort avec ses tags.',
+      alt: 'La fenêtre Séparer en morceaux, avec la face A d’un vinyle coupée en ses deux morceaux',
     },
     copyCommand: 'Copier la commande',
     copied: 'Copié !',
@@ -327,6 +348,11 @@ export const SCROLL_HOME: Record<Language, ScrollHomeCopy> = {
       text: 'Scegli come deve restare e la modifica arriva ai file e ai tuoi programmi.',
       alt: 'La revisione di Surco con le proposte per una playlist',
     },
+    vinyl: {
+      title: 'Un lato di vinile, canzone per canzone.',
+      text: "Cerca il disco e le durate dei suoi brani aiutano a mettere i tagli. Li regoli sulla forma d'onda e ogni canzone esce con i suoi tag.",
+      alt: 'La finestra Dividi in brani, con il lato A di un vinile tagliato nelle sue due canzoni',
+    },
     copyCommand: 'Copia il comando',
     copied: 'Copiato!',
     close: 'Senza cloud, senza limiti e senza telemetria. I tuoi originali, al sicuro.',
@@ -370,6 +396,11 @@ export const SCROLL_HOME: Record<Language, ScrollHomeCopy> = {
       title: 'Encontre os erros e os duplicados.',
       text: 'Você escolhe como deve ficar e a mudança chega aos arquivos e aos seus programas.',
       alt: 'A revisão do Surco com as sugestões para uma playlist',
+    },
+    vinyl: {
+      title: 'Um lado de vinil, música por música.',
+      text: 'Busque o disco e a duração das faixas ajuda a posicionar os cortes. Você ajusta na onda, e cada música sai com suas tags.',
+      alt: 'A janela Separar em faixas, com o lado A de um vinil cortado em suas duas músicas',
     },
     copyCommand: 'Copiar o comando',
     copied: 'Copiado!',
@@ -415,6 +446,11 @@ export const SCROLL_HOME: Record<Language, ScrollHomeCopy> = {
       text: 'Tries com ha de quedar i el canvi arriba als fitxers i als teus programes.',
       alt: 'La revisió de Surco amb les propostes d’una playlist',
     },
+    vinyl: {
+      title: 'Una cara de vinil, cançó a cançó.',
+      text: "Cerca el disc i les seves durades ajuden a col·locar els talls. Els ajustes a l'ona i cada cançó surt amb les seves etiquetes.",
+      alt: "La finestra Separar en pistes, amb la cara A d'un vinil tallada en les seves dues cançons",
+    },
     copyCommand: 'Copia l’ordre',
     copied: 'Copiat!',
     close: 'Sense núvol, sense límits i sense telemetria. Els teus originals, fora de perill.',
@@ -459,6 +495,11 @@ export const SCROLL_HOME: Record<Language, ScrollHomeCopy> = {
       title: '誤字と\u200b重複を\u200b見つける。',
       text: '正しい表記を選べば、変更がファイルと各アプリに届きます。',
       alt: 'プレイリストへの提案を表示するSurcoのレビュー',
+    },
+    vinyl: {
+      title: 'レコードの片面を、1曲ずつ。',
+      text: 'レコードを検索すれば、収録曲の長さがカット位置の手がかりになります。波形上で調整でき、各曲はタグ付きで出てきます。',
+      alt: '「トラックに分割」のウィンドウ。レコードのA面が2曲に分かれている',
     },
     copyCommand: 'コマンドをコピー',
     copied: 'コピーしました！',

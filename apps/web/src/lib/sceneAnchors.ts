@@ -7,6 +7,7 @@ export const SCENE_ANCHORS = {
   player: 'reproductor',
   cues: 'cues',
   review: 'biblioteca',
+  vinyl: 'vinilo',
 } as const
 
 export const SECTION_VIEWS: Record<keyof typeof SCENE_ANCHORS, SectionLocation> = {
@@ -16,4 +17,5 @@ export const SECTION_VIEWS: Record<keyof typeof SCENE_ANCHORS, SectionLocation> 
   sync: 'home-sync',
   player: 'home-player',
   review: 'home-review',
+  vinyl: 'home-vinyl',
 }

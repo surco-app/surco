@@ -293,6 +293,20 @@ export default function ScrollHome({ copy }: { copy: ScrollHomeCopy }) {
               <p>{copy.review.text}</p>
             </figcaption>
           </figure>
+          <figure id={SCENE_ANCHORS.vinyl}>
+            <SectionView location={SECTION_VIEWS.vinyl} />
+            <Picture
+              name={`${lang}/vinilo`}
+              alt={copy.vinyl.alt}
+              width={2760}
+              height={1515}
+              phone={{ name: `${lang}/vinilo-movil`, width: 1560, height: 1515 }}
+            />
+            <figcaption>
+              <h3>{copy.vinyl.title}</h3>
+              <p>{copy.vinyl.text}</p>
+            </figcaption>
+          </figure>
           <a className="link" href={PAGES.features[lang]}>
             {t('home.allFeatures')}
           </a>

@@ -173,8 +173,8 @@ describe.each(homes)('the scroll home in %s', (lng, copy) => {
 
   it('keeps the anchors other pages and shared links point to', async () => {
     const doc = await markup(lng, copy)
-    const { quality, tag, cues, sync, player, review } = SCENE_ANCHORS
-    for (const id of [quality, tag, cues, sync, player, review, 'instalar', 'main', 'top'])
+    const { quality, tag, cues, sync, player, review, vinyl } = SCENE_ANCHORS
+    for (const id of [quality, tag, cues, sync, player, review, vinyl, 'instalar', 'main', 'top'])
       expect(doc.getElementById(id), id).not.toBeNull()
   })
 
