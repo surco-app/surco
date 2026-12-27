@@ -103,6 +103,7 @@ describe('runEngineRead', () => {
         title: 'B',
         artist: '',
         playCount: 0,
+        rating: '',
       },
       {
         contentId: engineContentId(1),
@@ -110,6 +111,7 @@ describe('runEngineRead', () => {
         title: 'A',
         artist: '',
         playCount: 0,
+        rating: '',
       },
     ])
     expect(structuredClone(rows)).toEqual(rows)

@@ -20,7 +20,7 @@ import type { RekordboxQueue } from './rekordboxQueue'
 import { editResultOfOutcome } from './rekordboxQueueOps'
 import { createParent, planSmartList } from './smartListPlan'
 import type { SmartListStore } from './smartListStore'
-import type { TagIndex } from './tagIndex'
+import type { IndexedTags, TagIndex } from './tagIndex'
 
 export interface SmartSyncDeps {
   store: SmartListStore
@@ -71,6 +71,9 @@ interface Held {
   collection: string[]
   // How often the program played each file; a file is left out when it cannot tell.
   plays: Map<string, number>
+  // The stars of a program that keeps them apart from the file's; a file is left out when its
+  // own tag is what counts.
+  ratings: Map<string, string>
 }
 
 interface ProgramView extends Held {
@@ -229,18 +232,26 @@ export function createSmartSync(deps: SmartSyncDeps): SmartSync {
     const tracks = await read()
     const collection = tracks.flatMap((t) => (t.path === null ? [] : [t.path]))
     const plays = new Map<string, number>()
-    lastCollections.set(program, { collection, plays })
+    const ratings = new Map<string, string>()
+    lastCollections.set(program, { collection, plays, ratings })
     const ids = new Map<string, string>()
     const twice = new Set<string>()
-    for (const { path, contentId, playCount } of tracks) {
+    for (const { path, contentId, playCount, rating } of tracks) {
       if (path === null) continue
       const own = nfc(path)
       if (playCount !== undefined) plays.set(own, playCount)
+      if (rating !== undefined) ratings.set(own, rating)
       if (ids.has(own)) twice.add(own)
       else ids.set(own, contentId)
     }
     for (const own of twice) ids.delete(own)
-    return { collection, plays, ids, twice }
+    return { collection, plays, ratings, ids, twice }
+  }
+
+  const tagsIn = ({ ratings }: Held, path: string): IndexedTags => {
+    const tags = index.tagsOf(path)
+    const rating = ratings.get(nfc(path))
+    return tags === 'unknown' || rating === undefined ? tags : { ...tags, rating }
   }
 
   // The dialog's counts read the tracks the index has not seen, whether or not a list exists
@@ -347,8 +358,9 @@ export function createSmartSync(deps: SmartSyncDeps): SmartSync {
     program: DjProgram,
     rules: SmartListRules,
     playlistId: string,
-    { collection, plays }: Held,
+    held: Held,
   ): Promise<boolean> => {
+    const { collection, plays } = held
     const entries = await table[program].read.playlist(playlistId)
     const inCollection = new Map(collection.map((path) => [nfc(path), path]))
     const separators = deps.separators()
@@ -359,7 +371,7 @@ export function createSmartSync(deps: SmartSyncDeps): SmartSync {
       if (entry.separator) return true
       const own = entry.path === null ? undefined : inCollection.get(nfc(entry.path))
       if (own === undefined) return false
-      const tags = index.tagsOf(own)
+      const tags = tagsIn(held, own)
       return (
         tags !== 'unknown' &&
         matchesSmartList(telling, tags, separators, plays.get(nfc(own))) === true
@@ -563,7 +575,7 @@ export function createSmartSync(deps: SmartSyncDeps): SmartSync {
       collection: view.collection,
       idOf: (path) => view.ids.get(nfc(path)),
       heldTwice: (path) => view.twice.has(nfc(path)),
-      tagsOf: index.tagsOf,
+      tagsOf: (path) => tagsIn(view, path),
       playsOf: (path) => view.plays.get(nfc(path)),
       indexComplete: index.complete(view.collection),
       separators: deps.separators(),
@@ -994,6 +1006,7 @@ export function createSmartSync(deps: SmartSyncDeps): SmartSync {
             tree,
             collection: [],
             plays: new Map(),
+            ratings: new Map(),
             ids: new Map(),
             twice: new Set(),
             library: store.library(program),
@@ -1037,7 +1050,7 @@ export function createSmartSync(deps: SmartSyncDeps): SmartSync {
             continue
           }
           const answers = collection.map((path) => {
-            const tags = index.tagsOf(path)
+            const tags = tagsIn(held, path)
             return (
               tags !== 'unknown' && matchesSmartList(rules, tags, separators, plays.get(nfc(path)))
             )
