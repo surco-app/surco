@@ -93,7 +93,9 @@ export interface ReviewRun {
 
 export type ReviewPhase =
   | { name: 'writing' | 'duplicates' | 'restoring'; current: number; total: number }
-  | { name: 'libraries' | 'verifying' | 'checking-music' }
+  | { name: 'libraries' | 'verifying' }
+  // waiting: an apply held until Music answers, with nothing written yet.
+  | { name: 'checking-music'; waiting?: true }
 
 // How long the bar takes to fill (TopProgressBar's transition), waited out before the
 // result opens so the bar never jumps from part way to gone. Reduced motion has no fill to
@@ -144,6 +146,8 @@ export interface MusicReview {
   // Rows the list could not review because their file was not read.
   skipped: number
   musicConsulted?: boolean
+  // The groups are up and Music has not said yet which files it holds.
+  musicPending?: boolean
   inMusic: (id: string) => boolean
   facts: (id: string) => TrackItem | undefined
 }
@@ -282,6 +286,7 @@ export function useMusicReview({
   onFilesChanged,
   onLibrariesRepointed,
   genreSeparator,
+  isBusy,
 }: {
   source?: ReviewSource
   initialFilter: ReviewFilter
@@ -290,6 +295,8 @@ export function useMusicReview({
   onFilesChanged: (updates: ReviewedFileUpdate[]) => void
   onLibrariesRepointed?: () => void
   genreSeparator?: string
+  // Whether a conversion is writing the same files right now.
+  isBusy?: () => boolean
 }): MusicReview {
   const { t } = useTranslation()
   const { reportUndo } = useToast()
@@ -313,6 +320,11 @@ export function useMusicReview({
   const [damageLoading, setDamageLoading] = useState(false)
   const [damageUnread, setDamageUnread] = useState<DamageScan['unread']>([])
   const [allIncomplete, setAllIncomplete] = useState<IncompleteFinding[]>([])
+
+  const [musicPending, setMusicPending] = useState(false)
+  // The first load while Music has not answered it (false: it could not be asked), and the way out for an apply held on it.
+  const firstLoad = useRef<Promise<boolean | undefined> | null>(null)
+  const stopWaiting = useRef<(() => void) | null>(null)
 
   const [libraries, setLibraries] = useState<LibraryStatus | null>(null)
   const [loaded, setLoaded] = useState<{
@@ -361,17 +373,40 @@ export function useMusicReview({
   }, [source])
 
   useEffect(() => {
-    load().then(
-      (next) => {
-        setStatus(next.length === 0 ? 'empty' : 'ready')
-        void scanDamage().then((found) => {
-          const sure = defaultStaged(found ?? [])
-          if (sure.size) setStaged((s) => new Set([...s, ...sure]))
-        })
-      },
-      () => setStatus('error'),
-    )
-  }, [load, scanDamage])
+    const show = (next: ReviewEntry[]) => {
+      setStatus(next.length === 0 ? 'empty' : 'ready')
+      void scanDamage().then((found) => {
+        const sure = defaultStaged(found ?? [])
+        if (sure.size) setStaged((s) => new Set([...s, ...sure]))
+      })
+    }
+    const shown = source.preview?.()
+    if (shown) {
+      setEntries(shown.entries)
+      setAllIncomplete(shown.incomplete ?? [])
+      setLoaded({ skipped: shown.skipped })
+      setMusicPending(true)
+      show(shown.entries)
+      const answered = load().then(
+        () => source.musicConsulted?.(),
+        // The groups on screen do not depend on Music: its failure is Music not consulted.
+        () => {
+          setLoaded((l) => ({ ...l, musicConsulted: false }))
+          return false
+        },
+      )
+      firstLoad.current = answered
+      void answered.then(() => {
+        if (firstLoad.current !== answered) return
+        firstLoad.current = null
+        setMusicPending(false)
+      })
+    } else load().then(show, () => setStatus('error'))
+    return () => {
+      stopWaiting.current?.()
+      source.close?.()
+    }
+  }, [load, scanDamage, source])
 
   const byId = useMemo(() => new Map(entries.map((e) => [e.id, e])), [entries])
   const allSpelling = useMemo(
@@ -696,6 +731,27 @@ export function useMusicReview({
     const writes = new Set(fixes.map((f) => f.id)).size
     const total = writes + repairs.length + removals.length
     setProgress({ done: 0, total })
+    // Written before Music says which entry each file has, the file would change and its entry
+    // would not. Stopped or closed here, nothing has been touched and the tray stays as it was;
+    // the same when Music could not be asked, which the user had not been told on confirming, or
+    // when a conversion started meanwhile and is writing these files.
+    if (firstLoad.current) {
+      setPhase({ name: 'checking-music', waiting: true })
+      const stopped = await Promise.race([
+        firstLoad.current.then((consulted) => consulted === false || isBusy?.() === true),
+        new Promise<boolean>((resolve) => {
+          stopWaiting.current = () => resolve(true)
+        }),
+      ])
+      stopWaiting.current = null
+      if (stopped) {
+        setProgress(null)
+        setPhase(null)
+        running.current = false
+        setStatus('ready')
+        return
+      }
+    }
     setPhase(
       writes || repairs.length
         ? { name: 'writing', current: 1, total: writes + repairs.length }
@@ -824,9 +880,14 @@ export function useMusicReview({
     fill,
     source,
     genreSeparator,
+    isBusy,
   ])
 
   const cancel = useCallback(() => {
+    if (stopWaiting.current) {
+      stopWaiting.current()
+      return
+    }
     cancelled.current = true
     source.cancel()
   }, [source])
@@ -980,6 +1041,7 @@ export function useMusicReview({
       reviewed: entries.length,
       skipped: loaded.skipped,
       musicConsulted: loaded.musicConsulted,
+      musicPending,
       inMusic,
       facts,
     }),
@@ -1014,6 +1076,7 @@ export function useMusicReview({
       affected,
       entries.length,
       loaded,
+      musicPending,
       inMusic,
       facts,
     ],

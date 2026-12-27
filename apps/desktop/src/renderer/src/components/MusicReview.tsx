@@ -13,7 +13,8 @@ import {
   SpellCheck,
 } from 'lucide-react'
 import type React from 'react'
-import { memo, useEffect, useMemo, useRef, useState } from 'react'
+import { createContext, memo, useContext, useEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import type { LibraryProgram } from '../../../shared/djProgram'
 import { KEEPS_REPLACED } from '../../../shared/keepsReplaced'
@@ -69,6 +70,11 @@ export function fieldsLabel(t: TFunction, group: ReviewSpellingGroup): string {
     : t(`musicReview.field.${group.fields[0]}`)
 }
 
+// Where the review's dialogs are drawn: beside the panes, in the app's root. The list has its own
+// stacking context, which left them under the detail's titles; on the body they would cover the
+// toasts and turn them inert.
+export const ReviewDialogSlot = createContext<HTMLElement | null>(null)
+
 function Sheet({
   testId,
   titleId,
@@ -96,7 +102,8 @@ function Sheet({
     window.addEventListener('keydown', onKey, true)
     return () => window.removeEventListener('keydown', onKey, true)
   }, [onClose])
-  return (
+  const slot = useContext(ReviewDialogSlot)
+  const dialog = (
     <ModalShell
       onClose={onClose}
       backdropTestId={`${testId}-backdrop`}
@@ -107,6 +114,7 @@ function Sheet({
       {children}
     </ModalShell>
   )
+  return slot ? createPortal(dialog, slot) : dialog
 }
 
 function Confirm({
@@ -131,7 +139,8 @@ function Confirm({
     {},
   )
   const repairs = Object.values(damage).reduce((a, b) => a + b, 0)
-  const noMusic = review.kind === 'list' && review.musicConsulted === undefined
+  const noMusic =
+    review.kind === 'list' && review.musicConsulted === undefined && !review.musicPending
   const applyRef = useRef<HTMLButtonElement>(null)
   const cancelRef = useRef<HTMLButtonElement>(null)
   // Duplicates go to the Trash with no undo, so a reflex Enter lands on Cancel, as in
@@ -1273,6 +1282,11 @@ export function MusicReview({
                 t('damage.unread', { library: LIBRARY_NAME[library] }),
               ),
             ].join(' · ')}
+            {review.musicPending && (
+              <span data-testid="list-review-music-pending" aria-live="polite">
+                {` · ${t('listReview.phase.checkingMusic')}…`}
+              </span>
+            )}
             {review.damageLoading && (
               <span data-testid="list-review-damage-loading" aria-live="polite">
                 {` · ${t('damage.loading')}`}
@@ -1453,7 +1467,7 @@ export function MusicReviewAction({
   // removes all its copies, Music deletions included, in that same single call.
   const stoppable =
     !review.undoing &&
-    review.phase?.name !== 'checking-music' &&
+    !(review.phase?.name === 'checking-music' && !review.phase.waiting) &&
     !(review.kind === 'list' && review.phase?.name === 'duplicates')
   // Nothing is reserved until there is something to apply, so entering a review that finds
   // nothing leaves the toolbar where it was. Once in, Apply stays until the review closes:
