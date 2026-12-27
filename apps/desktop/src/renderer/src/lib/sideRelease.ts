@@ -1,6 +1,6 @@
 import { cutsForCount, cutsForDurations, type SideCut } from '../../../shared/sideCuts'
 import type { Release, ReleaseTrack } from '../../../shared/types'
-import { formatTime, parseDuration } from './duration'
+import { knownLengths, sum } from './indexRows'
 import { trackDisplayTitle } from './release'
 
 // How far a side's lengths may be from the recording and still be it: turntable speed
@@ -12,35 +12,7 @@ const DIGITAL = ['CD', 'DVD', 'BD']
 // The record of a set, as in "LP1-A1": it says which disc, not which side.
 const DISC = /^lp\d*-?/i
 
-// Catalogs write 0:00 for a length nobody typed in.
-function knownLengths(tracks: ReleaseTrack[]): number[] {
-  return tracks.map((track) => parseDuration(track.duration) ?? 0).filter((length) => length > 0)
-}
-
-const sum = (lengths: number[]): number => lengths.reduce((total, length) => total + length, 0)
-
 const average = (lengths: number[]): number => sum(lengths) / (lengths.length || 1)
-
-// An index row's tracks take its place. A1a and A1b under one are parts of a single groove,
-// with no silence to cut them apart.
-function tracksOf(row: ReleaseTrack): ReleaseTrack[] {
-  // A heading among them is not on the record.
-  const inner = row.sub_tracks?.filter((track) => track.position)
-  if (!inner?.length) return [row]
-  const grooves = new Map<string, ReleaseTrack[]>()
-  for (const track of inner) {
-    const position = track.position.replace(/(\d)\.?[a-z]$/i, '$1')
-    grooves.set(position, [...(grooves.get(position) ?? []), track])
-  }
-  return [...grooves].flatMap(([position, parts]) => {
-    if (parts.every((part) => part.position === position)) return parts
-    const lengths = knownLengths(parts)
-    const summed = lengths.length === parts.length ? formatTime(sum(lengths)) : undefined
-    // The row's length covers everything under it, so it is one groove's only when alone.
-    const own = grooves.size === 1 && parseDuration(row.duration) ? row.duration : undefined
-    return [{ ...row, position, duration: own ?? summed, sub_tracks: undefined }]
-  })
-}
 
 // What a position names before its number, and the disc of a set it is on: "LP1-A1" is A of LP1.
 function lettersOf({ position }: ReleaseTrack): { disc: string; letters: string | undefined } {
@@ -54,9 +26,9 @@ function lettersOf({ position }: ReleaseTrack): { disc: string; letters: string 
 
 const isDigital = (track: ReleaseTrack): boolean => DIGITAL.includes(lettersOf(track).letters ?? '')
 
-// Every track a release lists. Headings and index rows carry no position or no title.
+// Every track a release lists. Headings carry no position or no title.
 export function releaseTracks(release: Release): ReleaseTrack[] {
-  return release.tracklist.flatMap(tracksOf).filter((track) => track.position && track.title)
+  return release.tracklist.filter((track) => track.position && track.title)
 }
 
 // The tracks of the side that was recorded, judged by length. A side whose lengths are all

@@ -55,14 +55,6 @@ describe('matchSide', () => {
     expect(positions(matched(levels, record).side)).toEqual(['A1', 'A2'])
   })
 
-  // Rows are matched by identity, and a groove listed in parts is made up on every reading.
-  it('never lists a groove made of parts twice', () => {
-    const suite = { ...t('', '10:04'), title: 'Suite', sub_tracks: [t('A1a'), t('A1b')] }
-    const match = matched(LEVELS, release(suite))
-    expect(positions(match.side)).toEqual(['A1'])
-    expect(match.others).toEqual([])
-  })
-
   it('is nothing for a release without tracks', () => {
     expect(matchSide(LEVELS, release())).toBeNull()
     expect(matchSide(LEVELS, release({ position: '', title: 'Heading' }))).toBeNull()
