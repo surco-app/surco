@@ -95,7 +95,7 @@ interface AutoMatchSweep {
   declineTracks: (ids: string[]) => void
   allowTracks: (ids: string[]) => void
   isDeclined: (id: string) => boolean
-  // Files that are not looked for until they are released. By path, so that they are held
+  // Files that are not looked for until they are released or allowed. By path, so that they are held
   // before their rows exist: a fast read asks for the match while the rest are being added.
   holdPaths: (paths: string[]) => void
   releasePaths: (paths: string[]) => void
@@ -557,11 +557,30 @@ export function useAutoMatch({
     }
   }, [])
 
-  const allowTracks = useCallback((ids: string[]): void => {
-    for (const id of ids) declined.current.delete(id)
-  }, [])
+  const heldPathOf = useCallback(
+    (id: string): string | undefined => {
+      if (heldPaths.current.size === 0) return undefined
+      const path = tracksRef.current.find((t) => t.id === id)?.inputPath
+      return path !== undefined && heldPaths.current.has(path) ? path : undefined
+    },
+    [tracksRef],
+  )
 
-  const isDeclined = useCallback((id: string): boolean => declined.current.has(id), [])
+  const allowTracks = useCallback(
+    (ids: string[]): void => {
+      for (const id of ids) {
+        declined.current.delete(id)
+        const path = heldPathOf(id)
+        if (path !== undefined) heldPaths.current.delete(path)
+      }
+    },
+    [heldPathOf],
+  )
+
+  const isDeclined = useCallback(
+    (id: string): boolean => declined.current.has(id) || heldPathOf(id) !== undefined,
+    [heldPathOf],
+  )
 
   const holdPaths = useCallback((paths: string[]): void => {
     for (const path of paths) heldPaths.current.add(path)

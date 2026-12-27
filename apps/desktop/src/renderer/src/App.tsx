@@ -1320,6 +1320,8 @@ export default function App(): React.JSX.Element {
   // How many tracks of each opened playlist have no file on disk, keyed `source:id`. The tree
   // marks them beside the playlist's count: a floating notice covered the sidebar it named.
   const [missingFiles, setMissingFiles] = useState<Record<string, number>>({})
+  // The search each track of a split side is waiting for its file to be read to take, by path.
+  const splitSearches = useRef(new Map<string, string>())
   const {
     tracks,
     pendingNew,
@@ -1380,7 +1382,10 @@ export default function App(): React.JSX.Element {
         discogsPrefetched.current.delete(track.id)
         viewCache.current.delete(track.id)
         forgetAutoMatch(track.id)
+        splitSearches.current.delete(track.inputPath)
       }
+      // Added again, they are files like any other.
+      releaseAutoMatchPaths(removed.map((t) => t.inputPath))
       forgetProcessedTracks(removed.map((t) => t.id))
       removeAnalysisQueries(
         queryClient,
@@ -4339,11 +4344,9 @@ export default function App(): React.JSX.Element {
         updateTrack(p.id, { ...p.patch, matched: true, matchProvider: provider })
     },
   )
-  // The tracks of split sides, waiting for the new files to be read: a read that lands later
-  // would put the tags and the search of the file back.
-  const [splitSides, setSplitSides] = useState<
-    { paths: string[]; query: string; match?: SplitMatch }[]
-  >([])
+  // Releases chosen while splitting a side, waiting for the new files to be read: a read that
+  // lands later would put the tags of the file back.
+  const [splitMatches, setSplitMatches] = useState<{ paths: string[]; match: SplitMatch }[]>([])
   const addSplitTracks = async (
     recording: TrackItem,
     paths: string[],
@@ -4351,39 +4354,49 @@ export default function App(): React.JSX.Element {
   ): Promise<void> => {
     // Until they have their release or their search, or they would go out looking for "A1".
     holdAutoMatchPaths(paths)
-    await addToWorkingList(paths, true)
-    if (match) {
-      // The user has said which release these are, and which of them are not on it.
-      declineAutoMatch(
-        tracksRef.current.filter((t) => paths.includes(t.inputPath)).map((t) => t.id),
-      )
+    if (!match) for (const path of paths) splitSearches.current.set(path, sideQuery(recording))
+    try {
+      await addToWorkingList(paths, true)
+    } catch (e) {
       releaseAutoMatchPaths(paths)
+      setNotice(mainErrorMessage(e, tr, tr('errors.unexpected', { detail: '' })))
+      return
     }
-    setSplitSides((prev) => [...prev, { paths, query: sideQuery(recording), match }])
+    if (!match) return
+    // The user has said which release these are, and which of them are not on it.
+    declineAutoMatch(tracksRef.current.filter((t) => paths.includes(t.inputPath)).map((t) => t.id))
+    releaseAutoMatchPaths(paths)
+    setSplitMatches((prev) => [...prev, { paths, match }])
   }
   // The search the results column opens on: the record the recording names, and none when it
-  // names none.
-  const seedSplitSearch = useStableCallback((paths: string[], query: string): void => {
-    const pieces = (): TrackItem[] => tracksRef.current.filter((t) => paths.includes(t.inputPath))
-    patchTracks(
-      pieces().flatMap((t) => (t.queryTyped ? [] : [t.id])),
-      { query },
-    )
-    releaseAutoMatchPaths(paths)
-    if (browser.source === null && settings?.autoMatch && autoMatchAvailable(settings))
-      enqueueAutoMatch(pieces(), true)
+  // names none. Given to each track as soon as it is read, before it looks for its own name.
+  const seedSplitSearch = useStableCallback((read: TrackItem[]): void => {
+    for (const { id, inputPath, queryTyped } of read) {
+      const query = splitSearches.current.get(inputPath)
+      splitSearches.current.delete(inputPath)
+      if (!queryTyped) updateTrack(id, { query })
+    }
+    releaseAutoMatchPaths(read.map((t) => t.inputPath))
+    if (browser.source === null && settings?.autoMatch && autoMatchAvailable(settings)) {
+      const ids = new Set(read.map((t) => t.id))
+      enqueueAutoMatch(
+        tracksRef.current.filter((t) => ids.has(t.id)),
+        true,
+      )
+    }
   })
   useEffect(() => {
-    const read = splitSides.filter(
+    if (splitSearches.current.size === 0) return
+    const read = tracks.filter((t) => !t.loadingMeta && splitSearches.current.has(t.inputPath))
+    if (read.length > 0) seedSplitSearch(read)
+  }, [tracks, seedSplitSearch])
+  useEffect(() => {
+    const read = splitMatches.filter(
       ({ paths }) => !tracks.some((t) => t.loadingMeta && paths.includes(t.inputPath)),
     )
     if (read.length === 0) return
-    setSplitSides((prev) => prev.filter((waiting) => !read.includes(waiting)))
-    for (const { paths, query, match } of read) {
-      if (!match) {
-        seedSplitSearch(paths, query)
-        continue
-      }
+    setSplitMatches((prev) => prev.filter((waiting) => !read.includes(waiting)))
+    for (const { paths, match } of read) {
       const { provider } = match.release
       const patches = releasePatches(
         paths.map((path, i) => ({
@@ -4403,7 +4416,7 @@ export default function App(): React.JSX.Element {
       onApplyMatches(patches, provider)
       window.api.recordStat(matchStatKey(provider), patches.length)
     }
-  }, [tracks, splitSides, onApplyMatches, seedSplitSearch])
+  }, [tracks, splitMatches, onApplyMatches])
   // The editor's done menu over a selection: a deliberate "convert again", so done tracks
   // are in — the plain batch gate skipped them and the menu converted nothing (06/11).
   const onProcessAllSelected = useStableCallback(() =>

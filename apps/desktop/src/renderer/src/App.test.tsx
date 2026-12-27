@@ -31049,12 +31049,108 @@ describe('splitting a recorded side', () => {
       rememberAutoMatch.mock.calls
         .filter(([path]) => namedPieces.includes(path))
         .map(([, { query }]) => query)
-    expect(looked()).toEqual([])
+    expect(looked()).toEqual(['Ana Luz', 'Ana Luz'])
     await act(async () => walked())
-    await waitFor(() => expect(looked()).toEqual(['Ana Luz', 'Ana Luz']))
+    await waitFor(() => expect(selectedRowIndexes()).toEqual([1, 2]))
     // The recording's own search goes out with its own title.
     const forPieces = search.mock.calls.filter(([, , , hints]) => /^A\d$/.test(hints?.title ?? ''))
     expect(new Set(forPieces.map(([query]) => query))).toEqual(new Set(['Ana Luz']))
+  })
+
+  // One slow file kept the others on a search for their own names meanwhile.
+  it('gives each track its search as soon as it is read, without waiting for the others', async () => {
+    const readTags = vi.fn((path: string) =>
+      path === namedPieces[1] ? new Promise(() => {}) : Promise.resolve(emptyMetadata()),
+    )
+    await openNamed({ readTags })
+    fireEvent.click(screen.getByTestId('split-side-split'))
+    await waitFor(() => expect(selectedRowIndexes()).toEqual([1, 2]))
+    fireEvent.click(screen.getAllByTestId('track-row')[1])
+    await waitFor(() => expect(selectedRowIndexes()).toEqual([1]))
+    await waitFor(() => expect(screen.getByTestId('discogs-query')).toHaveValue('Ana Luz'))
+  })
+
+  describe('when adding the tracks does not go as it should', () => {
+    // The pieces are listed as they are found, and then the walk does what the test says.
+    async function splitWith(ending: () => Promise<never>): Promise<{
+      looked: () => string[]
+      show: (paths: string[]) => void
+    }> {
+      let show: (paths: string[]) => void = () => {}
+      const rememberAutoMatch = vi.fn<Api['rememberAutoMatch']>().mockResolvedValue(null)
+      await openMatchedNamed({
+        rememberAutoMatch,
+        onExpandedBatch: (cb: (paths: string[]) => void) => {
+          show = cb
+          return () => {}
+        },
+        expandPaths: vi.fn(async (paths: string[]) => {
+          if (paths[0] === NAMED) return paths
+          show(paths)
+          return ending()
+        }),
+      })
+      fireEvent.click(screen.getByTestId('split-side-split'))
+      await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(3))
+      return {
+        looked: () => rememberAutoMatch.mock.calls.map(([path]) => path),
+        show: (paths) => show(paths),
+      }
+    }
+    const release: Release = {
+      provider: 'discogs',
+      id: 1,
+      title: 'Luz',
+      artists: [{ name: 'Ana' }],
+      tracklist: [
+        // As a white label is listed, so the piece called the same is a sure match.
+        { position: 'A1', title: 'A1', duration: '3:20' },
+        { position: 'A2', title: 'Neon', duration: '3:20' },
+      ],
+    }
+    async function openMatchedNamed(over: Record<string, unknown>): Promise<void> {
+      await openNamed({
+        ...autoMatching,
+        readDuration: vi.fn().mockResolvedValue(200),
+        search: vi.fn().mockResolvedValue([{ provider: 'discogs', id: 1, title: 'Ana - Luz' }]),
+        getRelease: vi.fn<Api['getRelease']>().mockResolvedValue(release),
+        ...over,
+      })
+      fireEvent.click(screen.getByTestId('split-side-release'))
+      fireEvent.click(await screen.findByTestId('split-side-result'))
+      await screen.findByTestId('split-side-entry-1')
+      fireEvent.click(screen.getByTestId('split-side-entry-0'))
+      fireEvent.click(screen.getByTestId('split-side-entry-0-option-none'))
+    }
+
+    it('lets them be looked for when the list could not be walked, and says so', async () => {
+      const { looked } = await splitWith(() => Promise.reject(new Error('EIO')))
+      expect(await screen.findByTestId('app-notice')).toBeInTheDocument()
+      fireEvent.click(screen.getAllByTestId('track-row')[1])
+      await waitFor(() => expect(looked()).toContain(namedPieces[0]))
+    })
+
+    it('looks for a track that was removed and added again', async () => {
+      const { looked, show } = await splitWith(() => new Promise(() => {}))
+      fireEvent.contextMenu(screen.getAllByTestId('track-row')[1])
+      fireEvent.click(await screen.findByTestId('track-menu-remove'))
+      await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+      expect(looked()).not.toContain(namedPieces[0])
+      act(() => show([namedPieces[0]]))
+      await waitFor(() => expect(looked()).toContain(namedPieces[0]))
+    })
+
+    // The editor applies on its own a sure match the sweep never reached, and this piece the
+    // user has said is not on that release.
+    it('keeps the editor from matching a track on its own while the rest are being added', async () => {
+      await splitWith(() => new Promise(() => {}))
+      fireEvent.click(screen.getAllByTestId('track-row')[1])
+      await waitFor(() => expect(selectedRowIndexes()).toEqual([1]))
+      await waitFor(() => expect(window.api.getRelease).toHaveBeenCalled())
+      await screen.findAllByTestId('discogs-result')
+      await act(async () => new Promise((resolve) => setTimeout(resolve, 1500)))
+      expect(screen.getByTestId('field-artist')).toHaveValue('')
+    })
   })
 
   // All of them now look for the same record, and songs of one length are all it has to go by.
