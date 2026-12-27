@@ -38,6 +38,7 @@ interface FakeProgram {
   saves: RekordboxPlaylistEdit[]
   collection: string[]
   plays: Record<string, number>
+  ratings: Record<string, string>
   answer?: (edit: RekordboxPlaylistEdit) => RekordboxEditResult | undefined
   gate?: Promise<void>
   collectionCalls: number
@@ -51,6 +52,7 @@ function fakeProgram(prefix: string): FakeProgram {
     saves: [],
     collection: ['/m/house.mp3', '/m/techno.mp3'],
     plays: {},
+    ratings: {},
     collectionCalls: 0,
     program: undefined as unknown as DjMainProgram,
   }
@@ -102,6 +104,7 @@ function fakeProgram(prefix: string): FakeProgram {
           title: '',
           artist: '',
           ...(path in fake.plays && { playCount: fake.plays[path] }),
+          ...(path in fake.ratings && { rating: fake.ratings[path] }),
         }))
       },
     },
@@ -2026,6 +2029,60 @@ describe('a rule on the plays', () => {
     fakes.rekordbox.plays = { '/m/house.mp3': 5, '/m/techno.mp3': 0 }
     fakes.traktor.plays = { '/m/house.mp3': 0, '/m/techno.mp3': 0 }
     expect(await sync.previewCounts(played('1', 'lt'))).toEqual({ rekordbox: 1, traktor: 2 })
+  })
+})
+
+describe('a rule on the rating', () => {
+  const starred = {
+    match: 'all' as const,
+    rules: [{ field: 'rating', op: 'gt' as const, value: '3' }],
+  }
+  const withFileStars = (index: TagIndex): void => {
+    index.tagsOf = (path) =>
+      ({ ...TAGS[path], rating: path === '/m/house.mp3' ? '5' : '' }) as TrackMetadata
+  }
+
+  // Engine DJ keeps the stars in its library and never in the file, so read off the file the
+  // tracks rated there would be missing from the list with nothing said.
+  it('goes by the stars of a program that tells them, and by the file in the others', async () => {
+    const { fakes, store, sync, deps } = await setup(['engine', 'traktor'])
+    withFileStars(deps.index)
+    store.save({ id: 'house', name: 'Best', ...starred })
+    fakes.engine.ratings = { '/m/house.mp3': '', '/m/techno.mp3': '4' }
+    await sync.run()
+    expect(fakes.engine.saves).toMatchObject([{ tracks: [{ paths: ['/m/techno.mp3'] }] }])
+    expect(fakes.traktor.saves).toMatchObject([{ tracks: [{ paths: ['/m/house.mp3'] }] }])
+  })
+
+  it('takes out of the playlist a track that lost its stars in the program', async () => {
+    const { fakes, store, sync } = await setup(['engine'])
+    store.save({ id: 'house', name: 'Best', ...starred })
+    fakes.engine.ratings = { '/m/house.mp3': '5', '/m/techno.mp3': '4' }
+    await sync.run()
+    fakes.engine.ratings = { '/m/house.mp3': '5', '/m/techno.mp3': '2' }
+    await sync.run()
+    expect(fakes.engine.saves.at(-1)).toMatchObject({ kind: 'remove', linkIds: ['engine-1-1'] })
+  })
+
+  it('counts in the rules dialog what the playlist will hold', async () => {
+    const { fakes, sync, deps } = await setup(['engine', 'traktor'])
+    withFileStars(deps.index)
+    fakes.engine.ratings = { '/m/house.mp3': '4', '/m/techno.mp3': '4' }
+    expect(await sync.previewCounts(starred)).toEqual({ engine: 2, traktor: 1 })
+  })
+
+  // A create whose answer was lost is only taken back if the rules pick every track in it, so
+  // judged by the file the playlist would be left behind and made twice.
+  it('knows its own playlist again by the stars it was made with', async () => {
+    const { fakes, store, sync, deps } = await setup(['engine'])
+    fakes.engine.ratings = { '/m/house.mp3': '5', '/m/techno.mp3': '' }
+    fakes.engine.tree = [{ id: 'old', name: 'Best', kind: 'playlist' }]
+    fakes.engine.playlists.set('old', ['/m/house.mp3'])
+    store.save({ id: 'house', name: 'Best', ...starred })
+    store.setLink('house', 'engine', { opId: 'q' })
+    deps.createdIdOf = () => 'lost'
+    await sync.run()
+    expect(store.get('house')?.links.engine).toMatchObject({ playlistId: 'old' })
   })
 })
 

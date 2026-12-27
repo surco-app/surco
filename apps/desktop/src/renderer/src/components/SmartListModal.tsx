@@ -92,14 +92,20 @@ export function SmartListModal({
     () =>
       new Map([
         ...labeledFields(customFields, tr).map((f): [string, string] => [f.key, f.label]),
+        ['rating', tr('fields.rating')],
         [SMART_PLAYS_FIELD, tr('sidebar.sort.plays')],
       ]),
     [customFields, tr],
   )
   // Only fields with a form label: the playlist fields also sit in visibleFields, and they are
-  // not tags a rule can read. The plays are the library's and no setting hides them.
+  // not tags a rule can read. The stars sit under the cover rather than among the fields, and
+  // the plays are the library's, so no setting hides either.
   const offered = useMemo(
-    () => [...smartFields(visibleFields).filter((key) => labels.has(key)), SMART_PLAYS_FIELD],
+    () => [
+      ...smartFields(visibleFields).filter((key) => labels.has(key) && key !== 'rating'),
+      'rating',
+      SMART_PLAYS_FIELD,
+    ],
     [visibleFields, labels],
   )
   const offeredOptions = useMemo(

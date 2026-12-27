@@ -1432,6 +1432,9 @@ export interface CollectionTrack {
   key?: string
   // Zero for a track never played; left out when the program's plays could not be read.
   playCount?: number
+  // The stars the program holds, "1" to "5" or "" for none, told only by the one that never
+  // writes them to the file nor reads them from it (Engine DJ).
+  rating?: string
 }
 
 // One organising action on rekordbox, as the user made it: one drop, one menu choice, one
