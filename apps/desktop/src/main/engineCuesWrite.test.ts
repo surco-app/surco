@@ -173,7 +173,7 @@ describe.each(['3.0.2', '2.18'] as const)('applyEngineCuesBatch on a %s library'
     expect(after.slots[0].bytes).toEqual(before.slots[0].bytes)
     expect(after.slots.map((s) => s.cue)).toEqual([
       SLOTS[0],
-      { label: '', sample: 44100 * 24, argb: hotCueArgb(42) },
+      { label: 'Cue 2', sample: 44100 * 24, argb: hotCueArgb(42) },
       null,
       { label: 'Drop', sample: 44100 * 16, argb: 0xfff4d338 },
       null,
@@ -196,6 +196,33 @@ describe.each(['3.0.2', '2.18'] as const)('applyEngineCuesBatch on a %s library'
       sample: 44100 * 32,
       argb: hotCueArgb(42),
     })
+  })
+
+  // Engine names a pad after its number, so a cue taken to another pad with its old number
+  // would leave two pads called the same.
+  it('renames a cue still called after its pad when it changes pad, and keeps the name the DJ wrote', async () => {
+    const dir = await library(schema)
+    await applyEngineCuesBatch(
+      dir,
+      [
+        op(dir, [
+          { ms: 4000, kind: 1, color: 33 },
+          { id: '0', ms: 8000, kind: 2, color: 33 },
+          { id: '3', ms: 32000, kind: 3, color: 33 },
+        ]),
+      ],
+      deps(),
+    )
+    expect(slotsOf(dir).slots.map((s) => s.cue?.label ?? null)).toEqual([
+      'Cue 1',
+      'Cue 2',
+      'Drop',
+      null,
+      null,
+      null,
+      null,
+      null,
+    ])
   })
 
   it('empties the pad of a hot cue the DJ removed', async () => {
@@ -336,7 +363,7 @@ describe('applyEngineCuesBatch', () => {
     db.close()
     expect(title).toBe('Saved by Engine')
     expect(slotsOf(dir).slots[1].cue).toEqual({
-      label: '',
+      label: 'Cue 2',
       sample: 44100 * 24,
       argb: hotCueArgb(42),
     })
@@ -534,7 +561,7 @@ describe('applyEngineCuesBatch alongside another write to the same library', () 
     ).map((r) => r.path)
     db.close()
     expect(paths).toEqual(['../Music/a.mp3', '../Music/b.mp3'])
-    expect(slotsOf(dir).slots[1].cue?.label).toBe('')
+    expect(slotsOf(dir).slots[1].cue?.label).toBe('Cue 2')
   })
 })
 
