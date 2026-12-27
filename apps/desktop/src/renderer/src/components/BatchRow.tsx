@@ -4,8 +4,9 @@ import type React from 'react'
 // Shared by the blocks of the Cues section over several tracks, so their rows look the same.
 const ROW = 'flex h-8 items-center gap-2.5'
 export const LINED = 'border-t border-[var(--color-line)] first:border-t-0'
+// The word alone is 16 px tall: the invisible edge around it takes the near misses.
 export const ACTION =
-  'press shrink-0 text-xs text-[var(--color-accent)] hover:text-[var(--color-accent-hover)] disabled:opacity-40'
+  "press relative shrink-0 after:absolute after:-inset-x-1.5 after:-inset-y-1.5 after:content-[''] text-xs text-[var(--color-accent)] hover:text-[var(--color-accent-hover)] disabled:opacity-40"
 
 export const DOT = 'h-1.5 w-1.5 shrink-0 rounded-full'
 

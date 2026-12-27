@@ -1768,6 +1768,15 @@ describe('Cues over several selected tracks', () => {
     expect(onMark).toHaveBeenCalledExactlyOnceWith(['104'])
   })
 
+  // Rows come and go while it marks and saves. Without its height held, the grid block jumped
+  // 32 px on Marcar and 64 on Aceptar, taking its button from under the pointer.
+  it('holds the height of the marks block, so the grid below stays put as rows come and go', () => {
+    setup()
+    expect(screen.getByTestId('cues-marks')).toHaveClass('min-h-40')
+    act(() => keepAutoMark('103', { kind: 'marked' }))
+    expect(screen.getByTestId('cues-marks')).toHaveClass('min-h-40')
+  })
+
   // Analysed in the program since, the track reads the same until it is asked again, and the
   // section had no way to ask.
   it('offers to mark again the tracks the program had not analysed', () => {

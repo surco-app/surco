@@ -20,7 +20,8 @@ export function BatchDoneLine({
   | { undoLabel?: undefined; onUndo?: undefined }
 )): React.JSX.Element {
   return (
-    <p data-testid={testid} role="status" className="flex items-baseline gap-3 text-xs">
+    // Not items-baseline: the ✓ comes first, so its foot was the baseline and Deshacer sat low.
+    <p data-testid={testid} role="status" className="flex items-start gap-3 text-xs">
       <span className="flex gap-1.5 text-fg-dim">
         {!empty && (
           <Check

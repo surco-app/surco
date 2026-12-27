@@ -273,7 +273,7 @@ export function GridBatchBlock({
                 aria-label={tr('editor.cues.saveShort')}
                 disabled={busy}
                 onClick={() => void save()}
-                className={`${ACTION} relative flex items-center`}
+                className={`${ACTION} flex items-center`}
               >
                 <Tooltip
                   label={tr('editor.cues.saveShort')}

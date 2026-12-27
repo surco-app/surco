@@ -612,7 +612,9 @@ export function CuesBatchSection({
         {tr('editor.cues.title')}
       </SectionTitle>
       <div className={SECTION_FOOT}>
-        <div data-testid="cues-marks" className="mt-3">
+        {/* The heading, three rows and the footer, the tallest a run usually gets: rows come and go
+            as it marks and saves, and the grid block below must not move under the pointer. */}
+        <div data-testid="cues-marks" className="mt-3 min-h-40">
           <p className="text-sm font-medium text-fg-muted">{tr('editor.cues.marks.title')}</p>
           <div className="mt-1 text-xs">
             {marksRows
