@@ -12,9 +12,10 @@ const MIN_APART_SEC = 5
 export interface PlacedCut extends SideCut {
   // Placed by hand: no change of the number of tracks undoes it.
   pinned?: boolean
-  // The proposed cuts it stands for: the one that was moved, and the one of a release whose place
-  // it took.
-  from?: number[]
+  // Where it was proposed, when the hand moved it from there.
+  from?: number
+  // The cut of the release in use whose place it took.
+  standsFor?: number
   // Halves a track, with no gap left to propose: which one it was, for the last to go first.
   half?: number
 }
@@ -52,6 +53,9 @@ function halfOfLongest(levels: readonly number[], cuts: readonly PlacedCut[]): P
   }
 }
 
+const stoodFor = ({ from, standsFor }: PlacedCut): number[] =>
+  [from, standsFor].filter((sec) => sec !== undefined)
+
 // The next cut for one more track: one of the hand that a lower number left out, then the best
 // ranked one, then those the hand moved or took out, and with none left, half a track.
 function nextCut(
@@ -60,7 +64,7 @@ function nextCut(
   ranked: readonly SideCut[],
 ): PlacedCut | null {
   const free = (cut: SideCut): boolean => apartFrom(cut.sec, secondsOf(cuts))
-  const refused = [...removed, ...cuts.flatMap(({ from }) => from ?? [])]
+  const refused = [...removed, ...cuts.flatMap(stoodFor)]
   const open = ranked.filter(free)
   return (
     parked.find(free) ??
@@ -110,14 +114,15 @@ export function splitInto(
 // by hand, moved or added, takes the place of the one nearest to it, the closest pairs first.
 export function takeCuts(split: SideSplit, release: readonly SideCut[]): SideSplit {
   let proposed: PlacedCut[] = [...release]
-  let parked = [...split.cuts, ...split.parked].filter((cut) => cut.pinned)
+  const hands = handCuts(split)
+  let parked = [...hands.cuts, ...hands.parked]
   const placed: PlacedCut[] = []
   while (proposed.length > 0 && parked.length > 0) {
     const pairs = parked.flatMap((hand) =>
       proposed.map((cut) => ({ hand, cut, off: Math.abs(hand.sec - cut.sec) })),
     )
     const { hand, cut } = pairs.reduce((a, b) => (b.off < a.off ? b : a))
-    placed.push({ ...hand, from: [...(hand.from ?? []), cut.sec] })
+    placed.push({ ...hand, standsFor: cut.sec })
     parked = parked.filter((other) => other !== hand)
     proposed = proposed.filter((other) => other !== cut)
   }
@@ -126,7 +131,12 @@ export function takeCuts(split: SideSplit, release: readonly SideCut[]): SideSpl
 
 // Only what the hand placed, for when the release that brought the rest goes.
 export function handCuts(split: SideSplit): SideSplit {
-  return { ...split, cuts: split.cuts.filter((cut) => cut.pinned) }
+  const free = ({ standsFor, ...cut }: PlacedCut): PlacedCut => cut
+  return {
+    ...split,
+    cuts: split.cuts.filter((cut) => cut.pinned).map(free),
+    parked: split.parked.map(free),
+  }
 }
 
 // One more cut at this second, or as near as the cuts beside it let it be.
@@ -146,8 +156,8 @@ export function addCut(levels: readonly number[], split: SideSplit, wanted: numb
 }
 
 export function removeCut(split: SideSplit, index: number): SideSplit {
-  const { sec, from, pinned, half } = split.cuts[index]
-  const gone = from ?? (pinned || half ? [] : [sec])
+  const cut = split.cuts[index]
+  const gone = cut.pinned || cut.half ? stoodFor(cut) : [cut.sec]
   return {
     ...split,
     cuts: split.cuts.filter((_, i) => i !== index),
@@ -183,7 +193,8 @@ export function moveCut(
     sec,
     gap: isQuietAt(levels, sec),
     pinned: true,
-    from: cut.pinned || cut.half ? cut.from : [cut.sec],
+    from: cut.pinned || cut.half ? cut.from : cut.sec,
+    standsFor: cut.standsFor,
   }
   return {
     ...split,

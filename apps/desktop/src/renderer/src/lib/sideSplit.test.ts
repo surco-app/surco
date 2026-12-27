@@ -167,6 +167,20 @@ describe('a release taken and then removed', () => {
   })
 })
 
+describe('a release changed for another', () => {
+  // The place the cut had in the first one says nothing of the second.
+  it('offers a cut the hand only stood for in the first', () => {
+    const at = (...all: number[]) => all.map((sec) => ({ sec, gap: false }))
+    const first = takeCuts(addCut(levels, NO_CUTS, 400), at(380))
+    const second = at(403, 380, 700)
+    const taken = takeCuts(first, second)
+    expect(secs(taken)).toEqual([380, 400, 700])
+    const fewer = splitInto(levels, splitInto(levels, taken, 3, second), 2, second)
+    expect(secs(fewer)).toEqual([400])
+    expect(secs(splitInto(levels, fewer, 3, second))).toEqual([380, 400])
+  })
+})
+
 describe('removeCut', () => {
   const split = splitInto(levels, NO_CUTS, 4)
 
