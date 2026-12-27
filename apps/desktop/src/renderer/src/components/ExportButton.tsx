@@ -73,6 +73,8 @@ interface ExportButtonProps {
   narrow?: boolean
   // A selection's own words, worked out from the batch plan; a track's come from its state.
   label?: string
+  // The verb of those words alone, worn when the count does not fit.
+  verb?: string
   // What a screen reader hears when the label alone leaves something out, such as a selection
   // that runs only some of its tracks.
   name?: string
@@ -146,6 +148,7 @@ export function ExportButton({
   upToDate = false,
   narrow = false,
   label: batchLabel,
+  verb,
   name,
   hint,
   onLabelChange,
@@ -254,7 +257,7 @@ export function ExportButton({
   // to a library runs to the end, so offering Cancel there promised a stop that never came.
   const cancellable =
     !quiet && processing && !!onCancel && (stage === 'converting' || stage === 'tags')
-  const fitting = useFittingLabel(batchLabel ?? '', tr(labelSpec.key))
+  const fitting = useFittingLabel(batchLabel ?? '', verb ?? tr(labelSpec.key))
   const idleLabel = batchLabel ?? tr(labelSpec.key)
   const label = liveStage
     ? tr(`trackList.stage.${liveStage}`, { format: formatLabel })

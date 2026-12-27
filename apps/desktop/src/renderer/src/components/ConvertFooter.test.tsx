@@ -13,6 +13,7 @@ import i18n from '../i18n'
 import type { Destination } from '../lib/destination'
 import type { LibraryCopyOffer } from '../lib/libraryCopy'
 import type { BatchVerification, SelectionStatus } from '../lib/selectionStatus'
+import { stubTextMeasure } from '../test/measureText'
 import { hoverTooltip } from '../test/tooltip'
 import type { TrackItem } from '../types'
 import { ConvertFooter } from './ConvertFooter'
@@ -1510,6 +1511,18 @@ describe('ConvertFooter selection split button', () => {
     expect(screen.getByTestId('process-btn')).toHaveTextContent(
       new RegExp(`^${i18n.t('editor.updateTracks', { count: 3 })}$`),
     )
+  })
+
+  // Too narrow for the count, the button named another action: an update that rewrites the
+  // files where they are read as a conversion that would leave new ones.
+  it('keeps the verb of what it will do when the count does not fit', () => {
+    const fire = stubTextMeasure(60)
+    render(plan({ batchFormats: ['flac'], batchUpdates: true, selectedCount: 3, readyCount: 3 }))
+    fire()
+    const button = screen.getByTestId('process-btn')
+    expect(button).toHaveTextContent(new RegExp(`^${i18n.t('editor.update')}$`))
+    expect(button).toHaveAccessibleName(i18n.t('editor.updateTracks', { count: 3 }))
+    vi.unstubAllGlobals()
   })
 
   // One track rewritten where it is in its own format says Update, a filter or not; a selection

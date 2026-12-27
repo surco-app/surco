@@ -364,6 +364,15 @@ export function ConvertFooter({
         { count: batchCount },
       )
     : undefined
+  const batchVerb = isMulti
+    ? tr(
+        batchUpdates
+          ? 'editor.update'
+          : batchReplaces
+            ? 'editor.replaceAction'
+            : 'editor.convertAction',
+      )
+    : undefined
   const batchName =
     isMulti && batchSome
       ? tr(
@@ -883,6 +892,7 @@ export function ConvertFooter({
               revealPath={isMulti ? undefined : item.inputPath}
               onExportCollection={onExportCollection}
               label={batchLabel}
+              verb={batchVerb}
               name={batchName}
               hint={isMulti ? convertHint : processHint}
               onLabelChange={onLabelChange}
