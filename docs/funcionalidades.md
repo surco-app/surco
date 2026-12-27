@@ -1016,6 +1016,12 @@ publicada todavía. «Separar en pistas…» está en el menú de una pista WAV,
 la música de sus dos lados y por lo que dura la caída (`rankGaps`, `shared/sideCuts.ts`). El
 número de pistas y cada corte se cambian a mano, y un corte movido se queda donde se deja.
 
+**Cuando no acierta, se corta a mano** (`lib/sideSplit.ts`). Un doble clic en la onda pone un
+corte ahí, haya silencio o no, y Supr quita el elegido. El + añade el mejor hueco que queda y,
+sin huecos, parte por la mitad la pista más larga para arrastrar el corte a su sitio. El + solo
+añade y el − solo quita: ninguno cambia un corte que se ve por otro, y el − deja para el final
+los puestos a mano. Un corte quitado no vuelve mientras quede otro hueco que ofrecer.
+
 **El disco afina los cortes.** Desde la misma ventana se busca con los catálogos de siempre.
 De un disco con caras se toma la que mejor cuadra con lo que suena (`sideTracks`,
 `lib/sideRelease.ts`), y sus duraciones guían los cortes también donde dos canciones van

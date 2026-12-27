@@ -1,5 +1,5 @@
 import type React from 'react'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { SideCut } from '../../../shared/sideCuts'
 import type { WaveformResult } from '../../../shared/types'
@@ -68,6 +68,7 @@ export function SplitSideWave({
   selected,
   onSelect,
   onMove,
+  onAdd,
   playing,
   waiting,
   onPlay,
@@ -84,6 +85,7 @@ export function SplitSideWave({
   selected: number
   onSelect: (index: number) => void
   onMove: (index: number, sec: number) => void
+  onAdd: (sec: number) => void
   playing: boolean
   waiting: boolean
   onPlay: () => void
@@ -118,6 +120,24 @@ export function SplitSideWave({
     const at = (e.clientX - box.left) * secPerPx
     const index = nearestCut(cuts, at)
     if (Math.abs(cuts[index].sec - at) <= GRAB_PX * secPerPx) start(e, index, secPerPx)
+  }
+  // The cuts are told apart by their order, so the one that is new, or that takes the place of the
+  // last one when it goes, is focused once it is drawn.
+  const refocus = useRef(false)
+  useLayoutEffect(() => {
+    if (!refocus.current) return
+    refocus.current = false
+    handles.current[selected]?.focus({ preventScroll: true })
+  })
+  function add(e: React.MouseEvent): void {
+    const box = e.currentTarget.getBoundingClientRect()
+    if (box.width === 0) return
+    const secPerPx = lengthSec / box.width
+    const at = (e.clientX - box.left) * secPerPx
+    const index = nearestCut(cuts, at)
+    if (index >= 0 && Math.abs(cuts[index].sec - at) <= GRAB_PX * secPerPx) return
+    refocus.current = true
+    onAdd(at)
   }
   // In the lane the cut stays put and the side slides under it, so the pointer pulls the
   // other way.
@@ -194,10 +214,12 @@ export function SplitSideWave({
   return (
     <>
       {/* At its lowest it leaves the list three rows and a half in the smallest window. */}
+      {/* biome-ignore lint/a11y/noStaticElementInteractions: a pointer's shortcut. The keyboard adds a cut with the + of the tracks and moves it with the arrows. */}
       <div
         data-testid="split-side-wave"
         className="relative h-[140px] min-h-[66px] shrink-[999] touch-none overflow-hidden rounded-lg bg-[var(--color-field)]"
         onPointerDown={grab}
+        onDoubleClick={add}
         {...pointer}
       >
         {wave === undefined ? (
@@ -225,7 +247,10 @@ export function SplitSideWave({
               aria-valuetext={formatTime(sec)}
               data-selected={i === selected || undefined}
               onFocus={() => onSelect(i)}
+              aria-keyshortcuts="Delete"
               onKeyDown={(e) => {
+                // Taken out by the window, which has the key for the cut in the lane.
+                if (e.key === 'Delete' || e.key === 'Backspace') refocus.current = !e.repeat
                 if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return
                 e.preventDefault()
                 const step = e.shiftKey ? BIG_STEP_SEC : STEP_SEC

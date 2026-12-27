@@ -1,7 +1,7 @@
 import { gapSeconds, musicSeconds, type SideCut } from '../../../shared/sideCuts'
 import type { Release, ReleaseTrack } from '../../../shared/types'
 import { cutsForRelease, releaseTracks, sideTracks } from './sideRelease'
-import { bySec, type Stretch } from './sideSplit'
+import type { Stretch } from './sideSplit'
 
 // Two cuts closer than this are in the same gap: no song listed on a side is that short.
 const SAME_GAP_SEC = 20
@@ -50,26 +50,15 @@ const spareGaps = (levels: number[], { cuts }: SideMatch): SideCut[] =>
     .filter((sec) => cuts.every((cut) => !near(cut.sec, sec)))
     .map((sec) => ({ sec, gap: true }))
 
-export function mostWith(levels: number[], match: SideMatch): number {
-  return match.cuts.length + spareGaps(levels, match).length + 1
-}
-
-// The cuts of the release for another number of tracks. One at a time: ranking the gaps
-// alone would lose every cut the lengths put where two songs run together.
-export function cutsFor(levels: number[], match: SideMatch, count: number): SideCut[] {
-  const { cuts } = match
-  const wanted = count - 1
-  if (wanted >= cuts.length)
-    return [...cuts, ...spareGaps(levels, match).slice(0, wanted - cuts.length)].sort(bySec)
+// The cuts of the release from the surest to the most doubtful, and then the gaps it left without
+// one. Ranking the gaps alone would lose every cut the lengths put where two songs run together.
+export function rankedCuts(levels: number[], match: SideMatch): SideCut[] {
   const gaps = gapSeconds(levels)
   const doubt = ({ sec, gap }: SideCut): number => {
     const rank = gaps.findIndex((other) => near(other, sec))
     return !gap ? gaps.length + 1 : rank < 0 ? gaps.length : rank
   }
-  return [...cuts]
-    .sort((a, b) => doubt(a) - doubt(b))
-    .slice(0, wanted)
-    .sort(bySec)
+  return [...match.cuts].sort((a, b) => doubt(a) - doubt(b)).concat(spareGaps(levels, match))
 }
 
 // The corrections after the number of tracks changed: each goes with its song to the row the

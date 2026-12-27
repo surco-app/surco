@@ -249,11 +249,6 @@ export function suggestedCount(levelsDb: ArrayLike<number>): number {
   return 1 + rankingOf(levelsDb).gaps.filter((gap) => gap.score >= CLEAR_GAP_SCORE).length
 }
 
-// How many tracks cutsForCount can give, one more than the gaps there are.
-export function mostTracks(levelsDb: ArrayLike<number>): number {
-  return 1 + rankingOf(levelsDb).gaps.length
-}
-
 // The middle of every gap of the side, the clearest first.
 export function gapSeconds(levelsDb: ArrayLike<number>): number[] {
   return rankingOf(levelsDb).gaps.map(({ sec }) => sec)

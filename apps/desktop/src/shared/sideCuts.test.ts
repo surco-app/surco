@@ -2,9 +2,9 @@ import { describe, expect, it } from 'vitest'
 import {
   cutsForCount,
   cutsForDurations,
+  gapSeconds,
   isLosslessFile,
   isQuietAt,
-  mostTracks,
   musicSeconds,
   SIDE_LEVEL_STEP_SEC,
   suggestedCount,
@@ -547,9 +547,8 @@ describe('degenerate recordings', () => {
   })
 })
 
-describe('mostTracks', () => {
-  // Past this the window's + would press on nothing: no gap is left to put a cut in.
-  it('counts every gap the side offers, clear or not', () => {
+describe('gapSeconds', () => {
+  it('gives every gap the side offers, clear or not', () => {
     const twoGaps = side([
       { sec: 120, db: -15 },
       { sec: 0.4, db: -55 },
@@ -558,12 +557,11 @@ describe('mostTracks', () => {
       { sec: 200, db: -15 },
     ])
     expect(suggestedCount(twoGaps)).toBe(2)
-    expect(mostTracks(twoGaps)).toBe(3)
-    expect(cutsForCount(twoGaps, 99)).toHaveLength(2)
+    expect(gapSeconds(twoGaps)).toHaveLength(2)
   })
 
-  it('offers a single track for silence', () => {
-    expect(mostTracks(side([{ sec: 600, db: -90 }]))).toBe(1)
+  it('gives none for silence', () => {
+    expect(gapSeconds(side([{ sec: 600, db: -90 }]))).toEqual([])
   })
 })
 

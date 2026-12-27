@@ -3,7 +3,7 @@ import { Loader2, X } from 'lucide-react'
 import type React from 'react'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { mostTracks, suggestedCount, trackRanges } from '../../../shared/sideCuts'
+import { suggestedCount, trackRanges } from '../../../shared/sideCuts'
 import type { Release, ReleaseTrack, SearchResult } from '../../../shared/types'
 import { useCueAudition } from '../hooks/useCueAudition'
 import { useLatest } from '../hooks/useLatest'
@@ -21,24 +21,27 @@ import { readLabelPage } from '../lib/labelPage'
 import { durationDiffers, trackDisplayTitle, trackLabel } from '../lib/release'
 import {
   correct,
-  cutsFor,
   entryOf,
   matchSide,
-  mostWith,
+  rankedCuts,
   type SideMatch,
   stillThere,
 } from '../lib/sideMatch'
 import { sideQuery } from '../lib/sideQuery'
 import { pieceName, piecePositions } from '../lib/sideRelease'
 import {
+  addCut,
+  handCuts,
   leftOut,
   moveCut,
   NO_CUTS,
   nearestCut,
+  removeCut,
   type SideSplit,
   type Stretch,
   sideLength,
   splitInto,
+  takeCuts,
 } from '../lib/sideSplit'
 import { WINDOW_SCROLL } from '../lib/windowScroll'
 import type { TrackItem } from '../types'
@@ -249,7 +252,14 @@ export function SplitSideModal({
     [levels, tracks, lengthSec],
   )
   const [match, setMatch] = useState<SideMatch | null>(null)
-  const most = !levels ? 1 : match ? mostWith(levels, match) : mostTracks(levels)
+  const ranked = useMemo(
+    () => (levels && match ? rankedCuts(levels, match) : undefined),
+    [levels, match],
+  )
+  const oneMore = useMemo(
+    () => (levels ? splitInto(levels, split, cuts.length + 2, ranked) : split),
+    [levels, split, cuts, ranked],
+  )
   const entries = tracks.map((_, i) => (match ? entryOf(match, i) : undefined))
   // Kept as a second, so the lane stays by the same music when the number changes.
   const [lookingAt, setLookingAt] = useState(0)
@@ -279,16 +289,28 @@ export function SplitSideModal({
   }
   // The number last asked for by hand, for when the release that brought another goes.
   const asked = useRef<number | null>(null)
+  function recount(next: SideSplit): void {
+    if (!levels || next === split) return
+    asked.current = next.cuts.length + 1
+    if (match) setMatch(stillThere(match, tracks, trackRanges(levels, next.cuts)))
+    change(next)
+  }
   function count(tracksWanted: number): void {
     if (!levels) return
-    asked.current = tracksWanted
-    if (!match) {
-      change(splitInto(levels, split, tracksWanted))
-      return
-    }
-    const next = splitInto(levels, split, tracksWanted, cutsFor(levels, match, tracksWanted))
-    setMatch(stillThere(match, tracks, trackRanges(levels, next.cuts)))
-    change(next)
+    const next = splitInto(levels, split, tracksWanted, ranked)
+    // The new one is shown from close up: with no gap left it is only half a track, to be moved.
+    const added = next.cuts.find((cut) => !cuts.includes(cut))
+    if (added) setLookingAt(added.sec)
+    recount(next)
+  }
+  function add(sec: number): void {
+    if (!levels) return
+    setLookingAt(sec)
+    recount(addCut(levels, split, sec))
+  }
+  function remove(index: number): void {
+    recount(removeCut(split, index))
+    if (cuts.length === 1) contentRef.current?.focus()
   }
   function move(index: number, sec: number): void {
     if (!levels) return
@@ -333,7 +355,7 @@ export function SplitSideModal({
       setError(tr('splitSide.noTracks'))
       return
     }
-    change(splitInto(levels, split, next.cuts.length + 1, next.cuts))
+    change(takeCuts(split, next.cuts))
     setMatch(next)
     leaveSearch()
   })
@@ -352,7 +374,7 @@ export function SplitSideModal({
   }
   function removeRelease(): void {
     if (!levels) return
-    change(splitInto(levels, split, asked.current ?? suggestedCount(levels)))
+    change(splitInto(levels, handCuts(split), asked.current ?? suggestedCount(levels)))
     setMatch(null)
     refocus()
   }
@@ -406,6 +428,11 @@ export function SplitSideModal({
       return
     }
     const focused = document.activeElement as HTMLElement | null
+    if ((e.key === 'Delete' || e.key === 'Backspace') && !isTypingTarget(focused)) {
+      e.preventDefault()
+      if (!writing && !e.repeat && selected >= 0) remove(selected)
+      return
+    }
     if (e.key !== ' ' || isTypingTarget(focused) || pressesOnSpace(focused)) return
     e.preventDefault()
     if (writing || e.repeat) return
@@ -498,6 +525,7 @@ export function SplitSideModal({
           selected={selected}
           onSelect={(i) => setLookingAt(cuts[i].sec)}
           onMove={move}
+          onAdd={add}
           playing={sounding === 'cut'}
           waiting={audition.loading}
           onPlay={hearCut}
@@ -507,7 +535,7 @@ export function SplitSideModal({
           <CountStepper
             value={loading ? null : tracks.length}
             min={1}
-            max={most}
+            max={oneMore.cuts.length + 1}
             onChange={count}
             labels={{ fewer: tr('splitSide.fewer'), more: tr('splitSide.more') }}
             testids={{

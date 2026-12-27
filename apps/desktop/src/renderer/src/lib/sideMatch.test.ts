@@ -1,15 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { SIDE_LEVEL_STEP_SEC, trackRanges } from '../../../shared/sideCuts'
 import type { Release, ReleaseTrack } from '../../../shared/types'
-import {
-  correct,
-  cutsFor,
-  entryOf,
-  matchSide,
-  mostWith,
-  type SideMatch,
-  stillThere,
-} from './sideMatch'
+import { correct, entryOf, matchSide, rankedCuts, type SideMatch, stillThere } from './sideMatch'
 
 const side = (...parts: [sec: number, db: number][]): number[] =>
   parts.flatMap(([sec, db]) => new Array<number>(Math.round(sec / SIDE_LEVEL_STEP_SEC)).fill(db))
@@ -101,10 +93,15 @@ describe('entryOf', () => {
   })
 })
 
-describe('cutsFor', () => {
+describe('rankedCuts', () => {
   // Two songs run together at 200 s, so that cut is where the lengths say and in no gap.
   const joined = side([380, -15], [3, -55], [160, -15], [2, -55], [60, -15], [1, -55], [90, -15])
   const record = release(t('A1', '3:20'), t('A2', '3:00'), t('A3', '2:40'), t('A4', '2:31'))
+
+  const cutsFor = (levels: number[], match: SideMatch, count: number) =>
+    rankedCuts(levels, match)
+      .slice(0, count - 1)
+      .sort((a, b) => a.sec - b.sec)
 
   it('keeps the cuts of the release at its own number of tracks', () => {
     const match = matched(joined, record)
@@ -122,7 +119,7 @@ describe('cutsFor', () => {
 
   it('adds the clearest gap the release left without a cut, up to the last', () => {
     const match = matched(joined, record)
-    expect(mostWith(joined, match)).toBe(5)
+    expect(rankedCuts(joined, match)).toHaveLength(4)
     expect(secs(cutsFor(joined, match, 5))).toEqual([...secs(match.cuts), 606])
     expect(cutsFor(joined, match, 6)).toHaveLength(4)
   })

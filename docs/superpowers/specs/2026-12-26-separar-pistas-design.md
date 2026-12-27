@@ -35,7 +35,7 @@ Para asignar el disco:
 
 1. **Entrada.** «Separar en pistas…» en el menú de la pista y en Recorte, con una sola pista WAV, FLAC o AIFF.
 2. **Cortes propuestos.** Se buscan los huecos de la grabación y se ordenan de más a menos claros. «Pistas» dice cuántas se quieren y usa los mejores. No hay ajuste de sensibilidad.
-3. **Onda** de la cara entera con los cortes, y debajo el corte elegido de cerca. Se arrastran con el ratón o con las flechas, y se oyen.
+3. **Onda** de la cara entera con los cortes, y debajo el corte elegido de cerca. Se arrastran con el ratón o con las flechas, y se oyen. Un doble clic en la onda añade un corte, Supr quita el elegido y el + nunca se apaga por falta de huecos.
 4. **Buscar el disco…** cambia la lista por la búsqueda, en el mismo hueco. Usa los mismos catálogos y filtros que la columna de búsqueda.
 5. **Al elegir el disco** se toman las pistas de la cara que mejor encaja con las duraciones. «Pistas» se pone en ese número y cada corte va al hueco más cercano a lo que dicen las duraciones. Si no hay hueco cerca, el corte va donde toca por duración y la fila lo avisa. Los cortes movidos a mano se respetan.
 6. **Asignación.** La misma regla que con varias pistas (`assignTracks`), con el mismo desplegable para corregir una fila.

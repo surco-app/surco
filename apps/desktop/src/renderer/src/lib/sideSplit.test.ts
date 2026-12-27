@@ -1,6 +1,16 @@
 import { describe, expect, it } from 'vitest'
 import { SIDE_LEVEL_STEP_SEC } from '../../../shared/sideCuts'
-import { clampCut, leftOut, moveCut, NO_CUTS, nearestCut, splitInto } from './sideSplit'
+import {
+  addCut,
+  clampCut,
+  leftOut,
+  moveCut,
+  NO_CUTS,
+  nearestCut,
+  removeCut,
+  splitInto,
+  takeCuts,
+} from './sideSplit'
 
 const side = (parts: [sec: number, db: number][]): number[] =>
   parts.flatMap(([sec, db]) => new Array<number>(Math.round(sec / SIDE_LEVEL_STEP_SEC)).fill(db))
@@ -47,7 +57,7 @@ describe('splitInto', () => {
   it('puts hand-moved cuts in place of the nearest cuts of a release', () => {
     const moved = moveCut(levels, splitInto(levels, NO_CUTS, 4), 1, 420)
     const release = [100, 430, 700].map((sec) => ({ sec, gap: false }))
-    expect(secs(splitInto(levels, moved, 4, release))).toEqual([100, 420, 700])
+    expect(secs(takeCuts(moved, release))).toEqual([100, 420, 700])
   })
 
   // One press too many on the minus is undone with the plus, hand work included.
@@ -105,6 +115,152 @@ describe('moveCut', () => {
   })
 })
 
+describe('addCut', () => {
+  const split = splitInto(levels, NO_CUTS, 4)
+
+  it('puts a cut at any second, in a gap or not', () => {
+    const added = addCut(levels, split, 100)
+    expect(secs(added)).toEqual([100, FIRST, SECOND, THIRD])
+    expect(added.cuts[0].gap).toBe(false)
+    expect(addCut(levels, NO_CUTS, FIRST).cuts[0].gap).toBe(true)
+  })
+
+  it('keeps 5 s from the cuts beside it, and adds none where they do not fit', () => {
+    expect(secs(addCut(levels, split, FIRST + 1))).toContain(FIRST + 5)
+    const tight = addCut(levels, split, FIRST + 8)
+    expect(addCut(levels, tight, FIRST + 4)).toBe(tight)
+  })
+
+  // A cut that was moved stands for a gap, but one put by hand is one more: the number must not
+  // take a good cut away in exchange for it.
+  it('stays, with every other cut, when the number goes up', () => {
+    const three = splitInto(levels, NO_CUTS, 3)
+    const added = addCut(levels, three, 220)
+    expect(secs(splitInto(levels, added, 5))).toEqual([FIRST, 220, SECOND, THIRD])
+  })
+
+  it('outlives the proposed cuts when the number goes down, and comes back if it goes too', () => {
+    const added = addCut(levels, split, 100)
+    expect(secs(splitInto(levels, added, 2))).toEqual([100])
+    const none = splitInto(levels, added, 1)
+    expect(secs(none)).toEqual([])
+    expect(secs(splitInto(levels, none, 2))).toEqual([100])
+  })
+
+  // The lengths of a release say how many songs there are, so there it does stand for one.
+  it('takes the place of the nearest cut of a release, which does not come back beside it', () => {
+    const added = addCut(levels, NO_CUTS, 420)
+    const release = [FIRST, 430, THIRD].map((sec) => ({ sec, gap: false }))
+    const taken = takeCuts(added, release)
+    expect(secs(taken)).toEqual([FIRST, 420, THIRD])
+    expect(secs(splitInto(levels, taken, 3, release))).toEqual([FIRST, 420])
+  })
+})
+
+describe('removeCut', () => {
+  const split = splitInto(levels, NO_CUTS, 4)
+
+  // The clearest gap can be a pause inside a song. The number ranks it first, and would bring
+  // back the very cut the user took out.
+  it('leaves out that very cut, also when the number goes down', () => {
+    const removed = removeCut(split, 0)
+    expect(secs(removed)).toEqual([SECOND, THIRD])
+    expect(secs(splitInto(levels, removed, 2))).toEqual([SECOND])
+  })
+
+  it('remembers the gap a moved cut came from', () => {
+    const removed = removeCut(moveCut(levels, split, 0, 260), 0)
+    expect(secs(splitInto(levels, removed, 2))).toEqual([SECOND])
+  })
+
+  it('brings it back with the number only once nothing else is left', () => {
+    const removed = removeCut(splitInto(levels, NO_CUTS, 3), 0)
+    expect(secs(removed)).toEqual([SECOND])
+    const more = splitInto(levels, removed, 3)
+    expect(secs(more)).toEqual([SECOND, THIRD])
+    expect(secs(splitInto(levels, more, 4))).toEqual([FIRST, SECOND, THIRD])
+  })
+})
+
+// Songs mixed into each other leave no gap to propose, and the hand needs a cut to move.
+describe('more tracks than there are gaps', () => {
+  const mix = side([[600, -15]])
+
+  // Two tracks for one press, or a cut of the hand traded for one of nobody, would be a surprise.
+  it('brings back every cut of the hand before it halves anything', () => {
+    let split = moveCut(levels, splitInto(levels, NO_CUTS, 4), 2, 500)
+    split = splitInto(levels, addCut(levels, split, THIRD), 5)
+    expect(secs(split)).toEqual([FIRST, SECOND, 500, THIRD])
+  })
+
+  it('halves the longest track, and undoes the last half first', () => {
+    const two = splitInto(mix, NO_CUTS, 2)
+    expect(secs(two)).toEqual([300])
+    const three = splitInto(mix, two, 3)
+    expect(secs(three)).toHaveLength(2)
+    expect(secs(three)).toContain(300)
+    expect(secs(splitInto(mix, three, 2))).toEqual([300])
+  })
+
+  it('takes the halves out before any gap of the side', () => {
+    const five = splitInto(levels, NO_CUTS, 5)
+    expect(five.cuts).toHaveLength(4)
+    expect(secs(splitInto(levels, five, 4))).toEqual([FIRST, SECOND, THIRD])
+  })
+
+  it('keeps a half that was moved to its place', () => {
+    const moved = moveCut(mix, splitInto(mix, NO_CUTS, 2), 0, 250)
+    expect(secs(splitInto(mix, moved, 3))).toContain(250)
+  })
+
+  it('adds none where two tracks do not fit', () => {
+    expect(splitInto(side([[8, -15]]), NO_CUTS, 2).cuts).toEqual([])
+  })
+})
+
+// Any mix of gestures: a press on the number is one cut more or one less, and never trades one the
+// user sees for another.
+describe('the number of tracks after working by hand', () => {
+  it('only adds with the + and only takes out with the −', () => {
+    let seed = 7
+    const random = (): number => {
+      seed = (seed * 1103515245 + 12345) % 2147483648
+      return seed / 2147483648
+    }
+    for (let run = 0; run < 60; run++) {
+      const levels = side(
+        [0, 1, 2, 3].flatMap((): [number, number][] => [
+          [60 + random() * 100, -15],
+          [random() * 4, -55],
+        ]),
+      )
+      const lengthSec = levels.length * SIDE_LEVEL_STEP_SEC
+      let split = splitInto(levels, NO_CUTS, 3)
+      for (let step = 0; step < 14; step++) {
+        const before = split.cuts
+        const at = Math.floor(random() * before.length)
+        const gesture = random()
+        if (gesture < 0.2) split = addCut(levels, split, random() * lengthSec)
+        else if (gesture < 0.4 && before.length > 0)
+          split = moveCut(levels, split, at, random() * lengthSec)
+        else if (gesture < 0.55 && before.length > 0) split = removeCut(split, at)
+        else if (gesture < 0.8) {
+          split = splitInto(levels, split, before.length + 2)
+          expect(split.cuts).toEqual(expect.arrayContaining(before))
+          expect(split.cuts.length).toBeLessThanOrEqual(before.length + 1)
+        } else {
+          split = splitInto(levels, split, before.length)
+          expect(before).toEqual(expect.arrayContaining(split.cuts))
+          expect(split.cuts).toHaveLength(Math.max(0, before.length - 1))
+        }
+        split.cuts.slice(1).forEach((cut, i) => {
+          expect(cut.sec - split.cuts[i].sec).toBeGreaterThan(4.99)
+        })
+      }
+    }
+  })
+})
+
 describe('clampCut', () => {
   it('leaves a second within reach as it is', () => {
     expect(clampCut(splitInto(levels, NO_CUTS, 3).cuts, 0, 230, 809)).toBe(230)
@@ -116,6 +272,7 @@ describe('a cut closer than 5 s to its neighbours', () => {
   const skits = {
     cuts: [100, 103, 106, 806].map((sec) => ({ sec, gap: false })),
     parked: [],
+    removed: [],
   }
   const nudge = (index: number, bySeconds: number): number =>
     moveCut(levels, skits, index, skits.cuts[index].sec + bySeconds).cuts[index].sec

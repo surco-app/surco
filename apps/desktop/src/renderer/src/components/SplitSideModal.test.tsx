@@ -201,15 +201,27 @@ describe('SplitSideModal cuts', () => {
     expect(lengths()).toEqual(['3:20', '3:00', '2:40', '1:00'])
   })
 
-  it('stops the + where the side has no more gaps, and the − at one track', async () => {
+  // Songs run together leave no gap to offer, and a + that is off leaves nothing to move.
+  it('goes on past the gaps of the side with the +, and stops the − at one track', async () => {
     await opened()
-    expect(screen.getByTestId('split-side-more')).toHaveAttribute('aria-disabled', 'true')
+    const gaps = [0, 1, 2].map(cutSec)
     more()
-    expect(rows()).toHaveLength(4)
+    expect(rows()).toHaveLength(5)
+    expect([0, 1, 2, 3].map(cutSec)).toEqual(expect.arrayContaining(gaps))
     for (let i = 0; i < 6; i++) fewer()
     expect(rows()).toHaveLength(1)
     expect(screen.getByTestId('split-side-fewer')).toHaveAttribute('aria-disabled', 'true')
     expect(splitButton()).toBeDisabled()
+  })
+
+  it('shows the cut the + adds from close up, ready to be moved', async () => {
+    api.sideLevels.mockResolvedValue(side([600, -15]))
+    await opened()
+    more()
+    more()
+    expect(rows()).toHaveLength(3)
+    const chosen = [0, 1].filter((i) => cut(i).hasAttribute('data-selected'))
+    expect(chosen.map(cutSec)).not.toContain(300)
   })
 
   it('moves the focused cut a tenth with the arrows and a second with Shift', async () => {
@@ -328,6 +340,71 @@ describe('SplitSideModal dragging', () => {
     expect(cutSec(2)).toBe(from)
     expect(cut(2)).toHaveAttribute('data-selected')
     expect(cut(0)).not.toHaveAttribute('data-selected')
+  })
+
+  const press2 = (el: HTMLElement, clientX: number): void => {
+    for (let i = 0; i < 2; i++) {
+      point(el, 'pointerdown', clientX)
+      point(el, 'pointerup', clientX)
+    }
+    point(el, 'dblclick', clientX)
+  }
+
+  it('puts a cut where the wave is double-clicked, ready for the arrows', async () => {
+    await opened()
+    press2(wide('split-side-wave', LENGTH), 100)
+    expect(rows()).toHaveLength(5)
+    expect(cutSec(0)).toBe(100)
+    expect(cut(0)).toHaveFocus()
+    expect(cut(0)).toHaveAttribute('data-selected')
+    expect(within(rows()[1]).getByTestId('split-side-no-gap')).toBeInTheDocument()
+  })
+
+  it('cuts by hand a side with no silences at all', async () => {
+    api.sideLevels.mockResolvedValue(side([600, -15]))
+    await opened()
+    expect(splitButton()).toBeDisabled()
+    press2(wide('split-side-wave', 600), 240)
+    expect(lengths()).toEqual(['4:00', '6:00'])
+    expect(splitButton()).toBeEnabled()
+  })
+
+  it('adds none on top of a cut that is double-clicked', async () => {
+    await opened()
+    press2(wide('split-side-wave', LENGTH), cutSec(0) + 2)
+    expect(rows()).toHaveLength(4)
+  })
+
+  it.each(['Delete', 'Backspace'])('takes the selected cut out with %s', async (key) => {
+    await opened()
+    const [, second, third] = [0, 1, 2].map(cutSec)
+    cut(0).focus()
+    fireEvent.keyDown(cut(0), { key })
+    expect([0, 1].map(cutSec)).toEqual([second, third])
+    // The number does not bring it back while another cut can go.
+    fewer()
+    expect(cutSec(0)).toBe(second)
+  })
+
+  it('leaves the keyboard on a cut after taking the last one out', async () => {
+    await opened()
+    cut(2).focus()
+    fireEvent.keyDown(cut(2), { key: 'Delete' })
+    expect(cut(1)).toHaveFocus()
+  })
+
+  it('takes one cut out per press, however long the key is held', async () => {
+    await opened()
+    cut(0).focus()
+    fireEvent.keyDown(cut(0), { key: 'Delete' })
+    fireEvent.keyDown(document.body, { key: 'Delete', repeat: true })
+    expect(rows()).toHaveLength(3)
+  })
+
+  it('erases text and not a cut while the release is being typed', async () => {
+    await searched()
+    fireEvent.keyDown(field(), { key: 'Backspace' })
+    expect(screen.getByTestId('split-side-count')).toHaveTextContent('4')
   })
 
   it('leaves the cuts alone when the press is far from all of them', async () => {
@@ -952,6 +1029,14 @@ describe('SplitSideModal with a release', () => {
     expect(rows()).toHaveLength(3)
     expect(titles()).toEqual(['Faro', 'Neon', 'Metro'])
     expect(word()).toHaveTextContent('Luz de costa EP')
+  })
+
+  it('moves the corrections with their songs when a cut is taken out by hand', async () => {
+    await matched()
+    correct(3, '4')
+    cut(0).focus()
+    fireEvent.keyDown(cut(0), { key: 'Delete' })
+    expect(titles()).toEqual(['Marea baja', 'Neon', 'Faro'])
   })
 
   it('forgets the correction of a track that was joined to the one before', async () => {
