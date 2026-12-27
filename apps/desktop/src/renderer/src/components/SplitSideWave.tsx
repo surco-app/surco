@@ -193,9 +193,10 @@ export function SplitSideWave({
 
   return (
     <>
+      {/* At its lowest it leaves the list three rows and a half in the smallest window. */}
       <div
         data-testid="split-side-wave"
-        className="relative h-[140px] min-h-[88px] shrink-[999] touch-none overflow-hidden rounded-lg bg-[var(--color-field)]"
+        className="relative h-[140px] min-h-[66px] shrink-[999] touch-none overflow-hidden rounded-lg bg-[var(--color-field)]"
         onPointerDown={grab}
         {...pointer}
       >

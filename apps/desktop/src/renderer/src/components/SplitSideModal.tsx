@@ -57,8 +57,9 @@ import { Tooltip } from './Tooltip'
 const HEAR_AROUND_SEC = 5
 // splitSide refuses a shorter piece, and with it the whole side.
 const MIN_TRACK_SEC = 1
-// The search takes the very box of the list, so that swapping them moves nothing.
-const LIST_BOX = 'h-[220px] min-h-0 shrink'
+// The search takes the very box of the list, so that swapping them moves nothing. Five rows and
+// a half: cut off at the edge of a row, a longer list looks complete.
+const LIST_BOX = 'h-[242px] min-h-0 shrink'
 const LIST = `${LIST_BOX} ${WINDOW_SCROLL}`
 const ROW = 'flex h-11 items-center gap-3 border-b border-[var(--color-line)] text-sm'
 const SKELETON_ROWS = [0, 1, 2]
