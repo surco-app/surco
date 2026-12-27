@@ -155,6 +155,7 @@ export const SOURCE_PROGRAMS: {
         'reorder',
         'rename',
         'moveNode',
+        'sortNodes',
       ]),
       folders: false,
     },
@@ -287,6 +288,7 @@ export interface ProgramEdits {
   fixedNode: SourceProgram['fixedNode']
   canRename: boolean
   canMoveNode: boolean
+  canSortNodes: boolean
   noFolders: boolean
   readsCollection: boolean
 }
@@ -324,6 +326,9 @@ export function programEditsOf({
     fixedNode: sourceProgram && SOURCE_PROGRAMS[sourceProgram].fixedNode,
     canRename: canEdit(sourceEdit, 'rename'),
     canMoveNode: canEdit(sourceEdit, 'moveNode'),
+    canSortNodes:
+      canEdit(sourceEdit, 'sortNodes') &&
+      Boolean(sourceProgram && !SOURCE_PROGRAMS[sourceProgram].crates),
     noFolders: sourceEdit?.folders === false,
     readsCollection: Boolean(sourceProgram && SOURCE_READ[sourceProgram].collection),
   }

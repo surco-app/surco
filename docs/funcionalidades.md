@@ -2922,6 +2922,15 @@ reabre bajo su nombre nuevo cuando Serato ya lo ha escrito (`movedCrateId`,
 avisa de que «ya no está» (`ownRemovals.ts`). Desde v1.54.0 Engine DJ también mueve playlists,
 carpetas y listas inteligentes (ver «Playlists de Engine DJ»).
 
+**Ordenar un grupo por nombre** (sin publicar). En el menú de una carpeta o de un grupo de
+rekordbox, Traktor, Engine DJ o VirtualDJ, «Ordenar por nombre» coloca de una vez todo lo que
+cuelga directamente de ella: playlists, carpetas y listas inteligentes. No entra en las subcarpetas.
+Ordena como se lee («House 2» antes de «House 10», sin distinguir mayúsculas ni acentos), y las
+playlists que hacen de línea separadora se quedan en su sitio, con cada tramo ordenado aparte
+(`childrenByName`, `lib/separatorPlaylist.ts`). Es una sola edición (`sortNodes`,
+`shared/types.ts`), con una sola copia, y el aviso ofrece Deshacer (también ⌘Z), que escribe el orden
+anterior. No sale si el grupo ya está en orden, ni en Serato, que enseña los crates por nombre.
+
 **Playlists de Engine DJ** (nuevo en v1.33.0). En la pestaña de Engine DJ se crean playlists,
 se les añaden pistas (soltándolas o desde el menú de la pista) y se borran. Desde v1.54.0 también
 se renombran y se mueven en el árbol playlists, carpetas y listas inteligentes, se borran listas

@@ -524,6 +524,7 @@
     "filledMeasured_other": "{{count}} pistes omplertes",
     "updatedMeta_one": "Metadades actualitzades en {{count}} pista",
     "updatedMeta_other": "Metadades actualitzades en {{count}} pistes",
+    "folderSorted": "«{{name}}» ordenada per nom",
     "removedFromList_one": "{{count}} pista treta de la llista",
     "removedFromList_other": "{{count}} pistes tretes de la llista",
     "movedToBackups_one": "{{count}} pista moguda a Còpies",
@@ -3321,6 +3322,7 @@
       "name": "Nom",
       "folderMenu": "Accions de la carpeta",
       "exportUsb": "Exportar a USB",
+      "sortByName": "Ordenar per nom",
       "rename": "Canviar el nom",
       "pasteTracklist": "Enganxar una tracklist…",
       "copyTracklist": "Copiar la tracklist",
@@ -3931,7 +3933,8 @@
         "remove": "treure pistes",
         "reorder": "renumerar",
         "insertSeparator": "posar un separador",
-        "moveNode": "moure"
+        "moveNode": "moure",
+        "sortNodes": "ordenar per nom"
       },
       "cues": "cues",
       "tags": "etiquetes",

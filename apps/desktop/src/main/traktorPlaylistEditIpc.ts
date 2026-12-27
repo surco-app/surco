@@ -30,14 +30,14 @@ export function traktorEdit(host: {
         const path = host.collection()
         if (!path) return { applied: false, reason: 'unreadable' }
         const stamp =
-          edit.kind === 'create' || edit.kind === 'delete'
+          edit.kind === 'create' || edit.kind === 'delete' || edit.kind === 'sortNodes'
             ? undefined
             : traktorStamps(readFileSync(path, 'utf8'))[edit.playlistId]
         // A delete takes everything below the node, so a change anywhere in it refuses it.
         const stamps =
           edit.kind === 'delete'
             ? traktorSubtreeStamps(readFileSync(path, 'utf8'), edit.playlistId)
-            : edit.kind === 'create' || stamp === undefined
+            : edit.kind === 'create' || edit.kind === 'sortNodes' || stamp === undefined
               ? {}
               : { [edit.playlistId]: stamp }
         const separator = await surcoSeparatorFor(

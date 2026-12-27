@@ -428,6 +428,17 @@ describe('the replay of the rekordbox queue agrees with the writer: each edit al
   agree('a node moved before itself', () => [
     edit('v1', { kind: 'moveNode', playlistId: '3000', parentId: 'root', beforeId: '3000' }),
   ])
+  agree('a sort of the root, one of its nodes gone', () => [
+    edit('v1', { kind: 'sortNodes', parentId: 'root', ids: ['3000', '9999', '1000'] }),
+  ])
+  agree('a sort of a folder that is not there', () => [
+    edit('v1', { kind: 'sortNodes', parentId: '9999', ids: ['3000'] }),
+  ])
+  agree('a sort of a folder, then a move into it and its undo', () => [
+    edit('v1', { kind: 'sortNodes', parentId: 'root', ids: ['3000', '1000'] }),
+    edit('v2', { kind: 'moveNode', playlistId: '3000', parentId: '1000', beforeId: '2000' }),
+    edit('v3', { kind: 'sortNodes', parentId: 'root', ids: ['1000', '3000'] }),
+  ])
   agree('a delete of a playlist', () => [edit('d1', { kind: 'delete', playlistId: '3000' })])
   agree('a delete of a folder', () => [edit('d1', { kind: 'delete', playlistId: '1000' })])
   agree('an edit of a playlist that is not there', () => [

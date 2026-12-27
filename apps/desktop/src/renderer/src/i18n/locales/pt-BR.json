@@ -524,6 +524,7 @@
     "filledMeasured_other": "{{count}} faixas preenchidas",
     "updatedMeta_one": "Metadados atualizados em {{count}} faixa",
     "updatedMeta_other": "Metadados atualizados em {{count}} faixas",
+    "folderSorted": "“{{name}}” ordenada por nome",
     "removedFromList_one": "{{count}} faixa removida da lista",
     "removedFromList_other": "{{count}} faixas removidas da lista",
     "movedToBackups_one": "{{count}} faixa movida para Cópias",
@@ -3321,6 +3322,7 @@
       "name": "Nome",
       "folderMenu": "Ações da pasta",
       "exportUsb": "Exportar para USB",
+      "sortByName": "Ordenar por nome",
       "rename": "Renomear",
       "pasteTracklist": "Colar tracklist…",
       "copyTracklist": "Copiar tracklist",
@@ -3931,7 +3933,8 @@
         "remove": "tirar faixas",
         "reorder": "renumerar",
         "insertSeparator": "inserir separador",
-        "moveNode": "mover"
+        "moveNode": "mover",
+        "sortNodes": "ordenar por nome"
       },
       "cues": "cues",
       "tags": "tags",

@@ -904,6 +904,16 @@ describe('moving a node', () => {
     expect(outsidePlaylists(nml)).toBe(outsidePlaylists(DOC))
   })
 
+  it('sorts the children of a folder, leaving in its place one the order does not name', () => {
+    const ids = (doc: string) => nodeById(parsePlaylists(doc), 'root')?.children.map((c) => c.id)
+    expect(ids(DOC)).toEqual(['prep', 'folder:Sets', 'folder:Sets#2', 'dnb'])
+    const { nml } = run(
+      op({ kind: 'sortNodes', parentId: 'root', ids: ['gone', 'dnb', 'folder:Sets#2'] }),
+    )
+    expect(ids(nml)).toEqual(['prep', 'folder:Sets', 'dnb', 'folder:Sets#2'])
+    expect(outsidePlaylists(nml)).toBe(outsidePlaylists(DOC))
+  })
+
   it('moves a folder with everything inside it to the end of the root', () => {
     const { nml } = run(
       op(

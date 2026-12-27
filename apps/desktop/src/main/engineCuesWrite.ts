@@ -186,8 +186,9 @@ function plan(db: Database, op: QueueOp, libraryDir: string): Plan {
       },
       notices: [],
       ...(done.unchanged &&
-        'playlistId' in op.edit && {
-          unchangedIn: op.edit.kind === 'moveNode' ? TREE : op.edit.playlistId,
+        ('playlistId' in op.edit || op.edit.kind === 'sortNodes') && {
+          unchangedIn:
+            op.edit.kind === 'moveNode' || op.edit.kind === 'sortNodes' ? TREE : op.edit.playlistId,
         }),
     }
   }
@@ -318,7 +319,10 @@ async function openPlanned(
       const edit = p.op.edit
       return [
         ...('playlistId' in edit ? [edit.playlistId] : []),
-        ...(edit.kind === 'moveNode' || edit.kind === 'create' || edit.kind === 'delete'
+        ...(edit.kind === 'moveNode' ||
+        edit.kind === 'sortNodes' ||
+        edit.kind === 'create' ||
+        edit.kind === 'delete'
           ? [TREE]
           : []),
       ]

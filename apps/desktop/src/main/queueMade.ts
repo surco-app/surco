@@ -58,6 +58,8 @@ export function idsNamedBy(edit: RekordboxPlaylistEdit): string[] {
       return [edit.playlistId, edit.beforeLinkId]
     case 'moveNode':
       return [edit.playlistId, edit.parentId, ...(edit.beforeId ? [edit.beforeId] : [])]
+    case 'sortNodes':
+      return [edit.parentId, ...edit.ids]
   }
 }
 

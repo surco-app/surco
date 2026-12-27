@@ -413,6 +413,11 @@ describe('editedTree', () => {
     expect(next?.[1].children?.[0].children?.[0].id).toBe('D%%B%%C')
     expect(next?.[0].children).toEqual([])
   })
+  it('draws a sorted folder at once, an unnamed child keeping its place', () => {
+    const next = editedTree(TREE, { kind: 'sortNodes', parentId: 'root', ids: ['c', 'A'] })
+    expect(next?.map((n) => n.id)).toEqual(['c', 'b', 'A'])
+    expect(editedTree(TREE, { kind: 'sortNodes', parentId: 'nope', ids: ['c'] })).toBeNull()
+  })
   it('leaves edits that do not change the tree alone', () => {
     expect(editedTree(TREE, { kind: 'add', playlistId: 'b', tracks: [] })).toBeNull()
   })

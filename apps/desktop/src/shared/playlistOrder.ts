@@ -41,3 +41,25 @@ export function reorderedEntries<T extends { linkId?: string }>(
   const first = new Set(linkIds)
   return [...named, ...entries.filter((e) => !e.linkId || !first.has(e.linkId))]
 }
+
+// The children of a folder once it is sorted: the ones named take, in that order, the places
+// they held between them. One not named (hidden in the program, or made since) keeps its own
+// place, and an id that is gone is skipped.
+export function sortedSlots<T>(
+  items: readonly T[],
+  idOf: (item: T) => string,
+  ids: readonly string[],
+): T[] {
+  const placeOf = new Map<string, number>()
+  items.forEach((item, i) => {
+    if (!placeOf.has(idOf(item))) placeOf.set(idOf(item), i)
+  })
+  const from = [...new Set(ids)].flatMap((id) => placeOf.get(id) ?? [])
+  const next = [...items]
+  from
+    .toSorted((a, b) => a - b)
+    .forEach((place, i) => {
+      next[place] = items[from[i]]
+    })
+  return next
+}

@@ -127,6 +127,7 @@ export function seratoEditFiles(
     }
     return files
   }
+  if (edit.kind === 'sortNodes') return files
   const id = edit.playlistId
   if (edit.kind !== 'rename' && edit.kind !== 'delete' && edit.kind !== 'moveNode') return files
   const families = familyByRoot(draft, id, roots)

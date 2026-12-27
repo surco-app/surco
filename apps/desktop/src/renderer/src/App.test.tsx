@@ -3205,6 +3205,49 @@ describe('App VirtualDJ tab', () => {
     return playlist
   }
 
+  it('sorts a VirtualDJ folder in one edit, and Undo writes the order it had', async () => {
+    const list = (name: string): SourceNode => ({
+      id: `Carpeta/${name}`,
+      name,
+      kind: 'playlist',
+      count: 1,
+    })
+    const editPlaylist = vi.fn<ProgramReads['editPlaylist']>().mockResolvedValue({ applied: true })
+    openVirtualdj({
+      dj: djReads({
+        virtualdj: {
+          tree: vi.fn<ProgramReads['tree']>().mockResolvedValue([
+            {
+              id: 'Carpeta',
+              name: 'Carpeta',
+              kind: 'folder',
+              count: 2,
+              children: [list('Techno'), list('House')],
+            },
+          ]),
+          editPlaylist,
+        },
+      }),
+    })
+    await renderApp()
+    fireEvent.click(await screen.findByTestId('source-rail-virtualdj'))
+    fireEvent.contextMenu(await screen.findByTestId('source-node-Carpeta'))
+    fireEvent.click(screen.getByTestId('source-tree-sort'))
+    const undo = await screen.findByRole('button', { name: i18n.t('notices.undo') })
+    expect(editPlaylist.mock.calls.map(([edit]) => edit)).toEqual([
+      { kind: 'sortNodes', parentId: 'Carpeta', ids: ['Carpeta/House', 'Carpeta/Techno'] },
+    ])
+    // The notice outlives the tab: its Undo is for the program sorted, not the one open by then.
+    fireEvent.click(screen.getByTestId('source-rail-tracks'))
+    fireEvent.click(undo)
+    await waitFor(() => expect(editPlaylist).toHaveBeenCalledTimes(2))
+    expect(editPlaylist.mock.calls[1][0]).toEqual({
+      kind: 'sortNodes',
+      parentId: 'Carpeta',
+      ids: ['Carpeta/Techno', 'Carpeta/House'],
+    })
+  })
+
   it('keeps the open VirtualDJ list open under its new name once it is renamed', async () => {
     const playlist = await renameInVirtualdj('Carpeta/Dentro', 'Fuera', [
       {
