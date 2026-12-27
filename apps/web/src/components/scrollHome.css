@@ -453,10 +453,13 @@
 }
 .portada main .win {
   position: relative;
-  width: min(100%, calc((100svh - 150px) / 0.98));
+  width: 100%;
   aspect-ratio: 2274 / 1656;
   transform-style: preserve-3d;
   will-change: transform;
+}
+.portada[data-motion] .win {
+  width: min(100%, calc((100svh - 150px) / 0.98));
 }
 .portada main .win > picture {
   position: absolute;
@@ -653,8 +656,11 @@
   }
   .portada main .win {
     aspect-ratio: 1170 / 870;
-    width: min(88%, calc((100svh - 400px) / 1.12));
+    width: 88%;
     margin-block: 19%;
+  }
+  .portada[data-motion] .win {
+    width: min(88%, max(180px, calc((100svh - 400px) / 1.12)));
   }
   /* The phone's capture is a close-up that leaves the list of playlists out. */
   .portada main [data-part="slot"],

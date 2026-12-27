@@ -409,6 +409,15 @@ describe('the program windows', () => {
     for (let i = 1; i < up.length; i++) expect(up[i - 1] - up[i]).toBeGreaterThan(bar * 0.98)
   })
 
+  // Only the moving scene has to fit one screen. A phone on its side gets the still page, where
+  // that limit left the windows too small to read, or with no width at all.
+  it('give way to the height of the screen only where the scene is held in place', () => {
+    const sizes = css.match(/^ *\.portada[^{}]*\.win \{[^}]*\}/gm) ?? []
+    const limited = sizes.filter((block) => block.includes('svh'))
+    expect(limited).toHaveLength(2)
+    for (const block of limited) expect(block).toContain('[data-motion]')
+  })
+
   it('lift the playlist from the very capture it lies on, and put it back', async () => {
     place(0.45)
     const home = await mount(false, pending)
