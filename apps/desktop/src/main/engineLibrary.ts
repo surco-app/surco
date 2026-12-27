@@ -20,6 +20,7 @@ import { foldEngineWal } from './enginePlaylists'
 import { isEngineDjRunning } from './engineProcess'
 import { whileNobodyReadsEngine } from './engineReadGate'
 import { renameEngineDatabase } from './engineRename'
+import { slowEngineLog } from './engineSlow'
 import { backupOf } from './libraryBackups'
 import { pathKey } from './libraryPathKey'
 import { recordedRekordboxRepoint } from './rekordboxBatch'
@@ -138,8 +139,23 @@ let draining = false
 
 const writing = new Map<string, Promise<unknown>>()
 
+const slowWrite = slowEngineLog((line) => log.warn(line))
+
 export function withEngineDatabase<T>(dbPath: string, task: () => Promise<T>): Promise<T> {
-  const run = (writing.get(dbPath) ?? Promise.resolve()).then(task, task)
+  const asked = performance.now()
+  const timed = async (): Promise<T> => {
+    const began = performance.now()
+    try {
+      return await task()
+    } finally {
+      const [waited, took] = [began - asked, performance.now() - began].map(Math.round)
+      slowWrite(
+        waited + took,
+        `Engine DJ write slow: waited ${waited} ms for the writes before it, took ${took} ms`,
+      )
+    }
+  }
+  const run = (writing.get(dbPath) ?? Promise.resolve()).then(timed, timed)
   writing.set(
     dbPath,
     run.catch(() => {}),

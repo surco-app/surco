@@ -8,6 +8,7 @@ import {
   type EngineReadName,
   emptyEngineRead,
 } from './engineReads'
+import { slowEngineLog } from './engineSlow'
 import type { PathMatchOptions } from './libraryPathKey'
 import type { VolumeNames } from './macVolumeName'
 import type { OwnAnalysisJob, OwnAnalysisRun } from './ownAnalysis'
@@ -150,6 +151,10 @@ export async function readVirtualdj<N extends VirtualdjReadName>(
   return answer as VirtualdjReadAnswer<N>
 }
 
+// Counted from the question, so the wait behind the other programs' reads on the same thread
+// and behind a write shows too.
+const slowRead = slowEngineLog((line) => threadLog.warn(line))
+
 export async function readEngine<N extends EngineReadName>(
   dir: string,
   name: N,
@@ -157,7 +162,10 @@ export async function readEngine<N extends EngineReadName>(
 ): Promise<EngineReadAnswer<N>> {
   if (!dir) return emptyEngineRead(name)
   const job: WorkerJob = { type: 'engineRead', dir, name, arg }
+  const asked = performance.now()
   const answer = await engineReading(() => onCollectionThread(job))
+  const took = Math.round(performance.now() - asked)
+  slowRead(took, `Engine DJ read slow: ${name} answered after ${took} ms`)
   return answer as unknown as EngineReadAnswer<N>
 }
 

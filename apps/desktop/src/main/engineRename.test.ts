@@ -59,6 +59,38 @@ describe('renameEngineDatabase', () => {
     expect(renameWithRetry).toHaveBeenCalledWith('t', 'm.db')
   })
 
+  // A read counts from when it is asked for, and one still in its thread's queue held the save,
+  // and every read after it, for half a minute.
+  it('goes ahead after a moment when the read under way does not have the library open', async () => {
+    Object.defineProperty(process, 'platform', { value: 'win32', configurable: true })
+    vi.mocked(renameWithRetry).mockReset()
+    let end: () => void = () => {}
+    const reading = engineReading(() => new Promise<void>((resolve) => (end = resolve)))
+    const asked = performance.now()
+    await renameEngineDatabase('t', 'm.db', closed)
+    expect(performance.now() - asked).toBeLessThan(2_000)
+    expect(renameWithRetry).toHaveBeenCalledTimes(1)
+    end()
+    await reading
+  })
+
+  // A read through SQLite, or a copy from a slow drive, does hold it for seconds.
+  it('waits for the read to end and tries again when the library was held', async () => {
+    Object.defineProperty(process, 'platform', { value: 'win32', configurable: true })
+    vi.mocked(renameWithRetry).mockReset()
+    vi.mocked(renameWithRetry).mockRejectedValueOnce(held())
+    let end: () => void = () => {}
+    const reading = engineReading(() => new Promise<void>((resolve) => (end = resolve)))
+    const writing = renameEngineDatabase('t', 'm.db', closed)
+    await vi.waitFor(() => expect(renameWithRetry).toHaveBeenCalledTimes(1), 3_000)
+    await new Promise((resolve) => setTimeout(resolve, 700))
+    expect(renameWithRetry).toHaveBeenCalledTimes(1)
+    end()
+    await Promise.all([reading, writing])
+    expect(renameWithRetry).toHaveBeenCalledTimes(2)
+    expect(whoHolds).not.toHaveBeenCalled()
+  })
+
   // Engine opened and closed again within the wait leaves nothing running to find, only a
   // library newer than the one the temp was made from.
   it('leaves alone a library that changed while it waited for a read', async () => {
