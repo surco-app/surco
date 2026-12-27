@@ -4696,9 +4696,11 @@ export default function App(): React.JSX.Element {
   }
   // One for each section: renaming the selection must not take the trim's Deshacer away.
   const [bulkDone, setBulkDone] = useState<{ trim?: BulkDone; output?: BulkDone }>({})
-  const trimsIntact = (trims: Map<string, TrimRange> | undefined): boolean =>
+  const bulkDoneNow = useRef(bulkDone)
+  bulkDoneNow.current = bulkDone
+  const trimsIntact = (trims: Map<string, TrimRange> | undefined, list = tracks): boolean =>
     [...(trims ?? [])].every(([id, trim]) => {
-      const now = tracks.find((t) => t.id === id)?.trim
+      const now = list.find((t) => t.id === id)?.trim
       return now?.startSec === trim.startSec && now?.endSec === trim.endSec
     })
   const shownBulk = (done: BulkDone | undefined) =>
@@ -4774,8 +4776,10 @@ export default function App(): React.JSX.Element {
       }
     }
     // What an earlier press cut on this selection stays on the line with its Deshacer.
-    const earlier = bulkDone.trim?.forIds === forIds ? bulkDone.trim.trims : undefined
-    const kept = trimsIntact(earlier) ? earlier : undefined
+    // Asked now, not at the press: the DJ may have undone it while the waves were read.
+    const last = bulkDoneNow.current.trim
+    const earlier = last?.forIds === forIds ? last.trims : undefined
+    const kept = trimsIntact(earlier, tracksRef.current) ? earlier : undefined
     if (scope.length > 1 && cut.length === 0) {
       const trim = { forIds, text: tr('notices.trimApplied', { count: 0 }), empty: true }
       if (!kept) setBulkDone((done) => ({ ...done, trim }))

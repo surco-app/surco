@@ -11,6 +11,7 @@ import { forgetStaleDrafts } from './cueDrafts'
 import { cueProgramOf, programsOfSave, storedBy } from './cuePrograms'
 import {
   autoMarkOf,
+  cueSessionGeneration,
   draftsToSave,
   forgetDrafts,
   keepAutoMark,
@@ -28,6 +29,7 @@ import { forgetGridReviews } from './forgetGridReviews'
 import type { CollectionSettings } from './gridCollection'
 import { markHandGrids } from './handGrid'
 import { forgetCoveredRefusals } from './proposalRefusals'
+import { saveEntered } from './saveEntered'
 import { saveTaken } from './saveTaken'
 import { answerRelocated, heldOnShiftedAudio, type ShiftedRead } from './shiftedAudioHeld'
 
@@ -171,8 +173,16 @@ export async function saveCueDrafts(
   for (const id of settled) if (isAnswered(id)) keepAutoMarkAnswered(id)
   // The batch's own accept tells its marks itself, once the program has the cues.
   for (const id of settled) {
-    const mark = mineIds.has(id) && isAnswered(id) ? markOnceSavedOf(sent.get(id)) : undefined
-    if (mark) keepAutoMark(id, mark)
+    const mark = isAnswered(id) ? markOnceSavedOf(sent.get(id)) : undefined
+    const req = mine.find((r) => r.contentId === id)
+    if (!mark || !req) continue
+    // Not awaited, so the save is not held up: a program refuses a save only once it applies it,
+    // and the track then still has its proposals to answer.
+    const session = cueSessionGeneration()
+    void saveEntered(client, req).then((entered) => {
+      if (entered && session === cueSessionGeneration() && !unsavedCueTracks().has(id))
+        keepAutoMark(id, mark)
+    })
   }
   // The DJ's save of a track is their look at it, grid included: what Surco adjusted or set
   // aside there is answered, as from the editor. Not a twin's, written with nobody looking.

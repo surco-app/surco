@@ -23418,6 +23418,33 @@ describe('App metadata undo', () => {
     expect(screen.getByTestId('trim-multi-done-undo')).toBeInTheDocument()
   })
 
+  it('keeps a way back for a second trim when the first is undone while it runs', async () => {
+    const peaks = Array.from({ length: 200 }, (_, i) => (i >= 20 && i < 180 ? 0.3 : 0.0005))
+    const wave = { peaks, rms: peaks, durationSec: 100 }
+    let answer = (): void => {}
+    const held = new Promise<void>((r) => (answer = r))
+    const waveform = vi
+      .fn()
+      .mockResolvedValueOnce(wave)
+      .mockRejectedValueOnce(new Error('busy'))
+      .mockImplementation(async () => {
+        await held
+        return wave
+      })
+    setApi({ waveform })
+    await renderApp()
+    const rows = await addTwoTracks()
+    fireEvent.click(rows[1], { metaKey: true })
+    fireEvent.click(await screen.findByTestId('trim-detect-all'))
+    const undo = await screen.findByTestId('trim-multi-done-undo')
+    fireEvent.click(screen.getByTestId('trim-detect-all'))
+    fireEvent.click(undo)
+    await act(async () => answer())
+    expect(await screen.findByTestId('trim-multi-done')).toHaveTextContent(
+      i18n.t('notices.trimApplied', { count: 1 }),
+    )
+  })
+
   it('tells a trim that ends after the DJ moved on in a notice, with its Deshacer', async () => {
     const peaks = Array.from({ length: 200 }, (_, i) => (i >= 20 && i < 180 ? 0.3 : 0.0005))
     let answer = (): void => {}

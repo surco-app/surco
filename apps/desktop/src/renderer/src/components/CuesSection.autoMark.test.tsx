@@ -1530,6 +1530,26 @@ describe('accepting Auto marcar', () => {
     expect(hots()).toHaveLength(0)
   })
 
+  it('keeps the other suggestions of a press that placed none when the DJ accepts one of them', async () => {
+    const calls10 = Array.from({ length: 10 }, (_, i) => ({
+      id: `l${i}`,
+      ms: bar(150 + i * 4),
+      kind: 0,
+      color: null,
+      loop: i > 0,
+    }))
+    setup({ read: { ...READ, cues: calls10 } })
+    await ready()
+    await openFull()
+    await pressAutoMark()
+    await waitFor(() => expect(proposals()).toHaveLength(2))
+    fireEvent.click(screen.getByTestId('cues-memory-next'))
+    fireEvent.keyDown(screen.getByTestId('cues-editor'), { key: 'Backspace' })
+    seekStrip(bar(64))
+    press(`cue-proposal-accept-${bar(64)}`)
+    expect(proposals()).toEqual([`cue-wave-proposal-${bar(128)}`])
+  })
+
   it('keeps Return working after ✕ in full screen', async () => {
     setup()
     await ready()

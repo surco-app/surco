@@ -23,6 +23,7 @@ import {
   cueProfileQuery,
   cueWaveDetailQuery,
   queuedCuesQuery,
+  rereadTrackFileQueries,
   trackCuesQuery,
 } from '../hooks/useTrackCues'
 import type { AcceptedMarks, MarksBefore } from './acceptedMarks'
@@ -133,6 +134,9 @@ export async function autoMarkTracks(client: QueryClient, contentIds: string[]):
     for (const [i, contentId] of contentIds.entries()) {
       if (i > 0) await new Promise((resolve) => setTimeout(resolve, 0))
       if (mine === latestRun) keepAutoMarkRun({ index: i, total: contentIds.length, contentId })
+      // Its read is kept for good, so an analysis the program made since needs asking again.
+      if (autoMarkOf(contentId)?.kind === 'unanalysed')
+        await Promise.all(rereadTrackFileQueries(client, contentId))
       const mark = await autoMarkOne(client, contentId)
       if (session !== cueSessionGeneration()) return
       if (mark) keepAutoMark(contentId, mark)

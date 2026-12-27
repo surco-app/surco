@@ -116,7 +116,6 @@ import {
   useTrackCues,
 } from '../hooks/useTrackCues'
 import { waveformOptions } from '../hooks/useWaveform'
-import { saveEntered } from '../lib/acceptedMarks'
 import { askToApply } from '../lib/appliesLater'
 import { askTraktorCanSave } from '../lib/askTraktorCanSave'
 import {
@@ -254,6 +253,7 @@ import {
 import { undoLastDecision } from '../lib/reviewRunActions'
 import { cueLetter } from '../lib/rowCues'
 import { readsOtherAudio, surcoLeavesAlone } from '../lib/saveCueDrafts'
+import { saveEntered } from '../lib/saveEntered'
 import { queuedAsLeft, saveTaken } from '../lib/saveTaken'
 import { useAppSettings } from '../lib/settingsContext'
 import { answerRelocated, reviewShiftedAudio } from '../lib/shiftedAudioHeld'
@@ -1602,7 +1602,8 @@ function Editing({
   const pressPlaced = useRef<DropProposal[] | null>(null)
   const justGiven = useRef<{ given: DropProposal[]; before: DraftCue[] } | null>(null)
   const placedHere = (ms?: number[]) => {
-    if (proposed !== null && proposed === pressPlaced.current) {
+    // One accepted by its own ✓ leaves the rest to answer, found by a press or not.
+    if (!ms && proposed !== null && proposed === pressPlaced.current) {
       setProposed(null)
       return
     }

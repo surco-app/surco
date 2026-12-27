@@ -358,7 +358,31 @@ describe('saving the marks accepted over a selection', () => {
       () => true,
       () => true,
     )
-    expect(autoMarkOf('103')).toEqual({ kind: 'marked' })
+    await vi.waitFor(() => expect(autoMarkOf('103')).toEqual({ kind: 'marked' }))
+  })
+
+  it('keeps the proposals of a track whose program refuses the draft again on Guardar', async () => {
+    const { client, api } = setup({ refused: ['103'] })
+    await acceptAndSave(client, ['103'])
+    vi.mocked(api.cues.settle).mockClear()
+    await saveCueDrafts(
+      client,
+      settings,
+      () => true,
+      () => true,
+    )
+    await vi.waitFor(() => expect(api.cues.settle).toHaveBeenCalled())
+    await new Promise((r) => setTimeout(r, 20))
+    expect(autoMarkOf('103')).toMatchObject({ kind: 'proposed' })
+  })
+
+  it('finds the breaks of a track the program analysed after it was told as not analysed', async () => {
+    const { client, library } = setup({ reads: { '103': { ...READ, analysed: false } } })
+    await autoMarkTracks(client, ['103'])
+    expect(autoMarkOf('103')).toEqual({ kind: 'unanalysed' })
+    library.set('103', READ)
+    await autoMarkTracks(client, ['103'])
+    expect(autoMarkOf('103')).toMatchObject({ kind: 'proposed' })
   })
 
   it("saves on a retry the drafts a save the program refused left, with that accept's way back", async () => {
