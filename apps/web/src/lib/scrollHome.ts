@@ -547,12 +547,36 @@ export function mountScrollHome(
       t === 1 ? 'none' : `rotateX(${(1 - t) * 38}deg) scale(${mix(0.86, 1, t)})`
   }
 
-  const names = children(part('names'))
-  const windows = children(part('win'))
+  // One window lies down, the others come out from under it, and they stand up in a row with every
+  // title in sight. All of them hold the same playlist, so its row rises while they part.
+  const deck = part('win')
+  const windows = children(deck).slice(0, PROGRAMS.length)
+  const [slot, row] = ['slot', 'row'].map(part)
   function programs(p: number) {
-    const n = Math.min(PROGRAMS.length - 1, Math.floor(p * PROGRAMS.length))
-    names.forEach((el, i) => void el.classList.toggle('on', !moving || i === n))
-    windows.forEach((el, i) => void el.classList.toggle('on', i === n))
+    const w = deck.offsetWidth
+    const small = isSmall()
+    const land = smooth(seg(p, 0.6, 0.9))
+    const tilt = smooth(seg(p, 0.03, 0.32)) * (1 - land)
+    const gap = w * (small ? 0.24 : 0.2)
+    // The height of the title bar in each capture, so what shows of a window is its title.
+    const step = deck.offsetHeight * (small ? 0.17 : 0.11)
+    const parted = (i: number) => (i ? smooth(seg(p, 0.06 + i * 0.06, 0.26 + i * 0.08)) : 0)
+    const spread = (parted(1) + parted(2) + parted(3)) / 2
+    deck.style.transform = [
+      `translate3d(0,${step * 1.5 * land}px,0)`,
+      `scale(${mix(1, small ? 0.8 : 0.84, tilt)})`,
+      `rotateX(${56 * tilt}deg) rotateZ(${-38 * tilt}deg)`,
+      `translate3d(0,0,${gap * spread * tilt}px)`,
+    ].join(' ')
+    windows.forEach((el, i) => {
+      const down = gap * i * parted(i) * (1 - land) + i * 0.6
+      el.style.transform = `translate3d(0,${-step * i * land}px,${-down}px) scale(${1 - 0.045 * i * land})`
+      el.style.visibility = i && !parted(i) ? 'hidden' : 'visible'
+    })
+    const up = smooth(seg(p, 0.03, 0.2)) * (1 - smooth(seg(p, 0.56, 0.76)))
+    row.style.transform = `translate3d(0,0,${0.5 + w * 0.13 * up}px) scale(${1 + 0.06 * up})`
+    row.style.setProperty('--up', String(up))
+    slot.style.opacity = up ? '1' : '0'
   }
 
   const progress = (r: DOMRect) => clamp(-r.top / (r.height - innerHeight))
@@ -563,7 +587,7 @@ export function mountScrollHome(
     [part('quality'), quality, 1],
     [part('crate'), crate, 0],
     [cueSection, cues, 1],
-    [part('programs'), programs, 0.3],
+    [part('programs'), programs, 1],
     [part('close'), closing, 1],
   ]
   const DARK = ['quality', 'cues', 'close']
