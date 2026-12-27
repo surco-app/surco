@@ -21,7 +21,8 @@ const BIG_STEP_SEC = 1
 // is worth decoding.
 const SETTLE_MS = 40
 
-// Dimmed as in Recorte: what no track keeps.
+// Dimmed as in Recorte: what no track keeps. Here it is mostly silence, with no wave to dim, and
+// in the light theme the panel over the field is white over white: a little ink makes it show.
 function LeftOut({
   stretches,
   fromSec,
@@ -43,7 +44,7 @@ function LeftOut({
             data-testid={testid}
             data-stretch={`${startSec.toFixed(1)}-${endSec.toFixed(1)}`}
             aria-hidden="true"
-            className="pointer-events-none absolute inset-y-0 min-w-0.5 bg-[var(--color-panel)]/70"
+            className="pointer-events-none absolute inset-y-0 min-w-0.5 bg-[color-mix(in_srgb,var(--color-fg)_14%,var(--color-panel))]/70"
             style={{
               left: `${((startSec - fromSec) / spanSec) * 100}%`,
               width: `${((endSec - startSec) / spanSec) * 100}%`,
