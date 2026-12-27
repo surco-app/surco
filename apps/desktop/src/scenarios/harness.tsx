@@ -1307,6 +1307,7 @@ function scenarioApi(
       loadAppleMusicLibraryCached: () => invokeMain('applemusic:libraryCached'),
       appleMusicFileEntries: (candidates, launch) =>
         invokeMain('applemusic:fileEntries', candidates, launch),
+      cancelMusicFileEntries: () => invokeMain('applemusic:cancelFileEntries'),
       loadMusicReview: () => invokeMain('applemusic:reviewDump'),
       applyMusicFixes: (fixes) => invokeMain('applemusic:applyFixes', fixes),
       cancelMusicFixes: () => invokeMain('applemusic:cancelFixes'),

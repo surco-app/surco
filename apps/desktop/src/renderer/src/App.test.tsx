@@ -25703,6 +25703,7 @@ describe('App list review', () => {
     listApi({
       platform: 'darwin',
       loadMusicReview: vi.fn().mockResolvedValue([]),
+      cancelMusicFileEntries: vi.fn().mockResolvedValue(undefined),
       appleMusicFileEntries: vi.fn().mockResolvedValue({ consulted: false, entries: {} }),
     })
     await renderApp()
@@ -25721,6 +25722,7 @@ describe('App list review', () => {
     listApi({
       platform: 'darwin',
       loadMusicReview: vi.fn().mockResolvedValue([]),
+      cancelMusicFileEntries: vi.fn().mockResolvedValue(undefined),
       appleMusicFileEntries: vi.fn().mockResolvedValue({ consulted: false, entries: {} }),
     })
     await renderApp()

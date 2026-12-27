@@ -54,6 +54,10 @@ export interface RemovalHooks {
 export interface ReviewSource {
   kind: 'music' | 'list'
   load: () => Promise<ReviewLoad>
+  // What the review can show before `load` has Music's answer; without it, it waits for that.
+  preview?: () => ReviewLoad
+  // The review closed: whatever it was still asking has nobody waiting for it.
+  close?: () => void
   locate: (id: string) => Promise<string>
   applyFixes: (fixes: ReviewFix[]) => Promise<ReviewOutcome[]>
   onProgress: (cb: (p: MusicFixProgress) => void) => () => void

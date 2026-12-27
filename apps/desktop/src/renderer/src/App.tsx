@@ -15,11 +15,11 @@ import { useTranslation } from 'react-i18next'
 import { ALL_TRACKS_ID } from '../../shared/allTracks'
 import { autoMatchAvailable, autoMatchProviders } from '../../shared/autoMatch'
 import { trashLimits } from '../../shared/backupPolicy'
+import { DEFAULT_SEPARATOR } from '../../shared/csv'
 import { CUE_FLOW_EXT, type SharedFlow, unpackCueFlow } from '../../shared/cueFlowPackage'
 import { DEFAULT_CUE_GRID_TOLERANCE } from '../../shared/cueGrid'
 import type { CueJumpBars } from '../../shared/cueJump'
 import type { CueQuantize } from '../../shared/cueQuantize'
-import { DEFAULT_SEPARATOR } from '../../shared/csv'
 import { effectiveMeta } from '../../shared/customFields'
 import {
   CUE_PROGRAMS,
@@ -7601,6 +7601,7 @@ export default function App(): React.JSX.Element {
   // A conversion writes the same files and library databases the review would, so the
   // review holds its writes until it ends.
   const reviewBusy = batching || tracks.some((t) => t.status === 'processing')
+  const reviewIsBusy = useStableCallback(() => reviewBusy)
   const reviewAction = useMemo(
     () =>
       review !== null && !batching ? <MusicReviewToolbarAction busy={reviewBusy} /> : undefined,
@@ -7683,6 +7684,7 @@ export default function App(): React.JSX.Element {
               }
               onFilesChanged={onReviewFilesChanged}
               genreSeparator={settings?.genreSeparator}
+              isBusy={reviewIsBusy}
             >
               <div className="relative">
                 <MusicReviewTopProgress

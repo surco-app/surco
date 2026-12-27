@@ -94,6 +94,7 @@ interface Options {
   saveIgnored: (keys: string[]) => void
   onFilesChanged: (updates: ReviewedFileUpdate[]) => void
   genreSeparator?: string
+  isBusy?: () => boolean
 }
 
 function Owner({

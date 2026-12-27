@@ -131,7 +131,8 @@ function Confirm({
     {},
   )
   const repairs = Object.values(damage).reduce((a, b) => a + b, 0)
-  const noMusic = review.kind === 'list' && review.musicConsulted === undefined
+  const noMusic =
+    review.kind === 'list' && review.musicConsulted === undefined && !review.musicPending
   const applyRef = useRef<HTMLButtonElement>(null)
   const cancelRef = useRef<HTMLButtonElement>(null)
   // Duplicates go to the Trash with no undo, so a reflex Enter lands on Cancel, as in
@@ -1273,6 +1274,11 @@ export function MusicReview({
                 t('damage.unread', { library: LIBRARY_NAME[library] }),
               ),
             ].join(' · ')}
+            {review.musicPending && (
+              <span data-testid="list-review-music-pending" aria-live="polite">
+                {` · ${t('listReview.phase.checkingMusic')}…`}
+              </span>
+            )}
             {review.damageLoading && (
               <span data-testid="list-review-damage-loading" aria-live="polite">
                 {` · ${t('damage.loading')}`}
@@ -1453,7 +1459,7 @@ export function MusicReviewAction({
   // removes all its copies, Music deletions included, in that same single call.
   const stoppable =
     !review.undoing &&
-    review.phase?.name !== 'checking-music' &&
+    !(review.phase?.name === 'checking-music' && !review.phase.waiting) &&
     !(review.kind === 'list' && review.phase?.name === 'duplicates')
   // Nothing is reserved until there is something to apply, so entering a review that finds
   // nothing leaves the toolbar where it was. Once in, Apply stays until the review closes:
