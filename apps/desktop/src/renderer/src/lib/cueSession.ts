@@ -418,6 +418,18 @@ export function keepAutoMark(contentId: string, mark: AutoMark): void {
   notify()
 }
 
+// What a track's mark becomes once the draft an accept left is saved, by whatever path. Tied to
+// that very draft: one the DJ edited since is told by the editor that saves it.
+const markOnceSaved = new WeakMap<CueDraft, AutoMark>()
+
+export function keepMarkOnceSaved(draft: CueDraft, mark: AutoMark): void {
+  markOnceSaved.set(draft, mark)
+}
+
+export function markOnceSavedOf(draft: CueDraft | undefined): AutoMark | undefined {
+  return draft && markOnceSaved.get(draft)
+}
+
 export function forgetAutoMark(contentId: string): void {
   if (!marks.has(contentId)) return
   const next = new Map(marks)

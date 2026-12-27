@@ -1460,6 +1460,7 @@
         "savedIn_other": "{{cues}} em {{count}} faixas",
         "pending_one": "{{count}} aceita sem salvar",
         "pending_other": "{{count}} aceitas sem salvar",
+        "nonePlaced": "Não foi possível colocar nenhum cue",
         "undo": "Desfazer",
         "undoSkipped_one": "{{count}} mudou desde então e fica como está",
         "undoSkipped_other": "{{count}} mudaram desde então e ficam como estão",

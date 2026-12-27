@@ -1460,6 +1460,7 @@
         "savedIn_other": "{{cues}} en {{count}} pistas",
         "pending_one": "{{count}} aceptada sin guardar",
         "pending_other": "{{count}} aceptadas sin guardar",
+        "nonePlaced": "No se ha podido colocar ningún cue",
         "undo": "Deshacer",
         "undoSkipped_one": "{{count}} ha cambiado desde entonces y no se toca",
         "undoSkipped_other": "{{count}} han cambiado desde entonces y no se tocan",

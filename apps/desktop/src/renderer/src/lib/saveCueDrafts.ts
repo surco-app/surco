@@ -13,11 +13,13 @@ import {
   autoMarkOf,
   draftsToSave,
   forgetDrafts,
+  keepAutoMark,
   keepAutoMarkAnswered,
   keepAutoSaveTried,
   keepQueueRefused,
   keptDrafts,
   keptRelocated,
+  markOnceSavedOf,
   unsavedCueTracks,
 } from './cueSession'
 import { recordCueEdits } from './cueTasteEdits'
@@ -84,9 +86,13 @@ export async function saveCueDrafts(
 ): Promise<CueDraftsSaved | null> {
   // A track that still holds suggestions nobody answered is half done: learning from it would
   // teach a «no» where the DJ said nothing. Told now, as a wait could answer them meanwhile.
+  const acceptedNow = new Map(keptDrafts().map((d) => [d.contentId, d.draft]))
   const waiting = new Set(
     [...unsavedCueTracks()].filter(
-      (id) => autoMarkOf(id)?.kind === 'proposed' && !opts.accepted?.has(id),
+      (id) =>
+        autoMarkOf(id)?.kind === 'proposed' &&
+        !opts.accepted?.has(id) &&
+        markOnceSavedOf(acceptedNow.get(id))?.kind !== 'marked',
     ),
   )
   await forgetStaleDrafts(client)
@@ -163,6 +169,11 @@ export async function saveCueDrafts(
     .map((r) => r.contentId)
     .filter((id) => !skipped.has(id) && (!now.has(id) || now.get(id) === sent.get(id)))
   for (const id of settled) if (isAnswered(id)) keepAutoMarkAnswered(id)
+  // The batch's own accept tells its marks itself, once the program has the cues.
+  for (const id of settled) {
+    const mark = mineIds.has(id) && isAnswered(id) ? markOnceSavedOf(sent.get(id)) : undefined
+    if (mark) keepAutoMark(id, mark)
+  }
   // The DJ's save of a track is their look at it, grid included: what Surco adjusted or set
   // aside there is answered, as from the editor. Not a twin's, written with nobody looking.
   // Not awaited: the cues are saved, and a failure here must not read as a failed save.

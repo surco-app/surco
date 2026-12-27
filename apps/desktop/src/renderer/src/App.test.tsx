@@ -23394,6 +23394,51 @@ describe('App metadata undo', () => {
     )
   })
 
+  it('keeps the Deshacer of a trim when the same selection is then renamed or trimmed again', async () => {
+    const peaks = Array.from({ length: 200 }, (_, i) => (i >= 20 && i < 180 ? 0.3 : 0.0005))
+    const flat = peaks.map(() => 0.3)
+    const waveform = vi
+      .fn()
+      .mockResolvedValueOnce({ peaks, rms: peaks, durationSec: 100 })
+      .mockResolvedValue({ peaks: flat, rms: flat, durationSec: 100 })
+    setApi({ waveform, readTags: vi.fn().mockResolvedValue({ title: 'Song', artist: 'Artist' }) })
+    await renderApp()
+    const rows = await addTwoTracks()
+    fireEvent.click(rows[1], { metaKey: true })
+    fireEvent.click(await screen.findByTestId('trim-detect-all'))
+    await screen.findByTestId('trim-multi-done-undo')
+    fireEvent.click(screen.getByTestId('regenerate-output-names-all'))
+    await screen.findByTestId('output-multi-done')
+    expect(screen.getByTestId('trim-multi-done-undo')).toBeInTheDocument()
+    fireEvent.click(screen.getByTestId('trim-detect-all'))
+    await act(async () => new Promise((r) => setTimeout(r, 30)))
+    expect(screen.getByTestId('trim-multi-done')).toHaveTextContent(
+      i18n.t('notices.trimApplied', { count: 1 }),
+    )
+    expect(screen.getByTestId('trim-multi-done-undo')).toBeInTheDocument()
+  })
+
+  it('tells a trim that ends after the DJ moved on in a notice, with its Deshacer', async () => {
+    const peaks = Array.from({ length: 200 }, (_, i) => (i >= 20 && i < 180 ? 0.3 : 0.0005))
+    let answer = (): void => {}
+    const held = new Promise<void>((r) => (answer = r))
+    setApi({
+      waveform: vi.fn(async () => {
+        await held
+        return { peaks, rms: peaks, durationSec: 100 }
+      }),
+    })
+    await renderApp()
+    const rows = await addTwoTracks()
+    fireEvent.click(rows[1], { metaKey: true })
+    fireEvent.click(await screen.findByTestId('trim-detect-all'))
+    fireEvent.click(screen.getAllByTestId('track-row')[0])
+    await act(async () => answer())
+    expect(await screen.findByTestId('app-notice-action')).toHaveTextContent(
+      i18n.t('notices.trimUndo'),
+    )
+  })
+
   it('ends a trim over a selection that cut nothing with a line and no ✓, since nothing was done', async () => {
     const peaks = Array.from({ length: 200 }, () => 0.3)
     setApi({ waveform: vi.fn().mockResolvedValue({ peaks, rms: peaks, durationSec: 100 }) })

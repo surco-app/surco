@@ -37,6 +37,7 @@ import {
   resetCueSession,
   unsavedCueTracks,
 } from './cueSession'
+import { saveCueDrafts } from './saveCueDrafts'
 
 const dropProposals = vi.hoisted(() =>
   vi.fn<(input: DropInput, taste: DropTaste | null) => DropProposal[]>(),
@@ -320,6 +321,44 @@ describe('saving the marks accepted over a selection', () => {
     expect(result).toEqual({ ok: false, program: 'rekordbox' })
     expect([...unsavedCueTracks()]).toEqual(['103'])
     expect(autoMarkOf('103')).toMatchObject({ kind: 'proposed' })
+  })
+
+  it('keeps the way back of a twin its own program wrote when the track was refused', async () => {
+    const TWIN = 'traktor:M/:m/:103.wav'
+    const { client, library } = setup({
+      twins: { '/m/103.wav': { traktor: TWIN } },
+      reads: { [TWIN]: { ...READ, contentId: TWIN, cues: [hot('1', bar(8))] } },
+      refused: ['103'],
+    })
+    const { result } = await acceptAndSave(client, ['103'])
+    expect(result).toMatchObject({ ok: true, saved: [], pending: 1, programs: ['traktor'] })
+    expect(result?.ok && result.refused).toBe('rekordbox')
+    expect(beforesOf(result).map((b) => b.contentId)).toEqual([TWIN])
+    await undoAcceptedMarks(client, beforesOf(result), settings, () => true)
+    expect(library.get(TWIN)?.cues.map((c) => c.ms)).toEqual([bar(8)])
+  })
+
+  // Accepted over the DJ's own changes, the cues wait for Guardar. Once saved, still listing the
+  // track as proposed offered to accept what the program already had.
+  it('marks a track whose accepted cues went on a draft of the DJ once that draft is saved', async () => {
+    const { client } = setup()
+    await autoMarkTracks(client, ['103'])
+    keepDraft(
+      '103',
+      cueDraftKey('103', 'f0', null),
+      startDraft([{ ms: bar(8), kind: 1, color: null }], MIX_IN.id),
+      { path: '/m/103.wav', label: '103', fingerprint: 'f0' },
+    )
+    const accepted = await acceptAutoMarks(client, [target('103')], settings)
+    expect(await saveAcceptedMarks(client, accepted, settings, () => true)).toBeNull()
+    expect(autoMarkOf('103')).toMatchObject({ kind: 'proposed' })
+    await saveCueDrafts(
+      client,
+      settings,
+      () => true,
+      () => true,
+    )
+    expect(autoMarkOf('103')).toEqual({ kind: 'marked' })
   })
 
   it("saves on a retry the drafts a save the program refused left, with that accept's way back", async () => {
@@ -718,7 +757,7 @@ describe('undoing the marks accepted over a selection', () => {
     expect(undone).toMatchObject({ skipped: 1, tracks: [{ contentId: '103', outcome: 'changed' }] })
   })
 
-  it('reads every track at once, so a large selection does not wait track by track', async () => {
+  it('reads the tracks a few at a time, so a large selection neither waits track by track nor floods the program', async () => {
     const { api, client } = setup()
     const { result } = await acceptAndSave(client, ['103', '104'])
     const asked = new Set<string>()
@@ -735,6 +774,50 @@ describe('undoing the marks accepted over a selection', () => {
       new Promise((r) => setTimeout(() => r('waited'), 200)),
     ])
     expect(undone).toMatchObject({ ok: true, skipped: 0 })
+  })
+
+  it('never checks more than a few tracks of a large selection at once, on accept or on undo', async () => {
+    const { api, client } = setup()
+    const ids = Array.from({ length: 30 }, (_, i) => String(200 + i))
+    let running = 0
+    let most = 0
+    const slow =
+      <T>(answer: T) =>
+      async (): Promise<T> => {
+        most = Math.max(most, ++running)
+        await new Promise((r) => setTimeout(r, 1))
+        running--
+        return answer
+      }
+    vi.mocked(api.cues.settle).mockImplementation(slow(undefined))
+    const { result } = await acceptAndSave(client, ids)
+    expect(most).toBeGreaterThan(1)
+    expect(most).toBeLessThanOrEqual(4)
+    most = 0
+    // The whole track, wave and grid, is what weighs on the main process.
+    const read = vi.mocked(api.cues.trackCues).getMockImplementation() as Api['cues']['trackCues']
+    vi.mocked(api.cues.trackCues).mockImplementation(async (id) => {
+      await slow(undefined)()
+      return read(id)
+    })
+    await undoAcceptedMarks(client, beforesOf(result), settings, () => true)
+    expect(most).toBeGreaterThan(1)
+    expect(most).toBeLessThanOrEqual(4)
+  })
+
+  // rekordbox closed between the read and the drop: the save has gone from the queue into the
+  // library, and dropping it there does nothing.
+  it('puts back a waiting save the program wrote just before it was dropped, instead of calling it undone', async () => {
+    const { api, client, applyQueue, library } = setup({
+      reads: { '103': { ...READ, cues: [hot('a', bar(8))] } },
+      open: ['103'],
+    })
+    const { result } = await acceptAndSave(client, ['103'])
+    vi.mocked(api.cues.undo).mockImplementationOnce(async (id) => applyQueue(id))
+    const undone = await undoAcceptedMarks(client, beforesOf(result), settings, () => true)
+    expect(undone.tracks).toEqual([{ contentId: '103', outcome: 'back' }])
+    expect(library.get('103')?.cues.map((c) => c.ms)).toEqual([bar(8)])
+    expect(autoMarkOf('103')).toMatchObject({ kind: 'proposed' })
   })
 
   it('skips a track the DJ started editing again, so their draft is not written over', async () => {
@@ -998,5 +1081,12 @@ describe('the last result of accepting over a selection', () => {
     expect(result.current).toBeNull()
     rerender({ ids: '103,104' })
     expect(result.current).toEqual(done)
+  })
+
+  it('goes with the collection, whose ids name other tracks in the next one', () => {
+    const { result } = renderHook(() => useMarksDone('103,104'))
+    act(() => keepMarksDone(done))
+    act(() => resetCueSession())
+    expect(result.current).toBeNull()
   })
 })

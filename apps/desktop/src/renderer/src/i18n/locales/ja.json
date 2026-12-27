@@ -1460,6 +1460,7 @@
         "savedIn_other": "{{count}} トラックで{{cues}}",
         "pending_one": "{{count}} 件は採用済み、未保存",
         "pending_other": "{{count}} 件は採用済み、未保存",
+        "nonePlaced": "キューを配置できませんでした",
         "undo": "元に戻す",
         "undoSkipped_one": "{{count}} 件はその後変わったため、そのままにします",
         "undoSkipped_other": "{{count}} 件はその後変わったため、そのままにします",

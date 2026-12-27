@@ -1865,6 +1865,28 @@ describe('pending proposals', () => {
     })
   })
 
+  // Deleting a placed CALL is the DJ's own edit: asked again, the next mark key would accept a
+  // suggestion at the old place instead of marking where they are.
+  it('does not bring back an accepted suggestion when the DJ deletes its cues, until the accept is undone', async () => {
+    suggested()
+    setup()
+    await ready()
+    await reviewing()
+    fireEvent.click(screen.getByTestId('cues-auto-accept'))
+    expect(proposals()).toEqual([])
+    expect(realMarks().length).toBeGreaterThan(0)
+    fireEvent.click(screen.getByTestId('cues-clear-all'))
+    expect(realMarks()).toHaveLength(0)
+    expect(proposals()).toEqual([])
+    const undo = () =>
+      fireEvent.keyDown(screen.getByTestId('cues-editor'), { key: 'z', metaKey: true })
+    undo()
+    expect(realMarks().length).toBeGreaterThan(0)
+    expect(proposals()).toEqual([])
+    undo()
+    expect(proposals()).toHaveLength(2)
+  })
+
   it('gives the suggestions back when the accepted cues are discarded', async () => {
     suggested()
     setup()

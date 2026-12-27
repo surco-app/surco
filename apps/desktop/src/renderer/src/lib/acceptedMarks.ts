@@ -6,7 +6,8 @@ import { type DjProgram, programOf } from '../../../shared/djProgram'
 import { editableGridOf } from '../../../shared/gridEdit'
 import type { QueuedCues, SaveCuesRequest, TrackCueRow, TrackCues } from '../../../shared/types'
 import { queuedCuesQuery, trackCuesQuery } from '../hooks/useTrackCues'
-import { cueProgramOf } from './cuePrograms'
+import { mapWithConcurrency } from './concurrency'
+import { cueProgramOf, programsOfSave } from './cuePrograms'
 import {
   type AutoMark,
   cueDraftKey,
@@ -14,6 +15,7 @@ import {
   keepAutoMark,
   keepDraft,
   keptDrafts,
+  onCueSessionReset,
   unsavedCueTracks,
 } from './cueSession'
 import type { TwinSettings } from './cueTwins'
@@ -77,6 +79,10 @@ interface MarksBack {
   skipped: number
   tracks: { contentId: string; outcome: MarksBackOutcome }[]
 }
+
+// Each check reads a whole track in the main process, so a large selection goes a few at a time,
+// as Save all does.
+const CHECKS_AT_ONCE = 4
 
 const near = (a: number, b: number): boolean => Math.abs(a - b) <= SAME_POSITION_MS
 
@@ -152,7 +158,7 @@ export async function saveAcceptedMarks(
   if (!done.ok) return done.program ? { ok: false, program: done.program } : { ok: false }
   // Main wrote none of them: analysed on another audio since they were read.
   if (done.mine.length === 0) return { ok: false, program: programOf(mine[0].contentId) }
-  const taken = await Promise.all(done.mine.map((r) => saveEntered(client, r)))
+  const taken = await mapWithConcurrency(done.mine, CHECKS_AT_ONCE, (r) => saveEntered(client, r))
   const refused = done.mine.filter((_, at) => !taken[at])
   // A refused save leaves the track as an up-front refusal does: its proposals, and the
   // accepted cues as a draft for Guardar, on the read the program still holds. One the DJ
@@ -170,7 +176,8 @@ export async function saveAcceptedMarks(
       null,
     )
   }
-  if (refused.length === done.mine.length)
+  // A twin is written by its own program, which may take it when the track's own turned it down.
+  if (refused.length === done.mine.length && done.twins.length === 0)
     return { ok: false, program: programOf(refused[0].contentId) }
   const entered = done.mine.filter((_, at) => taken[at])
   const written = mine.filter((a) => entered.some((r) => r.contentId === a.contentId))
@@ -178,9 +185,13 @@ export async function saveAcceptedMarks(
   // One edited while the save ran keeps its draft: written, yet still pending for the DJ.
   const saved = written.filter((a) => !unsavedCueTracks().has(a.contentId))
   const befores = written.flatMap((a) => (a.before ? [a.before] : []))
-  // Every twin was planned from one of the written tracks, the first with its file.
-  const twins = befores
-    .filter((b, at) => befores.findIndex((o) => o.path === b.path) === at)
+  // Every twin was planned from one of the tracks sent, the first with its file. One planned from
+  // a refused track was still written, so it needs its way back too.
+  const twins = mine
+    .flatMap((a) =>
+      a.before && done.mine.some((r) => r.contentId === a.contentId) ? [a.before] : [],
+    )
+    .filter((b, at, all) => all.findIndex((o) => o.path === b.path) === at)
     .flatMap((source) =>
       done.twins
         .filter((req) => req.path === source.path)
@@ -194,7 +205,7 @@ export async function saveAcceptedMarks(
     ok: true,
     saved,
     pending: accepted.length - saved.length,
-    programs: done.programs,
+    programs: refused.length > 0 ? programsOfSave([...entered, ...done.twins]) : done.programs,
     befores: [...befores, ...twins],
     done: { ...done, mine: entered },
     ...(refused.length > 0 && { refused: programOf(refused[0].contentId) }),
@@ -206,6 +217,11 @@ function keeps(contentId: string, cue: WantedCue): boolean {
   const program = cueProgramOf(contentId)
   return cue.kind === 0 ? program.writesCalls : program.slots.kinds.includes(cue.kind)
 }
+
+const holds = (contentId: string, cues: TrackCueRow[], wanted: WantedCue[]): boolean =>
+  wanted
+    .filter((w) => keeps(contentId, w))
+    .every((w) => cues.some((c) => c.kind === w.kind && near(c.ms, w.ms)))
 
 // cues.save resolves once the program has the save, and a program may still refuse it when it
 // applies it (too many cues, or cues changed under it) with only a notice. So the program is
@@ -220,9 +236,7 @@ export async function saveEntered(client: QueryClient, req: SaveCuesRequest): Pr
     ])
     if (queued !== null && sameSave(queued, req)) return true
     if (!read) return true
-    return req.wanted
-      .filter((w) => keeps(req.contentId, w))
-      .every((w) => read.cues.some((c) => c.kind === w.kind && near(c.ms, w.ms)))
+    return holds(req.contentId, read.cues, req.wanted)
   } catch {
     return true
   }
@@ -280,7 +294,7 @@ const loopIdsOf = (before: MarksBefore, had: WantedCue[], back: WantedCue[]): st
 
 // Puts each track back as it was before the accept and saves them all in one write. A track
 // is skipped, and said so, when the DJ changed it since in Surco or in the program. The reads
-// all go out at once, so a large selection does not wait for each track in turn.
+// go out a few at a time, so a large selection neither waits track by track nor stalls the app.
 export async function undoAcceptedMarks(
   client: QueryClient,
   befores: MarksBefore[],
@@ -289,14 +303,64 @@ export async function undoAcceptedMarks(
 ): Promise<MarksBack> {
   const outcomes = new Map<string, MarksBackOutcome>()
   const putBack: { before: MarksBefore; draft: CueDraft }[] = []
-  const reads = await Promise.all(
-    befores.map(({ contentId }) =>
-      Promise.all([
-        client.fetchQuery({ ...queuedCuesQuery(contentId), staleTime: 0 }),
-        client.fetchQuery({ ...trackCuesQuery(contentId), staleTime: 0 }).catch(() => null),
-      ]),
-    ),
+  const readNow = (contentId: string) =>
+    client.fetchQuery({ ...trackCuesQuery(contentId), staleTime: 0 }).catch(() => null)
+  const reads = await mapWithConcurrency(befores, CHECKS_AT_ONCE, ({ contentId }) =>
+    Promise.all([
+      client.fetchQuery({ ...queuedCuesQuery(contentId), staleTime: 0 }),
+      readNow(contentId),
+    ]),
   )
+  const takenOut: MarksBefore[] = []
+  const writeBack = (
+    before: MarksBefore,
+    had: WantedCue[],
+    read: TrackCues | null,
+    queued: QueuedCues | null,
+    ours: boolean,
+  ): void => {
+    const { contentId } = before
+    if (!savable(contentId)) {
+      outcomes.set(contentId, 'locked')
+      return
+    }
+    // Our save still waits, so the program holds what it held when we queued it, unless the DJ
+    // edited the track there since: then writing back would throw that edit away.
+    const moved = ours && read !== null && read.fingerprint !== before.wrote.fingerprint
+    // With a joined accept whose first save the program wrote, the cues it holds are that
+    // save's: they are found by where they sit, never by the ids they had before it.
+    const verbatim = ours && before.joined !== 'written'
+    const back =
+      !read || moved
+        ? null
+        : verbatim
+          ? had
+          : cuesBack(contentId, read.cues, had, before.wrote.wanted)
+    if (!read || !back) {
+      outcomes.set(contentId, 'changed')
+      return
+    }
+    const earlier = verbatim ? before.fromQueue : null
+    const programGrid = earlier ? editableGridOf(read.grid) : null
+    const draft = earlier
+      ? startDraft(
+          back,
+          before.flowId,
+          before.loopIds,
+          earlier.grid ?? programGrid,
+          earlier.gridFingerprint ?? read.gridFingerprint,
+          programGrid,
+        )
+      : startDraft(back, before.flowId, loopIdsOf(before, had, back))
+    keepDraft(
+      contentId,
+      cueDraftKey(contentId, read.fingerprint, queued),
+      draft,
+      { path: before.path, label: before.label, fingerprint: read.fingerprint },
+      ours ? queued : null,
+    )
+    putBack.push({ before, draft })
+  }
   for (const [at, before] of befores.entries()) {
     const { contentId } = before
     const had = before.cues
@@ -322,50 +386,34 @@ export async function undoAcceptedMarks(
         () => true,
         () => false,
       )
-      outcomes.set(contentId, dropped ? 'dropped' : 'failed')
-      if (dropped && before.mark) keepAutoMark(contentId, before.mark)
+      if (dropped) takenOut.push(before)
+      else outcomes.set(contentId, 'failed')
       continue
     }
-    if (!savable(contentId)) {
-      outcomes.set(contentId, 'locked')
+    writeBack(before, had, read, queued, ours)
+  }
+  // The program may have written a save between the read above and its drop, and dropping one
+  // that has left the queue does nothing: read again, such a track is put back as a written one.
+  await Promise.all(
+    [...new Map(takenOut.map((b) => [programOf(b.contentId), b.contentId])).values()].map((id) =>
+      window.api.cues.settle(id).catch(() => {}),
+    ),
+  )
+  const after = await mapWithConcurrency(takenOut, CHECKS_AT_ONCE, (b) => readNow(b.contentId))
+  for (const [at, before] of takenOut.entries()) {
+    const { contentId, cues, wrote, mark } = before
+    const read = after[at]
+    if (
+      cues &&
+      read &&
+      read.fingerprint !== wrote.fingerprint &&
+      holds(contentId, read.cues, wrote.wanted)
+    ) {
+      writeBack(before, cues, read, null, false)
       continue
     }
-    // Our save still waits, so the program holds what it held when we queued it, unless the DJ
-    // edited the track there since: then writing back would throw that edit away.
-    const moved = ours && read !== null && read.fingerprint !== before.wrote.fingerprint
-    // With a joined accept whose first save the program wrote, the cues it holds are that
-    // save's: they are found by where they sit, never by the ids they had before it.
-    const verbatim = ours && before.joined !== 'written'
-    const back =
-      !read || moved
-        ? null
-        : verbatim
-          ? had
-          : cuesBack(contentId, read.cues, had, before.wrote.wanted)
-    if (!read || !back) {
-      outcomes.set(contentId, 'changed')
-      continue
-    }
-    const earlier = verbatim ? before.fromQueue : null
-    const programGrid = earlier ? editableGridOf(read.grid) : null
-    const draft = earlier
-      ? startDraft(
-          back,
-          before.flowId,
-          before.loopIds,
-          earlier.grid ?? programGrid,
-          earlier.gridFingerprint ?? read.gridFingerprint,
-          programGrid,
-        )
-      : startDraft(back, before.flowId, loopIdsOf(before, had, back))
-    keepDraft(
-      contentId,
-      cueDraftKey(contentId, read.fingerprint, queued),
-      draft,
-      { path: before.path, label: before.label, fingerprint: read.fingerprint },
-      ours ? queued : null,
-    )
-    putBack.push({ before, draft })
+    outcomes.set(contentId, 'dropped')
+    if (mark) keepAutoMark(contentId, mark)
   }
   let ok = ![...outcomes.values()].includes('failed')
   if (putBack.length > 0) {
@@ -470,6 +518,9 @@ export function keepMarksDone(done: MarksDone | null): void {
   marksDone = done
   for (const listener of listeners) listener()
 }
+
+// A content id names another track in the next collection, whose cues undo must never touch.
+onCueSessionReset(() => keepMarksDone(null))
 
 function subscribeMarksDone(listener: () => void): () => void {
   listeners.add(listener)

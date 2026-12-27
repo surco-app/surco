@@ -1460,6 +1460,7 @@
         "savedIn_other": "{{cues}} dans {{count}} morceaux",
         "pending_one": "{{count}} accepté sans enregistrer",
         "pending_other": "{{count}} acceptés sans enregistrer",
+        "nonePlaced": "Aucun cue n'a pu être placé",
         "undo": "Annuler",
         "undoSkipped_one": "{{count}} a changé depuis et reste tel quel",
         "undoSkipped_other": "{{count}} ont changé depuis et restent tels quels",

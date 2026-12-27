@@ -4686,15 +4686,27 @@ export default function App(): React.JSX.Element {
   const onOpenRename = useStableCallback(overlays.openRename)
   const onSplitSide = useStableCallback(() => openSplitSide(selected))
   // How the last trim or rename over a selection ended, said under its button.
-  const [bulkDone, setBulkDone] = useState<{
-    section: 'trim' | 'output'
+  type BulkDone = {
     forIds: string
     text: string
     undo?: () => void
     // What the batch set on each track: Deshacer only clears a trim that is still this one.
     trims?: Map<string, TrimRange>
     empty?: boolean
-  } | null>(null)
+  }
+  // One for each section: renaming the selection must not take the trim's Deshacer away.
+  const [bulkDone, setBulkDone] = useState<{ trim?: BulkDone; output?: BulkDone }>({})
+  const trimsIntact = (trims: Map<string, TrimRange> | undefined): boolean =>
+    [...(trims ?? [])].every(([id, trim]) => {
+      const now = tracks.find((t) => t.id === id)?.trim
+      return now?.startSec === trim.startSec && now?.endSec === trim.endSec
+    })
+  const shownBulk = (done: BulkDone | undefined) =>
+    done && done.forIds === selectedIds.join('\n') && trimsIntact(done.trims)
+      ? { text: done.text, onUndo: done.undo, empty: done.empty }
+      : undefined
+  const selectionNow = useRef('')
+  selectionNow.current = selectedIds.join('\n')
   // Rebuilds file names from the Settings pattern over the whole selection when there
   // is one (djotas's flow: retag a crate, then stamp every name at once), else the
   // selected track alone. Over several tracks the File name section that shows a single
@@ -4715,11 +4727,11 @@ export default function App(): React.JSX.Element {
     )
     for (const p of patches) updateTrack(p.id, { outputName: p.outputName })
     if (targets.length > 1) {
-      setBulkDone({
-        section: 'output',
+      const output = {
         forIds: selectedIds.join('\n'),
         text: tr('notices.regeneratedNames', { count: patches.length }),
-      })
+      }
+      setBulkDone((done) => ({ ...done, output }))
       reportActivity({
         kind: 'batch',
         labelKey: 'notices.regeneratedNames',
@@ -4761,13 +4773,12 @@ export default function App(): React.JSX.Element {
         // notice below still reports honestly how many were actually cut.
       }
     }
+    // What an earlier press cut on this selection stays on the line with its Deshacer.
+    const earlier = bulkDone.trim?.forIds === forIds ? bulkDone.trim.trims : undefined
+    const kept = trimsIntact(earlier) ? earlier : undefined
     if (scope.length > 1 && cut.length === 0) {
-      setBulkDone({
-        section: 'trim',
-        forIds,
-        text: tr('notices.trimApplied', { count: 0 }),
-        empty: true,
-      })
+      const trim = { forIds, text: tr('notices.trimApplied', { count: 0 }), empty: true }
+      if (!kept) setBulkDone((done) => ({ ...done, trim }))
       return
     }
     if (cut.length === 0) {
@@ -4782,17 +4793,21 @@ export default function App(): React.JSX.Element {
         labelKey: 'notices.trimApplied',
         labelParams: { count: cut.length },
       })
-      setBulkDone({
-        section: 'trim',
-        forIds,
-        text: tr('notices.trimApplied', { count: cut.length }),
-        trims: set,
-        undo: () => {
-          patchTracks(cut, { trim: undefined })
-          setBulkDone(null)
+      const trims = new Map([...(kept ?? []), ...set])
+      setBulkDone((done) => ({
+        ...done,
+        trim: {
+          forIds,
+          text: tr('notices.trimApplied', { count: trims.size }),
+          trims,
+          undo: () => {
+            patchTracks([...trims.keys()], { trim: undefined })
+            setBulkDone((now) => ({ ...now, trim: undefined }))
+          },
         },
-      })
-      return
+      }))
+      // The line shows only with its selection: the DJ who moved on meanwhile gets the notice.
+      if (selectionNow.current === forIds) return
     }
     pushToast(store, {
       tone: 'neutral',
@@ -8612,23 +8627,8 @@ export default function App(): React.JSX.Element {
                               onRegenerateName={onRegenerateName}
                               onTrimDetectedAll={onTrimDetectedAll}
                               onBatchDone={reportActivity}
-                              bulkDone={
-                                bulkDone &&
-                                bulkDone.forIds === selectedIds.join('\n') &&
-                                [...(bulkDone.trims ?? [])].every(([id, trim]) => {
-                                  const now = tracks.find((t) => t.id === id)?.trim
-                                  return (
-                                    now?.startSec === trim.startSec && now?.endSec === trim.endSec
-                                  )
-                                })
-                                  ? {
-                                      section: bulkDone.section,
-                                      text: bulkDone.text,
-                                      onUndo: bulkDone.undo,
-                                      empty: bulkDone.empty,
-                                    }
-                                  : undefined
-                              }
+                              trimDone={shownBulk(bulkDone.trim)}
+                              renameDone={shownBulk(bulkDone.output)}
                               onCopyFilename={onCopyFilename}
                               onCopyPath={onCopyPath}
                               onSearchWeb={onSearchWeb}

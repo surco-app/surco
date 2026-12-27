@@ -1460,6 +1460,7 @@
         "savedIn_other": "{{cues}} in {{count}} brani",
         "pending_one": "{{count}} accettato senza salvare",
         "pending_other": "{{count}} accettati senza salvare",
+        "nonePlaced": "Non è stato possibile posizionare alcun cue",
         "undo": "Annulla",
         "undoSkipped_one": "{{count}} è cambiato da allora e resta com'è",
         "undoSkipped_other": "{{count}} sono cambiati da allora e restano come sono",

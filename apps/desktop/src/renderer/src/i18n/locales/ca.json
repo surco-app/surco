@@ -1460,6 +1460,7 @@
         "savedIn_other": "{{cues}} a {{count}} pistes",
         "pending_one": "{{count}} acceptada sense desar",
         "pending_other": "{{count}} acceptades sense desar",
+        "nonePlaced": "No s'ha pogut col·locar cap cue",
         "undo": "Desfer",
         "undoSkipped_one": "{{count}} ha canviat des d'aleshores i no es toca",
         "undoSkipped_other": "{{count}} han canviat des d'aleshores i no es toquen",

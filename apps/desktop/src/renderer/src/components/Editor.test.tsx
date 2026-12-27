@@ -2525,7 +2525,8 @@ describe('Editor multi-select', () => {
       onFormatChange?: (format: FormatSetting | null) => void
       onApplyTitleFormat?: () => void
       appliedReleaseA?: TrackItem['appliedRelease']
-      bulkDone?: React.ComponentProps<typeof Editor>['bulkDone']
+      trimDone?: React.ComponentProps<typeof Editor>['trimDone']
+      renameDone?: React.ComponentProps<typeof Editor>['renameDone']
       onBatchDone?: React.ComponentProps<typeof Editor>['onBatchDone']
     } = {},
   ) {
@@ -2609,7 +2610,8 @@ describe('Editor multi-select', () => {
           onOpenRename={vi.fn()}
           onRegenerateName={vi.fn()}
           onTrimDetectedAll={vi.fn()}
-          bulkDone={o.bulkDone}
+          trimDone={o.trimDone}
+          renameDone={o.renameDone}
           onBatchDone={o.onBatchDone}
           onCopyFilename={vi.fn()}
           onCopyPath={vi.fn()}
@@ -2650,7 +2652,7 @@ describe('Editor multi-select', () => {
   // button they pressed; the line sits where the press was and carries its own way back.
   it('says what the trim did under its button, with Deshacer, over several tracks', () => {
     const onUndo = vi.fn()
-    renderMulti({ bulkDone: { section: 'trim', text: 'Recorte aplicado en 2 pistas', onUndo } })
+    renderMulti({ trimDone: { text: 'Recorte aplicado en 2 pistas', onUndo } })
     const line = within(screen.getByTestId('trim-multi')).getByTestId('trim-multi-done')
     expect(line).toHaveTextContent('Recorte aplicado en 2 pistas')
     fireEvent.click(within(line).getByTestId('trim-multi-done-undo'))
@@ -2659,7 +2661,7 @@ describe('Editor multi-select', () => {
   })
 
   it('says what regenerating names did under its button, without Deshacer', () => {
-    renderMulti({ bulkDone: { section: 'output', text: 'Regenerados 2 nombres' } })
+    renderMulti({ renameDone: { text: 'Regenerados 2 nombres' } })
     const line = within(screen.getByTestId('output-multi')).getByTestId('output-multi-done')
     expect(line).toHaveTextContent('Regenerados 2 nombres')
     expect(screen.queryByTestId('output-multi-done-undo')).toBeNull()

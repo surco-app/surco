@@ -31,12 +31,15 @@ import {
   type AutoMark,
   autoMarkOf,
   cueDraftKey,
+  cueSessionGeneration,
   forgetAutoMark,
   keepAutoMark,
   keepAutoMarkAnswered,
   keepDraft,
   keepDrafts,
+  keepMarkOnceSaved,
   keptDraftOn,
+  onCueSessionReset,
   unsavedCueTracks,
 } from './cueSession'
 import { liveCuesOf } from './liveCuesOf'
@@ -116,14 +119,22 @@ export function useAutoMarkRun(): AutoMarkRun | null {
 
 let latestRun = 0
 
+// A run from the collection that was open would mark other tracks under the same ids.
+onCueSessionReset(() => {
+  latestRun++
+  keepAutoMarkRun(null)
+})
+
 // A newer run takes the progress over: an older one finishing must not wipe it.
 export async function autoMarkTracks(client: QueryClient, contentIds: string[]): Promise<void> {
   const mine = ++latestRun
+  const session = cueSessionGeneration()
   try {
     for (const [i, contentId] of contentIds.entries()) {
       if (i > 0) await new Promise((resolve) => setTimeout(resolve, 0))
       if (mine === latestRun) keepAutoMarkRun({ index: i, total: contentIds.length, contentId })
       const mark = await autoMarkOne(client, contentId)
+      if (session !== cueSessionGeneration()) return
       if (mark) keepAutoMark(contentId, mark)
       else forgetAutoMark(contentId)
     }
@@ -270,6 +281,7 @@ async function acceptOne(
         }
   const cues = placed + (earlier ? earlier.cues : 0)
   if (before) ownAccepts.set(accepted, { before, cues })
+  keepMarkOnceSaved(accepted, next)
   return { contentId: target.contentId, cues, mark: next, after: accepted, before }
 }
 

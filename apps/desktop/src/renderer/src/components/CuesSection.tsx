@@ -1403,9 +1403,24 @@ function Editing({
     [proposedOn, state.grid],
   )
   const carriedProposals = useMemo(() => (proposed ?? []).map(onDraftGrid), [proposed, onDraftGrid])
+  // The accepts given here, each with the cues it left. One stands while those cues are on
+  // screen or behind it in the history: moving or deleting a placed CALL does not ask again, and
+  // undoing the accept itself does.
+  const [accepts, setAccepts] = useState<{ given: DropProposal[]; left: DraftCue[] }[]>([])
+  const answeredHere = useMemo(() => {
+    const standing = accepts.filter(
+      ({ left }) => state.cues === left || state.past.some((s) => s.cues === left),
+    )
+    return new Set(standing.flatMap((a) => a.given))
+  }, [accepts, state.cues, state.past])
   const proposals = useMemo(
-    () => withoutCallInBar(carriedProposals, state.cues, barGrid),
-    [carriedProposals, state.cues, barGrid],
+    () =>
+      withoutCallInBar(
+        carriedProposals.filter((_, i) => !proposed || !answeredHere.has(proposed[i])),
+        state.cues,
+        barGrid,
+      ),
+    [carriedProposals, proposed, answeredHere, state.cues, barGrid],
   )
   // While suggestions wait for an answer they are what the waves show: reviewing them moves the
   // pointer over the zoomed wave, and the preview of placing by hand there used to replace them.
@@ -1585,10 +1600,31 @@ function Editing({
   // What a press of Auto mark found is never on offer: its undo goes back to before the press,
   // so the bar lets go of it once placed. Kept aside, the save still tells the track is marked.
   const pressPlaced = useRef<DropProposal[] | null>(null)
-  const placedHere = () => {
-    if (proposed !== null && proposed === pressPlaced.current) setProposed(null)
-    else acceptedHere.current = true
+  const justGiven = useRef<{ given: DropProposal[]; before: DraftCue[] } | null>(null)
+  const placedHere = (ms?: number[]) => {
+    if (proposed !== null && proposed === pressPlaced.current) {
+      setProposed(null)
+      return
+    }
+    acceptedHere.current = true
+    justGiven.current = {
+      given: (proposed ?? []).filter((_, i) => {
+        const p = carriedProposals[i]
+        return proposals.includes(p) && (!ms || ms.includes(p.ms))
+      }),
+      before: state.cues,
+    }
   }
+  // Read off the draft once it holds the placed cues: those are what the history keeps. One the
+  // draft had no room for was not answered.
+  useEffect(() => {
+    const told = justGiven.current
+    if (!told || told.before === state.cues) return
+    justGiven.current = null
+    const waiting = withoutCallInBar(told.given.map(onDraftGrid), state.cues, barGrid)
+    const given = told.given.filter((p) => !waiting.some((w) => w.ms === onDraftGrid(p).ms))
+    setAccepts((all) => [...all, { given, left: state.cues }])
+  }, [state.cues, onDraftGrid, barGrid])
   const [fitThenAccept, setFitThenAccept] = useState<{
     from: EditableGrid
     to: EditableGrid
@@ -1816,7 +1852,7 @@ function Editing({
     }
     keepAutoMarkAnswered(cue.contentId)
     dispatch(action)
-    acceptedHere.current = true
+    placedHere([ms])
     focusEditor()
   }
   const [pointDrag, setPointDrag] = useState(false)
@@ -2424,8 +2460,9 @@ function Editing({
       // Marked only once the program applied the save and kept it: a refusal comes later, with
       // only a notice. Not awaited, so the save is not held up by the program's queue, and so
       // not if the DJ edited the track meanwhile: their new cues are not saved yet.
-      const found = (proposed ?? pressPlaced.current ?? []).map(onDraftGrid)
-      if (mine && found.length > 0 && withoutCallInBar(found, draft.cues, barGrid).length === 0)
+      const found = proposed ?? pressPlaced.current ?? []
+      const open = found.filter((p) => !answeredHere.has(p)).map(onDraftGrid)
+      if (mine && found.length > 0 && withoutCallInBar(open, draft.cues, barGrid).length === 0)
         void saveEntered(queryClient, mine).then((entered) => {
           if (entered && !unsavedCueTracks().has(mine.contentId))
             keepAutoMark(mine.contentId, { kind: 'marked' })

@@ -1460,6 +1460,7 @@
         "savedIn_other": "{{cues}} in {{count}} Tracks",
         "pending_one": "{{count}} übernommen, nicht gespeichert",
         "pending_other": "{{count}} übernommen, nicht gespeichert",
+        "nonePlaced": "Es konnte kein Cue gesetzt werden",
         "undo": "Rückgängig",
         "undoSkipped_one": "{{count}} hat sich seitdem geändert und bleibt so",
         "undoSkipped_other": "{{count}} haben sich seitdem geändert und bleiben so",

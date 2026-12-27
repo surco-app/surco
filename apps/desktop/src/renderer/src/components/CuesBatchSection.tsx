@@ -32,6 +32,7 @@ import {
 } from '../lib/cueAutoMark'
 import { cueProgramOf, programsOfSave } from '../lib/cuePrograms'
 import {
+  cueSessionGeneration,
   forgetDrafts,
   keepAutoMark,
   keepAutoMarkAnswered,
@@ -265,6 +266,7 @@ export function CuesBatchSection({
   const idsKey = [...ids].sort().join('\n')
   const shown = cleared?.forIds === idsKey ? cleared.result : null
   const marksDone = useMarksDone(idsKey)
+  const [nonePlaced, setNonePlaced] = useState<string | null>(null)
   // Said about the selection the save ran on, as the line is.
   const failed = saveFailed?.forIds === idsKey ? saveFailed.program : null
   // Said about the selection Deshacer ran on, and gone for good once the DJ moves on from it.
@@ -316,6 +318,12 @@ export function CuesBatchSection({
     return sum + (mark?.kind === 'proposed' ? mark.proposals.length : 0)
   }, 0)
   const unmarkedIds = ids.filter((id) => !marks.has(id))
+  // The program may have analysed a track since it was told as not analysed. One whose proposals
+  // the DJ threw away stays out, or the same ones would come back.
+  const markableIds = ids.filter((id) => {
+    const kind = marks.get(id)?.kind
+    return kind === undefined || kind === 'unanalysed'
+  })
   const sureProposals = ids.reduce((sum, id) => {
     const mark = marks.get(id)
     return sum + (mark?.kind === 'proposed' ? mark.proposals.filter((p) => p.sure).length : 0)
@@ -437,17 +445,17 @@ export function CuesBatchSection({
   const accept = async (onlySure = false) => {
     acceptMenu.setOpen(false)
     setBusy(true)
+    const session = cueSessionGeneration()
     try {
       const accepted = await acceptAutoMarks(queryClient, targets, settings, { onlySure })
       const result = await saveAcceptedMarks(queryClient, accepted, settings, writable)
       setUndoNote(null)
       const refused = result?.ok === false ? (result.program ?? 'unknown') : result?.refused
       setSaveFailed(refused ? { program: refused, forIds: idsKey } : null)
-      if (!result?.ok) {
-        // An earlier line would read as this accept's result.
-        keepMarksDone(null)
-        return
-      }
+      if (session !== cueSessionGeneration()) return
+      // An earlier line keeps its Deshacer: what it saved is still in the program.
+      setNonePlaced(!result && accepted.length === 0 ? idsKey : null)
+      if (!result?.ok) return
       // Every selected track the program got, even one the DJ edited while the save ran.
       const saved = Object.fromEntries(
         accepted.flatMap((a) =>
@@ -656,7 +664,7 @@ export function CuesBatchSection({
           {/* While marking only the progress shows, as Marcar is hidden then: the accept would
             grow with every track the run finds breaks on, and accepting halfway would leave the
             rest unanswered. */}
-          {!run && (proposals > 0 || marksDone || unmarkedIds.length > 0) && (
+          {!run && (proposals > 0 || marksDone || markableIds.length > 0) && (
             <div
               data-testid="cues-marks-footer"
               className="mt-3 flex min-h-7 flex-wrap items-center gap-3.5 text-xs"
@@ -669,11 +677,11 @@ export function CuesBatchSection({
                   data-testid="cues-auto-mark-all"
                   data-boxed="true"
                   disabled={gridBusy}
-                  onClick={() => onMark(unmarkedIds)}
+                  onClick={() => onMark(markableIds)}
                   className={PRIMARY_BUTTON_SMALL}
                 >
                   <Sparkle className="h-3.5 w-3.5" aria-hidden="true" />
-                  {tr('editor.cues.marks.mark', { count: unmarkedIds.length })}
+                  {tr('editor.cues.marks.mark', { count: markableIds.length })}
                 </button>
               ) : (
                 <>
@@ -751,6 +759,11 @@ export function CuesBatchSection({
             </div>
           )}
           {!run && proposals > 0 && doneLine && <div className="mt-2">{doneLine}</div>}
+          {nonePlaced === idsKey && proposals > 0 && (
+            <p data-testid="cues-marks-none-placed" className="mt-2 text-xs text-warn">
+              {tr('editor.cues.marks.nonePlaced')}
+            </p>
+          )}
           {undoNote?.failed && (
             <p data-testid="cues-marks-undo-failed" className="mt-2 text-xs text-warn">
               {tr('editor.cues.marks.undoFailed')}

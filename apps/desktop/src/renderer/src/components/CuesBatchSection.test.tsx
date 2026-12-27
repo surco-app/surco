@@ -1268,7 +1268,7 @@ describe('Cues over several selected tracks', () => {
     await act(async () => finish())
   })
 
-  it('drops an earlier line when the next accept saves nothing, so the line never describes another accept', async () => {
+  it('keeps the way back of an earlier accept when the next one saves nothing, since its cues are still in the program', async () => {
     setup()
     act(() =>
       keepAutoMark('104', {
@@ -1291,7 +1291,8 @@ describe('Cues over several selected tracks', () => {
       })
     })
     fireEvent.click(screen.getByTestId('cues-batch-accept'))
-    await waitFor(() => expect(screen.queryByTestId('cues-marks-done')).toBeNull())
+    await waitFor(() => expect(screen.getByTestId('cues-batch-accept')).toBeEnabled())
+    expect(screen.getByTestId('cues-marks-done-undo')).toBeEnabled()
   })
 
   it('drops the undo warning once the selection changes, so it does not stay under the section', async () => {
@@ -1543,8 +1544,9 @@ describe('Cues over several selected tracks', () => {
     await waitFor(() => expect(autoMarkOf('103')).toEqual({ kind: 'proposed', proposals: all }))
   })
 
-  // The ✓ line above would read as the result of the accept that just failed.
-  it('drops an earlier line when the next accept is refused', async () => {
+  // The refusal is said on its own. Without the line, the cues the first accept wrote would stay
+  // in the program with no way back.
+  it('keeps the way back of an earlier accept when the next one is refused', async () => {
     const { saveRekordboxCues } = setup()
     act(() =>
       keepAutoMark('104', {
@@ -1563,7 +1565,7 @@ describe('Cues over several selected tracks', () => {
     )
     fireEvent.click(screen.getByTestId('cues-batch-accept'))
     await screen.findByTestId('cues-batch-save-failed')
-    expect(screen.queryByTestId('cues-marks-done')).toBeNull()
+    expect(screen.getByTestId('cues-marks-done-undo')).toBeEnabled()
   })
 
   it('says the save failed under the selection it ran on only, and again when that selection comes back', async () => {
@@ -1764,6 +1766,18 @@ describe('Cues over several selected tracks', () => {
     expect(onShowMarked).toHaveBeenCalledWith('discarded')
     fireEvent.click(screen.getByTestId('cues-auto-mark-all'))
     expect(onMark).toHaveBeenCalledExactlyOnceWith(['104'])
+  })
+
+  // Analysed in the program since, the track reads the same until it is asked again, and the
+  // section had no way to ask.
+  it('offers to mark again the tracks the program had not analysed', () => {
+    const { onMark } = setup()
+    act(() => {
+      keepAutoMark('103', { kind: 'unanalysed' })
+      keepAutoMark('104', { kind: 'marked' })
+    })
+    fireEvent.click(screen.getByTestId('cues-auto-mark-all'))
+    expect(onMark).toHaveBeenCalledExactlyOnceWith(['103'])
   })
 
   it('leaves tracks marked none, marked or unanalysed as they were on Quitar, since only proposals were thrown away', () => {
