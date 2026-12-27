@@ -1,5 +1,44 @@
 [
   {
+    "version": "1.58",
+    "date": "December 27, 2026",
+    "title": "Separa una cara de vinil en pistes",
+    "items": [
+      {
+        "text": "Has gravat una cara sencera d'un vinil d'una tirada? «Separar en pistes…» la desa com un fitxer per cançó. Surco proposa on tallar i tu ho corregeixes a mà si en falla algun. La teva gravació es queda com estava.",
+        "in": "1.58.0"
+      },
+      {
+        "text": "En aquesta mateixa finestra pots cercar el disc. El que dura cada pista ajuda a col·locar els talls, i cada cançó rep les seves etiquetes i la seva caràtula.",
+        "in": "1.58.0"
+      },
+      {
+        "text": "Fes clic dret en una carpeta de playlists i tria «Ordenar per nom». Funciona a rekordbox, Traktor, Engine DJ i VirtualDJ, i es pot desfer.",
+        "in": "1.58.0"
+      },
+      {
+        "text": "«Puntuació» ja és una regla de les llistes intel·ligents de Surco. Demana, per exemple, les pistes amb més de 3 estrelles. A Engine DJ compten les que hi vas posar.",
+        "in": "1.58.0"
+      },
+      {
+        "text": "Els cues nous que deses a Engine DJ es diuen «Cue 1», «Cue 2» i així, com fa Engine.",
+        "in": "1.58.0"
+      },
+      {
+        "text": "A Windows, desar a Engine DJ ja no espera que Surco acabi de llegir la teva biblioteca.",
+        "in": "1.58.0"
+      },
+      {
+        "text": "Alguns discos de Discogs ajunten diverses cançons en una fila. Surco ja te les ensenya una a una.",
+        "in": "1.58.0"
+      },
+      {
+        "text": "A Mac, «Revisar les metadades» s'obre a l'instant des de la Llista, sense esperar Apple Music.",
+        "in": "1.58.0"
+      }
+    ]
+  },
+  {
     "version": "1.57",
     "date": "December 26, 2026",
     "title": "Llistes amb el que més punxes",

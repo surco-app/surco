@@ -1,5 +1,44 @@
 [
   {
+    "version": "1.58",
+    "date": "December 27, 2026",
+    "title": "Dividi un lato di vinile in brani",
+    "items": [
+      {
+        "text": "Hai registrato un lato intero di un vinile in una volta sola? «Dividi in brani…» lo salva come un file per ogni canzone. Surco propone dove tagliare e tu correggi a mano se ne sbaglia uno. La tua registrazione resta com'era.",
+        "in": "1.58.0"
+      },
+      {
+        "text": "Nella stessa finestra puoi cercare il disco. La durata dei suoi brani aiuta a mettere i tagli, e ogni canzone riceve i suoi tag e la sua copertina.",
+        "in": "1.58.0"
+      },
+      {
+        "text": "Fai clic destro su una cartella di playlist e scegli «Ordina per nome». Funziona in rekordbox, Traktor, Engine DJ e VirtualDJ, e si può annullare.",
+        "in": "1.58.0"
+      },
+      {
+        "text": "«Valutazione» ora è una regola delle liste smart di Surco. Chiedi per esempio i brani con più di 3 stelle. In Engine DJ contano le stelle che hai messo lì.",
+        "in": "1.58.0"
+      },
+      {
+        "text": "I nuovi cue che salvi in Engine DJ si chiamano «Cue 1», «Cue 2» e così via, come fa Engine.",
+        "in": "1.58.0"
+      },
+      {
+        "text": "Su Windows, salvare in Engine DJ non aspetta più che Surco finisca di leggere la tua libreria.",
+        "in": "1.58.0"
+      },
+      {
+        "text": "Alcuni dischi su Discogs mettono più canzoni in una riga. Ora Surco te le mostra una per una.",
+        "in": "1.58.0"
+      },
+      {
+        "text": "Su Mac, «Revisiona metadati» si apre subito dalla Lista, senza aspettare Apple Music.",
+        "in": "1.58.0"
+      }
+    ]
+  },
+  {
     "version": "1.57",
     "date": "December 26, 2026",
     "title": "Liste con quello che suoni di più",

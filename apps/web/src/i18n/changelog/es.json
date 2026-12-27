@@ -1,5 +1,44 @@
 [
   {
+    "version": "1.58",
+    "date": "27 de diciembre de 2026",
+    "title": "Separa una cara de vinilo en pistas",
+    "items": [
+      {
+        "text": "¿Has grabado una cara entera de un vinilo de una vez? «Separar en pistas…» la guarda como un archivo por canción. Surco propone dónde cortar y tú lo corriges a mano si falla alguno. Tu grabación se queda como estaba.",
+        "in": "1.58.0"
+      },
+      {
+        "text": "En esa misma ventana puedes buscar el disco. Lo que dura cada pista ayuda a colocar los cortes, y cada canción recibe sus etiquetas y su carátula.",
+        "in": "1.58.0"
+      },
+      {
+        "text": "Haz clic derecho en una carpeta de playlists y elige «Ordenar por nombre». Funciona en rekordbox, Traktor, Engine DJ y VirtualDJ, y se puede deshacer.",
+        "in": "1.58.0"
+      },
+      {
+        "text": "«Puntuación» ya es una regla de las listas inteligentes de Surco. Pide, por ejemplo, las pistas con más de 3 estrellas. En Engine DJ cuentan las que pusiste allí.",
+        "in": "1.58.0"
+      },
+      {
+        "text": "Los cues nuevos que guardas en Engine DJ se llaman «Cue 1», «Cue 2» y así, como hace Engine.",
+        "in": "1.58.0"
+      },
+      {
+        "text": "En Windows, guardar en Engine DJ ya no espera a que Surco termine de leer tu biblioteca.",
+        "in": "1.58.0"
+      },
+      {
+        "text": "Algunos discos de Discogs juntan varias canciones en una fila. Surco ya te las enseña una a una.",
+        "in": "1.58.0"
+      },
+      {
+        "text": "En Mac, «Revisar metadatos» se abre al momento desde la Lista, sin esperar a Apple Music.",
+        "in": "1.58.0"
+      }
+    ]
+  },
+  {
     "version": "1.57",
     "date": "26 de diciembre de 2026",
     "title": "Listas con lo que más pinchas",

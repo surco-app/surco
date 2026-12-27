@@ -1,5 +1,44 @@
 [
   {
+    "version": "1.58",
+    "date": "December 27, 2026",
+    "title": "Eine Vinylseite in Tracks aufteilen",
+    "items": [
+      {
+        "text": "Hast du eine ganze Vinylseite am Stück aufgenommen? „In Tracks aufteilen…“ speichert sie als eine Datei pro Song. Surco schlägt die Schnitte vor, und du korrigierst von Hand, wenn einer nicht stimmt. Deine Aufnahme bleibt, wie sie war.",
+        "in": "1.58.0"
+      },
+      {
+        "text": "Im selben Fenster kannst du die Platte suchen. Die Länge der Tracks hilft beim Setzen der Schnitte, und jeder Song bekommt seine Tags und sein Cover.",
+        "in": "1.58.0"
+      },
+      {
+        "text": "Klicke mit rechts auf einen Playlist-Ordner und wähle „Nach Namen sortieren“. Das geht in rekordbox, Traktor, Engine DJ und VirtualDJ, und du kannst es rückgängig machen.",
+        "in": "1.58.0"
+      },
+      {
+        "text": "„Bewertung“ ist jetzt eine Regel in Surcos intelligenten Listen. Hol dir zum Beispiel Tracks mit mehr als 3 Sternen. In Engine DJ zählen die Sterne, die du dort vergeben hast.",
+        "in": "1.58.0"
+      },
+      {
+        "text": "Neue Cues, die du in Engine DJ speicherst, heißen „Cue 1“, „Cue 2“ und so weiter, wie bei Engine.",
+        "in": "1.58.0"
+      },
+      {
+        "text": "Unter Windows wartet das Speichern in Engine DJ nicht mehr, bis Surco deine Bibliothek fertig gelesen hat.",
+        "in": "1.58.0"
+      },
+      {
+        "text": "Manche Platten auf Discogs fassen mehrere Songs in einer Zeile zusammen. Surco zeigt sie dir jetzt einzeln.",
+        "in": "1.58.0"
+      },
+      {
+        "text": "Auf dem Mac öffnet sich „Metadaten prüfen“ aus der Liste sofort, ohne auf Apple Music zu warten.",
+        "in": "1.58.0"
+      }
+    ]
+  },
+  {
     "version": "1.57",
     "date": "December 26, 2026",
     "title": "Listen mit dem, was du am meisten spielst",

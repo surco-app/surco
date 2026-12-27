@@ -1,5 +1,44 @@
 [
   {
+    "version": "1.58",
+    "date": "December 27, 2026",
+    "title": "Split a vinyl side into tracks",
+    "items": [
+      {
+        "text": "Did you record a whole side of a vinyl in one go? “Split into tracks…” saves it as one file per song. Surco suggests where to cut and you fix it by hand if it gets one wrong. Your recording stays as it was.",
+        "in": "1.58.0"
+      },
+      {
+        "text": "In that same window you can find the record. Its track lengths help place the cuts, and each song gets its tags and cover.",
+        "in": "1.58.0"
+      },
+      {
+        "text": "Right-click a playlist folder and choose “Sort by name”. It works in rekordbox, Traktor, Engine DJ and VirtualDJ, and you can undo it.",
+        "in": "1.58.0"
+      },
+      {
+        "text": "“Rating” is now a rule in Surco's smart lists. Ask, for example, for tracks with more than 3 stars. In Engine DJ, the stars you gave there count.",
+        "in": "1.58.0"
+      },
+      {
+        "text": "The new cues you save to Engine DJ are named “Cue 1”, “Cue 2” and so on, as Engine does.",
+        "in": "1.58.0"
+      },
+      {
+        "text": "On Windows, saving to Engine DJ no longer waits for Surco to finish reading your library.",
+        "in": "1.58.0"
+      },
+      {
+        "text": "Some records on Discogs keep several songs in one row. Surco now lists them one by one.",
+        "in": "1.58.0"
+      },
+      {
+        "text": "On Mac, “Review metadata” opens at once from the List, without waiting for Apple Music.",
+        "in": "1.58.0"
+      }
+    ]
+  },
+  {
     "version": "1.57",
     "date": "December 26, 2026",
     "title": "Lists of what you play most",

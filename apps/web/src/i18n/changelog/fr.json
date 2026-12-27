@@ -1,5 +1,44 @@
 [
   {
+    "version": "1.58",
+    "date": "December 27, 2026",
+    "title": "Sépare une face de vinyle en morceaux",
+    "items": [
+      {
+        "text": "Tu as enregistré une face entière de vinyle d’un seul coup ? « Séparer en morceaux… » l’enregistre en un fichier par morceau. Surco propose où couper et tu corriges à la main s’il se trompe. Ton enregistrement reste comme il était.",
+        "in": "1.58.0"
+      },
+      {
+        "text": "Dans la même fenêtre, tu peux chercher le disque. La durée de ses morceaux aide à placer les coupes, et chaque morceau reçoit ses tags et sa pochette.",
+        "in": "1.58.0"
+      },
+      {
+        "text": "Fais un clic droit sur un dossier de playlists et choisis « Trier par nom ». Ça marche dans rekordbox, Traktor, Engine DJ et VirtualDJ, et tu peux l’annuler.",
+        "in": "1.58.0"
+      },
+      {
+        "text": "« Note » est maintenant une règle des listes intelligentes de Surco. Demande par exemple les morceaux à plus de 3 étoiles. Dans Engine DJ, ce sont les étoiles mises là-bas qui comptent.",
+        "in": "1.58.0"
+      },
+      {
+        "text": "Les nouveaux cues que tu enregistres dans Engine DJ s’appellent « Cue 1 », « Cue 2 », etc., comme le fait Engine.",
+        "in": "1.58.0"
+      },
+      {
+        "text": "Sous Windows, enregistrer dans Engine DJ n’attend plus que Surco ait fini de lire ta bibliothèque.",
+        "in": "1.58.0"
+      },
+      {
+        "text": "Certains disques sur Discogs regroupent plusieurs morceaux sur une ligne. Surco te les montre maintenant un par un.",
+        "in": "1.58.0"
+      },
+      {
+        "text": "Sur Mac, « Vérifier les métadonnées » s’ouvre tout de suite depuis la Liste, sans attendre Apple Music.",
+        "in": "1.58.0"
+      }
+    ]
+  },
+  {
     "version": "1.57",
     "date": "December 26, 2026",
     "title": "Des listes avec ce que tu joues le plus",

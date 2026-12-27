@@ -1,5 +1,44 @@
 [
   {
+    "version": "1.58",
+    "date": "December 27, 2026",
+    "title": "Separe um lado de vinil em faixas",
+    "items": [
+      {
+        "text": "Gravou um lado inteiro de um vinil de uma vez? “Separar em faixas…” salva a gravação como um arquivo por música. O Surco sugere onde cortar e você corrige à mão se algum sair errado. Sua gravação fica como estava.",
+        "in": "1.58.0"
+      },
+      {
+        "text": "Na mesma janela você pode buscar o disco. A duração das faixas ajuda a posicionar os cortes, e cada música recebe suas tags e sua capa.",
+        "in": "1.58.0"
+      },
+      {
+        "text": "Clique com o botão direito em uma pasta de playlists e escolha “Ordenar por nome”. Funciona no rekordbox, Traktor, Engine DJ e VirtualDJ, e dá para desfazer.",
+        "in": "1.58.0"
+      },
+      {
+        "text": "“Avaliação” agora é uma regra das listas inteligentes do Surco. Peça, por exemplo, as faixas com mais de 3 estrelas. No Engine DJ valem as estrelas que você deu lá.",
+        "in": "1.58.0"
+      },
+      {
+        "text": "Os cues novos que você salva no Engine DJ se chamam “Cue 1”, “Cue 2” e assim por diante, como o Engine faz.",
+        "in": "1.58.0"
+      },
+      {
+        "text": "No Windows, salvar no Engine DJ não espera mais o Surco terminar de ler sua biblioteca.",
+        "in": "1.58.0"
+      },
+      {
+        "text": "Alguns discos no Discogs juntam várias músicas em uma linha. O Surco agora mostra uma por uma.",
+        "in": "1.58.0"
+      },
+      {
+        "text": "No Mac, “Revisar metadados” abre na hora a partir da Lista, sem esperar o Apple Music.",
+        "in": "1.58.0"
+      }
+    ]
+  },
+  {
     "version": "1.57",
     "date": "December 26, 2026",
     "title": "Listas com o que você mais toca",
