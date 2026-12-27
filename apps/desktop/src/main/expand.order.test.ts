@@ -128,4 +128,35 @@ describe('a loose file the disk does not answer about', () => {
     await all
     expect(vi.getTimerCount()).toBe(0)
   })
+
+  // Entered after the drop had ended, a row the user had taken out meanwhile came back.
+  it('leaves nothing to announce once every file has been answered about', async () => {
+    const all = expand([a, b, '/m/cover.jpg', c])
+    await answer(b)
+    await answer('/m/cover.jpg')
+    vi.advanceTimersByTime(1200)
+    await answer(c)
+    expect(batches.flat()).toEqual([b, c])
+    vi.advanceTimersByTime(200)
+    await answer(a)
+    expect(await all).toEqual([a, b, c])
+    expect(vi.getTimerCount()).toBe(0)
+    vi.advanceTimersByTime(5000)
+    expect(batches.flat()).toEqual([b, c, a])
+  })
+
+  // A share that answers about one file every 0.9 s made the last one wait for all of them.
+  it('makes no file wait more than a second in all, however slowly the others are answered about', async () => {
+    void expand(['/nas/1.wav', '/nas/2.wav', '/nas/3.wav', a])
+    await answer(a)
+    vi.advanceTimersByTime(900)
+    await answer('/nas/1.wav')
+    expect(batches.flat()).toEqual(['/nas/1.wav'])
+    vi.advanceTimersByTime(150)
+    expect(batches.flat()).toEqual(['/nas/1.wav', a])
+    await answer('/nas/3.wav')
+    await answer('/nas/2.wav')
+    expect(batches.flat()).toEqual(['/nas/1.wav', a, '/nas/3.wav', '/nas/2.wav'])
+    expect(vi.getTimerCount()).toBe(0)
+  })
 })

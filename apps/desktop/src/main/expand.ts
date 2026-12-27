@@ -44,7 +44,7 @@ function isConversionTemp(name: string): boolean {
 // to it is also in the final result — it is an early view of the same set, never extra.
 export type OnBatch = (paths: string[]) => void
 
-// How long a file nobody has answered about may hold back the ones after it.
+// The longest a file waits for the ones before it to be answered about.
 const HOLD_MS = 1000
 
 // Announces loose files in the order they were given, whichever the disk answers about first:
@@ -54,39 +54,29 @@ const HOLD_MS = 1000
 // announced last. Told what each place turned out to be, a file or nothing to announce.
 function announcer(count: number, onBatch?: OnBatch): (place: number, file?: string) => void {
   const places = new Array<string | null | undefined>(count).fill(undefined)
+  const timers = new Map<number, ReturnType<typeof setTimeout>>()
   let next = 0
-  // Files known and waiting for one before them.
-  let held = 0
-  let timer: ReturnType<typeof setTimeout> | undefined
 
-  function announce(goesOn: () => boolean): void {
+  // The files known up to a place, and those that follow it with none missing between.
+  function announceTo(place: number): void {
     const batch: string[] = []
-    for (; goesOn(); next++) {
+    for (; next <= place || places[next] !== undefined; next++) {
+      clearTimeout(timers.get(next))
       const file = places[next]
-      if (!file) continue
-      batch.push(file)
-      held--
+      if (file) batch.push(file)
     }
     if (batch.length > 0) onBatch?.(batch)
   }
 
   return (place, file) => {
-    if (place < next) {
-      if (file) onBatch?.([file])
-      return
-    }
     places[place] = file ?? null
-    if (file) held++
-    if (place === next) {
-      clearTimeout(timer)
-      timer = undefined
-      announce(() => places[next] !== undefined)
-    }
-    if (held > 0)
-      timer ??= setTimeout(() => {
-        timer = undefined
-        announce(() => held > 0)
-      }, HOLD_MS)
+    if (place === next) announceTo(place)
+    else if (file && place < next) onBatch?.([file])
+    else if (file)
+      timers.set(
+        place,
+        setTimeout(() => announceTo(place), HOLD_MS),
+      )
   }
 }
 
