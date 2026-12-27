@@ -44,20 +44,21 @@ export function BatchRow({
       >
         {label}
       </span>
+      {/* Beside the label, not after the count: only some rows lead somewhere, and every count
+          ends on the edge of the panel. */}
+      {onClick && (
+        <ChevronRight
+          data-testid={`${testid}-chevron`}
+          className={`-ml-1 h-3 w-3 shrink-0 text-fg-faint ${expanded ? 'rotate-90' : ''}`}
+          aria-hidden="true"
+        />
+      )}
       <span className="ml-auto flex shrink-0 items-center gap-3">
         {children}
         <span data-testid={`${testid}-count`} className={`tabular-nums ${warn ? '' : 'text-fg'}`}>
           {count}
         </span>
       </span>
-      {onClick ? (
-        <ChevronRight
-          className={`h-3 w-3 shrink-0 text-fg-faint ${expanded ? 'rotate-90' : ''}`}
-          aria-hidden="true"
-        />
-      ) : (
-        <span className="w-3 shrink-0" />
-      )}
     </>
   )
   return onClick ? (

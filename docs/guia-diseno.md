@@ -80,6 +80,9 @@ Verde, ámbar y rojo (`good`, `warn`, `danger`) solo dicen un estado. Nunca ador
 | Avisar de que hay más abajo | `ScrollFade`, con `useScrollAffordance` | `components/ScrollFade.tsx` |
 | Título y cierre de una ventana | `ModalHeader`, `ModalCloseButton` | `components/ModalHeader.tsx` |
 | Preguntar antes de algo sin vuelta atrás | `ConfirmDialog` | `components/ConfirmDialog.tsx` |
+| Contar una selección de varias pistas, una fila por estado | `BatchRow` | `components/BatchRow.tsx` |
+| Decir lo que hizo un lote, con su Deshacer | `BatchDoneLine` | `components/BatchDoneLine.tsx` |
+| Un control en la cinta de una sección sin plegar | `SectionTitle`, con `trailing` | `components/SectionStrip.tsx` |
 | Explicar un control | `Tooltip` | `components/Tooltip.tsx` |
 
 ## Una sección del editor

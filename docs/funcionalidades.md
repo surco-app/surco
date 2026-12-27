@@ -4444,9 +4444,10 @@ todas o de una en una. Desde v1.44.0 aceptar solo coloca los cues propuestos y n
 nada; se guardan con el botón de guardar, como cualquier cue. Una propuesta se quita sola con el
 ✕ de su etiqueta en la onda ampliada o con el ✕ que sale al pasar el ratón por su línea en la
 onda general (`onDropProposal`, `CueWave.tsx`). Con varias filas seleccionadas de una playlist,
-«Auto marcar las seleccionadas» las calcula todas y cada fila dice lo que dejó
-(`autoMarkTracks`, `lib/cueAutoMark.ts:56`); «Guardar N pistas en rekordbox» guarda de una
-vez las revisadas. Desde v1.41.0 cada línea del recuento del lote se pulsa y deja en la lista
+«Marcar N pistas», en el bloque «Marcas», las calcula todas (`autoMarkTracks`,
+`lib/cueAutoMark.ts`) y sus filas suman la selección. «Aceptar N cues» las guarda directamente en
+el programa, con «✓ N cues guardados en M pistas» y un «Deshacer» que devuelve las propuestas
+(`lib/acceptedMarks.ts`); si solo algunas son seguras, su flecha ofrece aceptar esas. Desde v1.41.0 cada línea del recuento del lote se pulsa y deja en la lista
 solo las pistas que cuenta (ver «Menú de filtros» en §12). El motor abierto necesita las frases
 del análisis de rekordbox: fuera de rekordbox la pista le llega sin frases (`phrases: []`,
 `seratoCueSource.ts:60`, `virtualdjCueSource.ts:67`, `:125`) y no propone nada. Desde v1.55.0 el

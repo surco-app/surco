@@ -20,10 +20,14 @@ export function BatchDoneLine({
   | { undoLabel?: undefined; onUndo?: undefined }
 )): React.JSX.Element {
   return (
-    <p data-testid={testid} role="status" className="flex items-center gap-3 text-xs">
-      <span className="flex items-center gap-1.5 text-fg-dim">
+    <p data-testid={testid} role="status" className="flex items-baseline gap-3 text-xs">
+      <span className="flex gap-1.5 text-fg-dim">
         {!empty && (
-          <Check data-testid={`${testid}-check`} className="h-3 w-3 text-good" aria-hidden="true" />
+          <Check
+            data-testid={`${testid}-check`}
+            className="mt-0.5 h-3 w-3 shrink-0 text-good"
+            aria-hidden="true"
+          />
         )}
         {text}
       </span>

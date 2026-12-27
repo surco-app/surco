@@ -173,7 +173,7 @@ export function GridBatchBlock({
       data-testid="grid-batch"
       className="@container mt-5 border-t border-[var(--color-line)] pt-4"
     >
-      <div className="flex items-baseline justify-between gap-3 pr-5.5">
+      <div className="flex items-baseline justify-between gap-3">
         <p className="text-sm font-medium text-fg-muted">{tr('editor.cues.gridBatch.title')}</p>
         {/* The word and the count share one cell, so the heading never shifts between them. */}
         <span className="grid justify-items-end text-xs">

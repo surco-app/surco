@@ -52,7 +52,7 @@ export function BulkActionSection({
             data-testid={buttonTestid}
             aria-label={fit.shortened ? label : undefined}
             onClick={onClick}
-            className={`relative ${SECONDARY_BUTTON_SMALL}`}
+            className={`relative -ml-3 ${SECONDARY_BUTTON_SMALL}`}
           >
             <Icon className="h-3 w-3" aria-hidden="true" />
             {fit.text}
