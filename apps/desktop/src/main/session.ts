@@ -3,13 +3,15 @@ import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { app, nativeImage } from 'electron'
 import log from 'electron-log/main'
-import { isDeclickMode, isNoiseMode, parseDeclick } from '../shared/declick'
+import { isDeclickMode, isNoiseMode, normalizeDeclick, parseDeclick } from '../shared/declick'
+import type { SideSong } from '../shared/sides'
 import { normalizeTrim } from '../shared/trim'
 import type {
   AppliedRelease,
   BakedDials,
   NormalizeConfig,
   NormalizeMode,
+  SavedSide,
   SessionBaked,
   SessionData,
   SessionEdit,
@@ -140,6 +142,89 @@ function sanitizeBaked(raw: unknown, paths: string[]): SessionData['baked'] {
   return Object.keys(baked).length > 0 ? baked : undefined
 }
 
+const SIDE_VOLUMES: SavedSide['volume'][] = ['none', 'each', 'whole']
+
+function isListOf(raw: unknown, valid: (item: unknown) => boolean): raw is unknown[] {
+  return Array.isArray(raw) && raw.every(valid)
+}
+
+function isCut(raw: unknown): boolean {
+  return isPlainObject(raw) && Number.isFinite(raw.sec) && typeof raw.gap === 'boolean'
+}
+
+function isSideRelease(raw: unknown): boolean {
+  return (
+    isPlainObject(raw) &&
+    isPlainObject(raw.release) &&
+    isListOf(raw.release.tracklist, isPlainObject) &&
+    isListOf(raw.side, isPlainObject) &&
+    isListOf(raw.others, isPlainObject) &&
+    isListOf(raw.cuts, isCut) &&
+    isListOf(raw.entries, (entry) => entry === null || isPlainObject(entry))
+  )
+}
+
+function isSavedSong(raw: unknown, listed: Set<unknown>): boolean {
+  return (
+    isPlainObject(raw) &&
+    (raw.path === null || listed.has(raw.path)) &&
+    Number.isFinite(raw.startSec) &&
+    Number.isFinite(raw.endSec) &&
+    (raw.endSec as number) > (raw.startSec as number) &&
+    parseDeclick(raw.declick) !== undefined &&
+    (raw.trim === undefined || normalizeTrim(raw.trim) !== undefined)
+  )
+}
+
+function isSavedSide(raw: unknown, listed: Set<unknown>): raw is SavedSide {
+  return (
+    isPlainObject(raw) &&
+    listed.has(raw.recording) &&
+    typeof raw.collapsed === 'boolean' &&
+    isListOf(raw.cuts, isCut) &&
+    (raw.release === undefined || isSideRelease(raw.release)) &&
+    parseDeclick(raw.declick) !== undefined &&
+    SIDE_VOLUMES.includes(raw.volume as SavedSide['volume']) &&
+    isNormalizeConfig(raw.each) &&
+    isListOf(raw.songs, (song) => isSavedSong(song, listed))
+  )
+}
+
+// Only a whole cut says where the song came from; without one it goes by its range.
+function savedCut({
+  cutStartSec,
+  cutEndSec,
+}: Pick<SideSong, 'cutStartSec' | 'cutEndSec'>): Pick<SideSong, 'cutStartSec' | 'cutEndSec'> {
+  const whole =
+    Number.isFinite(cutStartSec) &&
+    Number.isFinite(cutEndSec) &&
+    (cutEndSec as number) > (cutStartSec as number)
+  return whole ? { cutStartSec, cutEndSec } : {}
+}
+
+// A side that cannot be trusted whole is dropped whole: its files are in the list anyway, as loose
+// tracks. A song whose file is gone keeps its place, since its piece is still in the recording.
+function sanitizeSides(raw: unknown, listed: string[], paths: string[]): SessionData['sides'] {
+  if (!Array.isArray(raw)) return undefined
+  const known = new Set<unknown>(listed)
+  const present = new Set(paths)
+  const sides = raw
+    .filter((side) => isSavedSide(side, known) && present.has(side.recording))
+    .map((side: SavedSide) => ({
+      ...side,
+      declick: normalizeDeclick(side.declick),
+      songs: side.songs.map(({ cutStartSec, cutEndSec, ...song }) => ({
+        ...song,
+        ...savedCut({ cutStartSec, cutEndSec }),
+        path: song.path !== null && present.has(song.path) ? song.path : null,
+        declick: normalizeDeclick(song.declick),
+        ...(song.trim && { trim: normalizeTrim(song.trim) }),
+      })),
+    }))
+    .filter((side) => side.songs.some((song) => song.path !== null))
+  return sides.length > 0 ? sides : undefined
+}
+
 // An edit written by this app is well-formed, but the file is hand-editable and old
 // versions wrote no edits at all — anything that isn't the expected shape degrades to
 // "no staged edits for this track" instead of poisoning the restore.
@@ -207,6 +292,7 @@ async function loadSessionFile(file: string): Promise<SessionData> {
       edits?: unknown
       view?: unknown
       baked?: unknown
+      sides?: unknown
     }
     if (!Array.isArray(raw.paths)) return { paths: [], edits: {} }
     // Files deleted or unmounted since last quit would come back as broken rows;
@@ -233,12 +319,14 @@ async function loadSessionFile(file: string): Promise<SessionData> {
     }
     const view = typeof raw.view === 'object' && raw.view !== null ? raw.view : undefined
     const baked = sanitizeBaked(raw.baked, paths)
+    const sides = sanitizeSides(raw.sides, candidates, paths)
     const coverPreviews = mintedPreviews(previews)
     return {
       paths,
       edits,
       ...(view && { view }),
       ...(baked && { baked }),
+      ...(sides && { sides }),
       ...(coverPreviews && { coverPreviews }),
     }
   } catch {
@@ -293,11 +381,12 @@ export function saveLastSession(
   edits: Record<string, SessionEdit>,
   view?: unknown,
   baked?: SessionData['baked'],
+  sides?: SavedSide[],
 ): void {
   const path = sessionPath()
   const tmp = `${path}.tmp`
   keepPreviousSession(path, paths)
-  writeFileSync(tmp, JSON.stringify({ paths, edits, view, baked }), 'utf-8')
+  writeFileSync(tmp, JSON.stringify({ paths, edits, view, baked, sides }), 'utf-8')
   renameSync(tmp, path)
   storedPaths = paths
 }

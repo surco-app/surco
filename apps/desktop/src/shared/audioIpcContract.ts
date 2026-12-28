@@ -1,3 +1,4 @@
+import type { SidePiece } from './sides'
 import type {
   BpmResult,
   KeyResult,
@@ -112,9 +113,21 @@ export interface AudioAnalysisIpc {
     args: [inputPath: string]
     result: number[] | null
   }
+  'audio:sidePeaks': {
+    args: [inputPath: string, pieces: SidePiece[]]
+    result: (number | null)[]
+  }
   'audio:splitSide': {
     args: [inputPath: string, pieces: SplitPiece[]]
     result: string[]
+  }
+  'audio:resplitSide': {
+    args: [inputPath: string, pieces: SplitPiece[], retire: string[], beside: string | null]
+    result: { paths: string[]; backups: string[]; left: string[]; undo: string }
+  }
+  'audio:undoResplit': {
+    args: [inputPath: string, undo: string, keep: string[]]
+    result: { notRemoved: string[]; notRestored: string[] }
   }
   'audio:cancelSplitSide': {
     args: [inputPath: string]

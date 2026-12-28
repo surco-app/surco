@@ -3,7 +3,7 @@ import { renderHook, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Api } from '../../../preload/api'
 import { emptyMetadata } from '../../../shared/metadata'
-import type { Settings } from '../../../shared/types'
+import type { Settings, TrimRange } from '../../../shared/types'
 import i18n from '../i18n'
 import { trackSignature } from '../lib/dirty'
 import { installApi, oneByOne, type TrashOne } from '../test/api'
@@ -40,6 +40,7 @@ function setup(
     deriveTracks?: ReturnType<typeof vi.fn<(patches: unknown[]) => void>>
     notify?: ReturnType<typeof vi.fn<(message: string) => void>>
     onTrimDropped?: ReturnType<typeof vi.fn<(name: string) => void>>
+    onTrimBaked?: ReturnType<typeof vi.fn<(id: string, trim: TrimRange) => void>>
     refreshLength?: ReturnType<typeof vi.fn<(id: string, path: string) => void>>
     saveSettings?: ReturnType<typeof vi.fn<(patch: Partial<Settings>) => void>>
   } = {},
@@ -55,6 +56,7 @@ function setup(
       deriveTracks: extra.deriveTracks ?? vi.fn(),
       notify: extra.notify ?? vi.fn(),
       onTrimDropped: extra.onTrimDropped ?? vi.fn(),
+      onTrimBaked: extra.onTrimBaked ?? vi.fn(),
       refreshLength: extra.refreshLength ?? vi.fn(),
       saveSettings: extra.saveSettings ?? vi.fn(),
       processAll,
@@ -766,13 +768,21 @@ describe('useConfirmFlows clean up previous files', () => {
     const done = { ...cut, processedSignature: trackSignature(cut) }
     const ask = async (t: TrackItem) => {
       const onTrimDropped = vi.fn()
+      const onTrimBaked = vi.fn()
       const refreshLength = vi.fn()
       const updateTrack = vi.fn()
-      const { flows, opened } = setup([t], { updateTrack, onTrimDropped, refreshLength })
+      const { flows, opened } = setup([t], {
+        updateTrack,
+        onTrimDropped,
+        onTrimBaked,
+        refreshLength,
+      })
       await flows.askCleanUp(t, { originalPath: '/a.wav', superseded: [], staleMusicCopy: null })
       opened[0].onConfirm()
       await waitFor(() => expect(updateTrack).toHaveBeenCalled())
       expect(refreshLength).toHaveBeenCalledExactlyOnceWith('a', '/out/Artist - a.aiff')
+      // The cut in the copy, whatever was staged since: a song's place on its side moves by it.
+      expect(onTrimBaked).toHaveBeenCalledExactlyOnceWith('a', { startSec: 3 })
       return onTrimDropped
     }
     expect(await ask({ ...done, trim: { startSec: 5 } })).toHaveBeenCalledExactlyOnceWith(

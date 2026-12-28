@@ -391,6 +391,7 @@
     "writtenByAnotherJob": "Otra pista de este lote está escribiendo este archivo. Vuelve a intentarlo cuando acabe.",
     "seratoCuesInPlaceKept": "El archivo se ha quedado como estaba. Sus cues o su rejilla de Serato no se podían pasar al archivo reescrito.",
     "inPlaceReadFailed": "El archivo se ha quedado como estaba. Algo falló al leerlo antes de reescribirlo. Vuelve a intentarlo.",
+    "songsLeftInBackups": "No se han podido cambiar los cortes y alguna canción se ha quedado en Copias › Archivos de música. Restáurala desde allí.",
     "audioDamaged": "El audio del archivo está dañado",
     "diskFull": "El disco está lleno",
     "noPermission": "No tienes permiso para escribir en esa carpeta",
@@ -742,6 +743,8 @@
     "cuesAria_other": "{{count}} hot cues",
     "cuesAriaPending_one": "{{count}} hot cue esperando a rekordbox",
     "cuesAriaPending_other": "{{count}} hot cues esperando a rekordbox",
+    "withinSide": "En {{side}}",
+    "sideOwn": "Ajuste propio",
     "plays_one": "{{count}} reproducción",
     "plays_other": "{{count}} reproducciones",
     "backup": "Volver al original… (copia del {{when}})",
@@ -1937,7 +1940,24 @@
     "removeRelease": "Quitar el disco",
     "noTracks": "Este disco no tiene pistas",
     "split_one": "Separar {{count}} pista",
-    "split_other": "Separar {{count}} pistas"
+    "split_other": "Separar {{count}} pistas",
+    "update_one": "Actualizar {{count}} pista",
+    "update_other": "Actualizar {{count}} pistas",
+    "convertedAgain_one": "{{count}} pista ya convertida vuelve como nueva",
+    "convertedAgain_other": "{{count}} pistas ya convertidas vuelven como nuevas"
+  },
+  "side": {
+    "title": "Cara",
+    "cuts": "Cortes",
+    "recut": "Cambiar los cortes",
+    "tags": "Etiquetas",
+    "volumeLabel": "Volumen",
+    "volume": {
+      "none": "No",
+      "each": "Cada pista",
+      "whole": "Toda la cara"
+    },
+    "follow": "Como la cara"
   },
   "normalize": {
     "title": "Igualar volumen",

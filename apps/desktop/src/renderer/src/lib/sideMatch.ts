@@ -1,4 +1,5 @@
 import { gapSeconds, musicSeconds, type SideCut } from '../../../shared/sideCuts'
+import type { SideRelease } from '../../../shared/sides'
 import type { Release, ReleaseTrack } from '../../../shared/types'
 import { cutsForRelease, releaseTracks, sideTracks } from './sideRelease'
 import type { Stretch } from './sideSplit'
@@ -79,4 +80,29 @@ export function stillThere(
     if (now >= 0) corrected.set(now, entry)
   }
   return { ...match, corrected }
+}
+
+const sameEntry = (a: ReleaseTrack | null | undefined, b: ReleaseTrack | null | undefined) =>
+  a?.position === b?.position && a?.title === b?.title
+
+// The release a side was split with. Its entries are told by what they say: after a reopened
+// session they are copies, and the list a row is corrected from knows its own objects.
+export function savedMatch({ release, side, others, cuts, entries }: SideRelease): SideMatch {
+  const listed = [...side, ...others]
+  const corrected = new Map<number, ReleaseTrack | undefined>()
+  entries.forEach((entry, row) => {
+    if (!sameEntry(entry, side[row]))
+      corrected.set(row, entry ? listed.find((track) => sameEntry(track, entry)) : undefined)
+  })
+  return { release, side, others, cuts, corrected }
+}
+
+// Whether these rows take the same from both.
+export function sameMatch(a: SideMatch | null, b: SideMatch | null, rows: number[]): boolean {
+  if (!a || !b) return a === b
+  return (
+    a.release.provider === b.release.provider &&
+    a.release.id === b.release.id &&
+    rows.every((row) => sameEntry(entryOf(a, row), entryOf(b, row)))
+  )
 }

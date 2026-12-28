@@ -4,7 +4,8 @@ import type React from 'react'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { suggestedCount, trackRanges } from '../../../shared/sideCuts'
-import type { Release, ReleaseTrack, SearchResult } from '../../../shared/types'
+import type { Side, SideRelease } from '../../../shared/sides'
+import type { Release, ReleaseTrack, SearchResult, SplitPiece } from '../../../shared/types'
 import { useCueAudition } from '../hooks/useCueAudition'
 import { useLatest } from '../hooks/useLatest'
 import { useScrollAffordance } from '../hooks/useScrollAffordance'
@@ -18,6 +19,7 @@ import { lastInputWasKeyboard } from '../lib/inputModality'
 import { cleanIpcError, errorKeyOf, mainErrorMessage } from '../lib/ipcError'
 import { isTypingTarget, pressesOnSpace } from '../lib/keymap'
 import { readLabelPage } from '../lib/labelPage'
+import { convertedAgain, planRecut, type RecutPiece, sameSongs } from '../lib/recut'
 import { durationDiffers, trackDisplayTitle, trackLabel } from '../lib/release'
 import {
   correct,
@@ -25,6 +27,8 @@ import {
   matchSide,
   rankedCuts,
   type SideMatch,
+  sameMatch,
+  savedMatch,
   stillThere,
 } from '../lib/sideMatch'
 import { sideQuery } from '../lib/sideQuery'
@@ -36,6 +40,7 @@ import {
   moveCut,
   NO_CUTS,
   nearestCut,
+  type PlacedCut,
   removeCut,
   type SideSplit,
   type Stretch,
@@ -69,10 +74,20 @@ const SKELETON_ROWS = [0, 1, 2]
 
 const seconds = ({ startSec, endSec }: Stretch): number => endSec - startSec
 
-// What the new tracks take from the release chosen, by their place on the side.
-export interface SplitMatch {
-  release: Release
-  tracks: (ReleaseTrack | undefined)[]
+// The new files, each with its place in the recording, and what they were cut by.
+export interface SideResult {
+  paths: string[]
+  ranges: Stretch[]
+  cuts: PlacedCut[]
+  release?: SideRelease
+}
+
+// What main answers to a recut, and what each new range is made of.
+export type Recut = Awaited<ReturnType<typeof window.api.resplitSide>> & {
+  result: SideResult
+  plan: RecutPiece[]
+  // Another record, or another track of it on some song. A number that only moved is neither.
+  releaseChanged: boolean
 }
 
 const UNASSIGNED = 'none'
@@ -127,6 +142,7 @@ function Tracks({
   tracks,
   entries,
   match,
+  gone,
   noGapBefore,
   playing,
   waiting,
@@ -136,6 +152,8 @@ function Tracks({
   tracks: readonly Stretch[]
   entries: readonly (ReleaseTrack | undefined)[]
   match: SideMatch | null
+  // Its song was taken off the list, so nothing comes of the row.
+  gone: (index: number) => boolean
   noGapBefore: (index: number) => boolean
   // The track that sounds, null with none.
   playing: number | null
@@ -153,8 +171,13 @@ function Tracks({
           const length = seconds(track)
           const entry = entries[i]
           return (
-            // biome-ignore lint/suspicious/noArrayIndexKey: the row keeps its open menu when its entry, and with it its position, changes.
-            <li key={i} data-testid={`split-side-track-${i}`} className={ROW}>
+            <li
+              // biome-ignore lint/suspicious/noArrayIndexKey: the row keeps its open menu when its entry, and with it its position, changes.
+              key={i}
+              data-testid={`split-side-track-${i}`}
+              data-gone={gone(i) || undefined}
+              className={`${ROW} ${gone(i) ? 'opacity-40' : ''}`}
+            >
               <AuditionButton
                 testid={`split-side-hear-${i}`}
                 label={tr('splitSide.hearTrack', { n: i + 1 })}
@@ -164,14 +187,14 @@ function Tracks({
                 onClick={() => onPlay(i)}
               />
               <span className="min-w-7 shrink-0 text-fg-faint tabular-nums">{positions[i]}</span>
-              {match ? (
+              {match && !gone(i) ? (
                 <Entry row={i} match={match} onCorrect={(next) => onCorrect(i, next)} />
               ) : (
                 <span className="min-w-0 flex-1 truncate">
-                  {tr('splitSide.track', { n: i + 1 })}
+                  {entry ? trackDisplayTitle(entry) : tr('splitSide.track', { n: i + 1 })}
                 </span>
               )}
-              {length < MIN_TRACK_SEC ? (
+              {gone(i) ? null : length < MIN_TRACK_SEC ? (
                 <Warning testid="split-side-too-short">{tr('splitSide.tooShort')}</Warning>
               ) : entry && durationDiffers(length, entry.duration) ? (
                 <LengthWarning
@@ -216,15 +239,26 @@ function TracksSkeleton(): React.JSX.Element {
 }
 
 // Cuts one side of a record, recorded in a single file, into its tracks. Nothing is written
-// until the main button is pressed, and the recording is never touched.
+// until the main button is pressed, and the recording is never touched. With `recut` it opens on
+// the cuts of a side already split, and writes only the songs whose cuts move.
 export function SplitSideModal({
   track,
   onClose,
   onSplit,
+  recut,
 }: {
   track: TrackItem
   onClose: () => void
-  onSplit: (paths: string[], match?: SplitMatch) => void
+  onSplit: (result: SideResult) => void
+  recut?: {
+    side: Side
+    // The rows of its songs still in the list.
+    tracks: TrackItem[]
+    // Whether the file of a song is a finished one, which the new cuts leave where it is.
+    isFinished?: (song: TrackItem) => boolean
+    write: (pieces: SplitPiece[], plan: RecutPiece[]) => ReturnType<typeof window.api.resplitSide>
+    onRecut: (recut: Recut) => void
+  }
 }): React.JSX.Element {
   const { t: tr } = useTranslation()
   const { inputPath } = track
@@ -235,10 +269,11 @@ export function SplitSideModal({
     gcTime: 0,
   })
 
-  const proposed = useMemo(
-    () => (levels ? splitInto(levels, NO_CUTS, suggestedCount(levels)) : NO_CUTS),
-    [levels],
-  )
+  const savedCuts = recut?.side.cuts
+  const proposed = useMemo(() => {
+    if (savedCuts) return { ...NO_CUTS, cuts: savedCuts }
+    return levels ? splitInto(levels, NO_CUTS, suggestedCount(levels)) : NO_CUTS
+  }, [levels, savedCuts])
   const [changed, setChanged] = useState<SideSplit | null>(null)
   const split = changed ?? proposed
   const { cuts } = split
@@ -247,11 +282,24 @@ export function SplitSideModal({
     () => (levels ? trackRanges(levels, cuts) : [{ startSec: 0, endSec: lengthSec }]),
     [levels, cuts, lengthSec],
   )
-  const stretches = useMemo(
-    () => (levels ? leftOut(tracks, lengthSec) : []),
-    [levels, tracks, lengthSec],
+  const songs = recut?.side.songs
+  const songRows = recut?.tracks
+  const planOf = (ranges: readonly Stretch[]): RecutPiece[] | undefined =>
+    songs && songRows && planRecut(songs, [...ranges], new Set(songRows.map((t) => t.id)))
+  const plan = levels ? planOf(tracks) : undefined
+  const isGone = (index: number): boolean => plan?.[index]?.kind === 'gone'
+  // What a range whose song left the list holds goes nowhere either.
+  const dimmedIn = (ranges: readonly Stretch[]): Stretch[] => {
+    const pieces = planOf(ranges)
+    return [...leftOut(ranges, lengthSec), ...ranges.filter((_, i) => pieces?.[i].kind === 'gone')]
+  }
+  const stretches = levels ? dimmedIn(tracks) : []
+  const [match, setMatch] = useState<SideMatch | null>(() =>
+    recut?.side.release ? savedMatch(recut.side.release) : null,
   )
-  const [match, setMatch] = useState<SideMatch | null>(null)
+  // The same release had nobody touched it, carried through the cuts as `match` is: a cut more
+  // moves the entries down the list, and that is not picking another.
+  const [untouched, setUntouched] = useState(match)
   const ranked = useMemo(
     () => (levels && match ? rankedCuts(levels, match) : undefined),
     [levels, match],
@@ -261,6 +309,10 @@ export function SplitSideModal({
     [levels, split, cuts, ranked],
   )
   const entries = tracks.map((_, i) => (match ? entryOf(match, i) : undefined))
+  const listed = tracks.map((_, i) => i).filter((i) => !isGone(i))
+  const releaseChanged = !!recut && !sameMatch(match, untouched, listed)
+  const asItWas = !!plan && !!songs && sameSongs(plan, songs) && !releaseChanged
+  const comeBack = plan && songRows ? convertedAgain(plan, songRows, recut?.isFinished) : 0
   // Kept as a second, so the lane stays by the same music when the number changes.
   const [lookingAt, setLookingAt] = useState(0)
   const selected = nearestCut(cuts, lookingAt)
@@ -292,7 +344,9 @@ export function SplitSideModal({
   function recount(next: SideSplit): void {
     if (!levels || next === split) return
     asked.current = next.cuts.length + 1
-    if (match) setMatch(stillThere(match, tracks, trackRanges(levels, next.cuts)))
+    const ranges = trackRanges(levels, next.cuts)
+    if (match) setMatch(stillThere(match, tracks, ranges))
+    if (untouched) setUntouched(stillThere(untouched, tracks, ranges))
     change(next)
   }
   function count(tracksWanted: number): void {
@@ -355,7 +409,9 @@ export function SplitSideModal({
       setError(tr('splitSide.noTracks'))
       return
     }
-    change(takeCuts(split, next.cuts))
+    const taken = takeCuts(split, next.cuts)
+    change(taken)
+    if (untouched) setUntouched(stillThere(untouched, tracks, trackRanges(levels, taken.cuts)))
     setMatch(next)
     leaveSearch()
   })
@@ -374,7 +430,8 @@ export function SplitSideModal({
   }
   function removeRelease(): void {
     if (!levels) return
-    change(splitInto(levels, handCuts(split), asked.current ?? suggestedCount(levels)))
+    // The cuts of a side already split are the DJ's, whichever release they came from.
+    if (!recut) change(splitInto(levels, handCuts(split), asked.current ?? suggestedCount(levels)))
     setMatch(null)
     refocus()
   }
@@ -399,10 +456,26 @@ export function SplitSideModal({
         name: pieceName(positions[i], entries[i]),
         ...range,
       }))
-      const paths = await window.api.splitSide(inputPath, pieces)
+      const resultOf = (paths: string[]): SideResult => ({
+        paths,
+        ranges: tracks,
+        cuts,
+        release: match
+          ? {
+              release: match.release,
+              side: match.side,
+              others: match.others,
+              cuts: match.cuts,
+              entries: entries.map((entry) => entry ?? null),
+            }
+          : undefined,
+      })
       // Still writing for the window as it leaves, or its button would flash back.
-      if (match) onSplit(paths, { release: match.release, tracks: entries })
-      else onSplit(paths)
+      if (recut && plan) {
+        const moved = pieces.filter((_, i) => plan[i].kind === 'write')
+        const written = await recut.write(moved, plan)
+        recut.onRecut({ ...written, result: resultOf(written.paths), plan, releaseChanged })
+      } else onSplit(resultOf(await window.api.splitSide(inputPath, pieces)))
     } catch (e) {
       setWriting(false)
       const cancelled =
@@ -445,12 +518,16 @@ export function SplitSideModal({
     return () => window.removeEventListener('keydown', listener)
   }, [onKey])
 
-  const label = loading ? tr('splitSide.title') : tr('splitSide.split', { count: tracks.length })
+  const title = recut ? tr('side.recut') : tr('splitSide.title')
+  const labelFor = (count: number): string =>
+    recut ? tr('splitSide.update', { count }) : tr('splitSide.split', { count })
+  const label = loading ? title : labelFor(listed.length)
+  const unwritable = recut ? asItWas || listed.length === 0 : tracks.length < 2
   const reason = loading
     ? null
     : !levels
       ? tr('splitSide.unread')
-      : proposed.cuts.length === 0 && cuts.length === 0
+      : !recut && proposed.cuts.length === 0 && cuts.length === 0
         ? tr('splitSide.noGaps')
         : null
 
@@ -468,7 +545,7 @@ export function SplitSideModal({
     >
       <ModalHeader
         id="split-side-title"
-        title={tr('splitSide.title')}
+        title={title}
         below={
           <div className="flex h-7 items-center gap-1 text-sm">
             <p className="mr-2 min-w-0 flex-1 truncate text-fg-dim">{baseName(inputPath)}</p>
@@ -520,7 +597,7 @@ export function SplitSideModal({
           stretchesAt={(index, sec) => {
             if (!levels) return stretches
             const moved = moveCut(levels, split, index, sec)
-            return leftOut(trackRanges(levels, moved.cuts), lengthSec)
+            return dimmedIn(trackRanges(levels, moved.cuts))
           }}
           selected={selected}
           onSelect={(i) => setLookingAt(cuts[i].sec)}
@@ -566,6 +643,7 @@ export function SplitSideModal({
             tracks={tracks}
             entries={entries}
             match={match}
+            gone={isGone}
             noGapBefore={(i) => i > 0 && !cuts[i - 1].gap}
             playing={typeof sounding === 'number' ? sounding : null}
             waiting={audition.loading}
@@ -580,7 +658,18 @@ export function SplitSideModal({
           role={error ? 'alert' : undefined}
           className={`min-w-0 flex-1 text-xs ${error ? 'text-danger' : 'text-fg-dim'}`}
         >
-          {error ?? reason}
+          {error ??
+            (comeBack > 0 ? (
+              <span data-testid="split-side-converted" className="text-warn">
+                <span
+                  aria-hidden="true"
+                  className={`mr-1.5 inline-block ${GRADE_MARK.warn.className}`}
+                />
+                {tr('splitSide.convertedAgain', { count: comeBack })}
+              </span>
+            ) : (
+              reason
+            ))}
         </p>
         <button
           type="button"
@@ -595,12 +684,12 @@ export function SplitSideModal({
           data-testid="split-side-split"
           aria-label={label}
           aria-busy={writing || undefined}
-          disabled={!levels || tracks.length < 2 || tracks.some((t) => seconds(t) < MIN_TRACK_SEC)}
+          disabled={!levels || unwritable || listed.some((i) => seconds(tracks[i]) < MIN_TRACK_SEC)}
           onClick={() => void write()}
           className={`${PRIMARY_BUTTON} grid justify-items-center tabular-nums`}
         >
           {/* As wide as its longest words, so neither the number nor the wait moves Cancel. */}
-          {[tr('splitSide.title'), tr('splitSide.split', { count: 10 })].map((words) => (
+          {[title, labelFor(10)].map((words) => (
             <span key={words} aria-hidden="true" className="invisible col-start-1 row-start-1">
               {words}
             </span>

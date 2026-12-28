@@ -247,6 +247,18 @@ interface Props {
   // the convert action to "convert all"; the right-hand editor still shows `item`, the
   // primary track. Undefined/length<=1 means the ordinary single-track editor.
   selectedTracks?: TrackItem[]
+  // What converting the selection runs on, where it is not the selected rows themselves: a
+  // vinyl side stands for its songs.
+  convertTracks?: TrackItem[]
+  // The open track is the recording of a side: converting it converts its songs, so no library
+  // copy of the recording is written.
+  standsForSongs?: boolean
+  // The open track is a song cut from a vinyl side: which of its dials are its own, and the way
+  // back to those of the side.
+  sideDial?: {
+    own: { normalize: boolean; declick: boolean }
+    onFollow: (what: 'normalize' | 'declick') => void
+  }
   onApplyMatches?: (
     patches: { id: string; patch: ReleaseMetaPatch }[],
     provider: SearchProviderId,
@@ -501,6 +513,9 @@ export const Editor = memo(function Editor({
   libraryLoading = false,
   searchInputRef,
   selectedTracks,
+  convertTracks = selectedTracks,
+  standsForSongs = false,
+  sideDial,
   onApplyMatches,
   onProcessAll,
   onAddAllToAppleMusic,
@@ -1599,8 +1614,9 @@ export const Editor = memo(function Editor({
     exportedExt === 'm4a' ? 'alac' : (FORMATS.find((f) => f === exportedExt) ?? null)
   // The post-convert actions (reveal + Apple Music) are reused in multi-select, just fed
   // aggregate values from selectionStatus.
-  const multiTracks = selectedTracks ?? []
-  const footerStatus = selectionStatus(item, selectedTracks, done)
+  const multiTracks = (isMulti ? convertTracks : selectedTracks) ?? []
+  // Told, not counted: a side's recording picked with its only song comes down to one track.
+  const footerStatus = selectionStatus(item, multiTracks, done, isMulti)
   // In multi-select this reads the raw pick (possibly 'source'), never the anchor's
   // resolved format: a mixed batch can't know in advance whether every track lands on
   // a Music-ineligible format. 'source' !== 'flac' lets the gate stay open, and any
@@ -1614,18 +1630,16 @@ export const Editor = memo(function Editor({
   // same phrasing the blocked-convert error would have shown.
   const multiGate = useMemo(
     () =>
-      isMulti
-        ? convertGate(selectedTracks ?? [], requiredFields, customFields, libraryIndex)
-        : null,
-    [isMulti, selectedTracks, requiredFields, customFields, libraryIndex],
+      isMulti ? convertGate(convertTracks ?? [], requiredFields, customFields, libraryIndex) : null,
+    [isMulti, convertTracks, requiredFields, customFields, libraryIndex],
   )
   const leftOut = multiGate ? leftOutNote(multiGate, tr, i18n.language) : null
   const againGate = useMemo(
     () =>
       isMulti
-        ? convertGate(selectedTracks ?? [], requiredFields, customFields, libraryIndex, true)
+        ? convertGate(convertTracks ?? [], requiredFields, customFields, libraryIndex, true)
         : null,
-    [isMulti, selectedTracks, requiredFields, customFields, libraryIndex],
+    [isMulti, convertTracks, requiredFields, customFields, libraryIndex],
   )
   const againLeftOut = againGate ? leftOutNote(againGate, tr, i18n.language) : null
   const { firstMissing, incomplete, incompleteReason, otherSummary } = convertReadiness({
@@ -2527,6 +2541,10 @@ export const Editor = memo(function Editor({
   }
   const runLibraryAction = (action: LibraryCopyAction, onStarted?: () => void) => {
     if (!libraryTarget || libraryTarget.held) return
+    if (standsForSongs) {
+      onProcess(format, onStarted)
+      return
+    }
     if (action === 'update') {
       onUpdateLibraryCopy?.(copyRefOf(libraryTarget))
       onStarted?.()
@@ -3162,6 +3180,12 @@ export const Editor = memo(function Editor({
                             selectedCount={selectedTracks?.length ?? 1}
                             format={format}
                             trim={item.trim}
+                            ofSide={
+                              sideDial && {
+                                own: sideDial.own.declick,
+                                onFollow: () => sideDial.onFollow('declick'),
+                              }
+                            }
                           />
                         )
                       case 'normalize':
@@ -3193,6 +3217,12 @@ export const Editor = memo(function Editor({
                             format={format}
                             declick={declickCfg}
                             showHints={showEditorHints}
+                            ofSide={
+                              sideDial && {
+                                own: sideDial.own.normalize,
+                                onFollow: () => sideDial.onFollow('normalize'),
+                              }
+                            }
                           />
                         )
                       default:

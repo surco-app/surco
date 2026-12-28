@@ -391,6 +391,7 @@
     "writtenByAnotherJob": "Another track in this batch is writing this file. Try again when it finishes.",
     "seratoCuesInPlaceKept": "This file was left as it was. Its Serato cues or grid couldn't be carried over to the rewritten file.",
     "inPlaceReadFailed": "The file was left as it was. Something went wrong reading it before rewriting it. Try again.",
+    "songsLeftInBackups": "The cuts could not be changed and at least one song is still in Backups › Music files. Restore it from there.",
     "audioDamaged": "The file's audio is damaged",
     "diskFull": "The disk is full",
     "noPermission": "You don't have permission to write to that folder",
@@ -742,6 +743,8 @@
     "cuesAria_other": "{{count}} hot cues",
     "cuesAriaPending_one": "{{count}} hot cue waiting for rekordbox",
     "cuesAriaPending_other": "{{count}} hot cues waiting for rekordbox",
+    "withinSide": "In {{side}}",
+    "sideOwn": "Its own setting",
     "plays_one": "{{count}} play",
     "plays_other": "{{count}} plays",
     "backup": "Back to the original… (backup from {{when}})",
@@ -1937,7 +1940,24 @@
     "removeRelease": "Remove the release",
     "noTracks": "This release has no tracks",
     "split_one": "Split into {{count}} track",
-    "split_other": "Split into {{count}} tracks"
+    "split_other": "Split into {{count}} tracks",
+    "update_one": "Update {{count}} track",
+    "update_other": "Update {{count}} tracks",
+    "convertedAgain_one": "{{count}} converted track comes back as new",
+    "convertedAgain_other": "{{count}} converted tracks come back as new"
+  },
+  "side": {
+    "title": "Side",
+    "cuts": "Cuts",
+    "recut": "Change the cuts",
+    "tags": "Tags",
+    "volumeLabel": "Volume",
+    "volume": {
+      "none": "Off",
+      "each": "Each track",
+      "whole": "Whole side"
+    },
+    "follow": "Same as the side"
   },
   "normalize": {
     "title": "Loudness normalization",

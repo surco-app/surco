@@ -34,6 +34,7 @@ import {
 import { fileIdentity, isSameFile, looksLikeSameFile, removeRenamedOriginal } from '../main/inplace'
 import {
   currentLibraryStatus,
+  djLibrariesUse,
   duplicateLibraryDeps,
   flushConversionBatch,
   type LibraryHost,
@@ -1255,7 +1256,11 @@ function scenarioApi(
     waveform: (path, priority) => invokeMain('audio:waveform', path, priority),
     waveformScan: (path) => invokeMain('audio:waveform-scan', path),
     sideLevels: (path) => invokeMain('audio:sideLevels', path),
+    sidePeaks: (path, pieces) => invokeMain('audio:sidePeaks', path, pieces),
     splitSide: (path, pieces) => invokeMain('audio:splitSide', path, pieces),
+    resplitSide: (path, pieces, retire, beside) =>
+      invokeMain('audio:resplitSide', path, pieces, retire, beside),
+    undoResplit: (path, undo, keep) => invokeMain('audio:undoResplit', path, undo, keep),
     cancelSplitSide: (path) => invokeMain('audio:cancelSplitSide', path),
     cancelAnalysis: (path) => invokeMain('audio:cancelAnalysis', path),
     onWindowFocus: () => () => {},
@@ -1551,6 +1556,15 @@ export function bootMain(options: ScenarioOptions): MainBoot {
       conversions: createActiveConversions(),
       tmpFiles: tmpManifest(),
       keepAwake: { hold: (work) => work(() => {}) },
+      trash,
+      usedByLibraries: (paths) =>
+        djLibrariesUse(paths, {
+          traktorRead: traktorWritePath,
+          rootLibraries,
+          pending: pendingLibraryTargets,
+        }),
+      // No date is remembered here: the caches ask the disk each time.
+      noteWritten: async () => {},
     })
     registerTrashIpc(trash, mediaAccess, { followEngineSize })
     registerShellIpc(
@@ -1707,6 +1721,7 @@ export async function openSurco(options: ScenarioOptions): Promise<Scenario> {
         reportTrashFailure: (fileName) => errors.push(`retire failed: ${fileName}`),
         refreshLength: library.refreshLengthFromDisk,
         onTrimDropped: (name) => errors.push(`trim dropped: ${name}`),
+        onTrimBaked: () => {},
       })
       const quality = useQualityAnalysis({
         targetsRef: library.tracksRef,
@@ -1726,6 +1741,7 @@ export async function openSurco(options: ScenarioOptions): Promise<Scenario> {
         deriveTracks: () => {},
         notify: () => {},
         onTrimDropped: (name) => errors.push(`trim dropped: ${name}`),
+        onTrimBaked: () => {},
         refreshLength: library.refreshLengthFromDisk,
         saveSettings: () => {},
         processAll: (...args) => {

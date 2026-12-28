@@ -3,6 +3,20 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 
+// Any script to Music fails the test that says none may run.
+const OSASCRIPT = vi.hoisted(() => vi.fn())
+vi.mock('node:child_process', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('node:child_process')>()
+  const { promisify } = await import('node:util')
+  const execFile = Object.assign(() => {}, {
+    [promisify.custom]: async (file: string, ...rest: [string[], object]) => {
+      if (file !== 'osascript') return promisify(actual.execFile)(file, ...rest)
+      OSASCRIPT(...rest)
+      throw new Error('Music was asked')
+    },
+  })
+  return { ...actual, execFile }
+})
 vi.mock('electron', () => ({ app: { getPath: () => '/tmp', isPackaged: false } }))
 
 const SETTINGS = vi.hoisted(() => ({
@@ -23,6 +37,7 @@ vi.mock('./libraryStatus', () => ({ libraryStatus: () => STATUS }))
 vi.mock('./rekordboxPath', () => ({ findRekordboxCollection: () => '' }))
 
 import {
+  djLibrariesUse,
   duplicateLibraryDeps,
   type LibraryHost,
   librariesKeepingOriginal,
@@ -366,5 +381,24 @@ describe('a file only Serato uses', () => {
       librariesKeepingOriginal(FILE, OTHER, { traktorRead: noTraktor, rootLibraries }),
     ).rejects.toThrow()
     await expect(replace.usedByLibrary(FILE)).rejects.toThrow()
+  })
+})
+
+describe('djLibrariesUse', () => {
+  const OTHER = '/Volumes/Public/Music/T/B.mp3'
+
+  // Over a NAS library that script takes a minute or more, and a recut would wait for it.
+  it('answers for each file without asking Music', async () => {
+    const nml = await nmlWith('A.mp3')
+    const deps = { traktorRead: () => nml, rootLibraries: async () => noReadOnly() }
+    expect(await djLibrariesUse([FILE, OTHER], deps)).toEqual([true, false])
+    expect(OSASCRIPT).not.toHaveBeenCalled()
+  })
+
+  it('counts every file as used when a library cannot be read', async () => {
+    SETTINGS.engineLibraryDir = join(root, 'unreadable')
+    STATUS.engine.found = true
+    const deps = { traktorRead: noTraktor, rootLibraries: async () => noReadOnly() }
+    expect(await djLibrariesUse([FILE, OTHER], deps)).toEqual([true, true])
   })
 })

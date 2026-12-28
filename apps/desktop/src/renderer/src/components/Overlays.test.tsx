@@ -25,6 +25,7 @@ function overlays(over: Partial<React.ComponentProps<typeof Overlays>>): React.J
         settings={null}
         selected={null}
         bulkTracks={tracks}
+        bulkScope="visible"
         visibleTracks={tracks}
         getCommands={() => []}
         editorFormatRef={{ current: null }}

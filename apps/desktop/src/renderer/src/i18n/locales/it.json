@@ -391,6 +391,7 @@
     "writtenByAnotherJob": "Un altro brano di questo lotto sta scrivendo questo file. Riprova quando ha finito.",
     "seratoCuesInPlaceKept": "Il file è rimasto com'era. I suoi cue o la sua griglia di Serato non si potevano portare nel file riscritto.",
     "inPlaceReadFailed": "Il file è rimasto com'era. Qualcosa è andato storto leggendolo prima di riscriverlo. Riprova.",
+    "songsLeftInBackups": "Non è stato possibile cambiare i tagli e almeno un brano è rimasto in Copie › File musicali. Ripristinalo da lì.",
     "audioDamaged": "L'audio del file è danneggiato",
     "diskFull": "Il disco è pieno",
     "noPermission": "Non hai il permesso di scrivere in quella cartella",
@@ -742,6 +743,8 @@
     "cuesAria_other": "{{count}} hot cue",
     "cuesAriaPending_one": "{{count}} hot cue in attesa di rekordbox",
     "cuesAriaPending_other": "{{count}} hot cue in attesa di rekordbox",
+    "withinSide": "In {{side}}",
+    "sideOwn": "Impostazione propria",
     "plays_one": "{{count}} riproduzione",
     "plays_other": "{{count}} riproduzioni",
     "backup": "Torna all'originale… (copia del {{when}})",
@@ -1937,7 +1940,24 @@
     "removeRelease": "Togli il disco",
     "noTracks": "Questo disco non ha brani",
     "split_one": "Dividi in {{count}} brano",
-    "split_other": "Dividi in {{count}} brani"
+    "split_other": "Dividi in {{count}} brani",
+    "update_one": "Aggiorna {{count}} brano",
+    "update_other": "Aggiorna {{count}} brani",
+    "convertedAgain_one": "{{count}} brano già convertito torna come nuovo",
+    "convertedAgain_other": "{{count}} brani già convertiti tornano come nuovi"
+  },
+  "side": {
+    "title": "Lato",
+    "cuts": "Tagli",
+    "recut": "Modifica i tagli",
+    "tags": "Tag",
+    "volumeLabel": "Volume",
+    "volume": {
+      "none": "No",
+      "each": "Ogni brano",
+      "whole": "Tutto il lato"
+    },
+    "follow": "Come il lato"
   },
   "normalize": {
     "title": "Uniforma il volume",

@@ -42,7 +42,13 @@ vi.mock('./ffmpeg', () => ({
   analyzeCutoff: vi.fn(),
   analyzeShelf: vi.fn(),
 }))
-vi.mock('./splitSide', () => ({ splitSide: vi.fn() }))
+vi.mock('./splitSide', () => ({
+  splitSide: vi.fn(),
+  resplitSide: vi.fn(),
+  undoResplit: vi.fn(),
+  recutFiles: vi.fn(),
+}))
+vi.mock('./sidePeaks', () => ({ sidePeaks: vi.fn() }))
 vi.mock('./playback', () => ({ previewTempPath: vi.fn() }))
 vi.mock('./settings', () => ({ recordStat: vi.fn(), getSettings: vi.fn(() => ({})) }))
 vi.mock('./activity', () => ({
@@ -87,7 +93,8 @@ import {
   renderDeclickRepaired,
 } from './ffmpeg'
 import { getSettings } from './settings'
-import { splitSide } from './splitSide'
+import { sidePeaks } from './sidePeaks'
+import { recutFiles, resplitSide, splitSide, undoResplit } from './splitSide'
 
 function handlerFor(channel: string): (e: unknown, ...args: unknown[]) => unknown {
   const call = (ipcMain.handle as ReturnType<typeof vi.fn>).mock.calls.find(
@@ -761,6 +768,48 @@ describe('audio:sideLevels', () => {
   })
 })
 
+describe('audio:sidePeaks', () => {
+  const side = '/music/side.wav'
+  const pieces = [{ startSec: 0, endSec: 60, declick: { mode: 'off', noise: 'off' } }]
+  beforeEach(() =>
+    registerSplitSideIpc({
+      media: { isAllowed: (path: string) => path === side, allowAll: vi.fn() },
+      conversions: createActiveConversions(),
+      tmpFiles: { track: vi.fn(), untrack: vi.fn() },
+      keepAwake: { hold: (work) => work(() => {}) },
+      trash: { stash: vi.fn(), restore: vi.fn(), list: vi.fn() },
+      usedByLibraries: async () => [],
+      noteWritten: vi.fn(),
+    }),
+  )
+
+  it('answers the peak of each piece, one side at a time in the queue of the analyses', async () => {
+    vi.mocked(sidePeaks).mockResolvedValue([-8.5])
+    expect(await handlerFor('audio:sidePeaks')({}, side, pieces)).toEqual([-8.5])
+    expect(sidePeaks).toHaveBeenCalledWith(side, pieces, expect.any(AbortSignal))
+    expect(analysisLimiter.run).toHaveBeenCalledOnce()
+  })
+
+  it('refuses a path the app never handed out', async () => {
+    await expect(handlerFor('audio:sidePeaks')({}, '/etc/other.wav', pieces)).rejects.toThrow(
+      'pathNotAllowed',
+    )
+    expect(sidePeaks).not.toHaveBeenCalled()
+  })
+
+  // The window asks again for one stopped, and tells the DJ of one that failed.
+  it('tells a measure that was stopped from one that failed', async () => {
+    vi.mocked(sidePeaks).mockRejectedValue(
+      Object.assign(new Error('stopped'), { name: 'AbortError' }),
+    )
+    await expect(handlerFor('audio:sidePeaks')({}, side, pieces)).rejects.toThrow(
+      'SURCO_ERR:conversionCancelled',
+    )
+    vi.mocked(sidePeaks).mockRejectedValue(new Error('unreadable'))
+    await expect(handlerFor('audio:sidePeaks')({}, side, pieces)).rejects.toThrow('unreadable')
+  })
+})
+
 describe('audio:splitSide', () => {
   const side = '/music/side.wav'
   const pieces = [
@@ -770,13 +819,17 @@ describe('audio:splitSide', () => {
   const setup = () => {
     const conversions = createActiveConversions()
     const media = { isAllowed: (path: string) => path === side, allowAll: vi.fn() }
+    const noteWritten = vi.fn(async () => {})
     registerSplitSideIpc({
       media,
       conversions,
       tmpFiles: { track: vi.fn(), untrack: vi.fn() },
       keepAwake: { hold: (work) => work(() => {}) },
+      trash: { stash: vi.fn(), restore: vi.fn(), list: vi.fn() },
+      usedByLibraries: async () => [],
+      noteWritten,
     })
-    return { conversions, media }
+    return { conversions, media, noteWritten }
   }
   // Runs until its signal fires, like the real one.
   const untilCancelled = (): void => {
@@ -796,6 +849,15 @@ describe('audio:splitSide', () => {
     expect(written).toEqual(['/music/side/A1.wav', '/music/side/A2.wav'])
     expect(media.allowAll).toHaveBeenCalledWith(written)
     expect(vi.mocked(splitSide).mock.calls[0].slice(0, 2)).toEqual([side, pieces])
+  })
+
+  // Every analysis is kept by path and remembered date: a side split again after its folder was
+  // deleted would show the length and the wave of the songs that were there before.
+  it('asks the date of the tracks it wrote again', async () => {
+    const { noteWritten } = setup()
+    vi.mocked(splitSide).mockResolvedValue(['/music/side/A1.wav', '/music/side/A2.wav'])
+    await handlerFor('audio:splitSide')({}, side, pieces)
+    expect(noteWritten.mock.calls).toEqual([['/music/side/A1.wav'], ['/music/side/A2.wav']])
   })
 
   it('refuses a path the app never handed out', async () => {
@@ -859,5 +921,140 @@ describe('audio:splitSide', () => {
     vi.mocked(splitSide).mockRejectedValue(new Error('No space left on device'))
     await expect(handlerFor('audio:splitSide')({}, side, pieces)).rejects.toThrow('No space left')
     expect(conversions.count()).toBe(0)
+  })
+})
+
+describe('audio:resplitSide', () => {
+  const side = '/music/side.wav'
+  const song = '/music/side/A1.wav'
+  const pieces = [{ name: 'A1', startSec: 0, endSec: 60 }]
+  const setup = () => {
+    const conversions = createActiveConversions()
+    const media = {
+      isAllowed: (path: string) => path === side || path === song,
+      allowAll: vi.fn(),
+    }
+    const trash = { stash: vi.fn(), restore: vi.fn(), list: vi.fn() }
+    const usedByLibraries = vi.fn(async () => [])
+    const noteWritten = vi.fn(async () => {})
+    vi.mocked(recutFiles).mockImplementation((undo) => (undo === 'token' ? [song] : []))
+    registerSplitSideIpc({
+      media,
+      conversions,
+      tmpFiles: { track: vi.fn(), untrack: vi.fn() },
+      keepAwake: { hold: (work) => work(() => {}) },
+      trash,
+      usedByLibraries,
+      noteWritten,
+    })
+    return { conversions, media, trash, usedByLibraries, noteWritten }
+  }
+
+  it('writes beside the song it is given and lets the player read the result', async () => {
+    const { media, trash, usedByLibraries } = setup()
+    const answer = { paths: ['/music/side/A1 (2).wav'], backups: ['id'], left: [], undo: 'token' }
+    vi.mocked(resplitSide).mockResolvedValue(answer)
+    expect(await handlerFor('audio:resplitSide')({}, side, pieces, [song], song)).toEqual(answer)
+    expect(vi.mocked(resplitSide).mock.calls[0].slice(0, 4)).toEqual([
+      side,
+      pieces,
+      [song],
+      '/music/side',
+    ])
+    expect(vi.mocked(resplitSide).mock.calls[0][4]).toMatchObject({ trash, usedByLibraries })
+    expect(media.allowAll).toHaveBeenCalledWith(answer.paths)
+    await handlerFor('audio:resplitSide')({}, side, pieces, [], null)
+    expect(vi.mocked(resplitSide).mock.calls[1][3]).toBeNull()
+  })
+
+  it.each([
+    ['recording', ['/etc/other.wav', pieces, [], null]],
+    ['file to retire', [side, pieces, [song, '/etc/other.wav'], null]],
+    ['song to write beside', [side, pieces, [], '/etc/other.wav']],
+  ])('refuses a %s the app never handed out', async (_what, args) => {
+    setup()
+    await expect(handlerFor('audio:resplitSide')({}, ...args)).rejects.toThrow('pathNotAllowed')
+    expect(resplitSide).not.toHaveBeenCalled()
+  })
+
+  it('holds its files while it runs, and stops when the window cancels', async () => {
+    const { conversions } = setup()
+    vi.mocked(resplitSide).mockImplementation(
+      (_input, _pieces, _retire, _folder, _deps, signal) =>
+        new Promise((_resolve, reject) => {
+          signal?.addEventListener('abort', () => reject(signal.reason))
+        }),
+    )
+    const run = handlerFor('audio:resplitSide')({}, side, pieces, [song], song)
+    expect(conversions.isConverting(side)).toBe(true)
+    expect(conversions.isConverting(song)).toBe(true)
+    expect(splitsRunning()).toBe(true)
+    handlerFor('audio:cancelSplitSide')({}, side)
+    await expect(run).rejects.toThrow('SURCO_ERR:conversionCancelled')
+    expect(conversions.count()).toBe(0)
+  })
+
+  // A new piece takes the path of the one it replaces, whose length, wave and quality are kept by
+  // path and remembered date, and the undo puts the old file back there.
+  it('asks the date of every file it moved again, both ways, and before it answers', async () => {
+    const { noteWritten } = setup()
+    vi.mocked(resplitSide).mockResolvedValue({ paths: [song], backups: ['id'], left: [], undo: '' })
+    let noted = false
+    noteWritten.mockImplementation(async () => {
+      await Promise.resolve()
+      noted = true
+    })
+    await handlerFor('audio:resplitSide')({}, side, pieces, [song], song)
+    expect(noted).toBe(true)
+    expect(noteWritten).toHaveBeenCalledWith(song)
+    noteWritten.mockClear()
+    vi.mocked(undoResplit).mockResolvedValue({ notRemoved: [], notRestored: [] })
+    await handlerFor('audio:undoResplit')({}, side, 'token', [])
+    expect(noteWritten).toHaveBeenCalledWith(song)
+  })
+
+  it('undoes under the same guards, and says what it could not do', async () => {
+    const { conversions, media, trash, usedByLibraries } = setup()
+    const renamed = '/music/side/A1 (2).wav'
+    const answer = { notRemoved: [renamed], notRestored: [] }
+    vi.mocked(undoResplit).mockImplementation(async () => {
+      expect(conversions.isConverting(song)).toBe(true)
+      return answer
+    })
+    expect(await handlerFor('audio:undoResplit')({}, side, 'token', [song])).toEqual(answer)
+    expect(undoResplit).toHaveBeenCalledWith(side, 'token', [song], { trash, usedByLibraries })
+    // Or the player, and the next recut, would refuse the name it has now.
+    expect(media.allowAll).toHaveBeenCalledWith([renamed])
+    await expect(
+      handlerFor('audio:undoResplit')({}, '/etc/other.wav', 'token', []),
+    ).rejects.toThrow('pathNotAllowed')
+    expect(undoResplit).toHaveBeenCalledOnce()
+  })
+
+  // A second recut, or an undo, over files being written would take them from under the first.
+  it.each([
+    ['the recording', side],
+    ['a song', song],
+  ])('refuses to start while a job has %s', async (_what, busy) => {
+    const { conversions } = setup()
+    conversions.beginJob('running', [busy])
+    await expect(handlerFor('audio:resplitSide')({}, side, pieces, [song], null)).rejects.toThrow(
+      'SURCO_ERR:writtenByAnotherJob',
+    )
+    await expect(handlerFor('audio:undoResplit')({}, side, 'token', [song])).rejects.toThrow(
+      'SURCO_ERR:writtenByAnotherJob',
+    )
+    expect(resplitSide).not.toHaveBeenCalled()
+    expect(undoResplit).not.toHaveBeenCalled()
+    expect(conversions.count()).toBe(1)
+  })
+
+  // The kept song only says which folder it is.
+  it('goes ahead while the song it writes beside is converting', async () => {
+    const { conversions } = setup()
+    vi.mocked(resplitSide).mockResolvedValue({ paths: [], backups: [], left: [], undo: 'token' })
+    conversions.beginJob('running', [song])
+    await handlerFor('audio:resplitSide')({}, side, pieces, [], song)
+    expect(resplitSide).toHaveBeenCalledOnce()
   })
 })

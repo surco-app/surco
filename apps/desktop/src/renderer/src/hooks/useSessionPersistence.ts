@@ -1,5 +1,6 @@
-import { useEffect, useRef } from 'react'
-import type { SessionBaked, SessionData, SessionEdit } from '../../../shared/types'
+import { useEffect, useRef, useState } from 'react'
+import type { Side } from '../../../shared/sides'
+import type { SavedSide, SessionBaked, SessionData, SessionEdit } from '../../../shared/types'
 import { type AppStore, useAppStore } from '../lib/appStore'
 import { flushPendingEdits } from '../lib/pendingEdits'
 import { sessionBaked, sessionEdits, withCoverPreviews } from '../lib/sessionEdits'
@@ -10,6 +11,7 @@ import {
   sessionViewOf,
   viewPatch,
 } from '../lib/sessionView'
+import { savedSides } from '../lib/sideSession'
 import { dismissToast, pushToast } from '../lib/toastQueue'
 import type { TrackItem } from '../types'
 import { useStableCallback } from './useStableCallback'
@@ -43,6 +45,9 @@ interface Params {
   playbackPosition: () => SessionPlayback | null
   // Hands the reopened session's spot in its track to the player.
   resumePlayback: (path: string, time: number) => void
+  sides: Side[]
+  // Puts the songs back inside their recordings, once the reopen has added the rows.
+  restoreSides: (saved: SavedSide[]) => void
 }
 
 // The last session: offered back at launch, and written out as it changes.
@@ -70,6 +75,8 @@ export function useSessionPersistence({
   showTracks,
   playbackPosition,
   resumePlayback,
+  sides,
+  restoreSides,
 }: Params): { canReopen: () => boolean; reopen: () => void } {
   // The launch-time "reopen last session" offer. Asked once, and only while Files is
   // still empty — restoring the old list on top of a fresh import would mix two sessions,
@@ -84,6 +91,14 @@ export function useSessionPersistence({
   const pendingSessionRef = useRef<SessionData | null>(null)
   const previousSessionRef = useRef<SessionData | null>(null)
   const reopeningRef = useRef(false)
+  const sidesComing = useRef(false)
+  // Counted for the save below, which has to run again for what it left out meanwhile.
+  const [reopenings, setReopenings] = useState(0)
+  const endReopening = (): void => {
+    reopeningRef.current = false
+    sidesComing.current = false
+    setReopenings((n) => n + 1)
+  }
   const withdrawnRef = useRef(withdrawOffer)
   withdrawnRef.current = withdrawOffer
   const restoreSession = useStableCallback(async (session: SessionData) => {
@@ -93,6 +108,7 @@ export function useSessionPersistence({
     if (lastSessionToastId.current) dismissToast(store, lastSessionToastId.current)
     lastSessionToastId.current = null
     pendingSessionRef.current = null
+    sidesComing.current = !!session.sides?.length
     // Seeded BEFORE the expand: the walk streams its paths first, so the rows exist by the
     // time addPaths' own restore argument arrives and none of them counts as new any more.
     // Measured in the app, that dropped the edits for every track but one — the covers,
@@ -108,6 +124,7 @@ export function useSessionPersistence({
     // The staged edits ride along so each track's read overlays what the user had
     // retagged but not yet applied when the last session ended.
     await addPaths(await window.api.expandPaths(session.paths), edits)
+    if (session.sides) restoreSides(session.sides)
     if (view && (view.selectedPath || view.selectedPaths.length > 0))
       selectRestored(view.selectedPath, view.selectedPaths)
     if (view?.playback) resumePlayback(view.playback.path, view.playback.time)
@@ -118,7 +135,7 @@ export function useSessionPersistence({
     try {
       await restoreSession(session)
     } finally {
-      reopeningRef.current = false
+      endReopening()
     }
   })
   // Stable identity so the ask-once effect below never re-runs, which would cancel the
@@ -197,8 +214,12 @@ export function useSessionPersistence({
         edits: Record<string, SessionEdit>,
         view: SessionView,
         baked: Record<string, SessionBaked>,
+        sides?: SavedSide[],
       ) => void,
     ): void => {
+      // The rows come before their sides: written now, the session would lose them. One without
+      // sides has nothing to wait for, and on a drive that does not answer it would wait for good.
+      if (sidesComing.current) return
       const settled = tracksRef.current.filter((t) => t.inFiles)
       if (settled.some((t) => t.loadingMeta)) return
       const paths = settled.map((t) => t.inputPath)
@@ -213,10 +234,12 @@ export function useSessionPersistence({
         ),
         ...tracksListView(),
       }
-      const sig = JSON.stringify({ paths, edits, view, baked })
+      const saved = savedSides(sides, settled)
+      const kept = saved.length > 0 ? saved : undefined
+      const sig = JSON.stringify({ paths, edits, view, baked, kept })
       if (sig === savedSessionSig.current) return
       savedSessionSig.current = sig
-      save(paths, edits, view, baked)
+      save(paths, edits, view, baked, kept)
     },
   )
   const selectedPathRef = useRef(selectedPath)
@@ -224,7 +247,7 @@ export function useSessionPersistence({
   const selectedPathsRef = useRef(selectedPaths)
   selectedPathsRef.current = selectedPaths
   const viewSig = `${useAppStore(store, (s) => JSON.stringify(sessionViewOf(s, null, null, [])))}|${selectedPath}|${selectedPaths.join('\n')}`
-  // biome-ignore lint/correctness/useExhaustiveDependencies: viewSig is a trigger only, the view itself is read when the timer fires. tracksRef is read inside the debounced timer, on purpose — the write must snapshot the list as it SETTLES, not as it looked when the burst began. `tracks` stays the trigger; declaring the ref as a dependency would re-run the effect on every mutation, which is the per-render work this indirection exists to shed.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: viewSig and reopenings are triggers only, the view itself is read when the timer fires. tracksRef is read inside the debounced timer, on purpose — the write must snapshot the list as it SETTLES, not as it looked when the burst began. `tracks` stays the trigger; declaring the ref as a dependency would re-run the effect on every mutation, which is the per-render work this indirection exists to shed.
   useEffect(() => {
     // Rows whose metadata read is still in flight would snapshot half-loaded state —
     // and during a session restore that would overwrite the very edits being restored
@@ -243,8 +266,8 @@ export function useSessionPersistence({
     if (sessionSaveTimer.current) clearTimeout(sessionSaveTimer.current)
     sessionSaveTimer.current = setTimeout(() => {
       sessionSaveTimer.current = null
-      writeSettled((paths, edits, view, baked) => {
-        const saved = window.api.saveLastSession(paths, edits, view, baked)
+      writeSettled((paths, edits, view, baked, sides) => {
+        const saved = window.api.saveLastSession(paths, edits, view, baked, sides)
         if (paths.length > 0) return
         void saved
           .then(() => window.api.loadPreviousSession())
@@ -253,7 +276,7 @@ export function useSessionPersistence({
           })
       })
     }, SESSION_SAVE_DEBOUNCE_MS)
-  }, [tracks, viewSig])
+  }, [tracks, viewSig, sides, reopenings])
   // A quit or a closed window inside the debounce kills the timer with the page, losing
   // the last second of edits. The page going away writes the pending save at once, and
   // synchronously: an async IPC sent from a dying page is not sure to reach main. It also
@@ -288,7 +311,7 @@ export function useSessionPersistence({
       const session = pendingSessionRef.current ?? (await window.api.loadPreviousSession())
       if (session && !tracksRef.current.some((t) => t.inFiles)) await restoreSession(session)
     } finally {
-      reopeningRef.current = false
+      endReopening()
     }
   })
   return { canReopen, reopen }

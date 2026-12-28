@@ -70,6 +70,7 @@ interface Props {
   // The scope a bulk overlay acts on: the selection, or the visible list when nothing is
   // selected.
   bulkTracks: TrackItem[]
+  bulkScope: 'visible' | 'selected'
   // The files a collection export wrote, asked about again (see useLibraryHeld).
   onExported?: (paths: string[]) => void
   visibleTracks: TrackItem[]
@@ -108,6 +109,7 @@ export function Overlays({
   settings,
   selected,
   bulkTracks,
+  bulkScope,
   onExported,
   visibleTracks,
   getCommands,
@@ -130,8 +132,6 @@ export function Overlays({
   similarListening,
 }: Props): React.JSX.Element {
   const queryClient = useQueryClient()
-  // App hands over the visible list itself when nothing is multi-selected.
-  const bulkScope = bulkTracks === visibleTracks ? 'visible' : 'selected'
   const paletteOpen = activeModal?.type === 'palette'
   const paletteCommands = useMemo(
     () => (paletteOpen ? getCommands() : []),

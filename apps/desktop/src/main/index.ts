@@ -230,6 +230,7 @@ import {
   conversionPrograms,
   currentLibraryStatus,
   discardLeftBehind,
+  djLibrariesUse,
   duplicateLibraryDeps,
   engineFlushDeps,
   flushConversionBatch,
@@ -2149,7 +2150,8 @@ function registerIpc(): void {
       edits: Record<string, SessionEdit>,
       view?: unknown,
       baked?: SessionData['baked'],
-    ) => saveLastSession(paths, edits, view, baked),
+      sides?: SessionData['sides'],
+    ) => saveLastSession(paths, edits, view, baked, sides),
   )
   // The renderer's last write as its page goes away. The reply is set even when the write
   // throws, or the blocked renderer would never be let go.
@@ -2161,9 +2163,10 @@ function registerIpc(): void {
       edits: Record<string, SessionEdit>,
       view?: unknown,
       baked?: SessionData['baked'],
+      sides?: SessionData['sides'],
     ) => {
       try {
-        saveLastSession(paths, edits, view, baked)
+        saveLastSession(paths, edits, view, baked, sides)
       } finally {
         e.returnValue = null
       }
@@ -3679,6 +3682,16 @@ function registerIpc(): void {
     conversions: activeConversions,
     tmpFiles: tmpManifest,
     keepAwake,
+    trash: surcoTrash,
+    usedByLibraries: async (paths) => {
+      await libraryLooks.beforeLettingGo()
+      return djLibrariesUse(paths, {
+        traktorRead: traktorReadPath,
+        rootLibraries: everyRootLibrary,
+        pending: pendingLibraryTargets,
+      })
+    },
+    noteWritten: fileSignatures.changed,
   })
 }
 

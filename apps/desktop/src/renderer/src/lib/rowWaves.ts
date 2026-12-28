@@ -75,6 +75,15 @@ export function rowWaveOf(key: string): number[] | null | undefined {
   return known.get(key)
 }
 
+// A row that leaves the list takes its wave with it: another file can come to its path, as a
+// song cut again does.
+export function forgetRowWaves(paths: readonly string[]): void {
+  for (const path of paths) {
+    known.delete(path)
+    measuring.delete(path)
+  }
+}
+
 export function resetRowWaves(): void {
   if (timer) clearTimeout(timer)
   timer = null

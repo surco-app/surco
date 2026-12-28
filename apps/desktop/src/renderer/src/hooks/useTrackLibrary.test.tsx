@@ -244,6 +244,41 @@ describe('useTrackLibrary cancelling an import', () => {
     }
   }
 
+  // New cuts write a song at the path its old file had, in the same tick the old row leaves.
+  it('takes a new file at the path of a row that has just left', async () => {
+    const { result, release } = setupSlowReads()
+    await act(async () => {
+      void result.current.addPaths(['/m/a.wav'])
+      await new Promise((r) => setTimeout(r, 0))
+      release()
+      await new Promise((r) => setTimeout(r, 0))
+    })
+    const [old] = result.current.tracksRef.current
+    await act(async () => {
+      result.current.removeTracks([old.id])
+      void result.current.addPaths(['/m/a.wav'])
+      await new Promise((r) => setTimeout(r, 0))
+      release()
+    })
+    expect(result.current.tracks).toHaveLength(1)
+    expect(result.current.tracks[0].id).not.toBe(old.id)
+  })
+
+  // New cuts taken back before their songs were read: the old file is at that path again.
+  it('forgets the edit kept for a path', async () => {
+    const { result, release } = setupSlowReads()
+    await act(async () => {
+      const meta = { ...emptyMetadata(), title: 'Seeded' }
+      result.current.seedRestoredEdits({ '/m/a.wav': { meta } })
+      result.current.dropRestoredEdits(['/m/a.wav'])
+      void result.current.addPaths(['/m/a.wav'])
+      await new Promise((r) => setTimeout(r, 0))
+      release()
+      await new Promise((r) => setTimeout(r, 0))
+    })
+    expect(result.current.tracks[0].meta.title).not.toBe('Seeded')
+  })
+
   // A row removed while its read was in flight lost that read: the result landed on a row
   // that was gone. Restored as it was, it would spin as loading forever, so it reads again.
   it('reads a restored row again when it left the list before its read landed', async () => {
@@ -750,10 +785,11 @@ describe('useTrackLibrary removed tracks vs watcher', () => {
   it('keeps the row selected when the track started over was picked on its second copy', async () => {
     setApi()
     const setSelection = vi.fn()
+    const onForget = vi.fn()
     const { result } = renderHook(() =>
       useTrackLibrary({
         setSelection,
-        onForget: vi.fn(),
+        onForget,
         onRemove: vi.fn(),
         onClear: vi.fn(),
         onMetaLoaded: vi.fn(),
@@ -770,6 +806,7 @@ describe('useTrackLibrary removed tracks vs watcher', () => {
 
     const fresh = result.current.tracks[0].id
     expect(fresh).not.toBe(a.id)
+    expect(onForget).toHaveBeenCalledExactlyOnceWith(a.id, fresh)
     const update = setSelection.mock.calls[0][0]
     expect(update({ ids: [b.id, `${a.id}~1`], anchor: `${a.id}~1` })).toEqual({
       ids: [b.id, `${fresh}~1`],

@@ -955,21 +955,22 @@
             "text": "Fes clic dret a la gravació i tria «Separar en pistes…». Surco proposa els talls on baixa la música."
           },
           {
-            "lead": "Cerca el disc.",
-            "text": "«Cercar el disc…» troba la cara que has gravat. Les seves durades col·loquen millor els talls, i cada cançó rep les seves etiquetes i la seva caràtula."
-          },
-          {
-            "lead": "Repassa els talls.",
-            "text": "Arrossega el que no sigui al seu lloc i escolta'l. Un doble clic a l'ona n'afegeix un i Supr treu el triat."
+            "lead": "Cerca el disc i repassa els talls.",
+            "text": "«Cercar el disc…» col·loca millor els talls i dona a cada cançó les seves etiquetes i la seva caràtula. Arrossega el que no sigui al seu lloc. Un doble clic a l'ona n'afegeix un i Supr treu el triat."
           },
           {
             "lead": "Separa.",
-            "text": "El botó diu quantes cançons en surten, per exemple «Separar 2 pistes». Els fitxers van a una carpeta nova al costat de la gravació."
+            "text": "«Separar 2 pistes» deixa els fitxers en una carpeta nova al costat de la gravació. A la llista queden dins de la seva cara."
+          },
+          {
+            "lead": "Ajusta la cara sencera.",
+            "text": "Tria la cara per posar clics, soroll de fons i volum a totes alhora. «Tota la cara» les apuja el mateix. «Canviar els talls» els corregeix i només torna a escriure les cançons que canvien."
           }
         ],
         "points": [
           "Sense el disc, una aturada llarga pot semblar un tall. Cerca'l sempre que sigui als catàlegs.",
-          "Les cançons surten en el mateix format que la gravació, sense perdre qualitat."
+          "Les cançons surten en el mateix format que la gravació, sense perdre qualitat.",
+          "El que canvies en una cançó és només seu. «Com la cara» ho retorna."
         ],
         "shot": "separar-ca.webp",
         "shotCaption": "La cara A d'un vinil, amb el tall al seu lloc i els títols de Discogs."
@@ -2584,7 +2585,7 @@
           },
           {
             "title": "Separa cada cara en cançons",
-            "text": "Fes clic dret a la gravació, tria «Separar en pistes…» i cerca el disc. Les cançons ja surten amb les seves etiquetes."
+            "text": "Fes clic dret a la gravació, tria «Separar en pistes…» i cerca el disc. Les cançons ja surten amb les seves etiquetes. Queden dins de la seva cara, i allà tries clics, soroll i volum per a totes."
           },
           {
             "title": "Si ja tenies un fitxer per pista, etiqueta el disc d'un sol cop",

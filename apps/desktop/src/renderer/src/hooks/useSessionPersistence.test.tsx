@@ -3,9 +3,11 @@ import { act, renderHook, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Api } from '../../../preload/api'
 import { emptyMetadata } from '../../../shared/metadata'
+import type { Side } from '../../../shared/sides'
 import type { SessionData } from '../../../shared/types'
 import { createAppStore } from '../lib/appStore'
 import { sessionViewOf } from '../lib/sessionView'
+import { savedSides } from '../lib/sideSession'
 import { dismissToastByExpiry, dismissToastByUser } from '../lib/toastQueue'
 import { EMPTY_FILTER } from '../lib/triage'
 import type { TrackItem } from '../types'
@@ -42,6 +44,8 @@ async function offer(session: SessionData) {
       showTracks,
       playbackPosition: () => null,
       resumePlayback: vi.fn(),
+      sides: [],
+      restoreSides: vi.fn(),
     }),
   )
   await waitFor(() => expect(store.getState().toasts).toHaveLength(1))
@@ -121,6 +125,8 @@ describe('useSessionPersistence', () => {
         showTracks: vi.fn(),
         playbackPosition: () => null,
         resumePlayback: vi.fn(),
+        sides: [],
+        restoreSides: vi.fn(),
       }),
     )
     await act(async () => {
@@ -188,6 +194,8 @@ describe('useSessionPersistence', () => {
         showTracks: vi.fn(),
         playbackPosition: () => null,
         resumePlayback: vi.fn(),
+        sides: [],
+        restoreSides: vi.fn(),
       }),
     )
     await act(async () => {
@@ -199,6 +207,7 @@ describe('useSessionPersistence', () => {
       {},
       sessionViewOf(createAppStore().getState(), null, null, []),
       {},
+      undefined,
     )
   })
 
@@ -234,6 +243,8 @@ describe('useSessionPersistence', () => {
         showTracks: vi.fn(),
         playbackPosition: () => null,
         resumePlayback: vi.fn(),
+        sides: [],
+        restoreSides: vi.fn(),
       }),
     )
 
@@ -248,6 +259,7 @@ describe('useSessionPersistence', () => {
       {},
       sessionViewOf(createAppStore().getState(), null, null, []),
       {},
+      undefined,
     )
     expect(saveLastSession).not.toHaveBeenCalled()
   })
@@ -284,6 +296,8 @@ describe('useSessionPersistence', () => {
           showTracks: vi.fn(),
           playbackPosition: () => null,
           resumePlayback: vi.fn(),
+          sides: [],
+          restoreSides: vi.fn(),
         }),
       { initialProps: { tracks: [playlistRow] } },
     )
@@ -364,6 +378,8 @@ describe('useSessionPersistence', () => {
         showTracks: vi.fn(),
         playbackPosition: () => null,
         resumePlayback: vi.fn(),
+        sides: [],
+        restoreSides: vi.fn(),
       }),
     )
     await act(async () => {
@@ -379,6 +395,7 @@ describe('useSessionPersistence', () => {
       {},
       sessionViewOf(store.getState(), null, null, []),
       {},
+      undefined,
     )
     expect(saveLastSession.mock.lastCall?.[2]).toMatchObject({
       filters: { library: 'notInLibrary' },
@@ -413,6 +430,8 @@ describe('useSessionPersistence', () => {
         showTracks: vi.fn(),
         playbackPosition: () => null,
         resumePlayback: vi.fn(),
+        sides: [],
+        restoreSides: vi.fn(),
       }),
     )
     await act(async () => {
@@ -428,6 +447,7 @@ describe('useSessionPersistence', () => {
       {},
       sessionViewOf(store.getState(), null, null, []),
       {},
+      undefined,
     )
     expect(saveLastSession.mock.lastCall?.[2]).toMatchObject({ played: ['/music/a.wav'] })
   })
@@ -469,6 +489,8 @@ describe('useSessionPersistence', () => {
         showTracks: vi.fn(),
         playbackPosition: () => null,
         resumePlayback: vi.fn(),
+        sides: [],
+        restoreSides: vi.fn(),
       }),
     )
     await act(async () => {
@@ -508,6 +530,8 @@ describe('useSessionPersistence', () => {
           showTracks: vi.fn(),
           playbackPosition: () => null,
           resumePlayback: vi.fn(),
+          sides: [],
+          restoreSides: vi.fn(),
         }),
       {
         initialProps: {
@@ -560,6 +584,8 @@ describe('useSessionPersistence', () => {
           showTracks: vi.fn(),
           playbackPosition: () => null,
           resumePlayback: vi.fn(),
+          sides: [],
+          restoreSides: vi.fn(),
         }),
       {
         initialProps: {
@@ -613,6 +639,8 @@ describe('useSessionPersistence', () => {
         showTracks: vi.fn(),
         playbackPosition: () => ({ path: '/music/a.wav', time }),
         resumePlayback: vi.fn(),
+        sides: [],
+        restoreSides: vi.fn(),
       }),
     )
     await act(async () => {
@@ -652,6 +680,8 @@ describe('useSessionPersistence', () => {
         showTracks: vi.fn(),
         playbackPosition: () => null,
         resumePlayback: vi.fn(),
+        sides: [],
+        restoreSides: vi.fn(),
       }),
     )
     window.dispatchEvent(new Event('pagehide'))
@@ -686,11 +716,151 @@ describe('useSessionPersistence', () => {
         showTracks: vi.fn(),
         playbackPosition: () => null,
         resumePlayback,
+        sides: [],
+        restoreSides: vi.fn(),
       }),
     )
     await waitFor(() => expect(store.getState().toasts).toHaveLength(1))
     await act(async () => store.getState().toasts[0].action?.onAction())
     expect(resumePlayback).toHaveBeenCalledWith('/music/a.wav', 199)
+  })
+
+  // The rows are there before their sides are, for as long as a slow disk is still being walked.
+  it('writes nothing while the session is being reopened, and once it is, all of it', async () => {
+    const side: Side = {
+      recordingId: 'rec',
+      collapsed: false,
+      cuts: [],
+      declick: { mode: 'off', noise: 'off' },
+      volume: 'none',
+      each: { mode: 'peak', targetLufs: -9, truePeakDb: -1, peakDb: -1 },
+      songs: [{ trackId: 'one', startSec: 0, endSec: 9, declick: { mode: 'off', noise: 'off' } }],
+    }
+    const rows = [
+      { id: 'rec', inputPath: '/m/Side A.wav', inFiles: true, meta: emptyMetadata() },
+      { id: 'one', inputPath: '/m/A1.wav', inFiles: true, meta: emptyMetadata() },
+    ] as TrackItem[]
+    const saveLastSession = vi.fn<Api['saveLastSession']>().mockResolvedValue(undefined)
+    const saveLastSessionSync = vi.fn<Api['saveLastSessionSync']>()
+    ;(window as unknown as { api: Partial<Api> }).api = {
+      getLastSession: vi.fn<Api['getLastSession']>().mockResolvedValue({
+        paths: rows.map((t) => t.inputPath),
+        edits: {},
+        sides: savedSides([side], rows),
+      }),
+      saveLastSession,
+      saveLastSessionSync,
+      loadPreviousSession: vi.fn<Api['loadPreviousSession']>().mockResolvedValue(null),
+      expandPaths: vi.fn<Api['expandPaths']>((paths) => Promise.resolve(paths)),
+    }
+    let walked = (): void => {}
+    const addPaths = (): Promise<void> =>
+      new Promise((resolve) => {
+        walked = resolve
+      })
+    const store = createAppStore()
+    const tracksRef: { current: TrackItem[] } = { current: [] }
+    let sides: Side[] = []
+    const { rerender } = renderHook(
+      ({ tracks }) =>
+        useSessionPersistence({
+          tracks,
+          tracksRef,
+          addPaths,
+          seedRestoredEdits: vi.fn(),
+          seedRestoredBaked: vi.fn(),
+          store,
+          withdrawOffer: false,
+          selectedPath: null,
+          selectedPaths: [],
+          selectRestored: vi.fn(),
+          tracksListView: () => null,
+          showTracks: vi.fn(),
+          playbackPosition: () => null,
+          resumePlayback: vi.fn(),
+          sides,
+          restoreSides: () => {
+            sides = [side]
+          },
+        }),
+      { initialProps: { tracks: [] as TrackItem[] } },
+    )
+    await waitFor(() => expect(store.getState().toasts).toHaveLength(1))
+    vi.useFakeTimers()
+    await act(async () => store.getState().toasts[0].action?.onAction())
+    tracksRef.current = rows
+    rerender({ tracks: rows })
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(3_000)
+    })
+    window.dispatchEvent(new Event('pagehide'))
+    expect(saveLastSession).not.toHaveBeenCalled()
+    expect(saveLastSessionSync).not.toHaveBeenCalled()
+    await act(async () => walked())
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1_000)
+    })
+    vi.useRealTimers()
+    expect(saveLastSession).toHaveBeenCalledTimes(1)
+    expect(saveLastSession.mock.lastCall?.[0]).toEqual(rows.map((t) => t.inputPath))
+    expect(saveLastSession.mock.lastCall?.[4]).toEqual(savedSides([side], rows))
+  })
+
+  // On a network drive that does not answer the read never ends, and what the DJ does meanwhile
+  // on other files would be lost at quit.
+  it('saves while a session without sides is being reopened, however long that takes', async () => {
+    const row = (inputPath: string): TrackItem =>
+      ({ id: inputPath, inputPath, inFiles: true, meta: emptyMetadata() }) as TrackItem
+    const saveLastSession = vi.fn<Api['saveLastSession']>().mockResolvedValue(undefined)
+    const saveLastSessionSync = vi.fn<Api['saveLastSessionSync']>()
+    ;(window as unknown as { api: Partial<Api> }).api = {
+      getLastSession: vi
+        .fn<Api['getLastSession']>()
+        .mockResolvedValue({ paths: ['/nas/old.wav'], edits: {}, sides: [] }),
+      saveLastSession,
+      saveLastSessionSync,
+      loadPreviousSession: vi.fn<Api['loadPreviousSession']>().mockResolvedValue(null),
+      expandPaths: vi.fn<Api['expandPaths']>(() => new Promise(() => {})),
+    }
+    const store = createAppStore()
+    const tracksRef: { current: TrackItem[] } = { current: [] }
+    const { rerender } = renderHook(
+      ({ tracks }) =>
+        useSessionPersistence({
+          tracks,
+          tracksRef,
+          addPaths: vi.fn(),
+          seedRestoredEdits: vi.fn(),
+          seedRestoredBaked: vi.fn(),
+          store,
+          withdrawOffer: false,
+          selectedPath: null,
+          selectedPaths: [],
+          selectRestored: vi.fn(),
+          tracksListView: () => null,
+          showTracks: vi.fn(),
+          playbackPosition: () => null,
+          resumePlayback: vi.fn(),
+          sides: [],
+          restoreSides: vi.fn(),
+        }),
+      { initialProps: { tracks: [] as TrackItem[] } },
+    )
+    await waitFor(() => expect(store.getState().toasts).toHaveLength(1))
+    vi.useFakeTimers()
+    await act(async () => store.getState().toasts[0].action?.onAction())
+    tracksRef.current = [row('/music/a.wav')]
+    rerender({ tracks: tracksRef.current })
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1_000)
+    })
+    tracksRef.current = [row('/music/a.wav'), row('/music/b.wav')]
+    rerender({ tracks: tracksRef.current })
+    window.dispatchEvent(new Event('pagehide'))
+    vi.useRealTimers()
+    expect(saveLastSession).toHaveBeenCalledTimes(1)
+    expect(saveLastSession.mock.lastCall?.[0]).toEqual(['/music/a.wav'])
+    expect(saveLastSessionSync.mock.lastCall?.[0]).toEqual(['/music/a.wav', '/music/b.wav'])
   })
 
   describe('reopen command', () => {
@@ -727,6 +897,8 @@ describe('useSessionPersistence', () => {
           showTracks: vi.fn(),
           playbackPosition: () => null,
           resumePlayback: vi.fn(),
+          sides: [],
+          restoreSides: vi.fn(),
         }),
       )
       await waitFor(() => expect(window.api.loadPreviousSession).toHaveBeenCalled())
@@ -827,6 +999,8 @@ describe('useSessionPersistence', () => {
             showTracks: vi.fn(),
             playbackPosition: () => null,
             resumePlayback: vi.fn(),
+            sides: [],
+            restoreSides: vi.fn(),
           }),
         { initialProps: { tracks: tracksRef.current } },
       )
@@ -839,7 +1013,13 @@ describe('useSessionPersistence', () => {
         await vi.advanceTimersByTimeAsync(1_000)
       })
       vi.useRealTimers()
-      expect(window.api.saveLastSession).toHaveBeenLastCalledWith([], {}, expect.anything(), {})
+      expect(window.api.saveLastSession).toHaveBeenLastCalledWith(
+        [],
+        {},
+        expect.anything(),
+        {},
+        undefined,
+      )
       expect(result.current.canReopen()).toBe(true)
       await act(async () => result.current.reopen())
       expect(addPaths).toHaveBeenCalledWith(cleared.paths, cleared.edits)

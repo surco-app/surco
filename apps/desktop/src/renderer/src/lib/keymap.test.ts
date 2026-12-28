@@ -492,6 +492,16 @@ describe('cycleRegion', () => {
     expect(focusedTestId()).toBe('source-rail-virtualdj')
   })
 
+  it('enters the view of a side by its first control, since a side has no title field', () => {
+    document.body.innerHTML = page.replace(
+      '<div data-shortcut-scope="editor"><input data-testid="field-title" /></div>',
+      '<div data-testid="side-editor" data-shortcut-scope="editor"><button data-testid="side-first">a</button><button>b</button></div>',
+    )
+    ;(document.querySelector('[tabindex="0"]') as HTMLElement).focus()
+    cycleRegion(document.activeElement, 1)
+    expect(focusedTestId()).toBe('side-first')
+  })
+
   it('goes back with a negative step', () => {
     document.body.innerHTML = page
     ;(document.querySelector('[data-testid="field-title"]') as HTMLElement).focus()

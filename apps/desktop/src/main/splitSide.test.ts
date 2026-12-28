@@ -8,6 +8,7 @@ import {
   readFileSync,
   rmSync,
   statSync,
+  utimesSync,
   writeFileSync,
 } from 'node:fs'
 import { statfs } from 'node:fs/promises'
@@ -43,7 +44,8 @@ import { isAbortError } from './analysisCancel'
 import { registerSplitSideIpc } from './audioIpc'
 import { measureSideLevels, probeAudio } from './ffmpeg'
 import { removeTemp, renameWithRetry } from './renameRetry'
-import { splitSide } from './splitSide'
+import { type ResplitDeps, resplitSide, splitSide, undoResplit } from './splitSide'
+import { createSurcoTrash, type SurcoTrash } from './surcoTrash'
 
 const FF = ffmpegStatic as unknown as string
 const root = mkdtempSync(join(tmpdir(), 'surco-split-side-'))
@@ -341,6 +343,9 @@ describe('splitSide', () => {
       conversions: createActiveConversions(),
       tmpFiles: { track: vi.fn(), untrack: vi.fn() },
       keepAwake: { hold: (work) => work(() => {}) },
+      trash: { stash: vi.fn(), restore: vi.fn(), list: vi.fn() },
+      usedByLibraries: async (paths) => paths.map(() => false),
+      noteWritten: async () => {},
     })
     const call = (channel: string, ...args: unknown[]): unknown =>
       vi
@@ -476,6 +481,672 @@ describe('splitSide', () => {
       expect.stringMatching(/^\.A2\.tmp-.{8}\.wav$/),
     ])
     expect(listed.size).toBe(0)
+  })
+})
+
+describe('resplitSide', () => {
+  const tone = (): string => {
+    const path = join(dir, 'side.wav')
+    ffmpeg('-f', 'lavfi', '-i', 'sine=f=440:r=44100:d=6', '-ac', '2', path)
+    return path
+  }
+  const thirds = [
+    { name: 'A1', startSec: 0, endSec: 2 },
+    { name: 'A2', startSec: 2, endSec: 4 },
+    { name: 'A3', startSec: 4, endSec: 6 },
+  ]
+  const trashOf = (maxBytes?: number): SurcoTrash =>
+    createSurcoTrash(join(dir, 'trash'), { maxBytes }, async () => 1024 ** 4)
+  const depsOf = (trash: SurcoTrash = trashOf()): ResplitDeps => ({
+    trash,
+    usedByLibraries: async (paths) => paths.map(() => false),
+  })
+  const contents = (folder: string): Record<string, string> =>
+    Object.fromEntries(
+      readdirSync(folder)
+        .sort()
+        .map((name) => [name, hash(join(folder, name))]),
+    )
+  const split = async () => {
+    const side = tone()
+    const folder = join(dir, 'side')
+    const paths = await splitSide(side, thirds)
+    return { side, folder, paths, before: contents(folder) }
+  }
+  const seconds = (path: string): number => samplesOf(path).length / 2 / 44100
+
+  it('rewrites one song and leaves the others byte for byte', async () => {
+    const { side, folder, paths, before } = await split()
+    const trash = trashOf()
+    const { paths: written, backups } = await resplitSide(
+      side,
+      [{ name: 'A2', startSec: 2.5, endSec: 4 }],
+      [paths[1]],
+      folder,
+      depsOf(trash),
+    )
+    expect(written).toEqual([paths[1]])
+    expect(seconds(paths[1])).toBe(1.5)
+    const after = contents(folder)
+    expect(after).toEqual({ ...before, 'A2.wav': expect.not.stringMatching(before['A2.wav']) })
+    const [kept] = await trash.list()
+    expect(kept).toMatchObject({ id: backups[0], originalPath: paths[1], reason: 'deleted' })
+    expect(hash(kept.storedPath)).toBe(before['A2.wav'])
+  })
+
+  it('writes pieces apart from each other in one go', async () => {
+    const { side, folder, paths } = await split()
+    const { paths: written } = await resplitSide(
+      side,
+      [
+        { name: 'A1', startSec: 0, endSec: 1.5 },
+        { name: 'A3', startSec: 4.5, endSec: 6 },
+      ],
+      [paths[0], paths[2]],
+      folder,
+      depsOf(),
+    )
+    expect(written).toEqual([paths[0], paths[2]])
+    expect(written.map(seconds)).toEqual([1.5, 1.5])
+  })
+
+  // The converted song keeps its file, so its name is taken. A share may fold case.
+  it('gives a new piece another name when its own is taken', async () => {
+    const { side, folder, before } = await split()
+    const { paths: written } = await resplitSide(
+      side,
+      [
+        { name: 'a1', startSec: 0, endSec: 1.5 },
+        { name: 'A1', startSec: 1.5, endSec: 3 },
+      ],
+      [],
+      folder,
+      depsOf(),
+    )
+    expect(written.map((path) => basename(path))).toEqual(['a1 (2).wav', 'A1 (3).wav'])
+    expect(contents(folder)).toMatchObject(before)
+  })
+
+  it('leaves in place what Backups cannot take', async () => {
+    const { side, folder, paths, before } = await split()
+    const {
+      paths: written,
+      backups,
+      left,
+    } = await resplitSide(
+      side,
+      [{ name: 'A2', startSec: 2.5, endSec: 4 }],
+      [paths[1]],
+      folder,
+      depsOf(trashOf(1000)),
+    )
+    expect(backups).toEqual([])
+    expect(left).toEqual([paths[1]])
+    expect(written).toEqual([join(folder, 'A2 (2).wav')])
+    expect(contents(folder)).toMatchObject(before)
+  })
+
+  // Making room would delete for good what the same recut had just set aside.
+  it('sends nothing out of Backups to make room', async () => {
+    const { side, folder, paths, before } = await split()
+    const trash = trashOf(statSync(paths[0]).size * 1.5)
+    const { paths: written, backups } = await resplitSide(
+      side,
+      [{ name: 'A1', startSec: 0, endSec: 4 }],
+      [paths[0], paths[1]],
+      folder,
+      depsOf(trash),
+    )
+    expect(backups).toHaveLength(1)
+    expect((await trash.list()).map((entry) => entry.originalPath)).toEqual([paths[0]])
+    expect(written).toEqual([paths[0]])
+    expect(contents(folder)['A2.wav']).toBe(before['A2.wav'])
+  })
+
+  const recut = [
+    { name: 'A1', startSec: 0, endSec: 2.5 },
+    { name: 'A2', startSec: 2.5, endSec: 4 },
+  ]
+
+  it('a failure halfway leaves the old files where they were', async () => {
+    const { side, folder, paths, before } = await split()
+    const trash = trashOf()
+    const { renameWithRetry: rename } =
+      await vi.importActual<typeof import('./renameRetry')>('./renameRetry')
+    vi.mocked(renameWithRetry)
+      .mockImplementationOnce(rename)
+      .mockRejectedValueOnce(new Error('rename refused'))
+    await expect(
+      resplitSide(side, recut, paths.slice(0, 2), folder, depsOf(trash)),
+    ).rejects.toThrow('rename refused')
+    expect(contents(folder)).toEqual(before)
+    expect(await trash.list()).toEqual([])
+  })
+
+  it('a file that will not go to Backups leaves the folder as it was', async () => {
+    const { side, folder, paths, before } = await split()
+    const real = trashOf()
+    const stash = vi
+      .fn(real.stash)
+      .mockImplementationOnce(real.stash)
+      .mockRejectedValueOnce(new Error('locked'))
+    await expect(
+      resplitSide(side, recut, paths.slice(0, 2), folder, {
+        ...depsOf({ ...real, stash }),
+      }),
+    ).rejects.toThrow('locked')
+    expect(contents(folder)).toEqual(before)
+  })
+
+  it('sets no file aside until the new ones are proven', async () => {
+    const { folder, paths, before } = await split()
+    const whole = record('whole.flac', 10, 44100)
+    const short = join(dir, 'short.flac')
+    writeFileSync(short, readFileSync(whole).subarray(0, statSync(whole).size * 0.4))
+    const trash = trashOf()
+    const stash = vi.spyOn(trash, 'stash')
+    await expect(
+      resplitSide(
+        short,
+        [{ name: 'A1', startSec: 0, endSec: 9 }],
+        [paths[0]],
+        folder,
+        depsOf(trash),
+      ),
+    ).rejects.toThrow('SURCO_ERR:recordingCutShort')
+    expect(stash).not.toHaveBeenCalled()
+    expect(contents(folder)).toEqual(before)
+  })
+
+  it.each(['before', 'while setting aside', 'while naming', 'at the last name'])(
+    'leaves the folder as it was when it is cancelled %s',
+    async (when) => {
+      const { side, folder, paths, before } = await split()
+      const trash = trashOf()
+      const asked: string[] = []
+      const cancel = new AbortController()
+      const { renameWithRetry: rename } =
+        await vi.importActual<typeof import('./renameRetry')>('./renameRetry')
+      const thenCancel = async (from: string, to: string): Promise<void> => {
+        await rename(from, to)
+        cancel.abort()
+      }
+      if (when === 'before') cancel.abort()
+      if (when === 'while setting aside') {
+        const { stash } = trash
+        trash.stash = async (...args) => {
+          const entry = await stash(...args)
+          asked.push(args[0])
+          cancel.abort()
+          return entry
+        }
+      }
+      if (when === 'while naming') vi.mocked(renameWithRetry).mockImplementationOnce(thenCancel)
+      if (when === 'at the last name')
+        vi.mocked(renameWithRetry).mockImplementationOnce(rename).mockImplementationOnce(thenCancel)
+      await expect(
+        resplitSide(side, recut, paths.slice(0, 2), folder, depsOf(trash), cancel.signal),
+      ).rejects.toSatisfy(isAbortError)
+      // No more files leave the folder once it is cancelled.
+      expect(asked).toEqual(when === 'while setting aside' ? [paths[0]] : [])
+      expect(contents(folder)).toEqual(before)
+      expect(await trash.list()).toEqual([])
+    },
+  )
+
+  it('makes a new folder when the old one is gone', async () => {
+    const side = tone()
+    const one = [{ name: 'A1', startSec: 0, endSec: 2 }]
+    const deps = depsOf()
+    const first = await resplitSide(side, one, [], null, deps)
+    expect(first.paths).toEqual([join(dir, 'side', 'A1.wav')])
+    const second = await resplitSide(side, one, [], join(dir, 'elsewhere'), deps)
+    expect(second.paths).toEqual([join(dir, 'side 2', 'A1.wav')])
+    await undoResplit(side, second.undo, [], deps)
+    expect(existsSync(join(dir, 'side 2'))).toBe(false)
+  })
+
+  // A song joined to one the DJ had taken off the list goes with it.
+  it('sets a file aside with nothing to write', async () => {
+    const { side, folder, paths } = await split()
+    const deps = depsOf()
+    const { paths: written, backups } = await resplitSide(side, [], [paths[0]], folder, deps)
+    expect(written).toEqual([])
+    expect(backups).toHaveLength(1)
+    expect(readdirSync(folder)).toEqual(['A2.wav', 'A3.wav'])
+  })
+
+  it('never touches the recording', async () => {
+    const { side, folder, paths } = await split()
+    const before = { hash: hash(side), mtimeMs: statSync(side).mtimeMs }
+    const deps = depsOf()
+    const { undo } = await resplitSide(side, recut, [paths[0]], folder, deps)
+    await undoResplit(side, undo, [], deps)
+    await expect(resplitSide(side, recut, [side], folder, deps)).rejects.toThrow()
+    expect({ hash: hash(side), mtimeMs: statSync(side).mtimeMs }).toEqual(before)
+  })
+
+  it('undo puts the old files back', async () => {
+    const { side, folder, paths, before } = await split()
+    const trash = trashOf()
+    const more = [...recut, { name: 'New', startSec: 4, endSec: 5 }]
+    const done = await resplitSide(side, more, paths, folder, depsOf(trash))
+    expect(await undoResplit(side, done.undo, [], depsOf(trash))).toEqual({
+      notRemoved: [],
+      notRestored: [],
+    })
+    expect(contents(folder)).toEqual(before)
+    expect(await trash.list()).toEqual([])
+  })
+
+  // Converted in place, or tagged by a program: it is the DJ's file by then.
+  it('undo leaves a piece changed since it was written', async () => {
+    const { side, folder, paths, before } = await split()
+    const deps = depsOf()
+    const more = [...recut, { name: 'New', startSec: 4, endSec: 5 }]
+    const done = await resplitSide(side, more, paths, folder, deps)
+    writeFileSync(done.paths[0], 'converted')
+    writeFileSync(done.paths[2], 'tagged')
+    const second = hash(done.paths[1])
+    const changed = { 'A1.wav': hash(done.paths[0]), 'New.wav': hash(done.paths[2]) }
+    expect(await undoResplit(side, done.undo, [], deps)).toEqual({
+      notRemoved: [done.paths[0], join(folder, 'A2 (2).wav'), done.paths[2]],
+      notRestored: [done.backups[0]],
+    })
+    expect(contents(folder)).toEqual({
+      ...changed,
+      'A2 (2).wav': second,
+      'A2.wav': before['A2.wav'],
+      'A3.wav': before['A3.wav'],
+    })
+    expect((await deps.trash.list()).map((entry) => entry.id)).toEqual([done.backups[0]])
+  })
+
+  it('undo leaves a piece alone when its old file can no longer come back', async () => {
+    const { side, folder, paths, before } = await split()
+    const deps = depsOf()
+    const done = await resplitSide(side, recut, paths.slice(0, 2), folder, deps)
+    const written = contents(folder)
+    // Its entry is still listed, but the copy itself is not there.
+    const [first, second] = await Promise.all(
+      done.backups.map(async (id) => (await deps.trash.list()).find((entry) => entry.id === id)),
+    )
+    rmSync(second?.storedPath as string)
+    vi.mocked(renameWithRetry).mockClear()
+    expect(await undoResplit(side, done.undo, [], deps)).toEqual({
+      notRemoved: [join(folder, 'A1 (2).wav'), done.paths[1]],
+      notRestored: [done.backups[1]],
+    })
+    expect(first?.originalPath).toBe(paths[0])
+    expect(vi.mocked(renameWithRetry).mock.calls.map(([from]) => from)).not.toContain(paths[1])
+    expect(contents(folder)).toEqual({
+      ...written,
+      'A1.wav': before['A1.wav'],
+      'A1 (2).wav': written['A1.wav'],
+    })
+  })
+
+  it('undo takes back only a recut of that recording', async () => {
+    const { side, folder, paths } = await split()
+    const deps = depsOf()
+    const done = await resplitSide(side, recut, paths.slice(0, 2), folder, deps)
+    const after = contents(folder)
+    await expect(undoResplit(join(dir, 'other.wav'), done.undo, [], deps)).rejects.toThrow()
+    await expect(undoResplit(side, 'unknown', [], deps)).rejects.toThrow()
+    expect(contents(folder)).toEqual(after)
+    await undoResplit(side, done.undo, [], deps)
+    await expect(undoResplit(side, done.undo, [], deps)).rejects.toThrow()
+  })
+
+  // Deleted first, the song would have neither its new file nor its old one.
+  it('undo keeps a new piece when something else took the place of its old file', async () => {
+    const { side, folder, paths } = await split()
+    const deps = depsOf()
+    const retitled = [{ name: 'Title', startSec: 2.5, endSec: 4 }]
+    const done = await resplitSide(side, retitled, [paths[1]], folder, deps)
+    writeFileSync(paths[1], 'mine')
+    const after = contents(folder)
+    expect(await undoResplit(side, done.undo, [], deps)).toEqual({
+      notRemoved: [join(folder, 'Title.wav')],
+      notRestored: done.backups,
+    })
+    expect(contents(folder)).toEqual(after)
+  })
+
+  it('undo keeps the other half of a song whose first half was converted in place', async () => {
+    const { side, folder, paths } = await split()
+    const deps = depsOf()
+    const halves = [
+      { name: 'A1', startSec: 0, endSec: 1 },
+      { name: 'New', startSec: 1, endSec: 2 },
+    ]
+    const done = await resplitSide(side, halves, [paths[0]], folder, deps)
+    writeFileSync(done.paths[0], 'converted')
+    const after = contents(folder)
+    expect(await undoResplit(side, done.undo, [], deps)).toEqual({
+      notRemoved: done.paths,
+      notRestored: done.backups,
+    })
+    expect(contents(folder)).toEqual(after)
+  })
+
+  it('undo keeps a piece a library uses by now, and its old file stays in Backups', async () => {
+    const { side, folder, paths, before } = await split()
+    const deps = depsOf()
+    const done = await resplitSide(side, recut, paths.slice(0, 2), folder, deps)
+    const after = contents(folder)
+    const usedByLibraries = vi.fn(async (asked: string[]) =>
+      asked.map((path) => path === done.paths[0]),
+    )
+    expect(await undoResplit(side, done.undo, [], { ...deps, usedByLibraries })).toEqual({
+      notRemoved: [done.paths[0], join(folder, 'A2 (2).wav')],
+      notRestored: [done.backups[0]],
+    })
+    expect(usedByLibraries.mock.calls).toEqual([[done.paths]])
+    expect(contents(folder)).toEqual({
+      ...after,
+      'A2.wav': before['A2.wav'],
+      'A2 (2).wav': after['A2.wav'],
+    })
+  })
+
+  // Nobody asks Music here: the window says which ones it knows to be there.
+  it('undo keeps the pieces the window says are in Music', async () => {
+    const { side, folder, paths, before } = await split()
+    const deps = depsOf()
+    const done = await resplitSide(side, recut, paths.slice(0, 2), folder, deps)
+    const after = contents(folder)
+    expect(await undoResplit(side, done.undo, [done.paths[0]], deps)).toEqual({
+      notRemoved: [done.paths[0], join(folder, 'A2 (2).wav')],
+      notRestored: [done.backups[0]],
+    })
+    expect(contents(folder)).toMatchObject({
+      'A1.wav': after['A1.wav'],
+      'A2.wav': before['A2.wav'],
+    })
+  })
+
+  it('undo changes nothing when no library can answer', async () => {
+    const { side, folder, paths } = await split()
+    const deps = depsOf()
+    const done = await resplitSide(side, recut, paths.slice(0, 2), folder, deps)
+    const after = contents(folder)
+    const usedByLibraries = vi.fn().mockRejectedValue(new Error('timed out'))
+    expect(await undoResplit(side, done.undo, [], { ...deps, usedByLibraries })).toEqual({
+      notRemoved: done.paths,
+      notRestored: done.backups,
+    })
+    expect(contents(folder)).toEqual(after)
+  })
+
+  it('undo puts a new piece back when its old file fails to return', async () => {
+    const { side, folder, paths } = await split()
+    const deps = depsOf()
+    const more = [recut[0], { name: 'New', startSec: 2.5, endSec: 4 }]
+    const done = await resplitSide(side, more, [paths[0]], folder, deps)
+    const after = contents(folder)
+    const restore = vi.fn().mockRejectedValue(new Error('share gone'))
+    expect(
+      await undoResplit(side, done.undo, [], { ...deps, trash: { ...deps.trash, restore } }),
+    ).toEqual({ notRemoved: done.paths, notRestored: done.backups })
+    expect(contents(folder)).toEqual(after)
+  })
+
+  it('can be undone again after an undo that moved nothing', async () => {
+    const { side, folder, paths, before } = await split()
+    const deps = depsOf()
+    const done = await resplitSide(side, recut, paths.slice(0, 2), folder, deps)
+    const usedByLibraries = vi.fn().mockRejectedValue(new Error('timed out'))
+    await undoResplit(side, done.undo, [], { ...deps, usedByLibraries })
+    const restore = vi.fn().mockRejectedValue(new Error('share gone'))
+    await undoResplit(side, done.undo, [], { ...deps, trash: { ...deps.trash, restore } })
+    expect(await undoResplit(side, done.undo, [], deps)).toEqual({
+      notRemoved: [],
+      notRestored: [],
+    })
+    expect(contents(folder)).toEqual(before)
+  })
+
+  it('cannot be undone twice once it deleted the new pieces', async () => {
+    const { side, folder } = await split()
+    const deps = depsOf()
+    const done = await resplitSide(side, [{ ...recut[0], name: 'New' }], [], folder, deps)
+    await undoResplit(side, done.undo, [], deps)
+    await expect(undoResplit(side, done.undo, [], deps)).rejects.toThrow('no such recut')
+  })
+
+  it('cannot be undone twice once one old file came back', async () => {
+    const { side, folder, paths } = await split()
+    const deps = depsOf()
+    const pieces = [{ ...recut[0], name: 'New' }]
+    const done = await resplitSide(side, pieces, paths.slice(0, 2), folder, deps)
+    const restore: SurcoTrash['restore'] = async (id) => {
+      if (id === done.backups[1]) throw new Error('share gone')
+      return deps.trash.restore(id)
+    }
+    await undoResplit(side, done.undo, [], { ...deps, trash: { ...deps.trash, restore } })
+    await expect(undoResplit(side, done.undo, [], deps)).rejects.toThrow('no such recut')
+  })
+
+  it('undo keeps a piece changed while the old files were coming back', async () => {
+    const { side, folder, paths, before } = await split()
+    const deps = depsOf()
+    const more = [recut[0], { name: 'New', startSec: 2.5, endSec: 4 }]
+    const done = await resplitSide(side, more, [paths[0]], folder, deps)
+    const restore: SurcoTrash['restore'] = async (id) => {
+      const hidden = readdirSync(folder).find((name) => name.startsWith('.')) as string
+      writeFileSync(join(folder, hidden), 'tagged')
+      writeFileSync(done.paths[1], 'tagged')
+      return deps.trash.restore(id)
+    }
+    const both = { ...deps, trash: { ...deps.trash, restore } }
+    expect(await undoResplit(side, done.undo, [], both)).toEqual({
+      notRemoved: [join(folder, 'A1 (2).wav'), done.paths[1]],
+      notRestored: [],
+    })
+    const now = contents(folder)
+    expect(now['A1.wav']).toBe(before['A1.wav'])
+    expect(readFileSync(join(folder, 'A1 (2).wav'), 'utf8')).toBe('tagged')
+    expect(readFileSync(done.paths[1], 'utf8')).toBe('tagged')
+  })
+
+  const again = [
+    { name: 'A1', startSec: 0, endSec: 1.5 },
+    { name: 'A2', startSec: 1.5, endSec: 4 },
+  ]
+
+  it('undoes two recuts one after the other back to the first cuts', async () => {
+    const { side, folder, paths, before } = await split()
+    const deps = depsOf()
+    const first = await resplitSide(side, recut, paths.slice(0, 2), folder, deps)
+    const between = contents(folder)
+    const second = await resplitSide(side, again, first.paths, folder, deps)
+    const nothing = { notRemoved: [], notRestored: [] }
+    expect(await undoResplit(side, second.undo, [], deps)).toEqual(nothing)
+    expect(contents(folder)).toEqual(between)
+    expect(await undoResplit(side, first.undo, [], deps)).toEqual(nothing)
+    expect(contents(folder)).toEqual(before)
+    expect(await deps.trash.list()).toEqual([])
+  })
+
+  it('undoing the first of two recuts touches nothing the second wrote', async () => {
+    const { side, folder, paths } = await split()
+    const deps = depsOf()
+    const first = await resplitSide(side, recut, paths.slice(0, 2), folder, deps)
+    const second = await resplitSide(side, again, first.paths, folder, deps)
+    const after = contents(folder)
+    expect(await undoResplit(side, first.undo, [], deps)).toEqual({
+      notRemoved: first.paths,
+      notRestored: first.backups,
+    })
+    expect(contents(folder)).toEqual(after)
+    expect(await undoResplit(side, second.undo, [], deps)).toEqual({
+      notRemoved: [],
+      notRestored: [],
+    })
+  })
+
+  // Size and time can match by chance on a disk that keeps whole seconds.
+  it('never takes for its own a piece a later recut wrote in its place', async () => {
+    const { side, folder, paths } = await split()
+    const deps = depsOf()
+    const first = await resplitSide(side, [recut[1]], [paths[1]], folder, deps)
+    const { atime, mtime } = statSync(first.paths[0])
+    const same = [{ name: 'A2', startSec: 1, endSec: 2.5 }]
+    const second = await resplitSide(side, same, first.paths, folder, deps)
+    utimesSync(second.paths[0], atime, mtime)
+    const after = contents(folder)
+    await undoResplit(side, first.undo, [], deps)
+    expect(contents(folder)).toEqual(after)
+  })
+
+  it('undo says nothing of a piece the DJ had deleted', async () => {
+    const { side, folder, paths, before } = await split()
+    const deps = depsOf()
+    const done = await resplitSide(side, recut, paths.slice(0, 2), folder, deps)
+    rmSync(done.paths[0])
+    expect(await undoResplit(side, done.undo, [], deps)).toEqual({
+      notRemoved: [],
+      notRestored: [],
+    })
+    expect(contents(folder)).toEqual(before)
+  })
+
+  // The DJ changed it before the second recut set it aside: it comes back, but as theirs.
+  it('does not take back as its own a piece that was changed in between', async () => {
+    const { side, folder, paths } = await split()
+    const deps = depsOf()
+    const first = await resplitSide(side, recut, paths.slice(0, 2), folder, deps)
+    writeFileSync(first.paths[0], 'tagged')
+    const tagged = hash(first.paths[0])
+    const second = await resplitSide(side, again, first.paths, folder, deps)
+    await undoResplit(side, second.undo, [], deps)
+    const { notRemoved } = await undoResplit(side, first.undo, [], deps)
+    expect(notRemoved).toContain(first.paths[0])
+    expect(hash(first.paths[0])).toBe(tagged)
+  })
+
+  it('still undoes the first recut after a second one failed', async () => {
+    const { side, folder, paths, before } = await split()
+    const deps = depsOf()
+    const first = await resplitSide(side, recut, paths.slice(0, 2), folder, deps)
+    vi.mocked(renameWithRetry).mockRejectedValueOnce(new Error('rename refused'))
+    // A move back from another disk can give the file a new time.
+    const { restore } = deps.trash
+    const touching = async (id: string) => {
+      const back = await restore(id)
+      utimesSync(back.restoredTo, 1000, 1000)
+      return back
+    }
+    await expect(
+      resplitSide(side, again, first.paths, folder, {
+        ...deps,
+        trash: { ...deps.trash, restore: touching },
+      }),
+    ).rejects.toThrow('rename refused')
+    await undoResplit(side, first.undo, [], deps)
+    expect(contents(folder)).toEqual(before)
+  })
+
+  it('undo keeps a folder the recut did not make', async () => {
+    const side = tone()
+    const folder = join(dir, 'mine')
+    mkdirSync(folder)
+    const deps = depsOf()
+    const done = await resplitSide(side, [thirds[0]], [], folder, deps)
+    await undoResplit(side, done.undo, [], deps)
+    expect(readdirSync(folder)).toEqual([])
+  })
+
+  // Its cues are placed on the old audio, and the same name would play another. Asked once
+  // for all of them: a question reads every library.
+  it('leaves in place a file a library uses, and asks once for all of them', async () => {
+    const { side, folder, paths, before } = await split()
+    const usedByLibraries = vi.fn(async (asked: string[]) => asked.map((path) => path === paths[0]))
+    const deps = { ...depsOf(), usedByLibraries }
+    const done = await resplitSide(side, recut, paths.slice(0, 2), folder, deps)
+    expect(usedByLibraries.mock.calls).toEqual([[paths.slice(0, 2)]])
+    expect(done.left).toEqual([paths[0]])
+    expect(done.backups).toHaveLength(1)
+    expect(done.paths).toEqual([join(folder, 'A1 (2).wav'), paths[1]])
+    expect(contents(folder)['A1.wav']).toBe(before['A1.wav'])
+  })
+
+  it('leaves every file in place when no library can answer', async () => {
+    const { side, folder, paths, before } = await split()
+    const done = await resplitSide(side, recut, paths.slice(0, 2), folder, {
+      ...depsOf(),
+      usedByLibraries: vi.fn().mockRejectedValue(new Error('timed out')),
+    })
+    expect(done.left).toEqual(paths.slice(0, 2))
+    expect(contents(folder)).toMatchObject(before)
+  })
+
+  it('does not wait for the libraries once it is cancelled', async () => {
+    const { side, folder, paths, before } = await split()
+    const cancel = new AbortController()
+    const usedByLibraries = (): Promise<boolean[]> => {
+      setImmediate(() => cancel.abort())
+      return new Promise(() => {})
+    }
+    const deps = { ...depsOf(), usedByLibraries }
+    await expect(
+      resplitSide(side, recut, paths.slice(0, 2), folder, deps, cancel.signal),
+    ).rejects.toSatisfy(isAbortError)
+    expect(contents(folder)).toEqual(before)
+  })
+
+  it('leaves in place a file outside the folder of the side', async () => {
+    const { side, folder, paths } = await split()
+    const other = join(dir, 'other.wav')
+    writeFileSync(other, 'mine')
+    const deps = depsOf()
+    const done = await resplitSide(side, [], [other, paths[0]], folder, deps)
+    expect(done.left).toEqual([other])
+    expect(existsSync(other)).toBe(true)
+    expect((await deps.trash.list()).map((entry) => entry.originalPath)).toEqual([paths[0]])
+  })
+
+  it('says an old file stayed in Backups when it could not put it back', async () => {
+    const { side, folder, paths } = await split()
+    const deps = depsOf()
+    deps.trash.restore = vi.fn().mockRejectedValue(new Error('share gone'))
+    vi.mocked(renameWithRetry).mockRejectedValueOnce(new Error('rename refused'))
+    const failed = resplitSide(side, recut, [paths[0]], folder, deps)
+    await expect(failed).rejects.toThrow(/^SURCO_ERR:songsLeftInBackups: A1\.wav.*rename refused/)
+  })
+
+  it('does not pass for cancelled when an old file stayed in Backups', async () => {
+    const { side, folder, paths } = await split()
+    const deps = depsOf()
+    const cancel = new AbortController()
+    const { stash } = deps.trash
+    deps.trash.stash = async (...args) => {
+      const entry = await stash(...args)
+      cancel.abort()
+      return entry
+    }
+    deps.trash.restore = vi.fn().mockRejectedValue(new Error('share gone'))
+    const failed = resplitSide(side, recut, [paths[0]], folder, deps, cancel.signal)
+    await expect(failed).rejects.not.toSatisfy(isAbortError)
+  })
+
+  it('undoes the rest when a piece was moved and a copy was deleted', async () => {
+    const { side, folder, paths, before } = await split()
+    const trash = trashOf()
+    const done = await resplitSide(side, recut, paths.slice(0, 2), folder, depsOf(trash))
+    const written = contents(folder)
+    rmSync(done.paths[0])
+    await trash.remove(done.backups[0])
+    expect(await undoResplit(side, done.undo, [], depsOf(trash))).toEqual({
+      notRemoved: [join(folder, 'A2 (2).wav')],
+      notRestored: [done.backups[0]],
+    })
+    expect(contents(folder)).toEqual({
+      'A2 (2).wav': written['A2.wav'],
+      'A2.wav': before['A2.wav'],
+      'A3.wav': before['A3.wav'],
+    })
   })
 })
 

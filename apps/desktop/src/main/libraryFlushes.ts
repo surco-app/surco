@@ -545,6 +545,16 @@ export async function librariesHolding(path: string, deps: LibraryDeps): Promise
   }
 }
 
+// Which of these files a DJ program may be using, for a recut or its undo: one read of each
+// library serves them all, and one that cannot be read may be using any. Music is left out on
+// purpose. Only a script reading every location could say, a minute or more over a NAS, and
+// nothing the DJ presses waits on that. A song Surco knows is in Music (musicPersistentId) is
+// kept out by the window, which never sends its file to be retired or undone.
+export async function djLibrariesUse(paths: string[], deps: LibraryDeps): Promise<boolean[]> {
+  const held = await Promise.all(paths.map((path) => librariesHolding(path, deps)))
+  return held.map(Boolean)
+}
+
 // The moves the retire let Serato release, by original, to the new file: that original is gone
 // by the end of the batch, so queueSeratoRun queues these as they are rather than reading
 // database V2 again, which may by then be mid-write or rewritten by a Serato opened since.

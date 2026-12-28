@@ -20,6 +20,7 @@ import type {
   TrackMetadata,
   TrashHold,
   TrashOutcome,
+  TrimRange,
 } from '../../../shared/types'
 import type { StaleLibraryCopy } from '../lib/appleMusicLibrary'
 import { baseName } from '../lib/baseName'
@@ -34,7 +35,7 @@ import {
   looseFacets,
   plannedWrite,
 } from '../lib/destination'
-import { losesLaterTrim, sourceTrashedPatch } from '../lib/export'
+import { losesLaterTrim, sourceTrashedPatch, trimOfCopy } from '../lib/export'
 import { requiredFieldsOf } from '../lib/fields'
 import { mp3QualityLabel } from '../lib/quality'
 import { jobAudio } from '../lib/reapply'
@@ -192,6 +193,8 @@ interface Params {
   deriveTracks: (patches: { id: string; meta: Partial<TrackMetadata> }[]) => void
   notify: (message: string) => void
   onTrimDropped: (name: string) => void
+  // The row follows a file that starts at this cut.
+  onTrimBaked: (id: string, trim: TrimRange) => void
   refreshLength: (id: string, path: string) => void
   saveSettings: (patch: Partial<Settings>) => void
   processAll: (
@@ -238,6 +241,7 @@ interface ConfirmFlows {
     destination?: Destination,
     declick?: DeclickConfig,
     again?: boolean,
+    onStarted?: () => void,
   ) => void
   // The single-track counterpart of askConvertAll: it decides overwrite the same way,
   // then runs the conversion the caller wired (donate nudge, re-encode) rather than the
@@ -370,6 +374,7 @@ export function useConfirmFlows({
   deriveTracks,
   notify,
   onTrimDropped,
+  onTrimBaked,
   refreshLength,
   saveSettings,
   processAll,
@@ -553,6 +558,8 @@ export function useConfirmFlows({
     const now = tracksRef.current.find((t) => t.id === track.id) ?? track
     const patch = sourceTrashedPatch(now, replaced)
     updateTrack(track.id, patch)
+    const cut = trimOfCopy(now)
+    if (cut) onTrimBaked(track.id, cut)
     if (patch.inputPath) refreshLength(track.id, patch.inputPath)
     if (losesLaterTrim(now)) onTrimDropped(now.listLabel)
   }
@@ -690,6 +697,7 @@ export function useConfirmFlows({
     picked?: Destination,
     declick?: DeclickConfig,
     again = false,
+    onStarted?: () => void,
   ): void {
     const loose = holdsLooseTrack(targets)
     const destination = runDestination(loose, picked)
@@ -738,6 +746,7 @@ export function useConfirmFlows({
 
     function confirmConvertAll(lossyReencode: boolean, lossyReplaceConfirmed: boolean): void {
       const run = (): void => {
+        onStarted?.()
         if (lossyReplaceConfirmed)
           void processAll(targets, format, normalize, destination, declick, again, true)
         else void processAll(targets, format, normalize, destination, declick, again)

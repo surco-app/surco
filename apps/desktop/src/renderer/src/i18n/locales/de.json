@@ -391,6 +391,7 @@
     "writtenByAnotherJob": "Ein anderer Track dieses Stapels schreibt gerade diese Datei. Versuche es erneut, wenn er fertig ist.",
     "seratoCuesInPlaceKept": "Die Datei bleibt, wie sie war. Ihre Serato-Cues oder ihr Raster ließen sich nicht in die neu geschriebene Datei übernehmen.",
     "inPlaceReadFailed": "Die Datei bleibt, wie sie war. Beim Lesen vor dem Neuschreiben ist etwas schiefgegangen. Versuch es noch einmal.",
+    "songsLeftInBackups": "Die Schnitte konnten nicht geändert werden und mindestens ein Song liegt noch in Backups › Musikdateien. Stell ihn dort wieder her.",
     "audioDamaged": "Das Audio der Datei ist beschädigt",
     "diskFull": "Das Laufwerk ist voll",
     "noPermission": "Du hast keine Berechtigung, in diesen Ordner zu schreiben",
@@ -742,6 +743,8 @@
     "cuesAria_other": "{{count}} Hot Cues",
     "cuesAriaPending_one": "{{count}} Hot Cue wartet auf rekordbox",
     "cuesAriaPending_other": "{{count}} Hot Cues warten auf rekordbox",
+    "withinSide": "In {{side}}",
+    "sideOwn": "Eigene Einstellung",
     "plays_one": "{{count}} Wiedergabe",
     "plays_other": "{{count}} Wiedergaben",
     "backup": "Zurück zum Original… (Sicherung vom {{when}})",
@@ -1937,7 +1940,24 @@
     "removeRelease": "Release entfernen",
     "noTracks": "Dieses Release hat keine Tracks",
     "split_one": "In {{count}} Track aufteilen",
-    "split_other": "In {{count}} Tracks aufteilen"
+    "split_other": "In {{count}} Tracks aufteilen",
+    "update_one": "{{count}} Track aktualisieren",
+    "update_other": "{{count}} Tracks aktualisieren",
+    "convertedAgain_one": "{{count}} konvertierter Track kommt als neuer zurück",
+    "convertedAgain_other": "{{count}} konvertierte Tracks kommen als neue zurück"
+  },
+  "side": {
+    "title": "Seite",
+    "cuts": "Schnitte",
+    "recut": "Schnitte ändern",
+    "tags": "Tags",
+    "volumeLabel": "Lautstärke",
+    "volume": {
+      "none": "Aus",
+      "each": "Jeder Track",
+      "whole": "Ganze Seite"
+    },
+    "follow": "Wie die Seite"
   },
   "normalize": {
     "title": "Lautheitsnormalisierung",

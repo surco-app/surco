@@ -957,21 +957,22 @@
             "text": "Fai clic destro sulla registrazione e scegli «Dividi in brani…». Surco propone i tagli dove la musica cala."
           },
           {
-            "lead": "Cerca il disco.",
-            "text": "«Cerca il disco…» trova il lato che hai registrato. Le durate dei suoi brani mettono meglio i tagli, e ogni canzone riceve i suoi tag e la sua copertina."
-          },
-          {
-            "lead": "Controlla i tagli.",
-            "text": "Trascina quello fuori posto e ascoltalo. Un doppio clic sulla forma d'onda ne aggiunge uno e Canc toglie quello scelto."
+            "lead": "Cerca il disco e controlla i tagli.",
+            "text": "«Cerca il disco…» mette meglio i tagli e dà a ogni canzone i suoi tag e la sua copertina. Trascina quello fuori posto. Un doppio clic sulla forma d'onda ne aggiunge uno e Canc toglie quello scelto."
           },
           {
             "lead": "Dividi.",
-            "text": "Il pulsante dice quante canzoni ottieni, per esempio «Dividi in 2 brani». I file vanno in una nuova cartella accanto alla registrazione."
+            "text": "«Dividi in 2 brani» mette i file in una nuova cartella accanto alla registrazione. Nella lista restano dentro il loro lato."
+          },
+          {
+            "lead": "Imposta tutto il lato.",
+            "text": "Scegli il lato e imposta clic, rumore di fondo e volume per tutte. «Tutto il lato» le alza della stessa misura. «Modifica i tagli» li corregge e riscrive solo le canzoni che cambiano."
           }
         ],
         "points": [
           "Senza il disco, una pausa lunga può sembrare un taglio. Cercalo ogni volta che è nei cataloghi.",
-          "Le canzoni escono nello stesso formato della registrazione, senza perdere qualità."
+          "Le canzoni escono nello stesso formato della registrazione, senza perdere qualità.",
+          "Quello che cambi in una canzone è solo suo. «Come il lato» lo toglie."
         ],
         "shot": "separar-it.webp",
         "shotCaption": "Il lato A di un vinile, con il taglio al suo posto e i titoli di Discogs."
@@ -2586,7 +2587,7 @@
           },
           {
             "title": "Dividi ogni lato in canzoni",
-            "text": "Fai clic destro sulla registrazione, scegli «Dividi in brani…» e cerca il disco. Le canzoni escono già con i loro tag."
+            "text": "Fai clic destro sulla registrazione, scegli «Dividi in brani…» e cerca il disco. Le canzoni escono già con i loro tag. Restano dentro il loro lato, dove scegli clic, rumore e volume per tutte."
           },
           {
             "title": "Se avevi già un file per brano, tagga il disco in una volta",

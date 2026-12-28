@@ -955,21 +955,22 @@
             "text": "Haz clic derecho en la grabación y elige «Separar en pistas…». Surco propone los cortes donde baja la música."
           },
           {
-            "lead": "Busca el disco.",
-            "text": "«Buscar el disco…» encuentra la cara que has grabado. Sus duraciones colocan mejor los cortes, y cada canción recibe sus etiquetas y su carátula."
-          },
-          {
-            "lead": "Repasa los cortes.",
-            "text": "Arrastra el que no esté en su sitio y escúchalo. Un doble clic en la onda añade uno y Supr quita el elegido."
+            "lead": "Busca el disco y repasa los cortes.",
+            "text": "«Buscar el disco…» coloca mejor los cortes y da a cada canción sus etiquetas y su carátula. Arrastra el que no esté en su sitio. Un doble clic en la onda añade uno y Supr quita el elegido."
           },
           {
             "lead": "Separa.",
-            "text": "El botón dice cuántas canciones salen, por ejemplo «Separar 2 pistas». Los archivos van a una carpeta nueva junto a la grabación."
+            "text": "«Separar 2 pistas» deja los archivos en una carpeta nueva junto a la grabación. En la lista quedan dentro de su cara."
+          },
+          {
+            "lead": "Ajusta la cara entera.",
+            "text": "Elige la cara para poner clics, ruido de fondo y volumen a todas a la vez. «Toda la cara» las sube lo mismo. «Cambiar los cortes» los corrige y solo escribe de nuevo las canciones que cambian."
           }
         ],
         "points": [
           "Sin el disco, un parón largo puede parecer un corte. Búscalo siempre que esté en los catálogos.",
-          "Las canciones salen en el mismo formato que la grabación, sin perder calidad."
+          "Las canciones salen en el mismo formato que la grabación, sin perder calidad.",
+          "Lo que cambias en una canción es solo suyo. «Como la cara» lo devuelve."
         ],
         "shot": "separar-es.webp",
         "shotCaption": "La cara A de un vinilo, con el corte en su sitio y los títulos de Discogs."
@@ -2584,7 +2585,7 @@
           },
           {
             "title": "Separa cada cara en canciones",
-            "text": "Haz clic derecho en la grabación, elige «Separar en pistas…» y busca el disco. Las canciones ya salen con sus etiquetas."
+            "text": "Haz clic derecho en la grabación, elige «Separar en pistas…» y busca el disco. Las canciones ya salen con sus etiquetas. Quedan dentro de su cara, y ahí eliges clics, ruido y volumen para todas."
           },
           {
             "title": "Si ya tenías un archivo por pista, etiqueta el disco de una vez",

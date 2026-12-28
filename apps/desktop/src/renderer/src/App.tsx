@@ -31,6 +31,7 @@ import {
   programOf,
 } from '../../shared/djProgram'
 import { EMBEDDING_TOTAL_MB } from '../../shared/embeddingAssets'
+import { errorWithKey } from '../../shared/errorKeys'
 import { SAME_CLOCK_FILE } from '../../shared/gridEdit'
 import type { GridReviewEntry } from '../../shared/gridReview'
 import { MATCHING_ID } from '../../shared/matching'
@@ -54,6 +55,7 @@ import {
   wizardSettingsFrom,
 } from '../../shared/sessionSettings'
 import { resolveBindings } from '../../shared/shortcutDefaults'
+import type { Side, SideRelease } from '../../shared/sides'
 import { TO_REVIEW_ID } from '../../shared/toReview'
 import { travellingTree } from '../../shared/transferPlan'
 import { TRASH_MAX_BYTES, TRASH_RETENTION_DAYS } from '../../shared/trash'
@@ -74,12 +76,14 @@ import type {
   RekordboxQueueState,
   RekordboxQueueUnfiled,
   RekordboxQueueWritten,
+  ReleaseTrack,
   ReviewedFileUpdate,
   SearchHints,
   SearchProviderId,
   Settings,
   SourceNode,
   SourcePlaylistEntry,
+  SplitPiece,
   ThemePref,
   TrackMetadata,
   TrashEntry,
@@ -120,7 +124,7 @@ import type { SessionDestination } from './components/SessionWizard'
 import { SidebarPanel } from './components/SidebarPanel'
 import { flattenPlaylists } from './components/SourceTree'
 import { FOOTER_BAR } from './components/SplitButton'
-import type { SplitMatch } from './components/SplitSideModal'
+import type { Recut, SideResult } from './components/SplitSideModal'
 import { ToastStack } from './components/ToastStack'
 import { Toolbar } from './components/Toolbar'
 import { TopProgressBar } from './components/TopProgressBar'
@@ -150,6 +154,7 @@ import { type RowFit, useFitScores } from './hooks/useFitScores'
 import { gridFingerprintOf, useGridChecks } from './hooks/useGridChecks'
 import { useGridReviews } from './hooks/useGridReviews'
 import { useKeyboardShortcuts } from './hooks/useKeyboardShortcuts'
+import { useLatest } from './hooks/useLatest'
 import { useLaunchModals } from './hooks/useLaunchModals'
 import { useLibraryCheckToast } from './hooks/useLibraryCheckToast'
 import { useLibraryCopyVerdicts } from './hooks/useLibraryCopyVerdicts'
@@ -168,7 +173,7 @@ import { useMatchingPathPairs } from './hooks/useMatchingPathPairs'
 import { useMatchingSuggestions } from './hooks/useMatchingSuggestions'
 import { useMediaSession } from './hooks/useMediaSession'
 import { useMetadataClipboard } from './hooks/useMetadataClipboard'
-import { useMetaUndo } from './hooks/useMetaUndo'
+import { type FileStep, type FilesUndone, useMetaUndo } from './hooks/useMetaUndo'
 import { fitOverflow } from './hooks/useMiddleTruncatedTitle'
 import { type DeckTrack, useMixDecks } from './hooks/useMixDecks'
 import { type SettingsTab, useOverlays } from './hooks/useOverlays'
@@ -193,6 +198,8 @@ import { useSessionRows } from './hooks/useSessionRows'
 import { type FillTarget, useSessionRun } from './hooks/useSessionRun'
 import { useSessionWrite } from './hooks/useSessionWrite'
 import { useSettings } from './hooks/useSettings'
+import { useSidePeaks } from './hooks/useSidePeaks'
+import { useSides } from './hooks/useSides'
 import { useSilentCues } from './hooks/useSilentCues'
 import { useSimilarIndex } from './hooks/useSimilarIndex'
 import { useSimilarStatus } from './hooks/useSimilarStatus'
@@ -272,6 +279,7 @@ import { mainErrorMessage } from './lib/ipcError'
 import {
   columnOf,
   cycleRegion,
+  EDITOR_ENTRY,
   FOCUSABLE,
   inMaximizedSection,
   nextColumn,
@@ -352,6 +360,18 @@ import { needsDiscogsPrefetch } from './lib/prefetch'
 import { readingBeforeTotal, similarSweep, sweepTasks } from './lib/progress'
 import { withCachedQualityTag } from './lib/qualityTag'
 import {
+  filesToRetire,
+  inheritedEdit,
+  isDelivery,
+  movedNumber,
+  ownDialsOf,
+  piecesLeft,
+  type RecutPiece,
+  recutSongs,
+  songPlaces,
+  undoneSongs,
+} from './lib/recut'
+import {
   clearWrittenPlaylists,
   discardPlaylistEdits,
   filedPicks,
@@ -392,6 +412,7 @@ import {
   reviewTarget,
 } from './lib/reviewTarget'
 import { rowDisplay } from './lib/rowDisplay'
+import { forgetRowWaves } from './lib/rowWaves'
 import { sameTracks } from './lib/sameTracks'
 import {
   type ClickMods,
@@ -412,6 +433,25 @@ import { SettingsProvider } from './lib/settingsContext'
 import { formatShortcut } from './lib/shortcuts'
 import { hasShortcutUndo, offerShortcutUndo, takeShortcutUndo } from './lib/shortcutUndo'
 import { sideQuery } from './lib/sideQuery'
+import { groupSides, matcherOverSides, withTheirSides } from './lib/sideRows'
+import { restoredSides } from './lib/sideSession'
+import {
+  convertTargets,
+  emptiedRecordings,
+  newSide,
+  ownDials,
+  presentSides,
+  presentSongs,
+  recordingIds,
+  removalTargets,
+  restamp,
+  sideDial,
+  sideIds,
+  sideOfRecording,
+  sideOfSong,
+  withoutRecordings,
+  withRowRenamed,
+} from './lib/sides'
 import {
   canEdit,
   openProgramOf,
@@ -604,6 +644,7 @@ const readMatchingPlaylist = () => SOURCE_READ.rekordbox.playlist(MATCHING_ID)
 const SEEN_SETTLE_MS = 250
 const SEEN_DWELL_MS = 300
 const SIMILAR_VIEW_LIMIT = 100
+const NO_SIDES: Side[] = []
 const SOUNDS_SETTLE_MS = 150
 
 // The editor (DiscogsPanel, metadata form, every section) is dead weight on first
@@ -611,6 +652,9 @@ const SOUNDS_SETTLE_MS = 150
 // time a track is selected. The .then unwraps the named export React.lazy needs as a
 // default, same convention as the on-demand overlays in Overlays.tsx.
 const Editor = lazyChunk(() => import('./components/Editor').then((m) => ({ default: m.Editor })))
+const SideEditor = lazyChunk(() =>
+  import('./components/SideEditor').then((m) => ({ default: m.SideEditor })),
+)
 const CopiesScreen = lazyChunk(() =>
   import('./components/CopiesScreen').then((m) => ({ default: m.CopiesScreen })),
 )
@@ -873,7 +917,13 @@ export default function App(): React.JSX.Element {
   const [copiesOpen, setCopiesOpen] = useState<CopiesOpening | null>(null)
   const [trashEntries, setTrashEntries] = useState<TrashEntry[]>([])
   const libraryCopies = useCopies()
-  const backupAtByPath = useMemo(() => latestBackupByPath(trashEntries), [trashEntries])
+  // The old songs of the cuts that can still be undone. Put back one by one, they would sit under
+  // the new ones, and that undo would miss them. Taken into account when the list is read.
+  const recutBackups = useRef(new Set<string>())
+  const backupAtByPath = useMemo(
+    () => latestBackupByPath(trashEntries.filter(({ id }) => !recutBackups.current.has(id))),
+    [trashEntries],
+  )
   const refreshTrash = useStableCallback(async (): Promise<void> => {
     try {
       setTrashEntries(await window.api.trashList())
@@ -1226,6 +1276,7 @@ export default function App(): React.JSX.Element {
   // the real selection's own lazy load will retry and surface any genuine problem.
   useEffect(() => {
     void import('./components/Editor').catch(() => {})
+    preloadChunkWhenIdle(SideEditor)
   }, [])
   // The player can open before Files has a row, when the full preload has not run yet: its
   // decks' chunk comes in alone at the first idle moment so they are there on the first open.
@@ -1323,6 +1374,16 @@ export default function App(): React.JSX.Element {
   const [missingFiles, setMissingFiles] = useState<Record<string, number>>({})
   // The search each track of a split side is waiting for its file to be read to take, by path.
   const splitSearches = useRef(new Map<string, string>())
+  // The songs whose files new cuts are writing or an undo is putting back, with their recording.
+  const recutting = useRef<ReadonlySet<string>>(new Set())
+  // The files in Music whose row left the list: an undo of the cuts that wrote one must not
+  // delete it, and main does not ask Music.
+  const leftInMusic = useRef(new Set<string>())
+  // The finished files of rows that started over, which no longer say so: new cuts must not set
+  // one aside.
+  const finishedFiles = useRef(new Set<string>())
+  // The new id of each row that started over, for an undo that knows the old one.
+  const startedOver = useRef<[from: string, to: string][]>([])
   const {
     tracks,
     pendingNew,
@@ -1334,6 +1395,7 @@ export default function App(): React.JSX.Element {
     tracksRef,
     addPaths,
     seedRestoredEdits,
+    dropRestoredEdits,
     seedRestoredBaked,
     holdTracks,
     heldTrack,
@@ -1363,7 +1425,13 @@ export default function App(): React.JSX.Element {
     clearTracks,
   } = useTrackLibrary({
     setSelection,
-    onForget: (id) => {
+    onForget: (id, rebuiltAs) => {
+      renameSideRow(id, rebuiltAs)
+      if (sides.length > 0) {
+        startedOver.current.push([id, rebuiltAs])
+        const old = tracksRef.current.find((t) => t.id === id)
+        if (old && isDelivery(old)) finishedFiles.current.add(old.inputPath)
+      }
       discogsPrefetched.current.delete(id)
       viewCache.current.delete(id)
       forgetAutoMatch(id)
@@ -1384,6 +1452,7 @@ export default function App(): React.JSX.Element {
         viewCache.current.delete(track.id)
         forgetAutoMatch(track.id)
         splitSearches.current.delete(track.inputPath)
+        if (track.musicPersistentId) leftInMusic.current.add(track.inputPath)
       }
       // Added again, they are files like any other.
       releaseAutoMatchPaths(removed.map((t) => t.inputPath))
@@ -1392,6 +1461,7 @@ export default function App(): React.JSX.Element {
         queryClient,
         removed.map((t) => t.inputPath),
       )
+      forgetRowWaves(removed.map((t) => t.inputPath))
       // Also take them out of the quality sweep's queue: nothing else retires a queued
       // track short of measuring it, so without this the sweep keeps counting (and
       // decoding) rows that are no longer in the list.
@@ -1410,6 +1480,7 @@ export default function App(): React.JSX.Element {
       )
     },
     onClear: (cleared) => {
+      for (const t of cleared) if (t.musicPersistentId) leftInMusic.current.add(t.inputPath)
       discogsPrefetched.current.clear()
       viewCache.current.clear()
       resetAutoMatch()
@@ -1419,6 +1490,7 @@ export default function App(): React.JSX.Element {
         queryClient,
         cleared.map((t) => t.inputPath),
       )
+      forgetRowWaves(cleared.map((t) => t.inputPath))
       revokeDisplacedCovers(
         cleared.map((t) => t.coverUrl),
         listUndoCovers.current.flat(),
@@ -1789,8 +1861,8 @@ export default function App(): React.JSX.Element {
   const [transferModal, setTransferModal] = useState<TransferOpening | null>(null)
   const [splitSide, setSplitSide] = useState<SplitSideOpening | null>(null)
   const splitSideOpenings = useRef(0)
-  const openSplitSide = (track: TrackItem | null): void => {
-    if (track) setSplitSide({ track, key: ++splitSideOpenings.current })
+  const openSplitSide = (track: TrackItem | null, side?: Side): void => {
+    if (track) setSplitSide({ track, side, key: ++splitSideOpenings.current })
   }
   const usbPhase = useUsbExportState((s) => s.phase)
   const usbRunning = useUsbExportState(isRunning)
@@ -2065,7 +2137,7 @@ export default function App(): React.JSX.Element {
   // comes forward with them on screen; a cancelled picker added nothing and stays. A drop on
   // a tree playlist never reaches here. Picked and dropped paths expand alike: a folder
   // walks to its audio files, and ._ AppleDouble and hidden entries are filtered out.
-  const addToWorkingList = useStableCallback(async (paths: string[], selectAll = false) => {
+  const addToWorkingList = useStableCallback(async (paths: string[], cutFrom?: string) => {
     const selectedBefore = paths.length > 0 ? selectSource(null) : selection
     // The search and filter the drop was made under: one typed while a slow folder is walked
     // is the user's choice about the rows streamed in meanwhile, and is not judged.
@@ -2094,7 +2166,8 @@ export default function App(): React.JSX.Element {
       ])
     // The first file that arrived becomes the selection, as a click on it would: the whole
     // drop selected put the editor on a batch of hundreds nobody asked for, and ⌘A gets it.
-    // The tracks of a split side are selected all together: they are one record.
+    // The songs of a split side leave their recording selected, which holds them. One that is not
+    // in Tracks holds none, and they are selected all together: they are one record.
     // Not when that would pull the editor away from something: a field being typed in or a
     // selection the user made while a slow folder was still being walked. The first row
     // addPaths opens on an empty list is the add's own doing and does not count as one. On
@@ -2103,7 +2176,10 @@ export default function App(): React.JSX.Element {
     const typingInEditor =
       ownsKeystroke(document.activeElement) && columnOf(document.activeElement) !== 'list'
     if (added.length === 0 || typingInEditor) return
-    const arrived = { ids: selectAll ? added : [added[0]], anchor: added[0] }
+    const parent = inTracks().find((t) => t.id === cutFrom)
+    const arrived = parent
+      ? { ids: [parent.id], anchor: parent.id }
+      : { ids: cutFrom ? added : [added[0]], anchor: added[0] }
     if (viewOwner.current !== null) {
       const shown = new Set(visibleTracksRef.current.map((t) => t.id))
       setSelection((current) =>
@@ -2267,6 +2343,20 @@ export default function App(): React.JSX.Element {
     focusSeedId.current = null
     setSelection({ ids: ids.includes(anchor) ? ids : [anchor, ...ids], anchor })
   })
+  const {
+    sides,
+    add: addSide,
+    change: changeSide,
+    restore: restoreSides,
+    renameRow: renameSideRow,
+    bakeTrim: bakeSideTrim,
+  } = useSides({ tracks, updateTrack })
+  const sidesNow = useLatest(sides)
+  const { settleDial } = useSidePeaks({ sides, tracks, updateTrack })
+  // Sides exist only among the DJ's own files.
+  const listedSides = browser.source === null ? sides : NO_SIDES
+  // The recordings that songs stand for in the list: no sweep takes them in.
+  const recordingsRef = useRef<ReadonlySet<string>>(new Set())
   // The last session: offered back at launch, written out as it changes. Self-contained —
   // it hands back only the reopen command.
   const lastSession = useSessionPersistence({
@@ -2284,6 +2374,14 @@ export default function App(): React.JSX.Element {
     showTracks: () => selectSource(null),
     playbackPosition: () => playbackPositionRef.current(),
     resumePlayback: (path, time) => resumeAtRef.current(path, time),
+    sides,
+    restoreSides: (saved) =>
+      restoreSides(
+        restoredSides(
+          saved,
+          tracksRef.current.filter((t) => t.inFiles),
+        ),
+      ),
   })
 
   useAppNotifications({ store, pendingNew, loadPending: loadPendingIntoTracks, dismissPending })
@@ -2392,10 +2490,23 @@ export default function App(): React.JSX.Element {
     onMatchUndone: (ids) => declineAutoMatch(ids),
     onMatchRedone: (ids) => allowAutoMatch(ids),
   })
+  const { dropFiles: dropFileSteps, fileSides } = metaUndo
+  // Without its side in the list, the undo of new cuts would bring back songs of no recording.
+  // It does not come back with the side either: its old files are in Backups.
+  useEffect(() => {
+    for (const path of fileSides()) {
+      const recording = tracks.find((t) => t.inFiles && t.inputPath === path)
+      const side = recording && sideOfRecording(sides, recording.id)
+      if (!side || !presentSongs(side, tracks).some((t) => t.inFiles)) dropFileSteps(path)
+    }
+  }, [tracks, sides, fileSides, dropFileSteps])
   // Snapshots the given rows' tags so ⌘Z can roll the batch operation back. Reads
   // through tracksRef so the stable callbacks capturing it never see a stale list.
   const recordTagSnapshot = useStableCallback(
-    (ids: string[], opts?: { cover?: boolean; group?: string; keepRedo?: boolean }) => {
+    (
+      ids: string[],
+      opts?: { cover?: boolean; group?: string; keepRedo?: boolean; files?: FileStep },
+    ) => {
       const set = new Set(ids)
       metaUndo.record(
         tracksRef.current.filter((t) => set.has(t.id)),
@@ -2478,7 +2589,7 @@ export default function App(): React.JSX.Element {
       return
     const id = setTimeout(() => {
       const track = tracksRef.current.find((t) => t.id === selectedId)
-      if (track) enqueueAutoMatch([track])
+      if (track && !recordingsRef.current.has(track.id)) enqueueAutoMatch([track])
     }, 500)
     return () => clearTimeout(id)
   }, [
@@ -2498,17 +2609,6 @@ export default function App(): React.JSX.Element {
   useEffect(() => {
     if (!settings?.autoMatch) cancelAutoMatch()
   }, [settings?.autoMatch, cancelAutoMatch])
-
-  // Right-click "Search Discogs": make the track active, then focus the search box on the
-  // next tick once the editor for the new selection has mounted and bound the ref.
-  const onSearchTrack = useCallback(
-    (id: string): void => {
-      onSelectTrack(id, {})
-      if (resultsFolded) foldResults(false)
-      setTimeout(() => searchInputRef.current?.focus(), 0)
-    },
-    [onSelectTrack, resultsFolded, foldResults],
-  )
 
   // The right-click menu keeps a multi-selection intact (TrackList only re-selects an
   // unselected row), so its list actions — remove, trash — act on the whole selection
@@ -2568,7 +2668,10 @@ export default function App(): React.JSX.Element {
     // hits Select All expects only those — sweeping in the hidden FLAC/WAV rows would then
     // convert tracks they never saw. Read through the ref so this stays the latest filtered
     // set without threading visibleTracks (declared below) into the function's closure.
-    const visible = visibleKeysRef.current
+    const whole = narrowedTo === null ? null : new Set(wholeRows().map((t) => t.id))
+    const visible = whole
+      ? visibleKeysRef.current.filter((key) => whole.has(trackIdOfKey(key)))
+      : visibleKeysRef.current
     if (visible.length === 0) return
     // Adding to the selection keeps the anchor, as a Cmd-click does: the track open in the
     // editor holds a Discogs search that jumping to the first row would throw away.
@@ -2603,6 +2706,7 @@ export default function App(): React.JSX.Element {
     removeTracks,
     reportTrashFailure: reportRetireFailure,
     onTrimDropped: reportTrimDropped,
+    onTrimBaked: bakeSideTrim,
     refreshLength: refreshLengthFromDisk,
   })
 
@@ -2613,6 +2717,7 @@ export default function App(): React.JSX.Element {
     addTrackToAppleMusic,
     addAllToAppleMusic,
     batching,
+    isConverting,
     batchProgress,
     batchSummary,
     cancelBatch,
@@ -2627,6 +2732,10 @@ export default function App(): React.JSX.Element {
     patchTracks,
     refreshTrackFromDisk,
     removeTracks,
+    settleDial,
+    onTrimBaked: bakeSideTrim,
+    isHeld: (id) => recutting.current.has(id),
+    isRecording: (id) => sides.length > 0 && recordingIds(sides, filesView).has(id),
     rememberedPick,
     releaseFile: (path) => releaseFileRef.current(path),
     reclaimFile: (path) => reclaimFileRef.current(path),
@@ -2816,7 +2925,9 @@ export default function App(): React.JSX.Element {
         release()
       }
       const dismiss = toastReporter.reportUndo(
-        tr('notices.removedFromList', { count: pending.targets.length }),
+        tr('notices.removedFromList', {
+          count: withoutRecordings(pending.targets, sides).length,
+        }),
         undo,
         release,
         automatic ? 'list-cleared' : 'list-removed',
@@ -2842,7 +2953,8 @@ export default function App(): React.JSX.Element {
       else removeTracks(targets.map((t) => t.id))
     }),
   )
-  const dropFromList = useStableCallback((targets: TrackItem[], onRemoved?: () => void) => {
+  const dropFromList = useStableCallback((picked: TrackItem[], onRemoved?: () => void) => {
+    const targets = removalTargets(picked, listedSides, filesView)
     removeWithUndo(targets, () => removeTracks(targets.map((t) => t.id)))
     onRemoved?.()
   })
@@ -2859,33 +2971,38 @@ export default function App(): React.JSX.Element {
     waiting.clear()
     // The DJ did not ask for this removal, so ⌘Z stays on their last edit; the notice's Undo
     // still brings the tracks back.
-    const leaving = converted.filter(leavesListAfterBatch)
+    const done = converted.filter(leavesListAfterBatch)
+    const leaving = [...done, ...emptiedRecordings(done, sides, filesView)]
     removeWithUndo(leaving, () => removeTracks(leaving.map((t) => t.id)), true)
   })
   useEffect(() => {
     if (tracks.length > 0) clearChecked()
   }, [tracks, clearChecked])
-  const removeTrashed = useStableCallback((ids: string[], everywhere?: boolean) => {
+  // Takes rows whose files are gone out of the removals that could still be undone.
+  const pruneRemovals = (isGone: (t: TrackItem) => boolean): void => {
     for (const pending of [listRemoval.current, listCleared.current]) {
       if (!pending) continue
-      const gone = new Set(
-        tracksRef.current.filter((t) => ids.includes(t.id)).map((t) => t.inputPath),
-      )
-      dropHeldTracks(pending.targets.filter((t) => gone.has(t.inputPath)).map((t) => t.id))
-      pending.targets = pending.targets.filter((t) => !gone.has(t.inputPath))
+      dropHeldTracks(pending.targets.filter(isGone).map((t) => t.id))
+      pending.targets = pending.targets.filter((t) => !isGone(t))
       // Positions inside a gesture count the rows of that same gesture standing before them,
       // so each one that is dropped moves the later ones up by one.
       pending.batches = pending.batches.map(({ rows, positions, seq }) => {
-        const goneAt = positions.filter((_, i) => gone.has(rows[i].inputPath))
+        const goneAt = positions.filter((_, i) => isGone(rows[i]))
         return {
           seq,
-          rows: rows.filter((t) => !gone.has(t.inputPath)),
+          rows: rows.filter((t) => !isGone(t)),
           positions: positions
-            .filter((_, i) => !gone.has(rows[i].inputPath))
+            .filter((_, i) => !isGone(rows[i]))
             .map((at) => at - goneAt.filter((g) => g < at).length),
         }
       })
     }
+  }
+  const removeTrashed = useStableCallback((ids: string[], everywhere?: boolean) => {
+    const gone = new Set(
+      tracksRef.current.filter((t) => ids.includes(t.id)).map((t) => t.inputPath),
+    )
+    pruneRemovals((t) => gone.has(t.inputPath))
     removeTracks(ids, everywhere)
   })
   const trashKept = useRef<{
@@ -2994,13 +3111,20 @@ export default function App(): React.JSX.Element {
 
   // The actions that can confirm before firing (trash, clean up previous files,
   // in-place convert-all): each builds its dialog and wires onConfirm into the data layer.
-  const { askTrash, askCleanUp, askFillAll, askConvertAll, askConvertOne } = useConfirmFlows({
+  const {
+    askTrash,
+    askCleanUp,
+    askFillAll,
+    askConvertAll: askConvertTracks,
+    askConvertOne,
+  } = useConfirmFlows({
     settings,
     removeTracks: removeTrashed,
     updateTrack,
     deriveTracks: deriveTracksUndoable,
     notify: setNotice,
     onTrimDropped: reportTrimDropped,
+    onTrimBaked: bakeSideTrim,
     refreshLength: refreshLengthFromDisk,
     saveSettings,
     processAll,
@@ -3035,6 +3159,14 @@ export default function App(): React.JSX.Element {
     reportOldCopyRemoveFailure,
     tracksRef,
   })
+
+  // Every conversion of more than one track comes through here.
+  const askConvertAll = useStableCallback(
+    (...[picked, ...picks]: Parameters<typeof askConvertTracks>): void => {
+      const songs = songsFor(picked)
+      if (songs.length > 0) askConvertTracks(songs, ...picks)
+    },
+  )
 
   const openSettings = (tab: SettingsTab = 'general', program?: DjProgram): void =>
     overlays.openSettings(tab, program)
@@ -3144,8 +3276,6 @@ export default function App(): React.JSX.Element {
       }),
     [settings?.requiredFields, settings?.importFields],
   )
-  const canProcessSelected =
-    !!selected && canProcessTrack(selected, requiredFields, settings?.customFields)
   // Which library the membership check reads — the conversion destination's (Apple
   // Music or the Engine DJ database), or none for folder/overwrite conversions.
   const librarySource = useMemo(() => librarySourceOf(settings, isMacOS()), [settings])
@@ -3318,6 +3448,36 @@ export default function App(): React.JSX.Element {
     [playlistScope, browser.source, filesView],
   )
   const scopeTracks = useMemo(() => distinctById(scopeRows), [scopeRows])
+  // What the list counts: a side is its songs, never its recording.
+  const countedRows = useMemo(
+    () => withoutRecordings(scopeRows, listedSides),
+    [scopeRows, listedSides],
+  )
+  const countedTracks = useMemo(
+    () => (countedRows === scopeRows ? scopeTracks : distinctById(countedRows)),
+    [countedRows, scopeRows, scopeTracks],
+  )
+  // Keyed by its ids, so a change to any row does not start the sweeps over.
+  const recordingKey = useMemo(
+    () => [...recordingIds(listedSides, filesView)].join('\n'),
+    [listedSides, filesView],
+  )
+  const recordings = useMemo<ReadonlySet<string>>(
+    () => new Set(recordingKey === '' ? [] : recordingKey.split('\n')),
+    [recordingKey],
+  )
+  recordingsRef.current = recordings
+  // A recording queued before it was split leaves the queue, and may come back once its songs
+  // are gone and it is a track again.
+  const sweptAside = useRef(recordings)
+  useEffect(() => {
+    const before = sweptAside.current
+    sweptAside.current = recordings
+    forgetAnalysisTracks([...recordings].filter((id) => !before.has(id)))
+    unforgetAnalysisTracks(
+      tracksRef.current.filter((t) => before.has(t.id) && !recordings.has(t.id)).map((t) => t.id),
+    )
+  }, [recordings, forgetAnalysisTracks, unforgetAnalysisTracks, tracksRef])
   const pausePlayer = useCallback(() => audioRef.current?.pause(), [audioRef])
   const mix = useMixDecks(pausePlayer, (track) =>
     toastReporter.reportError(tr('player.fileMissing', { title: track.title })),
@@ -3514,11 +3674,12 @@ export default function App(): React.JSX.Element {
   // (nothing is its work yet), so the one left behind does not start more in the meantime.
   // A source with no playlist open shows no rows, so it has no work either.
   const sweepScope = useMemo(() => {
-    if (!browser.source) return inFiles
+    if (!browser.source)
+      return recordings.size === 0 ? inFiles : (t: TrackItem) => inFiles(t) && !recordings.has(t.id)
     const inPlaylist = playlistMembership(browser.playlist ? (listEntries ?? []) : [])
     if (similarEntries || browser.playlist?.id !== ALL_TRACKS_ID) return inPlaylist
     return seenScopeOf(seenInAll, inPlaylist)
-  }, [browser.source, browser.playlist, listEntries, similarEntries, seenInAll])
+  }, [browser.source, browser.playlist, listEntries, similarEntries, seenInAll, recordings])
   useEffect(() => {
     scopeAnalysis(sweepScope)
   }, [sweepScope, scopeAnalysis])
@@ -3533,9 +3694,9 @@ export default function App(): React.JSX.Element {
         playlistName,
         entries: browser.entries,
         playlistTracks: playlistScope ? scopeTracks : null,
-        workingCount: scopeTracks.length,
+        workingCount: countedTracks.length,
       }),
-    [browser.source, playlistName, browser.entries, playlistScope, scopeTracks],
+    [browser.source, playlistName, browser.entries, playlistScope, scopeTracks, countedTracks],
   )
   // One rule for the list menu and the palette: something to review in the open target,
   // no conversion writing the same files, and no Similar to view hiding the playlist it reads.
@@ -3625,7 +3786,12 @@ export default function App(): React.JSX.Element {
   )
   // The selection reaches the filter only while it filters by it: every click or arrow
   // moves the selection, and rebuilding the facts recounts every filter over the whole list.
-  const filteredSelection = filterSelection.selection ? selectedIdSet : null
+  // A picked side is in it by its songs, since its recording is never judged by a filter.
+  const filteredSelection = useMemo(() => {
+    if (!filterSelection.selection) return null
+    const songs = convertTargets(selectedTracks, listedSides, filesView)
+    return songs === selectedTracks ? selectedIdSet : new Set(songs.map((t) => t.id))
+  }, [filterSelection.selection, selectedTracks, selectedIdSet, listedSides, filesView])
   const awaitingRekordbox = useRekordboxAwaiting()
   // Matched the way the program copies are: by pathKey, so case and Unicode form never hide a row.
   const awaitingKeys = useMemo(
@@ -3740,16 +3906,16 @@ export default function App(): React.JSX.Element {
   // A row whose art is not read yet is not known to have none, so the filter leaves it out
   // until it is: picking it reads the art of every row of the list in the background.
   useEffect(() => {
-    if (filterSelection.tags === 'noCover') readCoversInBackground(scopeTracks.map((t) => t.id))
-  }, [filterSelection.tags, scopeTracks, readCoversInBackground])
+    if (filterSelection.tags === 'noCover') readCoversInBackground(countedTracks.map((t) => t.id))
+  }, [filterSelection.tags, countedTracks, readCoversInBackground])
   const qualityTally = useMemo(
-    () => qualityCounts(scopeTracks, filterFacts),
-    [scopeTracks, filterFacts],
+    () => qualityCounts(countedTracks, filterFacts),
+    [countedTracks, filterFacts],
   )
-  const formatTally = useMemo(() => formatBuckets(scopeTracks), [scopeTracks])
+  const formatTally = useMemo(() => formatBuckets(countedTracks), [countedTracks])
   const filterFacets = useMemo(
-    () => facetCounts(scopeTracks, filterSelection, filterFacts, qualityTally),
-    [scopeTracks, filterSelection, filterFacts, qualityTally],
+    () => facetCounts(countedTracks, filterSelection, filterFacts, qualityTally),
+    [countedTracks, filterSelection, filterFacts, qualityTally],
   )
   // The format filter is tied to the crate's contents (unlike the deliberately-sticky
   // Apple Music buckets): once its format is no longer present — the last MP3 removed, or
@@ -3757,7 +3923,10 @@ export default function App(): React.JSX.Element {
   // on an empty, no-longer-offered refinement. Judged on the whole working list, not the
   // open playlist: a playlist without that format, or one whose rows are still loading,
   // is not the crate losing it, and must not throw the choice away for Tracks too.
-  const crateFormats = useMemo(() => formatBuckets(tracksView), [tracksView])
+  const crateFormats = useMemo(
+    () => formatBuckets(withoutRecordings(tracksView, listedSides)),
+    [tracksView, listedSides],
+  )
   useEffect(() => {
     if (formatFilter && !crateFormats.some((f) => f.format === formatFilter)) {
       setFormatFilter(null)
@@ -3794,6 +3963,11 @@ export default function App(): React.JSX.Element {
   // pass over every row per batch.
   const settledScope = useDebouncedValue(playlistScope, SOUNDS_SETTLE_MS)
   const fitScores = useFitScores(fitReference, settledScope ?? undefined, pairsOfReference, fitOn)
+  const searchedSides = deferredSearch.trim() === '' ? NO_SIDES : listedSides
+  const rowMatches = useMemo(
+    () => matcherOverSides(searchMatcher(deferredSearch), searchedSides, scopeRows),
+    [deferredSearch, searchedSides, scopeRows],
+  )
   // Filtering and sorting the crate depend on neither the selection nor the pointer, so
   // they run apart from the hold below: picking a row must not pay for sorting every row.
   const {
@@ -3809,7 +3983,11 @@ export default function App(): React.JSX.Element {
       stickyFilter.current = filterKey
       stickyIds.current = new Set()
     }
-    const filtered = filterWithSticky(scopeRows, filterSelection, stickyIds.current, filterFacts)
+    // A side is shown for the songs that pass, never for its recording: that one is not converted
+    // nor tagged, and would stay among what is left to do for good.
+    const judged = filterActive ? countedRows : scopeRows
+    const passed = filterWithSticky(judged, filterSelection, stickyIds.current, filterFacts)
+    const filtered = filterActive ? withTheirSides(passed, listedSides, scopeRows) : passed
     const shown = new Set(filtered)
     // A Similar to view opened in Matching lists a ranking, not Matching's blocks.
     const inBlocks =
@@ -3819,7 +3997,7 @@ export default function App(): React.JSX.Element {
           shown.has(t),
         )
       : {
-          rows: filtered.filter(searchMatcher(deferredSearch)),
+          rows: filtered.filter(rowMatches),
           separatorBefore: playlistScope?.separatorBefore,
         }
     return {
@@ -3836,7 +4014,7 @@ export default function App(): React.JSX.Element {
         playlistScope?.playsOf,
       ),
       separatorBefore: found.separatorBefore,
-      hidesNone: filtered.length === scopeRows.length,
+      hidesNone: passed.length === judged.length,
       // Only the player's head reads it, so Lista pays for no extra pass.
       filteredCount: !inPlayer
         ? undefined
@@ -3847,10 +4025,14 @@ export default function App(): React.JSX.Element {
   }, [
     inPlayer,
     scopeRows,
+    countedRows,
+    listedSides,
+    filterActive,
     filterSelection,
     filterKey,
     filterFacts,
     deferredSearch,
+    rowMatches,
     sortBy,
     sortDir,
     sourceProgram,
@@ -3868,7 +4050,7 @@ export default function App(): React.JSX.Element {
   const contentKey = `${filterKey}|${deferredSearch}|${openPlaylistId}|${playlistOrder}|${similarTo?.seedId ?? ''}`
   const viewKey = `${contentKey}|${sortBy}|${sortDir}|${againstReference}`
   // biome-ignore lint/correctness/useExhaustiveDependencies: heldRelease is the re-run trigger for the pointer leaving the list; the hover itself is read from its ref.
-  const visibleRows = useMemo(() => {
+  const heldRows = useMemo(() => {
     // While the same track stays selected under the same view, edits re-sort nothing: the
     // row the user is correcting (or one a background match rewrites) keeps its place, and
     // the list catches up when the user picks another track or changes the sort.
@@ -3907,8 +4089,67 @@ export default function App(): React.JSX.Element {
     if (!sameTracks(prevVisibleTracks.current, next)) prevVisibleTracks.current = next
     return prevVisibleTracks.current
   }, [sortedTracks, viewKey, contentKey, selectedId, heldRelease, sortBy, sortDir, fitScores])
+  // A song picked while a search or a filter held its side open would lose its row as they clear,
+  // so the side stays open over it: drawn so in this very render, before the prune below looks for
+  // the picked row, and kept so by the effect.
+  const pickedSide = selectedId === null ? undefined : sideOfSong(listedSides, selectedId)
+  const pickedInFolded = pickedSide?.collapsed ? selectedId : null
+  const searchingRows = filterActive || deferredSearch.trim() !== ''
+  // After the hold, which compares flat rows, so folding a side never re-sorts the list.
+  const {
+    rows: visibleRows,
+    info: sideInfo,
+    dimmed: dimmedSides,
+  } = useMemo(
+    () =>
+      groupSides(heldRows, scopeRows, listedSides, {
+        searching: searchingRows,
+        picked: pickedInFolded,
+      }),
+    [heldRows, scopeRows, listedSides, searchingRows, pickedInFolded],
+  )
+  const foldSide = useStableCallback((recordingId: string, collapsed: boolean): void =>
+    changeSide(recordingId, { collapsed }),
+  )
+  const openedOver =
+    searchingRows || pickedInFolded === null ? undefined : sideInfo.get(pickedInFolded)?.within
+  useEffect(() => {
+    if (openedOver !== undefined) foldSide(openedOver, false)
+  }, [openedOver, foldSide])
   const visibleTracks = useMemo(() => distinctById(visibleRows), [visibleRows])
   visibleTracksRef.current = visibleTracks
+  // Under a search or a filter an action stops at the rows on screen; a side folded by hand is
+  // taken whole, though its songs have no row.
+  const narrowedTo = sideInfo.size > 0 && searchingRows ? visibleTracks : null
+  // What picked rows come to: a side is its songs, and its recording is never converted, nor
+  // from the tab of a program that holds it too.
+  const songsFor = useCallback(
+    (picked: TrackItem[]): TrackItem[] => {
+      const songs = convertTargets(picked, sides, filesView)
+      if (songs === picked || narrowedTo === null) return songs
+      const asked = new Set([...picked, ...narrowedTo].map((t) => t.id))
+      return songs.filter((t) => asked.has(t.id))
+    },
+    [sides, filesView, narrowedTo],
+  )
+  const listedTracks = useMemo(
+    () => (sideInfo.size === 0 ? visibleTracks : songsFor(visibleTracks)),
+    [sideInfo, visibleTracks, songsFor],
+  )
+  const listedTracksRef = useRef(listedTracks)
+  listedTracksRef.current = listedTracks
+  // The rows select all and clear all take. A side that a search shows for one of its songs, or
+  // with some of them left out, stays behind: it would take along rows that are out of sight.
+  const wholeRows = (): TrackItem[] => {
+    if (narrowedTo === null) return visibleTracks
+    const found = new Set(visibleTracks.filter((t) => !dimmedSides.has(t.id)).map((t) => t.id))
+    return visibleTracks.filter(
+      (t) =>
+        found.has(t.id) &&
+        (!sideInfo.get(t.id)?.side ||
+          removalTargets([t], listedSides, filesView).every((row) => found.has(row.id))),
+    )
+  }
   const visibleKeys = useMemo(() => rowKeys(visibleRows), [visibleRows])
   // The display order a Shift-click ranges over, read by the (ref-stable) select callback
   // so a range spans the rows the user actually sees — not the import order, which would
@@ -3922,7 +4163,7 @@ export default function App(): React.JSX.Element {
   const searchedKey = `${browser.source}|${openPlaylistId}|${rowsLoaded}|${filterKey}|${deferredSearch.trim()}`
   const resultsNow = useRef({ count: 0, narrowed: false })
   resultsNow.current = {
-    count: visibleRows.length,
+    count: sideInfo.size === 0 ? visibleRows.length : listedTracks.length,
     narrowed: deferredSearch.trim() !== '' || filterActive,
   }
   const [announcedResults, setAnnouncedResults] = useState<{
@@ -3934,26 +4175,31 @@ export default function App(): React.JSX.Element {
   useEffect(() => {
     setAnnouncedResults({ ...resultsNow.current, key: searchedKey })
   }, [searchedKey])
-  const outsideFilterIds = useMemo(
-    () => outsideFilter(visibleTracks, filterSelection, filterFacts),
-    [visibleTracks, filterSelection, filterFacts],
-  )
+  const outsideFilterIds = useMemo(() => {
+    const outside = outsideFilter(visibleTracks, filterSelection, filterFacts)
+    const sidesOut = filterActive ? recordings : dimmedSides
+    return sidesOut.size === 0 ? outside : new Set([...outside, ...sidesOut])
+  }, [visibleTracks, filterSelection, filterFacts, filterActive, recordings, dimmedSides])
+  const selectedSongs = useMemo(() => songsFor(selectedTracks), [songsFor, selectedTracks])
+  // What an edit or a match of the selection acts on. The tab of a program lists the recording
+  // as one more track, with no songs of its own.
+  const editedSelection = browser.source === null ? selectedSongs : selectedTracks
   // Find & Replace overwrites text tags across many rows, so it obeys the same rule as the
   // other bulk actions: a deliberate multi-selection when there is one, else the visible
   // (filtered) rows — never the tracks the active filter is hiding. Reactive because the
   // open Find & Replace modal re-previews live as the set changes; the ref twin below
   // feeds the sweeps and stable callbacks that read at call time.
   const bulkTracks = useMemo(
-    () => (selectedTracks.length > 1 ? selectedTracks : visibleTracks),
-    [selectedTracks, visibleTracks],
+    () => (selectedTracks.length > 1 ? editedSelection : listedTracks),
+    [selectedTracks, editedSelection, listedTracks],
   )
   bulkTracksRef.current = bulkTracks
   // What convert-all runs on. In Tracks the bulk scope; in a library only the picked rows,
   // since a collection is not a list dropped to be converted and a count over the whole
   // playlist read as a warning that it was missing something (06/11).
   const convertTracks = useMemo(
-    () => (browser.source === null ? bulkTracks : selectedTracks),
-    [browser.source, bulkTracks, selectedTracks],
+    () => (browser.source === null ? bulkTracks : selectedSongs),
+    [browser.source, bulkTracks, selectedSongs],
   )
   convertTracksRef.current = convertTracks
   // Gated over the same scope convert-all runs on: over every loaded track it read "81"
@@ -3963,6 +4209,71 @@ export default function App(): React.JSX.Element {
     [convertTracks, requiredFields, settings?.customFields, libraryIndex],
   )
   const eligibleCount = gate.ready.length
+  // The songs the open track stands for, null while it is a track like any other.
+  const openSideSongs = useMemo(() => {
+    if (!selected) return null
+    const picked = [selected]
+    const songs = songsFor(picked)
+    return songs === picked ? null : songs
+  }, [selected, songsFor])
+  const openSideGate = useMemo(
+    () =>
+      openSideSongs &&
+      convertGate(openSideSongs, requiredFields, settings?.customFields, libraryIndex),
+    [openSideSongs, requiredFields, settings?.customFields, libraryIndex],
+  )
+  // Drawn as a side only among the DJ's own files: in the tab of a program the recording is one
+  // more track, with its cues and its tags to edit.
+  const openSide =
+    openSideGate && selectedTracks.length === 1 && selectedId !== null
+      ? sideOfRecording(listedSides, selectedId)
+      : undefined
+  // The side has no menu to pick a format or a destination in, and no editor to take back what
+  // was picked on the track open before.
+  if (openSide) resetEditorPicks()
+  const openSideShown = useMemo(
+    () => (openSide ? presentSides(listedSides, filesView) : []).find((s) => s.side === openSide),
+    [openSide, listedSides, filesView],
+  )
+  const songSide =
+    pickedSide && selected && selectedTracks.length === 1 && sideInfo.get(selected.id)?.within
+      ? pickedSide
+      : undefined
+  const followSide = useStableCallback((what: 'normalize' | 'declick') => {
+    if (songSide) onEditorChange({ [what]: sideDial(songSide)[what] })
+  })
+  const songSideDial = useMemo(
+    () =>
+      songSide && selected
+        ? { own: ownDials(songSide, selected), onFollow: followSide }
+        : undefined,
+    [songSide, selected, followSide],
+  )
+  // On the next tick, once the editor for the new selection has mounted and bound the ref.
+  const openSearch = (): void => {
+    if (resultsFolded) foldResults(false)
+    setTimeout(() => searchInputRef.current?.focus(), 0)
+  }
+  // A side has no results of its own: its record is looked for with its songs picked.
+  const searchSongs = (songs: TrackItem[]): void => {
+    if (songs.length === 0) return
+    setSelection({ ids: songs.map((t) => t.id), anchor: songs[0].id })
+    openSearch()
+  }
+  const findSideRelease = (): void => searchSongs(openSideSongs ?? [])
+  const onSearchTrack = useStableCallback((id: string): void => {
+    const picked = tracks.filter((t) => t.id === id)
+    const songs = browser.source === null ? songsFor(picked) : picked
+    if (songs !== picked) {
+      searchSongs(songs)
+      return
+    }
+    onSelectTrack(id, {})
+    openSearch()
+  })
+  const canProcessSelected = openSideGate
+    ? !batching && openSideGate.ready.length > 0
+    : !!selected && canProcessTrack(selected, requiredFields, settings?.customFields)
   // Keyboard / continuous-playback navigation over the visible list (move + scroll paging).
   const {
     moveSelection,
@@ -4136,9 +4447,12 @@ export default function App(): React.JSX.Element {
   // is selected (or the selection was filtered out of view).
   const selectedPosition = useMemo(() => {
     if (!selectedKey) return null
-    const i = visibleKeys.indexOf(selectedKey)
+    const i =
+      sideInfo.size === 0
+        ? visibleKeys.indexOf(selectedKey)
+        : listedTracks.findIndex((t) => t.id === selectedKey)
     return i < 0 ? null : i + 1
-  }, [visibleKeys, selectedKey])
+  }, [visibleKeys, selectedKey, sideInfo, listedTracks])
   usePruneSelection({
     filterSelection,
     deferredSearch,
@@ -4150,13 +4464,21 @@ export default function App(): React.JSX.Element {
     selectedId: selectedKey,
     setSelectionState,
   })
+  // One picked row counts as one, a side too; over several, each side counts its songs.
+  const countedSelection = useMemo(
+    () =>
+      sideInfo.size === 0 || selectedKeys.length < 2
+        ? selectedKeys
+        : selectedSongs.map((t) => t.id),
+    [sideInfo, selectedKeys, selectedSongs],
+  )
   // Drives the toolbar auto-match button: how many visible tracks are still worth a probe, so
   // it disables once every shown track is matched, and changing the filter to reveal unmatched
   // rows re-enables it. Scoped to the visible set because the sweep matches only those.
   const { autoMatchButtonTracks, needsToken, tokenMissing, canProcessAll } = toolbarScopeFlags({
     source: browser.source,
-    visibleTracks,
-    selectedTracks,
+    visibleTracks: listedTracks,
+    selectedTracks: editedSelection,
     scopeTracks,
     settings,
     eligibleCount,
@@ -4234,16 +4556,18 @@ export default function App(): React.JSX.Element {
     enqueueAutoMatch(targets)
   })
   const onAutoMatchAll = useStableCallback(() =>
-    autoMatchTracks(browser.source === null ? bulkTracks : selectedTracks),
+    autoMatchTracks(browser.source === null ? bulkTracks : editedSelection),
   )
   const onOpenExport = useStableCallback(overlays.openExport)
-  const onClearAll = useStableCallback(() => emptyTracks(visibleTracksRef.current))
+  const onClearAll = useStableCallback(() =>
+    emptyTracks(removalTargets(wholeRows(), listedSides, filesView)),
+  )
   // The one-click "trash the fakes": collect the flagged rips out of the visible rows and route
   // them through the same trash flow as the right-click menu, so a filter narrows what
   // it deletes and a failure per file is still surfaced. A sweep never takes Music or DJ entries
   // with it, even in the Music tab: it trashes files, and each one keeps its Trash or Undo.
   const onTrashSuspects = useStableCallback(() =>
-    askTrash(suspectTracks(visibleTracksRef.current), { alwaysAsk: true }),
+    askTrash(suspectTracks(listedTracksRef.current), { alwaysAsk: true }),
   )
   // The toolbar/palette "Move the selection to Trash": the same flow as the
   // context menu, over the multi-selection or the single selected row.
@@ -4346,40 +4670,397 @@ export default function App(): React.JSX.Element {
   // once — the widest tag overwrite in the app — so it snapshots first, like the other
   // batch overwrites do. A wrong release (a reissue with a different tracklist, a
   // same-named LP) is otherwise unrecoverable: the file's own tags are already gone.
+  const applyMatches = useStableCallback(
+    (patches: { id: string; patch: ReleaseMetaPatch }[], provider: SearchProviderId) => {
+      for (const p of patches)
+        updateTrack(p.id, { ...p.patch, matched: true, matchProvider: provider })
+    },
+  )
   const onApplyMatches = useStableCallback(
     (patches: { id: string; patch: ReleaseMetaPatch }[], provider: SearchProviderId) => {
       recordMetaUndo(
         patches.map((p) => p.id),
         { cover: true },
       )
-      for (const p of patches)
-        updateTrack(p.id, { ...p.patch, matched: true, matchProvider: provider })
+      applyMatches(patches, provider)
+    },
+  )
+  const applySideRelease = useStableCallback(
+    (
+      files: (TrackItem | undefined)[],
+      { release, entries }: Pick<SideRelease, 'release' | 'entries'>,
+      apply: typeof applyMatches,
+    ): void => {
+      const patches = releasePatches(
+        files.map((file, i) => ({ file, track: entries[i] ?? undefined })),
+        release,
+        {
+          importFields: importFieldsRef.current,
+          genrePresets: genrePresetsRef.current,
+          ignoredGenres: ignoredGenresRef.current,
+          fullReleaseDate: fullReleaseDateRef.current,
+          replaceLowResCover: replaceLowResCoverRef.current,
+        },
+      )
+      if (patches.length === 0) return
+      apply(patches, release.provider)
+      window.api.recordStat(matchStatKey(release.provider), patches.length)
     },
   )
   // Releases chosen while splitting a side, waiting for the new files to be read: a read that
   // lands later would put the tags of the file back.
-  const [splitMatches, setSplitMatches] = useState<{ paths: string[]; match: SplitMatch }[]>([])
-  const addSplitTracks = async (
-    recording: TrackItem,
-    paths: string[],
-    match?: SplitMatch,
-  ): Promise<void> => {
+  const [splitMatches, setSplitMatches] = useState<
+    // The undo of new cuts takes these songs away whole, so their tags are no step of their own.
+    { paths: string[]; match: SideRelease; ofRecut?: boolean }[]
+  >([])
+  // Sides just cut, for the render that has the rows of their songs.
+  const [cutSides, setCutSides] = useState<{ recordingId: string; result: SideResult }[]>([])
+  const addSplitTracks = async (recording: TrackItem, result: SideResult): Promise<void> => {
+    const { paths, release: match } = result
     // Until they have their release or their search, or they would go out looking for "A1".
     holdAutoMatchPaths(paths)
     if (!match) for (const path of paths) splitSearches.current.set(path, sideQuery(recording))
     try {
-      await addToWorkingList(paths, true)
+      await addToWorkingList(paths, recording.id)
     } catch (e) {
       releaseAutoMatchPaths(paths)
       setNotice(mainErrorMessage(e, tr, tr('errors.unexpected', { detail: '' })))
       return
     }
+    setCutSides((prev) => [...prev, { recordingId: recording.id, result }])
     if (!match) return
     // The user has said which release these are, and which of them are not on it.
     declineAutoMatch(tracksRef.current.filter((t) => paths.includes(t.inputPath)).map((t) => t.id))
     releaseAutoMatchPaths(paths)
     setSplitMatches((prev) => [...prev, { paths, match }])
   }
+  useEffect(() => {
+    if (cutSides.length === 0 || !settings) return
+    setCutSides((prev) => prev.filter((waiting) => !cutSides.includes(waiting)))
+    for (const { recordingId, result } of cutSides) {
+      const recording = tracks.find((t) => t.id === recordingId && t.inFiles)
+      if (!recording) continue
+      const songs = result.paths.map((path, i) => ({
+        ...result.ranges[i],
+        trackId: tracks.find((t) => t.inputPath === path)?.id ?? '',
+      }))
+      addSide(newSide(recording, songs, result.cuts, result.release, settings))
+      // Split from the start again, the undo of older cuts would bring other songs under it.
+      dropFileSteps(recording.inputPath)
+    }
+  }, [cutSides, tracks, settings, addSide, dropFileSteps])
+  // The rows a side counts as its songs: one gone from Files can still show in a playlist.
+  const filesNow = (): TrackItem[] => tracksRef.current.filter((t) => t.inFiles)
+  const rowNow = (id: string): TrackItem | undefined => tracksRef.current.find((t) => t.id === id)
+  // Nothing converts these songs meanwhile, nor starts while one of them is being converted.
+  const holdingSongs = async <T,>(ids: string[], work: () => Promise<T>): Promise<T> => {
+    if (ids.some((id) => recutting.current.has(id) || isConverting(id)))
+      throw errorWithKey('writtenByAnotherJob')
+    const mine = new Set(ids)
+    recutting.current = new Set([...recutting.current, ...mine])
+    try {
+      return await work()
+    } finally {
+      recutting.current = new Set([...recutting.current].filter((id) => !mine.has(id)))
+    }
+  }
+  const isFinished = (song: TrackItem): boolean =>
+    isDelivery(song) || finishedFiles.current.has(song.inputPath)
+  const writeRecut = useStableCallback(
+    (track: TrackItem, side: Side, pieces: SplitPiece[], plan: RecutPiece[]) =>
+      holdingSongs(sideIds([side]), async () => {
+        const rows = filesNow()
+        const songs = presentSongs(side, rows)
+        const retire = filesToRetire(plan, side, sides, rows, isFinished)
+        if (pieces.length === 0 && retire.length === 0)
+          return { paths: [], backups: [], left: [], undo: '' }
+        const beside = songs.find((song) => !isFinished(song))?.inputPath ?? null
+        try {
+          for (const path of retire) await releaseFileRef.current(path)
+          return await window.api.resplitSide(track.inputPath, pieces, retire, beside)
+        } finally {
+          // For the ones still there. One that left is not playing any more.
+          for (const path of retire) reclaimFileRef.current(path)
+        }
+      }),
+  )
+  type RecutDone = {
+    track: TrackItem
+    before: Side
+    after: Side
+    recut: Recut
+    // The rows that left the list for it, and where each one was.
+    leaving: TrackItem[]
+    positions: number[]
+    letGo: () => void
+    // Says the undo moved nothing, with a way to try it again.
+    offerAgain: (message: string) => void
+  }
+  const applyRecut = useStableCallback((track: TrackItem, before: Side, recut: Recut): void => {
+    const { result, plan, left, releaseChanged } = recut
+    const { ranges, paths, cuts, release } = result
+    const recordings = new Set(sides.map(({ recordingId }) => recordingId))
+    const keptIds = new Set(plan.flatMap((p) => (p.kind === 'keep' ? [p.trackId] : [])))
+    const songs = presentSongs(before, filesNow())
+    const kept = songs.filter((song) => keptIds.has(song.id))
+    // A song whose file stays where it was is a finished file of the DJ's: it goes on in the
+    // list, out of the side.
+    const leaving = songs.filter(
+      (song) =>
+        !keptIds.has(song.id) &&
+        !isFinished(song) &&
+        !recordings.has(song.id) &&
+        !left.includes(song.inputPath),
+    )
+    const standing = tracksRef.current
+    const positions = leaving.map((song) => standing.indexOf(song))
+    const covers = leaving.map((song) => song.coverUrl)
+    for (const id of recut.backups) recutBackups.current.add(id)
+    const letGo = (): void => {
+      for (const id of recut.backups) recutBackups.current.delete(id)
+      dropHeldTracks(leaving.map((song) => song.id))
+      listUndoCovers.current = listUndoCovers.current.filter((held) => held !== covers)
+      revokeDisplacedCovers(covers, [...tracksRef.current.map((t) => t.coverUrl), ...heldCovers()])
+    }
+    let dismiss = (): void => {}
+    let forgotten = false
+    const files: FileStep = {
+      side: track.inputPath,
+      undo: () => {
+        dismiss()
+        return undoRecut({ track, before, after, recut, leaving, positions, letGo, offerAgain })
+      },
+      forget: () => {
+        forgotten = true
+        dismiss()
+        letGo()
+        void refreshTrash()
+      },
+    }
+    const offerAgain = (message: string): void => {
+      // Its side left the list while it ran, and there is nothing to try again on.
+      if (forgotten) {
+        toastReporter.reportError(message)
+        return
+      }
+      const id = pushToast(store, {
+        key: 'side-recut-failed',
+        tone: 'danger',
+        message,
+        testid: 'app-error',
+        action: {
+          label: { key: 'notices.undo' },
+          // The undo takes this notice down once it starts, and it does not while another one runs.
+          onAction: () => metaUndo.undoFiles(files),
+        },
+        onDismiss: () => dropFileSteps(files.side),
+      })
+      dismiss = () => dismissToast(store, id)
+    }
+    listUndoCovers.current.push(covers)
+    holdTracks(leaving)
+    recordTagSnapshot(
+      kept.map((song) => song.id),
+      { cover: true, files },
+    )
+
+    const was = songPlaces(before.songs.length, before.release)
+    const now = songPlaces(ranges.length, release)
+    // A record taken off, or another one, moves no song.
+    const placed = (song: TrackItem, at: number) => {
+      const old = before.songs.findIndex((s) => s.trackId === song.id)
+      return release && old !== at ? movedNumber(song, was[old], now[at]) : null
+    }
+    // By range: the row of a new piece is only made below.
+    const entryFor = (song: TrackItem | undefined, at: number): ReleaseTrack | null =>
+      (!song || (releaseChanged && !song.handEdited)) && release ? release.entries[at] : null
+    const written = plan.flatMap((piece, at) =>
+      piece.kind === 'write' ? [{ at, from: songs.find((song) => song.id === piece.from) }] : [],
+    )
+
+    removeTracks(
+      leaving.map((song) => song.id),
+      true,
+    )
+    // Until they have their release or their search, or they would go out looking for "A1".
+    holdAutoMatchPaths(paths)
+    const edits = written.flatMap(({ at, from }, i) =>
+      from ? [[paths[i], inheritedEdit({ ...from, ...placed(from, at) })] as const] : [],
+    )
+    seedRestoredEdits(Object.fromEntries(edits))
+    if (paths.length > 0) void addPaths(paths)
+    const idOfPath = new Map(tracksRef.current.map((t) => [t.inputPath, t.id]))
+    const idAt = new Map(written.map(({ at }, i) => [at, idOfPath.get(paths[i]) ?? '']))
+    for (const { at, from } of written)
+      if (from) updateTrack(idAt.get(at) as string, ownDialsOf(before, from))
+    const after: Side = {
+      ...before,
+      cuts,
+      release,
+      songs: recutSongs(before, plan, ranges, songs, (at) => idAt.get(at) as string),
+    }
+    addSide(after, tracksRef.current)
+
+    plan.forEach((piece, at) => {
+      const song = piece.kind === 'keep' && kept.find((t) => t.id === piece.trackId)
+      if (!song) return
+      const entry = entryFor(song, at)
+      if (release && entry)
+        applySideRelease([song], { release: release.release, entries: [entry] }, applyMatches)
+      else {
+        const number = placed(song, at)
+        if (number) updateTrack(song.id, number)
+      }
+    })
+    if (release) {
+      declineAutoMatch([...idAt.values()])
+      releaseAutoMatchPaths(paths)
+      const entries = written.map(({ at, from }) => entryFor(from, at))
+      setSplitMatches((prev) => [...prev, { paths, match: { ...release, entries }, ofRecut: true }])
+    } else
+      written.forEach(({ from }, i) => {
+        splitSearches.current.set(paths[i], from?.query ?? sideQuery(track))
+      })
+    void refreshTrash()
+    const count = plan.filter((piece) => piece.kind !== 'gone').length
+    dismiss = toastReporter.reportUndo(
+      tr('header.batchUpdated', { count }),
+      () => metaUndo.undoFiles(files),
+      undefined,
+      'side-recut',
+    )
+  })
+  const recutOf = ({ track, side: opened }: SplitSideOpening) => {
+    if (!opened) return undefined
+    const side = sideOfRecording(sides, opened.recordingId) ?? opened
+    return {
+      side,
+      tracks: presentSongs(side, filesView),
+      isFinished,
+      write: (pieces: SplitPiece[], plan: RecutPiece[]) => writeRecut(track, side, pieces, plan),
+      onRecut: (recut: Recut) => {
+        setSplitSide(null)
+        // Where the new songs are, as after a split from the start.
+        selectSource(null)
+        applyRecut(track, side, recut)
+      },
+    }
+  }
+  const undoRecut = useStableCallback(
+    async ({
+      track,
+      recut,
+      leaving,
+      positions,
+      letGo,
+      offerAgain,
+      ...sidesThen
+    }: RecutDone): Promise<FilesUndone> => {
+      const renamed = (side: Side): Side =>
+        startedOver.current.reduce((s, [from, to]) => withRowRenamed([s], from, to)[0], side)
+      const before = renamed(sidesThen.before)
+      const after = renamed(sidesThen.after)
+      const { plan, backups, undo } = recut
+      const { paths } = recut.result
+      const newIds = after.songs.flatMap((s, at) => (plan[at].kind === 'write' ? [s.trackId] : []))
+      const pieceNow = (i: number): TrackItem | undefined => rowNow(newIds[i])
+      const isDelivered = (i: number): boolean => {
+        // Split in turn, it is a recording, and none is ever deleted.
+        if (sideOfRecording(sidesNow.current, newIds[i])) return true
+        const row = pieceNow(i)
+        if (row) return isFinished(row)
+        return leftInMusic.current.has(paths[i]) || finishedFiles.current.has(paths[i])
+      }
+      try {
+        return await holdingSongs([...new Set([...sideIds([before]), ...newIds])], async () => {
+          // What Backups holds says which song each copy is. Read first: a copy put back leaves it.
+          const pathOf = new Map(
+            (backups.length > 0 ? await window.api.trashList() : []).map((entry) => [
+              entry.id,
+              entry.originalPath,
+            ]),
+          )
+          for (const path of paths) await releaseFileRef.current(path)
+          const keep = paths.filter((_, i) => isDelivered(i))
+          const { notRemoved, notRestored } = undo
+            ? await window.api.undoResplit(track.inputPath, undo, keep)
+            : { notRemoved: [], notRestored: [] }
+          const failed = Math.max(notRemoved.length, notRestored.length)
+          const failure = tr('musicReview.done.undoFailed', { count: failed })
+          const at = piecesLeft(paths, notRemoved)
+          const nothingMoved =
+            failed > 0 &&
+            notRestored.length === backups.length &&
+            at.size === paths.length &&
+            [...at].every(([from, to]) => from === to)
+          // With only finished songs and no file to put back, the side alone goes back.
+          if (nothingMoved && (backups.length > 0 || keep.length < paths.length)) {
+            offerAgain(failure)
+            return 'none'
+          }
+          if (failed > 0) toastReporter.reportError(failure)
+
+          const gone = paths.flatMap((path, i) => {
+            const row = pieceNow(i)
+            const now = at.get(path)
+            if (!row || isDelivered(i)) return []
+            if (now === undefined) return [row.id]
+            if (now !== path)
+              updateTrack(row.id, { inputPath: now, fileName: parseFileName(now).fileName })
+            return []
+          })
+          removeTracks(gone, true)
+          const deleted = new Set(newIds.filter((_, i) => !at.has(paths[i]) && !isDelivered(i)))
+          pruneRemovals((t) => deleted.has(t.id))
+          // What waited for the new songs to be read would land on the old ones at their paths.
+          const isOurs = (path: string): boolean => paths.includes(path)
+          setSplitMatches((prev) => prev.filter((m) => !(m.ofRecut && m.paths.some(isOurs))))
+          for (const path of paths) splitSearches.current.delete(path)
+          dropRestoredEdits(paths)
+          // A song with no copy had no file to set aside, and is as it was.
+          const missing = new Set(notRestored.map((id) => pathOf.get(id)))
+          const unknown = backups.some((id) => !pathOf.has(id))
+          const aside = new Set(backups.map((id) => pathOf.get(id)))
+          const back = leaving.filter(
+            ({ inputPath }) =>
+              notRestored.length === 0 ||
+              (!missing.has(inputPath) && (aside.has(inputPath) || !unknown)),
+          )
+          const backIds = new Set(back.map((song) => song.id))
+          const replaced = new Set(leaving.map((song) => song.id))
+
+          // The dials the side was given since stay, and reach the songs that come back to it.
+          const live = sideOfRecording(sidesNow.current, before.recordingId) ?? after
+          const { declick, volume, each, collapsed } = live
+          const dials = { ...before, declick, volume, each, collapsed }
+          const returning = [
+            ...back.map((song) => heldTrack(song.id) ?? song),
+            ...tracksRef.current.filter((t) => !live.songs.some((s) => s.trackId === t.id)),
+          ]
+          for (const { id, patch } of restamp(before, dials, returning)) updateTrack(id, patch)
+          unforgetAnalysisTracks([...backIds])
+          restoreTracks(
+            back,
+            leaving.flatMap((song, i) => (backIds.has(song.id) ? [positions[i]] : [])),
+          )
+          void seedCachedAnalyses(
+            queryClient,
+            back.map((song) => song.inputPath),
+          )
+          const isBack = (id: string): boolean => !replaced.has(id) || backIds.has(id)
+          addSide({ ...dials, songs: undoneSongs(before, live, plan, isBack) }, tracksRef.current)
+          letGo()
+          void refreshTrash()
+          return failed > 0 ? 'some' : 'all'
+        })
+      } catch (e) {
+        offerAgain(mainErrorMessage(e, tr, tr('transfer.undoFailed')))
+        return 'none'
+      } finally {
+        for (const path of paths) reclaimFileRef.current(path)
+      }
+    },
+  )
   // The search the results column opens on: the record the recording names, and none when it
   // names none. Given to each track as soon as it is read, before it looks for its own name.
   const seedSplitSearch = useStableCallback((read: TrackItem[]): void => {
@@ -4408,27 +5089,11 @@ export default function App(): React.JSX.Element {
     )
     if (read.length === 0) return
     setSplitMatches((prev) => prev.filter((waiting) => !read.includes(waiting)))
-    for (const { paths, match } of read) {
-      const { provider } = match.release
-      const patches = releasePatches(
-        paths.map((path, i) => ({
-          file: tracks.find((t) => t.inputPath === path),
-          track: match.tracks[i],
-        })),
-        match.release,
-        {
-          importFields: importFieldsRef.current,
-          genrePresets: genrePresetsRef.current,
-          ignoredGenres: ignoredGenresRef.current,
-          fullReleaseDate: fullReleaseDateRef.current,
-          replaceLowResCover: replaceLowResCoverRef.current,
-        },
-      )
-      if (patches.length === 0) continue
-      onApplyMatches(patches, provider)
-      window.api.recordStat(matchStatKey(provider), patches.length)
+    for (const { paths, match, ofRecut } of read) {
+      const files = paths.map((path) => tracks.find((t) => t.inputPath === path))
+      applySideRelease(files, match, ofRecut ? applyMatches : onApplyMatches)
     }
-  }, [tracks, splitMatches, onApplyMatches])
+  }, [tracks, splitMatches, applySideRelease, applyMatches, onApplyMatches])
   // The editor's done menu over a selection: a deliberate "convert again", so done tracks
   // are in — the plain batch gate skipped them and the menu converted nothing (06/11).
   const onProcessAllSelected = useStableCallback(() =>
@@ -4441,7 +5106,13 @@ export default function App(): React.JSX.Element {
       true,
     ),
   )
-  const onAddAllSelectedToAppleMusic = useStableCallback(() => void addAllToAppleMusic(selectedIds))
+  const onProcessSideAgain = useStableCallback(
+    (format?: FormatSetting, destination?: Destination) =>
+      askConvertAll(selectedTracks, format, undefined, destination, undefined, true),
+  )
+  const onAddAllSelectedToAppleMusic = useStableCallback(
+    () => void addAllToAppleMusic(selectedSongs.map((t) => t.id)),
+  )
   // The user's one-patch-for-many tag write (the multi-select form, paste).
   const editTracksMeta = useStableCallback((ids: string[], patch: Partial<TrackMetadata>) => {
     markHandEdited(ids.map((id) => ({ id, meta: patch })))
@@ -4562,7 +5233,8 @@ export default function App(): React.JSX.Element {
       id: string,
       format?: FormatSetting,
       normalize?: NormalizeConfig,
-      destination?: Destination,
+      // Only what the run must do whatever the editor's menu says; without it, that menu's.
+      asked?: Destination,
       declick?: DeclickConfig,
       // Runs the moment the conversion actually starts — immediately when it fires straight
       // through, or on confirm when an in-place overwrite asks first. process-current uses it
@@ -4570,6 +5242,22 @@ export default function App(): React.JSX.Element {
       // step past the track and the advance never lands behind the open dialog.
       onStarted?: () => void,
     ) => {
+      const picked = tracksRef.current.filter((t) => t.id === id)
+      if (songsFor(picked) !== picked) {
+        // The menu starts from where the recording's own file goes, which says nothing of its
+        // songs, so only a pick by hand counts, as in a batch.
+        askConvertAll(
+          picked,
+          format,
+          normalize,
+          asked ?? editorDestinationPickRef.current ?? undefined,
+          declick,
+          false,
+          onStarted,
+        )
+        return
+      }
+      const destination = asked ?? editorDestinationRef.current ?? undefined
       askConvertOne(
         (lossyReplaceConfirmed) => {
           onStarted?.()
@@ -4588,7 +5276,7 @@ export default function App(): React.JSX.Element {
         },
         {
           destination,
-          track: tracksRef.current.find((t) => t.id === id),
+          track: picked[0],
           format,
           normalize,
           declick,
@@ -4606,7 +5294,7 @@ export default function App(): React.JSX.Element {
           selected.id,
           editorFormatRef.current ?? undefined,
           editorNormalizeRef.current ?? undefined,
-          destination ?? editorDestinationRef.current ?? undefined,
+          destination,
           editorDeclickRef.current ?? undefined,
           onStarted,
         )
@@ -4668,7 +5356,7 @@ export default function App(): React.JSX.Element {
       track.id,
       editorFormatRef.current ?? undefined,
       editorNormalizeRef.current ?? undefined,
-      editorDestinationRef.current ?? undefined,
+      undefined,
       editorDeclickRef.current ?? undefined,
     )
   })
@@ -4684,7 +5372,14 @@ export default function App(): React.JSX.Element {
     (contentIds: string[]) => void autoMarkTracks(queryClient, contentIds),
   )
   const onOpenRename = useStableCallback(overlays.openRename)
-  const onSplitSide = useStableCallback(() => openSplitSide(selected))
+  // A side opens on the cuts it has. One whose songs have all left is a track again, and is cut
+  // from the start. In the tab of a program too, though its list draws no sides.
+  const splitOrRecut = (track: TrackItem | null): void => {
+    const side = track?.inFiles ? sideOfRecording(sides, track.id) : undefined
+    openSplitSide(track, side && presentSongs(side, filesView).length > 0 ? side : undefined)
+  }
+  const onSplitSide = useStableCallback(() => splitOrRecut(selected))
+  const onRecutSide = useStableCallback(() => openSplitSide(selected, openSide))
   // How the last trim or rename over a selection ended, said under its button.
   type BulkDone = {
     forIds: string
@@ -5117,8 +5812,14 @@ export default function App(): React.JSX.Element {
       if (!playlistOpen) return ownPositions(scopeRows, visibleRows)
       return ownOrderTracks ? ownPositions(ownOrderTracks, visibleRows) : undefined
     }
-    return numberedTracks ? playlistPositions(numberedTracks, visibleRows) : undefined
-  }, [inPlayer, playlistOpen, ownOrderTracks, scopeRows, numberedTracks, visibleRows])
+    if (!numberedTracks) return undefined
+    // Counted with every side open, since a song cut again joins the end of the list.
+    const { rows } = groupSides(numberedTracks, numberedTracks, listedSides, {
+      searching: true,
+      picked: null,
+    })
+    return playlistPositions(rows, visibleRows)
+  }, [inPlayer, playlistOpen, ownOrderTracks, scopeRows, numberedTracks, visibleRows, listedSides])
   const { data: writtenPairs, dataUpdatedAt: writtenPairsAt } = useRekordboxMatching(inRekordbox)
   const queuedMatches = useQueuedMatches(rekordboxQueue.state, writtenPairsAt)
   const afterQueue = useMemo(
@@ -6881,7 +7582,7 @@ export default function App(): React.JSX.Element {
           canConvert={targets.length > 1 ? canProcessAll : canProcessSelected}
           onConvert={() => convertFromMenu(menu.track)}
           // The new tracks open in Lista, and leaving the player ejects both decks.
-          onSplitSide={inPlayer ? undefined : () => openSplitSide(menu.track)}
+          onSplitSide={inPlayer ? undefined : () => splitOrRecut(menu.track)}
           onSearch={onSearchTrack}
           searchTargets={webSearchTargets(
             settings?.searchProviders ?? DEFAULT_SEARCH_PROVIDERS,
@@ -7009,7 +7710,7 @@ export default function App(): React.JSX.Element {
   // A selection follows the library's order, not the list's, so each track takes its row
   // position on screen, unlisted ones last. The ⌘K command and the editor button share it.
   const numberTracks = useStableCallback(() => {
-    const rows = visibleTracksRef.current
+    const rows = listedTracksRef.current
     const rowOf = (id: string): number => {
       const i = rows.findIndex((r) => r.id === id)
       return i < 0 ? rows.length : i
@@ -7059,16 +7760,17 @@ export default function App(): React.JSX.Element {
   // Rolls back the last batch tag operation and says how many rows came back —
   // silence would leave the user unsure whether anything was restored. A tag notice's Undo
   // runs this alone: its card names a tag edit, never another notice's action.
-  const undoTags = useStableCallback(() => {
-    const count = metaUndo.undo()
+  const takeTagsBack = (tagsOnly: boolean): void => {
+    const count = metaUndo.undo(tagsOnly)
     if (count > 0) setNotice(tr('notices.undoneMeta', { count }))
-  })
+  }
+  const undoTags = useStableCallback(() => takeTagsBack(true))
   // ⌘Z: a notice still offering its own Undo (Reviewed) comes first, since it is what the DJ
   // just did and can read on screen; otherwise the tag undo above.
   const undoMeta = useStableCallback(() => {
     const shortcut = takeShortcutUndo()
     if (shortcut) return shortcut()
-    undoTags()
+    takeTagsBack(false)
   })
   const redoMeta = useStableCallback(() => {
     const count = metaUndo.redo()
@@ -7196,11 +7898,11 @@ export default function App(): React.JSX.Element {
   // unanalysed tracks and the button re-enables. O(N), memoised over the visible set.
   const allAnalyzed = useMemo(
     () =>
-      !visibleTracks.some(needsAnalysis) &&
+      !listedTracks.some(needsAnalysis) &&
       gridChecks.done >= gridEntries.length &&
       libraryCopyVerdicts.done >= libraryCopyVerdicts.total,
     [
-      visibleTracks,
+      listedTracks,
       gridChecks.done,
       gridEntries.length,
       libraryCopyVerdicts.done,
@@ -7241,9 +7943,12 @@ export default function App(): React.JSX.Element {
   }
   const focusMatches = (): void => {
     if (inMaximizedSection(document.activeElement)) return
+    if (openSide) {
+      findSideRelease()
+      return
+    }
     if (resultsFolded) {
-      foldResults(false)
-      setTimeout(() => searchInputRef.current?.focus(), 0)
+      openSearch()
       return
     }
     ;(
@@ -7251,8 +7956,7 @@ export default function App(): React.JSX.Element {
       document.querySelector<HTMLElement>('[data-testid="discogs-query"]')
     )?.focus()
   }
-  const focusEditor = (): void =>
-    document.querySelector<HTMLElement>('[data-testid="field-title"]')?.focus()
+  const focusEditor = (): void => document.querySelector<HTMLElement>(EDITOR_ENTRY)?.focus()
   const stepTrackInField = (delta: 1 | -1): void => {
     const field = document.activeElement?.getAttribute('data-testid')
     moveSelection(delta)
@@ -7264,7 +7968,8 @@ export default function App(): React.JSX.Element {
   // columna toca ir mirando dónde está el foco ahora, y llama al que corresponda.
   const focusColumn = (delta: 1 | -1): void => {
     if (inMaximizedSection(document.activeElement)) return
-    const to = nextColumn(columnOf(document.activeElement), delta)
+    const next = nextColumn(columnOf(document.activeElement), delta)
+    const to = openSide && next === 'matches' ? nextColumn(next, delta) : next
     if (to === 'list') focusList()
     else if (to === 'matches') focusMatches()
     else focusEditor()
@@ -7278,7 +7983,7 @@ export default function App(): React.JSX.Element {
     const rows = selectedIds.includes(id) ? shownSelectedRows() : [id]
     // A DJ program's playlist loses the rows named; everywhere else every row of the tracks
     // removed goes, so none of them is a row to land on.
-    const doomedTracks = new Set(targets.map((t) => t.id))
+    const doomedTracks = new Set(removalTargets(targets, listedSides, filesView).map((t) => t.id))
     const doomed = removablePlaylist
       ? new Set(rows)
       : new Set(visibleKeys.filter((key) => doomedTracks.has(trackIdOfKey(key))))
@@ -7308,7 +8013,7 @@ export default function App(): React.JSX.Element {
       platform: window.api.platform,
       codecOf: (path: string) => cachedSpectrumOf(queryClient, path)?.codec,
       tracks: scopeTracks,
-      visibleTracks,
+      visibleTracks: listedTracks,
       selected,
       selectedTracksCount: selectedTracks.length,
       selectionHidden: shownOnly(editScope(selectedTracks, selected)).length === 0,
@@ -7322,7 +8027,6 @@ export default function App(): React.JSX.Element {
       cancelBatch,
       canReviewList,
       editorFormatRef,
-      editorDestinationRef,
       editorDestinationPickRef,
       editorNormalizeRef,
       editorDeclickRef,
@@ -7762,6 +8466,10 @@ export default function App(): React.JSX.Element {
   // and it keeps to the rows it opened on. Picking another playlist while it is open does
   // not move it: what the menu said it would touch is what it touches.
   const { reviewKind, reviewPaths, reviewIds, reviewMode } = reviewParamsOf(review)
+  // The review writes its fixes to the files, and a recording is never written.
+  const listReviewRows = useStableCallback(() =>
+    withoutRecordings(tracksViewRef.current.filter(inFiles), sides),
+  )
   const reviewSource = useMemo(() => {
     const incomplete = {
       required: () => requiredFieldsOf(settingsRef.current),
@@ -7788,7 +8496,7 @@ export default function App(): React.JSX.Element {
       incomplete,
       rows: reviewPaths
         ? () => tracksViewRef.current.filter((t) => reviewPaths.has(t.inputPath))
-        : () => tracksViewRef.current.filter(inFiles),
+        : listReviewRows,
       mac: isMacOS(),
       genreSeparator: reviewGenreSeparator,
       launchMusic: () =>
@@ -7805,6 +8513,7 @@ export default function App(): React.JSX.Element {
     removeTracks,
     tracksRef,
     reviewGenreSeparator,
+    listReviewRows,
   ])
   // A conversion writes the same files and library databases the review would, so the
   // review holds its writes until it ends.
@@ -8248,13 +8957,13 @@ export default function App(): React.JSX.Element {
                             // The head counts rows, as the program counts a playlist that
                             // holds a track twice; Matching repeats a track per block and
                             // goes on counting its tracks.
-                            tracks={matchingOpen ? scopeTracks : scopeRows}
+                            tracks={matchingOpen ? scopeTracks : countedRows}
                             // The player's head counts the playlist the filter leaves: a search
                             // only looks for a row in it, so it does not shrink the count.
                             headCount={filteredCount}
-                            visibleRows={visibleRows}
+                            visibleRows={sideInfo.size === 0 ? visibleRows : listedTracks}
                             selectedId={selectedId}
-                            selectedIds={selectedKeys}
+                            selectedIds={countedSelection}
                             selectedPosition={selectedPosition}
                             onAdd={onAdd}
                             onSelectAllTracks={onSelectAllTracks}
@@ -8393,6 +9102,7 @@ export default function App(): React.JSX.Element {
                                 onPrefetch={handlePrefetch}
                                 renderMenu={renderTrackMenu}
                                 scrollRootRef={listScrollRef}
+                                stickyHeaderRef={qualityFilterRef}
                                 separatorBefore={
                                   playlistScope && sortBy === 'import' ? shownSeparators : undefined
                                 }
@@ -8437,6 +9147,8 @@ export default function App(): React.JSX.Element {
                                 sortBy={sortBy}
                                 sortDir={sortDir}
                                 sortPicks={sortPicks}
+                                sideInfo={sideInfo}
+                                onFoldSide={searchingRows ? undefined : foldSide}
                               />
                               {filterActive && !inPlayer && (
                                 // Under the last row, where a short list ends and the eye
@@ -8535,119 +9247,146 @@ export default function App(): React.JSX.Element {
                       not here, so there's no "today's visual" to hold onto while the chunk loads
                       the first time — a blank beat, not a spinner flash, and only once. */}
                           <Suspense fallback={null}>
-                            <Editor
-                              item={selected}
-                              rekordboxCue={rekordboxCue}
-                              matching={editorMatching}
-                              onCueJumpBars={onCueJumpBars}
-                              cueSaveThen={settings?.cueSaveThen}
-                              onCueSaveThen={onCueSaveThen}
-                              libraryCopyAction={settings?.libraryCopyAction}
-                              onLibraryCopyAction={onLibraryCopyAction}
-                              libraryCopyPicks={libraryCopyPicks}
-                              onLibraryCopyPick={onLibraryCopyPick}
-                              onUpdateLibraryCopy={onUpdateLibraryCopy}
-                              onLibraryRunChange={onLibraryRunChange}
-                              onStepTrack={onCueStepTrack}
-                              onCueQuantize={onCueQuantize}
-                              onCueGridMagnet={onCueGridMagnet}
-                              onCueFlow={onCueFlow}
-                              onCuesSaved={
-                                putsPhrasesAfterSave(settings) ? putPhrasesAfterSave : undefined
-                              }
-                              onCueAutoMarkAll={cuesMarkable ? autoMarkCues : undefined}
-                              onCuePhrasesAll={cuesMarkable ? putPhrasesInSelected : undefined}
-                              onCueRestoreComments={restorePhrasedComments}
-                              onCueRecomposeComments={recomposePhrasedComments}
-                              onCueCommentsSaved={phrasedCommentsSaved}
-                              onCueSaveSettings={saveSettingsStable}
-                              cueTargets={cueTargets}
-                              cueGridCheckOf={cueGridCheckOf}
-                              onShowBadGrid={showBadGrid}
-                              onShowMarked={showMarked}
-                              onShowGridReview={
-                                toReviewNode && !inToReview ? showGridReview : undefined
-                              }
-                              gridReviewComing={
-                                !toReviewNode && !inToReview && browser.toReviewReading
-                              }
-                              cuesInReview={inToReview}
-                              onOpenCueTrack={openCueTrack}
-                              backToSelection={backToSelection}
-                              cueActionsRef={cueActionsRef}
-                              libraryIndex={libraryIndex}
-                              libraryLoading={libraryLoading}
-                              searchInputRef={searchInputRef}
-                              selectedTracks={selectedTracks}
-                              onApplyMatches={onApplyMatches}
-                              onProcessAll={onProcessAllSelected}
-                              onAddAllToAppleMusic={onAddAllSelectedToAppleMusic}
-                              onChangeAllMeta={onChangeAllMeta}
-                              onRevertMetaStep={metaUndo.revert}
-                              onChangeSelection={onChangeSelection}
-                              onApplyCoverAll={onApplyCoverAll}
-                              onRemoveCoverAll={onRemoveCoverAll}
-                              onDeriveTags={deriveTracksUndoable}
-                              onChangeTracksMeta={changeTracksMeta}
-                              onNumberTracks={numberTracks}
-                              onApplyTitleFormat={applyTitleFormat}
-                              onRecordUndo={recordMetaUndo}
-                              onClearAll={clearMeta}
-                              autoMatchDeclined={autoMatchDeclined(selected.id)}
-                              onFieldFocusChange={onFieldFocusChange}
-                              onChange={onEditorChange}
-                              onChangeTracksPlaylists={onChangeTracksPlaylists}
-                              onProcess={onProcessSelected}
-                              onCancel={onCancelSelected}
-                              onConvertSelection={onConvertAllTracks}
-                              convertHint={hintFor('process-all')}
-                              processHint={hintFor('process-current')}
-                              batchRun={batching ? batchProgress : null}
-                              batchUpdating={batchUpdating.current}
-                              onCancelBatch={cancelBatch}
-                              onFormatChange={onFormatChange}
-                              onDestinationChange={onDestinationChange}
-                              rememberedPick={
-                                selectedTracks.length > 1 ? undefined : rememberedPick(selected.id)
-                              }
-                              onNormalizeChange={onNormalizeChange}
-                              onDeclickChange={onDeclickChange}
-                              onConvertLabelChange={onConvertLabelChange}
-                              onBatchUpdatesChange={onBatchUpdatesChange}
-                              onAddToAppleMusic={onAddSelectedToAppleMusic}
-                              onCleanUp={onCleanUp}
-                              resultsFolded={resultsFolded}
-                              onFoldResults={foldResults}
-                              onSearchProviders={saveSearchProviders}
-                              onDiscogsFormats={saveDiscogsFormats}
-                              onResultsResizeStart={onResultsResizeStart}
-                              onResultsFit={onResultsFit}
-                              onShowLoudnessHelp={onShowLoudnessHelp}
-                              onToggleClearList={
-                                browser.source === null ? onToggleClearList : undefined
-                              }
-                              onOpenRename={onOpenRename}
-                              onSplitSide={onSplitSide}
-                              onRegenerateName={onRegenerateName}
-                              onTrimDetectedAll={onTrimDetectedAll}
-                              onBatchDone={reportActivity}
-                              trimDone={shownBulk(bulkDone.trim)}
-                              renameDone={shownBulk(bulkDone.output)}
-                              onCopyFilename={onCopyFilename}
-                              onCopyPath={onCopyPath}
-                              onSearchWeb={onSearchWeb}
-                              onOpenDiscogs={onOpenDiscogs}
-                              onCopyMeta={onCopySelectedMeta}
-                              onPasteMeta={onPasteSelectedMeta}
-                              copiedMetaTitle={copiedMeta ? (copiedMeta.meta.title ?? '') : null}
-                              onExportCollection={onOpenExport}
-                              readFullTrack={readFullTrack}
-                              filesOpen={browser.source === null}
-                              librarySources={browser.sources}
-                              onRevealIn={onRevealIn}
-                              onRetryVerification={retryVerification}
-                              onOpenBackup={onOpenBackup}
-                            />
+                            {openSide && openSideGate && openSideSongs ? (
+                              <SideEditor
+                                side={openSide}
+                                recording={selected}
+                                songs={openSideShown?.songs ?? []}
+                                asked={openSideSongs}
+                                gate={openSideGate}
+                                libraryIndex={libraryIndex}
+                                onChange={(patch) => changeSide(openSide.recordingId, patch)}
+                                onRecut={onRecutSide}
+                                onFindRelease={findSideRelease}
+                                onConvert={() => onProcessSelected()}
+                                onConvertAgain={onProcessSideAgain}
+                                onAddToAppleMusic={onAddAllSelectedToAppleMusic}
+                                onCleanUp={onCleanUp}
+                                onExportCollection={onOpenExport}
+                                batchRun={batching ? batchProgress : null}
+                                batchUpdating={batchUpdating.current}
+                                onCancelBatch={cancelBatch}
+                              />
+                            ) : (
+                              <Editor
+                                item={selected}
+                                rekordboxCue={rekordboxCue}
+                                matching={editorMatching}
+                                onCueJumpBars={onCueJumpBars}
+                                cueSaveThen={settings?.cueSaveThen}
+                                onCueSaveThen={onCueSaveThen}
+                                libraryCopyAction={settings?.libraryCopyAction}
+                                onLibraryCopyAction={onLibraryCopyAction}
+                                libraryCopyPicks={libraryCopyPicks}
+                                onLibraryCopyPick={onLibraryCopyPick}
+                                onUpdateLibraryCopy={onUpdateLibraryCopy}
+                                onLibraryRunChange={onLibraryRunChange}
+                                onStepTrack={onCueStepTrack}
+                                onCueQuantize={onCueQuantize}
+                                onCueGridMagnet={onCueGridMagnet}
+                                onCueFlow={onCueFlow}
+                                onCuesSaved={
+                                  putsPhrasesAfterSave(settings) ? putPhrasesAfterSave : undefined
+                                }
+                                onCueAutoMarkAll={cuesMarkable ? autoMarkCues : undefined}
+                                onCuePhrasesAll={cuesMarkable ? putPhrasesInSelected : undefined}
+                                onCueRestoreComments={restorePhrasedComments}
+                                onCueRecomposeComments={recomposePhrasedComments}
+                                onCueCommentsSaved={phrasedCommentsSaved}
+                                onCueSaveSettings={saveSettingsStable}
+                                cueTargets={cueTargets}
+                                cueGridCheckOf={cueGridCheckOf}
+                                onShowBadGrid={showBadGrid}
+                                onShowMarked={showMarked}
+                                onShowGridReview={
+                                  toReviewNode && !inToReview ? showGridReview : undefined
+                                }
+                                gridReviewComing={
+                                  !toReviewNode && !inToReview && browser.toReviewReading
+                                }
+                                cuesInReview={inToReview}
+                                onOpenCueTrack={openCueTrack}
+                                backToSelection={backToSelection}
+                                cueActionsRef={cueActionsRef}
+                                libraryIndex={libraryIndex}
+                                libraryLoading={libraryLoading}
+                                searchInputRef={searchInputRef}
+                                selectedTracks={selectedTracks}
+                                convertTracks={selectedSongs}
+                                standsForSongs={openSideSongs !== null}
+                                sideDial={songSideDial}
+                                onApplyMatches={onApplyMatches}
+                                onProcessAll={onProcessAllSelected}
+                                onAddAllToAppleMusic={onAddAllSelectedToAppleMusic}
+                                onChangeAllMeta={onChangeAllMeta}
+                                onRevertMetaStep={metaUndo.revert}
+                                onChangeSelection={onChangeSelection}
+                                onApplyCoverAll={onApplyCoverAll}
+                                onRemoveCoverAll={onRemoveCoverAll}
+                                onDeriveTags={deriveTracksUndoable}
+                                onChangeTracksMeta={changeTracksMeta}
+                                onNumberTracks={numberTracks}
+                                onApplyTitleFormat={applyTitleFormat}
+                                onRecordUndo={recordMetaUndo}
+                                onClearAll={clearMeta}
+                                autoMatchDeclined={autoMatchDeclined(selected.id)}
+                                onFieldFocusChange={onFieldFocusChange}
+                                onChange={onEditorChange}
+                                onChangeTracksPlaylists={onChangeTracksPlaylists}
+                                onProcess={onProcessSelected}
+                                onCancel={onCancelSelected}
+                                onConvertSelection={onConvertAllTracks}
+                                convertHint={hintFor('process-all')}
+                                processHint={hintFor('process-current')}
+                                batchRun={batching ? batchProgress : null}
+                                batchUpdating={batchUpdating.current}
+                                onCancelBatch={cancelBatch}
+                                onFormatChange={onFormatChange}
+                                onDestinationChange={onDestinationChange}
+                                rememberedPick={
+                                  selectedTracks.length > 1
+                                    ? undefined
+                                    : rememberedPick(selected.id)
+                                }
+                                onNormalizeChange={onNormalizeChange}
+                                onDeclickChange={onDeclickChange}
+                                onConvertLabelChange={onConvertLabelChange}
+                                onBatchUpdatesChange={onBatchUpdatesChange}
+                                onAddToAppleMusic={onAddSelectedToAppleMusic}
+                                onCleanUp={onCleanUp}
+                                resultsFolded={resultsFolded}
+                                onFoldResults={foldResults}
+                                onSearchProviders={saveSearchProviders}
+                                onDiscogsFormats={saveDiscogsFormats}
+                                onResultsResizeStart={onResultsResizeStart}
+                                onResultsFit={onResultsFit}
+                                onShowLoudnessHelp={onShowLoudnessHelp}
+                                onToggleClearList={
+                                  browser.source === null ? onToggleClearList : undefined
+                                }
+                                onOpenRename={onOpenRename}
+                                onSplitSide={onSplitSide}
+                                onRegenerateName={onRegenerateName}
+                                onTrimDetectedAll={onTrimDetectedAll}
+                                onBatchDone={reportActivity}
+                                trimDone={shownBulk(bulkDone.trim)}
+                                renameDone={shownBulk(bulkDone.output)}
+                                onCopyFilename={onCopyFilename}
+                                onCopyPath={onCopyPath}
+                                onSearchWeb={onSearchWeb}
+                                onOpenDiscogs={onOpenDiscogs}
+                                onCopyMeta={onCopySelectedMeta}
+                                onPasteMeta={onPasteSelectedMeta}
+                                copiedMetaTitle={copiedMeta ? (copiedMeta.meta.title ?? '') : null}
+                                onExportCollection={onOpenExport}
+                                readFullTrack={readFullTrack}
+                                filesOpen={browser.source === null}
+                                librarySources={browser.sources}
+                                onRevealIn={onRevealIn}
+                                onRetryVerification={retryVerification}
+                                onOpenBackup={onOpenBackup}
+                              />
+                            )}
                           </Suspense>
                         </ErrorBoundary>
                       ) : browser.source ? (
@@ -8758,6 +9497,7 @@ export default function App(): React.JSX.Element {
               settings={settings}
               selected={selected}
               bulkTracks={bulkTracks}
+              bulkScope={bulkTracks === listedTracks ? 'visible' : 'selected'}
               onExported={reaskLibraryHolds}
               visibleTracks={visibleTracks}
               getCommands={getCommands}
@@ -8853,10 +9593,11 @@ export default function App(): React.JSX.Element {
                   <SplitSideModal
                     key={splitSide.key}
                     track={splitSide.track}
+                    recut={recutOf(splitSide)}
                     onClose={() => setSplitSide(null)}
-                    onSplit={(paths, match) => {
+                    onSplit={(result) => {
                       setSplitSide(null)
-                      void addSplitTracks(splitSide.track, paths, match)
+                      void addSplitTracks(splitSide.track, result)
                     }}
                   />
                 )}

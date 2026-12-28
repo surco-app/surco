@@ -955,21 +955,22 @@
             "text": "Right-click the recording and choose “Split into tracks…”. Surco suggests the cuts where the music drops."
           },
           {
-            "lead": "Find the record.",
-            "text": "“Find the release…” finds the side you recorded. Its track lengths place the cuts better, and each song gets its tags and cover."
-          },
-          {
-            "lead": "Check the cuts.",
-            "text": "Drag any that is out of place and listen to it. A double-click on the wave adds one, and Delete removes the selected one."
+            "lead": "Find the record and check the cuts.",
+            "text": "“Find the release…” places the cuts better and gives each song its tags and cover. Drag any cut that is out of place. A double-click on the wave adds one, and Delete removes the selected one."
           },
           {
             "lead": "Split.",
-            "text": "The button says how many songs you get, for example “Split into 2 tracks”. The files go to a new folder next to the recording."
+            "text": "“Split into 2 tracks” puts the files in a new folder next to the recording. In the list they stay inside their side."
+          },
+          {
+            "lead": "Set up the whole side.",
+            "text": "Select the side to set clicks, background noise and volume for all of them. “Whole side” raises them all equally. “Change the cuts” corrects them and only rewrites the songs that change."
           }
         ],
         "points": [
           "Without the record, a long break can look like a cut. Find it whenever the catalogs have it.",
-          "The songs come out in the same format as the recording, with no loss of quality."
+          "The songs come out in the same format as the recording, with no loss of quality.",
+          "What you change on one song is its own. “Same as the side” takes it back."
         ],
         "shot": "separar-en.webp",
         "shotCaption": "The A side of a record, with the cut in place and the titles from Discogs."
@@ -2584,7 +2585,7 @@
           },
           {
             "title": "Split each side into songs",
-            "text": "Right-click the recording, choose “Split into tracks…” and find the record. The songs come out already tagged."
+            "text": "Right-click the recording, choose “Split into tracks…” and find the record. The songs come out already tagged. They stay inside their side, where you set clicks, noise and volume for all of them."
           },
           {
             "title": "If you already had one file per track, tag the record at once",

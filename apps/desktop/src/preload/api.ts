@@ -15,6 +15,7 @@ import type { GridFit, GridFitPriority } from '../shared/gridEdit'
 import type { GridRef, GridReviewEntry, GridReviews } from '../shared/gridReview'
 import type { ProposalRefusal } from '../shared/proposalRefusals'
 import type { QuitApi } from '../shared/quitApi'
+import type { SidePiece } from '../shared/sides'
 import type { FitSounds, SimilarStatus } from '../shared/similar'
 import type { SmartList, SmartListCounts, SmartListRules } from '../shared/smartList'
 import type { ToReviewEntry } from '../shared/toReview'
@@ -229,6 +230,7 @@ export interface Api {
     edits: Record<string, SessionEdit>,
     view?: unknown,
     baked?: SessionData['baked'],
+    sides?: SessionData['sides'],
   ) => Promise<void>
   // The same write, blocking until main has it on disk: for the page going away, when an
   // async message might never be handled.
@@ -237,6 +239,7 @@ export interface Api {
     edits: Record<string, SessionEdit>,
     view?: unknown,
     baked?: SessionData['baked'],
+    sides?: SessionData['sides'],
   ) => void
   loadPreviousSession: () => Promise<SessionData | null>
   clearPreviousSession: () => Promise<void>
@@ -594,9 +597,33 @@ export interface Api {
   // The level of a recorded side in dB, one value per SIDE_LEVEL_STEP_SEC, for
   // shared/sideCuts.ts. null when it could not be measured.
   sideLevels: (path: string) => Promise<number[] | null>
+  // The peak of each piece of a recorded side in dBFS, null for a silent one. Rejects when one
+  // cannot be measured, and as cancelled when a cancelAnalysis of the recording stopped it.
+  sidePeaks: (path: string, pieces: SidePiece[]) => Promise<(number | null)[]>
   // Writes each piece of the recording as its own file in a new folder beside it and answers
   // their paths, in order. Rejects without leaving any when one fails or it is cancelled.
   splitSide: (path: string, pieces: SplitPiece[]) => Promise<string[]>
+  // Writes again the pieces whose cuts moved, in the folder of the song `beside` (a new one
+  // when null or gone), and moves the files of `retire` to Backups. `left` are the ones that
+  // stay where they are: a library uses them, they do not fit in Backups, or they are not in
+  // that folder. Rejects with the folder as it was, and while a job has any of the files.
+  resplitSide: (
+    path: string,
+    pieces: SplitPiece[],
+    retire: string[],
+    beside: string | null,
+  ) => Promise<{ paths: string[]; backups: string[]; left: string[]; undo: string }>
+  // Takes back a resplitSide of this recording by its `undo`, once and until Surco quits. `keep`
+  // are the new pieces known to be in Music, which main does not ask: they stay. Says
+  // what is left: `notRemoved`, the new pieces still on disk, by where they are now (one can
+  // have moved to " (2)" to let its old file in), and `notRestored`, which of its `backups`
+  // did not come back.
+  undoResplit: (
+    path: string,
+    undo: string,
+    keep: string[],
+  ) => Promise<{ notRemoved: string[]; notRestored: string[] }>
+  // Stops a splitSide or a resplitSide of this recording.
   cancelSplitSide: (path: string) => Promise<void>
   // Renders the whole track through the given repair mode into a temp WAV playable
   // through surco://, for the A/B against the original. Whole track, not an excerpt:

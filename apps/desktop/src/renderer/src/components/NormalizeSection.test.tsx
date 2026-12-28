@@ -994,3 +994,22 @@ describe('NormalizeSection folded summary', () => {
     }
   })
 })
+
+describe('NormalizeSection on a song of a vinyl side', () => {
+  // The room of one song is what keeps it below the loudest of its side: raised by it, the song
+  // would leave the one gain they share.
+  it('suggests no raise while the song goes by the whole side', async () => {
+    renderSection(
+      track(),
+      1,
+      { ...measuredLoud, truePeakDb: -5.5 },
+      { ...cfg, mode: 'peak', peakDb: -6, wholeSide: true },
+    )
+    await waitFor(
+      () => expect(screen.getByTestId('normalize-outcome')).toHaveAttribute('data-plan', 'gain'),
+      { timeout: 3000 },
+    )
+    expect(screen.queryByTestId('normalize-suggest')).toBeNull()
+    expect(screen.getByTestId('normalize-finding')).toBeEmptyDOMElement()
+  })
+})

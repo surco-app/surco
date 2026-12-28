@@ -4,7 +4,12 @@ import { act, renderHook } from '@testing-library/react'
 import type React from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Api } from '../../../preload/api'
-import type { DeclickConfig, NormalizeConfig, TrackMetadata } from '../../../shared/types'
+import type {
+  DeclickConfig,
+  NormalizeConfig,
+  ProcessResult,
+  TrackMetadata,
+} from '../../../shared/types'
 import type { TrackItem } from '../types'
 import '../i18n'
 import { useTrackProcessing } from './useTrackProcessing'
@@ -157,5 +162,172 @@ describe('batch convert honours each track’s own dials', () => {
       .map(([, patch]) => (patch as { processedNormalize?: NormalizeConfig }).processedNormalize)
       .filter(Boolean)
     expect(recorded.at(-1)).toEqual(QUIET)
+  })
+})
+
+describe('a song raised with its whole side', () => {
+  const STAND_IN: NormalizeConfig = {
+    mode: 'peak',
+    targetLufs: -9,
+    truePeakDb: -1,
+    peakDb: -1,
+    wholeSide: true,
+  }
+  const TARGET: NormalizeConfig = { ...STAND_IN, peakDb: -13 }
+
+  function convertSong(
+    settleDial: (track: TrackItem, run: number) => Promise<NormalizeConfig | undefined>,
+    over: Partial<Omit<TrackItem, 'meta'>> = {},
+    answer: Partial<ProcessResult> = {},
+  ) {
+    const processTrack = vi
+      .fn<Api['processTrack']>()
+      .mockResolvedValue({ outputPath: '/out/song.aiff', inPlace: false, ...answer })
+    const cancelJob = vi.fn()
+    setApi({
+      processTrack,
+      cancelJob,
+      sourceChanged: vi.fn<Api['sourceChanged']>().mockResolvedValue(false),
+    })
+    const updateTrack = vi.fn()
+    const onNormalizeSkipped = vi.fn()
+    const onTrimBaked = vi.fn()
+    const tracks = [track({ id: 'song', normalize: STAND_IN, ...over })]
+    const { result } = renderHook(
+      () =>
+        useTrackProcessing({
+          tracks,
+          settings: null,
+          updateTrack,
+          settleDial,
+          onNormalizeSkipped,
+          onTrimBaked,
+        }),
+      { wrapper: withClient() },
+    )
+    return { result, tracks, processTrack, updateTrack, onNormalizeSkipped, onTrimBaked }
+  }
+
+  // Sent with the stand-in, the song would peak at −1 dBFS however quiet it is on the record.
+  it('measures before a conversion that came first', async () => {
+    let answer: (dial: NormalizeConfig) => void = () => {}
+    const { result, tracks, processTrack, updateTrack, onNormalizeSkipped } = convertSong(
+      () =>
+        new Promise((resolve) => {
+          answer = resolve
+        }),
+    )
+    let run: Promise<unknown> = Promise.resolve()
+    await act(async () => {
+      run = result.current.processAll(tracks)
+      await new Promise((resolve) => setTimeout(resolve, 20))
+    })
+    expect(updateTrack).toHaveBeenCalledWith(
+      'song',
+      expect.objectContaining({ status: 'processing' }),
+    )
+    expect(processTrack).not.toHaveBeenCalled()
+    await act(async () => {
+      answer(TARGET)
+      await run
+    })
+    expect(processTrack.mock.calls[0][0].normalize).toEqual(TARGET)
+    expect(updateTrack).toHaveBeenCalledWith(
+      'song',
+      expect.objectContaining({ status: 'done', processedNormalize: TARGET }),
+    )
+    expect(onNormalizeSkipped).not.toHaveBeenCalled()
+  })
+
+  it('converts it with no gain and says so when its side could not be measured', async () => {
+    const { result, processTrack, updateTrack, onNormalizeSkipped } = convertSong(
+      async () => undefined,
+    )
+    await act(async () => {
+      await result.current.processOne('song')
+    })
+    expect(processTrack.mock.calls[0][0].normalize?.mode).toBe('none')
+    expect(onNormalizeSkipped).toHaveBeenCalledWith('song.wav')
+    // Still owed, but not tried again on its own.
+    expect(updateTrack).toHaveBeenCalledWith(
+      'song',
+      expect.objectContaining({
+        processedNormalize: expect.objectContaining({ mode: 'none' }),
+        normalizeUnmeasured: { ...STAND_IN, sideUnmeasured: true },
+      }),
+    )
+  })
+
+  it('says nothing of a silent song, which has no gain to miss', async () => {
+    const { result, onNormalizeSkipped } = convertSong(async () => ({ ...STAND_IN, mode: 'none' }))
+    await act(async () => {
+      await result.current.processOne('song')
+    })
+    expect(onNormalizeSkipped).not.toHaveBeenCalled()
+  })
+
+  it('sends no gain for a file that already carries its target', async () => {
+    const { result, processTrack } = convertSong(async () => TARGET, {
+      inputBaked: { normalize: { value: TARGET, at: 1 } },
+    })
+    await act(async () => {
+      await result.current.processOne('song')
+    })
+    expect(processTrack.mock.calls[0][0].normalize?.mode).toBe('none')
+  })
+
+  // Main has no job to stop yet, so cancelling would do nothing until the measure ends.
+  it.each(['cancelBatch', 'cancelOne'] as const)('%s stops the wait', async (cancel) => {
+    const { result, tracks, processTrack, updateTrack } = convertSong(() => new Promise(() => {}))
+    let run: Promise<unknown> = Promise.resolve()
+    await act(async () => {
+      run = result.current.processAll(tracks)
+      await new Promise((resolve) => setTimeout(resolve, 20))
+    })
+    await act(async () => {
+      result.current[cancel]('song')
+      await run
+    })
+    expect(processTrack).not.toHaveBeenCalled()
+    expect(updateTrack).toHaveBeenLastCalledWith(
+      'song',
+      expect.objectContaining({ status: 'idle' }),
+    )
+  })
+
+  // From then on its trim counts from the cut, not from the start of its piece.
+  it.each([
+    ['the file the row follows', true, 1],
+    ['a copy elsewhere', false, 0],
+  ])('tells of a trim cut into %s', async (_, inPlace, told) => {
+    const trim = { startSec: 3 }
+    const { result, onTrimBaked } = convertSong(async () => TARGET, { trim }, { inPlace })
+    await act(async () => {
+      await result.current.processOne('song')
+    })
+    expect(onTrimBaked.mock.calls).toEqual(told ? [['song', trim]] : [])
+  })
+
+  it('names the run to the measure, one for all the songs of a batch', async () => {
+    const settleDial = vi.fn(async (_track: TrackItem, _run: number) => TARGET)
+    const { result, tracks } = convertSong(settleDial)
+    await act(async () => {
+      await result.current.processOne('song')
+      await result.current.processAll([...tracks, ...tracks])
+      await result.current.processAll(tracks)
+    })
+    const [alone, first, second, later] = settleDial.mock.calls.map(([, run]) => run)
+    expect(second).toBe(first)
+    expect(new Set([alone, first, later]).size).toBe(3)
+  })
+
+  it('asks nothing for a track with a volume of its own', async () => {
+    const settleDial = vi.fn()
+    const { result, processTrack } = convertSong(settleDial, { normalize: QUIET })
+    await act(async () => {
+      await result.current.processOne('song')
+    })
+    expect(settleDial).not.toHaveBeenCalled()
+    expect(processTrack.mock.calls[0][0].normalize).toEqual(QUIET)
   })
 })

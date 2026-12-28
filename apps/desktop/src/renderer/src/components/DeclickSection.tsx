@@ -17,6 +17,7 @@ import { prefersReducedMotion } from '../lib/motion'
 import { formatFixed } from '../lib/numberFormat'
 import { claimKeys } from '../lib/spaceClaim'
 import { DeclickControls, MODES, NOISE_MODES, NoiseControls } from './DeclickControls'
+import { FollowSide, type SideFollow } from './FollowSide'
 import { SectionBody } from './SectionBody'
 import { SectionHeader } from './SectionHeader'
 import { SectionPill } from './SectionPill'
@@ -58,6 +59,8 @@ interface Props {
   // The silence trim staged in the trim section, dimmed over this wave so the
   // audio the export drops reads at a glance here too.
   trim?: TrimRange
+  // Given for a song cut from a vinyl side.
+  ofSide?: SideFollow
 }
 
 const FINDING_ROW = 'col-start-1 row-start-1 flex items-center gap-x-2'
@@ -83,6 +86,7 @@ export function DeclickSection({
   mixed = false,
   format,
   trim,
+  ofSide,
 }: Props): React.JSX.Element {
   const { t: tr, i18n } = useTranslation()
   const waveColor = useWaveColors().after
@@ -806,6 +810,7 @@ export function DeclickSection({
               />
             </div>
           </div>
+          {ofSide && <FollowSide {...ofSide} testid="follow-side-declick" />}
           {!isMulti && unscanned && (
             <p data-testid="declick-unscanned" className="mt-2 text-xs text-fg-dim">
               {tr('declick.unscanned', { minutes: Math.floor(clicks.scannedSec / 60) })}

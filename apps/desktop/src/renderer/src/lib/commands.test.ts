@@ -57,7 +57,6 @@ function makeDeps(overrides: Partial<CommandDeps> = {}): CommandDeps {
     canReviewList: false,
     cancelBatch: () => {},
     editorFormatRef: { current: null },
-    editorDestinationRef: { current: null },
     editorDestinationPickRef: { current: null },
     editorNormalizeRef: { current: null },
     editorDeclickRef: { current: null },

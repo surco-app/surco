@@ -116,14 +116,16 @@ const api: Api = {
     edits: Record<string, SessionEdit>,
     view?: unknown,
     baked?: SessionData['baked'],
-  ): Promise<void> => ipcRenderer.invoke('session:set', paths, edits, view, baked),
+    sides?: SessionData['sides'],
+  ): Promise<void> => ipcRenderer.invoke('session:set', paths, edits, view, baked, sides),
   saveLastSessionSync: (
     paths: string[],
     edits: Record<string, SessionEdit>,
     view?: unknown,
     baked?: SessionData['baked'],
+    sides?: SessionData['sides'],
   ): void => {
-    ipcRenderer.sendSync('session:set-sync', paths, edits, view, baked)
+    ipcRenderer.sendSync('session:set-sync', paths, edits, view, baked, sides)
   },
   loadPreviousSession: (): Promise<SessionData | null> =>
     ipcRenderer.invoke('session:get-previous'),
@@ -498,7 +500,11 @@ const api: Api = {
   ): Promise<{ peaks: number[]; rms: number[] } | null> =>
     invokeAudio('audio:waveformWindow', path, startSec, durSec, buckets),
   sideLevels: (path) => invokeAudio('audio:sideLevels', path),
+  sidePeaks: (path, pieces) => invokeAudio('audio:sidePeaks', path, pieces),
   splitSide: (path, pieces) => invokeAudio('audio:splitSide', path, pieces),
+  resplitSide: (path, pieces, retire, beside) =>
+    invokeAudio('audio:resplitSide', path, pieces, retire, beside),
+  undoResplit: (path, undo, keep) => invokeAudio('audio:undoResplit', path, undo, keep),
   cancelSplitSide: (path) => invokeAudio('audio:cancelSplitSide', path),
   declickPreview: (path, mode) => ipcRenderer.invoke('audio:declickPreview', path, mode),
   onDeclickPreviewProgress: (fn: (done: number) => void) => {

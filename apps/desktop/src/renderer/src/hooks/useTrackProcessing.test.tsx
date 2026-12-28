@@ -4843,6 +4843,57 @@ describe('useTrackProcessing updateLibraryCopy', () => {
     )
   }
 
+  // Split while a run had it queued, or reached through a copy in a library.
+  it('never hands over the recording of a side', async () => {
+    const processTrack = vi
+      .fn<Api['processTrack']>()
+      .mockResolvedValue({ outputPath: '/out/b.aiff', inPlace: false })
+    setApi({ processTrack })
+    const rows = [track({ id: 'a' }), track({ id: 'b' })]
+    const { result } = renderUpdate(rows, { isRecording: (id) => id === 'a' })
+    await act(async () => {
+      await result.current.processAll(rows)
+      expect(await result.current.processOne('a')).toBe('skipped')
+      expect(await result.current.updateLibraryCopy('a', copy)).toBe('skipped')
+    })
+    expect(processTrack.mock.calls.map(([job]) => job.id)).toEqual(['b'])
+  })
+
+  // Its file is being rewritten, or put back, by new cuts of the side it is in.
+  it('never converts a song held by new cuts, alone, in a batch or as an update', async () => {
+    const processTrack = vi
+      .fn<Api['processTrack']>()
+      .mockResolvedValue({ outputPath: '/out/b.aiff', inPlace: false })
+    setApi({ processTrack })
+    const rows = [track({ id: 'a' }), track({ id: 'b' })]
+    const { result } = renderUpdate(rows, { isHeld: (id) => id === 'a' })
+    await act(async () => {
+      await result.current.processAll(rows)
+      expect(await result.current.processOne('a')).toBe('skipped')
+      expect(await result.current.updateLibraryCopy('a', copy)).toBe('skipped')
+    })
+    expect(processTrack.mock.calls.map(([job]) => job.id)).toEqual(['b'])
+  })
+
+  it('counts as converting the rows a batch still has to reach', async () => {
+    let finish: (value: { outputPath: string; inPlace: boolean }) => void = () => {}
+    const processTrack = vi.fn<Api['processTrack']>(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve
+        }),
+    )
+    setApi({ processTrack })
+    const rows = ['a', 'b', 'c', 'd', 'e', 'f'].map((id) => track({ id }))
+    const { result } = renderUpdate(rows, {})
+    expect(result.current.isConverting('f')).toBe(false)
+    act(() => void result.current.processAll(rows.slice(1)))
+    await act(async () => {})
+    expect(result.current.isConverting('f')).toBe(true)
+    expect(result.current.isConverting('a')).toBe(false)
+    finish({ outputPath: '/out/x.aiff', inPlace: false })
+  })
+
   // DJ programs and Apple Music hold the copy by its path and play its audio, so Update may
   // only rewrite its tags there: a renamed or re-encoded copy would lose its cues and plays.
   it('retags the library copy where it is, in its own format, and never the open file', async () => {

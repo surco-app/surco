@@ -391,6 +391,7 @@
     "writtenByAnotherJob": "Un autre morceau de ce lot écrit ce fichier. Réessaie quand il aura fini.",
     "seratoCuesInPlaceKept": "Le fichier est resté tel quel. Ses cues ou sa grille Serato n’ont pas pu passer dans le fichier réécrit.",
     "inPlaceReadFailed": "Le fichier est resté tel quel. Un problème est survenu en le lisant avant de le réécrire. Réessaie.",
+    "songsLeftInBackups": "Les coupes n’ont pas pu être modifiées et au moins un morceau est resté dans Sauvegardes › Fichiers de musique. Restaure-le depuis là.",
     "audioDamaged": "L’audio du fichier est endommagé",
     "diskFull": "Le disque est plein",
     "noPermission": "Tu n’as pas l’autorisation d’écrire dans ce dossier",
@@ -742,6 +743,8 @@
     "cuesAria_other": "{{count}} hot cues",
     "cuesAriaPending_one": "{{count}} hot cue en attente de rekordbox",
     "cuesAriaPending_other": "{{count}} hot cues en attente de rekordbox",
+    "withinSide": "Dans {{side}}",
+    "sideOwn": "Réglage propre",
     "plays_one": "{{count}} lecture",
     "plays_other": "{{count}} lectures",
     "backup": "Revenir à l’original… (copie du {{when}})",
@@ -1937,7 +1940,24 @@
     "removeRelease": "Retirer la release",
     "noTracks": "Cette release n’a pas de morceaux",
     "split_one": "Séparer en {{count}} morceau",
-    "split_other": "Séparer en {{count}} morceaux"
+    "split_other": "Séparer en {{count}} morceaux",
+    "update_one": "Mettre à jour {{count}} morceau",
+    "update_other": "Mettre à jour {{count}} morceaux",
+    "convertedAgain_one": "{{count}} morceau déjà converti revient comme nouveau",
+    "convertedAgain_other": "{{count}} morceaux déjà convertis reviennent comme nouveaux"
+  },
+  "side": {
+    "title": "Face",
+    "cuts": "Coupes",
+    "recut": "Modifier les coupes",
+    "tags": "Tags",
+    "volumeLabel": "Volume",
+    "volume": {
+      "none": "Désactivé",
+      "each": "Chaque morceau",
+      "whole": "Toute la face"
+    },
+    "follow": "Comme la face"
   },
   "normalize": {
     "title": "Normalisation du loudness",

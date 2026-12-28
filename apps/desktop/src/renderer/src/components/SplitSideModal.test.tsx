@@ -4,9 +4,11 @@ import { QueryClientProvider } from '@tanstack/react-query'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Api } from '../../../preload/api'
-import { SIDE_LEVEL_STEP_SEC } from '../../../shared/sideCuts'
+import { errorWithKey } from '../../../shared/errorKeys'
+import { SIDE_LEVEL_STEP_SEC, trackRanges } from '../../../shared/sideCuts'
+import type { Side } from '../../../shared/sides'
 import type { Release, SearchResult, Settings, SplitPiece } from '../../../shared/types'
-import '../i18n'
+import i18n from '../i18n'
 import { resetAudioOutput } from '../lib/audioOutput'
 import { createQueryClient } from '../lib/queryClient'
 import { SettingsProvider } from '../lib/settingsContext'
@@ -554,8 +556,13 @@ describe('SplitSideModal writing', () => {
     api.splitSide.mockResolvedValue(paths)
     const { onSplit } = await opened()
     fireEvent.click(splitButton())
-    await waitFor(() => expect(onSplit).toHaveBeenCalledWith(paths))
+    await waitFor(() => expect(onSplit).toHaveBeenCalled())
     const [path, pieces] = api.splitSide.mock.calls[0]
+    const [side] = onSplit.mock.calls[0]
+    expect(side.paths).toEqual(paths)
+    expect(side.ranges).toEqual(pieces.map(({ startSec, endSec }) => ({ startSec, endSec })))
+    expect(side.cuts.map((cut) => cut.sec)).toEqual([0, 1, 2].map(cutSec))
+    expect(side.release).toBeUndefined()
     expect(path).toBe(PATH)
     expect(pieces.map((piece) => piece.name)).toEqual(['A1', 'A2', 'A3', 'A4'])
     expect(pieces[0].startSec).toBeCloseTo(2.9)
@@ -620,7 +627,7 @@ describe('SplitSideModal writing', () => {
     fireEvent.click(splitButton())
     expect(screen.queryByRole('alert')).toBeNull()
     await write.resolve(['/m/Side A/A1.wav'])
-    expect(onSplit).toHaveBeenCalledWith(['/m/Side A/A1.wav'])
+    expect(onSplit).toHaveBeenCalledWith(expect.objectContaining({ paths: ['/m/Side A/A1.wav'] }))
   })
 })
 
@@ -1017,15 +1024,18 @@ describe('SplitSideModal with a release', () => {
       'A3',
       'A4 Costa sur',
     ])
-    const [paths, match] = onSplit.mock.calls[0]
+    const [{ paths, release }] = onSplit.mock.calls[0]
     expect(paths).toEqual(['/1', '/2', '/3', '/4'])
-    expect(match?.release.title).toBe('Luz de costa EP')
-    expect(match?.tracks.map((track) => track?.title)).toEqual([
+    expect(release?.release.title).toBe('Luz de costa EP')
+    expect(release?.entries.map((track) => track?.title ?? null)).toEqual([
       'Marea baja',
       'Faro',
-      undefined,
+      null,
       'Costa sur',
     ])
+    expect(release?.side.map((track) => track.position)).toEqual(['A1', 'A2', 'A3', 'A4'])
+    expect(release?.others.map((track) => track.position)).toEqual(['B1'])
+    expect(release?.cuts).toHaveLength(3)
   })
 
   it('closes the open list of tracks with Escape, and nothing else', async () => {
@@ -1120,5 +1130,189 @@ describe('SplitSideModal with a release', () => {
     expect(rows()[0]).toHaveTextContent('Track 1')
     expect(word()).toHaveTextContent('Find the release…')
     expect(word()).toHaveFocus()
+  })
+})
+
+describe('SplitSideModal over a side already split', () => {
+  const declick = { mode: 'off', noise: 'off' } as const
+  // The least clear gap has no cut and one was placed by hand, so none of it is what the
+  // window would propose.
+  const CUTS = [
+    { sec: 100, gap: false },
+    { sec: 205, gap: true },
+  ]
+  const RANGES = [
+    { startSec: 2.8, endSec: 100 },
+    { startSec: 100, endSec: 203.2 },
+    { startSec: 206.8, endSec: LENGTH },
+  ]
+  const [a1, a2, a3] = RECORD.tracklist
+  const song = (id: string, over: Partial<TrackItem> = {}): TrackItem =>
+    ({ id, inputPath: `/m/Side A/${id}.wav`, meta: {}, status: 'idle', ...over }) as TrackItem
+  const ROWS = [song('one'), song('two'), song('three')]
+  const SIDE: Side = {
+    recordingId: 't',
+    collapsed: false,
+    cuts: CUTS,
+    // As a reopened session has it, where no entry is the object of the list it came from.
+    release: structuredClone({
+      release: RECORD,
+      side: [a1, a2, a3],
+      others: [],
+      cuts: [],
+      entries: [a1, a3, null],
+    }),
+    declick,
+    volume: 'none',
+    each: { mode: 'peak', peakDb: -1, targetLufs: -14, truePeakDb: -1 },
+    songs: ROWS.map(({ id }, i) => ({ trackId: id, ...RANGES[i], declick })),
+  }
+  const NOTHING = { paths: [], backups: [], left: [], undo: 'u' }
+  type RecutProps = NonNullable<React.ComponentProps<typeof SplitSideModal>['recut']>
+
+  async function reopened(over: Partial<Side> = {}, tracks = ROWS) {
+    const onClose = vi.fn<() => void>()
+    const onSplit = vi.fn<() => void>()
+    const write = vi.fn<RecutProps['write']>().mockResolvedValue(NOTHING)
+    const onRecut = vi.fn<RecutProps['onRecut']>()
+    // The songs hold the edges the window works out from these cuts, as a split leaves them.
+    const cuts = over.cuts ?? SIDE.cuts
+    const ranges = trackRanges(LEVELS, cuts)
+    const songs = SIDE.songs.map((s, i) => ({ ...s, ...ranges[i] }))
+    render(
+      <QueryClientProvider client={createQueryClient()}>
+        <SettingsProvider settings={{}}>
+          <SplitSideModal
+            track={RECORDING}
+            onClose={onClose}
+            onSplit={onSplit}
+            recut={{ side: { ...SIDE, songs, ...over }, tracks, write, onRecut }}
+          />
+        </SettingsProvider>
+      </QueryClientProvider>,
+    )
+    await screen.findAllByTestId('split-side-length')
+    await waitFor(() => expect(screen.queryByTestId('split-side-wave-loading')).toBeNull())
+    return { onClose, onSplit, write, onRecut }
+  }
+  const nudge = (i: number): void =>
+    void fireEvent.keyDown(cut(i), { key: 'ArrowRight', shiftKey: true })
+
+  it('opens with the cuts and the record it was split with', async () => {
+    await reopened()
+    expect([0, 1].map(cutSec)).toEqual([100, 205])
+    expect(rows()).toHaveLength(3)
+    expect(titles()).toEqual(['Marea baja', 'Metro', 'Unassigned'])
+    expect(screen.getByTestId('split-side-modal')).toHaveTextContent('Change the cuts')
+    expect(api.search).not.toHaveBeenCalled()
+    expect(api.getRelease).not.toHaveBeenCalled()
+  })
+
+  it('cannot update with nothing moved', async () => {
+    await reopened()
+    expect(splitButton()).toHaveAccessibleName('Update 3 tracks')
+    expect(splitButton()).toBeDisabled()
+    nudge(0)
+    expect(splitButton()).toBeEnabled()
+    fireEvent.keyDown(cut(0), { key: 'ArrowLeft', shiftKey: true })
+    expect(splitButton()).toBeDisabled()
+    // Another track of the record changes the tags, though no cut moves.
+    correct(0, 'none')
+    expect(splitButton()).toBeEnabled()
+  })
+
+  it('writes only the pieces whose cuts moved, named by their place', async () => {
+    const { write, onRecut, onSplit } = await reopened()
+    nudge(0)
+    fireEvent.click(splitButton())
+    await waitFor(() => expect(onRecut).toHaveBeenCalledTimes(1))
+    const [pieces, plan] = write.mock.calls[0]
+    expect(plan.map(({ kind }) => kind)).toEqual(['write', 'write', 'keep'])
+    expect(pieces).toHaveLength(2)
+    expect(pieces[0]).toMatchObject({ name: 'A1 Marea baja', endSec: 101 })
+    expect(pieces[1].startSec).toBe(101)
+    expect(onRecut.mock.calls[0][0]).toMatchObject({ undo: 'u', releaseChanged: false })
+    expect(onRecut.mock.calls[0][0].result.ranges).toHaveLength(3)
+    expect(onSplit).not.toHaveBeenCalled()
+    expect(api.splitSide).not.toHaveBeenCalled()
+  })
+
+  // Only another record or another track of it is; what a cut more shifts keeps its tags.
+  it('tells another track of the record from the ones a new cut moves down', async () => {
+    const { onRecut } = await reopened()
+    more()
+    fireEvent.click(splitButton())
+    await waitFor(() => expect(onRecut).toHaveBeenCalledTimes(1))
+    expect(onRecut.mock.calls[0][0].releaseChanged).toBe(false)
+    cleanup()
+    const again = await reopened()
+    correct(1, 'none')
+    fireEvent.click(splitButton())
+    await waitFor(() => expect(again.onRecut).toHaveBeenCalledTimes(1))
+    expect(again.onRecut.mock.calls[0][0].releaseChanged).toBe(true)
+    expect(again.write.mock.calls[0][0]).toEqual([])
+  })
+
+  it('warns how many converted songs come back as new', async () => {
+    await reopened({}, [
+      song('one', { outputPath: '/out/one.aiff' }),
+      song('two', { musicPersistentId: 'X' }),
+      song('three', { outputPath: '/out/three.aiff' }),
+    ])
+    expect(screen.queryByTestId('split-side-converted')).toBeNull()
+    nudge(0)
+    expect(screen.getByTestId('split-side-converted')).toHaveTextContent(
+      '2 converted tracks come back as new',
+    )
+  })
+
+  it('counts what will remain when two songs are joined', async () => {
+    await reopened()
+    fewer()
+    expect(rows()).toHaveLength(2)
+    expect(splitButton()).toHaveAccessibleName('Update 2 tracks')
+  })
+
+  it('shows a song taken off the list dimmed, and does not count it', async () => {
+    await reopened({}, [ROWS[0], ROWS[1]])
+    expect(rows()[2]).toHaveAttribute('data-gone')
+    expect(rows()[0]).not.toHaveAttribute('data-gone')
+    expect(screen.queryByTestId('split-side-entry-2')).toBeNull()
+    expect(splitButton()).toHaveAccessibleName('Update 2 tracks')
+    expect(splitButton()).toBeDisabled()
+  })
+
+  it('stays open with its cuts when the songs could not be written', async () => {
+    const { write, onRecut } = await reopened()
+    write.mockRejectedValue(errorWithKey('writtenByAnotherJob'))
+    nudge(0)
+    fireEvent.click(splitButton())
+    expect(await screen.findByRole('alert')).toHaveTextContent(i18n.t('errors.writtenByAnotherJob'))
+    expect(cutSec(0)).toBe(101)
+    expect(onRecut).not.toHaveBeenCalled()
+  })
+
+  // A trim baked into the file narrows the song, but nobody moved its cuts.
+  it('does not take a song trimmed by its conversion for one whose cuts moved', async () => {
+    const songs = trackRanges(LEVELS, CUTS).map(({ startSec, endSec }, i) => ({
+      ...SIDE.songs[i],
+      startSec: startSec + (i === 1 ? 5 : 0),
+      endSec,
+      ...(i === 1 && { cutStartSec: startSec, cutEndSec: endSec }),
+    }))
+    const { write } = await reopened({ songs })
+    expect(splitButton()).toBeDisabled()
+    fireEvent.keyDown(cut(1), { key: 'ArrowRight', shiftKey: true })
+    for (let i = 0; i < 4; i++) nudge(1)
+    fireEvent.click(splitButton())
+    await waitFor(() => expect(write).toHaveBeenCalledTimes(1))
+    expect(write.mock.calls[0][1].map(({ kind }) => kind)).toEqual(['keep', 'write', 'write'])
+  })
+
+  it('taking the record off leaves the cuts where they are', async () => {
+    await reopened()
+    fireEvent.click(screen.getByTestId('split-side-release-remove'))
+    expect([0, 1].map(cutSec)).toEqual([100, 205])
+    expect(splitButton()).toBeEnabled()
   })
 })

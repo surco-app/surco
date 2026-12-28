@@ -293,6 +293,7 @@ function renderEditor(
     copiedMetaTitle?: string | null
     filesOpen?: boolean
     libraryCopyAction?: React.ComponentProps<typeof Editor>['libraryCopyAction']
+    standsForSongs?: boolean
     selectedTracks?: TrackItem[]
   } = {},
 ): {
@@ -379,6 +380,7 @@ function renderEditor(
         onChange={onChange}
         onProcess={onProcess}
         libraryCopyAction={props.libraryCopyAction}
+        standsForSongs={props.standsForSongs}
         onUpdateLibraryCopy={onUpdateLibraryCopy}
         onLibraryCopyAction={onLibraryCopyAction}
         libraryCopyPicks={picks}
@@ -2494,6 +2496,8 @@ describe('Editor multi-select', () => {
   function renderMulti(
     opts: {
       done?: boolean
+      // The two rows of a side with one song, the recording first: only the song is converted.
+      side?: { recordingDone: boolean; songDone: boolean }
       platform?: string
       music?: boolean
       loudness?: boolean
@@ -2548,8 +2552,9 @@ describe('Editor multi-select', () => {
         id: 'a',
         fileName: o.fileNameA ?? 'kumara - one.flac',
         ...(o.fileA && { inputPath: o.fileA }),
-        status,
-        outputPath: o.done ? '/out/a.aiff' : undefined,
+        status: o.side?.recordingDone ? 'done' : status,
+        outputPath: o.done || o.side?.recordingDone ? '/out/a.aiff' : undefined,
+        ...(o.side?.recordingDone && { verification: { status: 'ok', checks: [] } }),
         meta: { title: 'A', album: 'Shared', ...o.metaA },
         ...(o.normalizeA && { normalize: o.normalizeA }),
         ...(o.declickA && { declick: o.declickA }),
@@ -2564,8 +2569,8 @@ describe('Editor multi-select', () => {
         id: 'b',
         fileName: 'cortina - two.flac',
         ...(o.fileB && { inputPath: o.fileB }),
-        status,
-        outputPath: o.done ? '/out/b.aiff' : undefined,
+        status: o.side?.songDone ? 'done' : status,
+        outputPath: o.done || o.side?.songDone ? '/out/b.aiff' : undefined,
         meta: { title: 'B', album: 'Shared', ...o.metaB },
         ...(o.normalizeB && { normalize: o.normalizeB }),
         ...(o.declickB && { declick: o.declickB }),
@@ -2589,6 +2594,7 @@ describe('Editor multi-select', () => {
           onResultsResizeStart={vi.fn()}
           onResultsFit={vi.fn()}
           selectedTracks={[a, b]}
+          convertTracks={o.side ? [b] : undefined}
           onNumberTracks={onNumberTracks}
           onChangeSelection={o.onChangeSelection}
           onFormatChange={o.onFormatChange}
@@ -2647,6 +2653,19 @@ describe('Editor multi-select', () => {
       rerenderTracks: (over: Partial<typeof opts>) => rendered.rerenderUi(build(over)),
     }
   }
+
+  it.each([
+    [{ recordingDone: false, songDone: true }, true],
+    [{ recordingDone: true, songDone: true }, true],
+    [{ recordingDone: true, songDone: false }, false],
+  ])(
+    'speaks of the song, not of the recording picked with it, once converted: %o',
+    (side, done) => {
+      renderMulti({ side })
+      expect(screen.queryByTestId('done-row') !== null).toBe(done)
+      expect(screen.queryByTestId('clean-up-previous')).toBeNull()
+    },
+  )
 
   // A bulk button that tells its result in a toast leaves the DJ looking away from the
   // button they pressed; the line sits where the press was and carries its own way back.
@@ -7711,6 +7730,7 @@ describe('Editor Apple Music library section', () => {
     filesOpen,
     editorSections,
     libraryCopyAction,
+    standsForSongs,
   }: {
     here: LoudnessResult | null
     library: LoudnessResult | null
@@ -7732,6 +7752,7 @@ describe('Editor Apple Music library section', () => {
     filesOpen?: boolean
     editorSections?: Settings['editorSections']
     libraryCopyAction?: React.ComponentProps<typeof Editor>['libraryCopyAction']
+    standsForSongs?: boolean
   }): {
     api: Record<string, unknown>
     onProcess: ReturnType<typeof vi.fn>
@@ -7808,6 +7829,7 @@ describe('Editor Apple Music library section', () => {
         filesOpen,
         editorSections,
         libraryCopyAction,
+        standsForSongs,
       },
     )
     return {
@@ -8379,6 +8401,29 @@ describe('Editor Apple Music library section', () => {
     )
     expect(onProcess).toHaveBeenCalled()
     expect(onUpdateLibraryCopy).not.toHaveBeenCalled()
+  })
+
+  // Its songs are what converts. Stamped, the recording would still be written over that copy
+  // once its songs left the list and it was a track again.
+  it('leaves the recording of a side unmarked when its button would replace the copy', async () => {
+    const { onChange, onProcess } = renderWithLibraryCopy({
+      here: aifLoudness,
+      library: wavLoudness,
+      hereDuration: 300,
+      libraryDuration: 300,
+      standsForSongs: true,
+    })
+    const body = screen.getByTestId('process-btn')
+    await waitFor(() => {
+      expect(body).toHaveTextContent(/^Replace$/)
+      expect(body).not.toHaveAttribute('aria-disabled')
+    })
+    fireEvent.click(body)
+    expect(onProcess).toHaveBeenCalledTimes(1)
+    expect(onProcess.mock.calls[0][2]).toBeUndefined()
+    expect(onChange).not.toHaveBeenCalledWith(
+      expect.objectContaining({ replacesPath: expect.anything() }),
+    )
   })
 
   it('updates a worse copy once Update is picked for it from the menu', async () => {

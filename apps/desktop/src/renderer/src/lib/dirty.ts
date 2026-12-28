@@ -147,6 +147,8 @@ export function onlyUnmeasured(track: TrackItem): boolean {
     !!normalize &&
     !!normalizeUnmeasured &&
     sameNormalize(normalize, normalizeUnmeasured) &&
+    // Measured since, the target can be the number that stood in for it.
+    normalize.sideUnmeasured === normalizeUnmeasured.sideUnmeasured &&
     track.status === 'done' &&
     !isStale(track) &&
     !(track.declick && isDeclickStale(track, track.declick))

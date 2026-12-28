@@ -391,6 +391,7 @@
     "writtenByAnotherJob": "このバッチの別のトラックがこのファイルを書き込み中です。終わってからもう一度試してください。",
     "seratoCuesInPlaceKept": "ファイルはそのままにしました。Serato のキューやビートグリッドを書き直したファイルに移せなかったためです。",
     "inPlaceReadFailed": "ファイルは元のままです。書き直す前の読み込みで問題が起きました。もう一度お試しください。",
+    "songsLeftInBackups": "カット位置を変更できず、バックアップ › 音楽ファイルに残っている曲があります。そこから復元してください。",
     "audioDamaged": "ファイルのオーディオが破損しています",
     "diskFull": "ディスクがいっぱいです",
     "noPermission": "そのフォルダに書き込む権限がありません",
@@ -742,6 +743,8 @@
     "cuesAria_other": "ホットキュー {{count}} 個",
     "cuesAriaPending_one": "rekordbox への書き込み待ちのホットキュー {{count}} 個",
     "cuesAriaPending_other": "rekordbox への書き込み待ちのホットキュー {{count}} 個",
+    "withinSide": "{{side}} の曲",
+    "sideOwn": "この曲だけの設定",
     "plays_one": "再生回数 {{count}} 回",
     "plays_other": "再生回数 {{count}} 回",
     "backup": "元に戻す… ({{when}} のバックアップ)",
@@ -1937,7 +1940,24 @@
     "removeRelease": "リリースを外す",
     "noTracks": "このリリースにはトラックがありません",
     "split_one": "{{count}} トラックに分割",
-    "split_other": "{{count}} トラックに分割"
+    "split_other": "{{count}} トラックに分割",
+    "update_one": "{{count}} トラックを更新",
+    "update_other": "{{count}} トラックを更新",
+    "convertedAgain_one": "変換済みの {{count}} トラックは未変換に戻ります",
+    "convertedAgain_other": "変換済みの {{count}} トラックは未変換に戻ります"
+  },
+  "side": {
+    "title": "片面",
+    "cuts": "カット",
+    "recut": "カットを変更",
+    "tags": "タグ",
+    "volumeLabel": "音量",
+    "volume": {
+      "none": "オフ",
+      "each": "曲ごと",
+      "whole": "片面全体"
+    },
+    "follow": "片面と同じ"
   },
   "normalize": {
     "title": "ラウドネス正規化",

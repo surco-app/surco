@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { access } from 'node:fs/promises'
-import { basename } from 'node:path'
+import { basename, dirname } from 'node:path'
 import type { IpcMainInvokeEvent } from 'electron'
 import { ipcMain } from 'electron'
 import log from 'electron-log/main'
@@ -71,7 +71,9 @@ import type { KeepAwake } from './keepAwake'
 import type { MediaAccess } from './mediaAccess'
 import { previewTempPath } from './playback'
 import { getSettings, recordStat } from './settings'
-import { splitSide } from './splitSide'
+import { sidePeaks } from './sidePeaks'
+import { recutFiles, resplitSide, splitSide, undoResplit } from './splitSide'
+import type { SurcoTrash } from './surcoTrash'
 import type { TmpManifest } from './tmpManifest'
 
 // Reports one quality probe to the activity log, grouped under its track so a sweep's
@@ -729,48 +731,117 @@ export async function stopSplits(): Promise<void> {
   await Promise.allSettled(running)
 }
 
-// Apart from the read-only family above because it writes: it needs the path allowlist, a
+// Apart from the read-only family above because it writes: splitting needs the path allowlist, a
 // place among the running conversions (closing the window asks first, quitting kills it),
 // the list of files a crash leaves behind, and the Mac kept awake.
 export function registerSplitSideIpc(host: {
   media: Pick<MediaAccess, 'isAllowed' | 'allowAll'>
-  conversions: Pick<ActiveConversions, 'beginJob' | 'endJob' | 'register' | 'unregister'>
+  conversions: Pick<
+    ActiveConversions,
+    'beginJob' | 'endJob' | 'register' | 'unregister' | 'isConverting'
+  >
   tmpFiles: Pick<TmpManifest, 'track' | 'untrack'>
   keepAwake: Pick<KeepAwake, 'hold'>
+  trash: Pick<SurcoTrash, 'stash' | 'restore' | 'list'>
+  usedByLibraries: (paths: string[]) => Promise<boolean[]>
+  noteWritten: (path: string) => Promise<unknown>
 }): void {
   const splits = createAnalysisCancelRegistry()
 
+  // Every analysis is kept by path and remembered date, and here a path can come to hold other
+  // audio, so its date is asked again before the window reads the new rows.
+  const noteMoved = (paths: string[]): Promise<unknown> =>
+    Promise.all([...new Set(paths)].map((path) => host.noteWritten(path).catch(() => undefined)))
+
   // Like the repair preview, not run through analysisLimiter: it lasts as long as a
   // conversion and would hold a slot the editor's reads are waiting for.
-  handleAudio('audio:splitSide', async (_e, inputPath, pieces) => {
-    if (!host.media.isAllowed(inputPath)) throw errorWithKey('pathNotAllowed')
+  const asJob = async <T>(
+    channel: string,
+    inputPath: string,
+    others: string[],
+    job: (signal: AbortSignal) => Promise<T>,
+  ): Promise<T> => {
+    if (![inputPath, ...others].every((path) => host.media.isAllowed(path)))
+      throw errorWithKey('pathNotAllowed')
     const jobId = randomUUID()
-    host.conversions.beginJob(jobId, [inputPath])
+    host.conversions.beginJob(jobId, [inputPath, ...others])
     const stop = (): void => splits.cancel(inputPath)
     host.conversions.register(jobId, stop)
     try {
       const work = host.keepAwake.hold(() =>
         splits.run(inputPath, (signal) =>
-          activity.track(
-            'convert',
-            'activity.convert',
-            () => splitSide(inputPath, pieces, signal, host.tmpFiles),
-            { labelParams: { track: basename(inputPath) } },
-          ),
+          activity.track('convert', 'activity.convert', () => job(signal), {
+            labelParams: { track: basename(inputPath) },
+          }),
         ),
       )
       splitting.set(work, stop)
-      const written = await work.finally(() => splitting.delete(work))
-      host.media.allowAll(written)
-      return written
+      return await work.finally(() => splitting.delete(work))
     } catch (err) {
       if (isAbortError(err)) throw errorWithKey('conversionCancelled')
-      log.error('audio:splitSide failed', err)
+      log.error(`${channel} failed`, err)
       throw err
     } finally {
       host.conversions.unregister(jobId)
       host.conversions.endJob(jobId)
     }
+  }
+
+  // Only reads, but on a path the window names long after it opened the file, so it is held to
+  // the same allowlist. Rejects instead of answering null: a conversion waits for this.
+  handleAudio('audio:sidePeaks', async (_e, inputPath, pieces) => {
+    if (!host.media.isAllowed(inputPath)) throw errorWithKey('pathNotAllowed')
+    try {
+      return await cancellable(inputPath, 'high', (signal) =>
+        analysisLimiter.run(() => sidePeaks(inputPath, pieces, signal), 'high', signal),
+      )
+    } catch (err) {
+      if (isAbortError(err)) throw errorWithKey('conversionCancelled')
+      log.error('audio:sidePeaks failed', err)
+      throw err
+    }
+  })
+
+  handleAudio('audio:splitSide', async (_e, inputPath, pieces) => {
+    const written = await asJob('audio:splitSide', inputPath, [], (signal) =>
+      splitSide(inputPath, pieces, signal, host.tmpFiles),
+    )
+    host.media.allowAll(written)
+    await noteMoved(written)
+    return written
+  })
+
+  // These two move files, so none of them may belong to a job already running.
+  const refuseBusy = (paths: string[]): void => {
+    const busy = paths.find((path) => host.conversions.isConverting(path))
+    if (busy) throw errorWithKey('writtenByAnotherJob', busy)
+  }
+
+  // The folder comes as one of the songs in it, because the allowlist holds files.
+  handleAudio('audio:resplitSide', async (_e, inputPath, pieces, retire, beside) => {
+    if (beside !== null && !host.media.isAllowed(beside)) throw errorWithKey('pathNotAllowed')
+    refuseBusy([inputPath, ...retire])
+    const { trash, usedByLibraries, tmpFiles } = host
+    const folder = beside === null ? null : dirname(beside)
+    const done = await asJob('audio:resplitSide', inputPath, retire, (signal) =>
+      resplitSide(inputPath, pieces, retire, folder, { trash, usedByLibraries, tmpFiles }, signal),
+    )
+    host.media.allowAll(done.paths)
+    await noteMoved([...retire, ...done.paths])
+    return done
+  })
+
+  // Not stopped halfway: a cancel would leave some of the old files back and others not.
+  handleAudio('audio:undoResplit', async (_e, inputPath, undo, keep) => {
+    const files = recutFiles(undo)
+    refuseBusy([inputPath, ...files])
+    const { trash, usedByLibraries } = host
+    const done = await asJob('audio:undoResplit', inputPath, files, () =>
+      undoResplit(inputPath, undo, keep, { trash, usedByLibraries }),
+    )
+    host.media.allowAll(done.notRemoved)
+    await noteMoved([...files, ...done.notRemoved])
+    return done
   })
 
   handleAudio('audio:cancelSplitSide', (_e, inputPath) => {

@@ -145,7 +145,7 @@ interface Params {
   // Per-track registry cleanup, kept in App where the registries live: forget fires
   // when a row is rebuilt in place (start over), remove when a row leaves the list,
   // clear when the whole list does.
-  onForget: (id: string) => void
+  onForget: (id: string, rebuiltAs: string) => void
   // The whole departing batch at once, not one call per row: freeing a shared cover blob
   // is a decision about the batch as a whole (see revokeDisplacedCovers). A lone removal
   // is simply a batch of one.
@@ -220,6 +220,8 @@ interface TrackLibrary {
   // every row already exists and none is "fresh" — a reopened session restored one of four
   // saved tracks. Same fix the playlist import needed for its own seed.
   seedRestoredEdits: (edits: Record<string, SessionEdit>) => void
+  // For files gone before anything read them: another at the same path must not take the edit.
+  dropRestoredEdits: (paths: string[]) => void
   // The same for what each reopened file already carries.
   seedRestoredBaked: (baked: Record<string, SessionBaked>) => void
   holdTracks: (rows: TrackItem[]) => void
@@ -497,6 +499,10 @@ export function useTrackLibrary({
   // awaited call — finds the edit already waiting. See the seedRestoredEdits doc above.
   function seedRestoredEdits(edits: Record<string, SessionEdit>): void {
     for (const [path, edit] of Object.entries(edits)) restoredEdits.current.set(path, edit)
+  }
+
+  function dropRestoredEdits(paths: string[]): void {
+    for (const path of paths) restoredEdits.current.delete(path)
   }
 
   function seedRestoredBaked(baked: Record<string, SessionBaked>): void {
@@ -1105,7 +1111,7 @@ export function useTrackLibrary({
       sourcePreview: track.sourcePreview,
       inFiles: track.inFiles,
     }
-    onForgetRef.current(track.id)
+    onForgetRef.current(track.id, base.id)
     setTracks((prev) => prev.map((t) => (t.id === track.id ? base : t)))
     // The selection names rows: each row of the track keeps its place under the new id, so
     // the copy the menu was opened on stays the one selected.
@@ -1743,11 +1749,13 @@ export function useTrackLibrary({
           : [],
       )
       const removed = leaving.filter((t) => !stays.has(t.id))
-      setTracks((prev) =>
-        prev.flatMap((t) =>
+      const without = (list: TrackItem[]): TrackItem[] =>
+        list.flatMap((t) =>
           stays.has(t.id) ? [{ ...t, inFiles: false }] : drop.has(t.id) ? [] : [t],
-        ),
-      )
+        )
+      // At once in the ref too: new cuts can put another file at the path of one that leaves.
+      tracksRef.current = without(tracksRef.current)
+      setTracks(without)
       setSelection((s) => ({
         ids: s.ids.filter((id) => !drop.has(trackIdOfKey(id))),
         anchor: s.anchor && drop.has(trackIdOfKey(s.anchor)) ? null : s.anchor,
@@ -1907,6 +1915,7 @@ export function useTrackLibrary({
     tracksRef,
     addPaths,
     seedRestoredEdits,
+    dropRestoredEdits,
     seedRestoredBaked,
     holdTracks,
     heldTrack,

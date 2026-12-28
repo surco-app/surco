@@ -1,7 +1,16 @@
 import { describe, expect, it } from 'vitest'
 import { SIDE_LEVEL_STEP_SEC, trackRanges } from '../../../shared/sideCuts'
 import type { Release, ReleaseTrack } from '../../../shared/types'
-import { correct, entryOf, matchSide, rankedCuts, type SideMatch, stillThere } from './sideMatch'
+import {
+  correct,
+  entryOf,
+  matchSide,
+  rankedCuts,
+  type SideMatch,
+  sameMatch,
+  savedMatch,
+  stillThere,
+} from './sideMatch'
 
 const side = (...parts: [sec: number, db: number][]): number[] =>
   parts.flatMap(([sec, db]) => new Array<number>(Math.round(sec / SIDE_LEVEL_STEP_SEC)).fill(db))
@@ -136,5 +145,35 @@ describe('stillThere', () => {
     const match = correct(matched(LEVELS, RECORD), 1, undefined)
     const next = stillThere(match, at(202, 385.5, 548), at(385.5, 548))
     expect(positions([0, 1, 2].map((row) => entryOf(next, row)))).toEqual(['B1', 'B2', 'B3'])
+  })
+})
+
+describe('savedMatch', () => {
+  const [, b1, b2, b3] = RECORD.tracklist
+  const saved = structuredClone({
+    release: RECORD,
+    side: [b1, b2, b3],
+    others: [RECORD.tracklist[0]],
+    cuts: [],
+    entries: [b1, b3, null],
+  })
+
+  // After a reopened session none of its entries is the object of the list it came from.
+  it('gives each row the track it was split with, from the list the menu shows', () => {
+    const match = savedMatch(saved)
+    expect(positions([0, 1, 2].map((row) => entryOf(match, row)))).toEqual(['B1', 'B3', undefined])
+    expect(entryOf(match, 1)).toBe(match.side[2])
+    expect([...match.corrected.keys()]).toEqual([1, 2])
+  })
+
+  it('compares what the rows take and not which copy of it', () => {
+    const match = savedMatch(saved)
+    const copy = savedMatch(structuredClone(saved))
+    expect(sameMatch(match, copy, [0, 1, 2])).toBe(true)
+    const other = correct(copy, 2, copy.side[0])
+    expect(sameMatch(match, other, [0, 1, 2])).toBe(false)
+    expect(sameMatch(match, other, [0, 1])).toBe(true)
+    expect(sameMatch(match, null, [])).toBe(false)
+    expect(sameMatch(match, { ...copy, release: { ...RECORD, id: 2 } }, [])).toBe(false)
   })
 })

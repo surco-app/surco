@@ -21,6 +21,7 @@ import type {
   NormalizeConfig,
   Settings,
   TrackMetadata,
+  TrimRange,
 } from '../../../shared/types'
 import { removeAnalysisQueries } from '../lib/analysisQueries'
 import { askToApply } from '../lib/appliesLater'
@@ -101,6 +102,15 @@ interface Params {
   refreshTrackFromDisk?: (id: string, path: string) => Promise<void>
   // Drops the other rows that loaded a source this export removed from its folder.
   removeTracks?: (ids: string[], everywhere?: boolean) => void
+  // The recording of a side is never converted, not even one split after a run had queued it.
+  isRecording?: (id: string) => boolean
+  // Its files are being rewritten by new cuts of its side.
+  isHeld?: (id: string) => boolean
+  // The volume of a song raised with its whole side, once that is measured; undefined when it
+  // could not be, and the song goes out with no gain (see useSidePeaks).
+  settleDial?: (track: TrackItem, run: number) => Promise<NormalizeConfig | undefined>
+  // The row follows a file that starts at this cut, no longer staged on it.
+  onTrimBaked?: (id: string, trim: TrimRange) => void
   // Surfaced when a track converted without the requested loudness normalization (its
   // measurement failed), so the skip doesn't pass silently. Receives the track's label.
   onNormalizeSkipped?: (name: string) => void
@@ -193,6 +203,8 @@ interface TrackProcessing {
   addTrackToAppleMusic: (id: string) => Promise<void>
   addAllToAppleMusic: (ids: string[]) => Promise<void>
   batching: boolean
+  // Being converted, or waiting for its turn in the batch that runs.
+  isConverting: (id: string) => boolean
   batchProgress: { done: number; total: number }
   batchSummary: BatchSummary | null
   cancelBatch: () => void
@@ -228,6 +240,10 @@ export function useTrackProcessing({
   },
   refreshTrackFromDisk,
   removeTracks,
+  isRecording,
+  isHeld,
+  settleDial,
+  onTrimBaked,
   onNormalizeSkipped,
   onDeclicked,
   onOldMusicCopyKept,
@@ -268,6 +284,11 @@ export function useTrackProcessing({
   // of these whose encode is already in flight, since the flag above only stops
   // ones not yet started (see main/activeConversions.ts).
   const runningIdsRef = useRef<string[]>([])
+  // Which conversion or batch is on, so a side that cannot be measured is tried once in each.
+  const runRef = useRef(0)
+  // How to cancel each track still waiting for its side to be measured: main has no job to
+  // kill for it yet.
+  const settlingRef = useRef(new Map<string, () => void>())
   // Counted, not flagged: a close nested in an overlapping run writes nothing, so what was
   // marked before it waits for the close that does write. A failed flush still re-reads, as
   // it may have written part of the run.
@@ -362,6 +383,11 @@ export function useTrackProcessing({
     return () => clearTimeout(id)
   }, [batchSummary])
 
+  const refuseHeld = (id: string): 'skipped' => {
+    updateTrack(id, { skipReason: tr('errors.writtenByAnotherJob') })
+    return 'skipped'
+  }
+
   // The checks a track passes before anything is written from its form: the row must still be
   // there and idle, and hold the file's own tags with every required field filled.
   // Gives the track as it stands after any re-read, or the outcome to report instead.
@@ -369,7 +395,8 @@ export function useTrackProcessing({
     let track = tracksRef.current.find((t) => t.id === id)
     // A track removed after being queued was a user decision, not a failure — count
     // it as skipped so the summary never reports an error with no visible row.
-    if (!track) return 'skipped'
+    if (!track || isRecording?.(id)) return 'skipped'
+    if (isHeld?.(id)) return refuseHeld(id)
     // Already mid-conversion: the user hand-converted (or ⌘⏎'d) a still-idle track a
     // running batch had queued, or vice versa. A second job would write the same
     // output path at the same time — whoever started first owns the conversion.
@@ -555,6 +582,8 @@ export function useTrackProcessing({
         onKeptAsIs?.(track.listLabel)
         return 'skipped'
       }
+      // Asked again now that the checks above have waited on the disk.
+      if (isHeld?.(id)) return refuseHeld(id)
       // Re-processing an edited (stale) track resets the Apple Music state too, since
       // the file it referred to is being rewritten — the user may want to add it again.
       // musicPersistentId deliberately survives the reset: it is what turns that next
@@ -570,6 +599,25 @@ export function useTrackProcessing({
         musicError: undefined,
         keptInPlace: undefined,
       })
+      let level = normalizeFor(track, normalizeOverride)
+      let sideUnmeasured = false
+      if (settleDial && track.normalize?.wholeSide) {
+        const cancelled = new Promise<'cancelled'>((resolve) => {
+          settlingRef.current.set(id, () => resolve('cancelled'))
+        })
+        const settled = await Promise.race([settleDial(track, runRef.current), cancelled])
+        settlingRef.current.delete(id)
+        if (settled === 'cancelled') {
+          updateTrack(id, {
+            status: 'idle',
+            stage: undefined,
+            skipReason: tr('trackList.skipReason.cancelled'),
+          })
+          return 'skipped'
+        }
+        sideUnmeasured = settled === undefined
+        level = settled ?? { ...track.normalize, mode: 'none' }
+      }
       const stray = strayTags(track, settings?.customFields ?? [])
       const meta = jobMetaOf(track)
       const loaded = diskMeta(track)
@@ -614,7 +662,7 @@ export function useTrackProcessing({
               stray.length > 0 ? [...(track.foreignRemoved ?? []), ...stray] : track.foreignRemoved,
             metaUnread: track.metaReadFailed || undefined,
             format: jobFormat,
-            normalize: normalizeForJob(track, normalizeFor(track, normalizeOverride)),
+            normalize: normalizeForJob(track, level),
             declick: declickForJob(track, declickFor(track, declickOverride)),
             trim: track.trim,
             ...(library
@@ -667,6 +715,8 @@ export function useTrackProcessing({
         // file went out at its original level — tell the user rather than letting it pass.
         if (result.tagsOnly) tagsOnlyRuns.current.add(id)
         else tagsOnlyRuns.current.delete(id)
+        // Main was asked for no gain, so it has none to report missing.
+        if (sideUnmeasured) result.normalizeSkipped = true
         if (result.normalizeSkipped) onNormalizeSkipped?.(track.listLabel)
         // Repaired clicks are the feature's visible proof-of-work, so the count is
         // surfaced; a clean track stays quiet (see onDeclicked's contract).
@@ -682,7 +732,9 @@ export function useTrackProcessing({
         const patch = exportedPatch(
           track,
           result,
-          normalizeApplied(track, normalizeOverride, settings?.normalize),
+          sideUnmeasured
+            ? track.normalize && { ...track.normalize, sideUnmeasured: true }
+            : (level ?? normalizeApplied(track, normalizeOverride, settings?.normalize)),
           declickApplied(track, declickOverride, settings?.declick),
         )
         // Main found a library using a file the job did not mark and kept it in its folder.
@@ -714,6 +766,7 @@ export function useTrackProcessing({
             tracksRef.current.find((t) => t.id === id)?.verification,
           ),
         })
+        if (track.trim && 'trim' in patch) onTrimBaked?.(id, track.trim)
         if (result.appleMusicFailed) {
           updateTrack(id, {
             musicStatus: 'error',
@@ -843,6 +896,7 @@ export function useTrackProcessing({
           ),
       )
       window.api.beginConversionBatch()
+      runRef.current += 1
       try {
         return await runOne(
           id,
@@ -1117,6 +1171,7 @@ export function useTrackProcessing({
       // A fresh run: let main forget any "apply to the rest" conflict choice the last batch
       // left, so this one starts asking again rather than reusing a stale decision.
       window.api.beginConversionBatch()
+      runRef.current += 1
       setBatching(true)
       setBatchSummary(null)
       setBatchProgress({ done: 0, total: ids.length })
@@ -1190,7 +1245,7 @@ export function useTrackProcessing({
     cancelBatchRef.current = true
     // Killing a job that already finished is a documented no-op in main, so this
     // can fire for every id the run started with without checking which are done.
-    for (const id of runningIdsRef.current) window.api.cancelJob(id)
+    for (const id of runningIdsRef.current) cancelOne(id)
   })
 
   // Cancel a single in-flight conversion — the editor's convert button uses this so a
@@ -1198,6 +1253,7 @@ export function useTrackProcessing({
   // (processTrack passes id: track.id), and killing a finished job is a main-side no-op,
   // so the caller can fire this without racing the completion.
   const cancelOne = useStableCallback((id: string): void => {
+    settlingRef.current.get(id)?.()
     window.api.cancelJob(id)
   })
 
@@ -1231,6 +1287,15 @@ export function useTrackProcessing({
     for (const id of ids) ranDestinations.current.delete(id)
   }, [])
 
+  const isConverting = useStableCallback((id: string): boolean => {
+    const track = tracksRef.current.find((t) => t.id === id)
+    return (
+      runningIdsRef.current.includes(id) ||
+      track?.status === 'processing' ||
+      track?.musicStatus === 'adding'
+    )
+  })
+
   return {
     processOne,
     forgetTracks,
@@ -1240,6 +1305,7 @@ export function useTrackProcessing({
     addTrackToAppleMusic,
     addAllToAppleMusic,
     batching,
+    isConverting,
     batchProgress,
     batchSummary,
     cancelBatch,

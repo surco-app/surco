@@ -13,6 +13,7 @@ import type { CommentMode } from './phraseCount'
 import type { ReplaceShift } from './replaceShift'
 import type { SessionWizardSettings } from './sessionTypes'
 import type { Chord } from './shortcuts'
+import type { Side, SideSong } from './sides'
 import type { TrackOrigin } from './trackOrigin'
 import type { Verification } from './verification'
 
@@ -133,6 +134,12 @@ export interface NormalizeConfig {
   // Give each channel its own gain to the target instead of one shared gain —
   // trades the stereo image for both channels peaking at the same level.
   peakPerChannel?: boolean
+  // One gain for every song of a vinyl side, so their levels stay as on the record. Told apart
+  // from a plain peak at the same target, which raises each song on its own.
+  wholeSide?: true
+  // Its peakDb is not the target of this song: the side was not measured yet, or was with other
+  // pieces. Told apart by a mark because the loudest song measures the very number it stands in.
+  sideUnmeasured?: true
 }
 
 // Optional vinyl click/pop repair applied during conversion (ffmpeg's adeclick,
@@ -779,6 +786,13 @@ export interface SessionBaked {
   duration?: number
 }
 
+// A vinyl side as the session keeps it: by the files of its rows, since their ids are minted anew
+// every launch. A song with no path left the list, or its file is gone.
+export type SavedSide = Omit<Side, 'recordingId' | 'songs'> & {
+  recording: string
+  songs: (Omit<SideSong, 'trackId'> & { path: string | null })[]
+}
+
 // What the session store round-trips: the loaded source paths (the reopen offer)
 // plus each track's staged edits, and the list view they were being worked through.
 // The view is opaque to main: only the renderer knows which filters and sorts exist, so
@@ -788,6 +802,7 @@ export interface SessionData {
   edits: Record<string, SessionEdit>
   view?: unknown
   baked?: Record<string, SessionBaked>
+  sides?: SavedSide[]
   // The preview of each picked cover, by its file: a cover shared by many tracks is sent once.
   coverPreviews?: Record<string, string>
 }
