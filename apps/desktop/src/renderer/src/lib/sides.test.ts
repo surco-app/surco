@@ -124,6 +124,46 @@ describe('a vinyl side', () => {
     expect(syncSongs(seen, [baked])).toBe(seen)
   })
 
+  it('clears the trim of a song when its row no longer has one', () => {
+    const trimmed = syncSongs([side()], [track('one', { trim: { startSec: 1 } })])
+    expect(syncSongs(trimmed, [track('one')])[0].songs[0].trim).toBeUndefined()
+  })
+
+  // Reopened, a row has neither its trim nor what its file carries until it is read.
+  it('keeps the trim of a song whose row is still being read', () => {
+    const trimmed = syncSongs([side()], [track('one', { trim: { startSec: 1 } })])
+    expect(syncSongs(trimmed, [track('one', { loadingMeta: true })])).toBe(trimmed)
+  })
+
+  it('keeps the place of a song that came back without its file, and stamps nothing on it', () => {
+    const made = side()
+    const gone = { ...made, songs: [{ ...made.songs[0], trackId: '' }, made.songs[1]] }
+    const tracks = [track('rec'), track('two')]
+    expect(presentSongs(gone, tracks).map((t) => t.id)).toEqual(['two'])
+    expect(stampAll(gone, tracks).map((p) => p.id)).toEqual(['two'])
+    expect(restamp(gone, { ...gone, declick: soft }, tracks).map((p) => p.id)).toEqual(['two'])
+    const sides = [gone]
+    expect(syncSongs(sides, tracks)).toBe(sides)
+    const synced = syncSongs(sides, [track('two', { declick: strong })])
+    expect(synced[0].songs.map((song) => song.trackId)).toEqual(['', 'two'])
+    expect(synced[0].songs[0]).toBe(gone.songs[0])
+  })
+
+  // It runs on every change of a list that can hold 13,000 rows.
+  it('walks the list once for all the songs, and not at all with no sides', () => {
+    let walks = 0
+    const counted = new Proxy([track('one'), track('two')], {
+      get(rows, key) {
+        if (key === '0') walks++
+        return Reflect.get(rows, key)
+      },
+    })
+    syncSongs([], counted)
+    expect(walks).toBe(0)
+    syncSongs([side(), { ...side(), recordingId: 'b-side' }], counted)
+    expect(walks).toBe(1)
+  })
+
   it('returns the same array with nothing to sync', () => {
     const empty: ReturnType<typeof side>[] = []
     expect(syncSongs(empty, [track('one')])).toBe(empty)

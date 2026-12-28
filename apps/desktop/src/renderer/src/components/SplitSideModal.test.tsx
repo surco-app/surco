@@ -554,8 +554,13 @@ describe('SplitSideModal writing', () => {
     api.splitSide.mockResolvedValue(paths)
     const { onSplit } = await opened()
     fireEvent.click(splitButton())
-    await waitFor(() => expect(onSplit).toHaveBeenCalledWith(paths))
+    await waitFor(() => expect(onSplit).toHaveBeenCalled())
     const [path, pieces] = api.splitSide.mock.calls[0]
+    const [side] = onSplit.mock.calls[0]
+    expect(side.paths).toEqual(paths)
+    expect(side.ranges).toEqual(pieces.map(({ startSec, endSec }) => ({ startSec, endSec })))
+    expect(side.cuts.map((cut) => cut.sec)).toEqual([0, 1, 2].map(cutSec))
+    expect(side.release).toBeUndefined()
     expect(path).toBe(PATH)
     expect(pieces.map((piece) => piece.name)).toEqual(['A1', 'A2', 'A3', 'A4'])
     expect(pieces[0].startSec).toBeCloseTo(2.9)
@@ -620,7 +625,7 @@ describe('SplitSideModal writing', () => {
     fireEvent.click(splitButton())
     expect(screen.queryByRole('alert')).toBeNull()
     await write.resolve(['/m/Side A/A1.wav'])
-    expect(onSplit).toHaveBeenCalledWith(['/m/Side A/A1.wav'])
+    expect(onSplit).toHaveBeenCalledWith(expect.objectContaining({ paths: ['/m/Side A/A1.wav'] }))
   })
 })
 
@@ -1017,15 +1022,18 @@ describe('SplitSideModal with a release', () => {
       'A3',
       'A4 Costa sur',
     ])
-    const [paths, match] = onSplit.mock.calls[0]
+    const [{ paths, release }] = onSplit.mock.calls[0]
     expect(paths).toEqual(['/1', '/2', '/3', '/4'])
-    expect(match?.release.title).toBe('Luz de costa EP')
-    expect(match?.tracks.map((track) => track?.title)).toEqual([
+    expect(release?.release.title).toBe('Luz de costa EP')
+    expect(release?.entries.map((track) => track?.title ?? null)).toEqual([
       'Marea baja',
       'Faro',
-      undefined,
+      null,
       'Costa sur',
     ])
+    expect(release?.side.map((track) => track.position)).toEqual(['A1', 'A2', 'A3', 'A4'])
+    expect(release?.others.map((track) => track.position)).toEqual(['B1'])
+    expect(release?.cuts).toHaveLength(3)
   })
 
   it('closes the open list of tracks with Escape, and nothing else', async () => {

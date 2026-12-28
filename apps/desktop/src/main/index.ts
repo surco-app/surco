@@ -2149,7 +2149,8 @@ function registerIpc(): void {
       edits: Record<string, SessionEdit>,
       view?: unknown,
       baked?: SessionData['baked'],
-    ) => saveLastSession(paths, edits, view, baked),
+      sides?: SessionData['sides'],
+    ) => saveLastSession(paths, edits, view, baked, sides),
   )
   // The renderer's last write as its page goes away. The reply is set even when the write
   // throws, or the blocked renderer would never be let go.
@@ -2161,9 +2162,10 @@ function registerIpc(): void {
       edits: Record<string, SessionEdit>,
       view?: unknown,
       baked?: SessionData['baked'],
+      sides?: SessionData['sides'],
     ) => {
       try {
-        saveLastSession(paths, edits, view, baked)
+        saveLastSession(paths, edits, view, baked, sides)
       } finally {
         e.returnValue = null
       }

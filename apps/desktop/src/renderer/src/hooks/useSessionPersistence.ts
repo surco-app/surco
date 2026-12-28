@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
-import type { SessionBaked, SessionData, SessionEdit } from '../../../shared/types'
+import type { Side } from '../../../shared/sides'
+import type { SavedSide, SessionBaked, SessionData, SessionEdit } from '../../../shared/types'
 import { type AppStore, useAppStore } from '../lib/appStore'
 import { flushPendingEdits } from '../lib/pendingEdits'
 import { sessionBaked, sessionEdits, withCoverPreviews } from '../lib/sessionEdits'
@@ -10,6 +11,7 @@ import {
   sessionViewOf,
   viewPatch,
 } from '../lib/sessionView'
+import { savedSides } from '../lib/sideSession'
 import { dismissToast, pushToast } from '../lib/toastQueue'
 import type { TrackItem } from '../types'
 import { useStableCallback } from './useStableCallback'
@@ -43,6 +45,9 @@ interface Params {
   playbackPosition: () => SessionPlayback | null
   // Hands the reopened session's spot in its track to the player.
   resumePlayback: (path: string, time: number) => void
+  sides: Side[]
+  // Puts the songs back inside their recordings, once the reopen has added the rows.
+  restoreSides: (saved: SavedSide[]) => void
 }
 
 // The last session: offered back at launch, and written out as it changes.
@@ -70,6 +75,8 @@ export function useSessionPersistence({
   showTracks,
   playbackPosition,
   resumePlayback,
+  sides,
+  restoreSides,
 }: Params): { canReopen: () => boolean; reopen: () => void } {
   // The launch-time "reopen last session" offer. Asked once, and only while Files is
   // still empty — restoring the old list on top of a fresh import would mix two sessions,
@@ -108,6 +115,7 @@ export function useSessionPersistence({
     // The staged edits ride along so each track's read overlays what the user had
     // retagged but not yet applied when the last session ended.
     await addPaths(await window.api.expandPaths(session.paths), edits)
+    if (session.sides) restoreSides(session.sides)
     if (view && (view.selectedPath || view.selectedPaths.length > 0))
       selectRestored(view.selectedPath, view.selectedPaths)
     if (view?.playback) resumePlayback(view.playback.path, view.playback.time)
@@ -197,6 +205,7 @@ export function useSessionPersistence({
         edits: Record<string, SessionEdit>,
         view: SessionView,
         baked: Record<string, SessionBaked>,
+        sides?: SavedSide[],
       ) => void,
     ): void => {
       const settled = tracksRef.current.filter((t) => t.inFiles)
@@ -213,10 +222,12 @@ export function useSessionPersistence({
         ),
         ...tracksListView(),
       }
-      const sig = JSON.stringify({ paths, edits, view, baked })
+      const saved = savedSides(sides, settled)
+      const kept = saved.length > 0 ? saved : undefined
+      const sig = JSON.stringify({ paths, edits, view, baked, kept })
       if (sig === savedSessionSig.current) return
       savedSessionSig.current = sig
-      save(paths, edits, view, baked)
+      save(paths, edits, view, baked, kept)
     },
   )
   const selectedPathRef = useRef(selectedPath)
@@ -243,8 +254,8 @@ export function useSessionPersistence({
     if (sessionSaveTimer.current) clearTimeout(sessionSaveTimer.current)
     sessionSaveTimer.current = setTimeout(() => {
       sessionSaveTimer.current = null
-      writeSettled((paths, edits, view, baked) => {
-        const saved = window.api.saveLastSession(paths, edits, view, baked)
+      writeSettled((paths, edits, view, baked, sides) => {
+        const saved = window.api.saveLastSession(paths, edits, view, baked, sides)
         if (paths.length > 0) return
         void saved
           .then(() => window.api.loadPreviousSession())
@@ -253,7 +264,7 @@ export function useSessionPersistence({
           })
       })
     }, SESSION_SAVE_DEBOUNCE_MS)
-  }, [tracks, viewSig])
+  }, [tracks, viewSig, sides])
   // A quit or a closed window inside the debounce kills the timer with the page, losing
   // the last second of edits. The page going away writes the pending save at once, and
   // synchronously: an async IPC sent from a dying page is not sure to reach main. It also

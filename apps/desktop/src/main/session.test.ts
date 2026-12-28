@@ -29,7 +29,7 @@ vi.mock('electron', () => {
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { app } from 'electron'
-import type { SessionEdit } from '../shared/types'
+import type { SavedSide, SessionEdit } from '../shared/types'
 import { loadLastSession, saveLastSession } from './session'
 
 afterAll(() => rmSync(app.getPath('userData'), { recursive: true, force: true }))
@@ -123,6 +123,104 @@ describe('session store', () => {
 
     // Every track keeps its cover, and they all resolve from one lookup.
     for (const p of paths) expect(loaded.edits[p]?.coverPath).toBe(cover)
+  })
+
+  describe('with the sides of a record', () => {
+    const files = (...names: string[]): string[] =>
+      names.map((name) => {
+        const path = join(app.getPath('userData'), name)
+        writeFileSync(path, 'x')
+        return path
+      })
+    const declick = { mode: 'soft', noise: 'off' } as const
+    const track = { position: 'A1', title: 'Marea baja' }
+    const sideOf = (recording: string, ...songs: string[]): SavedSide => ({
+      recording,
+      collapsed: true,
+      cuts: [{ sec: 201, gap: true }],
+      release: {
+        release: { provider: 'discogs', id: 1, title: 'Luz', artists: [], tracklist: [track] },
+        side: [track],
+        others: [],
+        cuts: [{ sec: 200, gap: false }],
+        entries: [track, null],
+      },
+      declick,
+      volume: 'whole',
+      each: { mode: 'peak', targetLufs: -9, truePeakDb: -1, peakDb: -1 },
+      songs: songs.map((path, i) => ({
+        path,
+        startSec: i * 200,
+        endSec: i * 200 + 199,
+        declick,
+      })),
+    })
+
+    it('brings a side back as it was saved', async () => {
+      const paths = files('Side A.wav', 'A1.wav', 'A2.wav')
+      const sides = [sideOf(paths[0], paths[1], paths[2])]
+      saveLastSession(paths, {}, undefined, undefined, sides)
+      expect((await loadLastSession()).sides).toEqual(sides)
+    })
+
+    it("keeps the side when one song's file is gone", async () => {
+      const paths = files('Side B.wav', 'B1.wav', 'B2.wav')
+      const side = sideOf(paths[0], paths[1], paths[2])
+      saveLastSession(paths, {}, undefined, undefined, [side])
+      rmSync(paths[1])
+      const { sides } = await loadLastSession()
+      expect(sides).toEqual([{ ...side, songs: [{ ...side.songs[0], path: null }, side.songs[1]] }])
+      // Its place is kept on every later launch too.
+      saveLastSession([paths[0], paths[2]], {}, undefined, undefined, sides)
+      expect((await loadLastSession()).sides).toEqual(sides)
+    })
+
+    it('opens the songs loose when the recording is gone', async () => {
+      const paths = files('Side C.wav', 'C1.wav')
+      saveLastSession(paths, {}, undefined, undefined, [sideOf(paths[0], paths[1])])
+      rmSync(paths[0])
+      expect(await loadLastSession()).toEqual({ paths: [paths[1]], edits: {} })
+    })
+
+    it('opens a session of an earlier version as before', async () => {
+      const paths = files('Side D.wav', 'D1.wav')
+      saveLastSession(paths, {})
+      expect(await loadLastSession()).toEqual({ paths, edits: {} })
+    })
+
+    it('drops a malformed side and keeps its files', async () => {
+      const paths = files('Side E.wav', 'E1.wav', 'Side F.wav', 'F1.wav')
+      const good = sideOf(paths[2], paths[3])
+      const base = sideOf(paths[0], paths[1])
+      const song = base.songs[0]
+      const bad: Record<string, unknown> = {
+        nothing: null,
+        'a recording that is no path': { ...base, recording: 7 },
+        'a recording outside the list': { ...base, recording: '/elsewhere.wav' },
+        'a song outside the list': { ...base, songs: [{ ...song, path: '/elsewhere.wav' }] },
+        'a song that is no path': { ...base, songs: [song, { ...song, path: 7 }] },
+        'no songs': { ...base, songs: [] },
+        'songs that are no list': { ...base, songs: {} },
+        'a song that ends before it starts': { ...base, songs: [{ ...song, endSec: -1 }] },
+        'a song with no end': { ...base, songs: [{ ...song, endSec: null }] },
+        'a song with an unknown repair': { ...base, songs: [{ ...song, declick: 'loud' }] },
+        'a song with an unknown trim': { ...base, songs: [{ ...song, trim: 'all' }] },
+        'an unknown volume': { ...base, volume: 'loudest' },
+        'an unknown level': { ...base, each: { mode: 'peak' } },
+        'an unknown repair': { ...base, declick: {} },
+        'cuts that are no list': { ...base, cuts: 3 },
+        'a cut nowhere': { ...base, cuts: [{ sec: null, gap: true }] },
+        'no word on being folded': { ...base, collapsed: undefined },
+        'a release with no tracks': { ...base, release: { ...base.release, release: {} } },
+        'a release with no entries': { ...base, release: { ...base.release, entries: null } },
+      }
+      for (const [what, side] of Object.entries(bad)) {
+        saveLastSession(paths, {}, undefined, undefined, [side as SavedSide, good])
+        expect(await loadLastSession(), what).toEqual({ paths, edits: {}, sides: [good] })
+      }
+      saveLastSession(paths, {}, undefined, undefined, 'sides' as never)
+      expect(await loadLastSession()).toEqual({ paths, edits: {} })
+    })
   })
 
   // A cover the user pasted into a track lives in an OS temp dir a reboot clears, so a

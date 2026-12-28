@@ -42,6 +42,8 @@ async function offer(session: SessionData) {
       showTracks,
       playbackPosition: () => null,
       resumePlayback: vi.fn(),
+      sides: [],
+      restoreSides: vi.fn(),
     }),
   )
   await waitFor(() => expect(store.getState().toasts).toHaveLength(1))
@@ -121,6 +123,8 @@ describe('useSessionPersistence', () => {
         showTracks: vi.fn(),
         playbackPosition: () => null,
         resumePlayback: vi.fn(),
+        sides: [],
+        restoreSides: vi.fn(),
       }),
     )
     await act(async () => {
@@ -188,6 +192,8 @@ describe('useSessionPersistence', () => {
         showTracks: vi.fn(),
         playbackPosition: () => null,
         resumePlayback: vi.fn(),
+        sides: [],
+        restoreSides: vi.fn(),
       }),
     )
     await act(async () => {
@@ -199,6 +205,7 @@ describe('useSessionPersistence', () => {
       {},
       sessionViewOf(createAppStore().getState(), null, null, []),
       {},
+      undefined,
     )
   })
 
@@ -234,6 +241,8 @@ describe('useSessionPersistence', () => {
         showTracks: vi.fn(),
         playbackPosition: () => null,
         resumePlayback: vi.fn(),
+        sides: [],
+        restoreSides: vi.fn(),
       }),
     )
 
@@ -248,6 +257,7 @@ describe('useSessionPersistence', () => {
       {},
       sessionViewOf(createAppStore().getState(), null, null, []),
       {},
+      undefined,
     )
     expect(saveLastSession).not.toHaveBeenCalled()
   })
@@ -284,6 +294,8 @@ describe('useSessionPersistence', () => {
           showTracks: vi.fn(),
           playbackPosition: () => null,
           resumePlayback: vi.fn(),
+          sides: [],
+          restoreSides: vi.fn(),
         }),
       { initialProps: { tracks: [playlistRow] } },
     )
@@ -364,6 +376,8 @@ describe('useSessionPersistence', () => {
         showTracks: vi.fn(),
         playbackPosition: () => null,
         resumePlayback: vi.fn(),
+        sides: [],
+        restoreSides: vi.fn(),
       }),
     )
     await act(async () => {
@@ -379,6 +393,7 @@ describe('useSessionPersistence', () => {
       {},
       sessionViewOf(store.getState(), null, null, []),
       {},
+      undefined,
     )
     expect(saveLastSession.mock.lastCall?.[2]).toMatchObject({
       filters: { library: 'notInLibrary' },
@@ -413,6 +428,8 @@ describe('useSessionPersistence', () => {
         showTracks: vi.fn(),
         playbackPosition: () => null,
         resumePlayback: vi.fn(),
+        sides: [],
+        restoreSides: vi.fn(),
       }),
     )
     await act(async () => {
@@ -428,6 +445,7 @@ describe('useSessionPersistence', () => {
       {},
       sessionViewOf(store.getState(), null, null, []),
       {},
+      undefined,
     )
     expect(saveLastSession.mock.lastCall?.[2]).toMatchObject({ played: ['/music/a.wav'] })
   })
@@ -469,6 +487,8 @@ describe('useSessionPersistence', () => {
         showTracks: vi.fn(),
         playbackPosition: () => null,
         resumePlayback: vi.fn(),
+        sides: [],
+        restoreSides: vi.fn(),
       }),
     )
     await act(async () => {
@@ -508,6 +528,8 @@ describe('useSessionPersistence', () => {
           showTracks: vi.fn(),
           playbackPosition: () => null,
           resumePlayback: vi.fn(),
+          sides: [],
+          restoreSides: vi.fn(),
         }),
       {
         initialProps: {
@@ -560,6 +582,8 @@ describe('useSessionPersistence', () => {
           showTracks: vi.fn(),
           playbackPosition: () => null,
           resumePlayback: vi.fn(),
+          sides: [],
+          restoreSides: vi.fn(),
         }),
       {
         initialProps: {
@@ -613,6 +637,8 @@ describe('useSessionPersistence', () => {
         showTracks: vi.fn(),
         playbackPosition: () => ({ path: '/music/a.wav', time }),
         resumePlayback: vi.fn(),
+        sides: [],
+        restoreSides: vi.fn(),
       }),
     )
     await act(async () => {
@@ -652,6 +678,8 @@ describe('useSessionPersistence', () => {
         showTracks: vi.fn(),
         playbackPosition: () => null,
         resumePlayback: vi.fn(),
+        sides: [],
+        restoreSides: vi.fn(),
       }),
     )
     window.dispatchEvent(new Event('pagehide'))
@@ -686,6 +714,8 @@ describe('useSessionPersistence', () => {
         showTracks: vi.fn(),
         playbackPosition: () => null,
         resumePlayback,
+        sides: [],
+        restoreSides: vi.fn(),
       }),
     )
     await waitFor(() => expect(store.getState().toasts).toHaveLength(1))
@@ -727,6 +757,8 @@ describe('useSessionPersistence', () => {
           showTracks: vi.fn(),
           playbackPosition: () => null,
           resumePlayback: vi.fn(),
+          sides: [],
+          restoreSides: vi.fn(),
         }),
       )
       await waitFor(() => expect(window.api.loadPreviousSession).toHaveBeenCalled())
@@ -827,6 +859,8 @@ describe('useSessionPersistence', () => {
             showTracks: vi.fn(),
             playbackPosition: () => null,
             resumePlayback: vi.fn(),
+            sides: [],
+            restoreSides: vi.fn(),
           }),
         { initialProps: { tracks: tracksRef.current } },
       )
@@ -839,7 +873,13 @@ describe('useSessionPersistence', () => {
         await vi.advanceTimersByTimeAsync(1_000)
       })
       vi.useRealTimers()
-      expect(window.api.saveLastSession).toHaveBeenLastCalledWith([], {}, expect.anything(), {})
+      expect(window.api.saveLastSession).toHaveBeenLastCalledWith(
+        [],
+        {},
+        expect.anything(),
+        {},
+        undefined,
+      )
       expect(result.current.canReopen()).toBe(true)
       await act(async () => result.current.reopen())
       expect(addPaths).toHaveBeenCalledWith(cleared.paths, cleared.edits)

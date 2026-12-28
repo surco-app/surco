@@ -103,21 +103,22 @@ function sameTrim(a: TrimRange | undefined, b: TrimRange | undefined): boolean {
 // A file with its filters baked in no longer says what was asked of the recording's piece, so the
 // last values seen before that stay.
 function syncSong(song: SideSong, track: TrackItem | undefined): SideSong {
-  if (!track || track.inputBaked) return song
+  // Until its file is read, a reopened row has neither its trim nor what the file carries.
+  if (!track || track.loadingMeta || track.inputBaked) return song
   const declick = track.declick ?? song.declick
   if (sameDeclick(declick, song.declick) && sameTrim(track.trim, song.trim)) return song
   return { ...song, declick, trim: track.trim }
 }
 
 export function syncSongs(sides: Side[], tracks: TrackItem[]): Side[] {
+  if (sides.length === 0) return sides
+  // Runs on every change of the list, so one walk serves every song.
+  const ids = new Set(sides.flatMap((side) => side.songs.map((song) => song.trackId)))
+  const rows = new Map<string, TrackItem>()
+  for (const track of tracks) if (ids.has(track.id)) rows.set(track.id, track)
   let changed = false
   const synced = sides.map((side) => {
-    const songs = side.songs.map((song) =>
-      syncSong(
-        song,
-        tracks.find((t) => t.id === song.trackId),
-      ),
-    )
+    const songs = side.songs.map((song) => syncSong(song, rows.get(song.trackId)))
     if (songs.every((song, i) => song === side.songs[i])) return side
     changed = true
     return { ...side, songs }

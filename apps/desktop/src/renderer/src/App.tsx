@@ -54,6 +54,7 @@ import {
   wizardSettingsFrom,
 } from '../../shared/sessionSettings'
 import { resolveBindings } from '../../shared/shortcutDefaults'
+import type { SideRelease } from '../../shared/sides'
 import { TO_REVIEW_ID } from '../../shared/toReview'
 import { travellingTree } from '../../shared/transferPlan'
 import { TRASH_MAX_BYTES, TRASH_RETENTION_DAYS } from '../../shared/trash'
@@ -120,7 +121,7 @@ import type { SessionDestination } from './components/SessionWizard'
 import { SidebarPanel } from './components/SidebarPanel'
 import { flattenPlaylists } from './components/SourceTree'
 import { FOOTER_BAR } from './components/SplitButton'
-import type { SplitMatch } from './components/SplitSideModal'
+import type { SideResult } from './components/SplitSideModal'
 import { ToastStack } from './components/ToastStack'
 import { Toolbar } from './components/Toolbar'
 import { TopProgressBar } from './components/TopProgressBar'
@@ -193,6 +194,7 @@ import { useSessionRows } from './hooks/useSessionRows'
 import { type FillTarget, useSessionRun } from './hooks/useSessionRun'
 import { useSessionWrite } from './hooks/useSessionWrite'
 import { useSettings } from './hooks/useSettings'
+import { useSides } from './hooks/useSides'
 import { useSilentCues } from './hooks/useSilentCues'
 import { useSimilarIndex } from './hooks/useSimilarIndex'
 import { useSimilarStatus } from './hooks/useSimilarStatus'
@@ -412,6 +414,8 @@ import { SettingsProvider } from './lib/settingsContext'
 import { formatShortcut } from './lib/shortcuts'
 import { hasShortcutUndo, offerShortcutUndo, takeShortcutUndo } from './lib/shortcutUndo'
 import { sideQuery } from './lib/sideQuery'
+import { restoredSides } from './lib/sideSession'
+import { newSide } from './lib/sides'
 import {
   canEdit,
   openProgramOf,
@@ -2065,7 +2069,7 @@ export default function App(): React.JSX.Element {
   // comes forward with them on screen; a cancelled picker added nothing and stays. A drop on
   // a tree playlist never reaches here. Picked and dropped paths expand alike: a folder
   // walks to its audio files, and ._ AppleDouble and hidden entries are filtered out.
-  const addToWorkingList = useStableCallback(async (paths: string[], selectAll = false) => {
+  const addToWorkingList = useStableCallback(async (paths: string[], cutFrom?: string) => {
     const selectedBefore = paths.length > 0 ? selectSource(null) : selection
     // The search and filter the drop was made under: one typed while a slow folder is walked
     // is the user's choice about the rows streamed in meanwhile, and is not judged.
@@ -2094,7 +2098,8 @@ export default function App(): React.JSX.Element {
       ])
     // The first file that arrived becomes the selection, as a click on it would: the whole
     // drop selected put the editor on a batch of hundreds nobody asked for, and ⌘A gets it.
-    // The tracks of a split side are selected all together: they are one record.
+    // The songs of a split side leave their recording selected, which holds them. One that is not
+    // in Tracks holds none, and they are selected all together: they are one record.
     // Not when that would pull the editor away from something: a field being typed in or a
     // selection the user made while a slow folder was still being walked. The first row
     // addPaths opens on an empty list is the add's own doing and does not count as one. On
@@ -2103,7 +2108,10 @@ export default function App(): React.JSX.Element {
     const typingInEditor =
       ownsKeystroke(document.activeElement) && columnOf(document.activeElement) !== 'list'
     if (added.length === 0 || typingInEditor) return
-    const arrived = { ids: selectAll ? added : [added[0]], anchor: added[0] }
+    const parent = inTracks().find((t) => t.id === cutFrom)
+    const arrived = parent
+      ? { ids: [parent.id], anchor: parent.id }
+      : { ids: cutFrom ? added : [added[0]], anchor: added[0] }
     if (viewOwner.current !== null) {
       const shown = new Set(visibleTracksRef.current.map((t) => t.id))
       setSelection((current) =>
@@ -2267,6 +2275,7 @@ export default function App(): React.JSX.Element {
     focusSeedId.current = null
     setSelection({ ids: ids.includes(anchor) ? ids : [anchor, ...ids], anchor })
   })
+  const { sides, add: addSide, replaceAll: replaceSides } = useSides({ tracks, updateTrack })
   // The last session: offered back at launch, written out as it changes. Self-contained —
   // it hands back only the reopen command.
   const lastSession = useSessionPersistence({
@@ -2284,6 +2293,12 @@ export default function App(): React.JSX.Element {
     showTracks: () => selectSource(null),
     playbackPosition: () => playbackPositionRef.current(),
     resumePlayback: (path, time) => resumeAtRef.current(path, time),
+    sides,
+    // Beside the ones there are: an undo can still bring the rows of those back.
+    restoreSides: (saved) => {
+      const files = tracksRef.current.filter((t) => t.inFiles)
+      replaceSides([...sides, ...restoredSides(saved, files)])
+    },
   })
 
   useAppNotifications({ store, pendingNew, loadPending: loadPendingIntoTracks, dismissPending })
@@ -4358,28 +4373,41 @@ export default function App(): React.JSX.Element {
   )
   // Releases chosen while splitting a side, waiting for the new files to be read: a read that
   // lands later would put the tags of the file back.
-  const [splitMatches, setSplitMatches] = useState<{ paths: string[]; match: SplitMatch }[]>([])
-  const addSplitTracks = async (
-    recording: TrackItem,
-    paths: string[],
-    match?: SplitMatch,
-  ): Promise<void> => {
+  const [splitMatches, setSplitMatches] = useState<{ paths: string[]; match: SideRelease }[]>([])
+  // Sides just cut, for the render that has the rows of their songs.
+  const [cutSides, setCutSides] = useState<{ recordingId: string; result: SideResult }[]>([])
+  const addSplitTracks = async (recording: TrackItem, result: SideResult): Promise<void> => {
+    const { paths, release: match } = result
     // Until they have their release or their search, or they would go out looking for "A1".
     holdAutoMatchPaths(paths)
     if (!match) for (const path of paths) splitSearches.current.set(path, sideQuery(recording))
     try {
-      await addToWorkingList(paths, true)
+      await addToWorkingList(paths, recording.id)
     } catch (e) {
       releaseAutoMatchPaths(paths)
       setNotice(mainErrorMessage(e, tr, tr('errors.unexpected', { detail: '' })))
       return
     }
+    setCutSides((prev) => [...prev, { recordingId: recording.id, result }])
     if (!match) return
     // The user has said which release these are, and which of them are not on it.
     declineAutoMatch(tracksRef.current.filter((t) => paths.includes(t.inputPath)).map((t) => t.id))
     releaseAutoMatchPaths(paths)
     setSplitMatches((prev) => [...prev, { paths, match }])
   }
+  useEffect(() => {
+    if (cutSides.length === 0 || !settings) return
+    setCutSides((prev) => prev.filter((waiting) => !cutSides.includes(waiting)))
+    for (const { recordingId, result } of cutSides) {
+      const recording = tracks.find((t) => t.id === recordingId && t.inFiles)
+      if (!recording) continue
+      const songs = result.paths.map((path, i) => ({
+        ...result.ranges[i],
+        trackId: tracks.find((t) => t.inputPath === path)?.id ?? '',
+      }))
+      addSide(newSide(recording, songs, result.cuts, result.release, settings))
+    }
+  }, [cutSides, tracks, settings, addSide])
   // The search the results column opens on: the record the recording names, and none when it
   // names none. Given to each track as soon as it is read, before it looks for its own name.
   const seedSplitSearch = useStableCallback((read: TrackItem[]): void => {
@@ -4413,7 +4441,7 @@ export default function App(): React.JSX.Element {
       const patches = releasePatches(
         paths.map((path, i) => ({
           file: tracks.find((t) => t.inputPath === path),
-          track: match.tracks[i],
+          track: match.entries[i] ?? undefined,
         })),
         match.release,
         {
@@ -8854,9 +8882,9 @@ export default function App(): React.JSX.Element {
                     key={splitSide.key}
                     track={splitSide.track}
                     onClose={() => setSplitSide(null)}
-                    onSplit={(paths, match) => {
+                    onSplit={(result) => {
                       setSplitSide(null)
-                      void addSplitTracks(splitSide.track, paths, match)
+                      void addSplitTracks(splitSide.track, result)
                     }}
                   />
                 )}

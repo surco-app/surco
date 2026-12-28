@@ -13,6 +13,7 @@ import type { CommentMode } from './phraseCount'
 import type { ReplaceShift } from './replaceShift'
 import type { SessionWizardSettings } from './sessionTypes'
 import type { Chord } from './shortcuts'
+import type { Side, SideSong } from './sides'
 import type { TrackOrigin } from './trackOrigin'
 import type { Verification } from './verification'
 
@@ -782,6 +783,13 @@ export interface SessionBaked {
   duration?: number
 }
 
+// A vinyl side as the session keeps it: by the files of its rows, since their ids are minted anew
+// every launch. A song with no path left the list, or its file is gone.
+export type SavedSide = Omit<Side, 'recordingId' | 'songs'> & {
+  recording: string
+  songs: (Omit<SideSong, 'trackId'> & { path: string | null })[]
+}
+
 // What the session store round-trips: the loaded source paths (the reopen offer)
 // plus each track's staged edits, and the list view they were being worked through.
 // The view is opaque to main: only the renderer knows which filters and sorts exist, so
@@ -791,6 +799,7 @@ export interface SessionData {
   edits: Record<string, SessionEdit>
   view?: unknown
   baked?: Record<string, SessionBaked>
+  sides?: SavedSide[]
   // The preview of each picked cover, by its file: a cover shared by many tracks is sent once.
   coverPreviews?: Record<string, string>
 }

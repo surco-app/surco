@@ -4,6 +4,7 @@ import type React from 'react'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { suggestedCount, trackRanges } from '../../../shared/sideCuts'
+import type { SideRelease } from '../../../shared/sides'
 import type { Release, ReleaseTrack, SearchResult } from '../../../shared/types'
 import { useCueAudition } from '../hooks/useCueAudition'
 import { useLatest } from '../hooks/useLatest'
@@ -36,6 +37,7 @@ import {
   moveCut,
   NO_CUTS,
   nearestCut,
+  type PlacedCut,
   removeCut,
   type SideSplit,
   type Stretch,
@@ -69,10 +71,12 @@ const SKELETON_ROWS = [0, 1, 2]
 
 const seconds = ({ startSec, endSec }: Stretch): number => endSec - startSec
 
-// What the new tracks take from the release chosen, by their place on the side.
-export interface SplitMatch {
-  release: Release
-  tracks: (ReleaseTrack | undefined)[]
+// The new files, each with its place in the recording, and what they were cut by.
+export interface SideResult {
+  paths: string[]
+  ranges: Stretch[]
+  cuts: PlacedCut[]
+  release?: SideRelease
 }
 
 const UNASSIGNED = 'none'
@@ -224,7 +228,7 @@ export function SplitSideModal({
 }: {
   track: TrackItem
   onClose: () => void
-  onSplit: (paths: string[], match?: SplitMatch) => void
+  onSplit: (result: SideResult) => void
 }): React.JSX.Element {
   const { t: tr } = useTranslation()
   const { inputPath } = track
@@ -401,8 +405,20 @@ export function SplitSideModal({
       }))
       const paths = await window.api.splitSide(inputPath, pieces)
       // Still writing for the window as it leaves, or its button would flash back.
-      if (match) onSplit(paths, { release: match.release, tracks: entries })
-      else onSplit(paths)
+      onSplit({
+        paths,
+        ranges: tracks,
+        cuts,
+        release: match
+          ? {
+              release: match.release,
+              side: match.side,
+              others: match.others,
+              cuts: match.cuts,
+              entries: entries.map((entry) => entry ?? null),
+            }
+          : undefined,
+      })
     } catch (e) {
       setWriting(false)
       const cancelled =
