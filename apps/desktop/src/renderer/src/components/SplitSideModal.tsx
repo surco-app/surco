@@ -82,8 +82,13 @@ export interface SideResult {
   release?: SideRelease
 }
 
-// What main answers to a recut, and what each new range is made of.
-export type Recut = Awaited<ReturnType<typeof window.api.resplitSide>> & {
+// What main answers to a recut, with the art read from the files of finished songs, by row.
+export type WrittenCuts = Awaited<ReturnType<typeof window.api.resplitSide>> & {
+  art?: ReadonlyMap<string, string>
+}
+
+// The same with what each new range is made of.
+export type Recut = WrittenCuts & {
   result: SideResult
   plan: RecutPiece[]
   // Another record, or another track of it on some song. A number that only moved is neither.
@@ -254,7 +259,7 @@ export function SplitSideModal({
     side: Side
     // The rows of its songs still in the list.
     tracks: TrackItem[]
-    write: (pieces: SplitPiece[], plan: RecutPiece[]) => ReturnType<typeof window.api.resplitSide>
+    write: (pieces: SplitPiece[], plan: RecutPiece[]) => Promise<WrittenCuts>
     onRecut: (recut: Recut) => void
   }
 }): React.JSX.Element {

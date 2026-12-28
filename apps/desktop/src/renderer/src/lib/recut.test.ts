@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { Side, SideSong } from '../../../shared/sides'
 import type { TrackItem } from '../types'
 import {
+  artInFile,
   filesToRetire,
   inheritedEdit,
   isConverted,
@@ -267,18 +268,45 @@ describe('what a song written again takes from the old one', () => {
       expect(edit).not.toHaveProperty(key)
   })
 
-  // The new file carries no picture, so the one inside the old file cannot be read from it.
-  it('asks the release again for the art that was only inside the old file', () => {
+  // The row only has a thumbnail of the art inside its file, which would be written as the cover.
+  describe('the art that is only inside the old file', () => {
+    const thumb = 'surco-thumb://one'
     const wrote = { url: 'https://img/luz.jpg' }
-    const from = row('one', {
-      coverUrl: 'surco-thumb://one',
-      embeddedCover: 'surco-thumb://one',
+    const full = 'data:image/jpeg;base64,FULL'
+    const plain = row('one', { coverUrl: thumb, embeddedCover: thumb })
+    const released = {
+      ...plain,
       appliedRelease: { before: {}, wrote: {}, cover: { before: {}, wrote } },
+    }
+    const picked = { ...released, coverPicked: true }
+
+    it('is asked of its release again, with no need of the file', () => {
+      expect(artInFile(released)).toBe(false)
+      expect(inheritedEdit(released).coverUrl).toBe(wrote.url)
     })
-    expect(inheritedEdit(from).coverUrl).toBe(wrote.url)
-    expect(inheritedEdit({ ...from, embeddedCover: undefined }).coverUrl).toBe(from.coverUrl)
-    // One the DJ picked over the release's: it is only there in small, but it is that one.
-    expect(inheritedEdit({ ...from, coverPicked: true }).coverUrl).toBe(from.coverUrl)
+
+    // Picked over the release's or brought by a release applied by hand: the row cannot tell.
+    it('is taken whole from the file when it was picked or no release brought it', () => {
+      for (const from of [picked, plain]) {
+        expect(artInFile(from)).toBe(true)
+        expect(inheritedEdit(from, full).coverUrl).toBe(full)
+      }
+    })
+
+    it('is never the thumbnail, not even when the file cannot be read', () => {
+      expect(inheritedEdit(picked)).toMatchObject({ coverUrl: wrote.url, coverPicked: undefined })
+      expect(inheritedEdit(plain).coverUrl).toBeUndefined()
+    })
+
+    it('does not touch a cover still to be written', () => {
+      const staged = { ...picked, coverUrl: 'blob:cover', coverPath: '/covers/mine.jpg' }
+      expect(artInFile(staged)).toBe(false)
+      expect(inheritedEdit(staged)).toMatchObject({
+        coverUrl: 'blob:cover',
+        coverPath: '/covers/mine.jpg',
+        coverPicked: true,
+      })
+    })
   })
 })
 

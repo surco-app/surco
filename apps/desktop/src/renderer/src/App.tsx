@@ -124,7 +124,7 @@ import type { SessionDestination } from './components/SessionWizard'
 import { SidebarPanel } from './components/SidebarPanel'
 import { flattenPlaylists } from './components/SourceTree'
 import { FOOTER_BAR } from './components/SplitButton'
-import type { Recut, SideResult } from './components/SplitSideModal'
+import type { Recut, SideResult, WrittenCuts } from './components/SplitSideModal'
 import { ToastStack } from './components/ToastStack'
 import { Toolbar } from './components/Toolbar'
 import { TopProgressBar } from './components/TopProgressBar'
@@ -360,6 +360,7 @@ import { needsDiscogsPrefetch } from './lib/prefetch'
 import { readingBeforeTotal, similarSweep, sweepTasks } from './lib/progress'
 import { withCachedQualityTag } from './lib/qualityTag'
 import {
+  artInFile,
   filesToRetire,
   inheritedEdit,
   isDelivery,
@@ -4740,7 +4741,7 @@ export default function App(): React.JSX.Element {
   }
   const writeRecut = useStableCallback(
     (track: TrackItem, side: Side, pieces: SplitPiece[], plan: RecutPiece[]) =>
-      holdingSongs(songIds(side), async () => {
+      holdingSongs(songIds(side), async (): Promise<WrittenCuts> => {
         const rows = filesNow()
         const songs = presentSongs(side, rows)
         const retire = filesToRetire(plan, side, sides, rows)
@@ -4749,7 +4750,16 @@ export default function App(): React.JSX.Element {
         const beside = songs.find((song) => !isDelivery(song))?.inputPath ?? null
         try {
           for (const path of retire) await releaseFileRef.current(path)
-          return await window.api.resplitSide(track.inputPath, pieces, retire, beside)
+          const written = await window.api.resplitSide(track.inputPath, pieces, retire, beside)
+          const art = new Map<string, string>()
+          for (const song of songs) {
+            if (!artInFile(song) || !plan.some((p) => p.kind === 'write' && p.from === song.id))
+              continue
+            // The songs are written by now: art that cannot be read does not undo that.
+            const whole = await window.api.readCoverFull(song.inputPath).catch(() => null)
+            if (whole) art.set(song.id, whole)
+          }
+          return { ...written, art }
         } finally {
           // For the ones still there. One that left is not playing any more.
           for (const path of retire) reclaimFileRef.current(path)
@@ -4849,7 +4859,14 @@ export default function App(): React.JSX.Element {
     // Until they have their release or their search, or they would go out looking for "A1".
     holdAutoMatchPaths(paths)
     const edits = written.flatMap(({ at, from }, i) =>
-      from ? [[paths[i], inheritedEdit({ ...from, ...placed(from, at) })] as const] : [],
+      from
+        ? [
+            [
+              paths[i],
+              inheritedEdit({ ...from, ...placed(from, at) }, recut.art?.get(from.id)),
+            ] as const,
+          ]
+        : [],
     )
     seedRestoredEdits(Object.fromEntries(edits))
     if (paths.length > 0) void addPaths(paths)

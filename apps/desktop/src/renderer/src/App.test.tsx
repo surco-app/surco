@@ -33076,6 +33076,46 @@ describe('splitting a recorded side', () => {
       expect(after?.songs[0].path).toBe(file('A1 One (2)'))
     }, 15_000)
 
+    // The row of a song converted in place only shows a thumbnail of the art in its file.
+    it('writes on the corrected song the whole cover of one converted in place', async () => {
+      const thumb = 'surco-thumb://a1'
+      const full = 'data:image/jpeg;base64,FULL'
+      const processTrack = inPlace()
+      const readCoverFull = vi.fn<Api['readCoverFull']>().mockResolvedValue(full)
+      await reopenSide(
+        {
+          processTrack,
+          readCoverFull,
+          prepareCoverDrag: vi.fn().mockResolvedValue(null),
+          readMeta: vi.fn().mockResolvedValue({
+            tags: { ...emptyMetadata(), title: 'One', artist: 'Ana' },
+            duration: 200,
+            cover: { thumbUrl: thumb, width: 1400, height: 1400 },
+          }),
+        },
+        { [songPaths[0]]: edit(0, { coverUrl: 'https://img/mine.jpg', coverPicked: true }) },
+      )
+      fireEvent.click(screen.getByTestId('split-side-cancel'))
+      await waitFor(() => expect(screen.queryByTestId('split-side-modal')).toBeNull())
+      await convertRow(1, processTrack)
+      const fresh = file('A1 One (2)')
+      resplitSide.mockResolvedValue({
+        paths: [fresh, file('A2 Two')],
+        backups: ['b0'],
+        left: [],
+        undo: 'token',
+      })
+      await openCuts()
+      nudge(0)
+      await update()
+      await waitFor(() => expect(rowKinds()).toEqual([null, 'song', 'song', 'song', null]))
+      await convertRow(1, processTrack)
+      const job = processTrack.mock.lastCall?.[0]
+      expect(job?.inputPath).toBe(fresh)
+      expect(job).toHaveProperty('coverUrl', full)
+      expect(readCoverFull).toHaveBeenCalledWith(songPaths[0])
+    }, 15_000)
+
     it('an undo keeps a new song already converted and says what could not go back', async () => {
       const processTrack = inPlace()
       await reopenSide({ processTrack })

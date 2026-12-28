@@ -174,21 +174,28 @@ export function ownDialsOf(
   }
 }
 
-// What a song written again takes from the old one. Its trim, its cues and what its file carries
+// The row of a converted song only has a thumbnail of the art in its file. The mark of a picked
+// cover does not say whether a release brought it, so then only the file has the right one.
+const inFileOnly = ({ coverPath, coverUrl, embeddedCover }: TrackItem): boolean =>
+  !coverPath && !!coverUrl && coverUrl === embeddedCover
+
+export function artInFile(from: TrackItem): boolean {
+  return inFileOnly(from) && (!!from.coverPicked || !from.appliedRelease?.cover?.wrote.url)
+}
+
+// What a song written again takes from the old one, with the whole art of its file when that is
+// where it is (artInFile). Without it, the release's or none: never the thumbnail. Its trim, its cues and what its file carries
 // are of other audio, and its dials go on the row apart (ownDialsOf).
-export function inheritedEdit(from: TrackItem): SessionEdit {
-  const { meta, coverUrl, coverPath, coverRemoved, coverPicked, embeddedCover } = from
+export function inheritedEdit(from: TrackItem, fileArt?: string): SessionEdit {
+  const { meta, coverPath, coverRemoved } = from
   const { matched, autoMatched, matchConfidence, matchProvider, appliedRelease } = from
-  // The art inside the old file is not in the new one, so it is asked of the release again.
-  // Unless the DJ picked it: that one is not the release's.
-  const embedded =
-    !coverPicked && !coverPath && coverUrl !== undefined && coverUrl === embeddedCover
+  const inFile = inFileOnly(from)
   return {
     meta,
-    coverUrl: (embedded && appliedRelease?.cover?.wrote.url) || coverUrl,
+    coverUrl: inFile ? (fileArt ?? appliedRelease?.cover?.wrote.url) : from.coverUrl,
     coverPath,
     coverRemoved,
-    coverPicked,
+    coverPicked: inFile && !fileArt ? undefined : from.coverPicked,
     matched,
     autoMatched,
     matchConfidence,
