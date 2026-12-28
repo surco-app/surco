@@ -32976,6 +32976,20 @@ describe('splitting a recorded side', () => {
       expect(numbers).toEqual(['A1', 'A2', 'A3', 'A3'])
     }, 15_000)
 
+    // The new songs join the end of the list, and are drawn under their side.
+    it('numbers the rows as they are drawn once two songs are written again', async () => {
+      await reopenSide()
+      const numbers = () => screen.getAllByTestId('track-number').map((n) => n.textContent)
+      expect(numbers()).toEqual(['1', '2', '3', '4'])
+      nudge(0)
+      await update()
+      await waitFor(() => expect(rowKinds()).toEqual([null, 'song', 'song', 'song']))
+      expect(numbers()).toEqual(['1', '2', '3', '4'])
+      // Folded, or narrowed by a search, each keeps the number it has with everything on show.
+      fireEvent.click(screen.getByTestId('side-fold'))
+      await waitFor(() => expect(numbers()).toEqual(['1']))
+    }, 15_000)
+
     it('one undo brings back the cuts, the songs and their files', async () => {
       await reopenSide({}, { [songPaths[0]]: edit(0, { trim: { startSec: 3 } }) })
       const before = await saved()

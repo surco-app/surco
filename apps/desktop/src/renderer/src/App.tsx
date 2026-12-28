@@ -5771,8 +5771,14 @@ export default function App(): React.JSX.Element {
       if (!playlistOpen) return ownPositions(scopeRows, visibleRows)
       return ownOrderTracks ? ownPositions(ownOrderTracks, visibleRows) : undefined
     }
-    return numberedTracks ? playlistPositions(numberedTracks, visibleRows) : undefined
-  }, [inPlayer, playlistOpen, ownOrderTracks, scopeRows, numberedTracks, visibleRows])
+    if (!numberedTracks) return undefined
+    // Counted with every side open, since a song cut again joins the end of the list.
+    const { rows } = groupSides(numberedTracks, numberedTracks, listedSides, {
+      searching: true,
+      picked: null,
+    })
+    return playlistPositions(rows, visibleRows)
+  }, [inPlayer, playlistOpen, ownOrderTracks, scopeRows, numberedTracks, visibleRows, listedSides])
   const { data: writtenPairs, dataUpdatedAt: writtenPairsAt } = useRekordboxMatching(inRekordbox)
   const queuedMatches = useQueuedMatches(rekordboxQueue.state, writtenPairsAt)
   const afterQueue = useMemo(
