@@ -43,14 +43,30 @@ function presentSides(sides: Side[], scope: TrackItem[]): PresentSide[] {
   })
 }
 
+// A side found by its name brings its songs with it. Asked before the sort, so the filter still
+// judges each song and each keeps its place in the order.
+export function matcherOverSides(
+  matches: (t: TrackItem) => boolean,
+  sides: Side[],
+  scope: TrackItem[],
+): (t: TrackItem) => boolean {
+  if (sides.length === 0) return matches
+  const brought = new Set(
+    presentSides(sides, scope).flatMap(({ recording, songs }) =>
+      matches(recording) ? songs.map((song) => song.id) : [],
+    ),
+  )
+  return (t) => brought.has(t.id) || matches(t)
+}
+
 // `rows` come sorted and filtered as if there were no sides; `scope` is the list before that, where
-// the side of a song that was found still is. `matches` is the text search alone: a side found by
-// its name brings all its songs, one that merely passes a filter does not.
+// the side of a song that was found still is. `picked` is the selected song: a side never folds
+// over it.
 export function groupSides(
   rows: TrackItem[],
   scope: TrackItem[],
   sides: Side[],
-  { searching, matches }: { searching: boolean; matches: (t: TrackItem) => boolean },
+  { searching, picked }: { searching: boolean; picked: string | null },
 ): GroupedRows {
   const present = sides.length === 0 ? [] : presentSides(sides, scope)
   if (present.length === 0) return { rows, info: NO_INFO, dimmed: NONE_DIMMED }
@@ -59,9 +75,8 @@ export function groupSides(
   const dimmed = new Set<string>()
   const blockOf = new Map<string, TrackItem[]>()
   for (const { side, recording, songs } of present) {
-    const collapsed = side.collapsed && !searching
-    const all = searching && matches(recording)
-    const shown = collapsed ? [] : songs.filter((song) => all || found.has(song.id))
+    const collapsed = side.collapsed && !searching && !songs.some((song) => song.id === picked)
+    const shown = collapsed ? [] : songs.filter((song) => found.has(song.id))
     const block = [recording, ...shown]
     // A side that was not found has no place of its own in the sort, so it goes where the first of
     // its songs was.

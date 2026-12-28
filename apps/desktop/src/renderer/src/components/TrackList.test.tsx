@@ -5719,12 +5719,13 @@ describe('TrackList sides', () => {
     const side = within(row(0))
     expect(side.getByTestId('track-artist')).toHaveTextContent('2 tracks')
     expect(side.getByTestId('track-duration')).toHaveTextContent('14:21')
-    expect(side.queryByTestId('track-format-slot')).toBeNull()
+    // Empty but there: the review spark is placed from the right edge, clear of this slot.
+    expect(side.getByTestId('track-format-slot')).toBeEmptyDOMElement()
     expect(side.queryByTestId('track-quality-stripe')).toBeNull()
     expect(side.queryByTestId('track-status-badge')).toBeNull()
     expect(side.getByTestId('track-status')).toBeInTheDocument()
     expect(side.getByTestId('track-status')).toHaveTextContent(/^$/)
-    expect(within(row(1)).getByTestId('track-format-slot')).toBeInTheDocument()
+    expect(within(row(1)).getByTestId('track-format-slot')).not.toBeEmptyDOMElement()
   })
 
   it('folds and unfolds from the arrow without picking, playing or dragging the side', () => {

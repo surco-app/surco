@@ -31160,6 +31160,56 @@ describe('splitting a recorded side', () => {
     await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
   })
 
+  it('shows the songs of a side found by its name, though theirs do not say it', async () => {
+    await openWindow()
+    fireEvent.click(screen.getByTestId('split-side-split'))
+    await waitFor(() => expect(rowKinds()).toEqual([null, 'song', 'song']))
+    fireEvent.change(screen.getByTestId('track-search'), { target: { value: 'side a' } })
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 50)))
+    expect(rowKinds()).toEqual([null, 'song', 'song'])
+    fireEvent.change(screen.getByTestId('track-search'), { target: { value: 'A2' } })
+    await waitFor(() => expect(rowKinds()).toEqual([null, 'song']))
+  })
+
+  async function foldedSide(): Promise<void> {
+    await openWindow()
+    fireEvent.click(screen.getByTestId('split-side-split'))
+    await waitFor(() => expect(rowKinds()).toEqual([null, 'song', 'song']))
+    fireEvent.click(screen.getByTestId('side-fold'))
+    await waitFor(() => expect(rowKinds()).toEqual([null]))
+  }
+
+  // The unfold is kept, so going to the side afterwards does not close it over the song again.
+  async function expectSongInSight(): Promise<void> {
+    await waitFor(() => expect(rowKinds()).toEqual([null, 'song', 'song']))
+    expect(selectedRowIndexes()).toEqual([2])
+    fireEvent.click(screen.getAllByTestId('track-row')[0])
+    await waitFor(() => expect(selectedRowIndexes()).toEqual([0]))
+    expect(rowKinds()).toEqual([null, 'song', 'song'])
+  }
+
+  it('unfolds the side over a song picked in a search once the search is cleared', async () => {
+    await foldedSide()
+    fireEvent.change(screen.getByTestId('track-search'), { target: { value: 'A2' } })
+    await waitFor(() => expect(rowKinds()).toEqual([null, 'song']))
+    fireEvent.click(screen.getAllByTestId('track-row')[1])
+    await waitFor(() => expect(selectedRowIndexes()).toEqual([1]))
+    fireEvent.change(screen.getByTestId('track-search'), { target: { value: '' } })
+    await expectSongInSight()
+  })
+
+  it('unfolds the side over a song picked under a filter once the filter is cleared', async () => {
+    await foldedSide()
+    fireEvent.click(screen.getByTestId('quality-filter-trigger'))
+    fireEvent.click(screen.getByTestId('quality-filter-section-tags'))
+    fireEvent.click(screen.getByTestId('quality-filter-noBpm'))
+    await waitFor(() => expect(rowKinds()).toEqual([null, 'song', 'song']))
+    fireEvent.click(screen.getAllByTestId('track-row')[2])
+    await waitFor(() => expect(selectedRowIndexes()).toEqual([2]))
+    fireEvent.click(screen.getByTestId('clear-filters'))
+    await expectSongInSight()
+  })
+
   // The search holds it open whatever the arrow says, so a fold kept for later would surprise.
   it('leaves the side open after a search in which its arrow was clicked', async () => {
     await openWindow()
@@ -31460,7 +31510,10 @@ describe('splitting a recorded side', () => {
     await openNamed({ readTags })
     fireEvent.click(screen.getByTestId('split-side-split'))
     await openPiece(1)
-    await waitFor(() => expect(screen.getByTestId('discogs-query')).toHaveValue('Ana Luz'))
+    // An import still reading writes what it has once a second, as long as the default wait.
+    await waitFor(() => expect(screen.getByTestId('discogs-query')).toHaveValue('Ana Luz'), {
+      timeout: 3000,
+    })
   })
 
   describe('when adding the tracks does not go as it should', () => {

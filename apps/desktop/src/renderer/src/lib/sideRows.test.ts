@@ -1,8 +1,8 @@
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import type { Side } from '../../../shared/sides'
 import type { NormalizeConfig } from '../../../shared/types'
 import type { TrackItem } from '../types'
-import { groupSides } from './sideRows'
+import { groupSides, matcherOverSides } from './sideRows'
 
 const each: NormalizeConfig = { mode: 'peak', targetLufs: -9, truePeakDb: -1, peakDb: -1 }
 const declick = { mode: 'off', noise: 'off' } as const
@@ -36,11 +36,8 @@ function side(recordingId: string, songs: string[], over: Partial<Side> = {}): S
 const [rec, one, two, loose] = ['rec', 'one', 'two', 'loose'].map((id) => track(id))
 const all = [rec, one, two, loose]
 const vinyl = side('rec', ['one', 'two'])
-const still = { searching: false, matches: () => false }
-const finding = (...ids: string[]) => ({
-  searching: true,
-  matches: (t: TrackItem) => ids.includes(t.id),
-})
+const still = { searching: false, picked: null }
+const finding = { searching: true, picked: null }
 const ids = (rows: TrackItem[]) => rows.map((t) => t.id)
 
 describe('groupSides', () => {
@@ -84,33 +81,37 @@ describe('groupSides', () => {
   })
 
   it('shows a dimmed side for a matching song', () => {
-    const { rows, dimmed, info } = groupSides([loose, two], all, [vinyl], finding('two', 'loose'))
+    const { rows, dimmed, info } = groupSides([loose, two], all, [vinyl], finding)
     expect(ids(rows)).toEqual(['loose', 'rec', 'two'])
     expect([...dimmed]).toEqual(['rec'])
     expect(info.get('rec')?.side?.count).toBe(2)
   })
 
-  it('shows every song of a side that matches', () => {
-    const { rows, dimmed } = groupSides([rec], all, [vinyl], finding('rec'))
-    expect(ids(rows)).toEqual(['rec', 'one', 'two'])
-    expect(dimmed.size).toBe(0)
+  // A side that passes a filter does not bring the songs the filter rejects.
+  it('leaves out the songs that were not found though their side was', () => {
+    const { rows } = groupSides([rec, two], all, [vinyl], finding)
+    expect(ids(rows)).toEqual(['rec', 'two'])
   })
 
-  // A filter alone names nothing, so a side it lets through does not bring the songs it rejects.
-  it('leaves out the songs a filter rejects though their side passes it', () => {
-    const { rows } = groupSides([rec, two], all, [vinyl], finding())
-    expect(ids(rows)).toEqual(['rec', 'two'])
+  it('keeps a folded side open over the picked song', () => {
+    const folded = { ...vinyl, collapsed: true }
+    const { rows, info } = groupSides(all, all, [folded], { searching: false, picked: 'two' })
+    expect(ids(rows)).toEqual(['rec', 'one', 'two', 'loose'])
+    expect(info.get('rec')?.side?.collapsed).toBe(false)
+    expect(ids(groupSides(all, all, [folded], { searching: false, picked: 'loose' }).rows)).toEqual(
+      ['rec', 'loose'],
+    )
   })
 
   it('opens a folded side while searching', () => {
     const folded = { ...vinyl, collapsed: true }
-    const { rows, info } = groupSides([one], all, [folded], finding('one'))
+    const { rows, info } = groupSides([one], all, [folded], finding)
     expect(ids(rows)).toEqual(['rec', 'one'])
     expect(info.get('rec')?.side?.collapsed).toBe(false)
   })
 
   it('shows nothing of a side the search does not find', () => {
-    expect(ids(groupSides([loose], all, [vinyl], finding('loose')).rows)).toEqual(['loose'])
+    expect(ids(groupSides([loose], all, [vinyl], finding).rows)).toEqual(['loose'])
   })
 
   it('leaves the songs loose when the recording has no row', () => {
@@ -141,13 +142,39 @@ describe('groupSides', () => {
   })
 
   it('returns the very same rows with no sides', () => {
-    const matches = vi.fn(() => true)
     const scope = new Proxy(all, {
       get: () => {
         throw new Error('the list was walked')
       },
     })
-    expect(groupSides(all, scope, [], { searching: true, matches }).rows).toBe(all)
-    expect(matches).not.toHaveBeenCalled()
+    expect(groupSides(all, scope, [], finding).rows).toBe(all)
+  })
+})
+
+describe('matcherOverSides', () => {
+  const named = (t: TrackItem) => t.id === 'rec'
+
+  it('shows every song of a side that matches', () => {
+    const matches = matcherOverSides(named, [vinyl], all)
+    const { rows, dimmed } = groupSides(all.filter(matches), all, [vinyl], finding)
+    expect(ids(rows)).toEqual(['rec', 'one', 'two'])
+    expect(dimmed.size).toBe(0)
+  })
+
+  // The text finds the side and the filter its songs, so the side leads to those that pass alone.
+  it('brings only the songs that pass the filter, under a side that does not', () => {
+    const matches = matcherOverSides(named, [vinyl], all)
+    const { rows, dimmed } = groupSides([two, loose].filter(matches), all, [vinyl], finding)
+    expect(ids(rows)).toEqual(['rec', 'two'])
+    expect([...dimmed]).toEqual(['rec'])
+  })
+
+  it('finds a song by its own name without its sisters', () => {
+    const matches = matcherOverSides((t) => t.id === 'one', [vinyl], all)
+    expect(ids(all.filter(matches))).toEqual(['one'])
+  })
+
+  it('returns the very same matcher with no sides', () => {
+    expect(matcherOverSides(named, [], all)).toBe(named)
   })
 })

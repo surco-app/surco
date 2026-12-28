@@ -414,9 +414,9 @@ import { SettingsProvider } from './lib/settingsContext'
 import { formatShortcut } from './lib/shortcuts'
 import { hasShortcutUndo, offerShortcutUndo, takeShortcutUndo } from './lib/shortcutUndo'
 import { sideQuery } from './lib/sideQuery'
-import { groupSides } from './lib/sideRows'
+import { groupSides, matcherOverSides } from './lib/sideRows'
 import { restoredSides } from './lib/sideSession'
-import { newSide } from './lib/sides'
+import { newSide, sideOfSong } from './lib/sides'
 import {
   canEdit,
   openProgramOf,
@@ -3820,6 +3820,13 @@ export default function App(): React.JSX.Element {
   // pass over every row per batch.
   const settledScope = useDebouncedValue(playlistScope, SOUNDS_SETTLE_MS)
   const fitScores = useFitScores(fitReference, settledScope ?? undefined, pairsOfReference, fitOn)
+  // Sides exist only among the DJ's own files.
+  const listedSides = browser.source === null ? sides : NO_SIDES
+  const searchedSides = deferredSearch.trim() === '' ? NO_SIDES : listedSides
+  const rowMatches = useMemo(
+    () => matcherOverSides(searchMatcher(deferredSearch), searchedSides, scopeRows),
+    [deferredSearch, searchedSides, scopeRows],
+  )
   // Filtering and sorting the crate depend on neither the selection nor the pointer, so
   // they run apart from the hold below: picking a row must not pay for sorting every row.
   const {
@@ -3845,7 +3852,7 @@ export default function App(): React.JSX.Element {
           shown.has(t),
         )
       : {
-          rows: filtered.filter(searchMatcher(deferredSearch)),
+          rows: filtered.filter(rowMatches),
           separatorBefore: playlistScope?.separatorBefore,
         }
     return {
@@ -3877,6 +3884,7 @@ export default function App(): React.JSX.Element {
     filterKey,
     filterFacts,
     deferredSearch,
+    rowMatches,
     sortBy,
     sortDir,
     sourceProgram,
@@ -3933,10 +3941,13 @@ export default function App(): React.JSX.Element {
     if (!sameTracks(prevVisibleTracks.current, next)) prevVisibleTracks.current = next
     return prevVisibleTracks.current
   }, [sortedTracks, viewKey, contentKey, selectedId, heldRelease, sortBy, sortDir, fitScores])
-  // Sides exist only among the DJ's own files. After the hold, which compares flat rows, so
-  // folding one never re-sorts the list.
-  const listedSides = browser.source === null ? sides : NO_SIDES
+  // A song picked while a search or a filter held its side open would lose its row as they clear,
+  // so the side stays open over it: drawn so in this very render, before the prune below looks for
+  // the picked row, and kept so by the effect.
+  const pickedSide = selectedId === null ? undefined : sideOfSong(listedSides, selectedId)
+  const pickedInFolded = pickedSide?.collapsed ? selectedId : null
   const searchingRows = filterActive || deferredSearch.trim() !== ''
+  // After the hold, which compares flat rows, so folding a side never re-sorts the list.
   const {
     rows: visibleRows,
     info: sideInfo,
@@ -3945,13 +3956,18 @@ export default function App(): React.JSX.Element {
     () =>
       groupSides(heldRows, scopeRows, listedSides, {
         searching: searchingRows,
-        matches: deferredSearch.trim() === '' ? () => false : searchMatcher(deferredSearch),
+        picked: pickedInFolded,
       }),
-    [heldRows, scopeRows, listedSides, searchingRows, deferredSearch],
+    [heldRows, scopeRows, listedSides, searchingRows, pickedInFolded],
   )
   const foldSide = useStableCallback((recordingId: string, collapsed: boolean): void =>
     changeSide(recordingId, { collapsed }),
   )
+  const openedOver =
+    searchingRows || pickedInFolded === null ? undefined : sideInfo.get(pickedInFolded)?.within
+  useEffect(() => {
+    if (openedOver !== undefined) foldSide(openedOver, false)
+  }, [openedOver, foldSide])
   const visibleTracks = useMemo(() => distinctById(visibleRows), [visibleRows])
   visibleTracksRef.current = visibleTracks
   const visibleKeys = useMemo(() => rowKeys(visibleRows), [visibleRows])

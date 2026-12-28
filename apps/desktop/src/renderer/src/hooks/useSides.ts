@@ -54,6 +54,8 @@ export function useSides({ tracks, updateTrack }: Params): {
       if (!before) return
       const after = { ...before, ...patch }
       publish(withSide(sidesRef.current, after))
+      // Folding a side is not a new dial, and would write over what was measured for a whole side.
+      if (!('declick' in patch || 'volume' in patch || 'each' in patch)) return
       stamp(restamp(before, after, rows.current))
     },
     [publish, stamp],

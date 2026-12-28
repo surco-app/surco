@@ -71,6 +71,30 @@ describe('useSides', () => {
     expect(dials('two').declick).toEqual(strong)
   })
 
+  it('puts a new target for each song on the songs', () => {
+    const { result, dials } = mount()
+    act(() => result.current.add(side))
+    act(() => result.current.change('rec', { each: { ...each, peakDb: -2 } }))
+    expect(dials('one').normalize).toEqual({ ...each, peakDb: -2 })
+  })
+
+  // The peak of a whole side is measured into each song, and folding must not put it back.
+  it('writes nothing on the songs when the change is not a dial', () => {
+    const { result } = mount()
+    act(() => result.current.add({ ...side, volume: 'whole' }))
+    act(() =>
+      result.current.updateTrack('one', {
+        normalize: { ...each, peakDb: -3.2, wholeSide: true },
+      }),
+    )
+    const before = result.current.tracks
+    act(() => result.current.change('rec', { collapsed: true }))
+    expect(result.current.sides[0].collapsed).toBe(true)
+    expect(result.current.tracks).toBe(before)
+    act(() => result.current.change('rec', { volume: 'none' }))
+    expect(result.current.tracks.find((t) => t.id === 'one')?.normalize?.mode).toBe('none')
+  })
+
   // The second is judged against rows the first has already written, though none was drawn yet.
   it('loses neither of two changes made at once', () => {
     const { result, dials } = mount()

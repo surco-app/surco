@@ -1005,7 +1005,8 @@ const TrackRow = memo(function TrackRow({
       data-testid="track-format-slot"
       className="flex w-[50px] shrink-0 text-center [&>*]:w-full [&>*]:justify-center"
     >
-      {quality !== 'unanalyzed' ? (
+      {/* A side keeps the slot empty: the review spark is placed from the right edge past it. */}
+      {isSide ? null : quality !== 'unanalyzed' ? (
         <QualityPill verdict={quality} format={format} label={tr(qualityLabel[quality])} />
       ) : t.analyzing ? (
         <span
@@ -1951,7 +1952,7 @@ const TrackRow = memo(function TrackRow({
                         {keyPill}
                       </span>
                     )}
-                    {!isSide && formatSlot}
+                    {formatSlot}
                   </span>
                 </span>
                 {showWaves ? (
