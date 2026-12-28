@@ -1940,7 +1940,11 @@
     "removeRelease": "Quitar el disco",
     "noTracks": "Este disco no tiene pistas",
     "split_one": "Separar {{count}} pista",
-    "split_other": "Separar {{count}} pistas"
+    "split_other": "Separar {{count}} pistas",
+    "update_one": "Actualizar {{count}} pista",
+    "update_other": "Actualizar {{count}} pistas",
+    "convertedAgain_one": "{{count}} pista ya convertida vuelve como nueva",
+    "convertedAgain_other": "{{count}} pistas ya convertidas vuelven como nuevas"
   },
   "side": {
     "title": "Cara",

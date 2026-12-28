@@ -13,7 +13,8 @@ interface Params {
 // brings them back under the same ids, and the side with them.
 export function useSides({ tracks, updateTrack }: Params): {
   sides: Side[]
-  add: (side: Side) => void
+  // `tracks` when the side holds rows made in this same tick, which no render has yet.
+  add: (side: Side, tracks?: TrackItem[]) => void
   change: (recordingId: string, patch: Partial<Side>) => void
   restore: (restored: Side[]) => void
   renameRow: (from: string, to: string) => void
@@ -45,7 +46,8 @@ export function useSides({ tracks, updateTrack }: Params): {
   )
 
   const add = useCallback(
-    (side: Side): void => {
+    (side: Side, now?: TrackItem[]): void => {
+      if (now) rows.current = now
       publish(withSide(sidesRef.current, side))
       stamp(stampAll(side, rows.current))
     },

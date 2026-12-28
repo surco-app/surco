@@ -98,6 +98,20 @@ function settle(s: MetaSnapshot, t: TrackItem | undefined): void {
     if (pending[key] !== now[key]) s.after[key] = now[key]
 }
 
+// 'some' leaves files the older steps of the same side no longer know, so those go with it.
+// 'none' can be asked for again, and 'never' would answer the same each time and keep the DJ
+// from the steps below it.
+export type FilesUndone = 'all' | 'some' | 'none' | 'never'
+
+// A step that moved files as well as tags: the new cuts of a side.
+export interface FileStep {
+  // The recording of the side. Its steps lean on each other's files, the last one first.
+  side: string
+  undo: () => Promise<FilesUndone>
+  // It left the history without being taken back.
+  forget: () => void
+}
+
 interface MetaUndo {
   // Snapshots the given tracks' tags before a batch operation overwrites them;
   // cover: true also snapshots the artwork for operations that overwrite it; keepRedo: true
@@ -105,12 +119,16 @@ interface MetaUndo {
   // leave their redo in place.
   record: (
     targets: TrackItem[],
-    opts?: { cover?: boolean; group?: string; keepRedo?: boolean },
+    opts?: { cover?: boolean; group?: string; keepRedo?: boolean; files?: FileStep },
   ) => void
   // Restores the most recent snapshot that still changes something; returns how many
   // tracks actually changed (0 once no snapshot left on the stack changes anything),
   // so the caller can word — or skip — its confirmation toast.
-  undo: () => number
+  // With tagsOnly it passes over the steps that moved files. One of those answers 0 and goes on
+  // by itself, and nothing else is undone until it ends.
+  undo: (tagsOnly?: boolean) => number
+  undoFiles: (files: FileStep) => void
+  dropFiles: (side: string) => void
   redo: () => number
   // Takes the newest step back when it belongs to the group, as if it never happened: no
   // redo is left for it, and the redo it dropped comes back. A newer step of another group
@@ -158,6 +176,8 @@ export function useMetaUndo(
   // The redo a grouped step dropped, kept while that step is the one revert can take back:
   // the write never happened as far as the DJ is concerned, so its redo comes back with it.
   const displaced = useRef<{ entry: MetaSnapshot[]; redo: MetaSnapshot[][] } | null>(null)
+  const fileSteps = useRef(new Map<MetaSnapshot[], FileStep>())
+  const takingBack = useRef(false)
   const stacked = useCallback(
     () => [
       ...coversOf(stack.current),
@@ -184,8 +204,11 @@ export function useMetaUndo(
   })
 
   const record = useCallback(
-    (targets: TrackItem[], opts?: { cover?: boolean; group?: string; keepRedo?: boolean }) => {
-      if (targets.length === 0) return
+    (
+      targets: TrackItem[],
+      opts?: { cover?: boolean; group?: string; keepRedo?: boolean; files?: FileStep },
+    ) => {
+      if (targets.length === 0 && !opts?.files) return
       const top = stack.current.at(-1)
       const joining = top && opts?.group !== undefined && opts.group === topGroup.current
       if (!joining) letGo()
@@ -219,10 +242,13 @@ export function useMetaUndo(
         return
       }
       stack.current.push(fresh)
+      if (opts?.files) fileSteps.current.set(fresh, opts.files)
       if (opts?.group !== undefined && !opts.keepRedo)
         displaced.current = { entry: fresh, redo: undone }
       if (stack.current.length <= MAX_META_UNDO) return
       const dropped = stack.current.shift() ?? []
+      fileSteps.current.get(dropped)?.forget()
+      fileSteps.current.delete(dropped)
       revokeDisplacedCovers(coversOf([dropped]), held())
     },
     [held, letGo],
@@ -281,37 +307,100 @@ export function useMetaUndo(
     [tracksRef, setTracks, stacked],
   )
 
+  const dropFiles = useCallback(
+    (side: string): void => {
+      const dropped = stack.current.filter((entry) => fileSteps.current.get(entry)?.side === side)
+      stack.current = stack.current.filter((entry) => !dropped.includes(entry))
+      for (const entry of dropped) {
+        fileSteps.current.get(entry)?.forget()
+        fileSteps.current.delete(entry)
+      }
+      if (dropped.length > 0) revokeDisplacedCovers(coversOf(dropped), held())
+    },
+    [held],
+  )
+
+  const takeBack = useCallback(
+    async (entry: MetaSnapshot[], files: FileStep): Promise<void> => {
+      if (takingBack.current) return
+      takingBack.current = true
+      try {
+        const undone = await files.undo()
+        if (undone === 'never') dropFiles(files.side)
+        if (undone === 'none' || undone === 'never') return
+        fileSteps.current.delete(entry)
+        stack.current = stack.current.filter((other) => other !== entry)
+        // The steps undone before this one were taken over its files, and rows now gone.
+        const above = redoStack.current
+        redoStack.current = []
+        restore(entry, { current: [] }, { toMatched: false, report: () => {} })
+        revokeDisplacedCovers(coversOf(above), held())
+        if (undone === 'some') dropFiles(files.side)
+      } finally {
+        takingBack.current = false
+      }
+    },
+    [restore, held, dropFiles],
+  )
+
   const step = useCallback(
     (
       from: { current: MetaSnapshot[][] },
       to: { current: MetaSnapshot[][] },
       flip: { toMatched: boolean; report: (ids: string[]) => void },
+      tagsOnly = false,
     ): number => {
       topGroup.current = undefined
       letGo()
-      for (let entry = from.current.pop(); entry; entry = from.current.pop()) {
+      for (;;) {
+        const at = from.current.findLastIndex((e) => !tagsOnly || !fileSteps.current.has(e))
+        const entry = from.current[at]
+        if (!entry) return 0
+        const files = fileSteps.current.get(entry)
+        if (files) {
+          void takeBack(entry, files)
+          return 0
+        }
+        from.current.splice(at, 1)
         const restored = restore(entry, to, flip)
         if (restored > 0) return restored
       }
-      return 0
     },
-    [restore, letGo],
+    [restore, letGo, takeBack],
   )
 
   const undo = useCallback(
-    () =>
-      step(stack, redoStack, {
-        toMatched: false,
-        report: (ids) => flips.current.onMatchUndone?.(ids),
-      }),
+    (tagsOnly = false) =>
+      takingBack.current
+        ? 0
+        : step(
+            stack,
+            redoStack,
+            {
+              toMatched: false,
+              report: (ids) => flips.current.onMatchUndone?.(ids),
+            },
+            tagsOnly,
+          ),
     [step, flips],
+  )
+  const undoFiles = useCallback(
+    (files: FileStep): void => {
+      const entry = stack.current.findLast(
+        (other) => fileSteps.current.get(other)?.side === files.side,
+      )
+      if (entry && fileSteps.current.get(entry) === files) void takeBack(entry, files)
+    },
+    [takeBack],
   )
   const redo = useCallback(
     () =>
-      step(redoStack, stack, {
-        toMatched: true,
-        report: (ids) => flips.current.onMatchRedone?.(ids),
-      }),
+      takingBack.current
+        ? 0
+        : step(redoStack, stack, {
+            toMatched: true,
+            report: (ids) => flips.current.onMatchRedone?.(ids),
+          }),
     [step, flips],
   )
   const revert = useCallback(
@@ -332,5 +421,15 @@ export function useMetaUndo(
   const canUndo = useCallback(() => stack.current.length > 0, [])
   const canRedo = useCallback(() => redoStack.current.length > 0, [])
 
-  return { record, undo, redo, revert, canUndo, canRedo, heldCovers: stacked }
+  return {
+    record,
+    undo,
+    undoFiles,
+    dropFiles,
+    redo,
+    revert,
+    canUndo,
+    canRedo,
+    heldCovers: stacked,
+  }
 }

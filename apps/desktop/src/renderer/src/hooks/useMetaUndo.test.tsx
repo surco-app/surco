@@ -6,7 +6,7 @@ import { emptyMetadata } from '../../../shared/metadata'
 import type { TrackMetadata } from '../../../shared/types'
 import { trackSignature } from '../lib/dirty'
 import type { TrackItem } from '../types'
-import { MAX_META_UNDO, useMetaUndo } from './useMetaUndo'
+import { type FileStep, type FilesUndone, MAX_META_UNDO, useMetaUndo } from './useMetaUndo'
 
 function track(
   id: string,
@@ -1009,5 +1009,110 @@ describe('useMetaUndo', () => {
     expect(undone).toBe(1)
     expect(result.current.tracks[0].meta.artist).toBe('Alpha')
     expect(result.current.canRedo()).toBe(true)
+  })
+})
+
+describe('a step that moved files', () => {
+  const title = (value: string) => (t: TrackItem) => ({ ...t, meta: { ...t.meta, title: value } })
+  function withStep(undone: () => Promise<FilesUndone> = async () => 'all') {
+    const hook = setup([track('a', { title: 'First' })])
+    const files: FileStep = { side: 'rec', undo: vi.fn(undone), forget: vi.fn() }
+    const retitle = (value: string, step?: FileStep) =>
+      act(() => {
+        hook.result.current.record(hook.result.current.tracks, { files: step })
+        hook.result.current.setTracks((prev) => prev.map(title(value)))
+      })
+    const now = (): string => hook.result.current.tracks[0].meta.title
+    const undo = (tagsOnly?: boolean) => act(async () => void hook.result.current.undo(tagsOnly))
+    return { ...hook, files, retitle, now, undo }
+  }
+
+  it('puts the tags back once its files are, and only once', async () => {
+    const { files, retitle, now, undo, result } = withStep()
+    retitle('Second', files)
+    await undo()
+    expect(files.undo).toHaveBeenCalledTimes(1)
+    expect(now()).toBe('First')
+    expect(result.current.canUndo()).toBe(false)
+  })
+
+  it('stays, tags included, when nothing could be taken back', async () => {
+    const { files, retitle, now, undo } = withStep(async () => 'none')
+    retitle('Second', files)
+    await undo()
+    expect(now()).toBe('Second')
+    await undo()
+    expect(files.undo).toHaveBeenCalledTimes(2)
+  })
+
+  // It would answer the same each time, and no older step could be reached again.
+  it('gives way to the steps below when it can never be taken back', async () => {
+    const { files, retitle, now, undo } = withStep(async () => 'never')
+    retitle('Second')
+    retitle('Third', files)
+    await undo()
+    expect(now()).toBe('Third')
+    expect(files.forget).toHaveBeenCalledTimes(1)
+    // The older step only takes back what still reads as it left it.
+    await undo()
+    expect(files.undo).toHaveBeenCalledTimes(1)
+  })
+
+  it('undoes nothing else while its files are moving', async () => {
+    let finish: (undone: FilesUndone) => void = () => {}
+    const { files, retitle, now, undo } = withStep(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve
+        }),
+    )
+    retitle('Second')
+    retitle('Third', files)
+    await undo()
+    await undo()
+    expect(files.undo).toHaveBeenCalledTimes(1)
+    expect(now()).toBe('Third')
+    await act(async () => finish('all'))
+    expect(now()).toBe('Second')
+  })
+
+  // The notice of a tag edit names that edit, never the files of a side.
+  it('is passed over by the Undo of a notice about tags', async () => {
+    const { files, retitle, now, undo } = withStep()
+    retitle('Second')
+    retitle('Second', files)
+    await undo(true)
+    expect(files.undo).not.toHaveBeenCalled()
+    expect(now()).toBe('First')
+  })
+
+  // The files an older recut of the side would move are not the ones it left.
+  it('takes the older steps of its side with it when only part could go back', async () => {
+    const { files, retitle, undo, result } = withStep(async () => 'some')
+    const older: FileStep = { side: 'rec', undo: vi.fn(), forget: vi.fn() }
+    const other: FileStep = {
+      side: 'other',
+      undo: vi.fn(async (): Promise<FilesUndone> => 'all'),
+      forget: vi.fn(),
+    }
+    retitle('A', other)
+    retitle('B', older)
+    retitle('C', files)
+    act(() => result.current.undoFiles(older))
+    expect(older.undo).not.toHaveBeenCalled()
+    await undo()
+    expect(older.forget).toHaveBeenCalledTimes(1)
+    await undo()
+    expect(older.undo).not.toHaveBeenCalled()
+    expect(other.undo).toHaveBeenCalledTimes(1)
+  })
+
+  it('is told when it falls off the history', () => {
+    const { files, retitle } = withStep()
+    retitle('0', files)
+    for (let i = 1; i < MAX_META_UNDO; i++) retitle(String(i))
+    expect(files.forget).not.toHaveBeenCalled()
+    retitle('last')
+    expect(files.forget).toHaveBeenCalledTimes(1)
   })
 })

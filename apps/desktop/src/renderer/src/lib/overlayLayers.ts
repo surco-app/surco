@@ -1,3 +1,4 @@
+import type { Side } from '../../../shared/sides'
 import type { TransferRequest } from '../../../shared/transferPlan'
 import type { SourceNode, UsbProgram } from '../../../shared/types'
 import type { ActiveModal } from '../hooks/useOverlays'
@@ -14,6 +15,8 @@ export type CopiesOpening = {
 
 export type SplitSideOpening = {
   track: TrackItem
+  // Set to change the cuts of a side already split.
+  side?: Side
   key: number
 }
 

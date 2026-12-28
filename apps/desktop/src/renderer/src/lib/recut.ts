@@ -1,6 +1,10 @@
-import type { Side, SideSong } from '../../../shared/sides'
+import type { Side, SideRelease, SideSong } from '../../../shared/sides'
+import type { SessionEdit } from '../../../shared/types'
 import type { TrackItem } from '../types'
+import { splitPosition } from './position'
+import { piecePositions } from './sideRelease'
 import type { Stretch } from './sideSplit'
+import { ownDials } from './sides'
 
 // What becomes of one range of the new cuts.
 export type RecutPiece =
@@ -74,7 +78,12 @@ export function planRecut(
 }
 
 // Its file is what the DJ has in Music or in a program, no longer a piece only Surco knows.
-function isDelivery({ inputPath, outputPath, inputBaked, musicPersistentId }: TrackItem): boolean {
+export function isDelivery({
+  inputPath,
+  outputPath,
+  inputBaked,
+  musicPersistentId,
+}: TrackItem): boolean {
   return !!inputBaked || !!musicPersistentId || inputPath === outputPath
 }
 
@@ -88,5 +97,170 @@ export function retiredPaths(plan: RecutPiece[], side: Side, tracks: TrackItem[]
   return replaced.flatMap(({ trackId }) => {
     const track = tracks.find((t) => t.id === trackId)
     return track && !isDelivery(track) ? [track.inputPath] : []
+  })
+}
+
+// A song split in turn is the recording of its own side, and no recording is ever retired.
+export function filesToRetire(
+  plan: RecutPiece[],
+  side: Side,
+  sides: Side[],
+  tracks: TrackItem[],
+): string[] {
+  const ids = new Set(sides.map(({ recordingId }) => recordingId))
+  const recordings = new Set(tracks.filter((t) => ids.has(t.id)).map((t) => t.inputPath))
+  return retiredPaths(plan, side, tracks).filter((path) => !recordings.has(path))
+}
+
+// Whether the new cuts leave the songs just as they are.
+export function sameSongs(plan: RecutPiece[], songs: SideSong[]): boolean {
+  return (
+    plan.length === songs.length &&
+    plan.every((piece, i) => piece.kind !== 'write' && piece.trackId === songs[i].trackId)
+  )
+}
+
+// The converted songs whose correction comes in as a new one, still to convert.
+export function convertedAgain(plan: RecutPiece[], tracks: TrackItem[]): number {
+  return plan.filter((piece) => {
+    const from = piece.kind === 'write' && tracks.find((t) => t.id === piece.from)
+    return from && isConverted(from)
+  }).length
+}
+
+// One song per range, as a side has always had them. `idOf` names the row of a new piece.
+export function recutSongs(
+  side: Side,
+  plan: RecutPiece[],
+  ranges: Stretch[],
+  tracks: TrackItem[],
+  idOf: (at: number) => string,
+): SideSong[] {
+  return plan.map((piece, at): SideSong => {
+    const range = ranges[at]
+    if (piece.kind === 'keep')
+      return side.songs.find((song) => song.trackId === piece.trackId) as SideSong
+    // Several songs off the list can share an empty id, so the one meant is told by its place.
+    if (piece.kind === 'gone')
+      return side.songs
+        .filter((song) => song.trackId === piece.trackId)
+        .reduce((a, b) => (sharedMs(asCut(b), range) > sharedMs(asCut(a), range) ? b : a))
+    const from = side.songs.find((song) => song.trackId === piece.from)
+    const row = tracks.find((t) => t.id === piece.from)
+    return {
+      trackId: idOf(at),
+      startSec: range.startSec,
+      endSec: range.endSec,
+      declick: (row && ownDialsOf(side, row).declick) ?? side.declick,
+      ...(from?.ownVolume && { ownVolume: from.ownVolume }),
+    }
+  })
+}
+
+// The dials a song set for itself. The rest are the side's, which puts them on whoever has none.
+export function ownDialsOf(
+  side: Side,
+  track: TrackItem,
+): Pick<Partial<TrackItem>, 'normalize' | 'declick'> {
+  const own = ownDials(side, track)
+  const { normalize, declick } = track
+  return {
+    // Measured on the old piece, so its number is only a stand-in for the new one.
+    ...(own.normalize &&
+      normalize && {
+        normalize: normalize.wholeSide ? { ...normalize, sideUnmeasured: true } : normalize,
+      }),
+    ...(own.declick && { declick }),
+  }
+}
+
+// What a song written again takes from the old one. Its trim, its cues and what its file carries
+// are of other audio, and its dials go on the row apart (ownDialsOf).
+export function inheritedEdit(from: TrackItem): SessionEdit {
+  const { meta, coverUrl, coverPath, coverRemoved, coverPicked, embeddedCover } = from
+  const { matched, autoMatched, matchConfidence, matchProvider, appliedRelease } = from
+  // The art inside the old file is not in the new one, so it is asked of the release again.
+  const embedded = !coverPath && coverUrl !== undefined && coverUrl === embeddedCover
+  return {
+    meta,
+    coverUrl: (embedded && appliedRelease?.cover?.wrote.url) || coverUrl,
+    coverPath,
+    coverRemoved,
+    coverPicked,
+    matched,
+    autoMatched,
+    matchConfidence,
+    matchProvider,
+    appliedRelease,
+    handEdited: from.handEdited,
+    outputName: from.outputName,
+  }
+}
+
+// The place each song has on the record, as a release writes it on its tags.
+export function songPlaces(count: number, release: SideRelease | undefined): string[] {
+  const entries = Array.from({ length: count }, (_, i) => release?.entries[i] ?? undefined)
+  const positions = piecePositions(entries, release?.side)
+  return entries.map((entry, i) => entry?.position ?? positions[i])
+}
+
+// The number of a song that changed place. One that is not what its old place gave it was typed,
+// or never asked for, and stays.
+export function movedNumber(
+  { meta, appliedRelease }: Pick<TrackItem, 'meta' | 'appliedRelease'>,
+  was: string,
+  now: string,
+): Pick<TrackItem, 'meta' | 'appliedRelease'> | null {
+  const old = splitPosition(was)
+  const next = splitPosition(now)
+  if (was === now || meta.trackNumber !== old.track || (meta.discNumber ?? '') !== old.disc)
+    return null
+  const place = { trackNumber: next.track, discNumber: next.disc }
+  return {
+    meta: { ...meta, ...place },
+    // Or the next release would take the number for one the DJ typed.
+    appliedRelease: appliedRelease && {
+      ...appliedRelease,
+      wrote: { ...appliedRelease.wrote, ...place },
+      before: { trackNumber: '', discNumber: '', ...appliedRelease.before },
+    },
+  }
+}
+
+const NUMBERED = / \(\d+\)(\.[^.]+)$/
+
+// Where each new piece is after an undo, by the path it was written at. A piece that is not here
+// was removed. One that let its old file in is under its own name with a number, or under the
+// hidden one it had while it was moved.
+export function piecesLeft(paths: string[], notRemoved: string[]): Map<string, string> {
+  const at = new Map<string, string>()
+  const own = new Set(paths)
+  for (const path of notRemoved) if (own.has(path)) at.set(path, path)
+  const missing = paths.filter((path) => !at.has(path))
+  for (const path of notRemoved) {
+    if (own.has(path)) continue
+    const plain = path.replace(NUMBERED, '$1')
+    const hidden = path.replace(/([\\/])\.([^\\/]*)\.tmp-[0-9a-f]{8}(\.[^.]+)$/i, '$1$2$3')
+    const from = missing.find((p) => p === plain || p === hidden)
+    if (from) at.set(from, path)
+  }
+  return at
+}
+
+// The songs of a side whose recut was taken back. A song kept through it is as it is now, and
+// one whose file could not come back leaves its place to the piece that took it.
+export function undoneSongs(
+  before: Side,
+  after: Side,
+  plan: RecutPiece[],
+  isBack: (trackId: string) => boolean,
+): SideSong[] {
+  return before.songs.map((song) => {
+    if (song.trackId === '') return song
+    const same = after.songs.find((s) => s.trackId === song.trackId)
+    if (same) return same
+    if (isBack(song.trackId)) return song
+    const at = plan.findIndex((piece) => piece.kind === 'write' && piece.from === song.trackId)
+    return after.songs[at] ?? song
   })
 }

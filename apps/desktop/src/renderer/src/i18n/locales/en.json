@@ -1940,7 +1940,11 @@
     "removeRelease": "Remove the release",
     "noTracks": "This release has no tracks",
     "split_one": "Split into {{count}} track",
-    "split_other": "Split into {{count}} tracks"
+    "split_other": "Split into {{count}} tracks",
+    "update_one": "Update {{count}} track",
+    "update_other": "Update {{count}} tracks",
+    "convertedAgain_one": "{{count}} converted track comes back as new",
+    "convertedAgain_other": "{{count}} converted tracks come back as new"
   },
   "side": {
     "title": "Side",

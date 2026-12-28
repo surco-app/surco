@@ -1743,11 +1743,13 @@ export function useTrackLibrary({
           : [],
       )
       const removed = leaving.filter((t) => !stays.has(t.id))
-      setTracks((prev) =>
-        prev.flatMap((t) =>
+      const without = (list: TrackItem[]): TrackItem[] =>
+        list.flatMap((t) =>
           stays.has(t.id) ? [{ ...t, inFiles: false }] : drop.has(t.id) ? [] : [t],
-        ),
-      )
+        )
+      // At once in the ref too: new cuts can put another file at the path of one that leaves.
+      tracksRef.current = without(tracksRef.current)
+      setTracks(without)
       setSelection((s) => ({
         ids: s.ids.filter((id) => !drop.has(trackIdOfKey(id))),
         anchor: s.anchor && drop.has(trackIdOfKey(s.anchor)) ? null : s.anchor,

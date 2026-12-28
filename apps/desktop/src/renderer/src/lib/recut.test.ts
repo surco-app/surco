@@ -1,7 +1,18 @@
 import { describe, expect, it } from 'vitest'
 import type { Side, SideSong } from '../../../shared/sides'
 import type { TrackItem } from '../types'
-import { isConverted, planRecut, retiredPaths } from './recut'
+import {
+  filesToRetire,
+  inheritedEdit,
+  isConverted,
+  movedNumber,
+  ownDialsOf,
+  piecesLeft,
+  planRecut,
+  recutSongs,
+  retiredPaths,
+  undoneSongs,
+} from './recut'
 import { withBakedTrim } from './sides'
 
 const declick = { mode: 'off', noise: 'off' } as const
@@ -169,5 +180,147 @@ describe('isConverted', () => {
     expect(isConverted(row('one', { outputPath: '/usb/one.aiff' }))).toBe(true)
     expect(isConverted(row('one', { inputBaked: {} }))).toBe(true)
     expect(isConverted(row('one', { musicPersistentId: 'ABC' }))).toBe(true)
+  })
+})
+
+describe('filesToRetire', () => {
+  // A song split in turn is the recording of another side, whose own cuts are read from it.
+  it('leaves the recording of another side where it is', () => {
+    const plan = planRecut(songs, [range(0, 600)], all)
+    const tracks = [row('one'), row('two'), row('three')]
+    const inTurn = { ...sideOf([]), recordingId: 'two' }
+    expect(filesToRetire(plan, sideOf(songs), [sideOf(songs), inTurn], tracks)).toEqual([
+      '/music/side/one.wav',
+      '/music/side/three.wav',
+    ])
+  })
+})
+
+describe('movedNumber', () => {
+  const at = (
+    trackNumber: string,
+    discNumber = '',
+  ): Pick<TrackItem, 'meta' | 'appliedRelease'> => ({
+    meta: { trackNumber, discNumber, title: 'T' } as TrackItem['meta'],
+    appliedRelease: { before: {}, wrote: { title: 'T', trackNumber } },
+  })
+
+  it('gives a song that changed place its new number, as the release would write it', () => {
+    const moved = movedNumber(at('A2'), 'A2', 'A3')
+    expect(moved?.meta).toMatchObject({ title: 'T', trackNumber: 'A3', discNumber: '' })
+    // Or the next release would take it for one the DJ typed, and leave it.
+    expect(moved?.appliedRelease?.wrote).toMatchObject({ title: 'T', trackNumber: 'A3' })
+    expect(movedNumber(at('2', '1'), '1-2', '1-3')?.meta).toMatchObject({
+      trackNumber: '3',
+      discNumber: '1',
+    })
+  })
+
+  it('leaves alone a number typed, one never asked for, and a song that stays', () => {
+    expect(movedNumber(at('7'), 'A2', 'A3')).toBeNull()
+    expect(movedNumber(at(''), 'A2', 'A3')).toBeNull()
+    expect(movedNumber(at('A2'), 'A2', 'A2')).toBeNull()
+  })
+})
+
+describe('what a song written again takes from the old one', () => {
+  const whole = { mode: 'peak', targetLufs: -9, truePeakDb: -1, wholeSide: true } as const
+
+  it('takes only the dials it had of its own', () => {
+    const side = sideOf(songs)
+    const same = { normalize: { ...side.each, mode: 'none' }, declick } as const
+    expect(ownDialsOf(side, row('one', same))).toEqual({})
+    const strong = { mode: 'strong', noise: 'off' } as const
+    expect(ownDialsOf(side, row('one', { ...same, declick: strong }))).toEqual({ declick: strong })
+    // Its peak was measured with the old piece.
+    const raised = { ...whole, peakDb: -4 }
+    expect(ownDialsOf(side, row('one', { ...same, normalize: raised })).normalize).toEqual({
+      ...raised,
+      sideUnmeasured: true,
+    })
+  })
+
+  it('leaves behind what is of the old audio', () => {
+    const from = row('one', {
+      handEdited: true,
+      matched: true,
+      trim: { startSec: 2 },
+      musicPersistentId: 'ABC',
+      inputBaked: {},
+      outputPath: '/out/one.aiff',
+    })
+    const edit = inheritedEdit(from)
+    expect(edit).toMatchObject({ handEdited: true, matched: true })
+    for (const key of ['trim', 'musicPersistentId', 'inputBaked', 'outputPath', 'normalize'])
+      expect(edit).not.toHaveProperty(key)
+  })
+
+  // The new file carries no picture, so the one inside the old file cannot be read from it.
+  it('asks the release again for the art that was only inside the old file', () => {
+    const wrote = { url: 'https://img/luz.jpg' }
+    const from = row('one', {
+      coverUrl: 'surco-thumb://one',
+      embeddedCover: 'surco-thumb://one',
+      appliedRelease: { before: {}, wrote: {}, cover: { before: {}, wrote } },
+    })
+    expect(inheritedEdit(from).coverUrl).toBe(wrote.url)
+    expect(inheritedEdit({ ...from, embeddedCover: undefined }).coverUrl).toBe(from.coverUrl)
+  })
+})
+
+describe('recutSongs', () => {
+  it('keeps the whole of a song that stays and starts the rest from their cuts', () => {
+    const [{ songs: baked }] = withBakedTrim([sideOf(songs)], 'one', { startSec: 3 })
+    const strong = { mode: 'strong', noise: 'off' } as const
+    const side = sideOf([baked[0], { ...baked[1], ownVolume: 'other' }, baked[2]])
+    const tracks = [row('one'), row('two', { declick: strong }), row('three')]
+    const ranges = [range(0, 200), range(202, 390), range(390, 500), range(500, 600)]
+    const plan = planRecut(side.songs, ranges, all)
+    const next = recutSongs(side, plan, ranges, tracks, (at) => `new${at}`)
+    expect(next[0]).toBe(side.songs[0])
+    expect(next[1]).toEqual({
+      trackId: 'new1',
+      startSec: 202,
+      endSec: 390,
+      declick: strong,
+      ownVolume: 'other',
+    })
+    expect(next.slice(2).map((s) => s.ownVolume)).toEqual([undefined, undefined])
+  })
+
+  // Reopened, every song off the list has the same empty id.
+  it('tells the songs off the list apart by their place', () => {
+    const lost = [song('', 0, 200), song('', 202, 400), song('three', 400, 600)]
+    const ranges = lost.map(({ startSec, endSec }) => range(startSec, endSec))
+    const plan = planRecut(lost, ranges, new Set(['three']))
+    expect(recutSongs(sideOf(lost), plan, ranges, [row('three')], String)).toEqual(lost)
+  })
+})
+
+describe('piecesLeft', () => {
+  const [a, b, c] = ['A1', 'A2', 'A3'].map((name) => `/m/${name}.wav`)
+
+  it('finds each piece still on disk, whatever name it was left with', () => {
+    const left = piecesLeft([a, b, c], ['/m/A1 (2).wav', b])
+    expect([...left]).toEqual([
+      [b, b],
+      [a, '/m/A1 (2).wav'],
+    ])
+    expect(piecesLeft([a], ['/m/.A1.tmp-12ab34cd.wav']).get(a)).toBe('/m/.A1.tmp-12ab34cd.wav')
+    expect(piecesLeft(['C:\\m\\A1.wav'], ['C:\\m\\.A1.tmp-12ab34cd.wav']).size).toBe(1)
+  })
+})
+
+describe('undoneSongs', () => {
+  it('leaves its place to the new piece of a song whose file could not come back', () => {
+    const before = sideOf(songs)
+    const ranges = [range(0, 190), range(190, 400), range(400, 600)]
+    const plan = planRecut(songs, ranges, all)
+    const after = sideOf(
+      recutSongs(before, plan, ranges, [row('one'), row('two'), row('three')], (at) => `new${at}`),
+    )
+    const undone = undoneSongs(before, after, plan, (id) => id !== 'two')
+    expect(undone.map((s) => s.trackId)).toEqual(['one', 'new1', 'three'])
+    expect(undone[1].startSec).toBe(190)
   })
 })

@@ -1940,7 +1940,11 @@
     "removeRelease": "Togli il disco",
     "noTracks": "Questo disco non ha brani",
     "split_one": "Dividi in {{count}} brano",
-    "split_other": "Dividi in {{count}} brani"
+    "split_other": "Dividi in {{count}} brani",
+    "update_one": "Aggiorna {{count}} brano",
+    "update_other": "Aggiorna {{count}} brani",
+    "convertedAgain_one": "{{count}} brano già convertito torna come nuovo",
+    "convertedAgain_other": "{{count}} brani già convertiti tornano come nuovi"
   },
   "side": {
     "title": "Lato",

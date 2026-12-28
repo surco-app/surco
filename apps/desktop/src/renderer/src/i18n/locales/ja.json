@@ -1940,7 +1940,11 @@
     "removeRelease": "リリースを外す",
     "noTracks": "このリリースにはトラックがありません",
     "split_one": "{{count}} トラックに分割",
-    "split_other": "{{count}} トラックに分割"
+    "split_other": "{{count}} トラックに分割",
+    "update_one": "{{count}} トラックを更新",
+    "update_other": "{{count}} トラックを更新",
+    "convertedAgain_one": "変換済みの {{count}} トラックは未変換に戻ります",
+    "convertedAgain_other": "変換済みの {{count}} トラックは未変換に戻ります"
   },
   "side": {
     "title": "片面",

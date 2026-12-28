@@ -31,6 +31,7 @@ import {
   programOf,
 } from '../../shared/djProgram'
 import { EMBEDDING_TOTAL_MB } from '../../shared/embeddingAssets'
+import { errorWithKey } from '../../shared/errorKeys'
 import { SAME_CLOCK_FILE } from '../../shared/gridEdit'
 import type { GridReviewEntry } from '../../shared/gridReview'
 import { MATCHING_ID } from '../../shared/matching'
@@ -75,12 +76,14 @@ import type {
   RekordboxQueueState,
   RekordboxQueueUnfiled,
   RekordboxQueueWritten,
+  ReleaseTrack,
   ReviewedFileUpdate,
   SearchHints,
   SearchProviderId,
   Settings,
   SourceNode,
   SourcePlaylistEntry,
+  SplitPiece,
   ThemePref,
   TrackMetadata,
   TrashEntry,
@@ -121,7 +124,7 @@ import type { SessionDestination } from './components/SessionWizard'
 import { SidebarPanel } from './components/SidebarPanel'
 import { flattenPlaylists } from './components/SourceTree'
 import { FOOTER_BAR } from './components/SplitButton'
-import type { SideResult } from './components/SplitSideModal'
+import type { Recut, SideResult } from './components/SplitSideModal'
 import { ToastStack } from './components/ToastStack'
 import { Toolbar } from './components/Toolbar'
 import { TopProgressBar } from './components/TopProgressBar'
@@ -151,6 +154,7 @@ import { type RowFit, useFitScores } from './hooks/useFitScores'
 import { gridFingerprintOf, useGridChecks } from './hooks/useGridChecks'
 import { useGridReviews } from './hooks/useGridReviews'
 import { useKeyboardShortcuts } from './hooks/useKeyboardShortcuts'
+import { useLatest } from './hooks/useLatest'
 import { useLaunchModals } from './hooks/useLaunchModals'
 import { useLibraryCheckToast } from './hooks/useLibraryCheckToast'
 import { useLibraryCopyVerdicts } from './hooks/useLibraryCopyVerdicts'
@@ -169,7 +173,7 @@ import { useMatchingPathPairs } from './hooks/useMatchingPathPairs'
 import { useMatchingSuggestions } from './hooks/useMatchingSuggestions'
 import { useMediaSession } from './hooks/useMediaSession'
 import { useMetadataClipboard } from './hooks/useMetadataClipboard'
-import { useMetaUndo } from './hooks/useMetaUndo'
+import { type FileStep, type FilesUndone, useMetaUndo } from './hooks/useMetaUndo'
 import { fitOverflow } from './hooks/useMiddleTruncatedTitle'
 import { type DeckTrack, useMixDecks } from './hooks/useMixDecks'
 import { type SettingsTab, useOverlays } from './hooks/useOverlays'
@@ -356,6 +360,18 @@ import { needsDiscogsPrefetch } from './lib/prefetch'
 import { readingBeforeTotal, similarSweep, sweepTasks } from './lib/progress'
 import { withCachedQualityTag } from './lib/qualityTag'
 import {
+  filesToRetire,
+  inheritedEdit,
+  isDelivery,
+  movedNumber,
+  ownDialsOf,
+  piecesLeft,
+  type RecutPiece,
+  recutSongs,
+  songPlaces,
+  undoneSongs,
+} from './lib/recut'
+import {
   clearWrittenPlaylists,
   discardPlaylistEdits,
   filedPicks,
@@ -424,12 +440,15 @@ import {
   newSide,
   ownDials,
   presentSides,
+  presentSongs,
   recordingIds,
   removalTargets,
+  restamp,
   sideDial,
   sideOfRecording,
   sideOfSong,
   withoutRecordings,
+  withRowRenamed,
 } from './lib/sides'
 import {
   canEdit,
@@ -1347,6 +1366,13 @@ export default function App(): React.JSX.Element {
   const [missingFiles, setMissingFiles] = useState<Record<string, number>>({})
   // The search each track of a split side is waiting for its file to be read to take, by path.
   const splitSearches = useRef(new Map<string, string>())
+  // The songs whose files new cuts are writing or an undo is putting back, with their recording.
+  const recutting = useRef<ReadonlySet<string>>(new Set())
+  // The files in Music whose row left the list: an undo of the cuts that wrote one must not
+  // delete it, and main does not ask Music.
+  const leftInMusic = useRef(new Set<string>())
+  // The new id of each row that started over, for an undo that knows the old one.
+  const startedOver = useRef<[from: string, to: string][]>([])
   const {
     tracks,
     pendingNew,
@@ -1389,6 +1415,7 @@ export default function App(): React.JSX.Element {
     setSelection,
     onForget: (id, rebuiltAs) => {
       renameSideRow(id, rebuiltAs)
+      startedOver.current.push([id, rebuiltAs])
       discogsPrefetched.current.delete(id)
       viewCache.current.delete(id)
       forgetAutoMatch(id)
@@ -1409,6 +1436,7 @@ export default function App(): React.JSX.Element {
         viewCache.current.delete(track.id)
         forgetAutoMatch(track.id)
         splitSearches.current.delete(track.inputPath)
+        if (track.musicPersistentId) leftInMusic.current.add(track.inputPath)
       }
       // Added again, they are files like any other.
       releaseAutoMatchPaths(removed.map((t) => t.inputPath))
@@ -1814,8 +1842,8 @@ export default function App(): React.JSX.Element {
   const [transferModal, setTransferModal] = useState<TransferOpening | null>(null)
   const [splitSide, setSplitSide] = useState<SplitSideOpening | null>(null)
   const splitSideOpenings = useRef(0)
-  const openSplitSide = (track: TrackItem | null): void => {
-    if (track) setSplitSide({ track, key: ++splitSideOpenings.current })
+  const openSplitSide = (track: TrackItem | null, side?: Side): void => {
+    if (track) setSplitSide({ track, side, key: ++splitSideOpenings.current })
   }
   const usbPhase = useUsbExportState((s) => s.phase)
   const usbRunning = useUsbExportState(isRunning)
@@ -2304,6 +2332,7 @@ export default function App(): React.JSX.Element {
     renameRow: renameSideRow,
     bakeTrim: bakeSideTrim,
   } = useSides({ tracks, updateTrack })
+  const sidesNow = useLatest(sides)
   const { settleDial } = useSidePeaks({ sides, tracks, updateTrack })
   // Sides exist only among the DJ's own files.
   const listedSides = browser.source === null ? sides : NO_SIDES
@@ -2442,10 +2471,14 @@ export default function App(): React.JSX.Element {
     onMatchUndone: (ids) => declineAutoMatch(ids),
     onMatchRedone: (ids) => allowAutoMatch(ids),
   })
+  const { dropFiles: dropFileSteps } = metaUndo
   // Snapshots the given rows' tags so ⌘Z can roll the batch operation back. Reads
   // through tracksRef so the stable callbacks capturing it never see a stale list.
   const recordTagSnapshot = useStableCallback(
-    (ids: string[], opts?: { cover?: boolean; group?: string; keepRedo?: boolean }) => {
+    (
+      ids: string[],
+      opts?: { cover?: boolean; group?: string; keepRedo?: boolean; files?: FileStep },
+    ) => {
       const set = new Set(ids)
       metaUndo.record(
         tracksRef.current.filter((t) => set.has(t.id)),
@@ -2656,6 +2689,7 @@ export default function App(): React.JSX.Element {
     addTrackToAppleMusic,
     addAllToAppleMusic,
     batching,
+    isConverting,
     batchProgress,
     batchSummary,
     cancelBatch,
@@ -2672,6 +2706,7 @@ export default function App(): React.JSX.Element {
     removeTracks,
     settleDial,
     onTrimBaked: bakeSideTrim,
+    isHeld: (id) => recutting.current.has(id),
     isRecording: (id) => sides.length > 0 && recordingIds(sides, filesView).has(id),
     rememberedPick,
     releaseFile: (path) => releaseFileRef.current(path),
@@ -4590,19 +4625,49 @@ export default function App(): React.JSX.Element {
   // once — the widest tag overwrite in the app — so it snapshots first, like the other
   // batch overwrites do. A wrong release (a reissue with a different tracklist, a
   // same-named LP) is otherwise unrecoverable: the file's own tags are already gone.
+  const applyMatches = useStableCallback(
+    (patches: { id: string; patch: ReleaseMetaPatch }[], provider: SearchProviderId) => {
+      for (const p of patches)
+        updateTrack(p.id, { ...p.patch, matched: true, matchProvider: provider })
+    },
+  )
   const onApplyMatches = useStableCallback(
     (patches: { id: string; patch: ReleaseMetaPatch }[], provider: SearchProviderId) => {
       recordMetaUndo(
         patches.map((p) => p.id),
         { cover: true },
       )
-      for (const p of patches)
-        updateTrack(p.id, { ...p.patch, matched: true, matchProvider: provider })
+      applyMatches(patches, provider)
+    },
+  )
+  const applySideRelease = useStableCallback(
+    (
+      files: (TrackItem | undefined)[],
+      { release, entries }: Pick<SideRelease, 'release' | 'entries'>,
+      apply: typeof applyMatches,
+    ): void => {
+      const patches = releasePatches(
+        files.map((file, i) => ({ file, track: entries[i] ?? undefined })),
+        release,
+        {
+          importFields: importFieldsRef.current,
+          genrePresets: genrePresetsRef.current,
+          ignoredGenres: ignoredGenresRef.current,
+          fullReleaseDate: fullReleaseDateRef.current,
+          replaceLowResCover: replaceLowResCoverRef.current,
+        },
+      )
+      if (patches.length === 0) return
+      apply(patches, release.provider)
+      window.api.recordStat(matchStatKey(release.provider), patches.length)
     },
   )
   // Releases chosen while splitting a side, waiting for the new files to be read: a read that
   // lands later would put the tags of the file back.
-  const [splitMatches, setSplitMatches] = useState<{ paths: string[]; match: SideRelease }[]>([])
+  const [splitMatches, setSplitMatches] = useState<
+    // The undo of new cuts takes these songs away whole, so their tags are no step of their own.
+    { paths: string[]; match: SideRelease; ofRecut?: boolean }[]
+  >([])
   // Sides just cut, for the render that has the rows of their songs.
   const [cutSides, setCutSides] = useState<{ recordingId: string; result: SideResult }[]>([])
   const addSplitTracks = async (recording: TrackItem, result: SideResult): Promise<void> => {
@@ -4635,8 +4700,279 @@ export default function App(): React.JSX.Element {
         trackId: tracks.find((t) => t.inputPath === path)?.id ?? '',
       }))
       addSide(newSide(recording, songs, result.cuts, result.release, settings))
+      // Split from the start again, the undo of older cuts would bring other songs under it.
+      dropFileSteps(recordingId)
     }
-  }, [cutSides, tracks, settings, addSide])
+  }, [cutSides, tracks, settings, addSide, dropFileSteps])
+  // The rows a side counts as its songs: one gone from Files can still show in a playlist.
+  const filesNow = (): TrackItem[] => tracksRef.current.filter((t) => t.inFiles)
+  const rowNow = (id: string): TrackItem | undefined => tracksRef.current.find((t) => t.id === id)
+  const songIds = (side: Side): string[] => [
+    side.recordingId,
+    ...side.songs.flatMap(({ trackId }) => trackId || []),
+  ]
+  // Nothing converts these songs meanwhile, nor starts while one of them is being converted.
+  const holdingSongs = async <T,>(ids: string[], work: () => Promise<T>): Promise<T> => {
+    if (ids.some((id) => recutting.current.has(id) || isConverting(id)))
+      throw errorWithKey('writtenByAnotherJob')
+    const mine = new Set(ids)
+    recutting.current = new Set([...recutting.current, ...mine])
+    try {
+      return await work()
+    } finally {
+      recutting.current = new Set([...recutting.current].filter((id) => !mine.has(id)))
+    }
+  }
+  const writeRecut = useStableCallback(
+    (track: TrackItem, side: Side, pieces: SplitPiece[], plan: RecutPiece[]) =>
+      holdingSongs(songIds(side), async () => {
+        const rows = filesNow()
+        const songs = presentSongs(side, rows)
+        const retire = filesToRetire(plan, side, sides, rows)
+        if (pieces.length === 0 && retire.length === 0)
+          return { paths: [], backups: [], left: [], undo: '' }
+        const beside = songs.find((song) => !isDelivery(song))?.inputPath ?? null
+        for (const path of retire) await releaseFileRef.current(path)
+        try {
+          return await window.api.resplitSide(track.inputPath, pieces, retire, beside)
+        } finally {
+          // For the ones still there. One that left is not playing any more.
+          for (const path of retire) reclaimFileRef.current(path)
+        }
+      }),
+  )
+  type RecutDone = {
+    track: TrackItem
+    before: Side
+    after: Side
+    recut: Recut
+    // The rows that left the list for it, and where each one was.
+    leaving: TrackItem[]
+    positions: number[]
+    letGo: () => void
+  }
+  const applyRecut = useStableCallback((track: TrackItem, before: Side, recut: Recut): void => {
+    const { result, plan, left, releaseChanged } = recut
+    const { ranges, paths, cuts, release } = result
+    const recordings = new Set(sides.map(({ recordingId }) => recordingId))
+    const keptIds = new Set(plan.flatMap((p) => (p.kind === 'keep' ? [p.trackId] : [])))
+    const songs = presentSongs(before, filesNow())
+    const kept = songs.filter((song) => keptIds.has(song.id))
+    // A song whose file stays where it was is a finished file of the DJ's: it goes on in the
+    // list, out of the side.
+    const leaving = songs.filter(
+      (song) =>
+        !keptIds.has(song.id) &&
+        !isDelivery(song) &&
+        !recordings.has(song.id) &&
+        !left.includes(song.inputPath),
+    )
+    const standing = tracksRef.current
+    const positions = leaving.map((song) => standing.indexOf(song))
+    const covers = leaving.map((song) => song.coverUrl)
+    const letGo = (): void => {
+      dropHeldTracks(leaving.map((song) => song.id))
+      listUndoCovers.current = listUndoCovers.current.filter((held) => held !== covers)
+      revokeDisplacedCovers(covers, [...tracksRef.current.map((t) => t.coverUrl), ...heldCovers()])
+    }
+    let dismiss = (): void => {}
+    const files: FileStep = {
+      side: before.recordingId,
+      undo: () => {
+        dismiss()
+        return undoRecut({ track, before, after, recut, leaving, positions, letGo })
+      },
+      forget: letGo,
+    }
+    listUndoCovers.current.push(covers)
+    holdTracks(leaving)
+    recordTagSnapshot(
+      kept.map((song) => song.id),
+      { cover: true, files },
+    )
+
+    const was = songPlaces(before.songs.length, before.release)
+    const now = songPlaces(ranges.length, release)
+    const placed = (song: TrackItem, at: number) =>
+      movedNumber(song, was[before.songs.findIndex((s) => s.trackId === song.id)], now[at])
+    // By range: the row of a new piece is only made below.
+    const entryFor = (song: TrackItem | undefined, at: number): ReleaseTrack | null =>
+      (!song || (releaseChanged && !song.handEdited)) && release ? release.entries[at] : null
+    const written = plan.flatMap((piece, at) =>
+      piece.kind === 'write' ? [{ at, from: songs.find((song) => song.id === piece.from) }] : [],
+    )
+
+    removeTracks(
+      leaving.map((song) => song.id),
+      true,
+    )
+    // Until they have their release or their search, or they would go out looking for "A1".
+    holdAutoMatchPaths(paths)
+    const edits = written.flatMap(({ at, from }, i) =>
+      from ? [[paths[i], inheritedEdit({ ...from, ...placed(from, at) })] as const] : [],
+    )
+    seedRestoredEdits(Object.fromEntries(edits))
+    if (paths.length > 0) void addPaths(paths)
+    const idOfPath = new Map(tracksRef.current.map((t) => [t.inputPath, t.id]))
+    const idAt = new Map(written.map(({ at }, i) => [at, idOfPath.get(paths[i]) ?? '']))
+    for (const { at, from } of written)
+      if (from) updateTrack(idAt.get(at) as string, ownDialsOf(before, from))
+    const after: Side = {
+      ...before,
+      cuts,
+      release,
+      songs: recutSongs(before, plan, ranges, songs, (at) => idAt.get(at) as string),
+    }
+    addSide(after, tracksRef.current)
+
+    plan.forEach((piece, at) => {
+      const song = piece.kind === 'keep' && kept.find((t) => t.id === piece.trackId)
+      if (!song) return
+      const entry = entryFor(song, at)
+      if (release && entry)
+        applySideRelease([song], { release: release.release, entries: [entry] }, applyMatches)
+      else {
+        const number = placed(song, at)
+        if (number) updateTrack(song.id, number)
+      }
+    })
+    if (release) {
+      declineAutoMatch([...idAt.values()])
+      releaseAutoMatchPaths(paths)
+      const entries = written.map(({ at, from }) => entryFor(from, at))
+      setSplitMatches((prev) => [...prev, { paths, match: { ...release, entries }, ofRecut: true }])
+    } else
+      written.forEach(({ from }, i) => {
+        splitSearches.current.set(paths[i], from?.query ?? sideQuery(track))
+      })
+    void refreshTrash()
+    const count = plan.filter((piece) => piece.kind !== 'gone').length
+    dismiss = toastReporter.reportUndo(
+      tr('header.batchUpdated', { count }),
+      () => metaUndo.undoFiles(files),
+      undefined,
+      'side-recut',
+    )
+  })
+  const recutOf = ({ track, side: opened }: SplitSideOpening) => {
+    if (!opened) return undefined
+    const side = sideOfRecording(sides, opened.recordingId) ?? opened
+    return {
+      side,
+      tracks: presentSongs(side, filesView),
+      write: (pieces: SplitPiece[], plan: RecutPiece[]) => writeRecut(track, side, pieces, plan),
+      onRecut: (recut: Recut) => {
+        setSplitSide(null)
+        applyRecut(track, side, recut)
+      },
+    }
+  }
+  const undoRecut = useStableCallback(
+    async ({
+      track,
+      recut,
+      leaving,
+      positions,
+      letGo,
+      ...sidesThen
+    }: RecutDone): Promise<FilesUndone> => {
+      const renamed = (side: Side): Side =>
+        startedOver.current.reduce((s, [from, to]) => withRowRenamed([s], from, to)[0], side)
+      const before = renamed(sidesThen.before)
+      const after = renamed(sidesThen.after)
+      const { plan, backups, undo } = recut
+      const { paths } = recut.result
+      const newIds = after.songs.flatMap((s, at) => (plan[at].kind === 'write' ? [s.trackId] : []))
+      const pieceNow = (i: number): TrackItem | undefined => rowNow(newIds[i])
+      const isDelivered = (i: number): boolean => {
+        // Split in turn, it is a recording, and none is ever deleted.
+        if (sideOfRecording(sidesNow.current, newIds[i])) return true
+        const row = pieceNow(i)
+        return row ? isDelivery(row) : leftInMusic.current.has(paths[i])
+      }
+      try {
+        return await holdingSongs([...new Set([...songIds(before), ...newIds])], async () => {
+          // What Backups holds says which song each copy is. Read first: a copy put back leaves it.
+          const pathOf = new Map(
+            (backups.length > 0 ? await window.api.trashList() : []).map((entry) => [
+              entry.id,
+              entry.originalPath,
+            ]),
+          )
+          for (const path of paths) await releaseFileRef.current(path)
+          const keep = paths.filter((_, i) => isDelivered(i))
+          const { notRemoved, notRestored } = undo
+            ? await window.api.undoResplit(track.inputPath, undo, keep)
+            : { notRemoved: [], notRestored: [] }
+          const failed = Math.max(notRemoved.length, notRestored.length)
+          if (failed > 0)
+            toastReporter.reportError(tr('musicReview.done.undoFailed', { count: failed }))
+          const at = piecesLeft(paths, notRemoved)
+          const nothingMoved =
+            failed > 0 &&
+            notRestored.length === backups.length &&
+            at.size === paths.length &&
+            [...at].every(([from, to]) => from === to)
+          // With only finished songs and no file to put back, the side alone goes back.
+          if (nothingMoved && (backups.length > 0 || keep.length < paths.length)) {
+            // A finished song stays where it is however many times this is asked.
+            return keep.length > 0 ? 'never' : 'none'
+          }
+
+          const gone = paths.flatMap((path, i) => {
+            const row = pieceNow(i)
+            const now = at.get(path)
+            if (!row || isDelivered(i)) return []
+            if (now === undefined) return [row.id]
+            if (now !== path)
+              updateTrack(row.id, { inputPath: now, fileName: parseFileName(now).fileName })
+            return []
+          })
+          removeTracks(gone, true)
+          // A song with no copy had no file to set aside, and is as it was.
+          const missing = new Set(notRestored.map((id) => pathOf.get(id)))
+          const unknown = backups.some((id) => !pathOf.has(id))
+          const aside = new Set(backups.map((id) => pathOf.get(id)))
+          const back = leaving.filter(
+            ({ inputPath }) =>
+              notRestored.length === 0 ||
+              (!missing.has(inputPath) && (aside.has(inputPath) || !unknown)),
+          )
+          const backIds = new Set(back.map((song) => song.id))
+          const replaced = new Set(leaving.map((song) => song.id))
+
+          // The dials the side was given since stay, and reach the songs that come back to it.
+          const live = sideOfRecording(sidesNow.current, before.recordingId) ?? after
+          const { declick, volume, each, collapsed } = live
+          const dials = { ...before, declick, volume, each, collapsed }
+          const returning = [
+            ...back.map((song) => heldTrack(song.id) ?? song),
+            ...tracksRef.current.filter((t) => !live.songs.some((s) => s.trackId === t.id)),
+          ]
+          for (const { id, patch } of restamp(before, dials, returning)) updateTrack(id, patch)
+          unforgetAnalysisTracks([...backIds])
+          restoreTracks(
+            back,
+            leaving.flatMap((song, i) => (backIds.has(song.id) ? [positions[i]] : [])),
+          )
+          void seedCachedAnalyses(
+            queryClient,
+            back.map((song) => song.inputPath),
+          )
+          const isBack = (id: string): boolean => !replaced.has(id) || backIds.has(id)
+          addSide({ ...dials, songs: undoneSongs(before, live, plan, isBack) }, tracksRef.current)
+          letGo()
+          void refreshTrash()
+          return failed > 0 ? 'some' : 'all'
+        })
+      } catch (e) {
+        toastReporter.reportError(mainErrorMessage(e, tr, tr('transfer.undoFailed')))
+        return 'none'
+      } finally {
+        for (const path of paths) reclaimFileRef.current(path)
+      }
+    },
+  )
   // The search the results column opens on: the record the recording names, and none when it
   // names none. Given to each track as soon as it is read, before it looks for its own name.
   const seedSplitSearch = useStableCallback((read: TrackItem[]): void => {
@@ -4665,27 +5001,11 @@ export default function App(): React.JSX.Element {
     )
     if (read.length === 0) return
     setSplitMatches((prev) => prev.filter((waiting) => !read.includes(waiting)))
-    for (const { paths, match } of read) {
-      const { provider } = match.release
-      const patches = releasePatches(
-        paths.map((path, i) => ({
-          file: tracks.find((t) => t.inputPath === path),
-          track: match.entries[i] ?? undefined,
-        })),
-        match.release,
-        {
-          importFields: importFieldsRef.current,
-          genrePresets: genrePresetsRef.current,
-          ignoredGenres: ignoredGenresRef.current,
-          fullReleaseDate: fullReleaseDateRef.current,
-          replaceLowResCover: replaceLowResCoverRef.current,
-        },
-      )
-      if (patches.length === 0) continue
-      onApplyMatches(patches, provider)
-      window.api.recordStat(matchStatKey(provider), patches.length)
+    for (const { paths, match, ofRecut } of read) {
+      const files = paths.map((path) => tracks.find((t) => t.inputPath === path))
+      applySideRelease(files, match, ofRecut ? applyMatches : onApplyMatches)
     }
-  }, [tracks, splitMatches, onApplyMatches])
+  }, [tracks, splitMatches, applySideRelease, applyMatches, onApplyMatches])
   // The editor's done menu over a selection: a deliberate "convert again", so done tracks
   // are in — the plain batch gate skipped them and the menu converted nothing (06/11).
   const onProcessAllSelected = useStableCallback(() =>
@@ -4965,6 +5285,7 @@ export default function App(): React.JSX.Element {
   )
   const onOpenRename = useStableCallback(overlays.openRename)
   const onSplitSide = useStableCallback(() => openSplitSide(selected))
+  const onRecutSide = useStableCallback(() => openSplitSide(selected, openSide))
   // How the last trim or rename over a selection ended, said under its button.
   type BulkDone = {
     forIds: string
@@ -7339,16 +7660,17 @@ export default function App(): React.JSX.Element {
   // Rolls back the last batch tag operation and says how many rows came back —
   // silence would leave the user unsure whether anything was restored. A tag notice's Undo
   // runs this alone: its card names a tag edit, never another notice's action.
-  const undoTags = useStableCallback(() => {
-    const count = metaUndo.undo()
+  const takeTagsBack = (tagsOnly: boolean): void => {
+    const count = metaUndo.undo(tagsOnly)
     if (count > 0) setNotice(tr('notices.undoneMeta', { count }))
-  })
+  }
+  const undoTags = useStableCallback(() => takeTagsBack(true))
   // ⌘Z: a notice still offering its own Undo (Reviewed) comes first, since it is what the DJ
   // just did and can read on screen; otherwise the tag undo above.
   const undoMeta = useStableCallback(() => {
     const shortcut = takeShortcutUndo()
     if (shortcut) return shortcut()
-    undoTags()
+    takeTagsBack(false)
   })
   const redoMeta = useStableCallback(() => {
     const count = metaUndo.redo()
@@ -8833,7 +9155,7 @@ export default function App(): React.JSX.Element {
                                 gate={openSideGate}
                                 libraryIndex={libraryIndex}
                                 onChange={(patch) => changeSide(openSide.recordingId, patch)}
-                                onRecut={onSplitSide}
+                                onRecut={onRecutSide}
                                 onFindRelease={findSideRelease}
                                 onConvert={() => onProcessSelected()}
                                 onConvertAgain={onProcessSideAgain}
@@ -9170,6 +9492,7 @@ export default function App(): React.JSX.Element {
                   <SplitSideModal
                     key={splitSide.key}
                     track={splitSide.track}
+                    recut={recutOf(splitSide)}
                     onClose={() => setSplitSide(null)}
                     onSplit={(result) => {
                       setSplitSide(null)

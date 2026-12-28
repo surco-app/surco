@@ -1940,7 +1940,11 @@
     "removeRelease": "Retirer la release",
     "noTracks": "Cette release n’a pas de morceaux",
     "split_one": "Séparer en {{count}} morceau",
-    "split_other": "Séparer en {{count}} morceaux"
+    "split_other": "Séparer en {{count}} morceaux",
+    "update_one": "Mettre à jour {{count}} morceau",
+    "update_other": "Mettre à jour {{count}} morceaux",
+    "convertedAgain_one": "{{count}} morceau déjà converti revient comme nouveau",
+    "convertedAgain_other": "{{count}} morceaux déjà convertis reviennent comme nouveaux"
   },
   "side": {
     "title": "Face",

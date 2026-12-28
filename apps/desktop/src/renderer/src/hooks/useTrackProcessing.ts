@@ -104,6 +104,8 @@ interface Params {
   removeTracks?: (ids: string[], everywhere?: boolean) => void
   // The recording of a side is never converted, not even one split after a run had queued it.
   isRecording?: (id: string) => boolean
+  // Its files are being rewritten by new cuts of its side.
+  isHeld?: (id: string) => boolean
   // The volume of a song raised with its whole side, once that is measured; undefined when it
   // could not be, and the song goes out with no gain (see useSidePeaks).
   settleDial?: (track: TrackItem, run: number) => Promise<NormalizeConfig | undefined>
@@ -201,6 +203,8 @@ interface TrackProcessing {
   addTrackToAppleMusic: (id: string) => Promise<void>
   addAllToAppleMusic: (ids: string[]) => Promise<void>
   batching: boolean
+  // Being converted, or waiting for its turn in the batch that runs.
+  isConverting: (id: string) => boolean
   batchProgress: { done: number; total: number }
   batchSummary: BatchSummary | null
   cancelBatch: () => void
@@ -237,6 +241,7 @@ export function useTrackProcessing({
   refreshTrackFromDisk,
   removeTracks,
   isRecording,
+  isHeld,
   settleDial,
   onTrimBaked,
   onNormalizeSkipped,
@@ -378,6 +383,11 @@ export function useTrackProcessing({
     return () => clearTimeout(id)
   }, [batchSummary])
 
+  const refuseHeld = (id: string): 'skipped' => {
+    updateTrack(id, { skipReason: tr('errors.writtenByAnotherJob') })
+    return 'skipped'
+  }
+
   // The checks a track passes before anything is written from its form: the row must still be
   // there and idle, and hold the file's own tags with every required field filled.
   // Gives the track as it stands after any re-read, or the outcome to report instead.
@@ -386,6 +396,7 @@ export function useTrackProcessing({
     // A track removed after being queued was a user decision, not a failure — count
     // it as skipped so the summary never reports an error with no visible row.
     if (!track || isRecording?.(id)) return 'skipped'
+    if (isHeld?.(id)) return refuseHeld(id)
     // Already mid-conversion: the user hand-converted (or ⌘⏎'d) a still-idle track a
     // running batch had queued, or vice versa. A second job would write the same
     // output path at the same time — whoever started first owns the conversion.
@@ -571,6 +582,8 @@ export function useTrackProcessing({
         onKeptAsIs?.(track.listLabel)
         return 'skipped'
       }
+      // Asked again now that the checks above have waited on the disk.
+      if (isHeld?.(id)) return refuseHeld(id)
       // Re-processing an edited (stale) track resets the Apple Music state too, since
       // the file it referred to is being rewritten — the user may want to add it again.
       // musicPersistentId deliberately survives the reset: it is what turns that next
@@ -1274,6 +1287,15 @@ export function useTrackProcessing({
     for (const id of ids) ranDestinations.current.delete(id)
   }, [])
 
+  const isConverting = useStableCallback((id: string): boolean => {
+    const track = tracksRef.current.find((t) => t.id === id)
+    return (
+      runningIdsRef.current.includes(id) ||
+      track?.status === 'processing' ||
+      track?.musicStatus === 'adding'
+    )
+  })
+
   return {
     processOne,
     forgetTracks,
@@ -1283,6 +1305,7 @@ export function useTrackProcessing({
     addTrackToAppleMusic,
     addAllToAppleMusic,
     batching,
+    isConverting,
     batchProgress,
     batchSummary,
     cancelBatch,

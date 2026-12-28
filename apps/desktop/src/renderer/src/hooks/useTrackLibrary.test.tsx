@@ -244,6 +244,26 @@ describe('useTrackLibrary cancelling an import', () => {
     }
   }
 
+  // New cuts write a song at the path its old file had, in the same tick the old row leaves.
+  it('takes a new file at the path of a row that has just left', async () => {
+    const { result, release } = setupSlowReads()
+    await act(async () => {
+      void result.current.addPaths(['/m/a.wav'])
+      await new Promise((r) => setTimeout(r, 0))
+      release()
+      await new Promise((r) => setTimeout(r, 0))
+    })
+    const [old] = result.current.tracksRef.current
+    await act(async () => {
+      result.current.removeTracks([old.id])
+      void result.current.addPaths(['/m/a.wav'])
+      await new Promise((r) => setTimeout(r, 0))
+      release()
+    })
+    expect(result.current.tracks).toHaveLength(1)
+    expect(result.current.tracks[0].id).not.toBe(old.id)
+  })
+
   // A row removed while its read was in flight lost that read: the result landed on a row
   // that was gone. Restored as it was, it would spin as loading forever, so it reads again.
   it('reads a restored row again when it left the list before its read landed', async () => {
