@@ -101,6 +101,8 @@ interface Params {
   refreshTrackFromDisk?: (id: string, path: string) => Promise<void>
   // Drops the other rows that loaded a source this export removed from its folder.
   removeTracks?: (ids: string[], everywhere?: boolean) => void
+  // The recording of a side is never converted, not even one split after a run had queued it.
+  isRecording?: (id: string) => boolean
   // Surfaced when a track converted without the requested loudness normalization (its
   // measurement failed), so the skip doesn't pass silently. Receives the track's label.
   onNormalizeSkipped?: (name: string) => void
@@ -228,6 +230,7 @@ export function useTrackProcessing({
   },
   refreshTrackFromDisk,
   removeTracks,
+  isRecording,
   onNormalizeSkipped,
   onDeclicked,
   onOldMusicCopyKept,
@@ -369,7 +372,7 @@ export function useTrackProcessing({
     let track = tracksRef.current.find((t) => t.id === id)
     // A track removed after being queued was a user decision, not a failure — count
     // it as skipped so the summary never reports an error with no visible row.
-    if (!track) return 'skipped'
+    if (!track || isRecording?.(id)) return 'skipped'
     // Already mid-conversion: the user hand-converted (or ⌘⏎'d) a still-idle track a
     // running batch had queued, or vice versa. A second job would write the same
     // output path at the same time — whoever started first owns the conversion.

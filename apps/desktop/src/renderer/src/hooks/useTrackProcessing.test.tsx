@@ -4843,6 +4843,22 @@ describe('useTrackProcessing updateLibraryCopy', () => {
     )
   }
 
+  // Split while a run had it queued, or reached through a copy in a library.
+  it('never hands over the recording of a side', async () => {
+    const processTrack = vi
+      .fn<Api['processTrack']>()
+      .mockResolvedValue({ outputPath: '/out/b.aiff', inPlace: false })
+    setApi({ processTrack })
+    const rows = [track({ id: 'a' }), track({ id: 'b' })]
+    const { result } = renderUpdate(rows, { isRecording: (id) => id === 'a' })
+    await act(async () => {
+      await result.current.processAll(rows)
+      expect(await result.current.processOne('a')).toBe('skipped')
+      expect(await result.current.updateLibraryCopy('a', copy)).toBe('skipped')
+    })
+    expect(processTrack.mock.calls.map(([job]) => job.id)).toEqual(['b'])
+  })
+
   // DJ programs and Apple Music hold the copy by its path and play its audio, so Update may
   // only rewrite its tags there: a renamed or re-encoded copy would lose its cues and plays.
   it('retags the library copy where it is, in its own format, and never the open file', async () => {

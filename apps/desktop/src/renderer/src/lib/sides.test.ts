@@ -2,15 +2,19 @@ import { describe, expect, it } from 'vitest'
 import type { DeclickConfig, NormalizeConfig } from '../../../shared/types'
 import type { TrackItem } from '../types'
 import {
+  convertTargets,
+  emptiedRecordings,
   newSide,
   ownDials,
   presentSongs,
+  removalTargets,
   restamp,
   sideDial,
   sideOfRecording,
   sideOfSong,
   stampAll,
   syncSongs,
+  withoutRecordings,
   withSide,
 } from './sides'
 
@@ -178,5 +182,72 @@ describe('a vinyl side', () => {
     const sides = [side()]
     expect(syncSongs(sides, [track('one'), track('two', { declick: { ...off } })])).toBe(sides)
     expect(syncSongs(sides, [])).toBe(sides)
+  })
+})
+
+describe('what stands for a side in the list', () => {
+  const [rec, one, two, loose] = ['rec', 'one', 'two', 'loose'].map((id) => track(id))
+  const list = [loose, rec, one, two]
+  const sides = [side()]
+  const ids = (tracks: TrackItem[]): string[] => tracks.map((t) => t.id)
+
+  it('counts the songs and not the recording', () => {
+    expect(ids(withoutRecordings(list, sides))).toEqual(['loose', 'one', 'two'])
+  })
+
+  // With nothing left to stand for it, a recording left out would be in the list and in no count.
+  it('counts a recording with no songs left as any track', () => {
+    const left = [loose, rec]
+    expect(withoutRecordings(left, sides)).toBe(left)
+    const picked = [rec]
+    expect(convertTargets(picked, sides, left)).toBe(picked)
+    expect(removalTargets(picked, sides, left)).toBe(picked)
+  })
+
+  it('converts the songs of a side in the order of the record, each of them once', () => {
+    const shuffled = [two, loose, one, rec]
+    expect(ids(convertTargets([rec], sides, shuffled))).toEqual(['one', 'two'])
+    expect(ids(convertTargets([two, rec, loose], sides, shuffled))).toEqual(['two', 'one', 'loose'])
+    expect(ids(convertTargets([rec, one, two], sides, shuffled))).toEqual(['one', 'two'])
+  })
+
+  it('removes a side with its songs, and a song on its own', () => {
+    expect(ids(removalTargets([rec, two], sides, list))).toEqual(['rec', 'one', 'two'])
+    const song = [two]
+    expect(removalTargets(song, sides, list)).toBe(song)
+  })
+
+  // The list shows a song that was split as a side of its own, so the first one does not take it.
+  it('leaves a song that was split in turn to its own side', () => {
+    const inner = {
+      ...side(),
+      recordingId: 'two',
+      songs: [{ trackId: 'two-a', startSec: 0, endSec: 9, declick: off }],
+    }
+    const nested = [...list, track('two-a')]
+    const both = [side(), inner]
+    expect(ids(convertTargets([rec], both, nested))).toEqual(['one'])
+    expect(ids(removalTargets([rec], both, nested))).toEqual(['rec', 'one'])
+    expect(ids(withoutRecordings(nested, both))).toEqual(['loose', 'one', 'two-a'])
+  })
+
+  it('names the recording whose last song leaves', () => {
+    expect(emptiedRecordings([one], sides, list)).toEqual([])
+    expect(ids(emptiedRecordings([one, two], sides, list))).toEqual(['rec'])
+    expect(ids(emptiedRecordings([two], sides, [rec, two]))).toEqual(['rec'])
+    expect(emptiedRecordings([rec, one, two], sides, list)).toEqual([])
+    expect(emptiedRecordings([loose], sides, [loose, rec])).toEqual([])
+  })
+
+  it('gives back what it was given with no sides, without walking the list', () => {
+    const unread = new Proxy([rec], {
+      get() {
+        throw new Error('walked')
+      },
+    })
+    expect(withoutRecordings(unread, []) === unread).toBe(true)
+    expect(convertTargets(unread, [], unread) === unread).toBe(true)
+    expect(removalTargets(unread, [], unread) === unread).toBe(true)
+    expect(emptiedRecordings(unread, [], unread)).toEqual([])
   })
 })

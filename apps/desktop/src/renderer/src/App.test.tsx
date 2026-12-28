@@ -31231,6 +31231,496 @@ describe('splitting a recorded side', () => {
     await waitFor(() => expect(selectedRowIndexes()).toEqual([1, 2]))
   })
 
+  describe('counted, converted and removed by its songs', () => {
+    const TAGGED = { title: 'T', artist: 'A' }
+    const converting = () =>
+      vi.fn(async (job: { inputPath: string }) => ({
+        outputPath: `/out/${job.inputPath.split('/').pop()}`,
+        inPlace: false,
+        verification: { status: 'ok', checks: [] },
+      }))
+    const convertedPaths = (processTrack: ReturnType<typeof converting>): string[] =>
+      processTrack.mock.calls.map(([job]) => job.inputPath).sort()
+
+    // The files being split are listed with another track beside them.
+    async function sideAndTrack(
+      over: Record<string, unknown> = {},
+      beforeSplitting: () => void = () => {},
+    ): Promise<void> {
+      setApi({
+        pickFiles: vi.fn().mockResolvedValue(['/music/Side A.wav', '/music/Other.wav']),
+        sideLevels: vi.fn().mockResolvedValue(levels),
+        splitSide: vi.fn().mockResolvedValue(pieces),
+        readTags: vi.fn().mockResolvedValue(TAGGED),
+        ...over,
+      })
+      await renderApp()
+      const [recording] = await addTwoTracks()
+      beforeSplitting()
+      fireEvent.contextMenu(recording)
+      fireEvent.click(await screen.findByTestId('track-menu-split-side'))
+      await screen.findByTestId('split-side-track-1')
+      fireEvent.click(screen.getByTestId('split-side-split'))
+      await waitFor(() => expect(rowKinds()).toEqual([null, 'song', 'song', null]))
+      await waitFor(() => expect(selectedRowIndexes()).toEqual([0]))
+    }
+    const fold = async (): Promise<void> => {
+      fireEvent.click(screen.getByTestId('side-fold'))
+      await waitFor(() => expect(rowKinds()).toEqual([null, null]))
+    }
+    const searchFor = (value: string): void => {
+      fireEvent.change(screen.getByTestId('track-search'), { target: { value } })
+    }
+    const row = (at: number): HTMLElement => screen.getAllByTestId('track-row')[at]
+    const rowPaths = (): (string | undefined)[] =>
+      screen.getAllByTestId('track-title').map((el) => el.textContent ?? undefined)
+    const removedNotice = async (count: number): Promise<HTMLElement> =>
+      waitFor(() => {
+        const text = i18n.t('notices.removedFromList', { count })
+        const card = screen.getAllByTestId('app-notice').find((c) => c.textContent?.includes(text))
+        expect(card).toBeDefined()
+        return card as HTMLElement
+      })
+
+    it('counts the songs and not the recording', async () => {
+      await sideAndTrack()
+      await waitFor(() => expect(screen.getByTestId('track-position')).toHaveTextContent(/^3$/))
+      fireEvent.click(row(2))
+      await waitFor(() => expect(screen.getByTestId('track-position')).toHaveTextContent('2/3'))
+      fireEvent.click(row(0))
+      await waitFor(() => expect(selectedRowIndexes()).toEqual([0]))
+      await fold()
+      expect(screen.getByTestId('track-position')).toHaveTextContent(/^3$/)
+      runMenu('select-all')
+      await waitFor(() =>
+        expect(screen.getByTestId('track-selected-count')).toHaveTextContent(/^3$/),
+      )
+      fireEvent.click(screen.getByTestId('quality-filter-trigger'))
+      expect(screen.getByTestId('quality-filter-trigger').getAttribute('aria-label')).toMatch(/3/)
+      fireEvent.click(screen.getByTestId('quality-filter-section-tags'))
+      expect(screen.getByTestId('quality-filter-noBpm')).toHaveTextContent(/3$/)
+      // Each filter is counted within the others, over the same songs.
+      fireEvent.click(screen.getByTestId('quality-filter-noBpm'))
+      await waitFor(() =>
+        expect(screen.getByTestId('quality-filter-trigger').getAttribute('aria-label')).toMatch(
+          /3/,
+        ),
+      )
+      fireEvent.click(screen.getByTestId('quality-filter-trigger'))
+      fireEvent.click(screen.getByTestId('quality-filter-section-list'))
+      expect(screen.getByTestId('quality-filter-unplayed')).toHaveTextContent(/3$/)
+    })
+
+    // The review writes to the files of what it lists.
+    it('leaves the recording out of the metadata review', async () => {
+      await sideAndTrack()
+      fireEvent.click(screen.getByTestId('list-actions-more'))
+      expect(screen.getByTestId('list-review-open-detail')).toHaveTextContent('The 3 tracks')
+    })
+
+    it('counts the songs on the button that converts a selection', async () => {
+      await sideAndTrack()
+      await fold()
+      fireEvent.click(row(1), { ctrlKey: true })
+      await waitFor(() => expect(selectedRowIndexes()).toEqual([0, 1]))
+      await waitFor(() => expect(screen.getByTestId('process-btn')).toHaveTextContent('3'))
+    })
+
+    it('converting a side converts its songs once, also with one of them selected', async () => {
+      const processTrack = converting()
+      await sideAndTrack({ processTrack })
+      fireEvent.click(row(1), { ctrlKey: true })
+      await waitFor(() => expect(selectedRowIndexes()).toEqual([0, 1]))
+      runMenu('process-current')
+      await waitFor(() => expect(processTrack).toHaveBeenCalledTimes(2))
+      await act(async () => new Promise((resolve) => setTimeout(resolve, 50)))
+      expect(convertedPaths(processTrack)).toEqual(pieces)
+    })
+
+    // Every way in to a conversion, over a folded side: its songs have no row to be read from.
+    const waysIn: [string, () => Promise<void> | void, string[]][] = [
+      ['the shortcut of the open track', () => runMenu('process-current'), pieces],
+      [
+        'the row menu',
+        async () => {
+          fireEvent.contextMenu(row(0))
+          fireEvent.click(await screen.findByTestId('track-menu-convert'))
+        },
+        pieces,
+      ],
+      ['the button', () => void fireEvent.click(screen.getByTestId('process-btn')), pieces],
+      ['the whole list', () => runMenu('process-all'), ['/music/Other.wav', ...pieces]],
+      [
+        'a selection of every row',
+        async () => {
+          runMenu('select-all')
+          await waitFor(() => expect(selectedRowIndexes()).toEqual([0, 1]))
+          runMenu('process-current')
+        },
+        ['/music/Other.wav', ...pieces],
+      ],
+    ]
+    it.each(waysIn)('never converts the recording from %s', async (_, convert, expected) => {
+      const processTrack = converting()
+      await sideAndTrack({ processTrack })
+      await fold()
+      await convert()
+      await waitFor(() => expect(processTrack).toHaveBeenCalledTimes(expected.length))
+      await act(async () => new Promise((resolve) => setTimeout(resolve, 50)))
+      expect(convertedPaths(processTrack)).toEqual([...expected].sort())
+    })
+
+    it('converts only the songs a search finds, by the list and by their side', async () => {
+      const processTrack = converting()
+      const readTags = vi.fn(async (path: string) => ({
+        title: path.split('/').pop()?.replace('.wav', ''),
+        artist: 'A',
+      }))
+      await sideAndTrack({ processTrack, readTags })
+      searchFor('A2')
+      await waitFor(() => expect(rowKinds()).toEqual([null, 'song']))
+      runMenu('process-all')
+      await waitFor(() => expect(processTrack).toHaveBeenCalledTimes(1))
+      await act(async () => new Promise((resolve) => setTimeout(resolve, 50)))
+      expect(convertedPaths(processTrack)).toEqual([pieces[1]])
+    })
+
+    it('selects and empties only what a search finds, not the side it hangs from', async () => {
+      const readTags = vi.fn(async (path: string) => ({
+        title: path.split('/').pop()?.replace('.wav', ''),
+        artist: 'A',
+      }))
+      await sideAndTrack({ readTags })
+      searchFor('A2')
+      await waitFor(() => expect(rowKinds()).toEqual([null, 'song']))
+      runMenu('select-all')
+      await waitFor(() => expect(selectedRowIndexes()).toEqual([1]))
+      runMenu('remove-all')
+      await removedNotice(1)
+      searchFor('')
+      await waitFor(() => expect(rowKinds()).toEqual([null, 'song', null]))
+    })
+
+    it('selects neither a side found through its songs nor one with a song left out', async () => {
+      const readTags = vi.fn(async (path: string) => ({
+        title: path.includes('Side A/') ? `Cut ${path.at(-5)}` : 'Whole',
+        artist: 'A',
+        ...(path === pieces[0] && { bpm: '120' }),
+      }))
+      await sideAndTrack({ readTags })
+      searchFor('cut')
+      await waitFor(() => expect(rowKinds()).toEqual([null, 'song', 'song']))
+      runMenu('select-all')
+      await waitFor(() => expect(selectedRowIndexes()).toEqual([1, 2]))
+      searchFor('')
+      await waitFor(() => expect(rowKinds()).toEqual([null, 'song', 'song', null]))
+      fireEvent.click(screen.getByTestId('quality-filter-trigger'))
+      fireEvent.click(screen.getByTestId('quality-filter-section-tags'))
+      fireEvent.click(screen.getByTestId('quality-filter-noBpm'))
+      await waitFor(() => expect(rowKinds()).toEqual([null, 'song', null]))
+      runMenu('select-all')
+      await waitFor(() => expect(selectedRowIndexes()).toEqual([1, 2]))
+    })
+
+    it('removing a side takes its songs and one undo brings all back', async () => {
+      await sideAndTrack()
+      const before = rowPaths()
+      fireEvent.keyDown(window, { key: 'Backspace', ctrlKey: true })
+      await waitFor(() => expect(rowKinds()).toEqual([null]))
+      await removedNotice(2)
+      // The row to work on next is the one after the songs, not one that left with the side.
+      await waitFor(() => expect(selectedRowIndexes()).toEqual([0]))
+      fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true })
+      await waitFor(() => expect(rowKinds()).toEqual([null, 'song', 'song', null]))
+      expect(rowPaths()).toEqual(before)
+    })
+
+    it('takes the songs of a folded side when it is removed or the list is cleared', async () => {
+      await sideAndTrack()
+      await fold()
+      fireEvent.keyDown(window, { key: 'Backspace', ctrlKey: true })
+      await waitFor(() => expect(rowKinds()).toEqual([null]))
+      fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true })
+      await waitFor(() => expect(rowKinds()).toEqual([null, null]))
+      runMenu('remove-all')
+      await waitFor(() => expect(screen.queryAllByTestId('track-row')).toHaveLength(0))
+      await removedNotice(3)
+    })
+
+    it('removing a side takes the songs a search hides', async () => {
+      const readTags = vi.fn(async (path: string) => ({
+        title: path.split('/').pop()?.replace('.wav', ''),
+        artist: 'A',
+      }))
+      await sideAndTrack({ readTags })
+      searchFor('A2')
+      await waitFor(() => expect(rowKinds()).toEqual([null, 'song']))
+      fireEvent.contextMenu(row(0))
+      fireEvent.click(await screen.findByTestId('track-menu-remove'))
+      await removedNotice(2)
+      searchFor('')
+      await waitFor(() => expect(rowKinds()).toEqual([null]))
+    })
+
+    it('removing the last song leaves the recording as a track', async () => {
+      const processTrack = converting()
+      await sideAndTrack({ processTrack })
+      for (const left of [
+        [null, 'song', null],
+        [null, null],
+      ]) {
+        fireEvent.click(row(1))
+        await waitFor(() => expect(selectedRowIndexes()).toEqual([1]))
+        fireEvent.keyDown(window, { key: 'Backspace', ctrlKey: true })
+        await waitFor(() => expect(rowKinds()).toEqual(left))
+      }
+      expect(screen.queryByTestId('side-fold')).toBeNull()
+      runMenu('process-all')
+      await waitFor(() => expect(processTrack).toHaveBeenCalledTimes(2))
+      expect(convertedPaths(processTrack)).toEqual(['/music/Other.wav', '/music/Side A.wav'])
+    })
+
+    it('clearing after a conversion takes the side with its last song', async () => {
+      const processTrack = converting()
+      await sideAndTrack({
+        processTrack,
+        getSettings: vi.fn().mockResolvedValue(settings({ clearListAfterConvert: true })),
+      })
+      fireEvent.click(row(1))
+      fireEvent.click(row(3), { ctrlKey: true })
+      await waitFor(() => expect(selectedRowIndexes()).toEqual([1, 3]))
+      runMenu('process-current')
+      await waitFor(() => expect(rowKinds()).toEqual([null, 'song']))
+      await removedNotice(2)
+      runMenu('process-all')
+      await waitFor(() => expect(screen.queryAllByTestId('track-row')).toHaveLength(0))
+      const notice = await removedNotice(3)
+      fireEvent.click(within(notice).getByTestId('app-notice-action'))
+      await waitFor(() => expect(rowKinds()).toEqual([null, 'song', 'song', null]))
+      expect(convertedPaths(processTrack)).not.toContain('/music/Side A.wav')
+    })
+
+    it('offers to analyze while a song folded away is not analyzed', async () => {
+      await sideAndTrack()
+      fireEvent.click(row(3))
+      await waitFor(() => expect(selectedRowIndexes()).toEqual([3]))
+      fireEvent.keyDown(window, { key: 'Backspace', ctrlKey: true })
+      await waitFor(() => expect(rowKinds()).toEqual([null, 'song', 'song']))
+      fireEvent.click(row(0))
+      fireEvent.click(screen.getByTestId('side-fold'))
+      await waitFor(() => expect(rowKinds()).toEqual([null]))
+      // The editor measures the recording it has open.
+      await act(async () => new Promise((resolve) => setTimeout(resolve, 300)))
+      expect(screen.getByTestId('analyze-quality')).toBeEnabled()
+      runMenu('analyze-quality')
+      await waitFor(() => expect(screen.getByTestId('analyze-quality')).toBeDisabled())
+    })
+
+    it('converts the songs also from the tab of a program that holds the recording', async () => {
+      const processTrack = converting()
+      await sideAndTrack({
+        processTrack,
+        dj: djReads({
+          engine: {
+            available: vi.fn<ProgramReads['available']>().mockResolvedValue(true),
+            tree: vi
+              .fn<ProgramReads['tree']>()
+              .mockResolvedValue([{ id: '7', name: 'Rips', kind: 'playlist', count: 1 }]),
+            playlist: vi
+              .fn<ProgramReads['playlist']>()
+              .mockResolvedValue([{ path: '/music/Side A.wav', separator: false, meta: {} }]),
+          },
+        }),
+      })
+      fireEvent.click(await screen.findByTestId('source-rail-engine'))
+      fireEvent.click(await screen.findByTestId('source-node-7'))
+      await waitFor(() => expect(rowKinds()).toEqual([null]))
+      fireEvent.click(row(0))
+      await waitFor(() => expect(selectedRowIndexes()).toEqual([0]))
+      runMenu('process-current')
+      await waitFor(() => expect(processTrack).toHaveBeenCalledTimes(2))
+      expect(convertedPaths(processTrack)).toEqual(pieces)
+    })
+
+    it('trashes the songs that sound fake, never the recording', async () => {
+      const trashFiles = vi.fn<Api['trashFiles']>(async (files) =>
+        files.map(() => ({ where: 'trash' as const })),
+      )
+      const spectrogram = vi
+        .fn<Api['spectrogram']>()
+        .mockResolvedValue({ ...spectrum, cutoffHz: 16000, sampleRateHz: 44100, processed: false })
+      await sideAndTrack({ trashFiles, spectrogram })
+      await fold()
+      runMenu('analyze-quality')
+      await waitFor(() => expect(screen.getByTestId('analyze-quality')).toBeDisabled())
+      runMenu('trash-suspects')
+      fireEvent.click(await screen.findByTestId('confirm-ok'))
+      await waitFor(() => expect(trashFiles).toHaveBeenCalled())
+      const trashed = trashFiles.mock.calls.flatMap(([files]) => files.map((f) => f.path))
+      expect(trashed).toEqual(expect.arrayContaining(pieces))
+      expect(trashed).not.toContain('/music/Side A.wav')
+    })
+
+    it('leaves the recording out of the sweeps and takes in the songs of a folded side', async () => {
+      const spectrogram = vi.fn<Api['spectrogram']>().mockRejectedValue(new Error('no audio'))
+      await sideAndTrack()
+      await fold()
+      fireEvent.click(row(1))
+      await waitFor(() => expect(selectedRowIndexes()).toEqual([1]))
+      ;(window as unknown as { api: Record<string, unknown> }).api.spectrogram = spectrogram
+      runMenu('analyze-quality')
+      await waitFor(() => {
+        const swept = new Set(spectrogram.mock.calls.map(([path]) => path))
+        for (const piece of pieces) expect(swept).toContain(piece)
+      })
+      await act(async () => new Promise((resolve) => setTimeout(resolve, 50)))
+      expect(spectrogram.mock.calls.map(([path]) => path)).not.toContain('/music/Side A.wav')
+    })
+
+    // Its queue may have taken the recording in before it was split.
+    it('drops the recording from an analysis that had it queued', async () => {
+      const loudness = vi.fn<Api['loudness']>().mockResolvedValue(null)
+      let measured: () => void = () => {}
+      const spectrogram = vi.fn((path: string) =>
+        path === '/music/Side A.wav'
+          ? new Promise((resolve) => {
+              measured = () => resolve(spectrum)
+            })
+          : Promise.resolve(spectrum),
+      )
+      await sideAndTrack({
+        getSettings: vi.fn().mockResolvedValue(settings({ autoAnalyze: true })),
+        loudness,
+        spectrogram,
+      })
+      await act(async () => measured())
+      const swept = (): string[] =>
+        loudness.mock.calls.filter(([, priority]) => priority === 'low').map(([path]) => path)
+      await waitFor(() => expect(swept()).toEqual(expect.arrayContaining(pieces)), {
+        timeout: 5000,
+      })
+      await act(async () => new Promise((resolve) => setTimeout(resolve, 100)))
+      expect(swept()).not.toContain('/music/Side A.wav')
+    })
+
+    it('does not look for the recording, not even as it starts over while picked', async () => {
+      const rememberAutoMatch = vi.fn<Api['rememberAutoMatch']>().mockResolvedValue(null)
+      // Another title each time, or the answer kept from the import would be used again.
+      let reads = 0
+      const readTags = vi.fn(async () => ({ title: `T${++reads}`, artist: 'A' }))
+      await sideAndTrack({ ...autoMatching, rememberAutoMatch, readTags })
+      await act(async () => new Promise((resolve) => setTimeout(resolve, 800)))
+      rememberAutoMatch.mockClear()
+      fireEvent.contextMenu(row(0))
+      fireEvent.click(await screen.findByTestId('track-menu-startover'))
+      await act(async () => new Promise((resolve) => setTimeout(resolve, 1200)))
+      expect(selectedRowIndexes()).toEqual([0])
+      expect(rowKinds()).toEqual([null, 'song', 'song', null])
+      expect(rememberAutoMatch.mock.calls.map(([path]) => path)).not.toContain('/music/Side A.wav')
+    })
+
+    it('does not convert a recording split while its conversion was waiting to start', async () => {
+      const processTrack = converting()
+      const answers: ((programs: never[]) => void)[] = []
+      const conversionPrograms = vi.fn(() => new Promise((resolve) => answers.push(resolve)))
+      await sideAndTrack({ processTrack, conversionPrograms }, () => runMenu('process-current'))
+      expect(conversionPrograms).toHaveBeenCalledTimes(1)
+      await act(async () => {
+        for (const answer of answers) answer([])
+      })
+      await act(async () => new Promise((resolve) => setTimeout(resolve, 50)))
+      expect(processTrack).not.toHaveBeenCalled()
+    })
+
+    it('offers no conversion for a side whose songs are all converted', async () => {
+      const processTrack = converting()
+      await sideAndTrack({ processTrack })
+      runMenu('process-current')
+      await waitFor(() => expect(processTrack).toHaveBeenCalledTimes(2))
+      await waitFor(async () => {
+        fireEvent.contextMenu(row(0))
+        expect(await screen.findByTestId('track-menu-convert')).toHaveAttribute(
+          'aria-disabled',
+          'true',
+        )
+      })
+    })
+
+    const withLibraryCopy = (): Record<string, unknown> => ({
+      platform: 'darwin',
+      getSettings: vi.fn().mockResolvedValue(settings({ addToAppleMusic: true })),
+      readTags: vi.fn(async (path: string) =>
+        path === '/music/Side A.wav' ? { title: 'My Song', artist: 'Artist' } : TAGGED,
+      ),
+      loadAppleMusicLibrary: vi
+        .fn()
+        .mockResolvedValue([
+          { title: 'My Song', artist: 'Artist', persistentId: '0123456789ABCDEF' },
+        ]),
+      appleMusicEntryLocation: vi.fn().mockResolvedValue('/music/old/my-song.aiff'),
+      appleMusicEntryMeta: vi.fn<Api['appleMusicEntryMeta']>().mockResolvedValue(null),
+      fileExists: vi.fn().mockResolvedValue(true),
+      readCoverFull: vi.fn<Api['readCoverFull']>().mockResolvedValue(null),
+      properties: vi.fn().mockResolvedValue({
+        container: 'wav',
+        codec: 'pcm_s16le',
+        sampleRateHz: 44100,
+        bitDepth: 16,
+        channels: 2,
+        bitrateKbps: 1411,
+        sizeBytes: 9_000_000,
+        createdMs: null,
+        modifiedMs: null,
+        tagFormats: [],
+      }),
+      loudness: vi.fn().mockResolvedValue({
+        integratedLufs: -12.2,
+        truePeakDb: -0.5,
+        lra: 6,
+        channelBalanceDb: null,
+        dcOffset: null,
+        crestDb: 13.2,
+        noiseFloorDb: null,
+        peakCount: 2,
+      }),
+      fingerprint: vi.fn(async (path: string) => path),
+      comparePair: vi
+        .fn()
+        .mockResolvedValue({ correlation: 0.9956, residualDb: -20.5, gainDb: -2.2 }),
+    })
+
+    // Its button would write the tags of the recording into that copy.
+    it('converts the songs of a side whose recording has a copy in a library', async () => {
+      const processTrack = converting()
+      await sideAndTrack({
+        processTrack,
+        ...withLibraryCopy(),
+      })
+      await screen.findByTestId('library-row', undefined, { timeout: 3000 })
+      await waitFor(() => expect(screen.getByTestId('process-btn')).toHaveTextContent(/^Update$/), {
+        timeout: 3000,
+      })
+      fireEvent.click(screen.getByTestId('process-btn'))
+      await waitFor(() => expect(processTrack).toHaveBeenCalledTimes(2))
+      expect(convertedPaths(processTrack)).toEqual(pieces)
+    })
+
+    it('says how many songs a search finds', async () => {
+      const readTags = vi.fn(async (path: string) => ({
+        title: path.split('/').pop()?.replace('.wav', ''),
+        artist: 'A',
+      }))
+      await sideAndTrack({ readTags })
+      searchFor('A2')
+      await waitFor(() => expect(rowKinds()).toEqual([null, 'song']))
+      await waitFor(() =>
+        expect(screen.getByTestId('list-result-count')).toHaveTextContent(
+          i18n.t('pasteTracklist.count', { count: 1 }),
+        ),
+      )
+    })
+  })
+
   it('opens from the palette, found by the word vinyl', async () => {
     setApi({
       pickFiles: vi.fn().mockResolvedValue(['/music/Side A.wav']),

@@ -5,6 +5,8 @@ import type { DeclickConfig, NormalizeConfig, Settings, TrimRange } from '../../
 import type { TrackItem } from '../types'
 import { sameNormalize } from './dirty'
 
+const NO_RECORDINGS: ReadonlySet<string> = new Set()
+
 interface SidePatch {
   id: string
   patch: Partial<TrackItem>
@@ -58,6 +60,86 @@ export function sideOfSong(sides: Side[], id: string): Side | undefined {
 
 export function presentSongs(side: Side, tracks: TrackItem[]): TrackItem[] {
   return side.songs.flatMap((song) => tracks.find((t) => t.id === song.trackId) ?? [])
+}
+
+interface PresentSide {
+  side: Side
+  recording: TrackItem
+  songs: TrackItem[]
+}
+
+export function presentSides(sides: Side[], scope: TrackItem[]): PresentSide[] {
+  const wanted = new Set(sides.flatMap((s) => [s.recordingId, ...s.songs.map((x) => x.trackId)]))
+  const rowOf = new Map<string, TrackItem>()
+  for (const t of scope) if (wanted.has(t.id)) rowOf.set(t.id, t)
+  const present = sides.flatMap((side): PresentSide[] => {
+    const recording = rowOf.get(side.recordingId)
+    const songs = side.songs.flatMap(({ trackId }) => rowOf.get(trackId) ?? [])
+    return recording && songs.length > 0 ? [{ side, recording, songs }] : []
+  })
+  // The list nests one level, so a song that was split in turn stands as a side of its own.
+  const heads = new Set(present.map(({ recording }) => recording.id))
+  return present.flatMap((s) => {
+    const songs = s.songs.filter((song) => !heads.has(song.id))
+    return songs.length > 0 ? [{ ...s, songs }] : []
+  })
+}
+
+// By id, so a list can be asked row by row without going over the sides again.
+export function recordingIds(sides: Side[], tracks: TrackItem[]): ReadonlySet<string> {
+  if (sides.length === 0) return NO_RECORDINGS
+  return new Set(presentSides(sides, tracks).map(({ recording }) => recording.id))
+}
+
+// A recording whose songs have all left stands for itself again, so it stays.
+export function withoutRecordings(tracks: TrackItem[], sides: Side[]): TrackItem[] {
+  const recordings = recordingIds(sides, tracks)
+  return recordings.size === 0 ? tracks : tracks.filter((t) => !recordings.has(t.id))
+}
+
+function withSidesAs(
+  picked: TrackItem[],
+  sides: Side[],
+  tracks: TrackItem[],
+  rowsOf: (side: PresentSide) => TrackItem[],
+): TrackItem[] {
+  if (sides.length === 0) return picked
+  const present = new Map(presentSides(sides, tracks).map((s) => [s.recording.id, s]))
+  if (!picked.some((t) => present.has(t.id))) return picked
+  const taken = new Map<string, TrackItem>()
+  for (const track of picked) {
+    const side = present.get(track.id)
+    for (const row of side ? rowsOf(side) : [track]) taken.set(row.id, row)
+  }
+  return [...taken.values()]
+}
+
+export function convertTargets(
+  picked: TrackItem[],
+  sides: Side[],
+  tracks: TrackItem[],
+): TrackItem[] {
+  return withSidesAs(picked, sides, tracks, ({ songs }) => songs)
+}
+
+export function removalTargets(
+  picked: TrackItem[],
+  sides: Side[],
+  tracks: TrackItem[],
+): TrackItem[] {
+  return withSidesAs(picked, sides, tracks, ({ recording, songs }) => [recording, ...songs])
+}
+
+export function emptiedRecordings(
+  leaving: TrackItem[],
+  sides: Side[],
+  tracks: TrackItem[],
+): TrackItem[] {
+  if (sides.length === 0) return []
+  const gone = new Set(leaving.map((t) => t.id))
+  return presentSides(sides, tracks).flatMap(({ recording, songs }) =>
+    !gone.has(recording.id) && songs.every((song) => gone.has(song.id)) ? [recording] : [],
+  )
 }
 
 export function sideDial({ volume, each, declick }: Side): {

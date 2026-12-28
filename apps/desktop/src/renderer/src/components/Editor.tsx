@@ -247,6 +247,9 @@ interface Props {
   // the convert action to "convert all"; the right-hand editor still shows `item`, the
   // primary track. Undefined/length<=1 means the ordinary single-track editor.
   selectedTracks?: TrackItem[]
+  // What converting the selection runs on, where it is not the selected rows themselves: a
+  // vinyl side stands for its songs.
+  convertTracks?: TrackItem[]
   onApplyMatches?: (
     patches: { id: string; patch: ReleaseMetaPatch }[],
     provider: SearchProviderId,
@@ -501,6 +504,7 @@ export const Editor = memo(function Editor({
   libraryLoading = false,
   searchInputRef,
   selectedTracks,
+  convertTracks = selectedTracks,
   onApplyMatches,
   onProcessAll,
   onAddAllToAppleMusic,
@@ -1599,8 +1603,8 @@ export const Editor = memo(function Editor({
     exportedExt === 'm4a' ? 'alac' : (FORMATS.find((f) => f === exportedExt) ?? null)
   // The post-convert actions (reveal + Apple Music) are reused in multi-select, just fed
   // aggregate values from selectionStatus.
-  const multiTracks = selectedTracks ?? []
-  const footerStatus = selectionStatus(item, selectedTracks, done)
+  const multiTracks = (isMulti ? convertTracks : selectedTracks) ?? []
+  const footerStatus = selectionStatus(item, multiTracks, done)
   // In multi-select this reads the raw pick (possibly 'source'), never the anchor's
   // resolved format: a mixed batch can't know in advance whether every track lands on
   // a Music-ineligible format. 'source' !== 'flac' lets the gate stay open, and any
@@ -1614,18 +1618,16 @@ export const Editor = memo(function Editor({
   // same phrasing the blocked-convert error would have shown.
   const multiGate = useMemo(
     () =>
-      isMulti
-        ? convertGate(selectedTracks ?? [], requiredFields, customFields, libraryIndex)
-        : null,
-    [isMulti, selectedTracks, requiredFields, customFields, libraryIndex],
+      isMulti ? convertGate(convertTracks ?? [], requiredFields, customFields, libraryIndex) : null,
+    [isMulti, convertTracks, requiredFields, customFields, libraryIndex],
   )
   const leftOut = multiGate ? leftOutNote(multiGate, tr, i18n.language) : null
   const againGate = useMemo(
     () =>
       isMulti
-        ? convertGate(selectedTracks ?? [], requiredFields, customFields, libraryIndex, true)
+        ? convertGate(convertTracks ?? [], requiredFields, customFields, libraryIndex, true)
         : null,
-    [isMulti, selectedTracks, requiredFields, customFields, libraryIndex],
+    [isMulti, convertTracks, requiredFields, customFields, libraryIndex],
   )
   const againLeftOut = againGate ? leftOutNote(againGate, tr, i18n.language) : null
   const { firstMissing, incomplete, incompleteReason, otherSummary } = convertReadiness({

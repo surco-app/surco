@@ -2305,14 +2305,22 @@ export const TrackList = memo(function TrackList({
   })
   const removeViaKeyboard = useStableCallback((key: string): void => {
     // Where the removal goes by track, every row of a selected track leaves with it, so none
-    // of them is a row to land on.
+    // of them is a row to land on. Neither are the songs of a side, which leave with it.
     const id = trackIdOfKey(key)
     const doomedTracks = selectedTracks.has(id) ? selectedTracks : new Set([id])
     const doomed = removesRows
       ? selectedIds.has(key)
         ? selectedIds
         : new Set([key])
-      : new Set(keys.filter((k) => doomedTracks.has(trackIdOfKey(k))))
+      : new Set(
+          keys.filter((k) => {
+            const within = sideInfo?.get(trackIdOfKey(k))?.within
+            return (
+              doomedTracks.has(trackIdOfKey(k)) ||
+              (within !== undefined && doomedTracks.has(within))
+            )
+          }),
+        )
     const i = keys.indexOf(key)
     const neighbor = rowAfterRemoval(keys, doomed, i, i)
     onRemove(key, () => {

@@ -416,7 +416,15 @@ import { hasShortcutUndo, offerShortcutUndo, takeShortcutUndo } from './lib/shor
 import { sideQuery } from './lib/sideQuery'
 import { groupSides, matcherOverSides } from './lib/sideRows'
 import { restoredSides } from './lib/sideSession'
-import { newSide, sideOfSong } from './lib/sides'
+import {
+  convertTargets,
+  emptiedRecordings,
+  newSide,
+  recordingIds,
+  removalTargets,
+  sideOfSong,
+  withoutRecordings,
+} from './lib/sides'
 import {
   canEdit,
   openProgramOf,
@@ -2285,6 +2293,10 @@ export default function App(): React.JSX.Element {
     restore: restoreSides,
     renameRow: renameSideRow,
   } = useSides({ tracks, updateTrack })
+  // Sides exist only among the DJ's own files.
+  const listedSides = browser.source === null ? sides : NO_SIDES
+  // The recordings that songs stand for in the list: no sweep takes them in.
+  const recordingsRef = useRef<ReadonlySet<string>>(new Set())
   // The last session: offered back at launch, written out as it changes. Self-contained —
   // it hands back only the reopen command.
   const lastSession = useSessionPersistence({
@@ -2504,7 +2516,7 @@ export default function App(): React.JSX.Element {
       return
     const id = setTimeout(() => {
       const track = tracksRef.current.find((t) => t.id === selectedId)
-      if (track) enqueueAutoMatch([track])
+      if (track && !recordingsRef.current.has(track.id)) enqueueAutoMatch([track])
     }, 500)
     return () => clearTimeout(id)
   }, [
@@ -2594,7 +2606,10 @@ export default function App(): React.JSX.Element {
     // hits Select All expects only those — sweeping in the hidden FLAC/WAV rows would then
     // convert tracks they never saw. Read through the ref so this stays the latest filtered
     // set without threading visibleTracks (declared below) into the function's closure.
-    const visible = visibleKeysRef.current
+    const whole = narrowedTo === null ? null : new Set(wholeRows().map((t) => t.id))
+    const visible = whole
+      ? visibleKeysRef.current.filter((key) => whole.has(trackIdOfKey(key)))
+      : visibleKeysRef.current
     if (visible.length === 0) return
     // Adding to the selection keeps the anchor, as a Cmd-click does: the track open in the
     // editor holds a Discogs search that jumping to the first row would throw away.
@@ -2653,6 +2668,7 @@ export default function App(): React.JSX.Element {
     patchTracks,
     refreshTrackFromDisk,
     removeTracks,
+    isRecording: (id) => sides.length > 0 && recordingIds(sides, filesView).has(id),
     rememberedPick,
     releaseFile: (path) => releaseFileRef.current(path),
     reclaimFile: (path) => reclaimFileRef.current(path),
@@ -2842,7 +2858,9 @@ export default function App(): React.JSX.Element {
         release()
       }
       const dismiss = toastReporter.reportUndo(
-        tr('notices.removedFromList', { count: pending.targets.length }),
+        tr('notices.removedFromList', {
+          count: withoutRecordings(pending.targets, sides).length,
+        }),
         undo,
         release,
         automatic ? 'list-cleared' : 'list-removed',
@@ -2868,7 +2886,8 @@ export default function App(): React.JSX.Element {
       else removeTracks(targets.map((t) => t.id))
     }),
   )
-  const dropFromList = useStableCallback((targets: TrackItem[], onRemoved?: () => void) => {
+  const dropFromList = useStableCallback((picked: TrackItem[], onRemoved?: () => void) => {
+    const targets = removalTargets(picked, listedSides, filesView)
     removeWithUndo(targets, () => removeTracks(targets.map((t) => t.id)))
     onRemoved?.()
   })
@@ -2885,7 +2904,8 @@ export default function App(): React.JSX.Element {
     waiting.clear()
     // The DJ did not ask for this removal, so ⌘Z stays on their last edit; the notice's Undo
     // still brings the tracks back.
-    const leaving = converted.filter(leavesListAfterBatch)
+    const done = converted.filter(leavesListAfterBatch)
+    const leaving = [...done, ...emptiedRecordings(done, sides, filesView)]
     removeWithUndo(leaving, () => removeTracks(leaving.map((t) => t.id)), true)
   })
   useEffect(() => {
@@ -3020,7 +3040,13 @@ export default function App(): React.JSX.Element {
 
   // The actions that can confirm before firing (trash, clean up previous files,
   // in-place convert-all): each builds its dialog and wires onConfirm into the data layer.
-  const { askTrash, askCleanUp, askFillAll, askConvertAll, askConvertOne } = useConfirmFlows({
+  const {
+    askTrash,
+    askCleanUp,
+    askFillAll,
+    askConvertAll: askConvertTracks,
+    askConvertOne,
+  } = useConfirmFlows({
     settings,
     removeTracks: removeTrashed,
     updateTrack,
@@ -3061,6 +3087,14 @@ export default function App(): React.JSX.Element {
     reportOldCopyRemoveFailure,
     tracksRef,
   })
+
+  // Every conversion of more than one track comes through here.
+  const askConvertAll = useStableCallback(
+    (...[picked, ...picks]: Parameters<typeof askConvertTracks>): void => {
+      const songs = songsFor(picked)
+      if (songs.length > 0) askConvertTracks(songs, ...picks)
+    },
+  )
 
   const openSettings = (tab: SettingsTab = 'general', program?: DjProgram): void =>
     overlays.openSettings(tab, program)
@@ -3170,8 +3204,6 @@ export default function App(): React.JSX.Element {
       }),
     [settings?.requiredFields, settings?.importFields],
   )
-  const canProcessSelected =
-    !!selected && canProcessTrack(selected, requiredFields, settings?.customFields)
   // Which library the membership check reads — the conversion destination's (Apple
   // Music or the Engine DJ database), or none for folder/overwrite conversions.
   const librarySource = useMemo(() => librarySourceOf(settings, isMacOS()), [settings])
@@ -3344,6 +3376,33 @@ export default function App(): React.JSX.Element {
     [playlistScope, browser.source, filesView],
   )
   const scopeTracks = useMemo(() => distinctById(scopeRows), [scopeRows])
+  // What the list counts: a side is its songs, never its recording.
+  const countedRows = useMemo(
+    () => withoutRecordings(scopeRows, listedSides),
+    [scopeRows, listedSides],
+  )
+  const countedTracks = useMemo(() => distinctById(countedRows), [countedRows])
+  // Keyed by its ids, so a change to any row does not start the sweeps over.
+  const recordingKey = useMemo(
+    () => [...recordingIds(listedSides, filesView)].join('\n'),
+    [listedSides, filesView],
+  )
+  const recordings = useMemo<ReadonlySet<string>>(
+    () => new Set(recordingKey === '' ? [] : recordingKey.split('\n')),
+    [recordingKey],
+  )
+  recordingsRef.current = recordings
+  // A recording queued before it was split leaves the queue, and may come back once its songs
+  // are gone and it is a track again.
+  const sweptAside = useRef(recordings)
+  useEffect(() => {
+    const before = sweptAside.current
+    sweptAside.current = recordings
+    forgetAnalysisTracks([...recordings].filter((id) => !before.has(id)))
+    unforgetAnalysisTracks(
+      tracksRef.current.filter((t) => before.has(t.id) && !recordings.has(t.id)).map((t) => t.id),
+    )
+  }, [recordings, forgetAnalysisTracks, unforgetAnalysisTracks, tracksRef])
   const pausePlayer = useCallback(() => audioRef.current?.pause(), [audioRef])
   const mix = useMixDecks(pausePlayer, (track) =>
     toastReporter.reportError(tr('player.fileMissing', { title: track.title })),
@@ -3540,11 +3599,12 @@ export default function App(): React.JSX.Element {
   // (nothing is its work yet), so the one left behind does not start more in the meantime.
   // A source with no playlist open shows no rows, so it has no work either.
   const sweepScope = useMemo(() => {
-    if (!browser.source) return inFiles
+    if (!browser.source)
+      return recordings.size === 0 ? inFiles : (t: TrackItem) => inFiles(t) && !recordings.has(t.id)
     const inPlaylist = playlistMembership(browser.playlist ? (listEntries ?? []) : [])
     if (similarEntries || browser.playlist?.id !== ALL_TRACKS_ID) return inPlaylist
     return seenScopeOf(seenInAll, inPlaylist)
-  }, [browser.source, browser.playlist, listEntries, similarEntries, seenInAll])
+  }, [browser.source, browser.playlist, listEntries, similarEntries, seenInAll, recordings])
   useEffect(() => {
     scopeAnalysis(sweepScope)
   }, [sweepScope, scopeAnalysis])
@@ -3559,9 +3619,9 @@ export default function App(): React.JSX.Element {
         playlistName,
         entries: browser.entries,
         playlistTracks: playlistScope ? scopeTracks : null,
-        workingCount: scopeTracks.length,
+        workingCount: countedTracks.length,
       }),
-    [browser.source, playlistName, browser.entries, playlistScope, scopeTracks],
+    [browser.source, playlistName, browser.entries, playlistScope, scopeTracks, countedTracks],
   )
   // One rule for the list menu and the palette: something to review in the open target,
   // no conversion writing the same files, and no Similar to view hiding the playlist it reads.
@@ -3766,16 +3826,16 @@ export default function App(): React.JSX.Element {
   // A row whose art is not read yet is not known to have none, so the filter leaves it out
   // until it is: picking it reads the art of every row of the list in the background.
   useEffect(() => {
-    if (filterSelection.tags === 'noCover') readCoversInBackground(scopeTracks.map((t) => t.id))
-  }, [filterSelection.tags, scopeTracks, readCoversInBackground])
+    if (filterSelection.tags === 'noCover') readCoversInBackground(countedTracks.map((t) => t.id))
+  }, [filterSelection.tags, countedTracks, readCoversInBackground])
   const qualityTally = useMemo(
-    () => qualityCounts(scopeTracks, filterFacts),
-    [scopeTracks, filterFacts],
+    () => qualityCounts(countedTracks, filterFacts),
+    [countedTracks, filterFacts],
   )
-  const formatTally = useMemo(() => formatBuckets(scopeTracks), [scopeTracks])
+  const formatTally = useMemo(() => formatBuckets(countedTracks), [countedTracks])
   const filterFacets = useMemo(
-    () => facetCounts(scopeTracks, filterSelection, filterFacts, qualityTally),
-    [scopeTracks, filterSelection, filterFacts, qualityTally],
+    () => facetCounts(countedTracks, filterSelection, filterFacts, qualityTally),
+    [countedTracks, filterSelection, filterFacts, qualityTally],
   )
   // The format filter is tied to the crate's contents (unlike the deliberately-sticky
   // Apple Music buckets): once its format is no longer present — the last MP3 removed, or
@@ -3783,7 +3843,10 @@ export default function App(): React.JSX.Element {
   // on an empty, no-longer-offered refinement. Judged on the whole working list, not the
   // open playlist: a playlist without that format, or one whose rows are still loading,
   // is not the crate losing it, and must not throw the choice away for Tracks too.
-  const crateFormats = useMemo(() => formatBuckets(tracksView), [tracksView])
+  const crateFormats = useMemo(
+    () => formatBuckets(withoutRecordings(tracksView, listedSides)),
+    [tracksView, listedSides],
+  )
   useEffect(() => {
     if (formatFilter && !crateFormats.some((f) => f.format === formatFilter)) {
       setFormatFilter(null)
@@ -3820,8 +3883,6 @@ export default function App(): React.JSX.Element {
   // pass over every row per batch.
   const settledScope = useDebouncedValue(playlistScope, SOUNDS_SETTLE_MS)
   const fitScores = useFitScores(fitReference, settledScope ?? undefined, pairsOfReference, fitOn)
-  // Sides exist only among the DJ's own files.
-  const listedSides = browser.source === null ? sides : NO_SIDES
   const searchedSides = deferredSearch.trim() === '' ? NO_SIDES : listedSides
   const rowMatches = useMemo(
     () => matcherOverSides(searchMatcher(deferredSearch), searchedSides, scopeRows),
@@ -3970,6 +4031,38 @@ export default function App(): React.JSX.Element {
   }, [openedOver, foldSide])
   const visibleTracks = useMemo(() => distinctById(visibleRows), [visibleRows])
   visibleTracksRef.current = visibleTracks
+  // Under a search or a filter an action stops at the rows on screen; a side folded by hand is
+  // taken whole, though its songs have no row.
+  const narrowedTo = sideInfo.size > 0 && searchingRows ? visibleTracks : null
+  // What picked rows come to: a side is its songs, and its recording is never converted, nor
+  // from the tab of a program that holds it too.
+  const songsFor = useCallback(
+    (picked: TrackItem[]): TrackItem[] => {
+      const songs = convertTargets(picked, sides, filesView)
+      if (songs === picked || narrowedTo === null) return songs
+      const asked = new Set([...picked, ...narrowedTo].map((t) => t.id))
+      return songs.filter((t) => asked.has(t.id))
+    },
+    [sides, filesView, narrowedTo],
+  )
+  const listedTracks = useMemo(
+    () => (sideInfo.size === 0 ? visibleTracks : songsFor(visibleTracks)),
+    [sideInfo, visibleTracks, songsFor],
+  )
+  const listedTracksRef = useRef(listedTracks)
+  listedTracksRef.current = listedTracks
+  // The rows select all and clear all take. A side that a search shows for one of its songs, or
+  // with some of them left out, stays behind: it would take along rows that are out of sight.
+  const wholeRows = (): TrackItem[] => {
+    if (narrowedTo === null) return visibleTracks
+    const found = new Set(visibleTracks.filter((t) => !dimmedSides.has(t.id)).map((t) => t.id))
+    return visibleTracks.filter(
+      (t) =>
+        found.has(t.id) &&
+        (!sideInfo.get(t.id)?.side ||
+          removalTargets([t], listedSides, filesView).every((row) => found.has(row.id))),
+    )
+  }
   const visibleKeys = useMemo(() => rowKeys(visibleRows), [visibleRows])
   // The display order a Shift-click ranges over, read by the (ref-stable) select callback
   // so a range spans the rows the user actually sees — not the import order, which would
@@ -3983,7 +4076,7 @@ export default function App(): React.JSX.Element {
   const searchedKey = `${browser.source}|${openPlaylistId}|${rowsLoaded}|${filterKey}|${deferredSearch.trim()}`
   const resultsNow = useRef({ count: 0, narrowed: false })
   resultsNow.current = {
-    count: visibleRows.length,
+    count: sideInfo.size === 0 ? visibleRows.length : listedTracks.length,
     narrowed: deferredSearch.trim() !== '' || filterActive,
   }
   const [announcedResults, setAnnouncedResults] = useState<{
@@ -3999,22 +4092,23 @@ export default function App(): React.JSX.Element {
     const outside = outsideFilter(visibleTracks, filterSelection, filterFacts)
     return dimmedSides.size === 0 ? outside : new Set([...outside, ...dimmedSides])
   }, [visibleTracks, filterSelection, filterFacts, dimmedSides])
+  const selectedSongs = useMemo(() => songsFor(selectedTracks), [songsFor, selectedTracks])
   // Find & Replace overwrites text tags across many rows, so it obeys the same rule as the
   // other bulk actions: a deliberate multi-selection when there is one, else the visible
   // (filtered) rows — never the tracks the active filter is hiding. Reactive because the
   // open Find & Replace modal re-previews live as the set changes; the ref twin below
   // feeds the sweeps and stable callbacks that read at call time.
   const bulkTracks = useMemo(
-    () => (selectedTracks.length > 1 ? selectedTracks : visibleTracks),
-    [selectedTracks, visibleTracks],
+    () => (selectedTracks.length > 1 ? selectedSongs : listedTracks),
+    [selectedTracks, selectedSongs, listedTracks],
   )
   bulkTracksRef.current = bulkTracks
   // What convert-all runs on. In Tracks the bulk scope; in a library only the picked rows,
   // since a collection is not a list dropped to be converted and a count over the whole
   // playlist read as a warning that it was missing something (06/11).
   const convertTracks = useMemo(
-    () => (browser.source === null ? bulkTracks : selectedTracks),
-    [browser.source, bulkTracks, selectedTracks],
+    () => (browser.source === null ? bulkTracks : selectedSongs),
+    [browser.source, bulkTracks, selectedSongs],
   )
   convertTracksRef.current = convertTracks
   // Gated over the same scope convert-all runs on: over every loaded track it read "81"
@@ -4024,6 +4118,18 @@ export default function App(): React.JSX.Element {
     [convertTracks, requiredFields, settings?.customFields, libraryIndex],
   )
   const eligibleCount = gate.ready.length
+  // The songs the open track stands for, null while it is a track like any other.
+  const openSideSongs = useMemo(() => {
+    if (!selected) return null
+    const picked = [selected]
+    const songs = songsFor(picked)
+    return songs === picked ? null : songs
+  }, [selected, songsFor])
+  const canProcessSelected = openSideSongs
+    ? !batching &&
+      convertGate(openSideSongs, requiredFields, settings?.customFields, libraryIndex).ready
+        .length > 0
+    : !!selected && canProcessTrack(selected, requiredFields, settings?.customFields)
   // Keyboard / continuous-playback navigation over the visible list (move + scroll paging).
   const {
     moveSelection,
@@ -4197,9 +4303,12 @@ export default function App(): React.JSX.Element {
   // is selected (or the selection was filtered out of view).
   const selectedPosition = useMemo(() => {
     if (!selectedKey) return null
-    const i = visibleKeys.indexOf(selectedKey)
+    const i =
+      sideInfo.size === 0
+        ? visibleKeys.indexOf(selectedKey)
+        : listedTracks.findIndex((t) => t.id === selectedKey)
     return i < 0 ? null : i + 1
-  }, [visibleKeys, selectedKey])
+  }, [visibleKeys, selectedKey, sideInfo, listedTracks])
   usePruneSelection({
     filterSelection,
     deferredSearch,
@@ -4211,13 +4320,21 @@ export default function App(): React.JSX.Element {
     selectedId: selectedKey,
     setSelectionState,
   })
+  // One picked row counts as one, a side too; over several, each side counts its songs.
+  const countedSelection = useMemo(
+    () =>
+      sideInfo.size === 0 || selectedKeys.length < 2
+        ? selectedKeys
+        : selectedSongs.map((t) => t.id),
+    [sideInfo, selectedKeys, selectedSongs],
+  )
   // Drives the toolbar auto-match button: how many visible tracks are still worth a probe, so
   // it disables once every shown track is matched, and changing the filter to reveal unmatched
   // rows re-enables it. Scoped to the visible set because the sweep matches only those.
   const { autoMatchButtonTracks, needsToken, tokenMissing, canProcessAll } = toolbarScopeFlags({
     source: browser.source,
-    visibleTracks,
-    selectedTracks,
+    visibleTracks: listedTracks,
+    selectedTracks: selectedSongs,
     scopeTracks,
     settings,
     eligibleCount,
@@ -4295,16 +4412,18 @@ export default function App(): React.JSX.Element {
     enqueueAutoMatch(targets)
   })
   const onAutoMatchAll = useStableCallback(() =>
-    autoMatchTracks(browser.source === null ? bulkTracks : selectedTracks),
+    autoMatchTracks(browser.source === null ? bulkTracks : selectedSongs),
   )
   const onOpenExport = useStableCallback(overlays.openExport)
-  const onClearAll = useStableCallback(() => emptyTracks(visibleTracksRef.current))
+  const onClearAll = useStableCallback(() =>
+    emptyTracks(removalTargets(wholeRows(), listedSides, filesView)),
+  )
   // The one-click "trash the fakes": collect the flagged rips out of the visible rows and route
   // them through the same trash flow as the right-click menu, so a filter narrows what
   // it deletes and a failure per file is still surfaced. A sweep never takes Music or DJ entries
   // with it, even in the Music tab: it trashes files, and each one keeps its Trash or Undo.
   const onTrashSuspects = useStableCallback(() =>
-    askTrash(suspectTracks(visibleTracksRef.current), { alwaysAsk: true }),
+    askTrash(suspectTracks(listedTracksRef.current), { alwaysAsk: true }),
   )
   // The toolbar/palette "Move the selection to Trash": the same flow as the
   // context menu, over the multi-selection or the single selected row.
@@ -4515,7 +4634,9 @@ export default function App(): React.JSX.Element {
       true,
     ),
   )
-  const onAddAllSelectedToAppleMusic = useStableCallback(() => void addAllToAppleMusic(selectedIds))
+  const onAddAllSelectedToAppleMusic = useStableCallback(
+    () => void addAllToAppleMusic(selectedSongs.map((t) => t.id)),
+  )
   // The user's one-patch-for-many tag write (the multi-select form, paste).
   const editTracksMeta = useStableCallback((ids: string[], patch: Partial<TrackMetadata>) => {
     markHandEdited(ids.map((id) => ({ id, meta: patch })))
@@ -4644,6 +4765,11 @@ export default function App(): React.JSX.Element {
       // step past the track and the advance never lands behind the open dialog.
       onStarted?: () => void,
     ) => {
+      const picked = tracksRef.current.filter((t) => t.id === id)
+      if (songsFor(picked) !== picked) {
+        askConvertAll(picked, format, normalize, destination, declick)
+        return
+      }
       askConvertOne(
         (lossyReplaceConfirmed) => {
           onStarted?.()
@@ -4662,7 +4788,7 @@ export default function App(): React.JSX.Element {
         },
         {
           destination,
-          track: tracksRef.current.find((t) => t.id === id),
+          track: picked[0],
           format,
           normalize,
           declick,
@@ -4712,7 +4838,9 @@ export default function App(): React.JSX.Element {
     setLibraryCopyPicks((picks) => withTrackPick(picks, key, pick)),
   )
   const onUpdateLibraryCopy = useStableCallback((copy: LibraryCopyRef) => {
-    if (selected) void updateLibraryCopy(selected.id, copy)
+    // That copy is of the recording: the button of a side converts its songs.
+    if (openSideSongs) onProcessSelected()
+    else if (selected) void updateLibraryCopy(selected.id, copy)
   })
   // ⌘⏎ reads the editor's library action at run time, like the split-button picks.
   const editorLibraryRunRef = useRef<((onStarted?: () => void) => void) | null>(null)
@@ -7083,7 +7211,7 @@ export default function App(): React.JSX.Element {
   // A selection follows the library's order, not the list's, so each track takes its row
   // position on screen, unlisted ones last. The ⌘K command and the editor button share it.
   const numberTracks = useStableCallback(() => {
-    const rows = visibleTracksRef.current
+    const rows = listedTracksRef.current
     const rowOf = (id: string): number => {
       const i = rows.findIndex((r) => r.id === id)
       return i < 0 ? rows.length : i
@@ -7270,11 +7398,11 @@ export default function App(): React.JSX.Element {
   // unanalysed tracks and the button re-enables. O(N), memoised over the visible set.
   const allAnalyzed = useMemo(
     () =>
-      !visibleTracks.some(needsAnalysis) &&
+      !listedTracks.some(needsAnalysis) &&
       gridChecks.done >= gridEntries.length &&
       libraryCopyVerdicts.done >= libraryCopyVerdicts.total,
     [
-      visibleTracks,
+      listedTracks,
       gridChecks.done,
       gridEntries.length,
       libraryCopyVerdicts.done,
@@ -7352,7 +7480,7 @@ export default function App(): React.JSX.Element {
     const rows = selectedIds.includes(id) ? shownSelectedRows() : [id]
     // A DJ program's playlist loses the rows named; everywhere else every row of the tracks
     // removed goes, so none of them is a row to land on.
-    const doomedTracks = new Set(targets.map((t) => t.id))
+    const doomedTracks = new Set(removalTargets(targets, listedSides, filesView).map((t) => t.id))
     const doomed = removablePlaylist
       ? new Set(rows)
       : new Set(visibleKeys.filter((key) => doomedTracks.has(trackIdOfKey(key))))
@@ -7382,7 +7510,7 @@ export default function App(): React.JSX.Element {
       platform: window.api.platform,
       codecOf: (path: string) => cachedSpectrumOf(queryClient, path)?.codec,
       tracks: scopeTracks,
-      visibleTracks,
+      visibleTracks: listedTracks,
       selected,
       selectedTracksCount: selectedTracks.length,
       selectionHidden: shownOnly(editScope(selectedTracks, selected)).length === 0,
@@ -7836,6 +7964,10 @@ export default function App(): React.JSX.Element {
   // and it keeps to the rows it opened on. Picking another playlist while it is open does
   // not move it: what the menu said it would touch is what it touches.
   const { reviewKind, reviewPaths, reviewIds, reviewMode } = reviewParamsOf(review)
+  // The review writes its fixes to the files, and a recording is never written.
+  const listReviewRows = useStableCallback(() =>
+    withoutRecordings(tracksViewRef.current.filter(inFiles), sides),
+  )
   const reviewSource = useMemo(() => {
     const incomplete = {
       required: () => requiredFieldsOf(settingsRef.current),
@@ -7862,7 +7994,7 @@ export default function App(): React.JSX.Element {
       incomplete,
       rows: reviewPaths
         ? () => tracksViewRef.current.filter((t) => reviewPaths.has(t.inputPath))
-        : () => tracksViewRef.current.filter(inFiles),
+        : listReviewRows,
       mac: isMacOS(),
       genreSeparator: reviewGenreSeparator,
       launchMusic: () =>
@@ -7879,6 +8011,7 @@ export default function App(): React.JSX.Element {
     removeTracks,
     tracksRef,
     reviewGenreSeparator,
+    listReviewRows,
   ])
   // A conversion writes the same files and library databases the review would, so the
   // review holds its writes until it ends.
@@ -8322,13 +8455,13 @@ export default function App(): React.JSX.Element {
                             // The head counts rows, as the program counts a playlist that
                             // holds a track twice; Matching repeats a track per block and
                             // goes on counting its tracks.
-                            tracks={matchingOpen ? scopeTracks : scopeRows}
+                            tracks={matchingOpen ? scopeTracks : countedRows}
                             // The player's head counts the playlist the filter leaves: a search
                             // only looks for a row in it, so it does not shrink the count.
                             headCount={filteredCount}
-                            visibleRows={visibleRows}
+                            visibleRows={sideInfo.size === 0 ? visibleRows : listedTracks}
                             selectedId={selectedId}
-                            selectedIds={selectedKeys}
+                            selectedIds={countedSelection}
                             selectedPosition={selectedPosition}
                             onAdd={onAdd}
                             onSelectAllTracks={onSelectAllTracks}
@@ -8655,6 +8788,7 @@ export default function App(): React.JSX.Element {
                               libraryLoading={libraryLoading}
                               searchInputRef={searchInputRef}
                               selectedTracks={selectedTracks}
+                              convertTracks={selectedSongs}
                               onApplyMatches={onApplyMatches}
                               onProcessAll={onProcessAllSelected}
                               onAddAllToAppleMusic={onAddAllSelectedToAppleMusic}
@@ -8834,6 +8968,7 @@ export default function App(): React.JSX.Element {
               settings={settings}
               selected={selected}
               bulkTracks={bulkTracks}
+              bulkScope={bulkTracks === listedTracks ? 'visible' : 'selected'}
               onExported={reaskLibraryHolds}
               visibleTracks={visibleTracks}
               getCommands={getCommands}

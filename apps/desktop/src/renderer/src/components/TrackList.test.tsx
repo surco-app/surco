@@ -5701,6 +5701,12 @@ describe('TrackList sides', () => {
   }
   const row = (i: number) => screen.getAllByTestId('track-row')[i]
 
+  it('lands on the row after the songs when a side is removed from the keyboard', () => {
+    const { onSelect } = renderSides('rec', { selectedIds: ['rec'] })
+    fireEvent.keyDown(row(0), { key: 'Backspace' })
+    expect(onSelect).toHaveBeenLastCalledWith('loose', {})
+  })
+
   it('says how many songs the side holds and its length, with no quality or conversion mark', () => {
     renderList(
       [

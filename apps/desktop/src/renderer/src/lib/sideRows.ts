@@ -1,6 +1,6 @@
 import type { Side } from '../../../shared/sides'
 import type { TrackItem } from '../types'
-import { ownDials } from './sides'
+import { ownDials, presentSides } from './sides'
 
 export interface SideRowInfo {
   side?: { count: number; collapsed: boolean }
@@ -19,29 +19,6 @@ interface GroupedRows {
 
 const NO_INFO: ReadonlyMap<string, SideRowInfo> = new Map()
 const NONE_DIMMED: ReadonlySet<string> = new Set()
-
-interface PresentSide {
-  side: Side
-  recording: TrackItem
-  songs: TrackItem[]
-}
-
-function presentSides(sides: Side[], scope: TrackItem[]): PresentSide[] {
-  const wanted = new Set(sides.flatMap((s) => [s.recordingId, ...s.songs.map((x) => x.trackId)]))
-  const rowOf = new Map<string, TrackItem>()
-  for (const t of scope) if (wanted.has(t.id)) rowOf.set(t.id, t)
-  const present = sides.flatMap((side): PresentSide[] => {
-    const recording = rowOf.get(side.recordingId)
-    const songs = side.songs.flatMap(({ trackId }) => rowOf.get(trackId) ?? [])
-    return recording && songs.length > 0 ? [{ side, recording, songs }] : []
-  })
-  // The list nests one level, so a song that was split in turn stands as a side of its own.
-  const heads = new Set(present.map(({ recording }) => recording.id))
-  return present.flatMap((s) => {
-    const songs = s.songs.filter((song) => !heads.has(song.id))
-    return songs.length > 0 ? [{ ...s, songs }] : []
-  })
-}
 
 // A side found by its name brings its songs with it. Asked before the sort, so the filter still
 // judges each song and each keeps its place in the order.
