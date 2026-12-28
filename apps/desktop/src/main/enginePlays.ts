@@ -79,45 +79,49 @@ function historyRows(file: string): HistoryRow[] {
 // session deleted in Engine stays in the table flagged, and Engine no longer shows it.
 // A track removed from the library leaves its plays behind: they go to the song's other
 // version only when a single one stays, so no track is given plays that could be another's.
-function countPlays(file: string, library: EngineDb): EnginePlays {
+function handOver(history: HistoryRow[], library: EngineDb): EnginePlays {
   const tracks = library
     .prepare('SELECT originDatabaseUuid AS uuid, originTrackId AS id, title, artist FROM Track')
     .all() as Omit<HistoryRow, 'n'>[]
   const owned = new Set<string>()
-  const songs = new Map<string, string[]>()
+  const songs = new Map<string, (string | null)[]>()
   for (const t of tracks) {
     const key = enginePlaysKey(t.uuid, t.id)
     owned.add(key)
     const song = engineSongKey(t.artist, t.title)
-    if (song) songs.set(song, [...(songs.get(song) ?? []), key])
+    // Without both halves of the origin its key is shared by every such track: it can stand
+    // in the way of another version, never receive.
+    const receives = t.uuid !== null && t.id !== null ? key : null
+    if (song) songs.set(song, [...(songs.get(song) ?? []), receives])
   }
   const plays = new Map<string, number>()
-  for (const row of historyRows(file)) {
+  for (const row of history) {
     let key = enginePlaysKey(row.uuid, row.id)
     if (!owned.has(key)) {
       const song = engineSongKey(row.artist, row.title)
       const stayed = song ? songs.get(song) : undefined
-      if (stayed?.length !== 1) continue
-      key = stayed[0]
+      const only = stayed?.length === 1 ? stayed[0] : null
+      if (!only) continue
+      key = only
     }
     plays.set(key, (plays.get(key) ?? 0) + row.n)
   }
   return plays
 }
 
-let held: { file: string; stamp: string; plays: EnginePlays } | null = null
+let held: { file: string; stamp: string; rows: HistoryRow[] } | null = null
 
-// Kept until the history or the library changes: the history also stores a waveform per
-// track, so it can weigh far more than what is read here. null when it cannot be read, which
-// is not a library never played: that costs the numbers, never the playlist.
+// The history's rows are kept until it changes: it also stores a waveform per track, so it can
+// weigh far more than what is read here. The hand-over is redone from `library` every time,
+// which may be a copy older than m.db on disk. null when either cannot be read, which is not a
+// library never played: that costs the numbers, never the playlist.
 export function readEnginePlays(libraryDir: string, library: EngineDb): EnginePlays | null {
   const file = historyPath(libraryDir)
   try {
     if (!existsSync(file)) return NONE
-    const stamp = `${stampOf(file)}|${stampOf(join(libraryDir, 'Database2', 'm.db'))}`
-    if (held?.file === file && held.stamp === stamp) return held.plays
-    held = { file, stamp, plays: countPlays(file, library) }
-    return held.plays
+    const stamp = stampOf(file)
+    if (held?.file !== file || held.stamp !== stamp) held = { file, stamp, rows: historyRows(file) }
+    return handOver(held.rows, library)
   } catch (err) {
     threadLog.warn(`Engine DJ history read failed: ${String(err)}`)
     return null

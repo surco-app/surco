@@ -1,4 +1,4 @@
-import { existsSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { mkdtemp } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -10,7 +10,7 @@ import {
   engineDbPath,
   writeEngineLibraryFixture,
 } from './enginePlaylistsFixture'
-import { engineSongKey } from './enginePlays'
+import { enginePlaysKey, engineSongKey, readEnginePlays } from './enginePlays'
 import {
   type EngineHistoryFixture,
   engineHistoryPath,
@@ -292,6 +292,42 @@ describe('the plays of a version no longer in the library', () => {
     db.prepare('DELETE FROM Track WHERE id = 3').run()
     db.close()
     expect(read(dir)).toEqual(told(3, 0))
+  })
+
+  // Windows reads m.db from a copy taken before the history is looked at.
+  it('keeps nothing handed over from a copy of the library older than m.db', async () => {
+    const dir = await songs(sounded([GONE, 3]), WITH_DUB)
+    const older = new Database(readFileSync(engineDbPath(dir)), { readonly: true })
+    const db = new Database(engineDbPath(dir))
+    db.prepare('DELETE FROM Track WHERE id = 3').run()
+    db.close()
+    const kept = enginePlaysKey('fixture-uuid', 1)
+    expect(readEnginePlays(dir, older)?.get(kept)).toBeUndefined()
+    older.close()
+    expect(read(dir)).toEqual(told(3, 0))
+  })
+
+  // Engine's own trigger refills an emptied origin, so it goes first.
+  function forgetOrigin(dir: string, ...ids: number[]): void {
+    const db = new Database(engineDbPath(dir))
+    db.exec('DROP TRIGGER trigger_after_update_Track_fix_origin')
+    const empty = db.prepare(
+      'UPDATE Track SET originDatabaseUuid = NULL, originTrackId = NULL WHERE id = ?',
+    )
+    for (const id of ids) empty.run(id)
+    db.close()
+  }
+
+  it('hands nothing to a track with no origin, which every other such track would show too', async () => {
+    const dir = await songs(sounded([GONE, 3]))
+    forgetOrigin(dir, 1, 2)
+    expect(read(dir)).toEqual(told(0, 0))
+  })
+
+  it('still sees a version with no origin as a second one, and gives the other nothing', async () => {
+    const dir = await songs(sounded([GONE, 3]), WITH_DUB)
+    forgetOrigin(dir, 3)
+    expect(read(dir)).toEqual(told(0, 0, 0))
   })
 
   it('still counts the plays of a history that keeps no title or artist, only handing none on', async () => {
