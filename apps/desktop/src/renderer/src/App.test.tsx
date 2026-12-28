@@ -32990,6 +32990,34 @@ describe('splitting a recorded side', () => {
       await waitFor(() => expect(numbers()).toEqual(['1']))
     }, 15_000)
 
+    // The new file sits at the old one's path, and the old wave would be drawn on it.
+    it('asks for the wave of a song written again, and not of the one that stayed', async () => {
+      const rowWaves = vi.fn(async () => ({}))
+      await reopenSide({ rowWaves })
+      const asked = () =>
+        rowWaves.mock.calls.flatMap((call) =>
+          (call as unknown as [{ path: string }[]])[0].map(({ path }) => path),
+        )
+      const look = () =>
+        act(async () => {
+          for (const o of observers)
+            o.cb(
+              [...o.els].map(
+                (target) => ({ target, isIntersecting: true }) as IntersectionObserverEntry,
+              ),
+              o as unknown as IntersectionObserver,
+            )
+        })
+      await look()
+      await waitFor(() => expect(asked()).toEqual(expect.arrayContaining(songPaths)))
+      rowWaves.mockClear()
+      nudge(0)
+      await update()
+      await look()
+      await waitFor(() => expect(asked()).toEqual(expect.arrayContaining(songPaths.slice(0, 2))))
+      expect(asked()).not.toContain(songPaths[2])
+    }, 15_000)
+
     it('one undo brings back the cuts, the songs and their files', async () => {
       await reopenSide({}, { [songPaths[0]]: edit(0, { trim: { startSec: 3 } }) })
       const before = await saved()

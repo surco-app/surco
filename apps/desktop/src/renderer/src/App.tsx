@@ -412,6 +412,7 @@ import {
   reviewTarget,
 } from './lib/reviewTarget'
 import { rowDisplay } from './lib/rowDisplay'
+import { forgetRowWaves } from './lib/rowWaves'
 import { sameTracks } from './lib/sameTracks'
 import {
   type ClickMods,
@@ -1446,6 +1447,7 @@ export default function App(): React.JSX.Element {
         queryClient,
         removed.map((t) => t.inputPath),
       )
+      forgetRowWaves(removed.map((t) => t.inputPath))
       // Also take them out of the quality sweep's queue: nothing else retires a queued
       // track short of measuring it, so without this the sweep keeps counting (and
       // decoding) rows that are no longer in the list.
@@ -1474,6 +1476,7 @@ export default function App(): React.JSX.Element {
         queryClient,
         cleared.map((t) => t.inputPath),
       )
+      forgetRowWaves(cleared.map((t) => t.inputPath))
       revokeDisplacedCovers(
         cleared.map((t) => t.coverUrl),
         listUndoCovers.current.flat(),
