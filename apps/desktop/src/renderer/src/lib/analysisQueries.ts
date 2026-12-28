@@ -24,6 +24,12 @@ export function analysisKey(name: string, inputPath: string): string[] {
 // How many times each path has had its reads cancelled this session.
 const cancellations = new Map<string, number>()
 
+// Counted, so a read that something else still wants is asked again (readUncancelled).
+export function cancelReads(inputPath: string): void {
+  cancellations.set(inputPath, (cancellations.get(inputPath) ?? 0) + 1)
+  void window.api.cancelAnalysis(inputPath)
+}
+
 // Cancelling a path stops every read of it in the main process, those something still wants
 // included, and a stopped read answers null like one that could not measure the file. Filed as
 // that, the track would stay unmeasured for the session. So a null that a cancellation crossed
@@ -65,14 +71,7 @@ export function cancellableAnalysisOptions<T>(
   return queryOptions({
     queryKey: [name, inputPath],
     queryFn: (context) => {
-      context.signal.addEventListener(
-        'abort',
-        () => {
-          cancellations.set(inputPath, (cancellations.get(inputPath) ?? 0) + 1)
-          void window.api.cancelAnalysis(inputPath)
-        },
-        { once: true },
-      )
+      context.signal.addEventListener('abort', () => cancelReads(inputPath), { once: true })
       return readUncancelled(inputPath, probe, context)
     },
     ...(HEAVY_PROBES.has(name) ? { gcTime: HEAVY_PROBE_GC_MS } : {}),

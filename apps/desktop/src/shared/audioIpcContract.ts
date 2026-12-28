@@ -1,3 +1,4 @@
+import type { SidePiece } from './sides'
 import type {
   BpmResult,
   KeyResult,
@@ -111,6 +112,10 @@ export interface AudioAnalysisIpc {
   'audio:sideLevels': {
     args: [inputPath: string]
     result: number[] | null
+  }
+  'audio:sidePeaks': {
+    args: [inputPath: string, pieces: SidePiece[]]
+    result: (number | null)[]
   }
   'audio:splitSide': {
     args: [inputPath: string, pieces: SplitPiece[]]

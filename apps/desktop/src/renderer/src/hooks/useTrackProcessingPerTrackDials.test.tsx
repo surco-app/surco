@@ -159,3 +159,135 @@ describe('batch convert honours each track’s own dials', () => {
     expect(recorded.at(-1)).toEqual(QUIET)
   })
 })
+
+describe('a song raised with its whole side', () => {
+  const STAND_IN: NormalizeConfig = {
+    mode: 'peak',
+    targetLufs: -9,
+    truePeakDb: -1,
+    peakDb: -1,
+    wholeSide: true,
+  }
+  const TARGET: NormalizeConfig = { ...STAND_IN, peakDb: -13 }
+
+  function convertSong(
+    settleDial: (track: TrackItem) => Promise<NormalizeConfig | undefined>,
+    over: Partial<Omit<TrackItem, 'meta'>> = {},
+  ) {
+    const processTrack = vi
+      .fn<Api['processTrack']>()
+      .mockResolvedValue({ outputPath: '/out/song.aiff', inPlace: false })
+    const cancelJob = vi.fn()
+    setApi({
+      processTrack,
+      cancelJob,
+      sourceChanged: vi.fn<Api['sourceChanged']>().mockResolvedValue(false),
+    })
+    const updateTrack = vi.fn()
+    const onNormalizeSkipped = vi.fn()
+    const tracks = [track({ id: 'song', normalize: STAND_IN, ...over })]
+    const { result } = renderHook(
+      () =>
+        useTrackProcessing({ tracks, settings: null, updateTrack, settleDial, onNormalizeSkipped }),
+      { wrapper: withClient() },
+    )
+    return { result, tracks, processTrack, updateTrack, onNormalizeSkipped }
+  }
+
+  // Sent with the stand-in, the song would peak at −1 dBFS however quiet it is on the record.
+  it('measures before a conversion that came first', async () => {
+    let answer: (dial: NormalizeConfig) => void = () => {}
+    const { result, tracks, processTrack, updateTrack, onNormalizeSkipped } = convertSong(
+      () =>
+        new Promise((resolve) => {
+          answer = resolve
+        }),
+    )
+    let run: Promise<unknown> = Promise.resolve()
+    await act(async () => {
+      run = result.current.processAll(tracks)
+      await new Promise((resolve) => setTimeout(resolve, 20))
+    })
+    expect(updateTrack).toHaveBeenCalledWith(
+      'song',
+      expect.objectContaining({ status: 'processing' }),
+    )
+    expect(processTrack).not.toHaveBeenCalled()
+    await act(async () => {
+      answer(TARGET)
+      await run
+    })
+    expect(processTrack.mock.calls[0][0].normalize).toEqual(TARGET)
+    expect(updateTrack).toHaveBeenCalledWith(
+      'song',
+      expect.objectContaining({ status: 'done', processedNormalize: TARGET }),
+    )
+    expect(onNormalizeSkipped).not.toHaveBeenCalled()
+  })
+
+  it('converts it with no gain and says so when its side could not be measured', async () => {
+    const { result, processTrack, updateTrack, onNormalizeSkipped } = convertSong(
+      async () => undefined,
+    )
+    await act(async () => {
+      await result.current.processOne('song')
+    })
+    expect(processTrack.mock.calls[0][0].normalize?.mode).toBe('none')
+    expect(onNormalizeSkipped).toHaveBeenCalledWith('song.wav')
+    // Still owed, but not tried again on its own.
+    expect(updateTrack).toHaveBeenCalledWith(
+      'song',
+      expect.objectContaining({
+        processedNormalize: { ...STAND_IN, mode: 'none' },
+        normalizeUnmeasured: STAND_IN,
+      }),
+    )
+  })
+
+  it('says nothing of a silent song, which has no gain to miss', async () => {
+    const { result, onNormalizeSkipped } = convertSong(async () => ({ ...STAND_IN, mode: 'none' }))
+    await act(async () => {
+      await result.current.processOne('song')
+    })
+    expect(onNormalizeSkipped).not.toHaveBeenCalled()
+  })
+
+  it('sends no gain for a file that already carries its target', async () => {
+    const { result, processTrack } = convertSong(async () => TARGET, {
+      inputBaked: { normalize: { value: TARGET, at: 1 } },
+    })
+    await act(async () => {
+      await result.current.processOne('song')
+    })
+    expect(processTrack.mock.calls[0][0].normalize?.mode).toBe('none')
+  })
+
+  // Main has no job to stop yet, so cancelling would do nothing until the measure ends.
+  it.each(['cancelBatch', 'cancelOne'] as const)('%s stops the wait', async (cancel) => {
+    const { result, tracks, processTrack, updateTrack } = convertSong(() => new Promise(() => {}))
+    let run: Promise<unknown> = Promise.resolve()
+    await act(async () => {
+      run = result.current.processAll(tracks)
+      await new Promise((resolve) => setTimeout(resolve, 20))
+    })
+    await act(async () => {
+      result.current[cancel]('song')
+      await run
+    })
+    expect(processTrack).not.toHaveBeenCalled()
+    expect(updateTrack).toHaveBeenLastCalledWith(
+      'song',
+      expect.objectContaining({ status: 'idle' }),
+    )
+  })
+
+  it('asks nothing for a track with a volume of its own', async () => {
+    const settleDial = vi.fn()
+    const { result, processTrack } = convertSong(settleDial, { normalize: QUIET })
+    await act(async () => {
+      await result.current.processOne('song')
+    })
+    expect(settleDial).not.toHaveBeenCalled()
+    expect(processTrack.mock.calls[0][0].normalize).toEqual(QUIET)
+  })
+})

@@ -500,6 +500,7 @@ const api: Api = {
   ): Promise<{ peaks: number[]; rms: number[] } | null> =>
     invokeAudio('audio:waveformWindow', path, startSec, durSec, buckets),
   sideLevels: (path) => invokeAudio('audio:sideLevels', path),
+  sidePeaks: (path, pieces) => invokeAudio('audio:sidePeaks', path, pieces),
   splitSide: (path, pieces) => invokeAudio('audio:splitSide', path, pieces),
   cancelSplitSide: (path) => invokeAudio('audio:cancelSplitSide', path),
   declickPreview: (path, mode) => ipcRenderer.invoke('audio:declickPreview', path, mode),

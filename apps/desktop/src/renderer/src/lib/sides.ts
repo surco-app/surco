@@ -1,6 +1,6 @@
 import { sameDeclick } from '../../../shared/declick'
 import type { PlacedCut } from '../../../shared/sideCuts'
-import type { Side, SideRelease, SideSong } from '../../../shared/sides'
+import type { Side, SidePiece, SideRelease, SideSong } from '../../../shared/sides'
 import type { DeclickConfig, NormalizeConfig, Settings, TrimRange } from '../../../shared/types'
 import type { TrackItem } from '../types'
 import { sameNormalize } from './dirty'
@@ -30,7 +30,7 @@ export function newSide(
     release,
     declick,
     volume: none ? 'none' : 'each',
-    each: none ? { mode: 'peak', peakDb: -1, targetLufs, truePeakDb } : normalize,
+    each: none ? { mode: 'peak', peakDb: -1, targetLufs, truePeakDb } : handVolume(normalize),
     songs: songs.map((song) => ({ ...song, declick })),
   }
 }
@@ -154,8 +154,11 @@ export function emptiedRecordings(
   return emptied
 }
 
+const SIDE_PEAK_DB = -1
+
+// Its number is only a stand-in until the side is measured (wholeSideDials).
 export function wholeSideVolume({ targetLufs, truePeakDb }: NormalizeConfig): NormalizeConfig {
-  return { mode: 'peak', peakDb: -1, targetLufs, truePeakDb, wholeSide: true }
+  return { mode: 'peak', peakDb: SIDE_PEAK_DB, targetLufs, truePeakDb, wholeSide: true }
 }
 
 // What an edit by hand starts from: with the mark of the whole side still on, the next change of
@@ -190,9 +193,11 @@ export function restamp(before: Side, after: Side, tracks: TrackItem[]): SidePat
   const dial = sideDial(after)
   return presentSongs(after, tracks).flatMap((track) => {
     const own = ownDials(before, track)
-    if (own.normalize && own.declick) return []
+    // The stand-in would take the place of the target already measured for it.
+    const keepsLevel = own.normalize || (dial.normalize.wholeSide && track.normalize?.wholeSide)
+    if (keepsLevel && own.declick) return []
     const patch = {
-      ...(!own.normalize && { normalize: dial.normalize }),
+      ...(!keepsLevel && { normalize: dial.normalize }),
       ...(!own.declick && { declick: dial.declick }),
     }
     return { id: track.id, patch }
@@ -218,14 +223,29 @@ function sameTrim(a: TrimRange | undefined, b: TrimRange | undefined): boolean {
   return a?.startSec === b?.startSec && a?.endSec === b?.endSec
 }
 
+function ownVolumeOf(side: Side, track: TrackItem): SideSong['ownVolume'] {
+  if (!ownDials(side, track).normalize) return undefined
+  return track.normalize?.wholeSide ? 'whole' : 'other'
+}
+
 // A file with its filters baked in no longer says what was asked of the recording's piece, so the
 // last values seen before that stay.
-function syncSong(song: SideSong, track: TrackItem | undefined): SideSong {
+function syncSong(side: Side, song: SideSong, track: TrackItem | undefined): SideSong {
   // Until its file is read, a reopened row has neither its trim nor what the file carries.
-  if (!track || track.loadingMeta || track.inputBaked) return song
-  const declick = track.declick ?? song.declick
-  if (sameDeclick(declick, song.declick) && sameTrim(track.trim, song.trim)) return song
-  return { ...song, declick, trim: track.trim }
+  if (!track || track.loadingMeta) return song
+  const { inputBaked } = track
+  const repaired = inputBaked?.clicks || inputBaked?.noise
+  const declick = (!repaired && track.declick) || song.declick
+  // Rewritten in place, its file is already cut, and a trim set since is relative to that.
+  const trim = inputBaked ? song.trim : track.trim
+  const ownVolume = ownVolumeOf(side, track)
+  if (
+    sameDeclick(declick, song.declick) &&
+    sameTrim(trim, song.trim) &&
+    ownVolume === song.ownVolume
+  )
+    return song
+  return { ...song, declick, trim, ownVolume }
 }
 
 export function syncSongs(sides: Side[], tracks: TrackItem[]): Side[] {
@@ -236,10 +256,45 @@ export function syncSongs(sides: Side[], tracks: TrackItem[]): Side[] {
   for (const track of tracks) if (ids.has(track.id)) rows.set(track.id, track)
   let changed = false
   const synced = sides.map((side) => {
-    const songs = side.songs.map((song) => syncSong(song, rows.get(song.trackId)))
+    const songs = side.songs.map((song) => syncSong(side, song, rows.get(song.trackId)))
     if (songs.every((song, i) => song === side.songs[i])) return side
     changed = true
     return { ...side, songs }
   })
   return changed ? synced : sides
+}
+
+// Measured on the recording: a song's own file may be levelled already, or gone.
+export function sidePieces(side: Side): SidePiece[] {
+  return side.songs.map(({ startSec, endSec, trim, declick }) => ({
+    startSec: startSec + (trim?.startSec ?? 0),
+    endSec: Math.min(endSec, startSec + (trim?.endSec ?? Number.POSITIVE_INFINITY)),
+    declick,
+  }))
+}
+
+export function usesWholeSide({ volume, songs }: Side): boolean[] {
+  return songs.map(({ ownVolume }) => (ownVolume ? ownVolume === 'whole' : volume === 'whole'))
+}
+
+// To hundredths, so the same gain always reads as the same target and a converted song is not
+// pending over a rounding.
+export function wholeSideTargets(peaks: (number | null)[], uses: boolean[]): (number | null)[] {
+  const heard = peaks.map((peak, i) => (uses[i] ? peak : null))
+  const gain = SIDE_PEAK_DB - Math.max(...heard.filter((peak) => peak !== null))
+  return heard.map((peak) => (peak === null ? null : Number((peak + gain).toFixed(2))))
+}
+
+// The dial of each song that goes by the whole side, and none for the rest. A silent song keeps
+// the mark, so it goes on following the side.
+export function wholeSideDials(
+  side: Side,
+  peaks: (number | null)[],
+): (NormalizeConfig | undefined)[] {
+  const uses = usesWholeSide(side)
+  const dial = wholeSideVolume(side.each)
+  return wholeSideTargets(peaks, uses).map((peakDb, i) => {
+    if (!uses[i]) return undefined
+    return peakDb === null ? { ...dial, mode: 'none' } : { ...dial, peakDb }
+  })
 }

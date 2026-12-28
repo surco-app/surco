@@ -15,6 +15,7 @@ import type { GridFit, GridFitPriority } from '../shared/gridEdit'
 import type { GridRef, GridReviewEntry, GridReviews } from '../shared/gridReview'
 import type { ProposalRefusal } from '../shared/proposalRefusals'
 import type { QuitApi } from '../shared/quitApi'
+import type { SidePiece } from '../shared/sides'
 import type { FitSounds, SimilarStatus } from '../shared/similar'
 import type { SmartList, SmartListCounts, SmartListRules } from '../shared/smartList'
 import type { ToReviewEntry } from '../shared/toReview'
@@ -596,6 +597,9 @@ export interface Api {
   // The level of a recorded side in dB, one value per SIDE_LEVEL_STEP_SEC, for
   // shared/sideCuts.ts. null when it could not be measured.
   sideLevels: (path: string) => Promise<number[] | null>
+  // The peak of each piece of a recorded side in dBFS, null for a silent one. Rejects when one
+  // cannot be measured, and as cancelled when a cancelAnalysis of the recording stopped it.
+  sidePeaks: (path: string, pieces: SidePiece[]) => Promise<(number | null)[]>
   // Writes each piece of the recording as its own file in a new folder beside it and answers
   // their paths, in order. Rejects without leaving any when one fails or it is cancelled.
   splitSide: (path: string, pieces: SplitPiece[]) => Promise<string[]>

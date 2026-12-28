@@ -103,6 +103,9 @@ interface Params {
   removeTracks?: (ids: string[], everywhere?: boolean) => void
   // The recording of a side is never converted, not even one split after a run had queued it.
   isRecording?: (id: string) => boolean
+  // The volume of a song raised with its whole side, once that is measured; undefined when it
+  // could not be, and the song goes out with no gain (see useSidePeaks).
+  settleDial?: (track: TrackItem) => Promise<NormalizeConfig | undefined>
   // Surfaced when a track converted without the requested loudness normalization (its
   // measurement failed), so the skip doesn't pass silently. Receives the track's label.
   onNormalizeSkipped?: (name: string) => void
@@ -231,6 +234,7 @@ export function useTrackProcessing({
   refreshTrackFromDisk,
   removeTracks,
   isRecording,
+  settleDial,
   onNormalizeSkipped,
   onDeclicked,
   onOldMusicCopyKept,
@@ -271,6 +275,9 @@ export function useTrackProcessing({
   // of these whose encode is already in flight, since the flag above only stops
   // ones not yet started (see main/activeConversions.ts).
   const runningIdsRef = useRef<string[]>([])
+  // How to cancel each track still waiting for its side to be measured: main has no job to
+  // kill for it yet.
+  const settlingRef = useRef(new Map<string, () => void>())
   // Counted, not flagged: a close nested in an overlapping run writes nothing, so what was
   // marked before it waits for the close that does write. A failed flush still re-reads, as
   // it may have written part of the run.
@@ -573,6 +580,25 @@ export function useTrackProcessing({
         musicError: undefined,
         keptInPlace: undefined,
       })
+      let level = normalizeFor(track, normalizeOverride)
+      let sideUnmeasured = false
+      if (settleDial && track.normalize?.wholeSide) {
+        const cancelled = new Promise<'cancelled'>((resolve) => {
+          settlingRef.current.set(id, () => resolve('cancelled'))
+        })
+        const settled = await Promise.race([settleDial(track), cancelled])
+        settlingRef.current.delete(id)
+        if (settled === 'cancelled') {
+          updateTrack(id, {
+            status: 'idle',
+            stage: undefined,
+            skipReason: tr('trackList.skipReason.cancelled'),
+          })
+          return 'skipped'
+        }
+        sideUnmeasured = settled === undefined
+        level = settled ?? { ...track.normalize, mode: 'none' }
+      }
       const stray = strayTags(track, settings?.customFields ?? [])
       const meta = jobMetaOf(track)
       const loaded = diskMeta(track)
@@ -617,7 +643,7 @@ export function useTrackProcessing({
               stray.length > 0 ? [...(track.foreignRemoved ?? []), ...stray] : track.foreignRemoved,
             metaUnread: track.metaReadFailed || undefined,
             format: jobFormat,
-            normalize: normalizeForJob(track, normalizeFor(track, normalizeOverride)),
+            normalize: normalizeForJob(track, level),
             declick: declickForJob(track, declickFor(track, declickOverride)),
             trim: track.trim,
             ...(library
@@ -670,6 +696,8 @@ export function useTrackProcessing({
         // file went out at its original level — tell the user rather than letting it pass.
         if (result.tagsOnly) tagsOnlyRuns.current.add(id)
         else tagsOnlyRuns.current.delete(id)
+        // Main was asked for no gain, so it has none to report missing.
+        if (sideUnmeasured) result.normalizeSkipped = true
         if (result.normalizeSkipped) onNormalizeSkipped?.(track.listLabel)
         // Repaired clicks are the feature's visible proof-of-work, so the count is
         // surfaced; a clean track stays quiet (see onDeclicked's contract).
@@ -685,7 +713,9 @@ export function useTrackProcessing({
         const patch = exportedPatch(
           track,
           result,
-          normalizeApplied(track, normalizeOverride, settings?.normalize),
+          sideUnmeasured
+            ? track.normalize
+            : (level ?? normalizeApplied(track, normalizeOverride, settings?.normalize)),
           declickApplied(track, declickOverride, settings?.declick),
         )
         // Main found a library using a file the job did not mark and kept it in its folder.
@@ -1193,7 +1223,7 @@ export function useTrackProcessing({
     cancelBatchRef.current = true
     // Killing a job that already finished is a documented no-op in main, so this
     // can fire for every id the run started with without checking which are done.
-    for (const id of runningIdsRef.current) window.api.cancelJob(id)
+    for (const id of runningIdsRef.current) cancelOne(id)
   })
 
   // Cancel a single in-flight conversion — the editor's convert button uses this so a
@@ -1201,6 +1231,7 @@ export function useTrackProcessing({
   // (processTrack passes id: track.id), and killing a finished job is a main-side no-op,
   // so the caller can fire this without racing the completion.
   const cancelOne = useStableCallback((id: string): void => {
+    settlingRef.current.get(id)?.()
     window.api.cancelJob(id)
   })
 

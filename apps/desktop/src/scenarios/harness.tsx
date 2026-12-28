@@ -1255,6 +1255,7 @@ function scenarioApi(
     waveform: (path, priority) => invokeMain('audio:waveform', path, priority),
     waveformScan: (path) => invokeMain('audio:waveform-scan', path),
     sideLevels: (path) => invokeMain('audio:sideLevels', path),
+    sidePeaks: (path, pieces) => invokeMain('audio:sidePeaks', path, pieces),
     splitSide: (path, pieces) => invokeMain('audio:splitSide', path, pieces),
     cancelSplitSide: (path) => invokeMain('audio:cancelSplitSide', path),
     cancelAnalysis: (path) => invokeMain('audio:cancelAnalysis', path),

@@ -44,6 +44,7 @@ import type { SimilarStatus } from '../../shared/similar'
 import { type ReplacedEntry, TO_REVIEW_ID } from '../../shared/toReview'
 import type {
   ActivityEvent,
+  NormalizeConfig,
   ProcessResult,
   ProgramCopies,
   RekordboxEditResult,
@@ -31247,7 +31248,7 @@ describe('splitting a recorded side', () => {
   describe('counted, converted and removed by its songs', () => {
     const TAGGED = { title: 'T', artist: 'A' }
     const converting = () =>
-      vi.fn(async (job: { inputPath: string }) => ({
+      vi.fn(async (job: { inputPath: string; normalize?: NormalizeConfig }) => ({
         outputPath: `/out/${job.inputPath.split('/').pop()}`,
         inPlace: false,
         verification: { status: 'ok', checks: [] },
@@ -31856,6 +31857,23 @@ describe('splitting a recorded side', () => {
         if (header.getAttribute('aria-expanded') === 'false') fireEvent.click(header)
       }
     }
+
+    it('raises both songs by the gain of the whole side', async () => {
+      const processTrack = converting()
+      const sidePeaks = vi.fn<Api['sidePeaks']>().mockResolvedValue([-20, -8])
+      await sideAndTrack({ processTrack, sidePeaks })
+      fireEvent.click(await screen.findByTestId('side-volume-whole'))
+      fireEvent.click(screen.getByTestId('process-btn'))
+      await waitFor(() => expect(processTrack).toHaveBeenCalledTimes(2))
+      expect(sidePeaks).toHaveBeenCalledTimes(1)
+      const targets = processTrack.mock.calls.map(([job]) => [job.inputPath, job.normalize?.peakDb])
+      expect(new Map(targets as [string, number][])).toEqual(
+        new Map([
+          [pieces[0], -13],
+          [pieces[1], -1],
+        ]),
+      )
+    })
 
     it('keeps the volume picked by hand on a song through a later change of its side', async () => {
       await sideAndTrack()

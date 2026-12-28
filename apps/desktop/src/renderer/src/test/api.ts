@@ -606,6 +606,7 @@ export function stubApi({ cues, ...over }: ApiOverrides = {}): Api {
     waveformScan: async () => null,
     waveformWindow: async () => null,
     sideLevels: async () => null,
+    sidePeaks: async (_path, pieces) => pieces.map(() => -1),
     splitSide: async () => [],
     cancelSplitSide: async () => {},
     declickPreview: async () => null,

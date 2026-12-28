@@ -12,6 +12,16 @@ export interface SideSong {
   // The last repair and trim seen before a file carried them baked in.
   declick: DeclickConfig
   trim?: TrimRange
+  // The volume it was last seen with when that is not the side's: the whole side picked for this
+  // song alone, or any other. Once it leaves the list nothing else says whether it counts.
+  ownVolume?: 'whole' | 'other'
+}
+
+// A stretch of the recording as the converted song will hold it, to measure its peak.
+export interface SidePiece {
+  startSec: number
+  endSec: number
+  declick: DeclickConfig
 }
 
 export interface SideRelease {

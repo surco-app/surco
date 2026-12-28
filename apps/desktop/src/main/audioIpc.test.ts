@@ -43,6 +43,7 @@ vi.mock('./ffmpeg', () => ({
   analyzeShelf: vi.fn(),
 }))
 vi.mock('./splitSide', () => ({ splitSide: vi.fn() }))
+vi.mock('./sidePeaks', () => ({ sidePeaks: vi.fn() }))
 vi.mock('./playback', () => ({ previewTempPath: vi.fn() }))
 vi.mock('./settings', () => ({ recordStat: vi.fn(), getSettings: vi.fn(() => ({})) }))
 vi.mock('./activity', () => ({
@@ -87,6 +88,7 @@ import {
   renderDeclickRepaired,
 } from './ffmpeg'
 import { getSettings } from './settings'
+import { sidePeaks } from './sidePeaks'
 import { splitSide } from './splitSide'
 
 function handlerFor(channel: string): (e: unknown, ...args: unknown[]) => unknown {
@@ -758,6 +760,45 @@ describe('audio:sideLevels', () => {
   it('answers null when the recording cannot be measured', async () => {
     vi.mocked(measureSideLevels).mockRejectedValue(new Error('unreadable'))
     expect(await handlerFor('audio:sideLevels')({}, '/side.wav')).toBeNull()
+  })
+})
+
+describe('audio:sidePeaks', () => {
+  const side = '/music/side.wav'
+  const pieces = [{ startSec: 0, endSec: 60, declick: { mode: 'off', noise: 'off' } }]
+  beforeEach(() =>
+    registerSplitSideIpc({
+      media: { isAllowed: (path: string) => path === side, allowAll: vi.fn() },
+      conversions: createActiveConversions(),
+      tmpFiles: { track: vi.fn(), untrack: vi.fn() },
+      keepAwake: { hold: (work) => work(() => {}) },
+    }),
+  )
+
+  it('answers the peak of each piece, one side at a time in the queue of the analyses', async () => {
+    vi.mocked(sidePeaks).mockResolvedValue([-8.5])
+    expect(await handlerFor('audio:sidePeaks')({}, side, pieces)).toEqual([-8.5])
+    expect(sidePeaks).toHaveBeenCalledWith(side, pieces, expect.any(AbortSignal))
+    expect(analysisLimiter.run).toHaveBeenCalledOnce()
+  })
+
+  it('refuses a path the app never handed out', async () => {
+    await expect(handlerFor('audio:sidePeaks')({}, '/etc/other.wav', pieces)).rejects.toThrow(
+      'pathNotAllowed',
+    )
+    expect(sidePeaks).not.toHaveBeenCalled()
+  })
+
+  // The window asks again for one stopped, and tells the DJ of one that failed.
+  it('tells a measure that was stopped from one that failed', async () => {
+    vi.mocked(sidePeaks).mockRejectedValue(
+      Object.assign(new Error('stopped'), { name: 'AbortError' }),
+    )
+    await expect(handlerFor('audio:sidePeaks')({}, side, pieces)).rejects.toThrow(
+      'SURCO_ERR:conversionCancelled',
+    )
+    vi.mocked(sidePeaks).mockRejectedValue(new Error('unreadable'))
+    await expect(handlerFor('audio:sidePeaks')({}, side, pieces)).rejects.toThrow('unreadable')
   })
 })
 

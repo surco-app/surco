@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { DeclickConfig, NormalizeConfig } from '../../../shared/types'
 import type { TrackItem } from '../types'
+import { isDialStale } from './dirty'
 import {
   convertTargets,
   emptiedRecordings,
@@ -12,8 +13,11 @@ import {
   sideDial,
   sideOfRecording,
   sideOfSong,
+  sidePieces,
   stampAll,
   syncSongs,
+  wholeSideDials,
+  wholeSideTargets,
   withoutRecordings,
   withSide,
 } from './sides'
@@ -132,8 +136,20 @@ describe('a vinyl side', () => {
     const seen = syncSongs(sides, [track('one', { declick: strong, trim: { startSec: 1 } })])
     expect(seen[0].songs[0]).toMatchObject({ declick: strong, trim: { startSec: 1 } })
     expect(seen[0].songs[1]).toBe(sides[0].songs[1])
-    const baked = track('one', { declick: off, inputBaked: {} })
+    const carries = { clicks: { value: strong.mode, at: 1 } }
+    const baked = track('one', { declick: off, inputBaked: carries })
     expect(syncSongs(seen, [baked])).toBe(seen)
+  })
+
+  // An Update of the tags leaves the row on a file with no repair in it. Its trim is another
+  // matter: from then on it is counted from the start of a file already cut.
+  it('takes the repair dialled on a song whose file carries none, but not its trim', () => {
+    const seen = syncSongs([side()], [track('one', { trim: { startSec: 1 } })])
+    const later = track('one', { declick: soft, trim: { startSec: 2 }, inputBaked: {} })
+    expect(syncSongs(seen, [later])[0].songs[0]).toMatchObject({
+      declick: soft,
+      trim: { startSec: 1 },
+    })
   })
 
   it('clears the trim of a song when its row no longer has one', () => {
@@ -182,6 +198,84 @@ describe('a vinyl side', () => {
     const sides = [side()]
     expect(syncSongs(sides, [track('one'), track('two', { declick: { ...off } })])).toBe(sides)
     expect(syncSongs(sides, [])).toBe(sides)
+  })
+})
+
+describe('the volume of a whole side', () => {
+  const whole = { ...side(), volume: 'whole' as const }
+  const dial = sideDial(whole).normalize
+
+  it('puts the loudest song at −1 dBFS and the rest as far below it as they were', () => {
+    expect(wholeSideTargets([-20.004, -8, -11.5], [true, true, true])).toEqual([-13, -1, -4.5])
+  })
+
+  it('leaves out a song with a volume of its own and one with no peak', () => {
+    expect(wholeSideTargets([-20, -2, null], [true, false, true])).toEqual([-1, null, null])
+    expect(wholeSideTargets([null, null], [true, true])).toEqual([null, null])
+  })
+
+  it('places the trim of a song on the recording, never past its own piece', () => {
+    const trimmed = syncSongs(
+      [whole],
+      [
+        track('one', { trim: { endSec: 190 } }),
+        track('two', { trim: { startSec: 1.5, endSec: 500 }, declick: strong }),
+      ],
+    )[0]
+    expect(sidePieces(trimmed)).toEqual([
+      { startSec: 0, endSec: 190, declick: off },
+      { startSec: 203.5, endSec: 400, declick: strong },
+    ])
+  })
+
+  it('gives each song its target, and no gain to a silent one', () => {
+    expect(wholeSideDials(whole, [-20, -8])).toEqual([{ ...dial, peakDb: -13 }, dial])
+    expect(wholeSideDials(whole, [null, -8])).toEqual([{ ...dial, mode: 'none' }, dial])
+  })
+
+  // The gain of the others would hang on whether the list was cleared before or after them.
+  it('remembers of a song that left the list whether it had a volume of its own', () => {
+    const own = track('two', { normalize: { ...none, mode: 'none' } })
+    const seen = syncSongs([whole], [track('one', { normalize: dial }), own])
+    const gone = syncSongs(seen, [track('one', { normalize: dial })])[0]
+    expect(wholeSideDials(gone, [-20, -8])).toEqual([dial, undefined])
+    const back = syncSongs([gone], [track('two', { normalize: { ...dial, peakDb: -3 } })])[0]
+    expect(wholeSideDials(back, [-20, -8])).toEqual([{ ...dial, peakDb: -13 }, dial])
+  })
+
+  it('counts only the songs set to it by hand when the side has another volume', () => {
+    const each = { ...side(), volume: 'each' as const }
+    const picked = track('one', { normalize: dial, inputBaked: {} })
+    const seen = syncSongs([each], [picked, track('two', { normalize: each.each })])[0]
+    expect(wholeSideDials(seen, [-20, -8])).toEqual([dial, undefined])
+  })
+
+  it('keeps the measured targets when the repair of the side changes', () => {
+    const measured = track('one', { normalize: { ...dial, peakDb: -13 }, declick: off })
+    expect(restamp(whole, { ...whole, declick: soft }, [measured])).toEqual([
+      { id: 'one', patch: { declick: soft } },
+    ])
+    const back = { ...whole, volume: 'each' as const }
+    expect(restamp(whole, back, [measured])[0].patch.normalize).toEqual(back.each)
+  })
+
+  // A song of a side recorded onto another was given a target of that one.
+  it('does not take the whole side of another recording for the volume of its songs', () => {
+    const made = side({ normalize: { ...dial, peakDb: -13 } })
+    expect(sideDial(made).normalize.wholeSide).toBeUndefined()
+  })
+
+  it('has a converted song pending only when its target moved', () => {
+    const converted = (applied: NormalizeConfig, target: number) =>
+      track('one', {
+        status: 'done',
+        normalize: { ...dial, peakDb: target },
+        processedNormalize: applied,
+      })
+    expect(isDialStale(converted({ ...dial, peakDb: -13 }, -13))).toBe(false)
+    expect(isDialStale(converted({ ...dial, peakDb: -13 }, -10.5))).toBe(true)
+    // At −1 dBFS on its own or with its side, the file is the same.
+    expect(isDialStale(converted({ ...none, mode: 'peak', peakDb: -1 }, -1))).toBe(false)
   })
 })
 

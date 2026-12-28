@@ -194,6 +194,7 @@ import { useSessionRows } from './hooks/useSessionRows'
 import { type FillTarget, useSessionRun } from './hooks/useSessionRun'
 import { useSessionWrite } from './hooks/useSessionWrite'
 import { useSettings } from './hooks/useSettings'
+import { useSidePeaks } from './hooks/useSidePeaks'
 import { useSides } from './hooks/useSides'
 import { useSilentCues } from './hooks/useSilentCues'
 import { useSimilarIndex } from './hooks/useSimilarIndex'
@@ -2302,6 +2303,7 @@ export default function App(): React.JSX.Element {
     restore: restoreSides,
     renameRow: renameSideRow,
   } = useSides({ tracks, updateTrack })
+  const { settleDial } = useSidePeaks({ sides, tracks, updateTrack })
   // Sides exist only among the DJ's own files.
   const listedSides = browser.source === null ? sides : NO_SIDES
   // The recordings that songs stand for in the list: no sweep takes them in.
@@ -2666,6 +2668,7 @@ export default function App(): React.JSX.Element {
     patchTracks,
     refreshTrackFromDisk,
     removeTracks,
+    settleDial,
     isRecording: (id) => sides.length > 0 && recordingIds(sides, filesView).has(id),
     rememberedPick,
     releaseFile: (path) => releaseFileRef.current(path),
