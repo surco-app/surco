@@ -604,16 +604,18 @@ export interface Api {
   // their paths, in order. Rejects without leaving any when one fails or it is cancelled.
   splitSide: (path: string, pieces: SplitPiece[]) => Promise<string[]>
   // Writes again the pieces whose cuts moved, in the folder of the song `beside` (a new one
-  // when null or gone), and moves the files of `retire` to Backups. One that does not fit
-  // there stays where it is. Rejects with the folder as it was.
+  // when null or gone), and moves the files of `retire` to Backups. `left` are the ones that
+  // stay where they are: a library uses them, they do not fit in Backups, or they are not in
+  // that folder. Rejects with the folder as it was, and while a job has any of the files.
   resplitSide: (
     path: string,
     pieces: SplitPiece[],
     retire: string[],
     beside: string | null,
-  ) => Promise<{ paths: string[]; backups: string[] }>
+  ) => Promise<{ paths: string[]; backups: string[]; left: string[] }>
   // Takes a resplitSide back, given the recording and its answer. Says what it could not do:
-  // the pieces it did not find or could not delete, and the copies it could not put back.
+  // the pieces it did not find or left alone (changed since, or all that is left of a song
+  // whose copy is gone), and the copies it did not put back.
   undoResplit: (
     path: string,
     paths: string[],

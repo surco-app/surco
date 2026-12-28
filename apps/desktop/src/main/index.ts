@@ -3682,6 +3682,7 @@ function registerIpc(): void {
     tmpFiles: tmpManifest,
     keepAwake,
     trash: surcoTrash,
+    usedByLibrary: (path) => holdsInAnyLibrary(path, []),
   })
 }
 

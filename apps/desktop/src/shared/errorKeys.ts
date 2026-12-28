@@ -61,6 +61,7 @@ export const ERROR_KEYS = [
   'writtenByAnotherJob',
   'seratoCuesInPlaceKept',
   'inPlaceReadFailed',
+  'songsLeftInBackups',
 ] as const
 
 export type ErrorKey = (typeof ERROR_KEYS)[number]

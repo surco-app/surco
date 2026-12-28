@@ -772,7 +772,8 @@ describe('audio:sidePeaks', () => {
       conversions: createActiveConversions(),
       tmpFiles: { track: vi.fn(), untrack: vi.fn() },
       keepAwake: { hold: (work) => work(() => {}) },
-      trash: { stash: vi.fn(), restore: vi.fn() },
+      trash: { stash: vi.fn(), restore: vi.fn(), list: vi.fn() },
+      usedByLibrary: async () => false,
     }),
   )
 
@@ -817,7 +818,8 @@ describe('audio:splitSide', () => {
       conversions,
       tmpFiles: { track: vi.fn(), untrack: vi.fn() },
       keepAwake: { hold: (work) => work(() => {}) },
-      trash: { stash: vi.fn(), restore: vi.fn() },
+      trash: { stash: vi.fn(), restore: vi.fn(), list: vi.fn() },
+      usedByLibrary: async () => false,
     })
     return { conversions, media }
   }
@@ -915,20 +917,22 @@ describe('audio:resplitSide', () => {
       isAllowed: (path: string) => path === side || path === song,
       allowAll: vi.fn(),
     }
-    const trash = { stash: vi.fn(), restore: vi.fn() }
+    const trash = { stash: vi.fn(), restore: vi.fn(), list: vi.fn() }
+    const usedByLibrary = vi.fn(async () => false)
     registerSplitSideIpc({
       media,
       conversions,
       tmpFiles: { track: vi.fn(), untrack: vi.fn() },
       keepAwake: { hold: (work) => work(() => {}) },
       trash,
+      usedByLibrary,
     })
-    return { conversions, media, trash }
+    return { conversions, media, trash, usedByLibrary }
   }
 
   it('writes beside the song it is given and lets the player read the result', async () => {
-    const { media, trash } = setup()
-    const answer = { paths: ['/music/side/A1 (2).wav'], backups: ['id'] }
+    const { media, trash, usedByLibrary } = setup()
+    const answer = { paths: ['/music/side/A1 (2).wav'], backups: ['id'], left: [] }
     vi.mocked(resplitSide).mockResolvedValue(answer)
     expect(await handlerFor('audio:resplitSide')({}, side, pieces, [song], song)).toEqual(answer)
     expect(vi.mocked(resplitSide).mock.calls[0].slice(0, 4)).toEqual([
@@ -937,7 +941,7 @@ describe('audio:resplitSide', () => {
       [song],
       '/music/side',
     ])
-    expect(vi.mocked(resplitSide).mock.calls[0][4].trash).toBe(trash)
+    expect(vi.mocked(resplitSide).mock.calls[0][4]).toMatchObject({ trash, usedByLibrary })
     expect(media.allowAll).toHaveBeenCalledWith(answer.paths)
     await handlerFor('audio:resplitSide')({}, side, pieces, [], null)
     expect(vi.mocked(resplitSide).mock.calls[1][3]).toBeNull()
@@ -978,10 +982,36 @@ describe('audio:resplitSide', () => {
       return answer
     })
     expect(await handlerFor('audio:undoResplit')({}, side, [song], ['id'])).toEqual(answer)
-    expect(undoResplit).toHaveBeenCalledWith([song], ['id'], { trash })
+    expect(undoResplit).toHaveBeenCalledWith(side, [song], ['id'], { trash })
     await expect(
       handlerFor('audio:undoResplit')({}, side, ['/etc/other.wav'], ['id']),
     ).rejects.toThrow('pathNotAllowed')
     expect(undoResplit).toHaveBeenCalledOnce()
+  })
+  // A second recut, or an undo, over files being written would take them from under the first.
+  it.each([
+    ['the recording', side],
+    ['a song', song],
+  ])('refuses to start while a job has %s', async (_what, busy) => {
+    const { conversions } = setup()
+    conversions.beginJob('running', [busy])
+    await expect(handlerFor('audio:resplitSide')({}, side, pieces, [song], null)).rejects.toThrow(
+      'SURCO_ERR:writtenByAnotherJob',
+    )
+    await expect(handlerFor('audio:undoResplit')({}, side, [song], ['id'])).rejects.toThrow(
+      'SURCO_ERR:writtenByAnotherJob',
+    )
+    expect(resplitSide).not.toHaveBeenCalled()
+    expect(undoResplit).not.toHaveBeenCalled()
+    expect(conversions.count()).toBe(1)
+  })
+
+  // The kept song only says which folder it is.
+  it('goes ahead while the song it writes beside is converting', async () => {
+    const { conversions } = setup()
+    vi.mocked(resplitSide).mockResolvedValue({ paths: [], backups: [], left: [] })
+    conversions.beginJob('running', [song])
+    await handlerFor('audio:resplitSide')({}, side, pieces, [], song)
+    expect(resplitSide).toHaveBeenCalledOnce()
   })
 })

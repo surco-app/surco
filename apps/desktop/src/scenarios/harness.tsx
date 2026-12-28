@@ -1550,25 +1550,27 @@ export function bootMain(options: ScenarioOptions): MainBoot {
   configureBackupStore(trash, () => getSettings().backupPolicy)
   if (!ipcHandlers.has('audio:meta')) {
     registerAudioIpc((path) => mediaAccess.allow(path))
+    const usedByLibrary = (path: string, titles: string[]): Promise<boolean> =>
+      usedByAnyLibrary(path, titles, {
+        traktorRead: traktorWritePath,
+        rootLibraries,
+        ...(drivesMusic(options) && { musicEntries: musicReaders.entriesForFile }),
+        fileTitle: async (file) => (await readTags(file)).title,
+        fileLike: fileLikeForMusic,
+        ...(drivesMusic(options) && { musicHolds: musicHoldsFile }),
+      })
     registerSplitSideIpc({
       media: mediaAccess,
       conversions: createActiveConversions(),
       tmpFiles: tmpManifest(),
       keepAwake: { hold: (work) => work(() => {}) },
       trash,
+      usedByLibrary: (path) => usedByLibrary(path, []),
     })
     registerTrashIpc(trash, mediaAccess, { followEngineSize })
     registerShellIpc(
       mediaAccess,
-      (path, titles) =>
-        usedByAnyLibrary(path, titles, {
-          traktorRead: traktorWritePath,
-          rootLibraries,
-          ...(drivesMusic(options) && { musicEntries: musicReaders.entriesForFile }),
-          fileTitle: async (file) => (await readTags(file)).title,
-          fileLike: fileLikeForMusic,
-          ...(drivesMusic(options) && { musicHolds: musicHoldsFile }),
-        }),
+      usedByLibrary,
       (path) =>
         librariesHolding(path, {
           traktorRead: traktorWritePath,

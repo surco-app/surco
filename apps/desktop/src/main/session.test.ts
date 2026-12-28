@@ -171,6 +171,21 @@ describe('session store', () => {
       expect((await loadLastSession()).sides).toEqual([side])
     })
 
+    // Half a cut would pair the song with the wrong stretch; without one it goes by its range.
+    it.each([
+      ['no end', { cutStartSec: 0 }],
+      ['no start', { cutEndSec: 199 }],
+      ['a start nowhere', { cutStartSec: null, cutEndSec: 199 }],
+      ['an end that is no number', { cutStartSec: 0, cutEndSec: '199' }],
+      ['its end before its start', { cutStartSec: 199, cutEndSec: 0 }],
+    ])('forgets a cut with %s and keeps the song', async (_what, cut) => {
+      const paths = files('Side H.wav', 'H1.wav')
+      const side = sideOf(paths[0], paths[1])
+      const broken = { ...side, songs: [{ ...side.songs[0], ...cut }] } as SavedSide
+      saveLastSession(paths, {}, undefined, undefined, [broken])
+      expect((await loadLastSession()).sides).toEqual([side])
+    })
+
     it("keeps the side when one song's file is gone", async () => {
       const paths = files('Side B.wav', 'B1.wav', 'B2.wav')
       const side = sideOf(paths[0], paths[1], paths[2])
@@ -211,8 +226,6 @@ describe('session store', () => {
         'songs that are no list': { ...base, songs: {} },
         'a song that ends before it starts': { ...base, songs: [{ ...song, endSec: -1 }] },
         'a song with no end': { ...base, songs: [{ ...song, endSec: null }] },
-        'a song cut nowhere': { ...base, songs: [{ ...song, cutStartSec: null }] },
-        'a song whose cut has no end': { ...base, songs: [{ ...song, cutEndSec: 'end' }] },
         'a song with an unknown repair': { ...base, songs: [{ ...song, declick: 'loud' }] },
         'a song with an unknown trim': { ...base, songs: [{ ...song, trim: 'all' }] },
         'an unknown volume': { ...base, volume: 'loudest' },

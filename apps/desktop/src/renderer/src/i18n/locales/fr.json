@@ -391,6 +391,7 @@
     "writtenByAnotherJob": "Un autre morceau de ce lot écrit ce fichier. Réessaie quand il aura fini.",
     "seratoCuesInPlaceKept": "Le fichier est resté tel quel. Ses cues ou sa grille Serato n’ont pas pu passer dans le fichier réécrit.",
     "inPlaceReadFailed": "Le fichier est resté tel quel. Un problème est survenu en le lisant avant de le réécrire. Réessaie.",
+    "songsLeftInBackups": "Les coupes n’ont pas pu être modifiées et au moins un morceau est resté dans Sauvegardes › Fichiers de musique. Restaure-le depuis là.",
     "audioDamaged": "L’audio du fichier est endommagé",
     "diskFull": "Le disque est plein",
     "noPermission": "Tu n’as pas l’autorisation d’écrire dans ce dossier",

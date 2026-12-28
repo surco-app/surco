@@ -111,12 +111,17 @@ describe('planRecut', () => {
     ])
   })
 
-  // Otherwise joining a short song nobody wants to a long one would lose the long one.
-  it('leaves a range to the song in the list that has more of it', () => {
+  // The DJ took the other one off, not this one: its tags would be lost with no word of it.
+  it('never loses a song in the list to one taken off it', () => {
     const joined = [range(0, 300)]
     const pair = [song('one', 0, 200), song('two', 200, 300)]
     expect(planRecut(pair, joined, new Set(['one']))).toEqual([{ kind: 'write', from: 'one' }])
-    expect(planRecut(pair, joined, new Set(['two']))).toEqual([{ kind: 'gone', trackId: 'one' }])
+    expect(planRecut(pair, joined, new Set(['two']))).toEqual([{ kind: 'write', from: 'two' }])
+    // Where the listed song has a range of its own, the other one keeps out of the rest.
+    expect(planRecut(pair, [range(0, 210), range(210, 300)], new Set(['two']))).toEqual([
+      { kind: 'gone', trackId: 'one' },
+      { kind: 'write', from: 'two' },
+    ])
   })
 
   it('writes a range that holds half or less of a song taken off the list', () => {

@@ -391,6 +391,7 @@
     "writtenByAnotherJob": "Outra faixa deste lote está gravando este arquivo. Tente de novo quando ela terminar.",
     "seratoCuesInPlaceKept": "O arquivo ficou como estava. Os cues ou a grade do Serato não puderam ser levados para o arquivo reescrito.",
     "inPlaceReadFailed": "O arquivo ficou como estava. Algo deu errado ao lê-lo antes de reescrevê-lo. Tente de novo.",
+    "songsLeftInBackups": "Não foi possível mudar os cortes e pelo menos uma faixa ficou em Cópias › Arquivos de música. Restaure-a por lá.",
     "audioDamaged": "O áudio do arquivo está danificado",
     "diskFull": "O disco está cheio",
     "noPermission": "Você não tem permissão para gravar nessa pasta",

@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { app, nativeImage } from 'electron'
 import log from 'electron-log/main'
 import { isDeclickMode, isNoiseMode, normalizeDeclick, parseDeclick } from '../shared/declick'
+import type { SideSong } from '../shared/sides'
 import { normalizeTrim } from '../shared/trim'
 import type {
   AppliedRelease,
@@ -170,8 +171,6 @@ function isSavedSong(raw: unknown, listed: Set<unknown>): boolean {
     Number.isFinite(raw.startSec) &&
     Number.isFinite(raw.endSec) &&
     (raw.endSec as number) > (raw.startSec as number) &&
-    (raw.cutStartSec === undefined || Number.isFinite(raw.cutStartSec)) &&
-    (raw.cutEndSec === undefined || Number.isFinite(raw.cutEndSec)) &&
     parseDeclick(raw.declick) !== undefined &&
     (raw.trim === undefined || normalizeTrim(raw.trim) !== undefined)
   )
@@ -191,6 +190,18 @@ function isSavedSide(raw: unknown, listed: Set<unknown>): raw is SavedSide {
   )
 }
 
+// Only a whole cut says where the song came from; without one it goes by its range.
+function savedCut({
+  cutStartSec,
+  cutEndSec,
+}: Pick<SideSong, 'cutStartSec' | 'cutEndSec'>): Pick<SideSong, 'cutStartSec' | 'cutEndSec'> {
+  const whole =
+    Number.isFinite(cutStartSec) &&
+    Number.isFinite(cutEndSec) &&
+    (cutEndSec as number) > (cutStartSec as number)
+  return whole ? { cutStartSec, cutEndSec } : {}
+}
+
 // A side that cannot be trusted whole is dropped whole: its files are in the list anyway, as loose
 // tracks. A song whose file is gone keeps its place, since its piece is still in the recording.
 function sanitizeSides(raw: unknown, listed: string[], paths: string[]): SessionData['sides'] {
@@ -202,8 +213,9 @@ function sanitizeSides(raw: unknown, listed: string[], paths: string[]): Session
     .map((side: SavedSide) => ({
       ...side,
       declick: normalizeDeclick(side.declick),
-      songs: side.songs.map((song) => ({
+      songs: side.songs.map(({ cutStartSec, cutEndSec, ...song }) => ({
         ...song,
+        ...savedCut({ cutStartSec, cutEndSec }),
         path: song.path !== null && present.has(song.path) ? song.path : null,
         declick: normalizeDeclick(song.declick),
         ...(song.trim && { trim: normalizeTrim(song.trim) }),

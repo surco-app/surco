@@ -33,7 +33,8 @@ function sharedMs(a: Stretch, b: Stretch): number {
 }
 
 // One answer per range, in the order of the ranges. The songs and the ranges that share the
-// most audio pair first, each of them once.
+// most audio pair first, each of them once. The songs in the list choose before those taken off
+// it: one of those covering more of a range must not cost the DJ a song still there.
 export function planRecut(
   songs: SideSong[],
   ranges: Stretch[],
@@ -52,7 +53,12 @@ export function planRecut(
   })
   pairs.sort(
     (a, b) =>
-      b.shared - a.shared || b.long - a.long || b.wide - a.wide || a.song - b.song || a.at - b.at,
+      Number(b.listed) - Number(a.listed) ||
+      b.shared - a.shared ||
+      b.long - a.long ||
+      b.wide - a.wide ||
+      a.song - b.song ||
+      a.at - b.at,
   )
   const plan = ranges.map((): RecutPiece => ({ kind: 'write' }))
   const placed = new Set<number>()

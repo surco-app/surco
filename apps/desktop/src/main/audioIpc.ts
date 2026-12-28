@@ -736,10 +736,14 @@ export async function stopSplits(): Promise<void> {
 // the list of files a crash leaves behind, and the Mac kept awake.
 export function registerSplitSideIpc(host: {
   media: Pick<MediaAccess, 'isAllowed' | 'allowAll'>
-  conversions: Pick<ActiveConversions, 'beginJob' | 'endJob' | 'register' | 'unregister'>
+  conversions: Pick<
+    ActiveConversions,
+    'beginJob' | 'endJob' | 'register' | 'unregister' | 'isConverting'
+  >
   tmpFiles: Pick<TmpManifest, 'track' | 'untrack'>
   keepAwake: Pick<KeepAwake, 'hold'>
-  trash: Pick<SurcoTrash, 'stash' | 'restore'>
+  trash: Pick<SurcoTrash, 'stash' | 'restore' | 'list'>
+  usedByLibrary: (path: string) => Promise<boolean>
 }): void {
   const splits = createAnalysisCancelRegistry()
 
@@ -800,24 +804,32 @@ export function registerSplitSideIpc(host: {
     return written
   })
 
+  // These two move files, so none of them may belong to a job already running.
+  const refuseBusy = (paths: string[]): void => {
+    const busy = paths.find((path) => host.conversions.isConverting(path))
+    if (busy) throw errorWithKey('writtenByAnotherJob', busy)
+  }
+
   // The folder comes as one of the songs in it, because the allowlist holds files.
   handleAudio('audio:resplitSide', async (_e, inputPath, pieces, retire, beside) => {
-    const others = beside === null ? retire : [...retire, beside]
-    const { trash, tmpFiles } = host
+    if (beside !== null && !host.media.isAllowed(beside)) throw errorWithKey('pathNotAllowed')
+    refuseBusy([inputPath, ...retire])
+    const { trash, usedByLibrary, tmpFiles } = host
     const folder = beside === null ? null : dirname(beside)
-    const done = await asJob('audio:resplitSide', inputPath, others, (signal) =>
-      resplitSide(inputPath, pieces, retire, folder, { trash, tmpFiles }, signal),
+    const done = await asJob('audio:resplitSide', inputPath, retire, (signal) =>
+      resplitSide(inputPath, pieces, retire, folder, { trash, usedByLibrary, tmpFiles }, signal),
     )
     host.media.allowAll(done.paths)
     return done
   })
 
   // Not stopped halfway: a cancel would leave some of the old files back and others not.
-  handleAudio('audio:undoResplit', (_e, inputPath, paths, backups) =>
-    asJob('audio:undoResplit', inputPath, paths, () =>
-      undoResplit(paths, backups, { trash: host.trash }),
-    ),
-  )
+  handleAudio('audio:undoResplit', async (_e, inputPath, paths, backups) => {
+    refuseBusy([inputPath, ...paths])
+    return asJob('audio:undoResplit', inputPath, paths, () =>
+      undoResplit(inputPath, paths, backups, { trash: host.trash }),
+    )
+  })
 
   handleAudio('audio:cancelSplitSide', (_e, inputPath) => {
     splits.cancel(inputPath)

@@ -6,7 +6,7 @@ import { forcedInputArgs } from '../shared/inputFormat'
 import { sanitizeOutputName } from '../shared/outputName'
 import { isLosslessFile, SIDE_LEVEL_STEP_SEC } from '../shared/sideCuts'
 import { trimFilter } from '../shared/trim'
-import type { SplitPiece } from '../shared/types'
+import type { SplitPiece, TrashEntry } from '../shared/types'
 import { isAbortError } from './analysisCancel'
 import { ffmpegPath } from './binaries'
 import { busyPathKey } from './busyPaths'
@@ -255,7 +255,8 @@ export async function splitSide(
 }
 
 export interface ResplitDeps {
-  trash: Pick<SurcoTrash, 'stash' | 'restore'>
+  trash: Pick<SurcoTrash, 'stash' | 'restore' | 'list'>
+  usedByLibrary: (path: string) => Promise<boolean>
   tmpFiles?: TmpFiles
 }
 
@@ -265,6 +266,47 @@ const isFolder = (path: string): Promise<boolean> =>
     () => false,
   )
 
+const pathKey = (path: string): string => busyPathKey(path, foldsCase())
+
+// What an undo may delete, kept here rather than taken from the window: each piece a recut
+// wrote as it left it, and the folders a recut had to make.
+const writtenPieces = new Map<string, string>()
+const madeFolders = new Set<string>()
+
+// By size and time, not by inode: a tag written in place keeps the inode.
+async function fileMark(path: string): Promise<string | undefined> {
+  const info = await stat(path).catch(() => null)
+  return info ? `${info.size}:${Math.floor(info.mtimeMs)}` : undefined
+}
+
+const isThere = async (path: string): Promise<boolean> =>
+  (await lstat(path).catch(() => null)) !== null
+
+// The files of `retire` that may go: pieces in the side's own folder that no library uses. One
+// the DJ added to a program has its cues on the old audio, and a new piece under its name would
+// play another. A library that cannot answer may be using it.
+async function freeToRetire(
+  retire: string[],
+  folder: string | null,
+  usedByLibrary: ResplitDeps['usedByLibrary'],
+  signal?: AbortSignal,
+): Promise<string[]> {
+  const free: string[] = []
+  for (const path of retire) {
+    signal?.throwIfAborted()
+    if (folder === null || pathKey(dirname(path)) !== pathKey(folder)) continue
+    if (!(await usedByLibrary(path).catch(() => true))) free.push(path)
+  }
+  return free
+}
+
+export interface Resplit {
+  paths: string[]
+  backups: string[]
+  // The files of `retire` still where they were.
+  left: string[]
+}
+
 // Writes only the pieces whose cuts moved, in the folder the side already has, and sets the
 // files they stand in for aside in Backups. Until every new piece is written and proven the
 // old files stay where they are, and whatever fails after that puts them back.
@@ -273,11 +315,10 @@ export async function resplitSide(
   pieces: SplitPiece[],
   retire: string[],
   folder: string | null,
-  { trash, tmpFiles }: ResplitDeps,
+  { trash, usedByLibrary, tmpFiles }: ResplitDeps,
   signal?: AbortSignal,
-): Promise<{ paths: string[]; backups: string[] }> {
-  const key = (path: string): string => busyPathKey(path, foldsCase())
-  if (retire.some((path) => key(path) === key(input)))
+): Promise<Resplit> {
+  if (retire.some((path) => pathKey(path) === pathKey(input)))
     throw new Error('the recording is never retired')
   const recording = await openRecording(input, signal)
   const { ext, durationSec } = recording
@@ -286,57 +327,98 @@ export async function resplitSide(
   const target = home ?? (await claimSideFolder(input))
   const temps = pieceNames(checked, ext).map((name) => convertTmpPath(join(target, name), ext))
   const landed: string[] = []
-  const backups: string[] = []
+  const stashed: TrashEntry[] = []
   try {
     // Every range that moved can belong to songs off the list: files to retire, none to write.
     if (checked.length > 0) await writePieces(recording, checked, temps, signal, tmpFiles)
-    for (const path of retire) {
+    // Asked of every file before the first one goes: Music can take its time to answer.
+    const free = await freeToRetire(retire, folder, usedByLibrary, signal)
+    for (const path of free) {
       signal?.throwIfAborted()
       // Only into free room: making some could throw out the files set aside a moment ago.
       const entry = await trash.stash(path, 'deleted', undefined, undefined, undefined, {
         evictsNothing: true,
       })
-      if (entry) backups.push(entry.id)
+      if (entry) stashed.push(entry)
     }
-    // Named only now: a file set aside frees its name, and one Backups refused keeps it.
+    const left: string[] = []
+    for (const path of retire) if (await isThere(path)) left.push(path)
+    // Named only now: a file set aside frees its name, and one that stays keeps it.
     const names = pieceNames(checked, ext, await readdir(target))
     const paths = names.map((name) => join(target, name))
     await namePieces(temps, paths, landed, signal, tmpFiles)
+    const marks = await Promise.all(paths.map(fileMark))
     signal?.throwIfAborted()
-    return { paths, backups }
+    for (const [i, path] of paths.entries()) if (marks[i]) writtenPieces.set(path, marks[i])
+    if (!home) madeFolders.add(target)
+    return { paths, backups: stashed.map(({ id }) => id), left }
   } catch (err) {
     // The new pieces first: they may hold the names the old files go back to.
     await dropPieces(landed, temps, tmpFiles)
-    for (const id of backups)
-      await trash
-        .restore(id)
-        .catch((failure) => log.error('resplitSide could not put a file back', id, failure))
+    const stuck: string[] = []
+    for (const { id, name } of stashed)
+      await trash.restore(id).catch((failure) => {
+        log.error('resplitSide could not put a file back', id, failure)
+        stuck.push(name)
+      })
     if (!home) await rmdir(target).catch(() => {})
+    // Told even over a cancel, which says that nothing changed.
+    if (stuck.length > 0)
+      throw errorWithKey('songsLeftInBackups', `${stuck.join(', ')} (${String(err)})`)
     throw err
   }
 }
 
-// Goes on past what it cannot do and answers with it: a piece no longer where it was written
-// (or held by another program), and a copy Backups no longer has.
+// Goes on past what it cannot do and answers with it: the pieces it did not find or did not
+// delete, and the copies it did not put back. It never deletes a piece changed since it was
+// written, nor puts an old file over one.
 export async function undoResplit(
+  input: string,
   paths: string[],
   backups: string[],
   { trash }: Pick<ResplitDeps, 'trash'>,
 ): Promise<{ notRemoved: string[]; notRestored: string[] }> {
-  const notRemoved: string[] = []
+  if (paths.some((path) => pathKey(path) === pathKey(input)))
+    throw new Error('the recording is never deleted')
+  const listed = new Map((await trash.list()).map((entry) => [entry.id, entry]))
+  const copies: TrashEntry[] = []
   const notRestored: string[] = []
-  // Before the old files come back to the same names, or Backups would take the new ones in.
-  for (const path of paths) {
-    const there = await lstat(path).catch(() => null)
-    if ((await removeTemp(path)) || !there) notRemoved.push(path)
+  for (const id of backups) {
+    const entry = listed.get(id)
+    if (entry && (await isThere(entry.storedPath))) copies.push(entry)
+    else notRestored.push(id)
   }
-  for (const id of backups)
-    await trash.restore(id).catch((err) => {
-      log.warn('undoResplit could not put a file back', id, err)
+  const ours = new Set<string>()
+  for (const path of paths) {
+    const mark = writtenPieces.get(path)
+    if (mark !== undefined && mark === (await fileMark(path))) ours.add(path)
+  }
+  const removed = new Set<string>()
+  // With a copy missing, its song has only the new pieces: none is deleted, and one in the way
+  // of an old file goes to Backups with the restore.
+  if (notRestored.length === 0)
+    for (const path of ours) if (!(await removeTemp(path))) removed.add(path)
+  const oursByKey = new Map([...ours].map((path) => [pathKey(path), path]))
+  for (const { id, originalPath } of copies) {
+    const piece = oursByKey.get(pathKey(originalPath))
+    if (!piece && (await isThere(originalPath))) {
       notRestored.push(id)
-    })
-  // The folder a recut had to make goes with its pieces; one with anything in it is refused.
+      continue
+    }
+    await trash.restore(id).then(
+      () => piece && removed.add(piece),
+      (err) => {
+        log.warn('undoResplit could not put a file back', id, err)
+        notRestored.push(id)
+      },
+    )
+  }
+  for (const path of removed) writtenPieces.delete(path)
   for (const folder of new Set(paths.map((path) => dirname(path))))
-    await rmdir(folder).catch(() => {})
-  return { notRemoved, notRestored }
+    if (madeFolders.has(folder))
+      await rmdir(folder).then(
+        () => madeFolders.delete(folder),
+        () => {},
+      )
+  return { notRemoved: paths.filter((path) => !removed.has(path)), notRestored }
 }

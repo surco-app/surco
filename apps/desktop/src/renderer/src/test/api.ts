@@ -608,7 +608,7 @@ export function stubApi({ cues, ...over }: ApiOverrides = {}): Api {
     sideLevels: async () => null,
     sidePeaks: async (_path, pieces) => pieces.map(() => -1),
     splitSide: async () => [],
-    resplitSide: async () => ({ paths: [], backups: [] }),
+    resplitSide: async () => ({ paths: [], backups: [], left: [] }),
     undoResplit: async () => ({ notRemoved: [], notRestored: [] }),
     cancelSplitSide: async () => {},
     declickPreview: async () => null,
