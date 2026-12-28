@@ -19,6 +19,18 @@
       {
         "text": "Con varias pistas seleccionadas, el editor y el clic derecho solo enseñan lo que sirve para todas.",
         "in": "1.59.0"
+      },
+      {
+        "text": "Al separar una cara de vinilo, sus canciones quedan dentro de la grabación en la lista. Elige la cara y ajustas clics, ruido de fondo y volumen para todas a la vez, y las conviertes juntas.",
+        "in": "1.59.0"
+      },
+      {
+        "text": "Con el volumen en «Toda la cara», todas las canciones suben lo mismo. La suave sigue sonando más suave que la fuerte, como en el disco.",
+        "in": "1.59.0"
+      },
+      {
+        "text": "¿Un corte no quedó en su sitio? «Cambiar los cortes» abre la ventana donde la dejaste y solo rehace las canciones que cambian. Las que ya convertiste no se tocan.",
+        "in": "1.59.0"
       }
     ]
   },

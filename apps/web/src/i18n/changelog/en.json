@@ -19,6 +19,18 @@
       {
         "text": "With several tracks selected, the editor and the right-click menu only show what works for all of them.",
         "in": "1.59.0"
+      },
+      {
+        "text": "When you split a vinyl side, its songs now stay inside the recording in the list. Pick the side to set clicks, background noise and volume for all of them at once, and convert them together.",
+        "in": "1.59.0"
+      },
+      {
+        "text": "With volume on “Whole side”, every song is raised by the same amount. The quiet one still sounds quieter than the loud one, as on the record.",
+        "in": "1.59.0"
+      },
+      {
+        "text": "A cut in the wrong place? “Change the cuts” opens the window as you left it and only redoes the songs that change. The ones you already converted are left alone.",
+        "in": "1.59.0"
       }
     ]
   },

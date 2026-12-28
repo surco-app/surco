@@ -19,6 +19,18 @@
       {
         "text": "Con più brani selezionati, l'editor e il clic destro mostrano solo quello che vale per tutti.",
         "in": "1.59.0"
+      },
+      {
+        "text": "Quando separi un lato di vinile, i suoi brani restano dentro la registrazione nella lista. Scegli il lato e regoli clic, rumore di fondo e volume per tutti insieme, poi li converti in una volta.",
+        "in": "1.59.0"
+      },
+      {
+        "text": "Con il volume su «Tutto il lato», tutti i brani salgono allo stesso modo. Quello più piano resta più piano di quello più forte, come sul disco.",
+        "in": "1.59.0"
+      },
+      {
+        "text": "Un taglio fuori posto? «Modifica i tagli» riapre la finestra come l'hai lasciata e rifà solo i brani che cambiano. Quelli già convertiti non vengono toccati.",
+        "in": "1.59.0"
       }
     ]
   },

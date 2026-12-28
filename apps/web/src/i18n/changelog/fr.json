@@ -19,6 +19,18 @@
       {
         "text": "Avec plusieurs morceaux sélectionnés, l’éditeur et le clic droit ne montrent que ce qui marche pour tous.",
         "in": "1.59.0"
+      },
+      {
+        "text": "Quand tu sépares une face de vinyle, ses morceaux restent dans l'enregistrement, dans la liste. Choisis la face pour régler clics, bruit de fond et volume pour tous à la fois, puis convertis-les ensemble.",
+        "in": "1.59.0"
+      },
+      {
+        "text": "Avec le volume sur « Toute la face », tous les morceaux montent d'autant. Le plus doux reste plus doux que le plus fort, comme sur le disque.",
+        "in": "1.59.0"
+      },
+      {
+        "text": "Une coupe mal placée ? « Modifier les coupes » rouvre la fenêtre comme tu l'as laissée et ne refait que les morceaux qui changent. Ceux que tu as déjà convertis ne sont pas touchés.",
+        "in": "1.59.0"
       }
     ]
   },

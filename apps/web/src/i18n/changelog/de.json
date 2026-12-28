@@ -19,6 +19,18 @@
       {
         "text": "Sind mehrere Tracks ausgewählt, zeigen der Editor und der Rechtsklick nur, was für alle geht.",
         "in": "1.59.0"
+      },
+      {
+        "text": "Wenn du eine Vinylseite trennst, bleiben ihre Songs in der Liste in der Aufnahme. Wähle die Seite und stelle Klicks, Hintergrundrauschen und Lautstärke für alle auf einmal ein, dann konvertierst du sie zusammen.",
+        "in": "1.59.0"
+      },
+      {
+        "text": "Mit der Lautstärke auf „Ganze Seite“ werden alle Songs gleich stark angehoben. Der leise klingt weiter leiser als der laute, wie auf der Platte.",
+        "in": "1.59.0"
+      },
+      {
+        "text": "Ein Schnitt sitzt nicht? „Schnitte ändern“ öffnet das Fenster, wie du es verlassen hast, und schreibt nur die Songs neu, die sich ändern. Schon konvertierte bleiben unberührt.",
+        "in": "1.59.0"
       }
     ]
   },

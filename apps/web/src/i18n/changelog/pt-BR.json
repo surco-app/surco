@@ -19,6 +19,18 @@
       {
         "text": "Com várias faixas selecionadas, o editor e o clique direito mostram só o que serve para todas.",
         "in": "1.59.0"
+      },
+      {
+        "text": "Ao separar um lado de vinil, as faixas ficam dentro da gravação na lista. Escolha o lado para ajustar cliques, ruído de fundo e volume de todas de uma vez e convertê-las juntas.",
+        "in": "1.59.0"
+      },
+      {
+        "text": "Com o volume em “Lado inteiro”, todas as faixas sobem o mesmo tanto. A mais suave continua mais suave que a mais forte, como no disco.",
+        "in": "1.59.0"
+      },
+      {
+        "text": "Um corte ficou fora do lugar? “Mudar os cortes” abre a janela como você deixou e só refaz as faixas que mudam. As que você já converteu não são tocadas.",
+        "in": "1.59.0"
       }
     ]
   },
