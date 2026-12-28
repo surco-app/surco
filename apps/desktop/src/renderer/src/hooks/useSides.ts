@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Side } from '../../../shared/sides'
-import { restamp, stampAll, syncSongs, withSide } from '../lib/sides'
+import { restamp, stampAll, syncSongs, withRowRenamed, withSide } from '../lib/sides'
 import type { TrackItem } from '../types'
 
 interface Params {
@@ -14,7 +14,8 @@ export function useSides({ tracks, updateTrack }: Params): {
   sides: Side[]
   add: (side: Side) => void
   change: (recordingId: string, patch: Partial<Side>) => void
-  replaceAll: (sides: Side[]) => void
+  restore: (restored: Side[]) => void
+  renameRow: (from: string, to: string) => void
 } {
   const [sides, setSides] = useState<Side[]>([])
   // Both ahead of the render: a second change in the same tick is judged against what the first
@@ -58,12 +59,40 @@ export function useSides({ tracks, updateTrack }: Params): {
     [publish, stamp],
   )
 
+  // Folded over the sides of now: one made while the session was being reopened stays, and one
+  // whose row outlived the cleared list gives way to the one saved for the same recording. Nothing
+  // is stamped, since the songs bring their own dials.
+  const restore = useCallback(
+    (restored: Side[]): void => publish(restored.reduce(withSide, sidesRef.current)),
+    [publish],
+  )
+  // A track that starts over is another row, and its dials went with the old one.
+  const restarted = useRef(new Set<string>())
+  const renameRow = useCallback(
+    (from: string, to: string): void => {
+      const next = withRowRenamed(sidesRef.current, from, to)
+      if (next === sidesRef.current) return
+      restarted.current.add(to)
+      publish(next)
+    },
+    [publish],
+  )
+  useEffect(() => {
+    if (restarted.current.size === 0) return
+    const arrived = new Set(tracks.map((t) => t.id).filter((id) => restarted.current.has(id)))
+    for (const id of arrived) restarted.current.delete(id)
+    stamp(
+      sidesRef.current
+        .flatMap((side) => stampAll(side, tracks))
+        .filter(({ id }) => arrived.has(id)),
+    )
+  }, [tracks, stamp])
+
   useEffect(() => {
     const synced = syncSongs(sides, tracks)
     // A side changed since this render is synced by the render that change brings.
     if (synced !== sides && sidesRef.current === sides) publish(synced)
   }, [sides, tracks, publish])
 
-  // The songs of a reopened session bring their own dials, so nothing is stamped on them.
-  return { sides, add, change, replaceAll: publish }
+  return { sides, add, change, restore, renameRow }
 }

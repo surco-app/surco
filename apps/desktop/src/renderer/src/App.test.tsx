@@ -31139,38 +31139,60 @@ describe('splitting a recorded side', () => {
   })
 
   // The answer about the new files' tags is held, as a slow disk does, while the user goes on.
+  // Another row is selected by the time the files are written, so that staying there and going to
+  // the recording differ.
   async function splitSlowly(): Promise<() => Promise<void>> {
     const answers: ((known: Record<string, never>) => void)[] = []
     const readMetaCached = vi.fn<Api['readMetaCached']>().mockResolvedValue({})
-    await openWindow({ readMetaCached })
+    let written: (paths: string[]) => void = () => {}
+    setApi({
+      pickFiles: vi.fn().mockResolvedValue(['/music/Other.wav', '/music/Side A.wav']),
+      sideLevels: vi.fn().mockResolvedValue(levels),
+      splitSide: vi.fn(
+        () =>
+          new Promise<string[]>((resolve) => {
+            written = resolve
+          }),
+      ),
+      readTags: vi.fn().mockResolvedValue(emptyMetadata()),
+      readMetaCached,
+    })
+    await renderApp()
+    const rows = await addTwoTracks()
+    fireEvent.contextMenu(rows[1])
+    fireEvent.click(await screen.findByTestId('track-menu-split-side'))
+    await screen.findByTestId('split-side-track-1')
     readMetaCached.mockImplementation(() => new Promise((resolve) => answers.push(resolve)))
     readMetaCached.mockClear()
     fireEvent.click(screen.getByTestId('split-side-split'))
+    fireEvent.click(rows[0])
+    await waitFor(() => expect(selectedRowIndexes()).toEqual([0]))
+    await act(async () => written(pieces))
     await waitFor(() => expect(readMetaCached).toHaveBeenCalled())
     await waitFor(() => expect(screen.queryByTestId('split-side-modal')).toBeNull())
-    // Still the recording: nothing is selected until every new file has been asked about.
+    // Nothing is selected until every new file has been asked about.
     expect(selectedRowIndexes()).toEqual([0])
     return async () => {
       await act(async () => {
         for (const answer of answers) answer({})
       })
-      await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(3))
+      await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(4))
       await act(async () => new Promise((resolve) => setTimeout(resolve, 50)))
     }
   }
 
-  it('stays on the recording when they are slow to be read', async () => {
+  it('selects the recording when they are slow to be read and nothing else was touched', async () => {
     const land = await splitSlowly()
     await land()
-    expect(selectedRowIndexes()).toEqual([0])
+    expect(selectedRowIndexes()).toEqual([1])
   })
 
   it('leaves the row picked while they were being added', async () => {
     const land = await splitSlowly()
-    fireEvent.click(screen.getAllByTestId('track-row')[1])
-    await waitFor(() => expect(selectedRowIndexes()).toEqual([1]))
+    fireEvent.click(screen.getAllByTestId('track-row')[2])
+    await waitFor(() => expect(selectedRowIndexes()).toEqual([2]))
     await land()
-    expect(selectedRowIndexes()).toEqual([1])
+    expect(selectedRowIndexes()).toEqual([2])
   })
 
   it('leaves the track whose title is being typed while they were being added', async () => {
@@ -31694,6 +31716,32 @@ describe('splitting a recorded side', () => {
     })
     expect(saveLastSession.mock.lastCall?.[1][pieces[0]]?.declick).toEqual(strong)
   }, 10_000)
+
+  it('keeps the side when a song of it and its recording start over', async () => {
+    const saveLastSession = vi.fn<Api['saveLastSession']>().mockResolvedValue(undefined)
+    const declick = { mode: 'soft', noise: 'off' } as const
+    await openWindow({
+      saveLastSession,
+      getSettings: vi.fn().mockResolvedValue(settings({ declick })),
+    })
+    fireEvent.click(screen.getByTestId('split-side-split'))
+    await waitFor(() => expect(saveLastSession.mock.lastCall?.[4]).toHaveLength(1), {
+      timeout: 4_000,
+    })
+    const before = saveLastSession.mock.lastCall?.[4]
+    for (const row of [1, 0]) {
+      fireEvent.contextMenu(screen.getAllByTestId('track-row')[row])
+      fireEvent.click(await screen.findByTestId('track-menu-startover'))
+      await waitFor(() => expect(screen.queryByTestId('track-menu-startover')).toBeNull())
+    }
+    // Something the next save has to write, so that it is known to be a later one.
+    saveLastSession.mockClear()
+    fireEvent.change(screen.getByTestId('track-search'), { target: { value: 'a' } })
+    await waitFor(() => expect(saveLastSession).toHaveBeenCalled(), { timeout: 4_000 })
+    const [, edits, , , sides] = saveLastSession.mock.lastCall ?? []
+    expect(sides).toEqual(before)
+    expect(edits?.[pieces[0]]?.declick).toEqual(declick)
+  }, 15_000)
 
   it('applies nothing without a release', async () => {
     const recordStat = vi.fn<Api['recordStat']>()

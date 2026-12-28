@@ -750,10 +750,11 @@ describe('useTrackLibrary removed tracks vs watcher', () => {
   it('keeps the row selected when the track started over was picked on its second copy', async () => {
     setApi()
     const setSelection = vi.fn()
+    const onForget = vi.fn()
     const { result } = renderHook(() =>
       useTrackLibrary({
         setSelection,
-        onForget: vi.fn(),
+        onForget,
         onRemove: vi.fn(),
         onClear: vi.fn(),
         onMetaLoaded: vi.fn(),
@@ -770,6 +771,7 @@ describe('useTrackLibrary removed tracks vs watcher', () => {
 
     const fresh = result.current.tracks[0].id
     expect(fresh).not.toBe(a.id)
+    expect(onForget).toHaveBeenCalledExactlyOnceWith(a.id, fresh)
     const update = setSelection.mock.calls[0][0]
     expect(update({ ids: [b.id, `${a.id}~1`], anchor: `${a.id}~1` })).toEqual({
       ids: [b.id, `${fresh}~1`],

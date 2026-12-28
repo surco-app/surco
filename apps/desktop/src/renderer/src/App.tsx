@@ -1367,7 +1367,8 @@ export default function App(): React.JSX.Element {
     clearTracks,
   } = useTrackLibrary({
     setSelection,
-    onForget: (id) => {
+    onForget: (id, rebuiltAs) => {
+      renameSideRow(id, rebuiltAs)
       discogsPrefetched.current.delete(id)
       viewCache.current.delete(id)
       forgetAutoMatch(id)
@@ -2275,7 +2276,12 @@ export default function App(): React.JSX.Element {
     focusSeedId.current = null
     setSelection({ ids: ids.includes(anchor) ? ids : [anchor, ...ids], anchor })
   })
-  const { sides, add: addSide, replaceAll: replaceSides } = useSides({ tracks, updateTrack })
+  const {
+    sides,
+    add: addSide,
+    restore: restoreSides,
+    renameRow: renameSideRow,
+  } = useSides({ tracks, updateTrack })
   // The last session: offered back at launch, written out as it changes. Self-contained —
   // it hands back only the reopen command.
   const lastSession = useSessionPersistence({
@@ -2294,11 +2300,13 @@ export default function App(): React.JSX.Element {
     playbackPosition: () => playbackPositionRef.current(),
     resumePlayback: (path, time) => resumeAtRef.current(path, time),
     sides,
-    // Beside the ones there are: an undo can still bring the rows of those back.
-    restoreSides: (saved) => {
-      const files = tracksRef.current.filter((t) => t.inFiles)
-      replaceSides([...sides, ...restoredSides(saved, files)])
-    },
+    restoreSides: (saved) =>
+      restoreSides(
+        restoredSides(
+          saved,
+          tracksRef.current.filter((t) => t.inFiles),
+        ),
+      ),
   })
 
   useAppNotifications({ store, pendingNew, loadPending: loadPendingIntoTracks, dismissPending })

@@ -38,6 +38,16 @@ export function withSide(sides: Side[], side: Side): Side[] {
   return at < 0 ? [...sides, side] : sides.with(at, side)
 }
 
+export function withRowRenamed(sides: Side[], from: string, to: string): Side[] {
+  if (!sideOfRecording(sides, from) && !sideOfSong(sides, from)) return sides
+  const renamed = (id: string): string => (id === from ? to : id)
+  return sides.map((side) => ({
+    ...side,
+    recordingId: renamed(side.recordingId),
+    songs: side.songs.map((song) => ({ ...song, trackId: renamed(song.trackId) })),
+  }))
+}
+
 export function sideOfRecording(sides: Side[], id: string): Side | undefined {
   return sides.find((side) => side.recordingId === id)
 }
@@ -63,9 +73,17 @@ export function sideDial({ volume, each, declick }: Side): {
   }
 }
 
+// A dial already on a song is one the DJ chose there, before its side was made.
 export function stampAll(side: Side, tracks: TrackItem[]): SidePatch[] {
   const dial = sideDial(side)
-  return presentSongs(side, tracks).map(({ id }) => ({ id, patch: { ...dial } }))
+  return presentSongs(side, tracks).flatMap(({ id, normalize, declick }) => {
+    if (normalize && declick) return []
+    const patch = {
+      ...(!normalize && { normalize: dial.normalize }),
+      ...(!declick && { declick: dial.declick }),
+    }
+    return { id, patch }
+  })
 }
 
 export function restamp(before: Side, after: Side, tracks: TrackItem[]): SidePatch[] {

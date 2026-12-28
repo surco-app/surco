@@ -90,10 +90,82 @@ describe('useSides', () => {
       track('one', { declick: strong, normalize: each }),
       track('two', { declick: off, normalize: each }),
     ])
-    act(() => result.current.replaceAll([side]))
+    act(() => result.current.restore([side]))
     expect(result.current.sides).toHaveLength(1)
     expect(dials('one').declick).toEqual(strong)
     expect(result.current.sides[0].songs[0].declick).toEqual(strong)
+  })
+
+  it('keeps the dial changed on a song before its side was made', () => {
+    const { result, dials } = mount()
+    act(() => result.current.updateTrack('two', { declick: strong }))
+    act(() => result.current.add(side))
+    expect(dials('two')).toEqual({ normalize: each, declick: strong })
+  })
+
+  // A row a program playlist lists keeps its id when the list is cleared, and its old side with it.
+  it('replaces the side a recording already had when the session brings another', () => {
+    const { result } = mount([track('rec'), track('new-one'), track('new-two')])
+    act(() => result.current.add(side))
+    const again: Side = {
+      ...side,
+      collapsed: true,
+      songs: [
+        { ...side.songs[0], trackId: 'new-one' },
+        { ...side.songs[1], trackId: 'new-two' },
+      ],
+    }
+    act(() => result.current.restore([again]))
+    expect(result.current.sides).toEqual([again])
+  })
+
+  // The reopen began with the operations of an earlier render, and may end in the same tick.
+  it('keeps a side made while the session was being reopened', () => {
+    const { result } = mount()
+    const { restore } = result.current
+    const other: Side = { ...side, recordingId: 'b-side', songs: [] }
+    act(() => {
+      result.current.add(side)
+      restore([other])
+    })
+    expect(result.current.sides).toEqual([side, other])
+  })
+
+  const startOver = (result: ReturnType<typeof mount>['result'], id: string): void =>
+    act(() => {
+      result.current.renameRow(id, `${id}-again`)
+      result.current.setTracks((prev) => prev.map((t) => (t.id === id ? track(`${id}-again`) : t)))
+    })
+
+  it('keeps a song that starts over in its side, back on the dials of the side', () => {
+    const { result, dials } = mount()
+    act(() => result.current.add(side))
+    act(() => result.current.updateTrack('one', { declick: strong }))
+    act(() => result.current.updateTrack('two', { declick: strong }))
+    startOver(result, 'one')
+    expect(result.current.sides[0].songs.map((song) => song.trackId)).toEqual(['one-again', 'two'])
+    expect(dials('one-again')).toEqual({ normalize: each, declick: off })
+    expect(dials('two').declick).toEqual(strong)
+    act(() => result.current.change('rec', { declick: soft }))
+    expect(dials('one-again').declick).toEqual(soft)
+  })
+
+  it('keeps the side of a recording that starts over, and its dials', () => {
+    const { result, dials } = mount()
+    act(() => result.current.add(side))
+    startOver(result, 'rec')
+    expect(result.current.sides).toEqual([{ ...side, recordingId: 'rec-again' }])
+    expect(dials('rec-again')).toEqual({ normalize: undefined, declick: undefined })
+    act(() => result.current.change('rec-again', { declick: soft }))
+    expect(dials('one').declick).toEqual(soft)
+  })
+
+  it('leaves the sides alone when another track starts over', () => {
+    const { result } = mount([track('rec'), track('one'), track('two'), track('other')])
+    act(() => result.current.add(side))
+    const before = result.current.sides
+    startOver(result, 'other')
+    expect(result.current.sides).toBe(before)
   })
 
   it('has the side again when an undo brings its rows back', () => {

@@ -145,7 +145,7 @@ interface Params {
   // Per-track registry cleanup, kept in App where the registries live: forget fires
   // when a row is rebuilt in place (start over), remove when a row leaves the list,
   // clear when the whole list does.
-  onForget: (id: string) => void
+  onForget: (id: string, rebuiltAs: string) => void
   // The whole departing batch at once, not one call per row: freeing a shared cover blob
   // is a decision about the batch as a whole (see revokeDisplacedCovers). A lone removal
   // is simply a batch of one.
@@ -1105,7 +1105,7 @@ export function useTrackLibrary({
       sourcePreview: track.sourcePreview,
       inFiles: track.inFiles,
     }
-    onForgetRef.current(track.id)
+    onForgetRef.current(track.id, base.id)
     setTracks((prev) => prev.map((t) => (t.id === track.id ? base : t)))
     // The selection names rows: each row of the track keeps its place under the new id, so
     // the copy the menu was opened on stays the one selected.

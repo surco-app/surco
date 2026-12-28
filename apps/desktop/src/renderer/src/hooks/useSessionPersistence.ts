@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { Side } from '../../../shared/sides'
 import type { SavedSide, SessionBaked, SessionData, SessionEdit } from '../../../shared/types'
 import { type AppStore, useAppStore } from '../lib/appStore'
@@ -91,6 +91,12 @@ export function useSessionPersistence({
   const pendingSessionRef = useRef<SessionData | null>(null)
   const previousSessionRef = useRef<SessionData | null>(null)
   const reopeningRef = useRef(false)
+  // Counted for the save below, which has to run again for what it left out meanwhile.
+  const [reopenings, setReopenings] = useState(0)
+  const endReopening = (): void => {
+    reopeningRef.current = false
+    setReopenings((n) => n + 1)
+  }
   const withdrawnRef = useRef(withdrawOffer)
   withdrawnRef.current = withdrawOffer
   const restoreSession = useStableCallback(async (session: SessionData) => {
@@ -126,7 +132,7 @@ export function useSessionPersistence({
     try {
       await restoreSession(session)
     } finally {
-      reopeningRef.current = false
+      endReopening()
     }
   })
   // Stable identity so the ask-once effect below never re-runs, which would cancel the
@@ -208,6 +214,8 @@ export function useSessionPersistence({
         sides?: SavedSide[],
       ) => void,
     ): void => {
+      // The rows come before their sides: written now, the session would lose them.
+      if (reopeningRef.current) return
       const settled = tracksRef.current.filter((t) => t.inFiles)
       if (settled.some((t) => t.loadingMeta)) return
       const paths = settled.map((t) => t.inputPath)
@@ -235,7 +243,7 @@ export function useSessionPersistence({
   const selectedPathsRef = useRef(selectedPaths)
   selectedPathsRef.current = selectedPaths
   const viewSig = `${useAppStore(store, (s) => JSON.stringify(sessionViewOf(s, null, null, [])))}|${selectedPath}|${selectedPaths.join('\n')}`
-  // biome-ignore lint/correctness/useExhaustiveDependencies: viewSig is a trigger only, the view itself is read when the timer fires. tracksRef is read inside the debounced timer, on purpose — the write must snapshot the list as it SETTLES, not as it looked when the burst began. `tracks` stays the trigger; declaring the ref as a dependency would re-run the effect on every mutation, which is the per-render work this indirection exists to shed.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: viewSig and reopenings are triggers only, the view itself is read when the timer fires. tracksRef is read inside the debounced timer, on purpose — the write must snapshot the list as it SETTLES, not as it looked when the burst began. `tracks` stays the trigger; declaring the ref as a dependency would re-run the effect on every mutation, which is the per-render work this indirection exists to shed.
   useEffect(() => {
     // Rows whose metadata read is still in flight would snapshot half-loaded state —
     // and during a session restore that would overwrite the very edits being restored
@@ -264,7 +272,7 @@ export function useSessionPersistence({
           })
       })
     }, SESSION_SAVE_DEBOUNCE_MS)
-  }, [tracks, viewSig, sides])
+  }, [tracks, viewSig, sides, reopenings])
   // A quit or a closed window inside the debounce kills the timer with the page, losing
   // the last second of edits. The page going away writes the pending save at once, and
   // synchronously: an async IPC sent from a dying page is not sure to reach main. It also
@@ -299,7 +307,7 @@ export function useSessionPersistence({
       const session = pendingSessionRef.current ?? (await window.api.loadPreviousSession())
       if (session && !tracksRef.current.some((t) => t.inFiles)) await restoreSession(session)
     } finally {
-      reopeningRef.current = false
+      endReopening()
     }
   })
   return { canReopen, reopen }

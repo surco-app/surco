@@ -67,6 +67,14 @@ describe('a vinyl side', () => {
     expect(made.each).toEqual({ mode: 'peak', peakDb: -1, targetLufs: -9, truePeakDb: -1 })
   })
 
+  it('stamps only the dial a song does not have yet', () => {
+    const made = side({ declick: soft })
+    const tracks = [track('one', { declick: strong }), track('two', { ...sideDial(made) })]
+    expect(stampAll(made, tracks)).toEqual([
+      { id: 'one', patch: { normalize: sideDial(made).normalize } },
+    ])
+  })
+
   it("keeps a song's own dial when the side changes", () => {
     const before = side()
     const stamped = apply(

@@ -3,9 +3,11 @@ import { act, renderHook, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Api } from '../../../preload/api'
 import { emptyMetadata } from '../../../shared/metadata'
+import type { Side } from '../../../shared/sides'
 import type { SessionData } from '../../../shared/types'
 import { createAppStore } from '../lib/appStore'
 import { sessionViewOf } from '../lib/sessionView'
+import { savedSides } from '../lib/sideSession'
 import { dismissToastByExpiry, dismissToastByUser } from '../lib/toastQueue'
 import { EMPTY_FILTER } from '../lib/triage'
 import type { TrackItem } from '../types'
@@ -721,6 +723,87 @@ describe('useSessionPersistence', () => {
     await waitFor(() => expect(store.getState().toasts).toHaveLength(1))
     await act(async () => store.getState().toasts[0].action?.onAction())
     expect(resumePlayback).toHaveBeenCalledWith('/music/a.wav', 199)
+  })
+
+  // The rows are there before their sides are, for as long as a slow disk is still being walked.
+  it('writes nothing while the session is being reopened, and once it is, all of it', async () => {
+    const side: Side = {
+      recordingId: 'rec',
+      collapsed: false,
+      cuts: [],
+      declick: { mode: 'off', noise: 'off' },
+      volume: 'none',
+      each: { mode: 'peak', targetLufs: -9, truePeakDb: -1, peakDb: -1 },
+      songs: [{ trackId: 'one', startSec: 0, endSec: 9, declick: { mode: 'off', noise: 'off' } }],
+    }
+    const rows = [
+      { id: 'rec', inputPath: '/m/Side A.wav', inFiles: true, meta: emptyMetadata() },
+      { id: 'one', inputPath: '/m/A1.wav', inFiles: true, meta: emptyMetadata() },
+    ] as TrackItem[]
+    const saveLastSession = vi.fn<Api['saveLastSession']>().mockResolvedValue(undefined)
+    const saveLastSessionSync = vi.fn<Api['saveLastSessionSync']>()
+    ;(window as unknown as { api: Partial<Api> }).api = {
+      getLastSession: vi.fn<Api['getLastSession']>().mockResolvedValue({
+        paths: rows.map((t) => t.inputPath),
+        edits: {},
+        sides: savedSides([side], rows),
+      }),
+      saveLastSession,
+      saveLastSessionSync,
+      loadPreviousSession: vi.fn<Api['loadPreviousSession']>().mockResolvedValue(null),
+      expandPaths: vi.fn<Api['expandPaths']>((paths) => Promise.resolve(paths)),
+    }
+    let walked = (): void => {}
+    const addPaths = (): Promise<void> =>
+      new Promise((resolve) => {
+        walked = resolve
+      })
+    const store = createAppStore()
+    const tracksRef: { current: TrackItem[] } = { current: [] }
+    let sides: Side[] = []
+    const { rerender } = renderHook(
+      ({ tracks }) =>
+        useSessionPersistence({
+          tracks,
+          tracksRef,
+          addPaths,
+          seedRestoredEdits: vi.fn(),
+          seedRestoredBaked: vi.fn(),
+          store,
+          withdrawOffer: false,
+          selectedPath: null,
+          selectedPaths: [],
+          selectRestored: vi.fn(),
+          tracksListView: () => null,
+          showTracks: vi.fn(),
+          playbackPosition: () => null,
+          resumePlayback: vi.fn(),
+          sides,
+          restoreSides: () => {
+            sides = [side]
+          },
+        }),
+      { initialProps: { tracks: [] as TrackItem[] } },
+    )
+    await waitFor(() => expect(store.getState().toasts).toHaveLength(1))
+    vi.useFakeTimers()
+    await act(async () => store.getState().toasts[0].action?.onAction())
+    tracksRef.current = rows
+    rerender({ tracks: rows })
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(3_000)
+    })
+    window.dispatchEvent(new Event('pagehide'))
+    expect(saveLastSession).not.toHaveBeenCalled()
+    expect(saveLastSessionSync).not.toHaveBeenCalled()
+    await act(async () => walked())
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1_000)
+    })
+    vi.useRealTimers()
+    expect(saveLastSession).toHaveBeenCalledTimes(1)
+    expect(saveLastSession.mock.lastCall?.[0]).toEqual(rows.map((t) => t.inputPath))
+    expect(saveLastSession.mock.lastCall?.[4]).toEqual(savedSides([side], rows))
   })
 
   describe('reopen command', () => {
