@@ -626,6 +626,10 @@
         "a": "Ja. Surco erkennt die Stille am Anfang und am Ende und zeigt dir beide Schnitte auf der Wellenform, mit Zoom und millisekundengenauer Feinjustierung, damit du hörst, wie es sitzt, bevor du etwas anwendest. Kürz einen Track oder eine ganze Auswahl auf einmal. Beachte, dass Kürzen das Audio neu kodiert. Lies also die Antwort zu den Cue-Points oben."
       },
       {
+        "q": "Kann ich eine Vinylseite in Songs aufteilen?",
+        "a": "Ja, wenn die Aufnahme in WAV, FLAC oder AIFF ist. Surco schlägt die Schnitte vor, und wenn du die Platte suchst, helfen ihre Tracklängen beim Setzen und jeder Song bekommt seine Tags und sein Cover. Prüfe die Schnitte vor dem Aufteilen, denn ein langer Break kann wie das Ende eines Songs aussehen. Die Aufnahme bleibt unberührt."
+      },
+      {
         "q": "Und Knackser und Rauschen vom Vinyl?",
         "a": "Surco erkennt sie und interpoliert sie beim Konvertieren weg, in vier Stärken. Jeden gefundenen Knackser markiert es auf der Wellenform, damit du von einem zum nächsten springen kannst, und es rendert den reparierten Track, sodass du ihn beim Abspielen lückenlos per A/B mit dem Original vergleichst. So hörst du, ob die Reparatur die Knackser entfernt hat und ob sie dabei Musik mitgenommen hat. Außerdem senkt es das Hintergrundrauschen der Platte, das Rauschen und das Rumpeln des Plattentellers, auf einer eigenen Skala mit vier Stufen. Die Musik verändert es nicht hörbar, und bei einem sauberen Track ändert es gar nichts. Ab Werk ist es aus."
       },
@@ -679,7 +683,7 @@
     "metaTitle": "So nutzt du Surco: Schritt-für-Schritt-Anleitung",
     "metaDescription": "Surco Schritt für Schritt: Tracks importieren, mit Discogs, Bandcamp, Deezer, Beatport, MusicBrainz und Apple Music taggen, das Spektrum analysieren, konvertieren, Cues setzen und alles zu Apple Music, rekordbox, Engine DJ, Traktor, Serato oder VirtualDJ bringen.",
     "title": "So nutzt du Surco",
-    "lede": "Vom Reinziehen deiner Tracks, bis sie bereit zum Auflegen sind, in zweiundzwanzig kurzen Schritten.",
+    "lede": "Vom Reinziehen deiner Tracks, bis sie bereit zum Auflegen sind, in dreiundzwanzig kurzen Schritten.",
     "tocLabel": "In dieser Anleitung",
     "outroTitle": "Bereit zum Ausprobieren",
     "groups": [
@@ -938,6 +942,37 @@
         ],
         "shot": "calidad-de.webp",
         "shotCaption": "Das Spektrum eines Tracks mit seiner Qualitätsbewertung."
+      },
+      {
+        "id": "separar",
+        "group": "sound",
+        "title": "Teile eine Vinylseite in Tracks auf",
+        "s": "Von der Aufnahme einer Seite zu einer Datei pro Song.",
+        "body": ["Das geht mit Aufnahmen in WAV, FLAC oder AIFF. Die Aufnahme bleibt unberührt."],
+        "steps": [
+          {
+            "lead": "Öffne das Fenster.",
+            "text": "Klicke mit rechts auf die Aufnahme und wähle „In Tracks aufteilen…“. Surco schlägt Schnitte dort vor, wo die Musik leiser wird."
+          },
+          {
+            "lead": "Suche die Platte.",
+            "text": "„Release suchen…“ findet die Seite, die du aufgenommen hast. Ihre Tracklängen setzen die Schnitte genauer, und jeder Song bekommt seine Tags und sein Cover."
+          },
+          {
+            "lead": "Prüfe die Schnitte.",
+            "text": "Zieh jeden, der nicht passt, an seinen Platz und hör ihn dir an. Ein Doppelklick auf die Wellenform setzt einen neuen, Entf entfernt den gewählten."
+          },
+          {
+            "lead": "Teile auf.",
+            "text": "Der Knopf sagt, wie viele Songs es werden, zum Beispiel „In 2 Tracks aufteilen“. Die Dateien landen in einem neuen Ordner neben der Aufnahme."
+          }
+        ],
+        "points": [
+          "Ohne die Platte kann ein langer Break wie ein Schnitt aussehen. Suche sie, wann immer die Kataloge sie haben.",
+          "Die Songs behalten das Format der Aufnahme, ohne Qualitätsverlust."
+        ],
+        "shot": "separar-de.webp",
+        "shotCaption": "Die A-Seite einer Platte, mit dem Schnitt an seinem Platz und den Titeln von Discogs."
       },
       {
         "id": "declick",
@@ -2511,9 +2546,9 @@
         "s": "Ohne Knackser, ohne Rauschen, ohne Stille und mit ihren Discogs-Daten.",
         "body": [
           "Du hast deine Platten am Computer aufgenommen und willst sie spielbereit haben. Ohne Nadelknackser, ohne Hintergrundrauschen, ohne Stille am Anfang und Ende, und mit ihren Discogs-Daten.",
-          "Surco schneidet keine ganze Plattenseite in Tracks. Du brauchst eine Datei pro Track."
+          "Surco teilt eine ganze Seite in Songs auf. Hast du schon eine Datei pro Track, überspring diesen Schritt."
         ],
-        "keywords": "vinyl schallplatte platte digitalisieren knackser klicks nadel stille trimmen rauschen rumpeln clicks noise hiss",
+        "keywords": "vinyl schallplatte platte digitalisieren knackser klicks nadel stille trimmen rauschen rumpeln clicks noise hiss seite aufteilen schneiden songs split",
         "settings": [
           {
             "tab": "Verarbeitung",
@@ -2547,10 +2582,14 @@
         "steps": [
           {
             "title": "Zieh deine Aufnahmen in Surco",
-            "text": "Eine Datei pro Track."
+            "text": "Eine ganze Seite oder eine Datei pro Track, beides geht."
           },
           {
-            "title": "Tagge die ganze Platte auf einmal",
+            "title": "Teile jede Seite in Songs auf",
+            "text": "Klicke mit rechts auf die Aufnahme, wähle „In Tracks aufteilen…“ und suche die Platte. Die Songs sind dann schon getaggt."
+          },
+          {
+            "title": "Hattest du schon eine Datei pro Track, tagge die Platte auf einmal",
             "text": "Wähle alle ihre Tracks aus und suche die Platte mit /. Surco ordnet jede Datei ihrem Song zu, mit ihrer Position wie A1 oder B2."
           },
           {
@@ -2569,6 +2608,10 @@
           "Ein Knackser, der unter viel gleichzeitiger Musik liegt, rutscht manchmal durch."
         ],
         "related": [
+          {
+            "label": "Teile eine Vinylseite in Tracks auf",
+            "anchor": "separar"
+          },
           {
             "label": "Säubere deine Vinyl-Rips",
             "anchor": "declick"

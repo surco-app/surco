@@ -626,6 +626,10 @@
         "a": "Yes. Surco detects the silence at the head and the tail and shows you both cuts on the waveform, with zoom and millisecond nudges, so you can hear how it lands before applying anything. Trim one track or a whole selection at once. Note that trimming re-encodes the audio, so check the cue point answer above."
       },
       {
+        "q": "Can I split a vinyl side into songs?",
+        "a": "Yes, if the recording is WAV, FLAC or AIFF. Surco suggests the cuts, and if you find the record its track lengths help place them and each song gets its tags and cover. Check the cuts before you split, because a long break can look like the end of a song. The recording is left alone."
+      },
+      {
         "q": "What about vinyl clicks and noise?",
         "a": "Surco detects them and interpolates them away as it converts, with four strengths. It marks every click it finds on the waveform so you can jump from one to the next, and it renders the repaired track so you can A/B it against the original while it plays, with no gap in the audio. So you hear whether the repair took the clicks out, and whether it took some of the music with them. It also lowers the record's background noise, the hiss and the platter rumble, on its own four-step ladder. It doesn't touch the music in any way you would notice, and on a clean track it changes nothing. It ships off."
       },
@@ -679,7 +683,7 @@
     "metaTitle": "How to use Surco: step-by-step guide",
     "metaDescription": "Surco step by step: import tracks, tag from Discogs, Bandcamp, Deezer, Beatport, MusicBrainz and Apple Music, analyze the spectrum, convert, mark cues and take it to Apple Music, rekordbox, Engine DJ, Traktor, Serato or VirtualDJ.",
     "title": "How to use Surco",
-    "lede": "From dropping your tracks to having them ready to play, in twenty-two short steps.",
+    "lede": "From dropping your tracks to having them ready to play, in twenty-three short steps.",
     "tocLabel": "In this guide",
     "outroTitle": "Ready to try it",
     "groups": [
@@ -938,6 +942,37 @@
         ],
         "shot": "calidad-en.webp",
         "shotCaption": "A track's spectrum with its quality verdict."
+      },
+      {
+        "id": "separar",
+        "group": "sound",
+        "title": "Split a vinyl side into tracks",
+        "s": "From the recording of a side to one file per song.",
+        "body": ["It works on WAV, FLAC or AIFF recordings. The recording is left alone."],
+        "steps": [
+          {
+            "lead": "Open the window.",
+            "text": "Right-click the recording and choose “Split into tracks…”. Surco suggests the cuts where the music drops."
+          },
+          {
+            "lead": "Find the record.",
+            "text": "“Find the release…” finds the side you recorded. Its track lengths place the cuts better, and each song gets its tags and cover."
+          },
+          {
+            "lead": "Check the cuts.",
+            "text": "Drag any that is out of place and listen to it. A double-click on the wave adds one, and Delete removes the selected one."
+          },
+          {
+            "lead": "Split.",
+            "text": "The button says how many songs you get, for example “Split into 2 tracks”. The files go to a new folder next to the recording."
+          }
+        ],
+        "points": [
+          "Without the record, a long break can look like a cut. Find it whenever the catalogs have it.",
+          "The songs come out in the same format as the recording, with no loss of quality."
+        ],
+        "shot": "separar-en.webp",
+        "shotCaption": "The A side of a record, with the cut in place and the titles from Discogs."
       },
       {
         "id": "declick",
@@ -2509,9 +2544,9 @@
         "s": "No clicks, no hiss, no silence, and with their Discogs details.",
         "body": [
           "You recorded your records on the computer and want them ready to play. No needle clicks, no background hiss, no silence at the start and end, and with their Discogs details.",
-          "Surco doesn't cut a whole side into tracks. You need one file per track."
+          "Surco splits a whole side into songs. If you already have one file per track, skip that step."
         ],
-        "keywords": "vinyl record clicks needle silence trim noise hiss rumble",
+        "keywords": "vinyl record clicks needle silence trim noise hiss rumble split side cut songs",
         "settings": [
           {
             "tab": "Processing",
@@ -2545,10 +2580,14 @@
         "steps": [
           {
             "title": "Drag your recordings into Surco",
-            "text": "One file per track."
+            "text": "A whole side or one file per track, either works."
           },
           {
-            "title": "Tag the whole record at once",
+            "title": "Split each side into songs",
+            "text": "Right-click the recording, choose “Split into tracks…” and find the record. The songs come out already tagged."
+          },
+          {
+            "title": "If you already had one file per track, tag the record at once",
             "text": "Select all its tracks and search for the record with /. Surco matches each file to its song, with its A1, B2 position."
           },
           {
@@ -2567,6 +2606,10 @@
           "A click buried under a lot of music at once sometimes gets through."
         ],
         "related": [
+          {
+            "label": "Split a vinyl side into tracks",
+            "anchor": "separar"
+          },
           {
             "label": "Clean up your vinyl rips",
             "anchor": "declick"

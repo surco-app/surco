@@ -173,8 +173,8 @@ describe.each(homes)('the scroll home in %s', (lng, copy) => {
 
   it('keeps the anchors other pages and shared links point to', async () => {
     const doc = await markup(lng, copy)
-    const { quality, tag, cues, sync, player, review } = SCENE_ANCHORS
-    for (const id of [quality, tag, cues, sync, player, review, 'instalar', 'main', 'top'])
+    const { quality, tag, cues, sync, player, review, vinyl } = SCENE_ANCHORS
+    for (const id of [quality, tag, cues, sync, player, review, vinyl, 'instalar', 'main', 'top'])
       expect(doc.getElementById(id), id).not.toBeNull()
   })
 
@@ -361,11 +361,142 @@ describe('the cue editor', () => {
   })
 })
 
+describe('the crate of records', () => {
+  const pending = () => new Promise<Response>(() => {})
+  const TRAVEL = 1.35
+  const COVER = { left: 900, top: 300, size: 290 }
+  const place = (p: number) => {
+    const real = Element.prototype.getBoundingClientRect
+    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      return this.parentElement?.dataset.part === 'box' ? COVER.size : 200
+    })
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: Element,
+    ) {
+      const rect = real.call(this)
+      const name = (this as HTMLElement).dataset.part
+      if (name === 'box')
+        return { ...rect, left: COVER.left, top: COVER.top, width: COVER.size, height: 600 }
+      if (this.tagName === 'DD') return { ...rect, left: 100, top: 400 }
+      if (name !== 'crate') return rect
+      const top = -p * TRAVEL * innerHeight
+      const height = (TRAVEL + 1) * innerHeight
+      return { ...rect, top, height, bottom: top + height }
+    })
+  }
+  const values = (home: HTMLElement) => [
+    ...home.querySelectorAll<HTMLElement>('[data-part="tags"] dd > span'),
+  ]
+  const texts = (home: HTMLElement) => values(home).map((el) => el.textContent)
+  const offset = (el: HTMLElement) =>
+    Number(/translate3d\((-?[\d.]+)(?:px)?,/.exec(el.style.transform)?.[1])
+
+  // A record that is still falling cannot already have its tags in place.
+  it('sends each tag out of the cover that has just come up, one after another', async () => {
+    place(0.6 / (CRATE.length - 1))
+    const home = await mount(false, pending)
+    await vi.waitFor(() => expect(texts(home)).toEqual(CRATE[1].tags))
+    const away = values(home).map(offset)
+    expect(away[0]).toBeGreaterThan(0)
+    for (let i = 1; i < away.length; i++) expect(away[i]).toBeGreaterThanOrEqual(away[i - 1])
+    expect(away.at(-1)).toBeGreaterThan(away[0])
+  })
+
+  // The old tags beside the new cover would credit a record to somebody else.
+  it('has cleared the tags of a record before the next one takes its place', async () => {
+    place(0.35 / (CRATE.length - 1))
+    const home = await mount(false, pending)
+    await vi.waitFor(() => expect(values(home)[0].style.opacity).toBe('0'))
+    expect(values(home).map((el) => el.style.opacity)).toEqual(CRATE[0].tags.map(() => '0'))
+    expect(texts(home)).toEqual(CRATE[0].tags)
+  })
+
+  it.each([
+    ['the last record at the end of the scroll', false, 1, CRATE.length - 1],
+    ['the first one when the page may not move', true, 0.6, 0],
+  ])('rests with every tag of %s in its row', async (_, reduced, p, record) => {
+    place(p)
+    const home = await mount(reduced, pending)
+    await vi.waitFor(() => expect(values(home)[0].style.opacity).toBe('1'))
+    expect(texts(home)).toEqual(CRATE[record].tags)
+    for (const el of values(home)) {
+      expect(el.style.opacity).toBe('1')
+      expect(offset(el)).toBeCloseTo(0, 5)
+    }
+  })
+})
+
 describe('the program windows', () => {
-  it('fade at the pace of the names beside them', () => {
-    const pace = (selector: string) => /opacity ([\d.]+s)/.exec(rule(selector))?.[1]
-    expect(pace('.portada main .win picture')).toBe('0.25s')
-    expect(pace('.portada main .win picture')).toBe(pace('.portada main [data-part="names"] li'))
+  const pending = () => new Promise<Response>(() => {})
+  const TRAVEL = 2
+  const place = (p: number) => {
+    const real = Element.prototype.getBoundingClientRect
+    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(1000)
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(700)
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: Element,
+    ) {
+      const rect = real.call(this)
+      if ((this as HTMLElement).dataset.part !== 'programs') return rect
+      const top = -p * TRAVEL * innerHeight
+      const height = (TRAVEL + 1) * innerHeight
+      return { ...rect, top, height, bottom: top + height }
+    })
+  }
+  const windows = (home: HTMLElement) =>
+    [...home.querySelectorAll<HTMLElement>('[data-part="win"] > picture')].slice(0, PROGRAMS.length)
+  const seen = (home: HTMLElement) =>
+    windows(home).filter((el) => el.style.visibility === 'visible').length
+  const rises = (home: HTMLElement) =>
+    windows(home).map((el) =>
+      Number(/translate3d\(0(?:px)?, ?(-?[\d.]+)px/.exec(el.style.transform)?.[1]),
+    )
+
+  // "You change it once" is one window. Four from the start would give the ending away.
+  it('start as a single one', async () => {
+    place(0)
+    const home = await mount(false, pending)
+    await vi.waitFor(() => expect(seen(home)).toBe(1))
+    expect(windows(home)[0].style.visibility).toBe('visible')
+  })
+
+  // The headline says all your programs see it. One lit while the others go dark says the opposite.
+  it.each([
+    ['at the end of the scroll', false, 1],
+    ['when the page may not move', true, 0],
+  ])('are all in sight %s, each title clear of the window in front', async (_, reduced, p) => {
+    place(p)
+    const home = await mount(reduced, pending)
+    await vi.waitFor(() => expect(seen(home)).toBe(PROGRAMS.length))
+    const up = rises(home)
+    // The title bar takes 180 of the 1656 px the capture is tall.
+    const bar = (700 * 180) / 1656
+    for (let i = 1; i < up.length; i++) expect(up[i - 1] - up[i]).toBeGreaterThan(bar * 0.98)
+  })
+
+  // Only the moving scene has to fit one screen. A phone on its side gets the still page, where
+  // that limit left the windows too small to read, or with no width at all.
+  it('give way to the height of the screen only where the scene is held in place', () => {
+    const sizes = css.match(/^ *\.portada[^{}]*\.win \{[^}]*\}/gm) ?? []
+    const limited = sizes.filter((block) => block.includes('svh'))
+    expect(limited).toHaveLength(2)
+    for (const block of limited) expect(block).toContain('[data-motion]')
+  })
+
+  it('lift the playlist from the very capture it lies on, and put it back', async () => {
+    place(0.45)
+    const home = await mount(false, pending)
+    const row = home.querySelector('[data-part="row"]') as HTMLElement
+    const lift = () => Number(/, ?([\d.]+)px\)/.exec(row.style.transform)?.[1])
+    await vi.waitFor(() => expect(lift()).toBeGreaterThan(50))
+    const source = (el: Element) => el.querySelector('img')?.getAttribute('src')
+    expect(source(row)).toBe(source(windows(home)[0]))
+    vi.restoreAllMocks()
+    place(1)
+    dispatchEvent(new Event('scroll'))
+    await vi.waitFor(() => expect(lift()).toBeLessThan(1))
   })
 })
 

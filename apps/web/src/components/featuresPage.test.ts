@@ -138,8 +138,8 @@ describe('the guide', () => {
     const shots = all(container, 'guide-shot').map(
       (b) => b.querySelector('img') as HTMLImageElement,
     )
-    expect(shots).toHaveLength(22)
-    expect(new Set(shots.map((i) => i.getAttribute('src'))).size).toBe(22)
+    expect(shots).toHaveLength(23)
+    expect(new Set(shots.map((i) => i.getAttribute('src'))).size).toBe(23)
     for (const img of shots) {
       const file = img.getAttribute('src')?.replace('/guide/', '') ?? ''
       const size = (guideShots as Record<string, number[]>)[file]

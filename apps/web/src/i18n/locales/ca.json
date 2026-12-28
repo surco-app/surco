@@ -626,6 +626,10 @@
         "a": "Sí. Surco detecta el silenci d'entrada i de sortida i t'ensenya els dos talls sobre l'ona, amb zoom i ajust al mil·lisegon, perquè sentis com queda abans d'aplicar-ho. Pots retallar una pista o tota la selecció d'una vegada. Tingues en compte que retallar recodifica l'àudio, així que fes un cop d'ull a la nota sobre els cue points."
       },
       {
+        "q": "Puc separar una cara de vinil en cançons?",
+        "a": "Sí, si la gravació és en WAV, FLAC o AIFF. Surco proposa els talls, i si cerques el disc les seves durades ajuden a col·locar-los i cada cançó rep les seves etiquetes i la seva caràtula. Repassa els talls abans de separar, perquè una aturada llarga pot semblar el final d'una cançó. La gravació no es toca."
+      },
+      {
         "q": "I els clics i el soroll del vinil?",
         "a": "Surco els detecta i els interpola quan converteix, amb quatre nivells d'intensitat. Marca sobre l'ona cada clic que troba perquè puguis saltar de l'un a l'altre, i renderitza la pista reparada perquè la comparis amb l'original mentre sona, sense cap tall a l'àudio. Així sents si la reparació s'ha endut els clics, i si també s'ha endut alguna cosa de la música. També abaixa el soroll de fons del disc, el soroll de la gravació i el ronc del plat, amb la seva pròpia escala de quatre nivells. Gairebé no toca la música, i en una pista neta no canvia res. Ve desactivat."
       },
@@ -679,7 +683,7 @@
     "metaTitle": "Com fer servir Surco: guia pas a pas",
     "metaDescription": "Guia de Surco pas a pas. Importa pistes, etiqueta-les des de Discogs, Bandcamp, Deezer, Beatport, MusicBrainz i Apple Music, analitza l'espectre, converteix, marca cues i porta-ho tot a Apple Music, rekordbox, Engine DJ, Traktor, Serato o VirtualDJ.",
     "title": "Com fer servir Surco",
-    "lede": "De deixar anar les pistes a tenir-les a punt per punxar, en vint-i-dos passos curts.",
+    "lede": "De deixar anar les pistes a tenir-les a punt per punxar, en vint-i-tres passos curts.",
     "tocLabel": "En aquesta guia",
     "outroTitle": "A punt per provar-ho",
     "groups": [
@@ -938,6 +942,37 @@
         ],
         "shot": "calidad-ca.webp",
         "shotCaption": "L'espectre d'una pista amb el seu veredicte de qualitat."
+      },
+      {
+        "id": "separar",
+        "group": "sound",
+        "title": "Separa una cara de vinil en pistes",
+        "s": "De la gravació d'una cara a un fitxer per cançó.",
+        "body": ["Serveix per a gravacions en WAV, FLAC o AIFF. La gravació no es toca."],
+        "steps": [
+          {
+            "lead": "Obre la finestra.",
+            "text": "Fes clic dret a la gravació i tria «Separar en pistes…». Surco proposa els talls on baixa la música."
+          },
+          {
+            "lead": "Cerca el disc.",
+            "text": "«Cercar el disc…» troba la cara que has gravat. Les seves durades col·loquen millor els talls, i cada cançó rep les seves etiquetes i la seva caràtula."
+          },
+          {
+            "lead": "Repassa els talls.",
+            "text": "Arrossega el que no sigui al seu lloc i escolta'l. Un doble clic a l'ona n'afegeix un i Supr treu el triat."
+          },
+          {
+            "lead": "Separa.",
+            "text": "El botó diu quantes cançons en surten, per exemple «Separar 2 pistes». Els fitxers van a una carpeta nova al costat de la gravació."
+          }
+        ],
+        "points": [
+          "Sense el disc, una aturada llarga pot semblar un tall. Cerca'l sempre que sigui als catàlegs.",
+          "Les cançons surten en el mateix format que la gravació, sense perdre qualitat."
+        ],
+        "shot": "separar-ca.webp",
+        "shotCaption": "La cara A d'un vinil, amb el tall al seu lloc i els títols de Discogs."
       },
       {
         "id": "declick",
@@ -2509,9 +2544,9 @@
         "s": "Sense clics, sense soroll de fons, sense silencis i amb les dades de Discogs.",
         "body": [
           "Has gravat els teus discos a l'ordinador i els vols deixar a punt per punxar. Sense clics de l'agulla, sense soroll de fons, sense silenci al principi i al final, i amb les dades de Discogs.",
-          "Surco no talla una cara sencera en pistes. Necessites un fitxer per pista."
+          "Surco separa una cara sencera en cançons. Si ja tens un fitxer per pista, salta't aquest pas."
         ],
-        "keywords": "vinils vinil gravar clics agulla silenci retallar soroll fons rumble",
+        "keywords": "vinils vinil gravar clics agulla silenci retallar soroll fons rumble separar cara tallar cançons",
         "settings": [
           {
             "tab": "Processament",
@@ -2545,10 +2580,14 @@
         "steps": [
           {
             "title": "Arrossega les teves gravacions a Surco",
-            "text": "Un fitxer per pista."
+            "text": "Una cara sencera o un fitxer per pista, totes dues coses valen."
           },
           {
-            "title": "Etiqueta el disc sencer d'un sol cop",
+            "title": "Separa cada cara en cançons",
+            "text": "Fes clic dret a la gravació, tria «Separar en pistes…» i cerca el disc. Les cançons ja surten amb les seves etiquetes."
+          },
+          {
+            "title": "Si ja tenies un fitxer per pista, etiqueta el disc d'un sol cop",
             "text": "Selecciona totes les seves pistes i cerca el disc amb /. Surco assigna cada fitxer a la seva cançó, amb la seva posició A1, B2."
           },
           {
@@ -2567,6 +2606,10 @@
           "Un clic tapat per molta música alhora de vegades s'escapa."
         ],
         "related": [
+          {
+            "label": "Separa una cara de vinil en pistes",
+            "anchor": "separar"
+          },
           {
             "label": "Neteja els teus rips de vinil",
             "anchor": "declick"

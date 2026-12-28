@@ -126,14 +126,14 @@ describe('the guide teaches the player, the one screen where a DJ hears two trac
 })
 
 const WITH_APP = [
-  ['es', es, appEs, 'veintidós'],
-  ['en', en, appEn, 'twenty-two'],
-  ['de', de, appDe, 'zweiundzwanzig'],
-  ['fr', fr, appFr, 'vingt-deux'],
-  ['pt-BR', ptBR, appPtBR, 'vinte e dois'],
-  ['ja', ja, appJa, '22'],
-  ['ca', ca, appCa, 'vint-i-dos'],
-  ['it', itIT, appIt, 'ventidue'],
+  ['es', es, appEs, 'veintitrés'],
+  ['en', en, appEn, 'twenty-three'],
+  ['de', de, appDe, 'dreiundzwanzig'],
+  ['fr', fr, appFr, 'vingt-trois'],
+  ['pt-BR', ptBR, appPtBR, 'vinte e três'],
+  ['ja', ja, appJa, '23'],
+  ['ca', ca, appCa, 'vint-i-tres'],
+  ['it', itIT, appIt, 'ventitré'],
 ] as const
 
 const told = (section: Section | undefined) =>
@@ -171,6 +171,35 @@ describe('the guide teaches the grid before the cues that sit on it', () => {
       expect(text).toContain(app.sidebar.filter.badGrid)
     },
   )
+})
+
+// A side is cut first and each song repaired after: the repair is chosen track by track.
+describe('the guide splits a vinyl side before cleaning up its songs', () => {
+  it.each(WITH_APP)(
+    '%s names the command, the search and the button as the app does',
+    (lang, locale, app) => {
+      const ids = sections(locale).map((s) => s.id)
+      const split = sections(locale).find((s) => s.id === 'separar')
+      expect(split?.group).toBe('sound')
+      expect(ids.indexOf('separar')).toBe(ids.indexOf('declick') - 1)
+      expect((split as Section & { shot?: string }).shot).toBe(`separar-${lang}.webp`)
+      const text = told(split)
+      expect(text).toContain(app.trackList.context.splitSide)
+      expect(text).toContain(app.splitSide.findRelease)
+      expect(text).toContain(app.splitSide.split_other.replace('{{count}}', '2'))
+    },
+  )
+
+  // The recipe kept saying Surco could not do this for a whole release after it could.
+  it.each(WITH_APP)('%s sends the vinyl recipe to that section', (_, locale, app) => {
+    const recipe = (
+      locale as unknown as {
+        useCases: { cases: { id: string; steps: { text: string }[]; related: Related[] }[] }
+      }
+    ).useCases.cases.find((c) => c.id === 'vinyl')
+    expect(recipe?.related.map((r) => r.anchor)).toContain('separar')
+    expect(recipe?.steps.map((s) => s.text).join(' ')).toContain(app.trackList.context.splitSide)
+  })
 })
 
 describe('the cue section tells Auto mark and the flows as v1.55 ships them', () => {
@@ -213,7 +242,7 @@ describe('what the guide promises on its way in', () => {
   })
 
   it.each(WITH_APP)('%s counts the steps it has', (_, locale, _app, count) => {
-    expect(sections(locale).length).toBe(22)
+    expect(sections(locale).length).toBe(23)
     expect((locale as { guide: { lede: string } }).guide.lede).toContain(count)
   })
 })

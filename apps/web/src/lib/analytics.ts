@@ -33,6 +33,7 @@ export type SectionLocation =
   | 'home-sync'
   | 'home-player'
   | 'home-review'
+  | 'home-vinyl'
 
 // Where a link to GitHub was clicked: the repository in the footer, or the two "ask for
 // a use case" links that open a new issue.

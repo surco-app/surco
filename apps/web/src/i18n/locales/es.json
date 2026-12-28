@@ -626,6 +626,10 @@
         "a": "Sí. Surco detecta el silencio de entrada y de salida y te enseña los dos cortes sobre la onda, con zoom y ajuste al milisegundo, para que escuches cómo queda antes de aplicarlo. Puedes recortar una pista o toda la selección de una vez. Ten en cuenta que recortar recodifica el audio, así que revisa la nota sobre los cue points."
       },
       {
+        "q": "¿Puedo separar una cara de vinilo en canciones?",
+        "a": "Sí, si la grabación está en WAV, FLAC o AIFF. Surco propone los cortes, y si buscas el disco sus duraciones ayudan a colocarlos y cada canción recibe sus etiquetas y su carátula. Repasa los cortes antes de separar, porque un parón largo puede parecer el final de una canción. La grabación no se toca."
+      },
+      {
         "q": "¿Y los clics y el ruido del vinilo?",
         "a": "Surco los detecta y los interpola al convertir, con cuatro niveles de intensidad. Marca cada clic que encuentra sobre la onda para que saltes de uno a otro, y renderiza la pista reparada para que la compares con la original mientras suena, sin ningún corte en el audio: así oyes si la reparación se ha llevado los clics, y si se ha llevado también algo de la música. También baja el ruido de fondo del disco, el soplido y el retumbe del plato, con su propia escala de cuatro niveles. Apenas toca la música, y en una pista limpia no cambia nada. Viene desactivado."
       },
@@ -679,7 +683,7 @@
     "metaTitle": "Cómo usar Surco: guía paso a paso",
     "metaDescription": "Guía de Surco paso a paso: importar pistas, etiquetar desde Discogs, Bandcamp, Deezer, Beatport, MusicBrainz y Apple Music, analizar el espectro, convertir, marcar cues y llevarlo a Apple Music, rekordbox, Engine DJ, Traktor, Serato o VirtualDJ.",
     "title": "Cómo usar Surco",
-    "lede": "De soltar tus pistas a tenerlas listas para pinchar, en veintidós pasos cortos.",
+    "lede": "De soltar tus pistas a tenerlas listas para pinchar, en veintitrés pasos cortos.",
     "tocLabel": "En esta guía",
     "outroTitle": "Listo para probarlo",
     "groups": [
@@ -938,6 +942,37 @@
         ],
         "shot": "calidad-es.webp",
         "shotCaption": "El espectro de una pista con su veredicto de calidad."
+      },
+      {
+        "id": "separar",
+        "group": "sound",
+        "title": "Separa una cara de vinilo en pistas",
+        "s": "De la grabación de una cara a un archivo por canción.",
+        "body": ["Sirve para grabaciones en WAV, FLAC o AIFF. La grabación no se toca."],
+        "steps": [
+          {
+            "lead": "Abre la ventana.",
+            "text": "Haz clic derecho en la grabación y elige «Separar en pistas…». Surco propone los cortes donde baja la música."
+          },
+          {
+            "lead": "Busca el disco.",
+            "text": "«Buscar el disco…» encuentra la cara que has grabado. Sus duraciones colocan mejor los cortes, y cada canción recibe sus etiquetas y su carátula."
+          },
+          {
+            "lead": "Repasa los cortes.",
+            "text": "Arrastra el que no esté en su sitio y escúchalo. Un doble clic en la onda añade uno y Supr quita el elegido."
+          },
+          {
+            "lead": "Separa.",
+            "text": "El botón dice cuántas canciones salen, por ejemplo «Separar 2 pistas». Los archivos van a una carpeta nueva junto a la grabación."
+          }
+        ],
+        "points": [
+          "Sin el disco, un parón largo puede parecer un corte. Búscalo siempre que esté en los catálogos.",
+          "Las canciones salen en el mismo formato que la grabación, sin perder calidad."
+        ],
+        "shot": "separar-es.webp",
+        "shotCaption": "La cara A de un vinilo, con el corte en su sitio y los títulos de Discogs."
       },
       {
         "id": "declick",
@@ -2509,9 +2544,9 @@
         "s": "Sin clics, sin soplido, sin silencios y con sus datos de Discogs.",
         "body": [
           "Has grabado tus discos en el ordenador y quieres dejarlos listos para pinchar. Sin clics de la aguja, sin soplido de fondo, sin silencio al principio y al final, y con sus datos de Discogs.",
-          "Surco no corta una cara entera en pistas. Necesitas un archivo por pista."
+          "Surco separa una cara entera en canciones. Si ya tienes un archivo por pista, sáltate ese paso."
         ],
-        "keywords": "vinilos grabar clics aguja silencio recortar ruido soplido rumble",
+        "keywords": "vinilos grabar clics aguja silencio recortar ruido soplido rumble separar cara cortar canciones lado",
         "settings": [
           {
             "tab": "Procesado",
@@ -2545,10 +2580,14 @@
         "steps": [
           {
             "title": "Arrastra tus grabaciones a Surco",
-            "text": "Un archivo por pista."
+            "text": "Una cara entera o un archivo por pista, las dos cosas valen."
           },
           {
-            "title": "Etiqueta el disco entero de una vez",
+            "title": "Separa cada cara en canciones",
+            "text": "Haz clic derecho en la grabación, elige «Separar en pistas…» y busca el disco. Las canciones ya salen con sus etiquetas."
+          },
+          {
+            "title": "Si ya tenías un archivo por pista, etiqueta el disco de una vez",
             "text": "Selecciona todas sus pistas y busca el disco con /. Surco reparte cada archivo en su canción, con su posición A1, B2."
           },
           {
@@ -2567,6 +2606,10 @@
           "Un clic tapado por mucha música a la vez a veces se escapa."
         ],
         "related": [
+          {
+            "label": "Separa una cara de vinilo en pistas",
+            "anchor": "separar"
+          },
           {
             "label": "Limpia tus rips de vinilo",
             "anchor": "declick"

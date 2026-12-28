@@ -162,30 +162,62 @@ export function mountScrollHome(
     throw new Error(`${file}: the page has gone`)
   }
 
-  const cards = children(part('box'))
-  const values = [...part('tags').querySelectorAll('dd')]
+  const crateBox = part('box')
+  const cards = children(crateBox)
+  const values = [...part('tags').querySelectorAll<HTMLElement>('dd > span')]
   let shown = 0
+  // The tags of the record in front leave, the record falls, and those of the next one come out of
+  // its cover and go to their rows.
   function crate(p: number) {
-    const run = clamp(p * 1.08) * (cards.length - 1)
-    const base = Math.floor(run)
+    const last = crateEntries.length - 1
+    const run = p * last
+    const base = Math.min(Math.floor(run), last - 1)
+    const t = run - base
+    const small = isSmall()
     // Each cover stops flat and at its exact size before it falls.
-    const q = base + smooth(seg(run - base, 0.3, 1))
+    const q = base + smooth(seg(t, 0.16, 0.62))
+    const n = t < 0.36 ? base : base + 1
+    if (n !== shown) {
+      shown = n
+      values.forEach((el, i) => {
+        el.textContent = crateEntries[n].tags[i]
+      })
+    }
+    // Everything is measured before anything moves, so a frame lays the page out once.
+    const area = crateBox.getBoundingClientRect()
+    const size = cards[0].offsetWidth
+    const left = area.left + (area.width - size) / 2
+    const top = area.top + cards[0].offsetTop
+    const rows = values.map((el) => {
+      const row = (el.parentElement as HTMLElement).getBoundingClientRect()
+      return { x: row.left, y: row.top, width: el.offsetWidth }
+    })
     cards.forEach((el, i) => {
       const d = i - q
       el.style.transform =
         d >= 0
-          ? `translate3d(0,${-d * 21}px,${-d * 74}px) rotateX(${-Math.min(d, 1) * 7}deg)`
+          ? `translate3d(0,${-d * (small ? size * 0.083 : 30)}px,${-d * 78}px) rotateX(${-Math.min(d, 1) * 7}deg)`
           : `translate3d(0,${-d * 40}px,${-d * 60}px) rotateX(${Math.max(d, -1) * 78}deg)`
       el.style.opacity = String(d < 0 ? 1 - seg(-d, 0.8, 1) : 1 - seg(d, 4.5, 6))
       el.style.visibility = d <= -1 ? 'hidden' : 'visible'
-      const cover = el.lastElementChild as HTMLElement
-      cover.style.opacity = String(1 - seg(d, 0.35, 0.8))
+      const cover = el.querySelector('img')
+      if (cover) cover.style.opacity = String(1 - seg(d, 0.3, 0.7))
     })
-    const n = Math.round(q)
-    if (n === shown) return
-    shown = n
-    values.forEach((dd, i) => {
-      dd.textContent = crateEntries[n].tags[i]
+    values.forEach((el, i) => {
+      if (n === base) {
+        const gone = seg(t, 0.1 + i * 0.015, 0.24 + i * 0.015)
+        el.style.opacity = String(1 - gone)
+        el.style.transform = `translate3d(${-10 * gone}px,0,0)`
+        return
+      }
+      const e = smooth(seg(t, 0.46 + i * 0.045, 0.74 + i * 0.045))
+      const { x, y, width } = rows[i]
+      // On a desktop they start over the cover's left edge, half out of it. On a phone the cover
+      // is below the rows, so they rise from just above it.
+      const dx = small ? 0 : left - width * 0.45 - x
+      const dy = (small ? top - 34 : top + size * (0.18 + i * 0.13)) - y
+      el.style.opacity = String(seg(e, 0, 0.25))
+      el.style.transform = `translate3d(${dx * (1 - e)}px,${dy * (1 - e)}px,0) scale(${mix(0.7, 1, e)})`
     })
   }
 
@@ -547,12 +579,36 @@ export function mountScrollHome(
       t === 1 ? 'none' : `rotateX(${(1 - t) * 38}deg) scale(${mix(0.86, 1, t)})`
   }
 
-  const names = children(part('names'))
-  const windows = children(part('win'))
+  // One window lies down, the others come out from under it, and they stand up in a row with every
+  // title in sight. All of them hold the same playlist, so its row rises while they part.
+  const deck = part('win')
+  const windows = children(deck).slice(0, PROGRAMS.length)
+  const [slot, row] = ['slot', 'row'].map(part)
   function programs(p: number) {
-    const n = Math.min(PROGRAMS.length - 1, Math.floor(p * PROGRAMS.length))
-    names.forEach((el, i) => void el.classList.toggle('on', !moving || i === n))
-    windows.forEach((el, i) => void el.classList.toggle('on', i === n))
+    const w = deck.offsetWidth
+    const small = isSmall()
+    const land = smooth(seg(p, 0.6, 0.9))
+    const tilt = smooth(seg(p, 0.03, 0.32)) * (1 - land)
+    const gap = w * (small ? 0.24 : 0.2)
+    // The height of the title bar in each capture, so what shows of a window is its title.
+    const step = deck.offsetHeight * (small ? 0.17 : 0.11)
+    const parted = (i: number) => (i ? smooth(seg(p, 0.06 + i * 0.06, 0.26 + i * 0.08)) : 0)
+    const spread = (parted(1) + parted(2) + parted(3)) / 2
+    deck.style.transform = [
+      `translate3d(0,${step * 1.5 * land}px,0)`,
+      `scale(${mix(1, small ? 0.8 : 0.84, tilt)})`,
+      `rotateX(${56 * tilt}deg) rotateZ(${-38 * tilt}deg)`,
+      `translate3d(0,0,${gap * spread * tilt}px)`,
+    ].join(' ')
+    windows.forEach((el, i) => {
+      const down = gap * i * parted(i) * (1 - land) + i * 0.6
+      el.style.transform = `translate3d(0,${-step * i * land}px,${-down}px) scale(${1 - 0.045 * i * land})`
+      el.style.visibility = i && !parted(i) ? 'hidden' : 'visible'
+    })
+    const up = smooth(seg(p, 0.03, 0.2)) * (1 - smooth(seg(p, 0.56, 0.76)))
+    row.style.transform = `translate3d(0,0,${0.5 + w * 0.13 * up}px) scale(${1 + 0.06 * up})`
+    row.style.setProperty('--up', String(up))
+    slot.style.opacity = up ? '1' : '0'
   }
 
   const progress = (r: DOMRect) => clamp(-r.top / (r.height - innerHeight))
@@ -563,7 +619,7 @@ export function mountScrollHome(
     [part('quality'), quality, 1],
     [part('crate'), crate, 0],
     [cueSection, cues, 1],
-    [part('programs'), programs, 0.3],
+    [part('programs'), programs, 1],
     [part('close'), closing, 1],
   ]
   const DARK = ['quality', 'cues', 'close']

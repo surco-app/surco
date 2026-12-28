@@ -73,9 +73,10 @@ export async function launch(lang, extra = {}, env = {}, tagIndex, scale = 1) {
       hiddenSources: ['appleMusic'],
       rekordboxDbPath: join(ud, 'no-rekordbox/master.db'),
       // MusicBrainz times out often enough to leave a red line in Activity.
-      searchProviders: ['discogs', 'bandcamp', 'deezer', 'appleMusic'],
+      searchProviders: ['discogs', 'bandcamp', 'deezer', 'itunes'],
       deezerProviderMigrated: true,
       musicbrainzProviderMigrated: true,
+      itunesProviderMigrated: true,
       ...extra,
     }),
   )
@@ -156,6 +157,27 @@ function albumTakes() {
       ], { stdio: 'ignore' })
     return out
   })
+}
+
+// The A side of a real 12", its two songs joined with surface noise around them: there is no
+// recording of a whole side on the NAS.
+const SIDE_DIR = "/Volumes/Public/Music/Media.localized/Music/Head Horny's & Miguel Serna/Bases E.P_"
+function vinylSide() {
+  const dir = join(tmpdir(), 'surco-guide-side')
+  mkdirSync(dir, { recursive: true })
+  const out = join(dir, 'Bases EP A.wav')
+  const same = 'aresample=44100,aformat=channel_layouts=stereo'
+  if (!existsSync(out))
+    execFileSync(ffmpeg, [
+      '-y', '-i', join(SIDE_DIR, "Thinking Black (Klubb'ed Mix).wav"),
+      '-i', join(SIDE_DIR, 'Rock Da House (Base Mix).wav'),
+      '-f', 'lavfi', '-t', '3', '-i', 'anoisesrc=c=pink:a=0.004:r=44100',
+      '-filter_complex',
+      `[2:a]${same},asplit=3[n0][n1][n2];[0:a]${same}[a];[1:a]${same}[b];[n0][a][n1][b][n2]concat=n=5:v=0:a=1[o]`,
+      '-map', '[o]', '-map_metadata', '-1', '-metadata', "artist=Head Horny's",
+      '-metadata', 'album=Bases EP', '-metadata', 'title=Bases EP', '-c:a', 'pcm_s16le', out,
+    ], { stdio: 'ignore' })
+  return out
 }
 
 // The scenes work on a copy: with the file's own format picked, the convert button updates the
@@ -412,6 +434,26 @@ export const ALBUM_SCENES = {
       await page.evaluate(() => document.activeElement?.blur())
       await wait(page, 1500)
     },
+  },
+}
+
+// Its songs have breaks as quiet as a gap, so the cut is right only once the record is found.
+export const SIDE_SCENE = {
+  frame: { sel: '[data-testid="split-side-modal"]', height: 505 },
+  run: async (app, page) => {
+    await open(app, page, [vinylSide()])
+    await page.locator('[data-testid="track-row"]').first().click({ button: 'right' })
+    await page.click('[data-testid="track-menu-split-side"]')
+    await page
+      .locator('[data-testid="split-side-split"]:not([disabled])')
+      .waitFor({ timeout: 60000 })
+    await page.click('[data-testid="split-side-release"]')
+    await page
+      .locator('[data-testid="split-side-result"]', { hasText: 'P-968-12' })
+      .click({ timeout: 60000 })
+    await page.locator('[data-testid="split-side-release-remove"]').waitFor({ timeout: 60000 })
+    await page.evaluate(() => document.activeElement?.blur())
+    await wait(page, 2500)
   },
 }
 
@@ -948,6 +990,11 @@ async function main() {
       await page.click('[data-testid="select-all"]')
       await settle(page)
       for (const [id, scene] of album) await shoot(app, page, lang, id, scene)
+      await app.close()
+    }
+    if (want('separar')) {
+      const { app, page } = await launch(lang, {}, {}, undefined, SCALE)
+      await shoot(app, page, lang, 'separar', SIDE_SCENE)
       await app.close()
     }
     if (want('sesion'))

@@ -5,7 +5,7 @@ import { trackBrewCopy } from '../lib/analytics'
 import { PAGES } from '../lib/nav'
 import { SCENE_ANCHORS, SECTION_VIEWS } from '../lib/sceneAnchors'
 import { heroFrame, mountScrollHome, PROGRAMS, STILL } from '../lib/scrollHome'
-import { CRATE, type ScrollHomeCopy } from '../lib/scrollHomeCopy'
+import { CRATE, type ScrollHomeCopy, SLEEVES } from '../lib/scrollHomeCopy'
 import { RECORDINGS } from '../lib/scrollHomeRecordings'
 import DownloadButton from './DownloadButton'
 import Footer from './Footer'
@@ -185,14 +185,16 @@ export default function ScrollHome({ copy }: { copy: ScrollHomeCopy }) {
                 {copy.tags.fields.map((field, i) => (
                   <div key={field}>
                     <dt>{field}</dt>
-                    <dd>{CRATE[0].tags[i]}</dd>
+                    <dd>
+                      <span>{CRATE[0].tags[i]}</span>
+                    </dd>
                   </div>
                 ))}
               </dl>
             </div>
             <div className="box" data-part="box" aria-hidden="true">
-              {CRATE.map(({ cover }, i) => (
-                <div key={cover} className="card" style={{ zIndex: 20 - i }}>
+              {[...CRATE.map(({ cover }) => cover), ...Array(SLEEVES).fill('')].map((cover, i) => (
+                <div key={cover || i} className="card" style={{ zIndex: 20 - i }}>
                   <svg
                     viewBox="0 0 24 24"
                     fill="none"
@@ -204,7 +206,7 @@ export default function ScrollHome({ copy }: { copy: ScrollHomeCopy }) {
                     <circle cx="6" cy="18" r="3" />
                     <circle cx="18" cy="16" r="3" />
                   </svg>
-                  <img src={`${DIR}/covers/${cover}.webp`} alt="" loading="lazy" />
+                  {cover && <img src={`${DIR}/covers/${cover}.webp`} alt="" loading="lazy" />}
                 </div>
               ))}
             </div>
@@ -240,26 +242,29 @@ export default function ScrollHome({ copy }: { copy: ScrollHomeCopy }) {
             <div className="side">
               <h2>{copy.programs.title}</h2>
               <p>{copy.programs.lede}</p>
-              <ul data-part="names">
-                {PROGRAMS.map(({ name }, i) => (
-                  <li key={name} className={i === 0 ? 'on' : ''}>
-                    {name}
-                  </li>
-                ))}
-              </ul>
             </div>
-            <div className="win" data-part="win" role="img" aria-label={copy.programs.alt}>
-              {PROGRAMS.map(({ file }, i) => (
-                <Picture
-                  key={file}
-                  className={i === 0 ? 'on' : ''}
-                  name={`${lang}/llevar/${file}`}
-                  alt=""
-                  width={2274}
-                  height={1656}
-                  phone={{ name: `${lang}/llevar/${file}-movil`, width: 1170, height: 870 }}
-                />
-              ))}
+            <div className="room">
+              <div className="win" data-part="win" role="img" aria-label={copy.programs.alt}>
+                {PROGRAMS.map(({ file }) => (
+                  <Picture
+                    key={file}
+                    name={`${lang}/llevar/${file}`}
+                    alt=""
+                    width={2274}
+                    height={1656}
+                    phone={{ name: `${lang}/llevar/${file}-movil`, width: 1170, height: 870 }}
+                  />
+                ))}
+                <i data-part="slot" />
+                <div data-part="row">
+                  <Picture
+                    name={`${lang}/llevar/${PROGRAMS[0].file}`}
+                    alt=""
+                    width={2274}
+                    height={1656}
+                  />
+                </div>
+              </div>
             </div>
           </div>
         </section>
@@ -284,13 +289,27 @@ export default function ScrollHome({ copy }: { copy: ScrollHomeCopy }) {
             <Picture
               name={`${lang}/revisar`}
               alt={copy.review.alt}
-              width={4320}
-              height={2682}
+              width={2264}
+              height={892}
               phone={{ name: `${lang}/revisar-movil`, width: 1476, height: 690 }}
             />
             <figcaption>
               <h3>{copy.review.title}</h3>
               <p>{copy.review.text}</p>
+            </figcaption>
+          </figure>
+          <figure id={SCENE_ANCHORS.vinyl}>
+            <SectionView location={SECTION_VIEWS.vinyl} />
+            <Picture
+              name={`${lang}/vinilo`}
+              alt={copy.vinyl.alt}
+              width={2760}
+              height={1515}
+              phone={{ name: `${lang}/vinilo-movil`, width: 1560, height: 1515 }}
+            />
+            <figcaption>
+              <h3>{copy.vinyl.title}</h3>
+              <p>{copy.vinyl.text}</p>
             </figcaption>
           </figure>
           <a className="link" href={PAGES.features[lang]}>
