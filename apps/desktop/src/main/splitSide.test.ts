@@ -891,6 +891,64 @@ describe('resplitSide', () => {
     expect(contents(folder)).toEqual(after)
   })
 
+  it('can be undone again after an undo that moved nothing', async () => {
+    const { side, folder, paths, before } = await split()
+    const deps = depsOf()
+    const done = await resplitSide(side, recut, paths.slice(0, 2), folder, deps)
+    const usedByLibraries = vi.fn().mockRejectedValue(new Error('timed out'))
+    await undoResplit(side, done.undo, [], { ...deps, usedByLibraries })
+    const restore = vi.fn().mockRejectedValue(new Error('share gone'))
+    await undoResplit(side, done.undo, [], { ...deps, trash: { ...deps.trash, restore } })
+    expect(await undoResplit(side, done.undo, [], deps)).toEqual({
+      notRemoved: [],
+      notRestored: [],
+    })
+    expect(contents(folder)).toEqual(before)
+  })
+
+  it('cannot be undone twice once it deleted the new pieces', async () => {
+    const { side, folder } = await split()
+    const deps = depsOf()
+    const done = await resplitSide(side, [{ ...recut[0], name: 'New' }], [], folder, deps)
+    await undoResplit(side, done.undo, [], deps)
+    await expect(undoResplit(side, done.undo, [], deps)).rejects.toThrow('no such recut')
+  })
+
+  it('cannot be undone twice once one old file came back', async () => {
+    const { side, folder, paths } = await split()
+    const deps = depsOf()
+    const pieces = [{ ...recut[0], name: 'New' }]
+    const done = await resplitSide(side, pieces, paths.slice(0, 2), folder, deps)
+    const restore: SurcoTrash['restore'] = async (id) => {
+      if (id === done.backups[1]) throw new Error('share gone')
+      return deps.trash.restore(id)
+    }
+    await undoResplit(side, done.undo, [], { ...deps, trash: { ...deps.trash, restore } })
+    await expect(undoResplit(side, done.undo, [], deps)).rejects.toThrow('no such recut')
+  })
+
+  it('undo keeps a piece changed while the old files were coming back', async () => {
+    const { side, folder, paths, before } = await split()
+    const deps = depsOf()
+    const more = [recut[0], { name: 'New', startSec: 2.5, endSec: 4 }]
+    const done = await resplitSide(side, more, [paths[0]], folder, deps)
+    const restore: SurcoTrash['restore'] = async (id) => {
+      const hidden = readdirSync(folder).find((name) => name.startsWith('.')) as string
+      writeFileSync(join(folder, hidden), 'tagged')
+      writeFileSync(done.paths[1], 'tagged')
+      return deps.trash.restore(id)
+    }
+    const both = { ...deps, trash: { ...deps.trash, restore } }
+    expect(await undoResplit(side, done.undo, [], both)).toEqual({
+      notRemoved: [join(folder, 'A1 (2).wav'), done.paths[1]],
+      notRestored: [],
+    })
+    const now = contents(folder)
+    expect(now['A1.wav']).toBe(before['A1.wav'])
+    expect(readFileSync(join(folder, 'A1 (2).wav'), 'utf8')).toBe('tagged')
+    expect(readFileSync(done.paths[1], 'utf8')).toBe('tagged')
+  })
+
   const again = [
     { name: 'A1', startSec: 0, endSec: 1.5 },
     { name: 'A2', startSec: 1.5, endSec: 4 },

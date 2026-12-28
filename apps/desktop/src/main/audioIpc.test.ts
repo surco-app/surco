@@ -981,14 +981,17 @@ describe('audio:resplitSide', () => {
   })
 
   it('undoes under the same guards, and says what it could not do', async () => {
-    const { conversions, trash, usedByLibraries } = setup()
-    const answer = { notRemoved: [song], notRestored: [] }
+    const { conversions, media, trash, usedByLibraries } = setup()
+    const renamed = '/music/side/A1 (2).wav'
+    const answer = { notRemoved: [renamed], notRestored: [] }
     vi.mocked(undoResplit).mockImplementation(async () => {
       expect(conversions.isConverting(song)).toBe(true)
       return answer
     })
     expect(await handlerFor('audio:undoResplit')({}, side, 'token', [song])).toEqual(answer)
     expect(undoResplit).toHaveBeenCalledWith(side, 'token', [song], { trash, usedByLibraries })
+    // Or the player, and the next recut, would refuse the name it has now.
+    expect(media.allowAll).toHaveBeenCalledWith([renamed])
     await expect(
       handlerFor('audio:undoResplit')({}, '/etc/other.wav', 'token', []),
     ).rejects.toThrow('pathNotAllowed')

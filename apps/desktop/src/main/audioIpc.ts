@@ -828,9 +828,11 @@ export function registerSplitSideIpc(host: {
     const files = recutFiles(undo)
     refuseBusy([inputPath, ...files])
     const { trash, usedByLibraries } = host
-    return asJob('audio:undoResplit', inputPath, files, () =>
+    const done = await asJob('audio:undoResplit', inputPath, files, () =>
       undoResplit(inputPath, undo, keep, { trash, usedByLibraries }),
     )
+    host.media.allowAll(done.notRemoved)
+    return done
   })
 
   handleAudio('audio:cancelSplitSide', (_e, inputPath) => {

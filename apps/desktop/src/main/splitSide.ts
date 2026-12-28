@@ -435,11 +435,17 @@ async function bringBack(temp: string, path: string): Promise<string> {
   return back
 }
 
-// Puts the old files back and deletes the new pieces, as far as no song ends with no file. A
-// piece changed since, or that a library uses by now, is the DJ's and stays, and no old file
-// goes over it. So are the ones in `keep`, which the window knows to be in Music. While any old file cannot come back, every new piece stays: which song each
-// one stands in for is not known here. Answers with what is left, by where it is on disk: the
-// new pieces, and the ids of the copies still in Backups or gone from it.
+// Puts the old files back and deletes the new pieces that took their place.
+//
+// Three kinds of piece belong to the DJ by now and stay where they are: one changed since it was
+// written, one a DJ program uses, and those in `keep`, which the window knows to be in Music. No
+// old file goes over any of them.
+//
+// If any old file cannot come back, no new piece is deleted. Which song each piece stands in for
+// is not known here, so deleting one could leave a song with no file.
+//
+// `notRemoved` has the new pieces still on disk, by where they are now, and `notRestored` the ids
+// of the copies that did not come back. An undo that moved nothing can be asked for again.
 export async function undoResplit(
   input: string,
   undo: string,
@@ -496,13 +502,15 @@ export async function undoResplit(
   }
 
   const complete = notRestored.length === 0
+  // Asked again at the last moment: putting files back from a slow disk leaves time to change one.
+  const discard = async (piece: string, at: string): Promise<boolean> =>
+    complete && (await fileMark(at)) === recut.marks.get(pathKey(piece)) && !(await removeTemp(at))
   for (const [piece, temp] of aside) {
-    if (complete && !(await removeTemp(temp))) now.delete(piece)
+    if (await discard(piece, temp)) now.delete(piece)
     else now.set(piece, await bringBack(temp, piece).catch(() => temp))
   }
-  if (complete)
-    for (const path of ours.values())
-      if (!aside.has(path) && !(await removeTemp(path))) now.delete(path)
+  for (const path of ours.values())
+    if (!aside.has(path) && (await discard(path, path))) now.delete(path)
 
   const notRemoved: string[] = []
   for (const [piece, at] of now) {
@@ -510,6 +518,7 @@ export async function undoResplit(
     if (!tookBack && (await isThere(at))) notRemoved.push(at)
   }
   if (recut.madeFolder) await rmdir(recut.madeFolder).catch(() => {})
-  recuts.delete(undo)
+  const untouched = recut.paths.every((path) => now.get(path) === path)
+  if (restored.size > 0 || !untouched) recuts.delete(undo)
   return { notRemoved, notRestored }
 }
