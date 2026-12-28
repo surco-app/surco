@@ -180,7 +180,9 @@ export function inheritedEdit(from: TrackItem): SessionEdit {
   const { meta, coverUrl, coverPath, coverRemoved, coverPicked, embeddedCover } = from
   const { matched, autoMatched, matchConfidence, matchProvider, appliedRelease } = from
   // The art inside the old file is not in the new one, so it is asked of the release again.
-  const embedded = !coverPath && coverUrl !== undefined && coverUrl === embeddedCover
+  // Unless the DJ picked it: that one is not the release's.
+  const embedded =
+    !coverPicked && !coverPath && coverUrl !== undefined && coverUrl === embeddedCover
   return {
     meta,
     coverUrl: (embedded && appliedRelease?.cover?.wrote.url) || coverUrl,
@@ -204,18 +206,31 @@ export function songPlaces(count: number, release: SideRelease | undefined): str
   return entries.map((entry, i) => entry?.position ?? positions[i])
 }
 
-// The number of a song that changed place. One that is not what its old place gave it was typed,
-// or never asked for, and stays.
+// "01" is the 1 of a release whose numbers Settings pads. The letter of a vinyl side counts.
+const plainNumber = (value: string): string =>
+  value
+    .trim()
+    .toUpperCase()
+    .replace(/(^|\D)0+(?=\d)/g, '$1')
+
+// The number of a song that changed place. One edited by hand stays as it is, and so does a
+// number that is not what the old place gave: it was typed, or never asked for.
 export function movedNumber(
-  { meta, appliedRelease }: Pick<TrackItem, 'meta' | 'appliedRelease'>,
+  { meta, appliedRelease, handEdited }: Pick<TrackItem, 'meta' | 'appliedRelease' | 'handEdited'>,
   was: string,
   now: string,
 ): Pick<TrackItem, 'meta' | 'appliedRelease'> | null {
   const old = splitPosition(was)
   const next = splitPosition(now)
-  if (was === now || meta.trackNumber !== old.track || (meta.discNumber ?? '') !== old.disc)
+  if (
+    handEdited ||
+    was === now ||
+    plainNumber(meta.trackNumber) !== plainNumber(old.track) ||
+    plainNumber(meta.discNumber ?? '') !== plainNumber(old.disc)
+  )
     return null
-  const place = { trackNumber: next.track, discNumber: next.disc }
+  const padded = /^0\d+$/.test(meta.trackNumber) ? meta.trackNumber.length : 0
+  const place = { trackNumber: next.track.padStart(padded, '0'), discNumber: next.disc }
   return {
     meta: { ...meta, ...place },
     // Or the next release would take the number for one the DJ typed.

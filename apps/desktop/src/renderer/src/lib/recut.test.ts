@@ -216,6 +216,18 @@ describe('movedNumber', () => {
     })
   })
 
+  // Settings can pad the numbers a release writes.
+  it('knows a padded number for the place it is, and pads the new one alike', () => {
+    expect(movedNumber(at('01'), '1', '2')?.meta.trackNumber).toBe('02')
+    expect(movedNumber(at('1'), '1', '2')?.meta.trackNumber).toBe('2')
+    expect(movedNumber(at('B1'), 'A1', 'A2')).toBeNull()
+  })
+
+  // Typed on, whatever number it has is the DJ's: it can read just as its old place gave it.
+  it('never touches a song edited by hand', () => {
+    expect(movedNumber({ ...at('A2'), handEdited: true }, 'A2', 'A3')).toBeNull()
+  })
+
   it('leaves alone a number typed, one never asked for, and a song that stays', () => {
     expect(movedNumber(at('7'), 'A2', 'A3')).toBeNull()
     expect(movedNumber(at(''), 'A2', 'A3')).toBeNull()
@@ -265,6 +277,8 @@ describe('what a song written again takes from the old one', () => {
     })
     expect(inheritedEdit(from).coverUrl).toBe(wrote.url)
     expect(inheritedEdit({ ...from, embeddedCover: undefined }).coverUrl).toBe(from.coverUrl)
+    // One the DJ picked over the release's: it is only there in small, but it is that one.
+    expect(inheritedEdit({ ...from, coverPicked: true }).coverUrl).toBe(from.coverUrl)
   })
 })
 

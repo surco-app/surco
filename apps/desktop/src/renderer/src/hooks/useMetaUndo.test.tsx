@@ -1036,26 +1036,49 @@ describe('a step that moved files', () => {
     expect(result.current.canUndo()).toBe(false)
   })
 
-  it('stays, tags included, when nothing could be taken back', async () => {
-    const { files, retitle, now, undo } = withStep(async () => 'none')
-    retitle('Second', files)
+  // It could fail the same each time, and nothing below it could be undone again.
+  it('gives way to the steps below when nothing could be taken back', async () => {
+    const { files, retitle, now, undo, result } = withStep(async () => 'none')
+    const older: FileStep = { side: 'rec', undo: vi.fn(), forget: vi.fn() }
+    retitle('Second')
+    act(() => result.current.record(result.current.tracks, { files: older }))
+    act(() => result.current.record(result.current.tracks, { files }))
     await undo()
     expect(now()).toBe('Second')
-    await undo()
-    expect(files.undo).toHaveBeenCalledTimes(2)
-  })
-
-  // It would answer the same each time, and no older step could be reached again.
-  it('gives way to the steps below when it can never be taken back', async () => {
-    const { files, retitle, now, undo } = withStep(async () => 'never')
-    retitle('Second')
-    retitle('Third', files)
-    await undo()
-    expect(now()).toBe('Third')
-    expect(files.forget).toHaveBeenCalledTimes(1)
-    // The older step only takes back what still reads as it left it.
+    expect(older.forget).toHaveBeenCalledTimes(1)
     await undo()
     expect(files.undo).toHaveBeenCalledTimes(1)
+    expect(older.undo).not.toHaveBeenCalled()
+    expect(now()).toBe('First')
+  })
+
+  it('can be tried again, tags included, until its notice is gone', async () => {
+    const answers: FilesUndone[] = ['none', 'none', 'all']
+    const { files, retitle, now, undo, result } = withStep(async () => answers.shift() ?? 'none')
+    retitle('Second', files)
+    await undo()
+    expect(result.current.canUndo()).toBe(false)
+    expect(files.forget).not.toHaveBeenCalled()
+    await act(async () => result.current.undoFiles(files))
+    expect(now()).toBe('Second')
+    await act(async () => result.current.undoFiles(files))
+    expect(now()).toBe('First')
+  })
+
+  it('is forgotten with its notice, and with a newer change of the same side', async () => {
+    const { files, retitle, undo, result } = withStep(async () => 'none')
+    retitle('Second', files)
+    await undo()
+    act(() => result.current.dropFiles('rec'))
+    expect(files.forget).toHaveBeenCalledTimes(1)
+    await act(async () => result.current.undoFiles(files))
+    expect(files.undo).toHaveBeenCalledTimes(1)
+
+    const again = withStep(async () => 'none')
+    again.retitle('Second', again.files)
+    await again.undo()
+    again.retitle('Third', { side: 'rec', undo: vi.fn(), forget: vi.fn() })
+    expect(again.files.forget).toHaveBeenCalledTimes(1)
   })
 
   it('undoes nothing else while its files are moving', async () => {

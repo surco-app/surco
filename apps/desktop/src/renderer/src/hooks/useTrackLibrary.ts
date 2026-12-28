@@ -220,6 +220,8 @@ interface TrackLibrary {
   // every row already exists and none is "fresh" — a reopened session restored one of four
   // saved tracks. Same fix the playlist import needed for its own seed.
   seedRestoredEdits: (edits: Record<string, SessionEdit>) => void
+  // For files gone before anything read them: another at the same path must not take the edit.
+  dropRestoredEdits: (paths: string[]) => void
   // The same for what each reopened file already carries.
   seedRestoredBaked: (baked: Record<string, SessionBaked>) => void
   holdTracks: (rows: TrackItem[]) => void
@@ -497,6 +499,10 @@ export function useTrackLibrary({
   // awaited call — finds the edit already waiting. See the seedRestoredEdits doc above.
   function seedRestoredEdits(edits: Record<string, SessionEdit>): void {
     for (const [path, edit] of Object.entries(edits)) restoredEdits.current.set(path, edit)
+  }
+
+  function dropRestoredEdits(paths: string[]): void {
+    for (const path of paths) restoredEdits.current.delete(path)
   }
 
   function seedRestoredBaked(baked: Record<string, SessionBaked>): void {
@@ -1909,6 +1915,7 @@ export function useTrackLibrary({
     tracksRef,
     addPaths,
     seedRestoredEdits,
+    dropRestoredEdits,
     seedRestoredBaked,
     holdTracks,
     heldTrack,

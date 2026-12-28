@@ -264,6 +264,21 @@ describe('useTrackLibrary cancelling an import', () => {
     expect(result.current.tracks[0].id).not.toBe(old.id)
   })
 
+  // New cuts taken back before their songs were read: the old file is at that path again.
+  it('forgets the edit kept for a path', async () => {
+    const { result, release } = setupSlowReads()
+    await act(async () => {
+      const meta = { ...emptyMetadata(), title: 'Seeded' }
+      result.current.seedRestoredEdits({ '/m/a.wav': { meta } })
+      result.current.dropRestoredEdits(['/m/a.wav'])
+      void result.current.addPaths(['/m/a.wav'])
+      await new Promise((r) => setTimeout(r, 0))
+      release()
+      await new Promise((r) => setTimeout(r, 0))
+    })
+    expect(result.current.tracks[0].meta.title).not.toBe('Seeded')
+  })
+
   // A row removed while its read was in flight lost that read: the result landed on a row
   // that was gone. Restored as it was, it would spin as loading forever, so it reads again.
   it('reads a restored row again when it left the list before its read landed', async () => {

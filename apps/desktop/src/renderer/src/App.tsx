@@ -1384,6 +1384,7 @@ export default function App(): React.JSX.Element {
     tracksRef,
     addPaths,
     seedRestoredEdits,
+    dropRestoredEdits,
     seedRestoredBaked,
     holdTracks,
     heldTrack,
@@ -1463,6 +1464,7 @@ export default function App(): React.JSX.Element {
       )
     },
     onClear: (cleared) => {
+      for (const t of cleared) if (t.musicPersistentId) leftInMusic.current.add(t.inputPath)
       discogsPrefetched.current.clear()
       viewCache.current.clear()
       resetAutoMatch()
@@ -2471,7 +2473,16 @@ export default function App(): React.JSX.Element {
     onMatchUndone: (ids) => declineAutoMatch(ids),
     onMatchRedone: (ids) => allowAutoMatch(ids),
   })
-  const { dropFiles: dropFileSteps } = metaUndo
+  const { dropFiles: dropFileSteps, fileSides } = metaUndo
+  // Without its side in the list, the undo of new cuts would bring back songs of no recording.
+  // It does not come back with the side either: its old files are in Backups.
+  useEffect(() => {
+    for (const path of fileSides()) {
+      const recording = tracks.find((t) => t.inFiles && t.inputPath === path)
+      const side = recording && sideOfRecording(sides, recording.id)
+      if (!side || !presentSongs(side, tracks).some((t) => t.inFiles)) dropFileSteps(path)
+    }
+  }, [tracks, sides, fileSides, dropFileSteps])
   // Snapshots the given rows' tags so ⌘Z can roll the batch operation back. Reads
   // through tracksRef so the stable callbacks capturing it never see a stale list.
   const recordTagSnapshot = useStableCallback(
@@ -2950,27 +2961,31 @@ export default function App(): React.JSX.Element {
   useEffect(() => {
     if (tracks.length > 0) clearChecked()
   }, [tracks, clearChecked])
-  const removeTrashed = useStableCallback((ids: string[], everywhere?: boolean) => {
+  // Takes rows whose files are gone out of the removals that could still be undone.
+  const pruneRemovals = (isGone: (t: TrackItem) => boolean): void => {
     for (const pending of [listRemoval.current, listCleared.current]) {
       if (!pending) continue
-      const gone = new Set(
-        tracksRef.current.filter((t) => ids.includes(t.id)).map((t) => t.inputPath),
-      )
-      dropHeldTracks(pending.targets.filter((t) => gone.has(t.inputPath)).map((t) => t.id))
-      pending.targets = pending.targets.filter((t) => !gone.has(t.inputPath))
+      dropHeldTracks(pending.targets.filter(isGone).map((t) => t.id))
+      pending.targets = pending.targets.filter((t) => !isGone(t))
       // Positions inside a gesture count the rows of that same gesture standing before them,
       // so each one that is dropped moves the later ones up by one.
       pending.batches = pending.batches.map(({ rows, positions, seq }) => {
-        const goneAt = positions.filter((_, i) => gone.has(rows[i].inputPath))
+        const goneAt = positions.filter((_, i) => isGone(rows[i]))
         return {
           seq,
-          rows: rows.filter((t) => !gone.has(t.inputPath)),
+          rows: rows.filter((t) => !isGone(t)),
           positions: positions
-            .filter((_, i) => !gone.has(rows[i].inputPath))
+            .filter((_, i) => !isGone(rows[i]))
             .map((at) => at - goneAt.filter((g) => g < at).length),
         }
       })
     }
+  }
+  const removeTrashed = useStableCallback((ids: string[], everywhere?: boolean) => {
+    const gone = new Set(
+      tracksRef.current.filter((t) => ids.includes(t.id)).map((t) => t.inputPath),
+    )
+    pruneRemovals((t) => gone.has(t.inputPath))
     removeTracks(ids, everywhere)
   })
   const trashKept = useRef<{
@@ -4701,7 +4716,7 @@ export default function App(): React.JSX.Element {
       }))
       addSide(newSide(recording, songs, result.cuts, result.release, settings))
       // Split from the start again, the undo of older cuts would bring other songs under it.
-      dropFileSteps(recordingId)
+      dropFileSteps(recording.inputPath)
     }
   }, [cutSides, tracks, settings, addSide, dropFileSteps])
   // The rows a side counts as its songs: one gone from Files can still show in a playlist.
@@ -4732,8 +4747,8 @@ export default function App(): React.JSX.Element {
         if (pieces.length === 0 && retire.length === 0)
           return { paths: [], backups: [], left: [], undo: '' }
         const beside = songs.find((song) => !isDelivery(song))?.inputPath ?? null
-        for (const path of retire) await releaseFileRef.current(path)
         try {
+          for (const path of retire) await releaseFileRef.current(path)
           return await window.api.resplitSide(track.inputPath, pieces, retire, beside)
         } finally {
           // For the ones still there. One that left is not playing any more.
@@ -4750,6 +4765,8 @@ export default function App(): React.JSX.Element {
     leaving: TrackItem[]
     positions: number[]
     letGo: () => void
+    // Says the undo moved nothing, with a way to try it again.
+    offerAgain: (message: string) => void
   }
   const applyRecut = useStableCallback((track: TrackItem, before: Side, recut: Recut): void => {
     const { result, plan, left, releaseChanged } = recut
@@ -4777,12 +4794,32 @@ export default function App(): React.JSX.Element {
     }
     let dismiss = (): void => {}
     const files: FileStep = {
-      side: before.recordingId,
+      side: track.inputPath,
       undo: () => {
         dismiss()
-        return undoRecut({ track, before, after, recut, leaving, positions, letGo })
+        return undoRecut({ track, before, after, recut, leaving, positions, letGo, offerAgain })
       },
-      forget: letGo,
+      forget: () => {
+        dismiss()
+        letGo()
+      },
+    }
+    const offerAgain = (message: string): void => {
+      const id = pushToast(store, {
+        key: 'side-recut-failed',
+        tone: 'danger',
+        message,
+        testid: 'app-error',
+        action: {
+          label: { key: 'notices.undo' },
+          onAction: () => {
+            dismissToast(store, id)
+            metaUndo.undoFiles(files)
+          },
+        },
+        onDismiss: () => dropFileSteps(files.side),
+      })
+      dismiss = () => dismissToast(store, id)
     }
     listUndoCovers.current.push(covers)
     holdTracks(leaving)
@@ -4793,8 +4830,11 @@ export default function App(): React.JSX.Element {
 
     const was = songPlaces(before.songs.length, before.release)
     const now = songPlaces(ranges.length, release)
-    const placed = (song: TrackItem, at: number) =>
-      movedNumber(song, was[before.songs.findIndex((s) => s.trackId === song.id)], now[at])
+    // A record taken off, or another one, moves no song.
+    const placed = (song: TrackItem, at: number) => {
+      const old = before.songs.findIndex((s) => s.trackId === song.id)
+      return release && old !== at ? movedNumber(song, was[old], now[at]) : null
+    }
     // By range: the row of a new piece is only made below.
     const entryFor = (song: TrackItem | undefined, at: number): ReleaseTrack | null =>
       (!song || (releaseChanged && !song.handEdited)) && release ? release.entries[at] : null
@@ -4874,6 +4914,7 @@ export default function App(): React.JSX.Element {
       leaving,
       positions,
       letGo,
+      offerAgain,
       ...sidesThen
     }: RecutDone): Promise<FilesUndone> => {
       const renamed = (side: Side): Side =>
@@ -4905,8 +4946,7 @@ export default function App(): React.JSX.Element {
             ? await window.api.undoResplit(track.inputPath, undo, keep)
             : { notRemoved: [], notRestored: [] }
           const failed = Math.max(notRemoved.length, notRestored.length)
-          if (failed > 0)
-            toastReporter.reportError(tr('musicReview.done.undoFailed', { count: failed }))
+          const failure = tr('musicReview.done.undoFailed', { count: failed })
           const at = piecesLeft(paths, notRemoved)
           const nothingMoved =
             failed > 0 &&
@@ -4915,9 +4955,10 @@ export default function App(): React.JSX.Element {
             [...at].every(([from, to]) => from === to)
           // With only finished songs and no file to put back, the side alone goes back.
           if (nothingMoved && (backups.length > 0 || keep.length < paths.length)) {
-            // A finished song stays where it is however many times this is asked.
-            return keep.length > 0 ? 'never' : 'none'
+            offerAgain(failure)
+            return 'none'
           }
+          if (failed > 0) toastReporter.reportError(failure)
 
           const gone = paths.flatMap((path, i) => {
             const row = pieceNow(i)
@@ -4929,6 +4970,13 @@ export default function App(): React.JSX.Element {
             return []
           })
           removeTracks(gone, true)
+          const deleted = new Set(newIds.filter((_, i) => !at.has(paths[i]) && !isDelivered(i)))
+          pruneRemovals((t) => deleted.has(t.id))
+          // What waited for the new songs to be read would land on the old ones at their paths.
+          const isOurs = (path: string): boolean => paths.includes(path)
+          setSplitMatches((prev) => prev.filter((m) => !(m.ofRecut && m.paths.some(isOurs))))
+          for (const path of paths) splitSearches.current.delete(path)
+          dropRestoredEdits(paths)
           // A song with no copy had no file to set aside, and is as it was.
           const missing = new Set(notRestored.map((id) => pathOf.get(id)))
           const unknown = backups.some((id) => !pathOf.has(id))
@@ -4966,7 +5014,7 @@ export default function App(): React.JSX.Element {
           return failed > 0 ? 'some' : 'all'
         })
       } catch (e) {
-        toastReporter.reportError(mainErrorMessage(e, tr, tr('transfer.undoFailed')))
+        offerAgain(mainErrorMessage(e, tr, tr('transfer.undoFailed')))
         return 'none'
       } finally {
         for (const path of paths) reclaimFileRef.current(path)

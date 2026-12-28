@@ -1292,6 +1292,23 @@ describe('SplitSideModal over a side already split', () => {
     expect(onRecut).not.toHaveBeenCalled()
   })
 
+  // A trim baked into the file narrows the song, but nobody moved its cuts.
+  it('does not take a song trimmed by its conversion for one whose cuts moved', async () => {
+    const songs = trackRanges(LEVELS, CUTS).map(({ startSec, endSec }, i) => ({
+      ...SIDE.songs[i],
+      startSec: startSec + (i === 1 ? 5 : 0),
+      endSec,
+      ...(i === 1 && { cutStartSec: startSec, cutEndSec: endSec }),
+    }))
+    const { write } = await reopened({ songs })
+    expect(splitButton()).toBeDisabled()
+    fireEvent.keyDown(cut(1), { key: 'ArrowRight', shiftKey: true })
+    for (let i = 0; i < 4; i++) nudge(1)
+    fireEvent.click(splitButton())
+    await waitFor(() => expect(write).toHaveBeenCalledTimes(1))
+    expect(write.mock.calls[0][1].map(({ kind }) => kind)).toEqual(['keep', 'write', 'write'])
+  })
+
   it('taking the record off leaves the cuts where they are', async () => {
     await reopened()
     fireEvent.click(screen.getByTestId('split-side-release-remove'))
