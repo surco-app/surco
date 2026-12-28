@@ -367,7 +367,7 @@ export async function resplitSide(
       (path) => folder !== null && pathKey(dirname(path)) === pathKey(folder),
     )
     // One the DJ added to a program has its cues on the old audio, and a new piece under its
-    // name would play another. Music can take over a minute to say, and a cancel waits for none.
+    // name would play another. A cancel does not wait for a library on a slow disk.
     const free = await unlessAborted(usedByNone(own, usedByLibraries), signal)
     for (const path of free) {
       signal?.throwIfAborted()
@@ -437,18 +437,22 @@ async function bringBack(temp: string, path: string): Promise<string> {
 
 // Puts the old files back and deletes the new pieces, as far as no song ends with no file. A
 // piece changed since, or that a library uses by now, is the DJ's and stays, and no old file
-// goes over it. While any old file cannot come back, every new piece stays: which song each
+// goes over it. So are the ones in `keep`, which the window knows to be in Music. While any old file cannot come back, every new piece stays: which song each
 // one stands in for is not known here. Answers with what is left, by where it is on disk: the
 // new pieces, and the ids of the copies still in Backups or gone from it.
 export async function undoResplit(
   input: string,
   undo: string,
+  keep: string[],
   { trash, usedByLibraries }: Pick<ResplitDeps, 'trash' | 'usedByLibraries'>,
 ): Promise<{ notRemoved: string[]; notRestored: string[] }> {
   const recut = recuts.get(undo)
   if (!recut || pathKey(recut.input) !== pathKey(input))
     throw new Error('no such recut of this recording')
-  const own = recut.paths.filter((path) => recut.marks.has(pathKey(path)))
+  const kept = new Set(keep.map(pathKey))
+  const own = recut.paths.filter(
+    (path) => recut.marks.has(pathKey(path)) && !kept.has(pathKey(path)),
+  )
   const free = await usedByNone(own, usedByLibraries)
   // Looked at after the libraries, which can take long enough for a file to change.
   const ours = new Map<string, string>()

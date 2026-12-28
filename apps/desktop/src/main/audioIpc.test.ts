@@ -987,11 +987,11 @@ describe('audio:resplitSide', () => {
       expect(conversions.isConverting(song)).toBe(true)
       return answer
     })
-    expect(await handlerFor('audio:undoResplit')({}, side, 'token')).toEqual(answer)
-    expect(undoResplit).toHaveBeenCalledWith(side, 'token', { trash, usedByLibraries })
-    await expect(handlerFor('audio:undoResplit')({}, '/etc/other.wav', 'token')).rejects.toThrow(
-      'pathNotAllowed',
-    )
+    expect(await handlerFor('audio:undoResplit')({}, side, 'token', [song])).toEqual(answer)
+    expect(undoResplit).toHaveBeenCalledWith(side, 'token', [song], { trash, usedByLibraries })
+    await expect(
+      handlerFor('audio:undoResplit')({}, '/etc/other.wav', 'token', []),
+    ).rejects.toThrow('pathNotAllowed')
     expect(undoResplit).toHaveBeenCalledOnce()
   })
 
@@ -1005,7 +1005,7 @@ describe('audio:resplitSide', () => {
     await expect(handlerFor('audio:resplitSide')({}, side, pieces, [song], null)).rejects.toThrow(
       'SURCO_ERR:writtenByAnotherJob',
     )
-    await expect(handlerFor('audio:undoResplit')({}, side, 'token')).rejects.toThrow(
+    await expect(handlerFor('audio:undoResplit')({}, side, 'token', [song])).rejects.toThrow(
       'SURCO_ERR:writtenByAnotherJob',
     )
     expect(resplitSide).not.toHaveBeenCalled()

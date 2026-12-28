@@ -824,12 +824,12 @@ export function registerSplitSideIpc(host: {
   })
 
   // Not stopped halfway: a cancel would leave some of the old files back and others not.
-  handleAudio('audio:undoResplit', async (_e, inputPath, undo) => {
+  handleAudio('audio:undoResplit', async (_e, inputPath, undo, keep) => {
     const files = recutFiles(undo)
     refuseBusy([inputPath, ...files])
     const { trash, usedByLibraries } = host
     return asJob('audio:undoResplit', inputPath, files, () =>
-      undoResplit(inputPath, undo, { trash, usedByLibraries }),
+      undoResplit(inputPath, undo, keep, { trash, usedByLibraries }),
     )
   })
 

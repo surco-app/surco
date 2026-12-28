@@ -34,6 +34,7 @@ import {
 import { fileIdentity, isSameFile, looksLikeSameFile, removeRenamedOriginal } from '../main/inplace'
 import {
   currentLibraryStatus,
+  djLibrariesUse,
   duplicateLibraryDeps,
   flushConversionBatch,
   type LibraryHost,
@@ -74,7 +75,6 @@ import { createRekordboxQueue, type QueueApply, type RekordboxQueue } from '../m
 import { stillWaiting } from '../main/rekordboxQueueWatch'
 import { createSessionBackup } from '../main/rekordboxSessionBackup'
 import { entryStillAt } from '../main/removeEverywhere'
-import { filesInUse } from '../main/retireSuperseded'
 import { applySeratoBatch } from '../main/seratoBatch'
 import { seratoLibraryRoots } from '../main/seratoLibrary'
 import { isSeratoRunning } from '../main/seratoProcess'
@@ -1260,7 +1260,7 @@ function scenarioApi(
     splitSide: (path, pieces) => invokeMain('audio:splitSide', path, pieces),
     resplitSide: (path, pieces, retire, beside) =>
       invokeMain('audio:resplitSide', path, pieces, retire, beside),
-    undoResplit: (path, undo) => invokeMain('audio:undoResplit', path, undo),
+    undoResplit: (path, undo, keep) => invokeMain('audio:undoResplit', path, undo, keep),
     cancelSplitSide: (path) => invokeMain('audio:cancelSplitSide', path),
     cancelAnalysis: (path) => invokeMain('audio:cancelAnalysis', path),
     onWindowFocus: () => () => {},
@@ -1558,24 +1558,10 @@ export function bootMain(options: ScenarioOptions): MainBoot {
       keepAwake: { hold: (work) => work(() => {}) },
       trash,
       usedByLibraries: (paths) =>
-        filesInUse(paths, {
-          libraryHolds: (path) =>
-            librariesHolding(path, {
-              traktorRead: traktorWritePath,
-              rootLibraries,
-              pending: pendingLibraryTargets,
-            }),
-          ...(drivesMusic(options) &&
-            process.platform === 'darwin' && {
-              musicUses: (loose) =>
-                appleMusic.musicUsesFiles(
-                  loose,
-                  async (path) => [(await readMeta(path)).tags.title].filter(Boolean),
-                  undefined,
-                  musicPathKey,
-                  closedMusicFacts(),
-                ),
-            }),
+        djLibrariesUse(paths, {
+          traktorRead: traktorWritePath,
+          rootLibraries,
+          pending: pendingLibraryTargets,
         }),
     })
     registerTrashIpc(trash, mediaAccess, { followEngineSize })

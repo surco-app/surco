@@ -12,7 +12,7 @@ vi.mock('./settings', () => ({ getSettings: () => ({ traktorNmlPath: '' }) }))
 
 import { djLibraryFileUse, type LibraryLocations } from './libraryFileUse'
 import { REKORDBOX_KEY } from './rekordboxDb'
-import { filesInUse, isRegularFile, type RetireDeps, retireSuperseded } from './retireSuperseded'
+import { isRegularFile, type RetireDeps, retireSuperseded } from './retireSuperseded'
 
 const NONE: LibraryLocations = { rekordbox: '', engine: '', traktor: '', serato: [], virtualdj: [] }
 let root: string
@@ -188,27 +188,5 @@ describe('retireSuperseded', () => {
     const { deps, trash } = setup(NONE, { exists: existsSync, isRegularFile })
     expect(await retireSuperseded(file, deps)).toBe('retired')
     expect(trash).toHaveBeenCalledWith(file, false)
-  })
-})
-
-describe('filesInUse', () => {
-  const files = ['/m/a.wav', '/m/b.wav', '/m/c.wav']
-
-  // Music can take over a minute to say where its files are.
-  it('asks Music once, only for the files no DJ program holds', async () => {
-    const musicUses = vi.fn(async (paths: string[]) => paths.map((path) => path === '/m/c.wav'))
-    const libraryHolds = async (path: string) => path === '/m/a.wav' && ('listed' as const)
-    expect(await filesInUse(files, { libraryHolds, musicUses })).toEqual([true, false, true])
-    expect(musicUses.mock.calls).toEqual([[['/m/b.wav', '/m/c.wav']]])
-  })
-
-  it('counts a file as used when a program or Music cannot answer', async () => {
-    const libraryHolds = async (path: string) => {
-      if (path === '/m/a.wav') throw new Error('unreadable')
-      return path === '/m/b.wav' && ('unverified' as const)
-    }
-    expect(await filesInUse(files, { libraryHolds })).toEqual([true, true, false])
-    const musicUses = vi.fn().mockRejectedValue(new Error('timed out'))
-    expect(await filesInUse(files, { libraryHolds, musicUses })).toEqual([true, true, true])
   })
 })

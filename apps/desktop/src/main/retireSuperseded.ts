@@ -2,7 +2,6 @@ import { lstatSync } from 'node:fs'
 import { dirname } from 'node:path'
 import log from 'electron-log/main'
 import type { BackupPolicy } from '../shared/backupPolicy'
-import type { LibraryHold } from '../shared/types'
 
 export interface RetireDeps {
   usedByLibrary: (path: string) => Promise<boolean>
@@ -42,27 +41,4 @@ export async function retireSuperseded(
     if (!gone()) throw error
   }
   return 'retired'
-}
-
-// The same question for a whole run of files, before Surco moves them on its own: each DJ
-// library is read once for all of them (see librariesHolding), and so is Music, asked only for
-// those no program holds. Whoever cannot answer may be using them.
-export async function filesInUse(
-  paths: string[],
-  deps: {
-    libraryHolds: (path: string) => Promise<LibraryHold>
-    musicUses?: (paths: string[]) => Promise<boolean[]>
-  },
-): Promise<boolean[]> {
-  const held = await Promise.all(
-    paths.map((path) => deps.libraryHolds(path).catch((): LibraryHold => 'unverified')),
-  )
-  const loose = paths.filter((_, i) => !held[i])
-  if (!deps.musicUses || loose.length === 0) return held.map(Boolean)
-  const played = await deps.musicUses(loose).catch((err) => {
-    log.warn('retire: Music could not say which files it uses', String(err))
-    return []
-  })
-  const free = new Set(loose.filter((_, i) => played[i] === false))
-  return paths.map((path) => !free.has(path))
 }

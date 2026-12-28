@@ -1503,37 +1503,6 @@ export function musicListsFiles(
   )
 }
 
-// Which of these files Music may play, asked before Surco moves them on its own. Found by their
-// place: a song just cut has no title, and a DJ renames tracks inside Music. Every location is
-// read once for all of them. A closed Music is not opened, and answers by its media folder and
-// the titles it saved, the file's name among them, which is the one it gives an untitled import.
-// Rejects when an open Music cannot say.
-export function musicUsesFiles(
-  paths: string[],
-  titlesOf: (path: string) => Promise<string[]>,
-  run: typeof runOsascript = runOsascript,
-  keyOf: (path: string) => string = (p) => p.normalize('NFC'),
-  facts: ClosedMusicFacts = closedMusicFacts(),
-): Promise<boolean[]> {
-  return oneMusicLookup(async (lookup) => {
-    if ((await lookup(buildMusicRunningScript())).trim() !== 'true')
-      return Promise.all(
-        paths.map(async (path) => {
-          const titles = async () => [basename(path, extname(path)), ...(await titlesOf(path))]
-          return (await musicMayHoldFile(path, titles, facts.of(path), lookup, keyOf)) !== false
-        }),
-      )
-    const rows = await musicFileLocations((script, options) =>
-      lookup(script, { ...options, timeout: ALL_LOCATIONS_TIMEOUT_MS }),
-    )
-    // By name first: a key resolves its path on disk, and Music can hold thousands on a NAS.
-    const nameOf = (path: string): string => basename(path).normalize('NFC').toLowerCase()
-    const names = new Set(paths.map(nameOf))
-    const played = new Set(rows.filter((r) => names.has(nameOf(r.path))).map((r) => keyOf(r.path)))
-    return paths.map((path) => played.has(keyOf(path)))
-  }, run)
-}
-
 export async function musicEntryForFile(
   path: string,
   titles: string[],

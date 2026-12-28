@@ -126,7 +126,7 @@ export interface AudioAnalysisIpc {
     result: { paths: string[]; backups: string[]; left: string[]; undo: string }
   }
   'audio:undoResplit': {
-    args: [inputPath: string, undo: string]
+    args: [inputPath: string, undo: string, keep: string[]]
     result: { notRemoved: string[]; notRestored: string[] }
   }
   'audio:cancelSplitSide': {

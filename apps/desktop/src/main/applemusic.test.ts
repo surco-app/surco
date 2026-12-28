@@ -21,7 +21,6 @@ import type { TrackMetadata } from '../shared/types'
 import { loadLibraryCache } from './appleMusicLibraryCache'
 import {
   ADD_RETURNED_EXISTING,
-  ALL_LOCATIONS_TIMEOUT_MS,
   addToAppleMusic,
   appleMusicEntry,
   appleMusicHoldsFile,
@@ -48,7 +47,6 @@ import {
   buildUpdateScript,
   buildVerifyEntryScript,
   carryOverToAppleMusicCopy,
-  closedMusicFacts,
   entriesForPaths,
   isAppleMusicOnly,
   libraryCacheHoldsTitle,
@@ -61,7 +59,6 @@ import {
   musicListsFiles,
   musicMayHoldFile,
   musicPlaysFile,
-  musicUsesFiles,
   oneMusicLookup,
   parseFileLocations,
   parseFileNames,
@@ -2323,59 +2320,5 @@ describe('relinkAppleMusicEntry', () => {
       }),
     ).rejects.toThrow('Music quit')
     expect(forgetTrackLocation.mock.calls).toEqual([['ABCDEF0123456789'], ['0123456789ABCDEF']])
-  })
-})
-
-describe('musicUsesFiles', () => {
-  const FS = '\u001f'
-  const RS = '\u001e'
-  const files = ['/m/A1.wav', '/m/A2.wav', '/m/A3.wav']
-
-  // A piece just cut has no title, and the DJ may have renamed its entry: only its place says.
-  it('reads the locations of an open Music once for all the files', async () => {
-    const rows = [
-      ['6E592CFE07A6246A', '/link/A2.wav'].join(FS),
-      ['6E592CFE07A6246B', '/m/other.wav'].join(FS),
-    ]
-    const run = vi.fn(async (script: string) =>
-      script === buildMusicRunningScript() ? 'true' : rows.join(RS),
-    )
-    const keyOf = vi.fn((path: string) => path.replace('/link/', '/m/'))
-    expect(await musicUsesFiles(files, async () => [], run, keyOf)).toEqual([false, true, false])
-    expect(run.mock.calls.map(([script]) => script)).toEqual([
-      buildMusicRunningScript(),
-      buildFileLocationsAllScript(),
-    ])
-    expect(run).toHaveBeenLastCalledWith(
-      expect.anything(),
-      expect.objectContaining({ timeout: ALL_LOCATIONS_TIMEOUT_MS }),
-    )
-    // Each one reads the disk, perhaps a NAS, and Music can hold thousands.
-    expect(keyOf).not.toHaveBeenCalledWith('/m/other.wav')
-  })
-
-  it('does not open a closed Music and goes by its saved library and its folder', async () => {
-    const run = vi.fn(async () => 'false')
-    const facts = closedMusicFacts(
-      () => [{ title: 'A1' }, { title: 'Marea' }],
-      async () => '/m/Media',
-    )
-    const titlesOf = async (path: string) => (path === '/m/A2.wav' ? ['Marea'] : [])
-    const asked = [...files, '/m/Media/x.wav']
-    expect(await musicUsesFiles(asked, titlesOf, run, undefined, facts)).toEqual([
-      true,
-      true,
-      false,
-      true,
-    ])
-    expect(run).toHaveBeenCalledOnce()
-  })
-
-  it('rejects when Music cannot say in time', async () => {
-    const run = vi.fn(async (script: string) => {
-      if (script === buildMusicRunningScript()) return 'true'
-      throw new Error('timed out')
-    })
-    await expect(musicUsesFiles(files, async () => [], run)).rejects.toThrow('timed out')
   })
 })
