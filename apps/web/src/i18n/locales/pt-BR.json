@@ -955,21 +955,22 @@
             "text": "Clique com o botão direito na gravação e escolha “Separar em faixas…”. O Surco sugere os cortes onde a música baixa."
           },
           {
-            "lead": "Busque o disco.",
-            "text": "“Buscar o release…” encontra o lado que você gravou. A duração das faixas posiciona melhor os cortes, e cada música recebe suas tags e sua capa."
-          },
-          {
-            "lead": "Confira os cortes.",
-            "text": "Arraste o que estiver fora do lugar e ouça. Um clique duplo na onda adiciona um, e Delete remove o escolhido."
+            "lead": "Busque o disco e confira os cortes.",
+            "text": "“Buscar o release…” posiciona melhor os cortes e dá a cada música suas tags e sua capa. Arraste o que estiver fora do lugar. Um clique duplo na onda adiciona um, e Delete remove o escolhido."
           },
           {
             "lead": "Separe.",
-            "text": "O botão diz quantas músicas saem, por exemplo “Separar 2 faixas”. Os arquivos vão para uma pasta nova ao lado da gravação."
+            "text": "“Separar 2 faixas” põe os arquivos em uma pasta nova ao lado da gravação. Na lista, ficam dentro do lado."
+          },
+          {
+            "lead": "Ajuste o lado inteiro.",
+            "text": "Selecione o lado e escolha cliques, ruído de fundo e volume para todas. “Lado inteiro” sobe todas na mesma medida. “Mudar os cortes” corrige os cortes e só grava de novo as músicas que mudam."
           }
         ],
         "points": [
           "Sem o disco, uma pausa longa pode parecer um corte. Busque-o sempre que estiver nos catálogos.",
-          "As músicas saem no mesmo formato da gravação, sem perder qualidade."
+          "As músicas saem no mesmo formato da gravação, sem perder qualidade.",
+          "O que você muda em uma música é só dela. “Como o lado” desfaz isso."
         ],
         "shot": "separar-pt-BR.webp",
         "shotCaption": "O lado A de um vinil, com o corte no lugar e os títulos do Discogs."
@@ -2584,7 +2585,7 @@
           },
           {
             "title": "Separe cada lado em músicas",
-            "text": "Clique com o botão direito na gravação, escolha “Separar em faixas…” e busque o disco. As músicas já saem com suas tags."
+            "text": "Clique com o botão direito na gravação, escolha “Separar em faixas…” e busque o disco. As músicas já saem com suas tags. Elas ficam dentro do lado, e ali você escolhe cliques, ruído e volume para todas."
           },
           {
             "title": "Se você já tinha um arquivo por faixa, etiquete o disco de uma vez",

@@ -955,21 +955,22 @@
             "text": "Klicke mit rechts auf die Aufnahme und wähle „In Tracks aufteilen…“. Surco schlägt Schnitte dort vor, wo die Musik leiser wird."
           },
           {
-            "lead": "Suche die Platte.",
-            "text": "„Release suchen…“ findet die Seite, die du aufgenommen hast. Ihre Tracklängen setzen die Schnitte genauer, und jeder Song bekommt seine Tags und sein Cover."
-          },
-          {
-            "lead": "Prüfe die Schnitte.",
-            "text": "Zieh jeden, der nicht passt, an seinen Platz und hör ihn dir an. Ein Doppelklick auf die Wellenform setzt einen neuen, Entf entfernt den gewählten."
+            "lead": "Suche die Platte und prüfe die Schnitte.",
+            "text": "„Release suchen…“ setzt die Schnitte genauer und gibt jedem Song seine Tags und sein Cover. Zieh jeden Schnitt, der nicht passt, an seinen Platz. Ein Doppelklick auf die Wellenform setzt einen neuen, Entf entfernt den gewählten."
           },
           {
             "lead": "Teile auf.",
-            "text": "Der Knopf sagt, wie viele Songs es werden, zum Beispiel „In 2 Tracks aufteilen“. Die Dateien landen in einem neuen Ordner neben der Aufnahme."
+            "text": "„In 2 Tracks aufteilen“ legt die Dateien in einen neuen Ordner neben der Aufnahme. In der Liste bleiben sie in ihrer Seite."
+          },
+          {
+            "lead": "Stelle die ganze Seite ein.",
+            "text": "Wähle die Seite und stelle Knackser, Hintergrundrauschen und Lautstärke für alle ein. „Ganze Seite“ hebt alle gleich stark an. „Schnitte ändern“ korrigiert sie und schreibt nur die Songs neu, die sich ändern."
           }
         ],
         "points": [
           "Ohne die Platte kann ein langer Break wie ein Schnitt aussehen. Suche sie, wann immer die Kataloge sie haben.",
-          "Die Songs behalten das Format der Aufnahme, ohne Qualitätsverlust."
+          "Die Songs behalten das Format der Aufnahme, ohne Qualitätsverlust.",
+          "Was du an einem Song änderst, gilt nur für ihn. „Wie die Seite“ nimmt es zurück."
         ],
         "shot": "separar-de.webp",
         "shotCaption": "Die A-Seite einer Platte, mit dem Schnitt an seinem Platz und den Titeln von Discogs."
@@ -2586,7 +2587,7 @@
           },
           {
             "title": "Teile jede Seite in Songs auf",
-            "text": "Klicke mit rechts auf die Aufnahme, wähle „In Tracks aufteilen…“ und suche die Platte. Die Songs sind dann schon getaggt."
+            "text": "Klicke mit rechts auf die Aufnahme, wähle „In Tracks aufteilen…“ und suche die Platte. Die Songs sind dann schon getaggt. Sie bleiben in ihrer Seite, und dort stellst du Knackser, Rauschen und Lautstärke für alle ein."
           },
           {
             "title": "Hattest du schon eine Datei pro Track, tagge die Platte auf einmal",

@@ -957,21 +957,22 @@
             "text": "Fais un clic droit sur l’enregistrement et choisis « Séparer en morceaux… ». Surco propose les coupes là où la musique baisse."
           },
           {
-            "lead": "Cherche le disque.",
-            "text": "« Chercher la release… » trouve la face que tu as enregistrée. La durée de ses morceaux place mieux les coupes, et chaque morceau reçoit ses tags et sa pochette."
-          },
-          {
-            "lead": "Vérifie les coupes.",
-            "text": "Fais glisser celle qui n’est pas à sa place et écoute-la. Un double-clic sur la forme d’onde en ajoute une et Suppr retire celle qui est choisie."
+            "lead": "Cherche le disque et vérifie les coupes.",
+            "text": "« Chercher la release… » place mieux les coupes et donne à chaque morceau ses tags et sa pochette. Fais glisser celle qui n’est pas à sa place. Un double-clic sur la forme d’onde en ajoute une et Suppr retire celle qui est choisie."
           },
           {
             "lead": "Sépare.",
-            "text": "Le bouton indique combien de morceaux tu obtiens, par exemple « Séparer en 2 morceaux ». Les fichiers vont dans un nouveau dossier à côté de l’enregistrement."
+            "text": "« Séparer en 2 morceaux » met les fichiers dans un nouveau dossier à côté de l’enregistrement. Dans la liste, ils restent dans leur face."
+          },
+          {
+            "lead": "Règle toute la face.",
+            "text": "Choisis la face pour régler les clics, le bruit de fond et le volume de tous. « Toute la face » les monte tous d’autant. « Modifier les coupes » les corrige et ne réécrit que les morceaux qui changent."
           }
         ],
         "points": [
           "Sans le disque, un long break peut ressembler à une coupe. Cherche-le dès qu’il est dans les catalogues.",
-          "Les morceaux gardent le format de l’enregistrement, sans perte de qualité."
+          "Les morceaux gardent le format de l’enregistrement, sans perte de qualité.",
+          "Ce que tu changes sur un morceau n’est qu’à lui. « Comme la face » l’annule."
         ],
         "shot": "separar-fr.webp",
         "shotCaption": "La face A d’un vinyle, avec la coupe à sa place et les titres de Discogs."
@@ -2588,7 +2589,7 @@
           },
           {
             "title": "Sépare chaque face en morceaux",
-            "text": "Fais un clic droit sur l’enregistrement, choisis « Séparer en morceaux… » et cherche le disque. Les morceaux sortent déjà tagués."
+            "text": "Fais un clic droit sur l’enregistrement, choisis « Séparer en morceaux… » et cherche le disque. Les morceaux sortent déjà tagués. Ils restent dans leur face, où tu règles les clics, le bruit et le volume pour tous."
           },
           {
             "title": "Si tu avais déjà un fichier par morceau, tague le disque d’un coup",
