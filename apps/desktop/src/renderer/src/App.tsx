@@ -446,6 +446,7 @@ import {
   removalTargets,
   restamp,
   sideDial,
+  sideIds,
   sideOfRecording,
   sideOfSong,
   withoutRecordings,
@@ -1426,9 +1427,11 @@ export default function App(): React.JSX.Element {
     setSelection,
     onForget: (id, rebuiltAs) => {
       renameSideRow(id, rebuiltAs)
-      startedOver.current.push([id, rebuiltAs])
-      const old = tracksRef.current.find((t) => t.id === id)
-      if (sides.length > 0 && old && isDelivery(old)) finishedFiles.current.add(old.inputPath)
+      if (sides.length > 0) {
+        startedOver.current.push([id, rebuiltAs])
+        const old = tracksRef.current.find((t) => t.id === id)
+        if (old && isDelivery(old)) finishedFiles.current.add(old.inputPath)
+      }
       discogsPrefetched.current.delete(id)
       viewCache.current.delete(id)
       forgetAutoMatch(id)
@@ -4736,10 +4739,6 @@ export default function App(): React.JSX.Element {
   // The rows a side counts as its songs: one gone from Files can still show in a playlist.
   const filesNow = (): TrackItem[] => tracksRef.current.filter((t) => t.inFiles)
   const rowNow = (id: string): TrackItem | undefined => tracksRef.current.find((t) => t.id === id)
-  const songIds = (side: Side): string[] => [
-    side.recordingId,
-    ...side.songs.flatMap(({ trackId }) => trackId || []),
-  ]
   // Nothing converts these songs meanwhile, nor starts while one of them is being converted.
   const holdingSongs = async <T,>(ids: string[], work: () => Promise<T>): Promise<T> => {
     if (ids.some((id) => recutting.current.has(id) || isConverting(id)))
@@ -4756,7 +4755,7 @@ export default function App(): React.JSX.Element {
     isDelivery(song) || finishedFiles.current.has(song.inputPath)
   const writeRecut = useStableCallback(
     (track: TrackItem, side: Side, pieces: SplitPiece[], plan: RecutPiece[]) =>
-      holdingSongs(songIds(side), async () => {
+      holdingSongs(sideIds([side]), async () => {
         const rows = filesNow()
         const songs = presentSongs(side, rows)
         const retire = filesToRetire(plan, side, sides, rows, isFinished)
@@ -4958,7 +4957,7 @@ export default function App(): React.JSX.Element {
         return leftInMusic.current.has(paths[i]) || finishedFiles.current.has(paths[i])
       }
       try {
-        return await holdingSongs([...new Set([...songIds(before), ...newIds])], async () => {
+        return await holdingSongs([...new Set([...sideIds([before]), ...newIds])], async () => {
           // What Backups holds says which song each copy is. Read first: a copy put back leaves it.
           const pathOf = new Map(
             (backups.length > 0 ? await window.api.trashList() : []).map((entry) => [

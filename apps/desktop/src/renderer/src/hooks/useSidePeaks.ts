@@ -5,6 +5,7 @@ import { cancelReads } from '../lib/analysisQueries'
 import { cleanIpcError, errorKeyOf } from '../lib/ipcError'
 import {
   handVolume,
+  sideIds,
   sideOfSong,
   sidePieces,
   syncSongs,
@@ -97,7 +98,7 @@ export function useSidePeaks({ sides, tracks, updateTrack }: Params): {
   // biome-ignore lint/correctness/useExhaustiveDependencies: landed says that measured, a ref, has a new answer
   useEffect(() => {
     if (sides.length === 0) return
-    const ids = new Set(sides.flatMap((s) => [s.recordingId, ...s.songs.map((x) => x.trackId)]))
+    const ids = new Set(sideIds(sides))
     const rows = new Map(tracks.filter((t) => ids.has(t.id)).map((t) => [t.id, t]))
     const wanted = sides.flatMap((side) => {
       const path = rows.get(side.recordingId)?.inputPath

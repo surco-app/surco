@@ -33228,7 +33228,9 @@ describe('splitting a recorded side', () => {
         await leave()
         // From its own notice, since the keyboard would first bring back the row.
         const text = i18n.t('header.batchUpdated', { count: 3 })
-        const notice = screen.getAllByTestId('app-notice').find((n) => n.textContent?.includes(text))
+        const notice = screen
+          .getAllByTestId('app-notice')
+          .find((n) => n.textContent?.includes(text))
         fireEvent.click(within(notice as HTMLElement).getByTestId('app-notice-action'))
         await waitFor(() => expect(undoResplit).toHaveBeenCalledTimes(1))
         expect(undoResplit.mock.calls[0][2]).toEqual([songPaths[0]])
@@ -33236,7 +33238,21 @@ describe('splitting a recorded side', () => {
       15_000,
     )
 
-    // The row of a song converted in place only shows a thumbnail of the art in its file.
+    // Its row has another id by then, and left behind it would double the song that comes back.
+    it('an undo takes away a new song that started over', async () => {
+      await reopenSide()
+      const before = await saved()
+      nudge(0)
+      await update()
+      await waitFor(() => expect(rowKinds()).toEqual([null, 'song', 'song', 'song']))
+      await startOver(1)
+      pressUndo()
+      await waitFor(() => expect(undoResplit).toHaveBeenCalledTimes(1))
+      await settled()
+      expect(rowKinds()).toEqual([null, 'song', 'song', 'song'])
+      expect((await saved()).side?.songs).toEqual(before.side?.songs)
+    }, 15_000)
+
     const settled = (): Promise<void> =>
       act(async () => new Promise((resolve) => setTimeout(resolve, 100)))
 

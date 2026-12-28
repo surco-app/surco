@@ -58,6 +58,14 @@ export function sideOfSong(sides: Side[], id: string): Side | undefined {
   return sides.find((side) => side.songs.some((song) => song.trackId === id))
 }
 
+// The rows the sides name: each recording and its songs. Any of them can have left the list.
+export function sideIds(sides: Side[]): string[] {
+  return sides.flatMap((side) => [
+    side.recordingId,
+    ...side.songs.flatMap(({ trackId }) => trackId || []),
+  ])
+}
+
 export function presentSongs(side: Side, tracks: TrackItem[]): TrackItem[] {
   return side.songs.flatMap((song) => tracks.find((t) => t.id === song.trackId) ?? [])
 }
@@ -69,7 +77,7 @@ interface PresentSide {
 }
 
 export function presentSides(sides: Side[], scope: TrackItem[]): PresentSide[] {
-  const wanted = new Set(sides.flatMap((s) => [s.recordingId, ...s.songs.map((x) => x.trackId)]))
+  const wanted = new Set(sideIds(sides))
   const rowOf = new Map<string, TrackItem>()
   for (const t of scope) if (wanted.has(t.id)) rowOf.set(t.id, t)
   const present = sides.flatMap((side): PresentSide[] => {
@@ -261,7 +269,7 @@ function syncSong(side: Side, song: SideSong, track: TrackItem | undefined): Sid
 export function syncSongs(sides: Side[], tracks: TrackItem[]): Side[] {
   if (sides.length === 0) return sides
   // Runs on every change of the list, so one walk serves every song.
-  const ids = new Set(sides.flatMap((side) => side.songs.map((song) => song.trackId)))
+  const ids = new Set(sideIds(sides))
   const rows = new Map<string, TrackItem>()
   for (const track of tracks) if (ids.has(track.id)) rows.set(track.id, track)
   let changed = false

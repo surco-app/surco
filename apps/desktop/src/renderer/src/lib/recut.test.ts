@@ -267,7 +267,6 @@ describe('what a song written again takes from the old one', () => {
       expect(edit).not.toHaveProperty(key)
   })
 
-  // The row only has a thumbnail of the art inside its file, which would be written as the cover.
   // The new piece has no art of its own: any other cover would be shown on it and never written.
   describe('takes only a cover its conversion can write', () => {
     const thumb = 'surco://cover/one.jpg'
