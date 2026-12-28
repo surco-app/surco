@@ -3,7 +3,14 @@ import { join } from 'node:path'
 import Database from 'better-sqlite3-multiple-ciphers'
 
 export interface EngineHistoryFixture {
-  tracks: { id: number; path: string; originUuid: string; originTrackId: number }[]
+  tracks: {
+    id: number
+    path: string
+    originUuid: string
+    originTrackId: number
+    title?: string
+    artist?: string
+  }[]
   sessions: { id: number; isDeleted?: 0 | 1 }[]
   entries: { listId: number; trackId: number }[]
   wal?: boolean
@@ -16,7 +23,7 @@ export function engineHistoryPath(libraryDir: string): string {
 // The tables of an hm.db Engine DJ 5.3.0 created, with the Track columns plays need.
 const HISTORY_SCHEMA = `
 CREATE TABLE Track (id INTEGER PRIMARY KEY AUTOINCREMENT, path TEXT, originDatabaseUuid TEXT,
-  originTrackId INTEGER,
+  originTrackId INTEGER, title TEXT, artist TEXT,
   CONSTRAINT C_originDatabaseUuid_originTrackId UNIQUE (originDatabaseUuid, originTrackId),
   CONSTRAINT C_path UNIQUE (path));
 CREATE TABLE Historylist (id INTEGER PRIMARY KEY AUTOINCREMENT, sessionId TEXT, title TEXT,
@@ -37,10 +44,10 @@ export function writeEngineHistoryFixture(
   const db = new Database(engineHistoryPath(libraryDir))
   if (data.wal) db.pragma('journal_mode = WAL')
   db.exec(HISTORY_SCHEMA)
-  const track = db.prepare(
-    'INSERT INTO Track (id, path, originDatabaseUuid, originTrackId) VALUES (?, ?, ?, ?)',
-  )
-  for (const t of data.tracks) track.run(t.id, t.path, t.originUuid, t.originTrackId)
+  const track = db.prepare(`INSERT INTO Track (id, path, originDatabaseUuid, originTrackId,
+    title, artist) VALUES (?, ?, ?, ?, ?, ?)`)
+  for (const t of data.tracks)
+    track.run(t.id, t.path, t.originUuid, t.originTrackId, t.title ?? null, t.artist ?? null)
   const session = db.prepare(
     "INSERT INTO Historylist (id, originDatabaseUuid, originListId, isDeleted) VALUES (?, 'ssd', ?, ?)",
   )
