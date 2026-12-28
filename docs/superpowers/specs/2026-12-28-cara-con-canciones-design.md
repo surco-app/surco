@@ -81,7 +81,7 @@ No se muestran secciones de una sola pista.
 - Las que cambian se escriben de nuevo. Su recorte, sus cues sin guardar y sus análisis se descartan, porque son de otro audio.
 - Una canción que el DJ quitó de la cara, o que se fue al vaciar la lista, no vuelve. Su trozo se ve atenuado en la ventana y no cuenta en «N pistas».
 - Primero se escriben todas las nuevas y solo entonces se retiran las viejas a Copias. Las que no quepan en Copias se quedan en su carpeta. Si falla la escritura, la cara queda como estaba.
-- **Canción ya convertida. PENDIENTE de Vicent.** Propuesta: su archivo no se toca nunca, esté donde esté, y la canción corregida entra como nueva y pendiente. La ventana avisa antes de cuántas son.
+- **Canción ya convertida.** Su archivo no se toca nunca, esté donde esté, y la canción corregida entra como nueva y pendiente. La ventana avisa antes de cuántas son. Sustituirlo dejaría descuadrados los cues y la rejilla que ya tuviera en el programa de DJ.
 - Es una operación con Deshacer, que devuelve los cortes, las canciones y sus ajustes de antes.
 
 ### Convertir
