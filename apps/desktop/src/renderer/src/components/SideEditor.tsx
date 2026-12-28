@@ -1,0 +1,175 @@
+import type React from 'react'
+import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import type { Side, SideVolume } from '../../../shared/sides'
+import { type ConvertGate, leftOutNote } from '../lib/batch'
+import { PRIMARY_BUTTON, SECONDARY_BUTTON_SMALL } from '../lib/buttons'
+import { normalizeSentence } from '../lib/normalizeSentence'
+import { rowDisplay } from '../lib/rowDisplay'
+import { formatCount } from '../lib/stats'
+import type { TrackItem } from '../types'
+import { BatchRun } from './BatchRun'
+import { DeclickControls, NoiseControls } from './DeclickControls'
+import { SectionBody } from './SectionBody'
+import { SectionHeader } from './SectionHeader'
+import { SECTION_ROOT, SectionStripContext } from './SectionStrip'
+import { SectionSubhead } from './SectionSubhead'
+import { SegmentedControl } from './SegmentedControl'
+import { FOOTER_BAR } from './SplitButton'
+
+const VOLUMES: readonly SideVolume[] = ['none', 'each', 'whole']
+
+interface Props {
+  side: Side
+  recording: TrackItem
+  songs: TrackItem[]
+  // Which songs its button converts: a search can leave some of them out.
+  gate: ConvertGate
+  onChange: (patch: Partial<Side>) => void
+  onRecut: () => void
+  onFindRelease: () => void
+  onConvert: () => void
+  batchRun: { done: number; total: number } | null
+  batchUpdating?: boolean
+  onCancelBatch: () => void
+}
+
+// What the editor shows for the recording of a vinyl side: only what its songs share. The
+// sections of a track speak of one file, and this one is never converted.
+export function SideEditor({
+  side,
+  recording,
+  songs,
+  gate,
+  onChange,
+  onRecut,
+  onFindRelease,
+  onConvert,
+  batchRun,
+  batchUpdating,
+  onCancelBatch,
+}: Props): React.JSX.Element {
+  const { t: tr, i18n } = useTranslation()
+  const [open, setOpen] = useState(true)
+  const { declick, volume, each, release } = side
+  const leftOut = leftOutNote(gate, tr, i18n.language)
+  const ready = gate.ready.length
+  return (
+    <div
+      data-testid="side-editor"
+      data-shortcut-scope="editor"
+      className="flex h-full min-h-0 flex-col"
+    >
+      <div className="min-h-0 flex-1 overflow-y-auto px-7 pb-7">
+        <SectionStripContext value="around">
+          <div className={SECTION_ROOT}>
+            <SectionHeader
+              title={tr('side.title')}
+              open={open}
+              onToggle={() => setOpen(!open)}
+              summary={rowDisplay(recording).title}
+            />
+            <SectionBody open={open}>
+              <div className="@container mt-4">
+                {/* The grid of the vinyl repair, so its two ladders stand here as they do there. */}
+                <div className="grid grid-cols-1 items-center gap-x-4 gap-y-2 @[18rem]:grid-cols-[max-content_minmax(0,1fr)]">
+                  <SectionSubhead>{tr('side.cuts')}</SectionSubhead>
+                  <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-3">
+                    <span data-testid="side-song-count" className="text-sm tabular-nums">
+                      {tr('trackList.headCount', {
+                        count: songs.length,
+                        shown: formatCount(songs.length, i18n.language),
+                      })}
+                    </span>
+                    <button
+                      type="button"
+                      data-testid="side-recut"
+                      onClick={onRecut}
+                      className={`-mr-3 ${SECONDARY_BUTTON_SMALL}`}
+                    >
+                      {tr('side.recut')}
+                    </button>
+                  </div>
+                  <SectionSubhead>{tr('side.tags')}</SectionSubhead>
+                  <div className="flex min-h-7 min-w-0 items-center">
+                    {release ? (
+                      <span data-testid="side-catalog" className="text-sm">
+                        {tr(`settings.provider.${release.release.provider}`)}
+                      </span>
+                    ) : (
+                      <button
+                        type="button"
+                        data-testid="side-find-release"
+                        onClick={onFindRelease}
+                        className={`-ml-3 ${SECONDARY_BUTTON_SMALL}`}
+                      >
+                        {tr('splitSide.findRelease')}
+                      </button>
+                    )}
+                  </div>
+                  <DeclickControls
+                    value={declick.mode}
+                    onChange={(mode) => onChange({ declick: { ...declick, mode } })}
+                    inline
+                  />
+                  <NoiseControls
+                    value={declick.noise}
+                    onChange={(noise) => onChange({ declick: { ...declick, noise } })}
+                    inline
+                  />
+                  <SectionSubhead>{tr('side.volumeLabel')}</SectionSubhead>
+                  <div className="min-w-0">
+                    <SegmentedControl
+                      options={VOLUMES}
+                      value={volume}
+                      onChange={(next) => onChange({ volume: next })}
+                      testidPrefix="side-volume"
+                      compact
+                      label={tr('side.volumeLabel')}
+                      labelFor={(id) => tr(`side.volume.${id}`)}
+                    />
+                  </div>
+                  {/* Its line stays under the other two, so picking one changes no height. */}
+                  <p
+                    data-testid="side-volume-target"
+                    data-shown={volume === 'each'}
+                    className={`text-xs text-fg-dim tabular-nums @[18rem]:col-start-2 ${volume === 'each' ? '' : 'invisible'}`}
+                  >
+                    {normalizeSentence(each, tr, i18n.language)}
+                  </p>
+                </div>
+              </div>
+            </SectionBody>
+          </div>
+        </SectionStripContext>
+      </div>
+      <div className={FOOTER_BAR}>
+        {batchRun ? (
+          <BatchRun progress={batchRun} updating={batchUpdating} onCancel={onCancelBatch} />
+        ) : (
+          <>
+            {leftOut && (
+              <p
+                data-testid="side-left-out"
+                className="mb-2 flex items-center gap-1.5 text-xs text-fg-dim"
+              >
+                <span aria-hidden="true" className="h-1.5 w-1.5 shrink-0 rounded-full bg-warn" />
+                {leftOut}
+              </p>
+            )}
+            {/* As tall as the run that takes its place. */}
+            <button
+              type="button"
+              data-testid="process-btn"
+              disabled={ready === 0}
+              onClick={onConvert}
+              className={`${PRIMARY_BUTTON} h-10 w-full`}
+            >
+              {tr('editor.convertTracks', { count: ready || songs.length })}
+            </button>
+          </>
+        )}
+      </div>
+    </div>
+  )
+}

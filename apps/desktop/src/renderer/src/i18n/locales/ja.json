@@ -1941,6 +1941,19 @@
     "split_one": "{{count}} トラックに分割",
     "split_other": "{{count}} トラックに分割"
   },
+  "side": {
+    "title": "片面",
+    "cuts": "カット",
+    "recut": "カットを変更",
+    "tags": "タグ",
+    "volumeLabel": "音量",
+    "volume": {
+      "none": "オフ",
+      "each": "曲ごと",
+      "whole": "片面全体"
+    },
+    "follow": "片面と同じ"
+  },
   "normalize": {
     "title": "ラウドネス正規化",
     "hint": "すべてのトラックを目標音量またはピークに合わせます。",

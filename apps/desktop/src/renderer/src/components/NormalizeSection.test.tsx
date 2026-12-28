@@ -994,3 +994,17 @@ describe('NormalizeSection folded summary', () => {
     }
   })
 })
+
+describe('NormalizeSection on a song of a vinyl side', () => {
+  it('drops the mark of the whole side when the suggested raise is taken', async () => {
+    const onChange = renderSection(
+      track(),
+      1,
+      { ...measuredLoud, truePeakDb: -5.5 },
+      { ...cfg, mode: 'peak', peakDb: -6, wholeSide: true },
+    )
+    fireEvent.click(await screen.findByTestId('normalize-suggest', undefined, { timeout: 3000 }))
+    expect(onChange.mock.calls[0][0]).toMatchObject({ mode: 'peak', peakDb: -1 })
+    expect(onChange.mock.calls[0][0]).not.toHaveProperty('wholeSide')
+  })
+})

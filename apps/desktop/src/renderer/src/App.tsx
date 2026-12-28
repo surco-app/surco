@@ -420,8 +420,12 @@ import {
   convertTargets,
   emptiedRecordings,
   newSide,
+  ownDials,
+  presentSongs,
   recordingIds,
   removalTargets,
+  sideDial,
+  sideOfRecording,
   sideOfSong,
   withoutRecordings,
 } from './lib/sides'
@@ -625,6 +629,9 @@ const SOUNDS_SETTLE_MS = 150
 // time a track is selected. The .then unwraps the named export React.lazy needs as a
 // default, same convention as the on-demand overlays in Overlays.tsx.
 const Editor = lazyChunk(() => import('./components/Editor').then((m) => ({ default: m.Editor })))
+const SideEditor = lazyChunk(() =>
+  import('./components/SideEditor').then((m) => ({ default: m.SideEditor })),
+)
 const CopiesScreen = lazyChunk(() =>
   import('./components/CopiesScreen').then((m) => ({ default: m.CopiesScreen })),
 )
@@ -4131,10 +4138,43 @@ export default function App(): React.JSX.Element {
     const songs = songsFor(picked)
     return songs === picked ? null : songs
   }, [selected, songsFor])
-  const canProcessSelected = openSideSongs
-    ? !batching &&
-      convertGate(openSideSongs, requiredFields, settings?.customFields, libraryIndex).ready
-        .length > 0
+  const openSideGate = useMemo(
+    () =>
+      openSideSongs &&
+      convertGate(openSideSongs, requiredFields, settings?.customFields, libraryIndex),
+    [openSideSongs, requiredFields, settings?.customFields, libraryIndex],
+  )
+  // Drawn as a side only among the DJ's own files: in the tab of a program the recording is one
+  // more track, with its cues and its tags to edit.
+  const openSide =
+    openSideGate && selectedTracks.length === 1 && selectedId !== null
+      ? sideOfRecording(listedSides, selectedId)
+      : undefined
+  // The side has no menu to pick a format or a destination in, and no editor to take back what
+  // was picked on the track open before.
+  if (openSide) resetEditorPicks()
+  const songSide =
+    pickedSide && selected && selectedTracks.length === 1 && sideInfo.get(selected.id)?.within
+      ? pickedSide
+      : undefined
+  const followSide = useStableCallback((what: 'normalize' | 'declick') => {
+    if (songSide) onEditorChange({ [what]: sideDial(songSide)[what] })
+  })
+  const songSideDial = useMemo(
+    () =>
+      songSide && selected
+        ? { own: ownDials(songSide, selected), onFollow: followSide }
+        : undefined,
+    [songSide, selected, followSide],
+  )
+  const findSideRelease = (): void => {
+    if (!openSideSongs || openSideSongs.length === 0) return
+    setSelection({ ids: openSideSongs.map((t) => t.id), anchor: openSideSongs[0].id })
+    if (resultsFolded) foldResults(false)
+    setTimeout(() => searchInputRef.current?.focus(), 0)
+  }
+  const canProcessSelected = openSideGate
+    ? !batching && openSideGate.ready.length > 0
     : !!selected && canProcessTrack(selected, requiredFields, settings?.customFields)
   // Keyboard / continuous-playback navigation over the visible list (move + scroll paging).
   const {
@@ -8759,121 +8799,140 @@ export default function App(): React.JSX.Element {
                       not here, so there's no "today's visual" to hold onto while the chunk loads
                       the first time — a blank beat, not a spinner flash, and only once. */}
                           <Suspense fallback={null}>
-                            <Editor
-                              item={selected}
-                              rekordboxCue={rekordboxCue}
-                              matching={editorMatching}
-                              onCueJumpBars={onCueJumpBars}
-                              cueSaveThen={settings?.cueSaveThen}
-                              onCueSaveThen={onCueSaveThen}
-                              libraryCopyAction={settings?.libraryCopyAction}
-                              onLibraryCopyAction={onLibraryCopyAction}
-                              libraryCopyPicks={libraryCopyPicks}
-                              onLibraryCopyPick={onLibraryCopyPick}
-                              onUpdateLibraryCopy={onUpdateLibraryCopy}
-                              onLibraryRunChange={onLibraryRunChange}
-                              onStepTrack={onCueStepTrack}
-                              onCueQuantize={onCueQuantize}
-                              onCueGridMagnet={onCueGridMagnet}
-                              onCueFlow={onCueFlow}
-                              onCuesSaved={
-                                putsPhrasesAfterSave(settings) ? putPhrasesAfterSave : undefined
-                              }
-                              onCueAutoMarkAll={cuesMarkable ? autoMarkCues : undefined}
-                              onCuePhrasesAll={cuesMarkable ? putPhrasesInSelected : undefined}
-                              onCueRestoreComments={restorePhrasedComments}
-                              onCueRecomposeComments={recomposePhrasedComments}
-                              onCueCommentsSaved={phrasedCommentsSaved}
-                              onCueSaveSettings={saveSettingsStable}
-                              cueTargets={cueTargets}
-                              cueGridCheckOf={cueGridCheckOf}
-                              onShowBadGrid={showBadGrid}
-                              onShowMarked={showMarked}
-                              onShowGridReview={
-                                toReviewNode && !inToReview ? showGridReview : undefined
-                              }
-                              gridReviewComing={
-                                !toReviewNode && !inToReview && browser.toReviewReading
-                              }
-                              cuesInReview={inToReview}
-                              onOpenCueTrack={openCueTrack}
-                              backToSelection={backToSelection}
-                              cueActionsRef={cueActionsRef}
-                              libraryIndex={libraryIndex}
-                              libraryLoading={libraryLoading}
-                              searchInputRef={searchInputRef}
-                              selectedTracks={selectedTracks}
-                              convertTracks={selectedSongs}
-                              standsForSongs={openSideSongs !== null}
-                              onApplyMatches={onApplyMatches}
-                              onProcessAll={onProcessAllSelected}
-                              onAddAllToAppleMusic={onAddAllSelectedToAppleMusic}
-                              onChangeAllMeta={onChangeAllMeta}
-                              onRevertMetaStep={metaUndo.revert}
-                              onChangeSelection={onChangeSelection}
-                              onApplyCoverAll={onApplyCoverAll}
-                              onRemoveCoverAll={onRemoveCoverAll}
-                              onDeriveTags={deriveTracksUndoable}
-                              onChangeTracksMeta={changeTracksMeta}
-                              onNumberTracks={numberTracks}
-                              onApplyTitleFormat={applyTitleFormat}
-                              onRecordUndo={recordMetaUndo}
-                              onClearAll={clearMeta}
-                              autoMatchDeclined={autoMatchDeclined(selected.id)}
-                              onFieldFocusChange={onFieldFocusChange}
-                              onChange={onEditorChange}
-                              onChangeTracksPlaylists={onChangeTracksPlaylists}
-                              onProcess={onProcessSelected}
-                              onCancel={onCancelSelected}
-                              onConvertSelection={onConvertAllTracks}
-                              convertHint={hintFor('process-all')}
-                              processHint={hintFor('process-current')}
-                              batchRun={batching ? batchProgress : null}
-                              batchUpdating={batchUpdating.current}
-                              onCancelBatch={cancelBatch}
-                              onFormatChange={onFormatChange}
-                              onDestinationChange={onDestinationChange}
-                              rememberedPick={
-                                selectedTracks.length > 1 ? undefined : rememberedPick(selected.id)
-                              }
-                              onNormalizeChange={onNormalizeChange}
-                              onDeclickChange={onDeclickChange}
-                              onConvertLabelChange={onConvertLabelChange}
-                              onBatchUpdatesChange={onBatchUpdatesChange}
-                              onAddToAppleMusic={onAddSelectedToAppleMusic}
-                              onCleanUp={onCleanUp}
-                              resultsFolded={resultsFolded}
-                              onFoldResults={foldResults}
-                              onSearchProviders={saveSearchProviders}
-                              onDiscogsFormats={saveDiscogsFormats}
-                              onResultsResizeStart={onResultsResizeStart}
-                              onResultsFit={onResultsFit}
-                              onShowLoudnessHelp={onShowLoudnessHelp}
-                              onToggleClearList={
-                                browser.source === null ? onToggleClearList : undefined
-                              }
-                              onOpenRename={onOpenRename}
-                              onSplitSide={onSplitSide}
-                              onRegenerateName={onRegenerateName}
-                              onTrimDetectedAll={onTrimDetectedAll}
-                              onBatchDone={reportActivity}
-                              trimDone={shownBulk(bulkDone.trim)}
-                              renameDone={shownBulk(bulkDone.output)}
-                              onCopyFilename={onCopyFilename}
-                              onCopyPath={onCopyPath}
-                              onSearchWeb={onSearchWeb}
-                              onOpenDiscogs={onOpenDiscogs}
-                              onCopyMeta={onCopySelectedMeta}
-                              onPasteMeta={onPasteSelectedMeta}
-                              copiedMetaTitle={copiedMeta ? (copiedMeta.meta.title ?? '') : null}
-                              onExportCollection={onOpenExport}
-                              readFullTrack={readFullTrack}
-                              filesOpen={browser.source === null}
-                              librarySources={browser.sources}
-                              onRevealIn={onRevealIn}
-                              onRetryVerification={retryVerification}
-                              onOpenBackup={onOpenBackup}
-                            />
+                            {openSide && openSideGate ? (
+                              <SideEditor
+                                side={openSide}
+                                recording={selected}
+                                songs={presentSongs(openSide, filesView)}
+                                gate={openSideGate}
+                                onChange={(patch) => changeSide(openSide.recordingId, patch)}
+                                onRecut={onSplitSide}
+                                onFindRelease={findSideRelease}
+                                onConvert={() => onProcessSelected()}
+                                batchRun={batching ? batchProgress : null}
+                                batchUpdating={batchUpdating.current}
+                                onCancelBatch={cancelBatch}
+                              />
+                            ) : (
+                              <Editor
+                                item={selected}
+                                rekordboxCue={rekordboxCue}
+                                matching={editorMatching}
+                                onCueJumpBars={onCueJumpBars}
+                                cueSaveThen={settings?.cueSaveThen}
+                                onCueSaveThen={onCueSaveThen}
+                                libraryCopyAction={settings?.libraryCopyAction}
+                                onLibraryCopyAction={onLibraryCopyAction}
+                                libraryCopyPicks={libraryCopyPicks}
+                                onLibraryCopyPick={onLibraryCopyPick}
+                                onUpdateLibraryCopy={onUpdateLibraryCopy}
+                                onLibraryRunChange={onLibraryRunChange}
+                                onStepTrack={onCueStepTrack}
+                                onCueQuantize={onCueQuantize}
+                                onCueGridMagnet={onCueGridMagnet}
+                                onCueFlow={onCueFlow}
+                                onCuesSaved={
+                                  putsPhrasesAfterSave(settings) ? putPhrasesAfterSave : undefined
+                                }
+                                onCueAutoMarkAll={cuesMarkable ? autoMarkCues : undefined}
+                                onCuePhrasesAll={cuesMarkable ? putPhrasesInSelected : undefined}
+                                onCueRestoreComments={restorePhrasedComments}
+                                onCueRecomposeComments={recomposePhrasedComments}
+                                onCueCommentsSaved={phrasedCommentsSaved}
+                                onCueSaveSettings={saveSettingsStable}
+                                cueTargets={cueTargets}
+                                cueGridCheckOf={cueGridCheckOf}
+                                onShowBadGrid={showBadGrid}
+                                onShowMarked={showMarked}
+                                onShowGridReview={
+                                  toReviewNode && !inToReview ? showGridReview : undefined
+                                }
+                                gridReviewComing={
+                                  !toReviewNode && !inToReview && browser.toReviewReading
+                                }
+                                cuesInReview={inToReview}
+                                onOpenCueTrack={openCueTrack}
+                                backToSelection={backToSelection}
+                                cueActionsRef={cueActionsRef}
+                                libraryIndex={libraryIndex}
+                                libraryLoading={libraryLoading}
+                                searchInputRef={searchInputRef}
+                                selectedTracks={selectedTracks}
+                                convertTracks={selectedSongs}
+                                standsForSongs={openSideSongs !== null}
+                                sideDial={songSideDial}
+                                onApplyMatches={onApplyMatches}
+                                onProcessAll={onProcessAllSelected}
+                                onAddAllToAppleMusic={onAddAllSelectedToAppleMusic}
+                                onChangeAllMeta={onChangeAllMeta}
+                                onRevertMetaStep={metaUndo.revert}
+                                onChangeSelection={onChangeSelection}
+                                onApplyCoverAll={onApplyCoverAll}
+                                onRemoveCoverAll={onRemoveCoverAll}
+                                onDeriveTags={deriveTracksUndoable}
+                                onChangeTracksMeta={changeTracksMeta}
+                                onNumberTracks={numberTracks}
+                                onApplyTitleFormat={applyTitleFormat}
+                                onRecordUndo={recordMetaUndo}
+                                onClearAll={clearMeta}
+                                autoMatchDeclined={autoMatchDeclined(selected.id)}
+                                onFieldFocusChange={onFieldFocusChange}
+                                onChange={onEditorChange}
+                                onChangeTracksPlaylists={onChangeTracksPlaylists}
+                                onProcess={onProcessSelected}
+                                onCancel={onCancelSelected}
+                                onConvertSelection={onConvertAllTracks}
+                                convertHint={hintFor('process-all')}
+                                processHint={hintFor('process-current')}
+                                batchRun={batching ? batchProgress : null}
+                                batchUpdating={batchUpdating.current}
+                                onCancelBatch={cancelBatch}
+                                onFormatChange={onFormatChange}
+                                onDestinationChange={onDestinationChange}
+                                rememberedPick={
+                                  selectedTracks.length > 1
+                                    ? undefined
+                                    : rememberedPick(selected.id)
+                                }
+                                onNormalizeChange={onNormalizeChange}
+                                onDeclickChange={onDeclickChange}
+                                onConvertLabelChange={onConvertLabelChange}
+                                onBatchUpdatesChange={onBatchUpdatesChange}
+                                onAddToAppleMusic={onAddSelectedToAppleMusic}
+                                onCleanUp={onCleanUp}
+                                resultsFolded={resultsFolded}
+                                onFoldResults={foldResults}
+                                onSearchProviders={saveSearchProviders}
+                                onDiscogsFormats={saveDiscogsFormats}
+                                onResultsResizeStart={onResultsResizeStart}
+                                onResultsFit={onResultsFit}
+                                onShowLoudnessHelp={onShowLoudnessHelp}
+                                onToggleClearList={
+                                  browser.source === null ? onToggleClearList : undefined
+                                }
+                                onOpenRename={onOpenRename}
+                                onSplitSide={onSplitSide}
+                                onRegenerateName={onRegenerateName}
+                                onTrimDetectedAll={onTrimDetectedAll}
+                                onBatchDone={reportActivity}
+                                trimDone={shownBulk(bulkDone.trim)}
+                                renameDone={shownBulk(bulkDone.output)}
+                                onCopyFilename={onCopyFilename}
+                                onCopyPath={onCopyPath}
+                                onSearchWeb={onSearchWeb}
+                                onOpenDiscogs={onOpenDiscogs}
+                                onCopyMeta={onCopySelectedMeta}
+                                onPasteMeta={onPasteSelectedMeta}
+                                copiedMetaTitle={copiedMeta ? (copiedMeta.meta.title ?? '') : null}
+                                onExportCollection={onOpenExport}
+                                readFullTrack={readFullTrack}
+                                filesOpen={browser.source === null}
+                                librarySources={browser.sources}
+                                onRevealIn={onRevealIn}
+                                onRetryVerification={retryVerification}
+                                onOpenBackup={onOpenBackup}
+                              />
+                            )}
                           </Suspense>
                         </ErrorBoundary>
                       ) : browser.source ? (

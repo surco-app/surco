@@ -1941,6 +1941,19 @@
     "split_one": "Dividi in {{count}} brano",
     "split_other": "Dividi in {{count}} brani"
   },
+  "side": {
+    "title": "Lato",
+    "cuts": "Tagli",
+    "recut": "Modifica i tagli",
+    "tags": "Tag",
+    "volumeLabel": "Volume",
+    "volume": {
+      "none": "No",
+      "each": "Ogni brano",
+      "whole": "Tutto il lato"
+    },
+    "follow": "Come il lato"
+  },
   "normalize": {
     "title": "Uniforma il volume",
     "hint": "Porta ogni brano a una loudness o a un picco obiettivo.",

@@ -1941,6 +1941,19 @@
     "split_one": "Separar {{count}} faixa",
     "split_other": "Separar {{count}} faixas"
   },
+  "side": {
+    "title": "Lado",
+    "cuts": "Cortes",
+    "recut": "Mudar os cortes",
+    "tags": "Tags",
+    "volumeLabel": "Volume",
+    "volume": {
+      "none": "Desligado",
+      "each": "Cada faixa",
+      "whole": "Lado inteiro"
+    },
+    "follow": "Como o lado"
+  },
   "normalize": {
     "title": "Normalização de volume",
     "hint": "Iguala cada faixa a um volume ou pico alvo.",

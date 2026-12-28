@@ -1941,6 +1941,19 @@
     "split_one": "Separar {{count}} pista",
     "split_other": "Separar {{count}} pistas"
   },
+  "side": {
+    "title": "Cara",
+    "cuts": "Cortes",
+    "recut": "Cambiar los cortes",
+    "tags": "Etiquetas",
+    "volumeLabel": "Volumen",
+    "volume": {
+      "none": "No",
+      "each": "Cada pista",
+      "whole": "Toda la cara"
+    },
+    "follow": "Como la cara"
+  },
   "normalize": {
     "title": "Igualar volumen",
     "hint": "Iguala cada pista a una sonoridad o un pico objetivo.",

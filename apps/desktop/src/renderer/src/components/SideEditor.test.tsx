@@ -1,0 +1,195 @@
+// @vitest-environment jsdom
+import '@testing-library/jest-dom/vitest'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import type React from 'react'
+import { useCallback, useState } from 'react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { Side, SideRelease } from '../../../shared/sides'
+import type { DeclickConfig, NormalizeConfig } from '../../../shared/types'
+import { useSides } from '../hooks/useSides'
+import i18n from '../i18n'
+import type { ConvertGate } from '../lib/batch'
+import { presentSongs } from '../lib/sides'
+import type { TrackItem } from '../types'
+import { SideEditor } from './SideEditor'
+
+afterEach(cleanup)
+
+const each: NormalizeConfig = { mode: 'loudness', targetLufs: -9, truePeakDb: -1, peakDb: -1 }
+const off: DeclickConfig = { mode: 'off', noise: 'off' }
+
+function track(id: string, over: Partial<TrackItem> = {}): TrackItem {
+  return {
+    id,
+    inputPath: `/music/${id}.wav`,
+    fileName: `${id}.wav`,
+    listLabel: id,
+    query: '',
+    status: 'idle',
+    meta: { title: id, artist: 'A' } as TrackItem['meta'],
+    ...over,
+  }
+}
+
+const side: Side = {
+  recordingId: 'rec',
+  collapsed: false,
+  cuts: [{ sec: 201, gap: true }],
+  declick: off,
+  volume: 'each',
+  each,
+  songs: [
+    { trackId: 'one', startSec: 0, endSec: 200, declick: off },
+    { trackId: 'two', startSec: 202, endSec: 400, declick: off },
+  ],
+}
+
+type Props = React.ComponentProps<typeof SideEditor>
+
+// The side as App keeps it, so what a control does is read on the songs and not on a mock.
+function mount(made: Side = side, over: Partial<Props> = {}) {
+  const spies = { onRecut: vi.fn(), onFindRelease: vi.fn(), onConvert: vi.fn() }
+  const held: { tracks: TrackItem[]; update: (id: string, patch: Partial<TrackItem>) => void } = {
+    tracks: [],
+    update: () => {},
+  }
+  function Harness(): React.JSX.Element | null {
+    const [tracks, setTracks] = useState([track('rec'), track('one'), track('two')])
+    const updateTrack = useCallback(
+      (id: string, patch: Partial<TrackItem>) =>
+        setTracks((now) => now.map((t) => (t.id === id ? { ...t, ...patch } : t))),
+      [],
+    )
+    const { sides, add, change } = useSides({ tracks, updateTrack })
+    held.tracks = tracks
+    held.update = updateTrack
+    if (sides.length === 0)
+      return <button type="button" data-testid="split" onClick={() => add(made)} />
+    const songs = presentSongs(sides[0], tracks)
+    return (
+      <SideEditor
+        side={sides[0]}
+        recording={tracks[0]}
+        songs={songs}
+        gate={{ ready: songs, missing: { count: 0, fields: [], apart: false }, mixed: false }}
+        onChange={(patch) => change('rec', patch)}
+        batchRun={null}
+        onCancelBatch={vi.fn()}
+        {...spies}
+        {...over}
+      />
+    )
+  }
+  render(<Harness />)
+  fireEvent.click(screen.getByTestId('split'))
+  const song = (id: string): TrackItem => held.tracks.find((t) => t.id === id) as TrackItem
+  return {
+    ...spies,
+    song,
+    update: (id: string, p: Partial<TrackItem>) => act(() => held.update(id, p)),
+  }
+}
+
+const press = (testid: string): void => {
+  fireEvent.click(screen.getByTestId(testid))
+}
+
+describe('SideEditor', () => {
+  it('sets the clicks of every song that follows the side', () => {
+    const { song, update } = mount()
+    update('two', { declick: { mode: 'strong', noise: 'off' } })
+    press('declick-mode-soft')
+    press('declick-noise-medium')
+    expect(song('one').declick).toEqual({ mode: 'soft', noise: 'medium' })
+    expect(song('two').declick).toEqual({ mode: 'strong', noise: 'off' })
+    expect(song('rec').declick).toBeUndefined()
+  })
+
+  it('leaves a song with its own volume alone', () => {
+    const { song, update } = mount()
+    const own: NormalizeConfig = { ...each, targetLufs: -14 }
+    update('two', { normalize: own })
+    press('side-volume-none')
+    expect(song('one').normalize?.mode).toBe('none')
+    expect(song('two').normalize).toEqual(own)
+    press('side-volume-whole')
+    expect(song('one').normalize?.wholeSide).toBe(true)
+    press('side-volume-each')
+    expect(song('one').normalize).toEqual(each)
+    expect(song('two').normalize).toEqual(own)
+  })
+
+  it('says what each song aims for', () => {
+    mount()
+    const target = screen.getByTestId('side-volume-target')
+    expect(target).toHaveTextContent(i18n.t('normalize.row.target', { target: '-9' }))
+    expect(target).toHaveAttribute('data-shown', 'true')
+    // Its line keeps its place under the other two, so picking one moves nothing below.
+    press('side-volume-whole')
+    expect(screen.getByTestId('side-volume-target')).toHaveAttribute('data-shown', 'false')
+  })
+
+  it('says the peak each song goes to when that is what the side carries', () => {
+    mount({ ...side, each: { ...each, mode: 'peak', peakDb: -2 } })
+    expect(screen.getByTestId('side-volume-target')).toHaveTextContent(
+      i18n.t('normalize.row.peak', { db: '-2' }),
+    )
+  })
+
+  it('converts the songs from the side', () => {
+    const { onConvert } = mount()
+    expect(screen.getByTestId('process-btn')).toHaveTextContent(
+      i18n.t('editor.convertTracks', { count: 2 }),
+    )
+    press('process-btn')
+    expect(onConvert).toHaveBeenCalledTimes(1)
+  })
+
+  it('shows the run in the place of its button, which can stop it', () => {
+    const onCancelBatch = vi.fn()
+    mount(side, { batchRun: { done: 1, total: 2 }, onCancelBatch })
+    expect(screen.queryByTestId('process-btn')).toBeNull()
+    press('batch-run-cancel')
+    expect(onCancelBatch).toHaveBeenCalledTimes(1)
+  })
+
+  // A record split without its release has songs with no artist, and a dead button would not say why.
+  it('says why no song can be converted', () => {
+    const gate: ConvertGate = {
+      ready: [],
+      missing: { count: 2, fields: ['artist'], apart: false },
+      mixed: false,
+    }
+    const { onConvert } = mount(side, { gate })
+    expect(screen.getByTestId('process-btn')).toBeDisabled()
+    expect(screen.getByTestId('process-btn')).toHaveTextContent(
+      i18n.t('editor.convertTracks', { count: 2 }),
+    )
+    expect(screen.getByTestId('side-left-out')).toHaveTextContent(i18n.t('fields.artist'))
+    press('process-btn')
+    expect(onConvert).not.toHaveBeenCalled()
+  })
+
+  it('offers to find the record when split without one', () => {
+    const { onFindRelease } = mount()
+    expect(screen.queryByTestId('side-catalog')).toBeNull()
+    press('side-find-release')
+    expect(onFindRelease).toHaveBeenCalledTimes(1)
+  })
+
+  it('names the catalogue the tags came from', () => {
+    const release = { release: { provider: 'musicbrainz' } } as SideRelease
+    mount({ ...side, release })
+    expect(screen.getByTestId('side-catalog')).toHaveTextContent('MusicBrainz')
+    expect(screen.queryByTestId('side-find-release')).toBeNull()
+  })
+
+  it('counts the songs still there and opens their cuts', () => {
+    const { onRecut } = mount()
+    expect(screen.getByTestId('side-song-count')).toHaveTextContent(
+      i18n.t('trackList.headCount', { count: 2, shown: '2' }),
+    )
+    press('side-recut')
+    expect(onRecut).toHaveBeenCalledTimes(1)
+  })
+})

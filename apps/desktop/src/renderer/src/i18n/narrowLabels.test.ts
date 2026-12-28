@@ -55,7 +55,14 @@ describe('labels in narrow slots fit whole in every language, so none is cut or 
     // takes 83 of the 89 px inside; a longer one would leave its segment.
     it(`keeps every word of the ${lang} volume options inside its segment`, () => {
       const { mode, option, preset } = strings.normalize
-      const labels = [mode.none, option.peak, preset.streaming, preset.club, preset.custom]
+      const labels = [
+        mode.none,
+        option.peak,
+        preset.streaming,
+        preset.club,
+        preset.custom,
+        ...Object.values(strings.side.volume),
+      ]
       for (const word of labels.flatMap((label) => label.split(' ')))
         expect(columns(word), word).toBeLessThanOrEqual(columns('Personalizzato'))
     })

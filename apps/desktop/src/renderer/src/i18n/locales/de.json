@@ -1941,6 +1941,19 @@
     "split_one": "In {{count}} Track aufteilen",
     "split_other": "In {{count}} Tracks aufteilen"
   },
+  "side": {
+    "title": "Seite",
+    "cuts": "Schnitte",
+    "recut": "Schnitte ändern",
+    "tags": "Tags",
+    "volumeLabel": "Lautstärke",
+    "volume": {
+      "none": "Aus",
+      "each": "Jeder Track",
+      "whole": "Ganze Seite"
+    },
+    "follow": "Wie die Seite"
+  },
   "normalize": {
     "title": "Lautheitsnormalisierung",
     "hint": "Gleicht jeden Track an eine Ziel-Lautheit oder einen Ziel-Peak an.",

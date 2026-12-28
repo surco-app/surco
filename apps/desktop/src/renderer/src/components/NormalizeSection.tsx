@@ -10,7 +10,7 @@ import { useDiskCacheSeed } from '../hooks/useDiskCacheSeed'
 import { useTrackLoudness } from '../hooks/useTrackLoudness'
 import { useWaveform } from '../hooks/useWaveform'
 import { normalizeChanged } from '../lib/dirty'
-import { formatUpTo } from '../lib/numberFormat'
+import { normalizeSentence } from '../lib/normalizeSentence'
 import {
   type ConversionLevels,
   formatDb,
@@ -20,7 +20,9 @@ import {
   SUGGESTED_PEAK_DB,
   WIDEST_DB,
 } from '../lib/quality'
+import { handVolume } from '../lib/sides'
 import type { TrackItem } from '../types'
+import { FollowSide, type SideFollow } from './FollowSide'
 import { NormalizeFinding } from './NormalizeFinding'
 import { NormalizePicker } from './NormalizePicker'
 import { SectionBody } from './SectionBody'
@@ -48,6 +50,8 @@ interface Props {
   // The click repair and noise reduction the track will be converted with.
   declick?: DeclickConfig
   showHints?: boolean
+  // Given for a song cut from a vinyl side.
+  ofSide?: SideFollow
 }
 
 // One sentence with what the option will do to this track. Every wording it can take is laid
@@ -125,6 +129,7 @@ export function NormalizeSection({
   format,
   declick = DEFAULT_DECLICK,
   showHints = true,
+  ofSide,
 }: Props): React.JSX.Element {
   const { t: tr, i18n } = useTranslation()
   const isMulti = selectedCount > 1
@@ -209,20 +214,12 @@ export function NormalizeSection({
         summary={
           mixed
             ? tr('normalize.row.mixed')
-            : value.mode === 'loudness'
-              ? `${
-                  !isMulti && loudness
-                    ? tr('normalize.row.measured', {
-                        now: formatDb(loudness.integratedLufs, i18n.language),
-                        target: formatUpTo(value.targetLufs, 1, i18n.language),
-                      })
-                    : tr('normalize.row.target', {
-                        target: formatUpTo(value.targetLufs, 1, i18n.language),
-                      })
-                } · ${formatUpTo(value.truePeakDb, 1, i18n.language)} dBTP`
-              : value.mode === 'peak'
-                ? tr('normalize.row.peak', { db: formatUpTo(value.peakDb, 1, i18n.language) })
-                : tr('normalize.row.none')
+            : normalizeSentence(
+                value,
+                tr,
+                i18n.language,
+                isMulti ? undefined : loudness?.integratedLufs,
+              )
         }
         summaryTestId="normalize-row-sentence"
         summaryMuted={mixed || value.mode === 'none'}
@@ -248,7 +245,7 @@ export function NormalizeSection({
               value={value}
               onApply={() =>
                 onChange({
-                  ...value,
+                  ...handVolume(value),
                   mode: 'peak',
                   peakDb: SUGGESTED_PEAK_DB,
                   peakPerChannel: false,
@@ -277,7 +274,8 @@ export function NormalizeSection({
             )}
             {showHints && <Outcome value={value} levels={levels} />}
             <div className="mt-3">
-              <NormalizePicker value={value} onChange={onChange} />
+              <NormalizePicker value={value} onChange={onChange} inSide={ofSide !== undefined} />
+              {ofSide && <FollowSide {...ofSide} testid="follow-side-normalize" />}
             </div>
             {cueWarning}
           </div>

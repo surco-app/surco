@@ -3,6 +3,7 @@ import { useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { NormalizeConfig, NormalizeMode } from '../../../shared/types'
 import { LOUDNESS_PRESETS, PEAK_PRESETS } from '../lib/normalizePresets'
+import { handVolume, wholeSideVolume } from '../lib/sides'
 import { NumberField } from './NumberField'
 import { SegmentedControl } from './SegmentedControl'
 
@@ -11,12 +12,15 @@ interface Props {
   // `tuned` holds only what was set by hand, which outlives this track. A one-click option
   // passes none: the figures it carries are not ones the user chose.
   onChange: (next: NormalizeConfig, tuned?: Partial<NormalizeConfig>) => void
+  // The track is a song cut from a vinyl side, which can also go by the volume of all of it.
+  inSide?: boolean
 }
 
-type Option = 'none' | 'peak' | 'streaming' | 'club' | 'custom'
+type Option = 'none' | 'peak' | 'streaming' | 'club' | 'custom' | 'whole'
 type ActiveMode = Exclude<NormalizeMode, 'none'>
 
 const OPTIONS: Option[] = ['none', 'peak', 'streaming', 'club', 'custom']
+const SONG_OPTIONS: Option[] = [...OPTIONS, 'whole']
 const MODES: ActiveMode[] = ['loudness', 'peak']
 const [STREAMING, CLUB] = LOUDNESS_PRESETS
 const [SAFE_PEAK] = PEAK_PRESETS
@@ -33,7 +37,7 @@ function optionOf({ mode, targetLufs, truePeakDb, peakDb }: NormalizeConfig): Op
 
 // The editor's picker: one click on the first row is one result, and the second row holds
 // the numbers behind it. Settings keeps NormalizeControls.
-export function NormalizePicker({ value, onChange }: Props): React.JSX.Element {
+export function NormalizePicker({ value, onChange, inSide = false }: Props): React.JSX.Element {
   const { t: tr } = useTranslation()
   const off = value.mode === 'none'
   const [lastMode, setLastMode] = useState<ActiveMode>(
@@ -45,7 +49,13 @@ export function NormalizePicker({ value, onChange }: Props): React.JSX.Element {
   // is read on its own, and Custom lights again if those same ones come back, unless another
   // option was picked in between.
   const [custom, setCustom] = useState<string | null>(null)
-  const lit = !off && custom === numbersOf(value) ? 'custom' : optionOf(value)
+  const lit =
+    inSide && value.wholeSide
+      ? 'whole'
+      : !off && custom === numbersOf(value)
+        ? 'custom'
+        : optionOf(value)
+  const byHand = handVolume(value)
 
   const lufsRef = useRef<HTMLInputElement>(null)
   const peakRef = useRef<HTMLInputElement>(null)
@@ -62,14 +72,14 @@ export function NormalizePicker({ value, onChange }: Props): React.JSX.Element {
   }, [caretWanted, off, mode])
 
   function tune(patch: Partial<NormalizeConfig>): void {
-    const next = { ...value, ...patch }
+    const next = { ...byHand, ...patch }
     setCustom(numbersOf(next))
     onChange(next, patch)
   }
 
   function pick(option: Option): void {
     if (option === 'custom') {
-      const next = { ...value, mode }
+      const next = { ...byHand, mode }
       setCustom(numbersOf(next))
       setCaretWanted(true)
       onChange(next)
@@ -77,11 +87,12 @@ export function NormalizePicker({ value, onChange }: Props): React.JSX.Element {
     }
     setCustom(null)
     setCaretWanted(false)
-    if (option === 'none') onChange({ ...value, mode: 'none' })
-    else if (option === 'peak') onChange({ ...value, mode: 'peak', peakDb: SAFE_PEAK.peak })
+    if (option === 'whole') onChange(wholeSideVolume(value))
+    else if (option === 'none') onChange({ ...byHand, mode: 'none' })
+    else if (option === 'peak') onChange({ ...byHand, mode: 'peak', peakDb: SAFE_PEAK.peak })
     else {
       const { lufs, tp } = option === 'club' ? CLUB : STREAMING
-      onChange({ ...value, mode: 'loudness', targetLufs: lufs, truePeakDb: tp })
+      onChange({ ...byHand, mode: 'loudness', targetLufs: lufs, truePeakDb: tp })
     }
   }
 
@@ -109,7 +120,7 @@ export function NormalizePicker({ value, onChange }: Props): React.JSX.Element {
         disabled={disabled}
         onChange={(e) => {
           const patch = { [key]: e.target.checked }
-          onChange({ ...value, ...patch }, patch)
+          onChange({ ...byHand, ...patch }, patch)
         }}
         className="h-4 w-4 shrink-0 accent-[var(--color-accent)]"
       />
@@ -120,7 +131,7 @@ export function NormalizePicker({ value, onChange }: Props): React.JSX.Element {
   return (
     <div className="flex flex-col gap-2">
       <SegmentedControl
-        options={OPTIONS}
+        options={inSide ? SONG_OPTIONS : OPTIONS}
         value={lit}
         onChange={pick}
         testidPrefix="normalize-option"
@@ -128,6 +139,7 @@ export function NormalizePicker({ value, onChange }: Props): React.JSX.Element {
         labelFor={(option) => {
           if (option === 'none') return tr('normalize.mode.none')
           if (option === 'peak') return tr('normalize.option.peak')
+          if (option === 'whole') return tr('side.volume.whole')
           return tr(`normalize.preset.${option}`)
         }}
       />

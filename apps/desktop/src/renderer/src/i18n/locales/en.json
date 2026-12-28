@@ -1941,6 +1941,19 @@
     "split_one": "Split into {{count}} track",
     "split_other": "Split into {{count}} tracks"
   },
+  "side": {
+    "title": "Side",
+    "cuts": "Cuts",
+    "recut": "Change the cuts",
+    "tags": "Tags",
+    "volumeLabel": "Volume",
+    "volume": {
+      "none": "Off",
+      "each": "Each track",
+      "whole": "Whole side"
+    },
+    "follow": "Same as the side"
+  },
   "normalize": {
     "title": "Loudness normalization",
     "hint": "Match every track to a target loudness or peak.",

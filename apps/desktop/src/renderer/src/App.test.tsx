@@ -31546,6 +31546,14 @@ describe('splitting a recorded side', () => {
       expect(convertedPaths(processTrack)).toEqual(pieces)
     })
 
+    // It is one more track there, with tags and cues of its own to edit.
+    it('keeps the editor of a track for the recording in the tab of a program', async () => {
+      await sideAndTrack(inEngine(['/music/Side A.wav']))
+      await openEngine(1)
+      expect(await screen.findByTestId('field-title')).toBeInTheDocument()
+      expect(screen.queryByTestId('side-editor')).toBeNull()
+    })
+
     // That playlist holds the recording and not its songs, so an edit of them would change
     // rows it does not show and leave the picked one as it was.
     it('matches the rows picked in the tab of a program, not the songs', async () => {
@@ -31567,11 +31575,13 @@ describe('splitting a recorded side', () => {
     })
 
     it('offers no match in the tab of a program for a recording tagged by hand', async () => {
-      await sideAndTrack({
-        getSettings: vi.fn().mockResolvedValue(settings({ discogsToken: 'tok' })),
-        ...inEngine(['/music/Side A.wav']),
-      })
-      fireEvent.change(await screen.findByTestId('field-title'), { target: { value: 'By hand' } })
+      await sideAndTrack(
+        {
+          getSettings: vi.fn().mockResolvedValue(settings({ discogsToken: 'tok' })),
+          ...inEngine(['/music/Side A.wav']),
+        },
+        () => fireEvent.change(screen.getByTestId('field-title'), { target: { value: 'By hand' } }),
+      )
       await openEngine(1)
       await waitFor(() => expect(screen.getByTestId('auto-match')).toBeDisabled())
     })
@@ -31587,7 +31597,7 @@ describe('splitting a recorded side', () => {
 
     // Where the recording goes is for its own file: a library track is copied next to itself.
     it.each([
-      ['its button', () => fireEvent.click(screen.getByTestId('convert-update-anyway'))],
+      ['its button', () => fireEvent.click(screen.getByTestId('process-btn'))],
       [
         'its row menu',
         async () => {
@@ -31606,7 +31616,12 @@ describe('splitting a recorded side', () => {
             paths.map((path) => (path === '/music/Side A.wav' ? 'listed' : false)),
           ),
         })
-        expect(await screen.findByTestId('process-library')).toBeInTheDocument()
+        // The plain editor would wear the button of a library track over it.
+        fireEvent.click(row(3))
+        fireEvent.click(row(0))
+        await waitFor(() => expect(selectedRowIndexes()).toEqual([0]))
+        await screen.findByTestId('side-editor')
+        expect(screen.queryByTestId('process-library')).toBeNull()
         await convert()
         await waitFor(() => expect(processTrack).toHaveBeenCalledTimes(2))
         expect(convertedPaths(processTrack)).toEqual(pieces)
@@ -31787,20 +31802,148 @@ describe('splitting a recorded side', () => {
         .mockResolvedValue({ correlation: 0.9956, residualDb: -20.5, gainDb: -2.2 }),
     })
 
-    // Its button would write the tags of the recording into that copy.
+    // The plain editor offered to update that copy, with the tags of the recording.
     it('converts the songs of a side whose recording has a copy in a library', async () => {
       const processTrack = converting()
       await sideAndTrack({
         processTrack,
         ...withLibraryCopy(),
       })
-      await screen.findByTestId('library-row', undefined, { timeout: 3000 })
-      await waitFor(() => expect(screen.getByTestId('process-btn')).toHaveTextContent(/^Update$/), {
-        timeout: 3000,
-      })
+      await screen.findByTestId('side-editor')
+      await act(async () => new Promise((resolve) => setTimeout(resolve, 300)))
+      expect(screen.queryByTestId('library-row')).toBeNull()
+      expect(screen.getByTestId('process-btn')).toHaveTextContent(
+        i18n.t('editor.convertTracks', { count: 2 }),
+      )
       fireEvent.click(screen.getByTestId('process-btn'))
       await waitFor(() => expect(processTrack).toHaveBeenCalledTimes(2))
       expect(convertedPaths(processTrack)).toEqual(pieces)
+    })
+
+    it('opens the side in place of the editor of a track, and that editor with more rows', async () => {
+      await sideAndTrack()
+      expect(await screen.findByTestId('side-editor')).toBeInTheDocument()
+      expect(screen.queryByTestId('field-title')).toBeNull()
+      fireEvent.click(row(3), { ctrlKey: true })
+      await waitFor(() => expect(screen.queryByTestId('side-editor')).toBeNull())
+      expect(screen.getByTestId('metadata-block')).toBeInTheDocument()
+    })
+
+    const pressedVolume = (option: string): boolean =>
+      screen.getByTestId(`normalize-option-${option}`).getAttribute('aria-pressed') === 'true'
+    const openRow = async (at: number, testid: string): Promise<void> => {
+      fireEvent.click(row(at))
+      await waitFor(() => expect(selectedRowIndexes()).toEqual([at]))
+      await screen.findByTestId(testid)
+    }
+    const openSong = async (at: number): Promise<void> => {
+      await openRow(at, 'editor-normalize')
+      for (const section of ['declick', 'normalize']) {
+        const header = document.querySelector(`[data-section-header="${section}"]`) as HTMLElement
+        if (header.getAttribute('aria-expanded') === 'false') fireEvent.click(header)
+      }
+    }
+
+    it('keeps the volume picked by hand on a song through a later change of its side', async () => {
+      await sideAndTrack()
+      fireEvent.click(await screen.findByTestId('side-volume-whole'))
+      await openSong(1)
+      expect(pressedVolume('whole')).toBe(true)
+      expect(screen.getByTestId('follow-side-normalize')).toHaveAttribute('data-own', 'false')
+      fireEvent.click(screen.getByTestId('normalize-option-peak'))
+      expect(screen.getByTestId('follow-side-normalize')).toHaveAttribute('data-own', 'true')
+      await openRow(0, 'side-volume-none')
+      fireEvent.click(screen.getByTestId('side-volume-none'))
+      await openSong(1)
+      expect(pressedVolume('peak')).toBe(true)
+      await openSong(2)
+      expect(pressedVolume('none')).toBe(true)
+    })
+
+    it('Como la cara gives the song back to its side', async () => {
+      await sideAndTrack()
+      fireEvent.click(await screen.findByTestId('declick-mode-soft'))
+      await openSong(1)
+      fireEvent.click(screen.getByTestId('declick-mode-strong'))
+      fireEvent.click(screen.getByTestId('declick-noise-medium'))
+      fireEvent.click(screen.getByTestId('normalize-option-club'))
+      fireEvent.click(screen.getByTestId('follow-side-declick'))
+      const pressed = (testid: string) => screen.getByTestId(testid).getAttribute('aria-pressed')
+      expect(pressed('declick-mode-soft')).toBe('true')
+      expect(pressed('declick-noise-off')).toBe('true')
+      // One dial goes back at a time.
+      expect(pressedVolume('club')).toBe(true)
+      expect(screen.getByTestId('follow-side-declick')).toHaveAttribute('data-own', 'false')
+      fireEvent.click(screen.getByTestId('follow-side-normalize'))
+      expect(pressedVolume('none')).toBe(true)
+      await openRow(0, 'side-volume-none')
+      fireEvent.click(screen.getByTestId('declick-mode-standard'))
+      await openSong(1)
+      expect(pressed('declick-mode-standard')).toBe('true')
+    })
+
+    it('offers a track outside a side neither its volume nor its way back', async () => {
+      await sideAndTrack()
+      await openSong(3)
+      expect(screen.queryByTestId('normalize-option-whole')).toBeNull()
+      expect(screen.queryByTestId('follow-side-normalize')).toBeNull()
+      expect(screen.queryByTestId('follow-side-declick')).toBeNull()
+    })
+
+    it('offers no way back over several songs, each with its own', async () => {
+      await sideAndTrack()
+      await openSong(1)
+      expect(screen.getByTestId('follow-side-declick')).toBeInTheDocument()
+      fireEvent.click(row(2), { ctrlKey: true })
+      await waitFor(() => expect(selectedRowIndexes()).toEqual([1, 2]))
+      expect(screen.getByTestId('declick-ladders')).toBeInTheDocument()
+      expect(screen.queryByTestId('follow-side-declick')).toBeNull()
+    })
+
+    it('leaves a song no side to go back to once the recording is gone', async () => {
+      const trashFiles = vi.fn<Api['trashFiles']>(async (files) =>
+        files.map(() => ({ where: 'trash' as const })),
+      )
+      await sideAndTrack({ trashFiles })
+      fireEvent.contextMenu(row(0))
+      fireEvent.click(await screen.findByTestId('track-menu-trash'))
+      await waitFor(() => expect(rowKinds()).toEqual([null, null, null]))
+      for (const at of [0, 1, 2]) {
+        await openSong(at)
+        expect(screen.queryByTestId('normalize-option-whole')).toBeNull()
+        expect(screen.queryByTestId('follow-side-declick')).toBeNull()
+      }
+    })
+
+    it('looks for the record of a folded side with its songs picked and the results open', async () => {
+      await sideAndTrack({
+        getSettings: vi.fn().mockResolvedValue(settings({ foldedResults: { tracks: true } })),
+      })
+      await screen.findByTestId('side-find-release')
+      await fold()
+      fireEvent.click(screen.getByTestId('side-find-release'))
+      await waitFor(() => expect(rowKinds()).toEqual([null, 'song', 'song', null]))
+      await waitFor(() => expect(selectedRowIndexes()).toEqual([1, 2]))
+      expect(await screen.findByTestId('discogs-query')).toBeInTheDocument()
+    })
+
+    it('opens the cuts of the recording from its side', async () => {
+      await sideAndTrack()
+      fireEvent.click(await screen.findByTestId('side-recut'))
+      expect(await screen.findByTestId('split-side-modal')).toBeInTheDocument()
+    })
+
+    // The format belongs to the track it was picked on, whose editor is the one that takes it back.
+    it('converts the songs without the format picked on the track open before', async () => {
+      const processTrack = converting()
+      await sideAndTrack({ processTrack })
+      await openRow(3, 'process-format-toggle')
+      fireEvent.click(screen.getByTestId('process-format-toggle'))
+      fireEvent.click(await screen.findByTestId('process-format-mp3'))
+      await openRow(0, 'side-editor')
+      fireEvent.click(screen.getByTestId('process-btn'))
+      await waitFor(() => expect(processTrack).toHaveBeenCalledTimes(2))
+      for (const [job] of processTrack.mock.calls) expect(job).not.toHaveProperty('format', 'mp3')
     })
 
     it('says how many songs a search finds', async () => {
@@ -32276,7 +32419,8 @@ describe('splitting a recorded side', () => {
       split()
       await waitFor(() => expect(applied()).toHaveLength(1))
       expect(selectedRowIndexes()).toEqual([0])
-      expect(screen.getByTestId('field-title')).not.toHaveValue('Marea baja')
+      expect(await screen.findByTestId('side-catalog')).toHaveTextContent('Discogs')
+      expect(screen.getAllByTestId('track-title')[0]).not.toHaveTextContent('Marea baja')
       await expectTitles('Marea baja', 'Neon')
     })
 

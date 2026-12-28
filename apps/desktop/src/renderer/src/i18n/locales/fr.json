@@ -1941,6 +1941,19 @@
     "split_one": "Séparer en {{count}} morceau",
     "split_other": "Séparer en {{count}} morceaux"
   },
+  "side": {
+    "title": "Face",
+    "cuts": "Coupes",
+    "recut": "Modifier les coupes",
+    "tags": "Tags",
+    "volumeLabel": "Volume",
+    "volume": {
+      "none": "Désactivé",
+      "each": "Chaque morceau",
+      "whole": "Toute la face"
+    },
+    "follow": "Comme la face"
+  },
   "normalize": {
     "title": "Normalisation du loudness",
     "hint": "Aligne chaque morceau sur un loudness ou un pic cible.",

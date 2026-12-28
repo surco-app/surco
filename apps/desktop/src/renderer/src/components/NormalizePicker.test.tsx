@@ -14,13 +14,14 @@ const config: NormalizeConfig = { mode: 'none', targetLufs: -14, truePeakDb: -1,
 const streaming: NormalizeConfig = { ...config, mode: 'loudness' }
 const OPTIONS = ['none', 'peak', 'streaming', 'club', 'custom']
 
-function mount(initial: NormalizeConfig): ReturnType<typeof vi.fn> {
+function mount(initial: NormalizeConfig, inSide = false): ReturnType<typeof vi.fn> {
   const onChange = vi.fn()
   function Harness(): React.JSX.Element {
     const [value, setValue] = useState(initial)
     return (
       <NormalizePicker
         value={value}
+        inSide={inSide}
         onChange={(...change) => {
           onChange(...change)
           setValue(change[0])
@@ -397,5 +398,45 @@ describe('NormalizePicker detail row', () => {
     press('normalize-option-none')
     expect(screen.getByTestId('normalize-fields-loudness')).toHaveClass('invisible')
     expect(screen.getByTestId('normalize-mode-peak')).toHaveAttribute('aria-pressed', 'true')
+  })
+})
+
+// A whole side raises all its songs alike, so a target picked for one of them is that song's own:
+// still marked as the side's, the next change of the side would write over it.
+describe('NormalizePicker on a song of a vinyl side', () => {
+  const whole: NormalizeConfig = { ...config, mode: 'peak', wholeSide: true }
+
+  it('offers the whole side only to a song of one', () => {
+    mount(config)
+    expect(screen.queryByTestId('normalize-option-whole')).toBeNull()
+  })
+
+  it('lights the whole side, not the peak it shares its figure with', () => {
+    mount(whole, true)
+    expect(screen.getByTestId('normalize-option-whole')).toHaveAttribute('aria-pressed', 'true')
+    expectLit('')
+  })
+
+  it.each([
+    'normalize-option-none',
+    'normalize-option-peak',
+    'normalize-option-streaming',
+    'normalize-option-custom',
+    'normalize-mode-loudness',
+    'normalize-remove-dc',
+  ])('makes the volume its own with %s', (testid) => {
+    const onChange = mount(whole, true)
+    press(testid)
+    expect(onChange).toHaveBeenCalledTimes(1)
+    expect(onChange.mock.calls[0][0]).not.toHaveProperty('wholeSide')
+  })
+
+  it('takes the volume of the whole side, one gain for both channels', () => {
+    const onChange = mount({ ...streaming, peakDb: -3, peakPerChannel: true }, true)
+    press('normalize-option-whole')
+    expect(onChange.mock.calls[0]).toEqual([
+      { mode: 'peak', peakDb: -1, targetLufs: -14, truePeakDb: -1, wholeSide: true },
+    ])
+    expect(screen.getByTestId('normalize-option-whole')).toHaveAttribute('aria-pressed', 'true')
   })
 })

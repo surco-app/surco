@@ -154,17 +154,23 @@ export function emptiedRecordings(
   return emptied
 }
 
+export function wholeSideVolume({ targetLufs, truePeakDb }: NormalizeConfig): NormalizeConfig {
+  return { mode: 'peak', peakDb: -1, targetLufs, truePeakDb, wholeSide: true }
+}
+
+// What an edit by hand starts from: with the mark of the whole side still on, the next change of
+// the side would write over what the DJ picked.
+export function handVolume({ wholeSide: _, ...volume }: NormalizeConfig): NormalizeConfig {
+  return volume
+}
+
 export function sideDial({ volume, each, declick }: Side): {
   normalize: NormalizeConfig
   declick: DeclickConfig
 } {
   if (volume === 'each') return { normalize: each, declick }
   if (volume === 'none') return { normalize: { ...each, mode: 'none' }, declick }
-  const { targetLufs, truePeakDb } = each
-  return {
-    normalize: { mode: 'peak', peakDb: -1, targetLufs, truePeakDb, wholeSide: true },
-    declick,
-  }
+  return { normalize: wholeSideVolume(each), declick }
 }
 
 // A dial already on a song is one the DJ chose there, before its side was made.

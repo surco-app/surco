@@ -253,6 +253,12 @@ interface Props {
   // The open track is the recording of a side: converting it converts its songs, so no library
   // copy of the recording is written.
   standsForSongs?: boolean
+  // The open track is a song cut from a vinyl side: which of its dials are its own, and the way
+  // back to those of the side.
+  sideDial?: {
+    own: { normalize: boolean; declick: boolean }
+    onFollow: (what: 'normalize' | 'declick') => void
+  }
   onApplyMatches?: (
     patches: { id: string; patch: ReleaseMetaPatch }[],
     provider: SearchProviderId,
@@ -509,6 +515,7 @@ export const Editor = memo(function Editor({
   selectedTracks,
   convertTracks = selectedTracks,
   standsForSongs = false,
+  sideDial,
   onApplyMatches,
   onProcessAll,
   onAddAllToAppleMusic,
@@ -3172,6 +3179,12 @@ export const Editor = memo(function Editor({
                             selectedCount={selectedTracks?.length ?? 1}
                             format={format}
                             trim={item.trim}
+                            ofSide={
+                              sideDial && {
+                                own: sideDial.own.declick,
+                                onFollow: () => sideDial.onFollow('declick'),
+                              }
+                            }
                           />
                         )
                       case 'normalize':
@@ -3203,6 +3216,12 @@ export const Editor = memo(function Editor({
                             format={format}
                             declick={declickCfg}
                             showHints={showEditorHints}
+                            ofSide={
+                              sideDial && {
+                                own: sideDial.own.normalize,
+                                onFollow: () => sideDial.onFollow('normalize'),
+                              }
+                            }
                           />
                         )
                       default:
