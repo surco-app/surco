@@ -36,6 +36,23 @@ export function matcherOverSides(
   return (t) => brought.has(t.id) || matches(t)
 }
 
+// What a filter leaves, with the recordings of its songs in: a side is never judged itself, and
+// needs its row there to keep its own place in the sort.
+export function withTheirSides(
+  passed: TrackItem[],
+  sides: Side[],
+  scope: TrackItem[],
+): TrackItem[] {
+  if (sides.length === 0) return passed
+  const ids = new Set(passed.map((t) => t.id))
+  const brought = presentSides(sides, scope).flatMap(({ recording, songs }) =>
+    songs.some((song) => ids.has(song.id)) ? [recording.id] : [],
+  )
+  if (brought.length === 0) return passed
+  for (const id of brought) ids.add(id)
+  return scope.filter((t) => ids.has(t.id))
+}
+
 // `rows` come sorted and filtered as if there were no sides; `scope` is the list before that, where
 // the side of a song that was found still is. `picked` is the selected song: a side never folds
 // over it.

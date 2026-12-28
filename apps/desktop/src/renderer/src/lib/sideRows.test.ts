@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { Side } from '../../../shared/sides'
 import type { NormalizeConfig } from '../../../shared/types'
 import type { TrackItem } from '../types'
-import { groupSides, matcherOverSides } from './sideRows'
+import { groupSides, matcherOverSides, withTheirSides } from './sideRows'
 
 const each: NormalizeConfig = { mode: 'peak', targetLufs: -9, truePeakDb: -1, peakDb: -1 }
 const declick = { mode: 'off', noise: 'off' } as const
@@ -176,5 +176,23 @@ describe('matcherOverSides', () => {
 
   it('returns the very same matcher with no sides', () => {
     expect(matcherOverSides(named, [], all)).toBe(named)
+  })
+})
+
+describe('withTheirSides', () => {
+  it('brings in where it stands the recording of a song that passed, and no other', () => {
+    expect(ids(withTheirSides([loose, two], [vinyl], all))).toEqual(['rec', 'two', 'loose'])
+    const onlyLoose = [loose]
+    expect(withTheirSides(onlyLoose, [vinyl], all)).toBe(onlyLoose)
+  })
+
+  it('gives back the same rows with no sides, without looking at the list', () => {
+    const passed = [one, loose]
+    const unread = new Proxy(all, {
+      get() {
+        throw new Error('walked')
+      },
+    })
+    expect(withTheirSides(passed, [], unread)).toBe(passed)
   })
 })

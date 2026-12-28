@@ -31439,6 +31439,49 @@ describe('splitting a recorded side', () => {
       await waitFor(() => expect(selectedRowIndexes()).toEqual([1, 2]))
     })
 
+    const filterBy = (section: string, option: string): void => {
+      fireEvent.click(screen.getByTestId('quality-filter-trigger'))
+      fireEvent.click(screen.getByTestId(`quality-filter-section-${section}`))
+      fireEvent.click(screen.getByTestId(`quality-filter-${option}`))
+    }
+
+    // The recording is never converted, so on its own it would stay there for good.
+    it('shows no side among the unconverted once all its songs are converted', async () => {
+      const processTrack = converting()
+      const readTags = vi.fn(async (path: string) => ({ title: path, artist: 'A' }))
+      await sideAndTrack({ processTrack, readTags })
+      runMenu('process-current')
+      await waitFor(() => expect(processTrack).toHaveBeenCalledTimes(2))
+      await act(async () => new Promise((resolve) => setTimeout(resolve, 50)))
+      filterBy('status', 'unconverted')
+      await waitFor(() => expect(rowKinds()).toEqual([null]))
+      expect(rowPaths()[0]).toMatch(/Other/)
+    })
+
+    it('shows a side among the unconverted with the one song still to convert', async () => {
+      const processTrack = converting()
+      await sideAndTrack({ processTrack })
+      fireEvent.click(row(1))
+      await waitFor(() => expect(selectedRowIndexes()).toEqual([1]))
+      runMenu('process-current')
+      await waitFor(() => expect(processTrack).toHaveBeenCalledTimes(1))
+      await act(async () => new Promise((resolve) => setTimeout(resolve, 50)))
+      filterBy('status', 'unconverted')
+      await waitFor(() => expect(rowKinds()).toEqual([null, 'song', null]))
+      expect(row(0)).toHaveAttribute('data-outside-filter')
+      expect(row(1)).not.toHaveAttribute('data-outside-filter')
+      // By its name too, with the song the filter leaves in.
+      searchFor('side a')
+      await waitFor(() => expect(rowKinds()).toEqual([null, 'song']))
+    })
+
+    // The side is in the selection by its songs, like everywhere else.
+    it('keeps a selected side when the list is narrowed to what is selected', async () => {
+      await sideAndTrack()
+      filterBy('list', 'selected')
+      await waitFor(() => expect(rowKinds()).toEqual([null, 'song', 'song']))
+    })
+
     it('removing a side takes its songs and one undo brings all back', async () => {
       await sideAndTrack()
       const before = rowPaths()

@@ -433,7 +433,7 @@ import { SettingsProvider } from './lib/settingsContext'
 import { formatShortcut } from './lib/shortcuts'
 import { hasShortcutUndo, offerShortcutUndo, takeShortcutUndo } from './lib/shortcutUndo'
 import { sideQuery } from './lib/sideQuery'
-import { groupSides, matcherOverSides } from './lib/sideRows'
+import { groupSides, matcherOverSides, withTheirSides } from './lib/sideRows'
 import { restoredSides } from './lib/sideSession'
 import {
   convertTargets,
@@ -3786,7 +3786,12 @@ export default function App(): React.JSX.Element {
   )
   // The selection reaches the filter only while it filters by it: every click or arrow
   // moves the selection, and rebuilding the facts recounts every filter over the whole list.
-  const filteredSelection = filterSelection.selection ? selectedIdSet : null
+  // A picked side is in it by its songs, since its recording is never judged by a filter.
+  const filteredSelection = useMemo(() => {
+    if (!filterSelection.selection) return null
+    const songs = convertTargets(selectedTracks, listedSides, filesView)
+    return songs === selectedTracks ? selectedIdSet : new Set(songs.map((t) => t.id))
+  }, [filterSelection.selection, selectedTracks, selectedIdSet, listedSides, filesView])
   const awaitingRekordbox = useRekordboxAwaiting()
   // Matched the way the program copies are: by pathKey, so case and Unicode form never hide a row.
   const awaitingKeys = useMemo(
@@ -3978,7 +3983,11 @@ export default function App(): React.JSX.Element {
       stickyFilter.current = filterKey
       stickyIds.current = new Set()
     }
-    const filtered = filterWithSticky(scopeRows, filterSelection, stickyIds.current, filterFacts)
+    // A side is shown for the songs that pass, never for its recording: that one is not converted
+    // nor tagged, and would stay among what is left to do for good.
+    const judged = filterActive ? countedRows : scopeRows
+    const passed = filterWithSticky(judged, filterSelection, stickyIds.current, filterFacts)
+    const filtered = filterActive ? withTheirSides(passed, listedSides, scopeRows) : passed
     const shown = new Set(filtered)
     // A Similar to view opened in Matching lists a ranking, not Matching's blocks.
     const inBlocks =
@@ -4005,7 +4014,7 @@ export default function App(): React.JSX.Element {
         playlistScope?.playsOf,
       ),
       separatorBefore: found.separatorBefore,
-      hidesNone: filtered.length === scopeRows.length,
+      hidesNone: passed.length === judged.length,
       // Only the player's head reads it, so Lista pays for no extra pass.
       filteredCount: !inPlayer
         ? undefined
@@ -4016,6 +4025,9 @@ export default function App(): React.JSX.Element {
   }, [
     inPlayer,
     scopeRows,
+    countedRows,
+    listedSides,
+    filterActive,
     filterSelection,
     filterKey,
     filterFacts,
@@ -4165,8 +4177,9 @@ export default function App(): React.JSX.Element {
   }, [searchedKey])
   const outsideFilterIds = useMemo(() => {
     const outside = outsideFilter(visibleTracks, filterSelection, filterFacts)
-    return dimmedSides.size === 0 ? outside : new Set([...outside, ...dimmedSides])
-  }, [visibleTracks, filterSelection, filterFacts, dimmedSides])
+    const sidesOut = filterActive ? recordings : dimmedSides
+    return sidesOut.size === 0 ? outside : new Set([...outside, ...sidesOut])
+  }, [visibleTracks, filterSelection, filterFacts, filterActive, recordings, dimmedSides])
   const selectedSongs = useMemo(() => songsFor(selectedTracks), [songsFor, selectedTracks])
   // What an edit or a match of the selection acts on. The tab of a program lists the recording
   // as one more track, with no songs of its own.
