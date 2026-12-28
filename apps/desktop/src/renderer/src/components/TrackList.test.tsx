@@ -196,6 +196,7 @@ function renderList(
     density,
     showWaves,
     scrollRootRef,
+    stickyHeaderRef,
     positions,
     replacedShifts,
     gridReviews,
@@ -242,6 +243,7 @@ function renderList(
     density?: Density
     showWaves?: boolean
     scrollRootRef?: { current: HTMLElement | null }
+    stickyHeaderRef?: { current: HTMLElement | null }
     positions?: readonly (number | undefined)[]
     replacedShifts?: ReadonlyMap<string, ReplaceShift>
     gridReviews?: ReadonlyMap<string, GridReviewEntry['state']>
@@ -311,6 +313,7 @@ function renderList(
       positions={positions}
       reorder={reorder}
       scrollRootRef={scrollRootRef}
+      stickyHeaderRef={stickyHeaderRef}
       pendingCuePaths={pendingCuePaths}
       replacedShifts={replacedShifts}
       gridReviews={gridReviews}
@@ -5784,6 +5787,31 @@ describe('TrackList sides', () => {
     expect(onSelect).toHaveBeenCalledWith('rec', {})
     expect(row(0)).toHaveFocus()
     expect(onFoldSide).not.toHaveBeenCalled()
+  })
+
+  // The browser counts a row under the list's stuck header as in view.
+  it('brings a side out from under the header when a song goes to it', () => {
+    const boxed = (top: number, height: number): HTMLElement => {
+      const el = document.createElement('div')
+      Object.defineProperty(el, 'offsetHeight', { value: height })
+      el.getBoundingClientRect = () => new DOMRect(0, top, 300, height)
+      return el
+    }
+    const pane = boxed(50, 500)
+    pane.scrollTop = 200
+    renderList(rows, 'two', undefined, {
+      sideInfo: infoOf(),
+      onFoldSide: vi.fn(),
+      rowRegistry: { current: new Map() },
+      scrollRootRef: { current: pane },
+      stickyHeaderRef: { current: boxed(50, 90) },
+    })
+    row(0).getBoundingClientRect = () => new DOMRect(0, 110, 300, 80)
+    fireEvent.keyDown(row(2), { key: 'ArrowLeft' })
+    expect(pane.scrollTop).toBe(170)
+    row(0).getBoundingClientRect = () => new DOMRect(0, 140, 300, 80)
+    fireEvent.keyDown(row(2), { key: 'ArrowLeft' })
+    expect(pane.scrollTop).toBe(170)
   })
 
   // The two keys seek the player everywhere else, and a claimed key never reaches it.

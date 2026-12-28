@@ -9064,6 +9064,7 @@ export default function App(): React.JSX.Element {
                                 onPrefetch={handlePrefetch}
                                 renderMenu={renderTrackMenu}
                                 scrollRootRef={listScrollRef}
+                                stickyHeaderRef={qualityFilterRef}
                                 separatorBefore={
                                   playlistScope && sortBy === 'import' ? shownSeparators : undefined
                                 }

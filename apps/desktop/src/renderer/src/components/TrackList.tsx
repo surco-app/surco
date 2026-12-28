@@ -186,6 +186,8 @@ interface Props {
   // reporting when a row enters or leaves it, so App can gate auto-match to the rows on screen.
   // By row key: a track the list shows twice has two rows, each in view on its own.
   scrollRootRef?: RefObject<HTMLElement | null>
+  // The list's own header, stuck over the top of that pane.
+  stickyHeaderRef?: RefObject<HTMLElement | null>
   onVisible?: (rowKey: string, visible: boolean) => void
   // Row buttons by track id, kept current as rows mount/unmount, so App can focus
   // and measure rows without querying the DOM by test id.
@@ -2225,6 +2227,7 @@ export const TrackList = memo(function TrackList({
   onPrefetch,
   renderMenu,
   scrollRootRef,
+  stickyHeaderRef,
   onVisible,
   rowRegistry,
   revealRowRef,
@@ -2348,8 +2351,16 @@ export const TrackList = memo(function TrackList({
     onSelect(recordingId, {})
     const rows = rowRegistry?.current
     const row = rows?.get(recordingId)
-    if (row) row.focus()
-    else if (rows) {
+    if (row) {
+      row.focus()
+      // The browser counts a row under the stuck header as in view and leaves it there.
+      const pane = scrollRootRef?.current
+      const header = stickyHeaderRef?.current
+      if (!pane || !header) return
+      const clear = pane.getBoundingClientRect().top + header.offsetHeight
+      const hidden = clear - row.getBoundingClientRect().top
+      if (hidden > 0) pane.scrollTop -= hidden
+    } else if (rows) {
       // A long list has not mounted a side that is scrolled well above its song.
       virtualizer.scrollToIndex(keys.indexOf(recordingId), { align: 'center' })
       focusWhenMounted(rows, recordingId)
