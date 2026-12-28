@@ -123,10 +123,10 @@ export interface AudioAnalysisIpc {
   }
   'audio:resplitSide': {
     args: [inputPath: string, pieces: SplitPiece[], retire: string[], beside: string | null]
-    result: { paths: string[]; backups: string[]; left: string[] }
+    result: { paths: string[]; backups: string[]; left: string[]; undo: string }
   }
   'audio:undoResplit': {
-    args: [inputPath: string, paths: string[], backups: string[]]
+    args: [inputPath: string, undo: string]
     result: { notRemoved: string[]; notRestored: string[] }
   }
   'audio:cancelSplitSide': {

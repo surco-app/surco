@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { lstat, mkdir, readdir, rmdir, stat, statfs } from 'node:fs/promises'
 import { basename, dirname, extname, join } from 'node:path'
 import log from 'electron-log/main'
@@ -6,7 +7,7 @@ import { forcedInputArgs } from '../shared/inputFormat'
 import { sanitizeOutputName } from '../shared/outputName'
 import { isLosslessFile, SIDE_LEVEL_STEP_SEC } from '../shared/sideCuts'
 import { trimFilter } from '../shared/trim'
-import type { SplitPiece, TrashEntry } from '../shared/types'
+import type { SplitPiece } from '../shared/types'
 import { isAbortError } from './analysisCancel'
 import { ffmpegPath } from './binaries'
 import { busyPathKey } from './busyPaths'
@@ -71,13 +72,17 @@ function checkedPieces(pieces: SplitPiece[], durationSec: number): SplitPiece[] 
 // file name can hold.
 const flatName = (name: string): string => sanitizeOutputName(name.replaceAll('/', '-'))
 
+function freeName(base: string, ext: string, taken: ReadonlySet<string>): string {
+  let name = `${base}${ext}`
+  for (let n = 2; taken.has(busyPathKey(name, true)); n++) name = `${base} (${n})${ext}`
+  return name
+}
+
 function pieceNames(pieces: SplitPiece[], ext: string, inFolder: string[] = []): string[] {
   // Case folded on every system: the folder may sit on a share Windows or macOS reads.
   const taken = new Set(inFolder.map((name) => busyPathKey(name, true)))
   return pieces.map((piece, i) => {
-    const base = flatName(piece.name) || String(i + 1)
-    let name = `${base}${ext}`
-    for (let n = 2; taken.has(busyPathKey(name, true)); n++) name = `${base} (${n})${ext}`
+    const name = freeName(flatName(piece.name) || String(i + 1), ext, taken)
     taken.add(busyPathKey(name, true))
     return name
   })
@@ -256,7 +261,8 @@ export async function splitSide(
 
 export interface ResplitDeps {
   trash: Pick<SurcoTrash, 'stash' | 'restore' | 'list'>
-  usedByLibrary: (path: string) => Promise<boolean>
+  // One answer for each file, from one question about all of them.
+  usedByLibraries: (paths: string[]) => Promise<boolean[]>
   tmpFiles?: TmpFiles
 }
 
@@ -268,10 +274,25 @@ const isFolder = (path: string): Promise<boolean> =>
 
 const pathKey = (path: string): string => busyPathKey(path, foldsCase())
 
-// What an undo may delete, kept here rather than taken from the window: each piece a recut
-// wrote as it left it, and the folders a recut had to make.
-const writtenPieces = new Map<string, string>()
-const madeFolders = new Set<string>()
+// What an undo may touch, kept here rather than taken from the window.
+interface Recut {
+  input: string
+  paths: string[]
+  // Each piece still its own, as the recut left it. A later recut that takes the place of one
+  // takes it out of here.
+  marks: Map<string, string>
+  copies: RetiredCopy[]
+  madeFolder?: string
+}
+
+interface RetiredCopy {
+  id: string
+  path: string
+  // The recut that wrote the file and had it unchanged, which has it again once it is back.
+  owner?: Recut
+}
+
+const recuts = new Map<string, Recut>()
 
 // By size and time, not by inode: a tag written in place keeps the inode.
 async function fileMark(path: string): Promise<string | undefined> {
@@ -282,22 +303,31 @@ async function fileMark(path: string): Promise<string | undefined> {
 const isThere = async (path: string): Promise<boolean> =>
   (await lstat(path).catch(() => null)) !== null
 
-// The files of `retire` that may go: pieces in the side's own folder that no library uses. One
-// the DJ added to a program has its cues on the old audio, and a new piece under its name would
-// play another. A library that cannot answer may be using it.
-async function freeToRetire(
-  retire: string[],
-  folder: string | null,
-  usedByLibrary: ResplitDeps['usedByLibrary'],
-  signal?: AbortSignal,
+// A library that cannot answer may be using any of them.
+async function usedByNone(
+  paths: string[],
+  usedByLibraries: ResplitDeps['usedByLibraries'],
 ): Promise<string[]> {
-  const free: string[] = []
-  for (const path of retire) {
-    signal?.throwIfAborted()
-    if (folder === null || pathKey(dirname(path)) !== pathKey(folder)) continue
-    if (!(await usedByLibrary(path).catch(() => true))) free.push(path)
-  }
-  return free
+  if (paths.length === 0) return []
+  const used = await usedByLibraries(paths).catch((err) => {
+    log.warn('recut: the libraries could not say which songs they use', String(err))
+    return []
+  })
+  return paths.filter((_, i) => used[i] === false)
+}
+
+function unlessAborted<T>(work: Promise<T>, signal?: AbortSignal): Promise<T> {
+  if (!signal) return work
+  signal.throwIfAborted()
+  const aborted = new Promise<never>((_, reject) => {
+    signal.addEventListener('abort', () => reject(signal.reason), { once: true })
+  })
+  return Promise.race([work, aborted])
+}
+
+async function remark({ path, owner }: RetiredCopy): Promise<void> {
+  const mark = owner && (await fileMark(path))
+  if (mark) owner.marks.set(pathKey(path), mark)
 }
 
 export interface Resplit {
@@ -305,6 +335,8 @@ export interface Resplit {
   backups: string[]
   // The files of `retire` still where they were.
   left: string[]
+  // What undoResplit takes this recut back by.
+  undo: string
 }
 
 // Writes only the pieces whose cuts moved, in the folder the side already has, and sets the
@@ -315,7 +347,7 @@ export async function resplitSide(
   pieces: SplitPiece[],
   retire: string[],
   folder: string | null,
-  { trash, usedByLibrary, tmpFiles }: ResplitDeps,
+  { trash, usedByLibraries, tmpFiles }: ResplitDeps,
   signal?: AbortSignal,
 ): Promise<Resplit> {
   if (retire.some((path) => pathKey(path) === pathKey(input)))
@@ -327,19 +359,25 @@ export async function resplitSide(
   const target = home ?? (await claimSideFolder(input))
   const temps = pieceNames(checked, ext).map((name) => convertTmpPath(join(target, name), ext))
   const landed: string[] = []
-  const stashed: TrashEntry[] = []
+  const stashed: RetiredCopy[] = []
   try {
     // Every range that moved can belong to songs off the list: files to retire, none to write.
     if (checked.length > 0) await writePieces(recording, checked, temps, signal, tmpFiles)
-    // Asked of every file before the first one goes: Music can take its time to answer.
-    const free = await freeToRetire(retire, folder, usedByLibrary, signal)
+    const own = retire.filter(
+      (path) => folder !== null && pathKey(dirname(path)) === pathKey(folder),
+    )
+    // One the DJ added to a program has its cues on the old audio, and a new piece under its
+    // name would play another. Music can take over a minute to say, and a cancel waits for none.
+    const free = await unlessAborted(usedByNone(own, usedByLibraries), signal)
     for (const path of free) {
       signal?.throwIfAborted()
+      const mark = await fileMark(path)
+      const owner = [...recuts.values()].find((r) => mark && r.marks.get(pathKey(path)) === mark)
       // Only into free room: making some could throw out the files set aside a moment ago.
       const entry = await trash.stash(path, 'deleted', undefined, undefined, undefined, {
         evictsNothing: true,
       })
-      if (entry) stashed.push(entry)
+      if (entry) stashed.push({ id: entry.id, path, owner })
     }
     const left: string[] = []
     for (const path of retire) if (await isThere(path)) left.push(path)
@@ -349,18 +387,30 @@ export async function resplitSide(
     await namePieces(temps, paths, landed, signal, tmpFiles)
     const marks = await Promise.all(paths.map(fileMark))
     signal?.throwIfAborted()
-    for (const [i, path] of paths.entries()) if (marks[i]) writtenPieces.set(path, marks[i])
-    if (!home) madeFolders.add(target)
-    return { paths, backups: stashed.map(({ id }) => id), left }
+    for (const { marks: older } of recuts.values())
+      for (const path of [...paths, ...stashed.map((copy) => copy.path)])
+        older.delete(pathKey(path))
+    const undo = randomUUID()
+    recuts.set(undo, {
+      input,
+      paths,
+      marks: new Map(paths.flatMap((path, i) => (marks[i] ? [[pathKey(path), marks[i]]] : []))),
+      copies: stashed,
+      ...(!home && { madeFolder: target }),
+    })
+    return { paths, backups: stashed.map(({ id }) => id), left, undo }
   } catch (err) {
     // The new pieces first: they may hold the names the old files go back to.
     await dropPieces(landed, temps, tmpFiles)
     const stuck: string[] = []
-    for (const { id, name } of stashed)
-      await trash.restore(id).catch((failure) => {
-        log.error('resplitSide could not put a file back', id, failure)
-        stuck.push(name)
-      })
+    for (const copy of stashed)
+      try {
+        await trash.restore(copy.id)
+        await remark(copy)
+      } catch (failure) {
+        log.error('resplitSide could not put a file back', copy.id, failure)
+        stuck.push(basename(copy.path))
+      }
     if (!home) await rmdir(target).catch(() => {})
     // Told even over a cancel, which says that nothing changed.
     if (stuck.length > 0)
@@ -369,56 +419,93 @@ export async function resplitSide(
   }
 }
 
-// Goes on past what it cannot do and answers with it: the pieces it did not find or did not
-// delete, and the copies it did not put back. It never deletes a piece changed since it was
-// written, nor puts an old file over one.
+// Every file an undo may move, for the caller to hold them while it runs.
+export function recutFiles(undo: string): string[] {
+  const recut = recuts.get(undo)
+  return recut ? [...recut.paths, ...recut.copies.map(({ path }) => path)] : []
+}
+
+// Brings a piece set aside back to its folder, under its own name if it is still free.
+async function bringBack(temp: string, path: string): Promise<string> {
+  const folder = dirname(path)
+  const ext = extname(path)
+  const taken = new Set((await readdir(folder)).map((name) => busyPathKey(name, true)))
+  const back = join(folder, freeName(basename(path, ext), ext, taken))
+  await renameWithRetry(temp, back)
+  return back
+}
+
+// Puts the old files back and deletes the new pieces, as far as no song ends with no file. A
+// piece changed since, or that a library uses by now, is the DJ's and stays, and no old file
+// goes over it. While any old file cannot come back, every new piece stays: which song each
+// one stands in for is not known here. Answers with what is left, by where it is on disk: the
+// new pieces, and the ids of the copies still in Backups or gone from it.
 export async function undoResplit(
   input: string,
-  paths: string[],
-  backups: string[],
-  { trash }: Pick<ResplitDeps, 'trash'>,
+  undo: string,
+  { trash, usedByLibraries }: Pick<ResplitDeps, 'trash' | 'usedByLibraries'>,
 ): Promise<{ notRemoved: string[]; notRestored: string[] }> {
-  if (paths.some((path) => pathKey(path) === pathKey(input)))
-    throw new Error('the recording is never deleted')
-  const listed = new Map((await trash.list()).map((entry) => [entry.id, entry]))
-  const copies: TrashEntry[] = []
+  const recut = recuts.get(undo)
+  if (!recut || pathKey(recut.input) !== pathKey(input))
+    throw new Error('no such recut of this recording')
+  const own = recut.paths.filter((path) => recut.marks.has(pathKey(path)))
+  const free = await usedByNone(own, usedByLibraries)
+  // Looked at after the libraries, which can take long enough for a file to change.
+  const ours = new Map<string, string>()
+  for (const path of free)
+    if ((await fileMark(path)) === recut.marks.get(pathKey(path))) ours.set(pathKey(path), path)
+
+  const listed = new Map((await trash.list()).map((entry) => [entry.id, entry.storedPath]))
+  const canReturn: RetiredCopy[] = []
   const notRestored: string[] = []
-  for (const id of backups) {
-    const entry = listed.get(id)
-    if (entry && (await isThere(entry.storedPath))) copies.push(entry)
-    else notRestored.push(id)
+  for (const copy of recut.copies) {
+    const stored = listed.get(copy.id)
+    const blocked = !ours.has(pathKey(copy.path)) && (await isThere(copy.path))
+    if (stored && !blocked && (await isThere(stored))) canReturn.push(copy)
+    else notRestored.push(copy.id)
   }
-  const ours = new Set<string>()
-  for (const path of paths) {
-    const mark = writtenPieces.get(path)
-    if (mark !== undefined && mark === (await fileMark(path))) ours.add(path)
-  }
-  const removed = new Set<string>()
-  // With a copy missing, its song has only the new pieces: none is deleted, and one in the way
-  // of an old file goes to Backups with the restore.
-  if (notRestored.length === 0)
-    for (const path of ours) if (!(await removeTemp(path))) removed.add(path)
-  const oursByKey = new Map([...ours].map((path) => [pathKey(path), path]))
-  for (const { id, originalPath } of copies) {
-    const piece = oursByKey.get(pathKey(originalPath))
-    if (!piece && (await isThere(originalPath))) {
-      notRestored.push(id)
-      continue
+
+  // Where each new piece is by now, under the name the recut gave it.
+  const now = new Map(recut.paths.map((path) => [path, path]))
+  const restored = new Set<string>()
+  const aside = new Map<string, string>()
+  for (const copy of canReturn) {
+    const piece = ours.get(pathKey(copy.path))
+    // Not in the list of files a crash leaves behind: until the old file is back it is the
+    // only one the song has.
+    const temp = piece && convertTmpPath(piece, extname(piece))
+    let moved = false
+    try {
+      if (piece && temp) {
+        await renameWithRetry(piece, temp)
+        moved = true
+      }
+      await trash.restore(copy.id)
+      restored.add(pathKey(copy.path))
+      if (piece && temp) aside.set(piece, temp)
+      await remark(copy)
+    } catch (err) {
+      log.warn('undoResplit could not put a file back', copy.id, err)
+      notRestored.push(copy.id)
+      if (moved && piece && temp) now.set(piece, await bringBack(temp, piece).catch(() => temp))
     }
-    await trash.restore(id).then(
-      () => piece && removed.add(piece),
-      (err) => {
-        log.warn('undoResplit could not put a file back', id, err)
-        notRestored.push(id)
-      },
-    )
   }
-  for (const path of removed) writtenPieces.delete(path)
-  for (const folder of new Set(paths.map((path) => dirname(path))))
-    if (madeFolders.has(folder))
-      await rmdir(folder).then(
-        () => madeFolders.delete(folder),
-        () => {},
-      )
-  return { notRemoved: paths.filter((path) => !removed.has(path)), notRestored }
+
+  const complete = notRestored.length === 0
+  for (const [piece, temp] of aside) {
+    if (complete && !(await removeTemp(temp))) now.delete(piece)
+    else now.set(piece, await bringBack(temp, piece).catch(() => temp))
+  }
+  if (complete)
+    for (const path of ours.values())
+      if (!aside.has(path) && !(await removeTemp(path))) now.delete(path)
+
+  const notRemoved: string[] = []
+  for (const [piece, at] of now) {
+    const tookBack = at === piece && restored.has(pathKey(piece))
+    if (!tookBack && (await isThere(at))) notRemoved.push(at)
+  }
+  if (recut.madeFolder) await rmdir(recut.madeFolder).catch(() => {})
+  recuts.delete(undo)
+  return { notRemoved, notRestored }
 }

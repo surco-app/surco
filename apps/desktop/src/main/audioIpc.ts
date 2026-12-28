@@ -72,7 +72,7 @@ import type { MediaAccess } from './mediaAccess'
 import { previewTempPath } from './playback'
 import { getSettings, recordStat } from './settings'
 import { sidePeaks } from './sidePeaks'
-import { resplitSide, splitSide, undoResplit } from './splitSide'
+import { recutFiles, resplitSide, splitSide, undoResplit } from './splitSide'
 import type { SurcoTrash } from './surcoTrash'
 import type { TmpManifest } from './tmpManifest'
 
@@ -743,7 +743,7 @@ export function registerSplitSideIpc(host: {
   tmpFiles: Pick<TmpManifest, 'track' | 'untrack'>
   keepAwake: Pick<KeepAwake, 'hold'>
   trash: Pick<SurcoTrash, 'stash' | 'restore' | 'list'>
-  usedByLibrary: (path: string) => Promise<boolean>
+  usedByLibraries: (paths: string[]) => Promise<boolean[]>
 }): void {
   const splits = createAnalysisCancelRegistry()
 
@@ -814,20 +814,22 @@ export function registerSplitSideIpc(host: {
   handleAudio('audio:resplitSide', async (_e, inputPath, pieces, retire, beside) => {
     if (beside !== null && !host.media.isAllowed(beside)) throw errorWithKey('pathNotAllowed')
     refuseBusy([inputPath, ...retire])
-    const { trash, usedByLibrary, tmpFiles } = host
+    const { trash, usedByLibraries, tmpFiles } = host
     const folder = beside === null ? null : dirname(beside)
     const done = await asJob('audio:resplitSide', inputPath, retire, (signal) =>
-      resplitSide(inputPath, pieces, retire, folder, { trash, usedByLibrary, tmpFiles }, signal),
+      resplitSide(inputPath, pieces, retire, folder, { trash, usedByLibraries, tmpFiles }, signal),
     )
     host.media.allowAll(done.paths)
     return done
   })
 
   // Not stopped halfway: a cancel would leave some of the old files back and others not.
-  handleAudio('audio:undoResplit', async (_e, inputPath, paths, backups) => {
-    refuseBusy([inputPath, ...paths])
-    return asJob('audio:undoResplit', inputPath, paths, () =>
-      undoResplit(inputPath, paths, backups, { trash: host.trash }),
+  handleAudio('audio:undoResplit', async (_e, inputPath, undo) => {
+    const files = recutFiles(undo)
+    refuseBusy([inputPath, ...files])
+    const { trash, usedByLibraries } = host
+    return asJob('audio:undoResplit', inputPath, files, () =>
+      undoResplit(inputPath, undo, { trash, usedByLibraries }),
     )
   })
 

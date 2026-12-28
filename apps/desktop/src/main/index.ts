@@ -118,6 +118,7 @@ import {
   musicListsFiles,
   musicMayHoldFile,
   musicPlaysFile,
+  musicUsesFiles,
   oneMusicLookup,
   readMusicEntryFacts,
   refreshAppleMusicEntry,
@@ -354,6 +355,7 @@ import {
   keepReplacedForReview,
   leaveOutWhereStayed,
 } from './replacedStore'
+import { filesInUse } from './retireSuperseded'
 import { registerRisesIpc } from './risesIpc'
 import { registerRowWavesIpc } from './rowWavesIpc'
 import { applySeratoBatch } from './seratoBatch'
@@ -3682,7 +3684,21 @@ function registerIpc(): void {
     tmpFiles: tmpManifest,
     keepAwake,
     trash: surcoTrash,
-    usedByLibrary: (path) => holdsInAnyLibrary(path, []),
+    usedByLibraries: async (paths) => {
+      await libraryLooks.beforeLettingGo()
+      return filesInUse(paths, {
+        libraryHolds: djLibrariesHold,
+        ...(process.platform === 'darwin' && {
+          musicUses: (loose) =>
+            musicUsesFiles(
+              loose,
+              async (path) => [(await readMeta(path)).tags.title].filter(Boolean),
+              (script, options) => appleMusicLimiter.run(() => runOsascript(script, options)),
+              musicPathKey,
+            ),
+        }),
+      })
+    },
   })
 }
 

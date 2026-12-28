@@ -504,7 +504,7 @@ const api: Api = {
   splitSide: (path, pieces) => invokeAudio('audio:splitSide', path, pieces),
   resplitSide: (path, pieces, retire, beside) =>
     invokeAudio('audio:resplitSide', path, pieces, retire, beside),
-  undoResplit: (path, paths, backups) => invokeAudio('audio:undoResplit', path, paths, backups),
+  undoResplit: (path, undo) => invokeAudio('audio:undoResplit', path, undo),
   cancelSplitSide: (path) => invokeAudio('audio:cancelSplitSide', path),
   declickPreview: (path, mode) => ipcRenderer.invoke('audio:declickPreview', path, mode),
   onDeclickPreviewProgress: (fn: (done: number) => void) => {

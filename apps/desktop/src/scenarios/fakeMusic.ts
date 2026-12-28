@@ -556,6 +556,8 @@ export function appleMusicModule(real: AppleMusic): AppleMusic {
     musicFileLocations: () => real.musicFileLocations(run),
     musicMayHoldFile: (path, titles, closed, lookupRun, keyOf, byFileName) =>
       real.musicMayHoldFile(path, titles, closed, lookupRun ?? run, keyOf, byFileName),
+    musicUsesFiles: (paths, titlesOf, lookupRun, keyOf, facts) =>
+      real.musicUsesFiles(paths, titlesOf, lookupRun ?? run, keyOf, facts),
     batchMusicRunner: (lookupRun, now) => real.batchMusicRunner(lookupRun ?? run, now),
     oneMusicLookup: (ask, lookupRun) => real.oneMusicLookup(ask, lookupRun ?? run),
     setAppleMusicField: async (

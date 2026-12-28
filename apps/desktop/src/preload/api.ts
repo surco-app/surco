@@ -612,14 +612,14 @@ export interface Api {
     pieces: SplitPiece[],
     retire: string[],
     beside: string | null,
-  ) => Promise<{ paths: string[]; backups: string[]; left: string[] }>
-  // Takes a resplitSide back, given the recording and its answer. Says what it could not do:
-  // the pieces it did not find or left alone (changed since, or all that is left of a song
-  // whose copy is gone), and the copies it did not put back.
+  ) => Promise<{ paths: string[]; backups: string[]; left: string[]; undo: string }>
+  // Takes back a resplitSide of this recording by its `undo`, once and until Surco quits. Says
+  // what is left: `notRemoved`, the new pieces still on disk, by where they are now (one can
+  // have moved to " (2)" to let its old file in), and `notRestored`, which of its `backups`
+  // did not come back.
   undoResplit: (
     path: string,
-    paths: string[],
-    backups: string[],
+    undo: string,
   ) => Promise<{ notRemoved: string[]; notRestored: string[] }>
   // Stops a splitSide or a resplitSide of this recording.
   cancelSplitSide: (path: string) => Promise<void>
