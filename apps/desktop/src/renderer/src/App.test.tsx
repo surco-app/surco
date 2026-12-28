@@ -47,6 +47,7 @@ import { type ReplacedEntry, TO_REVIEW_ID } from '../../shared/toReview'
 import type {
   ActivityEvent,
   NormalizeConfig,
+  ProcessJob,
   ProcessResult,
   ProgramCopies,
   RekordboxEditResult,
@@ -32843,10 +32844,15 @@ describe('splitting a recorded side', () => {
     const cancelSplitSide = vi.fn<Api['cancelSplitSide']>()
     let backups: { id: string; originalPath: string }[] = []
 
+    const pathsOf = ({ recording: path, songs }: SavedSide): string[] => [
+      path,
+      ...songs.flatMap((song) => song.path ?? []),
+    ]
     async function reopenSide(
       over: Record<string, unknown> = {},
       edits: Record<string, SessionEdit> = {},
       saved: SavedSide = side,
+      others: SavedSide[] = [],
     ): Promise<void> {
       backups = []
       saveLastSession.mockReset().mockResolvedValue(undefined)
@@ -32870,19 +32876,24 @@ describe('splitting a recorded side', () => {
         sideLevels: vi.fn().mockResolvedValue(songLevels),
         readTags: vi.fn().mockResolvedValue(emptyMetadata()),
         getLastSession: vi.fn<Api['getLastSession']>().mockResolvedValue({
-          paths: [recording, ...songPaths],
+          paths: [recording, ...songPaths, ...others.flatMap(pathsOf)],
           edits: { ...Object.fromEntries(songPaths.map((path, i) => [path, edit(i)])), ...edits },
-          sides: [saved],
+          sides: [saved, ...others],
         }),
         ...over,
       })
       await renderApp()
       fireEvent.click(await screen.findByTestId('last-session-action'))
-      await waitFor(() => expect(rowKinds()).toEqual([null, 'song', 'song', 'song']))
+      await waitFor(() =>
+        expect(rowKinds()).toEqual(
+          [saved, ...others].flatMap(() => [null, 'song', 'song', 'song']),
+        ),
+      )
       await openCuts()
     }
-    async function openCuts(): Promise<void> {
-      fireEvent.click(screen.getAllByTestId('track-row')[0])
+    async function openCuts(at = 0): Promise<void> {
+      fireEvent.click(screen.getAllByTestId('track-row')[at])
+      await waitFor(() => expect(selectedRowIndexes()).toEqual([at]))
       fireEvent.click(await screen.findByTestId('side-recut'))
       await screen.findByTestId('split-side-track-1')
     }
@@ -33077,44 +33088,105 @@ describe('splitting a recorded side', () => {
     }, 15_000)
 
     // The row of a song converted in place only shows a thumbnail of the art in its file.
-    it('writes on the corrected song the whole cover of one converted in place', async () => {
-      const thumb = 'surco-thumb://a1'
-      const full = 'data:image/jpeg;base64,FULL'
-      const processTrack = inPlace()
-      const readCoverFull = vi.fn<Api['readCoverFull']>().mockResolvedValue(full)
-      await reopenSide(
-        {
-          processTrack,
-          readCoverFull,
-          prepareCoverDrag: vi.fn().mockResolvedValue(null),
-          readMeta: vi.fn().mockResolvedValue({
-            tags: { ...emptyMetadata(), title: 'One', artist: 'Ana' },
-            duration: 200,
-            cover: { thumbUrl: thumb, width: 1400, height: 1400 },
-          }),
-        },
-        { [songPaths[0]]: edit(0, { coverUrl: 'https://img/mine.jpg', coverPicked: true }) },
-      )
-      fireEvent.click(screen.getByTestId('split-side-cancel'))
-      await waitFor(() => expect(screen.queryByTestId('split-side-modal')).toBeNull())
-      await convertRow(1, processTrack)
-      const fresh = file('A1 One (2)')
-      resplitSide.mockResolvedValue({
-        paths: [fresh, file('A2 Two')],
-        backups: ['b0'],
-        left: [],
-        undo: 'token',
-      })
-      await openCuts()
-      nudge(0)
-      await update()
-      await waitFor(() => expect(rowKinds()).toEqual([null, 'song', 'song', 'song', null]))
-      await convertRow(1, processTrack)
-      const job = processTrack.mock.lastCall?.[0]
-      expect(job?.inputPath).toBe(fresh)
-      expect(job).toHaveProperty('coverUrl', full)
-      expect(readCoverFull).toHaveBeenCalledWith(songPaths[0])
-    }, 15_000)
+    const settled = (): Promise<void> =>
+      act(async () => new Promise((resolve) => setTimeout(resolve, 100)))
+
+    // A new piece is only sound, so what its row shows has to come from somewhere else.
+    const readMetaOf = (converted: string[]) =>
+      vi.fn(async (path: string) => ({
+        tags: { ...emptyMetadata(), title: 'One', artist: 'Ana' },
+        duration: 200,
+        cover: converted.includes(path)
+          ? { thumbUrl: 'surco://cover/a1.jpg', width: 1400, height: 1400 }
+          : null,
+      }))
+    const web = 'https://img/luz.jpg'
+    const ofRelease = edit(0, {
+      coverUrl: web,
+      appliedRelease: { before: {}, wrote: {}, cover: { before: {}, wrote: { url: web } } },
+    })
+
+    it.each([
+      ['its release gave', ofRelease, web],
+      ['nobody has whole any more', edit(0, { coverUrl: web, coverPicked: true }), undefined],
+    ])(
+      'writes on the song corrected after converting it only the cover it shows, the one %s',
+      async (_, first, cover) => {
+        const processTrack = inPlace()
+        await reopenSide(
+          {
+            processTrack,
+            prepareCoverDrag: vi.fn().mockResolvedValue(null),
+            readCoverFull: vi.fn().mockResolvedValue('data:image/jpeg;base64,FULL'),
+            readMeta: readMetaOf([songPaths[0]]),
+          },
+          { [songPaths[0]]: first },
+        )
+        fireEvent.click(screen.getByTestId('split-side-cancel'))
+        await waitFor(() => expect(screen.queryByTestId('split-side-modal')).toBeNull())
+        await convertRow(1, processTrack)
+        const fresh = file('A1 One (2)')
+        resplitSide.mockResolvedValue({
+          paths: [fresh, file('A2 Two')],
+          backups: ['b0'],
+          left: [],
+          undo: 'token',
+        })
+        await openCuts()
+        nudge(0)
+        await update()
+        await waitFor(() => expect(rowKinds()).toEqual([null, 'song', 'song', 'song', null]))
+        fireEvent.click(screen.getAllByTestId('track-row')[1])
+        await waitFor(() => expect(selectedRowIndexes()).toEqual([1]))
+        await settled()
+        const shown = screen.queryByTestId('cover-preview')?.getAttribute('src')
+        await convertRow(1, processTrack)
+        const job = processTrack.mock.lastCall?.[0] as ProcessJob
+        expect(job.inputPath).toBe(fresh)
+        const { coverUrl, coverPath, coverFromFile } = job
+        expect({ coverUrl, coverPath, coverFromFile }).toEqual({ coverUrl: cover })
+        expect(shown).toBe(cover)
+      },
+      15_000,
+    )
+
+    it.each([
+      ['its release gave', ofRelease, { coverUrl: web }],
+      [
+        'the DJ picked from a file',
+        edit(0, {
+          coverUrl: 'data:image/png;base64,MINE',
+          coverPath: '/mine.png',
+          coverPicked: true,
+        }),
+        { coverUrl: 'data:image/png;base64,MINE', coverPath: '/mine.png' },
+      ],
+    ])(
+      'still writes the cover %s when the cuts change twice before converting',
+      async (_, first, source) => {
+        const processTrack = inPlace()
+        await reopenSide(
+          {
+            processTrack,
+            prepareCoverDrag: vi.fn().mockResolvedValue(null),
+            readMeta: readMetaOf([]),
+          },
+          { [songPaths[0]]: first },
+        )
+        nudge(0)
+        await update()
+        await saved()
+        await openCuts()
+        nudge(0)
+        await update()
+        await waitFor(() => expect(resplitSide).toHaveBeenCalledTimes(2))
+        await convertRow(1, processTrack)
+        const job = processTrack.mock.lastCall?.[0] as ProcessJob
+        const { coverUrl, coverPath, coverFromFile } = job
+        expect({ coverUrl, coverPath, coverFromFile }).toEqual(source)
+      },
+      15_000,
+    )
 
     it('an undo keeps a new song already converted and says what could not go back', async () => {
       const processTrack = inPlace()
@@ -33140,8 +33212,6 @@ describe('splitting a recorded side', () => {
     }, 15_000)
 
     const NOTHING_BACK = { notRemoved: songPaths.slice(0, 2), notRestored: ['b0', 'b1'] }
-    const settled = (): Promise<void> =>
-      act(async () => new Promise((resolve) => setTimeout(resolve, 100)))
 
     // A copy emptied from Backups never comes back, and the DJ could not undo anything else.
     it('leaves the way open to older steps when nothing could be taken back', async () => {
@@ -33180,6 +33250,76 @@ describe('splitting a recorded side', () => {
       },
       15_000,
     )
+
+    it('keeps the notice of a failed undo while the files of another side are moving', async () => {
+      const other = (path: string): string => path.replaceAll('Side A', 'Side B')
+      await reopenSide({}, {}, side, [
+        {
+          ...side,
+          recording: other(recording),
+          songs: side.songs.map((song, i) => ({ ...song, path: other(songPaths[i]) })),
+        },
+      ])
+      nudge(0)
+      await update()
+      await saved()
+      await openCuts(4)
+      resplitSide.mockResolvedValueOnce({
+        paths: songPaths.slice(0, 2).map(other),
+        backups: ['b0', 'b1'],
+        left: [],
+        undo: 'other',
+      })
+      nudge(0)
+      await update()
+      await saved()
+      undoResplit.mockResolvedValueOnce({
+        notRemoved: NOTHING_BACK.notRemoved.map(other),
+        notRestored: NOTHING_BACK.notRestored,
+      })
+      pressUndo()
+      const tryAgain = within(await screen.findByTestId('app-error')).getByTestId(
+        'app-error-action',
+      )
+      let finish = (): void => {}
+      undoResplit.mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            finish = () => resolve({ notRemoved: [], notRestored: [] })
+          }),
+      )
+      pressUndo()
+      await waitFor(() => expect(undoResplit).toHaveBeenCalledTimes(2))
+      fireEvent.click(tryAgain)
+      expect(tryAgain.closest('[data-leaving]')).toBeNull()
+      await act(async () => finish())
+      await settled()
+      fireEvent.click(within(screen.getByTestId('app-error')).getByTestId('app-error-action'))
+      await waitFor(() => expect(undoResplit).toHaveBeenCalledTimes(3))
+      expect(undoResplit.mock.lastCall?.slice(0, 2)).toEqual([other(recording), 'other'])
+    }, 15_000)
+
+    it('offers no second try once the side left the list while its undo ran', async () => {
+      await reopenSide()
+      nudge(0)
+      await update()
+      await saved()
+      let finish = (_: typeof NOTHING_BACK): void => {}
+      undoResplit.mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            finish = resolve
+          }),
+      )
+      pressUndo()
+      await waitFor(() => expect(undoResplit).toHaveBeenCalledTimes(1))
+      await removeRow(0, 0)
+      await act(async () => finish(NOTHING_BACK))
+      expect(await screen.findByTestId('app-error')).toHaveTextContent(
+        i18n.t('musicReview.done.undoFailed', { count: 2 }),
+      )
+      expect(screen.queryByTestId('app-error-action')).toBeNull()
+    }, 15_000)
 
     const noticeOf = (text: string): HTMLElement => {
       const card = screen.getAllByTestId('app-notice').find((c) => c.textContent?.includes(text))

@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest'
 import type { Side, SideSong } from '../../../shared/sides'
 import type { TrackItem } from '../types'
 import {
-  artInFile,
   filesToRetire,
   inheritedEdit,
   isConverted,
@@ -269,43 +268,42 @@ describe('what a song written again takes from the old one', () => {
   })
 
   // The row only has a thumbnail of the art inside its file, which would be written as the cover.
-  describe('the art that is only inside the old file', () => {
-    const thumb = 'surco-thumb://one'
-    const wrote = { url: 'https://img/luz.jpg' }
-    const full = 'data:image/jpeg;base64,FULL'
-    const plain = row('one', { coverUrl: thumb, embeddedCover: thumb })
-    const released = {
-      ...plain,
-      appliedRelease: { before: {}, wrote: {}, cover: { before: {}, wrote } },
-    }
-    const picked = { ...released, coverPicked: true }
-
-    it('is asked of its release again, with no need of the file', () => {
-      expect(artInFile(released)).toBe(false)
-      expect(inheritedEdit(released).coverUrl).toBe(wrote.url)
+  // The new piece has no art of its own: any other cover would be shown on it and never written.
+  describe('takes only a cover its conversion can write', () => {
+    const thumb = 'surco://cover/one.jpg'
+    const web = 'https://img/luz.jpg'
+    const inFile = row('one', { coverUrl: thumb, embeddedCover: thumb })
+    const releasing = (url: string) => ({
+      appliedRelease: { before: {}, wrote: {}, cover: { before: {}, wrote: { url } } },
     })
 
-    // Picked over the release's or brought by a release applied by hand: the row cannot tell.
-    it('is taken whole from the file when it was picked or no release brought it', () => {
-      for (const from of [picked, plain]) {
-        expect(artInFile(from)).toBe(true)
-        expect(inheritedEdit(from, full).coverUrl).toBe(full)
-      }
+    it('asks the release again for the art that is only inside the old file', () => {
+      for (const coverPicked of [undefined, true])
+        expect(inheritedEdit({ ...inFile, ...releasing(web), coverPicked })).toMatchObject({
+          coverUrl: web,
+          coverPicked: undefined,
+        })
     })
 
-    it('is never the thumbnail, not even when the file cannot be read', () => {
-      expect(inheritedEdit(picked)).toMatchObject({ coverUrl: wrote.url, coverPicked: undefined })
-      expect(inheritedEdit(plain).coverUrl).toBeUndefined()
+    it('goes without one when no release has it on the web', () => {
+      for (const from of [
+        { ...inFile, coverPicked: true },
+        { ...inFile, ...releasing(thumb) },
+        row('one', { coverUrl: 'data:image/png;base64,X', coverPicked: true }),
+      ])
+        expect(inheritedEdit(from)).toMatchObject({ coverUrl: undefined, coverPicked: undefined })
     })
 
-    it('does not touch a cover still to be written', () => {
-      const staged = { ...picked, coverUrl: 'blob:cover', coverPath: '/covers/mine.jpg' }
-      expect(artInFile(staged)).toBe(false)
-      expect(inheritedEdit(staged)).toMatchObject({
-        coverUrl: 'blob:cover',
-        coverPath: '/covers/mine.jpg',
-        coverPicked: true,
-      })
+    it('keeps one from a file or the web, also when the row paints from it', () => {
+      const file = { coverUrl: thumb, coverPath: '/covers/mine.jpg', coverPicked: true }
+      const link = { coverUrl: 'https://img/mine.jpg', coverPicked: true }
+      for (const cover of [file, link])
+        expect(inheritedEdit({ ...inFile, ...releasing(web), ...cover })).toMatchObject(cover)
+    })
+
+    it('does not bring the cover of the release back on a song the DJ left without one', () => {
+      const from = { ...row('one', { coverRemoved: true }), ...releasing(web) }
+      expect(inheritedEdit(from)).toMatchObject({ coverUrl: undefined, coverRemoved: true })
     })
   })
 })

@@ -174,28 +174,23 @@ export function ownDialsOf(
   }
 }
 
-// The row of a converted song only has a thumbnail of the art in its file. The mark of a picked
-// cover does not say whether a release brought it, so then only the file has the right one.
-const inFileOnly = ({ coverPath, coverUrl, embeddedCover }: TrackItem): boolean =>
-  !coverPath && !!coverUrl && coverUrl === embeddedCover
+const onTheWeb = (url: string | undefined): boolean => /^https?:/i.test(url ?? '')
 
-export function artInFile(from: TrackItem): boolean {
-  return inFileOnly(from) && (!!from.coverPicked || !from.appliedRelease?.cover?.wrote.url)
-}
-
-// What a song written again takes from the old one, with the whole art of its file when that is
-// where it is (artInFile). Without it, the release's or none: never the thumbnail. Its trim, its cues and what its file carries
+// What a song written again takes from the old one. Its trim, its cues and what its file carries
 // are of other audio, and its dials go on the row apart (ownDialsOf).
-export function inheritedEdit(from: TrackItem, fileArt?: string): SessionEdit {
-  const { meta, coverPath, coverRemoved } = from
+export function inheritedEdit(from: TrackItem): SessionEdit {
+  const { meta, coverUrl, coverPath, coverRemoved } = from
   const { matched, autoMatched, matchConfidence, matchProvider, appliedRelease } = from
-  const inFile = inFileOnly(from)
+  // The read of the new piece would take any other cover for the art of its file, which has none:
+  // the row would show it and the conversion write nothing. The release's is asked for again.
+  const lost = !!coverUrl && !coverPath && !onTheWeb(coverUrl)
+  const released = appliedRelease?.cover?.wrote.url
   return {
     meta,
-    coverUrl: inFile ? (fileArt ?? appliedRelease?.cover?.wrote.url) : from.coverUrl,
+    coverUrl: lost ? (onTheWeb(released) ? released : undefined) : coverUrl,
     coverPath,
     coverRemoved,
-    coverPicked: inFile && !fileArt ? undefined : from.coverPicked,
+    coverPicked: lost ? undefined : from.coverPicked,
     matched,
     autoMatched,
     matchConfidence,
