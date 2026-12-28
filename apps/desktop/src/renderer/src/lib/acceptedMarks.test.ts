@@ -32,6 +32,7 @@ import {
   autoMarkAnswered,
   autoMarkOf,
   cueDraftKey,
+  keepAutoMark,
   keepDraft,
   keptDraft,
   resetCueSession,
@@ -359,6 +360,31 @@ describe('saving the marks accepted over a selection', () => {
       () => true,
     )
     await vi.waitFor(() => expect(autoMarkOf('103')).toEqual({ kind: 'marked' }))
+  })
+
+  it('leaves the answer the DJ gave while the program was still taking the save', async () => {
+    const { client, api } = setup()
+    await autoMarkTracks(client, ['103'])
+    keepDraft(
+      '103',
+      cueDraftKey('103', 'f0', null),
+      startDraft([{ ms: bar(8), kind: 1, color: null }], MIX_IN.id),
+      { path: '/m/103.wav', label: '103', fingerprint: 'f0' },
+    )
+    const accepted = await acceptAutoMarks(client, [target('103')], settings)
+    await saveAcceptedMarks(client, accepted, settings, () => true)
+    let settle = (): void => {}
+    vi.mocked(api.cues.settle).mockReturnValue(new Promise<void>((r) => (settle = r)))
+    await saveCueDrafts(
+      client,
+      settings,
+      () => true,
+      () => true,
+    )
+    keepAutoMark('103', { kind: 'discarded' })
+    settle()
+    await new Promise((r) => setTimeout(r, 20))
+    expect(autoMarkOf('103')).toEqual({ kind: 'discarded' })
   })
 
   it('keeps the proposals of a track whose program refuses the draft again on Guardar', async () => {

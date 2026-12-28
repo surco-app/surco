@@ -177,11 +177,13 @@ export async function saveCueDrafts(
     const req = mine.find((r) => r.contentId === id)
     if (!mark || !req) continue
     // Not awaited, so the save is not held up: a program refuses a save only once it applies it,
-    // and the track then still has its proposals to answer.
+    // and the track then still has its proposals to answer. The DJ may answer them, or mark the
+    // track again, before the program ends: that is newer than this mark.
     const session = cueSessionGeneration()
+    const before = autoMarkOf(id)
     void saveEntered(client, req).then((entered) => {
-      if (entered && session === cueSessionGeneration() && !unsavedCueTracks().has(id))
-        keepAutoMark(id, mark)
+      if (session !== cueSessionGeneration() || autoMarkOf(id) !== before) return
+      if (entered && !unsavedCueTracks().has(id)) keepAutoMark(id, mark)
     })
   }
   // The DJ's save of a track is their look at it, grid included: what Surco adjusted or set
