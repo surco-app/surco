@@ -9,6 +9,7 @@ import { type GridAside, type GridReviewEntry, gridReviewKey } from '../../../sh
 import type { readGridsAgain as ReadGridsAgain } from '../hooks/useGridChecks'
 import { trackCuesQuery } from '../hooks/useTrackCues'
 import i18n from '../i18n'
+import { SECONDARY_BUTTON_SMALL } from '../lib/buttons'
 import type { AutoMarkTarget } from '../lib/cueAutoMark'
 import type {
   adjustGrids as AdjustGrids,
@@ -252,6 +253,14 @@ function setup({
 }
 
 describe('Grid over several selected tracks', () => {
+  // One filled button per view: beside Marcar or Aceptar, a second fill read as a rival main action.
+  it('offers to adjust as a word, leaving the fill to the marks above', () => {
+    setup()
+    expect(screen.getByTestId('grid-batch-adjust')).toHaveClass(
+      ...SECONDARY_BUTTON_SMALL.split(' '),
+    )
+  })
+
   it('offers to adjust only the tracks that need it', () => {
     setup()
     expect(screen.getByTestId('grid-batch-adjust')).toHaveTextContent('Cuadrar 1 pista')

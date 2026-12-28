@@ -7,7 +7,7 @@ import { type GridCheck, needsGridFix } from '../../../shared/gridAudit'
 import { gridFingerprintOf, readGridsAgain } from '../hooks/useGridChecks'
 import { useGridReviews } from '../hooks/useGridReviews'
 import { trackCuesQuery } from '../hooks/useTrackCues'
-import { PRIMARY_BUTTON_SMALL } from '../lib/buttons'
+import { SECONDARY_BUTTON_SMALL } from '../lib/buttons'
 import type { AutoMarkTarget } from '../lib/cueAutoMark'
 import { savableOf, saveAdjustedGrids, undoAdjustedGrids } from '../lib/cueGridBatch'
 import { cueProgramOf } from '../lib/cuePrograms'
@@ -335,7 +335,7 @@ export function GridBatchBlock({
             data-testid="grid-batch-adjust"
             disabled={measuring || busy || checked !== null}
             onClick={adjust}
-            className={PRIMARY_BUTTON_SMALL}
+            className={`-ml-3 ${SECONDARY_BUTTON_SMALL}`}
           >
             <Grid2x2Check className="h-3.5 w-3.5" aria-hidden="true" />
             {tr('editor.cues.gridBatch.adjust', { count })}
