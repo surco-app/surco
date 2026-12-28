@@ -177,7 +177,15 @@ export function SideEditor({
           </div>
         </SectionStripContext>
       </div>
-      <div ref={footRef} className="contents">
+      {/* biome-ignore lint/a11y/noStaticElementInteractions: it only drops the repeats of a held key. */}
+      <div
+        ref={footRef}
+        className="contents"
+        // Held on the button, Enter would press the Cancel that takes the focus from it.
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' && e.repeat) e.preventDefault()
+        }}
+      >
         {foot === 'done' ? (
           <SideDone songs={asked} status={status} libraryIndex={libraryIndex} {...doneActions} />
         ) : (

@@ -280,6 +280,16 @@ describe('SideEditor', () => {
     expect(screen.getByTestId('process-btn')).toHaveFocus()
   })
 
+  // The focus goes from the button to Cancel while the key is still down.
+  it('does not stop the run with the same Enter that started it', () => {
+    const { show } = mount()
+    screen.getByTestId('process-btn').focus()
+    show({ batchRun: { done: 0, total: 2 } })
+    const cancel = screen.getByTestId('batch-run-cancel')
+    expect(fireEvent.keyDown(cancel, { key: 'Enter', repeat: true })).toBe(false)
+    expect(fireEvent.keyDown(cancel, { key: 'Enter' })).toBe(true)
+  })
+
   it('hands the focus from the run to its converted songs, and back when they convert again', () => {
     const { show } = convertedSide()
     show({ gate: nothingLeft, batchRun: { done: 1, total: 2 } })
