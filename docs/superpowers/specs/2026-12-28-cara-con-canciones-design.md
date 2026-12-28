@@ -58,27 +58,31 @@ No se muestran secciones de una sola pista.
 
 ### Herencia
 
-- La cara nace con lo que tuviera la grabación en clics, ruido y volumen, o con lo de Ajustes si no se había tocado.
+- La cara nace con lo que tuviera la grabación en clics, ruido y volumen, o con lo de Ajustes si no se había tocado. Es una copia de ese momento: cambiar Ajustes después no toca las caras que ya existen.
+- La cara guarda el ajuste de volumen completo, también un objetivo puesto a mano. «Cada pista» enseña debajo cuál es.
 - Una canción sin ajuste propio usa siempre el de su cara. Al cambiar la cara cambian todas las que no tienen uno propio.
 - Cambiar un ajuste en una canción lo hace propio. La fila lleva un punto y el control, «Como la cara», que lo devuelve. Elegir el mismo valor que la cara también lo devuelve.
-- El orden queda así: ajuste de la canción, ajuste de su cara, Ajustes.
+- Manda el ajuste de la canción y, si no tiene, el de su cara.
 - El recorte es siempre de cada canción.
 
 ### Volumen de toda la cara
 
-- Se mide el pico de cada canción ya reparada y recortada. La ganancia lleva el más alto de la cara a −1 dBFS y se aplica igual a todas.
-- Entran todas las canciones que usan «Toda la cara», aunque se convierta solo una, para que el resultado no dependa del orden.
+- Se mide el pico de cada canción sobre la grabación, en su trozo y con su reparación y su recorte. Nunca sobre su archivo, que puede estar ya convertido, vaciado de la lista o borrado. La ganancia lleva el más alto de la cara a −1 dBFS y se aplica igual a todas.
+- Entran todas las canciones de la cara que usan «Toda la cara», también las ya convertidas y las que salieron de la lista al vaciar, aunque se convierta solo una, para que el resultado no dependa del orden.
 - Las canciones ya convertidas conservan la ganancia con la que salieron. Si después cambia la de la cara, aparecen como pendientes de actualizar, igual que hoy con cualquier ajuste cambiado.
-- «Cada pista» usa el objetivo elegido en Ajustes, o pico a −1 dBFS si en Ajustes no hay ninguno.
+- «Cada pista» usa el objetivo que tenga la cara, o pico a −1 dBFS si no tiene ninguno.
 
 ### Cambiar los cortes
 
 - Abre la ventana con los cortes, el disco y la asignación como quedaron. El botón dice «Actualizar N pistas».
-- Las canciones cuyo principio y final no cambian se quedan como están, con sus archivos.
-- Las que cambian se escriben de nuevo. Conservan etiquetas y ajustes propios. Su recorte, sus cues sin guardar y sus análisis se descartan, porque son de otro audio.
-- Primero se escriben todas las nuevas y solo entonces se retiran las viejas a Copias. Si algo falla, la cara queda como estaba.
-- Una canción ya convertida no se toca en su destino. La nueva entra como pendiente.
-- Es una operación con Deshacer.
+- Cada canción nueva hereda de la vieja con la que comparte más audio, y cada vieja solo pasa a una. Si se parte una canción en dos, la parte más larga se queda sus etiquetas y sus ajustes propios, y la otra entra con los del disco, o vacía si no hay.
+- Las canciones cuyo principio y final no cambian conservan su archivo. Si cambia su puesto en el disco, se actualizan solo la posición y el número.
+- Las etiquetas del disco solo se vuelven a poner si en la ventana se elige otro disco u otra asignación, y nunca sobre lo que el DJ escribió a mano.
+- Las que cambian se escriben de nuevo. Su recorte, sus cues sin guardar y sus análisis se descartan, porque son de otro audio.
+- Una canción que el DJ quitó de la cara, o que se fue al vaciar la lista, no vuelve. Su trozo se ve atenuado en la ventana y no cuenta en «N pistas».
+- Primero se escriben todas las nuevas y solo entonces se retiran las viejas a Copias. Las que no quepan en Copias se quedan en su carpeta. Si falla la escritura, la cara queda como estaba.
+- **Canción ya convertida. PENDIENTE de Vicent.** Propuesta: su archivo no se toca nunca, esté donde esté, y la canción corregida entra como nueva y pendiente. La ventana avisa antes de cuántas son.
+- Es una operación con Deshacer, que devuelve los cortes, las canciones y sus ajustes de antes.
 
 ### Convertir
 
@@ -97,7 +101,7 @@ No se muestran secciones de una sola pista.
 - El orden dentro de una cara es siempre el del disco, aunque la lista esté ordenada por otra cosa.
 - Lo separado antes de esta versión no se agrupa solo.
 - «Toda la cara» solo existe por pico. Por sonoridad se queda «Cada pista».
-- El valor de partida del volumen es el de Ajustes. «Toda la cara» no se activa sola.
+- El valor de partida del volumen es el de la grabación o el de Ajustes. «Toda la cara» no se activa sola.
 
 ## Lo que queda a quien lo construya
 
