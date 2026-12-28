@@ -5340,7 +5340,14 @@ export default function App(): React.JSX.Element {
     (contentIds: string[]) => void autoMarkTracks(queryClient, contentIds),
   )
   const onOpenRename = useStableCallback(overlays.openRename)
-  const onSplitSide = useStableCallback(() => openSplitSide(selected))
+  // A side opens on the cuts it has. One whose songs have all left is a track again, and is cut
+  // from the start.
+  const splitOrRecut = (track: TrackItem | null): void =>
+    openSplitSide(
+      track,
+      track && recordings.has(track.id) ? sideOfRecording(listedSides, track.id) : undefined,
+    )
+  const onSplitSide = useStableCallback(() => splitOrRecut(selected))
   const onRecutSide = useStableCallback(() => openSplitSide(selected, openSide))
   // How the last trim or rename over a selection ended, said under its button.
   type BulkDone = {
@@ -7544,7 +7551,7 @@ export default function App(): React.JSX.Element {
           canConvert={targets.length > 1 ? canProcessAll : canProcessSelected}
           onConvert={() => convertFromMenu(menu.track)}
           // The new tracks open in Lista, and leaving the player ejects both decks.
-          onSplitSide={inPlayer ? undefined : () => openSplitSide(menu.track)}
+          onSplitSide={inPlayer ? undefined : () => splitOrRecut(menu.track)}
           onSearch={onSearchTrack}
           searchTargets={webSearchTargets(
             settings?.searchProviders ?? DEFAULT_SEARCH_PROVIDERS,
