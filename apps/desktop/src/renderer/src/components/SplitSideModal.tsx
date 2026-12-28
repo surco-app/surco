@@ -254,6 +254,8 @@ export function SplitSideModal({
     side: Side
     // The rows of its songs still in the list.
     tracks: TrackItem[]
+    // Whether the file of a song is a finished one, which the new cuts leave where it is.
+    isFinished?: (song: TrackItem) => boolean
     write: (pieces: SplitPiece[], plan: RecutPiece[]) => ReturnType<typeof window.api.resplitSide>
     onRecut: (recut: Recut) => void
   }
@@ -310,7 +312,7 @@ export function SplitSideModal({
   const listed = tracks.map((_, i) => i).filter((i) => !isGone(i))
   const releaseChanged = !!recut && !sameMatch(match, untouched, listed)
   const asItWas = !!plan && !!songs && sameSongs(plan, songs) && !releaseChanged
-  const comeBack = plan && songRows ? convertedAgain(plan, songRows) : 0
+  const comeBack = plan && songRows ? convertedAgain(plan, songRows, recut?.isFinished) : 0
   // Kept as a second, so the lane stays by the same music when the number changes.
   const [lookingAt, setLookingAt] = useState(0)
   const selected = nearestCut(cuts, lookingAt)

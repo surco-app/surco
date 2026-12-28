@@ -33179,6 +33179,63 @@ describe('splitting a recorded side', () => {
       expect(after?.songs[0].path).toBe(file('A1 One (2)'))
     }, 15_000)
 
+    const startOver = async (at: number): Promise<void> => {
+      fireEvent.contextMenu(screen.getAllByTestId('track-row')[at])
+      fireEvent.click(await screen.findByTestId('track-menu-startover'))
+      await waitFor(() => expect(screen.queryByTestId('track-menu-startover')).toBeNull())
+      await act(async () => new Promise((resolve) => setTimeout(resolve, 50)))
+    }
+
+    // Started over, its row is as if just dropped, but the file is still the DJ's finished one.
+    it('leaves the file of a finished song that started over, and warns of it', async () => {
+      const processTrack = inPlace()
+      await reopenSide({ processTrack })
+      fireEvent.click(screen.getByTestId('split-side-cancel'))
+      await waitFor(() => expect(screen.queryByTestId('split-side-modal')).toBeNull())
+      await convertRow(1, processTrack)
+      await startOver(1)
+      await openCuts()
+      nudge(0)
+      expect(screen.getByTestId('split-side-converted')).toHaveTextContent(/^1\b/)
+      await update()
+      expect(resplitSide.mock.calls[0][2]).toEqual([songPaths[1]])
+      expect(resplitSide.mock.calls[0][3]).toBe(songPaths[1])
+      await waitFor(() => expect(rowKinds()).toEqual([null, 'song', 'song', 'song', null]))
+      expect((await saved()).paths).toContain(songPaths[0])
+    }, 15_000)
+
+    it.each([
+      ['in the list', async () => {}],
+      [
+        'taken off it',
+        async () => {
+          fireEvent.click(screen.getAllByTestId('track-row')[1])
+          await waitFor(() => expect(selectedRowIndexes()).toEqual([1]))
+          runMenu('remove')
+          await waitFor(() => expect(rowKinds()).toEqual([null, 'song', 'song']))
+        },
+      ],
+    ])(
+      'an undo keeps a new song finished and started over, %s',
+      async (_, leave) => {
+        const processTrack = inPlace()
+        await reopenSide({ processTrack })
+        nudge(0)
+        await update()
+        await waitFor(() => expect(rowKinds()).toEqual([null, 'song', 'song', 'song']))
+        await convertRow(1, processTrack)
+        await startOver(1)
+        await leave()
+        // From its own notice, since the keyboard would first bring back the row.
+        const text = i18n.t('header.batchUpdated', { count: 3 })
+        const notice = screen.getAllByTestId('app-notice').find((n) => n.textContent?.includes(text))
+        fireEvent.click(within(notice as HTMLElement).getByTestId('app-notice-action'))
+        await waitFor(() => expect(undoResplit).toHaveBeenCalledTimes(1))
+        expect(undoResplit.mock.calls[0][2]).toEqual([songPaths[0]])
+      },
+      15_000,
+    )
+
     // The row of a song converted in place only shows a thumbnail of the art in its file.
     const settled = (): Promise<void> =>
       act(async () => new Promise((resolve) => setTimeout(resolve, 100)))

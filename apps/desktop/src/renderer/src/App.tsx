@@ -1372,6 +1372,9 @@ export default function App(): React.JSX.Element {
   // The files in Music whose row left the list: an undo of the cuts that wrote one must not
   // delete it, and main does not ask Music.
   const leftInMusic = useRef(new Set<string>())
+  // The finished files of rows that started over, which no longer say so: new cuts must not set
+  // one aside.
+  const finishedFiles = useRef(new Set<string>())
   // The new id of each row that started over, for an undo that knows the old one.
   const startedOver = useRef<[from: string, to: string][]>([])
   const {
@@ -1418,6 +1421,8 @@ export default function App(): React.JSX.Element {
     onForget: (id, rebuiltAs) => {
       renameSideRow(id, rebuiltAs)
       startedOver.current.push([id, rebuiltAs])
+      const old = tracksRef.current.find((t) => t.id === id)
+      if (sides.length > 0 && old && isDelivery(old)) finishedFiles.current.add(old.inputPath)
       discogsPrefetched.current.delete(id)
       viewCache.current.delete(id)
       forgetAutoMatch(id)
@@ -4741,15 +4746,17 @@ export default function App(): React.JSX.Element {
       recutting.current = new Set([...recutting.current].filter((id) => !mine.has(id)))
     }
   }
+  const isFinished = (song: TrackItem): boolean =>
+    isDelivery(song) || finishedFiles.current.has(song.inputPath)
   const writeRecut = useStableCallback(
     (track: TrackItem, side: Side, pieces: SplitPiece[], plan: RecutPiece[]) =>
       holdingSongs(songIds(side), async () => {
         const rows = filesNow()
         const songs = presentSongs(side, rows)
-        const retire = filesToRetire(plan, side, sides, rows)
+        const retire = filesToRetire(plan, side, sides, rows, isFinished)
         if (pieces.length === 0 && retire.length === 0)
           return { paths: [], backups: [], left: [], undo: '' }
-        const beside = songs.find((song) => !isDelivery(song))?.inputPath ?? null
+        const beside = songs.find((song) => !isFinished(song))?.inputPath ?? null
         try {
           for (const path of retire) await releaseFileRef.current(path)
           return await window.api.resplitSide(track.inputPath, pieces, retire, beside)
@@ -4783,7 +4790,7 @@ export default function App(): React.JSX.Element {
     const leaving = songs.filter(
       (song) =>
         !keptIds.has(song.id) &&
-        !isDelivery(song) &&
+        !isFinished(song) &&
         !recordings.has(song.id) &&
         !left.includes(song.inputPath),
     )
@@ -4908,6 +4915,7 @@ export default function App(): React.JSX.Element {
     return {
       side,
       tracks: presentSongs(side, filesView),
+      isFinished,
       write: (pieces: SplitPiece[], plan: RecutPiece[]) => writeRecut(track, side, pieces, plan),
       onRecut: (recut: Recut) => {
         setSplitSide(null)
@@ -4937,7 +4945,8 @@ export default function App(): React.JSX.Element {
         // Split in turn, it is a recording, and none is ever deleted.
         if (sideOfRecording(sidesNow.current, newIds[i])) return true
         const row = pieceNow(i)
-        return row ? isDelivery(row) : leftInMusic.current.has(paths[i])
+        if (row) return isFinished(row)
+        return leftInMusic.current.has(paths[i]) || finishedFiles.current.has(paths[i])
       }
       try {
         return await holdingSongs([...new Set([...songIds(before), ...newIds])], async () => {

@@ -87,16 +87,23 @@ export function isDelivery({
   return !!inputBaked || !!musicPersistentId || inputPath === outputPath
 }
 
-export function isConverted(track: TrackItem): boolean {
-  return !!track.outputPath || isDelivery(track)
+export function isConverted(track: TrackItem, isFinished = isDelivery): boolean {
+  return !!track.outputPath || isFinished(track)
 }
 
-export function retiredPaths(plan: RecutPiece[], side: Side, tracks: TrackItem[]): string[] {
+// `isFinished` here and below is isDelivery for whoever knows of a finished file more than its
+// row says.
+export function retiredPaths(
+  plan: RecutPiece[],
+  side: Side,
+  tracks: TrackItem[],
+  isFinished = isDelivery,
+): string[] {
   const kept = new Set(plan.flatMap((piece) => (piece.kind === 'keep' ? [piece.trackId] : [])))
   const replaced = side.songs.filter(({ trackId }) => !kept.has(trackId))
   return replaced.flatMap(({ trackId }) => {
     const track = tracks.find((t) => t.id === trackId)
-    return track && !isDelivery(track) ? [track.inputPath] : []
+    return track && !isFinished(track) ? [track.inputPath] : []
   })
 }
 
@@ -106,10 +113,11 @@ export function filesToRetire(
   side: Side,
   sides: Side[],
   tracks: TrackItem[],
+  isFinished = isDelivery,
 ): string[] {
   const ids = new Set(sides.map(({ recordingId }) => recordingId))
   const recordings = new Set(tracks.filter((t) => ids.has(t.id)).map((t) => t.inputPath))
-  return retiredPaths(plan, side, tracks).filter((path) => !recordings.has(path))
+  return retiredPaths(plan, side, tracks, isFinished).filter((path) => !recordings.has(path))
 }
 
 // Whether the new cuts leave the songs just as they are.
@@ -121,10 +129,14 @@ export function sameSongs(plan: RecutPiece[], songs: SideSong[]): boolean {
 }
 
 // The converted songs whose correction comes in as a new one, still to convert.
-export function convertedAgain(plan: RecutPiece[], tracks: TrackItem[]): number {
+export function convertedAgain(
+  plan: RecutPiece[],
+  tracks: TrackItem[],
+  isFinished = isDelivery,
+): number {
   return plan.filter((piece) => {
     const from = piece.kind === 'write' && tracks.find((t) => t.id === piece.from)
-    return from && isConverted(from)
+    return from && isConverted(from, isFinished)
   }).length
 }
 
