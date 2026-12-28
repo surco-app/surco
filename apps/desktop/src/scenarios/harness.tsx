@@ -1563,6 +1563,8 @@ export function bootMain(options: ScenarioOptions): MainBoot {
           rootLibraries,
           pending: pendingLibraryTargets,
         }),
+      // No date is remembered here: the caches ask the disk each time.
+      noteWritten: async () => {},
     })
     registerTrashIpc(trash, mediaAccess, { followEngineSize })
     registerShellIpc(

@@ -3691,6 +3691,7 @@ function registerIpc(): void {
         pending: pendingLibraryTargets,
       })
     },
+    noteWritten: fileSignatures.changed,
   })
 }
 

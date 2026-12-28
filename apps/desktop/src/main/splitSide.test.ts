@@ -345,6 +345,7 @@ describe('splitSide', () => {
       keepAwake: { hold: (work) => work(() => {}) },
       trash: { stash: vi.fn(), restore: vi.fn(), list: vi.fn() },
       usedByLibraries: async (paths) => paths.map(() => false),
+      noteWritten: async () => {},
     })
     const call = (channel: string, ...args: unknown[]): unknown =>
       vi

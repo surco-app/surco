@@ -744,8 +744,14 @@ export function registerSplitSideIpc(host: {
   keepAwake: Pick<KeepAwake, 'hold'>
   trash: Pick<SurcoTrash, 'stash' | 'restore' | 'list'>
   usedByLibraries: (paths: string[]) => Promise<boolean[]>
+  noteWritten: (path: string) => Promise<unknown>
 }): void {
   const splits = createAnalysisCancelRegistry()
+
+  // Every analysis is kept by path and remembered date, and here a path can come to hold other
+  // audio, so its date is asked again before the window reads the new rows.
+  const noteMoved = (paths: string[]): Promise<unknown> =>
+    Promise.all([...new Set(paths)].map((path) => host.noteWritten(path).catch(() => undefined)))
 
   // Like the repair preview, not run through analysisLimiter: it lasts as long as a
   // conversion and would hold a slot the editor's reads are waiting for.
@@ -801,6 +807,7 @@ export function registerSplitSideIpc(host: {
       splitSide(inputPath, pieces, signal, host.tmpFiles),
     )
     host.media.allowAll(written)
+    await noteMoved(written)
     return written
   })
 
@@ -820,6 +827,7 @@ export function registerSplitSideIpc(host: {
       resplitSide(inputPath, pieces, retire, folder, { trash, usedByLibraries, tmpFiles }, signal),
     )
     host.media.allowAll(done.paths)
+    await noteMoved([...retire, ...done.paths])
     return done
   })
 
@@ -832,6 +840,7 @@ export function registerSplitSideIpc(host: {
       undoResplit(inputPath, undo, keep, { trash, usedByLibraries }),
     )
     host.media.allowAll(done.notRemoved)
+    await noteMoved([...files, ...done.notRemoved])
     return done
   })
 
