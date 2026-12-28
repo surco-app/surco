@@ -4927,6 +4927,8 @@ export default function App(): React.JSX.Element {
       write: (pieces: SplitPiece[], plan: RecutPiece[]) => writeRecut(track, side, pieces, plan),
       onRecut: (recut: Recut) => {
         setSplitSide(null)
+        // Where the new songs are, as after a split from the start.
+        selectSource(null)
         applyRecut(track, side, recut)
       },
     }
@@ -5358,12 +5360,11 @@ export default function App(): React.JSX.Element {
   )
   const onOpenRename = useStableCallback(overlays.openRename)
   // A side opens on the cuts it has. One whose songs have all left is a track again, and is cut
-  // from the start.
-  const splitOrRecut = (track: TrackItem | null): void =>
-    openSplitSide(
-      track,
-      track && recordings.has(track.id) ? sideOfRecording(listedSides, track.id) : undefined,
-    )
+  // from the start. In the tab of a program too, though its list draws no sides.
+  const splitOrRecut = (track: TrackItem | null): void => {
+    const side = track?.inFiles ? sideOfRecording(sides, track.id) : undefined
+    openSplitSide(track, side && presentSongs(side, filesView).length > 0 ? side : undefined)
+  }
   const onSplitSide = useStableCallback(() => splitOrRecut(selected))
   const onRecutSide = useStableCallback(() => openSplitSide(selected, openSide))
   // How the last trim or rename over a selection ended, said under its button.

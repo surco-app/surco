@@ -33067,7 +33067,7 @@ describe('splitting a recorded side', () => {
       fireEvent.click(await screen.findByTestId('track-menu-split-side'))
     }
     // A new split would take the songs out of the side and leave the undo of its cuts behind.
-    it.each([
+    const waysToSplit: [string, () => Promise<void>][] = [
       ['its row menu', splitFromMenu],
       [
         'the palette',
@@ -33080,7 +33080,8 @@ describe('splitting a recorded side', () => {
         },
       ],
       ['the shortcut', async () => runMenu('split-side')],
-    ])(
+    ]
+    it.each(waysToSplit)(
       'opens the cuts the side has from %s',
       async (_, open) => {
         const splitSide = vi.fn().mockResolvedValue([file('x1'), file('x2')])
@@ -33099,15 +33100,62 @@ describe('splitting a recorded side', () => {
       15_000,
     )
 
-    it('splits from the start a recording whose songs have all left the list', async () => {
-      await reopenSide()
-      fireEvent.click(screen.getByTestId('split-side-cancel'))
-      await waitFor(() => expect(screen.queryByTestId('split-side-modal')).toBeNull())
+    // The new songs are in Tracks, and there they are looked for.
+    it.each(waysToSplit)(
+      'opens the cuts the side has in the tab of a program from %s, and goes to its songs',
+      async (_, open) => {
+        const splitSide = vi.fn().mockResolvedValue([file('x1'), file('x2')])
+        await reopenSide({
+          splitSide,
+          dj: djReads({
+            engine: {
+              available: vi.fn<ProgramReads['available']>().mockResolvedValue(true),
+              tree: vi
+                .fn<ProgramReads['tree']>()
+                .mockResolvedValue([{ id: '7', name: 'Rips', kind: 'playlist', count: 1 }]),
+              playlist: vi
+                .fn<ProgramReads['playlist']>()
+                .mockResolvedValue([{ path: recording, separator: false, meta: {} }]),
+            },
+          }),
+        })
+        fireEvent.click(screen.getByTestId('split-side-cancel'))
+        await waitFor(() => expect(screen.queryByTestId('split-side-modal')).toBeNull())
+        // Left on a song that the new cuts write again.
+        fireEvent.click(screen.getAllByTestId('track-row')[1])
+        await waitFor(() => expect(selectedRowIndexes()).toEqual([1]))
+        fireEvent.click(await screen.findByTestId('source-rail-engine'))
+        fireEvent.click(await screen.findByTestId('source-node-7'))
+        await waitFor(() => expect(rowKinds()).toEqual([null]))
+        fireEvent.click(screen.getAllByTestId('track-row')[0])
+        await waitFor(() => expect(selectedRowIndexes()).toEqual([0]))
+        await open()
+        await screen.findByTestId('split-side-track-1')
+        expect(screen.queryByTestId('split-side-track-3')).toBeNull()
+        nudge(0)
+        await update()
+        expect(resplitSide).toHaveBeenCalledTimes(1)
+        expect(splitSide).not.toHaveBeenCalled()
+        await waitFor(() => expect(rowKinds()).toEqual([null, 'song', 'song', 'song']))
+        expect(screen.queryByTestId('source-node-7')).toBeNull()
+        expect((await saved()).side?.songs.map(({ path }) => path)).toEqual(songPaths)
+      },
+      15_000,
+    )
+
+    const removeSongs = async (): Promise<void> => {
       fireEvent.click(screen.getAllByTestId('track-row')[1])
       fireEvent.click(screen.getAllByTestId('track-row')[3], { shiftKey: true })
       await waitFor(() => expect(selectedRowIndexes()).toEqual([1, 2, 3]))
       runMenu('remove')
       await waitFor(() => expect(rowKinds()).toEqual([null]))
+    }
+
+    it('splits from the start a recording whose songs have all left the list', async () => {
+      await reopenSide()
+      fireEvent.click(screen.getByTestId('split-side-cancel'))
+      await waitFor(() => expect(screen.queryByTestId('split-side-modal')).toBeNull())
+      await removeSongs()
       await splitFromMenu()
       expect(await screen.findByTestId('split-side-track-3')).toBeInTheDocument()
     }, 15_000)
@@ -33749,29 +33797,13 @@ describe('splitting a recorded side', () => {
 
     it('forgets the change of cuts once the recording is split again from the start', async () => {
       const splitSide = vi.fn().mockResolvedValue([file('x1'), file('x2')])
-      await reopenSide({
-        splitSide,
-        dj: djReads({
-          engine: {
-            available: vi.fn<ProgramReads['available']>().mockResolvedValue(true),
-            tree: vi
-              .fn<ProgramReads['tree']>()
-              .mockResolvedValue([{ id: '7', name: 'Rips', kind: 'playlist', count: 1 }]),
-            playlist: vi
-              .fn<ProgramReads['playlist']>()
-              .mockResolvedValue([{ path: recording, separator: false, meta: {} }]),
-          },
-        }),
-      })
+      await reopenSide({ splitSide })
       nudge(0)
       await update()
       await saved()
-      // In the tab of a program the recording is one more track, cut from the start.
-      fireEvent.click(await screen.findByTestId('source-rail-engine'))
-      fireEvent.click(await screen.findByTestId('source-node-7'))
-      await waitFor(() => expect(rowKinds()).toEqual([null]))
-      fireEvent.contextMenu(screen.getAllByTestId('track-row')[0])
-      fireEvent.click(await screen.findByTestId('track-menu-split-side'))
+      await waitFor(() => expect(rowKinds()).toEqual([null, 'song', 'song', 'song']))
+      await removeSongs()
+      await splitFromMenu()
       await screen.findByTestId('split-side-track-1')
       fireEvent.click(screen.getByTestId('split-side-split'))
       await waitFor(async () =>
