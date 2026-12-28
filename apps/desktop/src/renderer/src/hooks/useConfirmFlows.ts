@@ -238,6 +238,7 @@ interface ConfirmFlows {
     destination?: Destination,
     declick?: DeclickConfig,
     again?: boolean,
+    onStarted?: () => void,
   ) => void
   // The single-track counterpart of askConvertAll: it decides overwrite the same way,
   // then runs the conversion the caller wired (donate nudge, re-encode) rather than the
@@ -690,6 +691,7 @@ export function useConfirmFlows({
     picked?: Destination,
     declick?: DeclickConfig,
     again = false,
+    onStarted?: () => void,
   ): void {
     const loose = holdsLooseTrack(targets)
     const destination = runDestination(loose, picked)
@@ -738,6 +740,7 @@ export function useConfirmFlows({
 
     function confirmConvertAll(lossyReencode: boolean, lossyReplaceConfirmed: boolean): void {
       const run = (): void => {
+        onStarted?.()
         if (lossyReplaceConfirmed)
           void processAll(targets, format, normalize, destination, declick, again, true)
         else void processAll(targets, format, normalize, destination, declick, again)

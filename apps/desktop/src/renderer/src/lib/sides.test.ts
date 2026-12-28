@@ -239,6 +239,25 @@ describe('what stands for a side in the list', () => {
     expect(emptiedRecordings([loose], sides, [loose, rec])).toEqual([])
   })
 
+  it('keeps a recording while a song of its own that was split in turn is listed', () => {
+    const inner = {
+      ...side(),
+      recordingId: 'two',
+      songs: [{ trackId: 'two-a', startSec: 0, endSec: 9, declick: off }],
+    }
+    const piece = track('two-a')
+    const nested = [...list, piece]
+    // Whichever side was split first.
+    for (const both of [
+      [side(), inner],
+      [inner, side()],
+    ]) {
+      expect(emptiedRecordings([one], both, nested)).toEqual([])
+      expect(ids(emptiedRecordings([piece], both, nested))).toEqual(['two'])
+      expect(ids(emptiedRecordings([one, piece], both, nested)).sort()).toEqual(['rec', 'two'])
+    }
+  })
+
   it('gives back what it was given with no sides, without walking the list', () => {
     const unread = new Proxy([rec], {
       get() {

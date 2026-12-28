@@ -239,7 +239,6 @@ export interface CommandDeps {
   canReviewList: boolean
   // The editor's split-button picks, read at run time so ⌘⏎ honors them.
   editorFormatRef: { readonly current: FormatSetting | null }
-  editorDestinationRef: { readonly current: Destination | null }
   editorDestinationPickRef: { readonly current: Destination | null }
   editorNormalizeRef: { readonly current: NormalizeConfig | null }
   editorDeclickRef: { readonly current: DeclickConfig | null }
@@ -456,7 +455,6 @@ export function buildCommands(deps: CommandDeps): Command[] {
     cancelBatch,
     canReviewList,
     editorFormatRef,
-    editorDestinationRef,
     editorDestinationPickRef,
     editorNormalizeRef,
     editorDeclickRef,
@@ -1003,7 +1001,7 @@ export function buildCommands(deps: CommandDeps): Command[] {
           selected.id,
           editorFormatRef.current ?? undefined,
           editorNormalizeRef.current ?? undefined,
-          editorDestinationRef.current ?? undefined,
+          undefined,
           editorDeclickRef.current ?? undefined,
           () => moveSelection(1),
         )

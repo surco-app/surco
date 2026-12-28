@@ -293,6 +293,7 @@ function renderEditor(
     copiedMetaTitle?: string | null
     filesOpen?: boolean
     libraryCopyAction?: React.ComponentProps<typeof Editor>['libraryCopyAction']
+    standsForSongs?: boolean
     selectedTracks?: TrackItem[]
   } = {},
 ): {
@@ -379,6 +380,7 @@ function renderEditor(
         onChange={onChange}
         onProcess={onProcess}
         libraryCopyAction={props.libraryCopyAction}
+        standsForSongs={props.standsForSongs}
         onUpdateLibraryCopy={onUpdateLibraryCopy}
         onLibraryCopyAction={onLibraryCopyAction}
         libraryCopyPicks={picks}
@@ -7711,6 +7713,7 @@ describe('Editor Apple Music library section', () => {
     filesOpen,
     editorSections,
     libraryCopyAction,
+    standsForSongs,
   }: {
     here: LoudnessResult | null
     library: LoudnessResult | null
@@ -7732,6 +7735,7 @@ describe('Editor Apple Music library section', () => {
     filesOpen?: boolean
     editorSections?: Settings['editorSections']
     libraryCopyAction?: React.ComponentProps<typeof Editor>['libraryCopyAction']
+    standsForSongs?: boolean
   }): {
     api: Record<string, unknown>
     onProcess: ReturnType<typeof vi.fn>
@@ -7808,6 +7812,7 @@ describe('Editor Apple Music library section', () => {
         filesOpen,
         editorSections,
         libraryCopyAction,
+        standsForSongs,
       },
     )
     return {
@@ -8379,6 +8384,29 @@ describe('Editor Apple Music library section', () => {
     )
     expect(onProcess).toHaveBeenCalled()
     expect(onUpdateLibraryCopy).not.toHaveBeenCalled()
+  })
+
+  // Its songs are what converts. Stamped, the recording would still be written over that copy
+  // once its songs left the list and it was a track again.
+  it('leaves the recording of a side unmarked when its button would replace the copy', async () => {
+    const { onChange, onProcess } = renderWithLibraryCopy({
+      here: aifLoudness,
+      library: wavLoudness,
+      hereDuration: 300,
+      libraryDuration: 300,
+      standsForSongs: true,
+    })
+    const body = screen.getByTestId('process-btn')
+    await waitFor(() => {
+      expect(body).toHaveTextContent(/^Replace$/)
+      expect(body).not.toHaveAttribute('aria-disabled')
+    })
+    fireEvent.click(body)
+    expect(onProcess).toHaveBeenCalledTimes(1)
+    expect(onProcess.mock.calls[0][2]).toBeUndefined()
+    expect(onChange).not.toHaveBeenCalledWith(
+      expect.objectContaining({ replacesPath: expect.anything() }),
+    )
   })
 
   it('updates a worse copy once Update is picked for it from the menu', async () => {

@@ -31516,30 +31516,128 @@ describe('splitting a recorded side', () => {
       await waitFor(() => expect(screen.getByTestId('analyze-quality')).toBeDisabled())
     })
 
-    it('converts the songs also from the tab of a program that holds the recording', async () => {
-      const processTrack = converting()
-      await sideAndTrack({
-        processTrack,
-        dj: djReads({
-          engine: {
-            available: vi.fn<ProgramReads['available']>().mockResolvedValue(true),
-            tree: vi
-              .fn<ProgramReads['tree']>()
-              .mockResolvedValue([{ id: '7', name: 'Rips', kind: 'playlist', count: 1 }]),
-            playlist: vi
-              .fn<ProgramReads['playlist']>()
-              .mockResolvedValue([{ path: '/music/Side A.wav', separator: false, meta: {} }]),
-          },
-        }),
-      })
+    const inEngine = (paths: string[]): Record<string, unknown> => ({
+      dj: djReads({
+        engine: {
+          available: vi.fn<ProgramReads['available']>().mockResolvedValue(true),
+          tree: vi
+            .fn<ProgramReads['tree']>()
+            .mockResolvedValue([{ id: '7', name: 'Rips', kind: 'playlist', count: paths.length }]),
+          playlist: vi
+            .fn<ProgramReads['playlist']>()
+            .mockResolvedValue(paths.map((path) => ({ path, separator: false, meta: {} }))),
+        },
+      }),
+    })
+    const openEngine = async (rows: number): Promise<void> => {
       fireEvent.click(await screen.findByTestId('source-rail-engine'))
       fireEvent.click(await screen.findByTestId('source-node-7'))
-      await waitFor(() => expect(rowKinds()).toEqual([null]))
+      await waitFor(() => expect(rowKinds()).toEqual(Array(rows).fill(null)))
       fireEvent.click(row(0))
       await waitFor(() => expect(selectedRowIndexes()).toEqual([0]))
+    }
+
+    it('converts the songs also from the tab of a program that holds the recording', async () => {
+      const processTrack = converting()
+      await sideAndTrack({ processTrack, ...inEngine(['/music/Side A.wav']) })
+      await openEngine(1)
       runMenu('process-current')
       await waitFor(() => expect(processTrack).toHaveBeenCalledTimes(2))
       expect(convertedPaths(processTrack)).toEqual(pieces)
+    })
+
+    // That playlist holds the recording and not its songs, so an edit of them would change
+    // rows it does not show and leave the picked one as it was.
+    it('matches the rows picked in the tab of a program, not the songs', async () => {
+      const rememberAutoMatch = vi.fn<Api['rememberAutoMatch']>().mockResolvedValue(null)
+      await sideAndTrack({
+        getSettings: vi.fn().mockResolvedValue(settings({ discogsToken: 'tok' })),
+        rememberAutoMatch,
+        ...inEngine(['/music/Side A.wav', '/music/Other.wav']),
+      })
+      await openEngine(2)
+      fireEvent.click(row(1), { shiftKey: true })
+      await waitFor(() => expect(selectedRowIndexes()).toEqual([0, 1]))
+      fireEvent.click(await screen.findByTestId('auto-match'))
+      await waitFor(() => expect(rememberAutoMatch).toHaveBeenCalledTimes(2), { timeout: 3000 })
+      expect(rememberAutoMatch.mock.calls.map(([path]) => path).sort()).toEqual([
+        '/music/Other.wav',
+        '/music/Side A.wav',
+      ])
+    })
+
+    it('offers no match in the tab of a program for a recording tagged by hand', async () => {
+      await sideAndTrack({
+        getSettings: vi.fn().mockResolvedValue(settings({ discogsToken: 'tok' })),
+        ...inEngine(['/music/Side A.wav']),
+      })
+      fireEvent.change(await screen.findByTestId('field-title'), { target: { value: 'By hand' } })
+      await openEngine(1)
+      await waitFor(() => expect(screen.getByTestId('auto-match')).toBeDisabled())
+    })
+
+    it('edits the text of the rows picked in the tab of a program, not of the songs', async () => {
+      await sideAndTrack(inEngine(['/music/Side A.wav', '/music/Other.wav']))
+      await openEngine(2)
+      fireEvent.click(row(1), { shiftKey: true })
+      await waitFor(() => expect(selectedRowIndexes()).toEqual([0, 1]))
+      runMenu('find-replace')
+      expect(await screen.findByTestId('find-replace-scope')).toHaveTextContent(/\b2\b/)
+    })
+
+    // Where the recording goes is for its own file: a library track is copied next to itself.
+    it.each([
+      ['its button', () => fireEvent.click(screen.getByTestId('convert-update-anyway'))],
+      [
+        'its row menu',
+        async () => {
+          fireEvent.contextMenu(row(0))
+          fireEvent.click(await screen.findByTestId('track-menu-convert'))
+        },
+      ],
+      ['the shortcut', () => runMenu('process-current')],
+    ])(
+      'sends the songs where Settings say from %s, though a library holds the recording',
+      async (_, convert) => {
+        const processTrack = converting()
+        await sideAndTrack({
+          processTrack,
+          libraryHolds: vi.fn<Api['libraryHolds']>(async (paths) =>
+            paths.map((path) => (path === '/music/Side A.wav' ? 'listed' : false)),
+          ),
+        })
+        expect(await screen.findByTestId('process-library')).toBeInTheDocument()
+        await convert()
+        await waitFor(() => expect(processTrack).toHaveBeenCalledTimes(2))
+        expect(convertedPaths(processTrack)).toEqual(pieces)
+        for (const [job] of processTrack.mock.calls)
+          expect(job).not.toHaveProperty('convertBesideOriginal', true)
+      },
+    )
+
+    it('edits the songs in place when that is what the command says', async () => {
+      const processTrack = converting()
+      await sideAndTrack({ processTrack })
+      runMenu('convert-edit-original')
+      fireEvent.click(await screen.findByTestId('confirm-ok'))
+      await waitFor(() => expect(processTrack).toHaveBeenCalledTimes(2))
+      for (const [job] of processTrack.mock.calls)
+        expect(job).toHaveProperty('overwriteOriginal', true)
+    })
+
+    it('moves on from a side once its conversion starts, not while it asks', async () => {
+      const processTrack = converting()
+      await sideAndTrack({
+        processTrack,
+        getSettings: vi.fn().mockResolvedValue(settings({ overwriteOriginal: true })),
+      })
+      await fold()
+      runMenu('process-current')
+      const accept = await screen.findByTestId('confirm-ok')
+      expect(selectedRowIndexes()).toEqual([0])
+      fireEvent.click(accept)
+      await waitFor(() => expect(selectedRowIndexes()).toEqual([1]))
+      await waitFor(() => expect(convertedPaths(processTrack)).toEqual(pieces))
     })
 
     it('trashes the songs that sound fake, never the recording', async () => {

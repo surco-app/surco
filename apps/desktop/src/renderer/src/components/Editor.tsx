@@ -250,6 +250,9 @@ interface Props {
   // What converting the selection runs on, where it is not the selected rows themselves: a
   // vinyl side stands for its songs.
   convertTracks?: TrackItem[]
+  // The open track is the recording of a side: converting it converts its songs, so no library
+  // copy of the recording is written.
+  standsForSongs?: boolean
   onApplyMatches?: (
     patches: { id: string; patch: ReleaseMetaPatch }[],
     provider: SearchProviderId,
@@ -505,6 +508,7 @@ export const Editor = memo(function Editor({
   searchInputRef,
   selectedTracks,
   convertTracks = selectedTracks,
+  standsForSongs = false,
   onApplyMatches,
   onProcessAll,
   onAddAllToAppleMusic,
@@ -2529,6 +2533,10 @@ export const Editor = memo(function Editor({
   }
   const runLibraryAction = (action: LibraryCopyAction, onStarted?: () => void) => {
     if (!libraryTarget || libraryTarget.held) return
+    if (standsForSongs) {
+      onProcess(format, onStarted)
+      return
+    }
     if (action === 'update') {
       onUpdateLibraryCopy?.(copyRefOf(libraryTarget))
       onStarted?.()

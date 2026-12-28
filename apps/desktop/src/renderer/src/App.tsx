@@ -3381,7 +3381,10 @@ export default function App(): React.JSX.Element {
     () => withoutRecordings(scopeRows, listedSides),
     [scopeRows, listedSides],
   )
-  const countedTracks = useMemo(() => distinctById(countedRows), [countedRows])
+  const countedTracks = useMemo(
+    () => (countedRows === scopeRows ? scopeTracks : distinctById(countedRows)),
+    [countedRows, scopeRows, scopeTracks],
+  )
   // Keyed by its ids, so a change to any row does not start the sweeps over.
   const recordingKey = useMemo(
     () => [...recordingIds(listedSides, filesView)].join('\n'),
@@ -4093,14 +4096,17 @@ export default function App(): React.JSX.Element {
     return dimmedSides.size === 0 ? outside : new Set([...outside, ...dimmedSides])
   }, [visibleTracks, filterSelection, filterFacts, dimmedSides])
   const selectedSongs = useMemo(() => songsFor(selectedTracks), [songsFor, selectedTracks])
+  // What an edit or a match of the selection acts on. The tab of a program lists the recording
+  // as one more track, with no songs of its own.
+  const editedSelection = browser.source === null ? selectedSongs : selectedTracks
   // Find & Replace overwrites text tags across many rows, so it obeys the same rule as the
   // other bulk actions: a deliberate multi-selection when there is one, else the visible
   // (filtered) rows — never the tracks the active filter is hiding. Reactive because the
   // open Find & Replace modal re-previews live as the set changes; the ref twin below
   // feeds the sweeps and stable callbacks that read at call time.
   const bulkTracks = useMemo(
-    () => (selectedTracks.length > 1 ? selectedSongs : listedTracks),
-    [selectedTracks, selectedSongs, listedTracks],
+    () => (selectedTracks.length > 1 ? editedSelection : listedTracks),
+    [selectedTracks, editedSelection, listedTracks],
   )
   bulkTracksRef.current = bulkTracks
   // What convert-all runs on. In Tracks the bulk scope; in a library only the picked rows,
@@ -4334,7 +4340,7 @@ export default function App(): React.JSX.Element {
   const { autoMatchButtonTracks, needsToken, tokenMissing, canProcessAll } = toolbarScopeFlags({
     source: browser.source,
     visibleTracks: listedTracks,
-    selectedTracks: selectedSongs,
+    selectedTracks: editedSelection,
     scopeTracks,
     settings,
     eligibleCount,
@@ -4412,7 +4418,7 @@ export default function App(): React.JSX.Element {
     enqueueAutoMatch(targets)
   })
   const onAutoMatchAll = useStableCallback(() =>
-    autoMatchTracks(browser.source === null ? bulkTracks : selectedSongs),
+    autoMatchTracks(browser.source === null ? bulkTracks : editedSelection),
   )
   const onOpenExport = useStableCallback(overlays.openExport)
   const onClearAll = useStableCallback(() =>
@@ -4757,7 +4763,8 @@ export default function App(): React.JSX.Element {
       id: string,
       format?: FormatSetting,
       normalize?: NormalizeConfig,
-      destination?: Destination,
+      // Only what the run must do whatever the editor's menu says; without it, that menu's.
+      asked?: Destination,
       declick?: DeclickConfig,
       // Runs the moment the conversion actually starts — immediately when it fires straight
       // through, or on confirm when an in-place overwrite asks first. process-current uses it
@@ -4767,9 +4774,20 @@ export default function App(): React.JSX.Element {
     ) => {
       const picked = tracksRef.current.filter((t) => t.id === id)
       if (songsFor(picked) !== picked) {
-        askConvertAll(picked, format, normalize, destination, declick)
+        // The menu starts from where the recording's own file goes, which says nothing of its
+        // songs, so only a pick by hand counts, as in a batch.
+        askConvertAll(
+          picked,
+          format,
+          normalize,
+          asked ?? editorDestinationPickRef.current ?? undefined,
+          declick,
+          false,
+          onStarted,
+        )
         return
       }
+      const destination = asked ?? editorDestinationRef.current ?? undefined
       askConvertOne(
         (lossyReplaceConfirmed) => {
           onStarted?.()
@@ -4806,7 +4824,7 @@ export default function App(): React.JSX.Element {
           selected.id,
           editorFormatRef.current ?? undefined,
           editorNormalizeRef.current ?? undefined,
-          destination ?? editorDestinationRef.current ?? undefined,
+          destination,
           editorDeclickRef.current ?? undefined,
           onStarted,
         )
@@ -4838,9 +4856,7 @@ export default function App(): React.JSX.Element {
     setLibraryCopyPicks((picks) => withTrackPick(picks, key, pick)),
   )
   const onUpdateLibraryCopy = useStableCallback((copy: LibraryCopyRef) => {
-    // That copy is of the recording: the button of a side converts its songs.
-    if (openSideSongs) onProcessSelected()
-    else if (selected) void updateLibraryCopy(selected.id, copy)
+    if (selected) void updateLibraryCopy(selected.id, copy)
   })
   // ⌘⏎ reads the editor's library action at run time, like the split-button picks.
   const editorLibraryRunRef = useRef<((onStarted?: () => void) => void) | null>(null)
@@ -4870,7 +4886,7 @@ export default function App(): React.JSX.Element {
       track.id,
       editorFormatRef.current ?? undefined,
       editorNormalizeRef.current ?? undefined,
-      editorDestinationRef.current ?? undefined,
+      undefined,
       editorDeclickRef.current ?? undefined,
     )
   })
@@ -7524,7 +7540,6 @@ export default function App(): React.JSX.Element {
       cancelBatch,
       canReviewList,
       editorFormatRef,
-      editorDestinationRef,
       editorDestinationPickRef,
       editorNormalizeRef,
       editorDeclickRef,
@@ -8789,6 +8804,7 @@ export default function App(): React.JSX.Element {
                               searchInputRef={searchInputRef}
                               selectedTracks={selectedTracks}
                               convertTracks={selectedSongs}
+                              standsForSongs={openSideSongs !== null}
                               onApplyMatches={onApplyMatches}
                               onProcessAll={onProcessAllSelected}
                               onAddAllToAppleMusic={onAddAllSelectedToAppleMusic}

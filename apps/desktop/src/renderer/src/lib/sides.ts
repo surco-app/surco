@@ -137,9 +137,21 @@ export function emptiedRecordings(
 ): TrackItem[] {
   if (sides.length === 0) return []
   const gone = new Set(leaving.map((t) => t.id))
-  return presentSides(sides, tracks).flatMap(({ recording, songs }) =>
-    !gone.has(recording.id) && songs.every((song) => gone.has(song.id)) ? [recording] : [],
-  )
+  const present = presentSides(sides, tracks)
+  const emptied: TrackItem[] = []
+  // A song split in turn leaves as the recording of its own side, which can then leave the side
+  // it came from with nothing.
+  let found: TrackItem[]
+  do {
+    found = present.flatMap(({ side, recording }) =>
+      !gone.has(recording.id) && presentSongs(side, tracks).every((song) => gone.has(song.id))
+        ? [recording]
+        : [],
+    )
+    for (const recording of found) gone.add(recording.id)
+    emptied.push(...found)
+  } while (found.length > 0)
+  return emptied
 }
 
 export function sideDial({ volume, each, declick }: Side): {
