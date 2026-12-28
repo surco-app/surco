@@ -32003,11 +32003,14 @@ describe('splitting a recorded side', () => {
     it('says the songs of a side are converted, and converts them again when asked', async () => {
       const processTrack = converting()
       await sideAndTrack({ processTrack })
-      fireEvent.click(within(await screen.findByTestId('side-editor')).getByTestId('process-btn'))
+      const convert = within(await screen.findByTestId('side-editor')).getByTestId('process-btn')
+      convert.focus()
+      fireEvent.click(convert)
       expect(await screen.findByTestId('verify-batch-verified')).toHaveTextContent(
         i18n.t('verify.batch.verified', { count: 2 }),
       )
       expect(screen.queryByTestId('process-btn')).toBeNull()
+      expect(screen.getByTestId('done-more')).toHaveFocus()
       fireEvent.click(screen.getByTestId('done-more'))
       fireEvent.click(await screen.findByTestId('process-format-mp3'))
       fireEvent.click(screen.getByTestId('process-btn'))

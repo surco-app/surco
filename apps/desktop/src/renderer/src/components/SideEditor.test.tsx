@@ -61,12 +61,14 @@ function mount(made: Side = side, over: Partial<Props> = {}) {
     onCleanUp: vi.fn(),
     onExportCollection: vi.fn(),
   }
-  const held: { tracks: TrackItem[]; update: (id: string, patch: Partial<TrackItem>) => void } = {
-    tracks: [],
-    update: () => {},
-  }
+  const held: {
+    tracks: TrackItem[]
+    update: (id: string, patch: Partial<TrackItem>) => void
+    show: (props: Partial<Props>) => void
+  } = { tracks: [], update: () => {}, show: () => {} }
   function Harness(): React.JSX.Element | null {
     const [tracks, setTracks] = useState([track('rec'), track('one'), track('two')])
+    const [shown, setShown] = useState(over)
     const updateTrack = useCallback(
       (id: string, patch: Partial<TrackItem>) =>
         setTracks((now) => now.map((t) => (t.id === id ? { ...t, ...patch } : t))),
@@ -75,6 +77,7 @@ function mount(made: Side = side, over: Partial<Props> = {}) {
     const { sides, add, change } = useSides({ tracks, updateTrack })
     held.tracks = tracks
     held.update = updateTrack
+    held.show = setShown
     if (sides.length === 0)
       return <button type="button" data-testid="split" onClick={() => add(made)} />
     const songs = presentSongs(sides[0], tracks)
@@ -90,7 +93,7 @@ function mount(made: Side = side, over: Partial<Props> = {}) {
         batchRun={null}
         onCancelBatch={vi.fn()}
         {...spies}
-        {...over}
+        {...shown}
       />
     )
   }
@@ -101,6 +104,7 @@ function mount(made: Side = side, over: Partial<Props> = {}) {
     ...spies,
     song,
     update: (id: string, p: Partial<TrackItem>) => act(() => held.update(id, p)),
+    show: (props: Partial<Props>) => act(() => held.show(props)),
   }
 }
 
@@ -223,6 +227,78 @@ describe('SideEditor', () => {
     expect(screen.getByTestId('export-success')).toHaveTextContent(
       i18n.t('verify.plainLine.exportedCount', { count: 1 }),
     )
+  })
+
+  const oneConverted = (over: Partial<TrackItem>, gate: ConvertGate = nothingLeft): void => {
+    const { song } = convertedSide()
+    const asked = [{ ...song('one'), ...over }]
+    cleanup()
+    mount(side, { gate, asked })
+  }
+
+  // Read as a conversion like any other, a song whose file came out wrong went unnoticed.
+  it('says the check of its only converted song failed', () => {
+    oneConverted({
+      verification: {
+        status: 'mismatch',
+        checks: [{ place: 'file', state: 'mismatch', detail: { key: 'fileMissing' } }],
+      },
+    })
+    expect(screen.getByTestId('verify-batch-mismatch')).toHaveTextContent(
+      i18n.t('verify.batch.mismatch', { count: 1 }),
+    )
+    expect(screen.getByTestId('export-success')).not.toHaveTextContent(
+      i18n.t('verify.plainLine.exportedCount', { count: 1 }),
+    )
+  })
+
+  it('says the check of its only converted song went well, and never offers to trash its cut', () => {
+    oneConverted({ verification: { status: 'ok', checks: [] } })
+    expect(screen.getByTestId('verify-batch-verified')).toHaveTextContent(
+      `✓ ${i18n.t('verify.batch.verified', { count: 1 })}`,
+    )
+    expect(screen.queryByTestId('clean-up-previous')).toBeNull()
+  })
+
+  // Asked for alone, a song no try could measure is tried again, so its button has work to do.
+  it('keeps its button over a single song that is asked to be measured again', () => {
+    const unmeasured = { ...track('one'), status: 'done' as const, normalize: each }
+    const asked = [{ ...unmeasured, normalizeUnmeasured: each }]
+    mount(side, {
+      asked,
+      gate: { ...nothingLeft, ready: asked },
+    })
+    expect(screen.getByTestId('process-btn')).toBeEnabled()
+  })
+
+  it('hands the focus from its button to the run, and on to what the run leaves', () => {
+    const { show } = mount()
+    screen.getByTestId('process-btn').focus()
+    show({ batchRun: { done: 0, total: 2 } })
+    expect(screen.getByTestId('batch-run-cancel')).toHaveFocus()
+    show({ batchRun: null })
+    expect(screen.getByTestId('process-btn')).toHaveFocus()
+  })
+
+  it('hands the focus from the run to its converted songs, and back when they convert again', () => {
+    const { show } = convertedSide()
+    show({ gate: nothingLeft, batchRun: { done: 1, total: 2 } })
+    screen.getByTestId('batch-run-cancel').focus()
+    show({ gate: nothingLeft, batchRun: null })
+    expect(screen.getByTestId('done-more')).toHaveFocus()
+    press('done-more')
+    expect(screen.getByTestId('process-format-aiff')).toHaveFocus()
+    show({ gate: nothingLeft, batchRun: { done: 0, total: 2 } })
+    expect(screen.getByTestId('batch-run-cancel')).toHaveFocus()
+  })
+
+  it('leaves the focus alone when it was not on what the run replaced', () => {
+    const { show } = mount()
+    screen.getByTestId('side-recut').focus()
+    show({ batchRun: { done: 0, total: 2 } })
+    expect(screen.getByTestId('side-recut')).toHaveFocus()
+    show({ batchRun: null })
+    expect(screen.getByTestId('side-recut')).toHaveFocus()
   })
 
   it('converts again with what is picked in its menu, and as Settings say with nothing picked', () => {

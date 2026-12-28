@@ -70,8 +70,10 @@ export function selectionStatus(
   // Whether the single open track counts as done (status 'done' and not edited since;
   // the staleness rule lives with the editor, which owns the convert button).
   done: boolean,
+  // The songs of a side are told as a selection even when only one is left, since the footer
+  // that shows them counts and does not speak of one file.
+  isMulti = (selectedTracks?.length ?? 0) > 1,
 ): SelectionStatus {
-  const isMulti = (selectedTracks?.length ?? 0) > 1
   const multiTracks = selectedTracks ?? []
   const showDone = isMulti
     ? multiTracks.length > 0 &&

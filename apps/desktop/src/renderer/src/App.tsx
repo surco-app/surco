@@ -8831,7 +8831,7 @@ export default function App(): React.JSX.Element {
                                 onConvert={() => onProcessSelected()}
                                 onConvertAgain={onProcessSideAgain}
                                 onAddToAppleMusic={onAddAllSelectedToAppleMusic}
-                                onCleanUp={(offer) => void askCleanUp(openSideSongs[0], offer)}
+                                onCleanUp={onCleanUp}
                                 onExportCollection={onOpenExport}
                                 batchRun={batching ? batchProgress : null}
                                 batchUpdating={batchUpdating.current}

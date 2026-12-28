@@ -1,11 +1,10 @@
 import type React from 'react'
-import { useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Side, SideVolume } from '../../../shared/sides'
 import type { AppleMusicIndex } from '../lib/appleMusicLibrary'
 import { type ConvertGate, leftOutNote } from '../lib/batch'
 import { PRIMARY_BUTTON, SECONDARY_BUTTON_SMALL } from '../lib/buttons'
-import { isDialStale, isStale } from '../lib/dirty'
 import { normalizeSentence } from '../lib/normalizeSentence'
 import { rowDisplay } from '../lib/rowDisplay'
 import { selectionStatus } from '../lib/selectionStatus'
@@ -20,6 +19,12 @@ import { SectionSubhead } from './SectionSubhead'
 import { SegmentedControl } from './SegmentedControl'
 import { SideDone, type SideDoneActions } from './SideDone'
 import { FOOTER_BAR } from './SplitButton'
+
+const FOOT_FOCUS = {
+  run: 'batch-run-cancel',
+  done: 'done-more',
+  convert: 'process-btn',
+} as const
 
 const VOLUMES: readonly SideVolume[] = ['none', 'each', 'whole']
 
@@ -64,10 +69,25 @@ export function SideEditor({
   const { declick, volume, each, release } = side
   const leftOut = leftOutNote(gate, tr, i18n.language)
   const ready = gate.ready.length
-  const [first] = asked
-  const status =
-    first &&
-    selectionStatus(first, asked, first.status === 'done' && !isStale(first) && !isDialStale(first))
+  const status = selectionStatus(recording, asked, false, true)
+  // A song asked for alone is tried again though its loudness could not be measured, so what is
+  // left to convert has the last word.
+  const foot = batchRun ? 'run' : ready === 0 && status.showDone ? 'done' : 'convert'
+  // Each takes the place of the one the keyboard was on, which would drop the focus to the page.
+  const footRef = useRef<HTMLDivElement>(null)
+  const prevFoot = useRef(foot)
+  const refocus = useRef(false)
+  if (prevFoot.current !== foot) {
+    prevFoot.current = foot
+    refocus.current = !!footRef.current?.contains(document.activeElement)
+  }
+  useLayoutEffect(() => {
+    if (!refocus.current) return
+    refocus.current = false
+    footRef.current
+      ?.querySelector<HTMLButtonElement>(`[data-testid="${FOOT_FOCUS[foot]}"]`)
+      ?.focus()
+  })
   return (
     <div
       data-testid="side-editor"
@@ -157,37 +177,42 @@ export function SideEditor({
           </div>
         </SectionStripContext>
       </div>
-      {!batchRun && status?.showDone ? (
-        <SideDone songs={asked} status={status} libraryIndex={libraryIndex} {...doneActions} />
-      ) : (
-        <div className={FOOTER_BAR}>
-          {batchRun ? (
-            <BatchRun progress={batchRun} updating={batchUpdating} onCancel={onCancelBatch} />
-          ) : (
-            <>
-              {leftOut && (
-                <p
-                  data-testid="side-left-out"
-                  className="mb-2 flex items-center gap-1.5 text-xs text-fg-dim"
+      <div ref={footRef} className="contents">
+        {foot === 'done' ? (
+          <SideDone songs={asked} status={status} libraryIndex={libraryIndex} {...doneActions} />
+        ) : (
+          <div className={FOOTER_BAR}>
+            {batchRun ? (
+              <BatchRun progress={batchRun} updating={batchUpdating} onCancel={onCancelBatch} />
+            ) : (
+              <>
+                {leftOut && (
+                  <p
+                    data-testid="side-left-out"
+                    className="mb-2 flex items-center gap-1.5 text-xs text-fg-dim"
+                  >
+                    <span
+                      aria-hidden="true"
+                      className="h-1.5 w-1.5 shrink-0 rounded-full bg-warn"
+                    />
+                    {leftOut}
+                  </p>
+                )}
+                {/* As tall as the run that takes its place. */}
+                <button
+                  type="button"
+                  data-testid="process-btn"
+                  disabled={ready === 0}
+                  onClick={onConvert}
+                  className={`${PRIMARY_BUTTON} h-10 w-full`}
                 >
-                  <span aria-hidden="true" className="h-1.5 w-1.5 shrink-0 rounded-full bg-warn" />
-                  {leftOut}
-                </p>
-              )}
-              {/* As tall as the run that takes its place. */}
-              <button
-                type="button"
-                data-testid="process-btn"
-                disabled={ready === 0}
-                onClick={onConvert}
-                className={`${PRIMARY_BUTTON} h-10 w-full`}
-              >
-                {tr('editor.convertTracks', { count: ready || songs.length })}
-              </button>
-            </>
-          )}
-        </div>
-      )}
+                  {tr('editor.convertTracks', { count: ready || songs.length })}
+                </button>
+              </>
+            )}
+          </div>
+        )}
+      </div>
     </div>
   )
 }
