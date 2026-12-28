@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Side } from '../../../shared/sides'
-import { restamp, stampAll, syncSongs, withRowRenamed, withSide } from '../lib/sides'
+import type { TrimRange } from '../../../shared/types'
+import { restamp, stampAll, syncSongs, withBakedTrim, withRowRenamed, withSide } from '../lib/sides'
 import type { TrackItem } from '../types'
 
 interface Params {
@@ -16,6 +17,8 @@ export function useSides({ tracks, updateTrack }: Params): {
   change: (recordingId: string, patch: Partial<Side>) => void
   restore: (restored: Side[]) => void
   renameRow: (from: string, to: string) => void
+  // Called along with the patch that clears the row's trim, or the side is measured uncut between.
+  bakeTrim: (id: string, trim: TrimRange) => void
 } {
   const [sides, setSides] = useState<Side[]>([])
   // Both ahead of the render: a second change in the same tick is judged against what the first
@@ -68,6 +71,13 @@ export function useSides({ tracks, updateTrack }: Params): {
     (restored: Side[]): void => publish(restored.reduce(withSide, sidesRef.current)),
     [publish],
   )
+  const bakeTrim = useCallback(
+    (id: string, trim: TrimRange): void => {
+      const next = withBakedTrim(sidesRef.current, id, trim)
+      if (next !== sidesRef.current) publish(next)
+    },
+    [publish],
+  )
   // A track that starts over is another row, and its dials went with the old one.
   const restarted = useRef(new Set<string>())
   const renameRow = useCallback(
@@ -96,5 +106,5 @@ export function useSides({ tracks, updateTrack }: Params): {
     if (synced !== sides && sidesRef.current === sides) publish(synced)
   }, [sides, tracks, publish])
 
-  return { sides, add, change, restore, renameRow }
+  return { sides, add, change, restore, renameRow, bakeTrim }
 }

@@ -435,7 +435,14 @@ describe('NormalizePicker on a song of a vinyl side', () => {
     const onChange = mount({ ...streaming, peakDb: -3, peakPerChannel: true }, true)
     press('normalize-option-whole')
     expect(onChange.mock.calls[0]).toEqual([
-      { mode: 'peak', peakDb: -1, targetLufs: -14, truePeakDb: -1, wholeSide: true },
+      {
+        mode: 'peak',
+        peakDb: -1,
+        targetLufs: -14,
+        truePeakDb: -1,
+        wholeSide: true,
+        sideUnmeasured: true,
+      },
     ])
     expect(screen.getByTestId('normalize-option-whole')).toHaveAttribute('aria-pressed', 'true')
   })

@@ -4,7 +4,12 @@ import { act, renderHook } from '@testing-library/react'
 import type React from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Api } from '../../../preload/api'
-import type { DeclickConfig, NormalizeConfig, TrackMetadata } from '../../../shared/types'
+import type {
+  DeclickConfig,
+  NormalizeConfig,
+  ProcessResult,
+  TrackMetadata,
+} from '../../../shared/types'
 import type { TrackItem } from '../types'
 import '../i18n'
 import { useTrackProcessing } from './useTrackProcessing'
@@ -171,12 +176,13 @@ describe('a song raised with its whole side', () => {
   const TARGET: NormalizeConfig = { ...STAND_IN, peakDb: -13 }
 
   function convertSong(
-    settleDial: (track: TrackItem) => Promise<NormalizeConfig | undefined>,
+    settleDial: (track: TrackItem, run: number) => Promise<NormalizeConfig | undefined>,
     over: Partial<Omit<TrackItem, 'meta'>> = {},
+    answer: Partial<ProcessResult> = {},
   ) {
     const processTrack = vi
       .fn<Api['processTrack']>()
-      .mockResolvedValue({ outputPath: '/out/song.aiff', inPlace: false })
+      .mockResolvedValue({ outputPath: '/out/song.aiff', inPlace: false, ...answer })
     const cancelJob = vi.fn()
     setApi({
       processTrack,
@@ -185,13 +191,21 @@ describe('a song raised with its whole side', () => {
     })
     const updateTrack = vi.fn()
     const onNormalizeSkipped = vi.fn()
+    const onTrimBaked = vi.fn()
     const tracks = [track({ id: 'song', normalize: STAND_IN, ...over })]
     const { result } = renderHook(
       () =>
-        useTrackProcessing({ tracks, settings: null, updateTrack, settleDial, onNormalizeSkipped }),
+        useTrackProcessing({
+          tracks,
+          settings: null,
+          updateTrack,
+          settleDial,
+          onNormalizeSkipped,
+          onTrimBaked,
+        }),
       { wrapper: withClient() },
     )
-    return { result, tracks, processTrack, updateTrack, onNormalizeSkipped }
+    return { result, tracks, processTrack, updateTrack, onNormalizeSkipped, onTrimBaked }
   }
 
   // Sent with the stand-in, the song would peak at −1 dBFS however quiet it is on the record.
@@ -238,8 +252,8 @@ describe('a song raised with its whole side', () => {
     expect(updateTrack).toHaveBeenCalledWith(
       'song',
       expect.objectContaining({
-        processedNormalize: { ...STAND_IN, mode: 'none' },
-        normalizeUnmeasured: STAND_IN,
+        processedNormalize: expect.objectContaining({ mode: 'none' }),
+        normalizeUnmeasured: { ...STAND_IN, sideUnmeasured: true },
       }),
     )
   })
@@ -279,6 +293,32 @@ describe('a song raised with its whole side', () => {
       'song',
       expect.objectContaining({ status: 'idle' }),
     )
+  })
+
+  // From then on its trim counts from the cut, not from the start of its piece.
+  it.each([
+    ['the file the row follows', true, 1],
+    ['a copy elsewhere', false, 0],
+  ])('tells of a trim cut into %s', async (_, inPlace, told) => {
+    const trim = { startSec: 3 }
+    const { result, onTrimBaked } = convertSong(async () => TARGET, { trim }, { inPlace })
+    await act(async () => {
+      await result.current.processOne('song')
+    })
+    expect(onTrimBaked.mock.calls).toEqual(told ? [['song', trim]] : [])
+  })
+
+  it('names the run to the measure, one for all the songs of a batch', async () => {
+    const settleDial = vi.fn(async (_track: TrackItem, _run: number) => TARGET)
+    const { result, tracks } = convertSong(settleDial)
+    await act(async () => {
+      await result.current.processOne('song')
+      await result.current.processAll([...tracks, ...tracks])
+      await result.current.processAll(tracks)
+    })
+    const [alone, first, second, later] = settleDial.mock.calls.map(([, run]) => run)
+    expect(second).toBe(first)
+    expect(new Set([alone, first, later]).size).toBe(3)
   })
 
   it('asks nothing for a track with a volume of its own', async () => {

@@ -158,12 +158,23 @@ const SIDE_PEAK_DB = -1
 
 // Its number is only a stand-in until the side is measured (wholeSideDials).
 export function wholeSideVolume({ targetLufs, truePeakDb }: NormalizeConfig): NormalizeConfig {
-  return { mode: 'peak', peakDb: SIDE_PEAK_DB, targetLufs, truePeakDb, wholeSide: true }
+  return {
+    mode: 'peak',
+    peakDb: SIDE_PEAK_DB,
+    targetLufs,
+    truePeakDb,
+    wholeSide: true,
+    sideUnmeasured: true,
+  }
 }
 
 // What an edit by hand starts from: with the mark of the whole side still on, the next change of
 // the side would write over what the DJ picked.
-export function handVolume({ wholeSide: _, ...volume }: NormalizeConfig): NormalizeConfig {
+export function handVolume({
+  wholeSide: _,
+  sideUnmeasured: __,
+  ...volume
+}: NormalizeConfig): NormalizeConfig {
   return volume
 }
 
@@ -228,16 +239,15 @@ function ownVolumeOf(side: Side, track: TrackItem): SideSong['ownVolume'] {
   return track.normalize?.wholeSide ? 'whole' : 'other'
 }
 
-// A file with its filters baked in no longer says what was asked of the recording's piece, so the
-// last values seen before that stay.
+// A file with its repair baked in no longer says what was asked of the recording's piece, so the
+// last one seen before that stays. A cut baked in moves the piece itself (withBakedTrim).
 function syncSong(side: Side, song: SideSong, track: TrackItem | undefined): SideSong {
   // Until its file is read, a reopened row has neither its trim nor what the file carries.
   if (!track || track.loadingMeta) return song
   const { inputBaked } = track
   const repaired = inputBaked?.clicks || inputBaked?.noise
   const declick = (!repaired && track.declick) || song.declick
-  // Rewritten in place, its file is already cut, and a trim set since is relative to that.
-  const trim = inputBaked ? song.trim : track.trim
+  const { trim } = track
   const ownVolume = ownVolumeOf(side, track)
   if (
     sameDeclick(declick, song.declick) &&
@@ -264,13 +274,27 @@ export function syncSongs(sides: Side[], tracks: TrackItem[]): Side[] {
   return changed ? synced : sides
 }
 
-// Measured on the recording: a song's own file may be levelled already, or gone.
-export function sidePieces(side: Side): SidePiece[] {
-  return side.songs.map(({ startSec, endSec, trim, declick }) => ({
+function cutPiece({ startSec, endSec, trim }: SideSong): Pick<SideSong, 'startSec' | 'endSec'> {
+  return {
     startSec: startSec + (trim?.startSec ?? 0),
     endSec: Math.min(endSec, startSec + (trim?.endSec ?? Number.POSITIVE_INFINITY)),
-    declick,
+  }
+}
+
+// The song's file starts at this cut from now on, and any trim to come counts from there.
+export function withBakedTrim(sides: Side[], id: string, trim: TrimRange): Side[] {
+  if (!sideOfSong(sides, id)) return sides
+  return sides.map((side) => ({
+    ...side,
+    songs: side.songs.map((song) =>
+      song.trackId === id ? { ...song, ...cutPiece({ ...song, trim }), trim: undefined } : song,
+    ),
   }))
+}
+
+// Measured on the recording: a song's own file may be levelled already, or gone.
+export function sidePieces(side: Side): SidePiece[] {
+  return side.songs.map((song) => ({ ...cutPiece(song), declick: song.declick }))
 }
 
 export function usesWholeSide({ volume, songs }: Side): boolean[] {
@@ -292,7 +316,7 @@ export function wholeSideDials(
   peaks: (number | null)[],
 ): (NormalizeConfig | undefined)[] {
   const uses = usesWholeSide(side)
-  const dial = wholeSideVolume(side.each)
+  const { sideUnmeasured: _, ...dial } = wholeSideVolume(side.each)
   return wholeSideTargets(peaks, uses).map((peakDb, i) => {
     if (!uses[i]) return undefined
     return peakDb === null ? { ...dial, mode: 'none' } : { ...dial, peakDb }

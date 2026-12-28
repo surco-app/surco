@@ -32696,6 +32696,58 @@ describe('splitting a recorded side', () => {
     expect(saveLastSession.mock.lastCall?.[1][pieces[0]]?.declick).toEqual(strong)
   }, 10_000)
 
+  // The file starts at the cut from then on, and so does the next trim made on it.
+  it('moves a song on its side to the trim its file was rewritten with', async () => {
+    const saveLastSession = vi.fn<Api['saveLastSession']>().mockResolvedValue(undefined)
+    const processTrack = vi.fn(async (job: { inputPath: string }) => ({
+      outputPath: job.inputPath,
+      inPlace: true,
+      verification: { status: 'ok', checks: [] },
+    }))
+    const recording = '/music/Side A.wav'
+    const declick = { mode: 'off', noise: 'off' } as const
+    const trim = { startSec: 3 }
+    const side: SavedSide = {
+      recording,
+      collapsed: false,
+      cuts: [{ sec: 201, gap: true }],
+      declick,
+      volume: 'none',
+      each: { mode: 'peak', targetLufs: -14, truePeakDb: -1, peakDb: -1 },
+      songs: pieces.map((path, i) => ({
+        path,
+        startSec: i * 202,
+        endSec: i * 202 + 200,
+        declick,
+        ...(i === 1 && { trim }),
+      })),
+    }
+    setApi({
+      processTrack,
+      saveLastSession,
+      readTags: vi.fn().mockResolvedValue({ ...emptyMetadata(), title: 'T', artist: 'A' }),
+      getLastSession: vi.fn<Api['getLastSession']>().mockResolvedValue({
+        paths: [recording, ...pieces],
+        edits: { [pieces[1]]: { meta: { ...emptyMetadata(), title: 'T', artist: 'A' }, trim } },
+        sides: [side],
+      }),
+    })
+    await renderApp()
+    fireEvent.click(await screen.findByTestId('last-session-action'))
+    await waitFor(() => expect(rowKinds()).toEqual([null, 'song', 'song']))
+    fireEvent.click(screen.getAllByTestId('track-row')[0])
+    await screen.findByTestId('side-editor')
+    await waitFor(() => expect(screen.getByTestId('process-btn')).toBeEnabled())
+    fireEvent.click(screen.getByTestId('process-btn'))
+    await waitFor(() => expect(processTrack).toHaveBeenCalledTimes(2))
+    const saved = () => saveLastSession.mock.lastCall?.[4]?.[0].songs
+    await waitFor(() => expect(saved()?.[1]).toMatchObject({ startSec: 205, endSec: 402 }), {
+      timeout: 4_000,
+    })
+    expect(saved()?.[1].trim).toBeUndefined()
+    expect(saved()?.[0]).toMatchObject({ startSec: 0, endSec: 200 })
+  }, 15_000)
+
   it('keeps the side when a song of it and its recording start over', async () => {
     const saveLastSession = vi.fn<Api['saveLastSession']>().mockResolvedValue(undefined)
     const declick = { mode: 'soft', noise: 'off' } as const

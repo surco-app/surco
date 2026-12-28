@@ -25,6 +25,8 @@ interface Measure {
 
 const measureKey = (path: string, pieces: SidePiece[]): string => JSON.stringify([path, pieces])
 
+const pathOfKey = (key: string): string => JSON.parse(key)[0]
+
 const wasStopped = (err: unknown): boolean =>
   err instanceof Error && errorKeyOf(cleanIpcError(err.message)) === 'conversionCancelled'
 
@@ -44,12 +46,27 @@ async function readPeaks(measure: Measure, pieces: SidePiece[]): Promise<Peaks> 
 // takes it to.
 export function useSidePeaks({ sides, tracks, updateTrack }: Params): {
   // The volume to convert a song of a whole side with, once its side is measured. Undefined when
-  // it could not be.
-  settleDial: (track: TrackItem) => Promise<NormalizeConfig | undefined>
+  // it could not be. A side known to fail is tried once in each run.
+  settleDial: (track: TrackItem, run: number) => Promise<NormalizeConfig | undefined>
 } {
   const running = useRef(new Map<string, Measure>())
   const measured = useRef(new Map<string, Peaks | 'failed'>())
+  const triedIn = useRef(new Map<string, number>())
   const [landed, setLanded] = useState(0)
+
+  useEffect(
+    () =>
+      window.api.onFilesChanged(({ changed, gone }) => {
+        const touched = new Set([...changed, ...gone].map((path) => path.normalize('NFC')))
+        const isTouched = (path: string): boolean => touched.has(path.normalize('NFC'))
+        for (const { path } of running.current.values()) if (isTouched(path)) cancelReads(path)
+        const old = [...measured.current.keys()].filter((key) => isTouched(pathOfKey(key)))
+        if (old.length === 0) return
+        for (const key of old) measured.current.delete(key)
+        setLanded((n) => n + 1)
+      }),
+    [],
+  )
 
   const measure = useStableCallback((path: string, pieces: SidePiece[]): Measure => {
     const key = measureKey(path, pieces)
@@ -91,33 +108,42 @@ export function useSidePeaks({ sides, tracks, updateTrack }: Params): {
     for (const { side, path, pieces, key } of wanted) {
       const peaks = measured.current.get(key)
       if (peaks === undefined) measure(path, pieces)
-      if (peaks === undefined || peaks === 'failed') continue
-      const dials = wholeSideDials(side, peaks)
+      const dials = Array.isArray(peaks) ? wholeSideDials(side, peaks) : undefined
+      const uses = usesWholeSide(side)
       side.songs.forEach(({ trackId }, i) => {
         const now = rows.get(trackId)?.normalize
-        const dial = dials[i]
         // A volume picked by hand reaches the row a render before its side.
-        if (!dial || !now?.wholeSide) return
-        if (now.mode !== dial.mode || now.peakDb !== dial.peakDb)
+        if (!uses[i] || !now?.wholeSide) return
+        // A target measured on other pieces keeps its number, so nothing reads as pending until
+        // the new one is known.
+        const dial = dials?.[i] ?? { ...now, sideUnmeasured: true }
+        if (
+          now.mode !== dial.mode ||
+          now.peakDb !== dial.peakDb ||
+          now.sideUnmeasured !== dial.sideUnmeasured
+        )
           updateTrack(trackId, { normalize: dial })
       })
     }
   }, [sides, tracks, landed, measure, updateTrack])
 
   const settleDial = useStableCallback(
-    async (track: TrackItem): Promise<NormalizeConfig | undefined> => {
+    async (track: TrackItem, run: number): Promise<NormalizeConfig | undefined> => {
       const found = sideOfSong(sides, track.id)
       // Read from the row as the job took it: an edit made since goes into the next one.
       const side = found && syncSongs([found], [...tracks, track])[0]
       const path = side && tracks.find((t) => t.id === side.recordingId)?.inputPath
-      if (!path) return track.normalize
+      if (!path) return track.normalize?.sideUnmeasured ? undefined : track.normalize
       const pieces = sidePieces(side)
-      const known = measured.current.get(measureKey(path, pieces))
+      const key = measureKey(path, pieces)
+      const known = measured.current.get(key)
+      if (known === 'failed' && triedIn.current.get(key) === run) return undefined
       let peaks = known === 'failed' ? undefined : known
       if (!peaks) {
         const asked = measure(path, pieces)
         asked.awaited++
         peaks = await asked.peaks.catch(() => undefined).finally(() => asked.awaited--)
+        if (!peaks) triedIn.current.set(key, run)
       }
       return (
         peaks && wholeSideDials(side, peaks)[side.songs.findIndex((s) => s.trackId === track.id)]

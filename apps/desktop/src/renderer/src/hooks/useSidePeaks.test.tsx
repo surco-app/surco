@@ -15,7 +15,8 @@ const each: NormalizeConfig = { mode: 'peak', targetLufs: -9, truePeakDb: -1, pe
 const off: DeclickConfig = { mode: 'off', noise: 'off' }
 const soft: DeclickConfig = { mode: 'soft', noise: 'off' }
 const standIn = wholeSideVolume(each)
-const at = (peakDb: number): NormalizeConfig => ({ ...standIn, peakDb })
+const { sideUnmeasured: _, ...measuredDial } = standIn
+const at = (peakDb: number): NormalizeConfig => ({ ...measuredDial, peakDb })
 
 function track(id: string, over: Partial<TrackItem> = {}): TrackItem {
   return {
@@ -45,10 +46,15 @@ const side: Side = {
 
 const sidePeaks = vi.fn<Api['sidePeaks']>()
 const cancelAnalysis = vi.fn<Api['cancelAnalysis']>()
+let tellFiles: Parameters<Api['onFilesChanged']>[0] = () => {}
+const onFilesChanged: Api['onFilesChanged'] = (cb) => {
+  tellFiles = cb
+  return () => {}
+}
 beforeEach(() => {
   sidePeaks.mockReset().mockResolvedValue([-20, -8])
   cancelAnalysis.mockReset().mockResolvedValue(undefined)
-  ;(window as unknown as { api: unknown }).api = { sidePeaks, cancelAnalysis }
+  ;(window as unknown as { api: unknown }).api = { sidePeaks, cancelAnalysis, onFilesChanged }
 })
 
 function mount(rows: TrackItem[] = [track('rec'), track('one'), track('two')]) {
@@ -164,13 +170,47 @@ describe('useSidePeaks', () => {
     expect(row('one').normalize).toEqual(at(-13))
   })
 
+  // Quit before the measure ended, the number saved with the song is of other pieces.
+  it('marks a target as unmeasured while what it was measured on has changed', async () => {
+    const { result, row } = mount()
+    act(() => result.current.add(side))
+    await waitFor(() => expect(row('one').normalize).toEqual(at(-13)))
+    const calls = held()
+    act(() => result.current.updateTrack('two', { trim: { startSec: 3 } }))
+    expect(row('one').normalize).toEqual({ ...at(-13), sideUnmeasured: true })
+    await act(async () => calls[0].answer([-20, -8]))
+    expect(row('one').normalize).toEqual(at(-13))
+  })
+
+  it('measures again a recording replaced on disk, and no other', async () => {
+    const { result, row } = mount()
+    act(() => result.current.add(side))
+    await waitFor(() => expect(row('one').normalize).toEqual(at(-13)))
+    sidePeaks.mockResolvedValue([-20, -10])
+    act(() => tellFiles({ changed: ['/m/other.wav'], gone: [] }))
+    expect(sidePeaks).toHaveBeenCalledTimes(1)
+    act(() => tellFiles({ changed: ['/m/rec.wav'], gone: [] }))
+    await waitFor(() => expect(row('one').normalize).toEqual(at(-11)))
+  })
+
+  it('asks again for a recording replaced while it was being measured', async () => {
+    const calls = held()
+    const { result, row } = mount()
+    act(() => result.current.add(side))
+    act(() => tellFiles({ changed: ['/m/rec.wav'], gone: [] }))
+    expect(cancelAnalysis).toHaveBeenCalledWith('/m/rec.wav')
+    await act(async () => calls[0].refuse(errorWithKey('conversionCancelled')))
+    await act(async () => calls[1].answer([-20, -8]))
+    expect(row('one').normalize).toEqual(at(-13))
+  })
+
   describe('before a conversion', () => {
     it('waits for the measure under way and gives the target of the song', async () => {
       const calls = held()
       const { result, row } = mount()
       act(() => result.current.add(side))
       const settled = vi.fn()
-      void result.current.settleDial(row('one')).then(settled)
+      void result.current.settleDial(row('one'), 1).then(settled)
       await act(async () => {})
       expect(settled).not.toHaveBeenCalled()
       await act(async () => calls[0].answer([-20, -8]))
@@ -182,13 +222,32 @@ describe('useSidePeaks', () => {
       sidePeaks.mockRejectedValue(new Error('unreadable'))
       const { result, row } = mount()
       act(() => result.current.add(side))
-      await expect(result.current.settleDial(row('one'))).resolves.toBeUndefined()
+      await act(async () => {
+        expect(await result.current.settleDial(row('one'), 1)).toBeUndefined()
+      })
       const asked = sidePeaks.mock.calls.length
       act(() => result.current.updateTrack('one', { status: 'done' }))
       expect(sidePeaks).toHaveBeenCalledTimes(asked)
       sidePeaks.mockResolvedValue([-20, -8])
-      await act(async () => expect(await result.current.settleDial(row('one'))).toEqual(at(-13)))
+      await act(async () => expect(await result.current.settleDial(row('one'), 2)).toEqual(at(-13)))
       expect(row('two').normalize).toEqual(at(-1))
+    })
+
+    // Each try can wait for a share that does not answer.
+    it('tries a side known to fail once for all the songs of a run', async () => {
+      sidePeaks.mockRejectedValue(new Error('unreadable'))
+      const { result, row } = mount()
+      await act(async () => result.current.add(side))
+      expect(sidePeaks).toHaveBeenCalledTimes(1)
+      for (const [id, run] of [
+        ['one', 1],
+        ['two', 1],
+        ['one', 2],
+      ] as const)
+        await act(async () => {
+          expect(await result.current.settleDial(row(id), run)).toBeUndefined()
+        })
+      expect(sidePeaks).toHaveBeenCalledTimes(3)
     })
 
     // The job runs with the trim the row had when it began.
@@ -198,7 +257,7 @@ describe('useSidePeaks', () => {
       await waitFor(() => expect(row('one').normalize).toEqual(at(-13)))
       const taken = { ...row('one'), trim: { startSec: 5 } }
       await act(async () => {
-        await result.current.settleDial(taken)
+        await result.current.settleDial(taken, 1)
       })
       expect(sidePeaks.mock.lastCall?.[1][0].startSec).toBe(5)
     })
@@ -207,7 +266,7 @@ describe('useSidePeaks', () => {
       const calls = held()
       const { result, row } = mount()
       act(() => result.current.add(side))
-      const settled = result.current.settleDial(row('one'))
+      const settled = result.current.settleDial(row('one'), 1)
       act(() => result.current.change('rec', { declick: soft }))
       expect(cancelAnalysis).not.toHaveBeenCalled()
       await act(async () => calls[0].answer([-20, -8]))
@@ -218,8 +277,15 @@ describe('useSidePeaks', () => {
     it('leaves a song without its recording on the target it had', async () => {
       const { result } = mount([track('one', { normalize: at(-13) })])
       const loose = result.current.tracks[0]
-      await expect(result.current.settleDial(loose)).resolves.toEqual(at(-13))
+      await expect(result.current.settleDial(loose, 1)).resolves.toEqual(at(-13))
       expect(sidePeaks).not.toHaveBeenCalled()
+    })
+
+    // Closed before the side was measured, and reopened with the recording gone.
+    it('has no target for a song without its recording that was never measured', async () => {
+      const { result } = mount([track('one', { normalize: standIn })])
+      const loose = result.current.tracks[0]
+      await expect(result.current.settleDial(loose, 1)).resolves.toBeUndefined()
     })
   })
 

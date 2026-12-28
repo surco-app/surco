@@ -37,6 +37,7 @@ function setup(
   const removeTracks = vi.fn()
   const reportTrashFailure = vi.fn()
   const onTrimDropped = vi.fn()
+  const onTrimBaked = vi.fn()
   const refreshLength = vi.fn()
   const hook = renderHook(
     ({ list }) =>
@@ -46,6 +47,7 @@ function setup(
         removeTracks,
         reportTrashFailure,
         onTrimDropped,
+        onTrimBaked,
         refreshLength,
       }),
     { initialProps: { list: tracks } },
@@ -56,6 +58,7 @@ function setup(
     removeTracks,
     reportTrashFailure,
     onTrimDropped,
+    onTrimBaked,
     refreshLength,
     logInfo,
     fileIdentity,
@@ -91,6 +94,7 @@ describe('useRetireSuperseded', () => {
         removeTracks,
         reportTrashFailure: vi.fn(),
         onTrimDropped: vi.fn(),
+        onTrimBaked: vi.fn(),
         refreshLength: vi.fn(),
       }),
     )
@@ -248,9 +252,10 @@ describe('useRetireSuperseded', () => {
       trim: { startSec: 3 },
     } as TrackItem
     const late = { ...cut, processedSignature: trackSignature(cut), trim: { startSec: 5 } }
-    const { onTrimDropped, updateTrack, refreshLength } = setup([late])
+    const { onTrimDropped, onTrimBaked, updateTrack, refreshLength } = setup([late])
     await waitFor(() => expect(onTrimDropped).toHaveBeenCalledExactlyOnceWith('A'))
     expect(refreshLength).toHaveBeenCalledExactlyOnceWith('t1', late.outputPath)
+    expect(onTrimBaked).toHaveBeenCalledExactlyOnceWith('t1', { startSec: 3 })
     expect(updateTrack).toHaveBeenCalledWith('t1', expect.objectContaining({ trim: undefined }))
   })
 

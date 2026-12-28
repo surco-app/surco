@@ -21,6 +21,7 @@ import type {
   NormalizeConfig,
   Settings,
   TrackMetadata,
+  TrimRange,
 } from '../../../shared/types'
 import { removeAnalysisQueries } from '../lib/analysisQueries'
 import { askToApply } from '../lib/appliesLater'
@@ -105,7 +106,9 @@ interface Params {
   isRecording?: (id: string) => boolean
   // The volume of a song raised with its whole side, once that is measured; undefined when it
   // could not be, and the song goes out with no gain (see useSidePeaks).
-  settleDial?: (track: TrackItem) => Promise<NormalizeConfig | undefined>
+  settleDial?: (track: TrackItem, run: number) => Promise<NormalizeConfig | undefined>
+  // The row follows a file that starts at this cut, no longer staged on it.
+  onTrimBaked?: (id: string, trim: TrimRange) => void
   // Surfaced when a track converted without the requested loudness normalization (its
   // measurement failed), so the skip doesn't pass silently. Receives the track's label.
   onNormalizeSkipped?: (name: string) => void
@@ -235,6 +238,7 @@ export function useTrackProcessing({
   removeTracks,
   isRecording,
   settleDial,
+  onTrimBaked,
   onNormalizeSkipped,
   onDeclicked,
   onOldMusicCopyKept,
@@ -275,6 +279,8 @@ export function useTrackProcessing({
   // of these whose encode is already in flight, since the flag above only stops
   // ones not yet started (see main/activeConversions.ts).
   const runningIdsRef = useRef<string[]>([])
+  // Which conversion or batch is on, so a side that cannot be measured is tried once in each.
+  const runRef = useRef(0)
   // How to cancel each track still waiting for its side to be measured: main has no job to
   // kill for it yet.
   const settlingRef = useRef(new Map<string, () => void>())
@@ -586,7 +592,7 @@ export function useTrackProcessing({
         const cancelled = new Promise<'cancelled'>((resolve) => {
           settlingRef.current.set(id, () => resolve('cancelled'))
         })
-        const settled = await Promise.race([settleDial(track), cancelled])
+        const settled = await Promise.race([settleDial(track, runRef.current), cancelled])
         settlingRef.current.delete(id)
         if (settled === 'cancelled') {
           updateTrack(id, {
@@ -714,7 +720,7 @@ export function useTrackProcessing({
           track,
           result,
           sideUnmeasured
-            ? track.normalize
+            ? track.normalize && { ...track.normalize, sideUnmeasured: true }
             : (level ?? normalizeApplied(track, normalizeOverride, settings?.normalize)),
           declickApplied(track, declickOverride, settings?.declick),
         )
@@ -747,6 +753,7 @@ export function useTrackProcessing({
             tracksRef.current.find((t) => t.id === id)?.verification,
           ),
         })
+        if (track.trim && 'trim' in patch) onTrimBaked?.(id, track.trim)
         if (result.appleMusicFailed) {
           updateTrack(id, {
             musicStatus: 'error',
@@ -876,6 +883,7 @@ export function useTrackProcessing({
           ),
       )
       window.api.beginConversionBatch()
+      runRef.current += 1
       try {
         return await runOne(
           id,
@@ -1150,6 +1158,7 @@ export function useTrackProcessing({
       // A fresh run: let main forget any "apply to the rest" conflict choice the last batch
       // left, so this one starts asking again rather than reusing a stale decision.
       window.api.beginConversionBatch()
+      runRef.current += 1
       setBatching(true)
       setBatchSummary(null)
       setBatchProgress({ done: 0, total: ids.length })

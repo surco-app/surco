@@ -10,8 +10,16 @@ vi.mock('electron', async () => (await import('./electronFake')).electronFake())
 import { convertAudio } from '../main/ffmpeg'
 import { sidePeaks } from '../main/sidePeaks'
 import { splitSide } from '../main/splitSide'
+import { eligibleForBatch } from '../renderer/src/lib/batch'
 import { normalizeForJob } from '../renderer/src/lib/reapply'
-import { newSide, sidePieces, wholeSideDials } from '../renderer/src/lib/sides'
+import {
+  newSide,
+  sidePieces,
+  syncSongs,
+  wholeSideDials,
+  wholeSideVolume,
+  withBakedTrim,
+} from '../renderer/src/lib/sides'
 import type { TrackItem } from '../renderer/src/types'
 import type { Side } from '../shared/sides'
 import type { DeclickConfig, NormalizeConfig, TrackMetadata, TrimRange } from '../shared/types'
@@ -151,6 +159,53 @@ describe('converting with the volume of the whole side', () => {
     const side = wholeSide([TWO_SONGS[0], { ...TWO_SONGS[1], trim }])
     const dials = await dialsFor(side, path)
     expect(Math.abs(peakOf(await convert(loud, dials[1], trim)) - -1)).toBeLessThan(0.05)
+    expect(Math.abs(peakOf(await convert(quiet, dials[0])) - -13)).toBeLessThan(0.05)
+  })
+
+  it('keeps the difference when a side that could not be measured is converted again', async () => {
+    const path = twoTones()
+    const songs = await files(path, TWO_SONGS)
+    const side = wholeSide(TWO_SONGS)
+    const standIn = wholeSideVolume(side.each)
+    // What the run that could not measure left: files with no gain, and the volume still owed.
+    const rows = songs.map(
+      (inputPath, i) =>
+        ({
+          id: String(i),
+          inputPath,
+          meta: { title: 'T', artist: 'A' },
+          status: 'done',
+          normalize: standIn,
+          processedNormalize: { ...standIn, mode: 'none' },
+          normalizeUnmeasured: standIn,
+        }) as TrackItem,
+    )
+    expect(eligibleForBatch(rows, [])).toEqual([])
+    const dials = await dialsFor(side, path)
+    const measured = rows.map((row, i) => ({ ...row, normalize: dials[i] }))
+    expect(eligibleForBatch(measured, [])).toEqual(['0', '1'])
+    const [quiet, loud] = await Promise.all(songs.map((song, i) => convert(song, dials[i])))
+    expect(Math.abs(peakOf(loud) - -1)).toBeLessThan(0.05)
+    expect(Math.abs(peakOf(loud) - peakOf(quiet) - 12)).toBeLessThan(0.05)
+  })
+
+  it('counts a trim made on a song already cut from where it was cut', async () => {
+    // Loud only between 3 and 3.5 s: out of the song after its first cut, and of the piece too.
+    const path = recording(
+      `if(between(t\\,3\\,3.5)\\,${dbfs(-3)}\\,if(lt(t\\,2.5)\\,${dbfs(-20)}\\,${dbfs(-8)}))*${TONE}`,
+      5,
+    )
+    const [quiet, loud] = await files(path, TWO_SONGS)
+    const none = { ...NONE }
+    const cut = await convert(loud, none, { startSec: 0.8 })
+    const trim = { startSec: 0.4 }
+    const [narrowed] = withBakedTrim([wholeSide(TWO_SONGS)], '1', { startSec: 0.8 })
+    const [side] = syncSongs(
+      [narrowed],
+      [{ id: '1', trim, inputBaked: {}, normalize: wholeSideVolume(narrowed.each) } as TrackItem],
+    )
+    const dials = await dialsFor(side, path)
+    expect(Math.abs(peakOf(await convert(cut, dials[1], trim)) - -1)).toBeLessThan(0.05)
     expect(Math.abs(peakOf(await convert(quiet, dials[0])) - -13)).toBeLessThan(0.05)
   })
 

@@ -1708,6 +1708,7 @@ export async function openSurco(options: ScenarioOptions): Promise<Scenario> {
         reportTrashFailure: (fileName) => errors.push(`retire failed: ${fileName}`),
         refreshLength: library.refreshLengthFromDisk,
         onTrimDropped: (name) => errors.push(`trim dropped: ${name}`),
+        onTrimBaked: () => {},
       })
       const quality = useQualityAnalysis({
         targetsRef: library.tracksRef,
@@ -1727,6 +1728,7 @@ export async function openSurco(options: ScenarioOptions): Promise<Scenario> {
         deriveTracks: () => {},
         notify: () => {},
         onTrimDropped: (name) => errors.push(`trim dropped: ${name}`),
+        onTrimBaked: () => {},
         refreshLength: library.refreshLengthFromDisk,
         saveSettings: () => {},
         processAll: (...args) => {

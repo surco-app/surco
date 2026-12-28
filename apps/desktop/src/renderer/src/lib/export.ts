@@ -210,12 +210,18 @@ export function sourceTrashedPatch(track: TrackItem, replaced = false): Partial<
   }
 }
 
+// The cut the row's file starts to have with sourceTrashedPatch.
+export function trimOfCopy(track: TrackItem): TrimRange | undefined {
+  const { processedSignature } = track
+  if (!('inputPath' in sourceTrashedPatch(track)) || !processedSignature) return undefined
+  return signatureTrim(processedSignature)
+}
+
 // Whether sourceTrashedPatch drops a cut the copy never got: one placed after the copy was made
 // with another. A row with no copy to follow keeps it staged.
 export function losesLaterTrim(track: TrackItem): boolean {
-  const { processedSignature, trim } = track
-  if (!('inputPath' in sourceTrashedPatch(track))) return false
-  const cut = processedSignature && signatureTrim(processedSignature)
+  const { trim } = track
+  const cut = trimOfCopy(track)
   return !!trim && !!cut && (trim.startSec !== cut.startSec || trim.endSec !== cut.endSec)
 }
 

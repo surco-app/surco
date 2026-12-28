@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import type { DeclickConfig, NormalizeConfig } from '../../../shared/types'
 import type { TrackItem } from '../types'
-import { isDialStale } from './dirty'
+import { eligibleForBatch } from './batch'
+import { isDialStale, onlyUnmeasured, sameNormalize } from './dirty'
 import {
   convertTargets,
   emptiedRecordings,
+  handVolume,
   newSide,
   ownDials,
   presentSongs,
@@ -18,6 +20,7 @@ import {
   syncSongs,
   wholeSideDials,
   wholeSideTargets,
+  withBakedTrim,
   withoutRecordings,
   withSide,
 } from './sides'
@@ -137,19 +140,26 @@ describe('a vinyl side', () => {
     expect(seen[0].songs[0]).toMatchObject({ declick: strong, trim: { startSec: 1 } })
     expect(seen[0].songs[1]).toBe(sides[0].songs[1])
     const carries = { clicks: { value: strong.mode, at: 1 } }
-    const baked = track('one', { declick: off, inputBaked: carries })
+    const baked = track('one', { declick: off, trim: { startSec: 1 }, inputBaked: carries })
     expect(syncSongs(seen, [baked])).toBe(seen)
   })
 
-  // An Update of the tags leaves the row on a file with no repair in it. Its trim is another
-  // matter: from then on it is counted from the start of a file already cut.
-  it('takes the repair dialled on a song whose file carries none, but not its trim', () => {
-    const seen = syncSongs([side()], [track('one', { trim: { startSec: 1 } })])
+  // An Update of the tags leaves the row on a file with no repair in it and no cut.
+  it('takes the repair and the trim dialled after an update that wrote only the tags', () => {
     const later = track('one', { declick: soft, trim: { startSec: 2 }, inputBaked: {} })
-    expect(syncSongs(seen, [later])[0].songs[0]).toMatchObject({
-      declick: soft,
-      trim: { startSec: 1 },
-    })
+    const synced = syncSongs([side()], [later])[0]
+    expect(sidePieces(synced)[0]).toEqual({ startSec: 2, endSec: 200, declick: soft })
+  })
+
+  it('counts a new trim from the cut its file was written with', () => {
+    const trim = { startSec: 3, endSec: 150 }
+    const seen = syncSongs([side()], [track('two', { trim })])
+    const cut = withBakedTrim(seen, 'two', trim)
+    expect(cut[0].songs[1]).toMatchObject({ startSec: 205, endSec: 352 })
+    expect(cut[0].songs[1].trim).toBeUndefined()
+    const again = track('two', { trim: { startSec: 2 }, inputBaked: {} })
+    expect(sidePieces(syncSongs(cut, [again])[0])[1]).toMatchObject({ startSec: 207, endSec: 352 })
+    expect(withBakedTrim(seen, 'other', trim)).toBe(seen)
   })
 
   it('clears the trim of a song when its row no longer has one', () => {
@@ -203,7 +213,35 @@ describe('a vinyl side', () => {
 
 describe('the volume of a whole side', () => {
   const whole = { ...side(), volume: 'whole' as const }
-  const dial = sideDial(whole).normalize
+  const standIn = sideDial(whole).normalize
+  const { sideUnmeasured: _, ...dial } = standIn
+
+  it('tells the stand-in from the same number once measured, and nothing else apart', () => {
+    expect(standIn).toEqual({ ...dial, sideUnmeasured: true })
+    expect(sameNormalize(standIn, dial)).toBe(true)
+    expect(handVolume(standIn)).toEqual(handVolume(dial))
+    const follower = track('one', { normalize: dial })
+    expect(ownDials(whole, follower).normalize).toBe(false)
+    expect(ownDials(whole, { ...follower, normalize: standIn }).normalize).toBe(false)
+    const converted = { ...follower, status: 'done' as const, processedNormalize: dial }
+    expect(isDialStale({ ...converted, normalize: standIn })).toBe(false)
+  })
+
+  // Its target is the number of the stand-in, so nothing else says there is a gain to give it.
+  it('has the loudest song pending once a side that could not be measured is', () => {
+    const meta = { title: 'T', artist: 'A' } as TrackItem['meta']
+    const failed = track('one', {
+      meta,
+      status: 'done',
+      normalize: standIn,
+      processedNormalize: { ...standIn, mode: 'none' },
+      normalizeUnmeasured: standIn,
+    })
+    const other = track('two', { meta })
+    expect(onlyUnmeasured(failed)).toBe(true)
+    expect(eligibleForBatch([failed, other], [])).toEqual(['two'])
+    expect(eligibleForBatch([{ ...failed, normalize: dial }, other], [])).toEqual(['one', 'two'])
+  })
 
   it('puts the loudest song at −1 dBFS and the rest as far below it as they were', () => {
     expect(wholeSideTargets([-20.004, -8, -11.5], [true, true, true])).toEqual([-13, -1, -4.5])

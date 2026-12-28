@@ -192,6 +192,22 @@ describe('useSides', () => {
     expect(result.current.sides).toBe(before)
   })
 
+  it('narrows a song to the cut its file was written with, in one step with its row', () => {
+    const { result } = mount()
+    act(() => result.current.add(side))
+    act(() => result.current.updateTrack('two', { trim: { startSec: 3 } }))
+    act(() => {
+      result.current.updateTrack('two', { trim: undefined, inputBaked: {} })
+      result.current.bakeTrim('two', { startSec: 3 })
+    })
+    expect(result.current.sides[0].songs[1]).toMatchObject({ startSec: 205, endSec: 400 })
+    act(() => result.current.updateTrack('two', { trim: { startSec: 1 } }))
+    expect(result.current.sides[0].songs[1]).toMatchObject({
+      startSec: 205,
+      trim: { startSec: 1 },
+    })
+  })
+
   it('has the side again when an undo brings its rows back', () => {
     const { result } = mount()
     act(() => result.current.add(side))

@@ -1,8 +1,9 @@
 import { useEffect, useRef } from 'react'
+import type { TrimRange } from '../../../shared/types'
 import { retireDecision } from '../lib/autoRetiredFile'
 import { baseName } from '../lib/baseName'
 import { copyReplaced } from '../lib/copyReplaced'
-import { losesLaterTrim, sourceTrashedPatch } from '../lib/export'
+import { losesLaterTrim, sourceTrashedPatch, trimOfCopy } from '../lib/export'
 import { isMacOS, isWindows } from '../lib/platform'
 import type { TrackItem } from '../types'
 
@@ -17,6 +18,8 @@ interface Params {
   removeTracks: (ids: string[], everywhere?: boolean) => void
   reportTrashFailure: (fileName: string) => void
   onTrimDropped: (name: string) => void
+  // The row follows a file that starts at this cut.
+  onTrimBaked: (id: string, trim: TrimRange) => void
   refreshLength: (id: string, path: string) => void
 }
 
@@ -26,6 +29,7 @@ export function useRetireSuperseded({
   removeTracks,
   reportTrashFailure,
   onTrimDropped,
+  onTrimBaked,
   refreshLength,
 }: Params): void {
   const latest = useRef(tracks)
@@ -89,6 +93,8 @@ export function useRetireSuperseded({
             : { supersededTrashed: true }
           if (done !== 'retired') kept('a DJ library or Apple Music uses it, or could not be asked')
           updateTrack(track.id, done === 'retired' ? patch : { supersededKept: true })
+          const cut = follows && trimOfCopy(now)
+          if (cut) onTrimBaked(track.id, cut)
           if (done === 'retired' && patch.inputPath) {
             refreshLength(track.id, patch.inputPath)
             if (losesLaterTrim(now)) onTrimDropped(now.listLabel)
@@ -105,5 +111,13 @@ export function useRetireSuperseded({
           reportTrashFailure(baseName(path))
         })
     }
-  }, [tracks, updateTrack, removeTracks, reportTrashFailure, onTrimDropped, refreshLength])
+  }, [
+    tracks,
+    updateTrack,
+    removeTracks,
+    reportTrashFailure,
+    onTrimDropped,
+    onTrimBaked,
+    refreshLength,
+  ])
 }

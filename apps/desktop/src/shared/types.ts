@@ -137,6 +137,9 @@ export interface NormalizeConfig {
   // One gain for every song of a vinyl side, so their levels stay as on the record. Told apart
   // from a plain peak at the same target, which raises each song on its own.
   wholeSide?: true
+  // Its peakDb is not the target of this song: the side was not measured yet, or was with other
+  // pieces. Told apart by a mark because the loudest song measures the very number it stands in.
+  sideUnmeasured?: true
 }
 
 // Optional vinyl click/pop repair applied during conversion (ffmpeg's adeclick,

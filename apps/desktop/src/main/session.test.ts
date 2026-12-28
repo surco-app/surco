@@ -262,6 +262,22 @@ describe('session store', () => {
   // The per-track loudness and click-repair dials feed the next conversion directly, so a
   // hand-edited value that is not one of the known shapes reads as "never dialled" and the
   // track falls back to the Settings default, while a valid one comes back as saved.
+  // Lost, a song whose recording is gone would convert at a target nobody measured.
+  it('keeps the mark of a volume whose side was not measured yet', async () => {
+    const kept = join(app.getPath('userData'), 'unmeasured.wav')
+    writeFileSync(kept, 'x')
+    const normalize = {
+      mode: 'peak' as const,
+      targetLufs: -14,
+      truePeakDb: -1,
+      peakDb: -1,
+      wholeSide: true as const,
+      sideUnmeasured: true as const,
+    }
+    saveLastSession([kept], { [kept]: edit({ normalize }) })
+    expect((await loadLastSession()).edits[kept].normalize).toEqual(normalize)
+  })
+
   it('round-trips per-track normalize and declick and drops malformed ones', async () => {
     const dir = app.getPath('userData')
     const kept = join(dir, 'kept.wav')

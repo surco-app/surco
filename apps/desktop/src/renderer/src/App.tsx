@@ -2302,6 +2302,7 @@ export default function App(): React.JSX.Element {
     change: changeSide,
     restore: restoreSides,
     renameRow: renameSideRow,
+    bakeTrim: bakeSideTrim,
   } = useSides({ tracks, updateTrack })
   const { settleDial } = useSidePeaks({ sides, tracks, updateTrack })
   // Sides exist only among the DJ's own files.
@@ -2644,6 +2645,7 @@ export default function App(): React.JSX.Element {
     removeTracks,
     reportTrashFailure: reportRetireFailure,
     onTrimDropped: reportTrimDropped,
+    onTrimBaked: bakeSideTrim,
     refreshLength: refreshLengthFromDisk,
   })
 
@@ -2669,6 +2671,7 @@ export default function App(): React.JSX.Element {
     refreshTrackFromDisk,
     removeTracks,
     settleDial,
+    onTrimBaked: bakeSideTrim,
     isRecording: (id) => sides.length > 0 && recordingIds(sides, filesView).has(id),
     rememberedPick,
     releaseFile: (path) => releaseFileRef.current(path),
@@ -3054,6 +3057,7 @@ export default function App(): React.JSX.Element {
     deriveTracks: deriveTracksUndoable,
     notify: setNotice,
     onTrimDropped: reportTrimDropped,
+    onTrimBaked: bakeSideTrim,
     refreshLength: refreshLengthFromDisk,
     saveSettings,
     processAll,
