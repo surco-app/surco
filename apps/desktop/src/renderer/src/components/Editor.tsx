@@ -1615,7 +1615,8 @@ export const Editor = memo(function Editor({
   // The post-convert actions (reveal + Apple Music) are reused in multi-select, just fed
   // aggregate values from selectionStatus.
   const multiTracks = (isMulti ? convertTracks : selectedTracks) ?? []
-  const footerStatus = selectionStatus(item, multiTracks, done)
+  // Told, not counted: a side's recording picked with its only song comes down to one track.
+  const footerStatus = selectionStatus(item, multiTracks, done, isMulti)
   // In multi-select this reads the raw pick (possibly 'source'), never the anchor's
   // resolved format: a mixed batch can't know in advance whether every track lands on
   // a Music-ineligible format. 'source' !== 'flac' lets the gate stay open, and any

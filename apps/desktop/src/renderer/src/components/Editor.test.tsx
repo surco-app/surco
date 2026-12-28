@@ -2496,6 +2496,8 @@ describe('Editor multi-select', () => {
   function renderMulti(
     opts: {
       done?: boolean
+      // The two rows of a side with one song, the recording first: only the song is converted.
+      side?: { recordingDone: boolean; songDone: boolean }
       platform?: string
       music?: boolean
       loudness?: boolean
@@ -2550,8 +2552,9 @@ describe('Editor multi-select', () => {
         id: 'a',
         fileName: o.fileNameA ?? 'kumara - one.flac',
         ...(o.fileA && { inputPath: o.fileA }),
-        status,
-        outputPath: o.done ? '/out/a.aiff' : undefined,
+        status: o.side?.recordingDone ? 'done' : status,
+        outputPath: o.done || o.side?.recordingDone ? '/out/a.aiff' : undefined,
+        ...(o.side?.recordingDone && { verification: { status: 'ok', checks: [] } }),
         meta: { title: 'A', album: 'Shared', ...o.metaA },
         ...(o.normalizeA && { normalize: o.normalizeA }),
         ...(o.declickA && { declick: o.declickA }),
@@ -2566,8 +2569,8 @@ describe('Editor multi-select', () => {
         id: 'b',
         fileName: 'cortina - two.flac',
         ...(o.fileB && { inputPath: o.fileB }),
-        status,
-        outputPath: o.done ? '/out/b.aiff' : undefined,
+        status: o.side?.songDone ? 'done' : status,
+        outputPath: o.done || o.side?.songDone ? '/out/b.aiff' : undefined,
         meta: { title: 'B', album: 'Shared', ...o.metaB },
         ...(o.normalizeB && { normalize: o.normalizeB }),
         ...(o.declickB && { declick: o.declickB }),
@@ -2591,6 +2594,7 @@ describe('Editor multi-select', () => {
           onResultsResizeStart={vi.fn()}
           onResultsFit={vi.fn()}
           selectedTracks={[a, b]}
+          convertTracks={o.side ? [b] : undefined}
           onNumberTracks={onNumberTracks}
           onChangeSelection={o.onChangeSelection}
           onFormatChange={o.onFormatChange}
@@ -2649,6 +2653,19 @@ describe('Editor multi-select', () => {
       rerenderTracks: (over: Partial<typeof opts>) => rendered.rerenderUi(build(over)),
     }
   }
+
+  it.each([
+    [{ recordingDone: false, songDone: true }, true],
+    [{ recordingDone: true, songDone: true }, true],
+    [{ recordingDone: true, songDone: false }, false],
+  ])(
+    'speaks of the song, not of the recording picked with it, once converted: %o',
+    (side, done) => {
+      renderMulti({ side })
+      expect(screen.queryByTestId('done-row') !== null).toBe(done)
+      expect(screen.queryByTestId('clean-up-previous')).toBeNull()
+    },
+  )
 
   // A bulk button that tells its result in a toast leaves the DJ looking away from the
   // button they pressed; the line sits where the press was and carries its own way back.
