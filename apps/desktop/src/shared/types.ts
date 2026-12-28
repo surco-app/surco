@@ -133,6 +133,9 @@ export interface NormalizeConfig {
   // Give each channel its own gain to the target instead of one shared gain —
   // trades the stereo image for both channels peaking at the same level.
   peakPerChannel?: boolean
+  // One gain for every song of a vinyl side, so their levels stay as on the record. Told apart
+  // from a plain peak at the same target, which raises each song on its own.
+  wholeSide?: true
 }
 
 // Optional vinyl click/pop repair applied during conversion (ffmpeg's adeclick,

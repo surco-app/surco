@@ -1,6 +1,7 @@
 import {
   gapSeconds,
   isQuietAt,
+  type PlacedCut,
   SIDE_LEVEL_STEP_SEC,
   type SideCut,
   trackRanges,
@@ -9,16 +10,7 @@ import {
 // A shorter track is no track, and two cuts any closer could not be told apart on the wave.
 const MIN_APART_SEC = 5
 
-export interface PlacedCut extends SideCut {
-  // Placed by hand: no change of the number of tracks undoes it.
-  pinned?: boolean
-  // Where it was proposed, when the hand moved it from there.
-  from?: number
-  // The cut of the release in use whose place it took.
-  standsFor?: number
-  // Halves a track, with no gap left to propose: which one it was, for the last to go first.
-  half?: number
-}
+export type { PlacedCut }
 
 export interface SideSplit {
   cuts: PlacedCut[]

@@ -31,6 +31,17 @@ export interface SideCut {
   gap: boolean
 }
 
+export interface PlacedCut extends SideCut {
+  // Placed by hand: no change of the number of tracks undoes it.
+  pinned?: boolean
+  // Where it was proposed, when the hand moved it from there.
+  from?: number
+  // The cut of the release in use whose place it took.
+  standsFor?: number
+  // Halves a track, with no gap left to propose: which one it was, for the last to go first.
+  half?: number
+}
+
 interface RankOptions {
   minTrackSec?: number
   separationSec?: number
