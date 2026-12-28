@@ -120,7 +120,7 @@ export const SCROLL_HOME: Record<Language, ScrollHomeCopy> = {
     },
     vinyl: {
       title: 'Una cara de vinilo, canción a canción.',
-      text: 'Busca el disco y sus duraciones ayudan a colocar los cortes. Los ajustas en la onda y cada canción sale con sus etiquetas.',
+      text: 'Busca el disco y ajusta los cortes en la onda. Los silencios se quedan fuera. Después quitas los clics, igualas el volumen y conviertes.',
       alt: 'La ventana Separar en pistas, con la cara A de un vinilo cortada en sus dos canciones',
     },
     copyCommand: 'Copiar el comando',
@@ -169,7 +169,7 @@ export const SCROLL_HOME: Record<Language, ScrollHomeCopy> = {
     },
     vinyl: {
       title: 'A vinyl side, song by song.',
-      text: 'Find the record and its track lengths help place the cuts. You adjust them on the wave, and each song comes out tagged.',
+      text: 'Find the record and adjust the cuts on the wave. Silences are left out. Then you remove the clicks, even out the volume and convert.',
       alt: 'The Split into tracks window, with the A side of a record cut into its two songs',
     },
     copyCommand: 'Copy the command',
@@ -218,7 +218,7 @@ export const SCROLL_HOME: Record<Language, ScrollHomeCopy> = {
     },
     vinyl: {
       title: 'Eine Vinylseite, Song für Song.',
-      text: 'Such die Platte, und ihre Tracklängen helfen beim Setzen der Schnitte. Du passt sie auf der Wellenform an, und jeder Song ist schon getaggt.',
+      text: 'Such die Platte und pass die Schnitte auf der Wellenform an. Die Stille bleibt draußen. Danach entfernst du die Knackser, gleichst die Lautstärke an und konvertierst.',
       alt: 'Das Fenster In Tracks aufteilen mit der A-Seite einer Platte, geschnitten in ihre zwei Songs',
     },
     copyCommand: 'Befehl kopieren',
@@ -267,7 +267,7 @@ export const SCROLL_HOME: Record<Language, ScrollHomeCopy> = {
     },
     vinyl: {
       title: 'Une face de vinyle, morceau par morceau.',
-      text: 'Cherche le disque et la durée de ses morceaux aide à placer les coupes. Tu les ajustes sur la forme d’onde et chaque morceau sort avec ses tags.',
+      text: 'Cherche le disque et ajuste les coupes sur la forme d’onde. Les silences sont laissés de côté. Ensuite tu enlèves les clics, tu égalises le volume et tu convertis.',
       alt: 'La fenêtre Séparer en morceaux, avec la face A d’un vinyle coupée en ses deux morceaux',
     },
     copyCommand: 'Copier la commande',
@@ -316,7 +316,7 @@ export const SCROLL_HOME: Record<Language, ScrollHomeCopy> = {
     },
     vinyl: {
       title: 'Un lato di vinile, canzone per canzone.',
-      text: "Cerca il disco e le durate dei suoi brani aiutano a mettere i tagli. Li regoli sulla forma d'onda e ogni canzone esce con i suoi tag.",
+      text: "Cerca il disco e regola i tagli sulla forma d'onda. I silenzi restano fuori. Poi togli i clic, uniformi il volume e converti.",
       alt: 'La finestra Dividi in brani, con il lato A di un vinile tagliato nelle sue due canzoni',
     },
     copyCommand: 'Copia il comando',
@@ -365,7 +365,7 @@ export const SCROLL_HOME: Record<Language, ScrollHomeCopy> = {
     },
     vinyl: {
       title: 'Um lado de vinil, música por música.',
-      text: 'Busque o disco e a duração das faixas ajuda a posicionar os cortes. Você ajusta na onda, e cada música sai com suas tags.',
+      text: 'Busque o disco e ajuste os cortes na onda. Os silêncios ficam de fora. Depois você tira os cliques, iguala o volume e converte.',
       alt: 'A janela Separar em faixas, com o lado A de um vinil cortado em suas duas músicas',
     },
     copyCommand: 'Copiar o comando',
@@ -414,7 +414,7 @@ export const SCROLL_HOME: Record<Language, ScrollHomeCopy> = {
     },
     vinyl: {
       title: 'Una cara de vinil, cançó a cançó.',
-      text: "Cerca el disc i les seves durades ajuden a col·locar els talls. Els ajustes a l'ona i cada cançó surt amb les seves etiquetes.",
+      text: "Cerca el disc i ajusta els talls a l'ona. Els silencis queden fora. Després treus els clics, iguales el volum i converteixes.",
       alt: "La finestra Separar en pistes, amb la cara A d'un vinil tallada en les seves dues cançons",
     },
     copyCommand: 'Copia l’ordre',
@@ -464,7 +464,7 @@ export const SCROLL_HOME: Record<Language, ScrollHomeCopy> = {
     },
     vinyl: {
       title: 'レコードの片面を、1曲ずつ。',
-      text: 'レコードを検索すれば、収録曲の長さがカット位置の手がかりになります。波形上で調整でき、各曲はタグ付きで出てきます。',
+      text: 'レコードを検索し、波形上でカットを調整します。無音部分は入りません。あとはクリックノイズを取り、音量をそろえて変換するだけです。',
       alt: '「トラックに分割」のウィンドウ。レコードのA面が2曲に分かれている',
     },
     copyCommand: 'コマンドをコピー',
