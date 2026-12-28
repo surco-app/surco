@@ -1,5 +1,28 @@
 [
   {
+    "version": "1.59",
+    "date": "December 28, 2026",
+    "title": "Prepara più brani in una volta",
+    "items": [
+      {
+        "text": "Seleziona più brani, accetta i cue che propone Surco e sono già salvati nel tuo programma. Prima dovevi salvarli a parte. Se non ti convincono, «Annulla» li toglie.",
+        "in": "1.59.0"
+      },
+      {
+        "text": "Ora vedi quanti brani hanno proposte, quanti sono già segnati e quanti ne mancano. «Segna» cerca solo in quelli che mancano.",
+        "in": "1.59.0"
+      },
+      {
+        "text": "Anche tagliare i silenzi o rinominare più brani si annulla nello stesso punto in cui hai cliccato.",
+        "in": "1.59.0"
+      },
+      {
+        "text": "Con più brani selezionati, l'editor e il clic destro mostrano solo quello che vale per tutti.",
+        "in": "1.59.0"
+      }
+    ]
+  },
+  {
     "version": "1.58",
     "date": "December 27, 2026",
     "title": "Dividi un lato di vinile in brani",

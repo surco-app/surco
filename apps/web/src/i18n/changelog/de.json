@@ -1,5 +1,28 @@
 [
   {
+    "version": "1.59",
+    "date": "December 28, 2026",
+    "title": "Mehrere Tracks auf einmal vorbereiten",
+    "items": [
+      {
+        "text": "Wähle mehrere Tracks aus, übernimm die Cues, die Surco vorschlägt, und sie sind in deinem Programm gespeichert. Vorher musstest du sie extra speichern. Gefallen sie dir nicht, nimmt „Rückgängig“ sie wieder heraus.",
+        "in": "1.59.0"
+      },
+      {
+        "text": "Jetzt siehst du, wie viele Tracks Vorschläge haben, wie viele schon markiert sind und wie viele noch fehlen. „Markieren“ sucht nur in denen, die fehlen.",
+        "in": "1.59.0"
+      },
+      {
+        "text": "Auch wenn du bei mehreren Tracks Stille kürzt oder sie umbenennst, machst du es genau dort rückgängig, wo du geklickt hast.",
+        "in": "1.59.0"
+      },
+      {
+        "text": "Sind mehrere Tracks ausgewählt, zeigen der Editor und der Rechtsklick nur, was für alle geht.",
+        "in": "1.59.0"
+      }
+    ]
+  },
+  {
     "version": "1.58",
     "date": "December 27, 2026",
     "title": "Eine Vinylseite in Tracks aufteilen",

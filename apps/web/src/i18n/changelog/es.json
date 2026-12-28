@@ -1,5 +1,28 @@
 [
   {
+    "version": "1.59",
+    "date": "28 de diciembre de 2026",
+    "title": "Prepara varias pistas de una vez",
+    "items": [
+      {
+        "text": "Selecciona varias pistas, acepta los cues que propone Surco y ya quedan guardados en tu programa. Antes había que guardarlos aparte. Si no te convencen, «Deshacer» los quita.",
+        "in": "1.59.0"
+      },
+      {
+        "text": "Ahora ves cuántas pistas tienen propuestas, cuántas ya están marcadas y cuántas faltan. «Marcar» busca solo en las que faltan.",
+        "in": "1.59.0"
+      },
+      {
+        "text": "Recortar silencios o renombrar varias pistas también se deshace en el mismo sitio donde lo pulsaste.",
+        "in": "1.59.0"
+      },
+      {
+        "text": "Con varias pistas seleccionadas, el editor y el clic derecho solo enseñan lo que sirve para todas.",
+        "in": "1.59.0"
+      }
+    ]
+  },
+  {
     "version": "1.58",
     "date": "27 de diciembre de 2026",
     "title": "Separa una cara de vinilo en pistas",

@@ -1,5 +1,28 @@
 [
   {
+    "version": "1.59",
+    "date": "December 28, 2026",
+    "title": "Prepare várias faixas de uma vez",
+    "items": [
+      {
+        "text": "Selecione várias faixas, aceite os cues que o Surco sugere e eles já ficam salvos no seu programa. Antes era preciso salvar à parte. Se não gostar, “Desfazer” tira todos.",
+        "in": "1.59.0"
+      },
+      {
+        "text": "Agora você vê quantas faixas têm sugestões, quantas já estão marcadas e quantas faltam. “Marcar” procura só nas que faltam.",
+        "in": "1.59.0"
+      },
+      {
+        "text": "Cortar silêncios ou renomear várias faixas também se desfaz no mesmo lugar em que você clicou.",
+        "in": "1.59.0"
+      },
+      {
+        "text": "Com várias faixas selecionadas, o editor e o clique direito mostram só o que serve para todas.",
+        "in": "1.59.0"
+      }
+    ]
+  },
+  {
     "version": "1.58",
     "date": "December 27, 2026",
     "title": "Separe um lado de vinil em faixas",

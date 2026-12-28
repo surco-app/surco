@@ -1,5 +1,28 @@
 [
   {
+    "version": "1.59",
+    "date": "December 28, 2026",
+    "title": "Prepare several tracks at once",
+    "items": [
+      {
+        "text": "Select several tracks, accept the cues Surco suggests and they are saved to your program. Before, you had to save them separately. If you don't like them, “Undo” takes them out.",
+        "in": "1.59.0"
+      },
+      {
+        "text": "Now you see how many tracks have suggestions, how many are already marked and how many are left. “Mark” only looks at the ones left.",
+        "in": "1.59.0"
+      },
+      {
+        "text": "Trimming silence or renaming several tracks can also be undone right where you pressed it.",
+        "in": "1.59.0"
+      },
+      {
+        "text": "With several tracks selected, the editor and the right-click menu only show what works for all of them.",
+        "in": "1.59.0"
+      }
+    ]
+  },
+  {
     "version": "1.58",
     "date": "December 27, 2026",
     "title": "Split a vinyl side into tracks",

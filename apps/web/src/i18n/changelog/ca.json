@@ -1,5 +1,28 @@
 [
   {
+    "version": "1.59",
+    "date": "December 28, 2026",
+    "title": "Prepara unes quantes pistes de cop",
+    "items": [
+      {
+        "text": "Selecciona unes quantes pistes, accepta els cues que proposa Surco i ja queden desats al teu programa. Abans els havies de desar a part. Si no et convencen, «Desfer» els treu.",
+        "in": "1.59.0"
+      },
+      {
+        "text": "Ara veus quantes pistes tenen propostes, quantes ja estan marcades i quantes en falten. «Marcar» només busca en les que falten.",
+        "in": "1.59.0"
+      },
+      {
+        "text": "Retallar silencis o canviar el nom d'unes quantes pistes també es desfà al mateix lloc on ho has premut.",
+        "in": "1.59.0"
+      },
+      {
+        "text": "Amb unes quantes pistes seleccionades, l'editor i el clic dret només ensenyen el que serveix per a totes.",
+        "in": "1.59.0"
+      }
+    ]
+  },
+  {
     "version": "1.58",
     "date": "December 27, 2026",
     "title": "Separa una cara de vinil en pistes",
