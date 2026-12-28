@@ -33400,6 +33400,50 @@ describe('splitting a recorded side', () => {
       15_000,
     )
 
+    const backedUpRows = (): number[] =>
+      screen
+        .getAllByTestId('track-row')
+        .flatMap((r, i) => (within(r).queryByTestId('track-backup') ? [i] : []))
+    const datedBackups = () => vi.fn(async () => backups.map((b) => ({ ...b, trashedAt: 1 })))
+
+    // Put back from there, the old cut would sit under the new song, and the undo of the cuts
+    // would have no file left to put back.
+    it('offers no old song on the new one at its path while the cuts can be undone', async () => {
+      const trashList = datedBackups()
+      await reopenSide({
+        trashList,
+        trashFiles: vi.fn<Api['trashFiles']>(async (files) =>
+          files.map(() => ({ where: 'trash' as const })),
+        ),
+      })
+      const asked = trashList.mock.calls.length
+      nudge(0)
+      await update()
+      await waitFor(() => expect(trashList.mock.calls.length).toBeGreaterThan(asked))
+      await settled()
+      expect(backups).toHaveLength(2)
+      expect(backedUpRows()).toEqual([])
+      // Without its recording the cuts have no undo, and its copy is the only way back.
+      fireEvent.contextMenu(screen.getAllByTestId('track-row')[0])
+      fireEvent.click(await screen.findByTestId('track-menu-trash'))
+      await waitFor(() => expect(rowKinds()).toEqual([null, null, null]))
+      await waitFor(() => expect(backedUpRows()).toHaveLength(2))
+    }, 15_000)
+
+    it('offers again the copy that an undo of the cuts could not put back', async () => {
+      await reopenSide({ trashList: datedBackups() })
+      nudge(0)
+      await update()
+      await settled()
+      undoResplit.mockImplementation(async () => {
+        backups = backups.slice(0, 1)
+        return { notRemoved: [songPaths[0]], notRestored: ['b0'] }
+      })
+      pressUndo()
+      await waitFor(() => expect(undoResplit).toHaveBeenCalledTimes(1))
+      await waitFor(() => expect(backedUpRows()).toHaveLength(1))
+    }, 15_000)
+
     it('keeps the notice of a failed undo while the files of another side are moving', async () => {
       const other = (path: string): string => path.replaceAll('Side A', 'Side B')
       await reopenSide({}, {}, side, [

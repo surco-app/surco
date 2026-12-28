@@ -916,7 +916,13 @@ export default function App(): React.JSX.Element {
   const [copiesOpen, setCopiesOpen] = useState<CopiesOpening | null>(null)
   const [trashEntries, setTrashEntries] = useState<TrashEntry[]>([])
   const libraryCopies = useCopies()
-  const backupAtByPath = useMemo(() => latestBackupByPath(trashEntries), [trashEntries])
+  // The old songs of the cuts that can still be undone. Put back one by one, they would sit under
+  // the new ones, and that undo would miss them. Taken into account when the list is read.
+  const recutBackups = useRef(new Set<string>())
+  const backupAtByPath = useMemo(
+    () => latestBackupByPath(trashEntries.filter(({ id }) => !recutBackups.current.has(id))),
+    [trashEntries],
+  )
   const refreshTrash = useStableCallback(async (): Promise<void> => {
     try {
       setTrashEntries(await window.api.trashList())
@@ -4797,7 +4803,9 @@ export default function App(): React.JSX.Element {
     const standing = tracksRef.current
     const positions = leaving.map((song) => standing.indexOf(song))
     const covers = leaving.map((song) => song.coverUrl)
+    for (const id of recut.backups) recutBackups.current.add(id)
     const letGo = (): void => {
+      for (const id of recut.backups) recutBackups.current.delete(id)
       dropHeldTracks(leaving.map((song) => song.id))
       listUndoCovers.current = listUndoCovers.current.filter((held) => held !== covers)
       revokeDisplacedCovers(covers, [...tracksRef.current.map((t) => t.coverUrl), ...heldCovers()])
@@ -4814,6 +4822,7 @@ export default function App(): React.JSX.Element {
         forgotten = true
         dismiss()
         letGo()
+        void refreshTrash()
       },
     }
     const offerAgain = (message: string): void => {
