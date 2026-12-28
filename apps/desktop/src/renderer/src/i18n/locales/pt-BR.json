@@ -742,6 +742,8 @@
     "cuesAria_other": "{{count}} hot cues",
     "cuesAriaPending_one": "{{count}} hot cue aguardando o rekordbox",
     "cuesAriaPending_other": "{{count}} hot cues aguardando o rekordbox",
+    "withinSide": "Em {{side}}",
+    "sideOwn": "Ajuste próprio",
     "plays_one": "{{count}} reprodução",
     "plays_other": "{{count}} reproduções",
     "backup": "Voltar ao original… (backup de {{when}})",

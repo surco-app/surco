@@ -54,7 +54,7 @@ import {
   wizardSettingsFrom,
 } from '../../shared/sessionSettings'
 import { resolveBindings } from '../../shared/shortcutDefaults'
-import type { SideRelease } from '../../shared/sides'
+import type { Side, SideRelease } from '../../shared/sides'
 import { TO_REVIEW_ID } from '../../shared/toReview'
 import { travellingTree } from '../../shared/transferPlan'
 import { TRASH_MAX_BYTES, TRASH_RETENTION_DAYS } from '../../shared/trash'
@@ -414,6 +414,7 @@ import { SettingsProvider } from './lib/settingsContext'
 import { formatShortcut } from './lib/shortcuts'
 import { hasShortcutUndo, offerShortcutUndo, takeShortcutUndo } from './lib/shortcutUndo'
 import { sideQuery } from './lib/sideQuery'
+import { groupSides } from './lib/sideRows'
 import { restoredSides } from './lib/sideSession'
 import { newSide } from './lib/sides'
 import {
@@ -608,6 +609,7 @@ const readMatchingPlaylist = () => SOURCE_READ.rekordbox.playlist(MATCHING_ID)
 const SEEN_SETTLE_MS = 250
 const SEEN_DWELL_MS = 300
 const SIMILAR_VIEW_LIMIT = 100
+const NO_SIDES: Side[] = []
 const SOUNDS_SETTLE_MS = 150
 
 // The editor (DiscogsPanel, metadata form, every section) is dead weight on first
@@ -2279,6 +2281,7 @@ export default function App(): React.JSX.Element {
   const {
     sides,
     add: addSide,
+    change: changeSide,
     restore: restoreSides,
     renameRow: renameSideRow,
   } = useSides({ tracks, updateTrack })
@@ -3891,7 +3894,7 @@ export default function App(): React.JSX.Element {
   const contentKey = `${filterKey}|${deferredSearch}|${openPlaylistId}|${playlistOrder}|${similarTo?.seedId ?? ''}`
   const viewKey = `${contentKey}|${sortBy}|${sortDir}|${againstReference}`
   // biome-ignore lint/correctness/useExhaustiveDependencies: heldRelease is the re-run trigger for the pointer leaving the list; the hover itself is read from its ref.
-  const visibleRows = useMemo(() => {
+  const heldRows = useMemo(() => {
     // While the same track stays selected under the same view, edits re-sort nothing: the
     // row the user is correcting (or one a background match rewrites) keeps its place, and
     // the list catches up when the user picks another track or changes the sort.
@@ -3930,6 +3933,25 @@ export default function App(): React.JSX.Element {
     if (!sameTracks(prevVisibleTracks.current, next)) prevVisibleTracks.current = next
     return prevVisibleTracks.current
   }, [sortedTracks, viewKey, contentKey, selectedId, heldRelease, sortBy, sortDir, fitScores])
+  // Sides exist only among the DJ's own files. After the hold, which compares flat rows, so
+  // folding one never re-sorts the list.
+  const listedSides = browser.source === null ? sides : NO_SIDES
+  const searchingRows = filterActive || deferredSearch.trim() !== ''
+  const {
+    rows: visibleRows,
+    info: sideInfo,
+    dimmed: dimmedSides,
+  } = useMemo(
+    () =>
+      groupSides(heldRows, scopeRows, listedSides, {
+        searching: searchingRows,
+        matches: deferredSearch.trim() === '' ? () => false : searchMatcher(deferredSearch),
+      }),
+    [heldRows, scopeRows, listedSides, searchingRows, deferredSearch],
+  )
+  const foldSide = useStableCallback((recordingId: string, collapsed: boolean): void =>
+    changeSide(recordingId, { collapsed }),
+  )
   const visibleTracks = useMemo(() => distinctById(visibleRows), [visibleRows])
   visibleTracksRef.current = visibleTracks
   const visibleKeys = useMemo(() => rowKeys(visibleRows), [visibleRows])
@@ -3957,10 +3979,10 @@ export default function App(): React.JSX.Element {
   useEffect(() => {
     setAnnouncedResults({ ...resultsNow.current, key: searchedKey })
   }, [searchedKey])
-  const outsideFilterIds = useMemo(
-    () => outsideFilter(visibleTracks, filterSelection, filterFacts),
-    [visibleTracks, filterSelection, filterFacts],
-  )
+  const outsideFilterIds = useMemo(() => {
+    const outside = outsideFilter(visibleTracks, filterSelection, filterFacts)
+    return dimmedSides.size === 0 ? outside : new Set([...outside, ...dimmedSides])
+  }, [visibleTracks, filterSelection, filterFacts, dimmedSides])
   // Find & Replace overwrites text tags across many rows, so it obeys the same rule as the
   // other bulk actions: a deliberate multi-selection when there is one, else the visible
   // (filtered) rows — never the tracks the active filter is hiding. Reactive because the
@@ -8473,6 +8495,8 @@ export default function App(): React.JSX.Element {
                                 sortBy={sortBy}
                                 sortDir={sortDir}
                                 sortPicks={sortPicks}
+                                sideInfo={sideInfo}
+                                onFoldSide={searchingRows ? undefined : foldSide}
                               />
                               {filterActive && !inPlayer && (
                                 // Under the last row, where a short list ends and the eye

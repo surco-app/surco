@@ -31117,6 +31117,70 @@ describe('splitting a recorded side', () => {
     await waitFor(() => expect(screen.queryByTestId('split-side-modal')).toBeNull())
   })
 
+  const rowKinds = (): (string | null)[] =>
+    screen.getAllByTestId('track-row').map((r) => r.getAttribute('data-within') && 'song')
+
+  it('folds the side over its songs and picks it when one of them was picked', async () => {
+    await openWindow()
+    fireEvent.click(screen.getByTestId('split-side-split'))
+    await waitFor(() => expect(rowKinds()).toEqual([null, 'song', 'song']))
+    fireEvent.click(screen.getAllByTestId('track-row')[2])
+    await waitFor(() => expect(selectedRowIndexes()).toEqual([2]))
+    fireEvent.click(screen.getByTestId('side-fold'))
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
+    expect(selectedRowIndexes()).toEqual([0])
+    fireEvent.keyDown(screen.getByTestId('track-row'), { key: 'ArrowRight' })
+    await waitFor(() => expect(rowKinds()).toEqual([null, 'song', 'song']))
+  })
+
+  it('keeps the songs under their side in record order when the list is sorted', async () => {
+    await openWindow()
+    fireEvent.click(screen.getByTestId('split-side-split'))
+    await waitFor(() => expect(rowKinds()).toEqual([null, 'song', 'song']))
+    const names = () => screen.getAllByTestId('track-title').map((el) => el.textContent)
+    const inOrder = names()
+    fireEvent.click(screen.getByTestId('track-sort'))
+    fireEvent.click(screen.getByTestId('track-sort-option-name'))
+    fireEvent.click(screen.getByTestId('track-sort-direction'))
+    await waitFor(() => expect(names()).toEqual(inOrder))
+  })
+
+  it('opens a folded side for a search that finds a song, dimming the side it only leads to', async () => {
+    await openWindow()
+    fireEvent.click(screen.getByTestId('split-side-split'))
+    await waitFor(() => expect(rowKinds()).toEqual([null, 'song', 'song']))
+    fireEvent.click(screen.getByTestId('side-fold'))
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
+    fireEvent.change(screen.getByTestId('track-search'), { target: { value: 'A2' } })
+    await waitFor(() => expect(rowKinds()).toEqual([null, 'song']))
+    const [side, song] = screen.getAllByTestId('track-row')
+    expect(side).toHaveAttribute('data-outside-filter')
+    expect(song).not.toHaveAttribute('data-outside-filter')
+    fireEvent.change(screen.getByTestId('track-search'), { target: { value: '' } })
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
+  })
+
+  // The search holds it open whatever the arrow says, so a fold kept for later would surprise.
+  it('leaves the side open after a search in which its arrow was clicked', async () => {
+    await openWindow()
+    fireEvent.click(screen.getByTestId('split-side-split'))
+    await waitFor(() => expect(rowKinds()).toEqual([null, 'song', 'song']))
+    fireEvent.change(screen.getByTestId('track-search'), { target: { value: 'A2' } })
+    await waitFor(() => expect(rowKinds()).toEqual([null, 'song']))
+    fireEvent.click(screen.getByTestId('side-fold'))
+    fireEvent.change(screen.getByTestId('track-search'), { target: { value: '' } })
+    await waitFor(() => expect(rowKinds()).toEqual([null, 'song', 'song']))
+  })
+
+  it('ranges a Shift-click over the rows as the side lays them out', async () => {
+    await openWindow()
+    fireEvent.click(screen.getByTestId('split-side-split'))
+    await waitFor(() => expect(rowKinds()).toEqual([null, 'song', 'song']))
+    fireEvent.click(screen.getAllByTestId('track-row')[1])
+    fireEvent.click(screen.getAllByTestId('track-row')[2], { shiftKey: true })
+    await waitFor(() => expect(selectedRowIndexes()).toEqual([1, 2]))
+  })
+
   it('opens from the palette, found by the word vinyl', async () => {
     setApi({
       pickFiles: vi.fn().mockResolvedValue(['/music/Side A.wav']),

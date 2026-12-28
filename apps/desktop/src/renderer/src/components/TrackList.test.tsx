@@ -8,6 +8,7 @@ import {
   fireEvent,
   render,
   screen,
+  waitFor,
   within,
 } from '@testing-library/react'
 import { cloneElement } from 'react'
@@ -48,6 +49,7 @@ import { createQueryClient } from '../lib/queryClient'
 import { clearDraggedRows, draggedRows, grabbedRow } from '../lib/reorderDrag'
 import { resetRowWaves } from '../lib/rowWaves'
 import { SettingsProvider } from '../lib/settingsContext'
+import type { SideRowInfo } from '../lib/sideRows'
 import {
   CHIP_FRAME_PX,
   MARK_DOT_PX,
@@ -218,6 +220,9 @@ function renderList(
     reviewProgram,
     sortBy,
     sortDir,
+    sideInfo,
+    onFoldSide,
+    rowRegistry,
   }: {
     canPasteMeta?: boolean
     bindings?: Map<string, Chord>
@@ -264,6 +269,9 @@ function renderList(
     reviewProgram?: string
     sortBy?: triage.TrackSort
     sortDir?: triage.SortDir
+    sideInfo?: ReadonlyMap<string, SideRowInfo>
+    onFoldSide?: (recordingId: string, collapsed: boolean) => void
+    rowRegistry?: { current: Map<string, HTMLButtonElement> }
   } = {},
 ) {
   const onSelect = vi.fn()
@@ -330,6 +338,9 @@ function renderList(
       reviewProgram={reviewProgram}
       sortBy={sortBy}
       sortDir={sortDir}
+      sideInfo={sideInfo}
+      onFoldSide={onFoldSide}
+      rowRegistry={rowRegistry}
       // Composed here exactly as App composes it: the list owns when/where the menu
       // opens, the caller owns what it offers.
       renderMenu={(menu, close) => (
@@ -4985,6 +4996,7 @@ describe('TrackList past a few hundred rows', () => {
       showWaves?: boolean
       density?: Density
       columns?: boolean
+      sideInfo?: ReadonlyMap<string, SideRowInfo>
     } = {},
   ) {
     const scrollRootRef = { current: null as HTMLDivElement | null }
@@ -5028,6 +5040,7 @@ describe('TrackList past a few hundred rows', () => {
           separatorBefore={extra.separatorBefore}
           showWaves={showWaves}
           columns={extra.columns}
+          sideInfo={extra.sideInfo}
         />
       </div>
     )
@@ -5230,6 +5243,22 @@ describe('TrackList past a few hundred rows', () => {
   // End, PageDown and continuous playback name the row they land on by its key: looked up
   // by track id, the second copy of a track at the far end of a long playlist was never found
   // and the list stayed where it was.
+  it('goes from a song to its side though the list has not mounted it', async () => {
+    const tracks = many(600)
+    const { scrollTo, rowRegistry } = renderScrolled(tracks, {
+      sideInfo: new Map<string, SideRowInfo>([
+        [tracks[0].id, { side: { count: 1, collapsed: false } }],
+        [tracks[300].id, { within: tracks[0].id }],
+      ]),
+    })
+    scrollTo(300 * ROW_PX)
+    expect(rowRegistry.current.has(tracks[0].id)).toBe(false)
+    const song = rowRegistry.current.get(tracks[300].id) as HTMLElement
+    song.focus()
+    fireEvent.keyDown(song, { key: 'ArrowLeft' })
+    await waitFor(() => expect(rowRegistry.current.get(tracks[0].id)).toHaveFocus())
+  })
+
   it('brings the second copy of a track into view by its row key', () => {
     const rows = many(1000)
     const { revealRowRef, rowRegistry } = renderScrolled([
@@ -5638,5 +5667,181 @@ describe('title marks room', () => {
     expect(titleCellWidth(100, m, 30, 50)).toBe(100 + 36 + 50 + 8 + 164)
     expect(titleCellWidth(10, { ...m, line: 0 }, 30, 0)).toBe(2 * 164)
     expect(titleCellWidth(120, { line: 0, tail: 0 }, 0, 0)).toBe(128)
+  })
+})
+
+describe('TrackList sides', () => {
+  const rec = track({ id: 'rec', duration: 861, meta: { title: 'Bases EP A' } })
+  const one = track({ id: 'one', meta: { title: 'Rock Da House', artist: 'Tall Paul' } })
+  const two = track({ id: 'two', meta: { title: 'Thinking Black' } })
+  const loose = track({ id: 'loose', meta: { title: 'Pray' } })
+  const rows = [rec, one, two, loose]
+  const infoOf = (collapsed = false): ReadonlyMap<string, SideRowInfo> =>
+    new Map<string, SideRowInfo>([
+      ['rec', { side: { count: 2, collapsed } }],
+      ['one', { within: 'rec', own: false }],
+      ['two', { within: 'rec', own: true }],
+    ])
+
+  function renderSides(
+    selected: string | null = null,
+    {
+      collapsed = false,
+      list = collapsed ? [rec, loose] : rows,
+      selectedIds,
+    }: { collapsed?: boolean; list?: TrackItem[]; selectedIds?: string[] } = {},
+  ) {
+    const onFoldSide = vi.fn()
+    const view = renderList(list, selected, selectedIds, {
+      sideInfo: infoOf(collapsed),
+      onFoldSide,
+      rowRegistry: { current: new Map() },
+    })
+    return { ...view, onFoldSide }
+  }
+  const row = (i: number) => screen.getAllByTestId('track-row')[i]
+
+  it('says how many songs the side holds and its length, with no quality or conversion mark', () => {
+    renderList(
+      [
+        track({
+          ...rec,
+          inputPath: '/music/rec.m4a',
+          status: 'error',
+          spectrum: { cutoffHz: 16000, sampleRateHz: 44100, processed: false },
+        }),
+        one,
+      ],
+      null,
+      [],
+      { sideInfo: infoOf(), onFoldSide: vi.fn() },
+    )
+    const side = within(row(0))
+    expect(side.getByTestId('track-artist')).toHaveTextContent('2 tracks')
+    expect(side.getByTestId('track-duration')).toHaveTextContent('14:21')
+    expect(side.queryByTestId('track-format-slot')).toBeNull()
+    expect(side.queryByTestId('track-quality-stripe')).toBeNull()
+    expect(side.queryByTestId('track-status-badge')).toBeNull()
+    expect(side.getByTestId('track-status')).toBeInTheDocument()
+    expect(side.getByTestId('track-status')).toHaveTextContent(/^$/)
+    expect(within(row(1)).getByTestId('track-format-slot')).toBeInTheDocument()
+  })
+
+  it('folds and unfolds from the arrow without picking, playing or dragging the side', () => {
+    const { onFoldSide, onSelect, onActivate } = renderSides()
+    const arrow = screen.getByTestId('side-fold')
+    fireEvent.click(arrow)
+    expect(onFoldSide).toHaveBeenLastCalledWith('rec', true)
+    fireEvent.doubleClick(arrow)
+    fireEvent.mouseDown(arrow)
+    fireEvent.dragStart(wrapperOf('rec'), { dataTransfer: fakeDataTransfer() })
+    expect(onSelect).not.toHaveBeenCalled()
+    expect(onActivate).not.toHaveBeenCalled()
+    expect(api.startTrackDrag).not.toHaveBeenCalled()
+    fireEvent.mouseDown(screen.getAllByTestId('track-title')[0])
+    fireEvent.dragStart(wrapperOf('rec'), { dataTransfer: fakeDataTransfer() })
+    expect(api.startTrackDrag).toHaveBeenCalledTimes(1)
+  })
+
+  it('unfolds a folded side from its arrow', () => {
+    const { onFoldSide } = renderSides(null, { collapsed: true })
+    fireEvent.click(screen.getByTestId('side-fold'))
+    expect(onFoldSide).toHaveBeenCalledWith('rec', false)
+  })
+
+  it('picks the side from the rest of its row', () => {
+    const { onFoldSide, onSelect } = renderSides()
+    fireEvent.click(row(0))
+    expect(onSelect).toHaveBeenCalledWith('rec', { meta: false, shift: false })
+    expect(onFoldSide).not.toHaveBeenCalled()
+  })
+
+  it('folds with the left arrow key and unfolds with the right one', () => {
+    const open = renderSides('rec')
+    fireEvent.keyDown(row(0), { key: 'ArrowRight' })
+    expect(open.onFoldSide).not.toHaveBeenCalled()
+    fireEvent.keyDown(row(0), { key: 'ArrowLeft' })
+    expect(open.onFoldSide).toHaveBeenCalledWith('rec', true)
+    cleanup()
+    const folded = renderSides('rec', { collapsed: true })
+    fireEvent.keyDown(row(0), { key: 'ArrowLeft' })
+    expect(folded.onFoldSide).not.toHaveBeenCalled()
+    fireEvent.keyDown(row(0), { key: 'ArrowRight' })
+    expect(folded.onFoldSide).toHaveBeenCalledWith('rec', false)
+  })
+
+  it('goes from a song to its side with the left arrow key', () => {
+    const { onSelect, onFoldSide } = renderSides('two')
+    row(2).focus()
+    fireEvent.keyDown(row(2), { key: 'ArrowLeft' })
+    expect(onSelect).toHaveBeenCalledWith('rec', {})
+    expect(row(0)).toHaveFocus()
+    expect(onFoldSide).not.toHaveBeenCalled()
+  })
+
+  // The two keys seek the player everywhere else, and a claimed key never reaches it.
+  it('leaves the arrow keys to the player on any other row and with a modifier', () => {
+    renderSides()
+    expect(fireEvent.keyDown(row(3), { key: 'ArrowLeft' })).toBe(true)
+    expect(fireEvent.keyDown(row(3), { key: 'ArrowRight' })).toBe(true)
+    expect(fireEvent.keyDown(row(1), { key: 'ArrowRight' })).toBe(true)
+    for (const mod of ['metaKey', 'ctrlKey', 'altKey', 'shiftKey'])
+      expect(fireEvent.keyDown(row(0), { key: 'ArrowLeft', [mod]: true })).toBe(true)
+    expect(fireEvent.keyDown(row(0), { key: 'ArrowRight' })).toBe(false)
+  })
+
+  it('folding over the selected song selects its side', () => {
+    const { onSelect, onFoldSide } = renderSides('two')
+    fireEvent.click(screen.getByTestId('side-fold'))
+    expect(onSelect).toHaveBeenCalledWith('rec', {})
+    expect(onFoldSide).toHaveBeenCalledWith('rec', true)
+  })
+
+  it('leaves a selection outside the side alone when it folds', () => {
+    const { onSelect } = renderSides('loose')
+    fireEvent.click(screen.getByTestId('side-fold'))
+    expect(onSelect).not.toHaveBeenCalled()
+  })
+
+  it('tells a screen reader whether the side is open and whose each song is', () => {
+    renderSides()
+    expect(row(0)).toHaveAttribute('aria-expanded', 'true')
+    expect(row(1)).not.toHaveAttribute('aria-expanded')
+    expect(row(1)).toHaveAccessibleName(/Rock Da House.*Bases EP A/)
+    expect(row(3)).not.toHaveAccessibleName(/Bases EP A/)
+    cleanup()
+    renderSides(null, { collapsed: true })
+    expect(row(0)).toHaveAttribute('aria-expanded', 'false')
+  })
+
+  // The place is there with or without the dot, so a dial changed on a song moves nothing.
+  it('marks the song with a setting of its own in a place every song keeps', () => {
+    renderSides()
+    expect(within(row(1)).getByTestId('side-own-slot')).toBeEmptyDOMElement()
+    expect(within(row(2)).getByTestId('side-own')).toHaveAccessibleName('Its own setting')
+    expect(within(row(3)).queryByTestId('side-own-slot')).toBeNull()
+  })
+
+  it('indents the songs and nothing else', () => {
+    renderSides()
+    expect(screen.getAllByTestId('track-row').map((r) => r.dataset.within)).toEqual([
+      undefined,
+      'rec',
+      'rec',
+      undefined,
+    ])
+    expect(row(1).style.paddingLeft).toBe('34px')
+    expect(row(0).style.paddingLeft).toBe('')
+  })
+
+  it('a list with no sides draws no indent', () => {
+    renderList(rows)
+    for (const el of screen.getAllByTestId('track-row')) {
+      expect(el.style.paddingLeft).toBe('')
+      expect(el).not.toHaveAttribute('aria-expanded')
+      expect(fireEvent.keyDown(el, { key: 'ArrowLeft' })).toBe(true)
+    }
+    expect(screen.queryByTestId('side-fold')).toBeNull()
+    expect(screen.queryByTestId('side-own-slot')).toBeNull()
   })
 })

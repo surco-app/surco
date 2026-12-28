@@ -1,6 +1,7 @@
 import { useVirtualizer } from '@tanstack/react-virtual'
 import {
   Check,
+  ChevronRight,
   CircleAlert,
   CircleCheck,
   Copy,
@@ -50,6 +51,7 @@ import type { DuplicateRank } from '../lib/duplicateRanks'
 import { formatTime } from '../lib/duration'
 import { edgeScrollStep } from '../lib/edgeScroll'
 import { signedShift } from '../lib/fitSentence'
+import { focusWhenMounted } from '../lib/focusWhenMounted'
 import type { GridNote } from '../lib/gridNote'
 import { bpmShift, keyHint } from '../lib/mixTest'
 import { coastDistance, releaseVelocity, type TrailPoint } from '../lib/momentum'
@@ -82,6 +84,8 @@ import { rowTextCut } from '../lib/rowTextCut'
 import { type ClickMods, rowAfterRemoval } from '../lib/selection'
 import { hasStagedEdits } from '../lib/sessionEdits'
 import { useAppSettings } from '../lib/settingsContext'
+import type { SideRowInfo } from '../lib/sideRows'
+import { formatCount } from '../lib/stats'
 import {
   bpmOf,
   type SortDir,
@@ -249,6 +253,10 @@ interface Props {
   sortBy?: TrackSort
   sortPicks?: number
   sortDir?: SortDir
+  // Which rows are a recorded side, a song inside one, or neither, by track id.
+  sideInfo?: ReadonlyMap<string, SideRowInfo>
+  // Absent while a search or a filter holds every side open: the arrow has nothing to do then.
+  onFoldSide?: (recordingId: string, collapsed: boolean) => void
 }
 
 export type MenuState = {
@@ -282,6 +290,10 @@ const SWIPE_RESISTANCE = 0.35
 // the rows below rise instead of jumping up in one frame. The same ease-standard as a toast's
 // collapse, so the app always closes a gap the same way.
 const SWIPE_EXIT_MS = 200
+
+// 24 px over the row's own padding. Inside the row, not around it, so the fill of a picked song
+// still runs the width of the list.
+const SONG_INDENT_PX = 34
 
 function StatusBadge({
   track,
@@ -520,6 +532,15 @@ interface RowProps {
   onInsertAbove?: (rowKey: string) => void
   figure: RowFigure
   onCycleFigure: () => void
+  // A side's own facts and its song's, one by one: the map is new whenever a side changes, and
+  // only the rows whose facts did may render again.
+  sideCount?: number
+  sideCollapsed: boolean
+  within?: string
+  withinName?: string
+  ownDial: boolean
+  onFoldSide?: (recordingId: string, collapsed: boolean) => void
+  onGoToSide: (recordingId: string) => void
 }
 
 // Laid over the edge of the row or separator it points at, never in the flow between them:
@@ -674,6 +695,13 @@ const TrackRow = memo(function TrackRow({
   onInsertAbove,
   figure,
   onCycleFigure,
+  sideCount,
+  sideCollapsed,
+  within,
+  withinName,
+  ownDial,
+  onFoldSide,
+  onGoToSide,
 }: RowProps): React.JSX.Element {
   const { t: tr, i18n } = useTranslation()
   const quality = trackQuality(t)
@@ -722,6 +750,8 @@ const TrackRow = memo(function TrackRow({
             reason: tr(`trackList.copyReasonWorse.${duplicate.reason}`),
           })
         : tr(duplicate.identical ? 'trackList.copySame' : 'trackList.copyNoDifference')
+  const isSide = sideCount !== undefined
+  const pressedFold = useRef(false)
   const rowRef = useRef<HTMLDivElement>(null)
   const [swipe, setSwipe] = useState(0)
   const [tracking, setTracking] = useState(false)
@@ -929,12 +959,13 @@ const TrackRow = memo(function TrackRow({
           {coverNumber}
         </span>
       )}
-      {!converting && <StatusBadge track={t} stale={stale} />}
-      <Tooltip label={statusLabel} align="start" scope="dot" />
+      {/* A side is never converted, its songs are. */}
+      {!converting && !isSide && <StatusBadge track={t} stale={stale} />}
+      {!isSide && <Tooltip label={statusLabel} align="start" scope="dot" />}
       {/* The badge is an unlabelled shape and the tooltip only shows on hover, so the
           state is spoken from here. Idle draws no badge and stays silent unless it was
           skipped, when the reason is spoken instead. */}
-      {(stale || t.status !== 'idle' || t.skipReason !== undefined) && (
+      {!isSide && (stale || t.status !== 'idle' || t.skipReason !== undefined) && (
         <span className="sr-only">{statusLabel}</span>
       )}
     </span>
@@ -961,7 +992,12 @@ const TrackRow = memo(function TrackRow({
       className="relative block w-fit max-w-full truncate"
     >
       <Tooltip label={rowTooltip(t, tr)} showIf={() => rowTextCut(textRef.current)} />
-      {shown.artist || tr('trackList.noArtist')}
+      {isSide
+        ? tr('trackList.headCount', {
+            count: sideCount,
+            shown: formatCount(sideCount, i18n.language),
+          })
+        : shown.artist || tr('trackList.noArtist')}
     </span>
   )
   const formatSlot = (
@@ -1584,6 +1620,11 @@ const TrackRow = memo(function TrackRow({
             : undefined
         }
         draggable
+        // The drag starts on this wrapper whatever was pressed, so the press is what tells a drag
+        // of the row from a slip on its arrow.
+        onMouseDown={(e) => {
+          pressedFold.current = (e.target as Element).closest('[data-side-fold]') !== null
+        }}
         onWheel={onSwipeRemove ? onSwipeWheel : undefined}
         onMouseLeave={closeSwipe}
         onDragStart={(e) => {
@@ -1594,9 +1635,11 @@ const TrackRow = memo(function TrackRow({
           // cover uses). The cover rides along so the OS drag thumbnail is the track's own
           // art, not a generic app icon.
           e.preventDefault()
+          if (pressedFold.current) return
           onDragOut(t, rowKey)
         }}
       >
+        {/* biome-ignore lint/a11y/useAriaPropsSupportedByRole: a listbox has no level to nest rows in, and this is the only place a screen reader can hear whether a side is open */}
         <button
           type="button"
           ref={(el) => {
@@ -1610,7 +1653,9 @@ const TrackRow = memo(function TrackRow({
           data-outside-filter={outsideFilter || undefined}
           data-file-missing={t.metaFileMissing || undefined}
           data-on-deck={onDeck}
+          data-within={within}
           style={{
+            ...(within === undefined ? {} : { paddingLeft: SONG_INDENT_PX }),
             ...(columns ? { gridTemplateColumns: template } : {}),
             ...(swipe > 0
               ? {
@@ -1628,6 +1673,7 @@ const TrackRow = memo(function TrackRow({
           // Several rows can be selected; this marks the one open in the editor, the fact
           // the solid fill carries for sighted users.
           aria-current={primary || undefined}
+          aria-expanded={isSide ? !sideCollapsed : undefined}
           // aria-setsize/aria-posinset are written by TrackList, not here: see its layout effect.
           // Roving tabindex: only the tab-stop row is reachable by Tab; the rest are driven
           // by the global ↑/↓ (and j/k) handler that focuses them as the selection moves.
@@ -1637,6 +1683,10 @@ const TrackRow = memo(function TrackRow({
             // is told apart here: it opens the backup instead of only selecting the track.
             if (onOpenBackup && (e.target as Element).closest('[data-backup-mark]')) {
               onOpenBackup(t)
+              return
+            }
+            if ((e.target as Element).closest('[data-side-fold]')) {
+              onFoldSide?.(t.id, !sideCollapsed)
               return
             }
             // The figure of any row is the switch, as in the iPhone's Stocks app: a click on it
@@ -1667,6 +1717,21 @@ const TrackRow = memo(function TrackRow({
             if (plainShift && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
               e.preventDefault()
               onExtendKey(rowKey, e.key === 'ArrowDown' ? 1 : -1)
+              return
+            }
+            // The keys of a tree, as in Finder's list. Every other row leaves them to the player,
+            // which seeks with them; a side claims both even with nothing to do, or a second press
+            // would jump the song playing.
+            const bare = !e.shiftKey && !e.metaKey && !e.ctrlKey && !e.altKey
+            if (bare && isSide && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+              e.preventDefault()
+              const fold = e.key === 'ArrowLeft'
+              if (fold !== sideCollapsed) onFoldSide?.(t.id, fold)
+              return
+            }
+            if (bare && within !== undefined && e.key === 'ArrowLeft') {
+              e.preventDefault()
+              onGoToSide(within)
               return
             }
             // Plain Space plays, so a modified Space toggles the focused row in or out of the
@@ -1706,7 +1771,7 @@ const TrackRow = memo(function TrackRow({
             onRemoveKey(rowKey)
           }}
           onDoubleClick={(e) => {
-            if ((e.target as Element).closest('[data-row-figure]')) return
+            if ((e.target as Element).closest('[data-row-figure], [data-side-fold]')) return
             if (!onLoadB) onActivate(t)
             else if (loadable) onLoadB(t.id)
           }}
@@ -1733,7 +1798,7 @@ const TrackRow = memo(function TrackRow({
           {/* Severity stripe at the left edge: ambient, scannable — a page of rows shows which
               ones want attention before you read a single glyph. Hidden on the primary row,
               whose solid-accent fill already owns that edge. */}
-          {!primary && quality !== 'unanalyzed' && stripeClass[qualityTone[quality]] && (
+          {!primary && !isSide && quality !== 'unanalyzed' && stripeClass[qualityTone[quality]] && (
             <span
               aria-hidden="true"
               data-testid="track-quality-stripe"
@@ -1787,7 +1852,44 @@ const TrackRow = memo(function TrackRow({
                       sender: on the artist line it was one of six fixed columns that left the
                       artist a few letters. */}
                   <span data-testid="track-title-line" className="flex h-[18px] items-center gap-2">
+                    {isSide && (
+                      // A span, since a button cannot hold another. Beside the name, and its
+                      // 24 px target reaches past its box so the line keeps its height.
+                      <span
+                        data-testid="side-fold"
+                        data-side-fold
+                        aria-hidden="true"
+                        className={`relative -mr-1 flex h-4 w-4 shrink-0 items-center justify-center text-fg-dim before:absolute before:-inset-1 hover:text-fg ${
+                          onFoldSide ? '' : 'opacity-40'
+                        }`}
+                      >
+                        <ChevronRight
+                          className={`h-3.5 w-3.5 transition-transform duration-120 ease-standard ${sideCollapsed ? '' : 'rotate-90'}`}
+                        />
+                      </span>
+                    )}
                     <span className="relative block min-w-0 flex-1 truncate">{titleText}</span>
+                    {within !== undefined && (
+                      <span
+                        data-testid="side-own-slot"
+                        className="flex h-4 w-1.5 shrink-0 items-center"
+                      >
+                        {ownDial && (
+                          <span
+                            data-testid="side-own"
+                            role="img"
+                            aria-label={tr('trackList.sideOwn')}
+                            className={`group/dot relative h-1.5 w-1.5 rounded-full ${
+                              primary
+                                ? 'bg-[var(--color-on-row-selected)]'
+                                : 'bg-[var(--color-accent)]'
+                            }`}
+                          >
+                            <Tooltip label={tr('trackList.sideOwn')} align="end" scope="dot" />
+                          </span>
+                        )}
+                      </span>
+                    )}
                     <span
                       data-testid="track-duration-slot"
                       className={`flex justify-end ${FIGURE_WIDTH[figure]} ${ROW_TRAILING}`}
@@ -1831,20 +1933,25 @@ const TrackRow = memo(function TrackRow({
                     {noteMark}
                     {gridMark}
                     {marks}
-                    <span data-testid="track-key-slot" className="grid shrink-0 justify-items-end">
-                      {widestKeys(keyNotation).map((wide) => (
-                        <span
-                          key={wide}
-                          data-testid="track-key-sizer"
-                          aria-hidden="true"
-                          className={`invisible col-start-1 row-start-1 rounded px-[5px] ${PILL_TEXT}`}
-                        >
-                          {wide}
-                        </span>
-                      ))}
-                      {keyPill}
-                    </span>
-                    {formatSlot}
+                    {!isSide && (
+                      <span
+                        data-testid="track-key-slot"
+                        className="grid shrink-0 justify-items-end"
+                      >
+                        {widestKeys(keyNotation).map((wide) => (
+                          <span
+                            key={wide}
+                            data-testid="track-key-sizer"
+                            aria-hidden="true"
+                            className={`invisible col-start-1 row-start-1 rounded px-[5px] ${PILL_TEXT}`}
+                          >
+                            {wide}
+                          </span>
+                        ))}
+                        {keyPill}
+                      </span>
+                    )}
+                    {!isSide && formatSlot}
                   </span>
                 </span>
                 {showWaves ? (
@@ -1953,6 +2060,9 @@ const TrackRow = memo(function TrackRow({
                   stageSpoken
                 )}
               </span>
+              {withinName !== undefined && (
+                <span className="sr-only">{tr('trackList.withinSide', { side: withinName })}</span>
+              )}
             </>
           )}
         </button>
@@ -2000,6 +2110,7 @@ const TrackRow = memo(function TrackRow({
             // overlay to a render surface even at opacity-0, and dozens of backdrop-filter
             // layers inside the scroller are a known compositor jank source. A slightly
             // denser plain fill keeps the glyph readable over any cover.
+            style={within === undefined ? undefined : { left: SONG_INDENT_PX }}
             className={`absolute top-1/2 ${columns ? 'left-[3.125rem]' : 'left-2.5'} flex ${showWaves ? 'h-16 w-16 compact:h-12 compact:w-12' : columns ? COVER_SIZE.row : 'h-10 w-10 compact:h-8 compact:w-8'} -translate-y-1/2 items-center justify-center rounded-md bg-scrim/65 text-on-scrim opacity-0 transition-[opacity,scale] motion-safe:active:scale-[0.97] pointer-events-none hover:bg-scrim/75 group-hover:pointer-events-auto group-hover:opacity-100`}
           >
             <Play
@@ -2145,6 +2256,8 @@ export const TrackList = memo(function TrackList({
   sortBy = 'import',
   sortDir = 'asc',
   sortPicks = 0,
+  sideInfo,
+  onFoldSide,
 }: Props): React.JSX.Element {
   const [menu, setMenu] = useState<MenuState | null>(null)
   // Vicent: «si re-ordenamos, coge el valor del orden». A figure picked by clicking holds only
@@ -2216,6 +2329,30 @@ export const TrackList = memo(function TrackList({
     onSelect(to, { shift: true })
     rowRegistry?.current?.get(to)?.focus()
   })
+  const foldSide = useStableCallback((recordingId: string, collapsed: boolean): void => {
+    // A song picked inside a side that folds would stay picked out of sight.
+    const hidesPicked = [...selectedTracks].some((id) => sideInfo?.get(id)?.within === recordingId)
+    if (collapsed && hidesPicked) onSelect(recordingId, {})
+    onFoldSide?.(recordingId, collapsed)
+  })
+  const goToSide = useStableCallback((recordingId: string): void => {
+    onSelect(recordingId, {})
+    const rows = rowRegistry?.current
+    const row = rows?.get(recordingId)
+    if (row) row.focus()
+    else if (rows) {
+      // A long list has not mounted a side that is scrolled well above its song.
+      virtualizer.scrollToIndex(keys.indexOf(recordingId), { align: 'center' })
+      focusWhenMounted(rows, recordingId)
+    }
+  })
+  // The name of each side, for its songs to say; with no sides the list is not walked.
+  const sideNames = useMemo(() => {
+    const names = new Map<string, string>()
+    if (!sideInfo?.size) return names
+    for (const t of tracks) if (sideInfo.get(t.id)?.side) names.set(t.id, rowDisplay(t).title)
+    return names
+  }, [tracks, sideInfo])
   // Stable so the memoized rows don't all re-render when the menu opens/closes.
   const openMenu = useStableCallback((track: TrackItem, x: number, y: number, rowKey: string) =>
     setMenu({ track, rowKey, x, y, chosenId: selectedId }),
@@ -2581,6 +2718,14 @@ export const TrackList = memo(function TrackList({
         }
         figure={figure}
         onCycleFigure={cycleFigure}
+        sideCount={sideInfo?.get(t.id)?.side?.count}
+        sideCollapsed={sideInfo?.get(t.id)?.side?.collapsed ?? false}
+        within={sideInfo?.get(t.id)?.within}
+        withinName={sideNames.get(sideInfo?.get(t.id)?.within ?? '')}
+        ownDial={sideInfo?.get(t.id)?.own ?? false}
+        // Only to the sides: a search starting takes it away, and no other row is to render for that.
+        onFoldSide={sideInfo?.get(t.id)?.side && onFoldSide ? foldSide : undefined}
+        onGoToSide={goToSide}
       />
     </Fragment>
   )
