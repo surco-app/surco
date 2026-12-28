@@ -806,6 +806,63 @@ describe('useSessionPersistence', () => {
     expect(saveLastSession.mock.lastCall?.[4]).toEqual(savedSides([side], rows))
   })
 
+  // On a network drive that does not answer the read never ends, and what the DJ does meanwhile
+  // on other files would be lost at quit.
+  it('saves while a session without sides is being reopened, however long that takes', async () => {
+    const row = (inputPath: string): TrackItem =>
+      ({ id: inputPath, inputPath, inFiles: true, meta: emptyMetadata() }) as TrackItem
+    const saveLastSession = vi.fn<Api['saveLastSession']>().mockResolvedValue(undefined)
+    const saveLastSessionSync = vi.fn<Api['saveLastSessionSync']>()
+    ;(window as unknown as { api: Partial<Api> }).api = {
+      getLastSession: vi
+        .fn<Api['getLastSession']>()
+        .mockResolvedValue({ paths: ['/nas/old.wav'], edits: {}, sides: [] }),
+      saveLastSession,
+      saveLastSessionSync,
+      loadPreviousSession: vi.fn<Api['loadPreviousSession']>().mockResolvedValue(null),
+      expandPaths: vi.fn<Api['expandPaths']>(() => new Promise(() => {})),
+    }
+    const store = createAppStore()
+    const tracksRef: { current: TrackItem[] } = { current: [] }
+    const { rerender } = renderHook(
+      ({ tracks }) =>
+        useSessionPersistence({
+          tracks,
+          tracksRef,
+          addPaths: vi.fn(),
+          seedRestoredEdits: vi.fn(),
+          seedRestoredBaked: vi.fn(),
+          store,
+          withdrawOffer: false,
+          selectedPath: null,
+          selectedPaths: [],
+          selectRestored: vi.fn(),
+          tracksListView: () => null,
+          showTracks: vi.fn(),
+          playbackPosition: () => null,
+          resumePlayback: vi.fn(),
+          sides: [],
+          restoreSides: vi.fn(),
+        }),
+      { initialProps: { tracks: [] as TrackItem[] } },
+    )
+    await waitFor(() => expect(store.getState().toasts).toHaveLength(1))
+    vi.useFakeTimers()
+    await act(async () => store.getState().toasts[0].action?.onAction())
+    tracksRef.current = [row('/music/a.wav')]
+    rerender({ tracks: tracksRef.current })
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1_000)
+    })
+    tracksRef.current = [row('/music/a.wav'), row('/music/b.wav')]
+    rerender({ tracks: tracksRef.current })
+    window.dispatchEvent(new Event('pagehide'))
+    vi.useRealTimers()
+    expect(saveLastSession).toHaveBeenCalledTimes(1)
+    expect(saveLastSession.mock.lastCall?.[0]).toEqual(['/music/a.wav'])
+    expect(saveLastSessionSync.mock.lastCall?.[0]).toEqual(['/music/a.wav', '/music/b.wav'])
+  })
+
   describe('reopen command', () => {
     const files = (path: string): TrackItem =>
       ({ id: path, inputPath: path, inFiles: true, meta: emptyMetadata() }) as TrackItem

@@ -91,10 +91,12 @@ export function useSessionPersistence({
   const pendingSessionRef = useRef<SessionData | null>(null)
   const previousSessionRef = useRef<SessionData | null>(null)
   const reopeningRef = useRef(false)
+  const sidesComing = useRef(false)
   // Counted for the save below, which has to run again for what it left out meanwhile.
   const [reopenings, setReopenings] = useState(0)
   const endReopening = (): void => {
     reopeningRef.current = false
+    sidesComing.current = false
     setReopenings((n) => n + 1)
   }
   const withdrawnRef = useRef(withdrawOffer)
@@ -106,6 +108,7 @@ export function useSessionPersistence({
     if (lastSessionToastId.current) dismissToast(store, lastSessionToastId.current)
     lastSessionToastId.current = null
     pendingSessionRef.current = null
+    sidesComing.current = !!session.sides?.length
     // Seeded BEFORE the expand: the walk streams its paths first, so the rows exist by the
     // time addPaths' own restore argument arrives and none of them counts as new any more.
     // Measured in the app, that dropped the edits for every track but one — the covers,
@@ -214,8 +217,9 @@ export function useSessionPersistence({
         sides?: SavedSide[],
       ) => void,
     ): void => {
-      // The rows come before their sides: written now, the session would lose them.
-      if (reopeningRef.current) return
+      // The rows come before their sides: written now, the session would lose them. One without
+      // sides has nothing to wait for, and on a drive that does not answer it would wait for good.
+      if (sidesComing.current) return
       const settled = tracksRef.current.filter((t) => t.inFiles)
       if (settled.some((t) => t.loadingMeta)) return
       const paths = settled.map((t) => t.inputPath)
