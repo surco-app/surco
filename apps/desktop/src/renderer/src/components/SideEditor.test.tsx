@@ -3,16 +3,20 @@ import '@testing-library/jest-dom/vitest'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import type React from 'react'
 import { useCallback, useState } from 'react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Side, SideRelease } from '../../../shared/sides'
 import type { DeclickConfig, NormalizeConfig } from '../../../shared/types'
 import { useSides } from '../hooks/useSides'
 import i18n from '../i18n'
 import type { ConvertGate } from '../lib/batch'
+import { trackSignature } from '../lib/dirty'
 import { presentSongs } from '../lib/sides'
 import type { TrackItem } from '../types'
 import { SideEditor } from './SideEditor'
 
+beforeEach(() => {
+  Object.assign(window, { api: { platform: 'win32' } })
+})
 afterEach(cleanup)
 
 const each: NormalizeConfig = { mode: 'loudness', targetLufs: -9, truePeakDb: -1, peakDb: -1 }
@@ -48,7 +52,15 @@ type Props = React.ComponentProps<typeof SideEditor>
 
 // The side as App keeps it, so what a control does is read on the songs and not on a mock.
 function mount(made: Side = side, over: Partial<Props> = {}) {
-  const spies = { onRecut: vi.fn(), onFindRelease: vi.fn(), onConvert: vi.fn() }
+  const spies = {
+    onRecut: vi.fn(),
+    onFindRelease: vi.fn(),
+    onConvert: vi.fn(),
+    onConvertAgain: vi.fn(),
+    onAddToAppleMusic: vi.fn(),
+    onCleanUp: vi.fn(),
+    onExportCollection: vi.fn(),
+  }
   const held: { tracks: TrackItem[]; update: (id: string, patch: Partial<TrackItem>) => void } = {
     tracks: [],
     update: () => {},
@@ -71,6 +83,8 @@ function mount(made: Side = side, over: Partial<Props> = {}) {
         side={sides[0]}
         recording={tracks[0]}
         songs={songs}
+        asked={songs}
+        libraryIndex={null}
         gate={{ ready: songs, missing: { count: 0, fields: [], apart: false }, mixed: false }}
         onChange={(patch) => change('rec', patch)}
         batchRun={null}
@@ -168,6 +182,69 @@ describe('SideEditor', () => {
     expect(screen.getByTestId('side-left-out')).toHaveTextContent(i18n.t('fields.artist'))
     press('process-btn')
     expect(onConvert).not.toHaveBeenCalled()
+  })
+
+  const nothingLeft: ConvertGate = {
+    ready: [],
+    missing: { count: 0, fields: [], apart: false },
+    mixed: false,
+  }
+  const convertedSide = () => {
+    const made = mount(side, { gate: nothingLeft })
+    for (const id of ['one', 'two'])
+      made.update(id, {
+        status: 'done',
+        outputPath: `/out/${id}.aiff`,
+        processedSignature: trackSignature(made.song(id)),
+      })
+    return made
+  }
+
+  // A dimmed button over songs already converted read as a conversion that could not be done.
+  it('says its songs are converted in the place of its button', () => {
+    convertedSide()
+    expect(screen.getByTestId('export-success')).toHaveTextContent(
+      i18n.t('verify.plainLine.exportedCount', { count: 2 }),
+    )
+    expect(screen.queryByTestId('process-btn')).toBeNull()
+  })
+
+  it('gives its button back once a converted song is edited', () => {
+    const { song, update } = convertedSide()
+    update('one', { meta: { ...song('one').meta, title: 'Other' } })
+    expect(screen.queryByTestId('export-success')).toBeNull()
+    expect(screen.getByTestId('process-btn')).toBeInTheDocument()
+  })
+
+  it('says it too when a search leaves a single song', () => {
+    const { song } = convertedSide()
+    cleanup()
+    mount(side, { gate: nothingLeft, asked: [song('one')] })
+    expect(screen.getByTestId('export-success')).toHaveTextContent(
+      i18n.t('verify.plainLine.exportedCount', { count: 1 }),
+    )
+  })
+
+  it('converts again with what is picked in its menu, and as Settings say with nothing picked', () => {
+    const { onConvertAgain } = convertedSide()
+    press('done-more')
+    press('process-btn')
+    expect(onConvertAgain).toHaveBeenLastCalledWith(undefined, undefined)
+    press('done-more')
+    press('process-format-mp3')
+    press('process-destination-beside')
+    press('process-btn')
+    expect(onConvertAgain).toHaveBeenLastCalledWith('mp3', 'beside')
+  })
+
+  it('drops Apple Music as the destination once FLAC is picked, which Music does not take', () => {
+    Object.assign(window, { api: { platform: 'darwin' } })
+    const { onConvertAgain } = convertedSide()
+    press('done-more')
+    press('process-destination-appleMusic')
+    press('process-format-flac')
+    press('process-btn')
+    expect(onConvertAgain).toHaveBeenLastCalledWith('flac', 'folder')
   })
 
   it('offers to find the record when split without one', () => {

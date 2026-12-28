@@ -130,12 +130,16 @@ export const FOCUSABLE = [
   '[tabindex]:not([tabindex="-1"])',
 ]
 
+// Where the focus lands on entering the editor. A side has no title to write, so it is entered
+// by its first control.
+export const EDITOR_ENTRY = '[data-testid="field-title"], [data-testid="side-editor"] button'
+
 const REGION_TARGETS: Record<Region, string[]> = {
   rail: ['[data-testid="source-rail"] [aria-pressed="true"]', '[data-testid="source-rail"] button'],
   list: ['[data-testid="track-row"][tabindex="0"]'],
   editor: [
     FOCUSABLE.map((f) => `[data-testid="section-maximized-overlay"] ${f}`).join(', '),
-    '[data-testid="field-title"]',
+    EDITOR_ENTRY,
   ],
 }
 

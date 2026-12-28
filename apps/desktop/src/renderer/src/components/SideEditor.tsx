@@ -2,10 +2,13 @@ import type React from 'react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Side, SideVolume } from '../../../shared/sides'
+import type { AppleMusicIndex } from '../lib/appleMusicLibrary'
 import { type ConvertGate, leftOutNote } from '../lib/batch'
 import { PRIMARY_BUTTON, SECONDARY_BUTTON_SMALL } from '../lib/buttons'
+import { isDialStale, isStale } from '../lib/dirty'
 import { normalizeSentence } from '../lib/normalizeSentence'
 import { rowDisplay } from '../lib/rowDisplay'
+import { selectionStatus } from '../lib/selectionStatus'
 import { formatCount } from '../lib/stats'
 import type { TrackItem } from '../types'
 import { BatchRun } from './BatchRun'
@@ -15,16 +18,20 @@ import { SectionHeader } from './SectionHeader'
 import { SECTION_ROOT, SectionStripContext } from './SectionStrip'
 import { SectionSubhead } from './SectionSubhead'
 import { SegmentedControl } from './SegmentedControl'
+import { SideDone, type SideDoneActions } from './SideDone'
 import { FOOTER_BAR } from './SplitButton'
 
 const VOLUMES: readonly SideVolume[] = ['none', 'each', 'whole']
 
-interface Props {
+interface Props extends SideDoneActions {
   side: Side
   recording: TrackItem
   songs: TrackItem[]
-  // Which songs its button converts: a search can leave some of them out.
+  // The songs its button runs over, since a search can leave some of them out, and which of
+  // those it converts.
+  asked: TrackItem[]
   gate: ConvertGate
+  libraryIndex: AppleMusicIndex | null
   onChange: (patch: Partial<Side>) => void
   onRecut: () => void
   onFindRelease: () => void
@@ -40,7 +47,9 @@ export function SideEditor({
   side,
   recording,
   songs,
+  asked,
   gate,
+  libraryIndex,
   onChange,
   onRecut,
   onFindRelease,
@@ -48,12 +57,17 @@ export function SideEditor({
   batchRun,
   batchUpdating,
   onCancelBatch,
+  ...doneActions
 }: Props): React.JSX.Element {
   const { t: tr, i18n } = useTranslation()
   const [open, setOpen] = useState(true)
   const { declick, volume, each, release } = side
   const leftOut = leftOutNote(gate, tr, i18n.language)
   const ready = gate.ready.length
+  const [first] = asked
+  const status =
+    first &&
+    selectionStatus(first, asked, first.status === 'done' && !isStale(first) && !isDialStale(first))
   return (
     <div
       data-testid="side-editor"
@@ -143,33 +157,37 @@ export function SideEditor({
           </div>
         </SectionStripContext>
       </div>
-      <div className={FOOTER_BAR}>
-        {batchRun ? (
-          <BatchRun progress={batchRun} updating={batchUpdating} onCancel={onCancelBatch} />
-        ) : (
-          <>
-            {leftOut && (
-              <p
-                data-testid="side-left-out"
-                className="mb-2 flex items-center gap-1.5 text-xs text-fg-dim"
+      {!batchRun && status?.showDone ? (
+        <SideDone songs={asked} status={status} libraryIndex={libraryIndex} {...doneActions} />
+      ) : (
+        <div className={FOOTER_BAR}>
+          {batchRun ? (
+            <BatchRun progress={batchRun} updating={batchUpdating} onCancel={onCancelBatch} />
+          ) : (
+            <>
+              {leftOut && (
+                <p
+                  data-testid="side-left-out"
+                  className="mb-2 flex items-center gap-1.5 text-xs text-fg-dim"
+                >
+                  <span aria-hidden="true" className="h-1.5 w-1.5 shrink-0 rounded-full bg-warn" />
+                  {leftOut}
+                </p>
+              )}
+              {/* As tall as the run that takes its place. */}
+              <button
+                type="button"
+                data-testid="process-btn"
+                disabled={ready === 0}
+                onClick={onConvert}
+                className={`${PRIMARY_BUTTON} h-10 w-full`}
               >
-                <span aria-hidden="true" className="h-1.5 w-1.5 shrink-0 rounded-full bg-warn" />
-                {leftOut}
-              </p>
-            )}
-            {/* As tall as the run that takes its place. */}
-            <button
-              type="button"
-              data-testid="process-btn"
-              disabled={ready === 0}
-              onClick={onConvert}
-              className={`${PRIMARY_BUTTON} h-10 w-full`}
-            >
-              {tr('editor.convertTracks', { count: ready || songs.length })}
-            </button>
-          </>
-        )}
-      </div>
+                {tr('editor.convertTracks', { count: ready || songs.length })}
+              </button>
+            </>
+          )}
+        </div>
+      )}
     </div>
   )
 }

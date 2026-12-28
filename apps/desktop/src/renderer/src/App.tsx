@@ -274,6 +274,7 @@ import { mainErrorMessage } from './lib/ipcError'
 import {
   columnOf,
   cycleRegion,
+  EDITOR_ENTRY,
   FOCUSABLE,
   inMaximizedSection,
   nextColumn,
@@ -421,7 +422,7 @@ import {
   emptiedRecordings,
   newSide,
   ownDials,
-  presentSongs,
+  presentSides,
   recordingIds,
   removalTargets,
   sideDial,
@@ -1247,6 +1248,7 @@ export default function App(): React.JSX.Element {
   // the real selection's own lazy load will retry and surface any genuine problem.
   useEffect(() => {
     void import('./components/Editor').catch(() => {})
+    preloadChunkWhenIdle(SideEditor)
   }, [])
   // The player can open before Files has a row, when the full preload has not run yet: its
   // decks' chunk comes in alone at the first idle moment so they are there on the first open.
@@ -2543,17 +2545,6 @@ export default function App(): React.JSX.Element {
   useEffect(() => {
     if (!settings?.autoMatch) cancelAutoMatch()
   }, [settings?.autoMatch, cancelAutoMatch])
-
-  // Right-click "Search Discogs": make the track active, then focus the search box on the
-  // next tick once the editor for the new selection has mounted and bound the ref.
-  const onSearchTrack = useCallback(
-    (id: string): void => {
-      onSelectTrack(id, {})
-      if (resultsFolded) foldResults(false)
-      setTimeout(() => searchInputRef.current?.focus(), 0)
-    },
-    [onSelectTrack, resultsFolded, foldResults],
-  )
 
   // The right-click menu keeps a multi-selection intact (TrackList only re-selects an
   // unselected row), so its list actions — remove, trash — act on the whole selection
@@ -4153,6 +4144,10 @@ export default function App(): React.JSX.Element {
   // The side has no menu to pick a format or a destination in, and no editor to take back what
   // was picked on the track open before.
   if (openSide) resetEditorPicks()
+  const openSideShown = useMemo(
+    () => (openSide ? presentSides(listedSides, filesView) : []).find((s) => s.side === openSide),
+    [openSide, listedSides, filesView],
+  )
   const songSide =
     pickedSide && selected && selectedTracks.length === 1 && sideInfo.get(selected.id)?.within
       ? pickedSide
@@ -4167,12 +4162,28 @@ export default function App(): React.JSX.Element {
         : undefined,
     [songSide, selected, followSide],
   )
-  const findSideRelease = (): void => {
-    if (!openSideSongs || openSideSongs.length === 0) return
-    setSelection({ ids: openSideSongs.map((t) => t.id), anchor: openSideSongs[0].id })
+  // On the next tick, once the editor for the new selection has mounted and bound the ref.
+  const openSearch = (): void => {
     if (resultsFolded) foldResults(false)
     setTimeout(() => searchInputRef.current?.focus(), 0)
   }
+  // A side has no results of its own: its record is looked for with its songs picked.
+  const searchSongs = (songs: TrackItem[]): void => {
+    if (songs.length === 0) return
+    setSelection({ ids: songs.map((t) => t.id), anchor: songs[0].id })
+    openSearch()
+  }
+  const findSideRelease = (): void => searchSongs(openSideSongs ?? [])
+  const onSearchTrack = useStableCallback((id: string): void => {
+    const picked = tracks.filter((t) => t.id === id)
+    const songs = browser.source === null ? songsFor(picked) : picked
+    if (songs !== picked) {
+      searchSongs(songs)
+      return
+    }
+    onSelectTrack(id, {})
+    openSearch()
+  })
   const canProcessSelected = openSideGate
     ? !batching && openSideGate.ready.length > 0
     : !!selected && canProcessTrack(selected, requiredFields, settings?.customFields)
@@ -4679,6 +4690,10 @@ export default function App(): React.JSX.Element {
       editorDeclickRef.current ?? undefined,
       true,
     ),
+  )
+  const onProcessSideAgain = useStableCallback(
+    (format?: FormatSetting, destination?: Destination) =>
+      askConvertAll(selectedTracks, format, undefined, destination, undefined, true),
   )
   const onAddAllSelectedToAppleMusic = useStableCallback(
     () => void addAllToAppleMusic(selectedSongs.map((t) => t.id)),
@@ -7499,9 +7514,12 @@ export default function App(): React.JSX.Element {
   }
   const focusMatches = (): void => {
     if (inMaximizedSection(document.activeElement)) return
+    if (openSide) {
+      findSideRelease()
+      return
+    }
     if (resultsFolded) {
-      foldResults(false)
-      setTimeout(() => searchInputRef.current?.focus(), 0)
+      openSearch()
       return
     }
     ;(
@@ -7509,8 +7527,7 @@ export default function App(): React.JSX.Element {
       document.querySelector<HTMLElement>('[data-testid="discogs-query"]')
     )?.focus()
   }
-  const focusEditor = (): void =>
-    document.querySelector<HTMLElement>('[data-testid="field-title"]')?.focus()
+  const focusEditor = (): void => document.querySelector<HTMLElement>(EDITOR_ENTRY)?.focus()
   const stepTrackInField = (delta: 1 | -1): void => {
     const field = document.activeElement?.getAttribute('data-testid')
     moveSelection(delta)
@@ -7522,7 +7539,8 @@ export default function App(): React.JSX.Element {
   // columna toca ir mirando dónde está el foco ahora, y llama al que corresponda.
   const focusColumn = (delta: 1 | -1): void => {
     if (inMaximizedSection(document.activeElement)) return
-    const to = nextColumn(columnOf(document.activeElement), delta)
+    const next = nextColumn(columnOf(document.activeElement), delta)
+    const to = openSide && next === 'matches' ? nextColumn(next, delta) : next
     if (to === 'list') focusList()
     else if (to === 'matches') focusMatches()
     else focusEditor()
@@ -8799,16 +8817,22 @@ export default function App(): React.JSX.Element {
                       not here, so there's no "today's visual" to hold onto while the chunk loads
                       the first time — a blank beat, not a spinner flash, and only once. */}
                           <Suspense fallback={null}>
-                            {openSide && openSideGate ? (
+                            {openSide && openSideGate && openSideSongs ? (
                               <SideEditor
                                 side={openSide}
                                 recording={selected}
-                                songs={presentSongs(openSide, filesView)}
+                                songs={openSideShown?.songs ?? []}
+                                asked={openSideSongs}
                                 gate={openSideGate}
+                                libraryIndex={libraryIndex}
                                 onChange={(patch) => changeSide(openSide.recordingId, patch)}
                                 onRecut={onSplitSide}
                                 onFindRelease={findSideRelease}
                                 onConvert={() => onProcessSelected()}
+                                onConvertAgain={onProcessSideAgain}
+                                onAddToAppleMusic={onAddAllSelectedToAppleMusic}
+                                onCleanUp={(offer) => void askCleanUp(openSideSongs[0], offer)}
+                                onExportCollection={onOpenExport}
                                 batchRun={batching ? batchProgress : null}
                                 batchUpdating={batchUpdating.current}
                                 onCancelBatch={cancelBatch}
