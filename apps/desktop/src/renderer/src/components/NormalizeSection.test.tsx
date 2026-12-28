@@ -996,15 +996,20 @@ describe('NormalizeSection folded summary', () => {
 })
 
 describe('NormalizeSection on a song of a vinyl side', () => {
-  it('drops the mark of the whole side when the suggested raise is taken', async () => {
-    const onChange = renderSection(
+  // The room of one song is what keeps it below the loudest of its side: raised by it, the song
+  // would leave the one gain they share.
+  it('suggests no raise while the song goes by the whole side', async () => {
+    renderSection(
       track(),
       1,
       { ...measuredLoud, truePeakDb: -5.5 },
       { ...cfg, mode: 'peak', peakDb: -6, wholeSide: true },
     )
-    fireEvent.click(await screen.findByTestId('normalize-suggest', undefined, { timeout: 3000 }))
-    expect(onChange.mock.calls[0][0]).toMatchObject({ mode: 'peak', peakDb: -1 })
-    expect(onChange.mock.calls[0][0]).not.toHaveProperty('wholeSide')
+    await waitFor(
+      () => expect(screen.getByTestId('normalize-outcome')).toHaveAttribute('data-plan', 'gain'),
+      { timeout: 3000 },
+    )
+    expect(screen.queryByTestId('normalize-suggest')).toBeNull()
+    expect(screen.getByTestId('normalize-finding')).toBeEmptyDOMElement()
   })
 })

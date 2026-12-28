@@ -20,7 +20,6 @@ import {
   SUGGESTED_PEAK_DB,
   WIDEST_DB,
 } from '../lib/quality'
-import { handVolume } from '../lib/sides'
 import type { TrackItem } from '../types'
 import { FollowSide, type SideFollow } from './FollowSide'
 import { NormalizeFinding } from './NormalizeFinding'
@@ -241,11 +240,14 @@ export function NormalizeSection({
           // or the measurement: getting shorter would clamp the scroll and move the wave.
           <div className="mt-4">
             <NormalizeFinding
-              samplePeakDb={peaksWillMove ? null : (levels?.samplePeakDb ?? null)}
+              // Raised by its own room, a song would leave the gain its whole side shares.
+              samplePeakDb={
+                peaksWillMove || value.wholeSide ? null : (levels?.samplePeakDb ?? null)
+              }
               value={value}
               onApply={() =>
                 onChange({
-                  ...handVolume(value),
+                  ...value,
                   mode: 'peak',
                   peakDb: SUGGESTED_PEAK_DB,
                   peakPerChannel: false,

@@ -3,7 +3,14 @@ import type { Side, SidePiece } from '../../../shared/sides'
 import type { NormalizeConfig } from '../../../shared/types'
 import { cancelReads } from '../lib/analysisQueries'
 import { cleanIpcError, errorKeyOf } from '../lib/ipcError'
-import { sideOfSong, sidePieces, syncSongs, usesWholeSide, wholeSideDials } from '../lib/sides'
+import {
+  handVolume,
+  sideOfSong,
+  sidePieces,
+  syncSongs,
+  usesWholeSide,
+  wholeSideDials,
+} from '../lib/sides'
 import type { TrackItem } from '../types'
 import { useStableCallback } from './useStableCallback'
 
@@ -56,8 +63,10 @@ export function useSidePeaks({ sides, tracks, updateTrack }: Params): {
 
   useEffect(
     () =>
-      window.api.onFilesChanged(({ changed, gone }) => {
-        const touched = new Set([...changed, ...gone].map((path) => path.normalize('NFC')))
+      window.api.onFilesChanged(({ changed }) => {
+        if (running.current.size === 0 && measured.current.size === 0) return
+        // Not the ones gone: a share that drops for a moment brings them back as they were.
+        const touched = new Set(changed.map((path) => path.normalize('NFC')))
         const isTouched = (path: string): boolean => touched.has(path.normalize('NFC'))
         for (const { path } of running.current.values()) if (isTouched(path)) cancelReads(path)
         const old = [...measured.current.keys()].filter((key) => isTouched(pathOfKey(key)))
@@ -130,9 +139,11 @@ export function useSidePeaks({ sides, tracks, updateTrack }: Params): {
   const settleDial = useStableCallback(
     async (track: TrackItem, run: number): Promise<NormalizeConfig | undefined> => {
       const found = sideOfSong(sides, track.id)
+      // Of no side any more, it goes out with the volume its editor shows.
+      if (!found) return track.normalize && handVolume(track.normalize)
       // Read from the row as the job took it: an edit made since goes into the next one.
-      const side = found && syncSongs([found], [...tracks, track])[0]
-      const path = side && tracks.find((t) => t.id === side.recordingId)?.inputPath
+      const side = syncSongs([found], [...tracks, track])[0]
+      const path = tracks.find((t) => t.id === side.recordingId)?.inputPath
       if (!path) return track.normalize?.sideUnmeasured ? undefined : track.normalize
       const pieces = sidePieces(side)
       const key = measureKey(path, pieces)

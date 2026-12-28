@@ -193,6 +193,25 @@ describe('useSidePeaks', () => {
     await waitFor(() => expect(row('one').normalize).toEqual(at(-11)))
   })
 
+  // A share that drops for a moment says all its files are gone, and nothing was replaced.
+  it('keeps what it measured of a recording that is gone', async () => {
+    const { result, row } = mount()
+    act(() => result.current.add(side))
+    await waitFor(() => expect(row('one').normalize).toEqual(at(-13)))
+    act(() => tellFiles({ changed: [], gone: ['/m/rec.wav'] }))
+    await act(async () => {})
+    expect(sidePeaks).toHaveBeenCalledTimes(1)
+    expect(row('one').normalize).toEqual(at(-13))
+  })
+
+  // A big folder reports thousands of files, to everyone and mostly with no side at all.
+  it('does not look at the changed files with nothing measured', () => {
+    mount()
+    const normalize = vi.fn(() => '/m/rec.wav')
+    act(() => tellFiles({ changed: [{ normalize } as unknown as string], gone: [] }))
+    expect(normalize).not.toHaveBeenCalled()
+  })
+
   it('asks again for a recording replaced while it was being measured', async () => {
     const calls = held()
     const { result, row } = mount()
@@ -274,18 +293,25 @@ describe('useSidePeaks', () => {
     })
 
     // With its recording out of the list there is nothing to measure it on.
-    it('leaves a song without its recording on the target it had', async () => {
+    it('leaves a song of no side on the target it had, now its own', async () => {
       const { result } = mount([track('one', { normalize: at(-13) })])
       const loose = result.current.tracks[0]
-      await expect(result.current.settleDial(loose, 1)).resolves.toEqual(at(-13))
+      await expect(result.current.settleDial(loose, 1)).resolves.toEqual({ ...each, peakDb: -13 })
       expect(sidePeaks).not.toHaveBeenCalled()
     })
 
-    // Closed before the side was measured, and reopened with the recording gone.
-    it('has no target for a song without its recording that was never measured', async () => {
+    // Closed before the side was measured, and reopened with the recording gone. Its editor shows
+    // that peak picked, so the file has to go out with it.
+    it('gives a song of no side that was never measured the peak its editor shows', async () => {
       const { result } = mount([track('one', { normalize: standIn })])
       const loose = result.current.tracks[0]
-      await expect(result.current.settleDial(loose, 1)).resolves.toBeUndefined()
+      await expect(result.current.settleDial(loose, 1)).resolves.toEqual({ ...each, peakDb: -1 })
+    })
+
+    it('has no target for a song of a side whose recording left before it was measured', async () => {
+      const { result } = mount([track('one', { normalize: standIn })])
+      act(() => result.current.add(side))
+      await expect(result.current.settleDial(result.current.tracks[0], 1)).resolves.toBeUndefined()
     })
   })
 
