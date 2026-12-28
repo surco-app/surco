@@ -6,8 +6,8 @@ export interface EngineHistoryFixture {
   tracks: {
     id: number
     path: string
-    originUuid: string
-    originTrackId: number
+    originUuid: string | null
+    originTrackId: number | null
     title?: string
     artist?: string
   }[]

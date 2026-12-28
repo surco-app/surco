@@ -330,6 +330,32 @@ describe('the plays of a version no longer in the library', () => {
     expect(read(dir)).toEqual(told(0, 0, 0))
   })
 
+  it.each([
+    ['neither half of an origin', null, null],
+    ['only the track number of an origin', null, 2],
+    ['only the library of an origin', 'fixture-uuid', null],
+  ])(
+    'ties nothing by origin when both sides hold %s, which names no track',
+    async (_, uuid, id) => {
+      const nameless = { id: 54, path: 'x/nameless.mp3', originUuid: uuid, originTrackId: id }
+      const dir = await songs(sounded([nameless, 3]))
+      forgetOrigin(dir, 2)
+      const db = new Database(engineDbPath(dir))
+      db.prepare('UPDATE Track SET originDatabaseUuid = ?, originTrackId = ? WHERE id = 2').run(
+        uuid,
+        id,
+      )
+      db.close()
+      expect(read(dir)).toEqual(told(0, 0))
+    },
+  )
+
+  it('knows a history track with no origin by its song instead', async () => {
+    const dir = await songs(sounded([{ ...GONE, originUuid: null, originTrackId: null }, 3]))
+    forgetOrigin(dir, 2)
+    expect(read(dir)).toEqual(told(3, 0))
+  })
+
   it('still counts the plays of a history that keeps no title or artist, only handing none on', async () => {
     const dir = await songs(sounded([GONE, 3], [KEPT, 1]))
     const db = new Database(engineHistoryPath(dir))

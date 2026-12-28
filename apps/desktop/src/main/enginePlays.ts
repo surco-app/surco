@@ -86,13 +86,12 @@ function handOver(history: HistoryRow[], library: EngineDb): EnginePlays {
   const owned = new Set<string>()
   const songs = new Map<string, (string | null)[]>()
   for (const t of tracks) {
-    const key = enginePlaysKey(t.uuid, t.id)
-    owned.add(key)
+    // A pair missing either half names no track: nothing is tied to it by origin, and in the
+    // song rule it can stand in the way of another version, never receive.
+    const origin = t.uuid !== null && t.id !== null ? enginePlaysKey(t.uuid, t.id) : null
+    if (origin) owned.add(origin)
     const song = engineSongKey(t.artist, t.title)
-    // Without both halves of the origin its key is shared by every such track: it can stand
-    // in the way of another version, never receive.
-    const receives = t.uuid !== null && t.id !== null ? key : null
-    if (song) songs.set(song, [...(songs.get(song) ?? []), receives])
+    if (song) songs.set(song, [...(songs.get(song) ?? []), origin])
   }
   const plays = new Map<string, number>()
   for (const row of history) {
