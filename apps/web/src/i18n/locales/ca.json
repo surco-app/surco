@@ -3242,7 +3242,7 @@
         ],
         "points": [
           "Marcar automàticament proposa, no decideix. Les seves propostes no sempre l'encerten, així que no es desa res fins que les acceptes.",
-          "Per preparar-ne unes quantes de cop, selecciona-les a la llista i tria «Marcar automàticament les seleccionades». Cada fila et diu quantes propostes té i les veus quan l'obres.",
+          "Per preparar-ne unes quantes de cop, selecciona-les a la llista i prem «Marcar 12 pistes» a Cues. Quan acceptes les propostes, Surco les desa al teu programa, i «Desfer» les treu.",
           "Si rekordbox encara no ha analitzat la pista, Surco en calcula el tempo i la graella ell mateix i pots posar els cues sense obrir rekordbox. Quan rekordbox l'analitzi, Surco els ajusta a la seva graella. Marcar automàticament també funciona, i dedueix on comença el compàs pels canvis del baix.",
           "En tancar rekordbox, Surco només completa pistes que rekordbox ja ha analitzat, amb algun CALL i cap hot cue, així que una pista que ja té hot cues es queda com està. Surco ha d'estar obert quan tanques rekordbox.",
           "rekordbox admet com a màxim 8 hot cues, de l'A a l'H. Si n'hi ha un que no hi cap, Surco t'ho diu.",

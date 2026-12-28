@@ -3244,7 +3244,7 @@
         ],
         "points": [
           "«Auto marca» propone, non decide. Le sue proposte non sempre azzeccano, quindi non si salva niente finché non le accetti.",
-          "Per prepararne diversi in una volta, selezionali nell'elenco e scegli «Auto marca i selezionati». Ogni riga ti dice quante proposte ha e le vedi quando la apri.",
+          "Per prepararne diversi in una volta, selezionali nell'elenco e premi «Segna 12 brani» in Cue. Quando accetti le proposte, Surco le salva nel tuo programma, e «Annulla» le toglie.",
           "Se rekordbox non ha ancora analizzato il brano, Surco calcola da solo il tempo e la griglia e puoi mettere i cue senza aprire rekordbox. Quando rekordbox lo analizza, Surco li adatta alla sua griglia. Anche «Auto marca» funziona, e ricava dove inizia la battuta dai cambi del basso.",
           "Alla chiusura di rekordbox, Surco completa solo i brani che rekordbox ha già analizzato, con almeno un CALL e nessun hot cue, quindi un brano che ha già degli hot cue resta com'è. Surco deve essere aperto quando chiudi rekordbox.",
           "rekordbox accetta al massimo 8 hot cue, dalla A alla H. Se uno non ci sta, Surco te lo dice.",

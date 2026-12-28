@@ -3242,7 +3242,7 @@
         ],
         "points": [
           "Auto mark suggests, it doesn't decide. Its suggestions aren't always right, so nothing is saved until you accept them.",
-          "To prepare several at once, select them in the list and choose “Auto mark the selected”. Each row tells you how many suggestions it has, and you see them when you open it.",
+          "To prepare several at once, select them in the list and press “Mark 12 tracks” in Cues. When you accept the suggestions, Surco saves them to your program, and “Undo” takes them out.",
           "If rekordbox hasn't analyzed the track yet, Surco measures the tempo and the grid itself and you can set the cues without opening rekordbox. Once rekordbox analyzes it, Surco moves them onto its grid. Auto mark works too, working out where each bar starts from the changes in the bass.",
           "When rekordbox closes, Surco only completes tracks rekordbox has already analyzed, with a CALL and no hot cues, so a track that already has hot cues stays as it is. Surco has to be open when you close rekordbox.",
           "rekordbox takes at most 8 hot cues, A to H. If one doesn't fit, Surco tells you.",
