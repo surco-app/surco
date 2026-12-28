@@ -162,6 +162,18 @@ describe('a vinyl side', () => {
     expect(withBakedTrim(seen, 'other', trim)).toBe(seen)
   })
 
+  it('remembers where a song was cut the first time a trim narrows it', () => {
+    const once = withBakedTrim([side()], 'two', { startSec: 3, endSec: 150 })
+    const twice = withBakedTrim(once, 'two', { startSec: 2 })
+    expect(twice[0].songs[1]).toMatchObject({
+      startSec: 207,
+      endSec: 352,
+      cutStartSec: 202,
+      cutEndSec: 400,
+    })
+    expect(twice[0].songs[0]).not.toHaveProperty('cutStartSec')
+  })
+
   it('clears the trim of a song when its row no longer has one', () => {
     const trimmed = syncSongs([side()], [track('one', { trim: { startSec: 1 } })])
     expect(syncSongs(trimmed, [track('one')])[0].songs[0].trim).toBeUndefined()

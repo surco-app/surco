@@ -170,6 +170,8 @@ function isSavedSong(raw: unknown, listed: Set<unknown>): boolean {
     Number.isFinite(raw.startSec) &&
     Number.isFinite(raw.endSec) &&
     (raw.endSec as number) > (raw.startSec as number) &&
+    (raw.cutStartSec === undefined || Number.isFinite(raw.cutStartSec)) &&
+    (raw.cutEndSec === undefined || Number.isFinite(raw.cutEndSec)) &&
     parseDeclick(raw.declick) !== undefined &&
     (raw.trim === undefined || normalizeTrim(raw.trim) !== undefined)
   )

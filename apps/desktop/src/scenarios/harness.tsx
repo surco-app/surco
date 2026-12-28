@@ -1257,6 +1257,9 @@ function scenarioApi(
     sideLevels: (path) => invokeMain('audio:sideLevels', path),
     sidePeaks: (path, pieces) => invokeMain('audio:sidePeaks', path, pieces),
     splitSide: (path, pieces) => invokeMain('audio:splitSide', path, pieces),
+    resplitSide: (path, pieces, retire, beside) =>
+      invokeMain('audio:resplitSide', path, pieces, retire, beside),
+    undoResplit: (path, paths, backups) => invokeMain('audio:undoResplit', path, paths, backups),
     cancelSplitSide: (path) => invokeMain('audio:cancelSplitSide', path),
     cancelAnalysis: (path) => invokeMain('audio:cancelAnalysis', path),
     onWindowFocus: () => () => {},
@@ -1552,6 +1555,7 @@ export function bootMain(options: ScenarioOptions): MainBoot {
       conversions: createActiveConversions(),
       tmpFiles: tmpManifest(),
       keepAwake: { hold: (work) => work(() => {}) },
+      trash,
     })
     registerTrashIpc(trash, mediaAccess, { followEngineSize })
     registerShellIpc(

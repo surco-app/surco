@@ -3681,6 +3681,7 @@ function registerIpc(): void {
     conversions: activeConversions,
     tmpFiles: tmpManifest,
     keepAwake,
+    trash: surcoTrash,
   })
 }
 

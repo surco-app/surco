@@ -603,6 +603,23 @@ export interface Api {
   // Writes each piece of the recording as its own file in a new folder beside it and answers
   // their paths, in order. Rejects without leaving any when one fails or it is cancelled.
   splitSide: (path: string, pieces: SplitPiece[]) => Promise<string[]>
+  // Writes again the pieces whose cuts moved, in the folder of the song `beside` (a new one
+  // when null or gone), and moves the files of `retire` to Backups. One that does not fit
+  // there stays where it is. Rejects with the folder as it was.
+  resplitSide: (
+    path: string,
+    pieces: SplitPiece[],
+    retire: string[],
+    beside: string | null,
+  ) => Promise<{ paths: string[]; backups: string[] }>
+  // Takes a resplitSide back, given the recording and its answer. Says what it could not do:
+  // the pieces it did not find or could not delete, and the copies it could not put back.
+  undoResplit: (
+    path: string,
+    paths: string[],
+    backups: string[],
+  ) => Promise<{ notRemoved: string[]; notRestored: string[] }>
+  // Stops a splitSide or a resplitSide of this recording.
   cancelSplitSide: (path: string) => Promise<void>
   // Renders the whole track through the given repair mode into a temp WAV playable
   // through surco://, for the A/B against the original. Whole track, not an excerpt:

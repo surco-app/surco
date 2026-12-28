@@ -287,7 +287,15 @@ export function withBakedTrim(sides: Side[], id: string, trim: TrimRange): Side[
   return sides.map((side) => ({
     ...side,
     songs: side.songs.map((song) =>
-      song.trackId === id ? { ...song, ...cutPiece({ ...song, trim }), trim: undefined } : song,
+      song.trackId === id
+        ? {
+            ...song,
+            ...cutPiece({ ...song, trim }),
+            cutStartSec: song.cutStartSec ?? song.startSec,
+            cutEndSec: song.cutEndSec ?? song.endSec,
+            trim: undefined,
+          }
+        : song,
     ),
   }))
 }

@@ -9,6 +9,9 @@ export interface SideSong {
   trackId: string
   startSec: number
   endSec: number
+  // Where it was cut, once a trim baked into its file has narrowed the two above.
+  cutStartSec?: number
+  cutEndSec?: number
   // The last repair and trim seen before a file carried them baked in.
   declick: DeclickConfig
   trim?: TrimRange
