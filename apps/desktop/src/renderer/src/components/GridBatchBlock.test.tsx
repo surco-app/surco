@@ -425,6 +425,7 @@ describe('Grid over several selected tracks', () => {
     )
     expect(screen.getByTestId('grid-batch-progress')).toHaveTextContent('2 de 3')
     expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '1')
+    expect(screen.getByRole('progressbar')).toHaveAccessibleName('2 de 3')
     await act(async () => release())
     await waitFor(() => expect(screen.queryByTestId('grid-batch-progress')).toBeNull())
   })

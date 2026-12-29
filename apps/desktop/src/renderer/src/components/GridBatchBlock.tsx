@@ -375,6 +375,10 @@ export function GridBatchBlock({
         <div data-testid="grid-batch-progress" className="mt-3 text-xs text-fg-dim">
           <div
             role="progressbar"
+            aria-label={tr('editor.cues.gridBatch.progress', {
+              done: run.index + 1,
+              total: run.total,
+            })}
             aria-valuemin={0}
             aria-valuemax={run.total}
             aria-valuenow={run.index}
