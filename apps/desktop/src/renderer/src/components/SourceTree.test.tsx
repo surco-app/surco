@@ -2654,3 +2654,36 @@ describe('SourceTree Prepare menu', () => {
     expect(screen.getByTestId('source-node-cant')).toHaveFocus()
   })
 })
+
+describe('the tracks with no file', () => {
+  const ALL = { id: ALL_TRACKS_ID, name: 'All tracks', kind: 'playlist' as const, count: 3 }
+  const tree = (onLostFiles?: () => void) => (
+    <SourceTree
+      width={236}
+      title="Engine DJ"
+      source="engine"
+      nodes={[ALL, ...NODES]}
+      failed={false}
+      selectedId={null}
+      onSelect={vi.fn()}
+      onLostFiles={onLostFiles}
+    />
+  )
+
+  it('opens them from the menu of all the tracks and from no playlist', () => {
+    const onLostFiles = vi.fn()
+    render(tree(onLostFiles))
+    fireEvent.contextMenu(screen.getByTestId('source-node-cant'))
+    expect(screen.queryByTestId('source-tree-lost-files')).not.toBeInTheDocument()
+    fireEvent.contextMenu(screen.getByTestId(`source-node-${ALL_TRACKS_ID}`))
+    fireEvent.click(screen.getByTestId('source-tree-lost-files'))
+    expect(onLostFiles).toHaveBeenCalledOnce()
+    expect(screen.queryByTestId('source-tree-menu')).not.toBeInTheDocument()
+  })
+
+  it('opens no empty menu where they are not offered', () => {
+    render(tree())
+    fireEvent.contextMenu(screen.getByTestId(`source-node-${ALL_TRACKS_ID}`))
+    expect(screen.queryByTestId('source-tree-menu')).not.toBeInTheDocument()
+  })
+})

@@ -1,0 +1,308 @@
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import type { CollectionTrack } from '../shared/types'
+import { createLostFiles, type LostFilesDeps } from './lostFiles'
+
+let dir: string
+beforeEach(() => {
+  dir = mkdtempSync(join(tmpdir(), 'surco-lost-'))
+})
+afterEach(() => rmSync(dir, { recursive: true, force: true }))
+
+const put = (...parts: string[]): string => {
+  const file = join(dir, ...parts)
+  mkdirSync(dirname(file), { recursive: true })
+  writeFileSync(file, 'audio')
+  return file
+}
+
+const track = (id: string, path: string | null, extra: Partial<CollectionTrack> = {}) => ({
+  contentId: id,
+  path,
+  title: `Title ${id}`,
+  artist: 'Marea',
+  durationSec: 300,
+  ...extra,
+})
+
+function lost(rows: CollectionTrack[], deps: Partial<LostFilesDeps> = {}) {
+  const library = { rows }
+  const files = createLostFiles({
+    collection: async () => library.rows,
+    waiting: () => new Set(),
+    taken: () => [],
+    canWrite: () => true,
+    follow: () => {},
+    durationOf: async () => 300.4,
+    tagsOf: async () => ({ title: '', artist: '' }),
+    repoint: async (_program, moves) => {
+      library.rows = library.rows.map((r) => ({
+        ...r,
+        path: moves.find((m) => m.from === r.path)?.to ?? r.path,
+      }))
+    },
+    ...deps,
+  })
+  return { files, library }
+}
+
+describe('the tracks of a library whose file is gone', () => {
+  it('lists them and leaves out the ones on disk and the ones with no file of their own', async () => {
+    const { files } = lost([
+      track('1', put('music', 'here.mp3')),
+      track('2', join(dir, 'music', 'gone.mp3')),
+      track('3', join(dir, 'no such folder', 'gone.mp3')),
+      track('4', null),
+      track('5', 'netsearch://td123'),
+      track('6', ''),
+    ])
+    const { tracks, away } = await files.list('engine')
+    expect(tracks.map((t) => t.contentId)).toEqual(['2', '3'])
+    expect(away).toBe(0)
+  })
+
+  // A NAS stores names decomposed and a program may keep them composed: one file, two spellings.
+  it('takes a file spelled another way as there', async () => {
+    put('Música.mp3'.normalize('NFD'))
+    const { files } = lost([track('1', join(dir, 'MÚSICA.mp3'.normalize('NFC')))])
+    expect((await files.list('engine')).tracks).toEqual([])
+  })
+
+  // An unplugged drive would otherwise fill the list with every track it holds.
+  it('counts the tracks of a drive that is not there apart', async () => {
+    const { files } = lost([track('1', '/Volumes/surco-no-such-drive/a.mp3')])
+    expect(await files.list('engine')).toEqual({ tracks: [], away: 1 })
+  })
+
+  it('marks the ones whose new file waits for the program to close', async () => {
+    const gone = join(dir, 'gone.mp3')
+    const { files } = lost([track('1', gone)], { waiting: () => new Set([gone]) })
+    expect((await files.list('engine')).tracks[0].waiting).toBe(true)
+  })
+})
+
+describe('looking for the files in a folder', () => {
+  const search = async (
+    rows: CollectionTrack[],
+    deps: Partial<LostFilesDeps> = {},
+  ): Promise<Record<string, unknown>> =>
+    (await lost(rows, deps).files.search('engine', join(dir, 'new'))).matches
+
+  it('finds the one file with the same name and length, however deep', async () => {
+    const path = put('new', 'a', 'b', 'Song.mp3')
+    expect(await search([track('1', join(dir, 'old', 'song.mp3'))])).toEqual({
+      1: { state: 'found', path },
+    })
+  })
+
+  it('says there is none, with the same song in another format too', async () => {
+    put('new', 'song.flac')
+    expect(await search([track('1', join(dir, 'old', 'song.mp3'))])).toEqual({
+      1: { state: 'none' },
+    })
+  })
+
+  // Any of these would put the track's cues and grid over another recording.
+  it.each([
+    ['another length', { durationOf: async () => 304 }, {}],
+    ['a length nobody can read', { durationOf: async () => null }, {}],
+    ['a track whose length the program does not know', {}, { durationSec: undefined }],
+    [
+      'the title and the artist of another song',
+      { tagsOf: async () => ({ title: 'X', artist: 'Y' }) },
+      {},
+    ],
+  ])('does not take a file with %s', async (_name, deps, extra) => {
+    put('new', '01.mp3')
+    expect(await search([track('1', join(dir, 'old', '01.mp3'), extra)], deps)).toEqual({
+      1: { state: 'different' },
+    })
+  })
+
+  it('takes a file whose title alone was changed in the program', async () => {
+    put('new', '01.mp3')
+    const deps = { tagsOf: async () => ({ title: 'Before', artist: 'MAREA' }) }
+    expect(await search([track('1', join(dir, 'old', '01.mp3'))], deps)).toMatchObject({
+      1: { state: 'found' },
+    })
+  })
+
+  // With no artist to compare, the title is all there is to tell two songs apart.
+  it.each([
+    ['the track', { artist: '' }, 'Y'],
+    ['the file', {}, ''],
+  ])('does not take another title when %s has no artist', async (_name, extra, artist) => {
+    put('new', '01.mp3')
+    const deps = { tagsOf: async () => ({ title: 'Outro', artist }) }
+    expect(await search([track('1', join(dir, 'old', '01.mp3'), extra)], deps)).toEqual({
+      1: { state: 'different' },
+    })
+  })
+
+  // A conversion waiting for the program to close: the library does not list its file yet.
+  it('does not take a file promised to another track', async () => {
+    const path = put('new', 'song.mp3')
+    const deps = { taken: () => [path] }
+    expect(await search([track('1', join(dir, 'old', 'song.mp3'))], deps)).toEqual({
+      1: { state: 'used' },
+    })
+  })
+
+  // A second copy could be in the part nobody read, and then this one is not the only one.
+  it.skipIf(process.platform === 'win32')(
+    'finds nothing in a folder it cannot read whole',
+    async () => {
+      put('new', 'a', 'song.mp3')
+      const shut = dirname(put('new', 'b', 'song.mp3'))
+      chmodSync(shut, 0o000)
+      try {
+        const { files } = lost([track('1', join(dir, 'old', 'song.mp3'))])
+        expect(await files.search('engine', join(dir, 'new'))).toEqual({
+          folder: join(dir, 'new'),
+          matches: {},
+          unread: shut,
+        })
+        expect(await files.repair('engine', ['1'])).toEqual({ 1: 'failed' })
+      } finally {
+        chmodSync(shut, 0o755)
+      }
+    },
+  )
+
+  it('does not choose between two files', async () => {
+    put('new', 'a', 'song.mp3')
+    put('new', 'b', 'song.mp3')
+    expect(await search([track('1', join(dir, 'old', 'song.mp3'))])).toEqual({
+      1: { state: 'several' },
+    })
+  })
+
+  it('does not give one file to two tracks', async () => {
+    put('new', 'song.mp3')
+    expect(
+      await search([
+        track('1', join(dir, 'old', 'song.mp3')),
+        track('2', join(dir, 'older', 'song.mp3')),
+      ]),
+    ).toEqual({ 1: { state: 'several' }, 2: { state: 'several' } })
+  })
+
+  it('does not take a file another track already plays', async () => {
+    const path = put('new', 'song.mp3')
+    expect(await search([track('1', join(dir, 'old', 'song.mp3')), track('2', path)])).toEqual({
+      1: { state: 'used' },
+    })
+  })
+})
+
+describe('repairing', () => {
+  const gone = () => track('1', join(dir, 'old', 'song.mp3'))
+
+  it('points the track at the file found and says so once the library holds it', async () => {
+    const path = put('new', 'song.mp3')
+    const { files, library } = lost([gone()])
+    await files.search('engine', join(dir, 'new'))
+    expect(await files.repair('engine', ['1'])).toEqual({ 1: 'repaired' })
+    expect(library.rows[0].path).toBe(path)
+  })
+
+  // Traktor, Serato and VirtualDJ know a track by its file: repaired, it has another id.
+  it('knows a repaired track whose id changed with its file', async () => {
+    const path = put('new', 'song.mp3')
+    const rows = [gone()]
+    const { files } = lost([], {
+      collection: async () => rows,
+      repoint: async () => {
+        rows[0] = { ...rows[0], contentId: `serato:${path}`, path }
+      },
+    })
+    await files.search('serato', join(dir, 'new'))
+    expect(await files.repair('serato', ['1'])).toEqual({ 1: 'repaired' })
+  })
+
+  it('says it waits while the program is open', async () => {
+    put('new', 'song.mp3')
+    const held = new Set<string>()
+    const { files } = lost([gone()], {
+      waiting: () => held,
+      repoint: async (_program, moves) => {
+        for (const m of moves) held.add(m.from)
+      },
+    })
+    await files.search('engine', join(dir, 'new'))
+    expect(await files.repair('engine', ['1'])).toEqual({ 1: 'waiting' })
+  })
+
+  it('says it failed when the library still holds the old file', async () => {
+    put('new', 'song.mp3')
+    const { files } = lost([gone()], { repoint: async () => {} })
+    await files.search('engine', join(dir, 'new'))
+    expect(await files.repair('engine', ['1'])).toEqual({ 1: 'failed' })
+  })
+
+  // The window names tracks, never files: only what a search of that program found is written.
+  it('writes nothing for a track no search of that program found', async () => {
+    put('new', 'song.mp3')
+    const moves: unknown[] = []
+    const { files } = lost([gone()], { repoint: async (_p, m) => void moves.push(...m) })
+    expect(await files.repair('engine', ['1'])).toEqual({ 1: 'failed' })
+    await files.search('traktor', join(dir, 'new'))
+    expect(await files.repair('engine', ['1'])).toEqual({ 1: 'failed' })
+    expect(moves).toEqual([])
+  })
+
+  // The search may have been left open while the DJ put things back by hand.
+  it('writes nothing when the old file is back or the new one left', async () => {
+    const found = put('new', 'song.mp3')
+    const moves: unknown[] = []
+    const { files } = lost([gone()], { repoint: async (_p, m) => void moves.push(...m) })
+    await files.search('engine', join(dir, 'new'))
+    const back = put('old', 'song.mp3')
+    expect(await files.repair('engine', ['1'])).toEqual({ 1: 'failed' })
+    rmSync(back)
+    rmSync(found)
+    expect(await files.repair('engine', ['1'])).toEqual({ 1: 'failed' })
+    expect(moves).toEqual([])
+  })
+
+  // Traktor may be read where it was detected and written only where the DJ chose. Queued with
+  // nowhere to land, the repair would wait forever.
+  it('sends nothing to a library it cannot write, and says so in the list', async () => {
+    put('new', 'song.mp3')
+    const moves: unknown[] = []
+    const { files } = lost([gone()], {
+      canWrite: () => false,
+      repoint: async (_p, m) => void moves.push(...m),
+    })
+    expect((await files.list('traktor')).readOnly).toBe(true)
+    await files.search('traktor', join(dir, 'new'))
+    expect(await files.repair('traktor', ['1'])).toEqual({ 1: 'failed' })
+    expect(moves).toEqual([])
+  })
+
+  it('writes nothing when the file was promised to another track after the search', async () => {
+    const path = put('new', 'song.mp3')
+    const taken: string[] = []
+    const { files } = lost([gone()], { taken: () => taken })
+    await files.search('engine', join(dir, 'new'))
+    taken.push(path)
+    expect(await files.repair('engine', ['1'])).toEqual({ 1: 'failed' })
+  })
+
+  // Prepare and Matching keep tracks by their file, and would lose the ones repaired.
+  it('tells what Surco keeps by file where the track went, and only once it goes', async () => {
+    const to = put('new', 'song.mp3')
+    const followed: unknown[] = []
+    const follow = (moves: unknown[]) => void followed.push(...moves)
+    const refused = lost([gone()], { follow, repoint: async () => {} }).files
+    await refused.search('engine', join(dir, 'new'))
+    await refused.repair('engine', ['1'])
+    expect(followed).toEqual([])
+    const { files } = lost([gone()], { follow })
+    await files.search('engine', join(dir, 'new'))
+    await files.repair('engine', ['1'])
+    expect(followed).toEqual([{ from: join(dir, 'old', 'song.mp3'), to }])
+  })
+})

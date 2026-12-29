@@ -150,8 +150,15 @@ export async function expandPaths(
 
 const naturalOrder = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' })
 
-export async function collectAudio(dir: string, onBatch?: OnBatch): Promise<string[]> {
-  const entries = await readdir(dir, { withFileTypes: true }).catch(() => [])
+export async function collectAudio(
+  dir: string,
+  onBatch?: OnBatch,
+  onUnread?: (dir: string) => void,
+): Promise<string[]> {
+  const entries = await readdir(dir, { withFileTypes: true }).catch(() => {
+    onUnread?.(dir)
+    return []
+  })
   // This directory's own audio files, announced before recursing into its subfolders:
   // on a network volume each subfolder is another round trip, and holding these back
   // until the whole subtree resolves is exactly the delay this streaming removes.
@@ -166,7 +173,7 @@ export async function collectAudio(dir: string, onBatch?: OnBatch): Promise<stri
   here.sort(naturalOrder.compare)
   dirs.sort(naturalOrder.compare)
   if (here.length) onBatch?.(here)
-  const nested = await Promise.all(dirs.map((full) => collectAudio(full, onBatch)))
+  const nested = await Promise.all(dirs.map((full) => collectAudio(full, onBatch, onUnread)))
   // Order matches the pre-streaming walk (a directory's files in natural order, each
   // subtree in place) so an import's row order does not depend on network timing.
   return [...here, ...nested.flat()]

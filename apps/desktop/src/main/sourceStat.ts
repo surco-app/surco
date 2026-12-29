@@ -46,12 +46,21 @@ export function onSystemDisk(
   return !path.startsWith('/Volumes/')
 }
 
-export async function sourceStat(path: string, { urgent = false } = {}): Promise<Stats> {
-  if (onSystemDisk(path)) return stat(path)
+// Any other question to the disk that holds this path, in the same queue as its stats.
+export async function inDiskQueue<T>(
+  path: string,
+  ask: () => Promise<T>,
+  { urgent = false } = {},
+): Promise<T> {
+  if (onSystemDisk(path)) return ask()
   await acquire(urgent)
   try {
-    return await stat(path)
+    return await ask()
   } finally {
     release()
   }
+}
+
+export function sourceStat(path: string, options: { urgent?: boolean } = {}): Promise<Stats> {
+  return inDiskQueue(path, () => stat(path), options)
 }

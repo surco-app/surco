@@ -204,6 +204,15 @@ describe('Music review commands', () => {
   })
 })
 
+describe('buildCommands tracks with no file', () => {
+  it('offers them only on the tab of a DJ program', () => {
+    expect(buildCommands(makeDeps()).some((c) => c.id === 'lost-files')).toBe(false)
+    const open = vi.fn()
+    commandById(makeDeps({ openLostFiles: open }), 'lost-files').run()
+    expect(open).toHaveBeenCalledOnce()
+  })
+})
+
 describe('buildCommands automatic session', () => {
   it('offers the automatic session only where a playlist can be written', () => {
     expect(buildCommands(makeDeps()).some((c) => c.id === 'new-session')).toBe(false)

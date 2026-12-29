@@ -50,6 +50,22 @@ beforeEach(() => {
   counter.order = []
 })
 
+// A share that does not answer keeps each listing on a libuv thread, and there are four.
+it('asks a volume three things at once at most, whatever they are', async () => {
+  const { inDiskQueue } = await import('./sourceStat')
+  let [now, max] = [0, 0]
+  await Promise.all(
+    Array.from({ length: 8 }, () =>
+      inDiskQueue('/Volumes/share/folder', async () => {
+        max = Math.max(max, ++now)
+        await new Promise((r) => setTimeout(r, 2))
+        now--
+      }),
+    ),
+  )
+  expect(max).toBe(3)
+})
+
 describe('stats of the tracks on disk', () => {
   it('keeps at most three in flight across the open, so a cover or a wave on the local disk is not queued behind a thousand network round trips', async () => {
     const [expanded, peeked] = await Promise.all([

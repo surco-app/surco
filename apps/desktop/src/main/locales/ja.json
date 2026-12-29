@@ -96,6 +96,7 @@
   "dialogConfigDir": "設定フォルダー",
   "dialogPickTracks": "トラックを選択",
   "dialogOutputDir": "出力フォルダー",
+  "dialogLostFiles": "ファイルを探すフォルダー",
   "dialogEngineLibrary": "Engine DJ ライブラリ",
   "dialogVirtualdjLibrary": "VirtualDJ フォルダー",
   "dialogTraktorCollection": "Traktor コレクション",

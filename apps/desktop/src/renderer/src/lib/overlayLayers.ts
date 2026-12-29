@@ -1,3 +1,4 @@
+import type { DjProgram } from '../../../shared/djProgram'
 import type { Side } from '../../../shared/sides'
 import type { TransferRequest } from '../../../shared/transferPlan'
 import type { SourceNode, UsbProgram } from '../../../shared/types'
@@ -54,6 +55,8 @@ export interface OverlayLayers {
   smartList: object | null
   // The recorded side whose window is open.
   splitSide: SplitSideOpening | null
+  // The program whose tracks with no file are listed.
+  lostFiles: DjProgram | null
 }
 
 export interface OverlayOpen {
@@ -72,6 +75,7 @@ export function overlayOpenOf({
   transferModal,
   smartList,
   splitSide,
+  lostFiles,
 }: OverlayLayers): OverlayOpen {
   const overlayOpen =
     activeModal !== null ||
@@ -82,7 +86,8 @@ export function overlayOpenOf({
     sessionWizard !== null ||
     transferModal !== null ||
     smartList !== null ||
-    splitSide !== null
+    splitSide !== null ||
+    lostFiles !== null
   return { overlayOpen }
 }
 

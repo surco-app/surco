@@ -5557,6 +5557,20 @@ lista dice «No se encuentran sus archivos.» en vez de quedarse vacía (`filesA
 `sidebar.search.away`, `App.tsx:6074-6083`), y una relectura posterior ya no vuelve a añadir,
 analizar y quitar el archivo que falta (`useTrackLibrary.ts`).
 
+**Pistas sin archivo.** En los cinco programas DJ, el clic derecho en «Todas las pistas» y ⌘K
+abren «Pistas sin archivo…», con el título y la ruta que guarda el programa
+(`LostFilesModal.tsx`, `lostFiles.ts`). Lee la biblioteca entera y lista cada carpeta una sola vez,
+sin preguntar archivo por archivo. Las de un disco que no está conectado se cuentan aparte, porque su
+archivo no se ha perdido. No salen las de streaming. «Buscar en una carpeta…» mira también sus subcarpetas y solo da por bueno
+un archivo con el mismo nombre y extensión y la misma duración, con un segundo de margen, si es el
+único, si no lo usa otra pista y si sus etiquetas no dicen otro título y otro artista a la vez. Las
+demás dicen por qué se quedan. «Reparar» cambia la ruta por la cola del programa (`programQueues`), que hace la
+copia de seguridad antes, espera si el programa está abierto y conserva cues, rejilla y playlists. Una
+pista solo se da por reparada tras releer la biblioteca. «Lista de preparación» y Matching
+siguen a la pista reparada. Si no se pudo leer parte de la carpeta, no empareja nada y dice cuál. Con un
+Traktor detectado pero sin colección elegida en Ajustes, enseña la lista y no deja reparar. Probado en la app con bibliotecas
+inventadas de Engine DJ y Traktor. En rekordbox, Serato y VirtualDJ, sin probar en la app.
+
 **Rejilla sin error.** Medir «Rejilla mal» sobre una pista cuyo archivo ya no está, también si
 desaparece mientras se descodifica o si su carpeta es ahora un fichero, no da error y la
 pista queda sin medir, como una ilegible (`isGone`, `auditPcm`, `main/ffmpeg.ts:4779-4797`).
