@@ -595,9 +595,11 @@ function DuplicateDetail({
   const cuesStay = TAG_LIBRARIES.some(([library]) => {
     const held = entries.flatMap((e) => {
       const path = locations[e.id]
-      return path && info[path]?.[library] ? [pathKey(path)] : []
+      const presence = path ? info[path]?.[library] : undefined
+      return path && presence ? [{ path: pathKey(path), cues: presence.cues }] : []
     })
-    return new Set(held).size > 1
+    // A library that does not tell its cues may hold some.
+    return new Set(held.map((h) => h.path)).size > 1 && held.some((h) => h.cues !== 0)
   })
   const seratoHeld = entries.flatMap((e) => {
     const path = locations[e.id]
