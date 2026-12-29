@@ -2,22 +2,13 @@
 import '@testing-library/jest-dom/vitest'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { NormalizeConfig } from '../../../shared/types'
 import i18n from '../i18n'
 import { NormalizeFinding } from './NormalizeFinding'
 
-const OFF: NormalizeConfig = { mode: 'none', targetLufs: -14, truePeakDb: -1, peakDb: -1 }
-
-function show(
-  samplePeakDb: number | null,
-  value: NormalizeConfig = OFF,
-): { onApply: ReturnType<typeof vi.fn>; update: (next: NormalizeConfig) => void } {
+function show(samplePeakDb: number | null): { onApply: ReturnType<typeof vi.fn> } {
   const onApply = vi.fn()
-  const ui = (v: NormalizeConfig): React.JSX.Element => (
-    <NormalizeFinding samplePeakDb={samplePeakDb} value={v} onApply={onApply} />
-  )
-  const { rerender } = render(ui(value))
-  return { onApply, update: (next) => rerender(ui(next)) }
+  render(<NormalizeFinding samplePeakDb={samplePeakDb} onApply={onApply} />)
+  return { onApply }
 }
 
 const reserved = (): string[] =>
@@ -72,66 +63,6 @@ describe('NormalizeFinding', () => {
     show(peak)
     expect(screen.getByTestId('normalize-finding')).toHaveTextContent('go up 1.0 dB')
     expect(screen.getByRole('button', { name: 'Raise 1.0 dB' })).toBeInTheDocument()
-  })
-
-  it.each([-1, -1 + 1e-9, -1 - 1e-9])('reads as applied with the peak set to %s', (peakDb) => {
-    const { onApply } = show(-5.5, { ...OFF, mode: 'peak', peakDb })
-    const action = screen.getByRole('button', { name: 'Applied' })
-    expect(action).toHaveAttribute('aria-disabled', 'true')
-    fireEvent.click(action)
-    expect(onApply).not.toHaveBeenCalled()
-  })
-
-  it.each<[string, NormalizeConfig]>([
-    ['another peak', { ...OFF, mode: 'peak', peakDb: -2 }],
-    ['a loudness target', { ...OFF, mode: 'loudness' }],
-  ])('still offers it over %s', (_, value) => {
-    show(-5.5, value)
-    expect(screen.getByRole('button', { name: 'Raise 4.5 dB' })).not.toHaveAttribute(
-      'aria-disabled',
-    )
-  })
-
-  // Pressed from the keyboard, the focus has to stay where it was and the result be heard.
-  it('keeps the focus and announces it once applied', () => {
-    const { update } = show(-5.5)
-    const status = screen.getByRole('status')
-    expect(status).toBeEmptyDOMElement()
-    const action = screen.getByTestId('normalize-suggest')
-    action.focus()
-    update({ ...OFF, mode: 'peak' })
-    expect(screen.getByTestId('normalize-suggest')).toBe(action)
-    expect(action).toBeEnabled()
-    expect(action).toHaveFocus()
-    expect(status).toHaveTextContent('Applied')
-  })
-
-  // The target is set and the loudest channel reaches it, so no gain is missing.
-  it('is applied with the channels taken separately too', () => {
-    const { onApply } = show(-5.5, { ...OFF, mode: 'peak', peakPerChannel: true })
-    const action = screen.getByRole('button', { name: 'Applied' })
-    expect(action).toHaveAttribute('aria-disabled', 'true')
-    fireEvent.click(action)
-    expect(onApply).not.toHaveBeenCalled()
-    expect(screen.getByRole('status')).toHaveTextContent('Applied')
-  })
-
-  it('still offers it over another peak with the channels taken separately', () => {
-    show(-5.5, { ...OFF, mode: 'peak', peakDb: -2, peakPerChannel: true })
-    expect(screen.getByRole('button', { name: 'Raise 4.5 dB' })).not.toHaveAttribute(
-      'aria-disabled',
-    )
-  })
-
-  it('holds both words of the action, so being applied does not resize it', () => {
-    const { update } = show(-5.5)
-    const words = (): string[] =>
-      [...screen.getByTestId('normalize-suggest').querySelectorAll('span span')].map(
-        (el) => el.textContent ?? '',
-      )
-    expect(words()).toEqual(['Raise 4.5 dB', 'Applied'])
-    update({ ...OFF, mode: 'peak' })
-    expect(words()).toEqual(['Raise 4.5 dB', 'Applied'])
   })
 
   it.each([

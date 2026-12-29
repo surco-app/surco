@@ -2033,8 +2033,7 @@
       "full": "There is no room to raise it without the limiter.",
       "roomDetail": "Its loudest sample is at {{peak}} dBFS. {{gain}} dB more takes it to {{target}}. The whole track goes up by the same amount, so nothing is limited.",
       "fullDetail": "Its loudest sample is at {{peak}} dBFS. A raise without the limiter stops at {{target}}, and Surco only offers it from {{min}} dB up.",
-      "apply": "Raise {{gain}} dB",
-      "applied": "Applied"
+      "apply": "Raise {{gain}} dB"
     },
     "outcome": {
       "none": "It stays as it is.",

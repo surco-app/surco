@@ -20386,9 +20386,9 @@ describe('App normalize peak preferences', () => {
     await renderApp()
     const rows = await addTwoTracks()
     fireEvent.click(rows[0])
-    fireEvent.click(await screen.findByTestId('normalize-option-club'))
-    fireEvent.click(screen.getByTestId('normalize-option-peak'))
     fireEvent.click(await screen.findByTestId('normalize-suggest'))
+    fireEvent.click(screen.getByTestId('normalize-option-club'))
+    fireEvent.click(screen.getByTestId('normalize-option-peak'))
     expect(screen.getByTestId('normalize-peak')).toHaveValue(-1)
     // Long enough for anything held back to land, and for the track's own dial to report.
     await act(() => new Promise((resolve) => setTimeout(resolve, 500)))

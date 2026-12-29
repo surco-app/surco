@@ -2033,8 +2033,7 @@
       "full": "Não há margem para subir sem limitador.",
       "roomDetail": "Sua amostra mais alta está em {{peak}} dBFS. Com {{gain}} dB a mais chega a {{target}}. A faixa inteira sobe o mesmo tanto, então nada é limitado.",
       "fullDetail": "Sua amostra mais alta está em {{peak}} dBFS. Sem limitador só dá para subir até {{target}}, e o Surco só oferece a partir de {{min}} dB.",
-      "apply": "Subir {{gain}} dB",
-      "applied": "Aplicado"
+      "apply": "Subir {{gain}} dB"
     },
     "outcome": {
       "none": "Fica como está.",
