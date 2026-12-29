@@ -1100,6 +1100,7 @@
     "spectrumHighsCap": "aguts ≥ {{cutoff}}",
     "outputName": "Nom de sortida",
     "outputNameHintInPlace": "Mateix format que l'original. Actualitza el fitxer original i el canvia de nom. No es crea cap còpia a la carpeta de sortida.",
+    "outputNameHintSameName": "Mateix format que l'original. Actualitza el fitxer original. No es crea cap còpia a la carpeta de sortida.",
     "outputNameFolder": "Es desarà dins de la carpeta «{{folder}}», perquè la barra separa carpetes.",
     "overwriteTitle": "Sobreescriu l'original",
     "overwriteAlacHint": "ALAC no substitueix l'original. Es crea un fitxer nou a la carpeta de sortida i l'original es conserva.",

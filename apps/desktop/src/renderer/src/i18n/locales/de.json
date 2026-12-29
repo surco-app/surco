@@ -1100,6 +1100,7 @@
     "spectrumHighsCap": "Höhen ≥ {{cutoff}}",
     "outputName": "Ausgabename",
     "outputNameHintInPlace": "Gleiches Format wie die Quelle. Die Originaldatei wird direkt aktualisiert und umbenannt. Es landet keine Kopie im Ausgabeordner.",
+    "outputNameHintSameName": "Gleiches Format wie die Quelle. Die Originaldatei wird direkt aktualisiert. Es landet keine Kopie im Ausgabeordner.",
     "outputNameFolder": "Wird im Ordner „{{folder}}“ gespeichert, weil der Schrägstrich Ordner trennt.",
     "overwriteTitle": "Überschreibt das Original",
     "overwriteAlacHint": "ALAC ersetzt das Original nicht. Eine neue Datei wird in den Ausgabeordner geschrieben und das Original bleibt erhalten.",

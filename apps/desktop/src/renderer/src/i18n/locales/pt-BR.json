@@ -1100,6 +1100,7 @@
     "spectrumHighsCap": "agudos ≥ {{cutoff}}",
     "outputName": "Nome de saída",
     "outputNameHintInPlace": "Mesmo formato do original. Atualiza o arquivo original no lugar e o renomeia. Nenhuma cópia é criada na pasta de saída.",
+    "outputNameHintSameName": "Mesmo formato do original. Atualiza o arquivo original no lugar. Nenhuma cópia é criada na pasta de saída.",
     "outputNameFolder": "Será salvo dentro da pasta “{{folder}}”, porque a barra separa pastas.",
     "overwriteTitle": "Sobrescreve o original",
     "overwriteAlacHint": "ALAC não substitui o original. Um arquivo novo é criado na pasta de saída e o original é mantido.",

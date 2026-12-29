@@ -1100,6 +1100,7 @@
     "spectrumHighsCap": "alti ≥ {{cutoff}}",
     "outputName": "Nome in uscita",
     "outputNameHintInPlace": "Stesso formato dell'originale. Aggiorna il file originale e lo rinomina. Non viene creata nessuna copia nella cartella di uscita.",
+    "outputNameHintSameName": "Stesso formato dell'originale. Aggiorna il file originale. Non viene creata nessuna copia nella cartella di uscita.",
     "outputNameFolder": "Verrà salvato nella cartella «{{folder}}», perché la barra separa le cartelle.",
     "overwriteTitle": "Sovrascrive l'originale",
     "overwriteAlacHint": "ALAC non sostituisce l'originale. Viene creato un nuovo file nella cartella di uscita e l'originale resta.",

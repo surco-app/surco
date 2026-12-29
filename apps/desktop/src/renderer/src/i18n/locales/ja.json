@@ -1100,6 +1100,7 @@
     "spectrumHighsCap": "高域 ≥ {{cutoff}}",
     "outputName": "出力名",
     "outputNameHintInPlace": "ソースと同じ形式。元ファイルをその場で更新し名前を変更します。出力フォルダーにコピーは書き込まれません",
+    "outputNameHintSameName": "ソースと同じ形式。元ファイルをその場で更新します。出力フォルダーにコピーは書き込まれません",
     "outputNameFolder": "フォルダー「{{folder}}」に保存されます（スラッシュはフォルダーを区切ります）",
     "overwriteTitle": "元ファイルを上書きする",
     "overwriteAlacHint": "ALACは元ファイルを置き換えません。新しいファイルが出力フォルダーに書き込まれ、元は保持されます",

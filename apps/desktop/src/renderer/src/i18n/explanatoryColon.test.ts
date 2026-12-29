@@ -43,6 +43,7 @@ const WITHOUT_EXPLANATORY_COLON = [
   'editor.qualityEvidenceTeeth',
   'editor.qualityEvidenceHump',
   'editor.outputNameHintInPlace',
+  'editor.outputNameHintSameName',
   'editor.overwriteAlacHint',
   'editor.lossyToLossless',
   'editor.fileInUseError',

@@ -6879,9 +6879,21 @@ describe('Editor in-place hint', () => {
   // A WAV already in the output folder, exported as WAV, is edited (and renamed) in place;
   // the user should know the original file changes rather than a copy appearing.
   it('warns about the in-place edit when the format matches the source', () => {
-    renderEditor({ id: 'a', inputPath: '/music/a.wav' }, 'wav', { outputDir: '/music' })
+    renderEditor({ id: 'a', inputPath: '/music/a.wav', fileName: 'a', outputName: 'b' }, 'wav', {
+      outputDir: '/music',
+    })
     expect(screen.getByTestId('output-name-hint')).toHaveTextContent(
       i18n.t('editor.outputNameHintInPlace'),
+    )
+  })
+
+  // The file keeps its name: told it was renamed, the DJ looked for a change that never came.
+  it('does not announce a rename when the name is the one the file has', () => {
+    renderEditor({ id: 'a', inputPath: '/music/a.wav', fileName: 'a', outputName: 'a' }, 'wav', {
+      outputDir: '/music',
+    })
+    expect(screen.getByTestId('output-name-hint')).toHaveTextContent(
+      i18n.t('editor.outputNameHintSameName'),
     )
   })
 

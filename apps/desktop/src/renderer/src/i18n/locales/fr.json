@@ -1100,6 +1100,7 @@
     "spectrumHighsCap": "aigus ≥ {{cutoff}}",
     "outputName": "Nom de sortie",
     "outputNameHintInPlace": "Même format que la source. Le fichier original est mis à jour sur place et renommé. Aucune copie n’est écrite dans le dossier de sortie.",
+    "outputNameHintSameName": "Même format que la source. Le fichier original est mis à jour sur place. Aucune copie n’est écrite dans le dossier de sortie.",
     "outputNameFolder": "Sera enregistré dans le dossier « {{folder}} », car la barre oblique sépare les dossiers.",
     "overwriteTitle": "Écrase l’original",
     "overwriteAlacHint": "ALAC ne remplace pas l’original. Un nouveau fichier est écrit dans le dossier de sortie et l’original est conservé.",
