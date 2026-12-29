@@ -438,10 +438,15 @@ export const ALBUM_SCENES = {
 }
 
 // Its songs have breaks as quiet as a gap, so the cut is right only once the record is found.
+// The whole window: the recording with its songs inside, and the settings they share.
 export const SIDE_SCENE = {
-  frame: { sel: '[data-testid="split-side-modal"]', height: 505 },
+  frame: { sel: 'body', height: 400, wide: true },
   run: async (app, page) => {
-    await open(app, page, [vinylSide()])
+    const recording = vinylSide()
+    // The songs of an earlier shot, so every language splits into a folder of the same name.
+    for (const entry of readdirSync(dirname(recording), { withFileTypes: true }))
+      if (entry.isDirectory()) rmSync(join(dirname(recording), entry.name), { recursive: true })
+    await open(app, page, [recording])
     await page.locator('[data-testid="track-row"]').first().click({ button: 'right' })
     await page.click('[data-testid="track-menu-split-side"]')
     await page
@@ -452,6 +457,22 @@ export const SIDE_SCENE = {
       .locator('[data-testid="split-side-result"]', { hasText: 'P-968-12' })
       .click({ timeout: 60000 })
     await page.locator('[data-testid="split-side-release-remove"]').waitFor({ timeout: 60000 })
+    await wait(page, 1500)
+    await page.click('[data-testid="split-side-split"]')
+    await page.locator('[data-testid="side-fold"]').waitFor({ timeout: 120000 })
+    await page.locator('[data-testid="track-row"]').first().click()
+    // The cover of the release reaches the songs a moment after their tags.
+    await page.locator('[data-testid="track-row"] img').first().waitFor({ timeout: 20000 }).catch(() => {})
+    await page.click('[data-testid="side-volume-whole"]')
+    // The line under Volume ends in an ellipsis while the recording is measured.
+    await page.waitForFunction(
+      () => {
+        const line = document.querySelector('[data-testid="side-volume-target"]')
+        return line?.dataset.shown === 'true' && !line.textContent.includes('…')
+      },
+      null,
+      { timeout: 120000 },
+    )
     await page.evaluate(() => document.activeElement?.blur())
     await wait(page, 2500)
   },
