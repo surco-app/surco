@@ -137,6 +137,9 @@ export function createTagIndex(
   { saveDelayMs = SAVE_DELAY_MS }: { saveDelayMs?: number } = {},
 ): TagIndex {
   const entries = new Map<string, Entry>()
+  // Files being read, and whether one was forgotten meanwhile: what comes back is then the
+  // tags of a file that has been written since.
+  const reading = new Map<string, { forgotten: boolean }>()
   let loaded: Promise<void> | undefined
   let dirty = false
   let queueTail: Promise<void> = Promise.resolve()
@@ -188,6 +191,8 @@ export function createTagIndex(
   const refreshOne = async (path: string): Promise<void> => {
     let stamp: string | 'gone' | null = null
     let tags: TrackMetadata | null = null
+    const read = { forgotten: false }
+    reading.set(key(path), read)
     try {
       stamp = await deps.stamp(path)
       const known = entries.get(key(path))
@@ -197,7 +202,10 @@ export function createTagIndex(
       if (kept !== null) tags = ruleFields(await deps.read(path))
     } catch {
       tags = null
+    } finally {
+      reading.delete(key(path))
     }
+    if (read.forgotten) return
     // A drive unmounted or asleep fails every stat: what was read before stays, or its tracks
     // would be unknown to every list until the next launch reads them all again. A file known
     // gone keeps nothing, or it would enter every new list its old tags match.
@@ -230,6 +238,8 @@ export function createTagIndex(
     },
     forget(paths) {
       for (const path of paths) {
+        const read = reading.get(key(path))
+        if (read) read.forgotten = true
         if (entries.delete(key(path))) dirty = true
       }
     },
