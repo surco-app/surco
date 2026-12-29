@@ -14,7 +14,7 @@ import type {
   ReviewOutcome,
 } from '../../../shared/types'
 import type { TrackItem } from '../types'
-import { recordingKey } from './duplicates'
+import { audioCandidates, recordingKey } from './duplicates'
 import {
   type IncompleteFinding,
   type IncompleteRowDeps,
@@ -224,6 +224,17 @@ export function scopeMusicEntries(
   for (const e of entries) {
     const key = ids.has(e.id) ? recordingKey(e.artist, e.title) : null
     if (key) keys.add(key)
+  }
+  // The other name of a playlist's recording comes with everything that shares it, for the
+  // same whole groups.
+  const byId = new Map(entries.map((e) => [e.id, e]))
+  for (const pair of audioCandidates(entries)) {
+    if (!pair.some((id) => ids.has(id))) continue
+    for (const id of pair) {
+      const e = byId.get(id)
+      const key = e && recordingKey(e.artist, e.title)
+      if (key) keys.add(key)
+    }
   }
   return entries.filter((e) => {
     if (ids.has(e.id)) return true

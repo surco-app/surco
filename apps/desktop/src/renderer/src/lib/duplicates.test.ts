@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { emptyMetadata } from '../../../shared/metadata'
 import type { TrackMetadata } from '../../../shared/types'
 import type { TrackItem } from '../types'
-import { duplicateGroups, duplicateIds, recordingKey } from './duplicates'
+import { audioCandidates, duplicateGroups, duplicateIds, recordingKey } from './duplicates'
 import { splitActs } from './musicSpelling'
 
 vi.mock('./musicSpelling', async (importOriginal) => {
@@ -167,5 +167,58 @@ describe('recordingKey reuse', () => {
     expect(recordingKey('Reused Act', 'Other Title')).not.toBe(
       recordingKey('Reused Act', 'Reused Title'),
     )
+  })
+})
+
+describe('audioCandidates', () => {
+  const item = (id: string, title: string, durationSec?: number, artist = 'Ann') => ({
+    id,
+    artist,
+    title,
+    durationSec,
+  })
+
+  // A copy someone named "(Remix)" by mistake: only the audio can tell, so it must be asked.
+  it('offers two titles that differ only in what the brackets say', () => {
+    expect(audioCandidates([item('a', 'Song'), item('b', 'Song (Remix)')])).toEqual([])
+    expect(
+      audioCandidates([item('a', 'Song', 200), item('b', 'Song [Club (Dub) Mix]', 201)]),
+    ).toEqual([['a', 'b']])
+  })
+
+  // Every pair costs two decodes, so what the titles or lengths already settle is not asked.
+  it('leaves out pairs already told apart or already together', () => {
+    expect(audioCandidates([item('a', 'Song', 200), item('b', 'Song (Remix)', 203)])).toEqual([])
+    expect(audioCandidates([item('a', 'Song', 200), item('b', 'Song', 200)])).toEqual([])
+    expect(
+      audioCandidates([item('a', 'Song', 200), item('b', 'Song (Remix)', 200, 'Bob')]),
+    ).toEqual([])
+    expect(audioCandidates([item('a', '(Intro)', 200), item('b', '(Outro)', 200)])).toEqual([])
+  })
+})
+
+describe('duplicateGroups with pairs the audio confirmed', () => {
+  const items = [
+    { id: 'a', artist: 'Ann', title: 'Song', durationSec: 200 },
+    { id: 'b', artist: 'Ann', title: 'Song (Remix)', durationSec: 200 },
+    { id: 'c', artist: 'Ann', title: 'Song', durationSec: 201 },
+  ]
+
+  // One recording is one decision: two cards sharing a copy could remove both.
+  it('joins the confirmed copy to the group its partner is already in', () => {
+    const groups = duplicateGroups(items, [['a', 'b']])
+    expect(groups).toHaveLength(1)
+    expect(groups[0]).toMatchObject({ kind: 'duplicate', byAudio: true, ids: ['a', 'b', 'c'] })
+  })
+
+  it('makes a group of two copies that shared none', () => {
+    expect(duplicateGroups(items.slice(0, 2), [['a', 'b']])).toMatchObject([
+      { kind: 'duplicate', byAudio: true, ids: ['a', 'b'] },
+    ])
+  })
+
+  // The answers outlive the rows for a moment after a copy is removed.
+  it('ignores a pair whose copy is no longer listed', () => {
+    expect(duplicateGroups(items.slice(0, 1), [['a', 'b']])).toEqual([])
   })
 })

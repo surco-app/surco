@@ -7,7 +7,7 @@ import { promisify } from 'node:util'
 import log from 'electron-log/main'
 import { processesAudio } from '../shared/audioProcessing'
 import { composeMeta } from '../shared/composeAccents'
-import { beyondVersionReach, VERSION_GAP_SEC } from '../shared/copyVersion'
+import { beyondVersionReach, SAME_MASTER_CORRELATION, VERSION_GAP_SEC } from '../shared/copyVersion'
 import { customTagName } from '../shared/customFields'
 import { DEFAULT_DECLICK, declickCacheSuffix, declickFilter } from '../shared/declick'
 import { errorKeyOf, errorWithKey } from '../shared/errorKeys'
@@ -4656,29 +4656,72 @@ export async function comparePair(
   return facts ? { ...facts, versionCorrelation: wide } : { versionCorrelation: wide }
 }
 
+// How much of the end is compared, all the way to where the shorter copy stops.
+const PAIR_TAIL_SECONDS = 75
+
+// Whether two copies whose titles disagree are one recording: the lengths, the opening and
+// the ending all have to say so, because two mixes can share either. Null only when a file
+// could not be read, which is no answer to keep; audio that does not line up is a no.
+export async function sameAudioThroughout(
+  a: string,
+  b: string,
+  signal?: AbortSignal,
+): Promise<boolean | null> {
+  const [aSec, bSec] = await Promise.all([probeDuration(a, signal), probeDuration(b, signal)])
+  if (aSec == null || bSec == null) return null
+  if (Math.abs(aSec - bSec) > VERSION_GAP_SEC) return false
+  const tailStart = Math.max(0, Math.min(aSec, bSec) - PAIR_TAIL_SECONDS)
+  // A track the tail covers whole has nothing left for the opening to add.
+  if (tailStart > 0) {
+    const head = await decodePair(a, b, signal)
+    if (!head) return null
+    if (!sameMaster(comparePcm(...head))) return false
+  }
+  const tail = await decodePair(a, b, signal, tailStart)
+  return tail && sameMaster(comparePcm(...tail, true))
+}
+
+const sameMaster = (facts: PairFacts | null): boolean =>
+  facts !== null && facts.correlation >= SAME_MASTER_CORRELATION
+
 async function alignedPair(a: string, b: string, signal?: AbortSignal): Promise<PairFacts | null> {
+  const pair = await decodePair(a, b, signal)
+  return pair && comparePcm(...pair)
+}
+
+async function decodePair(
+  a: string,
+  b: string,
+  signal?: AbortSignal,
+  startSec?: number,
+): Promise<[Float32Array, Float32Array] | null> {
   const decode = (input: string): Promise<Float32Array> =>
     decodePcm(input, {
       sampleRate: PAIR_RATE,
+      startSec,
+      // A VBR MP3 can seek further off than the second the two are lined up within.
+      exactStart: startSec !== undefined && /\.mp3$/i.test(input),
       seconds: PAIR_DECODE_SECONDS,
       maxBufferMb: 16,
       signal,
     })
-  let pa: Float32Array
-  let pb: Float32Array
   try {
-    ;[pa, pb] = await Promise.all([decode(a), decode(b)])
+    return await Promise.all([decode(a), decode(b)])
   } catch (err) {
     if (isAbortError(err)) throw err
     return null
   }
+}
+
+function comparePcm(pa: Float32Array, pb: Float32Array, toEnd = false): PairFacts | null {
   const minSamples = PAIR_MIN_SECONDS * PAIR_RATE
   if (pa.length < minSamples || pb.length < minSamples) return null
   const lag = bestLag(pa, pb, pa.length >= 40 * PAIR_RATE ? 30 * PAIR_RATE : 0)
   if (lag === null) return null
-  const from = pa.length >= 90 * PAIR_RATE ? 30 * PAIR_RATE : 0
+  const from = !toEnd && pa.length >= 90 * PAIR_RATE ? 30 * PAIR_RATE : 0
   const start = Math.max(from, -lag)
-  const end = Math.min(from + PAIR_WINDOW_SECONDS * PAIR_RATE, pa.length, pb.length - lag)
+  const window = toEnd ? Infinity : PAIR_WINDOW_SECONDS * PAIR_RATE
+  const end = Math.min(from + window, pa.length, pb.length - lag)
   const n = end - start
   let sa = 0
   let sb = 0

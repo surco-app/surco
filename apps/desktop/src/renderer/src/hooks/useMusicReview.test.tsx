@@ -606,6 +606,155 @@ describe('useMusicReview', () => {
     expect(result.current.choice(result.current.duplicates[0].group.key)).toBe('Q')
   })
 
+  // The titles say two versions and only the audio says one, so the user names the copy that
+  // goes; until then nothing can be staged.
+  it('picks no copy of a group the audio joined until the user does', async () => {
+    setApi({
+      loadMusicReview: vi
+        .fn()
+        .mockResolvedValue([
+          e('P', 'Ann', { title: 'Song', durationSec: 200 }),
+          e('Q', 'Ann', { title: 'Song (Remix)', durationSec: 200 }),
+        ]),
+      appleMusicEntryLocation: vi
+        .fn<Api['appleMusicEntryLocation']>()
+        .mockImplementation(async (pid) => `/m/${pid}.mp3`),
+      sameAudio: vi.fn<Api['sameAudio']>().mockResolvedValue(true),
+    })
+    const { result } = await ready()
+    await waitFor(() => expect(result.current.duplicates).toHaveLength(1))
+    const { key } = result.current.duplicates[0].group
+    await waitFor(() => expect(Object.keys(result.current.duplicates[0].locations)).toHaveLength(2))
+    expect(result.current.choice(key)).toBeNull()
+    act(() => result.current.toggleStaged(key))
+    expect(result.current.planned.removals).toEqual([])
+    act(() => result.current.choose(key, 'Q'))
+    act(() => result.current.toggleStaged(key))
+    expect(result.current.planned.removals).toMatchObject([{ removeId: 'P', keepId: 'Q' }])
+  })
+
+  // The audio answers seconds after the review opens: a removal staged for two copies must
+  // never grow a third by itself.
+  it('unstages a duplicate when the audio brings another copy into it', async () => {
+    let answer: (same: boolean) => void = () => {}
+    setApi({
+      loadMusicReview: vi
+        .fn()
+        .mockResolvedValue([...DUPS, e('R', 'Ann', { title: 'Song (Remix)', durationSec: 199 })]),
+      appleMusicEntryLocation: vi
+        .fn<Api['appleMusicEntryLocation']>()
+        .mockImplementation(async (pid) => `/m/${pid}.mp3`),
+      sameAudio: vi
+        .fn<Api['sameAudio']>()
+        .mockImplementation(() => new Promise((resolve) => (answer = resolve))),
+    })
+    const { result } = await ready()
+    const { key } = result.current.duplicates[0].group
+    await waitFor(() => expect(Object.keys(result.current.duplicates[0].locations)).toHaveLength(2))
+    act(() => result.current.toggleStaged(key))
+    expect(result.current.planned.removals).toHaveLength(1)
+    await act(async () => answer(true))
+    await waitFor(() => expect(result.current.duplicates[0].entries).toHaveLength(3))
+    expect(result.current.staged.size).toBe(0)
+    expect(result.current.planned.removals).toEqual([])
+  })
+
+  // The pairs are answered one by one, so a third name of the recording can arrive after the
+  // user staged the first two under the same card.
+  it('unstages an audio duplicate that gains a copy', async () => {
+    const answers: ((same: boolean) => void)[] = []
+    setApi({
+      loadMusicReview: vi
+        .fn()
+        .mockResolvedValue([
+          e('P', 'Ann', { title: 'Song', durationSec: 200 }),
+          e('Q', 'Ann', { title: 'Song (Remix)', durationSec: 200 }),
+          e('R', 'Ann', { title: 'Song (Dub)', durationSec: 200 }),
+        ]),
+      appleMusicEntryLocation: vi
+        .fn<Api['appleMusicEntryLocation']>()
+        .mockImplementation(async (pid) => `/m/${pid}.mp3`),
+      sameAudio: vi
+        .fn<Api['sameAudio']>()
+        .mockImplementation(() => new Promise((resolve) => answers.push(resolve))),
+    })
+    const { result } = await ready()
+    await waitFor(() => expect(answers).toHaveLength(1))
+    await act(async () => answers[0](true))
+    await waitFor(() => expect(result.current.duplicates).toHaveLength(1))
+    const { key } = result.current.duplicates[0].group
+    await waitFor(() => expect(Object.keys(result.current.duplicates[0].locations)).toHaveLength(2))
+    act(() => result.current.choose(key, 'P'))
+    act(() => result.current.toggleStaged(key))
+    expect(result.current.planned.removals).toHaveLength(1)
+    await waitFor(() => expect(answers).toHaveLength(2))
+    await act(async () => answers[1](true))
+    await waitFor(() => expect(result.current.duplicates[0].entries).toHaveLength(3))
+    expect(result.current.planned.removals).toEqual([])
+  })
+
+  describe('ignoring duplicates the audio joins', () => {
+    const three = () =>
+      setApi({
+        loadMusicReview: vi
+          .fn()
+          .mockResolvedValue([...DUPS, e('R', 'Ann', { title: 'Song (Remix)', durationSec: 200 })]),
+        appleMusicEntryLocation: vi
+          .fn<Api['appleMusicEntryLocation']>()
+          .mockImplementation(async (pid) => `/m/${pid}.mp3`),
+        sameAudio: vi.fn<Api['sameAudio']>().mockResolvedValue(true),
+      })
+
+    // The user already said those two are fine; only the new name of the track is news.
+    it('keeps a group ignored by its titles out of the one the audio makes', async () => {
+      three()
+      const { result } = await ready({ ignored: ['ann|song#P'] })
+      await waitFor(() => expect(result.current.duplicates).toHaveLength(1))
+      expect(result.current.duplicates[0].group.ids).toEqual(['P', 'R'])
+    })
+
+    // The pairs are answered one by one: the last one of a group already ignored is not news.
+    it('stays ignored when another pair of the same group is confirmed later', async () => {
+      const api = three()
+      const answers: ((same: boolean) => void)[] = []
+      vi.mocked(api.sameAudio as Api['sameAudio']).mockImplementation(
+        () => new Promise((resolve) => answers.push(resolve)),
+      )
+      const { result } = await ready()
+      await waitFor(() => expect(answers).toHaveLength(1))
+      await act(async () => answers[0](true))
+      await waitFor(() => expect(result.current.duplicates[0].entries).toHaveLength(3))
+      act(() => result.current.ignore(result.current.duplicates[0].group.key))
+      await waitFor(() => expect(answers).toHaveLength(2))
+      await act(async () => answers[1](true))
+      expect(result.current.duplicates).toEqual([])
+    })
+
+    // Until the audio answers, a review shows what the titles say: it must not open with the
+    // group that was just ignored.
+    it('remembers an ignored audio group before and after the audio answers', async () => {
+      three()
+      const saveIgnored = vi.fn()
+      const { result, unmount } = await ready({ saveIgnored })
+      await waitFor(() => expect(result.current.duplicates[0].entries).toHaveLength(3))
+      act(() => result.current.ignore(result.current.duplicates[0].group.key))
+      expect(result.current.duplicates).toEqual([])
+      unmount()
+      const api = three()
+      const answers: ((same: boolean) => void)[] = []
+      vi.mocked(api.sameAudio as Api['sameAudio']).mockImplementation(
+        () => new Promise((resolve) => answers.push(resolve)),
+      )
+      const next = await ready({ ignored: saveIgnored.mock.calls[0][0] })
+      await waitFor(() => expect(answers).toHaveLength(1))
+      expect(next.result.current.duplicates).toEqual([])
+      await act(async () => answers[0](true))
+      await waitFor(() => expect(answers).toHaveLength(2))
+      await act(async () => answers[1](true))
+      expect(next.result.current.duplicates).toEqual([])
+    })
+  })
+
   it('removes the other copies of a staged duplicate with both labels', async () => {
     const api = setApi({ loadMusicReview: vi.fn().mockResolvedValue(DUPS) })
     const { result } = await ready()

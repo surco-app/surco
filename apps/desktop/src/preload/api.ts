@@ -585,6 +585,7 @@ export interface Api {
   loudness: (path: string, priority?: 'high' | 'low') => Promise<LoudnessResult | null>
   fingerprint: (path: string, priority?: 'high' | 'low') => Promise<string | null>
   comparePair: (a: string, b: string, version?: boolean) => Promise<PairProbe | null>
+  sameAudio: (a: string, b: string) => Promise<boolean | null>
   limiterGlimpse: (
     worse: string,
     better: string,

@@ -488,6 +488,8 @@ const api: Api = {
     invokeAudio('audio:fingerprint', path, priority),
   comparePair: (a: string, b: string, version?: boolean): Promise<PairProbe | null> =>
     invokeAudio('audio:pair', a, b, version),
+  sameAudio: (a: string, b: string): Promise<boolean | null> =>
+    invokeAudio('audio:sameAudio', a, b),
   limiterGlimpse: (
     worse: string,
     better: string,

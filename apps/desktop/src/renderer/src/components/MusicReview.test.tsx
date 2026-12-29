@@ -690,6 +690,34 @@ describe('MusicReview', () => {
     expect(rows()[0]).toHaveAttribute('aria-selected', 'true')
   })
 
+  // The audio answers seconds after the review opens: the card being read must stay in front,
+  // or the click on its way lands on another track.
+  it('stays on a duplicate that comes back joined with another copy', () => {
+    const copy = (id: string, title: string) => ({
+      id,
+      title,
+      artist: 'Ann',
+      albumArtist: '',
+      album: '',
+      genre: '',
+    })
+    const card = (key: string, ids: string[], title: string, byAudio?: true) => ({
+      group: { key, kind: 'duplicate' as const, ids, byAudio },
+      entries: ids.map((id) => copy(id, title)),
+      formats: {},
+      locations: {},
+    })
+    const before = card('one#1', ['1', '2'], 'One')
+    const after = card('one|audio#1', ['1', '2', '3'], 'One', true)
+    const next = card('two#4', ['4', '5'], 'Two')
+    const { rerender } = render(
+      <Panes review={review({ spelling: [], duplicates: [before, next] })} />,
+    )
+    fireEvent.click(rows()[0])
+    rerender(<Panes review={review({ spelling: [], duplicates: [next, after] })} />)
+    expect(detail()).toHaveTextContent('One')
+  })
+
   it('keeps Space on a row from scrolling the list', () => {
     render(<Panes review={review({ spelling: [group, other] })} />)
     expect(fireEvent.keyDown(rows()[1], { key: ' ' })).toBe(false)
@@ -2397,6 +2425,17 @@ describe('MusicReview', () => {
       render(<Panes review={dupReview({ '1': '/a/1.aiff', '2': '/a/2.aiff' })} />)
       const roles = screen.getAllByTestId('music-review-copy-role').map((r) => r.textContent)
       expect(roles).toEqual(['Removed', 'Kept'])
+    })
+
+    // Two titles the audio joined: "Removed" on both would be false, and so would a guess.
+    it('labels no copy and removes none until the user picks one', () => {
+      const pair = card({ '1': '/a/1.aiff', '2': '/a/2.aiff' })
+      const joined = { ...pair, group: { ...pair.group, byAudio: true as const } }
+      render(<Panes review={review({ spelling: [], duplicates: [joined], choice: () => null })} />)
+      const roles = screen.getAllByTestId('music-review-copy-role').map((r) => r.textContent)
+      expect(roles).toEqual(['', ''])
+      expect(screen.getByTestId('music-review-pick-copy')).toBeVisible()
+      expect(screen.getByTestId('music-review-stage')).toBeDisabled()
     })
 
     // Two Music entries on one file: removing one leaves the audio where it is.
