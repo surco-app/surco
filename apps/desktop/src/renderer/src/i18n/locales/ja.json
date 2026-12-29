@@ -546,7 +546,8 @@
     "unprepared": "{{title}} を準備から削除しました",
     "unpreparedMany_one": "{{count}} トラックを準備から削除しました",
     "unpreparedMany_other": "{{count}} トラックを準備から削除しました",
-    "prepareFailed": "準備を保存できませんでした"
+    "prepareFailed": "準備を保存できませんでした",
+    "prepareEmptied": "準備を空にしました"
   },
   "newTracks": {
     "prompt_one": "「{{folder}}」に新しいトラックが {{count}} 件あります",
@@ -3410,6 +3411,9 @@
       "fillSession": "セッションで埋める…",
       "delete": "削除",
       "hideToReview": "非表示にする",
+      "savePrepare": "プレイリストとして保存",
+      "savePrepareCrate": "クレートとして保存",
+      "emptyPrepare": "空にする",
       "menu": "プレイリストの操作",
       "deleteTitle": "rekordbox から削除",
       "deletePlaylist": "プレイリスト「{{name}}」を削除しますか？トラックはコレクションに残ります。",

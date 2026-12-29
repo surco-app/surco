@@ -70,6 +70,9 @@ export function flattenPlaylists(
 
 export interface PrepareNode {
   onDropTracks: (files: File[]) => void
+  // Without it the library is read-only and the menu only offers Empty.
+  onSave?: (name: string) => void
+  onEmpty: () => void
 }
 
 export const SourceTree = memo(function SourceTree({
@@ -335,6 +338,7 @@ export const SourceTree = memo(function SourceTree({
     copyOnly: boolean
     takeable: boolean
     surco: boolean
+    prepare: boolean
   } | null>(null)
   const [takeOpen, setTakeOpen] = useState(false)
   const [takeSide, setTakeSide] = useState<'right' | 'left'>('right')
@@ -380,6 +384,13 @@ export const SourceTree = memo(function SourceTree({
     if (!menuOpen) return
     return () => menuOpener.current?.focus()
   }, [menuOpen])
+  // For an entry that takes its own row away: the focus lands on the row after it (or before,
+  // at the end) rather than dropping to the page.
+  const focusNeighbourOnClose = (): void => {
+    const rows = [...(treeRef.current?.querySelectorAll<HTMLElement>('[data-list-row]') ?? [])]
+    const at = menuOpener.current ? rows.indexOf(menuOpener.current) : -1
+    menuOpener.current = rows[at + 1] ?? rows[at - 1] ?? treeRef.current
+  }
   const onMenuKeyDown = (e: React.KeyboardEvent): void => {
     // Closing hands the focus back to the playlist (the effect above) before the browser's
     // own Tab runs, so the move carries on from it rather than from the menu drawn after
@@ -761,6 +772,26 @@ export const SourceTree = memo(function SourceTree({
                   copyOnly: false,
                   takeable: false,
                   surco: true,
+                  prepare: false,
+                })
+                return
+              }
+              if (prepare) {
+                if (!prepareNode) return
+                e.preventDefault()
+                menuOpener.current = e.currentTarget
+                setTakeOpen(false)
+                setMenu({
+                  node,
+                  x: e.clientX,
+                  y: e.clientY,
+                  pasteOnly: false,
+                  hideOnly: false,
+                  copyable: false,
+                  copyOnly: false,
+                  takeable: false,
+                  surco: false,
+                  prepare: true,
                 })
                 return
               }
@@ -786,6 +817,7 @@ export const SourceTree = memo(function SourceTree({
                 copyOnly,
                 takeable: takes,
                 surco: false,
+                prepare: false,
               })
             }}
             data-drop-target={dropOn?.id === node.id || insideHere || undefined}
@@ -1231,19 +1263,48 @@ export const SourceTree = memo(function SourceTree({
                   {tr('sources.tree.delete')}
                 </button>
               </>
+            ) : menu.prepare ? (
+              <>
+                {prepareNode?.onSave && (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    data-testid="source-tree-save-prepare"
+                    onClick={() => {
+                      setMenu(null)
+                      startCreating('root', false, {
+                        name: '',
+                        onName: (name) => prepareNode.onSave?.(name),
+                      })
+                    }}
+                    className="block w-full rounded px-3 py-1.5 text-left text-sm hover:bg-[var(--color-hover)]"
+                  >
+                    {tr(
+                      edit?.crates ? 'sources.tree.savePrepareCrate' : 'sources.tree.savePrepare',
+                    )}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  role="menuitem"
+                  data-testid="source-tree-empty-prepare"
+                  onClick={() => {
+                    focusNeighbourOnClose()
+                    prepareNode?.onEmpty()
+                    setMenu(null)
+                  }}
+                  className="block w-full rounded px-3 py-1.5 text-left text-sm hover:bg-[var(--color-hover)]"
+                >
+                  {tr('sources.tree.emptyPrepare')}
+                </button>
+              </>
             ) : menu.hideOnly ? (
               <button
                 type="button"
                 role="menuitem"
                 data-testid="source-tree-hide-to-review"
                 onClick={() => {
-                  // The row the menu came from goes with the list, so the focus lands on the
-                  // row after it (or before, at the end) rather than dropping to the page.
-                  const rows = [
-                    ...(treeRef.current?.querySelectorAll<HTMLElement>('[data-list-row]') ?? []),
-                  ]
-                  const at = menuOpener.current ? rows.indexOf(menuOpener.current) : -1
-                  menuOpener.current = rows[at + 1] ?? rows[at - 1] ?? treeRef.current
+                  focusNeighbourOnClose()
                   onHideToReview?.()
                   setMenu(null)
                 }}

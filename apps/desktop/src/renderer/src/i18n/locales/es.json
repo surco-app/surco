@@ -546,7 +546,8 @@
     "unprepared": "{{title}} ya no está en Preparación",
     "unpreparedMany_one": "{{count}} pista ya no está en Preparación",
     "unpreparedMany_other": "{{count}} pistas ya no están en Preparación",
-    "prepareFailed": "No se ha podido guardar Preparación"
+    "prepareFailed": "No se ha podido guardar Preparación",
+    "prepareEmptied": "Preparación vacía"
   },
   "newTracks": {
     "prompt_one": "{{count}} pista nueva en «{{folder}}»",
@@ -3410,6 +3411,9 @@
       "fillSession": "Rellenar con una sesión…",
       "delete": "Borrar",
       "hideToReview": "Ocultar",
+      "savePrepare": "Guardar como playlist",
+      "savePrepareCrate": "Guardar como crate",
+      "emptyPrepare": "Vaciar",
       "menu": "Acciones de la playlist",
       "deleteTitle": "Borrar de rekordbox",
       "deletePlaylist": "¿Borrar la playlist «{{name}}»? Las pistas siguen en la colección.",

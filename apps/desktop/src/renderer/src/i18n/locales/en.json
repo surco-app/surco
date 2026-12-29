@@ -546,7 +546,8 @@
     "unprepared": "{{title}} is no longer in Prepare",
     "unpreparedMany_one": "{{count}} track is no longer in Prepare",
     "unpreparedMany_other": "{{count}} tracks are no longer in Prepare",
-    "prepareFailed": "Prepare could not be saved"
+    "prepareFailed": "Prepare could not be saved",
+    "prepareEmptied": "Prepare emptied"
   },
   "newTracks": {
     "prompt_one": "{{count}} new track in “{{folder}}”",
@@ -3410,6 +3411,9 @@
       "fillSession": "Fill with a session…",
       "delete": "Delete",
       "hideToReview": "Hide",
+      "savePrepare": "Save as playlist",
+      "savePrepareCrate": "Save as crate",
+      "emptyPrepare": "Empty",
       "menu": "Playlist actions",
       "deleteTitle": "Delete from rekordbox",
       "deletePlaylist": "Delete the playlist “{{name}}”? The tracks stay in the collection.",

@@ -32,7 +32,7 @@ import type { Api } from '../../preload/api'
 import { ALL_TRACKS_ID } from '../../shared/allTracks'
 import { startDraft } from '../../shared/cueDraft'
 import type { DjApi } from '../../shared/djApi'
-import type { DjProgram } from '../../shared/djProgram'
+import { DJ_PROGRAMS, type DjProgram } from '../../shared/djProgram'
 import { DEFAULT_EDITOR_SECTIONS } from '../../shared/editorSections'
 import { errorWithKey } from '../../shared/errorKeys'
 import { gridReviewKey } from '../../shared/gridReview'
@@ -8285,6 +8285,192 @@ describe('App source playlists', () => {
       } finally {
         vi.useRealTimers()
       }
+    })
+  })
+
+  describe('saving and emptying Prepare', () => {
+    const paths = (store: ReturnType<typeof fakePrepare>, program: DjProgram = 'rekordbox') =>
+      (store.lists()[program] ?? []).map((t) => t.path)
+    const noticeSaying = (text: string) =>
+      screen
+        .queryAllByTestId('app-notice')
+        .find((n) => n.textContent?.includes(text)) as HTMLElement
+    const emptied = () => noticeSaying(i18n.t('notices.prepareEmptied'))
+    const undoEmptied = () => fireEvent.click(within(emptied()).getByTestId('app-notice-action'))
+    const prepareRow = () => screen.queryByTestId(`source-node-${PREPARE_ID}`)
+    const count = () => screen.queryByTestId(`source-node-count-${PREPARE_ID}`)
+    const pressP = (title: string) => {
+      const row = screen
+        .getAllByTestId('track-row')
+        .find((r) => r.textContent?.includes(title)) as HTMLElement
+      fireEvent.click(row)
+      row.focus()
+      fireEvent.keyDown(row, { key: 'p' })
+    }
+    const listOf = (program: DjProgram = 'rekordbox') =>
+      fakePrepare({ [program]: [{ path: '/m/c.wav' }, { path: '/m/a.wav' }] })
+
+    const openList = async (
+      program: DjProgram = 'rekordbox',
+      editPlaylist = vi.fn<ProgramReads['editPlaylist']>(async () => ({ applied: true })),
+      store = listOf(program),
+    ) => {
+      await openFactory({
+        prepare: store,
+        dj: djReads({
+          [program]: {
+            editPlaylist,
+            ...(program !== 'rekordbox' && {
+              available: vi.fn<ProgramReads['available']>().mockResolvedValue(true),
+              tree: vi
+                .fn<ProgramReads['tree']>()
+                .mockResolvedValue([{ id: 'u1', name: 'Saturday', kind: 'playlist', count: 3 }]),
+              playlist: vi
+                .fn<ProgramReads['playlist']>()
+                .mockResolvedValue(FACTORY_ENTRIES.filter((e) => !e.separator)),
+            }),
+          },
+        }),
+      })
+      if (program !== 'rekordbox')
+        fireEvent.click(await screen.findByTestId(`source-rail-${program}`))
+      await waitFor(() => expect(count()).toHaveTextContent('2'))
+      return { store, editPlaylist }
+    }
+    const pick = (testid: string) => {
+      fireEvent.contextMenu(prepareRow() as HTMLElement)
+      fireEvent.click(screen.getByTestId(testid))
+    }
+    const saveAs = (name: string) => {
+      pick('source-tree-save-prepare')
+      const field = screen.getByTestId('source-tree-name')
+      fireEvent.change(field, { target: { value: name } })
+      fireEvent.keyDown(field, { key: 'Enter' })
+    }
+    const entryOf = (path: string) => ({
+      contentId: FACTORY_ENTRIES.find((e) => e.path === path)?.contentId,
+      paths: [path],
+    })
+
+    it.each(DJ_PROGRAMS)(
+      'saves Prepare at the root of %s in its order and empties it',
+      async (program) => {
+        const { store, editPlaylist } = await openList(program)
+        saveAs('Viernes')
+        await waitFor(() => expect(prepareRow()).not.toBeInTheDocument())
+        expect(editPlaylist.mock.calls).toEqual([
+          [
+            {
+              kind: 'create',
+              parentId: 'root',
+              name: 'Viernes',
+              folder: false,
+              tracks: [entryOf('/m/c.wav'), entryOf('/m/a.wav')],
+            },
+            'Viernes',
+          ],
+        ])
+        expect(paths(store, program)).toEqual([])
+      },
+    )
+
+    it('fills it again on Undo and leaves the saved playlist alone', async () => {
+      const { store, editPlaylist } = await openList()
+      saveAs('Viernes')
+      await waitFor(() => expect(emptied()).toBeDefined())
+      undoEmptied()
+      await waitFor(() => expect(paths(store)).toEqual(['/m/c.wav', '/m/a.wav']))
+      await waitFor(() => expect(count()).toHaveTextContent('2'))
+      expect(editPlaylist).toHaveBeenCalledOnce()
+    })
+
+    it('empties it too when the program is open and the playlist waits in its queue', async () => {
+      const { store } = await openList(
+        'rekordbox',
+        vi.fn(async () => ({ applied: false as const, queued: true as const, opId: 'q1' })),
+      )
+      saveAs('Viernes')
+      await waitFor(() => expect(emptied()).toBeDefined())
+      expect(paths(store)).toEqual([])
+    })
+
+    it('keeps Prepare when the program refuses the playlist', async () => {
+      const { store, editPlaylist } = await openList(
+        'rekordbox',
+        vi.fn(async () => ({ applied: false as const, reason: 'bad-name' as const })),
+      )
+      saveAs('Viernes')
+      await waitFor(() => expect(editPlaylist).toHaveBeenCalledOnce())
+      await act(async () => {})
+      expect(count()).toHaveTextContent('2')
+      expect(paths(store)).toEqual(['/m/c.wav', '/m/a.wav'])
+      expect(emptied()).toBeUndefined()
+    })
+
+    it('keeps a track sent while the playlist was being written', async () => {
+      let written = () => {}
+      const { store } = await openList(
+        'rekordbox',
+        vi.fn<ProgramReads['editPlaylist']>(
+          () =>
+            new Promise((resolve) => {
+              written = () => resolve({ applied: true })
+            }),
+        ),
+      )
+      saveAs('Viernes')
+      pressP('Bravo')
+      await waitFor(() => expect(paths(store)).toHaveLength(3))
+      await act(async () => written())
+      await waitFor(() => expect(paths(store)).toEqual(['/m/b.wav']))
+      await waitFor(() => expect(count()).toHaveTextContent('1'))
+    })
+
+    // The list is Surco's: a track whose file the collection no longer has would stay behind
+    // unseen and come back into the next list.
+    it('also takes out the tracks the collection no longer has', async () => {
+      const store = fakePrepare({
+        rekordbox: [{ path: '/m/c.wav' }, { path: '/m/gone.wav' }, { path: '/m/a.wav' }],
+      })
+      await openList('rekordbox', undefined, store)
+      saveAs('Viernes')
+      await waitFor(() => expect(paths(store)).toEqual([]))
+    })
+
+    it('empties without asking and fills it again on Undo', async () => {
+      const { store, editPlaylist } = await openList()
+      pick('source-tree-empty-prepare')
+      expect(screen.queryByTestId('confirm-ok')).toBeNull()
+      await waitFor(() => expect(prepareRow()).not.toBeInTheDocument())
+      expect(paths(store)).toEqual([])
+      await waitFor(() => expect(emptied()).toBeDefined())
+      undoEmptied()
+      await waitFor(() => expect(paths(store)).toEqual(['/m/c.wav', '/m/a.wav']))
+      expect(editPlaylist).not.toHaveBeenCalled()
+    })
+
+    // A send after emptying must not inherit the run from before it: its Undo would speak of
+    // tracks that are no longer in the list.
+    it('starts a new run of sends after emptying, and keeps the Undo of the emptying', async () => {
+      const { store } = await openList()
+      pressP('Bravo')
+      await waitFor(() => expect(count()).toHaveTextContent('3'))
+      pick('source-tree-empty-prepare')
+      await waitFor(() => expect(emptied()).toBeDefined())
+      pressP('Alpha')
+      const sent = i18n.t('notices.prepared', { title: 'Alpha' })
+      await waitFor(() => expect(noticeSaying(sent)).toBeDefined())
+      expect(emptied()).toBeDefined()
+      undoEmptied()
+      await waitFor(() => expect(paths(store)).toEqual(['/m/c.wav', '/m/a.wav', '/m/b.wav']))
+    })
+
+    it('says so when the list cannot be emptied', async () => {
+      await openList('rekordbox', undefined, { ...listOf(), remove: async () => null })
+      pick('source-tree-empty-prepare')
+      expect(await screen.findByTestId('app-error')).toHaveTextContent(
+        i18n.t('notices.prepareFailed'),
+      )
     })
   })
 

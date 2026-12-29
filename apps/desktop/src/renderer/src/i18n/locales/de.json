@@ -546,7 +546,8 @@
     "unprepared": "{{title}} ist nicht mehr in Vorbereitung",
     "unpreparedMany_one": "{{count}} Track ist nicht mehr in Vorbereitung",
     "unpreparedMany_other": "{{count}} Tracks sind nicht mehr in Vorbereitung",
-    "prepareFailed": "Vorbereitung konnte nicht gespeichert werden"
+    "prepareFailed": "Vorbereitung konnte nicht gespeichert werden",
+    "prepareEmptied": "Vorbereitung geleert"
   },
   "newTracks": {
     "prompt_one": "{{count}} neuer Track in „{{folder}}“",
@@ -3410,6 +3411,9 @@
       "fillSession": "Mit einer Session füllen…",
       "delete": "Löschen",
       "hideToReview": "Ausblenden",
+      "savePrepare": "Als Playlist speichern",
+      "savePrepareCrate": "Als Crate speichern",
+      "emptyPrepare": "Leeren",
       "menu": "Playlist-Aktionen",
       "deleteTitle": "Aus rekordbox löschen",
       "deletePlaylist": "Playlist „{{name}}“ löschen? Die Tracks bleiben in der Sammlung.",

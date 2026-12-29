@@ -6111,6 +6111,27 @@ export default function App(): React.JSX.Element {
       )
     },
   )
+  // Takes out what was listed when the DJ asked, so a track sent since then stays. Its own
+  // notice key: a later send must not replace the only way to get the whole list back.
+  const emptyPrepare = useStableCallback(
+    async (program: DjProgram, held: PreparedTrack[]): Promise<void> => {
+      const removed = await window.api.prepare.remove(program, held)
+      if (removed === null) {
+        toastReporter.reportError(tr('notices.prepareFailed'))
+        return
+      }
+      if (removed.length === 0) return
+      prepareRun.current = null
+      offerUndo(
+        tr('notices.prepareEmptied'),
+        async () => {
+          if (!(await window.api.prepare.restore(program, removed)))
+            toastReporter.reportError(tr('notices.prepareFailed'))
+        },
+        'prepare-emptied',
+      )
+    },
+  )
   const addToPrepare = useStableCallback((rowKey: string | null) => {
     if (!sourceProgram) return
     const targets = prepareTargets(rowKey)
@@ -7232,9 +7253,30 @@ export default function App(): React.JSX.Element {
     if (tracks.length > 0)
       await sendToPrepare(program, tracks, (added) => titles.get(added.path) as string)
   })
+  const savePrepare = useStableCallback(async (program: DjProgram, name: string) => {
+    const held = preparedLists[program] ?? []
+    const tracks = browser.prepared.map((entry) => ({
+      contentId: entry.contentId,
+      paths: [entry.path as string],
+    }))
+    const result = await editRekordbox(
+      { kind: 'create', parentId: 'root', name, folder: false, tracks },
+      name,
+    )
+    if (result.applied || 'queued' in result) await emptyPrepare(program, held)
+  })
   const prepareNode = useMemo<PrepareNode | undefined>(
-    () => (sourceProgram === null ? undefined : { onDropTracks: dropOnPrepare }),
-    [sourceProgram, dropOnPrepare],
+    () =>
+      sourceProgram === null
+        ? undefined
+        : {
+            onDropTracks: dropOnPrepare,
+            ...(editableSource && {
+              onSave: (name: string) => void savePrepare(sourceProgram, name),
+            }),
+            onEmpty: () => void emptyPrepare(sourceProgram, preparedLists[sourceProgram] ?? []),
+          },
+    [sourceProgram, editableSource, preparedLists, dropOnPrepare, savePrepare, emptyPrepare],
   )
   const createInRekordbox = useStableCallback((parentId: string, name: string, folder: boolean) => {
     void editRekordbox({ kind: 'create', parentId, name, folder }, name)

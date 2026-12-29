@@ -546,7 +546,8 @@
     "unprepared": "{{title}} não está mais em Preparação",
     "unpreparedMany_one": "{{count}} faixa não está mais em Preparação",
     "unpreparedMany_other": "{{count}} faixas não estão mais em Preparação",
-    "prepareFailed": "Não foi possível salvar Preparação"
+    "prepareFailed": "Não foi possível salvar Preparação",
+    "prepareEmptied": "Preparação esvaziada"
   },
   "newTracks": {
     "prompt_one": "{{count}} faixa nova em “{{folder}}”",
@@ -3410,6 +3411,9 @@
       "fillSession": "Preencher com uma sessão…",
       "delete": "Apagar",
       "hideToReview": "Ocultar",
+      "savePrepare": "Salvar como playlist",
+      "savePrepareCrate": "Salvar como crate",
+      "emptyPrepare": "Esvaziar",
       "menu": "Ações da playlist",
       "deleteTitle": "Apagar do rekordbox",
       "deletePlaylist": "Apagar a playlist “{{name}}”? As faixas continuam na coleção.",

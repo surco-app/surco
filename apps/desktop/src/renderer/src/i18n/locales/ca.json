@@ -546,7 +546,8 @@
     "unprepared": "{{title}} ja no és a Preparació",
     "unpreparedMany_one": "{{count}} pista ja no és a Preparació",
     "unpreparedMany_other": "{{count}} pistes ja no són a Preparació",
-    "prepareFailed": "No s'ha pogut desar Preparació"
+    "prepareFailed": "No s'ha pogut desar Preparació",
+    "prepareEmptied": "Preparació buida"
   },
   "newTracks": {
     "prompt_one": "{{count}} pista nova a «{{folder}}»",
@@ -3410,6 +3411,9 @@
       "fillSession": "Omplir amb una sessió…",
       "delete": "Esborrar",
       "hideToReview": "Amagar",
+      "savePrepare": "Desar com a playlist",
+      "savePrepareCrate": "Desar com a crate",
+      "emptyPrepare": "Buidar",
       "menu": "Accions de la playlist",
       "deleteTitle": "Esborrar de rekordbox",
       "deletePlaylist": "Vols esborrar la playlist «{{name}}»? Les pistes continuen a la col·lecció.",

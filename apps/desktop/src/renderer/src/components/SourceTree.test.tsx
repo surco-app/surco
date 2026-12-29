@@ -2505,7 +2505,7 @@ describe('SourceTree Prepare as a drop target', () => {
           failed={false}
           selectedId={null}
           onSelect={vi.fn()}
-          prepare={{ onDropTracks }}
+          prepare={{ onDropTracks, onEmpty: vi.fn() }}
         />
       </div>,
     )
@@ -2518,5 +2518,137 @@ describe('SourceTree Prepare as a drop target', () => {
     expect(onDropTracks).toHaveBeenCalledExactlyOnceWith(dt.files)
     expect(onOuterDrop).not.toHaveBeenCalled()
     expect(screen.queryByTestId('source-drop-count')).toBeNull()
+  })
+})
+
+describe('SourceTree Prepare menu', () => {
+  const PREPARE: SourceNode = { id: PREPARE_ID, name: 'Prepare', kind: 'playlist', count: 2 }
+  const node = () => screen.getByTestId(`source-node-${PREPARE_ID}`)
+  const openMenu = () => fireEvent.contextMenu(node(), { clientX: 10, clientY: 10 })
+  const items = () =>
+    within(screen.getByTestId('source-tree-menu'))
+      .getAllByRole('menuitem')
+      .map((el) => el.dataset.testid)
+
+  function renderPrepare({ writable = true, crates = false } = {}) {
+    const onCreate = vi.fn()
+    const onSave = vi.fn()
+    const onEmpty = vi.fn()
+    render(
+      <SourceTree
+        width={236}
+        title="rekordbox"
+        source="rekordbox"
+        nodes={[PREPARE, ...NODES]}
+        failed={false}
+        selectedId={null}
+        onSelect={vi.fn()}
+        edit={
+          writable
+            ? {
+                onCreate,
+                onDropTracks: vi.fn(),
+                onRename: vi.fn(),
+                onDelete: vi.fn(),
+                onPasteTracklist: vi.fn(),
+                onSession: vi.fn(),
+                onFill: vi.fn(),
+                ...(crates && { crates: true as const }),
+              }
+            : undefined
+        }
+        onCopyTracklist={vi.fn()}
+        onTakeTo={vi.fn()}
+        takeTargets={['engine']}
+        prepare={{ onDropTracks: vi.fn(), onEmpty, ...(writable && { onSave }) }}
+      />,
+    )
+    return { onCreate, onSave, onEmpty }
+  }
+
+  const nameIt = () => {
+    openMenu()
+    fireEvent.click(screen.getByTestId('source-tree-save-prepare'))
+    return screen.getByTestId('source-tree-name')
+  }
+
+  // It is Surco's own list: a rename or a delete would be sent to a playlist that does not
+  // exist in the DJ program.
+  it('offers only Save as playlist and Empty on Prepare', () => {
+    renderPrepare()
+    openMenu()
+    expect(items()).toEqual(['source-tree-save-prepare', 'source-tree-empty-prepare'])
+    expect(screen.getByTestId('source-tree-save-prepare')).toHaveTextContent(
+      i18n.t('sources.tree.savePrepare'),
+    )
+  })
+
+  it('offers only Empty where the library cannot be written', () => {
+    const { onEmpty } = renderPrepare({ writable: false })
+    openMenu()
+    expect(items()).toEqual(['source-tree-empty-prepare'])
+    fireEvent.click(screen.getByTestId('source-tree-empty-prepare'))
+    expect(onEmpty).toHaveBeenCalledOnce()
+    expect(screen.queryByTestId('source-tree-menu')).not.toBeInTheDocument()
+  })
+
+  it('says crate in Serato', () => {
+    renderPrepare({ crates: true })
+    openMenu()
+    expect(screen.getByTestId('source-tree-save-prepare')).toHaveTextContent(
+      i18n.t('sources.tree.savePrepareCrate'),
+    )
+  })
+
+  it('names the playlist in the same empty field as a new one', () => {
+    const { onCreate, onSave, onEmpty } = renderPrepare()
+    const field = nameIt()
+    expect(field).toHaveFocus()
+    expect(field).toHaveValue('')
+    expect(onSave).not.toHaveBeenCalled()
+    fireEvent.change(field, { target: { value: 'Viernes' } })
+    fireEvent.keyDown(field, { key: 'Enter' })
+    expect(onSave).toHaveBeenCalledExactlyOnceWith('Viernes')
+    expect(onCreate).not.toHaveBeenCalled()
+    expect(onEmpty).not.toHaveBeenCalled()
+  })
+
+  // Nothing goes into a playlist of the DJ program unless the DJ asked for it.
+  it.each(['Enter', 'Escape', 'blur'])(
+    'writes nothing and keeps the list when the name is left empty by %s',
+    (by) => {
+      const { onCreate, onSave, onEmpty } = renderPrepare()
+      const field = nameIt()
+      if (by === 'blur') fireEvent.blur(field)
+      else fireEvent.keyDown(field, { key: by })
+      expect(screen.queryByTestId('source-tree-name')).not.toBeInTheDocument()
+      expect(onSave).not.toHaveBeenCalled()
+      expect(onCreate).not.toHaveBeenCalled()
+      expect(onEmpty).not.toHaveBeenCalled()
+    },
+  )
+
+  it('moves the focus to the next row once Prepare is emptied', () => {
+    function Tree() {
+      const [nodes, setNodes] = useState([PREPARE, ...NODES])
+      return (
+        <SourceTree
+          width={236}
+          title="rekordbox"
+          source="rekordbox"
+          nodes={nodes}
+          failed={false}
+          selectedId={null}
+          onSelect={vi.fn()}
+          prepare={{ onDropTracks: vi.fn(), onEmpty: () => setNodes(NODES) }}
+        />
+      )
+    }
+    render(<Tree />)
+    node().focus()
+    openMenu()
+    fireEvent.click(screen.getByTestId('source-tree-empty-prepare'))
+    expect(screen.queryByTestId(`source-node-${PREPARE_ID}`)).not.toBeInTheDocument()
+    expect(screen.getByTestId('source-node-cant')).toHaveFocus()
   })
 })
