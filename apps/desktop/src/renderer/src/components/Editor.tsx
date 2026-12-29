@@ -3270,7 +3270,7 @@ export const Editor = memo(function Editor({
                     aria-labelledby={MAXIMIZED_TITLE_ID}
                     data-shortcut-scope="editor"
                     onKeyDown={(e) => wrapTab(e.currentTarget, e)}
-                    className="fixed inset-0 origin-top-left overflow-y-auto bg-[var(--color-panel)] px-8 pt-2 pb-8 has-[[data-section-header]]:pt-14 compact:has-[[data-section-header]]:pt-8"
+                    className="fixed inset-0 origin-top-left overflow-y-auto bg-[var(--color-panel)] px-8 pt-2 pb-8 has-[[data-track-heading]]:pt-10 has-[[data-section-header]]:pt-14 compact:has-[[data-section-header]]:pt-8"
                     style={{ zIndex: LAYER.maximizedSection }}
                   >
                     <SectionStripContext value="off">{lifted}</SectionStripContext>

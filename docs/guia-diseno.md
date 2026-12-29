@@ -95,6 +95,9 @@ Verde, ámbar y rojo (`good`, `warn`, `danger`) solo dicen un estado. Nunca ador
 | Título y cierre de una ventana | `ModalHeader`, `ModalCloseButton` | `components/ModalHeader.tsx` |
 | Preguntar antes de algo sin vuelta atrás | `ConfirmDialog` | `components/ConfirmDialog.tsx` |
 | Contar una selección de varias pistas, una fila por estado | `BatchRow` | `components/BatchRow.tsx` |
+| Una sección a toda la ventana | `MaximizedSection` | `components/MaximizedSection.tsx` |
+| Decir de qué pista es lo que tapa la lista y el editor | `TrackHeading` | `components/TrackHeading.tsx` |
+| La canción entera sobre una onda con zoom, con su caja para moverse | `WaveOverview` | `components/WaveOverview.tsx` |
 | Decir lo que hizo un lote, con su Deshacer | `BatchDoneLine` | `components/BatchDoneLine.tsx` |
 | Un control en la cinta de una sección sin plegar | `SectionTitle`, con `trailing` | `components/SectionStrip.tsx` |
 | Explicar un control | `Tooltip` | `components/Tooltip.tsx` |
@@ -110,6 +113,18 @@ De arriba abajo:
 5. **Los datos**, en `FactList`.
 
 Mientras se analiza, el esqueleto se dibuja con las mismas piezas y mide lo mismo que el resultado.
+
+### A toda la ventana
+
+De arriba abajo, como el editor de cues:
+
+1. **La pista**, con el botón de reducir a la derecha.
+2. **El nombre de la sección y lo que ha encontrado**, con sus cifras a la derecha.
+3. **La canción entera** en una tira de 40 px, solo si la onda tiene zoom.
+4. **La onda o la gráfica**, con todo el alto que sobra. Su lienzo se mide con `useBoxRaster`.
+5. **Los controles**, al pie, con el zoom a la derecha.
+
+Una selección de varias pistas no tiene onda y conserva la composición de la columna.
 
 ## Una ventana
 

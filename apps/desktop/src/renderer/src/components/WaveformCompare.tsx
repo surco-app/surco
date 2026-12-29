@@ -11,6 +11,7 @@ import type {
   WaveformScan,
 } from '../../../shared/types'
 import { useAnimatedNumber } from '../hooks/useAnimatedNumber'
+import { useBoxRaster } from '../hooks/useBoxRaster'
 import { useConversionLevels } from '../hooks/useConversionLevels'
 import { useSkeletonHandoff } from '../hooks/useSkeletonHandoff'
 import { useThemeRgb } from '../hooks/useThemeRgb'
@@ -23,6 +24,7 @@ import { bucketsIn, formatDb, formatGain, keptPart, predictNormalized } from '..
 import { clippedCount, drawOutline, drawWaveform, previewPeaks } from '../lib/waveform'
 import { Tooltip } from './Tooltip'
 import { WaveformSkeleton } from './WaveformSkeleton'
+import { WaveOverview } from './WaveOverview'
 import { ZoomStepper } from './ZoomStepper'
 
 // Half the player strip's raster per side-by-side column (each sits in half the
@@ -53,6 +55,9 @@ const BASE_RASTER_MAX = 32640
 // of pixels wide: a huge GPU bitmap that janked the editor and, un-clipped for a frame
 // while a re-render (an auto-match tick) resettled the layout, smeared across the app.
 const BASE_RASTER_HIRES_CAP = 4096
+// The base bitmap's cap on the whole window, where it is some 1300 px tall too: one pixel per
+// bucket is all the detail it has, and wider only costs memory.
+const FILL_RASTER_MAX = 8192
 
 // How long the preview takes to grow or shrink into the option just picked: enough for the
 // eye to follow which way the wave went.
@@ -128,11 +133,14 @@ function Figures({
   after,
   predicted,
   peakLabel,
+  roomy = false,
 }: {
   before: Level | null
   after: Level | null
   predicted: boolean
   peakLabel?: React.ReactNode
+  // With a line to themselves they stand further apart.
+  roomy?: boolean
 }): React.JSX.Element {
   const { t: tr, i18n } = useTranslation()
   // A silent file measures -∞, which is no level to compare.
@@ -181,7 +189,7 @@ function Figures({
       onFocus={noteButton}
       onBlur={() => setOnButton(false)}
       data-testid="waveform-figures"
-      className={`flex min-w-0 flex-wrap gap-x-3 gap-y-0.5 text-label tabular-nums text-fg-dim ${known ? '' : 'invisible'}`}
+      className={`flex min-w-0 flex-wrap ${roomy ? 'gap-x-5' : 'gap-x-3'} gap-y-0.5 text-label tabular-nums text-fg-dim ${known ? '' : 'invisible'}`}
     >
       {change(tr('player.volume'), 'lufs', 'LUFS')}
       {change(peakLabel ?? tr('editor.loudnessPeakLabel'), 'truePeakDb', 'dBTP')}
@@ -201,6 +209,13 @@ function Figures({
   )
 }
 
+// On the whole window the wave takes the height left over and the figures go up beside what
+// the section found.
+export interface FullWindow {
+  figuresSlot: HTMLElement | null
+}
+const FULL_COLUMN = 'flex min-h-0 flex-1 flex-col gap-3'
+
 // The one place the section draws its wave, shared by the preview and the before/after pair
 // so swapping one for the other moves nothing. The wave goes first and everything under it
 // has a fixed size.
@@ -209,20 +224,36 @@ function WaveSlot({
   after,
   predicted = false,
   peakLabel,
+  full,
   children,
 }: {
   before: Level | null
   after: Level | null
   predicted?: boolean
   peakLabel?: React.ReactNode
+  full?: FullWindow
   children: React.ReactNode
 }): React.JSX.Element {
+  const figures = (
+    <Figures
+      before={before}
+      after={after}
+      predicted={predicted}
+      peakLabel={peakLabel}
+      roomy={full !== undefined}
+    />
+  )
+  if (full)
+    return (
+      <div data-testid="normalize-wave-slot" className={FULL_COLUMN}>
+        {full.figuresSlot && createPortal(figures, full.figuresSlot)}
+        {children}
+      </div>
+    )
   return (
     <div data-testid="normalize-wave-slot">
       {children}
-      <div className="mt-1.5">
-        <Figures before={before} after={after} predicted={predicted} peakLabel={peakLabel} />
-      </div>
+      <div className="mt-1.5">{figures}</div>
     </div>
   )
 }
@@ -246,15 +277,21 @@ function WaveName({ name, color }: { name: string; color: string }): React.JSX.E
 function NamedStrip({
   name,
   color,
+  fill,
   children,
 }: {
   name: string
   color: string
+  fill: boolean
   children: React.ReactNode
 }): React.JSX.Element {
   return (
     // biome-ignore lint/a11y/useSemanticElements: a fieldset is for form controls; this names a drawing.
-    <div role="group" aria-label={name} className="relative min-w-0">
+    <div
+      role="group"
+      aria-label={name}
+      className={`relative min-w-0 ${fill ? 'flex min-h-0 flex-col' : ''}`}
+    >
       {children}
       <span className="pointer-events-none absolute bottom-1 left-1 max-w-[calc(100%-0.5rem)] rounded bg-[var(--color-panel-2)] px-1.5 py-0.5">
         <WaveName name={name} color={color} />
@@ -302,6 +339,10 @@ function SplitToggle({
   )
 }
 
+function waveHeight(fill: boolean, split: boolean): string {
+  return fill ? 'h-full' : split ? 'h-36' : 'h-24'
+}
+
 export function Strip({
   wave,
   loading,
@@ -316,7 +357,7 @@ export function Strip({
   onZoomChange,
   inputPath,
   onViewChange,
-  tall = false,
+  fill = false,
   trimShade,
   scrollerRef,
   children,
@@ -351,9 +392,8 @@ export function Strip({
   // Reports the visible slice (0..1 fractions of the track) the strip already
   // tracks for its deep zoom, so an overlay can render only what shows.
   onViewChange?: (view: { from: number; to: number }) => void
-  // Double-height lanes for a maximized section: the whole window is available,
-  // so the wave takes it instead of floating in empty space.
-  tall?: boolean
+  // Takes the height its column has left, for a maximized section.
+  fill?: boolean
   // The silence trim staged elsewhere, as fractions of the track (0..1) cut off
   // the head and tail. Dimmed rather than clipped: the wave stays whole so a
   // section that anchors times to the ORIGINAL file doesn't jump
@@ -388,10 +428,18 @@ export function Strip({
   // finds the detail ready.
   const hiResActive = hiResWindow && limitDb === undefined
   const scrollRef = useRef<HTMLDivElement>(null)
+  const box = useBoxRaster(scrollRef, fill)
+  // Splitting halves each channel's room, so a strip of fixed height grows by half in return:
+  // every lane keeps roughly the mono wave's readable height, like Audacity's rows.
+  const canvasH = box?.height ?? (split ? CANVAS_H * 1.5 : CANVAS_H)
+  const canvasW = Math.min(
+    hiResActive ? BASE_RASTER_HIRES_CAP : fill ? FILL_RASTER_MAX : BASE_RASTER_MAX,
+    Math.round((box?.width ?? raster) * zoom),
+  )
   // The cursor's position over the strip, as a 0..1 ratio (for the bucket/time math)
   // plus the raw x (for the readout's placement). Null while the pointer is away.
   const [hover, setHover] = useState<{ x: number; ratio: number } | null>(null)
-  // biome-ignore lint/correctness/useExhaustiveDependencies: zoom/raster only feed the canvas width attribute in JSX, but changing that attribute wipes the bitmap — the effect must re-run to redraw at the new raster or the strip goes blank.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the canvas size only feeds its attributes in JSX, but changing those wipes the bitmap — the effect must re-run to redraw at the new raster or the strip goes blank.
   useEffect(() => {
     const canvas = canvasRef.current
     if (!canvas || !wave) return
@@ -455,7 +503,10 @@ export function Strip({
           // A decode cached before the RMS layer existed carries peaks alone.
           rms: wave.rms && scaled(wave.rms),
         })
-        if (limitDb !== undefined) drawOutline(canvas, wave.peaks, outlineColor)
+        // On the whole window the strip over it already shows the source, and around every bar
+        // of a whole song the outline is only noise.
+        if (limitDb !== undefined && (!fill || zoom > 1))
+          drawOutline(canvas, wave.peaks, outlineColor)
       }
     }
     frame = requestAnimationFrame(paint)
@@ -472,9 +523,8 @@ export function Strip({
     limitDb,
     marks,
     split,
-    raster,
-    zoom,
-    tall,
+    canvasW,
+    canvasH,
     hiResActive,
   ])
   // A zoom step re-anchors the scroller so the spot the user is working on stays
@@ -585,7 +635,7 @@ export function Strip({
     settledWin.durSec,
     hiResWindow && settledWin.durSec > 0,
   )
-  // biome-ignore lint/correctness/useExhaustiveDependencies: tall only feeds the canvas height attribute in JSX, but changing that attribute wipes the bitmap — the effect must re-run to redraw at the new height.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: canvasH only feeds the canvas height attribute in JSX, but changing that attribute wipes the bitmap — the effect must re-run to redraw at the new height.
   useEffect(() => {
     const canvas = hiResRef.current
     if (!canvas || !hiResActive || !wave) return
@@ -649,7 +699,7 @@ export function Strip({
     drawWaveform(canvas, hiRes.peaks, { color, clipColor, clipDb, marks, rms: hiRes.rms })
     canvas.style.left = `${winFrom * 100}%`
     canvas.style.width = `${winSpan * 100}%`
-  }, [hiResActive, hiRes, view, wave, color, clipColor, clipDb, marks, tall, raster, zoom])
+  }, [hiResActive, hiRes, view, wave, color, clipColor, clipDb, marks, canvasH, raster, zoom])
   const readout = ((): { time: string; db: string; over: boolean } | null => {
     if (!hover || !wave || wave.peaks.length === 0) return null
     const idx = Math.min(wave.peaks.length - 1, Math.floor(hover.ratio * wave.peaks.length))
@@ -674,17 +724,18 @@ export function Strip({
         if (scrollerRef) scrollerRef.current = el
       }}
       data-testid="waveform-scroller"
+      data-fill={fill || undefined}
       // w-full + min-w-0 + contain pin the scroller to its column's width and isolate its
       // layout, so the zoom×100% strip inside can only ever scroll — it can never push the
       // scroller wide and spill the wave across the app, not even for the one frame an
       // auto-match re-render resettles the layout in.
-      className={`scrollbar-none w-full min-w-0 [contain:layout_paint] overflow-y-hidden rounded-lg bg-[var(--color-field)] ${
+      className={`scrollbar-none w-full min-w-0 [contain:layout_paint] overflow-y-hidden rounded-lg bg-[var(--color-field)] ${fill ? 'min-h-0 flex-1' : ''} ${
         zoom > 1 ? 'overflow-x-auto' : 'overflow-x-hidden'
       }`}
     >
       <div
         data-testid="waveform-strip"
-        className="relative"
+        className={`relative ${fill ? 'h-full' : ''}`}
         style={{ width: `${zoom * 100}%` }}
         {...handoff}
         onPointerMove={(e) => {
@@ -697,14 +748,9 @@ export function Strip({
       >
         <canvas
           ref={canvasRef}
-          width={Math.min(
-            hiResActive ? BASE_RASTER_HIRES_CAP : BASE_RASTER_MAX,
-            Math.round(raster * zoom),
-          )}
-          // Splitting halves each channel's room, so the strip grows by half in return:
-          // every lane keeps roughly the mono wave's readable height, like Audacity's rows.
-          height={split ? CANVAS_H * 1.5 : tall ? CANVAS_H * 2 : CANVAS_H}
-          className={`block w-full rounded-lg ${split ? 'h-36' : tall ? 'h-48' : 'h-24'}`}
+          width={canvasW}
+          height={canvasH}
+          className={`block w-full rounded-lg ${waveHeight(fill, split)}`}
         />
         {/* The deep zoom's detail canvas: absolutely positioned IN CONTENT
             coordinates at the exact window it depicts (left/width are set in the
@@ -720,8 +766,8 @@ export function Strip({
             ref={hiResRef}
             data-testid="waveform-hires"
             width={2400}
-            height={tall ? CANVAS_H * 2 : CANVAS_H}
-            className={`pointer-events-none absolute top-0 left-0 block rounded-lg bg-[var(--color-field)] ${tall ? 'h-48' : 'h-24'}`}
+            height={canvasH}
+            className={`pointer-events-none absolute top-0 left-0 block rounded-lg bg-[var(--color-field)] ${waveHeight(fill, false)}`}
             style={{ width: `${100 / zoom}%` }}
           />
         )}
@@ -858,18 +904,24 @@ function OverlayStrip({
   after,
   fade,
   split,
+  fill,
 }: {
   before: StripData
   after: StripData
   fade: number
   // It draws no lanes, but keeps their height: only the split toggle may change it.
   split: boolean
+  fill: boolean
 }): React.JSX.Element {
   const canvasRef = useRef<HTMLCanvasElement>(null)
+  const boxRef = useRef<HTMLDivElement>(null)
+  const box = useBoxRaster(boxRef, fill)
+  const canvasW = box?.width ?? OVERLAY_W
+  const canvasH = box?.height ?? (split ? CANVAS_H * 1.5 : CANVAS_H)
   const colors = useWaveColors()
   const handoff = useSkeletonHandoff(before.loading || after.loading, !!before.wave && !!after.wave)
   const accent = useThemeRgb('--color-accent')
-  // biome-ignore lint/correctness/useExhaustiveDependencies: split only feeds the canvas height attribute in JSX, but changing that attribute wipes the bitmap — the effect must re-run to redraw it.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the canvas size only feeds its attributes in JSX, but changing those wipes the bitmap — the effect must re-run to redraw it.
   useEffect(() => {
     const canvas = canvasRef.current
     if (!canvas || !before.wave || !after.wave) return
@@ -879,17 +931,20 @@ function OverlayStrip({
       rms: after.wave.rms,
       clear: false,
     })
-  }, [before.wave, after.wave, fade, split, colors.before, accent])
+  }, [before.wave, after.wave, fade, canvasW, canvasH, colors.before, accent])
   return (
-    <div data-testid="waveform-overlay">
-      <div className="relative rounded-lg bg-[var(--color-field)]">
+    <div data-testid="waveform-overlay" className={fill ? FULL_COLUMN : undefined}>
+      <div
+        ref={boxRef}
+        className={`relative rounded-lg bg-[var(--color-field)] ${fill ? 'min-h-0 flex-1' : ''}`}
+      >
         <canvas
           ref={canvasRef}
           data-testid="waveform-overlay-canvas"
           {...handoff}
-          width={OVERLAY_W}
-          height={split ? CANVAS_H * 1.5 : CANVAS_H}
-          className={`block w-full rounded-lg ${split ? 'h-36' : 'h-24'}`}
+          width={canvasW}
+          height={canvasH}
+          className={`block w-full rounded-lg ${waveHeight(fill, split)}`}
         />
         {(before.loading || after.loading) && (
           <WaveformSkeleton testid="waveform-compare-loading" />
@@ -914,6 +969,7 @@ export function WaveformSolo({
   durationSec,
   splitState,
   toolsSlot,
+  full,
 }: {
   inputPath: string
   enabled: boolean
@@ -929,8 +985,10 @@ export function WaveformSolo({
   durationSec?: number
   // Held by a parent that swaps this for the before/after pair, so the swap keeps the height.
   splitState?: SplitState
-  // Where the controls over how the wave is seen go: the title strip.
+  // Where the controls over how the wave is seen go: the title strip, or the foot of the
+  // whole window.
   toolsSlot: HTMLElement | null
+  full?: FullWindow
 }): React.JSX.Element {
   const { t: tr, i18n } = useTranslation()
   const colors = useWaveColors()
@@ -948,6 +1006,8 @@ export function WaveformSolo({
   // rekordbox-style zoom over the strip, ×1..×8 in doublings. Per-mount too: a new
   // track starts at the full-width overview.
   const [zoom, setZoom] = useState(1)
+  const scrollerRef = useRef<HTMLDivElement>(null)
+  const [view, setView] = useState({ from: 0, to: 1 })
   // The split L/R view. Per-mount like the rest: the mono overview is the default
   // reading and a track flip starts back there.
   const ownSplit = useState(false)
@@ -998,11 +1058,12 @@ export function WaveformSolo({
     </>
   )
   return (
-    <div data-testid="waveform-solo">
+    <div data-testid="waveform-solo" className={full ? FULL_COLUMN : undefined}>
       {toolsSlot && createPortal(controls, toolsSlot)}
       <WaveSlot
         before={before}
         after={after}
+        full={full}
         predicted={normalize.mode !== 'none'}
         // The dot appears while the dialed values push peaks over the red line (the loudness
         // ceiling, or digital clipping for peak mode): dial back until it goes, and the
@@ -1017,8 +1078,34 @@ export function WaveformSolo({
           />
         }
       >
+        {full && (
+          // Its height is there before the wave, which would otherwise shrink as it lands.
+          <div className="h-10 shrink-0 rounded-lg bg-[var(--color-field)]">
+            {source.wave && (
+              <WaveOverview
+                testid="normalize-overview"
+                tall
+                wave={source.wave}
+                color={colors.after}
+                view={view}
+                onPan={(from) => {
+                  const el = scrollerRef.current
+                  if (el)
+                    el.scrollLeft = Math.min(
+                      el.scrollWidth - el.clientWidth,
+                      Math.max(0, from * el.scrollWidth),
+                    )
+                }}
+                name={preview ? tr('editor.waveformBefore') : undefined}
+              />
+            )}
+          </div>
+        )}
         <Strip
           {...source}
+          fill={full !== undefined}
+          scrollerRef={scrollerRef}
+          onViewChange={full && setView}
           color={colors.after}
           clipDb={clipDb}
           gainDb={preview?.gainDb}
@@ -1047,6 +1134,7 @@ export function WaveformCompare({
   viewState: [view, setView],
   toolsSlot,
   fadeSlot,
+  full,
 }: {
   inputPath: string
   outputPath: string
@@ -1058,6 +1146,7 @@ export function WaveformCompare({
   viewState: CompareViewState
   toolsSlot: HTMLElement | null
   fadeSlot: HTMLElement | null
+  full?: FullWindow
 }): React.JSX.Element {
   const { t: tr } = useTranslation()
   const colors = useWaveColors()
@@ -1116,21 +1205,54 @@ export function WaveformCompare({
     </>
   )
   return (
-    <div data-testid="waveform-compare">
+    <div data-testid="waveform-compare" className={full ? FULL_COLUMN : undefined}>
       {toolsSlot && createPortal(controls, toolsSlot)}
       {fadeSlot && view === 'overlay' && createPortal(fader, fadeSlot)}
-      <WaveSlot before={measuredLevel(before.loudness)} after={measuredLevel(after.loudness)}>
+      <WaveSlot
+        before={measuredLevel(before.loudness)}
+        after={measuredLevel(after.loudness)}
+        full={full}
+      >
         {view === 'side' ? (
-          <div data-testid="waveform-side" className="grid grid-cols-2 gap-2">
-            <NamedStrip name={tr('editor.waveformBefore')} color={colors.before}>
-              <Strip {...before} color={colors.before} clipDb={clipDb} split={split} />
+          <div
+            data-testid="waveform-side"
+            className={`grid grid-cols-2 gap-2 ${full ? 'min-h-0 flex-1' : ''}`}
+          >
+            <NamedStrip
+              name={tr('editor.waveformBefore')}
+              color={colors.before}
+              fill={full !== undefined}
+            >
+              <Strip
+                {...before}
+                fill={full !== undefined}
+                color={colors.before}
+                clipDb={clipDb}
+                split={split}
+              />
             </NamedStrip>
-            <NamedStrip name={tr('editor.waveformAfter')} color={colors.after}>
-              <Strip {...after} color={colors.after} clipDb={clipDb} split={split} />
+            <NamedStrip
+              name={tr('editor.waveformAfter')}
+              color={colors.after}
+              fill={full !== undefined}
+            >
+              <Strip
+                {...after}
+                fill={full !== undefined}
+                color={colors.after}
+                clipDb={clipDb}
+                split={split}
+              />
             </NamedStrip>
           </div>
         ) : (
-          <OverlayStrip before={before} after={after} fade={fade} split={split} />
+          <OverlayStrip
+            before={before}
+            after={after}
+            fade={fade}
+            split={split}
+            fill={full !== undefined}
+          />
         )}
       </WaveSlot>
     </div>

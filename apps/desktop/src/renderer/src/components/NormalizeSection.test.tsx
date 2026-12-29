@@ -2,7 +2,7 @@
 import '@testing-library/jest-dom/vitest'
 import { QueryClientProvider } from '@tanstack/react-query'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type {
   DeclickConfig,
@@ -10,6 +10,7 @@ import type {
   OutputFormat,
   TrackMetadata,
 } from '../../../shared/types'
+import { resetEditorSections, useMaximizedSection } from '../hooks/useEditorSections'
 import i18n from '../i18n'
 import { createQueryClient } from '../lib/queryClient'
 import type { TrackItem } from '../types'
@@ -1117,5 +1118,105 @@ describe('NormalizeSection on a song of a vinyl side', () => {
     )
     expect(screen.queryByTestId('normalize-suggest')).toBeNull()
     expect(screen.getByTestId('normalize-finding')).toBeEmptyDOMElement()
+  })
+})
+
+// Folded out in the editor the wave is 96 px tall, and on the whole window it stayed so, with
+// two thirds of it empty. Maximized, the section is laid out like the full cue editor.
+describe('NormalizeSection on the whole window', () => {
+  function Maximize(): null {
+    const { setMaximized } = useMaximizedSection()
+    useEffect(() => setMaximized('normalize'), [setMaximized])
+    return null
+  }
+  const maximize = (): void => {
+    render(<Maximize />)
+  }
+  afterEach(() => act(() => resetEditorSections()))
+
+  const LOUD = { integratedLufs: -10.8, truePeakDb: -0.4, samplePeakDb: -0.5, dcOffset: 0 }
+
+  it('says which track it is, since it covers the list and the editor', async () => {
+    mountLive(
+      track({
+        duration: 240,
+        meta: { title: 'Pray', artist: 'Gowan', bpm: '120', key: '6A' } as TrackMetadata,
+      }),
+    )
+    maximize()
+    const heading = await screen.findByTestId('maximized-heading')
+    for (const fact of ['Pray', 'Gowan', '4:00', '120 BPM', '6A'])
+      expect(heading).toHaveTextContent(fact)
+  })
+
+  it('leaves the window from its own button', async () => {
+    mountLive(track())
+    maximize()
+    fireEvent.click(await screen.findByRole('button', { name: i18n.t('editor.sectionRestore') }))
+    expect(screen.queryByTestId('maximized-heading')).not.toBeInTheDocument()
+    expect(screen.getByTestId('section-title')).toBeInTheDocument()
+  })
+
+  it('gives the wave the height left over instead of a fixed one', async () => {
+    mountLive(track(), LOUD)
+    maximize()
+    await screen.findByTestId('maximized-heading')
+    expect(screen.getByTestId('waveform-scroller')).toHaveAttribute('data-fill', 'true')
+  })
+
+  it('keeps every control and figure of the folded section', async () => {
+    mountLive(track(), LOUD)
+    maximize()
+    await screen.findByTestId('maximized-heading')
+    for (const id of [
+      'waveform-figures',
+      'normalize-verdict',
+      'normalize-option-none',
+      'normalize-target-lufs',
+      'normalize-remove-dc',
+      'waveform-zoom-in',
+    ])
+      expect(await screen.findByTestId(id)).toBeInTheDocument()
+  })
+
+  // Zoomed in, the wave alone hides where in the song it is.
+  it('moves the zoomed wave from the strip with the whole song', async () => {
+    mountLive(track(), LOUD)
+    maximize()
+    const overview = await screen.findByTestId('normalize-overview')
+    expect(screen.queryByTestId('normalize-overview-window')).not.toBeInTheDocument()
+    fireEvent.click(await screen.findByTestId('waveform-zoom-in'))
+    const scroller = screen.getByTestId('waveform-scroller')
+    Object.defineProperty(scroller, 'scrollWidth', { value: 2000, configurable: true })
+    Object.defineProperty(scroller, 'clientWidth', { value: 1000, configurable: true })
+    overview.getBoundingClientRect = () => ({ left: 0, width: 1000 }) as DOMRect
+    fireEvent.scroll(scroller)
+    await waitFor(() =>
+      expect(screen.getByTestId('normalize-overview-window')).toHaveStyle({ width: '50%' }),
+    )
+    // jsdom drops clientX from a pointer event it builds itself.
+    fireEvent(overview, new MouseEvent('pointerdown', { clientX: 1000, bubbles: true }))
+    expect(scroller.scrollLeft).toBe(1000)
+  })
+
+  // The strip keeps the source while the wave shows what the option will do, so it has to
+  // say so, but with nothing picked both are the same.
+  it('names the strip as the source only while the wave is a preview', async () => {
+    mountLive(track(), LOUD)
+    maximize()
+    const overview = await screen.findByTestId('normalize-overview')
+    expect(overview).not.toHaveTextContent(i18n.t('editor.waveformBefore'))
+    fireEvent.click(screen.getByTestId('normalize-option-club'))
+    await waitFor(() => expect(overview).toHaveTextContent(i18n.t('editor.waveformBefore')))
+  })
+
+  // The two waves already show the whole song each.
+  it('shows the two waves without the strip once converted', async () => {
+    mountLive(track({ outputPath: '/out/a.aiff', status: 'done' }), LOUD)
+    maximize()
+    expect(await screen.findByTestId('waveform-view-overlay')).toBeInTheDocument()
+    for (const strip of screen.getAllByTestId('waveform-scroller'))
+      expect(strip).toHaveAttribute('data-fill', 'true')
+    expect(screen.queryByTestId('normalize-overview')).not.toBeInTheDocument()
   })
 })

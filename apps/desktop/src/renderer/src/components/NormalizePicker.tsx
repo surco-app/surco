@@ -14,6 +14,8 @@ interface Props {
   onChange: (next: NormalizeConfig, tuned?: Partial<NormalizeConfig>) => void
   // The track is a song cut from a vinyl side, which can also go by the volume of all of it.
   inSide?: boolean
+  // Options and numbers on one line while they fit, for the foot of the whole window.
+  inline?: boolean
 }
 
 type Option = 'none' | 'peak' | 'streaming' | 'club' | 'custom' | 'whole'
@@ -41,7 +43,12 @@ function optionOf(value: NormalizeConfig): Option {
 // The editor's picker: one click on an option is one result, and under it go the numbers
 // behind it. The option also says by what the track is matched, so nothing else asks.
 // Settings keeps NormalizeControls.
-export function NormalizePicker({ value, onChange, inSide = false }: Props): React.JSX.Element {
+export function NormalizePicker({
+  value,
+  onChange,
+  inSide = false,
+  inline = false,
+}: Props): React.JSX.Element {
   const { t: tr } = useTranslation()
   const off = value.mode === 'none'
   const [lastMode, setLastMode] = useState<ActiveMode>(
@@ -151,21 +158,24 @@ export function NormalizePicker({ value, onChange, inSide = false }: Props): Rea
   )
 
   return (
-    <div className="flex flex-col gap-2">
-      <SegmentedControl
-        options={inSide ? SONG_OPTIONS : OPTIONS}
-        value={lit}
-        onChange={pick}
-        testidPrefix="normalize-option"
-        snug
-        label={tr('normalize.title')}
-        labelFor={(option) => {
-          if (option === 'none') return tr('normalize.mode.none')
-          if (option === 'peak') return tr('normalize.option.peak')
-          if (option === 'whole') return tr('side.volume.whole')
-          return tr(`normalize.preset.${option}`)
-        }}
-      />
+    <div className={`flex gap-y-2 ${inline ? 'flex-wrap items-center gap-x-6' : 'flex-col'}`}>
+      {/* The options measure the box around them, which here is not the row they share. */}
+      <div className="flex min-w-0 max-w-full flex-col">
+        <SegmentedControl
+          options={inSide ? SONG_OPTIONS : OPTIONS}
+          value={lit}
+          onChange={pick}
+          testidPrefix="normalize-option"
+          snug
+          label={tr('normalize.title')}
+          labelFor={(option) => {
+            if (option === 'none') return tr('normalize.mode.none')
+            if (option === 'peak') return tr('normalize.option.peak')
+            if (option === 'whole') return tr('side.volume.whole')
+            return tr(`normalize.preset.${option}`)
+          }}
+        />
+      </div>
       <div
         data-testid="normalize-detail"
         className={`flex flex-wrap items-center gap-x-4 gap-y-2 ${off ? 'opacity-40' : ''}`}

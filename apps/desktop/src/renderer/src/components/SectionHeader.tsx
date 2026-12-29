@@ -94,6 +94,36 @@ const STATUS_LINE = 'flex w-max items-center gap-x-4'
 // classes change, this changes with them.
 const BUTTON_TYPE = 'text-section font-semibold'
 
+// What the section is for, on an ⓘ.
+export function SectionHelp({
+  help,
+  textId,
+  focusable = true,
+}: {
+  help: string
+  // For whoever is described by the sentence.
+  textId?: string
+  // A stop of its own, for when no other control is described by it.
+  focusable?: boolean
+}): React.JSX.Element {
+  return (
+    <span
+      data-testid="section-help"
+      role="note"
+      tabIndex={focusable ? 0 : undefined}
+      className="relative flex h-5 w-5 shrink-0 items-center justify-center text-fg-dim after:absolute after:-inset-0.5 after:content-[''] hover:text-fg-muted"
+    >
+      <Info className="h-3 w-3" aria-hidden="true" />
+      {/* The sentence is the note's content for a screen reader, and the
+      tooltip's label for a pointer — one source, both audiences. */}
+      <span id={textId} className="sr-only">
+        {help}
+      </span>
+      <Tooltip label={help} />
+    </span>
+  )
+}
+
 export function SectionHeader({
   title,
   open,
@@ -376,20 +406,11 @@ export function SectionHeader({
               </span>
             )}
             {help && (
-              <span
-                data-testid="section-help"
-                role="note"
-                tabIndex={helpDescription ? 0 : undefined}
-                className="relative flex h-5 w-5 shrink-0 items-center justify-center text-fg-dim after:absolute after:-inset-0.5 after:content-[''] hover:text-fg-muted"
-              >
-                <Info className="h-3 w-3" aria-hidden="true" />
-                {/* The sentence is the note's content for a screen reader, and the
-                tooltip's label for a pointer — one source, both audiences. */}
-                <span id={helpDescription ? undefined : helpId} className="sr-only">
-                  {help}
-                </span>
-                <Tooltip label={help} />
-              </span>
+              <SectionHelp
+                help={help}
+                textId={helpDescription ? undefined : helpId}
+                focusable={helpDescription !== undefined}
+              />
             )}
             {right}
             {maximizable === true && sectionId !== undefined && (

@@ -6,18 +6,25 @@ import { drawWaveform } from '../lib/waveform'
 
 const RASTER_W = 1200
 const RASTER_H = 40
+const NO_MARKS: number[] = []
 
 interface Props {
   wave: WaveformResult
   color: string
   // The slice the zoomed strip above shows, as 0..1 fractions of the track.
   view: { from: number; to: number }
-  marks: number[]
+  marks?: number[]
   // The clicks will be repaired: the marks take the colour they have on the strip above.
-  repaired: boolean
-  atSec: number
+  repaired?: boolean
+  // Where the sound is, in a section that plays.
+  atSec?: number
   // Asks for the view to start at this fraction; the owner clamps and scrolls.
   onPan: (from: number) => void
+  testid?: string
+  // The strip of a maximized section: always there, taller, and over the wave.
+  tall?: boolean
+  // Which file it shows, when it is not the one the wave does.
+  name?: string
 }
 
 // The whole track under a zoomed strip, with a box over the stretch the strip shows.
@@ -28,10 +35,13 @@ export function WaveOverview({
   wave,
   color,
   view,
-  marks,
-  repaired,
+  marks = NO_MARKS,
+  repaired = false,
   atSec,
   onPan,
+  testid = 'declick-overview',
+  tall = false,
+  name,
 }: Props): React.JSX.Element {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const grabRef = useRef<number | null>(null)
@@ -50,9 +60,9 @@ export function WaveOverview({
 
   return (
     <div
-      data-testid="declick-overview"
+      data-testid={testid}
       aria-hidden="true"
-      className="relative mt-1.5 h-5 cursor-pointer touch-none overflow-hidden rounded"
+      className={`relative touch-none overflow-hidden ${span < 1 ? 'cursor-pointer' : ''} ${tall ? 'h-10 shrink-0 rounded-lg' : 'mt-1.5 h-5 rounded'}`}
       onPointerDown={(e) => {
         e.currentTarget.setPointerCapture?.(e.pointerId)
         const frac = fracAt(e.clientX, e.currentTarget)
@@ -73,8 +83,8 @@ export function WaveOverview({
     >
       <canvas
         ref={canvasRef}
-        width={RASTER_W}
-        height={RASTER_H}
+        width={tall ? RASTER_W * 2 : RASTER_W}
+        height={tall ? RASTER_H * 2 : RASTER_H}
         className="block h-full w-full bg-[var(--color-field)]"
       />
       {clickMarks(marks, dur, { from: 0, to: 1 }).map((m) => (
@@ -84,17 +94,26 @@ export function WaveOverview({
           style={{ left: `${m.pct}%` }}
         />
       ))}
-      {dur > 0 && (
+      {dur > 0 && atSec !== undefined && (
         <span
           className="pointer-events-none absolute inset-y-0 w-px bg-fg"
           style={{ left: `${(atSec / dur) * 100}%` }}
         />
       )}
-      <div
-        data-testid="declick-overview-window"
-        className="absolute inset-y-0 cursor-grab rounded border border-accent bg-accent/15 active:cursor-grabbing"
-        style={{ left: `${view.from * 100}%`, width: `${span * 100}%` }}
-      />
+      {/* With the whole song on the wave there is nowhere to go, and a box around all of it
+      reads as focus. */}
+      {span < 1 && (
+        <div
+          data-testid={`${testid}-window`}
+          className="absolute inset-y-0 cursor-grab rounded-[inherit] border border-accent bg-accent/15 active:cursor-grabbing"
+          style={{ left: `${view.from * 100}%`, width: `${span * 100}%` }}
+        />
+      )}
+      {name && (
+        <span className="pointer-events-none absolute bottom-1 left-1 rounded bg-[var(--color-panel-2)] px-1.5 py-0.5 text-label text-fg-dim">
+          {name}
+        </span>
+      )}
     </div>
   )
 }
