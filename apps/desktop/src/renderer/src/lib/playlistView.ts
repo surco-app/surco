@@ -401,6 +401,7 @@ export interface ListScopeContext {
   sourceProgram: DjProgram | null
   selectedTracks: TrackItem[]
   decksLoaded: boolean
+  inPlayer: boolean
 }
 
 export interface ListScope {
@@ -438,6 +439,7 @@ export function listScopeFlags({
   sourceProgram,
   selectedTracks,
   decksLoaded,
+  inPlayer,
 }: ListScopeContext): ListScope {
   const hasAddedDates = (playlistScope?.addedOf.size ?? 0) > 0
   const hasPlays = (playlistScope?.playsOf.size ?? 0) > 0
@@ -449,8 +451,13 @@ export function listScopeFlags({
     (pickedSort === 'fit' && !decksLoaded)
       ? 'import'
       : pickedSort
+  // The year is Lista's alone: the player has no sort menu to name it, so its column and order
+  // read all time and the year picked waits.
   const playsYear =
-    sortBy === 'plays' && pickedPlaysYear !== null && (playYears?.includes(pickedPlaysYear) ?? true)
+    !inPlayer &&
+    sortBy === 'plays' &&
+    pickedPlaysYear !== null &&
+    (playYears?.includes(pickedPlaysYear) ?? true)
       ? pickedPlaysYear
       : null
   const listedCount = browser.source ? tracks.length : filesView.length

@@ -611,6 +611,7 @@ describe('listScopeFlags', () => {
     sourceProgram: null,
     selectedTracks: [],
     decksLoaded: false,
+    inPlayer: false,
     ...over,
   })
 
@@ -662,6 +663,10 @@ describe('listScopeFlags', () => {
     it('reads a remembered year as all time once the library has no plays in it', () => {
       for (const playYears of [[2023], []])
         expect(flags({ playYears })).toMatchObject({ sortBy: 'plays', playsYear: null })
+    })
+
+    it('reads all time in the player, which has no menu to name a year', () => {
+      expect(flags({ inPlayer: true })).toMatchObject({ sortBy: 'plays', playsYear: null })
     })
 
     it('holds a remembered year while the years of the library are read', () => {

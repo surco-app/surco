@@ -3566,6 +3566,7 @@ export default function App(): React.JSX.Element {
     // read as empty there, Lista never paints one frame ranked by an order it does not offer. Files
     // or Music reached from Copias drop the program a commit before playerMode follows.
     decksLoaded: loadedDecks && playerMode && sourceProgram !== null,
+    inPlayer,
   })
   // With Encaje on, the list answers the decks as they fill: fit takes over once, the order the
   // DJ had comes back when both empty or the switch goes off, and an order picked in between stays. A Similar to view lists a

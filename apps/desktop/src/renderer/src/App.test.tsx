@@ -1467,6 +1467,35 @@ describe('App Engine DJ cues', () => {
     await expectSlots(['3×', '1×'])
   })
 
+  // The player has no sort menu to read or change the year, and its column would show one
+  // year's figures under a header that means all of them.
+  it('keeps the player on the plays of all time, and the year waits for Lista', async () => {
+    openEngine({
+      getSettings: vi
+        .fn()
+        .mockResolvedValue(settings({ playerColumns: toggleColumn(DEFAULT_COLUMNS, 'plays') })),
+      dj: datedEngine(),
+    })
+    await openFriday()
+    selectA()
+    await pickSort('plays')
+    await pickSort('plays:2025')
+    await expectSlots(['3×', '1×'])
+    const column = () => screen.getAllByTestId('row-col-plays').map((c) => c.textContent)
+
+    fireEvent.click(screen.getByTestId('player-switch-player'))
+    await screen.findByTestId('list-columns')
+    await waitFor(() => expect(column()).toEqual(['41', '3']))
+    fireEvent.click(screen.getByTestId('list-column-plays'))
+    await waitFor(() => expect(column()).toEqual(['3', '41']))
+    fireEvent.click(screen.getByTestId('list-column-plays'))
+    await waitFor(() => expect(column()).toEqual(['41', '3']))
+
+    fireEvent.click(screen.getByTestId('player-switch-list'))
+    await expectSlots(['3×', '1×'])
+    expect(screen.getByTestId('track-sort')).toHaveTextContent('Plays 2025')
+  })
+
   it('offers a year nothing in the open playlist sounded in, with every track at zero', async () => {
     openEngine({ dj: datedEngine() })
     await openFriday()
