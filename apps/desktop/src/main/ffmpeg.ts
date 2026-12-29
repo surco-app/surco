@@ -1371,7 +1371,7 @@ export interface ConversionPlan extends EncodeArgs {
   // The width the written file stores, when the plan knows it: what the self-check
   // reads back. Absent for lossy targets (no bit depth) and unprobed copies.
   bitDepth?: number
-  ext: '.aiff' | '.mp3' | '.wav' | '.flac' | '.m4a'
+  ext: '.aiff' | '.aif' | '.mp3' | '.wav' | '.flac' | '.m4a'
 }
 
 // Measured with the bundled ffmpeg: FLAC and ALAC store an s32 input at 24 bits whatever
@@ -3810,7 +3810,8 @@ export async function convertAudio(
       originalKept,
       ...(sourcePcm ? { sourcePcm } : {}),
       plan: {
-        ext,
+        // The self-check looks for the file as it is named: an .aif written in place keeps it.
+        ext: /\.aif$/i.test(output) ? '.aif' : ext,
         codec,
         ...(plan.sampleRateHz ? { sampleRateHz: plan.sampleRateHz } : {}),
         ...(plan.bitDepth ? { bitDepth: plan.bitDepth } : {}),
