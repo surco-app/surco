@@ -17,7 +17,7 @@ import { canAddToAppleMusic } from './appleMusic'
 import { type Destination, isLibraryRow, neverToMusic } from './destination'
 import { openFeedback } from './feedback'
 import { flushPendingEdits } from './pendingEdits'
-import { needsAnalysis, suspectTracks } from './triage'
+import { suspectTracks } from './triage'
 
 // The palette's section for a command, Raycast-style: a fixed set of buckets so 47
 // commands read as six short lists instead of one wall. 'tracks' is reserved for the
@@ -301,6 +301,7 @@ export interface CommandDeps {
   ) => void
   cancelAnalysis: () => void
   analyzeAllQuality: () => void
+  allAnalyzed: boolean
   cancelAutoMatch: () => void
   enqueueAutoMatch: (candidates: TrackItem[]) => void
   addTrackToAppleMusic: (id: string) => unknown
@@ -488,6 +489,7 @@ export function buildCommands(deps: CommandDeps): Command[] {
     askConvertAll,
     cancelAnalysis,
     analyzeAllQuality,
+    allAnalyzed,
     cancelAutoMatch,
     enqueueAutoMatch,
     addTrackToAppleMusic,
@@ -1081,13 +1083,12 @@ export function buildCommands(deps: CommandDeps): Command[] {
     },
     {
       // Toggles the quality sweep: starts it, or cancels a running one — the same button
-      // the toolbar shows. The sweep works on the visible rows, so it's disabled once every
-      // visible track is analyzed; changing the filter to reveal unanalysed rows re-enables it.
+      // the toolbar shows, off when that one is: once the rows it takes are all analyzed.
       id: 'analyze-quality',
       group: 'library',
       title: tr('commands.analyzeQuality'),
       hint: hintFor('analyze-quality'),
-      enabled: analysis ? true : visibleTracks.some(needsAnalysis),
+      enabled: analysis ? true : !allAnalyzed,
       run: () => {
         if (analysis) cancelAnalysis()
         else analyzeAllQuality()

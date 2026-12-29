@@ -394,7 +394,6 @@ export interface ListScopeContext {
   tracks: TrackItem[]
   showListPositions: boolean
   autoAnalyze: boolean | undefined
-  analyzeAsked: boolean
   filterSelection: FilterSelection
   librarySource: LibrarySource
   sourceProgram: DjProgram | null
@@ -432,7 +431,6 @@ export function listScopeFlags({
   tracks,
   showListPositions,
   autoAnalyze,
-  analyzeAsked,
   filterSelection,
   librarySource,
   sourceProgram,
@@ -478,9 +476,9 @@ export function listScopeFlags({
   // Lista option says, since the numbers are what the «#» column is about.
   const ownOrderTracks = realPlaylist ? playlistScope?.tracks : undefined
   // The grids and the comparison with the library copy are part of the analysis: they run
-  // with it, by themselves when every import is analysed, else once Analyze is pressed. Picking
-  // their filter still starts them, for a list nobody analysed yet.
-  const measureAll = Boolean(autoAnalyze) || analyzeAsked
+  // with it, by themselves when every import is analysed, else for the tracks Analyze was pressed
+  // on. Picking their filter still starts them, for a list nobody analysed yet.
+  const measureAll = Boolean(autoAnalyze)
   const measuringGrid = filterSelection.attention === 'badGrid' || measureAll
   const comparesLibraryCopy = browser.source === null && librarySource === 'appleMusic'
   const measuringLibrary = filterSelection.library === 'betterThanLibrary' || measureAll
