@@ -6,6 +6,7 @@ import { mediaPathFromUrl } from '../shared/media'
 import type { CollectionTrack, SourceNode, SourcePlaylistEntry } from '../shared/types'
 import { engineDbPath, writeEngineLibraryFixture } from './enginePlaylistsFixture'
 import { engineRead } from './enginePlaylistsIpc'
+import { writeEngineHistoryFixture } from './enginePlaysFixture'
 
 const JPEG = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 9, 9])
 
@@ -35,6 +36,17 @@ describe('engineRead', () => {
     expect(await read.membership([a])).toEqual({})
     configured = dir
     expect(await read.membership([a])).toEqual({ [a]: ['7'] })
+  })
+
+  it('serves the years with plays, which the sort menu offers', async () => {
+    const dir = await library()
+    writeEngineHistoryFixture(dir, {
+      tracks: [{ id: 91, path: 'x/a.mp3', originUuid: 'fixture-uuid', originTrackId: 1 }],
+      sessions: [{ id: 1, startTime: new Date(2025, 5, 1).getTime() / 1000 }],
+      entries: [{ listId: 1, trackId: 91 }],
+    }).close()
+    const read = engineRead(() => dir, { artDir: () => join(dir, 'art') })
+    expect(await read.playYears?.()).toEqual([2025])
   })
 
   it('says the library is there only when its database is, so the tab can explain where to set it', async () => {

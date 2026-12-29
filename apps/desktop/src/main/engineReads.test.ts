@@ -103,6 +103,7 @@ describe('runEngineRead', () => {
         title: 'B',
         artist: '',
         playCount: 0,
+        playsByYear: {},
         rating: '',
       },
       {
@@ -111,6 +112,7 @@ describe('runEngineRead', () => {
         title: 'A',
         artist: '',
         playCount: 0,
+        playsByYear: {},
         rating: '',
       },
     ])

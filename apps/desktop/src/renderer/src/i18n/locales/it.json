@@ -343,6 +343,8 @@
       "rating": "Stelle",
       "dateAdded": "Aggiunto",
       "plays": "Riproduzioni",
+      "always": "Sempre",
+      "playsYear": "Riproduzioni {{year}}",
       "loudness": "Loudness",
       "album": "Album"
     },
@@ -3528,6 +3530,9 @@
       "duplicate": "Duplica",
       "deleteTitle": "Elimina la lista smart",
       "deleteMessage": "Eliminare la lista smart «{{name}}»? Viene eliminata da tutti i programmi.",
+      "period": "Periodo",
+      "thisYear": "Quest'anno",
+      "lastYear": "L'anno scorso",
       "ops": {
         "is": "è",
         "isNot": "non è",

@@ -343,6 +343,8 @@
       "rating": "Sterne",
       "dateAdded": "Hinzugefügt",
       "plays": "Wiedergaben",
+      "always": "Gesamt",
+      "playsYear": "Wiedergaben {{year}}",
       "loudness": "Lautheit",
       "album": "Album"
     },
@@ -3528,6 +3530,9 @@
       "duplicate": "Duplizieren",
       "deleteTitle": "Intelligente Liste löschen",
       "deleteMessage": "Intelligente Liste „{{name}}“ löschen? Sie wird aus allen Programmen gelöscht.",
+      "period": "Zeitraum",
+      "thisYear": "Dieses Jahr",
+      "lastYear": "Letztes Jahr",
       "ops": {
         "is": "ist",
         "isNot": "ist nicht",

@@ -243,6 +243,7 @@ function realPrograms(own: string) {
     editsQueued: () => false,
     changed: () => {},
     indexed: () => {},
+    now: () => new Date(),
   })
   return { reads, edits, store, sync }
 }

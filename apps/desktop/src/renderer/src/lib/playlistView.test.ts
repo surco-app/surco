@@ -166,6 +166,25 @@ describe('playlistView', () => {
     expect(after.playsOf).toEqual(new Map([['a', 42]]))
   })
 
+  it('gathers the plays by year of each track', () => {
+    const view = playlistView(
+      [A, B],
+      [{ ...entry('/m/A.wav'), meta: { playsByYear: { 2025: 2, 2026: 3 } } }, entry('/m/B.wav')],
+    )
+    expect(view.playsByYearOf).toEqual(new Map([['a', { 2025: 2, 2026: 3 }]]))
+  })
+
+  it('follows a new night without laying the playlist out again', () => {
+    const entries: SourcePlaylistEntry[] = [
+      { ...entry('/m/A.wav'), meta: { playsByYear: { 2025: 2, 2026: 3 } } },
+    ]
+    const before = playlistView([A], entries)
+    entries[0] = { ...entries[0], meta: { playsByYear: { 2025: 2, 2026: 3, 2027: 1 } } }
+    const after = playlistView([A], entries, before)
+    expect(after.ids).toBe(before.ids)
+    expect(after.playsByYearOf).toEqual(new Map([['a', { 2025: 2, 2026: 3, 2027: 1 }]]))
+  })
+
   it('gives each shown track the collection entry of its first row', () => {
     const view = playlistView(
       [A, B],
@@ -577,6 +596,8 @@ describe('listScopeFlags', () => {
   const ctx = (over: Partial<ListScopeContext> = {}): ListScopeContext => ({
     playlistScope: null,
     pickedSort: 'import',
+    pickedPlaysYear: null,
+    playYears: [],
     browser: { source: null, playlist: null, entries: undefined },
     checkedPlaylist: null,
     scopeRows: files,
@@ -590,6 +611,7 @@ describe('listScopeFlags', () => {
     sourceProgram: null,
     selectedTracks: [],
     decksLoaded: false,
+    inPlayer: false,
     ...over,
   })
 
@@ -611,6 +633,45 @@ describe('listScopeFlags', () => {
     const flags = listScopeFlags(ctx({ pickedSort: 'plays', playlistScope: played }))
     expect(flags.sortBy).toBe('plays')
     expect(flags.hasPlays).toBe(true)
+  })
+
+  describe('the year of the plays', () => {
+    const played = scope({
+      playsOf: new Map([['a', 4]]),
+      playsByYearOf: new Map([['a', { 2023: 4 }]]),
+    })
+    const flags = (over: Partial<ListScopeContext> = {}) =>
+      listScopeFlags(
+        ctx({
+          playlistScope: played,
+          pickedSort: 'plays',
+          pickedPlaysYear: 2026,
+          playYears: [2026, 2023],
+          ...over,
+        }),
+      )
+
+    it('holds the year only while the order is the plays', () => {
+      expect(flags({ pickedPlaysYear: 2023 }).playsYear).toBe(2023)
+      expect(flags({ pickedSort: 'bpm', pickedPlaysYear: 2023 }).playsYear).toBeNull()
+    })
+
+    it('keeps the year in a playlist where nothing sounded that year, which is the one to look for', () => {
+      expect(flags()).toMatchObject({ sortBy: 'plays', playsYear: 2026 })
+    })
+
+    it('reads a remembered year as all time once the library has no plays in it', () => {
+      for (const playYears of [[2023], []])
+        expect(flags({ playYears })).toMatchObject({ sortBy: 'plays', playsYear: null })
+    })
+
+    it('reads all time in the player, which has no menu to name a year', () => {
+      expect(flags({ inPlayer: true })).toMatchObject({ sortBy: 'plays', playsYear: null })
+    })
+
+    it('holds a remembered year while the years of the library are read', () => {
+      expect(flags({ playYears: undefined }).playsYear).toBe(2026)
+    })
   })
 
   it('sorts by date added only where the playlist carries the dates', () => {

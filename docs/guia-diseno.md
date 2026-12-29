@@ -64,6 +64,7 @@ Verde, ámbar y rojo (`good`, `warn`, `danger`) solo dicen un estado. Nunca ador
 | Datos de la pista, etiqueta y valor | `FactList` y `Fact` | `components/FactList.tsx` |
 | Un campo que se escribe | `Field` | `components/Field.tsx` |
 | Elegir uno entre pocos valores | `SegmentedControl` | `components/SegmentedControl.tsx` |
+| Elegir en un menú, también cuando unas opciones acotan la elegida, como los años bajo «Reproducciones». `checked` marca la segunda opción, `shown` dice en el botón lo acotado y `room` le guarda el ancho desde antes | `Select` | `components/Select.tsx` |
 | Subir o bajar un número pequeño de uno en uno | `CountStepper` | `components/CountStepper.tsx` |
 | Avisar de que la duración no es la del disco | `LengthWarning` | `components/LengthWarning.tsx` |
 | Los resultados de buscar un disco, su espera, el vacío y los avisos del pie | `ResultSummary`, `SkeletonRows`, `NoResults`, `HeldResults` y `SearchNotices` | `components/SearchResults.tsx` |

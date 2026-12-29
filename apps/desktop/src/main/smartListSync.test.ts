@@ -6,6 +6,7 @@ import type { DjMainProgram, DjMainTable } from '../shared/djApi'
 import type { DjProgram } from '../shared/djProgram'
 import { SMART_PLAYS_FIELD } from '../shared/smartList'
 import type {
+  PlaysByYear,
   RekordboxEditResult,
   RekordboxPlaylistEdit,
   SourceNode,
@@ -38,6 +39,7 @@ interface FakeProgram {
   saves: RekordboxPlaylistEdit[]
   collection: string[]
   plays: Record<string, number>
+  playsByYear: Record<string, PlaysByYear>
   ratings: Record<string, string>
   answer?: (edit: RekordboxPlaylistEdit) => RekordboxEditResult | undefined
   gate?: Promise<void>
@@ -52,6 +54,7 @@ function fakeProgram(prefix: string): FakeProgram {
     saves: [],
     collection: ['/m/house.mp3', '/m/techno.mp3'],
     plays: {},
+    playsByYear: {},
     ratings: {},
     collectionCalls: 0,
     program: undefined as unknown as DjMainProgram,
@@ -104,6 +107,7 @@ function fakeProgram(prefix: string): FakeProgram {
           title: '',
           artist: '',
           ...(path in fake.plays && { playCount: fake.plays[path] }),
+          ...(path in fake.playsByYear && { playsByYear: fake.playsByYear[path] }),
           ...(path in fake.ratings && { rating: fake.ratings[path] }),
         }))
       },
@@ -145,6 +149,7 @@ async function setup(enabled: DjProgram[] = ['rekordbox', 'traktor']) {
     editsQueued: () => false,
     changed: vi.fn(),
     indexed: vi.fn(),
+    now: () => new Date(2026, 5, 1),
   }
   const list = store.save({
     id: 'house',
@@ -2029,6 +2034,159 @@ describe('a rule on the plays', () => {
     fakes.rekordbox.plays = { '/m/house.mp3': 5, '/m/techno.mp3': 0 }
     fakes.traktor.plays = { '/m/house.mp3': 0, '/m/techno.mp3': 0 }
     expect(await sync.previewCounts(played('1', 'lt'))).toEqual({ rekordbox: 1, traktor: 2 })
+  })
+})
+
+describe('a rule on the plays of a period', () => {
+  const thisYear = {
+    match: 'all' as const,
+    rules: [
+      { field: SMART_PLAYS_FIELD, op: 'gt' as const, value: '0', period: 'thisYear' as const },
+    ],
+  }
+  const lastYear = {
+    ...thisYear,
+    rules: thisYear.rules.map((rule) => ({ ...rule, period: 'lastYear' as const })),
+  }
+  const dated = (fake: FakeProgram): void => {
+    fake.plays = { '/m/house.mp3': 3, '/m/techno.mp3': 0 }
+    fake.playsByYear = { '/m/house.mp3': { 2026: 3 }, '/m/techno.mp3': {} }
+  }
+
+  it('takes this year from the clock of each pass, so a list left open over New Year moves on', async () => {
+    const { fakes, store, sync, deps } = await setup(['engine'])
+    store.save({ id: 'house', name: 'House', ...thisYear })
+    dated(fakes.engine)
+    deps.now = () => new Date(2026, 11, 31, 23, 50)
+    await sync.run()
+    expect(fakes.engine.saves).toMatchObject([
+      { kind: 'create', tracks: [{ paths: ['/m/house.mp3'] }] },
+    ])
+    deps.now = () => new Date(2027, 0, 1, 0, 10)
+    await sync.run()
+    expect(fakes.engine.saves.at(-1)).toMatchObject({ kind: 'remove' })
+  })
+
+  it('counts by the local year half an hour into New Year', async () => {
+    // East of Greenwich it is still the old year in UTC, which is what a UTC machine would hide.
+    vi.stubEnv('TZ', 'Europe/Madrid')
+    try {
+      const { fakes, sync, deps } = await setup(['engine'])
+      dated(fakes.engine)
+      deps.now = () => new Date(2027, 0, 1, 0, 30)
+      expect(await sync.previewCounts(thisYear)).toEqual({ engine: 0 })
+      expect(await sync.previewCounts(lastYear)).toEqual({ engine: 1 })
+    } finally {
+      vi.unstubAllEnvs()
+    }
+  })
+
+  const leftAlone = async (program: DjProgram): Promise<void> => {
+    const { fakes, store, sync } = await setup([program])
+    const fake = fakes[program]
+    store.save({ id: 'house', name: 'House', ...thisYear })
+    fake.plays = { '/m/house.mp3': 3, '/m/techno.mp3': 0 }
+    fake.tree = [{ id: 'House', name: 'House', kind: 'playlist' }]
+    fake.playlists.set('House', ['/m/house.mp3', '/m/techno.mp3'])
+    store.setLink('house', program, { playlistId: 'House', parentId: 'root', parentPath: [] })
+    await sync.run()
+    expect(fake.collectionCalls).toBe(1)
+    expect(fake.saves).toEqual([])
+    expect(store.get('house')?.links[program]).toMatchObject({ playlistId: 'House' })
+  }
+
+  it.each(['rekordbox', 'traktor', 'serato', 'virtualdj'] as const)(
+    'leaves the %s playlist as it is, whose plays have no date',
+    leftAlone,
+  )
+
+  it('leaves the Engine DJ playlist as it is while its history has no readable dates', () =>
+    leftAlone('engine'))
+
+  it('gives no count for a period where the plays have no date', async () => {
+    const { fakes, sync } = await setup(['rekordbox', 'traktor', 'engine'])
+    fakes.rekordbox.plays = { '/m/house.mp3': 3, '/m/techno.mp3': 0 }
+    fakes.traktor.plays = { '/m/house.mp3': 3, '/m/techno.mp3': 0 }
+    dated(fakes.engine)
+    expect(await sync.previewCounts(thisYear)).toEqual({ engine: 1 })
+  })
+
+  // house sounded ten times and only four have a date, so no year of it can be counted.
+  const partlyDated = (fake: FakeProgram): void => {
+    fake.plays = { '/m/house.mp3': 10, '/m/techno.mp3': 2 }
+    fake.playsByYear = { '/m/house.mp3': { 2026: 4 }, '/m/techno.mp3': { 2026: 2 } }
+  }
+
+  it('makes a new playlist without a track some of whose plays have no date', async () => {
+    const { fakes, store, sync } = await setup(['engine'])
+    store.save({ id: 'house', name: 'House', ...thisYear })
+    partlyDated(fakes.engine)
+    await sync.run()
+    expect(fakes.engine.saves).toMatchObject([
+      { kind: 'create', tracks: [{ paths: ['/m/techno.mp3'] }] },
+    ])
+  })
+
+  it('counts the other tracks when some plays of one have no date', async () => {
+    const { fakes, sync } = await setup(['engine'])
+    partlyDated(fakes.engine)
+    expect(await sync.previewCounts(thisYear)).toEqual({ engine: 1 })
+  })
+
+  it.each([{ held: ['/m/house.mp3', '/m/techno.mp3'] }, { held: ['/m/techno.mp3'] }])(
+    'neither removes nor adds a partly dated track: $held',
+    async ({ held }) => {
+      const { fakes, store, sync } = await setup(['engine'])
+      store.save({ id: 'house', name: 'House', ...thisYear })
+      partlyDated(fakes.engine)
+      fakes.engine.tree = [{ id: 'House', name: 'House', kind: 'playlist' }]
+      fakes.engine.playlists.set('House', held)
+      store.setLink('house', 'engine', { playlistId: 'House', parentId: 'root', parentPath: [] })
+      await sync.run()
+      expect(fakes.engine.saves).toEqual([])
+    },
+  )
+
+  // A rule on the plays of all time needs no date, so the missing ones change nothing there.
+  it('judges a partly dated track by its total where the rule has no period', async () => {
+    const { fakes, sync } = await setup(['engine'])
+    partlyDated(fakes.engine)
+    const rules = [{ field: SMART_PLAYS_FIELD, op: 'gt' as const, value: '5' }]
+    expect(await sync.previewCounts({ match: 'all', rules })).toEqual({ engine: 1 })
+  })
+
+  it('still waits to make the playlist, with no count, where no play has a date', async () => {
+    const { fakes, store, sync } = await setup(['engine'])
+    store.save({ id: 'house', name: 'House', ...thisYear })
+    fakes.engine.plays = { '/m/house.mp3': 3, '/m/techno.mp3': 0 }
+    await sync.run()
+    expect(fakes.engine.saves).toEqual([])
+    expect(await sync.previewCounts(thisYear)).toEqual({})
+  })
+
+  // A later version's period is unreadable for every track: made now, the playlist would be empty.
+  it('still waits where the period is one it does not know, whatever the dates', async () => {
+    const { fakes, store, sync } = await setup(['engine'])
+    const rules = thisYear.rules.map((rule) => ({ ...rule, period: 'lastMonth' as 'thisYear' }))
+    store.save({ id: 'house', name: 'House', match: 'all', rules })
+    partlyDated(fakes.engine)
+    await sync.run()
+    expect(fakes.engine.saves).toEqual([])
+  })
+
+  // Judged without its period, the playlist would be taken for the DJ's and made twice.
+  it('knows its own playlist again by the plays of the period it was made with', async () => {
+    const { fakes, store, sync, deps } = await setup(['engine'])
+    fakes.engine.plays = { '/m/house.mp3': 3, '/m/techno.mp3': 1 }
+    fakes.engine.playsByYear = { '/m/house.mp3': { 2025: 3 }, '/m/techno.mp3': { 2026: 1 } }
+    fakes.engine.tree = [{ id: 'old', name: 'House', kind: 'playlist' }]
+    fakes.engine.playlists.set('old', ['/m/house.mp3'])
+    const rules = thisYear.rules.map((rule) => ({ ...rule, op: 'eq' as const }))
+    store.save({ id: 'house', name: 'House', match: 'all', rules })
+    store.setLink('house', 'engine', { opId: 'q' })
+    deps.createdIdOf = () => 'lost'
+    await sync.run()
+    expect(store.get('house')?.links.engine).toMatchObject({ playlistId: 'old' })
   })
 })
 

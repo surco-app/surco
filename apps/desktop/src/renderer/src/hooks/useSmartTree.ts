@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import type React from 'react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { DATED_PLAYS_PROGRAM } from '../../../shared/datedPlays'
 import { DJ_PROGRAMS, type DjProgram } from '../../../shared/djProgram'
 import { DJ_REACH_SETTINGS } from '../../../shared/djSettings'
 import { playlistNameRefused } from '../../../shared/playlistNames'
@@ -13,6 +14,7 @@ import {
 import type { Settings } from '../../../shared/types'
 import type { SmartListModalProps } from '../components/SmartListModal'
 import type { SourceTree } from '../components/SourceTree'
+import { usePlayYears } from './usePlayYears'
 import { useStableCallback } from './useStableCallback'
 
 type TreeSmart = NonNullable<React.ComponentProps<typeof SourceTree>['smart']>
@@ -112,6 +114,10 @@ export function useSmartTree(
   }, [lists, program, synced])
 
   const [editing, setEditing] = useState<Editing | null>(null)
+  // From the settings and not from the years read: the control is there from the first moment,
+  // and the years only reach its closed menu.
+  const datedPlays = settings?.[DJ_REACH_SETTINGS[DATED_PLAYS_PROGRAM].sync] === true
+  const playYears = usePlayYears(datedPlays && editing !== null) ?? []
   const shown = useRef(false)
   const [saving, setSaving] = useState(false)
   const [counts, setCounts] = useState<SmartListCounts>({})
@@ -199,6 +205,8 @@ export function useSmartTree(
         counts,
         visibleFields: settings?.visibleFields ?? [],
         customFields: settings?.customFields ?? [],
+        datedPlays,
+        playYears,
         nameRefused,
         nameTaken: (name) =>
           window.api.smartLists.nameTaken(

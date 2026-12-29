@@ -24,6 +24,8 @@ export interface SelectOption {
   count?: number
   // Why the option is dimmed, said after its label in the menu and read out with it.
   note?: string
+  // Over `value` for the mark, in a menu where a second option narrows the one chosen.
+  checked?: boolean
   divided?: boolean
   disabled?: boolean
   // A row the caller draws in place of the label, icon, note and count, for options that show
@@ -70,6 +72,10 @@ interface Props {
   // The label keeps room for the longest option, so picking another does not move what sits
   // beside the trigger.
   steady?: boolean
+  // What the trigger says, on screen and out loud, instead of the chosen option.
+  shown?: string
+  // A text no option holds that `steady` keeps room for too, one the trigger may say later.
+  room?: string
   lead?: string
   onClosed?: () => void
   // The shown option's text, for a caller that asks whether the trigger cuts it.
@@ -95,6 +101,8 @@ export function Select({
   portal = false,
   plain = false,
   steady = false,
+  shown,
+  room,
   lead,
   onClosed,
   labelRef,
@@ -110,6 +118,7 @@ export function Select({
   const backdropRef = useRef<HTMLButtonElement>(null)
   const openIndex = useRef(0)
   const selected = options.find((o) => o.value === value)
+  const text = shown ?? selected?.short ?? selected?.label
   // In a menu with examples, an option without one sets its label like them, in their
   // column and type, instead of starting in the narrow label column, so it reads as part of
   // the same list.
@@ -126,7 +135,22 @@ export function Select({
     if (!open) return
     const items = listRef.current?.querySelectorAll<HTMLElement>('[role="option"]')
     const item = items?.[openIndex.current]
-    if (item) showOption(listRef.current, item)
+    const list = listRef.current
+    if (!list || !item) return
+    showOption(list, item)
+    // The options that narrow the chosen one come after it, and a short window showed none of
+    // them: the list scrolls towards the last, never past the chosen one, except to reach a
+    // checked one further down still.
+    const narrowing = [...list.querySelectorAll<HTMLElement>('[data-narrows]')]
+    const last = narrowing.at(-1)
+    if (!last) return
+    const past = (el: HTMLElement): number => el.offsetTop + el.offsetHeight - list.clientHeight
+    const checked = narrowing.find((el) => el.getAttribute('aria-selected') === 'true')
+    list.scrollTop = Math.max(
+      list.scrollTop,
+      Math.min(item.offsetTop, past(last)),
+      checked ? past(checked) : 0,
+    )
   }, [open])
 
   useLayoutEffect(() => {
@@ -204,6 +228,63 @@ export function Select({
     showOption(listRef.current, items[next])
   }
 
+  const optionRow = (o: SelectOption) => {
+    const row = o.row?.()
+    const checked = o.checked ?? o.value === value
+    return (
+      <Fragment key={o.value}>
+        {o.divided && (
+          <hr
+            data-testid={`${testid}-separator`}
+            className="my-1 h-px border-0 bg-[var(--color-line)]"
+          />
+        )}
+        <button
+          type="button"
+          role="option"
+          aria-selected={checked}
+          aria-disabled={o.disabled || undefined}
+          aria-description={row ? row.note : o.note}
+          aria-label={row?.label}
+          data-quiet-focus={row ? true : undefined}
+          data-narrows={o.checked === undefined ? undefined : true}
+          data-testid={`${testid}-option-${o.value}`}
+          onClick={(e) => {
+            setByPointer(e.detail > 0)
+            choose(o.value)
+          }}
+          className={`flex w-full items-center gap-2 whitespace-nowrap rounded-md px-2 text-left text-xs text-fg hover:bg-[var(--color-hover)] aria-disabled:opacity-40 aria-disabled:hover:bg-transparent ${row ? 'py-1' : 'py-1.5'}`}
+        >
+          {row ? (
+            row.node
+          ) : (
+            <>
+              {o.icon && <o.icon aria-hidden="true" className="h-4 w-4 shrink-0" />}
+              {hinted ? (
+                <>
+                  <span className="w-3 shrink-0">{o.hint && o.label}</span>
+                  <span className="flex-1 font-mono text-fg-faint">{o.hint ?? o.label}</span>
+                </>
+              ) : (
+                <span className="flex-1">{o.label}</span>
+              )}
+              {o.note && <span className="text-fg-faint">{o.note}</span>}
+              {o.count !== undefined && (
+                <span
+                  data-testid={`${testid}-option-${o.value}-count`}
+                  className="tabular-nums text-fg-dim"
+                >
+                  {o.count}
+                </span>
+              )}
+            </>
+          )}
+          <Check aria-hidden="true" className={`size-3 shrink-0 ${checked ? '' : 'invisible'}`} />
+        </button>
+      </Fragment>
+    )
+  }
+
   // Built only while open, since a row may cost a plan to draw.
   const list = () => (
     <div
@@ -252,61 +333,15 @@ export function Select({
           {label}
         </div>
       )}
-      {options.map((o) => {
-        const row = o.row?.()
+      {options.map((o, i) => {
+        if (o.checked === undefined) return optionRow(o)
+        if (options[i - 1]?.checked !== undefined) return null
         return (
-          <Fragment key={o.value}>
-            {o.divided && (
-              <hr
-                data-testid={`${testid}-separator`}
-                className="my-1 h-px border-0 bg-[var(--color-line)]"
-              />
-            )}
-            <button
-              type="button"
-              role="option"
-              aria-selected={o.value === value}
-              aria-disabled={o.disabled || undefined}
-              aria-description={row ? row.note : o.note}
-              aria-label={row?.label}
-              data-quiet-focus={row ? true : undefined}
-              data-testid={`${testid}-option-${o.value}`}
-              onClick={(e) => {
-                setByPointer(e.detail > 0)
-                choose(o.value)
-              }}
-              className={`flex w-full items-center gap-2 whitespace-nowrap rounded-md px-2 text-left text-xs text-fg hover:bg-[var(--color-hover)] aria-disabled:opacity-40 aria-disabled:hover:bg-transparent ${row ? 'py-1' : 'py-1.5'}`}
-            >
-              {row ? (
-                row.node
-              ) : (
-                <>
-                  {o.icon && <o.icon aria-hidden="true" className="h-4 w-4 shrink-0" />}
-                  {hinted ? (
-                    <>
-                      <span className="w-3 shrink-0">{o.hint && o.label}</span>
-                      <span className="flex-1 font-mono text-fg-faint">{o.hint ?? o.label}</span>
-                    </>
-                  ) : (
-                    <span className="flex-1">{o.label}</span>
-                  )}
-                  {o.note && <span className="text-fg-faint">{o.note}</span>}
-                  {o.count !== undefined && (
-                    <span
-                      data-testid={`${testid}-option-${o.value}-count`}
-                      className="tabular-nums text-fg-dim"
-                    >
-                      {o.count}
-                    </span>
-                  )}
-                </>
-              )}
-              <Check
-                aria-hidden="true"
-                className={`size-3 shrink-0 ${o.value === value ? '' : 'invisible'}`}
-              />
-            </button>
-          </Fragment>
+          // Read alone, an option that narrows says nothing of what it narrows.
+          // biome-ignore lint/a11y/useSemanticElements: a listbox groups its options with role group; a fieldset groups form controls
+          <div key={o.value} role="group" aria-label={selected?.label}>
+            {options.filter((n) => n.checked !== undefined).map(optionRow)}
+          </div>
         )
       })}
     </div>
@@ -340,7 +375,7 @@ export function Select({
         // both, so this one does too.
         aria-label={
           selected
-            ? `${label}: ${selected.label}${selected.count !== undefined ? ` ${selected.count}` : ''}`
+            ? `${label}: ${shown ?? selected.label}${selected.count !== undefined ? ` ${selected.count}` : ''}`
             : label
         }
         data-by-pointer={byPointer || undefined}
@@ -368,7 +403,7 @@ export function Select({
           <selected.icon aria-hidden="true" className="size-3.5 shrink-0" />
         )}
         {lead && <span className="shrink-0 text-fg-dim">{lead}</span>}
-        {(selected?.short ?? selected?.label) && (
+        {text && (
           <span
             ref={labelRef}
             data-testid={`${testid}-label`}
@@ -379,20 +414,21 @@ export function Select({
               // Every option stacked in one grid cell, each one's text drawn by its pseudo
               // element so it is measured but never read: the cell is as wide as the widest.
               <span className="inline-grid">
-                <span className="col-start-1 row-start-1">
-                  {selected?.short ?? selected?.label}
-                </span>
-                {options.map((o) => (
+                <span className="col-start-1 row-start-1">{text}</span>
+                {[
+                  ...options.map((o) => ({ key: o.value, sizer: o.short ?? o.label })),
+                  ...(room ? [{ key: 'room', sizer: room }] : []),
+                ].map(({ key, sizer }) => (
                   <span
-                    key={o.value}
+                    key={key}
                     aria-hidden="true"
-                    data-sizer={o.short ?? o.label}
+                    data-sizer={sizer}
                     className="invisible col-start-1 row-start-1 h-0 overflow-hidden after:content-[attr(data-sizer)]"
                   />
                 ))}
               </span>
             ) : (
-              (selected?.short ?? selected?.label)
+              text
             )}
           </span>
         )}

@@ -343,6 +343,8 @@
       "rating": "Estrellas",
       "dateAdded": "Añadida",
       "plays": "Reproducciones",
+      "always": "Siempre",
+      "playsYear": "Reproducciones {{year}}",
       "loudness": "Sonoridad",
       "album": "Álbum"
     },
@@ -3528,6 +3530,9 @@
       "duplicate": "Duplicar",
       "deleteTitle": "Borrar la lista inteligente",
       "deleteMessage": "¿Borrar la lista inteligente «{{name}}»? Se borra de todos los programas.",
+      "period": "Periodo",
+      "thisYear": "Este año",
+      "lastYear": "El año pasado",
       "ops": {
         "is": "es",
         "isNot": "no es",

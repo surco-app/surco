@@ -343,6 +343,8 @@
       "rating": "星",
       "dateAdded": "追加",
       "plays": "再生回数",
+      "always": "全期間",
+      "playsYear": "再生回数 {{year}}年",
       "loudness": "ラウドネス",
       "album": "アルバム"
     },
@@ -3528,6 +3530,9 @@
       "duplicate": "複製",
       "deleteTitle": "スマートリストを削除",
       "deleteMessage": "スマートリスト「{{name}}」を削除しますか？すべてのDJソフトから削除されます。",
+      "period": "期間",
+      "thisYear": "今年",
+      "lastYear": "昨年",
       "ops": {
         "is": "が次と一致する",
         "isNot": "が次と一致しない",

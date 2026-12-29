@@ -1296,6 +1296,8 @@ export interface AppleMusicPlaylist {
   library?: true
 }
 
+export type PlaysByYear = Readonly<Record<number, number>>
+
 // What one playlist yields when imported: the files it references, and how many of its
 // tracks have none (Apple Music streaming rows, iCloud tracks not downloaded). The count
 // travels so the app can say why fewer rows arrived than the playlist claims.
@@ -1318,6 +1320,8 @@ export interface AppleMusicTrackMeta {
   // anyone's files.
   rating?: number
   playCount?: number
+  // Only the years it sounded in, and only from a program that dates its history.
+  playsByYear?: PlaysByYear
   dateAdded?: string
   addedAt?: number
   // The cover Music holds for this track, for a file that carries none of its own.
@@ -1447,6 +1451,9 @@ export interface CollectionTrack {
   key?: string
   // Zero for a track never played; left out when the program's plays could not be read.
   playCount?: number
+  // {} for a track never played; left out when the years are not known, which a smart list
+  // rule must not take for zero.
+  playsByYear?: PlaysByYear
   // The stars the program holds, "1" to "5" or "" for none, told only by the one that never
   // writes them to the file nor reads them from it (Engine DJ).
   rating?: string

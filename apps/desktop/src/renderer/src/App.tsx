@@ -21,6 +21,7 @@ import { DEFAULT_CUE_GRID_TOLERANCE } from '../../shared/cueGrid'
 import type { CueJumpBars } from '../../shared/cueJump'
 import type { CueQuantize } from '../../shared/cueQuantize'
 import { effectiveMeta } from '../../shared/customFields'
+import { DATED_PLAYS_PROGRAM } from '../../shared/datedPlays'
 import {
   CUE_PROGRAMS,
   type CueProgram,
@@ -183,6 +184,7 @@ import { usePlaybackSounding } from './hooks/usePlaybackSounding'
 import { usePlayer } from './hooks/usePlayer'
 import { usePlayerColumns } from './hooks/usePlayerColumns'
 import { usePlaylistReadPriority } from './hooks/usePlaylistReadPriority'
+import { usePlayYears } from './hooks/usePlayYears'
 import { usePreparedLists } from './hooks/usePreparedLists'
 import { useProgramsAvailable } from './hooks/useProgramsAvailable'
 import { usePruneSelection } from './hooks/usePruneSelection'
@@ -359,6 +361,7 @@ import {
   toolbarScopeFlags,
   trackIdOfKey,
 } from './lib/playlistView'
+import { playsInYear } from './lib/playsYear'
 import { needsDiscogsPrefetch } from './lib/prefetch'
 import { readingBeforeTotal, similarSweep, sweepTasks } from './lib/progress'
 import { withCachedQualityTag } from './lib/qualityTag'
@@ -1028,6 +1031,7 @@ export default function App(): React.JSX.Element {
   // pass below keys off the deferred value so typing in a large crate never blocks paint.
   const deferredSearch = useDeferredValue(search)
   const pickedSort = useAppStore(store, (s) => s.sortBy)
+  const pickedPlaysYear = useAppStore(store, (s) => s.playsYear)
   // Picking a sort key resets the direction to that field's natural one, so a freshly-chosen
   // column shows what you look for first rather than inheriting the previous column's.
   const setSortBy = useCallback(
@@ -1041,6 +1045,14 @@ export default function App(): React.JSX.Element {
         sortDir: initialSortDir(v),
         sortPicks: store.getState().sortPicks + 1,
       })
+    },
+    [store],
+  )
+  const setPlaysYear = useCallback(
+    (year: number | null) => {
+      sortSetByDecks.current = ''
+      awaitingFitScores.current = false
+      store.setState({ playsYear: year, sortPicks: store.getState().sortPicks + 1 })
     },
     [store],
   )
@@ -1658,6 +1670,8 @@ export default function App(): React.JSX.Element {
     checksTraktorCollection,
   } = openProgramOf({ browser, settings })
   const smartTree = useSmartTree(sourceProgram, settings)
+  const datedPlays = sourceProgram === DATED_PLAYS_PROGRAM
+  const playYears = usePlayYears(datedPlays)
   // The column's menu leaves auto-match on the list it had, frozen here the first time the
   // two part (see Settings.autoMatchProviders).
   const saveSearchProviders = useStableCallback((on: SearchProviderId[]): void =>
@@ -3531,6 +3545,7 @@ export default function App(): React.JSX.Element {
     hasAddedDates,
     hasPlays,
     sortBy,
+    playsYear,
     listedCount,
     filesAway,
     openPlaylistId,
@@ -3544,6 +3559,8 @@ export default function App(): React.JSX.Element {
   } = listScopeFlags({
     playlistScope,
     pickedSort,
+    pickedPlaysYear,
+    playYears,
     browser,
     checkedPlaylist,
     scopeRows,
@@ -3560,6 +3577,7 @@ export default function App(): React.JSX.Element {
     // read as empty there, Lista never paints one frame ranked by an order it does not offer. Files
     // or Music reached from Copias drop the program a commit before playerMode follows.
     decksLoaded: loadedDecks && playerMode && sourceProgram !== null,
+    inPlayer,
   })
   // With Encaje on, the list answers the decks as they fill: fit takes over once, the order the
   // DJ had comes back when both empty or the switch goes off, and an order picked in between stays. A Similar to view lists a
@@ -3982,6 +4000,14 @@ export default function App(): React.JSX.Element {
     () => matcherOverSides(searchMatcher(deferredSearch), searchedSides, scopeRows),
     [deferredSearch, searchedSides, scopeRows],
   )
+  // The plays the list shows and sorts by: all of them, or those of the year picked.
+  const shownPlays = useMemo(
+    () =>
+      playlistScope && playsYear !== null
+        ? playsInYear(playlistScope.tracks, playlistScope.playsByYearOf, playsYear)
+        : playlistScope?.playsOf,
+    [playlistScope, playsYear],
+  )
   // Filtering and sorting the crate depend on neither the selection nor the pointer, so
   // they run apart from the hold below: picking a row must not pay for sorting every row.
   const {
@@ -4025,7 +4051,7 @@ export default function App(): React.JSX.Element {
         sortDir,
         playlistScope?.addedOf,
         fitScores,
-        playlistScope?.playsOf,
+        shownPlays,
       ),
       separatorBefore: found.separatorBefore,
       hidesNone: passed.length === judged.length,
@@ -4054,7 +4080,7 @@ export default function App(): React.JSX.Element {
     similarTo,
     playlistScope?.separatorBefore,
     playlistScope?.addedOf,
-    playlistScope?.playsOf,
+    shownPlays,
     fitScores,
   ])
   // Fit is a new question whenever the reference deck holds another track, so the order held for
@@ -4062,7 +4088,7 @@ export default function App(): React.JSX.Element {
   const againstReference =
     sortBy === 'fit' ? `${referencePath}|${referenceBpm}|${referenceKey}` : ''
   const contentKey = `${filterKey}|${deferredSearch}|${openPlaylistId}|${playlistOrder}|${similarTo?.seedId ?? ''}`
-  const viewKey = `${contentKey}|${sortBy}|${sortDir}|${againstReference}`
+  const viewKey = `${contentKey}|${sortBy}|${sortDir}|${playsYear}|${againstReference}`
   // biome-ignore lint/correctness/useExhaustiveDependencies: heldRelease is the re-run trigger for the pointer leaving the list; the hover itself is read from its ref.
   const heldRows = useMemo(() => {
     // While the same track stays selected under the same view, edits re-sort nothing: the
@@ -4081,9 +4107,11 @@ export default function App(): React.JSX.Element {
     // leaves the pointer where the click that loaded it left it: the row under it stays put.
     // Only the Order menu, which has the pointer in the header, re-sorts at once.
     const sortKey = `${sortBy}|${sortDir}`
+    // The year is part of the order on screen, though the decks never set one.
+    const order = `${sortKey}|${playsYear}`
     const hold = listHovered.current
       ? heldOrder.current.content === contentKey &&
-        (heldOrder.current.sort === sortKey || sortSetByDecks.current === sortKey)
+        (heldOrder.current.sort === order || sortSetByDecks.current === sortKey)
       : heldOrder.current.view === viewKey &&
         heldOrder.current.selected === selectedId &&
         !scoresMoved
@@ -4097,12 +4125,22 @@ export default function App(): React.JSX.Element {
         // Right after the DJ's own switch, a fit order drawn before any score exists has not been
         // seen yet: the first scores to land are the order they asked for, not a re-sort under the
         // pointer.
-        sort: awaitingFitScores.current && sortBy === 'fit' && !fitScores ? '' : sortKey,
+        sort: awaitingFitScores.current && sortBy === 'fit' && !fitScores ? '' : order,
       }
     if (!hold && fitScores && sortBy === 'fit') awaitingFitScores.current = false
     if (!sameTracks(prevVisibleTracks.current, next)) prevVisibleTracks.current = next
     return prevVisibleTracks.current
-  }, [sortedTracks, viewKey, contentKey, selectedId, heldRelease, sortBy, sortDir, fitScores])
+  }, [
+    sortedTracks,
+    viewKey,
+    contentKey,
+    selectedId,
+    heldRelease,
+    sortBy,
+    sortDir,
+    playsYear,
+    fitScores,
+  ])
   // A song picked while a search or a filter held its side open would lose its row as they clear,
   // so the side stays open over it: drawn so in this very render, before the prune below looks for
   // the picked row, and kept so by the effect.
@@ -9257,6 +9295,10 @@ export default function App(): React.JSX.Element {
                             setSortBy={setSortBy}
                             hasAddedDates={hasAddedDates}
                             hasPlays={hasPlays}
+                            playYears={playYears ?? []}
+                            playsYear={playsYear}
+                            setPlaysYear={setPlaysYear}
+                            datedPlays={datedPlays}
                             sortDir={sortDir}
                             toggleSortDir={toggleSortDir}
                             holdSort={holdSort}
@@ -9387,7 +9429,7 @@ export default function App(): React.JSX.Element {
                                 columns={inPlayer}
                                 playerColumns={playerColumns}
                                 addedOf={playlistScope?.addedOf}
-                                playsOf={playlistScope?.playsOf}
+                                playsOf={shownPlays}
                                 tracks={visibleRows}
                                 selectedId={selectedKey}
                                 selectedIds={selectedKeySet}

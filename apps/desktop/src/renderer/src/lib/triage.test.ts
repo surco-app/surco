@@ -994,6 +994,20 @@ describe('sortTracks', () => {
     expect(order('desc')).toEqual(['three', 'most', 'none'])
   })
 
+  // A year is picked to find what has not sounded in it: there a zero is a figure, not a gap.
+  it('sorts the tracks with no plays in the year as zero, first or last with the direction', () => {
+    const list = [mk({ id: 'x' }), mk({ id: 'most' }), mk({ id: 'few' })]
+    const playsOf = new Map([
+      ['x', 0],
+      ['most', 14],
+      ['few', 1],
+    ])
+    const order = (dir: 'asc' | 'desc') =>
+      sortTracks(list, 'plays', dir, undefined, undefined, playsOf).map((t) => t.id)
+    expect(order('asc')).toEqual(['most', 'few', 'x'])
+    expect(order('desc')).toEqual(['x', 'few', 'most'])
+  })
+
   it('keeps the list as it is when no track has a date added to sort by', () => {
     const list = [mk({ id: 'b' }), mk({ id: 'a' })]
     expect(sortTracks(list, 'dateAdded', 'desc').map((t) => t.id)).toEqual(['b', 'a'])

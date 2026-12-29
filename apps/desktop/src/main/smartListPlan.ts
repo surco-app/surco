@@ -1,5 +1,11 @@
 import type { DjProgram } from '../shared/djProgram'
-import { matchesSmartList, type SmartList, type SmartSeparators } from '../shared/smartList'
+import {
+  type DatedPlays,
+  matchesSmartList,
+  type SmartList,
+  type SmartSeparators,
+  unknownForUndatedPlays,
+} from '../shared/smartList'
 import type {
   PlaylistTrackRef,
   RekordboxPlaylistEdit,
@@ -22,6 +28,7 @@ export interface PlanInput {
   heldTwice?(path: string): boolean
   tagsOf(path: string): IndexedTags
   playsOf?(path: string): number | undefined
+  datedPlaysOf?(path: string): DatedPlays | undefined
   indexComplete: boolean
   separators: SmartSeparators
   placeInFolder: string | null
@@ -84,7 +91,7 @@ export function planSmartList(input: PlanInput): SmartPlan {
     const tags = tagsOf(path)
     return tags === 'unknown'
       ? null
-      : matchesSmartList(list, tags, separators, input.playsOf?.(path))
+      : matchesSmartList(list, tags, separators, input.playsOf?.(path), input.datedPlaysOf?.(path))
   }
   const matches = (path: string): boolean => verdictOf(path) === true && !input.heldTwice?.(path)
   const refOf = (path: string): PlaylistTrackRef => {
@@ -95,8 +102,11 @@ export function planSmartList(input: PlanInput): SmartPlan {
   if (!link) {
     if (!input.indexComplete) return { kind: 'wait' }
     // Made without knowing the plays, the playlist would be missing tracks.
-    if (collection.some((path) => tagsOf(path) !== 'unknown' && verdictOf(path) === null))
-      return { kind: 'wait' }
+    const waitsFor = (path: string): boolean =>
+      tagsOf(path) !== 'unknown' &&
+      verdictOf(path) === null &&
+      !unknownForUndatedPlays(list, input.playsOf?.(path), input.datedPlaysOf?.(path))
+    if (collection.some(waitsFor)) return { kind: 'wait' }
     const parentId = createParent(list, program, tree, input.placeInFolder)
     const tracks = collection.filter(matches).map(refOf)
     return {

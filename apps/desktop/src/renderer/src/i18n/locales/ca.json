@@ -343,6 +343,8 @@
       "rating": "Estrelles",
       "dateAdded": "Afegida",
       "plays": "Reproduccions",
+      "always": "Sempre",
+      "playsYear": "Reproduccions {{year}}",
       "loudness": "Sonoritat",
       "album": "Àlbum"
     },
@@ -3528,6 +3530,9 @@
       "duplicate": "Duplicar",
       "deleteTitle": "Esborrar la llista intel·ligent",
       "deleteMessage": "Vols esborrar la llista intel·ligent «{{name}}»? S'esborra de tots els programes.",
+      "period": "Període",
+      "thisYear": "Aquest any",
+      "lastYear": "L'any passat",
       "ops": {
         "is": "és",
         "isNot": "no és",

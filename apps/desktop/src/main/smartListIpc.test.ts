@@ -129,6 +129,34 @@ describe('registerSmartListIpc', () => {
     expect(sync.previewCounts).not.toHaveBeenCalled()
   })
 
+  const plays = { field: '@plays', op: 'gt', value: '3' }
+
+  it('keeps the period of a plays rule', async () => {
+    const { sync } = await setup()
+    const rules = [{ ...plays, period: 'lastYear' }]
+    const saved = (await invoke('smartLists:save', { ...HOUSE, rules })) as SmartList
+    expect(saved.rules).toEqual(rules)
+    await invoke('smartLists:preview', { match: 'all', rules })
+    expect(sync.previewCounts).toHaveBeenCalledWith({ match: 'all', rules })
+  })
+
+  it('saves no period on another field', async () => {
+    await setup()
+    const saved = (await invoke('smartLists:save', {
+      ...HOUSE,
+      rules: [{ field: 'bpm', op: 'gt', value: '120', period: 2026 }],
+    })) as SmartList
+    expect(saved.rules[0]).not.toHaveProperty('period')
+  })
+
+  it.each(['sometimes', 26, 2026.5])('refuses %s as a period', async (period) => {
+    const { store } = await setup()
+    await expect(
+      invoke('smartLists:save', { ...HOUSE, rules: [{ ...plays, period }] }),
+    ).rejects.toThrow()
+    expect(store.all()).toEqual([])
+  })
+
   it('saves the name trimmed, since the programs trim it and would be renamed every sync', async () => {
     const { store } = await setup()
     const saved = (await invoke('smartLists:save', { ...HOUSE, name: '  House  ' })) as SmartList

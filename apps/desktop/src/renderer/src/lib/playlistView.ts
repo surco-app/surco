@@ -5,7 +5,12 @@ import { MATCHING_ID } from '../../../shared/matching'
 import { PREPARE_ID } from '../../../shared/prepare'
 import { RECENTLY_ADDED_ID } from '../../../shared/recentlyAdded'
 import { TO_REVIEW_ID } from '../../../shared/toReview'
-import type { PlaylistSource, Settings, SourcePlaylistEntry } from '../../../shared/types'
+import type {
+  PlaylistSource,
+  PlaysByYear,
+  Settings,
+  SourcePlaylistEntry,
+} from '../../../shared/types'
 import type { SourceBrowser } from '../hooks/useSourceBrowser'
 import type { TrackItem } from '../types'
 import type { LibrarySource } from './librarySource'
@@ -41,6 +46,7 @@ export interface PlaylistScope {
   contentOf: ReadonlyMap<string, string>
   addedOf: ReadonlyMap<string, number>
   playsOf: ReadonlyMap<string, number>
+  playsByYearOf: ReadonlyMap<string, PlaysByYear>
 }
 
 interface ComposedPaths {
@@ -237,6 +243,7 @@ export function playlistView(
   const rowPathOf = new Map<string, string>()
   const addedOf = new Map<string, number>()
   const playsOf = new Map<string, number>()
+  const playsByYearOf = new Map<string, PlaysByYear>()
   const rowIds: (string | undefined)[] = []
   const rowPaths: (string | undefined)[] = []
   let pending: string[] = []
@@ -267,6 +274,7 @@ export function playlistView(
     const added = e.meta.addedAt ?? parseAdded(e.meta.dateAdded ?? '')
     if (times === 0 && Number.isFinite(added)) addedOf.set(t.id, added)
     if (times === 0 && e.meta.playCount) playsOf.set(t.id, e.meta.playCount)
+    if (times === 0 && e.meta.playsByYear) playsByYearOf.set(t.id, e.meta.playsByYear)
     if (pending.length) separatorBefore.set(key, pending)
     pending = []
   })
@@ -274,7 +282,7 @@ export function playlistView(
   const before = previous && laidOutFrom.get(previous)
   const view =
     previous && before && sameLayout(before, from)
-      ? { ...previous, tracks: shown, addedOf, playsOf }
+      ? { ...previous, tracks: shown, addedOf, playsOf, playsByYearOf }
       : {
           tracks: shown,
           ids: shown.map((t) => t.id),
@@ -286,6 +294,7 @@ export function playlistView(
           contentOf,
           addedOf,
           playsOf,
+          playsByYearOf,
         }
   laidOutFrom.set(view, from)
   return view
@@ -379,6 +388,10 @@ export function blockGroupsOf<T extends { id: string }>(
 export interface ListScopeContext {
   playlistScope: PlaylistScope | null
   pickedSort: TrackSort
+  pickedPlaysYear: number | null
+  // The library's, not the open playlist's: a year nothing in it sounded is one to look for.
+  // Undefined while they are read.
+  playYears: readonly number[] | undefined
   browser: Pick<SourceBrowser, 'source' | 'playlist' | 'entries'>
   checkedPlaylist: string | null
   scopeRows: TrackItem[]
@@ -392,12 +405,14 @@ export interface ListScopeContext {
   sourceProgram: DjProgram | null
   selectedTracks: TrackItem[]
   decksLoaded: boolean
+  inPlayer: boolean
 }
 
 export interface ListScope {
   hasAddedDates: boolean
   hasPlays: boolean
   sortBy: TrackSort
+  playsYear: number | null
   listedCount: number
   filesAway: boolean
   openPlaylistId: string
@@ -413,6 +428,8 @@ export interface ListScope {
 export function listScopeFlags({
   playlistScope,
   pickedSort,
+  pickedPlaysYear,
+  playYears,
   browser,
   checkedPlaylist,
   scopeRows,
@@ -426,6 +443,7 @@ export function listScopeFlags({
   sourceProgram,
   selectedTracks,
   decksLoaded,
+  inPlayer,
 }: ListScopeContext): ListScope {
   const hasAddedDates = (playlistScope?.addedOf.size ?? 0) > 0
   const hasPlays = (playlistScope?.playsOf.size ?? 0) > 0
@@ -437,6 +455,15 @@ export function listScopeFlags({
     (pickedSort === 'fit' && !decksLoaded)
       ? 'import'
       : pickedSort
+  // The year is Lista's alone: the player has no sort menu to name it, so its column and order
+  // read all time and the year picked waits.
+  const playsYear =
+    !inPlayer &&
+    sortBy === 'plays' &&
+    pickedPlaysYear !== null &&
+    (playYears?.includes(pickedPlaysYear) ?? true)
+      ? pickedPlaysYear
+      : null
   const listedCount = browser.source ? tracks.length : filesView.length
   const filesAway =
     browser.source !== null &&
@@ -468,6 +495,7 @@ export function listScopeFlags({
     hasAddedDates,
     hasPlays,
     sortBy,
+    playsYear,
     listedCount,
     filesAway,
     openPlaylistId,

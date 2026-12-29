@@ -34,6 +34,8 @@ interface AppState {
   sortBy: TrackSort
   // Direction of the active sort. Ignored for the drop order, which has none.
   sortDir: SortDir
+  // The year the plays are counted and sorted by; null is all time.
+  playsYear: number | null
   // Counts the orders picked by hand, the same one again included, so the list can tell a
   // pick from an order that did not change.
   sortPicks: number
@@ -76,6 +78,7 @@ const INITIAL: AppState = {
   search: '',
   sortBy: 'import',
   sortDir: 'asc',
+  playsYear: null,
   sortPicks: 0,
   qualityFilter: null,
   conversionFilter: null,

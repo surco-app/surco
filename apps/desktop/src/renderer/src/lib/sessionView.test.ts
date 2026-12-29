@@ -132,6 +132,25 @@ describe('sessionView', () => {
     expect(parseSessionView({ played: 'all' })?.played).toEqual([])
   })
 
+  it('brings the year back with the order', () => {
+    const store = createAppStore()
+    store.setState({ sortBy: 'plays', playsYear: 2026 })
+    const written = JSON.parse(JSON.stringify(sessionViewOf(store.getState(), null, null, [])))
+    const view = parseSessionView(written)
+    expect(view?.playsYear).toBe(2026)
+    expect(view && viewPatch(view).playsYear).toBe(2026)
+  })
+
+  it('opens a view saved before the years on all time', () => {
+    const view = parseSessionView({ sortBy: 'plays' })
+    expect(view && viewPatch(view).playsYear).toBeNull()
+  })
+
+  it('lets go of a year that is not one', () => {
+    for (const playsYear of ['2026', 20.5, null])
+      expect(parseSessionView({ playsYear })).not.toHaveProperty('playsYear')
+  })
+
   it('has no view to apply from a session saved before views were', () => {
     expect(parseSessionView(undefined)).toBeNull()
     expect(parseSessionView('list')).toBeNull()

@@ -3,14 +3,14 @@ import { mkdtemp } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import Database from 'better-sqlite3-multiple-ciphers'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { engineContentId } from '../shared/engineContent'
 import {
   type EngineFixture,
   engineDbPath,
   writeEngineLibraryFixture,
 } from './enginePlaylistsFixture'
-import { enginePlaysKey, engineSongKey, readEnginePlays } from './enginePlays'
+import { enginePlaysKey, engineSessionYear, engineSongKey, readEnginePlays } from './enginePlays'
 import {
   type EngineHistoryFixture,
   engineHistoryPath,
@@ -112,6 +112,198 @@ describe('the plays of an Engine playlist', () => {
     expect(plays(dir)).toEqual([1, undefined, undefined])
     expect(existsSync(`${engineHistoryPath(dir)}-wal`)).toBe(false)
     expect(existsSync(`${engineHistoryPath(dir)}-shm`)).toBe(false)
+  })
+})
+
+const at = (y: number, m: number, d: number, h: number, min: number): number =>
+  new Date(y, m, d, h, min).getTime() / 1000
+
+const years = (dir: string): number[] => runEngineRead(dir, 'playYears', undefined)
+
+const times = (trackId: number, n: number, listId = 1): EngineHistoryFixture['entries'] =>
+  Array.from({ length: n }, () => ({ listId, trackId }))
+
+describe('the plays of each year', () => {
+  // Both readings of track A, which the history numbers 91.
+  function readTrackA(dir: string) {
+    const [row] = runEngineRead(dir, 'playlist', { id: '7', artDir: join(dir, 'art') })
+    const collection = runEngineRead(dir, 'collection', undefined)
+    const track = collection.find((t) => t.contentId === engineContentId(1))
+    return { meta: row.meta, track, collection }
+  }
+
+  it('tells the plays of each year apart, and the total stays their sum', async () => {
+    const dir = await library({
+      tracks: TRACKS,
+      sessions: [
+        { id: 1, startTime: at(2025, 5, 1, 22, 0) },
+        { id: 2, startTime: at(2026, 5, 1, 22, 0) },
+      ],
+      entries: [...times(91, 2, 1), ...times(91, 3, 2)],
+    })
+    const { meta, track } = readTrackA(dir)
+    expect(meta.playCount).toBe(5)
+    expect(meta.playsByYear).toEqual({ 2025: 2, 2026: 3 })
+    expect(track?.playCount).toBe(5)
+    expect(track?.playsByYear).toEqual({ 2025: 2, 2026: 3 })
+  })
+
+  it('counts a session that crosses New Year whole in the year it began', async () => {
+    const dir = await library({
+      tracks: TRACKS,
+      sessions: [{ id: 1, startTime: at(2025, 11, 31, 23, 0) }],
+      entries: times(91, 40),
+    })
+    const { meta, track } = readTrackA(dir)
+    expect(meta.playsByYear).toEqual({ 2025: 40 })
+    expect(track?.playsByYear).toEqual({ 2025: 40 })
+  })
+
+  it('leaves a deleted session out of every year', async () => {
+    const dir = await library({
+      tracks: TRACKS,
+      sessions: [
+        { id: 1, startTime: at(2025, 5, 1, 22, 0) },
+        { id: 2, isDeleted: 1, startTime: at(2026, 5, 1, 22, 0) },
+      ],
+      entries: [...times(91, 1, 1), ...times(91, 1, 2)],
+    })
+    const { meta, track } = readTrackA(dir)
+    expect(meta.playsByYear).toEqual({ 2025: 1 })
+    expect(track?.playsByYear).toEqual({ 2025: 1 })
+  })
+
+  it('keeps the total the sum of every year plus the plays with no date', async () => {
+    const dir = await library({
+      tracks: TRACKS,
+      sessions: [
+        { id: 1, startTime: at(2026, 5, 1, 22, 0) },
+        { id: 2 },
+        { id: 3, startTime: 'soon' },
+      ],
+      entries: [...times(91, 1, 1), ...times(91, 1, 2), ...times(91, 1, 3)],
+    })
+    const { meta, track } = readTrackA(dir)
+    expect(meta.playCount).toBe(3)
+    expect(meta.playsByYear).toEqual({ 2026: 1 })
+    expect(track?.playCount).toBe(3)
+    expect(track?.playsByYear).toEqual({ 2026: 1 })
+  })
+
+  it('knows no year when no session has a date, rather than say nothing sounded', async () => {
+    const dir = await library({ tracks: TRACKS, sessions: [{ id: 1 }], entries: times(91, 1) })
+    const { meta, collection } = readTrackA(dir)
+    expect(meta.playCount).toBe(1)
+    expect(meta).not.toHaveProperty('playsByYear')
+    expect(collection.every((t) => !('playsByYear' in t))).toBe(true)
+  })
+
+  it('says a track never played has no plays in any year', async () => {
+    const dir = await library({
+      tracks: TRACKS,
+      sessions: [{ id: 1, startTime: at(2026, 5, 1, 22, 0) }],
+      entries: times(91, 1),
+    })
+    const never = (from: string) =>
+      runEngineRead(from, 'collection', undefined).find((t) => t.title === 'C')
+    expect(never(dir)?.playsByYear).toEqual({})
+    expect(never(await library())?.playsByYear).toEqual({})
+  })
+
+  // Far from UTC, so a year read on any other clock differs whatever machine runs this.
+  it('reads the year on the DJ’s own clock, for seconds, milliseconds and text alike', () => {
+    vi.stubEnv('TZ', 'Pacific/Kiritimati')
+    try {
+      expect(new Date(2027, 0, 1).getTimezoneOffset()).toBe(-14 * 60)
+      const newYear = at(2027, 0, 1, 0, 30)
+      for (const value of [newYear, newYear * 1000, `${newYear}`, `${newYear * 1000}`])
+        expect(engineSessionYear(value)).toBe(2027)
+      expect(engineSessionYear(at(2026, 11, 31, 23, 30))).toBe(2026)
+      expect(engineSessionYear('2026-12-31 23:30:00')).toBe(2026)
+      expect(engineSessionYear('2026-12-31T23:30:00')).toBe(2026)
+      expect(engineSessionYear('2026-12-31T23:30:00Z')).toBe(2027)
+    } finally {
+      vi.unstubAllEnvs()
+    }
+  })
+
+  // Read as UTC midnight, a New Year's Day would fall in the old year west of UTC.
+  it('reads a date with no time as that local day', () => {
+    vi.stubEnv('TZ', 'Pacific/Honolulu')
+    try {
+      expect(engineSessionYear('2026-03-14')).toBe(2026)
+      expect(engineSessionYear('2027-01-01')).toBe(2027)
+    } finally {
+      vi.unstubAllEnvs()
+    }
+  })
+
+  it('takes for undated what is no date, or a year no Engine history can hold', () => {
+    const next = new Date().getFullYear() + 1
+    expect(engineSessionYear(at(1990, 0, 1, 12, 0))).toBe(1990)
+    expect(engineSessionYear(at(next, 5, 1, 12, 0))).toBe(next)
+    for (const bad of [
+      null,
+      '',
+      'soon',
+      0,
+      -1,
+      Number.NaN,
+      Number.POSITIVE_INFINITY,
+      at(1989, 11, 31, 12, 0),
+      at(next + 1, 0, 1, 12, 0),
+      '2026',
+      '2026-03',
+      '2026-13-45',
+      'March 14, 2026 22:10',
+      '2026-13-40 22:10:05',
+    ])
+      expect(engineSessionYear(bad)).toBeNull()
+  })
+
+  it.each([
+    ['seconds', at(2025, 2, 14, 22, 10)],
+    ['milliseconds', at(2025, 2, 14, 22, 10) * 1000],
+    ['a number written as text', `${at(2025, 2, 14, 22, 10)}`],
+    ['a text date', '2025-03-14 22:10:05'],
+    ['a text date with a zone', '2025-03-14T22:10:05Z'],
+  ])('dates a session whose start Engine stored as %s', async (_, startTime) => {
+    const dir = await library({
+      tracks: TRACKS,
+      sessions: [{ id: 1, startTime }],
+      entries: times(91, 1),
+    })
+    const { meta, track } = readTrackA(dir)
+    expect(meta.playsByYear).toEqual({ 2025: 1 })
+    expect(track?.playsByYear).toEqual({ 2025: 1 })
+    expect(years(dir)).toEqual([2025])
+  })
+
+  it('lists the years of the whole library, the latest first, whatever playlist the tracks are in', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'surco-engineplays-'))
+    writeEngineLibraryFixture(dir, { ...LIBRARY, entities: LIBRARY.entities.slice(0, 1) }).close()
+    writeEngineHistoryFixture(dir, {
+      tracks: [
+        ...TRACKS,
+        { id: 93, path: 'x/c.mp3', originUuid: 'fixture-uuid', originTrackId: 3 },
+      ],
+      sessions: [
+        { id: 1, startTime: at(2023, 5, 1, 22, 0) },
+        { id: 2, startTime: at(2026, 5, 1, 22, 0) },
+        { id: 3, startTime: at(2024, 5, 1, 22, 0) },
+      ],
+      entries: [...times(91, 1, 1), ...times(91, 1, 2), ...times(93, 1, 3)],
+    }).close()
+    expect(years(dir)).toEqual([2026, 2024, 2023])
+  })
+
+  it('lists no year without a history, with a damaged one or with one that has no dates', async () => {
+    expect(years(await library())).toEqual([])
+    const damaged = await library()
+    writeFileSync(engineHistoryPath(damaged), 'not a database, but long enough to be read as one')
+    expect(years(damaged)).toEqual([])
+    const undated = await library({ tracks: TRACKS, sessions: [{ id: 1 }], entries: times(91, 1) })
+    expect(years(undated)).toEqual([])
   })
 })
 
@@ -302,7 +494,7 @@ describe('the plays of a version no longer in the library', () => {
     db.prepare('DELETE FROM Track WHERE id = 3').run()
     db.close()
     const kept = enginePlaysKey('fixture-uuid', 1)
-    expect(readEnginePlays(dir, older)?.get(kept)).toBeUndefined()
+    expect(readEnginePlays(dir, older)?.of.get(kept)).toBeUndefined()
     older.close()
     expect(read(dir)).toEqual(told(3, 0))
   })
@@ -354,6 +546,43 @@ describe('the plays of a version no longer in the library', () => {
     const dir = await songs(sounded([{ ...GONE, originUuid: null, originTrackId: null }, 3]))
     forgetOrigin(dir, 2)
     expect(read(dir)).toEqual(told(3, 0))
+  })
+
+  const dated = (): EngineHistoryFixture => ({
+    tracks: [GONE, KEPT],
+    sessions: [
+      { id: 1, startTime: at(2023, 5, 1, 22, 0) },
+      { id: 2, startTime: at(2026, 5, 1, 22, 0) },
+    ],
+    entries: [...times(GONE.id, 3, 1), ...times(KEPT.id, 1, 2)],
+  })
+
+  const first = (dir: string) =>
+    runEngineRead(dir, 'playlist', { id: '7', artDir: join(dir, 'art') })[0].meta
+
+  it('hands a removed version down in the year it sounded', async () => {
+    const dir = await songs(dated())
+    expect(first(dir).playCount).toBe(4)
+    expect(first(dir).playsByYear).toEqual({ 2023: 3, 2026: 1 })
+  })
+
+  it('still counts the total of a history whose sessions keep no start time', async () => {
+    const dir = await songs(dated())
+    const db = new Database(engineHistoryPath(dir))
+    db.exec('ALTER TABLE Historylist DROP COLUMN startTime')
+    db.close()
+    expect(first(dir).playCount).toBe(4)
+    expect(first(dir)).not.toHaveProperty('playsByYear')
+  })
+
+  it('lists a year handed down by a removed version, and not one nobody inherits', async () => {
+    const history: EngineHistoryFixture = {
+      tracks: [GONE],
+      sessions: [{ id: 1, startTime: at(2023, 5, 1, 22, 0) }],
+      entries: times(GONE.id, 3),
+    }
+    expect(years(await songs(history))).toEqual([2023])
+    expect(years(await songs(history, WITH_DUB))).toEqual([])
   })
 
   it('still counts the plays of a history that keeps no title or artist, only handing none on', async () => {

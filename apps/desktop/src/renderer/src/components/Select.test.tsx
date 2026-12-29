@@ -1,11 +1,11 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { Clock } from 'lucide-react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import '../i18n'
 import { ModalShell } from './ModalShell'
-import { Select } from './Select'
+import { Select, type SelectOption } from './Select'
 
 afterEach(cleanup)
 
@@ -627,6 +627,26 @@ describe('Select steady', () => {
     renderSelect()
     expect(sizersOf(screen.getByTestId('sort'))).toEqual([])
   })
+
+  it('keeps room for a text no option holds', () => {
+    render(
+      <Select
+        value="name"
+        options={options}
+        onChange={() => {}}
+        label="Sort"
+        testid="sort"
+        steady
+        room="Plays 2000"
+      />,
+    )
+    expect(sizersOf(screen.getByTestId('sort'))).toEqual([
+      'Default',
+      'Name',
+      'Artist',
+      'Plays 2000',
+    ])
+  })
 })
 
 // A menu opened with Space or Return answers on the next frame: a keystroke gets no pop.
@@ -668,5 +688,113 @@ describe('Select entrance', () => {
     fireEvent.click(screen.getByTestId('flow'))
     expect(screen.getByTestId('flow-option-drawn')).toHaveAttribute('data-quiet-focus')
     expect(screen.getByTestId('flow-option-plain')).not.toHaveAttribute('data-quiet-focus')
+  })
+})
+
+describe('Select narrowing what was chosen', () => {
+  const narrowed = [
+    { value: 'plays', label: 'Plays' },
+    { value: 'all', label: 'All time', checked: false },
+    { value: '2026', label: '2026', checked: true },
+  ]
+
+  function renderNarrowed() {
+    render(
+      <Select
+        value="plays"
+        options={narrowed}
+        onChange={() => {}}
+        label="Sort"
+        testid="sort"
+        shown="Plays 2026"
+      />,
+    )
+    return screen.getByTestId('sort')
+  }
+
+  it('marks a second option the caller checks, for a menu that narrows what was chosen', () => {
+    fireEvent.click(renderNarrowed())
+    const option = (value: string) => screen.getByTestId(`sort-option-${value}`)
+    expect(option('plays')).toHaveAttribute('aria-selected', 'true')
+    expect(option('2026')).toHaveAttribute('aria-selected', 'true')
+    expect(option('all')).toHaveAttribute('aria-selected', 'false')
+    expect(option('2026').querySelector('svg')).not.toHaveClass('invisible')
+    expect(option('all').querySelector('svg')).toHaveClass('invisible')
+  })
+
+  // jsdom lays nothing out: each option is one row tall, and the menu shows `shownRows` of them.
+  function withRows(rows: number, shownRows: number, check: () => void) {
+    const spies = [
+      vi.spyOn(HTMLElement.prototype, 'offsetTop', 'get').mockImplementation(function (
+        this: HTMLElement,
+      ) {
+        const all = this.closest('[role="listbox"]')?.querySelectorAll('[role="option"]')
+        return [...(all ?? [])].indexOf(this) * rows
+      }),
+      vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(rows),
+      vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(rows * shownRows),
+    ]
+    try {
+      check()
+    } finally {
+      for (const spy of spies) spy.mockRestore()
+    }
+  }
+
+  function openWith(options: SelectOption[]) {
+    render(
+      <Select value="plays" options={options} onChange={() => {}} label="Sort" testid="sort" />,
+    )
+    fireEvent.click(screen.getByTestId('sort'))
+    return screen.getByTestId('sort-listbox')
+  }
+
+  // In a short window the menu scrolls, and opening it on the chosen option left every option
+  // that narrows it below the fold.
+  it('scrolls a short menu to the options that narrow the chosen one', () => {
+    withRows(28, 2, () => {
+      const list = openWith([
+        { value: 'name', label: 'Name' },
+        { value: 'plays', label: 'Plays' },
+        { value: 'all', label: 'All time', checked: true },
+        { value: '2026', label: '2026', checked: false },
+      ])
+      expect(list.scrollTop).toBe(28)
+      expect(screen.getByTestId('sort-option-plays')).toHaveFocus()
+    })
+  })
+
+  // With more years than the menu holds, scrolling to the last left an old checked one unseen.
+  it('scrolls to the checked narrowing option when it is past the fold', () => {
+    const years = Array.from({ length: 15 }, (_, i) => String(2026 - i))
+    withRows(28, 10, () => {
+      const list = openWith([
+        { value: 'plays', label: 'Plays' },
+        { value: 'all', label: 'All time', checked: false },
+        ...years.map((year) => ({ value: year, label: year, checked: year === '2012' })),
+      ])
+      expect(list.scrollTop).toBe(17 * 28 - 10 * 28)
+    })
+  })
+
+  // "All time" or "2026" read alone say nothing about plays.
+  it('names the narrowing options after the option they narrow, for a screen reader', () => {
+    openWith([{ value: 'name', label: 'Name' }, ...narrowed])
+    const group = screen.getByRole('group', { name: 'Plays' })
+    expect(
+      within(group)
+        .getAllByRole('option')
+        .map((o) => o.textContent),
+    ).toEqual(['All time', '2026'])
+    expect(within(group).getByRole('option', { name: '2026' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    )
+  })
+
+  it('says on the trigger, and out loud, what the caller shows instead of the option', () => {
+    const trigger = renderNarrowed()
+    expect(trigger).toHaveTextContent(/^Plays 2026$/)
+    expect(trigger).toHaveAccessibleName('Sort: Plays 2026')
   })
 })

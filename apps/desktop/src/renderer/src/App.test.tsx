@@ -82,6 +82,7 @@ import { resetEditorPlace } from './lib/editorPlace'
 import { headphonesOutput, resetHeadphones } from './lib/headphones'
 import { spellingGroups } from './lib/musicSpelling'
 import { holdPendingEdit } from './lib/pendingEdits'
+import { DEFAULT_COLUMNS, toggleColumn } from './lib/playerColumns'
 import { createQueryClient } from './lib/queryClient'
 import {
   clearDraggedRows,
@@ -1394,6 +1395,192 @@ describe('App Engine DJ cues', () => {
         '3×',
       ]),
     )
+  })
+
+  const BY_YEAR: Awaited<ReturnType<ProgramReads['playlist']>> = [
+    {
+      path: '/m/a.wav',
+      separator: false,
+      meta: { playCount: 3, playsByYear: { 2025: 3 } },
+      contentId: 'engine:11',
+    },
+    {
+      path: '/m/b.wav',
+      separator: false,
+      meta: { playCount: 41, playsByYear: { 2025: 1, 2026: 40 } },
+      contentId: 'engine:12',
+    },
+  ]
+  const datedEngine = () =>
+    djReads({
+      engine: {
+        playlist: vi.fn<ProgramReads['playlist']>().mockResolvedValue(BY_YEAR),
+        playYears: vi.fn<ProgramReads['playYears']>().mockResolvedValue([2026, 2025, 2019]),
+      },
+    })
+  const pickSort = async (value: string) => {
+    fireEvent.click(screen.getByTestId('track-sort'))
+    fireEvent.click(await screen.findByTestId(`track-sort-option-${value}`))
+  }
+  const slots = () => screen.getAllByTestId('track-duration-slot').map((s) => s.textContent)
+  const expectSlots = (figures: string[]) => waitFor(() => expect(slots()).toEqual(figures))
+  const selectA = () => fireEvent.click(screen.getAllByTestId('track-row')[0])
+
+  it('shows and sorts by the plays of the year picked, and the total comes back with another order', async () => {
+    openEngine({
+      getSettings: vi
+        .fn()
+        .mockResolvedValue(settings({ playerColumns: toggleColumn(DEFAULT_COLUMNS, 'plays') })),
+      dj: datedEngine(),
+    })
+    await openFriday()
+    selectA()
+    await pickSort('plays')
+    await expectSlots(['41×', '3×'])
+    await pickSort('plays:2026')
+    await expectSlots(['40×', '0×'])
+    expect(screen.getByTestId('track-sort')).toHaveTextContent('Plays 2026')
+    fireEvent.click(screen.getByTestId('track-sort-direction'))
+    await expectSlots(['0×', '40×'])
+    fireEvent.click(screen.getByTestId('track-sort-direction'))
+    await expectSlots(['40×', '0×'])
+    await pickSort('plays:2025')
+    await expectSlots(['3×', '1×'])
+
+    await pickSort('bpm')
+    fireEvent.click(screen.getByTestId('player-switch-player'))
+    await screen.findByTestId('list-columns')
+    expect(screen.getAllByTestId('row-col-plays').map((c) => c.textContent)).toEqual(
+      expect.arrayContaining(['41', '3']),
+    )
+    fireEvent.click(screen.getByTestId('player-switch-list'))
+
+    await pickSort('plays')
+    await expectSlots(['3×', '1×'])
+    fireEvent.click(screen.getByTestId('track-sort'))
+    expect(screen.getByTestId('track-sort-option-plays:2025')).toHaveAttribute(
+      'aria-selected',
+      'true',
+    )
+  })
+
+  // Prepare is where the next set is gathered: the year picked has to rank it like any playlist,
+  // or its figures would read as that year's while being the all-time ones.
+  it('shows and sorts Prepare by the plays of the year picked', async () => {
+    openEngine({
+      prepare: fakePrepare({ engine: [{ path: '/m/a.wav' }, { path: '/m/b.wav' }] }),
+      dj: datedEngine(),
+    })
+    await openFriday()
+    fireEvent.click(await screen.findByTestId(`source-node-${PREPARE_ID}`))
+    await waitFor(() => expect(screen.queryByTestId('track-separator-s1')).toBeNull())
+    selectA()
+    await pickSort('plays')
+    await expectSlots(['41×', '3×'])
+    await pickSort('plays:2025')
+    await expectSlots(['3×', '1×'])
+    await pickSort('plays:2019')
+    await expectSlots(['0×', '0×'])
+    expect(screen.getByTestId(`source-node-${PREPARE_ID}`)).toHaveAttribute('aria-current', 'true')
+  })
+
+  // Under the pointer the list holds its order so a row does not slide away, but a year picked
+  // from the menu is a new order the DJ asked for.
+  it('re-sorts for the year picked with the pointer still over the list', async () => {
+    openEngine({ dj: datedEngine() })
+    await openFriday()
+    selectA()
+    await pickSort('plays')
+    await expectSlots(['41×', '3×'])
+    fireEvent.pointerEnter(screen.getByTestId('track-list-scroll'))
+    await pickSort('plays:2025')
+    await expectSlots(['3×', '1×'])
+  })
+
+  // The player has no sort menu to read or change the year, and its column would show one
+  // year's figures under a header that means all of them.
+  it('keeps the player on the plays of all time, and the year waits for Lista', async () => {
+    openEngine({
+      getSettings: vi
+        .fn()
+        .mockResolvedValue(settings({ playerColumns: toggleColumn(DEFAULT_COLUMNS, 'plays') })),
+      dj: datedEngine(),
+    })
+    await openFriday()
+    selectA()
+    await pickSort('plays')
+    await pickSort('plays:2025')
+    await expectSlots(['3×', '1×'])
+    const column = () => screen.getAllByTestId('row-col-plays').map((c) => c.textContent)
+
+    fireEvent.click(screen.getByTestId('player-switch-player'))
+    await screen.findByTestId('list-columns')
+    await waitFor(() => expect(column()).toEqual(['41', '3']))
+    fireEvent.click(screen.getByTestId('list-column-plays'))
+    await waitFor(() => expect(column()).toEqual(['3', '41']))
+    fireEvent.click(screen.getByTestId('list-column-plays'))
+    await waitFor(() => expect(column()).toEqual(['41', '3']))
+
+    fireEvent.click(screen.getByTestId('player-switch-list'))
+    await expectSlots(['3×', '1×'])
+    expect(screen.getByTestId('track-sort')).toHaveTextContent('Plays 2025')
+  })
+
+  it('offers a year nothing in the open playlist sounded in, with every track at zero', async () => {
+    openEngine({ dj: datedEngine() })
+    await openFriday()
+    await pickSort('plays')
+    await pickSort('plays:2019')
+    await expectSlots(['0×', '0×'])
+    expect(screen.getByTestId('track-sort')).toHaveTextContent('Plays 2019')
+  })
+
+  it('reads no years for a program whose plays have no date', async () => {
+    const dj = djReads({
+      rekordbox: {
+        available: vi.fn<ProgramReads['available']>().mockResolvedValue(true),
+        tree: vi
+          .fn<ProgramReads['tree']>()
+          .mockResolvedValue([{ id: '7', name: 'Friday', kind: 'playlist', count: 2 }]),
+        playlist: vi
+          .fn<ProgramReads['playlist']>()
+          .mockResolvedValue(BY_YEAR.map((e) => ({ ...e, meta: { playCount: e.meta.playCount } }))),
+      },
+    })
+    openEngine({ dj })
+    await renderApp()
+    fireEvent.click(await screen.findByTestId('add-files'))
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+    fireEvent.click(await screen.findByTestId('source-rail-rekordbox'))
+    fireEvent.click(await screen.findByTestId('source-node-7'))
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+    await pickSort('plays')
+    await expectSlots(['41×', '3×'])
+    fireEvent.click(screen.getByTestId('track-sort'))
+    expect(
+      within(screen.getByTestId('track-sort-listbox'))
+        .getAllByRole('option')
+        .map((o) => o.getAttribute('data-testid')?.replace('track-sort-option-', '')),
+    ).toEqual([
+      'import',
+      'name',
+      'artist',
+      'genre',
+      'album',
+      'duration',
+      'format',
+      'trackNumber',
+      'bpm',
+      'key',
+      'year',
+      'quality',
+      'loudness',
+      'rating',
+      'dateAdded',
+      'plays',
+      'renumber',
+    ])
+    expect(window.api.dj.playYears).not.toHaveBeenCalled()
   })
 
   it('leaves the playlist rows bare once the numbers are turned off', async () => {

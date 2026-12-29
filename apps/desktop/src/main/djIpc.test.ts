@@ -82,6 +82,12 @@ describe('registerDjIpc', () => {
     await expect(handler('dj:matching')({}, 'traktor')).rejects.toThrow('traktor has no matching')
   })
 
+  it('rejects the years with plays for a program without them, because only Engine dates its history', async () => {
+    registerDjIpc(table({ engine: { playYears: () => [2026] } }))
+    expect(await handler('dj:playYears')({}, 'engine')).toEqual([2026])
+    await expect(handler('dj:playYears')({}, 'traktor')).rejects.toThrow('traktor has no playYears')
+  })
+
   it('reads what rekordbox played back to back for the playlists the caller names', async () => {
     const playedTogether = vi.fn(() => [['1', '2']])
     registerDjIpc(table({ rekordbox: { playedTogether } }))
