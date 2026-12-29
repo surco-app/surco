@@ -2,7 +2,7 @@ import { camelotOf } from './camelot'
 import { DEFAULT_SEPARATOR, GENRE_WHOLE, splitCsv } from './csv'
 import type { DjProgram } from './djProgram'
 import { yearFromDate } from './tagFields'
-import type { TrackMetadata } from './types'
+import type { PlaysByYear, TrackMetadata } from './types'
 
 export type SmartOp =
   | 'is'
@@ -24,6 +24,22 @@ export interface SmartRule {
   op: SmartOp
   value: string
   value2?: string
+  // Only on the plays; without it they are those of all time.
+  period?: SmartPeriod
+}
+
+// thisYear and lastYear move with the calendar, a number stays on its year.
+export type SmartPeriod = 'thisYear' | 'lastYear' | number
+
+export function isSmartPeriod(value: unknown): value is SmartPeriod {
+  if (value === 'thisYear' || value === 'lastYear') return true
+  return typeof value === 'number' && Number.isInteger(value) && value >= 1000 && value <= 9999
+}
+
+// A track's plays by year, from a program that dates them, and the year it is today.
+export interface DatedPlays {
+  byYear: PlaysByYear
+  thisYear: number
 }
 
 export interface SmartListRules {
@@ -194,16 +210,32 @@ function matchesKey(rule: SmartRule, raw: string): boolean {
   return false
 }
 
+function playsIn(
+  period: SmartPeriod | undefined,
+  plays: number | undefined,
+  dated: DatedPlays | undefined,
+): number | undefined {
+  if (period === undefined) return plays
+  // A period stored by a later version is one nobody here can count.
+  if (!isSmartPeriod(period) || !dated) return undefined
+  const { byYear, thisYear } = dated
+  const year = period === 'thisYear' ? thisYear : period === 'lastYear' ? thisYear - 1 : period
+  return byYear[year] ?? 0
+}
+
 function matchesRule(
   rule: SmartRule,
   tags: TrackMetadata,
   separators: SmartSeparators,
   plays: number | undefined,
+  dated: DatedPlays | undefined,
 ): boolean | null {
   // An empty value is an incomplete rule, so it matches nothing, negative ops included.
   if (rule.value.trim() === '') return false
-  if (rule.field === SMART_PLAYS_FIELD)
-    return plays === undefined ? null : matchesNumber(rule, String(plays))
+  if (rule.field === SMART_PLAYS_FIELD) {
+    const count = playsIn(rule.period, plays, dated)
+    return count === undefined ? null : matchesNumber(rule, String(count))
+  }
   const raw = rawValue(rule.field, tags)
   switch (smartFieldClass(rule.field)) {
     case 'multi':
@@ -224,8 +256,9 @@ export function matchesSmartList(
   tags: TrackMetadata,
   separators: SmartSeparators,
   plays?: number,
+  dated?: DatedPlays,
 ): boolean | null {
-  const answers = list.rules.map((rule) => matchesRule(rule, tags, separators, plays))
+  const answers = list.rules.map((rule) => matchesRule(rule, tags, separators, plays, dated))
   const settling = list.match === 'any'
   if (answers.includes(settling)) return settling
   return answers.includes(null) ? null : !settling

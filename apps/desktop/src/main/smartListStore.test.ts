@@ -46,6 +46,16 @@ describe('createSmartListStore', () => {
     ).toEqual(['House'])
   })
 
+  it('writes a period under the same version of the file and reads it back', async () => {
+    const file = await fileIn()
+    createSmartListStore(file).save({
+      ...draft('a'),
+      rules: [{ field: '@plays', op: 'gt', value: '3', period: 'thisYear' }],
+    })
+    expect(JSON.parse(readFileSync(file, 'utf8')).version).toBe(1)
+    expect(createSmartListStore(file).get('a')?.rules[0]?.period).toBe('thisYear')
+  })
+
   it('keeps links when rules are saved again, so the playlist in the program is not orphaned', async () => {
     const store = createSmartListStore(await fileIn())
     store.save(draft('a'))

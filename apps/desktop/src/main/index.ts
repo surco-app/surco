@@ -2591,6 +2591,7 @@ function registerIpc(): void {
         ),
     changed: () => broadcast('smartLists:changed', null),
     indexed: () => broadcast('smartLists:indexed', null),
+    now: () => new Date(),
   })
   registerSmartListIpc({
     store: smartListStore,

@@ -3,7 +3,9 @@ import { DJ_PROGRAMS, type DjProgram } from '../shared/djProgram'
 import { playlistNameRefused } from '../shared/playlistNames'
 import { uniqueName } from '../shared/sessionName'
 import {
+  isSmartPeriod,
   SMART_EXCLUDED_FIELDS,
+  SMART_PLAYS_FIELD,
   type SmartList,
   type SmartListRules,
   type SmartRule,
@@ -18,10 +20,11 @@ const filled = (value: unknown): value is string => typeof value === 'string' &&
 
 const isRule = (rule: unknown): rule is SmartRule => {
   if (typeof rule !== 'object' || rule === null) return false
-  const { field, op, value, value2 } = rule as Record<string, unknown>
+  const { field, op, value, value2, period } = rule as Record<string, unknown>
   if (!filled(field) || SMART_EXCLUDED_FIELDS.includes(field) || !filled(value)) return false
   if (!smartOpsFor(smartFieldClass(field)).some((fits) => fits === op)) return false
   if (op === 'between' && !filled(value2)) return false
+  if (field === SMART_PLAYS_FIELD && period !== undefined && !isSmartPeriod(period)) return false
   return smartNumberProblem(rule as SmartRule) === null
 }
 
@@ -37,11 +40,12 @@ function rulesOf(raw: unknown): SmartListRules {
     throw new Error('smart list rules are malformed')
   return {
     match,
-    rules: rules.map(({ field, op, value, value2 }) => ({
+    rules: rules.map(({ field, op, value, value2, period }) => ({
       field,
       op,
       value,
       ...(op === 'between' ? { value2 } : {}),
+      ...(field === SMART_PLAYS_FIELD && period !== undefined ? { period } : {}),
     })),
   }
 }

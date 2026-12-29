@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { SmartList } from '../shared/smartList'
+import { SMART_PLAYS_FIELD, type SmartList } from '../shared/smartList'
 import type { SourceNode, SourcePlaylistEntry, TrackMetadata } from '../shared/types'
 import { type PlanInput, placementParent, planSmartList } from './smartListPlan'
 import type { IndexedTags } from './tagIndex'
@@ -40,6 +40,25 @@ function input(over: Partial<PlanInput> = {}): PlanInput {
 }
 
 describe('planSmartList', () => {
+  it('judges a rule with a period by the dated plays of each track', () => {
+    const years: Record<string, Record<number, number>> = {
+      '/a.mp3': { 2026: 2 },
+      '/b.mp3': { 2025: 7 },
+    }
+    const plan = planSmartList(
+      input({
+        list: list({
+          rules: [{ field: SMART_PLAYS_FIELD, op: 'gt', value: '0', period: 'lastYear' }],
+        }),
+        collection: ['/a.mp3', '/b.mp3'],
+        tagsOf: tagsFrom({ '/a.mp3': house, '/b.mp3': techno }),
+        playsOf: () => 9,
+        datedPlaysOf: (path) => ({ byYear: years[path] ?? {}, thisYear: 2026 }),
+      }),
+    )
+    expect(plan).toMatchObject({ edits: [{ tracks: [{ paths: ['/b.mp3'] }] }] })
+  })
+
   it('does not rename a playlist whose name differs only by spaces the program trimmed', () => {
     const plan = planSmartList(
       input({ list: list({ name: ' House ', links: { rekordbox: { playlistId: 'p1' } } }) }),
