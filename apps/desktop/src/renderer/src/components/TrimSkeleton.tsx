@@ -1,5 +1,4 @@
 import type React from 'react'
-import { useMaximizedSection } from '../hooks/useEditorSections'
 import { WaveformSkeleton } from './WaveformSkeleton'
 
 // The placeholder for Silence Trim's two-lane layout while the wave decodes. It mirrors
@@ -9,14 +8,16 @@ import { WaveformSkeleton } from './WaveformSkeleton'
 // skeleton it replaces looked nothing like the split view it stood in for.
 
 export const LANE_H = 96
-export const LANE_H_TALL = 360
 
-export function useTallLanes(): boolean {
-  return useMaximizedSection().maximized === 'trim'
+// On the whole window the wave takes the height left over between its caption and its controls.
+export function laneClass(fill: boolean): string {
+  return `min-w-0 flex-1 ${fill ? 'flex flex-col' : ''}`
 }
-
-export function laneHeightClass(tall: boolean): string {
-  return tall ? 'h-[min(45vh,360px)]' : 'h-24'
+export function laneBoxClass(fill: boolean): string {
+  return `relative rounded-lg bg-[var(--color-field)] ${fill ? 'min-h-0 flex-1' : 'h-24'}`
+}
+export function lanesClass(fill: boolean): string {
+  return `flex gap-8 ${fill ? 'min-h-0 flex-1' : ''}`
 }
 
 // Shared with the real lanes, so the controls wrap at the same width in both.
@@ -33,15 +34,13 @@ function CtrlPill({ w }: { w: string }): React.JSX.Element {
   )
 }
 
-function LaneSkeleton({ side }: { side: 'start' | 'end' }): React.JSX.Element {
+function LaneSkeleton({ side, fill }: { side: 'start' | 'end'; fill: boolean }): React.JSX.Element {
   return (
-    <div className="min-w-0 flex-1">
+    <div className={laneClass(fill)}>
       <div className={LANE_CAPTION}>
         <span className="h-2.5 w-10 skeleton-sweep rounded bg-[var(--color-panel-2)]" />
       </div>
-      <div
-        className={`relative rounded-lg bg-[var(--color-field)] ${laneHeightClass(useTallLanes())}`}
-      >
+      <div className={laneBoxClass(fill)}>
         <WaveformSkeleton testid={`trim-loading-${side}`} />
       </div>
       <div data-testid={`trim-loading-controls-${side}`} className={LANE_CONTROLS}>
@@ -62,11 +61,11 @@ function LaneSkeleton({ side }: { side: 'start' | 'end' }): React.JSX.Element {
   )
 }
 
-export function TrimSkeleton(): React.JSX.Element {
+export function TrimSkeleton({ fill = false }: { fill?: boolean }): React.JSX.Element {
   return (
-    <div data-testid="trim-skeleton" className="flex gap-8">
-      <LaneSkeleton side="start" />
-      <LaneSkeleton side="end" />
+    <div data-testid="trim-skeleton" className={lanesClass(fill)}>
+      <LaneSkeleton side="start" fill={fill} />
+      <LaneSkeleton side="end" fill={fill} />
     </div>
   )
 }

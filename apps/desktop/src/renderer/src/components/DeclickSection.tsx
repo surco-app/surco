@@ -814,7 +814,7 @@ export function DeclickSection({
                 tall
                 wave={wave}
                 color={waveColor}
-                view={view}
+                views={[view]}
                 marks={clicks?.marks}
                 repaired={value.mode !== 'off'}
                 atSec={ab.at}
@@ -874,7 +874,7 @@ export function DeclickSection({
                   <WaveOverview
                     wave={wave}
                     color={waveColor}
-                    view={view}
+                    views={[view]}
                     marks={clicks?.marks ?? []}
                     repaired={value.mode !== 'off'}
                     atSec={ab.at}

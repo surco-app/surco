@@ -11,15 +11,16 @@ const NO_MARKS: number[] = []
 interface Props {
   wave: WaveformResult
   color: string
-  // The slice the zoomed strip above shows, as 0..1 fractions of the track.
-  view: { from: number; to: number }
+  // The slices the wave beside it shows, as 0..1 fractions of the track: one for a zoomed
+  // strip, two for the lanes of a trim.
+  views: { from: number; to: number }[]
   marks?: number[]
   // The clicks will be repaired: the marks take the colour they have on the strip above.
   repaired?: boolean
   // Where the sound is, in a section that plays.
   atSec?: number
-  // Asks for the view to start at this fraction; the owner clamps and scrolls.
-  onPan: (from: number) => void
+  // Asks for that view to start at this fraction; the owner clamps and scrolls.
+  onPan: (from: number, index: number) => void
   testid?: string
   // The strip of a maximized section: always there, taller, and over the wave.
   tall?: boolean
@@ -36,7 +37,7 @@ interface Props {
 export function WaveOverview({
   wave,
   color,
-  view,
+  views,
   marks = NO_MARKS,
   repaired = false,
   atSec,
@@ -47,8 +48,8 @@ export function WaveOverview({
   name,
 }: Props): React.JSX.Element {
   const canvasRef = useRef<HTMLCanvasElement>(null)
-  const grabRef = useRef<number | null>(null)
-  const span = view.to - view.from
+  const grabRef = useRef<{ index: number; at: number } | null>(null)
+  const zoomed = views.some((v) => v.to - v.from < 1)
   const dur = wave.durationSec
 
   useEffect(() => {
@@ -65,17 +66,23 @@ export function WaveOverview({
     <div
       data-testid={testid}
       aria-hidden="true"
-      className={`relative touch-none overflow-hidden ${span < 1 ? 'cursor-pointer' : ''} ${tall ? 'h-10 shrink-0 rounded-lg' : 'mt-1.5 h-5 rounded'}`}
+      className={`relative touch-none overflow-hidden ${zoomed ? 'cursor-pointer' : ''} ${tall ? 'h-10 shrink-0 rounded-lg' : 'mt-1.5 h-5 rounded'}`}
       onPointerDown={(e) => {
         e.currentTarget.setPointerCapture?.(e.pointerId)
         const frac = fracAt(e.clientX, e.currentTarget)
-        const onBox = frac >= view.from && frac <= view.to
-        grabRef.current = onBox ? frac - view.from : span / 2
-        if (!onBox) onPan(frac - grabRef.current)
+        const away = (v: { from: number; to: number }): number =>
+          Math.max(v.from - frac, frac - v.to, 0)
+        const index = views.reduce((best, v, i) => (away(v) < away(views[best]) ? i : best), 0)
+        const { from, to } = views[index]
+        const onBox = away(views[index]) === 0
+        const at = onBox ? frac - from : (to - from) / 2
+        grabRef.current = { index, at }
+        if (!onBox) onPan(frac - at, index)
       }}
       onPointerMove={(e) => {
         if (grabRef.current === null || !e.currentTarget.hasPointerCapture?.(e.pointerId)) return
-        onPan(fracAt(e.clientX, e.currentTarget) - grabRef.current)
+        const { index, at } = grabRef.current
+        onPan(fracAt(e.clientX, e.currentTarget) - at, index)
       }}
       onPointerUp={() => {
         grabRef.current = null
@@ -117,13 +124,16 @@ export function WaveOverview({
       )}
       {/* With the whole song on the wave there is nowhere to go, and a box around all of it
       reads as focus. */}
-      {span < 1 && (
-        <div
-          data-testid={`${testid}-window`}
-          className="absolute inset-y-0 cursor-grab rounded-[inherit] border border-accent bg-accent/15 active:cursor-grabbing"
-          style={{ left: `${view.from * 100}%`, width: `${span * 100}%` }}
-        />
-      )}
+      {zoomed &&
+        views.map((v, i) => (
+          <div
+            // biome-ignore lint/suspicious/noArrayIndexKey: a view is its place in the list
+            key={i}
+            data-testid={`${testid}-window`}
+            className="absolute min-w-1 inset-y-0 cursor-grab rounded-[inherit] border border-accent bg-accent/15 active:cursor-grabbing"
+            style={{ left: `${v.from * 100}%`, width: `${(v.to - v.from) * 100}%` }}
+          />
+        ))}
       {name && (
         <span className="pointer-events-none absolute bottom-1 left-1 rounded bg-[var(--color-panel-2)] px-1.5 py-0.5 text-label text-fg-dim">
           {name}

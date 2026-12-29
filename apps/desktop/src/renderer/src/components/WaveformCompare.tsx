@@ -1092,7 +1092,7 @@ export function WaveformSolo({
                 tall
                 wave={source.wave}
                 color={colors.after}
-                view={view}
+                views={[view]}
                 onPan={(from) => {
                   const el = scrollerRef.current
                   if (el)
