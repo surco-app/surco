@@ -1,6 +1,7 @@
 import { Check, MessageSquarePlus } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { withCutFirstBeat } from '../../../shared/cueBeats'
+import { programOf } from '../../../shared/djProgram'
 import { analysedOtherAudio } from '../../../shared/otherAudio'
 import { phraseCount, withPhraseCount } from '../../../shared/phraseCount'
 import { useQueuedCues, useTrackCues } from '../hooks/useTrackCues'
@@ -22,6 +23,8 @@ export function PhraseCountRow({
   if (!read?.analysed || analysedOtherAudio(read) || queued === undefined) return null
   // On the beats cues are placed on, the cut first kick included, as a save counts them.
   const count = phraseCount(queued?.wanted ?? read.cues, withCutFirstBeat(read.grid))
+  // Only rekordbox keeps CALLs: elsewhere the row would ask for two that no save can write.
+  if (count === null && programOf(contentId) !== 'rekordbox') return null
   const next = count === null ? comment : withPhraseCount(comment, count)
   const done = count !== null && next === comment
   return (

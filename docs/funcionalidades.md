@@ -3720,7 +3720,7 @@ escribe en rekordbox ni en el archivo por su cuenta, y llega al archivo y al pro
 guarda el formulario o se convierte. Solo cuenta pistas de la lista abierta, ya analizadas por su
 programa (cualquiera de los cinco con rejilla leída), con dos CALLs o más y no guardadas sobre la
 rejilla provisional de Surco (`phraseCountBatch.ts:54-71`). Como fuera de rekordbox no hay CALL, en
-la práctica es para pistas de rekordbox.
+la práctica es para pistas de rekordbox. En los demás programas la línea «Frases» solo sale si hay algo que contar.
 
 **Guardar los comentarios** (v1.42.0 solo en rekordbox; desde v1.43.0 también en el archivo).
 Tras «Poner frases en los comentarios», si alguna pista es de rekordbox sale «Guardar N
