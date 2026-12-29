@@ -31,6 +31,18 @@
       {
         "text": "Une coupe mal placée ? « Modifier les coupes » rouvre la fenêtre comme tu l'as laissée et ne refait que les morceaux qui changent. Ceux que tu as déjà convertis ne sont pas touchés.",
         "in": "1.59.0"
+      },
+      {
+        "text": "« Normalisation du loudness » te dit maintenant ce que le limiteur retient sur ce morceau et si ça s'entendra. Passe la souris sur la phrase pour voir tout le détail.",
+        "in": "1.59.1"
+      },
+      {
+        "text": "Tu as supprimé une version d'un morceau dans Engine DJ ? Ses lectures comptent maintenant pour celle que tu gardes, tant qu'il n'y en a qu'une avec le même artiste et le même titre.",
+        "in": "1.59.1"
+      },
+      {
+        "text": "Sélectionne une face de vinyle repliée avec d'autres morceaux et ce que tu saisis, renommes, colles ou coupes s'applique aussi à ses morceaux.",
+        "in": "1.59.1"
       }
     ]
   },

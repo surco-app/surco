@@ -31,6 +31,18 @@
       {
         "text": "Um corte ficou fora do lugar? “Mudar os cortes” abre a janela como você deixou e só refaz as faixas que mudam. As que você já converteu não são tocadas.",
         "in": "1.59.0"
+      },
+      {
+        "text": "“Normalização de volume” agora diz quanto o limitador segura nessa faixa e se vai dar para ouvir. Passe o mouse pela frase para ver o detalhe completo.",
+        "in": "1.59.1"
+      },
+      {
+        "text": "Apagou uma versão de uma faixa no Engine DJ? As reproduções dela agora contam para a que ficou, desde que só exista uma com o mesmo artista e título.",
+        "in": "1.59.1"
+      },
+      {
+        "text": "Selecione um lado de vinil recolhido junto com outras faixas e o que você digitar, renomear, colar ou cortar chega também às faixas dele.",
+        "in": "1.59.1"
       }
     ]
   },

@@ -31,6 +31,18 @@
       {
         "text": "Un taglio fuori posto? «Modifica i tagli» riapre la finestra come l'hai lasciata e rifà solo i brani che cambiano. Quelli già convertiti non vengono toccati.",
         "in": "1.59.0"
+      },
+      {
+        "text": "«Uniforma il volume» ora ti dice quanto contiene il limiter su quel brano e se si sentirà. Passa il mouse sulla frase per vedere tutti i dettagli.",
+        "in": "1.59.1"
+      },
+      {
+        "text": "Hai eliminato una versione di un brano da Engine DJ? Le sue riproduzioni ora contano per quella che tieni, purché ce ne sia una sola con lo stesso artista e titolo.",
+        "in": "1.59.1"
+      },
+      {
+        "text": "Seleziona un lato di vinile ripiegato insieme ad altri brani e quello che scrivi, rinomini, incolli o tagli arriva anche ai suoi brani.",
+        "in": "1.59.1"
       }
     ]
   },

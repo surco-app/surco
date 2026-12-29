@@ -31,6 +31,18 @@
       {
         "text": "Un tall no ha quedat al seu lloc? «Canviar els talls» obre la finestra on la vas deixar i només refà les cançons que canvien. Les que ja has convertit no es toquen.",
         "in": "1.59.0"
+      },
+      {
+        "text": "«Igualar el volum» ara et diu quant conté el limitador en aquesta pista i si se sentirà. Passa el ratolí per la frase i veuràs el detall complet.",
+        "in": "1.59.1"
+      },
+      {
+        "text": "Has esborrat una versió d'una pista a Engine DJ? Les seves reproduccions ara compten per a la que et queda, sempre que només n'hi hagi una amb el mateix artista i títol.",
+        "in": "1.59.1"
+      },
+      {
+        "text": "Selecciona una cara de vinil plegada juntament amb altres pistes i el que escriguis, reanomenis, enganxis o retallis arriba també a les seves cançons.",
+        "in": "1.59.1"
       }
     ]
   },

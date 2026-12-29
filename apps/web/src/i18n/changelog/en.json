@@ -31,6 +31,18 @@
       {
         "text": "A cut in the wrong place? “Change the cuts” opens the window as you left it and only redoes the songs that change. The ones you already converted are left alone.",
         "in": "1.59.0"
+      },
+      {
+        "text": "“Loudness normalization” now tells you how much the limiter holds back on this track and whether you will hear it. Hover the sentence for the full detail.",
+        "in": "1.59.1"
+      },
+      {
+        "text": "Deleted a version of a track from Engine DJ? Its plays now count for the one you keep, as long as there is only one with the same artist and title.",
+        "in": "1.59.1"
+      },
+      {
+        "text": "Select a folded vinyl side together with other tracks and what you type, rename, paste or trim reaches its songs too.",
+        "in": "1.59.1"
       }
     ]
   },
