@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import type React from 'react'
 import { useState } from 'react'
 import { afterEach, beforeEach, describe, expect, it, type MockInstance, vi } from 'vitest'
@@ -234,6 +234,54 @@ describe('NormalizePicker Custom', () => {
     expectLit('custom')
   })
 
+  // A figure set by hand is kept in Settings for the next track, and an option was the only
+  // way to its mode: writing its own number over it made the user type theirs on every track.
+  it.each([
+    ['peak', { ...streaming, peakDb: -0.3 }, { mode: 'peak', peakDb: -0.3 }],
+    ['peak', { ...config, peakDb: -0.3 }, { mode: 'peak', peakDb: -0.3 }],
+    [
+      'club',
+      { ...config, mode: 'peak' as const, targetLufs: -11, truePeakDb: -2 },
+      { mode: 'loudness', targetLufs: -11, truePeakDb: -2 },
+    ],
+  ])('brings back the figures set by hand when picked over %s', (option, initial, own) => {
+    const onChange = mount(initial)
+    press(`normalize-option-${option}`)
+    press('normalize-option-custom')
+    expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining(own))
+    expectLit('custom')
+  })
+
+  it('brings back a figure typed on this track after trying the options', () => {
+    const onChange = mount(streaming)
+    enter('normalize-target-lufs', '-11')
+    press('normalize-option-club')
+    press('normalize-option-peak')
+    enter('normalize-peak', '-3')
+    press('normalize-option-streaming')
+    press('normalize-option-custom')
+    expect(onChange.mock.lastCall?.[0]).toMatchObject({ mode: 'loudness', targetLufs: -11 })
+    press('normalize-option-peak')
+    press('normalize-option-custom')
+    expect(onChange.mock.lastCall?.[0]).toMatchObject({ mode: 'peak', peakDb: -3 })
+  })
+
+  // Typed back to the option's own number, that is the figure the user wants.
+  it('does not bring back a figure the user has since typed over', () => {
+    const onChange = mount({ ...config, mode: 'peak', peakDb: -3 })
+    enter('normalize-peak', '-1')
+    press('normalize-option-custom')
+    expect(onChange.mock.lastCall?.[0]).toMatchObject({ mode: 'peak', peakDb: -1 })
+  })
+
+  // With no figure of the user's to go back to, a jump to another target would be a surprise.
+  it('keeps the numbers of the option when none were set by hand', () => {
+    const onChange = mount(streaming)
+    press('normalize-option-club')
+    press('normalize-option-custom')
+    expect(onChange.mock.lastCall?.[0]).toMatchObject({ mode: 'loudness', targetLufs: -9 })
+  })
+
   // The numbers are the user's own from the moment they are touched, even if they happen
   // to land back on a preset's.
   it.each([
@@ -276,10 +324,19 @@ describe('NormalizePicker Custom', () => {
     expectLit('custom')
   })
 
-  it('lights Custom when a mode is pressed in the detail row', () => {
-    const onChange = mount(streaming)
-    press('normalize-mode-peak')
-    expect(onChange).toHaveBeenCalledWith({ ...streaming, mode: 'peak' }, { mode: 'peak' })
+  // The only way to a peak of one's own: the options already say by what the track is matched,
+  // so Custom has to stay on the side of the one it was picked over.
+  it.each([
+    ['peak', 'normalize-peak', 'normalize-fields-peak'],
+    ['club', 'normalize-target-lufs', 'normalize-fields-loudness'],
+  ])('goes by what %s went by when picked over it', (option, testid, fields) => {
+    const onChange = mount(config)
+    press(`normalize-option-${option}`)
+    press('normalize-option-custom')
+    expect(screen.getByTestId(fields)).not.toHaveClass('invisible')
+    expect(screen.getByTestId(testid)).toHaveFocus()
+    enter(testid, '-6')
+    expect(onChange.mock.lastCall?.[0].mode).toBe(option === 'peak' ? 'peak' : 'loudness')
     expectLit('custom')
   })
 
@@ -316,8 +373,6 @@ describe('NormalizePicker detail row', () => {
     const onChange = mount(config)
     expect(screen.getByTestId('normalize-detail')).toHaveClass('opacity-40')
     for (const id of inputs) expect(screen.getByTestId(id)).toBeDisabled()
-    press('normalize-mode-peak')
-    expect(screen.getByTestId('normalize-mode-peak')).toHaveAttribute('aria-disabled', 'true')
     expect(onChange).not.toHaveBeenCalled()
   })
 
@@ -379,15 +434,13 @@ describe('NormalizePicker detail row', () => {
     )
   })
 
-  // Two groups with one name leave a screen reader unable to tell results from modes.
-  it('names the mode switch apart from the options', () => {
+  // A second row of buttons, with a Peak of its own, read as the same choice asked twice.
+  it('has one row of buttons and only figures and boxes under it', () => {
     mount(streaming)
-    expect(screen.getByRole('group', { name: 'Loudness normalization' })).toContainElement(
-      screen.getByTestId('normalize-option-none'),
-    )
-    expect(screen.getByRole('group', { name: 'Match by' })).toContainElement(
-      screen.getByTestId('normalize-mode-loudness'),
-    )
+    expect(screen.getAllByRole('group')).toEqual([
+      screen.getByRole('group', { name: 'Loudness normalization' }),
+    ])
+    expect(within(screen.getByTestId('normalize-detail')).queryAllByRole('button')).toEqual([])
   })
 
   // The wave sits above this row and must not move: both groups are always laid out in the
@@ -412,7 +465,7 @@ describe('NormalizePicker detail row', () => {
     mount({ ...config, mode: 'peak' })
     press('normalize-option-none')
     expect(screen.getByTestId('normalize-fields-loudness')).toHaveClass('invisible')
-    expect(screen.getByTestId('normalize-mode-peak')).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByTestId('normalize-fields-peak')).not.toHaveClass('invisible')
   })
 })
 
@@ -437,7 +490,7 @@ describe('NormalizePicker on a song of a vinyl side', () => {
     'normalize-option-peak',
     'normalize-option-streaming',
     'normalize-option-custom',
-    'normalize-mode-loudness',
+    'normalize-option-club',
     'normalize-remove-dc',
   ])('makes the volume its own with %s', (testid) => {
     const onChange = mount(whole, true)
