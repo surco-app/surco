@@ -1,9 +1,16 @@
-import { existsSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { mkdtemp } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import Database from 'better-sqlite3-multiple-ciphers'
 import { describe, expect, it } from 'vitest'
-import { type EngineFixture, writeEngineLibraryFixture } from './enginePlaylistsFixture'
+import { engineContentId } from '../shared/engineContent'
+import {
+  type EngineFixture,
+  engineDbPath,
+  writeEngineLibraryFixture,
+} from './enginePlaylistsFixture'
+import { enginePlaysKey, engineSongKey, readEnginePlays } from './enginePlays'
 import {
   type EngineHistoryFixture,
   engineHistoryPath,
@@ -132,5 +139,251 @@ describe('the plays of the Engine collection', () => {
     const dir = await library()
     writeFileSync(engineHistoryPath(dir), 'not a database, but long enough to be read as one')
     expect(collectionPlays(dir)).toEqual({ A: undefined, B: undefined, C: undefined })
+  })
+})
+
+describe('the plays of a version no longer in the library', () => {
+  const SONGS: EngineFixture = {
+    tracks: [
+      { id: 1, path: '../Music/ext.mp3', title: 'Move Your Love (Extended)', artist: 'Dj Herbie' },
+      { id: 2, path: '../Music/other.mp3', title: 'Move Your Love', artist: 'Someone Else' },
+    ],
+    playlists: [{ id: 7, title: 'Friday', parentListId: 0, nextListId: 0 }],
+    entities: [
+      { id: 1, listId: 7, trackId: 1, nextEntityId: 2 },
+      { id: 2, listId: 7, trackId: 2, nextEntityId: 0 },
+    ],
+  }
+  const DUB = {
+    id: 3,
+    path: '../Music/dub.mp3',
+    title: 'Move Your Love (Dub)',
+    artist: 'Dj Herbie',
+  }
+  const WITH_DUB: EngineFixture = { ...SONGS, tracks: [...SONGS.tracks, DUB] }
+
+  type HistoryTrack = EngineHistoryFixture['tracks'][number]
+
+  const GONE: HistoryTrack = {
+    id: 50,
+    path: 'x/radio.mp3',
+    originUuid: 'fixture-uuid',
+    originTrackId: 900,
+    title: 'Move Your Love',
+    artist: 'Dj Herbie',
+  }
+  const KEPT: HistoryTrack = {
+    id: 51,
+    path: 'x/ext.mp3',
+    originUuid: 'fixture-uuid',
+    originTrackId: 1,
+    title: 'Move Your Love (Extended)',
+    artist: 'Dj Herbie',
+  }
+
+  const sounded = (...times: [HistoryTrack, number][]): EngineHistoryFixture => ({
+    tracks: times.map(([track]) => track),
+    sessions: [{ id: 1 }],
+    entries: times.flatMap(([track, n]) =>
+      Array.from({ length: n }, () => ({ listId: 1, trackId: track.id })),
+    ),
+  })
+
+  async function songs(
+    history: EngineHistoryFixture,
+    fixture: EngineFixture = SONGS,
+  ): Promise<string> {
+    const dir = await mkdtemp(join(tmpdir(), 'surco-engineplays-'))
+    writeEngineLibraryFixture(dir, fixture).close()
+    writeEngineHistoryFixture(dir, history).close()
+    return dir
+  }
+
+  // Both readings at once: the same track must never show two different numbers.
+  function read(dir: string): { playlist: (number | undefined)[]; collection: unknown } {
+    const collection = runEngineRead(dir, 'collection', undefined)
+    return {
+      playlist: plays(dir),
+      collection: Object.fromEntries(collection.map((t) => [t.contentId, t.playCount])),
+    }
+  }
+
+  const told = (...counts: number[]): ReturnType<typeof read> => ({
+    playlist: [counts[0] || undefined, counts[1] || undefined],
+    collection: Object.fromEntries(counts.map((n, i) => [engineContentId(i + 1), n])),
+  })
+
+  it('hands them to the one version of the song that stays, not to the same title by another artist', async () => {
+    const dir = await songs(sounded([GONE, 3], [KEPT, 1]))
+    expect(read(dir)).toEqual(told(4, 0))
+  })
+
+  it('does the same when it is the removed version that carried the parentheses', async () => {
+    const plain = { ...SONGS.tracks[0], title: 'Move Your Love' }
+    const dir = await songs(sounded([{ ...GONE, title: 'Move Your Love (Radio Edit)' }, 3]), {
+      ...SONGS,
+      tracks: [plain, SONGS.tracks[1]],
+    })
+    expect(read(dir)).toEqual(told(3, 0))
+  })
+
+  it('gives them to neither when two versions stay, rather than guess whose they were', async () => {
+    const dub = { ...KEPT, id: 53, path: 'x/dub.mp3', originTrackId: 3 }
+    const dir = await songs(sounded([GONE, 3], [KEPT, 1], [dub, 2]), WITH_DUB)
+    expect(read(dir)).toEqual(told(1, 0, 2))
+  })
+
+  it('never mixes the plays of two versions that are both still in the library', async () => {
+    const dub = { ...KEPT, id: 53, path: 'x/dub.mp3', originTrackId: 3 }
+    const dir = await songs(sounded([KEPT, 2], [dub, 5]), WITH_DUB)
+    expect(read(dir)).toEqual(told(2, 0, 5))
+  })
+
+  it.each([
+    ['no artist', { artist: undefined }],
+    ['nothing but parentheses for a title', { title: '(Intro)' }],
+  ])('gives them to nobody when the removed track has %s, which names no song', async (_, lost) => {
+    const bare = { ...SONGS.tracks[0], ...lost }
+    const dir = await songs(sounded([{ ...GONE, ...lost }, 3]), {
+      ...SONGS,
+      tracks: [bare, SONGS.tracks[1]],
+    })
+    expect(read(dir)).toEqual(told(0, 0))
+  })
+
+  it('leaves out the plays of a removed track in a session deleted in Engine', async () => {
+    const dir = await songs({ ...sounded([GONE, 3]), sessions: [{ id: 1, isDeleted: 1 }] })
+    expect(read(dir)).toEqual(told(0, 0))
+  })
+
+  it('knows the song behind brackets as well as parentheses', async () => {
+    const remaster = { ...SONGS.tracks[0], title: 'Move Your Love (Extended) [Remaster]' }
+    const dir = await songs(sounded([GONE, 3]), { ...SONGS, tracks: [remaster, SONGS.tracks[1]] })
+    expect(read(dir)).toEqual(told(3, 0))
+  })
+
+  it('knows the artist however the two tags were capitalised and spaced', async () => {
+    const dir = await songs(sounded([{ ...GONE, artist: 'DJ  Herbie' }, 3]))
+    expect(read(dir)).toEqual(told(3, 0))
+  })
+
+  it('takes in a removed track that came from another library, such as a drive long gone', async () => {
+    const dir = await songs(sounded([{ ...GONE, originUuid: 'another-uuid' }, 3]))
+    expect(read(dir)).toEqual(told(3, 0))
+  })
+
+  it('adds up every removed version of the song, on top of the plays of the one that stays', async () => {
+    const edit = {
+      ...GONE,
+      id: 52,
+      path: 'x/edit.mp3',
+      originTrackId: 901,
+      title: 'Move Your Love (Edit)',
+    }
+    const radio = { ...GONE, title: 'Move Your Love (Radio)' }
+    const dir = await songs(sounded([radio, 3], [edit, 2], [KEPT, 1]))
+    expect(read(dir)).toEqual(told(6, 0))
+  })
+
+  it('reads again when a version leaves the library, though the history has not changed', async () => {
+    const dir = await songs(sounded([GONE, 3]), WITH_DUB)
+    expect(read(dir)).toEqual(told(0, 0, 0))
+    const db = new Database(engineDbPath(dir))
+    db.prepare('DELETE FROM Track WHERE id = 3').run()
+    db.close()
+    expect(read(dir)).toEqual(told(3, 0))
+  })
+
+  // Windows reads m.db from a copy taken before the history is looked at.
+  it('keeps nothing handed over from a copy of the library older than m.db', async () => {
+    const dir = await songs(sounded([GONE, 3]), WITH_DUB)
+    const older = new Database(readFileSync(engineDbPath(dir)), { readonly: true })
+    const db = new Database(engineDbPath(dir))
+    db.prepare('DELETE FROM Track WHERE id = 3').run()
+    db.close()
+    const kept = enginePlaysKey('fixture-uuid', 1)
+    expect(readEnginePlays(dir, older)?.get(kept)).toBeUndefined()
+    older.close()
+    expect(read(dir)).toEqual(told(3, 0))
+  })
+
+  // Engine's own trigger refills an emptied origin, so it goes first.
+  function forgetOrigin(dir: string, ...ids: number[]): void {
+    const db = new Database(engineDbPath(dir))
+    db.exec('DROP TRIGGER trigger_after_update_Track_fix_origin')
+    const empty = db.prepare(
+      'UPDATE Track SET originDatabaseUuid = NULL, originTrackId = NULL WHERE id = ?',
+    )
+    for (const id of ids) empty.run(id)
+    db.close()
+  }
+
+  it('hands nothing to a track with no origin, which every other such track would show too', async () => {
+    const dir = await songs(sounded([GONE, 3]))
+    forgetOrigin(dir, 1, 2)
+    expect(read(dir)).toEqual(told(0, 0))
+  })
+
+  it('still sees a version with no origin as a second one, and gives the other nothing', async () => {
+    const dir = await songs(sounded([GONE, 3]), WITH_DUB)
+    forgetOrigin(dir, 3)
+    expect(read(dir)).toEqual(told(0, 0, 0))
+  })
+
+  it.each([
+    ['neither half of an origin', null, null],
+    ['only the track number of an origin', null, 2],
+    ['only the library of an origin', 'fixture-uuid', null],
+  ])(
+    'ties nothing by origin when both sides hold %s, which names no track',
+    async (_, uuid, id) => {
+      const nameless = { id: 54, path: 'x/nameless.mp3', originUuid: uuid, originTrackId: id }
+      const dir = await songs(sounded([nameless, 3]))
+      forgetOrigin(dir, 2)
+      const db = new Database(engineDbPath(dir))
+      db.prepare('UPDATE Track SET originDatabaseUuid = ?, originTrackId = ? WHERE id = 2').run(
+        uuid,
+        id,
+      )
+      db.close()
+      expect(read(dir)).toEqual(told(0, 0))
+    },
+  )
+
+  it('knows a history track with no origin by its song instead', async () => {
+    const dir = await songs(sounded([{ ...GONE, originUuid: null, originTrackId: null }, 3]))
+    forgetOrigin(dir, 2)
+    expect(read(dir)).toEqual(told(3, 0))
+  })
+
+  it('still counts the plays of a history that keeps no title or artist, only handing none on', async () => {
+    const dir = await songs(sounded([GONE, 3], [KEPT, 1]))
+    const db = new Database(engineHistoryPath(dir))
+    db.exec('ALTER TABLE Track DROP COLUMN title; ALTER TABLE Track DROP COLUMN artist;')
+    db.close()
+    expect(read(dir)).toEqual(told(1, 0))
+  })
+})
+
+describe('what makes two Engine tracks the same song', () => {
+  it('ignores case, spacing and the version named in parentheses', () => {
+    expect(engineSongKey('Dj Herbie', 'Move Your Love (Extended)')).toBe(
+      engineSongKey('DJ  HERBIE', ' move your love '),
+    )
+  })
+
+  it('drops a version named with parentheses inside parentheses whole', () => {
+    expect(engineSongKey('A', 'X (Remix (2010))')).toBe(engineSongKey('A', 'X'))
+  })
+
+  it('takes an accent written as one character or as two for the same, so twins are both seen', () => {
+    expect(engineSongKey('Beyonc\u00e9', 'X')).toBe(engineSongKey('Beyonce\u0301', 'X'))
+  })
+
+  it('is no song without an artist or a title', () => {
+    expect(engineSongKey(null, 'X')).toBeNull()
+    expect(engineSongKey('', 'X')).toBeNull()
+    expect(engineSongKey('A', '(Intro)')).toBeNull()
+    expect(engineSongKey('A', null)).toBeNull()
   })
 })
