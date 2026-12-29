@@ -8374,14 +8374,29 @@ describe('App source playlists', () => {
       },
     )
 
+    const saved = () => noticeSaying(i18n.t('notices.prepareSaved', { name: 'Viernes' }))
+
     it('fills it again on Undo and leaves the saved playlist alone', async () => {
       const { store, editPlaylist } = await openList()
       saveAs('Viernes')
-      await waitFor(() => expect(emptied()).toBeDefined())
-      undoEmptied()
+      await waitFor(() => expect(saved()).toBeDefined())
+      fireEvent.click(within(saved()).getByTestId('app-notice-action'))
       await waitFor(() => expect(paths(store)).toEqual(['/m/c.wav', '/m/a.wav']))
       await waitFor(() => expect(count()).toHaveTextContent('2'))
       expect(editPlaylist).toHaveBeenCalledOnce()
+    })
+
+    // Two cards, the front one reading "Prepare emptied", looked like the picks were thrown away.
+    it('says where the tracks went in one notice, not that Prepare was emptied', async () => {
+      const report = { added: 2, already: 0, notInCollection: 0, ambiguous: 0 }
+      await openList(
+        'rekordbox',
+        vi.fn(async () => ({ applied: true as const, report })),
+      )
+      saveAs('Viernes')
+      await waitFor(() => expect(saved()).toBeDefined())
+      expect(screen.getAllByTestId('app-notice')).toHaveLength(1)
+      expect(emptied()).toBeUndefined()
     })
 
     it('empties it too when the program is open and the playlist waits in its queue', async () => {

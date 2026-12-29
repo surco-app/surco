@@ -547,7 +547,8 @@
     "unpreparedMany_one": "{{count}} トラックを準備から削除しました",
     "unpreparedMany_other": "{{count}} トラックを準備から削除しました",
     "prepareFailed": "準備を保存できませんでした",
-    "prepareEmptied": "準備を空にしました"
+    "prepareEmptied": "準備を空にしました",
+    "prepareSaved": "「{{name}}」に保存しました"
   },
   "newTracks": {
     "prompt_one": "「{{folder}}」に新しいトラックが {{count}} 件あります",

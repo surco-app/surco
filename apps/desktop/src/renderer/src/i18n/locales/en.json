@@ -547,7 +547,8 @@
     "unpreparedMany_one": "{{count}} track is no longer in Prepare",
     "unpreparedMany_other": "{{count}} tracks are no longer in Prepare",
     "prepareFailed": "Prepare could not be saved",
-    "prepareEmptied": "Prepare emptied"
+    "prepareEmptied": "Prepare emptied",
+    "prepareSaved": "Saved to “{{name}}”"
   },
   "newTracks": {
     "prompt_one": "{{count}} new track in “{{folder}}”",

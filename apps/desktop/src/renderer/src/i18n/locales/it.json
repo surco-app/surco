@@ -547,7 +547,8 @@
     "unpreparedMany_one": "{{count}} brano non è più in Preparazione",
     "unpreparedMany_other": "{{count}} brani non sono più in Preparazione",
     "prepareFailed": "Impossibile salvare Preparazione",
-    "prepareEmptied": "Preparazione svuotata"
+    "prepareEmptied": "Preparazione svuotata",
+    "prepareSaved": "Salvata in «{{name}}»"
   },
   "newTracks": {
     "prompt_one": "{{count}} brano nuovo in «{{folder}}»",

@@ -547,7 +547,8 @@
     "unpreparedMany_one": "{{count}} pista ja no és a Preparació",
     "unpreparedMany_other": "{{count}} pistes ja no són a Preparació",
     "prepareFailed": "No s'ha pogut desar Preparació",
-    "prepareEmptied": "Preparació buida"
+    "prepareEmptied": "Preparació buida",
+    "prepareSaved": "Desada a «{{name}}»"
   },
   "newTracks": {
     "prompt_one": "{{count}} pista nova a «{{folder}}»",
