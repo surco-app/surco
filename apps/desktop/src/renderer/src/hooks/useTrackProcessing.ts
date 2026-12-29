@@ -46,12 +46,14 @@ import {
 } from '../lib/destination'
 import { exportedPatch } from '../lib/export'
 import { missingRequiredOf, requiredFieldsOf } from '../lib/fields'
+import { folderOf } from '../lib/filename'
 import { clearHiddenProvenance, sanitizeMeta } from '../lib/hygiene'
 import { cleanIpcError, errorKeyOf, isFileInUseMessage, mainErrorMessage } from '../lib/ipcError'
 import { keptFormatOf, type LibraryCopyRef } from '../lib/libraryCopy'
 import { diskMeta } from '../lib/listReviewEntries'
 import { musicMayBeBack } from '../lib/musicMayBeBack'
 import { renderOutputName } from '../lib/outputName'
+import { isMacOS } from '../lib/platform'
 import { withCachedQualityTag } from '../lib/qualityTag'
 import {
   declickApplied,
@@ -125,6 +127,9 @@ interface Params {
   // (ProcessResult.originalKept): one a format change could not retire, or a source Remove the
   // source file kept, on purpose or because it could not be removed.
   onOriginalKept?: (name: string) => void
+  // Main wrote only a copy of a file a library uses, and the rest the job asked for (replacing
+  // another file, its playlists, Apple Music) was left undone.
+  onLibraryCopied?: (name: string) => void
   onOriginalHeld?: (name: string, programs: DjProgram[], renamed: boolean) => void
   // The file kept its name because these programs could not follow (ProcessResult.nameHeldBy).
   onNameHeld?: (name: string, programs: DjProgram[]) => void
@@ -249,6 +254,7 @@ export function useTrackProcessing({
   onOldMusicCopyKept,
   onAppleMusicFailed,
   onOriginalKept,
+  onLibraryCopied,
   onOriginalHeld,
   onNameHeld,
   onMusicNameLeftMarked,
@@ -736,7 +742,23 @@ export function useTrackProcessing({
             ? track.normalize && { ...track.normalize, sideUnmeasured: true }
             : (level ?? normalizeApplied(track, normalizeOverride, settings?.normalize)),
           declickApplied(track, declickOverride, settings?.declick),
+          !!copy || !!result.libraryHeld,
         )
+        if (result.libraryHeld) {
+          // The row is a library one from here on, where a retry with no destination would
+          // replace the master this run left alone.
+          ranDestinations.current.set(
+            id,
+            folderOf(result.outputPath) === folderOf(track.inputPath) ? 'beside' : 'folder',
+          )
+          const wantedMusic =
+            isMacOS() &&
+            jobFormat !== 'flac' &&
+            (destination?.addToAppleMusic ?? settings?.addToAppleMusic)
+          const wantedPlaylists = Object.values(track.playlists ?? {}).some((p) => p?.targets)
+          if (replacesPath || track.musicPersistentId || wantedMusic || wantedPlaylists)
+            onLibraryCopied?.(track.listLabel)
+        }
         // Main found a library using a file the job did not mark and kept it in its folder.
         // The row says so in a state of its own, and from now on wears the library button.
         const kept = result.keptInPlace

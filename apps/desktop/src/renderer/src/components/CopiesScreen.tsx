@@ -13,6 +13,7 @@ import type {
 import { baseName } from '../lib/baseName'
 import { PRIMARY_BUTTON_SMALL, SECONDARY_BUTTON_SMALL } from '../lib/buttons'
 import { type ProgramState, programState } from '../lib/copiesView'
+import { folderOf } from '../lib/filename'
 import { useOpenSettings } from '../lib/openSettingsContext'
 import { isWindows } from '../lib/platform'
 import {
@@ -88,11 +89,6 @@ export function formatBytes(bytes: number, lng: string): string {
   }
   const digits = i >= 2 ? 1 : 0
   return `${value.toLocaleString(lng, { maximumFractionDigits: digits })} ${units[i]}`
-}
-
-function folderOf(path: string): string {
-  const cut = Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\'))
-  return cut > 0 ? path.slice(0, cut) : path
 }
 
 function daysBefore(days: number): string {

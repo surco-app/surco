@@ -106,6 +106,20 @@ describe('followPrepared', () => {
     expect(paths(store.list().traktor)).toEqual(['/m/New name.aiff'])
   })
 
+  // macOS and Windows find the old spelling at the new file: taken as still there, the track
+  // kept a path no program lists any more and went out of Prepare without a word.
+  it('follows a track whose name only changes its capitals', async () => {
+    const store = createPrepareStore(await fileIn())
+    store.add('engine', [{ path: '/m/tiesto - adagio.flac' }, b])
+    followPrepared(
+      store,
+      { inputPath: '/m/tiesto - adagio.flac' },
+      { outputPath: '/m/Tiesto - Adagio.flac' },
+      () => true,
+    )
+    expect(paths(store.list().engine)).toEqual(['/m/Tiesto - Adagio.flac', '/m/b.flac'])
+  })
+
   it('follows the track a conversion replaces', async () => {
     const store = createPrepareStore(await fileIn())
     store.add('engine', [a, b])

@@ -20,3 +20,11 @@ export function preparedEntriesFor(
   })
   return [...new Set(rows)]
 }
+
+// The picks behind the rows on show.
+export function heldIn(
+  shown: readonly SourcePlaylistEntry[],
+  tracks: readonly PreparedTrack[],
+): PreparedTrack[] {
+  return tracks.filter((track) => preparedEntriesFor(shown, [track]).length > 0)
+}

@@ -125,7 +125,7 @@ export function SplitSideSearch({
     all[next].focus()
   }
 
-  const empty = noResultsText(tr, searchProviders)
+  const empty = noResultsText(tr, searchProviders, browser.failedSources)
   return (
     <div data-testid="split-side-search" className={`flex flex-col ${className}`}>
       <SearchInput

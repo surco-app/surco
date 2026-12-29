@@ -367,6 +367,18 @@ describe('CuesSection folded', () => {
     expect(screen.getByTestId('cues-save')).toBeDisabled()
   })
 
+  // The discard button came in with the first mark, and the row it no longer fitted in broke in
+  // two under the pointer that was marking.
+  it('holds the room of the discard button from the start, so marking does not break the row', async () => {
+    setup()
+    await ready()
+    const save = screen.getByTestId('cues-folded-save')
+    expect(save).toHaveAttribute('data-discard-room', 'true')
+    placeAtPlayhead()
+    expect(screen.getByTestId('cues-discard').nextElementSibling).toBe(save)
+    expect(save).toHaveAttribute('data-discard-room', 'false')
+  })
+
   it('undoes one step with the undo button right before Guardar, enabled only with something to undo, as ⌘Z does', async () => {
     setup()
     await ready()
@@ -432,6 +444,21 @@ describe('CuesSection folded', () => {
       screen.getByTestId('cue-detail-to-call').compareDocumentPosition(add) &
         Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy()
+  })
+
+  // The count takes the free width of the row: gone with its text at the last CALL, + CALL jumped
+  // across the row from under the pointer while the track played.
+  it('keeps the room of the bars to the CALL once the head is past the last one', async () => {
+    setup({ activeCueFlow: 'manual' })
+    await ready()
+    seekStrip(128)
+    fireEvent.click(screen.getByTestId('cues-add-call'))
+    seekStrip(64)
+    const room = screen.getByTestId('cue-detail-to-call-room')
+    expect(room).toContainElement(screen.getByTestId('cue-detail-to-call'))
+    seekStrip(200)
+    expect(screen.queryByTestId('cue-detail-to-call')).toBeNull()
+    expect(screen.getByTestId('cue-detail-to-call-room')).toBe(room)
   })
 
   it('plays from the folded section and stops when the track changes', async () => {

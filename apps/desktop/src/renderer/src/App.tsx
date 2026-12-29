@@ -363,6 +363,7 @@ import {
 } from './lib/playlistView'
 import { playsInYear } from './lib/playsYear'
 import { needsDiscogsPrefetch } from './lib/prefetch'
+import { heldIn } from './lib/prepare'
 import { readingBeforeTotal, similarSweep, sweepTasks } from './lib/progress'
 import { withCachedQualityTag } from './lib/qualityTag'
 import {
@@ -1394,7 +1395,7 @@ export default function App(): React.JSX.Element {
   // marks them beside the playlist's count: a floating notice covered the sidebar it named.
   const [missingFiles, setMissingFiles] = useState<Record<string, number>>({})
   // The search each track of a split side is waiting for its file to be read to take, by path.
-  const splitSearches = useRef(new Map<string, string>())
+  const splitSearches = useRef(new Map<string, { query: string; artist: string }>())
   // The songs whose files new cuts are writing or an undo is putting back, with their recording.
   const recutting = useRef<ReadonlySet<string>>(new Set())
   // The files in Music whose row left the list: an undo of the cuts that wrote one must not
@@ -2815,6 +2816,7 @@ export default function App(): React.JSX.Element {
     // single-track convert (the editor button, ⌘⏎) has no summary to show it in.
     onFormatSkipped: (name) => setNotice(tr('notices.formatSkipped', { name })),
     onKeptAsIs: (name) => setNotice(tr('notices.keptAsIs', { name })),
+    onLibraryCopied: (name) => setNotice(tr('notices.libraryCopied', { name })),
     onOriginalKept: (name) => setNotice(tr('notices.originalKept', { name })),
     onOriginalHeld: (name, programs, renamed) =>
       setNotice(
@@ -4809,11 +4811,15 @@ export default function App(): React.JSX.Element {
   >([])
   // Sides just cut, for the render that has the rows of their songs.
   const [cutSides, setCutSides] = useState<{ recordingId: string; result: SideResult }[]>([])
+  const namedBy = (recording: TrackItem): { query: string; artist: string } => ({
+    query: sideQuery(recording),
+    artist: recording.meta.artist,
+  })
   const addSplitTracks = async (recording: TrackItem, result: SideResult): Promise<void> => {
     const { paths, release: match } = result
     // Until they have their release or their search, or they would go out looking for "A1".
     holdAutoMatchPaths(paths)
-    if (!match) for (const path of paths) splitSearches.current.set(path, sideQuery(recording))
+    if (!match) for (const path of paths) splitSearches.current.set(path, namedBy(recording))
     try {
       await addToWorkingList(paths, recording.id)
     } catch (e) {
@@ -5013,7 +5019,11 @@ export default function App(): React.JSX.Element {
       setSplitMatches((prev) => [...prev, { paths, match: { ...release, entries }, ofRecut: true }])
     } else
       written.forEach(({ from }, i) => {
-        splitSearches.current.set(paths[i], from?.query ?? sideQuery(track))
+        // A song cut again keeps its own artist, even one the DJ left empty.
+        splitSearches.current.set(
+          paths[i],
+          from ? { query: from.query, artist: '' } : namedBy(track),
+        )
       })
     void refreshTrash()
     const count = plan.filter((piece) => piece.kind !== 'gone').length
@@ -5156,12 +5166,15 @@ export default function App(): React.JSX.Element {
     },
   )
   // The search the results column opens on: the record the recording names, and none when it
-  // names none. Given to each track as soon as it is read, before it looks for its own name.
+  // names none. Given to each track as soon as it is read, before it looks for its own name,
+  // with the artist of the recording: a song with none cannot be converted.
   const seedSplitSearch = useStableCallback((read: TrackItem[]): void => {
-    for (const { id, inputPath, queryTyped } of read) {
-      const query = splitSearches.current.get(inputPath)
+    for (const { id, inputPath, queryTyped, meta } of read) {
+      const named = splitSearches.current.get(inputPath)
       splitSearches.current.delete(inputPath)
-      if (!queryTyped) updateTrack(id, { query })
+      if (!named) continue
+      if (!queryTyped) updateTrack(id, { query: named.query })
+      if (named.artist && !meta.artist) updateTrack(id, { meta: { ...meta, artist: named.artist } })
     }
     releaseAutoMatchPaths(read.map((t) => t.inputPath))
     if (browser.source === null && settings?.autoMatch && autoMatchAvailable(settings)) {
@@ -5908,12 +5921,16 @@ export default function App(): React.JSX.Element {
       return ownOrderTracks ? ownPositions(ownOrderTracks, visibleRows) : undefined
     }
     if (!numberedTracks) return undefined
-    // Counted with every side open, since a song cut again joins the end of the list.
-    const { rows } = groupSides(numberedTracks, numberedTracks, listedSides, {
+    // Counted with every side open, since a song cut again joins the end of the list. The
+    // recording is no track: numbered, its songs 1, 2 and 3 would read 2, 3 and 4.
+    const { rows, info } = groupSides(numberedTracks, numberedTracks, listedSides, {
       searching: true,
       picked: null,
     })
-    return playlistPositions(rows, visibleRows)
+    return playlistPositions(
+      rows.filter((t) => !info.get(t.id)?.side),
+      visibleRows,
+    )
   }, [inPlayer, playlistOpen, ownOrderTracks, scopeRows, numberedTracks, visibleRows, listedSides])
   const { data: writtenPairs, dataUpdatedAt: writtenPairsAt } = useRekordboxMatching(inRekordbox)
   const queuedMatches = useQueuedMatches(rekordboxQueue.state, writtenPairsAt)
@@ -7348,7 +7365,9 @@ export default function App(): React.JSX.Element {
       await sendToPrepare(program, tracks, (added) => titles.get(added.path) as string)
   })
   const savePrepare = useStableCallback(async (program: DjProgram, name: string) => {
-    const held = preparedLists[program] ?? []
+    // A pick the collection no longer has goes into no playlist, so it stays: taking it out
+    // with the rest would lose it without a word.
+    const held = heldIn(browser.prepared, preparedLists[program] ?? [])
     const tracks = browser.prepared.map((entry) => ({
       contentId: entry.contentId,
       paths: [entry.path as string],

@@ -1038,7 +1038,7 @@ De un disco con caras se toma la cara, o las caras seguidas, que mejor cuadran c
 suena, hasta el disco entero (desde el 29/12/2026, `sideTracks`, `lib/sideRelease.ts`). No se
 prueban tramos sueltos de pistas. Las duraciones del disco guían los cortes también donde dos
 canciones van enlazadas (`cutsForDurations`). Sin disco, las canciones se numeran 1, 2, 3
-(antes A1, A2, A3). Cada fila se puede corregir o dejar sin asignar. Al separar,
+(antes A1, A2, A3) y toman el artista de la grabación. Cada fila se puede corregir o dejar sin asignar. Al separar,
 las pistas asignadas reciben etiquetas y carátula como en la selección múltiple, y un solo
 ⌘Z las quita.
 
@@ -1062,7 +1062,7 @@ de cada archivo. Si algo falla o se cancela no queda ninguno.
 `lib/sideRows.ts`). Sus canciones van debajo, sangradas y siempre en el orden del disco, y la
 flecha o ←/→ la pliegan. Ordenar la coloca por sus propios datos y las canciones viajan con
 ella. Si la búsqueda encuentra una canción se ve también su grabación. La grabación no cuenta como pista
-en los totales ni en los filtros de calidad, y no se convierte nunca. Quitarla quita también sus
+ni lleva número en la lista, no entra en los totales ni en los filtros de calidad, y no se convierte nunca. Quitarla quita también sus
 canciones, con un solo Deshacer. Solo existe en Pistas, no en las bibliotecas de los programas.
 
 **Los ajustes se eligen una vez** (`SideEditor.tsx`). Con la grabación elegida, el editor enseña una sección «Grabación» con
@@ -3072,7 +3072,8 @@ Preparación»). Dentro, Suprimir o «Quitar de Preparación» la sacan. Las pis
 seguidas comparten un aviso y un Deshacer, también con ⌘Z (`offerPrepareUndo`, `App.tsx:6085`).
 
 El menú de la fila tiene «Guardar como playlist» y «Vaciar». Guardar pide el nombre, crea la playlist
-en la raíz del programa con las pistas en orden y vacía Preparación, con un solo aviso que dice
+en la raíz del programa con las pistas en orden y las saca de Preparación (las que la colección ya no
+tiene se conservan, y vuelven a salir si su archivo vuelve), con un solo aviso que dice
 dónde quedaron («Guardada en «nombre»»); Vaciar no pregunta. Los dos se
 deshacen devolviendo las pistas a la lista, y Deshacer no borra la playlist creada (`savePrepare`,
 `App.tsx:7316`; `emptyPrepare`, `:6166`). Guardar solo sale si Surco puede escribir en el programa.
@@ -3725,7 +3726,7 @@ escribe en rekordbox ni en el archivo por su cuenta, y llega al archivo y al pro
 guarda el formulario o se convierte. Solo cuenta pistas de la lista abierta, ya analizadas por su
 programa (cualquiera de los cinco con rejilla leída), con dos CALLs o más y no guardadas sobre la
 rejilla provisional de Surco (`phraseCountBatch.ts:54-71`). Como fuera de rekordbox no hay CALL, en
-la práctica es para pistas de rekordbox.
+la práctica es para pistas de rekordbox. En los demás programas la línea «Frases» solo sale si hay algo que contar.
 
 **Guardar los comentarios** (v1.42.0 solo en rekordbox; desde v1.43.0 también en el archivo).
 Tras «Poner frases en los comentarios», si alguna pista es de rekordbox sale «Guardar N

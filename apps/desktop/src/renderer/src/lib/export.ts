@@ -64,6 +64,8 @@ export function exportedPatch(
   result: ProcessResult,
   normalize?: NormalizeConfig,
   declick?: DeclickConfig,
+  // Only a copy of a library's file was written, and the file itself has none of the edits.
+  copied = false,
 ): Partial<TrackItem> {
   // A removed source went to Originals, so the row follows the output as it follows a
   // rewritten file; the old path would read a file that is no longer there. "Apple Music
@@ -177,10 +179,12 @@ export function exportedPatch(
     processedDeclick: declick,
     // The staged state now lives in the converted file, so nothing is at risk
     // anymore: the session store stops persisting this track and the reopen offer
-    // may expire freely again.
-    diskSignature: trackSignature(settledTrack),
-    fileDate: fullDateOf(track.meta.year) || undefined,
-    cleaned: undefined,
+    // may expire freely again. A library's file that was only copied still lacks it.
+    ...(!copied && {
+      diskSignature: trackSignature(settledTrack),
+      fileDate: fullDateOf(track.meta.year) || undefined,
+      cleaned: undefined,
+    }),
   }
 }
 

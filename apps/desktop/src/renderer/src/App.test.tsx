@@ -8744,15 +8744,16 @@ describe('App source playlists', () => {
       await waitFor(() => expect(count()).toHaveTextContent('1'))
     })
 
-    // The list is Surco's: a track whose file the collection no longer has would stay behind
-    // unseen and come back into the next list.
-    it('also takes out the tracks the collection no longer has', async () => {
+    // It is in no playlist, so taking it out would lose the pick without a word. It shows again
+    // if the collection gets its file back.
+    it('keeps the tracks the collection no longer has', async () => {
       const store = fakePrepare({
         rekordbox: [{ path: '/m/c.wav' }, { path: '/m/gone.wav' }, { path: '/m/a.wav' }],
       })
       await openList('rekordbox', undefined, store)
       saveAs('Viernes')
-      await waitFor(() => expect(paths(store)).toEqual([]))
+      await waitFor(() => expect(paths(store)).toEqual(['/m/gone.wav']))
+      expect(prepareRow()).not.toBeInTheDocument()
     })
 
     it('empties without asking and fills it again on Undo', async () => {
@@ -32533,6 +32534,25 @@ describe('splitting a recorded side', () => {
   const rowKinds = (): (string | null)[] =>
     screen.getAllByTestId('track-row').map((r) => r.getAttribute('data-within') && 'song')
 
+  // Without an artist a song cannot be converted, and the recording already says whose it is.
+  it.each([
+    ['takes the artist of its recording', '', 'Ana'],
+    ['keeps the artist its own file says', 'Berta', 'Berta'],
+  ])('a song split without a release %s', async (_, own, artist) => {
+    await openWindow({
+      readTags: vi.fn(async (path: string) => ({
+        ...emptyMetadata(),
+        artist: pieces.includes(path) ? own : 'Ana',
+      })),
+    })
+    fireEvent.click(screen.getByTestId('split-side-split'))
+    await waitFor(() => expect(rowKinds()).toEqual([null, 'song', 'song']))
+    for (const at of [1, 2]) {
+      fireEvent.click(screen.getAllByTestId('track-row')[at])
+      await waitFor(() => expect(screen.getByTestId('field-artist')).toHaveValue(artist))
+    }
+  })
+
   it('folds the side over its songs and picks it when one of them was picked', async () => {
     await openWindow()
     fireEvent.click(screen.getByTestId('split-side-split'))
@@ -34496,18 +34516,22 @@ describe('splitting a recorded side', () => {
       expect(numbers).toEqual(['A1', 'A2', 'A3', 'A3'])
     }, 15_000)
 
-    // The new songs join the end of the list, and are drawn under their side.
+    // The new songs join the end of the list, and are drawn under their recording, which is no
+    // track: with a number of its own its songs 1, 2 and 3 read 2, 3 and 4.
     it('numbers the rows as they are drawn once two songs are written again', async () => {
       await reopenSide()
       const numbers = () => screen.getAllByTestId('track-number').map((n) => n.textContent)
-      expect(numbers()).toEqual(['1', '2', '3', '4'])
+      expect(numbers()).toEqual(['1', '2', '3'])
       nudge(0)
       await update()
       await waitFor(() => expect(rowKinds()).toEqual([null, 'song', 'song', 'song']))
-      expect(numbers()).toEqual(['1', '2', '3', '4'])
-      // Folded, or narrowed by a search, each keeps the number it has with everything on show.
+      expect(numbers()).toEqual(['1', '2', '3'])
+      const rows = screen.getAllByTestId('track-row')
+      expect(within(rows[0]).queryByTestId('track-number')).toBeNull()
+      expect(within(rows[1]).getByTestId('track-number')).toHaveTextContent('1')
       fireEvent.click(screen.getByTestId('side-fold'))
-      await waitFor(() => expect(numbers()).toEqual(['1']))
+      await waitFor(() => expect(rowKinds()).toEqual([null]))
+      expect(screen.queryByTestId('track-number')).toBeNull()
     }, 15_000)
 
     // The new file sits at the old one's path, and the old wave would be drawn on it.
