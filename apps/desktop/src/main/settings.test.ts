@@ -54,7 +54,6 @@ import {
   MY_FLOW,
   ONE_AT_32,
 } from '../shared/cueFlows'
-import { DJ_COLLECTION_PATH } from '../shared/djSettings'
 import type { Settings } from '../shared/types'
 import {
   configDirHasSettings,
@@ -2007,7 +2006,12 @@ describe('the VirtualDJ library folder', () => {
 
 describe('the collection path of each DJ program', () => {
   it('never travels between machines, since the library lives on this Mac only', () => {
-    for (const key of Object.values(DJ_COLLECTION_PATH)) {
+    for (const key of [
+      'rekordboxDbPath',
+      'traktorNmlPath',
+      'engineLibraryDir',
+      'virtualdjLibraryDir',
+    ]) {
       expect(LOCAL_KEYS).toContain(key)
     }
   })
