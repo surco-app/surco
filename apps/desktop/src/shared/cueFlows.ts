@@ -657,7 +657,3 @@ export function restoreDefaultFlow(flows: CueFlow[], id = DEFAULT_CUE_FLOW_ID): 
   const shipped = BUNDLED_FLOWS.find((b) => b.id === id)
   return flows.map((f) => (shipped && f.id === id ? structuredClone(shipped) : f))
 }
-
-export function followsPoint(flow: CueFlow): boolean {
-  return flow.markPoint || flow.rules.some((r) => r.from === 'drop' || r.when === 'first')
-}
