@@ -264,7 +264,12 @@
           {
             "t": "Intelligente Listen von Surco",
             "s": "Eine Liste aus Regeln über deine Tags, die dein DJ-Programm als normale Playlist sieht.",
-            "d": "Mit „Neue intelligente Liste“ baust du eine Liste aus Regeln über die Tags deiner Dateien, etwa Gruppierung, Genre, BPM, Tonart oder Bewertung. Sie hält sich selbst aktuell und erscheint als normale Playlist in jedem DJ-Programm, das Surco aktualisiert, ob rekordbox, Traktor, Engine DJ, Serato oder VirtualDJ. Jedes Programm bekommt nur die Tracks, die es schon in seiner Sammlung hat. Die Regeln lesen die Tags der Datei, nicht was du nur im Programm änderst. Nur „Wiedergaben“ kommt aus dem jeweiligen Programm, das seine eigenen zählt. Ist das Programm offen, wartet sie, bis du es schließt."
+            "d": "Mit „Neue intelligente Liste“ baust du eine Liste aus Regeln über die Tags deiner Dateien, etwa Gruppierung, Genre, BPM, Tonart oder Bewertung. Sie hält sich selbst aktuell und erscheint als normale Playlist in jedem DJ-Programm, das Surco aktualisiert, ob rekordbox, Traktor, Engine DJ, Serato oder VirtualDJ. Jedes Programm bekommt nur die Tracks, die es schon in seiner Sammlung hat. Die Regeln lesen die Tags der Datei, nicht was du nur im Programm änderst. Nur „Wiedergaben“ kommt aus dem jeweiligen Programm, das seine eigenen zählt. In Engine DJ kannst du nach denen eines Jahres fragen. Ist das Programm offen, wartet sie, bis du es schließt."
+          },
+          {
+            "t": "Vorbereitungsliste",
+            "s": "Die Taste P legt einen Track fürs nächste Set beiseite, ohne eine Playlist zu wählen.",
+            "d": "Du hörst durch und schickst, was dir gefällt, in „Vorbereitung“, mit der Taste P, per Rechtsklick oder durch Ziehen. Das geht in rekordbox, Traktor, Engine DJ, Serato und VirtualDJ. Jedes Programm hat seine eigene Liste, die noch da ist, wenn du Surco wieder öffnest. Am Ende legt „Als Playlist speichern“ sie in deinem Programm an und leert „Vorbereitung“. Bis dahin bleibt dein Programm unberührt."
           },
           {
             "t": "Reihenfolge speichern",

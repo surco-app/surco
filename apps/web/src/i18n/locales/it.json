@@ -264,7 +264,12 @@
           {
             "t": "Le liste smart di Surco",
             "s": "Una lista da regole sui tuoi tag, che il tuo programma DJ vede come una playlist normale.",
-            "d": "Con «Nuova lista smart» crei una lista da regole sui tag dei tuoi file, come raggruppamento, genere, BPM, tonalità o valutazione. Si tiene aggiornata da sola e compare come una playlist normale in ogni programma DJ che Surco aggiorna, che sia rekordbox, Traktor, Engine DJ, Serato o VirtualDJ. Ogni programma riceve solo i brani che ha già nella sua collezione. Le regole leggono i tag del file, non ciò che cambi solo dentro il programma. Solo «Riproduzioni» viene da ogni programma, che conta le sue. Se il programma è aperto, aspetta che tu lo chiuda."
+            "d": "Con «Nuova lista smart» crei una lista da regole sui tag dei tuoi file, come raggruppamento, genere, BPM, tonalità o valutazione. Si tiene aggiornata da sola e compare come una playlist normale in ogni programma DJ che Surco aggiorna, che sia rekordbox, Traktor, Engine DJ, Serato o VirtualDJ. Ogni programma riceve solo i brani che ha già nella sua collezione. Le regole leggono i tag del file, non ciò che cambi solo dentro il programma. Solo «Riproduzioni» viene da ogni programma, che conta le sue. In Engine DJ puoi chiedere quelle di un anno. Se il programma è aperto, aspetta che tu lo chiuda."
+          },
+          {
+            "t": "Lista di preparazione",
+            "s": "Il tasto P mette da parte un brano per il prossimo set, senza scegliere una playlist.",
+            "d": "Ascolti e mandi in «Preparazione» quello che ti piace, con il tasto P, con il tasto destro o trascinando. Funziona in rekordbox, Traktor, Engine DJ, Serato e VirtualDJ. Ogni programma ha la sua lista, che ritrovi quando riapri Surco. Alla fine «Salva come playlist» la crea nel tuo programma e lascia «Preparazione» vuota. Fino ad allora il tuo programma non viene toccato."
           },
           {
             "t": "Salva quest'ordine",

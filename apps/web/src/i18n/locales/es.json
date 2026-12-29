@@ -264,7 +264,12 @@
           {
             "t": "Listas inteligentes de Surco",
             "s": "Una lista por reglas sobre tus etiquetas, que tu programa DJ ve como una playlist normal.",
-            "d": "Con «Nueva lista inteligente» creas una lista por reglas sobre las etiquetas de tus archivos, como Agrupación, género, BPM, tonalidad o puntuación. Se mantiene al día sola y aparece como una playlist normal en cada programa DJ que Surco actualiza, sea rekordbox, Traktor, Engine DJ, Serato o VirtualDJ. Cada programa recibe solo las pistas que ya tiene en su colección. Las reglas leen las etiquetas del archivo, no lo que cambies solo dentro del programa. Solo «Reproducciones» sale de cada programa, que cuenta las suyas. Si el programa está abierto, espera a que lo cierres."
+            "d": "Con «Nueva lista inteligente» creas una lista por reglas sobre las etiquetas de tus archivos, como Agrupación, género, BPM, tonalidad o puntuación. Se mantiene al día sola y aparece como una playlist normal en cada programa DJ que Surco actualiza, sea rekordbox, Traktor, Engine DJ, Serato o VirtualDJ. Cada programa recibe solo las pistas que ya tiene en su colección. Las reglas leen las etiquetas del archivo, no lo que cambies solo dentro del programa. Solo «Reproducciones» sale de cada programa, que cuenta las suyas. En Engine DJ puedes pedir las de un año. Si el programa está abierto, espera a que lo cierres."
+          },
+          {
+            "t": "Lista de preparación",
+            "s": "La tecla P aparta una pista para la próxima sesión, sin elegir playlist.",
+            "d": "Vas escuchando y mandas a «Preparación» lo que te gusta, con la tecla P, con clic derecho o arrastrando. Funciona en rekordbox, Traktor, Engine DJ, Serato y VirtualDJ. Cada programa tiene su lista, que sigue ahí al reabrir Surco. Al terminar, «Guardar como playlist» la crea en tu programa y deja «Preparación» vacía. Hasta entonces tu programa no se toca."
           },
           {
             "t": "Guardar este orden",
