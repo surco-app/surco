@@ -120,9 +120,9 @@ De arriba abajo, como el editor de cues:
 
 1. **La pista**, con el botón de reducir a la derecha.
 2. **El nombre de la sección y lo que ha encontrado**, con sus cifras a la derecha.
-3. **La canción entera** en una tira de 40 px, solo si la onda tiene zoom.
+3. **La canción entera** en una tira de 40 px, si debajo hay una onda. Su caja sale con zoom, y en Recorte hay una por carril.
 4. **La onda o la gráfica**, con todo el alto que sobra. Su lienzo se mide con `useBoxRaster`.
-5. **Los controles**, al pie, con el zoom a la derecha.
+5. **Los controles**, al pie, con el zoom a la derecha. Los datos van en una fila, con `FactList` y `row`.
 
 Una selección de varias pistas no tiene onda y conserva la composición de la columna.
 
