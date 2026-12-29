@@ -605,7 +605,6 @@ describe('listScopeFlags', () => {
     tracks: [A, B, C],
     showListPositions: true,
     autoAnalyze: false,
-    analyzeAsked: false,
     filterSelection: EMPTY_FILTER,
     librarySource: null,
     sourceProgram: null,
@@ -743,10 +742,8 @@ describe('listScopeFlags', () => {
   it('measures grids and the library copy with the analysis or their own filter', () => {
     const idle = listScopeFlags(ctx())
     expect([idle.measuringGrid, idle.measuringLibrary]).toEqual([false, false])
-    for (const over of [{ autoAnalyze: true }, { analyzeAsked: true }]) {
-      const flags = listScopeFlags(ctx(over))
-      expect([flags.measuringGrid, flags.measuringLibrary]).toEqual([true, true])
-    }
+    const all = listScopeFlags(ctx({ autoAnalyze: true }))
+    expect([all.measuringGrid, all.measuringLibrary]).toEqual([true, true])
     const grid = listScopeFlags(ctx({ filterSelection: { ...EMPTY_FILTER, attention: 'badGrid' } }))
     expect([grid.measuringGrid, grid.measuringLibrary]).toEqual([true, false])
     const library = listScopeFlags(

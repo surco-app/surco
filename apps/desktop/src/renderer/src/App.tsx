@@ -1252,8 +1252,9 @@ export default function App(): React.JSX.Element {
   // never re-runs the search; cleared on failure so a transient error can retry.
   const discogsPrefetched = useRef<Set<string>>(new Set())
   const autoAnalyzeHeld = useRef<TrackItem[]>([])
-  // Analyze was pressed this session, which brings the measuring the filters need along.
-  const [analyzeAsked, setAnalyzeAsked] = useState(false)
+  // The tracks Analyze was pressed on this session: their grids and their copies in the library
+  // are measured along with the quality, and nobody else's.
+  const [analyzeAsked, setAnalyzeAsked] = useState<ReadonlySet<string>>(() => new Set())
   const [autoAnalyzeHeldCount, setAutoAnalyzeHeldCount] = useState(0)
   // The failures behind the standing error card. The toast is keyed, so a batch that
   // breaks on thirty tracks collapses onto one card — which is why the card has to carry
@@ -3573,7 +3574,6 @@ export default function App(): React.JSX.Element {
     tracks,
     showListPositions,
     autoAnalyze: settings?.autoAnalyze,
-    analyzeAsked,
     filterSelection,
     librarySource,
     sourceProgram,
@@ -3763,19 +3763,16 @@ export default function App(): React.JSX.Element {
         (programOf(contentId) === 'traktor' && /\.mp3$/i.test(playlistPathOf?.get(trackId) ?? '')),
     )
   }, [playlistContentOf, playlistPathOf])
-  const checkedGridEntries = useMemo(
-    () =>
-      measuringGrid || !batchCuesShown
-        ? gridEntries
-        : gridEntries.filter(([trackId]) => selectedIdSet.has(trackId)),
-    [measuringGrid, batchCuesShown, gridEntries, selectedIdSet],
-  )
-  const gridChecks = useGridChecks(checkedGridEntries, measuringGrid || batchCuesShown)
+  const gridsAsked = useMemo(() => {
+    if (measuringGrid) return true
+    return batchCuesShown ? new Set([...analyzeAsked, ...selectedIdSet]) : analyzeAsked
+  }, [measuringGrid, batchCuesShown, analyzeAsked, selectedIdSet])
+  const gridChecks = useGridChecks(gridEntries, gridsAsked)
   const gridCheckOf = gridChecks.checkOfContent
   const libraryCopyVerdicts = useLibraryCopyVerdicts(
     scopeTracks,
     comparesLibraryCopy ? libraryIndex : null,
-    measuringLibrary,
+    measuringLibrary || analyzeAsked,
   )
   const silentEntries = useMemo(
     () => [...(playlistContentOf?.values() ?? [])].filter((id) => programOf(id) === 'rekordbox'),
@@ -4647,7 +4644,7 @@ export default function App(): React.JSX.Element {
   const onFillAll = useStableCallback(() => askFillAll(bulkTracksRef.current))
   const onFindReplace = useStableCallback(overlays.openFindReplace)
   const onAnalyzeAll = useStableCallback(() => {
-    setAnalyzeAsked(true)
+    setAnalyzeAsked((asked) => new Set([...asked, ...bulkTracksRef.current.map((t) => t.id)]))
     analyzeAllQuality()
   })
   const autoMatchTracks = useStableCallback((targets: TrackItem[]) => {
@@ -8294,16 +8291,11 @@ export default function App(): React.JSX.Element {
   }, [bulkTracks, listedTracks, tracksView])
   const allAnalyzed = useMemo(
     () =>
-      !bulkVerdicts.some(needsAnalysis) &&
-      gridChecks.done >= checkedGridEntries.length &&
-      libraryCopyVerdicts.done >= libraryCopyVerdicts.total,
-    [
-      bulkVerdicts,
-      gridChecks.done,
-      checkedGridEntries.length,
-      libraryCopyVerdicts.done,
-      libraryCopyVerdicts.total,
-    ],
+      !bulkVerdicts.some(
+        (t) =>
+          needsAnalysis(t) || gridChecks.unmeasured(t.id) || libraryCopyVerdicts.unmeasured(t.id),
+      ),
+    [bulkVerdicts, gridChecks, libraryCopyVerdicts],
   )
 
   // Move keyboard focus between the three columns. The targets are found by their stable
@@ -8461,7 +8453,8 @@ export default function App(): React.JSX.Element {
       processOne: convertSelected,
       askConvertAll,
       cancelAnalysis,
-      analyzeAllQuality,
+      analyzeAllQuality: onAnalyzeAll,
+      allAnalyzed,
       cancelAutoMatch,
       enqueueAutoMatch: autoMatchTracks,
       addTrackToAppleMusic,
@@ -9348,7 +9341,7 @@ export default function App(): React.JSX.Element {
                             qualityTally={qualityTally}
                             gridMeasure={{
                               offered: gridEntries.length > 0,
-                              measuring: measuringGrid,
+                              measuring: gridChecks.measuring,
                               done: gridChecks.done,
                               total: gridEntries.length,
                             }}
@@ -9356,7 +9349,7 @@ export default function App(): React.JSX.Element {
                               comparesLibraryCopy
                                 ? {
                                     offered: libraryCopyVerdicts.total > 0,
-                                    measuring: measuringLibrary,
+                                    measuring: libraryCopyVerdicts.measuring,
                                     done: libraryCopyVerdicts.done,
                                     total: libraryCopyVerdicts.total,
                                   }
