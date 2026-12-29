@@ -17,6 +17,7 @@ import { ALL_TRACKS_ID } from '../../../shared/allTracks'
 import type { DjProgram } from '../../../shared/djProgram'
 import { engineSmartListUuid } from '../../../shared/engineContent'
 import { MATCHING_ID } from '../../../shared/matching'
+import { PREPARE_ID } from '../../../shared/prepare'
 import { RECENTLY_ADDED_ID } from '../../../shared/recentlyAdded'
 import { TO_REVIEW_ID } from '../../../shared/toReview'
 import { travellingTree } from '../../../shared/transferPlan'
@@ -569,6 +570,7 @@ export const SourceTree = memo(function SourceTree({
     const all = node.id === ALL_TRACKS_ID
     const matching = node.id === MATCHING_ID
     const review = node.id === TO_REVIEW_ID
+    const prepare = node.id === PREPARE_ID
     const surco = smart?.idsHere.has(node.id) === true
     // To the program a Surco list is a plain playlist, whatever flag a reader may set on it.
     const nativeSmart = node.smart === true && !surco
@@ -577,7 +579,9 @@ export const SourceTree = memo(function SourceTree({
     const movableSmart = nativeSmart && engineSmartListUuid(node.id) !== null
     const pendingNode = isPendingNode(node.id)
     const nodeEdit =
-      recent || all || matching || review || nativeSmart || pendingNode ? undefined : edit
+      recent || all || matching || review || prepare || nativeSmart || pendingNode
+        ? undefined
+        : edit
     const fixedAs = fixed?.(node) ?? null
     const canDrag =
       Boolean(edit?.onMove) &&
@@ -586,6 +590,7 @@ export const SourceTree = memo(function SourceTree({
       !all &&
       !matching &&
       !review &&
+      !prepare &&
       (!nativeSmart || movableSmart) &&
       fixedAs === null &&
       !pendingNode &&
@@ -605,6 +610,7 @@ export const SourceTree = memo(function SourceTree({
       !all &&
       !matching &&
       !review &&
+      !prepare &&
       !node.library &&
       !pendingNode
     // Surco's own views are not the DJ's sets, and a smart list or a library's own playlist
@@ -618,6 +624,7 @@ export const SourceTree = memo(function SourceTree({
       !recent &&
       !matching &&
       !review &&
+      !prepare &&
       !nativeSmart &&
       !surco &&
       !node.unsupported &&
@@ -633,6 +640,7 @@ export const SourceTree = memo(function SourceTree({
         all ||
         matching ||
         review ||
+        prepare ||
         (nativeSmart && !movableSmart) ||
         // A Serato crate dropped on a crate nests inside it, and a Surco list holds only
         // what its rules pick.
@@ -817,6 +825,14 @@ export const SourceTree = memo(function SourceTree({
                   <History
                     size={13}
                     data-testid="source-node-review-icon"
+                    className="shrink-0 text-fg-faint"
+                    aria-hidden="true"
+                  />
+                )}
+                {prepare && (
+                  <ListPlus
+                    size={13}
+                    data-testid="source-node-prepare-icon"
                     className="shrink-0 text-fg-faint"
                     aria-hidden="true"
                   />

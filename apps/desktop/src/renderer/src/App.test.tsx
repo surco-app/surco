@@ -39,6 +39,7 @@ import { gridReviewKey } from '../../shared/gridReview'
 import { MATCHING_ID } from '../../shared/matching'
 import { emptyMetadata } from '../../shared/metadata'
 import { withPhraseCount } from '../../shared/phraseCount'
+import { PREPARE_ID } from '../../shared/prepare'
 import { RECENTLY_ADDED_ID } from '../../shared/recentlyAdded'
 import { DEFAULT_SESSION_WIZARD } from '../../shared/sessionSettings'
 import { trackRanges } from '../../shared/sideCuts'
@@ -97,6 +98,7 @@ import {
   type TrashOne,
 } from './test/api'
 import { fakeDataTransfer, installDragEvent } from './test/drag'
+import { fakePrepare } from './test/prepare'
 import { savedRead } from './test/savedRead'
 import { hoverTooltip } from './test/tooltip'
 
@@ -587,6 +589,7 @@ function setApi(over: Record<string, unknown> = {}): void {
     copiesStatus: vi.fn<Api['copiesStatus']>().mockResolvedValue([]),
     onCopiesChanged: vi.fn<Api['onCopiesChanged']>(() => () => {}),
     onReplacedChanged: () => () => {},
+    prepare: fakePrepare(),
     gridReviews: {
       list: async () => ({ entries: [], accepted: {} }),
       add: async () => {},
@@ -7568,6 +7571,38 @@ describe('App source playlists', () => {
     fireEvent.click(await screen.findByTestId('source-node-f'))
     await screen.findByTestId('track-separator-s1')
   }
+
+  describe('Prepare', () => {
+    const prepare = () => fakePrepare({ rekordbox: [{ path: '/m/c.wav' }, { path: '/m/a.wav' }] })
+
+    it.each(['Lista', 'the player'])(
+      'opens Prepare in %s as any playlist, with no reorder on its rows',
+      async (view) => {
+        await openFactory({ prepare: prepare() })
+        if (view === 'the player') {
+          fireEvent.click(screen.getByTestId('player-switch-player'))
+          await screen.findByTestId('list-columns')
+        }
+        fireEvent.click(await screen.findByTestId(`source-node-${PREPARE_ID}`))
+        await waitFor(() =>
+          expect(titles()).toEqual([
+            expect.stringContaining('Charlie'),
+            expect.stringContaining('Alpha'),
+          ]),
+        )
+        expectNoReorderLine()
+      },
+    )
+
+    it('never offers Prepare among the playlists to add a track to', async () => {
+      await openFactory({ prepare: prepare() })
+      await screen.findByTestId(`source-node-${PREPARE_ID}`)
+      fireEvent.contextMenu(screen.getAllByTestId('track-row')[0])
+      fireEvent.click(await screen.findByTestId('track-menu-add-to'))
+      expect(screen.getByTestId('track-menu-playlist-h')).toBeInTheDocument()
+      expect(screen.queryByTestId(`track-menu-playlist-${PREPARE_ID}`)).not.toBeInTheDocument()
+    })
+  })
 
   describe('numbers and Renumerar in the player', () => {
     const toPlayer = async () => {

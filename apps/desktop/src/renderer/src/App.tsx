@@ -39,6 +39,7 @@ import { pairsOfBlocks } from '../../shared/matchingBlocks'
 import { type PairSuggestion, pairKey } from '../../shared/matchingSuggestions'
 import { emptyMetadata } from '../../shared/metadata'
 import { type CommentMode, phrasedComment } from '../../shared/phraseCount'
+import { PREPARE_ID } from '../../shared/prepare'
 import { RECENTLY_ADDED_ID } from '../../shared/recentlyAdded'
 import type { ReplaceShift } from '../../shared/replaceShift'
 import { blockRefs } from '../../shared/separatorRefs'
@@ -181,6 +182,7 @@ import { usePlaybackSounding } from './hooks/usePlaybackSounding'
 import { usePlayer } from './hooks/usePlayer'
 import { usePlayerColumns } from './hooks/usePlayerColumns'
 import { usePlaylistReadPriority } from './hooks/usePlaylistReadPriority'
+import { usePreparedLists } from './hooks/usePreparedLists'
 import { useProgramsAvailable } from './hooks/useProgramsAvailable'
 import { usePruneSelection } from './hooks/usePruneSelection'
 import { useQualityAnalysis } from './hooks/useQualityAnalysis'
@@ -1330,6 +1332,7 @@ export default function App(): React.JSX.Element {
   const removalSeq = useRef(0)
   const heldCovers = () => [...metaUndo.heldCovers(), ...listUndoCovers.current.flat()]
   const replacedEntries = useReplacedTracks()
+  const preparedLists = usePreparedLists()
   const gridReviews = useGridReviews(settings ?? undefined)
   useRejudgedGridAsides(gridReviews, settings?.cueGridTolerance ?? DEFAULT_CUE_GRID_TOLERANCE)
   const [selectedPaths, setSelectedPaths] = useState<ReadonlySet<string>>(NO_SELECTED_PATHS)
@@ -1339,6 +1342,7 @@ export default function App(): React.JSX.Element {
   const browser = useSourceBrowser({
     matchingPathPairs,
     replacedEntries,
+    preparedLists,
     gridReviews: gridReviews.entries,
     selectedPaths,
     hiddenSources,
@@ -7491,7 +7495,11 @@ export default function App(): React.JSX.Element {
     const nodes = travellingTree(
       sourceProgram,
       (browser.tree ?? []).filter(
-        (n) => n.id !== RECENTLY_ADDED_ID && n.id !== TO_REVIEW_ID && n.id !== MATCHING_ID,
+        (n) =>
+          n.id !== RECENTLY_ADDED_ID &&
+          n.id !== TO_REVIEW_ID &&
+          n.id !== PREPARE_ID &&
+          n.id !== MATCHING_ID,
       ),
       true,
       smartTree.smart?.idsHere,
@@ -7517,6 +7525,7 @@ export default function App(): React.JSX.Element {
           h.node.id !== ALL_TRACKS_ID &&
           h.node.id !== MATCHING_ID &&
           h.node.id !== TO_REVIEW_ID &&
+          h.node.id !== PREPARE_ID &&
           !h.node.smart &&
           !smartTree.smart?.idsHere.has(h.node.id) &&
           fixed?.(h.node) !== 'locked',

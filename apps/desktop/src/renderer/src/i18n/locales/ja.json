@@ -3281,6 +3281,7 @@
     "matchingLoadDecks": "AとBに読み込む",
     "recentlyAdded": "最近追加した項目",
     "toReview": "要確認",
+    "prepare": "準備",
     "search": "プレイリストを検索",
     "loading": "プレイリストを読み込み中…",
     "failed": {

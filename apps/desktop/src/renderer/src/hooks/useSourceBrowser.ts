@@ -5,6 +5,7 @@ import { ALL_TRACKS_ID } from '../../../shared/allTracks'
 import { DJ_PROGRAMS, type DjProgram, programOf, RAIL_PROGRAMS } from '../../../shared/djProgram'
 import type { GridReviewEntry } from '../../../shared/gridReview'
 import { MATCHING_ID } from '../../../shared/matching'
+import { PREPARE_ID, type PreparedLists } from '../../../shared/prepare'
 import { RECENTLY_ADDED_ID } from '../../../shared/recentlyAdded'
 import { TO_REVIEW_ID, type ToReviewEntry } from '../../../shared/toReview'
 import type { PlaylistSource, SourceNode, SourcePlaylistEntry } from '../../../shared/types'
@@ -17,6 +18,7 @@ import {
 } from '../lib/appleMusicSource'
 import { matchingEntriesFor } from '../lib/matchingPaths'
 import { takeOwnRemoval } from '../lib/ownRemovals'
+import { preparedEntriesFor } from '../lib/prepare'
 import { openDuringRun, useReviewRun } from '../lib/reviewRun'
 import { SOURCE_PROGRAMS, SOURCE_READ } from '../lib/sourcePrograms'
 import { keepOpenRows, toReviewEntriesFor } from '../lib/toReview'
@@ -27,6 +29,8 @@ const NO_PAIRS: readonly (readonly [string, string])[] = []
 const NO_REPLACED: readonly ToReviewEntry[] = []
 const NO_GRIDS: readonly GridReviewEntry[] = []
 const NO_PATHS: ReadonlySet<string> = new Set()
+const NO_PREPARED: PreparedLists = {}
+const NO_ENTRIES: SourcePlaylistEntry[] = []
 
 import { useStableCallback } from './useStableCallback'
 import { useWindowFocus } from './useWindowFocus'
@@ -40,6 +44,8 @@ export interface SourceBrowser {
   treeFailed: boolean
   // To review's node waits on the whole collection, read about a second after the library.
   toReviewReading: boolean
+  // The open program's prepare list as its library holds it, empty until the collection is read.
+  prepared: SourcePlaylistEntry[]
   libraryMissing: boolean
   entries: SourcePlaylistEntry[] | undefined
   entriesLoading: boolean
@@ -177,6 +183,7 @@ export function useSourceBrowser({
   selectedPaths = NO_PATHS,
   toReviewShown = true,
   player = false,
+  preparedLists = NO_PREPARED,
 }: {
   onPlaylistGone: (name: string, source: PlaylistSource) => void
   hiddenSources: PlaylistSource[]
@@ -189,6 +196,7 @@ export function useSourceBrowser({
   // The decks are on screen: they draw no To review row, nor read the collection to count it,
   // and leave a To review left open for the player to move off.
   player?: boolean
+  preparedLists?: PreparedLists
 }): SourceBrowser {
   const queryClient = useQueryClient()
   const { t: tr } = useTranslation()
@@ -244,10 +252,13 @@ export function useSourceBrowser({
     program !== null &&
     (replacedEntries.some((entry) => entry.pending.includes(program)) ||
       gridReviews.some((entry) => programOf(entry.contentId) === program))
+  // Prepare lists rows of All tracks too, and the decks show it: it is the set being built.
+  const prepareList = program === null ? undefined : preparedLists[program]
+  const prepareHere = (prepareList?.length ?? 0) > 0
   const allForMatching = useQuery({
     queryKey: ['source-playlist', source, ALL_TRACKS_ID],
     queryFn: readAllTracksOf(source as PlaylistSource),
-    enabled: (otherProgram && matchingPathPairs.length > 0) || reviewHere,
+    enabled: (otherProgram && matchingPathPairs.length > 0) || reviewHere || prepareHere,
     staleTime: Number.POSITIVE_INFINITY,
   })
   const otherMatchingEntries = useMemo(
@@ -270,6 +281,14 @@ export function useSourceBrowser({
     [program, reviewHere, replacedEntries, gridReviews, allForMatching.data],
   )
   const reviewCount = toReviewEntries?.length ?? 0
+  const prepareEntries = useMemo(
+    () =>
+      !prepareList?.length
+        ? NO_ENTRIES
+        : allForMatching.data && preparedEntriesFor(allForMatching.data, prepareList),
+    [prepareList, allForMatching.data],
+  )
+  const prepareCount = prepareEntries?.length ?? 0
   const otherCount = otherMatchingEntries?.filter((e) => !e.separator).length
   const matchingCount =
     program === 'rekordbox'
@@ -306,6 +325,7 @@ export function useSourceBrowser({
     shownReview.current = reviewOpen ? rows : undefined
     return rows
   }, [reviewOpen, toReviewEntries, selectedPaths, run])
+  const prepareOpen = program !== null && playlist?.id === PREPARE_ID
   const shownTree = useMemo(
     () =>
       hasRecent && tree.data
@@ -340,6 +360,16 @@ export function useSourceBrowser({
                   },
                 ]
               : []),
+            ...(prepareCount > 0
+              ? [
+                  {
+                    id: PREPARE_ID,
+                    name: tr('sources.prepare'),
+                    kind: 'playlist' as const,
+                    count: prepareCount,
+                  },
+                ]
+              : []),
             ...(matchingCount !== undefined
               ? [
                   {
@@ -361,6 +391,7 @@ export function useSourceBrowser({
       toReviewShown,
       reviewRows,
       reviewCount,
+      prepareCount,
       matchingCount,
       tr,
     ],
@@ -375,19 +406,24 @@ export function useSourceBrowser({
       queryClient,
       entriesKey,
     ),
-    enabled: source !== null && playlist !== null && !otherMatchingOpen && !reviewOpen,
+    enabled:
+      source !== null && playlist !== null && !otherMatchingOpen && !reviewOpen && !prepareOpen,
     staleTime: Number.POSITIVE_INFINITY,
   })
   const shownEntries = otherMatchingOpen
     ? otherMatchingEntries
     : reviewOpen
       ? reviewRows
-      : entries.data
+      : prepareOpen
+        ? prepareEntries
+        : entries.data
   const shownPending = otherMatchingOpen
     ? otherMatchingEntries === undefined
     : reviewOpen
       ? toReviewEntries === undefined
-      : entries.isPending
+      : prepareOpen
+        ? prepareEntries === undefined
+        : entries.isPending
 
   const hasSeparator = program && SOURCE_PROGRAMS[program].separator
   const separator = useQuery({
@@ -406,9 +442,11 @@ export function useSourceBrowser({
   // gone. The tree stays open where it was, which is the "back to the folder" of the spec,
   // and the caller is told which playlist went, unless Surco itself removed it. A failed
   // re-read keeps the tree it had, so it never reads as a deletion. To review empties
-  // because the DJ reviewed its last track, which is no deletion to tell them about.
+  // because the DJ reviewed its last track, which is no deletion to tell them about, and so
+  // does Prepare when its last track leaves it.
   // All tracks joins the tree only once its count is read, and can be open before that.
   const allTracksUncounted = program !== null && all.data === undefined
+  const prepareUnread = prepareEntries === undefined
   useEffect(() => {
     if (!playlist || !source || !shownTree) return
     const node = findNode(shownTree, playlist.id)
@@ -418,29 +456,32 @@ export function useSourceBrowser({
     }
     if (playlist.id === ALL_TRACKS_ID && allTracksUncounted) return
     if (player && playlist.id === TO_REVIEW_ID) return
+    if (playlist.id === PREPARE_ID && prepareUnread) return
     const wasWaiting =
       lastSeenWaiting.current?.source === source && lastSeenWaiting.current.id === playlist.id
     setPlaylists(({ [source]: _, ...rest }) => rest)
-    if (playlist.id !== TO_REVIEW_ID && !takeOwnRemoval(playlist.id) && !wasWaiting)
+    const surcoList = playlist.id === TO_REVIEW_ID || playlist.id === PREPARE_ID
+    if (!surcoList && !takeOwnRemoval(playlist.id) && !wasWaiting)
       onPlaylistGoneRef.current(playlist.name, source)
-  }, [playlist, source, shownTree, allTracksUncounted, player])
+  }, [playlist, source, shownTree, allTracksUncounted, player, prepareUnread])
 
-  // All tracks read only to count To review: a focus marks it stale instead of reading a
-  // whole collection with previews on every alt-tab; opening the node reads it again.
+  // All tracks read only to count To review or Prepare: a focus marks it stale instead of
+  // reading a whole collection with previews on every alt-tab; opening the node reads it again.
   const allTracksKey = ['source-playlist', source, ALL_TRACKS_ID]
   const onlyCounted =
-    reviewHere &&
+    (reviewHere || prepareHere) &&
     !(otherProgram && matchingPathPairs.length > 0) &&
     !reviewOpen &&
+    !prepareOpen &&
     playlist?.id !== ALL_TRACKS_ID
   useEffect(() => {
-    if (reviewOpen)
+    if (reviewOpen || prepareOpen)
       queryClient.refetchQueries({
         queryKey: ['source-playlist', source, ALL_TRACKS_ID],
         exact: true,
         stale: true,
       })
-  }, [reviewOpen, source, queryClient])
+  }, [reviewOpen, prepareOpen, source, queryClient])
 
   const rereadLibraries = useStableCallback(() => {
     // Another view showing the same read (the cue flow preview's track picker) still gets
@@ -488,6 +529,7 @@ export function useSourceBrowser({
         : shownTree,
     treeFailed: tree.isError,
     toReviewReading: reviewHere && allForMatching.isLoading,
+    prepared: prepareEntries ?? NO_ENTRIES,
     libraryMissing:
       program !== null && SOURCE_PROGRAMS[program].missingLibraryCheck && found[program] === false,
     entries: shownEntries,

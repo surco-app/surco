@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { ALL_TRACKS_ID } from '../../../shared/allTracks'
 import { MATCHING_ID } from '../../../shared/matching'
+import { PREPARE_ID } from '../../../shared/prepare'
 import { RECENTLY_ADDED_ID } from '../../../shared/recentlyAdded'
 import { TO_REVIEW_ID } from '../../../shared/toReview'
 import type { SourceNode } from '../../../shared/types'
@@ -1371,6 +1372,27 @@ describe('SourceTree Matching', () => {
     fireEvent.drop(node(), { dataTransfer: dt })
     expect(edit.onMove).not.toHaveBeenCalled()
     expect(onOuterDrop).not.toHaveBeenCalled()
+  })
+})
+
+describe('SourceTree Prepare', () => {
+  const PREPARE: SourceNode = { id: PREPARE_ID, name: 'Prepare', kind: 'playlist', count: 4 }
+  const node = () => screen.getByTestId(`source-node-${PREPARE_ID}`)
+
+  // It is Surco's own list, not a playlist of the DJ program: a rename, a move or a drop would
+  // be sent to a playlist that does not exist there.
+  it('draws Prepare with its icon and its count, and never renames, drags or moves it', () => {
+    const { edit } = setup(null, true, [PREPARE, ...NODES])
+    expect(screen.getByTestId('source-node-prepare-icon')).toBeInTheDocument()
+    expect(screen.getByTestId(`source-node-count-${PREPARE_ID}`)).toHaveTextContent('4')
+    fireEvent.contextMenu(node(), { clientX: 10, clientY: 10 })
+    expect(screen.queryByTestId('source-tree-menu')).not.toBeInTheDocument()
+    expect(node()).not.toHaveAttribute('draggable', 'true')
+    const moved = dragNode('house')
+    over(node(), 24, moved)
+    expect(node()).not.toHaveAttribute('data-drop-target')
+    fireEvent.drop(node(), { dataTransfer: moved })
+    expect(edit.onMove).not.toHaveBeenCalled()
   })
 })
 
