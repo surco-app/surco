@@ -4184,7 +4184,7 @@ function Editing({
     <div
       data-testid="cues-folded-row"
       data-wrap="true"
-      className="mt-2 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 whitespace-nowrap text-xs"
+      className="mt-2 flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 whitespace-nowrap text-xs"
     >
       <CuePlayButton
         playing={audition.playing}
@@ -4229,7 +4229,7 @@ function Editing({
       <div
         data-testid="cues-folded-actions"
         data-wrap="true"
-        className="ml-auto flex shrink-0 items-center gap-1"
+        className="ml-auto flex shrink-0 items-center gap-0.5"
       >
         <button
           type="button"
@@ -4249,7 +4249,7 @@ function Editing({
         <div
           data-testid="cues-folded-save"
           data-discard-room={!discardButton}
-          className="shrink-0 data-[discard-room=true]:pl-7"
+          className="shrink-0 data-[discard-room=true]:pl-6.5"
         >
           {saveSplit}
         </div>
