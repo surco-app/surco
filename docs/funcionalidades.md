@@ -3044,6 +3044,33 @@ porque Surco no leía su colección; desde v1.41.0 la lee entera, título, artis
 (`engineReads.test.ts`), no en un Engine DJ real. Los títulos en alfabetos no latinos no se
 emparejan solos; desde v1.46.0 se pueden buscar a mano desde su línea.
 
+**Lista de preparación.** En las pestañas de rekordbox, Traktor, Engine DJ, Serato y VirtualDJ,
+la tecla P manda la pista señalada, o la selección, a «Preparación», sin elegir destino. Hace lo
+mismo «Añadir a Preparación» en el menú de la pista, la paleta (⌘K) y soltar las pistas sobre la
+fila «Preparación» del árbol, en Lista y en el Reproductor (`add-to-prepare`,
+`shared/shortcutDefaults.ts:78`; `addToPrepare`, `App.tsx:6147`; `dropOnPrepare`, `:7214`). La tecla
+se cambia en Ajustes. Con el foco dentro de Recorte, P sigue recortando; con el foco en una fila
+manda a Preparación aunque Recorte esté abierto. Cada programa tiene la suya, la guarda Surco en
+`prepare.json` y sigue ahí al reabrir la app (`createPrepareStore`, `main/prepareStore.ts:52`); el
+programa no se toca hasta guardarla. Si Surco convierte una pista y cambia su fichero, la lista la
+sigue (`followPrepared`, `:144`). La fila del árbol solo sale cuando lleva pistas, con su cifra; una
+pista que ya no está en la biblioteca del programa deja de salir y de contar, sin aviso
+(`preparedEntriesFor`, `lib/prepare.ts`). La misma pista no entra dos veces («Ya estaba en
+Preparación»). Dentro, Suprimir o «Quitar de Preparación» la sacan. Las pistas mandadas o quitadas
+seguidas comparten un aviso y un Deshacer, también con ⌘Z (`offerPrepareUndo`, `App.tsx:6047`).
+
+El menú de la fila tiene «Guardar como playlist» y «Vaciar». Guardar pide el nombre, crea la playlist
+en la raíz del programa con las pistas en orden y vacía Preparación, con un solo aviso que dice
+dónde quedaron («Guardada en «nombre»»); Vaciar no pregunta. Los dos se
+deshacen devolviendo las pistas a la lista, y Deshacer no borra la playlist creada (`savePrepare`,
+`App.tsx:7268`; `emptyPrepare`, `:6128`). Guardar solo sale si Surco puede escribir en el programa.
+
+Límites: no existe en Apple Music ni en Pistas. Las pistas salen en el orden en que entraron y dentro
+no se reordenan; se ordena la playlist ya guardada. Si el programa no admite alguna pista al guardar,
+la lista se conserva entera. Con el programa abierto la playlist queda en la cola y Preparación se
+vacía ya, así que descartar esa cola no devuelve las pistas. La sesión automática no la ofrece como
+origen. Probado en la app compilada solo con una copia de una biblioteca de Engine DJ.
+
 **El campo Playlists.** En el editor, el grupo «Playlists», debajo del resto de campos, tiene una
 fila por programa (`metadata-playlists`, `MetadataForm.tsx`). La de rekordbox elige en qué playlists está
 cada pista, también sobre varias a la vez, y puede crear una playlist nueva al escribir
@@ -5887,8 +5914,8 @@ avanzar deja de retenerlo, así que uno colgado no deja el Mac despierto toda la
   las marcas que forman parte de la letra en kana, hangul, escrituras índicas y tailandés; en
   cirílico la й no se confunde con la и ni la ї con la і, y la ё se busca como е (`foldText`,
   `lib/normalizeText.ts:6-25`).
-- **49 comandos con atajo rebindable**, con detección de conflictos que bloquea
-  el guardado (`shared/shortcutDefaults.ts:24`). Entre ellos ⌘I, que abre la ventana
+- **77 comandos con atajo rebindable** en macOS (76 en Windows), con detección de conflictos que bloquea
+  el guardado (`shared/shortcutDefaults.ts:28`). Entre ellos ⌘I, que abre la ventana
   Info con la ficha técnica del archivo (también desde la paleta, el menú de la pista
   y el menú Archivo).
 - **Errores traducidos:** los errores del proceso principal y los títulos de sus

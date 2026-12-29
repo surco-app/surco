@@ -36,7 +36,9 @@ export function replacedEntryOf(
 // thousands of rows: each library is indexed by path once, then every entry is a lookup.
 const indexes = new WeakMap<readonly SourcePlaylistEntry[], Map<string, SourcePlaylistEntry>>()
 
-function reviewableByPath(all: readonly SourcePlaylistEntry[]): Map<string, SourcePlaylistEntry> {
+export function reviewableByPath(
+  all: readonly SourcePlaylistEntry[],
+): Map<string, SourcePlaylistEntry> {
   const known = indexes.get(all)
   if (known) return known
   const byPath = new Map<string, SourcePlaylistEntry>()
@@ -57,7 +59,9 @@ const gridsHere = (grids: readonly GridReviewEntry[], program: DjProgram): GridR
 
 // By the program's own handle and not by path: the entry was written with the path of the
 // file in Surco's list, which a converted or renamed track does not share with its row.
-function rowsByContent(all: readonly SourcePlaylistEntry[]): Map<string, SourcePlaylistEntry> {
+export function rowsByContent(
+  all: readonly SourcePlaylistEntry[],
+): Map<string, SourcePlaylistEntry> {
   const byContent = new Map<string, SourcePlaylistEntry>()
   for (const row of all) {
     if (row.separator || row.path === null || row.contentId === undefined) continue

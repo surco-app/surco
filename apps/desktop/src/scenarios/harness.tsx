@@ -156,6 +156,7 @@ import { createQueryClient } from '../renderer/src/lib/queryClient'
 import { musicSource, type ReviewSource } from '../renderer/src/lib/reviewSource'
 import { SettingsProvider } from '../renderer/src/lib/settingsContext'
 import { detectTrim } from '../renderer/src/lib/trim'
+import { fakePrepare } from '../renderer/src/test/prepare'
 import type { TrackItem } from '../renderer/src/types'
 import { trashLimits } from '../shared/backupPolicy'
 import { normalizeImportFields } from '../shared/defaults'
@@ -1177,6 +1178,7 @@ function scenarioApi(
       replace: async () => true,
       onChanged: () => () => {},
     },
+    prepare: fakePrepare(),
     // The tree reads the lists on mount; no scenario makes one yet, so a write fails loud.
     smartLists: {
       list: async () => [],

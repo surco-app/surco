@@ -540,7 +540,17 @@
     "metaReadFailed_one": "Couldn't read the tags of {{count}} file, so only its file name is shown.",
     "metaReadFailed_other": "Couldn't read the tags of {{count}} files, so only their file names are shown.",
     "appliesLater": "Applies when {{program}} closes",
-    "closeNow": "Close now"
+    "closeNow": "Close now",
+    "prepared": "{{title}} is in Prepare",
+    "preparedMany_one": "{{count}} track is in Prepare",
+    "preparedMany_other": "{{count}} tracks are in Prepare",
+    "alreadyPrepared": "Already in Prepare",
+    "unprepared": "{{title}} is no longer in Prepare",
+    "unpreparedMany_one": "{{count}} track is no longer in Prepare",
+    "unpreparedMany_other": "{{count}} tracks are no longer in Prepare",
+    "prepareFailed": "Prepare could not be saved",
+    "prepareEmptied": "Prepare emptied",
+    "prepareSaved": "Saved to “{{name}}”"
   },
   "newTracks": {
     "prompt_one": "{{count}} new track in “{{folder}}”",
@@ -718,7 +728,8 @@
     "playerBPadA": "Deck B pad A",
     "playerBPadB": "Deck B pad B",
     "playerBPadC": "Deck B pad C",
-    "playerBPadD": "Deck B pad D"
+    "playerBPadD": "Deck B pad D",
+    "addToPrepare": "Add to Prepare"
   },
   "trackList": {
     "matchingPartner": "Matches the chosen track",
@@ -3295,6 +3306,7 @@
     "matchingLoadDecks": "Load on A and B",
     "recentlyAdded": "Recently added",
     "toReview": "To review",
+    "prepare": "Prepare",
     "search": "Search playlists",
     "loading": "Reading playlists…",
     "failed": {
@@ -3414,6 +3426,9 @@
       "fillSession": "Fill with a session…",
       "delete": "Delete",
       "hideToReview": "Hide",
+      "savePrepare": "Save as playlist",
+      "savePrepareCrate": "Save as crate",
+      "emptyPrepare": "Empty",
       "menu": "Playlist actions",
       "deleteTitle": "Delete from rekordbox",
       "deletePlaylist": "Delete the playlist “{{name}}”? The tracks stay in the collection.",
@@ -3442,6 +3457,7 @@
       "takeTo": "Take to",
       "insertSeparator": "Insert separator above",
       "removeFrom": "Remove from “{{name}}”",
+      "removeFromPrepare": "Remove from Prepare",
       "removeSeparatorAbove": "Remove separator above"
     },
     "editVirtualdj": {

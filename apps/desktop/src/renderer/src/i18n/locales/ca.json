@@ -540,7 +540,17 @@
     "metaReadFailed_one": "No s'han pogut llegir les metadades de {{count}} fitxer, així que només se'n mostra el nom.",
     "metaReadFailed_other": "No s'han pogut llegir les metadades de {{count}} fitxers, així que només se'n mostren els noms.",
     "appliesLater": "S'aplica en tancar {{program}}",
-    "closeNow": "Tancar ara"
+    "closeNow": "Tancar ara",
+    "prepared": "{{title}} és a Preparació",
+    "preparedMany_one": "{{count}} pista és a Preparació",
+    "preparedMany_other": "{{count}} pistes són a Preparació",
+    "alreadyPrepared": "Ja era a Preparació",
+    "unprepared": "{{title}} ja no és a Preparació",
+    "unpreparedMany_one": "{{count}} pista ja no és a Preparació",
+    "unpreparedMany_other": "{{count}} pistes ja no són a Preparació",
+    "prepareFailed": "No s'ha pogut desar Preparació",
+    "prepareEmptied": "Preparació buida",
+    "prepareSaved": "Desada a «{{name}}»"
   },
   "newTracks": {
     "prompt_one": "{{count}} pista nova a «{{folder}}»",
@@ -718,7 +728,8 @@
     "playerBPadA": "Pad A del deck B",
     "playerBPadB": "Pad B del deck B",
     "playerBPadC": "Pad C del deck B",
-    "playerBPadD": "Pad D del deck B"
+    "playerBPadD": "Pad D del deck B",
+    "addToPrepare": "Afegir a Preparació"
   },
   "trackList": {
     "matchingPartner": "Fa Matching amb la pista triada",
@@ -3295,6 +3306,7 @@
     "matchingLoadDecks": "Carrega a A i B",
     "recentlyAdded": "Afegides recentment",
     "toReview": "Per revisar",
+    "prepare": "Preparació",
     "search": "Cercar playlists",
     "loading": "Llegint les playlists…",
     "failed": {
@@ -3414,6 +3426,9 @@
       "fillSession": "Omplir amb una sessió…",
       "delete": "Esborrar",
       "hideToReview": "Amagar",
+      "savePrepare": "Desar com a playlist",
+      "savePrepareCrate": "Desar com a crate",
+      "emptyPrepare": "Buidar",
       "menu": "Accions de la playlist",
       "deleteTitle": "Esborrar de rekordbox",
       "deletePlaylist": "Vols esborrar la playlist «{{name}}»? Les pistes continuen a la col·lecció.",
@@ -3442,6 +3457,7 @@
       "takeTo": "Portar a",
       "insertSeparator": "Inserir un separador a sobre",
       "removeFrom": "Treure de «{{name}}»",
+      "removeFromPrepare": "Treure de Preparació",
       "removeSeparatorAbove": "Treure el separador de sobre"
     },
     "editVirtualdj": {

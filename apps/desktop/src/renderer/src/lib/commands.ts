@@ -388,6 +388,8 @@ export interface CommandDeps {
   selectSource: (source: PlaylistSource | null) => void
   autoMarkSelected?: () => void
   openCuesFull?: () => void
+  // Null in a view with no DJ program, which has no Prepare list to send to.
+  prepareSelected: (() => void) | null
   cueActionsRef: { readonly current: CueActions | null }
   newPlaylistRef: { readonly current: NewPlaylist | null }
 }
@@ -542,6 +544,7 @@ export function buildCommands(deps: CommandDeps): Command[] {
     openCuesFull,
     cueActionsRef,
     newPlaylistRef,
+    prepareSelected,
   } = deps
   const cueSaveAll = cueActionsRef.current?.saveAll
   const cueClearAll = cueActionsRef.current?.clearAll
@@ -587,6 +590,18 @@ export function buildCommands(deps: CommandDeps): Command[] {
             hint: hintFor('music-duplicates'),
             enabled: true,
             run: () => openMusicReview('duplicates'),
+          },
+        ]
+      : []),
+    ...(prepareSelected
+      ? [
+          {
+            id: 'add-to-prepare',
+            group: 'library' as const,
+            title: tr('commands.addToPrepare'),
+            hint: hintFor('add-to-prepare'),
+            enabled: selectedTracksCount > 0 || !!selected,
+            run: prepareSelected,
           },
         ]
       : []),

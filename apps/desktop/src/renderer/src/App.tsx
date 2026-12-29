@@ -40,6 +40,7 @@ import { pairsOfBlocks } from '../../shared/matchingBlocks'
 import { type PairSuggestion, pairKey } from '../../shared/matchingSuggestions'
 import { emptyMetadata } from '../../shared/metadata'
 import { type CommentMode, phrasedComment } from '../../shared/phraseCount'
+import { PREPARE_ID, type PreparedTrack, samePrepared } from '../../shared/prepare'
 import { RECENTLY_ADDED_ID } from '../../shared/recentlyAdded'
 import type { ReplaceShift } from '../../shared/replaceShift'
 import { blockRefs } from '../../shared/separatorRefs'
@@ -55,7 +56,7 @@ import {
   withSessionMade,
   wizardSettingsFrom,
 } from '../../shared/sessionSettings'
-import { resolveBindings } from '../../shared/shortcutDefaults'
+import { resolveBindings, withoutCommand } from '../../shared/shortcutDefaults'
 import type { Side, SideRelease } from '../../shared/sides'
 import { TO_REVIEW_ID } from '../../shared/toReview'
 import { travellingTree } from '../../shared/transferPlan'
@@ -123,6 +124,7 @@ import { ReviewRunStart } from './components/ReviewRun'
 import { SessionBand } from './components/SessionBand'
 import type { SessionDestination } from './components/SessionWizard'
 import { SidebarPanel } from './components/SidebarPanel'
+import type { PrepareNode } from './components/SourceTree'
 import { flattenPlaylists } from './components/SourceTree'
 import { FOOTER_BAR } from './components/SplitButton'
 import type { Recut, SideResult } from './components/SplitSideModal'
@@ -183,6 +185,7 @@ import { usePlayer } from './hooks/usePlayer'
 import { usePlayerColumns } from './hooks/usePlayerColumns'
 import { usePlaylistReadPriority } from './hooks/usePlaylistReadPriority'
 import { usePlayYears } from './hooks/usePlayYears'
+import { usePreparedLists } from './hooks/usePreparedLists'
 import { useProgramsAvailable } from './hooks/useProgramsAvailable'
 import { usePruneSelection } from './hooks/usePruneSelection'
 import { useQualityAnalysis } from './hooks/useQualityAnalysis'
@@ -381,6 +384,7 @@ import {
   handOverPicks,
   type PlaylistsEdit,
   restagePlaylists,
+  withoutPlaylists,
 } from './lib/rekordboxPlaylists'
 import type { CueSpot, QueueRow } from './lib/rekordboxQueueText'
 import type { ReleaseMetaPatch } from './lib/release'
@@ -468,7 +472,7 @@ import { matchStatKey } from './lib/stats'
 import { titleMarksOf } from './lib/titleMarks'
 import { ToastProvider, type ToastReporter } from './lib/toastContext'
 import { dismissToast, dismissToastByExpiry, dismissToastByUser, pushToast } from './lib/toastQueue'
-import { replacedEntryOf, shiftShownIn } from './lib/toReview'
+import { replacedEntryOf, reviewableByPath, shiftShownIn } from './lib/toReview'
 import { tracklistText } from './lib/tracklistText'
 import { closeTransfer, connectTransferFeed } from './lib/transferStore'
 import { latestBackupByPath } from './lib/trashView'
@@ -1342,6 +1346,7 @@ export default function App(): React.JSX.Element {
   const removalSeq = useRef(0)
   const heldCovers = () => [...metaUndo.heldCovers(), ...listUndoCovers.current.flat()]
   const replacedEntries = useReplacedTracks()
+  const preparedLists = usePreparedLists()
   const gridReviews = useGridReviews(settings ?? undefined)
   useRejudgedGridAsides(gridReviews, settings?.cueGridTolerance ?? DEFAULT_CUE_GRID_TOLERANCE)
   const [selectedPaths, setSelectedPaths] = useState<ReadonlySet<string>>(NO_SELECTED_PATHS)
@@ -1351,6 +1356,7 @@ export default function App(): React.JSX.Element {
   const browser = useSourceBrowser({
     matchingPathPairs,
     replacedEntries,
+    preparedLists,
     gridReviews: gridReviews.entries,
     selectedPaths,
     hiddenSources,
@@ -2018,6 +2024,11 @@ export default function App(): React.JSX.Element {
       ...new Set([...Object.keys(libraryRoles(tree)), ...Object.keys(libraryPhases(tree))]),
     ])
   })
+  // Surco's own lists are in no program, so a session drawing on one would read it empty.
+  const sessionTree = useMemo(
+    () => browser.tree && withoutPlaylists(browser.tree, new Set([PREPARE_ID, TO_REVIEW_ID])),
+    [browser.tree],
+  )
   const openSessionAt = useStableCallback((parentId: string) => {
     sessionRows.reset()
     readLibraryRoles()
@@ -6031,12 +6042,164 @@ export default function App(): React.JSX.Element {
   const runMatchingEdits = useMatchingSteps(notifyEdit)
   const editMatchings = useMatchingEdits(notifyEdit)
   // reportUndo takes ⌘Z away from older offers, so this one is made after it.
-  const offerUndo = useStableCallback((message: string, undo: () => void) => {
-    const dismiss = toastReporter.reportUndo(message, undo, () => withdraw())
-    const withdraw = offerShortcutUndo(() => {
-      dismiss()
-      undo()
-    })
+  const offerUndo = useStableCallback(
+    (message: string, undo: () => void, key?: string, onSettle?: () => void) => {
+      // The button and ⌘Z spend the same Undo: once either has run it, the other has none.
+      const settle = () => {
+        withdraw()
+        onSettle?.()
+      }
+      const spend = () => {
+        settle()
+        undo()
+      }
+      const dismiss = toastReporter.reportUndo(message, spend, settle, key)
+      const withdraw = offerShortcutUndo(() => {
+        dismiss()
+        spend()
+      })
+    },
+  )
+  const focusedRowKey = (): string | undefined =>
+    [...rowEls.current].find(([, row]) => row === document.activeElement)?.[0]
+  const preparedOf = (t: TrackItem): PreparedTrack => ({
+    contentId: playlistScope?.contentOf.get(t.id),
+    path: playlistScope?.rowPathOf.get(t.id) ?? t.inputPath,
+  })
+  // The rows a press or a menu takes: the focused one with its selection, or the selection
+  // itself when no row holds the focus, in the order on screen.
+  const prepareTargets = (rowKey: string | null): TrackItem[] => {
+    const targets =
+      rowKey === null
+        ? shownOnly(editScope(selectedTracks, selected))
+        : menuTargets(trackIdOfKey(rowKey))
+    const at = new Map(visibleTracks.map((t, i) => [t.id, i]))
+    return [...targets].sort((a, b) => (at.get(a.id) ?? 0) - (at.get(b.id) ?? 0))
+  }
+  // One notice and one Undo for a run of sends, or of removals, while it stays on screen, as
+  // the list's own removal does.
+  const prepareRun = useRef<{
+    kind: 'sent' | 'removed'
+    steps: { count: number; takeBack: () => Promise<boolean> }[]
+  } | null>(null)
+  const offerPrepareUndo = useStableCallback(
+    (
+      kind: 'sent' | 'removed',
+      count: number,
+      title: () => string,
+      takeBack: () => Promise<boolean>,
+    ) => {
+      const run = prepareRun.current?.kind === kind ? prepareRun.current : { kind, steps: [] }
+      prepareRun.current = run
+      run.steps.push({ count, takeBack })
+      const total = run.steps.reduce((sum, step) => sum + step.count, 0)
+      const one = kind === 'sent' ? 'notices.prepared' : 'notices.unprepared'
+      const many = kind === 'sent' ? 'notices.preparedMany' : 'notices.unpreparedMany'
+      offerUndo(
+        total === 1 ? tr(one, { title: title() }) : tr(many, { count: total }),
+        async () => {
+          // Newest first: a removed track's place was counted with the earlier ones gone.
+          for (const step of run.steps.toReversed())
+            if (!(await step.takeBack())) toastReporter.reportError(tr('notices.prepareFailed'))
+        },
+        'prepare',
+        () => {
+          if (prepareRun.current === run) prepareRun.current = null
+        },
+      )
+    },
+  )
+  const sendToPrepare = useStableCallback(
+    async (
+      program: DjProgram,
+      tracks: PreparedTrack[],
+      titleOf: (t: PreparedTrack) => string,
+    ): Promise<void> => {
+      const added = await window.api.prepare.add(program, tracks)
+      if (added === null) {
+        toastReporter.reportError(tr('notices.prepareFailed'))
+        return
+      }
+      if (added.length === 0) {
+        pushToast(store, {
+          key: 'prepare-already',
+          tone: 'neutral',
+          message: tr('notices.alreadyPrepared'),
+          duration: 4000,
+          testid: 'app-notice',
+        })
+        return
+      }
+      offerPrepareUndo(
+        'sent',
+        added.length,
+        () => titleOf(added[0]),
+        async () => (await window.api.prepare.remove(program, added)) !== null,
+      )
+    },
+  )
+  const noticeTitle = (track: TrackItem): string => track.meta.title || track.listLabel
+  const removeFromPrepare = useStableCallback(
+    async (targets: TrackItem[], onRemoved?: () => void): Promise<void> => {
+      if (!sourceProgram) return
+      const program = sourceProgram
+      const sent = targets.map(preparedOf)
+      const removal = window.api.prepare.remove(program, sent)
+      // Before the list lands without them, while the neighbouring row is still where it was.
+      onRemoved?.()
+      const removed = await removal
+      if (removed === null) {
+        toastReporter.reportError(tr('notices.prepareFailed'))
+        return
+      }
+      if (removed.length === 0) return
+      offerPrepareUndo(
+        'removed',
+        removed.length,
+        () => noticeTitle(targets[sent.findIndex((t) => samePrepared(t, removed[0]))]),
+        () => window.api.prepare.restore(program, removed),
+      )
+    },
+  )
+  // Takes out what was listed when the DJ asked, so a track sent since then stays. Its own
+  // notice key: a later send must not replace the only way to get the whole list back.
+  const emptyPrepare = useStableCallback(
+    async (
+      program: DjProgram,
+      held: PreparedTrack[],
+      saved?: { name: string; addedCard?: string },
+    ): Promise<void> => {
+      const removed = await window.api.prepare.remove(program, held)
+      if (removed === null) {
+        toastReporter.reportError(tr('notices.prepareFailed'))
+        return
+      }
+      if (removed.length === 0) return
+      prepareRun.current = null
+      // One card that says where the tracks went: the playlist's own "added" card with
+      // "Prepare emptied" in front of it read as the picks thrown away. By id, because the
+      // queue raises its refusals under the same key and those must stay.
+      if (saved?.addedCard) dismissToast(store, saved.addedCard)
+      offerUndo(
+        saved === undefined
+          ? tr('notices.prepareEmptied')
+          : tr('notices.prepareSaved', { name: saved.name }),
+        async () => {
+          if (!(await window.api.prepare.restore(program, removed)))
+            toastReporter.reportError(tr('notices.prepareFailed'))
+        },
+        'prepare-emptied',
+      )
+    },
+  )
+  const addToPrepare = useStableCallback((rowKey: string | null) => {
+    if (!sourceProgram) return
+    const targets = prepareTargets(rowKey)
+    if (targets.length === 0) return
+    const sent = targets.map(preparedOf)
+    void sendToPrepare(sourceProgram, sent, (added) =>
+      noticeTitle(targets[sent.findIndex((t) => t.path === added.path)]),
+    )
   })
   const removeMatchingPartner = useStableCallback((partner: MatchingPartner) => {
     if (!selected) return
@@ -6165,6 +6328,7 @@ export default function App(): React.JSX.Element {
   // A Similar to list opened in Matching lists a ranking, not its blocks: removing a row
   // there must not empty a block of pairs.
   const matchingOpen = browser.playlist?.id === MATCHING_ID && similarTo === null
+  const inPrepare = browser.playlist?.id === PREPARE_ID && similarTo === null
   const confirmRemoveFromMatching = (
     edits: MatchingEdit[],
     count: number,
@@ -7046,7 +7210,7 @@ export default function App(): React.JSX.Element {
   // is used whenever the drop brought no files or only those rows' files, so it does not
   // matter whether the OS drag delivers files back to this window; a Finder drop that finds
   // a stale record goes by its own files.
-  const dropOnRekordbox = useStableCallback((node: SourceNode, files: File[]) => {
+  const droppedRefs = (playlistId: string, files: File[]): PlaylistTrackRef[] => {
     const paths = files.map((f) => window.api.getPathForFile(f).normalize('NFC'))
     const byId = new Map(tracksRef.current.map((t) => [t.id, t]))
     const held = (draggedRows() ?? []).flatMap((key) => {
@@ -7061,18 +7225,18 @@ export default function App(): React.JSX.Element {
     clearDraggedRows()
     // The open playlist's own rows let go on its name (a drag to reorder that strayed over
     // the tree) are already in it: the DJ asked for no second copy, and rekordbox adds none.
-    if (fromList && similarTo === null && node.id === browser.playlist?.id) return
+    if (fromList && similarTo === null && playlistId === browser.playlist?.id) return []
     const byPath = new Map(tracksRef.current.map((t) => [t.inputPath.normalize('NFC'), t]))
     // The same for the deck's track let go on the open playlist that holds it.
     if (
       fromDeck &&
       similarTo === null &&
-      node.id === browser.playlist?.id &&
+      playlistId === browser.playlist?.id &&
       listEntries?.some((e) => !e.separator && e.path?.normalize('NFC') === deck.path)
     )
-      return
+      return []
     const deckTrack = fromDeck ? byPath.get(deck.path) : undefined
-    const tracks = fromDeck
+    return fromDeck
       ? [
           {
             ...(deckTrack ? trackRef(deckTrack) : { paths: [deck.path] }),
@@ -7085,11 +7249,104 @@ export default function App(): React.JSX.Element {
             const t = byPath.get(p)
             return t ? trackRef(t) : { paths: [p] }
           })
+  }
+  const dropOnRekordbox = useStableCallback((node: SourceNode, files: File[]) => {
+    const tracks = droppedRefs(node.id, files)
     if (tracks.length > 0)
       void addByHand(node, tracks, (sent, repeats) =>
         editRekordbox({ kind: 'add', playlistId: node.id, tracks: sent, ...repeats }, node.name),
       )
   })
+  // A drop on Prepare takes what P takes: each row as its program names it, and only tracks of
+  // that program's collection.
+  const dropOnPrepare = useStableCallback(async (files: File[]): Promise<void> => {
+    if (!sourceProgram) return
+    const program = sourceProgram
+    const refs = droppedRefs(PREPARE_ID, files)
+    if (refs.length === 0) return
+    // A program Surco cannot write leaves the writes to rekordbox, so an id that came with the
+    // drop (a deck playing from rekordbox) would name another track here.
+    const idOf = (ref: PlaylistTrackRef) => (editProgram === program ? ref.contentId : undefined)
+    const rowPaths = new Map(
+      [...(playlistScope?.contentOf ?? [])].map(([id, contentId]) => [
+        contentId,
+        playlistScope?.rowPathOf.get(id),
+      ]),
+    )
+    const loaded = new Map(tracksRef.current.map((t) => [t.inputPath.normalize('NFC'), t]))
+    let collection = new Map<string, SourcePlaylistEntry>()
+    if (refs.some((ref) => !idOf(ref))) {
+      try {
+        // Not ensureQueryData: it hands back a read the program has made out of date.
+        const entries = await queryClient.fetchQuery({
+          queryKey: ['source-playlist', program, ALL_TRACKS_ID],
+          queryFn: readAllTracksOf(program),
+          staleTime: Number.POSITIVE_INFINITY,
+        })
+        collection = reviewableByPath(entries)
+      } catch {
+        toastReporter.reportError(tr('notices.prepareFailed'))
+        return
+      }
+    }
+    const tracks: PreparedTrack[] = []
+    const titles = new Map<string, string>()
+    let missing = 0
+    for (const ref of refs) {
+      const contentId = idOf(ref)
+      const held = ref.paths
+        .map((path) => collection.get(path.normalize('NFC')))
+        .find((entry) => entry !== undefined)
+      const path = contentId ? (rowPaths.get(contentId) ?? ref.paths[0]) : held?.path
+      if (!path) {
+        missing++
+        continue
+      }
+      tracks.push({ contentId: contentId ?? held?.contentId, path })
+      const track = loaded.get(ref.paths[0].normalize('NFC'))
+      titles.set(path, track ? noticeTitle(track) : baseName(path))
+    }
+    if (missing > 0) {
+      const prefix = SOURCE_PROGRAMS[program].edit?.messagePrefix ?? 'sources.edit.'
+      toastReporter.reportNotice(tr(`${prefix}notInCollection`, { count: missing }))
+    }
+    if (tracks.length > 0)
+      await sendToPrepare(program, tracks, (added) => titles.get(added.path) as string)
+  })
+  const savePrepare = useStableCallback(async (program: DjProgram, name: string) => {
+    const held = preparedLists[program] ?? []
+    const tracks = browser.prepared.map((entry) => ({
+      contentId: entry.contentId,
+      paths: [entry.path as string],
+    }))
+    if (tracks.length === 0) return
+    const result = await editRekordbox(
+      { kind: 'create', parentId: 'root', name, folder: false, tracks },
+      name,
+    )
+    const report = result.applied ? result.report : undefined
+    // The report counts the tracks left out without naming them, so every pick stays.
+    if (report && (report.notInCollection > 0 || report.ambiguous > 0)) return
+    // Read before anything else is awaited, while the card can only be this edit's own.
+    const addedCard = report
+      ? store.getState().toasts.find((t) => t.key === 'rekordbox-edit')?.id
+      : undefined
+    if (result.applied) await emptyPrepare(program, held, { name, addedCard })
+    else if ('queued' in result) await emptyPrepare(program, held)
+  })
+  const prepareNode = useMemo<PrepareNode | undefined>(
+    () =>
+      sourceProgram === null
+        ? undefined
+        : {
+            onDropTracks: dropOnPrepare,
+            ...(editableSource && {
+              onSave: (name: string) => void savePrepare(sourceProgram, name),
+            }),
+            onEmpty: () => void emptyPrepare(sourceProgram, preparedLists[sourceProgram] ?? []),
+          },
+    [sourceProgram, editableSource, preparedLists, dropOnPrepare, savePrepare, emptyPrepare],
+  )
   const createInRekordbox = useStableCallback((parentId: string, name: string, folder: boolean) => {
     void editRekordbox({ kind: 'create', parentId, name, folder }, name)
   })
@@ -7411,8 +7668,9 @@ export default function App(): React.JSX.Element {
   const removeSeparator = useStableCallback((key: string) => {
     void removeFromRekordbox([key])
   })
-  const removeLabel =
-    matchingOpen && browser.playlist
+  const removeLabel = inPrepare
+    ? tr('sources.menu.removeFromPrepare')
+    : matchingOpen && browser.playlist
       ? tr('sources.menu.removeFrom', { name: browser.playlist.name })
       : removablePlaylist
         ? tr('sources.menu.removeFrom', { name: removablePlaylist.name })
@@ -7446,7 +7704,7 @@ export default function App(): React.JSX.Element {
         left: selectionRef.current,
         renamed: tracksRenamed(keys, left),
         // ⌫ acts on the focused row, selected or not: that is the row to go back to.
-        focused: [...rowEls.current].find(([, row]) => row === document.activeElement)?.[0],
+        focused: focusedRowKey(),
         applied: false,
       }
       setSelection((now) => {
@@ -7477,11 +7735,13 @@ export default function App(): React.JSX.Element {
   // by row, as in the program; everywhere else a row is its track.
   const removeTargets = useStableCallback(
     (targets: TrackItem[], rows: readonly string[], onRemoved?: () => void): void =>
-      matchingOpen
-        ? removeFromMatching(targets, onRemoved)
-        : removablePlaylist
-          ? removeFromPlaylist(rows, onRemoved)
-          : dropFromList(targets, onRemoved),
+      inPrepare
+        ? void removeFromPrepare(targets, onRemoved)
+        : matchingOpen
+          ? removeFromMatching(targets, onRemoved)
+          : removablePlaylist
+            ? removeFromPlaylist(rows, onRemoved)
+            : dropFromList(targets, onRemoved),
   )
   const insertSeparatorAt = useStableCallback((key: string) => {
     const beforeLinkId = playlistScope?.rowLinkOf.get(key)
@@ -7541,7 +7801,11 @@ export default function App(): React.JSX.Element {
     const nodes = travellingTree(
       sourceProgram,
       (browser.tree ?? []).filter(
-        (n) => n.id !== RECENTLY_ADDED_ID && n.id !== TO_REVIEW_ID && n.id !== MATCHING_ID,
+        (n) =>
+          n.id !== RECENTLY_ADDED_ID &&
+          n.id !== TO_REVIEW_ID &&
+          n.id !== PREPARE_ID &&
+          n.id !== MATCHING_ID,
       ),
       true,
       smartTree.smart?.idsHere,
@@ -7567,6 +7831,7 @@ export default function App(): React.JSX.Element {
           h.node.id !== ALL_TRACKS_ID &&
           h.node.id !== MATCHING_ID &&
           h.node.id !== TO_REVIEW_ID &&
+          h.node.id !== PREPARE_ID &&
           !h.node.smart &&
           !smartTree.smart?.idsHere.has(h.node.id) &&
           fixed?.(h.node) !== 'locked',
@@ -7641,7 +7906,12 @@ export default function App(): React.JSX.Element {
           onSearchWeb={searchTrackWeb}
           onOpenDiscogs={discogsReleasePage(menu.track.meta) ? openDiscogsPage : undefined}
           onStartOver={startOverTrack}
-          onStartSession={sessionProgram && browser.playlist ? openSessionFromTrack : undefined}
+          onStartSession={
+            // Prepare is Surco's own list: a session started from its id would read it empty.
+            sessionProgram && browser.playlist && browser.playlist.id !== PREPARE_ID
+              ? openSessionFromTrack
+              : undefined
+          }
           onMatch={
             matchBlock
               ? () => void runMatchingEdits(matchBlock)
@@ -7676,6 +7946,16 @@ export default function App(): React.JSX.Element {
           hasBackup={backupAtByPath.has(menu.track.inputPath)}
           onOpenBackup={onOpenBackup}
           playlist={trackMenuPlaylist(menu.track, menu.rowKey)}
+          prepare={
+            sourceProgram
+              ? {
+                  inside: inPrepare,
+                  shortcut: hintFor('add-to-prepare'),
+                  onPick: () =>
+                    inPrepare ? removeFromList(menu.rowKey) : addToPrepare(menu.rowKey),
+                }
+              : undefined
+          }
           takeTo={
             sourceProgram && !inPlayer
               ? {
@@ -8090,6 +8370,14 @@ export default function App(): React.JSX.Element {
       openUsbExport: usbAvailable ? () => openUsbExport() : undefined,
       openSessionWizard: sessionProgram ? () => openSessionAt('root') : undefined,
       selectAll,
+      // Withheld when it would send nothing. The open palette holds the focus, so there it goes
+      // by the selection, which a search can hide whole.
+      prepareSelected:
+        sourceProgram &&
+        prepareTargets(activeModal?.type === 'palette' ? null : (focusedRowKey() ?? null)).length >
+          0
+          ? () => addToPrepare(focusedRowKey() ?? null)
+          : null,
       moveRows: reorder ? moveSelectedRows : null,
       askFillAll: onFillAll,
       moveSelection,
@@ -8415,11 +8703,17 @@ export default function App(): React.JSX.Element {
   })
   overlayOpenRef.current = overlayOpen
 
+  // Without a program the key is unbound, so that P on a row still reaches the trim.
+  const liveBindings = useMemo(
+    () => (sourceProgram === null ? withoutCommand(bindings, 'add-to-prepare') : bindings),
+    [sourceProgram, bindings],
+  )
+
   useKeyboardShortcuts({
     isMac: isMacOS(),
     overlayOpen,
     paletteOpen: activeModal?.type === 'palette',
-    bindings,
+    bindings: liveBindings,
     getCommands,
     onTogglePalette: overlays.togglePalette,
     onEscape,
@@ -8741,6 +9035,7 @@ export default function App(): React.JSX.Element {
                   selectTreePlaylist={selectTreePlaylist}
                   editableSource={editableSource}
                   treeEdit={treeEdit}
+                  prepare={prepareNode}
                   smart={smartTree.smart}
                   fixed={fixed}
                   treeUsbProgram={treeUsbProgram}
@@ -9672,7 +9967,7 @@ export default function App(): React.JSX.Element {
               <ModalExit>
                 {sessionWizard && sessionProgram && settings && browser.tree && (
                   <SessionWizard
-                    tree={browser.tree}
+                    tree={sessionTree ?? []}
                     roles={
                       sessionWizard.adjust
                         ? sessionRun.recent?.roles

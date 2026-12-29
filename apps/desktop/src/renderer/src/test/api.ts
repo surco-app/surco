@@ -462,6 +462,13 @@ export function stubApi({ cues, ...over }: ApiOverrides = {}): Api {
       replace: async () => true,
       onChanged: () => () => {},
     },
+    prepare: {
+      list: async () => ({}),
+      add: async (_program, tracks) => tracks,
+      remove: async () => [],
+      restore: async () => true,
+      onChanged: () => () => {},
+    },
     smartLists: {
       list: async () => [],
       save: async (list) => ({ ...list, id: list.id ?? 'smart-1', links: {} }),

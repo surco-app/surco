@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { findConflicts, matchChord, resolveBindings, SHORTCUT_DEFAULTS } from './shortcutDefaults'
+import {
+  findConflicts,
+  matchChord,
+  resolveBindings,
+  SHORTCUT_DEFAULTS,
+  withoutCommand,
+} from './shortcutDefaults'
 
 describe('resolveBindings', () => {
   it('returns the defaults when there are no overrides', () => {
@@ -368,6 +374,31 @@ describe('the player keys', () => {
     const ids = SHORTCUT_DEFAULTS.filter((d) => d.scope === 'player').map((d) => d.id)
     expect(ids).toHaveLength(17)
     expect(SHORTCUT_DEFAULTS.filter((d) => d.group === 'player').map((d) => d.id)).toEqual(ids)
+    expect(findConflicts(b)).toEqual([])
+  })
+})
+
+describe('the prepare key', () => {
+  const b = resolveBindings()
+
+  it('sends to Prepare from a row, in Lista and in the player', () => {
+    expect(matchChord(b, ['p'], false, ['track-list'])).toBe('add-to-prepare')
+    expect(matchChord(b, ['p'], false, ['track-list', 'player'])).toBe('add-to-prepare')
+  })
+
+  it('keeps P trimming with the focus inside the trim section', () => {
+    expect(matchChord(b, ['p'], false, ['trim', 'editor'])).toBe('trim-end-forward')
+    expect(matchChord(b, ['p'], false, null)).toBe('trim-end-forward')
+  })
+
+  it('gives P back to the trim on a row where there is no Prepare', () => {
+    expect(matchChord(withoutCommand(b, 'add-to-prepare'), ['p'], false, ['track-list'])).toBe(
+      'trim-end-forward',
+    )
+    expect(b.get('add-to-prepare')).toEqual(['p'])
+  })
+
+  it('is no conflict with the trim key in Settings', () => {
     expect(findConflicts(b)).toEqual([])
   })
 })

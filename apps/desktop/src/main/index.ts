@@ -290,6 +290,8 @@ import {
   resolvePlayable,
   resolveRecovered,
 } from './playback'
+import { registerPrepareIpc } from './prepareIpc'
+import { createPrepareStore, followPrepared } from './prepareStore'
 import { runProcessTrack } from './processTrack'
 import { programLeadOfFile } from './programClock'
 import { createProgramQueue, type ProgramQueue, type ProgramQueueDeps } from './programQueue'
@@ -747,6 +749,7 @@ const syncSmartListsOnClose = (program: CueProgram): void => {
   }, 0)
 }
 const replacedStore = createReplacedStore(join(app.getPath('userData'), 'replaced-tracks.json'))
+const prepareStore = createPrepareStore(join(app.getPath('userData'), 'prepare.json'))
 const gridReviewStore = underTheOpenCollection(
   createGridReviewStore(join(app.getPath('userData'), 'grid-reviews.json')),
   { configured: () => getSettings().rekordboxDbPath ?? '', found: () => findRekordboxCollection() },
@@ -2414,6 +2417,7 @@ function registerIpc(): void {
   ipcMain.handle('dj:open-rekordbox', () => launchRekordbox())
   registerMatchingIpc(matchingStore)
   registerReplacedIpc(replacedStore)
+  registerPrepareIpc(prepareStore, () => broadcast('prepare:changed', null))
   registerGridReviewIpc(gridReviewStore, () => broadcast('gridReviews:changed', null))
   const djTable = {
     rekordbox: {
@@ -3329,6 +3333,7 @@ function registerIpc(): void {
         Date.now(),
         existsSync,
       )
+      if (followPrepared(prepareStore, job, result, existsSync)) broadcast('prepare:changed', null)
       return result
     })
   ipcMain.handle('process:track', (e, job: ProcessJob) =>

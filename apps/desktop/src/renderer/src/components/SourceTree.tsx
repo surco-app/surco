@@ -17,6 +17,7 @@ import { ALL_TRACKS_ID } from '../../../shared/allTracks'
 import type { DjProgram } from '../../../shared/djProgram'
 import { engineSmartListUuid } from '../../../shared/engineContent'
 import { MATCHING_ID } from '../../../shared/matching'
+import { PREPARE_ID } from '../../../shared/prepare'
 import { RECENTLY_ADDED_ID } from '../../../shared/recentlyAdded'
 import { TO_REVIEW_ID } from '../../../shared/toReview'
 import { travellingTree } from '../../../shared/transferPlan'
@@ -67,6 +68,13 @@ export function flattenPlaylists(
   ])
 }
 
+export interface PrepareNode {
+  onDropTracks: (files: File[]) => void
+  // Without it the library is read-only and the menu only offers Empty.
+  onSave?: (name: string) => void
+  onEmpty: () => void
+}
+
 export const SourceTree = memo(function SourceTree({
   width,
   title,
@@ -88,6 +96,7 @@ export const SourceTree = memo(function SourceTree({
   takeTargets = [],
   compactSearch = false,
   smart,
+  prepare: prepareNode,
 }: {
   width: number
   title: string
@@ -120,6 +129,8 @@ export const SourceTree = memo(function SourceTree({
     crates?: true
     folders?: false
   }
+  // Surco's own list, which takes tracks in any DJ program, written by Surco or not.
+  prepare?: PrepareNode
   // Playlists the library keeps for itself (Traktor's Preparation, HISTORY…): 'tracks-only'
   // takes tracks but is never renamed or deleted; 'locked' takes nothing.
   fixed?: (node: SourceNode) => 'locked' | 'tracks-only' | null
@@ -327,6 +338,7 @@ export const SourceTree = memo(function SourceTree({
     copyOnly: boolean
     takeable: boolean
     surco: boolean
+    prepare: boolean
   } | null>(null)
   const [takeOpen, setTakeOpen] = useState(false)
   const [takeSide, setTakeSide] = useState<'right' | 'left'>('right')
@@ -372,6 +384,13 @@ export const SourceTree = memo(function SourceTree({
     if (!menuOpen) return
     return () => menuOpener.current?.focus()
   }, [menuOpen])
+  // For an entry that takes its own row away: the focus lands on the row after it (or before,
+  // at the end) rather than dropping to the page.
+  const focusNeighbourOnClose = (): void => {
+    const rows = [...(treeRef.current?.querySelectorAll<HTMLElement>('[data-list-row]') ?? [])]
+    const at = menuOpener.current ? rows.indexOf(menuOpener.current) : -1
+    menuOpener.current = rows[at + 1] ?? rows[at - 1] ?? treeRef.current
+  }
   const onMenuKeyDown = (e: React.KeyboardEvent): void => {
     // Closing hands the focus back to the playlist (the effect above) before the browser's
     // own Tab runs, so the move carries on from it rather than from the menu drawn after
@@ -569,6 +588,7 @@ export const SourceTree = memo(function SourceTree({
     const all = node.id === ALL_TRACKS_ID
     const matching = node.id === MATCHING_ID
     const review = node.id === TO_REVIEW_ID
+    const prepare = node.id === PREPARE_ID
     const surco = smart?.idsHere.has(node.id) === true
     // To the program a Surco list is a plain playlist, whatever flag a reader may set on it.
     const nativeSmart = node.smart === true && !surco
@@ -577,7 +597,9 @@ export const SourceTree = memo(function SourceTree({
     const movableSmart = nativeSmart && engineSmartListUuid(node.id) !== null
     const pendingNode = isPendingNode(node.id)
     const nodeEdit =
-      recent || all || matching || review || nativeSmart || pendingNode ? undefined : edit
+      recent || all || matching || review || prepare || nativeSmart || pendingNode
+        ? undefined
+        : edit
     const fixedAs = fixed?.(node) ?? null
     const canDrag =
       Boolean(edit?.onMove) &&
@@ -586,6 +608,7 @@ export const SourceTree = memo(function SourceTree({
       !all &&
       !matching &&
       !review &&
+      !prepare &&
       (!nativeSmart || movableSmart) &&
       fixedAs === null &&
       !pendingNode &&
@@ -605,6 +628,7 @@ export const SourceTree = memo(function SourceTree({
       !all &&
       !matching &&
       !review &&
+      !prepare &&
       !node.library &&
       !pendingNode
     // Surco's own views are not the DJ's sets, and a smart list or a library's own playlist
@@ -618,6 +642,7 @@ export const SourceTree = memo(function SourceTree({
       !recent &&
       !matching &&
       !review &&
+      !prepare &&
       !nativeSmart &&
       !surco &&
       !node.unsupported &&
@@ -633,6 +658,7 @@ export const SourceTree = memo(function SourceTree({
         all ||
         matching ||
         review ||
+        prepare ||
         (nativeSmart && !movableSmart) ||
         // A Serato crate dropped on a crate nests inside it, and a Surco list holds only
         // what its rules pick.
@@ -660,9 +686,14 @@ export const SourceTree = memo(function SourceTree({
       else setDropAt({ parentId, beforeId: next, inside: false, folders })
     }
     const insideHere = dropAt?.inside === true && dropAt.parentId === node.id
+    const takeTracks = prepare
+      ? prepareNode?.onDropTracks
+      : dropEdit && !isFolder
+        ? (files: File[]) => dropEdit.onDropTracks(node, files)
+        : undefined
     const dragOver = (e: React.DragEvent): void => {
       if (isTreeNodeDrag(e)) nodeDragOver(e)
-      else if (dropEdit && !isFolder && carriesTracks(e)) {
+      else if (takeTracks && carriesTracks(e)) {
         e.preventDefault()
         setDropOn({ id: node.id, count: dropCount(e) })
       }
@@ -670,11 +701,11 @@ export const SourceTree = memo(function SourceTree({
     const drop = (e: React.DragEvent): void => {
       if (isTreeNodeDrag(e)) {
         if (edit?.onMove) dropNode(e)
-      } else if (dropEdit && !isFolder && carriesTracks(e)) {
+      } else if (takeTracks && carriesTracks(e)) {
         e.preventDefault()
         e.stopPropagation()
         setDropOn(null)
-        dropEdit.onDropTracks(node, Array.from(e.dataTransfer.files))
+        takeTracks(Array.from(e.dataTransfer.files))
       }
     }
     return (
@@ -741,6 +772,26 @@ export const SourceTree = memo(function SourceTree({
                   copyOnly: false,
                   takeable: false,
                   surco: true,
+                  prepare: false,
+                })
+                return
+              }
+              if (prepare) {
+                if (!prepareNode) return
+                e.preventDefault()
+                menuOpener.current = e.currentTarget
+                setTakeOpen(false)
+                setMenu({
+                  node,
+                  x: e.clientX,
+                  y: e.clientY,
+                  pasteOnly: false,
+                  hideOnly: false,
+                  copyable: false,
+                  copyOnly: false,
+                  takeable: false,
+                  surco: false,
+                  prepare: true,
                 })
                 return
               }
@@ -766,6 +817,7 @@ export const SourceTree = memo(function SourceTree({
                 copyOnly,
                 takeable: takes,
                 surco: false,
+                prepare: false,
               })
             }}
             data-drop-target={dropOn?.id === node.id || insideHere || undefined}
@@ -817,6 +869,14 @@ export const SourceTree = memo(function SourceTree({
                   <History
                     size={13}
                     data-testid="source-node-review-icon"
+                    className="shrink-0 text-fg-faint"
+                    aria-hidden="true"
+                  />
+                )}
+                {prepare && (
+                  <ListPlus
+                    size={13}
+                    data-testid="source-node-prepare-icon"
                     className="shrink-0 text-fg-faint"
                     aria-hidden="true"
                   />
@@ -1203,19 +1263,48 @@ export const SourceTree = memo(function SourceTree({
                   {tr('sources.tree.delete')}
                 </button>
               </>
+            ) : menu.prepare ? (
+              <>
+                {prepareNode?.onSave && (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    data-testid="source-tree-save-prepare"
+                    onClick={() => {
+                      setMenu(null)
+                      startCreating('root', false, {
+                        name: '',
+                        onName: (name) => prepareNode.onSave?.(name),
+                      })
+                    }}
+                    className="block w-full rounded px-3 py-1.5 text-left text-sm hover:bg-[var(--color-hover)]"
+                  >
+                    {tr(
+                      edit?.crates ? 'sources.tree.savePrepareCrate' : 'sources.tree.savePrepare',
+                    )}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  role="menuitem"
+                  data-testid="source-tree-empty-prepare"
+                  onClick={() => {
+                    focusNeighbourOnClose()
+                    prepareNode?.onEmpty()
+                    setMenu(null)
+                  }}
+                  className="block w-full rounded px-3 py-1.5 text-left text-sm hover:bg-[var(--color-hover)]"
+                >
+                  {tr('sources.tree.emptyPrepare')}
+                </button>
+              </>
             ) : menu.hideOnly ? (
               <button
                 type="button"
                 role="menuitem"
                 data-testid="source-tree-hide-to-review"
                 onClick={() => {
-                  // The row the menu came from goes with the list, so the focus lands on the
-                  // row after it (or before, at the end) rather than dropping to the page.
-                  const rows = [
-                    ...(treeRef.current?.querySelectorAll<HTMLElement>('[data-list-row]') ?? []),
-                  ]
-                  const at = menuOpener.current ? rows.indexOf(menuOpener.current) : -1
-                  menuOpener.current = rows[at + 1] ?? rows[at - 1] ?? treeRef.current
+                  focusNeighbourOnClose()
                   onHideToReview?.()
                   setMenu(null)
                 }}

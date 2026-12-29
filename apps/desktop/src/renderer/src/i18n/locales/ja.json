@@ -540,7 +540,17 @@
     "metaReadFailed_one": "{{count}} 件のファイルのタグを読み取れなかったため、ファイル名のみ表示しています。",
     "metaReadFailed_other": "{{count}} 件のファイルのタグを読み取れなかったため、ファイル名のみ表示しています。",
     "appliesLater": "{{program}} を閉じると適用されます",
-    "closeNow": "今すぐ閉じる"
+    "closeNow": "今すぐ閉じる",
+    "prepared": "{{title}} を準備に追加しました",
+    "preparedMany_one": "{{count}} トラックを準備に追加しました",
+    "preparedMany_other": "{{count}} トラックを準備に追加しました",
+    "alreadyPrepared": "すでに準備にあります",
+    "unprepared": "{{title}} を準備から削除しました",
+    "unpreparedMany_one": "{{count}} トラックを準備から削除しました",
+    "unpreparedMany_other": "{{count}} トラックを準備から削除しました",
+    "prepareFailed": "準備を保存できませんでした",
+    "prepareEmptied": "準備を空にしました",
+    "prepareSaved": "「{{name}}」に保存しました"
   },
   "newTracks": {
     "prompt_one": "「{{folder}}」に新しいトラックが {{count}} 件あります",
@@ -718,7 +728,8 @@
     "playerBPadA": "デッキBのパッドA",
     "playerBPadB": "デッキBのパッドB",
     "playerBPadC": "デッキBのパッドC",
-    "playerBPadD": "デッキBのパッドD"
+    "playerBPadD": "デッキBのパッドD",
+    "addToPrepare": "準備に追加"
   },
   "trackList": {
     "matchingPartner": "選択したトラックとMatching",
@@ -3295,6 +3306,7 @@
     "matchingLoadDecks": "AとBに読み込む",
     "recentlyAdded": "最近追加した項目",
     "toReview": "要確認",
+    "prepare": "準備",
     "search": "プレイリストを検索",
     "loading": "プレイリストを読み込み中…",
     "failed": {
@@ -3414,6 +3426,9 @@
       "fillSession": "セッションで埋める…",
       "delete": "削除",
       "hideToReview": "非表示にする",
+      "savePrepare": "プレイリストとして保存",
+      "savePrepareCrate": "クレートとして保存",
+      "emptyPrepare": "空にする",
       "menu": "プレイリストの操作",
       "deleteTitle": "rekordbox から削除",
       "deletePlaylist": "プレイリスト「{{name}}」を削除しますか？トラックはコレクションに残ります。",
@@ -3442,6 +3457,7 @@
       "takeTo": "移す",
       "insertSeparator": "上に区切り線を挿入",
       "removeFrom": "「{{name}}」から削除",
+      "removeFromPrepare": "準備から削除",
       "removeSeparatorAbove": "上の区切り線を削除"
     },
     "editVirtualdj": {

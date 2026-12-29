@@ -540,7 +540,17 @@
     "metaReadFailed_one": "Non è stato possibile leggere i metadati di {{count}} file, quindi viene mostrato solo il suo nome.",
     "metaReadFailed_other": "Non è stato possibile leggere i metadati di {{count}} file, quindi vengono mostrati solo i loro nomi.",
     "appliesLater": "Si applica alla chiusura di {{program}}",
-    "closeNow": "Chiudi ora"
+    "closeNow": "Chiudi ora",
+    "prepared": "{{title}} è in Preparazione",
+    "preparedMany_one": "{{count}} brano è in Preparazione",
+    "preparedMany_other": "{{count}} brani sono in Preparazione",
+    "alreadyPrepared": "Già in Preparazione",
+    "unprepared": "{{title}} non è più in Preparazione",
+    "unpreparedMany_one": "{{count}} brano non è più in Preparazione",
+    "unpreparedMany_other": "{{count}} brani non sono più in Preparazione",
+    "prepareFailed": "Impossibile salvare Preparazione",
+    "prepareEmptied": "Preparazione svuotata",
+    "prepareSaved": "Salvata in «{{name}}»"
   },
   "newTracks": {
     "prompt_one": "{{count}} brano nuovo in «{{folder}}»",
@@ -718,7 +728,8 @@
     "playerBPadA": "Pad A del deck B",
     "playerBPadB": "Pad B del deck B",
     "playerBPadC": "Pad C del deck B",
-    "playerBPadD": "Pad D del deck B"
+    "playerBPadD": "Pad D del deck B",
+    "addToPrepare": "Aggiungi a Preparazione"
   },
   "trackList": {
     "matchingPartner": "Fa Matching con il brano scelto",
@@ -3295,6 +3306,7 @@
     "matchingLoadDecks": "Carica su A e B",
     "recentlyAdded": "Aggiunti di recente",
     "toReview": "Da rivedere",
+    "prepare": "Preparazione",
     "search": "Cerca playlist",
     "loading": "Lettura delle playlist…",
     "failed": {
@@ -3414,6 +3426,9 @@
       "fillSession": "Riempi con una sessione…",
       "delete": "Elimina",
       "hideToReview": "Nascondi",
+      "savePrepare": "Salva come playlist",
+      "savePrepareCrate": "Salva come crate",
+      "emptyPrepare": "Svuota",
       "menu": "Azioni della playlist",
       "deleteTitle": "Elimina da rekordbox",
       "deletePlaylist": "Eliminare la playlist «{{name}}»? I brani restano nella collezione.",
@@ -3442,6 +3457,7 @@
       "takeTo": "Porta in",
       "insertSeparator": "Inserisci separatore sopra",
       "removeFrom": "Togli da «{{name}}»",
+      "removeFromPrepare": "Togli da Preparazione",
       "removeSeparatorAbove": "Togli il separatore sopra"
     },
     "editVirtualdj": {

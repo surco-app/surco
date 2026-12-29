@@ -74,6 +74,8 @@ export const SHORTCUT_DEFAULTS: ShortcutDef[] = [
   // coordenadas para colocar el menú), no el registro de comandos: como global, una
   // reasignación a ⌘P mataría esa tecla en toda la app sin ejecutar nada.
   { group: 'navigate', id: 'track-menu', chord: ['shift', 'f10'], scope: 'track-list' },
+  // On a row the focus scope beats the trim's own P; with the focus inside Trim it trims.
+  { id: 'add-to-prepare', chord: ['p'], scope: 'track-list' },
   { id: 'fill-all', chord: ['mod', 'shift', 'f'] },
   // The editor's own Tag (fill selection from file name) and Eraser (clear selection) buttons,
   // as chords so the keyboard flow reaches them without a ⌘K detour. Mod-combos with no typing
@@ -187,6 +189,10 @@ export function resolveBindings(
     if (override) map.set(def.id, override)
   }
   return map
+}
+
+export function withoutCommand(bindings: Map<string, Chord>, id: string): Map<string, Chord> {
+  return new Map(bindings).set(id, [])
 }
 
 // Resolves a pressed chord to a command id. Iterates the defaults table so the result

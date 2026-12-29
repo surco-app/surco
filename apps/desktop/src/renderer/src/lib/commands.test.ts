@@ -136,6 +136,7 @@ function makeDeps(overrides: Partial<CommandDeps> = {}): CommandDeps {
     selectSource: () => {},
     cueActionsRef: { current: null },
     newPlaylistRef: { current: null },
+    prepareSelected: null,
     ...overrides,
   }
 }
@@ -1616,5 +1617,20 @@ describe('the player row commands', () => {
     expect(commandById(deps, 'player-load-a').enabled).toBe(false)
     expect(commandById(deps, 'player-load-b').enabled).toBe(false)
     expect(commandById(deps, 'player-edit').enabled).toBe(true)
+  })
+})
+
+describe('add-to-prepare', () => {
+  it('offers Add to Prepare in the palette only in a DJ program', () => {
+    expect(buildCommands(makeDeps()).some((c) => c.id === 'add-to-prepare')).toBe(false)
+    const send = vi.fn()
+    const command = commandById(
+      makeDeps({ prepareSelected: send, selectedTracksCount: 2 }),
+      'add-to-prepare',
+    )
+    expect(command.enabled).toBe(true)
+    expect(command.group).toBe('library')
+    command.run()
+    expect(send).toHaveBeenCalledOnce()
   })
 })
