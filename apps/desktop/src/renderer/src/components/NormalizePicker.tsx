@@ -135,6 +135,7 @@ export function NormalizePicker({ value, onChange, inSide = false }: Props): Rea
         value={lit}
         onChange={pick}
         testidPrefix="normalize-option"
+        snug
         label={tr('normalize.title')}
         labelFor={(option) => {
           if (option === 'none') return tr('normalize.mode.none')
