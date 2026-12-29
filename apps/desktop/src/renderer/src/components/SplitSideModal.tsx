@@ -143,6 +143,7 @@ function Tracks({
   entries,
   match,
   gone,
+  rewritten,
   noGapBefore,
   playing,
   waiting,
@@ -154,6 +155,8 @@ function Tracks({
   match: SideMatch | null
   // Its song was taken off the list, so nothing comes of the row.
   gone: (index: number) => boolean
+  // Its file is written again when the cuts of a side already split are updated.
+  rewritten: (index: number) => boolean
   noGapBefore: (index: number) => boolean
   // The track that sounds, null with none.
   playing: number | null
@@ -208,6 +211,11 @@ function Tracks({
                 noGapBefore(i) && (
                   <Warning testid="split-side-no-gap">{tr('splitSide.noGap')}</Warning>
                 )
+              )}
+              {rewritten(i) && (
+                <span data-testid="split-side-rewritten" className="shrink-0 text-xs text-fg-dim">
+                  {tr('splitSide.rewritten')}
+                </span>
               )}
               <span
                 data-testid="split-side-length"
@@ -521,7 +529,15 @@ export function SplitSideModal({
   const title = recut ? tr('side.recut') : tr('splitSide.title')
   const labelFor = (count: number): string =>
     recut ? tr('splitSide.update', { count }) : tr('splitSide.split', { count })
-  const label = loading ? title : labelFor(listed.length)
+  // A recut says how many songs it changes: the ones it writes again, or all of them when
+  // another track of the record gives them new tags.
+  const written = listed.filter((i) => plan?.[i]?.kind === 'write').length
+  const updated = releaseChanged || written === 0 ? listed.length : written
+  const label = loading
+    ? title
+    : recut && asItWas
+      ? tr('splitSide.unchanged')
+      : labelFor(recut ? updated : listed.length)
   const unwritable = recut ? asItWas || listed.length === 0 : tracks.length < 2
   const reason = loading
     ? null
@@ -644,6 +660,7 @@ export function SplitSideModal({
             entries={entries}
             match={match}
             gone={isGone}
+            rewritten={(i) => plan?.[i]?.kind === 'write'}
             noGapBefore={(i) => i > 0 && !cuts[i - 1].gap}
             playing={typeof sounding === 'number' ? sounding : null}
             waiting={audition.loading}
@@ -689,7 +706,7 @@ export function SplitSideModal({
           className={`${PRIMARY_BUTTON} grid justify-items-center tabular-nums`}
         >
           {/* As wide as its longest words, so neither the number nor the wait moves Cancel. */}
-          {[title, labelFor(10)].map((words) => (
+          {[title, labelFor(10), ...(recut ? [tr('splitSide.unchanged')] : [])].map((words) => (
             <span key={words} aria-hidden="true" className="invisible col-start-1 row-start-1">
               {words}
             </span>

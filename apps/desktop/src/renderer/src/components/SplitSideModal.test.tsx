@@ -1210,7 +1210,7 @@ describe('SplitSideModal over a side already split', () => {
 
   it('cannot update with nothing moved', async () => {
     await reopened()
-    expect(splitButton()).toHaveAccessibleName('Update 3 tracks')
+    expect(splitButton()).toHaveAccessibleName('No changes')
     expect(splitButton()).toBeDisabled()
     nudge(0)
     expect(splitButton()).toBeEnabled()
@@ -1219,6 +1219,26 @@ describe('SplitSideModal over a side already split', () => {
     // Another track of the record changes the tags, though no cut moves.
     correct(0, 'none')
     expect(splitButton()).toBeEnabled()
+  })
+
+  // The button promised work on every song when only the ones by the moved cut are written.
+  it('counts and marks only the songs it writes again', async () => {
+    await reopened()
+    expect(screen.queryByTestId('split-side-rewritten')).toBeNull()
+    nudge(0)
+    expect(splitButton()).toHaveAccessibleName('Update 2 tracks')
+    const marked = (i: number): HTMLElement | null =>
+      within(rows()[i]).queryByTestId('split-side-rewritten')
+    expect(marked(0)).toHaveTextContent('Written again')
+    expect(marked(1)).not.toBeNull()
+    expect(marked(2)).toBeNull()
+  })
+
+  it('counts every song when another track of the record gives them new tags', async () => {
+    await reopened()
+    correct(0, 'none')
+    expect(splitButton()).toHaveAccessibleName('Update 3 tracks')
+    expect(screen.queryByTestId('split-side-rewritten')).toBeNull()
   })
 
   it('writes only the pieces whose cuts moved, named by their place', async () => {
@@ -1266,11 +1286,11 @@ describe('SplitSideModal over a side already split', () => {
     )
   })
 
-  it('counts what will remain when two songs are joined', async () => {
+  it('counts the one song two joined songs become', async () => {
     await reopened()
     fewer()
     expect(rows()).toHaveLength(2)
-    expect(splitButton()).toHaveAccessibleName('Update 2 tracks')
+    expect(splitButton()).toHaveAccessibleName('Update 1 track')
   })
 
   it('shows a song taken off the list dimmed, and does not count it', async () => {
@@ -1278,7 +1298,7 @@ describe('SplitSideModal over a side already split', () => {
     expect(rows()[2]).toHaveAttribute('data-gone')
     expect(rows()[0]).not.toHaveAttribute('data-gone')
     expect(screen.queryByTestId('split-side-entry-2')).toBeNull()
-    expect(splitButton()).toHaveAccessibleName('Update 2 tracks')
+    expect(splitButton()).toHaveAccessibleName('No changes')
     expect(splitButton()).toBeDisabled()
   })
 

@@ -1,3 +1,4 @@
+import type { TFunction } from 'i18next'
 import type React from 'react'
 import { useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -6,8 +7,10 @@ import type { AppleMusicIndex } from '../lib/appleMusicLibrary'
 import { type ConvertGate, leftOutNote } from '../lib/batch'
 import { PRIMARY_BUTTON, SECONDARY_BUTTON_SMALL } from '../lib/buttons'
 import { normalizeSentence } from '../lib/normalizeSentence'
+import { formatUpTo } from '../lib/numberFormat'
 import { rowDisplay } from '../lib/rowDisplay'
 import { selectionStatus } from '../lib/selectionStatus'
+import { usesWholeSide } from '../lib/sides'
 import { formatCount } from '../lib/stats'
 import type { TrackItem } from '../types'
 import { BatchRun } from './BatchRun'
@@ -44,6 +47,22 @@ interface Props extends SideDoneActions {
   batchRun: { done: number; total: number } | null
   batchUpdating?: boolean
   onCancelBatch: () => void
+  // How many dB the songs that go by the whole recording are raised, or that it is being read.
+  wholeGain?: number | 'measuring'
+}
+
+// What picking the whole recording does to its songs, in one line: a tenth of a dB is the least
+// that reads as a change.
+function wholeLine(
+  gain: number | 'measuring',
+  count: number,
+  tr: TFunction,
+  language: string,
+): string {
+  if (gain === 'measuring') return tr('side.measuring')
+  const db = formatUpTo(Math.abs(gain), 1, language)
+  if (Math.abs(gain) < 0.05) return tr('side.wholeSame')
+  return tr(gain > 0 ? 'side.wholeUp' : 'side.wholeDown', { count, db })
 }
 
 // What the editor shows for the recording of a vinyl side: only what its songs share. The
@@ -62,12 +81,19 @@ export function SideEditor({
   batchRun,
   batchUpdating,
   onCancelBatch,
+  wholeGain,
   ...doneActions
 }: Props): React.JSX.Element {
   const { t: tr, i18n } = useTranslation()
   const [open, setOpen] = useState(true)
   const { declick, volume, each, release } = side
   const leftOut = leftOutNote(gate, tr, i18n.language)
+  const volumeLine =
+    volume === 'each'
+      ? normalizeSentence(each, tr, i18n.language)
+      : volume === 'whole' && wholeGain !== undefined
+        ? wholeLine(wholeGain, usesWholeSide(side).filter(Boolean).length, tr, i18n.language)
+        : undefined
   const ready = gate.ready.length
   const status = selectionStatus(recording, asked, false, true)
   // A song asked for alone is tried again though its loudness could not be measured, so what is
@@ -166,10 +192,11 @@ export function SideEditor({
                   {/* Its line stays under the other two, so picking one changes no height. */}
                   <p
                     data-testid="side-volume-target"
-                    data-shown={volume === 'each'}
-                    className={`text-xs text-fg-dim tabular-nums @[18rem]:col-start-2 ${volume === 'each' ? '' : 'invisible'}`}
+                    data-shown={volumeLine !== undefined}
+                    className={`text-xs text-fg-dim tabular-nums @[18rem]:col-start-2 ${volumeLine === undefined ? 'invisible' : ''}`}
                   >
-                    {normalizeSentence(each, tr, i18n.language)}
+                    {/* The other line holds the height while this one has nothing to say. */}
+                    {volumeLine ?? normalizeSentence(each, tr, i18n.language)}
                   </p>
                 </div>
               </div>

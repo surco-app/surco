@@ -1057,17 +1057,19 @@ canciones, con un solo Deshacer. Solo existe en Pistas, no en las bibliotecas de
 **Los ajustes se eligen una vez** (`SideEditor.tsx`). Con la grabación elegida, el editor enseña una sección «Grabación» con
 Cortes, Etiquetas, Clics, Ruido de fondo y Volumen, y «Convertir N pistas». Una canción usa lo
 de su grabación mientras no se le cambie nada. Lo que se cambia en ella es suyo, su fila lleva un
-punto y «Como la grabación» lo devuelve. El recorte es siempre de cada canción.
+aro (un punto lleno es de los cambios sin guardar) y «Como la grabación» lo devuelve. El recorte es siempre de cada canción.
 
 **Volumen tiene «No», «Cada pista» y «Toda la grabación»** (hasta la v1.59.1, «Toda la cara»). «Toda la grabación» lleva el pico más alto de
 las canciones que la usan a −1 dBFS y sube a todas lo mismo (`wholeSideTargets`, `lib/sides.ts`),
-medido sobre la grabación (`main/sidePeaks.ts`). Comprobado en disco con una grabación real de
+medido sobre la grabación (`main/sidePeaks.ts`). Mientras se mide, bajo el control se lee «Midiendo la grabación…», y después cuántas pistas suben o bajan y cuántos dB (`gainOf`, `hooks/useSidePeaks.ts`). Comprobado en disco con una grabación real de
 cuatro canciones, la diferencia de ganancia entre ellas fue de 0,005 dB. Es siempre por pico, no
 por sonoridad.
 
 **«Cambiar los cortes» reabre la ventana** con los cortes y el disco como quedaron
 (`lib/recut.ts`, `resplitSide` en `main/splitSide.ts`). «Actualizar N pistas» solo escribe de
-nuevo las que cambian de principio o de final. Las de antes van a Copias y un Deshacer las
+nuevo las que cambian de principio o de final, y N cuenta esas (todas, si otra pista del disco
+les cambia las etiquetas). Cada una lleva «Se rehace» en su fila, y sin nada que cambiar el
+botón dice «Sin cambios». Las de antes van a Copias y un Deshacer las
 devuelve. La que ya estaba convertida no se toca, la corregida entra como nueva y la ventana
 avisa de cuántas son. Tras cerrar la app ese aviso no sale, porque la sesión no guarda qué se
 convirtió. Una canción cortada de nuevo pierde su recorte y sus análisis, que eran de otro audio.

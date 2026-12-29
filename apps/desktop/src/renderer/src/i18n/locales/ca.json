@@ -1942,6 +1942,8 @@
     "split_other": "Separar {{count}} pistes",
     "update_one": "Actualitzar {{count}} pista",
     "update_other": "Actualitzar {{count}} pistes",
+    "unchanged": "Sense canvis",
+    "rewritten": "Es refà",
     "convertedAgain_one": "{{count}} pista ja convertida torna com a nova",
     "convertedAgain_other": "{{count}} pistes ja convertides tornen com a noves"
   },
@@ -1956,7 +1958,13 @@
       "each": "Cada pista",
       "whole": "Tota la gravació"
     },
-    "follow": "Com la gravació"
+    "follow": "Com la gravació",
+    "measuring": "Mesurant la gravació…",
+    "wholeUp_one": "{{count}} pista puja {{db}} dB",
+    "wholeUp_other": "{{count}} pistes pugen {{db}} dB",
+    "wholeDown_one": "{{count}} pista baixa {{db}} dB",
+    "wholeDown_other": "{{count}} pistes baixen {{db}} dB",
+    "wholeSame": "El volum no canvia"
   },
   "normalize": {
     "title": "Igualar el volum",

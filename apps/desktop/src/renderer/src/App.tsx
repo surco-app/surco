@@ -2352,7 +2352,7 @@ export default function App(): React.JSX.Element {
     bakeTrim: bakeSideTrim,
   } = useSides({ tracks, updateTrack })
   const sidesNow = useLatest(sides)
-  const { settleDial } = useSidePeaks({ sides, tracks, updateTrack })
+  const { settleDial, gainOf } = useSidePeaks({ sides, tracks, updateTrack })
   // Sides exist only among the DJ's own files.
   const listedSides = browser.source === null ? sides : NO_SIDES
   // The recordings that songs stand for in the list: no sweep takes them in.
@@ -9278,6 +9278,7 @@ export default function App(): React.JSX.Element {
                                 batchRun={batching ? batchProgress : null}
                                 batchUpdating={batchUpdating.current}
                                 onCancelBatch={cancelBatch}
+                                wholeGain={gainOf(openSide)}
                               />
                             ) : (
                               <Editor
