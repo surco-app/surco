@@ -231,9 +231,11 @@ export function drawWaveform(
     strikeClips(ctx, clips, mid, halfH, 1, clipColor, tips)
     return
   }
-  const bw = Math.max(barW - 0.5, 0.5)
+  // Each bar takes whole pixels up to where the next one starts: with a gap between them, or
+  // edges halfway into a pixel, a wave of bars this thin comes out pale.
   for (let i = Math.max(0, Math.floor(from)); i < Math.min(peaks.length, Math.ceil(to)); i++) {
-    const x = (i - from) * barW
+    const x = Math.floor((i - from) * barW)
+    const bw = Math.floor((i + 1 - from) * barW) - x
     const amp = limitLin !== null ? Math.min(peaks[i], limitLin) : peaks[i]
     const bar = Math.max(amp * halfH, 0.5)
     ctx.fillStyle = baseColor
@@ -247,7 +249,7 @@ export function drawWaveform(
     }
     if (isOver(i)) mark(x, amp, peaks[i])
   }
-  strikeClips(ctx, clips, mid, halfH, bw, clipColor, tips)
+  strikeClips(ctx, clips, mid, halfH, Math.max(1, Math.floor(barW)), clipColor, tips)
 }
 
 interface ClipMark {
