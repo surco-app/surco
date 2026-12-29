@@ -2,8 +2,10 @@ import { Minimize2 } from 'lucide-react'
 import type React from 'react'
 import { useTranslation } from 'react-i18next'
 import { useMaximizedSection } from '../hooks/useEditorSections'
+import { isMacOS } from '../lib/platform'
 import type { TrackItem } from '../types'
 import { MAXIMIZED_TITLE_ID, SectionHelp } from './SectionHeader'
+import { useLiftsToasts } from './ToastStack'
 import { TrackHeading, trackInfoOf } from './TrackHeading'
 
 // A section on the whole window, laid out like the full cue editor: which track it is, what the
@@ -29,13 +31,18 @@ export function MaximizedSection({
 }): React.JSX.Element {
   const { t: tr } = useTranslation()
   const { setMaximized } = useMaximizedSection()
+  useLiftsToasts()
   return (
     <div className="flex h-full flex-col gap-3">
-      <div
-        data-testid="maximized-heading"
-        data-track-heading
-        className="flex shrink-0 items-center gap-3 pb-1"
-      >
+      {/* Under the window's traffic lights, and it moves the window like the bar it covers. */}
+      {isMacOS() && (
+        <div
+          aria-hidden="true"
+          className="-mb-3 h-10 shrink-0"
+          style={{ WebkitAppRegion: 'drag' } as React.CSSProperties}
+        />
+      )}
+      <div data-testid="maximized-heading" className="flex shrink-0 items-center gap-3 pb-1">
         <TrackHeading testid="maximized" track={trackInfoOf(item)} durationSec={item.duration} />
         <span className="flex-1" />
         <button
@@ -61,7 +68,9 @@ export function MaximizedSection({
         {figures}
       </div>
       {children}
-      <div className="shrink-0">{controls}</div>
+      <div data-toast-lift className="shrink-0">
+        {controls}
+      </div>
     </div>
   )
 }

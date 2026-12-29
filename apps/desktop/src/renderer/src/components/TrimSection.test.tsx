@@ -373,6 +373,17 @@ describe('TrimSection', () => {
     expect(screen.queryByTestId('trim-handle-start')).not.toBeInTheDocument()
   })
 
+  // Sin corte puesto la línea está en el filo de la pista, y desde la tira de la canción se
+  // llega lejos de él de un solo gesto.
+  it('hides the line of an uncut end too when the lane is taken away from it', async () => {
+    render(section())
+    expect(await screen.findByTestId('trim-handle-start')).toBeInTheDocument()
+    for (let i = 0; i < 10; i++) {
+      fireEvent.wheel(screen.getByTestId('trim-overlay-start'), { deltaX: 300, deltaY: 0 })
+    }
+    expect(screen.queryByTestId('trim-handle-start')).not.toBeInTheDocument()
+  })
+
   // El mismo comportamiento en el carril de la cola: Lane se instancia dos veces
   // (start y end), así que el arreglo es compartido por construcción — pero eso hay
   // que comprobarlo, no deducirlo. Aquí se panea hacia la izquierda, alejándose del

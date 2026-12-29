@@ -1149,6 +1149,14 @@ describe('NormalizeSection on the whole window', () => {
       expect(heading).toHaveTextContent(fact)
   })
 
+  // A toast lands on the corner where the controls are.
+  it('lifts the toasts over its controls', async () => {
+    mountLive(track())
+    maximize()
+    const picker = await screen.findByTestId('normalize-option-none')
+    expect(picker.closest('[data-toast-lift]')).not.toBeNull()
+  })
+
   it('leaves the window from its own button', async () => {
     mountLive(track())
     maximize()

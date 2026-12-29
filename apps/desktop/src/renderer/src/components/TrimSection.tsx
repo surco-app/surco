@@ -36,6 +36,7 @@ import { SectionBody } from './SectionBody'
 import { SectionHeader } from './SectionHeader'
 import { SECTION_ROOT } from './SectionStrip'
 import { SectionSubhead } from './SectionSubhead'
+import { useLiftsToasts } from './ToastStack'
 import { Tooltip } from './Tooltip'
 import {
   LANE_CAPTION,
@@ -391,6 +392,8 @@ function Lane({
     overlay.addEventListener('wheel', onWheel, { passive: false })
     return () => overlay.removeEventListener('wheel', onWheel)
   }, [overlayRef])
+  // The controls of a lane come with its wave, after the section has already told the toasts.
+  useLiftsToasts()
   const boxRef = useRef<HTMLDivElement>(null)
   const raster = useBoxRaster(boxRef, fill)
   const canvasW = raster?.width ?? LANE_RASTER
@@ -442,7 +445,7 @@ function Lane({
   // Never hidden while the handle is held: a drag can legitimately carry the cut past
   // the lane edge (that is how a bound is dropped back onto the track's own start), and
   // yanking the element out of the DOM mid-gesture kills the pointer capture with it.
-  const cutOnScreen = grabbed || cutSec === undefined || (cutPct >= -1 && cutPct <= 101)
+  const cutOnScreen = grabbed || (cutPct >= -1 && cutPct <= 101)
   // The dropped audio, shaded: for the head lane everything BEFORE the cut, for the
   // tail lane everything after — the kept audio stays lit.
   const shadeWidth =
@@ -595,7 +598,12 @@ function Lane({
           The nudge trio (arrows + time field) is boxed as one unit so it never splits
           mid-cluster; audition/clear and the zoom stepper are already single units. Every unit
           keeps its width in every state, so what wraps depends on the panel alone. */}
-      <div data-testid={`trim-controls-${side}`} className={LANE_CONTROLS} {...handoff}>
+      <div
+        data-testid={`trim-controls-${side}`}
+        data-toast-lift={fill || undefined}
+        className={LANE_CONTROLS}
+        {...handoff}
+      >
         {/* The cut's own time, and the place to set it: type the second you want,
             or step it a frame at a time with the arrows either side — the same nudge
             the field's arrow keys do, for the hand that stays on the mouse. Boxed so the

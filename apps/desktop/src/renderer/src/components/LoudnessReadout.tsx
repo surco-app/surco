@@ -53,7 +53,11 @@ export const LOUDNESS_FRAME = {
   figures: 'min-h-74 @[30rem]:min-h-37',
 }
 // The same at the foot of the whole window: one row, with room for the words of a peak over 0.
-export const LOUDNESS_ROW = { ...LOUDNESS_FRAME, root: '', figures: 'min-h-14' }
+export const LOUDNESS_ROW = {
+  root: '',
+  head: 'mb-1 flex h-5 items-center gap-x-1',
+  figures: 'min-h-14',
+}
 
 interface Props {
   // Null when the track could not be measured.
