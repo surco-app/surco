@@ -7773,6 +7773,66 @@ describe('App source playlists', () => {
         i18n.t('notices.prepareFailed'),
       )
     })
+
+    const openPalette = async () => {
+      fireEvent.keyDown(document.body, { key: 'k', ctrlKey: true })
+      await screen.findByTestId('palette-input')
+    }
+    const paletteEntry = () => document.getElementById('palette-option-add-to-prepare')
+
+    it('sends the selection from the palette', async () => {
+      const store = await open()
+      pickOnly('Alpha')
+      fireEvent.click(row('Charlie'), { ctrlKey: true })
+      row('Bravo').focus()
+      await openPalette()
+      fireEvent.click(paletteEntry() as HTMLElement)
+      await waitFor(() => expect(paths(store)).toEqual(['/m/a.wav', '/m/c.wav']))
+      await waitFor(() => expect(figure()).toHaveTextContent('2'))
+    })
+
+    it('leaves it out of the palette while a search hides the whole selection, yet P takes the focused row', async () => {
+      const store = await open()
+      pickOnly('Alpha')
+      fireEvent.change(screen.getByTestId('track-search'), { target: { value: 'Bravo' } })
+      await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
+      await openPalette()
+      expect(paletteEntry()).toBeNull()
+      fireEvent.keyDown(screen.getByTestId('palette-input'), { key: 'Escape' })
+      pressP('Bravo')
+      await waitFor(() => expect(paths(store)).toEqual(['/m/b.wav']))
+    })
+
+    // The program can spell a path otherwise than the file that was loaded, and its id is
+    // what finds the track again after a relocation.
+    it('keeps the track as the program names it, with its id', async () => {
+      const inProgram = '/m/caf\u00e9.wav'
+      const loaded = '/m/cafe\u0301.wav'
+      const entries = [
+        linked(inProgram, 'l1'),
+        linked('/m/_.mp3', 's1', true),
+        linked('/m/b.wav', 'l2'),
+      ]
+      const store = await open(fakePrepare(), {
+        pickFiles: vi.fn().mockResolvedValue([loaded, '/m/b.wav', '/m/c.wav']),
+        readTags: vi.fn(async (path: string) => ({
+          title: path === loaded ? 'Alpha' : TITLES[path],
+          artist: 'DJ',
+        })),
+        dj: djReads({
+          rekordbox: {
+            playlist: vi
+              .fn<ProgramReads['playlist']>()
+              .mockImplementation(async (id) => (id === 'h' ? [] : entries)),
+          },
+        }),
+      })
+      pickOnly('Alpha')
+      pressP('Alpha')
+      await waitFor(() =>
+        expect(store.lists().rekordbox).toEqual([{ contentId: 'c-l1', path: inProgram }]),
+      )
+    })
   })
 
   describe('where there is no Prepare', () => {

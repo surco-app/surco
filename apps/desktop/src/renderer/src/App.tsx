@@ -5998,6 +5998,8 @@ export default function App(): React.JSX.Element {
       undo()
     })
   })
+  const focusedRowKey = (): string | undefined =>
+    [...rowEls.current].find(([, row]) => row === document.activeElement)?.[0]
   const preparedOf = (t: TrackItem): PreparedTrack => ({
     contentId: playlistScope?.contentOf.get(t.id),
     path: playlistScope?.rowPathOf.get(t.id) ?? t.inputPath,
@@ -7463,7 +7465,7 @@ export default function App(): React.JSX.Element {
         left: selectionRef.current,
         renamed: tracksRenamed(keys, left),
         // ⌫ acts on the focused row, selected or not: that is the row to go back to.
-        focused: [...rowEls.current].find(([, row]) => row === document.activeElement)?.[0],
+        focused: focusedRowKey(),
         applied: false,
       }
       setSelection((now) => {
@@ -8122,12 +8124,14 @@ export default function App(): React.JSX.Element {
       openUsbExport: usbAvailable ? () => openUsbExport() : undefined,
       openSessionWizard: sessionProgram ? () => openSessionAt('root') : undefined,
       selectAll,
-      prepareSelected: sourceProgram
-        ? () =>
-            addToPrepare(
-              [...rowEls.current].find(([, row]) => row === document.activeElement)?.[0] ?? null,
-            )
-        : null,
+      // Withheld when it would send nothing. The open palette holds the focus, so there it goes
+      // by the selection, which a search can hide whole.
+      prepareSelected:
+        sourceProgram &&
+        prepareTargets(activeModal?.type === 'palette' ? null : (focusedRowKey() ?? null)).length >
+          0
+          ? () => addToPrepare(focusedRowKey() ?? null)
+          : null,
       moveRows: reorder ? moveSelectedRows : null,
       askFillAll: onFillAll,
       moveSelection,
