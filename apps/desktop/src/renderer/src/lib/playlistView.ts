@@ -5,11 +5,7 @@ import { MATCHING_ID } from '../../../shared/matching'
 import { PREPARE_ID } from '../../../shared/prepare'
 import { RECENTLY_ADDED_ID } from '../../../shared/recentlyAdded'
 import { TO_REVIEW_ID } from '../../../shared/toReview'
-import type {
-  PlaysByYear,
-  Settings,
-  SourcePlaylistEntry,
-} from '../../../shared/types'
+import type { PlaysByYear, Settings, SourcePlaylistEntry } from '../../../shared/types'
 import type { SourceBrowser } from '../hooks/useSourceBrowser'
 import type { TrackItem } from '../types'
 import type { LibrarySource } from './librarySource'
