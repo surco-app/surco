@@ -1274,3 +1274,55 @@ describe('TrackContextMenu split into tracks', () => {
     expect(screen.queryByTestId('track-menu-split-side')).toBeNull()
   })
 })
+
+describe('TrackContextMenu Prepare', () => {
+  const playlist = {
+    targets: [],
+    openName: null,
+    canInsertSeparator: false,
+    onAddTo: vi.fn(),
+  }
+
+  it.each([false, true])(
+    'puts Add to Prepare right above Add to playlist, with its key (multi %s)',
+    (multi) => {
+      const onPick = vi.fn()
+      const { onClose } = renderMenu({
+        multi,
+        playlist,
+        prepare: { inside: false, shortcut: 'P', onPick },
+      })
+      const ids = shownIds()
+      expect(ids.indexOf('track-menu-prepare')).toBe(ids.indexOf('track-menu-add-to') - 1)
+      expect(screen.getByTestId('track-menu-prepare-label')).toHaveTextContent(
+        i18n.t('commands.addToPrepare'),
+      )
+      expect(screen.getByTestId('track-menu-prepare-key')).toHaveTextContent('P')
+      fireEvent.click(screen.getByTestId('track-menu-prepare'))
+      expect(onPick).toHaveBeenCalledOnce()
+      expect(onClose).toHaveBeenCalled()
+    },
+  )
+
+  it('has no Prepare entry where the view has no program', () => {
+    renderMenu({ playlist })
+    expect(screen.queryByTestId('track-menu-prepare')).toBeNull()
+  })
+
+  it('does not offer to add a track that Prepare is showing', () => {
+    renderMenu({ playlist, prepare: { inside: true, shortcut: 'P', onPick: vi.fn() } })
+    expect(screen.queryByTestId('track-menu-prepare-key')).toBeNull()
+  })
+
+  it('says Remove from Prepare inside it, once and with no key', () => {
+    const onPick = vi.fn()
+    renderMenu({ playlist, prepare: { inside: true, shortcut: 'P', onPick } })
+    expect(screen.getByTestId('track-menu-prepare-label')).toHaveTextContent(
+      i18n.t('sources.menu.removeFromPrepare'),
+    )
+    expect(screen.queryByTestId('track-menu-prepare-key')).toBeNull()
+    expect(screen.queryByTestId('track-menu-remove')).toBeNull()
+    fireEvent.click(screen.getByTestId('track-menu-prepare'))
+    expect(onPick).toHaveBeenCalledOnce()
+  })
+})

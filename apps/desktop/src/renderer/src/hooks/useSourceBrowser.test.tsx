@@ -8,6 +8,7 @@ import type { DjApi } from '../../../shared/djApi'
 import type { DjProgram } from '../../../shared/djProgram'
 import type { GridReviewEntry } from '../../../shared/gridReview'
 import { MATCHING_ID } from '../../../shared/matching'
+import { PREPARE_ID, type PreparedLists } from '../../../shared/prepare'
 import { RECENTLY_ADDED_ID } from '../../../shared/recentlyAdded'
 import { type ReplacedEntry, TO_REVIEW_ID } from '../../../shared/toReview'
 import type { PlaylistSource, SourceNode } from '../../../shared/types'
@@ -117,6 +118,8 @@ function setup(
   matchingPathPairs: [string, string][] = [],
   replacedEntries: ReplacedEntry[] = [],
   gridReviews: GridReviewEntry[] = [],
+  preparedLists: PreparedLists = {},
+  player = false,
 ) {
   let focus: (focused: boolean) => void = () => {}
   const state: {
@@ -124,11 +127,13 @@ function setup(
     folders: string[] | null
     replaced: ReplacedEntry[]
     reviews: GridReviewEntry[]
+    prepared: PreparedLists
   } = {
     hidden: hiddenSources,
     folders: null,
     replaced: replacedEntries,
     reviews: gridReviews,
+    prepared: preparedLists,
   }
   ;(window as unknown as { api: unknown }).api = {
     platform,
@@ -157,6 +162,8 @@ function setup(
         libraryFolders: state.folders,
         replacedEntries: state.replaced,
         gridReviews: state.reviews,
+        preparedLists: state.prepared,
+        player,
       }),
     {
       wrapper,
@@ -180,6 +187,10 @@ function setup(
     },
     review: (next: GridReviewEntry[]) => {
       state.reviews = next
+      hook.rerender()
+    },
+    prepare: (next: PreparedLists) => {
+      state.prepared = next
       hook.rerender()
     },
   }
@@ -816,6 +827,149 @@ describe('useSourceBrowser', () => {
       result.current.selectPlaylist({ id: 'P1', name: 'Friday', kind: 'playlist', count: 4 }, []),
     )
     await waitFor(() => expect(result.current.tree?.[0].count).toBe(3))
+  })
+
+  describe('Prepare', () => {
+    const row = (path: string) => ({ path, separator: false, meta: {} })
+    const allTracks = [row('/m/a.flac'), row('/m/b.flac'), row('/m/c.flac')]
+    const rekordbox = (
+      playlist = vi.fn(async (id: string) => (id === ALL_TRACKS_ID ? allTracks : [])),
+    ) => ({
+      dj: {
+        rekordbox: {
+          recentCount: vi.fn().mockResolvedValue(1),
+          trackCount: vi.fn().mockResolvedValue(3),
+          playlist,
+        },
+      },
+    })
+    const inOrder = (...paths: string[]): PreparedLists => ({
+      rekordbox: paths.map((path) => ({ path })),
+    })
+    const open = (
+      lists: PreparedLists,
+      { api = rekordbox(), replaced = [] as ReplacedEntry[], player = false, gone = vi.fn() } = {},
+    ) => {
+      const hook = setup(api, 'darwin', gone, [], [], replaced, [], lists, player)
+      act(() => hook.result.current.selectSource('rekordbox'))
+      return { ...hook, gone }
+    }
+    const nodeOf = (result: ReturnType<typeof open>['result']) =>
+      result.current.tree?.find((n) => n.id === PREPARE_ID)
+    const openPrepare = async (result: ReturnType<typeof open>['result']) => {
+      await waitFor(() => expect(nodeOf(result)).toBeDefined())
+      act(() => result.current.selectPlaylist(nodeOf(result) as SourceNode, []))
+    }
+
+    it('adds Prepare right below To review, counting its tracks', async () => {
+      const { result } = open(inOrder('/m/a.flac', '/m/b.flac'), {
+        replaced: [
+          {
+            newPath: '/m/c.flac',
+            oldPath: '/m/c.old',
+            replacedAt: 1,
+            shift: { moved: 1 },
+            pending: ['rekordbox'],
+          },
+        ],
+      })
+      await waitFor(() => expect(result.current.tree?.[3]?.id).toBe(PREPARE_ID))
+      expect(result.current.tree?.map((n) => n.id).slice(0, 4)).toEqual([
+        ALL_TRACKS_ID,
+        RECENTLY_ADDED_ID,
+        TO_REVIEW_ID,
+        PREPARE_ID,
+      ])
+      expect(result.current.tree?.[3]).toEqual({
+        id: PREPARE_ID,
+        name: 'sources.prepare',
+        kind: 'playlist',
+        count: 2,
+      })
+    })
+
+    it('draws no Prepare while it is empty', async () => {
+      const { result } = open({ rekordbox: [] })
+      await waitFor(() => expect(result.current.tree?.[1]?.id).toBe(RECENTLY_ADDED_ID))
+      await act(async () => {})
+      expect(nodeOf(result)).toBeUndefined()
+      expect(result.current.prepared).toEqual([])
+    })
+
+    it('shows each program only its own list', async () => {
+      const { result } = open({ traktor: [{ path: '/m/a.flac' }] })
+      await waitFor(() => expect(result.current.tree?.[1]?.id).toBe(RECENTLY_ADDED_ID))
+      await act(async () => {})
+      expect(nodeOf(result)).toBeUndefined()
+    })
+
+    it('stops counting a track deleted from the program', async () => {
+      const { result, prepare } = open(inOrder('/m/a.flac', '/m/gone.flac'))
+      await waitFor(() => expect(nodeOf(result)?.count).toBe(1))
+      act(() => prepare(inOrder('/m/gone.flac')))
+      await waitFor(() => expect(nodeOf(result)).toBeUndefined())
+    })
+
+    it('opens Prepare in its own order without asking the program for it', async () => {
+      const playlist = vi.fn(async (id: string) => (id === ALL_TRACKS_ID ? allTracks : []))
+      const { result } = open(inOrder('/m/c.flac', '/m/a.flac'), { api: rekordbox(playlist) })
+      await openPrepare(result)
+      expect(result.current.entries?.map((e) => e.path)).toEqual(['/m/c.flac', '/m/a.flac'])
+      expect(result.current.prepared).toEqual(result.current.entries)
+      expect(playlist.mock.calls.map(([id]) => id)).not.toContain(PREPARE_ID)
+    })
+
+    it('keeps Prepare in the player', async () => {
+      const { result } = open(inOrder('/m/a.flac'), { player: true })
+      await openPrepare(result)
+      await act(async () => {})
+      expect(nodeOf(result)?.count).toBe(1)
+      expect(result.current.playlist?.id).toBe(PREPARE_ID)
+    })
+
+    it('goes back to the starting playlist without a notice when Prepare empties', async () => {
+      const { result, prepare, gone } = open(inOrder('/m/a.flac'))
+      await openPrepare(result)
+      act(() => prepare({}))
+      await waitFor(() => expect(result.current.playlist?.id).toBe(ALL_TRACKS_ID))
+      expect(gone).not.toHaveBeenCalled()
+    })
+
+    it('keeps Prepare open while the collection is read again from scratch', async () => {
+      const { result, client, gone } = open(inOrder('/m/a.flac'))
+      await openPrepare(result)
+      act(() => client.removeQueries({ queryKey: ['source-playlist', 'rekordbox', ALL_TRACKS_ID] }))
+      await act(async () => {})
+      expect(result.current.playlist?.id).toBe(PREPARE_ID)
+      expect(gone).not.toHaveBeenCalled()
+    })
+
+    it('says that Prepare could not be read instead of loading for ever', async () => {
+      const playlist = vi.fn(async (id: string) => (id === ALL_TRACKS_ID ? allTracks : []))
+      const { result, client, gone } = open(inOrder('/m/a.flac'), { api: rekordbox(playlist) })
+      await openPrepare(result)
+      playlist.mockRejectedValue(new Error('unreadable'))
+      act(() => {
+        void client.resetQueries({ queryKey: ['source-playlist', 'rekordbox', ALL_TRACKS_ID] })
+      })
+      await waitFor(() => expect(result.current.entriesFailed).toBe(true))
+      expect(result.current.entriesLoading).toBe(false)
+      expect(result.current.playlist?.id).toBe(PREPARE_ID)
+      expect(gone).not.toHaveBeenCalled()
+    })
+
+    it('reads the whole collection again only when Prepare is opened after the focus comes back', async () => {
+      const playlist = vi.fn(async (id: string) => (id === ALL_TRACKS_ID ? allTracks : []))
+      const { result, focus } = open(inOrder('/m/a.flac'), { api: rekordbox(playlist) })
+      await waitFor(() => expect(nodeOf(result)).toBeDefined())
+      act(() => result.current.selectPlaylist(result.current.tree?.[1] as SourceNode, []))
+      const wholeReads = () => playlist.mock.calls.filter(([id]) => id === ALL_TRACKS_ID).length
+      act(() => focus())
+      await act(async () => {})
+      expect(wholeReads()).toBe(1)
+      await openPrepare(result)
+      await waitFor(() => expect(wholeReads()).toBe(2))
+    })
   })
 
   describe('a long Music playlist', () => {

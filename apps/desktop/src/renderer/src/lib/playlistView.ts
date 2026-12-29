@@ -2,6 +2,7 @@ import { ALL_TRACKS_ID } from '../../../shared/allTracks'
 import { autoMatchAvailable, usableProviders } from '../../../shared/autoMatch'
 import type { DjProgram } from '../../../shared/djProgram'
 import { MATCHING_ID } from '../../../shared/matching'
+import { PREPARE_ID } from '../../../shared/prepare'
 import { RECENTLY_ADDED_ID } from '../../../shared/recentlyAdded'
 import { TO_REVIEW_ID } from '../../../shared/toReview'
 import type { PlaylistSource, Settings, SourcePlaylistEntry } from '../../../shared/types'
@@ -197,7 +198,10 @@ export function distinctById<T extends { id: string }>(tracks: T[]): T[] {
 // held twice, taken out or put in another order.
 function listsCollection(playlistId: string): boolean {
   return (
-    playlistId === RECENTLY_ADDED_ID || playlistId === ALL_TRACKS_ID || playlistId === TO_REVIEW_ID
+    playlistId === RECENTLY_ADDED_ID ||
+    playlistId === ALL_TRACKS_ID ||
+    playlistId === TO_REVIEW_ID ||
+    playlistId === PREPARE_ID
   )
 }
 

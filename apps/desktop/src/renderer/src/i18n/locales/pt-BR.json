@@ -538,7 +538,17 @@
     "metaReadFailed_one": "Não foi possível ler as tags de {{count}} arquivo, então só o nome dele aparece.",
     "metaReadFailed_other": "Não foi possível ler as tags de {{count}} arquivos, então só os nomes deles aparecem.",
     "appliesLater": "Aplicado quando o {{program}} fechar",
-    "closeNow": "Fechar agora"
+    "closeNow": "Fechar agora",
+    "prepared": "{{title}} está em Preparação",
+    "preparedMany_one": "{{count}} faixa está em Preparação",
+    "preparedMany_other": "{{count}} faixas estão em Preparação",
+    "alreadyPrepared": "Já estava em Preparação",
+    "unprepared": "{{title}} não está mais em Preparação",
+    "unpreparedMany_one": "{{count}} faixa não está mais em Preparação",
+    "unpreparedMany_other": "{{count}} faixas não estão mais em Preparação",
+    "prepareFailed": "Não foi possível salvar Preparação",
+    "prepareEmptied": "Preparação esvaziada",
+    "prepareSaved": "Salva em “{{name}}”"
   },
   "newTracks": {
     "prompt_one": "{{count}} faixa nova em “{{folder}}”",
@@ -716,7 +726,8 @@
     "playerBPadA": "Pad A do deck B",
     "playerBPadB": "Pad B do deck B",
     "playerBPadC": "Pad C do deck B",
-    "playerBPadD": "Pad D do deck B"
+    "playerBPadD": "Pad D do deck B",
+    "addToPrepare": "Adicionar à Preparação"
   },
   "trackList": {
     "matchingPartner": "Faz Matching com a faixa escolhida",
@@ -3293,6 +3304,7 @@
     "matchingLoadDecks": "Carregar no A e no B",
     "recentlyAdded": "Adicionadas recentemente",
     "toReview": "Para revisar",
+    "prepare": "Preparação",
     "search": "Buscar playlist",
     "loading": "Lendo playlists…",
     "failed": {
@@ -3412,6 +3424,9 @@
       "fillSession": "Preencher com uma sessão…",
       "delete": "Apagar",
       "hideToReview": "Ocultar",
+      "savePrepare": "Salvar como playlist",
+      "savePrepareCrate": "Salvar como crate",
+      "emptyPrepare": "Esvaziar",
       "menu": "Ações da playlist",
       "deleteTitle": "Apagar do rekordbox",
       "deletePlaylist": "Apagar a playlist “{{name}}”? As faixas continuam na coleção.",
@@ -3440,6 +3455,7 @@
       "takeTo": "Levar para",
       "insertSeparator": "Inserir separador acima",
       "removeFrom": "Remover de “{{name}}”",
+      "removeFromPrepare": "Remover de Preparação",
       "removeSeparatorAbove": "Remover o separador acima"
     },
     "editVirtualdj": {

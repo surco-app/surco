@@ -96,7 +96,8 @@ export function useKeyboardShortcuts(params: Params): void {
       // command runs as always.
       // A held player key would toggle a deck many times a second or reload the same row: it
       // acts once per press.
-      if (e.repeat && id.startsWith('player-')) {
+      // A held P would ask for the same tracks over and over.
+      if (e.repeat && (id.startsWith('player-') || id === 'add-to-prepare')) {
         e.preventDefault()
         return
       }

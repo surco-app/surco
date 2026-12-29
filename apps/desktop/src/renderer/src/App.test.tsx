@@ -32,13 +32,14 @@ import type { Api } from '../../preload/api'
 import { ALL_TRACKS_ID } from '../../shared/allTracks'
 import { startDraft } from '../../shared/cueDraft'
 import type { DjApi } from '../../shared/djApi'
-import type { DjProgram } from '../../shared/djProgram'
+import { DJ_PROGRAMS, type DjProgram } from '../../shared/djProgram'
 import { DEFAULT_EDITOR_SECTIONS } from '../../shared/editorSections'
 import { errorWithKey } from '../../shared/errorKeys'
 import { gridReviewKey } from '../../shared/gridReview'
 import { MATCHING_ID } from '../../shared/matching'
 import { emptyMetadata } from '../../shared/metadata'
 import { withPhraseCount } from '../../shared/phraseCount'
+import { PREPARE_ID } from '../../shared/prepare'
 import { RECENTLY_ADDED_ID } from '../../shared/recentlyAdded'
 import { DEFAULT_SESSION_WIZARD } from '../../shared/sessionSettings'
 import { trackRanges } from '../../shared/sideCuts'
@@ -60,6 +61,7 @@ import type {
   SessionEdit,
   Settings,
   SourceNode,
+  SourcePlaylistEntry,
   TrackCues,
   TrackMetadata,
   UsbExportEvent,
@@ -81,9 +83,15 @@ import { headphonesOutput, resetHeadphones } from './lib/headphones'
 import { spellingGroups } from './lib/musicSpelling'
 import { holdPendingEdit } from './lib/pendingEdits'
 import { createQueryClient } from './lib/queryClient'
-import { clearDraggedRows, draggedRows, TREE_NODE_TYPE } from './lib/reorderDrag'
+import {
+  clearDraggedRows,
+  draggedRows,
+  setDraggedDeckTrack,
+  TREE_NODE_TYPE,
+} from './lib/reorderDrag'
 import { reviewRunNow } from './lib/reviewRun'
 import { offerShortcutUndo, takeShortcutUndo } from './lib/shortcutUndo'
+import { claimKeys } from './lib/spaceClaim'
 import { formatCount, matchStatKey } from './lib/stats'
 import { transferStore } from './lib/transferStore'
 import { EMPTY_FILTER } from './lib/triage'
@@ -97,6 +105,7 @@ import {
   type TrashOne,
 } from './test/api'
 import { fakeDataTransfer, installDragEvent } from './test/drag'
+import { fakePrepare } from './test/prepare'
 import { savedRead } from './test/savedRead'
 import { hoverTooltip } from './test/tooltip'
 
@@ -587,6 +596,7 @@ function setApi(over: Record<string, unknown> = {}): void {
     copiesStatus: vi.fn<Api['copiesStatus']>().mockResolvedValue([]),
     onCopiesChanged: vi.fn<Api['onCopiesChanged']>(() => () => {}),
     onReplacedChanged: () => () => {},
+    prepare: fakePrepare(),
     gridReviews: {
       list: async () => ({ entries: [], accepted: {} }),
       add: async () => {},
@@ -2683,6 +2693,30 @@ describe('App Traktor cues', () => {
         expect.objectContaining({ playlistIds: ['u1'], source: 'traktor' }),
       ),
     )
+  })
+
+  it('leaves Prepare out of the tree the take-to modal offers, since no program holds it', async () => {
+    openTraktor({
+      prepare: fakePrepare({ traktor: [{ path: '/m/a.wav' }] }),
+      transfer: {
+        plan: vi.fn<Api['transfer']['plan']>().mockResolvedValue({ error: 'unavailable' }),
+        start: vi.fn(),
+        undo: vi.fn(),
+        forget: vi.fn(),
+        onEvent: () => () => {},
+      },
+      dj: djReads({
+        rekordbox: { available: vi.fn<ProgramReads['available']>().mockResolvedValue(true) },
+      }),
+    })
+    await renderApp()
+    fireEvent.click(await screen.findByTestId('source-rail-traktor'))
+    await screen.findByTestId(`source-node-${PREPARE_ID}`)
+    fireEvent.contextMenu(screen.getByTestId('source-node-u1'))
+    fireEvent.click(screen.getByTestId('source-tree-take-to'))
+    fireEvent.click(screen.getByTestId('source-tree-take-to-rekordbox'))
+    expect(await screen.findByTestId('check-node-u1')).toBeInTheDocument()
+    expect(screen.queryByTestId(`check-node-${PREPARE_ID}`)).not.toBeInTheDocument()
   })
 
   // What the DJ right-clicked is what travels, to the program picked, so the modal must open on
@@ -7568,6 +7602,1022 @@ describe('App source playlists', () => {
     fireEvent.click(await screen.findByTestId('source-node-f'))
     await screen.findByTestId('track-separator-s1')
   }
+
+  describe('Prepare', () => {
+    const prepare = () => fakePrepare({ rekordbox: [{ path: '/m/c.wav' }, { path: '/m/a.wav' }] })
+
+    it.each(['Lista', 'the player'])(
+      'opens Prepare in %s as any playlist, with no reorder on its rows',
+      async (view) => {
+        await openFactory({ prepare: prepare() })
+        if (view === 'the player') {
+          fireEvent.click(screen.getByTestId('player-switch-player'))
+          await screen.findByTestId('list-columns')
+        }
+        fireEvent.click(await screen.findByTestId(`source-node-${PREPARE_ID}`))
+        await waitFor(() =>
+          expect(titles()).toEqual([
+            expect.stringContaining('Charlie'),
+            expect.stringContaining('Alpha'),
+          ]),
+        )
+        expectNoReorderLine()
+      },
+    )
+
+    it('never offers Prepare among the playlists to add a track to', async () => {
+      await openFactory({ prepare: prepare() })
+      await screen.findByTestId(`source-node-${PREPARE_ID}`)
+      fireEvent.contextMenu(screen.getAllByTestId('track-row')[0])
+      fireEvent.click(await screen.findByTestId('track-menu-add-to'))
+      expect(screen.getByTestId('track-menu-playlist-h')).toBeInTheDocument()
+      expect(screen.queryByTestId(`track-menu-playlist-${PREPARE_ID}`)).not.toBeInTheDocument()
+    })
+
+    const row = (title: string) =>
+      screen.getAllByTestId('track-row').find((r) => r.textContent?.includes(title)) as HTMLElement
+    const pressP = (title: string) => {
+      row(title).focus()
+      fireEvent.keyDown(row(title), { key: 'p' })
+    }
+    const pickOnly = (title: string) => fireEvent.click(row(title))
+    const figure = () => screen.getByTestId(`source-node-${PREPARE_ID}`)
+    const notices = () => screen.queryAllByTestId('app-notice')
+    const noticeSaying = (text: string) =>
+      notices().find((n) => n.textContent?.includes(text)) as HTMLElement
+    const preparedOne = (title: string) => i18n.t('notices.prepared', { title })
+    const paths = (store: ReturnType<typeof fakePrepare>) =>
+      (store.lists().rekordbox ?? []).map((t) => t.path)
+    const open = async (store = fakePrepare(), over: Record<string, unknown> = {}) => {
+      await openFactory({ prepare: store, ...over })
+      return store
+    }
+
+    it.each(['Lista', 'the player'])(
+      'sends the focused row to Prepare with one press of P in %s',
+      async (view) => {
+        const store = await open()
+        if (view === 'the player') {
+          fireEvent.click(screen.getByTestId('player-switch-player'))
+          await screen.findByTestId('list-columns')
+        }
+        pickOnly('Alpha')
+        pressP('Alpha')
+        await waitFor(() => expect(figure()).toHaveTextContent('1'))
+        expect(noticeSaying(preparedOne('Alpha'))).toBeDefined()
+        expect(paths(store)).toEqual(['/m/a.wav'])
+      },
+    )
+
+    it('sends the whole selection in the order on screen', async () => {
+      const store = await open()
+      fireEvent.click(screen.getByTestId('player-switch-player'))
+      await screen.findByTestId('list-columns')
+      fireEvent.click(screen.getByTestId('list-column-title'))
+      fireEvent.click(screen.getByTestId('list-column-title'))
+      await waitFor(() => expect(titles()[0]).toContain('Charlie'))
+      pickOnly('Charlie')
+      fireEvent.click(row('Alpha'), { shiftKey: true })
+      pressP('Bravo')
+      await waitFor(() => expect(paths(store)).toEqual(['/m/c.wav', '/m/b.wav', '/m/a.wav']))
+      await waitFor(() =>
+        expect(noticeSaying(i18n.t('notices.preparedMany', { count: 3 }))).toBeDefined(),
+      )
+    })
+
+    it('sends the focused row alone when it is not in the selection', async () => {
+      const store = await open()
+      pickOnly('Alpha')
+      fireEvent.click(row('Bravo'), { ctrlKey: true })
+      pressP('Charlie')
+      await waitFor(() => expect(paths(store)).toEqual(['/m/c.wav']))
+    })
+
+    it('says it was already there, without Undo or a second copy', async () => {
+      const store = await open(fakePrepare({ rekordbox: [{ path: '/m/a.wav' }] }))
+      pickOnly('Alpha')
+      pressP('Alpha')
+      await waitFor(() => expect(noticeSaying(i18n.t('notices.alreadyPrepared'))).toBeDefined())
+      const notice = noticeSaying(i18n.t('notices.alreadyPrepared'))
+      expect(within(notice).queryByTestId('app-notice-action')).not.toBeInTheDocument()
+      expect(figure()).toHaveTextContent('1')
+      expect(paths(store)).toEqual(['/m/a.wav'])
+    })
+
+    it('leaves the first press its Undo when P is pressed again by mistake', async () => {
+      const store = await open()
+      pickOnly('Alpha')
+      pressP('Alpha')
+      await waitFor(() => expect(noticeSaying(preparedOne('Alpha'))).toBeDefined())
+      pressP('Alpha')
+      await waitFor(() => expect(noticeSaying(i18n.t('notices.alreadyPrepared'))).toBeDefined())
+      fireEvent.click(within(noticeSaying(preparedOne('Alpha'))).getByTestId('app-notice-action'))
+      await waitFor(() => expect(paths(store)).toEqual([]))
+    })
+
+    it('counts only the new ones of a mix, and Undo takes out only those', async () => {
+      const store = await open(fakePrepare({ rekordbox: [{ path: '/m/a.wav' }] }))
+      pickOnly('Alpha')
+      fireEvent.click(row('Bravo'), { ctrlKey: true })
+      pressP('Alpha')
+      await waitFor(() => expect(noticeSaying(preparedOne('Bravo'))).toBeDefined())
+      await waitFor(() => expect(figure()).toHaveTextContent('2'))
+      fireEvent.click(within(noticeSaying(preparedOne('Bravo'))).getByTestId('app-notice-action'))
+      await waitFor(() => expect(paths(store)).toEqual(['/m/a.wav']))
+    })
+
+    it('keeps one notice for a run of presses', async () => {
+      await open()
+      pickOnly('Alpha')
+      pressP('Alpha')
+      await waitFor(() => expect(noticeSaying(preparedOne('Alpha'))).toBeDefined())
+      pickOnly('Bravo')
+      pressP('Bravo')
+      const both = i18n.t('notices.preparedMany', { count: 2 })
+      await waitFor(() => expect(noticeSaying(both)).toBeDefined())
+      expect(notices()).toHaveLength(1)
+    })
+
+    it('undoes in the program it was sent in after changing tab', async () => {
+      const store = await open()
+      pickOnly('Alpha')
+      pressP('Alpha')
+      await waitFor(() => expect(noticeSaying(preparedOne('Alpha'))).toBeDefined())
+      fireEvent.click(screen.getByTestId('source-rail-tracks'))
+      fireEvent.click(within(noticeSaying(preparedOne('Alpha'))).getByTestId('app-notice-action'))
+      await waitFor(() => expect(paths(store)).toEqual([]))
+    })
+
+    it.each([1, 3])('does the same from the right-click menu with %s', async (count) => {
+      const store = await open()
+      pickOnly('Alpha')
+      if (count === 3) fireEvent.click(row('Charlie'), { shiftKey: true })
+      fireEvent.contextMenu(row('Alpha'))
+      fireEvent.click(await screen.findByTestId('track-menu-prepare'))
+      await waitFor(() => expect(figure()).toHaveTextContent(String(count)))
+      const said = count === 1 ? preparedOne('Alpha') : i18n.t('notices.preparedMany', { count })
+      expect(noticeSaying(said)).toBeDefined()
+      expect(paths(store)).toHaveLength(count)
+    })
+
+    it('tells when the list could not be kept', async () => {
+      await open({ ...fakePrepare(), add: async () => null })
+      pickOnly('Alpha')
+      pressP('Alpha')
+      expect(await screen.findByTestId('app-error')).toHaveTextContent(
+        i18n.t('notices.prepareFailed'),
+      )
+      expect(notices()).toHaveLength(0)
+    })
+
+    it('tells when Undo could not take them out again', async () => {
+      await open({ ...fakePrepare(), remove: async () => null })
+      pickOnly('Alpha')
+      pressP('Alpha')
+      await waitFor(() => expect(noticeSaying(preparedOne('Alpha'))).toBeDefined())
+      fireEvent.click(within(noticeSaying(preparedOne('Alpha'))).getByTestId('app-notice-action'))
+      expect(await screen.findByTestId('app-error')).toHaveTextContent(
+        i18n.t('notices.prepareFailed'),
+      )
+    })
+
+    const openPalette = async () => {
+      fireEvent.keyDown(document.body, { key: 'k', ctrlKey: true })
+      await screen.findByTestId('palette-input')
+    }
+    const paletteEntry = () => document.getElementById('palette-option-add-to-prepare')
+
+    it('sends the selection from the palette', async () => {
+      const store = await open()
+      pickOnly('Alpha')
+      fireEvent.click(row('Charlie'), { ctrlKey: true })
+      row('Bravo').focus()
+      await openPalette()
+      fireEvent.click(paletteEntry() as HTMLElement)
+      await waitFor(() => expect(paths(store)).toEqual(['/m/a.wav', '/m/c.wav']))
+      await waitFor(() => expect(figure()).toHaveTextContent('2'))
+    })
+
+    it('leaves it out of the palette while a search hides the whole selection, yet P takes the focused row', async () => {
+      const store = await open()
+      pickOnly('Alpha')
+      fireEvent.change(screen.getByTestId('track-search'), { target: { value: 'Bravo' } })
+      await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
+      await openPalette()
+      expect(paletteEntry()).toBeNull()
+      fireEvent.keyDown(screen.getByTestId('palette-input'), { key: 'Escape' })
+      pressP('Bravo')
+      await waitFor(() => expect(paths(store)).toEqual(['/m/b.wav']))
+    })
+
+    // The program can spell a path otherwise than the file that was loaded, and its id is
+    // what finds the track again after a relocation.
+    it('keeps the track as the program names it, with its id', async () => {
+      const inProgram = '/m/caf\u00e9.wav'
+      const loaded = '/m/cafe\u0301.wav'
+      const entries = [
+        linked(inProgram, 'l1'),
+        linked('/m/_.mp3', 's1', true),
+        linked('/m/b.wav', 'l2'),
+      ]
+      const store = await open(fakePrepare(), {
+        pickFiles: vi.fn().mockResolvedValue([loaded, '/m/b.wav', '/m/c.wav']),
+        readTags: vi.fn(async (path: string) => ({
+          title: path === loaded ? 'Alpha' : TITLES[path],
+          artist: 'DJ',
+        })),
+        dj: djReads({
+          rekordbox: {
+            playlist: vi
+              .fn<ProgramReads['playlist']>()
+              .mockImplementation(async (id) => (id === 'h' ? [] : entries)),
+          },
+        }),
+      })
+      pickOnly('Alpha')
+      pressP('Alpha')
+      await waitFor(() =>
+        expect(store.lists().rekordbox).toEqual([{ contentId: 'c-l1', path: inProgram }]),
+      )
+    })
+
+    const full = () =>
+      fakePrepare({
+        rekordbox: [{ path: '/m/a.wav' }, { path: '/m/b.wav' }, { path: '/m/c.wav' }],
+      })
+    const shown = () => titles().map((text) => Object.values(TITLES).find((t) => text?.includes(t)))
+    const inPrepare = async (store = full(), over: Record<string, unknown> = {}) => {
+      await open(store, over)
+      fireEvent.click(await screen.findByTestId(`source-node-${PREPARE_ID}`))
+      await waitFor(() => expect(shown()).toEqual(['Alpha', 'Bravo', 'Charlie']))
+      await waitFor(() => expect(screen.queryByTestId('track-separator-s1')).toBeNull())
+      return store
+    }
+    const unprepared = (title: string) => i18n.t('notices.unprepared', { title })
+    const undo = (said: string) =>
+      fireEvent.click(within(noticeSaying(said)).getByTestId('app-notice-action'))
+
+    it.each(['Backspace', 'Delete'])(
+      'takes the focused row out with %s and puts it back in its place on Undo',
+      async (key) => {
+        const store = await inPrepare()
+        pickOnly('Bravo')
+        row('Bravo').focus()
+        fireEvent.keyDown(row('Bravo'), { key })
+        await waitFor(() => expect(shown()).toEqual(['Alpha', 'Charlie']))
+        await waitFor(() => expect(noticeSaying(unprepared('Bravo'))).toBeDefined())
+        await waitFor(() => expect(row('Charlie')).toHaveFocus())
+        undo(unprepared('Bravo'))
+        await waitFor(() => expect(shown()).toEqual(['Alpha', 'Bravo', 'Charlie']))
+        expect(paths(store)).toEqual(['/m/a.wav', '/m/b.wav', '/m/c.wav'])
+      },
+    )
+
+    it('takes several out at once without asking', async () => {
+      await inPrepare()
+      pickOnly('Alpha')
+      fireEvent.click(row('Charlie'), { ctrlKey: true })
+      row('Alpha').focus()
+      fireEvent.keyDown(row('Alpha'), { key: 'Delete' })
+      await waitFor(() => expect(shown()).toEqual(['Bravo']))
+      expect(screen.queryByTestId('confirm-message')).toBeNull()
+      const said = i18n.t('notices.unpreparedMany', { count: 2 })
+      await waitFor(() => expect(noticeSaying(said)).toBeDefined())
+      undo(said)
+      await waitFor(() => expect(shown()).toEqual(['Alpha', 'Bravo', 'Charlie']))
+    })
+
+    it('takes them out from the menu and from the remove command too', async () => {
+      const store = await inPrepare()
+      pickOnly('Alpha')
+      fireEvent.contextMenu(row('Alpha'))
+      fireEvent.click(await screen.findByTestId('track-menu-prepare'))
+      await waitFor(() => expect(paths(store)).toEqual(['/m/b.wav', '/m/c.wav']))
+      await waitFor(() => expect(shown()).toEqual(['Bravo', 'Charlie']))
+      pickOnly('Charlie')
+      await openPalette()
+      const entry = document.getElementById('palette-option-remove') as HTMLElement
+      expect(entry).toHaveTextContent(i18n.t('sources.menu.removeFromPrepare'))
+      fireEvent.click(entry)
+      await waitFor(() => expect(paths(store)).toEqual(['/m/b.wav']))
+      await waitFor(() => expect(shown()).toEqual(['Bravo']))
+    })
+
+    it('tells when the track could not be taken out', async () => {
+      await inPrepare({ ...full(), remove: async () => null })
+      pickOnly('Alpha')
+      row('Alpha').focus()
+      fireEvent.keyDown(row('Alpha'), { key: 'Delete' })
+      expect(await screen.findByTestId('app-error')).toHaveTextContent(
+        i18n.t('notices.prepareFailed'),
+      )
+      expect(notices()).toHaveLength(0)
+    })
+
+    it('tells when Undo could not put it back', async () => {
+      await inPrepare({ ...full(), restore: async () => false })
+      pickOnly('Alpha')
+      row('Alpha').focus()
+      fireEvent.keyDown(row('Alpha'), { key: 'Delete' })
+      await waitFor(() => expect(noticeSaying(unprepared('Alpha'))).toBeDefined())
+      undo(unprepared('Alpha'))
+      expect(await screen.findByTestId('app-error')).toHaveTextContent(
+        i18n.t('notices.prepareFailed'),
+      )
+    })
+
+    it('never edits the program while tracks go in and out of Prepare', async () => {
+      const editPlaylist = vi.fn<ProgramReads['editPlaylist']>(async () => ({ applied: true }))
+      const store = await open(fakePrepare(), { dj: djReads({ rekordbox: { editPlaylist } }) })
+      pickOnly('Alpha')
+      pressP('Alpha')
+      await waitFor(() => expect(paths(store)).toEqual(['/m/a.wav']))
+      fireEvent.click(await screen.findByTestId(`source-node-${PREPARE_ID}`))
+      await waitFor(() => expect(shown()).toEqual(['Alpha']))
+      row('Alpha').focus()
+      fireEvent.keyDown(row('Alpha'), { key: 'Backspace' })
+      await waitFor(() => expect(paths(store)).toEqual([]))
+      await waitFor(() => expect(noticeSaying(unprepared('Alpha'))).toBeDefined())
+      undo(unprepared('Alpha'))
+      await waitFor(() => expect(paths(store)).toEqual(['/m/a.wav']))
+      expect(editPlaylist).not.toHaveBeenCalled()
+    })
+
+    const similar = () => ({
+      getSettings: vi.fn().mockResolvedValue(settings({ similarSound: true })),
+      similar: {
+        status: async () => ({ state: 'ready' }),
+        onStatus: () => () => {},
+        missing: vi.fn().mockResolvedValue([]),
+        rank: vi.fn().mockResolvedValue([{ path: '/m/b.wav', score: 1 }]),
+        fit: vi.fn().mockResolvedValue({}),
+      },
+    })
+
+    it('starts no session from a row of Prepare, which the program does not have', async () => {
+      await open(full())
+      fireEvent.contextMenu(row('Alpha'))
+      expect(await screen.findByTestId('track-menu-start-session')).toBeInTheDocument()
+      fireEvent.keyDown(screen.getByTestId('track-menu-play'), { key: 'Escape' })
+      fireEvent.click(await screen.findByTestId(`source-node-${PREPARE_ID}`))
+      await waitFor(() => expect(screen.queryByTestId('track-separator-s1')).toBeNull())
+      fireEvent.contextMenu(row('Alpha'))
+      expect(await screen.findByTestId('track-menu-play')).toBeInTheDocument()
+      expect(screen.queryByTestId('track-menu-start-session')).toBeNull()
+    })
+
+    it('ranks similar tracks over Prepare without offering to take them out of it', async () => {
+      await inPrepare(full(), similar())
+      fireEvent.contextMenu(row('Alpha'))
+      fireEvent.click(await screen.findByTestId('track-menu-similar'))
+      await screen.findByTestId('active-filter-similar')
+      await waitFor(() => expect(titles()).toHaveLength(2))
+      fireEvent.contextMenu(row('Alpha'))
+      expect(await screen.findByTestId('track-menu-prepare-label')).toHaveTextContent(
+        i18n.t('commands.addToPrepare'),
+      )
+      expect(screen.queryByTestId('track-menu-start-session')).toBeNull()
+    })
+
+    const prepareRow = () => screen.getByTestId(`source-node-${PREPARE_ID}`)
+    const dropOnPrepare = (dt = fakeDataTransfer()) => {
+      fireEvent.dragOver(prepareRow(), { dataTransfer: dt })
+      fireEvent.drop(prepareRow(), { dataTransfer: dt })
+    }
+    const holdingCharlie = () => fakePrepare({ rekordbox: [{ path: '/m/c.wav' }] })
+    const finderFile = (path: string) => ({
+      getPathForFile: vi.fn(() => path),
+      store: holdingCharlie(),
+    })
+
+    it('adds the dragged rows as P does', async () => {
+      const editPlaylist = vi.fn<ProgramReads['editPlaylist']>(async () => ({ applied: true }))
+      const store = await open(holdingCharlie(), { dj: djReads({ rekordbox: { editPlaylist } }) })
+      await waitFor(() => expect(figure()).toHaveTextContent('1'))
+      pickOnly('Alpha')
+      fireEvent.click(row('Bravo'), { ctrlKey: true })
+      fireEvent.dragStart(rowWrapper(0), { dataTransfer: fakeDataTransfer() })
+      dropOnPrepare()
+      await waitFor(() => expect(figure()).toHaveTextContent('3'))
+      expect(noticeSaying(i18n.t('notices.preparedMany', { count: 2 }))).toBeDefined()
+      expect(store.lists().rekordbox).toEqual([
+        { path: '/m/c.wav' },
+        { contentId: 'c-l1', path: '/m/a.wav' },
+        { contentId: 'c-l2', path: '/m/b.wav' },
+      ])
+      expect(editPlaylist).not.toHaveBeenCalled()
+      expect(draggedRows()).toBeNull()
+    })
+
+    it('leaves its own rows alone when they are dropped back on it', async () => {
+      const store = full()
+      const add = vi.spyOn(store, 'add')
+      await inPrepare(store)
+      fireEvent.dragStart(rowWrapper(0), { dataTransfer: fakeDataTransfer() })
+      dropOnPrepare()
+      await act(async () => {})
+      expect(add).not.toHaveBeenCalled()
+      expect(notices()).toHaveLength(0)
+      expect(screen.queryByTestId('rekordbox-edit-notice')).toBeNull()
+    })
+
+    it('keeps out a Finder file the library does not have, and tells', async () => {
+      const { store, getPathForFile } = finderFile('/m/x.wav')
+      const add = vi.spyOn(store, 'add')
+      await open(store, { getPathForFile })
+      await waitFor(() => expect(figure()).toHaveTextContent('1'))
+      dropOnPrepare(fakeDataTransfer([new File([''], 'x.wav')]))
+      expect(await screen.findByTestId('rekordbox-edit-notice')).toHaveTextContent(
+        i18n.t('sources.edit.notInCollection', { count: 1 }),
+      )
+      expect(figure()).toHaveTextContent('1')
+      expect(add).not.toHaveBeenCalled()
+      expect(notices()).toHaveLength(0)
+    })
+
+    it('lets in a Finder file the library has', async () => {
+      const { store, getPathForFile } = finderFile('/m/b.wav')
+      await open(store, { getPathForFile })
+      await waitFor(() => expect(figure()).toHaveTextContent('1'))
+      dropOnPrepare(fakeDataTransfer([new File([''], 'b.wav')]))
+      await waitFor(() => expect(figure()).toHaveTextContent('2'))
+      expect(noticeSaying(preparedOne('Bravo'))).toBeDefined()
+      expect(store.lists().rekordbox?.[1]).toEqual({ contentId: 'c-l2', path: '/m/b.wav' })
+      expect(screen.queryByTestId('rekordbox-edit-notice')).toBeNull()
+    })
+
+    // An id only names a track in its own program: in another it can be a different one.
+    it('takes a track from a deck of another program by its file, not by that id', async () => {
+      const store = await open(holdingCharlie(), { getPathForFile: vi.fn(() => '/m/b.wav') })
+      await waitFor(() => expect(figure()).toHaveTextContent('1'))
+      setDraggedDeckTrack({ path: '/m/b.wav', contentId: 'traktor:b', program: 'traktor' })
+      dropOnPrepare()
+      await waitFor(() => expect(figure()).toHaveTextContent('2'))
+      expect(store.lists().rekordbox?.[1]).toEqual({ contentId: 'c-l2', path: '/m/b.wav' })
+    })
+
+    it('keeps a dropped row as the program names it, with its id', async () => {
+      const inProgram = '/m/caf\u00e9.wav'
+      const loaded = '/m/cafe\u0301.wav'
+      const entries = [
+        linked(inProgram, 'l1'),
+        linked('/m/_.mp3', 's1', true),
+        linked('/m/c.wav', 'l3'),
+      ]
+      const store = await open(holdingCharlie(), {
+        pickFiles: vi.fn().mockResolvedValue([loaded, '/m/b.wav', '/m/c.wav']),
+        readTags: vi.fn(async (path: string) => ({
+          title: path === loaded ? 'Alpha' : TITLES[path],
+          artist: 'DJ',
+        })),
+        dj: djReads({
+          rekordbox: {
+            playlist: vi
+              .fn<ProgramReads['playlist']>()
+              .mockImplementation(async (id) => (id === 'h' ? [] : entries)),
+          },
+        }),
+      })
+      fireEvent.dragStart(rowWrapper(0), { dataTransfer: fakeDataTransfer() })
+      dropOnPrepare()
+      await waitFor(() =>
+        expect(store.lists().rekordbox?.[1]).toEqual({ contentId: 'c-l1', path: inProgram }),
+      )
+    })
+
+    it('says a row is already there when P is pressed inside Prepare', async () => {
+      const store = await inPrepare()
+      pickOnly('Alpha')
+      pressP('Alpha')
+      await waitFor(() => expect(noticeSaying(i18n.t('notices.alreadyPrepared'))).toBeDefined())
+      expect(paths(store)).toEqual(['/m/a.wav', '/m/b.wav', '/m/c.wav'])
+      expect(shown()).toEqual(['Alpha', 'Bravo', 'Charlie'])
+    })
+
+    // Coming back from the program leaves the collection read before it out of date, and reading
+    // it again takes a while: the drop must wait for that read rather than answer from the old one.
+    const comingBack = async () => {
+      const focused = new Set<(focused: boolean) => void>()
+      const readAll = vi.fn<() => Promise<SourcePlaylistEntry[]>>(async () => FACTORY_ENTRIES)
+      const { store, getPathForFile } = finderFile('/m/x.wav')
+      await open(store, {
+        getPathForFile,
+        onWindowFocus: (cb: (focused: boolean) => void) => {
+          focused.add(cb)
+          return () => focused.delete(cb)
+        },
+        dj: djReads({
+          rekordbox: {
+            playlist: vi
+              .fn<ProgramReads['playlist']>()
+              .mockImplementation(async (id) =>
+                id === ALL_TRACKS_ID ? readAll() : id === 'h' ? [] : FACTORY_ENTRIES,
+              ),
+          },
+        }),
+      })
+      await waitFor(() => expect(figure()).toHaveTextContent('1'))
+      const comeBack = () =>
+        act(async () => {
+          for (const cb of focused) cb(true)
+        })
+      return { store, readAll, comeBack }
+    }
+
+    it('lets in a track imported in the program since the collection was read', async () => {
+      const { store, readAll, comeBack } = await comingBack()
+      let arrive: (entries: SourcePlaylistEntry[]) => void = () => {}
+      readAll.mockImplementation(
+        () =>
+          new Promise((resolve) => {
+            arrive = resolve
+          }),
+      )
+      const reads = readAll.mock.calls.length
+      await comeBack()
+      dropOnPrepare(fakeDataTransfer([new File([''], 'x.wav')]))
+      await waitFor(() => expect(readAll.mock.calls.length).toBeGreaterThan(reads))
+      await act(async () => arrive([...FACTORY_ENTRIES, linked('/m/x.wav', 'l9')]))
+      await waitFor(() =>
+        expect(store.lists().rekordbox?.[1]).toEqual({ contentId: 'c-l9', path: '/m/x.wav' }),
+      )
+      expect(screen.queryByTestId('rekordbox-edit-notice')).toBeNull()
+    })
+
+    it('tells when the collection could not be read for a drop', async () => {
+      const { store, readAll, comeBack } = await comingBack()
+      readAll.mockRejectedValue(new Error('database is locked'))
+      await comeBack()
+      dropOnPrepare(fakeDataTransfer([new File([''], 'x.wav')]))
+      expect(await screen.findByTestId('app-error')).toHaveTextContent(
+        i18n.t('notices.prepareFailed'),
+      )
+      expect(paths(store)).toEqual(['/m/c.wav'])
+      expect(screen.queryByTestId('rekordbox-edit-notice')).toBeNull()
+    })
+
+    // Surco cannot write this program, so its writes fall to rekordbox and a rekordbox deck
+    // hands over its own id, which names nothing here.
+    it('keeps a rekordbox deck id out of the list of a program it cannot write', async () => {
+      const store = fakePrepare({ traktor: [{ path: '/m/c.wav' }] })
+      const inTraktor = ['a', 'b', 'c'].map((name) => ({
+        path: `/m/${name}.wav`,
+        separator: false,
+        meta: {},
+        contentId: `traktor:${name}`,
+      }))
+      await open(store, {
+        getPathForFile: vi.fn(() => '/m/b.wav'),
+        traktorCanSave: vi.fn<Api['traktorCanSave']>().mockResolvedValue(false),
+        dj: djReads({
+          traktor: {
+            available: vi.fn<ProgramReads['available']>().mockResolvedValue(true),
+            tree: vi
+              .fn<ProgramReads['tree']>()
+              .mockResolvedValue([{ id: 'u1', name: 'Saturday', kind: 'playlist', count: 3 }]),
+            playlist: vi.fn<ProgramReads['playlist']>().mockResolvedValue(inTraktor),
+          },
+        }),
+      })
+      fireEvent.click(await screen.findByTestId('source-rail-traktor'))
+      fireEvent.click(await screen.findByTestId('source-node-u1'))
+      await waitFor(() => expect(figure()).toHaveTextContent('1'))
+      expect(screen.queryByTestId('source-tree-new-playlist')).toBeNull()
+      setDraggedDeckTrack({ path: '/m/b.wav', contentId: 'c-l2', program: 'rekordbox' })
+      dropOnPrepare()
+      await waitFor(() =>
+        expect(store.lists().traktor?.[1]).toEqual({ contentId: 'traktor:b', path: '/m/b.wav' }),
+      )
+    })
+
+    // Delete and P are pressed in runs: one Undo that only knew the last of them would leave
+    // the rest lost, and the next ⌘Z would fall on an unrelated tag edit.
+    const press = (title: string) => {
+      pickOnly(title)
+      row(title).focus()
+      fireEvent.keyDown(row(title), { key: 'Delete' })
+    }
+    const takeOut = async (title: string) => {
+      press(title)
+      await waitFor(() =>
+        expect(screen.queryAllByTestId('track-row').map((r) => r.textContent)).not.toContainEqual(
+          expect.stringContaining(title),
+        ),
+      )
+    }
+    const send = async (store: ReturnType<typeof fakePrepare>, title: string, held: number) => {
+      pickOnly(title)
+      pressP(title)
+      await waitFor(() => expect(paths(store)).toHaveLength(held))
+    }
+    const shortcutUndo = () => fireEvent.keyDown(window, { key: 'z', ctrlKey: true })
+    const unpreparedMany = (count: number) => i18n.t('notices.unpreparedMany', { count })
+    const preparedMany = (count: number) => i18n.t('notices.preparedMany', { count })
+
+    it.each(['the button', '⌘Z'])(
+      'puts back every track of a run of removals with one Undo, by %s',
+      async (by) => {
+        const store = await inPrepare()
+        await takeOut('Bravo')
+        await takeOut('Alpha')
+        await takeOut('Charlie')
+        await waitFor(() => expect(noticeSaying(unpreparedMany(3))).toBeDefined())
+        expect(notices()).toHaveLength(1)
+        const restore = vi.spyOn(store, 'restore')
+        if (by === '⌘Z') shortcutUndo()
+        else undo(unpreparedMany(3))
+        await waitFor(() => expect(paths(store)).toEqual(['/m/a.wav', '/m/b.wav', '/m/c.wav']))
+        fireEvent.click(await screen.findByTestId(`source-node-${PREPARE_ID}`))
+        await waitFor(() => expect(shown()).toEqual(['Alpha', 'Bravo', 'Charlie']))
+        const restores = restore.mock.calls.length
+        shortcutUndo()
+        await act(async () => {})
+        expect(restore).toHaveBeenCalledTimes(restores)
+      },
+    )
+
+    it('takes every track of a run of sends out with one Undo, and no more', async () => {
+      const store = await open(fakePrepare({ rekordbox: [{ path: '/m/b.wav' }] }))
+      await send(store, 'Alpha', 2)
+      pickOnly('Bravo')
+      pressP('Bravo')
+      await waitFor(() => expect(noticeSaying(i18n.t('notices.alreadyPrepared'))).toBeDefined())
+      await send(store, 'Charlie', 3)
+      await waitFor(() => expect(noticeSaying(preparedMany(2))).toBeDefined())
+      const remove = vi.spyOn(store, 'remove')
+      undo(preparedMany(2))
+      await waitFor(() => expect(paths(store)).toEqual(['/m/b.wav']))
+      const removals = remove.mock.calls.length
+      shortcutUndo()
+      await act(async () => {})
+      expect(remove).toHaveBeenCalledTimes(removals)
+    })
+
+    it('starts a fresh notice when a removal follows sends, and the reverse', async () => {
+      const store = await inPrepare()
+      await takeOut('Alpha')
+      await waitFor(() => expect(noticeSaying(unprepared('Alpha'))).toBeDefined())
+      fireEvent.click(screen.getByTestId('source-node-f'))
+      await screen.findByTestId('track-separator-s1')
+      await send(store, 'Alpha', 3)
+      await waitFor(() => expect(noticeSaying(preparedOne('Alpha'))).toBeDefined())
+      expect(notices()).toHaveLength(1)
+      fireEvent.click(prepareRow())
+      await waitFor(() => expect(screen.queryByTestId('track-separator-s1')).toBeNull())
+      await takeOut('Bravo')
+      await waitFor(() => expect(noticeSaying(unprepared('Bravo'))).toBeDefined())
+      shortcutUndo()
+      await waitFor(() => expect(paths(store)).toEqual(['/m/b.wav', '/m/c.wav', '/m/a.wav']))
+    })
+
+    it('starts a new batch once the notice has expired', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true })
+      try {
+        const store = await inPrepare()
+        await takeOut('Alpha')
+        await waitFor(() => expect(noticeSaying(unprepared('Alpha'))).toBeDefined())
+        await act(() => vi.advanceTimersByTimeAsync(7000))
+        await waitFor(() => expect(notices()).toHaveLength(0))
+        await takeOut('Bravo')
+        await waitFor(() => expect(noticeSaying(unprepared('Bravo'))).toBeDefined())
+        undo(unprepared('Bravo'))
+        await waitFor(() => expect(paths(store)).toEqual(['/m/b.wav', '/m/c.wav']))
+      } finally {
+        vi.useRealTimers()
+      }
+    })
+  })
+
+  describe('saving and emptying Prepare', () => {
+    const paths = (store: ReturnType<typeof fakePrepare>, program: DjProgram = 'rekordbox') =>
+      (store.lists()[program] ?? []).map((t) => t.path)
+    const noticeSaying = (text: string) =>
+      screen
+        .queryAllByTestId('app-notice')
+        .find((n) => n.textContent?.includes(text)) as HTMLElement
+    const emptied = () => noticeSaying(i18n.t('notices.prepareEmptied'))
+    const undoEmptied = () => fireEvent.click(within(emptied()).getByTestId('app-notice-action'))
+    const prepareRow = () => screen.queryByTestId(`source-node-${PREPARE_ID}`)
+    const count = () => screen.queryByTestId(`source-node-count-${PREPARE_ID}`)
+    const pressP = (title: string) => {
+      const row = screen
+        .getAllByTestId('track-row')
+        .find((r) => r.textContent?.includes(title)) as HTMLElement
+      fireEvent.click(row)
+      row.focus()
+      fireEvent.keyDown(row, { key: 'p' })
+    }
+    const listOf = (program: DjProgram = 'rekordbox') =>
+      fakePrepare({ [program]: [{ path: '/m/c.wav' }, { path: '/m/a.wav' }] })
+
+    const openList = async (
+      program: DjProgram = 'rekordbox',
+      editPlaylist = vi.fn<ProgramReads['editPlaylist']>(async () => ({ applied: true })),
+      store = listOf(program),
+    ) => {
+      await openFactory({
+        prepare: store,
+        dj: djReads({
+          [program]: {
+            editPlaylist,
+            ...(program !== 'rekordbox' && {
+              available: vi.fn<ProgramReads['available']>().mockResolvedValue(true),
+              tree: vi
+                .fn<ProgramReads['tree']>()
+                .mockResolvedValue([{ id: 'u1', name: 'Saturday', kind: 'playlist', count: 3 }]),
+              playlist: vi
+                .fn<ProgramReads['playlist']>()
+                .mockResolvedValue(FACTORY_ENTRIES.filter((e) => !e.separator)),
+            }),
+          },
+        }),
+      })
+      if (program !== 'rekordbox')
+        fireEvent.click(await screen.findByTestId(`source-rail-${program}`))
+      await waitFor(() => expect(count()).toHaveTextContent('2'))
+      return { store, editPlaylist }
+    }
+    const pick = (testid: string) => {
+      fireEvent.contextMenu(prepareRow() as HTMLElement)
+      fireEvent.click(screen.getByTestId(testid))
+    }
+    const saveAs = (name: string) => {
+      pick('source-tree-save-prepare')
+      const field = screen.getByTestId('source-tree-name')
+      fireEvent.change(field, { target: { value: name } })
+      fireEvent.keyDown(field, { key: 'Enter' })
+    }
+    const entryOf = (path: string) => ({
+      contentId: FACTORY_ENTRIES.find((e) => e.path === path)?.contentId,
+      paths: [path],
+    })
+
+    it.each(DJ_PROGRAMS)(
+      'saves Prepare at the root of %s in its order and empties it',
+      async (program) => {
+        const { store, editPlaylist } = await openList(program)
+        saveAs('Viernes')
+        await waitFor(() => expect(prepareRow()).not.toBeInTheDocument())
+        expect(editPlaylist.mock.calls).toEqual([
+          [
+            {
+              kind: 'create',
+              parentId: 'root',
+              name: 'Viernes',
+              folder: false,
+              tracks: [entryOf('/m/c.wav'), entryOf('/m/a.wav')],
+            },
+            'Viernes',
+          ],
+        ])
+        expect(paths(store, program)).toEqual([])
+      },
+    )
+
+    const saved = () => noticeSaying(i18n.t('notices.prepareSaved', { name: 'Viernes' }))
+
+    it('fills it again on Undo and leaves the saved playlist alone', async () => {
+      const { store, editPlaylist } = await openList()
+      saveAs('Viernes')
+      await waitFor(() => expect(saved()).toBeDefined())
+      fireEvent.click(within(saved()).getByTestId('app-notice-action'))
+      await waitFor(() => expect(paths(store)).toEqual(['/m/c.wav', '/m/a.wav']))
+      await waitFor(() => expect(count()).toHaveTextContent('2'))
+      expect(editPlaylist).toHaveBeenCalledOnce()
+    })
+
+    // Two cards, the front one reading "Prepare emptied", looked like the picks were thrown away.
+    it('says where the tracks went in one notice, not that Prepare was emptied', async () => {
+      const report = { added: 2, already: 0, notInCollection: 0, ambiguous: 0 }
+      await openList(
+        'rekordbox',
+        vi.fn(async () => ({ applied: true as const, report })),
+      )
+      saveAs('Viernes')
+      await waitFor(() => expect(saved()).toBeDefined())
+      await waitFor(() =>
+        expect(screen.queryByTestId('rekordbox-edit-notice')).not.toBeInTheDocument(),
+      )
+      expect(screen.getAllByTestId('app-notice')).toHaveLength(1)
+      expect(emptied()).toBeUndefined()
+    })
+
+    // The queue tells of its refused writes under the same key as the "added" card, so the
+    // save takes away only the card it raised itself.
+    it('leaves a card about another edit that its own save did not raise', async () => {
+      const editPlaylist = vi
+        .fn<ProgramReads['editPlaylist']>()
+        .mockResolvedValueOnce({
+          applied: true,
+          report: { added: 1, already: 0, notInCollection: 1, ambiguous: 0 },
+        })
+        .mockResolvedValue({ applied: true })
+      await openList('rekordbox', editPlaylist)
+      saveAs('Viernes')
+      const earlier = (await screen.findByTestId('rekordbox-edit-notice')).textContent
+      saveAs('Viernes')
+      await waitFor(() => expect(saved()).toBeDefined())
+      // A dismissed card stays drawn while it leaves, so look once that is over.
+      await act(async () => {
+        await new Promise((done) => setTimeout(done, 600))
+      })
+      expect(screen.getByTestId('rekordbox-edit-notice')).toHaveTextContent(earlier as string)
+    })
+
+    it('empties it too when the program is open and the playlist waits in its queue', async () => {
+      const { store } = await openList(
+        'rekordbox',
+        vi.fn(async () => ({ applied: false as const, queued: true as const, opId: 'q1' })),
+      )
+      saveAs('Viernes')
+      await waitFor(() => expect(emptied()).toBeDefined())
+      expect(paths(store)).toEqual([])
+    })
+
+    it('keeps Prepare when the program refuses the playlist', async () => {
+      const { store, editPlaylist } = await openList(
+        'rekordbox',
+        vi.fn(async () => ({ applied: false as const, reason: 'bad-name' as const })),
+      )
+      saveAs('Viernes')
+      await waitFor(() => expect(editPlaylist).toHaveBeenCalledOnce())
+      await act(async () => {})
+      expect(count()).toHaveTextContent('2')
+      expect(paths(store)).toEqual(['/m/c.wav', '/m/a.wav'])
+      expect(emptied()).toBeUndefined()
+    })
+
+    // The report counts the tracks left out without naming them: emptying would lose picks
+    // that are in no playlist.
+    it.each([
+      ['not in the collection', { added: 1, already: 0, notInCollection: 1, ambiguous: 0 }],
+      ['ambiguous', { added: 0, already: 0, notInCollection: 0, ambiguous: 2 }],
+    ])('keeps Prepare when the playlist is made with tracks %s', async (_, report) => {
+      const { store, editPlaylist } = await openList(
+        'rekordbox',
+        vi.fn(async () => ({ applied: true as const, report })),
+      )
+      saveAs('Viernes')
+      await waitFor(() => expect(editPlaylist).toHaveBeenCalledOnce())
+      await act(async () => {})
+      expect(paths(store)).toEqual(['/m/c.wav', '/m/a.wav'])
+      expect(count()).toHaveTextContent('2')
+      expect(emptied()).toBeUndefined()
+    })
+
+    it('empties it when the only tracks not added were already in the playlist', async () => {
+      const report = { added: 1, already: 1, notInCollection: 0, ambiguous: 0 }
+      const { store } = await openList(
+        'rekordbox',
+        vi.fn(async () => ({ applied: true as const, report })),
+      )
+      saveAs('Viernes')
+      await waitFor(() => expect(paths(store)).toEqual([]))
+    })
+
+    // The field can outlive what it was opened for, and a playlist with nothing in it was
+    // never asked for.
+    it('writes and empties nothing when no listed track is left to write', async () => {
+      const { store, editPlaylist } = await openList()
+      pick('source-tree-save-prepare')
+      const field = screen.getByTestId('source-tree-name')
+      await act(async () => {
+        await store.remove('rekordbox', [{ path: '/m/c.wav' }, { path: '/m/a.wav' }])
+        await store.add('rekordbox', [{ path: '/m/gone.wav' }])
+      })
+      await waitFor(() => expect(prepareRow()).not.toBeInTheDocument())
+      fireEvent.change(field, { target: { value: 'Viernes' } })
+      fireEvent.keyDown(field, { key: 'Enter' })
+      await act(async () => {})
+      expect(editPlaylist).not.toHaveBeenCalled()
+      expect(paths(store)).toEqual(['/m/gone.wav'])
+    })
+
+    it('offers Empty but not Save in a program Surco cannot write', async () => {
+      await openFactory({
+        prepare: listOf('traktor'),
+        traktorCanSave: vi.fn<Api['traktorCanSave']>().mockResolvedValue(false),
+        dj: djReads({
+          traktor: {
+            available: vi.fn<ProgramReads['available']>().mockResolvedValue(true),
+            tree: vi.fn<ProgramReads['tree']>().mockResolvedValue([]),
+            playlist: vi
+              .fn<ProgramReads['playlist']>()
+              .mockResolvedValue(FACTORY_ENTRIES.filter((e) => !e.separator)),
+          },
+        }),
+      })
+      fireEvent.click(await screen.findByTestId('source-rail-traktor'))
+      await waitFor(() => expect(count()).toHaveTextContent('2'))
+      fireEvent.contextMenu(prepareRow() as HTMLElement)
+      expect(screen.getByTestId('source-tree-empty-prepare')).toBeInTheDocument()
+      expect(screen.queryByTestId('source-tree-save-prepare')).not.toBeInTheDocument()
+    })
+
+    it('keeps a track sent while the playlist was being written', async () => {
+      let written = () => {}
+      const { store } = await openList(
+        'rekordbox',
+        vi.fn<ProgramReads['editPlaylist']>(
+          () =>
+            new Promise((resolve) => {
+              written = () => resolve({ applied: true })
+            }),
+        ),
+      )
+      saveAs('Viernes')
+      pressP('Bravo')
+      await waitFor(() => expect(paths(store)).toHaveLength(3))
+      await act(async () => written())
+      await waitFor(() => expect(paths(store)).toEqual(['/m/b.wav']))
+      await waitFor(() => expect(count()).toHaveTextContent('1'))
+    })
+
+    // The list is Surco's: a track whose file the collection no longer has would stay behind
+    // unseen and come back into the next list.
+    it('also takes out the tracks the collection no longer has', async () => {
+      const store = fakePrepare({
+        rekordbox: [{ path: '/m/c.wav' }, { path: '/m/gone.wav' }, { path: '/m/a.wav' }],
+      })
+      await openList('rekordbox', undefined, store)
+      saveAs('Viernes')
+      await waitFor(() => expect(paths(store)).toEqual([]))
+    })
+
+    it('empties without asking and fills it again on Undo', async () => {
+      const { store, editPlaylist } = await openList()
+      pick('source-tree-empty-prepare')
+      expect(screen.queryByTestId('confirm-ok')).toBeNull()
+      await waitFor(() => expect(prepareRow()).not.toBeInTheDocument())
+      expect(paths(store)).toEqual([])
+      await waitFor(() => expect(emptied()).toBeDefined())
+      undoEmptied()
+      await waitFor(() => expect(paths(store)).toEqual(['/m/c.wav', '/m/a.wav']))
+      expect(editPlaylist).not.toHaveBeenCalled()
+    })
+
+    // A send after emptying must not inherit the run from before it: its Undo would speak of
+    // tracks that are no longer in the list.
+    it('starts a new run of sends after emptying, and keeps the Undo of the emptying', async () => {
+      const { store } = await openList()
+      pressP('Bravo')
+      await waitFor(() => expect(count()).toHaveTextContent('3'))
+      pick('source-tree-empty-prepare')
+      await waitFor(() => expect(emptied()).toBeDefined())
+      pressP('Alpha')
+      const sent = i18n.t('notices.prepared', { title: 'Alpha' })
+      await waitFor(() => expect(noticeSaying(sent)).toBeDefined())
+      expect(emptied()).toBeDefined()
+      undoEmptied()
+      await waitFor(() => expect(paths(store)).toEqual(['/m/c.wav', '/m/a.wav', '/m/b.wav']))
+    })
+
+    it('says so when the list cannot be emptied', async () => {
+      await openList('rekordbox', undefined, { ...listOf(), remove: async () => null })
+      pick('source-tree-empty-prepare')
+      expect(await screen.findByTestId('app-error')).toHaveTextContent(
+        i18n.t('notices.prepareFailed'),
+      )
+    })
+  })
+
+  describe('where there is no Prepare', () => {
+    it.each(['tracks', 'appleMusic'])(
+      'has neither the entry nor the key in %s, and P still trims',
+      async (source) => {
+        const store = fakePrepare()
+        const add = vi.spyOn(store, 'add')
+        setApi({
+          platform: 'darwin',
+          prepare: store,
+          loadAppleMusicPlaylists: vi
+            .fn<Api['loadAppleMusicPlaylists']>()
+            .mockResolvedValue([{ persistentId: 'p1', name: 'Friday', count: 1 }]),
+          loadAppleMusicPlaylistTracks: vi
+            .fn<Api['loadAppleMusicPlaylistTracks']>()
+            .mockResolvedValue({ paths: ['/m/b.wav'], persistentIds: {}, meta: {}, missing: 0 }),
+        })
+        await renderApp()
+        if (source === 'tracks') await addTwoTracks()
+        else {
+          fireEvent.click(await screen.findByTestId('source-rail-appleMusic'))
+          fireEvent.click(await screen.findByTestId('source-node-p1'))
+        }
+        const row = (await screen.findAllByTestId('track-row'))[0]
+        fireEvent.contextMenu(row)
+        expect(await screen.findByTestId('track-menu-play')).toBeInTheDocument()
+        expect(screen.queryByTestId('track-menu-prepare')).not.toBeInTheDocument()
+        fireEvent.keyDown(screen.getByTestId('track-menu-play'), { key: 'Escape' })
+        const trim = vi.fn()
+        const release = claimKeys({ 'trim-end-forward': trim })
+        row.focus()
+        fireEvent.keyDown(row, { key: 'p' })
+        release()
+        expect(trim).toHaveBeenCalledOnce()
+        expect(add).not.toHaveBeenCalled()
+      },
+    )
+  })
 
   describe('numbers and Renumerar in the player', () => {
     const toPlayer = async () => {
@@ -27991,6 +29041,43 @@ describe('automatic session from the tree', () => {
     fireEvent.click(screen.getByTestId('session-wizard-next'))
     await screen.findByTestId('session-wizard-build')
   }
+
+  // Surco's own lists exist in no program, so a session drawing on one would read it empty.
+  const openSources = async () => {
+    await openWizard()
+    fireEvent.click(screen.getByTestId('session-wizard-next'))
+    await screen.findByTestId('session-wizard-role-f-any')
+  }
+
+  it('does not offer Prepare as a source of the session', async () => {
+    openRekordboxTree({ prepare: fakePrepare({ rekordbox: [{ path: '/m/a.wav' }] }) })
+    await renderApp()
+    fireEvent.click(await screen.findByTestId('source-rail-rekordbox'))
+    await screen.findByTestId(`source-node-${PREPARE_ID}`)
+    cleanup()
+    await openSources()
+    expect(screen.queryByTestId(`session-wizard-role-${PREPARE_ID}-any`)).not.toBeInTheDocument()
+  })
+
+  it('does not offer To review as a source of the session', async () => {
+    openRekordboxTree({
+      replacedTracks: vi.fn().mockResolvedValue([
+        {
+          newPath: '/m/a.wav',
+          oldPath: '/m/a.old',
+          replacedAt: 1,
+          shift: { moved: 1 },
+          pending: ['rekordbox'],
+        },
+      ]),
+    })
+    await renderApp()
+    fireEvent.click(await screen.findByTestId('source-rail-rekordbox'))
+    await screen.findByTestId(`source-node-${TO_REVIEW_ID}`)
+    cleanup()
+    await openSources()
+    expect(screen.queryByTestId(`session-wizard-role-${TO_REVIEW_ID}-any`)).not.toBeInTheDocument()
+  })
 
   describe('filling a playlist that was emptied', () => {
     const WITH_EMPTIED = [

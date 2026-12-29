@@ -11,7 +11,7 @@ import type { CopiesOpening } from '../lib/overlayLayers'
 import type { Selection } from '../lib/selection'
 import type { ProgramEdits } from '../lib/sourcePrograms'
 import { Rail, RailBackups, RailSource, RailTracks } from './rail/Rail'
-import { SourceTree } from './SourceTree'
+import { type PrepareNode, SourceTree } from './SourceTree'
 
 const SIDEBAR_PEEK_DELAY_MS = 150
 const PEEK_TREE_WIDTH = 240
@@ -40,6 +40,7 @@ export function SidebarPanel({
   selectTreePlaylist,
   editableSource,
   treeEdit,
+  prepare,
   smart,
   fixed,
   treeUsbProgram,
@@ -75,6 +76,7 @@ export function SidebarPanel({
   selectTreePlaylist: (node: SourceNode, folders: string[]) => void
   editableSource: ProgramEdits['editableSource']
   treeEdit: NonNullable<React.ComponentProps<typeof SourceTree>['edit']>
+  prepare: PrepareNode | undefined
   smart: React.ComponentProps<typeof SourceTree>['smart']
   fixed: React.ComponentProps<typeof SourceTree>['fixed']
   treeUsbProgram: ProgramEdits['treeUsbProgram']
@@ -191,6 +193,7 @@ export function SidebarPanel({
             selectedId={browser.playlist?.id ?? null}
             onSelect={selectTreePlaylist}
             edit={editableSource ? treeEdit : undefined}
+            prepare={prepare}
             smart={smart}
             fixed={fixed}
             onExportUsb={treeUsbProgram ? exportTreeToUsb : undefined}

@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { ALL_TRACKS_ID } from '../../../shared/allTracks'
 import { MATCHING_ID } from '../../../shared/matching'
+import { PREPARE_ID } from '../../../shared/prepare'
 import { RECENTLY_ADDED_ID } from '../../../shared/recentlyAdded'
 import { TO_REVIEW_ID } from '../../../shared/toReview'
 import type { SourceNode } from '../../../shared/types'
@@ -1374,6 +1375,51 @@ describe('SourceTree Matching', () => {
   })
 })
 
+describe('SourceTree Prepare', () => {
+  const PREPARE: SourceNode = { id: PREPARE_ID, name: 'Prepare', kind: 'playlist', count: 4 }
+  const node = () => screen.getByTestId(`source-node-${PREPARE_ID}`)
+
+  // It is Surco's own list, not a playlist of the DJ program: a rename, a move or a drop would
+  // be sent to a playlist that does not exist there.
+  it('draws Prepare with its icon and its count, and never renames, drags or moves it', () => {
+    const { edit } = setup(null, true, [PREPARE, ...NODES])
+    expect(screen.getByTestId('source-node-prepare-icon')).toBeInTheDocument()
+    expect(screen.getByTestId(`source-node-count-${PREPARE_ID}`)).toHaveTextContent('4')
+    fireEvent.contextMenu(node(), { clientX: 10, clientY: 10 })
+    expect(screen.queryByTestId('source-tree-menu')).not.toBeInTheDocument()
+    expect(node()).not.toHaveAttribute('draggable', 'true')
+    const moved = dragNode('house')
+    over(node(), 24, moved)
+    expect(node()).not.toHaveAttribute('data-drop-target')
+    fireEvent.drop(node(), { dataTransfer: moved })
+    expect(edit.onMove).not.toHaveBeenCalled()
+  })
+
+  // Copying or taking it elsewhere reads the playlist from the program, which does not have it.
+  it('offers neither to copy its tracklist nor to take it to another program', () => {
+    render(
+      <SourceTree
+        width={236}
+        title="rekordbox"
+        source="rekordbox"
+        nodes={[PREPARE, ...NODES]}
+        failed={false}
+        selectedId={null}
+        onSelect={vi.fn()}
+        onCopyTracklist={vi.fn()}
+        onTakeTo={vi.fn()}
+        takeTargets={['engine']}
+      />,
+    )
+    fireEvent.contextMenu(screen.getByTestId('source-node-house'))
+    expect(screen.getByTestId('source-tree-copy-tracklist')).toBeInTheDocument()
+    expect(screen.getByTestId('source-tree-take-to')).toBeInTheDocument()
+    fireEvent.keyDown(screen.getByTestId('source-tree-menu'), { key: 'Escape' })
+    fireEvent.contextMenu(node())
+    expect(screen.queryByTestId('source-tree-menu')).not.toBeInTheDocument()
+  })
+})
+
 describe('SourceTree To review', () => {
   const REVIEW: SourceNode = { id: TO_REVIEW_ID, name: 'To review', kind: 'playlist', count: 2 }
   const node = () => screen.getByTestId(`source-node-${TO_REVIEW_ID}`)
@@ -2440,5 +2486,171 @@ describe('Llevar a', () => {
     setupTake([])
     fireEvent.contextMenu(screen.getByTestId('source-node-house'))
     expect(screen.queryByTestId('source-tree-take-to')).not.toBeInTheDocument()
+  })
+})
+
+describe('SourceTree Prepare as a drop target', () => {
+  // Prepare is Surco's own list, so it takes tracks whatever the library lets Surco write.
+  it('takes tracks dropped on Prepare, even in a library Surco cannot write', () => {
+    const onDropTracks = vi.fn()
+    const onOuterDrop = vi.fn()
+    render(
+      // biome-ignore lint/a11y/noStaticElementInteractions: stands in for the window's own file drop
+      <div onDrop={onOuterDrop}>
+        <SourceTree
+          width={236}
+          title="Traktor"
+          source="traktor"
+          nodes={[{ id: PREPARE_ID, name: 'Prepare', kind: 'playlist', count: 2 }]}
+          failed={false}
+          selectedId={null}
+          onSelect={vi.fn()}
+          prepare={{ onDropTracks, onEmpty: vi.fn() }}
+        />
+      </div>,
+    )
+    const node = screen.getByTestId(`source-node-${PREPARE_ID}`)
+    const dt = files('a.wav')
+    fireEvent.dragOver(node, { dataTransfer: dt })
+    expect(node).toHaveAttribute('data-drop-target')
+    expect(screen.getByTestId('source-drop-count')).toHaveTextContent('+1')
+    fireEvent.drop(node, { dataTransfer: dt })
+    expect(onDropTracks).toHaveBeenCalledExactlyOnceWith(dt.files)
+    expect(onOuterDrop).not.toHaveBeenCalled()
+    expect(screen.queryByTestId('source-drop-count')).toBeNull()
+  })
+})
+
+describe('SourceTree Prepare menu', () => {
+  const PREPARE: SourceNode = { id: PREPARE_ID, name: 'Prepare', kind: 'playlist', count: 2 }
+  const node = () => screen.getByTestId(`source-node-${PREPARE_ID}`)
+  const openMenu = () => fireEvent.contextMenu(node(), { clientX: 10, clientY: 10 })
+  const items = () =>
+    within(screen.getByTestId('source-tree-menu'))
+      .getAllByRole('menuitem')
+      .map((el) => el.dataset.testid)
+
+  function renderPrepare({ writable = true, crates = false } = {}) {
+    const onCreate = vi.fn()
+    const onSave = vi.fn()
+    const onEmpty = vi.fn()
+    render(
+      <SourceTree
+        width={236}
+        title="rekordbox"
+        source="rekordbox"
+        nodes={[PREPARE, ...NODES]}
+        failed={false}
+        selectedId={null}
+        onSelect={vi.fn()}
+        edit={
+          writable
+            ? {
+                onCreate,
+                onDropTracks: vi.fn(),
+                onRename: vi.fn(),
+                onDelete: vi.fn(),
+                onPasteTracklist: vi.fn(),
+                onSession: vi.fn(),
+                onFill: vi.fn(),
+                ...(crates && { crates: true as const }),
+              }
+            : undefined
+        }
+        onCopyTracklist={vi.fn()}
+        onTakeTo={vi.fn()}
+        takeTargets={['engine']}
+        prepare={{ onDropTracks: vi.fn(), onEmpty, ...(writable && { onSave }) }}
+      />,
+    )
+    return { onCreate, onSave, onEmpty }
+  }
+
+  const nameIt = () => {
+    openMenu()
+    fireEvent.click(screen.getByTestId('source-tree-save-prepare'))
+    return screen.getByTestId('source-tree-name')
+  }
+
+  // It is Surco's own list: a rename or a delete would be sent to a playlist that does not
+  // exist in the DJ program.
+  it('offers only Save as playlist and Empty on Prepare', () => {
+    renderPrepare()
+    openMenu()
+    expect(items()).toEqual(['source-tree-save-prepare', 'source-tree-empty-prepare'])
+    expect(screen.getByTestId('source-tree-save-prepare')).toHaveTextContent(
+      i18n.t('sources.tree.savePrepare'),
+    )
+  })
+
+  it('offers only Empty where the library cannot be written', () => {
+    const { onEmpty } = renderPrepare({ writable: false })
+    openMenu()
+    expect(items()).toEqual(['source-tree-empty-prepare'])
+    fireEvent.click(screen.getByTestId('source-tree-empty-prepare'))
+    expect(onEmpty).toHaveBeenCalledOnce()
+    expect(screen.queryByTestId('source-tree-menu')).not.toBeInTheDocument()
+  })
+
+  it('says crate in Serato', () => {
+    renderPrepare({ crates: true })
+    openMenu()
+    expect(screen.getByTestId('source-tree-save-prepare')).toHaveTextContent(
+      i18n.t('sources.tree.savePrepareCrate'),
+    )
+  })
+
+  it('names the playlist in the same empty field as a new one', () => {
+    const { onCreate, onSave, onEmpty } = renderPrepare()
+    const field = nameIt()
+    expect(field).toHaveFocus()
+    expect(field).toHaveValue('')
+    expect(onSave).not.toHaveBeenCalled()
+    fireEvent.change(field, { target: { value: 'Viernes' } })
+    fireEvent.keyDown(field, { key: 'Enter' })
+    expect(onSave).toHaveBeenCalledExactlyOnceWith('Viernes')
+    expect(onCreate).not.toHaveBeenCalled()
+    expect(onEmpty).not.toHaveBeenCalled()
+  })
+
+  // Nothing goes into a playlist of the DJ program unless the DJ asked for it.
+  it.each(['Enter', 'Escape', 'blur'])(
+    'writes nothing and keeps the list when the field is left empty or cancelled by %s',
+    (by) => {
+      const { onCreate, onSave, onEmpty } = renderPrepare()
+      const field = nameIt()
+      // Escape drops a typed name too: on an empty field it would prove nothing.
+      if (by === 'Escape') fireEvent.change(field, { target: { value: 'Viernes' } })
+      if (by === 'blur') fireEvent.blur(field)
+      else fireEvent.keyDown(field, { key: by })
+      expect(screen.queryByTestId('source-tree-name')).not.toBeInTheDocument()
+      expect(onSave).not.toHaveBeenCalled()
+      expect(onCreate).not.toHaveBeenCalled()
+      expect(onEmpty).not.toHaveBeenCalled()
+    },
+  )
+
+  it('moves the focus to the next row once Prepare is emptied', () => {
+    function Tree() {
+      const [nodes, setNodes] = useState([PREPARE, ...NODES])
+      return (
+        <SourceTree
+          width={236}
+          title="rekordbox"
+          source="rekordbox"
+          nodes={nodes}
+          failed={false}
+          selectedId={null}
+          onSelect={vi.fn()}
+          prepare={{ onDropTracks: vi.fn(), onEmpty: () => setNodes(NODES) }}
+        />
+      )
+    }
+    render(<Tree />)
+    node().focus()
+    openMenu()
+    fireEvent.click(screen.getByTestId('source-tree-empty-prepare'))
+    expect(screen.queryByTestId(`source-node-${PREPARE_ID}`)).not.toBeInTheDocument()
+    expect(screen.getByTestId('source-node-cant')).toHaveFocus()
   })
 })
