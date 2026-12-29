@@ -651,12 +651,12 @@ describe('listScopeFlags', () => {
       )
 
     it('holds the year only while the order is the plays', () => {
-      expect(flags().playsYear).toBe(2026)
-      expect(flags({ pickedSort: 'bpm' }).playsYear).toBeNull()
+      expect(flags({ pickedPlaysYear: 2023 }).playsYear).toBe(2023)
+      expect(flags({ pickedSort: 'bpm', pickedPlaysYear: 2023 }).playsYear).toBeNull()
     })
 
     it('keeps the year in a playlist where nothing sounded that year, which is the one to look for', () => {
-      expect(flags().playsYear).toBe(2026)
+      expect(flags()).toMatchObject({ sortBy: 'plays', playsYear: 2026 })
     })
 
     it('reads a remembered year as all time once the library has no plays in it', () => {
