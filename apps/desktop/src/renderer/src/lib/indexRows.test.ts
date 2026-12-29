@@ -63,6 +63,7 @@ describe('openIndexRows', () => {
     ['AA2.1', 'AA2.2', 'AA2'],
     ['LP1-A2.1', 'LP1-A2.2', 'LP1-A2'],
     ['6-25a', '6-25b', '6-25'],
+    ['1a', '1b', '1'],
   ])('takes %s and %s, parts of one groove, as the single track %s', (first, second, position) => {
     const credits = {
       artists: [{ name: 'Composer' }],
@@ -76,6 +77,7 @@ describe('openIndexRows', () => {
   it.each([
     ['1.1', '1.2'],
     ['CD1.1', 'CD1.2'],
+    ['1A', '1B'],
   ])('keeps %s and %s, tracks of a numbered disc, apart', (first, second) => {
     const suite = index([t(first, '2:00'), t(second, '3:00')], '5:00')
     expect(opened(suite).map((track) => track.position)).toEqual([first, second])
