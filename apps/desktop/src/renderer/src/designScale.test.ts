@@ -701,6 +701,14 @@ describe('the panels sit on a 16 px grid, so the content of each starts on one l
     expect(px(SEARCH_ROW, 'px')).toBe(8)
   })
 
+  it('starts what a search says under its results on the line of the results', () => {
+    const results = source('components/SearchResults.tsx')
+    const notices = results.slice(results.indexOf('export function SearchNotices'))
+    const lines = [...notices.matchAll(/<p[^>]*className="([^"]*text-xs[^"]*)"/g)].map((m) => m[1])
+    expect(lines).toHaveLength(3)
+    for (const line of lines) expect(px(line, 'px')).toBe(16)
+  })
+
   it('ends the button of the footer under the fields it converts, 32 px from each edge', () => {
     const SCROLL_BAR = 9
     expect(px(EDITOR_SCROLL, 'pl')).toBe(32)

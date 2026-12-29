@@ -313,7 +313,7 @@ export function SearchNotices({
       {/* Discogs refused for now and asks again on its own: it takes the place the
          "still searching" line holds, which a settled search never shows. */}
       {listed && discogsRetryAt !== null && (
-        <div className="px-1.5 py-1">
+        <div className="px-2.5 py-1">
           <DiscogsWait key={discogsRetryAt} retryAt={discogsRetryAt} onRetry={onRetry} />
         </div>
       )}
@@ -321,7 +321,7 @@ export function SearchNotices({
          so the panel shows a spinner instead of drawing rows that will not come; the
          catalogs are named on hover. */}
       {listed && pendingProviders.length > 0 && (
-        <div className="px-1.5 py-1">
+        <div className="px-2.5 py-1">
           <p
             data-testid="discogs-pending"
             role="note"
@@ -337,35 +337,35 @@ export function SearchNotices({
          token tip that goes with a rate limit wait at the foot with the other late notices
          so none pushes a row. */}
       {error && (
-        <p role="alert" className="px-1.5 py-1 text-xs text-danger">
-          {error}
+        <p role="alert" className="px-4 py-1 text-xs text-danger">
+          {error}{' '}
           <button
             type="button"
             data-testid="discogs-retry"
             onClick={onRetry}
-            className="press ml-2 underline underline-offset-2 hover:no-underline"
+            className="press underline underline-offset-2 hover:no-underline"
           >
             {tr('editor.retry')}
           </button>
         </p>
       )}
       {failedSources.length > 0 && (
-        <p data-testid="discogs-failed-sources" className="px-1.5 py-1 text-xs text-fg-muted">
+        <p data-testid="discogs-failed-sources" className="px-4 py-1 text-xs text-fg-muted">
           {tr('editor.sourcesFailed', {
             providers: failedSources.map((p) => tr(`settings.provider.${p}`)).join(', '),
-          })}
+          })}{' '}
           <button
             type="button"
             data-testid="discogs-retry-failed"
             onClick={onRetry}
-            className="press ml-2 underline underline-offset-2 hover:no-underline"
+            className="press underline underline-offset-2 hover:no-underline"
           >
             {tr('editor.retry')}
           </button>
         </p>
       )}
       {tokenMissing && discogsRateLimited && (
-        <p data-testid="discogs-token-tip" className="px-1.5 py-1 text-xs text-fg-muted">
+        <p data-testid="discogs-token-tip" className="px-4 py-1 text-xs text-fg-muted">
           <Trans
             i18nKey="editor.tokenTip"
             components={[
