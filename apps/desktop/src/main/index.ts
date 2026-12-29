@@ -3500,6 +3500,9 @@ function registerIpc(): void {
           serial: serialLibraryFlush,
         }
       : undefined,
+    (path, replacedBy) => {
+      if (prepareStore.movePath(path, replacedBy)) broadcast('prepare:changed', null)
+    },
   )
   const copiesPrograms: Record<DjProgram, CopiesProgram> = {
     rekordbox: {

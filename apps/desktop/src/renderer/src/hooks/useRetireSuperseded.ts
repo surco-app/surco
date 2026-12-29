@@ -81,7 +81,7 @@ export function useRetireSuperseded({
         (t): t is string => !!t,
       )
       window.api
-        .retireSuperseded(path, titles)
+        .retireSuperseded(path, titles, track.outputPath ?? track.inputPath)
         .then(async (done) => {
           const follows = done === 'retired' && path === track.inputPath
           const replaced = follows && (await copyReplaced(track))
