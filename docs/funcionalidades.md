@@ -2070,8 +2070,12 @@ autoanálisis y el auto-match se limitan a las filas por las que ha pasado
 lanzaría miles de análisis. Las playlists normales siguen analizándose enteras, las
 visibles primero. Desde v1.25.0 se analiza antes la playlist abierta y después se sigue con
 las que quedaron atrás, sin apartarlas (`useQualityAnalysis.ts`). El auto-match solo arranca
-solo en la pestaña de ficheros: en Apple Music y en los programas de DJ, «Auto-match» busca
-las filas seleccionadas (`App.tsx:758`, `App.tsx:2186`). La columna de resultados se pliega
+solo en la pestaña de ficheros. Los tres botones de arriba (Analizar, Buscar etiquetas y
+Revisar) actúan sobre las mismas pistas, las filas que se ven o las seleccionadas si hay
+varias, y su tooltip dice cuántas y de qué playlist (`bulkScopeLabel`, `reviewTarget.ts`).
+La excepción es Buscar etiquetas en «Todas las pistas», que pide selección para no lanzar
+miles de búsquedas con un clic (`toolbarScopeFlags`, `playlistView.ts`). Elegir una playlist
+o una pestaña cierra la revisión de metadatos abierta, salvo mientras escribe. La columna de resultados se pliega
 por pestaña y, plegada, no busca (`resultsFolded`, `Editor.tsx:580`).
 
 **Independiente de la sincronización.** Ver las playlists no necesita la opción de
