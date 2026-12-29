@@ -66,7 +66,7 @@ export function OutputNameSection({
         open={open}
         onToggle={onToggle}
         // The exact name the export will write, verifiable without unfolding.
-        summary={`${inSourceFolder ? fileNamePart(name) : name}.${formatExtension(format)}`}
+        summary={`${inSourceFolder ? fileNamePart(name) : name}.${formatExtension(format, item.inputPath)}`}
         summaryTestId="output-name-summary"
         // Both buttons act on the name field below, so they fold with the section;
         // folded, the header keeps only the summary of what will be written.
@@ -110,7 +110,7 @@ export function OutputNameSection({
             className="w-full rounded-lg border border-[var(--color-input-border)] bg-[var(--color-field)] py-2 pr-14 pl-3 text-sm outline-none focus:border-[var(--color-accent)]"
           />
           <span className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-sm text-fg-dim">
-            .{formatExtension(format)}
+            .{formatExtension(format, item.inputPath)}
           </span>
         </label>
         {folder && (

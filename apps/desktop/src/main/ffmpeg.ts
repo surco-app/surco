@@ -11,7 +11,7 @@ import { beyondVersionReach, VERSION_GAP_SEC } from '../shared/copyVersion'
 import { customTagName } from '../shared/customFields'
 import { DEFAULT_DECLICK, declickCacheSuffix, declickFilter } from '../shared/declick'
 import { errorKeyOf, errorWithKey } from '../shared/errorKeys'
-import { formatMatchesInput } from '../shared/format'
+import { formatMatchesInput, isMp4File } from '../shared/format'
 import { forcedInputArgs } from '../shared/inputFormat'
 import { bpmText } from '../shared/metadata'
 import { formatRatingTag, starsToRating, starsToWmpRating } from '../shared/rating'
@@ -598,7 +598,7 @@ function withTagLibRead(input: string, tags: TrackMetadata, tagLib: TagLibRead):
 
 // The containers ffprobe reads only partly (see readTagLibExtras): whatever the probe
 // left empty is filled from TagLib's view, and whatever it found stays as found.
-const TAGLIB_FILLED_INPUT = /\.(wav|aiff?|m4a)$/i
+const TAGLIB_FILLED_INPUT = /\.(wav|aiff?|m4a|mp4)$/i
 
 function withTagLibExtras(
   input: string,
@@ -646,8 +646,8 @@ export function coverArgs(
     '-i',
     input,
     '-an',
-    '-map',
-    '0:v:0',
+    // A music video's first picture is a frame of the video, not its cover.
+    ...(isMp4File(input) ? ['-map', '0:v', '-map', '-0:V?'] : ['-map', '0:v:0']),
     '-frames:v',
     '1',
     ...(maxPx
@@ -679,21 +679,32 @@ async function isJpeg(file: string): Promise<boolean> {
 const COVER_THUMB_PX = 384
 
 // Original size of the attached picture, probed without decoding it.
+interface PictureStream {
+  width?: number
+  height?: number
+  disposition?: { attached_pic?: number }
+}
+
+// The stream that holds the cover: in an .mp4 the first picture may be the video itself.
+function coverStream<T extends PictureStream>(input: string, pictures: T[]): T | undefined {
+  return isMp4File(input) ? pictures.find((s) => s.disposition?.attached_pic === 1) : pictures[0]
+}
+
 async function probeCoverDims(input: string): Promise<{ width: number; height: number }> {
   try {
     const { stdout } = await run(ffprobePath, [
       '-v',
       'error',
       '-select_streams',
-      'v:0',
+      'v',
       '-show_entries',
-      'stream=width,height',
+      'stream=width,height:stream_disposition=attached_pic',
       '-of',
       'json',
       ...forcedInputArgs(input),
       input,
     ])
-    const s = JSON.parse(stdout).streams?.[0]
+    const s = coverStream(input, JSON.parse(stdout).streams ?? [])
     const width = Number(s?.width)
     const height = Number(s?.height)
     return Number.isFinite(width) && Number.isFinite(height)
@@ -762,12 +773,17 @@ export async function extractCover(
 
 // A fix that changes how one container reads bumps that container alone: a bump for every
 // format sends a whole NAS library back to disk. v7 / light-v2: an MP4's content advisory
-// was read as a star rating.
+// was read as a star rating. v8 / light-v3, .mp4 only: the fields TagLib alone reads were
+// missing, and an update would have erased them.
 const MP4_FILE = /\.(m4a|m4b|mp4)$/i
 const readMetaNamespace = (input: string): string =>
-  MP4_FILE.test(input) ? 'readmeta-v7' : 'readmeta-v6'
+  isMp4File(input) ? 'readmeta-v8' : MP4_FILE.test(input) ? 'readmeta-v7' : 'readmeta-v6'
 const readMetaLightNamespace = (input: string): string =>
-  MP4_FILE.test(input) ? 'readmeta-light-v2' : 'readmeta-light-v1'
+  isMp4File(input)
+    ? 'readmeta-light-v3'
+    : MP4_FILE.test(input)
+      ? 'readmeta-light-v2'
+      : 'readmeta-light-v1'
 
 const FAILED_READ: MetaRead = {
   tags: {} as TrackMetadata,
@@ -863,7 +879,7 @@ async function readMetaUncached(input: string, full = true): Promise<MetaRead | 
         '-v',
         'warning',
         '-show_entries',
-        'format=duration,format_name:format_tags:stream_tags:stream=codec_type,width,height',
+        'format=duration,format_name:format_tags:stream_tags:stream=codec_type,width,height:stream_disposition=attached_pic',
         '-of',
         'json',
         ...forcedInputArgs(input),
@@ -873,8 +889,9 @@ async function readMetaUncached(input: string, full = true): Promise<MetaRead | 
     )
     const data = JSON.parse(stdout)
     const seconds = Number(data.format?.duration)
-    const video = (data.streams ?? []).find(
-      (s: { codec_type?: string }) => s.codec_type === 'video',
+    const video = coverStream(
+      input,
+      (data.streams ?? []).filter((s: { codec_type?: string }) => s.codec_type === 'video'),
     )
     const width = Number(video?.width)
     const height = Number(video?.height)
@@ -1000,6 +1017,26 @@ export async function probeAudio(input: string): Promise<ProbeResult> {
     bitRate: Number(stream.bit_rate) || undefined,
     headerSeconds: headerSeconds > 0 ? headerSeconds : undefined,
   }
+}
+
+// Whether an .mp4 holds a moving picture; its cover, which ffmpeg also lists as video, is not one.
+export async function hasMovingPicture(input: string): Promise<boolean> {
+  const { stdout } = await run(
+    ffprobePath,
+    [
+      '-v',
+      'error',
+      '-select_streams',
+      'V',
+      '-show_entries',
+      'stream=index',
+      '-of',
+      'csv=p=0',
+      input,
+    ],
+    { timeout: ANALYSIS_TIMEOUT_MS },
+  )
+  return stdout.trim() !== ''
 }
 
 interface PropertiesProbe {
@@ -1207,8 +1244,8 @@ const AIFF_INPUT = /\.aiff?$/i
 const MP3_INPUT = /\.mp3$/i
 const WAV_INPUT = /\.wav$/i
 const FLAC_INPUT = /\.flac$/i
-const M4A_INPUT = /\.m4a$/i
-const M4A_OUTPUT = /\.m4a$/i
+const M4A_INPUT = /\.(m4a|mp4)$/i
+const M4A_OUTPUT = /\.(m4a|mp4)$/i
 
 // The LAME flags each MP3 quality choice maps onto: a fixed CBR bitrate, or a VBR
 // preset level for -q:a (V0 ≈ 245 kbps, V2 ≈ 190 kbps).
@@ -1262,6 +1299,10 @@ export function convertArgs(
   if (embedCover) args.push('-i', embedCover)
 
   args.push('-map', '0:a')
+  // A music video updated in its own .mp4 keeps its picture and its subtitles. Capital V leaves
+  // the cover out, which the TagLib pass writes.
+  if (isMp4File(input) && isMp4File(output))
+    args.push('-map', '0:V?', '-c:v', 'copy', '-map', '0:s?', '-c:s', 'copy')
   // The picture's role rides the stream's own "comment" metadata: ffmpeg's flac and id3v2
   // writers look the text up in their picture-type table and write "Other" (type 0) when
   // it is absent, which is how every cover Surco embedded came out. An update meant only
@@ -1371,7 +1412,7 @@ export interface ConversionPlan extends EncodeArgs {
   // The width the written file stores, when the plan knows it: what the self-check
   // reads back. Absent for lossy targets (no bit depth) and unprobed copies.
   bitDepth?: number
-  ext: '.aiff' | '.aif' | '.mp3' | '.wav' | '.flac' | '.m4a'
+  ext: '.aiff' | '.aif' | '.mp3' | '.wav' | '.flac' | '.m4a' | '.mp4'
 }
 
 // Measured with the bundled ffmpeg: FLAC and ALAC store an s32 input at 24 bits whatever
@@ -1553,10 +1594,11 @@ export async function planConversion(
     // An .m4a is already in ALAC's container. Holding AAC it copies whatever the pins
     // say, like an MP3: decoding a lossy stream to ALAC only makes the file bigger (an
     // 11 MB AAC came back at 44 MB). Holding ALAC it is lossless like the rest.
+    // An .mp4 may hold FLAC, lossless too.
     const same = M4A_INPUT.test(input) && copyOk
-    if (same && (await probeOnce()).codecName !== 'alac')
-      return { codec: 'copy', samplesKept: true, ext: '.m4a' }
-    if (M4A_INPUT.test(input) && (await probeOnce()).codecName !== 'alac') {
+    const lossy = M4A_INPUT.test(input) && !LOSSLESS_CODEC.test((await probeOnce()).codecName)
+    if (same && lossy) return { codec: 'copy', samplesKept: true, ext: '.m4a' }
+    if (lossy) {
       const kbps = Math.round(((await probeOnce()).bitRate ?? 256000) / 1000)
       const rate = await pinnedRate()
       return {
@@ -3410,6 +3452,9 @@ export async function convertAudio(
   // reanalyse it. A normalize, click repair or trim changes what the copy sounds like under an
   // Update that promises the tags only.
   if (keepAudio && rerenders) throw errorWithKey('libraryCopyAudioWouldChange', input)
+  // The trim cuts the audio alone, and the picture an .mp4 keeps would fall out of step with it.
+  if (trimAf && isMp4File(input) && isMp4File(output) && (await hasMovingPicture(input)))
+    throw errorWithKey('videoTrim', input)
   const planned = await planConversion(input, format, probeOnce, rerenders, resolvedQuality)
   const plan =
     keepAudio && planned.codec !== 'copy'
@@ -3810,8 +3855,9 @@ export async function convertAudio(
       originalKept,
       ...(sourcePcm ? { sourcePcm } : {}),
       plan: {
-        // The self-check looks for the file as it is named: an .aif written in place keeps it.
-        ext: /\.aif$/i.test(output) ? '.aif' : ext,
+        // The self-check looks for the file as it is named: an .aif or .mp4 written in place
+        // keeps its extension.
+        ext: isMp4File(output) ? '.mp4' : /\.aif$/i.test(output) ? '.aif' : ext,
         codec,
         ...(plan.sampleRateHz ? { sampleRateHz: plan.sampleRateHz } : {}),
         ...(plan.bitDepth ? { bitDepth: plan.bitDepth } : {}),

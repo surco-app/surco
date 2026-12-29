@@ -49,7 +49,7 @@ export function snapshotTags(file: string): string[] {
     if (ext !== '.mp3' && ext !== '.aiff' && ext !== '.aif')
       for (const p of f.tag.pictures)
         lines.push(`picture type=${p.type} mime=${p.mimeType} ${digest(p.data)}`)
-    if (ext === '.m4a') lines.push(...describeApple(f))
+    if (ext === '.m4a' || ext === '.mp4') lines.push(...describeApple(f))
   } finally {
     f.dispose()
   }

@@ -62,6 +62,8 @@ export const ERROR_KEYS = [
   'seratoCuesInPlaceKept',
   'inPlaceReadFailed',
   'songsLeftInBackups',
+  'videoTrim',
+  'videoReplaced',
 ] as const
 
 export type ErrorKey = (typeof ERROR_KEYS)[number]

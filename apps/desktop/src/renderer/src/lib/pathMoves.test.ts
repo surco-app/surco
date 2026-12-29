@@ -12,6 +12,10 @@ describe('pathMoves', () => {
     expect(pathMoves('/s/Tantra - Hills.wav', 'Tantra - Hills', 'aiff')).toBe(true)
   })
 
+  it('stays put for an .mp4 kept in its own container', () => {
+    expect(pathMoves('/s/Hills.mp4', 'Hills', 'alac')).toBe(false)
+  })
+
   it('moves when the name changes', () => {
     expect(pathMoves('/s/Hills.aiff', 'Tantra - Hills', 'aiff')).toBe(true)
   })

@@ -144,6 +144,13 @@ describe('sanitizeOutputName', () => {
 })
 
 describe('resolveOutputTarget', () => {
+  it('keeps the .mp4 of a file updated in its own container', () => {
+    expect(resolveOutputTarget('/music/song.mp4', 'Artist - Title', 'alac', '/out')).toEqual({
+      outputPath: join('/music', 'Artist - Title.mp4'),
+      inPlace: true,
+    })
+  })
+
   // ALAC's extension is its container: a conversion into it lands as a fresh .m4a.
   it('renders an ALAC target as a fresh .m4a in the output folder', () => {
     expect(resolveOutputTarget('/music/song.flac', 'Artist - Title', 'alac', '/out')).toEqual({

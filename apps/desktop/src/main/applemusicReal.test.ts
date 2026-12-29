@@ -367,6 +367,7 @@ const optionalDeps: Record<OptionalDepKey, 'wired' | 'notNeeded'> = {
   followLibrarySize: 'notNeeded',
   librariesKeepingOriginal: 'notNeeded',
   libraryHolds: 'notNeeded',
+  hasMovingPicture: 'notNeeded',
   refreshAppleMusicEntry: 'notNeeded',
   looksLikeSameFile: 'notNeeded',
   musicPlaysFile: 'notNeeded',

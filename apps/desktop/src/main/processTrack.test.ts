@@ -7017,7 +7017,7 @@ describe('planDestination retiresSource', () => {
 
   // A file with no format of its own (.ogg, .opus) converts as a loose one, but a DJ program
   // the renderer saw still lists it, so its source stays.
-  it.each(['ogg', 'opus', 'aac', 'mp4'])(
+  it.each(['ogg', 'opus', 'aac'])(
     'never retires a .%s row the renderer marked as a library track',
     (ext) => {
       const plan = planDestination(
@@ -7028,6 +7028,55 @@ describe('planDestination retiresSource', () => {
       expect(plan.retiresSource).toBe(false)
     },
   )
+
+  it('updates a library .mp4 where it is, as it does an .m4a', () => {
+    const plan = planDestination(
+      job({ inputPath: '/in/song.mp4', library: true, format: 'alac' }),
+      settings(on),
+    )
+    expect(plan).toMatchObject({ library: true, inPlaceWrite: true, retiresSource: false })
+  })
+
+  // The conversion writes the audio alone, so a music video swapped for it would lose its
+  // picture, and with Backups off for good.
+  it.each([
+    ['replaced in the library', { library: true as const }, {}],
+    ['overwritten', { overwriteOriginal: true }, {}],
+    ['replaced through Music', { library: true as const, addToAppleMusic: true }, {}],
+  ])('refuses to convert a music video %s', async (_, over, set) => {
+    const deps = makeDeps({
+      platform: 'darwin',
+      settings: settings(set),
+      hasMovingPicture: vi.fn(async () => true),
+    })
+    await expect(
+      runProcessTrack(job({ inputPath: '/in/clip.mp4', format: 'aiff', ...over }), deps),
+    ).rejects.toThrow('videoReplaced')
+    expect(deps.convertAudio).not.toHaveBeenCalled()
+    expect(deps.removeRenamedOriginal).not.toHaveBeenCalled()
+  })
+
+  it('replaces an .mp4 that holds only audio', async () => {
+    const deps = makeDeps({ hasMovingPicture: vi.fn(async () => false) })
+    await runProcessTrack(job({ inputPath: '/in/song.mp4', format: 'aiff', library: true }), deps)
+    expect(deps.convertAudio).toHaveBeenCalled()
+  })
+
+  it('keeps a music video converted to the output folder with originals set to go', async () => {
+    const deps = makeDeps({
+      settings: settings(on),
+      hasMovingPicture: vi.fn(async () => true),
+      looksLikeSameFile: vi.fn(async () => false),
+      verifyFile: vi.fn(async () => ({
+        place: 'file' as const,
+        state: 'ok' as const,
+        detail: { key: 'fileReencoded' as const },
+      })),
+    })
+    await runProcessTrack(job({ inputPath: '/in/clip.mp4', format: 'aiff' }), deps)
+    expect(deps.convertAudio).toHaveBeenCalled()
+    expect(deps.removeRenamedOriginal).not.toHaveBeenCalled()
+  })
 
   it('never retires a source that Music may point at', () => {
     const plan = planDestination(

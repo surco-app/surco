@@ -26,10 +26,17 @@ funcionalidades que sí existen, que es la forma más cara de equivocarse aquí.
 más el modo «igual que el origen», que resuelve el formato por fichero y no por
 lote (`shared/outputFormats.ts:6-12`, `shared/format.ts:61-89`).
 
-Ogg Vorbis, Opus y los `.aac`/`.mp4` **siempre se transcodifican**: no tienen formato
-de salida equivalente (`ffmpeg.test.ts:867`). Un `.m4a` sí lo tiene, su propio
-contenedor: con destino ALAC o «igual que el origen» se queda en `.m4a`, lleve ALAC o
-AAC (`shared/format.ts:10-12`). A cualquier otro destino se transcodifica.
+Ogg Vorbis, Opus y los `.aac` **siempre se transcodifican**: no tienen formato
+de salida equivalente (`ffmpeg.test.ts:867`). Un `.m4a` o un `.mp4` sí lo tienen, su propio
+contenedor: con destino ALAC o «igual que el origen» se quedan en él y con su extensión,
+lleven ALAC o AAC (`INPUT_EXT`, `formatExtension`, `shared/format.ts`). A cualquier otro
+destino se transcodifican.
+
+Un `.mp4` con vídeo conserva la imagen al actualizarlo (`convertArgs`, `ffmpeg.ts`) y no toma un
+fotograma como carátula (`coverArgs`). Recortarlo en su formato da error y lo deja como estaba,
+porque solo se cortaría el audio (`videoTrim`). A otro formato solo pasa el audio,
+y por eso no se puede reemplazar con él: hay que convertirlo como copia (`videoReplaced`), y su
+original nunca se retira al convertir.
 
 ### Copia sin recodificar
 

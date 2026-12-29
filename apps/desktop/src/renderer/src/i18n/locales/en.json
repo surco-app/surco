@@ -399,6 +399,8 @@
     "seratoCuesInPlaceKept": "This file was left as it was. Its Serato cues or grid couldn't be carried over to the rewritten file.",
     "inPlaceReadFailed": "The file was left as it was. Something went wrong reading it before rewriting it. Try again.",
     "songsLeftInBackups": "The cuts could not be changed and at least one song is still in Backups › Music files. Restore it from there.",
+    "videoTrim": "This file has a video, so its audio can't be trimmed on its own. Convert it to another format to trim it.",
+    "videoReplaced": "This file has a video that the new format would lose, so the original was left as it was. Convert it as a copy instead.",
     "audioDamaged": "The file's audio is damaged",
     "diskFull": "The disk is full",
     "noPermission": "You don't have permission to write to that folder",

@@ -4,6 +4,7 @@ import {
   editsInPlace,
   formatExtension,
   formatMatchesInput,
+  hasFormatEquivalent,
   insideFolder,
   reencodesLossyInPlace,
   resolveJobFormat,
@@ -19,6 +20,14 @@ describe('formatExtension', () => {
     expect(formatExtension('wav')).toBe('wav')
     expect(formatExtension('flac')).toBe('flac')
   })
+
+  // An .mp4 may hold a video, and some of its codecs do not fit in an .m4a.
+  it('keeps the .mp4 of a file that stays in its own container', () => {
+    expect(formatExtension('alac', '/music/song.mp4')).toBe('mp4')
+    expect(formatExtension('alac', '/music/song.MP4')).toBe('mp4')
+    expect(formatExtension('alac', '/music/song.wav')).toBe('m4a')
+    expect(formatExtension('aiff', '/music/song.mp4')).toBe('aiff')
+  })
 })
 
 describe('formatMatchesInput', () => {
@@ -29,6 +38,15 @@ describe('formatMatchesInput', () => {
     expect(formatMatchesInput('alac', '/music/song.m4a')).toBe(true)
     expect(formatMatchesInput('alac', '/music/song.M4A')).toBe(true)
     expect(formatMatchesInput('alac', '/music/song.alac')).toBe(false)
+  })
+
+  // Andrea's report: with "Same as source" an .mp4 could only be converted, so its tags never
+  // reached the file nor Engine DJ. It is the .m4a's container under another extension.
+  it('treats an .mp4 as the same container as an .m4a', () => {
+    expect(formatMatchesInput('alac', '/music/song.mp4')).toBe(true)
+    expect(hasFormatEquivalent('/music/song.mp4')).toBe(true)
+    expect(resolveJobFormat('source', '/music/song.mp4', 'aiff')).toBe('alac')
+    expect(editsInPlace('alac', '/music/song.mp4')).toBe(true)
   })
 
   it('still matches the formats that own their extension', () => {

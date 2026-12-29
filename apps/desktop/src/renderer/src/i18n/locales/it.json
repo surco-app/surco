@@ -399,6 +399,8 @@
     "seratoCuesInPlaceKept": "Il file è rimasto com'era. I suoi cue o la sua griglia di Serato non si potevano portare nel file riscritto.",
     "inPlaceReadFailed": "Il file è rimasto com'era. Qualcosa è andato storto leggendolo prima di riscriverlo. Riprova.",
     "songsLeftInBackups": "Non è stato possibile cambiare i tagli e almeno un brano è rimasto in Copie › File musicali. Ripristinalo da lì.",
+    "videoTrim": "Questo file contiene un video e non si può tagliare solo l'audio. Convertilo in un altro formato per tagliarlo.",
+    "videoReplaced": "Questo file contiene un video che andrebbe perso nel nuovo formato, quindi l'originale è rimasto com'era. Convertilo come copia.",
     "audioDamaged": "L'audio del file è danneggiato",
     "diskFull": "Il disco è pieno",
     "noPermission": "Non hai il permesso di scrivere in quella cartella",

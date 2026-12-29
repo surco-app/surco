@@ -25,6 +25,7 @@ import {
   type XiphComment,
 } from 'node-taglib-sharp'
 import { customTagName } from '../shared/customFields'
+import { isMp4Container } from '../shared/format'
 import { bpmText } from '../shared/metadata'
 import {
   ratingToStars,
@@ -742,8 +743,8 @@ const MP4_SORT_ATOMS: Record<string, string> = { TSOP: 'soar', TSOA: 'soal', TSO
 // Best-effort, like copyCueFrames: a file TagLib cannot open stays as ffmpeg wrote it.
 export function carryUnmanagedTags(dest: string, source: string, owned: string[]): void {
   const skipped = new Set(owned.map((name) => name.toLowerCase()))
-  const id3 = !/\.(m4a|flac)$/i.test(dest)
-  const fromId3 = !/\.(m4a|flac)$/i.test(source)
+  const id3 = !/\.(m4a|mp4|flac)$/i.test(dest)
+  const fromId3 = !/\.(m4a|mp4|flac)$/i.test(source)
   try {
     const from = TagFile.createFromPath(source)
     try {
@@ -759,7 +760,7 @@ export function carryUnmanagedTags(dest: string, source: string, owned: string[]
       const out = TagFile.createFromPath(dest)
       try {
         const carry = (tag: CarriedTag) =>
-          extname(dest).toLowerCase() === '.m4a'
+          isMp4Container(dest)
             ? carryToMp4(out.tag as Mpeg4AppleTag, tag)
             : extname(dest).toLowerCase() === '.flac'
               ? carryToXiph(out.getTag(TagTypes.Xiph, true) as XiphComment, tag)
@@ -1689,7 +1690,7 @@ export function writeTags(
     // semantics like ID3's frame IDs — Tag.clear() (AppleTag: _ilstBox.clearChildren())
     // is the only way to reach a foreign atom the app doesn't manage, so on clearExtras
     // it must run before the generic assignments below repopulate the managed atoms.
-    if (extname(file).toLowerCase() === '.m4a' && clearExtras) tag.clear()
+    if (isMp4Container(file) && clearExtras) tag.clear()
     // "Empty every metadata field" must reach frames the app never wrote — a foreign
     // NOTES/COMM/TXXX another tool left behind survived the managed-field overwrite and
     // read as junk the user couldn't clear. On clearExtras, drop every frame the file
@@ -1699,7 +1700,7 @@ export function writeTags(
     // armed after the user refills the form, and wiping after the assignments below threw
     // the refilled title, artist and album away with the junk. Iterate a copy since
     // removeFrame mutates id3.frames as it goes.
-    if (extname(file).toLowerCase() !== '.m4a' && clearExtras) {
+    if (!isMp4Container(file) && clearExtras) {
       const old = f.getTag(TagTypes.Id3v2, true) as Id3v2Tag
       for (const frame of old.frames.slice()) old.removeFrame(frame)
     }
@@ -1754,7 +1755,7 @@ export function writeTags(
     // the same route the foreign-tag clearing below already uses and the one TagLib writes
     // ReplayGain and MusicBrainz ids through. Without it a converted m4a came back with no
     // catalog number, Discogs ids, energy or mood at all.
-    if (extname(file).toLowerCase() === '.m4a') {
+    if (isMp4Container(file)) {
       if (coverPath || removeCover) f.tag.pictures = []
       if (coverPath) {
         const picture = Picture.fromPath(coverPath)

@@ -26,6 +26,7 @@ import {
   hasFormatEquivalent,
   IRREVERSIBLE_TO_MP3,
   insideFolder,
+  isMp4File,
   resolveJobFormat,
 } from '../shared/format'
 import { sanitizeOutputName } from '../shared/outputName'
@@ -156,6 +157,8 @@ export interface ProcessTrackDeps {
   // Whether a DJ program or Music uses the file, read on disk whatever the sync settings
   // say; Music is asked only when askMusic. A check that fails resolves 'unverified'.
   libraryHolds?: (path: string, meta: TrackMetadata, askMusic: boolean) => Promise<LibraryHold>
+  // Whether an .mp4 is a music video, whose picture a conversion to another format leaves out.
+  hasMovingPicture?: (path: string) => Promise<boolean>
   // Whether an entry in a running Music plays this file, found by its location (musicPlaysFile
   // in applemusic.ts); 'closed' when Music is not running. Rejects when it could not answer.
   musicPlaysFile?: (path: string) => Promise<boolean | 'closed'>
@@ -734,6 +737,7 @@ export function planDestination(
   )
   return {
     addsToMusic: !library || !!job.tagsInPlace,
+    replacesSource: !held && (library || musicReplaces || overwriteOriginal),
     format,
     processing,
     addToAppleMusic,
@@ -1378,6 +1382,7 @@ export async function runProcessTrack(
       overwriteOriginal,
       copiesToFolder,
       retiresSource,
+      replacesSource,
       tagsOnly,
       inPlaceWrite,
       outputName: plannedName,
@@ -1408,6 +1413,13 @@ export async function runProcessTrack(
     formatMatchesInput(format, job.inputPath)
       ? await libraryTrackName(job.inputPath, plannedName, targetFor, deps, !!job.replacesPath)
       : { name: plannedName }
+    // A probe that fails counts as a video: the picture is what a wrong guess would lose.
+    const losesVideo =
+      (replacesSource || retiresSource) &&
+      isMp4File(job.inputPath) &&
+      !formatMatchesInput(format, job.inputPath) &&
+      !!(await deps.hasMovingPicture?.(job.inputPath).catch(() => true))
+    if (losesVideo && replacesSource) throw errorWithKey('videoReplaced', job.inputPath)
     stage(tagsOnly ? 'tags' : 'converting')
     const resolved = job.tagsInPlace
       ? { outputPath: job.inputPath, inPlace: true }
@@ -1935,7 +1947,8 @@ export async function runProcessTrack(
     let sourceRetired: true | undefined
     if (retiresSource && !inPlace) {
       const kept = (reason: string) => log.info(`retire: kept ${job.inputPath}: ${reason}`)
-      if (fileCheck.state !== 'ok') kept(`the new file did not check out (${fileCheck.state})`)
+      if (losesVideo) kept('its video is not in the new file')
+      else if (fileCheck.state !== 'ok') kept(`the new file did not check out (${fileCheck.state})`)
       else if (
         (await deps.isSameFile(job.inputPath, target).catch(() => true)) ||
         !deps.looksLikeSameFile ||

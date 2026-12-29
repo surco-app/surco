@@ -96,4 +96,12 @@ describe('readMeta keeps the untrimmed review fields beside the trimmed tags', (
     await readMeta(encoded('ns.m4a', ['-c:a', 'aac'], { album: 'X' }))
     expect(namespaces).toEqual(['readmeta-v7'])
   })
+
+  // An .mp4 read before Surco could update it lacks the tempo only TagLib sees, and an update
+  // from that read would erase it from the file.
+  it('reads an .mp4 under a namespace of its own, leaving every other file cached', async () => {
+    namespaces.length = 0
+    await readMeta(encoded('ns.mp4', ['-c:a', 'aac'], { album: 'X' }))
+    expect(namespaces).toEqual(['readmeta-v8'])
+  })
 })
