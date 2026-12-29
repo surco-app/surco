@@ -96,8 +96,8 @@
             "d": "Der Schnitt sichtbar auf der Wellenform, millisekundengenau verschiebbar."
           },
           {
-            "t": "Eine Vinylseite, in Tracks aufgeteilt",
-            "s": "Teilt die Aufnahme einer Seite in eine Datei pro Song, mit sichtbaren Schnitten.",
+            "t": "Eine Vinylaufnahme, in Tracks aufgeteilt",
+            "s": "Teilt eine lange Aufnahme in eine Datei pro Song, mit sichtbaren Schnitten.",
             "d": "Surco schlägt die Schnitte einer Aufnahme in WAV, FLAC oder AIFF vor, und du verschiebst, ergänzt oder entfernst sie auf der Wellenform. Suchst du die Platte, helfen ihre Tracklängen beim Setzen, und jeder Song bekommt seine Tags und sein Cover. Die Aufnahme bleibt unberührt."
           },
           {
@@ -626,7 +626,7 @@
         "a": "Ja. Surco erkennt die Stille am Anfang und am Ende und zeigt dir beide Schnitte auf der Wellenform, mit Zoom und millisekundengenauer Feinjustierung, damit du hörst, wie es sitzt, bevor du etwas anwendest. Kürz einen Track oder eine ganze Auswahl auf einmal. Beachte, dass Kürzen das Audio neu kodiert. Lies also die Antwort zu den Cue-Points oben."
       },
       {
-        "q": "Kann ich eine Vinylseite in Songs aufteilen?",
+        "q": "Kann ich eine Vinylaufnahme in Songs aufteilen?",
         "a": "Ja, wenn die Aufnahme in WAV, FLAC oder AIFF ist. Surco schlägt die Schnitte vor, und wenn du die Platte suchst, helfen ihre Tracklängen beim Setzen und jeder Song bekommt seine Tags und sein Cover. Prüfe die Schnitte vor dem Aufteilen, denn ein langer Break kann wie das Ende eines Songs aussehen. Die Aufnahme bleibt unberührt."
       },
       {
@@ -946,8 +946,8 @@
       {
         "id": "separar",
         "group": "sound",
-        "title": "Teile eine Vinylseite in Tracks auf",
-        "s": "Von der Aufnahme einer Seite zu einer Datei pro Song.",
+        "title": "Teile eine Aufnahme in Tracks auf",
+        "s": "Von einer langen Aufnahme zu einer Datei pro Song.",
         "body": ["Das geht mit Aufnahmen in WAV, FLAC oder AIFF. Die Aufnahme bleibt unberührt."],
         "steps": [
           {
@@ -960,20 +960,20 @@
           },
           {
             "lead": "Teile auf.",
-            "text": "„In 2 Tracks aufteilen“ legt die Dateien in einen neuen Ordner neben der Aufnahme. In der Liste bleiben sie in ihrer Seite."
+            "text": "„In 2 Tracks aufteilen“ legt die Dateien in einen neuen Ordner neben der Aufnahme. In der Liste bleiben sie in der Aufnahme."
           },
           {
-            "lead": "Stelle die ganze Seite ein.",
-            "text": "Wähle die Seite und stelle Knackser, Hintergrundrauschen und Lautstärke für alle ein. „Ganze Seite“ hebt alle gleich stark an. „Schnitte ändern“ korrigiert sie und schreibt nur die Songs neu, die sich ändern."
+            "lead": "Stelle alle auf einmal ein.",
+            "text": "Wähle die Aufnahme und stelle Knackser, Hintergrundrauschen und Lautstärke für alle ein. „Ganze Aufnahme“ hebt alle gleich stark an. „Schnitte ändern“ korrigiert sie und schreibt nur die Songs neu, die sich ändern."
           }
         ],
         "points": [
           "Ohne die Platte kann ein langer Break wie ein Schnitt aussehen. Suche sie, wann immer die Kataloge sie haben.",
           "Die Songs behalten das Format der Aufnahme, ohne Qualitätsverlust.",
-          "Was du an einem Song änderst, gilt nur für ihn. „Wie die Seite“ nimmt es zurück."
+          "Was du an einem Song änderst, gilt nur für ihn. „Wie die Aufnahme“ nimmt es zurück."
         ],
         "shot": "separar-de.webp",
-        "shotCaption": "Die A-Seite einer Platte, mit dem Schnitt an seinem Platz und den Titeln von Discogs."
+        "shotCaption": "Die Aufnahme mit ihren Songs darin und den Einstellungen, die sie teilen."
       },
       {
         "id": "declick",
@@ -2547,7 +2547,7 @@
         "s": "Ohne Knackser, ohne Rauschen, ohne Stille und mit ihren Discogs-Daten.",
         "body": [
           "Du hast deine Platten am Computer aufgenommen und willst sie spielbereit haben. Ohne Nadelknackser, ohne Hintergrundrauschen, ohne Stille am Anfang und Ende, und mit ihren Discogs-Daten.",
-          "Surco teilt eine ganze Seite in Songs auf. Hast du schon eine Datei pro Track, überspring diesen Schritt."
+          "Surco teilt eine ganze Aufnahme in Songs auf. Hast du schon eine Datei pro Track, überspring diesen Schritt."
         ],
         "keywords": "vinyl schallplatte platte digitalisieren knackser klicks nadel stille trimmen rauschen rumpeln clicks noise hiss seite aufteilen schneiden songs split",
         "settings": [
@@ -2583,11 +2583,11 @@
         "steps": [
           {
             "title": "Zieh deine Aufnahmen in Surco",
-            "text": "Eine ganze Seite oder eine Datei pro Track, beides geht."
+            "text": "Eine ganze Aufnahme oder eine Datei pro Track, beides geht."
           },
           {
-            "title": "Teile jede Seite in Songs auf",
-            "text": "Klicke mit rechts auf die Aufnahme, wähle „In Tracks aufteilen…“ und suche die Platte. Die Songs sind dann schon getaggt. Sie bleiben in ihrer Seite, und dort stellst du Knackser, Rauschen und Lautstärke für alle ein."
+            "title": "Teile jede Aufnahme in Songs auf",
+            "text": "Klicke mit rechts auf die Aufnahme, wähle „In Tracks aufteilen…“ und suche die Platte. Die Songs sind dann schon getaggt. Sie bleiben in der Aufnahme, und dort stellst du Knackser, Rauschen und Lautstärke für alle ein."
           },
           {
             "title": "Hattest du schon eine Datei pro Track, tagge die Platte auf einmal",
@@ -2610,7 +2610,7 @@
         ],
         "related": [
           {
-            "label": "Teile eine Vinylseite in Tracks auf",
+            "label": "Teile eine Aufnahme in Tracks auf",
             "anchor": "separar"
           },
           {

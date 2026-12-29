@@ -1,4 +1,4 @@
-import type { LibraryProgram, WritableProgram } from './djProgram'
+import type { LibraryProgram } from './djProgram'
 
 export const DJ_REACH_SETTINGS: Record<
   LibraryProgram,
@@ -12,14 +12,4 @@ export const DJ_REACH_SETTINGS: Record<
   traktor: { sync: 'syncTraktor', add: 'addToTraktor' },
   serato: { sync: 'syncSerato', add: 'addToSerato' },
   virtualdj: { sync: 'syncVirtualdj', add: 'addToVirtualdj' },
-}
-
-export const DJ_COLLECTION_PATH: Record<
-  WritableProgram,
-  'rekordboxDbPath' | 'traktorNmlPath' | 'engineLibraryDir' | 'virtualdjLibraryDir'
-> = {
-  rekordbox: 'rekordboxDbPath',
-  engine: 'engineLibraryDir',
-  traktor: 'traktorNmlPath',
-  virtualdj: 'virtualdjLibraryDir',
 }

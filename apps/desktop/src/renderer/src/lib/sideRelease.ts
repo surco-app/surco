@@ -31,10 +31,11 @@ export function releaseTracks(release: Release): ReleaseTrack[] {
   return release.tracklist.filter((track) => track.position && track.title)
 }
 
-// The tracks of the side that was recorded, judged by length. A side whose lengths are all
-// listed and fit wins even over a closer guess: a sum with gaps filled by an average can
-// land on the recording by chance. soundSec leaves out lead-in and run-out. A release
-// without side letters is one side.
+// The tracks that were recorded, judged by length: a side of the record, or several in a row
+// when the file holds more than one. Never a loose run of tracks, since among so many one
+// would fit by chance. Tracks whose lengths are all listed and fit win even over a closer
+// guess: a sum with gaps filled by an average can land on the recording by chance. soundSec
+// leaves out lead-in and run-out. A release without side letters is one side.
 export function sideTracks(
   release: Release,
   soundSec: number,
@@ -62,7 +63,14 @@ export function sideTracks(
     [...candidates].sort((a, b) => off(a) - off(b))[0]
 
   const isMeasured = (side: ReleaseTrack[]): boolean => knownLengths(side).length === side.length
-  const all = [...sides.values()]
+  const single = [...sides.values()]
+  // One side first, so it wins over sides that last the same together.
+  const all = [
+    ...single,
+    ...single.flatMap((_, from) =>
+      single.slice(from + 1).map((_, more) => single.slice(from, from + more + 2).flat()),
+    ),
+  ]
   const measured = closest(all.filter(isMeasured))
   if (measured && off(measured) <= Math.max(FIT_RATIO * soundSec, FIT_SEC)) return measured
   const guessed = all.filter((side) => !isMeasured(side))
@@ -79,14 +87,14 @@ export function cutsForRelease(levelsDb: number[], tracks: ReleaseTrack[]): Side
 // The position each piece reads and is named by, never the same for two of them. entries is
 // what each piece takes from the release; side, the tracks the release lists for the side. A
 // piece without an entry keeps the place of the track it would have taken, and those left
-// over go on from the last one of the side, or from A1 without a release.
+// over go on from the last one of the side, or from 1 without a release.
 export function piecePositions(
   entries: readonly (ReleaseTrack | undefined)[],
   side: readonly ReleaseTrack[] = [],
 ): string[] {
   const short = ({ position }: ReleaseTrack): string => position.replace(DISC, '') || position
   const listed = side.map(short)
-  const last = listed.at(-1) ?? 'A0'
+  const last = listed.at(-1) ?? '0'
   const numbered = last.match(/^(.*?)(\d+)\D*$/)
   const [letters, from] = numbered ? [numbered[1], Number(numbered[2])] : [last, 1]
   const taken = new Set<string>()

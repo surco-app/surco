@@ -1875,17 +1875,18 @@ const TrackRow = memo(function TrackRow({
                     {within !== undefined && (
                       <span
                         data-testid="side-own-slot"
-                        className="flex h-4 w-1.5 shrink-0 items-center"
+                        className="flex h-4 w-2 shrink-0 items-center"
                       >
                         {ownDial && (
                           <span
                             data-testid="side-own"
                             role="img"
                             aria-label={tr('trackList.sideOwn')}
-                            className={`group/dot relative h-1.5 w-1.5 rounded-full ${
+                            // A ring, since a full dot is what unsaved changes carry.
+                            className={`group/dot relative h-2 w-2 rounded-full ring-[1.5px] ring-inset ${
                               primary
-                                ? 'bg-[var(--color-on-row-selected)]'
-                                : 'bg-[var(--color-accent)]'
+                                ? 'ring-[var(--color-on-row-selected)]'
+                                : 'ring-[var(--color-accent)]'
                             }`}
                           >
                             <Tooltip label={tr('trackList.sideOwn')} align="end" scope="dot" />

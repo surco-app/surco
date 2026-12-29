@@ -25,12 +25,24 @@
         "in": "1.59.0"
       },
       {
-        "text": "Mit der Lautstärke auf „Ganze Seite“ werden alle Songs gleich stark angehoben. Der leise klingt weiter leiser als der laute, wie auf der Platte.",
+        "text": "Mit der Lautstärke auf „Ganze Aufnahme“ werden alle Songs gleich stark angehoben. Der leise klingt weiter leiser als der laute, wie auf der Platte.",
         "in": "1.59.0"
       },
       {
         "text": "Ein Schnitt sitzt nicht? „Schnitte ändern“ öffnet das Fenster, wie du es verlassen hast, und schreibt nur die Songs neu, die sich ändern. Schon konvertierte bleiben unberührt.",
         "in": "1.59.0"
+      },
+      {
+        "text": "„Lautheitsnormalisierung“ sagt dir jetzt, wie viel der Limiter bei diesem Track zurückhält und ob du es hörst. Fahre mit der Maus über den Satz, um alle Details zu sehen.",
+        "in": "1.59.1"
+      },
+      {
+        "text": "Eine Version eines Tracks aus Engine DJ gelöscht? Ihre Wiedergaben zählen jetzt für die, die du behältst, solange es nur eine mit demselben Künstler und Titel gibt.",
+        "in": "1.59.1"
+      },
+      {
+        "text": "Wähle eine eingeklappte Vinylseite zusammen mit anderen Tracks aus, und was du tippst, umbenennst, einfügst oder kürzt, erreicht auch ihre Songs.",
+        "in": "1.59.1"
       }
     ]
   },

@@ -188,8 +188,8 @@ describe('SplitSideModal cuts', () => {
     expect(screen.getByTestId('split-side-modal')).toHaveTextContent('Side A.wav')
     expect(rows()).toHaveLength(4)
     expect(screen.getByTestId('split-side-count')).toHaveTextContent('4')
-    expect(rows()[0]).toHaveTextContent('A1')
-    expect(rows()[3]).toHaveTextContent('A4')
+    expect(rows()[0]).toHaveTextContent(/^1\D/)
+    expect(rows()[3]).toHaveTextContent(/^4\D/)
     expect(lengths()).toEqual(['3:20', '3:00', '2:40', '1:00'])
     expect(splitButton()).toBeEnabled()
   })
@@ -552,7 +552,7 @@ describe('SplitSideModal writing', () => {
   }
 
   it('writes the tracks as they are listed, without what was dimmed, and hands them over', async () => {
-    const paths = ['A1', 'A2', 'A3', 'A4'].map((name) => `/m/Side A/${name}.wav`)
+    const paths = ['1', '2', '3', '4'].map((name) => `/m/Side A/${name}.wav`)
     api.splitSide.mockResolvedValue(paths)
     const { onSplit } = await opened()
     fireEvent.click(splitButton())
@@ -564,7 +564,7 @@ describe('SplitSideModal writing', () => {
     expect(side.cuts.map((cut) => cut.sec)).toEqual([0, 1, 2].map(cutSec))
     expect(side.release).toBeUndefined()
     expect(path).toBe(PATH)
-    expect(pieces.map((piece) => piece.name)).toEqual(['A1', 'A2', 'A3', 'A4'])
+    expect(pieces.map((piece) => piece.name)).toEqual(['1', '2', '3', '4'])
     expect(pieces[0].startSec).toBeCloseTo(2.9)
     expect(pieces[0].endSec).toBeCloseTo(203.1)
     expect(pieces[1].startSec).toBeCloseTo(206.9)
@@ -1210,7 +1210,7 @@ describe('SplitSideModal over a side already split', () => {
 
   it('cannot update with nothing moved', async () => {
     await reopened()
-    expect(splitButton()).toHaveAccessibleName('Update 3 tracks')
+    expect(splitButton()).toHaveAccessibleName('No changes')
     expect(splitButton()).toBeDisabled()
     nudge(0)
     expect(splitButton()).toBeEnabled()
@@ -1219,6 +1219,26 @@ describe('SplitSideModal over a side already split', () => {
     // Another track of the record changes the tags, though no cut moves.
     correct(0, 'none')
     expect(splitButton()).toBeEnabled()
+  })
+
+  // The button promised work on every song when only the ones by the moved cut are written.
+  it('counts and marks only the songs it writes again', async () => {
+    await reopened()
+    expect(screen.queryByTestId('split-side-rewritten')).toBeNull()
+    nudge(0)
+    expect(splitButton()).toHaveAccessibleName('Update 2 tracks')
+    const marked = (i: number): HTMLElement | null =>
+      within(rows()[i]).queryByTestId('split-side-rewritten')
+    expect(marked(0)).toHaveTextContent('Written again')
+    expect(marked(1)).not.toBeNull()
+    expect(marked(2)).toBeNull()
+  })
+
+  it('counts every song when another track of the record gives them new tags', async () => {
+    await reopened()
+    correct(0, 'none')
+    expect(splitButton()).toHaveAccessibleName('Update 3 tracks')
+    expect(screen.queryByTestId('split-side-rewritten')).toBeNull()
   })
 
   it('writes only the pieces whose cuts moved, named by their place', async () => {
@@ -1266,11 +1286,11 @@ describe('SplitSideModal over a side already split', () => {
     )
   })
 
-  it('counts what will remain when two songs are joined', async () => {
+  it('counts the one song two joined songs become', async () => {
     await reopened()
     fewer()
     expect(rows()).toHaveLength(2)
-    expect(splitButton()).toHaveAccessibleName('Update 2 tracks')
+    expect(splitButton()).toHaveAccessibleName('Update 1 track')
   })
 
   it('shows a song taken off the list dimmed, and does not count it', async () => {
@@ -1278,7 +1298,7 @@ describe('SplitSideModal over a side already split', () => {
     expect(rows()[2]).toHaveAttribute('data-gone')
     expect(rows()[0]).not.toHaveAttribute('data-gone')
     expect(screen.queryByTestId('split-side-entry-2')).toBeNull()
-    expect(splitButton()).toHaveAccessibleName('Update 2 tracks')
+    expect(splitButton()).toHaveAccessibleName('No changes')
     expect(splitButton()).toBeDisabled()
   })
 

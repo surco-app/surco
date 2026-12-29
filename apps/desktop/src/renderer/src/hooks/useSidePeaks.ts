@@ -11,6 +11,7 @@ import {
   syncSongs,
   usesWholeSide,
   wholeSideDials,
+  wholeSideGain,
 } from '../lib/sides'
 import type { TrackItem } from '../types'
 import { useStableCallback } from './useStableCallback'
@@ -56,6 +57,9 @@ export function useSidePeaks({ sides, tracks, updateTrack }: Params): {
   // The volume to convert a song of a whole side with, once its side is measured. Undefined when
   // it could not be. A side known to fail is tried once in each run.
   settleDial: (track: TrackItem, run: number) => Promise<NormalizeConfig | undefined>
+  // How many dB the songs that go by the whole side are raised, while it is not known yet, or
+  // undefined for a side that has none of them or could not be measured.
+  gainOf: (side: Side) => number | 'measuring' | undefined
 } {
   const running = useRef(new Map<string, Measure>())
   const measured = useRef(new Map<string, Peaks | 'failed'>())
@@ -163,5 +167,17 @@ export function useSidePeaks({ sides, tracks, updateTrack }: Params): {
     },
   )
 
-  return { settleDial }
+  const gainOf = (side: Side): number | 'measuring' | undefined => {
+    const uses = usesWholeSide(side)
+    const path = tracks.find((t) => t.id === side.recordingId)?.inputPath
+    // As the effect above asks: nothing is read for songs that are off the list.
+    const listed = new Set(tracks.map((t) => t.id))
+    if (!path || !side.songs.some((song, i) => uses[i] && listed.has(song.trackId)))
+      return undefined
+    const peaks = measured.current.get(measureKey(path, sidePieces(side)))
+    if (peaks === 'failed') return undefined
+    return peaks ? (wholeSideGain(peaks, uses) ?? undefined) : 'measuring'
+  }
+
+  return { settleDial, gainOf }
 }

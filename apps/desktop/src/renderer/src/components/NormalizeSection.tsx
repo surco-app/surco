@@ -53,6 +53,12 @@ interface Props {
   ofSide?: SideFollow
 }
 
+// Up to this much the limiter only shaves the tips of the sharpest transients, which no ear
+// picks out. Past it the loudest hits lose punch, and the sentence warns of it.
+const LIGHT_LIMITING_DB = 3
+
+const OUTCOME_MARK = 'mr-1.5 inline h-3 w-3 align-[-1.5px] text-warn'
+
 // One sentence with what the option will do to this track. Every wording it can take is laid
 // out unseen in its cell, so picking another option never changes its height.
 function Outcome({
@@ -68,7 +74,12 @@ function Outcome({
     gain: formatGain(WIDEST_DB, i18n.language),
     over: formatDb(WIDEST_DB, i18n.language),
   }
-  const forecast = ((): { plan: 'none' | 'gain' | 'limited'; text: string } | null => {
+  const forecast = ((): {
+    plan: 'none' | 'gain' | 'limited'
+    text: string
+    detail?: string
+    heavy?: boolean
+  } | null => {
     if (value.mode === 'none') return { plan: 'none', text: tr('normalize.outcome.none') }
     const predicted = predictNormalized(value, levels)
     if (!levels || !predicted) return null
@@ -84,32 +95,61 @@ function Outcome({
     const gain = formatGain(gainDb, i18n.language)
     if (!predicted.limited) return { plan: 'gain', text: tr('normalize.outcome.gain', { gain }) }
     const over = roundDb(levels.truePeakDb + gainDb - predicted.truePeakDb)
+    // The mechanism the sentence leaves out, one hover away: where the peaks end, and why the
+    // file can land under its target.
+    const mechanism = {
+      over: formatDb(over, i18n.language),
+      peak: formatDb(predicted.truePeakDb, i18n.language),
+      lufs: formatDb(predicted.lufs, i18n.language),
+    }
+    if (over === 0)
+      return {
+        plan: 'limited',
+        text: tr('normalize.outcome.limitedTouch', { gain }),
+        detail: tr('normalize.outcome.detailTouch', mechanism),
+      }
+    const heavy = over > LIGHT_LIMITING_DB
     return {
       plan: 'limited',
-      text:
-        over === 0
-          ? tr('normalize.outcome.limitedTouch', { gain })
-          : tr('normalize.outcome.limited', { gain, over: formatDb(over, i18n.language) }),
+      heavy,
+      text: tr(heavy ? 'normalize.outcome.limited' : 'normalize.outcome.limitedLight', {
+        gain,
+        over: mechanism.over,
+      }),
+      detail: tr('normalize.outcome.detail', mechanism),
     }
   })()
   return (
     <div className="mt-2 grid text-xs text-fg-muted tabular-nums">
-      {(['none', 'gain', 'perChannel', 'limited', 'limitedTouch'] as const).map((key) => (
-        <span
-          key={key}
-          data-testid="normalize-outcome-sizer"
-          aria-hidden="true"
-          className="invisible col-start-1 row-start-1"
-        >
-          {tr(`normalize.outcome.${key}`, widest)}
-        </span>
-      ))}
+      {(['none', 'gain', 'perChannel', 'limited', 'limitedLight', 'limitedTouch'] as const).map(
+        (key) => (
+          <span
+            key={key}
+            data-testid="normalize-outcome-sizer"
+            aria-hidden="true"
+            className="invisible col-start-1 row-start-1"
+          >
+            {key === 'limited' && <TriangleAlert className={OUTCOME_MARK} />}
+            {tr(`normalize.outcome.${key}`, widest)}
+          </span>
+        ),
+      )}
       <p
         data-testid="normalize-outcome"
         data-plan={forecast?.plan}
-        className="col-start-1 row-start-1"
+        // A stop of its own only when there is more to tell, or the keyboard never reaches it.
+        tabIndex={forecast?.detail ? 0 : undefined}
+        className="relative col-start-1 row-start-1 justify-self-start"
       >
+        {forecast?.heavy && (
+          <TriangleAlert
+            data-testid="normalize-outcome-mark"
+            aria-hidden="true"
+            className={OUTCOME_MARK}
+          />
+        )}
         {forecast?.text}
+        {forecast?.detail && <Tooltip label={forecast.detail} />}
       </p>
     </div>
   )

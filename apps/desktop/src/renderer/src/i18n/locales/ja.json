@@ -1090,7 +1090,6 @@
     "loudnessGradeGood": "正常",
     "loudnessGradeWarn": "普通",
     "loudnessGradeBad": "範囲外",
-    "loudnessEstimateSame": "=",
     "spectrumAlt": "トラックの周波数スペクトログラム",
     "spectrumCutoff": "カットオフ ~{{cutoff}}",
     "spectrumHighs": "高域 ~{{cutoff}}",
@@ -1953,11 +1952,13 @@
     "split_other": "{{count}} トラックに分割",
     "update_one": "{{count}} トラックを更新",
     "update_other": "{{count}} トラックを更新",
+    "unchanged": "変更なし",
+    "rewritten": "書き直します",
     "convertedAgain_one": "変換済みの {{count}} トラックは未変換に戻ります",
     "convertedAgain_other": "変換済みの {{count}} トラックは未変換に戻ります"
   },
   "side": {
-    "title": "片面",
+    "title": "録音",
     "cuts": "カット",
     "recut": "カットを変更",
     "tags": "タグ",
@@ -1965,9 +1966,15 @@
     "volume": {
       "none": "オフ",
       "each": "曲ごと",
-      "whole": "片面全体"
+      "whole": "録音全体"
     },
-    "follow": "片面と同じ"
+    "follow": "録音と同じ",
+    "measuring": "録音を測定中…",
+    "wholeUp_one": "{{count}} トラックを {{db}} dB 上げます",
+    "wholeUp_other": "{{count}} トラックを {{db}} dB 上げます",
+    "wholeDown_one": "{{count}} トラックを {{db}} dB 下げます",
+    "wholeDown_other": "{{count}} トラックを {{db}} dB 下げます",
+    "wholeSame": "音量は変わりません"
   },
   "normalize": {
     "title": "ラウドネス正規化",
@@ -2021,6 +2028,8 @@
     "finding": {
       "room": "リミッターなしで {{gain}} dB 上げる余裕があります。",
       "full": "リミッターなしで上げる余裕はありません。",
+      "roomDetail": "最も大きいサンプルは {{peak}} dBFS です。{{gain}} dB 上げると {{target}} に届きます。トラック全体が同じだけ上がるため、何もリミットされません。",
+      "fullDetail": "最も大きいサンプルは {{peak}} dBFS です。リミッターなしで上げられるのは {{target}} までで、Surco は {{min}} dB 以上のときだけ提案します。",
       "apply": "{{gain}} dB 上げる",
       "applied": "適用済み"
     },
@@ -2028,8 +2037,11 @@
       "none": "そのまま変わりません。",
       "gain": "トラック全体を均等に {{gain}} dB 動かします。リミッターは使いません。",
       "perChannel": "各チャンネルを個別に {{peak}} dB にします。リミッターは使いません。",
-      "limited": "{{gain}} dB 動かし、リミッターが最大 {{over}} dB のピークを抑えます。",
-      "limitedTouch": "{{gain}} dB 動かし、リミッターはピークをかすめる程度です。"
+      "limited": "{{gain}} dB 動かします。リミッターが最大 {{over}} dB のピークを抑え、パンチがやや減ります。",
+      "limitedLight": "{{gain}} dB 動かします。リミッターが最も鋭いピークの先端を最大 {{over}} dB 削りますが、聞こえません。",
+      "limitedTouch": "{{gain}} dB 動かし、リミッターはピークをかすめる程度です。",
+      "detail": "ピークが上限を {{over}} dB 超えるため、リミッターで {{peak}} dBTP に抑えます。Surco はファイルを測定し、それでも超える場合はピークを低く抑えて再レンダリングするため、{{lufs}} LUFS を若干下回ることがあります。",
+      "detailTouch": "ピークがちょうど上限の {{peak}} dBTP に届くため、リミッターはほとんど働きません。Surco はファイルを測定し、それでも超える場合はピークを低く抑えて再レンダリングするため、{{lufs}} LUFS を若干下回ることがあります。"
     },
     "row": {
       "none": "元の音量",

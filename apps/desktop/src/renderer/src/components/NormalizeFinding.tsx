@@ -9,6 +9,7 @@ import {
   SUGGESTED_PEAK_DB,
   WIDEST_DB,
 } from '../lib/quality'
+import { Tooltip } from './Tooltip'
 
 interface Props {
   // Null while it is not known, or will not be the peak the conversion works from.
@@ -54,6 +55,17 @@ export function NormalizeFinding({ samplePeakDb, value, onApply }: Props): React
   // Whether the channels go together or not, the loudest one ends at the target.
   const applied = offered && value.mode === 'peak' && roundDb(value.peakDb) === SUGGESTED_PEAK_DB
   const widest = db(WIDEST_DB)
+  // Where the figure comes from, for whoever asks what the suggestion is. The peak is worked
+  // back from the gain on screen, so the three figures always add up.
+  const why =
+    gainDb === null
+      ? ''
+      : tr(offered ? 'normalize.finding.roomDetail' : 'normalize.finding.fullDetail', {
+          peak: db(SUGGESTED_PEAK_DB - gainDb),
+          gain: db(gainDb),
+          target: db(SUGGESTED_PEAK_DB),
+          min: db(MIN_HEADROOM_DB),
+        })
   return (
     <div data-testid="normalize-finding-row" className="relative grid text-xs tabular-nums">
       <div data-testid="normalize-finding-sizer" aria-hidden="true" className={`invisible ${ROW}`}>
@@ -67,10 +79,12 @@ export function NormalizeFinding({ samplePeakDb, value, onApply }: Props): React
       </div>
       <div data-testid="normalize-finding" className={ROW}>
         {gainDb !== null && (
-          <span className="min-w-0 text-fg-muted">
+          // With nothing to press, the sentence is the stop the keyboard reads the reason from.
+          <span className="relative min-w-0 text-fg-muted" tabIndex={offered ? undefined : 0}>
             {offered
               ? tr('normalize.finding.room', { gain: db(gainDb) })
               : tr('normalize.finding.full')}
+            <Tooltip label={why} />
           </span>
         )}
         {offered && (
@@ -81,13 +95,14 @@ export function NormalizeFinding({ samplePeakDb, value, onApply }: Props): React
             data-testid="normalize-suggest"
             aria-disabled={applied || undefined}
             onClick={applied ? undefined : onApply}
-            className={`press ${ACTION} ${
+            className={`press relative ${ACTION} ${
               applied
                 ? 'cursor-default text-fg-dim'
                 : 'text-[var(--color-accent)] hover:bg-[var(--color-hover)]'
             }`}
           >
             <ActionWords gain={db(gainDb)} applied={applied} />
+            <Tooltip label={why} />
           </button>
         )}
       </div>

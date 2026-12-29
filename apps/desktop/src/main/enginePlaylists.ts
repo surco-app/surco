@@ -359,7 +359,7 @@ export function readEngineCollection(db: EngineDb, libraryDir: string): Collecti
     originUuid: string | null
     originTrackId: number | null
   }[]
-  const plays = readEnginePlays(libraryDir)
+  const plays = readEnginePlays(libraryDir, db)
   return rows.map((row) => ({
     contentId: engineContentId(row.id),
     path: row.path ? resolve(libraryDir, row.path) : null,
@@ -435,7 +435,7 @@ export function readEnginePlaylist(
     rows.flatMap((r) => (r.path && r.albumArtId ? [r.albumArtId] : [])),
     artDir,
   )
-  const plays: EnginePlays = readEnginePlays(libraryDir) ?? new Map()
+  const plays: EnginePlays = readEnginePlays(libraryDir, db) ?? new Map()
   return rows.map((r) => {
     const link = linked && { linkId: String(r.id) }
     if (!r.path) return { path: null, separator: false, meta: {}, ...link }

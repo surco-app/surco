@@ -2017,11 +2017,17 @@ describe('Editor loudness estimates', () => {
       normalize: { ...club, targetLufs: -12 },
     })
     await screen.findByTestId('loudness-estimate-lufs')
-    for (const id of ['range', 'balance']) {
-      expect(screen.getByTestId(`loudness-estimate-${id}`)).toHaveTextContent(
-        i18n.t('editor.loudnessEstimateSame'),
-      )
+    // The same figure again, said the way every other row says its own: a lone "=" read to
+    // a user as a sum Surco had not finished.
+    for (const [id, same] of [
+      ['range', '→ 3.8'],
+      ['balance', '→ 0.1'],
+    ]) {
+      const estimate = screen.getByTestId(`loudness-estimate-${id}`)
+      expect(estimate).toHaveTextContent(same)
+      expect(estimate).toHaveAttribute('data-unchanged', 'true')
     }
+    expect(screen.getByTestId('loudness-estimate-lufs')).not.toHaveAttribute('data-unchanged')
   })
 
   // The one case where the reasoning above breaks: per-channel peak normalization sizes
@@ -2052,8 +2058,9 @@ describe('Editor loudness estimates', () => {
       normalize: { ...club, targetLufs: -12, peakPerChannel: true },
     })
     await screen.findByTestId('loudness-estimate-lufs')
-    expect(screen.getByTestId('loudness-estimate-balance')).toHaveTextContent(
-      i18n.t('editor.loudnessEstimateSame'),
+    expect(screen.getByTestId('loudness-estimate-balance')).toHaveAttribute(
+      'data-unchanged',
+      'true',
     )
   })
 
@@ -2067,8 +2074,9 @@ describe('Editor loudness estimates', () => {
       normalize: { ...club, mode: 'peak', peakDb: 0, peakPerChannel: false },
     })
     await screen.findByTestId('loudness-estimate-lufs')
-    expect(screen.getByTestId('loudness-estimate-balance')).toHaveTextContent(
-      i18n.t('editor.loudnessEstimateSame'),
+    expect(screen.getByTestId('loudness-estimate-balance')).toHaveAttribute(
+      'data-unchanged',
+      'true',
     )
   })
 
@@ -2085,7 +2093,7 @@ describe('Editor loudness estimates', () => {
   })
 
   // With removal off the offset rides the gain; this track limits, so the gain is no
-  // longer one figure and the row claims nothing rather than a wrong "=".
+  // longer one figure and the row claims nothing rather than a wrong "unchanged".
   it('offers no DC estimate when removal is off and the limiter engages', async () => {
     seedLoudness(measured)
     renderEditor({ id: 'a' }, 'wav', {

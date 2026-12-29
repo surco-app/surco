@@ -2363,7 +2363,7 @@ export default function App(): React.JSX.Element {
     bakeTrim: bakeSideTrim,
   } = useSides({ tracks, updateTrack })
   const sidesNow = useLatest(sides)
-  const { settleDial } = useSidePeaks({ sides, tracks, updateTrack })
+  const { settleDial, gainOf } = useSidePeaks({ sides, tracks, updateTrack })
   // Sides exist only among the DJ's own files.
   const listedSides = browser.source === null ? sides : NO_SIDES
   // The recordings that songs stand for in the list: no sweep takes them in.
@@ -2631,9 +2631,12 @@ export default function App(): React.JSX.Element {
   // relies on a stable onRemove) and re-rendering every row on every edit.
   // A selected track the search hides is out of sight, so no action from the row or its menu
   // takes it along: remove, trash, the playlist's own remove and the rest act on what is shown.
+  // The songs of a side folded by hand have no row either, yet they are what its row stands for.
   const shownOnly = (targets: TrackItem[]): TrackItem[] => {
     const shown = new Set(visibleTracksRef.current.map((t) => t.id))
-    return targets.filter((t) => shown.has(t.id))
+    return targets.filter(
+      (t) => shown.has(t.id) || (!searchingRows && sideOfSong(listedSides, t.id)?.collapsed),
+    )
   }
   // A menu left open while the search hides the whole selection still has the row it was
   // opened on, so its action takes that row rather than nothing.
@@ -4195,6 +4198,14 @@ export default function App(): React.JSX.Element {
   // What an edit or a match of the selection acts on. The tab of a program lists the recording
   // as one more track, with no songs of its own.
   const editedSelection = browser.source === null ? selectedSongs : selectedTracks
+  // What a tag typed over several rows is written to and read back from. A side folded among
+  // them has no rows for its songs, and its recording is never the one a tag is meant for.
+  const editedTracks =
+    selectedTracks.length > 1 && editedSelection.length > 1 ? editedSelection : selectedTracks
+  const editedIds = useMemo(
+    () => (editedTracks === selectedTracks ? selectedIds : editedTracks.map((t) => t.id)),
+    [editedTracks, selectedTracks, selectedIds],
+  )
   // Find & Replace overwrites text tags across many rows, so it obeys the same rule as the
   // other bulk actions: a deliberate multi-selection when there is one, else the visible
   // (filtered) rows — never the tracks the active filter is hiding. Reactive because the
@@ -5131,12 +5142,12 @@ export default function App(): React.JSX.Element {
   })
   const onChangeAllMeta = useStableCallback(
     (patch: Partial<TrackMetadata>, opts?: { group?: string }) => {
-      recordMetaUndo(selectedIds, opts)
-      editTracksMeta(selectedIds, patch)
+      recordMetaUndo(editedIds, opts)
+      editTracksMeta(editedIds, patch)
     },
   )
   const onChangeSelection = useStableCallback((patch: Partial<TrackItem>) =>
-    patchTracks(selectedIds, patch),
+    patchTracks(editedIds, patch),
   )
   // The multi-select "clear everything" flag pass: mark each cleared track so a
   // convert wipes its cover and rating, not just the text fields — and its own
@@ -5154,7 +5165,7 @@ export default function App(): React.JSX.Element {
     copiedMeta,
     setCopiedMeta,
     tracksRef,
-    selectedIds,
+    selectedIds: editedIds,
     selected,
     filenameFormat,
     customFields,
@@ -5169,14 +5180,15 @@ export default function App(): React.JSX.Element {
   const onPasteSelectedMeta = useStableCallback(() => {
     // The editor stays on the selection when the search hides all of it, so the paste then
     // goes to every row the editor shows and counts.
-    const scope = editScope(selectedTracks, selected)
+    const scope = editScope(editedTracks, selected)
     const shown = shownOnly(scope)
     const targets = shown.length > 0 ? shown : scope
     if (targets.length > 1) onPasteMetaAll(targets.map((t) => t.id))
     else if (targets.length === 1) onPasteMeta(targets[0])
   })
   const onPasteMetaMenu = useStableCallback((track: TrackItem) => {
-    const targets = menuTargets(track.id)
+    const picked = menuTargets(track.id)
+    const targets = picked.length > 1 && browser.source === null ? songsFor(picked) : picked
     if (targets.length > 1) onPasteMetaAll(targets.map((t) => t.id))
     else onPasteMeta(track)
   })
@@ -5420,7 +5432,7 @@ export default function App(): React.JSX.Element {
   // selected track alone. Over several tracks the File name section that shows a single
   // rename is hidden, so a line under the button says how many were renamed.
   const onRegenerateName = useStableCallback(() => {
-    const targets = editScope(selectedTracks, selected)
+    const targets = editScope(editedTracks, selected)
     const patches = outputNamePatches(
       settings?.filenameFormat ?? '{artist} - {title}',
       targets.map((t) => ({
@@ -5455,7 +5467,7 @@ export default function App(): React.JSX.Element {
   // strips use (and main's analysis limiter paces), sequentially so a big selection
   // doesn't starve the analyses the visible editor is waiting on.
   const onTrimDetected = useStableCallback(async () => {
-    const scope = editScope(selectedTracks, selected)
+    const scope = editScope(editedTracks, selected)
     const targets = scope.filter((t) => !t.trim)
     if (targets.length === 0) return
     const forIds = selectedIds.join('\n')
@@ -7934,30 +7946,30 @@ export default function App(): React.JSX.Element {
   // un-matches and re-probes); deriveTags mirrors deriveFromNames over the selection.
   const clearMeta = useStableCallback(() => {
     if (!selected) return
-    recordMetaUndo(selectedTracks.length > 1 ? selectedIds : [selected.id], { cover: true })
+    recordMetaUndo(selectedTracks.length > 1 ? editedIds : [selected.id], { cover: true })
     if (selectedTracks.length > 1) {
-      updateTracksMeta(selectedIds, emptyMetadata())
-      onClearExtras(selectedIds)
+      updateTracksMeta(editedIds, emptyMetadata())
+      onClearExtras(editedIds)
     } else updateTrack(selected.id, clearedTrackPatch(selected))
     toastReporter.reportUndo(
-      tr('notices.clearedMeta', { count: Math.max(selectedTracks.length, 1) }),
+      tr('notices.clearedMeta', { count: Math.max(editedTracks.length, 1) }),
       undoTags,
     )
     if (selectedTracks.length > 1)
       reportActivity({
         kind: 'batch',
         labelKey: 'notices.clearedMeta',
-        labelParams: { count: selectedTracks.length },
+        labelParams: { count: editedTracks.length },
       })
   })
   const deriveTags = useStableCallback(() => {
-    const targets = editScope(selectedTracks, selected)
+    const targets = editScope(editedTracks, selected)
     const patches = deriveTagPatches(targets)
     if (patches.length) deriveTracksUndoable(patches)
   })
   const fillMeasured = useStableCallback(() => {
     const patches = fillMeasuredPatches(
-      editScope(selectedTracks, selected),
+      editScope(editedTracks, selected),
       {
         bpm: (path) => queryClient.getQueryData<BpmResult | null>(analysisKey('bpm', path)),
         key: (path) => queryClient.getQueryData<KeyResult | null>(analysisKey('key', path)),
@@ -7994,7 +8006,7 @@ export default function App(): React.JSX.Element {
   const applyTitleFormat = useStableCallback(() => {
     const format = settings?.titleFormat ?? ''
     if (!format.trim()) return
-    const targets = editScope(selectedTracks, selected).map((t) => ({
+    const targets = editScope(editedTracks, selected).map((t) => ({
       ...t,
       meta: effectiveMeta(t, settings?.customFields ?? []),
     }))
@@ -9546,6 +9558,7 @@ export default function App(): React.JSX.Element {
                                 batchRun={batching ? batchProgress : null}
                                 batchUpdating={batchUpdating.current}
                                 onCancelBatch={cancelBatch}
+                                wholeGain={gainOf(openSide)}
                               />
                             ) : (
                               <Editor
@@ -9591,7 +9604,7 @@ export default function App(): React.JSX.Element {
                                 libraryIndex={libraryIndex}
                                 libraryLoading={libraryLoading}
                                 searchInputRef={searchInputRef}
-                                selectedTracks={selectedTracks}
+                                selectedTracks={editedTracks}
                                 convertTracks={selectedSongs}
                                 standsForSongs={openSideSongs !== null}
                                 sideDial={songSideDial}

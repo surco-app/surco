@@ -1090,7 +1090,6 @@
     "loudnessGradeGood": "Bien",
     "loudnessGradeWarn": "Moyen",
     "loudnessGradeBad": "Hors plage",
-    "loudnessEstimateSame": "=",
     "spectrumAlt": "Spectrogramme de fréquences du morceau",
     "spectrumCutoff": "coupure ~{{cutoff}}",
     "spectrumHighs": "aigus jusqu’à ~{{cutoff}}",
@@ -1953,11 +1952,13 @@
     "split_other": "Séparer en {{count}} morceaux",
     "update_one": "Mettre à jour {{count}} morceau",
     "update_other": "Mettre à jour {{count}} morceaux",
+    "unchanged": "Aucun changement",
+    "rewritten": "Réécrit",
     "convertedAgain_one": "{{count}} morceau déjà converti revient comme nouveau",
     "convertedAgain_other": "{{count}} morceaux déjà convertis reviennent comme nouveaux"
   },
   "side": {
-    "title": "Face",
+    "title": "Enregistrement",
     "cuts": "Coupes",
     "recut": "Modifier les coupes",
     "tags": "Tags",
@@ -1965,9 +1966,15 @@
     "volume": {
       "none": "Désactivé",
       "each": "Chaque morceau",
-      "whole": "Toute la face"
+      "whole": "L’ensemble"
     },
-    "follow": "Comme la face"
+    "follow": "Comme l’enregistrement",
+    "measuring": "Mesure de l’enregistrement…",
+    "wholeUp_one": "{{count}} morceau monte de {{db}} dB",
+    "wholeUp_other": "{{count}} morceaux montent de {{db}} dB",
+    "wholeDown_one": "{{count}} morceau baisse de {{db}} dB",
+    "wholeDown_other": "{{count}} morceaux baissent de {{db}} dB",
+    "wholeSame": "Le volume ne change pas"
   },
   "normalize": {
     "title": "Normalisation du loudness",
@@ -2021,6 +2028,8 @@
     "finding": {
       "room": "Il reste de la marge pour monter de {{gain}} dB sans limiteur.",
       "full": "Il n’y a plus de marge pour le monter sans limiteur.",
+      "roomDetail": "Son échantillon le plus fort est à {{peak}} dBFS. Avec {{gain}} dB de plus, il arrive à {{target}}. Tout le morceau monte d’autant, donc rien n’est limité.",
+      "fullDetail": "Son échantillon le plus fort est à {{peak}} dBFS. Sans limiteur, on ne monte que jusqu’à {{target}}, et Surco ne le propose qu’à partir de {{min}} dB.",
       "apply": "Monter de {{gain}} dB",
       "applied": "Appliqué"
     },
@@ -2028,8 +2037,11 @@
       "none": "Il reste tel quel.",
       "gain": "Change tout le morceau de {{gain}} dB uniformément, sans limiteur.",
       "perChannel": "Amène chaque canal à {{peak}} dB séparément, sans limiteur.",
-      "limited": "Change de {{gain}} dB et le limiteur retient jusqu’à {{over}} dB de crêtes.",
-      "limitedTouch": "Change de {{gain}} dB et le limiteur effleure à peine les crêtes."
+      "limited": "Change de {{gain}} dB. Le limiteur retient jusqu’à {{over}} dB de crêtes, avec un peu moins de punch.",
+      "limitedLight": "Change de {{gain}} dB. Le limiteur écrête jusqu’à {{over}} dB des pointes les plus vives, c’est inaudible.",
+      "limitedTouch": "Change de {{gain}} dB et le limiteur effleure à peine les crêtes.",
+      "detail": "Ses crêtes dépasseraient le plafond de {{over}} dB, le limiteur les retient donc à {{peak}} dBTP. Surco mesure le fichier et, s’il dépasse encore, le refait avec les crêtes tenues plus bas, ce qui peut le laisser un peu sous {{lufs}} LUFS.",
+      "detailTouch": "Ses crêtes arriveraient juste au plafond de {{peak}} dBTP, le limiteur agit donc à peine. Surco mesure le fichier et, s’il dépasse encore, le refait avec les crêtes tenues plus bas, ce qui peut le laisser un peu sous {{lufs}} LUFS."
     },
     "row": {
       "none": "Loudness d’origine",

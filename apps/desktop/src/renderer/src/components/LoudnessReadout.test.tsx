@@ -34,11 +34,12 @@ function Readout({
 }
 
 // The estimates used to sit in italics with a footnote legend at the very bottom
-// explaining what the italics meant. The arrow carries that meaning inline: it only
-// appears on the figures the conversion moves, and the figures it cannot move say "="
-// instead of a shifted number the converted file would contradict.
+// explaining what the italics meant. The arrow carries that meaning inline, on every row
+// with an estimate. A figure the conversion cannot move repeats itself after the arrow, dim,
+// instead of a shifted number the converted file would contradict: a lone "=" there read to
+// a user as a sum Surco had not finished.
 describe('LoudnessReadout estimates', () => {
-  it('draws an arrow only on the figures the conversion moves', () => {
+  it('repeats, dim, the figures the conversion does not move', () => {
     render(<Readout loudness={loud} normalize={club} onShowHelp={vi.fn()} />)
     const lufs = screen.getByTestId('loudness-estimate-lufs').textContent ?? ''
     expect(lufs).toContain('→')
@@ -47,7 +48,27 @@ describe('LoudnessReadout estimates', () => {
     render(
       <Readout loudness={loud} normalize={{ ...club, targetLufs: -14.3 }} onShowHelp={vi.fn()} />,
     )
-    expect(screen.getByTestId('loudness-estimate-range').textContent).toBe('=')
+    const range = screen.getByTestId('loudness-estimate-range')
+    expect(range.textContent).toBe('→ 6.8')
+    expect(range).toHaveAttribute('data-unchanged', 'true')
+    expect(screen.getByTestId('loudness-estimate-peak')).not.toHaveAttribute('data-unchanged')
+  })
+
+  // Dim says "stays", whatever the reason: a track already on its target, or an offset
+  // already at zero, is not moved either.
+  it('dims an estimate that lands where the figure already is', () => {
+    render(
+      <Readout
+        loudness={{ ...loud, dcOffset: 0 }}
+        normalize={{ ...club, targetLufs: -16.3 }}
+        onShowHelp={vi.fn()}
+      />,
+    )
+    for (const id of ['lufs', 'peak', 'dc'])
+      expect(screen.getByTestId(`loudness-estimate-${id}`)).toHaveAttribute(
+        'data-unchanged',
+        'true',
+      )
   })
 
   it('labels the two columns in the subhead instead of a footnote legend', () => {
@@ -64,7 +85,7 @@ describe('LoudnessReadout estimates', () => {
 })
 
 // The DC offset is a constant added to every sample, so the gain scales it like any other
-// level: "=" was false the moment the conversion applied gain. And a limiter holds the
+// level: "unchanged" was false the moment the conversion applied gain. And a limiter holds the
 // peaks back while the body takes the full gain, so the peak-to-RMS distance shrinks.
 describe('LoudnessReadout estimates that ride the gain', () => {
   const linear: NormalizeConfig = { ...club, targetLufs: -14.3 }
@@ -105,7 +126,7 @@ describe('LoudnessReadout estimates that ride the gain', () => {
 
   it('keeps dynamics unchanged under a constant gain, and drops the claim under the limiter', () => {
     render(<Readout loudness={loud} normalize={linear} onShowHelp={vi.fn()} />)
-    expect(screen.getByTestId('loudness-estimate-crest').textContent).toBe('=')
+    expect(screen.getByTestId('loudness-estimate-crest').textContent).toBe('→ 17.3')
     cleanup()
     render(<Readout loudness={loud} normalize={club} onShowHelp={vi.fn()} />)
     expect(screen.queryByTestId('loudness-estimate-crest')).not.toBeInTheDocument()
@@ -113,7 +134,7 @@ describe('LoudnessReadout estimates that ride the gain', () => {
 
   // The limiter pulls the loud passages down while the quiet ones take the full gain: the
   // range shrinks, and a balance that differs between loud and quiet passages is weighted
-  // differently, so "=" there was a claim the converted file could contradict.
+  // differently, so "unchanged" there was a claim the converted file could contradict.
   it('drops the range and balance claims under the limiter', () => {
     render(<Readout loudness={loud} normalize={club} onShowHelp={vi.fn()} />)
     expect(screen.queryByTestId('loudness-estimate-range')).not.toBeInTheDocument()

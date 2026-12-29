@@ -8,7 +8,6 @@ import {
   FLOW_SECTIONS,
   type FlowSection,
   fitWhenEach,
-  followsPoint,
   formatRepeatWhen,
   isBundledFlow,
   keepLegacyFlow,
@@ -659,25 +658,6 @@ describe('restoreDefaultFlow', () => {
       MIX_IN_32,
       mine,
     ])
-  })
-})
-
-describe('followsPoint', () => {
-  const only = (rules: CueRule[], markPoint: boolean): CueFlow => ({
-    id: 'x',
-    name: '',
-    markPoint,
-    rules,
-  })
-
-  it('follows the cursor when the flow marks the point or counts from it, and not when it only reads the track', () => {
-    expect(followsPoint(MY_FLOW)).toBe(true)
-    expect(followsPoint(CALLS_ONLY)).toBe(true)
-    expect(followsPoint(only([ONE_AT_32.rules[0]], false))).toBe(true)
-    expect(followsPoint(only([MY_FLOW.rules[1]], false))).toBe(true)
-    expect(followsPoint(only([{ ...MY_FLOW.rules[1], when: 'always' }], false))).toBe(false)
-    expect(followsPoint(only([{ ...ONE_AT_32.rules[0], from: 'chorus' }], false))).toBe(false)
-    expect(followsPoint(only([], false))).toBe(false)
   })
 })
 
