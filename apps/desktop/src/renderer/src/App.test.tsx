@@ -8720,15 +8720,16 @@ describe('App source playlists', () => {
       await waitFor(() => expect(count()).toHaveTextContent('1'))
     })
 
-    // The list is Surco's: a track whose file the collection no longer has would stay behind
-    // unseen and come back into the next list.
-    it('also takes out the tracks the collection no longer has', async () => {
+    // It is in no playlist, so taking it out would lose the pick without a word. It shows again
+    // if the collection gets its file back.
+    it('keeps the tracks the collection no longer has', async () => {
       const store = fakePrepare({
         rekordbox: [{ path: '/m/c.wav' }, { path: '/m/gone.wav' }, { path: '/m/a.wav' }],
       })
       await openList('rekordbox', undefined, store)
       saveAs('Viernes')
-      await waitFor(() => expect(paths(store)).toEqual([]))
+      await waitFor(() => expect(paths(store)).toEqual(['/m/gone.wav']))
+      expect(prepareRow()).not.toBeInTheDocument()
     })
 
     it('empties without asking and fills it again on Undo', async () => {

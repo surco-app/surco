@@ -3066,7 +3066,8 @@ Preparación»). Dentro, Suprimir o «Quitar de Preparación» la sacan. Las pis
 seguidas comparten un aviso y un Deshacer, también con ⌘Z (`offerPrepareUndo`, `App.tsx:6085`).
 
 El menú de la fila tiene «Guardar como playlist» y «Vaciar». Guardar pide el nombre, crea la playlist
-en la raíz del programa con las pistas en orden y vacía Preparación, con un solo aviso que dice
+en la raíz del programa con las pistas en orden y las saca de Preparación (las que la colección ya no
+tiene se conservan, y vuelven a salir si su archivo vuelve), con un solo aviso que dice
 dónde quedaron («Guardada en «nombre»»); Vaciar no pregunta. Los dos se
 deshacen devolviendo las pistas a la lista, y Deshacer no borra la playlist creada (`savePrepare`,
 `App.tsx:7316`; `emptyPrepare`, `:6166`). Guardar solo sale si Surco puede escribir en el programa.

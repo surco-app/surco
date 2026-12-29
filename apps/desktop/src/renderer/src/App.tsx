@@ -363,6 +363,7 @@ import {
 } from './lib/playlistView'
 import { playsInYear } from './lib/playsYear'
 import { needsDiscogsPrefetch } from './lib/prefetch'
+import { heldIn } from './lib/prepare'
 import { readingBeforeTotal, similarSweep, sweepTasks } from './lib/progress'
 import { withCachedQualityTag } from './lib/qualityTag'
 import {
@@ -7309,7 +7310,9 @@ export default function App(): React.JSX.Element {
       await sendToPrepare(program, tracks, (added) => titles.get(added.path) as string)
   })
   const savePrepare = useStableCallback(async (program: DjProgram, name: string) => {
-    const held = preparedLists[program] ?? []
+    // A pick the collection no longer has goes into no playlist, so it stays: taking it out
+    // with the rest would lose it without a word.
+    const held = heldIn(browser.prepared, preparedLists[program] ?? [])
     const tracks = browser.prepared.map((entry) => ({
       contentId: entry.contentId,
       paths: [entry.path as string],
