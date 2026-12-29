@@ -4184,6 +4184,14 @@ export default function App(): React.JSX.Element {
   // What an edit or a match of the selection acts on. The tab of a program lists the recording
   // as one more track, with no songs of its own.
   const editedSelection = browser.source === null ? selectedSongs : selectedTracks
+  // What a tag typed over several rows is written to and read back from. A side folded among
+  // them has no rows for its songs, and its recording is never the one a tag is meant for.
+  const editedTracks =
+    selectedTracks.length > 1 && editedSelection.length > 1 ? editedSelection : selectedTracks
+  const editedIds = useMemo(
+    () => (editedTracks === selectedTracks ? selectedIds : editedTracks.map((t) => t.id)),
+    [editedTracks, selectedTracks, selectedIds],
+  )
   // Find & Replace overwrites text tags across many rows, so it obeys the same rule as the
   // other bulk actions: a deliberate multi-selection when there is one, else the visible
   // (filtered) rows — never the tracks the active filter is hiding. Reactive because the
@@ -5120,12 +5128,12 @@ export default function App(): React.JSX.Element {
   })
   const onChangeAllMeta = useStableCallback(
     (patch: Partial<TrackMetadata>, opts?: { group?: string }) => {
-      recordMetaUndo(selectedIds, opts)
-      editTracksMeta(selectedIds, patch)
+      recordMetaUndo(editedIds, opts)
+      editTracksMeta(editedIds, patch)
     },
   )
   const onChangeSelection = useStableCallback((patch: Partial<TrackItem>) =>
-    patchTracks(selectedIds, patch),
+    patchTracks(editedIds, patch),
   )
   // The multi-select "clear everything" flag pass: mark each cleared track so a
   // convert wipes its cover and rating, not just the text fields — and its own
@@ -5143,7 +5151,7 @@ export default function App(): React.JSX.Element {
     copiedMeta,
     setCopiedMeta,
     tracksRef,
-    selectedIds,
+    selectedIds: editedIds,
     selected,
     filenameFormat,
     customFields,
@@ -7669,10 +7677,10 @@ export default function App(): React.JSX.Element {
   // un-matches and re-probes); deriveTags mirrors deriveFromNames over the selection.
   const clearMeta = useStableCallback(() => {
     if (!selected) return
-    recordMetaUndo(selectedTracks.length > 1 ? selectedIds : [selected.id], { cover: true })
+    recordMetaUndo(selectedTracks.length > 1 ? editedIds : [selected.id], { cover: true })
     if (selectedTracks.length > 1) {
-      updateTracksMeta(selectedIds, emptyMetadata())
-      onClearExtras(selectedIds)
+      updateTracksMeta(editedIds, emptyMetadata())
+      onClearExtras(editedIds)
     } else updateTrack(selected.id, clearedTrackPatch(selected))
     toastReporter.reportUndo(
       tr('notices.clearedMeta', { count: Math.max(selectedTracks.length, 1) }),
@@ -9311,7 +9319,7 @@ export default function App(): React.JSX.Element {
                                 libraryIndex={libraryIndex}
                                 libraryLoading={libraryLoading}
                                 searchInputRef={searchInputRef}
-                                selectedTracks={selectedTracks}
+                                selectedTracks={editedTracks}
                                 convertTracks={selectedSongs}
                                 standsForSongs={openSideSongs !== null}
                                 sideDial={songSideDial}

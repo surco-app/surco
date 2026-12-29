@@ -31495,6 +31495,27 @@ describe('splitting a recorded side', () => {
       expect(rowPaths()).toEqual(before)
     })
 
+    // A folded side stands for its songs in a selection: a tag typed over it is theirs, and the
+    // recording, which is never converted, keeps its own.
+    it('writes a tag typed over a selection to the songs of a folded side', async () => {
+      await sideAndTrack()
+      await fold()
+      runMenu('select-all')
+      await waitFor(() => expect(selectedRowIndexes()).toEqual([0, 1]))
+      const artist = await screen.findByTestId('field-artist')
+      fireEvent.focus(artist)
+      fireEvent.change(artist, { target: { value: 'Makina' } })
+      await waitFor(() => expect(screen.getByTestId('field-artist')).toHaveValue('Makina'))
+      fireEvent.click(row(0))
+      fireEvent.click(screen.getByTestId('side-fold'))
+      await waitFor(() => expect(rowKinds()).toEqual([null, 'song', 'song', null]))
+      for (const at of [1, 2, 3]) {
+        fireEvent.click(row(at))
+        await waitFor(() => expect(selectedRowIndexes()).toEqual([at]))
+        await waitFor(() => expect(screen.getByTestId('field-artist')).toHaveValue('Makina'))
+      }
+    })
+
     it('takes the songs of a folded side when it is removed or the list is cleared', async () => {
       await sideAndTrack()
       await fold()
