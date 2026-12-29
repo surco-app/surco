@@ -61,10 +61,8 @@ export function ForeignTagsInspector({
                   }
                   action={
                     // One toggle: an X marks a live tag for deletion, an undo arrow restores a
-                    // struck-through one. A live tag's X only shows on hover so the list stays
-                    // clean; a marked tag's restore button stays visible always, since that's
-                    // the only way to undo the mark in place. focus-visible keeps both reachable
-                    // by keyboard.
+                    // struck-through one. Always there, since hidden it left the values short of
+                    // the edge for no reason the eye could find.
                     <button
                       type="button"
                       data-testid="foreign-tag-remove"
@@ -73,9 +71,7 @@ export function ForeignTagsInspector({
                         { name: tag.name },
                       )}
                       onClick={() => onToggleRemove(tag.name)}
-                      className={`press flex h-5 w-5 shrink-0 items-center justify-center rounded-md text-fg-muted transition-opacity hover:bg-[var(--color-hover)] hover:text-fg focus-visible:opacity-100 ${
-                        removed ? 'opacity-100' : 'opacity-0 group-hover/fact:opacity-100'
-                      }`}
+                      className="press -mr-1 flex h-5 w-5 shrink-0 items-center justify-center rounded-md text-fg-faint hover:bg-[var(--color-hover)] hover:text-fg"
                     >
                       {removed ? (
                         <Undo2 className="h-3 w-3" aria-hidden="true" />

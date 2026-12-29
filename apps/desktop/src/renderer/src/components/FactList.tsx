@@ -77,7 +77,7 @@ export function Fact({
       data-full-width={wide}
       data-grade={grade}
       data-removed={removed || undefined}
-      className={`group/fact relative flex min-h-9.25 items-center justify-between gap-3 border-b border-[var(--color-line)] ${
+      className={`relative flex min-h-9.25 items-center justify-between gap-3 border-b border-[var(--color-line)] ${
         wide ? '@[30rem]:col-span-2' : ''
       }`}
     >
