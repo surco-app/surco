@@ -230,6 +230,32 @@ describe('exportedPatch', () => {
       expect(exportedPatch(track({ cleaned }), result)).toHaveProperty('cleaned', undefined)
   })
 
+  // The library's own file got neither the tags nor the playlists: taken as saved, the edits
+  // left the session, and Engine DJ was never told of the stars on the next Update.
+  it('keeps the edits of a library track pending when only a copy of it was written', () => {
+    const read = trackSignature(track())
+    const edited = track({
+      diskSignature: read,
+      held: 'listed',
+      meta: { ...track().meta, title: 'New' },
+      playlists: { rekordbox: { base: ['Set'] } },
+    })
+    const copied = {
+      ...edited,
+      ...exportedPatch(
+        edited,
+        { outputPath: '/out/a.mp3', inPlace: false },
+        undefined,
+        undefined,
+        true,
+      ),
+    }
+    expect(copied.diskSignature).toBe(read)
+    expect(hasStagedEdits(copied)).toBe(true)
+    // The copy itself is up to date, so a run over the list does not write it again.
+    expect(copied.processedSignature).toBe(trackSignature(edited))
+  })
+
   it('marks the exported state as safely on disk', () => {
     const t = track()
     const patch = exportedPatch(t, { outputPath: '/out/a.mp3', inPlace: false })

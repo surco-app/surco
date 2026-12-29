@@ -1352,6 +1352,15 @@ describe('DiscogsPanel catalog menu', () => {
     )
   })
 
+  // «Nothing in Beatport» over «No answer from Beatport» says both things of one catalog.
+  it('leaves out of the empty sentence a catalog that did not answer', () => {
+    renderMenu(undefined, { results: [], noResults: true, failedSources: ['beatport'] })
+    expect(screen.getByTestId('discogs-no-results')).toHaveTextContent(
+      'Nothing in Discogs for this search.',
+    )
+    expect(screen.getByTestId('discogs-failed-sources')).toHaveTextContent('Beatport')
+  })
+
   // Without a Beatport account every search would list Beatport as failed.
   it('lists only the catalogs it is given, and All turns those on', () => {
     const onCatalogs = vi.fn()

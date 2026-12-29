@@ -279,7 +279,7 @@ export const DiscogsPanel = memo(function DiscogsPanel({
   // Late answers wait behind the folded rest's pill instead of a second identical one under
   // it, so that pill lets both in and counts both.
   const restLabel = tr('editor.showRest', { count: listed.length - shown.length + held.count })
-  const noResultsLabel = noResultsText(tr, catalogsEnabled)
+  const noResultsLabel = noResultsText(tr, catalogsEnabled, browser.failedSources)
 
   // Keyboard navigation through the results, so picking a release is keyboard-only once
   // ⌘2 lands focus here: ↑/↓ (and the j/k vim aliases, matching the track list) rove the

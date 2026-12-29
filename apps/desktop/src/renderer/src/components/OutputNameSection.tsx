@@ -120,7 +120,11 @@ export function OutputNameSection({
         )}
         {willEditInPlace && (
           <p className="mt-2 text-xs text-fg-dim" data-testid="output-name-hint">
-            {tr('editor.outputNameHintInPlace')}
+            {tr(
+              fileNamePart(name).normalize('NFC') === item.fileName.normalize('NFC')
+                ? 'editor.outputNameHintSameName'
+                : 'editor.outputNameHintInPlace',
+            )}
           </p>
         )}
       </SectionBody>

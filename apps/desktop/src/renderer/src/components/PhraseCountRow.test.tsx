@@ -33,13 +33,14 @@ function renderRow(
   comment: string,
   onApply = vi.fn(),
   queued: QueuedCues | null = null,
+  contentId = '7',
 ) {
   const client = new QueryClient()
-  client.setQueryData(['rekordbox-track-cues', '7'], track)
-  client.setQueryData(['rekordbox-queued-cues', '7'], queued)
+  client.setQueryData(['rekordbox-track-cues', contentId], track)
+  client.setQueryData(['rekordbox-queued-cues', contentId], queued)
   render(
     <QueryClientProvider client={client}>
-      <PhraseCountRow contentId="7" comment={comment} onApply={onApply} />
+      <PhraseCountRow contentId={contentId} comment={comment} onApply={onApply} />
     </QueryClientProvider>,
   )
   return onApply
@@ -49,6 +50,15 @@ describe('PhraseCountRow', () => {
   it('shows the phrases between the CALLs so the DJ can pair tracks without loading them', () => {
     renderRow(read([0, 64, 304, 564].map(callAt)), '')
     expect(screen.getByTestId('phrase-count-value')).toHaveTextContent('2 - 7 (16) - 8 (4)')
+  })
+
+  // Only rekordbox keeps CALLs: asked for two on a Traktor track, the DJ placed them and the row
+  // went on asking, because a save leaves them out.
+  it('does not ask for CALLs in a program that has none', () => {
+    renderRow(read([]), '', vi.fn(), null, 'traktor:/m/a.mp3')
+    expect(screen.queryByTestId('phrase-count')).toBeNull()
+    renderRow(read([callAt(0)]), '')
+    expect(screen.getByTestId('phrase-count-needs-calls')).toBeInTheDocument()
   })
 
   // Counted on the grid of another audio, the phrases say nothing of the file that plays: the

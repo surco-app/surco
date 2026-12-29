@@ -20,6 +20,11 @@ function folderQuery(path: string): string | undefined {
   return `${artist} ${album.join(' - ')}`
 }
 
+export function folderOf(path: string): string {
+  const cut = Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\'))
+  return cut > 0 ? path.slice(0, cut) : path
+}
+
 // Tracks are named "Artist - Title.ext", often behind a leading track number. The
 // split runs through the same auto-detection as the fill-from-filename button
 // (smartDeriveTags), so import and the button can never read one name two ways:

@@ -154,8 +154,11 @@ export function followPrepared(
   // Called once the file has landed: a store that cannot be written is logged, never a
   // failed job.
   try {
+    // Where the disk ignores case, a name that only changes its capitals is still found there.
+    const recased = (from: string): boolean => from.toLowerCase() === landed.toLowerCase()
     for (const from of [job.inputPath, job.replacesPath]) {
-      if (from && from !== landed && !exists(from)) moved = store.movePath(from, landed) || moved
+      if (from && from !== landed && (recased(from) || !exists(from)))
+        moved = store.movePath(from, landed) || moved
     }
   } catch (e) {
     log.error('prepare store: could not follow the converted file', e)

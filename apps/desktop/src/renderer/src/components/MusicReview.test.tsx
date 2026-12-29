@@ -2458,6 +2458,19 @@ describe('MusicReview', () => {
       expect(screen.queryByTestId('music-review-cues-note')).toBeNull()
     })
 
+    // «0 cues» on both copies and a warning about their cues contradict each other.
+    it('leaves out the cues note when no copy has a cue to lose', async () => {
+      setApi({
+        libraryCopyInfo: vi.fn<Api['libraryCopyInfo']>().mockResolvedValue({
+          '/a/1.aiff': { traktor: { cues: 0, playlists: 1 } },
+          '/a/2.aiff': { traktor: { cues: 0, playlists: 1 } },
+        }),
+      })
+      render(<Panes review={dupReview({ '1': '/a/1.aiff', '2': '/a/2.aiff' })} />)
+      expect(await screen.findAllByText('Traktor · 0 cues · 1 playlist')).toHaveLength(2)
+      expect(screen.queryByTestId('music-review-cues-note')).toBeNull()
+    })
+
     // Two Music entries on one file are one track in the library: no cues are lost.
     it('leaves out the cues note when both copies are the same file', async () => {
       setApi({

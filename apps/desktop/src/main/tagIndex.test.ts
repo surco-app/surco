@@ -255,6 +255,30 @@ describe('createTagIndex', () => {
     expect(reads).toEqual(['/a', '/a'])
   })
 
+  // A sweep of a slow disk was reading the file as a conversion rewrote it: the old tags, back
+  // after the forget, kept the track in the lists it had left.
+  it('drops what it was reading of a file forgotten meanwhile', async () => {
+    const { deps } = fakeDeps({ '/a': '1:1' })
+    let answer = (_: TrackMetadata): void => {}
+    const reading = new Promise<void>((started) => {
+      deps.read = () =>
+        new Promise((resolve) => {
+          answer = resolve
+          started()
+        })
+    })
+    const index = createTagIndex(await fileIn(), deps)
+    const sweep = index.refresh(['/a'])
+    await reading
+    index.forget(['/a'])
+    answer(tags('Old'))
+    await sweep
+    expect(await index.unseen(['/a'])).toEqual(['/a'])
+    deps.read = async () => tags('New')
+    await index.refresh(['/a'])
+    expect(index.tagsOf('/a')).toMatchObject({ title: 'New' })
+  })
+
   it('starts empty on a corrupt file', async () => {
     const file = await fileIn()
     const { writeFile } = await import('node:fs/promises')

@@ -4184,7 +4184,7 @@ function Editing({
     <div
       data-testid="cues-folded-row"
       data-wrap="true"
-      className="mt-2 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 whitespace-nowrap text-xs"
+      className="mt-2 flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 whitespace-nowrap text-xs"
     >
       <CuePlayButton
         playing={audition.playing}
@@ -4209,11 +4209,20 @@ function Editing({
               >
                 {clock}
               </span>
-              {toCall !== '' && (
-                <span data-testid="cue-detail-to-call" className="min-w-0 truncate text-fg-dim">
-                  {tr('editor.cues.toCallShort', { count: Number(toCall) })}
-                </span>
-              )}
+              {/* It takes only the room left on the line, and keeps it once the head passes the
+                  last CALL: with a width of its own the row broke and closed up as it played, and
+                  without its room the button after it jumped across the row. Where it does not fit
+                  whole it wraps below the empty box and out of sight, never cut to "2 bi…". */}
+              <span
+                data-testid="cue-detail-to-call-room"
+                className="flex h-4 min-w-0 flex-1 flex-wrap overflow-hidden before:h-full before:w-0 before:content-['']"
+              >
+                {toCall !== '' && (
+                  <span data-testid="cue-detail-to-call" className="text-fg-dim">
+                    {tr('editor.cues.toCallShort', { count: Number(toCall) })}
+                  </span>
+                )}
+              </span>
             </>
           )
         }}
@@ -4224,7 +4233,7 @@ function Editing({
       <div
         data-testid="cues-folded-actions"
         data-wrap="true"
-        className="ml-auto flex shrink-0 items-center gap-1"
+        className="ml-auto flex shrink-0 items-center gap-0.5"
       >
         <button
           type="button"
@@ -4238,8 +4247,16 @@ function Editing({
           <Trash2 className="h-3 w-3" aria-hidden="true" />
         </button>
         {undoButton}
+        {/* Its room is held while there is nothing to discard: the first mark would break the
+            row in two under the pointer. */}
         {discardButton}
-        {saveSplit}
+        <div
+          data-testid="cues-folded-save"
+          data-discard-room={!discardButton}
+          className="shrink-0 data-[discard-room=true]:pl-6.5"
+        >
+          {saveSplit}
+        </div>
       </div>
     </div>
   )
