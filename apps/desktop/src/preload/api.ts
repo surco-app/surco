@@ -13,6 +13,7 @@ import type { FeedbackForm, FeedbackOutcome } from '../shared/feedback'
 import type { GridAudit, GridAuditPriority } from '../shared/gridAudit'
 import type { GridFit, GridFitPriority } from '../shared/gridEdit'
 import type { GridRef, GridReviewEntry, GridReviews } from '../shared/gridReview'
+import type { PlacedTrack, PreparedLists, PreparedTrack } from '../shared/prepare'
 import type { ProposalRefusal } from '../shared/proposalRefusals'
 import type { QuitApi } from '../shared/quitApi'
 import type { SidePiece } from '../shared/sides'
@@ -156,6 +157,15 @@ export interface GridReviewsApi {
   reviewAudio: (ref: GridRef, audio: string) => Promise<boolean>
   // Writes next, or takes the entry out, only while expected is still the entry held.
   replace: (expected: GridReviewEntry, next: GridReviewEntry | null) => Promise<boolean>
+  onChanged: (cb: () => void) => () => void
+}
+
+export interface PrepareApi {
+  list: () => Promise<PreparedLists>
+  // null: the list could not be written
+  add: (program: DjProgram, tracks: PreparedTrack[]) => Promise<PreparedTrack[] | null>
+  remove: (program: DjProgram, tracks: PreparedTrack[]) => Promise<PlacedTrack[] | null>
+  restore: (program: DjProgram, placed: PlacedTrack[]) => Promise<boolean>
   onChanged: (cb: () => void) => () => void
 }
 
@@ -401,6 +411,7 @@ export interface Api {
   reviewReplaced: (path: string, programs?: DjProgram[]) => Promise<ToReviewEntry | null>
   restoreReplaced: (entry: ToReviewEntry) => Promise<void>
   gridReviews: GridReviewsApi
+  prepare: PrepareApi
   smartLists: SmartListsApi
   addMatchingPair: (a: string, b: string) => Promise<void>
   removeMatchingPair: (a: string, b: string) => Promise<void>

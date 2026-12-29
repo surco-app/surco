@@ -5,6 +5,7 @@ import type { WindowSnapshot } from '../shared/diagnostics'
 import type { LibraryProgram } from '../shared/djProgram'
 import type { FeedbackForm, FeedbackOutcome } from '../shared/feedback'
 import type { GridRef, GridReviewEntry, GridReviews } from '../shared/gridReview'
+import type { PlacedTrack, PreparedLists, PreparedTrack } from '../shared/prepare'
 import type { ProposalRefusal } from '../shared/proposalRefusals'
 import type { SimilarStatus } from '../shared/similar'
 import type { SmartList, SmartListCounts, SmartListRules } from '../shared/smartList'
@@ -299,6 +300,20 @@ const api: Api = {
       const handler = () => cb()
       ipcRenderer.on('gridReviews:changed', handler)
       return () => ipcRenderer.removeListener('gridReviews:changed', handler)
+    },
+  },
+  prepare: {
+    list: (): Promise<PreparedLists> => ipcRenderer.invoke('prepare:list'),
+    add: (program: DjProgram, tracks: PreparedTrack[]): Promise<PreparedTrack[] | null> =>
+      ipcRenderer.invoke('prepare:add', program, tracks),
+    remove: (program: DjProgram, tracks: PreparedTrack[]): Promise<PlacedTrack[] | null> =>
+      ipcRenderer.invoke('prepare:remove', program, tracks),
+    restore: (program: DjProgram, placed: PlacedTrack[]): Promise<boolean> =>
+      ipcRenderer.invoke('prepare:restore', program, placed),
+    onChanged: (cb: () => void): (() => void) => {
+      const handler = () => cb()
+      ipcRenderer.on('prepare:changed', handler)
+      return () => ipcRenderer.removeListener('prepare:changed', handler)
     },
   },
   smartLists: {
