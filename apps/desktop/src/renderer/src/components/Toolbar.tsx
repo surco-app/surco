@@ -60,8 +60,8 @@ interface Props {
   canReview: boolean
   onPalette: () => void
   onActivity: () => void
-  // True while any background work (search, cover download, conversion) is in flight,
-  // for the dot on the activity button — the same signal the panel's rows show.
+  // True while background work the sweeps pill does not count (a search, a cover download, a
+  // conversion) is in flight, for the dot on the activity button.
   activityRunning: boolean
   onSettings: () => void
   onHelp: () => void
@@ -348,8 +348,7 @@ export const Toolbar = memo(function Toolbar({
           aria-label={tr('header.activity')}
         >
           <Activity className="h-4 w-4" aria-hidden="true" />
-          {/* For work the sweeps pill does not show; what the pill counts is said once. */}
-          {activityRunning && tasks.length === 0 && (
+          {activityRunning && (
             <span
               data-testid="activity-running"
               className="absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-good"

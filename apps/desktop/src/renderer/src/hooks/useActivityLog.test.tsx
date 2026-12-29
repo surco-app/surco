@@ -2,7 +2,7 @@
 import { act, renderHook } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import type { ActivityEvent } from '../../../shared/types'
-import { useActivityLog, useActivityRows } from './useActivityLog'
+import { useActivityLog, useActivityRows, useRunningOutsidePill } from './useActivityLog'
 
 function feed(): (event: ActivityEvent) => void {
   let emit: (event: ActivityEvent) => void = () => {}
@@ -31,7 +31,7 @@ describe('useActivityLog', () => {
     let renders = 0
     const { result } = renderHook(() => {
       renders += 1
-      return useActivityLog()
+      return useRunningOutsidePill(useActivityLog().store, [])
     })
     const before = renders
 
@@ -40,8 +40,36 @@ describe('useActivityLog', () => {
     act(() => emit(probe('1', 'done')))
     act(() => emit(probe('2', 'done')))
 
-    expect(result.current.running).toBe(false)
+    expect(result.current).toBe(false)
     expect(renders - before).toBe(2)
+  })
+
+  // The pill counts the analysis, so its probes light nothing. A cover downloading meanwhile
+  // is told of nowhere else while the panel is closed.
+  it('tells of the work the pill does not count, and only of that', () => {
+    const emit = feed()
+    const { result } = renderHook(() =>
+      useRunningOutsidePill(useActivityLog().store, [{ kind: 'analyze', done: 1, total: 9 }]),
+    )
+    act(() => emit(probe('1', 'start')))
+    expect(result.current).toBe(false)
+    act(() => emit({ ...probe('2', 'start'), kind: 'cover' }))
+    expect(result.current).toBe(true)
+    act(() => emit({ ...probe('2', 'done'), kind: 'cover' }))
+    expect(result.current).toBe(false)
+  })
+
+  it('takes the searches of a match as counted by its pill', () => {
+    const emit = feed()
+    const { result } = renderHook(() =>
+      useRunningOutsidePill(useActivityLog().store, [
+        { kind: 'match', done: 1, total: 9, waiting: 8 },
+      ]),
+    )
+    act(() => emit({ ...probe('1', 'start'), kind: 'discogs' }))
+    expect(result.current).toBe(false)
+    act(() => emit({ ...probe('2', 'start'), kind: 'convert' }))
+    expect(result.current).toBe(true)
   })
 
   it('hands the panel every row the feed produced', () => {
