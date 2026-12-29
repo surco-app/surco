@@ -633,6 +633,27 @@ describe('ConvertFooter normalize note', () => {
   })
 })
 
+// The peak of such a song is worked out from its side: «Peak · -1.6 dBFS» named an option
+// nobody picked, with a figure that is nowhere else on screen.
+describe('ConvertFooter note of a song that goes by its whole recording', () => {
+  it('says the option its editor shows, not the peak behind it', () => {
+    render(
+      cloneElement(footer(false), {
+        normalizeCfg: {
+          mode: 'peak',
+          targetLufs: -14,
+          truePeakDb: -1,
+          peakDb: -1.6,
+          wholeSide: true,
+        },
+      }),
+    )
+    const note = screen.getByTestId('convert-normalize-note')
+    expect(note).toHaveTextContent(i18n.t('side.volume.whole'))
+    expect(note).not.toHaveTextContent('dBFS')
+  })
+})
+
 describe('ConvertFooter library reveal', () => {
   // The DJ picked rekordbox playlists for the track to set its cues there next; once the
   // track has reached rekordbox, the footer takes them to it instead of a hunt through tabs.

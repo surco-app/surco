@@ -569,10 +569,17 @@ export function ConvertFooter({
             className="press group relative flex w-full items-center justify-center gap-1.5 text-xs text-[var(--color-accent)] hover:underline"
           >
             <SlidersVertical className="h-3 w-3" aria-hidden="true" />
-            {tr(`normalize.mode.${normalizeCfg.mode}`)} ·{' '}
-            {normalizeCfg.mode === 'loudness'
-              ? `${formatUpTo(normalizeCfg.targetLufs, 1, i18n.language)} LUFS`
-              : `${formatUpTo(normalizeCfg.peakDb, 1, i18n.language)} dBFS`}
+            {/* The peak of a song that goes by its whole recording is worked out, not picked. */}
+            {normalizeCfg.wholeSide ? (
+              tr('side.volume.whole')
+            ) : (
+              <>
+                {tr(`normalize.mode.${normalizeCfg.mode}`)} ·{' '}
+                {normalizeCfg.mode === 'loudness'
+                  ? `${formatUpTo(normalizeCfg.targetLufs, 1, i18n.language)} LUFS`
+                  : `${formatUpTo(normalizeCfg.peakDb, 1, i18n.language)} dBFS`}
+              </>
+            )}
             <Tooltip label={tr('normalize.title')} />
           </button>
         )}
