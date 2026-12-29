@@ -2,6 +2,10 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
+import { rowBox } from './components/ListRow'
+import { EDITOR_SCROLL } from './components/SectionStrip'
+import { FOOTER_BAR } from './components/SplitButton'
+import { SEARCH_ROW } from './components/TrackListHeader'
 import {
   PRIMARY_BUTTON,
   PRIMARY_BUTTON_SMALL,
@@ -682,5 +686,32 @@ describe('text lands on whole pixels, so a line is the same height wherever it i
     ['section', 20],
   ])('gives text-%s a line of its own instead of the one of whatever holds it', (size, px) => {
     expect(source('index.css')).toContain(`--text-${size}--line-height: ${px}px;`)
+  })
+})
+
+describe('the panels sit on a 16 px grid, so the content of each starts on one line from top to bottom', () => {
+  const px = (classes: string, utility: string): number => {
+    const value = classes.match(new RegExp(`(?:^| )${utility}-(\\[(\\d+)px\\]|[\\d.]+)(?= |$)`))
+    if (!value) throw new Error(`${utility} missing in ${classes}`)
+    return value[2] ? Number(value[2]) : Number(value[1]) * 4
+  }
+
+  it('starts a track, a search result and their placeholders 16 px into their column', () => {
+    expect(px(rowBox(false), 'px') + 8).toBe(16)
+    expect(px(SEARCH_ROW, 'px')).toBe(8)
+  })
+
+  it('ends the button of the footer under the fields it converts, 32 px from each edge', () => {
+    const SCROLL_BAR = 9
+    expect(px(EDITOR_SCROLL, 'pl')).toBe(32)
+    expect(px(EDITOR_SCROLL, 'pr') + SCROLL_BAR).toBe(32)
+    expect(px(FOOTER_BAR, 'px')).toBe(32)
+  })
+
+  it('runs the title strip over the same padding, so its words line up with the fields', () => {
+    const strip = source('components/SectionStrip.tsx')
+    const pad = px(EDITOR_SCROLL, 'pr')
+    expect(strip).toContain(`-ml-8 -mr-[${pad}px]`)
+    expect(strip).toContain(`pr-[${pad}px] pl-8`)
   })
 })

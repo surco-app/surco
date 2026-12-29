@@ -225,7 +225,7 @@ import { QualitySection } from './QualitySection'
 import { SectionBody } from './SectionBody'
 import { SectionGroupHeading } from './SectionGroupHeading'
 import { MAXIMIZED_TITLE_ID, SectionHeader } from './SectionHeader'
-import { SECTION_ROOT, SectionStripContext } from './SectionStrip'
+import { EDITOR_SCROLL, SECTION_ROOT, SectionStripContext } from './SectionStrip'
 import { SpectrumGlimpse } from './SpectrumGlimpse'
 import { LIFT_MOVED } from './ToastStack'
 import { Tooltip } from './Tooltip'
@@ -2785,7 +2785,7 @@ export const Editor = memo(function Editor({
             with no way back to it. Over the scroller, so it is at hand from the cues at the
             bottom too and the title strips stick under it. */}
         {!isMulti && backToSelection && (
-          <div className="shrink-0 px-7 py-2">
+          <div className="shrink-0 px-8 py-2">
             <button
               type="button"
               data-testid="editor-back-to-selection"
@@ -2807,7 +2807,7 @@ export const Editor = memo(function Editor({
           }}
           onFocus={(e) => keepRoomForStrips(e.currentTarget)}
           onBlur={(e) => keepRoomForStrips(e.currentTarget)}
-          className="min-h-0 flex-1 overflow-y-auto px-7 pb-7"
+          className={EDITOR_SCROLL}
         >
           <SectionStripContext value="around">
             {/* The editor opens straight on the library and metadata sections; the mapped

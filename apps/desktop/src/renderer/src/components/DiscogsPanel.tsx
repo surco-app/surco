@@ -414,7 +414,7 @@ export const DiscogsPanel = memo(function DiscogsPanel({
     const best = suggested && suggestedConfident && i === 0 && rk !== pinnedKey
     const loaded = expanded && openKey === liveOpenKey && !!release && !loading
     return (
-      <div key={rk} data-testid="result-card" data-key={rk} className="px-1.5 pt-0.5">
+      <div key={rk} data-testid="result-card" data-key={rk} className="px-2 pt-0.5">
         {/* Result as a card, matching the track list's rows so both columns read as the
                       same component. The title keeps one line, its full text in a tooltip, and the
                       release line shows year · label · catalogue no · format ·
@@ -435,7 +435,7 @@ export const DiscogsPanel = memo(function DiscogsPanel({
             animationDelay: `${STAGGER_DELAYS_MS[i] ?? 0}ms`,
           }}
           data-entering={alreadyShown(rk) ? 'false' : 'true'}
-          className={`${alreadyShown(rk) ? '' : 'result-in'} ${freshKeys.has(rk) ? 'result-new' : ''} group relative flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left transition-colors compact:py-1 is-cursor focus-visible:bg-[var(--color-row-selected)] focus-visible:shadow-none focus-visible:outline-none ${
+          className={`${alreadyShown(rk) ? '' : 'result-in'} ${freshKeys.has(rk) ? 'result-new' : ''} group relative flex w-full items-center gap-2.5 rounded-lg px-2 py-2 text-left transition-colors compact:py-1 is-cursor focus-visible:bg-[var(--color-row-selected)] focus-visible:shadow-none focus-visible:outline-none ${
             // The open card takes no fill: the tracklist unfolding under it already
             // says which one is open, and the applied track keeps the column's only fill.
             expanded ? '' : 'hover:bg-[var(--color-hover)]/85'
@@ -639,7 +639,7 @@ export const DiscogsPanel = memo(function DiscogsPanel({
               clearLabel={tr('editor.searchClear')}
             />
           </div>
-          <div className="flex items-center gap-0.5 px-1.5 pt-2 compact:pt-0.5">
+          <div className="flex items-center gap-0.5 px-2 pt-2 compact:pt-0.5">
             {/* No dot here, unlike the formats: a catalog left off is the usual state
                 (Beatport needs an account), so a dot would be on for nearly everyone. */}
             <button

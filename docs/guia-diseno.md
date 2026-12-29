@@ -57,6 +57,13 @@ Verde, ámbar y rojo (`good`, `warn`, `danger`) solo dicen un estado. Nunca ador
 
 `designScale.test.ts` comprueba los tamaños, las duraciones, la curva, el apagado, las esquinas de las ventanas, el botón principal, los secundarios sin caja y la cabecera de las ventanas.
 
+## Cuadrícula
+
+- Se coloca a 16 px y se divide en 8 y 4 dentro de los controles.
+- El contenido de la lista y de los resultados empieza a 16 px del borde de su columna. El del editor, a 32 por los dos lados, igual que el botón de su pie (`EDITOR_SCROLL`, `FOOTER_BAR`).
+- Una fila de pista mide 80 px y va pegada a la siguiente. Un campo mide 32 y va cada 40.
+- La lista del reproductor y la densidad compacta tienen su propio paso, siempre múltiplo de 2 o de 4.
+
 ## Piezas
 
 | Necesitas | Usa | Dónde |

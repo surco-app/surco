@@ -8,16 +8,21 @@ import type React from 'react'
 // The placeholder rows drawn while a playlist is read take their box from here too, so a
 // change to the row's size can't leave them a different height from the rows that replace them.
 export function rowBox(tight: boolean): string {
-  return `flex items-center gap-2.5 px-2.5 py-2 ${tight ? 'compact:py-0.5' : 'compact:py-1'}`
+  return `flex items-center gap-2.5 px-2 py-2 ${tight ? 'compact:py-0.5' : 'compact:py-1'}`
 }
 
 export function rowTextHeight(waves: boolean): string {
   return waves ? 'h-16 compact:h-[52px]' : 'h-10 compact:h-9'
 }
 
-// The list paints this gap between rows and the size estimates count it under each row, so
-// both read it from here and cannot drift apart.
-export const ROW_GAP_PX = 2
+// The gap between the player's rows. The library's have none, so they step by whole 4 px on
+// the 16 px grid. The list paints it and the size estimates count it under each row, so both
+// read it from here and cannot drift apart.
+export const COLUMN_GAP_PX = 2
+
+export function rowGapPx(columns: boolean): number {
+  return columns ? COLUMN_GAP_PX : 0
+}
 
 // The player's list, laid out as djay's: one line per track, its number, the cover then the
 // columns the DJ picked (lib/playerColumns), the figures in fixed columns so they line up down
@@ -25,15 +30,15 @@ export const ROW_GAP_PX = 2
 // over the rows, so each sits over its cells.
 export const COLUMN_ROW = 'grid items-center gap-2 px-2.5 py-0.5'
 
-// A row's height plus the 2 px gap under it, for the rows the browser hasn't laid out yet:
+// A row's height plus the gap under it, for the rows the browser hasn't laid out yet:
 // rowTextHeight plus rowBox's padding (a row with waves is never tight), or a row in columns'
 // cover plus its padding. The player's list is always compact (the app forces it there), so a
 // row in columns is 28 px whatever the Density setting. The test rebuilds these from those
 // classes, so a change there that leaves this behind fails it.
 export function estimatedRowPx(waves: boolean, compact: boolean, columns = false): number {
   if (columns) return 28
-  if (waves) return compact ? 62 : 82
-  return compact ? 42 : 58
+  if (waves) return compact ? 60 : 80
+  return compact ? 40 : 56
 }
 
 export const ROW_WAVE_HEIGHT = 'h-5 compact:h-[15px]'

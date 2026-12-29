@@ -67,10 +67,10 @@ import { fakeDataTransfer, installDragEvent } from '../test/drag'
 import { hoverTooltip } from '../test/tooltip'
 import type { TrackItem } from '../types'
 import {
+  COLUMN_GAP_PX,
   COLUMN_ROW,
   COVER_SIZE,
   estimatedRowPx,
-  ROW_GAP_PX,
   rowBox,
   rowTextHeight,
 } from './ListRow'
@@ -127,15 +127,11 @@ function classPx(classes: string, utility: 'h' | 'py', compact: boolean): number
 }
 // A row with waves is not tight (rowBox(!showWaves), as listRowClass is called).
 function rowPxFromClasses(waves: boolean, compact: boolean): number {
-  return (
-    classPx(rowTextHeight(waves), 'h', compact) +
-    2 * classPx(rowBox(!waves), 'py', compact) +
-    ROW_GAP_PX
-  )
+  return classPx(rowTextHeight(waves), 'h', compact) + 2 * classPx(rowBox(!waves), 'py', compact)
 }
 // A row in columns is one line as tall as its cover, plus its padding and the gap under it.
 const columnRowPx = (compact: boolean): number =>
-  classPx(COVER_SIZE.row, 'h', compact) + 2 * classPx(COLUMN_ROW, 'py', compact) + ROW_GAP_PX
+  classPx(COVER_SIZE.row, 'h', compact) + 2 * classPx(COLUMN_ROW, 'py', compact) + COLUMN_GAP_PX
 const ROW_SIZES = [
   { waves: true, compact: false },
   { waves: true, compact: true },
@@ -2697,7 +2693,7 @@ describe('TrackList in columns', () => {
       const rowPx =
         classPx(cover.className, 'h', true) +
         2 * classPx(skeleton.className, 'py', true) +
-        ROW_GAP_PX
+        COLUMN_GAP_PX
       expect(rowPx).toBe(estimatedRowPx(false, true, true))
     })
 
@@ -5305,6 +5301,14 @@ describe('TrackList past a few hundred rows', () => {
 })
 
 describe('TrackList row size estimates', () => {
+  it('steps the rows by whole 4 px, with no gap to push each one further off the grid', () => {
+    expect(ROW_SIZES.map(({ waves, compact }) => rowPxFromClasses(waves, compact) % 4)).toEqual(
+      ROW_SIZES.map(() => 0),
+    )
+    renderList([track({ id: 'a' }), track({ id: 'b' })], null)
+    expect(screen.getByRole('listbox').style.gap).toBe('0')
+  })
+
   // The estimate stands in for rows the browser hasn't laid out; read off the same classes
   // the row wears, so a change to the row's padding or text height can't leave it behind.
   it.each(ROW_SIZES)(
@@ -5322,7 +5326,7 @@ describe('TrackList row size estimates', () => {
       const tracks = Array.from({ length: 200 }, (_, i) => track({ id: `t${i}` }))
       renderList(tracks, null, [], { showWaves: waves, density: compact ? 'compact' : 'normal' })
       expect(wrapperOf('t0').style.getPropertyValue('contain-intrinsic-size')).toBe(
-        `auto ${rowPxFromClasses(waves, compact) - ROW_GAP_PX}px`,
+        `auto ${rowPxFromClasses(waves, compact)}px`,
       )
     },
   )

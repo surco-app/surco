@@ -26,6 +26,7 @@ import { fieldsLabel, hasNothingToReview } from './MusicReview'
 import { SectionBody } from './SectionBody'
 import { SectionGroupHeading } from './SectionGroupHeading'
 import { SectionHeader } from './SectionHeader'
+import { EDITOR_SCROLL } from './SectionStrip'
 import {
   FOOTER_BAR,
   SPLIT_BODY,
@@ -334,7 +335,7 @@ function SpellingDetail({
   const affected = review.affected(group.key)
   return (
     <>
-      <div data-testid="music-review-detail-scroll" className="min-h-0 flex-1 overflow-y-auto p-7">
+      <div data-testid="music-review-detail-scroll" className={`${EDITOR_SCROLL} pt-8`}>
         <Header
           name={name}
           detail={`${fieldsLabel(t, group)} · ${t(`musicReview.kind.${group.kind}`)}`}
@@ -617,7 +618,7 @@ function DuplicateDetail({
   const list = review.kind === 'list'
   return (
     <>
-      <div data-testid="music-review-detail-scroll" className="min-h-0 flex-1 overflow-y-auto p-7">
+      <div data-testid="music-review-detail-scroll" className={`${EDITOR_SCROLL} pt-8`}>
         <Header
           name={`${first?.artist} · ${first?.title}`}
           detail={

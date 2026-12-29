@@ -140,8 +140,8 @@ export function SkeletonRows({
   return (
     <div data-testid={testid} aria-hidden="true">
       {[0, 1, 2, 3].slice(0, count).map((i) => (
-        <div key={i} data-testid="skeleton-row" className="px-1.5 pt-0.5">
-          <div className="flex items-center gap-2.5 rounded-lg px-2.5 py-2 compact:py-1">
+        <div key={i} data-testid="skeleton-row" className="px-2 pt-0.5">
+          <div className="flex items-center gap-2.5 rounded-lg px-2 py-2 compact:py-1">
             <span className="skeleton-sweep h-[30px] w-[30px] shrink-0 rounded-md bg-[var(--color-panel-2)]" />
             <span className="min-w-0 flex-1">
               {/* The bar has no text, so the line box is set by hand to the card title's

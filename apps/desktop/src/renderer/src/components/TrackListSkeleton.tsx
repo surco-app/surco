@@ -1,7 +1,7 @@
 import type React from 'react'
 import { DEFAULT_PLAYER_COLUMNS, gridTemplate, type PlayerColumns } from '../lib/playerColumns'
 import { FILTER_BAR_BOX } from './FilterBar'
-import { COLUMN_ROW, COVER_SIZE, ROW_WAVE_HEIGHT, rowBox, rowTextHeight } from './ListRow'
+import { COLUMN_ROW, COVER_SIZE, ROW_WAVE_HEIGHT, rowBox, rowGapPx, rowTextHeight } from './ListRow'
 import { LOCATION_BOX, SEARCH_ROW } from './TrackListHeader'
 
 const TITLE_WIDTHS = ['62%', '48%', '71%', '55%', '66%', '43%', '58%', '51%']
@@ -53,7 +53,7 @@ export function TrackListSkeleton({
                 <span className={`h-2 w-24 ${BAR}`} />
               </span>
             </div>
-            <div className={`${FILTER_BAR_BOX} h-8 box-content gap-4 px-3.5`}>
+            <div className={`${FILTER_BAR_BOX} h-8 box-content gap-4 px-4`}>
               <span className={`h-3 w-4 ${BAR}`} />
               <span className={`h-3 w-4 ${BAR}`} />
               <span className={`ml-auto h-2 w-12 ${BAR}`} />
@@ -62,7 +62,7 @@ export function TrackListSkeleton({
           </>
         )}
       </div>
-      <div className="flex flex-col gap-0.5 p-2">
+      <div className="flex flex-col p-2" style={{ gap: rowGapPx(columns) }}>
         {TITLE_WIDTHS.map((title, i) =>
           columns ? (
             <div

@@ -453,8 +453,8 @@ function ColumnName({
 // a component that already had plenty to do; nothing here decides anything.
 // The placeholder header drawn while a playlist is read takes these from here, so the rows
 // under it start where the rows under the real header will.
-export const LOCATION_BOX = 'mx-1.5 mt-1.5 block py-0.5 text-xs'
-export const SEARCH_ROW = 'flex items-center gap-1.5 px-1.5 pt-2 compact:pt-1.5'
+export const LOCATION_BOX = 'mx-2.5 mt-1.5 block py-0.5 text-xs'
+export const SEARCH_ROW = 'flex items-center gap-1.5 px-2 pt-2 compact:pt-1.5'
 
 export function TrackListHeader({
   tr,
@@ -972,7 +972,7 @@ export function TrackListHeader({
           type="button"
           data-testid="track-list-location"
           onClick={onOpenLocation}
-          className={`press ${LOCATION_BOX} max-w-[calc(100%-0.75rem)] truncate rounded-md px-1.5 text-left font-medium text-fg-dim hover:bg-[var(--color-hover)] hover:text-fg`}
+          className={`press ${LOCATION_BOX} max-w-[calc(100%-1.25rem)] truncate rounded-md px-1.5 text-left font-medium text-fg-dim hover:bg-[var(--color-hover)] hover:text-fg`}
         >
           {location}
         </button>
@@ -1008,9 +1008,11 @@ export function TrackListHeader({
       ) : (
         <>
           <div className={SEARCH_ROW}>{searchField('flex-1')}</div>
+          {/* The right side gives back what the left takes: 4 px more in all and the tools break
+              onto a second line in the 300 px list of the smallest window. */}
           <div
             data-testid="track-list-toolbar"
-            className="relative flex flex-wrap items-center gap-x-0.5 px-1.5"
+            className="relative flex flex-wrap items-center gap-x-0.5 pr-1 pl-2"
           >
             <div className="min-w-0 flex-auto">{filterBar}</div>
             {trailing}

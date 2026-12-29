@@ -1195,7 +1195,7 @@ export function MusicReview({
           </kbd>
         </button>
         {!nothing && (
-          <div className="flex items-center gap-1.5 px-1.5 pt-2">
+          <div className="flex items-center gap-1.5 px-2 pt-2">
             <SearchInput
               className="flex-1"
               testid="music-review-search"

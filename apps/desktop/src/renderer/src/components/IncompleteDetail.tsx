@@ -6,6 +6,7 @@ import {
 } from '../hooks/useMusicReview'
 import { editorNames, missingLabel } from './MusicReview'
 import { GroupFooter, Header } from './MusicReviewDetail'
+import { EDITOR_SCROLL } from './SectionStrip'
 
 const INPUT =
   'w-full rounded-lg border border-[var(--color-line-strong)] bg-[var(--color-field-rest)] px-2.5 py-1.5 text-sm outline-none transition-colors placeholder:text-fg-faint hover:border-[var(--color-line-strong)] hover:bg-[var(--color-hover)]/50 focus:border-[var(--color-accent)] focus:bg-[var(--color-field)]'
@@ -29,7 +30,7 @@ export function IncompleteDetail({
   const fillable = card.fields.some((f) => review.fillValue(card.id, f.field).trim())
   return (
     <>
-      <div data-testid="incomplete-detail" className="min-h-0 flex-1 overflow-y-auto p-7">
+      <div data-testid="incomplete-detail" className={`${EDITOR_SCROLL} pt-8`}>
         <Header name={card.name} detail={missingLabel(t, card)} />
         <div className="grid gap-4">
           {card.fields.map(({ field, proposal }) => {

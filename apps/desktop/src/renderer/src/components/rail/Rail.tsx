@@ -94,7 +94,7 @@ export function Rail({
           e.preventDefault()
           setMenu({ source: null, x: e.clientX, y: e.clientY })
         }}
-        className="scrollbar-none flex shrink-0 flex-col items-center gap-1 overflow-y-auto border-r border-[var(--color-line)] bg-[var(--color-ink)] pt-2.5 pb-2.5"
+        className="scrollbar-none flex shrink-0 flex-col items-center gap-2 overflow-y-auto border-r border-[var(--color-line)] bg-[var(--color-ink)] py-2 pl-px compact:gap-1"
       >
         {children}
         {menu && (
@@ -252,7 +252,7 @@ function RailItem({
         openMenu(hideable ?? null, box.right, box.top)
       }}
       className={`press ${end ? 'mt-auto' : ''} relative flex flex-col items-center justify-center gap-0.5 rounded-lg ${
-        showNames ? 'w-[64px] pt-1.5 pb-1 compact:pt-1 compact:pb-0.5' : 'h-10 w-10'
+        showNames ? 'h-12 w-16 compact:h-11' : 'h-10 w-10'
       } ${
         on ? 'bg-[var(--color-accent-soft)] text-fg' : 'text-fg-faint hover:bg-[var(--color-hover)]'
       } ${off !== undefined ? 'opacity-40' : ''} drop-rail`}
