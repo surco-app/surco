@@ -37,8 +37,22 @@ export function samePrepared(a: PreparedTrack, b: PreparedTrack): boolean {
   return !!a.contentId && a.contentId === b.contentId && stem(a.path) === stem(b.path)
 }
 
-const holds = (list: readonly PreparedTrack[], track: PreparedTrack): boolean =>
-  list.some((held) => samePrepared(held, track))
+// samePrepared as a lookup: comparing a whole collection pair by pair froze the main process.
+function indexOf(tracks: readonly PreparedTrack[]) {
+  const paths = new Set<string>()
+  const ids = new Set<string>()
+  const idKey = ({ contentId, path }: PreparedTrack): string => `${contentId}\0${stem(path)}`
+  const add = (track: PreparedTrack): void => {
+    paths.add(track.path.normalize('NFC'))
+    if (track.contentId) ids.add(idKey(track))
+  }
+  tracks.forEach(add)
+  return {
+    add,
+    has: (track: PreparedTrack): boolean =>
+      paths.has(track.path.normalize('NFC')) || (!!track.contentId && ids.has(idKey(track))),
+  }
+}
 
 export function withPrepared(
   list: readonly PreparedTrack[],
@@ -46,8 +60,10 @@ export function withPrepared(
 ): { list: PreparedTrack[]; added: PreparedTrack[] } {
   const next = [...list]
   const added: PreparedTrack[] = []
+  const held = indexOf(list)
   for (const track of tracks) {
-    if (holds(next, track)) continue
+    if (held.has(track)) continue
+    held.add(track)
     next.push(track)
     added.push(track)
   }
@@ -60,8 +76,9 @@ export function withoutPrepared(
 ): { list: PreparedTrack[]; removed: PlacedTrack[] } {
   const kept: PreparedTrack[] = []
   const removed: PlacedTrack[] = []
+  const gone = indexOf(tracks)
   list.forEach((held, at) => {
-    if (holds(tracks, held)) removed.push({ ...held, at })
+    if (gone.has(held)) removed.push({ ...held, at })
     else kept.push(held)
   })
   return { list: kept, removed }
@@ -72,7 +89,11 @@ export function withRestored(
   placed: readonly PlacedTrack[],
 ): PreparedTrack[] {
   const next = [...list]
-  for (const { at, ...track } of [...placed].sort((a, b) => a.at - b.at))
-    if (!holds(next, track)) next.splice(Math.min(at, next.length), 0, track)
+  const held = indexOf(list)
+  for (const { at, ...track } of [...placed].sort((a, b) => a.at - b.at)) {
+    if (held.has(track)) continue
+    held.add(track)
+    next.splice(Math.min(at, next.length), 0, track)
+  }
   return next
 }
