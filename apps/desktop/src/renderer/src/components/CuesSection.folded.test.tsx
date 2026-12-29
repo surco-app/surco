@@ -446,6 +446,21 @@ describe('CuesSection folded', () => {
     ).toBeTruthy()
   })
 
+  // The count takes the free width of the row: gone with its text at the last CALL, + CALL jumped
+  // across the row from under the pointer while the track played.
+  it('keeps the room of the bars to the CALL once the head is past the last one', async () => {
+    setup({ activeCueFlow: 'manual' })
+    await ready()
+    seekStrip(128)
+    fireEvent.click(screen.getByTestId('cues-add-call'))
+    seekStrip(64)
+    const room = screen.getByTestId('cue-detail-to-call-room')
+    expect(room).toContainElement(screen.getByTestId('cue-detail-to-call'))
+    seekStrip(200)
+    expect(screen.queryByTestId('cue-detail-to-call')).toBeNull()
+    expect(screen.getByTestId('cue-detail-to-call-room')).toBe(room)
+  })
+
   it('plays from the folded section and stops when the track changes', async () => {
     stubSound()
     const { changeTrack } = setup()
