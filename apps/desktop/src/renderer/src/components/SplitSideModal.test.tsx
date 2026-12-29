@@ -188,8 +188,8 @@ describe('SplitSideModal cuts', () => {
     expect(screen.getByTestId('split-side-modal')).toHaveTextContent('Side A.wav')
     expect(rows()).toHaveLength(4)
     expect(screen.getByTestId('split-side-count')).toHaveTextContent('4')
-    expect(rows()[0]).toHaveTextContent('A1')
-    expect(rows()[3]).toHaveTextContent('A4')
+    expect(rows()[0]).toHaveTextContent(/^1\D/)
+    expect(rows()[3]).toHaveTextContent(/^4\D/)
     expect(lengths()).toEqual(['3:20', '3:00', '2:40', '1:00'])
     expect(splitButton()).toBeEnabled()
   })
@@ -552,7 +552,7 @@ describe('SplitSideModal writing', () => {
   }
 
   it('writes the tracks as they are listed, without what was dimmed, and hands them over', async () => {
-    const paths = ['A1', 'A2', 'A3', 'A4'].map((name) => `/m/Side A/${name}.wav`)
+    const paths = ['1', '2', '3', '4'].map((name) => `/m/Side A/${name}.wav`)
     api.splitSide.mockResolvedValue(paths)
     const { onSplit } = await opened()
     fireEvent.click(splitButton())
@@ -564,7 +564,7 @@ describe('SplitSideModal writing', () => {
     expect(side.cuts.map((cut) => cut.sec)).toEqual([0, 1, 2].map(cutSec))
     expect(side.release).toBeUndefined()
     expect(path).toBe(PATH)
-    expect(pieces.map((piece) => piece.name)).toEqual(['A1', 'A2', 'A3', 'A4'])
+    expect(pieces.map((piece) => piece.name)).toEqual(['1', '2', '3', '4'])
     expect(pieces[0].startSec).toBeCloseTo(2.9)
     expect(pieces[0].endSec).toBeCloseTo(203.1)
     expect(pieces[1].startSec).toBeCloseTo(206.9)
