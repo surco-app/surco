@@ -61,6 +61,7 @@ import type {
   SessionEdit,
   Settings,
   SourceNode,
+  SourcePlaylistEntry,
   TrackCues,
   TrackMetadata,
   UsbExportEvent,
@@ -8080,6 +8081,111 @@ describe('App source playlists', () => {
       dropOnPrepare()
       await waitFor(() =>
         expect(store.lists().rekordbox?.[1]).toEqual({ contentId: 'c-l1', path: inProgram }),
+      )
+    })
+
+    it('says a row is already there when P is pressed inside Prepare', async () => {
+      const store = await inPrepare()
+      pickOnly('Alpha')
+      pressP('Alpha')
+      await waitFor(() => expect(noticeSaying(i18n.t('notices.alreadyPrepared'))).toBeDefined())
+      expect(paths(store)).toEqual(['/m/a.wav', '/m/b.wav', '/m/c.wav'])
+      expect(shown()).toEqual(['Alpha', 'Bravo', 'Charlie'])
+    })
+
+    // Coming back from the program leaves the collection read before it out of date, and reading
+    // it again takes a while: the drop must wait for that read rather than answer from the old one.
+    const comingBack = async () => {
+      const focused = new Set<(focused: boolean) => void>()
+      const readAll = vi.fn<() => Promise<SourcePlaylistEntry[]>>(async () => FACTORY_ENTRIES)
+      const { store, getPathForFile } = finderFile('/m/x.wav')
+      await open(store, {
+        getPathForFile,
+        onWindowFocus: (cb: (focused: boolean) => void) => {
+          focused.add(cb)
+          return () => focused.delete(cb)
+        },
+        dj: djReads({
+          rekordbox: {
+            playlist: vi
+              .fn<ProgramReads['playlist']>()
+              .mockImplementation(async (id) =>
+                id === ALL_TRACKS_ID ? readAll() : id === 'h' ? [] : FACTORY_ENTRIES,
+              ),
+          },
+        }),
+      })
+      await waitFor(() => expect(figure()).toHaveTextContent('1'))
+      const comeBack = () =>
+        act(async () => {
+          for (const cb of focused) cb(true)
+        })
+      return { store, readAll, comeBack }
+    }
+
+    it('lets in a track imported in the program since the collection was read', async () => {
+      const { store, readAll, comeBack } = await comingBack()
+      let arrive: (entries: SourcePlaylistEntry[]) => void = () => {}
+      readAll.mockImplementation(
+        () =>
+          new Promise((resolve) => {
+            arrive = resolve
+          }),
+      )
+      const reads = readAll.mock.calls.length
+      await comeBack()
+      dropOnPrepare(fakeDataTransfer([new File([''], 'x.wav')]))
+      await waitFor(() => expect(readAll.mock.calls.length).toBeGreaterThan(reads))
+      await act(async () => arrive([...FACTORY_ENTRIES, linked('/m/x.wav', 'l9')]))
+      await waitFor(() =>
+        expect(store.lists().rekordbox?.[1]).toEqual({ contentId: 'c-l9', path: '/m/x.wav' }),
+      )
+      expect(screen.queryByTestId('rekordbox-edit-notice')).toBeNull()
+    })
+
+    it('tells when the collection could not be read for a drop', async () => {
+      const { store, readAll, comeBack } = await comingBack()
+      readAll.mockRejectedValue(new Error('database is locked'))
+      await comeBack()
+      dropOnPrepare(fakeDataTransfer([new File([''], 'x.wav')]))
+      expect(await screen.findByTestId('app-error')).toHaveTextContent(
+        i18n.t('notices.prepareFailed'),
+      )
+      expect(paths(store)).toEqual(['/m/c.wav'])
+      expect(screen.queryByTestId('rekordbox-edit-notice')).toBeNull()
+    })
+
+    // Surco cannot write this program, so its writes fall to rekordbox and a rekordbox deck
+    // hands over its own id, which names nothing here.
+    it('keeps a rekordbox deck id out of the list of a program it cannot write', async () => {
+      const store = fakePrepare({ traktor: [{ path: '/m/c.wav' }] })
+      const inTraktor = ['a', 'b', 'c'].map((name) => ({
+        path: `/m/${name}.wav`,
+        separator: false,
+        meta: {},
+        contentId: `traktor:${name}`,
+      }))
+      await open(store, {
+        getPathForFile: vi.fn(() => '/m/b.wav'),
+        traktorCanSave: vi.fn<Api['traktorCanSave']>().mockResolvedValue(false),
+        dj: djReads({
+          traktor: {
+            available: vi.fn<ProgramReads['available']>().mockResolvedValue(true),
+            tree: vi
+              .fn<ProgramReads['tree']>()
+              .mockResolvedValue([{ id: 'u1', name: 'Saturday', kind: 'playlist', count: 3 }]),
+            playlist: vi.fn<ProgramReads['playlist']>().mockResolvedValue(inTraktor),
+          },
+        }),
+      })
+      fireEvent.click(await screen.findByTestId('source-rail-traktor'))
+      fireEvent.click(await screen.findByTestId('source-node-u1'))
+      await waitFor(() => expect(figure()).toHaveTextContent('1'))
+      expect(screen.queryByTestId('source-tree-new-playlist')).toBeNull()
+      setDraggedDeckTrack({ path: '/m/b.wav', contentId: 'c-l2', program: 'rekordbox' })
+      dropOnPrepare()
+      await waitFor(() =>
+        expect(store.lists().traktor?.[1]).toEqual({ contentId: 'traktor:b', path: '/m/b.wav' }),
       )
     })
   })

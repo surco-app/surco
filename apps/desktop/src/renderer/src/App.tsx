@@ -7159,14 +7159,21 @@ export default function App(): React.JSX.Element {
       ]),
     )
     const loaded = new Map(tracksRef.current.map((t) => [t.inputPath.normalize('NFC'), t]))
-    const collection = refs.some((ref) => !idOf(ref))
-      ? reviewableByPath(
-          await queryClient.ensureQueryData({
-            queryKey: ['source-playlist', program, ALL_TRACKS_ID],
-            queryFn: readAllTracksOf(program),
-          }),
-        )
-      : new Map<string, SourcePlaylistEntry>()
+    let collection = new Map<string, SourcePlaylistEntry>()
+    if (refs.some((ref) => !idOf(ref))) {
+      try {
+        // Not ensureQueryData: it hands back a read the program has made out of date.
+        const entries = await queryClient.fetchQuery({
+          queryKey: ['source-playlist', program, ALL_TRACKS_ID],
+          queryFn: readAllTracksOf(program),
+          staleTime: Number.POSITIVE_INFINITY,
+        })
+        collection = reviewableByPath(entries)
+      } catch {
+        toastReporter.reportError(tr('notices.prepareFailed'))
+        return
+      }
+    }
     const tracks: PreparedTrack[] = []
     const titles = new Map<string, string>()
     let missing = 0
