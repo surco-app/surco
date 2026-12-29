@@ -116,7 +116,8 @@ export function NormalizePicker({ value, onChange, inSide = false }: Props): Rea
       <input
         type="checkbox"
         data-testid={testid}
-        checked={value[key] === true}
+        // Ticked only while it applies: beside Off it would announce a filter nobody runs.
+        checked={value[key] === true && !disabled}
         disabled={disabled}
         onChange={(e) => {
           const patch = { [key]: e.target.checked }
