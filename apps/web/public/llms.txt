@@ -18,7 +18,7 @@
 - Auto-tagging: searches several catalogs and only writes a match when title, duration, artist and catalog number agree. Uncertain matches wait for a one-click review.
 - Fake-lossless detection: a spectrogram plus a verdict that shows the measured numbers. It flags lossy sources sold as FLAC or WAV, upsampled "hi-res" files and padded bit depth. "Possibly reprocessed" is shown as a suspicion, not a verdict.
 - Conversion: in any direction between AIFF, WAV, FLAC, ALAC and MP3, in batches, keeping tags, artwork and Traktor cue points. Optional loudness or peak normalization, silence trimming and vinyl click repair.
-- Vinyl sides: splits the recording of a whole side (WAV, FLAC or AIFF) into one file per song. Surco suggests the cuts, the lengths of the release help place them, and they are adjusted by hand on the waveform. The recording is left untouched.
+- Vinyl recordings: splits one long recording (WAV, FLAC or AIFF), such as a side of a record or a whole tape, into one file per song. Surco suggests the cuts, the lengths of the release help place them, and they are adjusted by hand on the waveform. The recording is left untouched.
 - Cue editor: hot cues and memory cues on the rekordbox waveform and beatgrid, placed from a chosen flow (for example "Mix in 64"). Suggests where each track drops.
 - Library sync: opens rekordbox, Traktor, Engine DJ and Apple Music playlists inside Surco. Replacing a file with a better copy keeps its playlists and cues in the DJ software.
 - USB sticks: writes sticks for Pioneer DJ and AlphaTheta players, or with an Engine DJ library.

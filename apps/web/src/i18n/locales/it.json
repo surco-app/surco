@@ -96,8 +96,8 @@
             "d": "Il taglio in vista sulla forma d'onda, regolabile al millisecondo."
           },
           {
-            "t": "Un lato di vinile, in brani",
-            "s": "Divide la registrazione di un lato in un file per canzone, con i tagli in vista.",
+            "t": "Un vinile registrato, in brani",
+            "s": "Divide una registrazione lunga in un file per canzone, con i tagli in vista.",
             "d": "Surco propone i tagli di una registrazione in WAV, FLAC o AIFF, e tu li sposti, ne aggiungi o ne togli sulla forma d'onda. Se cerchi il disco, le durate dei suoi brani aiutano a metterli e ogni canzone riceve i suoi tag e la sua copertina. La registrazione non viene toccata."
           },
           {
@@ -626,7 +626,7 @@
         "a": "Sì. Surco rileva il silenzio in entrata e in uscita e ti mostra i due tagli sulla forma d'onda, con zoom e regolazione al millisecondo, così senti come viene prima di applicarlo. Puoi tagliare un brano o tutta la selezione in una volta. Tieni presente che il taglio ricodifica l'audio, quindi leggi la nota sui cue point."
       },
       {
-        "q": "Posso dividere un lato di vinile in canzoni?",
+        "q": "Posso dividere la registrazione di un vinile in canzoni?",
         "a": "Sì, se la registrazione è in WAV, FLAC o AIFF. Surco propone i tagli, e se cerchi il disco le durate dei suoi brani aiutano a metterli e ogni canzone riceve i suoi tag e la sua copertina. Controlla i tagli prima di dividere, perché una pausa lunga può sembrare la fine di una canzone. La registrazione non viene toccata."
       },
       {
@@ -946,8 +946,8 @@
       {
         "id": "separar",
         "group": "sound",
-        "title": "Dividi un lato di vinile in brani",
-        "s": "Dalla registrazione di un lato a un file per canzone.",
+        "title": "Dividi una registrazione in brani",
+        "s": "Da una registrazione lunga a un file per canzone.",
         "body": [
           "Funziona con registrazioni in WAV, FLAC o AIFF. La registrazione non viene toccata."
         ],
@@ -962,20 +962,20 @@
           },
           {
             "lead": "Dividi.",
-            "text": "«Dividi in 2 brani» mette i file in una nuova cartella accanto alla registrazione. Nella lista restano dentro il loro lato."
+            "text": "«Dividi in 2 brani» mette i file in una nuova cartella accanto alla registrazione. Nella lista restano dentro la registrazione."
           },
           {
-            "lead": "Imposta tutto il lato.",
-            "text": "Scegli il lato e imposta clic, rumore di fondo e volume per tutte. «Tutto il lato» le alza della stessa misura. «Modifica i tagli» li corregge e riscrive solo le canzoni che cambiano."
+            "lead": "Impostale tutte insieme.",
+            "text": "Scegli la registrazione e imposta clic, rumore di fondo e volume per tutte. «Tutta la registrazione» le alza della stessa misura. «Modifica i tagli» li corregge e riscrive solo le canzoni che cambiano."
           }
         ],
         "points": [
           "Senza il disco, una pausa lunga può sembrare un taglio. Cercalo ogni volta che è nei cataloghi.",
           "Le canzoni escono nello stesso formato della registrazione, senza perdere qualità.",
-          "Quello che cambi in una canzone è solo suo. «Come il lato» lo toglie."
+          "Quello che cambi in una canzone è solo suo. «Come la registrazione» lo toglie."
         ],
         "shot": "separar-it.webp",
-        "shotCaption": "Il lato A di un vinile, con il taglio al suo posto e i titoli di Discogs."
+        "shotCaption": "La registrazione di un vinile, con il taglio al suo posto e i titoli di Discogs."
       },
       {
         "id": "declick",
@@ -2547,7 +2547,7 @@
         "s": "Senza clic, senza fruscio, senza silenzi e con i dati di Discogs.",
         "body": [
           "Hai registrato i tuoi dischi sul computer e vuoi renderli pronti da suonare. Senza i clic della puntina, senza il fruscio di fondo, senza silenzio all'inizio e alla fine, e con i dati di Discogs.",
-          "Surco divide un lato intero in canzoni. Se hai già un file per brano, salta questo passaggio."
+          "Surco divide una registrazione intera in canzoni. Se hai già un file per brano, salta questo passaggio."
         ],
         "keywords": "vinili registrare clic puntina silenzio tagliare rumore fruscio rumble dividere lato tagliare canzoni",
         "settings": [
@@ -2583,11 +2583,11 @@
         "steps": [
           {
             "title": "Trascina le tue registrazioni su Surco",
-            "text": "Un lato intero o un file per brano, vanno bene entrambi."
+            "text": "Una registrazione intera o un file per brano, vanno bene entrambi."
           },
           {
-            "title": "Dividi ogni lato in canzoni",
-            "text": "Fai clic destro sulla registrazione, scegli «Dividi in brani…» e cerca il disco. Le canzoni escono già con i loro tag. Restano dentro il loro lato, dove scegli clic, rumore e volume per tutte."
+            "title": "Dividi ogni registrazione in canzoni",
+            "text": "Fai clic destro sulla registrazione, scegli «Dividi in brani…» e cerca il disco. Le canzoni escono già con i loro tag. Restano dentro la registrazione, dove scegli clic, rumore e volume per tutte."
           },
           {
             "title": "Se avevi già un file per brano, tagga il disco in una volta",
@@ -2610,7 +2610,7 @@
         ],
         "related": [
           {
-            "label": "Dividi un lato di vinile in brani",
+            "label": "Dividi una registrazione in brani",
             "anchor": "separar"
           },
           {

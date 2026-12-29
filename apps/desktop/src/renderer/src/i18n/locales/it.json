@@ -1946,7 +1946,7 @@
     "convertedAgain_other": "{{count}} brani già convertiti tornano come nuovi"
   },
   "side": {
-    "title": "Lato",
+    "title": "Registrazione",
     "cuts": "Tagli",
     "recut": "Modifica i tagli",
     "tags": "Tag",
@@ -1954,9 +1954,9 @@
     "volume": {
       "none": "No",
       "each": "Ogni brano",
-      "whole": "Tutto il lato"
+      "whole": "Tutta la registrazione"
     },
-    "follow": "Come il lato"
+    "follow": "Come la registrazione"
   },
   "normalize": {
     "title": "Uniforma il volume",

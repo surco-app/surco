@@ -1946,7 +1946,7 @@
     "convertedAgain_other": "変換済みの {{count}} トラックは未変換に戻ります"
   },
   "side": {
-    "title": "片面",
+    "title": "録音",
     "cuts": "カット",
     "recut": "カットを変更",
     "tags": "タグ",
@@ -1954,9 +1954,9 @@
     "volume": {
       "none": "オフ",
       "each": "曲ごと",
-      "whole": "片面全体"
+      "whole": "録音全体"
     },
-    "follow": "片面と同じ"
+    "follow": "録音と同じ"
   },
   "normalize": {
     "title": "ラウドネス正規化",

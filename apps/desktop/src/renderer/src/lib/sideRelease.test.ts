@@ -99,9 +99,26 @@ describe('sideTracks', () => {
     expect(positions(sideTracks(partial, 1080))).toEqual(['C1', 'C2', 'C3'])
   })
 
-  it('keeps the closest side when all are measured and none fits', () => {
+  it('keeps the closest stretch when all are measured and none fits', () => {
     const measured = release(t('A1', '3:00'), t('B1', '5:00'))
-    expect(positions(sideTracks(measured, 1200))).toEqual(['B1'])
+    expect(positions(sideTracks(measured, 1200))).toEqual(['A1', 'B1'])
+  })
+
+  // A file may hold more than a side: both sides of a single, a tape, the whole record.
+  it('takes both sides of a record recorded into one file', () => {
+    const twoSides = release(t('A1', '3:00'), t('A2', '3:00'), t('B1', '5:00'), t('B2', '4:00'))
+    expect(positions(sideTracks(twoSides, 905))).toEqual(['A1', 'A2', 'B1', 'B2'])
+  })
+
+  it('takes the sides in a row that a file holds, and no others', () => {
+    const double = release(t('A1', '3:00'), t('B1', '5:00'), t('C1', '7:00'), t('D1', '9:00'))
+    expect(positions(sideTracks(double, 725))).toEqual(['B1', 'C1'])
+    expect(positions(sideTracks(double, 1445))).toEqual(['A1', 'B1', 'C1', 'D1'])
+  })
+
+  it('takes one side over two that last the same together', () => {
+    const even = release(t('A1', '3:00'), t('B1', '3:00'), t('C1', '6:00'))
+    expect(positions(sideTracks(even, 360))).toEqual(['C1'])
   })
 
   it('takes the first side when the release has no lengths at all', () => {
@@ -111,7 +128,7 @@ describe('sideTracks', () => {
 
   it.each(['CD1-1', 'CD1', 'DVD', 'BD1'])('never takes %s for a side of the vinyl', (digital) => {
     const bundle = release(t('A1', '3:00'), t('B1', '4:00'), t(digital, '20:00'))
-    expect(positions(sideTracks(bundle, 1200))).toEqual(['B1'])
+    expect(positions(sideTracks(bundle, 1200))).toEqual(['A1', 'B1'])
   })
 
   it('takes the whole list of a release that is only CDs and DVDs', () => {
@@ -199,8 +216,9 @@ describe('cutsForRelease', () => {
 describe('piecePositions', () => {
   const side = [t('B1'), t('B2'), t('B3'), t('B4')]
 
-  it('counts from A1 without a release', () => {
-    expect(piecePositions([undefined, undefined, undefined])).toEqual(['A1', 'A2', 'A3'])
+  // Without a release nothing says the recording is a side of a record, so nothing is assumed.
+  it('counts from 1 without a release', () => {
+    expect(piecePositions([undefined, undefined, undefined])).toEqual(['1', '2', '3'])
   })
 
   it('leaves the disc of a set out', () => {

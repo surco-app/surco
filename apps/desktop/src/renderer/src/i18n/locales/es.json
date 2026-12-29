@@ -1946,7 +1946,7 @@
     "convertedAgain_other": "{{count}} pistas ya convertidas vuelven como nuevas"
   },
   "side": {
-    "title": "Cara",
+    "title": "Grabación",
     "cuts": "Cortes",
     "recut": "Cambiar los cortes",
     "tags": "Etiquetas",
@@ -1954,9 +1954,9 @@
     "volume": {
       "none": "No",
       "each": "Cada pista",
-      "whole": "Toda la cara"
+      "whole": "Toda la grabación"
     },
-    "follow": "Como la cara"
+    "follow": "Como la grabación"
   },
   "normalize": {
     "title": "Igualar volumen",

@@ -1946,7 +1946,7 @@
     "convertedAgain_other": "{{count}} pistes ja convertides tornen com a noves"
   },
   "side": {
-    "title": "Cara",
+    "title": "Gravació",
     "cuts": "Talls",
     "recut": "Canviar els talls",
     "tags": "Etiquetes",
@@ -1954,9 +1954,9 @@
     "volume": {
       "none": "No",
       "each": "Cada pista",
-      "whole": "Tota la cara"
+      "whole": "Tota la gravació"
     },
-    "follow": "Com la cara"
+    "follow": "Com la gravació"
   },
   "normalize": {
     "title": "Igualar el volum",
