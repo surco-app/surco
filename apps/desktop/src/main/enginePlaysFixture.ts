@@ -11,7 +11,7 @@ export interface EngineHistoryFixture {
     title?: string
     artist?: string
   }[]
-  sessions: { id: number; isDeleted?: 0 | 1 }[]
+  sessions: { id: number; isDeleted?: 0 | 1; startTime?: number | string }[]
   entries: { listId: number; trackId: number }[]
   wal?: boolean
 }
@@ -49,9 +49,10 @@ export function writeEngineHistoryFixture(
   for (const t of data.tracks)
     track.run(t.id, t.path, t.originUuid, t.originTrackId, t.title ?? null, t.artist ?? null)
   const session = db.prepare(
-    "INSERT INTO Historylist (id, originDatabaseUuid, originListId, isDeleted) VALUES (?, 'ssd', ?, ?)",
+    `INSERT INTO Historylist (id, originDatabaseUuid, originListId, isDeleted, startTime)
+      VALUES (?, 'ssd', ?, ?, ?)`,
   )
-  for (const s of data.sessions) session.run(s.id, s.id, s.isDeleted ?? null)
+  for (const s of data.sessions) session.run(s.id, s.id, s.isDeleted ?? null, s.startTime ?? null)
   const entry = db.prepare(
     'INSERT INTO HistorylistEntity (listId, trackId, startTime) VALUES (?, ?, ?)',
   )

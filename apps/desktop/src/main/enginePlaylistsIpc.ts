@@ -54,5 +54,6 @@ export function engineRead(libraryDir: () => string, host: EnginePlaylistsHost):
       return entries
     },
     membership: (paths: string[]) => readEngine(libraryDir(), 'membership', paths),
+    playYears: () => readEngine(libraryDir(), 'playYears', undefined),
   }
 }

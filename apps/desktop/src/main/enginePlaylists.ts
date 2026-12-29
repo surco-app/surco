@@ -19,7 +19,7 @@ import type {
 } from '../shared/types'
 import { engineCuesOf, readEnginePerformance } from './engineCues'
 import { openEngineFile } from './engineFile'
-import { type EnginePlays, enginePlaysKey, readEnginePlays } from './enginePlays'
+import { type EnginePlays, enginePlaysKey, readEnginePlays, type TrackPlays } from './enginePlays'
 import { engineRowFinder } from './engineRows'
 import {
   type ChainedList,
@@ -241,7 +241,7 @@ function bpmText(row: EntityRow): string | undefined {
   return bpm && bpm > 0 ? String(Number(bpm.toFixed(2))) : undefined
 }
 
-function metaOf(row: EntityRow, plays: EnginePlays): AppleMusicTrackMeta {
+function metaOf(row: EntityRow, plays: EnginePlays['of']): AppleMusicTrackMeta {
   const meta: AppleMusicTrackMeta = {}
   const bpm = bpmText(row)
   if (bpm) meta.bpm = bpm
@@ -250,7 +250,8 @@ function metaOf(row: EntityRow, plays: EnginePlays): AppleMusicTrackMeta {
   if (key) meta.key = key
   if (row.dateAdded && row.dateAdded > 0) meta.addedAt = row.dateAdded * 1000
   const played = plays.get(enginePlaysKey(row.originUuid, row.originTrackId))
-  if (played) meta.playCount = played
+  if (played) meta.playCount = played.total
+  if (played?.byYear) meta.playsByYear = played.byYear
   return meta
 }
 
@@ -360,15 +361,19 @@ export function readEngineCollection(db: EngineDb, libraryDir: string): Collecti
     originTrackId: number | null
   }[]
   const plays = readEnginePlays(libraryDir, db)
-  return rows.map((row) => ({
-    contentId: engineContentId(row.id),
-    path: row.path ? resolve(libraryDir, row.path) : null,
-    title: row.title ?? '',
-    artist: row.artist ?? '',
-    ...(row.length ? { durationSec: row.length } : {}),
-    rating: engineRatingToStarsTag(row.rating),
-    ...(plays && { playCount: plays.get(enginePlaysKey(row.originUuid, row.originTrackId)) ?? 0 }),
-  }))
+  return rows.map((row) => {
+    const played = plays?.of.get(enginePlaysKey(row.originUuid, row.originTrackId))
+    return {
+      contentId: engineContentId(row.id),
+      path: row.path ? resolve(libraryDir, row.path) : null,
+      title: row.title ?? '',
+      artist: row.artist ?? '',
+      ...(row.length ? { durationSec: row.length } : {}),
+      rating: engineRatingToStarsTag(row.rating),
+      ...(plays && { playCount: played?.total ?? 0 }),
+      ...(plays?.dated && { playsByYear: played?.byYear ?? {} }),
+    }
+  })
 }
 
 function readPlaylistRows(db: EngineDb, id: string): EntityRow[] {
@@ -435,7 +440,7 @@ export function readEnginePlaylist(
     rows.flatMap((r) => (r.path && r.albumArtId ? [r.albumArtId] : [])),
     artDir,
   )
-  const plays: EnginePlays = readEnginePlays(libraryDir, db) ?? new Map()
+  const plays = readEnginePlays(libraryDir, db)?.of ?? new Map<string, TrackPlays>()
   return rows.map((r) => {
     const link = linked && { linkId: String(r.id) }
     if (!r.path) return { path: null, separator: false, meta: {}, ...link }

@@ -17,6 +17,7 @@ import {
   readEngineTrackCount,
   readEngineTree,
 } from './enginePlaylists'
+import { enginePlayYears } from './enginePlays'
 import { pathKey } from './libraryPathKey'
 import { threadLog } from './threadLog'
 
@@ -97,6 +98,11 @@ const READS = {
     empty: [],
     run: (dir: string, _arg: undefined) =>
       withLibrary(dir, (db) => readEngineCollection(db, dir), [], true),
+  },
+  playYears: {
+    empty: [] as number[],
+    run: (dir: string, _arg: undefined) =>
+      withLibrary(dir, (db) => enginePlayYears(dir, db), [], true),
   },
   playlist: {
     empty: [],

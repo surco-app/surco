@@ -94,6 +94,7 @@ describe('createDjApi', () => {
     ['membership', 'dj:membership', [['/m/a.wav']]],
     ['collection', 'dj:collection', []],
     ['matching', 'dj:matching', []],
+    ['playYears', 'dj:playYears', []],
     ['playedTogether', 'dj:playedTogether', [['p1']]],
     ['editPlaylist', 'dj:editPlaylist', [{ kind: 'delete', playlistId: 'p' }, 'Friday']],
     ['hasSeparator', 'dj:hasSeparator', []],
