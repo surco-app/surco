@@ -638,6 +638,15 @@ describe('SmartListModal, the period of a plays rule', () => {
     expect(screen.getByTestId(PERIOD)).toHaveTextContent('All time')
   })
 
+  // The period stays behind the rule only while the rule is on plays: coming back to them, with
+  // no program to count a period, must not offer one that could then be saved.
+  it('offers no period again once another field has dropped the saved one', () => {
+    renderModal({ initial: listOf({ ...RULE, period: 2025 }) })
+    pick('smart-rule-0-field', 'bpm')
+    pick('smart-rule-0-field', SMART_PLAYS_FIELD)
+    expect(screen.queryByTestId(PERIOD)).not.toBeInTheDocument()
+  })
+
   it('counts again when the period changes', () => {
     vi.useFakeTimers()
     const { onPreview } = renderModal({ ...DATED, initial: listOf(RULE) })

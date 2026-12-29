@@ -181,7 +181,13 @@ export function SmartListModal({
   }, [isComplete, incomplete])
 
   function change(id: number, next: (rule: SmartRule) => SmartRule): void {
-    setRows((all) => all.map((r) => (r.id === id ? { ...r, rule: next(r.rule) } : r)))
+    setRows((all) =>
+      all.map((r) => {
+        if (r.id !== id) return r
+        const rule = next(r.rule)
+        return { ...r, rule, hadPeriod: r.hadPeriod && rule.field === SMART_PLAYS_FIELD }
+      }),
+    )
   }
 
   function setField(rule: SmartRule, field: string): SmartRule {
