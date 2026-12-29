@@ -173,12 +173,22 @@ function Gate({
 // wrapping only while open would remount the player and everything else in them.
 export function MusicReviewProvider({
   open,
+  applyingRef,
   children,
   ...options
-}: Options & { open: boolean; children: React.ReactNode }) {
+}: Options & {
+  open: boolean
+  applyingRef: React.RefObject<boolean>
+  children: React.ReactNode
+}) {
   const [review, setReview] = useState<Review | null>(null)
   const [slot, setSlot] = useState<HTMLElement | null>(null)
   const kind = options.source?.kind ?? 'music'
+  const applying = open && review?.status === 'applying'
+  // A ref and not state: App only asks when a playlist is picked, and has nothing to redraw.
+  useLayoutEffect(() => {
+    applyingRef.current = applying
+  }, [applyingRef, applying])
   return (
     <>
       {open && <Owner key={kind} {...options} onChange={setReview} />}

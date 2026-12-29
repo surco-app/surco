@@ -941,6 +941,12 @@ export default function App(): React.JSX.Element {
   // optimistic save) live in the hook; App only decides the launch modal.
   const settingsOpen = activeModal?.type === 'settings'
   const [review, setReview] = useState<ReviewOpening | null>(null)
+  const reviewApplying = useRef(false)
+  // Picking a playlist or a tab is asking for its tracks, so the review over the list gives
+  // way, as Copias does. Not while it writes: closing then would hide the result.
+  const closeReviewForPick = useStableCallback(() => {
+    if (!reviewApplying.current) setReview(null)
+  })
   const openListReview = useStableCallback(() => setReview({ source: 'list', filter: 'all' }))
   const listReviewIgnored = useStableCallback(() => settingsRef.current?.listReviewIgnored ?? [])
   const reviewGenreSeparator = useStableCallback(() => settingsRef.current?.genreSeparator)
@@ -7471,6 +7477,7 @@ export default function App(): React.JSX.Element {
   )
   const selectTreePlaylist = useStableCallback((node: SourceNode, folders: string[]) => {
     setSidebarPeek(false)
+    closeReviewForPick()
     selectPlaylist(node, folders)
   })
   const exportTreeToUsb = useStableCallback(() => {
@@ -8802,8 +8809,8 @@ export default function App(): React.JSX.Element {
     overlays.openSettings('cues', undefined, arrivedCueFlows)
   }, [arrivedCueFlows, settings, overlays.activeModal])
   // One source per opening: it remembers what it wrote and trashed until the review closes,
-  // and it keeps to the rows it opened on. Picking another playlist while it is open does
-  // not move it: what the menu said it would touch is what it touches.
+  // and it keeps to the rows it opened on: what the menu said it would touch is what it
+  // touches. Picking another playlist closes it instead of moving it.
   const { reviewKind, reviewPaths, reviewIds, reviewMode } = reviewParamsOf(review)
   // The review writes its fixes to the files, and a recording is never written.
   const listReviewRows = useStableCallback(() =>
@@ -8926,6 +8933,7 @@ export default function App(): React.JSX.Element {
           that divider so a long sweep lights up the line between the toolbar and the list. */}
             <MusicReviewProvider
               open={review !== null}
+              applyingRef={reviewApplying}
               filter={review?.filter ?? 'all'}
               source={reviewSource}
               ignored={
@@ -9019,6 +9027,7 @@ export default function App(): React.JSX.Element {
                   showRailNames={showRailNames}
                   toggleRailNames={toggleRailNames}
                   setCopiesOpen={setCopiesOpen}
+                  closeReview={closeReviewForPick}
                   selectSource={selectSource}
                   saveSettings={saveSettings}
                   hiddenSources={hiddenSources}
