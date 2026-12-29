@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readdir, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readdir, readFile, stat, utimes, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
@@ -31,6 +31,36 @@ describe('createPrepareStore', () => {
     expect(store.remove('engine', [a])).toEqual([{ ...a, at: 0 }])
     expect(store.restore('engine', [{ ...a, at: 0 }])).toBe(true)
     expect(store.list().engine).toEqual([a, b])
+  })
+
+  it('writes of a track only what tells it apart, whatever else the caller carries', async () => {
+    const file = await fileIn()
+    const store = createPrepareStore(file)
+    const added = store.add('engine', [{ ...a, title: 'A', cover: 'data' } as typeof a])
+    store.restore('engine', [{ ...b, at: 1, title: 'B' } as typeof b & { at: number }])
+    expect(added).toStrictEqual([a])
+    expect(JSON.parse(await readFile(file, 'utf8')).lists.engine).toStrictEqual([a, b])
+  })
+
+  it('leaves the file alone when a change changes nothing', async () => {
+    const file = await fileIn()
+    const store = createPrepareStore(file)
+    store.add('engine', [a])
+    const before = new Date('2020-01-01T00:00:00Z')
+    await utimes(file, before, before)
+    expect(store.add('engine', [a])).toEqual([])
+    expect(store.remove('engine', [b])).toEqual([])
+    expect(store.restore('engine', [{ ...a, at: 0 }])).toBe(true)
+    expect((await stat(file)).mtime).toEqual(before)
+  })
+
+  it('makes no list for a program there is nothing to take from or put in', async () => {
+    const file = await fileIn()
+    const store = createPrepareStore(file)
+    expect(store.remove('engine', [a])).toEqual([])
+    expect(store.add('engine', [])).toEqual([])
+    expect(store.restore('engine', [])).toBe(true)
+    await expect(stat(file)).rejects.toThrow('ENOENT')
   })
 
   it('puts a broken file aside and starts over, keeping the copy', async () => {

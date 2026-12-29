@@ -7,7 +7,7 @@ export interface PreparedTrack {
   path: string
 }
 
-// at: su sitio en la lista antes de quitarla
+// at: where it stood before being taken out, so that Undo can put it back there
 export interface PlacedTrack extends PreparedTrack {
   at: number
 }

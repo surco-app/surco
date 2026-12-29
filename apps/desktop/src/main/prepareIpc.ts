@@ -29,8 +29,11 @@ export function registerPrepareIpc(store: PrepareStore, changed: () => void): vo
   )
   ipcMain.handle('prepare:restore', (_e, program: unknown, placed: unknown) => {
     if (!isProgram(program) || !isPlaced(placed)) return false
+    // The store answers whether the list could be written, not whether there was anything to put
+    // back.
+    const before = JSON.stringify(store.list()[program])
     const written = store.restore(program, placed)
-    if (written && placed.length > 0) changed()
+    if (written && JSON.stringify(store.list()[program]) !== before) changed()
     return written
   })
 }

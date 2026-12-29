@@ -48,6 +48,7 @@ describe('registerPrepareIpc', () => {
     expect(await handler('prepare:add')({}, 'engine', [a])).toEqual([])
     expect(await handler('prepare:remove')({}, 'traktor', [a])).toEqual([])
     expect(await handler('prepare:restore')({}, 'engine', [])).toBe(true)
+    expect(await handler('prepare:restore')({}, 'engine', [{ ...a, at: 0 }])).toBe(true)
     expect(changed).toHaveBeenCalledTimes(1)
   })
 

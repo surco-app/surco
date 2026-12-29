@@ -43,6 +43,12 @@ const listsOf = (v: Record<string, unknown>): PreparedLists => {
   return lists
 }
 
+// A caller may hand over whole library rows; the file keeps only what tells a track apart.
+const bare = ({ contentId, path }: PreparedTrack): PreparedTrack => ({
+  ...(contentId !== undefined && { contentId }),
+  path,
+})
+
 export function createPrepareStore(file: string): PrepareStore {
   const read = (): Read => {
     let text: string
@@ -74,12 +80,14 @@ export function createPrepareStore(file: string): PrepareStore {
       return null
     }
     try {
+      const before = JSON.stringify(lists)
+      const answer = change(lists)
+      if (JSON.stringify(lists) === before) return answer
       if (state === 'corrupt') {
         const aside = `${file}.corrupt-${Date.now()}`
         renameSync(file, aside)
         log.warn(`prepare store was corrupt, kept as ${aside}`)
       }
-      const answer = change(lists)
       save(lists)
       return answer
     } catch (error) {
@@ -91,19 +99,24 @@ export function createPrepareStore(file: string): PrepareStore {
     list: () => read().lists,
     add: (program, tracks) =>
       mutate((lists) => {
-        const { list, added } = withPrepared(lists[program] ?? [], tracks)
-        lists[program] = list
+        const { list, added } = withPrepared(lists[program] ?? [], tracks.map(bare))
+        if (added.length > 0) lists[program] = list
         return added
       }),
     remove: (program, tracks) =>
       mutate((lists) => {
         const { list, removed } = withoutPrepared(lists[program] ?? [], tracks)
-        lists[program] = list
+        if (removed.length > 0) lists[program] = list
         return removed
       }),
     restore: (program, placed) =>
       mutate((lists) => {
-        lists[program] = withRestored(lists[program] ?? [], placed)
+        const held = lists[program] ?? []
+        const list = withRestored(
+          held,
+          placed.map((track) => ({ ...bare(track), at: track.at })),
+        )
+        if (list.length > held.length) lists[program] = list
         return true
       }) ?? false,
     movePath: (from, to) => {
