@@ -4210,7 +4210,12 @@ function Editing({
                 {clock}
               </span>
               {toCall !== '' && (
-                <span data-testid="cue-detail-to-call" className="min-w-0 truncate text-fg-dim">
+                <span
+                  data-testid="cue-detail-to-call"
+                  // It takes only the room left on the line: it goes once the head passes the last
+                  // CALL, and with a width of its own the row broke and closed up as it played.
+                  className="min-w-0 flex-1 truncate text-fg-dim"
+                >
                   {tr('editor.cues.toCallShort', { count: Number(toCall) })}
                 </span>
               )}
@@ -4238,8 +4243,16 @@ function Editing({
           <Trash2 className="h-3 w-3" aria-hidden="true" />
         </button>
         {undoButton}
+        {/* Its room is held while there is nothing to discard: the first mark would break the
+            row in two under the pointer. */}
         {discardButton}
-        {saveSplit}
+        <div
+          data-testid="cues-folded-save"
+          data-discard-room={!discardButton}
+          className="shrink-0 data-[discard-room=true]:pl-7"
+        >
+          {saveSplit}
+        </div>
       </div>
     </div>
   )
