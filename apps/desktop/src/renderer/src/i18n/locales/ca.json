@@ -1080,7 +1080,6 @@
     "loudnessGradeGood": "Bé",
     "loudnessGradeWarn": "Regular",
     "loudnessGradeBad": "Fora de rang",
-    "loudnessEstimateSame": "=",
     "spectrumAlt": "Espectrograma de freqüències de la pista",
     "spectrumCutoff": "tall ~{{cutoff}}",
     "spectrumHighs": "aguts fins a ~{{cutoff}}",
@@ -1943,11 +1942,13 @@
     "split_other": "Separar {{count}} pistes",
     "update_one": "Actualitzar {{count}} pista",
     "update_other": "Actualitzar {{count}} pistes",
+    "unchanged": "Sense canvis",
+    "rewritten": "Es refà",
     "convertedAgain_one": "{{count}} pista ja convertida torna com a nova",
     "convertedAgain_other": "{{count}} pistes ja convertides tornen com a noves"
   },
   "side": {
-    "title": "Cara",
+    "title": "Gravació",
     "cuts": "Talls",
     "recut": "Canviar els talls",
     "tags": "Etiquetes",
@@ -1955,9 +1956,15 @@
     "volume": {
       "none": "No",
       "each": "Cada pista",
-      "whole": "Tota la cara"
+      "whole": "Tota la gravació"
     },
-    "follow": "Com la cara"
+    "follow": "Com la gravació",
+    "measuring": "Mesurant la gravació…",
+    "wholeUp_one": "{{count}} pista puja {{db}} dB",
+    "wholeUp_other": "{{count}} pistes pugen {{db}} dB",
+    "wholeDown_one": "{{count}} pista baixa {{db}} dB",
+    "wholeDown_other": "{{count}} pistes baixen {{db}} dB",
+    "wholeSame": "El volum no canvia"
   },
   "normalize": {
     "title": "Igualar el volum",
@@ -2011,6 +2018,8 @@
     "finding": {
       "room": "Hi ha marge per pujar {{gain}} dB sense limitador.",
       "full": "No queda marge per pujar-la sense limitador.",
+      "roomDetail": "La seva mostra més alta és a {{peak}} dBFS. Amb {{gain}} dB més arriba a {{target}}. Tota la pista puja el mateix, així que no es limita res.",
+      "fullDetail": "La seva mostra més alta és a {{peak}} dBFS. Pujar sense limitador arriba fins a {{target}}, i Surco només ho ofereix a partir de {{min}} dB.",
       "apply": "Pujar {{gain}} dB",
       "applied": "Aplicat"
     },
@@ -2018,8 +2027,11 @@
       "none": "Es queda com està.",
       "gain": "Canvia tota la pista {{gain}} dB per igual, sense limitador.",
       "perChannel": "Porta cada canal a {{peak}} dB per separat, sense limitador.",
-      "limited": "Canvia {{gain}} dB i el limitador conté fins a {{over}} dB de pics.",
-      "limitedTouch": "Canvia {{gain}} dB i el limitador amb prou feines frega els pics."
+      "limited": "Canvia {{gain}} dB. El limitador conté fins a {{over}} dB de pics, amb una mica menys de pegada.",
+      "limitedLight": "Canvia {{gain}} dB. El limitador retalla fins a {{over}} dB de les puntes més esmolades, no se sent.",
+      "limitedTouch": "Canvia {{gain}} dB i el limitador amb prou feines frega els pics.",
+      "detail": "Els seus pics passarien del sostre en {{over}} dB, així que el limitador els frena a {{peak}} dBTP. Surco mesura el fitxer i, si tot i així passa, el torna a generar amb els pics més avall, i pot quedar una mica per sota de {{lufs}} LUFS.",
+      "detailTouch": "Els seus pics quedarien just al sostre de {{peak}} dBTP, així que el limitador gairebé no actua. Surco mesura el fitxer i, si tot i així passa, el torna a generar amb els pics més avall, i pot quedar una mica per sota de {{lufs}} LUFS."
     },
     "row": {
       "none": "Volum original",

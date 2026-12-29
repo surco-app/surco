@@ -1,5 +1,3 @@
-import { nearestBeat } from '../../../shared/cueRules'
-
 export const HOT_LETTER: Record<number, string> = {
   1: 'A',
   2: 'B',
@@ -30,20 +28,4 @@ export function peakBars(values: number[], count: number): number[] {
     const to = Math.floor(((i + 1) * values.length) / count)
     return Math.max(...values.slice(from, to))
   })
-}
-
-export function cuePosition(
-  ms: number,
-  grid: { ms: number; beat: number }[],
-): { time: string; bar: string } {
-  const index = nearestBeat(
-    grid.map((b) => b.ms),
-    ms,
-  )
-  const bar = grid.slice(0, index + 1).filter((b) => b.beat === 1).length
-  const whole = Math.round(ms)
-  const minutes = Math.floor(whole / 60000)
-  const seconds = String(Math.floor((whole % 60000) / 1000)).padStart(2, '0')
-  const millis = String(whole % 1000).padStart(3, '0')
-  return { time: `${minutes}:${seconds}.${millis}`, bar: `${bar}.${grid[index]?.beat ?? 1}` }
 }

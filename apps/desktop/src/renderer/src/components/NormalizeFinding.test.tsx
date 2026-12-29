@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { NormalizeConfig } from '../../../shared/types'
 import i18n from '../i18n'
@@ -37,6 +37,24 @@ describe('NormalizeFinding', () => {
     const action = screen.getByRole('button', { name: 'Raise 4.5 dB' })
     fireEvent.click(action)
     expect(onApply).toHaveBeenCalledTimes(1)
+  })
+
+  // A user asked what the suggestion is. It is this sum, told with the track's own figures.
+  it('explains where the room comes from', () => {
+    show(-5.5)
+    act(() => screen.getByTestId('normalize-suggest').focus())
+    expect(screen.getByRole('tooltip')).toHaveTextContent(
+      'Its loudest sample is at -5.5 dBFS. 4.5 dB more takes it to -1.0. The whole track goes up by the same amount, so nothing is limited.',
+    )
+  })
+
+  // With nothing to press, the sentence itself is the stop that tells why.
+  it('explains why there is no room', () => {
+    show(-1.5)
+    act(() => (screen.getByTestId('normalize-finding').firstElementChild as HTMLElement).focus())
+    expect(screen.getByRole('tooltip')).toHaveTextContent(
+      'Its loudest sample is at -1.5 dBFS. A raise without the limiter stops at -1.0, and Surco only offers it from 1.0 dB up.',
+    )
   })
 
   // Under a decibel the change is barely heard, and a hot track would only be turned down.

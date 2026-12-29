@@ -63,8 +63,8 @@ function mount(rows: TrackItem[] = [track('rec'), track('one'), track('two')]) {
     const updateTrack = (id: string, patch: Partial<TrackItem>): void =>
       setTracks((prev) => prev.map((t) => (t.id === id ? { ...t, ...patch } : t)))
     const state = useSides({ tracks, updateTrack })
-    const { settleDial } = useSidePeaks({ sides: state.sides, tracks, updateTrack })
-    return { ...state, settleDial, tracks, setTracks, updateTrack }
+    const { settleDial, gainOf } = useSidePeaks({ sides: state.sides, tracks, updateTrack })
+    return { ...state, settleDial, gainOf, tracks, setTracks, updateTrack }
   })
   const row = (id: string) => result.current.tracks.find((t) => t.id === id) as TrackItem
   return { result, row }
@@ -90,6 +90,36 @@ describe('useSidePeaks', () => {
       { startSec: 0, endSec: 200, declick: off },
       { startSec: 200, endSec: 400, declick: off },
     ])
+  })
+
+  // What the editor says under Volume while the read lasts and once it lands.
+  it('says a side is being measured, then the gain its songs share, and nothing when it fails', async () => {
+    const calls = held()
+    const { result } = mount()
+    act(() => result.current.add(side))
+    const gain = () => result.current.gainOf(result.current.sides[0])
+    await waitFor(() => expect(calls).toHaveLength(1))
+    expect(gain()).toBe('measuring')
+    await act(async () => calls[0].answer([-20, -8]))
+    expect(gain()).toBe(7)
+    act(() => result.current.change('rec', { volume: 'each' }))
+    expect(gain()).toBeUndefined()
+  })
+
+  // Nothing reads the recording for songs taken off the list, so nothing would ever land.
+  it('is not measuring a side whose songs are all off the list', () => {
+    const { result } = mount([track('rec')])
+    act(() => result.current.add(side))
+    expect(result.current.gainOf(result.current.sides[0])).toBeUndefined()
+    expect(sidePeaks).not.toHaveBeenCalled()
+  })
+
+  it('has no gain to give for a side that could not be measured', async () => {
+    sidePeaks.mockRejectedValue(new Error('unreadable'))
+    const { result } = mount()
+    act(() => result.current.add(side))
+    await waitFor(() => expect(result.current.gainOf(result.current.sides[0])).toBeUndefined())
+    expect(sidePeaks).toHaveBeenCalled()
   })
 
   it('measures nothing for a side whose songs go each by its own', async () => {

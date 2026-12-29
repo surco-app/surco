@@ -1080,7 +1080,6 @@
     "loudnessGradeGood": "Gut",
     "loudnessGradeWarn": "Mittel",
     "loudnessGradeBad": "Außerhalb",
-    "loudnessEstimateSame": "=",
     "spectrumAlt": "Frequenz-Spektrogramm des Tracks",
     "spectrumCutoff": "Cutoff ~{{cutoff}}",
     "spectrumHighs": "Höhen bis ~{{cutoff}}",
@@ -1943,11 +1942,13 @@
     "split_other": "In {{count}} Tracks aufteilen",
     "update_one": "{{count}} Track aktualisieren",
     "update_other": "{{count}} Tracks aktualisieren",
+    "unchanged": "Keine Änderungen",
+    "rewritten": "Wird neu geschrieben",
     "convertedAgain_one": "{{count}} konvertierter Track kommt als neuer zurück",
     "convertedAgain_other": "{{count}} konvertierte Tracks kommen als neue zurück"
   },
   "side": {
-    "title": "Seite",
+    "title": "Aufnahme",
     "cuts": "Schnitte",
     "recut": "Schnitte ändern",
     "tags": "Tags",
@@ -1955,9 +1956,15 @@
     "volume": {
       "none": "Aus",
       "each": "Jeder Track",
-      "whole": "Ganze Seite"
+      "whole": "Ganze Aufnahme"
     },
-    "follow": "Wie die Seite"
+    "follow": "Wie die Aufnahme",
+    "measuring": "Aufnahme wird gemessen…",
+    "wholeUp_one": "{{count}} Track wird {{db}} dB lauter",
+    "wholeUp_other": "{{count}} Tracks werden {{db}} dB lauter",
+    "wholeDown_one": "{{count}} Track wird {{db}} dB leiser",
+    "wholeDown_other": "{{count}} Tracks werden {{db}} dB leiser",
+    "wholeSame": "Die Lautstärke bleibt gleich"
   },
   "normalize": {
     "title": "Lautheitsnormalisierung",
@@ -2011,6 +2018,8 @@
     "finding": {
       "room": "Ohne Limiter ist noch Spielraum für {{gain}} dB mehr.",
       "full": "Ohne Limiter ist kein Spielraum mehr, ihn anzuheben.",
+      "roomDetail": "Sein lautestes Sample liegt bei {{peak}} dBFS. Mit {{gain}} dB mehr erreicht es {{target}}. Der ganze Track wird gleich stark angehoben, es wird also nichts limitiert.",
+      "fullDetail": "Sein lautestes Sample liegt bei {{peak}} dBFS. Ohne Limiter geht es nur bis {{target}}, und Surco bietet das erst ab {{min}} dB an.",
       "apply": "Um {{gain}} dB anheben",
       "applied": "Angewendet"
     },
@@ -2018,8 +2027,11 @@
       "none": "Er bleibt, wie er ist.",
       "gain": "Ändert den ganzen Track gleichmäßig um {{gain}} dB, ohne Limiter.",
       "perChannel": "Bringt jeden Kanal einzeln auf {{peak}} dB, ohne Limiter.",
-      "limited": "Ändert ihn um {{gain}} dB, und der Limiter hält bis zu {{over}} dB der Peaks zurück.",
-      "limitedTouch": "Ändert ihn um {{gain}} dB, und der Limiter streift die Peaks nur."
+      "limited": "Ändert ihn um {{gain}} dB. Der Limiter hält bis zu {{over}} dB der Peaks zurück, das kostet etwas Druck.",
+      "limitedLight": "Ändert ihn um {{gain}} dB. Der Limiter kappt bis zu {{over}} dB der schärfsten Spitzen, das ist nicht hörbar.",
+      "limitedTouch": "Ändert ihn um {{gain}} dB, und der Limiter streift die Peaks nur.",
+      "detail": "Seine Peaks würden die Obergrenze um {{over}} dB überschreiten, daher hält der Limiter sie bei {{peak}} dBTP. Surco misst die Datei und erzeugt sie mit niedriger gehaltenen Peaks neu, wenn sie trotzdem darüber liegt. Sie kann dann etwas unter {{lufs}} LUFS landen.",
+      "detailTouch": "Seine Peaks würden genau an der Obergrenze von {{peak}} dBTP liegen, der Limiter greift also kaum ein. Surco misst die Datei und erzeugt sie mit niedriger gehaltenen Peaks neu, wenn sie trotzdem darüber liegt. Sie kann dann etwas unter {{lufs}} LUFS landen."
     },
     "row": {
       "none": "Originale Lautheit",

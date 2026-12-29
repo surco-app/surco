@@ -25,12 +25,24 @@
         "in": "1.59.0"
       },
       {
-        "text": "Con el volumen en «Toda la cara», todas las canciones suben lo mismo. La suave sigue sonando más suave que la fuerte, como en el disco.",
+        "text": "Con el volumen en «Toda la grabación», todas las canciones suben lo mismo. La suave sigue sonando más suave que la fuerte, como en el disco.",
         "in": "1.59.0"
       },
       {
         "text": "¿Un corte no quedó en su sitio? «Cambiar los cortes» abre la ventana donde la dejaste y solo rehace las canciones que cambian. Las que ya convertiste no se tocan.",
         "in": "1.59.0"
+      },
+      {
+        "text": "«Igualar volumen» te dice ahora cuánto contiene el limitador en esa pista y si se va a oír. Pasa el ratón por la frase y verás el detalle completo.",
+        "in": "1.59.1"
+      },
+      {
+        "text": "¿Borraste una versión de una pista en Engine DJ? Sus reproducciones cuentan ahora para la que te queda, siempre que solo haya una con el mismo artista y título.",
+        "in": "1.59.1"
+      },
+      {
+        "text": "Selecciona una cara de vinilo plegada junto a otras pistas y lo que escribas, renombres, pegues o recortes llega también a sus canciones.",
+        "in": "1.59.1"
       }
     ]
   },

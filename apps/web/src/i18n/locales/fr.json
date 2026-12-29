@@ -96,8 +96,8 @@
             "d": "La coupe visible sur la forme d’onde, ajustable à la milliseconde."
           },
           {
-            "t": "Une face de vinyle, en morceaux",
-            "s": "Sépare l’enregistrement d’une face en un fichier par morceau, avec les coupes visibles.",
+            "t": "Un vinyle enregistré, en morceaux",
+            "s": "Sépare un long enregistrement en un fichier par morceau, avec les coupes visibles.",
             "d": "Surco propose les coupes d’un enregistrement en WAV, FLAC ou AIFF, et tu les déplaces, en ajoutes ou en retires sur la forme d’onde. Si tu cherches le disque, la durée de ses morceaux aide à les placer et chaque morceau reçoit ses tags et sa pochette. L’enregistrement n’est pas touché."
           },
           {
@@ -626,7 +626,7 @@
         "a": "Oui. Surco détecte le silence au début et à la fin et te montre les deux coupes sur la forme d’onde, avec zoom et réglage à la milliseconde, pour entendre comment ça tombe avant d’appliquer quoi que ce soit. Rogne un morceau ou toute une sélection d’un coup. Note que le rognage réencode l’audio, lis donc la réponse sur les cues plus haut."
       },
       {
-        "q": "Puis-je séparer une face de vinyle en morceaux ?",
+        "q": "Puis-je séparer l’enregistrement d’un vinyle en morceaux ?",
         "a": "Oui, si l’enregistrement est en WAV, FLAC ou AIFF. Surco propose les coupes, et si tu cherches le disque, la durée de ses morceaux aide à les placer et chaque morceau reçoit ses tags et sa pochette. Vérifie les coupes avant de séparer, car un long break peut ressembler à la fin d’un morceau. L’enregistrement n’est pas touché."
       },
       {
@@ -946,8 +946,8 @@
       {
         "id": "separar",
         "group": "sound",
-        "title": "Sépare une face de vinyle en morceaux",
-        "s": "De l’enregistrement d’une face à un fichier par morceau.",
+        "title": "Sépare un enregistrement en morceaux",
+        "s": "D’un long enregistrement à un fichier par morceau.",
         "body": [
           "Ça marche avec les enregistrements en WAV, FLAC ou AIFF. L’enregistrement n’est pas touché."
         ],
@@ -962,20 +962,20 @@
           },
           {
             "lead": "Sépare.",
-            "text": "« Séparer en 2 morceaux » met les fichiers dans un nouveau dossier à côté de l’enregistrement. Dans la liste, ils restent dans leur face."
+            "text": "« Séparer en 2 morceaux » met les fichiers dans un nouveau dossier à côté de l’enregistrement. Dans la liste, ils restent dans l’enregistrement."
           },
           {
-            "lead": "Règle toute la face.",
-            "text": "Choisis la face pour régler les clics, le bruit de fond et le volume de tous. « Toute la face » les monte tous d’autant. « Modifier les coupes » les corrige et ne réécrit que les morceaux qui changent."
+            "lead": "Règle-les tous d’un coup.",
+            "text": "Choisis l’enregistrement pour régler les clics, le bruit de fond et le volume de tous. « L’ensemble » les monte tous d’autant. « Modifier les coupes » les corrige et ne réécrit que les morceaux qui changent."
           }
         ],
         "points": [
           "Sans le disque, un long break peut ressembler à une coupe. Cherche-le dès qu’il est dans les catalogues.",
           "Les morceaux gardent le format de l’enregistrement, sans perte de qualité.",
-          "Ce que tu changes sur un morceau n’est qu’à lui. « Comme la face » l’annule."
+          "Ce que tu changes sur un morceau n’est qu’à lui. « Comme l’enregistrement » l’annule."
         ],
         "shot": "separar-fr.webp",
-        "shotCaption": "La face A d’un vinyle, avec la coupe à sa place et les titres de Discogs."
+        "shotCaption": "L’enregistrement avec ses morceaux à l’intérieur, et les réglages qu’ils partagent."
       },
       {
         "id": "declick",
@@ -2549,7 +2549,7 @@
         "s": "Sans clics, sans souffle, sans silences et avec leurs infos Discogs.",
         "body": [
           "Tu as enregistré tes disques sur l’ordinateur et tu veux qu’ils soient prêts à jouer. Sans clics de diamant, sans souffle de fond, sans silence au début et à la fin, et avec leurs infos Discogs.",
-          "Surco sépare une face entière en morceaux. Si tu as déjà un fichier par morceau, saute cette étape."
+          "Surco sépare un enregistrement entier en morceaux. Si tu as déjà un fichier par morceau, saute cette étape."
         ],
         "keywords": "vinyle disque numériser clics craquements diamant silence rogner bruit souffle rumble vinyl declick séparer face couper morceaux",
         "settings": [
@@ -2585,11 +2585,11 @@
         "steps": [
           {
             "title": "Glisse tes enregistrements dans Surco",
-            "text": "Une face entière ou un fichier par morceau, les deux conviennent."
+            "text": "Un enregistrement entier ou un fichier par morceau, les deux conviennent."
           },
           {
-            "title": "Sépare chaque face en morceaux",
-            "text": "Fais un clic droit sur l’enregistrement, choisis « Séparer en morceaux… » et cherche le disque. Les morceaux sortent déjà tagués. Ils restent dans leur face, où tu règles les clics, le bruit et le volume pour tous."
+            "title": "Sépare chaque enregistrement en morceaux",
+            "text": "Fais un clic droit sur l’enregistrement, choisis « Séparer en morceaux… » et cherche le disque. Les morceaux sortent déjà tagués. Ils restent dans l’enregistrement, où tu règles les clics, le bruit et le volume pour tous."
           },
           {
             "title": "Si tu avais déjà un fichier par morceau, tague le disque d’un coup",
@@ -2612,7 +2612,7 @@
         ],
         "related": [
           {
-            "label": "Sépare une face de vinyle en morceaux",
+            "label": "Sépare un enregistrement en morceaux",
             "anchor": "separar"
           },
           {

@@ -319,9 +319,16 @@ export function usesWholeSide({ volume, songs }: Side): boolean[] {
 
 // To hundredths, so the same gain always reads as the same target and a converted song is not
 // pending over a rounding.
+// The one gain that takes the loudest of the songs that use it to the ceiling. Null when every
+// one of them is silent.
+export function wholeSideGain(peaks: (number | null)[], uses: boolean[]): number | null {
+  const heard = peaks.flatMap((peak, i) => (uses[i] && peak !== null ? [peak] : []))
+  return heard.length === 0 ? null : SIDE_PEAK_DB - Math.max(...heard)
+}
+
 export function wholeSideTargets(peaks: (number | null)[], uses: boolean[]): (number | null)[] {
   const heard = peaks.map((peak, i) => (uses[i] ? peak : null))
-  const gain = SIDE_PEAK_DB - Math.max(...heard.filter((peak) => peak !== null))
+  const gain = wholeSideGain(peaks, uses) ?? 0
   return heard.map((peak) => (peak === null ? null : Number((peak + gain).toFixed(2))))
 }
 

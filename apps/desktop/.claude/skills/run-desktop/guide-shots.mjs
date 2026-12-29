@@ -438,10 +438,19 @@ export const ALBUM_SCENES = {
 }
 
 // Its songs have breaks as quiet as a gap, so the cut is right only once the record is found.
+// The recording with its songs inside and the settings they share, and no more of the window:
+// the guide shows it in a narrow column, where the whole width leaves the words unreadable.
 export const SIDE_SCENE = {
-  frame: { sel: '[data-testid="split-side-modal"]', height: 505 },
+  frame: {
+    sel: '[data-testid="track-row"], [data-testid="side-editor"] [data-testid="section-title"], [data-testid="side-volume-whole"]',
+    pad: 16,
+  },
   run: async (app, page) => {
-    await open(app, page, [vinylSide()])
+    const recording = vinylSide()
+    // The songs of an earlier shot, so every language splits into a folder of the same name.
+    for (const entry of readdirSync(dirname(recording), { withFileTypes: true }))
+      if (entry.isDirectory()) rmSync(join(dirname(recording), entry.name), { recursive: true })
+    await open(app, page, [recording])
     await page.locator('[data-testid="track-row"]').first().click({ button: 'right' })
     await page.click('[data-testid="track-menu-split-side"]')
     await page
@@ -452,6 +461,22 @@ export const SIDE_SCENE = {
       .locator('[data-testid="split-side-result"]', { hasText: 'P-968-12' })
       .click({ timeout: 60000 })
     await page.locator('[data-testid="split-side-release-remove"]').waitFor({ timeout: 60000 })
+    await wait(page, 1500)
+    await page.click('[data-testid="split-side-split"]')
+    await page.locator('[data-testid="side-fold"]').waitFor({ timeout: 120000 })
+    await page.locator('[data-testid="track-row"]').first().click()
+    // The cover of the release reaches the songs a moment after their tags.
+    await page.locator('[data-testid="track-row"] img').first().waitFor({ timeout: 20000 }).catch(() => {})
+    await page.click('[data-testid="side-volume-whole"]')
+    // The line under Volume ends in an ellipsis while the recording is measured.
+    await page.waitForFunction(
+      () => {
+        const line = document.querySelector('[data-testid="side-volume-target"]')
+        return line?.dataset.shown === 'true' && !line.textContent.includes('…')
+      },
+      null,
+      { timeout: 120000 },
+    )
     await page.evaluate(() => document.activeElement?.blur())
     await wait(page, 2500)
   },

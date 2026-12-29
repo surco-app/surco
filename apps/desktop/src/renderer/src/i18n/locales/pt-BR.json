@@ -1080,7 +1080,6 @@
     "loudnessGradeGood": "Bom",
     "loudnessGradeWarn": "Regular",
     "loudnessGradeBad": "Fora do intervalo",
-    "loudnessEstimateSame": "=",
     "spectrumAlt": "Espectrograma de frequências da faixa",
     "spectrumCutoff": "corte ~{{cutoff}}",
     "spectrumHighs": "agudos até ~{{cutoff}}",
@@ -1943,11 +1942,13 @@
     "split_other": "Separar {{count}} faixas",
     "update_one": "Atualizar {{count}} faixa",
     "update_other": "Atualizar {{count}} faixas",
+    "unchanged": "Sem mudanças",
+    "rewritten": "Será refeita",
     "convertedAgain_one": "{{count}} faixa já convertida volta como nova",
     "convertedAgain_other": "{{count}} faixas já convertidas voltam como novas"
   },
   "side": {
-    "title": "Lado",
+    "title": "Gravação",
     "cuts": "Cortes",
     "recut": "Mudar os cortes",
     "tags": "Tags",
@@ -1955,9 +1956,15 @@
     "volume": {
       "none": "Desligado",
       "each": "Cada faixa",
-      "whole": "Lado inteiro"
+      "whole": "Gravação inteira"
     },
-    "follow": "Como o lado"
+    "follow": "Como a gravação",
+    "measuring": "Medindo a gravação…",
+    "wholeUp_one": "{{count}} faixa sobe {{db}} dB",
+    "wholeUp_other": "{{count}} faixas sobem {{db}} dB",
+    "wholeDown_one": "{{count}} faixa baixa {{db}} dB",
+    "wholeDown_other": "{{count}} faixas baixam {{db}} dB",
+    "wholeSame": "O volume não muda"
   },
   "normalize": {
     "title": "Normalização de volume",
@@ -2011,6 +2018,8 @@
     "finding": {
       "room": "Há margem para subir {{gain}} dB sem limitador.",
       "full": "Não há margem para subir sem limitador.",
+      "roomDetail": "Sua amostra mais alta está em {{peak}} dBFS. Com {{gain}} dB a mais chega a {{target}}. A faixa inteira sobe o mesmo tanto, então nada é limitado.",
+      "fullDetail": "Sua amostra mais alta está em {{peak}} dBFS. Sem limitador só dá para subir até {{target}}, e o Surco só oferece a partir de {{min}} dB.",
       "apply": "Subir {{gain}} dB",
       "applied": "Aplicado"
     },
@@ -2018,8 +2027,11 @@
       "none": "Fica como está.",
       "gain": "Muda a faixa toda em {{gain}} dB por igual, sem limitador.",
       "perChannel": "Leva cada canal a {{peak}} dB separadamente, sem limitador.",
-      "limited": "Muda {{gain}} dB e o limitador segura até {{over}} dB de picos.",
-      "limitedTouch": "Muda {{gain}} dB e o limitador mal encosta nos picos."
+      "limited": "Muda {{gain}} dB. O limitador segura até {{over}} dB de picos, com um pouco menos de punch.",
+      "limitedLight": "Muda {{gain}} dB. O limitador apara até {{over}} dB das pontas mais afiadas, não se ouve.",
+      "limitedTouch": "Muda {{gain}} dB e o limitador mal encosta nos picos.",
+      "detail": "Seus picos passariam do teto em {{over}} dB, então o limitador os segura em {{peak}} dBTP. O Surco mede o arquivo e, se ainda passar, gera de novo com os picos mais baixos, o que pode deixá-lo um pouco abaixo de {{lufs}} LUFS.",
+      "detailTouch": "Seus picos ficariam bem no teto de {{peak}} dBTP, então o limitador quase não atua. O Surco mede o arquivo e, se ainda passar, gera de novo com os picos mais baixos, o que pode deixá-lo um pouco abaixo de {{lufs}} LUFS."
     },
     "row": {
       "none": "Volume original",
