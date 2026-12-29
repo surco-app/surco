@@ -8395,8 +8395,33 @@ describe('App source playlists', () => {
       )
       saveAs('Viernes')
       await waitFor(() => expect(saved()).toBeDefined())
+      await waitFor(() =>
+        expect(screen.queryByTestId('rekordbox-edit-notice')).not.toBeInTheDocument(),
+      )
       expect(screen.getAllByTestId('app-notice')).toHaveLength(1)
       expect(emptied()).toBeUndefined()
+    })
+
+    // The queue tells of its refused writes under the same key as the "added" card, so the
+    // save takes away only the card it raised itself.
+    it('leaves a card about another edit that its own save did not raise', async () => {
+      const editPlaylist = vi
+        .fn<ProgramReads['editPlaylist']>()
+        .mockResolvedValueOnce({
+          applied: true,
+          report: { added: 1, already: 0, notInCollection: 1, ambiguous: 0 },
+        })
+        .mockResolvedValue({ applied: true })
+      await openList('rekordbox', editPlaylist)
+      saveAs('Viernes')
+      const earlier = (await screen.findByTestId('rekordbox-edit-notice')).textContent
+      saveAs('Viernes')
+      await waitFor(() => expect(saved()).toBeDefined())
+      // A dismissed card stays drawn while it leaves, so look once that is over.
+      await act(async () => {
+        await new Promise((done) => setTimeout(done, 600))
+      })
+      expect(screen.getByTestId('rekordbox-edit-notice')).toHaveTextContent(earlier as string)
     })
 
     it('empties it too when the program is open and the playlist waits in its queue', async () => {

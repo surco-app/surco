@@ -6126,7 +6126,11 @@ export default function App(): React.JSX.Element {
   // Takes out what was listed when the DJ asked, so a track sent since then stays. Its own
   // notice key: a later send must not replace the only way to get the whole list back.
   const emptyPrepare = useStableCallback(
-    async (program: DjProgram, held: PreparedTrack[], savedAs?: string): Promise<void> => {
+    async (
+      program: DjProgram,
+      held: PreparedTrack[],
+      saved?: { name: string; addedCard?: string },
+    ): Promise<void> => {
       const removed = await window.api.prepare.remove(program, held)
       if (removed === null) {
         toastReporter.reportError(tr('notices.prepareFailed'))
@@ -6135,15 +6139,13 @@ export default function App(): React.JSX.Element {
       if (removed.length === 0) return
       prepareRun.current = null
       // One card that says where the tracks went: the playlist's own "added" card with
-      // "Prepare emptied" in front of it read as the picks thrown away.
-      if (savedAs !== undefined)
-        store.setState({
-          toasts: store.getState().toasts.filter((t) => t.key !== 'rekordbox-edit'),
-        })
+      // "Prepare emptied" in front of it read as the picks thrown away. By id, because the
+      // queue raises its refusals under the same key and those must stay.
+      if (saved?.addedCard) dismissToast(store, saved.addedCard)
       offerUndo(
-        savedAs === undefined
+        saved === undefined
           ? tr('notices.prepareEmptied')
-          : tr('notices.prepareSaved', { name: savedAs }),
+          : tr('notices.prepareSaved', { name: saved.name }),
         async () => {
           if (!(await window.api.prepare.restore(program, removed)))
             toastReporter.reportError(tr('notices.prepareFailed'))
@@ -7287,7 +7289,11 @@ export default function App(): React.JSX.Element {
     const report = result.applied ? result.report : undefined
     // The report counts the tracks left out without naming them, so every pick stays.
     if (report && (report.notInCollection > 0 || report.ambiguous > 0)) return
-    if (result.applied) await emptyPrepare(program, held, name)
+    // Read before anything else is awaited, while the card can only be this edit's own.
+    const addedCard = report
+      ? store.getState().toasts.find((t) => t.key === 'rekordbox-edit')?.id
+      : undefined
+    if (result.applied) await emptyPrepare(program, held, { name, addedCard })
     else if ('queued' in result) await emptyPrepare(program, held)
   })
   const prepareNode = useMemo<PrepareNode | undefined>(
