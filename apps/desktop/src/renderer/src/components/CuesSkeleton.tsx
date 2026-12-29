@@ -2,8 +2,8 @@ import { Minimize2 } from 'lucide-react'
 import type React from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
-import type { CueTrackInfo } from './CuesSection'
 import { AUTO_BOX, FLOW_LINE, FLOW_PICKER_ROOM, flowPair, flowPickerWhole } from './flowPickerRoom'
+import type { TrackInfo } from './TrackHeading'
 import { WaveformSkeleton } from './WaveformSkeleton'
 
 // The full editor holds a row for the phrases and one for how the grid sits under its
@@ -44,7 +44,7 @@ function Maximized({
   onRestore,
   run,
 }: {
-  track?: CueTrackInfo
+  track?: TrackInfo
   label: string
   measuring: boolean
   onRestore: () => void
@@ -219,7 +219,7 @@ export function CuesSkeleton({
 }: {
   maximized: boolean
   measuring: boolean
-  track?: CueTrackInfo
+  track?: TrackInfo
   label: string
   headerSlot: HTMLElement | null
   onRestore: () => void

@@ -188,7 +188,7 @@ import {
 } from '../lib/cueSession'
 import { recordCueEdits } from '../lib/cueTasteEdits'
 import { planTwins, type TwinPlan, twinPlansOf, twinSettingsOf } from '../lib/cueTwins'
-import { formatTime, signedWhole } from '../lib/duration'
+import { signedWhole } from '../lib/duration'
 import { FLOAT_SURFACE, MENU_SURFACE } from '../lib/floatSurface'
 import {
   focusPending,
@@ -291,6 +291,7 @@ import { SECTION_ROOT, SectionStrip } from './SectionStrip'
 import { Select } from './Select'
 import { SPLIT_ITEM, SPLIT_MENU, SPLIT_MENU_DOWN, useSplitMenu } from './SplitButton'
 import { Tooltip } from './Tooltip'
+import { TrackHeading, type TrackInfo } from './TrackHeading'
 
 const SAVE_MODES: CueSaveThen[] = ['stay', 'next']
 
@@ -301,14 +302,6 @@ interface CueTarget {
   path: string
   label: string
   programPath?: string
-}
-
-export interface CueTrackInfo {
-  title: string
-  artist: string
-  bpm: string
-  key: string
-  cover?: string
 }
 
 const ignore = () => {}
@@ -927,7 +920,7 @@ function Editing({
   cue: CueTarget
   draftKey: string
   maximized: boolean
-  track?: CueTrackInfo
+  track?: TrackInfo
   head: Playhead
   onPlayhead: (ms: number) => void
   audition: CueAudition
@@ -4262,49 +4255,14 @@ function Editing({
   )
   const header = (
     <div data-testid="cues-header" className="flex shrink-0 items-center gap-3 pb-1">
-      {track?.cover ? (
-        <img
-          data-testid="cues-cover"
-          src={track.cover}
-          alt=""
-          className="h-10 w-10 shrink-0 rounded-md object-cover"
-        />
-      ) : (
-        <div
-          aria-hidden="true"
-          className="h-10 w-10 shrink-0 rounded-md bg-[var(--color-panel-2)]"
-        />
-      )}
-      <div className="flex min-w-0 flex-col gap-0.5">
-        <div className="truncate text-base font-semibold text-fg">{track?.title || cue.label}</div>
-        <div className="flex min-w-0 items-center gap-1.5 text-xs">
-          {track?.artist && <span className="truncate text-fg-dim">{track.artist}</span>}
-          <div
-            data-testid="cues-meta"
-            className="flex shrink-0 items-center gap-1.5 tabular-nums text-fg-faint"
-          >
-            {track?.artist && <span aria-hidden="true">·</span>}
-            <span data-testid="cues-duration">{formatTime(read.durationMs / 1000)}</span>
-            {(provisional || track?.bpm) && (
-              <>
-                <span aria-hidden="true">·</span>
-                <span data-testid="cues-bpm">
-                  {tr('editor.cues.bpm', {
-                    bpm: provisional ? formatFixed(provisional.bpm, 2, i18n.language) : track?.bpm,
-                  })}
-                </span>
-              </>
-            )}
-            {track?.key && (
-              <>
-                <span aria-hidden="true">·</span>
-                <span data-testid="cues-key">{track.key}</span>
-              </>
-            )}
-          </div>
-          {provisional && <ProvisionalMark />}
-        </div>
-      </div>
+      <TrackHeading
+        testid="cues"
+        track={track}
+        fallbackTitle={cue.label}
+        durationSec={read.durationMs / 1000}
+        bpm={provisional ? formatFixed(provisional.bpm, 2, i18n.language) : track?.bpm}
+        mark={provisional && <ProvisionalMark />}
+      />
       <span className="flex-1" />
       {actions}
       <span aria-hidden="true" className="mx-1 h-5 w-px shrink-0 bg-[var(--color-line-strong)]" />
@@ -5031,7 +4989,7 @@ export function CuesSection({
   cue: CueTarget
   open: boolean
   onToggle: () => void
-  track?: CueTrackInfo
+  track?: TrackInfo
   onJumpBars?: (bars: CueJumpBars) => void
   onQuantize?: (unit: CueQuantize) => void
   onGridMagnet?: (on: boolean) => void
