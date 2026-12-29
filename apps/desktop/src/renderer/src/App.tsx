@@ -7687,14 +7687,14 @@ export default function App(): React.JSX.Element {
       onClearExtras(editedIds)
     } else updateTrack(selected.id, clearedTrackPatch(selected))
     toastReporter.reportUndo(
-      tr('notices.clearedMeta', { count: Math.max(selectedTracks.length, 1) }),
+      tr('notices.clearedMeta', { count: Math.max(editedTracks.length, 1) }),
       undoTags,
     )
     if (selectedTracks.length > 1)
       reportActivity({
         kind: 'batch',
         labelKey: 'notices.clearedMeta',
-        labelParams: { count: selectedTracks.length },
+        labelParams: { count: editedTracks.length },
       })
   })
   const deriveTags = useStableCallback(() => {

@@ -31528,6 +31528,17 @@ describe('splitting a recorded side', () => {
       )
     })
 
+    it('counts the songs of a folded side when the selection is cleared', async () => {
+      await sideAndTrack()
+      await fold()
+      runMenu('select-all')
+      await waitFor(() => expect(selectedRowIndexes()).toEqual([0, 1]))
+      fireEvent.click(await screen.findByTestId('clear-meta-btn'))
+      expect(await screen.findByTestId('app-notice')).toHaveTextContent(
+        i18n.t('notices.clearedMeta', { count: 3 }),
+      )
+    })
+
     const pastes: [string, () => Promise<void> | void][] = [
       [
         'the row menu',

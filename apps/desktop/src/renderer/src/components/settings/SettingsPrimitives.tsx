@@ -30,18 +30,6 @@ const InNamedSection = createContext(false)
 const HintsVisible = createContext(true)
 export const SettingsHintsVisible = HintsVisible.Provider
 
-// Opens a group WITHIN a tab (Search's "Search sources"), in the same heading voice as a
-// named section.
-export function SettingsEyebrow({
-  children,
-  className = '',
-}: {
-  children: React.ReactNode
-  className?: string
-}): React.JSX.Element {
-  return <p className={`${HEADING} ${className}`}>{children}</p>
-}
-
 // The name of a single control. Rendered as a <label> when it labels a specific input
 // (pass htmlFor), or a plain caption otherwise.
 export function SettingsLabel({
