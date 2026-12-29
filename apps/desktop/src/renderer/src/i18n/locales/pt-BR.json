@@ -1942,6 +1942,8 @@
     "split_other": "Separar {{count}} faixas",
     "update_one": "Atualizar {{count}} faixa",
     "update_other": "Atualizar {{count}} faixas",
+    "unchanged": "Sem mudanças",
+    "rewritten": "Será refeita",
     "convertedAgain_one": "{{count}} faixa já convertida volta como nova",
     "convertedAgain_other": "{{count}} faixas já convertidas voltam como novas"
   },
@@ -1956,7 +1958,13 @@
       "each": "Cada faixa",
       "whole": "Gravação inteira"
     },
-    "follow": "Como a gravação"
+    "follow": "Como a gravação",
+    "measuring": "Medindo a gravação…",
+    "wholeUp_one": "{{count}} faixa sobe {{db}} dB",
+    "wholeUp_other": "{{count}} faixas sobem {{db}} dB",
+    "wholeDown_one": "{{count}} faixa baixa {{db}} dB",
+    "wholeDown_other": "{{count}} faixas baixam {{db}} dB",
+    "wholeSame": "O volume não muda"
   },
   "normalize": {
     "title": "Normalização de volume",

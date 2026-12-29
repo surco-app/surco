@@ -1942,6 +1942,8 @@
     "split_other": "Split into {{count}} tracks",
     "update_one": "Update {{count}} track",
     "update_other": "Update {{count}} tracks",
+    "unchanged": "No changes",
+    "rewritten": "Written again",
     "convertedAgain_one": "{{count}} converted track comes back as new",
     "convertedAgain_other": "{{count}} converted tracks come back as new"
   },
@@ -1956,7 +1958,13 @@
       "each": "Each track",
       "whole": "Whole recording"
     },
-    "follow": "Same as the recording"
+    "follow": "Same as the recording",
+    "measuring": "Measuring the recording…",
+    "wholeUp_one": "{{count}} track goes up {{db}} dB",
+    "wholeUp_other": "{{count}} tracks go up {{db}} dB",
+    "wholeDown_one": "{{count}} track goes down {{db}} dB",
+    "wholeDown_other": "{{count}} tracks go down {{db}} dB",
+    "wholeSame": "The volume stays as it is"
   },
   "normalize": {
     "title": "Loudness normalization",

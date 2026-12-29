@@ -1942,6 +1942,8 @@
     "split_other": "Séparer en {{count}} morceaux",
     "update_one": "Mettre à jour {{count}} morceau",
     "update_other": "Mettre à jour {{count}} morceaux",
+    "unchanged": "Aucun changement",
+    "rewritten": "Réécrit",
     "convertedAgain_one": "{{count}} morceau déjà converti revient comme nouveau",
     "convertedAgain_other": "{{count}} morceaux déjà convertis reviennent comme nouveaux"
   },
@@ -1956,7 +1958,13 @@
       "each": "Chaque morceau",
       "whole": "L’ensemble"
     },
-    "follow": "Comme l’enregistrement"
+    "follow": "Comme l’enregistrement",
+    "measuring": "Mesure de l’enregistrement…",
+    "wholeUp_one": "{{count}} morceau monte de {{db}} dB",
+    "wholeUp_other": "{{count}} morceaux montent de {{db}} dB",
+    "wholeDown_one": "{{count}} morceau baisse de {{db}} dB",
+    "wholeDown_other": "{{count}} morceaux baissent de {{db}} dB",
+    "wholeSame": "Le volume ne change pas"
   },
   "normalize": {
     "title": "Normalisation du loudness",

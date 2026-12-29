@@ -1942,6 +1942,8 @@
     "split_other": "{{count}} トラックに分割",
     "update_one": "{{count}} トラックを更新",
     "update_other": "{{count}} トラックを更新",
+    "unchanged": "変更なし",
+    "rewritten": "書き直します",
     "convertedAgain_one": "変換済みの {{count}} トラックは未変換に戻ります",
     "convertedAgain_other": "変換済みの {{count}} トラックは未変換に戻ります"
   },
@@ -1956,7 +1958,13 @@
       "each": "曲ごと",
       "whole": "録音全体"
     },
-    "follow": "録音と同じ"
+    "follow": "録音と同じ",
+    "measuring": "録音を測定中…",
+    "wholeUp_one": "{{count}} トラックを {{db}} dB 上げます",
+    "wholeUp_other": "{{count}} トラックを {{db}} dB 上げます",
+    "wholeDown_one": "{{count}} トラックを {{db}} dB 下げます",
+    "wholeDown_other": "{{count}} トラックを {{db}} dB 下げます",
+    "wholeSame": "音量は変わりません"
   },
   "normalize": {
     "title": "ラウドネス正規化",

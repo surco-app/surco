@@ -147,6 +147,22 @@ describe('SideEditor', () => {
     expect(screen.getByTestId('side-volume-target')).toHaveAttribute('data-shown', 'false')
   })
 
+  // Picking the whole recording starts a read of the file that nothing showed.
+  it('says the recording is being measured, and then how far its songs go', () => {
+    const { show } = mount({ ...side, volume: 'whole' }, { wholeGain: 'measuring' })
+    const line = (): HTMLElement => screen.getByTestId('side-volume-target')
+    expect(line()).toHaveTextContent('Measuring the recording…')
+    expect(line()).toHaveAttribute('data-shown', 'true')
+    show({ wholeGain: 3.24 })
+    expect(line()).toHaveTextContent('2 tracks go up 3.2 dB')
+    show({ wholeGain: -1.5 })
+    expect(line()).toHaveTextContent('2 tracks go down 1.5 dB')
+    show({ wholeGain: 0.04 })
+    expect(line()).toHaveTextContent('The volume stays as it is')
+    show({ wholeGain: undefined })
+    expect(line()).toHaveAttribute('data-shown', 'false')
+  })
+
   it('says the peak each song goes to when that is what the side carries', () => {
     mount({ ...side, each: { ...each, mode: 'peak', peakDb: -2 } })
     expect(screen.getByTestId('side-volume-target')).toHaveTextContent(

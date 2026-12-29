@@ -1942,6 +1942,8 @@
     "split_other": "Separar {{count}} pistas",
     "update_one": "Actualizar {{count}} pista",
     "update_other": "Actualizar {{count}} pistas",
+    "unchanged": "Sin cambios",
+    "rewritten": "Se rehace",
     "convertedAgain_one": "{{count}} pista ya convertida vuelve como nueva",
     "convertedAgain_other": "{{count}} pistas ya convertidas vuelven como nuevas"
   },
@@ -1956,7 +1958,13 @@
       "each": "Cada pista",
       "whole": "Toda la grabación"
     },
-    "follow": "Como la grabación"
+    "follow": "Como la grabación",
+    "measuring": "Midiendo la grabación…",
+    "wholeUp_one": "{{count}} pista sube {{db}} dB",
+    "wholeUp_other": "{{count}} pistas suben {{db}} dB",
+    "wholeDown_one": "{{count}} pista baja {{db}} dB",
+    "wholeDown_other": "{{count}} pistas bajan {{db}} dB",
+    "wholeSame": "El volumen no cambia"
   },
   "normalize": {
     "title": "Igualar volumen",

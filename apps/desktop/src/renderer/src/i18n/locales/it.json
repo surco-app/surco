@@ -1942,6 +1942,8 @@
     "split_other": "Dividi in {{count}} brani",
     "update_one": "Aggiorna {{count}} brano",
     "update_other": "Aggiorna {{count}} brani",
+    "unchanged": "Nessuna modifica",
+    "rewritten": "Riscritto",
     "convertedAgain_one": "{{count}} brano già convertito torna come nuovo",
     "convertedAgain_other": "{{count}} brani già convertiti tornano come nuovi"
   },
@@ -1956,7 +1958,13 @@
       "each": "Ogni brano",
       "whole": "Tutta la registrazione"
     },
-    "follow": "Come la registrazione"
+    "follow": "Come la registrazione",
+    "measuring": "Misuro la registrazione…",
+    "wholeUp_one": "{{count}} brano sale di {{db}} dB",
+    "wholeUp_other": "{{count}} brani salgono di {{db}} dB",
+    "wholeDown_one": "{{count}} brano scende di {{db}} dB",
+    "wholeDown_other": "{{count}} brani scendono di {{db}} dB",
+    "wholeSame": "Il volume non cambia"
   },
   "normalize": {
     "title": "Uniforma il volume",
