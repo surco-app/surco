@@ -516,6 +516,42 @@ describe('createSmartSync', () => {
     expect(fakes.rekordbox.playlists.get('rekordbox-1')).toEqual(['/m/house.mp3', '/m/techno.mp3'])
   })
 
+  // The list was made with the drive unplugged. Its files count as seen, so no pass read them
+  // again and the playlist stayed empty until Surco was opened again.
+  it('reads again the files it could not read, once their drive is back', async () => {
+    const { fakes, deps } = await setup(['rekordbox'])
+    let mounted = false
+    const dir = await mkdtemp(join(tmpdir(), 'surco-smartsync-'))
+    const index = createTagIndex(join(dir, 'tag-index.json'), {
+      stamp: async () => (mounted ? '1:1' : null),
+      read: async (path) => (mounted ? (TAGS[path] ?? null) : null),
+      write: async () => {},
+    })
+    let now = new Date(2026, 5, 1, 12, 0)
+    const sync = createSmartSync({ ...deps, index, now: () => now })
+    await sync.run()
+    mounted = true
+    now = new Date(2026, 5, 1, 12, 5)
+    await sync.run()
+    expect(fakes.rekordbox.playlists.get('rekordbox-1')).toEqual(['/m/house.mp3'])
+  })
+
+  // With no list a pass reads nothing, and the dialog went on counting the collection of the
+  // first time it was opened, even of another library.
+  it('counts on the collection as it is now after a pass with no list', async () => {
+    const { fakes, store, deps } = await setup(['rekordbox'])
+    store.remove('house')
+    const sync = createSmartSync(deps)
+    const rules = {
+      match: 'all' as const,
+      rules: [{ field: 'genre', op: 'has' as const, value: 'House' }],
+    }
+    expect(await sync.previewCounts(rules)).toEqual({ rekordbox: 1 })
+    fakes.rekordbox.collection = ['/m/techno.mp3']
+    await sync.run()
+    expect(await sync.previewCounts(rules)).toEqual({ rekordbox: 0 })
+  })
+
   // The dialog of the first list counted on the tags from before, and the list saved came out
   // with other tracks than the count had said.
   it('counts, in the rules dialog, on the tags written while there was no list', async () => {

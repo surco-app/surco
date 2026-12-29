@@ -196,6 +196,10 @@ function findNode(nodes: SourceNode[], id: string): SourceNode | null {
 // Kept apart from playlist ids, which some programs take from names a DJ can type.
 export type QueuedCreate = { id: string } | 'refused' | 'waiting' | 'lost'
 
+// A file that could not be read may be on a drive that is back by now. Asked for on every pass,
+// a collection whose drive stays unplugged would be a stat of each file each time.
+const RETRY_UNREAD_MS = 5 * 60_000
+
 export function createdIdInQueue(
   queue: Pick<RekordboxQueue, 'peekOutcome' | 'busy' | 'everyQueuedOp'>,
   opId: string,
@@ -304,6 +308,9 @@ export function createSmartSync(deps: SmartSyncDeps): SmartSync {
     return unseen
   }
 
+  // When each program was last asked for the files that could not be read.
+  const askedUnread = new Map<DjProgram, number>()
+
   // An unplugged drive or a missing database reads as an empty library, every playlist of the
   // lists seemingly deleted by the DJ.
   const viewOf = async (program: DjProgram, sweep: Sweep): Promise<ProgramView | null> => {
@@ -312,9 +319,17 @@ export function createSmartSync(deps: SmartSyncDeps): SmartSync {
     const read = await collectionOf(program)
     if (read === null) return null
     const { collection } = read
+    const now = deps.now().getTime()
+    // The first pass only starts the wait: what it has not seen it reads in any case.
+    const asked = askedUnread.get(program)
+    const retries = asked !== undefined && now - asked >= RETRY_UNREAD_MS
+    if (sweep.every || (sweep.unseen && (retries || asked === undefined)))
+      askedUnread.set(program, now)
     if (sweep.every) await index.refresh(collection)
     else if (sweep.unseen) {
-      const unseen = collection.filter((path) => !index.complete([path]))
+      const unseen = collection.filter(
+        (path) => !index.complete([path]) || (retries && index.tagsOf(path) === 'unknown'),
+      )
       if (unseen.length > 0) await index.refresh(unseen)
     }
     return { ...read, tree: await table[program].read.tree(), library }
@@ -771,6 +786,8 @@ export function createSmartSync(deps: SmartSyncDeps): SmartSync {
     if (store.all().length === 0 && programs.every((p) => store.buried(p).length === 0)) {
       if (asked.every) for (const program of programs) owed.every.add(program)
       for (const path of asked.paths) owed.paths.add(path)
+      // Nor would the rules dialog hear of what changed: it reads the collection again.
+      lastCollections.clear()
       return
     }
     // A pass of some programs only would leave the others unread.
