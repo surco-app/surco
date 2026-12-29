@@ -34375,18 +34375,22 @@ describe('splitting a recorded side', () => {
       expect(numbers).toEqual(['A1', 'A2', 'A3', 'A3'])
     }, 15_000)
 
-    // The new songs join the end of the list, and are drawn under their side.
+    // The new songs join the end of the list, and are drawn under their recording, which is no
+    // track: with a number of its own its songs 1, 2 and 3 read 2, 3 and 4.
     it('numbers the rows as they are drawn once two songs are written again', async () => {
       await reopenSide()
       const numbers = () => screen.getAllByTestId('track-number').map((n) => n.textContent)
-      expect(numbers()).toEqual(['1', '2', '3', '4'])
+      expect(numbers()).toEqual(['1', '2', '3'])
       nudge(0)
       await update()
       await waitFor(() => expect(rowKinds()).toEqual([null, 'song', 'song', 'song']))
-      expect(numbers()).toEqual(['1', '2', '3', '4'])
-      // Folded, or narrowed by a search, each keeps the number it has with everything on show.
+      expect(numbers()).toEqual(['1', '2', '3'])
+      const rows = screen.getAllByTestId('track-row')
+      expect(within(rows[0]).queryByTestId('track-number')).toBeNull()
+      expect(within(rows[1]).getByTestId('track-number')).toHaveTextContent('1')
       fireEvent.click(screen.getByTestId('side-fold'))
-      await waitFor(() => expect(numbers()).toEqual(['1']))
+      await waitFor(() => expect(rowKinds()).toEqual([null]))
+      expect(screen.queryByTestId('track-number')).toBeNull()
     }, 15_000)
 
     // The new file sits at the old one's path, and the old wave would be drawn on it.

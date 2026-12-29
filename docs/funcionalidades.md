@@ -1056,7 +1056,7 @@ de cada archivo. Si algo falla o se cancela no queda ninguno.
 `lib/sideRows.ts`). Sus canciones van debajo, sangradas y siempre en el orden del disco, y la
 flecha o ←/→ la pliegan. Ordenar la coloca por sus propios datos y las canciones viajan con
 ella. Si la búsqueda encuentra una canción se ve también su grabación. La grabación no cuenta como pista
-en los totales ni en los filtros de calidad, y no se convierte nunca. Quitarla quita también sus
+ni lleva número en la lista, no entra en los totales ni en los filtros de calidad, y no se convierte nunca. Quitarla quita también sus
 canciones, con un solo Deshacer. Solo existe en Pistas, no en las bibliotecas de los programas.
 
 **Los ajustes se eligen una vez** (`SideEditor.tsx`). Con la grabación elegida, el editor enseña una sección «Grabación» con
