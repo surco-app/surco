@@ -1946,7 +1946,7 @@
     "convertedAgain_other": "{{count}} morceaux déjà convertis reviennent comme nouveaux"
   },
   "side": {
-    "title": "Face",
+    "title": "Enregistrement",
     "cuts": "Coupes",
     "recut": "Modifier les coupes",
     "tags": "Tags",
@@ -1954,9 +1954,9 @@
     "volume": {
       "none": "Désactivé",
       "each": "Chaque morceau",
-      "whole": "Toute la face"
+      "whole": "L’ensemble"
     },
-    "follow": "Comme la face"
+    "follow": "Comme l’enregistrement"
   },
   "normalize": {
     "title": "Normalisation du loudness",

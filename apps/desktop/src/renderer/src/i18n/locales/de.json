@@ -1946,7 +1946,7 @@
     "convertedAgain_other": "{{count}} konvertierte Tracks kommen als neue zurück"
   },
   "side": {
-    "title": "Seite",
+    "title": "Aufnahme",
     "cuts": "Schnitte",
     "recut": "Schnitte ändern",
     "tags": "Tags",
@@ -1954,9 +1954,9 @@
     "volume": {
       "none": "Aus",
       "each": "Jeder Track",
-      "whole": "Ganze Seite"
+      "whole": "Ganze Aufnahme"
     },
-    "follow": "Wie die Seite"
+    "follow": "Wie die Aufnahme"
   },
   "normalize": {
     "title": "Lautheitsnormalisierung",

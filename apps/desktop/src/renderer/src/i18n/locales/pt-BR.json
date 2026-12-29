@@ -1946,7 +1946,7 @@
     "convertedAgain_other": "{{count}} faixas já convertidas voltam como novas"
   },
   "side": {
-    "title": "Lado",
+    "title": "Gravação",
     "cuts": "Cortes",
     "recut": "Mudar os cortes",
     "tags": "Tags",
@@ -1954,9 +1954,9 @@
     "volume": {
       "none": "Desligado",
       "each": "Cada faixa",
-      "whole": "Lado inteiro"
+      "whole": "Gravação inteira"
     },
-    "follow": "Como o lado"
+    "follow": "Como a gravação"
   },
   "normalize": {
     "title": "Normalização de volume",

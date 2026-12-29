@@ -1946,7 +1946,7 @@
     "convertedAgain_other": "{{count}} converted tracks come back as new"
   },
   "side": {
-    "title": "Side",
+    "title": "Recording",
     "cuts": "Cuts",
     "recut": "Change the cuts",
     "tags": "Tags",
@@ -1954,9 +1954,9 @@
     "volume": {
       "none": "Off",
       "each": "Each track",
-      "whole": "Whole side"
+      "whole": "Whole recording"
     },
-    "follow": "Same as the side"
+    "follow": "Same as the recording"
   },
   "normalize": {
     "title": "Loudness normalization",
