@@ -118,6 +118,18 @@ describe('useGridChecks', () => {
     expect(result.current.checkOfContent('102')).toEqual(result.current.checkOf('t2'))
   })
 
+  it('measures only the tracks asked for, and tells which are still to be', async () => {
+    const { trackCues, wrapper } = setup()
+    const asked = new Set(['t2'])
+    const { result } = renderHook(() => useGridChecks(ENTRIES, asked), { wrapper })
+    expect(result.current.unmeasured('t2')).toBe(true)
+    await waitFor(() => expect(result.current.done).toBe(1))
+    expect(trackCues.mock.calls).toEqual([['102']])
+    expect(result.current.total).toBe(3)
+    expect(result.current.measuring).toBe(false)
+    expect(['t1', 't2', 'gone'].map(result.current.unmeasured)).toEqual([true, false, false])
+  })
+
   it('keeps no wave from the tracks it measures, since judging a grid needs only its beats and a big list would hold thousands of them', async () => {
     const wave = Array.from({ length: 1200 }, () => ({ h: 0.5, rgb: null }))
     const { client, wrapper } = setup(

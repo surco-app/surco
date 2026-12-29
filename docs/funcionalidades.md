@@ -2073,6 +2073,7 @@ las que quedaron atrás, sin apartarlas (`useQualityAnalysis.ts`). El auto-match
 solo en la pestaña de ficheros. Los tres botones de arriba (Analizar, Buscar etiquetas y
 Revisar) actúan sobre las mismas pistas, las filas que se ven o las seleccionadas si hay
 varias, y su tooltip dice cuántas y de qué playlist (`bulkScopeLabel`, `reviewTarget.ts`).
+Analizar mide también las rejillas y la copia de Apple Music solo de esas pistas.
 La excepción es Buscar etiquetas en «Todas las pistas», que pide selección para no lanzar
 miles de búsquedas con un clic (`toolbarScopeFlags`, `playlistView.ts`). Elegir una playlist
 o una pestaña cierra la revisión de metadatos abierta, salvo mientras escribe. La columna de resultados se pliega

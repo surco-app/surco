@@ -17448,6 +17448,45 @@ describe('App background measuring', () => {
     await waitFor(() => expect(measureGrid).toHaveBeenCalledTimes(2))
   })
 
+  // Decoding a playlist takes minutes: Analyze on what a search left on screen, or on a few rows
+  // picked, is not to start on the rest.
+  it('measures with Analyze only the grids of the rows on screen', async () => {
+    const measureGrid = openRekordbox(false, ['kilo', 'zebra'])
+    await openFactory()
+    fireEvent.change(screen.getByTestId('track-search'), { target: { value: 'kilo' } })
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
+    fireEvent.click(screen.getByTestId('analyze-quality'))
+    await waitFor(() => expect(measureGrid).toHaveBeenCalledWith('41'))
+    await waitFor(() => expect(screen.queryByTestId('sweep-icon-analyze')).toBeNull())
+    expect(measureGrid).not.toHaveBeenCalledWith('42')
+  })
+
+  it('measures with Analyze only the grids of the selected rows', async () => {
+    const measureGrid = openRekordbox(false, ['a', 'b', 'c'])
+    await renderApp()
+    fireEvent.click(await screen.findByTestId('source-rail-rekordbox'))
+    fireEvent.click(await screen.findByTestId('source-node-f'))
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(3))
+    fireEvent.click(screen.getAllByTestId('track-row')[0])
+    fireEvent.click(screen.getAllByTestId('track-row')[1], { shiftKey: true })
+    fireEvent.click(screen.getByTestId('analyze-quality'))
+    await waitFor(() => expect(measureGrid).toHaveBeenCalledWith('42'))
+    await waitFor(() => expect(screen.queryByTestId('sweep-icon-analyze')).toBeNull())
+    expect(measureGrid).toHaveBeenCalledWith('41')
+    expect(measureGrid).not.toHaveBeenCalledWith('43')
+  })
+
+  it('measures the grids from the Analyze of the palette as from the button', async () => {
+    const measureGrid = openRekordbox(false)
+    await openFactory()
+    fireEvent.keyDown(document.body, { key: 'k', ctrlKey: true })
+    fireEvent.change(await screen.findByTestId('palette-input'), {
+      target: { value: i18n.t('commands.analyzeQuality') },
+    })
+    fireEvent.click(screen.getAllByTestId('palette-item')[0])
+    await waitFor(() => expect(measureGrid).toHaveBeenCalledTimes(2))
+  })
+
   it('does not call everything analysed while the grids are still being measured', async () => {
     const measureGrid = openRekordbox(false)
     measureGrid.mockImplementation(() => new Promise(() => {}))

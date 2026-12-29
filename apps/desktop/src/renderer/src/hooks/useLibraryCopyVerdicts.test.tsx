@@ -115,6 +115,19 @@ describe('useLibraryCopyVerdicts', () => {
     expect(calls.comparePair).toHaveBeenCalledTimes(2)
   })
 
+  it('compares only the tracks asked for, and tells which are still to be', async () => {
+    const calls = api()
+    const asked = new Set(['pray'])
+    const { result } = renderHook(() => useLibraryCopyVerdicts([PRAY, DREAMS], INDEX, asked), {
+      wrapper: wrapper(),
+    })
+    await waitFor(() => expect(result.current.done).toBe(1))
+    expect(calls.comparePair).toHaveBeenCalledTimes(1)
+    expect(result.current.total).toBe(2)
+    expect(result.current.measuring).toBe(false)
+    expect(['pray', 'dreams', 'gone'].map(result.current.unmeasured)).toEqual([false, true, false])
+  })
+
   it('does not call a lossy file an upgrade over a lossless library copy', async () => {
     api({ appleMusicEntryLocation: vi.fn(async () => '/Music/Lasgo - Pray.aiff') })
     const lossy = track('pray', 'Pray', 'Lasgo', { inputPath: '/drop/pray.mp3' })
