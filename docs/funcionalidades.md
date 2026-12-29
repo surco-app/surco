@@ -5324,6 +5324,16 @@ nombres de 8 letras o más con los mismos dígitos, y nunca en género ni títul
 Mix)» ni «feat.») y duración a 5 s o menos (`SAME_RECORDING_SEC`, `duplicates.ts:18`). Con
 más diferencia es otra versión, se muestra aparte y su botón no se destaca.
 
+**Duplicados que solo delata el audio.** Dos pistas del mismo artista cuyo título solo cambia en
+lo que va entre paréntesis o corchetes, con 2 s o menos de diferencia, se comparan por el audio
+(`audioCandidates`, `duplicates.ts`). Son duplicados si el principio y el final coinciden con
+una correlación de 0,98 o más (`sameAudioThroughout`, `ffmpeg.ts`); lo que no se puede medir no
+se marca. Va en segundo plano, de una pareja en una, y el veredicto se guarda en la caché de
+análisis. Salen en el filtro «Duplicados», en las marcas de la lista y en la revisión, donde
+ninguna copia viene elegida: quitar queda apagado hasta que el usuario dice cuál se queda. El
+aviso al soltar ficheros no los cuenta, porque sale antes de medir. Una versión que solo cambia
+una palabra a mitad de pista puede pasar por la misma.
+
 **Arreglar una grafía** es una escritura mínima por TagLib sobre una copia: solo los frames
 del campo, `assertDecodable`, copia de seguridad del original y renombrado, sin pasar por la
 conversión (`musicFieldWrite.ts:19-21`). En la revisión de Music, Music es la guarda: el

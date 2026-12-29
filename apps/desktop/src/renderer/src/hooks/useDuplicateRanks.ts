@@ -2,7 +2,7 @@ import { type QueryObserverResult, useQueries } from '@tanstack/react-query'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { LoudnessResult, PairProbe, SpectrumVerdict } from '../../../shared/types'
 import { type DuplicateRank, rankGroup } from '../lib/duplicateRanks'
-import { duplicateGroups } from '../lib/duplicates'
+import { type AudioPair, duplicateGroups } from '../lib/duplicates'
 import type { TrackItem } from '../types'
 import { copyFactsQueries, pairOptions, toCopyFacts } from './useCopyFacts'
 import { useStableCallback } from './useStableCallback'
@@ -47,6 +47,8 @@ const pairKey = (a: string, b: string): string => [a, b].sort().join('\0')
 const FIELD = '\u0000'
 const ROW = '\u0001'
 
+const NO_PAIRS: readonly AudioPair[] = []
+
 export interface DuplicateRanks {
   ranks: ReadonlyMap<string, DuplicateRank>
   // The list's row-visibility report (TrackList's onVisible).
@@ -57,7 +59,10 @@ export interface DuplicateRanks {
 // all been on screen are measured: a big library's duplicates nobody scrolled to cost
 // nothing. A row seen once stays seen, so a measured group keeps its ranks when it scrolls
 // away.
-export function useDuplicateRanks(tracks: TrackItem[]): DuplicateRanks {
+export function useDuplicateRanks(
+  tracks: TrackItem[],
+  audioPairs: readonly AudioPair[] = NO_PAIRS,
+): DuplicateRanks {
   // Every progress tick hands over a new tracks array; only these fields decide the groups
   // and the probes, so an unrelated change keeps every memo below.
   // Memoized on the array too: App re-renders far more often than the list changes.
@@ -82,10 +87,11 @@ export function useDuplicateRanks(tracks: TrackItem[]): DuplicateRanks {
           title,
           durationSec: duration === '' ? undefined : Number(duration),
         })),
+        audioPairs,
       ).filter((g) => g.kind === 'duplicate'),
       pathById: new Map(rows.map(([id, , , , path]) => [id, path])),
     }
-  }, [signature])
+  }, [signature, audioPairs])
   const duplicateIds = useMemo(() => new Set(allGroups.flatMap((g) => g.ids)), [allGroups])
   const [seen, setSeen] = useState<ReadonlySet<string>>(() => new Set())
   // Every row reported is remembered, yet only a duplicate's row reaches state: any other

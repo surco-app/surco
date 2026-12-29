@@ -686,8 +686,9 @@ function DuplicateDetail({
                           onChange={() => review.choose(group.key, e.id)}
                           className="accent-[var(--color-accent)]"
                         />
-                        <span data-testid="music-review-copy-role">
-                          {t(keep === e.id ? 'musicReview.keeps' : 'musicReview.removes')}
+                        <span data-testid="music-review-copy-role" className="min-h-5">
+                          {keep !== null &&
+                            t(keep === e.id ? 'musicReview.keeps' : 'musicReview.removes')}
                         </span>
                       </label>
                       {sameFile && (
@@ -760,6 +761,15 @@ function DuplicateDetail({
                 )
               })}
             </div>
+            {/* Its line stays when the pick is made, so the notes below never move. */}
+            {group.byAudio && (
+              <p
+                data-testid="music-review-pick-copy"
+                className={`text-xs text-fg-faint ${keep === null ? '' : 'invisible'}`}
+              >
+                {t('musicReview.pickCopy')}
+              </p>
+            )}
             {cuesStay && (
               <p data-testid="music-review-cues-note" className="text-xs text-fg-faint">
                 {t('musicReview.detail.cuesNote')}
@@ -780,7 +790,7 @@ function DuplicateDetail({
             : t('musicReview.removeCopies', { count: entries.length - 1 })
         }
         quiet={version || staged}
-        disabled={busy || (unknown && !staged)}
+        disabled={busy || keep === null || (unknown && !staged)}
         onStage={() => review.toggleStaged(group.key)}
         menuLabel={t(version ? 'musicReview.different' : 'musicReview.ignore')}
         menuDisabled={busy}

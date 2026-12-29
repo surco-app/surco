@@ -8,7 +8,7 @@ import type {
 } from '../../../shared/types'
 import type { TrackItem } from '../types'
 import { askToApply } from './appliesLater'
-import { duplicateGroups } from './duplicates'
+import { audioCandidates, duplicateGroups } from './duplicates'
 import { type IncompleteRowDeps, incompleteOfRows } from './incompleteReview'
 import { listReviewEntries, withListChanges } from './listReviewEntries'
 import { spellingGroups } from './musicSpelling'
@@ -93,6 +93,9 @@ export function listReviewSource(deps: ListSourceDeps): ReviewSource {
           g.variants.flatMap((v) => v.ids),
         ),
         ...duplicateGroups(entries).flatMap((g) => g.ids),
+        // Their audio may join them once the review is open, and a copy removed without knowing
+        // its Music entry would leave that entry behind.
+        ...audioCandidates(entries).flat(),
         ...(found.incomplete ?? []).map((f) => f.id),
       ])
       const asked = entries.filter(

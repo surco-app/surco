@@ -198,6 +198,7 @@ import { useOfferPlaylistFields } from './hooks/useRekordboxPlaylists'
 import { PROGRAM_QUEUES, useRekordboxQueue } from './hooks/useRekordboxQueue'
 import { useReplacedTracks } from './hooks/useReplacedTracks'
 import { useRetireSuperseded } from './hooks/useRetireSuperseded'
+import { useTrackAudioPairs } from './hooks/useSameAudioPairs'
 import { useSessionPersistence } from './hooks/useSessionPersistence'
 import { useSessionRows } from './hooks/useSessionRows'
 import { type FillTarget, useSessionRun } from './hooks/useSessionRun'
@@ -3315,18 +3316,22 @@ export default function App(): React.JSX.Element {
   const librarySource = useMemo(() => librarySourceOf(settings, isMacOS()), [settings])
   // Merges each track's cached spectrum and library verdict onto it (identity-stable
   // via viewCache), driving the quality triage, the list and the editor's library badge.
+  const audioPairs = useTrackAudioPairs(tracks)
   const { tracksView, libraryIndex, libraryFailed } = useTracksView(
     tracks,
     viewCache,
     librarySource,
+    audioPairs,
   )
   // A Music that refused the dump also leaves the index null; only a dump still on its way
   // is worth the editor's wait.
   const libraryLoading = librarySource === 'appleMusic' && !libraryIndex && !libraryFailed
   // Ranked over the whole list, not the filtered view, so hiding a copy behind a filter
   // never turns the one left on screen into the best.
-  const { ranks: duplicateRankById, onRowVisible: onDuplicateRowVisible } =
-    useDuplicateRanks(tracks)
+  const { ranks: duplicateRankById, onRowVisible: onDuplicateRowVisible } = useDuplicateRanks(
+    tracks,
+    audioPairs,
+  )
   // One visibility report feeds both: auto-match runs the rows on screen first, and the
   // duplicate ranks only measure groups whose rows have all been shown.
   const seenInAllRef = useRef(new Set<string>())
