@@ -3514,6 +3514,9 @@
       "duplicate": "複製",
       "deleteTitle": "スマートリストを削除",
       "deleteMessage": "スマートリスト「{{name}}」を削除しますか？すべてのDJソフトから削除されます。",
+      "period": "期間",
+      "thisYear": "今年",
+      "lastYear": "昨年",
       "ops": {
         "is": "が次と一致する",
         "isNot": "が次と一致しない",

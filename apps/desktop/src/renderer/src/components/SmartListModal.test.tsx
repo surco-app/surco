@@ -30,6 +30,8 @@ function renderModal(
     nameRefused?: (name: string) => boolean
     nameTaken?: (name: string) => Promise<boolean>
     onSave?: () => Promise<void>
+    datedPlays?: boolean
+    playYears?: number[]
   } = {},
 ) {
   const onSave = vi.fn(over.onSave)
@@ -42,6 +44,8 @@ function renderModal(
       counts={over.counts ?? {}}
       visibleFields={over.visibleFields ?? VISIBLE}
       customFields={[]}
+      datedPlays={over.datedPlays ?? false}
+      playYears={over.playYears ?? []}
       nameRefused={over.nameRefused ?? (() => false)}
       nameTaken={over.nameTaken ?? (async () => false)}
       onPreview={onPreview}
@@ -557,5 +561,91 @@ describe('a rule on the rating', () => {
     pick('smart-rule-0-field', 'rating')
     expect(screen.getByTestId('smart-rule-0-field')).toHaveTextContent('Rating')
     expect(optionsOf('smart-rule-0-op')).toEqual(['eq', 'gt', 'lt', 'between'])
+  })
+})
+
+describe('SmartListModal, the period of a plays rule', () => {
+  const PERIOD = 'smart-rule-0-period'
+  const RULE = { field: SMART_PLAYS_FIELD, op: 'gt', value: '5' } as const
+  const DATED = { datedPlays: true, playYears: [2026, 2025] }
+  const listOf = (rule: SmartList['rules'][number]): SmartList => ({
+    id: 'smart-plays',
+    name: 'Played',
+    match: 'all',
+    rules: [rule],
+    links: {},
+  })
+  const savedRules = async (onSave: ReturnType<typeof vi.fn>) => {
+    fireEvent.click(screen.getByTestId('smart-save'))
+    await waitFor(() => expect(onSave).toHaveBeenCalled())
+    return onSave.mock.calls[0][0].rules
+  }
+
+  it('asks for the period of a plays rule, with the years after a line', () => {
+    renderModal({ ...DATED, initial: listOf(RULE) })
+    expect(screen.getByTestId(PERIOD)).toHaveTextContent('All time')
+    expect(screen.getByTestId(PERIOD)).toHaveAccessibleName('Period: All time')
+    expect(optionsOf(PERIOD)).toEqual(['always', 'thisYear', 'lastYear', '2026', '2025'])
+    fireEvent.click(screen.getByTestId(PERIOD))
+    const line = screen.getByTestId(`${PERIOD}-separator`)
+    expect(line.nextElementSibling).toBe(screen.getByTestId(`${PERIOD}-option-2026`))
+  })
+
+  it.each([
+    ['always', RULE],
+    ['thisYear', { ...RULE, period: 'thisYear' }],
+    ['lastYear', { ...RULE, period: 'lastYear' }],
+    ['2025', { ...RULE, period: 2025 }],
+  ])('saves %s as a list would store it, always left unsaid', async (value, rule) => {
+    const { onSave } = renderModal({ ...DATED, initial: listOf({ ...RULE, period: 2026 }) })
+    pick(PERIOD, value)
+    expect(await savedRules(onSave)).toStrictEqual([rule])
+  })
+
+  // Editing a list for another reason must not turn its year back into all time.
+  it.each([2023, 'lastYear'] as const)(
+    'keeps the stored period %s through an edit',
+    async (period) => {
+      const { onSave } = renderModal({ ...DATED, initial: listOf({ ...RULE, period }) })
+      type('smart-rule-0-value', '9')
+      pick('smart-rule-0-op', 'between')
+      type('smart-rule-0-value2', '20')
+      expect(await savedRules(onSave)).toStrictEqual([
+        { ...RULE, op: 'between', value: '9', value2: '20', period },
+      ])
+    },
+  )
+
+  it('has no period on another field, and drops the one it had when the field changes', async () => {
+    const { onSave } = renderModal({ ...DATED, initial: listOf({ ...RULE, period: 2025 }) })
+    pick('smart-rule-0-field', 'bpm')
+    expect(screen.queryByTestId(PERIOD)).not.toBeInTheDocument()
+    expect((await savedRules(onSave))[0]).not.toHaveProperty('period')
+  })
+
+  it('offers no period where no synced program dates its plays', () => {
+    renderModal({ initial: listOf(RULE) })
+    expect(screen.queryByTestId(PERIOD)).not.toBeInTheDocument()
+  })
+
+  // Engine DJ switched off, or a year with no plays left: the rule still says what it asks, and
+  // the control stays put after going back to all time, or there would be no way back.
+  it('keeps showing the period of a saved rule, in its place among the years', () => {
+    renderModal({ playYears: [2026, 2022], initial: listOf({ ...RULE, period: 2023 }) })
+    expect(screen.getByTestId(PERIOD)).toHaveTextContent('2023')
+    expect(optionsOf(PERIOD)).toEqual(['always', 'thisYear', 'lastYear', '2026', '2023', '2022'])
+    pick(PERIOD, 'always')
+    expect(screen.getByTestId(PERIOD)).toHaveTextContent('All time')
+  })
+
+  it('counts again when the period changes', () => {
+    vi.useFakeTimers()
+    const { onPreview } = renderModal({ ...DATED, initial: listOf(RULE) })
+    pick(PERIOD, 'lastYear')
+    act(() => vi.advanceTimersByTime(300))
+    expect(onPreview).toHaveBeenLastCalledWith({
+      match: 'all',
+      rules: [{ ...RULE, period: 'lastYear' }],
+    })
   })
 })

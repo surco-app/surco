@@ -343,7 +343,7 @@
       "rating": "Étoiles",
       "dateAdded": "Ajoutée",
       "plays": "Lectures",
-      "always": "Depuis toujours",
+      "always": "Toujours",
       "playsYear": "Lectures {{year}}",
       "loudness": "Loudness",
       "album": "Album"
@@ -3514,6 +3514,9 @@
       "duplicate": "Dupliquer",
       "deleteTitle": "Supprimer la liste intelligente",
       "deleteMessage": "Supprimer la liste intelligente « {{name}} » ? Elle est supprimée de tous les logiciels.",
+      "period": "Période",
+      "thisYear": "Cette année",
+      "lastYear": "L’an dernier",
       "ops": {
         "is": "est",
         "isNot": "n’est pas",

@@ -3514,6 +3514,9 @@
       "duplicate": "Duplicate",
       "deleteTitle": "Delete smart list",
       "deleteMessage": "Delete the smart list “{{name}}”? It is deleted from every program.",
+      "period": "Period",
+      "thisYear": "This year",
+      "lastYear": "Last year",
       "ops": {
         "is": "is",
         "isNot": "is not",

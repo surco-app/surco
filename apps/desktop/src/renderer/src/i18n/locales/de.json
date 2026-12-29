@@ -3514,6 +3514,9 @@
       "duplicate": "Duplizieren",
       "deleteTitle": "Intelligente Liste löschen",
       "deleteMessage": "Intelligente Liste „{{name}}“ löschen? Sie wird aus allen Programmen gelöscht.",
+      "period": "Zeitraum",
+      "thisYear": "Dieses Jahr",
+      "lastYear": "Letztes Jahr",
       "ops": {
         "is": "ist",
         "isNot": "ist nicht",

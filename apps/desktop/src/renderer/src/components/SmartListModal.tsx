@@ -9,6 +9,7 @@ import {
   type SmartListCounts,
   type SmartListRules,
   type SmartOp,
+  type SmartPeriod,
   type SmartRule,
   smartFieldClass,
   smartFields,
@@ -33,6 +34,9 @@ export interface SmartListModalProps {
   counts: SmartListCounts
   visibleFields: string[]
   customFields: readonly CustomField[]
+  // Whether a program the lists are synced to dates its plays, so a rule can ask for a period.
+  datedPlays: boolean
+  playYears: readonly number[]
   // Whether a program the lists are synced to would refuse a playlist of this name.
   nameRefused(name: string): boolean
   // Whether a playlist where the list's goes has the name already, in a program that refuses a
@@ -45,7 +49,9 @@ export interface SmartListModalProps {
   onClose(): void
 }
 
-type Row = { id: number; rule: SmartRule }
+// hadPeriod: the control stays on a rule saved with a period, or going back to all time where
+// no program dates the plays would take away the way to return.
+type Row = { id: number; rule: SmartRule; hadPeriod: boolean }
 
 const PREVIEW_WAIT_MS = 300
 
@@ -70,6 +76,13 @@ const complete = (rules: readonly SmartRule[]): boolean =>
   rules.length > 0 &&
   rules.every((r) => filled(r.value) && (r.op !== 'between' || filled(r.value2)))
 
+function withPeriod(rule: SmartRule, value: string): SmartRule {
+  const { period: _, ...rest } = rule
+  if (value === 'always') return rest
+  const period: SmartPeriod = value === 'thisYear' || value === 'lastYear' ? value : Number(value)
+  return { ...rest, period }
+}
+
 function withOp(rule: SmartRule, op: SmartOp): SmartRule {
   const { value2, ...rest } = rule
   return op === 'between' ? { ...rest, op, value2: value2 ?? '' } : { ...rest, op }
@@ -80,6 +93,8 @@ export function SmartListModal({
   counts,
   visibleFields,
   customFields,
+  datedPlays,
+  playYears,
   nameRefused,
   nameTaken,
   onPreview,
@@ -115,7 +130,7 @@ export function SmartListModal({
   const nextId = useRef(0)
   const row = (rule: SmartRule): Row => {
     nextId.current += 1
-    return { id: nextId.current, rule }
+    return { id: nextId.current, rule, hadPeriod: rule.period !== undefined }
   }
   const blank = (): SmartRule => {
     const field = offered[0] ?? 'title'
@@ -171,7 +186,22 @@ export function SmartListModal({
 
   function setField(rule: SmartRule, field: string): SmartRule {
     const ops = smartOpsFor(smartFieldClass(field))
-    return withOp({ ...rule, field }, ops.includes(rule.op) ? rule.op : ops[0])
+    const kept = field === SMART_PLAYS_FIELD ? rule : withPeriod(rule, 'always')
+    return withOp({ ...kept, field }, ops.includes(rule.op) ? rule.op : ops[0])
+  }
+
+  // A saved year the library no longer has plays in keeps its place among the others.
+  function periodOptions(period: SmartPeriod | undefined): SelectOption[] {
+    const years = new Set(playYears)
+    if (typeof period === 'number') years.add(period)
+    return [
+      { value: 'always', label: tr('sidebar.sort.always') },
+      { value: 'thisYear', label: tr('sources.smart.thisYear') },
+      { value: 'lastYear', label: tr('sources.smart.lastYear') },
+      ...[...years]
+        .sort((a, b) => b - a)
+        .map((year, i) => ({ value: String(year), label: String(year), divided: i === 0 })),
+    ]
   }
 
   // The name check reads every program's tree: a second Enter while it runs would save the
@@ -262,7 +292,7 @@ export function SmartListModal({
 
       <div className="flex min-h-0 flex-col">
         <div className={`${WINDOW_SCROLL} max-h-[245px]`}>
-          {rows.map(({ id, rule }, i) => {
+          {rows.map(({ id, rule, hadPeriod }, i) => {
             // A field hidden from the form after the rule was made stays the rule's field,
             // dimmed in its menu, so the list keeps matching what it matched.
             const fieldOptions = offered.includes(rule.field)
@@ -296,6 +326,20 @@ export function SmartListModal({
                     testid={`smart-rule-${i}-field`}
                   />
                 </div>
+                {rule.field === SMART_PLAYS_FIELD && (datedPlays || hadPeriod) && (
+                  <div className="shrink-0">
+                    <Select
+                      portal
+                      steady
+                      value={String(rule.period ?? 'always')}
+                      options={periodOptions(rule.period)}
+                      onChange={(value) => change(id, (r) => withPeriod(r, value))}
+                      label={tr('sources.smart.period')}
+                      labelClass="text-section"
+                      testid={`smart-rule-${i}-period`}
+                    />
+                  </div>
+                )}
                 {/* Sized by every op of every field class, in this language, so no op is ever
                     cut and picking another op or field never moves the value beside it. */}
                 <div className="grid shrink-0">

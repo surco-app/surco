@@ -5,7 +5,7 @@ import type React from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import type { SmartList, SmartListRules } from '../../../shared/smartList'
 import { createQueryClient } from '../lib/queryClient'
-import { installApi, testSettings } from '../test/api'
+import { djReads, installApi, testSettings } from '../test/api'
 import { useSmartTree } from './useSmartTree'
 
 const RULES: SmartListRules = { match: 'all', rules: [{ field: 'bpm', op: 'gt', value: '135' }] }
@@ -18,11 +18,15 @@ const BASES: SmartList = {
   links: { rekordbox: { playlistId: 'p9' }, traktor: { opId: 'op1' } },
 }
 
-function setUp(over: { syncRekordbox?: boolean; syncSerato?: boolean } = {}) {
+function setUp(
+  over: { syncRekordbox?: boolean; syncSerato?: boolean; syncEngineDj?: boolean } = {},
+) {
   let changed: () => void = () => {}
   let indexed: () => void = () => {}
   const preview = vi.fn()
+  const playYears = vi.fn(async () => [2026, 2025])
   const api = installApi({
+    dj: djReads({ engine: { playYears } }),
     smartLists: {
       list: vi.fn(async () => [BASES]),
       save: vi.fn(async (list) => ({ ...BASES, ...list, id: list.id ?? 'new' })),
@@ -48,9 +52,18 @@ function setUp(over: { syncRekordbox?: boolean; syncSerato?: boolean } = {}) {
     ...testSettings,
     syncRekordbox: over.syncRekordbox ?? true,
     syncSerato: over.syncSerato ?? false,
+    syncEngineDj: over.syncEngineDj ?? false,
   }
   const hook = renderHook(() => useSmartTree('rekordbox', settings), { wrapper })
-  return { api, client, hook, preview, changed: () => changed(), indexed: () => indexed() }
+  return {
+    api,
+    client,
+    hook,
+    preview,
+    playYears,
+    changed: () => changed(),
+    indexed: () => indexed(),
+  }
 }
 
 describe('useSmartTree', () => {
@@ -108,6 +121,23 @@ describe('useSmartTree', () => {
       name: 'Warm',
       placeIn: { program: 'rekordbox', parentId: 'f2' },
     })
+  })
+
+  it('offers the period where the lists go to Engine DJ, and asks its years with the dialog', async () => {
+    const { hook, playYears } = setUp({ syncEngineDj: true })
+    expect(playYears).not.toHaveBeenCalled()
+    act(() => hook.result.current.smart?.onCreate('root'))
+    expect(hook.result.current.modal?.datedPlays).toBe(true)
+    await waitFor(() => expect(hook.result.current.modal?.playYears).toEqual([2026, 2025]))
+  })
+
+  it('offers no period, and reads no years, where the lists do not go to Engine DJ', async () => {
+    const { hook, playYears } = setUp()
+    act(() => hook.result.current.smart?.onCreate('root'))
+    await act(async () => {})
+    expect(hook.result.current.modal?.datedPlays).toBe(false)
+    expect(hook.result.current.modal?.playYears).toEqual([])
+    expect(playYears).not.toHaveBeenCalled()
   })
 
   it('refuses in the dialog a name only a synced program would refuse', () => {

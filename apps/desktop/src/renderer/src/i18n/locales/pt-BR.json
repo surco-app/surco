@@ -3514,6 +3514,9 @@
       "duplicate": "Duplicar",
       "deleteTitle": "Apagar a lista inteligente",
       "deleteMessage": "Apagar a lista inteligente “{{name}}”? Ela é apagada de todos os programas.",
+      "period": "Período",
+      "thisYear": "Este ano",
+      "lastYear": "Ano passado",
       "ops": {
         "is": "é",
         "isNot": "não é",
