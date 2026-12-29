@@ -1464,6 +1464,26 @@ describe('App Engine DJ cues', () => {
     )
   })
 
+  // Prepare is where the next set is gathered: the year picked has to rank it like any playlist,
+  // or its figures would read as that year's while being the all-time ones.
+  it('shows and sorts Prepare by the plays of the year picked', async () => {
+    openEngine({
+      prepare: fakePrepare({ engine: [{ path: '/m/a.wav' }, { path: '/m/b.wav' }] }),
+      dj: datedEngine(),
+    })
+    await openFriday()
+    fireEvent.click(await screen.findByTestId(`source-node-${PREPARE_ID}`))
+    await waitFor(() => expect(screen.queryByTestId('track-separator-s1')).toBeNull())
+    selectA()
+    await pickSort('plays')
+    await expectSlots(['41×', '3×'])
+    await pickSort('plays:2025')
+    await expectSlots(['3×', '1×'])
+    await pickSort('plays:2019')
+    await expectSlots(['0×', '0×'])
+    expect(screen.getByTestId(`source-node-${PREPARE_ID}`)).toHaveAttribute('aria-current', 'true')
+  })
+
   // Under the pointer the list holds its order so a row does not slide away, but a year picked
   // from the menu is a new order the DJ asked for.
   it('re-sorts for the year picked with the pointer still over the list', async () => {
