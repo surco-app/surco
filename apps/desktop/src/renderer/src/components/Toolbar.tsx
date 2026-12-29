@@ -178,17 +178,12 @@ export const Toolbar = memo(function Toolbar({
                     ? tr('header.allAnalyzed')
                     : tr('header.analyzeQuality')
               }
-              className={`press group relative flex h-8 items-center justify-center gap-1.5 rounded-lg px-2.5 text-xs font-medium hover:bg-[var(--color-hover)] disabled:opacity-40 ${
-                analysis ? 'text-[var(--color-accent)]' : 'text-fg-muted hover:text-fg'
-              }`}
+              className="press group relative flex h-8 items-center justify-center gap-1.5 rounded-lg px-2.5 text-xs font-medium hover:bg-[var(--color-hover)] text-fg-muted hover:text-fg disabled:opacity-40"
             >
               {analysisSlowed ? (
                 <Snail data-testid="analyze-slowed" className="h-4 w-4" aria-hidden="true" />
               ) : (
-                <Gauge
-                  className={`h-4 w-4 ${analysis ? 'animate-pulse' : ''}`}
-                  aria-hidden="true"
-                />
+                <Gauge className="h-4 w-4" aria-hidden="true" />
               )}
               {/* Below 70rem the Lista and Reproductor switch leaves no room for the words: the
                   sweeps keep their icons, and the words stay in the tooltip and the name. */}
@@ -221,14 +216,9 @@ export const Toolbar = memo(function Toolbar({
                     ? tr('header.autoMatchNoToken')
                     : tr('header.autoMatch')
               }
-              className={`press group relative flex h-8 items-center justify-center gap-1.5 rounded-lg px-2.5 text-xs font-medium hover:bg-[var(--color-hover)] disabled:opacity-40 ${
-                matching ? 'text-[var(--color-accent)]' : 'text-fg-muted hover:text-fg'
-              }`}
+              className="press group relative flex h-8 items-center justify-center gap-1.5 rounded-lg px-2.5 text-xs font-medium hover:bg-[var(--color-hover)] text-fg-muted hover:text-fg disabled:opacity-40"
             >
-              <Sparkles
-                className={`h-4 w-4 ${matching ? 'animate-pulse' : ''}`}
-                aria-hidden="true"
-              />
+              <Sparkles className="h-4 w-4" aria-hidden="true" />
               {/* Auto-match on, token missing: name the gap inline so it reads without a
                 hover — the tooltip alone was the invisible dead end this fixes. */}
               {!matching && needsToken && (
@@ -358,7 +348,8 @@ export const Toolbar = memo(function Toolbar({
           aria-label={tr('header.activity')}
         >
           <Activity className="h-4 w-4" aria-hidden="true" />
-          {activityRunning && (
+          {/* For work the sweeps pill does not show; what the pill counts is said once. */}
+          {activityRunning && tasks.length === 0 && (
             <span
               data-testid="activity-running"
               className="absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-good"

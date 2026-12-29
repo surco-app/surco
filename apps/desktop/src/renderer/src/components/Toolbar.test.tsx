@@ -453,4 +453,21 @@ describe('Toolbar', () => {
     renderBar()
     expect(screen.queryByTestId('activity-running')).toBeNull()
   })
+
+  // The pill beside it already names the sweep and counts it, so the dot said it twice.
+  it('leaves the activity button unmarked while the pill tells of the work', () => {
+    renderBar({ activityRunning: true, analysis: { done: 2, total: 10 } })
+    expect(screen.getByTestId('sweeps-pill')).toBeInTheDocument()
+    expect(screen.queryByTestId('activity-running')).toBeNull()
+  })
+
+  it('keeps the sweep buttons as they are at rest, so the pill alone tells of the work', () => {
+    renderBar()
+    const rest = ['analyze-quality', 'auto-match'].map((id) => screen.getByTestId(id).className)
+    cleanup()
+    renderBar({ analysis: { done: 2, total: 10 }, matching: { done: 1, total: 4 } })
+    expect(['analyze-quality', 'auto-match'].map((id) => screen.getByTestId(id).className)).toEqual(
+      rest,
+    )
+  })
 })
