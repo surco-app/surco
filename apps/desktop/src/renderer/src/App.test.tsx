@@ -82,7 +82,12 @@ import { headphonesOutput, resetHeadphones } from './lib/headphones'
 import { spellingGroups } from './lib/musicSpelling'
 import { holdPendingEdit } from './lib/pendingEdits'
 import { createQueryClient } from './lib/queryClient'
-import { clearDraggedRows, draggedRows, TREE_NODE_TYPE } from './lib/reorderDrag'
+import {
+  clearDraggedRows,
+  draggedRows,
+  setDraggedDeckTrack,
+  TREE_NODE_TYPE,
+} from './lib/reorderDrag'
 import { reviewRunNow } from './lib/reviewRun'
 import { offerShortcutUndo, takeShortcutUndo } from './lib/shortcutUndo'
 import { claimKeys } from './lib/spaceClaim'
@@ -7970,6 +7975,112 @@ describe('App source playlists', () => {
         i18n.t('commands.addToPrepare'),
       )
       expect(screen.queryByTestId('track-menu-start-session')).toBeNull()
+    })
+
+    const prepareRow = () => screen.getByTestId(`source-node-${PREPARE_ID}`)
+    const dropOnPrepare = (dt = fakeDataTransfer()) => {
+      fireEvent.dragOver(prepareRow(), { dataTransfer: dt })
+      fireEvent.drop(prepareRow(), { dataTransfer: dt })
+    }
+    const holdingCharlie = () => fakePrepare({ rekordbox: [{ path: '/m/c.wav' }] })
+    const finderFile = (path: string) => ({
+      getPathForFile: vi.fn(() => path),
+      store: holdingCharlie(),
+    })
+
+    it('adds the dragged rows as P does', async () => {
+      const editPlaylist = vi.fn<ProgramReads['editPlaylist']>(async () => ({ applied: true }))
+      const store = await open(holdingCharlie(), { dj: djReads({ rekordbox: { editPlaylist } }) })
+      await waitFor(() => expect(figure()).toHaveTextContent('1'))
+      pickOnly('Alpha')
+      fireEvent.click(row('Bravo'), { ctrlKey: true })
+      fireEvent.dragStart(rowWrapper(0), { dataTransfer: fakeDataTransfer() })
+      dropOnPrepare()
+      await waitFor(() => expect(figure()).toHaveTextContent('3'))
+      expect(noticeSaying(i18n.t('notices.preparedMany', { count: 2 }))).toBeDefined()
+      expect(store.lists().rekordbox).toEqual([
+        { path: '/m/c.wav' },
+        { contentId: 'c-l1', path: '/m/a.wav' },
+        { contentId: 'c-l2', path: '/m/b.wav' },
+      ])
+      expect(editPlaylist).not.toHaveBeenCalled()
+      expect(draggedRows()).toBeNull()
+    })
+
+    it('leaves its own rows alone when they are dropped back on it', async () => {
+      const store = full()
+      const add = vi.spyOn(store, 'add')
+      await inPrepare(store)
+      fireEvent.dragStart(rowWrapper(0), { dataTransfer: fakeDataTransfer() })
+      dropOnPrepare()
+      await act(async () => {})
+      expect(add).not.toHaveBeenCalled()
+      expect(notices()).toHaveLength(0)
+      expect(screen.queryByTestId('rekordbox-edit-notice')).toBeNull()
+    })
+
+    it('keeps out a Finder file the library does not have, and tells', async () => {
+      const { store, getPathForFile } = finderFile('/m/x.wav')
+      const add = vi.spyOn(store, 'add')
+      await open(store, { getPathForFile })
+      await waitFor(() => expect(figure()).toHaveTextContent('1'))
+      dropOnPrepare(fakeDataTransfer([new File([''], 'x.wav')]))
+      expect(await screen.findByTestId('rekordbox-edit-notice')).toHaveTextContent(
+        i18n.t('sources.edit.notInCollection', { count: 1 }),
+      )
+      expect(figure()).toHaveTextContent('1')
+      expect(add).not.toHaveBeenCalled()
+      expect(notices()).toHaveLength(0)
+    })
+
+    it('lets in a Finder file the library has', async () => {
+      const { store, getPathForFile } = finderFile('/m/b.wav')
+      await open(store, { getPathForFile })
+      await waitFor(() => expect(figure()).toHaveTextContent('1'))
+      dropOnPrepare(fakeDataTransfer([new File([''], 'b.wav')]))
+      await waitFor(() => expect(figure()).toHaveTextContent('2'))
+      expect(noticeSaying(preparedOne('Bravo'))).toBeDefined()
+      expect(store.lists().rekordbox?.[1]).toEqual({ contentId: 'c-l2', path: '/m/b.wav' })
+      expect(screen.queryByTestId('rekordbox-edit-notice')).toBeNull()
+    })
+
+    // An id only names a track in its own program: in another it can be a different one.
+    it('takes a track from a deck of another program by its file, not by that id', async () => {
+      const store = await open(holdingCharlie(), { getPathForFile: vi.fn(() => '/m/b.wav') })
+      await waitFor(() => expect(figure()).toHaveTextContent('1'))
+      setDraggedDeckTrack({ path: '/m/b.wav', contentId: 'traktor:b', program: 'traktor' })
+      dropOnPrepare()
+      await waitFor(() => expect(figure()).toHaveTextContent('2'))
+      expect(store.lists().rekordbox?.[1]).toEqual({ contentId: 'c-l2', path: '/m/b.wav' })
+    })
+
+    it('keeps a dropped row as the program names it, with its id', async () => {
+      const inProgram = '/m/caf\u00e9.wav'
+      const loaded = '/m/cafe\u0301.wav'
+      const entries = [
+        linked(inProgram, 'l1'),
+        linked('/m/_.mp3', 's1', true),
+        linked('/m/c.wav', 'l3'),
+      ]
+      const store = await open(holdingCharlie(), {
+        pickFiles: vi.fn().mockResolvedValue([loaded, '/m/b.wav', '/m/c.wav']),
+        readTags: vi.fn(async (path: string) => ({
+          title: path === loaded ? 'Alpha' : TITLES[path],
+          artist: 'DJ',
+        })),
+        dj: djReads({
+          rekordbox: {
+            playlist: vi
+              .fn<ProgramReads['playlist']>()
+              .mockImplementation(async (id) => (id === 'h' ? [] : entries)),
+          },
+        }),
+      })
+      fireEvent.dragStart(rowWrapper(0), { dataTransfer: fakeDataTransfer() })
+      dropOnPrepare()
+      await waitFor(() =>
+        expect(store.lists().rekordbox?.[1]).toEqual({ contentId: 'c-l1', path: inProgram }),
+      )
     })
   })
 

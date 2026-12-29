@@ -2488,3 +2488,35 @@ describe('Llevar a', () => {
     expect(screen.queryByTestId('source-tree-take-to')).not.toBeInTheDocument()
   })
 })
+
+describe('SourceTree Prepare as a drop target', () => {
+  // Prepare is Surco's own list, so it takes tracks whatever the library lets Surco write.
+  it('takes tracks dropped on Prepare, even in a library Surco cannot write', () => {
+    const onDropTracks = vi.fn()
+    const onOuterDrop = vi.fn()
+    render(
+      // biome-ignore lint/a11y/noStaticElementInteractions: stands in for the window's own file drop
+      <div onDrop={onOuterDrop}>
+        <SourceTree
+          width={236}
+          title="Traktor"
+          source="traktor"
+          nodes={[{ id: PREPARE_ID, name: 'Prepare', kind: 'playlist', count: 2 }]}
+          failed={false}
+          selectedId={null}
+          onSelect={vi.fn()}
+          prepare={{ onDropTracks }}
+        />
+      </div>,
+    )
+    const node = screen.getByTestId(`source-node-${PREPARE_ID}`)
+    const dt = files('a.wav')
+    fireEvent.dragOver(node, { dataTransfer: dt })
+    expect(node).toHaveAttribute('data-drop-target')
+    expect(screen.getByTestId('source-drop-count')).toHaveTextContent('+1')
+    fireEvent.drop(node, { dataTransfer: dt })
+    expect(onDropTracks).toHaveBeenCalledExactlyOnceWith(dt.files)
+    expect(onOuterDrop).not.toHaveBeenCalled()
+    expect(screen.queryByTestId('source-drop-count')).toBeNull()
+  })
+})

@@ -123,6 +123,7 @@ import { ReviewRunStart } from './components/ReviewRun'
 import { SessionBand } from './components/SessionBand'
 import type { SessionDestination } from './components/SessionWizard'
 import { SidebarPanel } from './components/SidebarPanel'
+import type { PrepareNode } from './components/SourceTree'
 import { flattenPlaylists } from './components/SourceTree'
 import { FOOTER_BAR } from './components/SplitButton'
 import type { Recut, SideResult } from './components/SplitSideModal'
@@ -468,7 +469,7 @@ import { matchStatKey } from './lib/stats'
 import { titleMarksOf } from './lib/titleMarks'
 import { ToastProvider, type ToastReporter } from './lib/toastContext'
 import { dismissToast, dismissToastByExpiry, dismissToastByUser, pushToast } from './lib/toastQueue'
-import { replacedEntryOf, shiftShownIn } from './lib/toReview'
+import { replacedEntryOf, reviewableByPath, shiftShownIn } from './lib/toReview'
 import { tracklistText } from './lib/tracklistText'
 import { closeTransfer, connectTransferFeed } from './lib/transferStore'
 import { latestBackupByPath } from './lib/trashView'
@@ -7094,7 +7095,7 @@ export default function App(): React.JSX.Element {
   // is used whenever the drop brought no files or only those rows' files, so it does not
   // matter whether the OS drag delivers files back to this window; a Finder drop that finds
   // a stale record goes by its own files.
-  const dropOnRekordbox = useStableCallback((node: SourceNode, files: File[]) => {
+  const droppedRefs = (playlistId: string, files: File[]): PlaylistTrackRef[] => {
     const paths = files.map((f) => window.api.getPathForFile(f).normalize('NFC'))
     const byId = new Map(tracksRef.current.map((t) => [t.id, t]))
     const held = (draggedRows() ?? []).flatMap((key) => {
@@ -7109,18 +7110,18 @@ export default function App(): React.JSX.Element {
     clearDraggedRows()
     // The open playlist's own rows let go on its name (a drag to reorder that strayed over
     // the tree) are already in it: the DJ asked for no second copy, and rekordbox adds none.
-    if (fromList && similarTo === null && node.id === browser.playlist?.id) return
+    if (fromList && similarTo === null && playlistId === browser.playlist?.id) return []
     const byPath = new Map(tracksRef.current.map((t) => [t.inputPath.normalize('NFC'), t]))
     // The same for the deck's track let go on the open playlist that holds it.
     if (
       fromDeck &&
       similarTo === null &&
-      node.id === browser.playlist?.id &&
+      playlistId === browser.playlist?.id &&
       listEntries?.some((e) => !e.separator && e.path?.normalize('NFC') === deck.path)
     )
-      return
+      return []
     const deckTrack = fromDeck ? byPath.get(deck.path) : undefined
-    const tracks = fromDeck
+    return fromDeck
       ? [
           {
             ...(deckTrack ? trackRef(deckTrack) : { paths: [deck.path] }),
@@ -7133,11 +7134,67 @@ export default function App(): React.JSX.Element {
             const t = byPath.get(p)
             return t ? trackRef(t) : { paths: [p] }
           })
+  }
+  const dropOnRekordbox = useStableCallback((node: SourceNode, files: File[]) => {
+    const tracks = droppedRefs(node.id, files)
     if (tracks.length > 0)
       void addByHand(node, tracks, (sent, repeats) =>
         editRekordbox({ kind: 'add', playlistId: node.id, tracks: sent, ...repeats }, node.name),
       )
   })
+  // A drop on Prepare takes what P takes: each row as its program names it, and only tracks of
+  // that program's collection.
+  const dropOnPrepare = useStableCallback(async (files: File[]): Promise<void> => {
+    if (!sourceProgram) return
+    const program = sourceProgram
+    const refs = droppedRefs(PREPARE_ID, files)
+    if (refs.length === 0) return
+    // A program Surco cannot write leaves the writes to rekordbox, so an id that came with the
+    // drop (a deck playing from rekordbox) would name another track here.
+    const idOf = (ref: PlaylistTrackRef) => (editProgram === program ? ref.contentId : undefined)
+    const rowPaths = new Map(
+      [...(playlistScope?.contentOf ?? [])].map(([id, contentId]) => [
+        contentId,
+        playlistScope?.rowPathOf.get(id),
+      ]),
+    )
+    const loaded = new Map(tracksRef.current.map((t) => [t.inputPath.normalize('NFC'), t]))
+    const collection = refs.some((ref) => !idOf(ref))
+      ? reviewableByPath(
+          await queryClient.ensureQueryData({
+            queryKey: ['source-playlist', program, ALL_TRACKS_ID],
+            queryFn: readAllTracksOf(program),
+          }),
+        )
+      : new Map<string, SourcePlaylistEntry>()
+    const tracks: PreparedTrack[] = []
+    const titles = new Map<string, string>()
+    let missing = 0
+    for (const ref of refs) {
+      const contentId = idOf(ref)
+      const held = ref.paths
+        .map((path) => collection.get(path.normalize('NFC')))
+        .find((entry) => entry !== undefined)
+      const path = contentId ? (rowPaths.get(contentId) ?? ref.paths[0]) : held?.path
+      if (!path) {
+        missing++
+        continue
+      }
+      tracks.push({ contentId: contentId ?? held?.contentId, path })
+      const track = loaded.get(ref.paths[0].normalize('NFC'))
+      titles.set(path, track ? noticeTitle(track) : baseName(path))
+    }
+    if (missing > 0) {
+      const prefix = SOURCE_PROGRAMS[program].edit?.messagePrefix ?? 'sources.edit.'
+      toastReporter.reportNotice(tr(`${prefix}notInCollection`, { count: missing }))
+    }
+    if (tracks.length > 0)
+      await sendToPrepare(program, tracks, (added) => titles.get(added.path) as string)
+  })
+  const prepareNode = useMemo<PrepareNode | undefined>(
+    () => (sourceProgram === null ? undefined : { onDropTracks: dropOnPrepare }),
+    [sourceProgram, dropOnPrepare],
+  )
   const createInRekordbox = useStableCallback((parentId: string, name: string, folder: boolean) => {
     void editRekordbox({ kind: 'create', parentId, name, folder }, name)
   })
@@ -8826,6 +8883,7 @@ export default function App(): React.JSX.Element {
                   selectTreePlaylist={selectTreePlaylist}
                   editableSource={editableSource}
                   treeEdit={treeEdit}
+                  prepare={prepareNode}
                   smart={smartTree.smart}
                   fixed={fixed}
                   treeUsbProgram={treeUsbProgram}

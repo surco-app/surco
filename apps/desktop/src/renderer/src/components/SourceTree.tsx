@@ -68,6 +68,10 @@ export function flattenPlaylists(
   ])
 }
 
+export interface PrepareNode {
+  onDropTracks: (files: File[]) => void
+}
+
 export const SourceTree = memo(function SourceTree({
   width,
   title,
@@ -89,6 +93,7 @@ export const SourceTree = memo(function SourceTree({
   takeTargets = [],
   compactSearch = false,
   smart,
+  prepare: prepareNode,
 }: {
   width: number
   title: string
@@ -121,6 +126,8 @@ export const SourceTree = memo(function SourceTree({
     crates?: true
     folders?: false
   }
+  // Surco's own list, which takes tracks in any DJ program, written by Surco or not.
+  prepare?: PrepareNode
   // Playlists the library keeps for itself (Traktor's Preparation, HISTORY…): 'tracks-only'
   // takes tracks but is never renamed or deleted; 'locked' takes nothing.
   fixed?: (node: SourceNode) => 'locked' | 'tracks-only' | null
@@ -668,9 +675,14 @@ export const SourceTree = memo(function SourceTree({
       else setDropAt({ parentId, beforeId: next, inside: false, folders })
     }
     const insideHere = dropAt?.inside === true && dropAt.parentId === node.id
+    const takeTracks = prepare
+      ? prepareNode?.onDropTracks
+      : dropEdit && !isFolder
+        ? (files: File[]) => dropEdit.onDropTracks(node, files)
+        : undefined
     const dragOver = (e: React.DragEvent): void => {
       if (isTreeNodeDrag(e)) nodeDragOver(e)
-      else if (dropEdit && !isFolder && carriesTracks(e)) {
+      else if (takeTracks && carriesTracks(e)) {
         e.preventDefault()
         setDropOn({ id: node.id, count: dropCount(e) })
       }
@@ -678,11 +690,11 @@ export const SourceTree = memo(function SourceTree({
     const drop = (e: React.DragEvent): void => {
       if (isTreeNodeDrag(e)) {
         if (edit?.onMove) dropNode(e)
-      } else if (dropEdit && !isFolder && carriesTracks(e)) {
+      } else if (takeTracks && carriesTracks(e)) {
         e.preventDefault()
         e.stopPropagation()
         setDropOn(null)
-        dropEdit.onDropTracks(node, Array.from(e.dataTransfer.files))
+        takeTracks(Array.from(e.dataTransfer.files))
       }
     }
     return (
