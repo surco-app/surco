@@ -4330,6 +4330,7 @@ describe('App auto-match in a DJ library tab', () => {
             .fn<ProgramReads['tree']>()
             .mockResolvedValue([{ id: '7', name: 'Friday', kind: 'playlist', count: 2 }]),
           recentCount: vi.fn<ProgramReads['recentCount']>().mockResolvedValue(0),
+          trackCount: vi.fn<ProgramReads['trackCount']>().mockResolvedValue(2),
           playlist: vi.fn<ProgramReads['playlist']>().mockResolvedValue([
             { path: '/m/a.wav', separator: false, meta: {}, contentId: 'engine:11' },
             { path: '/m/b.wav', separator: false, meta: {}, contentId: 'engine:12' },
@@ -4363,14 +4364,37 @@ describe('App auto-match in a DJ library tab', () => {
     expect(screen.queryAllByTestId('track-automatched')).toHaveLength(0)
   })
 
-  // With one row picked, the button means that row: matching the whole playlist instead
-  // would rewrite tags the DJ never pointed at.
-  it('matches only the selected row when the button is pressed in a library tab', async () => {
+  // The row open in the editor is not a choice of what to match: like Analyze beside it, the
+  // button takes the open playlist, and its name says so.
+  it('matches the open playlist when the button is pressed, whichever row is open', async () => {
     const search = vi
       .fn<Api['search']>()
       .mockResolvedValue([{ provider: 'discogs', id: 1, title: 'Artist - Album' }])
     withEngine(search)
     await openFriday()
+    fireEvent.click(screen.getAllByTestId('track-row')[0])
+    expect(screen.getByTestId('auto-match')).toHaveAccessibleName(
+      'Auto-match · 2 tracks in “Friday”',
+    )
+    fireEvent.click(screen.getByTestId('auto-match'))
+
+    await waitFor(() => expect(screen.getAllByTestId('track-automatched')).toHaveLength(2))
+  })
+
+  // One press over a whole collection would send thousands of searches, so there the button
+  // waits for the rows it should take.
+  it('matches only the selected row in All tracks, and asks for one first', async () => {
+    const search = vi
+      .fn<Api['search']>()
+      .mockResolvedValue([{ provider: 'discogs', id: 1, title: 'Artist - Album' }])
+    withEngine(search)
+    await openFriday()
+    fireEvent.click(screen.getByTestId(`source-node-${ALL_TRACKS_ID}`))
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+    expect(screen.getByTestId('auto-match')).toBeDisabled()
+    expect(screen.getByTestId('auto-match')).toHaveAccessibleName(
+      'Auto-match · Select the tracks first',
+    )
     fireEvent.click(screen.getAllByTestId('track-row')[0])
     fireEvent.click(screen.getByTestId('auto-match'))
 
@@ -17371,7 +17395,7 @@ describe('App background measuring', () => {
   // "Rejilla mal" decodes each rekordbox row against its grid. It belongs to the analysis like
   // the rest: with Analyze on import it runs by itself, without the user having to know that
   // picking the filter is what starts it.
-  function openRekordbox(autoAnalyze: boolean) {
+  function openRekordbox(autoAnalyze: boolean, names = ['a', 'b']) {
     const measureGrid = vi.fn<Api['cues']['trackCues']>().mockResolvedValue(null)
     setApi({
       getSettings: vi.fn().mockResolvedValue(settings({ autoAnalyze })),
@@ -17381,10 +17405,14 @@ describe('App background measuring', () => {
           tree: vi
             .fn<ProgramReads['tree']>()
             .mockResolvedValue([{ id: 'f', name: 'Factory', kind: 'playlist', count: 2 }]),
-          playlist: vi.fn<ProgramReads['playlist']>().mockResolvedValue([
-            { path: '/m/a.wav', separator: false, meta: {}, contentId: '41' },
-            { path: '/m/b.wav', separator: false, meta: {}, contentId: '42' },
-          ]),
+          playlist: vi.fn<ProgramReads['playlist']>().mockResolvedValue(
+            names.map((name, i) => ({
+              path: `/m/${name}.wav`,
+              separator: false,
+              meta: {},
+              contentId: `4${i + 1}`,
+            })),
+          ),
         },
       }),
       cues: {
@@ -17431,6 +17459,28 @@ describe('App background measuring', () => {
     expect(screen.getByTestId('analyze-quality')).not.toHaveAccessibleName(
       i18n.t('header.allAnalyzed'),
     )
+  })
+
+  // Several rows picked have only their own grids checked: counted against the whole playlist
+  // they never added up, and the button offered to analyse what already was.
+  it('calls the selected tracks analysed once theirs are, though the playlist has more', async () => {
+    openRekordbox(false, ['a', 'b', 'c'])
+    const client = await renderApp()
+    fireEvent.click(await screen.findByTestId('source-rail-rekordbox'))
+    fireEvent.click(await screen.findByTestId('source-node-f'))
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(3))
+    // A library reopened with its quality known, so the grids are all that is left to count.
+    act(() => {
+      for (const name of ['a', 'b', 'c'])
+        client.setQueryData(['spectrumVerdict', `/m/${name}.wav`], {
+          cutoffHz: 16000,
+          sampleRateHz: 44100,
+        })
+    })
+    fireEvent.click(screen.getAllByTestId('track-row')[0])
+    fireEvent.click(screen.getAllByTestId('track-row')[1], { shiftKey: true })
+    await waitFor(() => expect(screen.getByTestId('analyze-quality')).toBeDisabled())
+    expect(screen.getByTestId('analyze-quality')).toHaveAccessibleName(i18n.t('header.allAnalyzed'))
   })
 })
 
@@ -27314,6 +27364,22 @@ describe('App list review', () => {
     )
   })
 
+  // Review sits beside Analyze and Match, and takes the same rows they do.
+  it('reviews the selected tracks when several are selected, and says so', async () => {
+    listApi()
+    await renderApp()
+    const rows = await addThree()
+    fireEvent.click(rows[0])
+    fireEvent.click(rows[1], { shiftKey: true })
+    expect(screen.getByTestId('toolbar-review')).toHaveAccessibleName(
+      'Review metadata · 2 selected',
+    )
+    fireEvent.click(screen.getByTestId('toolbar-review'))
+    expect(await screen.findByTestId('list-review-scope')).toHaveTextContent(
+      /^2 tracks in the list$/,
+    )
+  })
+
   // No source open, the review is the list's, and the line says it writes the files.
   it('says under Review metadata that it changes the files of the whole list', async () => {
     listApi()
@@ -27327,9 +27393,9 @@ describe('App list review', () => {
   })
 
   // A rekordbox playlist is the crate the DJ is working on: the review finds what is wrong in
-  // it, not in every file that ever passed through the list, and it keeps to the rows the
-  // menu named even when another playlist is picked while it is open.
-  it('reviews only the open rekordbox playlist and keeps to it when another one is picked', async () => {
+  // it, not in every file that ever passed through the list. Picking another playlist is
+  // asking for its tracks: the review left open showed the old playlist's under the new name.
+  it('reviews only the open rekordbox playlist and gives way to another one picked', async () => {
     const entry = (path: string) => ({ path, separator: false, meta: {} })
     listApi({
       dj: djReads({
@@ -27363,16 +27429,72 @@ describe('App list review', () => {
     expect(await screen.findByTestId('music-review-all-clear')).toBeInTheDocument()
 
     fireEvent.click(screen.getByTestId('source-node-g'))
-    await act(async () => {})
-    expect(screen.getByTestId('list-review-scope')).toHaveTextContent(/^2 tracks in “Factory”$/)
-    expect(screen.getByTestId('music-review-all-clear')).toBeInTheDocument()
-
-    fireEvent.click(screen.getByTestId('music-review-close'))
     await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
+    expect(screen.queryByTestId('music-review')).not.toBeInTheDocument()
+
     runMenu('list-review')
     expect(await screen.findByTestId('list-review-scope')).toHaveTextContent(
       /^1 track in “Closing”$/,
     )
+
+    // The playlist already open is as much a way back to its tracks as any other.
+    fireEvent.click(screen.getByTestId('source-node-g'))
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
+
+    // So is the rail, which already closes Copias.
+    runMenu('list-review')
+    await screen.findByTestId('list-review-scope')
+    fireEvent.click(screen.getByTestId('source-rail-tracks'))
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(3))
+  })
+
+  // Closing mid-write would hide what the review is still writing to the files, and its
+  // result with it.
+  it('stays open while it applies when a playlist is picked, and gives way once it is done', async () => {
+    const entry = (path: string) => ({ path, separator: false, meta: {} })
+    let finish = (): void => {}
+    listApi({
+      applyListFixes: vi.fn(
+        () =>
+          new Promise((resolve) => {
+            finish = () => resolve([])
+          }),
+      ),
+      dj: djReads({
+        rekordbox: {
+          available: vi.fn<ProgramReads['available']>().mockResolvedValue(true),
+          tree: vi.fn<ProgramReads['tree']>().mockResolvedValue([
+            { id: 'f', name: 'Factory', kind: 'playlist', count: 3 },
+            { id: 'g', name: 'Closing', kind: 'playlist', count: 1 },
+          ]),
+          playlist: vi.fn<ProgramReads['playlist']>(async (id) =>
+            id === 'f'
+              ? [entry('/music/a.wav'), entry('/music/b.wav'), entry('/music/c.wav')]
+              : [entry('/music/c.wav')],
+          ),
+        },
+      }),
+    })
+    await renderApp()
+    await addThree()
+    fireEvent.click(await screen.findByTestId('source-rail-rekordbox'))
+    fireEvent.click(await screen.findByTestId('source-node-f'))
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(3))
+    runMenu('list-review')
+    await stageGroup()
+    fireEvent.click(screen.getByTestId('music-review-apply'))
+    fireEvent.click(await screen.findByTestId('music-review-confirm-apply'))
+    await waitFor(() => expect(window.api.applyListFixes).toHaveBeenCalled())
+
+    fireEvent.click(screen.getByTestId('source-node-g'))
+    await act(async () => {})
+    expect(screen.getByTestId('music-review')).toBeInTheDocument()
+
+    await act(async () => finish())
+    await screen.findByTestId('music-review-done')
+    fireEvent.click(screen.getByTestId('source-node-g'))
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
+    expect(screen.queryByTestId('music-review')).not.toBeInTheDocument()
   })
 })
 

@@ -6,7 +6,6 @@ import { PREPARE_ID } from '../../../shared/prepare'
 import { RECENTLY_ADDED_ID } from '../../../shared/recentlyAdded'
 import { TO_REVIEW_ID } from '../../../shared/toReview'
 import type {
-  PlaylistSource,
   PlaysByYear,
   Settings,
   SourcePlaylistEntry,
@@ -510,8 +509,10 @@ export function listScopeFlags({
 }
 
 export interface ToolbarScopeContext {
-  source: PlaylistSource | null
-  visibleTracks: TrackItem[]
+  // All tracks of a program or of Music is open: too much to match with one press.
+  wholeCollection: boolean
+  // The several rows selected, or the rows on screen.
+  bulkTracks: TrackItem[]
   selectedTracks: TrackItem[]
   scopeTracks: TrackItem[]
   settings: Settings | null
@@ -527,15 +528,15 @@ export interface ToolbarScope {
 }
 
 export function toolbarScopeFlags({
-  source,
-  visibleTracks,
+  wholeCollection,
+  bulkTracks,
   selectedTracks,
   scopeTracks,
   settings,
   eligibleCount,
   batching,
 }: ToolbarScopeContext): ToolbarScope {
-  const autoMatchButtonTracks = source === null ? visibleTracks : selectedTracks
+  const autoMatchButtonTracks = wholeCollection ? selectedTracks : bulkTracks
   // Auto-match is on but the provider can't run (no Discogs token): the sweep silently does
   // nothing, so the toolbar button turns into a live "add a token" fix instead of a greyed
   // dead end. Only with tracks loaded — nothing to match on an empty list.

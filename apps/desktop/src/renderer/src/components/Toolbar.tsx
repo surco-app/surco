@@ -49,6 +49,10 @@ interface Props {
   needsToken: boolean
   tokenMissing: boolean
   autoMatchable: number
+  // Which tracks each button takes ("3 tracks in “Prepare”"), said after its verb.
+  bulkScope: string
+  matchScope: string
+  reviewScope: string
   onAnalyzeAll: () => void
   onCancelAnalyze: () => void
   onAutoMatch: () => void
@@ -100,6 +104,9 @@ export const Toolbar = memo(function Toolbar({
   needsToken,
   tokenMissing,
   autoMatchable,
+  bulkScope,
+  matchScope,
+  reviewScope,
   onAnalyzeAll,
   onCancelAnalyze,
   onAutoMatch,
@@ -131,6 +138,14 @@ export const Toolbar = memo(function Toolbar({
     return `${label} · ${count}`
   }
   const analysisLabel = spoken('analyze')
+  const analyzeName = allAnalyzed
+    ? tr('header.allAnalyzed')
+    : `${tr('header.analyzeQuality')} · ${bulkScope}`
+  const matchName =
+    needsToken || tokenMissing
+      ? tr('header.autoMatchNoToken')
+      : `${tr('header.autoMatch')} · ${matchScope}`
+  const reviewName = `${tr('header.menu.review')} · ${reviewScope}`
   return (
     <header
       className="@container flex h-12 shrink-0 items-center justify-between border-b border-[var(--color-line)] pr-3 pl-24"
@@ -171,13 +186,7 @@ export const Toolbar = memo(function Toolbar({
               data-testid="analyze-quality"
               onClick={analysis ? onCancelAnalyze : onAnalyzeAll}
               disabled={!analysis && allAnalyzed}
-              aria-label={
-                analysis
-                  ? tr('header.cancelAnalyze')
-                  : allAnalyzed
-                    ? tr('header.allAnalyzed')
-                    : tr('header.analyzeQuality')
-              }
+              aria-label={analysis ? tr('header.cancelAnalyze') : analyzeName}
               className="press group relative flex h-8 items-center justify-center gap-1.5 rounded-lg px-2.5 text-xs font-medium hover:bg-[var(--color-hover)] text-fg-muted hover:text-fg disabled:opacity-40"
             >
               {analysisSlowed ? (
@@ -189,10 +198,7 @@ export const Toolbar = memo(function Toolbar({
                   sweeps keep their icons, and the words stay in the tooltip and the name. */}
               <span className="@max-[70rem]:sr-only">{tr('header.analyzeQualityLabel')}</span>
               <Tooltip
-                label={
-                  analysisLabel ||
-                  (allAnalyzed ? tr('header.allAnalyzed') : tr('header.analyzeQuality'))
-                }
+                label={analysisLabel || analyzeName}
                 hint={analysis ? undefined : hintFor('analyze-quality')}
                 align="end"
               />
@@ -209,13 +215,7 @@ export const Toolbar = memo(function Toolbar({
                 !matching && !needsToken && !tokenMissing && (!canAutoMatch || autoMatchable === 0)
               }
               // Mid-run a press cancels, so the name has to say that and not offer the start.
-              aria-label={
-                matching
-                  ? tr('header.cancelAutoMatch')
-                  : needsToken || tokenMissing
-                    ? tr('header.autoMatchNoToken')
-                    : tr('header.autoMatch')
-              }
+              aria-label={matching ? tr('header.cancelAutoMatch') : matchName}
               className="press group relative flex h-8 items-center justify-center gap-1.5 rounded-lg px-2.5 text-xs font-medium hover:bg-[var(--color-hover)] text-fg-muted hover:text-fg disabled:opacity-40"
             >
               <Sparkles className="h-4 w-4" aria-hidden="true" />
@@ -231,13 +231,7 @@ export const Toolbar = memo(function Toolbar({
                 <span className="@max-[70rem]:sr-only">{tr('header.autoMatchLabel')}</span>
               )}
               <Tooltip
-                label={
-                  matching
-                    ? spoken('match')
-                    : needsToken || tokenMissing
-                      ? tr('header.autoMatchNoToken')
-                      : tr('header.autoMatch')
-                }
+                label={matching ? spoken('match') : matchName}
                 hint={matching || needsToken || tokenMissing ? undefined : hintFor('auto-match')}
                 align="end"
               />
@@ -247,12 +241,12 @@ export const Toolbar = memo(function Toolbar({
               data-testid="toolbar-review"
               onClick={onReview}
               disabled={!canReview}
-              aria-label={tr('header.menu.review')}
+              aria-label={reviewName}
               className="press group relative flex h-8 items-center justify-center gap-1.5 rounded-lg px-2.5 text-xs font-medium text-fg-muted hover:bg-[var(--color-hover)] hover:text-fg disabled:opacity-40"
             >
               <SpellCheck className="h-4 w-4" aria-hidden="true" />
               <span className="@max-[70rem]:sr-only">{tr('header.reviewLabel')}</span>
-              <Tooltip label={tr('header.menu.review')} hint={hintFor('list-review')} align="end" />
+              <Tooltip label={reviewName} hint={hintFor('list-review')} align="end" />
             </button>
           </>
         )}

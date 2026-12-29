@@ -66,6 +66,7 @@ describe('MusicReviewProvider', () => {
       <QueryClientProvider client={client}>
         <MusicReviewProvider
           open
+          applyingRef={{ current: false }}
           filter="duplicates"
           ignored={[]}
           saveIgnored={vi.fn()}
@@ -108,6 +109,7 @@ describe('MusicReviewProvider', () => {
         <div data-testid="app">
           <MusicReviewProvider
             open
+            applyingRef={{ current: false }}
             filter="duplicates"
             ignored={[]}
             saveIgnored={vi.fn()}

@@ -27,6 +27,7 @@ export function SidebarPanel({
   showRailNames,
   toggleRailNames,
   setCopiesOpen,
+  closeReview,
   selectSource,
   saveSettings,
   hiddenSources,
@@ -63,6 +64,7 @@ export function SidebarPanel({
   showRailNames: boolean
   toggleRailNames: () => void
   setCopiesOpen: React.Dispatch<React.SetStateAction<CopiesOpening | null>>
+  closeReview: () => void
   selectSource: (next: PlaylistSource | null) => Selection
   saveSettings: (patch: Partial<Settings>) => void
   hiddenSources: PlaylistSource[]
@@ -94,6 +96,7 @@ export function SidebarPanel({
 }): React.JSX.Element {
   const pick = (next: PlaylistSource | null): void => {
     setCopiesOpen(null)
+    closeReview()
     selectSource(next)
   }
   return (

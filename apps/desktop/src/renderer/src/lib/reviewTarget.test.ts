@@ -4,7 +4,9 @@ import type { SourcePlaylistEntry } from '../../../shared/types'
 import i18n from '../i18n'
 import type { TrackItem } from '../types'
 import {
+  bulkScopeLabel,
   duplicatesDetail,
+  narrowedTarget,
   type ReviewOpening,
   reviewDetail,
   reviewOpening,
@@ -92,6 +94,85 @@ describe('reviewTarget', () => {
   })
 })
 
+// Review sits beside Analyze and Match, which act on the rows a filter leaves or on a
+// selection: it reads those same rows, or the three would mean different tracks.
+describe('narrowedTarget', () => {
+  const whole = {
+    kind: 'playlist' as const,
+    name: 'Factory',
+    paths: new Set(['/m/a.wav', '/m/b.wav']),
+    count: 2,
+  }
+
+  const both = [row('/m/a.wav'), row('/m/b.wav')]
+
+  // The whole list is read live when the review loads; pinning it to today's paths would
+  // leave out what the folder watcher brings in.
+  it('is the target itself while nothing narrows the rows', () => {
+    expect(narrowedTarget(whole, both, both, [])).toBe(whole)
+    const list = { kind: 'list' as const, count: 1 }
+    expect(narrowedTarget(list, [row('/m/a.wav')], [row('/m/a.wav')], undefined)).toBe(list)
+  })
+
+  it('keeps only the narrowed rows of a playlist or of the list', () => {
+    expect(narrowedTarget(whole, [row('/m/b.wav')], both, [])).toEqual({
+      kind: 'playlist',
+      name: 'Factory',
+      paths: new Set(['/m/b.wav']),
+      count: 1,
+      narrowed: true,
+    })
+    expect(narrowedTarget({ kind: 'list', count: 2 }, [row('/m/b.wav')], both, undefined)).toEqual({
+      kind: 'playlist',
+      name: null,
+      paths: new Set(['/m/b.wav']),
+      count: 1,
+      narrowed: true,
+    })
+  })
+
+  // macOS hands paths over decomposed and Music composed: the same file must still match.
+  it('keeps the Music IDs of the narrowed rows, whatever the accents are written with', () => {
+    const target = { kind: 'music' as const, name: '2K', ids: new Set(['A1', 'B1']), count: 2 }
+    const entries = [music('/m/é.wav'.normalize('NFC'), 'A1'), music('/m/b.wav', 'B1')]
+    expect(
+      narrowedTarget(
+        target,
+        [row('/m/é.wav'.normalize('NFD'))],
+        [row('/m/é.wav'.normalize('NFD')), row('/m/b.wav')],
+        entries,
+      ),
+    ).toEqual({
+      kind: 'music',
+      name: '2K',
+      ids: new Set(['A1']),
+      count: 1,
+      narrowed: true,
+    })
+  })
+
+  // With the drive unplugged Music still lists the tracks and no row lands for them. Nothing
+  // was filtered out, so the review reads them all by ID, as Music does.
+  it('keeps the Music entries that have no row while nothing narrows the list', () => {
+    const target = { kind: 'music' as const, name: '2K', ids: new Set(['A1', 'B1']), count: 2 }
+    const entries = [music('/m/a.wav', 'A1'), music('/nas/b.wav', 'B1')]
+    expect(narrowedTarget(target, [row('/m/a.wav')], [row('/m/a.wav')], entries)).toBe(target)
+    expect(narrowedTarget(target, [], [], entries)).toBe(target)
+  })
+})
+
+describe('bulkScopeLabel', () => {
+  it('says how many tracks a toolbar button takes, and from where', () => {
+    expect(bulkScopeLabel(tr, { count: 1, name: 'Prepare', selected: false })).toBe(
+      '1 track in “Prepare”',
+    )
+    expect(bulkScopeLabel(tr, { count: 71, name: null, selected: false })).toBe(
+      '71 tracks in the list',
+    )
+    expect(bulkScopeLabel(tr, { count: 3, name: 'Prepare', selected: true })).toBe('3 selected')
+  })
+})
+
 describe('reviewOpening', () => {
   const musicTarget = { kind: 'music' as const, name: '2K', ids: new Set(['A1']), count: 1 }
 
@@ -145,6 +226,21 @@ describe('reviewDetail', () => {
       'The 406 tracks in “2K”. Changes Apple Music and the files',
     )
     expect(duplicatesDetail(tr, '2K')).toBe('From “2K” across your whole Music library')
+  })
+
+  // "The 3 tracks in Factory" would be false of a playlist of 70 with a filter on.
+  it('does not claim the whole playlist when the rows are narrowed', () => {
+    const narrowed = { name: 'Factory', count: 3, narrowed: true as const }
+    expect(
+      reviewDetail(
+        tr,
+        { ...narrowed, kind: 'playlist', paths: new Set() },
+        '3 tracks in “Factory”',
+      ),
+    ).toBe('3 tracks in “Factory”. Changes the files')
+    expect(reviewDetail(tr, { ...narrowed, kind: 'music', ids: new Set() }, '3 selected')).toBe(
+      '3 selected. Changes Apple Music and the files',
+    )
   })
 
   // English sends 0 to _other: without _zero the disabled item would read "The 0 tracks".
