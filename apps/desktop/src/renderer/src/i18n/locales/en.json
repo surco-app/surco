@@ -1080,7 +1080,6 @@
     "loudnessGradeGood": "Good",
     "loudnessGradeWarn": "So-so",
     "loudnessGradeBad": "Out of range",
-    "loudnessEstimateSame": "=",
     "spectrumAlt": "Frequency spectrogram of the track",
     "spectrumCutoff": "cutoff ~{{cutoff}}",
     "spectrumHighs": "highs to ~{{cutoff}}",
@@ -2011,6 +2010,8 @@
     "finding": {
       "room": "There is room to go up {{gain}} dB without the limiter.",
       "full": "There is no room to raise it without the limiter.",
+      "roomDetail": "Its loudest sample is at {{peak}} dBFS. {{gain}} dB more takes it to {{target}}. The whole track goes up by the same amount, so nothing is limited.",
+      "fullDetail": "Its loudest sample is at {{peak}} dBFS. A raise without the limiter stops at {{target}}, and Surco only offers it from {{min}} dB up.",
       "apply": "Raise {{gain}} dB",
       "applied": "Applied"
     },
@@ -2018,8 +2019,11 @@
       "none": "It stays as it is.",
       "gain": "Moves the whole track {{gain}} dB evenly, without the limiter.",
       "perChannel": "Takes each channel to {{peak}} dB separately, without the limiter.",
-      "limited": "Moves it {{gain}} dB and the limiter holds back up to {{over}} dB of peaks.",
-      "limitedTouch": "Moves it {{gain}} dB and the limiter barely grazes the peaks."
+      "limited": "Moves it {{gain}} dB. The limiter holds back up to {{over}} dB of peaks, at the cost of a little punch.",
+      "limitedLight": "Moves it {{gain}} dB. The limiter trims up to {{over}} dB off the sharpest peaks, too little to hear.",
+      "limitedTouch": "Moves it {{gain}} dB and the limiter barely grazes the peaks.",
+      "detail": "Its peaks would pass the ceiling by {{over}} dB, so the limiter holds them at {{peak}} dBTP. Surco measures the file and, if it still crosses, renders it again with the peaks held lower, so it can land a little under {{lufs}} LUFS.",
+      "detailTouch": "Its peaks would land right on the {{peak}} dBTP ceiling, so the limiter barely acts. Surco measures the file and, if it still crosses, renders it again with the peaks held lower, so it can land a little under {{lufs}} LUFS."
     },
     "row": {
       "none": "Original loudness",

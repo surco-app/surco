@@ -785,12 +785,55 @@ describe('NormalizeSection outcome', () => {
 
   // By how much says how hard the limiter works on this track, which decides whether a loud
   // target is worth the punch it trades. +3.3 dB lands the -3.3 peak at 0.0, 1 dB over.
-  it('says how much of the peaks the limiter holds back', async () => {
+  it('says how much of the peaks the limiter holds back, and that so little is not heard', async () => {
     const line = await outcome({ ...cfg, mode: 'loudness', targetLufs: -13 })
     expect(line).toHaveAttribute('data-plan', 'limited')
     expect(line).toHaveTextContent(
-      'Moves it +3.3 dB and the limiter holds back up to 1.0 dB of peaks.',
+      'Moves it +3.3 dB. The limiter trims up to 1.0 dB off the sharpest peaks, too little to hear.',
     )
+    expect(screen.queryByTestId('normalize-outcome-mark')).not.toBeInTheDocument()
+  })
+
+  // Past 3 dB the limiter no longer shaves tips only: the loudest hits lose punch, and a DJ
+  // picking a hot target has to see that without opening anything. +7.3 dB lands the -3.3
+  // peak at 4.0, 5 dB over the ceiling.
+  it('warns of the punch a hard-working limiter costs', async () => {
+    const line = await outcome({ ...cfg, mode: 'loudness', targetLufs: -9 })
+    expect(line).toHaveTextContent(
+      'Moves it +7.3 dB. The limiter holds back up to 5.0 dB of peaks, at the cost of a little punch.',
+    )
+    expect(screen.getByTestId('normalize-outcome-mark')).toBeInTheDocument()
+  })
+
+  // A user wrote in missing the note that told him where the peaks end and why a file can
+  // land under its target. It is one hover or one Tab away, with this track's figures.
+  it('keeps the whole mechanism one focus away', async () => {
+    const line = await outcome({ ...cfg, mode: 'loudness', targetLufs: -9 })
+    act(() => line.focus())
+    expect(screen.getByRole('tooltip')).toHaveTextContent(
+      'Its peaks would pass the ceiling by 5.0 dB, so the limiter holds them at -1.0 dBTP. Surco measures the file and, if it still crosses, renders it again with the peaks held lower, so it can land a little under -9.0 LUFS.',
+    )
+  })
+
+  // "Pass the ceiling by 0.0 dB" is the figure that once read as if nothing passed.
+  it('explains a graze without a figure that rounds to zero', async () => {
+    const line = await outcome(
+      { ...cfg, mode: 'loudness', targetLufs: -15 },
+      { integratedLufs: -14.85, truePeakDb: -0.82 },
+    )
+    act(() => line.focus())
+    const tip = screen.getByRole('tooltip')
+    expect(tip).toHaveTextContent('Its peaks would land right on the -1.0 dBTP ceiling')
+    expect(tip).not.toHaveTextContent('0.0')
+  })
+
+  // Nothing is held, so there is no mechanism to tell and no stop for the keyboard.
+  it('has nothing more to tell when the limiter stays out', async () => {
+    const line = await outcome(
+      { ...cfg, mode: 'loudness', targetLufs: -13 },
+      { integratedLufs: -18.2, truePeakDb: -6.5 },
+    )
+    expect(line).not.toHaveAttribute('tabindex')
   })
 
   // A user sent a screenshot reading "pass the ceiling by 0.0 dB": the peak was a few
@@ -957,7 +1000,7 @@ describe('NormalizeSection height', () => {
         return room
       }),
     )
-    expect(seen[0].reserved.length).toBe(showHints ? 7 : 2)
+    expect(seen[0].reserved.length).toBe(showHints ? 8 : 2)
     for (const room of seen) expect(room).toEqual(seen[0])
   })
 

@@ -1080,7 +1080,6 @@
     "loudnessGradeGood": "Bien",
     "loudnessGradeWarn": "Regular",
     "loudnessGradeBad": "Fuera de rango",
-    "loudnessEstimateSame": "=",
     "spectrumAlt": "Espectrograma de frecuencias de la pista",
     "spectrumCutoff": "corte ~{{cutoff}}",
     "spectrumHighs": "agudos hasta ~{{cutoff}}",
@@ -2011,6 +2010,8 @@
     "finding": {
       "room": "Hay margen para subir {{gain}} dB sin limitador.",
       "full": "No queda margen para subirla sin limitador.",
+      "roomDetail": "Su muestra más alta está en {{peak}} dBFS. Con {{gain}} dB más llega a {{target}}. Toda la pista sube lo mismo, así que nada se limita.",
+      "fullDetail": "Su muestra más alta está en {{peak}} dBFS. Subir sin limitador llega hasta {{target}}, y Surco solo lo ofrece a partir de {{min}} dB.",
       "apply": "Subir {{gain}} dB",
       "applied": "Aplicado"
     },
@@ -2018,8 +2019,11 @@
       "none": "Se queda como está.",
       "gain": "Cambia toda la pista {{gain}} dB por igual, sin limitador.",
       "perChannel": "Lleva cada canal a {{peak}} dB por separado, sin limitador.",
-      "limited": "Cambia {{gain}} dB y el limitador contiene hasta {{over}} dB de picos.",
-      "limitedTouch": "Cambia {{gain}} dB y el limitador apenas roza los picos."
+      "limited": "Cambia {{gain}} dB. El limitador contiene hasta {{over}} dB de picos, con algo menos de pegada.",
+      "limitedLight": "Cambia {{gain}} dB. El limitador recorta hasta {{over}} dB de las puntas más afiladas, no se oye.",
+      "limitedTouch": "Cambia {{gain}} dB y el limitador apenas roza los picos.",
+      "detail": "Sus picos pasarían del techo en {{over}} dB, así que el limitador los frena en {{peak}} dBTP. Surco mide el archivo y, si aun así pasa, lo repite con los picos más abajo, así que puede quedar algo por debajo de {{lufs}} LUFS.",
+      "detailTouch": "Sus picos quedarían justo en el techo de {{peak}} dBTP, así que el limitador apenas actúa. Surco mide el archivo y, si aun así pasa, lo repite con los picos más abajo, así que puede quedar algo por debajo de {{lufs}} LUFS."
     },
     "row": {
       "none": "Volumen original",
