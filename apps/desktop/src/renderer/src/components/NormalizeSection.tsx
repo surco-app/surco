@@ -29,7 +29,7 @@ import { SectionBody } from './SectionBody'
 import { SectionHeader } from './SectionHeader'
 import { SECTION_ROOT } from './SectionStrip'
 import { Tooltip } from './Tooltip'
-import { WaveformCompare, WaveformSolo } from './WaveformCompare'
+import { type CompareView, WaveformCompare, WaveformSolo } from './WaveformCompare'
 
 interface Props {
   value: NormalizeConfig
@@ -245,6 +245,12 @@ export function NormalizeSection({
   }
   // Shared by the preview and the pair so swapping one for the other keeps the wave's height.
   const waveSplit = useState(false)
+  const compareView = useState<CompareView>('side')
+  const [toolsSlot, setToolsSlot] = useState<HTMLElement | null>(null)
+  const [fadeSlot, setFadeSlot] = useState<HTMLElement | null>(null)
+  // The overlaid pair puts its fade where the sentence goes, which by then only repeats what
+  // the figures measured.
+  const fading = compare !== null && compareView[0] === 'overlay'
   // Its row stays when it does not apply, so an option never changes the section's height.
   const cueWarning = (
     <p
@@ -281,6 +287,15 @@ export function NormalizeSection({
         }
         summaryTestId="normalize-row-sentence"
         summaryMuted={mixed || value.mode === 'none'}
+        right={
+          single && (
+            <span
+              ref={setToolsSlot}
+              data-testid="normalize-tools"
+              className="flex shrink-0 items-center gap-2"
+            />
+          )
+        }
       />
       <SectionBody open={open}>
         {isMulti ? (
@@ -305,6 +320,9 @@ export function NormalizeSection({
                 enabled
                 clipDb={clipDb}
                 splitState={waveSplit}
+                viewState={compareView}
+                toolsSlot={toolsSlot}
+                fadeSlot={fadeSlot}
               />
             ) : (
               <WaveformSolo
@@ -316,6 +334,7 @@ export function NormalizeSection({
                 trim={item.trim}
                 durationSec={item.duration}
                 splitState={waveSplit}
+                toolsSlot={toolsSlot}
               />
             )}
             {/* One sentence at a time in one cell: what the track allows while nothing is picked,
@@ -324,12 +343,18 @@ export function NormalizeSection({
               data-testid="normalize-verdict"
               className="mt-2 grid text-xs text-fg-muted tabular-nums"
             >
-              <NormalizeFinding samplePeakDb={roomPeakDb} onApply={applyRoom} />
+              {/* Raised only while it holds the fade: the emptied sentences lie over it, and an
+                  empty slot over them would take the clicks of the suggestion. */}
+              <div
+                ref={setFadeSlot}
+                className={`col-start-1 row-start-1 ${fading ? 'relative z-10' : ''}`}
+              />
+              <NormalizeFinding samplePeakDb={fading ? null : roomPeakDb} onApply={applyRoom} />
               {showHints && (
                 <Outcome
                   value={value}
                   levels={levels}
-                  silent={value.mode === 'none' && headroomDb(roomPeakDb) !== null}
+                  silent={fading || (value.mode === 'none' && headroomDb(roomPeakDb) !== null)}
                 />
               )}
             </div>

@@ -1,6 +1,7 @@
 import { Columns2, Layers2, Rows2 } from 'lucide-react'
 import type React from 'react'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import type {
   LoudnessResult,
@@ -72,7 +73,8 @@ export function useWaveColors(): { after: string; before: string } {
   return { after: `rgba(${accent}, 0.8)`, before: `rgba(${faint}, 0.7)` }
 }
 
-type CompareView = 'side' | 'overlay'
+export type CompareView = 'side' | 'overlay'
+type CompareViewState = [CompareView, (view: CompareView) => void]
 
 type SplitState = [boolean, React.Dispatch<React.SetStateAction<boolean>>]
 
@@ -125,10 +127,12 @@ function Figures({
   before,
   after,
   predicted,
+  peakLabel,
 }: {
   before: Level | null
   after: Level | null
   predicted: boolean
+  peakLabel?: React.ReactNode
 }): React.JSX.Element {
   const { t: tr, i18n } = useTranslation()
   // A silent file measures -∞, which is no level to compare.
@@ -136,7 +140,7 @@ function Figures({
     before && after && [before, after].every((l) => Number.isFinite(l.lufs + l.truePeakDb))
       ? { before, after }
       : null
-  const change = (label: string, key: keyof Level, unit: string): React.JSX.Element => {
+  const change = (label: React.ReactNode, key: keyof Level, unit: string): React.JSX.Element => {
     const from = known && formatDb(known.before[key], i18n.language)
     const to = known && formatDb(known.after[key], i18n.language)
     const same = from !== null && from === to
@@ -163,17 +167,24 @@ function Figures({
     )
   }
   const estimate = predicted && known ? tr('normalize.predictionEstimate') : undefined
+  // The red peak has its own hint, and the two would open one over the other.
+  const [onButton, setOnButton] = useState(false)
+  const noteButton = (e: React.SyntheticEvent): void =>
+    setOnButton((e.target as Element).closest('button') !== null)
   return (
     // biome-ignore lint/a11y/useSemanticElements: a fieldset is for form controls; the role only lets the line carry its name and description.
     <div
       role="group"
       aria-label={tr('editor.loudnessGroupLoudness')}
       aria-description={estimate}
+      onPointerOver={noteButton}
+      onFocus={noteButton}
+      onBlur={() => setOnButton(false)}
       data-testid="waveform-figures"
       className={`flex min-w-0 flex-wrap gap-x-3 gap-y-0.5 text-label tabular-nums text-fg-dim ${known ? '' : 'invisible'}`}
     >
       {change(tr('player.volume'), 'lufs', 'LUFS')}
-      {change(tr('editor.loudnessPeakLabel'), 'truePeakDb', 'dBTP')}
+      {change(peakLabel ?? tr('editor.loudnessPeakLabel'), 'truePeakDb', 'dBTP')}
       <span className="whitespace-nowrap">
         {tr('editor.waveformGain')}{' '}
         <span className="inline-block w-[5ch] text-right font-medium text-fg">
@@ -185,34 +196,32 @@ function Figures({
         </span>
         {' dB'}
       </span>
-      {estimate && <Tooltip label={estimate} />}
+      {estimate && <Tooltip label={onButton ? '' : estimate} />}
     </div>
   )
 }
 
 // The one place the section draws its wave, shared by the preview and the before/after pair
 // so swapping one for the other moves nothing. The wave goes first and everything under it
-// has a fixed size. The two groups under it share a line when the panel is wide enough;
-// where they break depends on the panel alone, never on the option.
+// has a fixed size.
 function WaveSlot({
   before,
   after,
   predicted = false,
-  controls,
+  peakLabel,
   children,
 }: {
   before: Level | null
   after: Level | null
   predicted?: boolean
-  controls: React.ReactNode
+  peakLabel?: React.ReactNode
   children: React.ReactNode
 }): React.JSX.Element {
   return (
     <div data-testid="normalize-wave-slot">
       {children}
-      <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1">
-        <Figures before={before} after={after} predicted={predicted} />
-        <div className="flex h-7 min-w-0 grow basis-96 items-center gap-2">{controls}</div>
+      <div className="mt-1.5">
+        <Figures before={before} after={after} predicted={predicted} peakLabel={peakLabel} />
       </div>
     </div>
   )
@@ -794,12 +803,13 @@ export function Strip({
 // Shown only when the wave actually pokes over the ceiling: it names the dB line the red
 // marks stand for, so the color isn't a mystery — and a clean track never warns. It doubles
 // as the switch for the marks: a busy vinyl rip can paint mostly red, so a click hides them,
-// another brings them back — the label stays up either way so the way back is obvious.
+// another brings them back, and the dot stays either way. It is the word of the peak figure.
 function ClippedFlag({
   count,
   clipDb,
   active,
   onToggle,
+  word,
 }: {
   count: number
   // The ceiling the marks measure against; absent, the marks are the decoder's
@@ -807,31 +817,34 @@ function ClippedFlag({
   clipDb?: number
   active: boolean
   onToggle: () => void
-}): React.JSX.Element | null {
+  word: string
+}): React.JSX.Element {
   const { t: tr, i18n } = useTranslation()
-  if (count === 0) return null
+  if (count === 0) return <>{word}</>
+  // When the marks mean digital clipping (the decoder's flags, or the peak preview's 0 dBFS
+  // line) call it what Audacity calls it: "Peaks over -0.0 dB" says nothing. A real ceiling
+  // keeps its dB figure.
+  const name =
+    clipDb === undefined || clipDb >= 0
+      ? tr('editor.waveformClipping')
+      : tr('editor.waveformClipped', { db: formatDb(clipDb, i18n.language) })
   return (
     <button
       type="button"
       data-testid="waveform-clipped"
+      aria-label={`${word}. ${name}`}
       aria-pressed={active}
       onClick={onToggle}
-      className="press flex min-w-0 items-center gap-1.5 text-label"
+      // Shown even while the line has no figures: the red on the wave is already there.
+      className={`press visible relative after:absolute after:-inset-1 after:content-[''] ${active ? 'text-danger' : ''}`}
     >
+      {/* Out of the flow, in the gap before the word, so its coming moves no figure. */}
       <span
         aria-hidden="true"
-        className={`h-1.5 w-1.5 shrink-0 rounded-full ${active ? 'bg-[var(--color-danger)]' : 'bg-[var(--color-line-strong)]'}`}
+        className={`absolute top-1/2 -left-[9px] h-1.5 w-1.5 -translate-y-1/2 rounded-full ${active ? 'bg-[var(--color-danger)]' : 'bg-[var(--color-line-strong)]'}`}
       />
-      <span
-        className={`truncate font-medium tabular-nums ${active ? 'text-danger' : 'text-fg-dim'}`}
-      >
-        {/* When the marks mean digital clipping — the decoder's flags, or the peak
-            preview's 0 dBFS line — call it what Audacity calls it; "Peaks over
-            -0.0 dB" says nothing. A real ceiling keeps its dB figure. */}
-        {clipDb === undefined || clipDb >= 0
-          ? tr('editor.waveformClipping')
-          : tr('editor.waveformClipped', { db: formatDb(clipDb, i18n.language) })}
-      </span>
+      {word}
+      <Tooltip label={name} />
     </button>
   )
 }
@@ -900,6 +913,7 @@ export function WaveformSolo({
   trim,
   durationSec,
   splitState,
+  toolsSlot,
 }: {
   inputPath: string
   enabled: boolean
@@ -915,6 +929,8 @@ export function WaveformSolo({
   durationSec?: number
   // Held by a parent that swaps this for the before/after pair, so the swap keeps the height.
   splitState?: SplitState
+  // Where the controls over how the wave is seen go: the title strip.
+  toolsSlot: HTMLElement | null
 }): React.JSX.Element {
   const { t: tr, i18n } = useTranslation()
   const colors = useWaveColors()
@@ -954,17 +970,6 @@ export function WaveformSolo({
   }, [source.wave, awaiting, preview, clipDb, trim, durationSec])
   const controls = (
     <>
-      {/* It appears while the dialed values push peaks over the red line (the loudness
-          ceiling, or digital clipping for peak mode) — dial back until it goes, and the
-          optimal value found itself. */}
-      <span className="flex min-w-0 flex-1">
-        <ClippedFlag
-          count={clipped}
-          clipDb={preview ? preview.limitDb : clipDb}
-          active={marks}
-          onToggle={() => setMarks((m) => !m)}
-        />
-      </span>
       <SplitToggle
         stereo={source.wave?.channels?.length === 2}
         lanes={!preview}
@@ -994,11 +999,23 @@ export function WaveformSolo({
   )
   return (
     <div data-testid="waveform-solo">
+      {toolsSlot && createPortal(controls, toolsSlot)}
       <WaveSlot
         before={before}
         after={after}
         predicted={normalize.mode !== 'none'}
-        controls={controls}
+        // The dot appears while the dialed values push peaks over the red line (the loudness
+        // ceiling, or digital clipping for peak mode): dial back until it goes, and the
+        // optimal value found itself.
+        peakLabel={
+          <ClippedFlag
+            count={clipped}
+            clipDb={preview ? preview.limitDb : clipDb}
+            active={marks}
+            onToggle={() => setMarks((m) => !m)}
+            word={tr('editor.loudnessPeakLabel')}
+          />
+        }
       >
         <Strip
           {...source}
@@ -1027,6 +1044,9 @@ export function WaveformCompare({
   enabled,
   clipDb,
   splitState,
+  viewState: [view, setView],
+  toolsSlot,
+  fadeSlot,
 }: {
   inputPath: string
   outputPath: string
@@ -1034,10 +1054,13 @@ export function WaveformCompare({
   clipDb?: number
   // Held by a parent that swaps this for the preview, so the swap keeps the height.
   splitState?: SplitState
+  // Held by the parent, whose sentence makes room for the fade of the overlaid view.
+  viewState: CompareViewState
+  toolsSlot: HTMLElement | null
+  fadeSlot: HTMLElement | null
 }): React.JSX.Element {
   const { t: tr } = useTranslation()
   const colors = useWaveColors()
-  const [view, setView] = useState<CompareView>('side')
   // Split L/R lanes for the side-by-side strips. Not offered overlaid: that view
   // already stacks two envelopes, and four lanes would be unreadable.
   const ownSplit = useState(false)
@@ -1060,28 +1083,26 @@ export function WaveformCompare({
       <Tooltip label={label} align="end" />
     </button>
   )
+  const fader = (
+    <div className="flex min-w-0 items-center gap-2">
+      <WaveName name={tr('editor.waveformBefore')} color={colors.before} />
+      <input
+        type="range"
+        data-testid="waveform-overlay-fade"
+        aria-label={tr('editor.waveformFade')}
+        aria-valuetext={tr('normalize.fadeValue', { pct: Math.round(fade * 100) })}
+        min={0}
+        max={1}
+        step={0.01}
+        value={fade}
+        onChange={(e) => setFade(Number(e.target.value))}
+        className="player-volume-range h-1 w-32 shrink-0 cursor-pointer"
+      />
+      <WaveName name={tr('editor.waveformAfter')} color={colors.after} />
+    </div>
+  )
   const controls = (
     <>
-      <span className="flex min-w-0 flex-1">
-        {view === 'overlay' && (
-          <div className="flex min-w-0 items-center gap-2">
-            <WaveName name={tr('editor.waveformBefore')} color={colors.before} />
-            <input
-              type="range"
-              data-testid="waveform-overlay-fade"
-              aria-label={tr('editor.waveformFade')}
-              aria-valuetext={tr('normalize.fadeValue', { pct: Math.round(fade * 100) })}
-              min={0}
-              max={1}
-              step={0.01}
-              value={fade}
-              onChange={(e) => setFade(Number(e.target.value))}
-              className="player-volume-range h-1 w-32 shrink-0 cursor-pointer"
-            />
-            <WaveName name={tr('editor.waveformAfter')} color={colors.after} />
-          </div>
-        )}
-      </span>
       <SplitToggle
         stereo={before.wave?.channels?.length === 2 || after.wave?.channels?.length === 2}
         lanes={view === 'side'}
@@ -1096,11 +1117,9 @@ export function WaveformCompare({
   )
   return (
     <div data-testid="waveform-compare">
-      <WaveSlot
-        before={measuredLevel(before.loudness)}
-        after={measuredLevel(after.loudness)}
-        controls={controls}
-      >
+      {toolsSlot && createPortal(controls, toolsSlot)}
+      {fadeSlot && view === 'overlay' && createPortal(fader, fadeSlot)}
+      <WaveSlot before={measuredLevel(before.loudness)} after={measuredLevel(after.loudness)}>
         {view === 'side' ? (
           <div data-testid="waveform-side" className="grid grid-cols-2 gap-2">
             <NamedStrip name={tr('editor.waveformBefore')} color={colors.before}>
