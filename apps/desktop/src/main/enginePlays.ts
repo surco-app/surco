@@ -64,9 +64,12 @@ function sessionDate(value: unknown): Date | null {
   if (typeof value === 'string') {
     if (/^\d+(\.\d+)?$/.test(value)) return sessionDate(Number(value))
     const text =
-      /^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?)$/.exec(value)
-    // Joined with a T, a date that names no zone is read on the local clock.
-    return text ? new Date(`${text[1]}T${text[2]}`) : null
+      /^(\d{4}-\d{2}-\d{2})(?:[ T](\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?))?$/.exec(
+        value,
+      )
+    // Joined with a T, a date that names no zone is read on the local clock, which a date
+    // alone is not.
+    return text ? new Date(`${text[1]}T${text[2] ?? '00:00'}`) : null
   }
   if (typeof value !== 'number' || !(value > 0)) return null
   // In seconds this would be past the year 5000, so it can only be milliseconds.

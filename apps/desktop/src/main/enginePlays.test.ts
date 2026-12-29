@@ -227,6 +227,17 @@ describe('the plays of each year', () => {
     }
   })
 
+  // Read as UTC midnight, a New Year's Day would fall in the old year west of UTC.
+  it('reads a date with no time as that local day', () => {
+    vi.stubEnv('TZ', 'Pacific/Honolulu')
+    try {
+      expect(engineSessionYear('2026-03-14')).toBe(2026)
+      expect(engineSessionYear('2027-01-01')).toBe(2027)
+    } finally {
+      vi.unstubAllEnvs()
+    }
+  })
+
   it('takes for undated what is no date, or a year no Engine history can hold', () => {
     const next = new Date().getFullYear() + 1
     expect(engineSessionYear(at(1990, 0, 1, 12, 0))).toBe(1990)
@@ -242,6 +253,8 @@ describe('the plays of each year', () => {
       at(1989, 11, 31, 12, 0),
       at(next + 1, 0, 1, 12, 0),
       '2026',
+      '2026-03',
+      '2026-13-45',
       'March 14, 2026 22:10',
       '2026-13-40 22:10:05',
     ])
