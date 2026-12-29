@@ -130,7 +130,7 @@ export const SOURCE_PROGRAMS: {
     usb: true,
     missingLibraryCheck: false,
     marksOrigin: true,
-    fillsLoaded: false,
+    fillsLoaded: true,
     addsUncollected: false,
     fieldTestIdPrefix: 'traktor-',
     membershipKey: 'traktor-membership',

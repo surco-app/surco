@@ -1513,9 +1513,9 @@ export function useTrackLibrary({
         !loaded.has(same(e.path)) &&
         !knownGone.has(same(e.path)),
     )
-    // A row loaded before its rekordbox playlist was opened gets the BPM, key and stars the
-    // entry holds, as a fresh one does: only its empty fields, so what it holds wins, and as
-    // part of what was read (both snapshots take it), so it is not an edit to convert. Once
+    // A row loaded before its rekordbox or Traktor playlist was opened gets the BPM, key and
+    // stars the entry holds, as a fresh one does: only its empty fields, so what it holds
+    // wins, and as part of what was read (both snapshots take it), so it is not an edit to convert. Once
     // per opening (the caller says which): every edit re-reads the playlist, and a gap the
     // user cleared must not come back on the next reorder. Rows still reading their tags
     // are left to that read.

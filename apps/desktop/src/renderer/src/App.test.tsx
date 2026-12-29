@@ -8597,6 +8597,73 @@ describe('App source playlists', () => {
       expect(editPlaylist).toHaveBeenCalledOnce()
     })
 
+    const createsAs = (id: string) =>
+      vi.fn<ProgramReads['editPlaylist']>(async () => ({ applied: true, createdId: id }))
+    const isOpen = (id: string) =>
+      expect(screen.getByTestId(`source-node-${id}`)).toHaveAttribute('aria-current', 'true')
+
+    // Ordering the set is what comes next, and Prepare itself has no order to change. Saved
+    // with Prepare open, the DJ was left in All tracks, looking for the playlist by hand.
+    it.each(DJ_PROGRAMS)('opens the playlist it saved in %s', async (program) => {
+      const made = program === 'rekordbox' ? 'h' : 'u1'
+      const { store } = await openList(program, createsAs(made))
+      fireEvent.click(prepareRow() as HTMLElement)
+      saveAs('Viernes')
+      await waitFor(() => expect(paths(store, program)).toEqual([]))
+      await waitFor(() => isOpen(made))
+    })
+
+    // The review covers the list, so the playlist would open behind it, unseen.
+    it('closes the review the saved playlist would open behind', async () => {
+      await openList('rekordbox', createsAs('h'))
+      fireEvent.click(screen.getByTestId('toolbar-review'))
+      expect(await screen.findByTestId('music-review')).toBeInTheDocument()
+      saveAs('Viernes')
+      await waitFor(() => isOpen('h'))
+      await waitFor(() => expect(screen.queryByTestId('music-review')).not.toBeInTheDocument())
+    })
+
+    it('stays where the DJ went while the playlist was being written', async () => {
+      let written = () => {}
+      const { store, editPlaylist } = await openList(
+        'rekordbox',
+        vi.fn<ProgramReads['editPlaylist']>(
+          () =>
+            new Promise((resolve) => {
+              written = () => resolve({ applied: true, createdId: 'h' })
+            }),
+        ),
+      )
+      fireEvent.click(prepareRow() as HTMLElement)
+      saveAs('Viernes')
+      await waitFor(() => expect(editPlaylist).toHaveBeenCalledOnce())
+      fireEvent.click(screen.getByTestId('source-node-f'))
+      await act(async () => written())
+      await waitFor(() => expect(paths(store)).toEqual([]))
+      isOpen('f')
+    })
+
+    // The picked program is another tree: the id would be looked up in the wrong library.
+    it('stays in another program picked while the playlist was being written', async () => {
+      let written = () => {}
+      const { store, editPlaylist } = await openList(
+        'traktor',
+        vi.fn<ProgramReads['editPlaylist']>(
+          () =>
+            new Promise((resolve) => {
+              written = () => resolve({ applied: true, createdId: 'u1' })
+            }),
+        ),
+      )
+      saveAs('Viernes')
+      await waitFor(() => expect(editPlaylist).toHaveBeenCalledOnce())
+      fireEvent.click(screen.getByTestId('source-rail-rekordbox'))
+      await screen.findByTestId('source-node-f')
+      await act(async () => written())
+      await waitFor(() => expect(paths(store, 'traktor')).toEqual([]))
+      isOpen('f')
+    })
+
     // Two cards, the front one reading "Prepare emptied", looked like the picks were thrown away.
     it('says where the tracks went in one notice, not that Prepare was emptied', async () => {
       const report = { added: 2, already: 0, notInCollection: 0, ambiguous: 0 }
