@@ -1,5 +1,6 @@
 import { readFileSync, renameSync, writeFileSync } from 'node:fs'
 import log from 'electron-log/main'
+import { landedPath } from './landedPath'
 
 export interface MatchingStore {
   list(): [string, string][]
@@ -66,16 +67,16 @@ export function createMatchingStore(file: string): MatchingStore {
 export function followConversion(
   store: MatchingStore,
   job: { inputPath: string; replacesPath?: string },
-  result: { outputPath: string; skipped?: boolean },
+  result: Parameters<typeof landedPath>[0],
   exists: (path: string) => boolean,
 ): void {
-  if (result.skipped) return
+  const landed = landedPath(result)
+  if (!landed) return
   // Called once the file has landed: a store that cannot be written is logged, never a
   // failed job.
   try {
     for (const from of [job.inputPath, job.replacesPath]) {
-      if (from && from !== result.outputPath && !exists(from))
-        store.movePath(from, result.outputPath)
+      if (from && from !== landed && !exists(from)) store.movePath(from, landed)
     }
   } catch (e) {
     log.error('matching store: could not follow the converted file', e)

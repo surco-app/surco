@@ -3054,7 +3054,7 @@ manda a Preparación aunque Recorte esté abierto. Cada programa tiene la suya, 
 `prepare.json` y sigue ahí al reabrir la app (`createPrepareStore`, `main/prepareStore.ts:52`); el
 programa no se toca hasta guardarla. Si Surco convierte una pista y cambia su fichero, la lista la
 sigue (`followPrepared`, `:144`), también cuando el original se retira más tarde, tras la comprobación
-(`onRetired`, `shellIpc.ts`). La fila del árbol solo sale cuando lleva pistas, con su cifra; una
+(`createReplacements`, `landedPath.ts`). La fila del árbol solo sale cuando lleva pistas, con su cifra; una
 pista que ya no está en la biblioteca del programa deja de salir y de contar, sin aviso
 (`preparedEntriesFor`, `lib/prepare.ts`). La misma pista no entra dos veces («Ya estaba en
 Preparación»). Dentro, Suprimir o «Quitar de Preparación» la sacan. Las pistas mandadas o quitadas

@@ -69,7 +69,7 @@ export function registerShellIpc(
     serial: RemoveEverywhereDeps['serial']
   },
   // A list that still names the retired file has to go on with the one in its place.
-  onRetired: (path: string, replacedBy: string) => void = () => {},
+  onRetired: (path: string) => void = () => {},
 ): void {
   // What keeps each file from the trash, asked for the whole selection at once: the DJ
   // libraries for every file, then Music once for the files no DJ program holds, so one names
@@ -188,28 +188,20 @@ export function registerShellIpc(
   // The file a format change superseded, once its check came back ok: no dialog asks first,
   // so it goes only when no DJ library uses it, recoverably unless «Nunca» on a disk with no
   // Trash, where the user chose to delete it for good.
-  ipcMain.handle(
-    'shell:retireSuperseded',
-    async (_e, path: string, titles?: unknown, replacedBy?: unknown) => {
-      if (!mediaAccess.isAllowed(path)) throw errorWithKey('pathNotAllowed')
-      const names = Array.isArray(titles) ? titles.filter((t) => typeof t === 'string') : []
-      const answer = await retireSuperseded(path, {
-        usedByLibrary: (file) => usedByLibrary(file, names),
-        exists: existsSync,
-        isRegularFile,
-        keepsTrash: volumeKeepsTrash,
-        policy: currentBackupPolicy,
-        trash: (file, permanentConfirmed) => trashAsConfirmed(file, { permanentConfirmed }),
-      })
-      if (
-        answer === 'retired' &&
-        typeof replacedBy === 'string' &&
-        mediaAccess.isAllowed(replacedBy)
-      )
-        onRetired(path, replacedBy)
-      return answer
-    },
-  )
+  ipcMain.handle('shell:retireSuperseded', async (_e, path: string, titles?: unknown) => {
+    if (!mediaAccess.isAllowed(path)) throw errorWithKey('pathNotAllowed')
+    const names = Array.isArray(titles) ? titles.filter((t) => typeof t === 'string') : []
+    const answer = await retireSuperseded(path, {
+      usedByLibrary: (file) => usedByLibrary(file, names),
+      exists: existsSync,
+      isRegularFile,
+      keepsTrash: volumeKeepsTrash,
+      policy: currentBackupPolicy,
+      trash: (file, permanentConfirmed) => trashAsConfirmed(file, { permanentConfirmed }),
+    })
+    if (answer === 'retired') onRetired(path)
+    return answer
+  })
   // Whether a delete of this file can be described as recoverable. Asked of the
   // filesystem, not guessed from the path: /Volumes/Macintosh HD is the local disk while
   // /Volumes/Public is a NAS, and only the volume itself can tell them apart. Same

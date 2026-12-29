@@ -427,12 +427,8 @@ const api: Api = {
   sameFile: (a: string, b: string): Promise<boolean> => ipcRenderer.invoke('files:sameFile', a, b),
   fileIdentity: (path: string): Promise<string | undefined> =>
     ipcRenderer.invoke('files:identity', path),
-  retireSuperseded: (
-    path: string,
-    titles: string[],
-    replacedBy: string,
-  ): Promise<'retired' | 'used'> =>
-    ipcRenderer.invoke('shell:retireSuperseded', path, titles, replacedBy),
+  retireSuperseded: (path: string, titles: string[]): Promise<'retired' | 'used'> =>
+    ipcRenderer.invoke('shell:retireSuperseded', path, titles),
   trashList: (): Promise<TrashEntry[]> => ipcRenderer.invoke('trash:list'),
   trashRestore: (id: string, from?: 'undo'): Promise<{ restoredTo: string }> =>
     ipcRenderer.invoke('trash:restore', id, from),

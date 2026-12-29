@@ -72,11 +72,7 @@ describe('useRetireSuperseded', () => {
   it('retires the old file of a format change once the check is ok, without asking, and marks it gone so the footer stops offering it', async () => {
     const { retireSuperseded, updateTrack } = setup([replaced])
     await waitFor(() => expect(updateTrack).toHaveBeenCalledWith('t1', { supersededTrashed: true }))
-    expect(retireSuperseded).toHaveBeenCalledWith(
-      replaced.supersededPath,
-      ['03 A'],
-      replaced.outputPath ?? replaced.inputPath,
-    )
+    expect(retireSuperseded).toHaveBeenCalledWith(replaced.supersededPath, ['03 A'])
   })
 
   it('leaves the list alone when the answer lands after the list is gone, as it does when the window closes mid retire', async () => {
@@ -119,11 +115,10 @@ describe('useRetireSuperseded', () => {
     } as TrackItem
     const { retireSuperseded } = setup([titled])
     await waitFor(() =>
-      expect(retireSuperseded).toHaveBeenCalledWith(
-        '/Volumes/Public/Music/A.mp3',
-        ['A (Extended Mix)', 'A'],
-        titled.outputPath ?? titled.inputPath,
-      ),
+      expect(retireSuperseded).toHaveBeenCalledWith('/Volumes/Public/Music/A.mp3', [
+        'A (Extended Mix)',
+        'A',
+      ]),
     )
   })
 
@@ -160,11 +155,7 @@ describe('useRetireSuperseded', () => {
     for (const other of [loaded, converted]) {
       const { retireSuperseded, updateTrack, removeTracks } = setup([replaced, other])
       await waitFor(() => expect(removeTracks).toHaveBeenCalledWith([other.id], true))
-      expect(retireSuperseded).toHaveBeenCalledWith(
-        replaced.supersededPath,
-        ['03 A'],
-        replaced.outputPath ?? replaced.inputPath,
-      )
+      expect(retireSuperseded).toHaveBeenCalledWith(replaced.supersededPath, ['03 A'])
       expect(updateTrack).toHaveBeenCalledWith('t1', { supersededTrashed: true })
     }
   })

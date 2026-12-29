@@ -10,6 +10,7 @@ import {
   withPrepared,
   withRestored,
 } from '../shared/prepare'
+import { landedPath } from './landedPath'
 
 export interface PrepareStore {
   list(): PreparedLists
@@ -144,17 +145,17 @@ export function createPrepareStore(file: string): PrepareStore {
 export function followPrepared(
   store: PrepareStore,
   job: { inputPath: string; replacesPath?: string },
-  result: { outputPath: string; skipped?: boolean },
+  result: Parameters<typeof landedPath>[0],
   exists: (path: string) => boolean,
 ): boolean {
-  if (result.skipped) return false
+  const landed = landedPath(result)
+  if (!landed) return false
   let moved = false
   // Called once the file has landed: a store that cannot be written is logged, never a
   // failed job.
   try {
     for (const from of [job.inputPath, job.replacesPath]) {
-      if (from && from !== result.outputPath && !exists(from))
-        moved = store.movePath(from, result.outputPath) || moved
+      if (from && from !== landed && !exists(from)) moved = store.movePath(from, landed) || moved
     }
   } catch (e) {
     log.error('prepare store: could not follow the converted file', e)

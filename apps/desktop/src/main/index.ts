@@ -218,6 +218,7 @@ import { createHandGridReview } from './handGridReview'
 import { createMenuT, resolveMenuLocale } from './i18n'
 import { fileIdentity, isSameFile, looksLikeSameFile, removeRenamedOriginal } from './inplace'
 import { createKeepAwake } from './keepAwake'
+import { createReplacements } from './landedPath'
 import { setLibraryBackupRoot } from './libraryBackups'
 import {
   type LibraryLocations,
@@ -749,6 +750,7 @@ const syncSmartListsOnClose = (program: CueProgram): void => {
   }, 0)
 }
 const replacedStore = createReplacedStore(join(app.getPath('userData'), 'replaced-tracks.json'))
+const replacements = createReplacements()
 const prepareStore = createPrepareStore(join(app.getPath('userData'), 'prepare.json'))
 const gridReviewStore = underTheOpenCollection(
   createGridReviewStore(join(app.getPath('userData'), 'grid-reviews.json')),
@@ -3323,6 +3325,7 @@ function registerIpc(): void {
               detail: { key: 'musicUnreadable' },
             }),
     }).then((result) => {
+      replacements.note(job, result)
       followConversion(matchingStore, job, result, existsSync)
       forgetConverted(tagIndex, job, result)
       keepReplacedForReview(
@@ -3500,8 +3503,12 @@ function registerIpc(): void {
           serial: serialLibraryFlush,
         }
       : undefined,
-    (path, replacedBy) => {
-      if (prepareStore.movePath(path, replacedBy)) broadcast('prepare:changed', null)
+    (path) => {
+      const landed = replacements.of(path)
+      if (!landed) return
+      const [job, result] = [{ inputPath: path }, { outputPath: landed }]
+      followConversion(matchingStore, job, result, existsSync)
+      if (followPrepared(prepareStore, job, result, existsSync)) broadcast('prepare:changed', null)
     },
   )
   const copiesPrograms: Record<DjProgram, CopiesProgram> = {
