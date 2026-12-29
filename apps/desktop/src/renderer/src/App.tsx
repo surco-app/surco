@@ -137,7 +137,7 @@ import { TrackListHeader } from './components/TrackListHeader'
 import { TrackListSkeleton } from './components/TrackListSkeleton'
 import { UsbExportPill } from './components/UsbExportPill'
 import { UsbTopProgress } from './components/UsbTopProgress'
-import { useActivityLog } from './hooks/useActivityLog'
+import { useActivityLog, useRunningOutsidePill } from './hooks/useActivityLog'
 import { useAppleMusicArtwork } from './hooks/useAppleMusicArtwork'
 import { useAppliesLaterToasts } from './hooks/useAppliesLaterToasts'
 import { useAppNotifications } from './hooks/useAppNotifications'
@@ -909,12 +909,7 @@ export default function App(): React.JSX.Element {
   )
   // The activity log: always-accumulating feed of background work, shown in a
   // movable floating panel the user toggles.
-  const {
-    store: activityStore,
-    running: activityRunning,
-    clear: clearActivity,
-    report: reportActivity,
-  } = useActivityLog()
+  const { store: activityStore, clear: clearActivity, report: reportActivity } = useActivityLog()
   const [activityOpen, setActivityOpen] = useState(false)
   const [activityAnchor, setActivityAnchor] = useState<PanelAnchor | undefined>()
   // Surco's own trash (main/surcoTrash.ts): the list is read when Copias opens and
@@ -8876,17 +8871,19 @@ export default function App(): React.JSX.Element {
     playerMounted: player.mounted,
   })
   const similarSweepProgress = similarSweep(similarStatus, similarProgress)
+  const pillTasks = sweepTasks({
+    importing: importProgress,
+    analysis,
+    matching,
+    similar: similarSweepProgress,
+  })
+  const activityRunning = useRunningOutsidePill(activityStore, pillTasks)
   // The slim top line is only for work no other indicator shows: a fresh drop reading its
   // tags before any total is known. Sweeps live in the toolbar pill and a batch in the main
   // button, so the line would repeat them.
   const readingFiles = readingBeforeTotal({
     loadingMeta: anyLoadingMeta,
-    tasks: sweepTasks({
-      importing: importProgress,
-      analysis,
-      matching,
-      similar: similarSweepProgress,
-    }),
+    tasks: pillTasks,
     batch: batchProgress,
   })
 

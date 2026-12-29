@@ -60,8 +60,8 @@ interface Props {
   canReview: boolean
   onPalette: () => void
   onActivity: () => void
-  // True while any background work (search, cover download, conversion) is in flight,
-  // for the dot on the activity button — the same signal the panel's rows show.
+  // True while background work the sweeps pill does not count (a search, a cover download, a
+  // conversion) is in flight, for the dot on the activity button.
   activityRunning: boolean
   onSettings: () => void
   onHelp: () => void
@@ -178,17 +178,12 @@ export const Toolbar = memo(function Toolbar({
                     ? tr('header.allAnalyzed')
                     : tr('header.analyzeQuality')
               }
-              className={`press group relative flex h-8 items-center justify-center gap-1.5 rounded-lg px-2.5 text-xs font-medium hover:bg-[var(--color-hover)] disabled:opacity-40 ${
-                analysis ? 'text-[var(--color-accent)]' : 'text-fg-muted hover:text-fg'
-              }`}
+              className="press group relative flex h-8 items-center justify-center gap-1.5 rounded-lg px-2.5 text-xs font-medium hover:bg-[var(--color-hover)] text-fg-muted hover:text-fg disabled:opacity-40"
             >
               {analysisSlowed ? (
                 <Snail data-testid="analyze-slowed" className="h-4 w-4" aria-hidden="true" />
               ) : (
-                <Gauge
-                  className={`h-4 w-4 ${analysis ? 'animate-pulse' : ''}`}
-                  aria-hidden="true"
-                />
+                <Gauge className="h-4 w-4" aria-hidden="true" />
               )}
               {/* Below 70rem the Lista and Reproductor switch leaves no room for the words: the
                   sweeps keep their icons, and the words stay in the tooltip and the name. */}
@@ -221,14 +216,9 @@ export const Toolbar = memo(function Toolbar({
                     ? tr('header.autoMatchNoToken')
                     : tr('header.autoMatch')
               }
-              className={`press group relative flex h-8 items-center justify-center gap-1.5 rounded-lg px-2.5 text-xs font-medium hover:bg-[var(--color-hover)] disabled:opacity-40 ${
-                matching ? 'text-[var(--color-accent)]' : 'text-fg-muted hover:text-fg'
-              }`}
+              className="press group relative flex h-8 items-center justify-center gap-1.5 rounded-lg px-2.5 text-xs font-medium hover:bg-[var(--color-hover)] text-fg-muted hover:text-fg disabled:opacity-40"
             >
-              <Sparkles
-                className={`h-4 w-4 ${matching ? 'animate-pulse' : ''}`}
-                aria-hidden="true"
-              />
+              <Sparkles className="h-4 w-4" aria-hidden="true" />
               {/* Auto-match on, token missing: name the gap inline so it reads without a
                 hover — the tooltip alone was the invisible dead end this fixes. */}
               {!matching && needsToken && (

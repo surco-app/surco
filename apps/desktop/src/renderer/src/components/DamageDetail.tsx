@@ -8,6 +8,7 @@ import { PILL_TEXT, TonePill } from './ListRow'
 import { GroupFooter, Header } from './MusicReviewDetail'
 import { SectionBody } from './SectionBody'
 import { SectionHeader } from './SectionHeader'
+import { EDITOR_SCROLL } from './SectionStrip'
 import { Select } from './Select'
 
 const KIND_LABEL: Record<DamageKind, string> = {
@@ -84,7 +85,7 @@ export function DamageDetail({ finding, review }: { finding: DamageFinding; revi
   const after = damageAfter(finding, chosen, note)
   return (
     <>
-      <div data-testid="damage-detail" className="min-h-0 flex-1 overflow-y-auto p-7">
+      <div data-testid="damage-detail" className={`${EDITOR_SCROLL} pt-8`}>
         <Header
           name={damageTitle(review, finding.path)}
           detail={t(`damage.kind.${damageKindLabel(finding.kind)}`)}
@@ -160,7 +161,7 @@ export function DamageDetail({ finding, review }: { finding: DamageFinding; revi
         />
       ) : (
         !finding.pending && (
-          <p data-testid="damage-warn-only" className="px-7 pb-6 text-xs text-fg-faint">
+          <p data-testid="damage-warn-only" className="px-8 pb-6 text-xs text-fg-faint">
             {t('damage.warnOnly')}
           </p>
         )

@@ -8,7 +8,7 @@ import { menuItems, menuStep } from '../lib/menuStep'
 // and a chevron that opens a menu of the others above it.
 
 export const FOOTER_BAR =
-  'border-t border-[var(--color-line)] bg-[var(--color-ink)] px-6 py-3.5 compact:py-2'
+  'border-t border-[var(--color-line)] bg-[var(--color-ink)] px-8 py-3 compact:py-2'
 export const SPLIT_BODY =
   'press relative -mr-px flex-1 overflow-hidden rounded-l-lg bg-[var(--color-panel-2)] py-2.5 text-sm font-medium disabled:pointer-events-none disabled:opacity-40'
 export const SPLIT_BODY_READY =

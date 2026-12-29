@@ -24,7 +24,7 @@ function CompilationRow({ f }: { f: FieldSpec }): React.JSX.Element {
   const id = useId()
   return (
     <div className={`flex items-center gap-2 ${FIELD_ROW_CLASS}`}>
-      <span className={`${FIELD_LABEL_CLASS} min-h-[34px] compact:min-h-[30px]`}>
+      <span className={`${FIELD_LABEL_CLASS} min-h-8 compact:min-h-[30px]`}>
         <label htmlFor={id}>{f.label}</label>
       </span>
       <span className="flex shrink-0 beside:self-center">
@@ -247,7 +247,7 @@ export function MetadataForm({
           section of the editor ends. */}
       <div
         data-testid="metadata-rows"
-        className={`mt-[18px] grid grid-cols-1 beside:grid-cols-[auto_minmax(0,1fr)] beside:gap-x-2 compact:mt-3 ${FIELD_GAP_CLASS}`}
+        className={`mt-4 grid grid-cols-1 beside:grid-cols-[auto_minmax(0,1fr)] beside:gap-x-2 compact:mt-3 ${FIELD_GAP_CLASS}`}
       >
         {rows.map(([f, ...rest]) => (
           <Fragment key={f.key}>

@@ -107,10 +107,10 @@ import {
   listRowClass,
   PILL_TEXT,
   ROW_DETAIL,
-  ROW_GAP_PX,
   ROW_TITLE,
   ROW_TRAILING,
   ROW_WAVE_HEIGHT,
+  rowGapPx,
   rowTextHeight,
   ToneBadge,
   TonePill,
@@ -1618,7 +1618,7 @@ const TrackRow = memo(function TrackRow({
         style={
           deferPaint
             ? {
-                containIntrinsicSize: `auto ${estimatedRowPx(showWaves, density === 'compact', columns) - ROW_GAP_PX}px`,
+                containIntrinsicSize: `auto ${estimatedRowPx(showWaves, density === 'compact', columns) - rowGapPx(columns)}px`,
               }
             : undefined
         }
@@ -2762,7 +2762,7 @@ export const TrackList = memo(function TrackList({
         aria-label={tr('trackList.label')}
         aria-multiselectable="true"
         className="flex flex-col p-2"
-        style={{ gap: ROW_GAP_PX }}
+        style={{ gap: rowGapPx(columns) }}
         onDragOver={onReorderOver}
         onDrop={onReorderDrop}
         onDragLeave={(e) => {
@@ -2792,8 +2792,8 @@ export const TrackList = memo(function TrackList({
                   ref={virtualizer.measureElement}
                   className="absolute top-0 left-0 flex w-full flex-col"
                   style={{
-                    gap: ROW_GAP_PX,
-                    paddingBottom: ROW_GAP_PX,
+                    gap: rowGapPx(columns),
+                    paddingBottom: rowGapPx(columns),
                     transform: `translateY(${item.start - scrollMargin}px)`,
                   }}
                 >

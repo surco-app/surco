@@ -17,7 +17,7 @@ import { BatchRun } from './BatchRun'
 import { DeclickControls, NoiseControls } from './DeclickControls'
 import { SectionBody } from './SectionBody'
 import { SectionHeader } from './SectionHeader'
-import { SECTION_ROOT, SectionStripContext } from './SectionStrip'
+import { EDITOR_SCROLL, SECTION_ROOT, SectionStripContext } from './SectionStrip'
 import { SectionSubhead } from './SectionSubhead'
 import { SegmentedControl } from './SegmentedControl'
 import { SideDone, type SideDoneActions } from './SideDone'
@@ -120,7 +120,7 @@ export function SideEditor({
       data-shortcut-scope="editor"
       className="flex h-full min-h-0 flex-col"
     >
-      <div className="min-h-0 flex-1 overflow-y-auto px-7 pb-7">
+      <div className={EDITOR_SCROLL}>
         <SectionStripContext value="around">
           <div className={SECTION_ROOT}>
             <SectionHeader

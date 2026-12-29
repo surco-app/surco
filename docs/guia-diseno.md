@@ -11,8 +11,9 @@ Qué pieza usar en cada caso, para que una sección nueva se parezca a las que y
 ## Cómo es Surco
 
 - **Plano.** Las zonas se separan por tono, no por cajas. Dentro de una zona, las filas se separan con una línea fina. Solo tiene sombra lo que flota.
-- **Tokyo Night en oscuro y tonos de macOS en claro.** Ningún color a mano, siempre un token.
+- **Tokyo Night en oscuro y tonos de macOS en claro.** Ningún color a mano, siempre un token. La única excepción es la luz de la carátula ampliada, que sale del propio disco.
 - **Pocas palabras.** Lo que ya dice un icono, un color o el texto de al lado no se repite. Un estado que no se entiende sin palabras lleva una palabra corta.
+- **Un trabajo en marcha se dice una vez.** Lo cuenta la pastilla de la barra. El botón que lo lanzó no cambia de color y el punto de Actividad solo sale por lo que la pastilla no enseña.
 - **Nada se mueve.** Lo que llega tarde, un análisis, un aviso o unas sugerencias, tiene su sitio reservado desde el principio. Un bloque de `BatchRow` cuyas filas van y vienen reserva la altura de las que suele tener.
 - **Una y varias pistas funcionan igual.** Mismos controles y mismo botón.
 - **El último texto de una fila acaba en el borde.** En todas las filas de un grupo y a cualquier ancho. Una flecha que solo llevan algunas va junto al nombre, nunca al final.
@@ -29,6 +30,7 @@ Qué pieza usar en cada caso, para que una sección nueva se parezca a las que y
 | Línea entre filas | `line` |
 | Borde de un campo | `line-strong` |
 | Fila seleccionada | `row-selected` |
+| Resultado aplicado a esa fila, un tono por debajo | `accent-soft` |
 | Acción principal, foco y lo que va a cambiar al convertir | `accent` |
 | Texto, de más a menos fuerte | `fg`, `fg-muted`, `fg-dim`, `fg-faint` |
 
@@ -48,11 +50,19 @@ Verde, ámbar y rojo (`good`, `warn`, `danger`) solo dicen un estado. Nunca ador
 
 - El énfasis llega hasta seminegrita.
 - Las cifras llevan `tabular-nums`.
+- `text-label` va sobre 16 px de línea y `text-section` sobre 20, para que ningún texto caiga en medio píxel.
 - Esquinas de 4 px en una fila de menú, 6 en un control pequeño, 8 en un campo, un botón o una gráfica, 12 en un panel flotante y 16 en una ventana.
 - Tres duraciones (120, 200 y 240 ms) y una sola curva.
 - Un control apagado baja al 40 %.
 
 `designScale.test.ts` comprueba los tamaños, las duraciones, la curva, el apagado, las esquinas de las ventanas, el botón principal, los secundarios sin caja y la cabecera de las ventanas.
+
+## Cuadrícula
+
+- Se coloca a 16 px y se divide en 8 y 4 dentro de los controles.
+- El contenido de la lista y de los resultados empieza a 16 px del borde de su columna. El del editor, a 32 por los dos lados, igual que el botón de su pie (`EDITOR_SCROLL`, `FOOTER_BAR`).
+- Una fila de pista mide 80 px y va pegada a la siguiente. Un campo mide 32 y va cada 40.
+- La lista del reproductor y la densidad compacta tienen su propio paso, siempre múltiplo de 2 o de 4.
 
 ## Piezas
 
@@ -79,6 +89,7 @@ Verde, ámbar y rojo (`good`, `warn`, `danger`) solo dicen un estado. Nunca ador
 | Una fila que lleva otras dentro, como una cara y sus canciones. La flecha va junto al nombre, las hijas entran 24 px con la misma altura de fila y el aro de ajuste propio tiene su hueco siempre (un aro de 8 px en acento, nunca un punto lleno, que es lo que llevan los cambios sin guardar) | Fila con hijas, con `sideInfo` y `onFoldSide` | `components/TrackList.tsx` |
 | Devolver un ajuste de una canción al de su cara, con su hueco siempre reservado | `FollowSide` | `components/FollowSide.tsx` |
 | Una ventana | `ModalShell` | `components/ModalShell.tsx` |
+| Pintar algo entre el velo y una ventana, como la luz de la carátula ampliada | `ModalShell`, con `behind` | `components/ModalShell.tsx` |
 | Lo que se desplaza dentro de una ventana | `WINDOW_SCROLL`, `WINDOW_SCROLL_BLEED` | `lib/windowScroll.ts` |
 | Avisar de que hay más abajo | `ScrollFade`, con `useScrollAffordance` | `components/ScrollFade.tsx` |
 | Título y cierre de una ventana | `ModalHeader`, `ModalCloseButton` | `components/ModalHeader.tsx` |

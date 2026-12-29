@@ -177,14 +177,14 @@ export function SplitSideSearch({
               {results.map((result) => {
                 const opening = loading !== null && keyOf(loading) === keyOf(result)
                 return (
-                  <div key={keyOf(result)} className="px-1.5 pt-0.5">
+                  <div key={keyOf(result)} className="px-2 pt-0.5">
                     <button
                       type="button"
                       data-testid="split-side-result"
                       data-list-row
                       aria-busy={opening || undefined}
                       onClick={() => onPick(result)}
-                      className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left transition-colors hover:bg-[var(--color-hover)]/85 focus-visible:bg-[var(--color-row-selected)] focus-visible:shadow-none focus-visible:outline-none"
+                      className="flex w-full items-center gap-2.5 rounded-lg px-2 py-2 text-left transition-colors hover:bg-[var(--color-hover)]/85 focus-visible:bg-[var(--color-row-selected)] focus-visible:shadow-none focus-visible:outline-none"
                     >
                       <ResultSummary result={result} />
                       <span className="h-4 w-4 shrink-0">

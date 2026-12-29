@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import '../i18n'
 import { CoverLightbox } from './CoverLightbox'
@@ -60,6 +60,36 @@ describe('CoverLightbox', () => {
     expect(press('ArrowRight')).toBe(true)
     expect(onStep.mock.calls).toEqual([[-1], [1]])
     expect(onClose).not.toHaveBeenCalled()
+  })
+
+  // A small cover left the arrows, the ✕ and the size scattered far from it. One bar holds them
+  // in the same place whatever the cover measures.
+  it('keeps the arrows, the count and the size together in one bar', () => {
+    const onStep = vi.fn()
+    renderWith({ position: 2, count: 3, onStep })
+    const bar = within(screen.getByTestId('cover-lightbox-bar'))
+    expect(bar.getByTestId('cover-lightbox-count')).toHaveTextContent('2/3')
+    expect(bar.getByTestId('cover-lightbox-resolution')).toBeInTheDocument()
+    fireEvent.click(bar.getByTestId('cover-lightbox-next'))
+    fireEvent.click(bar.getByTestId('cover-lightbox-prev'))
+    expect(onStep.mock.calls).toEqual([[1], [-1]])
+  })
+
+  // The app read through the veil behind the cover. The light is the cover itself, so it has to
+  // follow the image, and it says nothing a screen reader should announce.
+  it('lights the window with the cover on show and hides that copy from assistive tech', () => {
+    renderWith()
+    const light = screen.getByTestId('cover-lightbox-light')
+    expect(light).toHaveAttribute('aria-hidden', 'true')
+    expect(light.querySelector('img')).toHaveAttribute('src', 'blob:cover')
+    expect(screen.getAllByRole('img')).toHaveLength(1)
+  })
+
+  it('closes on a click beside the cover, though the light now covers the window', () => {
+    const onClose = renderWith()
+    fireEvent.click(screen.getByTestId('cover-lightbox-backdrop'))
+    expect(onClose).toHaveBeenCalledTimes(1)
+    expect(screen.getByTestId('cover-lightbox-light')).toHaveClass('pointer-events-none')
   })
 
   // A single cover has nothing to step to; swallowing the arrows would freeze the app's

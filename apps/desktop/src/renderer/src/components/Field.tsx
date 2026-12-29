@@ -45,7 +45,7 @@ const BOX_CLASS =
   'block w-full border outline-none transition-[background-color,border-color] placeholder:text-fg-faint focus:border-[var(--color-accent)] focus-visible:shadow-none'
 
 // Every field shows its box at rest, so an empty one reads as a place to write.
-const FIELD_BOX_BASE_CLASS = `${BOX_CLASS} rounded-lg border-[var(--color-line-strong)] bg-[var(--color-field-rest)] px-2.5 py-1.5 text-sm compact:py-1`
+const FIELD_BOX_BASE_CLASS = `${BOX_CLASS} rounded-lg border-[var(--color-line-strong)] bg-[var(--color-field-rest)] px-2.5 py-[5px] text-sm compact:py-1`
 const FIELD_HOVER_CLASS = 'hover:bg-[var(--color-hover)]/50 focus:bg-[var(--color-field)]'
 export const FIELD_BOX_CLASS = `${FIELD_BOX_BASE_CLASS} ${FIELD_HOVER_CLASS}`
 
@@ -67,7 +67,7 @@ const HEADING_TEXT_CLASS = {
 // scrolled to the top nothing of the eighth shows in it. A scroll bar would take width from the
 // text and break its lines elsewhere than at rest.
 const COMMENT_BOX_CLASS =
-  'field-sizing-content max-h-[calc(7lh+12px)] min-h-[34px] resize-none pb-1 compact:max-h-[calc(7lh+10px)] compact:min-h-0 [scrollbar-width:none]'
+  'field-sizing-content max-h-[calc(7lh+10px)] min-h-8 resize-none pb-1 compact:max-h-[calc(7lh+10px)] compact:min-h-0 [scrollbar-width:none]'
 
 // The gap between fields, wider where a label sits above its box, so it reads with that box and
 // not with the one before it.
@@ -78,7 +78,7 @@ export const FIELD_GAP_CLASS = 'gap-y-4 beside:gap-y-2 compact:gap-y-2 compact:b
 export const FIELD_ROW_CLASS = 'beside:col-span-2 beside:grid beside:grid-cols-subgrid'
 
 export const FIELD_LABEL_CLASS =
-  'flex min-w-0 items-center gap-1.5 text-xs font-medium text-fg-dim beside:min-h-[34px] compact:beside:min-h-[30px] beside:max-w-32 beside:self-start'
+  'flex min-w-0 items-center gap-1.5 text-xs font-medium text-fg-dim beside:min-h-8 compact:beside:min-h-[30px] beside:max-w-32 beside:self-start'
 export const FIELD_STACKED_LABEL_CLASS = `${FIELD_LABEL_CLASS} mb-1.5 compact:mb-0.5 beside:mb-0`
 
 // The chips bring their own gap from the box; the one after them is wider than between fields,
@@ -475,7 +475,7 @@ export const Field = memo(function Field({
       htmlFor={inputId}
       className={`${width ? FIELD_LABEL_CLASS : FIELD_STACKED_LABEL_CLASS} ${
         readOnly ? '' : 'cursor-text'
-      } ${width ? 'min-h-[34px] whitespace-nowrap compact:min-h-[30px]' : ''} ${
+      } ${width ? 'min-h-8 whitespace-nowrap compact:min-h-[30px]' : ''} ${
         width && !inline ? 'beside:whitespace-normal' : ''
       }`}
     >

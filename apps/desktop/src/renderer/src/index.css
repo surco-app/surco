@@ -27,8 +27,10 @@
   --default-transition-duration: var(--duration-fast);
   --default-transition-timing-function: var(--ease-standard);
   --text-label: 11px;
+  --text-label--line-height: 16px;
   --text-label--letter-spacing: 0.01em;
   --text-section: 13px;
+  --text-section--line-height: 20px;
   --text-base--letter-spacing: -0.01em;
   --text-xl--letter-spacing: -0.015em;
   --text-figure: 40px;
@@ -1062,6 +1064,33 @@ button:hover > .process-fill {
   --color-fg-faint: var(--color-fg-muted);
   --color-hover: color-mix(in srgb, var(--color-fg) 10%, transparent);
   color: var(--color-fg);
+}
+
+/* The light behind the enlarged cover: the cover itself, out of focus and under the scrim. The
+   one place where a colour comes from the record and not from the palette. It overflows the
+   window, or the blur would fade to a dark edge. */
+.cover-light img {
+  position: absolute;
+  inset: -15%;
+  width: 130%;
+  max-width: none;
+  height: 130%;
+  object-fit: cover;
+  filter: blur(90px) saturate(125%);
+}
+
+.cover-light::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--color-scrim);
+  opacity: 0.62;
+}
+
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  .cover-light img {
+    display: none;
+  }
 }
 
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {

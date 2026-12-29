@@ -14,7 +14,11 @@ export const SECTION_FOOT = 'pb-6 compact:pb-3'
 // no margin of its own, or the strip would stop sticking to the editor's top.
 export const SECTION_ROOT = 'pb-px'
 
-// The title strip, edge to edge of the editor over its 28 px of side padding, stuck to the top
+// The editor's scroller, 32 px clear at each side like the footer under it. The scroll bar's
+// gutter takes 9 of the right ones.
+export const EDITOR_SCROLL = 'min-h-0 flex-1 overflow-y-auto pr-[23px] pb-8 pl-8'
+
+// The title strip, edge to edge of the editor over its side padding, stuck to the top
 // while its section is read. Its layer sits over anything a section places over its content (up
 // to z-20: cue marks, trim buttons) and under the menus of the editor and the title bar (z-30).
 // A menu opened from the strip is trapped in the strip's layer, so the strip rises with it, or
@@ -29,7 +33,7 @@ export function SectionStrip({ children }: { children: React.ReactNode }): React
       <div
         ref={ref}
         data-testid="section-strip"
-        className="sticky top-0 z-[25] -mx-7 bg-[var(--color-strip)] px-7 py-2 compact:py-1 has-[[aria-haspopup][aria-expanded=true]]:z-30"
+        className="sticky top-0 z-[25] -ml-8 -mr-[23px] bg-[var(--color-strip)] pr-[23px] pl-8 py-2 compact:py-1 has-[[aria-haspopup][aria-expanded=true]]:z-30"
       >
         {children}
       </div>

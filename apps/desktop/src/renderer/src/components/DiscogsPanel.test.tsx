@@ -9,6 +9,7 @@ import { resetEditorPlace } from '../lib/editorPlace'
 import { stubTextMeasure } from '../test/measureText'
 import { hoverTooltip } from '../test/tooltip'
 import { DiscogsPanel } from './DiscogsPanel'
+import { listRowClass } from './ListRow'
 
 afterEach(() => {
   cleanup()
@@ -503,6 +504,17 @@ describe('DiscogsPanel suggestion marks', () => {
     cleanup()
     renderMatched('review')
     expect(screen.getByTestId('track-confidence')).toHaveAccessibleName('Match to confirm')
+  })
+
+  // Filled like the row open in the editor, the two selections side by side claimed the same
+  // weight and neither said which one the form belonged to.
+  it('wears a quieter fill than the row open in the editor, which leads', () => {
+    renderMatched('review')
+    const applied = screen
+      .getAllByTestId('discogs-track')
+      .find((row) => row.getAttribute('aria-current') === 'true')
+    expect(applied).toHaveClass('bg-[var(--color-accent-soft)]')
+    expect(listRowClass(true, false)).not.toContain('bg-[var(--color-accent-soft)]')
   })
 })
 

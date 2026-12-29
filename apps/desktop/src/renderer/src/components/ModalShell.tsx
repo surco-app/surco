@@ -49,6 +49,8 @@ interface Props {
   // Off for a question whose every answer does something, so a stray click beside the
   // dialog never answers it for the user.
   backdropCloses?: boolean
+  // Painted over the backdrop and under the dialog. It never takes the click that closes.
+  behind?: React.ReactNode
   children: React.ReactNode
 }
 
@@ -69,6 +71,7 @@ export function ModalShell({
   instant = false,
   cap,
   backdropCloses = true,
+  behind,
   children,
 }: Props): React.JSX.Element | null {
   const { t: tr } = useTranslation()
@@ -93,7 +96,8 @@ export function ModalShell({
     children
   )
   const edge = align === 'top' ? 'calc(92vh - 24px)' : 'calc(100vh - 48px)'
-  const backdropClass = `${leaving ? 'animate-overlay-out ' : bare ? '' : 'animate-overlay '}absolute inset-0 bg-scrim/70`
+  const fade = leaving ? 'animate-overlay-out ' : bare ? '' : 'animate-overlay '
+  const backdropClass = `${fade}absolute inset-0 bg-scrim/70`
   // A key closed it, or it is a surface that opens bare: the answer is the next frame.
   if (leaving && (instant || lastInputWasKeyboard())) return null
   return (
@@ -116,6 +120,7 @@ export function ModalShell({
       ) : (
         <div data-testid={backdropTestId} data-bare={bare} className={backdropClass} />
       )}
+      {behind && <div className={`${fade}pointer-events-none absolute inset-0`}>{behind}</div>}
       <div
         ref={dialogRef}
         role="dialog"

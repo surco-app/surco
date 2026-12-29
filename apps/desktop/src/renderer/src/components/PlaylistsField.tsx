@@ -167,7 +167,7 @@ function TreeField({
             type="button"
             data-testid="playlists-set-up"
             onClick={() => openSettings('programs', library)}
-            className="press flex h-[34px] compact:h-[30px] w-full items-center pl-[11px] text-left text-sm text-[var(--color-accent)] hover:underline"
+            className="press flex h-8 compact:h-[30px] w-full items-center pl-[11px] text-left text-sm text-[var(--color-accent)] hover:underline"
           >
             <Tooltip label={tr('editor.playlists.unconfirmed')} />
             {tr('editor.playlists.setUp')}
@@ -184,7 +184,7 @@ function TreeField({
             disabled={disabled !== undefined}
             aria-busy={disabled === 'reading' || undefined}
             onClick={() => setOpen((v) => !v)}
-            className={`flex h-[34px] compact:h-[30px] w-full items-center gap-2 rounded-lg pr-2.5 pl-[11px] text-left text-sm transition-colors disabled:cursor-not-allowed disabled:opacity-40 enabled:hover:bg-[var(--color-hover)] ${
+            className={`flex h-8 compact:h-[30px] w-full items-center gap-2 rounded-lg pr-2.5 pl-[11px] text-left text-sm transition-colors disabled:cursor-not-allowed disabled:opacity-40 enabled:hover:bg-[var(--color-hover)] ${
               open ? 'bg-[var(--color-hover)]' : ''
             }`}
           >

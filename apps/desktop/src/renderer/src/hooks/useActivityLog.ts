@@ -5,9 +5,11 @@ import {
   type LocalActivityReport,
   reportRow,
 } from '../lib/activityLog'
+import type { SweepTask } from '../lib/progress'
 
 // The feed's rows, held outside React state so that whoever hosts the log re-renders only
-// for what it reads: App reads whether anything is running, the panel reads the rows.
+// for what it reads: App reads whether work the pill does not count is running, the panel
+// reads the rows.
 export interface ActivityStore {
   subscribe: (onChange: () => void) => () => void
   getRows: () => ActivityRow[]
@@ -42,12 +44,8 @@ function createActivityStore(): ActivityStore & {
 // renderer (the auto-match sweep) drops its finished verdicts here directly instead of
 // round-tripping through the main process it never touched. Ids get their own `local-`
 // space so they can never collide with the main emitter's counter.
-//
-// An "analyze all" streams a start and a done for every probe, several per track, so the
-// host (App) reads only `running` and re-renders when that flips, not on every event.
 export function useActivityLog(): {
   store: ActivityStore
-  running: boolean
   clear: () => void
   report: (r: LocalActivityReport) => void
 } {
@@ -59,10 +57,6 @@ export function useActivityLog(): {
     [store],
   )
 
-  const running = useSyncExternalStore(store.subscribe, () =>
-    store.getRows().some((r) => r.status === 'running'),
-  )
-
   const report = useCallback(
     (r: LocalActivityReport): void => {
       store.update((prev) => reportRow(prev, `local-${nextLocalId.current++}`, r))
@@ -72,7 +66,25 @@ export function useActivityLog(): {
 
   const clear = useCallback(() => store.update(() => []), [store])
 
-  return { store, running, clear, report }
+  return { store, clear, report }
+}
+
+// The rows each sweep of the title bar's pill leaves in the feed.
+const COUNTED_BY: Record<SweepTask['kind'], ActivityRow['kind'][]> = {
+  import: ['import'],
+  analyze: ['analyze'],
+  match: ['match', 'discogs', 'bandcamp', 'deezer', 'beatport', 'musicbrainz', 'itunes', 'cover'],
+  similar: ['analyze'],
+}
+
+// Whether work the pill does not count is running, for the dot on the activity button.
+// An "analyze all" streams a start and a done for every probe, several per track, so the
+// host (App) reads only this and re-renders when it flips, not on every event.
+export function useRunningOutsidePill(store: ActivityStore, tasks: SweepTask[]): boolean {
+  const counted = new Set(tasks.flatMap((t) => COUNTED_BY[t.kind]))
+  return useSyncExternalStore(store.subscribe, () =>
+    store.getRows().some((r) => r.status === 'running' && !counted.has(r.kind)),
+  )
 }
 
 // The rows themselves, for the panel: subscribed only while it is mounted.
