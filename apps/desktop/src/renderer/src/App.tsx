@@ -7374,6 +7374,7 @@ export default function App(): React.JSX.Element {
       paths: [entry.path as string],
     }))
     if (tracks.length === 0) return
+    const leftOpen = showingOpening.current
     const result = await editRekordbox(
       { kind: 'create', parentId: 'root', name, folder: false, tracks },
       name,
@@ -7385,6 +7386,10 @@ export default function App(): React.JSX.Element {
     const addedCard = report
       ? store.getState().toasts.find((t) => t.key === 'rekordbox-edit')?.id
       : undefined
+    // Ordering it is what comes next. Before Prepare empties, or All tracks would show in
+    // between, and not over another list the DJ opened while it was being written.
+    if (result.applied && result.createdId && showingOpening.current === leftOpen)
+      selectTreePlaylist({ id: result.createdId, name, kind: 'playlist', count: tracks.length }, [])
     if (result.applied) await emptyPrepare(program, held, { name, addedCard })
     else if ('queued' in result) await emptyPrepare(program, held)
   })
