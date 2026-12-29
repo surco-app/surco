@@ -11,8 +11,8 @@ export interface TrackPlays {
 }
 
 export interface EnginePlays {
-  // false when there are sessions and none has a date, so no track can be said to have no
-  // plays in a year.
+  // false when something sounded and no session that holds it has a date, so no track can be
+  // said to have no plays in a year.
   dated: boolean
   of: ReadonlyMap<string, TrackPlays>
 }
@@ -54,10 +54,23 @@ function stampOf(file: string): string {
 // A play belongs to the year its session began, not to the day it sounded: Engine groups its
 // history that way, and a New Year's Eve set opened there shows whole under the old year.
 export function engineSessionYear(startTime: unknown): number | null {
-  if (typeof startTime !== 'number' || !(startTime > 0)) return null
-  const year = new Date(startTime * 1000).getFullYear()
-  // Past four digits it is not a date in seconds, milliseconds for one.
-  return year <= 9999 ? year : null
+  const year = sessionDate(startTime)?.getFullYear() ?? Number.NaN
+  return year >= 1990 && year <= new Date().getFullYear() + 1 ? year : null
+}
+
+// No history of several years has been seen, and SQLite's DATETIME holds whatever was written:
+// read as seconds only, another form would make every year vanish without a word.
+function sessionDate(value: unknown): Date | null {
+  if (typeof value === 'string') {
+    if (/^\d+(\.\d+)?$/.test(value)) return sessionDate(Number(value))
+    const text =
+      /^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?)$/.exec(value)
+    // Joined with a T, a date that names no zone is read on the local clock.
+    return text ? new Date(`${text[1]}T${text[2]}`) : null
+  }
+  if (typeof value !== 'number' || !(value > 0)) return null
+  // In seconds this would be past the year 5000, so it can only be milliseconds.
+  return new Date(value > 100_000_000_000 ? value : value * 1000)
 }
 
 interface HistoryTrack {
