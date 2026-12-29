@@ -21,7 +21,6 @@ type ActiveMode = Exclude<NormalizeMode, 'none'>
 
 const OPTIONS: Option[] = ['none', 'peak', 'streaming', 'club', 'custom']
 const SONG_OPTIONS: Option[] = [...OPTIONS, 'whole']
-const MODES: ActiveMode[] = ['loudness', 'peak']
 const [STREAMING, CLUB] = LOUDNESS_PRESETS
 const [SAFE_PEAK] = PEAK_PRESETS
 const LOUDNESS_OPTIONS = [STREAMING, CLUB]
@@ -29,14 +28,19 @@ const LOUDNESS_OPTIONS = [STREAMING, CLUB]
 const numbersOf = (c: NormalizeConfig): string =>
   `${c.mode}|${c.targetLufs}|${c.truePeakDb}|${c.peakDb}`
 
-function optionOf({ mode, targetLufs, truePeakDb, peakDb }: NormalizeConfig): Option {
+const loudnessOptionOf = ({ targetLufs, truePeakDb }: NormalizeConfig) =>
+  LOUDNESS_OPTIONS.find((p) => p.lufs === targetLufs && p.tp === truePeakDb)
+
+function optionOf(value: NormalizeConfig): Option {
+  const { mode, peakDb } = value
   if (mode === 'none') return 'none'
   if (mode === 'peak') return peakDb === SAFE_PEAK.peak ? 'peak' : 'custom'
-  return LOUDNESS_OPTIONS.find((p) => p.lufs === targetLufs && p.tp === truePeakDb)?.id ?? 'custom'
+  return loudnessOptionOf(value)?.id ?? 'custom'
 }
 
-// The editor's picker: one click on the first row is one result, and the second row holds
-// the numbers behind it. Settings keeps NormalizeControls.
+// The editor's picker: one click on an option is one result, and under it go the numbers
+// behind it. The option also says by what the track is matched, so nothing else asks.
+// Settings keeps NormalizeControls.
 export function NormalizePicker({ value, onChange, inSide = false }: Props): React.JSX.Element {
   const { t: tr } = useTranslation()
   const off = value.mode === 'none'
@@ -56,6 +60,17 @@ export function NormalizePicker({ value, onChange, inSide = false }: Props): Rea
         ? 'custom'
         : optionOf(value)
   const byHand = handVolume(value)
+  // The figures set by hand, here or on an earlier track. An option writes its own over them,
+  // and Custom is the way back to them.
+  const [own, setOwn] = useState(value)
+  const seen = {
+    ...own,
+    ...(loudnessOptionOf(value)
+      ? {}
+      : { targetLufs: value.targetLufs, truePeakDb: value.truePeakDb }),
+    ...(value.peakDb === SAFE_PEAK.peak ? {} : { peakDb: value.peakDb }),
+  }
+  if (numbersOf(seen) !== numbersOf(own)) setOwn(seen)
 
   const lufsRef = useRef<HTMLInputElement>(null)
   const peakRef = useRef<HTMLInputElement>(null)
@@ -73,6 +88,7 @@ export function NormalizePicker({ value, onChange, inSide = false }: Props): Rea
 
   function tune(patch: Partial<NormalizeConfig>): void {
     const next = { ...byHand, ...patch }
+    setOwn({ ...own, ...patch })
     setCustom(numbersOf(next))
     onChange(next, patch)
   }
@@ -80,6 +96,11 @@ export function NormalizePicker({ value, onChange, inSide = false }: Props): Rea
   function pick(option: Option): void {
     if (option === 'custom') {
       const next = { ...byHand, mode }
+      if (lit !== 'custom' && mode === 'peak') next.peakDb = own.peakDb
+      else if (lit !== 'custom' && !loudnessOptionOf(own)) {
+        next.targetLufs = own.targetLufs
+        next.truePeakDb = own.truePeakDb
+      }
       setCustom(numbersOf(next))
       setCaretWanted(true)
       onChange(next)
@@ -145,22 +166,10 @@ export function NormalizePicker({ value, onChange, inSide = false }: Props): Rea
           return tr(`normalize.preset.${option}`)
         }}
       />
-      {/* The row dims as a whole: without the override its disabled segments would be
-          dimmed a second time. */}
       <div
         data-testid="normalize-detail"
-        className={`flex flex-wrap items-center gap-x-4 gap-y-2 ${off ? 'opacity-40 [&_button[aria-disabled]]:opacity-100' : ''}`}
+        className={`flex flex-wrap items-center gap-x-4 gap-y-2 ${off ? 'opacity-40' : ''}`}
       >
-        <SegmentedControl
-          options={MODES}
-          value={mode}
-          onChange={(next) => tune({ mode: next })}
-          disabled={() => off}
-          dense
-          testidPrefix="normalize-mode"
-          label={tr('normalize.picker.mode')}
-          labelFor={(of) => tr(`normalize.mode.${of}`)}
-        />
         <div className="grid">
           <div data-testid="normalize-fields-loudness" {...group('loudness')}>
             <NumberField

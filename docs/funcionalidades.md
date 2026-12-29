@@ -541,6 +541,12 @@ por eso la ayuda de la sección avisa de que puede quedar por debajo. Con el lim
 activo, la previsión deja de estimar rango, dinámica y balance: el limitador retiene los
 pasajes fuertes y ninguna cifra única describe el cambio.
 
+**Una sola fila de opciones.** La opción elegida dice también si se iguala por sonoridad o
+por pico, y debajo van solo sus cifras y las casillas. Para un pico propio se pulsa Pico −1 y
+se cambia la cifra, o Personalizado encima de Pico −1. Personalizado recupera las cifras puestas a mano, en esta
+pista o guardadas de otra (`NormalizePicker.tsx`). En Ajustes se
+sigue eligiendo aparte (`NormalizeControls.tsx`).
+
 **Una opción de un clic es solo para esa pista.** Pico −1, Streaming, Club y la sugerencia
 no tocan los valores guardados en Ajustes. Lo que se ajusta a mano (una cifra o una
 casilla) sí se guarda, y solo ese valor (`onNormalizeChange`, `hooks/useEditorPicks.ts`).

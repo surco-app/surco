@@ -1995,7 +1995,6 @@
       "peak": "Peak −1"
     },
     "picker": {
-      "mode": "Match by",
       "target": "Target",
       "ceiling": "Ceiling",
       "perChannel": "Channels separately",

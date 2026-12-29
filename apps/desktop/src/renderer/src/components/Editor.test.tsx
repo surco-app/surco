@@ -3539,11 +3539,10 @@ describe('Editor multi-select', () => {
         onChangeSelection,
         settings: { editorSections: [{ id: 'normalize' as const, open: true }] },
       })
-      fireEvent.click(screen.getByTestId('normalize-mode-peak'))
+      fireEvent.click(screen.getByTestId('normalize-option-peak'))
       const staged = onChangeSelection.mock.calls[0][0].normalize
       rerenderTracks({ normalizeA: staged, normalizeB: staged })
-      // The English title and its Loudness mode button share a name, the header coming first.
-      fireEvent.click(screen.getAllByRole('button', { name: i18n.t('normalize.title') })[0])
+      fireEvent.click(screen.getByRole('button', { name: i18n.t('normalize.title') }))
       expect(screen.getByTestId('normalize-row-sentence')).not.toHaveTextContent(
         i18n.t('normalize.row.mixed'),
       )
@@ -4983,7 +4982,7 @@ describe('Editor export control', () => {
       'wav',
       { editorSections: [{ id: 'normalize' as const, open: true }] },
     )
-    expect(screen.getByTestId('normalize-mode-loudness')).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByTestId('normalize-option-club')).toHaveAttribute('aria-pressed', 'true')
   })
 
   // Same remount story as the normalization above: a click-repair level dialled for a
@@ -5038,7 +5037,7 @@ describe('Editor export control', () => {
       normalize: { mode: 'loudness', targetLufs: -14, truePeakDb: -1, peakDb: -1 },
       editorSections: [{ id: 'normalize' as const, open: true }],
     })
-    expect(screen.getByTestId('normalize-mode-loudness')).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByTestId('normalize-option-streaming')).toHaveAttribute('aria-pressed', 'true')
   })
 
   // The section order below the metadata form is the user's (Settings → Editor): a DJ
