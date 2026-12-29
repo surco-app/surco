@@ -17,6 +17,9 @@ interface Props<T extends string> {
   compact?: boolean
   // Stretch across the panel, sharing the spare width out among the segments.
   fill?: boolean
+  // Hold one row in a narrow panel by giving up padding, then a step of type, before breaking
+  // into a grid.
+  snug?: boolean
   // Small type and padding, for a toolbar row of 32 px controls (the cue editor's).
   dense?: boolean
   // Options kept in view but off: aria-disabled, dimmed, and a click does nothing.
@@ -27,6 +30,14 @@ const GAP_PX = 2
 // Between a label and the edge of its segment in the grid, where the segments are as wide as
 // their column and the padding of the row would only take room from the label.
 const GRID_PAD_PX = 8
+
+// The two steps a snug row goes through: how much padding each side keeps, and its type
+// against the 14 px the labels are measured in.
+const SNUG_STEPS = [
+  { pad: 8, scale: 1, x: 'px-2', type: 'py-1.5 text-sm' },
+  { pad: 6, scale: 12 / 14, x: 'px-1.5', type: 'py-2 text-xs' },
+] as const
+type SnugStep = (typeof SNUG_STEPS)[number]
 
 // How many columns hold the widest label, from the two rows the options are meant to take down
 // to two columns. `tight` when not even those do, and the type gives way instead.
@@ -64,6 +75,7 @@ export function SegmentedControl<T extends string>({
   label,
   compact = false,
   fill = false,
+  snug = false,
   dense = false,
   disabled,
 }: Props<T>): React.JSX.Element {
@@ -71,7 +83,6 @@ export function SegmentedControl<T extends string>({
   // The same padding in px, to take it off the measured copies.
   const rowPad = compact || dense ? 10 : 16
   const rowType = dense ? 'py-1 text-xs' : 'py-1.5 text-sm'
-  const stretch = fill ? 'flex-auto' : ''
   const overlayRef = useRef<HTMLDivElement>(null)
   // null = no real measurement yet. A control can mount before it has geometry (a
   // hidden wizard step, a modal mid-entrance): zeros read as clip inset(0 0 0 0) —
@@ -93,6 +104,7 @@ export function SegmentedControl<T extends string>({
   // once the panel can hold it. The chosen option takes no part, so picking never resizes it.
   const measureRef = useRef<HTMLDivElement>(null)
   const [grid, setGrid] = useState<{ columns: number; tight: boolean } | null>(null)
+  const [step, setStep] = useState<SnugStep | null>(null)
   useLayoutEffect(() => {
     const measure = measureRef.current
     const room = measure?.closest('[role="group"]')?.parentElement
@@ -101,10 +113,24 @@ export function SegmentedControl<T extends string>({
       const width = room.clientWidth
       if (width === 0 || measure.offsetWidth <= width) {
         setGrid(null)
+        setStep(null)
         return
       }
       const copies = [...measure.children] as HTMLElement[]
-      const widest = Math.max(...copies.map((el) => el.offsetWidth)) - 2 * rowPad
+      const labels = copies.map((el) => el.offsetWidth - 2 * rowPad)
+      const words = labels.reduce((sum, w) => sum + w, 0)
+      const held = snug
+        ? SNUG_STEPS.find(
+            ({ pad, scale }) =>
+              words * scale + labels.length * 2 * pad + GAP_PX * (labels.length - 1) <= width,
+          )
+        : undefined
+      setStep(held ?? null)
+      if (held) {
+        setGrid(null)
+        return
+      }
+      const widest = Math.max(...labels)
       const next = gridFor(copies.length, widest, width)
       setGrid((now) => (now?.columns === next.columns && now.tight === next.tight ? now : next))
     }
@@ -114,9 +140,10 @@ export function SegmentedControl<T extends string>({
     ro.observe(room)
     ro.observe(measure)
     return () => ro.disconnect()
-  }, [rowPad])
-  const segmentX = grid ? (grid.tight ? 'px-1' : 'px-2') : rowX
-  const segmentType = grid?.tight && !dense ? 'py-1.5 text-xs' : rowType
+  }, [rowPad, snug])
+  const stretch = step ? 'flex-auto whitespace-nowrap' : fill ? 'flex-auto' : ''
+  const segmentX = step ? step.x : grid ? (grid.tight ? 'px-1' : 'px-2') : rowX
+  const segmentType = step ? step.type : grid?.tight && !dense ? 'py-1.5 text-xs' : rowType
   const columns = grid
     ? { gridTemplateColumns: `repeat(${grid.columns}, minmax(0, 1fr))` }
     : undefined
@@ -165,7 +192,7 @@ export function SegmentedControl<T extends string>({
     const ro = new ResizeObserver(measure)
     ro.observe(track)
     return () => ro.disconnect()
-  }, [value, testidPrefix, grid])
+  }, [value, testidPrefix, grid, step])
   useEffect(() => {
     if (clip) setSettled(true)
   }, [clip])
@@ -174,13 +201,13 @@ export function SegmentedControl<T extends string>({
     <div
       role="group"
       aria-label={label}
-      data-layout={grid ? 'grid' : fill ? 'fill' : 'row'}
-      data-wrap={!grid}
+      data-layout={step ? 'snug' : grid ? 'grid' : fill ? 'fill' : 'row'}
+      data-wrap={!grid && !step}
       style={columns}
       // self-start: several callers stack settings in a flex column, whose default
       // stretch would pull the row to the panel's full width. A dense row sits in a toolbar
       // line instead, where the top would leave it higher than the controls beside it.
-      className={`relative ${grid ? 'grid w-full' : fill ? 'flex w-full flex-wrap' : 'inline-flex max-w-full flex-wrap'} gap-0.5 ${dense ? 'self-center' : 'self-start'} ${className ?? ''}`}
+      className={`relative ${step ? 'flex w-full' : grid ? 'grid w-full' : fill ? 'flex w-full flex-wrap' : 'inline-flex max-w-full flex-wrap'} gap-0.5 ${dense ? 'self-center' : 'self-start'} ${className ?? ''}`}
     >
       {options.map((id) => {
         const off = disabled?.(id) === true
@@ -208,7 +235,7 @@ export function SegmentedControl<T extends string>({
         ref={overlayRef}
         data-testid={`${testidPrefix}-highlight`}
         aria-hidden="true"
-        data-wrap={!grid}
+        data-wrap={!grid && !step}
         data-settled={settled}
         // Mirrors the row's exact layout (same gap and type, no padding on either layer), every
         // copy painted raised, then clips down to the active option's box. clip-path is
@@ -216,7 +243,7 @@ export function SegmentedControl<T extends string>({
         // clicks redirect the slide mid-flight instead of restarting it. Both layers wrap
         // alike when the options outgrow a narrow panel, so the clip takes the active
         // segment's row too.
-        className={`absolute inset-0 ${grid ? 'grid' : 'flex flex-wrap'} gap-0.5 motion-reduce:transition-none ${
+        className={`absolute inset-0 ${step ? 'flex' : grid ? 'grid' : 'flex flex-wrap'} gap-0.5 motion-reduce:transition-none ${
           settled ? 'transition-[clip-path] duration-200 ease-standard' : ''
         }`}
         style={

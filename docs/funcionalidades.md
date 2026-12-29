@@ -506,15 +506,15 @@ fallar (`ffmpeg.ts:1195`).
 
 La sección del editor (`NormalizeSection.tsx`) enseña qué le va a pasar a **esta** pista
 antes de tocarla. Va siempre en el mismo orden y con el mismo alto, sea cual sea la
-opción: hallazgo, onda con sus cifras, una frase y las opciones. La onda no se mueve al
+opción: onda con sus cifras, una sola frase y las opciones. La onda no se mueve al
 cambiar de opción, que es lo que el DJ mira para decidir.
 
-**El hallazgo ofrece el margen que tiene la pista** (`NormalizeFinding.tsx`, claves
+**Con Off, la frase ofrece el margen que tiene la pista** (`NormalizeFinding.tsx`, claves
 `normalize.finding.*`). Con 1 dB o más dice «Hay margen para subir X dB sin limitador» y
 la acción «Subir X dB» pone Pico a −1 con una sola ganancia para los dos canales. Con
 menos, dice que no queda margen y no ofrece nada. Nunca usa el limitador ni baja una
 pista. Con reparación de clics o reducción de ruido activas, o al quitar un offset de DC
-real, el hueco queda vacío: los picos cambian antes de calcular la ganancia y aquí no se
+real, no ofrece nada y dice que la pista se queda como está: los picos cambian antes de calcular la ganancia y aquí no se
 han medido.
 
 **El margen sale del pico de muestra**, el que usa la conversión, y no del true peak
@@ -524,7 +524,7 @@ lo que se conserva. Si no hay lectura exacta (surround, escaneo fallido o un can
 0 dBFS) usa el true peak, que anuncia de menos y nunca de más. El dBTP previsto puede
 quedar por encima de −1, porque es el true peak más esa ganancia.
 
-**La frase dice lo que hará la opción** (`Outcome`, claves `normalize.outcome.*`): se
+**Con una opción elegida, la frase dice lo que hará** (`Outcome`, claves `normalize.outcome.*`): se
 queda como está, ganancia constante, cada canal por separado o limitador. Cuando el
 limitador actúa dice **cuántos dB de picos** contiene, y si redondea a cero, que apenas
 los roza. La onda marca en rojo esas puntas, con su leyenda debajo.

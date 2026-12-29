@@ -476,6 +476,42 @@ describe('SegmentedControl in a narrow panel', () => {
     },
   )
 
+  // The same options in the editor, where one row reads as one choice: before breaking in two
+  // they give up their padding, and then a step of type.
+  it.each<[string, number[], Record<number, 'row' | 'text-sm' | 'text-xs' | 'grid'>]>([
+    ['en', [21, 51, 94, 51, 50], { 438: 'row', 395: 'text-sm', 320: 'text-xs', 260: 'grid' }],
+    ['de', [25, 51, 94, 51, 79], { 468: 'row', 395: 'text-sm', 320: 'grid' }],
+    ['fr', [64, 39, 94, 51, 83], { 432: 'text-sm', 395: 'text-xs', 320: 'grid' }],
+    ['pt-BR', [65, 47, 94, 51, 91], { 438: 'text-sm', 432: 'text-xs', 395: 'text-xs' }],
+  ])('keeps the %s volume options in one row when asked to stay snug', (_, labels, at) => {
+    const natural = labels.reduce((sum, w) => sum + w + 32, 0) + 2 * (labels.length - 1)
+    for (const [room, want] of Object.entries(at)) {
+      const restore = withWidths(
+        natural,
+        Number(room),
+        labels.map((w) => w + 32),
+      )
+      render(
+        <div>
+          <SegmentedControl
+            options={labels.map((_, i) => `o${i}`)}
+            value="o0"
+            onChange={vi.fn()}
+            testidPrefix="seg"
+            labelFor={(id) => id}
+            label="Volume"
+            snug
+          />
+        </div>,
+      )
+      const layout = screen.getByRole('group', { name: 'Volume' }).getAttribute('data-layout')
+      expect(layout, room).toBe(want.startsWith('text') ? 'snug' : want)
+      if (want.startsWith('text')) expect(screen.getByTestId('seg-o0'), room).toHaveClass(want)
+      restore()
+      cleanup()
+    }
+  })
+
   it('keeps one row while it fits', () => {
     const restore = withWidths(300, 353)
     four()

@@ -2033,8 +2033,7 @@
       "full": "Non c'è più margine per alzarlo senza limiter.",
       "roomDetail": "Il suo campione più alto è a {{peak}} dBFS. Con {{gain}} dB in più arriva a {{target}}. Tutto il brano sale allo stesso modo, quindi niente viene limitato.",
       "fullDetail": "Il suo campione più alto è a {{peak}} dBFS. Senza limiter si sale solo fino a {{target}}, e Surco lo propone solo da {{min}} dB in su.",
-      "apply": "Alza di {{gain}} dB",
-      "applied": "Applicato"
+      "apply": "Alza di {{gain}} dB"
     },
     "outcome": {
       "none": "Resta com'è.",

@@ -2033,8 +2033,7 @@
       "full": "Il n’y a plus de marge pour le monter sans limiteur.",
       "roomDetail": "Son échantillon le plus fort est à {{peak}} dBFS. Avec {{gain}} dB de plus, il arrive à {{target}}. Tout le morceau monte d’autant, donc rien n’est limité.",
       "fullDetail": "Son échantillon le plus fort est à {{peak}} dBFS. Sans limiteur, on ne monte que jusqu’à {{target}}, et Surco ne le propose qu’à partir de {{min}} dB.",
-      "apply": "Monter de {{gain}} dB",
-      "applied": "Appliqué"
+      "apply": "Monter de {{gain}} dB"
     },
     "outcome": {
       "none": "Il reste tel quel.",

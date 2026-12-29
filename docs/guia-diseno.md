@@ -73,7 +73,7 @@ Verde, ámbar y rojo (`good`, `warn`, `danger`) solo dicen un estado. Nunca ador
 | Rótulo de un grupo dentro de una sección | `SectionSubhead` | `components/SectionSubhead.tsx` |
 | Datos de la pista, etiqueta y valor | `FactList` y `Fact` | `components/FactList.tsx` |
 | Un campo que se escribe | `Field` | `components/Field.tsx` |
-| Elegir uno entre pocos valores | `SegmentedControl` | `components/SegmentedControl.tsx` |
+| Elegir uno entre pocos valores. Con `snug` se queda en una fila en un panel estrecho, cediendo aire y luego letra | `SegmentedControl` | `components/SegmentedControl.tsx` |
 | Elegir en un menú, también cuando unas opciones acotan la elegida, como los años bajo «Reproducciones». `checked` marca la segunda opción, `shown` dice en el botón lo acotado y `room` le guarda el ancho desde antes | `Select` | `components/Select.tsx` |
 | Subir o bajar un número pequeño de uno en uno | `CountStepper` | `components/CountStepper.tsx` |
 | Avisar de que la duración no es la del disco | `LengthWarning` | `components/LengthWarning.tsx` |
