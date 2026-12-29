@@ -52,6 +52,8 @@ export const LOUDNESS_FRAME = {
   head: 'mb-1 flex h-9 flex-wrap content-start items-center gap-x-1 @[15rem]:h-5',
   figures: 'min-h-74 @[30rem]:min-h-37',
 }
+// The same at the foot of the whole window: one row, with room for the words of a peak over 0.
+export const LOUDNESS_ROW = { ...LOUDNESS_FRAME, root: '', figures: 'min-h-14' }
 
 interface Props {
   // Null when the track could not be measured.
@@ -61,6 +63,8 @@ interface Props {
   normalize: NormalizeConfig
   onShowHelp: () => void
   handoff?: ReturnType<typeof useSkeletonHandoff>
+  // One beside the other, at the foot of the whole window.
+  row?: boolean
 }
 
 interface Figure {
@@ -85,6 +89,7 @@ export function LoudnessReadout({
   normalize,
   onShowHelp,
   handoff,
+  row = false,
 }: Props): React.JSX.Element {
   const { t: tr, i18n } = useTranslation()
   // Nothing plays in a silent track: its -70 LUFS and its 0 LU are no fault of a master.
@@ -233,10 +238,11 @@ export function LoudnessReadout({
       : []),
   ].filter((f) => f !== false)
   const peakOver = loud && !silent && peak !== null && gradeTruePeak(peak) === 'bad'
+  const frame = row ? LOUDNESS_ROW : LOUDNESS_FRAME
   const odd = figures.length % 2 === 1
   return (
-    <div data-testid="loudness-readout" className={LOUDNESS_FRAME.root} {...handoff}>
-      <div data-testid="loudness-head" className={LOUDNESS_FRAME.head}>
+    <div data-testid="loudness-readout" className={frame.root} {...handoff}>
+      <div data-testid="loudness-head" className={frame.head}>
         <SectionSubhead>{tr('editor.loudnessGroupLoudness')}</SectionSubhead>
         <button
           type="button"
@@ -258,7 +264,7 @@ export function LoudnessReadout({
           </span>
         )}
       </div>
-      <FactList testid="loudness-figures" className={LOUDNESS_FRAME.figures}>
+      <FactList testid="loudness-figures" className={frame.figures} row={row}>
         {figures.map((f, i) => (
           <Fact
             key={f.id}

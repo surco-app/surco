@@ -4,17 +4,31 @@ import { Tooltip } from './Tooltip'
 // The rows that tell the facts of a track, label on the left and value on the right: the ones
 // in Properties and the figures under the spectrogram. Two to a line from 30rem of section
 // width: under it, two-up left each value a few letters beside its label.
+// In a `row` they go one beside the other, each with its label over its value, at the foot of a
+// section that has the whole window.
 // A 1px line under each row draws the rules, and the wrapper clips the last one so they fall
 // only between rows. The width is that of the nearest @container, which the caller sets.
 export function FactList({
   testid,
   className = '',
+  row = false,
   children,
 }: {
   testid?: string
   className?: string
+  row?: boolean
   children: React.ReactNode
 }): React.JSX.Element {
+  if (row)
+    return (
+      <dl
+        data-testid={testid}
+        data-row
+        className={`flex justify-between gap-x-4 *:min-h-0 *:flex-col *:items-start *:justify-start *:gap-1 *:border-b-0 *:[&>dd]:text-left ${className}`}
+      >
+        {children}
+      </dl>
+    )
   return (
     <div className="overflow-hidden">
       <dl

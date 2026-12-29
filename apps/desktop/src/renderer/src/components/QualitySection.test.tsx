@@ -2,8 +2,10 @@
 import '@testing-library/jest-dom/vitest'
 import { QueryClientProvider } from '@tanstack/react-query'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { useEffect } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { NormalizeConfig, SpectrumResult } from '../../../shared/types'
+import { resetEditorSections, useMaximizedSection } from '../hooks/useEditorSections'
 import { spectrogramOptions } from '../hooks/useSpectrogram'
 import i18n from '../i18n'
 import { analysisKey } from '../lib/analysisQueries'
@@ -1706,5 +1708,74 @@ describe('the room of the notes under the spectrum', () => {
     expect(landed).toEqual(waiting)
     cleanup()
     expect((await rowOf('source')).waiting[1]).toBeUndefined()
+  })
+})
+
+// The spectrum took 70% of the window's height and pushed the figures out of it.
+describe('QualitySection on the whole window', () => {
+  function Maximize(): null {
+    const { setMaximized } = useMaximizedSection()
+    useEffect(() => setMaximized('quality'), [setMaximized])
+    return null
+  }
+  afterEach(() => act(() => resetEditorSections()))
+  const FIGURES = {
+    integratedLufs: -9.2,
+    truePeakDb: -0.4,
+    lra: 5,
+    channelBalanceDb: 0.1,
+    dcOffset: 0,
+    crestDb: 9,
+    noiseFloorDb: -70,
+  }
+  const mount = (spectrogram: () => Promise<unknown>, showSpectrum = true): void => {
+    ;(window as unknown as { api: unknown }).api = {
+      cancelAnalysis: vi.fn(),
+      peekAnalysis: async () => null,
+      spectrogram,
+      loudness: async () => FIGURES,
+    }
+    const item = track()
+    render(
+      <QueryClientProvider client={createQueryClient()}>
+        <Maximize />
+        <QualitySection
+          item={{ ...item, meta: { ...item.meta, title: 'Pray' } }}
+          showSpectrum={showSpectrum}
+          showLoudness
+          normalize={OFF}
+          open
+          onToggle={vi.fn()}
+          onShowLoudnessHelp={vi.fn()}
+        />
+      </QueryClientProvider>,
+    )
+  }
+  const good = { image: '', cutoffHz: 21000, sampleRateHz: 44100, processed: false }
+
+  it('gives the spectrum the height left over and keeps the verdict and the seven figures', async () => {
+    mount(async () => good)
+    expect(await screen.findByTestId('maximized-heading')).toHaveTextContent('Pray')
+    expect(await screen.findByTestId('spectrogram-frame')).toHaveAttribute('data-fill', 'true')
+    expect(await screen.findByTestId('quality-badge')).toBeInTheDocument()
+    expect(screen.getByTestId('quality-save-report')).toBeInTheDocument()
+    await waitFor(() =>
+      expect(screen.getByTestId('loudness-figures').querySelectorAll('dt')).toHaveLength(7),
+    )
+    // One beside the other, so none is left under the edge of the window.
+    expect(screen.getByTestId('loudness-figures')).toHaveAttribute('data-row', 'true')
+  })
+
+  it('holds the same frame while the analysis runs', async () => {
+    mount(() => new Promise(() => {}))
+    expect(await screen.findByTestId('spectrum-loading')).toHaveAttribute('data-fill', 'true')
+  })
+
+  // With only the figures shown there is nothing to grow, and a row of them at the foot of an
+  // empty window would read as a spectrum that failed.
+  it('keeps the layout of the column without the spectrum', async () => {
+    mount(async () => good, false)
+    expect(await screen.findByTestId('loudness-figures')).toBeInTheDocument()
+    expect(screen.queryByTestId('maximized-heading')).not.toBeInTheDocument()
   })
 })

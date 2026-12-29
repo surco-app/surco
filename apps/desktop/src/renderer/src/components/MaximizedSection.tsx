@@ -19,7 +19,7 @@ export function MaximizedSection({
 }: {
   item: TrackItem
   title: string
-  help: string
+  help?: string
   // What the section says of this track, beside its name.
   finding: React.ReactNode
   figures?: React.ReactNode
@@ -56,7 +56,7 @@ export function MaximizedSection({
         >
           {title}
         </h2>
-        <SectionHelp help={help} />
+        {help && <SectionHelp help={help} />}
         <div className="min-w-0 flex-1">{finding}</div>
         {figures}
       </div>
