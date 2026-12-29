@@ -343,6 +343,8 @@
       "rating": "Sterne",
       "dateAdded": "Hinzugefügt",
       "plays": "Wiedergaben",
+      "always": "Gesamt",
+      "playsYear": "Wiedergaben {{year}}",
       "loudness": "Lautheit",
       "album": "Album"
     },

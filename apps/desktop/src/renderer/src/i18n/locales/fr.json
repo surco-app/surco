@@ -343,6 +343,8 @@
       "rating": "Étoiles",
       "dateAdded": "Ajoutée",
       "plays": "Lectures",
+      "always": "Depuis toujours",
+      "playsYear": "Lectures {{year}}",
       "loudness": "Loudness",
       "album": "Album"
     },

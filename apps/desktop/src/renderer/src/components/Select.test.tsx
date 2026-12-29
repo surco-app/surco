@@ -627,6 +627,26 @@ describe('Select steady', () => {
     renderSelect()
     expect(sizersOf(screen.getByTestId('sort'))).toEqual([])
   })
+
+  it('keeps room for a text no option holds', () => {
+    render(
+      <Select
+        value="name"
+        options={options}
+        onChange={() => {}}
+        label="Sort"
+        testid="sort"
+        steady
+        room="Plays 2000"
+      />,
+    )
+    expect(sizersOf(screen.getByTestId('sort'))).toEqual([
+      'Default',
+      'Name',
+      'Artist',
+      'Plays 2000',
+    ])
+  })
 })
 
 // A menu opened with Space or Return answers on the next frame: a keystroke gets no pop.
@@ -668,5 +688,74 @@ describe('Select entrance', () => {
     fireEvent.click(screen.getByTestId('flow'))
     expect(screen.getByTestId('flow-option-drawn')).toHaveAttribute('data-quiet-focus')
     expect(screen.getByTestId('flow-option-plain')).not.toHaveAttribute('data-quiet-focus')
+  })
+})
+
+describe('Select narrowing what was chosen', () => {
+  const narrowed = [
+    { value: 'plays', label: 'Plays' },
+    { value: 'all', label: 'All time', checked: false },
+    { value: '2026', label: '2026', checked: true },
+  ]
+
+  function renderNarrowed() {
+    render(
+      <Select
+        value="plays"
+        options={narrowed}
+        onChange={() => {}}
+        label="Sort"
+        testid="sort"
+        shown="Plays 2026"
+      />,
+    )
+    return screen.getByTestId('sort')
+  }
+
+  it('marks a second option the caller checks, for a menu that narrows what was chosen', () => {
+    fireEvent.click(renderNarrowed())
+    const option = (value: string) => screen.getByTestId(`sort-option-${value}`)
+    expect(option('plays')).toHaveAttribute('aria-selected', 'true')
+    expect(option('2026')).toHaveAttribute('aria-selected', 'true')
+    expect(option('all')).toHaveAttribute('aria-selected', 'false')
+    expect(option('2026').querySelector('svg')).not.toHaveClass('invisible')
+    expect(option('all').querySelector('svg')).toHaveClass('invisible')
+  })
+
+  // In a short window the menu scrolls, and opening it on the chosen option left every option
+  // that narrows it below the fold.
+  it('scrolls a short menu to the options that narrow the chosen one', () => {
+    const rows = 28
+    const spies = [
+      vi.spyOn(HTMLElement.prototype, 'offsetTop', 'get').mockImplementation(function (
+        this: HTMLElement,
+      ) {
+        return [...(this.parentElement?.children ?? [])].indexOf(this) * rows
+      }),
+      vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(rows),
+      vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(rows * 2),
+    ]
+    try {
+      render(
+        <Select
+          value="plays"
+          options={[{ value: 'name', label: 'Name' }, ...narrowed]}
+          onChange={() => {}}
+          label="Sort"
+          testid="sort"
+        />,
+      )
+      fireEvent.click(screen.getByTestId('sort'))
+      expect(screen.getByTestId('sort-listbox').scrollTop).toBe(rows)
+      expect(screen.getByTestId('sort-option-plays')).toHaveFocus()
+    } finally {
+      for (const spy of spies) spy.mockRestore()
+    }
+  })
+
+  it('says on the trigger, and out loud, what the caller shows instead of the option', () => {
+    const trigger = renderNarrowed()
+    expect(trigger).toHaveTextContent(/^Plays 2026$/)
+    expect(trigger).toHaveAccessibleName('Sort: Plays 2026')
   })
 })

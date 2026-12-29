@@ -343,6 +343,8 @@
       "rating": "Estrelles",
       "dateAdded": "Afegida",
       "plays": "Reproduccions",
+      "always": "Sempre",
+      "playsYear": "Reproduccions {{year}}",
       "loudness": "Sonoritat",
       "album": "Àlbum"
     },

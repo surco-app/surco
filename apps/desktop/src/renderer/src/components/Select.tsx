@@ -24,6 +24,8 @@ export interface SelectOption {
   count?: number
   // Why the option is dimmed, said after its label in the menu and read out with it.
   note?: string
+  // Over `value` for the mark, in a menu where a second option narrows the one chosen.
+  checked?: boolean
   divided?: boolean
   disabled?: boolean
   // A row the caller draws in place of the label, icon, note and count, for options that show
@@ -70,6 +72,10 @@ interface Props {
   // The label keeps room for the longest option, so picking another does not move what sits
   // beside the trigger.
   steady?: boolean
+  // What the trigger says, on screen and out loud, instead of the chosen option.
+  shown?: string
+  // A text no option holds that `steady` keeps room for too, one the trigger may say later.
+  room?: string
   lead?: string
   onClosed?: () => void
   // The shown option's text, for a caller that asks whether the trigger cuts it.
@@ -95,6 +101,8 @@ export function Select({
   portal = false,
   plain = false,
   steady = false,
+  shown,
+  room,
   lead,
   onClosed,
   labelRef,
@@ -110,6 +118,7 @@ export function Select({
   const backdropRef = useRef<HTMLButtonElement>(null)
   const openIndex = useRef(0)
   const selected = options.find((o) => o.value === value)
+  const text = shown ?? selected?.short ?? selected?.label
   // In a menu with examples, an option without one sets its label like them, in their
   // column and type, instead of starting in the narrow label column, so it reads as part of
   // the same list.
@@ -126,7 +135,19 @@ export function Select({
     if (!open) return
     const items = listRef.current?.querySelectorAll<HTMLElement>('[role="option"]')
     const item = items?.[openIndex.current]
-    if (item) showOption(listRef.current, item)
+    const list = listRef.current
+    if (!list || !item) return
+    showOption(list, item)
+    // The options that narrow the chosen one come after it, and a short window showed none of
+    // them: the list scrolls towards the last, never past the chosen one.
+    const last = [...list.querySelectorAll<HTMLElement>('[data-narrows]')].pop()
+    if (last) {
+      const bottom = last.offsetTop + last.offsetHeight
+      list.scrollTop = Math.max(
+        list.scrollTop,
+        Math.min(item.offsetTop, bottom - list.clientHeight),
+      )
+    }
   }, [open])
 
   useLayoutEffect(() => {
@@ -254,6 +275,7 @@ export function Select({
       )}
       {options.map((o) => {
         const row = o.row?.()
+        const checked = o.checked ?? o.value === value
         return (
           <Fragment key={o.value}>
             {o.divided && (
@@ -265,11 +287,12 @@ export function Select({
             <button
               type="button"
               role="option"
-              aria-selected={o.value === value}
+              aria-selected={checked}
               aria-disabled={o.disabled || undefined}
               aria-description={row ? row.note : o.note}
               aria-label={row?.label}
               data-quiet-focus={row ? true : undefined}
+              data-narrows={o.checked === undefined ? undefined : true}
               data-testid={`${testid}-option-${o.value}`}
               onClick={(e) => {
                 setByPointer(e.detail > 0)
@@ -303,7 +326,7 @@ export function Select({
               )}
               <Check
                 aria-hidden="true"
-                className={`size-3 shrink-0 ${o.value === value ? '' : 'invisible'}`}
+                className={`size-3 shrink-0 ${checked ? '' : 'invisible'}`}
               />
             </button>
           </Fragment>
@@ -340,7 +363,7 @@ export function Select({
         // both, so this one does too.
         aria-label={
           selected
-            ? `${label}: ${selected.label}${selected.count !== undefined ? ` ${selected.count}` : ''}`
+            ? `${label}: ${shown ?? selected.label}${selected.count !== undefined ? ` ${selected.count}` : ''}`
             : label
         }
         data-by-pointer={byPointer || undefined}
@@ -368,7 +391,7 @@ export function Select({
           <selected.icon aria-hidden="true" className="size-3.5 shrink-0" />
         )}
         {lead && <span className="shrink-0 text-fg-dim">{lead}</span>}
-        {(selected?.short ?? selected?.label) && (
+        {text && (
           <span
             ref={labelRef}
             data-testid={`${testid}-label`}
@@ -379,20 +402,21 @@ export function Select({
               // Every option stacked in one grid cell, each one's text drawn by its pseudo
               // element so it is measured but never read: the cell is as wide as the widest.
               <span className="inline-grid">
-                <span className="col-start-1 row-start-1">
-                  {selected?.short ?? selected?.label}
-                </span>
-                {options.map((o) => (
+                <span className="col-start-1 row-start-1">{text}</span>
+                {[
+                  ...options.map((o) => ({ key: o.value, sizer: o.short ?? o.label })),
+                  ...(room ? [{ key: 'room', sizer: room }] : []),
+                ].map(({ key, sizer }) => (
                   <span
-                    key={o.value}
+                    key={key}
                     aria-hidden="true"
-                    data-sizer={o.short ?? o.label}
+                    data-sizer={sizer}
                     className="invisible col-start-1 row-start-1 h-0 overflow-hidden after:content-[attr(data-sizer)]"
                   />
                 ))}
               </span>
             ) : (
-              (selected?.short ?? selected?.label)
+              text
             )}
           </span>
         )}

@@ -343,6 +343,8 @@
       "rating": "Estrelas",
       "dateAdded": "Adicionada",
       "plays": "Reproduções",
+      "always": "Sempre",
+      "playsYear": "Reproduções {{year}}",
       "loudness": "Volume",
       "album": "Álbum"
     },

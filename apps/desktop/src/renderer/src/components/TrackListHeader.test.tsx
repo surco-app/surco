@@ -1946,3 +1946,117 @@ describe('TrackListHeader fits a column on a double-click', () => {
     expect(onColumnsChange).not.toHaveBeenCalled()
   })
 })
+
+describe('TrackListHeader plays by year', () => {
+  const TODAY = [
+    'import',
+    'name',
+    'artist',
+    'genre',
+    'album',
+    'duration',
+    'format',
+    'trackNumber',
+    'bpm',
+    'key',
+    'year',
+    'quality',
+    'loudness',
+    'rating',
+    'dateAdded',
+    'plays',
+  ]
+  const TODAY_LABELS = () =>
+    [
+      'sidebar.sort.import',
+      'sidebar.sort.name',
+      'sidebar.sort.artist',
+      'trackList.columns.genre',
+      'sidebar.sort.album',
+      'sidebar.sort.duration',
+      'sidebar.sort.format',
+      'sidebar.sort.trackNumber',
+      'sidebar.sort.bpm',
+      'sidebar.sort.key',
+      'sidebar.sort.year',
+      'sidebar.sort.quality',
+      'sidebar.sort.loudness',
+      'sidebar.sort.rating',
+      'sidebar.sort.dateAdded',
+      'sidebar.sort.plays',
+    ].map((key) => i18n.t(key))
+
+  const open = () => fireEvent.click(screen.getByTestId('track-sort'))
+  const sortValueOf = (o: HTMLElement) =>
+    o.getAttribute('data-testid')?.replace('track-sort-option-', '')
+  const optionIds = () => screen.getAllByRole('option').map(sortValueOf)
+  const checkedIds = () => screen.getAllByRole('option', { selected: true }).map(sortValueOf)
+  const sizers = () =>
+    [...screen.getByTestId('track-sort').querySelectorAll('[data-sizer]')].map((n) =>
+      n.getAttribute('data-sizer'),
+    )
+
+  it('offers all time and each year under the plays, the latest first', () => {
+    renderHeader({
+      sortBy: 'plays',
+      hasPlays: true,
+      datedPlays: true,
+      playYears: [2026, 2025],
+      playsYear: 2026,
+    })
+    open()
+    expect(optionIds().slice(-4)).toEqual(['plays', 'plays:always', 'plays:2026', 'plays:2025'])
+    expect(checkedIds()).toEqual(['plays', 'plays:2026'])
+    expect(screen.getAllByTestId('track-sort-separator')).toHaveLength(1)
+    expect(screen.getByTestId('track-sort-label')).toHaveTextContent('Plays 2026')
+  })
+
+  it('picks a year without touching the order, and all time gives it up', () => {
+    const setPlaysYear = vi.fn()
+    const setSortBy = vi.fn()
+    renderHeader({
+      sortBy: 'plays',
+      hasPlays: true,
+      datedPlays: true,
+      playYears: [2026, 2025],
+      playsYear: 2026,
+      setPlaysYear,
+      setSortBy,
+    })
+    open()
+    fireEvent.click(screen.getByTestId('track-sort-option-plays:2025'))
+    open()
+    fireEvent.click(screen.getByTestId('track-sort-option-plays:always'))
+    expect(setPlaysYear).toHaveBeenNthCalledWith(1, 2025)
+    expect(setPlaysYear).toHaveBeenNthCalledWith(2, null)
+    expect(setSortBy).not.toHaveBeenCalled()
+  })
+
+  it('offers no year under another order', () => {
+    renderHeader({ sortBy: 'bpm', hasPlays: true, datedPlays: true, playYears: [2026] })
+    open()
+    expect(optionIds()).toEqual(TODAY)
+  })
+
+  it("offers exactly today's options where the program has no years", () => {
+    renderHeader({ sortBy: 'plays', hasPlays: true, playYears: [] })
+    expect(sizers()).toEqual(TODAY_LABELS())
+    open()
+    expect(optionIds()).toEqual(TODAY)
+  })
+
+  it.each(['ca', 'de', 'en', 'es', 'fr', 'it', 'ja', 'pt-BR'])(
+    'keeps room for the year before one is picked in %s',
+    async (language) => {
+      await i18n.changeLanguage(language)
+      try {
+        renderHeader({ datedPlays: true, playsYear: null })
+        const room = i18n.t('sidebar.sort.playsYear', { year: 2000 })
+        expect(room).toContain('2000')
+        expect(sizers()).toContain(room)
+      } finally {
+        await i18n.changeLanguage('en')
+      }
+    },
+  )
+})

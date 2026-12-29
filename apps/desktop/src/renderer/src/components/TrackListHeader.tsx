@@ -114,6 +114,12 @@ interface Props {
   setSortBy: (v: TrackSort) => void
   hasAddedDates?: boolean
   hasPlays?: boolean
+  // The years the library's plays can be narrowed to, the latest first, and the one picked.
+  playYears?: readonly number[]
+  playsYear?: number | null
+  setPlaysYear?: (year: number | null) => void
+  // The program dates its plays, so the trigger may come to name a year.
+  datedPlays?: boolean
   sortDir: 'asc' | 'desc'
   toggleSortDir: () => void
   // The whole order a name's first click is about to change, held by App, which owns it, and
@@ -164,6 +170,9 @@ interface Props {
 
 // Not a sort: the sort menu's last entry, which writes the order on screen into the playlist.
 const RENUMBER = 'renumber'
+// The years under the plays narrow that order and are not orders of their own.
+const PLAYS_PERIOD = 'plays:'
+const ALL_TIME = `${PLAYS_PERIOD}always`
 
 const LIST_COMMAND_ICONS: [string, LucideIcon][] = [
   ['number-tracks', ListOrdered],
@@ -477,6 +486,10 @@ export function TrackListHeader({
   setSortBy,
   hasAddedDates = false,
   hasPlays = false,
+  playYears = [],
+  playsYear = null,
+  setPlaysYear,
+  datedPlays = false,
   sortDir,
   toggleSortDir,
   holdSort,
@@ -690,13 +703,24 @@ export function TrackListHeader({
     >
       <Select
         testid="track-sort"
-        labelClass={triggerLabel}
+        // Figures of one width, so the room kept for one year holds any other.
+        labelClass={datedPlays ? `${triggerLabel} tabular-nums` : triggerLabel}
         bare
         portal
         steady
         value={sortBy}
+        shown={
+          sortBy === 'plays' && playsYear !== null
+            ? tr('sidebar.sort.playsYear', { year: playsYear })
+            : undefined
+        }
+        // Kept by program and not by playlist, so the row does not move from one playlist to
+        // another nor while the years are read.
+        room={datedPlays ? tr('sidebar.sort.playsYear', { year: 2000 }) : undefined}
         onChange={(v) => {
           if (v === RENUMBER) renumber?.onRun()
+          else if (v.startsWith(PLAYS_PERIOD))
+            setPlaysYear?.(v === ALL_TIME ? null : Number(v.slice(PLAYS_PERIOD.length)))
           else setSortBy(v as TrackSort)
         }}
         label={tr('sidebar.sort.label')}
@@ -727,6 +751,21 @@ export function TrackListHeader({
             icon: CirclePlay,
             disabled: !hasPlays,
           },
+          ...(sortBy === 'plays' && playYears.length > 0
+            ? [
+                {
+                  value: ALL_TIME,
+                  label: tr('sidebar.sort.always'),
+                  divided: true,
+                  checked: playsYear === null,
+                },
+                ...playYears.map((year) => ({
+                  value: `${PLAYS_PERIOD}${year}`,
+                  label: String(year),
+                  checked: playsYear === year,
+                })),
+              ]
+            : []),
           ...(renumber && !player
             ? [
                 {

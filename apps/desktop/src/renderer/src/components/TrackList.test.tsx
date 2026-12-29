@@ -1773,6 +1773,30 @@ describe('TrackList', () => {
     expect(hoverTooltip(within(many).getByTestId('track-figure'))).toBe('Plays')
   })
 
+  it('draws a zero for a track that did not sound that year', () => {
+    renderList([track({ id: 'a' }), track({ id: 'b' })], null, [], {
+      sortBy: 'plays',
+      sortDir: 'asc',
+      playsOf: new Map([
+        ['a', 3],
+        ['b', 0],
+      ]),
+    })
+    expect(screen.getAllByTestId('track-duration-slot')[1]).toHaveTextContent(/^0×$/)
+    cleanup()
+    renderList([track({ id: 'a' }), track({ id: 'b' })], null, [], {
+      player: true,
+      columns: true,
+      playerColumns: { shown: ['title', 'plays'], widths: {} },
+      playsOf: new Map([
+        ['a', 3],
+        ['b', 0],
+      ]),
+    })
+    const rowB = screen.getAllByTestId('track-row')[1]
+    expect(within(rowB).getByTestId('row-col-plays')).toHaveTextContent(/^0$/)
+  })
+
   it('leaves the plays out of the figures a click walks when no track has any', () => {
     renderList([track({ id: 'a', duration: 287, lufs: -8 })], null, [], {
       sortBy: 'loudness',
