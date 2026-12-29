@@ -2010,6 +2010,8 @@
     "finding": {
       "room": "Ohne Limiter ist noch Spielraum für {{gain}} dB mehr.",
       "full": "Ohne Limiter ist kein Spielraum mehr, ihn anzuheben.",
+      "roomDetail": "Sein lautestes Sample liegt bei {{peak}} dBFS. Mit {{gain}} dB mehr erreicht es {{target}}. Der ganze Track wird gleich stark angehoben, es wird also nichts limitiert.",
+      "fullDetail": "Sein lautestes Sample liegt bei {{peak}} dBFS. Ohne Limiter geht es nur bis {{target}}, und Surco bietet das erst ab {{min}} dB an.",
       "apply": "Um {{gain}} dB anheben",
       "applied": "Angewendet"
     },

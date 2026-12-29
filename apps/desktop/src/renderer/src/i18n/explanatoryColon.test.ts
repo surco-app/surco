@@ -79,6 +79,8 @@ const WITHOUT_EXPLANATORY_COLON = [
   'normalize.editorHint',
   'normalize.finding.room',
   'normalize.finding.full',
+  'normalize.finding.roomDetail',
+  'normalize.finding.fullDetail',
   'normalize.outcome.none',
   'normalize.outcome.gain',
   'normalize.outcome.perChannel',

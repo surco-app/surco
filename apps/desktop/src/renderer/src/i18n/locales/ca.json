@@ -2010,6 +2010,8 @@
     "finding": {
       "room": "Hi ha marge per pujar {{gain}} dB sense limitador.",
       "full": "No queda marge per pujar-la sense limitador.",
+      "roomDetail": "La seva mostra més alta és a {{peak}} dBFS. Amb {{gain}} dB més arriba a {{target}}. Tota la pista puja el mateix, així que no es limita res.",
+      "fullDetail": "La seva mostra més alta és a {{peak}} dBFS. Pujar sense limitador arriba fins a {{target}}, i Surco només ho ofereix a partir de {{min}} dB.",
       "apply": "Pujar {{gain}} dB",
       "applied": "Aplicat"
     },
