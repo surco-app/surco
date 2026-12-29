@@ -50,6 +50,8 @@ export function Fact({
   grade,
   hint,
   wraps = false,
+  removed = false,
+  action,
   children,
 }: {
   testid?: string
@@ -62,6 +64,10 @@ export function Fact({
   // For words rather than a value: they take a second line in a narrow section instead of
   // being cut, and two lines still fit the height of a row.
   wraps?: boolean
+  // Struck through: the conversion will leave it out of the file.
+  removed?: boolean
+  // A small button after the value.
+  action?: React.ReactNode
   children?: React.ReactNode
 }): React.JSX.Element {
   return (
@@ -69,20 +75,22 @@ export function Fact({
       data-testid={testid}
       data-full-width={wide}
       data-grade={grade}
-      className={`relative flex min-h-9.25 items-center justify-between gap-3 border-b border-[var(--color-line)] ${
+      data-removed={removed || undefined}
+      className={`group/fact relative flex min-h-9.25 items-center justify-between gap-3 border-b border-[var(--color-line)] ${
         wide ? '@[30rem]:col-span-2' : ''
       }`}
     >
       <dt
-        className={`flex items-center gap-1.5 text-xs text-fg-dim ${wraps && !children ? '' : 'shrink-0'}`}
+        className={`flex items-center gap-1.5 text-xs text-fg-dim ${removed ? 'line-through opacity-60' : ''} ${wraps && !children ? '' : 'shrink-0'}`}
       >
         {label}
       </dt>
       <dd
-        className={`min-w-0 text-right text-sm font-medium tabular-nums ${wraps ? 'leading-4' : 'truncate'}`}
+        className={`min-w-0 text-right text-sm font-medium tabular-nums ${removed ? 'line-through opacity-60' : ''} ${action ? 'flex-1' : ''} ${wraps ? 'leading-4' : 'truncate'}`}
       >
         {children}
       </dd>
+      {action}
       {hint && <Tooltip label={hint} />}
     </div>
   )
