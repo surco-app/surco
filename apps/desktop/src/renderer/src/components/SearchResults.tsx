@@ -266,12 +266,17 @@ export function HeldResults({
   )
 }
 
-// Settings can leave every catalog off; there is then nowhere to name.
+// Settings can leave every catalog off; there is then nowhere to name. One that did not
+// answer has its own notice under this: nothing is known of what it has.
 export function noResultsText(
   tr: (key: string, values?: Record<string, string>) => string,
   catalogs: readonly SearchProviderId[],
+  failed: readonly SearchProviderId[],
 ): string {
-  const providers = catalogs.map((p) => tr(`settings.provider.${p}`)).join(', ')
+  const providers = catalogs
+    .filter((p) => !failed.includes(p))
+    .map((p) => tr(`settings.provider.${p}`))
+    .join(', ')
   return providers ? tr('editor.noResultsInCatalogs', { providers }) : tr('editor.noResults')
 }
 
