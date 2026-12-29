@@ -53,7 +53,12 @@ export function ForeignTagsInspector({
                   testid="foreign-tag-row"
                   removed={removed}
                   wide={i === foreignTags.length - 1 && foreignTags.length % 2 === 1}
-                  label={tag.name}
+                  label={
+                    <span className="truncate">
+                      <Tooltip label={tag.name} />
+                      {tag.name}
+                    </span>
+                  }
                   action={
                     // One toggle: an X marks a live tag for deletion, an undo arrow restores a
                     // struck-through one. A live tag's X only shows on hover so the list stays

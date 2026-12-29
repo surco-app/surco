@@ -66,7 +66,8 @@ export function Fact({
   wraps?: boolean
   // Struck through: the conversion will leave it out of the file.
   removed?: boolean
-  // A small button after the value.
+  // A small button after the value. A row with one lists what the file brings, whose label can
+  // be of any length, so the label gives way to the value and the button.
   action?: React.ReactNode
   children?: React.ReactNode
 }): React.JSX.Element {
@@ -81,7 +82,7 @@ export function Fact({
       }`}
     >
       <dt
-        className={`flex items-center gap-1.5 text-xs text-fg-dim ${removed ? 'line-through opacity-60' : ''} ${wraps && !children ? '' : 'shrink-0'}`}
+        className={`flex items-center gap-1.5 text-xs text-fg-dim ${removed ? 'line-through opacity-60' : ''} ${action ? 'min-w-0 max-w-3/5' : wraps && !children ? '' : 'shrink-0'}`}
       >
         {label}
       </dt>
