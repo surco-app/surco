@@ -1080,7 +1080,6 @@
     "loudnessGradeGood": "Bien",
     "loudnessGradeWarn": "Moyen",
     "loudnessGradeBad": "Hors plage",
-    "loudnessEstimateSame": "=",
     "spectrumAlt": "Spectrogramme de fréquences du morceau",
     "spectrumCutoff": "coupure ~{{cutoff}}",
     "spectrumHighs": "aigus jusqu’à ~{{cutoff}}",

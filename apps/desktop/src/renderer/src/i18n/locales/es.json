@@ -1080,7 +1080,6 @@
     "loudnessGradeGood": "Bien",
     "loudnessGradeWarn": "Regular",
     "loudnessGradeBad": "Fuera de rango",
-    "loudnessEstimateSame": "=",
     "spectrumAlt": "Espectrograma de frecuencias de la pista",
     "spectrumCutoff": "corte ~{{cutoff}}",
     "spectrumHighs": "agudos hasta ~{{cutoff}}",

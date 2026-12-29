@@ -117,7 +117,6 @@ export function LoudnessReadout({
   // change them either — the help copy already says "not fixable here". A user asked for
   // an estimate on every row; the honest one here is that these do not move, and saying
   // so is worth more than the blank the alternative leaves.
-  const unchanged = predicted ? tr('editor.loudnessEstimateSame') : null
   // ...except when peak mode sizes a separate gain per channel, which is exactly what the
   // "normalize channels independently" box asks for. Two different factors DO move the
   // distance between the channels — measured in the field going 0.8 dB → 0.3 dB while this
@@ -128,8 +127,8 @@ export function LoudnessReadout({
   // ones take the full gain, which moves the range, the dynamics and a balance that differs
   // between loud and quiet passages by amounts the figures here cannot size.
   const perChannel = normalize.mode === 'peak' && normalize.peakPerChannel === true
-  const limitedEstimate = predicted?.limited ? null : unchanged
-  const balanceEstimate = perChannel ? null : limitedEstimate
+  // A figure that stays is its own estimate: the row repeats it after the arrow.
+  const kept = (value: string): string | null => (predicted && !predicted.limited ? value : null)
   const dcEstimate = (dc: number): string | null => {
     if (!predicted) return null
     if (normalize.removeDcOffset) return formatPercent(0, i18n.language)
@@ -169,7 +168,7 @@ export function LoudnessReadout({
             [db(loud.lra), 'LU'],
             gradeLra(loud.lra),
             tr('editor.loudnessRangeHint'),
-            limitedEstimate,
+            kept(db(loud.lra)),
           ),
           loud.crestDb !== null &&
             figure(
@@ -178,7 +177,7 @@ export function LoudnessReadout({
               [db(loud.crestDb), 'dB'],
               gradeCrest(loud.crestDb),
               tr('editor.loudnessCrestHint'),
-              limitedEstimate,
+              kept(db(loud.crestDb)),
             ),
           loud.channelBalanceDb !== null &&
             figure(
@@ -187,7 +186,7 @@ export function LoudnessReadout({
               [db(loud.channelBalanceDb), 'dB'],
               gradeBalance(loud.channelBalanceDb),
               tr('editor.loudnessBalanceHint'),
-              balanceEstimate,
+              perChannel ? null : kept(db(loud.channelBalanceDb)),
             ),
           loud.channelBalanceDb === null &&
             loud.silentChannel != null &&
@@ -286,18 +285,19 @@ export function LoudnessReadout({
             {f.value}
             {f.unit && <span className="text-xs font-normal text-fg-dim"> {f.unit}</span>}
             {f.grade && <span className="sr-only">{tr(GRADE_NAME[f.grade])}</span>}
-            {/* The pending conversion's figure: an arrow marks only what the conversion moves,
-                and the figures a constant gain cannot move say "=" instead of a shifted number
-                the converted file would contradict. Accent rather than grade-coloured: two
-                colour verdicts in one row would compete with the mark. */}
+            {/* The pending conversion's figure, read the same on every row: now, an arrow,
+                after. One the conversion leaves where it is repeats itself, dim, where a lone
+                "=" read as a sum left unfinished. Accent rather than grade-coloured: two colour
+                verdicts in one row would compete with the mark. */}
             {f.estimate && (
               <span
                 data-testid={`loudness-estimate-${f.id}`}
+                data-unchanged={f.estimate === f.value || undefined}
                 className={`ml-1.5 text-xs font-normal ${
-                  f.estimate === unchanged ? 'text-fg-faint' : 'text-[var(--color-accent)]'
+                  f.estimate === f.value ? 'text-fg-faint' : 'text-[var(--color-accent)]'
                 }`}
               >
-                {f.estimate === unchanged ? f.estimate : `→ ${f.estimate}`}
+                {`→ ${f.estimate}`}
               </span>
             )}
             {/* Under the figure it speaks of, so the peak is named once. */}

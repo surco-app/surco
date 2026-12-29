@@ -1080,7 +1080,6 @@
     "loudnessGradeGood": "Bom",
     "loudnessGradeWarn": "Regular",
     "loudnessGradeBad": "Fora do intervalo",
-    "loudnessEstimateSame": "=",
     "spectrumAlt": "Espectrograma de frequências da faixa",
     "spectrumCutoff": "corte ~{{cutoff}}",
     "spectrumHighs": "agudos até ~{{cutoff}}",

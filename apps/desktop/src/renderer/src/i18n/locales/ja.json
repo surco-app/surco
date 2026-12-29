@@ -1080,7 +1080,6 @@
     "loudnessGradeGood": "正常",
     "loudnessGradeWarn": "普通",
     "loudnessGradeBad": "範囲外",
-    "loudnessEstimateSame": "=",
     "spectrumAlt": "トラックの周波数スペクトログラム",
     "spectrumCutoff": "カットオフ ~{{cutoff}}",
     "spectrumHighs": "高域 ~{{cutoff}}",

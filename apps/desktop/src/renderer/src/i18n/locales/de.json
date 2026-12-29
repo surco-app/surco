@@ -1080,7 +1080,6 @@
     "loudnessGradeGood": "Gut",
     "loudnessGradeWarn": "Mittel",
     "loudnessGradeBad": "Außerhalb",
-    "loudnessEstimateSame": "=",
     "spectrumAlt": "Frequenz-Spektrogramm des Tracks",
     "spectrumCutoff": "Cutoff ~{{cutoff}}",
     "spectrumHighs": "Höhen bis ~{{cutoff}}",
