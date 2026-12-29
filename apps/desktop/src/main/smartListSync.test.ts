@@ -2068,11 +2068,17 @@ describe('a rule on the plays of a period', () => {
   })
 
   it('counts by the local year half an hour into New Year', async () => {
-    const { fakes, sync, deps } = await setup(['engine'])
-    dated(fakes.engine)
-    deps.now = () => new Date(2027, 0, 1, 0, 30)
-    expect(await sync.previewCounts(thisYear)).toEqual({ engine: 0 })
-    expect(await sync.previewCounts(lastYear)).toEqual({ engine: 1 })
+    // East of Greenwich it is still the old year in UTC, which is what a UTC machine would hide.
+    vi.stubEnv('TZ', 'Europe/Madrid')
+    try {
+      const { fakes, sync, deps } = await setup(['engine'])
+      dated(fakes.engine)
+      deps.now = () => new Date(2027, 0, 1, 0, 30)
+      expect(await sync.previewCounts(thisYear)).toEqual({ engine: 0 })
+      expect(await sync.previewCounts(lastYear)).toEqual({ engine: 1 })
+    } finally {
+      vi.unstubAllEnvs()
+    }
   })
 
   const leftAlone = async (program: DjProgram): Promise<void> => {
