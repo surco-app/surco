@@ -3,7 +3,7 @@ import { type RefObject, useCallback, useMemo, useRef, useSyncExternalStore } fr
 import type { ScanVerdict, SpectrumVerdict, WaveVerdict } from '../../../shared/types'
 import type { AppleMusicIndex } from '../lib/appleMusicLibrary'
 import { isInLibrary } from '../lib/appleMusicLibrary'
-import { duplicateIds } from '../lib/duplicates'
+import { type AudioPair, duplicateIds } from '../lib/duplicates'
 import type { LibrarySource } from '../lib/librarySource'
 import type { TrackItem } from '../types'
 import * as snapshot from './tracksSnapshot'
@@ -38,6 +38,7 @@ export function useTracksView(
   tracks: TrackItem[],
   viewCache: RefObject<Map<string, ViewCacheEntry>>,
   librarySource: LibrarySource,
+  audioPairs?: readonly AudioPair[],
 ): { tracksView: TrackItem[]; libraryIndex: AppleMusicIndex | null; libraryFailed: boolean } {
   // The probe results the list displays, READ from the shared query cache the hover
   // prefetch, the analyze sweep and the editor all fill — never fetched here; the list
@@ -200,7 +201,7 @@ export function useTracksView(
     [tracks],
   )
   // biome-ignore lint/correctness/useExhaustiveDependencies: keyed on dupKey (the artist/title/length signature), not tracks' identity — that's the point, so a progress tick doesn't re-fold. tracks is read fresh in the same synchronous render.
-  const dups = useMemo(() => duplicateIds(tracks), [dupKey])
+  const dups = useMemo(() => duplicateIds(tracks, audioPairs), [dupKey, audioPairs])
   // biome-ignore lint/correctness/useExhaustiveDependencies: viewCache is a stable ref passed in; its .get/.set are deliberately out of the deps so the merge recomputes only on its real inputs (a useRef created here would be auto-excluded, a param ref is not); dups is derived above and listed. Every OTHER read still has to be listed by hand — this suppression covers the whole hook, and it is why a missing `scans` went unnoticed until the clipping fact stopped reaching the list.
   const tracksView = useMemo(() => {
     return tracks.map((t, i) => {

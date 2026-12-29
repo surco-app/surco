@@ -607,6 +607,7 @@ export function stubApi({ cues, ...over }: ApiOverrides = {}): Api {
     loudness: async () => null,
     fingerprint: async () => null,
     comparePair: async () => null,
+    sameAudio: async () => null,
     limiterGlimpse: async () => null,
     properties: async () => null,
     fileExists: async () => true,

@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { access } from 'node:fs/promises'
+import { access, stat } from 'node:fs/promises'
 import { basename, dirname } from 'node:path'
 import type { IpcMainInvokeEvent } from 'electron'
 import { ipcMain } from 'electron'
@@ -64,6 +64,7 @@ import {
   readMetaLight,
   readTags,
   renderDeclickRepaired,
+  sameAudioThroughout,
   sourceDamaged,
   tagsFromProbe,
 } from './ffmpeg'
@@ -424,6 +425,23 @@ export function registerAudioIpc(allowMedia: (path: string) => void): void {
       )
     } catch (err) {
       if (!isAbortError(err)) log.error('audio:pair failed', err)
+      return null
+    }
+  })
+
+  // Kept on disk, unlike the pair above: the list asks for these on its own every time the
+  // tracks are loaded. The entry is keyed on both files, the second through the namespace.
+  handleAudio('audio:sameAudio', async (_e, a: string, b: string) => {
+    try {
+      const [first, second] = [a, b].sort()
+      const { mtimeMs } = await stat(second)
+      return await cachedAnalysis(`same-audio-v1\0${second}\0${mtimeMs}`, first, () =>
+        cancellable(first, 'low', (signal) =>
+          analysisLimiter.run(() => sameAudioThroughout(first, second, signal), 'low', signal),
+        ),
+      )
+    } catch (err) {
+      if (!isAbortError(err)) log.error('audio:sameAudio failed', err)
       return null
     }
   })

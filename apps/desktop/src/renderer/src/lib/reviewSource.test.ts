@@ -160,6 +160,25 @@ describe('scopeMusicEntries', () => {
     expect(scoped).toEqual(whole.filter((g) => g.ids.some((id) => playlist.has(id))))
     expect(scoped.flatMap((g) => g.ids)).not.toContain('06')
   })
+
+  // The same recording under another name, with its own copies, is outside by its title: left
+  // out, the audio would never be asked about it.
+  it('brings the copies only the audio can settle, and theirs', () => {
+    const renamed = [
+      ...library,
+      entry('08', 'DJ Lara', 'Gold (Remix)', 300),
+      entry('09', 'DJ Lara', 'Gold (Remix)', 420),
+      entry('10', 'Bo', 'Lead (Remix)', 300),
+    ]
+    expect(scopeMusicEntries(renamed, playlist, 'duplicates').map((e) => e.id)).toEqual([
+      '01',
+      '02',
+      '03',
+      '05',
+      '08',
+      '09',
+    ])
+  })
 })
 
 describe('scopedMusicSource', () => {

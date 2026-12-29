@@ -3593,6 +3593,7 @@
       "version": "another version"
     },
     "tie": "Tied. Pick the one to keep.",
+    "pickCopy": "Pick the one to keep.",
     "staged": "✓ To apply · Discard",
     "ignore": "Ignore",
     "ignored": "Hidden from the review",
