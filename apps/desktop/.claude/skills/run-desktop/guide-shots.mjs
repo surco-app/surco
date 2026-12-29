@@ -438,9 +438,13 @@ export const ALBUM_SCENES = {
 }
 
 // Its songs have breaks as quiet as a gap, so the cut is right only once the record is found.
-// The whole window: the recording with its songs inside, and the settings they share.
+// The recording with its songs inside and the settings they share, and no more of the window:
+// the guide shows it in a narrow column, where the whole width leaves the words unreadable.
 export const SIDE_SCENE = {
-  frame: { sel: 'body', height: 400, wide: true },
+  frame: {
+    sel: '[data-testid="track-row"], [data-testid="side-editor"] [data-testid="section-title"], [data-testid="side-volume-whole"]',
+    pad: 16,
+  },
   run: async (app, page) => {
     const recording = vinylSide()
     // The songs of an earlier shot, so every language splits into a folder of the same name.
