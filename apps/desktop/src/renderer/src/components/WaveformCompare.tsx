@@ -601,8 +601,13 @@ export function Strip({
     }
     update()
     el.addEventListener('scroll', onScroll, { passive: true })
+    // A change of width keeps the scroll in pixels and fires no scroll event, but it shows
+    // another stretch of the song.
+    const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(onScroll)
+    ro?.observe(el)
     return () => {
       el.removeEventListener('scroll', onScroll)
+      ro?.disconnect()
       if (frame !== 0) cancelAnimationFrame(frame)
     }
   }, [zoom])

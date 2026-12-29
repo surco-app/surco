@@ -1199,6 +1199,48 @@ describe('NormalizeSection on the whole window', () => {
     expect(scroller.scrollLeft).toBe(1000)
   })
 
+  // A narrower window keeps the scroll where it was in pixels, with no scroll event to say that
+  // the wave now shows another stretch of the song.
+  it('keeps the box of the strip on what the wave shows when the window changes size', async () => {
+    const resized: (() => void)[] = []
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(cb: () => void) {
+          resized.push(cb)
+        }
+        observe(): void {}
+        disconnect(): void {}
+      },
+    )
+    try {
+      mountLive(track(), LOUD)
+      maximize()
+      await screen.findByTestId('normalize-overview')
+      fireEvent.click(await screen.findByTestId('waveform-zoom-in'))
+      const scroller = screen.getByTestId('waveform-scroller')
+      const size = (width: number): void => {
+        Object.defineProperty(scroller, 'scrollWidth', { value: width * 2, configurable: true })
+        Object.defineProperty(scroller, 'clientWidth', { value: width, configurable: true })
+      }
+      size(1000)
+      scroller.scrollLeft = 500
+      fireEvent.scroll(scroller)
+      await waitFor(() =>
+        expect(screen.getByTestId('normalize-overview-window')).toHaveStyle({ left: '25%' }),
+      )
+      size(500)
+      act(() => {
+        for (const cb of resized) cb()
+      })
+      await waitFor(() =>
+        expect(screen.getByTestId('normalize-overview-window')).toHaveStyle({ left: '50%' }),
+      )
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
   // The strip keeps the source while the wave shows what the option will do, so it has to
   // say so, but with nothing picked both are the same.
   it('names the strip as the source only while the wave is a preview', async () => {
