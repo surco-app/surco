@@ -7733,7 +7733,8 @@ describe('App source playlists', () => {
       await waitFor(() => expect(noticeSaying(preparedOne('Alpha'))).toBeDefined())
       pickOnly('Bravo')
       pressP('Bravo')
-      await waitFor(() => expect(noticeSaying(preparedOne('Bravo'))).toBeDefined())
+      const both = i18n.t('notices.preparedMany', { count: 2 })
+      await waitFor(() => expect(noticeSaying(both)).toBeDefined())
       expect(notices()).toHaveLength(1)
     })
 
@@ -8187,6 +8188,103 @@ describe('App source playlists', () => {
       await waitFor(() =>
         expect(store.lists().traktor?.[1]).toEqual({ contentId: 'traktor:b', path: '/m/b.wav' }),
       )
+    })
+
+    // Delete and P are pressed in runs: one Undo that only knew the last of them would leave
+    // the rest lost, and the next ⌘Z would fall on an unrelated tag edit.
+    const press = (title: string) => {
+      pickOnly(title)
+      row(title).focus()
+      fireEvent.keyDown(row(title), { key: 'Delete' })
+    }
+    const takeOut = async (title: string) => {
+      press(title)
+      await waitFor(() =>
+        expect(screen.queryAllByTestId('track-row').map((r) => r.textContent)).not.toContainEqual(
+          expect.stringContaining(title),
+        ),
+      )
+    }
+    const send = async (store: ReturnType<typeof fakePrepare>, title: string, held: number) => {
+      pickOnly(title)
+      pressP(title)
+      await waitFor(() => expect(paths(store)).toHaveLength(held))
+    }
+    const shortcutUndo = () => fireEvent.keyDown(window, { key: 'z', ctrlKey: true })
+    const unpreparedMany = (count: number) => i18n.t('notices.unpreparedMany', { count })
+    const preparedMany = (count: number) => i18n.t('notices.preparedMany', { count })
+
+    it.each(['the button', '⌘Z'])(
+      'puts back every track of a run of removals with one Undo, by %s',
+      async (by) => {
+        const store = await inPrepare()
+        await takeOut('Bravo')
+        await takeOut('Alpha')
+        await takeOut('Charlie')
+        await waitFor(() => expect(noticeSaying(unpreparedMany(3))).toBeDefined())
+        expect(notices()).toHaveLength(1)
+        const restore = vi.spyOn(store, 'restore')
+        if (by === '⌘Z') shortcutUndo()
+        else undo(unpreparedMany(3))
+        await waitFor(() => expect(paths(store)).toEqual(['/m/a.wav', '/m/b.wav', '/m/c.wav']))
+        fireEvent.click(await screen.findByTestId(`source-node-${PREPARE_ID}`))
+        await waitFor(() => expect(shown()).toEqual(['Alpha', 'Bravo', 'Charlie']))
+        const restores = restore.mock.calls.length
+        shortcutUndo()
+        await act(async () => {})
+        expect(restore).toHaveBeenCalledTimes(restores)
+      },
+    )
+
+    it('takes every track of a run of sends out with one Undo, and no more', async () => {
+      const store = await open(fakePrepare({ rekordbox: [{ path: '/m/b.wav' }] }))
+      await send(store, 'Alpha', 2)
+      pickOnly('Bravo')
+      pressP('Bravo')
+      await waitFor(() => expect(noticeSaying(i18n.t('notices.alreadyPrepared'))).toBeDefined())
+      await send(store, 'Charlie', 3)
+      await waitFor(() => expect(noticeSaying(preparedMany(2))).toBeDefined())
+      const remove = vi.spyOn(store, 'remove')
+      undo(preparedMany(2))
+      await waitFor(() => expect(paths(store)).toEqual(['/m/b.wav']))
+      const removals = remove.mock.calls.length
+      shortcutUndo()
+      await act(async () => {})
+      expect(remove).toHaveBeenCalledTimes(removals)
+    })
+
+    it('starts a fresh notice when a removal follows sends, and the reverse', async () => {
+      const store = await inPrepare()
+      await takeOut('Alpha')
+      await waitFor(() => expect(noticeSaying(unprepared('Alpha'))).toBeDefined())
+      fireEvent.click(screen.getByTestId('source-node-f'))
+      await screen.findByTestId('track-separator-s1')
+      await send(store, 'Alpha', 3)
+      await waitFor(() => expect(noticeSaying(preparedOne('Alpha'))).toBeDefined())
+      expect(notices()).toHaveLength(1)
+      fireEvent.click(prepareRow())
+      await waitFor(() => expect(screen.queryByTestId('track-separator-s1')).toBeNull())
+      await takeOut('Bravo')
+      await waitFor(() => expect(noticeSaying(unprepared('Bravo'))).toBeDefined())
+      shortcutUndo()
+      await waitFor(() => expect(paths(store)).toEqual(['/m/b.wav', '/m/c.wav', '/m/a.wav']))
+    })
+
+    it('starts a new batch once the notice has expired', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true })
+      try {
+        const store = await inPrepare()
+        await takeOut('Alpha')
+        await waitFor(() => expect(noticeSaying(unprepared('Alpha'))).toBeDefined())
+        await act(() => vi.advanceTimersByTimeAsync(7000))
+        await waitFor(() => expect(notices()).toHaveLength(0))
+        await takeOut('Bravo')
+        await waitFor(() => expect(noticeSaying(unprepared('Bravo'))).toBeDefined())
+        undo(unprepared('Bravo'))
+        await waitFor(() => expect(paths(store)).toEqual(['/m/b.wav', '/m/c.wav']))
+      } finally {
+        vi.useRealTimers()
+      }
     })
   })
 

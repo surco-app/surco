@@ -5992,13 +5992,24 @@ export default function App(): React.JSX.Element {
   const runMatchingEdits = useMatchingSteps(notifyEdit)
   const editMatchings = useMatchingEdits(notifyEdit)
   // reportUndo takes ⌘Z away from older offers, so this one is made after it.
-  const offerUndo = useStableCallback((message: string, undo: () => void, key?: string) => {
-    const dismiss = toastReporter.reportUndo(message, undo, () => withdraw(), key)
-    const withdraw = offerShortcutUndo(() => {
-      dismiss()
-      undo()
-    })
-  })
+  const offerUndo = useStableCallback(
+    (message: string, undo: () => void, key?: string, onSettle?: () => void) => {
+      // The button and ⌘Z spend the same Undo: once either has run it, the other has none.
+      const settle = () => {
+        withdraw()
+        onSettle?.()
+      }
+      const spend = () => {
+        settle()
+        undo()
+      }
+      const dismiss = toastReporter.reportUndo(message, spend, settle, key)
+      const withdraw = offerShortcutUndo(() => {
+        dismiss()
+        spend()
+      })
+    },
+  )
   const focusedRowKey = (): string | undefined =>
     [...rowEls.current].find(([, row]) => row === document.activeElement)?.[0]
   const preparedOf = (t: TrackItem): PreparedTrack => ({
@@ -6015,6 +6026,39 @@ export default function App(): React.JSX.Element {
     const at = new Map(visibleTracks.map((t, i) => [t.id, i]))
     return [...targets].sort((a, b) => (at.get(a.id) ?? 0) - (at.get(b.id) ?? 0))
   }
+  // One notice and one Undo for a run of sends, or of removals, while it stays on screen, as
+  // the list's own removal does.
+  const prepareRun = useRef<{
+    kind: 'sent' | 'removed'
+    steps: { count: number; takeBack: () => Promise<boolean> }[]
+  } | null>(null)
+  const offerPrepareUndo = useStableCallback(
+    (
+      kind: 'sent' | 'removed',
+      count: number,
+      title: () => string,
+      takeBack: () => Promise<boolean>,
+    ) => {
+      const run = prepareRun.current?.kind === kind ? prepareRun.current : { kind, steps: [] }
+      prepareRun.current = run
+      run.steps.push({ count, takeBack })
+      const total = run.steps.reduce((sum, step) => sum + step.count, 0)
+      const one = kind === 'sent' ? 'notices.prepared' : 'notices.unprepared'
+      const many = kind === 'sent' ? 'notices.preparedMany' : 'notices.unpreparedMany'
+      offerUndo(
+        total === 1 ? tr(one, { title: title() }) : tr(many, { count: total }),
+        async () => {
+          // Newest first: a removed track's place was counted with the earlier ones gone.
+          for (const step of run.steps.toReversed())
+            if (!(await step.takeBack())) toastReporter.reportError(tr('notices.prepareFailed'))
+        },
+        'prepare',
+        () => {
+          if (prepareRun.current === run) prepareRun.current = null
+        },
+      )
+    },
+  )
   const sendToPrepare = useStableCallback(
     async (
       program: DjProgram,
@@ -6036,15 +6080,11 @@ export default function App(): React.JSX.Element {
         })
         return
       }
-      offerUndo(
-        added.length === 1
-          ? tr('notices.prepared', { title: titleOf(added[0]) })
-          : tr('notices.preparedMany', { count: added.length }),
-        async () => {
-          if ((await window.api.prepare.remove(program, added)) === null)
-            toastReporter.reportError(tr('notices.prepareFailed'))
-        },
-        'prepare',
+      offerPrepareUndo(
+        'sent',
+        added.length,
+        () => titleOf(added[0]),
+        async () => (await window.api.prepare.remove(program, added)) !== null,
       )
     },
   )
@@ -6063,17 +6103,11 @@ export default function App(): React.JSX.Element {
         return
       }
       if (removed.length === 0) return
-      offerUndo(
-        removed.length === 1
-          ? tr('notices.unprepared', {
-              title: noticeTitle(targets[sent.findIndex((t) => samePrepared(t, removed[0]))]),
-            })
-          : tr('notices.unpreparedMany', { count: removed.length }),
-        async () => {
-          if (!(await window.api.prepare.restore(program, removed)))
-            toastReporter.reportError(tr('notices.prepareFailed'))
-        },
-        'prepare',
+      offerPrepareUndo(
+        'removed',
+        removed.length,
+        () => noticeTitle(targets[sent.findIndex((t) => samePrepared(t, removed[0]))]),
+        () => window.api.prepare.restore(program, removed),
       )
     },
   )
