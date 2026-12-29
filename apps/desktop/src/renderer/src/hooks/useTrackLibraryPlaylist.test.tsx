@@ -368,6 +368,34 @@ describe('opening a source playlist', () => {
     expect(row.diskSignature).toBe(trackSignature(row))
   })
 
+  // Traktor writes the tempo it measured to its collection and may leave the file without it,
+  // so the BPM column of a track loaded beforehand stayed empty beside the fresh ones.
+  it('fills the gaps of a row already loaded from its Traktor entry too', async () => {
+    const readMeta = vi.fn().mockResolvedValue({
+      tags: tags({ title: 'A', key: '8A' }),
+      duration: null,
+      cover: null,
+      foreignTags: [],
+    })
+    const { result } = setup({ readMeta })
+    await act(async () => {
+      await result.current.addPaths(['/m/a.aiff'])
+    })
+    await waitFor(() => expect(result.current.tracks[0]?.loadingMeta).toBeFalsy())
+    await act(async () => {
+      await result.current.openSourcePlaylist(
+        [{ path: '/m/a.aiff', separator: false, meta: { bpm: '124', key: '5A', rating: 80 } }],
+        'traktor',
+        { fillLoaded: true },
+      )
+    })
+    const row = result.current.tracks[0]
+    expect(row.meta.bpm).toBe('124')
+    expect(row.meta.key).toBe('8A')
+    expect(row.meta.rating).toBe('4')
+    expect(row.diskSignature).toBe(trackSignature(row))
+  })
+
   it('marks a row filled from its rekordbox entry as holding values the file does not', async () => {
     const readMeta = vi.fn().mockResolvedValue({
       tags: tags({ title: 'A' }),
@@ -1166,20 +1194,17 @@ describe('an Engine DJ playlist over rows already loaded', () => {
     ])
   })
 
-  it('fills the BPM, key and rating of a loaded row from rekordbox alone, not from Engine DJ or Traktor', async () => {
-    for (const program of ['engine', 'traktor'] as const) {
-      const { result } = setup({ readMeta: readA() })
-      await act(async () => {
-        await result.current.addPaths(['/m/e.aiff'])
-      })
-      await waitFor(() => expect(result.current.tracks[0]?.loadingMeta).toBeFalsy())
-      await act(async () => {
-        await result.current.openSourcePlaylist([entry([])], program, { fillLoaded: true })
-      })
-      expect(result.current.tracks[0].meta.bpm).toBe('')
-      expect(result.current.tracks[0].meta.key).toBe('')
-      cleanup()
-    }
+  it('fills no BPM or key of a loaded row from Engine DJ', async () => {
+    const { result } = setup({ readMeta: readA() })
+    await act(async () => {
+      await result.current.addPaths(['/m/e.aiff'])
+    })
+    await waitFor(() => expect(result.current.tracks[0]?.loadingMeta).toBeFalsy())
+    await act(async () => {
+      await result.current.openSourcePlaylist([entry([])], 'engine', { fillLoaded: true })
+    })
+    expect(result.current.tracks[0].meta.bpm).toBe('')
+    expect(result.current.tracks[0].meta.key).toBe('')
   })
 })
 

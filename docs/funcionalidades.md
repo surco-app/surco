@@ -1927,6 +1927,11 @@ arte describirían un fichero que el usuario no cargó (`appleMusicPlaylists.ts:
 Una carátula quitada a mano no vuelve, y si Music no añade nada la pista no queda con
 cambios pendientes.
 
+**Y desde rekordbox y Traktor.** Al abrir una playlist de cualquiera de los dos, las pistas que ya
+estaban en la lista reciben el BPM, la tonalidad y las estrellas de su colección, solo en los campos
+vacíos, igual que las que entran nuevas (`fillsLoaded`, `lib/sourcePrograms.ts`). No cuenta como
+edición y solo pasa al abrirla: un campo vaciado a mano no vuelve al reordenar.
+
 **El rating solo viaja si lo puso el usuario.** Music calcula uno propio y lo reporta
 igual (`rating kind: computed`); en una lista real de 400 pistas, ninguna tenía rating
 propio. Importar los calculados estamparía estrellas que nadie dio.
