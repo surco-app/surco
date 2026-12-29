@@ -261,6 +261,8 @@ export interface CommandDeps {
   // rekordbox collection): not registered rather than shown disabled.
   openUsbExport?: () => void
   openSessionWizard?: () => void
+  // Only on a DJ program's tab: Music looks for its own files.
+  openLostFiles?: () => void
   selectAll: () => void
   // Moves the selection one line in the open playlist, as a drag would; null where the list
   // has no order of its own to change.
@@ -470,6 +472,7 @@ export function buildCommands(deps: CommandDeps): Command[] {
     openListReview,
     openUsbExport,
     openSessionWizard,
+    openLostFiles,
     selectAll,
     moveRows,
     askFillAll,
@@ -624,6 +627,18 @@ export function buildCommands(deps: CommandDeps): Command[] {
             hint: hintFor('export-usb'),
             enabled: true,
             run: openUsbExport,
+          },
+        ]
+      : []),
+    ...(openLostFiles
+      ? [
+          {
+            id: 'lost-files',
+            group: 'library' as const,
+            title: tr('lostFiles.menu'),
+            hint: hintFor('lost-files'),
+            enabled: true,
+            run: openLostFiles,
           },
         ]
       : []),

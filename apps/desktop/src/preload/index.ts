@@ -60,6 +60,7 @@ import type { Verification } from '../shared/verification'
 import type { Api, SmartListDraft } from './api'
 import { createCuesApi } from './cues'
 import { createDjApi } from './dj'
+import { createLostFilesApi } from './lostFiles'
 import { createQuitApi } from './quit'
 import { createTransferApi } from './transfer'
 
@@ -257,6 +258,7 @@ const api: Api = {
   quit: createQuitApi(ipcRenderer),
   cues: createCuesApi(ipcRenderer),
   transfer: createTransferApi(ipcRenderer),
+  lostFiles: createLostFilesApi(ipcRenderer),
   similar: {
     status: () => ipcRenderer.invoke('similar:status'),
     onStatus: (cb: (status: SimilarStatus) => void): (() => void) => {

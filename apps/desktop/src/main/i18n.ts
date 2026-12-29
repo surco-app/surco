@@ -109,6 +109,7 @@ interface MenuStrings {
   dialogConfigDir: string
   dialogPickTracks: string
   dialogOutputDir: string
+  dialogLostFiles: string
   dialogEngineLibrary: string
   dialogVirtualdjLibrary: string
   dialogTraktorCollection: string
@@ -248,6 +249,7 @@ const strings: Record<MenuLang, MenuStrings> = {
     dialogConfigDir: 'Carpeta de configuración',
     dialogPickTracks: 'Selecciona pistas',
     dialogOutputDir: 'Carpeta de salida',
+    dialogLostFiles: 'Carpeta donde buscar los archivos',
     dialogEngineLibrary: 'Biblioteca de Engine DJ',
     dialogVirtualdjLibrary: 'Carpeta de VirtualDJ',
     dialogTraktorCollection: 'Colección de Traktor',
@@ -382,6 +384,7 @@ const strings: Record<MenuLang, MenuStrings> = {
     dialogConfigDir: 'Settings folder',
     dialogPickTracks: 'Choose tracks',
     dialogOutputDir: 'Output folder',
+    dialogLostFiles: 'Folder to look for the files in',
     dialogEngineLibrary: 'Engine DJ library',
     dialogVirtualdjLibrary: 'VirtualDJ folder',
     dialogTraktorCollection: 'Traktor collection',
@@ -518,6 +521,7 @@ const strings: Record<MenuLang, MenuStrings> = {
     dialogConfigDir: 'Einstellungsordner',
     dialogPickTracks: 'Tracks auswählen',
     dialogOutputDir: 'Ausgabeordner',
+    dialogLostFiles: 'Ordner, in dem die Dateien gesucht werden',
     dialogEngineLibrary: 'Engine-DJ-Bibliothek',
     dialogVirtualdjLibrary: 'VirtualDJ-Ordner',
     dialogTraktorCollection: 'Traktor-Sammlung',
@@ -655,6 +659,7 @@ const strings: Record<MenuLang, MenuStrings> = {
     dialogConfigDir: 'Dossier de configuration',
     dialogPickTracks: 'Choisis des morceaux',
     dialogOutputDir: 'Dossier de sortie',
+    dialogLostFiles: 'Dossier où chercher les fichiers',
     dialogEngineLibrary: 'Bibliothèque Engine DJ',
     dialogVirtualdjLibrary: 'Dossier VirtualDJ',
     dialogTraktorCollection: 'Collection Traktor',
@@ -789,6 +794,7 @@ const strings: Record<MenuLang, MenuStrings> = {
     dialogConfigDir: 'Pasta de configuração',
     dialogPickTracks: 'Escolha faixas',
     dialogOutputDir: 'Pasta de saída',
+    dialogLostFiles: 'Pasta onde procurar os arquivos',
     dialogEngineLibrary: 'Biblioteca do Engine DJ',
     dialogVirtualdjLibrary: 'Pasta do VirtualDJ',
     dialogTraktorCollection: 'Coleção do Traktor',

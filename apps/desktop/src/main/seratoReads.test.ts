@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
@@ -74,5 +74,14 @@ describe('runSeratoRead', () => {
     const broken = join(mkdtempSync(join(tmpdir(), 'surco-seratoreads-')), '_Serato_')
     mkdirSync(join(broken, 'database V2'), { recursive: true })
     expect(() => runSeratoRead([{ dir: broken, root: '/' }], 'files', undefined)).toThrow()
+  })
+
+  // The list of tracks with no file would say that every one has it.
+  it('fails the whole collection when the database is cut short, where the plain one goes on', () => {
+    const root = library()
+    const file = join(root.dir, 'database V2')
+    writeFileSync(file, readFileSync(file).subarray(0, -6))
+    expect(() => runSeratoRead([root], 'wholeCollection', undefined)).toThrow('unreadable')
+    expect(() => runSeratoRead([root], 'collection', undefined)).not.toThrow()
   })
 })

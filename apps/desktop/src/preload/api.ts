@@ -2,6 +2,7 @@
 // index.ts is declared `const api: Api`, so a wrapper whose signature drifts from
 // this contract fails the main-side build instead of surfacing as a runtime IPC
 // mismatch — and the renderer (via index.d.ts) reads the very same shape.
+
 import type { OtherAudioShift } from '../shared/analysisShift'
 import type { CachedBatchHit, PeekableAnalyses } from '../shared/audioIpcContract'
 import type { DropInput } from '../shared/autoCue'
@@ -13,6 +14,7 @@ import type { FeedbackForm, FeedbackOutcome } from '../shared/feedback'
 import type { GridAudit, GridAuditPriority } from '../shared/gridAudit'
 import type { GridFit, GridFitPriority } from '../shared/gridEdit'
 import type { GridRef, GridReviewEntry, GridReviews } from '../shared/gridReview'
+import type { LostFilesApi } from '../shared/lostFiles'
 import type { PlacedTrack, PreparedLists, PreparedTrack } from '../shared/prepare'
 import type { ProposalRefusal } from '../shared/proposalRefusals'
 import type { QuitApi } from '../shared/quitApi'
@@ -403,6 +405,7 @@ export interface Api {
   quit: QuitApi
   cues: CuesApi
   transfer: TransferApi
+  lostFiles: LostFilesApi
   similar: SimilarApi
   djAppRunning: () => Promise<boolean>
   matchingPairs: () => Promise<[string, string][]>

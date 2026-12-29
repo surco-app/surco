@@ -1,0 +1,46 @@
+import type { DjProgram } from './djProgram'
+import type { CollectionTrack } from './types'
+
+export const LOST_FILES_LIST = 'lostFiles:list'
+export const LOST_FILES_SEARCH = 'lostFiles:search'
+export const LOST_FILES_REPAIR = 'lostFiles:repair'
+
+export interface LostTrack
+  extends Pick<CollectionTrack, 'contentId' | 'title' | 'artist' | 'durationSec'> {
+  path: string
+  // Its new file is already found and waits in the queue for the program to close.
+  waiting?: true
+}
+
+export interface LostFiles {
+  tracks: LostTrack[]
+  // Tracks on a drive that is not there: their files are not lost, only out of reach.
+  away: number
+  // Surco reads this library but has nowhere to write: a Traktor it found by itself, with no
+  // collection chosen in Settings.
+  readOnly?: true
+}
+
+// several: more than one file could be the track's. different: the file with its name is
+// another recording, or nothing says it is the same one. used: another track of the library
+// already plays that file.
+export type LostMatch =
+  | { state: 'found'; path: string }
+  | { state: 'several' | 'different' | 'used' | 'none' }
+
+export interface LostSearch {
+  folder: string
+  matches: Record<string, LostMatch>
+  // A folder inside that could not be read. Nothing is matched then: another copy of a file
+  // could be in it.
+  unread?: string
+}
+
+export type LostRepair = 'repaired' | 'waiting' | 'failed'
+
+export interface LostFilesApi {
+  list: (program: DjProgram) => Promise<LostFiles>
+  // Asks for a folder and looks in it; null when none was picked.
+  search: (program: DjProgram) => Promise<LostSearch | null>
+  repair: (program: DjProgram, ids: string[]) => Promise<Record<string, LostRepair>>
+}

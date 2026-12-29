@@ -25,6 +25,12 @@ const READS = {
       throw new Error(`Serato library unreadable: ${library.unreadable.join(', ')}`)
     return library.tracks.map((t) => t.file)
   },
+  // The collection, for what would read a missing part as tracks that are not there.
+  wholeCollection: (library: Library, _arg: undefined) => {
+    if (library.unreadable.length > 0)
+      throw new Error(`Serato library unreadable: ${library.unreadable.join(', ')}`)
+    return seratoCollection(library)
+  },
   // The same files plus the files of each crate, for the duplicate detail to count the crates
   // that list a copy.
   listing: (library: Library, _arg: undefined) => {

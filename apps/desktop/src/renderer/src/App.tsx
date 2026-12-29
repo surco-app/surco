@@ -675,6 +675,9 @@ const UsbExportModal = lazyChunk(() =>
 const TransferModal = lazyChunk(() =>
   import('./components/TransferModal').then((m) => ({ default: m.TransferModal })),
 )
+const LostFilesModal = lazyChunk(() =>
+  import('./components/LostFilesModal').then((m) => ({ default: m.LostFilesModal })),
+)
 const PasteTracklistModal = lazyChunk(() =>
   import('./components/PasteTracklistModal').then((m) => ({ default: m.PasteTracklistModal })),
 )
@@ -7440,6 +7443,8 @@ export default function App(): React.JSX.Element {
     () => (fixedNode ? (node: SourceNode) => fixedNode(node, treeTop.has(node.id)) : undefined),
     [fixedNode, treeTop],
   )
+  const [lostFiles, setLostFiles] = useState<DjProgram | null>(null)
+  const openLostFiles = useStableCallback(() => setLostFiles(sourceProgram))
   const [pasteTracklist, setPasteTracklist] = useState<PasteTracklistOpening | null>(null)
   const openPasteTracklist = useStableCallback((node: SourceNode, create: boolean) =>
     setPasteTracklist({ node, create }),
@@ -8430,6 +8435,7 @@ export default function App(): React.JSX.Element {
       openApplePlaylist: isMacOS() ? () => selectSource('appleMusic') : undefined,
       openMusicReview: isMacOS() ? (filter) => setReview({ source: 'music', filter }) : undefined,
       openListReview: onReviewAll,
+      openLostFiles: sourceProgram ? openLostFiles : undefined,
       openUsbExport: usbAvailable ? () => openUsbExport() : undefined,
       openSessionWizard: sessionProgram ? () => openSessionAt('root') : undefined,
       selectAll,
@@ -8715,8 +8721,8 @@ export default function App(): React.JSX.Element {
       if (closeTransfer()) setTransferModal(null)
       return
     }
-    // The window answers its own Esc: it knows whether it is writing.
-    if (splitSide) return
+    // These windows answer their own Esc: they know whether they are writing.
+    if (splitSide || lostFiles) return
     if (pasteTracklist) {
       setPasteTracklist(null)
       return
@@ -8764,6 +8770,7 @@ export default function App(): React.JSX.Element {
     transferModal,
     smartList: smartTree.modal,
     splitSide,
+    lostFiles,
   })
   overlayOpenRef.current = overlayOpen
 
@@ -9116,6 +9123,7 @@ export default function App(): React.JSX.Element {
                   hideToReview={hideToReview}
                   copyTracklist={copyTracklist}
                   takeTo={takeFromTree}
+                  onLostFiles={sourceProgram ? openLostFiles : undefined}
                   takeTargets={takeTargets}
                   player={
                     inPlayer
@@ -10024,6 +10032,11 @@ export default function App(): React.JSX.Element {
                 )}
               </ModalExit>
               <ModalExit>{smartTree.modal && <SmartListModal {...smartTree.modal} />}</ModalExit>
+              <ModalExit>
+                {lostFiles && (
+                  <LostFilesModal program={lostFiles} onClose={() => setLostFiles(null)} />
+                )}
+              </ModalExit>
               <ModalExit>
                 {pasteTracklist && editableSource && (
                   <PasteTracklistModal

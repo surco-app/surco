@@ -264,6 +264,8 @@ import { followingAll, librarySizeFollower } from './librarySizeFollow'
 import { beforeEachLibraryFlush, serialLibraryFlush } from './libraryTagSync'
 import { registerListReviewIpc } from './listReviewIpc'
 import { listReviewDeps } from './listReviewWiring'
+import { createLostFiles } from './lostFiles'
+import { registerLostFilesIpc } from './lostFilesIpc'
 import { DISK_PROBE, diskOfPath, trackPaths } from './macDrive'
 import { macVolumeNames } from './macVolumeName'
 import { registerMatchingIpc } from './matchingIpc'
@@ -437,6 +439,7 @@ import {
 import {
   discardedRelocations,
   heldTraktorPaths,
+  holdInQueue,
   type QueuedNmlPatch,
   stackNmlPatch,
   syncQueuedPatches,
@@ -498,6 +501,7 @@ import {
   analysisWavesInThread,
   ownAnalysisInThread,
   readRekordbox,
+  readSerato,
   readTraktor,
   releaseOwnAnalysisThread,
   runInWorker,
@@ -3606,6 +3610,68 @@ function registerIpc(): void {
   const reads = Object.fromEntries(
     DJ_PROGRAMS.map((program) => [program, djTable[program].read]),
   ) as Record<DjProgram, DjReadMain>
+  registerLostFilesIpc(
+    createLostFiles({
+      // Serato's own read leaves out a database it cannot read, and every track in it would
+      // pass for one with its file.
+      collection: async (program) =>
+        program === 'serato'
+          ? readSerato(seratoRoots(), 'wholeCollection', undefined)
+          : ((await reads[program].collection?.()) ?? []),
+      taken: pendingLibraryTargets,
+      canWrite: (program) => program !== 'traktor' || traktorWritePath() !== '',
+      follow: (moves) => {
+        let moved = false
+        for (const { from, to } of moves) {
+          const [job, result] = [{ inputPath: from }, { outputPath: to }]
+          followConversion(matchingStore, job, result, existsSync)
+          moved = followPrepared(prepareStore, job, result, existsSync) || moved
+        }
+        if (moved) broadcast('prepare:changed', null)
+      },
+      waiting: (program) =>
+        new Set(
+          program === 'traktor'
+            ? heldTraktorPaths(
+                programQueues.traktor.queue.queuedRepoints(),
+                bootVolumeName(),
+              ).keys()
+            : programQueues[program].queue.queuedRepoints().map((r) => r.from),
+        ),
+      durationOf: (path) => probeDuration(path),
+      tagsOf: (path) => readTags(path),
+      // Through the program's own queue, which copies the library first, waits while the
+      // program is open and checks what it wrote.
+      repoint: async (program, moves) => {
+        if (program === 'traktor')
+          await holdInQueue(
+            { ...programQueues.traktor.queue, applyQuietly: () => {} },
+            bootVolumeName,
+          ).hold(
+            moves.map(({ from, to }) => {
+              const output = toNmlLocation(to)
+              return {
+                ...toNmlLocation(from),
+                relocates: true,
+                outputVolume: output.volume,
+                outputDir: output.dir,
+                outputFile: output.file,
+              }
+            }),
+            traktorWritePath(),
+          )
+        else programQueues[program].queue.enqueue([], moves)
+        await programQueues[program].applyNow()
+      },
+    }),
+    async () => {
+      const { canceled, filePaths } = await dialog.showOpenDialog({
+        title: createMenuT(menuLocale())('dialogLostFiles'),
+        properties: ['openDirectory'],
+      })
+      return canceled ? null : (filePaths[0] ?? null)
+    },
+  )
   const transfer = registerTransferIpc({
     read: {
       read: reads,

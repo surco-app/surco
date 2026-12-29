@@ -93,6 +93,7 @@ export const SourceTree = memo(function SourceTree({
   onHideToReview,
   onCopyTracklist,
   onTakeTo,
+  onLostFiles,
   takeTargets = [],
   compactSearch = false,
   smart,
@@ -143,6 +144,8 @@ export const SourceTree = memo(function SourceTree({
   onCopyTracklist?: (node: SourceNode) => void
   // Llevar a: the other programs Surco reads here, in the rail's order.
   onTakeTo?: (node: SourceNode, to: DjProgram) => void
+  // The library's tracks with no file, from its All tracks.
+  onLostFiles?: () => void
   takeTargets?: readonly DjProgram[]
   // Under the decks the search field is a magnifier in the header: the field costs a row the
   // decks need, and the player's tree is browsed more than searched.
@@ -803,7 +806,7 @@ export const SourceTree = memo(function SourceTree({
                   flattenPlaylists(
                     travellingTree(source, node.children ?? [], false, smart?.idsHere),
                   ).some((h) => !isSeparatorPlaylist(h.node)))
-              if (copyOnly && !copyable && !takes) return
+              if (copyOnly && !copyable && !takes && !(all && onLostFiles)) return
               e.preventDefault()
               menuOpener.current = e.currentTarget
               setTakeOpen(false)
@@ -1471,6 +1474,20 @@ export const SourceTree = memo(function SourceTree({
                       </div>
                     )}
                   </div>
+                )}
+                {menu.node.id === ALL_TRACKS_ID && onLostFiles && (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    data-testid="source-tree-lost-files"
+                    onClick={() => {
+                      onLostFiles()
+                      setMenu(null)
+                    }}
+                    className="block w-full rounded px-3 py-1.5 text-left text-sm hover:bg-[var(--color-hover)]"
+                  >
+                    {tr('lostFiles.menu')}
+                  </button>
                 )}
                 {!menu.pasteOnly && edit?.onSort && menuSort && (
                   <button

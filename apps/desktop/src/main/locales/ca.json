@@ -96,6 +96,7 @@
   "dialogConfigDir": "Carpeta de configuració",
   "dialogPickTracks": "Selecciona pistes",
   "dialogOutputDir": "Carpeta de sortida",
+  "dialogLostFiles": "Carpeta on buscar els fitxers",
   "dialogEngineLibrary": "Biblioteca d'Engine DJ",
   "dialogVirtualdjLibrary": "Carpeta de VirtualDJ",
   "dialogTraktorCollection": "Col·lecció de Traktor",
