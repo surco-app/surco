@@ -1032,7 +1032,7 @@ De un disco con caras se toma la cara, o las caras seguidas, que mejor cuadran c
 suena, hasta el disco entero (desde el 29/12/2026, `sideTracks`, `lib/sideRelease.ts`). No se
 prueban tramos sueltos de pistas. Las duraciones del disco guían los cortes también donde dos
 canciones van enlazadas (`cutsForDurations`). Sin disco, las canciones se numeran 1, 2, 3
-(antes A1, A2, A3). Cada fila se puede corregir o dejar sin asignar. Al separar,
+(antes A1, A2, A3) y toman el artista de la grabación. Cada fila se puede corregir o dejar sin asignar. Al separar,
 las pistas asignadas reciben etiquetas y carátula como en la selección múltiple, y un solo
 ⌘Z las quita.
 

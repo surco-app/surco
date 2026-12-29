@@ -32412,6 +32412,25 @@ describe('splitting a recorded side', () => {
   const rowKinds = (): (string | null)[] =>
     screen.getAllByTestId('track-row').map((r) => r.getAttribute('data-within') && 'song')
 
+  // Without an artist a song cannot be converted, and the recording already says whose it is.
+  it.each([
+    ['takes the artist of its recording', '', 'Ana'],
+    ['keeps the artist its own file says', 'Berta', 'Berta'],
+  ])('a song split without a release %s', async (_, own, artist) => {
+    await openWindow({
+      readTags: vi.fn(async (path: string) => ({
+        ...emptyMetadata(),
+        artist: pieces.includes(path) ? own : 'Ana',
+      })),
+    })
+    fireEvent.click(screen.getByTestId('split-side-split'))
+    await waitFor(() => expect(rowKinds()).toEqual([null, 'song', 'song']))
+    for (const at of [1, 2]) {
+      fireEvent.click(screen.getAllByTestId('track-row')[at])
+      await waitFor(() => expect(screen.getByTestId('field-artist')).toHaveValue(artist))
+    }
+  })
+
   it('folds the side over its songs and picks it when one of them was picked', async () => {
     await openWindow()
     fireEvent.click(screen.getByTestId('split-side-split'))
