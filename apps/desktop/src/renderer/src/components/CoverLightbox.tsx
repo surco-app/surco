@@ -21,9 +21,12 @@ interface Props {
   onClose: () => void
 }
 
-// The cover at full size: opened by clicking the editor's 160px artwork well, closed
-// by the backdrop, the × or Escape. Shows the image's real pixel size underneath,
-// the same readout the well shows for the thumbnail.
+const BAR_BUTTON =
+  'press flex h-8 w-8 items-center justify-center rounded-full hover:bg-[var(--color-hover)]'
+
+// The cover at full size: opened by clicking the editor's artwork well, closed by the
+// backdrop, the × or Escape. The bar shows the image's real pixel size, the same readout the
+// well shows for the thumbnail.
 export function CoverLightbox({ src, fullResFrom, nav, onClose }: Props): React.JSX.Element {
   const { t: tr } = useTranslation()
   const [dims, setDims] = useState<{ w: number; h: number } | null>(null)
@@ -55,13 +58,21 @@ export function CoverLightbox({ src, fullResFrom, nav, onClose }: Props): React.
       backdropTestId="cover-lightbox-backdrop"
       dialogTestId="cover-lightbox"
       label={tr('editor.coverView')}
-      cap="90vh"
-      className="flex max-w-[90vw] flex-col items-center gap-2"
+      className="pointer-events-none flex h-screen w-[calc(100vw-48px)] flex-col items-center gap-4 shadow-none!"
+      behind={
+        <div
+          data-testid="cover-lightbox-light"
+          aria-hidden="true"
+          className="cover-light pointer-events-none absolute inset-0 overflow-hidden bg-scrim"
+        >
+          <img src={src} alt="" />
+        </div>
+      }
     >
-      {/* The box keeps its size while the full cover loads; the cover is never blown up past
-      its own pixels, which would blur the very detail it is opened to judge, and its rounded
-      edge hugs the picture rather than the empty square around a cover that is not square. */}
-      <div className="flex size-[min(82vh,90vw)] items-center justify-center">
+      {/* The cover is never blown up past its own pixels, which would blur the very detail it is
+      opened to judge, and its rounded edge hugs the picture rather than the empty square around
+      a cover that is not square. */}
+      <div className="flex min-h-0 w-full flex-1 items-center justify-center">
         <img
           data-testid="cover-lightbox-img"
           src={fullSrc ?? src}
@@ -69,45 +80,51 @@ export function CoverLightbox({ src, fullResFrom, nav, onClose }: Props): React.
           onLoad={(e) =>
             setDims({ w: e.currentTarget.naturalWidth, h: e.currentTarget.naturalHeight })
           }
-          className="max-h-full max-w-full rounded-xl outline outline-1 -outline-offset-1 outline-on-scrim/10"
+          className="pointer-events-auto max-h-full max-w-full rounded-xl outline outline-1 -outline-offset-1 outline-on-scrim/10"
         />
       </div>
-      <div className="flex min-h-[1lh] items-center gap-2 text-xs tabular-nums text-fg-dim">
+      {/* One bar in one place, whatever the cover measures. The size keeps its room while the
+      next image loads, or the arrows would move under the pointer. */}
+      <div
+        data-testid="cover-lightbox-bar"
+        className="toast-material pointer-events-auto flex h-12 shrink-0 items-center gap-2 rounded-full px-2 text-xs tabular-nums"
+      >
         {nav && (
-          <span data-testid="cover-lightbox-count">
-            {nav.position}/{nav.count}
-          </span>
+          <>
+            <button
+              type="button"
+              data-testid="cover-lightbox-prev"
+              onClick={() => nav.onStep(-1)}
+              aria-label={tr('editor.coverPrev')}
+              className={BAR_BUTTON}
+            >
+              <ChevronLeft className="h-5 w-5" aria-hidden="true" />
+            </button>
+            <span data-testid="cover-lightbox-count" className="min-w-8 text-center">
+              {nav.position}/{nav.count}
+            </span>
+            <button
+              type="button"
+              data-testid="cover-lightbox-next"
+              onClick={() => nav.onStep(1)}
+              aria-label={tr('editor.coverNext')}
+              className={BAR_BUTTON}
+            >
+              <ChevronRight className="h-5 w-5" aria-hidden="true" />
+            </button>
+          </>
         )}
-        <span data-testid="cover-lightbox-resolution">{dims && `${dims.w} × ${dims.h} px`}</span>
+        <span data-testid="cover-lightbox-resolution" className="min-w-28 text-center">
+          {dims && `${dims.w} × ${dims.h} px`}
+        </span>
       </div>
-      {nav && (
-        <>
-          <button
-            type="button"
-            data-testid="cover-lightbox-prev"
-            onClick={() => nav.onStep(-1)}
-            aria-label={tr('editor.coverPrev')}
-            className="press absolute top-1/2 left-2 -translate-y-1/2 rounded-lg bg-scrim/60 p-1.5 text-on-scrim hover:bg-scrim/75"
-          >
-            <ChevronLeft className="h-5 w-5" aria-hidden="true" />
-          </button>
-          <button
-            type="button"
-            data-testid="cover-lightbox-next"
-            onClick={() => nav.onStep(1)}
-            aria-label={tr('editor.coverNext')}
-            className="press absolute top-1/2 right-2 -translate-y-1/2 rounded-lg bg-scrim/60 p-1.5 text-on-scrim hover:bg-scrim/75"
-          >
-            <ChevronRight className="h-5 w-5" aria-hidden="true" />
-          </button>
-        </>
-      )}
+      {/* Clear of the title bar, whose drag region would take the click. */}
       <button
         type="button"
         data-testid="cover-lightbox-close"
         onClick={onClose}
         aria-label={tr('common.close')}
-        className="press absolute top-2 right-2 rounded-lg bg-scrim/60 p-1.5 text-on-scrim hover:bg-scrim/75"
+        className="toast-material press pointer-events-auto absolute top-10 right-0 flex h-8 w-8 items-center justify-center rounded-full"
       >
         <X className="h-4 w-4" aria-hidden="true" />
       </button>

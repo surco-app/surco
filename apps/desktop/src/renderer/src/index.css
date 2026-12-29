@@ -1066,6 +1066,33 @@ button:hover > .process-fill {
   color: var(--color-fg);
 }
 
+/* The light behind the enlarged cover: the cover itself, out of focus and under the scrim. The
+   one place where a colour comes from the record and not from the palette. It overflows the
+   window, or the blur would fade to a dark edge. */
+.cover-light img {
+  position: absolute;
+  inset: -15%;
+  width: 130%;
+  max-width: none;
+  height: 130%;
+  object-fit: cover;
+  filter: blur(90px) saturate(125%);
+}
+
+.cover-light::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--color-scrim);
+  opacity: 0.62;
+}
+
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  .cover-light img {
+    display: none;
+  }
+}
+
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
   .toast-material {
     -webkit-backdrop-filter: none;

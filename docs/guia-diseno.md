@@ -11,7 +11,7 @@ Qué pieza usar en cada caso, para que una sección nueva se parezca a las que y
 ## Cómo es Surco
 
 - **Plano.** Las zonas se separan por tono, no por cajas. Dentro de una zona, las filas se separan con una línea fina. Solo tiene sombra lo que flota.
-- **Tokyo Night en oscuro y tonos de macOS en claro.** Ningún color a mano, siempre un token.
+- **Tokyo Night en oscuro y tonos de macOS en claro.** Ningún color a mano, siempre un token. La única excepción es la luz de la carátula ampliada, que sale del propio disco.
 - **Pocas palabras.** Lo que ya dice un icono, un color o el texto de al lado no se repite. Un estado que no se entiende sin palabras lleva una palabra corta.
 - **Un trabajo en marcha se dice una vez.** Lo cuenta la pastilla de la barra. El botón que lo lanzó no cambia de color y el punto de Actividad solo sale por lo que la pastilla no enseña.
 - **Nada se mueve.** Lo que llega tarde, un análisis, un aviso o unas sugerencias, tiene su sitio reservado desde el principio. Un bloque de `BatchRow` cuyas filas van y vienen reserva la altura de las que suele tener.
@@ -89,6 +89,7 @@ Verde, ámbar y rojo (`good`, `warn`, `danger`) solo dicen un estado. Nunca ador
 | Una fila que lleva otras dentro, como una cara y sus canciones. La flecha va junto al nombre, las hijas entran 24 px con la misma altura de fila y el aro de ajuste propio tiene su hueco siempre (un aro de 8 px en acento, nunca un punto lleno, que es lo que llevan los cambios sin guardar) | Fila con hijas, con `sideInfo` y `onFoldSide` | `components/TrackList.tsx` |
 | Devolver un ajuste de una canción al de su cara, con su hueco siempre reservado | `FollowSide` | `components/FollowSide.tsx` |
 | Una ventana | `ModalShell` | `components/ModalShell.tsx` |
+| Pintar algo entre el velo y una ventana, como la luz de la carátula ampliada | `ModalShell`, con `behind` | `components/ModalShell.tsx` |
 | Lo que se desplaza dentro de una ventana | `WINDOW_SCROLL`, `WINDOW_SCROLL_BLEED` | `lib/windowScroll.ts` |
 | Avisar de que hay más abajo | `ScrollFade`, con `useScrollAffordance` | `components/ScrollFade.tsx` |
 | Título y cierre de una ventana | `ModalHeader`, `ModalCloseButton` | `components/ModalHeader.tsx` |
