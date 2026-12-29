@@ -52,7 +52,7 @@ describe('planSmartList', () => {
         }),
         collection: ['/a.mp3', '/b.mp3'],
         tagsOf: tagsFrom({ '/a.mp3': house, '/b.mp3': techno }),
-        playsOf: () => 9,
+        playsOf: (path) => (path === '/a.mp3' ? 2 : 7),
         datedPlaysOf: (path) => ({ byYear: years[path] ?? {}, thisYear: 2026 }),
       }),
     )

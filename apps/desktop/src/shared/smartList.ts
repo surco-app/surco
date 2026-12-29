@@ -210,6 +210,26 @@ function matchesKey(rule: SmartRule, raw: string): boolean {
   return false
 }
 
+// Some of its sessions have no readable date, so any year may have held more than it shows.
+function hasUndatedPlays(plays: number | undefined, { byYear }: DatedPlays): boolean {
+  return plays !== undefined && plays > Object.values(byYear).reduce((sum, n) => sum + n, 0)
+}
+
+// A rule of a period cannot count this track, though the program dates its history and every
+// period can be read: a playlist keeps such a track as it is, and a new one is made without it
+// rather than wait for a date that will never come.
+export function unknownForUndatedPlays(
+  list: SmartListRules,
+  plays: number | undefined,
+  dated: DatedPlays | undefined,
+): boolean {
+  return (
+    dated !== undefined &&
+    hasUndatedPlays(plays, dated) &&
+    list.rules.every((rule) => rule.period === undefined || isSmartPeriod(rule.period))
+  )
+}
+
 function playsIn(
   period: SmartPeriod | undefined,
   plays: number | undefined,
@@ -218,6 +238,7 @@ function playsIn(
   if (period === undefined) return plays
   // A period stored by a later version is one nobody here can count.
   if (!isSmartPeriod(period) || !dated) return undefined
+  if (hasUndatedPlays(plays, dated)) return undefined
   const { byYear, thisYear } = dated
   const year = period === 'thisYear' ? thisYear : period === 'lastYear' ? thisYear - 1 : period
   return byYear[year] ?? 0

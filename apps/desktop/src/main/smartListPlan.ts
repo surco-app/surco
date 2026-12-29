@@ -4,6 +4,7 @@ import {
   matchesSmartList,
   type SmartList,
   type SmartSeparators,
+  unknownForUndatedPlays,
 } from '../shared/smartList'
 import type {
   PlaylistTrackRef,
@@ -101,8 +102,11 @@ export function planSmartList(input: PlanInput): SmartPlan {
   if (!link) {
     if (!input.indexComplete) return { kind: 'wait' }
     // Made without knowing the plays, the playlist would be missing tracks.
-    if (collection.some((path) => tagsOf(path) !== 'unknown' && verdictOf(path) === null))
-      return { kind: 'wait' }
+    const waitsFor = (path: string): boolean =>
+      tagsOf(path) !== 'unknown' &&
+      verdictOf(path) === null &&
+      !unknownForUndatedPlays(list, input.playsOf?.(path), input.datedPlaysOf?.(path))
+    if (collection.some(waitsFor)) return { kind: 'wait' }
     const parentId = createParent(list, program, tree, input.placeInFolder)
     const tracks = collection.filter(matches).map(refOf)
     return {

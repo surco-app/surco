@@ -70,12 +70,13 @@ describe('a rule on the plays of a period', () => {
     over: Partial<SmartRule>,
     thisYear?: number,
     years: Record<number, number> = byYear,
+    total = 10,
   ): boolean | null =>
     matchesSmartList(
       { match: 'all', rules: [{ field: SMART_PLAYS_FIELD, op: 'gt', value: '4', ...over }] },
       tags(),
       separators,
-      10,
+      total,
       thisYear === undefined ? undefined : { byYear: years, thisYear },
     )
 
@@ -93,8 +94,8 @@ describe('a rule on the plays of a period', () => {
 
   it('counts a track that did not sound in the period as zero', () => {
     const never: Partial<SmartRule> = { op: 'eq', value: '0', period: 'thisYear' }
-    expect(match(never, 2026, {})).toBe(true)
-    expect(match({ op: 'lt', value: '3', period: 2026 }, 2026, {})).toBe(true)
+    expect(match(never, 2026, {}, 0)).toBe(true)
+    expect(match({ op: 'lt', value: '3', period: 2026 }, 2026, {}, 0)).toBe(true)
   })
 
   it('answers that nobody knows where the plays have no date, though the total is known', () => {
@@ -110,6 +111,25 @@ describe('a rule on the plays of a period', () => {
   it('reads a rule stored without a period as it always has', () => {
     expect(match({})).toBe(true)
     expect(match({}, 2026, {})).toBe(true)
+  })
+
+  // Some of the ten have no date, so any year may hold more than it shows.
+  it('answers that nobody knows for a track with plays of no readable date', () => {
+    expect(match({ op: 'gt', value: '0', period: 2026 }, 2026, { 2026: 4 })).toBeNull()
+    expect(match({ op: 'lt', value: '3', period: 2025 }, 2026, { 2026: 4 })).toBeNull()
+  })
+
+  it('judges a track whose plays are all dated, one that never sounded included', () => {
+    const judge = (plays: number, years: Record<number, number>): boolean | null =>
+      matchesSmartList(
+        { match: 'all', rules: [{ field: SMART_PLAYS_FIELD, op: 'lt', value: '5', period: 2026 }] },
+        tags(),
+        separators,
+        plays,
+        { byYear: years, thisYear: 2026 },
+      )
+    expect(judge(4, { 2026: 4 })).toBe(true)
+    expect(judge(0, {})).toBe(true)
   })
 
   it('takes as a period this year, last year or a year of four figures', () => {

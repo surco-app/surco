@@ -10,6 +10,7 @@ import {
   type SmartListCounts,
   type SmartListRules,
   type SmartSeparators,
+  unknownForUndatedPlays,
 } from '../shared/smartList'
 import type {
   PlaysByYear,
@@ -1070,7 +1071,9 @@ export function createSmartSync(deps: SmartSyncDeps): SmartSync {
             const tags = tagsIn(held, path)
             if (tags === 'unknown') return false
             const dated = datedIn(held, path, thisYear)
-            return matchesSmartList(rules, tags, separators, plays.get(nfc(path)), dated)
+            const total = plays.get(nfc(path))
+            const answer = matchesSmartList(rules, tags, separators, total, dated)
+            return answer === null && unknownForUndatedPlays(rules, total, dated) ? false : answer
           })
           // Without the plays a number would undercount, and nothing is on its way to wait for.
           if (answers.includes(null)) continue
