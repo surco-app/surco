@@ -2019,8 +2019,11 @@
       "none": "Il reste tel quel.",
       "gain": "Change tout le morceau de {{gain}} dB uniformément, sans limiteur.",
       "perChannel": "Amène chaque canal à {{peak}} dB séparément, sans limiteur.",
-      "limited": "Change de {{gain}} dB et le limiteur retient jusqu’à {{over}} dB de crêtes.",
-      "limitedTouch": "Change de {{gain}} dB et le limiteur effleure à peine les crêtes."
+      "limited": "Change de {{gain}} dB. Le limiteur retient jusqu’à {{over}} dB de crêtes, avec un peu moins de punch.",
+      "limitedLight": "Change de {{gain}} dB. Le limiteur écrête jusqu’à {{over}} dB des pointes les plus vives, c’est inaudible.",
+      "limitedTouch": "Change de {{gain}} dB et le limiteur effleure à peine les crêtes.",
+      "detail": "Ses crêtes dépasseraient le plafond de {{over}} dB, le limiteur les retient donc à {{peak}} dBTP. Surco mesure le fichier et, s’il dépasse encore, le refait avec les crêtes tenues plus bas, ce qui peut le laisser un peu sous {{lufs}} LUFS.",
+      "detailTouch": "Ses crêtes arriveraient juste au plafond de {{peak}} dBTP, le limiteur agit donc à peine. Surco mesure le fichier et, s’il dépasse encore, le refait avec les crêtes tenues plus bas, ce qui peut le laisser un peu sous {{lufs}} LUFS."
     },
     "row": {
       "none": "Loudness d’origine",

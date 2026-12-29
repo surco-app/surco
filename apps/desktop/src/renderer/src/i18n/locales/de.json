@@ -2019,8 +2019,11 @@
       "none": "Er bleibt, wie er ist.",
       "gain": "Ändert den ganzen Track gleichmäßig um {{gain}} dB, ohne Limiter.",
       "perChannel": "Bringt jeden Kanal einzeln auf {{peak}} dB, ohne Limiter.",
-      "limited": "Ändert ihn um {{gain}} dB, und der Limiter hält bis zu {{over}} dB der Peaks zurück.",
-      "limitedTouch": "Ändert ihn um {{gain}} dB, und der Limiter streift die Peaks nur."
+      "limited": "Ändert ihn um {{gain}} dB. Der Limiter hält bis zu {{over}} dB der Peaks zurück, das kostet etwas Druck.",
+      "limitedLight": "Ändert ihn um {{gain}} dB. Der Limiter kappt bis zu {{over}} dB der schärfsten Spitzen, das ist nicht hörbar.",
+      "limitedTouch": "Ändert ihn um {{gain}} dB, und der Limiter streift die Peaks nur.",
+      "detail": "Seine Peaks würden die Obergrenze um {{over}} dB überschreiten, daher hält der Limiter sie bei {{peak}} dBTP. Surco misst die Datei und erzeugt sie mit niedriger gehaltenen Peaks neu, wenn sie trotzdem darüber liegt. Sie kann dann etwas unter {{lufs}} LUFS landen.",
+      "detailTouch": "Seine Peaks würden genau an der Obergrenze von {{peak}} dBTP liegen, der Limiter greift also kaum ein. Surco misst die Datei und erzeugt sie mit niedriger gehaltenen Peaks neu, wenn sie trotzdem darüber liegt. Sie kann dann etwas unter {{lufs}} LUFS landen."
     },
     "row": {
       "none": "Originale Lautheit",

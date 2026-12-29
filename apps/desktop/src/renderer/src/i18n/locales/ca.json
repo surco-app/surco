@@ -2019,8 +2019,11 @@
       "none": "Es queda com està.",
       "gain": "Canvia tota la pista {{gain}} dB per igual, sense limitador.",
       "perChannel": "Porta cada canal a {{peak}} dB per separat, sense limitador.",
-      "limited": "Canvia {{gain}} dB i el limitador conté fins a {{over}} dB de pics.",
-      "limitedTouch": "Canvia {{gain}} dB i el limitador amb prou feines frega els pics."
+      "limited": "Canvia {{gain}} dB. El limitador conté fins a {{over}} dB de pics, amb una mica menys de pegada.",
+      "limitedLight": "Canvia {{gain}} dB. El limitador retalla fins a {{over}} dB de les puntes més esmolades, no se sent.",
+      "limitedTouch": "Canvia {{gain}} dB i el limitador amb prou feines frega els pics.",
+      "detail": "Els seus pics passarien del sostre en {{over}} dB, així que el limitador els frena a {{peak}} dBTP. Surco mesura el fitxer i, si tot i així passa, el torna a generar amb els pics més avall, i pot quedar una mica per sota de {{lufs}} LUFS.",
+      "detailTouch": "Els seus pics quedarien just al sostre de {{peak}} dBTP, així que el limitador gairebé no actua. Surco mesura el fitxer i, si tot i així passa, el torna a generar amb els pics més avall, i pot quedar una mica per sota de {{lufs}} LUFS."
     },
     "row": {
       "none": "Volum original",
