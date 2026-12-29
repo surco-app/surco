@@ -4330,6 +4330,7 @@ describe('App auto-match in a DJ library tab', () => {
             .fn<ProgramReads['tree']>()
             .mockResolvedValue([{ id: '7', name: 'Friday', kind: 'playlist', count: 2 }]),
           recentCount: vi.fn<ProgramReads['recentCount']>().mockResolvedValue(0),
+          trackCount: vi.fn<ProgramReads['trackCount']>().mockResolvedValue(2),
           playlist: vi.fn<ProgramReads['playlist']>().mockResolvedValue([
             { path: '/m/a.wav', separator: false, meta: {}, contentId: 'engine:11' },
             { path: '/m/b.wav', separator: false, meta: {}, contentId: 'engine:12' },
@@ -4363,14 +4364,37 @@ describe('App auto-match in a DJ library tab', () => {
     expect(screen.queryAllByTestId('track-automatched')).toHaveLength(0)
   })
 
-  // With one row picked, the button means that row: matching the whole playlist instead
-  // would rewrite tags the DJ never pointed at.
-  it('matches only the selected row when the button is pressed in a library tab', async () => {
+  // The row open in the editor is not a choice of what to match: like Analyze beside it, the
+  // button takes the open playlist, and its name says so.
+  it('matches the open playlist when the button is pressed, whichever row is open', async () => {
     const search = vi
       .fn<Api['search']>()
       .mockResolvedValue([{ provider: 'discogs', id: 1, title: 'Artist - Album' }])
     withEngine(search)
     await openFriday()
+    fireEvent.click(screen.getAllByTestId('track-row')[0])
+    expect(screen.getByTestId('auto-match')).toHaveAccessibleName(
+      'Auto-match · 2 tracks in “Friday”',
+    )
+    fireEvent.click(screen.getByTestId('auto-match'))
+
+    await waitFor(() => expect(screen.getAllByTestId('track-automatched')).toHaveLength(2))
+  })
+
+  // One press over a whole collection would send thousands of searches, so there the button
+  // waits for the rows it should take.
+  it('matches only the selected row in All tracks, and asks for one first', async () => {
+    const search = vi
+      .fn<Api['search']>()
+      .mockResolvedValue([{ provider: 'discogs', id: 1, title: 'Artist - Album' }])
+    withEngine(search)
+    await openFriday()
+    fireEvent.click(screen.getByTestId(`source-node-${ALL_TRACKS_ID}`))
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+    expect(screen.getByTestId('auto-match')).toBeDisabled()
+    expect(screen.getByTestId('auto-match')).toHaveAccessibleName(
+      'Auto-match · Select the tracks first',
+    )
     fireEvent.click(screen.getAllByTestId('track-row')[0])
     fireEvent.click(screen.getByTestId('auto-match'))
 
@@ -27310,6 +27334,22 @@ describe('App list review', () => {
     fireEvent.click(await screen.findByTestId('list-actions-more'))
     await waitFor(() =>
       expect(screen.getByTestId('list-review-open')).toHaveAttribute('aria-disabled', 'true'),
+    )
+  })
+
+  // Review sits beside Analyze and Match, and takes the same rows they do.
+  it('reviews the selected tracks when several are selected, and says so', async () => {
+    listApi()
+    await renderApp()
+    const rows = await addThree()
+    fireEvent.click(rows[0])
+    fireEvent.click(rows[1], { shiftKey: true })
+    expect(screen.getByTestId('toolbar-review')).toHaveAccessibleName(
+      'Review metadata · 2 selected',
+    )
+    fireEvent.click(screen.getByTestId('toolbar-review'))
+    expect(await screen.findByTestId('list-review-scope')).toHaveTextContent(
+      /^2 tracks in the list$/,
     )
   })
 

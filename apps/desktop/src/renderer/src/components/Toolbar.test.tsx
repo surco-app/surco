@@ -41,6 +41,9 @@ function renderBar(over: Partial<Props> = {}): Props {
     needsToken: false,
     tokenMissing: false,
     autoMatchable: 2,
+    bulkScope: '3 tracks in the list',
+    matchScope: '3 tracks in the list',
+    reviewScope: '3 tracks in the list',
     onAnalyzeAll: vi.fn(),
     onFixToken: vi.fn(),
     onCancelAnalyze: vi.fn(),
@@ -158,15 +161,36 @@ describe('Toolbar', () => {
   // reader user heard "Analyze quality of all tracks" and stopped a 500-track run.
   it('names the sweep buttons as cancel controls while they run', () => {
     renderBar()
-    expect(screen.getByTestId('auto-match')).toHaveAccessibleName(i18n.t('header.autoMatch'))
+    expect(screen.getByTestId('auto-match')).toHaveAccessibleName(
+      `${i18n.t('header.autoMatch')} · 3 tracks in the list`,
+    )
     expect(screen.getByTestId('analyze-quality')).toHaveAccessibleName(
-      i18n.t('header.analyzeQuality'),
+      `${i18n.t('header.analyzeQuality')} · 3 tracks in the list`,
     )
     cleanup()
     renderBar({ matching: { done: 1, total: 4 }, analysis: { done: 2, total: 10 } })
     expect(screen.getByTestId('auto-match')).toHaveAccessibleName(i18n.t('header.cancelAutoMatch'))
     expect(screen.getByTestId('analyze-quality')).toHaveAccessibleName(
       i18n.t('header.cancelAnalyze'),
+    )
+  })
+
+  // The three buttons never said which tracks they took, and the DJ had to guess between the
+  // open playlist, the selection and the whole library.
+  it('says which tracks each sweep takes before it is pressed', () => {
+    renderBar({
+      bulkScope: '2 selected',
+      matchScope: '1 track in “Prepare”',
+      reviewScope: '4 tracks in “Prepare”',
+    })
+    expect(screen.getByTestId('analyze-quality')).toHaveAccessibleName(
+      'Analyze quality · 2 selected',
+    )
+    expect(screen.getByTestId('auto-match')).toHaveAccessibleName(
+      'Auto-match · 1 track in “Prepare”',
+    )
+    expect(screen.getByTestId('toolbar-review')).toHaveAccessibleName(
+      'Review metadata · 4 tracks in “Prepare”',
     )
   })
 
@@ -186,7 +210,7 @@ describe('Toolbar', () => {
     cleanup()
     renderBar({ allAnalyzed: false })
     expect(screen.getByTestId('analyze-quality')).toHaveAccessibleName(
-      i18n.t('header.analyzeQuality'),
+      `${i18n.t('header.analyzeQuality')} · 3 tracks in the list`,
     )
   })
 
@@ -373,7 +397,7 @@ describe('Toolbar', () => {
   it('opens the review from the bar, and greys it while there is nothing it may review', () => {
     const props = renderBar()
     const review = screen.getByTestId('toolbar-review')
-    expect(review).toHaveAccessibleName(i18n.t('header.menu.review'))
+    expect(review).toHaveAccessibleName(`${i18n.t('header.menu.review')} · 3 tracks in the list`)
     expect(review).toHaveTextContent(i18n.t('header.reviewLabel'))
     fireEvent.click(review)
     expect(props.onReview).toHaveBeenCalledOnce()

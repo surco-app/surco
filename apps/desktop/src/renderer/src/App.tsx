@@ -411,7 +411,9 @@ import {
 } from './lib/reviewRun'
 import { scopedMusicSource } from './lib/reviewSource'
 import {
+  bulkScopeLabel,
   duplicatesDetail,
+  narrowedTarget,
   type ReviewOpening,
   reviewDetail,
   reviewOpening,
@@ -3734,11 +3736,10 @@ export default function App(): React.JSX.Element {
   // One rule for the list menu and the palette: something to review in the open target,
   // no conversion writing the same files, and no Similar to view hiding the playlist it reads.
   const canReviewList = target.count > 0 && !batching && similarTo === null
-  const openTargetReview = useStableCallback((filter: 'all' | 'duplicates' | 'incomplete') => {
+  const openTargetReview = useStableCallback((filter: 'duplicates' | 'incomplete') => {
     const next = reviewOpening(target, filter)
     if (next) setReview(next)
   })
-  const onReviewAll = useStableCallback(() => openTargetReview('all'))
   tracksViewRef.current = tracksView
   settingsRef.current = settings
   // Feed the snapshot to the background sweep so it can re-check ownership against each
@@ -4255,6 +4256,22 @@ export default function App(): React.JSX.Element {
     [selectedTracks, editedSelection, listedTracks],
   )
   bulkTracksRef.current = bulkTracks
+  // The review takes the rows Analyze takes; its two other doors, duplicates and incomplete,
+  // name what they look for and keep to the whole playlist.
+  const reviewScope = useMemo(
+    () =>
+      narrowedTarget(
+        target,
+        target.kind === 'list' ? withoutRecordings(bulkTracks, sides) : bulkTracks,
+        browser.entries,
+      ),
+    [target, bulkTracks, sides, browser.entries],
+  )
+  const canReviewBulk = canReviewList && reviewScope.count > 0
+  const onReviewAll = useStableCallback(() => {
+    const next = reviewOpening(reviewScope, 'all')
+    if (next) setReview(next)
+  })
   // What convert-all runs on. In Tracks the bulk scope; in a library only the picked rows,
   // since a collection is not a list dropped to be converted and a count over the whole
   // playlist read as a warning that it was missing something (06/11).
@@ -4533,12 +4550,16 @@ export default function App(): React.JSX.Element {
         : selectedSongs.map((t) => t.id),
     [sideInfo, selectedKeys, selectedSongs],
   )
-  // Drives the toolbar auto-match button: how many visible tracks are still worth a probe, so
-  // it disables once every shown track is matched, and changing the filter to reveal unmatched
-  // rows re-enables it. Scoped to the visible set because the sweep matches only those.
+  const wholeCollection =
+    similarTo === null &&
+    (browser.playlist?.id === ALL_TRACKS_ID ||
+      (browser.tree?.some((n) => n.library && n.id === browser.playlist?.id) ?? false))
+  // Drives the toolbar auto-match button: how many of its tracks are still worth a probe, so
+  // it disables once every one is matched, and changing the filter to reveal unmatched rows
+  // re-enables it. The same tracks the press sends.
   const { autoMatchButtonTracks, needsToken, tokenMissing, canProcessAll } = toolbarScopeFlags({
-    source: browser.source,
-    visibleTracks: listedTracks,
+    wholeCollection,
+    bulkTracks,
     selectedTracks: editedSelection,
     scopeTracks,
     settings,
@@ -4549,6 +4570,20 @@ export default function App(): React.JSX.Element {
     () => tracksToAutoMatch(autoMatchButtonTracks).length,
     [autoMatchButtonTracks],
   )
+  // The rows of Similar to come from anywhere in the program, not from the playlist left open.
+  const scopeName = similarTo === null ? playlistName : null
+  const scopeLabelOf = (count: number, selected: boolean): string =>
+    bulkScopeLabel(tr, { count, name: scopeName, selected })
+  const bulkSelected = bulkTracks !== listedTracks
+  // A track twice in the playlist is two rows and one file to work on.
+  const bulkCount = useMemo(() => distinctById(bulkTracks).length, [bulkTracks])
+  const bulkScope = scopeLabelOf(bulkCount, bulkSelected)
+  const matchScope = !wholeCollection
+    ? bulkScope
+    : autoMatchButtonTracks.length > 0
+      ? scopeLabelOf(distinctById(autoMatchButtonTracks).length, true)
+      : tr('header.selectToMatch')
+  const reviewScopeLabel = scopeLabelOf(reviewScope.count, bulkSelected)
   const batchStripRef = useRef<HTMLDivElement>(null)
   const batchStripRegion = useRef<HTMLElement | null>(null)
   const prevBatching = useRef(batching)
@@ -4616,9 +4651,7 @@ export default function App(): React.JSX.Element {
     allowAutoMatch(targets.map((t) => t.id))
     enqueueAutoMatch(targets)
   })
-  const onAutoMatchAll = useStableCallback(() =>
-    autoMatchTracks(browser.source === null ? bulkTracks : editedSelection),
-  )
+  const onAutoMatchAll = useStableCallback(() => autoMatchTracks(autoMatchButtonTracks))
   const onOpenExport = useStableCallback(overlays.openExport)
   const onClearAll = useStableCallback(() =>
     emptyTracks(removalTargets(wholeRows(), listedSides, filesView)),
@@ -8225,16 +8258,16 @@ export default function App(): React.JSX.Element {
   // command can fire it again and again. The burst tears itself down once it settles.
   const [confettiBurst, setConfettiBurst] = useState(0)
   const fireConfetti = useStableCallback(() => setConfettiBurst((n) => n + 1))
-  // Gates the Analyze button: the sweep works on the visible rows, so it's "done" (disabled)
-  // once every visible row is measured — not the hidden ones. Change the filter to reveal
+  // Gates the Analyze button: the sweep works on the bulk rows, so it's "done" (disabled)
+  // once every one is measured — not the hidden ones. Change the filter to reveal
   // unanalysed tracks and the button re-enables. O(N), memoised over the visible set.
   const allAnalyzed = useMemo(
     () =>
-      !listedTracks.some(needsAnalysis) &&
+      !bulkTracks.some(needsAnalysis) &&
       gridChecks.done >= gridEntries.length &&
       libraryCopyVerdicts.done >= libraryCopyVerdicts.total,
     [
-      listedTracks,
+      bulkTracks,
       gridChecks.done,
       gridEntries.length,
       libraryCopyVerdicts.done,
@@ -8357,7 +8390,7 @@ export default function App(): React.JSX.Element {
       canProcessAll,
       batching,
       cancelBatch,
-      canReviewList,
+      canReviewList: canReviewBulk,
       editorFormatRef,
       editorDestinationPickRef,
       editorNormalizeRef,
@@ -8368,7 +8401,7 @@ export default function App(): React.JSX.Element {
       pickFiles: () => void watchLoad(pickFiles),
       openApplePlaylist: isMacOS() ? () => selectSource('appleMusic') : undefined,
       openMusicReview: isMacOS() ? (filter) => setReview({ source: 'music', filter }) : undefined,
-      openListReview: () => openTargetReview('all'),
+      openListReview: onReviewAll,
       openUsbExport: usbAvailable ? () => openUsbExport() : undefined,
       openSessionWizard: sessionProgram ? () => openSessionAt('root') : undefined,
       selectAll,
@@ -8982,8 +9015,11 @@ export default function App(): React.JSX.Element {
                   onCancelSimilar={stopSimilar}
                   onFixToken={onFixToken}
                   onCancelImport={cancelImport}
+                  bulkScope={bulkScope}
+                  matchScope={matchScope}
+                  reviewScope={reviewScopeLabel}
                   onReview={onReviewAll}
-                  canReview={canReviewList}
+                  canReview={canReviewBulk}
                   onPalette={onOpenPalette}
                   onActivity={onToggleActivity}
                   activityRunning={activityRunning}
@@ -9325,10 +9361,10 @@ export default function App(): React.JSX.Element {
                             scrollToSelected={scrollToSelected}
                             onFillAll={onFillAll}
                             onFindReplace={onFindReplace}
-                            onReviewList={() => openTargetReview('all')}
+                            onReviewList={onReviewAll}
                             listCommands={getCommands}
-                            canReviewList={canReviewList}
-                            reviewDetail={reviewDetail(tr, target)}
+                            canReviewList={canReviewBulk}
+                            reviewDetail={reviewDetail(tr, reviewScope, reviewScopeLabel)}
                             duplicates={
                               target.kind === 'music'
                                 ? {

@@ -787,8 +787,8 @@ describe('toolbarScopeFlags', () => {
   const settings = (over: Partial<Settings>): Settings =>
     ({ autoMatch: true, searchProviders: ['discogs'], discogsToken: '', ...over }) as Settings
   const ctx = (over: Partial<ToolbarScopeContext> = {}): ToolbarScopeContext => ({
-    source: null,
-    visibleTracks: [A, B],
+    wholeCollection: false,
+    bulkTracks: [A, B],
     selectedTracks: [B],
     scopeTracks: [A, B],
     settings: settings({}),
@@ -798,12 +798,13 @@ describe('toolbarScopeFlags', () => {
   })
 
   // autoMatchable is memoized on these tracks: the toolbar must get the list's own array,
-  // the visible rows in Files and only the picked ones in a library.
-  it('matches over the visible rows in Files and the picked rows in a library', () => {
-    const files = ctx()
-    expect(toolbarScopeFlags(files).autoMatchButtonTracks).toBe(files.visibleTracks)
-    const library = ctx({ source: 'traktor' })
-    expect(toolbarScopeFlags(library).autoMatchButtonTracks).toBe(library.selectedTracks)
+  // the rows on screen in any list, and only the picked ones in a whole collection, where one
+  // press would send thousands of searches.
+  it('matches over the rows on screen, and only the picked ones in a whole collection', () => {
+    const list = ctx()
+    expect(toolbarScopeFlags(list).autoMatchButtonTracks).toBe(list.bulkTracks)
+    const all = ctx({ wholeCollection: true })
+    expect(toolbarScopeFlags(all).autoMatchButtonTracks).toBe(all.selectedTracks)
   })
 
   // With auto-match on and no way to run it, the button becomes the "add a token" fix, but
