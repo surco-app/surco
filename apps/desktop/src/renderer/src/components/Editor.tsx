@@ -3171,6 +3171,7 @@ export const Editor = memo(function Editor({
                               else onChange({ declick: d })
                             }}
                             inputPath={item.inputPath}
+                            item={item}
                             selectedCount={selectedTracks?.length ?? 1}
                             format={format}
                             trim={item.trim}

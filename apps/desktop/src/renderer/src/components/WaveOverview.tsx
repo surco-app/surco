@@ -23,6 +23,8 @@ interface Props {
   testid?: string
   // The strip of a maximized section: always there, taller, and over the wave.
   tall?: boolean
+  // What a trim drops from each end, as fractions of the track, dimmed as on the wave.
+  shade?: { startFrac: number; endFrac: number }
   // Which file it shows, when it is not the one the wave does.
   name?: string
 }
@@ -41,6 +43,7 @@ export function WaveOverview({
   onPan,
   testid = 'declick-overview',
   tall = false,
+  shade,
   name,
 }: Props): React.JSX.Element {
   const canvasRef = useRef<HTMLCanvasElement>(null)
@@ -87,6 +90,18 @@ export function WaveOverview({
         height={tall ? RASTER_H * 2 : RASTER_H}
         className="block h-full w-full bg-[var(--color-field)]"
       />
+      {shade && (
+        <>
+          <span
+            className="pointer-events-none absolute inset-y-0 left-0 bg-[var(--color-panel)]/70"
+            style={{ width: `${shade.startFrac * 100}%` }}
+          />
+          <span
+            className="pointer-events-none absolute inset-y-0 right-0 bg-[var(--color-panel)]/70"
+            style={{ width: `${shade.endFrac * 100}%` }}
+          />
+        </>
+      )}
       {clickMarks(marks, dur, { from: 0, to: 1 }).map((m) => (
         <span
           key={m.sec}

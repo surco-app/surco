@@ -8,6 +8,7 @@ import type { DeclickConfig, OutputFormat, TrimRange } from '../../../shared/typ
 import { useClicks } from '../hooks/useClicks'
 import { useDeclickAb } from '../hooks/useDeclickAb'
 import { useDiskCacheSeed } from '../hooks/useDiskCacheSeed'
+import { useMaximizedSection } from '../hooks/useEditorSections'
 import { useWaveform } from '../hooks/useWaveform'
 import { clickFinding } from '../lib/clickFinding'
 import { clickMarks, nextClick } from '../lib/clickMarks'
@@ -16,8 +17,10 @@ import { DECELERATION_PER_MS, releaseVelocity, type TrailPoint } from '../lib/mo
 import { prefersReducedMotion } from '../lib/motion'
 import { formatFixed } from '../lib/numberFormat'
 import { claimKeys } from '../lib/spaceClaim'
+import type { TrackItem } from '../types'
 import { DeclickControls, MODES, NOISE_MODES, NoiseControls } from './DeclickControls'
 import { FollowSide, type SideFollow } from './FollowSide'
+import { MaximizedSection } from './MaximizedSection'
 import { SectionBody } from './SectionBody'
 import { SectionHeader } from './SectionHeader'
 import { SectionPill } from './SectionPill'
@@ -46,6 +49,8 @@ interface Props {
   // The track the wave and the preview render from; both hide in multi-select, where
   // the anchor track's clicks would misrepresent the rest of the selection.
   inputPath: string
+  // Which track it is, said when the section covers the list and the editor.
+  item: TrackItem
   // How many tracks the mode below will apply to. The batch hands ONE declick override
   // to every selected track (see declickForJob), so with a selection open this is not
   // the anchor track's setting — it is all of them, and the section has to say so.
@@ -82,6 +87,7 @@ export function DeclickSection({
   onToggle,
   onChange,
   inputPath,
+  item,
   selectedCount,
   mixed = false,
   format,
@@ -91,6 +97,8 @@ export function DeclickSection({
   const { t: tr, i18n } = useTranslation()
   const waveColor = useWaveColors().after
   const isMulti = selectedCount > 1
+  // A selection has no wave to give the window to, so it keeps the layout of the column.
+  const full = useMaximizedSection().maximized === 'declick' && open && !isMulti
   // Whether the setting changes the audio at all — a click mode, the noise reduction, or
   // both. Clicks off with the noise on still has a result to render and hear.
   const repairs = declickFilter(value) !== null
@@ -411,6 +419,414 @@ export function DeclickSection({
     ),
   ].join(' ')
 
+  // Its room is that of its longest text from the start, so the scan landing does not push the
+  // wave down.
+  const findingRow = (
+    <div className="grid min-h-6 text-xs tabular-nums">
+      {(['together', 'spread'] as const).map((kind) => (
+        <div
+          key={kind}
+          data-testid="declick-finding-sizer"
+          aria-hidden="true"
+          className={`invisible ${FINDING_ROW}`}
+        >
+          <span>{tr(`declick.finding.${kind}`, { count: 8888, time: '88:88' })}</span>
+          <span className={FINDING_ACTION}>{tr('declick.finding.hear', { count: 8888 })}</span>
+        </div>
+      ))}
+      <div className={FINDING_ROW}>
+        <span data-testid="declick-finding" className="min-w-0 text-fg-muted">
+          {findingText}
+        </span>
+        {finding && finding.kind !== 'none' && (
+          <button
+            type="button"
+            data-testid="declick-hear"
+            onClick={hear}
+            className={`press ${FINDING_ACTION} text-[var(--color-accent)] hover:bg-[var(--color-hover)]`}
+          >
+            {tr('declick.finding.hear', { count })}
+          </button>
+        )}
+      </div>
+    </div>
+  )
+  const strip = (
+    <Strip
+      wave={wave}
+      loading={waveLoading}
+      loudness={undefined}
+      // A literal colour, never a CSS var: this is a canvas fillStyle, and a
+      // canvas silently ignores `var(...)` — leaving whatever fillStyle was set
+      // last, which is the clip red, so the whole wave painted red.
+      color={waveColor}
+      inputPath={inputPath}
+      zoom={zoom}
+      onZoomChange={setZoom}
+      onViewChange={setView}
+      trimShade={trimShade}
+      scrollerRef={scrollerRef}
+      fill={full}
+    >
+      {/* Scrubbable, like the player's own strip: without it the only reachable
+                    points in the track are the click marks, so "how did this passage come
+                    out?" — the actual question — has no answer. Placing the cursor does
+                    NOT start playback: aiming and auditioning are different gestures, and
+                    audio bursting out of a click meant to position would teach the user to
+                    stop touching the wave. */}
+      {/* Zoomed in, the wave is also the hand that moves the view: a press that
+                    drags pans it, one that stays put still places the cursor. Unzoomed
+                    there is nothing to pan, so a drag scrubs as it always has. */}
+      <div
+        data-testid="declick-marks"
+        className={`absolute inset-0 ${
+          zoom > 1 ? 'cursor-grab active:cursor-grabbing' : 'cursor-pointer'
+        }`}
+        role="slider"
+        tabIndex={0}
+        aria-label={tr('declick.playheadLabel')}
+        aria-valuemin={0}
+        aria-valuemax={Number(durationSec.toFixed(2))}
+        aria-valuenow={Number(ab.at.toFixed(2))}
+        aria-valuetext={`${formatFixed(ab.at, 2, i18n.language)} s`}
+        onPointerDown={(e) => {
+          e.currentTarget.setPointerCapture?.(e.pointerId)
+          cancelAnimationFrame(coastRef.current)
+          const el = scrollerRef.current
+          if (zoom > 1 && el) {
+            panRef.current = {
+              x: e.clientX,
+              left: el.scrollLeft,
+              moved: false,
+              trail: [{ at: el.scrollLeft, t: performance.now() }],
+            }
+            return
+          }
+          scrubFrom(e.clientX, e.currentTarget)
+        }}
+        onPointerMove={(e) => {
+          if (!e.currentTarget.hasPointerCapture?.(e.pointerId)) return
+          const pan = panRef.current
+          const el = scrollerRef.current
+          if (!pan || !el) return scrubFrom(e.clientX, e.currentTarget)
+          const dx = e.clientX - pan.x
+          if (!pan.moved && Math.abs(dx) < PAN_SLOP_PX) return
+          pan.moved = true
+          el.scrollLeft = Math.min(el.scrollWidth - el.clientWidth, Math.max(0, pan.left - dx))
+          pan.trail.push({ at: el.scrollLeft, t: performance.now() })
+        }}
+        onPointerUp={(e) => {
+          const pan = panRef.current
+          panRef.current = null
+          if (pan && !pan.moved) scrubFrom(pan.x, e.currentTarget)
+          const el = scrollerRef.current
+          if (pan?.moved && el) coast(el, releaseVelocity(pan.trail, performance.now()))
+        }}
+        onPointerCancel={() => {
+          panRef.current = null
+        }}
+        onKeyDown={(e) => {
+          if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return
+          if (durationSec <= 0) return
+          e.preventDefault()
+          const step = e.shiftKey ? PLAYHEAD_COARSE_STEP_SEC : PLAYHEAD_FINE_STEP_SEC
+          const next = ab.at + (e.key === 'ArrowLeft' ? -step : step)
+          ab.seek(Math.min(durationSec, Math.max(0, next)))
+        }}
+      />
+      {/* The marks sit BESIDE the slider, not inside it: a slider's children are
+                    presentational to assistive tech, so nested buttons dropped out of the
+                    accessibility tree, and a control inside a control leaves a press
+                    ambiguous. The layer lets bare wave through to the slider below; only
+                    the marks themselves take the pointer. */}
+      <div
+        ref={markLayerRef}
+        data-testid="declick-mark-layer"
+        className="pointer-events-none absolute inset-0 overflow-hidden"
+      >
+        {marks.map((m) => (
+          <button
+            key={m.sec}
+            type="button"
+            data-testid="declick-mark"
+            data-repaired={value.mode !== 'off' || undefined}
+            aria-label={tr('declick.markLabel', {
+              sec: formatFixed(m.sec, 2, i18n.language),
+            })}
+            // A mark, unlike bare wave, DOES audition on click: a click lasts
+            // milliseconds, so "put the cursor near it" would be useless — the
+            // whole point of marking one is to hear that exact click.
+            onPointerDown={(e) => e.stopPropagation()}
+            onClick={(e) => jumpFrom(e, m.sec)}
+            // Deliberately narrow (3px, barely wider than the 1px line it
+            // wraps): a dusty side carries dozens of marks, and a fat hit box
+            // would carpet the wave — every attempt to place the cursor would
+            // land on a mark instead, making the track unscrubbable.
+            // As notches, only the wave's edges around them take the pointer: between
+            // them it looks bare, and there a press places the cursor.
+            className={`absolute inset-y-0 w-[3px] -translate-x-1/2 ${
+              value.mode === 'off' ? 'pointer-events-auto cursor-pointer' : 'pointer-events-none'
+            }`}
+            style={{ left: `${m.pct}%` }}
+          >
+            {value.mode === 'off' ? (
+              <span className="pointer-events-none absolute inset-y-0 left-1/2 w-px -translate-x-1/2 bg-warn" />
+            ) : (
+              <>
+                <span
+                  data-testid="declick-notch"
+                  className="pointer-events-auto absolute top-0 left-1/2 h-3 w-2 -translate-x-1/2 cursor-pointer"
+                >
+                  <span className="absolute top-0 left-1/2 h-2 w-0.5 -translate-x-1/2 bg-good" />
+                </span>
+                <span
+                  data-testid="declick-notch"
+                  className="pointer-events-auto absolute bottom-0 left-1/2 h-3 w-2 -translate-x-1/2 cursor-pointer"
+                >
+                  <span className="absolute bottom-0 left-1/2 h-2 w-0.5 -translate-x-1/2 bg-good" />
+                </span>
+              </>
+            )}
+          </button>
+        ))}
+      </div>
+      {/* Shown as soon as there is a wave, not only once a preview exists:
+                    it is the cursor the user is aiming, so it has to be visible while
+                    they aim it. */}
+      {durationSec > 0 && (
+        <span
+          data-testid="declick-playhead"
+          className="pointer-events-none absolute inset-y-0 w-px bg-fg"
+          style={{ left: `${(ab.at / durationSec) * 100}%` }}
+        />
+      )}
+    </Strip>
+  )
+  // One height in every state, so nothing under it moves while a render runs, lands or fails.
+  const listen = (
+    // biome-ignore lint/a11y/noStaticElementInteractions: only follows which of its controls has the focus
+    <div
+      data-testid="declick-listen"
+      className="flex h-7 items-center gap-1"
+      onFocus={(e) => {
+        rowFocusRef.current = e.target
+      }}
+      onBlur={() => {
+        rowFocusRef.current = null
+      }}
+    >
+      {/* In place through a render too, since the original may be sounding. Off with
+                    aria-disabled: a native disabled would drop the focus the press left on it. */}
+      <button
+        ref={playRef}
+        type="button"
+        data-testid={willRender ? 'declick-render' : 'declick-play'}
+        aria-disabled={blocked || undefined}
+        onClick={blocked ? undefined : playPause}
+        aria-label={playLabel}
+        className="press flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-fg-muted transition-colors hover:bg-[var(--color-hover)] hover:text-fg aria-disabled:opacity-40"
+      >
+        {ab.loading ? (
+          <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+        ) : ab.playing ? (
+          <Pause className="h-3.5 w-3.5" aria-hidden="true" />
+        ) : (
+          <Play className="h-3.5 w-3.5" aria-hidden="true" />
+        )}
+        <Tooltip label={willRender ? tr('declick.previewHint') : playLabel} />
+      </button>
+      {rendering ? (
+        <div data-testid="declick-rendering" className="flex min-w-0 flex-1 items-center gap-3">
+          <div className="h-1 flex-1 overflow-hidden rounded-full bg-[var(--color-panel-2)]">
+            <div
+              data-testid="declick-progress"
+              className="h-full rounded-full bg-accent transition-[width]"
+              style={{ width: `${Math.round(progress * 100)}%` }}
+            />
+          </div>
+          <span className="shrink-0 text-xs tabular-nums text-fg-muted">
+            {tr('declick.rendering', { percent: Math.round(progress * 100) })}
+          </span>
+          <button
+            type="button"
+            data-testid="declick-cancel"
+            onClick={cancel}
+            aria-label={tr('declick.cancel')}
+            className="press flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-fg-muted transition-colors hover:bg-[var(--color-hover)] hover:text-fg"
+          >
+            <X className="h-3.5 w-3.5" aria-hidden="true" />
+            <Tooltip label={tr('declick.cancel')} />
+          </button>
+        </div>
+      ) : (
+        <div className="flex min-w-0 flex-1 items-center gap-1">
+          {(count ?? 0) > 0 ? (
+            <button
+              type="button"
+              data-testid="declick-skip"
+              onClick={skip}
+              className={LISTEN_ACTION}
+            >
+              {tr('declick.nextClick')}
+            </button>
+          ) : (
+            // Its place is kept, so the clicks landing do not push the switch.
+            <span aria-hidden="true" className={`invisible ${LISTEN_ACTION}`}>
+              {tr('declick.nextClick')}
+            </span>
+          )}
+          {/* As wide as the longer of its two texts, so a press moves nothing. */}
+          <div className="grid justify-items-start">
+            {(['declick.hearingRepaired', 'declick.hearingOriginal'] as const).map((key) => (
+              <span
+                key={key}
+                data-testid="declick-ab-sizer"
+                aria-hidden="true"
+                className={`invisible col-start-1 row-start-1 ${LISTEN_ACTION}`}
+              >
+                {tr(key)}
+              </span>
+            ))}
+            {/* The A/B itself. One button, not two: the user is answering a single
+                          question — "is the repaired one better?" — and the switch has to be
+                          instant, because the difference that matters (a softened transient)
+                          does not survive a gap in the audio. */}
+            {canSwitch ? (
+              <button
+                type="button"
+                data-testid="declick-ab"
+                onClick={preview ? ab.toggle : () => void render()}
+                className={`col-start-1 row-start-1 ${LISTEN_ACTION}`}
+              >
+                <span
+                  data-testid="declick-ab-state"
+                  className={side === 'repaired' ? 'text-accent' : undefined}
+                >
+                  {sideLabel}
+                </span>
+                <Tooltip label={tr(preview ? 'declick.abHint' : 'declick.previewHint')} />
+              </button>
+            ) : (
+              <span
+                data-testid="declick-ab-state"
+                className="col-start-1 row-start-1 whitespace-nowrap px-2 py-1.5 text-xs text-fg-dim"
+              >
+                {sideLabel}
+              </span>
+            )}
+          </div>
+        </div>
+      )}
+      <ZoomStepper
+        label={zoomLabel(zoom, i18n.language)}
+        onOut={() => setZoom((z) => Math.max(1, z / 2))}
+        onIn={() => setZoom((z) => Math.min(ZOOM_MAX, z * 2))}
+        onReset={() => setZoom(1)}
+        outDisabled={zoom <= 1}
+        inDisabled={zoom >= ZOOM_MAX}
+        resetDisabled={zoom <= 1}
+        labels={{
+          out: tr('editor.waveformZoomOut'),
+          in: tr('editor.waveformZoomIn'),
+          reset: tr('editor.waveformZoomReset'),
+        }}
+        testids={{
+          out: 'waveform-zoom-out',
+          in: 'waveform-zoom-in',
+          reset: 'waveform-zoom-reset',
+        }}
+      />
+    </div>
+  )
+  const ladders = (
+    <>
+      <DeclickControls
+        value={value.mode}
+        onChange={(mode) => onChange({ ...value, mode })}
+        inline
+      />
+      <NoiseControls
+        value={value.noise}
+        onChange={(noise) => onChange({ ...value, noise })}
+        inline
+      />
+    </>
+  )
+  const notices = (
+    <>
+      {ofSide && <FollowSide {...ofSide} testid="follow-side-declick" />}
+      {!isMulti && unscanned && (
+        <p data-testid="declick-unscanned" className="mt-2 text-xs text-fg-dim">
+          {tr('declick.unscanned', { minutes: Math.floor(clicks.scannedSec / 60) })}
+        </p>
+      )}
+      {!isMulti && (
+        <Notice
+          statusTestid="declick-failure-status"
+          texts={[
+            { testid: 'declick-load-failed', text: tr('declick.loadFailed') },
+            { testid: 'declick-failed', text: tr('declick.previewFailed') },
+          ]}
+          shown={
+            failure === 'load'
+              ? 'declick-load-failed'
+              : failure === 'render'
+                ? 'declick-failed'
+                : null
+          }
+        />
+      )}
+      {/* A selection has no wave to hold still, so there the warning takes room only
+              when it applies. */}
+      {losesTraktorCues(format) && (!isMulti || repairs) && (
+        <Notice
+          texts={[{ testid: 'declick-cue-warning', text: tr('declick.cueWarning') }]}
+          shown={repairs ? 'declick-cue-warning' : null}
+        />
+      )}
+    </>
+  )
+  if (full)
+    return (
+      <div data-testid="editor-declick" className="h-full">
+        <MaximizedSection
+          item={item}
+          title={tr('declick.title')}
+          help={help}
+          finding={findingRow}
+          controls={
+            <>
+              {listen}
+              <div
+                data-testid="declick-ladders"
+                className="mt-3 grid grid-cols-[max-content_minmax(0,1fr)_max-content_minmax(0,1fr)] items-center gap-x-4"
+              >
+                {ladders}
+              </div>
+              {notices}
+            </>
+          }
+        >
+          {/* Its height is there before the wave, which would otherwise shrink as it lands. */}
+          <div className="h-10 shrink-0 rounded-lg bg-[var(--color-field)]">
+            {wave && (
+              <WaveOverview
+                tall
+                wave={wave}
+                color={waveColor}
+                view={view}
+                marks={clicks?.marks}
+                repaired={value.mode !== 'off'}
+                atSec={ab.at}
+                shade={trimShade}
+                onPan={panTo}
+              />
+            )}
+          </div>
+          {strip}
+        </MaximizedSection>
+      </div>
+    )
   return (
     <div data-testid="editor-declick" className={SECTION_ROOT}>
       <SectionHeader
@@ -448,191 +864,8 @@ export function DeclickSection({
           )}
           {!isMulti && (
             <div>
-              {/* Its room is that of its longest text from the start, so the scan landing
-                  does not push the wave down. */}
-              <div className="mb-1.5 grid min-h-6 text-xs tabular-nums">
-                {(['together', 'spread'] as const).map((kind) => (
-                  <div
-                    key={kind}
-                    data-testid="declick-finding-sizer"
-                    aria-hidden="true"
-                    className={`invisible ${FINDING_ROW}`}
-                  >
-                    <span>{tr(`declick.finding.${kind}`, { count: 8888, time: '88:88' })}</span>
-                    <span className={FINDING_ACTION}>
-                      {tr('declick.finding.hear', { count: 8888 })}
-                    </span>
-                  </div>
-                ))}
-                <div className={FINDING_ROW}>
-                  <span data-testid="declick-finding" className="min-w-0 text-fg-muted">
-                    {findingText}
-                  </span>
-                  {finding && finding.kind !== 'none' && (
-                    <button
-                      type="button"
-                      data-testid="declick-hear"
-                      onClick={hear}
-                      className={`press ${FINDING_ACTION} text-[var(--color-accent)] hover:bg-[var(--color-hover)]`}
-                    >
-                      {tr('declick.finding.hear', { count })}
-                    </button>
-                  )}
-                </div>
-              </div>
-              <Strip
-                wave={wave}
-                loading={waveLoading}
-                loudness={undefined}
-                // A literal colour, never a CSS var: this is a canvas fillStyle, and a
-                // canvas silently ignores `var(...)` — leaving whatever fillStyle was set
-                // last, which is the clip red, so the whole wave painted red.
-                color={waveColor}
-                inputPath={inputPath}
-                zoom={zoom}
-                onZoomChange={setZoom}
-                onViewChange={setView}
-                trimShade={trimShade}
-                scrollerRef={scrollerRef}
-              >
-                {/* Scrubbable, like the player's own strip: without it the only reachable
-                    points in the track are the click marks, so "how did this passage come
-                    out?" — the actual question — has no answer. Placing the cursor does
-                    NOT start playback: aiming and auditioning are different gestures, and
-                    audio bursting out of a click meant to position would teach the user to
-                    stop touching the wave. */}
-                {/* Zoomed in, the wave is also the hand that moves the view: a press that
-                    drags pans it, one that stays put still places the cursor. Unzoomed
-                    there is nothing to pan, so a drag scrubs as it always has. */}
-                <div
-                  data-testid="declick-marks"
-                  className={`absolute inset-0 ${
-                    zoom > 1 ? 'cursor-grab active:cursor-grabbing' : 'cursor-pointer'
-                  }`}
-                  role="slider"
-                  tabIndex={0}
-                  aria-label={tr('declick.playheadLabel')}
-                  aria-valuemin={0}
-                  aria-valuemax={Number(durationSec.toFixed(2))}
-                  aria-valuenow={Number(ab.at.toFixed(2))}
-                  aria-valuetext={`${formatFixed(ab.at, 2, i18n.language)} s`}
-                  onPointerDown={(e) => {
-                    e.currentTarget.setPointerCapture?.(e.pointerId)
-                    cancelAnimationFrame(coastRef.current)
-                    const el = scrollerRef.current
-                    if (zoom > 1 && el) {
-                      panRef.current = {
-                        x: e.clientX,
-                        left: el.scrollLeft,
-                        moved: false,
-                        trail: [{ at: el.scrollLeft, t: performance.now() }],
-                      }
-                      return
-                    }
-                    scrubFrom(e.clientX, e.currentTarget)
-                  }}
-                  onPointerMove={(e) => {
-                    if (!e.currentTarget.hasPointerCapture?.(e.pointerId)) return
-                    const pan = panRef.current
-                    const el = scrollerRef.current
-                    if (!pan || !el) return scrubFrom(e.clientX, e.currentTarget)
-                    const dx = e.clientX - pan.x
-                    if (!pan.moved && Math.abs(dx) < PAN_SLOP_PX) return
-                    pan.moved = true
-                    el.scrollLeft = Math.min(
-                      el.scrollWidth - el.clientWidth,
-                      Math.max(0, pan.left - dx),
-                    )
-                    pan.trail.push({ at: el.scrollLeft, t: performance.now() })
-                  }}
-                  onPointerUp={(e) => {
-                    const pan = panRef.current
-                    panRef.current = null
-                    if (pan && !pan.moved) scrubFrom(pan.x, e.currentTarget)
-                    const el = scrollerRef.current
-                    if (pan?.moved && el) coast(el, releaseVelocity(pan.trail, performance.now()))
-                  }}
-                  onPointerCancel={() => {
-                    panRef.current = null
-                  }}
-                  onKeyDown={(e) => {
-                    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return
-                    if (durationSec <= 0) return
-                    e.preventDefault()
-                    const step = e.shiftKey ? PLAYHEAD_COARSE_STEP_SEC : PLAYHEAD_FINE_STEP_SEC
-                    const next = ab.at + (e.key === 'ArrowLeft' ? -step : step)
-                    ab.seek(Math.min(durationSec, Math.max(0, next)))
-                  }}
-                />
-                {/* The marks sit BESIDE the slider, not inside it: a slider's children are
-                    presentational to assistive tech, so nested buttons dropped out of the
-                    accessibility tree, and a control inside a control leaves a press
-                    ambiguous. The layer lets bare wave through to the slider below; only
-                    the marks themselves take the pointer. */}
-                <div
-                  ref={markLayerRef}
-                  data-testid="declick-mark-layer"
-                  className="pointer-events-none absolute inset-0 overflow-hidden"
-                >
-                  {marks.map((m) => (
-                    <button
-                      key={m.sec}
-                      type="button"
-                      data-testid="declick-mark"
-                      data-repaired={value.mode !== 'off' || undefined}
-                      aria-label={tr('declick.markLabel', {
-                        sec: formatFixed(m.sec, 2, i18n.language),
-                      })}
-                      // A mark, unlike bare wave, DOES audition on click: a click lasts
-                      // milliseconds, so "put the cursor near it" would be useless — the
-                      // whole point of marking one is to hear that exact click.
-                      onPointerDown={(e) => e.stopPropagation()}
-                      onClick={(e) => jumpFrom(e, m.sec)}
-                      // Deliberately narrow (3px, barely wider than the 1px line it
-                      // wraps): a dusty side carries dozens of marks, and a fat hit box
-                      // would carpet the wave — every attempt to place the cursor would
-                      // land on a mark instead, making the track unscrubbable.
-                      // As notches, only the wave's edges around them take the pointer: between
-                      // them it looks bare, and there a press places the cursor.
-                      className={`absolute inset-y-0 w-[3px] -translate-x-1/2 ${
-                        value.mode === 'off'
-                          ? 'pointer-events-auto cursor-pointer'
-                          : 'pointer-events-none'
-                      }`}
-                      style={{ left: `${m.pct}%` }}
-                    >
-                      {value.mode === 'off' ? (
-                        <span className="pointer-events-none absolute inset-y-0 left-1/2 w-px -translate-x-1/2 bg-warn" />
-                      ) : (
-                        <>
-                          <span
-                            data-testid="declick-notch"
-                            className="pointer-events-auto absolute top-0 left-1/2 h-3 w-2 -translate-x-1/2 cursor-pointer"
-                          >
-                            <span className="absolute top-0 left-1/2 h-2 w-0.5 -translate-x-1/2 bg-good" />
-                          </span>
-                          <span
-                            data-testid="declick-notch"
-                            className="pointer-events-auto absolute bottom-0 left-1/2 h-3 w-2 -translate-x-1/2 cursor-pointer"
-                          >
-                            <span className="absolute bottom-0 left-1/2 h-2 w-0.5 -translate-x-1/2 bg-good" />
-                          </span>
-                        </>
-                      )}
-                    </button>
-                  ))}
-                </div>
-                {/* Shown as soon as there is a wave, not only once a preview exists:
-                    it is the cursor the user is aiming, so it has to be visible while
-                    they aim it. */}
-                {durationSec > 0 && (
-                  <span
-                    data-testid="declick-playhead"
-                    className="pointer-events-none absolute inset-y-0 w-px bg-fg"
-                    style={{ left: `${(ab.at / durationSec) * 100}%` }}
-                  />
-                )}
-              </Strip>
+              <div className="mb-1.5">{findingRow}</div>
+              {strip}
               {/* The height of the overview with its margin, zoomed or not: the zoom buttons sit
                   under it, and the first press would move them away from the pointer. flow-root
                   keeps that margin inside. */}
@@ -649,146 +882,7 @@ export function DeclickSection({
                   />
                 )}
               </div>
-              {/* One height in every state, so nothing under it moves while a render runs,
-                  lands or fails. */}
-              {/* biome-ignore lint/a11y/noStaticElementInteractions: only follows which of its controls has the focus */}
-              <div
-                data-testid="declick-listen"
-                className="mt-1.5 flex h-7 items-center gap-1"
-                onFocus={(e) => {
-                  rowFocusRef.current = e.target
-                }}
-                onBlur={() => {
-                  rowFocusRef.current = null
-                }}
-              >
-                {/* In place through a render too, since the original may be sounding. Off with
-                    aria-disabled: a native disabled would drop the focus the press left on it. */}
-                <button
-                  ref={playRef}
-                  type="button"
-                  data-testid={willRender ? 'declick-render' : 'declick-play'}
-                  aria-disabled={blocked || undefined}
-                  onClick={blocked ? undefined : playPause}
-                  aria-label={playLabel}
-                  className="press flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-fg-muted transition-colors hover:bg-[var(--color-hover)] hover:text-fg aria-disabled:opacity-40"
-                >
-                  {ab.loading ? (
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
-                  ) : ab.playing ? (
-                    <Pause className="h-3.5 w-3.5" aria-hidden="true" />
-                  ) : (
-                    <Play className="h-3.5 w-3.5" aria-hidden="true" />
-                  )}
-                  <Tooltip label={willRender ? tr('declick.previewHint') : playLabel} />
-                </button>
-                {rendering ? (
-                  <div
-                    data-testid="declick-rendering"
-                    className="flex min-w-0 flex-1 items-center gap-3"
-                  >
-                    <div className="h-1 flex-1 overflow-hidden rounded-full bg-[var(--color-panel-2)]">
-                      <div
-                        data-testid="declick-progress"
-                        className="h-full rounded-full bg-accent transition-[width]"
-                        style={{ width: `${Math.round(progress * 100)}%` }}
-                      />
-                    </div>
-                    <span className="shrink-0 text-xs tabular-nums text-fg-muted">
-                      {tr('declick.rendering', { percent: Math.round(progress * 100) })}
-                    </span>
-                    <button
-                      type="button"
-                      data-testid="declick-cancel"
-                      onClick={cancel}
-                      aria-label={tr('declick.cancel')}
-                      className="press flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-fg-muted transition-colors hover:bg-[var(--color-hover)] hover:text-fg"
-                    >
-                      <X className="h-3.5 w-3.5" aria-hidden="true" />
-                      <Tooltip label={tr('declick.cancel')} />
-                    </button>
-                  </div>
-                ) : (
-                  <div className="flex min-w-0 flex-1 items-center gap-1">
-                    {(count ?? 0) > 0 ? (
-                      <button
-                        type="button"
-                        data-testid="declick-skip"
-                        onClick={skip}
-                        className={LISTEN_ACTION}
-                      >
-                        {tr('declick.nextClick')}
-                      </button>
-                    ) : (
-                      // Its place is kept, so the clicks landing do not push the switch.
-                      <span aria-hidden="true" className={`invisible ${LISTEN_ACTION}`}>
-                        {tr('declick.nextClick')}
-                      </span>
-                    )}
-                    {/* As wide as the longer of its two texts, so a press moves nothing. */}
-                    <div className="grid justify-items-start">
-                      {(['declick.hearingRepaired', 'declick.hearingOriginal'] as const).map(
-                        (key) => (
-                          <span
-                            key={key}
-                            data-testid="declick-ab-sizer"
-                            aria-hidden="true"
-                            className={`invisible col-start-1 row-start-1 ${LISTEN_ACTION}`}
-                          >
-                            {tr(key)}
-                          </span>
-                        ),
-                      )}
-                      {/* The A/B itself. One button, not two: the user is answering a single
-                          question — "is the repaired one better?" — and the switch has to be
-                          instant, because the difference that matters (a softened transient)
-                          does not survive a gap in the audio. */}
-                      {canSwitch ? (
-                        <button
-                          type="button"
-                          data-testid="declick-ab"
-                          onClick={preview ? ab.toggle : () => void render()}
-                          className={`col-start-1 row-start-1 ${LISTEN_ACTION}`}
-                        >
-                          <span
-                            data-testid="declick-ab-state"
-                            className={side === 'repaired' ? 'text-accent' : undefined}
-                          >
-                            {sideLabel}
-                          </span>
-                          <Tooltip label={tr(preview ? 'declick.abHint' : 'declick.previewHint')} />
-                        </button>
-                      ) : (
-                        <span
-                          data-testid="declick-ab-state"
-                          className="col-start-1 row-start-1 whitespace-nowrap px-2 py-1.5 text-xs text-fg-dim"
-                        >
-                          {sideLabel}
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                )}
-                <ZoomStepper
-                  label={zoomLabel(zoom, i18n.language)}
-                  onOut={() => setZoom((z) => Math.max(1, z / 2))}
-                  onIn={() => setZoom((z) => Math.min(ZOOM_MAX, z * 2))}
-                  onReset={() => setZoom(1)}
-                  outDisabled={zoom <= 1}
-                  inDisabled={zoom >= ZOOM_MAX}
-                  resetDisabled={zoom <= 1}
-                  labels={{
-                    out: tr('editor.waveformZoomOut'),
-                    in: tr('editor.waveformZoomIn'),
-                    reset: tr('editor.waveformZoomReset'),
-                  }}
-                  testids={{
-                    out: 'waveform-zoom-out',
-                    in: 'waveform-zoom-in',
-                    reset: 'waveform-zoom-reset',
-                  }}
-                />
-              </div>
+              <div className="mt-1.5">{listen}</div>
             </div>
           )}
           {/* Below 18rem the longest label («Hintergrundrauschen») leaves the options less than
@@ -798,48 +892,10 @@ export function DeclickSection({
               data-testid="declick-ladders"
               className="grid grid-cols-1 items-center gap-x-4 gap-y-1.5 @[18rem]:grid-cols-[max-content_minmax(0,1fr)]"
             >
-              <DeclickControls
-                value={value.mode}
-                onChange={(mode) => onChange({ ...value, mode })}
-                inline
-              />
-              <NoiseControls
-                value={value.noise}
-                onChange={(noise) => onChange({ ...value, noise })}
-                inline
-              />
+              {ladders}
             </div>
           </div>
-          {ofSide && <FollowSide {...ofSide} testid="follow-side-declick" />}
-          {!isMulti && unscanned && (
-            <p data-testid="declick-unscanned" className="mt-2 text-xs text-fg-dim">
-              {tr('declick.unscanned', { minutes: Math.floor(clicks.scannedSec / 60) })}
-            </p>
-          )}
-          {!isMulti && (
-            <Notice
-              statusTestid="declick-failure-status"
-              texts={[
-                { testid: 'declick-load-failed', text: tr('declick.loadFailed') },
-                { testid: 'declick-failed', text: tr('declick.previewFailed') },
-              ]}
-              shown={
-                failure === 'load'
-                  ? 'declick-load-failed'
-                  : failure === 'render'
-                    ? 'declick-failed'
-                    : null
-              }
-            />
-          )}
-          {/* A selection has no wave to hold still, so there the warning takes room only
-              when it applies. */}
-          {losesTraktorCues(format) && (!isMulti || repairs) && (
-            <Notice
-              texts={[{ testid: 'declick-cue-warning', text: tr('declick.cueWarning') }]}
-              shown={repairs ? 'declick-cue-warning' : null}
-            />
-          )}
+          {notices}
         </div>
       </SectionBody>
     </div>
