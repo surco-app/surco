@@ -4211,8 +4211,12 @@ function Editing({
               </span>
               {/* It takes only the room left on the line, and keeps it once the head passes the
                   last CALL: with a width of its own the row broke and closed up as it played, and
-                  without its room the button after it jumped across the row. */}
-              <span data-testid="cue-detail-to-call-room" className="min-w-0 flex-1 truncate">
+                  without its room the button after it jumped across the row. Where it does not fit
+                  whole it wraps below the empty box and out of sight, never cut to "2 bi…". */}
+              <span
+                data-testid="cue-detail-to-call-room"
+                className="flex h-4 min-w-0 flex-1 flex-wrap overflow-hidden before:h-full before:w-0 before:content-['']"
+              >
                 {toCall !== '' && (
                   <span data-testid="cue-detail-to-call" className="text-fg-dim">
                     {tr('editor.cues.toCallShort', { count: Number(toCall) })}
