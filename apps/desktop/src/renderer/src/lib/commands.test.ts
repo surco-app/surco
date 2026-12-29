@@ -84,6 +84,7 @@ function makeDeps(overrides: Partial<CommandDeps> = {}): CommandDeps {
     askConvertAll: () => {},
     cancelAnalysis: () => {},
     analyzeAllQuality: () => {},
+    allAnalyzed: false,
     cancelAutoMatch: () => {},
     enqueueAutoMatch: () => {},
     addTrackToAppleMusic: () => {},

@@ -53,6 +53,7 @@ const ReviewContext = createContext<Shared | null>(null)
 function useSelection(review: Review | null, search: string, sort: ReviewSort) {
   const [picked, select] = useState<string | null>(null)
   const seen = useRef<string[]>([])
+  const members = useRef(new Map<string, string[]>())
   // Filtering folds every name in the review, so it runs once per search (deferred, so
   // typing stays responsive on a big library) and the column reads the same result.
   const query = useDeferredValue(search)
@@ -69,15 +70,22 @@ function useSelection(review: Review | null, search: string, sort: ReviewSort) {
   else if (picked !== null) {
     const at = seen.current.indexOf(picked)
     const live = new Set(keys)
+    // The audio joined another copy to the open group, which goes on under a new key: the
+    // card must not change to another track under a click.
+    const ids = members.current.get(picked)
+    const joined =
+      ids &&
+      visible.duplicates.find((c) => c.group.byAudio && ids.every((id) => c.group.ids.includes(id)))
     const after = seen.current.slice(at + 1).find((k) => live.has(k))
     const before = seen.current
       .slice(0, Math.max(at, 0))
       .reverse()
       .find((k) => live.has(k))
-    if (at >= 0) selectedKey = after ?? before ?? selectedKey
+    if (at >= 0) selectedKey = joined?.group.key ?? after ?? before ?? selectedKey
   }
   useEffect(() => {
     seen.current = keys
+    members.current = new Map(visible.duplicates.map((c) => [c.group.key, c.group.ids]))
     if (review && selectedKey !== picked) select(selectedKey)
     if (!review && picked !== null) select(null)
   })

@@ -198,6 +198,7 @@ import { useOfferPlaylistFields } from './hooks/useRekordboxPlaylists'
 import { PROGRAM_QUEUES, useRekordboxQueue } from './hooks/useRekordboxQueue'
 import { useReplacedTracks } from './hooks/useReplacedTracks'
 import { useRetireSuperseded } from './hooks/useRetireSuperseded'
+import { useTrackAudioPairs } from './hooks/useSameAudioPairs'
 import { useSessionPersistence } from './hooks/useSessionPersistence'
 import { useSessionRows } from './hooks/useSessionRows'
 import { type FillTarget, useSessionRun } from './hooks/useSessionRun'
@@ -1252,8 +1253,9 @@ export default function App(): React.JSX.Element {
   // never re-runs the search; cleared on failure so a transient error can retry.
   const discogsPrefetched = useRef<Set<string>>(new Set())
   const autoAnalyzeHeld = useRef<TrackItem[]>([])
-  // Analyze was pressed this session, which brings the measuring the filters need along.
-  const [analyzeAsked, setAnalyzeAsked] = useState(false)
+  // The tracks Analyze was pressed on this session: their grids and their copies in the library
+  // are measured along with the quality, and nobody else's.
+  const [analyzeAsked, setAnalyzeAsked] = useState<ReadonlySet<string>>(() => new Set())
   const [autoAnalyzeHeldCount, setAutoAnalyzeHeldCount] = useState(0)
   // The failures behind the standing error card. The toast is keyed, so a batch that
   // breaks on thirty tracks collapses onto one card — which is why the card has to carry
@@ -3314,18 +3316,22 @@ export default function App(): React.JSX.Element {
   const librarySource = useMemo(() => librarySourceOf(settings, isMacOS()), [settings])
   // Merges each track's cached spectrum and library verdict onto it (identity-stable
   // via viewCache), driving the quality triage, the list and the editor's library badge.
+  const audioPairs = useTrackAudioPairs(tracks)
   const { tracksView, libraryIndex, libraryFailed } = useTracksView(
     tracks,
     viewCache,
     librarySource,
+    audioPairs,
   )
   // A Music that refused the dump also leaves the index null; only a dump still on its way
   // is worth the editor's wait.
   const libraryLoading = librarySource === 'appleMusic' && !libraryIndex && !libraryFailed
   // Ranked over the whole list, not the filtered view, so hiding a copy behind a filter
   // never turns the one left on screen into the best.
-  const { ranks: duplicateRankById, onRowVisible: onDuplicateRowVisible } =
-    useDuplicateRanks(tracks)
+  const { ranks: duplicateRankById, onRowVisible: onDuplicateRowVisible } = useDuplicateRanks(
+    tracks,
+    audioPairs,
+  )
   // One visibility report feeds both: auto-match runs the rows on screen first, and the
   // duplicate ranks only measure groups whose rows have all been shown.
   const seenInAllRef = useRef(new Set<string>())
@@ -3573,7 +3579,6 @@ export default function App(): React.JSX.Element {
     tracks,
     showListPositions,
     autoAnalyze: settings?.autoAnalyze,
-    analyzeAsked,
     filterSelection,
     librarySource,
     sourceProgram,
@@ -3763,19 +3768,16 @@ export default function App(): React.JSX.Element {
         (programOf(contentId) === 'traktor' && /\.mp3$/i.test(playlistPathOf?.get(trackId) ?? '')),
     )
   }, [playlistContentOf, playlistPathOf])
-  const checkedGridEntries = useMemo(
-    () =>
-      measuringGrid || !batchCuesShown
-        ? gridEntries
-        : gridEntries.filter(([trackId]) => selectedIdSet.has(trackId)),
-    [measuringGrid, batchCuesShown, gridEntries, selectedIdSet],
-  )
-  const gridChecks = useGridChecks(checkedGridEntries, measuringGrid || batchCuesShown)
+  const gridsAsked = useMemo(() => {
+    if (measuringGrid) return true
+    return batchCuesShown ? new Set([...analyzeAsked, ...selectedIdSet]) : analyzeAsked
+  }, [measuringGrid, batchCuesShown, analyzeAsked, selectedIdSet])
+  const gridChecks = useGridChecks(gridEntries, gridsAsked)
   const gridCheckOf = gridChecks.checkOfContent
   const libraryCopyVerdicts = useLibraryCopyVerdicts(
     scopeTracks,
     comparesLibraryCopy ? libraryIndex : null,
-    measuringLibrary,
+    measuringLibrary || analyzeAsked,
   )
   const silentEntries = useMemo(
     () => [...(playlistContentOf?.values() ?? [])].filter((id) => programOf(id) === 'rekordbox'),
@@ -4647,7 +4649,7 @@ export default function App(): React.JSX.Element {
   const onFillAll = useStableCallback(() => askFillAll(bulkTracksRef.current))
   const onFindReplace = useStableCallback(overlays.openFindReplace)
   const onAnalyzeAll = useStableCallback(() => {
-    setAnalyzeAsked(true)
+    setAnalyzeAsked((asked) => new Set([...asked, ...bulkTracksRef.current.map((t) => t.id)]))
     analyzeAllQuality()
   })
   const autoMatchTracks = useStableCallback((targets: TrackItem[]) => {
@@ -7374,6 +7376,7 @@ export default function App(): React.JSX.Element {
       paths: [entry.path as string],
     }))
     if (tracks.length === 0) return
+    const leftOpen = showingOpening.current
     const result = await editRekordbox(
       { kind: 'create', parentId: 'root', name, folder: false, tracks },
       name,
@@ -7385,6 +7388,10 @@ export default function App(): React.JSX.Element {
     const addedCard = report
       ? store.getState().toasts.find((t) => t.key === 'rekordbox-edit')?.id
       : undefined
+    // Ordering it is what comes next. Before Prepare empties, or All tracks would show in
+    // between, and not over another list the DJ opened while it was being written.
+    if (result.applied && result.createdId && showingOpening.current === leftOpen)
+      selectTreePlaylist({ id: result.createdId, name, kind: 'playlist', count: tracks.length }, [])
     if (result.applied) await emptyPrepare(program, held, { name, addedCard })
     else if ('queued' in result) await emptyPrepare(program, held)
   })
@@ -8289,16 +8296,11 @@ export default function App(): React.JSX.Element {
   }, [bulkTracks, listedTracks, tracksView])
   const allAnalyzed = useMemo(
     () =>
-      !bulkVerdicts.some(needsAnalysis) &&
-      gridChecks.done >= checkedGridEntries.length &&
-      libraryCopyVerdicts.done >= libraryCopyVerdicts.total,
-    [
-      bulkVerdicts,
-      gridChecks.done,
-      checkedGridEntries.length,
-      libraryCopyVerdicts.done,
-      libraryCopyVerdicts.total,
-    ],
+      !bulkVerdicts.some(
+        (t) =>
+          needsAnalysis(t) || gridChecks.unmeasured(t.id) || libraryCopyVerdicts.unmeasured(t.id),
+      ),
+    [bulkVerdicts, gridChecks, libraryCopyVerdicts],
   )
 
   // Move keyboard focus between the three columns. The targets are found by their stable
@@ -8456,7 +8458,8 @@ export default function App(): React.JSX.Element {
       processOne: convertSelected,
       askConvertAll,
       cancelAnalysis,
-      analyzeAllQuality,
+      analyzeAllQuality: onAnalyzeAll,
+      allAnalyzed,
       cancelAutoMatch,
       enqueueAutoMatch: autoMatchTracks,
       addTrackToAppleMusic,
@@ -9343,7 +9346,7 @@ export default function App(): React.JSX.Element {
                             qualityTally={qualityTally}
                             gridMeasure={{
                               offered: gridEntries.length > 0,
-                              measuring: measuringGrid,
+                              measuring: gridChecks.measuring,
                               done: gridChecks.done,
                               total: gridEntries.length,
                             }}
@@ -9351,7 +9354,7 @@ export default function App(): React.JSX.Element {
                               comparesLibraryCopy
                                 ? {
                                     offered: libraryCopyVerdicts.total > 0,
-                                    measuring: measuringLibrary,
+                                    measuring: libraryCopyVerdicts.measuring,
                                     done: libraryCopyVerdicts.done,
                                     total: libraryCopyVerdicts.total,
                                   }

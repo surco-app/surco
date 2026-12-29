@@ -1934,6 +1934,11 @@ arte describirían un fichero que el usuario no cargó (`appleMusicPlaylists.ts:
 Una carátula quitada a mano no vuelve, y si Music no añade nada la pista no queda con
 cambios pendientes.
 
+**Y desde rekordbox y Traktor.** Al abrir una playlist de cualquiera de los dos, las pistas que ya
+estaban en la lista reciben el BPM, la tonalidad y las estrellas de su colección, solo en los campos
+vacíos, igual que las que entran nuevas (`fillsLoaded`, `lib/sourcePrograms.ts`). No cuenta como
+edición y solo pasa al abrirla: un campo vaciado a mano no vuelve al reordenar.
+
 **El rating solo viaja si lo puso el usuario.** Music calcula uno propio y lo reporta
 igual (`rating kind: computed`); en una lista real de 400 pistas, ninguna tenía rating
 propio. Importar los calculados estamparía estrellas que nadie dio.
@@ -2080,6 +2085,7 @@ las que quedaron atrás, sin apartarlas (`useQualityAnalysis.ts`). El auto-match
 solo en la pestaña de ficheros. Los tres botones de arriba (Analizar, Buscar etiquetas y
 Revisar) actúan sobre las mismas pistas, las filas que se ven o las seleccionadas si hay
 varias, y su tooltip dice cuántas y de qué playlist (`bulkScopeLabel`, `reviewTarget.ts`).
+Analizar mide también las rejillas y la copia de Apple Music solo de esas pistas.
 La excepción es Buscar etiquetas en «Todas las pistas», que pide selección para no lanzar
 miles de búsquedas con un clic (`toolbarScopeFlags`, `playlistView.ts`). Elegir una playlist
 o una pestaña cierra la revisión de metadatos abierta, salvo mientras escribe. La columna de resultados se pliega
@@ -3085,7 +3091,8 @@ seguidas comparten un aviso y un Deshacer, también con ⌘Z (`offerPrepareUndo`
 El menú de la fila tiene «Guardar como playlist» y «Vaciar». Guardar pide el nombre, crea la playlist
 en la raíz del programa con las pistas en orden y las saca de Preparación (las que la colección ya no
 tiene se conservan, y vuelven a salir si su archivo vuelve), con un solo aviso que dice
-dónde quedaron («Guardada en «nombre»»); Vaciar no pregunta. Los dos se
+dónde quedaron («Guardada en «nombre»»), y abre la playlist nueva para ordenarla, salvo que mientras
+se escribía se haya abierto otra lista o quede en la cola; Vaciar no pregunta. Los dos se
 deshacen devolviendo las pistas a la lista, y Deshacer no borra la playlist creada (`savePrepare`,
 `App.tsx:7316`; `emptyPrepare`, `:6166`). Guardar solo sale si Surco puede escribir en el programa.
 
@@ -5317,6 +5324,16 @@ nombres de 8 letras o más con los mismos dígitos, y nunca en género ni títul
 **Duplicados** (`duplicates.ts`). Misma grabación (actos como conjunto, título sin «(Original
 Mix)» ni «feat.») y duración a 5 s o menos (`SAME_RECORDING_SEC`, `duplicates.ts:18`). Con
 más diferencia es otra versión, se muestra aparte y su botón no se destaca.
+
+**Duplicados que solo delata el audio.** Dos pistas del mismo artista cuyo título solo cambia en
+lo que va entre paréntesis o corchetes, con 2 s o menos de diferencia, se comparan por el audio
+(`audioCandidates`, `duplicates.ts`). Son duplicados si el principio y el final coinciden con
+una correlación de 0,98 o más (`sameAudioThroughout`, `ffmpeg.ts`); lo que no se puede medir no
+se marca. Va en segundo plano, de una pareja en una, y el veredicto se guarda en la caché de
+análisis. Salen en el filtro «Duplicados», en las marcas de la lista y en la revisión, donde
+ninguna copia viene elegida: quitar queda apagado hasta que el usuario dice cuál se queda. El
+aviso al soltar ficheros no los cuenta, porque sale antes de medir. Una versión que solo cambia
+una palabra a mitad de pista puede pasar por la misma.
 
 **Arreglar una grafía** es una escritura mínima por TagLib sobre una copia: solo los frames
 del campo, `assertDecodable`, copia de seguridad del original y renombrado, sin pasar por la

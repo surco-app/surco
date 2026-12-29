@@ -3595,6 +3595,7 @@
       "version": "andere Version"
     },
     "tie": "Gleichstand. Wähle, welche bleibt.",
+    "pickCopy": "Wähle, welche bleibt.",
     "staged": "✓ Vorgemerkt · Verwerfen",
     "ignore": "Ignorieren",
     "ignored": "Aus der Prüfung ausgeblendet",

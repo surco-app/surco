@@ -3595,6 +3595,7 @@
       "version": "outra versão"
     },
     "tie": "Empate. Escolha qual fica.",
+    "pickCopy": "Escolha qual fica.",
     "staged": "✓ A aplicar · Descartar",
     "ignore": "Ignorar",
     "ignored": "Oculto da revisão",

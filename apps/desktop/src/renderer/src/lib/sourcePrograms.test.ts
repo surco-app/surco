@@ -104,7 +104,7 @@ describe('SOURCE_PROGRAMS says what each DJ program allows in its tab', () => {
     })
   })
 
-  it('lets Traktor be edited once its collection is confirmed, with its own built-in lists fixed, and export to USB', () => {
+  it('lets Traktor be edited once its collection is confirmed, with its own built-in lists fixed, export to USB and fill loaded rows', () => {
     expect(shape('traktor')).toEqual({
       separator: true,
       edit: { messagePrefix: 'sources.editTraktor.', gate: 'traktorCollection' },
@@ -112,7 +112,7 @@ describe('SOURCE_PROGRAMS says what each DJ program allows in its tab', () => {
       usb: true,
       missingLibraryCheck: false,
       marksOrigin: true,
-      fillsLoaded: false,
+      fillsLoaded: true,
       addsUncollected: false,
       fieldTestIdPrefix: 'traktor-',
       membershipKey: 'traktor-membership',

@@ -27,7 +27,13 @@ import {
   settleDamage,
   summarizeDamage,
 } from '../lib/damageReview'
-import { type DuplicateGroup, duplicateGroups } from '../lib/duplicates'
+import {
+  type AudioPair,
+  audioCandidates,
+  type DuplicateGroup,
+  duplicateGroups,
+  type RecordingItem,
+} from '../lib/duplicates'
 import type { IncompleteFinding } from '../lib/incompleteReview'
 import { libraryUpdatesOf, tagUpdatesOf } from '../lib/libraryTagUpdates'
 import { prefersReducedMotion } from '../lib/motion'
@@ -48,6 +54,7 @@ import {
 import { useToast } from '../lib/toastContext'
 import type { TrackItem } from '../types'
 import { useLatest } from './useLatest'
+import { useSameAudioPairs } from './useSameAudioPairs'
 
 export type ReviewFilter = 'all' | 'spelling' | 'duplicates' | 'damage' | 'incomplete' | 'staged'
 
@@ -178,6 +185,51 @@ function uniqueKeys(groups: DuplicateGroup[]): DuplicateGroup[] {
   )
 }
 
+const audioKey = (pair: AudioPair) => `audio#${[...pair].sort().join('|')}`
+
+// The duplicates with the audio's pairs joined in, and what ignoring each joined group has to
+// remember. A group ignored by its titles stays ignored: one of its copies speaks for it, so
+// another name of the recording is offered against that copy alone. And ignoring a joined group
+// ignores its titles' group and its pairs, or the next review would open with either.
+function reviewDuplicates(
+  items: RecordingItem[],
+  audioPairs: readonly AudioPair[],
+  hidden: ReadonlySet<string>,
+): { groups: DuplicateGroup[]; ignores: Map<string, string[]> } {
+  const plain = uniqueKeys(duplicateGroups(items))
+  const ignores = new Map<string, string[]>()
+  const pairs = audioPairs.filter((pair) => !hidden.has(audioKey(pair)))
+  if (!pairs.length) return { groups: plain, ignores }
+  const candidates = audioCandidates(items)
+  const paired = new Set(pairs.flat())
+  const speaker = new Map<string, string>()
+  for (const g of plain) {
+    if (g.kind !== 'duplicate' || !hidden.has(g.key)) continue
+    const one = g.ids.find((id) => paired.has(id)) ?? g.ids[0]
+    for (const id of g.ids) speaker.set(id, one)
+  }
+  const speaks = (id: string) => speaker.get(id) ?? id
+  const joined = uniqueKeys(
+    duplicateGroups(
+      items.filter((item) => speaks(item.id) === item.id),
+      pairs.map(([a, b]) => [speaks(a), speaks(b)] as const),
+    ),
+  ).filter((g) => g.kind === 'duplicate')
+  for (const g of joined) {
+    if (!g.byAudio) continue
+    const ids = new Set(g.ids)
+    ignores.set(g.key, [
+      ...plain
+        .filter((p) => p.kind === 'duplicate' && p.ids.every((id) => ids.has(id)))
+        .map((p) => p.key),
+      // Every pair in it, answered or not: one confirmed later would bring the group back.
+      ...candidates.filter((pair) => pair.every((id) => ids.has(speaks(id)))).map(audioKey),
+    ])
+  }
+  const groups = [...joined, ...plain.filter((g) => g.kind === 'version' || hidden.has(g.key))]
+  return { groups, ignores }
+}
+
 const single = (g: SpellingGroup): ReviewSpellingGroup => ({
   key: g.key,
   fields: [g.field],
@@ -261,10 +313,15 @@ function pendingCount(
   return counts.spelling + counts.duplicates
 }
 
-const groupsOf = (entries: ReviewEntry[], genreSeparator?: string) =>
+const groupsOf = (
+  entries: ReviewEntry[],
+  genreSeparator?: string,
+  audioPairs: readonly AudioPair[] = [],
+  hidden: ReadonlySet<string> = new Set(),
+) =>
   [
     spellingGroups(entries, genreSeparator),
-    uniqueKeys(duplicateGroups(entries.map(toItem))),
+    reviewDuplicates(entries.map(toItem), audioPairs, hidden).groups,
   ] as const
 
 export function pendingGroups(
@@ -413,7 +470,12 @@ export function useMusicReview({
     () => spellingGroups(entries, genreSeparator),
     [entries, genreSeparator],
   )
-  const allDuplicates = useMemo(() => uniqueKeys(duplicateGroups(entries.map(toItem))), [entries])
+  const items = useMemo(() => entries.map(toItem), [entries])
+  const audioPairs = useSameAudioPairs(items, source.locate)
+  const { groups: allDuplicates, ignores } = useMemo(
+    () => reviewDuplicates(items, audioPairs, hidden),
+    [items, audioPairs, hidden],
+  )
   const spelling = useMemo(
     () => mergeSpelling(allSpelling.filter((g) => !hidden.has(g.key))),
     [allSpelling, hidden],
@@ -511,7 +573,8 @@ export function useMusicReview({
       if (found) return found.options[0] ?? null
       const s = spelling.find((g) => g.key === key)
       if (s) return s.suggested
-      if (!d) return null
+      // Its titles say another version, so which one goes is never the app's guess.
+      if (!d || d.byAudio) return null
       const withFile = d.ids.filter((id) => locations[id] !== '')
       const better = (a: string, b: string) =>
         rankOf(formats[a] ?? '') - rankOf(formats[b] ?? '') ||
@@ -531,6 +594,22 @@ export function useMusicReview({
     if (drop.length)
       setChoices((c) => Object.fromEntries(Object.entries(c).filter(([k]) => !drop.includes(k))))
   }, [])
+
+  // Staged before the audio brought another copy in: what was confirmed is no longer what the
+  // group would remove, so it has to be staged again.
+  const membersOf = useRef(new Map<string, string>())
+  useEffect(() => {
+    const members = new Map(allDuplicates.map((g) => [g.key, [...g.ids].sort().join('\0')]))
+    const changed = new Set(
+      [...membersOf.current].filter(([k, ids]) => members.get(k) !== ids).map(([k]) => k),
+    )
+    membersOf.current = members
+    if (!changed.size) return
+    setStaged((s) =>
+      [...s].some((k) => changed.has(k)) ? new Set([...s].filter((k) => !changed.has(k))) : s,
+    )
+    release([...changed])
+  }, [allDuplicates, release])
 
   const choose = useCallback((key: string, value: string) => {
     frozen.current.delete(key)
@@ -618,9 +697,10 @@ export function useMusicReview({
   const ignore = useCallback(
     (key: string) => {
       const next = new Set(hidden)
-      const added = (spelling.find((g) => g.key === key)?.parts ?? [{ key }])
-        .map((part) => part.key)
-        .filter((k) => !hidden.has(k))
+      const added = (
+        spelling.find((g) => g.key === key)?.parts.map((part) => part.key) ??
+        ignores.get(key) ?? [key]
+      ).filter((k) => !hidden.has(k))
       for (const k of added) next.add(k)
       setHidden(next)
       saveIgnored([...next])
@@ -637,7 +717,7 @@ export function useMusicReview({
         save([...back])
       })
     },
-    [hidden, saveIgnored, spelling, release, reportUndo, t, latestIgnored],
+    [hidden, saveIgnored, spelling, ignores, release, reportUndo, t, latestIgnored],
   )
 
   const removals = useMemo<ReviewRemoval[]>(
@@ -851,7 +931,9 @@ export function useMusicReview({
         replaced,
         ...(removal.librariesUntouched ? { librariesUntouched: true } : {}),
         before,
-        after: next ? pendingCount(...groupsOf(next, genreSeparator), hidden) : null,
+        after: next
+          ? pendingCount(...groupsOf(next, genreSeparator, audioPairs, hidden), hidden)
+          : null,
         librarySync,
         ...(tagSync ? { tagSync } : {}),
         ...(applyError === undefined ? {} : { applyError }),
@@ -868,6 +950,7 @@ export function useMusicReview({
   }, [
     allSpelling,
     allDuplicates,
+    audioPairs,
     hidden,
     fixes,
     removals,

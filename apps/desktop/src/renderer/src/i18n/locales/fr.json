@@ -3595,6 +3595,7 @@
       "version": "autre version"
     },
     "tie": "Égalité. Choisis laquelle garder.",
+    "pickCopy": "Choisis laquelle garder.",
     "staged": "✓ À appliquer · Écarter",
     "ignore": "Ignorer",
     "ignored": "Masqué de la vérification",

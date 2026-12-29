@@ -1,4 +1,8 @@
-import { beyondVersionReach, VERSION_GAP_SEC } from '../../../shared/copyVersion'
+import {
+  beyondVersionReach,
+  SAME_MASTER_CORRELATION,
+  VERSION_GAP_SEC,
+} from '../../../shared/copyVersion'
 import type { PairFacts, PairProbe } from '../../../shared/types'
 import { GOOD_CUTOFF_HZ, isLosslessContainer, isLossyContainer } from './quality'
 import { type ReplaceSide, replaceWarning } from './replaceWarning'
@@ -49,7 +53,7 @@ export interface CopyMargins {
 
 // Measured on 26 real pairs: same-master pairs correlate >= 0.98 once aligned; the 8 that differed by >= 1 LU had peak count ratios of 25x to 36000x while pairs under 0.4 LU stayed under 3x; the one pair where the two metrics disagreed had 1.18 dB of crest.
 export const COPY_MARGINS: CopyMargins = {
-  sameMasterCorrelation: 0.98,
+  sameMasterCorrelation: SAME_MASTER_CORRELATION,
   peakCountRatio: 10,
   crestDb: 1.5,
 }

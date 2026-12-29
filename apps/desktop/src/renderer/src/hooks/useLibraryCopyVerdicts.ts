@@ -103,14 +103,17 @@ const sameEntries = (a: Entry[], b: Entry[]): boolean =>
 
 export interface LibraryCopyVerdicts {
   verdictOf: (track: TrackItem) => CopyVerdict | null | undefined
+  unmeasured: (trackId: string) => boolean
+  measuring: boolean
   done: number
   total: number
 }
 
+// Compares every track, none, or only the ones named.
 export function useLibraryCopyVerdicts(
   tracks: TrackItem[],
   index: AppleMusicIndex | null,
-  active: boolean,
+  asked: boolean | ReadonlySet<string>,
 ): LibraryCopyVerdicts {
   const client = useQueryClient()
   const seen = useSyncExternalStore(subscribe, () => version)
@@ -120,11 +123,15 @@ export function useLibraryCopyVerdicts(
     if (!sameEntries(prevEntries.current, next)) prevEntries.current = next
     return prevEntries.current
   }, [tracks, index])
-  const keys = useMemo(() => entries.map((e) => e.key).join('\n'), [entries])
-  const latest = useRef(entries)
-  latest.current = entries
+  const wanted = useMemo(() => {
+    if (typeof asked === 'boolean') return asked ? entries : []
+    return entries.filter((e) => asked.has(e.trackId))
+  }, [entries, asked])
+  const keys = useMemo(() => wanted.map((e) => e.key).join('\n'), [wanted])
+  const latest = useRef(wanted)
+  latest.current = wanted
   useEffect(() => {
-    if (!active || keys === '') return
+    if (keys === '') return
     let stopped = false
     const next = (): Entry | undefined =>
       latest.current.find((e) => !known.has(e.key) && !pending.has(e.key))
@@ -146,7 +153,7 @@ export function useLibraryCopyVerdicts(
     return () => {
       stopped = true
     }
-  }, [keys, active, client])
+  }, [keys, client])
   // biome-ignore lint/correctness/useExhaustiveDependencies: seen is the store's version, listed so a verdict landing rebuilds the lookup.
   return useMemo(() => {
     const keyOf = new Map(entries.map((e) => [e.trackId, e.key]))
@@ -155,8 +162,13 @@ export function useLibraryCopyVerdicts(
         const key = keyOf.get(track.id)
         return key === undefined ? undefined : known.get(key)
       },
+      unmeasured: (trackId: string) => {
+        const key = keyOf.get(trackId)
+        return key !== undefined && !known.has(key)
+      },
+      measuring: wanted.length > 0 && wanted.length === entries.length,
       done: entries.filter((e) => known.has(e.key)).length,
       total: entries.length,
     }
-  }, [entries, seen])
+  }, [entries, wanted, seen])
 }

@@ -83,6 +83,25 @@ describe('listReviewSource', () => {
     )
   })
 
+  // The audio joins these after the load: a copy removed without its Music entry known would
+  // leave that entry pointing at nothing.
+  it('asks Music about two titles only the audio can settle', async () => {
+    const byAnn = (title: string) =>
+      trackSignature({ meta: { ...emptyMetadata(), title, artist: 'Ann' } })
+    const rows = [
+      row('/m/a.aiff', 'A', { diskSignature: byAnn('One'), duration: 200 }),
+      row('/m/b.aiff', 'A', { diskSignature: byAnn('One (Remix)'), duration: 200 }),
+    ]
+    await source(rows, { launchMusic: () => true }).load()
+    expect(api.appleMusicFileEntries).toHaveBeenCalledWith(
+      [
+        { path: '/m/a.aiff', title: 'One' },
+        { path: '/m/b.aiff', title: 'One (Remix)' },
+      ],
+      true,
+    )
+  })
+
   // A file Music is never asked about would be written without its Music entry following.
   it('asks Music about a track whose fix is one genre of several', async () => {
     const rows = [

@@ -288,16 +288,26 @@ async function remeasure(client: QueryClient, contentId: string): Promise<void> 
 export interface GridChecks {
   checkOf: (trackId: string) => GridCheck | null | undefined
   checkOfContent: (contentId: string) => GridCheck | null | undefined
+  unmeasured: (trackId: string) => boolean
+  measuring: boolean
   done: number
   total: number
 }
 
-export function useGridChecks(entries: [string, string][], active: boolean): GridChecks {
+// Measures every entry, none, or only those of the tracks named.
+export function useGridChecks(
+  entries: [string, string][],
+  asked: boolean | ReadonlySet<string>,
+): GridChecks {
   const client = useQueryClient()
   const checkContent = useSyncExternalStore(subscribe, () => checker)
-  const ids = useMemo(() => entries.map(([, contentId]) => contentId).join('\n'), [entries])
-  const latest = useRef(entries)
-  latest.current = entries
+  const wanted = useMemo(() => {
+    if (typeof asked === 'boolean') return asked ? entries : []
+    return entries.filter(([trackId]) => asked.has(trackId))
+  }, [entries, asked])
+  const ids = useMemo(() => wanted.map(([, contentId]) => contentId).join('\n'), [wanted])
+  const latest = useRef(wanted)
+  latest.current = wanted
   useEffect(() => subscribeCueDrafts(notify), [])
   useEffect(
     () =>
@@ -311,7 +321,7 @@ export function useGridChecks(entries: [string, string][], active: boolean): Gri
     [client],
   )
   useEffect(() => {
-    if (!active || ids === '') return
+    if (ids === '') return
     let stopped = false
     let from = 0
     let measuring = 0
@@ -353,7 +363,7 @@ export function useGridChecks(entries: [string, string][], active: boolean): Gri
     return () => {
       stopped = true
     }
-  }, [ids, active, client])
+  }, [ids, client])
   return useMemo(() => {
     const byTrack = new Map(entries)
     return {
@@ -362,8 +372,13 @@ export function useGridChecks(entries: [string, string][], active: boolean): Gri
         return contentId === undefined ? undefined : checkOfContent(contentId)
       },
       checkOfContent: checkContent,
+      unmeasured: (trackId: string) => {
+        const contentId = byTrack.get(trackId)
+        return contentId !== undefined && !reads.has(contentId)
+      },
+      measuring: wanted.length > 0 && wanted.length === entries.length,
       done: entries.filter(([, id]) => reads.has(id)).length,
       total: entries.length,
     }
-  }, [entries, checkContent])
+  }, [entries, wanted, checkContent])
 }

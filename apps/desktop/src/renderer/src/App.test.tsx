@@ -8597,6 +8597,73 @@ describe('App source playlists', () => {
       expect(editPlaylist).toHaveBeenCalledOnce()
     })
 
+    const createsAs = (id: string) =>
+      vi.fn<ProgramReads['editPlaylist']>(async () => ({ applied: true, createdId: id }))
+    const isOpen = (id: string) =>
+      expect(screen.getByTestId(`source-node-${id}`)).toHaveAttribute('aria-current', 'true')
+
+    // Ordering the set is what comes next, and Prepare itself has no order to change. Saved
+    // with Prepare open, the DJ was left in All tracks, looking for the playlist by hand.
+    it.each(DJ_PROGRAMS)('opens the playlist it saved in %s', async (program) => {
+      const made = program === 'rekordbox' ? 'h' : 'u1'
+      const { store } = await openList(program, createsAs(made))
+      fireEvent.click(prepareRow() as HTMLElement)
+      saveAs('Viernes')
+      await waitFor(() => expect(paths(store, program)).toEqual([]))
+      await waitFor(() => isOpen(made))
+    })
+
+    // The review covers the list, so the playlist would open behind it, unseen.
+    it('closes the review the saved playlist would open behind', async () => {
+      await openList('rekordbox', createsAs('h'))
+      fireEvent.click(screen.getByTestId('toolbar-review'))
+      expect(await screen.findByTestId('music-review')).toBeInTheDocument()
+      saveAs('Viernes')
+      await waitFor(() => isOpen('h'))
+      await waitFor(() => expect(screen.queryByTestId('music-review')).not.toBeInTheDocument())
+    })
+
+    it('stays where the DJ went while the playlist was being written', async () => {
+      let written = () => {}
+      const { store, editPlaylist } = await openList(
+        'rekordbox',
+        vi.fn<ProgramReads['editPlaylist']>(
+          () =>
+            new Promise((resolve) => {
+              written = () => resolve({ applied: true, createdId: 'h' })
+            }),
+        ),
+      )
+      fireEvent.click(prepareRow() as HTMLElement)
+      saveAs('Viernes')
+      await waitFor(() => expect(editPlaylist).toHaveBeenCalledOnce())
+      fireEvent.click(screen.getByTestId('source-node-f'))
+      await act(async () => written())
+      await waitFor(() => expect(paths(store)).toEqual([]))
+      isOpen('f')
+    })
+
+    // The picked program is another tree: the id would be looked up in the wrong library.
+    it('stays in another program picked while the playlist was being written', async () => {
+      let written = () => {}
+      const { store, editPlaylist } = await openList(
+        'traktor',
+        vi.fn<ProgramReads['editPlaylist']>(
+          () =>
+            new Promise((resolve) => {
+              written = () => resolve({ applied: true, createdId: 'u1' })
+            }),
+        ),
+      )
+      saveAs('Viernes')
+      await waitFor(() => expect(editPlaylist).toHaveBeenCalledOnce())
+      fireEvent.click(screen.getByTestId('source-rail-rekordbox'))
+      await screen.findByTestId('source-node-f')
+      await act(async () => written())
+      await waitFor(() => expect(paths(store, 'traktor')).toEqual([]))
+      isOpen('f')
+    })
+
     // Two cards, the front one reading "Prepare emptied", looked like the picks were thrown away.
     it('says where the tracks went in one notice, not that Prepare was emptied', async () => {
       const report = { added: 2, already: 0, notInCollection: 0, ambiguous: 0 }
@@ -17445,6 +17512,45 @@ describe('App background measuring', () => {
     const analyze = screen.getByTestId('analyze-quality')
     expect(analyze).not.toBeDisabled()
     fireEvent.click(analyze)
+    await waitFor(() => expect(measureGrid).toHaveBeenCalledTimes(2))
+  })
+
+  // Decoding a playlist takes minutes: Analyze on what a search left on screen, or on a few rows
+  // picked, is not to start on the rest.
+  it('measures with Analyze only the grids of the rows on screen', async () => {
+    const measureGrid = openRekordbox(false, ['kilo', 'zebra'])
+    await openFactory()
+    fireEvent.change(screen.getByTestId('track-search'), { target: { value: 'kilo' } })
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
+    fireEvent.click(screen.getByTestId('analyze-quality'))
+    await waitFor(() => expect(measureGrid).toHaveBeenCalledWith('41'))
+    await waitFor(() => expect(screen.queryByTestId('sweep-icon-analyze')).toBeNull())
+    expect(measureGrid).not.toHaveBeenCalledWith('42')
+  })
+
+  it('measures with Analyze only the grids of the selected rows', async () => {
+    const measureGrid = openRekordbox(false, ['a', 'b', 'c'])
+    await renderApp()
+    fireEvent.click(await screen.findByTestId('source-rail-rekordbox'))
+    fireEvent.click(await screen.findByTestId('source-node-f'))
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(3))
+    fireEvent.click(screen.getAllByTestId('track-row')[0])
+    fireEvent.click(screen.getAllByTestId('track-row')[1], { shiftKey: true })
+    fireEvent.click(screen.getByTestId('analyze-quality'))
+    await waitFor(() => expect(measureGrid).toHaveBeenCalledWith('42'))
+    await waitFor(() => expect(screen.queryByTestId('sweep-icon-analyze')).toBeNull())
+    expect(measureGrid).toHaveBeenCalledWith('41')
+    expect(measureGrid).not.toHaveBeenCalledWith('43')
+  })
+
+  it('measures the grids from the Analyze of the palette as from the button', async () => {
+    const measureGrid = openRekordbox(false)
+    await openFactory()
+    fireEvent.keyDown(document.body, { key: 'k', ctrlKey: true })
+    fireEvent.change(await screen.findByTestId('palette-input'), {
+      target: { value: i18n.t('commands.analyzeQuality') },
+    })
+    fireEvent.click(screen.getAllByTestId('palette-item')[0])
     await waitFor(() => expect(measureGrid).toHaveBeenCalledTimes(2))
   })
 

@@ -73,6 +73,10 @@ export interface AudioAnalysisIpc {
     args: [a: string, b: string, version?: boolean]
     result: PairProbe | null
   }
+  'audio:sameAudio': {
+    args: [a: string, b: string]
+    result: boolean | null
+  }
   'audio:limiterGlimpse': {
     args: [worse: string, better: string, sampleRate: number]
     result: LimiterGlimpse | null

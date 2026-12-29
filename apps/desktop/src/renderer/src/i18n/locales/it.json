@@ -3595,6 +3595,7 @@
       "version": "un'altra versione"
     },
     "tie": "Pareggio. Scegli quale resta.",
+    "pickCopy": "Scegli quale resta.",
     "staged": "✓ Da applicare · Scarta",
     "ignore": "Ignora",
     "ignored": "Nascosto dalla revisione",

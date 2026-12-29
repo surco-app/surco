@@ -38,6 +38,7 @@ vi.mock('./ffmpeg', () => ({
   readMeta: vi.fn(),
   readTags: vi.fn(),
   renderDeclickRepaired: vi.fn(),
+  sameAudioThroughout: vi.fn(),
   tagsFromProbe: vi.fn(),
   analyzeCutoff: vi.fn(),
   analyzeShelf: vi.fn(),
@@ -67,7 +68,7 @@ vi.mock('./analysisLimiter', () => ({
 }))
 
 import { mkdtempSync, rmSync } from 'node:fs'
-import { writeFile } from 'node:fs/promises'
+import { utimes, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { app, ipcMain } from 'electron'
@@ -91,6 +92,7 @@ import {
   readMeta,
   readTags,
   renderDeclickRepaired,
+  sameAudioThroughout,
 } from './ffmpeg'
 import { getSettings } from './settings'
 import { sidePeaks } from './sidePeaks'
@@ -121,6 +123,39 @@ beforeEach(() => {
   vi.clearAllMocks()
   rmSync(join(app.getPath('userData'), 'analysis-cache'), { recursive: true, force: true })
   registerAudioIpc(() => {})
+})
+
+describe('audio:sameAudio', () => {
+  const ask = (a: string, b: string) => handlerFor('audio:sameAudio')({}, a, b)
+
+  // The list asks again every time the tracks are loaded; the answer costs two decodes.
+  it('keeps the answer for the pair, whichever comes first', async () => {
+    const [a, b] = [await makeFile(), await makeFile()]
+    vi.mocked(sameAudioThroughout).mockResolvedValue(false)
+    expect(await ask(a, b)).toBe(false)
+    expect(await ask(b, a)).toBe(false)
+    expect(sameAudioThroughout).toHaveBeenCalledTimes(1)
+  })
+
+  // A file replaced under the same name is another recording: the old answer would offer it
+  // for removal.
+  it.each([0, 1])('measures again when either file changes', async (changed) => {
+    const pair = [await makeFile(), await makeFile()]
+    vi.mocked(sameAudioThroughout).mockResolvedValue(true)
+    await ask(pair[0], pair[1])
+    await utimes(pair[changed], new Date(), new Date(Date.now() + 60_000))
+    await ask(pair[0], pair[1])
+    expect(sameAudioThroughout).toHaveBeenCalledTimes(2)
+  })
+
+  // A disk that was away must not settle the pair for good.
+  it('asks again after a pair it could not measure', async () => {
+    const [a, b] = [await makeFile(), await makeFile()]
+    vi.mocked(sameAudioThroughout).mockResolvedValue(null)
+    await ask(a, b)
+    await ask(a, b)
+    expect(sameAudioThroughout).toHaveBeenCalledTimes(2)
+  })
 })
 
 describe('audio:cached-batch', () => {
