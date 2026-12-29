@@ -382,14 +382,14 @@ export function ExportButton({
         <div
           ref={ref}
           data-testid={library ? 'process-library' : undefined}
-          className="relative flex flex-1 self-stretch"
+          className="relative flex min-w-0 flex-1 self-stretch"
         >
           <button
             type="button"
             data-testid="convert-update-anyway"
             aria-describedby={upToDateId}
             onClick={() => onProcess(outputFormat)}
-            className={`press relative -mr-px flex min-w-0 flex-1 items-center justify-center gap-1.5 overflow-hidden rounded-l-lg ${narrow ? 'px-2' : 'px-3'} text-sm font-medium text-fg hover:bg-[var(--color-hover)]`}
+            className={`press relative -mr-px flex min-w-0 flex-1 items-center justify-center gap-1.5 overflow-hidden rounded-l-lg ${narrow ? 'px-1' : 'px-3'} text-sm font-medium text-fg hover:bg-[var(--color-hover)]`}
           >
             <span aria-hidden="true" className="text-good">
               ✓

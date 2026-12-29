@@ -356,6 +356,24 @@ describe('shell:retireSuperseded', () => {
     expect(trashItem).toHaveBeenCalledWith(path)
   })
 
+  // A list that names the old file, such as Prepare, would lose the track with it.
+  it('tells of the file it retired, and nothing of one it keeps', async () => {
+    const [gone, kept] = [file(), file()]
+    const onRetired = vi.fn()
+    registerShellIpc(
+      fakeMediaAccess([gone, kept]),
+      async (path) => path === kept,
+      free,
+      undefined,
+      undefined,
+      onRetired,
+    )
+    await handlerFor('shell:retireSuperseded')({}, kept)
+    expect(onRetired).not.toHaveBeenCalled()
+    await handlerFor('shell:retireSuperseded')({}, gone)
+    expect(onRetired.mock.calls).toEqual([[gone]])
+  })
+
   it('deletes it for good under never on a disk with no Trash', async () => {
     const path = file()
     keepsTrash = false

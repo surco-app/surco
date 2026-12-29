@@ -317,8 +317,6 @@ export function usesWholeSide({ volume, songs }: Side): boolean[] {
   return songs.map(({ ownVolume }) => (ownVolume ? ownVolume === 'whole' : volume === 'whole'))
 }
 
-// To hundredths, so the same gain always reads as the same target and a converted song is not
-// pending over a rounding.
 // The one gain that takes the loudest of the songs that use it to the ceiling. Null when every
 // one of them is silent.
 export function wholeSideGain(peaks: (number | null)[], uses: boolean[]): number | null {
@@ -326,6 +324,8 @@ export function wholeSideGain(peaks: (number | null)[], uses: boolean[]): number
   return heard.length === 0 ? null : SIDE_PEAK_DB - Math.max(...heard)
 }
 
+// To hundredths, so the same gain always reads as the same target and a converted song is not
+// pending over a rounding.
 export function wholeSideTargets(peaks: (number | null)[], uses: boolean[]): (number | null)[] {
   const heard = peaks.map((peak, i) => (uses[i] ? peak : null))
   const gain = wholeSideGain(peaks, uses) ?? 0

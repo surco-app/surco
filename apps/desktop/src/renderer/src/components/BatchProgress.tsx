@@ -16,6 +16,7 @@ export function BatchProgress({
     <div data-testid={testid} className="mt-3 min-h-7 text-xs text-fg-dim">
       <div
         role="progressbar"
+        aria-label={text}
         aria-valuemin={0}
         aria-valuemax={total}
         aria-valuenow={done}

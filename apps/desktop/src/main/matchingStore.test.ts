@@ -122,6 +122,18 @@ describe('followConversion', () => {
     (p: string) =>
       !paths.includes(p)
 
+  it('moves the pairs to where Apple Music copied the only file written', async () => {
+    const store = await storeWith(['/m/a.mp3', '/m/b.wav'])
+    followConversion(
+      store,
+      { inputPath: '/m/a.mp3' },
+      { outputPath: '', musicLandedPath: '/music/a.aiff' },
+      gone('/m/a.mp3'),
+    )
+    followConversion(store, { inputPath: '/m/b.wav' }, { outputPath: '' }, gone('/m/b.wav'))
+    expect(store.list()).toEqual([['/music/a.aiff', '/m/b.wav']])
+  })
+
   it('moves the pairs to the converted file when the original is gone', async () => {
     const store = await storeWith(['/m/a.mp3', '/m/b.wav'])
     followConversion(

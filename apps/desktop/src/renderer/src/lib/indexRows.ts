@@ -12,6 +12,8 @@ export const sum = (lengths: number[]): number =>
 // A1a, A1.a and A2.1 are parts of a groove. The number after the dot is one only behind a
 // side letter: 1.1 and CD1.1 are the first track of a disc.
 const LETTER_PART = /(\d)\.?[a-z]$/i
+// 1A and 1B are the two sides of a numbered disc; the parts of its track 1 are 1a and 1b.
+const DISC_SIDE = /^\d+[A-Z]$/
 const NUMBER_PART = /((?:^|-)([a-z])\2?\d+)\.\d+$/i
 
 // An index row's tracks take its place. A1a and A1b under one are parts of a single groove,
@@ -22,7 +24,9 @@ function tracksOf(row: ReleaseTrack): ReleaseTrack[] {
   if (!inner?.length) return [row]
   const grooves = new Map<string, ReleaseTrack[]>()
   for (const track of inner) {
-    const position = track.position.replace(LETTER_PART, '$1').replace(NUMBER_PART, '$1')
+    const position = DISC_SIDE.test(track.position)
+      ? track.position
+      : track.position.replace(LETTER_PART, '$1').replace(NUMBER_PART, '$1')
     grooves.set(position, [...(grooves.get(position) ?? []), track])
   }
   return [...grooves].flatMap(([position, parts]): ReleaseTrack[] => {

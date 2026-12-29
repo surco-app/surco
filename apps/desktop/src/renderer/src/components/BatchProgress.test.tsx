@@ -18,6 +18,7 @@ describe('BatchProgress', () => {
     render(<BatchProgress done={1} total={4} text="2 de 4" track="Opal" testid="bp" />)
 
     const bar = screen.getByRole('progressbar')
+    expect(bar).toHaveAccessibleName('2 de 4')
     expect(bar).toHaveAttribute('aria-valuemin', '0')
     expect(bar).toHaveAttribute('aria-valuemax', '4')
     expect(bar).toHaveAttribute('aria-valuenow', '1')

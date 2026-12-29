@@ -118,6 +118,21 @@ describe('followPrepared', () => {
     expect(paths(store.list().engine)).toEqual(['/m/a.aiff', '/m/b.flac'])
   })
 
+  it('goes to where Apple Music copied it when that is the only file written', async () => {
+    const store = createPrepareStore(await fileIn())
+    store.add('engine', [a, b])
+    followPrepared(
+      store,
+      { inputPath: '/m/a.flac' },
+      { outputPath: '', musicLandedPath: '/music/a.aiff' },
+      () => false,
+    )
+    expect(followPrepared(store, { inputPath: '/m/b.flac' }, { outputPath: '' }, () => false)).toBe(
+      false,
+    )
+    expect(paths(store.list().engine)).toEqual(['/music/a.aiff', '/m/b.flac'])
+  })
+
   it('lists once a file that takes the place of one already there', async () => {
     const store = createPrepareStore(await fileIn())
     store.add('engine', [a, b])
