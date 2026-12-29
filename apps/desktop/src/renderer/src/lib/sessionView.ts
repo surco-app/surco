@@ -25,6 +25,7 @@ export interface SessionView {
   search: string
   sortBy: TrackSort
   sortDir: SortDir
+  playsYear?: number
   filters: FilterSelection
   // The tracks already heard, by path.
   played: string[]
@@ -65,6 +66,7 @@ export function sessionViewOf(
     search: state.search,
     sortBy: state.sortBy,
     sortDir: state.sortDir,
+    ...(state.playsYear !== null && { playsYear: state.playsYear }),
     filters: filterSelectionOf(state),
     played: [...state.playedPaths],
   }
@@ -75,6 +77,7 @@ export function viewPatch(view: SessionView): Partial<AppState> {
     search: view.search,
     sortBy: view.sortBy,
     sortDir: view.sortDir,
+    playsYear: view.playsYear ?? null,
     qualityFilter: view.filters.quality,
     conversionFilter: view.filters.conversion,
     libraryFilter: view.filters.library,
@@ -190,6 +193,7 @@ export function parseSessionView(raw: unknown): SessionView | null {
       (view.sortBy === 'fit' || view.sortBy === 'bestWithA' ? null : known(SORTS, view.sortBy)) ??
       'import',
     sortDir: view.sortDir === 'desc' ? 'desc' : 'asc',
+    ...(Number.isInteger(view.playsYear) && { playsYear: view.playsYear as number }),
     filters: {
       quality: known(QUALITY, filters.quality),
       conversion: known(CONVERSION, filters.conversion),

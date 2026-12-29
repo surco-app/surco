@@ -21,6 +21,7 @@ import { DEFAULT_CUE_GRID_TOLERANCE } from '../../shared/cueGrid'
 import type { CueJumpBars } from '../../shared/cueJump'
 import type { CueQuantize } from '../../shared/cueQuantize'
 import { effectiveMeta } from '../../shared/customFields'
+import { DATED_PLAYS_PROGRAM } from '../../shared/datedPlays'
 import {
   CUE_PROGRAMS,
   type CueProgram,
@@ -181,6 +182,7 @@ import { usePlaybackSounding } from './hooks/usePlaybackSounding'
 import { usePlayer } from './hooks/usePlayer'
 import { usePlayerColumns } from './hooks/usePlayerColumns'
 import { usePlaylistReadPriority } from './hooks/usePlaylistReadPriority'
+import { usePlayYears } from './hooks/usePlayYears'
 import { useProgramsAvailable } from './hooks/useProgramsAvailable'
 import { usePruneSelection } from './hooks/usePruneSelection'
 import { useQualityAnalysis } from './hooks/useQualityAnalysis'
@@ -1024,6 +1026,7 @@ export default function App(): React.JSX.Element {
   // pass below keys off the deferred value so typing in a large crate never blocks paint.
   const deferredSearch = useDeferredValue(search)
   const pickedSort = useAppStore(store, (s) => s.sortBy)
+  const pickedPlaysYear = useAppStore(store, (s) => s.playsYear)
   // Picking a sort key resets the direction to that field's natural one, so a freshly-chosen
   // column shows what you look for first rather than inheriting the previous column's.
   const setSortBy = useCallback(
@@ -1652,6 +1655,7 @@ export default function App(): React.JSX.Element {
     checksTraktorCollection,
   } = openProgramOf({ browser, settings })
   const smartTree = useSmartTree(sourceProgram, settings)
+  const playYears = usePlayYears(sourceProgram === DATED_PLAYS_PROGRAM)
   // The column's menu leaves auto-match on the list it had, frozen here the first time the
   // two part (see Settings.autoMatchProviders).
   const saveSearchProviders = useStableCallback((on: SearchProviderId[]): void =>
@@ -3533,6 +3537,8 @@ export default function App(): React.JSX.Element {
   } = listScopeFlags({
     playlistScope,
     pickedSort,
+    pickedPlaysYear,
+    playYears,
     browser,
     checkedPlaylist,
     scopeRows,
