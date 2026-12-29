@@ -7259,10 +7259,14 @@ export default function App(): React.JSX.Element {
       contentId: entry.contentId,
       paths: [entry.path as string],
     }))
+    if (tracks.length === 0) return
     const result = await editRekordbox(
       { kind: 'create', parentId: 'root', name, folder: false, tracks },
       name,
     )
+    const report = result.applied ? result.report : undefined
+    // The report counts the tracks left out without naming them, so every pick stays.
+    if (report && (report.notInCollection > 0 || report.ambiguous > 0)) return
     if (result.applied || 'queued' in result) await emptyPrepare(program, held)
   })
   const prepareNode = useMemo<PrepareNode | undefined>(

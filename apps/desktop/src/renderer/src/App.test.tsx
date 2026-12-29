@@ -8407,6 +8407,73 @@ describe('App source playlists', () => {
       expect(emptied()).toBeUndefined()
     })
 
+    // The report counts the tracks left out without naming them: emptying would lose picks
+    // that are in no playlist.
+    it.each([
+      ['not in the collection', { added: 1, already: 0, notInCollection: 1, ambiguous: 0 }],
+      ['ambiguous', { added: 0, already: 0, notInCollection: 0, ambiguous: 2 }],
+    ])('keeps Prepare when the playlist is made with tracks %s', async (_, report) => {
+      const { store, editPlaylist } = await openList(
+        'rekordbox',
+        vi.fn(async () => ({ applied: true as const, report })),
+      )
+      saveAs('Viernes')
+      await waitFor(() => expect(editPlaylist).toHaveBeenCalledOnce())
+      await act(async () => {})
+      expect(paths(store)).toEqual(['/m/c.wav', '/m/a.wav'])
+      expect(count()).toHaveTextContent('2')
+      expect(emptied()).toBeUndefined()
+    })
+
+    it('empties it when the only tracks not added were already in the playlist', async () => {
+      const report = { added: 1, already: 1, notInCollection: 0, ambiguous: 0 }
+      const { store } = await openList(
+        'rekordbox',
+        vi.fn(async () => ({ applied: true as const, report })),
+      )
+      saveAs('Viernes')
+      await waitFor(() => expect(paths(store)).toEqual([]))
+    })
+
+    // The field can outlive what it was opened for, and a playlist with nothing in it was
+    // never asked for.
+    it('writes and empties nothing when no listed track is left to write', async () => {
+      const { store, editPlaylist } = await openList()
+      pick('source-tree-save-prepare')
+      const field = screen.getByTestId('source-tree-name')
+      await act(async () => {
+        await store.remove('rekordbox', [{ path: '/m/c.wav' }, { path: '/m/a.wav' }])
+        await store.add('rekordbox', [{ path: '/m/gone.wav' }])
+      })
+      await waitFor(() => expect(prepareRow()).not.toBeInTheDocument())
+      fireEvent.change(field, { target: { value: 'Viernes' } })
+      fireEvent.keyDown(field, { key: 'Enter' })
+      await act(async () => {})
+      expect(editPlaylist).not.toHaveBeenCalled()
+      expect(paths(store)).toEqual(['/m/gone.wav'])
+    })
+
+    it('offers Empty but not Save in a program Surco cannot write', async () => {
+      await openFactory({
+        prepare: listOf('traktor'),
+        traktorCanSave: vi.fn<Api['traktorCanSave']>().mockResolvedValue(false),
+        dj: djReads({
+          traktor: {
+            available: vi.fn<ProgramReads['available']>().mockResolvedValue(true),
+            tree: vi.fn<ProgramReads['tree']>().mockResolvedValue([]),
+            playlist: vi
+              .fn<ProgramReads['playlist']>()
+              .mockResolvedValue(FACTORY_ENTRIES.filter((e) => !e.separator)),
+          },
+        }),
+      })
+      fireEvent.click(await screen.findByTestId('source-rail-traktor'))
+      await waitFor(() => expect(count()).toHaveTextContent('2'))
+      fireEvent.contextMenu(prepareRow() as HTMLElement)
+      expect(screen.getByTestId('source-tree-empty-prepare')).toBeInTheDocument()
+      expect(screen.queryByTestId('source-tree-save-prepare')).not.toBeInTheDocument()
+    })
+
     it('keeps a track sent while the playlist was being written', async () => {
       let written = () => {}
       const { store } = await openList(

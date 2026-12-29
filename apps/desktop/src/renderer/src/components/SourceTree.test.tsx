@@ -2615,10 +2615,12 @@ describe('SourceTree Prepare menu', () => {
 
   // Nothing goes into a playlist of the DJ program unless the DJ asked for it.
   it.each(['Enter', 'Escape', 'blur'])(
-    'writes nothing and keeps the list when the name is left empty by %s',
+    'writes nothing and keeps the list when the field is left empty or cancelled by %s',
     (by) => {
       const { onCreate, onSave, onEmpty } = renderPrepare()
       const field = nameIt()
+      // Escape drops a typed name too: on an empty field it would prove nothing.
+      if (by === 'Escape') fireEvent.change(field, { target: { value: 'Viernes' } })
       if (by === 'blur') fireEvent.blur(field)
       else fireEvent.keyDown(field, { key: by })
       expect(screen.queryByTestId('source-tree-name')).not.toBeInTheDocument()
