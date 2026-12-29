@@ -1394,6 +1394,30 @@ describe('SourceTree Prepare', () => {
     fireEvent.drop(node(), { dataTransfer: moved })
     expect(edit.onMove).not.toHaveBeenCalled()
   })
+
+  // Copying or taking it elsewhere reads the playlist from the program, which does not have it.
+  it('offers neither to copy its tracklist nor to take it to another program', () => {
+    render(
+      <SourceTree
+        width={236}
+        title="rekordbox"
+        source="rekordbox"
+        nodes={[PREPARE, ...NODES]}
+        failed={false}
+        selectedId={null}
+        onSelect={vi.fn()}
+        onCopyTracklist={vi.fn()}
+        onTakeTo={vi.fn()}
+        takeTargets={['engine']}
+      />,
+    )
+    fireEvent.contextMenu(screen.getByTestId('source-node-house'))
+    expect(screen.getByTestId('source-tree-copy-tracklist')).toBeInTheDocument()
+    expect(screen.getByTestId('source-tree-take-to')).toBeInTheDocument()
+    fireEvent.keyDown(screen.getByTestId('source-tree-menu'), { key: 'Escape' })
+    fireEvent.contextMenu(node())
+    expect(screen.queryByTestId('source-tree-menu')).not.toBeInTheDocument()
+  })
 })
 
 describe('SourceTree To review', () => {

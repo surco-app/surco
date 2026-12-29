@@ -422,7 +422,7 @@ export function useSourceBrowser({
     : reviewOpen
       ? toReviewEntries === undefined
       : prepareOpen
-        ? prepareEntries === undefined
+        ? prepareEntries === undefined && !allForMatching.isError
         : entries.isPending
 
   const hasSeparator = program && SOURCE_PROGRAMS[program].separator
@@ -534,7 +534,11 @@ export function useSourceBrowser({
       program !== null && SOURCE_PROGRAMS[program].missingLibraryCheck && found[program] === false,
     entries: shownEntries,
     entriesLoading: source !== null && playlist !== null && shownPending,
-    entriesFailed: source !== null && playlist !== null && entries.isError,
+    // Prepare's rows come from All tracks, so that read is the one that can fail it.
+    entriesFailed:
+      source !== null &&
+      playlist !== null &&
+      (prepareOpen ? allForMatching.isError : entries.isError),
     entriesFetching: entries.isFetching,
     canInsertSeparator: separator.data ?? false,
     selectSource: (next) => {

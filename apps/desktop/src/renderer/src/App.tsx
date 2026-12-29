@@ -380,6 +380,7 @@ import {
   handOverPicks,
   type PlaylistsEdit,
   restagePlaylists,
+  withoutPlaylists,
 } from './lib/rekordboxPlaylists'
 import type { CueSpot, QueueRow } from './lib/rekordboxQueueText'
 import type { ReleaseMetaPatch } from './lib/release'
@@ -2008,6 +2009,11 @@ export default function App(): React.JSX.Element {
       ...new Set([...Object.keys(libraryRoles(tree)), ...Object.keys(libraryPhases(tree))]),
     ])
   })
+  // Surco's own lists are in no program, so a session drawing on one would read it empty.
+  const sessionTree = useMemo(
+    () => browser.tree && withoutPlaylists(browser.tree, new Set([PREPARE_ID, TO_REVIEW_ID])),
+    [browser.tree],
+  )
   const openSessionAt = useStableCallback((parentId: string) => {
     sessionRows.reset()
     readLibraryRoles()
@@ -9626,7 +9632,7 @@ export default function App(): React.JSX.Element {
               <ModalExit>
                 {sessionWizard && sessionProgram && settings && browser.tree && (
                   <SessionWizard
-                    tree={browser.tree}
+                    tree={sessionTree ?? []}
                     roles={
                       sessionWizard.adjust
                         ? sessionRun.recent?.roles

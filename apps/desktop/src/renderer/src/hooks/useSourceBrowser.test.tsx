@@ -944,6 +944,20 @@ describe('useSourceBrowser', () => {
       expect(gone).not.toHaveBeenCalled()
     })
 
+    it('says that Prepare could not be read instead of loading for ever', async () => {
+      const playlist = vi.fn(async (id: string) => (id === ALL_TRACKS_ID ? allTracks : []))
+      const { result, client, gone } = open(inOrder('/m/a.flac'), { api: rekordbox(playlist) })
+      await openPrepare(result)
+      playlist.mockRejectedValue(new Error('unreadable'))
+      act(() => {
+        void client.resetQueries({ queryKey: ['source-playlist', 'rekordbox', ALL_TRACKS_ID] })
+      })
+      await waitFor(() => expect(result.current.entriesFailed).toBe(true))
+      expect(result.current.entriesLoading).toBe(false)
+      expect(result.current.playlist?.id).toBe(PREPARE_ID)
+      expect(gone).not.toHaveBeenCalled()
+    })
+
     it('reads the whole collection again only when Prepare is opened after the focus comes back', async () => {
       const playlist = vi.fn(async (id: string) => (id === ALL_TRACKS_ID ? allTracks : []))
       const { result, focus } = open(inOrder('/m/a.flac'), { api: rekordbox(playlist) })

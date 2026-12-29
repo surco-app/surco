@@ -2688,6 +2688,30 @@ describe('App Traktor cues', () => {
     )
   })
 
+  it('leaves Prepare out of the tree the take-to modal offers, since no program holds it', async () => {
+    openTraktor({
+      prepare: fakePrepare({ traktor: [{ path: '/m/a.wav' }] }),
+      transfer: {
+        plan: vi.fn<Api['transfer']['plan']>().mockResolvedValue({ error: 'unavailable' }),
+        start: vi.fn(),
+        undo: vi.fn(),
+        forget: vi.fn(),
+        onEvent: () => () => {},
+      },
+      dj: djReads({
+        rekordbox: { available: vi.fn<ProgramReads['available']>().mockResolvedValue(true) },
+      }),
+    })
+    await renderApp()
+    fireEvent.click(await screen.findByTestId('source-rail-traktor'))
+    await screen.findByTestId(`source-node-${PREPARE_ID}`)
+    fireEvent.contextMenu(screen.getByTestId('source-node-u1'))
+    fireEvent.click(screen.getByTestId('source-tree-take-to'))
+    fireEvent.click(screen.getByTestId('source-tree-take-to-rekordbox'))
+    expect(await screen.findByTestId('check-node-u1')).toBeInTheDocument()
+    expect(screen.queryByTestId(`check-node-${PREPARE_ID}`)).not.toBeInTheDocument()
+  })
+
   // What the DJ right-clicked is what travels, to the program picked, so the modal must open on
   // exactly that: the playlist ticked, the tracks chosen, and smart lists left out of the tree
   // since they cannot be rebuilt as fixed lists elsewhere.
@@ -28026,6 +28050,43 @@ describe('automatic session from the tree', () => {
     fireEvent.click(screen.getByTestId('session-wizard-next'))
     await screen.findByTestId('session-wizard-build')
   }
+
+  // Surco's own lists exist in no program, so a session drawing on one would read it empty.
+  const openSources = async () => {
+    await openWizard()
+    fireEvent.click(screen.getByTestId('session-wizard-next'))
+    await screen.findByTestId('session-wizard-role-f-any')
+  }
+
+  it('does not offer Prepare as a source of the session', async () => {
+    openRekordboxTree({ prepare: fakePrepare({ rekordbox: [{ path: '/m/a.wav' }] }) })
+    await renderApp()
+    fireEvent.click(await screen.findByTestId('source-rail-rekordbox'))
+    await screen.findByTestId(`source-node-${PREPARE_ID}`)
+    cleanup()
+    await openSources()
+    expect(screen.queryByTestId(`session-wizard-role-${PREPARE_ID}-any`)).not.toBeInTheDocument()
+  })
+
+  it('does not offer To review as a source of the session', async () => {
+    openRekordboxTree({
+      replacedTracks: vi.fn().mockResolvedValue([
+        {
+          newPath: '/m/a.wav',
+          oldPath: '/m/a.old',
+          replacedAt: 1,
+          shift: { moved: 1 },
+          pending: ['rekordbox'],
+        },
+      ]),
+    })
+    await renderApp()
+    fireEvent.click(await screen.findByTestId('source-rail-rekordbox'))
+    await screen.findByTestId(`source-node-${TO_REVIEW_ID}`)
+    cleanup()
+    await openSources()
+    expect(screen.queryByTestId(`session-wizard-role-${TO_REVIEW_ID}-any`)).not.toBeInTheDocument()
+  })
 
   describe('filling a playlist that was emptied', () => {
     const WITH_EMPTIED = [
