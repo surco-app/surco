@@ -17394,7 +17394,7 @@ describe('App background measuring', () => {
   // "Rejilla mal" decodes each rekordbox row against its grid. It belongs to the analysis like
   // the rest: with Analyze on import it runs by itself, without the user having to know that
   // picking the filter is what starts it.
-  function openRekordbox(autoAnalyze: boolean) {
+  function openRekordbox(autoAnalyze: boolean, names = ['a', 'b']) {
     const measureGrid = vi.fn<Api['cues']['trackCues']>().mockResolvedValue(null)
     setApi({
       getSettings: vi.fn().mockResolvedValue(settings({ autoAnalyze })),
@@ -17404,10 +17404,14 @@ describe('App background measuring', () => {
           tree: vi
             .fn<ProgramReads['tree']>()
             .mockResolvedValue([{ id: 'f', name: 'Factory', kind: 'playlist', count: 2 }]),
-          playlist: vi.fn<ProgramReads['playlist']>().mockResolvedValue([
-            { path: '/m/a.wav', separator: false, meta: {}, contentId: '41' },
-            { path: '/m/b.wav', separator: false, meta: {}, contentId: '42' },
-          ]),
+          playlist: vi.fn<ProgramReads['playlist']>().mockResolvedValue(
+            names.map((name, i) => ({
+              path: `/m/${name}.wav`,
+              separator: false,
+              meta: {},
+              contentId: `4${i + 1}`,
+            })),
+          ),
         },
       }),
       cues: {
@@ -17454,6 +17458,28 @@ describe('App background measuring', () => {
     expect(screen.getByTestId('analyze-quality')).not.toHaveAccessibleName(
       i18n.t('header.allAnalyzed'),
     )
+  })
+
+  // Several rows picked have only their own grids checked: counted against the whole playlist
+  // they never added up, and the button offered to analyse what already was.
+  it('calls the selected tracks analysed once theirs are, though the playlist has more', async () => {
+    openRekordbox(false, ['a', 'b', 'c'])
+    const client = await renderApp()
+    fireEvent.click(await screen.findByTestId('source-rail-rekordbox'))
+    fireEvent.click(await screen.findByTestId('source-node-f'))
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(3))
+    // A library reopened with its quality known, so the grids are all that is left to count.
+    act(() => {
+      for (const name of ['a', 'b', 'c'])
+        client.setQueryData(['spectrumVerdict', `/m/${name}.wav`], {
+          cutoffHz: 16000,
+          sampleRateHz: 44100,
+        })
+    })
+    fireEvent.click(screen.getAllByTestId('track-row')[0])
+    fireEvent.click(screen.getAllByTestId('track-row')[1], { shiftKey: true })
+    await waitFor(() => expect(screen.getByTestId('analyze-quality')).toBeDisabled())
+    expect(screen.getByTestId('analyze-quality')).toHaveAccessibleName(i18n.t('header.allAnalyzed'))
   })
 })
 

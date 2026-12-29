@@ -8261,15 +8261,21 @@ export default function App(): React.JSX.Element {
   // Gates the Analyze button: the sweep works on the bulk rows, so it's "done" (disabled)
   // once every one is measured — not the hidden ones. Change the filter to reveal
   // unanalysed tracks and the button re-enables. O(N), memoised over the visible set.
+  // Selected rows come without their verdicts, which only the rows of tracksView carry.
+  const bulkVerdicts = useMemo(() => {
+    if (bulkTracks === listedTracks) return listedTracks
+    const ids = new Set(bulkTracks.map((t) => t.id))
+    return tracksView.filter((t) => ids.has(t.id))
+  }, [bulkTracks, listedTracks, tracksView])
   const allAnalyzed = useMemo(
     () =>
-      !bulkTracks.some(needsAnalysis) &&
-      gridChecks.done >= gridEntries.length &&
+      !bulkVerdicts.some(needsAnalysis) &&
+      gridChecks.done >= checkedGridEntries.length &&
       libraryCopyVerdicts.done >= libraryCopyVerdicts.total,
     [
-      bulkTracks,
+      bulkVerdicts,
       gridChecks.done,
-      gridEntries.length,
+      checkedGridEntries.length,
       libraryCopyVerdicts.done,
       libraryCopyVerdicts.total,
     ],
