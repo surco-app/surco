@@ -673,3 +673,14 @@ describe('a secondary button is a bare word in the accent, windows included', ()
     expect(exportedClasses.has('DIALOG_CANCEL')).toBe(false)
   })
 })
+
+const source = (file: string): string => readFileSync(join(root, file), 'utf8')
+
+describe('text lands on whole pixels, so a line is the same height wherever it is used', () => {
+  it.each([
+    ['label', 16],
+    ['section', 20],
+  ])('gives text-%s a line of its own instead of the one of whatever holds it', (size, px) => {
+    expect(source('index.css')).toContain(`--text-${size}--line-height: ${px}px;`)
+  })
+})

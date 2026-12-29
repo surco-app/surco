@@ -48,6 +48,7 @@ Verde, ámbar y rojo (`good`, `warn`, `danger`) solo dicen un estado. Nunca ador
 
 - El énfasis llega hasta seminegrita.
 - Las cifras llevan `tabular-nums`.
+- `text-label` va sobre 16 px de línea y `text-section` sobre 20, para que ningún texto caiga en medio píxel.
 - Esquinas de 4 px en una fila de menú, 6 en un control pequeño, 8 en un campo, un botón o una gráfica, 12 en un panel flotante y 16 en una ventana.
 - Tres duraciones (120, 200 y 240 ms) y una sola curva.
 - Un control apagado baja al 40 %.
