@@ -543,6 +543,9 @@
     "preparedMany_one": "{{count}} pista és a Preparació",
     "preparedMany_other": "{{count}} pistes són a Preparació",
     "alreadyPrepared": "Ja era a Preparació",
+    "unprepared": "{{title}} ja no és a Preparació",
+    "unpreparedMany_one": "{{count}} pista ja no és a Preparació",
+    "unpreparedMany_other": "{{count}} pistes ja no són a Preparació",
     "prepareFailed": "No s'ha pogut desar Preparació"
   },
   "newTracks": {
@@ -3435,6 +3438,7 @@
       "takeTo": "Portar a",
       "insertSeparator": "Inserir un separador a sobre",
       "removeFrom": "Treure de «{{name}}»",
+      "removeFromPrepare": "Treure de Preparació",
       "removeSeparatorAbove": "Treure el separador de sobre"
     },
     "editVirtualdj": {

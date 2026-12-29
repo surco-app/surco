@@ -1313,4 +1313,16 @@ describe('TrackContextMenu Prepare', () => {
     renderMenu({ playlist, prepare: { inside: true, shortcut: 'P', onPick: vi.fn() } })
     expect(screen.queryByTestId('track-menu-prepare-key')).toBeNull()
   })
+
+  it('says Remove from Prepare inside it, once and with no key', () => {
+    const onPick = vi.fn()
+    renderMenu({ playlist, prepare: { inside: true, shortcut: 'P', onPick } })
+    expect(screen.getByTestId('track-menu-prepare-label')).toHaveTextContent(
+      i18n.t('sources.menu.removeFromPrepare'),
+    )
+    expect(screen.queryByTestId('track-menu-prepare-key')).toBeNull()
+    expect(screen.queryByTestId('track-menu-remove')).toBeNull()
+    fireEvent.click(screen.getByTestId('track-menu-prepare'))
+    expect(onPick).toHaveBeenCalledOnce()
+  })
 })

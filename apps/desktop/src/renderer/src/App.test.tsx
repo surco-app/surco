@@ -7833,6 +7833,144 @@ describe('App source playlists', () => {
         expect(store.lists().rekordbox).toEqual([{ contentId: 'c-l1', path: inProgram }]),
       )
     })
+
+    const full = () =>
+      fakePrepare({
+        rekordbox: [{ path: '/m/a.wav' }, { path: '/m/b.wav' }, { path: '/m/c.wav' }],
+      })
+    const shown = () => titles().map((text) => Object.values(TITLES).find((t) => text?.includes(t)))
+    const inPrepare = async (store = full(), over: Record<string, unknown> = {}) => {
+      await open(store, over)
+      fireEvent.click(await screen.findByTestId(`source-node-${PREPARE_ID}`))
+      await waitFor(() => expect(shown()).toEqual(['Alpha', 'Bravo', 'Charlie']))
+      await waitFor(() => expect(screen.queryByTestId('track-separator-s1')).toBeNull())
+      return store
+    }
+    const unprepared = (title: string) => i18n.t('notices.unprepared', { title })
+    const undo = (said: string) =>
+      fireEvent.click(within(noticeSaying(said)).getByTestId('app-notice-action'))
+
+    it.each(['Backspace', 'Delete'])(
+      'takes the focused row out with %s and puts it back in its place on Undo',
+      async (key) => {
+        const store = await inPrepare()
+        pickOnly('Bravo')
+        row('Bravo').focus()
+        fireEvent.keyDown(row('Bravo'), { key })
+        await waitFor(() => expect(shown()).toEqual(['Alpha', 'Charlie']))
+        await waitFor(() => expect(noticeSaying(unprepared('Bravo'))).toBeDefined())
+        await waitFor(() => expect(row('Charlie')).toHaveFocus())
+        undo(unprepared('Bravo'))
+        await waitFor(() => expect(shown()).toEqual(['Alpha', 'Bravo', 'Charlie']))
+        expect(paths(store)).toEqual(['/m/a.wav', '/m/b.wav', '/m/c.wav'])
+      },
+    )
+
+    it('takes several out at once without asking', async () => {
+      await inPrepare()
+      pickOnly('Alpha')
+      fireEvent.click(row('Charlie'), { ctrlKey: true })
+      row('Alpha').focus()
+      fireEvent.keyDown(row('Alpha'), { key: 'Delete' })
+      await waitFor(() => expect(shown()).toEqual(['Bravo']))
+      expect(screen.queryByTestId('confirm-message')).toBeNull()
+      const said = i18n.t('notices.unpreparedMany', { count: 2 })
+      await waitFor(() => expect(noticeSaying(said)).toBeDefined())
+      undo(said)
+      await waitFor(() => expect(shown()).toEqual(['Alpha', 'Bravo', 'Charlie']))
+    })
+
+    it('takes them out from the menu and from the remove command too', async () => {
+      const store = await inPrepare()
+      pickOnly('Alpha')
+      fireEvent.contextMenu(row('Alpha'))
+      fireEvent.click(await screen.findByTestId('track-menu-prepare'))
+      await waitFor(() => expect(paths(store)).toEqual(['/m/b.wav', '/m/c.wav']))
+      await waitFor(() => expect(shown()).toEqual(['Bravo', 'Charlie']))
+      pickOnly('Charlie')
+      await openPalette()
+      const entry = document.getElementById('palette-option-remove') as HTMLElement
+      expect(entry).toHaveTextContent(i18n.t('sources.menu.removeFromPrepare'))
+      fireEvent.click(entry)
+      await waitFor(() => expect(paths(store)).toEqual(['/m/b.wav']))
+      await waitFor(() => expect(shown()).toEqual(['Bravo']))
+    })
+
+    it('tells when the track could not be taken out', async () => {
+      await inPrepare({ ...full(), remove: async () => null })
+      pickOnly('Alpha')
+      row('Alpha').focus()
+      fireEvent.keyDown(row('Alpha'), { key: 'Delete' })
+      expect(await screen.findByTestId('app-error')).toHaveTextContent(
+        i18n.t('notices.prepareFailed'),
+      )
+      expect(notices()).toHaveLength(0)
+    })
+
+    it('tells when Undo could not put it back', async () => {
+      await inPrepare({ ...full(), restore: async () => false })
+      pickOnly('Alpha')
+      row('Alpha').focus()
+      fireEvent.keyDown(row('Alpha'), { key: 'Delete' })
+      await waitFor(() => expect(noticeSaying(unprepared('Alpha'))).toBeDefined())
+      undo(unprepared('Alpha'))
+      expect(await screen.findByTestId('app-error')).toHaveTextContent(
+        i18n.t('notices.prepareFailed'),
+      )
+    })
+
+    it('never edits the program while tracks go in and out of Prepare', async () => {
+      const editPlaylist = vi.fn<ProgramReads['editPlaylist']>(async () => ({ applied: true }))
+      const store = await open(fakePrepare(), { dj: djReads({ rekordbox: { editPlaylist } }) })
+      pickOnly('Alpha')
+      pressP('Alpha')
+      await waitFor(() => expect(paths(store)).toEqual(['/m/a.wav']))
+      fireEvent.click(await screen.findByTestId(`source-node-${PREPARE_ID}`))
+      await waitFor(() => expect(shown()).toEqual(['Alpha']))
+      row('Alpha').focus()
+      fireEvent.keyDown(row('Alpha'), { key: 'Backspace' })
+      await waitFor(() => expect(paths(store)).toEqual([]))
+      await waitFor(() => expect(noticeSaying(unprepared('Alpha'))).toBeDefined())
+      undo(unprepared('Alpha'))
+      await waitFor(() => expect(paths(store)).toEqual(['/m/a.wav']))
+      expect(editPlaylist).not.toHaveBeenCalled()
+    })
+
+    const similar = () => ({
+      getSettings: vi.fn().mockResolvedValue(settings({ similarSound: true })),
+      similar: {
+        status: async () => ({ state: 'ready' }),
+        onStatus: () => () => {},
+        missing: vi.fn().mockResolvedValue([]),
+        rank: vi.fn().mockResolvedValue([{ path: '/m/b.wav', score: 1 }]),
+        fit: vi.fn().mockResolvedValue({}),
+      },
+    })
+
+    it('starts no session from a row of Prepare, which the program does not have', async () => {
+      await open(full())
+      fireEvent.contextMenu(row('Alpha'))
+      expect(await screen.findByTestId('track-menu-start-session')).toBeInTheDocument()
+      fireEvent.keyDown(screen.getByTestId('track-menu-play'), { key: 'Escape' })
+      fireEvent.click(await screen.findByTestId(`source-node-${PREPARE_ID}`))
+      await waitFor(() => expect(screen.queryByTestId('track-separator-s1')).toBeNull())
+      fireEvent.contextMenu(row('Alpha'))
+      expect(await screen.findByTestId('track-menu-play')).toBeInTheDocument()
+      expect(screen.queryByTestId('track-menu-start-session')).toBeNull()
+    })
+
+    it('ranks similar tracks over Prepare without offering to take them out of it', async () => {
+      await inPrepare(full(), similar())
+      fireEvent.contextMenu(row('Alpha'))
+      fireEvent.click(await screen.findByTestId('track-menu-similar'))
+      await screen.findByTestId('active-filter-similar')
+      await waitFor(() => expect(titles()).toHaveLength(2))
+      fireEvent.contextMenu(row('Alpha'))
+      expect(await screen.findByTestId('track-menu-prepare-label')).toHaveTextContent(
+        i18n.t('commands.addToPrepare'),
+      )
+      expect(screen.queryByTestId('track-menu-start-session')).toBeNull()
+    })
   })
 
   describe('where there is no Prepare', () => {

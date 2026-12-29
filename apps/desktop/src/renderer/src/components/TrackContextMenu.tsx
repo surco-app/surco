@@ -676,13 +676,13 @@ export function TrackContextMenu({
           onClick={() => run(() => onStartOver(track))}
         />
       ),
-      prepare && !prepare.inside && (
+      prepare && (
         <MenuItem
           key="prepare"
           onHover={leaveSub}
           testid="track-menu-prepare"
-          label={tr('commands.addToPrepare')}
-          shortcut={prepare.shortcut}
+          label={tr(prepare.inside ? 'sources.menu.removeFromPrepare' : 'commands.addToPrepare')}
+          shortcut={prepare.inside ? undefined : prepare.shortcut}
           onClick={() => run(prepare.onPick)}
         />
       ),
@@ -880,7 +880,7 @@ export function TrackContextMenu({
       ),
     ],
     [
-      !musicTab && !(playlist?.openName != null && playlist.onRemove) && (
+      !musicTab && !prepare?.inside && !(playlist?.openName != null && playlist.onRemove) && (
         <MenuItem
           key="remove"
           onHover={leaveSub}

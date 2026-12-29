@@ -543,6 +543,9 @@
     "preparedMany_one": "{{count}} brano è in Preparazione",
     "preparedMany_other": "{{count}} brani sono in Preparazione",
     "alreadyPrepared": "Già in Preparazione",
+    "unprepared": "{{title}} non è più in Preparazione",
+    "unpreparedMany_one": "{{count}} brano non è più in Preparazione",
+    "unpreparedMany_other": "{{count}} brani non sono più in Preparazione",
     "prepareFailed": "Impossibile salvare Preparazione"
   },
   "newTracks": {
@@ -3435,6 +3438,7 @@
       "takeTo": "Porta in",
       "insertSeparator": "Inserisci separatore sopra",
       "removeFrom": "Togli da «{{name}}»",
+      "removeFromPrepare": "Togli da Preparazione",
       "removeSeparatorAbove": "Togli il separatore sopra"
     },
     "editVirtualdj": {

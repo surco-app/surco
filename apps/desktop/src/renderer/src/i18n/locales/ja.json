@@ -543,6 +543,9 @@
     "preparedMany_one": "{{count}} トラックを準備に追加しました",
     "preparedMany_other": "{{count}} トラックを準備に追加しました",
     "alreadyPrepared": "すでに準備にあります",
+    "unprepared": "{{title}} を準備から削除しました",
+    "unpreparedMany_one": "{{count}} トラックを準備から削除しました",
+    "unpreparedMany_other": "{{count}} トラックを準備から削除しました",
     "prepareFailed": "準備を保存できませんでした"
   },
   "newTracks": {
@@ -3435,6 +3438,7 @@
       "takeTo": "移す",
       "insertSeparator": "上に区切り線を挿入",
       "removeFrom": "「{{name}}」から削除",
+      "removeFromPrepare": "準備から削除",
       "removeSeparatorAbove": "上の区切り線を削除"
     },
     "editVirtualdj": {

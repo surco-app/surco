@@ -39,7 +39,7 @@ import { pairsOfBlocks } from '../../shared/matchingBlocks'
 import { type PairSuggestion, pairKey } from '../../shared/matchingSuggestions'
 import { emptyMetadata } from '../../shared/metadata'
 import { type CommentMode, phrasedComment } from '../../shared/phraseCount'
-import { PREPARE_ID, type PreparedTrack } from '../../shared/prepare'
+import { PREPARE_ID, type PreparedTrack, samePrepared } from '../../shared/prepare'
 import { RECENTLY_ADDED_ID } from '../../shared/recentlyAdded'
 import type { ReplaceShift } from '../../shared/replaceShift'
 import { blockRefs } from '../../shared/separatorRefs'
@@ -6047,15 +6047,43 @@ export default function App(): React.JSX.Element {
       )
     },
   )
+  const noticeTitle = (track: TrackItem): string => track.meta.title || track.listLabel
+  const removeFromPrepare = useStableCallback(
+    async (targets: TrackItem[], onRemoved?: () => void): Promise<void> => {
+      if (!sourceProgram) return
+      const program = sourceProgram
+      const sent = targets.map(preparedOf)
+      const removal = window.api.prepare.remove(program, sent)
+      // Before the list lands without them, while the neighbouring row is still where it was.
+      onRemoved?.()
+      const removed = await removal
+      if (removed === null) {
+        toastReporter.reportError(tr('notices.prepareFailed'))
+        return
+      }
+      if (removed.length === 0) return
+      offerUndo(
+        removed.length === 1
+          ? tr('notices.unprepared', {
+              title: noticeTitle(targets[sent.findIndex((t) => samePrepared(t, removed[0]))]),
+            })
+          : tr('notices.unpreparedMany', { count: removed.length }),
+        async () => {
+          if (!(await window.api.prepare.restore(program, removed)))
+            toastReporter.reportError(tr('notices.prepareFailed'))
+        },
+        'prepare',
+      )
+    },
+  )
   const addToPrepare = useStableCallback((rowKey: string | null) => {
     if (!sourceProgram) return
     const targets = prepareTargets(rowKey)
     if (targets.length === 0) return
     const sent = targets.map(preparedOf)
-    void sendToPrepare(sourceProgram, sent, (added) => {
-      const track = targets[sent.findIndex((t) => t.path === added.path)]
-      return track.meta.title || track.listLabel
-    })
+    void sendToPrepare(sourceProgram, sent, (added) =>
+      noticeTitle(targets[sent.findIndex((t) => t.path === added.path)]),
+    )
   })
   const removeMatchingPartner = useStableCallback((partner: MatchingPartner) => {
     if (!selected) return
@@ -6184,6 +6212,7 @@ export default function App(): React.JSX.Element {
   // A Similar to list opened in Matching lists a ranking, not its blocks: removing a row
   // there must not empty a block of pairs.
   const matchingOpen = browser.playlist?.id === MATCHING_ID && similarTo === null
+  const inPrepare = browser.playlist?.id === PREPARE_ID && similarTo === null
   const confirmRemoveFromMatching = (
     edits: MatchingEdit[],
     count: number,
@@ -7430,8 +7459,9 @@ export default function App(): React.JSX.Element {
   const removeSeparator = useStableCallback((key: string) => {
     void removeFromRekordbox([key])
   })
-  const removeLabel =
-    matchingOpen && browser.playlist
+  const removeLabel = inPrepare
+    ? tr('sources.menu.removeFromPrepare')
+    : matchingOpen && browser.playlist
       ? tr('sources.menu.removeFrom', { name: browser.playlist.name })
       : removablePlaylist
         ? tr('sources.menu.removeFrom', { name: removablePlaylist.name })
@@ -7496,11 +7526,13 @@ export default function App(): React.JSX.Element {
   // by row, as in the program; everywhere else a row is its track.
   const removeTargets = useStableCallback(
     (targets: TrackItem[], rows: readonly string[], onRemoved?: () => void): void =>
-      matchingOpen
-        ? removeFromMatching(targets, onRemoved)
-        : removablePlaylist
-          ? removeFromPlaylist(rows, onRemoved)
-          : dropFromList(targets, onRemoved),
+      inPrepare
+        ? void removeFromPrepare(targets, onRemoved)
+        : matchingOpen
+          ? removeFromMatching(targets, onRemoved)
+          : removablePlaylist
+            ? removeFromPlaylist(rows, onRemoved)
+            : dropFromList(targets, onRemoved),
   )
   const insertSeparatorAt = useStableCallback((key: string) => {
     const beforeLinkId = playlistScope?.rowLinkOf.get(key)
@@ -7635,7 +7667,6 @@ export default function App(): React.JSX.Element {
   const readConvertLabel = useStableCallback(
     () => editorConvertLabelRef.current || tr('commands.processCurrent'),
   )
-  const inPrepare = browser.playlist?.id === PREPARE_ID && similarTo === null
   const renderTrackMenu = useStableCallback(
     (menu: TrackMenuState, close: () => void): React.ReactNode => {
       const unmatch = unmatchPairOf(menu)
@@ -7666,7 +7697,12 @@ export default function App(): React.JSX.Element {
           onSearchWeb={searchTrackWeb}
           onOpenDiscogs={discogsReleasePage(menu.track.meta) ? openDiscogsPage : undefined}
           onStartOver={startOverTrack}
-          onStartSession={sessionProgram && browser.playlist ? openSessionFromTrack : undefined}
+          onStartSession={
+            // Prepare is Surco's own list: a session started from its id would read it empty.
+            sessionProgram && browser.playlist && browser.playlist.id !== PREPARE_ID
+              ? openSessionFromTrack
+              : undefined
+          }
           onMatch={
             matchBlock
               ? () => void runMatchingEdits(matchBlock)
@@ -7706,7 +7742,8 @@ export default function App(): React.JSX.Element {
               ? {
                   inside: inPrepare,
                   shortcut: hintFor('add-to-prepare'),
-                  onPick: () => addToPrepare(menu.rowKey),
+                  onPick: () =>
+                    inPrepare ? removeFromList(menu.rowKey) : addToPrepare(menu.rowKey),
                 }
               : undefined
           }
