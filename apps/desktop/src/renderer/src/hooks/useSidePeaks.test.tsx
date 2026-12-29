@@ -106,6 +106,14 @@ describe('useSidePeaks', () => {
     expect(gain()).toBeUndefined()
   })
 
+  // Nothing reads the recording for songs taken off the list, so nothing would ever land.
+  it('is not measuring a side whose songs are all off the list', () => {
+    const { result } = mount([track('rec')])
+    act(() => result.current.add(side))
+    expect(result.current.gainOf(result.current.sides[0])).toBeUndefined()
+    expect(sidePeaks).not.toHaveBeenCalled()
+  })
+
   it('has no gain to give for a side that could not be measured', async () => {
     sidePeaks.mockRejectedValue(new Error('unreadable'))
     const { result } = mount()

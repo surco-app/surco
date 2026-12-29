@@ -170,7 +170,10 @@ export function useSidePeaks({ sides, tracks, updateTrack }: Params): {
   const gainOf = (side: Side): number | 'measuring' | undefined => {
     const uses = usesWholeSide(side)
     const path = tracks.find((t) => t.id === side.recordingId)?.inputPath
-    if (!path || !uses.some(Boolean)) return undefined
+    // As the effect above asks: nothing is read for songs that are off the list.
+    const listed = new Set(tracks.map((t) => t.id))
+    if (!path || !side.songs.some((song, i) => uses[i] && listed.has(song.trackId)))
+      return undefined
     const peaks = measured.current.get(measureKey(path, sidePieces(side)))
     if (peaks === 'failed') return undefined
     return peaks ? (wholeSideGain(peaks, uses) ?? undefined) : 'measuring'
