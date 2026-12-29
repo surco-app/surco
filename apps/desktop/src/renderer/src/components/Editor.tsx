@@ -229,6 +229,7 @@ import { EDITOR_SCROLL, SECTION_ROOT, SectionStripContext } from './SectionStrip
 import { SpectrumGlimpse } from './SpectrumGlimpse'
 import { LIFT_MOVED } from './ToastStack'
 import { Tooltip } from './Tooltip'
+import { trackInfoOf } from './TrackHeading'
 import { TrimSection } from './TrimSection'
 import { wrapTab } from './useFocusTrap'
 
@@ -2994,14 +2995,7 @@ export const Editor = memo(function Editor({
                             cue={rekordboxCue}
                             open={sectionOpen.cues}
                             onToggle={() => setSectionOpen('cues', !sectionOpen.cues)}
-                            track={{
-                              title: item.meta.title || item.listLabel,
-                              artist: item.meta.artist,
-                              bpm: item.meta.bpm,
-                              key: item.meta.key,
-                              cover:
-                                item.coverUrl ?? item.embeddedCover ?? item.sourcePreview?.coverUrl,
-                            }}
+                            track={trackInfoOf(item)}
                             onJumpBars={onCueJumpBars}
                             onQuantize={onCueQuantize}
                             onGridMagnet={onCueGridMagnet}
@@ -3150,6 +3144,7 @@ export const Editor = memo(function Editor({
                             onToggle={() => setSectionOpen('trim', !trimOpen)}
                             onChange={(trim) => onChange({ trim })}
                             inputPath={item.inputPath}
+                            item={item}
                             format={format}
                             durationSec={item.duration}
                             onSplitSide={onSplitSide}
@@ -3179,6 +3174,7 @@ export const Editor = memo(function Editor({
                               else onChange({ declick: d })
                             }}
                             inputPath={item.inputPath}
+                            item={item}
                             selectedCount={selectedTracks?.length ?? 1}
                             format={format}
                             trim={item.trim}

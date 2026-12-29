@@ -1,12 +1,10 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
-import type React from 'react'
-import { useEffect } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { SpectrumResult } from '../../../shared/types'
 import '../i18n'
-import { resetEditorSections, useMaximizedSection } from '../hooks/useEditorSections'
+import { resetEditorSections } from '../hooks/useEditorSections'
 import { Spectrogram } from './Spectrogram'
 
 afterEach(() => {
@@ -162,25 +160,15 @@ describe('Spectrogram evidence band', () => {
   })
 })
 
-describe('Spectrogram maximized height', () => {
-  // A tiny harness that flips the shared maximize store to the quality section, the way a
-  // SectionHeader's maximize button does, then renders the spectrogram under it.
-  function Maximized(): React.JSX.Element {
-    const { setMaximized } = useMaximizedSection()
-    useEffect(() => setMaximized('quality'), [setMaximized])
-    return <Spectrogram spectrum={base} />
-  }
-
-  it('lets the image fill its box while maximized instead of a fixed short strip', () => {
-    render(<Maximized />)
-    const img = screen.getByTestId('spectrogram')
-    expect(img).toHaveAttribute('data-tall', 'true')
+describe('Spectrogram height', () => {
+  it('fills the height left over when asked to, instead of a fixed short strip', () => {
+    render(<Spectrogram spectrum={base} fill />)
+    expect(screen.getByTestId('spectrogram-frame')).toHaveAttribute('data-fill', 'true')
   })
 
-  it('keeps the compact fixed height when not maximized', () => {
+  it('keeps the compact fixed height otherwise', () => {
     render(<Spectrogram spectrum={base} />)
-    const img = screen.getByTestId('spectrogram')
-    expect(img).toHaveAttribute('data-tall', 'false')
+    expect(screen.getByTestId('spectrogram-frame')).not.toHaveAttribute('data-fill')
   })
 })
 

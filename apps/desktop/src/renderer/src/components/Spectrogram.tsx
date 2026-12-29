@@ -2,7 +2,6 @@ import type React from 'react'
 import { useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { SpectrumResult } from '../../../shared/types'
-import { useMaximizedSection } from '../hooks/useEditorSections'
 import type { useSkeletonHandoff } from '../hooks/useSkeletonHandoff'
 import { useSpectrumDuotone } from '../hooks/useSpectrumDuotone'
 import { cutoffLabel, formatKHz } from '../lib/quality'
@@ -18,6 +17,7 @@ export function Spectrogram({
   spectrum,
   transcoded = false,
   handoff,
+  fill = false,
 }: {
   spectrum: SpectrumResult
   handoff?: ReturnType<typeof useSkeletonHandoff>
@@ -25,10 +25,12 @@ export function Spectrogram({
   // cutoff line reads as a wall. The caller (QualitySection) already resolves this from
   // the container + knee, so the picture reuses that verdict rather than recomputing it.
   transcoded?: boolean
+  // Takes the height left over on the whole window. The frequency marks are placed by percent of
+  // this same box, so they grow with the picture.
+  fill?: boolean
 }): React.JSX.Element {
   const { t: tr, i18n } = useTranslation()
   const ramp = useSpectrumDuotone()
-  const { maximized } = useMaximizedSection()
   // Per-instance, because `url(#id)` resolves to the FIRST matching filter in the
   // document: two pictures sharing one id means one recolors through the other's ramp,
   // and the ramps differ by theme. Two do coexist for real — the editor remounts per
@@ -36,14 +38,6 @@ export function Spectrogram({
   // portal appended to document.body, i.e. after any inline one. The colons useId puts
   // in its value are not valid in a url() fragment, so strip them.
   const filterId = `spectrum-duotone-${useId().replace(/:/g, '')}`
-  // Maximized, the Audio Quality box fills the window; the image must grow with it so the
-  // frequency marks (positioned by percent of this box) and the picture keep the same
-  // height. Fixed at h-80 while maximized, the picture flattened into a thin band stretched
-  // across the window — the "waveform smeared across the background" report. A viewport
-  // height (not h-full, which would need the whole portal→section chain to be a flex column)
-  // grows the box to most of the window the same way the maximized trim does.
-  const tall = maximized === 'quality'
-  const heightClass = tall ? 'h-[70vh]' : 'h-80'
   // The top of what is shown. Everything that reads the axis scales against this one number,
   // and the picture, which can run higher, is drawn taller than its frame from the bottom up.
   const topHz = spectrumViewTopHz(spectrum)
@@ -79,7 +73,8 @@ export function Spectrogram({
     // biome-ignore lint/a11y/noStaticElementInteractions: a pointer-only crosshair that reads the frequency under the cursor on a decorative spectrogram — there is no keyboard analogue and it carries no semantics, the value is informational for the eye following the mouse
     <div
       data-testid="spectrogram-frame"
-      className={`relative w-full overflow-hidden rounded-lg bg-[var(--color-spectrum-floor)] ${heightClass}`}
+      data-fill={fill || undefined}
+      className={`relative w-full overflow-hidden rounded-lg bg-[var(--color-spectrum-floor)] ${fill ? 'min-h-0 flex-1' : 'h-80'}`}
       onMouseMove={onMove}
       onMouseLeave={() => setHover(null)}
     >
@@ -100,7 +95,6 @@ export function Spectrogram({
         </svg>
         <img
           data-testid="spectrogram"
-          data-tall={tall}
           // undefined, not '', when there's no rendered image yet: an empty src makes the
           // browser refetch the whole page.
           src={spectrum.image || undefined}

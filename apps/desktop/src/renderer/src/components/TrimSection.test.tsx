@@ -3,6 +3,7 @@ import '@testing-library/jest-dom/vitest'
 import { type QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import type React from 'react'
+import { useEffect } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { WaveformResult } from '../../../shared/types'
 import { resetEditorSections, useMaximizedSection } from '../hooks/useEditorSections'
@@ -21,7 +22,10 @@ vi.hoisted(() => {
   ;(globalThis.window as unknown as { api: unknown }).api = { platform: 'darwin' }
 })
 
+import type { TrackItem } from '../types'
 import { TrimSection } from './TrimSection'
+
+const TRACK = { inputPath: '/in/track.wav', meta: { title: 'Dusty' } } as TrackItem
 
 // jsdom has no canvas 2D context, so the real drawer bails early anyway; spying on it
 // is what lets a test assert WHICH slice of the decoded peaks the lane asked for.
@@ -101,6 +105,7 @@ function section(over: Partial<React.ComponentProps<typeof TrimSection>> = {}): 
         onToggle={() => {}}
         onChange={() => {}}
         inputPath="/in/track.wav"
+        item={TRACK}
         format="aiff"
         {...over}
       />
@@ -124,9 +129,12 @@ describe('TrimSection', () => {
     )
     const lane = await screen.findByTestId('trim-lane-start', undefined, { timeout: 3000 })
     expect(lane).toHaveAttribute('height', '96')
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(600)
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(500)
     act(() => screen.getByTestId('maximize-trim').click())
     const tall = screen.getByTestId('trim-lane-start')
     expect(Number(tall.getAttribute('height'))).toBeGreaterThan(96)
+    vi.restoreAllMocks()
   })
 
   it('draws a wave already decoded on disk before its live probe answers', async () => {
@@ -362,6 +370,17 @@ describe('TrimSection', () => {
       .map(Number)
     // Sanidad: el paneo llegó de verdad más allá del corte.
     expect(from).toBeGreaterThan(9.7)
+    expect(screen.queryByTestId('trim-handle-start')).not.toBeInTheDocument()
+  })
+
+  // Sin corte puesto la línea está en el filo de la pista, y desde la tira de la canción se
+  // llega lejos de él de un solo gesto.
+  it('hides the line of an uncut end too when the lane is taken away from it', async () => {
+    render(section())
+    expect(await screen.findByTestId('trim-handle-start')).toBeInTheDocument()
+    for (let i = 0; i < 10; i++) {
+      fireEvent.wheel(screen.getByTestId('trim-overlay-start'), { deltaX: 300, deltaY: 0 })
+    }
     expect(screen.queryByTestId('trim-handle-start')).not.toBeInTheDocument()
   })
 
@@ -1755,5 +1774,66 @@ describe('TrimSection split entry', () => {
     const slot = await screen.findByTestId('trim-cue-slot')
     expect(slot).toContainElement(screen.getByTestId('trim-split-side'))
     expect(slot).toContainElement(screen.getByTestId('trim-cue-warning'))
+  })
+})
+
+// The two lanes stopped at 360 px and left half the window empty under them.
+describe('TrimSection on the whole window', () => {
+  function Maximize(): null {
+    const { setMaximized } = useMaximizedSection()
+    useEffect(() => setMaximized('trim'), [setMaximized])
+    return null
+  }
+  const mount = (over: Partial<React.ComponentProps<typeof TrimSection>> = {}): void => {
+    render(
+      <>
+        <Maximize />
+        {section(over)}
+      </>,
+    )
+  }
+
+  it('says which track it is and keeps every control', async () => {
+    mount({ value: { startSec: 5 }, durationSec: 600, onSplitSide: () => {} })
+    expect(await screen.findByTestId('maximized-heading')).toHaveTextContent('Dusty')
+    for (const id of [
+      'trim-line',
+      'trim-line-action',
+      'trim-cut-time-start',
+      'trim-cut-time-end',
+      'trim-audition-end',
+      'trim-context-start',
+      'trim-split-side',
+    ])
+      expect(await screen.findByTestId(id)).toBeInTheDocument()
+  })
+
+  // Two lanes of a few seconds each say nothing of where in the song they are.
+  it('marks on the whole song the two stretches the lanes show', async () => {
+    mount({ value: { startSec: 9.7, endSec: 90.3 } })
+    await screen.findByTestId('trim-overview')
+    // 100 s of track, ±5 s round each cut.
+    const [start, end] = await screen.findAllByTestId('trim-overview-window')
+    expect(Number.parseFloat(start.style.left)).toBeCloseTo(4.7, 1)
+    expect(Number.parseFloat(end.style.left)).toBeCloseTo(85.3, 1)
+    expect(Number.parseFloat(start.style.width)).toBeCloseTo(10, 1)
+  })
+
+  it('moves the nearer lane from there, and only that one', async () => {
+    mount()
+    const overview = await screen.findByTestId('trim-overview')
+    overview.getBoundingClientRect = () => ({ left: 0, width: 1000 }) as DOMRect
+    const before = screen.getByTestId('trim-lane-end').getAttribute('data-window')
+    fireEvent(overview, new MouseEvent('pointerdown', { clientX: 300, bubbles: true }))
+    expect(screen.getByTestId('trim-lane-start')).toHaveAttribute('data-window', '25.00-35.00')
+    expect(screen.getByTestId('trim-lane-end')).toHaveAttribute('data-window', before)
+  })
+
+  it('says a wave that failed to decode once, with no strip', async () => {
+    const api = window as unknown as { api: { waveform: unknown } }
+    api.api.waveform = vi.fn().mockResolvedValue(null)
+    mount()
+    expect(await screen.findByTestId('trim-wave-failed')).toBeInTheDocument()
+    expect(screen.queryByTestId('trim-overview')).not.toBeInTheDocument()
   })
 })

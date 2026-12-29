@@ -541,6 +541,12 @@ quita o las pone.
 zoom antes de convertir, y las dos vistas después. En la superpuesta, el fundido ocupa el
 sitio de la frase.
 
+**A toda la ventana** (`MaximizedSection.tsx`), Volumen, Vinilo, Recorte y Calidad se ordenan como el
+editor de cues: la pista, lo encontrado, la onda o el espectro con todo el alto que sobra y los
+controles al pie. Las tres con onda llevan encima una tira con la canción entera. Arrastrarla mueve
+la onda con zoom, y en Recorte mueve el carril más cercano (`WaveOverview.tsx`). Con varias pistas
+seleccionadas no hay onda y la sección no cambia.
+
 La predicción es un espejo deliberado del cálculo real del proceso principal, con los
 mismos clamps y la misma prueba de alcanzabilidad (`predictNormalized`, `lib/quality.ts`).
 No prevé la corrección del techo del párrafo anterior, que depende del fichero codificado;

@@ -7,6 +7,7 @@ import { losesTraktorCues } from '../../../shared/outputFormats'
 import type { DeclickConfig, NormalizeConfig, OutputFormat } from '../../../shared/types'
 import { useConversionLevels } from '../hooks/useConversionLevels'
 import { useDiskCacheSeed } from '../hooks/useDiskCacheSeed'
+import { useMaximizedSection } from '../hooks/useEditorSections'
 import { useTrackLoudness } from '../hooks/useTrackLoudness'
 import { useWaveform } from '../hooks/useWaveform'
 import { normalizeChanged } from '../lib/dirty'
@@ -23,6 +24,7 @@ import {
 } from '../lib/quality'
 import type { TrackItem } from '../types'
 import { FollowSide, type SideFollow } from './FollowSide'
+import { MaximizedSection } from './MaximizedSection'
 import { NormalizeFinding } from './NormalizeFinding'
 import { NormalizePicker } from './NormalizePicker'
 import { SectionBody } from './SectionBody'
@@ -177,6 +179,8 @@ export function NormalizeSection({
 }: Props): React.JSX.Element {
   const { t: tr, i18n } = useTranslation()
   const isMulti = selectedCount > 1
+  // A selection has no wave to give the window to, so it keeps the layout of the column.
+  const full = useMaximizedSection().maximized === 'normalize' && open && !isMulti
   // The before/after pair needs an after: never for an in-place export (the rewritten
   // source leaves no honest "before" to draw), and never in multi-select, where `item` is
   // just the anchor of the selection. Nor for a file made with other settings, which would
@@ -248,6 +252,7 @@ export function NormalizeSection({
   const compareView = useState<CompareView>('side')
   const [toolsSlot, setToolsSlot] = useState<HTMLElement | null>(null)
   const [fadeSlot, setFadeSlot] = useState<HTMLElement | null>(null)
+  const [figuresSlot, setFiguresSlot] = useState<HTMLElement | null>(null)
   // The overlaid pair puts its fade where the sentence goes, which by then only repeats what
   // the figures measured.
   const fading = compare !== null && compareView[0] === 'overlay'
@@ -264,6 +269,91 @@ export function NormalizeSection({
       <Tooltip label={tr('normalize.cueWarning')} />
     </p>
   )
+  const fullWindow = full ? { figuresSlot } : undefined
+  const wave = compare ? (
+    <WaveformCompare
+      inputPath={item.inputPath}
+      outputPath={compare}
+      enabled
+      clipDb={clipDb}
+      splitState={waveSplit}
+      viewState={compareView}
+      toolsSlot={toolsSlot}
+      full={fullWindow}
+      fadeSlot={fadeSlot}
+    />
+  ) : (
+    <WaveformSolo
+      inputPath={item.inputPath}
+      enabled
+      clipDb={clipDb}
+      normalize={value}
+      trimShade={trimShade}
+      trim={item.trim}
+      durationSec={item.duration}
+      splitState={waveSplit}
+      toolsSlot={toolsSlot}
+      full={fullWindow}
+    />
+  )
+  // One sentence at a time in one cell: what the track allows while nothing is picked, and then
+  // what the pick will do.
+  const verdict = (
+    <div
+      data-testid="normalize-verdict"
+      className={`grid text-xs text-fg-muted tabular-nums ${full ? 'items-center' : ''}`}
+    >
+      {/* Raised only while it holds the fade: the emptied sentences lie over it, and an
+      empty slot over them would take the clicks of the suggestion. */}
+      <div
+        ref={setFadeSlot}
+        className={`col-start-1 row-start-1 ${fading ? 'relative z-10' : ''}`}
+      />
+      <NormalizeFinding samplePeakDb={fading ? null : roomPeakDb} onApply={applyRoom} />
+      {showHints && (
+        <Outcome
+          value={value}
+          levels={levels}
+          silent={fading || (value.mode === 'none' && headroomDb(roomPeakDb) !== null)}
+        />
+      )}
+    </div>
+  )
+  if (full)
+    return (
+      <div data-testid="editor-normalize" className="h-full">
+        <MaximizedSection
+          item={item}
+          title={tr('normalize.title')}
+          help={tr('normalize.editorHint')}
+          finding={verdict}
+          figures={<div ref={setFiguresSlot} className="shrink-0" />}
+          controls={
+            <>
+              <div className="flex items-end gap-6">
+                <div ref={optionsRef} className="min-w-0 flex-1">
+                  <NormalizePicker
+                    value={value}
+                    onChange={onChange}
+                    inSide={ofSide !== undefined}
+                    inline
+                  />
+                </div>
+                <span
+                  ref={setToolsSlot}
+                  data-testid="normalize-tools"
+                  className="flex h-8 shrink-0 items-center gap-2"
+                />
+              </div>
+              {ofSide && <FollowSide {...ofSide} testid="follow-side-normalize" />}
+              {losesTraktorCues(format) && cueWarning}
+            </>
+          }
+        >
+          {wave}
+        </MaximizedSection>
+      </div>
+    )
   return (
     <div data-testid="editor-normalize" className={SECTION_ROOT}>
       <SectionHeader
@@ -313,51 +403,8 @@ export function NormalizeSection({
           // The section closes a scrolling editor, so its height may not depend on the option
           // or the measurement: getting shorter would clamp the scroll and move the wave.
           <div className="mt-4">
-            {compare ? (
-              <WaveformCompare
-                inputPath={item.inputPath}
-                outputPath={compare}
-                enabled
-                clipDb={clipDb}
-                splitState={waveSplit}
-                viewState={compareView}
-                toolsSlot={toolsSlot}
-                fadeSlot={fadeSlot}
-              />
-            ) : (
-              <WaveformSolo
-                inputPath={item.inputPath}
-                enabled
-                clipDb={clipDb}
-                normalize={value}
-                trimShade={trimShade}
-                trim={item.trim}
-                durationSec={item.duration}
-                splitState={waveSplit}
-                toolsSlot={toolsSlot}
-              />
-            )}
-            {/* One sentence at a time in one cell: what the track allows while nothing is picked,
-                and then what the pick will do. */}
-            <div
-              data-testid="normalize-verdict"
-              className="mt-2 grid text-xs text-fg-muted tabular-nums"
-            >
-              {/* Raised only while it holds the fade: the emptied sentences lie over it, and an
-                  empty slot over them would take the clicks of the suggestion. */}
-              <div
-                ref={setFadeSlot}
-                className={`col-start-1 row-start-1 ${fading ? 'relative z-10' : ''}`}
-              />
-              <NormalizeFinding samplePeakDb={fading ? null : roomPeakDb} onApply={applyRoom} />
-              {showHints && (
-                <Outcome
-                  value={value}
-                  levels={levels}
-                  silent={fading || (value.mode === 'none' && headroomDb(roomPeakDb) !== null)}
-                />
-              )}
-            </div>
+            {wave}
+            <div className="mt-2">{verdict}</div>
             <div ref={optionsRef} className="mt-3">
               <NormalizePicker value={value} onChange={onChange} inSide={ofSide !== undefined} />
               {ofSide && <FollowSide {...ofSide} testid="follow-side-normalize" />}

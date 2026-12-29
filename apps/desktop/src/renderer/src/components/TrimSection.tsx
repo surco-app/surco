@@ -14,7 +14,9 @@ import { mediaUrl } from '../../../shared/media'
 import { losesTraktorCues } from '../../../shared/outputFormats'
 import { isLosslessFile } from '../../../shared/sideCuts'
 import type { OutputFormat, TrimRange, WaveformResult } from '../../../shared/types'
+import { useBoxRaster } from '../hooks/useBoxRaster'
 import { useDiskCacheSeed } from '../hooks/useDiskCacheSeed'
+import { useMaximizedSection } from '../hooks/useEditorSections'
 import { useSkeletonHandoff } from '../hooks/useSkeletonHandoff'
 import { useWaveform } from '../hooks/useWaveform'
 import { useWaveformWindow } from '../hooks/useWaveformWindow'
@@ -28,22 +30,26 @@ import { formatFixed } from '../lib/numberFormat'
 import { claimKeys } from '../lib/spaceClaim'
 import { detectOnsets, detectTrim, refineOnset, trimThresholdDb } from '../lib/trim'
 import { drawWaveform } from '../lib/waveform'
+import type { TrackItem } from '../types'
+import { MaximizedSection } from './MaximizedSection'
 import { SectionBody } from './SectionBody'
 import { SectionHeader } from './SectionHeader'
 import { SECTION_ROOT } from './SectionStrip'
 import { SectionSubhead } from './SectionSubhead'
+import { useLiftsToasts } from './ToastStack'
 import { Tooltip } from './Tooltip'
 import {
   LANE_CAPTION,
   LANE_CONTROLS,
   LANE_H,
-  LANE_H_TALL,
   LANE_ZOOM,
-  laneHeightClass,
+  laneBoxClass,
+  laneClass,
+  lanesClass,
   TrimSkeleton,
-  useTallLanes,
 } from './TrimSkeleton'
 import { useWaveColors } from './WaveformCompare'
+import { WaveOverview } from './WaveOverview'
 import { ZoomStepper } from './ZoomStepper'
 
 // A handle can never cross to within a second of the other: a trim that eats the
@@ -93,6 +99,8 @@ interface Props {
   onToggle: () => void
   onChange: (trim: TrimRange | undefined) => void
   inputPath: string
+  // Which track it is, said when the section covers the list and the editor.
+  item: TrackItem
   format: OutputFormat
   durationSec?: number
   // Opens the window that cuts a recorded side into its tracks.
@@ -220,7 +228,7 @@ function TrimLine({
     onClear()
   }
   return (
-    <div className="mb-1.5 grid min-h-6 text-xs tabular-nums">
+    <div className="grid min-h-6 text-xs tabular-nums">
       <div data-testid="trim-line-sizer" aria-hidden="true" className={`invisible ${LINE_ROW}`}>
         <span className="min-w-0">{removal(WIDEST, widestTime, widestTime)}</span>
         <span className={LINE_ACTION}>{clearLabel(true)}</span>
@@ -286,6 +294,7 @@ function Lane({
   overlayRef,
   tr,
   handoff,
+  fill,
 }: {
   side: Side
   wave: WaveformResult | null | undefined
@@ -318,6 +327,8 @@ function Lane({
   overlayRef: React.RefObject<HTMLDivElement | null>
   tr: (key: string, opts?: Record<string, unknown>) => string
   handoff: ReturnType<typeof useSkeletonHandoff>
+  // Takes the height left over instead of a fixed one.
+  fill: boolean
 }): React.JSX.Element {
   const { i18n } = useTranslation()
   const waveColor = useWaveColors().after
@@ -381,11 +392,17 @@ function Lane({
     overlay.addEventListener('wheel', onWheel, { passive: false })
     return () => overlay.removeEventListener('wheel', onWheel)
   }, [overlayRef])
-  const tall = useTallLanes()
+  // The controls of a lane come with its wave, after the section has already told the toasts.
+  useLiftsToasts()
+  const boxRef = useRef<HTMLDivElement>(null)
+  const raster = useBoxRaster(boxRef, fill)
+  const canvasW = raster?.width ?? LANE_RASTER
+  const canvasH = raster?.height ?? LANE_H
   useEffect(() => {
     const canvas = canvasRef.current
     if (!canvas) return
-    canvas.height = tall ? LANE_H_TALL : LANE_H
+    canvas.width = canvasW
+    canvas.height = canvasH
     // While the window decodes, the overview's peaks stand in for the same stretch
     // — coarse, but the lane is never blank and never lies about WHERE it is.
     if (win) {
@@ -412,7 +429,7 @@ function Lane({
       rms: wave.rms,
       window: { from: fromSec / durationSec, to: toSec / durationSec },
     })
-  }, [win, wave, fromSec, toSec, durationSec, waveColor, tall])
+  }, [win, wave, fromSec, toSec, durationSec, waveColor, canvasW, canvasH])
 
   // Lane-relative: 0% is fromSec, 100% is toSec.
   const pct = (sec: number): number => ((sec - fromSec) / spanSec) * 100
@@ -428,7 +445,7 @@ function Lane({
   // Never hidden while the handle is held: a drag can legitimately carry the cut past
   // the lane edge (that is how a bound is dropped back onto the track's own start), and
   // yanking the element out of the DOM mid-gesture kills the pointer capture with it.
-  const cutOnScreen = grabbed || cutSec === undefined || (cutPct >= -1 && cutPct <= 101)
+  const cutOnScreen = grabbed || (cutPct >= -1 && cutPct <= 101)
   // The dropped audio, shaded: for the head lane everything BEFORE the cut, for the
   // tail lane everything after — the kept audio stays lit.
   const shadeWidth =
@@ -437,20 +454,20 @@ function Lane({
       : Math.max(0, Math.min(100, 100 - pct(cut)))
 
   return (
-    <div className="min-w-0 flex-1">
+    <div className={laneClass(fill)}>
       <div className={LANE_CAPTION} {...handoff}>
         <SectionSubhead>{tr(side === 'start' ? 'trim.laneStart' : 'trim.laneEnd')}</SectionSubhead>
       </div>
       {/* The field sits on the box, not the canvas, and the skeleton draws it too: on arrival
           the wave and its handles fade in while the box itself stays put. */}
-      <div className="relative rounded-lg bg-[var(--color-field)]">
+      <div ref={boxRef} className={laneBoxClass(fill)}>
         <canvas
           ref={canvasRef}
           data-testid={`trim-lane-${side}`}
           data-window={`${fromSec.toFixed(2)}-${toSec.toFixed(2)}`}
-          width={LANE_RASTER}
-          height={LANE_H}
-          className={`block ${laneHeightClass(tall)} w-full rounded-lg`}
+          width={canvasW}
+          height={canvasH}
+          className="absolute inset-0 block h-full w-full rounded-lg"
           {...handoff}
         />
         <div
@@ -581,7 +598,12 @@ function Lane({
           The nudge trio (arrows + time field) is boxed as one unit so it never splits
           mid-cluster; audition/clear and the zoom stepper are already single units. Every unit
           keeps its width in every state, so what wraps depends on the panel alone. */}
-      <div data-testid={`trim-controls-${side}`} className={LANE_CONTROLS} {...handoff}>
+      <div
+        data-testid={`trim-controls-${side}`}
+        data-toast-lift={fill || undefined}
+        className={LANE_CONTROLS}
+        {...handoff}
+      >
         {/* The cut's own time, and the place to set it: type the second you want,
             or step it a frame at a time with the arrows either side — the same nudge
             the field's arrow keys do, for the hand that stays on the mouse. Boxed so the
@@ -719,11 +741,14 @@ export function TrimSection({
   onToggle,
   onChange,
   inputPath,
+  item,
   format,
   durationSec: trackDurationSec,
   onSplitSide,
 }: Props): React.JSX.Element {
   const { t: tr, i18n } = useTranslation()
+  const waveColor = useWaveColors().after
+  const full = useMaximizedSection().maximized === 'trim' && open
   useDiskCacheSeed('waveform', inputPath, open)
   const { data: wave } = useWaveform(inputPath, open)
   const loading = open && !wave
@@ -862,8 +887,19 @@ export function TrimSection({
   // share of the visible span, so one swipe covers the same fraction of the lane at
   // every zoom instead of flying across a tight window and crawling across a wide one.
   function panBy(which: Side, deltaX: number): void {
+    const span = (which === 'start' ? startContextSec : endContextSec) * 2
+    slide(which, (now) => now + (deltaX / 400) * span)
+  }
+
+  // From the strip with the whole song: the lane goes where the press asks.
+  function panTo(which: Side, fromSec: number): void {
     const context = which === 'start' ? startContextSec : endContextSec
-    const span = context * 2
+    const focusSec = (which === 'start' ? focus.current?.start : focus.current?.end) ?? 0
+    slide(which, () => fromSec + context - focusSec)
+  }
+
+  function slide(which: Side, next: (panSec: number) => number): void {
+    const context = which === 'start' ? startContextSec : endContextSec
     const focusSec = (which === 'start' ? focus.current?.start : focus.current?.end) ?? 0
     // Held to the stretch a lane can show: an offset past the track's edge kept counting,
     // and swiping back did nothing until all that overshoot was spent.
@@ -871,7 +907,7 @@ export function TrimSection({
     const most = Math.max(0, durationSec - context - focusSec)
     setPanSec((p) => ({
       ...p,
-      [which]: Math.min(most, Math.max(least, p[which] + (deltaX / 400) * span)),
+      [which]: Math.min(most, Math.max(least, next(p[which]))),
     }))
   }
   const startFocus = focus.current?.start ?? 0
@@ -1242,6 +1278,7 @@ export function TrimSection({
     const lane = which === 'start' ? startLane : endLane
     return {
       handoff: lanesHandoff,
+      fill: full,
       side: which,
       wave,
       fromSec: lane.from,
@@ -1284,6 +1321,115 @@ export function TrimSection({
     }
   }
 
+  const line = (
+    <TrimLine
+      range={shown ?? {}}
+      found={suggestion ? cutAmounts(suggestion, durationSec) : null}
+      durationSec={lineDurationSec}
+      idle={durationSec > 0 ? tr('trim.nothing') : null}
+      onApply={applySuggestion}
+      onClear={() => onChange(undefined)}
+    />
+  )
+  const lanes =
+    wave === null ? (
+      // The decode failed (a moved or damaged file): said once, in place of
+      // the lanes, rather than a skeleton that keeps promising a wave.
+      <p
+        data-testid="trim-wave-failed"
+        className={`text-center text-xs text-fg-dim ${full ? 'm-auto' : 'py-6'}`}
+      >
+        {tr('trim.waveFailed')}
+      </p>
+    ) : loading || !wave || durationSec <= 0 ? (
+      // The two-lane placeholder: mirrors the START/END split with its
+      // fixed-height waves and control rows, so the real lanes swap in without a jump.
+      // Each wave sits in a positioned h-24 box (the skeleton is absolute
+      // h-full; bare, it once resolved against the scroll pane and painted a
+      // full-window wave behind the whole app).
+      <TrimSkeleton fill={full} />
+    ) : (
+      // The lanes are two DIFFERENT places in the track (second 0 and
+      // second 400), not one continuous wave: pressed together the eye read
+      // them as a single strip, so they get a proper gap between them.
+      <div data-testid="trim-lanes" className={lanesClass(full)}>
+        <Lane {...laneProps('start')} />
+        <Lane {...laneProps('end')} />
+      </div>
+    )
+  // Its line is there in every format and before any cut, so staging one moves nothing. Short on
+  // the line, with the full sentence in its tooltip.
+  const foot = (
+    <div data-testid="trim-cue-slot" className="flex items-center text-label">
+      <div className="grid min-w-0 flex-1">
+        <span
+          data-testid="trim-cue-sizer"
+          aria-hidden="true"
+          className={`invisible ${CUE_WARNING}`}
+        >
+          <TriangleAlert className="h-3 w-3 shrink-0" />
+          <span className="truncate">{tr('trim.cueWarningShort')}</span>
+        </span>
+        {value && losesTraktorCues(format) && (
+          <p
+            data-testid="trim-cue-warning"
+            className={`relative justify-self-start text-warn ${CUE_WARNING}`}
+          >
+            <TriangleAlert className="h-3 w-3 shrink-0" aria-hidden="true" />
+            <span className="truncate">{tr('trim.cueWarningShort')}</span>
+            <Tooltip label={tr('trim.cueWarning')} />
+          </p>
+        )}
+      </div>
+      {onSplitSide &&
+        isLosslessFile(inputPath) &&
+        (trackDurationSec ?? durationSec) >= SIDE_SEC && (
+          // Its margins take back its padding: the line stays as tall as on a
+          // song, and the word ends at the edge.
+          <button
+            type="button"
+            data-testid="trim-split-side"
+            onClick={onSplitSide}
+            className={`${SECONDARY_BUTTON_SMALL} -my-2 -mr-3 shrink-0`}
+          >
+            {tr('trackList.context.splitSide')}
+          </button>
+        )}
+    </div>
+  )
+  if (full)
+    return (
+      <div data-testid="editor-trim" className="h-full">
+        <MaximizedSection
+          item={item}
+          title={tr('trim.title')}
+          help={`${tr('trim.hint')} ${tr('trim.cueWarning')}`}
+          finding={line}
+          controls={foot}
+        >
+          {/* Its height is there before the wave, which would otherwise shrink as it lands. */}
+          {wave !== null && (
+            <div className="h-10 shrink-0 rounded-lg bg-[var(--color-field)]">
+              {wave && durationSec > 0 && (
+                <WaveOverview
+                  testid="trim-overview"
+                  tall
+                  wave={wave}
+                  color={waveColor}
+                  views={[startLane, endLane].map((l) => ({
+                    from: l.from / durationSec,
+                    to: l.to / durationSec,
+                  }))}
+                  shade={{ startFrac: startSec / durationSec, endFrac: 1 - endSec / durationSec }}
+                  onPan={(from, i) => panTo(i === 0 ? 'start' : 'end', from * durationSec)}
+                />
+              )}
+            </div>
+          )}
+          {lanes}
+        </MaximizedSection>
+      </div>
+    )
   return (
     <div data-testid="editor-trim" className={SECTION_ROOT}>
       <SectionHeader
@@ -1302,74 +1448,9 @@ export function TrimSection({
         <div className="mt-4">
           {(loading || wave) && (
             <>
-              <TrimLine
-                range={shown ?? {}}
-                found={suggestion ? cutAmounts(suggestion, durationSec) : null}
-                durationSec={lineDurationSec}
-                idle={durationSec > 0 ? tr('trim.nothing') : null}
-                onApply={applySuggestion}
-                onClear={() => onChange(undefined)}
-              />
-              {wave === null ? (
-                // The decode failed (a moved or damaged file): said once, in place of
-                // the lanes, rather than a skeleton that keeps promising a wave.
-                <p data-testid="trim-wave-failed" className="py-6 text-center text-xs text-fg-dim">
-                  {tr('trim.waveFailed')}
-                </p>
-              ) : loading || !wave || durationSec <= 0 ? (
-                // The two-lane placeholder: mirrors the START/END split with its
-                // fixed-height waves and control rows, so the real lanes swap in without a jump.
-                // Each wave sits in a positioned h-24 box (the skeleton is absolute
-                // h-full; bare, it once resolved against the scroll pane and painted a
-                // full-window wave behind the whole app).
-                <TrimSkeleton />
-              ) : (
-                // The lanes are two DIFFERENT places in the track (second 0 and
-                // second 400), not one continuous wave: pressed together the eye read
-                // them as a single strip, so they get a proper gap between them.
-                <div data-testid="trim-lanes" className="flex gap-8">
-                  <Lane {...laneProps('start')} />
-                  <Lane {...laneProps('end')} />
-                </div>
-              )}
-              {/* Its line is there in every format and before any cut, so staging one moves
-                  nothing. Short on the line, with the full sentence in its tooltip. */}
-              <div data-testid="trim-cue-slot" className="mt-2 flex items-center text-label">
-                <div className="grid min-w-0 flex-1">
-                  <span
-                    data-testid="trim-cue-sizer"
-                    aria-hidden="true"
-                    className={`invisible ${CUE_WARNING}`}
-                  >
-                    <TriangleAlert className="h-3 w-3 shrink-0" />
-                    <span className="truncate">{tr('trim.cueWarningShort')}</span>
-                  </span>
-                  {value && losesTraktorCues(format) && (
-                    <p
-                      data-testid="trim-cue-warning"
-                      className={`relative justify-self-start text-warn ${CUE_WARNING}`}
-                    >
-                      <TriangleAlert className="h-3 w-3 shrink-0" aria-hidden="true" />
-                      <span className="truncate">{tr('trim.cueWarningShort')}</span>
-                      <Tooltip label={tr('trim.cueWarning')} />
-                    </p>
-                  )}
-                </div>
-                {onSplitSide &&
-                  isLosslessFile(inputPath) &&
-                  (trackDurationSec ?? durationSec) >= SIDE_SEC && (
-                    // Its margins take back its padding: the line stays as tall as on a
-                    // song, and the word ends at the edge.
-                    <button
-                      type="button"
-                      data-testid="trim-split-side"
-                      onClick={onSplitSide}
-                      className={`${SECONDARY_BUTTON_SMALL} -my-2 -mr-3 shrink-0`}
-                    >
-                      {tr('trackList.context.splitSide')}
-                    </button>
-                  )}
-              </div>
+              <div className="mb-1.5">{line}</div>
+              {lanes}
+              <div className="mt-2">{foot}</div>
             </>
           )}
         </div>

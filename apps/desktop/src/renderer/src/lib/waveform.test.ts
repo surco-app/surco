@@ -228,6 +228,18 @@ describe('drawWaveform column reduction', () => {
     }
   })
 
+  // At one or two pixels a bucket each bar left half a pixel bare, and the whole wave turned
+  // pale at the zoom where that happens.
+  it('covers every pixel once when a bucket is one or two pixels wide', () => {
+    for (const count of [1200, 1000, 700]) {
+      const { canvas, fills } = recordingCanvas(1200)
+      drawWaveform(canvas, new Array<number>(count).fill(0.5), { color: BLUE })
+      const painted = new Array<number>(1200).fill(0)
+      for (const f of fills) for (let x = f.x; x < f.x + f.w; x++) painted[x]++
+      expect(painted.every((n) => n === 1)).toBe(true)
+    }
+  })
+
   it('leaves the zoomed-in draw alone, where each bucket is wider than a pixel', () => {
     // Past the crossover the strip has FEWER buckets than pixels and interpolates
     // between bucket centres instead. The reduction must not capture that path, or a

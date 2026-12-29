@@ -1,6 +1,5 @@
 import type React from 'react'
 import { useTranslation } from 'react-i18next'
-import { useMaximizedSection } from '../hooks/useEditorSections'
 
 // The frequency ticks the real Spectrogram draws down its left edge (0/5k/10k/15k/20k,
 // positioned by 1 - f/22050). The placeholder repeats them so the axis is already in place
@@ -13,14 +12,14 @@ const NYQUIST = 22050
 // bottom (where a real spectrum's energy sits) to sparse up top — so it reads as "a
 // spectrum is coming here", not an empty frame. Kept low-contrast and pulsing so it's a
 // wait cue, not a fake reading.
-export function SpectrumLoading(): React.JSX.Element {
+// `fill` takes the height left over on the whole window, as the spectrum does.
+export function SpectrumLoading({ fill = false }: { fill?: boolean }): React.JSX.Element {
   const { t } = useTranslation()
-  const { maximized } = useMaximizedSection()
   return (
     <div
       data-testid="spectrum-loading"
-      data-tall={maximized === 'quality'}
-      className={`relative ${maximized === 'quality' ? 'h-[70vh]' : 'h-80'} w-full overflow-hidden rounded-lg bg-[var(--color-spectrum-floor)]`}
+      data-fill={fill || undefined}
+      className={`relative ${fill ? 'min-h-0 flex-1' : 'h-80'} w-full overflow-hidden rounded-lg bg-[var(--color-spectrum-floor)]`}
     >
       {/* The column field: vertical bars of varied height, brightest along the bottom,
           masked to fade out toward the top the way real spectral energy thins with pitch.

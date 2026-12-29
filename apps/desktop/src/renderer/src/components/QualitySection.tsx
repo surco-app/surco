@@ -6,6 +6,7 @@ import { CODEC_WALL_FINE_STEP_DB } from '../../../shared/spectrum'
 import type { NormalizeConfig, OutputSampleRate } from '../../../shared/types'
 import { useConversionLevels } from '../hooks/useConversionLevels'
 import { useDiskCacheSeed } from '../hooks/useDiskCacheSeed'
+import { useMaximizedSection } from '../hooks/useEditorSections'
 import { useSkeletonHandoff } from '../hooks/useSkeletonHandoff'
 import { useSpectrogram } from '../hooks/useSpectrogram'
 import { useTrackLoudness } from '../hooks/useTrackLoudness'
@@ -29,6 +30,7 @@ import { useToast } from '../lib/toastContext'
 import type { TrackItem } from '../types'
 import { GRADE_MARK, LoudnessReadout } from './LoudnessReadout'
 import { LoudnessSkeleton } from './LoudnessSkeleton'
+import { MaximizedSection } from './MaximizedSection'
 import { SectionBody } from './SectionBody'
 import { SectionHeader } from './SectionHeader'
 import { SectionPill } from './SectionPill'
@@ -138,6 +140,8 @@ export function QualitySection({
 }: Props): React.JSX.Element {
   const { t: tr, i18n } = useTranslation()
   const { reportError } = useToast()
+  // The figures alone have nothing to grow, so they keep the layout of the column.
+  const full = useMaximizedSection().maximized === 'quality' && open && showSpectrum
   // Gated on the feature setting AND the section being open: folding Quality away stops
   // the (heavy) decode until the user reopens it. A failed analysis surfaces as analyzeError.
   useDiskCacheSeed('spectrogram', item.inputPath, showSpectrum && open)
@@ -461,7 +465,7 @@ export function QualitySection({
           confirmed, denied, or an honest "couldn't tell". */}
       <div
         data-testid="quality-facts"
-        className="mt-2 flex min-h-4 gap-x-3.5 whitespace-nowrap text-xs text-fg-dim"
+        className="flex min-h-4 gap-x-3.5 whitespace-nowrap text-xs text-fg-dim"
       >
         {facts.map((f) => (
           <span
@@ -496,54 +500,115 @@ export function QualitySection({
       )}
     </>
   )
+  const status = (
+    <p data-testid="quality-status" role="status" className="sr-only">
+      {announcement}
+    </p>
+  )
+  const pills = (
+    <>
+      {badge && (
+        <SectionPill tone={badge.tone} testid={badge.testid}>
+          {badge.label}
+        </SectionPill>
+      )}
+      {bitsPill && (
+        <SectionPill tone="neutral" testid="quality-bits-pill">
+          {bitsPill}
+        </SectionPill>
+      )}
+    </>
+  )
+  const saveButton = (
+    <button
+      type="button"
+      data-testid="quality-save-report"
+      aria-label={tr('editor.saveQualityReport')}
+      onClick={() => void saveReport()}
+      disabled={savingReport || !spectrum || !verdictLabel}
+      className="press group relative flex h-6 w-6 shrink-0 items-center justify-center rounded text-fg-dim hover:bg-[var(--color-hover)] hover:text-fg disabled:opacity-40"
+    >
+      <ImageDown className="h-3.5 w-3.5" aria-hidden="true" />
+      <Tooltip label={tr('editor.saveQualityReport')} align="end" />
+    </button>
+  )
+  const error = (
+    <div
+      data-testid="quality-error"
+      className="relative flex h-28 flex-col items-center justify-center gap-2 text-xs text-fg-dim"
+    >
+      <TriangleAlert className="h-5 w-5 text-fg-faint" aria-hidden="true" />
+      {tr(analyzeErrorKey ? `errors.${analyzeErrorKey}` : 'editor.analyzeError')}
+      {analyzeErrorDetail && <Tooltip label={analyzeErrorDetail} />}
+    </div>
+  )
+  // Measuring (undefined): show the placeholders so the figures don't pop into empty space,
+  // gated on the same conditions the measure is. A failed measure resolves null, and the
+  // readout says so with its figures empty.
+  const loudnessTable =
+    loudness !== undefined ? (
+      <LoudnessReadout
+        loudness={loudness}
+        levels={levels}
+        normalize={normalize}
+        onShowHelp={onShowLoudnessHelp}
+        handoff={loudnessHandoff}
+        row={full}
+      />
+    ) : (
+      open && <LoudnessSkeleton row={full} />
+    )
+  if (full)
+    return (
+      <div className="h-full">
+        {status}
+        <MaximizedSection
+          item={item}
+          title={tr('editor.qualityTitle')}
+          finding={
+            <div className="flex items-center gap-4">
+              {pills}
+              <div className="min-w-0 flex-1" {...spectrumHandoff}>
+                {notes}
+              </div>
+            </div>
+          }
+          figures={saveButton}
+          controls={showLoudness && loudnessTable}
+        >
+          {analyzing ? (
+            <SpectrumLoading fill />
+          ) : analyzeFailed ? (
+            <div className="flex min-h-0 flex-1 items-center justify-center">{error}</div>
+          ) : (
+            spectrum && (
+              <Spectrogram
+                spectrum={spectrum}
+                transcoded={transcoded}
+                handoff={spectrumHandoff}
+                fill
+              />
+            )
+          )}
+        </MaximizedSection>
+      </div>
+    )
   return (
     <div className={`relative ${SECTION_ROOT}`}>
-      <p data-testid="quality-status" role="status" className="sr-only">
-        {announcement}
-      </p>
+      {status}
       <SectionHeader
         sectionId="quality"
         maximizable
         title={tr('editor.qualityTitle')}
         open={open}
         onToggle={onToggle}
-        state={
-          badge || bitsPill ? (
-            <>
-              {badge && (
-                <SectionPill tone={badge.tone} testid={badge.testid}>
-                  {badge.label}
-                </SectionPill>
-              )}
-              {bitsPill && (
-                <SectionPill tone="neutral" testid="quality-bits-pill">
-                  {bitsPill}
-                </SectionPill>
-              )}
-            </>
-          ) : null
-        }
+        state={badge || bitsPill ? pills : null}
         stateLabel={[badge?.label, bitsPill].filter(Boolean).join(' · ')}
         // A rare action as a quiet header icon: on its own bordered row it cost a full row of
         // height under an already-tall spectrogram. There from the moment the section opens and
         // off until a verdict exists: popping in when the analysis landed shifted the header
         // under the pointer.
-        right={
-          open &&
-          showSpectrum && (
-            <button
-              type="button"
-              data-testid="quality-save-report"
-              aria-label={tr('editor.saveQualityReport')}
-              onClick={() => void saveReport()}
-              disabled={savingReport || !spectrum || !verdictLabel}
-              className="press group relative flex h-6 w-6 shrink-0 items-center justify-center rounded text-fg-dim hover:bg-[var(--color-hover)] hover:text-fg disabled:opacity-40"
-            >
-              <ImageDown className="h-3.5 w-3.5" aria-hidden="true" />
-              <Tooltip label={tr('editor.saveQualityReport')} align="end" />
-            </button>
-          )
-        }
+        right={open && showSpectrum && saveButton}
       />
       <SectionBody open={open}>
         <div className="mt-4">
@@ -551,17 +616,10 @@ export function QualitySection({
             (analyzing ? (
               <>
                 <SpectrumLoading />
-                {notes}
+                <div className="mt-2">{notes}</div>
               </>
             ) : analyzeFailed ? (
-              <div
-                data-testid="quality-error"
-                className="relative flex h-28 flex-col items-center justify-center gap-2 text-xs text-fg-dim"
-              >
-                <TriangleAlert className="h-5 w-5 text-fg-faint" aria-hidden="true" />
-                {tr(analyzeErrorKey ? `errors.${analyzeErrorKey}` : 'editor.analyzeError')}
-                {analyzeErrorDetail && <Tooltip label={analyzeErrorDetail} />}
-              </div>
+              error
             ) : spectrum ? (
               <div data-testid="quality-spectrum">
                 <Spectrogram
@@ -569,26 +627,12 @@ export function QualitySection({
                   transcoded={transcoded}
                   handoff={spectrumHandoff}
                 />
-                <div data-testid="quality-spectrum-notes" {...spectrumHandoff}>
+                <div data-testid="quality-spectrum-notes" className="mt-2" {...spectrumHandoff}>
                   {notes}
                 </div>
               </div>
             ) : null)}
-          {showLoudness &&
-            // Measuring (undefined): show the placeholders so the figures don't pop into
-            // empty space, gated on the same conditions the measure is. A failed measure
-            // resolves null, and the readout says so with its figures empty.
-            (loudness !== undefined ? (
-              <LoudnessReadout
-                loudness={loudness}
-                levels={levels}
-                normalize={normalize}
-                onShowHelp={onShowLoudnessHelp}
-                handoff={loudnessHandoff}
-              />
-            ) : (
-              open && <LoudnessSkeleton />
-            ))}
+          {showLoudness && loudnessTable}
         </div>
       </SectionBody>
     </div>

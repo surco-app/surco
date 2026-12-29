@@ -3,12 +3,17 @@ import '@testing-library/jest-dom/vitest'
 import { type QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import type React from 'react'
+import { useEffect } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mediaUrl } from '../../../shared/media'
+import { resetEditorSections, useMaximizedSection } from '../hooks/useEditorSections'
 import i18n from '../i18n'
 import { createQueryClient } from '../lib/queryClient'
 import { runKeyClaim } from '../lib/spaceClaim'
+import type { TrackItem } from '../types'
 import { DeclickSection } from './DeclickSection'
+
+const TRACK = { inputPath: '/in/track.wav', meta: { title: 'Dusty' } } as TrackItem
 
 afterEach(cleanup)
 
@@ -144,6 +149,7 @@ function section(
         onToggle={() => {}}
         onChange={() => {}}
         inputPath="/in/track.wav"
+        item={TRACK}
         selectedCount={1}
         format="wav"
         {...over}
@@ -1533,5 +1539,58 @@ describe('DeclickSection listening row', () => {
     for (const id of ['declick-finding', 'declick-listen', 'declick-marks'])
       expect(screen.queryByTestId(id)).not.toBeInTheDocument()
     expect(screen.getByTestId('declick-mode-soft')).toBeInTheDocument()
+  })
+})
+
+// Folded out in the editor the wave is 96 px tall, and on the whole window it stayed so.
+describe('DeclickSection on the whole window', () => {
+  function Maximize(): null {
+    const { setMaximized } = useMaximizedSection()
+    useEffect(() => setMaximized('declick'), [setMaximized])
+    return null
+  }
+  const mount = (over: Partial<React.ComponentProps<typeof DeclickSection>> = {}): void => {
+    render(
+      <>
+        <Maximize />
+        {section(over)}
+      </>,
+    )
+  }
+  afterEach(() => act(() => resetEditorSections()))
+
+  it('says which track it is and gives the wave the height left over', async () => {
+    mount()
+    expect(await screen.findByTestId('maximized-heading')).toHaveTextContent('Dusty')
+    expect(screen.getByTestId('waveform-scroller')).toHaveAttribute('data-fill', 'true')
+  })
+
+  it('keeps every control of the folded section', async () => {
+    mount({ value: { mode: 'soft', noise: 'off' } })
+    await screen.findByTestId('maximized-heading')
+    for (const id of [
+      'declick-finding',
+      'declick-hear',
+      'declick-render',
+      'declick-skip',
+      'declick-mode-soft',
+      'declick-noise-off',
+      'waveform-zoom-in',
+    ])
+      expect(await screen.findByTestId(id)).toBeInTheDocument()
+  })
+
+  // Where the clicks are in the song is what the section is opened for, zoomed or not.
+  it('keeps the strip with the whole song and its clicks without zooming', async () => {
+    mount()
+    const overview = await screen.findByTestId('declick-overview')
+    await waitFor(() => expect(overview.querySelectorAll('.bg-warn').length).toBeGreaterThan(0))
+    expect(screen.queryByTestId('declick-overview-window')).not.toBeInTheDocument()
+  })
+
+  it('keeps the wide selection in the layout of the column, with no wave to grow', () => {
+    mount({ selectedCount: 3 })
+    expect(screen.queryByTestId('maximized-heading')).not.toBeInTheDocument()
+    expect(screen.getByTestId('declick-scope')).toBeInTheDocument()
   })
 })

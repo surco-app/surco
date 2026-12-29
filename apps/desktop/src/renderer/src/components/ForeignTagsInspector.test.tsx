@@ -98,6 +98,36 @@ describe('ForeignTagsInspector', () => {
     expect(hoverTooltip(screen.getByText(value))).toBe(value)
   })
 
+  // Las mismas filas que Propiedades: era la única sección con sus datos en tarjetas.
+  it('las enseña en la lista de datos de las demás secciones', () => {
+    render(
+      <ForeignTagsInspector
+        foreignTags={[{ name: 'COMMENT', value: 'x' }]}
+        foreignRemoved={[]}
+        onToggleRemove={vi.fn()}
+        open={true}
+        onToggle={vi.fn()}
+      />,
+    )
+    expect(screen.getByRole('term')).toHaveTextContent('COMMENT')
+    expect(screen.getByRole('definition')).toHaveTextContent('x')
+  })
+
+  // El nombre lo pone quien escribió el fichero y puede no caber en media columna.
+  it('enseña el nombre entero al pasar el ratón', () => {
+    const name = 'MusicBrainz Album Release Country'
+    render(
+      <ForeignTagsInspector
+        foreignTags={[{ name, value: 'x' }]}
+        foreignRemoved={[]}
+        onToggleRemove={vi.fn()}
+        open={true}
+        onToggle={vi.fn()}
+      />,
+    )
+    expect(hoverTooltip(screen.getByText(name))).toBe(name)
+  })
+
   it('un tag sin marcar tiene el botón "borrar"', () => {
     render(
       <ForeignTagsInspector
