@@ -74,12 +74,12 @@ export function isLossyContainer(ext: string): boolean {
   return LOSSY_CONTAINERS.includes(ext.toLowerCase())
 }
 
-// The container a file is graded as: its extension, except an .m4a, which is graded as
+// The container a file is graded as: its extension, except an .m4a or .mp4, which is graded as
 // the codec the analysis found in it. Without one (an analysis cached before it was kept)
 // the .m4a stays ambiguous and takes the strict scale.
 export function gradedExt(inputPath: string, codec: string | undefined): string {
   const ext = inputPath.split('.').pop()?.toLowerCase() ?? ''
-  if (ext === 'm4a' && (codec === 'aac' || codec === 'alac')) return codec
+  if ((ext === 'm4a' || ext === 'mp4') && (codec === 'aac' || codec === 'alac')) return codec
   return ext
 }
 

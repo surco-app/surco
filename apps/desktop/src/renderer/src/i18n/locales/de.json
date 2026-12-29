@@ -399,6 +399,8 @@
     "seratoCuesInPlaceKept": "Die Datei bleibt, wie sie war. Ihre Serato-Cues oder ihr Raster ließen sich nicht in die neu geschriebene Datei übernehmen.",
     "inPlaceReadFailed": "Die Datei bleibt, wie sie war. Beim Lesen vor dem Neuschreiben ist etwas schiefgegangen. Versuch es noch einmal.",
     "songsLeftInBackups": "Die Schnitte konnten nicht geändert werden und mindestens ein Song liegt noch in Backups › Musikdateien. Stell ihn dort wieder her.",
+    "videoTrim": "Diese Datei enthält ein Video, deshalb lässt sich ihr Audio nicht allein zuschneiden. Konvertiere sie zum Zuschneiden in ein anderes Format.",
+    "videoReplaced": "Diese Datei enthält ein Video, das im neuen Format verloren ginge. Das Original wurde nicht verändert. Konvertiere sie stattdessen als Kopie.",
     "audioDamaged": "Das Audio der Datei ist beschädigt",
     "diskFull": "Das Laufwerk ist voll",
     "noPermission": "Du hast keine Berechtigung, in diesen Ordner zu schreiben",

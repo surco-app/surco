@@ -155,6 +155,15 @@ describe('convertAudio keeping the audio of a library copy', () => {
     expect(streamOf(file).codec).toBe('pcm_s16le')
   })
 
+  // The self-check compares the file's extension with this one: told .aiff for a copy that
+  // keeps its .aif, it reported a wrong format on a good update.
+  it('names the extension an .aif copy keeps', async () => {
+    const file = copyOf('.aif', ['-c:a', 'pcm_s16be'])
+    const { written } = await retag(file, {}, true, { format: 'aiff' })
+
+    expect(written.plan.ext).toBe('.aif')
+  })
+
   it.each([
     ['FLAC', '.flac', 'flac', ['-c:a', 'flac', '-sample_fmt', 's32']],
     ['AIFF', '.aiff', 'aiff', ['-c:a', 'pcm_s32be']],

@@ -40,14 +40,17 @@ export function resolveOutputTarget(
   // so the outputDir escape guard doesn't apply here either.
   if (besideOriginal && !overwriteOriginal) {
     return {
-      outputPath: join(dirname(inputPath), `${fileNamePart(name)}.${formatExtension(format)}`),
+      outputPath: join(
+        dirname(inputPath),
+        `${fileNamePart(name)}.${formatExtension(format, inputPath)}`,
+      ),
       inPlace: false,
     }
   }
   const inPlace = library || editsInPlace(format, inputPath, overwriteOriginal, copiesToFolder)
   const outputPath = inPlace
-    ? join(dirname(inputPath), `${fileNamePart(name)}.${formatExtension(format)}`)
-    : join(outputDir, `${name}.${formatExtension(format)}`)
+    ? join(dirname(inputPath), `${fileNamePart(name)}.${formatExtension(format, inputPath)}`)
+    : join(outputDir, `${name}.${formatExtension(format, inputPath)}`)
   // Defense in depth on top of sanitizeOutputName (the primary guard against a
   // crafted tag's ".." walking the write target out of outputDir): only checked
   // for the output-folder branch, where `name` came from a template filled with

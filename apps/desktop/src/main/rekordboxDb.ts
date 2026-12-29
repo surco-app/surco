@@ -62,6 +62,7 @@ export function sameFileOnDisk(paths: string[]): boolean {
 export const FILE_TYPES: Record<string, number> = {
   mp3: 1,
   m4a: 4,
+  mp4: 4,
   flac: 5,
   wav: 11,
   aiff: 12,

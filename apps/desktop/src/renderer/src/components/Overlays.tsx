@@ -240,6 +240,7 @@ export function Overlays({
                 editorFormatRef.current !== null,
                 cachedSpectrumOf(queryClient, selected.inputPath)?.codec,
               ),
+              selected.inputPath,
             )}
             onApply={(outputName) => updateTrack(selected.id, { outputName })}
             onClose={close}

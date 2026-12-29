@@ -101,7 +101,17 @@ export function engineBitrateKbps(probe: {
 }
 
 // Only these can yield a bitrate, so only they are probed.
-const BITRATE_EXTENSIONS = new Set(['wav', 'aif', 'aiff', 'mp3', 'm4a', 'aac', 'ogg', 'opus'])
+const BITRATE_EXTENSIONS = new Set([
+  'wav',
+  'aif',
+  'aiff',
+  'mp3',
+  'm4a',
+  'mp4',
+  'aac',
+  'ogg',
+  'opus',
+])
 
 type Blob = Uint8Array | null
 

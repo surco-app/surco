@@ -4449,6 +4449,23 @@ describe('Editor format for an m4a under the keep setting', () => {
     )
     expect(screen.queryByTestId('convert-lossy-note')).toBeNull()
   })
+
+  // Andrea's report: an .mp4 listed by Engine DJ offered only Convert under "Same as source",
+  // so a corrected title had no way to reach the file or the program.
+  it('offers to update the tags of a library .mp4 instead of converting it', () => {
+    renderEditor(
+      {
+        id: 'a',
+        inputPath: '/m/a.mp4',
+        fileName: 'a.mp4',
+        programs: ['engine'],
+        meta: { title: 'New', artist: 'A' } as TrackMetadata,
+      },
+      'source',
+    )
+    expect(screen.getByTestId('process-btn')).toHaveTextContent(/^Update$/)
+    expect(screen.getByTestId('process-format-current')).toHaveTextContent('MP4')
+  })
 })
 
 describe('Editor convert button for a same-format file going to Apple Music', () => {

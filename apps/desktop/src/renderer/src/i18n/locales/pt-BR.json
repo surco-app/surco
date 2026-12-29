@@ -399,6 +399,8 @@
     "seratoCuesInPlaceKept": "O arquivo ficou como estava. Os cues ou a grade do Serato não puderam ser levados para o arquivo reescrito.",
     "inPlaceReadFailed": "O arquivo ficou como estava. Algo deu errado ao lê-lo antes de reescrevê-lo. Tente de novo.",
     "songsLeftInBackups": "Não foi possível mudar os cortes e pelo menos uma faixa ficou em Cópias › Arquivos de música. Restaure-a por lá.",
+    "videoTrim": "Este arquivo tem vídeo e não dá para cortar só o áudio. Converta para outro formato para cortar.",
+    "videoReplaced": "Este arquivo tem um vídeo que se perderia no novo formato, então o original ficou como estava. Converta como cópia.",
     "audioDamaged": "O áudio do arquivo está danificado",
     "diskFull": "O disco está cheio",
     "noPermission": "Você não tem permissão para gravar nessa pasta",

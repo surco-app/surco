@@ -10,6 +10,7 @@ import {
 import type React from 'react'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Trans, useTranslation } from 'react-i18next'
+import { formatExtension, isMp4File } from '../../../shared/format'
 import type {
   FormatSetting,
   LibraryCopyAction,
@@ -400,14 +401,23 @@ export function ConvertFooter({
         ? 'source'
         : format
   // ALAC never decodes an AAC m4a: it keeps the AAC in its container (see planConversion).
-  const aacSource = !isMulti && gradedExt(item.inputPath, spectrum?.codec) === 'aac'
+  // An .mp4 is taken for one until its analysis says ALAC.
+  const mp4Source = isMp4File(item.inputPath)
+  const aacSource =
+    !isMulti &&
+    (gradedExt(item.inputPath, spectrum?.codec) === 'aac' ||
+      (mp4Source && spectrum?.codec !== 'alac'))
+      ? mp4Source
+        ? 'MP4'
+        : 'M4A'
+      : undefined
   const formatName = (f: OutputFormat | null): string =>
-    f === 'alac' && aacSource ? 'M4A' : (f ?? '').toUpperCase()
+    f === 'alac' && aacSource ? aacSource : (f ?? '').toUpperCase()
   // The files Replace in library removes, named by their extension: an .m4a is an M4A, ALAC or
   // not. Each format once, in the selection's order.
   const removedName = (path: string): string | undefined => {
     const kept = keptFormatOf(path)
-    return kept === 'alac' ? 'M4A' : kept?.toUpperCase()
+    return kept === 'alac' ? formatExtension(kept, path).toUpperCase() : kept?.toUpperCase()
   }
   const sourceFormats = [
     ...new Set((isMulti ? replacedSources : [item.inputPath]).flatMap((p) => removedName(p) ?? [])),

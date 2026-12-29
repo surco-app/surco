@@ -201,6 +201,7 @@ import { collectionExporters, registerExportIpc } from './exportIpc'
 import { registerFeedbackIpc } from './feedback'
 import {
   convertAudio,
+  hasMovingPicture,
   probeAudio,
   probeDuration,
   probeHeaderDuration,
@@ -3196,6 +3197,7 @@ function registerIpc(): void {
           musicEntryForFile(path, titles, open, undefined, musicPathKey),
         )
       },
+      hasMovingPicture,
       libraryHolds: (path, meta, askMusic) => libraryHoldsFile(path, meta, askMusic, musicBatch),
       // Through the batch's runner: one read of every location serves the whole batch.
       musicPlaysFile: (path) =>

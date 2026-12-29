@@ -1,6 +1,7 @@
 import { readdir, stat } from 'node:fs/promises'
 import { basename, dirname, extname, join } from 'node:path'
 import { errorKeyOf, errorWithKey } from '../shared/errorKeys'
+import { isMp4Container } from '../shared/format'
 import type { TrackMetadata } from '../shared/types'
 import type { PlaceCheck, VerifyDetailKey } from '../shared/verification'
 import {
@@ -314,7 +315,7 @@ async function judge(e: FileExpect, r: FileReaders, signal?: AbortSignal): Promi
   }
 
   const [lines, extras] = await Promise.all([r.snapshotTags(found, opts), r.tagExtras(found, opts)])
-  const field = differingTag(lines, e.tags, e.ext === '.m4a' ? extras : null)
+  const field = differingTag(lines, e.tags, isMp4Container(e.ext) ? extras : null)
   if (field !== null) return check('mismatch', 'fileTagDiffers', { field })
 
   if (e.cover === 'written' && !extras.cover) return check('mismatch', 'fileNoCover')

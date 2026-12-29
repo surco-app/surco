@@ -8,8 +8,18 @@ const INPUT_EXT: Record<OutputFormat, RegExp> = {
   flac: /\.flac$/i,
   aiff: /\.aiff?$/i,
   // ALAC's container. An .m4a may hold lossy AAC instead, which planConversion copies
-  // untouched rather than decoding it: the container is what the file is kept in.
-  alac: /\.m4a$/i,
+  // untouched rather than decoding it: the container is what the file is kept in. An .mp4 is
+  // that same container.
+  alac: /\.(m4a|mp4)$/i,
+}
+
+// An .m4a or .mp4: iTunes atoms for tags, AAC or ALAC inside.
+export function isMp4Container(path: string): boolean {
+  return INPUT_EXT.alac.test(path)
+}
+
+export function isMp4File(path: string): boolean {
+  return /\.mp4$/i.test(path)
 }
 
 // True when the chosen export format is the one the file is already in, so the audio is
@@ -24,9 +34,11 @@ export function sameAudioFormat(a: string, b: string): boolean {
 }
 
 // The on-disk extension for a chosen output format. Every format names its own
-// extension except ALAC, which lives in an MPEG-4 container (.m4a).
-export function formatExtension(format: OutputFormat): string {
-  return format === 'alac' ? 'm4a' : format
+// extension except ALAC, which lives in an MPEG-4 container (.m4a). An .mp4 kept in its
+// container keeps its extension too: it may hold a video, and an .m4a refuses some of them.
+export function formatExtension(format: OutputFormat, inputPath = ''): string {
+  if (format !== 'alac') return format
+  return isMp4File(inputPath) ? 'mp4' : 'm4a'
 }
 
 export const fileNamePart = (name: string): string => name.slice(name.lastIndexOf('/') + 1)
@@ -63,10 +75,10 @@ export function editsInPlace(
 
 // A source an MP3 cannot give back: lossless, or an .m4a whether it holds ALAC or AAC. Main
 // and the editor's confirmation both ask before an MP3 replaces one with no backup kept.
-export const IRREVERSIBLE_TO_MP3 = /\.(wav|aiff?|flac|m4a)$/i
+export const IRREVERSIBLE_TO_MP3 = /\.(wav|aiff?|flac|m4a|mp4)$/i
 
 // Whether 'source' has a real OutputFormat to keep a file in. Surco imports .opus,
-// .ogg, .oga, .aac and .mp4, none of which INPUT_EXT maps to — resolveJobFormat
+// .ogg, .oga and .aac, none of which INPUT_EXT maps to — resolveJobFormat
 // would fall back and transcode those, which the renderer's 'source' skip (see
 // useTrackProcessing.processOne) uses this to catch before that fallback ever fires.
 export function hasFormatEquivalent(inputPath: string): boolean {
@@ -77,8 +89,8 @@ export function hasFormatEquivalent(inputPath: string): boolean {
 // 'source' keeps each file in the format it already has, which is what lets a mixed
 // batch be tagged without re-encoding — planConversion stream-copies when input and
 // output formats agree. Inputs with no matching output format (Surco imports .opus,
-// .ogg, .aac and .mp4, which no OutputFormat represents) fall back and transcode, the
-// same as they do today. An .m4a resolves to ALAC, its container, AAC or not.
+// .ogg and .aac, which no OutputFormat represents) fall back and transcode, the
+// same as they do today. An .m4a or .mp4 resolves to ALAC, its container, AAC or not.
 // Upconverting an mp3 or an AAC m4a to lossless can't restore what the lossy encoder
 // discarded — the file only grows. With the Keep MP3 setting the source keeps its
 // format, which routes the job into the same stream-copy path a same-format export

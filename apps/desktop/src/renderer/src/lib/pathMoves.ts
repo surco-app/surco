@@ -10,6 +10,6 @@ export function pathMoves(inputPath: string, outputName: string, format: OutputF
     0,
     Math.max(inputPath.lastIndexOf('/'), inputPath.lastIndexOf('\\')) + 1,
   )
-  const target = `${folder}${fileNamePart(outputName)}.${formatExtension(format)}`
+  const target = `${folder}${fileNamePart(outputName)}.${formatExtension(format, inputPath)}`
   return target.normalize('NFC') !== inputPath.normalize('NFC')
 }
