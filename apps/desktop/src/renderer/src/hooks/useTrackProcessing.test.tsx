@@ -3918,6 +3918,39 @@ describe('useTrackProcessing', () => {
     for (const [, patch] of updateTrack.mock.calls) expect(patch.keptInPlace).toBeUndefined()
   })
 
+  // Asked to replace another file, or to list the track, the copy did neither: a finished row
+  // alone reads as if it had.
+  it.each([
+    [{ replacesPath: '/music/old.mp3' }, 1],
+    [{ playlists: { rekordbox: { base: [], targets: ['Set'] } } }, 1],
+    [{ playlists: { rekordbox: { base: ['Set'] } } }, 0],
+    [{}, 0],
+  ] as [Partial<TrackItem>, number][])(
+    'says when main copied a file instead of doing what %o asked',
+    async (over, times) => {
+      setApi({
+        processTrack: vi
+          .fn<Api['processTrack']>()
+          .mockResolvedValue({ outputPath: '/out/a.mp3', inPlace: false, libraryHeld: 'listed' }),
+      })
+      const onLibraryCopied = vi.fn()
+      const { result } = renderHook(
+        () =>
+          useTrackProcessing({
+            tracks: [track({ id: 'a', ...over })],
+            settings: null,
+            updateTrack: vi.fn(),
+            onLibraryCopied,
+          }),
+        { wrapper: withClient() },
+      )
+      await act(async () => {
+        await result.current.processOne('a', 'mp3')
+      })
+      expect(onLibraryCopied).toHaveBeenCalledTimes(times)
+    },
+  )
+
   // Main refused an MP3 over a lossless file a library uses, pressed before the row's own
   // answer arrived: that refusal proves the library, so the next press asks the DJ first.
   it('marks the row a library one when main refuses an MP3 over it unconfirmed', async () => {
@@ -4520,6 +4553,39 @@ describe('useTrackProcessing retryVerification', () => {
       convertBesideOriginal: true,
     })
   })
+
+  // The run named no destination and main found a library uses the file, so it wrote a copy. The
+  // row is a library one by the retry, where no destination means Replace: it retired the master.
+  it.each([
+    ['/out/a.mp3', false],
+    ['/m/a.mp3', true],
+  ])(
+    'retries the copy main made on its own as the same copy, at %s',
+    async (outputPath, beside) => {
+      const processTrack = vi
+        .fn<Api['processTrack']>()
+        .mockResolvedValue({ outputPath, inPlace: false, libraryHeld: 'listed' })
+      setApi({
+        processTrack,
+        retryVerification: vi.fn<Api['retryVerification']>().mockResolvedValue('rerun-job'),
+      })
+      const loose = track({ id: 'a', inputPath: '/m/a.aiff', fileName: 'a.aiff', format: 'mp3' })
+      const hook = renderHook(
+        ({ tracks }) => useTrackProcessing({ tracks, settings: null, updateTrack: vi.fn() }),
+        { wrapper: withClient(), initialProps: { tracks: [loose] } },
+      )
+      await act(async () => {
+        await hook.result.current.processOne('a', 'mp3')
+      })
+      hook.rerender({ tracks: [{ ...loose, held: 'listed' }] })
+      await act(async () => {
+        await hook.result.current.retryVerification('a')
+      })
+      const retried = processTrack.mock.calls[1][0]
+      expect(retried.library).toBeUndefined()
+      expect(retried).toMatchObject({ copyOutOfLibrary: true, convertBesideOriginal: beside })
+    },
+  )
 
   // The retry runs the job again as the run sent it: a Replace in library picked for the run
   // that failed came back as a copy next to the original, the master never replaced.

@@ -476,6 +476,7 @@
     "normalizeSkipped": "Die Lautheit von „{{name}}“ konnte nicht gemessen werden: ohne Normalisierung konvertiert.",
     "normalizeSkippedMany": "Die Lautheit von {{count}} Tracks konnte nicht gemessen werden: ohne Normalisierung konvertiert.",
     "keptAsIs": "„{{name}}“ bleibt, wie es ist, weil „MP3- und M4A-Dateien behalten“ mit „Neben dem Original“ aktiv ist.",
+    "libraryCopied": "„{{name}}“ wird von einem DJ-Programm verwendet, deshalb hat Surco eine Kopie erstellt und alles andere gelassen, wie es war.",
     "originalKept": "„{{name}}“ wurde konvertiert und das Original liegt noch in seinem Ordner.",
     "originalHeld": "„{{name}}“ wurde konvertiert, aber das Original liegt noch in seinem Ordner, weil {{programs}} es noch verwendet.",
     "originalHeldRenamed": "„{{name}}“ hat seinen neuen Namen, aber das Original liegt noch in seinem Ordner, weil {{programs}} es noch verwendet.",

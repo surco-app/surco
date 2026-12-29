@@ -2808,6 +2808,7 @@ export default function App(): React.JSX.Element {
     // single-track convert (the editor button, ⌘⏎) has no summary to show it in.
     onFormatSkipped: (name) => setNotice(tr('notices.formatSkipped', { name })),
     onKeptAsIs: (name) => setNotice(tr('notices.keptAsIs', { name })),
+    onLibraryCopied: (name) => setNotice(tr('notices.libraryCopied', { name })),
     onOriginalKept: (name) => setNotice(tr('notices.originalKept', { name })),
     onOriginalHeld: (name, programs, renamed) =>
       setNotice(

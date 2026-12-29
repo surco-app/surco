@@ -476,6 +476,7 @@
     "normalizeSkipped": "No se pudo medir la sonoridad de «{{name}}», así que se convirtió sin normalizar.",
     "normalizeSkippedMany": "No se pudo medir la sonoridad de {{count}} pistas, así que se convirtieron sin normalizar.",
     "keptAsIs": "«{{name}}» se queda como está porque «Mantener MP3 y M4A como están» está activo con «Junto al original».",
+    "libraryCopied": "«{{name}}» la usa un programa DJ, así que Surco ha hecho una copia y ha dejado todo lo demás como estaba.",
     "originalKept": "«{{name}}» se convirtió y el original sigue en su carpeta.",
     "originalHeld": "«{{name}}» se convirtió, pero el original sigue en su carpeta porque {{programs}} todavía lo usa.",
     "originalHeldRenamed": "«{{name}}» ya tiene su nombre nuevo, pero el original sigue en su carpeta porque {{programs}} todavía lo usa.",
