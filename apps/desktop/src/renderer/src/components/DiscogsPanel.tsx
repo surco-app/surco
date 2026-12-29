@@ -488,11 +488,10 @@ export const DiscogsPanel = memo(function DiscogsPanel({
                         aria-current={t === appliedTrack || t === matchedTrack ? 'true' : undefined}
                         onClick={() => applyTrack(t)}
                         className={`flex w-full items-center gap-3 rounded-lg py-1.5 pr-3 pl-4 text-left is-cursor focus-visible:bg-[var(--color-row-selected)] focus-visible:shadow-none focus-visible:outline-none ${
-                          // Same selection fill and rounded shape as the library row, so the
-                          // applied track reads with equal weight in both columns (was a faint
-                          // tint that looked second-class next to the filled library row).
+                          // The rounded shape of the library row a tone quieter, so the track
+                          // open in the editor leads and this reads as what it took.
                           t === appliedTrack || t === matchedTrack
-                            ? 'is-applied bg-[var(--color-row-selected)]'
+                            ? 'is-applied bg-[var(--color-accent-soft)]'
                             : 'hover:bg-[var(--color-hover)]'
                         }`}
                       >

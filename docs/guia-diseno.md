@@ -30,6 +30,7 @@ Qué pieza usar en cada caso, para que una sección nueva se parezca a las que y
 | Línea entre filas | `line` |
 | Borde de un campo | `line-strong` |
 | Fila seleccionada | `row-selected` |
+| Resultado aplicado a esa fila, un tono por debajo | `accent-soft` |
 | Acción principal, foco y lo que va a cambiar al convertir | `accent` |
 | Texto, de más a menos fuerte | `fg`, `fg-muted`, `fg-dim`, `fg-faint` |
 
