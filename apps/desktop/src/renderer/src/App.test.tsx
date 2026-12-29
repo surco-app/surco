@@ -31516,6 +31516,55 @@ describe('splitting a recorded side', () => {
       }
     })
 
+    // Every bulk edit of the selection reaches the same tracks the typed tag does.
+    it('names the songs of a folded side when the selection is renamed', async () => {
+      await sideAndTrack()
+      await fold()
+      runMenu('select-all')
+      await waitFor(() => expect(selectedRowIndexes()).toEqual([0, 1]))
+      fireEvent.click(await screen.findByTestId('regenerate-output-names-all'))
+      expect(await screen.findByTestId('output-multi-done')).toHaveTextContent(
+        i18n.t('notices.regeneratedNames', { count: 3 }),
+      )
+    })
+
+    const pastes: [string, () => Promise<void> | void][] = [
+      [
+        'the row menu',
+        async () => {
+          fireEvent.contextMenu(row(0))
+          fireEvent.click(await screen.findByTestId('track-menu-paste-meta'))
+        },
+      ],
+      [
+        'the editor',
+        () => {
+          openMore()
+          fireEvent.click(screen.getByTestId('paste-meta-btn'))
+        },
+      ],
+    ]
+    it.each(pastes)('pastes tags from %s onto the songs of a folded side', async (_, paste) => {
+      const readTags = vi.fn(async (path: string) =>
+        path.endsWith('Other.wav') ? { title: 'Other', artist: 'DJ Lara' } : TAGGED,
+      )
+      await sideAndTrack({ readTags })
+      await fold()
+      fireEvent.contextMenu(row(1))
+      fireEvent.click(await screen.findByTestId('track-menu-copy-meta'))
+      runMenu('select-all')
+      await waitFor(() => expect(selectedRowIndexes()).toEqual([0, 1]))
+      await paste()
+      fireEvent.click(row(0))
+      fireEvent.click(screen.getByTestId('side-fold'))
+      await waitFor(() => expect(rowKinds()).toEqual([null, 'song', 'song', null]))
+      for (const at of [1, 2]) {
+        fireEvent.click(row(at))
+        await waitFor(() => expect(selectedRowIndexes()).toEqual([at]))
+        await waitFor(() => expect(screen.getByTestId('field-artist')).toHaveValue('DJ Lara'))
+      }
+    })
+
     it('takes the songs of a folded side when it is removed or the list is cleared', async () => {
       await sideAndTrack()
       await fold()

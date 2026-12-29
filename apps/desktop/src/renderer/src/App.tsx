@@ -2620,9 +2620,12 @@ export default function App(): React.JSX.Element {
   // relies on a stable onRemove) and re-rendering every row on every edit.
   // A selected track the search hides is out of sight, so no action from the row or its menu
   // takes it along: remove, trash, the playlist's own remove and the rest act on what is shown.
+  // The songs of a side folded by hand have no row either, yet they are what its row stands for.
   const shownOnly = (targets: TrackItem[]): TrackItem[] => {
     const shown = new Set(visibleTracksRef.current.map((t) => t.id))
-    return targets.filter((t) => shown.has(t.id))
+    return targets.filter(
+      (t) => shown.has(t.id) || (!searchingRows && sideOfSong(listedSides, t.id)?.collapsed),
+    )
   }
   // A menu left open while the search hides the whole selection still has the row it was
   // opened on, so its action takes that row rather than nothing.
@@ -5166,14 +5169,15 @@ export default function App(): React.JSX.Element {
   const onPasteSelectedMeta = useStableCallback(() => {
     // The editor stays on the selection when the search hides all of it, so the paste then
     // goes to every row the editor shows and counts.
-    const scope = editScope(selectedTracks, selected)
+    const scope = editScope(editedTracks, selected)
     const shown = shownOnly(scope)
     const targets = shown.length > 0 ? shown : scope
     if (targets.length > 1) onPasteMetaAll(targets.map((t) => t.id))
     else if (targets.length === 1) onPasteMeta(targets[0])
   })
   const onPasteMetaMenu = useStableCallback((track: TrackItem) => {
-    const targets = menuTargets(track.id)
+    const picked = menuTargets(track.id)
+    const targets = picked.length > 1 && browser.source === null ? songsFor(picked) : picked
     if (targets.length > 1) onPasteMetaAll(targets.map((t) => t.id))
     else onPasteMeta(track)
   })
@@ -5417,7 +5421,7 @@ export default function App(): React.JSX.Element {
   // selected track alone. Over several tracks the File name section that shows a single
   // rename is hidden, so a line under the button says how many were renamed.
   const onRegenerateName = useStableCallback(() => {
-    const targets = editScope(selectedTracks, selected)
+    const targets = editScope(editedTracks, selected)
     const patches = outputNamePatches(
       settings?.filenameFormat ?? '{artist} - {title}',
       targets.map((t) => ({
@@ -5452,7 +5456,7 @@ export default function App(): React.JSX.Element {
   // strips use (and main's analysis limiter paces), sequentially so a big selection
   // doesn't starve the analyses the visible editor is waiting on.
   const onTrimDetected = useStableCallback(async () => {
-    const scope = editScope(selectedTracks, selected)
+    const scope = editScope(editedTracks, selected)
     const targets = scope.filter((t) => !t.trim)
     if (targets.length === 0) return
     const forIds = selectedIds.join('\n')
@@ -7694,13 +7698,13 @@ export default function App(): React.JSX.Element {
       })
   })
   const deriveTags = useStableCallback(() => {
-    const targets = editScope(selectedTracks, selected)
+    const targets = editScope(editedTracks, selected)
     const patches = deriveTagPatches(targets)
     if (patches.length) deriveTracksUndoable(patches)
   })
   const fillMeasured = useStableCallback(() => {
     const patches = fillMeasuredPatches(
-      editScope(selectedTracks, selected),
+      editScope(editedTracks, selected),
       {
         bpm: (path) => queryClient.getQueryData<BpmResult | null>(analysisKey('bpm', path)),
         key: (path) => queryClient.getQueryData<KeyResult | null>(analysisKey('key', path)),
@@ -7737,7 +7741,7 @@ export default function App(): React.JSX.Element {
   const applyTitleFormat = useStableCallback(() => {
     const format = settings?.titleFormat ?? ''
     if (!format.trim()) return
-    const targets = editScope(selectedTracks, selected).map((t) => ({
+    const targets = editScope(editedTracks, selected).map((t) => ({
       ...t,
       meta: effectiveMeta(t, settings?.customFields ?? []),
     }))
