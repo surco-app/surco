@@ -77,15 +77,19 @@ export function reviewTarget({
 
 // The part of the target a filter, a search or a selection leaves, which is what Analyze and
 // Match beside it act on. The target itself when nothing is left out, since the working list
-// is read live and would lose the rows that land later if it were pinned to its paths.
+// is read live and would lose the rows that land later if it were pinned to its paths, and a
+// Music playlist holds entries with no row at all, like those of an unplugged drive.
 export function narrowedTarget(
   target: ReviewTarget,
   tracks: TrackItem[],
+  all: TrackItem[],
   entries: SourcePlaylistEntry[] | undefined,
 ): ReviewTarget {
+  const paths = new Set(tracks.map((t) => t.inputPath))
+  if (paths.size === new Set(all.map((t) => t.inputPath)).size) return target
   if (target.kind === 'music') {
     // A converted row is still listed in Music by the path it had before.
-    const paths = new Set(
+    const known = new Set(
       tracks.flatMap((t) =>
         [t.inputPath, t.outputPath, ...(t.movedFrom ?? [])].flatMap((p) =>
           p ? [p.normalize('NFC')] : [],
@@ -94,18 +98,13 @@ export function narrowedTarget(
     )
     const ids = new Set(
       (entries ?? []).flatMap((e) =>
-        e.musicPersistentId && e.path && paths.has(e.path.normalize('NFC'))
+        e.musicPersistentId && e.path && known.has(e.path.normalize('NFC'))
           ? [e.musicPersistentId]
           : [],
       ),
     )
-    return ids.size === target.ids.size
-      ? target
-      : { kind: 'music', name: target.name, ids, count: ids.size, narrowed: true }
+    return { kind: 'music', name: target.name, ids, count: ids.size, narrowed: true }
   }
-  const paths = new Set(tracks.map((t) => t.inputPath))
-  const whole = target.kind === 'playlist' ? target.paths.size : target.count
-  if (paths.size === whole) return target
   return {
     kind: 'playlist',
     name: target.kind === 'playlist' ? target.name : null,

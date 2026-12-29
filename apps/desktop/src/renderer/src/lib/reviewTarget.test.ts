@@ -104,23 +104,25 @@ describe('narrowedTarget', () => {
     count: 2,
   }
 
+  const both = [row('/m/a.wav'), row('/m/b.wav')]
+
   // The whole list is read live when the review loads; pinning it to today's paths would
   // leave out what the folder watcher brings in.
   it('is the target itself while nothing narrows the rows', () => {
-    expect(narrowedTarget(whole, [row('/m/a.wav'), row('/m/b.wav')], [])).toBe(whole)
+    expect(narrowedTarget(whole, both, both, [])).toBe(whole)
     const list = { kind: 'list' as const, count: 1 }
-    expect(narrowedTarget(list, [row('/m/a.wav')], undefined)).toBe(list)
+    expect(narrowedTarget(list, [row('/m/a.wav')], [row('/m/a.wav')], undefined)).toBe(list)
   })
 
   it('keeps only the narrowed rows of a playlist or of the list', () => {
-    expect(narrowedTarget(whole, [row('/m/b.wav')], [])).toEqual({
+    expect(narrowedTarget(whole, [row('/m/b.wav')], both, [])).toEqual({
       kind: 'playlist',
       name: 'Factory',
       paths: new Set(['/m/b.wav']),
       count: 1,
       narrowed: true,
     })
-    expect(narrowedTarget({ kind: 'list', count: 9 }, [row('/m/b.wav')], undefined)).toEqual({
+    expect(narrowedTarget({ kind: 'list', count: 2 }, [row('/m/b.wav')], both, undefined)).toEqual({
       kind: 'playlist',
       name: null,
       paths: new Set(['/m/b.wav']),
@@ -133,13 +135,29 @@ describe('narrowedTarget', () => {
   it('keeps the Music IDs of the narrowed rows, whatever the accents are written with', () => {
     const target = { kind: 'music' as const, name: '2K', ids: new Set(['A1', 'B1']), count: 2 }
     const entries = [music('/m/é.wav'.normalize('NFC'), 'A1'), music('/m/b.wav', 'B1')]
-    expect(narrowedTarget(target, [row('/m/é.wav'.normalize('NFD'))], entries)).toEqual({
+    expect(
+      narrowedTarget(
+        target,
+        [row('/m/é.wav'.normalize('NFD'))],
+        [row('/m/é.wav'.normalize('NFD')), row('/m/b.wav')],
+        entries,
+      ),
+    ).toEqual({
       kind: 'music',
       name: '2K',
       ids: new Set(['A1']),
       count: 1,
       narrowed: true,
     })
+  })
+
+  // With the drive unplugged Music still lists the tracks and no row lands for them. Nothing
+  // was filtered out, so the review reads them all by ID, as Music does.
+  it('keeps the Music entries that have no row while nothing narrows the list', () => {
+    const target = { kind: 'music' as const, name: '2K', ids: new Set(['A1', 'B1']), count: 2 }
+    const entries = [music('/m/a.wav', 'A1'), music('/nas/b.wav', 'B1')]
+    expect(narrowedTarget(target, [row('/m/a.wav')], [row('/m/a.wav')], entries)).toBe(target)
+    expect(narrowedTarget(target, [], [], entries)).toBe(target)
   })
 })
 

@@ -4265,9 +4265,10 @@ export default function App(): React.JSX.Element {
       narrowedTarget(
         target,
         target.kind === 'list' ? withoutRecordings(bulkTracks, sides) : bulkTracks,
+        target.kind === 'list' ? countedTracks : scopeTracks,
         browser.entries,
       ),
-    [target, bulkTracks, sides, browser.entries],
+    [target, bulkTracks, sides, countedTracks, scopeTracks, browser.entries],
   )
   const canReviewBulk = canReviewList && reviewScope.count > 0
   const onReviewAll = useStableCallback(() => {
