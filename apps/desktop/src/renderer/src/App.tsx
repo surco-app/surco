@@ -39,7 +39,7 @@ import { pairsOfBlocks } from '../../shared/matchingBlocks'
 import { type PairSuggestion, pairKey } from '../../shared/matchingSuggestions'
 import { emptyMetadata } from '../../shared/metadata'
 import { type CommentMode, phrasedComment } from '../../shared/phraseCount'
-import { PREPARE_ID } from '../../shared/prepare'
+import { PREPARE_ID, type PreparedTrack } from '../../shared/prepare'
 import { RECENTLY_ADDED_ID } from '../../shared/recentlyAdded'
 import type { ReplaceShift } from '../../shared/replaceShift'
 import { blockRefs } from '../../shared/separatorRefs'
@@ -55,7 +55,7 @@ import {
   withSessionMade,
   wizardSettingsFrom,
 } from '../../shared/sessionSettings'
-import { resolveBindings } from '../../shared/shortcutDefaults'
+import { resolveBindings, withoutCommand } from '../../shared/shortcutDefaults'
 import type { Side, SideRelease } from '../../shared/sides'
 import { TO_REVIEW_ID } from '../../shared/toReview'
 import { travellingTree } from '../../shared/transferPlan'
@@ -5991,11 +5991,68 @@ export default function App(): React.JSX.Element {
   const runMatchingEdits = useMatchingSteps(notifyEdit)
   const editMatchings = useMatchingEdits(notifyEdit)
   // reportUndo takes ⌘Z away from older offers, so this one is made after it.
-  const offerUndo = useStableCallback((message: string, undo: () => void) => {
-    const dismiss = toastReporter.reportUndo(message, undo, () => withdraw())
+  const offerUndo = useStableCallback((message: string, undo: () => void, key?: string) => {
+    const dismiss = toastReporter.reportUndo(message, undo, () => withdraw(), key)
     const withdraw = offerShortcutUndo(() => {
       dismiss()
       undo()
+    })
+  })
+  const preparedOf = (t: TrackItem): PreparedTrack => ({
+    contentId: playlistScope?.contentOf.get(t.id),
+    path: playlistScope?.rowPathOf.get(t.id) ?? t.inputPath,
+  })
+  // The rows a press or a menu takes: the focused one with its selection, or the selection
+  // itself when no row holds the focus, in the order on screen.
+  const prepareTargets = (rowKey: string | null): TrackItem[] => {
+    const targets =
+      rowKey === null
+        ? shownOnly(editScope(selectedTracks, selected))
+        : menuTargets(trackIdOfKey(rowKey))
+    const at = new Map(visibleTracks.map((t, i) => [t.id, i]))
+    return [...targets].sort((a, b) => (at.get(a.id) ?? 0) - (at.get(b.id) ?? 0))
+  }
+  const sendToPrepare = useStableCallback(
+    async (
+      program: DjProgram,
+      tracks: PreparedTrack[],
+      titleOf: (t: PreparedTrack) => string,
+    ): Promise<void> => {
+      const added = await window.api.prepare.add(program, tracks)
+      if (added === null) {
+        toastReporter.reportError(tr('notices.prepareFailed'))
+        return
+      }
+      if (added.length === 0) {
+        pushToast(store, {
+          key: 'prepare-already',
+          tone: 'neutral',
+          message: tr('notices.alreadyPrepared'),
+          duration: 4000,
+          testid: 'app-notice',
+        })
+        return
+      }
+      offerUndo(
+        added.length === 1
+          ? tr('notices.prepared', { title: titleOf(added[0]) })
+          : tr('notices.preparedMany', { count: added.length }),
+        async () => {
+          if ((await window.api.prepare.remove(program, added)) === null)
+            toastReporter.reportError(tr('notices.prepareFailed'))
+        },
+        'prepare',
+      )
+    },
+  )
+  const addToPrepare = useStableCallback((rowKey: string | null) => {
+    if (!sourceProgram) return
+    const targets = prepareTargets(rowKey)
+    if (targets.length === 0) return
+    const sent = targets.map(preparedOf)
+    void sendToPrepare(sourceProgram, sent, (added) => {
+      const track = targets[sent.findIndex((t) => t.path === added.path)]
+      return track.meta.title || track.listLabel
     })
   })
   const removeMatchingPartner = useStableCallback((partner: MatchingPartner) => {
@@ -7576,6 +7633,7 @@ export default function App(): React.JSX.Element {
   const readConvertLabel = useStableCallback(
     () => editorConvertLabelRef.current || tr('commands.processCurrent'),
   )
+  const inPrepare = browser.playlist?.id === PREPARE_ID && similarTo === null
   const renderTrackMenu = useStableCallback(
     (menu: TrackMenuState, close: () => void): React.ReactNode => {
       const unmatch = unmatchPairOf(menu)
@@ -7641,6 +7699,15 @@ export default function App(): React.JSX.Element {
           hasBackup={backupAtByPath.has(menu.track.inputPath)}
           onOpenBackup={onOpenBackup}
           playlist={trackMenuPlaylist(menu.track, menu.rowKey)}
+          prepare={
+            sourceProgram
+              ? {
+                  inside: inPrepare,
+                  shortcut: hintFor('add-to-prepare'),
+                  onPick: () => addToPrepare(menu.rowKey),
+                }
+              : undefined
+          }
           takeTo={
             sourceProgram && !inPlayer
               ? {
@@ -8055,6 +8122,12 @@ export default function App(): React.JSX.Element {
       openUsbExport: usbAvailable ? () => openUsbExport() : undefined,
       openSessionWizard: sessionProgram ? () => openSessionAt('root') : undefined,
       selectAll,
+      prepareSelected: sourceProgram
+        ? () =>
+            addToPrepare(
+              [...rowEls.current].find(([, row]) => row === document.activeElement)?.[0] ?? null,
+            )
+        : null,
       moveRows: reorder ? moveSelectedRows : null,
       askFillAll: onFillAll,
       moveSelection,
@@ -8380,11 +8453,17 @@ export default function App(): React.JSX.Element {
   })
   overlayOpenRef.current = overlayOpen
 
+  // Without a program the key is unbound, so that P on a row still reaches the trim.
+  const liveBindings = useMemo(
+    () => (sourceProgram === null ? withoutCommand(bindings, 'add-to-prepare') : bindings),
+    [sourceProgram, bindings],
+  )
+
   useKeyboardShortcuts({
     isMac: isMacOS(),
     overlayOpen,
     paletteOpen: activeModal?.type === 'palette',
-    bindings,
+    bindings: liveBindings,
     getCommands,
     onTogglePalette: overlays.togglePalette,
     onEscape,

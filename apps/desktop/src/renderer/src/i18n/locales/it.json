@@ -538,7 +538,12 @@
     "metaReadFailed_one": "Non è stato possibile leggere i metadati di {{count}} file, quindi viene mostrato solo il suo nome.",
     "metaReadFailed_other": "Non è stato possibile leggere i metadati di {{count}} file, quindi vengono mostrati solo i loro nomi.",
     "appliesLater": "Si applica alla chiusura di {{program}}",
-    "closeNow": "Chiudi ora"
+    "closeNow": "Chiudi ora",
+    "prepared": "{{title}} è in Preparazione",
+    "preparedMany_one": "{{count}} brano è in Preparazione",
+    "preparedMany_other": "{{count}} brani sono in Preparazione",
+    "alreadyPrepared": "Già in Preparazione",
+    "prepareFailed": "Impossibile salvare Preparazione"
   },
   "newTracks": {
     "prompt_one": "{{count}} brano nuovo in «{{folder}}»",
@@ -716,7 +721,8 @@
     "playerBPadA": "Pad A del deck B",
     "playerBPadB": "Pad B del deck B",
     "playerBPadC": "Pad C del deck B",
-    "playerBPadD": "Pad D del deck B"
+    "playerBPadD": "Pad D del deck B",
+    "addToPrepare": "Aggiungi a Preparazione"
   },
   "trackList": {
     "matchingPartner": "Fa Matching con il brano scelto",

@@ -538,7 +538,12 @@
     "metaReadFailed_one": "Impossible de lire les tags de {{count}} fichier, seul son nom est affiché.",
     "metaReadFailed_other": "Impossible de lire les tags de {{count}} fichiers, seuls leurs noms sont affichés.",
     "appliesLater": "S'applique à la fermeture de {{program}}",
-    "closeNow": "Fermer maintenant"
+    "closeNow": "Fermer maintenant",
+    "prepared": "{{title}} est dans Préparation",
+    "preparedMany_one": "{{count}} morceau est dans Préparation",
+    "preparedMany_other": "{{count}} morceaux sont dans Préparation",
+    "alreadyPrepared": "Déjà dans Préparation",
+    "prepareFailed": "Impossible d'enregistrer Préparation"
   },
   "newTracks": {
     "prompt_one": "{{count}} nouveau morceau dans « {{folder}} »",
@@ -716,7 +721,8 @@
     "playerBPadA": "Pad A de la platine B",
     "playerBPadB": "Pad B de la platine B",
     "playerBPadC": "Pad C de la platine B",
-    "playerBPadD": "Pad D de la platine B"
+    "playerBPadD": "Pad D de la platine B",
+    "addToPrepare": "Ajouter à Préparation"
   },
   "trackList": {
     "matchingPartner": "Matching avec le morceau choisi",

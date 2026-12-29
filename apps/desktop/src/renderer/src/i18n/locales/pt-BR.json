@@ -538,7 +538,12 @@
     "metaReadFailed_one": "Não foi possível ler as tags de {{count}} arquivo, então só o nome dele aparece.",
     "metaReadFailed_other": "Não foi possível ler as tags de {{count}} arquivos, então só os nomes deles aparecem.",
     "appliesLater": "Aplicado quando o {{program}} fechar",
-    "closeNow": "Fechar agora"
+    "closeNow": "Fechar agora",
+    "prepared": "{{title}} está em Preparação",
+    "preparedMany_one": "{{count}} faixa está em Preparação",
+    "preparedMany_other": "{{count}} faixas estão em Preparação",
+    "alreadyPrepared": "Já estava em Preparação",
+    "prepareFailed": "Não foi possível salvar Preparação"
   },
   "newTracks": {
     "prompt_one": "{{count}} faixa nova em “{{folder}}”",
@@ -716,7 +721,8 @@
     "playerBPadA": "Pad A do deck B",
     "playerBPadB": "Pad B do deck B",
     "playerBPadC": "Pad C do deck B",
-    "playerBPadD": "Pad D do deck B"
+    "playerBPadD": "Pad D do deck B",
+    "addToPrepare": "Adicionar à Preparação"
   },
   "trackList": {
     "matchingPartner": "Faz Matching com a faixa escolhida",

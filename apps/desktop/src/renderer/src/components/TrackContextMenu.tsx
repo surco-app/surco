@@ -78,6 +78,8 @@ interface Props {
   hasBackup?: boolean
   onOpenBackup?: (track: TrackItem) => void
   playlist?: TrackPlaylistMenu
+  // Only where the view has a DJ program. inside: the rows are the ones Prepare shows.
+  prepare?: { inside: boolean; shortcut: string; onPick: () => void }
   // Llevar a: the other programs Surco reads here, for the rows the menu acts on.
   takeTo?: { targets: readonly DjProgram[]; onTake: (to: DjProgram) => void }
   // The Apple Music tab, where the row is its Music entry: one Delete takes it out of Music and
@@ -410,6 +412,7 @@ export function TrackContextMenu({
   hasBackup = false,
   onOpenBackup,
   playlist,
+  prepare,
   takeTo,
   musicTab,
   decks,
@@ -671,6 +674,16 @@ export function TrackContextMenu({
           testid="track-menu-startover"
           label={tr('trackList.context.startOver')}
           onClick={() => run(() => onStartOver(track))}
+        />
+      ),
+      prepare && !prepare.inside && (
+        <MenuItem
+          key="prepare"
+          onHover={leaveSub}
+          testid="track-menu-prepare"
+          label={tr('commands.addToPrepare')}
+          shortcut={prepare.shortcut}
+          onClick={() => run(prepare.onPick)}
         />
       ),
       playlist && (

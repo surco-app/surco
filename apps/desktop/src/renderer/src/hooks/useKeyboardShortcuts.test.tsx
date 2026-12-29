@@ -496,3 +496,35 @@ describe('useKeyboardShortcuts player keys held down', () => {
     expect(load).toHaveBeenCalledOnce()
   })
 })
+
+describe('useKeyboardShortcuts prepare key', () => {
+  // Held on a row, P would ask the store for the same tracks many times a second.
+  it('sends once for a held P', () => {
+    const run = vi.fn()
+    renderHook(() =>
+      useKeyboardShortcuts({
+        isMac: true,
+        overlayOpen: false,
+        paletteOpen: false,
+        bindings: resolveBindings(),
+        getCommands: () => [
+          { id: 'add-to-prepare', title: '', enabled: true, group: 'library', run },
+        ],
+        onTogglePalette: () => {},
+        onEscape: () => {},
+        onStepTrack: vi.fn(),
+      }),
+    )
+    const row = document.createElement('button')
+    row.setAttribute('data-shortcut-scope', 'track-list')
+    document.body.appendChild(row)
+    row.focus()
+    const presses = [false, true, true, true].map(
+      (repeat) => new KeyboardEvent('keydown', { key: 'p', repeat, cancelable: true }),
+    )
+    for (const event of presses) window.dispatchEvent(event)
+    row.remove()
+    expect(run).toHaveBeenCalledOnce()
+    expect(presses.every((e) => e.defaultPrevented)).toBe(true)
+  })
+})

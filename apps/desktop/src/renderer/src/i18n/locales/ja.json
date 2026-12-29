@@ -538,7 +538,12 @@
     "metaReadFailed_one": "{{count}} 件のファイルのタグを読み取れなかったため、ファイル名のみ表示しています。",
     "metaReadFailed_other": "{{count}} 件のファイルのタグを読み取れなかったため、ファイル名のみ表示しています。",
     "appliesLater": "{{program}} を閉じると適用されます",
-    "closeNow": "今すぐ閉じる"
+    "closeNow": "今すぐ閉じる",
+    "prepared": "{{title}} を準備に追加しました",
+    "preparedMany_one": "{{count}} トラックを準備に追加しました",
+    "preparedMany_other": "{{count}} トラックを準備に追加しました",
+    "alreadyPrepared": "すでに準備にあります",
+    "prepareFailed": "準備を保存できませんでした"
   },
   "newTracks": {
     "prompt_one": "「{{folder}}」に新しいトラックが {{count}} 件あります",
@@ -716,7 +721,8 @@
     "playerBPadA": "デッキBのパッドA",
     "playerBPadB": "デッキBのパッドB",
     "playerBPadC": "デッキBのパッドC",
-    "playerBPadD": "デッキBのパッドD"
+    "playerBPadD": "デッキBのパッドD",
+    "addToPrepare": "準備に追加"
   },
   "trackList": {
     "matchingPartner": "選択したトラックとMatching",
