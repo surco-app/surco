@@ -65,6 +65,11 @@ async function openTrack(surco: AppScenario, title: string): Promise<void> {
   await openSection('editor-normalize')
 }
 
+// The room of a track is told while nothing is picked, and these come in on Streaming.
+function turnOff(): void {
+  fireEvent.click(screen.getByTestId('normalize-option-none'))
+}
+
 async function planFor(surco: AppScenario, title: string, target: string): Promise<Plan> {
   await openTrack(surco, title)
   stepTo(screen.getByTestId('normalize-target-lufs') as HTMLInputElement, target)
@@ -133,6 +138,7 @@ describe('Read what normalizing will do to a track, then find it done in the fil
     'raises %s by the gain it suggests when the suggestion is taken',
     async (title) => {
       await openTrack(surco, title)
+      turnOff()
       await waitFor(
         () => expect(screen.getByTestId('normalize-suggest').textContent).toMatch(/^Raise/),
         { timeout: 30_000 },
@@ -161,6 +167,7 @@ describe('Read what normalizing will do to a track, then find it done in the fil
 
   it('announces the room of a record once its needle drop is trimmed off', async () => {
     await openTrack(surco, 'Record')
+    turnOff()
     const suggest = () => screen.findByTestId('normalize-suggest', undefined, { timeout: 30_000 })
     const whole = figure((await suggest()).textContent ?? '', /(\d+\.\d) dB/)
     expect(whole).toBeLessThan(5)

@@ -993,7 +993,7 @@ export function WaveformSolo({
     </>
   )
   return (
-    <div data-testid="waveform-solo" className="mt-3">
+    <div data-testid="waveform-solo">
       <WaveSlot
         before={before}
         after={after}
@@ -1095,7 +1095,7 @@ export function WaveformCompare({
     </>
   )
   return (
-    <div data-testid="waveform-compare" className="mt-3">
+    <div data-testid="waveform-compare">
       <WaveSlot
         before={measuredLevel(before.loudness)}
         after={measuredLevel(after.loudness)}

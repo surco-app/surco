@@ -2033,8 +2033,7 @@
       "full": "リミッターなしで上げる余裕はありません。",
       "roomDetail": "最も大きいサンプルは {{peak}} dBFS です。{{gain}} dB 上げると {{target}} に届きます。トラック全体が同じだけ上がるため、何もリミットされません。",
       "fullDetail": "最も大きいサンプルは {{peak}} dBFS です。リミッターなしで上げられるのは {{target}} までで、Surco は {{min}} dB 以上のときだけ提案します。",
-      "apply": "{{gain}} dB 上げる",
-      "applied": "適用済み"
+      "apply": "{{gain}} dB 上げる"
     },
     "outcome": {
       "none": "そのまま変わりません。",

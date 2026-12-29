@@ -457,12 +457,11 @@ describe('NormalizeSection layout', () => {
     expect(await screen.findByTestId('normalize-cue-warning')).not.toHaveClass('invisible')
   })
 
-  it('leads with the finding and the wave, then says what it will do, then the options', () => {
+  it('leads with the wave, then says one thing about it, then the options', () => {
     renderWith({ value: loud })
     const order = [
-      'normalize-finding',
       'normalize-wave-slot',
-      'normalize-outcome',
+      'normalize-verdict',
       'normalize-option-none',
       'normalize-cue-warning',
     ].map((id) => screen.getByTestId(id))
@@ -606,10 +605,10 @@ describe('NormalizeSection finding', () => {
       true,
       Promise.resolve(scan),
     )
-    expect(
-      await screen.findByRole('button', { name: 'Raise 4.3 dB' }, { timeout: 3000 }),
-    ).toBeInTheDocument()
-    expect(screen.getByTestId('normalize-outcome')).toHaveTextContent('+3.3 dB')
+    await waitFor(
+      () => expect(screen.getByTestId('normalize-outcome')).toHaveTextContent('+3.3 dB'),
+      { timeout: 3000 },
+    )
     const figures = screen.getByTestId('waveform-figures')
     expect(figures).toHaveTextContent('Volume -18.0 → -14.7 LUFS')
     expect(figures).toHaveTextContent('Peak -4.5 → -1.2 dBTP')
@@ -655,11 +654,8 @@ describe('NormalizeSection finding', () => {
       undefined,
       { waveform: vi.fn().mockResolvedValue({ ...wave, rms: wave.peaks, durationSec: 12 }) },
     )
-    expect(
-      await screen.findByRole('button', { name: 'Raise 7.0 dB' }, { timeout: 3000 }),
-    ).toBeInTheDocument()
     const figures = screen.getByTestId('waveform-figures')
-    expect(figures).toHaveTextContent('Gain +6.0 dB')
+    await waitFor(() => expect(figures).toHaveTextContent('Gain +6.0 dB'), { timeout: 3000 })
     // -8.0 with the 0.5 dB the true peak had over the samples of the whole file.
     expect(figures).toHaveTextContent('Peak -1.5 dBTP')
     // The head would clip, but it is not in the file being made.
@@ -711,6 +707,28 @@ describe('NormalizeSection finding', () => {
     await waitFor(() => expect(screen.getByTestId('waveform-figures')).toHaveTextContent('-16.3'))
     expect(screen.getByTestId('normalize-finding')).toBeEmptyDOMElement()
     expect(screen.getAllByTestId('normalize-finding-sizer')).toHaveLength(2)
+  })
+
+  // One sentence under the wave: with nothing picked it is what the track allows, and from
+  // then on what the pick will do.
+  it('gives way to the outcome once an option is picked', async () => {
+    mountLive(track(), { ...measuredLoud, truePeakDb: -5.5 })
+    await screen.findByTestId('normalize-suggest', undefined, { timeout: 3000 })
+    expect(screen.getByTestId('normalize-outcome')).toBeEmptyDOMElement()
+    fireEvent.click(screen.getByTestId('normalize-option-club'))
+    expect(screen.getByTestId('normalize-finding')).toBeEmptyDOMElement()
+    expect(screen.getByTestId('normalize-outcome')).not.toBeEmptyDOMElement()
+  })
+
+  // The button goes away with the press, and a keyboard focus on it would fall to the page.
+  it('hands the focus to the option it picks', async () => {
+    mountLive(track(), { ...measuredLoud, truePeakDb: -5.5 })
+    const suggest = await screen.findByTestId('normalize-suggest', undefined, { timeout: 3000 })
+    suggest.focus()
+    fireEvent.click(suggest)
+    expect(screen.getByTestId('normalize-option-peak')).toHaveFocus()
+    expect(screen.getByTestId('normalize-option-peak')).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByTestId('normalize-outcome')).toHaveTextContent('+4.5 dB')
   })
 
   it('still offers it when there is no offset to remove', async () => {
@@ -871,9 +889,9 @@ describe('NormalizeSection outcome', () => {
 
   // The figures are what the choice is made on, not an explanation.
   it('goes away with the explanations while the figures and the suggestion stay', async () => {
-    renderSection(track(), 1, measuredLoud, { ...cfg, mode: 'loudness', targetLufs: -13 }, false)
+    renderSection(track(), 1, measuredLoud, cfg, false)
     const figures = await screen.findByTestId('waveform-figures')
-    await waitFor(() => expect(figures).toHaveTextContent('-16.3 → -13.0 LUFS'), { timeout: 3000 })
+    await waitFor(() => expect(figures).toHaveTextContent('-16.3 LUFS'), { timeout: 3000 })
     expect(screen.queryByTestId('normalize-outcome')).not.toBeInTheDocument()
     expect(screen.getByTestId('normalize-suggest')).toBeInTheDocument()
   })
@@ -937,8 +955,10 @@ describe('NormalizeSection reads', () => {
     ['off', cfg],
     ['on', { ...cfg, mode: 'peak', peakDb: -2 }],
   ]
-  // -1 over a loudest sample of -6.0: the loudness and the scan both have to be there.
-  const offer = () => screen.findByRole('button', { name: 'Raise 5.0 dB' }, { timeout: 3000 })
+  // Over a loudest sample of -6.0, up to -1 or to the option's -2: the loudness and the scan
+  // both have to be there.
+  const offer = () =>
+    screen.findByText(/^Raise 5\.0 dB$|track \+4\.0 dB evenly/, undefined, { timeout: 3000 })
 
   it.each(options)('keeps its reads when folded midway, with an option %s', async (_, value) => {
     const { api, land, show } = mountMidRead(value)
@@ -989,7 +1009,7 @@ describe('NormalizeSection height', () => {
       screen.queryAllByTestId(id).map((el) => el.outerHTML),
     )
   const rows = (): number =>
-    screen.getByTestId('normalize-finding-row').parentElement?.children.length ?? 0
+    screen.getByTestId('normalize-verdict').parentElement?.children.length ?? 0
 
   it.each([true, false])('is the same for every option, with explanations %s', (showHints) => {
     const seen = OPTIONS.flatMap((value) =>

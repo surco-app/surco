@@ -1,6 +1,6 @@
 import { TriangleAlert } from 'lucide-react'
 import type React from 'react'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { DEFAULT_DECLICK, declickFilter } from '../../../shared/declick'
 import { losesTraktorCues } from '../../../shared/outputFormats'
@@ -15,6 +15,7 @@ import {
   type ConversionLevels,
   formatDb,
   formatGain,
+  headroomDb,
   predictNormalized,
   roundDb,
   SUGGESTED_PEAK_DB,
@@ -64,9 +65,12 @@ const OUTCOME_MARK = 'mr-1.5 inline h-3 w-3 align-[-1.5px] text-warn'
 function Outcome({
   value,
   levels,
+  silent,
 }: {
   value: NormalizeConfig
   levels: ConversionLevels | null
+  // The finding is speaking in the cell they share.
+  silent: boolean
 }): React.JSX.Element {
   const { t: tr, i18n } = useTranslation()
   const widest = {
@@ -80,6 +84,7 @@ function Outcome({
     detail?: string
     heavy?: boolean
   } | null => {
+    if (silent) return null
     if (value.mode === 'none') return { plan: 'none', text: tr('normalize.outcome.none') }
     const predicted = predictNormalized(value, levels)
     if (!levels || !predicted) return null
@@ -120,7 +125,7 @@ function Outcome({
     }
   })()
   return (
-    <div className="mt-2 grid text-xs text-fg-muted tabular-nums">
+    <>
       {(['none', 'gain', 'perChannel', 'limited', 'limitedLight', 'limitedTouch'] as const).map(
         (key) => (
           <span
@@ -151,7 +156,7 @@ function Outcome({
         {forecast?.text}
         {forecast?.detail && <Tooltip label={forecast.detail} />}
       </p>
-    </div>
+    </>
   )
 }
 
@@ -224,6 +229,20 @@ export function NormalizeSection({
     declickFilter(declick) !== null ||
     ((value.removeDcOffset === true || value.peakRemoveDc === true) &&
       roundDb((loudness?.dcOffset ?? 0) * 100) !== 0)
+  // Raised by its own room, a song would leave the gain its whole side shares.
+  const roomPeakDb =
+    value.mode !== 'none' || peaksWillMove || value.wholeSide
+      ? null
+      : (levels?.samplePeakDb ?? null)
+  const optionsRef = useRef<HTMLDivElement>(null)
+  const applyRoom = (): void => {
+    // The button goes with the press, so the focus moves to the option it lights instead of
+    // falling to the page.
+    optionsRef.current
+      ?.querySelector<HTMLElement>('[data-testid="normalize-option-peak"]')
+      ?.focus({ preventScroll: true })
+    onChange({ ...value, mode: 'peak', peakDb: SUGGESTED_PEAK_DB, peakPerChannel: false })
+  }
   // Shared by the preview and the pair so swapping one for the other keeps the wave's height.
   const waveSplit = useState(false)
   // Its row stays when it does not apply, so an option never changes the section's height.
@@ -279,21 +298,6 @@ export function NormalizeSection({
           // The section closes a scrolling editor, so its height may not depend on the option
           // or the measurement: getting shorter would clamp the scroll and move the wave.
           <div className="mt-4">
-            <NormalizeFinding
-              // Raised by its own room, a song would leave the gain its whole side shares.
-              samplePeakDb={
-                peaksWillMove || value.wholeSide ? null : (levels?.samplePeakDb ?? null)
-              }
-              value={value}
-              onApply={() =>
-                onChange({
-                  ...value,
-                  mode: 'peak',
-                  peakDb: SUGGESTED_PEAK_DB,
-                  peakPerChannel: false,
-                })
-              }
-            />
             {compare ? (
               <WaveformCompare
                 inputPath={item.inputPath}
@@ -314,8 +318,22 @@ export function NormalizeSection({
                 splitState={waveSplit}
               />
             )}
-            {showHints && <Outcome value={value} levels={levels} />}
-            <div className="mt-3">
+            {/* One sentence at a time in one cell: what the track allows while nothing is picked,
+                and then what the pick will do. */}
+            <div
+              data-testid="normalize-verdict"
+              className="mt-2 grid text-xs text-fg-muted tabular-nums"
+            >
+              <NormalizeFinding samplePeakDb={roomPeakDb} onApply={applyRoom} />
+              {showHints && (
+                <Outcome
+                  value={value}
+                  levels={levels}
+                  silent={value.mode === 'none' && headroomDb(roomPeakDb) !== null}
+                />
+              )}
+            </div>
+            <div ref={optionsRef} className="mt-3">
               <NormalizePicker value={value} onChange={onChange} inSide={ofSide !== undefined} />
               {ofSide && <FollowSide {...ofSide} testid="follow-side-normalize" />}
             </div>

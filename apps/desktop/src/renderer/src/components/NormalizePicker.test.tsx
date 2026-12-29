@@ -332,6 +332,21 @@ describe('NormalizePicker detail row', () => {
     expect(screen.getByTestId('normalize-peak-per-channel')).toBeEnabled()
   })
 
+  // A tick beside Off read as a filter the conversion was about to apply. The choice itself is
+  // kept, and shows again as soon as an option uses it.
+  it('ticks a box only while the option picked uses it', () => {
+    mount({ ...config, peakPerChannel: true, removeDcOffset: true })
+    const ticked = (): boolean[] =>
+      ['normalize-peak-per-channel', 'normalize-remove-dc'].map(
+        (id) => (screen.getByTestId(id) as HTMLInputElement).checked,
+      )
+    expect(ticked()).toEqual([false, false])
+    press('normalize-option-streaming')
+    expect(ticked()).toEqual([false, true])
+    press('normalize-option-peak')
+    expect(ticked()).toEqual([true, true])
+  })
+
   // At 447 px one floated at the right and the other fell alone to a line of its own.
   it('moves both boxes to the next line together when they do not fit', () => {
     mount(streaming)
