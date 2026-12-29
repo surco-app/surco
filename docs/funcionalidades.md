@@ -527,7 +527,12 @@ quedar por encima de −1, porque es el true peak más esa ganancia.
 **Con una opción elegida, la frase dice lo que hará** (`Outcome`, claves `normalize.outcome.*`): se
 queda como está, ganancia constante, cada canal por separado o limitador. Cuando el
 limitador actúa dice **cuántos dB de picos** contiene, y si redondea a cero, que apenas
-los roza. La onda marca en rojo esas puntas, con su leyenda debajo.
+los roza. La onda marca en rojo esas puntas y la cifra de Pico lleva un punto rojo, que las
+quita o las pone.
+
+**Los controles de la onda van en la cinta del título**, junto a ampliar: separar canales y
+zoom antes de convertir, y las dos vistas después. En la superpuesta, el fundido ocupa el
+sitio de la frase.
 
 La predicción es un espejo deliberado del cálculo real del proceso principal, con los
 mismos clamps y la misma prueba de alcanzabilidad (`predictNormalized`, `lib/quality.ts`).

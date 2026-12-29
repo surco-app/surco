@@ -317,6 +317,49 @@ describe('NormalizeSection on a converted track', () => {
   })
 })
 
+// Under the wave they took a line of their own between the figures and the sentence that
+// explains them. Beside maximize they are with the other control over how the wave is seen.
+describe('NormalizeSection wave tools', () => {
+  const strip = (): HTMLElement =>
+    screen.getByTestId('section-maximize').parentElement as HTMLElement
+
+  it('go in the title strip, not under the wave', async () => {
+    mountLive(track())
+    expect(strip()).toContainElement(await screen.findByTestId('waveform-zoom-in'))
+  })
+
+  it('give their place to the two views once converted', async () => {
+    mountLive(track({ outputPath: '/out/a.aiff', status: 'done' }))
+    expect(strip()).toContainElement(await screen.findByTestId('waveform-view-overlay'))
+    expect(screen.queryByTestId('waveform-zoom-in')).not.toBeInTheDocument()
+  })
+
+  it('go away with the fold and in a multi-selection', () => {
+    renderSection(track(), 1, null, cfg, undefined, 'aiff', false)
+    expect(screen.queryByTestId('normalize-tools')).not.toBeInTheDocument()
+    cleanup()
+    renderSection(track(), 3)
+    expect(screen.queryByTestId('normalize-tools')).not.toBeInTheDocument()
+  })
+
+  // The figures already tell what the sentence would, and a line of its own for the slider
+  // would push the options down on a change of view.
+  it('put the fade of the overlaid view where the sentence goes', async () => {
+    mountLive(track({ outputPath: '/out/a.aiff', status: 'done' }))
+    const verdict = screen.getByTestId('normalize-verdict')
+    expect(screen.getByTestId('normalize-outcome')).not.toBeEmptyDOMElement()
+    fireEvent.click(await screen.findByTestId('waveform-view-overlay'))
+    expect(verdict).toContainElement(screen.getByTestId('waveform-overlay-fade'))
+    // The emptied sentences share its cell and come after it: under them no drag reached it.
+    expect(verdict.firstElementChild).toHaveClass('relative', 'z-10')
+    expect(screen.getByTestId('normalize-outcome')).toBeEmptyDOMElement()
+    expect(screen.getByTestId('normalize-finding')).toBeEmptyDOMElement()
+    fireEvent.click(screen.getByTestId('waveform-view-side'))
+    expect(screen.queryByTestId('waveform-overlay-fade')).not.toBeInTheDocument()
+    expect(screen.getByTestId('normalize-outcome')).not.toBeEmptyDOMElement()
+  })
+})
+
 describe('NormalizeSection layout', () => {
   const loud: NormalizeConfig = { mode: 'loudness', targetLufs: -14, truePeakDb: -1, peakDb: -1 }
 

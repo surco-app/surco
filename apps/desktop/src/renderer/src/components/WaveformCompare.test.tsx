@@ -22,7 +22,39 @@ vi.mock('../lib/waveform', async (importOriginal) => {
 })
 
 import { drawOutline, drawWaveform } from '../lib/waveform'
-import { Strip, WaveformCompare, WaveformSolo } from './WaveformCompare'
+import {
+  WaveformCompare as Compare,
+  type CompareView,
+  WaveformSolo as Solo,
+  Strip,
+} from './WaveformCompare'
+
+// The section lends both their places outside the wave: the strip for the tools and the line
+// of the sentence for the fade.
+function WaveformSolo(props: Omit<React.ComponentProps<typeof Solo>, 'toolsSlot'>) {
+  const [tools, setTools] = useState<HTMLElement | null>(null)
+  return (
+    <>
+      <span ref={setTools} data-testid="tools" />
+      <Solo {...props} toolsSlot={tools} />
+    </>
+  )
+}
+
+function WaveformCompare(
+  props: Omit<React.ComponentProps<typeof Compare>, 'toolsSlot' | 'fadeSlot' | 'viewState'>,
+) {
+  const [tools, setTools] = useState<HTMLElement | null>(null)
+  const [fade, setFade] = useState<HTMLElement | null>(null)
+  const view = useState<CompareView>('side')
+  return (
+    <>
+      <span ref={setTools} data-testid="tools" />
+      <Compare {...props} viewState={view} toolsSlot={tools} fadeSlot={fade} />
+      <div ref={setFade} data-testid="fade" />
+    </>
+  )
+}
 
 const AFTER_COLOR = 'rgba(122, 162, 247, 0.8)'
 
@@ -499,7 +531,7 @@ describe('WaveformSolo', () => {
       loudness: vi.fn().mockResolvedValue(null),
     }
     renderWithQuery(<WaveformSolo inputPath="/m/a.wav" enabled clipDb={-1} normalize={CFG_NONE} />)
-    expect(await screen.findByTestId('waveform-clipped')).toHaveTextContent('-1')
+    expect(await screen.findByTestId('waveform-clipped')).toHaveAccessibleName(/-1/)
   })
 
   // The envelope holds sample peaks, so the marks compare dBFS against the ceiling's number.
@@ -512,8 +544,8 @@ describe('WaveformSolo', () => {
       loudness: vi.fn().mockResolvedValue(null),
     }
     renderWithQuery(<WaveformSolo inputPath="/m/a.wav" enabled clipDb={-1} normalize={CFG_NONE} />)
-    expect(await screen.findByTestId('waveform-clipped')).toHaveTextContent(
-      'Sample peaks over -1.0 dBFS',
+    expect(await screen.findByTestId('waveform-clipped')).toHaveAccessibleName(
+      'Peak. Sample peaks over -1.0 dBFS',
     )
   })
 
@@ -528,7 +560,7 @@ describe('WaveformSolo', () => {
       loudness: vi.fn().mockResolvedValue(null),
     }
     renderWithQuery(<WaveformSolo inputPath="/m/a.wav" enabled normalize={CFG_NONE} />)
-    expect(await screen.findByTestId('waveform-clipped')).toHaveTextContent('Clipping')
+    expect(await screen.findByTestId('waveform-clipped')).toHaveAccessibleName('Peak. Clipping')
   })
 
   it('shows no clip flag for a hot master whose samples never pin full scale', async () => {
@@ -622,7 +654,7 @@ describe('WaveformSolo', () => {
       />,
     )
     const flag = await screen.findByTestId('waveform-clipped')
-    expect(flag).toHaveTextContent('-1')
+    expect(flag).toHaveAccessibleName(/-1/)
     expect(flag).toHaveAttribute('aria-pressed', 'true')
     fireEvent.click(flag)
     expect(screen.getByTestId('waveform-clipped')).toHaveAttribute('aria-pressed', 'false')
@@ -716,7 +748,7 @@ describe('WaveformSolo', () => {
     )
     const flag = await screen.findByTestId('waveform-clipped')
     // The peak preview's line IS digital clipping, so it carries the same wording.
-    expect(flag).toHaveTextContent('Clipping')
+    expect(flag).toHaveAccessibleName('Peak. Clipping')
   })
 
   it('shows no flag for a peak target at or under full scale', async () => {
@@ -1248,14 +1280,46 @@ describe('the wave slot', () => {
     expect(screen.getByTestId('waveform-strip').querySelector('canvas')).toHaveClass('h-36')
   })
 
-  // The slider used to add a row of its own, so opening the overlaid view pushed down
+  // The slider once added a row of its own, so opening the overlaid view pushed down
   // everything under the wave.
-  it('keeps the fade slider in the row the figures already take', async () => {
+  it('takes no room under the wave for the fade slider', async () => {
     serve()
     renderWithQuery(pair())
-    const under = (await screen.findByTestId('normalize-wave-slot')).children[1]
+    await screen.findByTestId('waveform-gain-delta')
+    const under = screen.getByTestId('waveform-figures').parentElement
     fireEvent.click(screen.getByTestId('waveform-view-overlay'))
-    expect(under).toContainElement(screen.getByTestId('waveform-overlay-fade'))
+    expect(screen.getByTestId('fade')).toContainElement(screen.getByTestId('waveform-overlay-fade'))
+    expect([...(under?.children ?? [])]).toEqual([screen.getByTestId('waveform-figures')])
+  })
+
+  // The dot is out of the flow, so a target that starts to clip moves none of the figures.
+  it('marks the peak figure itself when the wave pokes over the ceiling', async () => {
+    serve()
+    const { pick } = mountSolo(CFG_NONE)
+    await screen.findByTestId('waveform-gain-delta')
+    expect(screen.queryByTestId('waveform-clipped')).not.toBeInTheDocument()
+    pick(CLUB)
+    const flag = await screen.findByRole('button', {
+      name: /^Peak\. Sample peaks over -1\.0 dBFS$/,
+    })
+    expect(screen.getByTestId('waveform-figures')).toContainElement(flag)
+    expect(flag.firstElementChild).toHaveClass('absolute')
+  })
+
+  // The line has a hint of its own under a prediction, and both opened one over the other.
+  it('explains the red peak and nothing else while it is on it', async () => {
+    serve()
+    renderWithQuery(solo(CLUB))
+    const flag = await screen.findByTestId('waveform-clipped')
+    act(() => flag.focus())
+    expect(screen.getAllByRole('tooltip').map((el) => el.textContent)).toEqual([
+      'Sample peaks over -1.0 dBFS',
+    ])
+    act(() => flag.blur())
+    const figures = screen.getByTestId('waveform-figures')
+    fireEvent.pointerEnter(figures)
+    fireEvent.pointerOver(figures)
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('(estimated)')
   })
 
   describe('while the gain moves', () => {
