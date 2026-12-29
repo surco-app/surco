@@ -1,5 +1,36 @@
 [
   {
+    "version": "1.60",
+    "date": "December 29, 2026",
+    "title": "Prepare your next set with one key",
+    "items": [
+      {
+        "text": "Press P on a track and it goes to “Prepare”, a quick list for what you want to play. Right-clicking or dragging works too. Each DJ program has its own, and it is still there when you open Surco again.",
+        "in": "1.60.0"
+      },
+      {
+        "text": "When it is ready, right-click “Prepare” and choose “Save as playlist”. The playlist is created in your program and “Prepare” is left empty for the next one.",
+        "in": "1.60.0"
+      },
+      {
+        "text": "In Engine DJ, sort by “Plays” and pick a year. You see how many times each track played that year, and which ones you stopped playing.",
+        "in": "1.60.0"
+      },
+      {
+        "text": "The “Plays” rule in smart lists also takes a period in Engine DJ. Ask, for example, for the tracks you played fewer than 3 times this year.",
+        "in": "1.60.0"
+      },
+      {
+        "text": "Did you record both sides of a record in one file? “Split into tracks…” now recognises that when you find the release, and names every song.",
+        "in": "1.60.0"
+      },
+      {
+        "text": "With volume on “Whole recording” you see how many tracks go up or down and by how many dB. And when you change the cuts, each song that will be written again says so in its row.",
+        "in": "1.60.0"
+      }
+    ]
+  },
+  {
     "version": "1.59",
     "date": "December 28, 2026",
     "title": "Prepare several tracks at once",

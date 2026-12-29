@@ -1,5 +1,36 @@
 [
   {
+    "version": "1.60",
+    "date": "December 29, 2026",
+    "title": "Prepara la pròxima sessió amb una tecla",
+    "items": [
+      {
+        "text": "Prem P sobre una pista i va a «Preparació», una llista ràpida per al que vols punxar. També amb clic dret o arrossegant. Cada programa DJ té la seva i continua allà quan tornes a obrir Surco.",
+        "in": "1.60.0"
+      },
+      {
+        "text": "Quan la tinguis, fes clic dret a «Preparació» i tria «Desar com a playlist». La playlist es crea al teu programa i «Preparació» queda buida per a la següent.",
+        "in": "1.60.0"
+      },
+      {
+        "text": "A Engine DJ, ordena per «Reproduccions» i tria un any. Veus quantes vegades va sonar cada pista aquell any i quines vas deixar de punxar.",
+        "in": "1.60.0"
+      },
+      {
+        "text": "La regla «Reproduccions» de les llistes intel·ligents també admet un període a Engine DJ. Demana, per exemple, les que han sonat menys de 3 vegades aquest any.",
+        "in": "1.60.0"
+      },
+      {
+        "text": "Has gravat les dues cares del disc en un sol fitxer? «Separar en pistes…» ja ho reconeix quan cerques el disc i posa nom a totes les cançons.",
+        "in": "1.60.0"
+      },
+      {
+        "text": "Amb el volum a «Tota la gravació» veus quantes pistes pugen o baixen i quants dB. I en canviar els talls, cada cançó que es refarà ho diu a la seva fila.",
+        "in": "1.60.0"
+      }
+    ]
+  },
+  {
     "version": "1.59",
     "date": "December 28, 2026",
     "title": "Prepara unes quantes pistes de cop",

@@ -1,5 +1,36 @@
 [
   {
+    "version": "1.60",
+    "date": "December 29, 2026",
+    "title": "Prepare o próximo set com uma tecla",
+    "items": [
+      {
+        "text": "Aperte P em uma faixa e ela vai para “Preparação”, uma lista rápida do que você quer tocar. Também dá com o botão direito ou arrastando. Cada programa de DJ tem a sua, e ela continua lá quando você abre o Surco de novo.",
+        "in": "1.60.0"
+      },
+      {
+        "text": "Quando estiver pronta, clique com o botão direito em “Preparação” e escolha “Salvar como playlist”. A playlist é criada no seu programa e “Preparação” fica vazia para a próxima.",
+        "in": "1.60.0"
+      },
+      {
+        "text": "No Engine DJ, ordene por “Reproduções” e escolha um ano. Você vê quantas vezes cada faixa tocou naquele ano e quais deixou de tocar.",
+        "in": "1.60.0"
+      },
+      {
+        "text": "A regra “Reproduções” das listas inteligentes também aceita um período no Engine DJ. Peça, por exemplo, as que tocaram menos de 3 vezes este ano.",
+        "in": "1.60.0"
+      },
+      {
+        "text": "Gravou os dois lados do disco em um só arquivo? “Separar em faixas…” agora reconhece isso quando você busca o release e dá nome a todas as faixas.",
+        "in": "1.60.0"
+      },
+      {
+        "text": "Com o volume em “Gravação inteira”, você vê quantas faixas sobem ou baixam e quantos dB. E ao mudar os cortes, cada faixa que será refeita avisa na própria linha.",
+        "in": "1.60.0"
+      }
+    ]
+  },
+  {
     "version": "1.59",
     "date": "December 28, 2026",
     "title": "Prepare várias faixas de uma vez",

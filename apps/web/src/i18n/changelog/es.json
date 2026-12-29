@@ -1,5 +1,36 @@
 [
   {
+    "version": "1.60",
+    "date": "29 de diciembre de 2026",
+    "title": "Prepara la próxima sesión con una tecla",
+    "items": [
+      {
+        "text": "Pulsa P sobre una pista y va a «Preparación», una lista rápida para lo que quieres pinchar. También con clic derecho o arrastrando. Cada programa DJ tiene la suya y sigue ahí cuando vuelves a abrir Surco.",
+        "in": "1.60.0"
+      },
+      {
+        "text": "Cuando la tengas, haz clic derecho en «Preparación» y elige «Guardar como playlist». La playlist se crea en tu programa y «Preparación» queda vacía para la siguiente.",
+        "in": "1.60.0"
+      },
+      {
+        "text": "En Engine DJ, ordena por «Reproducciones» y elige un año. Ves cuántas veces sonó cada pista ese año y cuáles dejaste de pinchar.",
+        "in": "1.60.0"
+      },
+      {
+        "text": "La regla «Reproducciones» de las listas inteligentes también admite un periodo en Engine DJ. Pide, por ejemplo, las que sonaron menos de 3 veces este año.",
+        "in": "1.60.0"
+      },
+      {
+        "text": "¿Grabaste las dos caras del disco en un solo archivo? «Separar en pistas…» ya lo reconoce al buscar el disco y pone nombre a todas las canciones.",
+        "in": "1.60.0"
+      },
+      {
+        "text": "Con el volumen en «Toda la grabación» ves cuántas pistas suben o bajan y cuántos dB. Y al cambiar los cortes, cada canción que se va a rehacer lo dice en su fila.",
+        "in": "1.60.0"
+      }
+    ]
+  },
+  {
     "version": "1.59",
     "date": "28 de diciembre de 2026",
     "title": "Prepara varias pistas de una vez",

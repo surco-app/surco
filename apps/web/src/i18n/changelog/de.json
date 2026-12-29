@@ -1,5 +1,36 @@
 [
   {
+    "version": "1.60",
+    "date": "December 29, 2026",
+    "title": "Bereite dein nächstes Set mit einer Taste vor",
+    "items": [
+      {
+        "text": "Drück P auf einem Track und er landet in „Vorbereitung“, einer schnellen Liste für alles, was du spielen willst. Das geht auch per Rechtsklick oder durch Ziehen. Jedes DJ-Programm hat seine eigene, und sie ist noch da, wenn du Surco wieder öffnest.",
+        "in": "1.60.0"
+      },
+      {
+        "text": "Wenn sie fertig ist, klick mit rechts auf „Vorbereitung“ und wähle „Als Playlist speichern“. Die Playlist entsteht in deinem Programm und „Vorbereitung“ ist leer für die nächste.",
+        "in": "1.60.0"
+      },
+      {
+        "text": "Sortiere in Engine DJ nach „Wiedergaben“ und wähle ein Jahr. Du siehst, wie oft jeder Track in dem Jahr lief und welche du nicht mehr spielst.",
+        "in": "1.60.0"
+      },
+      {
+        "text": "Die Regel „Wiedergaben“ in intelligenten Listen nimmt in Engine DJ jetzt auch einen Zeitraum. Frag zum Beispiel nach Tracks, die dieses Jahr weniger als 3 Mal liefen.",
+        "in": "1.60.0"
+      },
+      {
+        "text": "Beide Seiten einer Platte in einer Datei aufgenommen? „In Tracks aufteilen…“ erkennt das jetzt, wenn du das Release suchst, und benennt alle Songs.",
+        "in": "1.60.0"
+      },
+      {
+        "text": "Mit der Lautstärke auf „Ganze Aufnahme“ siehst du, wie viele Tracks lauter oder leiser werden und um wie viel dB. Und wenn du die Schnitte änderst, steht bei jedem Song, der neu geschrieben wird, ein Hinweis in seiner Zeile.",
+        "in": "1.60.0"
+      }
+    ]
+  },
+  {
     "version": "1.59",
     "date": "December 28, 2026",
     "title": "Mehrere Tracks auf einmal vorbereiten",

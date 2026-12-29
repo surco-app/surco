@@ -1,5 +1,36 @@
 [
   {
+    "version": "1.60",
+    "date": "December 29, 2026",
+    "title": "Prépare ton prochain set avec une touche",
+    "items": [
+      {
+        "text": "Appuie sur P sur un morceau et il va dans « Préparation », une liste rapide pour ce que tu veux jouer. Ça marche aussi avec un clic droit ou en le glissant. Chaque logiciel DJ a la sienne, et elle est toujours là quand tu rouvres Surco.",
+        "in": "1.60.0"
+      },
+      {
+        "text": "Quand elle est prête, fais un clic droit sur « Préparation » et choisis « Enregistrer comme playlist ». La playlist est créée dans ton logiciel et « Préparation » se vide pour la suivante.",
+        "in": "1.60.0"
+      },
+      {
+        "text": "Dans Engine DJ, trie par « Lectures » et choisis une année. Tu vois combien de fois chaque morceau est passé cette année-là, et ceux que tu ne joues plus.",
+        "in": "1.60.0"
+      },
+      {
+        "text": "La règle « Lectures » des listes intelligentes accepte aussi une période dans Engine DJ. Demande par exemple les morceaux passés moins de 3 fois cette année.",
+        "in": "1.60.0"
+      },
+      {
+        "text": "Tu as enregistré les deux faces du disque dans un seul fichier ? « Séparer en morceaux… » le reconnaît maintenant quand tu cherches la release, et nomme tous les morceaux.",
+        "in": "1.60.0"
+      },
+      {
+        "text": "Avec le volume sur « L’ensemble », tu vois combien de morceaux montent ou baissent et de combien de dB. Et quand tu modifies les coupes, chaque morceau à refaire l’indique sur sa ligne.",
+        "in": "1.60.0"
+      }
+    ]
+  },
+  {
     "version": "1.59",
     "date": "December 28, 2026",
     "title": "Prépare plusieurs morceaux d’un coup",

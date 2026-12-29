@@ -1,5 +1,36 @@
 [
   {
+    "version": "1.60",
+    "date": "December 29, 2026",
+    "title": "Prepara il prossimo set con un tasto",
+    "items": [
+      {
+        "text": "Premi P su un brano e va in «Preparazione», una lista veloce per quello che vuoi suonare. Anche con il tasto destro o trascinandolo. Ogni programma DJ ha la sua, e la ritrovi quando riapri Surco.",
+        "in": "1.60.0"
+      },
+      {
+        "text": "Quando è pronta, fai clic destro su «Preparazione» e scegli «Salva come playlist». La playlist viene creata nel tuo programma e «Preparazione» resta vuota per la prossima.",
+        "in": "1.60.0"
+      },
+      {
+        "text": "In Engine DJ, ordina per «Riproduzioni» e scegli un anno. Vedi quante volte hai suonato ogni brano quell’anno e quali non suoni più.",
+        "in": "1.60.0"
+      },
+      {
+        "text": "La regola «Riproduzioni» delle liste smart accetta anche un periodo in Engine DJ. Chiedi, per esempio, i brani suonati meno di 3 volte quest’anno.",
+        "in": "1.60.0"
+      },
+      {
+        "text": "Hai registrato i due lati del disco in un solo file? «Dividi in brani…» ora lo riconosce quando cerchi il disco e dà il nome a tutti i brani.",
+        "in": "1.60.0"
+      },
+      {
+        "text": "Con il volume su «Tutta la registrazione» vedi quanti brani salgono o scendono e di quanti dB. E quando modifichi i tagli, ogni brano da rifare lo dice nella sua riga.",
+        "in": "1.60.0"
+      }
+    ]
+  },
+  {
     "version": "1.59",
     "date": "December 28, 2026",
     "title": "Prepara più brani in una volta",
