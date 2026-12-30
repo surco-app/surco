@@ -187,6 +187,50 @@ describe('ActionLine', () => {
     act(() => leaveSection())
   })
 
+  // A save mounts the cue editor anew and every track of a review draws its own heading: a
+  // message that began again each time would never leave, and would blink at every step.
+  describe('when the line is drawn again in another place', () => {
+    const move = (from: { unmount: () => void }): ReturnType<typeof render> => {
+      from.unmount()
+      return render(<ActionLine store={store} />)
+    }
+    const fades = (text: string): boolean =>
+      screen.getByText(text).closest('.animate-overlay') !== null
+
+    it('a message goes on with the time it had left', () => {
+      const first = render(<ActionLine store={store} />)
+      act(() => void store.say({ text: 'short', tone: 'plain' }))
+      pass(4000)
+      const second = move(first)
+      pass(1000)
+      move(second)
+      pass(999)
+      expect(store.getState().message).not.toBeNull()
+      pass(1)
+      expect(store.getState().message).toBeNull()
+    })
+
+    it('what was already on screen does not fade in again, and what comes next does', () => {
+      const first = render(<ActionLine store={store} />)
+      act(() => void store.say({ text: 'short', tone: 'plain' }))
+      expect(fades('short')).toBe(true)
+      // Passing over it draws the line again and must not cut the fade short.
+      fireEvent.pointerEnter(screen.getByTestId('action-line'))
+      expect(fades('short')).toBe(true)
+      const second = move(first)
+      expect(fades('short')).toBe(false)
+      act(() => void store.say({ text: 'next', tone: 'plain' }))
+      expect(fades('next')).toBe(true)
+      act(() => {
+        store.leave(store.getState().message?.id ?? 0)
+        store.fail({ key: 'f', text: 'it broke' })
+      })
+      expect(fades('it broke')).toBe(true)
+      move(second)
+      expect(fades('it broke')).toBe(false)
+    })
+  })
+
   it('a message with an action never leaves on its own', () => {
     render(<ActionLine store={store} />)
     act(() => void store.say({ text: 'removed', tone: 'done', action: undo() }))

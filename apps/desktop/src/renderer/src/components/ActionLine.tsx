@@ -33,6 +33,11 @@ function useLineText(): (value: LineText) => string {
 
 const isCut = (el: HTMLElement | null): boolean => !!el && el.scrollWidth > el.clientWidth
 
+// Kept with what is said and not with the place that says it: a section at full window draws the
+// line anew on every track and every save, and there it would never leave and always blink.
+const timeLeft = new WeakMap<object, number>()
+const drawn = new WeakSet<object>()
+
 // The last thing done, said in one line, and whatever failed until it is seen. It is as wide
 // as its place lets it be: the text gives way, the actions never do.
 export function ActionLine({ store }: { store: ActionLineStore }): React.JSX.Element | null {
@@ -101,25 +106,28 @@ function Line({ store, state }: { store: ActionLineStore; state: State }): React
   const words = message ? text(message.text) : ''
   // A warning says what was left out, so it waits to be closed like a failure.
   const closable = message?.tone === 'warn' && !message.action
-  const id = message && !message.action && !closable ? message.id : null
+  const passing = message && !message.action && !closable ? message : null
   const duration = lineDuration(words)
-  const remaining = useRef(0)
-  // biome-ignore lint/correctness/useExhaustiveDependencies: each message is a deadline of its own, also when it takes as long as the one before.
-  useEffect(() => {
-    remaining.current = duration
-  }, [id, duration])
   // Behind an open window nobody can read it.
   const covered = useBehindModal(rootRef)
   const paused = covered || hovered || tabbedTo !== null
   useEffect(() => {
-    if (id === null || paused) return
+    if (!passing || paused) return
     const started = Date.now()
-    const timer = setTimeout(() => store.leave(id), remaining.current)
+    const left = timeLeft.get(passing) ?? duration
+    const timer = setTimeout(() => store.leave(passing.id), left)
     return () => {
       clearTimeout(timer)
-      remaining.current -= Date.now() - started
+      timeLeft.set(passing, left - (Date.now() - started))
     }
-  }, [id, paused, store])
+  }, [passing, duration, paused, store])
+  const [before] = useState<object[]>(() =>
+    [message, newest].filter((said) => said != null).filter((said) => drawn.has(said)),
+  )
+  useEffect(() => {
+    for (const said of [message, newest]) if (said) drawn.add(said)
+  }, [message, newest])
+  const fadeOf = (said: object): string => (before.includes(said) ? '' : 'animate-overlay')
 
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: it only learns that the line is being read; every control in it is a real button.
@@ -146,6 +154,7 @@ function Line({ store, state }: { store: ActionLineStore; state: State }): React
           store={store}
           failures={failures}
           shrunk={message !== null}
+          fade={fadeOf(newest)}
           markRef={markRef}
           onToggled={readAgain}
         />
@@ -154,7 +163,7 @@ function Line({ store, state }: { store: ActionLineStore; state: State }): React
         <div
           key={message.id}
           data-testid={message.testid}
-          className="animate-overlay flex min-w-0 items-center"
+          className={`${fadeOf(message)} flex min-w-0 items-center`}
         >
           {message.tone === 'done' && (
             <Check className="mr-1.5 h-3 w-3 shrink-0 text-good" aria-hidden="true" />
@@ -235,12 +244,14 @@ function Failures({
   store,
   failures,
   shrunk,
+  fade,
   markRef,
   onToggled,
 }: {
   store: ActionLineStore
   failures: LineFailure[]
   shrunk: boolean
+  fade: string
   markRef: React.RefObject<HTMLButtonElement | null>
   onToggled: () => void
 }): React.JSX.Element {
@@ -301,7 +312,7 @@ function Failures({
             key={newest.key}
             ref={textRef}
             data-testid={newest.testid}
-            className="animate-overlay min-w-0 truncate"
+            className={`${fade} min-w-0 truncate`}
           >
             {words}
           </span>
