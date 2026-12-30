@@ -829,6 +829,9 @@ export function flowOutcome(input: FlowInput): FlowOutcome {
     if (
       w.paired &&
       slots.pairCalls &&
+      // Engine DJ can hold a hot cue before the start of the file. It stays, but a new CALL there
+      // is one no program takes, and the whole save would be refused over it.
+      w.ms >= 0 &&
       !memory.some((m) => near(m.ms, w.ms)) &&
       ![...added, ...placed].some((c) => c.id === undefined && c.kind === 0 && near(c.ms, w.ms))
     ) {

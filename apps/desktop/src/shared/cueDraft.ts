@@ -613,7 +613,8 @@ function beatInFile(ms: number, beats: number[]): number {
   if (at >= 0) return at
   if (at >= -CUT_KICK_MS) return 0
   const period = beats[1] - beats[0]
-  return at + Math.ceil(-at / period) * period
+  // The sum can come out a hair under zero, which is refused as much as a second would be.
+  return Math.max(0, at + Math.ceil(-at / period) * period)
 }
 
 // Where a cue on a beat of the draft's grid sits on the program's. Auto at twice the stored
