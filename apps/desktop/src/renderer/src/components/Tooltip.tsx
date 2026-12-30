@@ -1,7 +1,7 @@
 import type React from 'react'
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { lastInputMovesFocus } from '../lib/inputModality'
+import { lastInputMovesFocus, lastInputWasKeyboardPick } from '../lib/inputModality'
 import { isReturningFocus } from './useFocusTrap'
 
 // Themed hover tooltip, dropped in as a child of the trigger element. It follows the cursor
@@ -165,9 +165,12 @@ export function Tooltip({
     }
     // Only a focus the user moved here raises it. One that lands after a click, Escape or
     // Enter (the button just clicked, or a closing menu giving the focus back) comes with the
-    // pointer elsewhere, so no pointerleave would ever take the tooltip down again.
+    // pointer elsewhere, so no pointerleave would ever take the tooltip down again. A trigger
+    // that shows its text cut is the exception: whoever picks that text with the keyboard has
+    // no other way to read it whole.
     const onFocus = (): void => {
-      if (!lastInputMovesFocus() || isReturningFocus()) return
+      const cutTextPicked = showIfRef.current !== undefined && lastInputWasKeyboardPick()
+      if (!(lastInputMovesFocus() || cutTextPicked) || isReturningFocus()) return
       // Kept down only by what the text measures now: the text may change while the focus
       // stays, and the reveal is owed once it does (below).
       if (showIfRef.current && !showIfRef.current()) {

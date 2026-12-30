@@ -5,6 +5,7 @@ import type React from 'react'
 import { useRef, useState } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import '../i18n'
+import { cycleRegion } from '../lib/keymap'
 import { Tooltip } from './Tooltip'
 import { useFocusTrap } from './useFocusTrap'
 import { ViewMenu } from './ViewMenu'
@@ -229,6 +230,21 @@ describe('Tooltip', () => {
       act(() => trigger.focus())
       expect(screen.getByRole('tooltip')).toHaveTextContent('Vinyl')
     })
+  })
+
+  // With the rail's names hidden the tooltip is the only thing that says which program the
+  // focus landed on, and the shortcut can be rebound to any key.
+  it('appears when the region shortcut brings the focus, whatever key it is on', () => {
+    render(
+      <nav data-testid="source-rail">
+        <button type="button">
+          <Tooltip label="Traktor" />
+        </button>
+      </nav>,
+    )
+    fireEvent.keyDown(document.body, { key: 'g' })
+    act(() => cycleRegion(null, -1))
+    expect(screen.getByRole('tooltip')).toHaveTextContent('Traktor')
   })
 
   // A keyboard focus (no preceding pointerdown) still reveals it — that is the whole
