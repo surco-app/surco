@@ -19,7 +19,14 @@ import { resetEditorSections } from '../hooks/useEditorSections'
 import { rereadTrackFileQueries, trackCuesQuery } from '../hooks/useTrackCues'
 import i18n from '../i18n'
 import { clearActionUndo, nextStepAt, pushActionUndo, queueUndo } from '../lib/actionUndo'
-import { keepDraft, keptDrafts, keptPlayhead, resetCueSession } from '../lib/cueSession'
+import {
+  autoMarkOf,
+  keepAutoMark,
+  keepDraft,
+  keptDrafts,
+  keptPlayhead,
+  resetCueSession,
+} from '../lib/cueSession'
 import type { TagUndo } from '../lib/cueUndo'
 import { editorFitOf, judgeAuto } from '../lib/gridAdjust'
 import { putGridsBack } from '../lib/putGridsBack'
@@ -2009,6 +2016,24 @@ describe('the screen of a quick review', () => {
       }
     },
   )
+
+  // Outside a run Discard already gave them back. Lost here, the DJ had to look for them again.
+  it('gives the accepted suggestions back on Discard', async () => {
+    keepAutoMark('101', { kind: 'proposed', proposals: [{ ms: 64000, sure: true, quietBars: 8 }] })
+    arrive(item('101', { kind: 'split' }))
+    await maximize()
+    const waiting = () => screen.queryAllByTestId(/^cue-wave-proposal-/)
+    const marked = () => screen.queryAllByTestId(/^cue-wave-(hot|call)-/).length
+    const before = marked()
+    await waitFor(() => expect(waiting()).toHaveLength(1))
+    fireEvent.click(await screen.findByTestId('cues-auto-accept'))
+    await waitFor(() => expect(waiting()).toHaveLength(0))
+    expect(marked()).toBeGreaterThan(before)
+    fireEvent.click(await screen.findByTestId('cues-undo'))
+    await waitFor(() => expect(waiting()).toHaveLength(1))
+    expect(marked()).toBe(before)
+    expect(autoMarkOf('101')).toMatchObject({ kind: 'proposed', proposals: [{ ms: 64000 }] })
+  })
 
   // Arriving is a state like the others: the header and bar are there before the track is read.
   it('holds the run’s header and bar while the next track is still being read', async () => {

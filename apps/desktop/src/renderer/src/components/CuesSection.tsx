@@ -3562,7 +3562,7 @@ function Editing({
       type="button"
       data-testid={maximized ? 'cues-undo' : 'cues-discard'}
       aria-label={tr('editor.cues.discard')}
-      onClick={runOn ? onDiscard : discard}
+      onClick={discard}
       className={`press flex shrink-0 items-center justify-center text-fg-dim hover:bg-[var(--color-hover)] hover:text-fg ${
         maximized ? 'h-8 w-8 rounded-lg' : 'h-6 w-6 rounded-md'
       }`}
