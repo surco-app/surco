@@ -399,6 +399,7 @@ import {
   recordConversion,
   recordDonationOpened,
   recordStat,
+  runMigrations,
   sanitizeSettingsPatch,
   saveSettings,
   setConfigDir,
@@ -3853,13 +3854,18 @@ app.whenReady().then(() => {
       deckPcm: deckPcmStream,
     }),
   )
-  migrateProviderDefaults()
-  migrateBackupPolicy()
-  migrateBackupLimits()
-  migrateMixInBars()
-  migrateImportFields()
-  migrateOtherTagsLast()
-  migrateFindReplaceKey()
+  runMigrations(
+    [
+      migrateProviderDefaults,
+      migrateBackupPolicy,
+      migrateBackupLimits,
+      migrateMixInBars,
+      migrateImportFields,
+      migrateOtherTagsLast,
+      migrateFindReplaceKey,
+    ],
+    (message) => log.warn(message),
+  )
   // Deletes any .tmp-* conversions left behind by a crash or force-quit in the previous
   // run. Once the window is up and in the background: those temps sit in the user's own
   // folders, and a stale NAS mount there used to hold the launch on a black screen.

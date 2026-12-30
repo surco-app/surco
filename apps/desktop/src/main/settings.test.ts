@@ -72,6 +72,7 @@ import {
   recordDonationOpened,
   recordStat,
   replaceSettings,
+  runMigrations,
   sanitizeSettingsPatch,
   saveSettings,
   setConfigDir,
@@ -1283,6 +1284,20 @@ describe('migrateBackupLimits', () => {
     const s = getSettings()
     expect(s.backupRetentionDays).toBe(30)
     expect(s.backupMaxGb).toBe(10)
+  })
+})
+
+// They run before the window is made: one that cannot write kept Surco from opening at all.
+describe('runMigrations', () => {
+  it('goes on past a migration that cannot be saved, and says which', () => {
+    const next = vi.fn()
+    const warn = vi.fn()
+    function readOnly(): void {
+      throw new Error('EROFS')
+    }
+    runMigrations([readOnly, next], warn)
+    expect(next).toHaveBeenCalled()
+    expect(warn).toHaveBeenCalledWith('readOnly could not be saved: Error: EROFS')
   })
 })
 

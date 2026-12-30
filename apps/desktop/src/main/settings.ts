@@ -871,6 +871,21 @@ export function migrateBackupLimits(): void {
   })
 }
 
+// One that cannot be written, on a full disk or a settings folder mounted read-only, is left for
+// the next launch: thrown, it kept the window from ever opening.
+export function runMigrations(
+  steps: readonly (() => void)[],
+  onFail: (message: string) => void,
+): void {
+  for (const step of steps) {
+    try {
+      step()
+    } catch (err) {
+      onFail(`${step.name} could not be saved: ${String(err)}`)
+    }
+  }
+}
+
 const MENU_SETTINGS = [
   'shortcutOverrides',
   'language',
