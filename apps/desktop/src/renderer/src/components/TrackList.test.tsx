@@ -5679,6 +5679,19 @@ describe('a row with more marks than its line holds', () => {
       expect(yielding).not.toContainElement(screen.getByTestId(id))
   })
 
+  // Half of the narrowest title cell cut the second silence figure, which reads as another figure.
+  it('leaves the notes of both ends whole in a column row at its narrowest', () => {
+    const side = (end: 'start' | 'end') => ({ text: '9,9 s', title: end, side: end })
+    renderList([track({ id: 'a' })], null, [], {
+      player: true,
+      columns: true,
+      noteOf: () => [side('start'), side('end')],
+    })
+    expect(screen.getByTestId('track-marks').parentElement).toHaveClass(
+      'max-w-[max(50%,min(100%-1.5rem,6.5rem))]',
+    )
+  })
+
   it('cuts the marks at the end of the title cell in a column row, never over the artist', () => {
     renderList([track({ id: 'a', matchReview: true })], null, [], { player: true, columns: true })
     const box = screen.getByTestId('track-marks').parentElement

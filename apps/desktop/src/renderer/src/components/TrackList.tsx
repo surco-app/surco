@@ -1507,8 +1507,10 @@ const TrackRow = memo(function TrackRow({
             {/* The marks end the title's cell, and the review spark's room ends them, so
                 the spark laid over the row lands on the cell's end (see below). They take
                 at most half the cell and fold what does not fit into +N, so the title keeps
-                its room. */}
-            <span className="flex min-w-0 max-w-[50%] items-center gap-2 overflow-x-clip">
+                its room. Two notes keep theirs even past that half. */}
+            <span
+              className={`flex min-w-0 items-center gap-2 overflow-x-clip ${twoNotes ? 'max-w-[max(50%,min(100%-1.5rem,6.5rem))]' : 'max-w-[50%]'}`}
+            >
               {noteMark}
               {gridMark}
               {marks}
