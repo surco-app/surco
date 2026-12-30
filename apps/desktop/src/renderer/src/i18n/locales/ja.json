@@ -2884,7 +2884,10 @@
     "block": "ブロック",
     "placeholder": "位置または曲…",
     "after": "{{name}}の後",
-    "start": "プレイリストの先頭"
+    "start": "プレイリストの先頭",
+    "addTitle": "「{{name}}」を「{{playlist}}」に追加",
+    "addTitleMany_one": "{{count}}曲を「{{playlist}}」に追加",
+    "addTitleMany_other": "{{count}}曲を「{{playlist}}」に追加"
   },
   "onboarding": {
     "welcomeTitle": "Surcoへようこそ",
@@ -3502,6 +3505,7 @@
     },
     "menu": {
       "addTo": "プレイリストに追加",
+      "addAt": "プレイリストの指定位置に追加…",
       "takeTo": "移す",
       "insertSeparator": "上に区切り線を挿入",
       "removeFrom": "「{{name}}」から削除",

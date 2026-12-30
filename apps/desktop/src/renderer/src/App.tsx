@@ -321,7 +321,7 @@ import {
   sharedPartners,
 } from './lib/matchingPartners'
 import { pathPartners } from './lib/matchingPaths'
-import { blocksMoved, type MoveList, type MoveSpot } from './lib/moveTo'
+import { blocksMoved, type MoveList, type MoveSpot, moveListOf } from './lib/moveTo'
 import { OpenSettingsProvider } from './lib/openSettingsContext'
 import { orderKeyOf } from './lib/orderKey'
 import { type Order, orderOnDecks } from './lib/orderOnDecks'
@@ -7356,11 +7356,51 @@ export default function App(): React.JSX.Element {
       })
     },
   )
-  const addToRekordbox = useStableCallback((node: SourceNode, targets: TrackItem[]) => {
-    const tracks = targets.map(trackRef)
-    void addByHand(node, tracks, (sent, repeats) =>
-      editRekordbox({ kind: 'add', playlistId: node.id, tracks: sent, ...repeats }, node.name),
-    )
+  const addToRekordbox = useStableCallback(
+    (node: SourceNode, targets: TrackItem[], beforeLinkId?: string) => {
+      const tracks = targets.map(trackRef)
+      void addByHand(node, tracks, (sent, repeats) =>
+        editRekordbox(
+          {
+            kind: 'add',
+            playlistId: node.id,
+            tracks: sent,
+            ...repeats,
+            ...(beforeLinkId !== undefined && { beforeLinkId }),
+          },
+          node.name,
+        ),
+      )
+    },
+  )
+  const askWhereToAdd = useStableCallback(async (node: SourceNode, targets: TrackItem[]) => {
+    const entries = await window.api.dj.playlist(editProgram, node.id).catch(() => null)
+    if (!entries) {
+      const refused: RekordboxEditResult = { applied: false, reason: 'unreadable' }
+      const message = refusalMessage(tr, refused, sourceEdit?.messagePrefix)
+      if (message) notifyEdit(message.text, message.tone)
+      return
+    }
+    const byPath = new Map(tracksRef.current.map((t) => [t.inputPath.normalize('NFC'), t.meta]))
+    const list = moveListOf(entries, (path) => {
+      const meta = byPath.get(path)
+      return meta?.title ? { title: meta.title, artist: meta.artist ?? '' } : undefined
+    })
+    // An empty playlist has one place, and nothing to ask.
+    if (list.rows.length === 0) {
+      addToRekordbox(node, targets)
+      return
+    }
+    const [first] = targets
+    overlays.openAddAt({
+      list,
+      adding: {
+        count: targets.length,
+        name: first.meta.title || first.listLabel || first.fileName,
+        playlist: node.name,
+      },
+      onPick: (spot) => addToRekordbox(node, targets, spot.before ?? undefined),
+    })
   })
   // Tracks dropped on a playlist in the tree: the rows a drag out of the list recorded
   // (lib/reorderDrag), which carry their rekordbox entry, or files from Finder. The record
@@ -8148,6 +8188,9 @@ export default function App(): React.JSX.Element {
           },
         }),
       onAddTo: (node) => addToRekordbox(node, menuTargets(track.id)),
+      ...(canEdit(sourceEdit, 'move') && {
+        onAddAt: (node) => void askWhereToAdd(node, menuTargets(track.id)),
+      }),
       ...(canEdit(sourceEdit, 'insertSeparator') && {
         onInsertSeparator: () => insertSeparatorAt(rowKey),
       }),

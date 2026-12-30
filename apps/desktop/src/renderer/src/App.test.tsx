@@ -11144,6 +11144,56 @@ describe('App source playlists', () => {
       )
     })
 
+    describe('adding to another playlist', () => {
+      const HOUSE_ENTRIES: SourcePlaylistEntry[] = [
+        {
+          path: '/m/x.wav',
+          separator: false,
+          meta: {},
+          linkId: 'h1',
+          streamed: { title: 'Xray', artist: '' },
+        },
+        { path: '/m/_.mp3', separator: true, meta: {}, linkId: 'hs' },
+        {
+          path: '/m/y.wav',
+          separator: false,
+          meta: {},
+          linkId: 'h2',
+          streamed: { title: 'Yoke', artist: '' },
+        },
+      ]
+      const pickHouse = async (house: SourcePlaylistEntry[]) => {
+        const edit = await openWith({
+          playlist: vi.fn<ProgramReads['playlist']>(async (id) =>
+            id === 'h' ? house : FACTORY_ENTRIES,
+          ),
+        })
+        fireEvent.contextMenu(screen.getAllByTestId('track-row')[0])
+        fireEvent.click(await screen.findByTestId('track-menu-add-at'))
+        fireEvent.click(await screen.findByTestId('track-menu-playlist-h'))
+        return edit
+      }
+
+      // Behind Xray, so in its block: before the separator that follows it.
+      it('puts the track behind the one named', async () => {
+        const edit = await pickHouse(HOUSE_ENTRIES)
+        await typePlace('xray')
+        await waitFor(() =>
+          expect(edit).toHaveBeenCalledWith(
+            expect.objectContaining({ kind: 'add', playlistId: 'h', beforeLinkId: 'hs' }),
+            'House',
+          ),
+        )
+      })
+
+      it('adds at once to an empty playlist, which has only one place', async () => {
+        const edit = await pickHouse([])
+        await waitFor(() => expect(edit).toHaveBeenCalledOnce())
+        expect(edit.mock.calls[0][0]).not.toHaveProperty('beforeLinkId')
+        expect(screen.queryByTestId('move-to')).not.toBeInTheDocument()
+      })
+    })
+
     describe('undone with ⌘Z', () => {
       const SEEN = ['l1', 's1', 'l2', 'l3']
       // A program that keeps what is written, as the undo reads the playlist again.

@@ -2884,7 +2884,10 @@
     "block": "Blocco",
     "placeholder": "Posizione o brano…",
     "after": "dopo {{name}}",
-    "start": "Inizio della playlist"
+    "start": "Inizio della playlist",
+    "addTitle": "Aggiungi «{{name}}» a «{{playlist}}»",
+    "addTitleMany_one": "Aggiungi {{count}} brano a «{{playlist}}»",
+    "addTitleMany_other": "Aggiungi {{count}} brani a «{{playlist}}»"
   },
   "onboarding": {
     "welcomeTitle": "Benvenuto in Surco",
@@ -3502,6 +3505,7 @@
     },
     "menu": {
       "addTo": "Aggiungi alla playlist",
+      "addAt": "Aggiungi alla playlist dopo…",
       "takeTo": "Porta in",
       "insertSeparator": "Inserisci separatore sopra",
       "removeFrom": "Togli da «{{name}}»",

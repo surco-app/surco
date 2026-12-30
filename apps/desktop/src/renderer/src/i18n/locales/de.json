@@ -2884,7 +2884,10 @@
     "block": "Block",
     "placeholder": "Position oder Track…",
     "after": "nach {{name}}",
-    "start": "Anfang der Playlist"
+    "start": "Anfang der Playlist",
+    "addTitle": "„{{name}}“ zu „{{playlist}}“ hinzufügen",
+    "addTitleMany_one": "{{count}} Track zu „{{playlist}}“ hinzufügen",
+    "addTitleMany_other": "{{count}} Tracks zu „{{playlist}}“ hinzufügen"
   },
   "onboarding": {
     "welcomeTitle": "Willkommen bei Surco",
@@ -3502,6 +3505,7 @@
     },
     "menu": {
       "addTo": "Zu Playlist hinzufügen",
+      "addAt": "Zu Playlist hinzufügen nach…",
       "takeTo": "Übernehmen in",
       "insertSeparator": "Trenner darüber einfügen",
       "removeFrom": "Aus „{{name}}“ entfernen",

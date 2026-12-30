@@ -39,6 +39,12 @@ describe('MoveToModal', () => {
     expect(onClose).toHaveBeenCalled()
   })
 
+  it('names the playlist when the tracks come from elsewhere, with no block to choose', () => {
+    open({ picked: [], adding: { count: 1, name: 'Bolo', playlist: '90s' } })
+    expect(screen.getByTestId('move-to-title')).toHaveTextContent('Add “Bolo” to “90s”')
+    expect(screen.queryByTestId('move-to-scope-block')).toBeNull()
+  })
+
   // The number alone does not say where it lands: the DJ reads the track it will follow.
   it('names the track it will go after, with the position it will take', () => {
     const { input } = open()

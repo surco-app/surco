@@ -7,14 +7,22 @@ import { SegmentedControl } from './SegmentedControl'
 
 export interface MoveToProps {
   list: MoveList
+  // Empty when the tracks come from elsewhere: `adding` then names them and the playlist.
   picked: readonly string[]
+  adding?: { count: number; name: string; playlist: string }
   onMove: (spot: MoveSpot, wholeBlocks: boolean) => void
   onClose: () => void
 }
 
 const SCOPES = ['track', 'block'] as const
 
-export function MoveToModal({ list, picked, onMove, onClose }: MoveToProps): React.JSX.Element {
+export function MoveToModal({
+  list,
+  picked,
+  adding,
+  onMove,
+  onClose,
+}: MoveToProps): React.JSX.Element {
   const { t } = useTranslation()
   const [query, setQuery] = useState('')
   const [scope, setScope] = useState<(typeof SCOPES)[number]>('track')
@@ -31,7 +39,7 @@ export function MoveToModal({ list, picked, onMove, onClose }: MoveToProps): Rea
     () => moveSpots(list, pickedSet, wholeBlocks, query),
     [list, pickedSet, wholeBlocks, query],
   )
-  const hasBlocks = list.order.length > list.rows.length
+  const hasBlocks = !adding && list.order.length > list.rows.length
   const optionId = (spot: MoveSpot | undefined): string | undefined =>
     spot && `move-to-option-${spot.after ?? 'start'}`
   const activeId = optionId(spots[active])
@@ -66,8 +74,9 @@ export function MoveToModal({ list, picked, onMove, onClose }: MoveToProps): Rea
     }
   }
 
-  const heading =
-    moving.length === 1
+  const heading = adding
+    ? t(adding.count === 1 ? 'moveTo.addTitle' : 'moveTo.addTitleMany', adding)
+    : moving.length === 1
       ? t('moveTo.title', { name: rowOf.get(moving[0])?.title ?? '' })
       : t('moveTo.titleMany', { count: moving.length })
 

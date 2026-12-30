@@ -64,6 +64,7 @@ const CommandPalette = lazyChunk(() =>
   import('./CommandPalette').then((m) => ({ default: m.CommandPalette })),
 )
 
+const NOTHING_MOVED: readonly string[] = []
 const MoveToModal = lazyChunk(() =>
   import('./MoveToModal').then((m) => ({ default: m.MoveToModal })),
 )
@@ -312,6 +313,15 @@ export function Overlays({
           list={getMoveList()}
           picked={activeModal.rows}
           onMove={(spot, wholeBlocks) => onMoveTo(activeModal.rows, spot, wholeBlocks)}
+          onClose={close}
+        />
+      )}
+      {activeModal?.type === 'addAt' && (
+        <MoveToModal
+          list={activeModal.request.list}
+          picked={NOTHING_MOVED}
+          adding={activeModal.request.adding}
+          onMove={activeModal.request.onPick}
           onClose={close}
         />
       )}

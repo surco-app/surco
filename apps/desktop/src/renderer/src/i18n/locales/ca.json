@@ -2884,7 +2884,10 @@
     "block": "Bloc",
     "placeholder": "Posició o pista…",
     "after": "darrere de {{name}}",
-    "start": "Inici de la playlist"
+    "start": "Inici de la playlist",
+    "addTitle": "Afegeix «{{name}}» a «{{playlist}}»",
+    "addTitleMany_one": "Afegeix {{count}} pista a «{{playlist}}»",
+    "addTitleMany_other": "Afegeix {{count}} pistes a «{{playlist}}»"
   },
   "onboarding": {
     "welcomeTitle": "Et donem la benvinguda a Surco",
@@ -3502,6 +3505,7 @@
     },
     "menu": {
       "addTo": "Afegir a una playlist",
+      "addAt": "Afegir a una playlist darrere de…",
       "takeTo": "Portar a",
       "insertSeparator": "Inserir un separador a sobre",
       "removeFrom": "Treure de «{{name}}»",
