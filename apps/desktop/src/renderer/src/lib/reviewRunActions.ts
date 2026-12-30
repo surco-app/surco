@@ -34,16 +34,18 @@ export async function undoDecision(
 }
 
 // The run's last decision, taken back from whichever track is on screen, or from none while the
-// next one arrives. null: there was nothing to take back.
+// next one arrives. taken is what the run held when the DJ pressed: a press that waited its turn is
+// not for a decision made since. null: there was nothing to take back.
 export async function undoLastDecision(
   client: QueryClient,
   settings: TwinSettings,
   savable: (contentId: string) => boolean,
+  taken: ReviewStep[],
 ): Promise<'undone' | 'skipped' | 'failed' | null> {
   const run = reviewRunNow()
   const step = run?.history.at(-1)
   const item = step && run?.queue.find((i) => i.contentId === step.contentId)
-  if (!step || !item) return null
+  if (!step || !item || !taken.includes(step)) return null
   const put = await undoDecision(client, settings, savable, step, item.entry).catch((error) => {
     window.api.logError(String(error))
     return 'failed' as const

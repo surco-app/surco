@@ -3248,15 +3248,19 @@ function Editing({
   // The run's last decision, taken back from whichever track is on screen. A grid the program no
   // longer holds as Surco saved it is not given back, and the decision stays.
   const [runNotBack, setRunNotBack] = useState(false)
-  const undoRunStep = async () => {
-    if (!reviewRun?.history.length || savingRef.current) return
-    savingRef.current = true
-    setSaving(true)
-    const put = await undoLastDecision(queryClient, twinSettings, puttable)
-    savingRef.current = false
-    setSaving(false)
-    setRunNotBack(put === 'skipped')
-    setSaveFailed(put === 'failed')
+  const undoRunStep = () => {
+    const taken = reviewRunNow()?.history ?? []
+    if (taken.length === 0) return
+    queueUndo(async () => {
+      if (savingRef.current) return
+      savingRef.current = true
+      setSaving(true)
+      const put = await undoLastDecision(queryClient, twinSettings, puttable, taken)
+      savingRef.current = false
+      setSaving(false)
+      setRunNotBack(put === 'skipped')
+      setSaveFailed(put === 'failed')
+    })
   }
   const onRunKey = (key: Exclude<RunKey, null>) => {
     if (key === 'accept') void acceptReviewed()
@@ -3264,7 +3268,7 @@ function Editing({
     else if (key === 'next' || key === 'prev')
       dispatchRun({ type: 'step', dir: key === 'next' ? 1 : -1 })
     else if (key === 'advance') dispatchRun({ type: 'advance' })
-    else if (key === 'undo') void undoRunStep()
+    else if (key === 'undo') undoRunStep()
   }
   const { pause: pauseAudition } = audition
   useEffect(() => {
@@ -4509,7 +4513,7 @@ function Editing({
               onNext={() => dispatchRun({ type: 'step', dir: 1 })}
               onLeave={() => void leaveReviewed()}
               onAccept={() => void acceptReviewed()}
-              onUndo={() => void undoRunStep()}
+              onUndo={undoRunStep}
             />
           )}
         </>
@@ -5299,7 +5303,6 @@ export function CuesSection({
   // A and D are kept from the list, which would move the selection off the queue and end the run.
   const runKeysHere = runOn && (arriving || !editable || measuring)
   const appSettings = useAppSettings()
-  const undoingHere = useRef(false)
   useEffect(() => {
     if (!runKeysHere) return
     const onKey = (e: KeyboardEvent) => {
@@ -5316,18 +5319,18 @@ export function CuesSection({
       if (key === 'next' || key === 'prev')
         dispatchRun({ type: 'step', dir: key === 'next' ? 1 : -1 })
       else if (key === 'advance') dispatchRun({ type: 'advance' })
-      else if (key === 'undo' && !undoingHere.current) {
-        undoingHere.current = true
+      else if (key === 'undo') {
         // Known only once an editor of a Traktor track asked: unknown, nothing is written there.
         const canSave =
           queryClient.getQueryData<boolean>(['traktor-can-save', appSettings.traktorNmlPath]) ===
           true
-        void undoLastDecision(
-          queryClient,
-          twinSettingsOf(appSettings),
-          (id) => canSave || cueProgramOf(id).collectionGate === null,
-        ).finally(() => {
-          undoingHere.current = false
+        queueUndo(async () => {
+          await undoLastDecision(
+            queryClient,
+            twinSettingsOf(appSettings),
+            (id) => canSave || cueProgramOf(id).collectionGate === null,
+            now.history,
+          )
         })
       }
     }

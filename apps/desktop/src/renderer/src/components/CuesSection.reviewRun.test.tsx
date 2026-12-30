@@ -18,6 +18,7 @@ import type { QueuedCues, RekordboxQueueApplied, TrackCues } from '../../../shar
 import { resetEditorSections } from '../hooks/useEditorSections'
 import { rereadTrackFileQueries, trackCuesQuery } from '../hooks/useTrackCues'
 import i18n from '../i18n'
+import { clearActionUndo, queueUndo } from '../lib/actionUndo'
 import { keepDraft, keptPlayhead, resetCueSession } from '../lib/cueSession'
 import { editorFitOf, judgeAuto } from '../lib/gridAdjust'
 import { putGridsBack } from '../lib/putGridsBack'
@@ -89,6 +90,7 @@ beforeAll(() => i18n.changeLanguage('es'))
 afterEach(() => {
   cleanup()
   endReviewRun()
+  clearActionUndo()
   resetEditorSections()
   resetCueSession()
   judged.mockClear()
@@ -969,6 +971,95 @@ describe('the screen of a quick review', () => {
     key('z', { metaKey: true })
     await waitFor(() => expect(reviewRunNow()).toMatchObject({ at: 0, decided: {}, history: [] }))
     expect(window.api.gridReviews.add).toHaveBeenCalled()
+  })
+
+  // Both write to the program and to To review: together, one could go over what the other is
+  // still putting in place.
+  describe('with an undo still writing', () => {
+    const slowUndo = () => {
+      let finish = (): void => {}
+      queueUndo(
+        () =>
+          new Promise<void>((resolve) => {
+            finish = resolve
+          }),
+      )
+      return () => act(async () => finish())
+    }
+    const settled = () => act(() => new Promise((r) => setTimeout(r, 50)))
+    const leave = async (contentId: string) => {
+      await waitFor(() => expect(screen.getByTestId('review-run-leave')).toBeEnabled())
+      key('d')
+      await waitFor(() => expect(reviewRunNow()?.decided[contentId]).toBe('left'))
+    }
+    const twoLeft = async () => {
+      const { show } = arrive(item('101', { kind: 'cueJump', ms: 48 }), {
+        more: [item('102', { kind: 'cueJump', ms: 48 }), item('103', { kind: 'split' })],
+      })
+      await maximize()
+      await leave('101')
+      key('ArrowRight')
+      show('102')
+      await waitFor(() =>
+        expect(screen.getByTestId('review-run-position')).toHaveTextContent('2 de 3'),
+      )
+      await leave('102')
+      return { show }
+    }
+
+    it.each([
+      ['⌘Z', () => key('z', { metaKey: true })],
+      ['the Undo of the run', () => fireEvent.click(screen.getByTestId('review-run-undo'))],
+    ])('takes a decision back with %s only once that undo has ended', async (_, undo) => {
+      await twoLeft()
+      const finish = slowUndo()
+      undo()
+      await settled()
+      expect(window.api.gridReviews.add).not.toHaveBeenCalled()
+      await finish()
+      await waitFor(() => expect(reviewRunNow()?.decided).toEqual({ '101': 'left' }))
+    })
+
+    it('waits too while the next track arrives, with no editor to press it in', async () => {
+      await twoLeft()
+      key('ArrowRight')
+      await waitFor(() => expect(screen.queryByTestId('cue-detail')).not.toBeInTheDocument())
+      const finish = slowUndo()
+      fireEvent.keyDown(document.activeElement ?? document.body, { key: 'z', metaKey: true })
+      await settled()
+      expect(window.api.gridReviews.add).not.toHaveBeenCalled()
+      await finish()
+      await waitFor(() => expect(reviewRunNow()?.decided).toEqual({ '101': 'left' }))
+    })
+
+    it('takes back one decision a press once their turn comes', async () => {
+      await twoLeft()
+      const finish = slowUndo()
+      key('z', { metaKey: true })
+      key('z', { metaKey: true })
+      await finish()
+      await waitFor(() => expect(reviewRunNow()?.decided).toEqual({}))
+    })
+
+    // The press was for the track before it, and that one is under a newer decision now.
+    it('leaves alone a decision taken after the press', async () => {
+      const { show } = arrive(item('101', { kind: 'cueJump', ms: 48 }), {
+        more: [item('102', { kind: 'cueJump', ms: 48 }), item('103', { kind: 'split' })],
+      })
+      await maximize()
+      await leave('101')
+      const finish = slowUndo()
+      key('z', { metaKey: true })
+      key('ArrowRight')
+      show('102')
+      await waitFor(() =>
+        expect(screen.getByTestId('review-run-position')).toHaveTextContent('2 de 3'),
+      )
+      await leave('102')
+      await finish()
+      await settled()
+      expect(reviewRunNow()?.decided).toEqual({ '101': 'left', '102': 'left' })
+    })
   })
 
   // rekordbox's own analysis keeps each beat floored to the millisecond, and a save writes it
