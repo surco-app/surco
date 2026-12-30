@@ -161,19 +161,26 @@ function Figures({
         {same ? (
           <>
             {' '}
-            {unit}
+            {units(unit)}
             <span aria-hidden="true" className="inline-block w-[7ch]" />
           </>
         ) : (
           <>
             <span className="inline-block w-[2.5ch] text-center">{' → '}</span>
             <span className="inline-block w-[4.5ch] text-right font-medium text-fg">{to}</span>{' '}
-            {unit}
+            {units(unit)}
           </>
         )}
       </span>
     )
   }
+  // A narrow editor leaves the units to a screen reader, or the gain goes to a second line. In
+  // the narrowest each figure has a line of its own, with room for them.
+  const units = (unit: string): React.JSX.Element => (
+    <span className={roomy ? undefined : 'sr-only @max-[18rem]:not-sr-only @[27rem]:not-sr-only'}>
+      {unit}
+    </span>
+  )
   const estimate = predicted && known ? tr('normalize.predictionEstimate') : undefined
   // The red peak has its own hint, and the two would open one over the other.
   const [onButton, setOnButton] = useState(false)
@@ -253,7 +260,7 @@ function WaveSlot({
   return (
     <div data-testid="normalize-wave-slot">
       {children}
-      <div className="mt-1.5">{figures}</div>
+      <div className="mt-1.5 @container">{figures}</div>
     </div>
   )
 }
@@ -1041,25 +1048,28 @@ export function WaveformSolo({
         split={split}
         onToggle={() => setSplit((s) => !s)}
       />
-      <ZoomStepper
-        label={zoomLabel(zoom, i18n.language)}
-        onOut={() => setZoom((z) => Math.max(1, z / 2))}
-        onIn={() => setZoom((z) => Math.min(ZOOM_MAX, z * 2))}
-        onReset={() => setZoom(1)}
-        outDisabled={zoom <= 1}
-        inDisabled={zoom >= ZOOM_MAX}
-        resetDisabled={zoom <= 1}
-        labels={{
-          out: tr('editor.waveformZoomOut'),
-          in: tr('editor.waveformZoomIn'),
-          reset: tr('editor.waveformZoomReset'),
-        }}
-        testids={{
-          out: 'waveform-zoom-out',
-          in: 'waveform-zoom-in',
-          reset: 'waveform-zoom-reset',
-        }}
-      />
+      {/* In the narrowest editor it left the section without a title; the pinch still zooms. */}
+      <span className={full ? 'flex' : 'flex @max-[18rem]:hidden'}>
+        <ZoomStepper
+          label={zoomLabel(zoom, i18n.language)}
+          onOut={() => setZoom((z) => Math.max(1, z / 2))}
+          onIn={() => setZoom((z) => Math.min(ZOOM_MAX, z * 2))}
+          onReset={() => setZoom(1)}
+          outDisabled={zoom <= 1}
+          inDisabled={zoom >= ZOOM_MAX}
+          resetDisabled={zoom <= 1}
+          labels={{
+            out: tr('editor.waveformZoomOut'),
+            in: tr('editor.waveformZoomIn'),
+            reset: tr('editor.waveformZoomReset'),
+          }}
+          testids={{
+            out: 'waveform-zoom-out',
+            in: 'waveform-zoom-in',
+            reset: 'waveform-zoom-reset',
+          }}
+        />
+      </span>
     </>
   )
   return (
