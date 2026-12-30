@@ -43,6 +43,10 @@
       {
         "text": "Se uma faixa soa bem mas os picos passam do limite, agora você vê isso na hora como “Boa qualidade, pico alto”.",
         "in": "1.61.0"
+      },
+      {
+        "text": "Alinhar com “Na batida” um cue do comecinho da música não impede mais de salvar os outros.",
+        "in": "1.61.1"
       }
     ]
   },

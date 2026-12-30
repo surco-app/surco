@@ -43,6 +43,10 @@
       {
         "text": "Se un brano suona bene ma i picchi sono troppo alti, ora lo leggi a colpo d'occhio come «Buona qualità, picco alto».",
         "in": "1.61.0"
+      },
+      {
+        "text": "Allineare con «Sul beat» un cue all'inizio di un brano non impedisce più di salvare gli altri.",
+        "in": "1.61.1"
       }
     ]
   },

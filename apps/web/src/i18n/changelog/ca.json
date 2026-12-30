@@ -43,6 +43,10 @@
       {
         "text": "Si una pista sona bé però els pics es passen, ara ho llegeixes d'un cop d'ull com a «Bona qualitat, pic alt».",
         "in": "1.61.0"
+      },
+      {
+        "text": "Alinear amb «Al cop» un cue del principi de la cançó ja no impedeix desar els altres.",
+        "in": "1.61.1"
       }
     ]
   },

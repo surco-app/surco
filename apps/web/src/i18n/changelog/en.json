@@ -43,6 +43,10 @@
       {
         "text": "When a track sounds good but its peaks go too high, you now see it at a glance as “Good quality, high peak”.",
         "in": "1.61.0"
+      },
+      {
+        "text": "Using “Onto the beat” on a cue at the very start of a song no longer keeps the others from being saved.",
+        "in": "1.61.1"
       }
     ]
   },

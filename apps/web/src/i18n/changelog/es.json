@@ -43,6 +43,10 @@
       {
         "text": "Si una pista suena bien pero sus picos se pasan, ahora lo lees de un vistazo como «Buena calidad, pico alto».",
         "in": "1.61.0"
+      },
+      {
+        "text": "Alinear con «Al golpe» un cue del principio de la canción ya no impide guardar los demás.",
+        "in": "1.61.1"
       }
     ]
   },

@@ -43,6 +43,10 @@
       {
         "text": "Klingt ein Track gut, aber seine Peaks sind zu hoch, siehst du das jetzt sofort als „Gute Qualität, hoher Peak“.",
         "in": "1.61.0"
+      },
+      {
+        "text": "Wenn du einen Cue ganz am Anfang eines Songs mit „Auf den Beat“ ausrichtest, lassen sich die anderen jetzt trotzdem speichern.",
+        "in": "1.61.1"
       }
     ]
   },

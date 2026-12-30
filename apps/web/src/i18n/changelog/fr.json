@@ -43,6 +43,10 @@
       {
         "text": "Si un morceau sonne bien mais que ses pics montent trop haut, tu le vois maintenant d’un coup d’œil avec « Bonne qualité, pic élevé ».",
         "in": "1.61.0"
+      },
+      {
+        "text": "Caler avec « Sur le temps » un cue placé au tout début d'un morceau n'empêche plus d'enregistrer les autres.",
+        "in": "1.61.1"
       }
     ]
   },
