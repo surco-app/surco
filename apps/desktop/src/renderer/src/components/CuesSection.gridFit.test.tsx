@@ -3034,6 +3034,26 @@ describe('undoing what the DJ did after Cuadrar saved', () => {
     }
   })
 
+  // The editor on screen watches the track, and reads it again after every save.
+  it('gives the editor back once the grid is written, though reading the track again hangs', async () => {
+    const later = vi.fn()
+    const view = savingLikeTheApp()
+    await squared(view)
+    undoKey()
+    pushActionUndo({ undo: later })
+    undoKey()
+    await waitFor(() => expect(view.save).toHaveBeenCalledTimes(2))
+    window.api.cues.trackCues = vi.fn(() => new Promise<never>(() => {}))
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      await act(() => vi.advanceTimersByTimeAsync(ANSWER_LIMIT_MS * 2))
+      await waitFor(() => expect(later).toHaveBeenCalledOnce())
+      expect(screen.queryByTestId('cues-save-failed')).toBeNull()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   // The editor that would tell of a save the program refused is gone, and the DJ is looking at
   // another track.
   it('writes nothing on the track the DJ left before the press had its turn', async () => {
@@ -3066,17 +3086,17 @@ describe('undoing what the DJ did after Cuadrar saved', () => {
   })
 
   it('starts the undo after it only once the grid from before Cuadrar is written', async () => {
-    const earlier = vi.fn()
     const view = savingLikeTheApp()
+    const earlier = vi.fn(() => {
+      expect(view.written()).toBe(2)
+    })
     await ready()
     pushActionUndo({ undo: earlier })
     await squared(view)
     undoKey()
     undoKey()
-    await waitFor(() => expect(view.save).toHaveBeenCalledTimes(2))
-    expect(earlier).not.toHaveBeenCalled()
     await waitFor(() => expect(earlier).toHaveBeenCalledOnce())
-    expect(view.written()).toBe(2)
+    expect(earlier).toHaveReturned()
     await settled()
   })
 

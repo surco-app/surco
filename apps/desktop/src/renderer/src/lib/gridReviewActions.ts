@@ -50,9 +50,10 @@ export const storedReviews = async (
   gridReviewsHere(await client.fetchQuery({ ...gridReviewsQuery, staleTime: 0 }), settings)
 
 // The store tells its windows of a change, but whoever acts on it next reads the cache: it
-// is marked stale here so that read does not depend on the word having arrived.
-const changed = (client: QueryClient): Promise<void> =>
-  client.invalidateQueries({ queryKey: gridReviewsQuery.queryKey })
+// is marked stale here so that read does not depend on the word having arrived. Stale at once: the
+// read again by whatever is on screen is not waited for, as an undo that did would hold the rest.
+const changed = (client: QueryClient): void =>
+  void client.invalidateQueries({ queryKey: gridReviewsQuery.queryKey })
 
 // Reviewed on a grid Surco set aside is the DJ taking it as it is, so that grid is kept as
 // accepted. One Surco adjusted already measures fine: its entry is closed and nothing else.
@@ -73,7 +74,7 @@ export async function reviewGrid(
   else await window.api.gridReviews.accept(refOf(entry), gridFingerprint)
   // Nor is it waiting any longer among what the batch of this session left to look at.
   forgetGridAdjust(entry.contentId)
-  await changed(client)
+  changed(client)
 }
 
 // Only the tracks that went back lose their entry: one that was skipped or failed keeps its
@@ -92,7 +93,7 @@ export async function putGridBack(
       entries.filter((e) => put.back.includes(e.contentId)).map(refOf),
     )
     undoGridAdjusts(put.back)
-    await changed(client)
+    changed(client)
   }
   return put
 }
@@ -109,7 +110,7 @@ export async function leftAnew(
   afterMs: number | null,
 ): Promise<void> {
   await window.api.gridReviews.add([{ ...entry, state: { ...entry.state, left, afterMs } }])
-  await changed(client)
+  changed(client)
 }
 
 export async function restoreGridReview(
@@ -117,7 +118,7 @@ export async function restoreGridReview(
   entry: GridReviewEntry,
 ): Promise<void> {
   await window.api.gridReviews.add([entry])
-  await changed(client)
+  changed(client)
 }
 
 // While Surco saves a grid of its own on a track, or takes that save back, the track does not
@@ -152,7 +153,7 @@ export async function retireIfChanged(client: QueryClient, entry: Adjusted): Pro
   )
     return
   await window.api.gridReviews.remove([refOf(entry)])
-  await changed(client)
+  changed(client)
 }
 
 // A fit the older detector left is what was heard before, not now.

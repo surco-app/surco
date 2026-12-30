@@ -9,6 +9,7 @@ import { withinAnswerLimit } from './answerLimit'
 import { savingOverAutoSavedGrid } from './autoSavedGrid'
 import { cueDraftKey, forgetDrafts, type GridBefore, keepDraft, keptDrafts } from './cueSession'
 import type { TwinSettings } from './cueTwins'
+import { hearQueueRefusal } from './hearQueueRefusal'
 import { saveCueDrafts } from './saveCueDrafts'
 import { queuedAsLeft, saveTaken } from './saveTaken'
 
@@ -81,9 +82,15 @@ export async function putGridsBack(
     window.api.logError(String(error))
     broke = true
   }
-  if (back.length > 0) await client.invalidateQueries({ queryKey: ['rekordbox-queued-cues'] })
+  // Not awaited: it waits for whatever is on screen to read again, and nothing here needs that.
+  if (back.length > 0) void client.invalidateQueries({ queryKey: ['rekordbox-queued-cues'] })
   if (broke) return failed()
   if (made.size === 0) return { back, skipped, failed: false }
+  const refusals = new Map(
+    items
+      .filter(({ contentId }) => made.has(contentId))
+      .map(({ contentId, path }) => [contentId, hearQueueRefusal(contentId, path)]),
+  )
   // Not the DJ's answer to the suggested cues: they decided nothing about them here.
   // It writes back what the program held, so main lets it through even on another audio.
   const done = await saveCueDrafts(client, settings, (id) => made.has(id), savable, {
@@ -91,22 +98,28 @@ export async function putGridsBack(
     restores: true,
     reading: withinAnswerLimit,
   }).catch(() => null)
+  const written = done?.ok ? done.mine.map((r) => r.contentId) : []
+  for (const [id, stopHearing] of refusals) if (!written.includes(id)) stopHearing()
   if (!done?.ok) return failed()
-  const written = done.mine.map((r) => r.contentId)
-  await Promise.all(
-    written.map((id) => client.invalidateQueries({ queryKey: trackCuesQuery(id).queryKey })),
-  )
   // A resolved save is not a grid put back: only a track seen holding the old one counts.
-  // The rest keep their entry, for the way back to be tried again.
+  // The rest keep their entry, for the way back to be tried again. When the read does not come in
+  // time, what is known is that the program ended with the save, and whether it refused it.
   const before = new Map(items.map((item) => [item.contentId, item]))
   const taken = await Promise.all(
     written.map(async (id) => {
       const was = before.get(id)
-      if (!was) return false
+      const refused = refusals.get(id)
+      if (!was || !refused) return false
       // The save resolves with the program still writing, and that has no limit. The reads do.
       await window.api.cues.settle(id).catch(() => {})
+      const wasRefused = refused()
+      // Drops a read from before the write that is still going, which the one below would join.
+      void client.invalidateQueries({ queryKey: trackCuesQuery(id).queryKey })
       const left = { grid: was.grid, cues: was.cues }
-      return (await withinAnswerLimit(gridTaken(client, id, left)).catch(() => null)) === true
+      return withinAnswerLimit(gridTaken(client, id, left)).then(
+        (took) => took === true,
+        () => !wasRefused,
+      )
     }),
   )
   const went = written.filter((_, i) => taken[i])

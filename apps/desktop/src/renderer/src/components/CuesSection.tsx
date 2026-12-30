@@ -237,6 +237,7 @@ import {
   surcoSavesGrid,
 } from '../lib/gridReviewActions'
 import { markHandGrids } from '../lib/handGrid'
+import { hearQueueRefusal } from '../lib/hearQueueRefusal'
 import { ownsKeystroke } from '../lib/keymap'
 import { ignoreDisabledClick, menuItems, menuStep } from '../lib/menuStep'
 import { fastDurationMs, prefersReducedMotion, standardEasing } from '../lib/motion'
@@ -2601,20 +2602,6 @@ function Editing({
     keepCueSaveRefused(savedOn)
     if (savedOn === cue.contentId) onSaveRefused(savedOn)
   }
-  // The queue tells its refusal to the window before the save settles, and only while a save is
-  // under way is it about that one. Asked once the save settled, it stops listening and tells.
-  const hearQueueRefusal = (): (() => boolean) => {
-    let refused = false
-    const stop = window.api.dj.onCueQueueApplied(programOf(cue.contentId), (applied) => {
-      if ('refused' in applied) refused = true
-      else if (applied.cues?.includes(cue.path)) refused = false
-      else if (applied.rest) refused = true
-    })
-    return () => {
-      stop()
-      return refused
-    }
-  }
   // A failed save keeps the track in view, so its unsaved cues and the warning stay with it.
   // A save that lands after the DJ already moved to another track must not step again, or
   // the list would skip a track they never saw.
@@ -2641,7 +2628,7 @@ function Editing({
       cues: draft.cues.map(({ ms, kind }) => ({ ms, kind })),
     }
     const underReview = reviewing && reviewDecided === undefined ? reviewing : null
-    const refusedNow = underReview ? hearQueueRefusal() : null
+    const refusedNow = underReview ? hearQueueRefusal(cue.contentId, cue.path) : null
     const saved = await saveDraft(draft)
     // rekordbox refuses some saves with a notice and no error, so the DJ's save counts only
     // once the track reads as saved, or the save waits. Not one on Surco's own grid, whose cues
@@ -2973,7 +2960,7 @@ function Editing({
     // Until its entry in To review tells the grid saved here, the track does not read as that
     // entry says, and it must not be retired for it.
     const entryTold = surcoSavesGrid(fittedOn)
-    const refusedNow = hearQueueRefusal()
+    const refusedNow = hearQueueRefusal(cue.contentId, cue.path)
     // What follows the write can fail too, and is then a save that failed: left to throw,
     // the editor stayed saving for good, with no Save and no undo.
     const saved = await saveDraft(shown, false, !accepted).catch((error) => {

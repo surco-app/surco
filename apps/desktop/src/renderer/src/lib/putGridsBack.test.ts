@@ -1,10 +1,12 @@
 // @vitest-environment jsdom
-import { onlineManager, QueryClient } from '@tanstack/react-query'
+import { onlineManager, QueryClient, QueryObserver } from '@tanstack/react-query'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Api } from '../../../preload/api'
 import { startDraft } from '../../../shared/cueDraft'
 import { type EditableGrid, editableGridOf, gridBeats } from '../../../shared/gridEdit'
-import type { QueuedCues, TrackCues } from '../../../shared/types'
+import type { QueuedCues, RekordboxQueueApplied, TrackCues } from '../../../shared/types'
+import { gridReviewsQuery } from '../hooks/useGridReviews'
+import { queuedCuesQuery, trackCuesQuery } from '../hooks/useTrackCues'
 import { installApi, testSettings } from '../test/api'
 import { ANSWER_LIMIT_MS } from './answerLimit'
 import {
@@ -24,6 +26,7 @@ import {
   keptDrafts,
   resetCueSession,
 } from './cueSession'
+import { restoreGridReview } from './gridReviewActions'
 import { gridTaken, putGridsBack } from './putGridsBack'
 import { saveCueDrafts } from './saveCueDrafts'
 
@@ -781,17 +784,88 @@ describe('putting a grid back while the program does not answer', () => {
     },
   )
 
-  it('says it failed when the track cannot be read after the write', async () => {
-    const { client, save } = setup({ '201': leftRead('201') })
-    const settle = window.api.cues.settle
-    window.api.cues.settle = vi.fn<Api['cues']['settle']>(async (id) => {
-      onlineManager.setOnline(false)
-      return settle(id)
+  // The open editor watches the track: read again after the write, its file may be on a volume
+  // that hangs, and that read is awaited by whoever asked for it.
+  describe('with the open editor reading the track', () => {
+    const NOTICE = { tracks: 1, changes: 1, notices: [], written: [] }
+    const watched = async (told?: RekordboxQueueApplied) => {
+      let hangs = false
+      const save = vi.fn<Api['cues']['save']>(async () => {
+        hangs = true
+        return { skipped: [] }
+      })
+      const { client } = setup({ '201': leftRead('201') }, {}, save)
+      const read = window.api.cues.trackCues
+      window.api.cues.trackCues = vi.fn<Api['cues']['trackCues']>((id) =>
+        hangs ? new Promise(() => {}) : read(id),
+      )
+      const hear = new Set<(applied: RekordboxQueueApplied) => void>()
+      window.api.dj.onCueQueueApplied = vi.fn((_program, cb) => {
+        hear.add(cb)
+        return () => hear.delete(cb)
+      })
+      window.api.cues.settle = vi.fn<Api['cues']['settle']>(async () => {
+        if (told) for (const cb of hear) cb(told)
+      })
+      const stop = new QueryObserver(client, trackCuesQuery('201')).subscribe(() => {})
+      await vi.advanceTimersByTimeAsync(0)
+      const put = putGridsBack(client, settings, all, [itemOf('201')])
+      await vi.advanceTimersByTimeAsync(ANSWER_LIMIT_MS)
+      return { put, save, hear, stop }
+    }
+
+    // The program ended with the save and refused nothing: told as failed, the DJ would look for
+    // a grid that did go back.
+    it('counts the grid as back when only reading it again hangs', async () => {
+      const { put, save, hear, stop } = await watched()
+      expect(await put).toEqual({ back: ['201'], skipped: [], failed: false })
+      expect(save).toHaveBeenCalledOnce()
+      expect(hear.size).toBe(0)
+      stop()
     })
-    const put = putGridsBack(client, settings, all, [itemOf('201')])
-    await vi.advanceTimersByTimeAsync(ANSWER_LIMIT_MS)
-    expect(await put).toEqual(FAILED)
-    expect(save).toHaveBeenCalledOnce()
+
+    it.each<[string, RekordboxQueueApplied]>([
+      ['refused the save', { refused: 'read-only' }],
+      ['wrote others and left this one waiting', { ...NOTICE, rest: 'write-failed', cues: [] }],
+    ])('says it failed when the program %s and the track cannot be read', async (_, told) => {
+      const { put, stop } = await watched(told)
+      expect(await put).toEqual(FAILED)
+      stop()
+    })
+
+    it('counts it as back when the program says it wrote the cues of the track', async () => {
+      const { put, stop } = await watched({ ...NOTICE, rest: 'write-failed', cues: ['/m/201.mp3'] })
+      expect((await put).back).toEqual(['201'])
+      stop()
+    })
+  })
+
+  it('does not wait for the open editor to read the queue again once a waiting save is taken out', async () => {
+    const { client, undo } = setup({ '201': leftRead('201') }, { '201': queuedLeft })
+    const stop = new QueryObserver(client, queuedCuesQuery('201')).subscribe(() => {})
+    await vi.advanceTimersByTimeAsync(0)
+    undo.mockImplementation(async () => {
+      window.api.cues.queued = vi.fn(() => new Promise<never>(() => {}))
+    })
+    const ended = vi.fn()
+    void putGridsBack(client, settings, all, [itemOf('201')]).then(ended)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(ended).toHaveBeenCalledWith({ back: ['201'], skipped: [], failed: false })
+    stop()
+  })
+
+  it('does not wait for To review to be read again once its entry is back', async () => {
+    const { client } = setup({ '201': leftRead('201') })
+    window.api.gridReviews.add = vi.fn<Api['gridReviews']['add']>(async () => true)
+    const stop = new QueryObserver(client, gridReviewsQuery).subscribe(() => {})
+    await vi.advanceTimersByTimeAsync(0)
+    window.api.gridReviews.list = vi.fn(() => new Promise<never>(() => {}))
+    const ended = vi.fn()
+    void restoreGridReview(client, REVIEW).then(ended)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(window.api.gridReviews.list).toHaveBeenCalledOnce()
+    expect(ended).toHaveBeenCalledOnce()
+    stop()
   })
 
   // The grid went back by then, whatever the note of it in To review can be read as.
