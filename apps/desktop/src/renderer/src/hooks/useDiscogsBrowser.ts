@@ -93,6 +93,21 @@ function combineSearches(queries: UseQueryResult<SearchResult[]>[]) {
   }
 }
 
+// Cap per provider, not over the merged list: Discogs is ranked ahead of Bandcamp, so a
+// single slice would let a wall of Discogs hits push every Bandcamp row past the cap while
+// the catalog menu still advertised "Bandcamp n". Keep each provider's first ones in place,
+// leaving the global ranked order untouched: a provider just stops contributing once it has
+// filled its quota.
+function cappedPerProvider(rows: SearchResult[], cap: number): SearchResult[] {
+  const perProvider = new Map<SearchProviderId, number>()
+  return rows.filter((r) => {
+    const seen = perProvider.get(r.provider) ?? 0
+    if (seen >= cap) return false
+    perProvider.set(r.provider, seen + 1)
+    return true
+  })
+}
+
 export interface DiscogsBrowser {
   query: string
   setQuery: (q: string) => void
@@ -123,9 +138,9 @@ export interface DiscogsBrowser {
   // read, and joins them on showHeld. The best match never waits: it takes the top.
   held: { count: number; providers: SearchProviderId[] }
   showHeld: () => void
-  // The list is shown and the probe is still deciding which release holds the file's track,
-  // so the panel keeps the top slot for it.
-  choosingBest: boolean
+  // The release stored on the track is loading and the shown list does not hold it, so the
+  // panel keeps the top slot for it.
+  pinComing: boolean
   // Whether the expanded row's tracklist is still loading, so its row shows a skeleton.
   loading: boolean
   busy: boolean
@@ -333,7 +348,7 @@ export function useDiscogsBrowser(
   } = searchQueries
 
   // One run of the search: the term with everything else that keys it, plus a bump when the
-  // same term is run again. The hold, the frozen order and the best-match slot reset per run.
+  // same term is run again. The hold, the frozen order and the top slot reset per run.
   const [rerun, setRerun] = useState(0)
   const runKey = JSON.stringify([
     searchTerm,
@@ -436,8 +451,17 @@ export function useDiscogsBrowser(
       shown.find((r) => resultKey(r) === suggestedKeyOf) ??
       late.find((r) => resultKey(r) === suggestedKeyOf) ??
       suggested
-    return [pinned, ...shown.filter((r) => resultKey(r) !== suggestedKeyOf)]
-  }, [shown, late, suggested, suggestedKeyOf])
+    // It trades places with the first row: moved up past the others, it pushed each of them
+    // down a row seconds after the list had settled.
+    // Only among the rows on screen: traded for one past the cap, the first row would leave.
+    const visible = cappedPerProvider(shown, maxResults)
+    const at = visible.findIndex((r) => resultKey(r) === suggestedKeyOf)
+    if (at < 0) return [pinned, ...shown.filter((r) => resultKey(r) !== suggestedKeyOf)]
+    const past = shown.filter((r) => !visible.includes(r))
+    visible[at] = visible[0]
+    visible[0] = pinned
+    return [...visible, ...past]
+  }, [shown, late, suggested, suggestedKeyOf, maxResults])
   // Counted against each source's cap, so the button never promises rows the list won't show.
   const held = useMemo(() => {
     const room = new Map<SearchProviderId, number>()
@@ -478,20 +502,7 @@ export function useDiscogsBrowser(
       })),
     [allResults, providers, maxResults],
   )
-  const results = useMemo(() => {
-    // Cap per provider, not over the merged list: Discogs is ranked ahead of Bandcamp, so a
-    // single slice would let a wall of Discogs hits push every Bandcamp row past the cap while
-    // the catalog menu still advertised "Bandcamp n". Keep each provider's first maxResults in
-    // place, leaving the global ranked order untouched — a provider just stops contributing
-    // once it has filled its quota.
-    const perProvider = new Map<SearchProviderId, number>()
-    return allResults.filter((r) => {
-      const seen = perProvider.get(r.provider) ?? 0
-      if (seen >= maxResults) return false
-      perProvider.set(r.provider, seen + 1)
-      return true
-    })
-  }, [allResults, maxResults])
+  const results = useMemo(() => cappedPerProvider(allResults, maxResults), [allResults, maxResults])
 
   const doSearch = useCallback(() => {
     if (!query.trim()) return
@@ -514,7 +525,7 @@ export function useDiscogsBrowser(
     setSuggestedConfident(false)
     userOpened.current = false
   }, [runKey])
-  const [probedFor, setProbedFor] = useState<string | null>(null)
+  const [pinFailedFor, setPinFailedFor] = useState<string | null>(null)
   const latestRun = useRef(runKey)
   latestRun.current = runKey
   // A run the user didn't type this mount keeps the stored release on top, decided when the
@@ -537,7 +548,7 @@ export function useDiscogsBrowser(
         setSuggestedConfident(true)
         if (!userOpened.current) setOpenResult(pinned)
       })
-      .catch(() => setProbedFor(storedPinRun))
+      .catch(() => setPinFailedFor(storedPinRun))
   }, [storedPinRun, active])
 
   // Once every source has answered, open the first result that confidently holds the
@@ -569,9 +580,7 @@ export function useDiscogsBrowser(
         setSuggestedConfident(m.tier === 'high')
       }
     })().finally(() => {
-      if (cancelled) return
-      setAutoProbing(false)
-      setProbedFor(runKey)
+      if (!cancelled) setAutoProbing(false)
     })
     return () => {
       cancelled = true
@@ -639,13 +648,13 @@ export function useDiscogsBrowser(
 
   const openKey = openResult ? `${openResult.provider}:${openResult.id}` : null
   const suggestedKey = suggestedKeyOf
-  const choosingBest =
+  const pinComing =
     revealed &&
     !failed &&
-    directId === null &&
     suggested === null &&
-    probedFor !== runKey &&
-    item.meta.title.trim() !== ''
+    storedPinRun !== null &&
+    pinFailedFor !== runKey &&
+    !shown.some((r) => r.provider === 'discogs' && String(r.id) === storedId)
   const loading = releaseQuery.isFetching
   const searching = fetching.some(Boolean)
   const busy = searching || autoProbing || releaseQuery.isFetching
@@ -703,7 +712,7 @@ export function useDiscogsBrowser(
       searchProgress,
       held,
       showHeld,
-      choosingBest,
+      pinComing,
       loading,
       busy,
       searchPending,
@@ -730,7 +739,7 @@ export function useDiscogsBrowser(
       searchProgress,
       held,
       showHeld,
-      choosingBest,
+      pinComing,
       loading,
       busy,
       searchPending,

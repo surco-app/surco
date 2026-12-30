@@ -145,7 +145,7 @@ export const DiscogsPanel = memo(function DiscogsPanel({
     searchProgress,
     held,
     showHeld: liveShowHeld,
-    choosingBest: liveChoosingBest,
+    pinComing: livePinComing,
     loading,
     busy,
     searchPending,
@@ -165,7 +165,7 @@ export const DiscogsPanel = memo(function DiscogsPanel({
     openKey: liveOpenKey,
     suggestedKey: liveSuggestedKey,
     suggestedConfident: liveSuggestedConfident,
-    choosingBest: liveChoosingBest,
+    pinComing: livePinComing,
   }
   const view = useRef(liveView)
   const viewRun = useRef(run)
@@ -180,7 +180,7 @@ export const DiscogsPanel = memo(function DiscogsPanel({
     const ordered = holdOrder(view.current.results, liveResults, resultKeyOf)
     view.current = ordered === liveResults ? liveView : { ...view.current, results: ordered }
   }
-  const { results, openKey, suggestedKey, suggestedConfident, choosingBest } = view.current
+  const { results, openKey, suggestedKey, suggestedConfident, pinComing } = view.current
   // Only the open card shows the placeholder rows, so one handoff serves the whole list.
   const tracksHandoff = useSkeletonHandoff(
     openKey !== null && !(openKey === liveOpenKey && !!release && !loading),
@@ -291,11 +291,11 @@ export const DiscogsPanel = memo(function DiscogsPanel({
   }, [results])
   const cardTops = useRef(new Map<string, number>())
   const slidFor = useRef(results)
-  const slidChoosing = useRef(choosingBest)
+  const slidPinComing = useRef(pinComing)
   useLayoutEffect(() => {
     const cards =
       resultsRef.current?.querySelectorAll<HTMLElement>('[data-testid="result-card"]') ?? []
-    const listChanged = slidFor.current !== results || slidChoosing.current !== choosingBest
+    const listChanged = slidFor.current !== results || slidPinComing.current !== pinComing
     const still = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
     // Only a change the key itself made lands bare. The last input stays a key long after,
     // and a best match settling on its own seconds later still slides.
@@ -317,7 +317,7 @@ export const DiscogsPanel = memo(function DiscogsPanel({
     }
     cardTops.current = tops
     slidFor.current = results
-    slidChoosing.current = choosingBest
+    slidPinComing.current = pinComing
     if (revealedByKey.current) for (const r of results) mountedKeys.add(resultKeyOf(r))
     if (listChanged) revealedByKey.current = false
     shownKeys.current = new Set(results.map(resultKeyOf))
@@ -773,7 +773,7 @@ export const DiscogsPanel = memo(function DiscogsPanel({
             <NoResults text={noResultsLabel} />
           ) : listed.length === 0 ? null : (
             <>
-              {choosingBest && (
+              {pinComing && (
                 <div data-testid="best-match-slot">
                   <SkeletonRows testid="best-match-skeleton" count={1} />
                 </div>

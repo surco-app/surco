@@ -714,6 +714,29 @@ describe('useDiscogsBrowser', () => {
     expect(result.current.suggestedKey).toBe('discogs:55')
   })
 
+  // Not among the results, it is added above them: its place is held from the start. Among them
+  // it only trades places, so an extra row on top would be the one thing that moved.
+  it.each([
+    ['holds the top slot for a stored release the search did not find', 55, true],
+    ['holds no slot for a stored release already in the list', 2, false],
+  ])('%s', async (_name, id, held) => {
+    const second = { ...searchResult, id: 2, title: 'Other Album' }
+    setApi({
+      search: vi.fn().mockResolvedValue([searchResult, second]),
+      getRelease: vi.fn(() => new Promise(() => {})),
+    })
+    const { result } = renderHook(
+      () =>
+        useDiscogsBrowser(
+          item({ query: 'refined term', queryTyped: true, discogsReleaseId: String(id) }),
+          tr,
+        ),
+      { wrapper: wrapper() },
+    )
+    await waitFor(() => expect(result.current.results.map((r) => r.id)).toEqual([1, 2]))
+    expect(result.current.pinComing).toBe(held)
+  })
+
   // A stored release that fails to load must not leave the best-match slot waiting forever.
   it('stops holding the best-match slot when the stored release fails to load', async () => {
     setApi({ getRelease: vi.fn().mockRejectedValue(new Error('gone')) })
@@ -731,7 +754,7 @@ describe('useDiscogsBrowser', () => {
       { wrapper: wrapper() },
     )
     await waitFor(() => expect(result.current.results.map((r) => r.id)).toEqual([1]))
-    await waitFor(() => expect(result.current.choosingBest).toBe(false))
+    await waitFor(() => expect(result.current.pinComing).toBe(false))
   })
 
   // But a search the user typed themselves is theirs: if the sweep's id lands while
@@ -1426,7 +1449,6 @@ describe('stable search', () => {
     await waitFor(() => expect(result.current.searchProgress?.answered).toBe(1))
     await passHold()
     await waitFor(() => expect(result.current.results).toHaveLength(1))
-    expect(result.current.choosingBest).toBe(true)
 
     await act(async () => discogs.resolve([searchResult]))
 
@@ -1434,7 +1456,46 @@ describe('stable search', () => {
     expect(result.current.results.map((r) => r.provider)).toEqual(['discogs', 'bandcamp'])
     expect(result.current.openKey).toBe('discogs:1')
     expect(result.current.held.count).toBe(0)
-    expect(result.current.choosingBest).toBe(false)
+  })
+
+  // The probe picks seconds after the list shows. A slot kept on top for it gave its height back
+  // when it picked nothing, and a pick moved up pushed every row over it down: either way the
+  // row about to be clicked was another one.
+  it.each([
+    ['trades the pick for the first row and leaves the others where they were', 25, [3, 2, 1, 4]],
+    ['adds a pick past the shown rows on top, so the best ranked row never leaves', 2, [3, 1]],
+  ])('%s', async (_name, cap, picked) => {
+    const rows = [1, 2, 3, 4].map((id) => ({ ...searchResult, id, title: `Album ${id}` }))
+    let load: (id: number) => void = () => {}
+    const gate = new Promise<void>((done) => {
+      load = () => done()
+    })
+    setApi({
+      search: vi.fn().mockResolvedValue(rows),
+      getRelease: vi.fn(async (id: number) => {
+        await gate
+        return id === 3 ? { ...release, id } : { ...release, id, tracklist: [] }
+      }),
+    })
+    const { result } = renderHook(
+      () =>
+        useDiscogsBrowser(
+          item({ query: 'some album', title: 'Track One' }),
+          tr,
+          undefined,
+          ['discogs'],
+          cap,
+        ),
+      { wrapper: wrapper() },
+    )
+    act(() => result.current.doSearch())
+    await waitFor(() =>
+      expect(result.current.results.map((r) => r.id)).toEqual([1, 2, 3, 4].slice(0, cap)),
+    )
+    expect(result.current.pinComing).toBe(false)
+    await act(async () => load(3))
+    await waitFor(() => expect(result.current.suggestedKey).toBe('discogs:3'))
+    expect(result.current.results.map((r) => r.id)).toEqual(picked)
   })
 
   // The probe still weighs every source before suggesting, but by then the user may have
@@ -1457,8 +1518,7 @@ describe('stable search', () => {
   })
 
   // Going back to a term already searched answers from cache, so the list is settled from
-  // the first render; the best-match pick still has to run for it, or the top slot waits
-  // as a skeleton forever.
+  // the first render; the best-match pick still has to run for it.
   it('picks the best match again when a cached search is repeated', async () => {
     const discogs = slowDiscogs()
     const result = render('Track One')
@@ -1467,22 +1527,22 @@ describe('stable search', () => {
     await waitFor(() => expect(result.current.suggestedKey).toBe('discogs:1'))
     act(() => result.current.setQuery('something else'))
     act(() => result.current.doSearch())
-    await waitFor(() => expect(result.current.choosingBest).toBe(false))
+    await waitFor(() => expect(result.current.busy).toBe(false))
     act(() => result.current.setQuery('some album'))
     act(() => result.current.doSearch())
     await waitFor(() => expect(result.current.suggestedKey).toBe('discogs:1'))
-    expect(result.current.choosingBest).toBe(false)
   })
 
-  // A search that found no confident match leaves no empty slot waiting at the top.
-  it('stops choosing a best match once the probe finds none', async () => {
+  it('suggests nothing and leaves the order as it was when the probe finds no match', async () => {
     const discogs = slowDiscogs()
     const result = render('Nothing Like It')
     act(() => result.current.doSearch())
     await act(async () => discogs.resolve([searchResult]))
     await waitFor(() => expect(result.current.results).toHaveLength(2))
-    await waitFor(() => expect(result.current.choosingBest).toBe(false))
+    const order = result.current.results.map((r) => r.id)
+    await waitFor(() => expect(result.current.busy).toBe(false))
     expect(result.current.suggestedKey).toBeNull()
+    expect(result.current.results.map((r) => r.id)).toEqual(order)
   })
 
   describe('a source that fails while others answer', () => {
