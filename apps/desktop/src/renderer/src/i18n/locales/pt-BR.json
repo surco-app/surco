@@ -2064,11 +2064,11 @@
     },
     "outcome": {
       "none": "Fica como está.",
-      "gain": "Muda a faixa toda em {{gain}} dB por igual, sem limitador.",
+      "gain": "Muda a faixa toda por igual, sem limitador.",
       "perChannel": "Leva cada canal a {{peak}} dB separadamente, sem limitador.",
-      "limited": "Muda {{gain}} dB. O limitador segura até {{over}} dB de picos, com um pouco menos de punch.",
-      "limitedLight": "Muda {{gain}} dB. O limitador apara até {{over}} dB das pontas mais afiadas, não se ouve.",
-      "limitedTouch": "Muda {{gain}} dB e o limitador mal encosta nos picos.",
+      "limited": "O limitador segura até {{over}} dB de picos, com um pouco menos de punch.",
+      "limitedLight": "O limitador apara até {{over}} dB das pontas mais afiadas, não se ouve.",
+      "limitedTouch": "O limitador mal encosta nos picos.",
       "detail": "Seus picos passariam do teto em {{over}} dB, então o limitador os segura em {{peak}} dBTP. O Surco mede o arquivo e, se ainda passar, gera de novo com os picos mais baixos, o que pode deixá-lo um pouco abaixo de {{lufs}} LUFS.",
       "detailTouch": "Seus picos ficariam bem no teto de {{peak}} dBTP, então o limitador quase não atua. O Surco mede o arquivo e, se ainda passar, gera de novo com os picos mais baixos, o que pode deixá-lo um pouco abaixo de {{lufs}} LUFS."
     },

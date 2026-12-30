@@ -15,7 +15,6 @@ import { normalizeSentence } from '../lib/normalizeSentence'
 import {
   type ConversionLevels,
   formatDb,
-  formatGain,
   headroomDb,
   predictNormalized,
   roundDb,
@@ -62,7 +61,8 @@ const LIGHT_LIMITING_DB = 3
 
 const OUTCOME_MARK = 'mr-1.5 inline h-3 w-3 align-[-1.5px] text-warn'
 
-// One sentence with what the option will do to this track. Every wording it can take is laid
+// One sentence with what the option will do to this track, past the figures over it, which
+// already say the gain. Every wording it can take is laid
 // out unseen in its cell, so picking another option never changes its height.
 function Outcome({
   value,
@@ -77,7 +77,6 @@ function Outcome({
   const { t: tr, i18n } = useTranslation()
   const widest = {
     peak: formatDb(-WIDEST_DB, i18n.language),
-    gain: formatGain(WIDEST_DB, i18n.language),
     over: formatDb(WIDEST_DB, i18n.language),
   }
   const forecast = ((): {
@@ -99,8 +98,7 @@ function Outcome({
     // gainDb is null once the limiter engages, though the conversion still applies the full
     // gain before holding the peaks.
     const gainDb = predicted.gainDb ?? predicted.lufs - levels.integratedLufs
-    const gain = formatGain(gainDb, i18n.language)
-    if (!predicted.limited) return { plan: 'gain', text: tr('normalize.outcome.gain', { gain }) }
+    if (!predicted.limited) return { plan: 'gain', text: tr('normalize.outcome.gain') }
     const over = roundDb(levels.truePeakDb + gainDb - predicted.truePeakDb)
     // The mechanism the sentence leaves out, one hover away: where the peaks end, and why the
     // file can land under its target.
@@ -112,7 +110,7 @@ function Outcome({
     if (over === 0)
       return {
         plan: 'limited',
-        text: tr('normalize.outcome.limitedTouch', { gain }),
+        text: tr('normalize.outcome.limitedTouch'),
         detail: tr('normalize.outcome.detailTouch', mechanism),
       }
     const heavy = over > LIGHT_LIMITING_DB
@@ -120,7 +118,6 @@ function Outcome({
       plan: 'limited',
       heavy,
       text: tr(heavy ? 'normalize.outcome.limited' : 'normalize.outcome.limitedLight', {
-        gain,
         over: mechanism.over,
       }),
       detail: tr('normalize.outcome.detail', mechanism),

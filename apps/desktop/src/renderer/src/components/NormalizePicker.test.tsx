@@ -377,61 +377,38 @@ describe('NormalizePicker detail row', () => {
   })
 
   // Combining a preset with DC removal is possible today and has to stay so.
-  it('stays usable under a preset, per-channel aside in loudness mode', () => {
+  it('stays usable under a preset', () => {
     mount(streaming)
     expect(screen.getByTestId('normalize-detail')).not.toHaveClass('opacity-40')
     expect(screen.getByTestId('normalize-target-lufs')).toBeEnabled()
     expect(screen.getByTestId('normalize-remove-dc')).toBeEnabled()
-    expect(screen.getByTestId('normalize-peak-per-channel')).toBeDisabled()
+  })
+
+  // Only a peak target reads it. Under Club it was a dead box beside the ones that work.
+  it('offers the separate channels with the peak field and nowhere else', () => {
+    mount(streaming)
+    const box = screen.getByTestId('normalize-peak-per-channel')
+    expect(screen.getByTestId('normalize-fields-peak')).toContainElement(box)
+    expect(box.closest('[inert]')).not.toBeNull()
     press('normalize-option-peak')
-    expect(screen.getByTestId('normalize-peak-per-channel')).toBeEnabled()
+    expect(box.closest('[inert]')).toBeNull()
+    expect(box).toBeEnabled()
   })
 
   // A tick beside Off read as a filter the conversion was about to apply. The choice itself is
   // kept, and shows again as soon as an option uses it.
   it('ticks a box only while the option picked uses it', () => {
     mount({ ...config, peakPerChannel: true, removeDcOffset: true })
-    const ticked = (): boolean[] =>
-      ['normalize-peak-per-channel', 'normalize-remove-dc'].map(
-        (id) => (screen.getByTestId(id) as HTMLInputElement).checked,
-      )
-    expect(ticked()).toEqual([false, false])
+    const ticked = (): string[] =>
+      ['normalize-peak-per-channel', 'normalize-remove-dc'].filter((id) => {
+        const box = screen.getByTestId(id) as HTMLInputElement
+        return box.checked && !box.closest('[inert]')
+      })
+    expect(ticked()).toEqual([])
     press('normalize-option-streaming')
-    expect(ticked()).toEqual([false, true])
+    expect(ticked()).toEqual(['normalize-remove-dc'])
     press('normalize-option-peak')
-    expect(ticked()).toEqual([true, true])
-  })
-
-  // At 447 px one floated at the right and the other fell alone to a line of its own.
-  it('moves both boxes to the next line together when they do not fit', () => {
-    mount(streaming)
-    const boxes = ['normalize-peak-per-channel', 'normalize-remove-dc'].map((id) =>
-      screen.getByTestId(id).closest('label'),
-    )
-    const pair = boxes[0]?.parentElement
-    expect([...(pair?.children ?? [])]).toEqual(boxes)
-    expect(pair?.parentElement).toBe(screen.getByTestId('normalize-detail'))
-  })
-
-  // A box that cannot be ticked has to look it, and only once: under Off the whole row is
-  // already dimmed, and a second dim would all but erase it.
-  it('dims per-channel on its own only while the rest of the row is in use', () => {
-    mount(streaming)
-    const label = (): HTMLElement | null =>
-      screen.getByTestId('normalize-peak-per-channel').closest('label')
-    expect(label()).toHaveClass('opacity-40')
-    expect(screen.getByTestId('normalize-remove-dc').closest('label')).not.toHaveClass('opacity-40')
-    press('normalize-option-peak')
-    expect(label()).not.toHaveClass('opacity-40')
-    press('normalize-option-none')
-    expect(label()).not.toHaveClass('opacity-40')
-  })
-
-  it('dims per-channel only through the row when Off follows loudness', () => {
-    mount(config)
-    expect(screen.getByTestId('normalize-peak-per-channel').closest('label')).not.toHaveClass(
-      'opacity-40',
-    )
+    expect(ticked()).toEqual(['normalize-peak-per-channel', 'normalize-remove-dc'])
   })
 
   // A second row of buttons, with a Peak of its own, read as the same choice asked twice.

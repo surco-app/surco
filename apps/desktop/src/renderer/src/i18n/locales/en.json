@@ -2064,11 +2064,11 @@
     },
     "outcome": {
       "none": "It stays as it is.",
-      "gain": "Moves the whole track {{gain}} dB evenly, without the limiter.",
+      "gain": "The whole track moves evenly, without the limiter.",
       "perChannel": "Takes each channel to {{peak}} dB separately, without the limiter.",
-      "limited": "Moves it {{gain}} dB. The limiter holds back up to {{over}} dB of peaks, at the cost of a little punch.",
-      "limitedLight": "Moves it {{gain}} dB. The limiter trims up to {{over}} dB off the sharpest peaks, too little to hear.",
-      "limitedTouch": "Moves it {{gain}} dB and the limiter barely grazes the peaks.",
+      "limited": "The limiter holds back up to {{over}} dB of peaks, at the cost of a little punch.",
+      "limitedLight": "The limiter trims up to {{over}} dB off the sharpest peaks, too little to hear.",
+      "limitedTouch": "The limiter barely grazes the peaks.",
       "detail": "Its peaks would pass the ceiling by {{over}} dB, so the limiter holds them at {{peak}} dBTP. Surco measures the file and, if it still crosses, renders it again with the peaks held lower, so it can land a little under {{lufs}} LUFS.",
       "detailTouch": "Its peaks would land right on the {{peak}} dBTP ceiling, so the limiter barely acts. Surco measures the file and, if it still crosses, renders it again with the peaks held lower, so it can land a little under {{lufs}} LUFS."
     },

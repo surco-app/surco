@@ -71,7 +71,7 @@ export function NumberField({
   }
   return (
     <label
-      className={`flex text-xs text-fg-muted ${inline ? 'items-center gap-1.5' : 'flex-col gap-1'}`}
+      className={`flex text-xs text-fg-muted ${inline ? 'items-center gap-1 whitespace-nowrap' : 'flex-col gap-1'}`}
     >
       {label}
       <input
@@ -92,7 +92,13 @@ export function NumberField({
           commit()
         }}
         onBlur={commit}
-        className={`${inline ? 'w-20 py-1' : 'w-24 py-1.5'} rounded-lg border border-[var(--color-input-border)] bg-[var(--color-field)] px-2.5 text-sm tabular-nums outline-none focus:border-[var(--color-accent)]`}
+        // In a row it sits under the option that sets it, so at rest it is as quiet as a field of
+        // the form. The width holds "-14.5" and the arrows of the browser.
+        className={`rounded-lg border text-sm tabular-nums outline-none focus:border-[var(--color-accent)] ${
+          inline
+            ? 'w-16 border-[var(--color-line-strong)] bg-[var(--color-field-rest)] px-1.5 py-1 focus:bg-[var(--color-field)]'
+            : 'w-24 border-[var(--color-input-border)] bg-[var(--color-field)] px-2.5 py-1.5'
+        }`}
       />
       {unit}
     </label>

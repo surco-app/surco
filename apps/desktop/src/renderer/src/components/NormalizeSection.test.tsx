@@ -650,7 +650,7 @@ describe('NormalizeSection finding', () => {
       Promise.resolve(scan),
     )
     await waitFor(
-      () => expect(screen.getByTestId('normalize-outcome')).toHaveTextContent('+3.3 dB'),
+      () => expect(screen.getByTestId('normalize-outcome')).toHaveAttribute('data-plan', 'gain'),
       { timeout: 3000 },
     )
     const figures = screen.getByTestId('waveform-figures')
@@ -772,7 +772,7 @@ describe('NormalizeSection finding', () => {
     fireEvent.click(suggest)
     expect(screen.getByTestId('normalize-option-peak')).toHaveFocus()
     expect(screen.getByTestId('normalize-option-peak')).toHaveAttribute('aria-pressed', 'true')
-    expect(screen.getByTestId('normalize-outcome')).toHaveTextContent('+4.5 dB')
+    expect(screen.getByTestId('waveform-figures')).toHaveTextContent('Gain +4.5 dB')
   })
 
   it('still offers it when there is no offset to remove', async () => {
@@ -819,14 +819,25 @@ describe('NormalizeSection outcome', () => {
       { integratedLufs: -18.2, truePeakDb: -6.5 },
     )
     expect(line).toHaveAttribute('data-plan', 'gain')
-    expect(line).toHaveTextContent('Moves the whole track +5.2 dB evenly, without the limiter.')
+    expect(line).toHaveTextContent('The whole track moves evenly, without the limiter.')
   })
 
   it('announces for a peak target the same gain the suggestion offers', async () => {
     const line = await outcome({ ...cfg, mode: 'peak' }, { truePeakDb: -5.5 })
     expect(line).toHaveAttribute('data-plan', 'gain')
-    expect(line).toHaveTextContent('+4.5 dB')
+    expect(screen.getByTestId('waveform-figures')).toHaveTextContent('Gain +4.5 dB')
   })
+
+  // The gain stands among the figures right over it, and read twice in two lines.
+  it.each([-15, -13, -9])(
+    'leaves the gain to the figures for a target of %s',
+    async (targetLufs) => {
+      const line = await outcome({ ...cfg, mode: 'loudness', targetLufs })
+      const gain = screen.getByTestId('waveform-gain-delta').textContent
+      expect(gain).toMatch(/^[+-]?\d+\.\d$/)
+      expect(line).not.toHaveTextContent(gain ?? '')
+    },
+  )
 
   // Each channel then gets the gain its own peak needs, so no single figure moves the track
   // evenly.
@@ -842,7 +853,7 @@ describe('NormalizeSection outcome', () => {
       { ...cfg, mode: 'loudness', targetLufs: -13, peakPerChannel: true },
       { integratedLufs: -18.2, truePeakDb: -6.5 },
     )
-    expect(line).toHaveTextContent('Moves the whole track +5.2 dB evenly')
+    expect(line).toHaveTextContent('The whole track moves evenly')
   })
 
   // By how much says how hard the limiter works on this track, which decides whether a loud
@@ -851,7 +862,7 @@ describe('NormalizeSection outcome', () => {
     const line = await outcome({ ...cfg, mode: 'loudness', targetLufs: -13 })
     expect(line).toHaveAttribute('data-plan', 'limited')
     expect(line).toHaveTextContent(
-      'Moves it +3.3 dB. The limiter trims up to 1.0 dB off the sharpest peaks, too little to hear.',
+      'The limiter trims up to 1.0 dB off the sharpest peaks, too little to hear.',
     )
     expect(screen.queryByTestId('normalize-outcome-mark')).not.toBeInTheDocument()
   })
@@ -862,7 +873,7 @@ describe('NormalizeSection outcome', () => {
   it('warns of the punch a hard-working limiter costs', async () => {
     const line = await outcome({ ...cfg, mode: 'loudness', targetLufs: -9 })
     expect(line).toHaveTextContent(
-      'Moves it +7.3 dB. The limiter holds back up to 5.0 dB of peaks, at the cost of a little punch.',
+      'The limiter holds back up to 5.0 dB of peaks, at the cost of a little punch.',
     )
     expect(screen.getByTestId('normalize-outcome-mark')).toBeInTheDocument()
   })
@@ -1002,7 +1013,7 @@ describe('NormalizeSection reads', () => {
   // Over a loudest sample of -6.0, up to -1 or to the option's -2: the loudness and the scan
   // both have to be there.
   const offer = () =>
-    screen.findByText(/^Raise 5\.0 dB$|track \+4\.0 dB evenly/, undefined, { timeout: 3000 })
+    screen.findByText(/^Raise 5\.0 dB$|^\+4\.0$/, undefined, { timeout: 3000 })
 
   it.each(options)('keeps its reads when folded midway, with an option %s', async (_, value) => {
     const { api, land, show } = mountMidRead(value)

@@ -22,6 +22,7 @@ import { formatTime, timeTicks } from '../lib/duration'
 import { formatUpTo } from '../lib/numberFormat'
 import { bucketsIn, formatDb, formatGain, keptPart, predictNormalized } from '../lib/quality'
 import { clippedCount, drawOutline, drawWaveform, previewPeaks } from '../lib/waveform'
+import { GRADE_MARK } from './LoudnessReadout'
 import { Tooltip } from './Tooltip'
 import { WaveformSkeleton } from './WaveformSkeleton'
 import { WaveOverview } from './WaveOverview'
@@ -124,10 +125,9 @@ function measuredLevel(loudness: LoudnessResult | null | undefined): Level | nul
   return loudness ? { lufs: loudness.integratedLufs, truePeakDb: loudness.truePeakDb } : null
 }
 
-// Volume, peak and gain, before and after. Every value has a cell of its own width and the
-// line is laid out even with nothing measured, so no option can wrap or resize it. A
-// figure that reads the same before and after is written once, with the room of the arrow and
-// the result after it.
+// Volume, peak and gain, before and after, each under its name in a column of a fixed width
+// and laid out even with nothing measured, so no option can wrap or resize them. A figure that
+// reads the same before and after is written once.
 function Figures({
   before,
   after,
@@ -148,39 +148,31 @@ function Figures({
     before && after && [before, after].every((l) => Number.isFinite(l.lufs + l.truePeakDb))
       ? { before, after }
       : null
-  const change = (label: React.ReactNode, key: keyof Level, unit: string): React.JSX.Element => {
-    const from = known && formatDb(known.before[key], i18n.language)
-    const to = known && formatDb(known.after[key], i18n.language)
-    const same = from !== null && from === to
-    return (
-      <span className="whitespace-nowrap">
-        {label}{' '}
-        <span className={`inline-block w-[4.5ch] text-right ${same ? 'font-medium text-fg' : ''}`}>
-          {from}
-        </span>
-        {same ? (
-          <>
-            {' '}
-            {units(unit)}
-            <span aria-hidden="true" className="inline-block w-[7ch]" />
-          </>
-        ) : (
-          <>
-            <span className="inline-block w-[2.5ch] text-center">{' → '}</span>
-            <span className="inline-block w-[4.5ch] text-right font-medium text-fg">{to}</span>{' '}
-            {units(unit)}
-          </>
-        )}
-      </span>
-    )
-  }
-  // A narrow editor leaves the units to a screen reader, or the gain goes to a second line. In
+  const name = (label: React.ReactNode): React.JSX.Element => (
+    <span data-testid="waveform-figure-name" className="block text-label">
+      {label}
+    </span>
+  )
+  // A narrow editor leaves the units to a screen reader, or the three columns would not fit. In
   // the narrowest each figure has a line of its own, with room for them.
-  const units = (unit: string): React.JSX.Element => (
-    <span className={roomy ? undefined : 'sr-only @max-[18rem]:not-sr-only @[27rem]:not-sr-only'}>
+  const unitOf = (unit: string): React.JSX.Element => (
+    <span
+      className={`text-label ${roomy ? '' : 'sr-only @max-[18rem]:not-sr-only @[22rem]:not-sr-only'}`}
+    >
       {unit}
     </span>
   )
+  const column = `whitespace-nowrap ${roomy ? 'min-w-36' : ''}`
+  const change = (label: React.ReactNode, key: keyof Level, unit: string): React.JSX.Element => {
+    const from = known && formatDb(known.before[key], i18n.language)
+    const to = known && formatDb(known.after[key], i18n.language)
+    return (
+      <div className={column}>
+        {name(label)} {from !== to && `${from} → `}
+        <span className="font-medium text-fg">{to}</span> {unitOf(unit)}
+      </div>
+    )
+  }
   const estimate = predicted && known ? tr('normalize.predictionEstimate') : undefined
   // The red peak has its own hint, and the two would open one over the other.
   const [onButton, setOnButton] = useState(false)
@@ -196,21 +188,23 @@ function Figures({
       onFocus={noteButton}
       onBlur={() => setOnButton(false)}
       data-testid="waveform-figures"
-      className={`flex min-w-0 flex-wrap ${roomy ? 'gap-x-5' : 'gap-x-3'} gap-y-0.5 text-label tabular-nums text-fg-dim ${known ? '' : 'invisible'}`}
+      className={`grid ${roomy ? 'grid-cols-[auto_auto_auto] gap-x-6' : 'grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] gap-x-3 @max-[18rem]:grid-cols-1'} text-sm tabular-nums text-fg-dim ${known ? '' : 'invisible'}`}
     >
       {change(tr('player.volume'), 'lufs', 'LUFS')}
       {change(peakLabel ?? tr('editor.loudnessPeakLabel'), 'truePeakDb', 'dBTP')}
-      <span className="whitespace-nowrap">
-        {tr('editor.waveformGain')}{' '}
-        <span className="inline-block w-[5ch] text-right font-medium text-fg">
+      <div
+        className={`min-w-[8ch] whitespace-nowrap text-right ${roomy ? '' : '@max-[18rem]:text-left'}`}
+      >
+        {name(tr('editor.waveformGain'))}{' '}
+        <span className="font-medium text-fg">
           {known && (
             <span data-testid="waveform-gain-delta">
               {formatGain(known.after.lufs - known.before.lufs, i18n.language)}
             </span>
           )}
-        </span>
-        {' dB'}
-      </span>
+        </span>{' '}
+        {unitOf('dB')}
+      </div>
       {estimate && <Tooltip label={onButton ? '' : estimate} />}
     </div>
   )
@@ -861,7 +855,7 @@ export function Strip({
 // Shown only when the wave actually pokes over the ceiling: it names the dB line the red
 // marks stand for, so the color isn't a mystery — and a clean track never warns. It doubles
 // as the switch for the marks: a busy vinyl rip can paint mostly red, so a click hides them,
-// another brings them back, and the dot stays either way. It is the word of the peak figure.
+// another brings them back, and the mark stays either way. It is the word of the peak figure.
 function ClippedFlag({
   count,
   clipDb,
@@ -894,14 +888,15 @@ function ClippedFlag({
       aria-pressed={active}
       onClick={onToggle}
       // Shown even while the line has no figures: the red on the wave is already there.
-      className={`press visible relative after:absolute after:-inset-1 after:content-[''] ${active ? 'text-danger' : ''}`}
+      className="press visible relative after:absolute after:-inset-1 after:content-['']"
     >
-      {/* Out of the flow, in the gap before the word, so its coming moves no figure. */}
+      {word}
+      {/* Out of the flow, past the word, so its coming moves nothing. */}
       <span
         aria-hidden="true"
-        className={`absolute top-1/2 -left-[9px] h-1.5 w-1.5 -translate-y-1/2 rounded-full ${active ? 'bg-[var(--color-danger)]' : 'bg-[var(--color-line-strong)]'}`}
+        data-shape={GRADE_MARK.bad.shape}
+        className={`absolute top-1/2 left-full ml-1.5 -translate-y-1/2 ${GRADE_MARK.bad.className} ${active ? '' : 'opacity-40'}`}
       />
-      {word}
       <Tooltip label={name} />
     </button>
   )
