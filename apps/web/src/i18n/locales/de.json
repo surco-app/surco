@@ -44,8 +44,8 @@
   },
   "hero": {
     "latestRelease": "Neu in {{version}}",
-    "h1a": "Vom Download",
-    "h1b": "in die Booth, mit einem Klick."
+    "h1a": "Deine Musik,",
+    "h1b": "bereit für die Booth."
   },
   "features": {
     "kicker": "Funktionen",
@@ -1446,7 +1446,7 @@
     "outroLede": "Lade Surco herunter und bereite deine ersten Tracks in ein paar Minuten vor."
   },
   "home": {
-    "heroFree": "Kostenlos. macOS, Windows und Linux. Ohne Konto.",
+    "heroFree": "Kostenlos und Open Source. macOS, Windows und Linux. Ohne Konto.",
     "heroStatsTotal_one": "<n>{{total}}</n> Download",
     "heroStatsTotal_other": "<n>{{total}}</n> Downloads",
     "closeTitle": "Alles in einem Fenster.",

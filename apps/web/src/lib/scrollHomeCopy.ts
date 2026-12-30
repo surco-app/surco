@@ -81,7 +81,7 @@ export const CRATE: readonly CrateEntry[] = [
 export const SCROLL_HOME: Record<Language, ScrollHomeCopy> = {
   es: {
     fit: 1,
-    lede: 'Convierte, etiqueta y comprueba tus pistas, y déjalas en rekordbox, Engine DJ, Traktor, Serato o VirtualDJ.',
+    lede: 'La app de escritorio que etiqueta, comprueba y convierte tus pistas, y las deja en rekordbox, Engine DJ, Traktor, Serato o VirtualDJ.',
     appAlt: 'Surco busca una pista en Discogs, rellena sus etiquetas y la convierte a AIFF',
     quality: {
       title: 'Ese lossless era un MP3.',
@@ -130,7 +130,7 @@ export const SCROLL_HOME: Record<Language, ScrollHomeCopy> = {
   },
   en: {
     fit: 0.86,
-    lede: 'Convert, tag and check your tracks, then drop them into rekordbox, Engine DJ, Traktor, Serato or VirtualDJ.',
+    lede: 'The desktop app that tags, checks and converts your tracks, then drops them into rekordbox, Engine DJ, Traktor, Serato or VirtualDJ.',
     appAlt: 'Surco finds a track on Discogs, fills in its tags and converts it to AIFF',
     quality: {
       title: 'That lossless file was an MP3.',
@@ -179,7 +179,7 @@ export const SCROLL_HOME: Record<Language, ScrollHomeCopy> = {
   },
   de: {
     fit: 0.75,
-    lede: 'Konvertiere, tagge und prüfe deine Tracks und leg sie in rekordbox, Engine DJ, Traktor, Serato oder VirtualDJ ab.',
+    lede: 'Die Desktop-App, die deine Tracks taggt, prüft und konvertiert und sie in rekordbox, Engine DJ, Traktor, Serato oder VirtualDJ ablegt.',
     appAlt: 'Surco sucht einen Track auf Discogs, füllt seine Tags aus und konvertiert ihn in AIFF',
     quality: {
       title: 'Diese verlustfreie Datei war ein MP3.',
@@ -228,7 +228,7 @@ export const SCROLL_HOME: Record<Language, ScrollHomeCopy> = {
   },
   fr: {
     fit: 1,
-    lede: 'Convertis, tague et vérifie tes morceaux, puis dépose-les dans rekordbox, Engine DJ, Traktor, Serato ou VirtualDJ.',
+    lede: 'L’appli de bureau qui tague, vérifie et convertit tes morceaux, puis les dépose dans rekordbox, Engine DJ, Traktor, Serato ou VirtualDJ.',
     appAlt: 'Surco cherche un morceau sur Discogs, remplit ses tags et le convertit en AIFF',
     quality: {
       title: 'Ce fichier sans perte était un MP3.',
@@ -277,7 +277,7 @@ export const SCROLL_HOME: Record<Language, ScrollHomeCopy> = {
   },
   it: {
     fit: 0.97,
-    lede: 'Converti, tagga e controlla i tuoi brani, e mettili in rekordbox, Engine DJ, Traktor, Serato o VirtualDJ.',
+    lede: 'L’app desktop che tagga, controlla e converte i tuoi brani, e li mette in rekordbox, Engine DJ, Traktor, Serato o VirtualDJ.',
     appAlt: 'Surco cerca un brano su Discogs, compila i suoi tag e lo converte in AIFF',
     quality: {
       title: 'Quel lossless era un MP3.',
@@ -326,7 +326,7 @@ export const SCROLL_HOME: Record<Language, ScrollHomeCopy> = {
   },
   'pt-BR': {
     fit: 0.76,
-    lede: 'Converta, etiquete e confira suas faixas, e leve tudo para o rekordbox, Engine DJ, Traktor, Serato ou VirtualDJ.',
+    lede: 'O app de desktop que etiqueta, confere e converte suas faixas, e leva tudo para o rekordbox, Engine DJ, Traktor, Serato ou VirtualDJ.',
     appAlt: 'O Surco busca uma faixa no Discogs, preenche as tags e a converte para AIFF',
     quality: {
       title: 'Aquele lossless era um MP3.',
@@ -375,7 +375,7 @@ export const SCROLL_HOME: Record<Language, ScrollHomeCopy> = {
   },
   ca: {
     fit: 0.91,
-    lede: 'Converteix, etiqueta i comprova les teves pistes, i deixa-les a rekordbox, Engine DJ, Traktor, Serato o VirtualDJ.',
+    lede: 'L’app d’escriptori que etiqueta, comprova i converteix les teves pistes, i les deixa a rekordbox, Engine DJ, Traktor, Serato o VirtualDJ.',
     appAlt: 'Surco busca una pista a Discogs, omple les seves etiquetes i la converteix a AIFF',
     quality: {
       title: 'Aquell lossless era un MP3.',
@@ -425,7 +425,7 @@ export const SCROLL_HOME: Record<Language, ScrollHomeCopy> = {
   ja: {
     // \u200b marks where a headline may break: Safari has no phrase breaking and would cut words.
     fit: 0.76,
-    lede: '変換も、タグ付けも、音質の確認も。仕上げたトラックをrekordbox、Engine DJ、Traktor、Serato、VirtualDJへ。',
+    lede: 'タグ付け、音質の確認、変換までこなすデスクトップアプリ。仕上げたトラックはrekordbox、Engine DJ、Traktor、Serato、VirtualDJへ。',
     appAlt: 'SurcoがDiscogsでトラックを検索し、タグを入力してAIFFに変換する様子',
     quality: {
       title: 'そのロスレス音源は MP3 でした。',

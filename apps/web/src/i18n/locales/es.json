@@ -44,8 +44,8 @@
   },
   "hero": {
     "latestRelease": "Nuevo en {{version}}",
-    "h1a": "De la descarga",
-    "h1b": "a la cabina, en un clic."
+    "h1a": "Tu música,",
+    "h1b": "lista para la cabina."
   },
   "features": {
     "kicker": "Funciones",
@@ -1444,7 +1444,7 @@
     "outroLede": "Descarga Surco y prepara tus primeras pistas en un par de minutos."
   },
   "home": {
-    "heroFree": "Gratis. macOS, Windows y Linux. Sin cuenta.",
+    "heroFree": "Gratis y de código abierto. macOS, Windows y Linux. Sin cuenta.",
     "heroStatsTotal_one": "<n>{{total}}</n> descarga",
     "heroStatsTotal_other": "<n>{{total}}</n> descargas",
     "closeTitle": "Todo esto, en una ventana.",

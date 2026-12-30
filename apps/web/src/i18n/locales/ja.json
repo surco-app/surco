@@ -44,8 +44,8 @@
   },
   "hero": {
     "latestRelease": "{{version}} の新機能",
-    "h1a": "ダウンロードから",
-    "h1b": "ブースまで、ワンクリック。"
+    "h1a": "あなたの曲を、",
+    "h1b": "すぐブースへ。"
   },
   "features": {
     "kicker": "機能",
@@ -1446,7 +1446,7 @@
     "outroLede": "Surco をダウンロードし、数分で最初のトラックを準備しましょう。"
   },
   "home": {
-    "heroFree": "無料。macOS、Windows、Linux。アカウント不要。",
+    "heroFree": "無料のオープンソース。macOS、Windows、Linux。アカウント不要。",
     "heroStatsTotal_one": "<n>{{total}}</n> ダウンロード",
     "heroStatsTotal_other": "<n>{{total}}</n> ダウンロード",
     "closeTitle": "すべてを一つのウィンドウで。",

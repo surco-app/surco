@@ -216,12 +216,21 @@ describe.each(homes)('the scroll home in %s', (lng, copy) => {
     expect(last.compareDocumentPosition(ask) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 
-  // "In one click" is what the headline promises; said again it reads as a slogan.
-  it('keeps the promise of one click for the headline', async () => {
+  // Tagging a track takes a few clicks and the Discogs page counts three, so no headline promises one.
+  it('never promises to do it all in one click', async () => {
     const promise = /un clic|one click|einem Klick|um clique|ワンクリック/
     const headings = [...(await markup(lng, copy)).querySelectorAll('h1, h2, h3')]
-    const said = headings.filter((h) => promise.test(h.textContent?.replaceAll('\u200b', '') ?? ''))
-    expect(said.map((h) => h.tagName)).toEqual(['H1'])
+    expect(
+      headings
+        .map((h) => h.textContent?.replaceAll('\u200b', ''))
+        .filter((h) => promise.test(h ?? '')),
+    ).toEqual([])
+  })
+
+  it('says on the first screen that it is an app for the computer, free and open source', async () => {
+    const intro = (await markup(lng, copy)).querySelector('[data-part="intro"]')?.textContent
+    expect(intro).toMatch(/escritorio|desktop|bureau|escriptori|デスクトップ/i)
+    expect(intro).toMatch(/código abierto|open source|código aberto|codi obert|オープンソース/i)
   })
 
   it('fills one tag for each field the crate shows', () => {

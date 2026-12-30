@@ -44,8 +44,8 @@
   },
   "hero": {
     "latestRelease": "Novetat a la {{version}}",
-    "h1a": "De la descàrrega",
-    "h1b": "a la cabina, amb un clic."
+    "h1a": "La teva música,",
+    "h1b": "a punt per a la cabina."
   },
   "features": {
     "kicker": "Funcions",
@@ -1444,7 +1444,7 @@
     "outroLede": "Baixa Surco i prepara les teves primeres pistes en un parell de minuts."
   },
   "home": {
-    "heroFree": "Gratis. macOS, Windows i Linux. Sense compte.",
+    "heroFree": "Gratis i de codi obert. macOS, Windows i Linux. Sense compte.",
     "heroStatsTotal_one": "<n>{{total}}</n> baixada",
     "heroStatsTotal_other": "<n>{{total}}</n> baixades",
     "closeTitle": "Tot això, en una finestra.",
