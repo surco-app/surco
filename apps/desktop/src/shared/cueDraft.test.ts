@@ -1739,6 +1739,26 @@ describe('bringing cues onto their beat', () => {
     )
   })
 
+  // The beats of a grid that starts at 400 ms go on back to -100: no program saves a cue there,
+  // and Engine DJ refused the whole set, the cues that were fine included.
+  it('takes a cue ahead of the first beat to one inside the file, never before its start', () => {
+    const late = { ...ctx, beats: [400, 900, 1400] }
+    const start = startDraft([{ id: 'a', ms: 40, kind: 1, color: 22 }], 'mine')
+    expect(reduceDraft(start, { type: 'snap-to-beat', keys: ['a'] }, late).cues[0].ms).toBe(400)
+  })
+
+  it('takes it to the nearest beat of the file even when the program lists its beats from further in', () => {
+    const later = { ...ctx, beats: [900, 1400, 1900] }
+    const start = startDraft([{ id: 'a', ms: 100, kind: 1, color: 22 }], 'mine')
+    expect(reduceDraft(start, { type: 'snap-to-beat', keys: ['a'] }, later).cues[0].ms).toBe(400)
+  })
+
+  it('keeps on the start of the file a cue whose kick was cut a few ms before it', () => {
+    const cut = { ...ctx, beats: [490, 990, 1490] }
+    const start = startDraft([{ id: 'a', ms: 30, kind: 1, color: 22 }], 'mine')
+    expect(reduceDraft(start, { type: 'snap-to-beat', keys: ['a'] }, cut).cues[0].ms).toBe(0)
+  })
+
   it('leaves a locked loop where it is', () => {
     const s = run(offBeat(), { type: 'snap-to-beat', keys: ['loop'] })
     expect(s.cues.find((c) => c.key === 'loop')?.ms).toBe(95990)

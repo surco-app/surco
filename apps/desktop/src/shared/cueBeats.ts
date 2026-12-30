@@ -4,7 +4,7 @@ import type { CueQuantize } from './cueQuantize'
 // hold it (rekordbox's own starts on the next beat), so the DJ sees the first kick with no
 // line. Drawing it at 0 is only for the eye: snapping and saving keep the real grid. Past
 // this reach the beat lies too far back for 0 to look like that kick.
-const CUT_KICK_MS = 20
+export const CUT_KICK_MS = 20
 
 export function withCutFirstBeat(
   grid: { ms: number; beat: number }[],

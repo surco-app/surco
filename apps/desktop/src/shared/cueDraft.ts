@@ -1,5 +1,5 @@
 import { type OtherAudioPiece, relocatedGrid, shiftAt } from './analysisShift'
-import { withCutFirstBeat } from './cueBeats'
+import { CUT_KICK_MS, withCutFirstBeat } from './cueBeats'
 import { type CueFlow, type FlowPhrase, MIX_IN } from './cueFlows'
 import { CUE_GRID_TOLERANCE, nearestBeatMs } from './cueGrid'
 import {
@@ -605,6 +605,17 @@ const BEFORE_START_MS = Math.min(...CUE_GRID_TOLERANCE)
 
 const keptInTrack = (ms: number): number => (ms < 0 && ms >= -BEFORE_START_MS ? 0 : ms)
 
+// The beats go on back past the start of the file, where no program saves a cue and one there
+// has the whole set refused. A kick cut a hair before the start is heard at 0:00; from further
+// back, the beat to land on is the first one the file has.
+function beatInFile(ms: number, beats: number[]): number {
+  const at = nearestBeatMs(ms, beats)
+  if (at >= 0) return at
+  if (at >= -CUT_KICK_MS) return 0
+  const period = beats[1] - beats[0]
+  return at + Math.ceil(-at / period) * period
+}
+
 // Where a cue on a beat of the draft's grid sits on the program's. Auto at twice the stored
 // tempo has a beat between every two of the program's, which no beat of it carries onto: it
 // sits halfway between where the beats either side of it carry.
@@ -640,7 +651,7 @@ function step(state: CueDraft, action: DraftAction, ctx: DraftContext): CueDraft
     if (ctx.beats.length < 2) return state
     const keys = action.keys.filter((k) => !state.locked.includes(k))
     const moved = state.cues.map((c) =>
-      keys.includes(c.key) ? { ...c, ms: nearestBeatMs(c.ms, ctx.beats) } : c,
+      keys.includes(c.key) ? { ...c, ms: beatInFile(c.ms, ctx.beats) } : c,
     )
     if (moved.every((c, i) => c.ms === state.cues[i].ms)) return state
     return commit(state, moved, { edited: [...state.edited, ...keys] })
