@@ -1,6 +1,6 @@
-// Saves Surco sent for a grid it laid itself, which the program may still turn down. at is when the
-// grid was laid, on the clock of actionUndo: ⌘Z counts it from then on, whatever the DJ does before
-// the program answers.
+// Saves Surco sent for a grid it laid itself, which the program may still turn down, and a Leave of
+// the quick review still being written. at is when the grid was laid or D pressed, on the clock of
+// actionUndo: ⌘Z counts it from then on, whatever the DJ does before the answer.
 export interface UnansweredSave {
   at: number
   answered: Promise<void>

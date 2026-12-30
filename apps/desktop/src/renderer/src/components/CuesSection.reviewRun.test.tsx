@@ -1182,6 +1182,65 @@ describe('the screen of a quick review', () => {
         expect(reviewRunNow()?.decided).toEqual({ '101': 'left' })
       })
     })
+
+    // The decision is told once To review has it, and ⌘Z right after D is for it already.
+    describe('with a Leave still being written', () => {
+      const leaving = async () => {
+        let answer = (_taken: boolean): void => {}
+        const list = await leaveFirst([
+          item('102', { kind: 'cueJump', ms: 48 }),
+          item('103', { kind: 'split' }),
+        ])
+        key('ArrowRight')
+        list.show('102')
+        await waitFor(() =>
+          expect(screen.getByTestId('review-run-position')).toHaveTextContent('2 de 3'),
+        )
+        await waitFor(() => expect(screen.getByTestId('review-run-leave')).toBeEnabled())
+        const accept = vi.mocked(window.api.gridReviews.accept)
+        accept.mockClear()
+        accept.mockImplementationOnce(
+          () =>
+            new Promise<boolean>((resolve, reject) => {
+              answer = (taken) => (taken ? resolve(true) : reject(new Error('disk')))
+            }),
+        )
+        key('d')
+        await waitFor(() => expect(accept).toHaveBeenCalledOnce())
+        return { ...list, answer: (taken: boolean) => act(async () => answer(taken)) }
+      }
+
+      it('waits for it and takes it back, and not the decision of the track before', async () => {
+        const { answer } = await leaving()
+        undoKey()
+        await settled()
+        expect(reviewRunNow()?.decided).toEqual({ '101': 'left' })
+        await answer(true)
+        await waitFor(() => expect(window.api.gridReviews.add).toHaveBeenCalledOnce())
+        await settled()
+        expect(reviewRunNow()?.decided).toEqual({ '101': 'left' })
+      })
+
+      // Counted again, the ⌘Z after them would be for the second press, which decides nothing.
+      it('takes it back when D was pressed twice, as the second press adds nothing', async () => {
+        const { answer } = await leaving()
+        key('d')
+        undoKey()
+        await answer(true)
+        await waitFor(() => expect(window.api.gridReviews.add).toHaveBeenCalledOnce())
+        expect(window.api.gridReviews.accept).toHaveBeenCalledOnce()
+        await settled()
+        expect(reviewRunNow()?.decided).toEqual({ '101': 'left' })
+      })
+
+      it('takes nothing older back when it could not be written', async () => {
+        const { answer } = await leaving()
+        undoKey()
+        await answer(false)
+        await settled()
+        expect(reviewRunNow()?.decided).toEqual({ '101': 'left' })
+      })
+    })
   })
 
   // Both write to the program and to To review: together, one could go over what the other is

@@ -3237,19 +3237,26 @@ function Editing({
       keepRunSaving(savingKey, false)
     }
   }
-  // An Accept still saving is the track's decision already.
+  // An Accept still saving is the track's decision already, and so is a Leave still being written.
+  const leavingRef = useRef<string | null>(null)
   const leaveReviewed = async () => {
     if (!reviewing || reviewDecided !== undefined || savingRef.current || runSavingNow(reviewKey))
       return
     const { contentId, entry } = reviewing
+    if (leavingRef.current === contentId) return
+    leavingRef.current = contentId
     const at = nextStepAt()
-    try {
-      await reviewGrid(queryClient, entry, read.gridFingerprint)
-    } catch (error) {
-      window.api.logError(String(error))
-      return
+    const leave = async () => {
+      try {
+        await reviewGrid(queryClient, entry, read.gridFingerprint)
+      } catch (error) {
+        window.api.logError(String(error))
+        return
+      }
+      dispatchRun({ type: 'decided', step: { at, contentId, kind: 'left' } })
     }
-    dispatchRun({ type: 'decided', step: { at, contentId, kind: 'left' } })
+    await keepUnanswered(contentId, at, leave())
+    if (leavingRef.current === contentId) leavingRef.current = null
   }
   // A save leaves the draft no step to go back: the editor opens again on what the program
   // holds. Undo right after Auto saved puts the grid and cues back as they were and saves them.
