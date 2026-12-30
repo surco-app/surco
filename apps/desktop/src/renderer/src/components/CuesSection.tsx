@@ -5270,7 +5270,9 @@ export function CuesSection({
   const measuring = wantsSurcoGrid && surco === undefined
   const loading =
     !isError && shown !== null && (shown === undefined || queued === undefined || measuring)
-  const full = maximized && (editable || loading)
+  // Arriving, the run's skeleton draws the heading even over a track that has no editor.
+  const arrivingDrawn = arriving && !isError && shown !== null
+  const full = maximized && (editable || loading || arrivingDrawn)
   // While a track of a quick review arrives or is read there is no editor to take the run's
   // keys, and the focus waits for it on the page: ← → and ⌘Z still answer, and the list's keys,
   // A and D are kept from the list, which would move the selection off the queue and end the run.

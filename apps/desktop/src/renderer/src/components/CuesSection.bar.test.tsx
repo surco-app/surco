@@ -15,11 +15,17 @@ import { ActionLineContext, type ActionLineStore, createActionLineStore } from '
 import { clearActionUndo } from '../lib/actionUndo'
 import { resetCueSession } from '../lib/cueSession'
 import { REKORDBOX_QUEUE_WORDS } from '../lib/rekordboxQueueText'
-import { endReviewRun, reviewQueueOf, reviewRunNow, startReviewRun } from '../lib/reviewRun'
+import {
+  dispatchRun,
+  endReviewRun,
+  reviewQueueOf,
+  reviewRunNow,
+  startReviewRun,
+} from '../lib/reviewRun'
 import { SettingsProvider } from '../lib/settingsContext'
 import { installApi } from '../test/api'
 import { CuesSection } from './CuesSection'
-import { type MaximizedBar, MaximizedBarContext } from './MaximizedBarSlot'
+import { type MaximizedBar, MaximizedBarContext, MaximizedTopContext } from './MaximizedBarSlot'
 import { QueuePill } from './QueuePill'
 
 const READ: TrackCues = {
@@ -85,10 +91,12 @@ const pillOf = (
 let showQueue: (waits: boolean) => void = () => {}
 function Bar({ children }: { children: React.ReactNode }): React.JSX.Element {
   const [waits, setWaits] = useState(true)
+  const [top, setTop] = useState<HTMLElement | null>(null)
   showQueue = setWaits
   return (
     <MaximizedBarContext value={{ queuePill: (...asks) => pillOf(waits, ...asks) }}>
-      {children}
+      <div ref={setTop} />
+      <MaximizedTopContext value={top}>{children}</MaximizedTopContext>
     </MaximizedBarContext>
   )
 }
@@ -136,16 +144,18 @@ const editor = () =>
     expect(el).toHaveAttribute('data-maximized', 'true')
     return el
   })
-const review = () => {
-  const entry: GridReviewEntry = {
-    collection: '',
-    contentId: '101',
-    path: '/m/101.wav',
-    label: 'Track 101',
-    at: 1,
-    state: { kind: 'aside', reason: { kind: 'split' } },
-  }
-  startReviewRun(reviewQueueOf([entry], ['101']))
+const review = (ids = ['101']) => {
+  const entries = ids.map(
+    (contentId): GridReviewEntry => ({
+      collection: '',
+      contentId,
+      path: `/m/${contentId}.wav`,
+      label: `Track ${contentId}`,
+      at: 1,
+      state: { kind: 'aside', reason: { kind: 'split' } },
+    }),
+  )
+  startReviewRun(reviewQueueOf(entries, ids))
 }
 const undo = (run = vi.fn()) =>
   act(() => void line.say({ text: 'removed', tone: 'done', action: { label: 'Undo', run } }))
@@ -195,6 +205,20 @@ describe('the cue editor at full window says what the toolbar it covers would', 
       expect(screen.getByTestId('queue-menu')).toHaveClass('bottom-full', 'left-0')
     },
   )
+
+  // The run has moved on and its next track is not here yet. The one left has no beats to edit,
+  // so the section had its own heading over the one of the run.
+  it('once when a review leaves a track its program has not analysed', async () => {
+    review(['101', '102'])
+    mount({ read: async () => ({ ...READ, analysed: false, grid: [] }) })
+    await screen.findByTestId('cues-unanalysed')
+    undo()
+    expect(screen.getAllByTestId('action-line')).toHaveLength(1)
+    act(() => dispatchRun({ type: 'step', dir: 1 }))
+    expect(screen.getByTestId('review-run-bar')).toBeInTheDocument()
+    expect(screen.getAllByTestId('action-line')).toHaveLength(1)
+    expect(screen.getAllByTestId('queue-pill')).toHaveLength(1)
+  })
 
   // Nothing around it may move: the slot is as wide empty as full, and what it holds has no
   // width of its own.
