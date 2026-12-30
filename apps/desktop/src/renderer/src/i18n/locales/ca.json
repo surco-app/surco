@@ -1726,6 +1726,7 @@
         "unmeasured": "La graella d'aquest programa encara no es pot ajustar a Surco",
         "provisional": "rekordbox encara no ha analitzat aquesta pista, no hi ha graella per ajustar",
         "varying": "Graella amb diversos tempos, s'ajusta al programa",
+        "markers": "Graella amb diversos marcadors, s'ajusta al programa",
         "otherAudio": "{{program}} va analitzar un altre àudio. Torna-la a analitzar allà.",
         "surcoDraft": "Aquests cues es van posar sobre la graella de Surco. Desa'ls o descarta'ls per ajustar la graella",
         "anchorAdd": "Àncora al capçal, comença una zona",

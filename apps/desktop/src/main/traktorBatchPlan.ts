@@ -125,11 +125,6 @@ const saneGrid = (grid: EditableGrid): boolean =>
   grid.bpm <= GRID_BPM_MAX &&
   Number.isFinite(grid.anchorMs)
 
-// withTraktorGrid rewrites a single marker: over several it would move the first and leave
-// the DJ's later ones setting the tempo from where they sit.
-const gridMarkerCount = (block: string): number =>
-  traktorCueElements(block).filter((el) => attr(el.element, 'TYPE') === '4').length
-
 export interface TraktorBatchPlan {
   nml: string
   outcomes: OpOutcome[]
@@ -195,9 +190,11 @@ export function planTraktorBatch(
     const notices: RekordboxQueueNotice[] = op.wanted.some((w) => w.kind === NO_BUTTON)
       ? [{ code: 'cues-slot-dropped', track: op.label }]
       : []
+    // withTraktorGrid rewrites a single marker: over several it would move the first and leave
+    // the DJ's later ones setting the tempo from where they sit.
     if (
       op.grid &&
-      (!saneGrid(op.grid) || !TRAKTOR_GRID_FILE.test(op.path) || gridMarkerCount(entry.block) > 1)
+      (!saneGrid(op.grid) || !TRAKTOR_GRID_FILE.test(op.path) || read.severalGridMarkers)
     )
       return refused('cues-invalid')
     if (op.grid && read.gridFingerprint !== op.gridFingerprint) return refused('cues-changed')

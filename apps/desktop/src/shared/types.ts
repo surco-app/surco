@@ -2335,6 +2335,9 @@ export interface TrackCues {
   // The grid is locked in rekordbox and Surco never saved it: the lock is the DJ's own, who
   // took the grid as it is. Surco locks every grid it saves, so a lock alone says nothing.
   gridLockedByDj?: true
+  // Traktor holds more than one grid marker, and Surco writes a single one: the grid is only
+  // read. Told apart from its beats, since markers on one tempo read as a plain grid.
+  severalGridMarkers?: true
 }
 
 export interface SurcoGrid {

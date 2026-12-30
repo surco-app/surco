@@ -9,11 +9,18 @@ export type GridGateKey =
   | 'editor.cues.grid.provisional'
   | 'editor.cues.grid.surcoDraft'
   | 'editor.cues.grid.varying'
+  | 'editor.cues.grid.markers'
   | 'editor.cues.grid.otherAudio'
 
 export function gridGate(input: {
   contentId: string
-  read: { analysed: boolean; clockLeadMs?: number | null; analysisMs?: number; fileMs?: number }
+  read: {
+    analysed: boolean
+    clockLeadMs?: number | null
+    analysisMs?: number
+    fileMs?: number
+    severalGridMarkers?: true
+  }
   grid: EditableGrid | null
   onSurcoGrid: boolean
   // The draft was moved onto today's audio: its grid is of the file that plays.
@@ -29,6 +36,7 @@ export function gridGate(input: {
     return 'editor.cues.grid.unmeasured'
   if (!read.analysed) return 'editor.cues.grid.provisional'
   if (onSurcoGrid) return 'editor.cues.grid.surcoDraft'
+  if (read.severalGridMarkers) return 'editor.cues.grid.markers'
   if (grid === null || (!rekordboxGrid && grid.zones)) return 'editor.cues.grid.varying'
   return null
 }

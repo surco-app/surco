@@ -114,6 +114,15 @@ describe('readTraktorTrackCues', () => {
     expect(editableGridOf(grid)?.zones?.length).toBeGreaterThan(0)
   })
 
+  it('tells several markers apart even on one tempo, where the beats alone look like a plain grid', () => {
+    const second =
+      '<CUE_V2 NAME="Beat Marker" DISPL_ORDER="0" TYPE="4" START="60011.333358" LEN="0.000000" REPEATS="-1" HOTCUE="-1"><GRID BPM="128.000000"></GRID></CUE_V2>'
+    const read = readTraktorTrackCues(nml(entry([GRID, second])), ID)
+    expect(editableGridOf(read?.grid ?? [])?.zones).toBeUndefined()
+    expect(read?.severalGridMarkers).toBe(true)
+    expect(readTraktorTrackCues(nml(entry([GRID])), ID)?.severalGridMarkers).toBeUndefined()
+  })
+
   it('says a track Traktor never analysed has no grid, so Auto mark asks for the analysis', () => {
     const read = readTraktorTrackCues(nml(entry([])), ID)
     expect(read).toMatchObject({ analysed: false, grid: [], phrases: [], wave: null })

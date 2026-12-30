@@ -37,6 +37,15 @@ describe('gridGate', () => {
     ).toBe('editor.cues.grid.varying')
   })
 
+  // Markers on one tempo read as a plain grid, but Surco writes a single one: moved here, the
+  // save was refused and took the cues with it.
+  it('closes a Traktor grid with several markers even where they all keep one tempo', () => {
+    const read = { analysed: true, clockLeadMs: 0, severalGridMarkers: true as const }
+    expect(gridGate({ ...open, contentId: 'traktor:/a.flac', read })).toBe(
+      'editor.cues.grid.markers',
+    )
+  })
+
   // A grid fitted to the file that plays would be written inside an analysis of another audio.
   it('closes the grid of a track whose program analysed another audio, before any other reason', () => {
     const other = { analysed: true, clockLeadMs: null, analysisMs: 389_170, fileMs: 411_340 }
