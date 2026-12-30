@@ -409,18 +409,6 @@ function SharedFlowHead() {
   )
 }
 
-function NotFoundPage() {
-  return (
-    <>
-      <Head>
-        <html lang="en" />
-        <title>Page not found · Surco</title>
-      </Head>
-      <NotFound />
-    </>
-  )
-}
-
 function NoIndex({ children }: { children: ReactNode }) {
   return (
     <>
@@ -532,7 +520,7 @@ export const routes: RouteRecord[] = [
         path: '404',
         element: (
           <NoIndex>
-            <NotFoundPage />
+            <NotFound />
           </NoIndex>
         ),
         entry: 'src/routes.tsx',
@@ -541,7 +529,7 @@ export const routes: RouteRecord[] = [
         path: '*',
         element: (
           <NoIndex>
-            <NotFoundPage />
+            <NotFound />
           </NoIndex>
         ),
         entry: 'src/routes.tsx',
