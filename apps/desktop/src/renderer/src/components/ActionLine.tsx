@@ -1,0 +1,333 @@
+import { Check, Copy, X } from 'lucide-react'
+import type React from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useTranslation } from 'react-i18next'
+import { useKeyedChange } from '../hooks/useKeyedChange'
+import {
+  type ActionLineStore,
+  type LineAction,
+  type LineFailure,
+  type LineText,
+  lineDuration,
+} from '../lib/actionLine'
+import { SECONDARY_BUTTON_SMALL } from '../lib/buttons'
+import { MENU_SURFACE } from '../lib/floatSurface'
+import { LAYER } from '../lib/layers'
+import { useModalOpen } from '../lib/modalPresence'
+import { GRADE_MARK } from './LoudnessReadout'
+import { Tooltip } from './Tooltip'
+
+const COPIED_FEEDBACK_MS = 1500
+
+type State = ReturnType<ActionLineStore['getState']>
+
+function useLineState(store: ActionLineStore): State {
+  return useSyncExternalStore(store.subscribe, store.getState)
+}
+
+function useLineText(): (value: LineText) => string {
+  const { t: tr } = useTranslation()
+  return (value) => (typeof value === 'string' ? value : tr(value.key, value.values))
+}
+
+const isCut = (el: HTMLElement | null): boolean => !!el && el.scrollWidth > el.clientWidth
+
+// The last thing done, said in one line, and whatever failed until it is seen. It is as wide
+// as its place lets it be: the text gives way, the actions never do.
+export function ActionLine({ store }: { store: ActionLineStore }): React.JSX.Element | null {
+  const state = useLineState(store)
+  // The pointer and the focus are watched inside, so an emptied line forgets them: a node taken
+  // from under the pointer says no goodbye, and the next message would never leave.
+  if (!state.message && state.failures.length === 0) return null
+  return <Line store={store} state={state} />
+}
+
+function Line({ store, state }: { store: ActionLineStore; state: State }): React.JSX.Element {
+  const text = useLineText()
+  const { message, failures } = state
+  const newest = failures.at(-1)
+  const rootRef = useRef<HTMLDivElement>(null)
+  const textRef = useRef<HTMLSpanElement>(null)
+  const [hovered, setHovered] = useState(false)
+  const [focused, setFocused] = useState(false)
+  // A button that goes away with the focus in it sends no blur.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a new state is what may have taken the focused button away.
+  useEffect(() => {
+    setFocused(!!rootRef.current?.contains(document.activeElement))
+  }, [state])
+
+  const words = message ? text(message.text) : ''
+  // A warning says what was left out, so it waits to be closed like a failure.
+  const closable = message?.tone === 'warn' && !message.action
+  const id = message && !message.action && !closable ? message.id : null
+  const duration = lineDuration(words)
+  const remaining = useRef(0)
+  // biome-ignore lint/correctness/useExhaustiveDependencies: each message is a deadline of its own, also when it takes as long as the one before.
+  useEffect(() => {
+    remaining.current = duration
+  }, [id, duration])
+  const modalOpen = useModalOpen()
+  const paused = hovered || focused
+  useEffect(() => {
+    if (id === null || paused) return
+    // Behind an open window nobody can read it. A section at full window counts as one too,
+    // but there the line is drawn inside.
+    if (modalOpen && rootRef.current?.closest('[inert]')) return
+    const started = Date.now()
+    const timer = setTimeout(() => store.leave(id), remaining.current)
+    return () => {
+      clearTimeout(timer)
+      remaining.current -= Date.now() - started
+    }
+  }, [id, paused, modalOpen, store])
+
+  return (
+    // biome-ignore lint/a11y/noStaticElementInteractions: it only learns that the line is being read; every control in it is a real button.
+    <div
+      ref={rootRef}
+      data-testid="action-line"
+      onPointerEnter={() => setHovered(true)}
+      onPointerLeave={() => setHovered(false)}
+      onFocus={() => setFocused(true)}
+      onBlur={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget)) setFocused(false)
+      }}
+      className="relative flex min-w-0 items-center text-xs text-fg"
+    >
+      {newest && <Failures store={store} failures={failures} shrunk={message !== null} />}
+      {message ? (
+        <div
+          key={message.id}
+          data-testid={message.testid}
+          className="animate-overlay flex min-w-0 items-center"
+        >
+          {message.tone === 'done' && (
+            <Check className="mr-1.5 h-3 w-3 shrink-0 text-good" aria-hidden="true" />
+          )}
+          {message.tone === 'warn' && (
+            <span
+              className={`mr-1.5 shrink-0 ${GRADE_MARK.warn.className}`}
+              data-shape={GRADE_MARK.warn.shape}
+              aria-hidden="true"
+            />
+          )}
+          <span ref={textRef} className="min-w-0 truncate">
+            {words}
+          </span>
+          {message.action && (
+            <ActionButton
+              action={message.action}
+              onRun={() => {
+                store.leave(message.id)
+                message.action?.run()
+              }}
+            />
+          )}
+          {closable && <CloseButton onClose={() => store.leave(message.id)} />}
+          {/* On the whole message, so the keyboard reaches a cut text through its action. */}
+          <Tooltip label={words} showIf={() => isCut(textRef.current)} />
+        </div>
+      ) : (
+        newest && (
+          <>
+            {newest.action && <ActionButton action={newest.action} onRun={newest.action.run} />}
+            <CloseButton onClose={() => store.close(newest.key)} />
+          </>
+        )
+      )}
+    </div>
+  )
+}
+
+function ActionButton({
+  action,
+  onRun,
+}: {
+  action: LineAction
+  onRun: () => void
+}): React.JSX.Element {
+  const text = useLineText()
+  return (
+    <button
+      type="button"
+      data-testid="action-line-action"
+      onClick={onRun}
+      className={`${SECONDARY_BUTTON_SMALL} shrink-0 whitespace-nowrap`}
+    >
+      {text(action.label)}
+    </button>
+  )
+}
+
+function CloseButton({ onClose }: { onClose: () => void }): React.JSX.Element {
+  const { t: tr } = useTranslation()
+  return (
+    <button
+      type="button"
+      data-testid="action-line-close"
+      aria-label={tr('common.close')}
+      onClick={onClose}
+      className="press flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-fg-muted hover:bg-[var(--color-hover)] hover:text-fg"
+    >
+      <X className="h-3 w-3" aria-hidden="true" />
+    </button>
+  )
+}
+
+// Every failure behind one mark. With the line to itself the last one is read beside it; with a
+// message in the line only the mark is left, and the menu says them whole either way.
+function Failures({
+  store,
+  failures,
+  shrunk,
+}: {
+  store: ActionLineStore
+  failures: LineFailure[]
+  shrunk: boolean
+}): React.JSX.Element {
+  const { t: tr } = useTranslation()
+  const text = useLineText()
+  const [open, setOpen] = useState(false)
+  const keyed = useKeyedChange(open)
+  const buttonRef = useRef<HTMLButtonElement>(null)
+  const menuRef = useRef<HTMLDivElement>(null)
+  const textRef = useRef<HTMLSpanElement>(null)
+
+  useEffect(() => {
+    if (!open) return
+    const onKey = (e: KeyboardEvent): void => {
+      if (e.key !== 'Escape') return
+      e.stopPropagation()
+      setOpen(false)
+    }
+    const onPointer = (e: PointerEvent): void => {
+      const at = e.target as Node
+      if (!buttonRef.current?.contains(at) && !menuRef.current?.contains(at)) setOpen(false)
+    }
+    document.addEventListener('keydown', onKey)
+    document.addEventListener('pointerdown', onPointer)
+    return () => {
+      document.removeEventListener('keydown', onKey)
+      document.removeEventListener('pointerdown', onPointer)
+    }
+  }, [open])
+
+  const count = failures.length
+  const newest = failures[count - 1]
+  const words = text(newest.text)
+  const name = shrunk && count > 1 ? tr('header.failures', { count }) : words
+  return (
+    <>
+      <button
+        ref={buttonRef}
+        type="button"
+        data-testid="action-line-failure"
+        aria-expanded={open}
+        aria-label={shrunk ? name : undefined}
+        onClick={() => setOpen((v) => !v)}
+        className={`press flex h-7 items-center gap-1.5 rounded-lg px-2 hover:bg-[var(--color-hover)] ${
+          shrunk ? 'shrink-0' : 'min-w-0'
+        }`}
+      >
+        <span
+          className={`shrink-0 ${GRADE_MARK.bad.className}`}
+          data-shape={GRADE_MARK.bad.shape}
+          aria-hidden="true"
+        />
+        {count > 1 && <span className="shrink-0 tabular-nums">{count}</span>}
+        {!shrunk && (
+          <span
+            key={newest.key}
+            ref={textRef}
+            data-testid={newest.testid}
+            className="animate-overlay min-w-0 truncate"
+          >
+            {words}
+          </span>
+        )}
+        <Tooltip label={name} showIf={() => shrunk || isCut(textRef.current)} />
+      </button>
+      {open && (
+        <div
+          ref={menuRef}
+          data-testid="action-line-failures"
+          data-bare={keyed}
+          style={{ zIndex: LAYER.overlay }}
+          // Hung from the end of the line, which stays put when the mark shrinks or grows.
+          className={`${MENU_SURFACE} animate-pop-flat absolute top-full right-0 mt-1.5 max-h-[60vh] w-80 origin-top-right divide-y divide-[var(--color-line)] overflow-auto`}
+        >
+          {[...failures].reverse().map((failure) => (
+            <FailureRow
+              key={failure.key}
+              failure={failure}
+              onClose={() => store.close(failure.key)}
+            />
+          ))}
+        </div>
+      )}
+    </>
+  )
+}
+
+function FailureRow({
+  failure,
+  onClose,
+}: {
+  failure: LineFailure
+  onClose: () => void
+}): React.JSX.Element {
+  const { t: tr } = useTranslation()
+  const text = useLineText()
+  const [copied, setCopied] = useState(false)
+  const copiedTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
+  useEffect(() => () => clearTimeout(copiedTimer.current), [])
+  const words = text(failure.text)
+  const onCopy = (): void => {
+    void window.api.copyText(failure.detail ? `${words}\n${failure.detail}` : words)
+    setCopied(true)
+    clearTimeout(copiedTimer.current)
+    copiedTimer.current = setTimeout(() => setCopied(false), COPIED_FEEDBACK_MS)
+  }
+  const CopyIcon = copied ? Check : Copy
+  return (
+    <div className="py-1.5 pl-3">
+      <div className="flex items-start gap-1">
+        <p className="min-w-0 flex-1 whitespace-pre-line break-words py-1.5">{words}</p>
+        <CloseButton onClose={onClose} />
+      </div>
+      {failure.detail && (
+        <p className="whitespace-pre-line break-words pr-3 pb-1 text-label text-fg-faint">
+          {failure.detail}
+        </p>
+      )}
+      {/* Pulled back by the button's own padding, so its word starts under the text. */}
+      <div className="-ml-3 flex items-center">
+        {failure.action && <ActionButton action={failure.action} onRun={failure.action.run} />}
+        <button
+          type="button"
+          data-testid="action-line-copy"
+          onClick={onCopy}
+          className={`${SECONDARY_BUTTON_SMALL} shrink-0`}
+        >
+          <CopyIcon className={`h-3 w-3 ${copied ? 'text-good' : ''}`} aria-hidden="true" />
+          {tr('common.copy')}
+        </button>
+      </div>
+    </div>
+  )
+}
+
+// The one place a screen reader hears it from: the line, and what is said in a row, a section
+// or a deck. Mounted from the start and once, since a reader only follows a region it met empty.
+export function ActionLineAnnouncer({ store }: { store: ActionLineStore }): React.JSX.Element {
+  const { message, failures, announcements } = useLineState(store)
+  const text = useLineText()
+  return (
+    // data-above-modals keeps it heard while a window makes the rest of the app inert.
+    <div data-testid="action-line-live" aria-live="polite" data-above-modals className="sr-only">
+      {[...(message ? [message] : []), ...failures, ...announcements].map((said) => (
+        <p key={said.id}>{text(said.text)}</p>
+      ))}
+    </div>
+  )
+}

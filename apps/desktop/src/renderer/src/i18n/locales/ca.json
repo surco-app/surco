@@ -199,6 +199,8 @@
     "batchSkipped": "{{count}} saltades",
     "batchFailed": "{{count}} amb error",
     "batchCancelled": "Cancel·lat",
+    "failures_one": "{{count}} error",
+    "failures_other": "{{count}} errors",
     "palette": "Paleta d'ordres",
     "paletteLabel": "Ordres",
     "settings": "Configuració",

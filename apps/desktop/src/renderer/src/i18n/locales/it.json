@@ -199,6 +199,8 @@
     "batchSkipped": "{{count}} saltati",
     "batchFailed": "{{count}} con errori",
     "batchCancelled": "Annullato",
+    "failures_one": "{{count}} errore",
+    "failures_other": "{{count}} errori",
     "palette": "Palette dei comandi",
     "paletteLabel": "Comandi",
     "settings": "Impostazioni",

@@ -93,6 +93,7 @@ import type {
   UsbProgram,
 } from '../../shared/types'
 import { WINDOW_MIN_SIZE } from '../../shared/windowSize'
+import { ActionLine, ActionLineAnnouncer } from './components/ActionLine'
 import { LiveActivityPanel } from './components/ActivityPanel'
 import { BatchRun } from './components/BatchRun'
 import { Confetti } from './components/Confetti'
@@ -237,6 +238,7 @@ import {
   topActionAt,
   undoPending,
 } from './lib/actionUndo'
+import { ActionLineContext, type ActionLineStore, createActionLineStore } from './lib/actionLine'
 import { analysisKey, removeAnalysisQueries, seedCachedAnalyses } from './lib/analysisQueries'
 import { withinAnswerLimit } from './lib/answerLimit'
 import type { AppleMusicIndex } from './lib/appleMusicLibrary'
@@ -794,6 +796,23 @@ const ARRIVAL_SEARCH_WAIT_MS = 1_000
 // an import land a second at a time (decided with Vicent on 09/12).
 const ARRIVAL_FILTER_WAIT_MS = 5_000
 
+// The two ways a component deep in the tree has to say how something went.
+function Reporters({
+  toasts,
+  line,
+  children,
+}: {
+  toasts: ToastReporter
+  line: ActionLineStore
+  children: React.ReactNode
+}): React.JSX.Element {
+  return (
+    <ToastProvider value={toasts}>
+      <ActionLineContext.Provider value={line}>{children}</ActionLineContext.Provider>
+    </ToastProvider>
+  )
+}
+
 export default function App(): React.JSX.Element {
   const { t: tr, i18n } = useTranslation()
   // Screen readers pick their voice from the document language, and index.html can only
@@ -836,6 +855,8 @@ export default function App(): React.JSX.Element {
   const storeRef = useRef<AppStore | null>(null)
   if (storeRef.current === null) storeRef.current = createAppStore()
   const store = storeRef.current
+  const [lineStore] = useState(createActionLineStore)
+  const line = useMemo(() => <ActionLine store={lineStore} />, [lineStore])
   const toasts = useAppStore(store, (s) => s.toasts)
   const expireToast = useCallback((id: string) => dismissToastByExpiry(store, id), [store])
   const closeToast = useCallback((id: string) => dismissToastByUser(store, id), [store])
@@ -9137,7 +9158,7 @@ export default function App(): React.JSX.Element {
   return (
     <SettingsProvider settings={settings}>
       <OpenSettingsProvider open={onOpenSettings}>
-        <ToastProvider value={toastReporter}>
+        <Reporters toasts={toastReporter} line={lineStore}>
           {/* Drag-and-drop is a pointer-only convenience; the "Add files" button is the
           keyboard-accessible path to the same action. */}
           {/* biome-ignore lint/a11y/noStaticElementInteractions: drop target, not a control */}
@@ -9233,6 +9254,7 @@ export default function App(): React.JSX.Element {
                   onSettings={onOpenSettings}
                   onHelp={overlays.openHelp}
                   primary={reviewAction}
+                  line={line}
                   usbPill={usbPill}
                   awaitingPill={awaitingPill}
                   queuePill={queuePill}
@@ -10122,6 +10144,7 @@ export default function App(): React.JSX.Element {
             />
 
             <ToastStack toasts={toasts} onExpire={expireToast} onClose={closeToast} />
+            <ActionLineAnnouncer store={lineStore} />
             {activityOpen && (
               <LiveActivityPanel
                 store={activityStore}
@@ -10267,7 +10290,7 @@ export default function App(): React.JSX.Element {
             <DjCloseConfirm />
             {confettiBurst > 0 && <Confetti key={confettiBurst} />}
           </div>
-        </ToastProvider>
+        </Reporters>
       </OpenSettingsProvider>
     </SettingsProvider>
   )

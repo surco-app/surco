@@ -70,6 +70,8 @@ interface Props {
   onSettings: () => void
   onHelp: () => void
   primary?: React.ReactNode
+  // The last thing done and what failed (ActionLine), which subscribes to its own store.
+  line?: React.ReactNode
   // The USB export's pill (UsbExportPill), which subscribes to the export itself; the
   // toolbar only places it, so a byte tick never re-renders the toolbar.
   usbPill?: React.ReactNode
@@ -122,6 +124,7 @@ export const Toolbar = memo(function Toolbar({
   onSettings,
   onHelp,
   primary,
+  line,
   usbPill,
   awaitingPill,
   queuePill,
@@ -250,6 +253,16 @@ export const Toolbar = memo(function Toolbar({
             </button>
           </>
         )}
+      </div>
+      {/* Takes only what the two groups leave and tells the bar it is 0 wide, so a message, as
+          long as it may be, cannot squeeze a button. Empty, it goes on moving the window. */}
+      <div className="flex min-w-0 flex-1 justify-end contain-inline-size">
+        <div
+          className="mx-2 flex min-w-0"
+          style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
+        >
+          {line}
+        </div>
       </div>
       <div
         className="flex items-center gap-2"

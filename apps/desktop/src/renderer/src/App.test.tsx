@@ -4173,6 +4173,21 @@ describe('App Serato crate move', () => {
   })
 })
 
+describe('App spoken region', () => {
+  // A screen reader only reads what is added to a region it already knows, and a window makes
+  // everything behind it unreachable: the region waits from the start and stays out of that.
+  it('is there before anything is said and stays reachable under an open window', async () => {
+    await renderApp()
+    const live = screen.getByTestId('action-line-live')
+    expect(live).toBeEmptyDOMElement()
+    expect(live.closest('header')).toBeNull()
+    fireEvent.click(screen.getByTestId('open-help'))
+    await waitFor(() => expect(screen.getByRole('banner').closest('[inert]')).not.toBeNull())
+    expect(live.closest('[inert]')).toBeNull()
+    expect(screen.getAllByTestId('action-line-live')).toHaveLength(1)
+  })
+})
+
 describe('App sidebar landmark', () => {
   // VoiceOver's landmark rotor listed the column as a bare "complementary", with nothing to
   // tell it apart; its name is what lets a screen reader user jump straight to the tracks.

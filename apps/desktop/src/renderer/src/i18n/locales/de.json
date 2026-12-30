@@ -199,6 +199,8 @@
     "batchSkipped": "{{count}} übersprungen",
     "batchFailed": "{{count}} fehlgeschlagen",
     "batchCancelled": "Abgebrochen",
+    "failures_one": "{{count}} Fehler",
+    "failures_other": "{{count}} Fehler",
     "palette": "Befehlspalette",
     "paletteLabel": "Befehle",
     "settings": "Einstellungen",

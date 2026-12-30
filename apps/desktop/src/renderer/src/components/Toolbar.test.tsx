@@ -119,6 +119,23 @@ describe('Toolbar', () => {
     expect(screen.getByTestId('pill-slot')).toHaveTextContent('USB 7/12')
   })
 
+  // The group on the right is set against the window's edge, so only what is to its left gives
+  // way: the running work, the pills and the buttons stay where the DJ aims at them.
+  it('says the last thing done before the running work, so nothing in the bar moves for it', () => {
+    renderBar({
+      line: <span data-testid="line-slot" />,
+      importing: { done: 1, total: 9 },
+      queuePill: <span data-testid="queue-slot" />,
+    })
+    const order = [...document.querySelectorAll('[data-testid]')].map((e) =>
+      e.getAttribute('data-testid'),
+    )
+    const at = (id: string): number => order.indexOf(id)
+    expect(at('toolbar-review')).toBeLessThan(at('line-slot'))
+    expect(at('line-slot')).toBeLessThan(at('sweeps-pill'))
+    expect(at('sweeps-pill')).toBeLessThan(at('queue-slot'))
+  })
+
   // Another view (the Music review) can own the screen's main action; the convert button
   // would then act on a list the user cannot see.
   it('shows a given main action in place of Convert, even with no tracks', () => {

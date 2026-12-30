@@ -99,9 +99,29 @@ Verde, ámbar y rojo (`good`, `warn`, `danger`) solo dicen un estado. Nunca ador
 | Decir de qué pista es lo que tapa la lista y el editor | `TrackHeading` | `components/TrackHeading.tsx` |
 | La canción entera sobre una onda con zoom, con su caja para moverse | `WaveOverview` | `components/WaveOverview.tsx` |
 | Decir lo que hizo un lote, con su Deshacer | `BatchDoneLine` | `components/BatchDoneLine.tsx` |
+| Decir lo último que se hizo, con su acción, y guardar un fallo hasta que se ve | `ActionLine`, con `useActionLine` | `components/ActionLine.tsx`, `lib/actionLine.ts` |
 | Un control en la cinta de una sección sin plegar | `SectionTitle`, con `trailing` | `components/SectionStrip.tsx` |
 | Decir en la fila por qué un filtro la enseña, como los «15 ms» de «Cues mal». `soft` va en gris si es una sugerencia, y `side` pone la flecha del inicio o del final de la pista. Con dos notas en una lista estrecha cede el formato | `GridNote`, con `noteOf` | `lib/gridNote.ts`, `components/TrackList.tsx` |
 | Explicar un control | `Tooltip` | `components/Tooltip.tsx` |
+
+## Dónde se dice cada cosa
+
+Se aplica la primera regla que encaje.
+
+1. **El resultado ya se ve, o es copiar algo.** No se dice nada. Si se copió con un botón, su icono es un ✓ durante 1,5 s.
+2. **Es de una pista.** Se dice en su fila y en el pie de su editor.
+3. **Es de una sección, un deck o una ventana.** Se dice ahí.
+4. **Queda pendiente.** Una pastilla de la barra.
+5. **Lo demás.** La línea de la barra, `ActionLine`.
+
+La línea dice una sola cosa, la última. El texto cede el ancho y se lee entero en su `Tooltip`. La acción nunca se corta y nada de la barra se mueve al llegar un mensaje.
+
+- **Con acción**, se queda hasta que llega otro mensaje o se usa.
+- **Sin acción**, se va a los 6 s, a los 8 si pasa de 60 letras. El reloj se para con el puntero o el foco encima y mientras la tapa una ventana.
+- **Un aviso sin acción** se queda hasta cerrarlo.
+- **Un fallo** se queda hasta cerrarlo o hasta que la misma operación sale bien. Con un mensaje en la línea se encoge a su marca, que abre un menú con el texto entero, el detalle y Copiar.
+
+Lo que se dice en una fila, una sección o un deck no lleva región hablada propia. Lo lee `ActionLineAnnouncer`, la única.
 
 ## Una sección del editor
 

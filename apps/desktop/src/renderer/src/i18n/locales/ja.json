@@ -199,6 +199,8 @@
     "batchSkipped": "{{count}} スキップ",
     "batchFailed": "{{count}} 失敗",
     "batchCancelled": "キャンセルしました",
+    "failures_one": "{{count}} 件の失敗",
+    "failures_other": "{{count}} 件の失敗",
     "palette": "コマンドパレット",
     "paletteLabel": "コマンド",
     "settings": "設定",

@@ -1,0 +1,297 @@
+// @vitest-environment jsdom
+import '@testing-library/jest-dom/vitest'
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import i18n from '../i18n'
+import { type ActionLineStore, createActionLineStore } from '../lib/actionLine'
+import { enterModal } from '../lib/modalPresence'
+import { ActionLine, ActionLineAnnouncer } from './ActionLine'
+
+let store: ActionLineStore
+const copyText = vi.fn()
+
+beforeEach(() => {
+  vi.useFakeTimers()
+  copyText.mockReset().mockResolvedValue(undefined)
+  window.api = { copyText } as unknown as typeof window.api
+  store = createActionLineStore()
+})
+
+afterEach(() => {
+  cleanup()
+  vi.useRealTimers()
+})
+
+const pass = (ms: number): void => act(() => void vi.advanceTimersByTime(ms))
+const undo = (run = vi.fn()) => ({ label: 'Undo', run })
+const openMenu = (): HTMLElement => {
+  fireEvent.click(screen.getByTestId('action-line-failure'))
+  return screen.getByTestId('action-line-failures')
+}
+
+describe('ActionLine', () => {
+  it('draws nothing with nothing to say, so the bar is as it was', () => {
+    const { container } = render(<ActionLine store={store} />)
+    expect(container).toBeEmptyDOMElement()
+  })
+
+  it('a message without an action leaves after 6 s, 8 s past 60 letters', () => {
+    render(<ActionLine store={store} />)
+    act(() => void store.say({ text: 'short', tone: 'plain' }))
+    pass(5999)
+    expect(screen.getByTestId('action-line')).toHaveTextContent('short')
+    pass(1)
+    expect(screen.queryByTestId('action-line')).toBeNull()
+    act(() => void store.say({ text: 'a'.repeat(61), tone: 'plain' }))
+    pass(7999)
+    expect(screen.getByTestId('action-line')).toBeInTheDocument()
+    pass(1)
+    expect(screen.queryByTestId('action-line')).toBeNull()
+  })
+
+  // The line is drawn again when a section fills the window; what already left must not return.
+  it('a message that left is gone from the store too, so another place does not say it again', () => {
+    render(<ActionLine store={store} />)
+    act(() => void store.say({ text: 'short', tone: 'plain' }))
+    expect(store.getState().message).not.toBeNull()
+    pass(6000)
+    expect(store.getState().message).toBeNull()
+  })
+
+  it('a second message gets its whole time, not what was left of the first', () => {
+    render(<ActionLine store={store} />)
+    act(() => void store.say({ text: 'first', tone: 'plain' }))
+    pass(5000)
+    act(() => void store.say({ text: 'second', tone: 'plain' }))
+    pass(5999)
+    expect(screen.getByTestId('action-line')).toHaveTextContent('second')
+    pass(1)
+    expect(screen.queryByTestId('action-line')).toBeNull()
+  })
+
+  it('the clock stops under the pointer and the focus', () => {
+    render(<ActionLine store={store} />)
+    act(() => {
+      store.fail({ key: 'f', text: 'it broke' })
+      store.say({ text: 'short', tone: 'plain' })
+    })
+    const line = screen.getByTestId('action-line')
+    pass(5000)
+    fireEvent.pointerEnter(line)
+    pass(60_000)
+    expect(line).toHaveTextContent('short')
+    fireEvent.pointerLeave(line)
+    pass(900)
+    act(() => screen.getByTestId('action-line-failure').focus())
+    pass(60_000)
+    expect(line).toHaveTextContent('short')
+    act(() => screen.getByTestId('action-line-failure').blur())
+    pass(100)
+    expect(store.getState().message).toBeNull()
+  })
+
+  // The button pressed goes away with its message and the browser sends no blur for it.
+  it('the clock runs for what comes after an action pressed with the keyboard', () => {
+    render(<ActionLine store={store} />)
+    act(() => {
+      store.fail({ key: 'f', text: 'it broke' })
+      store.say({
+        text: 'removed',
+        tone: 'done',
+        action: undo(vi.fn(() => void store.say({ text: 'back', tone: 'plain' }))),
+      })
+    })
+    act(() => screen.getByTestId('action-line-action').focus())
+    fireEvent.click(screen.getByTestId('action-line-action'))
+    expect(screen.getByTestId('action-line')).toHaveTextContent('back')
+    pass(6000)
+    expect(store.getState().message).toBeNull()
+  })
+
+  it('the clock waits while a window covers the bar, or the message would leave unseen', () => {
+    const { container } = render(<ActionLine store={store} />)
+    act(() => void store.say({ text: 'short', tone: 'plain' }))
+    pass(5000)
+    container.setAttribute('inert', '')
+    let leave = (): void => {}
+    act(() => {
+      leave = enterModal()
+    })
+    pass(60_000)
+    expect(screen.getByTestId('action-line')).toBeInTheDocument()
+    container.removeAttribute('inert')
+    act(() => leave())
+    pass(1000)
+    expect(screen.queryByTestId('action-line')).toBeNull()
+  })
+
+  // A section at full window counts as a window, and there the line is drawn inside it.
+  it('the clock runs when the line is inside the window that is open', () => {
+    render(<ActionLine store={store} />)
+    let leave = (): void => {}
+    act(() => {
+      leave = enterModal()
+      store.say({ text: 'short', tone: 'plain' })
+    })
+    pass(5999)
+    expect(screen.getByTestId('action-line')).toHaveTextContent('short')
+    pass(1)
+    expect(screen.queryByTestId('action-line')).toBeNull()
+    act(() => leave())
+  })
+
+  it('a message with an action never leaves on its own', () => {
+    render(<ActionLine store={store} />)
+    act(() => void store.say({ text: 'removed', tone: 'done', action: undo() }))
+    pass(3_600_000)
+    expect(screen.getByTestId('action-line-action')).toBeInTheDocument()
+  })
+
+  it('a used action takes its message with it, so one step is not undone twice', () => {
+    const run = vi.fn()
+    render(<ActionLine store={store} />)
+    act(() => void store.say({ text: 'removed', tone: 'done', action: undo(run) }))
+    fireEvent.click(screen.getByTestId('action-line-action'))
+    expect(run).toHaveBeenCalledOnce()
+    expect(screen.queryByTestId('action-line')).toBeNull()
+  })
+
+  it('a warning without an action stays until it is closed, so what was left out is seen', () => {
+    render(<ActionLine store={store} />)
+    act(() => void store.say({ text: 'none added', tone: 'warn' }))
+    pass(3_600_000)
+    expect(screen.getByTestId('action-line')).toHaveTextContent('none added')
+    fireEvent.click(screen.getByTestId('action-line-close'))
+    expect(screen.queryByTestId('action-line')).toBeNull()
+  })
+
+  it('a failure shrinks to its mark and leaves the action pressable', () => {
+    const run = vi.fn()
+    render(<ActionLine store={store} />)
+    act(() => {
+      store.fail({ key: 'f', text: 'it broke', detail: 'EPERM /a.wav' })
+      store.say({ text: 'removed', tone: 'done', action: undo(run) })
+    })
+    const mark = screen.getByTestId('action-line-failure')
+    expect(mark).toHaveAccessibleName('it broke')
+    expect(mark).toHaveTextContent('')
+    expect(screen.getByTestId('action-line')).toHaveTextContent('removed')
+    const menu = openMenu()
+    expect(menu).toHaveTextContent('it broke')
+    expect(menu).toHaveTextContent('EPERM /a.wav')
+    fireEvent.click(within(menu).getByTestId('action-line-copy'))
+    expect(copyText).toHaveBeenCalledWith('it broke\nEPERM /a.wav')
+    fireEvent.click(screen.getByTestId('action-line-action'))
+    expect(run).toHaveBeenCalledOnce()
+    expect(screen.getByTestId('action-line-failure')).toHaveTextContent('it broke')
+  })
+
+  it('a failure stays until it is closed or settled', () => {
+    const onClose = vi.fn()
+    render(<ActionLine store={store} />)
+    act(() => store.fail({ key: 'f', text: 'it broke', onClose }))
+    pass(3_600_000)
+    expect(screen.getByTestId('action-line-failure')).toHaveTextContent('it broke')
+    fireEvent.click(screen.getByTestId('action-line-close'))
+    expect(onClose).toHaveBeenCalledOnce()
+    expect(screen.queryByTestId('action-line')).toBeNull()
+    act(() => store.fail({ key: 'f', text: 'it broke', onClose }))
+    act(() => store.settle('f'))
+    expect(screen.queryByTestId('action-line')).toBeNull()
+    expect(onClose).toHaveBeenCalledOnce()
+  })
+
+  // Trying again may fail again, and only the operation knows when it went well.
+  it('a failure stays while its action is tried again', () => {
+    const run = vi.fn()
+    render(<ActionLine store={store} />)
+    act(() => store.fail({ key: 'f', text: 'it broke', action: { label: 'Retry', run } }))
+    fireEvent.click(screen.getByTestId('action-line-action'))
+    expect(run).toHaveBeenCalledOnce()
+    expect(screen.getByTestId('action-line-failure')).toHaveTextContent('it broke')
+  })
+
+  it('two failures share one mark and the menu lists both', () => {
+    render(<ActionLine store={store} />)
+    act(() => {
+      store.fail({ key: 'a', text: 'first broke' })
+      store.fail({ key: 'b', text: 'second broke' })
+      store.say({ text: 'removed', tone: 'done' })
+    })
+    expect(screen.getAllByTestId('action-line-failure')).toHaveLength(1)
+    expect(screen.getByTestId('action-line-failure')).toHaveAccessibleName(
+      i18n.t('header.failures', { count: 2 }),
+    )
+    const menu = openMenu()
+    expect(menu).toHaveTextContent('first broke')
+    expect(menu).toHaveTextContent('second broke')
+    fireEvent.click(within(menu).getAllByTestId('action-line-close')[0])
+    expect(store.getState().failures.map((f) => f.key)).toEqual(['a'])
+  })
+
+  it('the menu closes with Escape and with a press outside, like the other menus of the bar', () => {
+    render(<ActionLine store={store} />)
+    act(() => store.fail({ key: 'f', text: 'it broke' }))
+    openMenu()
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(screen.queryByTestId('action-line-failures')).toBeNull()
+    openMenu()
+    fireEvent.pointerDown(document.body)
+    expect(screen.queryByTestId('action-line-failures')).toBeNull()
+  })
+
+  it('shows the whole text on hover only when the bar cuts it', () => {
+    render(<ActionLine store={store} />)
+    act(() => void store.say({ text: 'a long text', tone: 'done', action: undo() }))
+    const text = screen.getByText('a long text')
+    act(() => screen.getByTestId('action-line-action').focus())
+    expect(screen.queryByRole('tooltip')).toBeNull()
+    act(() => screen.getByTestId('action-line-action').blur())
+    Object.defineProperty(text, 'scrollWidth', { value: 300 })
+    Object.defineProperty(text, 'clientWidth', { value: 100 })
+    act(() => screen.getByTestId('action-line-action').focus())
+    expect(screen.getByRole('tooltip')).toHaveTextContent('a long text')
+  })
+})
+
+describe('ActionLineAnnouncer', () => {
+  it('one live region reads messages, failures and announcements', () => {
+    const { container } = render(
+      <>
+        <ActionLine store={store} />
+        <ActionLineAnnouncer store={store} />
+      </>,
+    )
+    const live = screen.getByTestId('action-line-live')
+    expect(live).toBeEmptyDOMElement()
+    act(() => {
+      store.say({ text: 'removed', tone: 'done' })
+      store.fail({ key: 'f', text: 'it broke' })
+      store.announce('deck A is empty')
+      store.announce('deck B is empty')
+    })
+    for (const said of ['removed', 'it broke', 'deck A is empty', 'deck B is empty'])
+      expect(live).toHaveTextContent(said)
+    expect(container.querySelectorAll('[aria-live], [role="status"], [role="alert"]')).toHaveLength(
+      1,
+    )
+  })
+
+  // A live region reads what is added to it: the same words in the same node are silence.
+  it('says the same words again when the same thing happens twice', () => {
+    render(<ActionLineAnnouncer store={store} />)
+    act(() => void store.say({ text: 'removed', tone: 'done' }))
+    const first = screen.getByText('removed')
+    act(() => void store.say({ text: 'removed', tone: 'done' }))
+    expect(screen.getByText('removed')).not.toBe(first)
+  })
+
+  it('forgets old announcements, so the region does not grow all night', () => {
+    render(<ActionLineAnnouncer store={store} />)
+    act(() => {
+      for (let i = 0; i < 20; i++) store.announce(`row ${i}`)
+    })
+    expect(screen.getByTestId('action-line-live').childElementCount).toBeLessThan(20)
+    expect(screen.getByTestId('action-line-live')).toHaveTextContent('row 19')
+  })
+})
