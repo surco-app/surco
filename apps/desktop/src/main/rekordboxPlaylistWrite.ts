@@ -764,6 +764,7 @@ function writeEdit(db: Db, draft: XmlDraft, planned: Planned, now: Date): OpOutc
       undefined,
       rowIds(resolved.refs),
       edit.repeats,
+      edit.beforeLinkId,
     )
     bumpNode(draft, edit.playlistId)
     return done({ report: { added, already, ...unresolved } })

@@ -376,6 +376,28 @@ describe('the replay of the rekordbox queue agrees with the writer: rulings', ()
 
 describe('the replay of the rekordbox queue agrees with the writer: each edit alone', () => {
   agree('an add', () => [add('a1', '3000', [NIGHT, PLAY, GOWAN, MISSING, EKKAH])])
+  agree('an add before a row', () => [
+    edit(
+      'a1',
+      { kind: 'add', playlistId: '3000', tracks: [NIGHT, PLAY, GOWAN], beforeLinkId: 'h1' },
+      { linkIds: ['a1-0', 'a1-1', 'a1-2'] },
+    ),
+  ])
+  agree('an add before a row that is gone', () => [
+    edit(
+      'a1',
+      { kind: 'add', playlistId: '3000', tracks: [NIGHT], beforeLinkId: 'nope' },
+      { linkIds: ['a1-0'] },
+    ),
+  ])
+  agree('an add before a row an earlier add made', () => [
+    add('a1', '3000', [NIGHT]),
+    edit(
+      'a2',
+      { kind: 'add', playlistId: '3000', tracks: [GOWAN], beforeLinkId: 'a1-0' },
+      { linkIds: ['a2-0'] },
+    ),
+  ])
   agree('an add that brings nothing new', () => [add('a1', '3000', [PLAY])])
   agree('a move', () => [
     edit('m1', { kind: 'move', playlistId: '2000', linkIds: ['f6'], beforeLinkId: 'f1' }),
@@ -930,7 +952,13 @@ async function seededQueue(seed: number, fixture: PlaylistFixture): Promise<Queu
             ops.push(
               edit(
                 id,
-                { kind, playlistId: target, tracks, ...(repeats && { repeats: true as const }) },
+                {
+                  kind,
+                  playlistId: target,
+                  tracks,
+                  ...(repeats && { repeats: true as const }),
+                  ...(chance(0.4) && { beforeLinkId: aRow(rowsOf(target)) }),
+                },
                 { linkIds },
                 { stamps: stamps(target), ...surco() },
               ),

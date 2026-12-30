@@ -230,14 +230,27 @@ function add(
   edit: Extract<RekordboxPlaylistEdit, { kind: 'add' }>,
   libraryDir: string,
   key: (path: string) => string,
+  now: Date,
 ): EngineEditDone {
   const list = listOf(db, edit.playlistId)
   if (!list) return { applied: false, reason: 'stale' }
   if (holdsFolderRows(db, list.id)) return { applied: false, reason: 'read-only' }
+  const { beforeLinkId } = edit
+  if (beforeLinkId !== undefined) {
+    if (!schemaMeasured(db)) return { applied: false, reason: 'read-only' }
+    if (!orderOf(db, list.id).includes(beforeLinkId)) return { applied: false, reason: 'stale' }
+  }
+  const there = new Set(orderOf(db, list.id))
   const filled = fill(db, list.id, libraryDir, edit.tracks, key)
   if (filled === 'read-only') return { applied: false, reason: 'read-only' }
   const { report, breaksLeftOut } = filled
   if (report.added === 0) return { applied: false, reason: 'nothing-to-add', report }
+  if (beforeLinkId !== undefined) {
+    const order = orderOf(db, list.id)
+    const added = new Set(order.filter((id) => !there.has(id)))
+    relinkRows(db, moveBefore(order, (id) => id, added, beforeLinkId) ?? order)
+    stamp(db, list.id, now)
+  }
   return { applied: true, report, ...(breaksLeftOut && { breaksLeftOut }) }
 }
 
@@ -399,6 +412,15 @@ function remove(db: Database, edit: Extract<RekordboxPlaylistEdit, { kind: 'dele
   return { applied: true as const }
 }
 
+function orderOf(db: Database, listId: number): string[] {
+  return chainOrder(
+    rows(db, 'SELECT id, nextEntityId FROM PlaylistEntity WHERE listId = ?', [listId]).map((r) => ({
+      id: Number(r[0]),
+      next: Number(r[1]),
+    })),
+  ).map((r) => String(r.id))
+}
+
 type RowEdit = Extract<RekordboxPlaylistEdit, { kind: 'remove' | 'move' | 'reorder' }>
 
 // A folder's rows are the tracks of the lists inside it, counted by membershipReference, not
@@ -409,11 +431,7 @@ function rowsOf(db: Database, edit: RowEdit): { list: List; order: string[] } | 
   const list = listOf(db, edit.playlistId)
   if (!list) return { applied: false, reason: 'stale' }
   if (holdsFolderRows(db, list.id)) return { applied: false, reason: 'read-only' }
-  const order = chainOrder(
-    rows(db, 'SELECT id, nextEntityId FROM PlaylistEntity WHERE listId = ?', [list.id]).map(
-      (r) => ({ id: Number(r[0]), next: Number(r[1]) }),
-    ),
-  ).map((r) => String(r.id))
+  const order = orderOf(db, list.id)
   const named =
     edit.kind === 'move' && edit.beforeLinkId !== null
       ? [...edit.linkIds, edit.beforeLinkId]
@@ -788,7 +806,7 @@ export function applyEngineEdit(
 ): EngineEditDone {
   if (touchesSmartList(edit)) return { applied: false, reason: 'read-only' }
   if (edit.kind === 'create') return create(db, edit, libraryDir, key, now)
-  if (edit.kind === 'add') return add(db, edit, libraryDir, key)
+  if (edit.kind === 'add') return add(db, edit, libraryDir, key, now)
   if (edit.kind === 'delete') return remove(db, edit)
   if (edit.kind === 'remove' || edit.kind === 'move' || edit.kind === 'reorder')
     return editRows(db, edit, now)

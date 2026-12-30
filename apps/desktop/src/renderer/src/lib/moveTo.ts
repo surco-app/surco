@@ -1,3 +1,5 @@
+import type { SourcePlaylistEntry } from '../../../shared/types'
+import { baseName } from './baseName'
 import { foldText } from './normalizeText'
 
 export interface MoveRow {
@@ -10,6 +12,31 @@ export interface MoveRow {
 export interface MoveList {
   rows: readonly MoveRow[]
   order: readonly string[]
+}
+
+// A playlist that is not on screen, told by its rows' links and not by the list's keys. Every
+// entry counts, files missing or not, so the positions are the ones its program shows.
+export function moveListOf(
+  entries: readonly SourcePlaylistEntry[],
+  titleOf: (path: string) => { title: string; artist: string } | undefined,
+): MoveList {
+  const linked = entries.flatMap((entry) =>
+    entry.linkId === undefined ? [] : [{ ...entry, linkId: entry.linkId }],
+  )
+  return {
+    rows: linked
+      .filter((entry) => !entry.separator)
+      .map((entry) => {
+        const known =
+          (entry.path && titleOf(entry.path.normalize('NFC'))) || entry.preview || entry.streamed
+        return {
+          key: entry.linkId,
+          title: known?.title || (entry.path ? baseName(entry.path) : ''),
+          artist: known?.artist ?? '',
+        }
+      }),
+    order: linked.map((entry) => entry.linkId),
+  }
 }
 
 export interface MoveSpot {
@@ -91,8 +118,8 @@ export function moveSpots(
   const q = foldText(query)
   const afters = new Set<string | null>()
   if (q === '') {
-    afters.add(null)
-    afters.add(last)
+    // With nothing to move, tracks are being added, which go at the end unless told otherwise.
+    for (const end of picked.size === 0 ? [last, null] : [null, last]) afters.add(end)
   } else {
     const typed = /^\d+$/.test(q) ? Number(q) : 0
     if (typed === 1) afters.add(null)

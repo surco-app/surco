@@ -456,6 +456,20 @@ describe('TrackContextMenu playlist actions', () => {
     expect(props.onClose).toHaveBeenCalled()
   })
 
+  // Its own row, so the plain add keeps landing at the end without a question.
+  it('asks where to add from a row of its own, only where the program lets rows be placed', () => {
+    const onAddAt = vi.fn()
+    const p = playlist({ onAddAt, targets: [{ node: HOUSE, folders: [] }] })
+    renderMenu({ playlist: p })
+    fireEvent.click(screen.getByTestId('track-menu-add-at'))
+    fireEvent.click(screen.getByTestId('track-menu-playlist-h'))
+    expect(onAddAt).toHaveBeenCalledWith(HOUSE)
+    expect(p.onAddTo).not.toHaveBeenCalled()
+    cleanup()
+    renderMenu({ playlist: playlist() })
+    expect(screen.queryByTestId('track-menu-add-at')).toBeNull()
+  })
+
   // Once the pointer is among a folder's playlists nothing else says which folder they
   // belong to: the row that opened them stays marked as open, and so does the one above it.
   it('marks the rows whose submenus are open', () => {

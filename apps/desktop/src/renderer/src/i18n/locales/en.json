@@ -574,6 +574,7 @@
     "undoneMeta_other": "Metadata restored on {{count}} tracks",
     "redoneMeta_one": "Metadata edit redone on {{count}} track",
     "redoneMeta_other": "Metadata edit redone on {{count}} tracks",
+    "orderBack": "“{{name}}” is back in its previous order",
     "metaReadFailed_one": "Couldn't read the tags of {{count}} file, so only its file name is shown.",
     "metaReadFailed_other": "Couldn't read the tags of {{count}} files, so only their file names are shown.",
     "appliesLater": "Applies when {{program}} closes",
@@ -705,8 +706,8 @@
     "splitSideKeywords": "cut vinyl side record recording",
     "trimDetected": "Trim detected silence on the selection",
     "clearMeta": "Clear metadata",
-    "undoMeta": "Undo last metadata edit",
-    "redoMeta": "Redo last undone metadata edit",
+    "undoMeta": "Undo last change",
+    "redoMeta": "Redo last undone change",
     "analyzeQuality": "Analyze quality of all tracks",
     "trashSuspects": "Move doubtful files to Trash",
     "trashSelected": "Move the selection to Trash",
@@ -2883,7 +2884,10 @@
     "block": "Block",
     "placeholder": "Position or track…",
     "after": "after {{name}}",
-    "start": "Start of the playlist"
+    "start": "Start of the playlist",
+    "addTitle": "Add “{{name}}” to “{{playlist}}”",
+    "addTitleMany_one": "Add {{count}} track to “{{playlist}}”",
+    "addTitleMany_other": "Add {{count}} tracks to “{{playlist}}”"
   },
   "onboarding": {
     "welcomeTitle": "Welcome to Surco",
@@ -3501,6 +3505,7 @@
     },
     "menu": {
       "addTo": "Add to playlist",
+      "addAt": "Add to playlist after…",
       "takeTo": "Take to",
       "insertSeparator": "Insert separator above",
       "removeFrom": "Remove from “{{name}}”",

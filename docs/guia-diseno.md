@@ -89,7 +89,7 @@ Verde, ámbar y rojo (`good`, `warn`, `danger`) solo dicen un estado. Nunca ador
 | Un menú o algo que flota | `MENU_SURFACE`, `FLOAT_SURFACE` | `lib/floatSurface.ts` |
 | Una fila que lleva otras dentro, como una cara y sus canciones. La flecha va junto al nombre, las hijas entran 24 px con la misma altura de fila y el aro de ajuste propio tiene su hueco siempre (un aro de 8 px en acento, nunca un punto lleno, que es lo que llevan los cambios sin guardar) | Fila con hijas, con `sideInfo` y `onFoldSide` | `components/TrackList.tsx` |
 | Devolver un ajuste de una canción al de su cara, con su hueco siempre reservado | `FollowSide` | `components/FollowSide.tsx` |
-| Preguntar a qué sitio de una playlist va una pista, por número o por la pista que irá delante. Es un paso de la paleta de comandos y se abre igual, sin animación ni cabecera | `MoveToModal` | `components/MoveToModal.tsx` |
+| Preguntar a qué sitio de una playlist va una pista, por número o por la pista que irá delante, al moverla o al añadirla desde otra. Es un paso de la paleta de comandos y se abre igual, sin animación ni cabecera | `MoveToModal` | `components/MoveToModal.tsx` |
 | Una ventana | `ModalShell` | `components/ModalShell.tsx` |
 | Pintar algo entre el velo y una ventana, como la luz de la carátula ampliada | `ModalShell`, con `behind` | `components/ModalShell.tsx` |
 | Lo que se desplaza dentro de una ventana | `WINDOW_SCROLL`, `WINDOW_SCROLL_BLEED` | `lib/windowScroll.ts` |

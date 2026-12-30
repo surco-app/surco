@@ -574,6 +574,7 @@
     "undoneMeta_other": "Metadatos restaurados en {{count}} pistas",
     "redoneMeta_one": "Edición de metadatos rehecha en {{count}} pista",
     "redoneMeta_other": "Edición de metadatos rehecha en {{count}} pistas",
+    "orderBack": "«{{name}}» vuelve a su orden anterior",
     "metaReadFailed_one": "No se pudieron leer los metadatos de {{count}} archivo, así que solo se muestra su nombre.",
     "metaReadFailed_other": "No se pudieron leer los metadatos de {{count}} archivos, así que solo se muestran sus nombres.",
     "appliesLater": "Se aplica al cerrar {{program}}",
@@ -705,8 +706,8 @@
     "splitSideKeywords": "cortar cara vinilo disco grabación",
     "trimDetected": "Recortar el silencio detectado en la selección",
     "clearMeta": "Borrar metadatos",
-    "undoMeta": "Deshacer última edición de metadatos",
-    "redoMeta": "Rehacer la última edición de metadatos deshecha",
+    "undoMeta": "Deshacer el último cambio",
+    "redoMeta": "Rehacer el último cambio deshecho",
     "analyzeQuality": "Analizar la calidad de todas las pistas",
     "trashSuspects": "Mover los archivos dudosos a la papelera",
     "trashSelected": "Mover la selección a la papelera",
@@ -2883,7 +2884,10 @@
     "block": "Bloque",
     "placeholder": "Posición o pista…",
     "after": "detrás de {{name}}",
-    "start": "Inicio de la playlist"
+    "start": "Inicio de la playlist",
+    "addTitle": "Añadir «{{name}}» a «{{playlist}}»",
+    "addTitleMany_one": "Añadir {{count}} pista a «{{playlist}}»",
+    "addTitleMany_other": "Añadir {{count}} pistas a «{{playlist}}»"
   },
   "onboarding": {
     "welcomeTitle": "Te damos la bienvenida a Surco",
@@ -3501,6 +3505,7 @@
     },
     "menu": {
       "addTo": "Añadir a playlist",
+      "addAt": "Añadir a playlist detrás de…",
       "takeTo": "Llevar a",
       "insertSeparator": "Insertar separador encima",
       "removeFrom": "Quitar de «{{name}}»",

@@ -42,8 +42,9 @@ export interface QueueIpcHost {
   onDiscarded?: () => void
 }
 
+import { type WithdrawQueue, withdrawFrom } from './queueWithdraw'
 export function rekordboxQueueSection(
-  queue: Pick<RekordboxQueue, 'state' | 'discard' | 'apply'>,
+  queue: Pick<RekordboxQueue, 'state' | 'discard' | 'apply'> & WithdrawQueue,
   host: QueueIpcHost,
 ): DjCueQueueMain {
   return {
@@ -66,6 +67,7 @@ export function rekordboxQueueSection(
       queue.discard()
       host.onDiscarded?.()
     },
+    withdraw: (opIds) => withdrawFrom(queue, opIds),
     ready: () => host.onReady?.(),
   }
 }

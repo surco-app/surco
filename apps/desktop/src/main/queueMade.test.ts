@@ -182,5 +182,9 @@ describe('idsNamedBy', () => {
     expect(
       idsNamedBy({ kind: 'move', playlistId: 'p', linkIds: ['a', 'b'], beforeLinkId: 'c' }),
     ).toEqual(['p', 'a', 'b', 'c'])
+    expect(idsNamedBy({ kind: 'add', playlistId: 'p', tracks: [], beforeLinkId: 'c' })).toEqual([
+      'p',
+      'c',
+    ])
   })
 })

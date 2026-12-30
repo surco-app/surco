@@ -47,6 +47,7 @@ function stubbedOnly(...layers: DjReads[]): DjApi {
     cueQueue: vi.fn((p) => pick(p, 'cueQueue')()),
     applyCueQueue: vi.fn((p) => pick(p, 'applyCueQueue')()),
     discardCueQueue: vi.fn((p) => pick(p, 'discardCueQueue')()),
+    withdrawEdits: vi.fn((p, opIds) => pick(p, 'withdrawEdits')(opIds)),
     cueQueueReady: vi.fn((p) => pick(p, 'cueQueueReady')()),
     onCueQueueChanged: vi.fn((p, cb) => pick(p, 'onCueQueueChanged')(cb)),
     onCueQueueApplied: vi.fn((p, cb) => pick(p, 'onCueQueueApplied')(cb)),

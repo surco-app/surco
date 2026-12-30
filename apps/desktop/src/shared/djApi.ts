@@ -49,6 +49,8 @@ export interface DjCueQueueMain {
   read(): Awaitable<RekordboxQueueState>
   apply(): Promise<RekordboxQueueApplied | null>
   discard(): Promise<void> | void
+  // Takes edits still waiting out of the queue, all of them or none: false once any was written.
+  withdraw(opIds: string[]): Promise<boolean>
   ready(): Awaitable<void>
 }
 
@@ -124,6 +126,7 @@ export interface DjApi {
   cueQueue(p: DjProgram): Promise<RekordboxQueueState>
   applyCueQueue(p: DjProgram): Promise<RekordboxQueueApplied | null>
   discardCueQueue(p: DjProgram): Promise<void>
+  withdrawEdits(p: DjProgram, opIds: string[]): Promise<boolean>
   cueQueueReady(p: DjProgram): Promise<void>
   onCueQueueChanged(p: DjProgram, cb: (state: RekordboxQueueState) => void): () => void
   onCueQueueApplied(p: DjProgram, cb: (applied: RekordboxQueueApplied) => void): () => void

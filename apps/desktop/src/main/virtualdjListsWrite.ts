@@ -66,6 +66,10 @@ interface ListsDraft {
   disk: Snapshot
   files: Map<string, Buffer>
   dirs: Set<string>
+  // Where each row of a list was on disk, null for one added since. A link names a row by the
+  // place it was read at, and an earlier edit of the batch may have moved it. Held with the text
+  // it is true of, since not every writer keeps it.
+  places: Map<string, { text: string; from: (number | null)[] }>
   // Logged only once this draft is written: a write that finds the lists changed starts over.
   warnings: string[]
 }
@@ -96,7 +100,14 @@ function snapshotOf(root: string): Snapshot {
 
 function createListsDraft(root: string): ListsDraft {
   const disk = snapshotOf(root)
-  return { root, disk, files: new Map(disk.files), dirs: new Set(disk.dirs), warnings: [] }
+  return {
+    root,
+    disk,
+    files: new Map(disk.files),
+    dirs: new Set(disk.dirs),
+    places: new Map(),
+    warnings: [],
+  }
 }
 
 const textOf = (d: ListsDraft, file: string): string | null =>
@@ -343,17 +354,52 @@ function sizeOf(file: string): number | null {
 // it comes (a list may hold a file twice), or nothing without one, and it never counts. A
 // track the list holds, or named twice, is skipped so an automatic write run twice adds
 // nothing; with `repeats` (a user gesture) it goes in again as one more row.
+// A link names a line by its place, so it stands only while that line is still the same file.
+function placeOfLink(from: (number | null)[], spans: Spans, id: string): number | null {
+  const link = parseVirtualdjLinkId(id)
+  if (!link) return null
+  const place = from.indexOf(link.index)
+  const row = spans[place]
+  return row && virtualdjPathKey(row.path) === virtualdjPathKey(link.path) ? place : null
+}
+
+type Spans = ReturnType<typeof lineSpans>
+
+function placesOf(d: ListsDraft, file: string, xml: string, spans: Spans): (number | null)[] {
+  const held = d.places.get(file)
+  return held?.text === xml ? held.from : spans.map((_, i) => i)
+}
+
+function putRows(d: ListsDraft, file: string, xml: string, spans: Spans, rows: Row[]): boolean {
+  const next = rewrittenList(xml, rows)
+  if (next === null) return false
+  const from = placesOf(d, file, xml, spans)
+  const placeOf = new Map<Row, number>(spans.map((span, i) => [span, i]))
+  put(d, file, next)
+  d.places.set(file, {
+    text: next,
+    from: rows.map((row) => from[placeOf.get(row) ?? -1] ?? null),
+  })
+  return true
+}
+
 function addTracks(
   d: ListsDraft,
   playlistId: string,
   tracks: PlaylistTrackRef[],
   separator: string | null = null,
   repeats = false,
+  beforeLinkId?: string,
 ): { report: PlaylistAddReport } | Refused {
   const node = nodeOf(d, playlistId)
   const xml = node && !d.dirs.has(node.sub) ? textOf(d, node.file) : null
   if (!node || xml === null) return { refused: 'stale' }
   const spans = lineSpans(xml)
+  const before =
+    beforeLinkId === undefined
+      ? spans.length
+      : placeOfLink(placesOf(d, node.file, xml, spans), spans, beforeLinkId)
+  if (before === null) return { refused: 'stale' }
   const report: PlaylistAddReport = { added: 0, already: 0, notInCollection: 0, ambiguous: 0 }
   const there = new Set(spans.map((s) => virtualdjPathKey(s.path)))
   const placed: ({ path: string; size: number } | null)[] = []
@@ -389,10 +435,8 @@ function addTracks(
         (row) => virtualdjPathKey(row?.path ?? ''),
       ).flatMap((row) => row ?? [])
   report.added = placedRows.filter((row) => row !== blank).length
-  const rows: Row[] = [...spans, ...placedRows]
-  const next = rewrittenList(xml, rows)
-  if (next === null) return { refused: 'unreadable' }
-  put(d, node.file, next)
+  const rows: Row[] = [...spans.slice(0, before), ...placedRows, ...spans.slice(before)]
+  if (!putRows(d, node.file, xml, spans, rows)) return { refused: 'unreadable' }
   return { report }
 }
 
@@ -404,13 +448,13 @@ function editRows(
   const xml = node && !d.dirs.has(node.sub) ? textOf(d, node.file) : null
   if (!node || xml === null) return 'stale'
   const spans = lineSpans(xml)
+  const from = placesOf(d, node.file, xml, spans)
   const positions = (ids: string[]): number[] | null => {
     const out: number[] = []
     for (const id of ids) {
-      const link = parseVirtualdjLinkId(id)
-      const row = link && spans[link.index]
-      if (!link || !row || virtualdjPathKey(row.path) !== virtualdjPathKey(link.path)) return null
-      out.push(link.index)
+      const place = placeOfLink(from, spans, id)
+      if (place === null) return null
+      out.push(place)
     }
     return out
   }
@@ -430,13 +474,8 @@ function editRows(
     if (at === -1) return 'stale'
     order = [...rest.slice(0, at), ...all.filter((i) => moving.includes(i)), ...rest.slice(at)]
   }
-  const next = rewrittenList(
-    xml,
-    order.map((i) => spans[i]),
-  )
-  if (next === null) return 'unreadable'
-  put(d, node.file, next)
-  return null
+  const rows = order.map((i) => spans[i])
+  return putRows(d, node.file, xml, spans, rows) ? null : 'unreadable'
 }
 
 function staleList(d: ListsDraft, op: EditOp): boolean {
@@ -536,7 +575,7 @@ function applyListEdit(d: ListsDraft, op: EditOp): OpOutcome {
   if (staleList(d, op)) return refused('stale')
   const { edit } = op
   if (edit.kind === 'add') {
-    const added = addTracks(d, edit.playlistId, edit.tracks, null, edit.repeats)
+    const added = addTracks(d, edit.playlistId, edit.tracks, null, edit.repeats, edit.beforeLinkId)
     return 'refused' in added ? refused(added.refused, added.report) : done(added)
   }
   if (edit.kind === 'move' || edit.kind === 'remove' || edit.kind === 'reorder') {
@@ -600,25 +639,17 @@ function applyListTrack(d: ListsDraft, op: TrackOp): OpOutcome {
       notices.push({ code: 'file-missing', track: op.label })
       continue
     }
-    const next = rewrittenList(xml, [
-      ...lineSpans(xml),
-      { path: virtualdjSpelling(op.path, xml), size },
-    ])
-    if (next === null) changed(file)
-    else put(d, file, next)
+    const spans = lineSpans(xml)
+    const added = { path: virtualdjSpelling(op.path, xml), size }
+    if (!putRows(d, file, xml, spans, [...spans, added])) changed(file)
   }
   const known = new Set(op.known.map((id) => listFileOf(d.root, id)))
   for (const file of listFiles(d)) {
     const xml = textOf(d, file)
     if (wanted.has(file) || xml === null || !holds(xml)) continue
-    const next = known.has(file)
-      ? rewrittenList(
-          xml,
-          lineSpans(xml).filter((s) => virtualdjPathKey(s.path) !== key),
-        )
-      : null
-    if (next === null) changed(file)
-    else put(d, file, next)
+    const spans = lineSpans(xml)
+    const left = spans.filter((s) => virtualdjPathKey(s.path) !== key)
+    if (!known.has(file) || !putRows(d, file, xml, spans, left)) changed(file)
   }
   return { id: op.id, applied: true, notices }
 }

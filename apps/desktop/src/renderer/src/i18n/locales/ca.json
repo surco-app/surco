@@ -574,6 +574,7 @@
     "undoneMeta_other": "Metadades restaurades en {{count}} pistes",
     "redoneMeta_one": "Edició de metadades refeta en {{count}} pista",
     "redoneMeta_other": "Edició de metadades refeta en {{count}} pistes",
+    "orderBack": "«{{name}}» torna al seu ordre anterior",
     "metaReadFailed_one": "No s'han pogut llegir les metadades de {{count}} fitxer, així que només se'n mostra el nom.",
     "metaReadFailed_other": "No s'han pogut llegir les metadades de {{count}} fitxers, així que només se'n mostren els noms.",
     "appliesLater": "S'aplica en tancar {{program}}",
@@ -705,8 +706,8 @@
     "splitSideKeywords": "tallar cara vinil disc enregistrament",
     "trimDetected": "Retallar el silenci detectat a la selecció",
     "clearMeta": "Esborrar les metadades",
-    "undoMeta": "Desfer l'última edició de metadades",
-    "redoMeta": "Refer l'última edició de metadades desfeta",
+    "undoMeta": "Desfer l'últim canvi",
+    "redoMeta": "Refer l'últim canvi desfet",
     "analyzeQuality": "Analitzar la qualitat de totes les pistes",
     "trashSuspects": "Moure els fitxers dubtosos a la paperera",
     "trashSelected": "Moure la selecció a la paperera",
@@ -2883,7 +2884,10 @@
     "block": "Bloc",
     "placeholder": "Posició o pista…",
     "after": "darrere de {{name}}",
-    "start": "Inici de la playlist"
+    "start": "Inici de la playlist",
+    "addTitle": "Afegeix «{{name}}» a «{{playlist}}»",
+    "addTitleMany_one": "Afegeix {{count}} pista a «{{playlist}}»",
+    "addTitleMany_other": "Afegeix {{count}} pistes a «{{playlist}}»"
   },
   "onboarding": {
     "welcomeTitle": "Et donem la benvinguda a Surco",
@@ -3501,6 +3505,7 @@
     },
     "menu": {
       "addTo": "Afegir a una playlist",
+      "addAt": "Afegir a una playlist darrere de…",
       "takeTo": "Portar a",
       "insertSeparator": "Inserir un separador a sobre",
       "removeFrom": "Treure de «{{name}}»",

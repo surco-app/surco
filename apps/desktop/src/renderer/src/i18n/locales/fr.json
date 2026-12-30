@@ -574,6 +574,7 @@
     "undoneMeta_other": "Métadonnées restaurées sur {{count}} morceaux",
     "redoneMeta_one": "Modification de métadonnées rétablie sur {{count}} morceau",
     "redoneMeta_other": "Modification de métadonnées rétablie sur {{count}} morceaux",
+    "orderBack": "« {{name}} » retrouve son ordre précédent",
     "metaReadFailed_one": "Impossible de lire les tags de {{count}} fichier, seul son nom est affiché.",
     "metaReadFailed_other": "Impossible de lire les tags de {{count}} fichiers, seuls leurs noms sont affichés.",
     "appliesLater": "S'applique à la fermeture de {{program}}",
@@ -705,8 +706,8 @@
     "splitSideKeywords": "couper découper face vinyle disque enregistrement",
     "trimDetected": "Rogner le silence détecté sur la sélection",
     "clearMeta": "Effacer les métadonnées",
-    "undoMeta": "Annuler la dernière modification de métadonnées",
-    "redoMeta": "Rétablir la dernière modification de métadonnées annulée",
+    "undoMeta": "Annuler la dernière modification",
+    "redoMeta": "Rétablir la dernière modification annulée",
     "analyzeQuality": "Analyser la qualité de tous les morceaux",
     "trashSuspects": "Mettre les fichiers douteux à la corbeille",
     "trashSelected": "Mettre la sélection à la corbeille",
@@ -2883,7 +2884,10 @@
     "block": "Bloc",
     "placeholder": "Position ou morceau…",
     "after": "après {{name}}",
-    "start": "Début de la playlist"
+    "start": "Début de la playlist",
+    "addTitle": "Ajouter « {{name}} » à « {{playlist}} »",
+    "addTitleMany_one": "Ajouter {{count}} morceau à « {{playlist}} »",
+    "addTitleMany_other": "Ajouter {{count}} morceaux à « {{playlist}} »"
   },
   "onboarding": {
     "welcomeTitle": "Bienvenue dans Surco",
@@ -3501,6 +3505,7 @@
     },
     "menu": {
       "addTo": "Ajouter à une playlist",
+      "addAt": "Ajouter à une playlist après…",
       "takeTo": "Transférer vers",
       "insertSeparator": "Insérer un séparateur au-dessus",
       "removeFrom": "Retirer de « {{name}} »",

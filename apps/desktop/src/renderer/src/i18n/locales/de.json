@@ -574,6 +574,7 @@
     "undoneMeta_other": "Metadaten in {{count}} Tracks wiederhergestellt",
     "redoneMeta_one": "Metadaten-Änderung in {{count}} Track wiederholt",
     "redoneMeta_other": "Metadaten-Änderung in {{count}} Tracks wiederholt",
+    "orderBack": "„{{name}}“ hat wieder die vorherige Reihenfolge",
     "metaReadFailed_one": "Die Tags von {{count}} Datei konnten nicht gelesen werden, daher wird nur ihr Dateiname angezeigt.",
     "metaReadFailed_other": "Die Tags von {{count}} Dateien konnten nicht gelesen werden, daher werden nur ihre Dateinamen angezeigt.",
     "appliesLater": "Wird übernommen, wenn {{program}} geschlossen wird",
@@ -705,8 +706,8 @@
     "splitSideKeywords": "schneiden Vinyl Schallplatte Seite Aufnahme",
     "trimDetected": "Erkannte Stille in der Auswahl abschneiden",
     "clearMeta": "Metadaten löschen",
-    "undoMeta": "Letzte Metadaten-Änderung rückgängig machen",
-    "redoMeta": "Zuletzt rückgängig gemachte Metadaten-Änderung wiederholen",
+    "undoMeta": "Letzte Änderung rückgängig machen",
+    "redoMeta": "Zuletzt rückgängig gemachte Änderung wiederholen",
     "analyzeQuality": "Qualität aller Tracks analysieren",
     "trashSuspects": "Zweifelhafte Dateien in den Papierkorb legen",
     "trashSelected": "Auswahl in den Papierkorb legen",
@@ -2883,7 +2884,10 @@
     "block": "Block",
     "placeholder": "Position oder Track…",
     "after": "nach {{name}}",
-    "start": "Anfang der Playlist"
+    "start": "Anfang der Playlist",
+    "addTitle": "„{{name}}“ zu „{{playlist}}“ hinzufügen",
+    "addTitleMany_one": "{{count}} Track zu „{{playlist}}“ hinzufügen",
+    "addTitleMany_other": "{{count}} Tracks zu „{{playlist}}“ hinzufügen"
   },
   "onboarding": {
     "welcomeTitle": "Willkommen bei Surco",
@@ -3501,6 +3505,7 @@
     },
     "menu": {
       "addTo": "Zu Playlist hinzufügen",
+      "addAt": "Zu Playlist hinzufügen nach…",
       "takeTo": "Übernehmen in",
       "insertSeparator": "Trenner darüber einfügen",
       "removeFrom": "Aus „{{name}}“ entfernen",

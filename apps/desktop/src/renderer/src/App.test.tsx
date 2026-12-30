@@ -39,6 +39,7 @@ import { gridReviewKey } from '../../shared/gridReview'
 import { MATCHING_ID } from '../../shared/matching'
 import { emptyMetadata } from '../../shared/metadata'
 import { withPhraseCount } from '../../shared/phraseCount'
+import { movedEntries, reorderedEntries } from '../../shared/playlistOrder'
 import { PREPARE_ID } from '../../shared/prepare'
 import { RECENTLY_ADDED_ID } from '../../shared/recentlyAdded'
 import { DEFAULT_SESSION_WIZARD } from '../../shared/sessionSettings'
@@ -11141,6 +11142,182 @@ describe('App source playlists', () => {
           'Factory',
         ),
       )
+    })
+
+    describe('adding to another playlist', () => {
+      const HOUSE_ENTRIES: SourcePlaylistEntry[] = [
+        {
+          path: '/m/x.wav',
+          separator: false,
+          meta: {},
+          linkId: 'h1',
+          streamed: { title: 'Xray', artist: '' },
+        },
+        { path: '/m/_.mp3', separator: true, meta: {}, linkId: 'hs' },
+        {
+          path: '/m/y.wav',
+          separator: false,
+          meta: {},
+          linkId: 'h2',
+          streamed: { title: 'Yoke', artist: '' },
+        },
+      ]
+      const pickHouse = async (house: SourcePlaylistEntry[]) => {
+        const edit = await openWith({
+          playlist: vi.fn<ProgramReads['playlist']>(async (id) =>
+            id === 'h' ? house : FACTORY_ENTRIES,
+          ),
+        })
+        fireEvent.contextMenu(screen.getAllByTestId('track-row')[0])
+        fireEvent.click(await screen.findByTestId('track-menu-add-at'))
+        fireEvent.click(await screen.findByTestId('track-menu-playlist-h'))
+        return edit
+      }
+
+      // Behind Xray, so in its block: before the separator that follows it.
+      it('puts the track behind the one named', async () => {
+        const edit = await pickHouse(HOUSE_ENTRIES)
+        await typePlace('xray')
+        await waitFor(() =>
+          expect(edit).toHaveBeenCalledWith(
+            expect.objectContaining({ kind: 'add', playlistId: 'h', beforeLinkId: 'hs' }),
+            'House',
+          ),
+        )
+      })
+
+      it('adds at once to an empty playlist, which has only one place', async () => {
+        const edit = await pickHouse([])
+        await waitFor(() => expect(edit).toHaveBeenCalledOnce())
+        expect(edit.mock.calls[0][0]).not.toHaveProperty('beforeLinkId')
+        expect(screen.queryByTestId('move-to')).not.toBeInTheDocument()
+      })
+    })
+
+    describe('undone with ⌘Z', () => {
+      const SEEN = ['l1', 's1', 'l2', 'l3']
+      // A program that keeps what is written, as the undo reads the playlist again.
+      const openLive = async () => {
+        let live: SourcePlaylistEntry[] = [...FACTORY_ENTRIES]
+        const edit = vi.fn<ProgramReads['editPlaylist']>(async (e) => {
+          if (e.kind === 'move') live = movedEntries(live, e.linkIds, e.beforeLinkId)
+          if (e.kind === 'reorder') live = reorderedEntries(live, e.linkIds)
+          return { applied: true }
+        })
+        const reads: Partial<ProgramReads> = {
+          editPlaylist: edit,
+          playlist: vi.fn<ProgramReads['playlist']>(async (id) => (id === 'h' ? [] : live)),
+        }
+        await openFactory({ platform: 'darwin', dj: djReads({ rekordbox: reads }) })
+        return {
+          edit,
+          links: () => live.map((e) => e.linkId),
+          change: (next: typeof live) => {
+            live = next
+          },
+        }
+      }
+      const undo = (shiftKey = false) =>
+        fireEvent.keyDown(window, { key: shiftKey ? 'Z' : 'z', metaKey: true, shiftKey })
+      const sendToEnd = async (row: number) => {
+        fireEvent.contextMenu(screen.getAllByTestId('track-row')[row])
+        fireEvent.click(await screen.findByTestId('track-menu-move-to'))
+        await typePlace('99')
+        await waitFor(() => expect(screen.queryByTestId('move-to')).not.toBeInTheDocument())
+      }
+
+      it('puts the track back, and forward again with ⇧⌘Z', async () => {
+        const { links } = await openLive()
+        await sendToEnd(0)
+        await waitFor(() => expect(links()).toEqual(['s1', 'l2', 'l3', 'l1']))
+        undo()
+        await waitFor(() => expect(links()).toEqual(SEEN))
+        await waitFor(() => expect(titles()[0]).toContain('Alpha'))
+        undo(true)
+        await waitFor(() => expect(links()).toEqual(['s1', 'l2', 'l3', 'l1']))
+      })
+
+      // Pressed fast, the second arrives while the first is being written.
+      it('takes back two moves with two quick presses', async () => {
+        const { links, edit } = await openLive()
+        await sendToEnd(0)
+        await waitFor(() => expect(edit).toHaveBeenCalledTimes(1))
+        await sendToEnd(0)
+        await waitFor(() => expect(edit).toHaveBeenCalledTimes(2))
+        undo()
+        undo()
+        await waitFor(() => expect(edit).toHaveBeenCalledTimes(4))
+        expect(links()).toEqual(SEEN)
+      })
+
+      it('takes back a row stepped several lines at once', async () => {
+        const { links, edit } = await openLive()
+        fireEvent.click(screen.getAllByTestId('track-row')[2])
+        for (let i = 1; i <= 3; i++) {
+          fireEvent.keyDown(window, { key: 'ArrowUp', metaKey: true, altKey: true })
+          await waitFor(() => expect(edit).toHaveBeenCalledTimes(i))
+        }
+        await waitFor(() => expect(links()).toEqual(['l3', 'l1', 's1', 'l2']))
+        undo()
+        await waitFor(() => expect(links()).toEqual(SEEN))
+        expect(edit).toHaveBeenCalledTimes(4)
+      })
+
+      // Traktor, Engine, Serato and VirtualDJ show the playlist without what waits, so there is
+      // no new order on it to put back: the move itself has to go.
+      it('takes a move still waiting for the program to close out of the queue', async () => {
+        const withdrawEdits = vi.fn<ProgramReads['withdrawEdits']>().mockResolvedValue(true)
+        const edit = vi
+          .fn<ProgramReads['editPlaylist']>()
+          .mockResolvedValue({ applied: false, queued: true, opId: 'op1' })
+        await openFactory({
+          platform: 'darwin',
+          dj: djReads({ rekordbox: { editPlaylist: edit, withdrawEdits } }),
+        })
+        await sendToEnd(0)
+        await waitFor(() => expect(edit).toHaveBeenCalledTimes(1))
+        undo()
+        await waitFor(() => expect(withdrawEdits).toHaveBeenCalledWith(['op1']))
+        undo(true)
+        await waitFor(() => expect(edit).toHaveBeenCalledTimes(2))
+        expect(edit).toHaveBeenLastCalledWith(
+          { kind: 'reorder', playlistId: 'f', linkIds: ['s1', 'l2', 'l3', 'l1'] },
+          'Factory',
+        )
+      })
+
+      it('still takes back the steps written before one of a held key is refused', async () => {
+        const { links, edit } = await openLive()
+        fireEvent.click(screen.getAllByTestId('track-row')[2])
+        fireEvent.keyDown(window, { key: 'ArrowUp', metaKey: true, altKey: true })
+        await waitFor(() => expect(links()).toEqual(['l1', 's1', 'l3', 'l2']))
+        edit.mockResolvedValueOnce({ applied: false, reason: 'write-failed' })
+        fireEvent.keyDown(window, { key: 'ArrowUp', metaKey: true, altKey: true })
+        await waitFor(() => expect(edit).toHaveBeenCalledTimes(2))
+        undo()
+        await waitFor(() => expect(links()).toEqual(SEEN))
+      })
+
+      it('writes nothing over a playlist changed in the program since', async () => {
+        const { edit, change } = await openLive()
+        await sendToEnd(0)
+        await waitFor(() => expect(edit).toHaveBeenCalledTimes(1))
+        change([FACTORY_ENTRIES[0]])
+        undo()
+        expect(await screen.findByText(/The playlist changed in rekordbox/)).toBeInTheDocument()
+        expect(edit).toHaveBeenCalledTimes(1)
+      })
+
+      // Nothing on screen would show it otherwise.
+      it('says so when the playlist put back is not the one open', async () => {
+        const { links, edit } = await openLive()
+        await sendToEnd(0)
+        await waitFor(() => expect(edit).toHaveBeenCalledTimes(1))
+        fireEvent.click(await screen.findByTestId('source-node-h'))
+        undo()
+        await waitFor(() => expect(links()).toEqual(SEEN))
+        expect(await screen.findByText(/“Factory” is back/)).toBeInTheDocument()
+      })
     })
 
     // The entry with no file is not on screen. Left out of the order written it would be sent

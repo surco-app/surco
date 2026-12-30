@@ -44,6 +44,7 @@ export function madePlaylistIds(op: QueueOp): string[] {
 export function idsNamedBy(edit: RekordboxPlaylistEdit): string[] {
   switch (edit.kind) {
     case 'add':
+      return [edit.playlistId, ...(edit.beforeLinkId ? [edit.beforeLinkId] : [])]
     case 'rename':
     case 'delete':
       return [edit.playlistId]

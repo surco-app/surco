@@ -54,6 +54,12 @@ describe('moveSpots', () => {
     expect(spots('lie', ['b'])).toEqual([])
   })
 
+  // Tracks added from elsewhere go at the end, as a plain add does, so Return alone does that.
+  it('offers the end first when nothing in the playlist is being moved', () => {
+    expect(spots('', []).map((s) => s.after)).toEqual(['e', null])
+    expect(spots('', [])[0]).toMatchObject({ position: 6, before: null })
+  })
+
   it('offers both ends of the playlist before anything is typed', () => {
     expect(spots('', ['c']).map((s) => s.after)).toEqual([null, 'e'])
   })

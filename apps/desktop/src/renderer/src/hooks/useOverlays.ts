@@ -1,6 +1,7 @@
 import { useCallback, useState } from 'react'
 import type { SharedFlow } from '../../../shared/cueFlowPackage'
 import type { DjProgram } from '../../../shared/djProgram'
+import type { MoveList, MoveSpot } from '../lib/moveTo'
 import type { SettingsTab } from '../lib/settingsTabs'
 import type { TrackItem } from '../types'
 
@@ -38,8 +39,15 @@ export type ActiveModal =
   | { type: 'palette' }
   // The rows to move, by row key: a playlist can hold a track twice.
   | { type: 'moveTo'; rows: string[] }
+  | { type: 'addAt'; request: AddAtRequest }
   | { type: 'confirm'; confirm: ConfirmModal }
   | null
+
+export interface AddAtRequest {
+  list: MoveList
+  adding: { count: number; name: string; playlist: string }
+  onPick: (spot: MoveSpot) => void
+}
 
 export interface Overlays {
   activeModal: ActiveModal
@@ -56,6 +64,7 @@ export interface Overlays {
   openInfo: (track: TrackItem) => void
   openExport: () => void
   openMoveTo: (rows: string[]) => void
+  openAddAt: (request: AddAtRequest) => void
   openPalette: () => void
   // ⌘K from the keyboard toggles rather than opens, so a second press dismisses it.
   togglePalette: () => void
@@ -95,6 +104,10 @@ export function useOverlays(): Overlays {
   const openInfo = useCallback((track: TrackItem) => setActiveModal({ type: 'info', track }), [])
   const openExport = useCallback(() => setActiveModal({ type: 'export' }), [])
   const openMoveTo = useCallback((rows: string[]) => setActiveModal({ type: 'moveTo', rows }), [])
+  const openAddAt = useCallback(
+    (request: AddAtRequest) => setActiveModal({ type: 'addAt', request }),
+    [],
+  )
   // The palette only opens over nothing. Replacing another modal would drop the wizard
   // (which ignores Escape on purpose), a pending confirm or text typed in find & replace.
   const openPalette = useCallback(
@@ -130,6 +143,7 @@ export function useOverlays(): Overlays {
     openInfo,
     openExport,
     openMoveTo,
+    openAddAt,
     openPalette,
     togglePalette,
     openConfirm,
