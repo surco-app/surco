@@ -114,6 +114,8 @@ export function CommandPalette({
   }
 
   function onKeyDown(e: React.KeyboardEvent): void {
+    // Return and the arrows belong to a Japanese or Chinese keyboard while it composes.
+    if (e.nativeEvent.isComposing) return
     if (e.key === 'ArrowDown') {
       e.preventDefault()
       setActive((a) => Math.min(results.length - 1, a + 1))
