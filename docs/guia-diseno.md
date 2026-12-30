@@ -123,7 +123,7 @@ La línea dice una sola cosa, la última. El texto cede el ancho y se lee entero
 - **Un aviso sin acción** se queda hasta cerrarlo.
 - **Un fallo** se queda hasta cerrarlo o hasta que la misma operación sale bien. Con un mensaje en la línea se encoge a su marca, que abre un menú con el texto entero, el detalle y Copiar.
 
-La línea se dibuja en un solo sitio a la vez. Una sección a toda la ventana tapa la barra y la lleva en la fila de la pista, antes de sus botones, con el hueco reservado siempre. En la revisión de pistas una a una va abajo a la izquierda, para que el motivo se lea entero, y sus menús se abren hacia arriba. Una sección sin fila de pista la lleva en lo alto de la ventana. En el editor de cues, Intro, Espacio, Tab y Esc son de la línea y de sus menús mientras tienen el foco. Con un menú abierto, las demás teclas sin ⌘ no hacen nada. Al acabar el foco vuelve al editor.
+La línea se dibuja en un solo sitio a la vez. Una sección a toda la ventana tapa la barra y la lleva en la fila de la pista, antes de sus botones, con el hueco reservado siempre. En la revisión de pistas una a una va abajo a la izquierda, para que el motivo se lea entero, y sus menús se abren hacia arriba. Una sección sin fila de pista la lleva en lo alto de la ventana, donde se queda aunque la sección se desplace por debajo. En el editor de cues, Intro, Espacio, Tab y Esc son de la línea y de sus menús mientras tienen el foco. Con un menú abierto, las demás teclas sin ⌘ no hacen nada. Al acabar el foco vuelve al editor.
 
 Lo que se dice en una fila, una sección o un deck no lleva región hablada propia. Lo lee `ActionLineAnnouncer`, la única.
 

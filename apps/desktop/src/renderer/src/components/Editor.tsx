@@ -3254,13 +3254,18 @@ export const Editor = memo(function Editor({
                     className="fixed inset-0 origin-top-left overflow-y-auto bg-[var(--color-panel)] px-8 pt-2 pb-8 has-[[data-section-header]]:pt-14 compact:has-[[data-section-header]]:pt-8"
                     style={{ zIndex: LAYER.maximizedSection }}
                   >
+                    {/* In the room left over a section with no heading of its own, and it stays there
+                    with the section passing under it: what went wrong must not scroll out of sight.
+                    It sticks from inside the padding above it, so it goes back by as much. */}
+                    <div
+                      ref={setTopBar}
+                      data-testid="maximized-top"
+                      style={{ zIndex: LAYER.overlay }}
+                      className="sticky -top-14 -mx-8 -mt-14 mb-2 flex h-12 items-center bg-[var(--color-panel)] pr-8 pl-24 empty:hidden compact:-top-8 compact:-mt-8 compact:mb-1 compact:h-7"
+                    />
                     <SectionStripContext value="off">
                       <MaximizedTopContext value={topBar}>{lifted}</MaximizedTopContext>
                     </SectionStripContext>
-                    <div
-                      ref={setTopBar}
-                      className="absolute top-0 right-8 left-24 flex h-14 items-center empty:hidden compact:h-8"
-                    />
                   </div>,
                   document.body,
                   maximized ?? maximizeMotion.leaving,

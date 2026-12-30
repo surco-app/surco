@@ -17353,6 +17353,11 @@ describe('App maximized section', () => {
       const overlay = await screen.findByTestId('section-maximized-overlay')
       expect(within(overlay).queryByTestId('maximized-heading')).toBeNull()
       expectIn(overlay)
+      // It stays there with the section scrolled under it.
+      const top = within(overlay).getByTestId('maximized-top')
+      expectIn(top)
+      expect(overlay.firstElementChild).toBe(top)
+      expect(top).toHaveClass('sticky', '-top-14', '-mt-14', 'bg-[var(--color-panel)]')
       expect(within(overlay).getByTestId('section-maximize')).not.toHaveFocus()
       expect(document.activeElement?.closest('[data-testid="action-line"]')).toBeNull()
     })
