@@ -1145,7 +1145,7 @@ const TrackRow = memo(function TrackRow({
       <span
         ref={marksRef}
         data-testid="track-marks"
-        className="relative flex h-4 min-w-0 flex-wrap items-center gap-x-2 overflow-hidden *:h-4 before:-mr-2 before:h-4 before:w-0 before:content-['']"
+        className="relative flex h-4 min-w-0 shrink-[999] flex-wrap items-center gap-x-2 overflow-hidden *:h-4 before:-mr-2 before:h-4 before:w-0 before:content-['']"
       >
         {/* A failed tag read leaves the row showing only its file-name parse; the mark
             tells that apart from a file that genuinely carries no tags. */}
@@ -1468,12 +1468,12 @@ const TrackRow = memo(function TrackRow({
                 the spark laid over the row lands on the cell's end (see below). They take
                 at most half the cell and fold what does not fit into +N, so the title keeps
                 its room. */}
-            <span className="flex min-w-0 max-w-[50%] items-center gap-2">
+            <span className="flex min-w-0 max-w-[50%] items-center gap-2 overflow-x-clip">
               {noteMark}
               {gridMark}
               {marks}
-              {reviewPending && <span className="w-3 shrink-0" />}
             </span>
+            {reviewPending && <span data-testid="track-review-room" className="w-3 shrink-0" />}
           </span>
         )
       case 'artist':
@@ -1927,18 +1927,25 @@ const TrackRow = memo(function TrackRow({
                     data-testid="track-detail-line"
                     className={`flex h-4 items-center ${note ? 'gap-1.5' : 'gap-2'}`}
                   >
+                    {/* The marks give way first (see their shrink), then the artist, whose name
+                        the row's tooltip says whole; the key and the format never do. */}
                     <span
-                      className={ROW_DETAIL.replace(
-                        'min-w-0',
-                        note || within !== undefined ? 'min-w-[5ch]' : 'min-w-12',
-                      )}
+                      data-testid="track-detail-yielding"
+                      className={`flex h-4 min-w-0 flex-1 items-center overflow-x-clip ${note ? 'gap-1.5' : 'gap-2'}`}
                     >
-                      {artistText}
+                      <span
+                        className={ROW_DETAIL.replace(
+                          'flex-1',
+                          `grow ${note || within !== undefined ? 'basis-[5ch]' : 'basis-12'}`,
+                        )}
+                      >
+                        {artistText}
+                      </span>
+                      {lineMarks}
+                      {noteMark}
+                      {gridMark}
+                      {marks}
                     </span>
-                    {lineMarks}
-                    {noteMark}
-                    {gridMark}
-                    {marks}
                     {reviewPending && (
                       <span
                         data-testid="track-review-room"

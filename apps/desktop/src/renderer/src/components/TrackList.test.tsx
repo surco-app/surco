@@ -5539,6 +5539,26 @@ describe('a row with more marks than its line holds', () => {
     expect(screen.getByTestId('track-marks')).toHaveClass('*:h-4', 'before:h-4', 'before:w-0')
   })
 
+  // At 300 px, the list's narrowest, a grid note and the marks pushed the format off the row.
+  it('keeps the key and the format out of the part of the line that gives way', () => {
+    renderList([track({ id: 'a', autoMatched: true, meta: { key: '8A' } })], null, [], {
+      noteOf: () => ({ text: '−212 ms', title: 'off' }),
+    })
+    const yielding = screen.getByTestId('track-detail-yielding')
+    expect(yielding).toHaveClass('min-w-0', 'overflow-x-clip')
+    for (const id of ['track-artist', 'track-note', 'track-marks'])
+      expect(yielding).toContainElement(screen.getByTestId(id))
+    for (const id of ['track-key-slot', 'track-format-slot'])
+      expect(yielding).not.toContainElement(screen.getByTestId(id))
+  })
+
+  it('cuts the marks at the end of the title cell in a column row, never over the artist', () => {
+    renderList([track({ id: 'a', matchReview: true })], null, [], { player: true, columns: true })
+    const box = screen.getByTestId('track-marks').parentElement
+    expect(box).toHaveClass('overflow-x-clip')
+    expect(box).not.toContainElement(screen.getByTestId('track-review-room'))
+  })
+
   it('shows no +N while every mark fits', () => {
     renderList([track({ id: 'a', autoMatched: true })], null, [], {
       playedPaths: new Set(['/music/a.wav']),
