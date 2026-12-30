@@ -1568,6 +1568,56 @@ describe('TrackList', () => {
     expect(hoverTooltip(screen.getByTestId('track-figure'))).toBe('Melodic House & Techno')
   })
 
+  // A tag that is not a year is kept as the file holds it, and one of a sentence left the title
+  // a couple of letters.
+  it('cuts a year or a track number of any length, and tells it whole in the tooltip', () => {
+    const meta = { year: 'Late 1980s (recorded), 2019 (issued)', trackNumber: 'Side A, track 3' }
+    for (const sortBy of ['year', 'trackNumber'] as const) {
+      renderList([track({ id: 'a', meta })], null, [], { sortBy, sortDir: 'asc' })
+      expect(screen.getByTestId('track-duration-slot')).toHaveClass('max-w-[88px]')
+      expect(screen.getByText(meta[sortBy])).toHaveClass('truncate')
+      expect(hoverTooltip(screen.getByTestId('track-figure'))).toBe(meta[sortBy])
+      cleanup()
+    }
+  })
+
+  it('still names the figure on a plain year', () => {
+    renderList([track({ id: 'a', meta: { year: '1998' } })], null, [], {
+      sortBy: 'year',
+      sortDir: 'asc',
+    })
+    expect(hoverTooltip(screen.getByTestId('track-figure'))).toBe('Year')
+  })
+
+  // Without a direction of its own an Arabic genre is cut at its start.
+  it('lets the genre and the album take the direction of their own script', () => {
+    const meta = { genre: 'موسيقى إلكترونية شرقية', album: 'ليالي القاهرة' }
+    for (const sortBy of ['genre', 'album'] as const) {
+      renderList([track({ id: 'a', meta })], null, [], { sortBy, sortDir: 'asc' })
+      expect(screen.getByText(meta[sortBy])).toHaveAttribute('dir', 'auto')
+      cleanup()
+    }
+  })
+
+  // Programs write 0 for a year they do not know, and a tag of spaces drew a figure with
+  // nothing to read or click.
+  it('marks a year of 0 and a blank album as missing', () => {
+    for (const [sortBy, meta] of [
+      ['year', { year: '0' }],
+      ['album', { album: '   ' }],
+    ] as const) {
+      renderList([track({ id: 'a', meta })], null, [], { sortBy, sortDir: 'asc' })
+      expect(screen.getByTestId('track-duration-slot')).toHaveTextContent(/^–$/)
+      cleanup()
+    }
+    renderList([track({ id: 'a', meta: { year: '0' } })], null, [], {
+      player: true,
+      columns: true,
+      playerColumns: { shown: ['title', 'year'], widths: {} },
+    })
+    expect(screen.getByTestId('row-col-year')).toBeEmptyDOMElement()
+  })
+
   it('keeps the duration for a sort with no figure of its own', () => {
     renderList([track({ id: 'a', duration: 287, meta: { bpm: '124' } })], null, [], {
       sortBy: 'artist',

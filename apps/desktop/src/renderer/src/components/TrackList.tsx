@@ -589,11 +589,12 @@ export const TEXT_OF: Record<
 const FIGURE_WIDTH: Record<RowFigure, string> = {
   duration: 'min-w-[34px]',
   bpm: 'min-w-[34px]',
-  year: 'min-w-[34px]',
-  // Text of any length: only as wide as it needs, up to a limit, so the title keeps the rest.
+  // Text of any length: only as wide as it needs, up to a limit, so the title keeps the rest. A
+  // year and a track number are text too, kept as the file holds them.
+  year: 'min-w-[34px] max-w-[88px]',
   genre: 'max-w-[88px]',
   album: 'max-w-[88px]',
-  trackNumber: 'min-w-[34px]',
+  trackNumber: 'min-w-[34px] max-w-[88px]',
   loudness: 'min-w-[34px]',
   rating: 'min-w-[60px]',
   dateAdded: 'min-w-[52px]',
@@ -1386,21 +1387,32 @@ const TrackRow = memo(function TrackRow({
   const addedText =
     addedAt !== undefined &&
     new Intl.DateTimeFormat(i18n.language, { dateStyle: 'short' }).format(addedAt)
+  const year = /^\s*0*\s*$/.test(t.meta.year) ? '' : t.meta.year
+  const figureText =
+    figure === 'year'
+      ? year
+      : figure === 'genre' || figure === 'album' || figure === 'trackNumber'
+        ? t.meta[figure].trim()
+        : ''
   const figureShown = (): React.ReactNode => {
     switch (figure) {
       case 'duration':
         return duration
       case 'bpm':
         return bpm !== null && Math.round(bpm)
-      case 'year':
-        return t.meta.year
       case 'rating':
         return ratingStars
+      case 'year':
       case 'genre':
       case 'album':
-        return t.meta[figure] && <span className="truncate">{t.meta[figure]}</span>
       case 'trackNumber':
-        return t.meta.trackNumber
+        return (
+          figureText && (
+            <span dir="auto" className="truncate">
+              {figureText}
+            </span>
+          )
+        )
       case 'loudness':
         return t.lufs !== undefined && formatDb(t.lufs, i18n.language)
       case 'dateAdded':
@@ -1496,7 +1508,7 @@ const TrackRow = memo(function TrackRow({
       case 'year':
         return (
           <span key={id} data-testid="row-col-year" className={OPTIONAL_FIGURE}>
-            {t.meta.year}
+            {year}
           </span>
         )
       case 'time':
@@ -1910,7 +1922,11 @@ const TrackRow = memo(function TrackRow({
                           {figureValue}
                           <Tooltip
                             label={
-                              ((figure === 'genre' || figure === 'album') && t.meta[figure]) ||
+                              // A full date is the longest that always fits the slot.
+                              ((figure === 'genre' ||
+                                figure === 'album' ||
+                                figureText.length > '2004-03-12'.length) &&
+                                figureText) ||
                               tr(figure === 'genre' ? 'fields.genre' : `sidebar.sort.${figure}`)
                             }
                             align="end"
