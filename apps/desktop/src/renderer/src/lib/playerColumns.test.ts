@@ -15,7 +15,7 @@ describe('player columns', () => {
   // shows it to anyone who never touched the menu, next to the columns the list always had.
   it('draws the preview and the usual columns for a user who never picked columns', () => {
     expect(gridTemplate(shownColumns(undefined), {})).toBe(
-      '2rem 1.75rem minmax(0,8rem) minmax(8rem,3fr) minmax(5rem,2fr) minmax(0,1.25fr) 3.5rem 4.75rem 4.5rem 1.5rem 7rem',
+      '2rem 1.75rem minmax(0,8rem) minmax(8rem,3fr) minmax(5rem,2fr) minmax(min(3.5rem,max(0rem,100% - 47rem)),1.25fr) 3.5rem 4.75rem 4.5rem 1.5rem 7rem',
     )
   })
 
@@ -79,7 +79,7 @@ describe('player columns', () => {
   // right-hand columns. The optional ones give way after the text columns; the core ones never do.
   it('lets the optional figure columns give way and keeps the core ones fixed', () => {
     const all = shownColumns(MENU_GROUPS.flat())
-    const tracks = gridTemplate(all, {}).split(' ')
+    const tracks = gridTemplate(all, {}).split(/ (?![^(]*\))/)
     const at = (id: string): string => tracks[all.indexOf(id as never)]
     expect(at('preview')).toBe('minmax(0,8rem)')
     for (const id of ['year', 'rating', 'fileType', 'bitrate', 'sampleRate', 'dateAdded', 'plays'])
@@ -103,6 +103,27 @@ describe('player columns', () => {
     })
     expect(grid).toContain('minmax(8rem,300px)')
     expect(grid).toContain('minmax(5rem,200px)')
+  })
+
+  // At two letters a genre says nothing, so the preview makes room for it, down to half
+  // of its own width: a wave gone from the row would be a worse loss than the genre.
+  it('keeps a genre readable out of the room of the preview', () => {
+    expect(gridTemplate(['order', 'cover', 'preview', 'title', 'genre', 'time'], {})).toContain(
+      'minmax(min(3.5rem,max(0rem,100% - 21.75rem)),1.25fr)',
+    )
+  })
+
+  // Taken from the stars it cut the fifth one, and a track rated five read as four.
+  it('leaves the figure columns whole before the genre takes any room', () => {
+    expect(gridTemplate(['order', 'cover', 'title', 'genre', 'rating'], {})).toContain(
+      'minmax(min(3.5rem,max(0rem,100% - 18.25rem)),1.25fr)',
+    )
+  })
+
+  it('holds a genre fitted narrower than that to the width the DJ gave it', () => {
+    expect(gridTemplate(['order', 'cover', 'title', 'genre'], { genre: 40 })).toContain(
+      'minmax(min(40px,3.5rem,max(0rem,100% - 13.25rem)),40px)',
+    )
   })
 
   // Hiding the key hides the type icon that rides with it.

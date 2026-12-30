@@ -130,12 +130,11 @@ const OPTIONAL_WIDTH: Partial<Record<PlayerColumnId, string>> = {
   plays: '4.25rem',
 }
 
-// Every text column but the title and the artist has a floor of 0, so when the room runs short
-// they give way first, then the artist, and the title last.
+// Every text column but the title, the artist and the genre has a floor of 0, so when the room
+// runs short they give way first, then the artist, and the title last.
 const FLEX_WIDTH: Partial<Record<PlayerColumnId, string>> = {
   title: 'minmax(8rem,3fr)',
   artist: 'minmax(5rem,2fr)',
-  genre: 'minmax(0,1.25fr)',
   album: 'minmax(0,1.5fr)',
   label: 'minmax(0,1fr)',
   remixer: 'minmax(0,1fr)',
@@ -145,6 +144,25 @@ const FLEX_WIDTH: Partial<Record<PlayerColumnId, string>> = {
 
 // A fitted title or artist keeps its floor: fitting must not let the title give way before the rest.
 const FLOOR: Partial<Record<PlayerColumnId, string>> = { title: '8rem', artist: '5rem' }
+
+// The genre's floor, taken from the preview alone: two letters of a genre say nothing, but nor does
+// a cut star or date. It is only the room the other columns, half the preview and the gaps leave
+// (COLUMN_ROW's gap-2), so it never pushes the last column off the row.
+const GENRE_FLOOR_REM = 3.5
+const PREVIEW_KEPT_REM = 4
+const GAP_REM = 0.5
+
+function genreFloor(shown: readonly PlayerColumnId[], fitted?: number): string {
+  const held = shown.reduce(
+    (sum, id) =>
+      id === 'preview'
+        ? sum + PREVIEW_KEPT_REM
+        : sum + Number.parseFloat(FIXED_WIDTH[id] ?? OPTIONAL_WIDTH[id] ?? FLOOR[id] ?? '0'),
+    (shown.length - 1) * GAP_REM,
+  )
+  const most = fitted === undefined ? '' : `${fitted}px,`
+  return `min(${most}${GENRE_FLOOR_REM}rem,max(0rem,100% - ${held}rem))`
+}
 
 export function gridTemplate(
   shown: readonly PlayerColumnId[],
@@ -157,6 +175,8 @@ export function gridTemplate(
       const optional = OPTIONAL_WIDTH[id]
       if (optional) return `minmax(0,${optional})`
       const fitted = widths[id]
+      if (id === 'genre')
+        return `minmax(${genreFloor(shown, fitted)},${fitted === undefined ? '1.25fr' : `${fitted}px`})`
       if (fitted === undefined) return FLEX_WIDTH[id]
       return `minmax(${FLOOR[id] ?? '0'},${fitted}px)`
     })
