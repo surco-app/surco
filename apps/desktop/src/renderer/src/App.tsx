@@ -35,6 +35,7 @@ import { EMBEDDING_TOTAL_MB } from '../../shared/embeddingAssets'
 import { errorWithKey } from '../../shared/errorKeys'
 import { SAME_CLOCK_FILE } from '../../shared/gridEdit'
 import type { GridReviewEntry } from '../../shared/gridReview'
+import type { LostTrack } from '../../shared/lostFiles'
 import { MATCHING_ID } from '../../shared/matching'
 import { pairsOfBlocks } from '../../shared/matchingBlocks'
 import { type PairSuggestion, pairKey } from '../../shared/matchingSuggestions'
@@ -99,6 +100,7 @@ import { Confetti } from './components/Confetti'
 import { DjCloseConfirm } from './components/DjCloseConfirm'
 import { EmptyDisc } from './components/EmptyDisc'
 import { ErrorBoundary } from './components/ErrorBoundary'
+import { LostFilesList } from './components/LostFilesList'
 import { MatchingCreate } from './components/MatchingCreate'
 import {
   MatchingSuggestions,
@@ -164,6 +166,7 @@ import { useLibraryCopyVerdicts } from './hooks/useLibraryCopyVerdicts'
 import { useLibraryHeld } from './hooks/useLibraryHeld'
 import { useListNavigation } from './hooks/useListNavigation'
 import { useListReviewNotice } from './hooks/useListReviewNotice'
+import { useLostFiles } from './hooks/useLostFiles'
 import {
   type MatchingAction,
   type MatchingEdit,
@@ -300,6 +303,7 @@ import {
 } from './lib/libraryCopy'
 import { librarySourceOf } from './lib/librarySource'
 import { listReviewSource } from './lib/listReviewSource'
+import { linksOfLost, lostInView } from './lib/lostFilesView'
 import {
   type MatchingPartner,
   matchingSuggestionSourceOf,
@@ -7451,8 +7455,28 @@ export default function App(): React.JSX.Element {
     () => (fixedNode ? (node: SourceNode) => fixedNode(node, treeTop.has(node.id)) : undefined),
     [fixedNode, treeTop],
   )
-  const [lostFiles, setLostFiles] = useState<DjProgram | null>(null)
-  const openLostFiles = useStableCallback(() => setLostFiles(sourceProgram))
+  const [lostFiles, setLostFiles] = useState<{
+    program: DjProgram
+    ids?: ReadonlySet<string>
+  } | null>(null)
+  const openLostFiles = useStableCallback(() => {
+    if (sourceProgram) setLostFiles({ program: sourceProgram })
+  })
+  const repairLost = useStableCallback((picked: LostTrack[]) => {
+    if (sourceProgram)
+      setLostFiles({ program: sourceProgram, ids: new Set(picked.map((t) => t.contentId)) })
+  })
+  const showsLost = sourceProgram !== null && filterSelection.attention === 'lostFiles'
+  const lostRead = useLostFiles(sourceProgram, showsLost)
+  const lostTracks = useMemo(() => {
+    // The entries of a playlist on its way are not known yet, and all the library is not them.
+    if (!lostRead.data || (browser.playlist && !browser.entries)) return undefined
+    return lostInView(
+      lostRead.data.tracks,
+      browser.playlist ? (browser.entries ?? null) : null,
+      search,
+    )
+  }, [lostRead.data, browser.playlist, browser.entries, search])
   const [pasteTracklist, setPasteTracklist] = useState<PasteTracklistOpening | null>(null)
   const openPasteTracklist = useStableCallback((node: SourceNode, create: boolean) =>
     setPasteTracklist({ node, create }),
@@ -7805,6 +7829,20 @@ export default function App(): React.JSX.Element {
       onConfirm: remove,
     })
   }
+  const removeLost = useStableCallback((picked: LostTrack[]) => {
+    const playlist = removablePlaylist
+    if (!playlist || !sourceProgram) return
+    const links = linksOfLost(picked, browser.entries ?? [])
+    const remove = (): void => void removeFromRekordbox(links)
+    if (links.length < 2) return remove()
+    overlays.openConfirm({
+      title: tr('confirm.removeFromPlaylistTitle', { count: links.length, name: playlist.name }),
+      message: tr('confirm.removeFromPlaylistMessage', { program: LIBRARY_NAME[sourceProgram] }),
+      confirmLabel: tr('confirm.removeFromPlaylistConfirm'),
+      destructive: true,
+      onConfirm: remove,
+    })
+  })
   // Inside a playlist the program can edit, taking a track out means out of that playlist,
   // whichever way it is asked; the list in Surco is only a view of it. There the removal goes
   // by row, as in the program; everywhere else a row is its track.
@@ -9376,6 +9414,7 @@ export default function App(): React.JSX.Element {
                                   }
                                 : undefined
                             }
+                            lostCount={lostTracks?.length}
                             formatTally={formatTally}
                             filterFacets={filterFacets}
                             sortBy={sortBy}
@@ -9458,13 +9497,42 @@ export default function App(): React.JSX.Element {
                             {/* The region stays and its words are a new node per answer: a
                                 screen reader speaks a live region only when it changes, and
                                 another search with the same count is still a new answer. */}
-                            {announcedResults?.narrowed && (
-                              <span key={announcedResults.key}>
-                                {tr('pasteTracklist.count', { count: announcedResults.count })}
-                              </span>
-                            )}
+                            {showsLost
+                              ? lostTracks && (
+                                  <span key={`lost|${searchedKey}`}>
+                                    {tr('pasteTracklist.count', { count: lostTracks.length })}
+                                  </span>
+                                )
+                              : announcedResults?.narrowed && (
+                                  <span key={announcedResults.key}>
+                                    {tr('pasteTracklist.count', { count: announcedResults.count })}
+                                  </span>
+                                )}
                           </p>
-                          {visibleTracks.length === 0 ? (
+                          {showsLost ? (
+                            <LostFilesList
+                              key={openList}
+                              tracks={lostTracks}
+                              failed={lostRead.isError}
+                              // Counted over the whole library, not over the open playlist.
+                              away={
+                                !browser.playlist || browser.playlist.id === ALL_TRACKS_ID
+                                  ? (lostRead.data?.away ?? 0)
+                                  : 0
+                              }
+                              onRepair={repairLost}
+                              remove={
+                                removablePlaylist
+                                  ? {
+                                      label: tr('sources.menu.removeFrom', {
+                                        name: removablePlaylist.name,
+                                      }),
+                                      onRemove: removeLost,
+                                    }
+                                  : undefined
+                              }
+                            />
+                          ) : visibleTracks.length === 0 ? (
                             filesAway ? (
                               // Every track of the playlist is gone, as when its NAS or drive
                               // is unplugged: there is no search or filter to clear here.
@@ -10042,9 +10110,7 @@ export default function App(): React.JSX.Element {
               </ModalExit>
               <ModalExit>{smartTree.modal && <SmartListModal {...smartTree.modal} />}</ModalExit>
               <ModalExit>
-                {lostFiles && (
-                  <LostFilesModal program={lostFiles} onClose={() => setLostFiles(null)} />
-                )}
+                {lostFiles && <LostFilesModal {...lostFiles} onClose={() => setLostFiles(null)} />}
               </ModalExit>
               <ModalExit>
                 {pasteTracklist && editableSource && (

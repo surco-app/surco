@@ -1,6 +1,7 @@
 import type { Dirent } from 'node:fs'
-import { readdir } from 'node:fs/promises'
-import { basename, dirname, extname, isAbsolute } from 'node:path'
+import { readdir, stat } from 'node:fs/promises'
+import { homedir } from 'node:os'
+import { basename, dirname, extname, isAbsolute, sep } from 'node:path'
 import type { DjProgram } from '../shared/djProgram'
 import type { LostFiles, LostMatch, LostRepair, LostSearch, LostTrack } from '../shared/lostFiles'
 import type { CollectionTrack } from '../shared/types'
@@ -74,10 +75,34 @@ async function whereabouts(paths: string[]): Promise<(path: string) => Whereabou
   }
 }
 
+const isThere = (folder: string): Promise<boolean> =>
+  inDiskQueue(
+    folder,
+    async () => {
+      try {
+        return (await stat(folder)).isDirectory()
+      } catch {
+        return false
+      }
+    },
+    { urgent: true },
+  )
+
 type WithPath = CollectionTrack & { path: string }
 // A streaming track has an address of its service where the others have a file.
 const withPath = (t: CollectionTrack): t is WithPath =>
   t.path !== null && isAbsolute(t.path) && AUDIO_EXTS.has(extname(t.path).toLowerCase())
+
+// The top of a drive or the home folder: walking it to look for one file would read it all.
+const tooWide = (folder: string): boolean =>
+  dirname(folder) === folder || dirname(folder) === '/Volumes' || folder === homedir()
+
+function outermost(folders: string[]): string[] {
+  const kept: string[] = []
+  for (const f of [...new Set(folders)].sort((a, b) => a.length - b.length))
+    if (!kept.some((k) => f.startsWith(k + sep))) kept.push(f)
+  return kept
+}
 
 export function createLostFiles(deps: LostFilesDeps) {
   // What the last search of each program found. The window asks for tracks by id and the files
@@ -118,6 +143,83 @@ export function createLostFiles(deps: LostFilesDeps) {
     return !differs(tags?.title, track.title) || sameArtist
   }
 
+  // Two searches can overlap, as when the window closes on one and opens again: only the last
+  // one started says what may be repaired. Its turn is taken before anything is awaited.
+  const lastSearch = new Map<DjProgram, object>()
+  const takeTurn = (program: DjProgram): object => {
+    const turn = {}
+    lastSearch.set(program, turn)
+    return turn
+  }
+
+  const match = async (
+    program: DjProgram,
+    folders: string[],
+    ids: string[] | undefined,
+    kept: Map<string, FileMove>,
+    turn: object,
+  ): Promise<Pick<LostSearch, 'matches' | 'unread'>> => {
+    if (lastSearch.get(program) === turn) found.set(program, kept)
+    let unread: string | undefined
+    const [{ rows, lost: all }, walked] = await Promise.all([
+      lostOf(program, seen.get(program)),
+      Promise.all(
+        folders.map((folder) =>
+          collectAudio(folder, undefined, (dir) => {
+            unread ??= dir
+          }),
+        ),
+      ),
+    ])
+    if (unread !== undefined) return { matches: {}, unread }
+    const byName = new Map<string, string[]>()
+    for (const file of walked.flat())
+      byName.set(nameOf(file), [...(byName.get(nameOf(file)) ?? []), file])
+    const asked = new Set(ids ?? all.map((t) => t.contentId))
+    // A track not asked for can still claim the file of one that was.
+    const names = new Set(all.filter((t) => asked.has(t.contentId)).map((t) => nameOf(t.path)))
+    const lost = all.filter((t) => !kept.has(t.contentId) && names.has(nameOf(t.path)))
+    const lostIds = new Set(all.map((t) => t.contentId))
+    const played = new Set(
+      [
+        ...rows.filter((r) => !lostIds.has(r.contentId)).map((r) => r.path),
+        ...[...kept.values()].map((m) => m.to),
+        ...deps.taken(),
+      ].map(spelled),
+    )
+    const matches: Record<string, LostMatch> = {}
+    const claims = new Map<string, string[]>()
+    await eachOf(lost, async (track) => {
+      const named = byName.get(nameOf(track.path)) ?? []
+      const same: string[] = []
+      for (const file of named) if (await sameSong(track, file)) same.push(file)
+      if (same.length === 1) {
+        const [path] = same
+        matches[track.contentId] = played.has(spelled(path))
+          ? { state: 'used' }
+          : { state: 'found', path }
+        claims.set(path, [...(claims.get(path) ?? []), track.contentId])
+      } else
+        matches[track.contentId] = {
+          state: same.length > 1 ? 'several' : named.length > 0 ? 'different' : 'none',
+        }
+    })
+    for (const claimed of claims.values())
+      if (claimed.length > 1)
+        for (const id of claimed)
+          if (matches[id].state === 'found') matches[id] = { state: 'several' }
+    const moves = new Map(kept)
+    for (const { contentId, path } of lost) {
+      const m = matches[contentId]
+      if (asked.has(contentId) && m.state === 'found')
+        moves.set(contentId, { from: path, to: m.path })
+    }
+    if (lastSearch.get(program) === turn) found.set(program, moves)
+    return {
+      matches: Object.fromEntries(Object.entries(matches).filter(([id]) => asked.has(id))),
+    }
+  }
+
   return {
     async list(program: DjProgram): Promise<LostFiles> {
       const { lost, away } = await lostOf(program)
@@ -138,53 +240,52 @@ export function createLostFiles(deps: LostFilesDeps) {
       }
     },
 
-    async search(program: DjProgram, folder: string): Promise<LostSearch> {
-      found.delete(program)
-      let unread: string | undefined
-      const [{ rows, lost }, files] = await Promise.all([
-        lostOf(program, seen.get(program)),
-        collectAudio(folder, undefined, (dir) => {
-          unread ??= dir
-        }),
-      ])
-      if (unread !== undefined) return { folder, matches: {}, unread }
-      const byName = new Map<string, string[]>()
-      for (const file of files)
-        byName.set(nameOf(file), [...(byName.get(nameOf(file)) ?? []), file])
-      const lostIds = new Set(lost.map((t) => t.contentId))
-      const played = new Set(
-        [...rows.filter((r) => !lostIds.has(r.contentId)).map((r) => r.path), ...deps.taken()].map(
-          spelled,
-        ),
+    // What was found before stays for the tracks not asked for now, so the DJ can look for the
+    // rest in one folder after another.
+    async search(program: DjProgram, folder: string, ids?: string[]): Promise<LostSearch> {
+      const turn = takeTurn(program)
+      const kept = new Map(ids ? found.get(program) : [])
+      for (const id of ids ?? []) kept.delete(id)
+      return { folder, ...(await match(program, [folder], ids, kept, turn)) }
+    },
+
+    async searchBefore(
+      program: DjProgram,
+      ids: string[],
+    ): Promise<Pick<LostSearch, 'matches' | 'unread'>> {
+      const turn = takeTurn(program)
+      const asked = new Set(ids)
+      const { lost } = await lostOf(program, seen.get(program))
+      const folderOf = new Map(
+        lost.filter((t) => asked.has(t.contentId)).map((t) => [t.contentId, dirname(t.path)]),
       )
-      const matches: Record<string, LostMatch> = {}
-      const claims = new Map<string, string[]>()
-      await eachOf(lost, async (track) => {
-        const named = byName.get(nameOf(track.path)) ?? []
-        const same: string[] = []
-        for (const file of named) if (await sameSong(track, file)) same.push(file)
-        if (same.length === 1) {
-          const [path] = same
-          matches[track.contentId] = played.has(spelled(path))
-            ? { state: 'used' }
-            : { state: 'found', path }
-          claims.set(path, [...(claims.get(path) ?? []), track.contentId])
-        } else
-          matches[track.contentId] = {
-            state: same.length > 1 ? 'several' : named.length > 0 ? 'different' : 'none',
-          }
-      })
-      for (const ids of claims.values())
-        if (ids.length > 1)
-          for (const id of ids)
-            if (matches[id].state === 'found') matches[id] = { state: 'several' }
-      const moves = new Map<string, FileMove>()
-      for (const { contentId, path } of lost) {
-        const match = matches[contentId]
-        if (match.state === 'found') moves.set(contentId, { from: path, to: match.path })
+      const there = new Set<string>()
+      await eachOf(
+        [...new Set(folderOf.values())].filter((f) => !tooWide(f)),
+        async (f) => {
+          if (await isThere(f)) there.add(f)
+        },
+      )
+      const { matches, unread } = await match(program, outermost([...there]), ids, new Map(), turn)
+      return {
+        ...(unread !== undefined && { unread }),
+        // Nobody looked in a folder that is gone, so nothing is said of its tracks.
+        matches: Object.fromEntries(
+          Object.entries(matches).filter(
+            ([id, m]) => m.state !== 'none' || there.has(folderOf.get(id) ?? ''),
+          ),
+        ),
       }
-      found.set(program, moves)
-      return { folder, matches }
+    },
+
+    async folderNear(program: DjProgram, ids: string[]): Promise<string | undefined> {
+      const asked = new Set(ids)
+      const { lost } = await lostOf(program, seen.get(program))
+      const track = lost.find((t) => asked.has(t.contentId))
+      if (!track) return undefined
+      for (let at = dirname(track.path); dirname(at) !== at; at = dirname(at))
+        if (await isThere(at)) return at
+      return undefined
     },
 
     async repair(program: DjProgram, ids: string[]): Promise<Record<string, LostRepair>> {

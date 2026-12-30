@@ -95,6 +95,7 @@ Verde, ámbar y rojo (`good`, `warn`, `danger`) solo dicen un estado. Nunca ador
 | Avisar de que hay más abajo | `ScrollFade`, con `useScrollAffordance` | `components/ScrollFade.tsx` |
 | Título y cierre de una ventana | `ModalHeader`, `ModalCloseButton` | `components/ModalHeader.tsx` |
 | Preguntar antes de algo sin vuelta atrás | `ConfirmDialog` | `components/ConfirmDialog.tsx` |
+| Una pista que el programa conoce y no tiene archivo, con la ruta donde estaba en el sitio de la onda. Solo se repara o se quita | `LostFilesList` | `components/LostFilesList.tsx` |
 | Contar una selección de varias pistas, una fila por estado | `BatchRow` | `components/BatchRow.tsx` |
 | Una sección a toda la ventana | `MaximizedSection` | `components/MaximizedSection.tsx` |
 | Decir de qué pista es lo que tapa la lista y el editor | `TrackHeading` | `components/TrackHeading.tsx` |

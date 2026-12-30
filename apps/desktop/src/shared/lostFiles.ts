@@ -3,6 +3,7 @@ import type { CollectionTrack } from './types'
 
 export const LOST_FILES_LIST = 'lostFiles:list'
 export const LOST_FILES_SEARCH = 'lostFiles:search'
+export const LOST_FILES_SEARCH_BEFORE = 'lostFiles:searchBefore'
 export const LOST_FILES_REPAIR = 'lostFiles:repair'
 
 export interface LostTrack
@@ -40,7 +41,10 @@ export type LostRepair = 'repaired' | 'waiting' | 'failed'
 
 export interface LostFilesApi {
   list: (program: DjProgram) => Promise<LostFiles>
-  // Asks for a folder and looks in it; null when none was picked.
-  search: (program: DjProgram) => Promise<LostSearch | null>
+  // Looks in the folders those tracks had their files in, and forgets what was found before.
+  searchBefore: (program: DjProgram, ids: string[]) => Promise<Omit<LostSearch, 'folder'>>
+  // Asks for a folder and looks in it for those tracks; null when none was picked. What was
+  // found for the others stays.
+  search: (program: DjProgram, ids: string[]) => Promise<LostSearch | null>
   repair: (program: DjProgram, ids: string[]) => Promise<Record<string, LostRepair>>
 }

@@ -3675,9 +3675,10 @@ function registerIpc(): void {
         await programQueues[program].applyNow()
       },
     }),
-    async () => {
+    async (startAt) => {
       const { canceled, filePaths } = await dialog.showOpenDialog({
         title: createMenuT(menuLocale())('dialogLostFiles'),
+        ...(startAt !== undefined && { defaultPath: startAt }),
         properties: ['openDirectory'],
       })
       return canceled ? null : (filePaths[0] ?? null)

@@ -383,6 +383,7 @@ const NOT_A_MENU = new Set([
   'components/Tooltip.tsx: tooltip',
 ])
 const OPENS_AT_ONCE = new Set([
+  'components/LostFilesList.tsx: lost-menu',
   'components/CueDeck.tsx: cues-pad-colours',
   'components/CuesSection.tsx: cues-menu',
   'components/MetaMoreMenu.tsx: meta-more-submenu',

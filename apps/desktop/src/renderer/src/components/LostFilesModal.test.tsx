@@ -19,11 +19,12 @@ const track = (id: string, extra: Partial<LostTrack> = {}): LostTrack => ({
   ...extra,
 })
 
-function open(lists: LostFiles[], api: Partial<LostFilesApi> = {}) {
+function open(lists: LostFiles[], api: Partial<LostFilesApi> = {}, ids?: string[]) {
   const onClose = vi.fn()
   const list = vi.fn(async () => (lists.length > 1 ? lists.shift() : lists[0]) as LostFiles)
   const lostFiles: LostFilesApi = {
     list,
+    searchBefore: async () => ({ matches: {} }),
     search: async () => null,
     repair: async () => ({}),
     ...api,
@@ -31,7 +32,7 @@ function open(lists: LostFiles[], api: Partial<LostFilesApi> = {}) {
   installApi({ lostFiles })
   render(
     <QueryClientProvider client={new QueryClient()}>
-      <LostFilesModal program="engine" onClose={onClose} />
+      <LostFilesModal program="engine" ids={ids && new Set(ids)} onClose={onClose} />
     </QueryClientProvider>,
   )
   return onClose
@@ -86,17 +87,16 @@ describe('LostFilesModal', () => {
   })
 
   it('says a repair waits for the program to close and does not offer it again', async () => {
-    open([{ tracks: [track('1', { waiting: true })], away: 0 }], {
-      search: async () => ({
-        folder: '/new',
-        matches: { 1: { state: 'found', path: '/new/1.mp3' } },
-      }),
-    })
+    const searchBefore = vi.fn<LostFilesApi['searchBefore']>(async () => ({
+      matches: { 1: { state: 'found', path: '/new/1.mp3' } },
+    }))
+    open([{ tracks: [track('1', { waiting: true })], away: 0 }], { searchBefore })
     expect(await screen.findByTestId('lost-files-row-1')).toHaveTextContent(
       'Se aplica al cerrar Engine DJ',
     )
-    fireEvent.click(screen.getByTestId('lost-files-search'))
-    await waitFor(() => expect(screen.getByTestId('lost-files-search')).toBeEnabled())
+    // Its file is already known: there is nothing left to look for.
+    expect(screen.getByTestId('lost-files-search')).toBeDisabled()
+    expect(searchBefore).not.toHaveBeenCalled()
     expect(screen.queryByTestId('lost-files-repair')).toBeNull()
   })
 
@@ -124,20 +124,67 @@ describe('LostFilesModal', () => {
     expect(screen.getByTestId('lost-files-row-1')).toHaveTextContent('/old/1.mp3')
   })
 
-  // Gone while the library is written, the window could never say how the repair ended.
-  it('closes with Esc, but not while it works', async () => {
+  // Gone while the library is written, the window could never say how the repair ended. A search
+  // writes nothing, and on a slow drive it held the DJ in the window for as long as it took.
+  it('closes with Esc while it searches, but not while it repairs', async () => {
     let finish = (): void => {}
     const onClose = open([{ tracks: [track('1')], away: 0 }], {
-      search: () => new Promise((resolve) => (finish = () => resolve(null))),
+      searchBefore: async () => ({ matches: { 1: { state: 'found', path: '/old/x/1.mp3' } } }),
+      repair: () => new Promise((resolve) => (finish = () => resolve({ 1: 'failed' }))),
     })
-    await screen.findByTestId('lost-files-row-1')
-    fireEvent.click(screen.getByTestId('lost-files-search'))
+    fireEvent.click(await screen.findByTestId('lost-files-repair'))
     fireEvent.keyDown(window, { key: 'Escape' })
     expect(onClose).not.toHaveBeenCalled()
     finish()
     await waitFor(() => expect(screen.getByTestId('lost-files-search')).toBeEnabled())
+    cleanup()
+    const searching = open([{ tracks: [track('1')], away: 0 }], {
+      searchBefore: () => new Promise(() => {}),
+    })
+    await screen.findByTestId('lost-files-row-1')
     fireEvent.keyDown(window, { key: 'Escape' })
-    expect(onClose).toHaveBeenCalledOnce()
+    expect(searching).toHaveBeenCalledOnce()
+  })
+
+  // Asked first for a folder, the DJ had to point Surco at a place its own library named.
+  it('looks where the files were as it opens, and asks for a folder only for the rest', async () => {
+    const searchBefore = vi.fn<LostFilesApi['searchBefore']>(async () => ({
+      matches: { 2: { state: 'found', path: '/old/deep/2.mp3' }, 1: { state: 'none' } },
+    }))
+    const search = vi.fn<LostFilesApi['search']>(async () => ({
+      folder: '/new',
+      matches: { 1: { state: 'found', path: '/new/1.mp3' } },
+    }))
+    open([{ tracks: [track('1'), track('2')], away: 0 }], { searchBefore, search })
+    await waitFor(() =>
+      expect(screen.getByTestId('lost-files-row-2')).toHaveTextContent('/old/deep/2.mp3'),
+    )
+    expect(searchBefore.mock.calls).toEqual([['engine', ['1', '2']]])
+    expect(screen.getByTestId('lost-files-repair')).toHaveTextContent('Reparar 1 pista')
+    fireEvent.click(screen.getByTestId('lost-files-search'))
+    await waitFor(() =>
+      expect(screen.getByTestId('lost-files-repair')).toHaveTextContent('Reparar 2 pistas'),
+    )
+    expect(search).toHaveBeenCalledWith('engine', ['1'])
+  })
+
+  it('holds only the tracks picked in the list, and says when those are repaired', async () => {
+    const lists = [
+      { tracks: [track('1'), track('2')], away: 3 },
+      { tracks: [track('2')], away: 3 },
+    ]
+    open(
+      lists,
+      {
+        searchBefore: async () => ({ matches: { 1: { state: 'found', path: '/old/x/1.mp3' } } }),
+        repair: async () => ({ 1: 'repaired' }),
+      },
+      ['1'],
+    )
+    fireEvent.click(await screen.findByTestId('lost-files-repair'))
+    expect(screen.queryByTestId('lost-files-row-2')).toBeNull()
+    expect(screen.queryByTestId('lost-files-away')).toBeNull()
+    expect(await screen.findByTestId('lost-files-none')).toHaveTextContent('1 pista reparada')
   })
 
   it('names the folder it could not read', async () => {
@@ -145,6 +192,23 @@ describe('LostFilesModal', () => {
       search: async () => ({ folder: '/new', matches: {}, unread: '/new/shut' }),
     })
     await screen.findByTestId('lost-files-row-1')
+    fireEvent.click(screen.getByTestId('lost-files-search'))
+    await waitFor(() =>
+      expect(screen.getByTestId('lost-files-done')).toHaveTextContent('/new/shut'),
+    )
+    expect(screen.queryByTestId('lost-files-repair')).toBeNull()
+  })
+
+  // The search that could not read the folder forgot what it was asked for: offering the file
+  // of the repair that failed again would only fail again.
+  it('does not offer again a repair that failed when the next folder could not be read', async () => {
+    open([{ tracks: [track('1')], away: 0 }], {
+      searchBefore: async () => ({ matches: { 1: { state: 'found', path: '/old/x/1.mp3' } } }),
+      repair: async () => ({ 1: 'failed' }),
+      search: async () => ({ folder: '/new', matches: {}, unread: '/new/shut' }),
+    })
+    fireEvent.click(await screen.findByTestId('lost-files-repair'))
+    await waitFor(() => expect(screen.getByTestId('lost-files-search')).toBeEnabled())
     fireEvent.click(screen.getByTestId('lost-files-search'))
     await waitFor(() =>
       expect(screen.getByTestId('lost-files-done')).toHaveTextContent('/new/shut'),
