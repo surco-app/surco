@@ -4,6 +4,8 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   SMART_ADDED_FIELD,
+  SMART_DURATION_FIELD,
+  SMART_FORMAT_FIELD,
   SMART_PLAYS_FIELD,
   type SmartList,
   type SmartListCounts,
@@ -99,6 +101,70 @@ const LIST: SmartList = {
   links: {},
 }
 
+describe('rules on the length and the format', () => {
+  // 7 could be seven seconds: written 7:00, what the rule will match is plain before saving.
+  it('writes a bare number of minutes as a length, on leaving the field and on saving', async () => {
+    const { onSave } = renderModal()
+    type('smart-name', 'Long')
+    pick('smart-rule-0-field', SMART_DURATION_FIELD)
+    expect(optionsOf('smart-rule-0-op')).toEqual(['gt', 'lt', 'between'])
+    type('smart-rule-0-value', '7')
+    fireEvent.blur(screen.getByTestId('smart-rule-0-value'))
+    expect(screen.getByTestId('smart-rule-0-value')).toHaveValue('7:00')
+    type('smart-rule-0-value', '8')
+    submit()
+    await waitFor(() =>
+      expect(onSave).toHaveBeenCalledWith({
+        name: 'Long',
+        match: 'all',
+        rules: [{ field: SMART_DURATION_FIELD, op: 'gt', value: '8:00' }],
+      }),
+    )
+  })
+
+  // The refusal goes once what was sent changes, and leaving a field changes nothing.
+  it('keeps the refused save on screen when a field is left as it was', async () => {
+    renderModal({ onSave: () => Promise.reject(new Error('disk')) })
+    type('smart-name', 'Long')
+    pick('smart-rule-0-field', SMART_DURATION_FIELD)
+    type('smart-rule-0-value', '7:00')
+    submit()
+    await screen.findByTestId('smart-save-failed')
+    fireEvent.blur(screen.getByTestId('smart-rule-0-value'))
+    expect(screen.getByTestId('smart-save-failed')).toBeInTheDocument()
+  })
+
+  it('marks what is no length and does not save it', () => {
+    renderModal()
+    type('smart-name', 'Long')
+    pick('smart-rule-0-field', SMART_DURATION_FIELD)
+    type('smart-rule-0-value', '6:75')
+    expect(screen.getByTestId('smart-rule-0-value')).toHaveAccessibleName('Not a length')
+    expect(screen.getByTestId('smart-save')).toBeDisabled()
+  })
+
+  it('picks the format from a menu, and never carries a value to or from another field', async () => {
+    const { onSave } = renderModal()
+    type('smart-name', 'Lossless')
+    pick('smart-rule-0-field', 'bpm')
+    type('smart-rule-0-value', '128')
+    pick('smart-rule-0-field', SMART_FORMAT_FIELD)
+    expect(optionsOf('smart-rule-0-op')).toEqual(['is', 'isNot'])
+    expect(screen.getByTestId('smart-rule-0-value')).toHaveTextContent('MP3')
+    pick('smart-rule-0-value', 'AIFF')
+    submit()
+    await waitFor(() =>
+      expect(onSave).toHaveBeenCalledWith({
+        name: 'Lossless',
+        match: 'all',
+        rules: [{ field: SMART_FORMAT_FIELD, op: 'is', value: 'AIFF' }],
+      }),
+    )
+    pick('smart-rule-0-field', 'artist')
+    expect(screen.getByTestId('smart-rule-0-value')).toHaveValue('')
+  })
+})
+
 describe('a rule on the day a track was added', () => {
   const withRule = () => {
     const rendered = renderModal()
@@ -163,6 +229,8 @@ describe('SmartListModal', () => {
       'bpm',
       'key',
       'rating',
+      SMART_DURATION_FIELD,
+      SMART_FORMAT_FIELD,
       SMART_PLAYS_FIELD,
       SMART_ADDED_FIELD,
     ])
@@ -621,6 +689,8 @@ describe('a rule on the rating', () => {
     expect(optionsOf('smart-rule-0-field')).toEqual([
       'title',
       'rating',
+      SMART_DURATION_FIELD,
+      SMART_FORMAT_FIELD,
       SMART_PLAYS_FIELD,
       SMART_ADDED_FIELD,
     ])

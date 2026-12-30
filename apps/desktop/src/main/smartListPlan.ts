@@ -5,7 +5,7 @@ import {
   matchesSmartList,
   type SmartList,
   type SmartSeparators,
-  unknownForNoDate,
+  unknownForGood,
 } from '../shared/smartList'
 import type {
   PlaylistTrackRef,
@@ -114,7 +114,7 @@ export function planSmartList(input: PlanInput): SmartPlan {
     const waitsFor = (path: string): boolean =>
       tagsOf(path) !== 'unknown' &&
       verdictOf(path) === null &&
-      !unknownForNoDate(list, input.playsOf?.(path), input.datedPlaysOf?.(path))
+      !unknownForGood(list, input.playsOf?.(path), input.datedPlaysOf?.(path))
     if (collection.some(waitsFor)) return { kind: 'wait' }
     const parentId = createParent(list, program, tree, input.placeInFolder)
     const tracks = collection.filter(matches).map(refOf)

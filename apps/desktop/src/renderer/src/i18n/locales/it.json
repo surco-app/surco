@@ -3564,6 +3564,7 @@
       "value": "Valore",
       "valueTo": "Fino a",
       "notNumber": "Non è un numero",
+      "notTime": "Non è una durata",
       "rangeReversed": "Finisce sotto l’inizio",
       "removeRule": "Rimuovi regola",
       "addRule": "Aggiungi regola",
