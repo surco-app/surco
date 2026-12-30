@@ -23,10 +23,14 @@ export interface ProgramQueue {
 export function QueuePill({
   queues,
   up = false,
+  home,
 }: {
   queues: ProgramQueue[]
   // At the foot of a window the menu opens over the pill.
   up?: boolean
+  // Who answers the keyboard where the pill stands, if anybody does: it gets the focus back
+  // once the menu closes.
+  home?: React.RefObject<HTMLElement | null>
 }): React.JSX.Element | null {
   const { t: tr } = useTranslation()
   const [open, setOpen] = useState(false)
@@ -34,7 +38,11 @@ export function QueuePill({
   const pillRef = useRef<HTMLButtonElement>(null)
   const { onFocus, onBlur, handBack } = useFocusHandBack(pillRef)
   // After every render: the menu may have closed, or a program in it run out of changes.
-  useLayoutEffect(handBack)
+  useLayoutEffect(() => handBack(pillRef.current ?? home?.current))
+  useLayoutEffect(() => {
+    if (!open && home && rootRef.current?.contains(document.activeElement))
+      returnFocusTo(home.current)
+  }, [open, home])
 
   useEffect(() => {
     if (!open) return

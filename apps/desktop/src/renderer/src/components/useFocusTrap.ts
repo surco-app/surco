@@ -26,14 +26,17 @@ export function returnFocusTo(el: HTMLElement | null | undefined): void {
 export function useFocusHandBack(to: React.RefObject<HTMLElement | null>): {
   onFocus: (e: React.FocusEvent) => void
   onBlur: (e: React.FocusEvent) => void
-  handBack: () => void
+  handBack: (toInstead?: HTMLElement | null) => void
 } {
   const held = useRef<Element | null>(null)
-  const handBack = useCallback(() => {
-    if (!held.current || held.current.isConnected) return
-    held.current = null
-    if (document.activeElement === document.body) returnFocusTo(to.current)
-  }, [to])
+  const handBack = useCallback(
+    (toInstead?: HTMLElement | null) => {
+      if (!held.current || held.current.isConnected) return
+      held.current = null
+      if (document.activeElement === document.body) returnFocusTo(toInstead ?? to.current)
+    },
+    [to],
+  )
   const onFocus = (e: React.FocusEvent): void => {
     held.current = e.target
   }

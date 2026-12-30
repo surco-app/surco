@@ -1962,8 +1962,8 @@ export default function App(): React.JSX.Element {
       ]
     }
     return {
-      queuePill: (program, up) => (
-        <QueuePill queues={(program ? [program] : QUEUE_PILL_ORDER).flatMap(queueOf)} up={up} />
+      queuePill: (program, place) => (
+        <QueuePill queues={(program ? [program] : QUEUE_PILL_ORDER).flatMap(queueOf)} {...place} />
       ),
     }
   }, [

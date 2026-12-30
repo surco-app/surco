@@ -2,6 +2,8 @@
 import '@testing-library/jest-dom/vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import type React from 'react'
+import { useState } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Api } from '../../../preload/api'
 import { MY_FLOW } from '../../../shared/cueFlows'
@@ -13,7 +15,7 @@ import { ActionLineContext, type ActionLineStore, createActionLineStore } from '
 import { clearActionUndo } from '../lib/actionUndo'
 import { resetCueSession } from '../lib/cueSession'
 import { REKORDBOX_QUEUE_WORDS } from '../lib/rekordboxQueueText'
-import { endReviewRun, reviewQueueOf, startReviewRun } from '../lib/reviewRun'
+import { endReviewRun, reviewQueueOf, reviewRunNow, startReviewRun } from '../lib/reviewRun'
 import { SettingsProvider } from '../lib/settingsContext'
 import { installApi } from '../test/api'
 import { CuesSection } from './CuesSection'
@@ -55,25 +57,39 @@ afterEach(() => {
   resetCueSession()
 })
 
-const queuePill: MaximizedBar['queuePill'] = (program, up) => {
+const pillOf = (
+  waits: boolean,
+  ...[program, place]: Parameters<MaximizedBar['queuePill']>
+): React.ReactNode => {
   asked.push(program)
   return (
     <QueuePill
-      up={up}
+      {...place}
       queues={[
         {
           testid: 'rekordbox-queue',
           words: REKORDBOX_QUEUE_WORDS,
           state: {
-            tracks: 1,
+            tracks: waits ? 1 : 0,
             changes: 0,
-            items: [{ key: 'track:/m/a.wav', label: 'a', parts: [{ kind: 'cues' }] }],
+            items: waits ? [{ key: 'track:/m/a.wav', label: 'a', parts: [{ kind: 'cues' }] }] : [],
           },
           onApplyNow: vi.fn(),
           onDiscard,
         },
       ]}
     />
+  )
+}
+
+let showQueue: (waits: boolean) => void = () => {}
+function Bar({ children }: { children: React.ReactNode }): React.JSX.Element {
+  const [waits, setWaits] = useState(true)
+  showQueue = setWaits
+  return (
+    <MaximizedBarContext value={{ queuePill: (...asks) => pillOf(waits, ...asks) }}>
+      {children}
+    </MaximizedBarContext>
   )
 }
 
@@ -98,7 +114,7 @@ function mount({ read = async () => READ }: { read?: () => Promise<TrackCues> } 
     <QueryClientProvider client={client}>
       <SettingsProvider settings={{ cueFlows: [MY_FLOW], activeCueFlow: 'mine' }}>
         <ActionLineContext.Provider value={line}>
-          <MaximizedBarContext value={{ queuePill }}>
+          <Bar>
             <Opener />
             <CuesSection
               cue={{ contentId: '101', path: '/m/101.wav', label: 'Track 101' }}
@@ -106,7 +122,7 @@ function mount({ read = async () => READ }: { read?: () => Promise<TrackCues> } 
               onToggle={vi.fn()}
               track={{ title: 'Pray', artist: 'Gowan', bpm: '120', key: '6A' }}
             />
-          </MaximizedBarContext>
+          </Bar>
         </ActionLineContext.Provider>
       </SettingsProvider>
     </QueryClientProvider>,
@@ -194,5 +210,219 @@ describe('the cue editor at full window says what the toolbar it covers would', 
     fail()
     expect([...heading.children].map((el) => [el, el.className])).toEqual(before)
     expect(screen.getByTestId('action-line').closest('.contain-inline-size')).not.toBeNull()
+  })
+})
+
+// Every key at full window is the editor's, whatever has the focus in it. Return would mark a
+// cue and Space would play instead of pressing what the DJ came to with the keyboard.
+describe('the keys on the line and the queue inside the cue editor', () => {
+  const cues = () => screen.queryAllByTestId(/^cue-wave-(hot|call)-/).length
+  const press = (el: Element, key: string, more: KeyboardEventInit = {}): boolean =>
+    fireEvent.keyDown(el, { key, ...more })
+
+  it('leaves Return, Space and Tab to a button of the line and to the pill', async () => {
+    mount()
+    await editor()
+    undo()
+    const marked = cues()
+    for (const id of ['action-line-action', 'queue-pill'])
+      for (const key of ['Enter', ' ', 'Tab'])
+        expect(press(screen.getByTestId(id), key), `${id} ${key}`).toBe(true)
+    expect(cues()).toBe(marked)
+  })
+
+  it('leaves them in a review run too, where they would go on to the next track', async () => {
+    review()
+    mount()
+    await editor()
+    undo()
+    act(() => void reviewRunNow())
+    for (const key of ['Enter', ' ', 'Tab'])
+      expect(press(screen.getByTestId('action-line-action'), key), key).toBe(true)
+  })
+
+  it.each([
+    ['action-line-failure', 'action-line-failures', 'action-line-copy'],
+    ['queue-pill', 'queue-menu', 'rekordbox-queue-discard'],
+  ])(
+    'keeps the other keys of an open menu from the editor behind it (%s)',
+    async (opener, menu, inside) => {
+      mount()
+      await editor()
+      fail()
+      fireEvent.click(screen.getByTestId('cue-wave-hot-A'))
+      const marked = cues()
+      fireEvent.click(screen.getByTestId(opener))
+      const control = within(screen.getByTestId(menu)).getByTestId(inside)
+      control.focus()
+      for (const key of ['Enter', ' ', 'Tab']) expect(press(control, key), key).toBe(true)
+      for (const key of ['Backspace', '2', 'm']) expect(press(control, key), key).toBe(false)
+      expect(cues()).toBe(marked)
+    },
+  )
+
+  it('leaves ⌘Z to the editor from inside a menu too', async () => {
+    mount()
+    await editor()
+    press(screen.getByTestId('cues-editor'), '2')
+    const marked = cues()
+    fireEvent.click(screen.getByTestId('queue-pill'))
+    press(screen.getByTestId('rekordbox-queue-discard'), 'z', { metaKey: true })
+    expect(cues()).toBe(marked - 1)
+  })
+
+  it('still answers the editor’s own keys with the focus on the line', async () => {
+    mount()
+    await editor()
+    undo()
+    const marked = cues()
+    press(screen.getByTestId('action-line-action'), '2')
+    expect(cues()).toBe(marked + 1)
+  })
+
+  it('does not decide a track of a review from inside a menu', async () => {
+    review()
+    mount()
+    await editor()
+    fireEvent.click(screen.getByTestId('queue-pill'))
+    const control = screen.getByTestId('rekordbox-queue-discard')
+    control.focus()
+    press(control, 'd')
+    await act(async () => {})
+    expect(reviewRunNow()?.decided).toEqual({})
+  })
+
+  it('leaves its keys to the line of a review whose track is still read, and keeps the rest from it in a menu', async () => {
+    review()
+    mount({ read: () => new Promise(() => {}) })
+    await screen.findByTestId('cues-skeleton')
+    fireEvent.click(screen.getByTestId('queue-pill'))
+    const control = screen.getByTestId('rekordbox-queue-discard')
+    control.focus()
+    for (const key of ['Enter', ' ', 'Tab']) expect(press(control, key), key).toBe(true)
+    press(control, 'ArrowRight')
+    expect(reviewRunNow()?.at).toBe(0)
+    escaped.mockReset()
+    expect(press(control, 'x')).toBe(false)
+    expect(escaped).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['action-line-failure', 'action-line-failures'],
+    ['queue-pill', 'queue-menu'],
+  ])(
+    'Escape closes the open menu and not the section, also with the grid ready to drag (%s)',
+    async (opener, menu) => {
+      mount()
+      const el = await editor()
+      fail()
+      fireEvent.click(screen.getByTestId('cues-grid-drag'))
+      expect(screen.getByTestId('cues-grid-drag')).toHaveAttribute('aria-pressed', 'true')
+      fireEvent.click(screen.getByTestId(opener))
+      screen.getByTestId(opener).focus()
+      escaped.mockReset()
+      press(screen.getByTestId(opener), 'Escape')
+      expect(screen.queryByTestId(menu)).toBeNull()
+      expect(screen.getByTestId('cues-grid-drag')).toHaveAttribute('aria-pressed', 'true')
+      expect(escaped).not.toHaveBeenCalled()
+      expect(el).toHaveFocus()
+    },
+  )
+})
+
+// Left on the page, or on a button that opens a menu, the next Space, A or ⌫ is not the
+// editor's.
+describe('the editor gets its keyboard back', () => {
+  it('after the action of the line', async () => {
+    mount()
+    const el = await editor()
+    const run = vi.fn()
+    fail()
+    undo(run)
+    screen.getByTestId('action-line-action').focus()
+    fireEvent.click(screen.getByTestId('action-line-action'))
+    expect(run).toHaveBeenCalledOnce()
+    expect(el).toHaveFocus()
+  })
+
+  it('after trying a failure again, whose button stays', async () => {
+    mount()
+    const el = await editor()
+    act(() => line.fail({ key: 'f', text: 'it broke', action: { label: 'Retry', run: vi.fn() } }))
+    screen.getByTestId('action-line-action').focus()
+    fireEvent.click(screen.getByTestId('action-line-action'))
+    expect(screen.getByTestId('action-line-action')).toBeInTheDocument()
+    expect(el).toHaveFocus()
+  })
+
+  it('but not when the action took the focus somewhere else', async () => {
+    mount()
+    await editor()
+    const elsewhere = document.body.appendChild(document.createElement('button'))
+    undo(vi.fn(() => elsewhere.focus()))
+    screen.getByTestId('action-line-action').focus()
+    fireEvent.click(screen.getByTestId('action-line-action'))
+    expect(elsewhere).toHaveFocus()
+    elsewhere.remove()
+  })
+
+  it('but not from who is on the line when a failure arrives', async () => {
+    mount()
+    await editor()
+    undo()
+    screen.getByTestId('action-line-action').focus()
+    fail()
+    expect(screen.getByTestId('action-line-action')).toHaveFocus()
+  })
+
+  it('when the queue empties with the focus on its pill', async () => {
+    mount()
+    const el = await editor()
+    screen.getByTestId('queue-pill').focus()
+    act(() => showQueue(false))
+    expect(screen.queryByTestId('queue-pill')).toBeNull()
+    expect(el).toHaveFocus()
+  })
+
+  it('after closing the last failure', async () => {
+    mount()
+    const el = await editor()
+    fail()
+    screen.getByTestId('action-line-close').focus()
+    fireEvent.click(screen.getByTestId('action-line-close'))
+    expect(screen.queryByTestId('action-line')).toBeNull()
+    expect(el).toHaveFocus()
+  })
+
+  it('after the last failure is settled with its menu in use, and not before', async () => {
+    mount()
+    const el = await editor()
+    fail('f')
+    fail('g')
+    fireEvent.click(screen.getByTestId('action-line-failure'))
+    const [close] = within(screen.getByTestId('action-line-failures')).getAllByTestId(
+      'action-line-close',
+    )
+    close.focus()
+    fireEvent.click(close)
+    expect(screen.getByTestId('action-line-failure')).toHaveFocus()
+    act(() => line.settle('f'))
+    expect(screen.queryByTestId('action-line')).toBeNull()
+    expect(el).toHaveFocus()
+  })
+
+  it('after the queue is applied or its menu closed on the pill', async () => {
+    mount()
+    const el = await editor()
+    const pill = screen.getByTestId('queue-pill')
+    fireEvent.click(pill)
+    screen.getByTestId('rekordbox-queue-apply').focus()
+    fireEvent.click(screen.getByTestId('rekordbox-queue-apply'))
+    expect(el).toHaveFocus()
+    pill.focus()
+    fireEvent.click(pill)
+    fireEvent.click(pill)
+    expect(screen.queryByTestId('queue-menu')).toBeNull()
+    expect(el).toHaveFocus()
   })
 })

@@ -61,6 +61,22 @@ export function caretAtEdge(el: Element | null, side: 'start' | 'end'): boolean 
   return el.selectionStart === (side === 'start' ? 0 : el.value.length)
 }
 
+// Whose a key is with the focus on the line or the queue a section at full window carries for
+// the toolbar. The keys that press, leave and close a control are its 'own'; in an open menu the
+// rest are nobody's, since an editor behind it would mark or delete a cue out of sight. Null
+// leaves the key to the section, ⌘ and Ctrl shortcuts included.
+const CONTROL_KEYS = new Set(['Enter', ' ', 'Tab', 'Escape'])
+export function barKeyOf(
+  el: Element | null,
+  e: { key: string; metaKey: boolean; ctrlKey: boolean },
+): 'own' | 'swallow' | null {
+  if (e.metaKey || e.ctrlKey || !el?.closest('[data-testid="maximized-bar"]')) return null
+  if (CONTROL_KEYS.has(e.key)) return 'own'
+  return el.closest('[data-testid="action-line-failures"], [data-testid="queue-menu"]')
+    ? 'swallow'
+    : null
+}
+
 // Space is how the keyboard presses a button, so a button the user tabbed to keeps it.
 // :focus-visible tells that apart from the focus a mouse click leaves behind, where Space
 // has to keep auditioning. The track row is a button too, but as a list option its Space

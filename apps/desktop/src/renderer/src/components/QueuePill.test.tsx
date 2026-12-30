@@ -288,6 +288,21 @@ describe('QueuePill', () => {
     }
   })
 
+  // The keyboard of the place that draws it is taken back only once its menu is closed.
+  it('keeps the focus on the pill while the menu is open, wherever it goes after', () => {
+    const queue = queueOf(STATE)
+    const home = { current: document.body.appendChild(document.createElement('button')) }
+    const { rerender } = render(<QueuePill queues={[queue]} home={home} />)
+    fireEvent.click(screen.getByTestId('queue-pill'))
+    act(() => screen.getByTestId('rekordbox-queue-apply').focus())
+    rerender(<QueuePill queues={[{ ...queue, state: { ...STATE, items: [] } }]} home={home} />)
+    expect(screen.getByTestId('queue-menu')).toBeInTheDocument()
+    expect(screen.getByTestId('queue-pill')).toHaveFocus()
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(home.current).toHaveFocus()
+    home.current.remove()
+  })
+
   it('gives the focus back to the pill when the program it was on has nothing left', () => {
     const rekordbox = queueOf(STATE)
     const engine = queueOf(STATE, 'engine-queue', ENGINE_QUEUE_WORDS)

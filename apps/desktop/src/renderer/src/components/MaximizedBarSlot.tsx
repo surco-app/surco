@@ -4,9 +4,16 @@ import type { CueProgram } from '../../../shared/djProgram'
 import { useActionLine } from '../lib/actionLine'
 import { ActionLine } from './ActionLine'
 
+interface BarPlace {
+  // The menus hang over it, at the foot of a window.
+  up?: boolean
+  // Who answers the keyboard there, and gets it back once the line or the queue is used.
+  home?: React.RefObject<HTMLElement | null>
+}
+
 export interface MaximizedBar {
-  // With a program, only what waits for it. `up` hangs its menu over it, at the foot of a window.
-  queuePill: (program?: CueProgram, up?: boolean) => React.ReactNode
+  // With a program, only what waits for it.
+  queuePill: (program?: CueProgram, place?: BarPlace) => React.ReactNode
 }
 
 export const MaximizedBarContext = createContext<MaximizedBar>({ queuePill: () => null })
@@ -24,10 +31,8 @@ export const MaximizedTopContext = createContext<HTMLElement | null>(null)
 export function MaximizedBarSlot({
   program,
   up = false,
-}: {
-  program?: CueProgram
-  up?: boolean
-}): React.JSX.Element {
+  home,
+}: BarPlace & { program?: CueProgram }): React.JSX.Element {
   const store = useActionLine()
   const { queuePill } = useContext(MaximizedBarContext)
   return (
@@ -38,10 +43,10 @@ export function MaximizedBarSlot({
       <div className={`flex min-w-0 flex-1 contain-inline-size ${up ? '' : 'justify-end'}`}>
         {/* The toolbar it covers goes on moving the window under it, and would take its clicks. */}
         <div className="flex min-w-0" style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}>
-          <ActionLine store={store} up={up} />
+          <ActionLine store={store} up={up} home={home} />
         </div>
       </div>
-      {program && queuePill(program, up)}
+      {program && queuePill(program, { up, home })}
     </div>
   )
 }

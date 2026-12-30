@@ -238,7 +238,7 @@ import {
 } from '../lib/gridReviewActions'
 import { markHandGrids } from '../lib/handGrid'
 import { hearQueueAnswer } from '../lib/hearQueueAnswer'
-import { ownsKeystroke } from '../lib/keymap'
+import { barKeyOf, ownsKeystroke } from '../lib/keymap'
 import { ignoreDisabledClick, menuItems, menuStep } from '../lib/menuStep'
 import { fastDurationMs, prefersReducedMotion, standardEasing } from '../lib/motion'
 import { formatFixed } from '../lib/numberFormat'
@@ -2245,6 +2245,9 @@ function Editing({
   const onKey = (e: React.KeyboardEvent) => {
     if (maximized) {
       const target = e.target as HTMLElement
+      const barKey = barKeyOf(target, e)
+      if (barKey === 'swallow') e.preventDefault()
+      if (barKey) return
       const typing =
         ownsKeystroke(target, e) ||
         target.closest('[aria-haspopup="listbox"]') !== null ||
@@ -2320,7 +2323,12 @@ function Editing({
     if (!dragArmed || menuOpen || colourOpen) return
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return
-      if (document.querySelector('[aria-haspopup][aria-expanded="true"]')) return
+      if (
+        document.querySelector(
+          '[aria-haspopup][aria-expanded="true"], [data-testid="maximized-bar"] [aria-expanded="true"]',
+        )
+      )
+        return
       e.stopPropagation()
       setDragArmed(false)
     }
@@ -4266,7 +4274,7 @@ function Editing({
         bpm={provisional ? formatFixed(provisional.bpm, 2, i18n.language) : track?.bpm}
         mark={provisional && <ProvisionalMark />}
       />
-      <MaximizedBarSlot program={programOf(cue.contentId)} />
+      <MaximizedBarSlot program={programOf(cue.contentId)} home={editorRef} />
       {actions}
       <span aria-hidden="true" className="mx-1 h-5 w-px shrink-0 bg-[var(--color-line-strong)]" />
       <CueKeys jumpBars={settings.cueJumpBars} onClose={focusEditor} />
@@ -4478,7 +4486,7 @@ function Editing({
               onLeave={() => void leaveReviewed()}
               onAccept={() => void acceptReviewed()}
               onUndo={() => run({ type: 'undo' })}
-              bar={<MaximizedBarSlot program={programOf(cue.contentId)} up />}
+              bar={<MaximizedBarSlot program={programOf(cue.contentId)} up home={editorRef} />}
             />
           )}
         </>
@@ -5288,6 +5296,12 @@ export function CuesSection({
     const onKey = (e: KeyboardEvent) => {
       const now = reviewRunNow()
       if (!now || e.defaultPrevented) return
+      const barKey = barKeyOf(document.activeElement, e)
+      if (barKey === 'swallow') {
+        e.preventDefault()
+        e.stopPropagation()
+      }
+      if (barKey) return
       const key = runKeyOf(e, {
         typing: ownsKeystroke(document.activeElement, e),
         advancing: now.advancing,

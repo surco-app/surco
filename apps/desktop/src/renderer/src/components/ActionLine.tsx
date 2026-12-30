@@ -16,7 +16,7 @@ import { LAYER } from '../lib/layers'
 import { useBehindModal } from '../lib/modalPresence'
 import { GRADE_MARK } from './LoudnessReadout'
 import { Tooltip } from './Tooltip'
-import { useFocusHandBack } from './useFocusTrap'
+import { returnFocusTo, useFocusHandBack } from './useFocusTrap'
 
 const COPIED_FEEDBACK_MS = 1500
 
@@ -43,34 +43,51 @@ const drawn = new WeakSet<object>()
 export function ActionLine({
   store,
   up = false,
+  home,
 }: {
   store: ActionLineStore
   // At the foot of a window and against its left edge, the menu opens over the line.
   up?: boolean
+  // Who answers the keyboard where the line stands, if anybody does: it gets the focus back once
+  // a control of the line is used, closed or gone.
+  home?: React.RefObject<HTMLElement | null>
 }): React.JSX.Element | null {
   const state = useLineState(store)
+  const markRef = useRef<HTMLButtonElement>(null)
+  // Out here, so it is also there to hand the focus back when the whole line goes.
+  const held = useFocusHandBack(markRef)
+  const { handBack } = held
+  const empty = !state.message && state.failures.length === 0
+  useEffect(() => {
+    if (empty) handBack(home?.current)
+  }, [empty, handBack, home])
   // The pointer and the focus are watched inside, so an emptied line forgets them: a node taken
   // from under the pointer says no goodbye, and the next message would never leave.
-  if (!state.message && state.failures.length === 0) return null
-  return <Line store={store} state={state} up={up} />
+  if (empty) return null
+  return <Line store={store} state={state} up={up} home={home} markRef={markRef} held={held} />
 }
 
 function Line({
   store,
   state,
   up,
+  home,
+  markRef,
+  held,
 }: {
   store: ActionLineStore
   state: State
   up: boolean
+  home: React.RefObject<HTMLElement | null> | undefined
+  markRef: React.RefObject<HTMLButtonElement | null>
+  held: ReturnType<typeof useFocusHandBack>
 }): React.JSX.Element {
   const text = useLineText()
   const { message, failures } = state
   const newest = failures.at(-1)
   const rootRef = useRef<HTMLDivElement>(null)
-  const markRef = useRef<HTMLButtonElement>(null)
   const textRef = useRef<HTMLSpanElement>(null)
-  const { onFocus, onBlur, handBack } = useFocusHandBack(markRef)
+  const { onFocus, onBlur, handBack } = held
   const [hovered, setHovered] = useState(false)
   // The control a person came to with the keyboard. A press, a focus handed back and the window
   // returning bring the focus too, with nobody reading.
@@ -84,10 +101,16 @@ function Line({
   // read again after anything in the line may have gone.
   const readAgain = useCallback(() => {
     const root = rootRef.current
-    handBack()
+    // With the menu open its mark is the way back into it.
+    const inMenu = markRef.current?.getAttribute('aria-expanded') === 'true'
+    handBack(inMenu ? markRef.current : home?.current)
     readFocus()
     setHovered(!!root?.contains(pointerAt.current))
-  }, [handBack, readFocus])
+  }, [handBack, readFocus, markRef, home])
+  // Used and still there, a control would keep the keyboard from its owner.
+  const goHome = useCallback(() => {
+    if (home && rootRef.current?.contains(document.activeElement)) returnFocusTo(home.current)
+  }, [home])
   // biome-ignore lint/correctness/useExhaustiveDependencies: a new state is what may have taken a button away.
   useEffect(readAgain, [state])
   // The Tab key is released where it took the focus, so that is what tells that a person came.
@@ -173,6 +196,7 @@ function Line({
           up={up}
           markRef={markRef}
           onToggled={readAgain}
+          onClosed={goHome}
         />
       )}
       {message ? (
@@ -210,7 +234,15 @@ function Line({
       ) : (
         newest && (
           <>
-            {newest.action && <ActionButton action={newest.action} onRun={newest.action.run} />}
+            {newest.action && (
+              <ActionButton
+                action={newest.action}
+                onRun={() => {
+                  newest.action?.run()
+                  goHome()
+                }}
+              />
+            )}
             <CloseButton onClose={() => store.close(newest.key)} />
           </>
         )
@@ -264,6 +296,7 @@ function Failures({
   up,
   markRef,
   onToggled,
+  onClosed,
 }: {
   store: ActionLineStore
   failures: LineFailure[]
@@ -272,6 +305,7 @@ function Failures({
   up: boolean
   markRef: React.RefObject<HTMLButtonElement | null>
   onToggled: () => void
+  onClosed: () => void
 }): React.JSX.Element {
   const { t: tr } = useTranslation()
   const text = useLineText()
@@ -301,6 +335,11 @@ function Failures({
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: the line has to know when its menu went.
   useEffect(onToggled, [open, onToggled])
+  const wasOpen = useRef(false)
+  useEffect(() => {
+    if (wasOpen.current && !open) onClosed()
+    wasOpen.current = open
+  }, [open, onClosed])
 
   const count = failures.length
   const newest = failures[count - 1]
