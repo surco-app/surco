@@ -644,7 +644,9 @@ export function CoverPicker({
         {displayCover && (
           <div
             data-testid="cover-resolution"
-            className="flex min-h-[1lh] items-center gap-1.5 whitespace-nowrap text-label"
+            // The title's own buttons show at the end of this line while it is pointed at or
+            // written in. Below 24rem the size reaches them, so it leaves them the room.
+            className="flex min-h-[1lh] items-center gap-1.5 whitespace-nowrap text-label @[17rem]:pointer-events-none @[17rem]:transition-opacity @[17rem]:@max-[24rem]:in-[[data-cover-card]:has([data-field-row]:is(:hover,:focus-within)_[data-heading=title])]:opacity-0"
           >
             {coverDims && (
               <>

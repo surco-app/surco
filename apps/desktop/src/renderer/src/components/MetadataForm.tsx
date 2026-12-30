@@ -190,7 +190,11 @@ export function MetadataForm({
   const sharedRating = isMulti && selectedTracks ? commonValue(selectedTracks, 'rating') : undefined
   return (
     <div className="mt-4 @container">
-      <div data-testid="metadata-card" className="flex flex-col @[17rem]:flex-row @[17rem]:gap-2.5">
+      <div
+        data-testid="metadata-card"
+        data-cover-card
+        className="flex flex-col @[17rem]:flex-row @[17rem]:gap-2.5"
+      >
         {/* The artwork column: the cover and, under it, the rating, both facts about the
             record rather than fields to type. */}
         <div className="flex shrink-0 flex-col items-start gap-2 @[17rem]:items-center compact:gap-1.5">

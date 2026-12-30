@@ -1037,6 +1037,15 @@ describe('CoverPicker with its stepper beside the cover', () => {
     expect(tools).toHaveClass('@[17rem]:left-full')
   })
 
+  // The title shows its buttons at the end of the same line, and in a narrow form the size
+  // reached them, drawn on top and taking their clicks.
+  it('gives the size up to the title buttons in a narrow form', () => {
+    show({ coverUrl: 'http://img/1.jpg' })
+    const size = screen.getByTestId('cover-resolution')
+    expect(size).toHaveClass('@[17rem]:pointer-events-none')
+    expect(size.className).toMatch(/@max-\[24rem\]:in-\[.*:hover.*:focus-within.*\]:opacity-0/)
+  })
+
   // Inside of them its clicks would land on the form behind.
   it('keeps the big artwork out of the tools beside the cover', () => {
     show({ coverUrl: 'http://img/1.jpg' })
