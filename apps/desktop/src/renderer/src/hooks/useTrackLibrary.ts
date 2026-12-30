@@ -1441,10 +1441,11 @@ export function useTrackLibrary({
       )
     const loaded = loadedNow()
     for (const e of entries) if (e.path && !e.separator) listedBySource.current.add(same(e.path))
-    // The library behind the rows, for the ones that point at the file by path: rows it
-    // lists keep their file name, and their preview follows what the library now holds.
+    // The library behind the rows, for the ones that point at the file by path: their preview
+    // follows what the library now holds, whichever program it is, and the rows it lists keep
+    // their file name.
     const program = source === 'appleMusic' ? null : SOURCE_PROGRAMS[source]
-    if (source !== 'appleMusic' && SOURCE_PROGRAMS[source].marksOrigin) {
+    if (source !== 'appleMusic') {
       const previewOf = new Map(
         entries.flatMap((e) =>
           e.path && !e.separator && e.preview ? [[same(e.path), e.preview] as const] : [],
@@ -1463,6 +1464,8 @@ export function useTrackLibrary({
       )
       if (stale.size > 0)
         mapTracks((t) => (stale.has(t.id) ? { ...t, sourcePreview: nextPreview(t) } : t))
+    }
+    if (source !== 'appleMusic' && SOURCE_PROGRAMS[source].marksOrigin) {
       const listed = new Set(entries.flatMap((e) => (e.path && !e.separator ? [same(e.path)] : [])))
       const unmarked = new Set(
         tracksRef.current.filter((t) => !isFrom(t, source) && listedIn(listed, t)).map((t) => t.id),

@@ -1090,6 +1090,58 @@ describe('App Engine DJ cues', () => {
     await waitFor(() => expect(screen.getByTestId('cues-save')).toBeEnabled())
   }
 
+  // A row kept the reading it was loaded with, so a track whose cues the DJ had just aligned
+  // and saved stayed in Cues mal with its old ms until Surco was opened again.
+  it('takes a track out of Cues mal once Engine DJ holds its aligned cues', async () => {
+    let applied: (a: RekordboxQueueApplied) => void = () => {}
+    let drift = 51
+    const row = (path: string, contentId: string, gridDriftMs: number) => ({
+      path,
+      separator: false,
+      meta: {},
+      contentId,
+      preview: {
+        title: contentId,
+        artist: 'x',
+        durationSec: 400,
+        cues: [{ ms: 64000, kind: 1, color: null }],
+        gridDriftMs,
+      },
+    })
+    openEngine({
+      dj: djReads({
+        engine: {
+          playlist: vi.fn<ProgramReads['playlist']>(async () => [
+            row('/m/a.wav', 'engine:11', drift),
+            row('/m/b.wav', 'engine:12', 29),
+          ]),
+          onCueQueueApplied: (cb) => {
+            applied = cb
+            return () => {}
+          },
+        },
+      }),
+    })
+    await openFriday()
+    fireEvent.click(screen.getByTestId('quality-filter-trigger'))
+    fireEvent.click(screen.getByTestId('quality-filter-section-attention'))
+    await waitFor(() =>
+      expect(screen.getByTestId('quality-filter-offGrid')).not.toHaveAttribute('data-empty'),
+    )
+    fireEvent.click(screen.getByTestId('quality-filter-offGrid'))
+    await waitFor(() =>
+      expect(screen.getAllByTestId('track-note').map((n) => n.textContent)).toEqual([
+        '51 ms',
+        '29 ms',
+      ]),
+    )
+    drift = 0
+    act(() => applied({ tracks: 1, changes: 1, notices: [], written: [] }))
+    await waitFor(() =>
+      expect(screen.getAllByTestId('track-note').map((n) => n.textContent)).toEqual(['29 ms']),
+    )
+  })
+
   // The remembered way lives in Settings and the step is the list's own arrow-down, so the
   // DJ who saves and moves on lands on the row under the one they just finished.
   it('saves the cues and opens the next row when Settings remember saving and moving on', async () => {

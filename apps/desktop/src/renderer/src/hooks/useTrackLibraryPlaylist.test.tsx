@@ -1157,7 +1157,7 @@ describe('an Engine DJ playlist over rows already loaded', () => {
       foreignTags: [],
     })
 
-  it('leaves a row loaded from Files unmarked and without Engine’s preview, as Engine DJ is never asked to keep a row’s name', async () => {
+  it('leaves a row loaded from Files unmarked, as Engine DJ is never asked to keep a row’s name, and gives it the cues Engine holds', async () => {
     const { result } = setup({ readMeta: readA() })
     await act(async () => {
       await result.current.addPaths(['/m/e.aiff'])
@@ -1171,10 +1171,11 @@ describe('an Engine DJ playlist over rows already loaded', () => {
     })
     const row = result.current.tracks[0]
     expect(isFrom(row, 'engine')).toBe(false)
-    expect(row.sourcePreview).toBeUndefined()
+    expect(row.sourcePreview?.cues).toEqual([{ ms: 1000, kind: 1, color: null }])
   })
 
-  it('keeps the cues it painted when the Engine DJ playlist is read again', async () => {
+  // A save reads the playlist again: the row that kept its old cues stayed in Cues mal.
+  it('takes the cues Engine DJ holds now when its playlist is read again', async () => {
     const read = vi.fn<Api['readMetaLight']>(() => new Promise(() => {}))
     const { result } = setup({ readMeta: read, readMetaLight: read })
     await act(async () => {
@@ -1190,7 +1191,7 @@ describe('an Engine DJ playlist over rows already loaded', () => {
       )
     })
     expect(result.current.tracks[0].sourcePreview?.cues).toEqual([
-      { ms: 1000, kind: 1, color: null },
+      { ms: 5000, kind: 1, color: null },
     ])
   })
 
