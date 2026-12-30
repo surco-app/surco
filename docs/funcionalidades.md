@@ -3317,7 +3317,10 @@ viajan donde el destino las admite y se avisa en Serato y Engine DJ (`0b3de2b45`
 Las listas inteligentes, el historial, las etiquetas, las estrellas y el color de pista no viajan.
 Los CALL solo existen en rekordbox, y en otros destinos se quedan fuera con aviso (a rekordbox van
 como mucho diez, `83596662a`); Traktor recibe 7 hot cues porque su pad 1 es la rejilla, y lo que no
-cabe se avisa. Los cues se colocan con el desfase de cada programa medido por formato
+cabe se avisa. Un loop que la pista ya tenga en el destino se queda en su pad, y el cue que iba a
+ese pad cuenta como uno que no cabe. Si la rejilla no la admite el destino (cambios de tempo en
+Traktor y Engine DJ, varios marcadores en Traktor, un tempo fuera de 40 a 300 BPM) viajan solo los
+cues y se avisa. Los cues se colocan con el desfase de cada programa medido por formato
 (`53f78bdfb`, `c916981eb`, `12aa2ffd3`); una pista en un formato cuyo reloj no está medido en el
 destino (MP3 sin etiqueta de LAME o de otro codificador, VBR, ALAC, M4A sin el priming medido)
 viaja sin cues y se cuenta (`36fda2175`, `2585c2f1d`, `d03e186d5`).
