@@ -276,6 +276,7 @@ import {
   useCueSessionFor,
   useUnsavedCueTracks,
 } from './lib/cueSession'
+import type { TagUndo } from './lib/cueUndo'
 import { deriveTagPatches } from './lib/deriveTags'
 import { type Destination, looseFacets } from './lib/destination'
 import { createDragDepth } from './lib/dragDepth'
@@ -8272,28 +8273,35 @@ export default function App(): React.JSX.Element {
         : tr('notices.titleFormatted', { count: patches.length }),
     )
   })
-  // ⌘Z takes back the DJ's last step, whichever pile holds it. A tag step that changes nothing
-  // is passed over, but only as far as the last action: that one is newer than the tags below.
+  // Both say whether they took the press: a tag step that changes nothing is passed over, but only
+  // as far as the floor, the last step of another kind, which is newer than the tags below.
+  const undoTags = useStableCallback((floor: number, pressedAt: number) => {
+    if ((metaUndo.topAt(pressedAt) ?? -1) <= floor) return false
+    const count = metaUndo.undo(floor, pressedAt)
+    if (count === undefined) return true
+    sayRestored(count)
+    return metaUndo.filesMoving() ?? count > 0
+  })
+  const redoTags = useStableCallback((at: number, floor: number) => {
+    if ((metaUndo.undoneAt() ?? -1) <= floor) return false
+    const count = metaUndo.redo(at, floor)
+    if (count > 0) setNotice(tr('notices.redoneMeta', { count }))
+    return count > 0
+  })
+  const tagUndo = useMemo<TagUndo>(() => ({ undo: undoTags, redo: redoTags }), [undoTags, redoTags])
+  // ⌘Z takes back the DJ's last step, whichever pile holds it.
   const undoMeta = useStableCallback(() => {
     const pressedAt = nextStepAt()
     queueUndo(() => {
-      const actionAt = topActionAt(0, pressedAt)
-      if ((metaUndo.topAt(pressedAt) ?? -1) > (actionAt ?? -1)) {
-        const count = metaUndo.undo(actionAt, pressedAt)
-        if (count === undefined) return
-        sayRestored(count)
-        if (count > 0) return
-        const moving = metaUndo.filesMoving()
-        if (moving) return moving
-      }
+      const spent = undoTags(topActionAt(0, pressedAt) ?? -1, pressedAt)
+      if (spent) return spent === true ? undefined : spent
       return takeActionUndo(0, pressedAt)?.()
     })
   })
   const redoMeta = useStableCallback(() => {
     const pressedAt = nextStepAt()
     queueUndo(() => {
-      const count = metaUndo.redo(pressedAt)
-      if (count > 0) setNotice(tr('notices.redoneMeta', { count }))
+      redoTags(pressedAt, -1)
     })
   })
   // Accepts the selected track's pending 'review' suggestion straight from the list, applying
@@ -9883,6 +9891,7 @@ export default function App(): React.JSX.Element {
                                 onNumberTracks={numberTracks}
                                 onApplyTitleFormat={applyTitleFormat}
                                 onRecordUndo={recordTagSnapshot}
+                                tagUndo={tagUndo}
                                 onClearAll={clearMeta}
                                 autoMatchDeclined={autoMatchDeclined(selected.id)}
                                 onFieldFocusChange={onFieldFocusChange}

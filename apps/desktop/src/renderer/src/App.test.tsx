@@ -12887,6 +12887,118 @@ describe('App source playlists', () => {
       expect(screen.getAllByTestId('track-replaced')).toHaveLength(2)
     })
 
+    describe('⌘Z in the cue editor over a tag edit', () => {
+      const twoCalls = [
+        { id: 'c1', ms: 32000, kind: 0, color: null },
+        { id: 'c2', ms: 64000, kind: 0, color: null },
+      ]
+      const openWithCalls = async () => {
+        const api = reviewable()
+        const read = api.cues.trackCues.getMockImplementation() as Api['cues']['trackCues']
+        api.cues.trackCues.mockImplementation(async (id) => ({
+          ...((await read(id)) as TrackCues),
+          cues: twoCalls,
+        }))
+        await openFactory(api)
+        await openCharlie()
+        await screen.findByTestId('phrase-count-apply')
+      }
+      const key = (init: KeyboardEventInit) =>
+        fireEvent.keyDown(screen.getByTestId('cue-wave'), init)
+      const undoKey = () => key({ key: 'z', ctrlKey: true })
+      const redoKey = () => key({ key: 'z', ctrlKey: true, shiftKey: true })
+      // The letters are keys in full screen only; the row of the phrases is under the folded one.
+      const full = async () => {
+        fireEvent.click(within(screen.getByTestId('cues-section')).getByTestId('section-maximize'))
+        await screen.findByTestId('section-maximized-overlay')
+      }
+      const hot = async (letter: 'A' | 'B') => {
+        await full()
+        key({ key: letter === 'A' ? '1' : '2' })
+        await screen.findByTestId(`cue-wave-hot-${letter}`)
+        key({ key: 'ArrowRight' })
+        key({ key: 'Escape' })
+        await waitFor(() => expect(screen.queryByTestId('section-maximized-overlay')).toBeNull())
+        await screen.findByTestId('phrase-count')
+      }
+      const writePhrases = async () => {
+        fireEvent.click(screen.getByTestId('phrase-count-apply'))
+        await screen.findByTestId('phrase-count-done')
+      }
+      // What the editor holds: its hot cues and whether the comment tells the phrases.
+      const now = () => [
+        ...['A', 'B'].filter((l) => screen.queryByTestId(`cue-wave-hot-${l}`)),
+        ...(screen.queryByTestId('phrase-count-done') ? ['phrases'] : []),
+      ]
+
+      // The comment is written from a row of the cue editor itself: skipped, ⌘Z took the cue
+      // under it and the comment stayed.
+      it('takes back a tag edit made in the editor in its turn between two cues', async () => {
+        await openWithCalls()
+        await hot('A')
+        await writePhrases()
+        await hot('B')
+        undoKey()
+        await waitFor(() => expect(now()).toEqual(['A', 'phrases']))
+        undoKey()
+        await waitFor(() => expect(now()).toEqual(['A']))
+        await screen.findByText(i18n.t('notices.undoneMeta', { count: 1 }))
+        undoKey()
+        await waitFor(() => expect(now()).toEqual([]))
+      })
+
+      // The tags may be of a track the DJ left long ago, and nothing on screen would show them go.
+      it('never takes back a tag edit from before the editor opened', async () => {
+        await openWithCalls()
+        await writePhrases()
+        fireEvent.click(screen.getAllByTestId('track-row')[1])
+        await waitFor(() => expect(screen.getByTestId('field-title')).toHaveValue('Alpha'))
+        await screen.findByTestId('cue-wave')
+        await hot('A')
+        undoKey()
+        await waitFor(() => expect(now()).toEqual([]))
+        undoKey()
+        await act(async () => {})
+        expect(screen.queryByText(i18n.t('notices.undoneMeta', { count: 1 }))).toBeNull()
+        fireEvent.click(screen.getAllByTestId('track-row')[0])
+        await waitFor(() => expect(screen.getByTestId('field-title')).toHaveValue('Charlie'))
+        await screen.findByTestId('phrase-count-done')
+      })
+
+      it('brings back with ⇧⌘Z first what was undone last, be it a cue or a tag', async () => {
+        await openWithCalls()
+        await hot('A')
+        await writePhrases()
+        await hot('B')
+        undoKey()
+        undoKey()
+        undoKey()
+        await waitFor(() => expect(now()).toEqual([]))
+        redoKey()
+        await waitFor(() => expect(now()).toEqual(['A']))
+        redoKey()
+        await waitFor(() => expect(now()).toEqual(['A', 'phrases']))
+        redoKey()
+        await waitFor(() => expect(now()).toEqual(['A', 'B', 'phrases']))
+        undoKey()
+        undoKey()
+        await waitFor(() => expect(now()).toEqual(['A']))
+      })
+
+      it('leaves alone with ⇧⌘Z a tag edit undone before the editor opened', async () => {
+        await openWithCalls()
+        await writePhrases()
+        fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true })
+        await waitFor(() => expect(now()).toEqual([]))
+        fireEvent.click(screen.getAllByTestId('track-row')[1])
+        await waitFor(() => expect(screen.getByTestId('field-title')).toHaveValue('Alpha'))
+        await screen.findByTestId('cue-wave')
+        redoKey()
+        await act(async () => {})
+        expect(screen.queryByText(i18n.t('notices.redoneMeta', { count: 1 }))).toBeNull()
+      })
+    })
+
     it('keeps the maximized cue editor open on a track Reviewed there', async () => {
       const api = reviewable()
       await openFactory(api)

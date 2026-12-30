@@ -134,6 +134,22 @@ describe('forgetting stale cue drafts', () => {
     expect(markOfStep(landed[0])).toBe(taken)
   })
 
+  // The same with the ones a redo brings: told as undone just now, ⇧⌘Z would go before a tag edit
+  // undone after them.
+  it('keeps when each step was undone once the queued save under the draft lands', async () => {
+    const client = setup({}, 'f1', [{ id: '77', ms: 1000, kind: 0, color: null }])
+    const before = startDraft(Q1.wanted, 'mine')
+    const future = [{ ...before, grid: null }]
+    markNewSteps(future)
+    const undone = markOfStep(future[0])
+    keepDraft('103', cueDraftKey('103', 'f0', Q1), { ...before, future }, TARGET, Q1)
+    await forgetStaleDrafts(client)
+    const landed = keptDrafts()[0].draft.future
+    expect(landed[0].cues[0].id).toBe('77')
+    markNewSteps(landed)
+    expect(markOfStep(landed[0])).toBe(undone)
+  })
+
   it('still forgets a draft built on a queued save when rekordbox ended up with other cues', async () => {
     const client = setup({}, 'f1', [{ id: '77', ms: 9000, kind: 0, color: null }])
     keepDraft('103', cueDraftKey('103', 'f0', Q1), startDraft(Q1.wanted, 'mine'), TARGET, Q1)

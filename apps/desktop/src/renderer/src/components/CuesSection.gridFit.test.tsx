@@ -14,7 +14,7 @@ import '../i18n'
 import { resetEditorSections } from '../hooks/useEditorSections'
 import { queuedCuesQuery, trackCuesQuery } from '../hooks/useTrackCues'
 import { waveformOptions } from '../hooks/useWaveform'
-import { clearActionUndo, pushActionUndo } from '../lib/actionUndo'
+import { clearActionUndo, nextStepAt, pushActionUndo } from '../lib/actionUndo'
 import { forgetAutoSavedGrid } from '../lib/autoSavedGrid'
 import {
   autoMarkAnswered,
@@ -24,6 +24,7 @@ import {
   resetCueSession,
   unsavedCueTracks,
 } from '../lib/cueSession'
+import type { TagUndo } from '../lib/cueUndo'
 import { releaseHeldFocus } from '../lib/focusHold'
 import { judgeAuto } from '../lib/gridAdjust'
 import { GRID_BEFORE_HOLD_MS } from '../lib/gridBeforeShown'
@@ -99,6 +100,12 @@ beforeEach(() => {
   })
 })
 
+// The tag steps App would hand over, for the tests that mind their order.
+let tagUndo: TagUndo | undefined
+afterEach(() => {
+  tagUndo = undefined
+})
+
 function setup(
   fit: GridFit | null | Promise<GridFit | null>,
   read: TrackCues | (() => TrackCues) = READ,
@@ -140,6 +147,7 @@ function setup(
           cue={{ contentId, path: '/m/g.wav', label: 'Gowan' }}
           open
           onToggle={vi.fn()}
+          tagUndo={tagUndo}
         />
       </SettingsProvider>
     </QueryClientProvider>
@@ -2807,6 +2815,34 @@ describe('undoing what the DJ did after Cuadrar saved', () => {
     await settled()
     undoKey()
     expect(earlier).toHaveBeenCalledOnce()
+  })
+
+  // The tag edit was undone first, so it comes back last.
+  it('makes the save of Cuadrar again with ⇧⌘Z before a tag edit undone ahead of it', async () => {
+    let undoneAt: number | undefined
+    const back = vi.fn()
+    tagUndo = {
+      undo: () => false,
+      redo: (_at, floor) => {
+        if (undoneAt === undefined || undoneAt <= floor) return false
+        undoneAt = undefined
+        back()
+        return true
+      },
+    }
+    const view = savingLikeTheApp()
+    await squared(view)
+    undoneAt = nextStepAt()
+    undoKey()
+    await waitFor(() => expect(view.written()).toBe(2))
+    await settled()
+    press('z', { metaKey: true, shiftKey: true })
+    await waitFor(() => expect(view.written()).toBe(3))
+    expect(back).not.toHaveBeenCalled()
+    await waitFor(() => expect(screen.getByTestId('cues-step-back')).toBeEnabled())
+    await settled()
+    press('z', { metaKey: true, shiftKey: true })
+    expect(back).toHaveBeenCalledOnce()
   })
 
   // Made again, that save is what the DJ did last.

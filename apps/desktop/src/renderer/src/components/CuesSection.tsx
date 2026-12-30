@@ -121,7 +121,6 @@ import { nextStepAt, queueUndo } from '../lib/actionUndo'
 import { askToApply } from '../lib/appliesLater'
 import { askTraktorCanSave } from '../lib/askTraktorCanSave'
 import {
-  autoSaveUndone,
   forgetUndoneAutoSavedGrid,
   keepAutoSavedGrid,
   redoAutoSavedGrid,
@@ -191,7 +190,14 @@ import {
 import { markNewSteps, markStep } from '../lib/cueStepMarks'
 import { recordCueEdits } from '../lib/cueTasteEdits'
 import { planTwins, type TwinPlan, twinPlansOf, twinSettingsOf } from '../lib/cueTwins'
-import { autoSaveIsLast, type CueUndo, undoLastStep } from '../lib/cueUndo'
+import {
+  autoSaveIsLast,
+  autoSaveIsNext,
+  type CueUndo,
+  redoLastStep,
+  type TagUndo,
+  undoLastStep,
+} from '../lib/cueUndo'
 import { signedWhole } from '../lib/duration'
 import { FLOAT_SURFACE, MENU_SURFACE } from '../lib/floatSurface'
 import {
@@ -918,6 +924,7 @@ function Editing({
   onRunHeard,
   beforeShown,
   cueUndo,
+  tagUndo,
 }: {
   read: TrackCues
   queued: QueuedCues | null
@@ -964,6 +971,7 @@ function Editing({
   onSaveTried: () => void
   beforeShown: ReturnType<typeof gridBeforeShown>
   cueUndo: CueUndo
+  tagUndo?: TagUndo
 }): React.JSX.Element {
   const { t: tr, i18n } = useTranslation()
   const queryClient = useQueryClient()
@@ -1017,8 +1025,10 @@ function Editing({
   }, [])
   useLayoutEffect(() => {
     markNewSteps(state.past)
+    markNewSteps(state.future)
     cueUndo.past = state.past
-  }, [cueUndo, state.past])
+    cueUndo.future = state.future
+  }, [cueUndo, state.past, state.future])
   const jumping = useRef(false)
   // Anything the DJ does besides the jump itself (a button, a key, undo, a cue) leaves the
   // grid where it is, so the animation never drags it back to the kick over their action.
@@ -2228,10 +2238,10 @@ function Editing({
     else if (key.type === 'remove' && selected) dispatch(removeOf(selected.key))
     else if (key.type === 'undo') {
       const pressedAt = nextStepAt()
-      queueUndo(() => undoLastStep(cueUndo, pressedAt))
+      queueUndo(() => undoLastStep(cueUndo, pressedAt, tagUndo))
     } else if (key.type === 'redo') {
       const pressedAt = nextStepAt()
-      queueUndo(() => cueUndo.forward?.(pressedAt))
+      queueUndo(() => redoLastStep(cueUndo, pressedAt, tagUndo))
     } else if (key.type === 'save') {
       // A drag still under the mouse is not a grid the DJ has chosen yet.
       if (!nothingToSave && !saveHeld && !saving && !gridDragStart.current) void saveWith(saveThen)
@@ -3290,7 +3300,7 @@ function Editing({
       flushSync(() => dispatch({ type: 'undo' }))
     }
     cueUndo.forward = (at) => {
-      if (autoSaveUndone(cue.contentId) && cueUndo.past.length === 0) return redoAutoSave(at)
+      if (autoSaveIsNext(cueUndo)) return redoAutoSave(at)
       const steps = cueUndo.past.length
       flushSync(() => dispatch({ type: 'redo' }))
       const back = cueUndo.past.at(-1)
@@ -5006,6 +5016,7 @@ export function CuesSection({
   onFlow,
   actionsRef,
   footer,
+  tagUndo,
   saveThen = 'stay',
   onSaveThen,
   onStepTrack,
@@ -5021,6 +5032,7 @@ export function CuesSection({
   onFlow?: (id: string) => void
   actionsRef?: { current: CueActions | null }
   footer?: React.ReactNode
+  tagUndo?: TagUndo
   saveThen?: CueSaveThen
   onSaveThen?: (mode: CueSaveThen) => void
   onStepTrack?: () => void
@@ -5432,6 +5444,7 @@ export function CuesSection({
         onSaveTried={() => setRefusal((was) => (was?.standing ? { ...was, standing: false } : was))}
         beforeShown={shownOf.shown}
         cueUndo={cueUndo}
+        tagUndo={tagUndo}
         onDiscard={() => {
           forgetDraft(cue.contentId)
           setRound((n) => n + 1)

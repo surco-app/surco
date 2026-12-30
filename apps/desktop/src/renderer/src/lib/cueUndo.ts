@@ -1,6 +1,6 @@
 import type { DraftSnapshot } from '../../../shared/cueDraft'
 import { nextStepAt, takeActionUndo, topActionAt } from './actionUndo'
-import { autoSavedAt } from './autoSavedGrid'
+import { autoSavedAt, autoSaveUndoneAt } from './autoSavedGrid'
 import { markOfStep } from './cueStepMarks'
 
 // ⌘Z in the cue editor of one track. The editor mounts anew on a save, a refusal or full screen,
@@ -11,30 +11,59 @@ export interface CueUndo {
   // long ago.
   openedAt: number
   past: DraftSnapshot[]
+  future: DraftSnapshot[]
   // Of the editor on screen, while there is one: a press that had to wait may find another.
   back?: () => void | Promise<void>
   forward?: (at: number) => void | Promise<void>
+}
+
+// The steps over tags, which App keeps. Each call says whether it took the press: with nothing to
+// change above the floor the press goes on to the step under them.
+export interface TagUndo {
+  undo: (floor: number, pressedAt: number) => boolean | Promise<void>
+  redo: (at: number, floor: number) => boolean
 }
 
 export const openCueUndo = (contentId: string): CueUndo => ({
   contentId,
   openedAt: nextStepAt(),
   past: [],
+  future: [],
 })
 
 // The draft's steps are newer than the save Auto made, so they are undone first.
 export const autoSaveIsLast = (cues: CueUndo): boolean =>
   autoSavedAt(cues.contentId) !== undefined && cues.past.length === 0
 
+// The save is made again only over a draft with no step since.
+export const autoSaveIsNext = (cues: CueUndo): boolean =>
+  autoSaveUndoneAt(cues.contentId) !== undefined && cues.past.length === 0
+
 // Takes back the DJ's last step by the time they pressed: a cue step, the save Auto made, or
-// something else done since the editor opened.
-export function undoLastStep(cues: CueUndo, pressedAt: number): void | Promise<void> {
+// a tag edit or something else done since the editor opened.
+export function undoLastStep(
+  cues: CueUndo,
+  pressedAt: number,
+  tags?: TagUndo,
+): void | Promise<void> {
   const saved = autoSavedAt(cues.contentId)
   const steps = [...(saved === undefined ? [] : [saved]), ...cues.past.map(markOfStep)]
   const cueAt = steps.findLast((at) => at < pressedAt)
   const actionAt = topActionAt(cues.openedAt, pressedAt)
+  const floor = Math.max(cues.openedAt, cueAt ?? 0, actionAt ?? 0)
+  const spent = tags?.undo(floor, pressedAt)
+  if (spent) return spent === true ? undefined : spent
   if (actionAt !== undefined && actionAt > (cueAt ?? 0))
     return takeActionUndo(cues.openedAt, pressedAt)?.()
   // The draft only goes back from its newest step, and one taken since the press is not for it.
   if (cueAt !== undefined && cueAt === steps.at(-1)) return cues.back?.()
+}
+
+// Brings back what was undone last, a cue step, Auto's save or a tag edit, as taken when the DJ
+// pressed. A tag edit undone before the editor opened stays as it is.
+export function redoLastStep(cues: CueUndo, at: number, tags?: TagUndo): void | Promise<void> {
+  const next = cues.future.at(-1)
+  const cueAt = autoSaveIsNext(cues) ? autoSaveUndoneAt(cues.contentId) : next && markOfStep(next)
+  if (tags?.redo(at, Math.max(cues.openedAt, cueAt ?? 0))) return
+  return cues.forward?.(at)
 }

@@ -257,7 +257,7 @@ function rebased(draft: CueDraft, wanted: WantedCue[], ids: string[]): CueDraft 
     ...draft,
     cues: cuesOf(draft.cues),
     past: draft.past.map((s) => sameStep(s, { ...s, cues: cuesOf(s.cues) })),
-    future: draft.future.map((s) => ({ ...s, cues: cuesOf(s.cues) })),
+    future: draft.future.map((s) => sameStep(s, { ...s, cues: cuesOf(s.cues) })),
   }
 }
 

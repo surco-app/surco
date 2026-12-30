@@ -151,8 +151,11 @@ interface MetaUndo {
   dropFiles: (side: string) => void
   // The sides with a step that moved files.
   fileSides: () => string[]
-  // The step it brings back counts as taken at `at`, when the DJ pressed.
-  redo: (at?: number) => number
+  // The step it brings back counts as taken at `at`, when the DJ pressed. With a floor it leaves
+  // alone the steps undone before that mark.
+  redo: (at?: number, floor?: number) => number
+  // When the step the next redo brings back was undone, on the same clock.
+  undoneAt: () => number | undefined
   // Takes the newest step back when it belongs to the group, as if it never happened: no
   // redo is left for it, and the redo it dropped comes back. A newer step of another group
   // leaves everything as it is, and the false it returns tells the caller nothing was taken
@@ -513,13 +516,14 @@ export function useMetaUndo(
     [takeBack],
   )
   const redo = useCallback(
-    (at = nextStepAt()): number => {
+    (at = nextStepAt(), floor = -1): number => {
       if (moving.current) return 0
       topGroup.current = undefined
       letGo()
       for (;;) {
-        const entry = redoStack.current.pop()
-        if (!entry) return 0
+        const entry = redoStack.current.at(-1)
+        if (!entry || (stamps.current.get(entry) ?? 0) <= floor) return 0
+        redoStack.current.pop()
         const restored = restore(entry, stack, {
           toMatched: true,
           report: (ids) => flips.current.onMatchRedone?.(ids),
@@ -565,6 +569,10 @@ export function useMetaUndo(
     },
     [lastBefore],
   )
+  const undoneAt = useCallback(() => {
+    const next = redoStack.current.at(-1)
+    return next && (stamps.current.get(next) ?? 0)
+  }, [])
   const filesMoving = useCallback(() => moving.current, [])
   const canUndo = useCallback(() => stack.current.length > 0, [])
   const canRedo = useCallback(() => redoStack.current.length > 0, [])
@@ -578,6 +586,7 @@ export function useMetaUndo(
     dropFiles,
     fileSides,
     redo,
+    undoneAt,
     revert,
     canUndo,
     canRedo,

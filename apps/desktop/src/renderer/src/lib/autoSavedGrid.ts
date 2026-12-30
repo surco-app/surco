@@ -20,7 +20,8 @@ let keptAt = 0
 // Taken back, the save can be made again with ⌘⇧Z: redo writes the grid Auto saved over what the
 // undo left, by the same way and checks, and review is the entry Auto's save left in To review.
 // It goes as the way back goes, and with any edit of the track's draft, as a redo does.
-type Undone = { saved: AutoSavedGrid; redo: GridBefore; review?: GridReviewEntry }
+// at is when it was taken back, on the same clock, for the redo to go in order too.
+type Undone = { saved: AutoSavedGrid; redo: GridBefore; review?: GridReviewEntry; at: number }
 let undone: Undone | null = null
 const listeners = new Set<() => void>()
 const tell = () => {
@@ -96,8 +97,8 @@ export function useAutoSavedGrid(contentId: string): boolean {
   return useSyncExternalStore(subscribe, () => autoSavedAt(contentId) !== undefined)
 }
 
-export const autoSaveUndone = (contentId: string): boolean =>
-  undone?.saved.contentId === contentId && !held.has(contentId)
+export const autoSaveUndoneAt = (contentId: string): number | undefined =>
+  undone?.saved.contentId === contentId && !held.has(contentId) ? undone.at : undefined
 
 // What the session knew about this track goes with it: the id names another track in the
 // next collection.
@@ -125,7 +126,7 @@ export async function undoAutoSavedGrid(
     const last = kept === saved
     if (back || put.skipped.includes(saved.contentId)) forgetAutoSavedGrid(saved.contentId)
     if (back && last) {
-      undone = { saved, redo: redoOf(saved), review }
+      undone = { saved, redo: redoOf(saved), review, at: nextStepAt() }
       tell()
     }
     return put

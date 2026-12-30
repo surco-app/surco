@@ -1,0 +1,75 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { type DraftSnapshot, startDraft } from '../../../shared/cueDraft'
+import { clearActionUndo, nextStepAt, pushActionUndo } from './actionUndo'
+import { markNewSteps } from './cueStepMarks'
+import { openCueUndo, redoLastStep, type TagUndo, undoLastStep } from './cueUndo'
+
+afterEach(clearActionUndo)
+
+const cueStep = (): DraftSnapshot => {
+  const step = { ...startDraft([], 'mine'), grid: null }
+  markNewSteps([step])
+  return step
+}
+const opened = () => Object.assign(openCueUndo('103'), { back: vi.fn(), forward: vi.fn() })
+const tagsThat = (undo: TagUndo['undo'] = () => false) => ({
+  undo: vi.fn(undo),
+  redo: vi.fn<TagUndo['redo']>(() => false),
+})
+
+describe('⌘Z in the cue editor over the tags', () => {
+  // The step was there when the DJ pressed, and what they typed since took its place: the cue
+  // under it is not what they asked for.
+  it('takes nothing older in place of a tag edit written over since the press', () => {
+    const cues = opened()
+    cues.past = [cueStep()]
+    undoLastStep(
+      cues,
+      nextStepAt(),
+      tagsThat(() => true),
+    )
+    expect(cues.back).not.toHaveBeenCalled()
+  })
+
+  it('goes on to the cue under it when no tag edit changes anything', () => {
+    const cues = opened()
+    cues.past = [cueStep()]
+    const tags = tagsThat()
+    const pressedAt = nextStepAt()
+    undoLastStep(cues, pressedAt, tags)
+    expect(cues.back).toHaveBeenCalledOnce()
+  })
+
+  it('asks for no tag edit older than the last cue, the last action or the opening', () => {
+    const cues = opened()
+    const tags = tagsThat()
+    const floors = () => tags.undo.mock.calls.map(([floor]) => floor)
+    undoLastStep(cues, nextStepAt(), tags)
+    const step = cueStep()
+    cues.past = [step]
+    const afterCue = nextStepAt()
+    undoLastStep(cues, afterCue, tags)
+    const { at } = pushActionUndo({ undo: vi.fn() })
+    undoLastStep(cues, nextStepAt(), tags)
+    expect(floors()).toEqual([cues.openedAt, afterCue - 1, at])
+  })
+
+  // The files of a side are still moving: the next press waits for them.
+  it('hands over an undo that goes on by itself, for the next press to wait for it', () => {
+    const moving = Promise.resolve()
+    expect(
+      undoLastStep(
+        opened(),
+        nextStepAt(),
+        tagsThat(() => moving),
+      ),
+    ).toBe(moving)
+  })
+
+  it('goes on with ⇧⌘Z to the cue under it when no tag edit changes anything', () => {
+    const cues = opened()
+    cues.future = [cueStep()]
+    redoLastStep(cues, nextStepAt(), tagsThat())
+    expect(cues.forward).toHaveBeenCalledOnce()
+  })
+})

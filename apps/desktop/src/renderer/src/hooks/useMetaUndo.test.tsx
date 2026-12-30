@@ -128,6 +128,38 @@ describe('useMetaUndo', () => {
       expect(now()).toBe('First')
     })
 
+    // A cue undone between two tag edits: with the last one written over since, going on to the
+    // first would bring it back before the cue.
+    it('stops a redo at the floor even when the step above it changes nothing', () => {
+      const { result, retitle, undo, now } = steps()
+      act(() => {
+        result.current.record(result.current.tracks)
+        result.current.setTracks((prev) =>
+          prev.map((t) => ({ ...t, meta: { ...t.meta, genre: 'House' } })),
+        )
+      })
+      retitle('Second')
+      undo()
+      const cue = nextStepAt()
+      undo()
+      act(() => {
+        result.current.setTracks((prev) =>
+          prev.map((t) => ({ ...t, meta: { ...t.meta, genre: 'Techno' } })),
+        )
+      })
+      let count = -1
+      act(() => {
+        count = result.current.redo(nextStepAt(), cue)
+      })
+      expect(count).toBe(0)
+      expect(now()).toBe('First')
+      act(() => {
+        count = result.current.redo()
+      })
+      expect(count).toBe(1)
+      expect(now()).toBe('Second')
+    })
+
     // The sweep matches on its own while the DJ works: ⌘Z right after removing a track must
     // bring the track back, not undo a match they never made.
     it('never puts a background write before what the DJ did', () => {

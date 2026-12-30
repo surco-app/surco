@@ -127,6 +127,7 @@ import type { CueActions } from '../lib/commands'
 import { configsDiffer } from '../lib/configsDiffer'
 import { copySentence } from '../lib/copySentence'
 import type { AutoMarkTarget } from '../lib/cueAutoMark'
+import type { TagUndo } from '../lib/cueUndo'
 import { deriveTagPatches } from '../lib/deriveTags'
 import {
   copyOutOfLibrary,
@@ -294,6 +295,8 @@ interface Props {
   // release pick, a cover change or a field typed into overwrites them (derive is already
   // recorded inside onDeriveTags).
   onRecordUndo?: (ids: string[], opts?: { cover?: boolean; group?: string }) => void
+  // The cue editor has a ⌘Z of its own and goes by time over these too.
+  tagUndo?: TagUndo
   onClearAll?: () => void
   autoMatchDeclined?: boolean
   // Reports which tracks a focused field writes to (every selected one in a multi-select,
@@ -529,6 +532,7 @@ export const Editor = memo(function Editor({
   onChangeTracksPlaylists,
   onApplyTitleFormat,
   onRecordUndo,
+  tagUndo,
   onClearAll,
   autoMatchDeclined,
   onFieldFocusChange,
@@ -2997,6 +3001,7 @@ export const Editor = memo(function Editor({
                             onSaveThen={onCueSaveThen}
                             onStepTrack={stepTrackInPlace}
                             onSaved={onCuesSaved}
+                            tagUndo={tagUndo}
                             footer={
                               appSettings.cuePhrasesShown && (
                                 <PhraseCountRow
