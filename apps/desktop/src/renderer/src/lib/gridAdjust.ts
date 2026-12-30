@@ -259,7 +259,7 @@ export async function judgeFitted(input: {
   const jumps = next.cues
     .map((c) => {
       const ms = from.get(c.key) ?? c.ms
-      return { ms: c.ms - ms, half: halfBeatAt(was, ms), gone: c.ms < 0 }
+      return { ms: c.ms - ms, half: halfBeatAt(was, ms), gone: c.ms < 0 && c.ms !== ms }
     })
     .filter((j) => j.gone || !(Math.abs(j.ms) <= j.half))
   if (jumps.length > 0) {

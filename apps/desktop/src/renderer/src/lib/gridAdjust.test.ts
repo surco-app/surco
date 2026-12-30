@@ -739,6 +739,20 @@ describe('adjustGrid', () => {
     },
   )
 
+  it('fixes the grid of a track with a cue the program already holds before the start, leaving that cue', async () => {
+    const bpm = 128
+    const grid = { bpm, anchorMs: 43.4 }
+    const beats = gridBeats(grid, DURATION_MS).map((b) => b.ms)
+    const draft: GriddedDraft = {
+      ...startDraft([{ id: 'c0', ms: -30, kind: 1, color: null }], MY_FLOW.id, [], grid),
+      grid,
+    }
+    const result = await adjust(draft, { bpm, firstMs: -1.6 }, beats, true)
+    expect(result.kind).toBe('adjusted')
+    if (result.kind !== 'adjusted') return
+    expect(result.draft.cues[0].ms).toBe(-30)
+  })
+
   it('fixes a grid moved late by hand whose cues all stay inside the track', async () => {
     const bpm = 128
     const grid = { bpm, anchorMs: 43.4 }

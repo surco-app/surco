@@ -689,6 +689,9 @@ function step(state: CueDraft, action: DraftAction, ctx: DraftContext): CueDraft
       linesCarriedOver((before ?? state).grid, action.grid, ctx.beats[ctx.beats.length - 1] ?? 0)
     const moved = state.cues.map((c) => {
       if (state.locked.includes(c.key)) return c
+      // Engine DJ can hold a cue before the start, and takes it back there from no save: moved,
+      // the grid could never be put back as it was.
+      if (action.type === 'fit-grid' && c.ms < 0) return c
       const was = before?.cues.find((o) => o.key === c.key)
       // While its beat lies before the start the cue waits where the last step left it.
       const ms =

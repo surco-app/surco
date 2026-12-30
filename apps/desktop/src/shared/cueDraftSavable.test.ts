@@ -71,17 +71,31 @@ describe('what the cue editor holds can always be saved', () => {
             gesture: pick([undefined, 1]),
           }),
           () => ({ type: 'set-grid', grid: { ...grid, bpm: pick([60, 119.7, 128, 175]) } }),
+          () => {
+            const fitted = shiftGrid(grid, pick([-45, -3, 3, 45]))
+            const beats = gridBeats(fitted, LENGTH_MS).map((b) => b.ms)
+            return { type: 'fit-grid', grid: fitted, beats }
+          },
           () => ({ type: 'undo' }),
           () => ({ type: 'redo' }),
         ])()
         trail.push(action.type)
-        draft = reduceDraft(draft, action, {
+        const stepped = reduceDraft(draft, action, {
           beats: placed.map((b) => b.ms),
           snapTo: quantizePoints(placed, 'beat'),
           strong: [],
           phrases: [],
           flows: [MY_FLOW, ONE_AT_32, CALLS_ONLY],
         })
+        // A fit that carries a cue before the start never reaches the editor: judgeFitted sets it
+        // aside. A cue already there is not carried, and does not count.
+        const held = new Map(draft.cues.map((c) => [c.key, c.ms]))
+        if (
+          action.type === 'fit-grid' &&
+          stepped.cues.some((c) => c.ms < 0 && c.ms !== held.get(c.key))
+        )
+          continue
+        draft = stepped
         const valid = validWantedSet(wantedOfDraft(draft.cues), existing)
         if (valid.ok) continue
         refused.push(`round ${round}: ${valid.reason} after ${trail.join(', ')}`)
