@@ -29,7 +29,11 @@ export function TypeMark({ fit }: { fit: RowFit | undefined }): React.JSX.Elemen
       aria-label={label}
       className="group/dot relative flex items-center text-fg-faint"
     >
-      {vocal ? <Mic size={12} strokeWidth={1.8} aria-hidden="true" /> : <span>–</span>}
+      {vocal ? (
+        <Mic size={12} strokeWidth={1.8} aria-hidden="true" />
+      ) : (
+        <span className="leading-4">–</span>
+      )}
       <Tooltip label={label} align="end" scope="dot" />
     </span>
   )

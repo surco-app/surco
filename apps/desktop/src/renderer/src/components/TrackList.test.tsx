@@ -2568,6 +2568,8 @@ describe('TrackList in columns', () => {
       expect(type).toHaveAttribute('data-type', 'unknown')
       expect(type).toHaveTextContent('–')
       expect(type).toHaveAccessibleName(i18n.t('trackList.fit.unknown'))
+      // On the page's 24 px line it made the row 2 px taller until the track was heard.
+      expect(within(type).getByText('–')).toHaveClass('leading-4')
     })
   })
 
