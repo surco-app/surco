@@ -228,6 +228,7 @@ import { useZoomFit } from './hooks/useZoomFit'
 import { nextLocale } from './i18n/locale'
 import {
   type ActionStep,
+  awaited,
   clearActionUndo,
   nextStepAt,
   pushActionUndo,
@@ -2621,12 +2622,15 @@ export default function App(): React.JSX.Element {
     if (count > 0) setNotice(tr('notices.undoneMeta', { count }))
   }
   // A run gathers into one Undo while its notice is up and the DJ has done nothing else: past
-  // that, ⌘Z would take back what lies in between out of its turn.
+  // that, ⌘Z would take back what lies in between out of its turn. Nor does it while a press
+  // waits that may be for it.
   const goesOn = (offered: OfferedUndo | undefined): boolean =>
     offered !== undefined &&
     store.getState().toasts.some((t) => t.id === offered.toastId) &&
     (offered.at === undefined ||
-      (topActionAt() === offered.at && (metaUndo.topAt() ?? 0) < offered.at))
+      (topActionAt() === offered.at &&
+        (metaUndo.topAt() ?? 0) < offered.at &&
+        !awaited(offered.at)))
 
   // The Discogs auto-match sweep: queue, visibility gating, pump and progress live in
   // the hook; App only wires enqueue/cancel into the import flow, toolbar and commands.
@@ -5590,6 +5594,8 @@ export default function App(): React.JSX.Element {
     undo?: () => void
     // What the batch set on each track: Deshacer only clears a trim that is still this one.
     trims?: Map<string, TrimRange>
+    // When its step was taken.
+    at?: number
     // Takes its step off ⌘Z, for the one that carries on from it.
     drop?: () => void
     empty?: boolean
@@ -5681,6 +5687,8 @@ export default function App(): React.JSX.Element {
     const last = bulkDoneNow.current.trim
     const earlier = last?.forIds === forIds ? last.trims : undefined
     const kept = trimsIntact(earlier, tracksRef.current) ? earlier : undefined
+    // While a press waits that may be for that cut, this one is a step of its own.
+    const joined = awaited(last?.at ?? 0) ? undefined : kept
     if (scope.length > 1 && cut.length === 0) {
       const trim = { forIds, text: tr('notices.trimApplied', { count: 0 }), empty: true }
       if (!kept) setBulkDone((done) => ({ ...done, trim }))
@@ -5690,8 +5698,8 @@ export default function App(): React.JSX.Element {
       setNotice(tr('notices.trimApplied', { count: 0 }))
       return
     }
-    const trims = new Map([...(kept ?? []), ...set])
-    if (kept) last?.drop?.()
+    const trims = new Map([...(joined ?? []), ...set])
+    if (joined) last?.drop?.()
     let notice: string | undefined
     const step = pushActionUndo({
       undo: () => {
@@ -5725,6 +5733,7 @@ export default function App(): React.JSX.Element {
           forIds,
           text: tr('notices.trimApplied', { count: trims.size }),
           trims,
+          at: step.at,
           undo: step.run,
           drop: step.drop,
         },
@@ -8259,6 +8268,7 @@ export default function App(): React.JSX.Element {
       const actionAt = topActionAt(0, pressedAt)
       if ((metaUndo.topAt(pressedAt) ?? -1) > (actionAt ?? -1)) {
         const count = metaUndo.undo(actionAt, pressedAt)
+        if (count === undefined) return
         sayRestored(count)
         if (count > 0) return
         const moving = metaUndo.filesMoving()

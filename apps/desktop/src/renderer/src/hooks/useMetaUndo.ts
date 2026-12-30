@@ -1,6 +1,6 @@
 import type React from 'react'
 import { useCallback, useEffect, useMemo, useRef } from 'react'
-import { nextStepAt } from '../lib/actionUndo'
+import { awaited, nextStepAt } from '../lib/actionUndo'
 import { revokeDisplacedCovers } from '../lib/coverUrl'
 import type { TrackItem } from '../types'
 import { useLatest } from './useLatest'
@@ -140,8 +140,9 @@ interface MetaUndo {
   // it ends. With a floor it stops at the steps
   // taken before that mark, even when the ones above changed nothing: another action of the
   // DJ's lies in between, and that one goes first. With a mark in `before` it leaves alone the
-  // steps taken since.
-  undo: (floor?: number, before?: number) => number
+  // steps taken since. Undefined when those wrote over all it would have given back: the press
+  // is spent, and nothing older goes in its place.
+  undo: (floor?: number, before?: number) => number | undefined
   // When the newest step was taken, on the clock it shares with actionUndo.
   topAt: (before?: number) => number | undefined
   undoFiles: (files: FileStep) => void
@@ -360,11 +361,12 @@ export function useMetaUndo(
   // Takes a step out from under newer ones. A field one of those wrote again is theirs to give
   // back: undone, it goes to the value from before this step, not to the one this step left.
   const takeOut = useCallback(
-    (at: number): MetaSnapshot[] => {
+    (at: number): { entry: MetaSnapshot[]; writtenOver: boolean } => {
       const [entry] = stack.current.splice(at, 1)
       const live = new Map(tracksRef.current.map((t) => [t.id, t]))
       const newer = stack.current.slice(at).flat()
       const displacedCovers: (string | undefined)[] = []
+      let writtenOver = false
       for (const s of entry) {
         const later = newer.filter(({ id }) => id === s.id)
         if (later.length === 0) continue
@@ -375,11 +377,12 @@ export function useMetaUndo(
           if (key === 'coverUrl') displacedCovers.push(s.after.coverUrl as string | undefined)
           next.before[key] = s.before[key]
           delete s.after[key]
+          writtenOver = true
         }
       }
       revokeDisplacedCovers(displacedCovers, [...held(), ...coversOf([entry])])
       leave(entry)
-      return entry
+      return { entry, writtenOver }
     },
     [tracksRef, held, leave],
   )
@@ -397,7 +400,7 @@ export function useMetaUndo(
         if (at === -1 || moving.current) return 0
         topGroup.current = undefined
         letGo()
-        return restore(takeOut(at), redoStack, undone)
+        return restore(takeOut(at).entry, redoStack, undone)
       },
       onGone: (run) => whenGone.current.set(entry, run),
     }),
@@ -413,7 +416,11 @@ export function useMetaUndo(
       // Its files are no longer the last ones written for the side.
       if (opts?.files && failed.current?.files.side === opts.files.side) forgetFailed()
       const top = stack.current.at(-1)
-      const joining = top && opts?.group !== undefined && opts.group === topGroup.current
+      const joining =
+        top &&
+        opts?.group !== undefined &&
+        opts.group === topGroup.current &&
+        !awaited(stamps.current.get(top) ?? 0)
       if (!joining) letGo()
       let undone: MetaSnapshot[][] = []
       if (!opts?.keepRedo) {
@@ -471,7 +478,7 @@ export function useMetaUndo(
     [],
   )
   const undo = useCallback(
-    (floor = -1, before = Infinity): number => {
+    (floor = -1, before = Infinity): number | undefined => {
       if (moving.current) return 0
       topGroup.current = undefined
       letGo()
@@ -484,8 +491,10 @@ export function useMetaUndo(
           takeBack(entry, files)
           return 0
         }
-        const restored = restore(takeOut(at), redoStack, undone)
+        const taken = takeOut(at)
+        const restored = restore(taken.entry, redoStack, undone)
         if (restored > 0) return restored
+        if (taken.writtenOver) return undefined
       }
     },
     [restore, letGo, takeBack, takeOut, undone, lastBefore],

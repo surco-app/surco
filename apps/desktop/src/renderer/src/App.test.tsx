@@ -23816,6 +23816,50 @@ describe('App keyboard navigation', () => {
       await pick('Alpha')
     })
 
+    // A run of removals gathers into one step. Gathered while a press waits, the step would count
+    // as newer than the press, which would then skip it and bring back something older.
+    it('⌘Z that waited takes back the removal it was pressed for, though more rows left meanwhile', async () => {
+      await open()
+      await clear('Alpha')
+      await remove('Bravo')
+      const slow = slowUndo()
+      undoKey()
+      undoKey()
+      await remove('Charlie')
+      await slow.finish()
+      await waitFor(() => expect(titles()).toEqual(['Alpha', 'Bravo']))
+      await pick('Alpha', '')
+    })
+
+    // The step the press was for has nothing left to give back: the DJ wrote over it since. The
+    // press is spent there, and what came before it stays done.
+    it('⌘Z that waited brings nothing older back when the DJ wrote the same field again meanwhile', async () => {
+      await open()
+      await pick('Alpha')
+      fireEvent.click(screen.getAllByTestId('track-row')[1], { metaKey: true })
+      const write = async (value: string) => {
+        const artist = await screen.findByTestId('field-artist')
+        fireEvent.change(artist, { target: { value } })
+        fireEvent.blur(artist)
+        await waitFor(() => expect(screen.getByTestId('field-artist')).toHaveValue(value))
+      }
+      await write('First')
+      const older = vi.fn()
+      act(() => void pushActionUndo({ undo: older }))
+      await write('Second')
+      const slow = slowUndo()
+      undoKey()
+      undoKey()
+      await write('Third')
+      await slow.finish()
+      expect(screen.getByTestId('field-artist')).toHaveValue('Third')
+      expect(older).not.toHaveBeenCalled()
+      undoKey()
+      await waitFor(() => expect(screen.getByTestId('field-artist')).toHaveValue('First'))
+      undoKey()
+      expect(older).toHaveBeenCalledOnce()
+    })
+
     const factoryWith = (path: string): Partial<Api> => ({
       trashFiles: oneByOne(vi.fn<TrashOne>().mockResolvedValue({ where: 'trash' })),
       dj: djReads({
@@ -25274,6 +25318,39 @@ describe('App metadata undo', () => {
     expect(await screen.findByTestId('trim-multi-done')).toHaveTextContent(
       i18n.t('notices.trimApplied', { count: 2 }),
     )
+  })
+
+  // The second trim joins the first on the line. Joined while a press waits, the step would count
+  // as newer than the press, which would then skip it and bring back something older.
+  it('⌘Z that waited takes back the trim it was pressed for, though the DJ trims again meanwhile', async () => {
+    const peaks = Array.from({ length: 200 }, (_, i) => (i >= 20 && i < 180 ? 0.3 : 0.0005))
+    const wave = { peaks, rms: peaks, durationSec: 100 }
+    const waveform = vi
+      .fn()
+      .mockResolvedValueOnce(wave)
+      .mockRejectedValueOnce(new Error('busy'))
+      .mockResolvedValue(wave)
+    setApi({ waveform })
+    await renderApp()
+    const rows = await addTwoTracks()
+    fireEvent.click(rows[1], { metaKey: true })
+    const older = vi.fn()
+    pushActionUndo({ undo: older })
+    fireEvent.click(await screen.findByTestId('trim-detect-all'))
+    await screen.findByText(i18n.t('notices.trimApplied', { count: 1 }))
+    let finish = (): void => {}
+    pushActionUndo({ undo: () => new Promise<void>((resolve) => (finish = resolve)) })
+    fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true })
+    fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true })
+    const step = topActionAt()
+    fireEvent.click(screen.getByTestId('trim-detect-all'))
+    await waitFor(() => expect(topActionAt()).toBeGreaterThan(step ?? 0))
+    await act(async () => finish())
+    expect(older).not.toHaveBeenCalled()
+    fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true })
+    expect(older).not.toHaveBeenCalled()
+    fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true })
+    expect(older).toHaveBeenCalledOnce()
   })
 
   // Pushed off the history by newer actions, the step is gone and its Deshacer with it: the

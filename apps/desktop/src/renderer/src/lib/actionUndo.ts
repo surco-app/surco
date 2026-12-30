@@ -20,6 +20,7 @@ export interface ActionStep {
 }
 
 export interface PushedStep {
+  at: number
   run: () => void
   drop: () => void
 }
@@ -36,6 +37,7 @@ type Undo = () => void | Promise<void>
 
 let undoing = false
 let waiting: Undo[] = []
+let lastQueuedAt = 0
 // Changes when everything is cleared: an undo from before must not start one from after.
 let round = 0
 
@@ -60,9 +62,15 @@ function begin(run: Undo): void {
 // Runs an undo, or a redo, once those pressed before it have ended, however they end. With
 // none pending it runs at once.
 export function queueUndo(run: Undo): void {
-  if (undoing) waiting.push(run)
-  else begin(run)
+  if (undoing) {
+    waiting.push(run)
+    lastQueuedAt = clock
+  } else begin(run)
 }
+
+// Whether a press that waits its turn may be for a step taken at `at`. Nothing may join that
+// step meanwhile: it would count as newer than the press, which would skip it for an older one.
+export const awaited = (at: number): boolean => waiting.length > 0 && at <= lastQueuedAt
 
 export const undoPending = (): boolean => undoing
 
@@ -95,6 +103,7 @@ export function pushActionUndo(step: ActionStep): PushedStep {
     oldest.onSettle?.()
   }
   return {
+    at: entry.at,
     run: () =>
       queueUndo(() => {
         if (remove(entry)) return spend(entry)

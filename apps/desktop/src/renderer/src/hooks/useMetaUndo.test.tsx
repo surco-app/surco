@@ -4,7 +4,7 @@ import { useRef, useState } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { emptyMetadata } from '../../../shared/metadata'
 import type { TrackMetadata } from '../../../shared/types'
-import { nextStepAt } from '../lib/actionUndo'
+import { clearActionUndo, nextStepAt, queueUndo } from '../lib/actionUndo'
 import { trackSignature } from '../lib/dirty'
 import type { TrackItem } from '../types'
 import {
@@ -44,6 +44,8 @@ function setup(initial: TrackItem[], matchFlips: Parameters<typeof useMetaUndo>[
   })
 }
 
+afterEach(clearActionUndo)
+
 describe('useMetaUndo', () => {
   // ⌘Z compares this stack with the one of the other actions by when each step was taken.
   describe('beside the other actions of ⌘Z', () => {
@@ -61,7 +63,7 @@ describe('useMetaUndo', () => {
         })
       }
       const undo = (floor?: number) => {
-        let count = 0
+        let count: number | undefined = 0
         act(() => {
           count = result.current.undo(floor)
         })
@@ -69,6 +71,39 @@ describe('useMetaUndo', () => {
       }
       return { result, retitle, undo, now: () => result.current.tracks[0].meta.title }
     }
+
+    // Joined to the step a press waits for, what is typed since would make that step newer than
+    // the press, which would skip it.
+    it('starts a step of its own for what is typed on in a field while a press waits', () => {
+      const { retitle, undo, result, now } = steps()
+      retitle('Second', { group: 'title' })
+      queueUndo(() => new Promise<void>(() => {}))
+      const pressedAt = nextStepAt()
+      queueUndo(() => {})
+      retitle('Third', { group: 'title' })
+      retitle('Fourth', { group: 'title' })
+      expect(result.current.topAt(pressedAt)).toBeLessThan(pressedAt)
+      undo()
+      expect(now()).toBe('Second')
+    })
+
+    it('says so when newer steps wrote over all of the step it takes back, and goes no further', () => {
+      const { retitle, result, now } = steps()
+      retitle('Second')
+      retitle('Third')
+      const pressedAt = nextStepAt()
+      retitle('Fourth')
+      let count: number | undefined = 0
+      act(() => {
+        count = result.current.undo(0, pressedAt)
+      })
+      expect(count).toBeUndefined()
+      expect(now()).toBe('Fourth')
+      act(() => {
+        result.current.undo()
+      })
+      expect(now()).toBe('Second')
+    })
 
     it('says when its newest step was taken, and typing on in a field makes it newer', () => {
       const { result, retitle } = steps()
@@ -116,7 +151,7 @@ describe('useMetaUndo', () => {
         )
       })
       expect(result.current.topAt(pressedAt)).toBeLessThan(pressedAt)
-      let count = 0
+      let count: number | undefined = 0
       act(() => {
         count = result.current.undo(undefined, pressedAt)
       })
@@ -149,7 +184,7 @@ describe('useMetaUndo', () => {
         prev.map((t) => ({ ...t, meta: { ...t.meta, title: 'Clobbered', artist: '' } })),
       )
     })
-    let restored = 0
+    let restored: number | undefined = 0
     act(() => {
       restored = result.current.undo()
     })
@@ -299,7 +334,7 @@ describe('useMetaUndo', () => {
         prev.filter((t) => t.id !== 'b').map((t) => ({ ...t, meta: { ...t.meta, title: 'X' } })),
       )
     })
-    let restored = 0
+    let restored: number | undefined = 0
     act(() => {
       restored = result.current.undo()
     })
@@ -365,7 +400,7 @@ describe('useMetaUndo', () => {
   it('reports an empty stack instead of touching state', () => {
     const { result } = setup([track('a', { title: 'A' })])
     expect(result.current.canUndo()).toBe(false)
-    let restored = -1
+    let restored: number | undefined = -1
     act(() => {
       restored = result.current.undo()
     })
@@ -411,7 +446,7 @@ describe('useMetaUndo', () => {
         )
       })
     }
-    let restored = 0
+    let restored: number | undefined = 0
     act(() => {
       restored = result.current.undo()
     })
@@ -526,7 +561,7 @@ describe('useMetaUndo', () => {
         })),
       )
     })
-    let restored = 0
+    let restored: number | undefined = 0
     act(() => {
       restored = result.current.undo()
     })
@@ -743,7 +778,7 @@ describe('useMetaUndo', () => {
         prev.map((t) => ({ ...t, meta: { ...t.meta, title: `Typed ${t.id}` } })),
       )
     })
-    let restored = -1
+    let restored: number | undefined = -1
     act(() => {
       restored = result.current.undo()
     })
@@ -764,7 +799,7 @@ describe('useMetaUndo', () => {
     act(() => {
       result.current.record(result.current.tracks)
     })
-    let restored = 0
+    let restored: number | undefined = 0
     act(() => {
       restored = result.current.undo()
     })
@@ -786,7 +821,7 @@ describe('useMetaUndo', () => {
         prev.map((t) => (t.id === 'b' ? { ...t, meta: { ...t.meta, title: 'Typed' } } : t)),
       )
     })
-    let restored = -1
+    let restored: number | undefined = -1
     act(() => {
       restored = result.current.undo()
     })
@@ -1097,7 +1132,7 @@ describe('useMetaUndo', () => {
     expect(reverted).toBe(false)
     expect(result.current.tracks[0].meta.artist).toBe('x')
     expect(result.current.tracks[0].meta.title).toBe('T')
-    let undone = 0
+    let undone: number | undefined = 0
     act(() => {
       undone = result.current.undo()
     })
