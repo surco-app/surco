@@ -4,7 +4,7 @@ import type { Database } from 'sql.js'
 import type { TrashEntry } from '../shared/types'
 import { loadSqlJs } from './engine'
 import { decodeTrackData, inflateEngineBlob } from './engineBlobs'
-import { ENGINE_SAME_SEC, engineLengthOf, engineRowFinder } from './engineRepoint'
+import { engineLengthOf, engineRowFinder } from './engineRepoint'
 import type { headOffsetMs } from './ffmpeg'
 import { pathKey } from './libraryPathKey'
 
@@ -35,6 +35,7 @@ interface EngineDamageDeps {
   copies?: () => Promise<{ takenAt: number; dbPath: string }[]>
 }
 
+const ENGINE_SAME_SEC = 0.1
 const HEAD_SLACK_MS = 50
 
 export function judgeEngineRow(

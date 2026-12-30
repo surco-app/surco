@@ -966,7 +966,7 @@ describe.each(['2.18', '3.0.2'] as const)(
       const [result] = await repointEngineTracks(
         lib.dir,
         [{ from: lib.oldFile, to: lib.oldFile, fromBytes: 140 }],
-        { durationOf: async () => before.lengthSec + 0.05 },
+        { audioOf: async () => ({ sampleRate: RATE, seconds: before.lengthSec }) },
       )
       expect(result).toEqual({ written: true, id: '1' })
       expect(await positionsOf(lib)).toEqual(before)
@@ -975,10 +975,17 @@ describe.each(['2.18', '3.0.2'] as const)(
       db.close()
     })
 
-    // An earlier cut that never reached Engine leaves the row on the size its retry asks for:
+    // An earlier cut or resample that never reached Engine leaves the row on the size its retry asks for:
     // a retag that wrote the new one over it would keep the cues off the audio for good.
     it.each([
-      ['plays shorter than what Engine analysed', async (sec: number) => sec - 0.5],
+      [
+        'plays a little shorter than what Engine analysed',
+        async (seconds: number) => ({ sampleRate: RATE, seconds: seconds - 0.02 }),
+      ],
+      [
+        'plays at another rate than what Engine analysed',
+        async (seconds: number) => ({ sampleRate: 48000, seconds }),
+      ],
       ['cannot be measured', async () => null],
       ['fails to be measured', () => Promise.reject(new Error('no'))],
     ])('leaves a row on an old size when the file %s', async (_, measured) => {
@@ -989,7 +996,7 @@ describe.each(['2.18', '3.0.2'] as const)(
       const [result] = await repointEngineTracks(
         lib.dir,
         [{ from: lib.oldFile, to: lib.oldFile, fromBytes: 140 }],
-        { durationOf: () => measured(lengthSec) },
+        { audioOf: () => measured(lengthSec) },
       )
       expect(result).toEqual({ written: false, reason: 'no-match' })
       expect(await readFile(lib.dbPath)).toEqual(bytes)
@@ -1009,7 +1016,7 @@ describe.each(['2.18', '3.0.2'] as const)(
             engineShift: { trimmedMs: TRIM_MS },
           },
         ],
-        { durationOf: async () => lengthSec },
+        { audioOf: async () => ({ sampleRate: RATE, seconds: lengthSec }) },
       )
       expect(result).toEqual({ written: false, reason: 'no-match' })
       expect(await readFile(lib.dbPath)).toEqual(bytes)

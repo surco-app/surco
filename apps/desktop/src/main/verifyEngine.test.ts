@@ -733,7 +733,7 @@ describe('checkEngine after a conversion that moved the audio', () => {
     writeFileSync(file, Buffer.alloc(SIZE_SMALL))
     const [result] = await repointEngineTracks(dir, [{ from: file, to: file, fromBytes: 1 }], {
       // What analysedTrack analysed.
-      durationOf: async () => 60,
+      audioOf: async () => ({ sampleRate: 44100, seconds: 60 }),
     })
     expect(result).toEqual({ written: true, id: '1' })
     expect(

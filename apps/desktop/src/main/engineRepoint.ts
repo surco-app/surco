@@ -87,12 +87,14 @@ export interface EngineRepointOptions {
   // The bitrate Engine would show for a file (engineBitrateKbps): null for none, undefined
   // when it cannot be told.
   bitrateOf?: (file: string) => Promise<number | null | undefined>
-  // The seconds a file plays, null when they cannot be told.
-  durationOf?: (file: string) => Promise<number | null>
+  // The audio a file holds, null when it cannot be told.
+  audioOf?: (file: string) => Promise<{ sampleRate: number; seconds: number } | null>
 }
 
-// How far the length Engine analysed and the one measured on the same audio may differ.
-export const ENGINE_SAME_SEC = 0.1
+// Engine DJ's length for a file is ffmpeg's to the sample in WAV, AIFF, FLAC, M4A and MP3 with
+// and without a LAME tag (the files of docs/llevar-a-otro-programa-medidas.md), so what differs
+// more than this is other audio. Any wider, a short cut still owed would pass as no cut.
+const SAME_AUDIO_SEC = 0.005
 
 // Engine's bitrate is the stream's in rounded kbps: its own PCM rows are rate × depth ×
 // channels (1411, 2117, 1536, 2304, 2822 in a real library), and a lossy stream says its
@@ -277,21 +279,24 @@ function holdsTrackData(
   return track?.sampleRate === expected.sampleRate && track.sampleCount === expected.sampleCount
 }
 
-// Whether the file still plays the length Engine analysed. A row with neither analysis nor
+// Whether the file still holds the audio Engine analysed. The rate counts too: a resample that
+// never reached the row leaves the length as it was and every position off. A row with neither analysis nor
 // grid has no rate to move its positions by, so no cut is owed to it.
-async function playsAsAnalysed(
+async function holdsAnalysedAudio(
   db: Database,
   id: string,
   file: string,
-  durationOf: EngineRepointOptions['durationOf'],
+  audioOf: EngineRepointOptions['audioOf'],
 ): Promise<boolean> {
   const perf = performanceOf(db, Number(id))
   const raw = inflated(perf?.trackData ?? null)
   const track = raw && decodeTrackData(raw)
   if (!track) return !perf?.beatData
-  const seconds = await durationOf?.(file).catch(() => null)
+  const audio = await audioOf?.(file).catch(() => null)
   return (
-    seconds != null && Math.abs(track.sampleCount / track.sampleRate - seconds) <= ENGINE_SAME_SEC
+    !!audio &&
+    audio.sampleRate === track.sampleRate &&
+    Math.abs(track.sampleCount / track.sampleRate - audio.seconds) <= SAME_AUDIO_SEC
   )
 }
 
@@ -397,7 +402,7 @@ export async function writeEngineRepoints(
       !repoint.engineShift &&
       !repoint.expectTrackData &&
       !repoint.reanalyse &&
-      (await playsAsAnalysed(db, id, repoint.to, options.durationOf))
+      (await holdsAnalysedAudio(db, id, repoint.to, options.audioOf))
     for (const [i, repoint] of repoints.entries()) {
       if (results[i]) continue
       const key = pathKey(repoint)

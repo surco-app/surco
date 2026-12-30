@@ -1507,7 +1507,10 @@ function repointEngine(
     {
       sessionBackup: (path) => sessions.engine.ensure(path),
       bitrateOf: async (file) => engineBitrateKbps(await probeAudio(file)),
-      durationOf: (file) => probeDuration(file),
+      audioOf: async (file) => {
+        const [probe, seconds] = await Promise.all([probeAudio(file), probeDuration(file)])
+        return seconds === null ? null : { sampleRate: Number(probe.sampleRate), seconds }
+      },
     },
   )
 }
