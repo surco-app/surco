@@ -35738,6 +35738,33 @@ describe('splitting a recorded side', () => {
       await waitFor(() => expect(rowKinds()).toEqual([null, 'song', 'song', 'song']))
     }, 20_000)
 
+    // Only Windows waits for it: the file of the song that sounds cannot be moved while it is open.
+    it('gives up undoing the cuts and offers it again when the player does not let go of a song', async () => {
+      const releasePlayingFile = vi.fn<Api['releasePlayingFile']>().mockResolvedValue(undefined)
+      await reopenSide({ platform: 'win32', releasePlayingFile })
+      fireEvent.click(screen.getByTestId('split-side-more'))
+      await update()
+      await waitFor(() => expect(rowKinds()).toHaveLength(5))
+      const song = screen.getAllByTestId('track-row')[1]
+      fireEvent.click(song)
+      fireEvent.doubleClick(song)
+      await screen.findByTestId('player')
+      releasePlayingFile.mockReset().mockReturnValue(new Promise(() => {}))
+      pressUndo()
+      await waitFor(() => expect(releasePlayingFile).toHaveBeenCalledOnce())
+      expect(undoPending()).toBe(true)
+      const notice = await screen.findByTestId('app-error', undefined, {
+        timeout: ANSWER_LIMIT_MS + 2000,
+      })
+      expect(notice).toHaveTextContent(i18n.t('transfer.undoFailed'))
+      expect(undoPending()).toBe(false)
+      expect(undoResplit).not.toHaveBeenCalled()
+      releasePlayingFile.mockResolvedValue(undefined)
+      fireEvent.click(within(notice).getByTestId('app-error-action'))
+      await waitFor(() => expect(undoResplit).toHaveBeenCalledOnce())
+      await waitFor(() => expect(rowKinds()).toEqual([null, 'song', 'song', 'song']))
+    }, 20_000)
+
     describe('with other rows removed from the list too', () => {
       const LOOSE = ['x', 'y', 'z'].map((name) => `/music/${name}.wav`)
       const addLoose = async () => {
