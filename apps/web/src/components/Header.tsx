@@ -4,12 +4,13 @@ import { LANGUAGE_NAMES, LANGUAGES, type Language } from '../i18n'
 import { isCondensed, showsHeaderDownload } from '../lib/header'
 import { HOME, PAGES, type Page } from '../lib/nav'
 import { offerPlacement, showOffer } from '../lib/offerCard'
+import { productPath } from '../lib/productPages'
 import { toggleTheme } from '../lib/theme'
 import { btnPrimary, pressFeedback } from '../lib/ui'
 import { rememberLanguage, useAutoLanguage } from '../lib/useAutoLanguage'
 
 const GLYPH_POP =
-  'transition-[opacity,scale,filter] duration-200 ease-out starting:scale-25 starting:opacity-0 starting:blur-xs motion-reduce:starting:scale-100 motion-reduce:starting:blur-none'
+  'transition-[opacity,scale,filter] duration-200 ease-out starting:scale-90 starting:opacity-0 starting:blur-xs motion-reduce:starting:scale-100 motion-reduce:starting:blur-none'
 
 const FLOATING_SHADOW = 'shadow-[0_16px_40px_color-mix(in_srgb,var(--color-scrim)_60%,transparent)]'
 
@@ -59,7 +60,7 @@ export default function Header({
   const featuresHref = PAGES.features[lang]
   const guideHref = PAGES.guide[lang]
   const useCasesHref = PAGES.useCases[lang]
-  const markingWaysHref = PAGES.markingWays[lang]
+  const compareHref = productPath('compare', lang)
   const changelogHref = PAGES.changelog[lang]
 
   useEffect(() => {
@@ -191,11 +192,11 @@ export default function Header({
               {t('nav.casos')}
             </a>
             <a
-              href={markingWaysHref}
-              data-testid="header-marking-ways"
+              href={compareHref}
+              data-testid="header-compare"
               className="transition-colors hover:text-fg"
             >
-              {t('markingWays.title')}
+              {t('productPages.compare.crumb')}
             </a>
             <a href={changelogHref} className="transition-colors hover:text-fg">
               {t('nav.cambios')}
@@ -454,12 +455,12 @@ export default function Header({
             {t('nav.casos')}
           </a>
           <a
-            href={markingWaysHref}
-            data-testid="header-mobile-marking-ways"
+            href={compareHref}
+            data-testid="header-mobile-compare"
             onClick={() => setOpen(false)}
             className="block py-3 text-sm text-muted transition-colors hover:text-fg active:text-fg"
           >
-            {t('markingWays.title')}
+            {t('productPages.compare.crumb')}
           </a>
           <a
             href={changelogHref}

@@ -28,15 +28,15 @@ const hrefs = (html: string) => [...html.matchAll(/href="([^"]*)"/g)].map((m) =>
 // The header held nine items: six links, the theme, the language by name and the download.
 // It keeps the pages a visitor goes looking for. "Cómo funciona" only jumped to a
 // section of the same home page, which scrolling reaches anyway, and "Donar" sat level with
-// the download it competed with; both live in the footer. "Maneras de marcar" joined as the
-// fifth: the shared ways of marking cues are something a DJ comes back to pick from, and
-// tucked in the footer they were found only by those who already knew they existed.
+// the download it competed with; both live in the footer. The comparison takes the fifth place
+// from "Maneras de marcar": whoever is still deciding looks for it and only the footer had it,
+// while the ways of marking keep their link right where the home explains the cues.
 describe('header navigation', () => {
   const pages = [
     PAGES.features.es,
     PAGES.guide.es,
     PAGES.useCases.es,
-    PAGES.markingWays.es,
+    '/comparativa',
     PAGES.changelog.es,
   ]
 
