@@ -21,10 +21,11 @@ export function returnFocusTo(el: HTMLElement | null | undefined): void {
 }
 
 // A control that goes away with the focus in it leaves it on the page, and the keyboard starts
-// again from the top. `held` is what has the focus now, for the place to keep up to date;
-// `handBack` takes the focus to `to` if that has gone and nothing else took it.
+// again from the top. The place tells which of its controls has the focus with `onFocus` and
+// `onBlur`; `handBack` takes the focus to `to` if that has gone and nothing else took it.
 export function useFocusHandBack(to: React.RefObject<HTMLElement | null>): {
-  held: React.RefObject<Element | null>
+  onFocus: (e: React.FocusEvent) => void
+  onBlur: (e: React.FocusEvent) => void
   handBack: () => void
 } {
   const held = useRef<Element | null>(null)
@@ -33,7 +34,14 @@ export function useFocusHandBack(to: React.RefObject<HTMLElement | null>): {
     held.current = null
     if (document.activeElement === document.body) returnFocusTo(to.current)
   }, [to])
-  return { held, handBack }
+  const onFocus = (e: React.FocusEvent): void => {
+    held.current = e.target
+  }
+  const onBlur = (e: React.FocusEvent): void => {
+    // With another app in front the control still has the focus of its window.
+    if (document.activeElement !== e.target) held.current = null
+  }
+  return { onFocus, onBlur, handBack }
 }
 
 const FOCUSABLE_SELECTOR = FOCUSABLE.join(', ')

@@ -24,6 +24,20 @@ afterEach(() => {
 
 const pass = (ms: number): void => act(() => void vi.advanceTimersByTime(ms))
 const undo = (run = vi.fn()) => ({ label: 'Undo', run })
+// A browser says the release of the Tab key to the control it took the focus to.
+const tabTo = (el: HTMLElement): void => {
+  act(() => el.focus())
+  fireEvent.keyUp(el, { key: 'Tab' })
+}
+// The control keeps the focus of its window while the window has none.
+const leaveWindow = (): void => void fireEvent.blur(document.activeElement as Element)
+const returnToWindow = (): void => void fireEvent.focus(document.activeElement as Element)
+const press = (el: HTMLElement): void => {
+  fireEvent.pointerEnter(el)
+  fireEvent.pointerDown(el)
+  act(() => el.focus())
+  fireEvent.click(el)
+}
 const openMenu = (): HTMLElement => {
   fireEvent.click(screen.getByTestId('action-line-failure'))
   return screen.getByTestId('action-line-failures')
@@ -69,7 +83,7 @@ describe('ActionLine', () => {
     expect(screen.queryByTestId('action-line')).toBeNull()
   })
 
-  it('the clock stops under the pointer and the focus', () => {
+  it('the clock stops under the pointer and where the Tab key took the focus', () => {
     render(<ActionLine store={store} />)
     act(() => {
       store.fail({ key: 'f', text: 'it broke' })
@@ -82,7 +96,7 @@ describe('ActionLine', () => {
     expect(line).toHaveTextContent('short')
     fireEvent.pointerLeave(line)
     pass(900)
-    act(() => screen.getByTestId('action-line-failure').focus())
+    tabTo(screen.getByTestId('action-line-failure'))
     pass(60_000)
     expect(line).toHaveTextContent('short')
     act(() => screen.getByTestId('action-line-failure').blur())
@@ -101,7 +115,7 @@ describe('ActionLine', () => {
         action: undo(vi.fn(() => void store.say({ text: 'back', tone: 'plain' }))),
       })
     })
-    act(() => screen.getByTestId('action-line-action').focus())
+    tabTo(screen.getByTestId('action-line-action'))
     fireEvent.click(screen.getByTestId('action-line-action'))
     expect(screen.getByTestId('action-line')).toHaveTextContent('back')
     pass(6000)
@@ -260,7 +274,7 @@ describe('ActionLine', () => {
 
     it('after Copy and a press outside', () => {
       const [copy] = within(openOver()).getAllByTestId('action-line-copy')
-      act(() => copy.focus())
+      tabTo(copy)
       fireEvent.click(copy)
       pass(6000)
       fireEvent.pointerDown(document.body)
@@ -269,7 +283,7 @@ describe('ActionLine', () => {
 
     it('after Escape with the focus in the menu', () => {
       const [copy] = within(openOver()).getAllByTestId('action-line-copy')
-      act(() => copy.focus())
+      tabTo(copy)
       pass(6000)
       fireEvent.keyDown(document, { key: 'Escape' })
       expectToLeave()
@@ -298,12 +312,93 @@ describe('ActionLine', () => {
       store.fail({ key: 'f', text: 'it broke' })
       store.say({ text: 'short', tone: 'plain' })
     })
-    act(() => screen.getByTestId('action-line-failure').focus())
+    tabTo(screen.getByTestId('action-line-failure'))
     pass(6000)
     act(() => store.settle('f'))
     expect(store.getState().message).not.toBeNull()
     pass(6000)
     expect(store.getState().message).toBeNull()
+  })
+
+  // Only the pointer on the line, or a person who came with the keyboard, is somebody reading.
+  describe('the focus stops the clock only when a person brought it with the keyboard', () => {
+    let mark: HTMLElement
+    const start = (): void => {
+      render(<ActionLine store={store} />)
+      act(() => {
+        store.fail({ key: 'f', text: 'it broke' })
+        store.say({ text: 'short', tone: 'plain' })
+      })
+      mark = screen.getByTestId('action-line-failure')
+    }
+    const handBackToMark = (): void => {
+      const copy = within(openMenu()).getByTestId('action-line-copy')
+      act(() => copy.focus())
+      fireEvent.keyDown(copy, { key: 'Escape' })
+      expect(mark).toHaveFocus()
+    }
+    const expectStopped = (): void => {
+      pass(60_000)
+      expect(store.getState().message).not.toBeNull()
+    }
+    const expectRunning = (): void => {
+      expect(store.getState().message).not.toBeNull()
+      pass(6000)
+      expect(store.getState().message).toBeNull()
+    }
+
+    it('so another app and back after a hand-back does not keep the message', () => {
+      start()
+      handBackToMark()
+      leaveWindow()
+      returnToWindow()
+      expectRunning()
+    })
+
+    it('so who tabbed there finds it still stopped after another app and back', () => {
+      start()
+      tabTo(mark)
+      leaveWindow()
+      expectStopped()
+      returnToWindow()
+      expectStopped()
+    })
+
+    it('so pressing the mark twice does not keep the message', () => {
+      start()
+      press(mark)
+      press(mark)
+      expect(screen.queryByTestId('action-line-failures')).toBeNull()
+      fireEvent.pointerLeave(screen.getByTestId('action-line'))
+      expectRunning()
+    })
+
+    it('so pressing the mark and then Escape does not keep the message', () => {
+      start()
+      press(mark)
+      fireEvent.keyDown(mark, { key: 'Escape' })
+      fireEvent.keyUp(mark, { key: 'Escape' })
+      fireEvent.pointerLeave(screen.getByTestId('action-line'))
+      expectRunning()
+    })
+
+    it('so tabbing away from a handed-back mark and back to it stops it', () => {
+      start()
+      handBackToMark()
+      const next = document.body.appendChild(document.createElement('button'))
+      tabTo(next)
+      pass(5000)
+      tabTo(mark)
+      expectStopped()
+      next.remove()
+    })
+
+    it('so a shortcut with Tab on a handed-back mark does not count as coming to it', () => {
+      start()
+      handBackToMark()
+      fireEvent.keyUp(mark, { key: 'Tab', ctrlKey: true })
+      expectRunning()
+    })
   })
 
   it('the clock stays stopped when the menu closes under a pointer that is still on the mark', () => {
@@ -351,6 +446,14 @@ describe('ActionLine', () => {
       act(() => screen.getByTestId('action-line-close').focus())
       act(() => void store.say({ text: 'short', tone: 'plain' }))
       expect(screen.queryByTestId('action-line-close')).toBeNull()
+      expect(screen.getByTestId('action-line-failure')).toHaveFocus()
+    })
+
+    it('when the button goes while another app is in front', () => {
+      fail()
+      act(() => screen.getByTestId('action-line-close').focus())
+      leaveWindow()
+      act(() => void store.say({ text: 'short', tone: 'plain' }))
       expect(screen.getByTestId('action-line-failure')).toHaveFocus()
     })
 

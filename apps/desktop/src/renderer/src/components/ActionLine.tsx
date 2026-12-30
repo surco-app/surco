@@ -16,7 +16,7 @@ import { LAYER } from '../lib/layers'
 import { useModalOpen } from '../lib/modalPresence'
 import { GRADE_MARK } from './LoudnessReadout'
 import { Tooltip } from './Tooltip'
-import { isReturningFocus, useFocusHandBack } from './useFocusTrap'
+import { useFocusHandBack } from './useFocusTrap'
 
 const COPIED_FEEDBACK_MS = 1500
 
@@ -50,18 +50,24 @@ function Line({ store, state }: { store: ActionLineStore; state: State }): React
   const rootRef = useRef<HTMLDivElement>(null)
   const markRef = useRef<HTMLButtonElement>(null)
   const textRef = useRef<HTMLSpanElement>(null)
-  const { held, handBack } = useFocusHandBack(markRef)
+  const { onFocus, onBlur, handBack } = useFocusHandBack(markRef)
   const [hovered, setHovered] = useState(false)
-  const [focused, setFocused] = useState(false)
+  // The control a person came to with the keyboard. A press, a focus handed back and the window
+  // returning bring the focus too, with nobody reading.
+  const [tabbedTo, setTabbedTo] = useState<Element | null>(null)
+  const readFocus = useCallback(() => {
+    const active = document.activeElement
+    setTabbedTo((was) => (was === active ? was : null))
+  }, [])
   const pointerAt = useRef<Element | null>(null)
   // What goes away with the focus or the pointer in it says neither blur nor leave, so both are
   // read again after anything in the line may have gone.
   const readAgain = useCallback(() => {
     const root = rootRef.current
     handBack()
-    setFocused((was) => was && !!root?.contains(document.activeElement))
+    readFocus()
     setHovered(!!root?.contains(pointerAt.current))
-  }, [handBack])
+  }, [handBack, readFocus])
   // biome-ignore lint/correctness/useExhaustiveDependencies: a new state is what may have taken a button away.
   useEffect(readAgain, [state])
 
@@ -76,7 +82,7 @@ function Line({ store, state }: { store: ActionLineStore; state: State }): React
     remaining.current = duration
   }, [id, duration])
   const modalOpen = useModalOpen()
-  const paused = hovered || focused
+  const paused = hovered || tabbedTo !== null
   useEffect(() => {
     if (id === null || paused) return
     // Behind an open window nobody can read it. A section at full window counts as one too,
@@ -103,14 +109,16 @@ function Line({ store, state }: { store: ActionLineStore; state: State }): React
         pointerAt.current = null
         setHovered(false)
       }}
-      onFocus={(e) => {
-        held.current = e.target
-        // Handed back by the app, nobody is reading: the message still has to leave.
-        setFocused(!isReturningFocus())
-      }}
+      onFocus={onFocus}
       onBlur={(e) => {
-        held.current = null
-        if (!e.currentTarget.contains(e.relatedTarget)) setFocused(false)
+        onBlur(e)
+        readFocus()
+      }}
+      // The key is released where it took the focus, so this is what tells that a person came.
+      onKeyUp={(e) => {
+        if (e.key === 'Tab' && !e.ctrlKey && !e.altKey && !e.metaKey) {
+          setTabbedTo(document.activeElement)
+        }
       }}
       className="relative flex min-w-0 items-center text-xs text-fg"
     >

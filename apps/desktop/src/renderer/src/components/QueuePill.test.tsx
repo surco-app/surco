@@ -299,6 +299,18 @@ describe('QueuePill', () => {
     expect(screen.getByTestId('queue-pill')).toHaveFocus()
   })
 
+  it('gives the focus back to the pill when the queue empties while its program is in front', () => {
+    const rekordbox = queueOf(STATE)
+    const engine = queueOf(STATE, 'engine-queue', ENGINE_QUEUE_WORDS)
+    const { rerender } = render(<QueuePill queues={[rekordbox, engine]} />)
+    fireEvent.click(screen.getByTestId('queue-pill'))
+    const apply = screen.getByTestId('engine-queue-apply')
+    act(() => apply.focus())
+    fireEvent.blur(apply)
+    rerender(<QueuePill queues={[rekordbox, { ...engine, state: EMPTY }]} />)
+    expect(screen.getByTestId('queue-pill')).toHaveFocus()
+  })
+
   it('takes the focus to the answer that keeps everything, and back to Discard', () => {
     setup()
     fireEvent.click(screen.getByTestId('queue-pill'))

@@ -25,7 +25,7 @@ export function QueuePill({ queues }: { queues: ProgramQueue[] }): React.JSX.Ele
   const [open, setOpen] = useState(false)
   const rootRef = useRef<HTMLDivElement>(null)
   const pillRef = useRef<HTMLButtonElement>(null)
-  const { held, handBack } = useFocusHandBack(pillRef)
+  const { onFocus, onBlur, handBack } = useFocusHandBack(pillRef)
   // After every render: the menu may have closed, or a program in it run out of changes.
   useLayoutEffect(handBack)
 
@@ -64,12 +64,8 @@ export function QueuePill({ queues }: { queues: ProgramQueue[] }): React.JSX.Ele
     // biome-ignore lint/a11y/noStaticElementInteractions: it only remembers which of its buttons has the focus.
     <div
       ref={rootRef}
-      onFocus={(e) => {
-        held.current = e.target
-      }}
-      onBlur={() => {
-        held.current = null
-      }}
+      onFocus={onFocus}
+      onBlur={onBlur}
       className="relative"
     >
       <button
