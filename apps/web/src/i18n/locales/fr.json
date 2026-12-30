@@ -3753,11 +3753,21 @@
           "rows": [
             {
               "label": "Prix",
-              "cells": ["Gratuit", "Gratuit jusqu’à 100 faux, ensuite payant", "24,99 $", "Gratuit"]
+              "cells": [
+                "Gratuit",
+                "Gratuit jusqu’à 100 faux, ensuite payant",
+                "24,99 $, les 100 premiers morceaux gratuits",
+                "Gratuit"
+              ]
             },
             {
               "label": "Fonctionne sur",
-              "cells": ["macOS, Windows, Linux", "Windows, macOS", "macOS", "macOS, Windows, Linux"]
+              "cells": [
+                "macOS, Windows, Linux",
+                "Windows, macOS, Linux via PlayOnLinux",
+                "macOS 13 ou ultérieur",
+                "macOS, Windows, Linux"
+              ]
             },
             {
               "label": "Dossiers entiers",

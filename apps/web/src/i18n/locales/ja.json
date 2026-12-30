@@ -3746,11 +3746,21 @@
           "rows": [
             {
               "label": "価格",
-              "cells": ["無料", "偽物100件までは無料、その後は有料", "$24.99", "無料"]
+              "cells": [
+                "無料",
+                "偽物100件までは無料、その後は有料",
+                "$24.99、最初の100トラックは無料",
+                "無料"
+              ]
             },
             {
               "label": "対応OS",
-              "cells": ["macOS、Windows、Linux", "Windows、macOS", "macOS", "macOS、Windows、Linux"]
+              "cells": [
+                "macOS、Windows、Linux",
+                "Windows、macOS、PlayOnLinux経由でLinux",
+                "macOS 13以降",
+                "macOS、Windows、Linux"
+              ]
             },
             {
               "label": "フォルダー全体",

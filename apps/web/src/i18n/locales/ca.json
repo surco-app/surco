@@ -3752,13 +3752,18 @@
               "cells": [
                 "Gratis",
                 "Gratis fins a 100 falsos, després de pagament",
-                "24,99 $",
+                "24,99 $, les primeres 100 pistes gratis",
                 "Gratis"
               ]
             },
             {
               "label": "Funciona a",
-              "cells": ["macOS, Windows, Linux", "Windows, macOS", "macOS", "macOS, Windows, Linux"]
+              "cells": [
+                "macOS, Windows, Linux",
+                "Windows, macOS, Linux amb PlayOnLinux",
+                "macOS 13 o posterior",
+                "macOS, Windows, Linux"
+              ]
             },
             {
               "label": "Carpetes senceres",

@@ -3749,11 +3749,21 @@
           "rows": [
             {
               "label": "Preço",
-              "cells": ["Grátis", "Grátis até 100 falsos, depois pago", "US$ 24,99", "Grátis"]
+              "cells": [
+                "Grátis",
+                "Grátis até 100 falsos, depois pago",
+                "US$ 24,99, as primeiras 100 faixas grátis",
+                "Grátis"
+              ]
             },
             {
               "label": "Roda em",
-              "cells": ["macOS, Windows, Linux", "Windows, macOS", "macOS", "macOS, Windows, Linux"]
+              "cells": [
+                "macOS, Windows, Linux",
+                "Windows, macOS, Linux via PlayOnLinux",
+                "macOS 13 ou posterior",
+                "macOS, Windows, Linux"
+              ]
             },
             {
               "label": "Pastas inteiras",

@@ -3754,13 +3754,18 @@
               "cells": [
                 "Kostenlos",
                 "Kostenlos bis 100 Fälschungen, danach kostenpflichtig",
-                "24,99 $",
+                "24,99 $, die ersten 100 Tracks kostenlos",
                 "Kostenlos"
               ]
             },
             {
               "label": "Läuft auf",
-              "cells": ["macOS, Windows, Linux", "Windows, macOS", "macOS", "macOS, Windows, Linux"]
+              "cells": [
+                "macOS, Windows, Linux",
+                "Windows, macOS, Linux über PlayOnLinux",
+                "macOS 13 oder neuer",
+                "macOS, Windows, Linux"
+              ]
             },
             {
               "label": "Ganze Ordner",
