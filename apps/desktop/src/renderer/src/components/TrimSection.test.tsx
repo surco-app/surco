@@ -1692,6 +1692,14 @@ describe('trim layout', () => {
     inOrder('trim-lane-end', 'trim-controls-end', 'trim-cue-slot')
   })
 
+  // The zoom is about the wave and not the cut, and under it the two did not fit on one line.
+  it('puts the zoom of each lane beside its name, over the wave', async () => {
+    render(section())
+    await screen.findByTestId('trim-lanes', undefined, { timeout: 3000 })
+    inOrder('trim-zoom-in-start', 'trim-lane-start', 'trim-controls-start')
+    inOrder('trim-zoom-in-end', 'trim-lane-end', 'trim-controls-end')
+  })
+
   // A control that comes and goes would move the ones beside it under the pointer.
   it('keeps every control in place whatever is cut, off while it does not apply', async () => {
     ;(window as unknown as { api: { waveform: unknown } }).api.waveform = vi
@@ -1710,13 +1718,13 @@ describe('trim layout', () => {
       'trim-nudge-forward-start',
       'trim-audition-start',
       'trim-clear-start',
-      'trim-zoom-out-start',
-      'trim-context-start',
-      'trim-zoom-in-start',
     ])
     expect(screen.getByTestId('trim-nudge-back-start')).toBeDisabled()
-    expect(screen.getByTestId('trim-audition-start')).toBeDisabled()
-    expect(screen.getByTestId('trim-clear-start')).toBeDisabled()
+    // Nothing to hear and nothing to undo: they keep their place and are not drawn.
+    for (const id of ['trim-audition-start', 'trim-clear-start']) {
+      expect(screen.getByTestId(id)).toBeDisabled()
+      expect(screen.getByTestId(id)).toHaveClass('disabled:invisible')
+    }
     rerender(section({ value: { startSec: 2 } }))
     expect(ids()).toEqual(idle)
     expect(screen.getByTestId('trim-clear-start')).toBeEnabled()

@@ -153,7 +153,15 @@ function Figures({
       {label}
     </span>
   )
-  const unitOf = (unit: string): React.JSX.Element => <span className="text-label">{unit}</span>
+  // A narrow editor leaves the units to a screen reader, or the three columns would not fit. In
+  // the narrowest each figure has a line of its own, with room for them.
+  const unitOf = (unit: string): React.JSX.Element => (
+    <span
+      className={`text-label ${roomy ? '' : 'sr-only @max-[18rem]:not-sr-only @[22rem]:not-sr-only'}`}
+    >
+      {unit}
+    </span>
+  )
   const column = `whitespace-nowrap ${roomy ? 'min-w-36' : ''}`
   const change = (label: React.ReactNode, key: keyof Level, unit: string): React.JSX.Element => {
     const from = known && formatDb(known.before[key], i18n.language)
@@ -180,11 +188,13 @@ function Figures({
       onFocus={noteButton}
       onBlur={() => setOnButton(false)}
       data-testid="waveform-figures"
-      className={`grid ${roomy ? 'grid-cols-[auto_auto_auto] gap-x-6' : 'grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] gap-x-3'} text-sm tabular-nums text-fg-dim ${known ? '' : 'invisible'}`}
+      className={`grid ${roomy ? 'grid-cols-[auto_auto_auto] gap-x-6' : 'grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] gap-x-3 @max-[18rem]:grid-cols-1'} text-sm tabular-nums text-fg-dim ${known ? '' : 'invisible'}`}
     >
       {change(tr('player.volume'), 'lufs', 'LUFS')}
       {change(peakLabel ?? tr('editor.loudnessPeakLabel'), 'truePeakDb', 'dBTP')}
-      <div className="min-w-[8ch] whitespace-nowrap text-right">
+      <div
+        className={`min-w-[8ch] whitespace-nowrap text-right ${roomy ? '' : '@max-[18rem]:text-left'}`}
+      >
         {name(tr('editor.waveformGain'))}{' '}
         <span className="font-medium text-fg">
           {known && (
@@ -244,7 +254,7 @@ function WaveSlot({
   return (
     <div data-testid="normalize-wave-slot">
       {children}
-      <div className="mt-1.5">{figures}</div>
+      <div className="mt-1.5 @container">{figures}</div>
     </div>
   )
 }
@@ -1033,25 +1043,28 @@ export function WaveformSolo({
         split={split}
         onToggle={() => setSplit((s) => !s)}
       />
-      <ZoomStepper
-        label={zoomLabel(zoom, i18n.language)}
-        onOut={() => setZoom((z) => Math.max(1, z / 2))}
-        onIn={() => setZoom((z) => Math.min(ZOOM_MAX, z * 2))}
-        onReset={() => setZoom(1)}
-        outDisabled={zoom <= 1}
-        inDisabled={zoom >= ZOOM_MAX}
-        resetDisabled={zoom <= 1}
-        labels={{
-          out: tr('editor.waveformZoomOut'),
-          in: tr('editor.waveformZoomIn'),
-          reset: tr('editor.waveformZoomReset'),
-        }}
-        testids={{
-          out: 'waveform-zoom-out',
-          in: 'waveform-zoom-in',
-          reset: 'waveform-zoom-reset',
-        }}
-      />
+      {/* In the narrowest editor it left the section without a title; the pinch still zooms. */}
+      <span className={full ? 'flex' : 'flex @max-[18rem]:hidden'}>
+        <ZoomStepper
+          label={zoomLabel(zoom, i18n.language)}
+          onOut={() => setZoom((z) => Math.max(1, z / 2))}
+          onIn={() => setZoom((z) => Math.min(ZOOM_MAX, z * 2))}
+          onReset={() => setZoom(1)}
+          outDisabled={zoom <= 1}
+          inDisabled={zoom >= ZOOM_MAX}
+          resetDisabled={zoom <= 1}
+          labels={{
+            out: tr('editor.waveformZoomOut'),
+            in: tr('editor.waveformZoomIn'),
+            reset: tr('editor.waveformZoomReset'),
+          }}
+          testids={{
+            out: 'waveform-zoom-out',
+            in: 'waveform-zoom-in',
+            reset: 'waveform-zoom-reset',
+          }}
+        />
+      </span>
     </>
   )
   return (

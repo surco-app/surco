@@ -1,4 +1,4 @@
-import { Loader2, Pause, Play, X } from 'lucide-react'
+import { X } from 'lucide-react'
 import type React from 'react'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -18,6 +18,7 @@ import { prefersReducedMotion } from '../lib/motion'
 import { formatFixed } from '../lib/numberFormat'
 import { claimKeys } from '../lib/spaceClaim'
 import type { TrackItem } from '../types'
+import { AuditionButton } from './AuditionButton'
 import { DeclickControls, MODES, NOISE_MODES, NoiseControls } from './DeclickControls'
 import { FollowSide, type SideFollow } from './FollowSide'
 import { MaximizedSection } from './MaximizedSection'
@@ -68,8 +69,9 @@ interface Props {
   ofSide?: SideFollow
 }
 
-const FINDING_ROW = 'col-start-1 row-start-1 flex items-center gap-x-2'
-const FINDING_ACTION = 'shrink-0 whitespace-nowrap rounded-md px-2 py-1'
+const FINDING_ROW = 'col-start-1 row-start-1 flex flex-wrap items-center gap-x-4'
+// Pulled out by its padding, so its words start in line with the finding when it goes under it.
+const FINDING_ACTION = '-mx-2 shrink-0 whitespace-nowrap rounded-md px-2 py-1'
 const LISTEN_ACTION =
   'press shrink-0 whitespace-nowrap rounded-md px-2 py-1.5 text-xs text-fg-muted transition-colors hover:bg-[var(--color-hover)] hover:text-fg'
 
@@ -603,11 +605,12 @@ export function DeclickSection({
     </Strip>
   )
   // One height in every state, so nothing under it moves while a render runs, lands or fails.
+  // In the narrowest editor the zoom goes under the words, one over the other beside play.
   const listen = (
     // biome-ignore lint/a11y/noStaticElementInteractions: only follows which of its controls has the focus
     <div
       data-testid="declick-listen"
-      className="flex h-7 items-center gap-1"
+      className="flex h-9 items-center gap-1 @max-[24rem]:h-22 @max-[24rem]:flex-wrap @max-[24rem]:content-start"
       onFocus={(e) => {
         rowFocusRef.current = e.target
       }}
@@ -617,26 +620,23 @@ export function DeclickSection({
     >
       {/* In place through a render too, since the original may be sounding. Off with
                     aria-disabled: a native disabled would drop the focus the press left on it. */}
-      <button
+      <AuditionButton
         ref={playRef}
-        type="button"
-        data-testid={willRender ? 'declick-render' : 'declick-play'}
-        aria-disabled={blocked || undefined}
-        onClick={blocked ? undefined : playPause}
-        aria-label={playLabel}
-        className="press flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-fg-muted transition-colors hover:bg-[var(--color-hover)] hover:text-fg aria-disabled:opacity-40"
-      >
-        {ab.loading ? (
-          <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
-        ) : ab.playing ? (
-          <Pause className="h-3.5 w-3.5" aria-hidden="true" />
-        ) : (
-          <Play className="h-3.5 w-3.5" aria-hidden="true" />
-        )}
-        <Tooltip label={willRender ? tr('declick.previewHint') : playLabel} />
-      </button>
+        testid={willRender ? 'declick-render' : 'declick-play'}
+        label={playLabel}
+        labelTellsState
+        tip={willRender ? tr('declick.previewHint') : undefined}
+        playing={ab.playing || ab.loading}
+        waiting={ab.loading}
+        blocked={blocked}
+        ringed
+        onClick={playPause}
+      />
       {rendering ? (
-        <div data-testid="declick-rendering" className="flex min-w-0 flex-1 items-center gap-3">
+        <div
+          data-testid="declick-rendering"
+          className="flex min-w-0 flex-1 items-center gap-3 @max-[24rem]:min-h-14 @max-[24rem]:basis-[calc(100%-2.5rem)]"
+        >
           <div className="h-1 flex-1 overflow-hidden rounded-full bg-[var(--color-panel-2)]">
             <div
               data-testid="declick-progress"
@@ -659,7 +659,7 @@ export function DeclickSection({
           </button>
         </div>
       ) : (
-        <div className="flex min-w-0 flex-1 items-center gap-1">
+        <div className="flex min-w-0 flex-1 items-center gap-1 @max-[24rem]:basis-[calc(100%-2.5rem)] @max-[24rem]:flex-col @max-[24rem]:items-start @max-[24rem]:gap-0">
           {(count ?? 0) > 0 ? (
             <button
               type="button"
@@ -853,7 +853,7 @@ export function DeclickSection({
         stateLabel={estimate}
       />
       <SectionBody open={open}>
-        <div className="mt-4">
+        <div className="mt-4 @container">
           {/* Above the control, so it is read before the mode is picked rather than
               after. Hiding the waveform was the only thing multi-select changed, which
               left this looking exactly like the single-track case. */}
