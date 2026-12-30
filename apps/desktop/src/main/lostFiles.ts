@@ -47,24 +47,30 @@ type Whereabouts = 'here' | 'gone' | 'away'
 // Asked folder by folder, never file by file: a library on a NAS pays about 340 ms per 100
 // stats, over a minute for 20,000 tracks, and one listing answers for a whole folder.
 async function whereabouts(paths: string[]): Promise<(path: string) => Whereabouts> {
-  const folders = new Map<string, Whereabouts | Set<string>>()
-  await eachOf([...new Set(paths.map((p) => dirname(p)))], async (folder) => {
-    // In the queue of the stats: four listings of a share that does not answer would take
+  const held = new Map<string, Whereabouts | Set<string>>()
+  const list = async (folder: string): Promise<void> => {
+    // In the queue of the stats: listings of a share that does not answer would take
     // every libuv thread and stop the rest of the app's file access.
-    await inDiskQueue(folder, async () => {
-      try {
-        const entries: Dirent[] = await readdir(folder, { withFileTypes: true })
-        folders.set(folder, new Set(entries.map((e) => spelled(e.name))))
-      } catch (err) {
-        const missing = await isMissing(folder, err as NodeJS.ErrnoException)
-        folders.set(folder, missing ? 'gone' : 'away')
-      }
-    })
-  })
+    // Ahead of the rest, since the DJ is waiting for this list.
+    await inDiskQueue(
+      folder,
+      async () => {
+        try {
+          const entries: Dirent[] = await readdir(folder, { withFileTypes: true })
+          held.set(folder, new Set(entries.map((e) => spelled(e.name))))
+        } catch (err) {
+          const missing = await isMissing(folder, err as NodeJS.ErrnoException)
+          held.set(folder, missing ? 'gone' : 'away')
+        }
+      },
+      { urgent: true },
+    )
+  }
+  await eachOf([...new Set(paths.map((p) => dirname(p)))], list)
   return (path) => {
-    const held = folders.get(dirname(path))
-    if (!(held instanceof Set)) return held ?? 'away'
-    return held.has(nameOf(path)) ? 'here' : 'gone'
+    const names = held.get(dirname(path))
+    if (!(names instanceof Set)) return names ?? 'away'
+    return names.has(nameOf(path)) ? 'here' : 'gone'
   }
 }
 
@@ -78,11 +84,17 @@ export function createLostFiles(deps: LostFilesDeps) {
   // come from here, so it can never name one to write.
   const found = new Map<DjProgram, Map<string, FileMove>>()
 
+  // Where the list just shown found the files. The search that follows it asks no folder again:
+  // one the list did not read counts as away, and the repair looks at its own files anyway.
+  const seen = new Map<DjProgram, (path: string) => Whereabouts>()
+
   const lostOf = async (
     program: DjProgram,
+    known?: (path: string) => Whereabouts,
   ): Promise<{ rows: WithPath[]; lost: WithPath[]; away: number }> => {
     const rows = (await deps.collection(program)).filter(withPath)
-    const at = await whereabouts(rows.map((r) => r.path))
+    const at = known ?? (await whereabouts(rows.map((r) => r.path)))
+    seen.set(program, at)
     return {
       rows,
       lost: rows.filter((r) => at(r.path) === 'gone'),
@@ -130,7 +142,7 @@ export function createLostFiles(deps: LostFilesDeps) {
       found.delete(program)
       let unread: string | undefined
       const [{ rows, lost }, files] = await Promise.all([
-        lostOf(program),
+        lostOf(program, seen.get(program)),
         collectAudio(folder, undefined, (dir) => {
           unread ??= dir
         }),

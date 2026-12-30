@@ -66,6 +66,27 @@ it('asks a volume three things at once at most, whatever they are', async () => 
   expect(max).toBe(3)
 })
 
+// A list of 2,200 folders put ahead would leave the files the DJ drops meanwhile without a turn.
+it('lets one of the others by for every ten put ahead', async () => {
+  const { inDiskQueue } = await import('./sourceStat')
+  const order: string[] = []
+  const ask = (name: string, urgent: boolean) =>
+    inDiskQueue('/Volumes/share/a', async () => void order.push(name), { urgent })
+  let open = (): void => {}
+  const gate = new Promise<void>((r) => {
+    open = r
+  })
+  const busy = [1, 2, 3].map(() => inDiskQueue('/Volumes/share/a', () => gate))
+  const asked = [
+    ...Array.from({ length: 5 }, () => ask('other', false)),
+    ...Array.from({ length: 30 }, () => ask('ahead', true)),
+  ]
+  open()
+  await Promise.all([...busy, ...asked])
+  expect(order.slice(0, 9)).toEqual(Array(9).fill('ahead'))
+  expect(order.slice(0, 30).filter((n) => n === 'other')).toHaveLength(3)
+})
+
 describe('stats of the tracks on disk', () => {
   it('keeps at most three in flight across the open, so a cover or a wave on the local disk is not queued behind a thousand network round trips', async () => {
     const [expanded, peeked] = await Promise.all([

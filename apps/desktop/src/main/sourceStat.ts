@@ -5,18 +5,27 @@ import { parse } from 'node:path'
 const MAX_IN_FLIGHT = 3
 
 let inFlight = 0
+const ahead: (() => void)[] = []
 const waiting: (() => void)[] = []
+
+// What is put ahead lets one of the others by every so often: a list of thousands of folders
+// would otherwise hold back the files dropped meanwhile until its end.
+const AHEAD_IN_A_ROW = 9
+let inARow = 0
 
 async function acquire(urgent: boolean): Promise<void> {
   if (inFlight < MAX_IN_FLIGHT) {
     inFlight++
     return
   }
-  await new Promise<void>((resolve) => (urgent ? waiting.unshift(resolve) : waiting.push(resolve)))
+  await new Promise<void>((resolve) => (urgent ? ahead : waiting).push(resolve))
 }
 
 function release(): void {
-  const next = waiting.shift()
+  // The last one put ahead goes first: it is what the DJ has just asked for.
+  const first = inARow < AHEAD_IN_A_ROW || waiting.length === 0 ? ahead.pop() : undefined
+  inARow = first ? inARow + 1 : 0
+  const next = first ?? waiting.shift()
   if (next) next()
   else inFlight--
 }

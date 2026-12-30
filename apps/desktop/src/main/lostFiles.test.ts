@@ -1,9 +1,26 @@
 import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { CollectionTrack } from '../shared/types'
 import { createLostFiles, type LostFilesDeps } from './lostFiles'
+import { inDiskQueue } from './sourceStat'
+
+const SLOW_SHARE = '/Volumes/surco-slow-share'
+const slow = vi.hoisted(() => ({ read: 0, wait: null as Promise<void> | null }))
+
+vi.mock('node:fs/promises', async (importOriginal) => {
+  const real = await importOriginal<typeof import('node:fs/promises')>()
+  return {
+    ...real,
+    readdir: async (...args: Parameters<typeof real.readdir>) => {
+      if (!String(args[0]).startsWith(SLOW_SHARE)) return real.readdir(...args)
+      await (slow.wait ?? new Promise((done) => setTimeout(done, 5)))
+      slow.read++
+      return []
+    },
+  }
+})
 
 let dir: string
 beforeEach(() => {
@@ -76,6 +93,73 @@ describe('the tracks of a library whose file is gone', () => {
     expect(await files.list('engine')).toEqual({ tracks: [], away: 1 })
   })
 
+  // The DJ is in front of the window: behind the tags and the waves of a list still filling in,
+  // a library of 2,200 folders on a NAS took over a minute instead of twenty seconds.
+  it('looks for the files before what the app reads of the same drive in the background', async () => {
+    let read = 0
+    const background = Promise.all(
+      Array.from({ length: 30 }, () =>
+        inDiskQueue('/Volumes/surco-no-such-drive/a.mp3', async () => {
+          await new Promise((r) => setTimeout(r, 5))
+          read++
+        }),
+      ),
+    )
+    const { files } = lost([track('1', '/Volumes/surco-no-such-drive/a.mp3')])
+    await files.list('engine')
+    expect(read).toBeLessThan(10)
+    await background
+  })
+
+  // Files dropped from the same NAS would otherwise wait for the whole library to be looked at.
+  // Closing the window stops no search, so opening it again adds a second one to the first.
+  it.each([
+    ['one search', 1],
+    ['a second one over it', 2],
+  ])('leaves the rest of the app a turn during %s', async (_, searches) => {
+    slow.read = 0
+    const { files } = lost(
+      Array.from({ length: 60 }, (_, i) => track(String(i), `${SLOW_SHARE}/${i}/a.mp3`)),
+    )
+    const listing = Promise.all(Array.from({ length: searches }, () => files.list('engine')))
+    await new Promise((r) => setTimeout(r, 0))
+    let before = 0
+    await inDiskQueue(`${SLOW_SHARE}/dropped.mp3`, async () => {
+      before = slow.read
+    })
+    await listing
+    expect(slow.read).toBe(60 * searches)
+    expect(before).toBeLessThan(15)
+  })
+
+  it('reads the library on the system disk while a share does not answer', async () => {
+    let answer = (): void => {}
+    slow.wait = new Promise((done) => {
+      answer = done
+    })
+    const away = lost([1, 2, 3].map((n) => track(String(n), `${SLOW_SHARE}/${n}/a.mp3`)))
+    const stuck = away.files.list('traktor')
+    const { files } = lost([track('1', join(dir, 'gone.mp3'))])
+    const read = files.list('engine').then(({ tracks }) => tracks.length)
+    const late = new Promise((done) => setTimeout(() => done('waiting'), 200))
+    expect(await Promise.race([read, late])).toBe(1)
+    answer()
+    slow.wait = null
+    await stuck
+  })
+
+  // Nothing stops the search of a window closed early, and the next one is of another program.
+  it('takes turns with a long search still going', async () => {
+    slow.read = 0
+    const library = (folders: number) =>
+      Array.from({ length: folders }, (_, i) => track(String(i), `${SLOW_SHARE}/${i}/a.mp3`))
+    const long = lost(library(60)).files.list('traktor')
+    await new Promise((r) => setTimeout(r, 0))
+    await lost(library(2)).files.list('engine')
+    expect(slow.read).toBeLessThan(15)
+    await long
+  })
+
   it('marks the ones whose new file waits for the program to close', async () => {
     const gone = join(dir, 'gone.mp3')
     const { files } = lost([track('1', gone)], { waiting: () => new Set([gone]) })
@@ -95,6 +179,20 @@ describe('looking for the files in a folder', () => {
     expect(await search([track('1', join(dir, 'old', 'song.mp3'))])).toEqual({
       1: { state: 'found', path },
     })
+  })
+
+  // On a NAS with 2,200 folders looking at them all again made the DJ wait twice.
+  it('looks once at the folders the list has just read', async () => {
+    slow.read = 0
+    const { files } = lost([
+      track('1', `${SLOW_SHARE}/old/song.mp3`),
+      track('2', `${SLOW_SHARE}/other/b.mp3`),
+    ])
+    await files.list('engine')
+    const song = put('new', 'song.mp3')
+    const { matches } = await files.search('engine', dir)
+    expect(matches['1']).toEqual({ state: 'found', path: song })
+    expect(slow.read).toBe(2)
   })
 
   it('says there is none, with the same song in another format too', async () => {
