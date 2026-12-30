@@ -237,6 +237,21 @@ describe('useGridChecks', () => {
     expect(result.current.checkOf('t2')).toBeNull()
   })
 
+  // The editor and the batch refuse to touch that grid, so the list must not offer it as one to fix.
+  it('hears no grid of a Traktor track with several markers, even all on one tempo', async () => {
+    const id = 'traktor:HD/:m/:a.flac'
+    const trackCues = vi.fn<Api['cues']['trackCues']>(async () => ({
+      ...readOn(id, ANCHORS['102']),
+      clockLeadMs: 0,
+      severalGridMarkers: true as const,
+    }))
+    const { gridAudit, wrapper } = setup(trackCues)
+    const { result } = renderHook(() => useGridChecks([['t1', id]], true), { wrapper })
+    await waitFor(() => expect(result.current.done).toBe(1))
+    expect(gridAudit).not.toHaveBeenCalled()
+    expect(result.current.checkOf('t1')).toBeNull()
+  })
+
   it('keeps what it measured for the session, so turning the filter on again is instant', async () => {
     const { gridAudit, wrapper } = setup()
     const first = renderHook(() => useGridChecks(ENTRIES, true), { wrapper })

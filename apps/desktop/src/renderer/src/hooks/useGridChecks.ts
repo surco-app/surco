@@ -27,6 +27,7 @@ interface GridRead {
   analysisMs?: number
   fileMs?: number
   format?: OtherAudioFormat
+  severalGridMarkers?: true
   durationMs: number
   fingerprint: string
   gridFingerprint: string
@@ -222,6 +223,7 @@ const gridReadQuery = (contentId: string) => ({
         analysisMs: read.analysisMs,
         fileMs: read.fileMs,
         format: read.format,
+        severalGridMarkers: read.severalGridMarkers,
         durationMs: read.durationMs,
         fingerprint: read.fingerprint,
         gridFingerprint: read.gridFingerprint,
