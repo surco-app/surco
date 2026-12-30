@@ -1,0 +1,204 @@
+# Surco sin toasts
+
+Maqueta aprobada, opción C: https://claude.ai/artifact/3SWtTfzbJpEFKSLwFV1gLC
+
+## Qué se quiere y por qué
+
+Vicent lleva cinco cambios de forma y de sitio en los toasts y siguen sin convencerle. La causa es lo que se les manda. Una sola pieza confirma, explica, da errores y guarda tareas pendientes, desde unos cien puntos del código. Tapa pistas, compite con Convertir, caduca antes de poder leerse y en el reproductor cubre dos filas de una lista muy baja.
+
+Cada resultado pasa a decirse donde ocurre, y `ToastStack` se borra.
+
+**Objetivos**
+- Nada flota sobre la lista, los decks ni el editor para contar un resultado.
+- Ningún mensaje que explique algo o traiga una acción caduca mientras se lee.
+- Todo fallo se ve sin buscarlo y su detalle técnico se puede copiar.
+- La Lista, el Reproductor y una sección a toda la ventana siguen la misma regla.
+
+**Fuera de alcance**
+- Cambiar qué hace cada operación, salvo el orden de ⌘Z descrito abajo.
+- Los diálogos (`ConfirmDialog`), los tooltips y el panel de Actividad como pieza.
+- Rehacer la barra o el pie de Convertir.
+
+**Sería un fracaso aunque funcione**
+- Que un fallo se pierda por no tener dónde salir.
+- Que algo se mueva de sitio al llegar un mensaje.
+- Que desaparezca una forma de deshacer que hoy existe.
+
+## Opciones consideradas
+
+| Opción | A favor | En contra |
+|---|---|---|
+| A. Nota flotante, una a la vez | Poco trabajo, cerca de la lista | Sigue tapando pistas |
+| B. Pie de la lista, o línea del título en el reproductor | No tapa el editor ni los decks | Dos sitios según la vista, y no existe en una sección ampliada |
+| **C. Sin toasts (elegida por Vicent)** | Nada tapa nada y cada cosa está donde ocurre | Más trabajo, y la barra queda lejos de donde se mira |
+
+## Cómo se decide el sitio
+
+Se aplica la primera regla que encaje.
+
+1. **El resultado ya se ve, o es copiar algo.** No se dice nada. Si se copió con un botón, su icono es un ✓ durante 1,5 s.
+2. **Es de una pista.** Se dice en su fila y en el pie de su editor.
+3. **Es de una sección, un deck o una ventana.** Se dice ahí.
+4. **Queda pendiente.** Una pastilla de la barra.
+5. **Lo demás.** La línea de la barra.
+
+## La línea de la barra
+
+Pieza nueva, `ActionLine`. Entra en `docs/guia-diseno.md` en el mismo commit que la crea.
+
+**Sitio.** La primera del grupo derecho de la barra, a la izquierda de `SweepsPill`. Ese grupo está pegado al borde de la ventana, así que lo que aparece a su izquierda no empuja nada. En una sección a toda la ventana va en la fila de la pista, en el hueco antes del botón de reducir, tanto en `MaximizedSection` como en el editor de cues ampliado. Solo se dibuja en un sitio a la vez.
+
+**Aspecto.** Texto `text-xs` en `fg`, sin caja, precedido de ✓ en `good` si algo se hizo o de un triángulo o cuadrado (`GRADE_MARK`) si es aviso o fallo. La acción es una palabra en acento, como `SECONDARY_BUTTON_SMALL`. El texto se corta con puntos suspensivos y se lee entero en su `Tooltip`. La acción nunca se corta.
+
+**Entra** con un fundido de 200 ms, sin desplazamiento. Con movimiento reducido, igual.
+
+**Cuánto dura**
+
+| Tipo | Se va |
+|---|---|
+| Con Deshacer | Cuando llega otra acción o se usa el Deshacer. No caduca |
+| Sin acción | A los 6 s, como ya hace el resumen de un lote. A los 8 si pasa de 60 letras |
+| Fallo | Cuando se cierra con su ✕ o cuando la misma operación sale bien |
+
+El reloj se para con el puntero o el foco encima.
+
+**Fallo y acción a la vez.** El fallo se encoge a su marca roja, que abre un menú (`MENU_SURFACE`) con el texto completo, el detalle y Copiar. La acción ocupa la línea. Varios fallos comparten la marca y el menú los lista, uno por clave, como hoy hace `key`.
+
+**El resumen de un lote** (`batchSummary`) pasa a ser un caso de esta línea. Conserva sus botones de saltadas y fallidas.
+
+**Lectores de pantalla.** Una única región `aria-live="polite"`, siempre montada, lee lo que llega a la línea y también los fallos que se dicen en una fila, una sección o un deck. Los destinos no llevan región propia, para que nada se lea dos veces.
+
+**Con una ventana abierta** la barra queda detrás del velo. Lo que falla dentro de una ventana se dice dentro de ella. Lo que falla fuera espera en la barra, y por eso un fallo no caduca.
+
+## Deshacer
+
+Hoy ⌘Z solo conoce el último aviso (`shortcutUndo.ts`) y los anteriores conservan su botón unos segundos. Con una sola línea ese botón desaparece, así que ⌘Z pasa a recorrer los pasos en orden.
+
+- Una sola pila ordenada con los pasos de etiquetas (`useMetaUndo`) y los demás (quitar de la lista, Preparación, playlists, Revisada, recorte, Copias).
+- El último en entrar es el primero en salir. Tope de 20, el que ya tiene `MAX_META_UNDO`.
+- El botón de la línea y ⌘Z gastan el mismo paso.
+- Un vaciado automático de la lista, que el DJ no pidió, sigue sin tomar ⌘Z. Solo lo deshace el botón.
+- Lo que un paso retiene (carátulas, filas, copias) se suelta al gastarse, al salir por el tope o al cerrar.
+- Si un paso ya no se puede deshacer, porque el programa DJ cambió la playlist, lo dice la línea y ⌘Z sigue con el anterior en la siguiente pulsación.
+- ⇧⌘Z sigue rehaciendo solo etiquetas, como hoy.
+- Tras ⌘Z la línea dice qué ha vuelto, sin acción.
+
+**Este bloque va primero.** Sin él no se puede quitar el montón sin perder un Deshacer.
+
+## Destino de cada mensaje
+
+### No se dice
+
+| Mensaje de hoy | Por qué |
+|---|---|
+| `copiedMeta`, `copiedPath`, `copiedFilename`, `copiedTracklist`, `copiedActivity` | Copiar no necesita respuesta. El botón de Actividad muestra ✓ |
+| `matchingSaved`, `matchingAdded` | La estrella ya cambia |
+| `verify.plainLine.tagsUpdated`, `library-copy-updated` | Ya lo dice el pie |
+| `sessions.band.kept` | La banda desaparece |
+| `trimDetecting` | Es un trabajo en marcha, pasa a la pastilla de trabajos |
+
+### Línea de la barra, con Deshacer
+
+`removedFromList`, `movedToBackups`, `updatedMeta`, `clearedMeta`, `filledMeasured`, `pastedMeta`, `trimApplied`, `reviewed`, `matchingRemoved`, `suggestionDismissed`, `toReviewHidden`, `folderSorted`, `musicReview.ignored`, `prepared`, `unprepared`, `prepareEmptied`, `prepareSaved`, `batchUpdated` de una grabación recortada, y añadir o quitar de una playlist.
+
+`numberedTracks`, `titleFormatted` y `titleFormattedPartial` salen hoy a la vez que `updatedMeta`, dos avisos por una acción. Queda uno, el concreto, con el Deshacer. Pegar metadatos gana el Deshacer que ya tenía por ⌘Z.
+
+Cuando el editor ya enseña la frase en `BatchDoneLine`, la barra no la repite.
+
+### Línea de la barra, sin acción
+
+- Lo que vuelve con ⌘Z, `undoneMeta` y `redoneMeta`.
+- Lo que no hizo nada, `titleFormatMissing`, `titleFormatApplied`, `regeneratedNames_zero`, `trimApplied_zero`, `alreadyPrepared`, `tracklistNotOnDisk`, `copiedTracklistWithout`, `reorder.hint`, `notInCollection` y `copyQueuedStays`.
+- Al importar, `duplicatesSkipped` y `notAudioSkipped`.
+- Lo que aterriza bien en un programa DJ sin Deshacer, `sources.gone.*`, `trash.restored`, `oldCopyRemoved`.
+
+### La fila y el pie del editor
+
+Una pista guarda las notas de su última conversión (`outcomes`), y la siguiente las borra. El pie las dice en la línea que ya tiene para el resultado, que no crece. La más importante se lee ahí y todas están en `VerifiedPopover`, que ya se abre desde esa línea. Se borran al convertir otra vez y no se guardan con la sesión.
+
+| Mensaje | Tono |
+|---|---|
+| `convertFailed` y su motivo | Fallo. La fila ya lo marca |
+| `appleMusicFailedAfterConvert`, `removeOldCopy*` | Aviso |
+| `originalHeld`, `originalHeldRenamed`, `nameHeld`, `nameHeldUnread`, `musicNameLeftMarked` | Aviso |
+| `normalizeSkipped`, `trimDropped`, `trimReplaced` | Aviso |
+| `formatSkipped`, `keptAsIs` | Neutro. La fila ya lleva `skipReason` |
+| `libraryCopied`, `originalKept`, `declicked` | Neutro |
+| `metaReadFailed`, `qualityErrors` | Aviso en la fila. `analyzeFailed` ya existe |
+
+Un aviso o un fallo marca la fila. Lo neutro solo se lee en el pie. La línea de la barra cuenta fallos y avisos («1 sin convertir», «3 con avisos») y su botón filtra la lista a esas pistas, como hoy hacen las saltadas y las fallidas. Esto vale igual para una pista que para un lote.
+
+Los textos largos se reescriben en dos partes, qué ha pasado y por qué, en los ocho idiomas.
+
+### Su sección, su deck o su ventana
+
+| Mensaje | Sitio |
+|---|---|
+| `player.fileMissing` | El deck, que al fallar queda vacío. Dice qué pista no se abre y por qué, hasta la siguiente carga |
+| `libraryCheckFailed`, `libraryCheckFailedEngine` | «En tu biblioteca», en lugar del estado de ese programa |
+| `errors.qualityReport` | Junto al botón del informe, en Calidad |
+| `errors.draggedCover` | Bajo la carátula |
+| `errors.statsImage` | Junto al botón, en Ajustes |
+| `trash.restoreFailed`, `removeFailed` | La fila de esa copia, en Copias. Si viene de un Deshacer, la línea de la barra |
+| `trash.emptyFailed` | La cabecera de Copias |
+| `noAudioFound` | La pantalla vacía si no hay pistas. Si las hay, la línea |
+
+### Pastillas de la barra
+
+| Mensaje | Pastilla |
+|---|---|
+| `update.ready` | Nueva, `UpdatePill`. «1.62.0» y Reiniciar |
+| `update.failed`, `update.checkFailed` | La misma, con marca de aviso y Reintentar en su menú |
+| `appliesLater` y «Cerrar ahora» | `RekordboxQueuePill`, que ya existe para los cinco programas. «Cerrar ahora» entra en su menú, solo en los de `CLOSE_NOW` |
+| Lo que la cola no pudo guardar (`queueNotice.*`) | La misma pastilla, en ámbar, con las filas y «Ir al cue» en su menú. Se queda hasta cerrarla |
+| `rekordboxIssue.*`, `engineIssue.*` | La misma pastilla del programa, como fallo |
+| `newTracks.prompt` | Nueva, «12 nuevas» con Cargar. Su ✕ las descarta y no caduca |
+| `usbExport.connected`, `progress.done`, `errors.*` | `UsbExportPill`, que gana esos tres estados |
+| `listReview.notice` | El botón Revisar, con un número en hueco reservado. El detalle en su `Tooltip` |
+
+Un cambio que espera siempre tiene que dejar una entrada en la cola. Si algún camino anuncia `appliesLater` sin dejarla, se corrige ese camino antes de quitar el aviso.
+
+### La lista vacía
+
+`lastSession.prompt` pasa a la pantalla de Pistas vacía, bajo «o elige archivos», como «Reabrir la última sesión, 8 pistas». Tiene su hueco reservado mientras se lee. No caduca y se va al cargar cualquier pista. El panel entero es un botón, así que la oferta es su hermana y no va dentro. La ✕ que hoy la descarta para siempre desaparece, porque ya no estorba.
+
+### Fallos en la línea de la barra
+
+`errors.settingsLoad`, `settingsSave`, `unexpected`, `trash`, `prepareFailed`, `sources.failed.*`, `sources.edit.refused.*`, `musicReview.done.undoFailed`, `cueFlows.notAFlow` y `cueFlows.newerFlow`.
+
+`refused.writeUnknown` es una instrucción de recuperación de 288 letras. No cabe en una línea ni debe perderse, así que pasa a ser un diálogo.
+
+## Actividad
+
+Todo fallo y todo aviso dejan su fila, con el mensaje y el detalle técnico que hoy copia `copyText`. Lo que se hizo bien sigue como está.
+
+## Límites conocidos
+
+- **Ventana mínima, 1080 × 620.** Por debajo de 1120 px los tres botones de la izquierda ya se quedan en icono. La línea cede primero su texto y después las pastillas el suyo. Nunca ceden las acciones.
+- **Idiomas.** Se mide en alemán e italiano, con una pastilla de cola, un trabajo en marcha y un Deshacer a la vez. Si no cabe, se corrige el diseño antes de seguir y Vicent ve la captura.
+- **18 de noviembre.** Los avisos arriba no convencieron. Aquellos flotaban sobre la barra. Vicent sabe que esto vuelve arriba y lo ha elegido.
+
+## Orden de trabajo
+
+Cada paso deja la app entera funcionando y con los toasts que queden. Todo se queda en la rama `sin-toasts` hasta el final.
+
+1. La pila única de ⌘Z.
+2. `ActionLine` en la barra y en la sección ampliada, con `batchSummary` dentro. Aquí se mide la ventana mínima.
+3. Deshacer y resultados sin acción.
+4. Fila y pie del editor.
+5. Secciones, decks y ventanas.
+6. Pastillas y lista vacía.
+7. Fallos y Actividad.
+8. Se borran `ToastStack`, `toastQueue`, `toastContext`, `importNotices`, `shortcutUndo`, sus estilos, los atributos `data-toast-*` y los textos sin uso. Se actualizan `docs/guia-diseno.md` y `docs/funcionalidades.md`.
+
+## Cómo se sabe que está bien
+
+- Ninguna referencia a toast en el código del renderer.
+- Un test por mensaje que compruebe su destino, escrito antes que el cambio. Los tests de hoy que miran un toast se cambian con su mensaje, y se avisa a Vicent de lo que deja de hacer la app.
+- Ningún elemento cambia de posición al llegar un mensaje, medido en la app compilada a 1080, 1280 y 1440, en claro y oscuro.
+- Un DJ que quita pistas tres veces seguidas y edita etiquetas en medio lo recupera todo con ⌘Z.
+- Vicent lo prueba antes del merge.
+
+## Lo que queda a criterio de quien lo construya
+
+Los nombres internos, la forma del almacén de la línea y el texto exacto de los avisos cortos, siempre en los ocho idiomas, de tú y sin guion largo.
