@@ -1,6 +1,7 @@
 import type React from 'react'
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
+import { lastInputMovesFocus } from '../lib/inputModality'
 import { isReturningFocus } from './useFocusTrap'
 
 // Themed hover tooltip, dropped in as a child of the trigger element. It follows the cursor
@@ -152,20 +153,6 @@ export function Tooltip({
       if (shown) warmUntil = Date.now() + WARM_MS
       onLeave()
     }
-    // A click focuses the button it hit, which fires focusin just like a Tab would — but
-    // the click's pointerdown already ran onLeave, so a plain focus reveal would re-open
-    // the tooltip the click meant to dismiss and strand it over the control (djotas's
-    // stuck "Regenerate filename" block). pointerdown lands right before that focusin, so
-    // it flags the focus as mouse-originated; onFocus then skips the reveal, leaving it to
-    // the hover path. A keyboard focus arrives with no preceding pointerdown, so it still
-    // reveals. The flag self-clears on the next tick in case a pointerdown never focuses.
-    let pointerFocus = false
-    const onPointerDownFocus = (): void => {
-      pointerFocus = true
-      setTimeout(() => {
-        pointerFocus = false
-      }, 0)
-    }
     // Keyboard users get the same hint: with no cursor to follow, anchor it to the
     // trigger's box, and let Escape dismiss it without moving focus (WCAG 1.4.13). Focus
     // skips the hover delay — the wait only earns its keep against an idle pointer.
@@ -176,8 +163,11 @@ export function Tooltip({
       const { x, y } = anchor()
       showAt(x, y)
     }
+    // Only a focus the user moved here raises it. One that lands after a click, Escape or
+    // Enter (the button just clicked, or a closing menu giving the focus back) comes with the
+    // pointer elsewhere, so no pointerleave would ever take the tooltip down again.
     const onFocus = (): void => {
-      if (pointerFocus || isReturningFocus()) return
+      if (!lastInputMovesFocus() || isReturningFocus()) return
       // Kept down only by what the text measures now: the text may change while the focus
       // stays, and the reveal is owed once it does (below).
       if (showIfRef.current && !showIfRef.current()) {
@@ -199,13 +189,11 @@ export function Tooltip({
     // An editable trigger opts out of the focus reveal (it would cover the text being
     // typed); the pointer listeners above still give it a normal hover hint.
     if (!hoverOnly) {
-      trigger.addEventListener('pointerdown', onPointerDownFocus)
       trigger.addEventListener('focusin', onFocus)
       trigger.addEventListener('focusout', onLeave)
     }
     return () => {
       trigger.removeEventListener('pointerenter', onEnter)
-      trigger.removeEventListener('pointerdown', onPointerDownFocus)
       trigger.removeEventListener('focusin', onFocus)
       trigger.removeEventListener('focusout', onLeave)
       stopTracking()

@@ -3,11 +3,18 @@ import '@testing-library/jest-dom/vitest'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import type React from 'react'
 import { useRef, useState } from 'react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import '../i18n'
 import { Tooltip } from './Tooltip'
 import { useFocusTrap } from './useFocusTrap'
+import { ViewMenu } from './ViewMenu'
 
 afterEach(cleanup)
+
+// The last input outlives a test, and only a focus that Tab brings raises the tooltip.
+beforeEach(() => {
+  fireEvent.keyDown(document.body, { key: 'Tab' })
+})
 
 function renderTooltip() {
   return render(
@@ -159,6 +166,69 @@ describe('Tooltip', () => {
     fireEvent.click(screen.getByTestId('close'))
     expect(document.activeElement).toBe(trigger)
     expect(screen.queryByRole('tooltip')).toBeNull()
+  })
+
+  // A menu hands the focus back to its button as it closes. The pointer is by then somewhere
+  // else, so a tooltip raised by that focus has no pointerleave to take it down and stays
+  // over the results until the user clicks another control.
+  describe('when a menu closes and gives the focus back to its trigger', () => {
+    function renderWithMenu(): HTMLElement {
+      function Harness(): React.JSX.Element {
+        const [open, setOpen] = useState(false)
+        return (
+          <>
+            <button type="button" data-testid="trigger" onClick={() => setOpen(true)}>
+              Formats
+              <Tooltip label="Vinyl" />
+            </button>
+            {open && (
+              <ViewMenu
+                x={0}
+                y={0}
+                label="Formats"
+                stayOpen
+                items={[{ id: 'vinyl', label: 'Vinyl', checked: true, onToggle: () => {} }]}
+                onClose={() => setOpen(false)}
+              />
+            )}
+          </>
+        )
+      }
+      render(<Harness />)
+      const trigger = screen.getByTestId('trigger')
+      fireEvent.pointerDown(trigger)
+      act(() => trigger.focus())
+      fireEvent.click(trigger)
+      return trigger
+    }
+
+    it('stays down after a click outside the menu', async () => {
+      const trigger = renderWithMenu()
+      await act(() => new Promise((r) => setTimeout(r, 0)))
+      const backdrop = screen.getByTestId('view-menu-backdrop')
+      fireEvent.pointerDown(backdrop)
+      fireEvent.click(backdrop)
+      expect(document.activeElement).toBe(trigger)
+      expect(screen.queryByRole('tooltip')).toBeNull()
+    })
+
+    it('stays down after Escape, which closes the menu but does not move to the trigger', async () => {
+      const trigger = renderWithMenu()
+      await act(() => new Promise((r) => setTimeout(r, 0)))
+      fireEvent.keyDown(screen.getByTestId('view-menu-vinyl'), { key: 'Escape' })
+      expect(document.activeElement).toBe(trigger)
+      expect(screen.queryByRole('tooltip')).toBeNull()
+    })
+
+    it('still appears when Tab brings the focus to the trigger afterwards', async () => {
+      const trigger = renderWithMenu()
+      await act(() => new Promise((r) => setTimeout(r, 0)))
+      fireEvent.keyDown(screen.getByTestId('view-menu-vinyl'), { key: 'Escape' })
+      act(() => trigger.blur())
+      fireEvent.keyDown(document.body, { key: 'Tab' })
+      act(() => trigger.focus())
+      expect(screen.getByRole('tooltip')).toHaveTextContent('Vinyl')
+    })
   })
 
   // A keyboard focus (no preceding pointerdown) still reveals it — that is the whole

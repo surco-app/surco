@@ -427,6 +427,7 @@ describe('Field cleaned note', () => {
     expect(screen.getByTestId('field-restore-title')).toHaveAccessibleDescription(
       'removed a trailing space',
     )
+    fireEvent.keyDown(document.body, { key: 'Tab' })
     act(() => screen.getByTestId('field-restore-title').focus())
     expect(screen.getByRole('tooltip')).toHaveTextContent('removed a trailing space')
     expect(screen.queryByTestId('field-cleaned-title')).toBeNull()

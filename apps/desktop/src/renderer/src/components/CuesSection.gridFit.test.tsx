@@ -642,6 +642,7 @@ describe('Auto saving the grid it fitted', () => {
     await ready()
     const accept = screen.getByTestId('cues-auto-accept')
     expect(accept).toHaveAttribute('aria-disabled', 'true')
+    fireEvent.keyDown(document.body, { key: 'Tab' })
     fireEvent.focusIn(accept)
     expect(screen.getByRole('tooltip')).toHaveTextContent(
       'rekordbox analysed other audio. Analyse it again there.',
