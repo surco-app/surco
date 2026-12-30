@@ -96,6 +96,8 @@ export type DuplicatesFilter = 'duplicates'
 // library to read cues from, so it never lands there.
 // 'unanalysedRekordbox' and 'unanalysedEngine' are the rows that program has not analysed
 // yet, read the way the row's own mark reads them (see unanalysedIn).
+// 'lostFiles' are the tracks of the open program whose file is gone. None is a row of the list,
+// which only holds files: App shows them in its place (LostFilesList).
 export type AttentionFilter =
   | 'silence'
   | 'clipping'
@@ -107,6 +109,7 @@ export type AttentionFilter =
   | 'unanalysedRekordbox'
   | 'unanalysedEngine'
   | 'awaitingRekordbox'
+  | 'lostFiles'
   | 'autoMarkProposed'
   | 'autoMarkMarked'
   | 'autoMarkNone'
@@ -208,6 +211,7 @@ export function attentionOffered(mode: AttentionFilter, tab: FilterTab): boolean
     mode === 'noCues' ||
     mode === 'offGrid' ||
     mode === 'badGrid' ||
+    mode === 'lostFiles' ||
     mode === 'autoMarkProposed' ||
     mode === 'autoMarkMarked' ||
     mode === 'autoMarkNone' ||
@@ -293,6 +297,7 @@ export function matchesFilter(
   if (sel.conversion && !matchesConversion(track, sel.conversion, facts)) return false
   if (sel.library && !matchesLibrary(track, sel.library, facts)) return false
   if (sel.duplicates && track.duplicate !== true) return false
+  if (sel.attention === 'lostFiles') return false
   if (sel.attention === 'silence' && track.audioIssues?.silence !== true) return false
   if (sel.attention === 'clipping' && track.audioIssues?.clipping !== true) return false
   if (sel.attention === 'paddedBits' && !hasPaddedBits(track)) return false

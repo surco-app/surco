@@ -1142,6 +1142,39 @@ describe('App Engine DJ cues', () => {
     )
   })
 
+  // A track with no file is never a row, so the DJ could not find which ones of the playlist
+  // would not play: the only way in was a right click on All tracks.
+  it('lists the tracks of the open playlist whose file is gone, and repairs the one picked', async () => {
+    const lost = (id: string, path: string) => ({
+      contentId: `engine:${id}`,
+      title: `Lost ${id}`,
+      artist: 'x',
+      path,
+    })
+    const searchBefore = vi.fn<Api['lostFiles']['searchBefore']>(async () => ({ matches: {} }))
+    const list = vi.fn<Api['lostFiles']['list']>(async () => ({
+      tracks: [lost('12', '/m/b.wav'), lost('13', '/m/elsewhere.wav')],
+      away: 4,
+    }))
+    openEngine({
+      lostFiles: { list, searchBefore, search: async () => null, repair: async () => ({}) },
+    })
+    await openFriday()
+    expect(list).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByTestId('quality-filter-trigger'))
+    fireEvent.click(screen.getByTestId('quality-filter-section-attention'))
+    fireEvent.click(screen.getByTestId('quality-filter-lostFiles'))
+    const row = await screen.findByTestId('lost-row-engine:12')
+    expect(screen.queryByTestId('lost-row-engine:13')).toBeNull()
+    expect(screen.queryAllByTestId('track-row')).toHaveLength(0)
+    expect(screen.getByTestId('lost-list-away')).toBeEmptyDOMElement()
+    expect(screen.getByTestId('list-result-count')).toHaveTextContent(/^1 /)
+    fireEvent.contextMenu(row)
+    fireEvent.click(screen.getByTestId('lost-menu-repair'))
+    expect(await screen.findByTestId('lost-files-row-engine:12')).toBeInTheDocument()
+    await waitFor(() => expect(searchBefore).toHaveBeenCalledWith('engine', ['engine:12']))
+  })
+
   // The remembered way lives in Settings and the step is the list's own arrow-down, so the
   // DJ who saves and moves on lands on the row under the one they just finished.
   it('saves the cues and opens the next row when Settings remember saving and moving on', async () => {

@@ -150,6 +150,7 @@ const ATTENTION: Record<Exclude<AttentionFilter, AutoMarkAttention>, true> = {
   unanalysedRekordbox: true,
   unanalysedEngine: true,
   awaitingRekordbox: true,
+  lostFiles: true,
 }
 const TAGS: Record<TagsFilter, true> = {
   missingRequired: true,

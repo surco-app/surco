@@ -91,6 +91,7 @@ type AttentionMode =
   | 'unanalysedRekordbox'
   | 'unanalysedEngine'
   | 'awaitingRekordbox'
+  | 'lostFiles'
   | 'autoMarkProposed'
   | 'autoMarkMarked'
   | 'autoMarkNone'
@@ -150,6 +151,7 @@ const ATTENTION_MODES: AttentionMode[] = [
   'unanalysedRekordbox',
   'unanalysedEngine',
   'awaitingRekordbox',
+  'lostFiles',
   'autoMarkProposed',
   'autoMarkMarked',
   'autoMarkNone',
@@ -187,6 +189,7 @@ const FILTER_ICONS: Record<Mode | 'all', FilterIcon> = {
   unanalysedRekordbox: Hourglass,
   unanalysedEngine: Hourglass,
   awaitingRekordbox: UnanalyzedRing,
+  lostFiles: FileX2,
   autoMarkProposed: WandSparkles,
   autoMarkMarked: WandSparkles,
   autoMarkNone: WandSparkles,
@@ -437,6 +440,9 @@ interface Props {
   // The comparison of each file with the copy Apple Music already holds, which the
   // better-than-the-library bucket reads. Offered only when some track has one.
   libraryMeasure?: Measure
+  // How many tracks of the open playlist lost their file; undefined until the library is read,
+  // which only happens once the filter is picked.
+  lostCount?: number
   // The combined selection — one choice per axis (quality / conversion / library / format),
   // all ANDed. The bar toggles a single axis per click and leaves the menu open, so picking
   // one from each section stacks the filters instead of replacing the previous choice.
@@ -496,6 +502,7 @@ export function QualityFilterBar({
   onReviewIncomplete,
   gridMeasure,
   libraryMeasure,
+  lostCount,
   labelClass,
   children,
 }: Props): React.JSX.Element {
@@ -522,6 +529,7 @@ export function QualityFilterBar({
   const unknown: Partial<Record<Mode, boolean>> = {
     badGrid: unmeasured(gridMeasure),
     betterThanLibrary: unmeasured(libraryMeasure),
+    lostFiles: lostCount === undefined,
   }
   const sectionLabel = (key: SectionKey): string =>
     key === 'library' && librarySource === 'engineDj'
@@ -530,7 +538,11 @@ export function QualityFilterBar({
   // The selection's size is the counter's own number; counting it within the other filters
   // would recount every filter on each click that moves the selection.
   const countOf = (mode: Mode): number =>
-    mode === 'selected' ? selectedCount : facets.tally[mode as keyof Tally]
+    mode === 'selected'
+      ? selectedCount
+      : mode === 'lostFiles'
+        ? (lostCount ?? 0)
+        : facets.tally[mode as keyof Tally]
   const isActive = (mode: Mode): boolean => value[axisOf(mode)] === mode
   // Toggle one axis and close, like a native select. The axes are still independent — the
   // reopened menu shows the current ticks — so layering a second axis is one reopen away,
@@ -671,7 +683,7 @@ export function QualityFilterBar({
         />
       )}
       counterTestId="track"
-      visibleCount={visibleCount}
+      visibleCount={value.attention === 'lostFiles' ? (lostCount ?? 0) : visibleCount}
       counterTotal={trackCount}
       selectedPosition={selectedPosition}
       selectedCount={selectedCount}

@@ -5599,6 +5599,13 @@ las demás lecturas del disco y cede un turno de cada diez (`sourceStat.ts`); la
 carpetas que la lista ya leyó. Probado en la app con bibliotecas inventadas de Engine DJ, Traktor,
 Serato y VirtualDJ, y con una copia de una colección real de rekordbox (2.443 pistas en un NAS, 28 s).
 
+**Filtro «Sin archivo».** En «Audio y cues», solo en las pestañas de los programas DJ. Cambia la lista por las
+pistas de la playlist abierta cuyo archivo no está, con la ruta donde estaba (`LostFilesList.tsx`,
+`lostFilesView.ts`). No son filas de la lista, porque sin archivo no hay nada que oír, analizar ni convertir. El
+buscador también las filtra. Su cifra es «–» hasta que se elige, porque contarlas lee la biblioteca entera.
+El clic derecho repara la pista o las seleccionadas y, en una playlist editable, las quita de ella. «Reparar…»,
+arriba, va con todas las que se ven.
+
 **Rejilla sin error.** Medir «Rejilla mal» sobre una pista cuyo archivo ya no está, también si
 desaparece mientras se descodifica o si su carpeta es ahora un fichero, no da error y la
 pista queda sin medir, como una ilegible (`isGone`, `auditPcm`, `main/ffmpeg.ts:4779-4797`).

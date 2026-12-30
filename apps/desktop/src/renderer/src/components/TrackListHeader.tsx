@@ -109,6 +109,7 @@ interface Props {
   qualityTally: React.ComponentProps<typeof QualityFilterBar>['tally']
   gridMeasure?: React.ComponentProps<typeof QualityFilterBar>['gridMeasure']
   libraryMeasure?: React.ComponentProps<typeof QualityFilterBar>['libraryMeasure']
+  lostCount?: number
   formatTally: React.ComponentProps<typeof QualityFilterBar>['formats']
   filterFacets: React.ComponentProps<typeof QualityFilterBar>['facets']
   sortBy: TrackSort
@@ -482,6 +483,7 @@ export function TrackListHeader({
   qualityTally,
   gridMeasure,
   libraryMeasure,
+  lostCount,
   formatTally,
   filterFacets,
   sortBy,
@@ -697,6 +699,7 @@ export function TrackListHeader({
       tally={qualityTally}
       gridMeasure={gridMeasure}
       libraryMeasure={libraryMeasure}
+      lostCount={lostCount}
       formats={formatTally}
       facets={filterFacets}
       trackCount={tracks.length}
