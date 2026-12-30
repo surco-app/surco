@@ -10822,6 +10822,7 @@ describe('Editor insert from field', () => {
     })
     const braces = screen.getByTestId('field-format-title')
     expect(braces).toHaveAttribute('aria-disabled', 'true')
+    fireEvent.keyDown(document.body, { key: 'Tab' })
     act(() => braces.focus())
     expect(braces).toHaveAccessibleDescription('Empty field or already formatted')
   })

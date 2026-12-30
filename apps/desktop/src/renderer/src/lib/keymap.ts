@@ -1,5 +1,6 @@
 import { matchChord } from '../../../shared/shortcutDefaults'
 import { type Chord, eventToChord, type KeyLike } from '../../../shared/shortcuts'
+import { markFocusMove } from './inputModality'
 
 export function moveIndex(length: number, current: number, delta: number): number {
   if (length === 0) return -1
@@ -172,6 +173,7 @@ export function cycleRegion(from: Element | null, delta: 1 | -1): void {
       .map((selector) => document.querySelector<HTMLElement>(selector))
       .find(Boolean)
     if (target) {
+      markFocusMove()
       target.focus()
       return
     }

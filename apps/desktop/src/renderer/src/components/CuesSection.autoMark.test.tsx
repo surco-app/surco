@@ -550,9 +550,26 @@ describe('Auto marcar', () => {
       get: () => (label.textContent === 'One cue at 32' ? 120 : 40),
     })
     fireEvent.click(screen.getByTestId('cues-flow'))
+    fireEvent.keyDown(screen.getByTestId('cues-flow-option-one-at-32'), { key: 'Enter' })
     fireEvent.click(screen.getByTestId('cues-flow-option-one-at-32'))
     expect(screen.getByTestId('cues-flow')).toHaveFocus()
     expect(screen.getByRole('tooltip')).toHaveTextContent(/^One cue at 32$/)
+  })
+
+  it('keeps the flow’s tooltip down when the cut name was picked with the mouse, which is no longer over the button', async () => {
+    setup()
+    await ready()
+    const label = screen.getByTestId('cues-flow-label')
+    Object.defineProperty(label, 'clientWidth', { configurable: true, value: 40 })
+    Object.defineProperty(label, 'scrollWidth', {
+      configurable: true,
+      get: () => (label.textContent === 'One cue at 32' ? 120 : 40),
+    })
+    fireEvent.click(screen.getByTestId('cues-flow'))
+    fireEvent.pointerDown(screen.getByTestId('cues-flow-option-one-at-32'))
+    fireEvent.click(screen.getByTestId('cues-flow-option-one-at-32'))
+    expect(screen.getByTestId('cues-flow')).toHaveFocus()
+    expect(screen.queryByRole('tooltip')).toBeNull()
   })
 
   // At a 1280 px window the folded header is 393 px, and with a picker of fixed width Cuadrar

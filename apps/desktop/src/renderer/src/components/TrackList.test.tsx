@@ -852,6 +852,7 @@ describe('TrackList', () => {
       track({ id: 'b', autoMatched: true, matchConfidence: 0.9 }),
     ])
     const sparks = screen.getAllByTestId('track-automatched')
+    fireEvent.keyDown(document.body, { key: 'Tab' })
     fireEvent.focusIn(sparks[0])
     expect(screen.getByRole('tooltip')).toHaveTextContent('Auto-matched from Bandcamp · 96%')
     fireEvent.focusOut(sparks[0])
@@ -1950,6 +1951,7 @@ describe('TrackList', () => {
       },
     ])
     const dots = screen.getAllByTestId('track-status')
+    fireEvent.keyDown(document.body, { key: 'Tab' })
     fireEvent.focusIn(dots[0])
     expect(screen.getByRole('tooltip')).toHaveTextContent('Done')
     fireEvent.focusOut(dots[0])
@@ -3332,6 +3334,7 @@ describe('TrackList quality badge', () => {
     expect(mark).toContainElement(clean)
     expect(mark).not.toContainElement(unanalyzed)
     expect(mark).toHaveTextContent(i18n.t('editor.qualityGood'))
+    fireEvent.keyDown(document.body, { key: 'Tab' })
     fireEvent.focusIn(mark)
     expect(screen.getByRole('tooltip')).toHaveTextContent(i18n.t('editor.qualityGood'))
   })
