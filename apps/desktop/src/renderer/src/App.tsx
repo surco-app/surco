@@ -760,6 +760,8 @@ interface OfferedUndo {
   at: number | undefined
   // Takes the step off the pile for the one that carries on its run, letting go of nothing.
   join: () => void
+  // Takes it off with its notice, when there is nothing left to undo.
+  drop: () => void
 }
 
 interface ListRemoval {
@@ -917,7 +919,9 @@ export default function App(): React.JSX.Element {
           return step.undo()
         },
         onSettle: () => {
-          if (!joined) step.onSettle?.()
+          if (joined) return
+          dismissToast(store, toastId)
+          step.onSettle?.()
         },
       })
       // The notice is the only way to a step ⌘Z skips: without it the step would hold its rows
@@ -935,6 +939,7 @@ export default function App(): React.JSX.Element {
           joined = true
           pushed.drop()
         },
+        drop: pushed.drop,
       }
     },
     [store, raiseUndo],
@@ -3085,6 +3090,7 @@ export default function App(): React.JSX.Element {
             .map((at) => at - goneAt.filter((g) => g < at).length),
         }
       })
+      if (pending.targets.length === 0) pending.offered?.drop()
     }
   }
   const removeTrashed = useStableCallback((ids: string[], everywhere?: boolean) => {

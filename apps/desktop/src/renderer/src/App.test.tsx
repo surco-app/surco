@@ -7339,8 +7339,9 @@ describe('App source playlists', () => {
     expect(await screen.findByTestId('field-title')).toHaveValue('Hand Typed')
   })
 
-  // The Undo of a removal holds the row while it is on offer. Once that file goes to the
-  // Trash from the playlist, Undo would bring back a row whose file is gone.
+  // The Undo of a removal holds the row while it can be undone. Once that file goes to the
+  // Trash from the playlist, Undo would bring back a row whose file is gone, so the removal
+  // offers none, on its notice or by ⌘Z.
   it('does not bring back a row whose file was trashed while its removal could be undone', async () => {
     const pickFiles = vi.fn<Api['pickFiles']>().mockResolvedValue(['/m/a.wav'])
     const trashFile = vi.fn<TrashOne>().mockResolvedValue({ where: 'trash' })
@@ -7364,12 +7365,11 @@ describe('App source playlists', () => {
     await waitFor(() => expect(trashFile).toHaveBeenCalledWith('/m/a.wav', false))
     await waitFor(() => expect(screen.queryAllByTestId('track-row')).toHaveLength(0))
 
-    const removal = screen
-      .getAllByTestId('app-notice')
-      .find((card) => card.textContent?.includes('removed from the list'))
-    if (!removal) throw new Error('no removal toast')
-    fireEvent.click(within(removal).getByTestId('app-notice-action'))
+    await waitFor(() =>
+      expect(screen.queryByText(i18n.t('notices.removedFromList', { count: 1 }))).toBeNull(),
+    )
     fireEvent.click(screen.getByTestId('source-rail-tracks'))
+    fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true })
     await act(async () => {})
     expect(screen.queryAllByTestId('track-row')).toHaveLength(0)
   })
@@ -23814,6 +23814,44 @@ describe('App keyboard navigation', () => {
       await slow.finish()
       expect(screen.getByTestId('field-title')).toHaveValue('')
       await pick('Alpha')
+    })
+
+    const factoryWith = (path: string): Partial<Api> => ({
+      trashFiles: oneByOne(vi.fn<TrashOne>().mockResolvedValue({ where: 'trash' })),
+      dj: djReads({
+        rekordbox: {
+          available: vi.fn<ProgramReads['available']>().mockResolvedValue(true),
+          tree: vi
+            .fn<ProgramReads['tree']>()
+            .mockResolvedValue([{ id: 'f', name: 'Factory', kind: 'playlist', count: 1 }]),
+          playlist: vi
+            .fn<ProgramReads['playlist']>()
+            .mockResolvedValue([{ path, separator: false, meta: {} }]),
+        },
+      }),
+    })
+    const trashFromFactory = async () => {
+      fireEvent.click(await screen.findByTestId('source-rail-rekordbox'))
+      fireEvent.click(await screen.findByTestId('source-node-f'))
+      await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
+      fireEvent.contextMenu(screen.getByTestId('track-row'))
+      fireEvent.click(screen.getByTestId('track-menu-trash'))
+      await waitFor(() => expect(screen.queryAllByTestId('track-row')).toHaveLength(0))
+      fireEvent.click(screen.getByTestId('source-rail-tracks'))
+    }
+
+    // With its only file gone the removal has nothing to bring back, and the DJ would press
+    // ⌘Z and see nothing happen.
+    it('⌘Z does not stop at a removal whose files are all gone', async () => {
+      await open(factoryWith('/music/a.wav'))
+      await clear('Bravo')
+      await remove('Alpha')
+      await trashFromFactory()
+      await waitFor(() => expect(titles()).toEqual(['Bravo', 'Charlie']))
+      await waitFor(() => expect(removals()).toEqual([]))
+      await pick('Bravo', '')
+      undoKey()
+      await waitFor(() => expect(screen.getByTestId('field-title')).toHaveValue('Bravo'))
     })
 
     // Removed rows keep their place in the list as each step found it. A file that goes to the
