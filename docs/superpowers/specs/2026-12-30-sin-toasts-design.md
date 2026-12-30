@@ -46,7 +46,7 @@ Se aplica la primera regla que encaje.
 
 Pieza nueva, `ActionLine`. Entra en `docs/guia-diseno.md` en el mismo commit que la crea.
 
-**Sitio.** La primera del grupo derecho de la barra, a la izquierda de `SweepsPill`. Ese grupo está pegado al borde de la ventana, así que lo que aparece a su izquierda no empuja nada. En una sección a toda la ventana va en la fila de la pista, en el hueco antes del botón de reducir, tanto en `MaximizedSection` como en el editor de cues ampliado. Solo se dibuja en un sitio a la vez.
+**Sitio.** La primera del grupo derecho de la barra, a la izquierda de `SweepsPill`. Ese grupo está pegado al borde de la ventana, así que lo que aparece a su izquierda no empuja nada. En una sección a toda la ventana va en la fila de la pista, en el hueco antes del botón de reducir, tanto en `MaximizedSection` como en el editor de cues ampliado. Solo se dibuja en un sitio a la vez. La sección ampliada tapa la barra entera, así que esa fila lleva también la pastilla de cola del programa que se está editando, con su mismo menú.
 
 **Aspecto.** Texto `text-xs` en `fg`, sin caja, precedido de ✓ en `good` si algo se hizo o de un triángulo o cuadrado (`GRADE_MARK`) si es aviso o fallo. La acción es una palabra en acento, como `SECONDARY_BUTTON_SMALL`. El texto se corta con puntos suspensivos y se lee entero en su `Tooltip`. La acción nunca se corta.
 
@@ -56,7 +56,7 @@ Pieza nueva, `ActionLine`. Entra en `docs/guia-diseno.md` en el mismo commit que
 
 | Tipo | Se va |
 |---|---|
-| Con Deshacer | Cuando llega otra acción o se usa el Deshacer. No caduca |
+| Con Deshacer u otra acción | Cuando llega otra acción o se usa la suya. No caduca |
 | Sin acción | A los 6 s, como ya hace el resumen de un lote. A los 8 si pasa de 60 letras |
 | Fallo | Cuando se cierra con su ✕ o cuando la misma operación sale bien |
 
@@ -64,7 +64,9 @@ El reloj se para con el puntero o el foco encima.
 
 **Fallo y acción a la vez.** El fallo se encoge a su marca roja, que abre un menú (`MENU_SURFACE`) con el texto completo, el detalle y Copiar. La acción ocupa la línea. Varios fallos comparten la marca y el menú los lista, uno por clave, como hoy hace `key`.
 
-**El resumen de un lote** (`batchSummary`) pasa a ser un caso de esta línea. Conserva sus botones de saltadas y fallidas.
+Un fallo puede llevar su acción, como volver a intentar deshacer los cortes de una grabación. Cerrarlo suelta lo que ese intento retenía, como hoy.
+
+**El resumen de un lote** (`batchSummary`) pasa a ser un caso de esta línea. Conserva sus botones de saltadas y fallidas y se queda hasta la siguiente acción si hay alguna. Si el lote vacía la lista, las dos cosas son un solo mensaje, «12 convertidas · 1 fallida» con Deshacer, y ese Deshacer devuelve las pistas a la lista. Hoy ese aviso dura 6 segundos.
 
 **Lectores de pantalla.** Una única región `aria-live="polite"`, siempre montada, lee lo que llega a la línea y también los fallos que se dicen en una fila, una sección o un deck. Los destinos no llevan región propia, para que nada se lea dos veces.
 
@@ -79,6 +81,8 @@ Hoy ⌘Z solo conoce el último aviso (`shortcutUndo.ts`) y los anteriores conse
 - El botón de la línea y ⌘Z gastan el mismo paso.
 - Un vaciado automático de la lista, que el DJ no pidió, sigue sin tomar ⌘Z. Solo lo deshace el botón.
 - Lo que un paso retiene (carátulas, filas, copias) se suelta al gastarse, al salir por el tope o al cerrar.
+- **El editor de cues conserva su propio historial.** Dentro de él ⌘Z va por orden de tiempo entre los cambios de cues y los pasos dados desde que se abrió. Nunca alcanza un paso anterior a abrirlo, así que no puede devolver pistas quitadas hace diez minutos.
+- Un corte de grabación que no se pudo deshacer sale de la pila, como hoy, y se reintenta desde su fallo en la línea.
 - Si un paso ya no se puede deshacer, porque el programa DJ cambió la playlist, lo dice la línea y ⌘Z sigue con el anterior en la siguiente pulsación.
 - ⇧⌘Z sigue rehaciendo solo etiquetas, como hoy.
 - Tras ⌘Z la línea dice qué ha vuelto, sin acción.
@@ -99,7 +103,9 @@ Hoy ⌘Z solo conoce el último aviso (`shortcutUndo.ts`) y los anteriores conse
 
 ### Línea de la barra, con Deshacer
 
-`removedFromList`, `movedToBackups`, `updatedMeta`, `clearedMeta`, `filledMeasured`, `pastedMeta`, `trimApplied`, `reviewed`, `matchingRemoved`, `suggestionDismissed`, `toReviewHidden`, `folderSorted`, `musicReview.ignored`, `prepared`, `unprepared`, `prepareEmptied`, `prepareSaved`, `batchUpdated` de una grabación recortada, y añadir o quitar de una playlist.
+`removedFromList`, `movedToBackups`, `updatedMeta`, `clearedMeta`, `filledMeasured`, `pastedMeta`, `trimApplied`, `reviewed`, `matchingRemoved`, `suggestionDismissed`, `toReviewHidden`, `folderSorted`, `musicReview.ignored`, `prepared`, `unprepared`, `prepareEmptied`, `prepareSaved`, `batchUpdated` de una grabación recortada, y añadir o quitar de una playlist desde el campo del editor, que es donde hoy hay Deshacer. Arrastrar al árbol, el menú y quitar filas de una playlist siguen sin él y dicen su resultado sin acción.
+
+`listReview.notice` va aquí también, con Revisar como acción en vez de Deshacer. Abre la revisión de toda la lista, como hoy.
 
 `numberedTracks`, `titleFormatted` y `titleFormattedPartial` salen hoy a la vez que `updatedMeta`, dos avisos por una acción. Queda uno, el concreto, con el Deshacer. Pegar metadatos gana el Deshacer que ya tenía por ⌘Z.
 
@@ -108,13 +114,14 @@ Cuando el editor ya enseña la frase en `BatchDoneLine`, la barra no la repite.
 ### Línea de la barra, sin acción
 
 - Lo que vuelve con ⌘Z, `undoneMeta` y `redoneMeta`.
-- Lo que no hizo nada, `titleFormatMissing`, `titleFormatApplied`, `regeneratedNames_zero`, `trimApplied_zero`, `alreadyPrepared`, `tracklistNotOnDisk`, `copiedTracklistWithout`, `reorder.hint`, `notInCollection` y `copyQueuedStays`.
+- Lo que no hizo nada, `titleFormatMissing`, `titleFormatApplied`, `regeneratedNames_zero`, `trimApplied_zero`, `alreadyPrepared`, `tracklistNotOnDisk`, `copiedTracklistWithout`, `reorder.hint`, `notInCollection`, `copyQueuedStays` y `confirm.fillNone`.
+- Añadir a una playlist desde el árbol o el menú, con lo que se quedó fuera (`already`). Si no entró ninguna o alguna es ambigua (`noneAdded`, `ambiguous`) es un aviso y se queda hasta cerrarlo.
 - Al importar, `duplicatesSkipped` y `notAudioSkipped`.
 - Lo que aterriza bien en un programa DJ sin Deshacer, `sources.gone.*`, `trash.restored`, `oldCopyRemoved`.
 
 ### La fila y el pie del editor
 
-Una pista guarda las notas de su última conversión (`outcomes`), y la siguiente las borra. El pie las dice en la línea que ya tiene para el resultado, que no crece. La más importante se lee ahí y todas están en `VerifiedPopover`, que ya se abre desde esa línea. Se borran al convertir otra vez y no se guardan con la sesión.
+Una pista guarda las notas de su última conversión (`outcomes`), y la siguiente las borra. Tras convertir, el pie las dice en la línea que ya tiene para el resultado, que no crece. La más importante se lee ahí y todas están en `VerifiedPopover`, que pasa a salir también en una pista sin comprobar si tiene notas. Un error conserva su fila propia del pie, que ya existe. Con varias pistas seleccionadas el pie no las detalla, porque para eso están las filas y el filtro. Se borran al convertir otra vez y no se guardan con la sesión.
 
 | Mensaje | Tono |
 |---|---|
@@ -122,7 +129,8 @@ Una pista guarda las notas de su última conversión (`outcomes`), y la siguient
 | `appleMusicFailedAfterConvert`, `removeOldCopy*` | Aviso |
 | `originalHeld`, `originalHeldRenamed`, `nameHeld`, `nameHeldUnread`, `musicNameLeftMarked` | Aviso |
 | `normalizeSkipped`, `trimDropped`, `trimReplaced` | Aviso |
-| `formatSkipped`, `keptAsIs` | Neutro. La fila ya lleva `skipReason` |
+| `formatSkipped`, `keptAsIs` | Neutro. La pista no se convierte y el pie sigue enseñando Convertir, así que lo dice la línea de la barra, y la fila con su `skipReason` |
+| `confirm.trashKept*` | Aviso en la fila y en la línea, hasta cerrarlo |
 | `libraryCopied`, `originalKept`, `declicked` | Neutro |
 | `metaReadFailed`, `qualityErrors` | Aviso en la fila. `analyzeFailed` ya existe |
 
@@ -135,7 +143,7 @@ Los textos largos se reescriben en dos partes, qué ha pasado y por qué, en los
 | Mensaje | Sitio |
 |---|---|
 | `player.fileMissing` | El deck, que al fallar queda vacío. Dice qué pista no se abre y por qué, hasta la siguiente carga |
-| `libraryCheckFailed`, `libraryCheckFailedEngine` | «En tu biblioteca», en lugar del estado de ese programa |
+| `libraryCheckFailed`, `libraryCheckFailedEngine` | «En tu biblioteca», en lugar del estado de ese programa. Afecta a toda la lista, así que sale también como fallo en la línea, y los dos se van solos cuando la lectura sale bien |
 | `errors.qualityReport` | Junto al botón del informe, en Calidad |
 | `errors.draggedCover` | Bajo la carátula |
 | `errors.statsImage` | Junto al botón, en Ajustes |
@@ -151,10 +159,9 @@ Los textos largos se reescriben en dos partes, qué ha pasado y por qué, en los
 | `update.failed`, `update.checkFailed` | La misma, con marca de aviso y Reintentar en su menú |
 | `appliesLater` y «Cerrar ahora» | `RekordboxQueuePill`, que ya existe para los cinco programas. «Cerrar ahora» entra en su menú, solo en los de `CLOSE_NOW` |
 | Lo que la cola no pudo guardar (`queueNotice.*`) | La misma pastilla, en ámbar, con las filas y «Ir al cue» en su menú. Se queda hasta cerrarla |
-| `rekordboxIssue.*`, `engineIssue.*` | La misma pastilla del programa, como fallo |
+| `rekordboxIssue.*`, `engineIssue.*`, y la cola entera rechazada o a medias (`backupFailed`, `writeFailed`, `unreadable`, `appliedPartly`) | La misma pastilla del programa, como fallo. Sale aunque la cola esté vacía |
 | `newTracks.prompt` | Nueva, «12 nuevas» con Cargar. Su ✕ las descarta y no caduca |
 | `usbExport.connected`, `progress.done`, `errors.*` | `UsbExportPill`, que gana esos tres estados |
-| `listReview.notice` | El botón Revisar, con un número en hueco reservado. El detalle en su `Tooltip` |
 
 Un cambio que espera siempre tiene que dejar una entrada en la cola. Si algún camino anuncia `appliesLater` sin dejarla, se corrige ese camino antes de quitar el aviso.
 
