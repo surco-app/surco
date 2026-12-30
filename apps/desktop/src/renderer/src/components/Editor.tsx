@@ -36,7 +36,6 @@ import type { CueQuantize } from '../../../shared/cueQuantize'
 import { effectiveMeta, fieldValue, isCustomTag } from '../../../shared/customFields'
 import { SEARCH_PROVIDERS } from '../../../shared/defaults'
 import { DJ_PROGRAMS, type DjProgram } from '../../../shared/djProgram'
-import { EDITOR_SECTION_GROUP } from '../../../shared/editorSections'
 import { formatMatchesInput, resolveJobFormat } from '../../../shared/format'
 import type { GridCheck } from '../../../shared/gridAudit'
 import { bpmText } from '../../../shared/metadata'
@@ -223,7 +222,6 @@ import { PhraseCountRow } from './PhraseCountRow'
 import { PropertiesSection } from './PropertiesSection'
 import { QualitySection } from './QualitySection'
 import { SectionBody } from './SectionBody'
-import { SectionGroupHeading } from './SectionGroupHeading'
 import { MAXIMIZED_TITLE_ID, SectionHeader } from './SectionHeader'
 import { EDITOR_SCROLL, SECTION_ROOT, SectionStripContext } from './SectionStrip'
 import { SpectrumGlimpse } from './SpectrumGlimpse'
@@ -2908,11 +2906,6 @@ export const Editor = memo(function Editor({
               section keeps its own visibility conditions, so reordering never makes
               one appear where it wouldn't have. */}
             {(() => {
-              // The pinned form already opened the "File" group, so the walk starts
-              // there; a heading is emitted only when a VISIBLE in-column section
-              // changes the group (a maximized section renders to a portal and a
-              // hidden-by-condition one to null — neither shifts the column's phase).
-              let lastGroup = EDITOR_SECTION_GROUP.form
               let lifted: React.ReactElement | null = null
               const column = editorSections
                 .filter((s) => s.id !== 'form' && s.id !== 'library' && s.hidden !== true)
@@ -3227,39 +3220,12 @@ export const Editor = memo(function Editor({
                         return null
                     }
                   })()
-                  // A maximized section leaves the column (it renders to a portal),
-                  // so it neither shows a heading nor shifts the column's phase — the
-                  // heading belongs to whatever visible section takes over the flow.
+                  // A maximized section leaves the column: it renders to a portal.
                   if (element && (id === maximized || id === maximizeMotion.leaving)) {
                     lifted = element
                     return []
                   }
-                  // A section hidden by its own conditions (null) doesn't advance the
-                  // phase either — the next visible section still opens its group.
-                  if (!element) return []
-                  const group = EDITOR_SECTION_GROUP[id]
-                  // Wrapped in an array (like the heading branch below) so flatMap gets a
-                  // node list, not a bare ReactNode it would try to treat as iterable.
-                  if (group === lastGroup) return [element]
-                  lastGroup = group
-                  const label =
-                    group === 'audio'
-                      ? tr('editor.groupAudio')
-                      : group === 'output'
-                        ? tr('editor.groupOutput')
-                        : tr('editor.groupMetadata')
-                  return [
-                    <SectionGroupHeading
-                      // Keyed by the section that OPENS this run, not by the group: a
-                      // reordered list can re-enter the same phase further down (an audio
-                      // section moved above the metadata ones leaves the rest below them),
-                      // and a per-group key would collide between the two headings.
-                      key={`group-${id}`}
-                      label={label}
-                      testid={`editor-group-${group}`}
-                    />,
-                    element,
-                  ]
+                  return element ? [element] : []
                 })
               if (!lifted) return column
               return [

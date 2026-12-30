@@ -1043,9 +1043,6 @@
       "case": "ライブラリと同じ大文字とアクセント"
     },
     "sectionForm": "メタデータ",
-    "groupMetadata": "ファイル",
-    "groupAudio": "オーディオ",
-    "groupOutput": "出力",
     "qualityCaptionGood": "エネルギーは約 {{cutoff}} まで届き、約 20 kHz のフルクオリティ基準に達しています。",
     "qualityCaptionWarn": "エネルギーは約 {{cutoff}} まで届きますが、約 20 kHz のフルクオリティ基準には届いていません。",
     "qualityCaptionBad": "約 {{cutoff}} で頭打ち。非可逆ソースの印です。",

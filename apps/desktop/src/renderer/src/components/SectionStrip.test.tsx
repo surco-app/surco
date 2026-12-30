@@ -6,7 +6,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import '../i18n'
 import { keepRoomForStrips } from '../lib/sectionStrip'
 import { SectionBody } from './SectionBody'
-import { SectionGroupHeading } from './SectionGroupHeading'
 import { SectionHeader } from './SectionHeader'
 import { SectionStrip, SectionStripContext } from './SectionStrip'
 
@@ -90,19 +89,6 @@ describe('a section title in the editor sits in a strip', () => {
   it('is not drawn outside the editor', () => {
     render(<SectionHeader title="Options" open onToggle={() => {}} />)
     expect(screen.queryByTestId('section-strip')).toBeNull()
-  })
-})
-
-describe('the label over a group of sections', () => {
-  it('has no line in the editor, where only the strips part one section from the next', () => {
-    inEditor(<SectionGroupHeading label="Audio" testid="group" />)
-    expect(screen.getByTestId('group')).toHaveTextContent('Audio')
-    expect(screen.queryByTestId('group-rule')).toBeNull()
-  })
-
-  it('keeps its line outside the editor', () => {
-    render(<SectionGroupHeading label="Audio" testid="group" first />)
-    expect(screen.getByTestId('group-rule')).toBeInTheDocument()
   })
 })
 

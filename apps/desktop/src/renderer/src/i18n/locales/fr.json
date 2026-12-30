@@ -1043,9 +1043,6 @@
       "case": "majuscules et accents comme dans ta bibliothèque"
     },
     "sectionForm": "Métadonnées",
-    "groupMetadata": "Fichier",
-    "groupAudio": "Audio",
-    "groupOutput": "Sortie",
     "qualityCaptionGood": "L’énergie atteint ~{{cutoff}}, sur la ligne des ~20 kHz de pleine qualité.",
     "qualityCaptionWarn": "L’énergie atteint ~{{cutoff}}, sous la ligne des ~20 kHz de pleine qualité.",
     "qualityCaptionBad": "Plafond à ~{{cutoff}}, la marque d’une source avec pertes.",

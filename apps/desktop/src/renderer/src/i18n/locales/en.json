@@ -1043,9 +1043,6 @@
       "case": "capitals and accents as in your library"
     },
     "sectionForm": "Metadata",
-    "groupMetadata": "File",
-    "groupAudio": "Audio",
-    "groupOutput": "Output",
     "qualityCaptionGood": "Energy reaches ~{{cutoff}}, at the ~20 kHz full-quality line.",
     "qualityCaptionWarn": "Energy reaches ~{{cutoff}}, short of the ~20 kHz full-quality line.",
     "qualityCaptionBad": "Ceiling at ~{{cutoff}}, the mark of a lossy source.",
