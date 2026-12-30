@@ -150,6 +150,7 @@ import { buildFieldSpecs, type FieldRestore, type PlaylistsSpec } from '../lib/f
 import { FIELD_DEFS, labeledFields, PLAYLIST_FIELDS } from '../lib/fields'
 import { focusHeld, releaseHeldFocus } from '../lib/focusHold'
 import { genreChips as buildGenreChips } from '../lib/genre'
+import { lastInputWasKeyboard } from '../lib/inputModality'
 import { FOCUSABLE, ownsKeystroke } from '../lib/keymap'
 import { LAYER } from '../lib/layers'
 import {
@@ -764,7 +765,8 @@ export const Editor = memo(function Editor({
     const from = editorPlace.scrollTop
     // Set here, not left to the scroll event: going to a top it is already at fires none.
     editorPlace.scrollTop = 0
-    if (from === 0 || prefersReducedMotion()) {
+    // A key gets the new track's top on the next frame; only the pointer sees the glide.
+    if (from === 0 || prefersReducedMotion() || lastInputWasKeyboard()) {
       el.scrollTop = 0
       return
     }
