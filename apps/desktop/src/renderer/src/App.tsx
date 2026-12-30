@@ -176,7 +176,7 @@ import { useMatchingPathPairs } from './hooks/useMatchingPathPairs'
 import { useMatchingSuggestions } from './hooks/useMatchingSuggestions'
 import { useMediaSession } from './hooks/useMediaSession'
 import { useMetadataClipboard } from './hooks/useMetadataClipboard'
-import { type FileStep, type FilesUndone, useMetaUndo } from './hooks/useMetaUndo'
+import { type FileStep, type FilesUndone, type TagStep, useMetaUndo } from './hooks/useMetaUndo'
 import { fitOverflow } from './hooks/useMiddleTruncatedTitle'
 import { type DeckTrack, useMixDecks } from './hooks/useMixDecks'
 import { type SettingsTab, useOverlays } from './hooks/useOverlays'
@@ -2590,12 +2590,22 @@ export default function App(): React.JSX.Element {
       opts?: { cover?: boolean; group?: string; keepRedo?: boolean; files?: FileStep },
     ) => {
       const set = new Set(ids)
-      metaUndo.record(
+      return metaUndo.record(
         tracksRef.current.filter((t) => set.has(t.id)),
         opts,
       )
     },
   )
+  // The notice of a tag edit is of that edit alone, and goes with its step.
+  const raiseTagUndo = useStableCallback((message: string, step: TagStep | undefined): void => {
+    if (!step) return
+    const id = raiseUndo(message, () => sayRestored(step.undo()))
+    step.onGone(() => dismissToast(store, id))
+  })
+  // Says how many rows came back: silence would leave the DJ unsure whether anything did.
+  const sayRestored = (count: number): void => {
+    if (count > 0) setNotice(tr('notices.undoneMeta', { count }))
+  }
   // A run gathers into one Undo while its notice is up and the DJ has done nothing else: past
   // that, ⌘Z would take back what lies in between out of its turn.
   const goesOn = (offered: OfferedUndo | undefined): boolean =>
@@ -3168,10 +3178,10 @@ export default function App(): React.JSX.Element {
   // per-field bulk edit records its own in onChangeAllMeta, one step per field focus.
   const deriveTracksUndoable = useStableCallback(
     (patches: { id: string; meta: Partial<TrackMetadata> }[]) => {
-      recordTagSnapshot(patches.map((p) => p.id))
+      const step = recordTagSnapshot(patches.map((p) => p.id))
       markHandEdited(patches)
       deriveTracks(patches)
-      raiseUndo(tr('notices.updatedMeta', { count: patches.length }), undoTags)
+      raiseTagUndo(tr('notices.updatedMeta', { count: patches.length }), step)
     },
   )
   // The editor's own per-track writes (a field typed over the selection, one step per
@@ -8112,12 +8122,14 @@ export default function App(): React.JSX.Element {
   // un-matches and re-probes); deriveTags mirrors deriveFromNames over the selection.
   const clearMeta = useStableCallback(() => {
     if (!selected) return
-    recordTagSnapshot(selectedTracks.length > 1 ? editedIds : [selected.id], { cover: true })
+    const step = recordTagSnapshot(selectedTracks.length > 1 ? editedIds : [selected.id], {
+      cover: true,
+    })
     if (selectedTracks.length > 1) {
       updateTracksMeta(editedIds, emptyMetadata())
       onClearExtras(editedIds)
     } else updateTrack(selected.id, clearedTrackPatch(selected))
-    raiseUndo(tr('notices.clearedMeta', { count: Math.max(editedTracks.length, 1) }), undoTags)
+    raiseTagUndo(tr('notices.clearedMeta', { count: Math.max(editedTracks.length, 1) }), step)
     if (selectedTracks.length > 1)
       reportActivity({
         kind: 'batch',
@@ -8140,9 +8152,9 @@ export default function App(): React.JSX.Element {
       settings?.keyNotation ?? 'camelot',
     )
     if (!patches.length) return
-    recordTagSnapshot(patches.map((p) => p.id))
+    const step = recordTagSnapshot(patches.map((p) => p.id))
     deriveTracks(patches)
-    raiseUndo(tr('notices.filledMeasured', { count: patches.length }), undoTags)
+    raiseTagUndo(tr('notices.filledMeasured', { count: patches.length }), step)
   })
   // Stamps 1..N (list order) onto the bulk scope's track numbers — the album fix for
   // rips with no Discogs release to take positions from. Plain digits on purpose: the
@@ -8197,24 +8209,16 @@ export default function App(): React.JSX.Element {
         : tr('notices.titleFormatted', { count: patches.length }),
     )
   })
-  // Rolls back the last batch tag operation and says how many rows came back —
-  // silence would leave the user unsure whether anything was restored. A tag notice's Undo
-  // runs this alone: its card names a tag edit, never another notice's action.
-  const takeTagsBack = (tagsOnly: boolean, floor?: number): boolean => {
-    const count = metaUndo.undo(tagsOnly, floor)
-    if (count > 0) setNotice(tr('notices.undoneMeta', { count }))
-    return count > 0
-  }
-  const undoTags = useStableCallback(() => void takeTagsBack(true))
   // ⌘Z takes back the DJ's last step, whichever pile holds it. A tag step that changes nothing
   // is passed over, but only as far as the last action: that one is newer than the tags below.
   const undoMeta = useStableCallback(() => {
     const actionAt = topActionAt()
     const tagsAreNewer = () => (metaUndo.topAt() ?? -1) > (actionAt ?? -1)
     if (tagsAreNewer()) {
-      const undone = takeTagsBack(false, actionAt)
+      const count = metaUndo.undo(actionAt)
+      sayRestored(count)
       // Still newer when it moves files: that one goes on by itself.
-      if (undone || tagsAreNewer()) return
+      if (count > 0 || tagsAreNewer()) return
     }
     takeActionUndo()?.()
   })

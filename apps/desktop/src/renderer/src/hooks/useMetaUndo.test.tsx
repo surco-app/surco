@@ -7,7 +7,13 @@ import type { TrackMetadata } from '../../../shared/types'
 import { nextStepAt } from '../lib/actionUndo'
 import { trackSignature } from '../lib/dirty'
 import type { TrackItem } from '../types'
-import { type FileStep, type FilesUndone, MAX_META_UNDO, useMetaUndo } from './useMetaUndo'
+import {
+  type FileStep,
+  type FilesUndone,
+  MAX_META_UNDO,
+  type TagStep,
+  useMetaUndo,
+} from './useMetaUndo'
 
 function track(
   id: string,
@@ -57,7 +63,7 @@ describe('useMetaUndo', () => {
       const undo = (floor?: number) => {
         let count = 0
         act(() => {
-          count = result.current.undo(false, floor)
+          count = result.current.undo(floor)
         })
         return count
       }
@@ -1084,6 +1090,96 @@ describe('useMetaUndo', () => {
   })
 })
 
+// A notice names one edit, so its button and its life are tied to that edit alone.
+describe('the handle of a step', () => {
+  function edits(cover = false) {
+    const { result } = setup([
+      track('a', { title: 'First' }, { coverUrl: 'blob:first' }),
+      track('b', { title: 'Bravo' }),
+    ])
+    const edit = (patch: (t: TrackItem) => TrackItem, id = 'a', group?: string) => {
+      let step: TagStep | undefined
+      act(() => {
+        step = result.current.record(
+          result.current.tracks.filter((t) => t.id === id),
+          { cover, group },
+        )
+        result.current.setTracks((prev) => prev.map((t) => (t.id === id ? patch(t) : t)))
+      })
+      if (!step) throw new Error('nothing recorded')
+      return step
+    }
+    const retitle = (title: string, id?: string, group?: string) =>
+      edit((t) => ({ ...t, meta: { ...t.meta, title } }), id, group)
+    const undoStep = (step: TagStep) => {
+      let count = 0
+      act(() => {
+        count = step.undo()
+      })
+      return count
+    }
+    const undo = () => act(() => void result.current.undo())
+    const title = (at = 0) => result.current.tracks[at].meta.title
+    return { result, edit, retitle, undoStep, undo, title }
+  }
+
+  it('takes back its own step under a newer one, and only once', () => {
+    const { retitle, undoStep, title } = edits()
+    const older = retitle('Second')
+    retitle('Other', 'b')
+    expect(undoStep(older)).toBe(1)
+    expect([title(0), title(1)]).toEqual(['First', 'Other'])
+    retitle('Third')
+    expect(undoStep(older)).toBe(0)
+    expect(title(0)).toBe('Third')
+  })
+
+  // The newer edit stays, and its own undo must now lead to the value before both, not to
+  // the one of the edit already taken back.
+  it('hands a field written again since to the step that wrote it', () => {
+    const { retitle, undoStep, undo, title } = edits()
+    const older = retitle('')
+    retitle('Typed')
+    expect(undoStep(older)).toBe(0)
+    expect(title()).toBe('Typed')
+    undo()
+    expect(title()).toBe('First')
+  })
+
+  it('frees the cover of the step taken back once the newer step no longer leads to it', () => {
+    const revoke = vi.fn()
+    vi.stubGlobal('URL', { revokeObjectURL: revoke })
+    try {
+      const { result, edit, undoStep, undo } = edits(true)
+      const older = edit((t) => ({ ...t, coverUrl: 'blob:second' }))
+      edit((t) => ({ ...t, coverUrl: 'blob:third' }))
+      undoStep(older)
+      expect(revoke.mock.calls).toEqual([['blob:second']])
+      undo()
+      expect(result.current.tracks[0].coverUrl).toBe('blob:first')
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('says once when its step is gone, by whichever way', () => {
+    const { result, retitle, undoStep, undo } = edits()
+    const gone = vi.fn()
+    retitle('Undone').onGone(() => gone('undone'))
+    undo()
+    const pressed = retitle('Pressed')
+    pressed.onGone(() => gone('pressed'))
+    undoStep(pressed)
+    retitle('Reverted', 'a', 'g').onGone(() => gone('reverted'))
+    act(() => void result.current.revert('g'))
+    retitle('Oldest').onGone(() => gone('oldest'))
+    for (let i = 1; i < MAX_META_UNDO; i++) retitle(String(i))
+    expect(gone.mock.calls.flat()).toEqual(['undone', 'pressed', 'reverted'])
+    retitle('last')
+    expect(gone.mock.calls.flat()).toEqual(['undone', 'pressed', 'reverted', 'oldest'])
+  })
+})
+
 describe('a step that moved files', () => {
   const title = (value: string) => (t: TrackItem) => ({ ...t, meta: { ...t.meta, title: value } })
   function withStep(undone: () => Promise<FilesUndone> = async () => 'all') {
@@ -1095,7 +1191,7 @@ describe('a step that moved files', () => {
         hook.result.current.setTracks((prev) => prev.map(title(value)))
       })
     const now = (): string => hook.result.current.tracks[0].meta.title
-    const undo = (tagsOnly?: boolean) => act(async () => void hook.result.current.undo(tagsOnly))
+    const undo = () => act(async () => void hook.result.current.undo())
     return { ...hook, files, retitle, now, undo }
   }
 
@@ -1173,10 +1269,14 @@ describe('a step that moved files', () => {
 
   // The notice of a tag edit names that edit, never the files of a side.
   it('is passed over by the Undo of a notice about tags', async () => {
-    const { files, retitle, now, undo } = withStep()
-    retitle('Second')
+    const { files, retitle, now, result } = withStep()
+    let step: TagStep | undefined
+    act(() => {
+      step = result.current.record(result.current.tracks)
+      result.current.setTracks((prev) => prev.map(title('Second')))
+    })
     retitle('Second', files)
-    await undo(true)
+    act(() => void step?.undo())
     expect(files.undo).not.toHaveBeenCalled()
     expect(now()).toBe('First')
   })

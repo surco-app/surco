@@ -23637,6 +23637,38 @@ describe('App keyboard navigation', () => {
       expect(topActionAt()).toBeUndefined()
     })
 
+    const cleared = () => screen.queryAllByText(i18n.t('notices.clearedMeta', { count: 1 }))
+    const press = (notice: HTMLElement) => {
+      const card = notice.closest<HTMLElement>('[data-testid="app-notice"]')
+      if (!card) throw new Error('no card')
+      fireEvent.click(within(card).getByTestId('app-notice-action'))
+    }
+
+    // Two clears leave two notices that read the same. Once ⌘Z has taken one back, a notice
+    // left behind with a live button would take back the other clear, on another track.
+    it('⌘Z closes the notice of the tag edit it takes back, and leaves the others theirs', async () => {
+      await open()
+      await clear('Alpha')
+      await clear('Bravo')
+      await waitFor(() => expect(cleared()).toHaveLength(2))
+      undoKey()
+      await waitFor(() => expect(screen.getByTestId('field-title')).toHaveValue('Bravo'))
+      await waitFor(() => expect(cleared()).toHaveLength(1))
+      press(cleared()[0])
+      await pick('Alpha')
+    })
+
+    it('takes back with the button of a tag notice its own edit, not the newest', async () => {
+      await open()
+      await clear('Alpha')
+      await clear('Bravo')
+      await waitFor(() => expect(cleared()).toHaveLength(2))
+      press(cleared()[1])
+      await pick('Alpha')
+      await pick('Bravo', '')
+      await waitFor(() => expect(cleared()).toHaveLength(1))
+    })
+
     // Removed rows keep their place in the list as each step found it. A file that goes to the
     // Trash later leaves every removal that can still be undone, not only the newest.
     it('puts the rest of an older removal back once one of its files is gone', async () => {
