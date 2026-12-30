@@ -311,6 +311,7 @@ import {
   withTrackPick,
 } from './lib/libraryCopy'
 import { librarySourceOf } from './lib/librarySource'
+import { placesWithout, placeWith } from './lib/listPlaces'
 import { listReviewSource } from './lib/listReviewSource'
 import {
   type MatchingPartner,
@@ -770,14 +771,16 @@ interface ListRemoval {
   offered?: OfferedUndo
   targets: TrackItem[]
   covers: (string | undefined)[]
-  batches: { rows: TrackItem[]; positions: number[]; seq: number }[]
+  batches: TakenRows[]
 }
 
-// Where a place in the list ends up once the rows that stood at `positions` are back in it.
-const placeWith = (positions: number[], at: number): number =>
-  positions
-    .toSorted((a, b) => a - b)
-    .reduce((place, back) => (back <= place ? place + 1 : place), at)
+// Rows that left the list and can come back: each place counts the rows that left with it, and
+// none of those that left before. seq is the order they left in.
+interface TakenRows {
+  rows: TrackItem[]
+  positions: number[]
+  seq: number
+}
 
 // The list's own actions are a loose word in the accent, as the secondary actions of Settings.
 const LIST_ACTION =
@@ -1416,6 +1419,8 @@ export default function App(): React.JSX.Element {
   // nor their notice takes it in, and its own notice keeps an Undo that works.
   const listCleared = useRef<ListRemoval | null>(null)
   const removalSeq = useRef(0)
+  // The songs new cuts took out of the list, while the cuts can be undone.
+  const recutTaken = useRef<TakenRows[]>([])
   const heldCovers = () => [...metaUndo.heldCovers(), ...listUndoCovers.current.flat()]
   const replacedEntries = useReplacedTracks()
   const preparedLists = usePreparedLists()
@@ -2983,6 +2988,22 @@ export default function App(): React.JSX.Element {
     return tracksRef.current.find((t) => t.id === id)
   })
 
+  const takenNewestFirst = () =>
+    [...removals.current.flatMap(({ batches }) => batches), ...recutTaken.current].toSorted(
+      (a, b) => b.seq - a.seq,
+    )
+  // Puts rows back in their place though others that left after them are still out: those counted
+  // their places without these rows, and no longer stand above them.
+  const putBack = (rows: TrackItem[], { positions, seq }: Omit<TakenRows, 'rows'>): void => {
+    let places = positions
+    for (const later of takenNewestFirst().toReversed()) {
+      if (later.seq <= seq) continue
+      const before = later.positions
+      later.positions = before.map((at) => placeWith(places, at))
+      places = placesWithout(places, before)
+    }
+    restoreTracks(rows, places)
+  }
   const removeWithUndo = useStableCallback(
     (targets: TrackItem[], remove: () => void, automatic: boolean = false) => {
       if (targets.length === 0) return
@@ -3023,16 +3044,8 @@ export default function App(): React.JSX.Element {
         unforgetAnalysisTracks(pending.targets.map((t) => t.id))
         // Each removal went back to its place in the list as it stood after the earlier ones, so
         // they come back newest first.
-        for (const { rows, positions, seq } of pending.batches.toReversed()) {
-          restoreTracks(rows, positions)
-          // The other removals still waiting counted their positions without these rows if they
-          // came after them: each one back before its place moves that place down by one.
-          const others = removals.current.filter((held) => held !== pending)
-          for (const later of others.flatMap(({ batches }) => batches)) {
-            if (later.seq < seq) continue
-            later.positions = later.positions.map((at) => placeWith(positions, at))
-          }
-        }
+        removals.current = removals.current.filter((held) => held !== pending)
+        for (const batch of pending.batches.toReversed()) putBack(batch.rows, batch)
         void seedCachedAnalyses(
           queryClient,
           pending.targets.map((t) => t.inputPath),
@@ -3082,8 +3095,6 @@ export default function App(): React.JSX.Element {
   useEffect(() => {
     if (tracks.length > 0) clearChecked()
   }, [tracks, clearChecked])
-  const removalsNewestFirst = () =>
-    removals.current.flatMap(({ batches }) => batches).toSorted((a, b) => b.seq - a.seq)
   // A place gone for good from the list these removals were taken from: each one, back from the
   // newest, counted its own with that row still standing.
   const closePlace = (newestFirst: { positions: number[] }[], place: number): void => {
@@ -3093,19 +3104,34 @@ export default function App(): React.JSX.Element {
       batch.positions = batch.positions.map((other) => (other > at ? other - 1 : other))
     }
   }
+  // A row that left and will not come back, as if it had never been in the list.
+  const forgetPlace = (taken: TakenRows, row: number): void => {
+    const gone = taken.positions[row]
+    taken.positions = taken.positions
+      .toSpliced(row, 1)
+      .map((place) => (place > gone ? place - 1 : place))
+    closePlace(
+      takenNewestFirst().filter(({ seq }) => seq < taken.seq),
+      gone,
+    )
+  }
+  const removeForGood = (ids: string[], everywhere?: boolean): void => {
+    const before = tracksRef.current
+    removeTracks(ids, everywhere)
+    const left = new Set(tracksRef.current.map((t) => t.id))
+    const newestFirst = takenNewestFirst()
+    // From the bottom up, so that a place closed moves none of those still to close.
+    for (const [at, t] of [...before.entries()].reverse())
+      if (!left.has(t.id)) closePlace(newestFirst, at)
+  }
   // Takes rows whose files are gone out of the removals that could still be undone, as if they
   // had never been in the list: every place counted with one of them standing moves up by one,
   // in its own gesture and in the older ones, which were taken with it still there.
   const pruneRemovals = (isGone: (t: TrackItem) => boolean): void => {
-    const newestFirst = removalsNewestFirst()
-    for (const [i, batch] of newestFirst.entries()) {
+    for (const batch of removals.current.flatMap(({ batches }) => batches)) {
       for (let row = batch.rows.findIndex(isGone); row !== -1; row = batch.rows.findIndex(isGone)) {
-        const at = batch.positions[row]
         batch.rows = batch.rows.toSpliced(row, 1)
-        batch.positions = batch.positions
-          .toSpliced(row, 1)
-          .map((place) => (place > at ? place - 1 : place))
-        closePlace(newestFirst.slice(i + 1), at)
+        forgetPlace(batch, row)
       }
     }
     for (const pending of removals.current) {
@@ -3119,13 +3145,7 @@ export default function App(): React.JSX.Element {
       tracksRef.current.filter((t) => ids.includes(t.id)).map((t) => t.inputPath),
     )
     pruneRemovals((t) => gone.has(t.inputPath))
-    const before = tracksRef.current
-    removeTracks(ids, everywhere)
-    const left = new Set(tracksRef.current.map((t) => t.id))
-    const newestFirst = removalsNewestFirst()
-    // From the bottom up, so that a place closed moves none of those still to close.
-    for (const [at, t] of [...before.entries()].reverse())
-      if (!left.has(t.id)) closePlace(newestFirst, at)
+    removeForGood(ids, everywhere)
   })
   const trashKept = useRef<{
     kept: { track: TrackItem; backupId: string }[]
@@ -4997,8 +5017,7 @@ export default function App(): React.JSX.Element {
     after: Side
     recut: Recut
     // The rows that left the list for it, and where each one was.
-    leaving: TrackItem[]
-    positions: number[]
+    taken: TakenRows
     letGo: () => void
     // Says the undo moved nothing, with a way to try it again.
     offerAgain: (message: string) => void
@@ -5025,11 +5044,18 @@ export default function App(): React.JSX.Element {
         !left.includes(song.inputPath),
     )
     const standing = tracksRef.current
-    const positions = leaving.map((song) => standing.indexOf(song))
+    const taken: TakenRows = {
+      rows: leaving,
+      positions: leaving.map((song) => standing.indexOf(song)),
+      seq: ++removalSeq.current,
+    }
+    recutTaken.current.push(taken)
     const covers = leaving.map((song) => song.coverUrl)
     for (const id of recut.backups) recutBackups.current.add(id)
     const letGo = (): void => {
       for (const id of recut.backups) recutBackups.current.delete(id)
+      while (taken.positions.length > 0) forgetPlace(taken, 0)
+      recutTaken.current = recutTaken.current.filter((other) => other !== taken)
       dropHeldTracks(leaving.map((song) => song.id))
       listUndoCovers.current = listUndoCovers.current.filter((held) => held !== covers)
       revokeDisplacedCovers(covers, [...tracksRef.current.map((t) => t.coverUrl), ...heldCovers()])
@@ -5040,7 +5066,7 @@ export default function App(): React.JSX.Element {
       side: track.inputPath,
       undo: () => {
         dismiss()
-        return undoRecut({ track, before, after, recut, leaving, positions, letGo, offerAgain })
+        return undoRecut({ track, before, after, recut, taken, letGo, offerAgain })
       },
       forget: () => {
         forgotten = true
@@ -5166,8 +5192,7 @@ export default function App(): React.JSX.Element {
     async ({
       track,
       recut,
-      leaving,
-      positions,
+      taken,
       letGo,
       offerAgain,
       ...sidesThen
@@ -5178,6 +5203,7 @@ export default function App(): React.JSX.Element {
       const after = renamed(sidesThen.after)
       const { plan, backups, undo } = recut
       const { paths } = recut.result
+      const leaving = taken.rows
       const newIds = after.songs.flatMap((s, at) => (plan[at].kind === 'write' ? [s.trackId] : []))
       const pieceNow = (i: number): TrackItem | undefined => rowNow(newIds[i])
       const isDelivered = (i: number): boolean => {
@@ -5225,7 +5251,7 @@ export default function App(): React.JSX.Element {
               updateTrack(row.id, { inputPath: now, fileName: parseFileName(now).fileName })
             return []
           })
-          removeTracks(gone, true)
+          removeForGood(gone, true)
           const deleted = new Set(newIds.filter((_, i) => !at.has(paths[i]) && !isDelivered(i)))
           pruneRemovals((t) => deleted.has(t.id))
           // What waited for the new songs to be read would land on the old ones at their paths.
@@ -5255,10 +5281,10 @@ export default function App(): React.JSX.Element {
           ]
           for (const { id, patch } of restamp(before, dials, returning)) updateTrack(id, patch)
           unforgetAnalysisTracks([...backIds])
-          restoreTracks(
-            back,
-            leaving.flatMap((song, i) => (backIds.has(song.id) ? [positions[i]] : [])),
-          )
+          for (const [i, song] of [...leaving.entries()].reverse())
+            if (!backIds.has(song.id)) forgetPlace(taken, i)
+          putBack(back, taken)
+          taken.positions = []
           void seedCachedAnalyses(
             queryClient,
             back.map((song) => song.inputPath),

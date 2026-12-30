@@ -35612,6 +35612,160 @@ describe('splitting a recorded side', () => {
       expect(undoResplit).toHaveBeenCalledTimes(1)
     }, 15_000)
 
+    describe('with other rows removed from the list too', () => {
+      const LOOSE = ['x', 'y', 'z'].map((name) => `/music/${name}.wav`)
+      const addLoose = async () => {
+        const rows = screen.getAllByTestId('track-row').length
+        fireEvent.click(screen.getByTestId('add-files'))
+        await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(rows + 3))
+      }
+      const openSide = async () => {
+        await reopenSide({
+          pickFiles: vi.fn().mockResolvedValue(LOOSE),
+          readTags: vi.fn(async (path: string) => ({
+            ...emptyMetadata(),
+            ...(LOOSE.includes(path) ? { title: path } : {}),
+          })),
+        })
+        fireEvent.click(screen.getByTestId('split-side-cancel'))
+        await waitFor(() => expect(screen.queryByTestId('split-side-modal')).toBeNull())
+      }
+      const removeRow = async (path: string) => {
+        const rows = screen.getAllByTestId('track-row')
+        const row = rows.find((r) => r.textContent?.includes(path))
+        if (!row) throw new Error(`no row ${path}`)
+        fireEvent.click(row)
+        await waitFor(() => expect(row).toHaveAttribute('aria-selected', 'true'))
+        fireEvent.keyDown(window, { key: 'Backspace', ctrlKey: true })
+        await waitFor(() =>
+          expect(screen.getAllByTestId('track-row').length).toBeLessThan(rows.length),
+        )
+      }
+      const recut = async () => {
+        await openCuts()
+        nudge(0)
+        await update()
+        await waitFor(() => expect(resplitSide).toHaveBeenCalled())
+      }
+      const loose = async () => (await saved()).paths.filter((path) => LOOSE.includes(path))
+      const undoOfCuts = () => {
+        const card = screen
+          .getAllByTestId('app-notice')
+          .find((n) => n.textContent?.includes(i18n.t('header.batchUpdated', { count: 3 })))
+        if (!card) throw new Error('no notice of the cuts')
+        fireEvent.click(within(card).getByTestId('app-notice-action'))
+      }
+
+      it('puts a row removed before the cuts back in its place, the cuts undone first', async () => {
+        await openSide()
+        await addLoose()
+        await removeRow(LOOSE[0])
+        await recut()
+        pressUndo()
+        await waitFor(() => expect(undoResplit).toHaveBeenCalledOnce())
+        await settled()
+        pressUndo()
+        await waitFor(async () => expect(await loose()).toHaveLength(3))
+        expect((await saved()).paths).toEqual([recording, ...songPaths, ...LOOSE])
+      }, 15_000)
+
+      // The songs the cuts took out stay out, and the row left with them still above it.
+      it('puts it back in its place when the cuts could not be undone, and the songs too on a second try', async () => {
+        await openSide()
+        await addLoose()
+        await removeRow(LOOSE[0])
+        await recut()
+        undoResplit.mockRejectedValueOnce(errorWithKey('writtenByAnotherJob'))
+        pressUndo()
+        const notice = await screen.findByTestId('app-error')
+        pressUndo()
+        await waitFor(async () => expect(await loose()).toHaveLength(3))
+        expect(await loose()).toEqual(LOOSE)
+        fireEvent.click(within(notice).getByTestId('app-error-action'))
+        await waitFor(() => expect(undoResplit).toHaveBeenCalledTimes(2))
+        await settled()
+        expect((await saved()).paths).toEqual([recording, ...songPaths, ...LOOSE])
+      }, 15_000)
+
+      it('puts it back in its place once the cuts left the history with their recording', async () => {
+        await openSide()
+        await addLoose()
+        await removeRow(LOOSE[0])
+        await recut()
+        await removeRow('Side A')
+        pressUndo()
+        await waitFor(async () => expect((await saved()).paths).toContain(recording))
+        pressUndo()
+        await waitFor(async () => expect(await loose()).toHaveLength(3))
+        expect(await loose()).toEqual(LOOSE)
+      }, 15_000)
+
+      it('puts it back in its place when one of the songs could not come back', async () => {
+        await openSide()
+        await addLoose()
+        await removeRow(LOOSE[0])
+        await recut()
+        undoResplit.mockResolvedValueOnce({ notRemoved: [], notRestored: ['b0'] })
+        pressUndo()
+        await screen.findByTestId('app-error')
+        await settled()
+        pressUndo()
+        await waitFor(async () => expect(await loose()).toHaveLength(3))
+        expect(await loose()).toEqual(LOOSE)
+      }, 15_000)
+
+      it('puts it back in its place from its own notice, with the cuts still standing', async () => {
+        await openSide()
+        await addLoose()
+        await removeRow(LOOSE[0])
+        await recut()
+        const card = screen
+          .getAllByTestId('app-notice')
+          .find((n) => n.textContent?.includes(i18n.t('notices.removedFromList', { count: 1 })))
+        if (!card) throw new Error('no notice of the removal')
+        fireEvent.click(within(card).getByTestId('app-notice-action'))
+        await waitFor(async () => expect(await loose()).toHaveLength(3))
+        expect(await loose()).toEqual(LOOSE)
+        pressUndo()
+        await waitFor(() => expect(undoResplit).toHaveBeenCalledOnce())
+        await settled()
+        expect((await saved()).paths).toEqual([recording, ...songPaths, ...LOOSE])
+      }, 15_000)
+
+      // Undone from their notice, ahead of a removal made after them.
+      it('puts a row removed after the cuts back in its place once their songs are back above it', async () => {
+        await openSide()
+        await addLoose()
+        await recut()
+        await removeRow(LOOSE[1])
+        undoOfCuts()
+        await waitFor(() => expect(undoResplit).toHaveBeenCalledOnce())
+        await settled()
+        pressUndo()
+        await waitFor(async () => expect(await loose()).toHaveLength(3))
+        expect((await saved()).paths).toEqual([recording, ...songPaths, ...LOOSE])
+      }, 15_000)
+
+      it('puts a row removed after the cuts back in its place once their new songs are gone', async () => {
+        await openSide()
+        await openCuts()
+        fireEvent.click(screen.getByTestId('split-side-more'))
+        await update()
+        await waitFor(() => expect(rowKinds()).toHaveLength(5))
+        await addLoose()
+        await removeRow(LOOSE[0])
+        const card = screen
+          .getAllByTestId('app-notice')
+          .find((n) => n.textContent?.includes(i18n.t('header.batchUpdated', { count: 4 })))
+        fireEvent.click(within(card as HTMLElement).getByTestId('app-notice-action'))
+        await waitFor(() => expect(undoResplit).toHaveBeenCalledOnce())
+        await settled()
+        pressUndo()
+        await waitFor(async () => expect(await loose()).toHaveLength(3))
+        expect(await loose()).toEqual(LOOSE)
+      }, 15_000)
+    })
+
     it('undoes two changes of cuts from the last one', async () => {
       await reopenSide()
       nudge(0)
