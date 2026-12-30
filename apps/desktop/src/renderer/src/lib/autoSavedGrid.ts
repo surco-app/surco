@@ -36,28 +36,6 @@ export function keepAutoSavedGrid(saved: AutoSavedGrid, at = nextStepAt()): void
   tell()
 }
 
-// Laid and sent to the program, which may still turn it down. at is when it was laid: ⌘Z counts the
-// grid from then on, whatever the DJ does before the program answers.
-type Unanswered = { at: number; answered: Promise<void> }
-const unanswered = new Map<string, Unanswered>()
-
-export const unansweredAutoSave = (contentId: string): Unanswered | undefined =>
-  unanswered.get(contentId)
-
-export function keepAutoSavedGridOnceTaken(
-  contentId: string,
-  at: number,
-  save: Promise<AutoSavedGrid | null>,
-): Promise<void> {
-  const answered = save
-    .finally(() => unanswered.delete(contentId))
-    .then((saved) => {
-      if (saved) keepAutoSavedGrid(saved, at)
-    })
-  unanswered.set(contentId, { at, answered })
-  return answered
-}
-
 export function forgetAutoSavedGrid(contentId?: string): void {
   const on = lastOn()
   if (on === undefined || (contentId !== undefined && on !== contentId)) return

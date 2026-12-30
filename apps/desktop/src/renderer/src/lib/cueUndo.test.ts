@@ -4,8 +4,10 @@ import { clearActionUndo, nextStepAt, pushActionUndo, queueUndo } from './action
 import { forgetAutoSavedGrid, keepAutoSavedGrid } from './autoSavedGrid'
 import { markNewSteps, markOfStep } from './cueStepMarks'
 import { openCueUndo, redoLastStep, showDraftSteps, type TagUndo, undoLastStep } from './cueUndo'
+import { dispatchRun, endReviewRun, startReviewRun } from './reviewRun'
 
 afterEach(clearActionUndo)
+afterEach(endReviewRun)
 afterEach(() => forgetAutoSavedGrid())
 
 const cueStep = (): DraftSnapshot => {
@@ -132,5 +134,45 @@ describe('⌘Z in the cue editor over the grid Auto saved', () => {
     undoLastStep(cues, nextStepAt())
     expect(cues.unsave).toHaveBeenCalledOnce()
     expect(cues.back).not.toHaveBeenCalled()
+  })
+})
+
+describe('⌘Z in the cue editor over the decisions of a quick review', () => {
+  const decide = (contentId: string, at: number) =>
+    dispatchRun({ type: 'decided', step: { at, contentId, kind: 'left' }, stay: true })
+
+  // A slow Accept is told after a decision made later on the next track.
+  it('leaves everything as it is when a newer decision was made since the press', () => {
+    startReviewRun([])
+    const undoDecision = vi.fn(async () => {})
+    decide('101', nextStepAt())
+    const pressedAt = nextStepAt()
+    decide('102', nextStepAt())
+    undoLastStep(opened(), pressedAt, undefined, undoDecision)
+    expect(undoDecision).not.toHaveBeenCalled()
+    undoLastStep(opened(), nextStepAt(), undefined, undoDecision)
+    expect(undoDecision).toHaveBeenCalledOnce()
+  })
+
+  it('leaves the decisions alone out of the review, with the editor back in its place', () => {
+    startReviewRun([])
+    decide('101', nextStepAt())
+    const cues = opened()
+    cues.past = [cueStep()]
+    undoLastStep(cues, nextStepAt())
+    expect(cues.back).toHaveBeenCalledOnce()
+  })
+
+  it('goes back no further than the opening for what was done before any decision', () => {
+    startReviewRun([])
+    const before = vi.fn()
+    pushActionUndo({ undo: before })
+    const undoDecision = vi.fn(async () => {})
+    undoLastStep(opened(), nextStepAt(), undefined, undoDecision)
+    undoLastStep(null, nextStepAt(), undefined, undoDecision)
+    decide('101', nextStepAt())
+    undoLastStep(opened(), nextStepAt(), undefined, undoDecision)
+    expect(undoDecision).toHaveBeenCalledOnce()
+    expect(before).not.toHaveBeenCalled()
   })
 })

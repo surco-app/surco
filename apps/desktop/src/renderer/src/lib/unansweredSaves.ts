@@ -1,0 +1,19 @@
+// Saves Surco sent for a grid it laid itself, which the program may still turn down. at is when the
+// grid was laid, on the clock of actionUndo: ⌘Z counts it from then on, whatever the DJ does before
+// the program answers.
+export interface UnansweredSave {
+  at: number
+  answered: Promise<void>
+}
+
+const unanswered = new Map<string, UnansweredSave>()
+
+export const unansweredSave = (contentId: string): UnansweredSave | undefined =>
+  unanswered.get(contentId)
+
+// save ends once what came of it is told, so that whoever waits for the answer finds it.
+export function keepUnanswered(contentId: string, at: number, save: Promise<void>): Promise<void> {
+  const answered = save.finally(() => unanswered.delete(contentId))
+  unanswered.set(contentId, { at, answered })
+  return answered
+}

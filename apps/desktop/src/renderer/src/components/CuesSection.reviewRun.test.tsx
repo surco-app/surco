@@ -18,8 +18,9 @@ import type { QueuedCues, RekordboxQueueApplied, TrackCues } from '../../../shar
 import { resetEditorSections } from '../hooks/useEditorSections'
 import { rereadTrackFileQueries, trackCuesQuery } from '../hooks/useTrackCues'
 import i18n from '../i18n'
-import { clearActionUndo, queueUndo } from '../lib/actionUndo'
+import { clearActionUndo, nextStepAt, pushActionUndo, queueUndo } from '../lib/actionUndo'
 import { keepDraft, keptPlayhead, resetCueSession } from '../lib/cueSession'
+import type { TagUndo } from '../lib/cueUndo'
 import { editorFitOf, judgeAuto } from '../lib/gridAdjust'
 import { putGridsBack } from '../lib/putGridsBack'
 import {
@@ -142,6 +143,12 @@ const entryOf = (contentId: string, reason: GridAside, proposed?: GridProposal) 
 const item = (contentId: string, reason: GridAside, proposed?: GridProposal): ReviewItem =>
   reviewQueueOf([entryOf(contentId, reason, proposed)], [contentId])[0]
 
+// The tag steps App would hand over, for the tests that mind their order.
+let tagUndo: TagUndo | undefined
+afterEach(() => {
+  tagUndo = undefined
+})
+
 function arrive(
   first: ReviewItem,
   {
@@ -224,6 +231,7 @@ function arrive(
           onStepTrack={onStepTrack}
           saveThen={saveThen}
           onSaveThen={onSaveThen}
+          tagUndo={tagUndo}
         />
       </SettingsProvider>
     </QueryClientProvider>
@@ -971,6 +979,209 @@ describe('the screen of a quick review', () => {
     key('z', { metaKey: true })
     await waitFor(() => expect(reviewRunNow()).toMatchObject({ at: 0, decided: {}, history: [] }))
     expect(window.api.gridReviews.add).toHaveBeenCalled()
+  })
+
+  // The spec has one order of time for ⌘Z, and the run's decisions are steps in it like any other.
+  describe('⌘Z in the order things were done', () => {
+    const undoKey = () => key('z', { metaKey: true })
+    const settled = () => act(() => new Promise((r) => setTimeout(r, 50)))
+    const leaveFirst = async (more = [item('102', { kind: 'cueJump', ms: 48 })]) => {
+      const list = arrive(item('101', { kind: 'cueJump', ms: 48 }), { more })
+      await maximize()
+      await waitFor(() => expect(screen.getByTestId('review-run-leave')).toBeEnabled())
+      key('d')
+      await waitFor(() => expect(reviewRunNow()?.decided['101']).toBe('left'))
+      return list
+    }
+
+    const tagSteps = () => {
+      let editedAt = 0
+      const undone = vi.fn()
+      tagUndo = {
+        undo: (floor) => {
+          if (editedAt <= floor) return false
+          editedAt = 0
+          undone()
+          return true
+        },
+        redo: () => false,
+      }
+      return {
+        undone,
+        edit: () => {
+          editedAt = nextStepAt()
+        },
+      }
+    }
+
+    it.each([
+      ['⌘Z', undoKey],
+      ['the Undo of the run', () => fireEvent.click(screen.getByTestId('review-run-undo'))],
+    ])(
+      'takes back a Reviewed newer than the last decision with %s before the decision',
+      async (_, undo) => {
+        await leaveFirst()
+        const reviewed = vi.fn()
+        pushActionUndo({ undo: reviewed })
+        undo()
+        await settled()
+        expect(reviewed).toHaveBeenCalledOnce()
+        expect(reviewRunNow()?.decided).toEqual({ '101': 'left' })
+        undo()
+        await waitFor(() => expect(reviewRunNow()?.decided).toEqual({}))
+      },
+    )
+
+    it('leaves a Reviewed from before the last decision for after it', async () => {
+      const reviewed = vi.fn()
+      arrive(item('101', { kind: 'cueJump', ms: 48 }), { more: [item('102', { kind: 'split' })] })
+      await maximize()
+      pushActionUndo({ undo: reviewed })
+      await waitFor(() => expect(screen.getByTestId('review-run-leave')).toBeEnabled())
+      key('d')
+      await waitFor(() => expect(reviewRunNow()?.decided['101']).toBe('left'))
+      undoKey()
+      await waitFor(() => expect(reviewRunNow()?.decided).toEqual({}))
+      expect(reviewed).not.toHaveBeenCalled()
+      undoKey()
+      await waitFor(() => expect(reviewed).toHaveBeenCalledOnce())
+    })
+
+    // Made on the track left, after its decision: skipped, the decision would go back under it.
+    it('takes back a tag edit newer than the last decision first, from the track after it too', async () => {
+      const { edit, undone } = tagSteps()
+      const { show } = await leaveFirst()
+      edit()
+      key('ArrowRight')
+      show('102')
+      await waitFor(() =>
+        expect(screen.getByTestId('review-run-position')).toHaveTextContent('2 de 2'),
+      )
+      undoKey()
+      await settled()
+      expect(undone).toHaveBeenCalledOnce()
+      expect(reviewRunNow()?.decided).toEqual({ '101': 'left' })
+      undoKey()
+      await waitFor(() => expect(reviewRunNow()?.decided).toEqual({}))
+    })
+
+    it('takes back the decision before the cue placed ahead of it', async () => {
+      arrive(item('101', { kind: 'cueJump', ms: 48 }), { more: [item('102', { kind: 'split' })] })
+      await maximize()
+      key('m')
+      await waitFor(() => expect(screen.getByTestId('cues-unsaved')).toBeInTheDocument())
+      await waitFor(() => expect(screen.getByTestId('review-run-leave')).toBeEnabled())
+      key('d')
+      await waitFor(() => expect(reviewRunNow()?.decided['101']).toBe('left'))
+      undoKey()
+      await waitFor(() => expect(reviewRunNow()?.decided).toEqual({}))
+      expect(screen.getByTestId('cues-unsaved')).toBeInTheDocument()
+      undoKey()
+      await waitFor(() => expect(screen.queryByTestId('cues-unsaved')).toBeNull())
+    })
+
+    it('takes back what is newer than the last decision while the next track arrives', async () => {
+      const { edit, undone } = tagSteps()
+      await leaveFirst([item('102', { kind: 'split' })])
+      const reviewed = vi.fn()
+      pushActionUndo({ undo: reviewed })
+      edit()
+      key('ArrowRight')
+      await waitFor(() => expect(screen.queryByTestId('cue-detail')).not.toBeInTheDocument())
+      const undo = () =>
+        fireEvent.keyDown(document.activeElement ?? document.body, { key: 'z', metaKey: true })
+      undo()
+      await settled()
+      expect(undone).toHaveBeenCalledOnce()
+      expect(reviewed).not.toHaveBeenCalled()
+      undo()
+      await settled()
+      expect(reviewed).toHaveBeenCalledOnce()
+      expect(reviewRunNow()?.decided).toEqual({ '101': 'left' })
+      undo()
+      await waitFor(() => expect(reviewRunNow()?.decided).toEqual({}))
+    })
+
+    // Saved by hand the track is decided, and the program may answer a while later.
+    it('takes back a Reviewed pressed while a save by hand is answered before that decision', async () => {
+      arrive(item('101', { kind: 'cueJump', ms: 48 }), { more: [item('102', { kind: 'split' })] })
+      await maximize()
+      key('m')
+      await waitFor(() => expect(screen.getByTestId('cues-unsaved')).toBeInTheDocument())
+      const save = vi.mocked(window.api.cues.save)
+      const taking = save.getMockImplementation() as Api['cues']['save']
+      let answer = (): void => {}
+      save.mockImplementationOnce(async (reqs) => {
+        await new Promise<void>((resolve) => {
+          answer = resolve
+        })
+        return taking(reqs)
+      })
+      key('s', { metaKey: true })
+      await waitFor(() => expect(save).toHaveBeenCalledOnce())
+      const reviewed = vi.fn()
+      pushActionUndo({ undo: reviewed })
+      await act(async () => answer())
+      await waitFor(() => expect(reviewRunNow()?.decided['101']).toBe('left'))
+      undoKey()
+      await settled()
+      expect(reviewed).toHaveBeenCalledOnce()
+      expect(reviewRunNow()?.decided).toEqual({ '101': 'left' })
+    })
+
+    describe('with an Accept still saving', () => {
+      const accepting = async () => {
+        let answer = (_taken: boolean): void => {}
+        const list = arrive(item('101', { kind: 'cueJump', ms: 48 }), {
+          more: [item('102', { kind: 'split' }, PROPOSAL), item('103', { kind: 'split' })],
+        })
+        await maximize()
+        await waitFor(() => expect(screen.getByTestId('review-run-leave')).toBeEnabled())
+        key('d')
+        await waitFor(() => expect(reviewRunNow()?.decided['101']).toBe('left'))
+        key('ArrowRight')
+        list.show('102')
+        await waitFor(() =>
+          expect(screen.getByTestId('review-run-position')).toHaveTextContent('2 de 3'),
+        )
+        await enabled('review-run-accept')
+        const save = vi.mocked(window.api.cues.save)
+        const taking = save.getMockImplementation() as Api['cues']['save']
+        save.mockImplementationOnce(async (reqs) => {
+          if (await new Promise<boolean>((resolve) => (answer = resolve))) return taking(reqs)
+          throw new Error('locked')
+        })
+        key('a')
+        await waitFor(() => expect(save).toHaveBeenCalledOnce())
+        return { ...list, answer: (taken: boolean) => act(async () => answer(taken)) }
+      }
+
+      it('waits for it and takes it back, and not the decision before it', async () => {
+        vi.mocked(putGridsBack).mockClear()
+        vi.mocked(putGridsBack).mockResolvedValueOnce({ back: ['102'], skipped: [], failed: false })
+        const { answer } = await accepting()
+        undoKey()
+        await settled()
+        expect(reviewRunNow()?.decided).toEqual({ '101': 'left' })
+        await answer(true)
+        await waitFor(() => expect(putGridsBack).toHaveBeenCalledOnce())
+        await settled()
+        expect(reviewRunNow()?.decided).toEqual({ '101': 'left' })
+      })
+
+      it('takes nothing older back when the program turns it down with the DJ on the next track', async () => {
+        const { answer, show } = await accepting()
+        key('ArrowRight')
+        show('103')
+        await waitFor(() =>
+          expect(screen.getByTestId('review-run-position')).toHaveTextContent('3 de 3'),
+        )
+        undoKey()
+        await answer(false)
+        await settled()
+        expect(reviewRunNow()?.decided).toEqual({ '101': 'left' })
+      })
+    })
   })
 
   // Both write to the program and to To review: together, one could go over what the other is

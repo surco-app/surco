@@ -21,8 +21,10 @@ export interface ReviewItem {
 
 export type ReviewDecision = 'accepted' | 'left'
 
-// before is the way back from the grid an Accept saved.
+// at is when the DJ pressed, on the clock of actionUndo, for ⌘Z to go in order. before is the way
+// back from the grid an Accept saved.
 export interface ReviewStep {
+  at: number
   contentId: string
   kind: ReviewDecision
   before?: GridBefore
@@ -119,13 +121,11 @@ export function runKeyOf(
     shiftKey: boolean
     repeat?: boolean
   },
-  at: { typing: boolean; draftSteps: number; advancing: boolean },
+  at: { typing: boolean; advancing: boolean },
 ): RunKey {
   if (at.typing || MODIFIERS.has(e.key)) return null
   const command = e.metaKey || e.ctrlKey
-  // While the draft has steps, ⌘Z is the editor's: the DJ is undoing their own edit.
-  if (command && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'z')
-    return at.draftSteps === 0 ? 'undo' : null
+  if (command && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'z') return 'undo'
   // Esc closes the maximized editor, and that ends the run.
   if (e.key === 'Escape' || command) return null
   // A held key repeats its keydown, and each repeat would decide or skip the next track unseen.

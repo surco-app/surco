@@ -6,8 +6,14 @@ import type { GridReviewEntry } from '../../../shared/gridReview'
 import { installApi } from '../test/api'
 import type { GridBefore } from './cueSession'
 import { putGridsBack } from './putGridsBack'
-import type { ReviewStep } from './reviewRun'
-import { undoDecision } from './reviewRunActions'
+import {
+  dispatchRun,
+  endReviewRun,
+  type ReviewStep,
+  reviewRunNow,
+  startReviewRun,
+} from './reviewRun'
+import { undoDecision, undoLastDecision } from './reviewRunActions'
 
 const order: string[] = []
 
@@ -57,7 +63,7 @@ const B: GridBefore = {
   flowId: 'f',
   left: { grid: G, cues: [{ ms: 12, kind: 0 }] },
 }
-const accepted: ReviewStep = { contentId: '101', kind: 'accepted', before: B }
+const accepted: ReviewStep = { at: 1, contentId: '101', kind: 'accepted', before: B }
 
 let client: QueryClient
 let add: ReturnType<typeof vi.fn<Api['gridReviews']['add']>>
@@ -100,9 +106,9 @@ describe('undoDecision', () => {
 
   // Adding the entry again is what takes back the acceptance Leave wrote.
   it('sets a track left as it was aside again, which takes its acceptance back', async () => {
-    expect(await undoDecision(client, S, ok, { contentId: '101', kind: 'left' }, ENTRY)).toBe(
-      'undone',
-    )
+    expect(
+      await undoDecision(client, S, ok, { at: 1, contentId: '101', kind: 'left' }, ENTRY),
+    ).toBe('undone')
     expect(putBack).not.toHaveBeenCalled()
     expect(add).toHaveBeenCalledWith([ENTRY])
   })
@@ -126,5 +132,25 @@ describe('undoDecision', () => {
     putBack.mockRejectedValue(new Error('locked'))
     await expect(undoDecision(client, S, ok, accepted, ENTRY)).rejects.toThrow('locked')
     expect(order).toEqual(['saving 101', 'done 101'])
+  })
+})
+
+describe('undoLastDecision', () => {
+  // The program answered that Accept once the DJ had already left the next track.
+  it('takes back the decision made last, though a slower one was told after it', async () => {
+    const other = { ...ENTRY, contentId: '102' }
+    startReviewRun([
+      { contentId: '101', label: 'Track 101', path: '/m/101.mp3', entry: ENTRY },
+      { contentId: '102', label: 'Track 102', path: '/m/102.mp3', entry: other },
+    ])
+    try {
+      dispatchRun({ type: 'decided', step: { at: 2, contentId: '102', kind: 'left' } })
+      dispatchRun({ type: 'decided', step: { ...accepted, at: 1 } })
+      expect(await undoLastDecision(client, S, ok)).toBe('undone')
+      expect(reviewRunNow()?.decided).toEqual({ '101': 'accepted' })
+      expect(putBack).not.toHaveBeenCalled()
+    } finally {
+      endReviewRun()
+    }
   })
 })

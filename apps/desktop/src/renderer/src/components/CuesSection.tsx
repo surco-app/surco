@@ -122,7 +122,7 @@ import { askToApply } from '../lib/appliesLater'
 import { askTraktorCanSave } from '../lib/askTraktorCanSave'
 import {
   forgetUndoneAutoSavedGrid,
-  keepAutoSavedGridOnceTaken,
+  keepAutoSavedGrid,
   redoAutoSavedGrid,
   savingOverAutoSavedGrid,
   undoAutoSavedGrid,
@@ -271,6 +271,7 @@ import { answerRelocated, reviewShiftedAudio } from '../lib/shiftedAudioHeld'
 import { formatShortcut } from '../lib/shortcuts'
 import { claimKeys } from '../lib/spaceClaim'
 import { replacedEntryOf, savedReviews, shiftShownIn } from '../lib/toReview'
+import { keepUnanswered } from '../lib/unansweredSaves'
 import { AnalysisShiftNotice, type AnalysisShiftState } from './AnalysisShiftNotice'
 import { CueDeck, CueMoves, CuePlayButton, DeckDivider } from './CueDeck'
 import { CueGridControls } from './CueGridControls'
@@ -2238,7 +2239,9 @@ function Editing({
     else if (key.type === 'remove' && selected) dispatch(removeOf(selected.key))
     else if (key.type === 'undo') {
       const pressedAt = nextStepAt()
-      queueUndo(() => undoLastStep(cueUndo, pressedAt, tagUndo))
+      queueUndo(() =>
+        undoLastStep(cueUndo, pressedAt, tagUndo, runOn ? undoRunDecision : undefined),
+      )
     } else if (key.type === 'redo') {
       const pressedAt = nextStepAt()
       queueUndo(() => redoLastStep(cueUndo, pressedAt, tagUndo))
@@ -2269,7 +2272,6 @@ function Editing({
       if (runOn && reviewRun) {
         const runKey = runKeyOf(e, {
           typing,
-          draftSteps: state.past.length,
           advancing: reviewRun.advancing,
         })
         if (runKey) {
@@ -2630,6 +2632,7 @@ function Editing({
     if (savingRef.current || savingAllNow() || runSavingNow(reviewKey)) return
     savingRef.current = true
     setSaving(true)
+    const pressedAt = nextStepAt()
     const savedOn = cue.contentId
     const draft = finishGridJump()
     const left = {
@@ -2658,6 +2661,7 @@ function Editing({
       const step: ReviewStep =
         left.grid && was
           ? {
+              at: pressedAt,
               contentId: savedOn,
               kind: 'accepted',
               before: {
@@ -2670,7 +2674,7 @@ function Editing({
                 left: { grid: left.grid, cues: left.cues },
               },
             }
-          : { contentId: savedOn, kind: 'left' }
+          : { at: pressedAt, contentId: savedOn, kind: 'left' }
       dispatchRun({ type: 'decided', step, stay: true })
     }
     if (taken)
@@ -2874,6 +2878,11 @@ function Editing({
   const aloneNow = useLatest(
     () => unchanged && queued === null && proposals.length === 0 && !saveOff && !savingRef.current,
   )
+  // When the fit just laid on screen was, as the step it is in the draft.
+  const laidAt = (): number => {
+    const laid = latest.current.past.at(-1)
+    return laid ? markOfStep(laid) : nextStepAt()
+  }
   const autoFit = async (next: EditableGrid) => {
     const was = state.grid
     if (!was || !gridFit || judgingRef.current || savingRef.current) return
@@ -2904,14 +2913,12 @@ function Editing({
     // The DJ sees the split over the wave and saves it himself, or not.
     if (split) return
     if (!alone || verdict.beforeMs === null) return
-    const laid = latest.current.past.at(-1)
-    await keepAutoSavedGridOnceTaken(
-      fittedOn,
-      laid ? markOfStep(laid) : nextStepAt(),
-      saveFitted(next, verdict, latest.current).then(
-        (saved) => saved && { ...saved.before, review: adjustedBefore ?? undefined },
-      ),
-    )
+    const at = laidAt()
+    const save = async () => {
+      const saved = await saveFitted(next, verdict, latest.current)
+      if (saved) keepAutoSavedGrid({ ...saved.before, review: adjustedBefore ?? undefined }, at)
+    }
+    await keepUnanswered(fittedOn, at, save())
   }
   // The save of a fit judged adjusted, laid on screen by the caller: the grid and cues it
   // replaced come back for undo once the program took it, and null when it did not. One the
@@ -3210,16 +3217,21 @@ function Editing({
     keepRunSaving(savingKey, true)
     try {
       finishGridJump()
-      if (!sameGrid(state.grid, next)) flushSync(() => fitGridTo(next))
+      const laysIt = !sameGrid(state.grid, next)
+      if (laysIt) flushSync(() => fitGridTo(next))
+      const at = laysIt ? laidAt() : nextStepAt()
       setAutoSaid({ contentId, grid: next, result: verdict, before })
-      const saved = await saveFitted(next, verdict, latest.current, { grid: was, cues: wasCues })
-      // From here and not from the editor's state: a save through the program's queue mounts
-      // the editor anew before it answers.
-      if (saved && !saved.refused)
-        dispatchRun({
-          type: 'decided',
-          step: { contentId, kind: 'accepted', before: saved.before },
-        })
+      const save = async () => {
+        const saved = await saveFitted(next, verdict, latest.current, { grid: was, cues: wasCues })
+        // From here and not from the editor's state: a save through the program's queue mounts
+        // the editor anew before it answers.
+        if (saved && !saved.refused)
+          dispatchRun({
+            type: 'decided',
+            step: { at, contentId, kind: 'accepted', before: saved.before },
+          })
+      }
+      await keepUnanswered(contentId, at, save())
     } finally {
       keepRunSaving(savingKey, false)
     }
@@ -3229,13 +3241,14 @@ function Editing({
     if (!reviewing || reviewDecided !== undefined || savingRef.current || runSavingNow(reviewKey))
       return
     const { contentId, entry } = reviewing
+    const at = nextStepAt()
     try {
       await reviewGrid(queryClient, entry, read.gridFingerprint)
     } catch (error) {
       window.api.logError(String(error))
       return
     }
-    dispatchRun({ type: 'decided', step: { contentId, kind: 'left' } })
+    dispatchRun({ type: 'decided', step: { at, contentId, kind: 'left' } })
   }
   // A save leaves the draft no step to go back: the editor opens again on what the program
   // holds. Undo right after Auto saved puts the grid and cues back as they were and saves them.
@@ -3254,19 +3267,15 @@ function Editing({
   // The run's last decision, taken back from whichever track is on screen. A grid the program no
   // longer holds as Surco saved it is not given back, and the decision stays.
   const [runNotBack, setRunNotBack] = useState(false)
-  const undoRunStep = () => {
-    const taken = reviewRunNow()?.history ?? []
-    if (taken.length === 0) return
-    queueUndo(async () => {
-      if (savingRef.current) return
-      savingRef.current = true
-      setSaving(true)
-      const put = await undoLastDecision(queryClient, twinSettings, puttable, taken)
-      savingRef.current = false
-      setSaving(false)
-      setRunNotBack(put === 'skipped')
-      setSaveFailed(put === 'failed')
-    })
+  const undoRunDecision = async () => {
+    if (savingRef.current) return
+    savingRef.current = true
+    setSaving(true)
+    const put = await undoLastDecision(queryClient, twinSettings, puttable)
+    savingRef.current = false
+    setSaving(false)
+    setRunNotBack(put === 'skipped')
+    setSaveFailed(put === 'failed')
   }
   const onRunKey = (key: Exclude<RunKey, null>) => {
     if (key === 'accept') void acceptReviewed()
@@ -3274,7 +3283,7 @@ function Editing({
     else if (key === 'next' || key === 'prev')
       dispatchRun({ type: 'step', dir: key === 'next' ? 1 : -1 })
     else if (key === 'advance') dispatchRun({ type: 'advance' })
-    else if (key === 'undo') undoRunStep()
+    else if (key === 'undo') run({ type: 'undo' })
   }
   const { pause: pauseAudition } = audition
   useEffect(() => {
@@ -4518,7 +4527,7 @@ function Editing({
               onNext={() => dispatchRun({ type: 'step', dir: 1 })}
               onLeave={() => void leaveReviewed()}
               onAccept={() => void acceptReviewed()}
-              onUndo={undoRunStep}
+              onUndo={() => run({ type: 'undo' })}
             />
           )}
         </>
@@ -5315,7 +5324,6 @@ export function CuesSection({
       if (!now || e.defaultPrevented) return
       const key = runKeyOf(e, {
         typing: ownsKeystroke(document.activeElement, e),
-        draftSteps: 0,
         advancing: now.advancing,
       })
       if (!key) return
@@ -5329,19 +5337,21 @@ export function CuesSection({
         const canSave =
           queryClient.getQueryData<boolean>(['traktor-can-save', appSettings.traktorNmlPath]) ===
           true
-        queueUndo(async () => {
-          await undoLastDecision(
-            queryClient,
-            twinSettingsOf(appSettings),
-            (id) => canSave || cueProgramOf(id).collectionGate === null,
-            now.history,
-          )
-        })
+        const pressedAt = nextStepAt()
+        queueUndo(() =>
+          undoLastStep(null, pressedAt, tagUndo, async () => {
+            await undoLastDecision(
+              queryClient,
+              twinSettingsOf(appSettings),
+              (id) => canSave || cueProgramOf(id).collectionGate === null,
+            )
+          }),
+        )
       }
     }
     window.addEventListener('keydown', onKey, true)
     return () => window.removeEventListener('keydown', onKey, true)
-  }, [runKeysHere, queryClient, appSettings])
+  }, [runKeysHere, queryClient, appSettings, tagUndo])
   // A step pressed from the editor leaves the focus waiting for the next one. While that one
   // loads Space is still the preview's; a track with no editor has nobody to hand it to.
   const pending = useSyncExternalStore(subscribeFocusHold, focusPending)

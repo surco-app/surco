@@ -1,7 +1,9 @@
 import type { DraftSnapshot } from '../../../shared/cueDraft'
 import { nextStepAt, takeActionUndo, topActionAt } from './actionUndo'
-import { autoSavedAt, autoSaveUndoneAt, unansweredAutoSave } from './autoSavedGrid'
+import { autoSavedAt, autoSaveUndoneAt } from './autoSavedGrid'
 import { markOfStep } from './cueStepMarks'
+import { reviewRunNow } from './reviewRun'
+import { unansweredSave } from './unansweredSaves'
 
 // ⌘Z in the cue editor of one track. The editor mounts anew on a save, a refusal or full screen,
 // so what outlives it is here.
@@ -59,39 +61,58 @@ export const autoSaveIsLast = (cues: CueUndo): boolean =>
 export const autoSaveIsNext = (cues: CueUndo): boolean =>
   autoSaveUndoneAt(cues.contentId) !== undefined && cues.past.length === 0
 
-// Takes back the DJ's last step by the time they pressed: a cue step, the save Auto made, or
-// a tag edit or something else done since the editor opened.
+const newest = (steps: number[]): number => Math.max(0, ...steps)
+
+// Takes back the DJ's last step by the time they pressed: a cue step, the save Auto made, a tag
+// edit or something else done since the editor opened, or a decision of the quick review, which
+// undoDecision takes back. With no cues the next track of the review has yet to arrive.
+// only: the step a press waited to know about, and the one it is for.
 export function undoLastStep(
-  cues: CueUndo,
+  cues: CueUndo | null,
   pressedAt: number,
   tags?: TagUndo,
+  undoDecision?: () => Promise<void>,
+  only?: number,
 ): void | Promise<void> {
-  const saved = autoSavedAt(cues.contentId)
-  const sent = unansweredAutoSave(cues.contentId)
-  const steps = [saved, ...cues.past.map(markOfStep), sent?.at]
-    .filter((at) => at !== undefined)
-    .sort((a, b) => a - b)
-  const gone = [...cues.gone].flatMap(([at, left]) => (pressedAt < left ? [at] : []))
-  const cueAt = [...steps, ...gone].sort((a, b) => a - b).findLast((at) => at < pressedAt)
-  const actionAt = topActionAt(cues.openedAt, pressedAt)
-  const floor = Math.max(cues.openedAt, cueAt ?? 0, actionAt ?? 0)
-  const spent = tags?.undo(floor, pressedAt)
+  const by = (steps: number[]) => newest(steps.filter((at) => at < pressedAt))
+  const run = undoDecision ? reviewRunNow() : null
+  const saved = cues ? autoSavedAt(cues.contentId) : undefined
+  const cueSteps = [...(saved === undefined ? [] : [saved]), ...(cues?.past.map(markOfStep) ?? [])]
+  const gone = [...(cues?.gone ?? [])].flatMap(([at, left]) => (pressedAt < left ? [at] : []))
+  const cueAt = by([...cueSteps, ...gone])
+  const decisions = run?.history.map(({ at }) => at) ?? []
+  const decidedAt = by(decisions)
+  const sent = [cues?.contentId ?? [], run?.queue.map((item) => item.contentId) ?? []]
+    .flat()
+    .flatMap((contentId) => unansweredSave(contentId) ?? [])
+    .filter(({ at }) => at < pressedAt)
+    .toSorted((a, b) => a.at - b.at)
+    .at(-1)
+  const last = Math.max(cueAt, decidedAt, sent?.at ?? 0)
+  if (only !== undefined && last !== only) return
+  // A decision made on the track before is reached from this one, and so is what was done since.
+  const openedAt = cues?.openedAt ?? pressedAt
+  const lastOfRun = run ? Math.max(decidedAt, sent?.at ?? 0) : 0
+  const reach = lastOfRun > 0 ? Math.min(openedAt, lastOfRun) : openedAt
+  const actionAt = topActionAt(reach, pressedAt) ?? 0
+  const spent = tags?.undo(Math.max(reach, last, actionAt), pressedAt)
   if (spent) return spent === true ? undefined : spent
-  if (actionAt !== undefined && actionAt > (cueAt ?? 0))
-    return takeActionUndo(cues.openedAt, pressedAt)?.()
-  if (cueAt !== undefined) cues.gone.delete(cueAt)
-  // The draft only goes back from its newest step, and one taken since the press is not for it.
-  // A press for a step that is gone does nothing: what is under it is not what the DJ asked for.
-  if (cueAt === undefined || cueAt !== steps.at(-1)) return
+  if (actionAt > last) return takeActionUndo(reach, pressedAt)?.()
   // Whether there is a save to take back or a step on screen is not known until the program
   // answers. Any undo after this one waits too, no longer than it would for the save it takes back.
-  if (cueAt === sent?.at) {
-    const again = () => undoLastStep(cues, pressedAt, tags)
+  if (sent && last === sent.at) {
+    const again = () => undoLastStep(cues, pressedAt, tags, undoDecision, last)
     return sent.answered.then(again, again)
   }
+  cues?.gone.delete(last)
+  // Each kind goes back from its newest step only, and one taken since the press is not for it.
+  // A press for a step that is gone does nothing: what is under it is not what the DJ asked for.
   // The editor may still draw the step it saved, which has the mark of the save.
-  if (cueAt === saved) return cues.unsave?.()
-  cues.back?.()
+  if (last === 0) return
+  if (last === decidedAt) return decidedAt === newest(decisions) ? undoDecision?.() : undefined
+  if (last !== newest(cueSteps)) return
+  if (last === saved) return cues?.unsave?.()
+  cues?.back?.()
 }
 
 // Brings back what was undone last, a cue step, Auto's save or a tag edit, as taken when the DJ
