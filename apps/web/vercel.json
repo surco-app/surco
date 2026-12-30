@@ -30,6 +30,7 @@
   ],
   "redirects": [
     { "source": "/firma-de-codigo", "destination": "/privacidad", "permanent": true },
-    { "source": "/en/code-signing", "destination": "/en/privacy", "permanent": true }
+    { "source": "/en/code-signing", "destination": "/en/privacy", "permanent": true },
+    { "source": "/og.png", "destination": "/og/en.jpg", "permanent": true }
   ]
 }

@@ -14,6 +14,9 @@ export function alternates(paths: Record<Language, string>) {
   ]
 }
 
+// The first screen of the home in each language, 1200 by 630: what a shared link shows.
+export const ogImage = (lng: Language) => `${SITE}/og/${lng}.jpg`
+
 // The fields every SoftwareApplication record on the site shares, so the home and the
 // facts page can never describe a different product.
 export const SOFTWARE_BASE = {
@@ -22,7 +25,7 @@ export const SOFTWARE_BASE = {
   name: 'Surco',
   applicationCategory: 'MultimediaApplication',
   operatingSystem: 'macOS, Windows, Linux',
-  image: `${SITE}/og.png`,
+  image: ogImage('en'),
   offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
   license: 'https://www.gnu.org/licenses/gpl-3.0.html',
   downloadUrl: 'https://github.com/surco-app/surco-releases/releases/latest',
@@ -68,6 +71,12 @@ export function productJsonLd(id: ProductPageId, lang: Language, copy: ProductCo
       { '@type': 'ListItem', position: 2, name: copy.crumb, item: url },
     ],
   }
-  const software = { ...SOFTWARE_BASE, url, inLanguage: lang, description: copy.lede }
+  const software = {
+    ...SOFTWARE_BASE,
+    image: ogImage(lang),
+    url,
+    inLanguage: lang,
+    description: copy.lede,
+  }
   return PRODUCT_PAGES[id].software ? [faq, breadcrumb, software] : [faq, breadcrumb]
 }
