@@ -4401,5 +4401,15 @@
     "title": "Marking ways",
     "intro": "Flows that place your cues for you. Open one in Surco and it is added to your flows without touching yours.",
     "closing": "Do you have a way of marking that works? Share it from Surco with Copy link and <share>send it to us</share>."
+  },
+  "ownSpectrum": {
+    "title": "Look at yours",
+    "lede": "Drop a FLAC or a WAV and its spectrum shows up here. It’s read in your browser and never uploaded. A flat ceiling is a clue, not proof. The verdict comes from Surco, which measures more than this.",
+    "choose": "Choose a file",
+    "reading": "Reading…",
+    "another": "Try another",
+    "failed": "Your browser couldn’t read that file. Try it in Chrome.",
+    "alt": "Spectrum of {{name}}",
+    "unsupported": "Only FLAC and WAV files up to 300 MB can be seen here."
   }
 }

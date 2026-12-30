@@ -4412,5 +4412,15 @@
     "title": "Maneres de marcar",
     "intro": "Fluxos que col·loquen els teus cues sols. Obre'n un a Surco i s'afegeix als teus fluxos sense tocar els teus.",
     "closing": "Tens una manera de marcar que funciona? Comparteix-la des de Surco amb Copiar l'enllaç i <share>envia'ns-la</share>."
+  },
+  "ownSpectrum": {
+    "title": "Mira el teu",
+    "lede": "Deixa anar un FLAC o un WAV i en veuràs l'espectre aquí. Es llegeix al teu navegador i no es puja enlloc. Un sostre pla és una pista, no una prova. El veredicte te'l dona Surco, que mesura més coses.",
+    "choose": "Tria un fitxer",
+    "reading": "Llegint…",
+    "another": "Prova amb un altre",
+    "failed": "El teu navegador no ha pogut amb aquest fitxer. Prova-ho a Chrome.",
+    "alt": "Espectre de {{name}}",
+    "unsupported": "Aquí només es veuen FLAC i WAV de fins a 300 MB."
   }
 }

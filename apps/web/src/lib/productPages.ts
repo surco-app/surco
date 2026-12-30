@@ -75,6 +75,8 @@ type ProductPage = {
   // own picture of what the block tells.
   card?: number
   cardShot?: 'album' | 'convertir'
+  // Whether visitors can draw the spectrum of a file of their own under the examples.
+  tryIt?: true
   related: Target[]
   software?: true
 }
@@ -83,6 +85,7 @@ export const PRODUCT_PAGES: Record<ProductPageId, ProductPage> = {
   fakeFlacDetector: {
     slug: 'fake-flac-detector',
     slugEs: 'detector-flac-falsos',
+    tryIt: true,
     shot: 'verdict',
     shotAfter: 2,
     card: 3,

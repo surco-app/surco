@@ -4410,5 +4410,15 @@
     "title": "Markierweisen",
     "intro": "Abläufe, die deine Cues von allein setzen. Öffne einen in Surco und er wird zu deinen Abläufen hinzugefügt, ohne deine anzutasten.",
     "closing": "Hast du eine Markierweise, die funktioniert? Teile sie aus Surco mit Link kopieren und <share>schick sie uns</share>."
+  },
+  "ownSpectrum": {
+    "title": "Sieh dir deine an",
+    "lede": "Zieh eine FLAC oder WAV hierher und du siehst ihr Spektrum. Sie wird in deinem Browser gelesen und nirgendwohin hochgeladen. Eine flache Decke ist ein Hinweis, kein Beweis. Das Urteil gibt dir Surco, das mehr misst.",
+    "choose": "Datei wählen",
+    "reading": "Wird gelesen…",
+    "another": "Andere Datei",
+    "failed": "Dein Browser konnte diese Datei nicht lesen. Versuch es in Chrome.",
+    "alt": "Spektrum von {{name}}",
+    "unsupported": "Hier gehen nur FLAC und WAV bis 300 MB."
   }
 }

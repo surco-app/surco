@@ -4421,5 +4421,15 @@
     "title": "Façons de marquer",
     "intro": "Des flux qui placent tes cues tout seuls. Ouvre-en un dans Surco et il s’ajoute à tes flux sans toucher aux tiens.",
     "closing": "Tu as une façon de marquer qui marche ? Partage-la depuis Surco avec Copier le lien et <share>envoie-la-nous</share>."
+  },
+  "ownSpectrum": {
+    "title": "Regarde les tiens",
+    "lede": "Dépose un FLAC ou un WAV et son spectre s’affiche ici. Il est lu dans ton navigateur et n’est envoyé nulle part. Un plafond plat est un indice, pas une preuve. Le verdict vient de Surco, qui mesure davantage.",
+    "choose": "Choisir un fichier",
+    "reading": "Lecture…",
+    "another": "Essayer un autre",
+    "failed": "Ton navigateur n’a pas pu lire ce fichier. Essaie dans Chrome.",
+    "alt": "Spectre de {{name}}",
+    "unsupported": "Seuls les FLAC et WAV jusqu’à 300 Mo s’affichent ici."
   }
 }

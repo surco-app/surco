@@ -4408,5 +4408,15 @@
     "title": "Modi di marcare",
     "intro": "Flussi che mettono i tuoi cue da soli. Aprine uno in Surco e viene aggiunto ai tuoi flussi senza toccare i tuoi.",
     "closing": "Hai un modo di marcare che funziona? Condividilo da Surco con Copia link e <share>mandacelo</share>."
+  },
+  "ownSpectrum": {
+    "title": "Guarda il tuo",
+    "lede": "Trascina qui un FLAC o un WAV e ne vedrai lo spettro. Viene letto nel tuo browser e non viene caricato da nessuna parte. Un soffitto piatto è un indizio, non una prova. Il verdetto te lo dà Surco, che misura altre cose.",
+    "choose": "Scegli un file",
+    "reading": "Lettura…",
+    "another": "Prova con un altro",
+    "failed": "Il tuo browser non è riuscito a leggere questo file. Prova con Chrome.",
+    "alt": "Spettro di {{name}}",
+    "unsupported": "Qui si vedono solo FLAC e WAV fino a 300 MB."
   }
 }

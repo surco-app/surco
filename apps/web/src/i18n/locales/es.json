@@ -4412,5 +4412,15 @@
     "title": "Maneras de marcar",
     "intro": "Flujos que colocan tus cues solos. Abre uno en Surco y se añade a tus flujos sin tocar los tuyos.",
     "closing": "¿Tienes una manera de marcar que funciona? Compártela desde Surco con Copiar enlace y <share>mándanosla</share>."
+  },
+  "ownSpectrum": {
+    "title": "Mira el tuyo",
+    "lede": "Suelta un FLAC o un WAV y verás aquí su espectro. Se lee en tu navegador y no se sube a ningún sitio. Un techo plano es una pista, no una prueba. El veredicto te lo da Surco, que mide más cosas.",
+    "choose": "Elige un archivo",
+    "reading": "Leyendo…",
+    "another": "Probar con otro",
+    "failed": "Tu navegador no ha podido con ese archivo. Prueba en Chrome.",
+    "alt": "Espectro de {{name}}",
+    "unsupported": "Aquí solo se ven FLAC y WAV de hasta 300 MB."
   }
 }

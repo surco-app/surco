@@ -13,6 +13,7 @@ import {
 import DownloadButton from './DownloadButton'
 import Footer from './Footer'
 import Header from './Header'
+import OwnSpectrum from './OwnSpectrum'
 import Picture, { DIR, twoSizes } from './Picture'
 import Questions from './Questions'
 import ScrollProgress from './ScrollProgress'
@@ -275,7 +276,7 @@ export default function ProductPage({ id }: { id: ProductPageId }) {
   const { t, i18n } = useTranslation()
   const lang = i18n.language as Language
   const page = productCopy(t, id)
-  const { shot, shotAfter, card, cardShot } = PRODUCT_PAGES[id]
+  const { shot, shotAfter, card, cardShot, tryIt } = PRODUCT_PAGES[id]
   const inRoom = (i: number) => page.blocks[i]?.kind === 'spectra' || i === card
   const shotRoom = (
     <Section room>
@@ -327,6 +328,11 @@ export default function ProductPage({ id }: { id: ProductPageId }) {
                 <p className="max-w-[60em] text-sm text-faint">{block.footnote}</p>
               )}
             </Section>
+            {tryIt && block.kind === 'spectra' && (
+              <Section room first>
+                <OwnSpectrum />
+              </Section>
+            )}
             {i === shotAfter && !shotInside(i) && shotRoom}
           </div>
         ))}
