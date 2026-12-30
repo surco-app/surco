@@ -8,6 +8,7 @@ import {
   recordSnapshot,
   releaseTotals,
   type StatsRelease,
+  versions,
   weeklyInstalls,
 } from './stats'
 
@@ -355,6 +356,66 @@ describe('corrected', () => {
 })
 
 const day = (date: string, mac: number, windows = 0): Day => ({ date, mac, windows })
+
+describe('versions', () => {
+  const day = { date: '2026-12-30', mac: 0, windows: 0 }
+
+  // 1.10 sorts before 1.9 as text, which would hide the version that just came out.
+  it('lists the newest versions first, each with its new installs and its updates', () => {
+    const perVersion = {
+      'v1.10.0': { installs: 14, updates: 58 },
+      'v1.8.0': { installs: 2, updates: 42 },
+      'v1.9.0': { installs: 5, updates: 49 },
+    }
+    expect(versions({ days: [day], perVersion }, 2)).toEqual([
+      { version: '1.10.0', installs: 14, updates: 58 },
+      { version: '1.9.0', installs: 5, updates: 49 },
+    ])
+  })
+
+  it('leaves betas out, which only a handful of testers are offered', () => {
+    const one = { installs: 1, updates: 0 }
+    const perVersion = { 'v1.0.0': one, 'v1.1.0-beta.0': one }
+    expect(versions({ days: [day], perVersion }, 8).map((v) => v.version)).toEqual(['1.0.0'])
+  })
+
+  it('is empty for a history that kept no counters per version', () => {
+    expect(versions({ days: [day] }, 8)).toEqual([])
+  })
+
+  const at = (tag: string, published: string, dmg: number, zip: number) =>
+    release(tag, published, [
+      asset(`Surco-${tag}-arm64.dmg`, dmg),
+      asset(`Surco-${tag}-arm64.dmg.blockmap`, 0),
+      asset(`Surco-${tag}-arm64.zip`, zip),
+    ])
+  const old = (dmg: number, zip: number) => at('v1.0.0', '2026-10-01T00:00:00Z', dmg, zip)
+  const latest = (dmg: number, zip: number) => at('v1.1.0', '2026-10-05T00:00:00Z', dmg, zip)
+
+  it('starts from what the stored history already counted for each version', () => {
+    const { perVersion: _, ...stored } = recordSnapshot(
+      null,
+      [old(5, 11), latest(3, 7)],
+      '2026-10-06T00:00:00Z',
+    )
+    const next = recordSnapshot(stored, [old(5, 11), latest(4, 9)], '2026-10-07T00:00:00Z')
+    expect(versions(next, 8)).toEqual([
+      { version: '1.1.0', installs: 4, updates: 8 },
+      { version: '1.0.0', installs: 5, updates: 10 },
+    ])
+  })
+
+  // A crawl of old installers leaves the total alone, so the table has to leave it out too, or
+  // a version nobody is offered any more would claim hundreds of new people.
+  it('gives a version no more people once only crawlers fetch it, while the current one grows', () => {
+    const first = recordSnapshot(null, [old(5, 11), latest(3, 7)], '2026-10-06T00:00:00Z')
+    const swept = recordSnapshot(first, [old(105, 111), latest(4, 9)], '2026-11-20T00:00:00Z')
+    expect(versions(swept, 8)).toEqual([
+      { version: '1.1.0', installs: 4, updates: 8 },
+      { version: '1.0.0', installs: 5, updates: 10 },
+    ])
+  })
+})
 
 describe('installsInLast', () => {
   it('counts the Mac and Windows installs of the last days asked for', () => {

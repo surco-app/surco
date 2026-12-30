@@ -17,6 +17,13 @@ const stats: Stats = {
   updates: 2900,
   updated: 130,
 }
+const versioned: Stats = {
+  ...stats,
+  perVersion: {
+    'v1.60.0': { installs: 14, updates: 1058 },
+    'v1.59.1': { installs: 5, updates: 49 },
+  },
+}
 
 const es = await loadI18n('es')
 
@@ -125,13 +132,27 @@ describe('stats page', () => {
     expect(renderIn(await loadI18n('ja'), StatsView, { stats })).toMatch(/>130<\/span>台/)
   })
 
+  // Installs and updates side by side tell a version that brought people from one that only
+  // moved the ones already here.
+  it('says for each version how many installed Surco for the first time and how many updated', () => {
+    const html = render(StatsView, { stats: versioned })
+    expect(text(html, 'stats-version-installs-1.60.0')).toBe('14')
+    expect(text(html, 'stats-version-updates-1.60.0')).toBe('1.058')
+    expect(text(html, 'stats-version-installs-1.59.1')).toBe('5')
+    expect(html.indexOf('1.60.0')).toBeLessThan(html.indexOf('1.59.1'))
+  })
+
+  it('leaves the versions out when the history has none, instead of an empty table', () => {
+    expect(render(StatsView, { stats })).not.toContain('stats-versions')
+  })
+
   it('says from which day the history stops being a reconstruction', () => {
     expect(text(render(StatsView, { stats }), 'stats-measured-since')).toContain('30 de octubre')
   })
 
   it('leaves no placeholder unfilled in any language', async () => {
     for (const lang of LANGUAGES) {
-      const html = renderIn(await loadI18n(lang), StatsView, { stats })
+      const html = renderIn(await loadI18n(lang), StatsView, { stats: versioned })
       expect(html, lang).not.toContain('{{')
       expect(html, lang).not.toMatch(/>stats\./)
     }

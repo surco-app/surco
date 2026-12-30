@@ -3628,6 +3628,10 @@
     "partialWeekNote": "setmana incompleta",
     "updated_one": "<n>{{total}}</n> equip s'ha actualitzat a la mateixa versió en l'últim mes",
     "updated_other": "<n>{{total}}</n> equips s'han actualitzat a la mateixa versió en l'últim mes",
+    "versionsHeading": "Últimes versions",
+    "versionsVersion": "Versió",
+    "versionsInstalls": "Instal·lacions noves",
+    "versionsUpdates": "Actualitzacions",
     "howHeading": "Com es compta",
     "howItems": [
       "Surco no té telemetria. Les xifres surten de les baixades públiques de GitHub, sense programes automàtics.",

@@ -3632,6 +3632,10 @@
     "partialWeekNote": "semaine incomplète",
     "updated_one": "<n>{{total}}</n> ordinateur est passé à la même version au cours du dernier mois",
     "updated_other": "<n>{{total}}</n> ordinateurs sont passés à la même version au cours du dernier mois",
+    "versionsHeading": "Dernières versions",
+    "versionsVersion": "Version",
+    "versionsInstalls": "Nouvelles installations",
+    "versionsUpdates": "Mises à jour",
     "howHeading": "Comment on compte",
     "howItems": [
       "Surco n’a pas de télémétrie. Les chiffres viennent des téléchargements publics de GitHub, sans les programmes automatiques.",

@@ -3628,6 +3628,10 @@
     "partialWeekNote": "settimana incompleta",
     "updated_one": "<n>{{total}}</n> computer si è aggiornato alla stessa versione nell’ultimo mese",
     "updated_other": "<n>{{total}}</n> computer si sono aggiornati alla stessa versione nell’ultimo mese",
+    "versionsHeading": "Ultime versioni",
+    "versionsVersion": "Versione",
+    "versionsInstalls": "Nuove installazioni",
+    "versionsUpdates": "Aggiornamenti",
     "howHeading": "Come si conta",
     "howItems": [
       "Surco non ha telemetria. Le cifre vengono dai download pubblici di GitHub, senza programmi automatici.",
