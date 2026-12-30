@@ -28227,6 +28227,42 @@ describe('App list review', () => {
     expect(await screen.findAllByTestId('track-row')).toHaveLength(1)
   })
 
+  // Five left with the copy of Song still above it. That file went to the Trash for good, so the
+  // place of Five is one higher.
+  it('puts a removed row back in its place once the review took a copy above it', async () => {
+    const names = ['One', 'Song', 'Song', 'Four', 'Five', 'Six']
+    const paths = [...'abcdef'].map((name) => `/music/${name}.wav`)
+    listApi({
+      pickFiles: vi.fn().mockResolvedValue(paths),
+      readTags: vi.fn(async (path: string) => ({
+        title: names[paths.indexOf(path)],
+        artist: 'Ann',
+      })),
+      spectrogram: vi.fn(() => new Promise(() => {})),
+      removeListDuplicates: vi
+        .fn()
+        .mockResolvedValue([{ from: '/music/c.wav', fileTrashed: true, keptForLibrary: false }]),
+    })
+    await renderApp()
+    const titles = () => screen.queryAllByTestId('track-title').map((t) => t.textContent)
+    fireEvent.click(await screen.findByTestId('add-files'))
+    await waitFor(() => expect(titles()).toEqual(names))
+    fireEvent.click(screen.getAllByTestId('track-row')[4])
+    await waitFor(() => expect(screen.getByTestId('field-title')).toHaveValue('Five'))
+    fireEvent.keyDown(window, { key: 'Backspace', ctrlKey: true })
+    await waitFor(() => expect(titles()).toEqual(['One', 'Song', 'Song', 'Four', 'Six']))
+    runMenu('list-review')
+    await stageGroup()
+    fireEvent.click(screen.getByTestId('music-review-apply'))
+    fireEvent.click(await screen.findByTestId('music-review-confirm-apply'))
+    await screen.findByTestId('music-review-done')
+    fireEvent.click(screen.getByTestId('music-review-continue'))
+    fireEvent.click(screen.getByTestId('music-review-close'))
+    await waitFor(() => expect(titles()).toEqual(['One', 'Song', 'Four', 'Six']))
+    fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true })
+    await waitFor(() => expect(titles()).toEqual(['One', 'Song', 'Four', 'Five', 'Six']))
+  })
+
   // The source remembers what the review wrote and trashed; a second click on the entry
   // must not start the review over and drop what the user had staged.
   it('keeps the open review as it is when it is asked for again', async () => {

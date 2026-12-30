@@ -9052,14 +9052,16 @@ export default function App(): React.JSX.Element {
         !!settingsRef.current?.addToAppleMusic ||
         tracksRef.current.some((t) => t.fromAppleMusic || t.musicPersistentId),
       onRowsRemoved: (paths) =>
-        removeTracks(tracksRef.current.filter((t) => paths.includes(t.inputPath)).map((t) => t.id)),
+        removeTrashed(
+          tracksRef.current.filter((t) => paths.includes(t.inputPath)).map((t) => t.id),
+        ),
     })
   }, [
     reviewKind,
     reviewPaths,
     reviewIds,
     reviewMode,
-    removeTracks,
+    removeTrashed,
     tracksRef,
     reviewGenreSeparator,
     listReviewRows,
