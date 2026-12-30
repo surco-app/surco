@@ -134,6 +134,8 @@ Una pista guarda las notas de su última conversión (`outcomes`), y la siguient
 | `libraryCopied`, `originalKept`, `declicked` | Neutro |
 | `metaReadFailed`, `qualityErrors` | Aviso en la fila. `analyzeFailed` ya existe |
 
+Con «vaciar la lista al convertir», una pista con un aviso o un fallo se queda en la lista. Las que solo llevan notas neutras se van como las demás. Decidido por Vicent el 30/12.
+
 Un aviso o un fallo marca la fila. Lo neutro solo se lee en el pie. La línea de la barra cuenta fallos y avisos («1 sin convertir», «3 con avisos») y su botón filtra la lista a esas pistas, como hoy hacen las saltadas y las fallidas. Esto vale igual para una pista que para un lote.
 
 Los textos largos se reescriben en dos partes, qué ha pasado y por qué, en los ocho idiomas.
