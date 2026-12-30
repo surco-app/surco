@@ -7,7 +7,7 @@ import { createLostFiles, type LostFilesDeps } from './lostFiles'
 import { inDiskQueue } from './sourceStat'
 
 const SLOW_SHARE = '/Volumes/surco-slow-share'
-const slow = vi.hoisted(() => ({ read: 0 }))
+const slow = vi.hoisted(() => ({ read: 0, wait: null as Promise<void> | null }))
 
 vi.mock('node:fs/promises', async (importOriginal) => {
   const real = await importOriginal<typeof import('node:fs/promises')>()
@@ -15,7 +15,7 @@ vi.mock('node:fs/promises', async (importOriginal) => {
     ...real,
     readdir: async (...args: Parameters<typeof real.readdir>) => {
       if (!String(args[0]).startsWith(SLOW_SHARE)) return real.readdir(...args)
-      await new Promise((done) => setTimeout(done, 5))
+      await (slow.wait ?? new Promise((done) => setTimeout(done, 5)))
       slow.read++
       return []
     },
@@ -130,6 +130,22 @@ describe('the tracks of a library whose file is gone', () => {
     await listing
     expect(slow.read).toBe(60 * searches)
     expect(before).toBeLessThan(10)
+  })
+
+  it('reads the library on the system disk while a share does not answer', async () => {
+    let answer = (): void => {}
+    slow.wait = new Promise((done) => {
+      answer = done
+    })
+    const away = lost([1, 2, 3].map((n) => track(String(n), `${SLOW_SHARE}/${n}/a.mp3`)))
+    const stuck = away.files.list('traktor')
+    const { files } = lost([track('1', join(dir, 'gone.mp3'))])
+    const read = files.list('engine').then(({ tracks }) => tracks.length)
+    const late = new Promise((done) => setTimeout(() => done('waiting'), 200))
+    expect(await Promise.race([read, late])).toBe(1)
+    answer()
+    slow.wait = null
+    await stuck
   })
 
   it('marks the ones whose new file waits for the program to close', async () => {

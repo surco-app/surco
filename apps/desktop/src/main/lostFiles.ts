@@ -6,7 +6,7 @@ import type { LostFiles, LostMatch, LostRepair, LostSearch, LostTrack } from '..
 import type { CollectionTrack } from '../shared/types'
 import { createConcurrencyLimiter } from './analysisLimiter'
 import { AUDIO_EXTS, collectAudio } from './expand'
-import { inDiskQueue, isMissing } from './sourceStat'
+import { inDiskQueue, isMissing, onSystemDisk } from './sourceStat'
 
 export interface FileMove {
   from: string
@@ -71,9 +71,15 @@ async function whereabouts(paths: string[]): Promise<(path: string) => Whereabou
       { urgent: true },
     )
   }
-  await Promise.all(
-    [...new Set(paths.map((p) => dirname(p)))].map((folder) => folders.run(() => list(folder))),
-  )
+  const all = [...new Set(paths.map((p) => dirname(p)))]
+  // The system disk answers at once and takes no turn in that queue, so it waits for no share.
+  await Promise.all([
+    eachOf(
+      all.filter((folder) => onSystemDisk(folder)),
+      list,
+    ),
+    ...all.filter((folder) => !onSystemDisk(folder)).map((f) => folders.run(() => list(f))),
+  ])
   return (path) => {
     const names = held.get(dirname(path))
     if (!(names instanceof Set)) return names ?? 'away'
