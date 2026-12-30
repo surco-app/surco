@@ -3,7 +3,6 @@ import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import Database from 'better-sqlite3-multiple-ciphers'
 import { ALL_TRACKS_ID } from '../shared/allTracks'
-import { cueGridDrift } from '../shared/cueGrid'
 import { engineContentId, engineSmartListId, engineSmartListUuid } from '../shared/engineContent'
 import { MAJOR_CAMELOT, MAJOR_NAMES, MINOR_CAMELOT, MINOR_NAMES } from '../shared/keyNames'
 import { mediaUrl } from '../shared/media'
@@ -15,9 +14,8 @@ import type {
   SourceNode,
   SourcePlaylistEntry,
   SourcePreview,
-  TrackCues,
 } from '../shared/types'
-import { engineCuesOf, readEnginePerformance } from './engineCues'
+import { engineRowCues } from './engineCues'
 import { openEngineFile } from './engineFile'
 import { type EnginePlays, enginePlaysKey, readEnginePlays, type TrackPlays } from './enginePlays'
 import { engineRowFinder } from './engineRows'
@@ -407,16 +405,6 @@ export function engineSmartTrackIds(db: EngineDb, listUuid: string): number[] {
   return readSmartRows(db, listUuid).map((r) => r.trackId)
 }
 
-function gridDriftOf(read: TrackCues | null): { gridDriftMs?: number } {
-  const drift = read
-    ? cueGridDrift(
-        read.cues.map((c) => c.ms),
-        read.grid.map((b) => b.ms),
-      )
-    : null
-  return drift === null ? {} : { gridDriftMs: drift }
-}
-
 export function readEnginePlaylist(
   db: EngineDb,
   libraryDir: string,
@@ -441,21 +429,21 @@ export function readEnginePlaylist(
     artDir,
   )
   const plays = readEnginePlays(libraryDir, db)?.of ?? new Map<string, TrackPlays>()
+  const cuesOf = engineRowCues(db)
   return rows.map((r) => {
     const link = linked && { linkId: String(r.id) }
     if (!r.path) return { path: null, separator: false, meta: {}, ...link }
     const cover = r.albumArtId ? covers.get(r.albumArtId) : undefined
     const contentId = engineContentId(r.trackId)
-    const perf = readEnginePerformance(db, r.trackId)
-    const read = perf ? engineCuesOf(contentId, perf, { wave: false }) : null
+    const { analysed, cues, gridDriftMs } = cuesOf(r.trackId)
     const preview: SourcePreview = {
       title: r.title?.trim() ?? '',
       artist: r.artist?.trim() ?? '',
       durationSec: r.length ?? 0,
       ...(cover ? { coverUrl: mediaUrl(cover) } : {}),
-      ...(read?.analysed ? {} : { unanalysed: true }),
-      ...gridDriftOf(read),
-      cues: (read?.cues ?? []).map(({ ms, kind, color }) => ({ ms, kind, color })),
+      ...(analysed ? {} : { unanalysed: true }),
+      ...(gridDriftMs === null ? {} : { gridDriftMs }),
+      cues,
     }
     return {
       path: resolve(libraryDir, r.path),

@@ -2,9 +2,10 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import { mkdtemp } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+import { cueGridDrift } from '../shared/cueGrid'
 import { buildEngineDatabase, loadSqlJs } from './engine'
-import { readEngineTrackCues } from './engineCues'
+import { engineRowCues, readEngineTrackCues } from './engineCues'
 import { analysedTrack, type EnginePerformanceRow } from './enginePerformanceFixture'
 import { openEngineDb } from './enginePlaylists'
 import { type EngineFixture, writeEngineLibraryFixture } from './enginePlaylistsFixture'
@@ -158,5 +159,65 @@ describe('readEngineTrackCues', () => {
       { id: '0', ms: 8000, kind: 1, color: 22 },
       { id: '3', ms: 32000, kind: 5, color: 33 },
     ])
+  })
+})
+
+// What a list row shows, read for every track of a library at once: building each track's whole
+// editor grid for it took over a second with 13,000 tracks, and every other read waited behind.
+describe('engineRowCues', () => {
+  const opened = (dir: string) => {
+    const db = openEngineDb(dir)
+    if (!db) throw new Error('fixture did not open')
+    return db
+  }
+
+  it('says of a row what the editor says of its track, so the list and the editor never disagree', async () => {
+    const noBeats = { ...analysedTrack(1, SLOTS), beatData: undefined }
+    const offBeat = analysedTrack(1, [{ label: 'Off', sample: 44100 * 4.25, argb: 0xff28e214 }])
+    for (const performance of [
+      [analysedTrack(1, SLOTS)],
+      [offBeat],
+      [analysedTrack(1)],
+      [noBeats],
+      [],
+    ]) {
+      const db = opened(await library(performance))
+      const whole = readEngineTrackCues(db, 'engine:1')
+      const row = engineRowCues(db)(1)
+      expect(row.analysed).toBe(whole?.analysed)
+      expect(row.cues).toEqual(whole?.cues.map(({ ms, kind, color }) => ({ ms, kind, color })))
+      expect(row.gridDriftMs).toBe(
+        cueGridDrift(whole?.cues.map((c) => c.ms) ?? [], whole?.grid.map((b) => b.ms) ?? []),
+      )
+      db.close()
+    }
+  })
+
+  it('asks the library with one statement however many tracks the list has', async () => {
+    const db = opened(await library([analysedTrack(1, SLOTS), analysedTrack(2)]))
+    const prepare = vi.spyOn(db, 'prepare')
+    const read = engineRowCues(db)
+    read(1)
+    read(2)
+    expect(prepare).toHaveBeenCalledTimes(1)
+    db.close()
+  })
+
+  it('works a track out again only when Engine holds something else for it, since the list is read whole after every save', async () => {
+    const first = opened(await library([analysedTrack(1, SLOTS), analysedTrack(2, SLOTS)]))
+    const before = [engineRowCues(first)(1), engineRowCues(first)(2)]
+    first.close()
+    const moved = analysedTrack(2, [{ label: 'Moved', sample: 44100 * 4, argb: 0xff28e214 }])
+    const after = opened(await library([analysedTrack(1, SLOTS), moved]))
+    expect(engineRowCues(after)(1)).toBe(before[0])
+    expect(engineRowCues(after)(2).cues).toEqual([{ ms: 4000, kind: 1, color: 22 }])
+    after.close()
+  })
+
+  it('shows a track Engine deletes halfway through as not analysed, so one row gone never costs the whole list', async () => {
+    const db = opened(await library([analysedTrack(1, SLOTS)]))
+    const read = engineRowCues(db)
+    expect(read(99)).toEqual({ analysed: false, cues: [], gridDriftMs: null })
+    db.close()
   })
 })

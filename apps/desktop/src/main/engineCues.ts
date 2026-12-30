@@ -1,3 +1,4 @@
+import { cueGridDrift } from '../shared/cueGrid'
 import { HOT_KINDS } from '../shared/cueRules'
 import { engineTrackId } from '../shared/engineContent'
 import { gridFingerprint } from '../shared/gridEdit'
@@ -31,12 +32,16 @@ function inflated<T>(blob: Uint8Array | null, decode: (raw: Buffer) => T | null)
   }
 }
 
-function beatsOf(markers: EngineBeatMarker[], sampleRate: number, durationMs: number) {
+function eachBeat(
+  markers: EngineBeatMarker[],
+  sampleRate: number,
+  durationMs: number,
+  add: (ms: number, beat: number) => void,
+): void {
   const sorted = [...markers].sort((a, b) => a.sample - b.sample)
-  const grid: { ms: number; beat: number }[] = []
   const push = (sample: number, beat: number): void => {
     const ms = (sample / sampleRate) * 1000
-    if (ms >= 0 && ms <= durationMs) grid.push({ ms, beat: (((beat % 4) + 4) % 4) + 1 })
+    if (ms >= 0 && ms <= durationMs) add(ms, beat)
   }
   sorted.forEach((a, i) => {
     const b = sorted[i + 1]
@@ -47,6 +52,13 @@ function beatsOf(markers: EngineBeatMarker[], sampleRate: number, durationMs: nu
     const step = (b.sample - a.sample) / (b.beat - a.beat)
     for (let n = a.beat; n < b.beat; n++) push(a.sample + (n - a.beat) * step, n)
   })
+}
+
+function beatsOf(markers: EngineBeatMarker[], sampleRate: number, durationMs: number) {
+  const grid: { ms: number; beat: number }[] = []
+  eachBeat(markers, sampleRate, durationMs, (ms, beat) =>
+    grid.push({ ms, beat: (((beat % 4) + 4) % 4) + 1 }),
+  )
   return grid
 }
 
@@ -74,16 +86,21 @@ function waveOf(overview: Uint8Array | null): CueWaveColumn[] | null {
   return decoded.entries.map((e) => ({ h: Math.min(1, Math.max(...e) / peak), rgb: null }))
 }
 
+function clockOf({ trackData, length }: Pick<EnginePerformance, 'trackData' | 'length'>) {
+  const track = inflated(trackData, decodeTrackData)
+  const sampleRate = track?.sampleRate ?? 0
+  const durationMs =
+    track && sampleRate > 0 ? (track.sampleCount / sampleRate) * 1000 : (length ?? 0) * 1000
+  return { sampleRate, durationMs }
+}
+
 export function engineCuesOf(
   contentId: string,
   perf: EnginePerformance,
   options: { wave?: boolean } = {},
 ): TrackCues {
-  const track = inflated(perf.trackData, decodeTrackData)
+  const { sampleRate, durationMs } = clockOf(perf)
   const beats = inflated(perf.beatData, decodeBeatGrid)
-  const sampleRate = track?.sampleRate ?? 0
-  const durationMs =
-    track && sampleRate > 0 ? (track.sampleCount / sampleRate) * 1000 : (perf.length ?? 0) * 1000
   const grid = beats && sampleRate > 0 ? beatsOf(beats.markers, sampleRate, durationMs) : []
   const cues = sampleRate > 0 ? engineHotCues(perf.quickCues, sampleRate) : []
   const base = {
@@ -124,4 +141,63 @@ export function readEngineTrackCues(
   const trackId = engineTrackId(contentId)
   const perf = trackId === null ? null : readEnginePerformance(db, trackId)
   return perf ? engineCuesOf(contentId, perf, options) : null
+}
+
+type RowPerformance = Omit<EnginePerformance, 'overviewWaveFormData'>
+
+export interface EngineRowCues {
+  analysed: boolean
+  cues: Pick<TrackCueRow, 'ms' | 'kind' | 'color'>[]
+  gridDriftMs: number | null
+}
+
+const NOT_ANALYSED: EngineRowCues = { analysed: false, cues: [], gridDriftMs: null }
+
+function rowCuesOf(perf: RowPerformance): EngineRowCues {
+  const { sampleRate, durationMs } = clockOf(perf)
+  if (sampleRate <= 0) return NOT_ANALYSED
+  const beats: number[] = []
+  const markers = inflated(perf.beatData, decodeBeatGrid)?.markers ?? []
+  eachBeat(markers, sampleRate, durationMs, (ms) => beats.push(ms))
+  const cues = engineHotCues(perf.quickCues, sampleRate)
+  return {
+    analysed: beats.length > 0,
+    cues: cues.map(({ ms, kind, color }) => ({ ms, kind, color })),
+    gridDriftMs: cueGridDrift(
+      cues.map((c) => c.ms),
+      beats,
+    ),
+  }
+}
+
+const sameBlob = (a: Uint8Array | null, b: Uint8Array | null): boolean =>
+  a === null || b === null ? a === b : Buffer.compare(a, b) === 0
+
+// A list is read whole again after every save and each time the window gets the focus back, and
+// between two reads Engine has changed a few tracks at most. Kept with what they came from, so
+// a track of another library under the same number is never taken for this one.
+const rowsRead = new Map<number, { from: RowPerformance; row: EngineRowCues }>()
+
+export function engineRowCues(db: EngineDb): (trackId: number) => EngineRowCues {
+  const read = db.prepare(
+    `SELECT t.length, p.trackData, p.beatData, p.quickCues
+       FROM Track t LEFT JOIN PerformanceData p ON p.trackId = t.id WHERE t.id = ?`,
+  )
+  return (trackId) => {
+    const from = read.get(trackId) as RowPerformance | undefined
+    // Engine can delete a track between the read of the list and this one.
+    if (!from) return NOT_ANALYSED
+    const last = rowsRead.get(trackId)
+    if (
+      last &&
+      last.from.length === from.length &&
+      sameBlob(last.from.trackData, from.trackData) &&
+      sameBlob(last.from.beatData, from.beatData) &&
+      sameBlob(last.from.quickCues, from.quickCues)
+    )
+      return last.row
+    const row = rowCuesOf(from)
+    rowsRead.set(trackId, { from, row })
+    return row
+  }
 }
