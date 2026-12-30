@@ -4,8 +4,10 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { DJ_PROGRAMS } from '../../../shared/djProgram'
 import {
+  isDaysOp,
   isSmartPeriod,
   periodYears,
+  SMART_ADDED_FIELD,
   SMART_PLAYS_FIELD,
   type SmartList,
   type SmartListCounts,
@@ -15,8 +17,8 @@ import {
   type SmartRule,
   smartFieldClass,
   smartFields,
-  smartNumberProblem,
   smartOpsFor,
+  smartValueProblem,
 } from '../../../shared/smartList'
 import type { CustomField } from '../../../shared/types'
 import { useDebouncedValue } from '../hooks/useDebouncedValue'
@@ -58,9 +60,14 @@ type Row = { id: number; rule: SmartRule; hadPeriod: boolean }
 
 const PREVIEW_WAIT_MS = 300
 
+// What the programs' own lists of recent tracks take.
+const RECENT_DAYS = '30'
+
 const MATCHES = ['all', 'any'] as const
 
-const ALL_OPS = [...new Set((['multi', 'text', 'number', 'key'] as const).flatMap(smartOpsFor))]
+const ALL_OPS = [
+  ...new Set((['multi', 'text', 'number', 'key', 'date'] as const).flatMap(smartOpsFor)),
+]
 
 const FIELD =
   'rounded-md border bg-[var(--color-field)] px-2.5 outline-none focus:border-[var(--color-accent)]'
@@ -102,6 +109,9 @@ function withPeriod(rule: SmartRule, value: string): SmartRule {
 
 function withOp(rule: SmartRule, op: SmartOp): SmartRule {
   const { value2, ...rest } = rule
+  // A number of days is no date, nor a date a number of days.
+  if (smartFieldClass(rule.field) === 'date' && isDaysOp(op) !== isDaysOp(rule.op))
+    return { ...rest, op, value: isDaysOp(op) ? RECENT_DAYS : '' }
   return op === 'between' ? { ...rest, op, value2: value2 ?? '' } : { ...rest, op }
 }
 
@@ -126,17 +136,19 @@ export function SmartListModal({
         ...labeledFields(customFields, tr).map((f): [string, string] => [f.key, f.label]),
         ['rating', tr('fields.rating')],
         [SMART_PLAYS_FIELD, tr('sidebar.sort.plays')],
+        [SMART_ADDED_FIELD, tr('sidebar.sort.dateAdded')],
       ]),
     [customFields, tr],
   )
   // Only fields with a form label: the playlist fields also sit in visibleFields, and they are
   // not tags a rule can read. The stars sit under the cover rather than among the fields, and
-  // the plays are the library's, so no setting hides either.
+  // the plays and the day added are the library's, so no setting hides them.
   const offered = useMemo(
     () => [
       ...smartFields(visibleFields).filter((key) => labels.has(key) && key !== 'rating'),
       'rating',
       SMART_PLAYS_FIELD,
+      SMART_ADDED_FIELD,
     ],
     [visibleFields, labels],
   )
@@ -187,7 +199,7 @@ export function SmartListModal({
     filled(name) &&
     !badName &&
     complete(rules) &&
-    rules.every((rule) => smartNumberProblem(rule) === null)
+    rules.every((rule) => smartValueProblem(rule) === null)
 
   const asked = useMemo(() => ({ match, rules }), [match, rules])
   const settled = useDebouncedValue(asked, PREVIEW_WAIT_MS)
@@ -215,6 +227,9 @@ export function SmartListModal({
   function setField(rule: SmartRule, field: string): SmartRule {
     const ops = smartOpsFor(smartFieldClass(field))
     const kept = field === SMART_PLAYS_FIELD ? rule : withoutPeriod(rule)
+    if (field === rule.field) return rule
+    if (field === SMART_ADDED_FIELD) return withOp({ ...kept, field, value: RECENT_DAYS }, 'inLast')
+    if (rule.field === SMART_ADDED_FIELD) return withOp({ ...kept, field, value: '' }, ops[0])
     return withOp({ ...kept, field }, ops.includes(rule.op) ? rule.op : ops[0])
   }
 
@@ -354,7 +369,9 @@ export function SmartListModal({
               value: op,
               label: tr(`sources.smart.ops.${op}`),
             }))
-            const problem = smartNumberProblem(rule)
+            const problem = smartValueProblem(rule)
+            const dated = smartFieldClass(rule.field) === 'date'
+            const days = dated && isDaysOp(rule.op)
             return (
               <div
                 key={id}
@@ -419,11 +436,28 @@ export function SmartListModal({
                     problem === 'value' ? 'sources.smart.notNumber' : 'sources.smart.value',
                   )}
                   aria-invalid={problem === 'value'}
+                  type={dated && !days ? 'date' : 'text'}
+                  // Without it the field takes years of six figures.
+                  max={dated && !days ? '9999-12-31' : undefined}
+                  inputMode={days ? 'numeric' : undefined}
                   value={rule.value}
-                  onChange={(e) => change(id, (r) => ({ ...r, value: e.target.value }))}
+                  onChange={(e) => {
+                    const value = days
+                      ? e.target.value.replace(/\D/g, '').slice(0, 5)
+                      : e.target.value
+                    change(id, (r) => ({ ...r, value }))
+                  }}
                   spellCheck={false}
-                  className={`${ROW_INPUT} ${fieldBorder(problem === 'value')}`}
+                  className={`${ROW_INPUT} ${dated ? 'tabular-nums' : ''} ${fieldBorder(problem === 'value')}`}
                 />
+                {days && (
+                  <span
+                    data-testid={`smart-rule-${i}-unit`}
+                    className="shrink-0 text-section text-fg-muted"
+                  >
+                    {tr('sources.smart.days', { count: Number(rule.value) })}
+                  </span>
+                )}
                 {rule.op === 'between' && (
                   <input
                     data-testid={`smart-rule-${i}-value2`}

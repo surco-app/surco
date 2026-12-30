@@ -1455,6 +1455,8 @@ export interface CollectionTrack {
   // {} for a track never played; left out when the years are not known, which a smart list
   // rule must not take for zero.
   playsByYear?: PlaysByYear
+  // When the program added it, in ms; left out when it does not say.
+  addedAt?: number
   // The stars the program holds, "1" to "5" or "" for none, told only by the one that never
   // writes them to the file nor reads them from it (Engine DJ).
   rating?: string

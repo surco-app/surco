@@ -2,15 +2,18 @@ import type { DjMainTable } from '../shared/djApi'
 import type { DjProgram } from '../shared/djProgram'
 import { playlistNameTaken } from '../shared/playlistNames'
 import {
+  type AddedDate,
   type DatedPlays,
+  isDaysOp,
   matchesSmartList,
+  SMART_ADDED_FIELD,
   SMART_PLAYS_FIELD,
   type SmartLink,
   type SmartList,
   type SmartListCounts,
   type SmartListRules,
   type SmartSeparators,
-  unknownForUndatedPlays,
+  unknownForNoDate,
 } from '../shared/smartList'
 import type {
   PlaysByYear,
@@ -40,7 +43,8 @@ export interface SmartSyncDeps {
   changed(): void
   // The tracks a count waited on are read: the open rules dialog asks for its counts again.
   indexed(): void
-  // What day it is, for the rules that ask for the plays of this year or the last.
+  // What day it is, for the rules that ask for the plays of this year or the last, or for the
+  // tracks added in the last days.
   now(): Date
 }
 
@@ -78,6 +82,8 @@ interface Held {
   plays: Map<string, number>
   // Those plays by year; a file is left out when the program does not date them.
   byYear: Map<string, PlaysByYear>
+  // When the program added each file, in ms; a file is left out when it does not say.
+  added: Map<string, number>
   // The stars of a program that keeps them apart from the file's; a file is left out when its
   // own tag is what counts.
   ratings: Map<string, string>
@@ -184,6 +190,11 @@ function datedIn({ byYear }: Held, path: string, thisYear: number): DatedPlays |
   return years && { byYear: years, thisYear }
 }
 
+const addedIn = ({ added }: Held, path: string, now: number): AddedDate => ({
+  at: added.get(nfc(path)),
+  now,
+})
+
 function findNode(nodes: SourceNode[], id: string): SourceNode | null {
   for (const node of nodes) {
     if (node.id === id) return node
@@ -249,21 +260,23 @@ export function createSmartSync(deps: SmartSyncDeps): SmartSync {
     const collection = tracks.flatMap((t) => (t.path === null ? [] : [t.path]))
     const plays = new Map<string, number>()
     const byYear = new Map<string, PlaysByYear>()
+    const added = new Map<string, number>()
     const ratings = new Map<string, string>()
-    lastCollections.set(program, { collection, plays, byYear, ratings })
+    lastCollections.set(program, { collection, plays, byYear, added, ratings })
     const ids = new Map<string, string>()
     const twice = new Set<string>()
-    for (const { path, contentId, playCount, playsByYear, rating } of tracks) {
+    for (const { path, contentId, playCount, playsByYear, addedAt, rating } of tracks) {
       if (path === null) continue
       const own = nfc(path)
       if (playCount !== undefined) plays.set(own, playCount)
       if (playsByYear !== undefined) byYear.set(own, playsByYear)
+      if (addedAt !== undefined) added.set(own, addedAt)
       if (rating !== undefined) ratings.set(own, rating)
       if (ids.has(own)) twice.add(own)
       else ids.set(own, contentId)
     }
     for (const own of twice) ids.delete(own)
-    return { collection, plays, byYear, ratings, ids, twice }
+    return { collection, plays, byYear, added, ratings, ids, twice }
   }
 
   const tagsIn = ({ ratings }: Held, path: string): IndexedTags => {
@@ -381,8 +394,8 @@ export function createSmartSync(deps: SmartSyncDeps): SmartSync {
   // Whether the list's rules pick every track of the playlist in this collection: the one test
   // that tells Surco's own playlist from a DJ's playlist of the same name. An empty playlist
   // passes; a track whose tags are not known, or that is not in the collection, does not. The
-  // plays change on their own as the DJ plays, so they are left out while another rule still
-  // tells the playlists apart; alone, they are all there is to go by.
+  // plays change on their own as the DJ plays, and the last days as they go by, so both are left
+  // out while another rule still tells the playlists apart; alone, they are all there is to go by.
   const holdsOnlyMatches = async (
     program: DjProgram,
     rules: SmartListRules,
@@ -393,8 +406,12 @@ export function createSmartSync(deps: SmartSyncDeps): SmartSync {
     const entries = await table[program].read.playlist(playlistId)
     const inCollection = new Map(collection.map((path) => [nfc(path), path]))
     const separators = deps.separators()
-    const thisYear = deps.now().getFullYear()
-    const lasting = rules.rules.filter((rule) => rule.field !== SMART_PLAYS_FIELD)
+    const now = deps.now()
+    const thisYear = now.getFullYear()
+    const lasting = rules.rules.filter(
+      ({ field, op }) =>
+        field !== SMART_PLAYS_FIELD && !(field === SMART_ADDED_FIELD && isDaysOp(op)),
+    )
     const telling =
       rules.match === 'all' && lasting.length > 0 ? { ...rules, rules: lasting } : rules
     return entries.every((entry) => {
@@ -404,7 +421,8 @@ export function createSmartSync(deps: SmartSyncDeps): SmartSync {
       const tags = tagsIn(held, own)
       if (tags === 'unknown') return false
       const dated = datedIn(held, own, thisYear)
-      return matchesSmartList(telling, tags, separators, plays.get(nfc(own)), dated) === true
+      const added = addedIn(held, own, now.getTime())
+      return matchesSmartList(telling, tags, separators, plays.get(nfc(own)), dated, added) === true
     })
   }
 
@@ -521,7 +539,8 @@ export function createSmartSync(deps: SmartSyncDeps): SmartSync {
     state: { wrote: boolean },
   ): Promise<void> => {
     if (switched(program, view)) return
-    const thisYear = deps.now().getFullYear()
+    const today = deps.now()
+    const thisYear = today.getFullYear()
     // Every link is written to the library this view was read from, and every save or delete
     // waits for no read in between: the program may switch library during any await, and its
     // playlist ids name other playlists there.
@@ -608,6 +627,7 @@ export function createSmartSync(deps: SmartSyncDeps): SmartSync {
       tagsOf: (path) => tagsIn(view, path),
       playsOf: (path) => view.plays.get(nfc(path)),
       datedPlaysOf: (path) => datedIn(view, path, thisYear),
+      addedOf: (path) => addedIn(view, path, today.getTime()),
       indexComplete: index.complete(view.collection),
       separators: deps.separators(),
       placeInFolder: placeInFolder(list, views),
@@ -1040,6 +1060,7 @@ export function createSmartSync(deps: SmartSyncDeps): SmartSync {
             collection: [],
             plays: new Map(),
             byYear: new Map(),
+            added: new Map(),
             ratings: new Map(),
             ids: new Map(),
             twice: new Set(),
@@ -1064,7 +1085,8 @@ export function createSmartSync(deps: SmartSyncDeps): SmartSync {
     async previewCounts(rules) {
       const counts: SmartListCounts = {}
       const separators = deps.separators()
-      const thisYear = deps.now().getFullYear()
+      const now = deps.now()
+      const thisYear = now.getFullYear()
       // Written while there was no list, and so not read by any pass: forgotten once the saved
       // index is in, they are read with the tracks not seen yet, the count pending meanwhile.
       if (owed.paths.size > 0) {
@@ -1089,8 +1111,9 @@ export function createSmartSync(deps: SmartSyncDeps): SmartSync {
             if (tags === 'unknown') return false
             const dated = datedIn(held, path, thisYear)
             const total = plays.get(nfc(path))
-            const answer = matchesSmartList(rules, tags, separators, total, dated)
-            return answer === null && unknownForUndatedPlays(rules, total, dated) ? false : answer
+            const added = addedIn(held, path, now.getTime())
+            const answer = matchesSmartList(rules, tags, separators, total, dated, added)
+            return answer === null && unknownForNoDate(rules, total, dated) ? false : answer
           })
           // Without the plays a number would undercount, and nothing is on its way to wait for.
           if (answers.includes(null)) continue

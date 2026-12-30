@@ -18,6 +18,10 @@ export type SmartOp =
   | 'between'
   | 'keyIs'
   | 'keyIn'
+  | 'inLast'
+  | 'notInLast'
+  | 'since'
+  | 'before'
 
 export interface SmartRule {
   field: string
@@ -55,6 +59,12 @@ export interface DatedPlays {
   thisYear: number
 }
 
+// When the program added a track, left out if it does not say, and what time it is now.
+export interface AddedDate {
+  at?: number
+  now: number
+}
+
 export interface SmartListRules {
   match: 'all' | 'any'
   rules: SmartRule[]
@@ -80,7 +90,7 @@ export interface SmartList extends SmartListRules {
 // null: the program's collection is still being read, so a number would undercount.
 export type SmartListCounts = Partial<Record<DjProgram, number | null>>
 
-export type SmartFieldClass = 'multi' | 'number' | 'key' | 'text'
+export type SmartFieldClass = 'multi' | 'number' | 'key' | 'date' | 'text'
 
 export interface SmartSeparators {
   grouping: string
@@ -106,6 +116,9 @@ export const SMART_EXCLUDED_FIELDS: readonly string[] = [
 // and '_'.
 export const SMART_PLAYS_FIELD = '@plays'
 
+// The day the program that holds the playlist added the track, its library's like the plays.
+export const SMART_ADDED_FIELD = '@added'
+
 const NUMBER_FIELDS: readonly string[] = [
   'year',
   'originalYear',
@@ -119,6 +132,7 @@ export function smartFieldClass(field: string): SmartFieldClass {
   if (field === 'grouping' || field === 'genre') return 'multi'
   if (NUMBER_FIELDS.includes(field)) return 'number'
   if (field === 'key') return 'key'
+  if (field === SMART_ADDED_FIELD) return 'date'
   return 'text'
 }
 
@@ -127,6 +141,7 @@ const OPS: Record<SmartFieldClass, SmartOp[]> = {
   text: ['is', 'isNot', 'contains', 'notContains', 'startsWith'],
   number: ['eq', 'gt', 'lt', 'between'],
   key: ['keyIs', 'keyIn'],
+  date: ['inLast', 'notInLast', 'since', 'before'],
 }
 
 export function smartOpsFor(cls: SmartFieldClass): SmartOp[] {
@@ -140,10 +155,28 @@ export function smartFields(visibleFields: string[]): string[] {
 const isNumber = (text: string): boolean =>
   text.trim() !== '' && Number.isFinite(Number(text.trim()))
 
-// Which value of a number rule nothing could compare: a word, or a range that ends below its
+// Whether the rule counts days back from today rather than from a fixed day.
+export const isDaysOp = (op: SmartOp): boolean => op === 'inLast' || op === 'notInLast'
+
+// Local midnight of a day written as 2026-12-01, or null when the calendar has no such day.
+function dayStart(text: string): number | null {
+  const found = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text.trim())
+  if (!found) return null
+  const [year, month, date] = found.slice(1).map(Number)
+  const day = new Date(year, month - 1, date)
+  return day.getMonth() === month - 1 && day.getDate() === date ? day.getTime() : null
+}
+
+// Which value of a number or date rule nothing could compare: a word, or a range that ends below its
 // start and so matches no track. An empty value is unfinished, not wrong.
-export function smartNumberProblem(rule: SmartRule): 'value' | 'value2' | 'reversed' | null {
-  if (smartFieldClass(rule.field) !== 'number') return null
+export function smartValueProblem(rule: SmartRule): 'value' | 'value2' | 'reversed' | null {
+  const cls = smartFieldClass(rule.field)
+  if (cls === 'date') {
+    const value = rule.value.trim()
+    const fits = isDaysOp(rule.op) ? /^\d+$/.test(value) : dayStart(value) !== null
+    return value === '' || fits ? null : 'value'
+  }
+  if (cls !== 'number') return null
   if (rule.value.trim() !== '' && !isNumber(rule.value)) return 'value'
   const end = rule.value2 ?? ''
   if (rule.op !== 'between' || end.trim() === '') return null
@@ -228,19 +261,20 @@ function hasUndatedPlays(plays: number | undefined, { byYear }: DatedPlays): boo
   return plays !== undefined && plays > Object.values(byYear).reduce((sum, n) => sum + n, 0)
 }
 
-// A rule of a period cannot count this track, though the program dates its history and every
-// period can be read: a playlist keeps such a track as it is, and a new one is made without it
-// rather than wait for a date that will never come.
-export function unknownForUndatedPlays(
+// A rule cannot judge this track only for want of a date the program will never give: that of
+// some of its plays, or the one it was added on. A playlist keeps such a track as it is, and a
+// new one is made without it rather than wait.
+export function unknownForNoDate(
   list: SmartListRules,
   plays: number | undefined,
   dated: DatedPlays | undefined,
 ): boolean {
-  return (
-    dated !== undefined &&
-    hasUndatedPlays(plays, dated) &&
-    list.rules.every((rule) => rule.period === undefined || isSmartPeriods(rule.period))
-  )
+  return list.rules.every((rule) => {
+    if (rule.field === SMART_ADDED_FIELD) return OPS.date.includes(rule.op)
+    if (rule.field !== SMART_PLAYS_FIELD || playsIn(rule.period, plays, dated) !== undefined)
+      return true
+    return isSmartPeriods(rule.period) && dated !== undefined && hasUndatedPlays(plays, dated)
+  })
 }
 
 function playsIn(
@@ -256,12 +290,38 @@ function playsIn(
   return periodYears(period, thisYear).reduce((sum, year) => sum + (byYear[year] ?? 0), 0)
 }
 
+const DAY_MS = 86_400_000
+
+// By calendar days, so nothing leaves a list in the middle of a night. Rounded, since the day
+// the clocks change is not 24 hours long.
+function matchesAdded(rule: SmartRule, added: AddedDate | undefined): boolean | null {
+  if (added?.at === undefined) return null
+  const day = new Date(added.at).setHours(0, 0, 0, 0)
+  if (isDaysOp(rule.op)) {
+    const ago = Math.round((new Date(added.now).setHours(0, 0, 0, 0) - day) / DAY_MS)
+    return ago <= Number(rule.value) === (rule.op === 'inLast')
+  }
+  const from = dayStart(rule.value)
+  if (from === null || (rule.op !== 'since' && rule.op !== 'before')) return null
+  return day >= from === (rule.op === 'since')
+}
+
+// Whether what the list holds changes on its own from one day to the next.
+export function movesWithTheDay({ rules }: SmartListRules): boolean {
+  return rules.some(
+    ({ field, op, period }) =>
+      (field === SMART_ADDED_FIELD && isDaysOp(op)) ||
+      [period].flat().some((p) => p === 'thisYear' || p === 'lastYear'),
+  )
+}
+
 function matchesRule(
   rule: SmartRule,
   tags: TrackMetadata,
   separators: SmartSeparators,
   plays: number | undefined,
   dated: DatedPlays | undefined,
+  added: AddedDate | undefined,
 ): boolean | null {
   // An empty value is an incomplete rule, so it matches nothing, negative ops included.
   if (rule.value.trim() === '') return false
@@ -269,6 +329,7 @@ function matchesRule(
     const count = playsIn(rule.period, plays, dated)
     return count === undefined ? null : matchesNumber(rule, String(count))
   }
+  if (rule.field === SMART_ADDED_FIELD) return matchesAdded(rule, added)
   const raw = rawValue(rule.field, tags)
   switch (smartFieldClass(rule.field)) {
     case 'multi':
@@ -282,7 +343,7 @@ function matchesRule(
   }
 }
 
-// null: the plays decide it and the program could not tell them, so nobody knows. A rule that
+// null: the plays or the day added decide it and the program could not tell them, so nobody knows. A rule that
 // settles the answer without them still does.
 export function matchesSmartList(
   list: SmartListRules,
@@ -290,8 +351,9 @@ export function matchesSmartList(
   separators: SmartSeparators,
   plays?: number,
   dated?: DatedPlays,
+  added?: AddedDate,
 ): boolean | null {
-  const answers = list.rules.map((rule) => matchesRule(rule, tags, separators, plays, dated))
+  const answers = list.rules.map((rule) => matchesRule(rule, tags, separators, plays, dated, added))
   const settling = list.match === 'any'
   if (answers.includes(settling)) return settling
   return answers.includes(null) ? null : !settling

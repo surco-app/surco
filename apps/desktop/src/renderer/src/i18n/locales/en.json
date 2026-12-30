@@ -3564,6 +3564,8 @@
       "lastYear": "Last year",
       "years_one": "{{count}} year",
       "years_other": "{{count}} years",
+      "days_one": "day",
+      "days_other": "days",
       "ops": {
         "is": "is",
         "isNot": "is not",
@@ -3577,7 +3579,11 @@
         "lt": "less than",
         "between": "between",
         "keyIs": "is",
-        "keyIn": "is one of"
+        "keyIn": "is one of",
+        "inLast": "in the last",
+        "notInLast": "not in the last",
+        "since": "since",
+        "before": "before"
       }
     }
   },

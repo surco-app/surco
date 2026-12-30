@@ -1,10 +1,11 @@
 import type { DjProgram } from '../shared/djProgram'
 import {
+  type AddedDate,
   type DatedPlays,
   matchesSmartList,
   type SmartList,
   type SmartSeparators,
-  unknownForUndatedPlays,
+  unknownForNoDate,
 } from '../shared/smartList'
 import type {
   PlaylistTrackRef,
@@ -29,6 +30,7 @@ export interface PlanInput {
   tagsOf(path: string): IndexedTags
   playsOf?(path: string): number | undefined
   datedPlaysOf?(path: string): DatedPlays | undefined
+  addedOf?(path: string): AddedDate | undefined
   indexComplete: boolean
   separators: SmartSeparators
   placeInFolder: string | null
@@ -91,7 +93,14 @@ export function planSmartList(input: PlanInput): SmartPlan {
     const tags = tagsOf(path)
     return tags === 'unknown'
       ? null
-      : matchesSmartList(list, tags, separators, input.playsOf?.(path), input.datedPlaysOf?.(path))
+      : matchesSmartList(
+          list,
+          tags,
+          separators,
+          input.playsOf?.(path),
+          input.datedPlaysOf?.(path),
+          input.addedOf?.(path),
+        )
   }
   const matches = (path: string): boolean => verdictOf(path) === true && !input.heldTwice?.(path)
   const refOf = (path: string): PlaylistTrackRef => {
@@ -105,7 +114,7 @@ export function planSmartList(input: PlanInput): SmartPlan {
     const waitsFor = (path: string): boolean =>
       tagsOf(path) !== 'unknown' &&
       verdictOf(path) === null &&
-      !unknownForUndatedPlays(list, input.playsOf?.(path), input.datedPlaysOf?.(path))
+      !unknownForNoDate(list, input.playsOf?.(path), input.datedPlaysOf?.(path))
     if (collection.some(waitsFor)) return { kind: 'wait' }
     const parentId = createParent(list, program, tree, input.placeInFolder)
     const tracks = collection.filter(matches).map(refOf)

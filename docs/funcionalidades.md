@@ -1020,7 +1020,9 @@ superficie no es silencio digital, y un escalón ahí hace clic
 
 **La cifra en la lista.** Con el filtro «Silencio por recortar» puesto, cada fila dice cuánto
 se cortaría y de qué extremo, con una flecha en el lado del inicio o del final
-(`lib/silenceNote.ts`). Con el corte ya puesto la pista sale del filtro.
+(`lib/silenceNote.ts`). Con el corte ya puesto la pista sale del filtro. Mientras el filtro está
+puesto, el editor enseña la sección Recorte aunque esté oculta en Ajustes, y al quitarlo la vuelve
+a ocultar (`showTrim`, `Editor.tsx`).
 
 **La línea sobre las ondas.** Dice cuánto silencio hay en cada lado («Hay 3,6 s de
 silencio al final.») y a su lado ofrece quitarlo («Recortar 3,6 s», «Recortar ambos»).
@@ -3210,8 +3212,8 @@ programa: aquí las reglas no salen de Surco y el programa solo ve una playlist.
   incluidos, salvo comentario, número y total de pista y de disco, copyright, codificado por, ISRC
   e ID y URL de Discogs (`SMART_EXCLUDED_FIELDS`, `shared/smartList.ts:62-73`; `offered`,
   `SmartListModal.tsx:92-95`). Un campo que se oculta después sigue en su regla, atenuado en el
-  menú. Detrás de ellos van siempre «Puntuación», que no es un campo del formulario, y «Reproducciones» (`SMART_PLAYS_FIELD`), que no es una etiqueta
-  ni se quita en Ajustes. Agrupación y Género: «tiene» y «no tiene», que miran cada valor separado con el separador
+  menú. Detrás de ellos van siempre «Puntuación», que no es un campo del formulario, «Reproducciones» (`SMART_PLAYS_FIELD`)
+  y «Añadida» (`SMART_ADDED_FIELD`), que no son etiquetas ni se quitan en Ajustes. Agrupación y Género: «tiene» y «no tiene», que miran cada valor separado con el separador
   de Ajustes («tiene Bases» encuentra `Bases / Melodía` y no `Bases Raras`), y «contiene» y «no
   contiene», que miran el texto entero. Texto: «es», «no es», «contiene», «no contiene» y «empieza
   por». Año, año original, BPM, rating, energía y reproducciones: «es», «mayor que», «menor que» y «entre». Tonalidad:
@@ -3219,7 +3221,7 @@ programa: aquí las reglas no salen de Surco y el programa solo ve una playlist.
   `shared/smartList.ts:84-89`; `matchesMulti`, `:123-134`; `matchesKey`, `:177-183`). Sin distinguir
   mayúsculas. La lista «cumple todas» o «alguna». Una regla sin valor no cumple nunca, tampoco las
   negativas, y un valor que no es un número o un «entre» que acaba por debajo de donde empieza se
-  marca y no se guarda (`matchesRule`, `:185-187`; `smartNumberProblem`, `:104`; `rulesOf`,
+  marca y no se guarda (`matchesRule`, `:185-187`; `smartValueProblem`; `rulesOf`,
   `main/smartListIpc.ts`).
 - **Las estrellas de Engine DJ.** Engine las guarda solo en su biblioteca, así que allí la regla de
   valoración mira las suyas (`CollectionTrack.rating`, `tagsIn` en `main/smartListSync.ts`). En los
@@ -3246,9 +3248,17 @@ programa: aquí las reglas no salen de Surco y el programa solo ve una playlist.
   y VirtualDJ una regla con periodo deja la playlist como está, una lista nueva no se crea ahí y su
   cifra no sale, salvo que las demás reglas decidan sin ella. Una pista con alguna reproducción sin
   fecha legible se queda como está en una playlist que ya existe, fuera de una nueva y sin contar en
-  la ventana (`unknownForUndatedPlays`, `shared/smartList.ts`). Una versión de Surco anterior a la 1.60.0
+  la ventana (`unknownForNoDate`, `shared/smartList.ts`). Una versión de Surco anterior a la 1.60.0
   ignora el periodo y evalúa la regla con el total de siempre, y una que solo sabe de un periodo
   deja como está la playlist de una regla con varios.
+- **Añadida** (sin publicar). El día en que el programa dio de alta la pista, así que cada uno usa la
+  suya y la misma lista puede tener pistas distintas: `StockDate` en rekordbox, `IMPORT_DATE` en
+  Traktor, `dateAdded` en Engine DJ, `tadd` en Serato y `FirstSeen` en VirtualDJ
+  (`CollectionTrack.addedAt`). «En los últimos» y «hace más de» llevan un número de días, 30 de
+  entrada, y cuentan por días del calendario; «desde», que incluye ese día, y «antes de» llevan una
+  fecha (`matchesAdded`, `shared/smartList.ts`). Las listas con días se repasan solas al cambiar de
+  día aunque Surco siga abierto (`createDayWatch`, `main/smartListDays.ts`). Una pista sin fecha se
+  queda como está en una playlist que ya existe, fuera de una nueva y sin contar en la ventana.
 - **Índice de etiquetas.** Surco guarda en `tag-index.json`, en su carpeta de datos, los campos que
   una regla puede leer de cada pista de cada colección, con la ruta y un sello de fecha y tamaño
   (`createTagIndex`, `main/tagIndex.ts:70`; `ruleFields`, `:63-68`; `main/index.ts:677`). Al

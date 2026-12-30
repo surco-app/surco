@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import type { DjMainProgram, DjMainTable } from '../shared/djApi'
 import type { DjProgram } from '../shared/djProgram'
-import { SMART_PLAYS_FIELD } from '../shared/smartList'
+import { SMART_ADDED_FIELD, SMART_PLAYS_FIELD } from '../shared/smartList'
 import type {
   PlaysByYear,
   RekordboxEditResult,
@@ -40,6 +40,7 @@ interface FakeProgram {
   collection: string[]
   plays: Record<string, number>
   playsByYear: Record<string, PlaysByYear>
+  addedAt: Record<string, number>
   ratings: Record<string, string>
   answer?: (edit: RekordboxPlaylistEdit) => RekordboxEditResult | undefined
   gate?: Promise<void>
@@ -55,6 +56,7 @@ function fakeProgram(prefix: string): FakeProgram {
     collection: ['/m/house.mp3', '/m/techno.mp3'],
     plays: {},
     playsByYear: {},
+    addedAt: {},
     ratings: {},
     collectionCalls: 0,
     program: undefined as unknown as DjMainProgram,
@@ -108,6 +110,7 @@ function fakeProgram(prefix: string): FakeProgram {
           artist: '',
           ...(path in fake.plays && { playCount: fake.plays[path] }),
           ...(path in fake.playsByYear && { playsByYear: fake.playsByYear[path] }),
+          ...(path in fake.addedAt && { addedAt: fake.addedAt[path] }),
           ...(path in fake.ratings && { rating: fake.ratings[path] }),
         }))
       },
@@ -2070,6 +2073,53 @@ describe('a rule on the plays', () => {
     fakes.rekordbox.plays = { '/m/house.mp3': 5, '/m/techno.mp3': 0 }
     fakes.traktor.plays = { '/m/house.mp3': 0, '/m/techno.mp3': 0 }
     expect(await sync.previewCounts(played('1', 'lt'))).toEqual({ rekordbox: 1, traktor: 2 })
+  })
+})
+
+describe('a rule on the day a track was added', () => {
+  const lately = {
+    match: 'all' as const,
+    rules: [{ field: SMART_ADDED_FIELD, op: 'inLast' as const, value: '30' }],
+  }
+  const day = (month: number, date: number): number => new Date(2026, month - 1, date, 12).getTime()
+
+  it('fills the playlist of each program by its own dates, and moves on with the days', async () => {
+    const { fakes, store, sync, deps } = await setup()
+    store.save({ id: 'house', name: 'House', ...lately })
+    fakes.rekordbox.addedAt = { '/m/house.mp3': day(12, 20), '/m/techno.mp3': day(3, 1) }
+    fakes.traktor.addedAt = { '/m/house.mp3': day(3, 1), '/m/techno.mp3': day(12, 20) }
+    deps.now = () => new Date(2026, 11, 30)
+    await sync.run()
+    expect(fakes.rekordbox.saves).toMatchObject([{ tracks: [{ paths: ['/m/house.mp3'] }] }])
+    expect(fakes.traktor.saves).toMatchObject([{ tracks: [{ paths: ['/m/techno.mp3'] }] }])
+    deps.now = () => new Date(2027, 0, 20)
+    await sync.run()
+    expect(fakes.rekordbox.saves.at(-1)).toMatchObject({ kind: 'remove' })
+  })
+
+  // The date will never come: waited for, one such track would keep the playlist from being made.
+  it('makes the playlist without a track that has no date, and counts the others', async () => {
+    const { fakes, store, sync, deps } = await setup(['engine'])
+    store.save({ id: 'house', name: 'House', ...lately })
+    fakes.engine.addedAt = { '/m/house.mp3': day(12, 20) }
+    deps.now = () => new Date(2026, 11, 30)
+    await sync.run()
+    expect(fakes.engine.saves).toMatchObject([
+      { kind: 'create', tracks: [{ paths: ['/m/house.mp3'] }] },
+    ])
+    expect(await sync.previewCounts(lately)).toEqual({ engine: 1 })
+  })
+
+  it('still waits for plays not read yet beside a track with no date', async () => {
+    const { fakes, store, sync } = await setup(['engine'])
+    store.save({
+      id: 'house',
+      name: 'House',
+      match: 'all',
+      rules: [...lately.rules, { field: SMART_PLAYS_FIELD, op: 'gt', value: '1' }],
+    })
+    await sync.run()
+    expect(fakes.engine.saves).toEqual([])
   })
 })
 

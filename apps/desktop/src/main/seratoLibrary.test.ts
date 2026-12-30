@@ -179,7 +179,17 @@ describe('the Serato tab', () => {
       title: 'Old',
       artist: 'Ann',
       playCount: 0,
+      addedAt: Number(daysAgo(90)) * 1000,
     })
+  })
+
+  it('tells when Serato added each track, for the smart lists', () => {
+    const library = readSeratoLibrary(twoLibraries().roots)
+    const [track] = library.tracks
+    const one = (addedAt: number | null) =>
+      seratoCollection({ ...library, tracks: [{ ...track, addedAt }] })[0]
+    expect(one(1_798_000_000).addedAt).toBe(1_798_000_000_000)
+    expect(one(null)).not.toHaveProperty('addedAt')
   })
 
   it('reads the track length into durationSec', () => {

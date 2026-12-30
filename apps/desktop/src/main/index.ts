@@ -408,6 +408,7 @@ import {
   smartListLibrary,
 } from './settings'
 import { MUSIC_ANSWER_MS, registerShellIpc } from './shellIpc'
+import { createDayWatch } from './smartListDays'
 import { registerSmartListIpc } from './smartListIpc'
 import { createSmartListStore } from './smartListStore'
 import {
@@ -747,6 +748,14 @@ let smartSync: SmartSync | null = null
 const syncSmartLists = (only?: string[], paths?: string[] | 'all'): void => {
   smartSync?.run(only, paths).catch((err) => log.warn(`smart lists did not sync: ${String(err)}`))
 }
+setInterval(
+  createDayWatch({
+    now: () => new Date(),
+    lists: () => smartListStore.all(),
+    sync: () => syncSmartLists(),
+  }),
+  60_000,
+).unref()
 const syncSmartListsWritten = (paths: string[]): void => syncSmartLists(undefined, paths)
 // onClosed fires just before the watch may apply the program's queue. Waiting for the queue to
 // settle usually lets this run read a queued create's playlist; when the apply starts later,

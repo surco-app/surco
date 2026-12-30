@@ -3986,6 +3986,9 @@ describe('Editor place across tracks', () => {
   // What changes from one track to the next sits at the top (In your library, the tags), so a
   // new track glides up from where the last one was left: the motion says the track changed,
   // where a jump would only blink.
+  beforeEach(() => {
+    fireEvent.pointerDown(window)
+  })
   function leaveAt(scrollTop: number): void {
     renderEditor({ id: 'a' })
     const scroller = screen.getByTestId('editor-scroll')
@@ -4159,6 +4162,21 @@ describe('Editor place across tracks', () => {
       cleanup()
       renderEditor({ id: 'c' }, 'wav', { selectedTracks: pick('c', 'd') })
       expect(scrollTo).toHaveBeenCalledWith({ top: 0, behavior: 'smooth' })
+    } finally {
+      restore()
+    }
+  })
+
+  // Walking the list with the arrows is faster than the glide lasts, so the editor would
+  // still be travelling when the next track arrives.
+  it('goes up at once, without gliding, when a key changed the track', () => {
+    const { scrollTo, restore } = spyScrollTo()
+    try {
+      leaveAt(420)
+      fireEvent.keyDown(window, { key: 'ArrowDown' })
+      renderEditor({ id: 'b' })
+      expect(scrollTo).not.toHaveBeenCalled()
+      expect(screen.getByTestId('editor-scroll').scrollTop).toBe(0)
     } finally {
       restore()
     }

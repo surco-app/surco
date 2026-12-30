@@ -345,7 +345,7 @@ export function readEngineTrackCount(db: EngineDb): number {
 export function readEngineCollection(db: EngineDb, libraryDir: string): CollectionTrack[] {
   const rows = db
     .prepare(
-      `SELECT id, path, title, artist, length, rating, originDatabaseUuid AS originUuid, originTrackId
+      `SELECT id, path, title, artist, length, rating, dateAdded, originDatabaseUuid AS originUuid, originTrackId
          FROM Track ORDER BY dateAdded DESC, id DESC`,
     )
     .all() as {
@@ -355,6 +355,7 @@ export function readEngineCollection(db: EngineDb, libraryDir: string): Collecti
     artist: string | null
     length: number | null
     rating: number | null
+    dateAdded: number | null
     originUuid: string | null
     originTrackId: number | null
   }[]
@@ -370,6 +371,7 @@ export function readEngineCollection(db: EngineDb, libraryDir: string): Collecti
       rating: engineRatingToStarsTag(row.rating),
       ...(plays && { playCount: played?.total ?? 0 }),
       ...(plays?.dated && { playsByYear: played?.byYear ?? {} }),
+      ...(row.dateAdded && row.dateAdded > 0 ? { addedAt: row.dateAdded * 1000 } : {}),
     }
   })
 }

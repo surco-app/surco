@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs'
 import path, { resolve } from 'node:path'
+import { parseAdded } from '../shared/addedAt'
 import { ALL_TRACKS_ID } from '../shared/allTracks'
 import { cueGridDrift, cuesOffBar } from '../shared/cueGrid'
 import { MATCHING_ID } from '../shared/matching'
@@ -224,11 +225,16 @@ export function readRecentlyAddedCount(db: RekordboxDb, now: Date = new Date()):
   return row.n
 }
 
+function addedOn(stockDate: string | null): { addedAt?: number } {
+  const at = parseAdded(stockDate?.trim() ?? '')
+  return Number.isFinite(at) ? { addedAt: at } : {}
+}
+
 export function readRekordboxCollection(db: RekordboxDb): CollectionTrack[] {
   const rows = db
     .prepare(
       `SELECT c.ID AS contentId, c.FolderPath, c.FileType, c.Title, c.Length, c.BPM, c.DJPlayCount,
-              a.Name AS Artist, k.ScaleName
+              c.StockDate, a.Name AS Artist, k.ScaleName
          FROM djmdContent c LEFT JOIN djmdArtist a ON a.ID = c.ArtistID
          LEFT JOIN djmdKey k ON k.ID = c.KeyID
         WHERE ${ALL} AND c.FileType <> ?
@@ -242,6 +248,7 @@ export function readRekordboxCollection(db: RekordboxDb): CollectionTrack[] {
     Length: number | null
     BPM: number | null
     DJPlayCount: number | null
+    StockDate: string | null
     Artist: string | null
     ScaleName: string | null
   }[]
@@ -254,6 +261,7 @@ export function readRekordboxCollection(db: RekordboxDb): CollectionTrack[] {
     ...(row.BPM && row.BPM > 0 ? { bpm: Number(bpmText(row.BPM)) } : {}),
     ...(row.ScaleName?.trim() ? { key: row.ScaleName.trim() } : {}),
     playCount: Number(row.DJPlayCount) || 0,
+    ...addedOn(row.StockDate),
   }))
 }
 

@@ -1,3 +1,4 @@
+import { parseAdded } from '../../../shared/addedAt'
 import { ALL_TRACKS_ID } from '../../../shared/allTracks'
 import { autoMatchAvailable, usableProviders } from '../../../shared/autoMatch'
 import type { DjProgram } from '../../../shared/djProgram'
@@ -297,10 +298,6 @@ export function playlistView(
 
 // rekordbox stores the day it added a track with no time, which Date.parse reads as UTC
 // midnight: the column shows local days, so west of UTC it would say the day before.
-function parseAdded(text: string): number {
-  const day = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text)
-  return day ? new Date(+day[1], +day[2] - 1, +day[3]).getTime() : Date.parse(text)
-}
 
 // Whether a track belongs to the open playlist, by the same path rules as playlistView, for
 // the background sweeps: they work on the playlist on screen, not on every playlist the

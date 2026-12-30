@@ -552,8 +552,16 @@ describe('the recently added list', () => {
       bpm: 138.07,
       key: '8A',
       playCount: 0,
+      addedAt: new Date(2026, 9, 20).getTime(),
     })
     expect(rows.find((r) => r.contentId === 'edge')?.artist).toBe('')
+  })
+
+  it('tells the day rekordbox added each track, for the smart lists', () => {
+    const rows = readRekordboxCollection(rdb)
+    const dated = rows.find((r) => r.contentId === 'edge')?.addedAt ?? 0
+    expect(new Date(dated).getHours()).toBe(0)
+    expect(rows.find((r) => r.contentId === 'undated')).not.toHaveProperty('addedAt')
   })
 
   it('reads the tempo into the collection so Matching can rank sound-alikes by what mixes', () => {
