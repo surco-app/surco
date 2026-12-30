@@ -140,6 +140,13 @@ describe('registerSmartListIpc', () => {
     expect(sync.previewCounts).toHaveBeenCalledWith({ match: 'all', rules })
   })
 
+  it('keeps several periods of a plays rule', async () => {
+    await setup()
+    const rules = [{ ...plays, period: ['thisYear', 2024, 2023] }]
+    const saved = (await invoke('smartLists:save', { ...HOUSE, rules })) as SmartList
+    expect(saved.rules).toEqual(rules)
+  })
+
   it('saves no period on another field', async () => {
     await setup()
     const saved = (await invoke('smartLists:save', {
@@ -149,13 +156,16 @@ describe('registerSmartListIpc', () => {
     expect(saved.rules[0]).not.toHaveProperty('period')
   })
 
-  it.each(['sometimes', 26, 2026.5])('refuses %s as a period', async (period) => {
-    const { store } = await setup()
-    await expect(
-      invoke('smartLists:save', { ...HOUSE, rules: [{ ...plays, period }] }),
-    ).rejects.toThrow()
-    expect(store.all()).toEqual([])
-  })
+  it.each([['sometimes'], [26], [2026.5], [[]], [[2025, 'sometimes']]])(
+    'refuses %j as a period',
+    async (period) => {
+      const { store } = await setup()
+      await expect(
+        invoke('smartLists:save', { ...HOUSE, rules: [{ ...plays, period }] }),
+      ).rejects.toThrow()
+      expect(store.all()).toEqual([])
+    },
+  )
 
   it('saves the name trimmed, since the programs trim it and would be renamed every sync', async () => {
     const { store } = await setup()

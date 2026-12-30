@@ -4,6 +4,8 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { DJ_PROGRAMS } from '../../../shared/djProgram'
 import {
+  isSmartPeriod,
+  periodYears,
   SMART_PLAYS_FIELD,
   type SmartList,
   type SmartListCounts,
@@ -21,6 +23,7 @@ import { useDebouncedValue } from '../hooks/useDebouncedValue'
 import { useLatest } from '../hooks/useLatest'
 import { PRIMARY_BUTTON } from '../lib/buttons'
 import { labeledFields } from '../lib/fields'
+import { WIDEST_SPAN, yearSpan } from '../lib/playsYear'
 import { WINDOW_SCROLL } from '../lib/windowScroll'
 import { DIALOG_CHROME } from './ConfirmDialog'
 import { ModalCloseButton, ModalHeader } from './ModalHeader'
@@ -76,11 +79,25 @@ const complete = (rules: readonly SmartRule[]): boolean =>
   rules.length > 0 &&
   rules.every((r) => filled(r.value) && (r.op !== 'between' || filled(r.value2)))
 
+const periodsOf = ({ period }: SmartRule): SmartPeriod[] =>
+  [period ?? []].flat().filter(isSmartPeriod)
+
+function withoutPeriod({ period: _, ...rest }: SmartRule): SmartRule {
+  return rest
+}
+
+// One period is stored alone, as a version that knew only one reads it.
 function withPeriod(rule: SmartRule, value: string): SmartRule {
-  const { period: _, ...rest } = rule
-  if (value === 'always') return rest
-  const period: SmartPeriod = value === 'thisYear' || value === 'lastYear' ? value : Number(value)
-  return { ...rest, period }
+  if (value === 'always') return withoutPeriod(rule)
+  const picked: SmartPeriod = value === 'thisYear' || value === 'lastYear' ? value : Number(value)
+  const had = periodsOf(rule)
+  const all = had.includes(picked) ? had.filter((p) => p !== picked) : [...had, picked]
+  const periods = [
+    ...(['thisYear', 'lastYear'] as const).filter((p) => all.includes(p)),
+    ...all.filter((p) => typeof p === 'number').sort((a, b) => b - a),
+  ]
+  if (periods.length === 0) return withoutPeriod(rule)
+  return { ...rule, period: periods.length === 1 ? periods[0] : periods }
 }
 
 function withOp(rule: SmartRule, op: SmartOp): SmartRule {
@@ -132,6 +149,11 @@ export function SmartListModal({
     nextId.current += 1
     return { id: nextId.current, rule, hadPeriod: rule.period !== undefined }
   }
+  // Offered for as long as the dialog is open: taken off, one the library has no plays in any more
+  // would leave the open menu, and could not be picked again.
+  const [savedYears] = useState(() =>
+    (initial?.rules ?? []).flatMap(periodsOf).filter((p) => typeof p === 'number'),
+  )
   const blank = (): SmartRule => {
     const field = offered[0] ?? 'title'
     return { field, op: smartOpsFor(smartFieldClass(field))[0], value: '' }
@@ -192,22 +214,39 @@ export function SmartListModal({
 
   function setField(rule: SmartRule, field: string): SmartRule {
     const ops = smartOpsFor(smartFieldClass(field))
-    const kept = field === SMART_PLAYS_FIELD ? rule : withPeriod(rule, 'always')
+    const kept = field === SMART_PLAYS_FIELD ? rule : withoutPeriod(rule)
     return withOp({ ...kept, field }, ops.includes(rule.op) ? rule.op : ops[0])
   }
 
   // A saved year the library no longer has plays in keeps its place among the others.
-  function periodOptions(period: SmartPeriod | undefined): SelectOption[] {
-    const years = new Set(playYears)
-    if (typeof period === 'number') years.add(period)
+  function periodOptions(rule: SmartRule): SelectOption[] {
+    const picked = periodsOf(rule)
+    const years = new Set([...playYears, ...savedYears])
+    const option = (value: SmartPeriod, label: string, divided = false): SelectOption => ({
+      value: String(value),
+      label,
+      divided,
+      checked: picked.includes(value),
+      stays: true,
+    })
     return [
-      { value: 'always', label: tr('sidebar.sort.always') },
-      { value: 'thisYear', label: tr('sources.smart.thisYear') },
-      { value: 'lastYear', label: tr('sources.smart.lastYear') },
-      ...[...years]
-        .sort((a, b) => b - a)
-        .map((year, i) => ({ value: String(year), label: String(year), divided: i === 0 })),
+      {
+        value: 'always',
+        label: tr('sidebar.sort.always'),
+        checked: rule.period === undefined,
+        stays: true,
+      },
+      option('thisYear', tr('sources.smart.thisYear')),
+      option('lastYear', tr('sources.smart.lastYear')),
+      ...[...years].sort((a, b) => b - a).map((year, i) => option(year, String(year), i === 0)),
     ]
+  }
+
+  // Several periods have no option of their own to name them.
+  function periodShown(rule: SmartRule): string | undefined {
+    if (!Array.isArray(rule.period)) return undefined
+    const years = periodYears(periodsOf(rule), new Date().getFullYear())
+    return yearSpan(years) ?? tr('sources.smart.years', { count: years.length })
   }
 
   // The name check reads every program's tree: a second Enter while it runs would save the
@@ -337,11 +376,13 @@ export function SmartListModal({
                     <Select
                       portal
                       steady
-                      value={String(rule.period ?? 'always')}
-                      options={periodOptions(rule.period)}
+                      value={String([rule.period ?? 'always'].flat()[0])}
+                      shown={periodShown(rule)}
+                      room={WIDEST_SPAN}
+                      options={periodOptions(rule)}
                       onChange={(value) => change(id, (r) => withPeriod(r, value))}
                       label={tr('sources.smart.period')}
-                      labelClass="text-section"
+                      labelClass="text-section tabular-nums"
                       testid={`smart-rule-${i}-period`}
                     />
                   </div>

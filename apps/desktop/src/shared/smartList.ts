@@ -24,8 +24,8 @@ export interface SmartRule {
   op: SmartOp
   value: string
   value2?: string
-  // Only on the plays; without it they are those of all time.
-  period?: SmartPeriod
+  // Only on the plays; without it they are those of all time, and with several their sum.
+  period?: SmartPeriod | SmartPeriod[]
 }
 
 // thisYear and lastYear move with the calendar, a number stays on its year.
@@ -34,6 +34,19 @@ export type SmartPeriod = 'thisYear' | 'lastYear' | number
 export function isSmartPeriod(value: unknown): value is SmartPeriod {
   if (value === 'thisYear' || value === 'lastYear') return true
   return typeof value === 'number' && Number.isInteger(value) && value >= 1000 && value <= 9999
+}
+
+export function isSmartPeriods(value: unknown): value is SmartPeriod | SmartPeriod[] {
+  return Array.isArray(value)
+    ? value.length > 0 && value.every(isSmartPeriod)
+    : isSmartPeriod(value)
+}
+
+// The years a rule counts, each once however many of its periods name it.
+export function periodYears(period: SmartPeriod | SmartPeriod[], thisYear: number): number[] {
+  const yearOf = (p: SmartPeriod): number =>
+    p === 'thisYear' ? thisYear : p === 'lastYear' ? thisYear - 1 : p
+  return [...new Set([period].flat().map(yearOf))]
 }
 
 // A track's plays by year, from a program that dates them, and the year it is today.
@@ -226,22 +239,21 @@ export function unknownForUndatedPlays(
   return (
     dated !== undefined &&
     hasUndatedPlays(plays, dated) &&
-    list.rules.every((rule) => rule.period === undefined || isSmartPeriod(rule.period))
+    list.rules.every((rule) => rule.period === undefined || isSmartPeriods(rule.period))
   )
 }
 
 function playsIn(
-  period: SmartPeriod | undefined,
+  period: SmartPeriod | SmartPeriod[] | undefined,
   plays: number | undefined,
   dated: DatedPlays | undefined,
 ): number | undefined {
   if (period === undefined) return plays
   // A period stored by a later version is one nobody here can count.
-  if (!isSmartPeriod(period) || !dated) return undefined
+  if (!isSmartPeriods(period) || !dated) return undefined
   if (hasUndatedPlays(plays, dated)) return undefined
   const { byYear, thisYear } = dated
-  const year = period === 'thisYear' ? thisYear : period === 'lastYear' ? thisYear - 1 : period
-  return byYear[year] ?? 0
+  return periodYears(period, thisYear).reduce((sum, year) => sum + (byYear[year] ?? 0), 0)
 }
 
 function matchesRule(

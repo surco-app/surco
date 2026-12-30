@@ -373,6 +373,8 @@
       "plays": "Wiedergaben",
       "always": "Gesamt",
       "playsYear": "Wiedergaben {{year}}",
+      "playsYears_one": "Wiedergaben {{count}} Jahr",
+      "playsYears_other": "Wiedergaben {{count}} Jahre",
       "loudness": "Lautheit",
       "album": "Album"
     },
@@ -3559,6 +3561,8 @@
       "period": "Zeitraum",
       "thisYear": "Dieses Jahr",
       "lastYear": "Letztes Jahr",
+      "years_one": "{{count}} Jahr",
+      "years_other": "{{count}} Jahre",
       "ops": {
         "is": "ist",
         "isNot": "ist nicht",

@@ -3231,16 +3231,20 @@ programa: aquí las reglas no salen de Surco y el programa solo ve una playlist.
   distintas en cada uno. Una pista nunca pinchada cuenta como 0. Si el historial de Engine DJ no se
   puede leer, la playlist se queda como está y su cifra no sale, en vez de vaciarse
   (`matchesSmartList`, `shared/smartList.ts`; `readEnginePlays`, `main/enginePlays.ts`).
-- **Periodo de las reproducciones, solo Engine DJ** (sin publicar). La regla «Reproducciones» lleva en
+- **Periodo de las reproducciones, solo Engine DJ** (v1.60.0; varios a la vez, sin publicar). La regla «Reproducciones» lleva en
   su misma fila, detrás del campo, un periodo: «Siempre», «Este año», «El año pasado» o un año con
-  escuchas en la biblioteca de Engine DJ (`smart-rule-<n>-period`, `SmartListModal.tsx`). Se ofrece si
+  escuchas en la biblioteca de Engine DJ (`smart-rule-<n>-period`, `SmartListModal.tsx`). Se
+  pueden marcar varios y la regla cuenta la suma, cada año una sola vez aunque lo digan dos
+  (`periodYears`, `shared/smartList.ts`). Así «sonó entre 2023 y 2025 y este año no» son dos reglas:
+  mayor que 0 en esos tres años y menor que 1 en «Este año». Se ofrece si
   las listas se sincronizan con Engine DJ o si la regla ya lo lleva. «Este año» y «El año pasado»
   siguen al reloj: cambian en la primera sincronización tras Año Nuevo. En rekordbox, Traktor, Serato
   y VirtualDJ una regla con periodo deja la playlist como está, una lista nueva no se crea ahí y su
   cifra no sale, salvo que las demás reglas decidan sin ella. Una pista con alguna reproducción sin
   fecha legible se queda como está en una playlist que ya existe, fuera de una nueva y sin contar en
-  la ventana (`unknownForUndatedPlays`, `shared/smartList.ts`). Una versión anterior de Surco ignora
-  el periodo y evalúa la regla con el total de siempre.
+  la ventana (`unknownForUndatedPlays`, `shared/smartList.ts`). Una versión de Surco anterior a la 1.60.0
+  ignora el periodo y evalúa la regla con el total de siempre, y una que solo sabe de un periodo
+  deja como está la playlist de una regla con varios.
 - **Índice de etiquetas.** Surco guarda en `tag-index.json`, en su carpeta de datos, los campos que
   una regla puede leer de cada pista de cada colección, con la ruta y un sello de fecha y tamaño
   (`createTagIndex`, `main/tagIndex.ts:70`; `ruleFields`, `:63-68`; `main/index.ts:677`). Al
@@ -6186,14 +6190,16 @@ avanzar deja de retenerlo, así que uno colgado no deja el Mac despierto toda la
   ordenador. Probado solo con historiales sintéticos sobre el esquema de Engine 5.3.0, sin uno real. La opción
   sale desactivada en cualquier lista sin ninguna pista reproducida. Una pista sin
   reproducciones no se enseña como 0 y va al final en los dos sentidos.
-- **Reproducciones de un año, solo Engine DJ** (sin publicar). Con «Reproducciones» elegido, el menú
+- **Reproducciones de uno o varios años, solo Engine DJ** (v1.60.0; varios a la vez, sin publicar). Con «Reproducciones» elegido, el menú
   de orden de Lista añade tras una línea «Siempre» y los años con escuchas en la biblioteca de Engine
   DJ, no solo en la playlist abierta, del más reciente al más antiguo (`track-sort-option-plays:<año>`,
-  `TrackListHeader.tsx`; `enginePlayYears`, `main/enginePlays.ts`). Con un año elegido, la cifra de
-  cada fila y el orden son los de ese año, también en Preparación, y una pista que no sonó ese año
-  enseña `0×` y ordena como cero (`playsInYear`, `lib/playsYear.ts`). El botón dice el año; en la
-  ventana mínima enseña solo su icono y el año se lee abriendo el menú. El año se recuerda con el
-  orden y deja de aplicarse al ordenar por otra cosa. El año de una escucha es el año en que empezó
+  `TrackListHeader.tsx`; `enginePlayYears`, `main/enginePlays.ts`). Se pueden marcar
+  varios sin que el menú se cierre, y «Siempre» los quita todos. La cifra de cada fila y el orden
+  son la suma de los años marcados, también en Preparación, y una pista que no sonó en ellos
+  enseña `0×` y ordena como cero (`playsInYears`, `lib/playsYear.ts`). El botón dice el año, los
+  extremos si van seguidos («2023-2025») o cuántos son si no («2 años», `yearSpan`); en la
+  ventana mínima enseña solo su icono y los años se leen abriendo el menú. Se recuerdan con el
+  orden y dejan de aplicarse al ordenar por otra cosa. El año de una escucha es el año en que empezó
   su sesión, en la hora local del ordenador (`engineSessionYear`). El Reproductor no aplica el año:
   su columna y su orden son siempre los de todo el historial. En una playlist donde nada ha sonado
   nunca, «Reproducciones» sigue atenuada y no se llega a los años. rekordbox, Traktor, Serato,

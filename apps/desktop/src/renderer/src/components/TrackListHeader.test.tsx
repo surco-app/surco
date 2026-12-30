@@ -2002,7 +2002,7 @@ describe('TrackListHeader plays by year', () => {
       hasPlays: true,
       datedPlays: true,
       playYears: [2026, 2025],
-      playsYear: 2026,
+      playsYears: [2026],
     })
     open()
     expect(optionIds().slice(-4)).toEqual(['plays', 'plays:always', 'plays:2026', 'plays:2025'])
@@ -2011,25 +2011,38 @@ describe('TrackListHeader plays by year', () => {
     expect(screen.getByTestId('track-sort-label')).toHaveTextContent('Plays 2026')
   })
 
-  it('picks a year without touching the order, and all time gives it up', () => {
-    const setPlaysYear = vi.fn()
+  it('adds and takes off years without touching the order or closing the menu, and all time gives them up', () => {
+    const setPlaysYears = vi.fn()
     const setSortBy = vi.fn()
     renderHeader({
       sortBy: 'plays',
       hasPlays: true,
       datedPlays: true,
       playYears: [2026, 2025],
-      playsYear: 2026,
-      setPlaysYear,
+      playsYears: [2026],
+      setPlaysYears,
       setSortBy,
     })
     open()
     fireEvent.click(screen.getByTestId('track-sort-option-plays:2025'))
-    open()
+    fireEvent.click(screen.getByTestId('track-sort-option-plays:2026'))
     fireEvent.click(screen.getByTestId('track-sort-option-plays:always'))
-    expect(setPlaysYear).toHaveBeenNthCalledWith(1, 2025)
-    expect(setPlaysYear).toHaveBeenNthCalledWith(2, null)
+    expect(setPlaysYears).toHaveBeenNthCalledWith(1, [2026, 2025])
+    expect(setPlaysYears).toHaveBeenNthCalledWith(2, [])
+    expect(setPlaysYears).toHaveBeenNthCalledWith(3, [])
+    expect(screen.getByRole('listbox')).toBeInTheDocument()
     expect(setSortBy).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    [[2026, 2025], 'Plays 2025-2026'],
+    [[2026, 2023], 'Plays 2 years'],
+  ])('marks %j and says %s in the button', (playsYears, says) => {
+    const playYears = [2026, 2025, 2023]
+    renderHeader({ sortBy: 'plays', hasPlays: true, datedPlays: true, playYears, playsYears })
+    expect(screen.getByTestId('track-sort-label')).toHaveTextContent(says)
+    open()
+    expect(checkedIds()).toEqual(['plays', ...playsYears.map((y) => `plays:${y}`)])
   })
 
   it('offers no year under another order', () => {
@@ -2050,9 +2063,9 @@ describe('TrackListHeader plays by year', () => {
     async (language) => {
       await i18n.changeLanguage(language)
       try {
-        renderHeader({ datedPlays: true, playsYear: null })
-        const room = i18n.t('sidebar.sort.playsYear', { year: 2000 })
-        expect(room).toContain('2000')
+        renderHeader({ datedPlays: true, playsYears: [] })
+        const room = i18n.t('sidebar.sort.playsYear', { year: '2000-2000' })
+        expect(room).toContain('2000-2000')
         expect(sizers()).toContain(room)
       } finally {
         await i18n.changeLanguage('en')

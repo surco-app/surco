@@ -597,15 +597,50 @@ describe('SmartListModal, the period of a plays rule', () => {
     ['lastYear', { ...RULE, period: 'lastYear' }],
     ['2025', { ...RULE, period: 2025 }],
   ])('saves %s as a list would store it, always left unsaid', async (value, rule) => {
-    const { onSave } = renderModal({ ...DATED, initial: listOf({ ...RULE, period: 2026 }) })
+    const { onSave } = renderModal({ ...DATED, initial: listOf(RULE) })
     pick(PERIOD, value)
     expect(await savedRules(onSave)).toStrictEqual([rule])
   })
 
+  it('adds and takes off periods with the menu open, and all time gives them all up', async () => {
+    const { onSave } = renderModal({ ...DATED, initial: listOf({ ...RULE, period: 2025 }) })
+    const option = (value: string) => screen.getByTestId(`${PERIOD}-option-${value}`)
+    fireEvent.click(screen.getByTestId(PERIOD))
+    fireEvent.click(option('2026'))
+    expect(screen.getByTestId(PERIOD)).toHaveTextContent('2025-2026')
+    fireEvent.click(option('thisYear'))
+    fireEvent.click(option('2026'))
+    expect(option('2025')).toHaveAttribute('aria-selected', 'true')
+    expect(option('2026')).toHaveAttribute('aria-selected', 'false')
+    expect(await savedRules(onSave)).toStrictEqual([{ ...RULE, period: ['thisYear', 2025] }])
+    fireEvent.click(option('always'))
+    expect(screen.getByTestId(PERIOD)).toHaveTextContent('All time')
+    expect(option('always')).toHaveAttribute('aria-selected', 'true')
+    expect(option('2025')).toHaveAttribute('aria-selected', 'false')
+  })
+
+  // Taken off the open menu, the row would go with the focus on it and could not be ticked again.
+  it('keeps in the menu a saved year with no plays left once it is taken off', () => {
+    renderModal({ playYears: [2026], initial: listOf({ ...RULE, period: [2026, 2023] }) })
+    fireEvent.click(screen.getByTestId(PERIOD))
+    fireEvent.click(screen.getByTestId(`${PERIOD}-option-2023`))
+    expect(screen.getByTestId(`${PERIOD}-option-2023`)).toHaveAttribute('aria-selected', 'false')
+    fireEvent.click(screen.getByTestId(`${PERIOD}-option-2023`))
+    expect(screen.getByTestId(PERIOD)).toHaveTextContent('2 years')
+  })
+
+  it('says how many years are picked where they are not in a row', () => {
+    const initial = listOf({ ...RULE, period: [2026, 2023] })
+    renderModal({ ...DATED, initial })
+    expect(screen.getByTestId(PERIOD)).toHaveTextContent('2 years')
+    expect(optionsOf(PERIOD)).toEqual(['always', 'thisYear', 'lastYear', '2026', '2025', '2023'])
+  })
+
   // Editing a list for another reason must not turn its year back into all time.
-  it.each([2023, 'lastYear'] as const)(
-    'keeps the stored period %s through an edit',
-    async (period) => {
+  it.each([[2023], ['lastYear'], [[2025, 2023]]] as const)(
+    'keeps the stored period %j through an edit',
+    async (stored) => {
+      const period = stored as SmartList['rules'][number]['period']
       const { onSave } = renderModal({ ...DATED, initial: listOf({ ...RULE, period }) })
       type('smart-rule-0-value', '9')
       pick('smart-rule-0-op', 'between')

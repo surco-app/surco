@@ -92,6 +92,24 @@ describe('a rule on the plays of a period', () => {
     expect(match({ period: 'lastYear' }, 2027)).toBe(false)
   })
 
+  // «Sounded in 2023, 2024 or 2025, and not this year» needs one rule over several years: with a
+  // rule for each, all of them would have to hold (Andrea, 30/12/2026).
+  it('adds up the plays of every period picked', () => {
+    const years = { 2023: 2, 2024: 3, 2026: 9 }
+    expect(match({ period: [2024, 2023] }, 2026, years, 14)).toBe(true)
+    expect(match({ period: [2025, 2023] }, 2026, years, 14)).toBe(false)
+  })
+
+  it('counts once a year picked by its number and by the clock', () => {
+    const twice: Partial<SmartRule> = { op: 'eq', value: '1', period: ['thisYear', 2026] }
+    expect(match(twice, 2026)).toBe(true)
+  })
+
+  it('answers that nobody knows when one of the periods is unknown to it', () => {
+    const period = [2025, 'lastMonth'] as SmartRule['period']
+    expect(match({ period }, 2026)).toBeNull()
+  })
+
   it('counts a track that did not sound in the period as zero', () => {
     const never: Partial<SmartRule> = { op: 'eq', value: '0', period: 'thisYear' }
     expect(match(never, 2026, {}, 0)).toBe(true)

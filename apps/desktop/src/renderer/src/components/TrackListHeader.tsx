@@ -56,6 +56,7 @@ import {
   SORT_OF,
   toggleColumn,
 } from '../lib/playerColumns'
+import { WIDEST_SPAN, yearSpan } from '../lib/playsYear'
 import { formatCount } from '../lib/stats'
 import { type TitleRow, titleCellWidth } from '../lib/titleMarks'
 import type { FilterSelection, FilterTab, TrackSort } from '../lib/triage'
@@ -116,8 +117,8 @@ interface Props {
   hasPlays?: boolean
   // The years the library's plays can be narrowed to, the latest first, and the one picked.
   playYears?: readonly number[]
-  playsYear?: number | null
-  setPlaysYear?: (year: number | null) => void
+  playsYears?: readonly number[]
+  setPlaysYears?: (years: readonly number[]) => void
   // The program dates its plays, so the trigger may come to name a year.
   datedPlays?: boolean
   sortDir: 'asc' | 'desc'
@@ -173,6 +174,7 @@ const RENUMBER = 'renumber'
 // The years under the plays narrow that order and are not orders of their own.
 const PLAYS_PERIOD = 'plays:'
 const ALL_TIME = `${PLAYS_PERIOD}always`
+const NO_YEARS: readonly number[] = []
 
 const LIST_COMMAND_ICONS: [string, LucideIcon][] = [
   ['number-tracks', ListOrdered],
@@ -487,8 +489,8 @@ export function TrackListHeader({
   hasAddedDates = false,
   hasPlays = false,
   playYears = [],
-  playsYear = null,
-  setPlaysYear,
+  playsYears = NO_YEARS,
+  setPlaysYears,
   datedPlays = false,
   sortDir,
   toggleSortDir,
@@ -681,6 +683,11 @@ export function TrackListHeader({
   const crowded = similar !== undefined
   const noDirection = sortBy === 'import'
   const triggerLabel = 'hidden @[27rem]:block'
+  const playsSpan = yearSpan(playsYears)
+  const withYear = (year: number): number[] =>
+    playsYears.includes(year)
+      ? playsYears.filter((y) => y !== year)
+      : [...playsYears, year].sort((a, b) => b - a)
   const filterBar = (
     <QualityFilterBar
       librarySource={librarySource}
@@ -703,24 +710,26 @@ export function TrackListHeader({
     >
       <Select
         testid="track-sort"
-        // Figures of one width, so the room kept for one year holds any other.
+        // Figures of one width, so the room kept for some years holds any others.
         labelClass={datedPlays ? `${triggerLabel} tabular-nums` : triggerLabel}
         bare
         portal
         steady
         value={sortBy}
         shown={
-          sortBy === 'plays' && playsYear !== null
-            ? tr('sidebar.sort.playsYear', { year: playsYear })
+          sortBy === 'plays' && playsYears.length > 0
+            ? playsSpan
+              ? tr('sidebar.sort.playsYear', { year: playsSpan })
+              : tr('sidebar.sort.playsYears', { count: playsYears.length })
             : undefined
         }
         // Kept by program and not by playlist, so the row does not move from one playlist to
         // another nor while the years are read.
-        room={datedPlays ? tr('sidebar.sort.playsYear', { year: 2000 }) : undefined}
+        room={datedPlays ? tr('sidebar.sort.playsYear', { year: WIDEST_SPAN }) : undefined}
         onChange={(v) => {
           if (v === RENUMBER) renumber?.onRun()
           else if (v.startsWith(PLAYS_PERIOD))
-            setPlaysYear?.(v === ALL_TIME ? null : Number(v.slice(PLAYS_PERIOD.length)))
+            setPlaysYears?.(v === ALL_TIME ? [] : withYear(Number(v.slice(PLAYS_PERIOD.length))))
           else setSortBy(v as TrackSort)
         }}
         label={tr('sidebar.sort.label')}
@@ -757,12 +766,14 @@ export function TrackListHeader({
                   value: ALL_TIME,
                   label: tr('sidebar.sort.always'),
                   divided: true,
-                  checked: playsYear === null,
+                  checked: playsYears.length === 0,
+                  stays: true,
                 },
                 ...playYears.map((year) => ({
                   value: `${PLAYS_PERIOD}${year}`,
                   label: String(year),
-                  checked: playsYear === year,
+                  checked: playsYears.includes(year),
+                  stays: true,
                 })),
               ]
             : []),

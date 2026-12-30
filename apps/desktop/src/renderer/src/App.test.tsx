@@ -1418,15 +1418,17 @@ describe('App Engine DJ cues', () => {
         playYears: vi.fn<ProgramReads['playYears']>().mockResolvedValue([2026, 2025, 2019]),
       },
     })
+  // The menu stays open after a year, to add more.
   const pickSort = async (value: string) => {
-    fireEvent.click(screen.getByTestId('track-sort'))
+    if (!screen.queryByTestId('track-sort-listbox'))
+      fireEvent.click(screen.getByTestId('track-sort'))
     fireEvent.click(await screen.findByTestId(`track-sort-option-${value}`))
   }
   const slots = () => screen.getAllByTestId('track-duration-slot').map((s) => s.textContent)
   const expectSlots = (figures: string[]) => waitFor(() => expect(slots()).toEqual(figures))
   const selectA = () => fireEvent.click(screen.getAllByTestId('track-row')[0])
 
-  it('shows and sorts by the plays of the year picked, and the total comes back with another order', async () => {
+  it('shows and sorts by the plays of the years picked, and the total comes back with another order', async () => {
     openEngine({
       getSettings: vi
         .fn()
@@ -1445,6 +1447,9 @@ describe('App Engine DJ cues', () => {
     fireEvent.click(screen.getByTestId('track-sort-direction'))
     await expectSlots(['40×', '0×'])
     await pickSort('plays:2025')
+    await expectSlots(['41×', '3×'])
+    expect(screen.getByTestId('track-sort')).toHaveTextContent('Plays 2025-2026')
+    await pickSort('plays:2026')
     await expectSlots(['3×', '1×'])
 
     await pickSort('bpm')
@@ -1480,6 +1485,7 @@ describe('App Engine DJ cues', () => {
     await pickSort('plays:2025')
     await expectSlots(['3×', '1×'])
     await pickSort('plays:2019')
+    await pickSort('plays:2025')
     await expectSlots(['0×', '0×'])
     expect(screen.getByTestId(`source-node-${PREPARE_ID}`)).toHaveAttribute('aria-current', 'true')
   })

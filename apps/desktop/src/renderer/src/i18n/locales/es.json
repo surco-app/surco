@@ -373,6 +373,8 @@
       "plays": "Reproducciones",
       "always": "Siempre",
       "playsYear": "Reproducciones {{year}}",
+      "playsYears_one": "Reproducciones {{count}} año",
+      "playsYears_other": "Reproducciones {{count}} años",
       "loudness": "Sonoridad",
       "album": "Álbum"
     },
@@ -3559,6 +3561,8 @@
       "period": "Periodo",
       "thisYear": "Este año",
       "lastYear": "El año pasado",
+      "years_one": "{{count}} año",
+      "years_other": "{{count}} años",
       "ops": {
         "is": "es",
         "isNot": "no es",

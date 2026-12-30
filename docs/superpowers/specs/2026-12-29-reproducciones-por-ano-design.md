@@ -99,3 +99,11 @@ Nunca se ha visto un historial real de varios años. Se supone, por las capturas
 - Aparcado: un periodo guardado por una versión posterior que no se sabe leer deja el control vacío.
 - Aparcado: una lista cuya creación se quedó sin respuesta, con alguna pista sin fecha, se adopta como hasta ahora.
 - Límite: una versión anterior de Surco ignora el periodo y evalúa la regla con el total de siempre.
+
+## Varios años a la vez (30/12/2026)
+
+Pedido por Andrea el 30/12: una lista con lo que sonó en 2023, 2024 y 2025 y nadie ha puesto en 2026. Boceto aprobado por Vicent: https://claude.ai/artifact/GvTtNEJe5fY58zrU58KN3U
+
+- Los dos menús dejan marcar varios años, y lo que se cuenta es su suma. El menú sigue abierto al marcar y «Siempre» los quita todos.
+- Años seguidos se nombran por los extremos. Con un hueco se dice cuántos son, porque los extremos contarían años que no están.
+- Un periodo solo se guarda suelto, como hasta ahora, y varios en una lista. Una versión que solo sabe de uno no entiende la lista y deja la playlist como está.

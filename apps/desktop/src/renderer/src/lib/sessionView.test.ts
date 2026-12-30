@@ -134,20 +134,28 @@ describe('sessionView', () => {
 
   it('brings the year back with the order', () => {
     const store = createAppStore()
-    store.setState({ sortBy: 'plays', playsYear: 2026 })
+    store.setState({ sortBy: 'plays', playsYears: [2026] })
     const written = JSON.parse(JSON.stringify(sessionViewOf(store.getState(), null, null, [])))
     const view = parseSessionView(written)
     expect(view?.playsYear).toBe(2026)
-    expect(view && viewPatch(view).playsYear).toBe(2026)
+    expect(view && viewPatch(view).playsYears).toEqual([2026])
+  })
+
+  it('brings several years back', () => {
+    const store = createAppStore()
+    store.setState({ sortBy: 'plays', playsYears: [2025, 2023] })
+    const written = JSON.parse(JSON.stringify(sessionViewOf(store.getState(), null, null, [])))
+    const view = parseSessionView(written)
+    expect(view && viewPatch(view).playsYears).toEqual([2025, 2023])
   })
 
   it('opens a view saved before the years on all time', () => {
     const view = parseSessionView({ sortBy: 'plays' })
-    expect(view && viewPatch(view).playsYear).toBeNull()
+    expect(view && viewPatch(view).playsYears).toEqual([])
   })
 
   it('lets go of a year that is not one', () => {
-    for (const playsYear of ['2026', 20.5, null])
+    for (const playsYear of ['2026', 20.5, null, [], [2026, '2025']])
       expect(parseSessionView({ playsYear })).not.toHaveProperty('playsYear')
   })
 

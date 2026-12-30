@@ -26,6 +26,8 @@ export interface SelectOption {
   note?: string
   // Over `value` for the mark, in a menu where a second option narrows the one chosen.
   checked?: boolean
+  // Picking it leaves the menu open, for options that add up and are picked several at a time.
+  stays?: boolean
   divided?: boolean
   disabled?: boolean
   // A row the caller draws in place of the label, icon, note and count, for options that show
@@ -124,6 +126,8 @@ export function Select({
   // the same list.
   const hinted = options.some((o) => o.hint)
   const portaled = fullWidth || portal
+  // Marks of the caller's own narrow the option chosen only beside options that have none.
+  const narrows = options.some((o) => o.checked === undefined)
   const look = bare
     ? 'rounded-md text-fg-dim hover:bg-[var(--color-hover)] hover:text-fg'
     : 'rounded-md border border-[var(--color-line)] bg-[var(--color-field)] text-fg-dim focus:border-[var(--color-accent)]'
@@ -189,9 +193,9 @@ export function Select({
     else triggerRef.current?.focus()
   }
 
-  function choose(next: string): void {
-    onChange(next)
-    close()
+  function choose(o: SelectOption): void {
+    onChange(o.value)
+    if (!o.stays) close()
   }
 
   // The open dropdown owns its keys: each handled press stops propagating so the
@@ -247,11 +251,11 @@ export function Select({
           aria-description={row ? row.note : o.note}
           aria-label={row?.label}
           data-quiet-focus={row ? true : undefined}
-          data-narrows={o.checked === undefined ? undefined : true}
+          data-narrows={(narrows && o.checked !== undefined) || undefined}
           data-testid={`${testid}-option-${o.value}`}
           onClick={(e) => {
             setByPointer(e.detail > 0)
-            choose(o.value)
+            choose(o)
           }}
           className={`flex w-full items-center gap-2 whitespace-nowrap rounded-md px-2 text-left text-xs text-fg hover:bg-[var(--color-hover)] aria-disabled:opacity-40 aria-disabled:hover:bg-transparent ${row ? 'py-1' : 'py-1.5'}`}
         >
@@ -293,6 +297,7 @@ export function Select({
       data-menu
       data-testid={`${testid}-listbox`}
       aria-label={label}
+      aria-multiselectable={options.some((o) => o.stays) || undefined}
       onKeyDown={onListKeyDown}
       data-bare={keyed}
       onClickCapture={ignoreDisabledClick}
@@ -334,7 +339,7 @@ export function Select({
         </div>
       )}
       {options.map((o, i) => {
-        if (o.checked === undefined) return optionRow(o)
+        if (!narrows || o.checked === undefined) return optionRow(o)
         if (options[i - 1]?.checked !== undefined) return null
         return (
           // Read alone, an option that narrows says nothing of what it narrows.

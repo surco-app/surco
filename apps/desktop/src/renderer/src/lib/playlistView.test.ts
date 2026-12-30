@@ -596,7 +596,7 @@ describe('listScopeFlags', () => {
   const ctx = (over: Partial<ListScopeContext> = {}): ListScopeContext => ({
     playlistScope: null,
     pickedSort: 'import',
-    pickedPlaysYear: null,
+    pickedPlaysYears: [],
     playYears: [],
     browser: { source: null, playlist: null, entries: undefined },
     checkedPlaylist: null,
@@ -644,32 +644,36 @@ describe('listScopeFlags', () => {
         ctx({
           playlistScope: played,
           pickedSort: 'plays',
-          pickedPlaysYear: 2026,
+          pickedPlaysYears: [2026],
           playYears: [2026, 2023],
           ...over,
         }),
       )
 
     it('holds the year only while the order is the plays', () => {
-      expect(flags({ pickedPlaysYear: 2023 }).playsYear).toBe(2023)
-      expect(flags({ pickedSort: 'bpm', pickedPlaysYear: 2023 }).playsYear).toBeNull()
+      expect(flags({ pickedPlaysYears: [2023] }).playsYears).toEqual([2023])
+      expect(flags({ pickedSort: 'bpm', pickedPlaysYears: [2023] }).playsYears).toEqual([])
     })
 
     it('keeps the year in a playlist where nothing sounded that year, which is the one to look for', () => {
-      expect(flags()).toMatchObject({ sortBy: 'plays', playsYear: 2026 })
+      expect(flags()).toMatchObject({ sortBy: 'plays', playsYears: [2026] })
     })
 
     it('reads a remembered year as all time once the library has no plays in it', () => {
       for (const playYears of [[2023], []])
-        expect(flags({ playYears })).toMatchObject({ sortBy: 'plays', playsYear: null })
+        expect(flags({ playYears })).toMatchObject({ sortBy: 'plays', playsYears: [] })
     })
 
     it('reads all time in the player, which has no menu to name a year', () => {
-      expect(flags({ inPlayer: true })).toMatchObject({ sortBy: 'plays', playsYear: null })
+      expect(flags({ inPlayer: true })).toMatchObject({ sortBy: 'plays', playsYears: [] })
     })
 
     it('holds a remembered year while the years of the library are read', () => {
-      expect(flags({ playYears: undefined }).playsYear).toBe(2026)
+      expect(flags({ playYears: undefined }).playsYears).toEqual([2026])
+    })
+
+    it('keeps the years that still have plays when one of those picked no longer does', () => {
+      expect(flags({ pickedPlaysYears: [2026, 2024, 2023] }).playsYears).toEqual([2026, 2023])
     })
   })
 

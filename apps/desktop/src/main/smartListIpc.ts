@@ -3,7 +3,7 @@ import { DJ_PROGRAMS, type DjProgram } from '../shared/djProgram'
 import { playlistNameRefused } from '../shared/playlistNames'
 import { uniqueName } from '../shared/sessionName'
 import {
-  isSmartPeriod,
+  isSmartPeriods,
   SMART_EXCLUDED_FIELDS,
   SMART_PLAYS_FIELD,
   type SmartList,
@@ -24,7 +24,7 @@ const isRule = (rule: unknown): rule is SmartRule => {
   if (!filled(field) || SMART_EXCLUDED_FIELDS.includes(field) || !filled(value)) return false
   if (!smartOpsFor(smartFieldClass(field)).some((fits) => fits === op)) return false
   if (op === 'between' && !filled(value2)) return false
-  if (field === SMART_PLAYS_FIELD && period !== undefined && !isSmartPeriod(period)) return false
+  if (field === SMART_PLAYS_FIELD && period !== undefined && !isSmartPeriods(period)) return false
   return smartNumberProblem(rule as SmartRule) === null
 }
 

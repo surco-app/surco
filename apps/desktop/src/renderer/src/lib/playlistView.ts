@@ -383,7 +383,7 @@ export function blockGroupsOf<T extends { id: string }>(
 export interface ListScopeContext {
   playlistScope: PlaylistScope | null
   pickedSort: TrackSort
-  pickedPlaysYear: number | null
+  pickedPlaysYears: readonly number[]
   // The library's, not the open playlist's: a year nothing in it sounded is one to look for.
   // Undefined while they are read.
   playYears: readonly number[] | undefined
@@ -406,7 +406,7 @@ export interface ListScope {
   hasAddedDates: boolean
   hasPlays: boolean
   sortBy: TrackSort
-  playsYear: number | null
+  playsYears: readonly number[]
   listedCount: number
   filesAway: boolean
   openPlaylistId: string
@@ -422,7 +422,7 @@ export interface ListScope {
 export function listScopeFlags({
   playlistScope,
   pickedSort,
-  pickedPlaysYear,
+  pickedPlaysYears,
   playYears,
   browser,
   checkedPlaylist,
@@ -448,15 +448,12 @@ export function listScopeFlags({
     (pickedSort === 'fit' && !decksLoaded)
       ? 'import'
       : pickedSort
-  // The year is Lista's alone: the player has no sort menu to name it, so its column and order
-  // read all time and the year picked waits.
-  const playsYear =
-    !inPlayer &&
-    sortBy === 'plays' &&
-    pickedPlaysYear !== null &&
-    (playYears?.includes(pickedPlaysYear) ?? true)
-      ? pickedPlaysYear
-      : null
+  // The years are Lista's alone: the player has no sort menu to name them, so its column and
+  // order read all time and the years picked wait.
+  const playsYears =
+    !inPlayer && sortBy === 'plays'
+      ? pickedPlaysYears.filter((year) => playYears?.includes(year) ?? true)
+      : []
   const listedCount = browser.source ? tracks.length : filesView.length
   const filesAway =
     browser.source !== null &&
@@ -488,7 +485,7 @@ export function listScopeFlags({
     hasAddedDates,
     hasPlays,
     sortBy,
-    playsYear,
+    playsYears,
     listedCount,
     filesAway,
     openPlaylistId,

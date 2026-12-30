@@ -373,6 +373,8 @@
       "plays": "再生回数",
       "always": "全期間",
       "playsYear": "再生回数 {{year}}年",
+      "playsYears_one": "再生回数 {{count}}年分",
+      "playsYears_other": "再生回数 {{count}}年分",
       "loudness": "ラウドネス",
       "album": "アルバム"
     },
@@ -3559,6 +3561,8 @@
       "period": "期間",
       "thisYear": "今年",
       "lastYear": "昨年",
+      "years_one": "{{count}}年分",
+      "years_other": "{{count}}年分",
       "ops": {
         "is": "が次と一致する",
         "isNot": "が次と一致しない",

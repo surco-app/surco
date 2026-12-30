@@ -373,6 +373,8 @@
       "plays": "Lectures",
       "always": "Toujours",
       "playsYear": "Lectures {{year}}",
+      "playsYears_one": "Lectures {{count}} an",
+      "playsYears_other": "Lectures {{count}} ans",
       "loudness": "Loudness",
       "album": "Album"
     },
@@ -3559,6 +3561,8 @@
       "period": "Période",
       "thisYear": "Cette année",
       "lastYear": "L’an dernier",
+      "years_one": "{{count}} an",
+      "years_other": "{{count}} ans",
       "ops": {
         "is": "est",
         "isNot": "n’est pas",

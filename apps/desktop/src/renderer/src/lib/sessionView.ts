@@ -25,7 +25,8 @@ export interface SessionView {
   search: string
   sortBy: TrackSort
   sortDir: SortDir
-  playsYear?: number
+  // One year alone, as a version that knew only one reads it, or several.
+  playsYear?: number | readonly number[]
   filters: FilterSelection
   // The tracks already heard, by path.
   played: string[]
@@ -66,7 +67,9 @@ export function sessionViewOf(
     search: state.search,
     sortBy: state.sortBy,
     sortDir: state.sortDir,
-    ...(state.playsYear !== null && { playsYear: state.playsYear }),
+    ...(state.playsYears.length > 0 && {
+      playsYear: state.playsYears.length === 1 ? state.playsYears[0] : state.playsYears,
+    }),
     filters: filterSelectionOf(state),
     played: [...state.playedPaths],
   }
@@ -77,7 +80,7 @@ export function viewPatch(view: SessionView): Partial<AppState> {
     search: view.search,
     sortBy: view.sortBy,
     sortDir: view.sortDir,
-    playsYear: view.playsYear ?? null,
+    playsYears: [view.playsYear ?? []].flat(),
     qualityFilter: view.filters.quality,
     conversionFilter: view.filters.conversion,
     libraryFilter: view.filters.library,
@@ -175,6 +178,9 @@ function parsePlayback(raw: unknown): SessionPlayback | null {
   return Number.isFinite(time) && time >= 0 ? { path, time } : null
 }
 
+const areYears = (raw: unknown): raw is number | number[] =>
+  Array.isArray(raw) ? raw.length > 0 && raw.every(Number.isInteger) : Number.isInteger(raw)
+
 export function parseSessionView(raw: unknown): SessionView | null {
   if (typeof raw !== 'object' || raw === null) return null
   const view = raw as Record<string, unknown>
@@ -193,7 +199,7 @@ export function parseSessionView(raw: unknown): SessionView | null {
       (view.sortBy === 'fit' || view.sortBy === 'bestWithA' ? null : known(SORTS, view.sortBy)) ??
       'import',
     sortDir: view.sortDir === 'desc' ? 'desc' : 'asc',
-    ...(Number.isInteger(view.playsYear) && { playsYear: view.playsYear as number }),
+    ...(areYears(view.playsYear) && { playsYear: view.playsYear }),
     filters: {
       quality: known(QUALITY, filters.quality),
       conversion: known(CONVERSION, filters.conversion),

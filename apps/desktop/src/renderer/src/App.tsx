@@ -362,7 +362,7 @@ import {
   toolbarScopeFlags,
   trackIdOfKey,
 } from './lib/playlistView'
-import { playsInYear } from './lib/playsYear'
+import { playsInYears } from './lib/playsYear'
 import { needsDiscogsPrefetch } from './lib/prefetch'
 import { heldIn } from './lib/prepare'
 import { readingBeforeTotal, similarSweep, sweepTasks } from './lib/progress'
@@ -1039,7 +1039,7 @@ export default function App(): React.JSX.Element {
   // pass below keys off the deferred value so typing in a large crate never blocks paint.
   const deferredSearch = useDeferredValue(search)
   const pickedSort = useAppStore(store, (s) => s.sortBy)
-  const pickedPlaysYear = useAppStore(store, (s) => s.playsYear)
+  const pickedPlaysYears = useAppStore(store, (s) => s.playsYears)
   // Picking a sort key resets the direction to that field's natural one, so a freshly-chosen
   // column shows what you look for first rather than inheriting the previous column's.
   const setSortBy = useCallback(
@@ -1056,11 +1056,11 @@ export default function App(): React.JSX.Element {
     },
     [store],
   )
-  const setPlaysYear = useCallback(
-    (year: number | null) => {
+  const setPlaysYears = useCallback(
+    (playsYears: readonly number[]) => {
       sortSetByDecks.current = ''
       awaitingFitScores.current = false
-      store.setState({ playsYear: year, sortPicks: store.getState().sortPicks + 1 })
+      store.setState({ playsYears, sortPicks: store.getState().sortPicks + 1 })
     },
     [store],
   )
@@ -3559,7 +3559,7 @@ export default function App(): React.JSX.Element {
     hasAddedDates,
     hasPlays,
     sortBy,
-    playsYear,
+    playsYears: countedYears,
     listedCount,
     filesAway,
     openPlaylistId,
@@ -3573,7 +3573,7 @@ export default function App(): React.JSX.Element {
   } = listScopeFlags({
     playlistScope,
     pickedSort,
-    pickedPlaysYear,
+    pickedPlaysYears,
     playYears,
     browser,
     checkedPlaylist,
@@ -4009,13 +4009,17 @@ export default function App(): React.JSX.Element {
     () => matcherOverSides(searchMatcher(deferredSearch), searchedSides, scopeRows),
     [deferredSearch, searchedSides, scopeRows],
   )
-  // The plays the list shows and sorts by: all of them, or those of the year picked.
+  // Read off its own text, so the list is the same one from render to render while the years are:
+  // the plays, and the sort with them, are worked out again only when a year comes or goes.
+  const yearsKey = countedYears.join()
+  const playsYears = useMemo(() => (yearsKey ? yearsKey.split(',').map(Number) : []), [yearsKey])
+  // The plays the list shows and sorts by: all of them, or those of the years picked.
   const shownPlays = useMemo(
     () =>
-      playlistScope && playsYear !== null
-        ? playsInYear(playlistScope.tracks, playlistScope.playsByYearOf, playsYear)
+      playlistScope && playsYears.length > 0
+        ? playsInYears(playlistScope.tracks, playlistScope.playsByYearOf, playsYears)
         : playlistScope?.playsOf,
-    [playlistScope, playsYear],
+    [playlistScope, playsYears],
   )
   // Filtering and sorting the crate depend on neither the selection nor the pointer, so
   // they run apart from the hold below: picking a row must not pay for sorting every row.
@@ -4097,7 +4101,7 @@ export default function App(): React.JSX.Element {
   const againstReference =
     sortBy === 'fit' ? `${referencePath}|${referenceBpm}|${referenceKey}` : ''
   const contentKey = `${filterKey}|${deferredSearch}|${openPlaylistId}|${playlistOrder}|${similarTo?.seedId ?? ''}`
-  const viewKey = `${contentKey}|${sortBy}|${sortDir}|${playsYear}|${againstReference}`
+  const viewKey = `${contentKey}|${sortBy}|${sortDir}|${yearsKey}|${againstReference}`
   // biome-ignore lint/correctness/useExhaustiveDependencies: heldRelease is the re-run trigger for the pointer leaving the list; the hover itself is read from its ref.
   const heldRows = useMemo(() => {
     // While the same track stays selected under the same view, edits re-sort nothing: the
@@ -4116,8 +4120,8 @@ export default function App(): React.JSX.Element {
     // leaves the pointer where the click that loaded it left it: the row under it stays put.
     // Only the Order menu, which has the pointer in the header, re-sorts at once.
     const sortKey = `${sortBy}|${sortDir}`
-    // The year is part of the order on screen, though the decks never set one.
-    const order = `${sortKey}|${playsYear}`
+    // The years are part of the order on screen, though the decks never set one.
+    const order = `${sortKey}|${yearsKey}`
     const hold = listHovered.current
       ? heldOrder.current.content === contentKey &&
         (heldOrder.current.sort === order || sortSetByDecks.current === sortKey)
@@ -4147,7 +4151,7 @@ export default function App(): React.JSX.Element {
     heldRelease,
     sortBy,
     sortDir,
-    playsYear,
+    yearsKey,
     fitScores,
   ])
   // A song picked while a search or a filter held its side open would lose its row as they clear,
@@ -9375,8 +9379,8 @@ export default function App(): React.JSX.Element {
                             hasAddedDates={hasAddedDates}
                             hasPlays={hasPlays}
                             playYears={playYears ?? []}
-                            playsYear={playsYear}
-                            setPlaysYear={setPlaysYear}
+                            playsYears={playsYears}
+                            setPlaysYears={setPlaysYears}
                             datedPlays={datedPlays}
                             sortDir={sortDir}
                             toggleSortDir={toggleSortDir}
