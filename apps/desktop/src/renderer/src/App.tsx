@@ -771,6 +771,12 @@ interface ListRemoval {
   batches: { rows: TrackItem[]; positions: number[]; seq: number }[]
 }
 
+// Where a place in the list ends up once the rows that stood at `positions` are back in it.
+const placeWith = (positions: number[], at: number): number =>
+  positions
+    .toSorted((a, b) => a - b)
+    .reduce((place, back) => (back <= place ? place + 1 : place), at)
+
 // The list's own actions are a loose word in the accent, as the secondary actions of Settings.
 const LIST_ACTION =
   'press rounded-md px-2 py-1 text-xs text-[var(--color-accent)] hover:bg-[var(--color-hover)]'
@@ -3019,9 +3025,7 @@ export default function App(): React.JSX.Element {
           const others = removals.current.filter((held) => held !== pending)
           for (const later of others.flatMap(({ batches }) => batches)) {
             if (later.seq < seq) continue
-            later.positions = later.positions.map((at) =>
-              positions.toSorted((a, b) => a - b).reduce((p, q) => (q <= p ? p + 1 : p), at),
-            )
+            later.positions = later.positions.map((at) => placeWith(positions, at))
           }
         }
         void seedCachedAnalyses(
@@ -3073,23 +3077,29 @@ export default function App(): React.JSX.Element {
   useEffect(() => {
     if (tracks.length > 0) clearChecked()
   }, [tracks, clearChecked])
-  // Takes rows whose files are gone out of the removals that could still be undone.
+  // Takes rows whose files are gone out of the removals that could still be undone, as if they
+  // had never been in the list: every place counted with one of them standing moves up by one,
+  // in its own gesture and in the older ones, which were taken with it still there.
   const pruneRemovals = (isGone: (t: TrackItem) => boolean): void => {
+    const newestFirst = removals.current
+      .flatMap(({ batches }) => batches)
+      .toSorted((a, b) => b.seq - a.seq)
+    for (const [i, batch] of newestFirst.entries()) {
+      for (let row = batch.rows.findIndex(isGone); row !== -1; row = batch.rows.findIndex(isGone)) {
+        let at = batch.positions[row]
+        const closeUp = (places: number[]) =>
+          places.map((place) => (place > at ? place - 1 : place))
+        batch.rows = batch.rows.toSpliced(row, 1)
+        batch.positions = closeUp(batch.positions.toSpliced(row, 1))
+        for (const older of newestFirst.slice(i + 1)) {
+          at = placeWith(older.positions, at)
+          older.positions = closeUp(older.positions)
+        }
+      }
+    }
     for (const pending of removals.current) {
       dropHeldTracks(pending.targets.filter(isGone).map((t) => t.id))
       pending.targets = pending.targets.filter((t) => !isGone(t))
-      // Positions inside a gesture count the rows of that same gesture standing before them,
-      // so each one that is dropped moves the later ones up by one.
-      pending.batches = pending.batches.map(({ rows, positions, seq }) => {
-        const goneAt = positions.filter((_, i) => isGone(rows[i]))
-        return {
-          seq,
-          rows: rows.filter((t) => !isGone(t)),
-          positions: positions
-            .filter((_, i) => !isGone(rows[i]))
-            .map((at) => at - goneAt.filter((g) => g < at).length),
-        }
-      })
       if (pending.targets.length === 0) pending.offered?.drop()
     }
   }

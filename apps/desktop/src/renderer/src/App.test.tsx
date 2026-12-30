@@ -23854,6 +23854,33 @@ describe('App keyboard navigation', () => {
       await waitFor(() => expect(screen.getByTestId('field-title')).toHaveValue('Bravo'))
     })
 
+    // Row 5 left while row 3 was still standing above it. With row 3 gone for good, its place
+    // is one higher.
+    it('puts a row back in its place when a file of a later removal is gone', async () => {
+      const names = ['One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven']
+      setApi({
+        ...factoryWith('/music/3.wav'),
+        pickFiles: vi.fn().mockResolvedValue(names.map((_, i) => `/music/${i + 1}.wav`)),
+        readTags: vi.fn(async (path: string) => ({
+          title: names[Number(path.slice(7, 8)) - 1],
+          artist: 'DJ',
+        })),
+      })
+      await renderApp()
+      fireEvent.click(await screen.findByTestId('add-files'))
+      await waitFor(() => expect(titles()).toEqual(names))
+      await remove('Five')
+      await clear('One')
+      await remove('Three')
+      await trashFromFactory()
+      await waitFor(() => expect(titles()).toEqual(['One', 'Two', 'Four', 'Six', 'Seven']))
+      await pick('One', '')
+      undoKey()
+      await waitFor(() => expect(screen.getByTestId('field-title')).toHaveValue('One'))
+      undoKey()
+      await waitFor(() => expect(titles()).toEqual(['One', 'Two', 'Four', 'Five', 'Six', 'Seven']))
+    })
+
     // Removed rows keep their place in the list as each step found it. A file that goes to the
     // Trash later leaves every removal that can still be undone, not only the newest.
     it('puts the rest of an older removal back once one of its files is gone', async () => {
