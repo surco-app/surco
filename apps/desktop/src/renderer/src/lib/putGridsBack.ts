@@ -5,6 +5,7 @@ import { editableGridOf } from '../../../shared/gridEdit'
 import { type GridLeft, readsAsLeft } from '../../../shared/gridReview'
 import type { TrackCueRow } from '../../../shared/types'
 import { queuedCuesQuery, trackCuesQuery } from '../hooks/useTrackCues'
+import { withinAnswerLimit } from './answerLimit'
 import { savingOverAutoSavedGrid } from './autoSavedGrid'
 import { cueDraftKey, forgetDrafts, type GridBefore, keepDraft, keptDrafts } from './cueSession'
 import type { TwinSettings } from './cueTwins'
@@ -56,6 +57,8 @@ function cuesBack(now: TrackCueRow[], before: GridBefore['cues']): WantedCue[] |
 // and it is told apart as skipped instead of written over.
 // It never rejects: a read or the queue failing half way is told as failed, with no way back
 // left behind as a draft, and with the saves already taken out of the queue still as back.
+// Undos wait for one another, so a read that is not answered in time is told as failed too. What
+// it writes is waited for to the end.
 export async function putGridsBack(
   client: QueryClient,
   settings: TwinSettings,
@@ -86,6 +89,7 @@ export async function putGridsBack(
   const done = await saveCueDrafts(client, settings, (id) => made.has(id), savable, {
     answered: false,
     restores: true,
+    reading: withinAnswerLimit,
   }).catch(() => null)
   if (!done?.ok) return failed()
   const written = done.mine.map((r) => r.contentId)
@@ -98,9 +102,11 @@ export async function putGridsBack(
   const taken = await Promise.all(
     written.map(async (id) => {
       const was = before.get(id)
-      return was
-        ? (await gridTaken(client, id, { grid: was.grid, cues: was.cues })) === true
-        : false
+      if (!was) return false
+      // The save resolves with the program still writing, and that has no limit. The reads do.
+      await window.api.cues.settle(id).catch(() => {})
+      const left = { grid: was.grid, cues: was.cues }
+      return (await withinAnswerLimit(gridTaken(client, id, left)).catch(() => null)) === true
     }),
   )
   const went = written.filter((_, i) => taken[i])
@@ -119,7 +125,9 @@ async function draftWaysBack(
       skipped.push(contentId)
       continue
     }
-    const queued = await client.fetchQuery({ ...queuedCuesQuery(contentId), staleTime: 0 })
+    const queued = await withinAnswerLimit(
+      client.fetchQuery({ ...queuedCuesQuery(contentId), staleTime: 0 }),
+    )
     if (queued !== null) {
       if (queuedAsLeft(queued, left)) {
         // Still waiting for the program to close: taking the save out of the queue is the undo.
@@ -135,7 +143,9 @@ async function draftWaysBack(
       } else skipped.push(contentId)
       continue
     }
-    const read = await client.fetchQuery({ ...trackCuesQuery(contentId), staleTime: 0 })
+    const read = await withinAnswerLimit(
+      client.fetchQuery({ ...trackCuesQuery(contentId), staleTime: 0 }),
+    )
     const cues = read && readsAsLeft(read, left) ? cuesBack(read.cues, item.cues) : null
     if (!read || !cues) {
       skipped.push(contentId)

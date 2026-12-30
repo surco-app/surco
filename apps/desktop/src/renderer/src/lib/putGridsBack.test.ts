@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
-import { QueryClient } from '@tanstack/react-query'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { onlineManager, QueryClient } from '@tanstack/react-query'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Api } from '../../../preload/api'
 import { startDraft } from '../../../shared/cueDraft'
 import { type EditableGrid, editableGridOf, gridBeats } from '../../../shared/gridEdit'
 import type { QueuedCues, TrackCues } from '../../../shared/types'
 import { installApi, testSettings } from '../test/api'
+import { ANSWER_LIMIT_MS } from './answerLimit'
 import {
   forgetAutoSavedGrid,
   forgetUndoneAutoSavedGrid,
@@ -54,6 +55,23 @@ const itemOf = (contentId: string): GridBefore => ({
   cues: OLD_CUES,
   left: { grid: NEW, cues: NEW_CUES.map(({ ms, kind }) => ({ ms, kind })) },
 })
+
+// What To review held on the track before Cuadrar.
+const REVIEW = {
+  collection: 'rekordbox',
+  contentId: '201',
+  path: '/m/201.mp3',
+  label: '201',
+  at: 1,
+  state: {
+    kind: 'adjusted' as const,
+    beforeMs: 30,
+    afterMs: 12,
+    zones: 1,
+    was: { grid: OLD, cues: OLD_CUES, flowId: 'mine' },
+    left: { grid: { bpm: 145, anchorMs: 60 }, cues: [] },
+  },
+}
 
 // The track as rekordbox hands it back after Surco's save: whole milliseconds, ids of its own.
 const leftRead = (contentId: string): TrackCues => ({
@@ -633,22 +651,7 @@ describe('redoing the way back of a grid Cuadrar saved', () => {
   // Cuadrar's save had rewritten the track's entry in To review, and the undo put the one before
   // back: redone, the entry says again what Cuadrar's save left.
   it('gives the entry in To review back as Cuadrar’s save left it', async () => {
-    const was = {
-      collection: 'rekordbox',
-      contentId: '201',
-      path: '/m/201.mp3',
-      label: '201',
-      at: 1,
-      state: {
-        kind: 'adjusted' as const,
-        beforeMs: 30,
-        afterMs: 12,
-        zones: 1,
-        was: { grid: OLD, cues: OLD_CUES, flowId: 'mine' },
-        left: { grid: { bpm: 145, anchorMs: 60 }, cues: [] },
-      },
-    }
-    const left = { ...was, state: { ...was.state, afterMs: 2, left: itemOf('201').left } }
+    const left = { ...REVIEW, state: { ...REVIEW.state, afterMs: 2, left: itemOf('201').left } }
     const reads: Record<string, TrackCues> = { '201': leftRead('201') }
     const save = vi.fn<Api['cues']['save']>(async (reqs) => {
       for (const { contentId, grid } of reqs)
@@ -662,10 +665,142 @@ describe('redoing the way back of a grid Cuadrar saved', () => {
       entries: [left],
       accepted: {},
     }))
-    keepAutoSavedGrid({ ...itemOf('201'), review: was })
+    keepAutoSavedGrid({ ...itemOf('201'), review: REVIEW })
     await undoAutoSavedGrid(client, settings, all)
-    expect(add).toHaveBeenLastCalledWith([was])
+    expect(add).toHaveBeenLastCalledWith([REVIEW])
     await redoAutoSavedGrid(client, settings, all)
     expect(add).toHaveBeenLastCalledWith([left])
+  })
+})
+
+// An undo holds the ones after it, so one that waited for ever to know what the track holds would
+// leave ⌘Z doing nothing in the whole app.
+describe('putting a grid back while the program does not answer', () => {
+  beforeEach(() => vi.useFakeTimers())
+  afterEach(() => {
+    vi.useRealTimers()
+    onlineManager.setOnline(true)
+  })
+  const FAILED = { back: [], skipped: [], failed: true }
+  const held = <T>(value: T) => {
+    let answer = (): void => {}
+    const promise = new Promise<T>((resolve) => {
+      answer = () => resolve(value)
+    })
+    return { promise, answer: () => answer() }
+  }
+
+  it.each(['queued', 'trackCues', 'liveCues'] as const)(
+    'writes nothing and says it failed when %s never answers, even once the answer comes late',
+    async (read) => {
+      const { client, save, undo } = setup({ '201': leftRead('201') })
+      const real = await (window.api.cues[read] as (arg: unknown) => Promise<unknown>)(
+        read === 'liveCues' ? ['201'] : '201',
+      )
+      const late = held(real)
+      window.api.cues[read] = vi.fn(() => late.promise) as never
+      const ended = vi.fn()
+      const put = putGridsBack(client, settings, all, [itemOf('201')]).then(ended)
+      await vi.advanceTimersByTimeAsync(ANSWER_LIMIT_MS - 1)
+      expect(ended).not.toHaveBeenCalled()
+      await vi.advanceTimersByTimeAsync(1)
+      expect(ended).toHaveBeenCalledWith(FAILED)
+      late.answer()
+      await vi.advanceTimersByTimeAsync(ANSWER_LIMIT_MS)
+      await put
+      expect(save).not.toHaveBeenCalled()
+      expect(undo).not.toHaveBeenCalled()
+      expect(keptDrafts()).toEqual([])
+    },
+  )
+
+  // What a late answer says of the drafts is from before: the DJ has edited since.
+  it('drops no draft of the DJ on a late answer', async () => {
+    const read = leftRead('201')
+    const { client } = setup({ '201': read, '202': leftRead('202') })
+    const queued = window.api.cues.queued
+    const late = held(null)
+    let asks = 0
+    window.api.cues.queued = vi.fn<Api['cues']['queued']>((id) =>
+      ++asks === 1 ? queued(id) : late.promise,
+    )
+    const put = putGridsBack(client, settings, all, [itemOf('201')])
+    await vi.advanceTimersByTimeAsync(ANSWER_LIMIT_MS)
+    expect(await put).toEqual(FAILED)
+    const other = { ...leftRead('202'), fingerprint: 'f-new' }
+    const hand = startDraft(other.cues, 'mine', [], editableGridOf(other.grid), 'g-new')
+    keepDraft('201', cueDraftKey('201', 'f-new', null), hand, {
+      path: '/m/201.mp3',
+      label: '201',
+      fingerprint: 'f-new',
+    })
+    late.answer()
+    await vi.advanceTimersByTimeAsync(ANSWER_LIMIT_MS)
+    expect(keptDrafts().map((d) => d.draft)).toEqual([hand])
+  })
+
+  it('gives up with the network down, when no read of the app starts', async () => {
+    const { client, save } = setup({ '201': leftRead('201') })
+    onlineManager.setOnline(false)
+    const put = putGridsBack(client, settings, all, [itemOf('201')])
+    await vi.advanceTimersByTimeAsync(ANSWER_LIMIT_MS)
+    expect(await put).toEqual(FAILED)
+    expect(save).not.toHaveBeenCalled()
+  })
+
+  it('puts the grid back as ever when the answer comes in time', async () => {
+    const { client, save } = setup({ '201': leftRead('201') })
+    const late = held(null)
+    window.api.cues.queued = vi.fn<Api['cues']['queued']>(() => late.promise)
+    const put = putGridsBack(client, settings, all, [itemOf('201')])
+    await vi.advanceTimersByTimeAsync(ANSWER_LIMIT_MS - 1)
+    late.answer()
+    expect(await put).toEqual({ back: ['201'], skipped: [], failed: false })
+    expect(save).toHaveBeenCalledOnce()
+  })
+
+  // Given up on, the write would go on by itself, with another undo writing over it.
+  it.each(['save', 'settle'] as const)(
+    'waits as long as it takes for a write under way, %s',
+    async (step) => {
+      const { client } = setup({ '201': leftRead('201') })
+      const late = held(undefined)
+      const real = window.api.cues[step] as (...args: unknown[]) => Promise<unknown>
+      window.api.cues[step] = vi.fn(async (...args: unknown[]) => {
+        await late.promise
+        return real(...args)
+      }) as never
+      const ended = vi.fn()
+      const put = putGridsBack(client, settings, all, [itemOf('201')]).then(ended)
+      await vi.advanceTimersByTimeAsync(ANSWER_LIMIT_MS * 3)
+      expect(ended).not.toHaveBeenCalled()
+      late.answer()
+      await vi.advanceTimersByTimeAsync(0)
+      await put
+      expect(ended).toHaveBeenCalledWith({ back: ['201'], skipped: [], failed: false })
+    },
+  )
+
+  it('says it failed when the track cannot be read after the write', async () => {
+    const { client, save } = setup({ '201': leftRead('201') })
+    const settle = window.api.cues.settle
+    window.api.cues.settle = vi.fn<Api['cues']['settle']>(async (id) => {
+      onlineManager.setOnline(false)
+      return settle(id)
+    })
+    const put = putGridsBack(client, settings, all, [itemOf('201')])
+    await vi.advanceTimersByTimeAsync(ANSWER_LIMIT_MS)
+    expect(await put).toEqual(FAILED)
+    expect(save).toHaveBeenCalledOnce()
+  })
+
+  // The grid went back by then, whatever the note of it in To review can be read as.
+  it('ends the undo of the grid Auto saved when To review cannot be read after it', async () => {
+    const { client } = setup({ '201': leftRead('201') })
+    window.api.gridReviews.list = vi.fn(() => new Promise<never>(() => {}))
+    keepAutoSavedGrid({ ...itemOf('201'), review: REVIEW })
+    const put = undoAutoSavedGrid(client, settings, all)
+    await vi.advanceTimersByTimeAsync(ANSWER_LIMIT_MS)
+    expect(await put).toEqual({ back: ['201'], skipped: [], failed: false })
   })
 })

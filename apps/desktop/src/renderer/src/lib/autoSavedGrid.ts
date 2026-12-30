@@ -3,6 +3,7 @@ import { useSyncExternalStore } from 'react'
 import { type GridReviewEntry, gridReviewKey } from '../../../shared/gridReview'
 import { gridReviewsQuery } from '../hooks/useGridReviews'
 import { nextStepAt } from './actionUndo'
+import { withinAnswerLimit } from './answerLimit'
 import { type GridBefore, onCueSessionReset } from './cueSession'
 import type { TwinSettings } from './cueTwins'
 import { type Adjusted, restoreGridReview, surcoSavesGrid } from './gridReviewActions'
@@ -179,6 +180,8 @@ const reviewNow = async (
   client: QueryClient,
   entry: GridReviewEntry,
 ): Promise<GridReviewEntry | undefined> => {
-  const stored = await client.fetchQuery({ ...gridReviewsQuery, staleTime: 0 }).catch(() => null)
+  const stored = await withinAnswerLimit(
+    client.fetchQuery({ ...gridReviewsQuery, staleTime: 0 }),
+  ).catch(() => null)
   return stored?.entries.find((e) => gridReviewKey(e) === gridReviewKey(entry))
 }

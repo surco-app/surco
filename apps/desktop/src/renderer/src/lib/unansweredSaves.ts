@@ -4,6 +4,8 @@
 export interface UnansweredSave {
   at: number
   answered: Promise<void>
+  // An undo waited for the answer as long as it may: the next ones do not wait again.
+  ranOut?: boolean
 }
 
 const unanswered = new Map<string, UnansweredSave>()

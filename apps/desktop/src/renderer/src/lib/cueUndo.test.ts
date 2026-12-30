@@ -1,10 +1,18 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { type DraftSnapshot, startDraft } from '../../../shared/cueDraft'
-import { clearActionUndo, nextStepAt, pushActionUndo, queueUndo } from './actionUndo'
+import {
+  clearActionUndo,
+  nextStepAt,
+  pushActionUndo,
+  queueUndo,
+  takeActionUndo,
+} from './actionUndo'
+import { ANSWER_LIMIT_MS } from './answerLimit'
 import { forgetAutoSavedGrid, keepAutoSavedGrid } from './autoSavedGrid'
 import { markNewSteps, markOfStep } from './cueStepMarks'
 import { openCueUndo, redoLastStep, showDraftSteps, type TagUndo, undoLastStep } from './cueUndo'
 import { dispatchRun, endReviewRun, startReviewRun } from './reviewRun'
+import { keepUnanswered } from './unansweredSaves'
 
 afterEach(clearActionUndo)
 afterEach(endReviewRun)
@@ -17,10 +25,29 @@ const cueStep = (): DraftSnapshot => {
 }
 const opened = () =>
   Object.assign(openCueUndo('103'), { back: vi.fn(), forward: vi.fn(), unsave: vi.fn() })
+const pending = () => {
+  let resolve = (): void => {}
+  let reject = (_: Error): void => {}
+  const promise = new Promise<void>((yes, no) => {
+    resolve = yes
+    reject = no
+  })
+  return { promise, resolve: () => resolve(), reject: (e: Error) => reject(e) }
+}
 const tagsThat = (undo: TagUndo['undo'] = () => false) => ({
   undo: vi.fn(undo),
   redo: vi.fn<TagUndo['redo']>(() => false),
 })
+
+const SAVED = {
+  contentId: '103',
+  path: '/m/g.wav',
+  label: 'Gowan',
+  flowId: 'mine',
+  grid: { bpm: 120, anchorMs: 0 },
+  cues: [],
+  left: { grid: { bpm: 120, anchorMs: 0 }, cues: [] },
+}
 
 describe('⌘Z in the cue editor over the tags', () => {
   // The step was there when the DJ pressed, and what they typed since took its place: the cue
@@ -80,15 +107,6 @@ describe('⌘Z in the cue editor over the tags', () => {
 })
 
 describe('⌘Z in the cue editor over the grid Auto saved', () => {
-  const SAVED = {
-    contentId: '103',
-    path: '/m/g.wav',
-    label: 'Gowan',
-    flowId: 'mine',
-    grid: { bpm: 120, anchorMs: 0 },
-    cues: [],
-    left: { grid: { bpm: 120, anchorMs: 0 }, cues: [] },
-  }
   // A Reviewed, then the grid Auto laid, and two ⌘Z waiting while it leaves the draft for the
   // program: one is for the grid and the other for the Reviewed, whatever the program answers.
   const twoWaiting = () => {
@@ -174,5 +192,110 @@ describe('⌘Z in the cue editor over the decisions of a quick review', () => {
     undoLastStep(opened(), nextStepAt(), undefined, undoDecision)
     expect(undoDecision).toHaveBeenCalledOnce()
     expect(before).not.toHaveBeenCalled()
+  })
+})
+
+// Undos run one at a time, so a press that waited for ever would hold every undo in the app.
+describe('⌘Z for a save the program has yet to answer', () => {
+  beforeEach(() => vi.useFakeTimers())
+  afterEach(() => vi.useRealTimers())
+
+  const sending = () => {
+    const answer = pending()
+    const cues = opened()
+    const step = cueStep()
+    cues.past = [step]
+    const saved = keepUnanswered('103', markOfStep(step), answer.promise).catch(() => {})
+    const press = () => {
+      const pressedAt = nextStepAt()
+      queueUndo(() => undoLastStep(cues, pressedAt))
+    }
+    return { cues, step, press, answer, saved }
+  }
+  const removed = () => {
+    const undo = vi.fn()
+    const { at } = pushActionUndo({ undo })
+    queueUndo(() => takeActionUndo(at - 1)?.())
+    return undo
+  }
+
+  it('gives up when no answer comes, so an undo of something else done since goes ahead', async () => {
+    const { cues, press, answer, saved } = sending()
+    press()
+    const undo = removed()
+    await vi.advanceTimersByTimeAsync(ANSWER_LIMIT_MS - 1)
+    expect(undo).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(1)
+    expect(undo).toHaveBeenCalledOnce()
+    expect(cues.back).not.toHaveBeenCalled()
+    answer.resolve()
+    await saved
+  })
+
+  it('changes nothing when the answer comes late, as the DJ has gone on to something else', async () => {
+    const { cues, press, answer, saved } = sending()
+    press()
+    await vi.advanceTimersByTimeAsync(ANSWER_LIMIT_MS)
+    answer.resolve()
+    await saved
+    await vi.advanceTimersByTimeAsync(ANSWER_LIMIT_MS)
+    expect(cues.back).not.toHaveBeenCalled()
+  })
+
+  it('takes the step back once the late answer is in and the DJ presses again', async () => {
+    const { cues, press, answer, saved } = sending()
+    press()
+    await vi.advanceTimersByTimeAsync(ANSWER_LIMIT_MS)
+    answer.resolve()
+    await saved
+    press()
+    expect(cues.back).toHaveBeenCalledOnce()
+  })
+
+  // Every press would hold the others for as long again.
+  it('does not wait a second time for an answer that ran out of time', async () => {
+    const { cues, press, answer, saved } = sending()
+    press()
+    press()
+    press()
+    const undo = removed()
+    await vi.advanceTimersByTimeAsync(ANSWER_LIMIT_MS)
+    expect(undo).toHaveBeenCalledOnce()
+    expect(cues.back).not.toHaveBeenCalled()
+    answer.resolve()
+    await saved
+  })
+
+  it.each([
+    ['taken', (answer: ReturnType<typeof pending>) => answer.resolve()],
+    ['failed', (answer: ReturnType<typeof pending>) => answer.reject(new Error('disk'))],
+  ])('takes the step back when the answer comes in time, the save %s', async (_, tell) => {
+    const { cues, press, answer, saved } = sending()
+    press()
+    await vi.advanceTimersByTimeAsync(ANSWER_LIMIT_MS - 1)
+    expect(cues.back).not.toHaveBeenCalled()
+    tell(answer)
+    await saved
+    await vi.advanceTimersByTimeAsync(0)
+    expect(cues.back).toHaveBeenCalledOnce()
+  })
+
+  // What the undo writes is waited for however long it takes: another undo over a write half done
+  // would leave the track with neither grid.
+  it('puts no limit on the undo it goes on to once the answer is in', async () => {
+    const { cues, step, press, answer, saved } = sending()
+    cues.past = []
+    const write = pending()
+    cues.unsave.mockReturnValue(write.promise)
+    press()
+    keepAutoSavedGrid(SAVED, markOfStep(step))
+    const undo = removed()
+    answer.resolve()
+    await saved
+    await vi.advanceTimersByTimeAsync(ANSWER_LIMIT_MS * 3)
+    expect(undo).not.toHaveBeenCalled()
+    write.resolve()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(undo).toHaveBeenCalledOnce()
   })
 })

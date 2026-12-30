@@ -1,5 +1,6 @@
 import type { DraftSnapshot } from '../../../shared/cueDraft'
 import { nextStepAt, takeActionUndo, topActionAt } from './actionUndo'
+import { withinAnswerLimit } from './answerLimit'
 import { autoSavedAt, autoSaveUndoneAt } from './autoSavedGrid'
 import { markOfStep } from './cueStepMarks'
 import { reviewRunNow } from './reviewRun'
@@ -99,10 +100,14 @@ export function undoLastStep(
   if (spent) return spent === true ? undefined : spent
   if (actionAt > last) return takeActionUndo(reach, pressedAt)?.()
   // Whether there is a save to take back or a step on screen is not known until the program
-  // answers. Any undo after this one waits too, no longer than it would for the save it takes back.
+  // answers. Any undo after this one waits too, so the wait has a limit, and the press is spent when
+  // it runs out: acting later would take back a step while the DJ is on to something else.
   if (sent && last === sent.at) {
+    if (sent.ranOut) return
     const again = () => undoLastStep(cues, pressedAt, tags, undoDecision, last)
-    return sent.answered.then(again, again)
+    return withinAnswerLimit(sent.answered.catch(() => {})).then(again, () => {
+      sent.ranOut = true
+    })
   }
   cues?.gone.delete(last)
   // Each kind goes back from its newest step only, and one taken since the press is not for it.

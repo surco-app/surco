@@ -15,6 +15,7 @@ import { resetEditorSections } from '../hooks/useEditorSections'
 import { queuedCuesQuery, trackCuesQuery } from '../hooks/useTrackCues'
 import { waveformOptions } from '../hooks/useWaveform'
 import { clearActionUndo, nextStepAt, pushActionUndo } from '../lib/actionUndo'
+import { ANSWER_LIMIT_MS } from '../lib/answerLimit'
 import { forgetAutoSavedGrid } from '../lib/autoSavedGrid'
 import {
   autoMarkAnswered,
@@ -3000,6 +3001,37 @@ describe('undoing what the DJ did after Cuadrar saved', () => {
     await waitFor(() => expect(view.save).toHaveBeenCalledTimes(2))
     await waitFor(() => expect(view.written()).toBe(2))
     await settled()
+  })
+
+  // With the network down no read of the app starts, and every undo waits for the one before it.
+  it('says the grid could not be taken back when the program does not answer, and lets the next undo go', async () => {
+    const later = vi.fn()
+    const view = savingLikeTheApp()
+    await squared(view)
+    let answer = (): void => {}
+    window.api.cues.queued = vi.fn<Api['cues']['queued']>(
+      () =>
+        new Promise((resolve) => {
+          answer = () => resolve(null)
+        }),
+    )
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      undoKey()
+      pushActionUndo({ undo: later })
+      undoKey()
+      expect(later).not.toHaveBeenCalled()
+      expect(screen.queryByTestId('cues-save-failed')).toBeNull()
+      await act(() => vi.advanceTimersByTimeAsync(ANSWER_LIMIT_MS))
+      expect(screen.getByTestId('cues-save-failed')).toBeInTheDocument()
+      expect(later).toHaveBeenCalledOnce()
+      answer()
+      await act(() => vi.advanceTimersByTimeAsync(ANSWER_LIMIT_MS))
+      expect(view.save).toHaveBeenCalledTimes(1)
+      expect(screen.getByTestId('cues-step-back')).toBeEnabled()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   // The editor that would tell of a save the program refused is gone, and the DJ is looking at
