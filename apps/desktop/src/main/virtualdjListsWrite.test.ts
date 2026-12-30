@@ -305,6 +305,24 @@ describe('applyVirtualdjListOps', () => {
     })
   })
 
+  // Both were asked for over the list as it was read, with VirtualDJ open: the first one written
+  // shifts the row the second one names.
+  it('lands two queued adds where each was asked for', async () => {
+    const lib = library()
+    const [c, e] = [lib.track('c.mp3', 'abcd'), lib.track('e.mp3', 'ab')]
+    const [first] = lib.links('Surco escrita')
+    const add = (path: string) =>
+      lib.op({
+        kind: 'add',
+        playlistId: 'Surco escrita',
+        tracks: [{ paths: [path] }],
+        beforeLinkId: first,
+      })
+    const result = await applyVirtualdjListOps([add(c), add(e)], lib.deps)
+    expect(result).toMatchObject({ outcomes: [{ applied: true }, { applied: true }] })
+    expect(lib.text('Surco escrita.vdjfolder')).toMatch(/c\.mp3[\s\S]*e\.mp3[\s\S]*Pray\.flac/)
+  })
+
   // VirtualDJ writes its lists with noDuplicates="no": the same file may sit in two rows,
   // each with its own idx.
   it('adds a track the list already holds again when the gesture asks for repeats, since VirtualDJ itself lets a list hold a file twice', async () => {
