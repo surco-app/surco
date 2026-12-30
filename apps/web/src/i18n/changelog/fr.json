@@ -1,5 +1,52 @@
 [
   {
+    "version": "1.61",
+    "date": "December 30, 2026",
+    "title": "Retrouve les morceaux qui ont perdu leur fichier",
+    "items": [
+      {
+        "text": "Tu as déplacé ta musique et ton logiciel DJ ne la trouve plus ? Fais un clic droit sur « Tous les morceaux » et choisis « Morceaux sans fichier… ». Tu dis à Surco où chercher et il répare ceux qu’il trouve. Tes cues et tes playlists restent à leur place.",
+        "in": "1.61.0"
+      },
+      {
+        "text": "Tu peux maintenant ajouter des tags et une pochette à un MP4 sans le convertir. Le fichier reste le même, même s’il contient une vidéo.",
+        "in": "1.61.0"
+      },
+      {
+        "text": "Surco trouve plus de doublons. Quand deux morceaux ne diffèrent que par ce qui est entre parenthèses dans le titre, il compare leur son. C’est toi qui choisis lequel garder.",
+        "in": "1.61.0"
+      },
+      {
+        "text": "Agrandis « Normalisation du loudness », « Réparation vinyle », « Rognage du silence » ou « Qualité » et elles occupent toute la fenêtre. La forme d’onde est grande, avec le morceau entier au-dessus et les réglages en dessous.",
+        "in": "1.61.0"
+      },
+      {
+        "text": "« Normalisation du loudness » est plus facile à comprendre. Il y a une seule rangée d’options et une phrase qui dit ce qui va arriver au morceau.",
+        "in": "1.61.0"
+      },
+      {
+        "text": "« Analyser », « Chercher les tags » et « Vérifier » utilisent maintenant les mêmes morceaux, ceux que tu vois ou ceux que tu as sélectionnés. Passe la souris sur le bouton et il te dit combien il y en a.",
+        "in": "1.61.0"
+      },
+      {
+        "text": "Quand tu appliques un résultat de recherche, les autres restent visibles au cas où tu en voudrais un autre.",
+        "in": "1.61.0"
+      },
+      {
+        "text": "Plus rien ne cache la pochette. Les flèches pour en changer et sa taille sont maintenant au-dessus du titre.",
+        "in": "1.61.0"
+      },
+      {
+        "text": "Quand tu ouvres une playlist Traktor, les morceaux déjà présents dans la liste reçoivent le BPM, la tonalité et les étoiles qui leur manquaient.",
+        "in": "1.61.0"
+      },
+      {
+        "text": "Si un morceau sonne bien mais que ses pics montent trop haut, tu le vois maintenant d’un coup d’œil avec « Bonne qualité, pic élevé ».",
+        "in": "1.61.0"
+      }
+    ]
+  },
+  {
     "version": "1.60",
     "date": "December 29, 2026",
     "title": "Prépare ton prochain set avec une touche",

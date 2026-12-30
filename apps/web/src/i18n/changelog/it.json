@@ -1,5 +1,52 @@
 [
   {
+    "version": "1.61",
+    "date": "December 30, 2026",
+    "title": "Ritrova i brani che hanno perso il file",
+    "items": [
+      {
+        "text": "Hai spostato la musica in un'altra cartella e il tuo programma DJ non la trova più? Fai clic destro su «Tutti i brani» e scegli «Brani senza file…». Dici a Surco dove cercare e lui ripara quelli che trova. I tuoi cue e le tue playlist restano al loro posto.",
+        "in": "1.61.0"
+      },
+      {
+        "text": "Ora puoi aggiungere tag e copertina a un MP4 senza convertirlo. Il file resta lo stesso, anche se contiene un video.",
+        "in": "1.61.0"
+      },
+      {
+        "text": "Surco trova più duplicati. Se due brani cambiano solo in ciò che sta tra parentesi nel titolo, li confronta dal suono. Decidi tu quale resta.",
+        "in": "1.61.0"
+      },
+      {
+        "text": "Ingrandisci «Uniforma il volume», «Riparazione vinile», «Taglio del silenzio» o «Qualità» e occupano tutta la finestra. La forma d'onda è grande, con il brano intero sopra e i controlli sotto.",
+        "in": "1.61.0"
+      },
+      {
+        "text": "«Uniforma il volume» è più facile da capire. C'è una sola fila di opzioni e una frase che dice cosa succederà al brano.",
+        "in": "1.61.0"
+      },
+      {
+        "text": "«Analizza», «Cerca tag» e «Rivedi» ora usano gli stessi brani, quelli che vedi o quelli che hai selezionato. Passa il mouse sul pulsante e ti dice quanti sono.",
+        "in": "1.61.0"
+      },
+      {
+        "text": "Quando applichi un risultato della ricerca, gli altri restano visibili nel caso ne voglia un altro.",
+        "in": "1.61.0"
+      },
+      {
+        "text": "La copertina è pulita. Le frecce per cambiarla e la sua dimensione ora stanno sopra il titolo.",
+        "in": "1.61.0"
+      },
+      {
+        "text": "Quando apri una playlist di Traktor, i brani che avevi già nell'elenco ricevono il BPM, la tonalità e le stelle che mancavano.",
+        "in": "1.61.0"
+      },
+      {
+        "text": "Se un brano suona bene ma i picchi sono troppo alti, ora lo leggi a colpo d'occhio come «Buona qualità, picco alto».",
+        "in": "1.61.0"
+      }
+    ]
+  },
+  {
     "version": "1.60",
     "date": "December 29, 2026",
     "title": "Prepara il prossimo set con un tasto",

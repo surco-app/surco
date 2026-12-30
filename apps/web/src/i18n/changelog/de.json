@@ -1,5 +1,52 @@
 [
   {
+    "version": "1.61",
+    "date": "December 30, 2026",
+    "title": "Hol dir Tracks zurück, deren Datei fehlt",
+    "items": [
+      {
+        "text": "Du hast deine Musik in einen anderen Ordner verschoben und dein DJ-Programm findet sie nicht mehr? Klick mit rechts auf „Alle Tracks“ und wähle „Tracks ohne Datei…“. Du sagst Surco, wo es suchen soll, und es repariert, was es findet. Deine Cues und Playlists bleiben, wo sie waren.",
+        "in": "1.61.0"
+      },
+      {
+        "text": "Du kannst einem MP4 jetzt Tags und Cover geben, ohne es zu konvertieren. Es bleibt dieselbe Datei, auch mit Video.",
+        "in": "1.61.0"
+      },
+      {
+        "text": "Surco findet mehr Duplikate. Unterscheiden sich zwei Tracks nur in dem, was im Titel in Klammern steht, vergleicht es ihren Klang. Du entscheidest, welcher bleibt.",
+        "in": "1.61.0"
+      },
+      {
+        "text": "Maximiere „Lautheitsnormalisierung“, „Vinyl-Reparatur“, „Stille kürzen“ oder „Qualität“ und sie füllen das ganze Fenster. Die Wellenform ist groß, darüber siehst du den ganzen Song und darunter die Regler.",
+        "in": "1.61.0"
+      },
+      {
+        "text": "„Lautheitsnormalisierung“ ist leichter zu verstehen. Es gibt eine Reihe mit Optionen und einen Satz, der sagt, was mit dem Track passiert.",
+        "in": "1.61.0"
+      },
+      {
+        "text": "„Analysieren“, „Abgleichen“ und „Prüfen“ nehmen jetzt dieselben Tracks, die sichtbaren oder die ausgewählten. Fahr mit der Maus über den Button und er sagt dir, wie viele es sind.",
+        "in": "1.61.0"
+      },
+      {
+        "text": "Wenn du ein Suchergebnis übernimmst, bleiben die anderen sichtbar, falls du ein anderes willst.",
+        "in": "1.61.0"
+      },
+      {
+        "text": "Auf dem Cover liegt nichts mehr. Die Pfeile zum Wechseln und die Größe stehen jetzt über dem Titel.",
+        "in": "1.61.0"
+      },
+      {
+        "text": "Wenn du eine Traktor-Playlist öffnest, bekommen Tracks, die schon in der Liste waren, fehlende BPM, Tonart und Sterne.",
+        "in": "1.61.0"
+      },
+      {
+        "text": "Klingt ein Track gut, aber seine Peaks sind zu hoch, siehst du das jetzt sofort als „Gute Qualität, hoher Peak“.",
+        "in": "1.61.0"
+      }
+    ]
+  },
+  {
     "version": "1.60",
     "date": "December 29, 2026",
     "title": "Bereite dein nächstes Set mit einer Taste vor",

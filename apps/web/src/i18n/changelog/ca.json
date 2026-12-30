@@ -1,5 +1,52 @@
 [
   {
+    "version": "1.61",
+    "date": "December 30, 2026",
+    "title": "Recupera les pistes que han perdut el fitxer",
+    "items": [
+      {
+        "text": "Has mogut la música de carpeta i el teu programa DJ ja no la troba? Fes clic dret a «Totes les pistes» i tria «Pistes sense fitxer…». Li dius on buscar i Surco repara les que troba. Els teus cues i les teves playlists continuen al seu lloc.",
+        "in": "1.61.0"
+      },
+      {
+        "text": "Ja pots posar etiquetes i caràtula a un MP4 sense convertir-lo. El fitxer continua sent el mateix, també si porta vídeo.",
+        "in": "1.61.0"
+      },
+      {
+        "text": "Surco troba més duplicades. Si dues pistes només es diferencien en el que va entre parèntesis al títol, les compara pel so. Tu decideixes quina es queda.",
+        "in": "1.61.0"
+      },
+      {
+        "text": "Maximitza «Igualar el volum», «Reparació de vinil», «Retall de silenci» o «Qualitat» i ocupen tota la finestra. L'ona es veu gran, amb la cançó sencera a dalt i els controls a baix.",
+        "in": "1.61.0"
+      },
+      {
+        "text": "«Igualar el volum» és més fàcil d'entendre. Hi ha una sola fila d'opcions i una frase que diu què li passarà a la pista.",
+        "in": "1.61.0"
+      },
+      {
+        "text": "«Analitzar», «Cercar etiquetes» i «Revisar» fan servir ara les mateixes pistes, les que veus o les que tinguis seleccionades. Passa el ratolí pel botó i et diu quantes són.",
+        "in": "1.61.0"
+      },
+      {
+        "text": "Quan apliques un resultat de la cerca, els altres es queden a la vista per si en vols un altre.",
+        "in": "1.61.0"
+      },
+      {
+        "text": "La caràtula es veu neta. Les fletxes per canviar-la i la seva mida van ara a sobre del títol.",
+        "in": "1.61.0"
+      },
+      {
+        "text": "Quan obres una playlist de Traktor, les pistes que ja tenies a la llista reben el BPM, la tonalitat i les estrelles que els faltaven.",
+        "in": "1.61.0"
+      },
+      {
+        "text": "Si una pista sona bé però els pics es passen, ara ho llegeixes d'un cop d'ull com a «Bona qualitat, pic alt».",
+        "in": "1.61.0"
+      }
+    ]
+  },
+  {
     "version": "1.60",
     "date": "December 29, 2026",
     "title": "Prepara la pròxima sessió amb una tecla",

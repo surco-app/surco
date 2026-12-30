@@ -1,5 +1,52 @@
 [
   {
+    "version": "1.61",
+    "date": "December 30, 2026",
+    "title": "Recupere as faixas que perderam o arquivo",
+    "items": [
+      {
+        "text": "Mudou sua música de pasta e o seu programa de DJ não a encontra mais? Clique com o botão direito em “Todas as faixas” e escolha “Faixas sem arquivo…”. Você diz onde procurar e o Surco repara as que encontrar. Seus cues e suas playlists continuam no lugar.",
+        "in": "1.61.0"
+      },
+      {
+        "text": "Agora você pode colocar tags e capa em um MP4 sem converter. O arquivo continua o mesmo, mesmo que tenha vídeo.",
+        "in": "1.61.0"
+      },
+      {
+        "text": "O Surco encontra mais duplicadas. Se duas faixas só mudam no que está entre parênteses no título, ele compara o som. Você decide qual fica.",
+        "in": "1.61.0"
+      },
+      {
+        "text": "Maximize “Normalização de volume”, “Reparo de vinil”, “Corte de silêncio” ou “Qualidade” e elas ocupam a janela toda. A onda fica grande, com a música inteira em cima e os controles embaixo.",
+        "in": "1.61.0"
+      },
+      {
+        "text": "“Normalização de volume” ficou mais fácil de entender. Há uma só fileira de opções e uma frase que diz o que vai acontecer com a faixa.",
+        "in": "1.61.0"
+      },
+      {
+        "text": "“Analisar”, “Associar” e “Revisar” agora usam as mesmas faixas, as que você vê ou as que selecionou. Passe o mouse no botão e ele diz quantas são.",
+        "in": "1.61.0"
+      },
+      {
+        "text": "Quando você aplica um resultado da busca, os outros continuam à vista caso queira outro.",
+        "in": "1.61.0"
+      },
+      {
+        "text": "A capa fica limpa. As setas para trocá-la e o tamanho dela agora ficam acima do título.",
+        "in": "1.61.0"
+      },
+      {
+        "text": "Quando você abre uma playlist do Traktor, as faixas que já estavam na lista recebem o BPM, o tom e as estrelas que faltavam.",
+        "in": "1.61.0"
+      },
+      {
+        "text": "Se uma faixa soa bem mas os picos passam do limite, agora você vê isso na hora como “Boa qualidade, pico alto”.",
+        "in": "1.61.0"
+      }
+    ]
+  },
+  {
     "version": "1.60",
     "date": "December 29, 2026",
     "title": "Prepare o próximo set com uma tecla",

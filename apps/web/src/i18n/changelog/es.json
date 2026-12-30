@@ -1,5 +1,52 @@
 [
   {
+    "version": "1.61",
+    "date": "30 de diciembre de 2026",
+    "title": "Recupera las pistas que perdieron su archivo",
+    "items": [
+      {
+        "text": "¿Moviste tu música de carpeta y tu programa DJ ya no la encuentra? Haz clic derecho en «Todas las pistas» y elige «Pistas sin archivo…». Le dices dónde buscar y Surco repara las que encuentra. Tus cues y tus playlists siguen en su sitio.",
+        "in": "1.61.0"
+      },
+      {
+        "text": "Ya puedes poner etiquetas y carátula a un MP4 sin convertirlo. El archivo sigue siendo el mismo, también si lleva vídeo.",
+        "in": "1.61.0"
+      },
+      {
+        "text": "Surco encuentra más duplicadas. Si dos pistas solo se diferencian en lo que va entre paréntesis en el título, las compara por el sonido. Tú decides cuál se queda.",
+        "in": "1.61.0"
+      },
+      {
+        "text": "Maximiza «Igualar volumen», «Reparación de vinilo», «Recorte de silencio» o «Calidad» y ocupan toda la ventana. La onda se ve grande, con la canción entera encima y los controles abajo.",
+        "in": "1.61.0"
+      },
+      {
+        "text": "«Igualar volumen» es más fácil de entender. Hay una sola fila de opciones y una frase que dice qué le pasará a la pista.",
+        "in": "1.61.0"
+      },
+      {
+        "text": "«Analizar», «Buscar etiquetas» y «Revisar» usan ahora las mismas pistas, las que ves o las que tengas seleccionadas. Pasa el ratón por el botón y te dice cuántas son.",
+        "in": "1.61.0"
+      },
+      {
+        "text": "Al aplicar un resultado de la búsqueda, los demás se quedan a la vista por si quieres otro.",
+        "in": "1.61.0"
+      },
+      {
+        "text": "La carátula se ve limpia. Las flechas para cambiarla y su tamaño van ahora encima del título.",
+        "in": "1.61.0"
+      },
+      {
+        "text": "Al abrir una playlist de Traktor, las pistas que ya tenías en la lista reciben el BPM, la tonalidad y las estrellas que les faltaban.",
+        "in": "1.61.0"
+      },
+      {
+        "text": "Si una pista suena bien pero sus picos se pasan, ahora lo lees de un vistazo como «Buena calidad, pico alto».",
+        "in": "1.61.0"
+      }
+    ]
+  },
+  {
     "version": "1.60",
     "date": "29 de diciembre de 2026",
     "title": "Prepara la próxima sesión con una tecla",

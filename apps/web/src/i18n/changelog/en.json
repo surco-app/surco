@@ -1,5 +1,52 @@
 [
   {
+    "version": "1.61",
+    "date": "December 30, 2026",
+    "title": "Bring back the tracks that lost their file",
+    "items": [
+      {
+        "text": "Moved your music to another folder and your DJ program can't find it? Right-click “All tracks” and choose “Tracks with no file…”. Tell Surco where to look and it repairs the ones it finds. Your cues and playlists stay where they were.",
+        "in": "1.61.0"
+      },
+      {
+        "text": "You can now add tags and artwork to an MP4 without converting it. It stays the same file, even if it has video.",
+        "in": "1.61.0"
+      },
+      {
+        "text": "Surco finds more duplicates. When two tracks only differ in what the title says in brackets, it compares how they sound. You decide which one stays.",
+        "in": "1.61.0"
+      },
+      {
+        "text": "Maximize “Loudness normalization”, “Vinyl repair”, “Silence trim” or “Quality” and they fill the window. You get a large waveform, with the whole song above it and the controls below.",
+        "in": "1.61.0"
+      },
+      {
+        "text": "“Loudness normalization” is easier to follow. There is one row of options and one sentence that says what will happen to the track.",
+        "in": "1.61.0"
+      },
+      {
+        "text": "“Analyze”, “Match” and “Review” now use the same tracks, the ones you see or the ones you have selected. Hover the button and it tells you how many.",
+        "in": "1.61.0"
+      },
+      {
+        "text": "When you apply a search result, the others stay in sight in case you want a different one.",
+        "in": "1.61.0"
+      },
+      {
+        "text": "The artwork has nothing on top of it. The arrows to change it and its size are now above the title.",
+        "in": "1.61.0"
+      },
+      {
+        "text": "When you open a Traktor playlist, tracks you already had in the list get the BPM, key and stars they were missing.",
+        "in": "1.61.0"
+      },
+      {
+        "text": "When a track sounds good but its peaks go too high, you now see it at a glance as “Good quality, high peak”.",
+        "in": "1.61.0"
+      }
+    ]
+  },
+  {
     "version": "1.60",
     "date": "December 29, 2026",
     "title": "Prepare your next set with one key",
