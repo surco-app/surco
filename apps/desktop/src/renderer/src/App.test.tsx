@@ -27317,8 +27317,18 @@ async function stageGroup(): Promise<void> {
   fireEvent.click(stage)
 }
 
+// Answers each save with what it holds after it, as the real one does.
+const keptSettings = () => {
+  let kept = settings()
+  return vi.fn<Api['saveSettings']>(async (patch) => {
+    kept = { ...kept, ...patch }
+    return kept
+  })
+}
+
 function reviewApi(over: Record<string, unknown> = {}): void {
   setApi({
+    saveSettings: keptSettings(),
     platform: 'darwin',
     pickFiles: vi.fn().mockResolvedValue(['/music/a.wav']),
     readTags: vi.fn().mockResolvedValue({ title: 'T', artist: 'A' }),
@@ -27402,6 +27412,86 @@ describe('App Music review', () => {
 
     expect(await screen.findAllByTestId('music-review-row')).toHaveLength(1)
     await waitFor(() => expect(screen.queryByTestId('app-notice')).toBeNull())
+  })
+
+  // The Undo outlives the review it was pressed in. A review opened since reads the same
+  // settings, so the group comes back there too, and its next ignore must not hide it again.
+  it('brings an ignored group back in a review opened since, and keeps it back', async () => {
+    reviewApi({
+      ...spellingFixture(),
+      loadMusicReview: vi
+        .fn()
+        .mockResolvedValue([
+          reviewEntry('0000000000000001', 'DJ Lara'),
+          reviewEntry('0000000000000002', 'DJ Lara'),
+          reviewEntry('0000000000000003', 'Dj Lara'),
+          reviewEntry('0000000000000004', 'Ana Sol'),
+          reviewEntry('0000000000000005', 'Ana Sol'),
+          reviewEntry('0000000000000006', 'ANA SOL'),
+        ]),
+    })
+    await renderApp()
+    const rowCount = () => screen.queryAllByTestId('music-review-row').length
+    const ignoreOne = () => {
+      fireEvent.click(screen.getByTestId('music-review-more'))
+      fireEvent.click(screen.getByTestId('music-review-ignore'))
+    }
+    runMenu('music-review')
+    await waitFor(() => expect(rowCount()).toBe(2))
+    ignoreOne()
+    await waitFor(() => expect(rowCount()).toBe(1))
+    fireEvent.click(screen.getByTestId('music-review-close'))
+    await waitFor(() => expect(screen.queryByTestId('music-review-close')).toBeNull())
+    runMenu('music-review')
+    await waitFor(() => expect(rowCount()).toBe(1))
+
+    fireEvent.click(await screen.findByTestId('app-notice-action'))
+    await waitFor(() => expect(rowCount()).toBe(2))
+    ignoreOne()
+    await waitFor(() => expect(rowCount()).toBe(1))
+    const saved = vi
+      .mocked(window.api.saveSettings)
+      .mock.calls.flatMap(([patch]) => (patch.musicReviewIgnored ? [patch.musicReviewIgnored] : []))
+    expect(saved.at(-1)).toHaveLength(saved[0].length)
+  })
+
+  // Both presses waited for a slow undo and then run with no render between them: the second
+  // must start from what the first saved, or it would hide that group again.
+  it('brings back two ignored groups whose undos waited together', async () => {
+    reviewApi({
+      ...spellingFixture(),
+      loadMusicReview: vi
+        .fn()
+        .mockResolvedValue([
+          reviewEntry('0000000000000001', 'DJ Lara'),
+          reviewEntry('0000000000000002', 'DJ Lara'),
+          reviewEntry('0000000000000003', 'Dj Lara'),
+          reviewEntry('0000000000000004', 'Ana Sol'),
+          reviewEntry('0000000000000005', 'Ana Sol'),
+          reviewEntry('0000000000000006', 'ANA SOL'),
+        ]),
+    })
+    await renderApp()
+    const rowCount = () => screen.queryAllByTestId('music-review-row').length
+    runMenu('music-review')
+    await waitFor(() => expect(rowCount()).toBe(2))
+    for (const left of [1, 0]) {
+      fireEvent.click(screen.getByTestId('music-review-more'))
+      fireEvent.click(screen.getByTestId('music-review-ignore'))
+      await waitFor(() => expect(rowCount()).toBe(left))
+    }
+    let finish = (): void => {}
+    const slow = () =>
+      new Promise<void>((resolve) => {
+        finish = resolve
+      })
+    act(() => void pushActionUndo({ undo: slow }))
+    fireEvent.click(screen.getByTestId('music-review-close'))
+    await waitFor(() => expect(screen.queryByTestId('music-review-close')).toBeNull())
+    for (let i = 0; i < 3; i++) fireEvent.keyDown(document.body, { key: 'z', metaKey: true })
+    await act(async () => finish())
+    runMenu('music-review')
+    await waitFor(() => expect(rowCount()).toBe(2))
   })
 
   // The review's batch is the screen's main action while it is open, so it takes the
@@ -27700,6 +27790,7 @@ const listApi = (over: Record<string, unknown> = {}) => {
     '/music/c.wav': { title: 'Charlie', artist: 'Dj Lara' },
   }
   setApi({
+    saveSettings: keptSettings(),
     pickFiles: vi.fn().mockResolvedValue(Object.keys(tags)),
     readTags: vi.fn(async (path: string) => tags[path]),
     properties: vi.fn().mockResolvedValue(null),

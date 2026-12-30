@@ -3822,6 +3822,14 @@ export default function App(): React.JSX.Element {
   })
   tracksViewRef.current = tracksView
   settingsRef.current = settings
+  // At once in the ref too: undos that waited their turn run one after another with no render in
+  // between, and each has to start from what the one before saved.
+  const editSettings = useStableCallback((change: (now: Settings) => Partial<Settings>): void => {
+    if (!settingsRef.current) return
+    const patch = change(settingsRef.current)
+    settingsRef.current = { ...settingsRef.current, ...patch }
+    saveSettings(patch)
+  })
   // Feed the snapshot to the background sweep so it can re-check ownership against each
   // match's canonical metadata (the sweep reads .current at apply time, not at render).
   libraryIndexRef.current = libraryIndex
@@ -6660,9 +6668,9 @@ export default function App(): React.JSX.Element {
     saveSettings({ matchingDismissed: [...(settings?.matchingDismissed ?? []), key] })
     // Takes back only this pair, so undoing an older dismissal leaves a newer one in place.
     toastReporter.reportUndo(tr('notices.suggestionDismissed'), () =>
-      saveSettings({
-        matchingDismissed: (settingsRef.current?.matchingDismissed ?? []).filter((k) => k !== key),
-      }),
+      editSettings((now) => ({
+        matchingDismissed: (now.matchingDismissed ?? []).filter((k) => k !== key),
+      })),
     )
   })
   const addMatchingPartner = useStableCallback((track: CollectionTrack) => {
@@ -9106,11 +9114,11 @@ export default function App(): React.JSX.Element {
                   ? settings?.listReviewIgnored
                   : settings?.musicReviewIgnored) ?? []
               }
-              saveIgnored={(keys) =>
-                void saveSettings(
+              saveIgnored={(change) =>
+                editSettings((now) =>
                   review?.source === 'list'
-                    ? { listReviewIgnored: keys }
-                    : { musicReviewIgnored: keys },
+                    ? { listReviewIgnored: change(now.listReviewIgnored) }
+                    : { musicReviewIgnored: change(now.musicReviewIgnored) },
                 )
               }
               onFilesChanged={onReviewFilesChanged}

@@ -53,7 +53,6 @@ import {
 } from '../lib/reviewSource'
 import { useToast } from '../lib/toastContext'
 import type { TrackItem } from '../types'
-import { useLatest } from './useLatest'
 import { useSameAudioPairs } from './useSameAudioPairs'
 
 export type ReviewFilter = 'all' | 'spelling' | 'duplicates' | 'damage' | 'incomplete' | 'staged'
@@ -335,6 +334,9 @@ export function pendingGroups(
   )
 }
 
+// A corrupt settings.json can hold anything.
+const keysOf = (saved: unknown): string[] => (Array.isArray(saved) ? saved : [])
+
 export function useMusicReview({
   source = musicSource,
   initialFilter,
@@ -348,7 +350,8 @@ export function useMusicReview({
   source?: ReviewSource
   initialFilter: ReviewFilter
   ignored: string[]
-  saveIgnored: (keys: string[]) => void
+  // Gets the keys as the settings hold them when it runs.
+  saveIgnored: (change: (saved: string[]) => string[]) => void
   onFilesChanged: (updates: ReviewedFileUpdate[]) => void
   onLibrariesRepointed?: () => void
   genreSeparator?: string
@@ -362,9 +365,7 @@ export function useMusicReview({
   const [filter, setFilter] = useState<ReviewFilter>(initialFilter)
   const [choices, setChoices] = useState<Record<string, string>>({})
   const [staged, setStaged] = useState<ReadonlySet<string>>(new Set())
-  const [hidden, setHidden] = useState<ReadonlySet<string>>(
-    () => new Set(Array.isArray(ignored) ? ignored : []),
-  )
+  const hidden = useMemo<ReadonlySet<string>>(() => new Set(keysOf(ignored)), [ignored])
   const [locations, setLocations] = useState<Record<string, string>>({})
   const [progress, setProgress] = useState<MusicReview['progress']>(null)
   const [phase, setPhase] = useState<ReviewPhase | null>(null)
@@ -691,33 +692,25 @@ export function useMusicReview({
     ],
   )
 
-  // Undo runs from a toast some renders later, so it reads the hidden set of that moment
-  // (a later ignore must stay hidden), not the one it closed over.
-  const latestIgnored = useLatest({ hidden, saveIgnored })
   const ignore = useCallback(
     (key: string) => {
-      const next = new Set(hidden)
       const added = (
         spelling.find((g) => g.key === key)?.parts.map((part) => part.key) ??
         ignores.get(key) ?? [key]
       ).filter((k) => !hidden.has(k))
-      for (const k of added) next.add(k)
-      setHidden(next)
-      saveIgnored([...next])
+      saveIgnored((saved) => [...new Set([...keysOf(saved), ...added])])
       release([key])
       setStaged((s) => {
         const copy = new Set(s)
         copy.delete(key)
         return copy
       })
-      reportUndo(t('musicReview.ignored'), () => {
-        const { hidden: now, saveIgnored: save } = latestIgnored.current
-        const back = new Set([...now].filter((k) => !added.includes(k)))
-        setHidden(back)
-        save([...back])
-      })
+      // It can run long after this review closed, with others ignored since that must stay so.
+      reportUndo(t('musicReview.ignored'), () =>
+        saveIgnored((saved) => keysOf(saved).filter((k) => !added.includes(k))),
+      )
     },
-    [hidden, saveIgnored, spelling, ignores, release, reportUndo, t, latestIgnored],
+    [hidden, saveIgnored, spelling, ignores, release, reportUndo, t],
   )
 
   const removals = useMemo<ReviewRemoval[]>(
