@@ -26,12 +26,19 @@ const pass = (ms: number): void => act(() => void vi.advanceTimersByTime(ms))
 const undo = (run = vi.fn()) => ({ label: 'Undo', run })
 // A browser says the release of the Tab key to the control it took the focus to.
 const tabTo = (el: HTMLElement): void => {
+  fireEvent.keyDown(document.activeElement as Element, { key: 'Tab' })
   act(() => el.focus())
   fireEvent.keyUp(el, { key: 'Tab' })
 }
 // The control keeps the focus of its window while the window has none.
-const leaveWindow = (): void => void fireEvent.blur(document.activeElement as Element)
-const returnToWindow = (): void => void fireEvent.focus(document.activeElement as Element)
+const leaveWindow = (): void => {
+  fireEvent.blur(document.activeElement as Element)
+  fireEvent.blur(window)
+}
+const returnToWindow = (): void => {
+  fireEvent.focus(window)
+  fireEvent.focus(document.activeElement as Element)
+}
 const press = (el: HTMLElement): void => {
   fireEvent.pointerEnter(el)
   fireEvent.pointerDown(el)
@@ -396,8 +403,65 @@ describe('ActionLine', () => {
     it('so a shortcut with Tab on a handed-back mark does not count as coming to it', () => {
       start()
       handBackToMark()
+      fireEvent.keyDown(mark, { key: 'Tab', ctrlKey: true })
       fireEvent.keyUp(mark, { key: 'Tab', ctrlKey: true })
       expectRunning()
+    })
+
+    it('so letting go of the modifier of that shortcut first does not count either', () => {
+      start()
+      handBackToMark()
+      fireEvent.keyDown(mark, { key: 'Tab', ctrlKey: true })
+      fireEvent.keyUp(mark, { key: 'Tab' })
+      expectRunning()
+    })
+
+    // Alt+Tab or Cmd+Tab with the modifier let go first: the window only sees the Tab go up.
+    it('so the Tab that brought the window back does not count, pressed in another app', () => {
+      start()
+      handBackToMark()
+      leaveWindow()
+      returnToWindow()
+      fireEvent.keyUp(mark, { key: 'Tab' })
+      expectRunning()
+    })
+
+    it('so a Tab pressed here and released in another app is forgotten', () => {
+      start()
+      handBackToMark()
+      fireEvent.keyDown(mark, { key: 'Tab' })
+      leaveWindow()
+      returnToWindow()
+      fireEvent.keyUp(mark, { key: 'Tab' })
+      expectRunning()
+    })
+
+    it('so a Tab released outside the line does not count for the next release', () => {
+      start()
+      const next = document.body.appendChild(document.createElement('button'))
+      tabTo(next)
+      act(() => mark.focus())
+      fireEvent.keyUp(mark, { key: 'Tab' })
+      expectRunning()
+      next.remove()
+    })
+
+    it('and listens to the window only while there is something to say', () => {
+      const added = vi.spyOn(window, 'addEventListener')
+      const removed = vi.spyOn(window, 'removeEventListener')
+      const of = (spy: typeof added | typeof removed): string[] =>
+        spy.mock.calls
+          .map(([type]) => type as string)
+          .filter((type) => ['keydown', 'keyup', 'blur'].includes(type))
+          .sort()
+      const { unmount } = render(<ActionLine store={store} />)
+      expect(of(added)).toEqual([])
+      act(() => void store.say({ text: 'short', tone: 'plain' }))
+      expect(of(added)).toEqual(['blur', 'keydown', 'keyup'])
+      unmount()
+      expect(of(removed)).toEqual(['blur', 'keydown', 'keyup'])
+      added.mockRestore()
+      removed.mockRestore()
     })
   })
 

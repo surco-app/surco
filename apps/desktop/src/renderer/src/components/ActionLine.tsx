@@ -70,6 +70,33 @@ function Line({ store, state }: { store: ActionLineStore; state: State }): React
   }, [handBack, readFocus])
   // biome-ignore lint/correctness/useExhaustiveDependencies: a new state is what may have taken a button away.
   useEffect(readAgain, [state])
+  // The Tab key is released where it took the focus, so that is what tells that a person came.
+  // Only a Tab pressed in this window: the one of Alt+Tab or Cmd+Tab may be released here too,
+  // with the modifier already up.
+  useEffect(() => {
+    let tabDown = false
+    const onDown = (e: KeyboardEvent): void => {
+      if (e.key === 'Tab') tabDown = !e.ctrlKey && !e.altKey && !e.metaKey
+    }
+    const onUp = (e: KeyboardEvent): void => {
+      if (e.key !== 'Tab') return
+      if (tabDown && rootRef.current?.contains(document.activeElement)) {
+        setTabbedTo(document.activeElement)
+      }
+      tabDown = false
+    }
+    const forget = (): void => {
+      tabDown = false
+    }
+    window.addEventListener('keydown', onDown, true)
+    window.addEventListener('keyup', onUp, true)
+    window.addEventListener('blur', forget)
+    return () => {
+      window.removeEventListener('keydown', onDown, true)
+      window.removeEventListener('keyup', onUp, true)
+      window.removeEventListener('blur', forget)
+    }
+  }, [])
 
   const words = message ? text(message.text) : ''
   // A warning says what was left out, so it waits to be closed like a failure.
@@ -113,12 +140,6 @@ function Line({ store, state }: { store: ActionLineStore; state: State }): React
       onBlur={(e) => {
         onBlur(e)
         readFocus()
-      }}
-      // The key is released where it took the focus, so this is what tells that a person came.
-      onKeyUp={(e) => {
-        if (e.key === 'Tab' && !e.ctrlKey && !e.altKey && !e.metaKey) {
-          setTabbedTo(document.activeElement)
-        }
       }}
       className="relative flex min-w-0 items-center text-xs text-fg"
     >
