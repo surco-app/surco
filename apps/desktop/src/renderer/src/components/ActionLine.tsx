@@ -16,6 +16,7 @@ import { LAYER } from '../lib/layers'
 import { useModalOpen } from '../lib/modalPresence'
 import { GRADE_MARK } from './LoudnessReadout'
 import { Tooltip } from './Tooltip'
+import { isReturningFocus, useFocusHandBack } from './useFocusTrap'
 
 const COPIED_FEEDBACK_MS = 1500
 
@@ -47,7 +48,9 @@ function Line({ store, state }: { store: ActionLineStore; state: State }): React
   const { message, failures } = state
   const newest = failures.at(-1)
   const rootRef = useRef<HTMLDivElement>(null)
+  const markRef = useRef<HTMLButtonElement>(null)
   const textRef = useRef<HTMLSpanElement>(null)
+  const { held, handBack } = useFocusHandBack(markRef)
   const [hovered, setHovered] = useState(false)
   const [focused, setFocused] = useState(false)
   const pointerAt = useRef<Element | null>(null)
@@ -55,9 +58,10 @@ function Line({ store, state }: { store: ActionLineStore; state: State }): React
   // read again after anything in the line may have gone.
   const readAgain = useCallback(() => {
     const root = rootRef.current
-    setFocused(!!root?.contains(document.activeElement))
+    handBack()
+    setFocused((was) => was && !!root?.contains(document.activeElement))
     setHovered(!!root?.contains(pointerAt.current))
-  }, [])
+  }, [handBack])
   // biome-ignore lint/correctness/useExhaustiveDependencies: a new state is what may have taken a button away.
   useEffect(readAgain, [state])
 
@@ -99,8 +103,13 @@ function Line({ store, state }: { store: ActionLineStore; state: State }): React
         pointerAt.current = null
         setHovered(false)
       }}
-      onFocus={() => setFocused(true)}
+      onFocus={(e) => {
+        held.current = e.target
+        // Handed back by the app, nobody is reading: the message still has to leave.
+        setFocused(!isReturningFocus())
+      }}
       onBlur={(e) => {
+        held.current = null
         if (!e.currentTarget.contains(e.relatedTarget)) setFocused(false)
       }}
       className="relative flex min-w-0 items-center text-xs text-fg"
@@ -110,6 +119,7 @@ function Line({ store, state }: { store: ActionLineStore; state: State }): React
           store={store}
           failures={failures}
           shrunk={message !== null}
+          markRef={markRef}
           onToggled={readAgain}
         />
       )}
@@ -198,18 +208,19 @@ function Failures({
   store,
   failures,
   shrunk,
+  markRef,
   onToggled,
 }: {
   store: ActionLineStore
   failures: LineFailure[]
   shrunk: boolean
+  markRef: React.RefObject<HTMLButtonElement | null>
   onToggled: () => void
 }): React.JSX.Element {
   const { t: tr } = useTranslation()
   const text = useLineText()
   const [open, setOpen] = useState(false)
   const keyed = useKeyedChange(open)
-  const buttonRef = useRef<HTMLButtonElement>(null)
   const menuRef = useRef<HTMLDivElement>(null)
   const textRef = useRef<HTMLSpanElement>(null)
 
@@ -222,7 +233,7 @@ function Failures({
     }
     const onPointer = (e: PointerEvent): void => {
       const at = e.target as Node
-      if (!buttonRef.current?.contains(at) && !menuRef.current?.contains(at)) setOpen(false)
+      if (!markRef.current?.contains(at) && !menuRef.current?.contains(at)) setOpen(false)
     }
     document.addEventListener('keydown', onKey)
     document.addEventListener('pointerdown', onPointer)
@@ -230,7 +241,7 @@ function Failures({
       document.removeEventListener('keydown', onKey)
       document.removeEventListener('pointerdown', onPointer)
     }
-  }, [open])
+  }, [open, markRef])
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: the line has to know when its menu went.
   useEffect(onToggled, [open, onToggled])
@@ -242,7 +253,7 @@ function Failures({
   return (
     <>
       <button
-        ref={buttonRef}
+        ref={markRef}
         type="button"
         data-testid="action-line-failure"
         aria-expanded={open}

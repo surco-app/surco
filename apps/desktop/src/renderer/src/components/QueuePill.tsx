@@ -1,12 +1,13 @@
 import { Clock, Loader2 } from 'lucide-react'
 import type React from 'react'
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { RekordboxQueueState } from '../../../shared/types'
 import { FLOAT_SURFACE } from '../lib/floatSurface'
 import { partText, pillCount, pillText, type QueueWords } from '../lib/rekordboxQueueText'
 import { GRADE_MARK } from './LoudnessReadout'
 import { Tooltip } from './Tooltip'
+import { returnFocusTo, useFocusHandBack } from './useFocusTrap'
 
 export interface ProgramQueue {
   testid: string
@@ -23,6 +24,10 @@ export function QueuePill({ queues }: { queues: ProgramQueue[] }): React.JSX.Ele
   const { t: tr } = useTranslation()
   const [open, setOpen] = useState(false)
   const rootRef = useRef<HTMLDivElement>(null)
+  const pillRef = useRef<HTMLButtonElement>(null)
+  const { held, handBack } = useFocusHandBack(pillRef)
+  // After every render: the menu may have closed, or a program in it run out of changes.
+  useLayoutEffect(handBack)
 
   useEffect(() => {
     if (!open) return
@@ -56,8 +61,19 @@ export function QueuePill({ queues }: { queues: ProgramQueue[] }): React.JSX.Ele
   const halted = waiting.some(({ queue }) => queue.state.halted)
   const writing = waiting.some(({ queue }) => queue.state.writing)
   return (
-    <div ref={rootRef} className="relative">
+    // biome-ignore lint/a11y/noStaticElementInteractions: it only remembers which of its buttons has the focus.
+    <div
+      ref={rootRef}
+      onFocus={(e) => {
+        held.current = e.target
+      }}
+      onBlur={() => {
+        held.current = null
+      }}
+      className="relative"
+    >
       <button
+        ref={pillRef}
         type="button"
         data-testid="queue-pill"
         aria-expanded={open}
@@ -116,6 +132,19 @@ function QueuePart({
   const { t: tr } = useTranslation()
   const [confirming, setConfirming] = useState(false)
   const titleId = useId()
+  // Discard and its question take each other's place, so the focus goes to what replaced the
+  // button pressed: first the answer that keeps everything.
+  const swapped = useRef(false)
+  const swapRef = useRef<HTMLButtonElement>(null)
+  const ask = (asking: boolean): void => {
+    swapped.current = true
+    setConfirming(asking)
+  }
+  // biome-ignore lint/correctness/useExhaustiveDependencies: it is the change that swaps the buttons.
+  useLayoutEffect(() => {
+    if (swapped.current) returnFocusTo(swapRef.current)
+    swapped.current = false
+  }, [confirming])
   return (
     <section
       data-testid={`${testid}-part`}
@@ -154,9 +183,10 @@ function QueuePart({
           <p className="mb-2 px-1.5 text-fg-muted">{tr(words.discardConfirm)}</p>
           <div className="flex justify-end gap-2">
             <button
+              ref={swapRef}
               type="button"
               data-testid={`${testid}-discard-no`}
-              onClick={() => setConfirming(false)}
+              onClick={() => ask(false)}
               className="press rounded px-2 py-1 text-fg-muted hover:bg-[var(--color-hover)]"
             >
               {tr('rekordboxQueue.discardNo')}
@@ -177,9 +207,10 @@ function QueuePart({
       ) : (
         <div className="mt-2 flex justify-end gap-2 text-xs">
           <button
+            ref={swapRef}
             type="button"
             data-testid={`${testid}-discard`}
-            onClick={() => setConfirming(true)}
+            onClick={() => ask(true)}
             className="press rounded px-2 py-1 text-fg-muted hover:bg-[var(--color-hover)]"
           >
             {tr('rekordboxQueue.discard')}

@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest'
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { useState } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import '../i18n'
 import type { RekordboxQueueState } from '../../../shared/types'
@@ -267,6 +268,82 @@ describe('QueuePill', () => {
     fireEvent.click(screen.getByTestId('queue-pill'))
     fireEvent.keyDown(document, { key: 'Escape' })
     expect(screen.queryByTestId('queue-menu')).toBeNull()
+  })
+
+  // Left on the page, the keyboard would start again from the top of the window.
+  it('gives the focus back to the pill when the menu closes from inside', () => {
+    const queue = queueOf(STATE)
+    const { rerender } = render(<QueuePill queues={[queue]} />)
+    for (const close of [
+      () => fireEvent.keyDown(document, { key: 'Escape' }),
+      () => fireEvent.click(screen.getByTestId('rekordbox-queue-apply')),
+    ]) {
+      fireEvent.click(screen.getByTestId('queue-pill'))
+      act(() => screen.getByTestId('rekordbox-queue-apply').focus())
+      // The queue moves on while the menu is read, and the focus is still known.
+      rerender(<QueuePill queues={[{ ...queue }]} />)
+      close()
+      expect(screen.queryByTestId('queue-menu')).toBeNull()
+      expect(screen.getByTestId('queue-pill')).toHaveFocus()
+    }
+  })
+
+  it('gives the focus back to the pill when the program it was on has nothing left', () => {
+    const rekordbox = queueOf(STATE)
+    const engine = queueOf(STATE, 'engine-queue', ENGINE_QUEUE_WORDS)
+    const { rerender } = render(<QueuePill queues={[rekordbox, engine]} />)
+    fireEvent.click(screen.getByTestId('queue-pill'))
+    act(() => screen.getByTestId('engine-queue-apply').focus())
+    rerender(<QueuePill queues={[rekordbox, { ...engine, state: EMPTY }]} />)
+    expect(screen.getByTestId('queue-menu')).toBeInTheDocument()
+    expect(screen.getByTestId('queue-pill')).toHaveFocus()
+  })
+
+  it('takes the focus to the answer that keeps everything, and back to Discard', () => {
+    setup()
+    fireEvent.click(screen.getByTestId('queue-pill'))
+    const discard = screen.getByTestId('rekordbox-queue-discard')
+    act(() => discard.focus())
+    fireEvent.click(discard)
+    expect(screen.getByTestId('rekordbox-queue-discard-no')).toHaveFocus()
+    fireEvent.click(screen.getByTestId('rekordbox-queue-discard-no'))
+    expect(screen.getByTestId('rekordbox-queue-discard')).toHaveFocus()
+  })
+
+  it('leaves the focus alone when a press on an empty place had already taken it', () => {
+    setup()
+    fireEvent.click(screen.getByTestId('queue-pill'))
+    const apply = screen.getByTestId('rekordbox-queue-apply')
+    act(() => apply.focus())
+    act(() => apply.blur())
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(document.body).toHaveFocus()
+  })
+
+  // React says no blur when a field that opens with the focus arrives as the button goes.
+  it('leaves the focus with a field that opens as the menu closes', () => {
+    function Opening(): React.JSX.Element {
+      const [asked, setAsked] = useState(false)
+      return (
+        <>
+          {/* biome-ignore lint/a11y/noAutofocus: it is the case under test. */}
+          {asked && <input data-testid="field" autoFocus />}
+          <QueuePill queues={[{ ...queueOf(STATE), onApplyNow: () => setAsked(true) }]} />
+        </>
+      )
+    }
+    render(<Opening />)
+    fireEvent.click(screen.getByTestId('queue-pill'))
+    act(() => screen.getByTestId('rekordbox-queue-apply').focus())
+    fireEvent.click(screen.getByTestId('rekordbox-queue-apply'))
+    expect(screen.getByTestId('field')).toHaveFocus()
+  })
+
+  it('does not take the focus when its menu opens', () => {
+    setup()
+    act(() => screen.getByTestId('queue-pill').focus())
+    fireEvent.click(screen.getByTestId('queue-pill'))
+    expect(screen.getByTestId('queue-pill')).toHaveFocus()
   })
 
   it('closes the menu on a pointer press outside it but not inside', () => {

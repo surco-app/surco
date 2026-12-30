@@ -292,6 +292,20 @@ describe('ActionLine', () => {
     })
   })
 
+  it('the clock runs again when the failure whose mark had the focus is settled', () => {
+    render(<ActionLine store={store} />)
+    act(() => {
+      store.fail({ key: 'f', text: 'it broke' })
+      store.say({ text: 'short', tone: 'plain' })
+    })
+    act(() => screen.getByTestId('action-line-failure').focus())
+    pass(6000)
+    act(() => store.settle('f'))
+    expect(store.getState().message).not.toBeNull()
+    pass(6000)
+    expect(store.getState().message).toBeNull()
+  })
+
   it('the clock stays stopped when the menu closes under a pointer that is still on the mark', () => {
     render(<ActionLine store={store} />)
     act(() => {
@@ -303,6 +317,62 @@ describe('ActionLine', () => {
     fireEvent.click(screen.getByTestId('action-line-failure'))
     pass(20000)
     expect(store.getState().message).not.toBeNull()
+  })
+
+  // Left on the page, the keyboard would start again from the top of the window.
+  describe('gives the focus back to the mark, so the keyboard keeps its place', () => {
+    const fail = (): void => {
+      render(<ActionLine store={store} />)
+      act(() => {
+        store.fail({ key: 'f', text: 'it broke' })
+        store.fail({ key: 'g', text: 'it broke too' })
+      })
+    }
+
+    it('when Escape closes the menu from inside', () => {
+      fail()
+      const [copy] = within(openMenu()).getAllByTestId('action-line-copy')
+      act(() => copy.focus())
+      fireEvent.keyDown(document, { key: 'Escape' })
+      expect(screen.getByTestId('action-line-failure')).toHaveFocus()
+    })
+
+    it('when a failure is closed in the menu and another is left', () => {
+      fail()
+      const [close] = within(openMenu()).getAllByTestId('action-line-close')
+      act(() => close.focus())
+      fireEvent.click(close)
+      expect(screen.getByTestId('action-line-failures')).toBeInTheDocument()
+      expect(screen.getByTestId('action-line-failure')).toHaveFocus()
+    })
+
+    it('when a message takes the place of the button that had it', () => {
+      fail()
+      act(() => screen.getByTestId('action-line-close').focus())
+      act(() => void store.say({ text: 'short', tone: 'plain' }))
+      expect(screen.queryByTestId('action-line-close')).toBeNull()
+      expect(screen.getByTestId('action-line-failure')).toHaveFocus()
+    })
+
+    it('but not when it had already gone somewhere else', () => {
+      fail()
+      const [copy] = within(openMenu()).getAllByTestId('action-line-copy')
+      const elsewhere = document.body.appendChild(document.createElement('button'))
+      act(() => copy.focus())
+      act(() => elsewhere.focus())
+      fireEvent.keyDown(document, { key: 'Escape' })
+      expect(elsewhere).toHaveFocus()
+      elsewhere.remove()
+    })
+
+    it('but not when a press on an empty place had already taken it', () => {
+      fail()
+      const [copy] = within(openMenu()).getAllByTestId('action-line-copy')
+      act(() => copy.focus())
+      act(() => copy.blur())
+      fireEvent.keyDown(document, { key: 'Escape' })
+      expect(document.body).toHaveFocus()
+    })
   })
 
   it('shows the whole text on hover only when the bar cuts it', () => {

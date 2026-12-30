@@ -1,5 +1,5 @@
 import type React from 'react'
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { FOCUSABLE } from '../lib/keymap'
 import { enterModal } from '../lib/modalPresence'
 
@@ -18,6 +18,22 @@ export function returnFocusTo(el: HTMLElement | null | undefined): void {
   } finally {
     returningFocus = false
   }
+}
+
+// A control that goes away with the focus in it leaves it on the page, and the keyboard starts
+// again from the top. `held` is what has the focus now, for the place to keep up to date;
+// `handBack` takes the focus to `to` if that has gone and nothing else took it.
+export function useFocusHandBack(to: React.RefObject<HTMLElement | null>): {
+  held: React.RefObject<Element | null>
+  handBack: () => void
+} {
+  const held = useRef<Element | null>(null)
+  const handBack = useCallback(() => {
+    if (!held.current || held.current.isConnected) return
+    held.current = null
+    if (document.activeElement === document.body) returnFocusTo(to.current)
+  }, [to])
+  return { held, handBack }
 }
 
 const FOCUSABLE_SELECTOR = FOCUSABLE.join(', ')
