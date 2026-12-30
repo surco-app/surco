@@ -161,6 +161,32 @@ describe('ActionLine', () => {
     act(() => leave())
   })
 
+  // The section at full window was already the open window, so one more says nothing new by
+  // itself: what tells is that the line went out of reach.
+  it('the clock waits when a window opens over the section the line is drawn in', () => {
+    const { container } = render(<ActionLine store={store} />)
+    let leaveSection = (): void => {}
+    let leaveDialog = (): void => {}
+    act(() => {
+      leaveSection = enterModal()
+      store.say({ text: 'short', tone: 'plain' })
+    })
+    pass(5000)
+    container.setAttribute('inert', '')
+    act(() => {
+      leaveDialog = enterModal()
+    })
+    pass(60_000)
+    expect(store.getState().message).not.toBeNull()
+    container.removeAttribute('inert')
+    act(() => leaveDialog())
+    pass(999)
+    expect(store.getState().message).not.toBeNull()
+    pass(1)
+    expect(store.getState().message).toBeNull()
+    act(() => leaveSection())
+  })
+
   it('a message with an action never leaves on its own', () => {
     render(<ActionLine store={store} />)
     act(() => void store.say({ text: 'removed', tone: 'done', action: undo() }))

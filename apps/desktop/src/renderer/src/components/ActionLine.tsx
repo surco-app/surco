@@ -13,7 +13,7 @@ import {
 import { SECONDARY_BUTTON_SMALL } from '../lib/buttons'
 import { MENU_SURFACE } from '../lib/floatSurface'
 import { LAYER } from '../lib/layers'
-import { useModalOpen } from '../lib/modalPresence'
+import { useBehindModal } from '../lib/modalPresence'
 import { GRADE_MARK } from './LoudnessReadout'
 import { Tooltip } from './Tooltip'
 import { useFocusHandBack } from './useFocusTrap'
@@ -108,20 +108,18 @@ function Line({ store, state }: { store: ActionLineStore; state: State }): React
   useEffect(() => {
     remaining.current = duration
   }, [id, duration])
-  const modalOpen = useModalOpen()
-  const paused = hovered || tabbedTo !== null
+  // Behind an open window nobody can read it.
+  const covered = useBehindModal(rootRef)
+  const paused = covered || hovered || tabbedTo !== null
   useEffect(() => {
     if (id === null || paused) return
-    // Behind an open window nobody can read it. A section at full window counts as one too,
-    // but there the line is drawn inside.
-    if (modalOpen && rootRef.current?.closest('[inert]')) return
     const started = Date.now()
     const timer = setTimeout(() => store.leave(id), remaining.current)
     return () => {
       clearTimeout(timer)
       remaining.current -= Date.now() - started
     }
-  }, [id, paused, modalOpen, store])
+  }, [id, paused, store])
 
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: it only learns that the line is being read; every control in it is a real button.
