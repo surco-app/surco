@@ -24060,6 +24060,75 @@ describe('App keyboard navigation', () => {
       await waitFor(() => expect(titles()).toEqual(['One', 'Two', 'Four', 'Five', 'Six', 'Seven']))
     })
 
+    // Converting a track sends its file to Originals, and the other row of that file leaves with
+    // it, for good and by nobody's hand.
+    it('puts a row back in its place when converting a track took the other row of its file since', async () => {
+      const names = ['One', 'Two', 'Two again', 'Four', 'Five', 'Six']
+      const paths = ['1.wav', '2.wav', '2.WAV', '4.wav', '5.wav', '6.wav'].map((n) => `/music/${n}`)
+      const processTrack = vi.fn<Api['processTrack']>().mockResolvedValue({
+        outputPath: '/out/2.aiff',
+        inPlace: false,
+        sourceRetired: true,
+      })
+      setApi({
+        platform: 'darwin',
+        processTrack,
+        pickFiles: vi.fn().mockResolvedValue(paths),
+        readTags: vi.fn(async (path: string) => ({
+          title: names[paths.indexOf(path)],
+          artist: 'DJ',
+        })),
+      })
+      await renderApp()
+      fireEvent.click(await screen.findByTestId('add-files'))
+      await waitFor(() => expect(titles()).toEqual(names))
+      await pick('Five')
+      fireEvent.keyDown(window, { key: 'Backspace', metaKey: true })
+      await waitFor(() => expect(titles()).not.toContain('Five'))
+      await pick('Two')
+      await waitFor(() => expect(screen.getByTestId('process-btn')).toBeEnabled())
+      fireEvent.click(screen.getByTestId('process-btn'))
+      await waitFor(() => expect(titles()).toEqual(['One', 'Two', 'Four', 'Six']))
+      fireEvent.keyDown(document.body, { key: 'z', metaKey: true })
+      await waitFor(() => expect(titles()).toHaveLength(5))
+      expect(titles()).toEqual(['One', 'Two', 'Four', 'Five', 'Six'])
+    })
+
+    // Taken out of Files, row 2 stays for the playlist that lists it, still counted by the
+    // removals after it. In the Trash it goes from those, and once from the ones before.
+    it('puts rows back in their place when a track kept for its playlist went to the Trash since', async () => {
+      const names = ['One', 'Two', 'Three', 'Four', 'Five', 'Six']
+      setApi({
+        ...factoryWith('/music/2.wav'),
+        pickFiles: vi.fn().mockResolvedValue(names.map((_, i) => `/music/${i + 1}.wav`)),
+        readTags: vi.fn(async (path: string) => ({
+          title: names[Number(path.slice(7, 8)) - 1],
+          artist: 'DJ',
+        })),
+      })
+      await renderApp()
+      fireEvent.click(await screen.findByTestId('add-files'))
+      await waitFor(() => expect(titles()).toEqual(names))
+      fireEvent.click(await screen.findByTestId('source-rail-rekordbox'))
+      fireEvent.click(await screen.findByTestId('source-node-f'))
+      await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
+      fireEvent.click(screen.getByTestId('source-rail-tracks'))
+      await waitFor(() => expect(titles()).toEqual(names))
+      await remove('Four')
+      await clear('One')
+      await remove('Two')
+      await clear('Six')
+      await remove('Three')
+      await trashFromFactory()
+      await waitFor(() => expect(titles()).toEqual(['One', 'Five', 'Six']))
+      undoKey()
+      await waitFor(() => expect(titles()).toEqual(['One', 'Three', 'Five', 'Six']))
+      undoKey()
+      undoKey()
+      undoKey()
+      await waitFor(() => expect(titles()).toEqual(['One', 'Three', 'Four', 'Five', 'Six']))
+    })
+
     it('puts the rows of two removals back in place when several tracks went to the Trash since', async () => {
       const names = ['One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven']
       setApi({

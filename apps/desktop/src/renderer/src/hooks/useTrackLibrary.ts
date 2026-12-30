@@ -138,6 +138,11 @@ interface PendingRow {
   onAnswered?: () => void
 }
 
+export interface LeftRow {
+  id: string
+  at: number
+}
+
 interface Params {
   // The library owns the selection consequences of its operations (deselect on remove,
   // id swap on start-over, first-track pick on import) through App's setter.
@@ -150,6 +155,9 @@ interface Params {
   // is a decision about the batch as a whole (see revokeDisplacedCovers). A lone removal
   // is simply a batch of one.
   onRemove: (tracks: TrackItem[]) => void
+  // Every row that leaves the list, whoever takes it out and even in the middle of an import, with
+  // the place it had: whoever counts places in the list has to hear of each one.
+  onLeave?: (left: LeftRow[]) => void
   onClear: (tracks: TrackItem[]) => void
   // Fired once a fresh import's metadata read lands, with the read-merged track —
   // App gates the auto-match opt-in on it.
@@ -275,6 +283,7 @@ export function useTrackLibrary({
   setSelection,
   onForget,
   onRemove,
+  onLeave,
   onClear,
   onMetaLoaded,
   onDuplicatesSkipped,
@@ -355,6 +364,12 @@ export function useTrackLibrary({
   // registry-cleanup callback is recreated every render; the ref bridges the two.
   const onRemoveRef = useRef(onRemove)
   onRemoveRef.current = onRemove
+  const onLeaveRef = useRef(onLeave)
+  onLeaveRef.current = onLeave
+  const tellLeft = useCallback((before: TrackItem[], gone: ReadonlySet<string>): void => {
+    const left = before.flatMap(({ id }, at) => (gone.has(id) ? [{ id, at }] : []))
+    if (left.length > 0) onLeaveRef.current?.(left)
+  }, [])
   // Same bridge for the read callback: an import's workers outlive the render that
   // started them, and App's callback gates on the settings of the render it came from.
   const onMetaLoadedRef = useRef(onMetaLoaded)
@@ -1728,11 +1743,12 @@ export function useTrackLibrary({
         if (removed.outputPath) ignoredPaths.current.add(removed.outputPath)
         if (!stays) {
           settleAll([id])
+          tellLeft(tracksRef.current, new Set([id]))
           onRemoveRef.current([removed])
         }
       }
     },
-    [setSelection, settleAll],
+    [setSelection, settleAll, tellLeft],
   )
 
   // Drops a subset of rows from the list (the selection, or the filtered-visible set) —
@@ -1753,8 +1769,9 @@ export function useTrackLibrary({
         list.flatMap((t) =>
           stays.has(t.id) ? [{ ...t, inFiles: false }] : drop.has(t.id) ? [] : [t],
         )
+      const before = tracksRef.current
       // At once in the ref too: new cuts can put another file at the path of one that leaves.
-      tracksRef.current = without(tracksRef.current)
+      tracksRef.current = without(before)
       setTracks(without)
       setSelection((s) => ({
         ids: s.ids.filter((id) => !drop.has(trackIdOfKey(id))),
@@ -1765,9 +1782,10 @@ export function useTrackLibrary({
         if (track.outputPath) ignoredPaths.current.add(track.outputPath)
       }
       settleAll(removed.map((t) => t.id))
+      tellLeft(before, new Set(removed.map((t) => t.id)))
       onRemoveRef.current(removed)
     },
-    [setSelection, settleAll],
+    [setSelection, settleAll, tellLeft],
   )
 
   // A row read under a date remembered from last launch shows the file as it was then; the
@@ -1863,6 +1881,7 @@ export function useTrackLibrary({
     setTracks([])
     setSelection({ ids: [], anchor: null })
     ignoredPaths.current.clear()
+    tellLeft(cleared, new Set(cleared.map((t) => t.id)))
     onClearRef.current(cleared)
   }
 
@@ -1896,8 +1915,10 @@ export function useTrackLibrary({
   // would put rows in the crate that look like tracks with no metadata. Rows already read are
   // finished work and stay — cancel means "stop working", not "undo".
   function dropUnread(unread: ReadonlySet<string>): void {
-    tracksRef.current = tracksRef.current.filter((t) => !unread.has(t.id))
+    const before = tracksRef.current
+    tracksRef.current = before.filter((t) => !unread.has(t.id))
     setTracks((prev) => prev.filter((t) => !unread.has(t.id)))
+    tellLeft(before, unread)
   }
 
   function cancelImport(): void {

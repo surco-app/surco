@@ -215,7 +215,7 @@ import { useSmartTree } from './hooks/useSmartTree'
 import { readAllTracksOf, readPlaylistAfresh, useSourceBrowser } from './hooks/useSourceBrowser'
 import { cachedSpectrumOf, spectrogramOptions } from './hooks/useSpectrogram'
 import { useStableCallback } from './hooks/useStableCallback'
-import { useTrackLibrary } from './hooks/useTrackLibrary'
+import { type LeftRow, useTrackLibrary } from './hooks/useTrackLibrary'
 import { useTrackProcessing } from './hooks/useTrackProcessing'
 import { useTracksView, type ViewCacheEntry } from './hooks/useTracksView'
 import { useTriageFilters } from './hooks/useTriageFilters'
@@ -1421,6 +1421,7 @@ export default function App(): React.JSX.Element {
   const removalSeq = useRef(0)
   // The songs new cuts took out of the list, while the cuts can be undone.
   const recutTaken = useRef<TakenRows[]>([])
+  const closePlacesLeft = useRef((_left: LeftRow[]): void => {})
   const heldCovers = () => [...metaUndo.heldCovers(), ...listUndoCovers.current.flat()]
   const replacedEntries = useReplacedTracks()
   const preparedLists = usePreparedLists()
@@ -1538,6 +1539,7 @@ export default function App(): React.JSX.Element {
         ...heldCovers(),
       ])
     },
+    onLeave: (left) => closePlacesLeft.current(left),
     // A row leaving the list also evicts its probe results from the session-long
     // query cache, where the spectrogram image would otherwise be retained until quit.
     onRemove: (removed) => {
@@ -3115,14 +3117,15 @@ export default function App(): React.JSX.Element {
       gone,
     )
   }
-  const removeForGood = (ids: string[], everywhere?: boolean): void => {
-    const before = tracksRef.current
-    removeTracks(ids, everywhere)
-    const left = new Set(tracksRef.current.map((t) => t.id))
+  // A row a removal gives back stood in every list the older ones counted, so it closes a place
+  // only in the ones made since. From the bottom up, so that a place closed moves none of those
+  // still to close.
+  closePlacesLeft.current = (left) => {
     const newestFirst = takenNewestFirst()
-    // From the bottom up, so that a place closed moves none of those still to close.
-    for (const [at, t] of [...before.entries()].reverse())
-      if (!left.has(t.id)) closePlace(newestFirst, at)
+    for (const { id, at } of left.toReversed()) {
+      const holder = newestFirst.findIndex(({ rows }) => rows.some((row) => row.id === id))
+      closePlace(holder === -1 ? newestFirst : newestFirst.slice(0, holder), at)
+    }
   }
   // Takes rows whose files are gone out of the removals that could still be undone, as if they
   // had never been in the list: every place counted with one of them standing moves up by one,
@@ -3144,8 +3147,10 @@ export default function App(): React.JSX.Element {
     const gone = new Set(
       tracksRef.current.filter((t) => ids.includes(t.id)).map((t) => t.inputPath),
     )
+    // Out of the list first. A row taken out of Files and kept for its playlist is in a removal
+    // too: with that one pruned before, its place would close twice in the older ones.
+    removeTracks(ids, everywhere)
     pruneRemovals((t) => gone.has(t.inputPath))
-    removeForGood(ids, everywhere)
   })
   const trashKept = useRef<{
     kept: { track: TrackItem; backupId: string }[]
@@ -5251,7 +5256,7 @@ export default function App(): React.JSX.Element {
               updateTrack(row.id, { inputPath: now, fileName: parseFileName(now).fileName })
             return []
           })
-          removeForGood(gone, true)
+          removeTracks(gone, true)
           const deleted = new Set(newIds.filter((_, i) => !at.has(paths[i]) && !isDelivered(i)))
           pruneRemovals((t) => deleted.has(t.id))
           // What waited for the new songs to be read would land on the old ones at their paths.
