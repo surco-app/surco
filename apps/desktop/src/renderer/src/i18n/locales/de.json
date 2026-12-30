@@ -1022,6 +1022,7 @@
     "propModified": "Geändert",
     "qualityTitle": "Audioqualität",
     "qualityGood": "Gute Qualität",
+    "qualityGoodPeakOver": "Gute Qualität, hoher Peak",
     "qualityNoAudio": "Kein Audio",
     "qualityFactNoCutoff": "Cutoff nicht lesbar",
     "qualityFactSilent": "Kein Signal",

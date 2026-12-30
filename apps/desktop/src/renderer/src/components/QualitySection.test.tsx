@@ -1655,6 +1655,102 @@ describe('a track with no signal', () => {
   })
 })
 
+// "Good quality" speaks of the spectrum alone, and a green dot over a peak in red read as a
+// contradiction.
+describe('a good spectrum with a peak over 0', () => {
+  const GOOD = { image: '', cutoffHz: 21000, sampleRateHz: 44100, processed: false }
+  const LEVELS = {
+    integratedLufs: -9.7,
+    lra: 8.3,
+    channelBalanceDb: 0.1,
+    dcOffset: 0,
+    crestDb: 11.6,
+    noiseFloorDb: null,
+  }
+  function mount(
+    loudness: () => Promise<unknown>,
+    spectrum: object = GOOD,
+    showLoudness = true,
+    client = createQueryClient(),
+    open = true,
+  ) {
+    ;(window as unknown as { api: unknown }).api = {
+      spectrogram: vi.fn().mockResolvedValue(spectrum),
+      loudness,
+      cancelAnalysis: vi.fn(),
+      peekAnalysis: async () => null,
+    }
+    render(
+      <QueryClientProvider client={client}>
+        <QualitySection
+          item={track()}
+          showSpectrum
+          showLoudness={showLoudness}
+          normalize={OFF}
+          open={open}
+          onToggle={vi.fn()}
+          onShowLoudnessHelp={vi.fn()}
+        />
+      </QueryClientProvider>,
+    )
+  }
+
+  it('names the peak in amber, to the eye and to a screen reader', async () => {
+    mount(async () => ({ ...LEVELS, truePeakDb: 0.9 }))
+    const badge = await screen.findByTestId('quality-badge')
+    expect(badge).toHaveTextContent('Good quality, high peak')
+    expect(badge).toHaveAttribute('data-tone', 'warn')
+    expect(screen.getByTestId('quality-status')).toHaveTextContent('Good quality, high peak')
+  })
+
+  // 0.04 reads 0.0 in the figures, which carry no red there either.
+  it.each([-0.4, 0, 0.04])('stays green with a peak of %s', async (truePeakDb) => {
+    mount(async () => ({ ...LEVELS, truePeakDb }))
+    const badge = await screen.findByTestId('quality-badge')
+    expect(badge).toHaveTextContent(/^Good quality$/)
+    expect(badge).toHaveAttribute('data-tone', 'good')
+  })
+
+  it('waits for the peak, so the green is never said and taken back', async () => {
+    let land = (_: unknown): void => {}
+    mount(
+      () =>
+        new Promise((r) => {
+          land = r
+        }),
+    )
+    await screen.findByTestId('spectrogram-frame')
+    expect(screen.queryByTestId('quality-badge')).not.toBeInTheDocument()
+    await act(async () => land({ ...LEVELS, truePeakDb: 0.9 }))
+    expect(await screen.findByTestId('quality-badge')).toHaveTextContent('high peak')
+  })
+
+  it('does not hold the verdict for a volume that could not be measured', async () => {
+    mount(() => Promise.reject(new Error('no')))
+    expect(await screen.findByTestId('quality-badge')).toHaveTextContent(/^Good quality$/)
+  })
+
+  // Folded, the volume is not measured, so there is no peak to wait for.
+  it('gives the verdict of the spectrum in a folded section', async () => {
+    const client = createQueryClient()
+    client.setQueryData(['spectrogram', track().inputPath], GOOD)
+    mount(() => new Promise(() => {}), GOOD, true, client, false)
+    expect(await screen.findByTestId('quality-badge')).toHaveTextContent(/^Good quality$/)
+  })
+
+  it('leaves a worse verdict as it is', async () => {
+    mount(async () => ({ ...LEVELS, truePeakDb: 0.9 }), { ...GOOD, processed: true })
+    expect(await screen.findByTestId('quality-badge')).toHaveTextContent(
+      i18n.t('editor.qualityProcessed'),
+    )
+  })
+
+  it('says nothing of the peak with the volume figures hidden', async () => {
+    mount(async () => ({ ...LEVELS, truePeakDb: 0.9 }), GOOD, false)
+    expect(await screen.findByTestId('quality-badge')).toHaveTextContent(/^Good quality$/)
+  })
+})
+
 // The row under the spectrum landed with the analysis and pushed the volume 24 px down.
 describe('the room of the notes under the spectrum', () => {
   async function rowOf(outputSampleRate: 'source' | 'corrected', showHints = true) {

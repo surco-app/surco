@@ -18,6 +18,7 @@ import {
   formatSampleRate,
   GOOD_CUTOFF_HZ,
   gradedExt,
+  gradeTruePeak,
   hasNoSignal,
   isLossyContainer,
   isTranscode,
@@ -379,6 +380,16 @@ export function QualitySection({
       label: tr('editor.qualityFactBitsUnknown'),
       sentence: tr('editor.qualityBitsUnknown'),
     })
+  // The verdict speaks of the spectrum alone, so a good one beside a peak over 0 names it. It
+  // waits for the peak, or the green would be said and taken back.
+  const cleanSoFar = verdict === 'good' && !transcoded && !silent
+  const awaitsPeak =
+    open && cleanSoFar && showLoudness && loudness === undefined && !loudnessQuery.isError
+  const highPeak =
+    cleanSoFar &&
+    showLoudness &&
+    !!loudness &&
+    gradeTruePeak(loudness.truePeakDb ?? -Infinity) === 'bad'
   const verdictLabel = silent
     ? tr('editor.qualityNoAudio')
     : verdict
@@ -386,11 +397,17 @@ export function QualitySection({
       : null
   const badge = spectrum?.damaged
     ? { tone: 'danger' as const, testid: 'quality-damaged', label: tr('editor.qualityDamaged') }
-    : verdictLabel
+    : verdictLabel && !awaitsPeak
       ? {
-          tone: transcoded ? 'danger' : verdict ? qualityBadge[verdict].tone : ('neutral' as const),
+          tone: highPeak
+            ? 'warn'
+            : transcoded
+              ? 'danger'
+              : verdict
+                ? qualityBadge[verdict].tone
+                : ('neutral' as const),
           testid: 'quality-badge',
-          label: verdictLabel,
+          label: highPeak ? tr('editor.qualityGoodPeakOver') : verdictLabel,
         }
       : null
   const bitsPill = spectrum?.bitsUsage === 'padded16' ? tr('editor.qualityBitsPill') : null
@@ -445,9 +462,9 @@ export function QualitySection({
     ? tr('editor.analyzing')
     : analyzeFailed
       ? tr(analyzeErrorKey ? `errors.${analyzeErrorKey}` : 'editor.analyzeError')
-      : verdictLabel
+      : verdictLabel && !awaitsPeak
         ? [
-            `${tr('editor.qualityTitle')}: ${verdictLabel}`,
+            `${tr('editor.qualityTitle')}: ${highPeak ? tr('editor.qualityGoodPeakOver') : verdictLabel}`,
             cutoffChip && tr(cutoffChip.key, { cutoff: cutoffChip.cutoff }),
           ]
             .filter(Boolean)

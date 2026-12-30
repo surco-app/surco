@@ -801,6 +801,7 @@ penalizaba a los ficheros de 48 kHz por el mismo audio (`lib/quality.ts:4-11`).
 | Badge | Color | Cuándo |
 |---|---|---|
 | Buena calidad | verde | sin corte de códec bajo ~19,5 kHz, o contenedor con pérdidas |
+| Buena calidad, pico alto | ámbar | lo mismo, con un true peak por encima de 0 y la sonoridad a la vista |
 | Dudosa | ámbar | rodilla entre 18 y 19,5 kHz en un contenedor no lossy |
 | Posible reprocesado | ámbar | joroba o sierra medidas (§4.2) |
 | Mala calidad | **rojo** | rodilla por debajo de 18 kHz |
