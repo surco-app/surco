@@ -55,3 +55,14 @@ describe('cache headers for the images and videos in public/', () => {
     expect(cacheControl('/assets/app-D0REKscl.js')).toBe('public, max-age=31536000, immutable')
   })
 })
+
+describe('security headers', () => {
+  it('go with every page, so nobody can frame the download or have it sniffed as something else', () => {
+    const all = vercel.headers.find((rule) => rule.source === '/(.*)')?.headers
+    expect(Object.fromEntries((all ?? []).map(({ key, value }) => [key, value]))).toEqual({
+      'X-Content-Type-Options': 'nosniff',
+      'X-Frame-Options': 'SAMEORIGIN',
+      'Referrer-Policy': 'strict-origin-when-cross-origin',
+    })
+  })
+})
