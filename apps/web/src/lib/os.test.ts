@@ -3,6 +3,7 @@ import {
   detectMacArch,
   detectOS,
   directInstallerUrl,
+  installCommand,
   installerSuffix,
   macInstallers,
   montereyUrl,
@@ -175,5 +176,24 @@ describe('directInstallerUrl', () => {
     expect(directInstallerUrl(installerSuffix('linux'), '1.54.0')).toBe(
       `${base}/Surco-1.54.0-x86_64.AppImage`,
     )
+  })
+})
+
+// The home offered Homebrew to everyone, and a third of the new installs are on Windows.
+describe('the command that installs Surco', () => {
+  it('is the one of each system, and none where there is no package', () => {
+    expect(installCommand('mac')).toEqual({
+      tool: 'Homebrew',
+      command: 'brew install --cask surco-app/surco/surco',
+    })
+    expect(installCommand('windows')).toEqual({
+      tool: 'winget',
+      command: 'winget install SurcoApp.Surco',
+    })
+    expect(installCommand('linux')).toBeNull()
+  })
+
+  it('is Homebrew until the system is known, so the page does not grow when it is', () => {
+    expect(installCommand('unknown')?.tool).toBe('Homebrew')
   })
 })

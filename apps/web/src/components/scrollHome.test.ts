@@ -208,6 +208,22 @@ describe.each(homes)('the scroll home in %s', (lng, copy) => {
     expect(figures[0].closest('[data-part="intro"]')).not.toBeNull()
   })
 
+  // Surco writes in the DJ's own library. What they fear was only answered ten screens down in
+  // another page, after the last button of this one.
+  it('answers what a DJ fears before the last download, and leads to the rest', async () => {
+    const doc = await markup(lng, copy)
+    const questions = doc.querySelector('[data-testid="home-questions"]') as Element
+    expect(questions.querySelectorAll('details')).toHaveLength(4)
+    expect(questions.textContent).toMatch(/Traktor/)
+    expect(questions.textContent).toMatch(/Apple/)
+    const more = questions.querySelector('[data-testid="home-all-questions"]')
+    expect(more?.getAttribute('href')).toBe(`${PAGES.features[lng]}#faq`)
+    const closing = doc.getElementById('instalar') as Element
+    expect(
+      questions.compareDocumentPosition(closing) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+  })
+
   it('asks for a donation only after the last download', async () => {
     const doc = await markup(lng, copy)
     const [ask, last] = ['support', 'copy-brew'].map(
@@ -247,6 +263,19 @@ describe('the windows below the programs, on a phone', () => {
       .slice(1)
       .find((block) => block.split('\n}')[0].includes('.portada main .more {'))
     expect(phone?.split('.portada main .more {')[1].split('}')[0]).toContain('column-gap: 0;')
+  })
+})
+
+describe('the command under the last download', () => {
+  const on = async (userAgent: string) => {
+    vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(userAgent)
+    return (await mount(true)).querySelector('.brew')?.textContent
+  }
+
+  it('is winget on Windows, Homebrew on a Mac and nothing on Linux', async () => {
+    expect(await on('Mozilla/5.0 (Windows NT 10.0; Win64; x64)')).toContain('winget install')
+    expect(await on('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)')).toContain('brew install')
+    expect(await on('Mozilla/5.0 (X11; Linux x86_64)')).toBeUndefined()
   })
 })
 

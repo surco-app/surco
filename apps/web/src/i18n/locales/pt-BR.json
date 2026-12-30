@@ -597,8 +597,8 @@
   "install": {
     "kicker": "Instalar",
     "title": "Baixe e instale",
-    "lede": "Baixe para o seu sistema ou instale com o Homebrew. De qualquer jeito, ele se atualiza sozinho.",
-    "or": "Ou com o Homebrew",
+    "lede": "Baixe para o seu sistema ou instale com o Homebrew ou o winget. De qualquer jeito, ele se atualiza sozinho.",
+    "or": "Ou com o {{tool}}",
     "copy": "Copiar",
     "copied": "Copiado!",
     "note": "Homebrew: só no macOS. Windows e Linux, pelo botão de download."
@@ -1457,7 +1457,26 @@
     "allFeatures": "Ver tudo o que ele faz →",
     "cues": {
       "moreWays": "Veja outros jeitos de marcar →"
-    }
+    },
+    "questions": [
+      {
+        "q": "Ele mexe nos meus arquivos originais?",
+        "a": "Um arquivo que nenhum programa usa fica intocado, e o resultado vai para outra pasta. Um que já está na sua biblioteca é atualizado onde está. Se o áudio muda, o Surco guarda antes uma cópia que você pode restaurar."
+      },
+      {
+        "q": "Ele mantém meus cue points?",
+        "a": "Sim. Os do Traktor viajam dentro do arquivo para qualquer formato, menos ALAC, que não tem onde guardá-los. Os do rekordbox, do Engine DJ e do VirtualDJ continuam com a faixa se você atualiza a biblioteca deles ao converter."
+      },
+      {
+        "q": "É grátis mesmo?",
+        "a": "Sim. O Surco é grátis e completo: sem conta, sem assinatura, sem limites. Se ele economiza horas para você, você pode apoiar o desenvolvimento com uma doação."
+      },
+      {
+        "q": "É seguro instalar?",
+        "a": "Ele é de código aberto e, no macOS, notarizado pela Apple. No Windows ainda não é assinado, então você verá um aviso na primeira vez e dizemos onde clicar."
+      }
+    ],
+    "allQuestions": "Todas as perguntas →"
   },
   "convert": {
     "metaTitle": "Converter áudio entre AIFF, WAV, FLAC, ALAC e MP3 para DJs",

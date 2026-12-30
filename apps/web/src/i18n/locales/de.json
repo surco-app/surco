@@ -597,8 +597,8 @@
   "install": {
     "kicker": "Installieren",
     "title": "Herunterladen und installieren",
-    "lede": "Lade es für dein System herunter oder installiere es mit Homebrew. So oder so aktualisiert es sich selbst.",
-    "or": "Oder mit Homebrew",
+    "lede": "Lade es für dein System herunter oder installiere es mit Homebrew oder winget. So oder so aktualisiert es sich selbst.",
+    "or": "Oder mit {{tool}}",
     "copy": "Kopieren",
     "copied": "Kopiert!",
     "note": "Homebrew gibt es nur für macOS. Windows und Linux über den Download-Button."
@@ -1459,7 +1459,26 @@
     "allFeatures": "Alles sehen, was es kann →",
     "cues": {
       "moreWays": "Sieh dir andere Markierweisen an →"
-    }
+    },
+    "questions": [
+      {
+        "q": "Rührt es meine Originaldateien an?",
+        "a": "Eine Datei, die kein Programm nutzt, bleibt unberührt, und das Ergebnis landet in einem anderen Ordner. Eine, die schon in deiner Bibliothek ist, wird dort aktualisiert, wo sie liegt. Ändert sich das Audio, sichert Surco vorher eine Kopie, die du wiederherstellen kannst."
+      },
+      {
+        "q": "Bleiben meine Cue-Points erhalten?",
+        "a": "Ja. Die von Traktor reisen in der Datei in jedes Format mit, außer ALAC, das keinen Platz dafür hat. Die von rekordbox, Engine DJ und VirtualDJ bleiben beim Track, wenn du deren Bibliothek beim Konvertieren aktualisierst."
+      },
+      {
+        "q": "Ist es wirklich kostenlos?",
+        "a": "Ja. Surco ist kostenlos und vollständig: kein Konto, kein Abo, keine Grenzen. Wenn es dir Stunden spart, kannst du die Entwicklung mit einer Spende unterstützen."
+      },
+      {
+        "q": "Ist die Installation sicher?",
+        "a": "Surco ist Open Source und unter macOS von Apple notarisiert. Unter Windows ist es noch nicht signiert, deshalb siehst du beim ersten Mal eine Warnung, und wir sagen dir, was du klickst."
+      }
+    ],
+    "allQuestions": "Alle Fragen →"
   },
   "convert": {
     "metaTitle": "AIFF, WAV, FLAC, ALAC und MP3 konvertieren, für DJs",

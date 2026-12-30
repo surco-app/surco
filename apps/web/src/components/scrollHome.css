@@ -562,6 +562,11 @@
   text-decoration: none;
   padding-block: 10px;
 }
+.portada main .asked {
+  display: grid;
+  gap: 20px;
+  padding-block: 4svh 14svh;
+}
 .portada main .close {
   background: #0a0a0a;
   overflow: clip;

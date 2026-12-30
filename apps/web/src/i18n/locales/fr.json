@@ -597,8 +597,8 @@
   "install": {
     "kicker": "Installer",
     "title": "Télécharger et installer",
-    "lede": "Télécharge-le pour ton système ou installe-le avec Homebrew. Dans les deux cas, il se met à jour tout seul.",
-    "or": "Ou avec Homebrew",
+    "lede": "Télécharge-le pour ton système ou installe-le avec Homebrew ou winget. Dans les deux cas, il se met à jour tout seul.",
+    "or": "Ou avec {{tool}}",
     "copy": "Copier",
     "copied": "Copié !",
     "note": "Homebrew : macOS uniquement. Windows et Linux, depuis le bouton de téléchargement."
@@ -1461,7 +1461,26 @@
     "allFeatures": "Voir tout ce qu’il fait →",
     "cues": {
       "moreWays": "Découvre d’autres façons de marquer →"
-    }
+    },
+    "questions": [
+      {
+        "q": "Est-ce qu’il touche à mes fichiers d’origine ?",
+        "a": "Un fichier qu’aucun logiciel n’utilise reste intact et le résultat va dans un autre dossier. Un fichier déjà dans ta bibliothèque est mis à jour sur place. Si l’audio change, Surco garde d’abord une copie que tu peux restaurer."
+      },
+      {
+        "q": "Est-ce qu’il garde mes cues ?",
+        "a": "Oui. Ceux de Traktor voyagent dans le fichier vers tous les formats sauf l’ALAC, qui n’a nulle part où les garder. Ceux de rekordbox, d’Engine DJ et de VirtualDJ suivent le morceau si tu mets à jour leur bibliothèque à la conversion."
+      },
+      {
+        "q": "C’est vraiment gratuit ?",
+        "a": "Oui. Surco est gratuit et complet : pas de compte, pas d’abonnement, pas de limites. S’il te fait gagner des heures, tu peux soutenir son développement avec un don."
+      },
+      {
+        "q": "L’installation est-elle sûre ?",
+        "a": "Surco est open source et, sur macOS, notarisé par Apple. Sous Windows il n’est pas encore signé, tu verras donc un avertissement la première fois et on te dit où cliquer."
+      }
+    ],
+    "allQuestions": "Toutes les questions →"
   },
   "convert": {
     "metaTitle": "Convertir l’audio entre AIFF, WAV, FLAC, ALAC et MP3 pour DJ",

@@ -8,7 +8,6 @@ import { fetchInstallerReleasesCached, pickInstallerRelease } from '../lib/downl
 import { PAGES } from '../lib/nav'
 import {
   detectMacArch,
-  detectOS,
   directInstallerUrl,
   installerSuffix,
   type MacArch,
@@ -17,6 +16,7 @@ import {
   type OS,
 } from '../lib/os'
 import { btnPrimary } from '../lib/ui'
+import { useOS } from '../lib/useOS'
 import { formatVersion } from '../lib/version'
 import SendToComputer from './SendToComputer'
 
@@ -80,12 +80,7 @@ export default function DownloadButton({
   center?: boolean
 }) {
   const { t, i18n } = useTranslation()
-  // Resolved after mount and never in the first render: that one has to match the prerendered
-  // HTML, which cannot name a platform, or React discards the whole page and builds it again.
-  const [os, setOs] = useState<OS>('unknown')
-  useEffect(() => {
-    setOs(detectOS())
-  }, [])
+  const os = useOS()
   const [href, setHref] = useState<string | null>(null)
   const [otherMacHref, setOtherMacHref] = useState<string | null>(null)
   const [macArch, setMacArch] = useState<MacArch | undefined>(undefined)

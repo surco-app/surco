@@ -597,8 +597,8 @@
   "install": {
     "kicker": "Instal·lar",
     "title": "Baixa'l i instal·la'l",
-    "lede": "Baixa'l per al teu sistema o instal·la'l amb Homebrew. En tots dos casos, s'actualitza sol.",
-    "or": "O amb Homebrew",
+    "lede": "Baixa'l per al teu sistema o instal·la'l amb Homebrew o winget. En tots dos casos, s'actualitza sol.",
+    "or": "O amb {{tool}}",
     "copy": "Copiar",
     "copied": "Copiat!",
     "note": "Homebrew només per a macOS. Windows i Linux, des del botó de baixada."
@@ -1457,7 +1457,26 @@
     "allFeatures": "Veure tot el que fa →",
     "cues": {
       "moreWays": "Mira altres maneres de marcar →"
-    }
+    },
+    "questions": [
+      {
+        "q": "Toca els meus fitxers originals?",
+        "a": "Un fitxer que no fa servir cap programa queda intacte i el resultat va a una altra carpeta. Un que ja és a la teva biblioteca s'actualitza on és. Si canvia l'àudio, Surco en desa abans una còpia que pots restaurar."
+      },
+      {
+        "q": "Conserva els meus cue points?",
+        "a": "Sí. Els de Traktor viatgen dins del fitxer a qualsevol format menys ALAC, que no té on desar-los. Els de rekordbox, Engine DJ i VirtualDJ segueixen la pista si actualitzes la seva biblioteca quan converteixes."
+      },
+      {
+        "q": "De debò és gratis?",
+        "a": "Sí. Surco és gratis i complet, sense compte, sense subscripció i sense límits. Si t'estalvia hores, pots donar suport al desenvolupament amb un donatiu."
+      },
+      {
+        "q": "És segur instal·lar-lo?",
+        "a": "És de codi obert i a macOS està notaritzat per Apple. A Windows encara no està signat, així que veuràs un avís el primer cop i et diem què prémer."
+      }
+    ],
+    "allQuestions": "Totes les preguntes →"
   },
   "convert": {
     "metaTitle": "Convertir àudio entre AIFF, WAV, FLAC, ALAC i MP3 per a DJ",
