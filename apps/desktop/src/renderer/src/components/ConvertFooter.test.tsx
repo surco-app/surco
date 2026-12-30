@@ -1709,6 +1709,11 @@ describe('ConvertFooter running batch', () => {
     expect(within(cancel).getByTestId('batch-run-fill')).toHaveStyle({ transform: 'scaleX(0.25)' })
   })
 
+  it('jumps to each share of the batch where less motion is asked for', () => {
+    render(cloneElement(footer(false), { batchRun: run, onCancelBatch: vi.fn() }))
+    expect(screen.getByTestId('batch-run-fill')).toHaveClass('motion-reduce:transition-none')
+  })
+
   it('still says how far the batch has come to a screen reader, once the count lives inside the button', () => {
     render(cloneElement(footer(false), { batchRun: run, onCancelBatch: vi.fn() }))
     expect(screen.getByTestId('batch-run-cancel')).toHaveAccessibleDescription(

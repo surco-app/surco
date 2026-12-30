@@ -26,4 +26,12 @@ describe('TopProgressBar', () => {
     expect(fill.style.transform).toBe('scaleX(0.6)')
     expect(fill.style.width).toBe('')
   })
+
+  // Whoever asks the system for less motion still needs the amount, not the slide to it.
+  it('jumps to each amount where less motion is asked for', () => {
+    render(<TopProgressBar fraction={0.6} />)
+    expect(screen.getByTestId('top-progress').firstElementChild).toHaveClass(
+      'motion-reduce:transition-none',
+    )
+  })
 })
