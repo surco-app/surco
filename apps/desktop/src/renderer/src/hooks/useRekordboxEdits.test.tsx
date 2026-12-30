@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { RekordboxEditResult, SourceNode, SourcePlaylistEntry } from '../../../shared/types'
 import '../i18n'
 import { onAppliesLater } from '../lib/appliesLater'
-import { takeOwnRemoval } from '../lib/ownRemovals'
+import { markOwnRemovals, takeOwnRemoval } from '../lib/ownRemovals'
 import { djReads, type ProgramReads } from '../test/api'
 import { useRekordboxEdits } from './useRekordboxEdits'
 
@@ -453,6 +453,31 @@ describe('useRekordboxEdits drawing the tree', () => {
       await done
     })
     expect(takeOwnRemoval('b')).toBe(false)
+  })
+
+  // The undo of an edit holds the ones after it. The tree still has to be told whose removal it was
+  // when it does arrive.
+  it('ends an undo once written, with the re-read of the tree still to come', async () => {
+    const { result, loadRekordboxTree } = setup(Promise.resolve({ applied: true }))
+    await waitFor(() => expect(result.current.tree).toHaveLength(2))
+    let arrive = (_: SourceNode[]): void => {}
+    loadRekordboxTree.mockImplementation(
+      () =>
+        new Promise<SourceNode[]>((resolve) => {
+          arrive = resolve
+        }),
+    )
+    const ended = vi.fn()
+    await act(async () => {
+      void result.current
+        .edit({ kind: 'delete', playlistId: 'b' }, 'b', { waitsForReread: false })
+        .then(ended)
+    })
+    await waitFor(() => expect(ended).toHaveBeenCalledWith({ applied: true }))
+    expect(takeOwnRemoval('b')).toBe(true)
+    markOwnRemovals(['b'])
+    await act(async () => arrive([TREE[0]]))
+    await waitFor(() => expect(takeOwnRemoval('b')).toBe(false))
   })
 
   it('marks nothing for a move in rekordbox, whose ids survive it, so the moved open playlist stays open', async () => {

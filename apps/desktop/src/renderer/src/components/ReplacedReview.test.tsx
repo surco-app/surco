@@ -1,12 +1,13 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { QueryClient, QueryClientProvider, QueryObserver } from '@tanstack/react-query'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Api } from '../../../preload/api'
 import type { GridReviewEntry } from '../../../shared/gridReview'
 import type { ReplacedEntry } from '../../../shared/toReview'
 import type { TrackCues } from '../../../shared/types'
+import { REPLACED_QUERY } from '../hooks/useReplacedTracks'
 import '../i18n'
 import { createAppStore } from '../lib/appStore'
 import { ToastProvider } from '../lib/toastContext'
@@ -79,14 +80,15 @@ function setup(grid?: GridReviewEntry, read: TrackCues | null = READ) {
     cues: { trackCues: vi.fn<Api['cues']['trackCues']>(async () => read) },
   })
   const reportUndo = vi.fn((_message: string, _onUndo: () => void) => {})
+  const client = new QueryClient()
   render(
-    <QueryClientProvider client={new QueryClient()}>
+    <QueryClientProvider client={client}>
       <ToastProvider value={{ reportError: vi.fn(), reportNotice: vi.fn(), reportUndo }}>
         <ReviewedButton path="/m/new.flac" name="Name" grid={grid} />
       </ToastProvider>
     </QueryClientProvider>,
   )
-  return { reviewReplaced, restoreReplaced, reportUndo, gridReviews }
+  return { client, reviewReplaced, restoreReplaced, reportUndo, gridReviews }
 }
 
 describe('ReviewedButton', () => {
@@ -128,6 +130,24 @@ describe('ReviewedButton', () => {
     expect(ended).not.toHaveBeenCalled()
     back()
     await waitFor(() => expect(ended).toHaveBeenCalled())
+  })
+
+  it('ends its Undo without waiting for To review to be read again', async () => {
+    const { client, reportUndo } = setup()
+    const replacedTracks = vi.fn(async () => [ENTRY])
+    window.api.replacedTracks = replacedTracks
+    const stop = new QueryObserver(client, {
+      queryKey: REPLACED_QUERY,
+      queryFn: () => window.api.replacedTracks(),
+    }).subscribe(() => {})
+    fireEvent.click(screen.getByTestId('cues-reviewed'))
+    await waitFor(() => expect(reportUndo).toHaveBeenCalled())
+    window.api.replacedTracks = vi.fn(() => new Promise<never>(() => {}))
+    const ended = vi.fn()
+    void Promise.resolve(reportUndo.mock.calls[0][1]()).then(ended)
+    await waitFor(() => expect(window.api.replacedTracks).toHaveBeenCalled())
+    await waitFor(() => expect(ended).toHaveBeenCalled())
+    stop()
   })
 
   // Reviewed means the same on either notice of the track: a grid Surco set aside is taken

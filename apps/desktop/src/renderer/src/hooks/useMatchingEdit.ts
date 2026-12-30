@@ -115,10 +115,9 @@ function useMatchingFinish(
         if (adds) notify(tr('sources.matchingSaved'), 'neutral')
         return result
       }
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: ['source-tree', 'rekordbox'] }),
-        queryClient.invalidateQueries({ queryKey: ['source-playlist', 'rekordbox'] }),
-      ])
+      // Not awaited: an undo that waited for the open list to be read again would hold the rest.
+      void queryClient.invalidateQueries({ queryKey: ['source-tree', 'rekordbox'] })
+      void queryClient.invalidateQueries({ queryKey: ['source-playlist', 'rekordbox'] })
       // The caller's Undo notice says what happened, and that it can be taken back while it
       // waits; the line about rekordbox being open would only cover it.
       if (!(undoable && 'queued' in result)) notifyResult(result, adds, notify, tr)

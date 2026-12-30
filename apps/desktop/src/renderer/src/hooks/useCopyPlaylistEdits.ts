@@ -7,6 +7,7 @@ import type {
   RekordboxPlaylistTarget,
   SourcePlaylistEntry,
 } from '../../../shared/types'
+import { withinAnswerLimit } from '../lib/answerLimit'
 import { askToApply } from '../lib/appliesLater'
 import { linkAfter, linkIdsOf, type Membership } from '../lib/rekordboxPlaylists'
 import { canEdit, SOURCE_PROGRAMS } from '../lib/sourcePrograms'
@@ -98,9 +99,10 @@ export function useCopyPlaylistEdits(
     async (
       change: RekordboxPlaylistEdit,
       name: string,
+      opts?: { waitsForReread?: boolean },
     ): Promise<{ result: RekordboxEditResult; said: Said }> => {
       said.current = null
-      const result = await edit(change, name)
+      const result = await edit(change, name, opts)
       return { result, said: said.current }
     },
     [edit],
@@ -118,7 +120,9 @@ export function useCopyPlaylistEdits(
   // An Undo answers only when it fails: it does not offer an Undo of its own.
   const sendQuietly = useCallback(
     async (change: RekordboxPlaylistEdit, name: string): Promise<RekordboxEditResult> => {
-      const { result, said: message } = await send(change, name)
+      const { result, said: message } = await send(change, name, {
+        waitsForReread: false,
+      })
       if (!result.applied) sayRefusal(message)
       return result
     },
@@ -136,15 +140,21 @@ export function useCopyPlaylistEdits(
     [reportUndo, reportError, sourceEdit, tr],
   )
 
+  // Read by an undo, which the ones pressed after it wait for.
+  const rowsNow = useCallback(
+    (playlistId: string) => withinAnswerLimit(window.api.dj.playlist(library, playlistId)),
+    [library],
+  )
+
   // Only the rows the add made go: a path the program skipped because it was already there
   // keeps the row the DJ filed before.
   const takeOut = useCallback(
     async (paths: string[], playlistId: string, name: string, before: ReadonlySet<string>) => {
-      const entries = await window.api.dj.playlist(library, playlistId)
+      const entries = await rowsNow(playlistId)
       const linkIds = linkIdsOf(entries, paths).filter((id) => !before.has(id))
       if (linkIds.length > 0) await sendQuietly({ kind: 'remove', playlistId, linkIds }, name)
     },
-    [library, sendQuietly],
+    [rowsNow, sendQuietly],
   )
 
   // The order of a playlist is the DJ's set, so each copy goes back in front of the row that
@@ -159,7 +169,7 @@ export function useCopyPlaylistEdits(
       if (!result.applied || !canMove) return
       for (const { path, slot } of places) {
         if (slot === null) continue
-        const entries = await window.api.dj.playlist(library, playlistId)
+        const entries = await rowsNow(playlistId)
         const linkIds = linkIdsOf(entries, [path])
         const before = rowsLeft(entries, linkIdsOf(entries, paths))[slot]
         if (linkIds.length === 0 || before === undefined) continue
@@ -170,7 +180,7 @@ export function useCopyPlaylistEdits(
         if (!moved.applied) return
       }
     },
-    [library, sendQuietly, canMove],
+    [rowsNow, sendQuietly, canMove],
   )
 
   const toggle = useCallback(

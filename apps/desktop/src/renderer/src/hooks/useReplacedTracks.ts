@@ -36,7 +36,8 @@ export function useReviewReplaced(): {
     },
     restore: async (entry) => {
       await window.api.restoreReplaced(entry)
-      await queryClient.invalidateQueries({ queryKey: REPLACED_QUERY })
+      // Not awaited, as the undos pressed after this one wait for it.
+      void queryClient.invalidateQueries({ queryKey: REPLACED_QUERY })
     },
   }
 }

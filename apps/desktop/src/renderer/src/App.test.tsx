@@ -75,7 +75,14 @@ import { SUGGESTIONS_WAIT_MS } from './hooks/useMatchingSuggestions'
 import { MAX_META_UNDO } from './hooks/useMetaUndo'
 import { NEW_TRACKS_PROMPT_TIMEOUT_MS } from './hooks/useTrackLibrary'
 import i18n from './i18n'
-import { clearActionUndo, MAX_ACTION_UNDO, pushActionUndo, topActionAt } from './lib/actionUndo'
+import {
+  clearActionUndo,
+  MAX_ACTION_UNDO,
+  pushActionUndo,
+  topActionAt,
+  undoPending,
+} from './lib/actionUndo'
+import { ANSWER_LIMIT_MS } from './lib/answerLimit'
 import { onAppliesLater } from './lib/appliesLater'
 import { resetAudioOutput } from './lib/audioOutput'
 import { autoMarkOf, forgetDraft, keepAutoMark, keepDraft, resetCueSession } from './lib/cueSession'
@@ -3513,6 +3520,35 @@ describe('App VirtualDJ tab', () => {
       parentId: 'Carpeta',
       ids: ['Carpeta/Techno', 'Carpeta/House'],
     })
+  })
+
+  it('⌘Z goes on once the Undo of a sorted folder is written, though reading the tree again hangs', async () => {
+    const editPlaylist = vi.fn<ProgramReads['editPlaylist']>().mockResolvedValue({ applied: true })
+    const child = (name: string): SourceNode => ({
+      id: `Carpeta/${name}`,
+      name,
+      kind: 'playlist',
+      count: 1,
+    })
+    const tree = vi.fn<ProgramReads['tree']>().mockResolvedValue([
+      {
+        id: 'Carpeta',
+        name: 'Carpeta',
+        kind: 'folder',
+        count: 2,
+        children: [child('Techno'), child('House')],
+      },
+    ])
+    openVirtualdj({ dj: djReads({ virtualdj: { tree, editPlaylist } }) })
+    await renderApp()
+    fireEvent.click(await screen.findByTestId('source-rail-virtualdj'))
+    fireEvent.contextMenu(await screen.findByTestId('source-node-Carpeta'))
+    fireEvent.click(screen.getByTestId('source-tree-sort'))
+    const undo = await screen.findByRole('button', { name: i18n.t('notices.undo') })
+    tree.mockReturnValue(new Promise(() => {}))
+    fireEvent.click(undo)
+    await waitFor(() => expect(editPlaylist).toHaveBeenCalledTimes(2))
+    await waitFor(() => expect(undoPending()).toBe(false))
   })
 
   it('⌘Z waits for the Undo of a sorted folder that is still writing', async () => {
@@ -35680,6 +35716,27 @@ describe('splitting a recorded side', () => {
       await act(async () => new Promise((resolve) => setTimeout(resolve, 50)))
       expect(undoResplit).toHaveBeenCalledTimes(1)
     }, 15_000)
+
+    // Every other undo waits for this one, and nothing has moved yet.
+    it('gives up undoing the cuts and offers it again when Backups does not answer', async () => {
+      await reopenSide()
+      fireEvent.click(screen.getByTestId('split-side-more'))
+      await update()
+      await waitFor(() => expect(rowKinds()).toHaveLength(5))
+      const list = window.api.trashList
+      window.api.trashList = vi.fn(() => new Promise<never>(() => {}))
+      pressUndo()
+      expect(undoPending()).toBe(true)
+      const notice = await screen.findByTestId('app-error', undefined, {
+        timeout: ANSWER_LIMIT_MS + 2000,
+      })
+      expect(notice).toHaveTextContent(i18n.t('transfer.undoFailed'))
+      expect(undoPending()).toBe(false)
+      expect(undoResplit).not.toHaveBeenCalled()
+      window.api.trashList = list
+      fireEvent.click(within(notice).getByTestId('app-error-action'))
+      await waitFor(() => expect(rowKinds()).toEqual([null, 'song', 'song', 'song']))
+    }, 20_000)
 
     describe('with other rows removed from the list too', () => {
       const LOOSE = ['x', 'y', 'z'].map((name) => `/music/${name}.wav`)

@@ -233,11 +233,12 @@ import {
   nextStepAt,
   pushActionUndo,
   queueUndo,
-  undoPending,
   takeActionUndo,
   topActionAt,
+  undoPending,
 } from './lib/actionUndo'
 import { analysisKey, removeAnalysisQueries, seedCachedAnalyses } from './lib/analysisQueries'
+import { withinAnswerLimit } from './lib/answerLimit'
 import type { AppleMusicIndex } from './lib/appleMusicLibrary'
 import { askToApply } from './lib/appliesLater'
 import { type AppError, type AppStore, createAppStore, useAppStore } from './lib/appStore'
@@ -5222,12 +5223,11 @@ export default function App(): React.JSX.Element {
         return await holdingSongs([...new Set([...sideIds([before]), ...newIds])], async () => {
           // What Backups holds says which song each copy is. Read first: a copy put back leaves it.
           const pathOf = new Map(
-            (backups.length > 0 ? await window.api.trashList() : []).map((entry) => [
-              entry.id,
-              entry.originalPath,
-            ]),
+            (backups.length > 0 ? await withinAnswerLimit(window.api.trashList()) : []).map(
+              (entry) => [entry.id, entry.originalPath],
+            ),
           )
-          for (const path of paths) await releaseFileRef.current(path)
+          for (const path of paths) await withinAnswerLimit(releaseFileRef.current(path))
           const keep = paths.filter((_, i) => isDelivered(i))
           const { notRemoved, notRestored } = undo
             ? await window.api.undoResplit(track.inputPath, undo, keep)
@@ -7655,7 +7655,11 @@ export default function App(): React.JSX.Element {
     if (!result.applied && !('queued' in result)) return
     toastReporter.reportUndo(tr('notices.folderSorted', { name: node.name }), () => {
       return askToApply([program])
-        .then(() => save({ kind: 'sortNodes', parentId: node.id, ids: was }, node.name))
+        .then(() =>
+          save({ kind: 'sortNodes', parentId: node.id, ids: was }, node.name, {
+            waitsForReread: false,
+          }),
+        )
         .then(() => {})
     })
   })

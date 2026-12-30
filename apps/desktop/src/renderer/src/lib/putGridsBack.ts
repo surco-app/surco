@@ -116,10 +116,8 @@ export async function putGridsBack(
       // Drops a read from before the write that is still going, which the one below would join.
       void client.invalidateQueries({ queryKey: trackCuesQuery(id).queryKey })
       const left = { grid: was.grid, cues: was.cues }
-      return withinAnswerLimit(gridTaken(client, id, left)).then(
-        (took) => took === true,
-        () => !wasRefused,
-      )
+      const went = gridTaken(client, id, left).then((took) => took === true)
+      return withinAnswerLimit(went, () => !wasRefused)
     }),
   )
   const went = written.filter((_, i) => taken[i])
