@@ -7,13 +7,16 @@ import {
   isDaysOp,
   matchesSmartList,
   SMART_ADDED_FIELD,
+  SMART_DURATION_FIELD,
+  SMART_FORMAT_FIELD,
   SMART_PLAYS_FIELD,
   type SmartLink,
   type SmartList,
   type SmartListCounts,
   type SmartListRules,
   type SmartSeparators,
-  unknownForNoDate,
+  smartFormatOf,
+  unknownForGood,
 } from '../shared/smartList'
 import type {
   PlaysByYear,
@@ -87,6 +90,8 @@ interface Held {
   // The stars of a program that keeps them apart from the file's; a file is left out when its
   // own tag is what counts.
   ratings: Map<string, string>
+  // How long each file is, in seconds; a file is left out when the program does not say.
+  durations: Map<string, number>
 }
 
 interface ProgramView extends Held {
@@ -262,27 +267,44 @@ export function createSmartSync(deps: SmartSyncDeps): SmartSync {
     const byYear = new Map<string, PlaysByYear>()
     const added = new Map<string, number>()
     const ratings = new Map<string, string>()
-    lastCollections.set(program, { collection, plays, byYear, added, ratings })
+    const durations = new Map<string, number>()
+    lastCollections.set(program, { collection, plays, byYear, added, ratings, durations })
     const ids = new Map<string, string>()
     const twice = new Set<string>()
-    for (const { path, contentId, playCount, playsByYear, addedAt, rating } of tracks) {
+    for (const {
+      path,
+      contentId,
+      playCount,
+      playsByYear,
+      addedAt,
+      rating,
+      durationSec,
+    } of tracks) {
       if (path === null) continue
       const own = nfc(path)
       if (playCount !== undefined) plays.set(own, playCount)
       if (playsByYear !== undefined) byYear.set(own, playsByYear)
       if (addedAt !== undefined) added.set(own, addedAt)
       if (rating !== undefined) ratings.set(own, rating)
+      if (durationSec) durations.set(own, durationSec)
       if (ids.has(own)) twice.add(own)
       else ids.set(own, contentId)
     }
     for (const own of twice) ids.delete(own)
-    return { collection, plays, byYear, added, ratings, ids, twice }
+    return { collection, plays, byYear, added, ratings, durations, ids, twice }
   }
 
-  const tagsIn = ({ ratings }: Held, path: string): IndexedTags => {
+  const tagsIn = ({ ratings, durations }: Held, path: string): IndexedTags => {
     const tags = index.tagsOf(path)
-    const rating = ratings.get(nfc(path))
-    return tags === 'unknown' || rating === undefined ? tags : { ...tags, rating }
+    if (tags === 'unknown') return tags
+    const own = nfc(path)
+    const rating = ratings.get(own)
+    const custom = {
+      ...tags.custom,
+      [SMART_FORMAT_FIELD]: smartFormatOf(path),
+      [SMART_DURATION_FIELD]: String(durations.get(own) ?? ''),
+    }
+    return { ...tags, custom, ...(rating !== undefined && { rating }) }
   }
 
   // The dialog's counts read the tracks the index has not seen, whether or not a list exists
@@ -1062,6 +1084,7 @@ export function createSmartSync(deps: SmartSyncDeps): SmartSync {
             byYear: new Map(),
             added: new Map(),
             ratings: new Map(),
+            durations: new Map(),
             ids: new Map(),
             twice: new Set(),
             library: store.library(program),
@@ -1113,7 +1136,7 @@ export function createSmartSync(deps: SmartSyncDeps): SmartSync {
             const total = plays.get(nfc(path))
             const added = addedIn(held, path, now.getTime())
             const answer = matchesSmartList(rules, tags, separators, total, dated, added)
-            return answer === null && unknownForNoDate(rules, total, dated) ? false : answer
+            return answer === null && unknownForGood(rules, total, dated) ? false : answer
           })
           // Without the plays a number would undercount, and nothing is on its way to wait for.
           if (answers.includes(null)) continue

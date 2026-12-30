@@ -90,7 +90,7 @@ export interface SmartList extends SmartListRules {
 // null: the program's collection is still being read, so a number would undercount.
 export type SmartListCounts = Partial<Record<DjProgram, number | null>>
 
-export type SmartFieldClass = 'multi' | 'number' | 'key' | 'date' | 'text'
+export type SmartFieldClass = 'multi' | 'number' | 'key' | 'date' | 'duration' | 'format' | 'text'
 
 export interface SmartSeparators {
   grouping: string
@@ -119,6 +119,30 @@ export const SMART_PLAYS_FIELD = '@plays'
 // The day the program that holds the playlist added the track, its library's like the plays.
 export const SMART_ADDED_FIELD = '@added'
 
+// How long the track is, as the program that holds the playlist says, and what its file is. The
+// sync puts both among the track's own fields (tagsIn in smartListSync.ts).
+export const SMART_DURATION_FIELD = '@duration'
+export const SMART_FORMAT_FIELD = '@format'
+
+export const SMART_FORMATS: readonly string[] = [
+  'MP3',
+  'M4A',
+  'MP4',
+  'AAC',
+  'AIFF',
+  'WAV',
+  'FLAC',
+  'OGG',
+  'OPUS',
+]
+
+const SAME_FORMAT: Record<string, string> = { AIF: 'AIFF', OGA: 'OGG' }
+
+export function smartFormatOf(path: string): string {
+  const extension = /\.([^./\\]+)$/.exec(path)?.[1]?.toUpperCase() ?? ''
+  return SAME_FORMAT[extension] ?? extension
+}
+
 const NUMBER_FIELDS: readonly string[] = [
   'year',
   'originalYear',
@@ -133,6 +157,8 @@ export function smartFieldClass(field: string): SmartFieldClass {
   if (NUMBER_FIELDS.includes(field)) return 'number'
   if (field === 'key') return 'key'
   if (field === SMART_ADDED_FIELD) return 'date'
+  if (field === SMART_DURATION_FIELD) return 'duration'
+  if (field === SMART_FORMAT_FIELD) return 'format'
   return 'text'
 }
 
@@ -142,6 +168,8 @@ const OPS: Record<SmartFieldClass, SmartOp[]> = {
   number: ['eq', 'gt', 'lt', 'between'],
   key: ['keyIs', 'keyIn'],
   date: ['inLast', 'notInLast', 'since', 'before'],
+  duration: ['gt', 'lt', 'between'],
+  format: ['is', 'isNot'],
 }
 
 export function smartOpsFor(cls: SmartFieldClass): SmartOp[] {
@@ -154,6 +182,24 @@ export function smartFields(visibleFields: string[]): string[] {
 
 const isNumber = (text: string): boolean =>
   text.trim() !== '' && Number.isFinite(Number(text.trim()))
+
+// The seconds of a length typed as 7, 6:30 or 1:02:00, the first being minutes, or null.
+function secondsOf(text: string): number | null {
+  const found = /^(?:(\d{1,2}):(?=\d\d:))?(\d{1,3})(?::([0-5]\d))?$/.exec(text.trim())
+  if (!found) return null
+  const [hours, minutes, seconds] = found.slice(1).map((part) => Number(part ?? 0))
+  if (found[1] !== undefined && (minutes > 59 || found[3] === undefined)) return null
+  return hours * 3600 + minutes * 60 + seconds
+}
+
+export function tidyDuration(text: string): string {
+  const total = secondsOf(text)
+  if (total === null) return text
+  const two = (n: number): string => String(n).padStart(2, '0')
+  const hours = Math.floor(total / 3600)
+  const minutes = Math.floor(total / 60) % 60
+  return `${hours > 0 ? `${hours}:${two(minutes)}` : minutes}:${two(total % 60)}`
+}
 
 // Whether the rule counts days back from today rather than from a fixed day.
 export const isDaysOp = (op: SmartOp): boolean => op === 'inLast' || op === 'notInLast'
@@ -176,12 +222,16 @@ export function smartValueProblem(rule: SmartRule): 'value' | 'value2' | 'revers
     const fits = isDaysOp(rule.op) ? /^\d+$/.test(value) : dayStart(value) !== null
     return value === '' || fits ? null : 'value'
   }
-  if (cls !== 'number') return null
-  if (rule.value.trim() !== '' && !isNumber(rule.value)) return 'value'
-  const end = rule.value2 ?? ''
-  if (rule.op !== 'between' || end.trim() === '') return null
-  if (!isNumber(end)) return 'value2'
-  return isNumber(rule.value) && Number(rule.value) > Number(end) ? 'reversed' : null
+  if (cls !== 'number' && cls !== 'duration') return null
+  const read =
+    cls === 'duration' ? secondsOf : (text: string) => (isNumber(text) ? Number(text) : null)
+  const start = read(rule.value)
+  if (rule.value.trim() !== '' && start === null) return 'value'
+  const typed = rule.value2 ?? ''
+  if (rule.op !== 'between' || typed.trim() === '') return null
+  const end = read(typed)
+  if (end === null) return 'value2'
+  return start !== null && start > end ? 'reversed' : null
 }
 
 function rawValue(field: string, tags: TrackMetadata): string {
@@ -248,6 +298,18 @@ function matchesNumber(rule: SmartRule, raw: string): boolean {
   }
 }
 
+// By whole seconds, the ones the list shows.
+function matchesDuration(rule: SmartRule, raw: string): boolean | null {
+  const have = raw === '' ? Number.NaN : Math.floor(Number(raw))
+  if (Number.isNaN(have)) return null
+  const from = secondsOf(rule.value)
+  if (from === null) return false
+  if (rule.op === 'gt') return have > from
+  if (rule.op === 'lt') return have < from
+  const to = secondsOf(rule.value2 ?? '')
+  return rule.op === 'between' && to !== null && have >= from && have <= to
+}
+
 function matchesKey(rule: SmartRule, raw: string): boolean {
   const have = camelotOf(raw)
   if (have === null) return false
@@ -261,16 +323,17 @@ function hasUndatedPlays(plays: number | undefined, { byYear }: DatedPlays): boo
   return plays !== undefined && plays > Object.values(byYear).reduce((sum, n) => sum + n, 0)
 }
 
-// A rule cannot judge this track only for want of a date the program will never give: that of
-// some of its plays, or the one it was added on. A playlist keeps such a track as it is, and a
+// A rule cannot judge this track only for want of what the program will never say: the date of
+// some of its plays, the one it was added on, or its length. A playlist keeps such a track as it is, and a
 // new one is made without it rather than wait.
-export function unknownForNoDate(
+export function unknownForGood(
   list: SmartListRules,
   plays: number | undefined,
   dated: DatedPlays | undefined,
 ): boolean {
   return list.rules.every((rule) => {
     if (rule.field === SMART_ADDED_FIELD) return OPS.date.includes(rule.op)
+    if (rule.field === SMART_DURATION_FIELD) return true
     if (rule.field !== SMART_PLAYS_FIELD || playsIn(rule.period, plays, dated) !== undefined)
       return true
     return isSmartPeriods(rule.period) && dated !== undefined && hasUndatedPlays(plays, dated)
@@ -338,12 +401,14 @@ function matchesRule(
       return matchesNumber(rule, raw)
     case 'key':
       return matchesKey(rule, raw)
+    case 'duration':
+      return matchesDuration(rule, raw)
     default:
       return matchesText(rule, raw)
   }
 }
 
-// null: the plays or the day added decide it and the program could not tell them, so nobody knows. A rule that
+// null: the plays, the day added or the length decide it and the program could not tell them, so nobody knows. A rule that
 // settles the answer without them still does.
 export function matchesSmartList(
   list: SmartListRules,

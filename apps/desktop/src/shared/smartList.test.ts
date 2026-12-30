@@ -4,15 +4,20 @@ import {
   matchesSmartList,
   movesWithTheDay,
   SMART_ADDED_FIELD,
+  SMART_DURATION_FIELD,
+  SMART_FORMAT_FIELD,
   SMART_PLAYS_FIELD,
   type SmartList,
   type SmartListRules,
   type SmartRule,
   smartFieldClass,
   smartFields,
+  smartFormatOf,
   smartOpsFor,
   smartPlaylistIds,
   smartValueProblem,
+  tidyDuration,
+  unknownForGood,
 } from './smartList'
 import type { TrackMetadata } from './types'
 
@@ -63,6 +68,69 @@ describe('a rule on the plays', () => {
   it('still answers when another rule settles it without the plays', () => {
     expect(match('all', 'Techno')).toBe(false)
     expect(match('any', 'House')).toBe(true)
+  })
+})
+
+describe('a rule on the length of a track', () => {
+  const match = (op: SmartRule['op'], value: string, seconds?: number, value2?: string) =>
+    one(
+      { field: SMART_DURATION_FIELD, op, value, value2 },
+      tags({ custom: seconds === undefined ? {} : { [SMART_DURATION_FIELD]: String(seconds) } }),
+    )
+
+  it('compares minutes and seconds, a bare number being minutes', () => {
+    expect(match('gt', '6:30', 391)).toBe(true)
+    expect(match('gt', '6:30', 389)).toBe(false)
+    expect(match('lt', '7', 419)).toBe(true)
+    expect(match('lt', '7', 421)).toBe(false)
+    expect(match('gt', '1:02:00', 3721)).toBe(true)
+  })
+
+  // The list shows 3:00 for 180.7 s: a rule that told them apart would look wrong.
+  it('counts whole seconds, as the list shows them', () => {
+    expect(match('gt', '3:00', 180.7)).toBe(false)
+    expect(match('between', '2:00', 180.7, '3:00')).toBe(true)
+  })
+
+  // A false would take the track out of the playlist it is in.
+  it('answers that nobody knows for a track whose length the program does not say', () => {
+    expect(match('lt', '7')).toBeNull()
+    const rules = [{ field: SMART_DURATION_FIELD, op: 'lt' as const, value: '7' }]
+    expect(unknownForGood({ match: 'all', rules }, undefined, undefined)).toBe(true)
+  })
+
+  it.each(['abc', '6:75', '6:', ':30', '-3', '6.5', '1:2:3'])('refuses %s as a length', (value) => {
+    expect(smartValueProblem({ field: SMART_DURATION_FIELD, op: 'gt', value })).toBe('value')
+  })
+
+  it('refuses a range that ends before it starts, comparing times and not text', () => {
+    const range = (value: string, value2: string) =>
+      smartValueProblem({ field: SMART_DURATION_FIELD, op: 'between', value, value2 })
+    expect(range('9:00', '10:00')).toBeNull()
+    expect(range('10:00', '9:00')).toBe('reversed')
+    expect(range('9:00', 'x')).toBe('value2')
+  })
+
+  it('writes a length the way the list shows it, leaving alone what it cannot read', () => {
+    expect(tidyDuration('7')).toBe('7:00')
+    expect(tidyDuration('1:02:05')).toBe('1:02:05')
+    expect(tidyDuration('90')).toBe('1:30:00')
+    expect(tidyDuration('abc')).toBe('abc')
+  })
+})
+
+describe('a rule on the format of a file', () => {
+  const match = (op: SmartRule['op'], path: string): boolean | null =>
+    one(
+      { field: SMART_FORMAT_FIELD, op, value: 'AIFF' },
+      tags({ custom: { [SMART_FORMAT_FIELD]: smartFormatOf(path) } }),
+    )
+
+  it('goes by the extension, the two names of one format being the same', () => {
+    expect(match('is', '/m/a.aiff')).toBe(true)
+    expect(match('is', '/m/a.AIF')).toBe(true)
+    expect(match('is', '/m/a.mp3')).toBe(false)
+    expect(match('isNot', '/m/a.mp3')).toBe(true)
   })
 })
 

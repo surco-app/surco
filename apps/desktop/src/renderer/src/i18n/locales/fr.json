@@ -3550,6 +3550,7 @@
       "value": "Valeur",
       "valueTo": "Jusqu’à",
       "notNumber": "Pas un nombre",
+      "notTime": "Pas une durée",
       "rangeReversed": "Finit en dessous du début",
       "removeRule": "Retirer la règle",
       "addRule": "Ajouter une règle",

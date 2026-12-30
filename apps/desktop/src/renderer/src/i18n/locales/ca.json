@@ -3550,6 +3550,7 @@
       "value": "Valor",
       "valueTo": "Fins a",
       "notNumber": "No és un número",
+      "notTime": "No és una durada",
       "rangeReversed": "Acaba per sota d’on comença",
       "removeRule": "Treure la regla",
       "addRule": "Afegir una regla",

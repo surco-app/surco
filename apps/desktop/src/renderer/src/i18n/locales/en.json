@@ -3550,6 +3550,7 @@
       "value": "Value",
       "valueTo": "To",
       "notNumber": "Not a number",
+      "notTime": "Not a length",
       "rangeReversed": "Ends below where it starts",
       "removeRule": "Remove rule",
       "addRule": "Add rule",
