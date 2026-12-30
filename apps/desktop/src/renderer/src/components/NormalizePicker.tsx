@@ -127,7 +127,7 @@ export function NormalizePicker({
   // Both groups share one grid cell so the row is as tall as the taller one whatever is
   // picked: the wave above must not move.
   const group = (of: ActiveMode): { className: string; inert: boolean } => ({
-    className: `col-start-1 row-start-1 flex flex-wrap items-center gap-x-4 gap-y-2 ${mode === of ? '' : 'invisible'}`,
+    className: `col-start-1 row-start-1 flex flex-wrap items-center gap-x-3 gap-y-2 ${mode === of ? '' : 'invisible'}`,
     inert: mode !== of,
   })
 
@@ -135,18 +135,16 @@ export function NormalizePicker({
     key: 'peakPerChannel' | 'removeDcOffset',
     testid: string,
     label: string,
-    disabled: boolean,
   ): React.JSX.Element => (
     <label
-      // Under Off the row already dims everything in it.
-      className={`flex items-center gap-1.5 text-xs text-fg-muted ${disabled ? '' : 'cursor-pointer'} ${disabled && !off ? 'opacity-40' : ''}`}
+      className={`flex items-center gap-1.5 whitespace-nowrap text-xs text-fg-muted ${off ? '' : 'cursor-pointer'}`}
     >
       <input
         type="checkbox"
         data-testid={testid}
         // Ticked only while it applies: beside Off it would announce a filter nobody runs.
-        checked={value[key] === true && !disabled}
-        disabled={disabled}
+        checked={value[key] === true && !off}
+        disabled={off}
         onChange={(e) => {
           const patch = { [key]: e.target.checked }
           onChange({ ...byHand, ...patch }, patch)
@@ -178,7 +176,7 @@ export function NormalizePicker({
       </div>
       <div
         data-testid="normalize-detail"
-        className={`flex flex-wrap items-center gap-x-4 gap-y-2 ${off ? 'opacity-40' : ''}`}
+        className={`flex flex-wrap items-center justify-between gap-x-3 gap-y-2 ${off ? 'opacity-40' : ''}`}
       >
         <div className="grid">
           <div data-testid="normalize-fields-loudness" {...group('loudness')}>
@@ -217,18 +215,15 @@ export function NormalizePicker({
               inputRef={peakRef}
               disabled={off}
             />
+            {/* Only a peak target reads it. */}
+            {checkbox(
+              'peakPerChannel',
+              'normalize-peak-per-channel',
+              tr('normalize.picker.perChannel'),
+            )}
           </div>
         </div>
-        {/* One item of the row, so they drop to the next line together or not at all. */}
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-          {checkbox(
-            'peakPerChannel',
-            'normalize-peak-per-channel',
-            tr('normalize.picker.perChannel'),
-            off || mode !== 'peak',
-          )}
-          {checkbox('removeDcOffset', 'normalize-remove-dc', tr('normalize.picker.removeDc'), off)}
-        </div>
+        {checkbox('removeDcOffset', 'normalize-remove-dc', tr('normalize.picker.removeDc'))}
       </div>
     </div>
   )

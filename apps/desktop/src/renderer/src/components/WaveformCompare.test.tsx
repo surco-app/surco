@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest'
 import { QueryClientProvider } from '@tanstack/react-query'
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import type React from 'react'
 import { useState } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -1045,18 +1045,13 @@ describe('the wave slot', () => {
     const slot = screen.getByTestId('normalize-wave-slot')
     const [waveBox, under] = [...slot.children]
     const figures = screen.getByTestId('waveform-figures')
-    // Two figures and their arrow, or one figure and the room they would take.
-    const cells = (figure: Element): number =>
-      [...figure.querySelectorAll('span')]
-        .map((el) => Number(/w-\[([\d.]+)ch\]/.exec(el.className)?.[1] ?? 0))
-        .reduce((sum, ch) => sum + ch, 0)
     return [
       waveBox.querySelector('canvas')?.className ?? '',
       under.className,
       figures.className.replace('invisible', '').trim(),
       ...[...figures.children]
         .filter((el) => !el.classList.contains('hidden'))
-        .map((el) => `${el.className} ${cells(el)}ch`),
+        .map((el) => el.className),
       ...[...under.children].map((el) => el.className.replace('invisible', '').trim()),
     ]
   }
@@ -1164,6 +1159,18 @@ describe('the wave slot', () => {
     expect(screen.getByRole('group', { name: 'Loudness' })).toBe(
       screen.getByTestId('waveform-figures'),
     )
+  })
+
+  // In one line the gaps depended on the figures, and one ran into the name of the next.
+  it('heads each figure with its name, in columns that no figure can widen', async () => {
+    serve()
+    mountSolo(CLUB)
+    await screen.findByTestId('waveform-gain-delta')
+    const figures = screen.getByTestId('waveform-figures')
+    expect(figures).toHaveClass('grid')
+    const names = within(figures).getAllByTestId('waveform-figure-name')
+    expect(names.map((el) => el.textContent)).toEqual(['Volume', 'Peak', 'Gain'])
+    for (const name of names) expect(name.parentElement?.parentElement).toBe(figures)
   })
 
   // A prediction and a measurement read alike; the pair and the untouched track are measured.
@@ -1303,7 +1310,9 @@ describe('the wave slot', () => {
       name: /^Peak\. Sample peaks over -1\.0 dBFS$/,
     })
     expect(screen.getByTestId('waveform-figures')).toContainElement(flag)
-    expect(flag.firstElementChild).toHaveClass('absolute')
+    const mark = flag.querySelector('[data-shape]')
+    expect(mark).toHaveAttribute('data-shape', 'square')
+    expect(mark).toHaveClass('absolute')
   })
 
   // The line has a hint of its own under a prediction, and both opened one over the other.

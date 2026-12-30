@@ -2065,11 +2065,11 @@
     },
     "outcome": {
       "none": "Resta com'è.",
-      "gain": "Cambia tutto il brano di {{gain}} dB in modo uniforme, senza limiter.",
+      "gain": "Cambia tutto il brano in modo uniforme, senza limiter.",
       "perChannel": "Porta ogni canale a {{peak}} dB separatamente, senza limiter.",
-      "limited": "Cambia di {{gain}} dB. Il limiter contiene fino a {{over}} dB di picchi, con un filo di impatto in meno.",
-      "limitedLight": "Cambia di {{gain}} dB. Il limiter taglia fino a {{over}} dB delle punte più aguzze, non si sente.",
-      "limitedTouch": "Cambia di {{gain}} dB e il limiter sfiora appena i picchi.",
+      "limited": "Il limiter contiene fino a {{over}} dB di picchi, con un filo di impatto in meno.",
+      "limitedLight": "Il limiter taglia fino a {{over}} dB delle punte più aguzze, non si sente.",
+      "limitedTouch": "Il limiter sfiora appena i picchi.",
       "detail": "I picchi supererebbero il tetto di {{over}} dB, quindi il limiter li ferma a {{peak}} dBTP. Surco misura il file e, se lo supera ancora, lo rigenera con i picchi più bassi. Può finire un po' sotto {{lufs}} LUFS.",
       "detailTouch": "I picchi arriverebbero proprio al tetto di {{peak}} dBTP, quindi il limiter agisce appena. Surco misura il file e, se lo supera ancora, lo rigenera con i picchi più bassi. Può finire un po' sotto {{lufs}} LUFS."
     },
