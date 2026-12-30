@@ -96,12 +96,8 @@ export function useAutoSavedGrid(contentId: string): boolean {
   return useSyncExternalStore(subscribe, () => autoSavedAt(contentId) !== undefined)
 }
 
-export function useUndoneAutoSavedGrid(contentId: string): boolean {
-  return useSyncExternalStore(
-    subscribe,
-    () => undone?.saved.contentId === contentId && !held.has(contentId),
-  )
-}
+export const autoSaveUndone = (contentId: string): boolean =>
+  undone?.saved.contentId === contentId && !held.has(contentId)
 
 // What the session knew about this track goes with it: the id names another track in the
 // next collection.

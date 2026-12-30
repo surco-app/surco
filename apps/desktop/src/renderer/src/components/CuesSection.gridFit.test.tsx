@@ -2829,6 +2829,80 @@ describe('undoing what the DJ did after Cuadrar saved', () => {
     await settled()
   })
 
+  const slowUndo = () => {
+    let finish = (): void => {}
+    pushActionUndo({
+      undo: () =>
+        new Promise<void>((resolve) => {
+          finish = resolve
+        }),
+    })
+    return () => act(async () => finish())
+  }
+
+  // Both write to the program: together, the grid could go back over what the other one is
+  // still putting in place.
+  it.each([
+    ['the undo key', undoKey],
+    ['the undo button', () => fireEvent.click(screen.getByTestId('cues-step-back'))],
+  ])('writes the grid from before Cuadrar with %s only once the undo before it has ended', async (_, undo) => {
+    const view = savingLikeTheApp()
+    await squared(view)
+    const finish = slowUndo()
+    undoKey()
+    undo()
+    await settled()
+    expect(view.save).toHaveBeenCalledTimes(1)
+    await finish()
+    await waitFor(() => expect(view.save).toHaveBeenCalledTimes(2))
+    await waitFor(() => expect(view.written()).toBe(2))
+    await settled()
+  })
+
+  it('starts the undo after it only once the grid from before Cuadrar is written', async () => {
+    const earlier = vi.fn()
+    const view = savingLikeTheApp()
+    await ready()
+    pushActionUndo({ undo: earlier })
+    await squared(view)
+    undoKey()
+    undoKey()
+    await waitFor(() => expect(view.save).toHaveBeenCalledTimes(2))
+    expect(earlier).not.toHaveBeenCalled()
+    await waitFor(() => expect(earlier).toHaveBeenCalledOnce())
+    expect(view.written()).toBe(2)
+    await settled()
+  })
+
+  // The DJ compares both grids with quick presses: none is lost while the one before writes.
+  it('goes back, forth and back again over the save of Cuadrar with three presses in a row', async () => {
+    const view = savingLikeTheApp()
+    await squared(view)
+    undoKey()
+    press('z', { metaKey: true, shiftKey: true })
+    undoKey()
+    await waitFor(() => expect(view.written()).toBe(4))
+    await settled()
+    expect(view.save.mock.calls.map(([[req]]) => Math.round(req.grid?.anchorMs ?? -1))).toEqual([
+      46, 0, 46, 0,
+    ])
+    expect(screen.getByTestId('cues-step-back')).toBeDisabled()
+  })
+
+  it('leaves a step taken while the undo button waits, and the save of Cuadrar under it', async () => {
+    const view = savingLikeTheApp()
+    await squared(view)
+    const finish = slowUndo()
+    undoKey()
+    fireEvent.click(screen.getByTestId('cues-step-back'))
+    nudge()
+    await waitFor(() => expect(screen.getByTestId('cues-unsaved')).toBeInTheDocument())
+    await finish()
+    await settled()
+    expect(view.save).toHaveBeenCalledTimes(1)
+    expect(screen.getByTestId('cues-unsaved')).toBeInTheDocument()
+  })
+
   // The steps are newer than Cuadrar's save: taking the save back first would write the old
   // grid over a draft the DJ is still working, and leave his steps to undo on top of it.
   it.each([

@@ -121,13 +121,13 @@ import { nextStepAt, queueUndo } from '../lib/actionUndo'
 import { askToApply } from '../lib/appliesLater'
 import { askTraktorCanSave } from '../lib/askTraktorCanSave'
 import {
+  autoSaveUndone,
   forgetUndoneAutoSavedGrid,
   keepAutoSavedGrid,
   redoAutoSavedGrid,
   savingOverAutoSavedGrid,
   undoAutoSavedGrid,
   useAutoSavedGrid,
-  useUndoneAutoSavedGrid,
 } from '../lib/autoSavedGrid'
 import { SECONDARY_BUTTON_SMALL } from '../lib/buttons'
 import type { CueActions } from '../lib/commands'
@@ -191,7 +191,7 @@ import {
 import { markNewSteps, markStep } from '../lib/cueStepMarks'
 import { recordCueEdits } from '../lib/cueTasteEdits'
 import { planTwins, type TwinPlan, twinPlansOf, twinSettingsOf } from '../lib/cueTwins'
-import { type CueUndo, undoLastStep } from '../lib/cueUndo'
+import { autoSaveIsLast, type CueUndo, undoLastStep } from '../lib/cueUndo'
 import { signedWhole } from '../lib/duration'
 import { FLOAT_SURFACE, MENU_SURFACE } from '../lib/floatSurface'
 import {
@@ -3229,7 +3229,6 @@ function Editing({
   // Redo of that undo writes the save again. An edit of the draft is newer than it, so it is
   // forgotten then, as any redo is.
   const draftEdited = state.past.length > 0
-  const autoUndone = useUndoneAutoSavedGrid(cue.contentId) && !draftEdited
   useEffect(() => {
     if (draftEdited) forgetUndoneAutoSavedGrid(cue.contentId)
   }, [draftEdited, cue.contentId])
@@ -3283,17 +3282,15 @@ function Editing({
     setAutoNotBack(put !== null && put.skipped.length > 0)
   }
   // Presses that waited run one after another, and each reads what the one before left: the draft
-  // has to be on screen before the next one looks.
+  // has to be on screen before the next one looks, and Auto's save is asked for and not read off
+  // the last render.
   useLayoutEffect(() => {
     cueUndo.back = () => {
-      if (autoSaved) void undoAutoSave()
-      else flushSync(() => dispatch({ type: 'undo' }))
+      if (autoSaveIsLast(cueUndo)) return undoAutoSave()
+      flushSync(() => dispatch({ type: 'undo' }))
     }
     cueUndo.forward = (at) => {
-      if (autoUndone) {
-        void redoAutoSave(at)
-        return
-      }
+      if (autoSaveUndone(cue.contentId) && cueUndo.past.length === 0) return redoAutoSave(at)
       const steps = cueUndo.past.length
       flushSync(() => dispatch({ type: 'redo' }))
       const back = cueUndo.past.at(-1)
@@ -3719,7 +3716,10 @@ function Editing({
       aria-label={tr('editor.cues.undo')}
       disabled={state.past.length === 0 && !autoSaved}
       onClick={() => {
-        if (autoSaved) void undoAutoSave()
+        if (autoSaved)
+          queueUndo(() => {
+            if (autoSaveIsLast(cueUndo)) return cueUndo.back?.()
+          })
         else dispatch({ type: 'undo' })
         if (maximized) focusEditor()
       }}

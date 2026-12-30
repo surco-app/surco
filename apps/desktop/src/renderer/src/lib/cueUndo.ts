@@ -22,6 +22,10 @@ export const openCueUndo = (contentId: string): CueUndo => ({
   past: [],
 })
 
+// The draft's steps are newer than the save Auto made, so they are undone first.
+export const autoSaveIsLast = (cues: CueUndo): boolean =>
+  autoSavedAt(cues.contentId) !== undefined && cues.past.length === 0
+
 // Takes back the DJ's last step by the time they pressed: a cue step, the save Auto made, or
 // something else done since the editor opened.
 export function undoLastStep(cues: CueUndo, pressedAt: number): void | Promise<void> {
