@@ -48,6 +48,8 @@ Pieza nueva, `ActionLine`. Entra en `docs/guia-diseno.md` en el mismo commit que
 
 **Sitio.** La primera del grupo derecho de la barra, a la izquierda de `SweepsPill`. Ese grupo está pegado al borde de la ventana, así que lo que aparece a su izquierda no empuja nada. En una sección a toda la ventana va en la fila de la pista, en el hueco antes del botón de reducir, tanto en `MaximizedSection` como en el editor de cues ampliado. Solo se dibuja en un sitio a la vez. La sección ampliada tapa la barra entera, así que esa fila lleva también la pastilla de cola del programa que se está editando, con su mismo menú.
 
+**Dos excepciones medidas a 1080, aprobadas por Vicent.** En la revisión de pistas una a una, la línea y la pastilla van en la celda izquierda de su barra de abajo, para que el motivo se lea entero, y sus menús se abren hacia arriba. En el editor de cues ampliado, «Sin guardar» y «Descartar cambios» pasan al punto y al icono que ya usan la revisión y el editor plegado, para que quepa el título.
+
 **Aspecto.** Texto `text-xs` en `fg`, sin caja, precedido de ✓ en `good` si algo se hizo o de un triángulo o cuadrado (`GRADE_MARK`) si es aviso o fallo. La acción es una palabra en acento, como `SECONDARY_BUTTON_SMALL`. El texto se corta con puntos suspensivos y se lee entero en su `Tooltip`. La acción nunca se corta.
 
 **Entra** con un fundido de 200 ms, sin desplazamiento. Con movimiento reducido, igual.
