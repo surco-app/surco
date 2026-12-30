@@ -1,5 +1,6 @@
 import type React from 'react'
 import { useCallback, useEffect, useRef } from 'react'
+import { nextStepAt } from '../lib/actionUndo'
 import { revokeDisplacedCovers } from '../lib/coverUrl'
 import type { TrackItem } from '../types'
 import { useLatest } from './useLatest'
@@ -125,8 +126,12 @@ interface MetaUndo {
   // tracks actually changed (0 once no snapshot left on the stack changes anything),
   // so the caller can word — or skip — its confirmation toast.
   // With tagsOnly it passes over the steps that moved files. One of those answers 0 and goes on
-  // by itself, and nothing else is undone until it ends.
-  undo: (tagsOnly?: boolean) => number
+  // by itself, and nothing else is undone until it ends. With a floor it stops at the steps
+  // taken before that mark, even when the ones above changed nothing: another action of the
+  // DJ's lies in between, and that one goes first.
+  undo: (tagsOnly?: boolean, floor?: number) => number
+  // When the newest step was taken, on the clock it shares with actionUndo.
+  topAt: () => number | undefined
   undoFiles: (files: FileStep) => void
   dropFiles: (side: string) => void
   // The sides with a step that moved files.
@@ -168,6 +173,8 @@ export function useMetaUndo(
   matchFlips: {
     onMatchUndone?: (ids: string[]) => void
     onMatchRedone?: (ids: string[]) => void
+    // Covers held by rows that left the list and can still come back.
+    coversElsewhere?: () => (string | undefined)[]
   } = {},
 ): MetaUndo {
   const flips = useLatest(matchFlips)
@@ -179,6 +186,7 @@ export function useMetaUndo(
   // the write never happened as far as the DJ is concerned, so its redo comes back with it.
   const displaced = useRef<{ entry: MetaSnapshot[]; redo: MetaSnapshot[][] } | null>(null)
   const fileSteps = useRef(new Map<MetaSnapshot[], FileStep>())
+  const stamps = useRef(new WeakMap<MetaSnapshot[], number>())
   const takingBack = useRef(false)
   // The step whose undo moved nothing, out of the history while it can be tried again.
   const failed = useRef<{ entry: MetaSnapshot[]; files: FileStep } | null>(null)
@@ -192,8 +200,12 @@ export function useMetaUndo(
     [],
   )
   const held = useCallback(
-    () => [...tracksRef.current.map((t) => t.coverUrl), ...stacked()],
-    [tracksRef, stacked],
+    () => [
+      ...tracksRef.current.map((t) => t.coverUrl),
+      ...stacked(),
+      ...(flips.current.coversElsewhere?.() ?? []),
+    ],
+    [tracksRef, stacked, flips],
   )
   const letGo = useCallback(() => {
     const gone = displaced.current
@@ -266,6 +278,11 @@ export function useMetaUndo(
         unsettled.current.push(s)
       }
       topGroup.current = opts?.group
+      // A background write is no step of the DJ's: it takes the place of the step under it, so
+      // it never comes before what they did since.
+      const entry = joining ? top : fresh
+      if (!opts?.keepRedo) stamps.current.set(entry, nextStepAt())
+      else if (!joining) stamps.current.set(entry, (top && stamps.current.get(top)) ?? 0)
       if (joining) {
         top.push(...fresh)
         return
@@ -313,7 +330,10 @@ export function useMetaUndo(
           after: pick(s.before, keys),
         })
       }
-      if (inverse.length > 0) to.current.push(inverse)
+      if (inverse.length > 0) {
+        to.current.push(inverse)
+        stamps.current.set(inverse, nextStepAt())
+      }
       if (flipped.length > 0) flip.report(flipped)
       // Judged against the rows as the patches leave them: revert keeps no inverse step, so
       // the cover it puts back is held only by its row, and the one it takes off is held by
@@ -324,6 +344,7 @@ export function useMetaUndo(
           return patch && 'coverUrl' in patch ? (patch.coverUrl as string | undefined) : t.coverUrl
         }),
         ...stacked(),
+        ...(flips.current.coversElsewhere?.() ?? []),
       ])
       setTracks((prev) =>
         prev.map((t) => {
@@ -333,7 +354,7 @@ export function useMetaUndo(
       )
       return inverse.length
     },
-    [tracksRef, setTracks, stacked],
+    [tracksRef, setTracks, stacked, flips],
   )
 
   const takeBack = useCallback(
@@ -373,13 +394,14 @@ export function useMetaUndo(
       to: { current: MetaSnapshot[][] },
       flip: { toMatched: boolean; report: (ids: string[]) => void },
       tagsOnly = false,
+      floor = -1,
     ): number => {
       topGroup.current = undefined
       letGo()
       for (;;) {
         const at = from.current.findLastIndex((e) => !tagsOnly || !fileSteps.current.has(e))
         const entry = from.current[at]
-        if (!entry) return 0
+        if (!entry || (stamps.current.get(entry) ?? 0) <= floor) return 0
         const files = fileSteps.current.get(entry)
         if (files) {
           void takeBack(entry, files)
@@ -394,7 +416,7 @@ export function useMetaUndo(
   )
 
   const undo = useCallback(
-    (tagsOnly = false) =>
+    (tagsOnly = false, floor?: number) =>
       takingBack.current
         ? 0
         : step(
@@ -405,6 +427,7 @@ export function useMetaUndo(
               report: (ids) => flips.current.onMatchUndone?.(ids),
             },
             tagsOnly,
+            floor,
           ),
     [step, flips],
   )
@@ -456,12 +479,17 @@ export function useMetaUndo(
     ],
     [],
   )
+  const topAt = useCallback(() => {
+    const top = stack.current.at(-1)
+    return top && (stamps.current.get(top) ?? 0)
+  }, [])
   const canUndo = useCallback(() => stack.current.length > 0, [])
   const canRedo = useCallback(() => redoStack.current.length > 0, [])
 
   return {
     record,
     undo,
+    topAt,
     undoFiles,
     dropFiles,
     fileSides,

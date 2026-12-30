@@ -27,6 +27,7 @@ import type { Settings, SurcoGrid, TrackCues } from '../../../shared/types'
 import { resetEditorSections, useMaximizedSection } from '../hooks/useEditorSections'
 import { useKeyboardShortcuts } from '../hooks/useKeyboardShortcuts'
 import i18n from '../i18n'
+import { clearActionUndo } from '../lib/actionUndo'
 import type { Command, CueActions } from '../lib/commands'
 import { detailSourceOf } from '../lib/cueDetail'
 import { claimCueSave } from '../lib/cueSaveEcho'
@@ -44,12 +45,13 @@ import { gridGate } from '../lib/gridGate'
 import type { SavedCues } from '../lib/phraseCountBatch'
 import { cueRefusalsQuery } from '../lib/proposalRefusals'
 import { SettingsProvider } from '../lib/settingsContext'
-import { takeShortcutUndo } from '../lib/shortcutUndo'
 import { claimKeys, runKeyClaim } from '../lib/spaceClaim'
+import { ToastProvider } from '../lib/toastContext'
 import { type ApiOverrides, installApi } from '../test/api'
 import { auditHeard } from '../test/heardGrid'
 import { savedRead } from '../test/savedRead'
 import { hoverTooltip } from '../test/tooltip'
+import { UNDO_REPORTER } from '../test/undoReporter'
 import { CuesSection } from './CuesSection'
 import { MAXIMIZED_TITLE_ID } from './SectionHeader'
 
@@ -134,7 +136,7 @@ const TRACK = { title: 'Pray', artist: 'Gowan', bpm: '120', key: '6A' }
 
 afterEach(() => {
   cleanup()
-  takeShortcutUndo()
+  clearActionUndo()
   resetEditorSections()
   resetCueSession()
   vi.unstubAllGlobals()
@@ -191,20 +193,22 @@ function setup(
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   const tree = (shown: Partial<React.ComponentProps<typeof CuesSection>>) => (
     <QueryClientProvider client={client}>
-      <SettingsProvider settings={{ cueFlows: KEPT, activeCueFlow: 'mine', ...settings }}>
-        <Profiler id="section" onRender={sectionCommits}>
-          <CuesSection
-            cue={{ contentId: '103', path: '/m/g.wav', label: 'Gowan' }}
-            open
-            onToggle={vi.fn()}
-            track={TRACK}
-            onJumpBars={onJumpBars}
-            onQuantize={onQuantize}
-            actionsRef={actionsRef}
-            {...shown}
-          />
-        </Profiler>
-      </SettingsProvider>
+      <ToastProvider value={UNDO_REPORTER}>
+        <SettingsProvider settings={{ cueFlows: KEPT, activeCueFlow: 'mine', ...settings }}>
+          <Profiler id="section" onRender={sectionCommits}>
+            <CuesSection
+              cue={{ contentId: '103', path: '/m/g.wav', label: 'Gowan' }}
+              open
+              onToggle={vi.fn()}
+              track={TRACK}
+              onJumpBars={onJumpBars}
+              onQuantize={onQuantize}
+              actionsRef={actionsRef}
+              {...shown}
+            />
+          </Profiler>
+        </SettingsProvider>
+      </ToastProvider>
     </QueryClientProvider>
   )
   const view = render(tree(props))

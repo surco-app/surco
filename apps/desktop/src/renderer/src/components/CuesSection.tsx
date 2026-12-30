@@ -116,6 +116,7 @@ import {
   useTrackCues,
 } from '../hooks/useTrackCues'
 import { waveformOptions } from '../hooks/useWaveform'
+import { nextStepAt, takeActionUndo } from '../lib/actionUndo'
 import { askToApply } from '../lib/appliesLater'
 import { askTraktorCanSave } from '../lib/askTraktorCanSave'
 import {
@@ -258,7 +259,6 @@ import { queuedAsLeft, saveTaken } from '../lib/saveTaken'
 import { useAppSettings } from '../lib/settingsContext'
 import { answerRelocated, reviewShiftedAudio } from '../lib/shiftedAudioHeld'
 import { formatShortcut } from '../lib/shortcuts'
-import { takeShortcutUndo } from '../lib/shortcutUndo'
 import { claimKeys } from '../lib/spaceClaim'
 import { replacedEntryOf, savedReviews, shiftShownIn } from '../lib/toReview'
 import { AnalysisShiftNotice, type AnalysisShiftState } from './AnalysisShiftNotice'
@@ -1001,8 +1001,6 @@ function Editing({
   // Cues found or saved here would sit on the grid and phrases of another audio, unless the
   // draft was relocated onto today's: then they are on the file that plays.
   const otherAudio = coarse && state.relocated === undefined
-  // A cue step is the DJ's newest action, so it takes ⌘Z away from an older Reviewed whose
-  // card keeps its own Undo. Selecting or stepping back changes no cue.
   const gridJump = useRef<{ frame: number; stopped: boolean; target: DraftAction } | null>(null)
   const [jumpTarget, setJumpTarget] = useState<DraftAction | null>(null)
   const stopGridJump = useCallback(() => {
@@ -1011,6 +1009,13 @@ function Editing({
     cancelAnimationFrame(gridJump.current.frame)
     gridJump.current = null
     setJumpTarget(null)
+  }, [])
+  // ⌘Z in here reaches the steps taken since the editor opened or since its last cue step,
+  // whichever is later: a cue step is the DJ's newest action, and nothing from before they
+  // opened the track may come back. Selecting or stepping back changes no cue.
+  const undoFloor = useRef(0)
+  useEffect(() => {
+    undoFloor.current = nextStepAt()
   }, [])
   const jumping = useRef(false)
   // Anything the DJ does besides the jump itself (a button, a key, undo, a cue) leaves the
@@ -1021,7 +1026,8 @@ function Editing({
       // the one that moves them all onto today's.
       if (otherAudio && action.type !== 'relocate') return
       if (!jumping.current) stopGridJump()
-      if (!['select', 'undo', 'cancel-grid-gesture'].includes(action.type)) takeShortcutUndo()
+      if (!['select', 'undo', 'cancel-grid-gesture'].includes(action.type))
+        undoFloor.current = nextStepAt()
       stepDraft(action)
     },
     [stopGridJump, otherAudio],
@@ -2221,9 +2227,9 @@ function Editing({
     else if (key.type === 'hot') pad(key.kind)
     else if (key.type === 'remove' && selected) dispatch(removeOf(selected.key))
     else if (key.type === 'undo') {
-      // A notice still offering its Undo (Reviewed, pressed right here) is the DJ's last
-      // step, so ⌘Z takes that back before stepping the draft.
-      const shortcut = takeShortcutUndo()
+      // A step taken after the last cue one (Reviewed, pressed right here) is the DJ's last,
+      // so ⌘Z takes that back before stepping the draft.
+      const shortcut = takeActionUndo(undoFloor.current)
       if (shortcut) shortcut()
       else if (autoSaved) void undoAutoSave()
       else dispatch({ type: 'undo' })

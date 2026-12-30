@@ -9,9 +9,9 @@ import type { GridFit } from '../../../shared/gridEdit'
 import type { QueuedCues, TrackCues } from '../../../shared/types'
 import { resetEditorSections } from '../hooks/useEditorSections'
 import '../i18n'
+import { clearActionUndo } from '../lib/actionUndo'
 import { resetCueSession } from '../lib/cueSession'
 import { SettingsProvider } from '../lib/settingsContext'
-import { takeShortcutUndo } from '../lib/shortcutUndo'
 import { installApi } from '../test/api'
 import { auditHeard } from '../test/heardGrid'
 import { CuesSection } from './CuesSection'
@@ -45,7 +45,7 @@ const LAYS: GridFit = { ...KEPT_FIT, engineData: { lays: 1 } }
 
 afterEach(() => {
   cleanup()
-  takeShortcutUndo()
+  clearActionUndo()
   resetEditorSections()
   resetCueSession()
   vi.unstubAllGlobals()

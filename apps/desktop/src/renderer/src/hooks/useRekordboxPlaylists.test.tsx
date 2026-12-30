@@ -504,7 +504,7 @@ describe('usePlaylistsSpec on a library copy', () => {
     const wrapper = ({ children }: { children: React.ReactNode }) => (
       <QueryClientProvider client={client}>
         <SettingsProvider settings={{ traktorNmlPath: '' }}>
-          <ToastProvider value={{ reportUndo: () => () => {}, reportNotice: vi.fn(), reportError }}>
+          <ToastProvider value={{ reportUndo: () => {}, reportNotice: vi.fn(), reportError }}>
             {children}
           </ToastProvider>
         </SettingsProvider>

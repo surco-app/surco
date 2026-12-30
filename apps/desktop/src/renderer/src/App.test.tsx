@@ -75,6 +75,7 @@ import { SUGGESTIONS_WAIT_MS } from './hooks/useMatchingSuggestions'
 import { MAX_META_UNDO } from './hooks/useMetaUndo'
 import { NEW_TRACKS_PROMPT_TIMEOUT_MS } from './hooks/useTrackLibrary'
 import i18n from './i18n'
+import { clearActionUndo, MAX_ACTION_UNDO, pushActionUndo, topActionAt } from './lib/actionUndo'
 import { onAppliesLater } from './lib/appliesLater'
 import { resetAudioOutput } from './lib/audioOutput'
 import { autoMarkOf, forgetDraft, keepAutoMark, keepDraft, resetCueSession } from './lib/cueSession'
@@ -91,7 +92,6 @@ import {
   TREE_NODE_TYPE,
 } from './lib/reorderDrag'
 import { reviewRunNow } from './lib/reviewRun'
-import { offerShortcutUndo, takeShortcutUndo } from './lib/shortcutUndo'
 import { claimKeys } from './lib/spaceClaim'
 import { formatCount, matchStatKey } from './lib/stats'
 import { transferStore } from './lib/transferStore'
@@ -764,6 +764,13 @@ beforeAll(async () => {
   await import('./App')
   await (await import('./lib/lazyChunk')).preloadLazy()
 }, 30_000)
+
+// Pushes every step taken so far off the ⌘Z pile, as twenty more actions of the DJ would.
+function fillUndo(): void {
+  act(() => {
+    for (let i = 0; i < MAX_ACTION_UNDO; i++) pushActionUndo({ undo: () => {} })
+  })
+}
 
 async function renderApp(): Promise<QueryClient> {
   const { default: App } = await import('./App')
@@ -4830,13 +4837,12 @@ describe('App auto-match', () => {
     })
     await renderApp()
     const undoReviewed = vi.fn()
-    offerShortcutUndo(undoReviewed)
+    pushActionUndo({ undo: undoReviewed })
     await addTwoTracks()
     await waitFor(() => expect(screen.getAllByTestId('track-automatched')).toHaveLength(2))
 
     fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true })
     expect(undoReviewed).toHaveBeenCalledOnce()
-    takeShortcutUndo()
   })
 
   // The track you're looking at shouldn't need the toolbar button: with auto-match on,
@@ -19642,6 +19648,48 @@ describe('App multi-select convert', () => {
     await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
   })
 
+  // Only the notice can undo it. Once that is gone nothing can bring those tracks back, and
+  // holding a whole converted crate and its covers would be for nothing.
+  it('lets go of the tracks of an automatic clear once its notice is gone', async () => {
+    const revokeObjectURL = vi.fn()
+    const url = URL as unknown as Record<string, unknown>
+    const original = { createObjectURL: url.createObjectURL, revokeObjectURL: url.revokeObjectURL }
+    Object.assign(url, { createObjectURL: vi.fn(() => 'blob:picked'), revokeObjectURL })
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      setApi({
+        getSettings: vi.fn().mockResolvedValue(settings({ clearListAfterConvert: true })),
+        readTags: vi.fn().mockResolvedValue({ title: 'T', artist: 'A' }),
+        prepareCoverDrag: vi.fn().mockResolvedValue(null),
+        getPathForFile: vi.fn((f: File) => `/img/${f.name}`),
+        processTrack: vi.fn().mockResolvedValue({
+          outputPath: '/out/x',
+          inPlace: false,
+          verification: { status: 'ok', checks: [] },
+        }),
+      })
+      await renderApp()
+      await addTwoTracks()
+      fireEvent.change(await screen.findByTestId('cover-input'), {
+        target: { files: [new File(['x'], 'picked.png', { type: 'image/png' })] },
+      })
+      await waitFor(() =>
+        expect(screen.getByTestId('cover-preview')).toHaveAttribute('src', 'blob:picked'),
+      )
+      for (let i = 0; i <= MAX_META_UNDO; i++) runMenu('number-tracks')
+      runMenu('process-all')
+      await waitFor(() => expect(screen.queryAllByTestId('track-row')).toHaveLength(0))
+      expect(revokeObjectURL).not.toHaveBeenCalledWith('blob:picked')
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(7000)
+      })
+      expect(revokeObjectURL).toHaveBeenCalledWith('blob:picked')
+    } finally {
+      vi.useRealTimers()
+      Object.assign(url, original)
+    }
+  })
+
   // Nor does it take ⌘Z away from what the DJ did just before, or fold into it: ⌘Z brings
   // back only the track removed by hand, and the clear's own notice brings back its tracks.
   it('keeps the removal the DJ made and the automatic clear apart, each with its own undo', async () => {
@@ -23448,45 +23496,190 @@ describe('App keyboard navigation', () => {
     })
   })
 
-  // Once the notice is closed the tracks are released for good; a ⌘Z afterwards belongs to
-  // the tag undo and must not resurrect rows whose hold is gone.
-  it('leaves a removed row out with ⌘Z once its notice is closed', async () => {
-    vi.useFakeTimers({ shouldAdvanceTime: true })
-    try {
+  describe('⌘Z over steps of different kinds', () => {
+    const undoKey = () => fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true })
+    const removeKey = () => fireEvent.keyDown(window, { key: 'Backspace', ctrlKey: true })
+    const clearKey = () => fireEvent.keyDown(window, { key: 'e', ctrlKey: true })
+    const titles = () => screen.queryAllByTestId('track-title').map((t) => t.textContent)
+    // A cleared row keeps the name it had in the list, so the tag is read in the editor.
+    const pick = async (title: string, tag = title) => {
+      const row = screen.getAllByTestId('track-title').find((t) => t.textContent === title)
+      if (!row) throw new Error(`no row ${title}`)
+      fireEvent.click(row)
+      await waitFor(() => expect(screen.getByTestId('field-title')).toHaveValue(tag))
+    }
+    const clear = async (title: string, tag = title) => {
+      await pick(title, tag)
+      clearKey()
+      await waitFor(() => expect(screen.getByTestId('field-title')).toHaveValue(''))
+    }
+    const open = async (api: Partial<Api> = {}) => {
       setApi({
         pickFiles: vi.fn().mockResolvedValue(['/music/a.wav', '/music/b.wav', '/music/c.wav']),
+        readTags: vi.fn(async (path: string) => ({
+          title: { a: 'Alpha', b: 'Bravo', c: 'Charlie' }[path.slice(7, 8)] ?? '',
+          artist: 'DJ',
+        })),
+        ...api,
       })
-      await renderApp()
+      const app = await renderApp()
       fireEvent.click(await screen.findByTestId('add-files'))
-      await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(3))
-      fireEvent.click(screen.getAllByTestId('track-row')[1])
-      fireEvent.keyDown(window, { key: 'Backspace', ctrlKey: true })
-      await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
-      await waitFor(() =>
-        expect(
-          screen
-            .queryAllByTestId('app-notice')
-            .some((n) => n.textContent?.includes('removed from the list')),
-        ).toBe(true),
-      )
-      await act(async () => {
-        await vi.advanceTimersByTimeAsync(7000)
-      })
-      await waitFor(() =>
-        expect(
-          screen
-            .queryAllByTestId('app-notice')
-            .some((n) => n.textContent?.includes('removed from the list')),
-        ).toBe(false),
-      )
-
-      fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true })
-      await act(async () => {})
-
-      expect(screen.getAllByTestId('track-row')).toHaveLength(2)
-    } finally {
-      vi.useRealTimers()
+      await waitFor(() => expect(titles()).toEqual(['Alpha', 'Bravo', 'Charlie']))
+      return app
     }
+    const remove = async (title: string) => {
+      const left = titles().length - 1
+      await pick(title)
+      removeKey()
+      await waitFor(() => expect(titles()).toHaveLength(left))
+    }
+    const removals = () =>
+      screen
+        .queryAllByTestId('app-notice')
+        .map((n) => n.textContent)
+        .filter((text) => text?.includes('removed from the list'))
+
+    // Two removals with a tag edit between them are three steps. Joined into one, ⌘Z would
+    // bring A back before the DJ asked for it, and the tags would come back out of order.
+    it('⌘Z walks removals and tag edits in the order they were made', async () => {
+      await open()
+      await remove('Alpha')
+      await clear('Bravo')
+      await remove('Charlie')
+
+      undoKey()
+      await waitFor(() => expect(titles()).toEqual(['Bravo', 'Charlie']))
+      await pick('Bravo', '')
+      undoKey()
+      await waitFor(() => expect(screen.getByTestId('field-title')).toHaveValue('Bravo'))
+      expect(titles()).toEqual(['Bravo', 'Charlie'])
+      undoKey()
+      await waitFor(() => expect(titles()).toEqual(['Alpha', 'Bravo', 'Charlie']))
+    })
+
+    // Numbering tracks that already have those numbers leaves a step with nothing to give back.
+    // ⌘Z must not waste the press on it, nor fall through to the older numbering with a removal
+    // in between.
+    it('⌘Z passes over a tag step that changes nothing without skipping the removal above the older one', async () => {
+      const fields = settings({ visibleFields: ['title', 'artist', 'trackNumber'] })
+      await open({
+        getSettings: vi.fn().mockResolvedValue(fields),
+        saveSettings: vi.fn<Api['saveSettings']>().mockResolvedValue(fields),
+      })
+      runMenu('number-tracks')
+      await remove('Charlie')
+      await pick('Bravo')
+      expect(screen.getByTestId('field-trackNumber')).toHaveValue('2')
+      runMenu('number-tracks')
+
+      undoKey()
+      await waitFor(() => expect(titles()).toEqual(['Alpha', 'Bravo', 'Charlie']))
+      expect(screen.getByTestId('field-trackNumber')).toHaveValue('2')
+      undoKey()
+      await waitFor(() => expect(screen.getByTestId('field-trackNumber')).toHaveValue(''))
+    })
+
+    // The notice of a removal leaves in seconds, and the DJ may miss it. The removal is a step
+    // like any other, and one made after its notice left is another step with a count of its own.
+    it('⌘Z still brings removed rows back after their notices are gone, one step at a time', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true })
+      try {
+        await open()
+        await remove('Alpha')
+        await waitFor(() => expect(removals()).toHaveLength(1))
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(7000)
+        })
+        await waitFor(() => expect(removals()).toHaveLength(0))
+        await remove('Bravo')
+        await waitFor(() =>
+          expect(removals()).toEqual([
+            expect.stringContaining(i18n.t('notices.removedFromList', { count: 1 })),
+          ]),
+        )
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(7000)
+        })
+        await waitFor(() => expect(removals()).toHaveLength(0))
+
+        undoKey()
+        await waitFor(() => expect(titles()).toEqual(['Bravo', 'Charlie']))
+        undoKey()
+        await waitFor(() => expect(titles()).toEqual(['Alpha', 'Bravo', 'Charlie']))
+      } finally {
+        vi.useRealTimers()
+      }
+    })
+
+    it('⌘Z puts back what was moved to Backups', async () => {
+      const trashRestore = vi.fn().mockResolvedValue({ restoredTo: '/music/a.wav' })
+      await open({
+        keepsTrash: vi.fn().mockResolvedValue(false),
+        trashFiles: oneByOne(vi.fn().mockResolvedValue({ where: 'surco', id: 'backup-a' })),
+        trashRestore,
+      })
+      fireEvent.contextMenu(screen.getAllByTestId('track-row')[0])
+      fireEvent.click(screen.getByTestId('track-menu-trash'))
+      await waitFor(() => expect(titles()).toEqual(['Bravo', 'Charlie']))
+      await screen.findByText(i18n.t('notices.movedToBackups', { count: 1 }))
+
+      undoKey()
+      await waitFor(() => expect(trashRestore).toHaveBeenCalledWith('backup-a', 'undo'))
+      await waitFor(() => expect(titles()).toHaveLength(3))
+    })
+
+    // The steps are App's own: one left behind would undo on a list that is no longer there.
+    it('forgets its steps when it closes', async () => {
+      await open()
+      await remove('Alpha')
+      expect(topActionAt()).toBeDefined()
+      cleanup()
+      expect(topActionAt()).toBeUndefined()
+    })
+
+    // Removed rows keep their place in the list as each step found it. A file that goes to the
+    // Trash later leaves every removal that can still be undone, not only the newest.
+    it('puts the rest of an older removal back once one of its files is gone', async () => {
+      const trashFile = vi.fn<TrashOne>().mockResolvedValue({ where: 'trash' })
+      await open({
+        trashFiles: oneByOne(trashFile),
+        dj: djReads({
+          rekordbox: {
+            available: vi.fn<ProgramReads['available']>().mockResolvedValue(true),
+            tree: vi
+              .fn<ProgramReads['tree']>()
+              .mockResolvedValue([{ id: 'f', name: 'Factory', kind: 'playlist', count: 1 }]),
+            playlist: vi
+              .fn<ProgramReads['playlist']>()
+              .mockResolvedValue([{ path: '/music/a.wav', separator: false, meta: {} }]),
+          },
+        }),
+      })
+      fireEvent.click(screen.getAllByTestId('track-row')[0])
+      fireEvent.click(screen.getAllByTestId('track-row')[1], { metaKey: true })
+      removeKey()
+      await waitFor(() => expect(titles()).toEqual(['Charlie']))
+      await clear('Charlie')
+      removeKey()
+      await waitFor(() => expect(titles()).toHaveLength(0))
+
+      fireEvent.click(await screen.findByTestId('source-rail-rekordbox'))
+      fireEvent.click(await screen.findByTestId('source-node-f'))
+      await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
+      fireEvent.contextMenu(screen.getByTestId('track-row'))
+      fireEvent.click(screen.getByTestId('track-menu-trash'))
+      await waitFor(() => expect(trashFile).toHaveBeenCalledWith('/music/a.wav', false))
+      await waitFor(() => expect(screen.queryAllByTestId('track-row')).toHaveLength(0))
+      fireEvent.click(screen.getByTestId('source-rail-tracks'))
+
+      undoKey()
+      await waitFor(() => expect(titles()).toEqual(['Charlie']))
+      await pick('Charlie', '')
+      undoKey()
+      await waitFor(() => expect(screen.getByTestId('field-title')).toHaveValue('Charlie'))
+      undoKey()
+      await waitFor(() => expect(titles()).toEqual(['Bravo', 'Charlie']))
+    })
   })
 
   // Auditioning a crate one by one, the DJ wants to see how far along they are: the
@@ -24690,12 +24883,11 @@ describe('App metadata undo', () => {
     fireEvent.keyDown(window, { key: 'e', ctrlKey: true })
     expect(screen.getByTestId('field-title')).toHaveValue('')
     const undoReviewed = vi.fn()
-    offerShortcutUndo(undoReviewed)
+    pushActionUndo({ undo: undoReviewed })
 
     fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true })
     expect(undoReviewed).toHaveBeenCalledOnce()
     expect(screen.getByTestId('field-title')).toHaveValue('')
-    takeShortcutUndo()
   })
 
   // A tag notice's Undo names the tag edit on its card. Taking back a Reviewed from another
@@ -24709,13 +24901,12 @@ describe('App metadata undo', () => {
     fireEvent.click(await screen.findByTestId('add-files'))
     await screen.findByText('Imported Title')
     const undoReviewed = vi.fn()
-    offerShortcutUndo(undoReviewed)
+    pushActionUndo({ undo: undoReviewed })
 
     fireEvent.click(await screen.findByTestId('clear-meta-btn'))
     fireEvent.click(await screen.findByTestId('app-notice-action'))
     await waitFor(() => expect(screen.getByTestId('field-title')).toHaveValue('Imported Title'))
     expect(undoReviewed).not.toHaveBeenCalled()
-    takeShortcutUndo()
   })
 
   // ⌘Z means the newest notice. A tag edit made after Reviewed is what the DJ just did, so
@@ -24729,14 +24920,13 @@ describe('App metadata undo', () => {
     fireEvent.click(await screen.findByTestId('add-files'))
     await screen.findByText('Imported Title')
     const undoReviewed = vi.fn()
-    offerShortcutUndo(undoReviewed)
+    pushActionUndo({ undo: undoReviewed })
 
     fireEvent.click(await screen.findByTestId('clear-meta-btn'))
     await waitFor(() => expect(screen.getByTestId('field-title')).toHaveValue(''))
     fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true })
     await waitFor(() => expect(screen.getByTestId('field-title')).toHaveValue('Imported Title'))
     expect(undoReviewed).not.toHaveBeenCalled()
-    takeShortcutUndo()
   })
 
   // A tag edit with no notice of its own is still the DJ's newest step: ⌘Z after it takes
@@ -24750,7 +24940,7 @@ describe('App metadata undo', () => {
       expect(screen.getAllByTestId('track-row')[1]).toHaveAttribute('aria-selected', 'true'),
     )
     const undoReviewed = vi.fn()
-    offerShortcutUndo(undoReviewed)
+    pushActionUndo({ undo: undoReviewed })
 
     const artist = await screen.findByTestId('field-artist')
     fireEvent.change(artist, { target: { value: 'Someone Else' } })
@@ -24759,7 +24949,6 @@ describe('App metadata undo', () => {
     fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true })
     await waitFor(() => expect(screen.getByTestId('field-artist')).toHaveValue('Artist'))
     expect(undoReviewed).not.toHaveBeenCalled()
-    takeShortcutUndo()
   })
 
   // The trim summary is an undo notice too. Pushed after Reviewed it is what the DJ just did,
@@ -24775,18 +24964,21 @@ describe('App metadata undo', () => {
     fireEvent.click(await screen.findByTestId('add-files'))
     await screen.findByText('Imported Title')
     const undoReviewed = vi.fn()
-    offerShortcutUndo(undoReviewed)
+    pushActionUndo({ undo: undoReviewed })
 
     fireEvent.keyDown(document.body, { key: 'k', ctrlKey: true })
     await screen.findByTestId('palette-input')
     const option = document.getElementById('palette-option-trim-detected')
     expect(option).not.toBeNull()
     if (option) fireEvent.click(option)
-    expect(await screen.findByText(i18n.t('notices.trimApplied', { count: 1 }))).toBeInTheDocument()
+    const applied = i18n.t('notices.trimApplied', { count: 1 })
+    expect(await screen.findByText(applied)).toBeInTheDocument()
 
     fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true })
     expect(undoReviewed).not.toHaveBeenCalled()
-    takeShortcutUndo()
+    await waitFor(() => expect(screen.queryByText(applied)).toBeNull())
+    fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true })
+    expect(undoReviewed).toHaveBeenCalledOnce()
   })
 
   // A trim over a selection used to end in a toast that outlives the section where the DJ
@@ -24806,6 +24998,34 @@ describe('App metadata undo', () => {
 
     fireEvent.click(screen.getByTestId('trim-multi-done-undo'))
     await waitFor(() => expect(screen.queryByTestId('trim-multi-done')).toBeNull())
+    fireEvent.click(screen.getByTestId('trim-detect-all'))
+    expect(await screen.findByTestId('trim-multi-done')).toHaveTextContent(
+      i18n.t('notices.trimApplied', { count: 2 }),
+    )
+  })
+
+  // The line adds up the presses on one selection under one Deshacer, so ⌘Z takes them back in
+  // one press too, and leaves nothing behind that a second one would undo.
+  it('takes back with one ⌘Z every trim the line counts', async () => {
+    const peaks = Array.from({ length: 200 }, (_, i) => (i >= 20 && i < 180 ? 0.3 : 0.0005))
+    const wave = { peaks, rms: peaks, durationSec: 100 }
+    const waveform = vi
+      .fn()
+      .mockResolvedValueOnce(wave)
+      .mockRejectedValueOnce(new Error('busy'))
+      .mockResolvedValue(wave)
+    setApi({ waveform })
+    await renderApp()
+    const rows = await addTwoTracks()
+    fireEvent.click(rows[1], { metaKey: true })
+    fireEvent.click(await screen.findByTestId('trim-detect-all'))
+    await screen.findByText(i18n.t('notices.trimApplied', { count: 1 }))
+    fireEvent.click(screen.getByTestId('trim-detect-all'))
+    await screen.findByText(i18n.t('notices.trimApplied', { count: 2 }))
+
+    fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true })
+    await waitFor(() => expect(screen.queryByTestId('trim-multi-done')).toBeNull())
+    expect(topActionAt()).toBeUndefined()
     fireEvent.click(screen.getByTestId('trim-detect-all'))
     expect(await screen.findByTestId('trim-multi-done')).toHaveTextContent(
       i18n.t('notices.trimApplied', { count: 2 }),
@@ -25795,7 +26015,7 @@ describe('App metadata undo', () => {
   // Holding the blob for the Undo must not turn into holding it for the session: an
   // unreleased blob URL pins the whole image file in memory until quit. Twenty-one
   // numberings push the pick out of the ⌘Z history, so only the removal's Undo holds it.
-  it("holds a removed row's picked cover while its Undo is on offer and frees it after", async () => {
+  it("holds a removed row's picked cover while ⌘Z can bring it back and frees it after", async () => {
     const createObjectURL = vi.fn().mockReturnValueOnce('blob:picked')
     const revokeObjectURL = vi.fn()
     const url = URL as unknown as Record<string, unknown>
@@ -25823,7 +26043,12 @@ describe('App metadata undo', () => {
         await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
         expect(revokeObjectURL).not.toHaveBeenCalledWith('blob:picked')
         act(() => vi.advanceTimersByTime(7000))
-        await waitFor(() => expect(revokeObjectURL).toHaveBeenCalledWith('blob:picked'))
+        await waitFor(() =>
+          expect(screen.queryByText(i18n.t('notices.removedFromList', { count: 1 }))).toBeNull(),
+        )
+        expect(revokeObjectURL).not.toHaveBeenCalledWith('blob:picked')
+        fillUndo()
+        expect(revokeObjectURL).toHaveBeenCalledWith('blob:picked')
       } finally {
         vi.useRealTimers()
       }
@@ -25902,10 +26127,10 @@ describe('App metadata undo', () => {
     await waitFor(() => expect(screen.queryAllByTestId('app-notice')).toHaveLength(0))
   })
 
-  // A removal folded into the live Undo restarts its countdown, so the earlier row's cover must
-  // stay held until the shared card goes: freeing it with the replaced card would bring that
-  // row back without its art. When the card does go, each blob is freed once.
-  it('holds every cover of gathered removals until the shared Undo goes, then frees each once', async () => {
+  // A removal folded into the live Undo takes the earlier one's step over, so the earlier row's
+  // cover must stay held with it: freeing it with the replaced step would bring that row back
+  // without its art. When the shared step does go, each blob is freed once.
+  it('holds every cover of gathered removals until ⌘Z can no longer reach them, then frees each once', async () => {
     const createObjectURL = vi
       .fn()
       .mockReturnValueOnce('blob:first')
@@ -25948,9 +26173,10 @@ describe('App metadata undo', () => {
         act(() => vi.advanceTimersByTime(4000))
         expect(revokeObjectURL).not.toHaveBeenCalledWith('blob:first')
         expect(revokeObjectURL).not.toHaveBeenCalledWith('blob:second')
-        act(() => vi.advanceTimersByTime(3000))
-        await waitFor(() => expect(revokeObjectURL).toHaveBeenCalledWith('blob:second'))
-        act(() => vi.advanceTimersByTime(7000))
+        act(() => vi.advanceTimersByTime(10_000))
+        expect(revokeObjectURL).not.toHaveBeenCalledWith('blob:first')
+        expect(revokeObjectURL).not.toHaveBeenCalledWith('blob:second')
+        fillUndo()
       } finally {
         vi.useRealTimers()
       }
@@ -28774,7 +29000,9 @@ describe('App list header', () => {
     expect(trashRestore).toHaveBeenCalledWith('backup-/music/b.wav', 'undo')
   })
 
-  it('frees the cover of a row moved to Backups once the notice expires, even after a second move replaced it', async () => {
+  // Undo can bring the row back long after its notice left, so its cover has to outlive the
+  // notice, and go for good once nothing can bring the row back.
+  it('keeps the cover of a row moved to Backups while ⌘Z can bring it back, and frees it after', async () => {
     const createObjectURL = vi.fn().mockReturnValueOnce('blob:picked')
     const revokeObjectURL = vi.fn()
     const url = URL as unknown as Record<string, unknown>
@@ -28809,10 +29037,51 @@ describe('App list header', () => {
         await waitFor(() => expect(screen.queryAllByTestId('track-row')).toHaveLength(0))
         expect(revokeObjectURL).not.toHaveBeenCalledWith('blob:picked')
         act(() => vi.advanceTimersByTime(7000))
-        await waitFor(() => expect(revokeObjectURL).toHaveBeenCalledWith('blob:picked'))
+        await waitFor(() =>
+          expect(screen.queryByText(i18n.t('notices.movedToBackups', { count: 2 }))).toBeNull(),
+        )
+        expect(revokeObjectURL).not.toHaveBeenCalledWith('blob:picked')
+        fillUndo()
+        expect(revokeObjectURL).toHaveBeenCalledWith('blob:picked')
       } finally {
         vi.useRealTimers()
       }
+    } finally {
+      Object.assign(url, original)
+    }
+  })
+
+  // The tag history lets go of a cover once it forgets the step that set it. The row removed
+  // with that cover on is not in the list to say it still needs it.
+  it('keeps the cover of a removed row when the tag history forgets it, so ⌘Z brings the row back whole', async () => {
+    const revokeObjectURL = vi.fn()
+    const url = URL as unknown as Record<string, unknown>
+    const original = { createObjectURL: url.createObjectURL, revokeObjectURL: url.revokeObjectURL }
+    Object.assign(url, { createObjectURL: vi.fn(() => 'blob:picked'), revokeObjectURL })
+    try {
+      setApi({
+        pickFiles: vi.fn().mockResolvedValue(['/music/a.wav', '/music/b.wav', '/music/c.wav']),
+        readTags: vi.fn().mockResolvedValue({ title: 'Song', artist: 'Artist' }),
+        prepareCoverDrag: vi.fn().mockResolvedValue(null),
+        getPathForFile: vi.fn((f: File) => `/img/${f.name}`),
+      })
+      await renderApp()
+      fireEvent.click(await screen.findByTestId('add-files'))
+      await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(3))
+      fireEvent.click(screen.getAllByTestId('track-row')[0])
+      fireEvent.change(await screen.findByTestId('cover-input'), {
+        target: { files: [new File(['x'], 'picked.png', { type: 'image/png' })] },
+      })
+      await waitFor(() =>
+        expect(screen.getByTestId('cover-preview')).toHaveAttribute('src', 'blob:picked'),
+      )
+      fireEvent.keyDown(window, { key: 'Backspace', ctrlKey: true })
+      await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+      runMenu('select-all')
+      for (let i = 0; i <= MAX_META_UNDO; i++) runMenu('number-tracks')
+      expect(revokeObjectURL).not.toHaveBeenCalledWith('blob:picked')
+      act(() => clearActionUndo())
+      expect(revokeObjectURL).toHaveBeenCalledWith('blob:picked')
     } finally {
       Object.assign(url, original)
     }

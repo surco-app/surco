@@ -18,17 +18,9 @@ export interface ToastReporter {
   reportError: (message: string) => void
   // The same line an edit to the library leaves, for the cases that have no Undo to offer.
   reportNotice: (message: string) => void
-  // A quiet notice for something the user just did, with Undo to take it back. Returns what
-  // closes it, for an Undo taken some other way (⌘Z) that leaves the notice offering nothing.
-  // `takesShortcut` false is for a notice of something the user did not do themselves: it
-  // leaves ⌘Z on their own last step.
-  reportUndo: (
-    message: string,
-    onUndo: () => void,
-    onSettle?: () => void,
-    key?: string,
-    takesShortcut?: boolean,
-  ) => () => void
+  // A quiet notice for something the user just did, with Undo to take it back. ⌘Z takes it
+  // back too, in its turn, long after the notice is gone.
+  reportUndo: (message: string, onUndo: () => void | Promise<void>) => void
 }
 
 // Outside a provider the report still goes SOMEWHERE — the console — rather than throwing.
@@ -39,7 +31,7 @@ export interface ToastReporter {
 const FALLBACK: ToastReporter = {
   reportError: (message) => console.error(message),
   reportNotice: () => {},
-  reportUndo: () => () => {},
+  reportUndo: () => {},
 }
 
 const ToastContext = createContext<ToastReporter>(FALLBACK)

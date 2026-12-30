@@ -2,7 +2,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, renderHook, waitFor } from '@testing-library/react'
 import type React from 'react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { DjProgram } from '../../../shared/djProgram'
 import type {
   PlaylistLibrary,
@@ -12,7 +12,6 @@ import type {
 import '../i18n'
 import { onAppliesLater } from '../lib/appliesLater'
 import type { Membership } from '../lib/rekordboxPlaylists'
-import { takeShortcutUndo } from '../lib/shortcutUndo'
 import { ToastProvider } from '../lib/toastContext'
 import { djReads, installApi } from '../test/api'
 import { queuedKey, useCopyPlaylistEdits } from './useCopyPlaylistEdits'
@@ -50,7 +49,7 @@ function setup({
   playlist.mockResolvedValue([])
   const dj = djReads({ [library as DjProgram]: { editPlaylist, playlist } })
   installApi({ dj })
-  const reportUndo = vi.fn((_message: string, _onUndo: () => void) => () => {})
+  const reportUndo = vi.fn((_message: string, _onUndo: () => void) => {})
   const reportNotice = vi.fn()
   const reportError = vi.fn()
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
@@ -72,10 +71,6 @@ function setup({
   return { hook, dj, playlist, reportUndo, reportNotice, reportError, undo }
 }
 
-afterEach(() => {
-  takeShortcutUndo()
-})
-
 describe('useCopyPlaylistEdits', () => {
   it('adds the copy to the playlist right away and offers Undo, so the DJ never leaves Surco to file it', async () => {
     const { hook, dj, reportUndo } = setup({ edits: [ADDED_ONE] })
@@ -87,7 +82,6 @@ describe('useCopyPlaylistEdits', () => {
     )
     expect(reportUndo).toHaveBeenCalledWith(
       expect.stringContaining('1 track added'),
-      expect.any(Function),
       expect.any(Function),
     )
   })

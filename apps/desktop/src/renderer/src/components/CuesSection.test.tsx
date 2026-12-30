@@ -26,6 +26,7 @@ import '../i18n'
 import { withCutFirstBeat } from '../../../shared/cueBeats'
 import { startDraft } from '../../../shared/cueDraft'
 import { resetEditorSections } from '../hooks/useEditorSections'
+import { clearActionUndo, pushActionUndo, takeActionUndo } from '../lib/actionUndo'
 import { claimCueSave } from '../lib/cueSaveEcho'
 import {
   draftsToSave,
@@ -45,10 +46,11 @@ import { recordCueEdits } from '../lib/cueTasteEdits'
 import { flowTimeline } from '../lib/flowTimeline'
 import { cueLetter } from '../lib/rowCues'
 import { SettingsProvider } from '../lib/settingsContext'
-import { offerShortcutUndo, takeShortcutUndo } from '../lib/shortcutUndo'
+import { ToastProvider } from '../lib/toastContext'
 import { type ApiOverrides, installApi } from '../test/api'
 import { savedRead } from '../test/savedRead'
 import { hoverTooltip } from '../test/tooltip'
+import { UNDO_REPORTER } from '../test/undoReporter'
 import { CuesSection } from './CuesSection'
 
 const engine = vi.hoisted(() => ({ canLearn: false }))
@@ -74,9 +76,7 @@ vi.mock('../lib/cueTasteEdits', async (importOriginal) => {
 })
 
 afterEach(cleanup)
-afterEach(() => {
-  takeShortcutUndo()
-})
+afterEach(clearActionUndo)
 afterEach(resetCueSession)
 afterEach(resetEditorSections)
 
@@ -158,9 +158,11 @@ function setup(
     },
   ) => (
     <QueryClientProvider client={client}>
-      <SettingsProvider settings={{ cueFlows: KEPT, activeCueFlow: 'mine', ...current }}>
-        <CuesSection cue={cue} open onToggle={vi.fn()} onFlow={onFlow} {...props} />
-      </SettingsProvider>
+      <ToastProvider value={UNDO_REPORTER}>
+        <SettingsProvider settings={{ cueFlows: KEPT, activeCueFlow: 'mine', ...current }}>
+          <CuesSection cue={cue} open onToggle={vi.fn()} onFlow={onFlow} {...props} />
+        </SettingsProvider>
+      </ToastProvider>
     </QueryClientProvider>
   )
   const { rerender } = render(tree(settings ?? null))
@@ -1313,13 +1315,37 @@ describe('CuesSection', () => {
     await ready()
     markAt(bar(64))
     const undoReviewed = vi.fn()
-    offerShortcutUndo(undoReviewed)
+    pushActionUndo({ undo: undoReviewed })
     fireEvent.keyDown(screen.getByTestId('cue-wave'), { key: 'z', metaKey: true })
     expect(undoReviewed).toHaveBeenCalledOnce()
     expect(screen.getByTestId('cue-wave-hot-A')).toBeInTheDocument()
     fireEvent.keyDown(screen.getByTestId('cue-wave'), { key: 'z', metaKey: true })
     await waitFor(() => expect(screen.queryByTestId('cue-wave-hot-A')).toBeNull())
     expect(undoReviewed).toHaveBeenCalledOnce()
+  })
+
+  // The pile remembers steps for as long as the app is open. In the editor ⌘Z must reach
+  // neither one taken before it opened nor one with a cue step after it, or a track the DJ
+  // removed long ago would come back while they place cues.
+  it('leaves alone with cmd Z the steps from before the editor opened or before the last cue', async () => {
+    const removedBefore = vi.fn()
+    const reviewed = vi.fn()
+    pushActionUndo({ undo: removedBefore })
+    setup()
+    await ready()
+    const undoKey = () =>
+      fireEvent.keyDown(screen.getByTestId('cue-wave'), { key: 'z', metaKey: true })
+    undoKey()
+    expect(removedBefore).not.toHaveBeenCalled()
+    pushActionUndo({ undo: reviewed })
+    markAt(bar(64))
+    undoKey()
+    await waitFor(() => expect(screen.queryByTestId('cue-wave-hot-A')).toBeNull())
+    undoKey()
+    expect(reviewed).not.toHaveBeenCalled()
+    expect(removedBefore).not.toHaveBeenCalled()
+    takeActionUndo()?.()
+    expect(reviewed).toHaveBeenCalledOnce()
   })
 
   // Clearing every cue sat among the flows in the flow menu, where a pick meant to change

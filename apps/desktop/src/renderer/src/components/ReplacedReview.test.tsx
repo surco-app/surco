@@ -9,7 +9,6 @@ import type { ReplacedEntry } from '../../../shared/toReview'
 import type { TrackCues } from '../../../shared/types'
 import '../i18n'
 import { createAppStore } from '../lib/appStore'
-import { takeShortcutUndo } from '../lib/shortcutUndo'
 import { ToastProvider } from '../lib/toastContext'
 import { pushToast } from '../lib/toastQueue'
 import { installApi } from '../test/api'
@@ -25,7 +24,6 @@ const ENTRY: ReplacedEntry = {
 
 afterEach(() => {
   cleanup()
-  takeShortcutUndo()
   vi.unstubAllGlobals()
 })
 
@@ -80,8 +78,7 @@ function setup(grid?: GridReviewEntry, read: TrackCues | null = READ) {
     gridReviews,
     cues: { trackCues: vi.fn<Api['cues']['trackCues']>(async () => read) },
   })
-  const dismiss = vi.fn()
-  const reportUndo = vi.fn((_message: string, _onUndo: () => void) => dismiss)
+  const reportUndo = vi.fn((_message: string, _onUndo: () => void) => {})
   render(
     <QueryClientProvider client={new QueryClient()}>
       <ToastProvider value={{ reportError: vi.fn(), reportNotice: vi.fn(), reportUndo }}>
@@ -89,7 +86,7 @@ function setup(grid?: GridReviewEntry, read: TrackCues | null = READ) {
       </ToastProvider>
     </QueryClientProvider>,
   )
-  return { reviewReplaced, restoreReplaced, reportUndo, dismiss, gridReviews }
+  return { reviewReplaced, restoreReplaced, reportUndo, gridReviews }
 }
 
 describe('ReviewedButton', () => {
@@ -111,19 +108,6 @@ describe('ReviewedButton', () => {
     await waitFor(() => expect(reportUndo).toHaveBeenCalled())
     reportUndo.mock.calls[0][1]()
     await waitFor(() => expect(restoreReplaced).toHaveBeenCalledWith(ENTRY))
-  })
-
-  // ⌘Z is the same Undo by keyboard, so it must also close the notice: a notice still
-  // offering Undo after it was used would invite a second, meaningless restore.
-  it('puts it back with ⌘Z too, and closes the notice', async () => {
-    const { restoreReplaced, reportUndo, dismiss } = setup()
-    fireEvent.click(screen.getByTestId('cues-reviewed'))
-    await waitFor(() => expect(reportUndo).toHaveBeenCalled())
-    const undo = takeShortcutUndo()
-    expect(undo).not.toBeNull()
-    undo?.()
-    await waitFor(() => expect(restoreReplaced).toHaveBeenCalledWith(ENTRY))
-    expect(dismiss).toHaveBeenCalled()
   })
 
   // Reviewed means the same on either notice of the track: a grid Surco set aside is taken
@@ -177,14 +161,8 @@ describe('ReviewedButton', () => {
       restoreReplaced,
     })
     const store = createAppStore()
-    const reportUndo = (
-      message: string,
-      onUndo: () => void,
-      _settle?: () => void,
-      key?: string,
-    ) => {
-      pushToast(store, { key, tone: 'neutral', message, action: { label: '', onAction: onUndo } })
-      return () => {}
+    const reportUndo = (message: string, onUndo: () => void) => {
+      pushToast(store, { tone: 'neutral', message, action: { label: '', onAction: onUndo } })
     }
     render(
       <QueryClientProvider client={new QueryClient()}>

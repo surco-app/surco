@@ -4,6 +4,7 @@ import { useRef, useState } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { emptyMetadata } from '../../../shared/metadata'
 import type { TrackMetadata } from '../../../shared/types'
+import { nextStepAt } from '../lib/actionUndo'
 import { trackSignature } from '../lib/dirty'
 import type { TrackItem } from '../types'
 import { type FileStep, type FilesUndone, MAX_META_UNDO, useMetaUndo } from './useMetaUndo'
@@ -38,6 +39,77 @@ function setup(initial: TrackItem[], matchFlips: Parameters<typeof useMetaUndo>[
 }
 
 describe('useMetaUndo', () => {
+  // ⌘Z compares this stack with the one of the other actions by when each step was taken.
+  describe('beside the other actions of ⌘Z', () => {
+    const steps = () => {
+      const { result } = setup([track('a', { title: 'First' })])
+      const retitle = (
+        title: string,
+        opts?: Parameters<(typeof result)['current']['record']>[1],
+      ) => {
+        act(() => {
+          result.current.record(result.current.tracks, opts)
+          result.current.setTracks((prev) =>
+            prev.map((t) => ({ ...t, meta: { ...t.meta, title } })),
+          )
+        })
+      }
+      const undo = (floor?: number) => {
+        let count = 0
+        act(() => {
+          count = result.current.undo(false, floor)
+        })
+        return count
+      }
+      return { result, retitle, undo, now: () => result.current.tracks[0].meta.title }
+    }
+
+    it('says when its newest step was taken, and typing on in a field makes it newer', () => {
+      const { result, retitle } = steps()
+      expect(result.current.topAt()).toBeUndefined()
+      retitle('Second', { group: 'title' })
+      const removal = nextStepAt()
+      expect(result.current.topAt()).toBeLessThan(removal)
+      retitle('Third', { group: 'title' })
+      expect(result.current.topAt()).toBeGreaterThan(removal)
+    })
+
+    // A removal between two tag edits: with the newer one changing nothing, going on to the
+    // older one would skip the removal the DJ made after it.
+    it('stops at the floor even when the steps above it change nothing', () => {
+      const { retitle, undo, now } = steps()
+      retitle('Second')
+      const removal = nextStepAt()
+      retitle('Second')
+      expect(undo(removal)).toBe(0)
+      expect(now()).toBe('Second')
+      expect(undo()).toBe(1)
+      expect(now()).toBe('First')
+    })
+
+    // The sweep matches on its own while the DJ works: ⌘Z right after removing a track must
+    // bring the track back, not undo a match they never made.
+    it('never puts a background write before what the DJ did', () => {
+      const { result, retitle, undo, now } = steps()
+      const removal = nextStepAt()
+      retitle('Matched', { group: 'sweep', keepRedo: true })
+      expect(result.current.topAt()).toBeLessThan(removal)
+      expect(undo()).toBe(1)
+      expect(now()).toBe('First')
+    })
+
+    it('counts a redone step as taken now', () => {
+      const { result, retitle, undo } = steps()
+      retitle('Second')
+      undo()
+      const removal = nextStepAt()
+      act(() => {
+        result.current.redo()
+      })
+      expect(result.current.topAt()).toBeGreaterThan(removal)
+    })
+  })
+
   // Batch tag operations (fill-all, find & replace, clear, paste) overwrite work with no
   // other way back — undo must restore exactly what the fields held before the sweep.
   it('restores the recorded metadata after a batch overwrite', () => {

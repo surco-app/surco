@@ -9,7 +9,6 @@ import type {
 } from '../../../shared/types'
 import { askToApply } from '../lib/appliesLater'
 import { linkAfter, linkIdsOf, type Membership } from '../lib/rekordboxPlaylists'
-import { offerShortcutUndo } from '../lib/shortcutUndo'
 import { canEdit, SOURCE_PROGRAMS } from '../lib/sourcePrograms'
 import { useToast } from '../lib/toastContext'
 import { useRekordboxEdits } from './useRekordboxEdits'
@@ -127,20 +126,13 @@ export function useCopyPlaylistEdits(
   )
 
   const offerUndo = useCallback(
-    (text: string, undo: () => Promise<void>) => {
-      const run = () => {
-        withdraw()
+    (text: string, undo: () => Promise<void>) =>
+      reportUndo(text, () =>
         undo().catch((error) => {
           window.api.logError(String(error))
           reportError(tr(`${sourceEdit?.messagePrefix ?? 'sources.edit.'}refused.unreadable`))
-        })
-      }
-      const dismiss = reportUndo(text, run, () => withdraw())
-      const withdraw = offerShortcutUndo(() => {
-        dismiss()
-        run()
-      })
-    },
+        }),
+      ),
     [reportUndo, reportError, sourceEdit, tr],
   )
 
