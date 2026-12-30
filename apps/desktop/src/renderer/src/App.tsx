@@ -76,6 +76,7 @@ import type {
   PlaylistSource,
   PlaylistTrackRef,
   QueuedCreate,
+  RekordboxPlaylistEdit,
   RekordboxQueueState,
   RekordboxQueueUnfiled,
   RekordboxQueueWritten,
@@ -313,6 +314,7 @@ import {
   sharedPartners,
 } from './lib/matchingPartners'
 import { pathPartners } from './lib/matchingPaths'
+import { blocksMoved, type MoveList, type MoveSpot } from './lib/moveTo'
 import { OpenSettingsProvider } from './lib/openSettingsContext'
 import { orderKeyOf } from './lib/orderKey'
 import { type Order, orderOnDecks } from './lib/orderOnDecks'
@@ -7665,16 +7667,13 @@ export default function App(): React.JSX.Element {
       })
     },
   )
-  const moveInRekordbox = useStableCallback((keys: string[], beforeKey: string | null) => {
+  const shownOrder = (): string[] =>
+    orderKeysOf(visibleKeys, shownSeparators, playlistScope?.trailingSeparators)
+  // `moved` is every line of the playlist as the edit leaves it, by key.
+  const sendNewOrder = (moved: string[] | null, edit: RekordboxPlaylistEdit): void => {
     if (!browser.playlist) return
     // Row keys count the copies on screen: a copy moved past the other takes its key, so the
     // selection is renamed with the rows, as the list is reordered before the write lands.
-    const moved = moveBefore(
-      orderKeysOf(visibleKeys, shownSeparators, playlistScope?.trailingSeparators),
-      (key) => key,
-      new Set(keys),
-      beforeKey,
-    )
     const rows = new Set(visibleKeys)
     const left = moved ? moved.filter((key) => rows.has(key)) : visibleKeys
     const followed = followRows(selection, visibleKeys, left)
@@ -7690,17 +7689,71 @@ export default function App(): React.JSX.Element {
         renamed: tracksRenamed(visibleKeys, left),
         applied: false,
       },
-      editRekordbox(
-        {
-          kind: 'move',
-          playlistId: browser.playlist.id,
-          linkIds: keys.map(linkFor),
-          beforeLinkId: beforeKey === null ? null : linkFor(beforeKey),
-        },
-        browser.playlist.name,
-      ),
+      editRekordbox(edit, browser.playlist.name),
+    )
+  }
+  const moveInRekordbox = useStableCallback((keys: string[], beforeKey: string | null) => {
+    if (!browser.playlist) return
+    sendNewOrder(
+      moveBefore(shownOrder(), (key) => key, new Set(keys), beforeKey),
+      {
+        kind: 'move',
+        playlistId: browser.playlist.id,
+        linkIds: keys.map(linkFor),
+        beforeLinkId: beforeKey === null ? null : linkFor(beforeKey),
+      },
     )
   })
+  const revealMoved = useRef(false)
+  const moveToSpot = useStableCallback(
+    (picked: string[], spot: MoveSpot, wholeBlocks: boolean): void => {
+      if (!browser.playlist || !reorderEnabled) return
+      const order = shownOrder()
+      const shown = new Set(visibleKeys)
+      const keys = order.filter((key) => picked.includes(key))
+      const moved = wholeBlocks
+        ? blocksMoved(order, (key) => !shown.has(key), new Set(keys), spot.after)
+        : moveBefore(order, (key) => key, new Set(keys), spot.before)
+      if (!moved || moved.every((key, i) => key === order[i])) return
+      revealMoved.current = true
+      if (!wholeBlocks) {
+        moveInRekordbox(keys, spot.before)
+        return
+      }
+      // Written over every entry of the playlist and not only the rows on screen: one with no
+      // file is not drawn, and a row the order does not name is sent to the end.
+      const entries = browser.entries ?? []
+      const breaks = new Set(entries.flatMap((e) => (e.separator && e.linkId ? [e.linkId] : [])))
+      sendNewOrder(moved, {
+        kind: 'reorder',
+        playlistId: browser.playlist.id,
+        linkIds: blocksMoved(
+          entries.flatMap((e) => e.linkId ?? []),
+          (link) => breaks.has(link),
+          new Set(keys.map(linkFor)),
+          spot.after === null ? null : linkFor(spot.after),
+        ),
+      })
+    },
+  )
+  const readMoveList = useStableCallback(
+    (): MoveList => ({
+      rows: visibleRows.map((track, i) => ({
+        key: visibleKeys[i],
+        title: track.meta.title || track.listLabel || track.fileName,
+        artist: track.meta.artist ?? '',
+      })),
+      order: shownOrder(),
+    }),
+  )
+  // The row can land far from where it was, so the list follows it once it is drawn there.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the new order is what it waits for
+  useEffect(() => {
+    if (!revealMoved.current) return
+    revealMoved.current = false
+    revealSelectedNow()
+    if (selectedKey) focusWhenMounted(rowEls.current, selectedKey)
+  }, [visibleKeys, revealSelectedNow])
   const renumberReason = renumberReasonOf({
     canReorder:
       crateOpen &&
@@ -7951,6 +8004,13 @@ export default function App(): React.JSX.Element {
       ),
       openName: crateOpen && playlist && canEdit(sourceEdit, 'remove') ? playlist.name : null,
       canInsertSeparator: insertsSeparator,
+      ...(crateOpen &&
+        canEdit(sourceEdit, 'move') && {
+          move: {
+            onPick: () => overlays.openMoveTo(menuRows(rowKey)),
+            blocked: reorderEnabled ? undefined : tr('sources.reorder.hint'),
+          },
+        }),
       onAddTo: (node) => addToRekordbox(node, menuTargets(track.id)),
       ...(canEdit(sourceEdit, 'insertSeparator') && {
         onInsertSeparator: () => insertSeparatorAt(rowKey),
@@ -8494,6 +8554,7 @@ export default function App(): React.JSX.Element {
           ? () => addToPrepare(focusedRowKey() ?? null)
           : null,
       moveRows: reorder ? moveSelectedRows : null,
+      openMoveTo: reorder ? () => overlays.openMoveTo(shownSelectedRows()) : null,
       askFillAll: onFillAll,
       moveSelection,
       stepTrackInField,
@@ -10018,6 +10079,8 @@ export default function App(): React.JSX.Element {
               deriveTracksUndoable={deriveTracksUndoable}
               updateTrack={updateTrack}
               revealSelection={revealSelection}
+              getMoveList={readMoveList}
+              onMoveTo={moveToSpot}
               paletteTrees={paletteTrees}
               goToPlaylist={goToPlaylist}
               playlistLibraries={playlistLibraries}

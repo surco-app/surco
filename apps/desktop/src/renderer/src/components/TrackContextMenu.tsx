@@ -22,6 +22,9 @@ export interface TrackPlaylistMenu {
   openName: string | null
   canInsertSeparator: boolean
   onAddTo: (node: SourceNode) => void
+  // Only where the program lets its rows be moved. `blocked` says why this list cannot be
+  // reordered as it is shown.
+  move?: { onPick: () => void; blocked?: string }
   // Only where the program's writer takes a separator at all.
   onInsertSeparator?: () => void
   // Only for a row with a separator right above it.
@@ -649,6 +652,8 @@ export function TrackContextMenu({
           )}
         </div>
       ),
+    ],
+    [
       !multi && (
         <MenuItem
           key="copy-meta"
@@ -752,6 +757,17 @@ export function TrackContextMenu({
             </div>
           )}
         </div>
+      ),
+      playlist?.move && (!multi || !playlist.move.blocked) && (
+        <MenuItem
+          key="move-to"
+          onHover={leaveSub}
+          testid="track-menu-move-to"
+          label={tr('commands.moveTo')}
+          disabled={playlist.move.blocked !== undefined}
+          hint={playlist.move.blocked}
+          onClick={() => run(() => playlist.move?.onPick())}
+        />
       ),
       !multi && playlist && playlist.openName !== null && playlist.onInsertSeparator && (
         <MenuItem

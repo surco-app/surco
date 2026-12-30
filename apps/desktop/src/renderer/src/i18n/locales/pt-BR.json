@@ -691,6 +691,8 @@
     "selectAll": "Selecionar tudo",
     "moveUp": "Mover para cima",
     "moveDown": "Mover para baixo",
+    "moveTo": "Mover para…",
+    "moveToKeywords": "posição número lugar reordenar",
     "trackMenu": "Abrir o menu da faixa",
     "fillAll": "Preencher a partir do nome do arquivo, lista inteira",
     "deriveTags": "Preencher a partir do nome do arquivo, faixas selecionadas",
@@ -2870,6 +2872,18 @@
       "navigate": "Navegação",
       "app": "App"
     }
+  },
+  "moveTo": {
+    "title": "Mover “{{name}}”",
+    "titleMany_one": "Mover {{count}} faixa",
+    "titleMany_other": "Mover {{count}} faixas",
+    "scope": "O que mover",
+    "track_one": "Faixa",
+    "track_other": "Faixas",
+    "block": "Bloco",
+    "placeholder": "Posição ou faixa…",
+    "after": "depois de {{name}}",
+    "start": "Início da playlist"
   },
   "onboarding": {
     "welcomeTitle": "Boas-vindas ao Surco",

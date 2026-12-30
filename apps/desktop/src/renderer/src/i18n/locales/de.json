@@ -691,6 +691,8 @@
     "selectAll": "Alles auswählen",
     "moveUp": "Nach oben verschieben",
     "moveDown": "Nach unten verschieben",
+    "moveTo": "Verschieben nach…",
+    "moveToKeywords": "position nummer platz umsortieren",
     "trackMenu": "Track-Menü öffnen",
     "fillAll": "Aus dem Dateinamen füllen, ganze Liste",
     "deriveTags": "Aus dem Dateinamen füllen, ausgewählte Tracks",
@@ -2870,6 +2872,18 @@
       "navigate": "Navigation",
       "app": "Anwendung"
     }
+  },
+  "moveTo": {
+    "title": "„{{name}}“ verschieben",
+    "titleMany_one": "{{count}} Track verschieben",
+    "titleMany_other": "{{count}} Tracks verschieben",
+    "scope": "Was verschoben wird",
+    "track_one": "Track",
+    "track_other": "Tracks",
+    "block": "Block",
+    "placeholder": "Position oder Track…",
+    "after": "nach {{name}}",
+    "start": "Anfang der Playlist"
   },
   "onboarding": {
     "welcomeTitle": "Willkommen bei Surco",

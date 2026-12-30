@@ -691,6 +691,8 @@
     "selectAll": "全選択",
     "moveUp": "1つ上へ移動",
     "moveDown": "1つ下へ移動",
+    "moveTo": "移動先を指定…",
+    "moveToKeywords": "位置 番号 並べ替え",
     "trackMenu": "トラックメニューを開く",
     "fillAll": "ファイル名から入力（リスト全体）",
     "deriveTags": "ファイル名から入力（選択したトラック）",
@@ -2870,6 +2872,18 @@
       "navigate": "ナビゲーション",
       "app": "アプリケーション"
     }
+  },
+  "moveTo": {
+    "title": "「{{name}}」を移動",
+    "titleMany_one": "{{count}}曲を移動",
+    "titleMany_other": "{{count}}曲を移動",
+    "scope": "移動する対象",
+    "track_one": "曲",
+    "track_other": "曲",
+    "block": "ブロック",
+    "placeholder": "位置または曲…",
+    "after": "{{name}}の後",
+    "start": "プレイリストの先頭"
   },
   "onboarding": {
     "welcomeTitle": "Surcoへようこそ",
