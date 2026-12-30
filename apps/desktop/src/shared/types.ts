@@ -1801,8 +1801,15 @@ export interface ScanVerdict {
   clipping: boolean
 }
 
+export interface SilentEnds {
+  start?: number
+  end?: number
+}
+
 export interface WaveVerdict {
   silence: boolean
+  // How long the silence to cut lasts at each end that has it, in seconds.
+  silentEnds?: SilentEnds
 }
 
 export interface SpectrumResult {

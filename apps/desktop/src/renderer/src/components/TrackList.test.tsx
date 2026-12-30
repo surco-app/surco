@@ -55,6 +55,7 @@ import {
   MARK_DOT_PX,
   MARK_GAP_PX,
   MARK_ICON_PX,
+  NOTE_ARROW_GAP_PX,
   SPARK_ROOM_PX,
   type TitleMark,
   type TitleMarkFacts,
@@ -1277,6 +1278,43 @@ describe('TrackList', () => {
     const note = screen.getByTestId('track-note')
     expect(note).toHaveAccessibleName(sentence)
     expect(note).not.toHaveTextContent(sentence)
+  })
+
+  // Which end the seconds are cut from is the whole point of the note, and the arrow alone says it.
+  it('puts the arrow of the end each silence note is about on its outer side, and names the end', () => {
+    renderList([track({ id: 'a', inputPath: '/music/a.mp3', fileName: 'a' })], null, [], {
+      noteOf: () => [
+        { text: '2,1 s', title: '2,1 s de silencio al inicio', side: 'start', soft: true },
+        { text: '8,4 s', title: '8,4 s de silencio al final', side: 'end', soft: true },
+      ],
+    })
+    const [start, end] = screen.getAllByTestId('track-note')
+    expect(start).toHaveAccessibleName('2,1 s de silencio al inicio')
+    expect(end).toHaveAccessibleName('8,4 s de silencio al final')
+    expect(within(start).getByTestId('note-side-start').nextSibling).toHaveTextContent('2,1 s')
+    expect(within(end).getByTestId('note-side-end').previousSibling).toHaveTextContent('8,4 s')
+  })
+
+  // The silence of both ends is wider than the room a list at its narrowest leaves, 300 px, and
+  // the format was pushed out of the row. The figures are what the filter is asked for, so the
+  // format is what steps aside, and only on the rows with two notes.
+  it('lets the format give way to the notes of both ends in a narrow list', () => {
+    const side = (end: 'start' | 'end') => ({
+      text: '9,9 s',
+      title: end,
+      side: end,
+      soft: true as const,
+    })
+    renderList(
+      ['both', 'one'].map((id) => track({ id, inputPath: `/music/${id}.mp3`, fileName: id })),
+      null,
+      [],
+      { noteOf: (t) => (t.id === 'both' ? [side('start'), side('end')] : [side('start')]) },
+    )
+    const [both, one] = screen.getAllByTestId('track-format-slot')
+    expect(both).toHaveClass('@max-[16.5rem]:hidden')
+    expect(both.closest('.\\@container')).not.toBeNull()
+    expect(one).not.toHaveClass('@max-[16.5rem]:hidden')
   })
 
   it('draws no cue flags on the wave of a row whose program analysed another audio', () => {
@@ -5689,6 +5727,22 @@ describe('title marks room', () => {
     )
     expect(drawn.length).toBeGreaterThan(0)
     expect(titleMarksIn(t, f).sort()).toEqual(drawn.sort())
+  })
+
+  // The width measured from the note's words knows nothing of the arrow beside them, and a Title
+  // fitted without it cuts the last figure.
+  it('leaves room for the arrow of each silence note', () => {
+    const t = track({ id: 'a' })
+    const words = { text: '2,1 s', title: '' }
+    const plain = titleMarksOf(t, { ...bare, note: [words, words] }).tail
+    const sided = titleMarksOf(t, {
+      ...bare,
+      note: [
+        { ...words, side: 'start' },
+        { ...words, side: 'end' },
+      ],
+    }).tail
+    expect(sided - plain).toBe(2 * (MARK_ICON_PX + NOTE_ARROW_GAP_PX))
   })
 
   // The marks take at most half the cell, so a short title with many marks still needs twice

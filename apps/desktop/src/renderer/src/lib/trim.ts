@@ -1,4 +1,4 @@
-import type { TrimRange } from '../../../shared/types'
+import type { SilentEnds, TrimRange } from '../../../shared/types'
 
 // The gate's floor, generous compared to a digital-silence gate (-90 dB): a
 // vinyl track's lead-in is surface noise, not zeros, and the suggestion must see
@@ -110,4 +110,14 @@ export function detectTrim(wave: { peaks: number[]; durationSec: number }): Trim
   if (startSec >= MIN_TRIM_SEC) trim.startSec = Number(startSec.toFixed(2))
   if (durationSec - endSec >= MIN_TRIM_SEC) trim.endSec = Number(endSec.toFixed(2))
   return trim.startSec === undefined && trim.endSec === undefined ? undefined : trim
+}
+
+// How long the suggested cut is at each end, for a row to say before the track is opened.
+export function silentEnds(wave: { peaks: number[]; durationSec: number }): SilentEnds | undefined {
+  const trim = detectTrim(wave)
+  if (!trim) return undefined
+  return {
+    ...(trim.startSec !== undefined && { start: trim.startSec }),
+    ...(trim.endSec !== undefined && { end: wave.durationSec - trim.endSec }),
+  }
 }

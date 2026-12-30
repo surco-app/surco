@@ -9,6 +9,8 @@ export interface GridNote {
   soft?: true
   // A state drawn as its mark, with the text as its name: its words fit the row in no language.
   icon?: true
+  // The end of the track it is about, drawn as an arrow on that side of the text.
+  side?: 'start' | 'end'
 }
 
 const signed = (value: number, language: string): string =>

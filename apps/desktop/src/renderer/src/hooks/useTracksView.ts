@@ -273,6 +273,7 @@ export function useTracksView(
           silence: wave ? !t.trim && wave.silence : false,
           clipping: scan?.clipping ?? false,
         }
+        if (!t.trim && wave?.silentEnds) view.silentEnds = wave.silentEnds
       }
       if (loudness !== undefined) view.lufs = loudness
       if (inLibrary !== undefined) view.inLibrary = inLibrary

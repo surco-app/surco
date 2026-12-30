@@ -463,6 +463,7 @@ import {
   withoutRecordings,
   withRowRenamed,
 } from './lib/sides'
+import { silenceNotes } from './lib/silenceNote'
 import {
   canEdit,
   openProgramOf,
@@ -3788,6 +3789,8 @@ export default function App(): React.JSX.Element {
   )
   const cueSilenceOf = useSilentCues(silentEntries, settings?.rekordboxDbPath)
   const gridNoteOf = useMemo(() => {
+    if (filterSelection.attention === 'silence')
+      return (t: TrackItem) => silenceNotes(t.silentEnds, tr, i18n.language)
     const tolerance = settings?.cueGridTolerance ?? DEFAULT_CUE_GRID_TOLERANCE
     if (filterSelection.attention === 'offGrid')
       return (t: TrackItem) => {

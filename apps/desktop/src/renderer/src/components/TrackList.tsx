@@ -1,5 +1,7 @@
 import { useVirtualizer } from '@tanstack/react-virtual'
 import {
+  ArrowLeftFromLine,
+  ArrowRightFromLine,
   Check,
   ChevronRight,
   CircleAlert,
@@ -1002,10 +1004,14 @@ const TrackRow = memo(function TrackRow({
         : shown.artist || tr('trackList.noArtist')}
     </span>
   )
+  // Two notes in words, such as the silence of each end, do not fit beside the format in a list
+  // near its 300 px minimum. They are what the filter was opened for, so the format gives way.
+  const notes = [note ?? []].flat()
+  const twoNotes = notes.filter((n) => !n.icon).length > 1
   const formatSlot = (
     <span
       data-testid="track-format-slot"
-      className="flex w-[50px] shrink-0 text-center [&>*]:w-full [&>*]:justify-center"
+      className={`flex w-[50px] shrink-0 text-center [&>*]:w-full [&>*]:justify-center ${twoNotes ? '@max-[16.5rem]:hidden' : ''}`}
     >
       {/* A side keeps the slot empty: the review spark is placed from the right edge past it. */}
       {isSide ? null : quality !== 'unanalyzed' ? (
@@ -1061,8 +1067,7 @@ const TrackRow = memo(function TrackRow({
   const markedAside =
     gridReview?.kind === 'aside' && gridReview.reason.kind === 'otherAudio' && reviewProgram
   // One mark per reason: the pill of the To review entry stands for the note of the same check.
-  const noteMark = [note ?? []]
-    .flat()
+  const noteMark = notes
     .filter((n) => !(markedAside && n.icon))
     .map((n, i) =>
       n.icon ? (
@@ -1076,6 +1081,29 @@ const TrackRow = memo(function TrackRow({
           }`}
         >
           <CircleAlert className="h-3 w-3" aria-hidden="true" />
+          <Tooltip label={n.title} align="end" scope="dot" />
+        </span>
+      ) : n.side ? (
+        <span
+          key={n.side}
+          data-testid="track-note"
+          role="img"
+          aria-label={n.title}
+          className={`group/dot relative flex shrink-0 items-center gap-1 tabular-nums text-xs ${
+            i === 0 ? 'ml-auto' : ''
+          } ${n.soft ? 'text-fg-muted' : 'text-warn'}`}
+        >
+          {n.side === 'start' && (
+            <ArrowRightFromLine
+              data-testid="note-side-start"
+              className="h-3 w-3"
+              aria-hidden="true"
+            />
+          )}
+          <span>{n.text}</span>
+          {n.side === 'end' && (
+            <ArrowLeftFromLine data-testid="note-side-end" className="h-3 w-3" aria-hidden="true" />
+          )}
           <Tooltip label={n.title} align="end" scope="dot" />
         </span>
       ) : (
@@ -1850,7 +1878,7 @@ const TrackRow = memo(function TrackRow({
                 data-fit
                 className={`relative ml-0.5 flex min-w-0 flex-1 flex-col justify-between ${rowTextHeight(showWaves)}`}
               >
-                <span className="flex flex-col gap-px">
+                <span className={`flex flex-col gap-px ${twoNotes ? '@container' : ''}`}>
                   {/* The duration rides the title line, the way Mail puts the time beside the
                       sender: on the artist line it was one of six fixed columns that left the
                       artist a few letters. */}
@@ -1932,7 +1960,11 @@ const TrackRow = memo(function TrackRow({
                     <span
                       className={ROW_DETAIL.replace(
                         'min-w-0',
-                        note || within !== undefined ? 'min-w-[5ch]' : 'min-w-12',
+                        twoNotes || notes.some((n) => n.side)
+                          ? 'min-w-0'
+                          : note || within !== undefined
+                            ? 'min-w-[5ch]'
+                            : 'min-w-12',
                       )}
                     >
                       {artistText}

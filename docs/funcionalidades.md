@@ -1018,6 +1018,10 @@ Micro-fade de 20 ms en cada borde cortado: un corte a través de ruido de
 superficie no es silencio digital, y un escalón ahí hace clic
 (`shared/trim.ts:36-39`).
 
+**La cifra en la lista.** Con el filtro «Silencio por recortar» puesto, cada fila dice cuánto
+se cortaría y de qué extremo, con una flecha en el lado del inicio o del final
+(`lib/silenceNote.ts`). Con el corte ya puesto la pista sale del filtro.
+
 **La línea sobre las ondas.** Dice cuánto silencio hay en cada lado («Hay 3,6 s de
 silencio al final.») y a su lado ofrece quitarlo («Recortar 3,6 s», «Recortar ambos»).
 Con un corte puesto dice cuánto se va y con qué duración queda la pista («Quita 3,6 s

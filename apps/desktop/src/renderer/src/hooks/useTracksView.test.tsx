@@ -180,6 +180,16 @@ describe('useTracksView', () => {
     expect(result.current.tracksView[1].audioIssues).toEqual({ silence: false, clipping: true })
   })
 
+  it('hands the row how long the silence is, until its cut is staged', () => {
+    const client = createQueryClient()
+    const peaks = Array.from({ length: 200 }, (_, i) => (i >= 20 ? 0.5 : 0.0005))
+    client.setQueryData(['waveform', '/music/a.wav'], { peaks, durationSec: 100 })
+    client.setQueryData(['waveform', '/music/b.wav'], { peaks, durationSec: 100 })
+    const { result } = setup([track('a'), track('b', {}, { trim: { startSec: 9.9 } })], client)
+    expect(result.current.tracksView[0].silentEnds).toEqual({ start: 9.9 })
+    expect(result.current.tracksView[1].silentEnds).toBeUndefined()
+  })
+
   // The test above seeds both probes before the first render, where one memo pass sees
   // everything and the deps never matter. The sweep does not work that way: analyze-all
   // awaits the waveform and THEN the scan, so clipping lands on its own tick. The

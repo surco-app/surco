@@ -3,7 +3,7 @@ import type { SpectrumResult, WaveformResult, WaveformScan } from '../../../shar
 import { spectrumVerdictKey } from '../hooks/useSpectrogram'
 import { scanVerdictKey, waveVerdictKey } from '../hooks/useWaveform'
 import { listVerdict } from './quality'
-import { detectTrim } from './trim'
+import { silentEnds } from './trim'
 
 // The app's only async source is the main process over IPC: file probes (ffprobe,
 // taglib) and Discogs lookups. A given input path probes to the same facts for the
@@ -42,7 +42,11 @@ export function createQueryClient(): QueryClient {
     } else if (name === 'waveform') {
       const data = event.query.state.data as WaveformResult | null | undefined
       if (!data) return
-      client.setQueryData(waveVerdictKey(path), { silence: detectTrim(data) !== undefined })
+      const ends = silentEnds(data)
+      client.setQueryData(waveVerdictKey(path), {
+        silence: ends !== undefined,
+        ...(ends && { silentEnds: ends }),
+      })
     }
   })
   return client

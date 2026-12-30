@@ -17,6 +17,7 @@ import type {
   ReviewWriteField,
   SearchProviderId,
   SearchResult,
+  SilentEnds,
   SourcePreview,
   SpectrumVerdict,
   TrackMetadata,
@@ -121,6 +122,8 @@ export interface TrackItem extends TrackOrigin {
   // hasn't staged; clipping = the decoder's true-clipping flags fired. Undefined
   // until some consumer (player, editor strip, analyze sweep) decodes the wave.
   audioIssues?: { silence: boolean; clipping: boolean }
+  // How long the silence behind that fact lasts at each end, gone with it once a cut is staged.
+  silentEnds?: SilentEnds
   lufs?: number
   // True while this track's spectrum analysis is in flight (hover prefetch, editor
   // open or the toolbar sweep), merged in from the React Query fetch status like

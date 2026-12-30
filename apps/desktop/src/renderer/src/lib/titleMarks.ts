@@ -61,6 +61,7 @@ export type TitleMark =
 export const MARK_GAP_PX = 8
 export const MARK_ICON_PX = 12
 export const MARK_DOT_PX = 6
+export const NOTE_ARROW_GAP_PX = 4
 export const CHIP_FRAME_PX = 14
 export const SPARK_ROOM_PX = 12
 
@@ -116,6 +117,7 @@ export function titleMarksOf(t: TrackItem, facts: TitleMarkFacts): TitleMarks {
       dots * MARK_DOT_PX +
       Math.max(0, count - 1) * MARK_GAP_PX +
       (has('note') ? MARK_GAP_PX * notes.length : 0) +
+      notes.filter((n) => n.side).length * (MARK_ICON_PX + NOTE_ARROW_GAP_PX) +
       (has('reviewSpark') ? MARK_GAP_PX + SPARK_ROOM_PX : 0),
     note: notes.length > 0 ? notes.map((n) => n.text).join('') : undefined,
     proposals,
