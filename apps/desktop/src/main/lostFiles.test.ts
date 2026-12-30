@@ -1,10 +1,26 @@
 import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { CollectionTrack } from '../shared/types'
 import { createLostFiles, type LostFilesDeps } from './lostFiles'
 import { inDiskQueue } from './sourceStat'
+
+const SLOW_SHARE = '/Volumes/surco-slow-share'
+const slow = vi.hoisted(() => ({ read: 0 }))
+
+vi.mock('node:fs/promises', async (importOriginal) => {
+  const real = await importOriginal<typeof import('node:fs/promises')>()
+  return {
+    ...real,
+    readdir: async (...args: Parameters<typeof real.readdir>) => {
+      if (!String(args[0]).startsWith(SLOW_SHARE)) return real.readdir(...args)
+      await new Promise((done) => setTimeout(done, 5))
+      slow.read++
+      return []
+    },
+  }
+})
 
 let dir: string
 beforeEach(() => {
@@ -98,18 +114,17 @@ describe('the tracks of a library whose file is gone', () => {
   // Files dropped from the same NAS would otherwise wait for the whole library to be looked at.
   it('leaves the rest of the app a turn while it looks', async () => {
     const { files } = lost(
-      Array.from({ length: 300 }, (_, i) =>
-        track(String(i), `/Volumes/surco-no-such-drive/${i}/a.mp3`),
-      ),
+      Array.from({ length: 60 }, (_, i) => track(String(i), `${SLOW_SHARE}/${i}/a.mp3`)),
     )
-    let listed = false
-    const listing = files.list('engine').then(() => {
-      listed = true
-    })
+    const listing = files.list('engine')
     await new Promise((r) => setTimeout(r, 0))
-    await inDiskQueue('/Volumes/surco-no-such-drive/dropped.mp3', async () => {})
-    expect(listed).toBe(false)
+    let before = 0
+    await inDiskQueue(`${SLOW_SHARE}/dropped.mp3`, async () => {
+      before = slow.read
+    })
     await listing
+    expect(slow.read).toBe(60)
+    expect(before).toBeLessThan(10)
   })
 
   it('marks the ones whose new file waits for the program to close', async () => {
