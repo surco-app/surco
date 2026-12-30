@@ -184,6 +184,7 @@ Todo fallo y todo aviso dejan su fila, con el mensaje y el detalle técnico que 
 ## Límites conocidos
 
 - **Ventana mínima, 1080 × 620.** Por debajo de 1120 px los tres botones de la izquierda ya se quedan en icono. La línea cede primero su texto y después las pastillas el suyo. Nunca ceden las acciones.
+- **La cola, en corto.** Medido el 30/12, con un trabajo y la frase de la cola a la vez no queda sitio para la línea a 1080 ni a 1280. Aprobado por Vicent, la cola enseña siempre solo el reloj y el número, a cualquier ancho. La frase va en su `Tooltip`, en su nombre accesible y en su menú. Hay una sola pastilla para todos los programas, con la suma, y su menú separa los cambios de cada uno con sus propios botones.
 - **Idiomas.** Se mide en alemán e italiano, con una pastilla de cola, un trabajo en marcha y un Deshacer a la vez. Si no cabe, se corrige el diseño antes de seguir y Vicent ve la captura.
 - **18 de noviembre.** Los avisos arriba no convencieron. Aquellos flotaban sobre la barra. Vicent sabe que esto vuelve arriba y lo ha elegido.
 

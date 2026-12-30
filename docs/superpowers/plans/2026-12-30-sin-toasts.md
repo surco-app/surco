@@ -112,6 +112,8 @@ Testids `action-line`, `action-line-action`, `action-line-failure`, `action-line
 - [ ] **Step 5: Medir en la app compilada** a 1080, 1280 y 1440, claro y oscuro, en alemán e italiano, con una pastilla de cola, un trabajo en marcha y un Deshacer a la vez. Recortes a 3×. Nada se solapa, se sale ni se mueve. Si no cabe, se para y se informa con la captura.
 - [ ] **Step 6: Commit** `Add a line in the toolbar that says the last thing done and keeps a failure until it is seen`
 
+**Corrección tras medir (30/12, aprobada por Vicent).** La pastilla de la cola pasa a reloj y número, una sola para todos los programas (ver «La cola, en corto» en el diseño). Las tareas 4 y 8 parten de esa pastilla: donde dicen `RekordboxQueuePill` por programa, se entiende la parte de ese programa dentro de la pastilla única, y el editor de cues ampliado la dibuja solo con el suyo.
+
 ### Task 4: La línea en una sección a toda la ventana
 
 **Files:** Modify `components/MaximizedSection.tsx`, `components/CuesSection.tsx` (~4259), `components/RekordboxQueuePill.tsx`, `App.tsx`, sus tests
