@@ -4,6 +4,7 @@ import { basename, dirname, extname, isAbsolute } from 'node:path'
 import type { DjProgram } from '../shared/djProgram'
 import type { LostFiles, LostMatch, LostRepair, LostSearch, LostTrack } from '../shared/lostFiles'
 import type { CollectionTrack } from '../shared/types'
+import { createConcurrencyLimiter } from './analysisLimiter'
 import { AUDIO_EXTS, collectAudio } from './expand'
 import { inDiskQueue, isMissing } from './sourceStat'
 
@@ -31,22 +32,19 @@ const LENGTH_SLACK_SEC = 1
 
 const AT_ONCE = 4
 
-// One less than the disk queue takes, so what the DJ drops meanwhile still gets a turn.
-const FOLDERS_AT_ONCE = 2
+// One less than the disk queue takes, for every search together: what the DJ drops meanwhile
+// still gets a turn, also when the window is closed and opened again.
+const folders = createConcurrencyLimiter(2)
 
 const spelled = (s: string): string => s.normalize('NFC').toLowerCase()
 const nameOf = (path: string): string => spelled(basename(path))
 
-async function eachOf<T>(
-  items: T[],
-  run: (item: T) => Promise<void>,
-  atOnce = AT_ONCE,
-): Promise<void> {
+async function eachOf<T>(items: T[], run: (item: T) => Promise<void>): Promise<void> {
   const left = [...items]
   const worker = async (): Promise<void> => {
     for (let next = left.shift(); next !== undefined; next = left.shift()) await run(next)
   }
-  await Promise.all(Array.from({ length: atOnce }, worker))
+  await Promise.all(Array.from({ length: AT_ONCE }, worker))
 }
 
 type Whereabouts = 'here' | 'gone' | 'away'
@@ -54,7 +52,7 @@ type Whereabouts = 'here' | 'gone' | 'away'
 // Asked folder by folder, never file by file: a library on a NAS pays about 340 ms per 100
 // stats, over a minute for 20,000 tracks, and one listing answers for a whole folder.
 async function whereabouts(paths: string[]): Promise<(path: string) => Whereabouts> {
-  const folders = new Map<string, Whereabouts | Set<string>>()
+  const held = new Map<string, Whereabouts | Set<string>>()
   const list = async (folder: string): Promise<void> => {
     // In the queue of the stats: listings of a share that does not answer would take
     // every libuv thread and stop the rest of the app's file access.
@@ -64,20 +62,22 @@ async function whereabouts(paths: string[]): Promise<(path: string) => Whereabou
       async () => {
         try {
           const entries: Dirent[] = await readdir(folder, { withFileTypes: true })
-          folders.set(folder, new Set(entries.map((e) => spelled(e.name))))
+          held.set(folder, new Set(entries.map((e) => spelled(e.name))))
         } catch (err) {
           const missing = await isMissing(folder, err as NodeJS.ErrnoException)
-          folders.set(folder, missing ? 'gone' : 'away')
+          held.set(folder, missing ? 'gone' : 'away')
         }
       },
       { urgent: true },
     )
   }
-  await eachOf([...new Set(paths.map((p) => dirname(p)))], list, FOLDERS_AT_ONCE)
+  await Promise.all(
+    [...new Set(paths.map((p) => dirname(p)))].map((folder) => folders.run(() => list(folder))),
+  )
   return (path) => {
-    const held = folders.get(dirname(path))
-    if (!(held instanceof Set)) return held ?? 'away'
-    return held.has(nameOf(path)) ? 'here' : 'gone'
+    const names = held.get(dirname(path))
+    if (!(names instanceof Set)) return names ?? 'away'
+    return names.has(nameOf(path)) ? 'here' : 'gone'
   }
 }
 

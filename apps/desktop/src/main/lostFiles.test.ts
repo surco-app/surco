@@ -112,18 +112,23 @@ describe('the tracks of a library whose file is gone', () => {
   })
 
   // Files dropped from the same NAS would otherwise wait for the whole library to be looked at.
-  it('leaves the rest of the app a turn while it looks', async () => {
+  // Closing the window stops no search, so opening it again adds a second one to the first.
+  it.each([
+    ['one search', 1],
+    ['a second one over it', 2],
+  ])('leaves the rest of the app a turn during %s', async (_, searches) => {
+    slow.read = 0
     const { files } = lost(
       Array.from({ length: 60 }, (_, i) => track(String(i), `${SLOW_SHARE}/${i}/a.mp3`)),
     )
-    const listing = files.list('engine')
+    const listing = Promise.all(Array.from({ length: searches }, () => files.list('engine')))
     await new Promise((r) => setTimeout(r, 0))
     let before = 0
     await inDiskQueue(`${SLOW_SHARE}/dropped.mp3`, async () => {
       before = slow.read
     })
     await listing
-    expect(slow.read).toBe(60)
+    expect(slow.read).toBe(60 * searches)
     expect(before).toBeLessThan(10)
   })
 
