@@ -133,7 +133,7 @@ export function MoveToModal({
         aria-activedescendant={activeId}
         aria-label={t('moveTo.placeholder')}
         placeholder={t('moveTo.placeholder')}
-        className="w-full border-b border-[var(--color-line)] bg-transparent px-4 pt-2 pb-3.5 text-xl outline-none focus-visible:shadow-[0_2px_0_0_var(--color-accent)]"
+        className="w-full border-b border-[var(--color-line)] bg-transparent px-4 pt-2 pb-3.5 text-xl outline-none focus-visible:shadow-[inset_0_-2px_0_0_var(--color-accent)]"
       />
       <div
         role="listbox"
