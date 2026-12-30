@@ -5687,7 +5687,6 @@ export default function App(): React.JSX.Element {
     let notice: string | undefined
     const step = pushActionUndo({
       undo: () => {
-        if (notice) dismissToast(store, notice)
         // A cut the DJ has set by hand since then is theirs, and stays.
         const ours = [...trims].filter(([id, trim]) => trimIntact(id, trim, tracksRef.current))
         patchTracks(
@@ -5695,6 +5694,15 @@ export default function App(): React.JSX.Element {
           { trim: undefined },
         )
         setBulkDone((now) => (now.trim?.trims === trims ? { ...now, trim: undefined } : now))
+      },
+      // Gone without being undone, the count still stands but there is nothing to press.
+      onSettle: () => {
+        if (notice) dismissToast(store, notice)
+        setBulkDone((now) =>
+          now.trim?.trims === trims
+            ? { ...now, trim: { ...now.trim, undo: undefined, drop: undefined } }
+            : now,
+        )
       },
     })
     if (scope.length > 1) {

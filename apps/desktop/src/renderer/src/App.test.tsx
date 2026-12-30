@@ -25276,6 +25276,21 @@ describe('App metadata undo', () => {
     )
   })
 
+  // Pushed off the history by newer actions, the step is gone and its Deshacer with it: the
+  // line may stay, but not with a button that does nothing.
+  it('takes the Deshacer off the trim line once its step leaves the history', async () => {
+    const peaks = Array.from({ length: 200 }, (_, i) => (i >= 20 && i < 180 ? 0.3 : 0.0005))
+    setApi({ waveform: vi.fn().mockResolvedValue({ peaks, rms: peaks, durationSec: 100 }) })
+    await renderApp()
+    const rows = await addTwoTracks()
+    fireEvent.click(rows[1], { metaKey: true })
+    fireEvent.click(await screen.findByTestId('trim-detect-all'))
+    await screen.findByTestId('trim-multi-done-undo')
+    fillUndo()
+    expect(screen.queryByTestId('trim-multi-done-undo')).toBeNull()
+    expect(screen.getByTestId('trim-multi-done')).toBeInTheDocument()
+  })
+
   it('keeps the Deshacer of a trim when the same selection is then renamed or trimmed again', async () => {
     const peaks = Array.from({ length: 200 }, (_, i) => (i >= 20 && i < 180 ? 0.3 : 0.0005))
     const flat = peaks.map(() => 0.3)
