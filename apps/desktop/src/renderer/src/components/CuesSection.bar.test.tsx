@@ -292,6 +292,69 @@ describe('the keys on the line and the queue inside the cue editor', () => {
     expect(reviewRunNow()?.decided).toEqual({})
   })
 
+  // Opened with a press, a menu leaves the focus on what opened it, with the cue still selected
+  // behind it.
+  it.each(['queue-pill', 'action-line-failure'])(
+    'keeps them from the editor with the focus on what opened the menu (%s)',
+    async (id) => {
+      mount()
+      await editor()
+      fail()
+      fireEvent.click(screen.getByTestId('cue-wave-hot-A'))
+      const marked = cues()
+      const opener = screen.getByTestId(id)
+      opener.focus()
+      fireEvent.click(opener)
+      for (const key of ['Backspace', '2', 'm']) expect(press(opener, key), key).toBe(false)
+      expect(cues()).toBe(marked)
+      for (const key of ['Enter', ' ', 'Tab']) expect(press(opener, key), key).toBe(true)
+      fireEvent.click(opener)
+      press(opener, 'Backspace')
+      expect(cues()).toBe(marked - 1)
+    },
+  )
+
+  it.each([
+    ['queue-pill', 'on screen', async () => READ],
+    ['action-line-failure', 'on screen', async () => READ],
+    ['queue-pill', 'still read', () => new Promise<TrackCues>(() => {})],
+    ['action-line-failure', 'still read', () => new Promise<TrackCues>(() => {})],
+  ])(
+    'neither decides nor leaves a track of a review from what opened a menu (%s, the track %s)',
+    async (id, _name, read) => {
+      review()
+      mount({ read })
+      await screen.findByTestId('review-run-bar')
+      await act(async () => {})
+      fail()
+      const opener = screen.getByTestId(id)
+      opener.focus()
+      fireEvent.click(opener)
+      for (const key of ['d', 'a', 'ArrowRight', 'ArrowLeft']) {
+        expect(press(opener, key), key).toBe(false)
+        // A decision is told once its answer is kept, a moment later.
+        await act(() => new Promise((resolve) => setTimeout(resolve, 20)))
+        expect(reviewRunNow(), key).toMatchObject({ at: 0, decided: {} })
+      }
+      fireEvent.click(opener)
+      press(opener, 'ArrowRight')
+      expect(reviewRunNow()?.at).toBe(1)
+    },
+  )
+
+  // The menu may also be left open behind the focus, moved on to the line's action.
+  it('keeps them from the editor while a menu is open, on the action beside it too', async () => {
+    mount()
+    await editor()
+    fail()
+    undo()
+    const marked = cues()
+    fireEvent.click(screen.getByTestId('action-line-failure'))
+    screen.getByTestId('action-line-action').focus()
+    expect(press(screen.getByTestId('action-line-action'), '2')).toBe(false)
+    expect(cues()).toBe(marked)
+  })
+
   it('leaves its keys to the line of a review whose track is still read, and keeps the rest from it in a menu', async () => {
     review()
     mount({ read: () => new Promise(() => {}) })

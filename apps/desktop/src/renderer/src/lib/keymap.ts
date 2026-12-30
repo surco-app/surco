@@ -62,19 +62,19 @@ export function caretAtEdge(el: Element | null, side: 'start' | 'end'): boolean 
 }
 
 // Whose a key is with the focus on the line or the queue a section at full window carries for
-// the toolbar. The keys that press, leave and close a control are its 'own'; in an open menu the
-// rest are nobody's, since an editor behind it would mark or delete a cue out of sight. Null
-// leaves the key to the section, ⌘ and Ctrl shortcuts included.
+// the toolbar. The keys that press, leave and close a control are its 'own'. While one of their
+// menus is open the rest are nobody's, wherever in there the focus is, also on what opened it:
+// the editor behind would mark or delete a cue out of sight. Null leaves the key to the section,
+// ⌘ and Ctrl shortcuts included.
 const CONTROL_KEYS = new Set(['Enter', ' ', 'Tab', 'Escape'])
 export function barKeyOf(
   el: Element | null,
   e: { key: string; metaKey: boolean; ctrlKey: boolean },
 ): 'own' | 'swallow' | null {
-  if (e.metaKey || e.ctrlKey || !el?.closest('[data-testid="maximized-bar"]')) return null
+  const bar = el?.closest('[data-testid="maximized-bar"]')
+  if (!bar || e.metaKey || e.ctrlKey) return null
   if (CONTROL_KEYS.has(e.key)) return 'own'
-  return el.closest('[data-testid="action-line-failures"], [data-testid="queue-menu"]')
-    ? 'swallow'
-    : null
+  return bar.querySelector('[aria-expanded="true"]') ? 'swallow' : null
 }
 
 // Space is how the keyboard presses a button, so a button the user tabbed to keeps it.
