@@ -319,6 +319,8 @@ describe('CoverPicker resolution readout', () => {
   it('names a low-resolution cover in words next to its size', () => {
     renderWithDims(255, 255)
     expect(within(screen.getByTestId('cover-resolution')).getByText('Low resolution')).toBeTruthy()
+    // The triangle of every other warning, told apart from the round one without its colour.
+    expect(screen.getByTestId('cover-quality-dot')).toHaveAttribute('data-shape', 'triangle')
   })
 
   // The size line arrives after the image loads; without its row reserved the stars
@@ -1005,7 +1007,7 @@ describe('CoverPicker multi-select with different artwork', () => {
   })
 })
 
-describe('CoverPicker with its stepper over the cover', () => {
+describe('CoverPicker with its stepper beside the cover', () => {
   const release = {
     images: [{ uri: 'http://img/1.jpg' }, { uri: 'http://img/2.jpg' }],
   } as unknown as Release
@@ -1024,35 +1026,35 @@ describe('CoverPicker with its stepper over the cover', () => {
       </QueryClientProvider>,
     )
 
-  // What lies over the cover lets the pointer through to it. The dialog is drawn in place, so
-  // inside of it every click on the big artwork landed on the form behind. fireEvent does not
-  // read pointer-events, so the place is what is checked.
-  it('keeps the big artwork out of what lets the pointer through', () => {
+  // Over the artwork they hid a good part of a small cover, with the room over the title empty.
+  it('keeps the stepper and the size off the artwork', () => {
+    show({ coverUrl: 'http://img/1.jpg' })
+    const well = screen.getByTestId('cover-zoom').parentElement as HTMLElement
+    const tools = screen.getByTestId('cover-tools')
+    expect(well).not.toContainElement(tools)
+    expect(tools).toContainElement(screen.getByTestId('cover-image-picker'))
+    expect(tools).toContainElement(screen.getByTestId('cover-resolution'))
+    expect(tools).toHaveClass('@[17rem]:left-full')
+  })
+
+  // Inside of them its clicks would land on the form behind.
+  it('keeps the big artwork out of the tools beside the cover', () => {
     show({ coverUrl: 'http://img/1.jpg' })
     fireEvent.click(screen.getByTestId('cover-zoom'))
     const dialog = screen.getByTestId('cover-lightbox')
-    const over = screen.getByTestId('cover-image-picker').parentElement as HTMLElement
-    expect(over.className).toContain('pointer-events-none')
-    expect(over).not.toContainElement(dialog)
+    expect(screen.getByTestId('cover-tools')).not.toContainElement(dialog)
     expect(dialog.parentElement?.parentElement).toBe(screen.getByTestId('cover-dropzone'))
   })
 
-  // Cut by the well, the picture was a few pixels wide and the last line of the text lay under
-  // the actions, so in the small well each is drawn only where there is room for it.
-  it('draws the picture or the text in the small empty well, never both', () => {
+  // With the stepper beside it the empty well has the same room as any other, so it says what
+  // can be done with it.
+  it('draws the text in the small empty well with images to step through', () => {
     show({})
-    const small = '@[17rem]:hidden'
     const well = screen.getByTestId('cover-pick')
-    const picture = well.querySelector('svg')
-    const text = well.querySelector('span') as HTMLElement
-    expect(picture).toHaveClass('shrink-0')
-    expect(picture).not.toHaveClass(small)
-    expect(text).toHaveClass(small)
-    // The colour of the outline alone said that the image can be let go there.
+    expect(well.querySelector('svg')).toHaveClass('@[17rem]:hidden')
+    expect(well.querySelector('span')).not.toHaveClass('@[17rem]:hidden')
     fireEvent.dragOver(screen.getByTestId('cover-dropzone'))
-    expect(text).toHaveTextContent('Drop')
-    expect(text).not.toHaveClass(small)
-    expect(picture).toHaveClass(small)
+    expect(well.querySelector('span')).toHaveTextContent('Drop')
   })
 
   // What the drag swaps lay under the pointer, so the swap itself read as leaving the well and

@@ -1012,8 +1012,7 @@ describe('NormalizeSection reads', () => {
   ]
   // Over a loudest sample of -6.0, up to -1 or to the option's -2: the loudness and the scan
   // both have to be there.
-  const offer = () =>
-    screen.findByText(/^Raise 5\.0 dB$|^\+4\.0$/, undefined, { timeout: 3000 })
+  const offer = () => screen.findByText(/^Raise 5\.0 dB$|^\+4\.0$/, undefined, { timeout: 3000 })
 
   it.each(options)('keeps its reads when folded midway, with an option %s', async (_, value) => {
     const { api, land, show } = mountMidRead(value)

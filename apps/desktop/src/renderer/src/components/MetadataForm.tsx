@@ -231,7 +231,12 @@ export function MetadataForm({
         {/* Title and artist keep the same height whatever they hold, so changing track moves
             nothing under them. Out by the padding of their boxes when the cover is above. */}
         {heading.length > 0 && (
-          <div data-testid="metadata-heading" className="-ml-[9px] min-w-0 flex-1 @[17rem]:ml-0">
+          // Whichever goes first leaves the line of the cover's stepper and size free: the title has
+          // that room of its own.
+          <div
+            data-testid="metadata-heading"
+            className={`-ml-[9px] min-w-0 flex-1 @[17rem]:ml-0 ${heading[0].key === 'title' ? '' : '@[17rem]:pt-6'}`}
+          >
             {heading.map(({ key, spec }) => (
               <Fragment key={key}>{renderField(spec, { heading: key })}</Fragment>
             ))}

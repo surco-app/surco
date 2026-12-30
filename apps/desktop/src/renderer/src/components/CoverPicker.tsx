@@ -21,6 +21,7 @@ import { stepImageIndex } from '../lib/release'
 import { useToast } from '../lib/toastContext'
 import type { TrackItem } from '../types'
 import { CoverLightbox } from './CoverLightbox'
+import { GRADE_MARK } from './LoudnessReadout'
 import { ModalExit } from './ModalShell'
 import { Tooltip } from './Tooltip'
 
@@ -519,8 +520,6 @@ export function CoverPicker({
             onClick={() => coverInputRef.current?.click()}
             aria-label={coverDragging ? tr('editor.coverDropActive') : tr('editor.coverDrop')}
             className={`flex h-24 w-24 flex-col items-center justify-center gap-1 rounded-xl bg-[var(--color-field)] p-2 text-center text-xs ${
-              stepsCovers ? '@[17rem]:pt-8' : ''
-            } ${
               // Clear of the actions, which show at its foot under the pointer.
               coversLabel && !coverDragging ? '' : '@[17rem]:px-1 @[17rem]:pb-7'
             } outline outline-1 -outline-offset-1 transition-colors @[26rem]:h-28 @[26rem]:w-28 compact:@[26rem]:h-24 compact:@[26rem]:w-24 ${
@@ -536,7 +535,7 @@ export function CoverPicker({
                 <span
                   data-testid="cover-stack"
                   aria-hidden="true"
-                  className={`pointer-events-none relative h-12 w-16 ${stepsCovers ? '@[17rem]:hidden' : ''}`}
+                  className="pointer-events-none relative h-12 w-16"
                 >
                   {distinctCovers.slice(0, 3).map((uri, i) => (
                     <img
@@ -549,7 +548,7 @@ export function CoverPicker({
                     />
                   ))}
                 </span>
-                {/* It gives way to the actions, as the resolution does. */}
+                {/* It gives way to the actions, which show over it. */}
                 <span
                   aria-hidden="true"
                   className="pointer-events-none leading-tight transition-opacity group-focus-within:opacity-0 group-hover:opacity-0"
@@ -559,24 +558,15 @@ export function CoverPicker({
               </>
             ) : (
               <>
-                {/* The small well holds one of the two: the text, or with the stepper over it the
-                    picture until an image is dragged in. */}
+                {/* The small well only has room for the text. */}
                 <ImageIcon
-                  className={`pointer-events-none h-7 w-7 shrink-0 ${
-                    stepsCovers
-                      ? coverDragging
-                        ? '@[17rem]:hidden'
-                        : ''
-                      : '@[17rem]:hidden @[26rem]:block compact:@[26rem]:hidden'
-                  }`}
+                  className="pointer-events-none h-7 w-7 shrink-0 @[17rem]:hidden @[26rem]:block compact:@[26rem]:hidden"
                   strokeWidth={1.5}
                   aria-hidden="true"
                 />
                 <span
                   aria-hidden="true"
-                  className={`pointer-events-none hidden text-label leading-tight ${
-                    stepsCovers && !coverDragging ? '@[17rem]:hidden' : '@[17rem]:block'
-                  }`}
+                  className="pointer-events-none hidden text-label leading-tight @[17rem]:block"
                 >
                   {coverDragging ? tr('editor.coverDropActive') : tr('editor.coverDrop')}
                 </span>
@@ -591,10 +581,13 @@ export function CoverPicker({
           {coverActions}
         </div>
       )}
-      {/* From 17rem up it lies over the artwork, on the scrim that keeps it legible on any cover: the
-          stepper on top, where an empty well makes room for it, and the resolution where the
-          actions show, which take its place while the pointer or the focus is on the cover. */}
-      <div className="flex min-w-0 flex-col items-start gap-1.5 @[17rem]:pointer-events-none @[17rem]:absolute @[17rem]:inset-0 @[17rem]:items-center @[17rem]:justify-between @[17rem]:p-1">
+      {/* From 17rem up they go on one line over the title, in the room it keeps at its top and in
+          line with its text, so nothing hides the artwork. Out of the flow, neither the size
+          landing nor a release with more images moves the form. */}
+      <div
+        data-testid="cover-tools"
+        className="flex min-w-0 flex-col items-start gap-1.5 @[17rem]:absolute @[17rem]:top-0 @[17rem]:left-full @[17rem]:z-10 @[17rem]:ml-[19px] @[17rem]:h-6 @[17rem]:w-max @[17rem]:flex-row @[17rem]:items-center @[17rem]:gap-2"
+      >
         {!displayCover && !coversLabel && !readingTags && (
           <p aria-hidden="true" className="text-xs text-fg-faint @[17rem]:hidden">
             {coverDragging ? tr('editor.coverDropActive') : tr('editor.coverDrop')}
@@ -603,14 +596,14 @@ export function CoverPicker({
         {stepsCovers && (
           <div
             data-testid="cover-image-picker"
-            className="flex items-center gap-2 @[17rem]:pointer-events-auto @[17rem]:z-10 @[17rem]:mt-0 @[17rem]:gap-0.5 @[17rem]:rounded-md @[17rem]:bg-scrim/75"
+            className="flex items-center gap-2 @[17rem]:-ml-1.5 @[17rem]:gap-0.5"
           >
             <button
               type="button"
               data-testid="cover-prev"
               aria-label={tr('editor.coverPrev')}
               onClick={() => pickCoverImage(-1)}
-              className="press flex h-6 w-6 items-center justify-center rounded-md text-fg-dim hover:bg-[var(--color-hover)] hover:text-fg @[17rem]:text-on-scrim @[17rem]:hover:bg-on-scrim/20 @[17rem]:hover:text-on-scrim"
+              className="press flex h-6 w-6 items-center justify-center rounded-md text-fg-dim hover:bg-[var(--color-hover)] hover:text-fg"
             >
               <ChevronLeft className="h-3 w-3" aria-hidden="true" />
             </button>
@@ -625,7 +618,7 @@ export function CoverPicker({
                   <span
                     data-testid="cover-image-count"
                     aria-hidden="true"
-                    className="text-label tabular-nums text-fg-dim @[17rem]:text-on-scrim"
+                    className="text-label tabular-nums text-fg-dim"
                   >
                     {`${pos}/${total}`}
                   </span>
@@ -642,7 +635,7 @@ export function CoverPicker({
               data-testid="cover-next"
               aria-label={tr('editor.coverNext')}
               onClick={() => pickCoverImage(1)}
-              className="press flex h-6 w-6 items-center justify-center rounded-md text-fg-dim hover:bg-[var(--color-hover)] hover:text-fg @[17rem]:text-on-scrim @[17rem]:hover:bg-on-scrim/20 @[17rem]:hover:text-on-scrim"
+              className="press flex h-6 w-6 items-center justify-center rounded-md text-fg-dim hover:bg-[var(--color-hover)] hover:text-fg"
             >
               <ChevronRight className="h-3 w-3" aria-hidden="true" />
             </button>
@@ -651,24 +644,27 @@ export function CoverPicker({
         {displayCover && (
           <div
             data-testid="cover-resolution"
-            className={`flex min-h-[1lh] items-center gap-1.5 whitespace-nowrap text-label @[17rem]:mt-auto @[17rem]:gap-1 @[17rem]:rounded-md @[17rem]:px-1 @[17rem]:transition-opacity @[17rem]:in-[[data-cover-well]:focus-within~*]:opacity-0 @[17rem]:in-[[data-cover-well]:hover~*]:opacity-0 ${
-              coverDims ? '@[17rem]:bg-scrim/75' : ''
-            }`}
+            className="flex min-h-[1lh] items-center gap-1.5 whitespace-nowrap text-label"
           >
             {coverDims && (
               <>
                 <span
                   data-testid="cover-quality-dot"
                   data-lowres={isLowResCover(coverDims.w, coverDims.h)}
-                  className={`h-1.5 w-1.5 shrink-0 rounded-full ${
-                    isLowResCover(coverDims.w, coverDims.h) ? 'bg-warn' : 'bg-good'
+                  data-shape={
+                    isLowResCover(coverDims.w, coverDims.h) ? GRADE_MARK.warn.shape : 'circle'
+                  }
+                  className={`shrink-0 ${
+                    isLowResCover(coverDims.w, coverDims.h)
+                      ? GRADE_MARK.warn.className
+                      : 'h-1.5 w-1.5 rounded-full bg-good'
                   }`}
                 />
-                <span className="tabular-nums text-fg-dim @[17rem]:text-on-scrim">
+                <span className="tabular-nums text-fg-dim">
                   {coverDims.w} × {coverDims.h}
                   <span className="hidden @[26rem]:inline compact:hidden"> px</span>
                 </span>
-                {/* The dot's amber is the only visual cue, so a low-res cover is also named. */}
+                {/* The mark is the only visual cue, so a low-res cover is also named. */}
                 {isLowResCover(coverDims.w, coverDims.h) && (
                   <span className="sr-only">{tr('editor.coverLowRes')}</span>
                 )}

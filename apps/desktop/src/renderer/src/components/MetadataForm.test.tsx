@@ -117,6 +117,8 @@ describe('MetadataForm heading', () => {
   it('shows only the ones the user keeps visible, and nothing when both are hidden', () => {
     renderForm([spec('artist', 'A'), spec('album', 'B')])
     expect(testids(screen.getByTestId('metadata-heading'))).toEqual(['field-artist'])
+    // The title keeps the room of what goes beside the cover; without it the artist lay under.
+    expect(screen.getByTestId('metadata-heading')).toHaveClass('@[17rem]:pt-6')
     cleanup()
     renderForm([spec('album', 'B')])
     expect(screen.queryByTestId('metadata-heading')).toBeNull()
