@@ -3212,7 +3212,8 @@ programa: aquí las reglas no salen de Surco y el programa solo ve una playlist.
   incluidos, salvo comentario, número y total de pista y de disco, copyright, codificado por, ISRC
   e ID y URL de Discogs (`SMART_EXCLUDED_FIELDS`, `shared/smartList.ts:62-73`; `offered`,
   `SmartListModal.tsx:92-95`). Un campo que se oculta después sigue en su regla, atenuado en el
-  menú. Detrás de ellos van siempre «Puntuación», que no es un campo del formulario, «Reproducciones» (`SMART_PLAYS_FIELD`)
+  menú. Detrás de ellos van siempre «Puntuación», que no es un campo del formulario, «Duración»
+  (`SMART_DURATION_FIELD`), «Formato» (`SMART_FORMAT_FIELD`), «Reproducciones» (`SMART_PLAYS_FIELD`)
   y «Añadida» (`SMART_ADDED_FIELD`), que no son etiquetas ni se quitan en Ajustes. Agrupación y Género: «tiene» y «no tiene», que miran cada valor separado con el separador
   de Ajustes («tiene Bases» encuentra `Bases / Melodía` y no `Bases Raras`), y «contiene» y «no
   contiene», que miran el texto entero. Texto: «es», «no es», «contiene», «no contiene» y «empieza
@@ -3223,6 +3224,11 @@ programa: aquí las reglas no salen de Surco y el programa solo ve una playlist.
   negativas, y un valor que no es un número o un «entre» que acaba por debajo de donde empieza se
   marca y no se guarda (`matchesRule`, `:185-187`; `smartValueProblem`; `rulesOf`,
   `main/smartListIpc.ts`).
+- **Duración y formato.** La duración es la que dice cada programa, en segundos enteros como en la
+  lista: «mayor que», «menor que» y «entre», escrita como `6:30` o en minutos (`7` pasa a `7:00`).
+  Si el programa no la sabe, la pista se queda como estaba. El formato es la extensión del archivo,
+  con `aif` y `aiff` como uno solo: «es» y «no es», elegido en un menú (`matchesDuration`,
+  `smartFormatOf`, `shared/smartList.ts`).
 - **Las estrellas de Engine DJ.** Engine las guarda solo en su biblioteca, así que allí la regla de
   valoración mira las suyas (`CollectionTrack.rating`, `tagsIn` en `main/smartListSync.ts`). En los
   demás programas mira las del fichero. Una pista sin estrellas no cumple ninguna regla de valoración.

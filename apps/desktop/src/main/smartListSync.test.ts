@@ -4,7 +4,12 @@ import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import type { DjMainProgram, DjMainTable } from '../shared/djApi'
 import type { DjProgram } from '../shared/djProgram'
-import { SMART_ADDED_FIELD, SMART_PLAYS_FIELD } from '../shared/smartList'
+import {
+  SMART_ADDED_FIELD,
+  SMART_DURATION_FIELD,
+  SMART_FORMAT_FIELD,
+  SMART_PLAYS_FIELD,
+} from '../shared/smartList'
 import type {
   PlaysByYear,
   RekordboxEditResult,
@@ -41,6 +46,7 @@ interface FakeProgram {
   plays: Record<string, number>
   playsByYear: Record<string, PlaysByYear>
   addedAt: Record<string, number>
+  durations: Record<string, number>
   ratings: Record<string, string>
   answer?: (edit: RekordboxPlaylistEdit) => RekordboxEditResult | undefined
   gate?: Promise<void>
@@ -57,6 +63,7 @@ function fakeProgram(prefix: string): FakeProgram {
     plays: {},
     playsByYear: {},
     addedAt: {},
+    durations: {},
     ratings: {},
     collectionCalls: 0,
     program: undefined as unknown as DjMainProgram,
@@ -111,6 +118,7 @@ function fakeProgram(prefix: string): FakeProgram {
           ...(path in fake.plays && { playCount: fake.plays[path] }),
           ...(path in fake.playsByYear && { playsByYear: fake.playsByYear[path] }),
           ...(path in fake.addedAt && { addedAt: fake.addedAt[path] }),
+          ...(path in fake.durations && { durationSec: fake.durations[path] }),
           ...(path in fake.ratings && { rating: fake.ratings[path] }),
         }))
       },
@@ -2120,6 +2128,45 @@ describe('a rule on the day a track was added', () => {
     })
     await sync.run()
     expect(fakes.engine.saves).toEqual([])
+  })
+})
+
+describe('rules on the length and the format of a track', () => {
+  const long = {
+    match: 'all' as const,
+    rules: [{ field: SMART_DURATION_FIELD, op: 'gt' as const, value: '6:00' }],
+  }
+
+  // Waited for, one track Engine has not analysed would keep the playlist from being made.
+  it('makes the playlist by the lengths the program says, without a track it says none of', async () => {
+    const { fakes, store, sync } = await setup(['engine'])
+    store.save({ id: 'house', name: 'House', ...long })
+    fakes.engine.durations = { '/m/house.mp3': 400 }
+    await sync.run()
+    expect(fakes.engine.saves).toMatchObject([
+      { kind: 'create', tracks: [{ paths: ['/m/house.mp3'] }] },
+    ])
+    expect(await sync.previewCounts(long)).toEqual({ engine: 1 })
+  })
+
+  it('keeps a track in the playlist when the program stops saying its length', async () => {
+    const { fakes, store, sync } = await setup(['engine'])
+    store.save({ id: 'house', name: 'House', ...long })
+    fakes.engine.durations = { '/m/house.mp3': 400, '/m/techno.mp3': 100 }
+    await sync.run()
+    fakes.engine.durations = { '/m/techno.mp3': 100 }
+    await sync.run()
+    expect(fakes.engine.saves).toHaveLength(1)
+  })
+
+  it('tells the tracks apart by the format of their file', async () => {
+    const { sync } = await setup(['engine'])
+    const format = (op: 'is' | 'isNot') => ({
+      match: 'all' as const,
+      rules: [{ field: SMART_FORMAT_FIELD, op, value: 'MP3' }],
+    })
+    expect(await sync.previewCounts(format('is'))).toEqual({ engine: 2 })
+    expect(await sync.previewCounts(format('isNot'))).toEqual({ engine: 0 })
   })
 })
 
