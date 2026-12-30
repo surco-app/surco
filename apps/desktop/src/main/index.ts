@@ -3910,9 +3910,9 @@ app.whenReady().then(() => {
     const liveWindow = (): BrowserWindow | undefined =>
       BrowserWindow.getAllWindows().find((w) => !w.isDestroyed())
     wireUpdateDelivery(updater, liveWindow, (cb) =>
-      app.on('browser-window-created', (_e, newWin) =>
-        newWin.webContents.once('did-finish-load', () => cb(newWin)),
-      ),
+      // Asked by the page once it listens: it draws after its language loads, which the end of
+      // the load does not wait for, and a version sent before that was lost.
+      ipcMain.on('update:listening', (e) => cb({ webContents: e.sender })),
     )
     const showUpToDate = (): void => {
       const target = liveWindow()
