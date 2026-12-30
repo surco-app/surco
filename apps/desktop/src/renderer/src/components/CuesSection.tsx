@@ -273,7 +273,7 @@ import { answerRelocated, reviewShiftedAudio } from '../lib/shiftedAudioHeld'
 import { formatShortcut } from '../lib/shortcuts'
 import { claimKeys } from '../lib/spaceClaim'
 import { replacedEntryOf, savedReviews, shiftShownIn } from '../lib/toReview'
-import { keepUnanswered } from '../lib/unansweredSaves'
+import { keepUnanswered, unansweredSave } from '../lib/unansweredSaves'
 import { AnalysisShiftNotice, type AnalysisShiftState } from './AnalysisShiftNotice'
 import { CueDeck, CueMoves, CuePlayButton, DeckDivider } from './CueDeck'
 import { CueGridControls } from './CueGridControls'
@@ -3197,14 +3197,14 @@ function Editing({
     pending: pending(c),
     locked: state.locked.includes(c.key),
   }))
-  // An Accept still saving is the track's decision already, and so is a Leave still being written.
-  const leavingRef = useRef<string | null>(null)
+  // An Accept still saving is the track's decision already, and so is a Leave still being written,
+  // though the DJ went to another track and back and the editor is a new one.
   const acceptReviewed = async () => {
     if (!reviewAcceptable || !reviewProposal || !reviewing || !reviewHere?.was) return
     const { grid: next, verdict } = reviewProposal
     const { was, cues: wasCues, beats } = reviewHere
     const contentId = reviewing.contentId
-    if (leavingRef.current === contentId) return
+    if (unansweredSave(contentId)) return
     const before = { grid: was, beats, moveMs: gridMoveMs(was, next, read.durationMs) }
     const savingKey = reviewKey as string
     keepRunSaving(savingKey, true)
@@ -3233,8 +3233,7 @@ function Editing({
     if (!reviewing || reviewDecided !== undefined || savingRef.current || runSavingNow(reviewKey))
       return
     const { contentId, entry } = reviewing
-    if (leavingRef.current === contentId) return
-    leavingRef.current = contentId
+    if (unansweredSave(contentId)) return
     const at = nextStepAt()
     const leave = async () => {
       try {
@@ -3249,7 +3248,6 @@ function Editing({
       dispatchRun({ type: 'decided', step: { at, contentId, kind: 'left' } })
     }
     await keepUnanswered(contentId, at, leave())
-    if (leavingRef.current === contentId) leavingRef.current = null
   }
   // A save leaves the draft no step to go back: the editor opens again on what the program
   // holds. Undo right after Auto saved puts the grid and cues back as they were and saves them.

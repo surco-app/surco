@@ -1369,6 +1369,43 @@ describe('the screen of a quick review', () => {
         await waitFor(() => expect(reviewRunNow()?.decided).toEqual({ '101': 'left' }))
       })
 
+      // The arrows leave the track and come back to it with an editor mounted anew.
+      it('leaves an Accept pressed after going to the next track and back without effect too', async () => {
+        const list = arrive(item('101', { kind: 'split' }, PROPOSAL), {
+          more: [item('102', { kind: 'split' })],
+        })
+        await maximize()
+        await enabled('review-run-accept')
+        let answer = (): void => {}
+        const accept = vi.mocked(window.api.gridReviews.accept)
+        accept.mockImplementationOnce(
+          () =>
+            new Promise<boolean>((resolve) => {
+              answer = () => resolve(true)
+            }),
+        )
+        key('d')
+        await waitFor(() => expect(accept).toHaveBeenCalledOnce())
+        key('ArrowRight')
+        list.show('102')
+        await waitFor(() =>
+          expect(screen.getByTestId('review-run-position')).toHaveTextContent('2 de 2'),
+        )
+        key('ArrowLeft')
+        list.show('101')
+        await waitFor(() =>
+          expect(screen.getByTestId('review-run-position')).toHaveTextContent('1 de 2'),
+        )
+        await enabled('review-run-accept')
+        key('a')
+        key('d')
+        await settled()
+        expect(window.api.cues.save).not.toHaveBeenCalled()
+        expect(accept).toHaveBeenCalledOnce()
+        await act(async () => answer())
+        await waitFor(() => expect(reviewRunNow()?.decided).toEqual({ '101': 'left' }))
+      })
+
       it('takes nothing older back when it could not be written', async () => {
         const { answer } = await leaving()
         undoKey()
