@@ -35096,7 +35096,11 @@ describe('splitting a recorded side', () => {
 
     // The new file sits at the old one's path, and the old wave would be drawn on it.
     it('asks for the wave of a song written again, and not of the one that stayed', async () => {
-      const rowWaves = vi.fn(async () => ({}))
+      // Every song has its wave: one without is measured and asked for a second time, which on a
+      // slow machine came after the clear below and read as the song that stayed asked for again.
+      const rowWaves = vi.fn(async (asked: { path: string }[]) =>
+        Object.fromEntries(asked.map(({ path }) => [path, [1]])),
+      )
       await reopenSide({ rowWaves })
       const asked = () =>
         rowWaves.mock.calls.flatMap((call) =>
