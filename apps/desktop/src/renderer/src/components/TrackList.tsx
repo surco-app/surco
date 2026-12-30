@@ -1522,7 +1522,7 @@ const TrackRow = memo(function TrackRow({
           <span
             key={id}
             data-testid="row-col-bpm"
-            className={`flex items-baseline justify-end gap-1 ${ROW_TRAILING}`}
+            className={`flex items-baseline justify-end gap-1 whitespace-nowrap ${ROW_TRAILING}`}
           >
             {bpm !== null && <span>{Math.round(bpm)}</span>}
             {shiftMark}

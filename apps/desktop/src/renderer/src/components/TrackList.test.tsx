@@ -2581,6 +2581,16 @@ describe('TrackList in columns', () => {
     expect(onLoadB).toHaveBeenCalledWith('b')
   })
 
+  // A 128.4 tagged without its point drew a pitch too long for the cell, and the row grew.
+  it('never breaks the tempo and its pitch into two lines', () => {
+    renderList([track({ id: 'a', meta: { bpm: '1284' } })], null, [], {
+      player: true,
+      columns: true,
+      reference: { bpm: 128 },
+    })
+    expect(cell(screen.getByTestId('track-row'), 'bpm')).toHaveClass('whitespace-nowrap')
+  })
+
   // A pending review is accepted with one click in the player too, and the spark stays a
   // sibling of the row, never a button inside it.
   it('keeps the review spark on a column row', () => {

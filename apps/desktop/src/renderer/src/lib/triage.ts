@@ -601,7 +601,7 @@ function numberOrNull(n: number): number | null {
 }
 
 export function bpmOf(track: TrackItem): number | null {
-  return numberOrNull(Number.parseFloat(bpmText(track.meta?.bpm ?? '')))
+  return numberOrNull(Number.parseFloat(bpmText(track.meta?.bpm ?? ''))) || null
 }
 
 const NUMERIC_SORTS: Partial<Record<TrackSort, (track: TrackItem) => number | null>> = {

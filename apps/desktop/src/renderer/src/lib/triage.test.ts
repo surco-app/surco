@@ -10,6 +10,7 @@ import { listVerdict, withSignal } from './quality'
 import {
   type AutoMarkKind,
   attentionOffered,
+  bpmOf,
   EMPTY_FILTER,
   type FilterFacts,
   type FilterSelection,
@@ -919,6 +920,17 @@ describe('matchesSearch', () => {
 
   it('does not match a query that spans two fields', () => {
     expect(matchesSearch(t({ meta: { artist: 'Floor', title: 'Plan' } }), 'floor plan')).toBe(false)
+  })
+})
+
+describe('bpmOf', () => {
+  const tagged = (bpm: string): TrackItem => ({ meta: { bpm } }) as TrackItem
+
+  // Programs write 0 for a tempo nobody measured: shown or sorted as a figure it passes for one.
+  it('reads a tempo of 0 as no tempo', () => {
+    expect(bpmOf(tagged('0'))).toBeNull()
+    expect(bpmOf(tagged('0.00'))).toBeNull()
+    expect(bpmOf(tagged('128,5'))).toBe(128.5)
   })
 })
 
