@@ -2786,3 +2786,26 @@ describe('CuesSection replaced track', () => {
     )
   })
 })
+
+// A keystroke gets its menu on the next frame; a click keeps the pop.
+describe('CuesSection colour menu entrance', () => {
+  it('opens without the pop when a key opened it', async () => {
+    setup()
+    await ready()
+    markAt(bar(64))
+    pick('cue-wave-hot-A', bar(16))
+    fireEvent.keyDown(window, { key: 'Enter' })
+    fireEvent.click(screen.getByTestId('cues-colour'))
+    expect(screen.getByTestId('cues-colour-popover')).toHaveAttribute('data-bare', 'true')
+  })
+
+  it('keeps the pop when a click opened it', async () => {
+    setup()
+    await ready()
+    markAt(bar(64))
+    pick('cue-wave-hot-A', bar(16))
+    fireEvent.pointerDown(window)
+    fireEvent.click(screen.getByTestId('cues-colour'))
+    expect(screen.getByTestId('cues-colour-popover')).toHaveAttribute('data-bare', 'false')
+  })
+})

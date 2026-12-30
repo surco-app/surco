@@ -3,6 +3,7 @@ import type React from 'react'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { RekordboxQueueState } from '../../../shared/types'
+import { useKeyedChange } from '../hooks/useKeyedChange'
 import { FLOAT_SURFACE } from '../lib/floatSurface'
 import {
   partText,
@@ -26,6 +27,7 @@ export function RekordboxQueuePill({
 }): React.JSX.Element | null {
   const { t: tr } = useTranslation()
   const [open, setOpen] = useState(false)
+  const keyed = useKeyedChange(open)
   const [confirming, setConfirming] = useState(false)
   const rootRef = useRef<HTMLDivElement>(null)
 
@@ -101,6 +103,7 @@ export function RekordboxQueuePill({
       {open && (
         <div
           data-testid={`${testid}-menu`}
+          data-bare={keyed}
           className={`${FLOAT_SURFACE} animate-pop-flat absolute top-full right-0 z-30 mt-1.5 w-80 origin-top-right p-2`}
         >
           {state.halted && (

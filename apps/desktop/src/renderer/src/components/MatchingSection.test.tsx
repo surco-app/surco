@@ -784,3 +784,20 @@ describe('MatchingSection', () => {
     expect(onLeave).toHaveBeenCalledTimes(1)
   })
 })
+
+// A keystroke gets its menu on the next frame; a click keeps the pop.
+describe('MatchingSection menu entrance', () => {
+  it('lists the results without the pop when a key brought them', () => {
+    setup([])
+    fireEvent.keyDown(window, { key: 'Enter' })
+    search('e')
+    expect(screen.getByTestId('matching-results')).toHaveAttribute('data-bare', 'true')
+  })
+
+  it('keeps the pop of the results when the pointer brought them', () => {
+    setup([])
+    fireEvent.pointerDown(window)
+    search('e')
+    expect(screen.getByTestId('matching-results')).toHaveAttribute('data-bare', 'false')
+  })
+})

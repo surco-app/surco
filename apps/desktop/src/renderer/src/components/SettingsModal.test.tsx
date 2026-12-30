@@ -241,6 +241,40 @@ describe('SettingsModal sidebar indicator', () => {
     fireEvent.click(screen.getByTestId('settings-tab-naming'))
     expect(screen.getByTestId('settings-tab-indicator')).toBeInTheDocument()
   })
+
+  // Holding an arrow walks the tabs faster than the slide lasts, so the pill would trail them.
+  it('puts the pill on the tab at once when an arrow key chose it', () => {
+    render(
+      <SettingsModal
+        settings={settings}
+        onClose={() => {}}
+        onSave={() => {}}
+        onPreviewTheme={() => {}}
+        onSettingsReplaced={() => {}}
+      />,
+    )
+    fireEvent.keyDown(screen.getByTestId('settings-tab-general'), { key: 'ArrowDown' })
+    const pill = screen.getByTestId('settings-tab-indicator')
+    expect(pill).toHaveClass('transition-none')
+    expect(pill).not.toHaveClass('duration-200')
+  })
+
+  it('slides the pill to the tab a click chose', () => {
+    render(
+      <SettingsModal
+        settings={settings}
+        onClose={() => {}}
+        onSave={() => {}}
+        onPreviewTheme={() => {}}
+        onSettingsReplaced={() => {}}
+      />,
+    )
+    fireEvent.pointerDown(window)
+    fireEvent.click(screen.getByTestId('settings-tab-naming'))
+    const pill = screen.getByTestId('settings-tab-indicator')
+    expect(pill).toHaveClass('duration-200')
+    expect(pill).not.toHaveClass('transition-none')
+  })
 })
 
 describe('SettingsModal settings export', () => {

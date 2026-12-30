@@ -383,6 +383,25 @@ describe('CueFlowPreview', () => {
       expect(thumb).toHaveAttribute('data-side', 'flow')
     })
 
+    it('puts the pill on the other side at once when an arrow key chose it', () => {
+      render(<CueFlowPreview flow={ONE_AT_32} track={marked} />)
+      fireEvent.keyDown(screen.getByTestId('cue-preview-mode-flow'), { key: 'ArrowRight' })
+      const thumb = screen.getByTestId('cue-preview-mode-thumb')
+      expect(thumb).toHaveAttribute('data-side', 'now')
+      expect(thumb).toHaveClass('transition-none')
+      expect(thumb).not.toHaveClass('duration-200')
+    })
+
+    it('slides the pill to the side a click chose', () => {
+      render(<CueFlowPreview flow={ONE_AT_32} track={marked} />)
+      fireEvent.pointerDown(window)
+      fireEvent.click(screen.getByTestId('cue-preview-mode-now'))
+      const thumb = screen.getByTestId('cue-preview-mode-thumb')
+      expect(thumb).toHaveAttribute('data-side', 'now')
+      expect(thumb).toHaveClass('duration-200')
+      expect(thumb).not.toHaveClass('transition-none')
+    })
+
     it('changes what is drawn with the left and right arrows and takes the focus along, with one tab stop on the chosen icon, so the switch answers from the keyboard like the row of programs', () => {
       render(<CueFlowPreview flow={ONE_AT_32} track={keepsOne} />)
       const flow = screen.getByTestId('cue-preview-mode-flow')

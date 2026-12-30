@@ -5352,3 +5352,22 @@ describe('CuesSection cue menus from the keyboard', () => {
     expect(document.activeElement).toBe(opener)
   })
 })
+
+// A keystroke gets its menu on the next frame; a click keeps the pop.
+describe('CuesSection list of keys menu entrance', () => {
+  it('opens without the pop when a key opened it', async () => {
+    setup()
+    await maximize()
+    fireEvent.keyDown(window, { key: 'Enter' })
+    fireEvent.click(screen.getByTestId('cues-keys'))
+    expect(screen.getByTestId('cues-legend')).toHaveAttribute('data-bare', 'true')
+  })
+
+  it('keeps the pop when a click opened it', async () => {
+    setup()
+    await maximize()
+    fireEvent.pointerDown(window)
+    fireEvent.click(screen.getByTestId('cues-keys'))
+    expect(screen.getByTestId('cues-legend')).toHaveAttribute('data-bare', 'false')
+  })
+})

@@ -491,3 +491,30 @@ describe('a flow placed in the cue editor reaches VirtualDJ', () => {
     expect(screen.queryByTestId('cues-twins')).toBeNull()
   })
 })
+
+// A keystroke gets its menu on the next frame; a click keeps the pop.
+describe('CuesSection other programs menu entrance', () => {
+  it('opens without the pop when a key opened it', async () => {
+    setup()
+    await ready()
+    fireEvent.click(screen.getByTestId('section-maximize'))
+    await waitFor(() => expect(screen.getByTestId('cues-grid-right')).toBeEnabled())
+    markAt(bar(64))
+    const chip = await screen.findByTestId('cues-twins-chip')
+    fireEvent.keyDown(window, { key: 'Enter' })
+    fireEvent.click(chip)
+    expect(screen.getByTestId('cues-twins-menu')).toHaveAttribute('data-bare', 'true')
+  })
+
+  it('keeps the pop when a click opened it', async () => {
+    setup()
+    await ready()
+    fireEvent.click(screen.getByTestId('section-maximize'))
+    await waitFor(() => expect(screen.getByTestId('cues-grid-right')).toBeEnabled())
+    markAt(bar(64))
+    const chip = await screen.findByTestId('cues-twins-chip')
+    fireEvent.pointerDown(window)
+    fireEvent.click(chip)
+    expect(screen.getByTestId('cues-twins-menu')).toHaveAttribute('data-bare', 'false')
+  })
+})

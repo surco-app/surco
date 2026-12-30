@@ -2,6 +2,7 @@ import type React from 'react'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { AwaitingState } from '../../../shared/types'
+import { useKeyedChange } from '../hooks/useKeyedChange'
 import { FLOAT_SURFACE } from '../lib/floatSurface'
 import { UnanalyzedRing } from './UnanalyzedRing'
 
@@ -24,6 +25,7 @@ export function RekordboxAwaitingPill({
 }): React.JSX.Element | null {
   const { t: tr } = useTranslation()
   const [open, setOpen] = useState(false)
+  const keyed = useKeyedChange(open)
   const rootRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -69,6 +71,7 @@ export function RekordboxAwaitingPill({
       {open && (
         <div
           data-testid="rekordbox-awaiting-menu"
+          data-bare={keyed}
           className={`${FLOAT_SURFACE} animate-pop-flat absolute top-full right-0 z-30 mt-1.5 w-80 origin-top-right p-2`}
         >
           <p className="px-1.5 text-xs font-semibold text-fg">

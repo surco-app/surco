@@ -201,3 +201,20 @@ describe('RekordboxQueuePill', () => {
     expect(behind).not.toHaveBeenCalled()
   })
 })
+
+// A keystroke gets its menu on the next frame; a click keeps the pop.
+describe('RekordboxQueuePill menu entrance', () => {
+  it('opens without the pop when a key opened it', () => {
+    setup()
+    fireEvent.keyDown(window, { key: 'Enter' })
+    fireEvent.click(screen.getByTestId('rekordbox-queue-pill'))
+    expect(screen.getByTestId('rekordbox-queue-menu')).toHaveAttribute('data-bare', 'true')
+  })
+
+  it('keeps the pop when a click opened it', () => {
+    setup()
+    fireEvent.pointerDown(window)
+    fireEvent.click(screen.getByTestId('rekordbox-queue-pill'))
+    expect(screen.getByTestId('rekordbox-queue-menu')).toHaveAttribute('data-bare', 'false')
+  })
+})
