@@ -2,7 +2,7 @@
 import { QueryClient, QueryClientProvider, QueryObserver } from '@tanstack/react-query'
 import { act, renderHook, waitFor } from '@testing-library/react'
 import type React from 'react'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { DjProgram } from '../../../shared/djProgram'
 import type {
   PlaylistLibrary,
@@ -10,6 +10,7 @@ import type {
   SourcePlaylistEntry,
 } from '../../../shared/types'
 import '../i18n'
+import { clearActionUndo, takeActionUndo } from '../lib/actionUndo'
 import { ANSWER_LIMIT_MS } from '../lib/answerLimit'
 import { onAppliesLater } from '../lib/appliesLater'
 import type { Membership } from '../lib/rekordboxPlaylists'
@@ -71,6 +72,8 @@ function setup({
   }
   return { hook, client, dj, playlist, reportUndo, reportNotice, reportError, undo }
 }
+
+afterEach(clearActionUndo)
 
 describe('useCopyPlaylistEdits', () => {
   it('adds the copy to the playlist right away and offers Undo, so the DJ never leaves Surco to file it', async () => {
@@ -168,10 +171,57 @@ describe('useCopyPlaylistEdits', () => {
         'remove',
         'add',
       ])
-      expect(reportError).toHaveBeenCalledOnce()
+      // The copy is back, at the end: «nothing changed» would send the DJ to add it by hand.
+      expect(reportError).toHaveBeenCalledExactlyOnceWith(
+        'The playlist changed in rekordbox. Check it and try again',
+      )
     } finally {
       vi.useRealTimers()
     }
+  })
+
+  describe('with the copy back but its place not known, as the playlist could not be read', () => {
+    const backAtTheEnd = async () => {
+      const made = setup({
+        edits: [{ applied: true }],
+        playlists: [[row(COPY, 'L1'), row('/r/b.aiff', 'L2')]],
+      })
+      made.playlist.mockRejectedValueOnce(new Error('locked'))
+      const logError = vi.spyOn(window.api, 'logError')
+      await act(() => made.hook.result.current.toggle([COPY], { id: 'p1', name: 'Verano' }, false))
+      await act(async () => {
+        await made.reportUndo.mock.calls[0][1]()
+      })
+      expect(made.reportError).toHaveBeenCalledOnce()
+      expect(logError).toHaveBeenCalledWith('Error: locked')
+      const kinds = () => vi.mocked(made.dj.editPlaylist).mock.calls.map(([, edit]) => edit.kind)
+      expect(kinds()).toEqual(['remove', 'add'])
+      const undoKey = () => act(async () => takeActionUndo()?.())
+      return { ...made, kinds, undoKey }
+    }
+
+    it('puts it in its place with the next ⌘Z, without adding it again', async () => {
+      const { dj, playlist, reportError, kinds, undoKey } = await backAtTheEnd()
+      playlist.mockResolvedValueOnce([row('/r/b.aiff', 'L2'), row(COPY, 'L9')])
+      await undoKey()
+      expect(kinds()).toEqual(['remove', 'add', 'move'])
+      expect(dj.editPlaylist).toHaveBeenLastCalledWith(
+        'rekordbox',
+        { kind: 'move', playlistId: 'p1', linkIds: ['L9'], beforeLinkId: 'L2' },
+        'Verano',
+      )
+      expect(reportError).toHaveBeenCalledOnce()
+    })
+
+    // Offered for ever, a playlist that is never read would keep ⌘Z from anything before it.
+    it('says so and is done when the playlist cannot be read then either, so ⌘Z reaches what is before', async () => {
+      const { playlist, reportError, kinds, undoKey } = await backAtTheEnd()
+      playlist.mockRejectedValueOnce(new Error('locked'))
+      await undoKey()
+      expect(reportError).toHaveBeenCalledTimes(2)
+      expect(kinds()).toEqual(['remove', 'add'])
+      expect(takeActionUndo()).toBeNull()
+    })
   })
 
   it('ends its Undo once written, though reading the open tree again hangs', async () => {

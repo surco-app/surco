@@ -7,6 +7,7 @@ import type {
   RekordboxPlaylistTarget,
   SourcePlaylistEntry,
 } from '../../../shared/types'
+import { pushActionUndo } from '../lib/actionUndo'
 import { withinAnswerLimit } from '../lib/answerLimit'
 import { askToApply } from '../lib/appliesLater'
 import { linkAfter, linkIdsOf, type Membership } from '../lib/rekordboxPlaylists'
@@ -161,12 +162,9 @@ export function useCopyPlaylistEdits(
   // followed it, not at the end. Programs skip a track already present on add, so a copy that
   // sat twice in the playlist comes back as one row. The playlist is read again before each
   // move because in Traktor the previous move renumbered the rows.
-  const putBack = useCallback(
+  const putInPlace = useCallback(
     async (places: Place[], playlistId: string, name: string) => {
       const paths = places.map((place) => place.path)
-      const tracks = paths.map((p) => ({ paths: [p] }))
-      const result = await sendQuietly({ kind: 'add', playlistId, tracks }, name)
-      if (!result.applied || !canMove) return
       for (const { path, slot } of places) {
         if (slot === null) continue
         const entries = await rowsNow(playlistId)
@@ -180,7 +178,28 @@ export function useCopyPlaylistEdits(
         if (!moved.applied) return
       }
     },
-    [rowsNow, sendQuietly, canMove],
+    [rowsNow, sendQuietly],
+  )
+
+  // Once added, the copies are back whatever comes of their order. Not read, the playlist is told
+  // as changed, and ⌘Z puts them in their places. Only once more: a playlist that is never read
+  // would keep ⌘Z from everything before it.
+  const putBack = useCallback(
+    async (places: Place[], playlistId: string, name: string) => {
+      const tracks = places.map(({ path }) => ({ paths: [path] }))
+      const result = await sendQuietly({ kind: 'add', playlistId, tracks }, name)
+      if (!result.applied || !canMove) return
+      const order = () => putInPlace(places, playlistId, name)
+      const unread = (error: unknown) => {
+        window.api.logError(String(error))
+        reportError(tr(`${sourceEdit?.messagePrefix ?? 'sources.edit.'}refused.stale`))
+      }
+      await order().catch((error) => {
+        unread(error)
+        pushActionUndo({ undo: () => order().catch(unread) })
+      })
+    },
+    [putInPlace, sendQuietly, canMove, reportError, sourceEdit, tr],
   )
 
   const toggle = useCallback(
