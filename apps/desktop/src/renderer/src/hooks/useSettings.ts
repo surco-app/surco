@@ -37,7 +37,7 @@ export const SETTINGS_SNAPSHOT_KEY = 'settings-snapshot'
 // through `?? default` (App.tsx) or through settingsContext's resolveSettings, which
 // treats every field as possibly absent, so a partial object is already handled the
 // same way a partial IPC result would be.
-function readSnapshot(): Settings | null {
+export function readSnapshot(): Settings | null {
   try {
     const raw = window.localStorage.getItem(SETTINGS_SNAPSHOT_KEY)
     if (!raw) return null
