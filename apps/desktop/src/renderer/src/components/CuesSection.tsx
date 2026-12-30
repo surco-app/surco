@@ -434,21 +434,12 @@ const HIDDEN_SECTION_KEYS: Parameters<typeof claimKeys>[0] = {
   'derive-tags': ignore,
 }
 
-function UnsavedMark(): React.JSX.Element {
-  const { t: tr } = useTranslation()
-  return (
-    <span data-testid="cues-unsaved" className="whitespace-nowrap text-xs text-warn">
-      {tr('editor.cues.unsaved')}
-    </span>
-  )
-}
-
-// In the run's header the actions hold the room of their widest state, also while the track is
-// still being read: Accept lays its grid as a draft while it saves. There unsaved work is the
-// folded header's dot and Discard its icon, each a box of one size in every language, so Save is
-// the only word the room holds and the reason's pill keeps the rest: in German at 1080 px their
-// words held 487 px of the header and cut the reason to 154 px.
-function RunActionsRoom({
+// At full window the actions hold the room of their widest state, also while the track is still
+// being read: a cue marked, or the grid Accept lays as a draft while it saves, moves nothing
+// beside them. There unsaved work is the folded header's dot and Discard its icon, each a box of
+// one size in every language, so Save is the only word the room holds: in German their words held
+// 487 px, and at 1080 px cut a review's reason to 154 px and a title to 47.
+function ActionsRoom({
   contentId,
   children,
 }: {
@@ -459,7 +450,7 @@ function RunActionsRoom({
   return (
     <div className="grid shrink-0 justify-items-end">
       <div
-        data-testid="review-run-actions-sizer"
+        data-testid="cues-actions-sizer"
         aria-hidden="true"
         className="invisible col-start-1 row-start-1 flex items-center gap-1 whitespace-nowrap text-xs"
       >
@@ -475,20 +466,6 @@ function RunActionsRoom({
       </div>
       <div className="col-start-1 row-start-1">{children}</div>
     </div>
-  )
-}
-
-function SavedMark(): React.JSX.Element {
-  const { t: tr } = useTranslation()
-  return (
-    <span
-      data-testid="cues-saved"
-      role="status"
-      className="flex items-center gap-1 whitespace-nowrap text-xs text-fg-muted"
-    >
-      <Check className="h-3 w-3 text-good" aria-hidden="true" />
-      {tr('editor.cues.saved')}
-    </span>
   )
 }
 
@@ -3571,40 +3548,20 @@ function Editing({
       keepAutoMark(cue.contentId, { kind: 'proposed', proposals: proposed, grid: proposedOn })
     onDiscard()
   }
-  const discardButton =
-    discardable &&
-    (maximized && runOn ? (
-      <button
-        type="button"
-        data-testid="cues-undo"
-        aria-label={tr('editor.cues.discard')}
-        onClick={onDiscard}
-        className="press flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-fg-dim hover:bg-[var(--color-hover)] hover:text-fg"
-      >
-        <Tooltip label={tr('editor.cues.discard')} />
-        <CircleX className="h-3.5 w-3.5" aria-hidden="true" />
-      </button>
-    ) : maximized ? (
-      <button
-        type="button"
-        data-testid="cues-undo"
-        onClick={discard}
-        className="press h-8 shrink-0 whitespace-nowrap rounded-lg px-3 text-xs text-fg-dim hover:bg-[var(--color-hover)] hover:text-fg"
-      >
-        {tr('editor.cues.discard')}
-      </button>
-    ) : (
-      <button
-        type="button"
-        data-testid="cues-discard"
-        aria-label={tr('editor.cues.discard')}
-        onClick={discard}
-        className="press flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-fg-dim hover:bg-[var(--color-hover)] hover:text-fg"
-      >
-        <Tooltip label={tr('editor.cues.discard')} />
-        <CircleX className="h-3.5 w-3.5" aria-hidden="true" />
-      </button>
-    ))
+  const discardButton = discardable && (
+    <button
+      type="button"
+      data-testid={maximized ? 'cues-undo' : 'cues-discard'}
+      aria-label={tr('editor.cues.discard')}
+      onClick={runOn ? onDiscard : discard}
+      className={`press flex shrink-0 items-center justify-center text-fg-dim hover:bg-[var(--color-hover)] hover:text-fg ${
+        maximized ? 'h-8 w-8 rounded-lg' : 'h-6 w-6 rounded-md'
+      }`}
+    >
+      <Tooltip label={tr('editor.cues.discard')} />
+      <CircleX className="h-3.5 w-3.5" aria-hidden="true" />
+    </button>
+  )
   const saveLabel =
     saveThen === 'next' ? tr('editor.cues.saveAndNext', { save: tr(copy.save) }) : tr(copy.save)
   const saveSplit = (
@@ -4008,20 +3965,16 @@ function Editing({
     />
   )
   const actions = (
-    <div data-testid="cues-actions" className="flex shrink-0 items-center gap-1">
-      {runOn ? (
+    <ActionsRoom contentId={cue.contentId}>
+      <div data-testid="cues-actions" className="flex shrink-0 items-center gap-1">
         <HeaderSaveMark unsaved={!unchanged} saved={saveEcho.saved} />
-      ) : !unchanged ? (
-        <UnsavedMark />
-      ) : (
-        saveEcho.saved && <SavedMark />
-      )}
-      {undoButton}
-      {discardButton}
-      {saveSplit}
-    </div>
+        {undoButton}
+        {/* Held while there is nothing to discard, or Undo would jump at the first mark. */}
+        {discardButton || <span aria-hidden="true" className="h-8 w-8 shrink-0" />}
+        {saveSplit}
+      </div>
+    </ActionsRoom>
   )
-  const runActions = <RunActionsRoom contentId={cue.contentId}>{actions}</RunActionsRoom>
   const stripGhostIn = (stripView: { fromMs: number; toMs: number }) => {
     const offView = (ms: number) => ms < stripView.fromMs || ms > stripView.toMs
     return hoverGhost && ghost
@@ -4409,7 +4362,7 @@ function Editing({
             entry={runAt?.entry ?? null}
             progress={runProgress(reviewRun)}
             onExit={onRestore}
-            actions={runActions}
+            actions={actions}
           />
         ) : (
           header
@@ -5387,7 +5340,7 @@ export function CuesSection({
                     entry={run.queue[run.at]?.entry ?? null}
                     progress={runProgress(run)}
                     onExit={() => setMaximized(null)}
-                    actions={<RunActionsRoom contentId={cue.contentId}>{null}</RunActionsRoom>}
+                    actions={<ActionsRoom contentId={cue.contentId}>{null}</ActionsRoom>}
                   />
                 ),
                 end: runEnd ? (

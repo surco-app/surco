@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Api } from '../../../preload/api'
 import { startDraft } from '../../../shared/cueDraft'
@@ -1922,7 +1922,7 @@ describe('the screen of a quick review', () => {
     await maximize()
     await enabled('review-run-accept')
     expect(screen.queryByTestId('cues-unsaved')).not.toBeInTheDocument()
-    const sizer = screen.getByTestId('review-run-actions-sizer')
+    const sizer = screen.getByTestId('cues-actions-sizer')
     expect(sizer).toHaveClass('invisible')
     expect(sizer).toHaveAttribute('aria-hidden', 'true')
     expect(sizer).toHaveTextContent(/^Guardar en rekordbox$/)
@@ -1953,7 +1953,7 @@ describe('the screen of a quick review', () => {
         expect(discardButton).toHaveAccessibleName(discard)
         expect(discardButton).toHaveClass('h-8', 'w-8')
         expect(discardButton.querySelector('svg')).not.toBeNull()
-        const sizer = screen.getByTestId('review-run-actions-sizer')
+        const sizer = screen.getByTestId('cues-actions-sizer')
         expect(sizer.textContent).toBe(save)
         const boxes = [...sizer.children].map((c) => c.className)
         expect(boxes.slice(0, 3)).toEqual([
@@ -1978,15 +1978,37 @@ describe('the screen of a quick review', () => {
     expect(mark).toHaveClass('h-1.5', 'w-1.5')
   })
 
-  it('keeps the words of unsaved work and Discard in the full editor outside a run', async () => {
-    arrive(item('101', { kind: 'split' }, PROPOSAL), { keptDraft: true })
-    await maximize()
-    act(() => endReviewRun())
-    expect(await screen.findByTestId('cues-unsaved')).toHaveTextContent(/^Sin guardar$/)
-    expect(screen.getByTestId('cues-unsaved')).not.toHaveClass('w-1.5')
-    expect(screen.getByTestId('cues-undo')).toHaveTextContent(/^Descartar cambios$/)
-    expect(screen.queryByTestId('review-run-actions-sizer')).not.toBeInTheDocument()
-  })
+  // Their words held 487 px of the full editor's heading in German: at 1080 px the title was left
+  // with 47 beside the line of the last thing done.
+  it.each([
+    ['es', 'Sin guardar', 'Descartar cambios'],
+    ['de', 'Nicht gespeichert', 'Änderungen verwerfen'],
+  ])(
+    'tells them with the same dot and icon in the full editor outside a run in %s',
+    async (lang, unsaved, discard) => {
+      await i18n.changeLanguage(lang)
+      try {
+        arrive(item('101', { kind: 'split' }, PROPOSAL), { keptDraft: true })
+        await maximize()
+        act(() => endReviewRun())
+        const heading = within(await screen.findByTestId('cues-header'))
+        const mark = heading.getByTestId('cues-unsaved')
+        expect(mark).toHaveClass('h-1.5', 'w-1.5')
+        expect(mark.firstElementChild).toHaveClass('sr-only')
+        expect(mark).toHaveTextContent(unsaved)
+        fireEvent.pointerEnter(mark)
+        expect(await screen.findByRole('tooltip')).toHaveTextContent(unsaved)
+        fireEvent.pointerLeave(mark)
+        const button = heading.getByTestId('cues-undo')
+        expect(button).toHaveAccessibleName(discard)
+        expect(button).toHaveTextContent('')
+        fireEvent.pointerEnter(button)
+        await waitFor(() => expect(screen.getByRole('tooltip')).toHaveTextContent(discard))
+      } finally {
+        await i18n.changeLanguage('es')
+      }
+    },
+  )
 
   // Arriving is a state like the others: the header and bar are there before the track is read.
   it('holds the run’s header and bar while the next track is still being read', async () => {
@@ -2004,9 +2026,7 @@ describe('the screen of a quick review', () => {
     expect(screen.getByTestId('review-run-position')).toHaveTextContent('2 de 2')
     expect(screen.getByTestId('review-run-accept')).toHaveAttribute('aria-busy', 'true')
     expect(screen.getByTestId('review-run-bar')).toBeInTheDocument()
-    expect(screen.getByTestId('review-run-actions-sizer')).toHaveTextContent(
-      /^Guardar en rekordbox$/,
-    )
+    expect(screen.getByTestId('cues-actions-sizer')).toHaveTextContent(/^Guardar en rekordbox$/)
   })
 
   // On the last track, still being read, → left the run on «2 de 2» with the skeleton up.

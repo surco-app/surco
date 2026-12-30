@@ -2160,12 +2160,16 @@ describe('CuesSection maximized placing', () => {
 })
 
 describe('CuesSection maximized undo', () => {
-  it('offers the same undo button in the header right before Guardar en rekordbox, undoing one step', async () => {
+  it('offers the same undo button in the header, past the room of Descartar before Guardar en rekordbox, undoing one step', async () => {
     setup()
     await maximize()
     const undo = screen.getByTestId('cues-step-back')
     expect(screen.getByTestId('cues-actions')).toContainElement(undo)
-    expect(undo.nextElementSibling).toContainElement(screen.getByTestId('cues-save'))
+    // Only the room Discard will take stands between them.
+    expect(undo.nextElementSibling).toBeEmptyDOMElement()
+    expect(undo.nextElementSibling?.nextElementSibling).toContainElement(
+      screen.getByTestId('cues-save'),
+    )
     expect(hoverTooltip(undo)).toEqual('Undo⌘Z')
     expect(undo).toBeDisabled()
     seek(128000)
@@ -4602,6 +4606,30 @@ describe('CuesSection maximized grid', () => {
     fireEvent.click(screen.getByTestId('cues-save'))
     await waitFor(() => expect(saveRekordboxCues).toHaveBeenCalled())
   }
+
+  // Undo, the title and the line of the last thing done stand beside these: each has its box from
+  // the start, so the first mark of a track moves nothing in the heading.
+  it('holds the room of the unsaved dot and of Discard while there is nothing to discard', async () => {
+    setup()
+    await maximize()
+    const sizer = screen.getByTestId('cues-actions-sizer')
+    expect(sizer).toHaveClass('invisible')
+    expect([...sizer.children].slice(0, 3).map((c) => c.className)).toEqual([
+      expect.stringContaining('h-1.5 w-1.5'),
+      expect.stringContaining('h-8 w-8'),
+      expect.stringContaining('h-8 w-8'),
+    ])
+    const boxes = () => [...screen.getByTestId('cues-actions').children]
+    const before = boxes()
+    const discardAt = before.length - 2
+    expect(screen.queryByTestId('cues-undo')).toBeNull()
+    expect(before[discardAt]).toHaveClass('h-8', 'w-8', 'shrink-0')
+    key('m')
+    const discard = screen.getByTestId('cues-undo')
+    expect(discard).toHaveClass('h-8', 'w-8', 'shrink-0')
+    expect(boxes()).toHaveLength(before.length)
+    expect(boxes()[discardAt]).toBe(discard)
+  })
 
   it('says Saved beside the Save button once rekordbox wrote the cues it sent and takes it away again, so the save is confirmed where it was asked and leaves no label behind', async () => {
     await saveOneMark()

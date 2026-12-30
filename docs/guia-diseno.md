@@ -141,6 +141,7 @@ Mientras se analiza, el esqueleto se dibuja con las mismas piezas y mide lo mism
 De arriba abajo, como el editor de cues:
 
 1. **La pista**, con el botón de reducir a la derecha.
+   En el editor de cues, los cambios sin guardar son un punto en `warn` y Descartar un icono, con su nombre y su `Tooltip`. Los dos tienen su hueco siempre, y al marcar el primer cue no se mueve nada.
 2. **El nombre de la sección y lo que ha encontrado**, con sus cifras a la derecha.
 3. **La canción entera** en una tira de 40 px, si debajo hay una onda. Su caja sale con zoom, y en Recorte hay una por carril.
 4. **La onda o la gráfica**, con todo el alto que sobra. Su lienzo se mide con `useBoxRaster`.
