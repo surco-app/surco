@@ -506,9 +506,19 @@ export function shiftCues(db: Db, contentId: string, deltaMs: number, ctx: { now
 export function applyCueChanges(
   db: Db,
   contentId: string,
-  changes: CueChangeSet,
+  asked: CueChangeSet,
   ctx: { now: Date; newCueId?: () => string },
 ): number {
+  // rekordbox keeps whole milliseconds, and the save rounds the beats its cues sit on.
+  const changes: CueChangeSet = {
+    ...asked,
+    insert: asked.insert.map((c) => ({ ...c, ms: Math.round(c.ms) })),
+    update: asked.update.map((u) => ({
+      ...u,
+      ...(u.ms !== undefined && { ms: Math.round(u.ms) }),
+      ...(u.outMs !== undefined && { outMs: Math.round(u.outMs) }),
+    })),
+  }
   const count = changes.insert.length + changes.update.length + changes.remove.length
   if (count === 0) return 0
   const stamp = rekordboxStamp(ctx.now)

@@ -436,6 +436,26 @@ describe('applyCueChanges', () => {
     remove: ['q3'],
   }
 
+  // A grid moved by hand leaves its cues on fractions of a millisecond. rekordbox keeps whole ones,
+  // and the beats the same save writes are rounded: a cue left on the fraction sits off its beat.
+  it('writes moved and new cues in whole milliseconds, on the beats the save rounds', async () => {
+    const db = await writable()
+    applyCueChanges(
+      db,
+      '103',
+      {
+        insert: [{ ms: 4000.62, kind: 2, color: 22 }],
+        update: [{ id: 'q2', kind: 1, color: 1, ms: 12000.71 }],
+        remove: [],
+      },
+      { now: NOW },
+    )
+    const rows = db
+      .prepare("SELECT InMsec FROM djmdCue WHERE ContentID = '103' AND Kind != 0 ORDER BY InMsec")
+      .all()
+    expect(rows).toEqual([{ InMsec: 4001 }, { InMsec: 12001 }])
+  })
+
   it('moves a cue in place, keeping its row so rekordbox keeps its identity', async () => {
     const db = await writable()
     db.prepare(
