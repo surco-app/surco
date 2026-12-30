@@ -178,6 +178,12 @@ describe.each(homes)('the scroll home in %s', (lng, copy) => {
       expect(doc.getElementById(id), id).not.toBeNull()
   })
 
+  // It was the first link of the page and it took six languages to the Spanish notes.
+  it('opens what is new in the language being read', async () => {
+    const link = (await markup(lng, copy)).querySelector('[data-testid="latest-release"]')
+    expect(link?.getAttribute('href')).toBe(PAGES.changelog[lng])
+  })
+
   it('still leads from the cues to the shared ways of marking', async () => {
     const link = (await markup(lng, copy)).querySelector('[data-testid="cues-marking-ways"]')
     expect(link?.getAttribute('href')).toBe(PAGES.markingWays[lng])
@@ -220,6 +226,18 @@ describe.each(homes)('the scroll home in %s', (lng, copy) => {
 
   it('fills one tag for each field the crate shows', () => {
     for (const { cover, tags } of CRATE) expect(tags, cover).toHaveLength(copy.tags.fields.length)
+  })
+})
+
+// Eleven column gaps of 32px are 352px on their own: a phone of 360 cut the text and the captures
+// at the right edge.
+describe('the windows below the programs, on a phone', () => {
+  it('keeps no gap between columns nobody uses there', () => {
+    const phone = css
+      .split('@media (max-width: 820px) {')
+      .slice(1)
+      .find((block) => block.split('\n}')[0].includes('.portada main .more {'))
+    expect(phone?.split('.portada main .more {')[1].split('}')[0]).toContain('column-gap: 0;')
   })
 })
 

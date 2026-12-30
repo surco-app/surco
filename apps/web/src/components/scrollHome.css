@@ -687,6 +687,9 @@
   .portada main [data-part="row"] {
     display: none;
   }
+  .portada main .more {
+    column-gap: 0;
+  }
   .portada main figure,
   .portada main figure.b {
     grid-column: 1 / -1;

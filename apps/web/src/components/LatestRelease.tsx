@@ -1,4 +1,5 @@
 import { useTranslation } from 'react-i18next'
+import type { Language } from '../i18n'
 import { PAGES } from '../lib/nav'
 
 type Release = { version: string; title: string }
@@ -6,7 +7,7 @@ type Release = { version: string; title: string }
 export default function LatestRelease() {
   const { t, i18n } = useTranslation()
   const latest = t('changelog.latest', { returnObjects: true }) as Release
-  const href = PAGES.changelog[i18n.language === 'en' ? 'en' : 'es']
+  const href = PAGES.changelog[i18n.language as Language]
 
   return (
     <a
