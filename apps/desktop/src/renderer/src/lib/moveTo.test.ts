@@ -31,6 +31,15 @@ describe('moveSpots', () => {
     expect(spots('99', ['a'])[0]).toMatchObject({ after: 'e', position: 5, before: null })
   })
 
+  // Alone in the first block, it is the separator that follows it: landing before the next
+  // track instead would carry it over into the second block.
+  it('keeps the first block for a track sent to the start, even when it was all of it', () => {
+    const alone = { rows: rows.slice(0, 2), order: ['a', 's1', 'b'] }
+    expect(moveSpots(alone, new Set(['a']), false, '1')[0].before).toBe('s1')
+    const led = { rows: rows.slice(0, 2), order: ['s0', 'a', 'b'] }
+    expect(moveSpots(led, new Set(['b']), false, '1')[0].before).toBe('a')
+  })
+
   it('finds the track to go after by title or artist, without accents or case', () => {
     expect(spots('masia', ['a']).map((s) => s.after)).toEqual(['c'])
     expect(spots('FIOCCO', ['a']).map((s) => s.after)).toEqual(['d'])

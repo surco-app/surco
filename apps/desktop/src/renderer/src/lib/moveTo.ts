@@ -111,7 +111,11 @@ export function moveSpots(
       const position = rows.findIndex((key) => moving.has(key)) + 1
       return { after, before: rows[position - 1 + moving.size] ?? null, position }
     }
-    if (after === null) return { after, before: staying[0].key, position: 1 }
+    if (after === null) {
+      // Ahead of every line, unless the playlist opens with a separator: that one stays first.
+      const before = isSeparator(list.order[0]) ? staying[0].key : rest[0]
+      return { after, before, position: 1 }
+    }
     return {
       after,
       before: rest[rest.indexOf(after) + 1] ?? null,

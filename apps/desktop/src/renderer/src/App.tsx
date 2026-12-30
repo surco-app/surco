@@ -7709,31 +7709,32 @@ export default function App(): React.JSX.Element {
     (picked: string[], spot: MoveSpot, wholeBlocks: boolean): void => {
       if (!browser.playlist || !reorderEnabled) return
       const order = shownOrder()
-      const shown = new Set(visibleKeys)
       const keys = order.filter((key) => picked.includes(key))
-      const moved = wholeBlocks
-        ? blocksMoved(order, (key) => !shown.has(key), new Set(keys), spot.after)
-        : moveBefore(order, (key) => key, new Set(keys), spot.before)
-      if (!moved || moved.every((key, i) => key === order[i])) return
-      revealMoved.current = true
       if (!wholeBlocks) {
+        const moved = moveBefore(order, (key) => key, new Set(keys), spot.before)
+        if (!moved || moved.every((key, i) => key === order[i])) return
+        revealMoved.current = true
         moveInRekordbox(keys, spot.before)
         return
       }
-      // Written over every entry of the playlist and not only the rows on screen: one with no
-      // file is not drawn, and a row the order does not name is sent to the end.
+      // Worked out over every entry of the playlist and not only the rows on screen: one with
+      // no file is not drawn, and a row the order does not name is sent to the end.
       const entries = browser.entries ?? []
       const breaks = new Set(entries.flatMap((e) => (e.separator && e.linkId ? [e.linkId] : [])))
-      sendNewOrder(moved, {
-        kind: 'reorder',
-        playlistId: browser.playlist.id,
-        linkIds: blocksMoved(
-          entries.flatMap((e) => e.linkId ?? []),
-          (link) => breaks.has(link),
-          new Set(keys.map(linkFor)),
-          spot.after === null ? null : linkFor(spot.after),
-        ),
-      })
+      const links = entries.flatMap((e) => e.linkId ?? [])
+      const linkIds = blocksMoved(
+        links,
+        (link) => breaks.has(link),
+        new Set(keys.map(linkFor)),
+        spot.after === null ? null : linkFor(spot.after),
+      )
+      if (linkIds.every((link, i) => link === links[i])) return
+      revealMoved.current = true
+      const keyOf = new Map(order.map((key) => [linkFor(key), key]))
+      sendNewOrder(
+        linkIds.flatMap((link) => keyOf.get(link) ?? []),
+        { kind: 'reorder', playlistId: browser.playlist.id, linkIds },
+      )
     },
   )
   const readMoveList = useStableCallback(

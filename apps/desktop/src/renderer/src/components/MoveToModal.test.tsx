@@ -53,6 +53,14 @@ describe('MoveToModal', () => {
     expect(onMove).toHaveBeenCalledWith(expect.objectContaining({ after: 'b' }), false)
   })
 
+  // Return also accepts what a Japanese keyboard is composing: it is still the search being
+  // typed, not the answer.
+  it('waits for the text being composed before taking Return', () => {
+    const { onMove, input } = open()
+    fireEvent.keyDown(input, { key: 'Enter', isComposing: true })
+    expect(onMove).not.toHaveBeenCalled()
+  })
+
   it('moves nothing and stays open when no track matches', () => {
     const { onMove, onClose, input } = open()
     fireEvent.change(input, { target: { value: 'zzz' } })

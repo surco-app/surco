@@ -52,6 +52,8 @@ export function MoveToModal({ list, picked, onMove, onClose }: MoveToProps): Rea
   }
 
   function onKeyDown(e: React.KeyboardEvent): void {
+    // Return and the arrows belong to a Japanese or Chinese keyboard while it composes.
+    if (e.nativeEvent.isComposing) return
     if (e.key === 'ArrowDown') {
       e.preventDefault()
       setActive((a) => Math.min(spots.length - 1, a + 1))
@@ -122,7 +124,7 @@ export function MoveToModal({ list, picked, onMove, onClose }: MoveToProps): Rea
         aria-activedescendant={activeId}
         aria-label={t('moveTo.placeholder')}
         placeholder={t('moveTo.placeholder')}
-        className="w-full border-b border-[var(--color-line)] bg-transparent px-4 pt-2 pb-3.5 text-xl outline-none"
+        className="w-full border-b border-[var(--color-line)] bg-transparent px-4 pt-2 pb-3.5 text-xl outline-none focus-visible:shadow-[0_2px_0_0_var(--color-accent)]"
       />
       <div
         role="listbox"

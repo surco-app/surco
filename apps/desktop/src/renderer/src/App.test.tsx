@@ -11167,6 +11167,49 @@ describe('App source playlists', () => {
       )
     })
 
+    // A block of files gone is not drawn, and its two separators read as one break. The list
+    // has to show what is written, or the DJ sees one order and rekordbox plays another.
+    it('shows the order it writes when a block between has none of its files', async () => {
+      const lost = { path: null, separator: false, meta: {}, linkId: 'lost' }
+      const edit = await openWith({
+        playlist: vi
+          .fn<ProgramReads['playlist']>()
+          .mockResolvedValue([
+            FACTORY_ENTRIES[0],
+            FACTORY_ENTRIES[1],
+            lost,
+            linked('/m/_.mp3', 's2', true),
+            ...FACTORY_ENTRIES.slice(2),
+          ]),
+      })
+      edit.mockReturnValue(new Promise(() => {}))
+      fireEvent.contextMenu(screen.getAllByTestId('track-row')[0])
+      fireEvent.click(await screen.findByTestId('track-menu-move-to'))
+      fireEvent.click(await screen.findByTestId('move-to-scope-block'))
+      await typePlace('charlie')
+      await waitFor(() =>
+        expect(edit).toHaveBeenCalledWith(
+          { kind: 'reorder', playlistId: 'f', linkIds: ['lost', 's1', 'l2', 'l3', 's2', 'l1'] },
+          'Factory',
+        ),
+      )
+      const lines = () =>
+        [
+          ...document.querySelectorAll(
+            '[data-testid="track-row"], [data-testid^="track-separator-"]',
+          ),
+        ].map((el) => el.getAttribute('data-testid'))
+      await waitFor(() =>
+        expect(lines()).toEqual([
+          'track-separator-s1',
+          'track-row',
+          'track-row',
+          'track-separator-s2',
+          'track-row',
+        ]),
+      )
+    })
+
     it('writes nothing when the track is already there', async () => {
       const edit = await openWith()
       fireEvent.contextMenu(screen.getAllByTestId('track-row')[2])
