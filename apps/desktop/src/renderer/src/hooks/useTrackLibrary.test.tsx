@@ -728,7 +728,7 @@ describe('useTrackLibrary removed tracks vs watcher', () => {
     const a = result.current.tracks.find((t) => t.inputPath === '/m/a.wav')
     if (!a) throw new Error('track not loaded')
 
-    act(() => result.current.removeTrack(a.id))
+    act(() => result.current.removeTracks([a.id]))
     act(() => fire('/m', ['/m/a.wav', '/m/b.wav']))
 
     expect(result.current.pendingNew).toBeNull()
@@ -3393,16 +3393,6 @@ describe('useTrackLibrary while the cache is still being asked', () => {
     await reads[0].finish()
 
     await waitFor(() => expect(row('/m/0.wav').meta.title).toBe('Saved'))
-  })
-
-  it('does not ask about a row removed on its own meanwhile', async () => {
-    const { result, asks, row, add } = setupAsks()
-    await add(paths)
-    act(() => result.current.removeTrack(row('/m/199.wav').id))
-    for (let i = 0; i < asks.length; i++) await asks[i].answer(asks[i].paths)
-
-    expect(asks.flatMap((a) => a.paths)).not.toContain('/m/199.wav')
-    expect(result.current.tracks.every((t) => !t.loadingMeta)).toBe(true)
   })
 
   it('counts one import, and reports its failures once, while part of it is still unasked', async () => {

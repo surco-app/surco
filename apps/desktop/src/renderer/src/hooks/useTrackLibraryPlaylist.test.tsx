@@ -1657,28 +1657,6 @@ describe('Files and the source playlists keep their own tracks', () => {
     ])
   })
 
-  it('keeps a row removed from Files by its ✕ for the playlist that lists it', async () => {
-    const { result } = setup({}, { filesOpen: true })
-    await act(async () => {
-      await result.current.openSourcePlaylist(entries(['/m/a.aiff']), 'appleMusic')
-      await result.current.addPaths(['/m/a.aiff'])
-    })
-    act(() => result.current.removeTrack(result.current.tracks[0].id))
-    expect(result.current.tracks).toEqual([expect.objectContaining({ inFiles: false })])
-  })
-
-  it('drops a row from everywhere when asked to, even in Files and listed by a playlist', async () => {
-    const onRemove = vi.fn()
-    const { result } = setup({}, { onRemove, filesOpen: true })
-    await act(async () => {
-      await result.current.openSourcePlaylist(entries(['/m/a.aiff']), 'rekordbox')
-      await result.current.addPaths(['/m/a.aiff'])
-    })
-    act(() => result.current.removeTrack(result.current.tracks[0].id, true))
-    expect(result.current.tracks).toHaveLength(0)
-    expect(onRemove).toHaveBeenCalledTimes(1)
-  })
-
   // A trashed selection leaves in one batch, and its files are gone from disk: a playlist
   // that listed them must not keep a row pointing at nothing.
   it('drops a batch from everywhere when asked to, rows a playlist lists included', async () => {
@@ -1704,7 +1682,7 @@ describe('Files and the source playlists keep their own tracks', () => {
       await result.current.openSourcePlaylist(entries(['/m/a.aiff']), 'rekordbox')
       await result.current.addPaths(['/m/a.aiff'])
     })
-    act(() => result.current.removeTrack(result.current.tracks[0].id))
+    act(() => result.current.removeTracks([result.current.tracks[0].id]))
     expect(result.current.tracks).toHaveLength(0)
   })
 
@@ -2187,8 +2165,7 @@ describe('rows leaving the list, told with the place they had', () => {
   }
 
   it.each<[string, (list: Opened) => void]>([
-    ['taken out alone', ({ result, idOf }) => result.current.removeTrack(idOf(B))],
-    ['taken out in a batch', ({ result, idOf }) => result.current.removeTracks([idOf(B)])],
+    ['taken out', ({ result, idOf }) => result.current.removeTracks([idOf(B)])],
     ['whose file is gone from disk', ({ fireChanged }) => fireChanged({ changed: [], gone: [B] })],
   ])('tells of a row %s', async (_, leave) => {
     const list = await opened()

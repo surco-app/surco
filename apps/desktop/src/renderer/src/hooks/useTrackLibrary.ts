@@ -36,7 +36,7 @@ import {
 } from '../lib/readMerge'
 import { withReviewedFields } from '../lib/reviewedFields'
 import { searchFromTags } from '../lib/search'
-import { deselect, type Selection } from '../lib/selection'
+import type { Selection } from '../lib/selection'
 import { hasStagedEdits } from '../lib/sessionEdits'
 import { SOURCE_PROGRAMS } from '../lib/sourcePrograms'
 import { mergedOrigin, patchedTrack } from '../lib/trackPrograms'
@@ -272,7 +272,6 @@ interface TrackLibrary {
   // The review rewrote these fields on the file: rows of that file take the new values
   // and their disk snapshot moves with them, so the fix is not left looking like an edit.
   patchReviewedFields: (path: string, fields: ReviewedFileUpdate['fields']) => void
-  removeTrack: (id: string, everywhere?: boolean) => void
   removeTracks: (ids: string[], everywhere?: boolean) => void
   clearTracks: () => void
 }
@@ -360,7 +359,7 @@ export function useTrackLibrary({
   const unreadable = useRef(new Set<string>())
   const selectedBefore = useRef(new Set<string>())
   const backgroundReads = useRef(0)
-  // removeTrack must keep a stable identity (memoized rows depend on it) while App's
+  // removeTracks must keep a stable identity (memoized rows depend on it) while App's
   // registry-cleanup callback is recreated every render; the ref bridges the two.
   const onRemoveRef = useRef(onRemove)
   onRemoveRef.current = onRemove
@@ -1721,36 +1720,6 @@ export function useTrackLibrary({
     [mapTracks],
   )
 
-  // Stable identity so the memoized TrackRow only re-renders the row that
-  // changed. The functional update deselects iff the removed track was selected,
-  // which is what the explicit selectedId check did before.
-  const removeTrack = useCallback(
-    (id: string, everywhere = false): void => {
-      const removed = tracksRef.current.find((t) => t.id === id)
-      const stays =
-        !everywhere &&
-        !!removed &&
-        filesOpenRef.current &&
-        listedIn(listedBySource.current, removed)
-      setTracks((prev) =>
-        stays
-          ? prev.map((t) => (t.id === id ? { ...t, inFiles: false } : t))
-          : prev.filter((t) => t.id !== id),
-      )
-      setSelection((s) => deselect(s, id))
-      if (removed) {
-        ignoredPaths.current.add(removed.inputPath)
-        if (removed.outputPath) ignoredPaths.current.add(removed.outputPath)
-        if (!stays) {
-          settleAll([id])
-          tellLeft(tracksRef.current, new Set([id]))
-          onRemoveRef.current([removed])
-        }
-      }
-    },
-    [setSelection, settleAll, tellLeft],
-  )
-
   // Drops a subset of rows from the list (the selection, or the filtered-visible set) —
   // the "empty" action when a format filter or selection is active, so the hidden
   // FLAC/WAV rows survive. Unlike clearTracks this keeps the folder watcher: tracks
@@ -1962,7 +1931,6 @@ export function useTrackLibrary({
     refreshTrackFromDisk,
     refreshLengthFromDisk,
     patchReviewedFields,
-    removeTrack,
     removeTracks,
     clearTracks,
   }
