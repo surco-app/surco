@@ -4,9 +4,8 @@ import { basename, dirname, extname, isAbsolute } from 'node:path'
 import type { DjProgram } from '../shared/djProgram'
 import type { LostFiles, LostMatch, LostRepair, LostSearch, LostTrack } from '../shared/lostFiles'
 import type { CollectionTrack } from '../shared/types'
-import { createConcurrencyLimiter } from './analysisLimiter'
 import { AUDIO_EXTS, collectAudio } from './expand'
-import { inDiskQueue, isMissing, onSystemDisk } from './sourceStat'
+import { inDiskQueue, isMissing } from './sourceStat'
 
 export interface FileMove {
   from: string
@@ -31,10 +30,6 @@ export interface LostFilesDeps {
 const LENGTH_SLACK_SEC = 1
 
 const AT_ONCE = 4
-
-// One less than the disk queue takes, for every search together: what the DJ drops meanwhile
-// still gets a turn, also when the window is closed and opened again.
-const folders = createConcurrencyLimiter(2)
 
 const spelled = (s: string): string => s.normalize('NFC').toLowerCase()
 const nameOf = (path: string): string => spelled(basename(path))
@@ -71,10 +66,7 @@ async function whereabouts(paths: string[]): Promise<(path: string) => Whereabou
       { urgent: true },
     )
   }
-  // The system disk answers at once and takes no turn in that queue, so it waits for no share.
-  await eachOf([...new Set(paths.map((p) => dirname(p)))], (folder) =>
-    onSystemDisk(folder) ? list(folder) : folders.run(() => list(folder)),
-  )
+  await eachOf([...new Set(paths.map((p) => dirname(p)))], list)
   return (path) => {
     const names = held.get(dirname(path))
     if (!(names instanceof Set)) return names ?? 'away'
@@ -92,11 +84,17 @@ export function createLostFiles(deps: LostFilesDeps) {
   // come from here, so it can never name one to write.
   const found = new Map<DjProgram, Map<string, FileMove>>()
 
+  // Where the list just shown found the files. The search that follows it asks no folder again:
+  // one the list did not read counts as away, and the repair looks at its own files anyway.
+  const seen = new Map<DjProgram, (path: string) => Whereabouts>()
+
   const lostOf = async (
     program: DjProgram,
+    known?: (path: string) => Whereabouts,
   ): Promise<{ rows: WithPath[]; lost: WithPath[]; away: number }> => {
     const rows = (await deps.collection(program)).filter(withPath)
-    const at = await whereabouts(rows.map((r) => r.path))
+    const at = known ?? (await whereabouts(rows.map((r) => r.path)))
+    seen.set(program, at)
     return {
       rows,
       lost: rows.filter((r) => at(r.path) === 'gone'),
@@ -144,7 +142,7 @@ export function createLostFiles(deps: LostFilesDeps) {
       found.delete(program)
       let unread: string | undefined
       const [{ rows, lost }, files] = await Promise.all([
-        lostOf(program),
+        lostOf(program, seen.get(program)),
         collectAudio(folder, undefined, (dir) => {
           unread ??= dir
         }),

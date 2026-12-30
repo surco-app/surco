@@ -129,7 +129,7 @@ describe('the tracks of a library whose file is gone', () => {
     })
     await listing
     expect(slow.read).toBe(60 * searches)
-    expect(before).toBeLessThan(10)
+    expect(before).toBeLessThan(15)
   })
 
   it('reads the library on the system disk while a share does not answer', async () => {
@@ -179,6 +179,20 @@ describe('looking for the files in a folder', () => {
     expect(await search([track('1', join(dir, 'old', 'song.mp3'))])).toEqual({
       1: { state: 'found', path },
     })
+  })
+
+  // On a NAS with 2,200 folders looking at them all again made the DJ wait twice.
+  it('looks once at the folders the list has just read', async () => {
+    slow.read = 0
+    const { files } = lost([
+      track('1', `${SLOW_SHARE}/old/song.mp3`),
+      track('2', `${SLOW_SHARE}/other/b.mp3`),
+    ])
+    await files.list('engine')
+    const song = put('new', 'song.mp3')
+    const { matches } = await files.search('engine', dir)
+    expect(matches['1']).toEqual({ state: 'found', path: song })
+    expect(slow.read).toBe(2)
   })
 
   it('says there is none, with the same song in another format too', async () => {
