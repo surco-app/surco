@@ -17,8 +17,14 @@ export function PhraseCountRow({
   onApply: (comment: string) => void
 }): React.JSX.Element | null {
   const { t: tr } = useTranslation()
-  const { data: read } = useTrackCues(contentId)
+  const { data: read, isError } = useTrackCues(contentId)
   const { data: queued } = useQueuedCues(contentId)
+  // A rekordbox track has the row whenever it is analysed, so its place is held while the cues
+  // are read: coming in with them it pushed every section below down.
+  if (!isError && (read === undefined || queued === undefined))
+    return programOf(contentId) === 'rekordbox' ? (
+      <div data-testid="phrase-count-place" aria-hidden="true" className="mt-3 h-7" />
+    ) : null
   // Counted on the grid of another audio, the phrases say nothing of the file that plays.
   if (!read?.analysed || analysedOtherAudio(read) || queued === undefined) return null
   // On the beats cues are placed on, the cut first kick included, as a save counts them.

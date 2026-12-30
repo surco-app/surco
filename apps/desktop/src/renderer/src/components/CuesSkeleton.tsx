@@ -155,24 +155,56 @@ function Maximized({
   )
 }
 
+// The row under the wave is laid out as the editor's, each control in its own width, so it
+// breaks into two lines in a narrow panel where that one does.
 function Folded({ measuring }: { measuring: boolean }): React.JSX.Element {
+  const { t } = useTranslation()
   return (
     <>
       <div className="overflow-hidden rounded-md bg-[var(--color-panel-2)]">
-        <div className="relative h-[44px] border-b border-[var(--color-line)]">
-          <WaveformSkeleton testid="cues-skeleton-strip" />
+        <div className="border-b border-[var(--color-line)]">
+          <div className="relative h-[44px]">
+            <WaveformSkeleton testid="cues-skeleton-strip" />
+          </div>
         </div>
         <div className="relative h-[96px]">
           <WaveformSkeleton testid="cues-skeleton-detail" />
         </div>
       </div>
-      <div className="mt-2 flex h-7 min-w-0 items-center gap-2">
+      <div
+        data-testid="cues-skeleton-row"
+        className="mt-2 flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 text-xs"
+      >
         <Pill className="h-6 w-6" />
-        <Pill className="h-7 w-20" />
-        {measuring ? <Measuring /> : <Pill className="h-3.5 w-11" />}
-        <span className="flex-1" />
-        <Pill className="h-6 w-16" />
-        <Pill className="h-6 w-6" />
+        <span className="flex h-7 w-[76px] shrink-0 items-center">
+          <Pill className="h-6 w-full" />
+        </span>
+        {measuring ? (
+          <span className="flex w-0 min-w-0 flex-1">
+            <Measuring />
+          </span>
+        ) : (
+          <>
+            <span
+              aria-hidden="true"
+              className="shrink-0 skeleton-sweep rounded-md bg-[var(--color-panel-2)] font-semibold tabular-nums"
+            >
+              <span className="invisible">0:00.0</span>
+            </span>
+            <span className="min-w-0 flex-1" />
+          </>
+        )}
+        <span
+          data-testid="cues-skeleton-actions"
+          aria-hidden="true"
+          className="ml-auto flex shrink-0 items-center gap-0.5"
+        >
+          <Pill className="h-6 w-6" />
+          <Pill className="mr-6.5 h-6 w-6" />
+          <span className="flex h-6 shrink-0 items-center skeleton-sweep whitespace-nowrap rounded-md bg-[var(--color-panel-2)] pr-7 pl-2.5 font-semibold">
+            <span className="invisible">{t('editor.cues.saveShort')}</span>
+          </span>
+        </span>
       </div>
     </>
   )

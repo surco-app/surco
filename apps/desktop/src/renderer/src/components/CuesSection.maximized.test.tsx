@@ -4855,6 +4855,17 @@ describe('CuesSection while the track loads', () => {
     expect(within(skeleton).getByTestId('cues-skeleton-detail')).toBeInTheDocument()
   })
 
+  // In a narrow panel the editor's row breaks in two, and a skeleton drawn on one line dropped
+  // every section below as the track was read. The save's word is what makes it break.
+  it('draws the row under the folded wave with the room of the editor’s actions, so both break alike', async () => {
+    setup(null, READ, reading)
+    await screen.findByTestId('cues-skeleton')
+    const actions = within(screen.getByTestId('cues-skeleton-row')).getByTestId(
+      'cues-skeleton-actions',
+    )
+    expect(actions).toHaveTextContent('Save')
+  })
+
   // The flow, Auto mark and Cuadrar take a line or two of the folded header: held only by a
   // short block, they pushed the wave and every section under it down as the track was read.
   it('holds the line of the folded header its controls will take, word for word', async () => {
