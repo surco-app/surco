@@ -5583,7 +5583,11 @@ analizar y quitar el archivo que falta (`useTrackLibrary.ts`).
 abren «Pistas sin archivo…», con el título y la ruta que guarda el programa
 (`LostFilesModal.tsx`, `lostFiles.ts`). Lee la biblioteca entera y lista cada carpeta una sola vez,
 sin preguntar archivo por archivo. Las de un disco que no está conectado se cuentan aparte, porque su
-archivo no se ha perdido. No salen las de streaming. «Buscar en una carpeta…» mira también sus subcarpetas y solo da por bueno
+archivo no se ha perdido. No salen las de streaming. Al abrirse mira ya
+en las carpetas donde estaban los archivos y en sus subcarpetas (`searchBefore`), salvo si la carpeta es un
+disco entero o la del usuario. Lo encontrado sale primero, agrupado por la carpeta de antes. «Buscar en una
+carpeta…» busca solo lo que falta, se abre en la carpeta de antes o en la más cercana que quede, y conserva lo ya
+encontrado. La ventana se puede cerrar mientras busca, no mientras repara. La búsqueda solo da por bueno
 un archivo con el mismo nombre y extensión y la misma duración, con un segundo de margen, si es el
 único, si no lo usa otra pista y si sus etiquetas no dicen otro título y otro artista a la vez. Las
 demás dicen por qué se quedan. «Reparar» cambia la ruta por la cola del programa (`programQueues`), que hace la
