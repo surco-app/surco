@@ -2350,6 +2350,17 @@ describe('TrackList in columns', () => {
   const cell = (row: HTMLElement, column: string): HTMLElement =>
     within(row).getByTestId(`row-col-${column}`)
 
+  // With the full release date on, a cell this narrow cut the date to «2004-0…», which is
+  // neither the date nor the year.
+  it('draws only the year of a full release date in its column', () => {
+    renderList([track({ id: 'a', meta: { year: '2004-03-12' } })], null, [], {
+      player: true,
+      columns: true,
+      playerColumns: { shown: ['title', 'year'], widths: {} },
+    })
+    expect(screen.getByTestId('row-col-year')).toHaveTextContent(/^2004$/)
+  })
+
   // The optional figure columns give way in a narrow list, so their text must cut inside the cell
   // instead of spilling over the next column.
   it('lets the optional cells shrink and cut their text', () => {

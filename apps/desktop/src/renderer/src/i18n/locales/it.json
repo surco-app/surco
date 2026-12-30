@@ -1726,6 +1726,7 @@
         "unmeasured": "La griglia di questo programma non si può ancora regolare in Surco",
         "provisional": "rekordbox non ha ancora analizzato questo brano, non c'è una griglia da regolare",
         "varying": "Griglia con più tempi, si regola nel programma",
+        "markers": "Griglia con più marker, si regola nel programma",
         "otherAudio": "{{program}} ha analizzato un altro audio. Analizzalo di nuovo lì.",
         "surcoDraft": "Questi cue sono stati messi sulla griglia di Surco. Salvali o scartali per regolare la griglia",
         "anchorAdd": "Ancora sulla testina, inizia una zona",

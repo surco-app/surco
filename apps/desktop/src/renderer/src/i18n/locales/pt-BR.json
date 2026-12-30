@@ -1726,6 +1726,7 @@
         "unmeasured": "A grade deste programa ainda não pode ser ajustada no Surco",
         "provisional": "O rekordbox ainda não analisou esta faixa, não há grade para ajustar",
         "varying": "Grade com vários andamentos, ajuste no programa",
+        "markers": "Grade com vários marcadores, ajuste no programa",
         "otherAudio": "O {{program}} analisou outro áudio. Analise a faixa de novo lá.",
         "surcoDraft": "Estes cues foram colocados na grade do Surco. Salve ou descarte-os para ajustar a grade",
         "anchorAdd": "Âncora no cursor, começa uma zona",

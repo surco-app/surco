@@ -39,6 +39,7 @@ import { keysFit } from '../../../shared/mixable'
 import type { ReplaceShift } from '../../../shared/replaceShift'
 import { matchChord } from '../../../shared/shortcutDefaults'
 import { type Chord, eventToChord } from '../../../shared/shortcuts'
+import { yearFromDate } from '../../../shared/tagFields'
 import type { Density, KeyNotation, OutputFormat, RowCue } from '../../../shared/types'
 import type { RowFit } from '../hooks/useFitScores'
 import { useFoldedMarks } from '../hooks/useFoldedMarks'
@@ -1538,7 +1539,7 @@ const TrackRow = memo(function TrackRow({
       case 'year':
         return (
           <span key={id} data-testid="row-col-year" className={OPTIONAL_FIGURE}>
-            {year}
+            {yearFromDate(year)}
           </span>
         )
       case 'time':

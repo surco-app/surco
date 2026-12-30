@@ -86,6 +86,9 @@ export function traktorCueRows(block: string): TraktorCueRow[] {
   })
 }
 
+export const traktorGridMarkerCount = (block: string): number =>
+  traktorCueElements(block).filter((el) => attr(el.element, 'TYPE') === String(GRID_TYPE)).length
+
 // Each grid marker is the first beat of a bar and the tempo from there to the next marker.
 // The first one's beats also run back to the start of the track.
 export function traktorGridOf(block: string, durationMs: number): { ms: number; beat: number }[] {
@@ -139,5 +142,6 @@ export function traktorTrackCuesOf(block: string, contentId: string): TrackCues 
     wave: null,
     durationMs,
     fingerprint: cueFingerprint(cues),
+    ...(traktorGridMarkerCount(block) > 1 && { severalGridMarkers: true as const }),
   }
 }

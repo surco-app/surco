@@ -1726,6 +1726,7 @@
         "unmeasured": "Das Raster dieses Programms lässt sich in Surco noch nicht anpassen",
         "provisional": "rekordbox hat diesen Track noch nicht analysiert, es gibt kein Raster",
         "varying": "Raster mit mehreren Tempi, im Programm anpassen",
+        "markers": "Raster mit mehreren Markern, im Programm anpassen",
         "otherAudio": "{{program}} hat anderes Audio analysiert. Analysiere ihn dort neu.",
         "surcoDraft": "Diese Cues wurden auf dem Surco-Raster gesetzt. Speichere oder verwirf sie, um das Raster anzupassen",
         "anchorAdd": "Anker am Abspielkopf, beginnt eine Zone",

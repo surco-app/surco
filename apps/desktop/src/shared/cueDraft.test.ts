@@ -1856,6 +1856,18 @@ describe('fitting the grid to the beats', () => {
     expect(s.cues[0].ms).toBeCloseTo(-5.6, 6)
   })
 
+  // Engine DJ can hold a hot cue before the start. No program takes it back there once moved, so
+  // a fit that took it along to the first beat could never be undone.
+  it('leaves where it is a cue the program already holds before the start', () => {
+    const start = startDraft([{ id: 'a', ms: -30, kind: HOT_KINDS[0], color: null }], 'mine', [], {
+      bpm: 120,
+      anchorMs: 0,
+    })
+    const s = run(start, { type: 'fit-grid', grid: fitted, beats: fittedBeats })
+    expect(s.grid).toEqual(fitted)
+    expect(s.cues[0].ms).toBe(-30)
+  })
+
   it('still puts a cue that was off the old grid on the nearest fitted beat', () => {
     const start = startDraft(
       [{ id: 'a', ms: 32180, kind: HOT_KINDS[0], color: null }],

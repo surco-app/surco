@@ -1084,6 +1084,7 @@ function Editing({
       clockLeadMs: read.clockLeadMs,
       analysisMs: read.analysisMs,
       fileMs: read.fileMs,
+      severalGridMarkers: read.severalGridMarkers,
     },
     grid: state.grid,
     onSurcoGrid,

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { validWantedSet } from './cueRules'
 import {
   addRefusal,
   carryCues,
@@ -14,6 +15,8 @@ const planTransfer = (input: TransferInput) => {
   for (const source of input.tracks) planner.add(source)
   return planner.done()
 }
+
+type HeldTrack = ReturnType<TransferInput['inDestination']['get']>
 
 const row = (ms: number, kind: number): TrackCueRow => ({ id: `c${ms}`, ms, kind, color: 3 })
 
@@ -62,7 +65,11 @@ const input = (over: Partial<TransferInput>): TransferInput => ({
 
 // A track the destination holds and has analysed, so its cues and grid can be replaced.
 const held = (path: string, analysed = true) =>
-  new Map([[path, { contentId: 'dst-1', fingerprint: 'f', gridFingerprint: 'g', analysed }]])
+  new Map([
+    [path, { contentId: 'dst-1', fingerprint: 'f', gridFingerprint: 'g', analysed, cues: [] }],
+  ])
+
+const there = (path: string) => held(path).get(path) as NonNullable<HeldTrack>
 
 describe('travellingTree', () => {
   it('leaves out the Surco lists, which reach every program through their sync', () => {
@@ -189,7 +196,13 @@ describe('transferPlanner', () => {
         inDestination: new Map([
           [
             '/m/a.mp3',
-            { contentId: 'rb-9', fingerprint: 'f9', gridFingerprint: 'g9', analysed: true },
+            {
+              contentId: 'rb-9',
+              fingerprint: 'f9',
+              gridFingerprint: 'g9',
+              analysed: true,
+              cues: [],
+            },
           ],
         ]),
       }),
@@ -272,6 +285,57 @@ describe('transferPlanner', () => {
     )
     expect(plan.existing[0].grid?.zones).toHaveLength(1)
     expect(plan.warnings.noGrid).toEqual([])
+  })
+
+  // The writers refuse a tempo out of the range they know, and with it the cues of the track.
+  it.each([32, 320])('a grid at %s BPM stays behind, and the cues travel without it', (bpm) => {
+    const slow = track('/m/a.flac', {
+      cues: cuesOf([row(30000, 1)], { grid: steadyBeats(64, 100, bpm) }),
+    })
+    for (const to of ['rekordbox', 'traktor', 'engine'] as const) {
+      const plan = planTransfer(
+        input({ from: 'serato', to, tracks: [slow], inDestination: held('/m/a.flac') }),
+      )
+      expect(plan.existing[0].grid).toBeUndefined()
+      expect(plan.existing[0].wanted).toHaveLength(1)
+      expect(plan.warnings.noGrid).toEqual(['/m/a.flac'])
+    }
+  })
+
+  it('a grid stays behind where Traktor holds several grid markers, and the cues travel', () => {
+    const plan = planTransfer(
+      input({
+        from: 'rekordbox',
+        to: 'traktor',
+        tracks: [track('/m/a.flac')],
+        inDestination: new Map([
+          ['/m/a.flac', { ...there('/m/a.flac'), severalGridMarkers: true as const }],
+        ]),
+      }),
+    )
+    expect(plan.existing[0].grid).toBeUndefined()
+    expect(plan.existing[0].wanted).toHaveLength(1)
+    expect(plan.warnings.noGrid).toEqual(['/m/a.flac'])
+  })
+
+  // No writer takes a set that drops a loop, so one the destination holds stays on its pad and
+  // the cue that wanted that pad is told as one that did not fit.
+  it('the loops the destination holds stay, and only the cue on their pad is left out', () => {
+    const loop = { id: 'l', ms: 8000, kind: 2, color: 1, loop: true }
+    const plan = planTransfer(
+      input({
+        tracks: [track('/m/a.mp3', { cues: cuesOf([row(1000, 1), row(2000, 2)]) })],
+        inDestination: new Map([['/m/a.mp3', { ...there('/m/a.mp3'), cues: [row(500, 1), loop] }]]),
+      }),
+    )
+    const { wanted } = plan.existing[0]
+    expect(wanted).toEqual([
+      { ms: 1000, kind: 1, color: 3 },
+      { id: 'l', ms: 8000, kind: 2, color: 1 },
+    ])
+    expect(validWantedSet(wanted, [row(500, 1), loop])).toEqual({ ok: true })
+    expect(plan.warnings.slots).toBe(1)
+    expect(plan.warnings.slotsIn).toEqual(['/m/a.mp3'])
   })
 
   it('a track the source never analysed travels without a grid and warns noGrid', () => {

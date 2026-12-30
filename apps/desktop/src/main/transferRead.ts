@@ -322,6 +322,8 @@ export async function readTransfer(
         fingerprint: there.fingerprint,
         gridFingerprint: there.gridFingerprint,
         analysed: there.analysed,
+        cues: there.cues,
+        ...(there.severalGridMarkers && { severalGridMarkers: true as const }),
       })
     }
     await turn()
