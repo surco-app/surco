@@ -3628,7 +3628,7 @@
       }
     ],
     "webHeading": "このウェブサイト",
-    "webBody": "getsurco.appはGoogle AnalyticsとVercel Analyticsを使用して訪問とダウンロードをカウントします。デスクトップアプリは使用しません。",
+    "webBody": "getsurco.appはGoogle AnalyticsとVercel Analyticsを使用して訪問とダウンロードをカウントします。デスクトップアプリは使用しません。同じ人を二重に数えないよう、Google Analyticsはブラウザに2つのCookie（_ga、_ga_QWKNHNEBQE）を保存します。",
     "webPolicies": "GoogleとVercelのポリシー",
     "webPolicyLinks": [
       {

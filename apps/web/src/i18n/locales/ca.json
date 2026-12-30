@@ -3631,7 +3631,7 @@
       }
     ],
     "webHeading": "Aquest web",
-    "webBody": "getsurco.app fa servir Google Analytics i Vercel Analytics per comptar visites i baixades. L'app d'escriptori no fa servir cap dels dos.",
+    "webBody": "getsurco.app fa servir Google Analytics i Vercel Analytics per comptar visites i baixades. L'app d'escriptori no fa servir cap dels dos. Per no comptar dues vegades la mateixa persona, Google Analytics desa dues cookies al teu navegador, _ga i _ga_QWKNHNEBQE.",
     "webPolicies": "Polítiques de Google i Vercel",
     "webPolicyLinks": [
       {

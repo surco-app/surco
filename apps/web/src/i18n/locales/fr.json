@@ -3635,7 +3635,7 @@
       }
     ],
     "webHeading": "Ce site",
-    "webBody": "getsurco.app utilise Google Analytics et Vercel Analytics pour compter les visites et les téléchargements. L’appli de bureau n’utilise ni l’un ni l’autre.",
+    "webBody": "getsurco.app utilise Google Analytics et Vercel Analytics pour compter les visites et les téléchargements. L’appli de bureau n’utilise ni l’un ni l’autre. Pour ne pas compter deux fois la même personne, Google Analytics garde deux cookies dans ton navigateur, _ga et _ga_QWKNHNEBQE.",
     "webPolicies": "Politiques de Google et de Vercel",
     "webPolicyLinks": [
       {
