@@ -1,5 +1,56 @@
 [
   {
+    "version": "1.62",
+    "date": "December 30, 2026",
+    "title": "Déplace un morceau à l’endroit exact que tu veux",
+    "items": [
+      {
+        "text": "Amène un morceau n’importe où dans une playlist sans le faire glisser. Fais un clic droit, choisis « Déplacer vers… » et tape la position ou le nom du morceau qui sera juste avant. Tu peux aussi en déplacer plusieurs à la fois, ou tout un bloc entre deux séparateurs.",
+        "in": "1.62.0"
+      },
+      {
+        "text": "Tu as déplacé un morceau au mauvais endroit ? ⌘Z le remet à sa place, ou Ctrl+Z sous Windows et Linux. Ça marche aussi si tu l’as fait glisser.",
+        "in": "1.62.0"
+      },
+      {
+        "text": "Quand tu ajoutes un morceau à une autre playlist, tu peux choisir après lequel il va. Fais un clic droit et cherche « Ajouter à une playlist après… ».",
+        "in": "1.62.0"
+      },
+      {
+        "text": "Les listes intelligentes ont trois nouvelles règles, « Ajoutée », « Durée » et « Format ». Par exemple, ce qui est entré dans ton logiciel DJ ces 30 derniers jours et dure plus de 6 minutes.",
+        "in": "1.62.0"
+      },
+      {
+        "text": "Dans Engine DJ, tu peux compter les lectures de plusieurs années à la fois, quand tu tries la liste et dans les listes intelligentes.",
+        "in": "1.62.0"
+      },
+      {
+        "text": "Le filtre « Sans fichier » te montre quels morceaux d’une playlist ont perdu leur fichier. Tu peux en réparer un, plusieurs ou tous. Surco cherche d’abord dans les dossiers où ils étaient.",
+        "in": "1.62.0"
+      },
+      {
+        "text": "Avec le filtre « Silence à rogner », chaque morceau te dit combien de secondes sont en trop au début et à la fin.",
+        "in": "1.62.0"
+      },
+      {
+        "text": "Si tu perds internet avec Surco ouvert, les formes d’onde, les cues et les tags de tes morceaux continuent de se charger.",
+        "in": "1.62.0"
+      },
+      {
+        "text": "Dans Engine DJ, un morceau quitte « Cues mal placés » dès que tu enregistres ses cues corrigés.",
+        "in": "1.62.0"
+      },
+      {
+        "text": "Quand tu emmènes des cues vers un autre logiciel, une boucle que le morceau avait déjà reste à sa place et les autres cues arrivent. Avant, aucun n’arrivait.",
+        "in": "1.62.0"
+      },
+      {
+        "text": "Les playlists d’Engine DJ s’ouvrent plus vite, et la fenêtre ne saute plus pendant qu’un morceau se charge.",
+        "in": "1.62.0"
+      }
+    ]
+  },
+  {
     "version": "1.61",
     "date": "December 30, 2026",
     "title": "Retrouve les morceaux qui ont perdu leur fichier",

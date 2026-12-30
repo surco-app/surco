@@ -1,5 +1,56 @@
 [
   {
+    "version": "1.62",
+    "date": "30 de diciembre de 2026",
+    "title": "Mueve una pista al sitio exacto que quieras",
+    "items": [
+      {
+        "text": "Lleva una pista a cualquier punto de una playlist sin arrastrarla. Haz clic derecho, elige «Mover a…» y escribe la posición o el nombre de la pista que irá delante. También mueve varias a la vez, o todo un bloque entre separadores.",
+        "in": "1.62.0"
+      },
+      {
+        "text": "¿Has movido una pista donde no era? ⌘Z la devuelve a su sitio, y en Windows y Linux, Ctrl+Z. También funciona si la arrastraste.",
+        "in": "1.62.0"
+      },
+      {
+        "text": "Al añadir una pista a otra playlist puedes elegir detrás de cuál va. Está en el clic derecho, en «Añadir a playlist detrás de…».",
+        "in": "1.62.0"
+      },
+      {
+        "text": "Las listas inteligentes tienen tres reglas nuevas, «Añadida», «Duración» y «Formato». Por ejemplo, lo que entró en tu programa DJ en los últimos 30 días y dura más de 6 minutos.",
+        "in": "1.62.0"
+      },
+      {
+        "text": "En Engine DJ puedes contar las reproducciones de varios años a la vez, al ordenar la lista y en las listas inteligentes.",
+        "in": "1.62.0"
+      },
+      {
+        "text": "El filtro «Sin archivo» te enseña qué pistas de una playlist han perdido su archivo. Puedes reparar una, varias o todas. Surco mira primero en las carpetas donde estaban.",
+        "in": "1.62.0"
+      },
+      {
+        "text": "Con el filtro «Silencio por recortar», cada pista te dice cuántos segundos sobran al principio y al final.",
+        "in": "1.62.0"
+      },
+      {
+        "text": "Si te quedas sin internet con Surco abierto, las ondas, los cues y las etiquetas de tus pistas siguen cargando.",
+        "in": "1.62.0"
+      },
+      {
+        "text": "En Engine DJ, una pista sale de «Cues mal» en cuanto guardas sus cues corregidos.",
+        "in": "1.62.0"
+      },
+      {
+        "text": "Al llevar cues a otro programa, un loop que ya estaba en la pista se queda en su sitio y los demás cues llegan. Antes no llegaba ninguno.",
+        "in": "1.62.0"
+      },
+      {
+        "text": "Las playlists de Engine DJ se abren más rápido, y la ventana ya no da saltos mientras carga una pista.",
+        "in": "1.62.0"
+      }
+    ]
+  },
+  {
     "version": "1.61",
     "date": "30 de diciembre de 2026",
     "title": "Recupera las pistas que perdieron su archivo",

@@ -1,5 +1,56 @@
 [
   {
+    "version": "1.62",
+    "date": "December 30, 2026",
+    "title": "Mou una pista al lloc exacte que vulguis",
+    "items": [
+      {
+        "text": "Porta una pista a qualsevol punt d'una playlist sense arrossegar-la. Fes clic dret, tria «Mou a…» i escriu la posició o el nom de la pista que anirà davant. També en mou diverses alhora, o tot un bloc entre separadors.",
+        "in": "1.62.0"
+      },
+      {
+        "text": "Has mogut una pista on no era? ⌘Z la torna al seu lloc, i a Windows i Linux, Ctrl+Z. També funciona si la vas arrossegar.",
+        "in": "1.62.0"
+      },
+      {
+        "text": "En afegir una pista a una altra playlist pots triar darrere de quina va. És al clic dret, a «Afegir a una playlist darrere de…».",
+        "in": "1.62.0"
+      },
+      {
+        "text": "Les llistes intel·ligents tenen tres regles noves, «Afegida», «Durada» i «Format». Per exemple, el que ha entrat al teu programa DJ els últims 30 dies i dura més de 6 minuts.",
+        "in": "1.62.0"
+      },
+      {
+        "text": "A Engine DJ pots comptar les reproduccions de diversos anys alhora, en ordenar la llista i a les llistes intel·ligents.",
+        "in": "1.62.0"
+      },
+      {
+        "text": "El filtre «Sense fitxer» t'ensenya quines pistes d'una playlist han perdut el fitxer. En pots reparar una, diverses o totes. Surco mira primer a les carpetes on eren.",
+        "in": "1.62.0"
+      },
+      {
+        "text": "Amb el filtre «Silenci per retallar», cada pista et diu quants segons sobren al principi i al final.",
+        "in": "1.62.0"
+      },
+      {
+        "text": "Si et quedes sense internet amb Surco obert, les ones, els cues i les etiquetes de les teves pistes continuen carregant.",
+        "in": "1.62.0"
+      },
+      {
+        "text": "A Engine DJ, una pista surt de «Cues malament» tan bon punt deses els cues corregits.",
+        "in": "1.62.0"
+      },
+      {
+        "text": "En portar cues a un altre programa, un loop que la pista ja tenia es queda al seu lloc i els altres cues hi arriben. Abans no n'arribava cap.",
+        "in": "1.62.0"
+      },
+      {
+        "text": "Les playlists d'Engine DJ s'obren més de pressa, i la finestra ja no fa salts mentre carrega una pista.",
+        "in": "1.62.0"
+      }
+    ]
+  },
+  {
     "version": "1.61",
     "date": "December 30, 2026",
     "title": "Recupera les pistes que han perdut el fitxer",
