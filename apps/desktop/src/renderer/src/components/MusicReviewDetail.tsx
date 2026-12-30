@@ -99,7 +99,7 @@ function CopyTitleButton({ title, testId }: { title: string; testId: string }) {
 export function Header({ name, detail }: { name: string; detail: string }) {
   return (
     <header className="mb-6">
-      <SectionGroupHeading label={name} testid="music-review-detail-heading" first />
+      <SectionGroupHeading label={name} testid="music-review-detail-heading" />
       <p className="truncate text-xs text-fg-faint">{detail}</p>
     </header>
   )

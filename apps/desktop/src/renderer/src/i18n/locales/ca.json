@@ -1043,9 +1043,6 @@
       "case": "majúscules i accents com a la teva biblioteca"
     },
     "sectionForm": "Metadades",
-    "groupMetadata": "Fitxer",
-    "groupAudio": "Àudio",
-    "groupOutput": "Sortida",
     "qualityCaptionGood": "Energia fins a ~{{cutoff}}, en la línia dels ~20 kHz de qualitat plena.",
     "qualityCaptionWarn": "Energia fins a ~{{cutoff}}, per sota de la línia dels ~20 kHz de qualitat plena.",
     "qualityCaptionBad": "Sostre a ~{{cutoff}}, típic d'una font amb pèrdua.",

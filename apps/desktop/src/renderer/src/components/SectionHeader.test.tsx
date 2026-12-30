@@ -291,9 +291,9 @@ describe('SectionHeader status placement', () => {
   })
 })
 
-// The editor is a long single scroll of phases, sections and captions that only looked
+// The editor is a long single scroll of sections and captions that only looked
 // like headings, so a screen reader's heading list (the way its users skim a page) was
-// empty and every section had to be found by tabbing. Phase, section and caption now sit
+// empty and every section had to be found by tabbing. Group, section and caption now sit
 // at levels 2, 3 and 4, so the outline mirrors what the eye sees.
 describe('editor heading outline', () => {
   it('makes each section toggle a level-3 heading named by its title', () => {
@@ -302,9 +302,10 @@ describe('editor heading outline', () => {
     expect(heading).toContainElement(screen.getByRole('button', { name: 'TRIM' }))
   })
 
-  it('makes each phase label a level-2 heading', () => {
+  it('makes the label over a group a level-2 heading, with its line', () => {
     render(<SectionGroupHeading label="Audio" testid="group-audio" />)
     expect(screen.getByRole('heading', { level: 2, name: 'Audio' })).toBeInTheDocument()
+    expect(screen.getByTestId('group-rule')).toBeInTheDocument()
   })
 
   it('makes each caption inside a section a level-4 heading', () => {
