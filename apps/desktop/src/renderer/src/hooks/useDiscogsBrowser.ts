@@ -444,24 +444,46 @@ export function useDiscogsBrowser(
   // The release the probe or the sweep picked leads the list, open, wherever its source
   // ranked it and whenever it answered: it is the one the user came for.
   const suggestedKeyOf = suggested ? resultKey(suggested) : null
+  const pickPlace = useRef<'top' | 'trade' | 'stay' | null>(null)
+  const onScreenRun = useRef<string | null>(null)
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the open row and the run are read as they stand when the pick lands.
   const allResults = useMemo(() => {
-    if (!suggested || !suggestedKeyOf) return shown
+    if (!suggested || !suggestedKeyOf) {
+      pickPlace.current = null
+      return shown
+    }
     if (shown.length === 0 && late.length === 0) return shown
     const pinned =
       shown.find((r) => resultKey(r) === suggestedKeyOf) ??
       late.find((r) => resultKey(r) === suggestedKeyOf) ??
       suggested
-    // It trades places with the first row: moved up past the others, it pushed each of them
-    // down a row seconds after the list had settled.
-    // Only among the rows on screen: traded for one past the cap, the first row would leave.
+    // Settled as the pick lands, and kept for the run: rows merged later never change it. In a
+    // list already on screen the pick trades places with the first row: moved up past the
+    // others, it pushed each of them down a row. One of the two open by the user's hand, both
+    // stay where they are. A list not shown yet has nothing to disturb, and a pick it does not
+    // show can only be added, so there it goes on top of the ranked order.
     const visible = cappedPerProvider(shown, maxResults)
     const at = visible.findIndex((r) => resultKey(r) === suggestedKeyOf)
-    if (at < 0) return [pinned, ...shown.filter((r) => resultKey(r) !== suggestedKeyOf)]
+    if (pickPlace.current === null) {
+      const openedByHand = userOpened.current && openResult ? resultKey(openResult) : null
+      pickPlace.current =
+        onScreenRun.current !== runKey || at < 0
+          ? 'top'
+          : openedByHand === suggestedKeyOf || openedByHand === resultKey(visible[0])
+            ? 'stay'
+            : 'trade'
+    }
+    if (pickPlace.current === 'stay') return shown
+    if (pickPlace.current === 'top' || at < 0)
+      return [pinned, ...shown.filter((r) => resultKey(r) !== suggestedKeyOf)]
     const past = shown.filter((r) => !visible.includes(r))
     visible[at] = visible[0]
     visible[0] = pinned
     return [...visible, ...past]
   }, [shown, late, suggested, suggestedKeyOf, maxResults])
+  useEffect(() => {
+    if (shown.length > 0) onScreenRun.current = runKey
+  }, [shown, runKey])
   // Counted against each source's cap, so the button never promises rows the list won't show.
   const held = useMemo(() => {
     const room = new Map<SearchProviderId, number>()
@@ -654,7 +676,9 @@ export function useDiscogsBrowser(
     suggested === null &&
     storedPinRun !== null &&
     pinFailedFor !== runKey &&
-    !shown.some((r) => r.provider === 'discogs' && String(r.id) === storedId)
+    !cappedPerProvider(shown, maxResults).some(
+      (r) => r.provider === 'discogs' && String(r.id) === storedId,
+    )
   const loading = releaseQuery.isFetching
   const searching = fetching.some(Boolean)
   const busy = searching || autoProbing || releaseQuery.isFetching

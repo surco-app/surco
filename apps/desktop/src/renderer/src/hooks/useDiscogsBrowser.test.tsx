@@ -717,9 +717,10 @@ describe('useDiscogsBrowser', () => {
   // Not among the results, it is added above them: its place is held from the start. Among them
   // it only trades places, so an extra row on top would be the one thing that moved.
   it.each([
-    ['holds the top slot for a stored release the search did not find', 55, true],
-    ['holds no slot for a stored release already in the list', 2, false],
-  ])('%s', async (_name, id, held) => {
+    ['holds the top slot for a stored release the search did not find', 55, true, 25],
+    ['holds the top slot for one found past the rows shown', 2, true, 1],
+    ['holds no slot for a stored release already in the list', 2, false, 25],
+  ])('%s', async (_name, id, held, cap) => {
     const second = { ...searchResult, id: 2, title: 'Other Album' }
     setApi({
       search: vi.fn().mockResolvedValue([searchResult, second]),
@@ -730,10 +731,15 @@ describe('useDiscogsBrowser', () => {
         useDiscogsBrowser(
           item({ query: 'refined term', queryTyped: true, discogsReleaseId: String(id) }),
           tr,
+          undefined,
+          ['discogs'],
+          cap,
         ),
       { wrapper: wrapper() },
     )
-    await waitFor(() => expect(result.current.results.map((r) => r.id)).toEqual([1, 2]))
+    await waitFor(() =>
+      expect(result.current.results.map((r) => r.id)).toEqual([1, 2].slice(0, cap)),
+    )
     expect(result.current.pinComing).toBe(held)
   })
 
@@ -1496,6 +1502,82 @@ describe('stable search', () => {
     await act(async () => load(3))
     await waitFor(() => expect(result.current.suggestedKey).toBe('discogs:3'))
     expect(result.current.results.map((r) => r.id)).toEqual(picked)
+  })
+
+  // The row being read must not leave from under the user for a pick made meanwhile.
+  it('moves nothing when the user already opened the first row', async () => {
+    const rows = [1, 2, 3].map((id) => ({ ...searchResult, id, title: `Album ${id}` }))
+    let open: () => void = () => {}
+    const gate = new Promise<void>((done) => {
+      open = done
+    })
+    setApi({
+      search: vi.fn().mockResolvedValue(rows),
+      getRelease: vi.fn(async (id: number) => {
+        await gate
+        return id === 3 ? { ...release, id } : { ...release, id, tracklist: [] }
+      }),
+    })
+    const { result } = renderHook(
+      () => useDiscogsBrowser(item({ query: 'some album', title: 'Track One' }), tr),
+      { wrapper: wrapper() },
+    )
+    act(() => result.current.doSearch())
+    await waitFor(() => expect(result.current.results).toHaveLength(3))
+    act(() => result.current.previewRelease(result.current.results[0]))
+    await act(async () => open())
+    await waitFor(() => expect(result.current.suggestedKey).toBe('discogs:3'))
+    expect(result.current.results.map((r) => r.id)).toEqual([1, 2, 3])
+    expect(result.current.openKey).toBe('discogs:1')
+  })
+
+  // Known before the list is drawn, there are no settled rows to keep: the ranked order goes
+  // on under it, instead of the best of the others showing up where the pick was ranked.
+  it('leads the ranked order with a stored release already known when the list first shows', async () => {
+    const rows = [1, 2, 3, 4].map((id) => ({ ...searchResult, id, title: `Album ${id}` }))
+    let answer: () => void = () => {}
+    setApi({
+      search: vi.fn(
+        () =>
+          new Promise((done) => {
+            answer = () => done(rows)
+          }),
+      ),
+      getRelease: vi.fn(async (id: number) => ({ ...release, id })),
+    })
+    const { result } = renderHook(
+      () =>
+        useDiscogsBrowser(
+          item({ query: 'refined term', queryTyped: true, discogsReleaseId: '3' }),
+          tr,
+        ),
+      { wrapper: wrapper() },
+    )
+    await waitFor(() => expect(result.current.suggestedKey).toBe('discogs:3'))
+    await act(async () => answer())
+    await waitFor(() => expect(result.current.results.map((r) => r.id)).toEqual([3, 1, 2, 4]))
+  })
+
+  // Added on top, a late pick stays there: asking for the held rows only adds rows.
+  it('keeps the first row under a late pick when the held rows join', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    const discogs = slowDiscogs()
+    window.api.getRelease = vi.fn(async (id: number) =>
+      id === 1 ? release : { ...release, id, tracklist: [] },
+    ) as never
+    const result = render('Track One')
+    act(() => result.current.doSearch())
+    await waitFor(() => expect(result.current.searchProgress?.answered).toBe(1))
+    await passHold()
+    await waitFor(() => expect(result.current.results).toHaveLength(1))
+    await act(async () =>
+      discogs.resolve([{ ...searchResult, id: 2 }, { ...searchResult, id: 3 }, searchResult]),
+    )
+    await waitFor(() => expect(result.current.suggestedKey).toBe('discogs:1'))
+    const ids = () => result.current.results.map((r) => r.id)
+    expect(ids()).toEqual([1, 9])
+    act(() => result.current.showHeld())
+    expect(ids()).toEqual([1, 2, 3, 9])
   })
 
   // The probe still weighs every source before suggesting, but by then the user may have
