@@ -23925,6 +23925,59 @@ describe('App keyboard navigation', () => {
       await waitFor(() => expect(titles()).toEqual(['One', 'Two', 'Four', 'Five', 'Six', 'Seven']))
     })
 
+    // Row 5 left while row 3 was still in the list, and row 3 went to the Trash later. With it
+    // gone for good, the place of row 5 is one higher.
+    it('puts a row back in its place when a track still in the list went to the Trash since', async () => {
+      const names = ['One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven']
+      setApi({
+        trashFiles: oneByOne(vi.fn<TrashOne>().mockResolvedValue({ where: 'trash' })),
+        pickFiles: vi.fn().mockResolvedValue(names.map((_, i) => `/music/${i + 1}.wav`)),
+        readTags: vi.fn(async (path: string) => ({
+          title: names[Number(path.slice(7, 8)) - 1],
+          artist: 'DJ',
+        })),
+      })
+      await renderApp()
+      fireEvent.click(await screen.findByTestId('add-files'))
+      await waitFor(() => expect(titles()).toEqual(names))
+      await remove('Five')
+      fireEvent.contextMenu(screen.getAllByTestId('track-row')[2])
+      fireEvent.click(screen.getByTestId('track-menu-trash'))
+      await waitFor(() => expect(titles()).toEqual(['One', 'Two', 'Four', 'Six', 'Seven']))
+      undoKey()
+      await waitFor(() => expect(titles()).toEqual(['One', 'Two', 'Four', 'Five', 'Six', 'Seven']))
+    })
+
+    it('puts the rows of two removals back in place when several tracks went to the Trash since', async () => {
+      const names = ['One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven']
+      setApi({
+        trashFiles: oneByOne(vi.fn<TrashOne>().mockResolvedValue({ where: 'trash' })),
+        pickFiles: vi.fn().mockResolvedValue(names.map((_, i) => `/music/${i + 1}.wav`)),
+        readTags: vi.fn(async (path: string) => ({
+          title: names[Number(path.slice(7, 8)) - 1],
+          artist: 'DJ',
+        })),
+      })
+      await renderApp()
+      fireEvent.click(await screen.findByTestId('add-files'))
+      await waitFor(() => expect(titles()).toEqual(names))
+      await remove('Five')
+      await clear('Seven')
+      await remove('Two')
+      await pick('Three')
+      const rows = () => screen.getAllByTestId('track-row')
+      fireEvent.click(rows()[2], { metaKey: true })
+      fireEvent.click(rows()[3], { metaKey: true })
+      fireEvent.contextMenu(rows()[3])
+      fireEvent.click(screen.getByTestId('track-menu-trash'))
+      await waitFor(() => expect(titles()).toEqual(['One', 'Seven']))
+      undoKey()
+      await waitFor(() => expect(titles()).toEqual(['One', 'Two', 'Seven']))
+      undoKey()
+      undoKey()
+      await waitFor(() => expect(titles()).toEqual(['One', 'Two', 'Five', 'Seven']))
+    })
+
     // Removed rows keep their place in the list as each step found it. A file that goes to the
     // Trash later leaves every removal that can still be undone, not only the newest.
     it('puts the rest of an older removal back once one of its files is gone', async () => {

@@ -3081,24 +3081,30 @@ export default function App(): React.JSX.Element {
   useEffect(() => {
     if (tracks.length > 0) clearChecked()
   }, [tracks, clearChecked])
+  const removalsNewestFirst = () =>
+    removals.current.flatMap(({ batches }) => batches).toSorted((a, b) => b.seq - a.seq)
+  // A place gone for good from the list these removals were taken from: each one, back from the
+  // newest, counted its own with that row still standing.
+  const closePlace = (newestFirst: { positions: number[] }[], place: number): void => {
+    let at = place
+    for (const batch of newestFirst) {
+      at = placeWith(batch.positions, at)
+      batch.positions = batch.positions.map((other) => (other > at ? other - 1 : other))
+    }
+  }
   // Takes rows whose files are gone out of the removals that could still be undone, as if they
   // had never been in the list: every place counted with one of them standing moves up by one,
   // in its own gesture and in the older ones, which were taken with it still there.
   const pruneRemovals = (isGone: (t: TrackItem) => boolean): void => {
-    const newestFirst = removals.current
-      .flatMap(({ batches }) => batches)
-      .toSorted((a, b) => b.seq - a.seq)
+    const newestFirst = removalsNewestFirst()
     for (const [i, batch] of newestFirst.entries()) {
       for (let row = batch.rows.findIndex(isGone); row !== -1; row = batch.rows.findIndex(isGone)) {
-        let at = batch.positions[row]
-        const closeUp = (places: number[]) =>
-          places.map((place) => (place > at ? place - 1 : place))
+        const at = batch.positions[row]
         batch.rows = batch.rows.toSpliced(row, 1)
-        batch.positions = closeUp(batch.positions.toSpliced(row, 1))
-        for (const older of newestFirst.slice(i + 1)) {
-          at = placeWith(older.positions, at)
-          older.positions = closeUp(older.positions)
-        }
+        batch.positions = batch.positions
+          .toSpliced(row, 1)
+          .map((place) => (place > at ? place - 1 : place))
+        closePlace(newestFirst.slice(i + 1), at)
       }
     }
     for (const pending of removals.current) {
@@ -3112,7 +3118,13 @@ export default function App(): React.JSX.Element {
       tracksRef.current.filter((t) => ids.includes(t.id)).map((t) => t.inputPath),
     )
     pruneRemovals((t) => gone.has(t.inputPath))
+    const before = tracksRef.current
     removeTracks(ids, everywhere)
+    const left = new Set(tracksRef.current.map((t) => t.id))
+    const newestFirst = removalsNewestFirst()
+    // From the bottom up, so that a place closed moves none of those still to close.
+    for (const [at, t] of [...before.entries()].reverse())
+      if (!left.has(t.id)) closePlace(newestFirst, at)
   })
   const trashKept = useRef<{
     kept: { track: TrackItem; backupId: string }[]
