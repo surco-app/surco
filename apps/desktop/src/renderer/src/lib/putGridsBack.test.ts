@@ -840,6 +840,24 @@ describe('putting a grid back while the program does not answer', () => {
     })
   })
 
+  // Joined, that read would tell the grid from before the write, or nothing at all.
+  it('reads the track anew when the read the editor began before the write has not ended', async () => {
+    const { client, save } = setup({ '201': leftRead('201') })
+    const stop = new QueryObserver(client, trackCuesQuery('201')).subscribe(() => {})
+    await vi.advanceTimersByTimeAsync(0)
+    const write = save.getMockImplementation() as Api['cues']['save']
+    save.mockImplementation(async (reqs) => {
+      vi.mocked(window.api.cues.trackCues).mockReturnValueOnce(new Promise(() => {}))
+      void client.invalidateQueries({ queryKey: trackCuesQuery('201').queryKey })
+      return write(reqs)
+    })
+    const ended = vi.fn()
+    void putGridsBack(client, settings, all, [itemOf('201')]).then(ended)
+    await vi.advanceTimersByTimeAsync(ANSWER_LIMIT_MS - 1)
+    expect(ended).toHaveBeenCalledWith({ back: ['201'], skipped: [], failed: false })
+    stop()
+  })
+
   it('does not wait for the open editor to read the queue again once a waiting save is taken out', async () => {
     const { client, undo } = setup({ '201': leftRead('201') }, { '201': queuedLeft })
     const stop = new QueryObserver(client, queuedCuesQuery('201')).subscribe(() => {})

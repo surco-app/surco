@@ -455,6 +455,27 @@ describe('useRekordboxEdits drawing the tree', () => {
     expect(takeOwnRemoval('b')).toBe(false)
   })
 
+  // Whoever sent it goes on over the list as it is by then: a selection, the next move.
+  it('ends any other edit only once the tree is read again', async () => {
+    const { result, loadRekordboxTree } = setup(Promise.resolve({ applied: true }))
+    await waitFor(() => expect(result.current.tree).toHaveLength(2))
+    let arrive = (_: SourceNode[]): void => {}
+    loadRekordboxTree.mockImplementation(
+      () =>
+        new Promise<SourceNode[]>((resolve) => {
+          arrive = resolve
+        }),
+    )
+    const ended = vi.fn()
+    await act(async () => {
+      void result.current.edit({ kind: 'delete', playlistId: 'b' }, 'b').then(ended)
+    })
+    await waitFor(() => expect(loadRekordboxTree).toHaveBeenCalledTimes(2))
+    expect(ended).not.toHaveBeenCalled()
+    await act(async () => arrive([TREE[0]]))
+    await waitFor(() => expect(ended).toHaveBeenCalled())
+  })
+
   // The undo of an edit holds the ones after it. The tree still has to be told whose removal it was
   // when it does arrive.
   it('ends an undo once written, with the re-read of the tree still to come', async () => {
