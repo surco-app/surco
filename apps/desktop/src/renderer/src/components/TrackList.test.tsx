@@ -1819,6 +1819,20 @@ describe('TrackList', () => {
     expect(hoverTooltip(within(many).getByTestId('track-figure'))).toBe('Plays')
   })
 
+  it('groups the thousands of a count, beside the title and in its column', () => {
+    const playsOf = new Map([['a', 12843]])
+    renderList([track({ id: 'a' })], null, [], { sortBy: 'plays', sortDir: 'asc', playsOf })
+    expect(screen.getByTestId('track-duration-slot')).toHaveTextContent(/^12,843×$/)
+    cleanup()
+    renderList([track({ id: 'a' })], null, [], {
+      player: true,
+      columns: true,
+      playerColumns: { shown: ['title', 'plays'], widths: {} },
+      playsOf,
+    })
+    expect(screen.getByTestId('row-col-plays')).toHaveTextContent(/^12,843$/)
+  })
+
   it('draws a zero for a track that did not sound that year', () => {
     renderList([track({ id: 'a' }), track({ id: 'b' })], null, [], {
       sortBy: 'plays',

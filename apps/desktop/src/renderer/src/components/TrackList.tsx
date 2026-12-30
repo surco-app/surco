@@ -1421,7 +1421,7 @@ const TrackRow = memo(function TrackRow({
         return (
           plays !== undefined && (
             <span role="img" aria-label={tr('trackList.plays', { count: plays })}>
-              {plays}×
+              {formatCount(plays, i18n.language)}×
             </span>
           )
         )
@@ -1569,7 +1569,7 @@ const TrackRow = memo(function TrackRow({
       case 'plays':
         return (
           <span key={id} data-testid="row-col-plays" className={OPTIONAL_FIGURE}>
-            {plays}
+            {plays !== undefined && formatCount(plays, i18n.language)}
           </span>
         )
       case 'fit':
