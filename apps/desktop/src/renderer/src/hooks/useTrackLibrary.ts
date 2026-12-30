@@ -1220,6 +1220,7 @@ export function useTrackLibrary({
       const read = await window.api.readMeta(path).catch(() => null)
       if (!read || read.failed) {
         unreadable.current.add(id)
+        enqueueMetaPatch(id, (t) => ({ ...t, artUnreadable: true }))
         return
       }
       unreadable.current.delete(id)
@@ -1239,6 +1240,7 @@ export function useTrackLibrary({
         return {
           ...t,
           metaPartial: false,
+          artUnreadable: undefined,
           foreignTags,
           ...art,
           ...(overReleased && { coverPicked: undefined }),
