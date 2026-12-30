@@ -601,9 +601,13 @@ export function ConvertFooter({
           // was left behind, named while the row has room for it and an icon when it doesn't.
           // On the right, the one step still pending (a Music add or update), filled only when
           // Music is the destination or holds a copy, and "•••" for everything else, each named
-          // in full in its menu.
+          // in full in its menu. As tall as the convert button it takes the place of, so the
+          // editor above does not move when an export ends.
           <>
-            <div data-testid="done-row" className="@container flex min-w-0 items-center gap-1">
+            <div
+              data-testid="done-row"
+              className="@container flex min-h-10 min-w-0 items-center gap-1"
+            >
               <div data-testid="done-outcome" className="flex min-w-0 flex-1 items-center gap-1">
                 <div className="mr-auto flex min-w-0 items-center gap-0.5">
                   {checking || retrying ? (
