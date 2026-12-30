@@ -5209,7 +5209,7 @@ export function CuesSection({
     head.set(ms)
     keepPlayhead(cue.contentId, ms)
   }
-  const cueUndo = useCueUndo(cue.contentId)
+  const cueUndo = useCueUndo(cue.contentId, open)
   const leadMs = useAuditionLead(cue.contentId)
   const audition = useCueAudition(cue.path, open, follow, leadMs)
   const pauseSound = audition.pause

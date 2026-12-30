@@ -1,7 +1,16 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import {
+  act,
+  cleanup,
+  createEvent,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import type { Api } from '../../../preload/api'
 import {
@@ -26,7 +35,7 @@ import '../i18n'
 import { withCutFirstBeat } from '../../../shared/cueBeats'
 import { startDraft } from '../../../shared/cueDraft'
 import { resetEditorSections } from '../hooks/useEditorSections'
-import { clearActionUndo, pushActionUndo } from '../lib/actionUndo'
+import { clearActionUndo, nextStepAt, pushActionUndo } from '../lib/actionUndo'
 import { claimCueSave } from '../lib/cueSaveEcho'
 import {
   draftsToSave,
@@ -157,11 +166,19 @@ function setup(
       label: 'Gowan',
     },
     mounted = 0,
+    open = true,
   ) => (
     <QueryClientProvider client={client}>
       <ToastProvider value={UNDO_REPORTER}>
         <SettingsProvider settings={{ cueFlows: KEPT, activeCueFlow: 'mine', ...current }}>
-          <CuesSection key={mounted} cue={cue} open onToggle={vi.fn()} onFlow={onFlow} {...props} />
+          <CuesSection
+            key={mounted}
+            cue={cue}
+            open={open}
+            onToggle={vi.fn()}
+            onFlow={onFlow}
+            {...props}
+          />
         </SettingsProvider>
       </ToastProvider>
     </QueryClientProvider>
@@ -170,6 +187,8 @@ function setup(
   return {
     unmount,
     mountAnew: () => rerender(tree(settings ?? null, undefined, 1)),
+    fold: () => rerender(tree(settings ?? null, undefined, 0, false)),
+    unfold: () => rerender(tree(settings ?? null)),
     changeSettings: (next: Partial<Settings>) => rerender(tree(next)),
     changeTrack: (cue: { contentId: string; path: string; label: string; programPath?: string }) =>
       rerender(tree(settings ?? null, cue)),
@@ -202,6 +221,15 @@ const openFull = async () => {
   await waitFor(() =>
     expect(screen.getByTestId('cues-editor')).toHaveAttribute('data-maximized', 'true'),
   )
+}
+// jsdom runs no transition, so the folded body would never leave the page. After a key it folds
+// with none, and is gone already.
+const foldEnds = () => {
+  const body = screen.queryByTestId('section-body')
+  if (!body) return
+  const ended = createEvent.transitionEnd(body)
+  Object.defineProperty(ended, 'propertyName', { value: 'max-height' })
+  fireEvent(body, ended)
 }
 const ready = () => waitFor(() => expect(screen.getByTestId('cue-wave')).toBeInTheDocument())
 const pick = (testId: string, ms: number) =>
@@ -1462,6 +1490,51 @@ describe('CuesSection', () => {
     await ready()
     undoKey()
     expect(meanwhile).not.toHaveBeenCalled()
+  })
+
+  // Folded there is no cue editor, though the section stays with the track: what the DJ does
+  // meanwhile was done outside it.
+  it('leaves alone what was done with the section folded, once it is unfolded', async () => {
+    const removedMeanwhile = vi.fn()
+    const { fold, unfold } = setupOneByOne()
+    await ready()
+    fold()
+    foldEnds()
+    expect(screen.queryByTestId('cue-wave')).toBeNull()
+    pushActionUndo({ undo: removedMeanwhile })
+    unfold()
+    await ready()
+    undoKey()
+    expect(removedMeanwhile).not.toHaveBeenCalled()
+  })
+
+  it('leaves alone a tag edited while the section was folded, and takes back one edited since', async () => {
+    let editedAt = 0
+    const undone = vi.fn()
+    const undoTags = (floor: number) => {
+      if (editedAt <= floor) return false
+      undone()
+      return true
+    }
+    const { fold, unfold } = setup(
+      READ,
+      null,
+      undefined,
+      {},
+      { tagUndo: { undo: undoTags, redo: () => false } },
+    )
+    await ready()
+    fold()
+    foldEnds()
+    expect(screen.queryByTestId('cue-wave')).toBeNull()
+    editedAt = nextStepAt()
+    unfold()
+    await ready()
+    undoKey()
+    expect(undone).not.toHaveBeenCalled()
+    editedAt = nextStepAt()
+    undoKey()
+    expect(undone).toHaveBeenCalledOnce()
   })
 
   // A save leaves the draft no step to go back and mounts the editor anew. What the DJ did in
