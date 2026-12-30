@@ -1507,6 +1507,7 @@ function repointEngine(
     {
       sessionBackup: (path) => sessions.engine.ensure(path),
       bitrateOf: async (file) => engineBitrateKbps(await probeAudio(file)),
+      durationOf: (file) => probeDuration(file),
     },
   )
 }

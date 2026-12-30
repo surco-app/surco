@@ -724,6 +724,24 @@ describe('checkEngine after a conversion that moved the audio', () => {
     })
   })
 
+  it('a retag in place that brought an old size up to date has nothing to warn about', async () => {
+    const dir = library()
+    const file = FROM_LOCAL(dir)
+    writeFileSync(file, Buffer.alloc(1))
+    write(dir, 'UPDATE Track SET path = ?, fileBytes = 999 WHERE id = 1', relative(dir, file))
+    const before = snapshot(dir, file)
+    writeFileSync(file, Buffer.alloc(SIZE_SMALL))
+    const [result] = await repointEngineTracks(dir, [{ from: file, to: file, fromBytes: 1 }], {
+      // What analysedTrack analysed.
+      durationOf: async () => 60,
+    })
+    expect(result).toEqual({ written: true, id: '1' })
+    expect(
+      checkOne(dir, expectFor(before, { from: file, to: file, size: SIZE_SMALL, fromBytes: 1 }))[0]
+        .state,
+    ).toBe('ok')
+  })
+
   it('a row on its old size with no size the write expected is not called stale', () => {
     const dir = library()
     const file = FROM_LOCAL(dir)

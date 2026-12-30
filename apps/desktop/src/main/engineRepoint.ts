@@ -87,7 +87,12 @@ export interface EngineRepointOptions {
   // The bitrate Engine would show for a file (engineBitrateKbps): null for none, undefined
   // when it cannot be told.
   bitrateOf?: (file: string) => Promise<number | null | undefined>
+  // The seconds a file plays, null when they cannot be told.
+  durationOf?: (file: string) => Promise<number | null>
 }
+
+// How far the length Engine analysed and the one measured on the same audio may differ.
+export const ENGINE_SAME_SEC = 0.1
 
 // Engine's bitrate is the stream's in rounded kbps: its own PCM rows are rate × depth ×
 // channels (1411, 2117, 1536, 2304, 2822 in a real library), and a lossy stream says its
@@ -272,6 +277,24 @@ function holdsTrackData(
   return track?.sampleRate === expected.sampleRate && track.sampleCount === expected.sampleCount
 }
 
+// Whether the file still plays the length Engine analysed. A row with neither analysis nor
+// grid has no rate to move its positions by, so no cut is owed to it.
+async function playsAsAnalysed(
+  db: Database,
+  id: string,
+  file: string,
+  durationOf: EngineRepointOptions['durationOf'],
+): Promise<boolean> {
+  const perf = performanceOf(db, Number(id))
+  const raw = inflated(perf?.trackData ?? null)
+  const track = raw && decodeTrackData(raw)
+  if (!track) return !perf?.beatData
+  const seconds = await durationOf?.(file).catch(() => null)
+  return (
+    seconds != null && Math.abs(track.sampleCount / track.sampleRate - seconds) <= ENGINE_SAME_SEC
+  )
+}
+
 function relativeTo(libraryDir: string, file: string): string {
   return relative(libraryDir, file).split('\\').join('/')
 }
@@ -364,6 +387,17 @@ export async function writeEngineRepoints(
     // The row each earlier repoint of the run puts on a file, by that file: the rows read
     // above do not know it yet.
     const planned = new Map<string, (typeof stored)[number]>()
+    // A row on a size neither Surco nor this write knows was left behind by another program's
+    // retag, or still waits for a cut that never landed. A save that moves nothing brings the
+    // first up to date; the second keeps its size, which that cut's retry looks for. Measured
+    // here and not with the bitrates: only these rows need it, and they are few.
+    const sizeAloneIsOld = async (repoint: EngineRepoint, id: string) =>
+      repoint.fromBytes !== undefined &&
+      repoint.from === repoint.to &&
+      !repoint.engineShift &&
+      !repoint.expectTrackData &&
+      !repoint.reanalyse &&
+      (await playsAsAnalysed(db, id, repoint.to, options.durationOf))
     for (const [i, repoint] of repoints.entries()) {
       if (results[i]) continue
       const key = pathKey(repoint)
@@ -411,7 +445,8 @@ export async function writeEngineRepoints(
         !chained &&
         onTarget.length > 0 &&
         !sizeUnknown &&
-        (repoint.fromBytes === undefined || matches[0].fileBytes !== repoint.fromBytes)
+        (repoint.fromBytes === undefined || matches[0].fileBytes !== repoint.fromBytes) &&
+        !(await sizeAloneIsOld(repoint, id))
       ) {
         results[i] = starsAlone
         continue
