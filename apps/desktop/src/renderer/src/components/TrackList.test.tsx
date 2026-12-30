@@ -5532,6 +5532,13 @@ describe('a row with more marks than its line holds', () => {
     expect(hoverTooltip(more)).toEqual(i18n.t('trackList.autoMatched'))
   })
 
+  // At their own 12 px the marks of the second line began inside the 16 px box: a sliver of them
+  // showed and +N left them out. The empty first item lets a mark wider than the box wrap too.
+  it('gives every mark the whole height of the line, so a second line starts out of sight', () => {
+    renderList([track({ id: 'a', autoMatched: true })])
+    expect(screen.getByTestId('track-marks')).toHaveClass('*:h-4', 'before:h-4', 'before:w-0')
+  })
+
   it('shows no +N while every mark fits', () => {
     renderList([track({ id: 'a', autoMatched: true })], null, [], {
       playedPaths: new Set(['/music/a.wav']),

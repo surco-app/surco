@@ -1145,7 +1145,7 @@ const TrackRow = memo(function TrackRow({
       <span
         ref={marksRef}
         data-testid="track-marks"
-        className="relative flex h-4 min-w-0 flex-wrap items-center gap-x-2 overflow-hidden"
+        className="relative flex h-4 min-w-0 flex-wrap items-center gap-x-2 overflow-hidden *:h-4 before:-mr-2 before:h-4 before:w-0 before:content-['']"
       >
         {/* A failed tag read leaves the row showing only its file-name parse; the mark
             tells that apart from a file that genuinely carries no tags. */}

@@ -54,6 +54,12 @@ describe('useFoldedMarks', () => {
     expect(screen.getByTestId('folded').textContent).toBe('')
   })
 
+  // A narrow line has no room for even one, and half an icon says nothing.
+  it('names the only mark of a row when not even that one fits', () => {
+    render(<Marks labels={['Played']} wrapFrom={0} />)
+    expect(screen.getByTestId('folded')).toHaveTextContent('Played')
+  })
+
   it('names nothing while every mark fits', () => {
     render(<Marks labels={['Unsaved', 'Duplicate']} wrapFrom={9} />)
     expect(screen.getByTestId('folded').textContent).toBe('')

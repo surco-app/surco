@@ -12,7 +12,7 @@ export function useFoldedMarks(ref: RefObject<HTMLElement | null>, marksKey: str
     const measure = (): void => {
       const marks = [...row.children] as HTMLElement[]
       const next =
-        marks.length < 2 || row.clientHeight === 0
+        row.clientHeight === 0
           ? []
           : marks
               .filter((m) => m.offsetTop >= row.clientHeight)
@@ -21,7 +21,7 @@ export function useFoldedMarks(ref: RefObject<HTMLElement | null>, marksKey: str
       setFolded((prev) => (sameList(prev, next) ? prev : next))
     }
     measure()
-    if (row.children.length < 2 || typeof ResizeObserver === 'undefined') return
+    if (row.children.length === 0 || typeof ResizeObserver === 'undefined') return
     const observer = new ResizeObserver(measure)
     observer.observe(row)
     return () => observer.disconnect()
