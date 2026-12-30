@@ -1043,9 +1043,6 @@
       "case": "maiuscole e accenti come nella tua libreria"
     },
     "sectionForm": "Metadati",
-    "groupMetadata": "File",
-    "groupAudio": "Audio",
-    "groupOutput": "Uscita",
     "qualityCaptionGood": "Energia fino a ~{{cutoff}}, in linea con i ~20 kHz della piena qualità.",
     "qualityCaptionWarn": "Energia fino a ~{{cutoff}}, sotto i ~20 kHz della piena qualità.",
     "qualityCaptionBad": "Tetto a ~{{cutoff}}, tipico di una sorgente lossy.",

@@ -2941,13 +2941,6 @@ describe('Editor multi-select', () => {
     expect(vi.mocked(convertGate).mock.calls.length - before).toBe(0)
   })
 
-  // "File" heads the single-track form; over "Editing 2 tracks" it read as one file
-  // sitting above a selection of several, so the multi form starts at its own title.
-  it('drops the File heading above the multi-select form', () => {
-    renderMulti()
-    expect(screen.queryByTestId('editor-group-metadata')).toBeNull()
-  })
-
   // Typing into a blank box over artists that differ writes every track; emptying it again
   // must take that write back as one, not stamp the blank over every track's own artist.
   it('takes back the step a mixed field opened when its text is emptied again', async () => {
@@ -11199,56 +11192,14 @@ describe('Editor maximized section motion', () => {
   })
 })
 
-// The editor is a flat list of same-weight sections; the Audio and Output headings mark
-// where audio work and the file name begin (Metadata opens the editor with no heading)
-// so the eye can find them instead of scanning every header.
-describe('Editor section groups', () => {
-  it('labels a group heading at each phase of the default section order', () => {
+describe('Editor section strips', () => {
+  // A lone "Audio" over Loudness normalization, right under Audio quality, read as a stray
+  // word: the strips already part the sections and each title says what it does.
+  it('puts nothing but the sections in the column, with no label over a group of them', () => {
     renderEditor({ id: 'a' })
-    // The audio sections and the file-name section each announce their phase as the
-    // group changes down the list.
-    expect(screen.getByTestId('editor-group-audio')).toBeInTheDocument()
-    expect(screen.getByTestId('editor-group-output')).toBeInTheDocument()
-  })
-
-  // A "File" label right above the collapsible Metadata header read like an empty field,
-  // so the editor opens straight on Metadata.
-  it('opens on the Metadata section with no File heading above it', () => {
-    renderEditor({ id: 'a' })
-    expect(screen.queryByTestId('editor-group-metadata')).toBeNull()
-    expect(screen.getByTestId('metadata-block')).toBeInTheDocument()
-  })
-
-  // A reordered list can split one phase into several runs (an audio section moved up
-  // above the metadata ones leaves the rest of the audio group below them). Each run
-  // opens its own heading, so the headings must not collide on a per-group key — React
-  // drops or duplicates same-key siblings, and the second run's heading is the one at risk.
-  it('labels every run of a phase when the order splits that phase in two', () => {
-    const errors: unknown[][] = []
-    const spy = vi.spyOn(console, 'error').mockImplementation((...args) => {
-      errors.push(args)
-    })
-    renderEditor({ id: 'a' }, 'wav', {
-      editorSections: [
-        { id: 'form', open: true },
-        { id: 'normalize', open: false },
-        { id: 'quality', open: false },
-        { id: 'properties', open: false },
-        { id: 'trim', open: false },
-        { id: 'declick', open: false },
-        { id: 'output', open: false },
-      ],
-    })
-    const audio = screen.getAllByTestId('editor-group-audio')
-    expect(audio).toHaveLength(2)
-    const normalize = screen.getByTestId('editor-normalize')
-    const trim = screen.getByTestId('editor-trim')
-    expect(
-      audio[0].compareDocumentPosition(normalize) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy()
-    expect(audio[1].compareDocumentPosition(trim) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    spy.mockRestore()
-    expect(errors.flat().join(' ')).not.toContain('same key')
+    const scroller = screen.getByTestId('editor-scroll')
+    expect(screen.getByTestId('editor-trim')).toBeInTheDocument()
+    expect(within(scroller).queryAllByRole('heading', { level: 2 })).toHaveLength(0)
   })
 
   // The line between sections was the one between rows, so it parted nothing. The strip does it.
@@ -11263,7 +11214,6 @@ describe('Editor section groups', () => {
       expect(strip?.parentElement).not.toHaveClass('border-t')
     }
     expect(within(screen.getByTestId('metadata-block')).getByTestId('section-strip')).toBeVisible()
-    expect(screen.queryByTestId('group-rule')).toBeNull()
   })
 
   it('keeps the room of the strip over the section the focus moves to', () => {
@@ -11349,16 +11299,6 @@ describe('Editor section groups', () => {
       place(new DOMRect(0, 1200, 400, 40), new DOMRect(0, 1200, 400, 700))
       expect(maximizeAndBack(900).scrollTop).toBe(900 + 1100)
     })
-  })
-
-  it('opens the audio phase right before the first audio section', () => {
-    renderEditor({ id: 'a' })
-    // The heading sits immediately above Silence trim (the first audio section in
-    // default order): the label belongs to the section it introduces, not floating.
-    const audio = screen.getByTestId('editor-group-audio')
-    const trim = screen.getByTestId('editor-trim')
-    expect(audio.compareDocumentPosition(trim) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    expect(trim.compareDocumentPosition(audio) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy()
   })
 })
 

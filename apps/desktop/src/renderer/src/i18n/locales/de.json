@@ -1043,9 +1043,6 @@
       "case": "Groß-/Kleinschreibung und Akzente wie in deiner Bibliothek"
     },
     "sectionForm": "Metadaten",
-    "groupMetadata": "Datei",
-    "groupAudio": "Audio",
-    "groupOutput": "Ausgabe",
     "qualityCaptionGood": "Energie bis ~{{cutoff}}, auf der ~20-kHz-Linie voller Qualität.",
     "qualityCaptionWarn": "Energie bis ~{{cutoff}}, unterhalb der ~20-kHz-Linie voller Qualität.",
     "qualityCaptionBad": "Obergrenze bei ~{{cutoff}}, das Kennzeichen einer verlustbehafteten Quelle.",
