@@ -17,5 +17,10 @@ export async function fetchRelease(
 }
 
 export function releaseQueryOptions(result: SearchResult, priority: SearchPriority) {
-  return { queryKey: releaseKey(result), queryFn: () => fetchRelease(result, priority) }
+  return {
+    queryKey: releaseKey(result),
+    queryFn: () => fetchRelease(result, priority),
+    // The one read that waits for the network: its callers load it once and never ask again.
+    networkMode: 'online' as const,
+  }
 }
