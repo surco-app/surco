@@ -106,6 +106,7 @@ import {
   MatchingSuggestionsToggle,
   nameable,
 } from './components/MatchingSuggestions'
+import { type MaximizedBar, MaximizedBarContext } from './components/MaximizedBarSlot'
 import { ModalExit } from './components/ModalShell'
 import {
   MusicReviewColumn,
@@ -117,7 +118,7 @@ import {
 import { Overlays } from './components/Overlays'
 import { LivePlayer } from './components/Player'
 import { PlayerDecksPlaceholder } from './components/PlayerDecksFrame'
-import { QueuePill } from './components/QueuePill'
+import { type ProgramQueue, QueuePill } from './components/QueuePill'
 import { QuitConfirm } from './components/QuitConfirm'
 import { RekordboxAwaitingPill } from './components/RekordboxAwaitingPill'
 import { ResizeHandle } from './components/ResizeHandle'
@@ -152,7 +153,7 @@ import { useDebouncedValue } from './hooks/useDebouncedValue'
 import { useDockPlayingIndicator } from './hooks/useDockPlayingIndicator'
 import { useDuplicateRanks } from './hooks/useDuplicateRanks'
 import { LiveLabel, useEditorPicks } from './hooks/useEditorPicks'
-import { editorSectionOpen, useMaximizedSection } from './hooks/useEditorSections'
+import { editorSectionOpen, useMaximizedOpen, useMaximizedSection } from './hooks/useEditorSections'
 import { useExitPresence } from './hooks/useExitPresence'
 import { type RowFit, useFitScores } from './hooks/useFitScores'
 import { gridFingerprintOf, useGridChecks } from './hooks/useGridChecks'
@@ -227,6 +228,7 @@ import { waveformOptions } from './hooks/useWaveform'
 import { useWindowSnapshot } from './hooks/useWindowSnapshot'
 import { useZoomFit } from './hooks/useZoomFit'
 import { nextLocale } from './i18n/locale'
+import { ActionLineContext, type ActionLineStore, createActionLineStore } from './lib/actionLine'
 import {
   type ActionStep,
   awaited,
@@ -238,7 +240,6 @@ import {
   topActionAt,
   undoPending,
 } from './lib/actionUndo'
-import { ActionLineContext, type ActionLineStore, createActionLineStore } from './lib/actionLine'
 import { analysisKey, removeAnalysisQueries, seedCachedAnalyses } from './lib/analysisQueries'
 import { withinAnswerLimit } from './lib/answerLimit'
 import type { AppleMusicIndex } from './lib/appleMusicLibrary'
@@ -800,15 +801,19 @@ const ARRIVAL_FILTER_WAIT_MS = 5_000
 function Reporters({
   toasts,
   line,
+  maximizedBar,
   children,
 }: {
   toasts: ToastReporter
   line: ActionLineStore
+  maximizedBar: MaximizedBar
   children: React.ReactNode
 }): React.JSX.Element {
   return (
     <ToastProvider value={toasts}>
-      <ActionLineContext.Provider value={line}>{children}</ActionLineContext.Provider>
+      <ActionLineContext.Provider value={line}>
+        <MaximizedBarContext value={maximizedBar}>{children}</MaximizedBarContext>
+      </ActionLineContext.Provider>
     </ToastProvider>
   )
 }
@@ -856,7 +861,12 @@ export default function App(): React.JSX.Element {
   if (storeRef.current === null) storeRef.current = createAppStore()
   const store = storeRef.current
   const [lineStore] = useState(createActionLineStore)
-  const line = useMemo(() => <ActionLine store={lineStore} />, [lineStore])
+  // A section at full window covers the bar and draws the line in its own heading.
+  const maximizedOpen = useMaximizedOpen()
+  const line = useMemo(
+    () => (maximizedOpen ? undefined : <ActionLine store={lineStore} />),
+    [lineStore, maximizedOpen],
+  )
   const toasts = useAppStore(store, (s) => s.toasts)
   const expireToast = useCallback((id: string) => dismissToastByExpiry(store, id), [store])
   const closeToast = useCallback((id: string) => dismissToastByUser(store, id), [store])
@@ -1906,7 +1916,7 @@ export default function App(): React.JSX.Element {
     noteSessionCreated,
   )
   const { applyNow: applyVirtualdjQueueNow, discard: discardVirtualdjQueue } = virtualdjCueQueue
-  const queuePill = useMemo(() => {
+  const maximizedBar = useMemo((): MaximizedBar => {
     const queues: Record<
       CueProgram,
       {
@@ -1937,22 +1947,25 @@ export default function App(): React.JSX.Element {
         discard: discardVirtualdjQueue,
       },
     }
-    return (
-      <QueuePill
-        queues={QUEUE_PILL_ORDER.flatMap((program) => {
-          const queue = queues[program]
-          const pill = PROGRAM_QUEUES[program]
-          if (!queue || !pill) return []
-          return {
-            testid: pill.testid,
-            words: pill.source.words,
-            state: queue.state,
-            onApplyNow: () => void queue.applyNow(),
-            onDiscard: () => void queue.discard(),
-          }
-        })}
-      />
-    )
+    const queueOf = (program: CueProgram): ProgramQueue[] => {
+      const queue = queues[program]
+      const pill = PROGRAM_QUEUES[program]
+      if (!queue || !pill) return []
+      return [
+        {
+          testid: pill.testid,
+          words: pill.source.words,
+          state: queue.state,
+          onApplyNow: () => void queue.applyNow(),
+          onDiscard: () => void queue.discard(),
+        },
+      ]
+    }
+    return {
+      queuePill: (program, up) => (
+        <QueuePill queues={(program ? [program] : QUEUE_PILL_ORDER).flatMap(queueOf)} up={up} />
+      ),
+    }
   }, [
     rekordboxQueue.state,
     applyQueueNow,
@@ -1970,6 +1983,7 @@ export default function App(): React.JSX.Element {
     applyVirtualdjQueueNow,
     discardVirtualdjQueue,
   ])
+  const queuePill = useMemo(() => maximizedBar.queuePill(), [maximizedBar])
   // Its state lives in usbExportStore, outside React; App reads only the phase (for
   // the notices), so a byte tick never re-renders the app.
   useEffect(() => connectUsbExportFeed(), [])
@@ -9155,7 +9169,7 @@ export default function App(): React.JSX.Element {
   return (
     <SettingsProvider settings={settings}>
       <OpenSettingsProvider open={onOpenSettings}>
-        <Reporters toasts={toastReporter} line={lineStore}>
+        <Reporters toasts={toastReporter} line={lineStore} maximizedBar={maximizedBar}>
           {/* Drag-and-drop is a pointer-only convenience; the "Add files" button is the
           keyboard-accessible path to the same action. */}
           {/* biome-ignore lint/a11y/noStaticElementInteractions: drop target, not a control */}

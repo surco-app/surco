@@ -134,13 +134,16 @@ export const FOCUSABLE = [
 // by its first control.
 export const EDITOR_ENTRY = '[data-testid="field-title"], [data-testid="side-editor"] button'
 
+// The first control of a section at full window, past what it says of the last thing done:
+// Return there would undo something the DJ was not looking at.
+export const MAXIMIZED_ENTRY = FOCUSABLE.map(
+  (f) => `[data-testid="section-maximized-overlay"] ${f}:not([data-testid="maximized-bar"] *)`,
+).join(', ')
+
 const REGION_TARGETS: Record<Region, string[]> = {
   rail: ['[data-testid="source-rail"] [aria-pressed="true"]', '[data-testid="source-rail"] button'],
   list: ['[data-testid="track-row"][tabindex="0"]'],
-  editor: [
-    FOCUSABLE.map((f) => `[data-testid="section-maximized-overlay"] ${f}`).join(', '),
-    EDITOR_ENTRY,
-  ],
+  editor: [MAXIMIZED_ENTRY, EDITOR_ENTRY],
 }
 
 export function regionOf(el: Element | null): Region | null {

@@ -186,6 +186,7 @@ export function ReviewRunBar({
   onLeave,
   onAccept,
   onUndo,
+  bar,
 }: {
   canPrev: boolean
   canNext: boolean
@@ -198,6 +199,9 @@ export function ReviewRunBar({
   onLeave(): void
   onAccept(): void
   onUndo(): void
+  // The line and the queue of the toolbar this covers. Here and not in the heading, where at
+  // 1080 px they cut the reason to its bare figure.
+  bar?: React.ReactNode
 }): React.JSX.Element {
   const { t: tr } = useTranslation()
   const undoKey = formatShortcut(['mod', 'z'], isMacOS())
@@ -211,7 +215,8 @@ export function ReviewRunBar({
       data-run-keep
       className="grid h-16 shrink-0 grid-cols-[1fr_auto_1fr] items-center"
     >
-      <span />
+      {/* With no least width of its own, so what it says never moves the buttons beside it. */}
+      <div className="flex min-w-0 pr-4">{bar}</div>
       <span className="flex items-center gap-3">
         <button
           type="button"

@@ -11,6 +11,7 @@ import {
   createEvent,
   fireEvent,
   render,
+  renderHook,
   screen,
   waitFor,
   within,
@@ -68,13 +69,14 @@ import type {
   UsbVolume,
   UsbVolumeList,
 } from '../../shared/types'
-import { resetEditorSections } from './hooks/useEditorSections'
+import { resetEditorSections, useMaximizedSection } from './hooks/useEditorSections'
 import { useFitScores } from './hooks/useFitScores'
 import { resetGridChecks } from './hooks/useGridChecks'
 import { SUGGESTIONS_WAIT_MS } from './hooks/useMatchingSuggestions'
 import { MAX_META_UNDO } from './hooks/useMetaUndo'
 import { NEW_TRACKS_PROMPT_TIMEOUT_MS } from './hooks/useTrackLibrary'
 import i18n from './i18n'
+import type { ActionLineStore } from './lib/actionLine'
 import {
   clearActionUndo,
   MAX_ACTION_UNDO,
@@ -211,6 +213,20 @@ vi.mock('./components/Toolbar', async (importOriginal) => {
     return <real.Toolbar {...props} />
   })
   return { ...real, Toolbar: CountingToolbar }
+})
+// The real store of the toolbar's line, kept so a test can say something in it.
+const { lineStore } = vi.hoisted(() => ({
+  lineStore: { last: null as ActionLineStore | null },
+}))
+vi.mock('./lib/actionLine', async (importOriginal) => {
+  const real = await importOriginal<typeof import('./lib/actionLine')>()
+  return {
+    ...real,
+    createActionLineStore: () => {
+      lineStore.last = real.createActionLineStore()
+      return lineStore.last
+    },
+  }
 })
 // Pass-through PlayerDecks that counts renders, wrapped in a memo like TrackList's above: the
 // decks sit over the list, so App must hand them stable props on a render that leaves the
@@ -13062,6 +13078,46 @@ describe('App source playlists', () => {
       expect(screen.getByTestId('cues-editor')).toHaveAttribute('data-maximized', 'true')
     })
 
+    // The section covers the toolbar with its pill: a save that waits for rekordbox to close
+    // would look written.
+    it('saving cues with rekordbox open shows its queue pill in the maximized editor', async () => {
+      const waiting = (label: string) => ({
+        tracks: 1,
+        changes: 0,
+        items: [{ key: `track:${label}`, label, parts: [{ kind: 'cues' as const }] }],
+      })
+      let pushQueue: (state: RekordboxQueueState) => void = () => {}
+      await openFactory({
+        ...reviewable(),
+        dj: djReads(reviewReads(), {
+          rekordbox: {
+            onCueQueueChanged: (cb) => {
+              pushQueue = cb
+              return () => {}
+            },
+          },
+          engine: { cueQueue: vi.fn(async () => waiting('other')) },
+        }),
+      })
+      await openCharlie()
+      fireEvent.click(within(screen.getByTestId('cues-section')).getByTestId('section-maximize'))
+      const overlay = await screen.findByTestId('section-maximized-overlay')
+      const heading = within(overlay).getByTestId('cues-header')
+      expect(within(heading).queryByTestId('queue-pill')).toBeNull()
+      act(() => pushQueue(waiting('Charlie')))
+      const pill = within(heading).getByTestId('queue-pill')
+      expect(pill).toHaveTextContent('1')
+      fireEvent.click(pill)
+      expect(within(heading).getByTestId('rekordbox-queue-part')).toHaveTextContent('Charlie')
+      expect(within(heading).queryByTestId('engine-queue-part')).toBeNull()
+      fireEvent.keyDown(pill, { key: 'Escape' })
+      fireEvent.keyDown(window, { key: 'Escape' })
+      await waitFor(() => expect(screen.queryByTestId('section-maximized-overlay')).toBeNull())
+      fireEvent.click(within(screen.getByTestId('editor-trim')).getByTestId('section-maximize'))
+      const trim = await screen.findByTestId('maximized-heading')
+      expect(within(trim).queryByTestId('queue-pill')).toBeNull()
+    })
+
     // A maximized section is a dialog over the whole window: the column jumps would drop the
     // focus on a list or results column the DJ cannot see behind it.
     it('keeps the focus in a maximized section on a column jump', async () => {
@@ -17253,6 +17309,78 @@ describe('App maximized section', () => {
     fireEvent.keyDown(window, { key: 'Escape' })
     await waitFor(() => expect(screen.queryByTestId('palette-input')).toBeNull())
     expect(screen.getByTestId('section-maximized-overlay')).toBeInTheDocument()
+  })
+
+  // The section covers the toolbar, so what is said there would go unseen. One place says it,
+  // whichever of the two is in sight.
+  describe('says the last thing done in the one place in sight', () => {
+    const say = (): void =>
+      act(() => {
+        lineStore.last?.say({
+          text: 'removed',
+          tone: 'done',
+          action: { label: 'Undo', run: vi.fn() },
+        })
+      })
+    const expectIn = (place: HTMLElement): void => {
+      expect(screen.getAllByTestId('action-line')).toHaveLength(1)
+      expect(within(place).getByTestId('action-line')).toHaveTextContent('removed')
+    }
+
+    it('a maximized section shows the line and the toolbar does not', async () => {
+      await renderApp()
+      await addTwoTracks()
+      say()
+      expectIn(screen.getByRole('banner'))
+      const trim = await screen.findByTestId('editor-trim')
+      fireEvent.click(within(trim).getByTestId('section-maximize'))
+      const overlay = await screen.findByTestId('section-maximized-overlay')
+      expectIn(within(overlay).getByTestId('maximized-heading'))
+      // Return there would undo something the DJ was not looking at.
+      expect(within(overlay).getByTestId('section-maximize')).toHaveFocus()
+      fireEvent.keyDown(window, { key: 'Escape' })
+      expect(screen.queryByTestId('section-maximized-overlay')).toBeNull()
+      expectIn(screen.getByRole('banner'))
+    })
+
+    it('a selection at full window, with no heading of its own, shows it over the section', async () => {
+      await renderApp()
+      const rows = await addTwoTracks()
+      fireEvent.click(rows[1], { metaKey: true, ctrlKey: true })
+      const normalize = await screen.findByTestId('editor-normalize')
+      say()
+      fireEvent.click(within(normalize).getByTestId('section-maximize'))
+      const overlay = await screen.findByTestId('section-maximized-overlay')
+      expect(within(overlay).queryByTestId('maximized-heading')).toBeNull()
+      expectIn(overlay)
+      expect(within(overlay).getByTestId('section-maximize')).not.toHaveFocus()
+      expect(document.activeElement?.closest('[data-testid="action-line"]')).toBeNull()
+    })
+
+    it('a section the open track cannot show leaves it in the toolbar', async () => {
+      await renderApp()
+      await addTwoTracks()
+      const { result } = renderHook(() => useMaximizedSection())
+      act(() => result.current.setMaximized('cues'))
+      expect(screen.queryByTestId('section-maximized-overlay')).toBeNull()
+      say()
+      expectIn(screen.getByRole('banner'))
+    })
+
+    it('the toolbar says it again when the editor goes with its section', async () => {
+      setApi({ pickFiles: vi.fn().mockResolvedValue(['/m/a.wav']) })
+      await renderApp()
+      await addOneTrack()
+      const trim = await screen.findByTestId('editor-trim')
+      fireEvent.click(within(trim).getByTestId('section-maximize'))
+      const overlay = await screen.findByTestId('section-maximized-overlay')
+      say()
+      expectIn(overlay)
+      fireEvent.click(screen.getByTestId('list-actions-more'))
+      fireEvent.click(await screen.findByTestId('remove-selected'))
+      await waitFor(() => expect(screen.queryByTestId('section-maximized-overlay')).toBeNull())
+      await waitFor(() => expectIn(screen.getByRole('banner')))
+    })
   })
 })
 

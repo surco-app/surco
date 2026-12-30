@@ -42,12 +42,16 @@ function Maximized({
   label,
   measuring,
   onRestore,
+  bar,
+  actions,
   run,
 }: {
   track?: TrackInfo
   label: string
   measuring: boolean
   onRestore: () => void
+  bar?: React.ReactNode
+  actions?: React.ReactNode
   run?: SkeletonRun
 }): React.JSX.Element {
   const { t } = useTranslation()
@@ -86,9 +90,14 @@ function Maximized({
               <Pill className="h-2.5 w-8" />
             </div>
           </div>
-          <span className="flex-1" />
-          <Pill className="h-6 w-6" />
-          <Pill className="h-7 w-36" />
+          {bar}
+          <div className="relative flex shrink-0 items-center justify-end">
+            {actions}
+            <span className="absolute right-0 flex items-center gap-3">
+              <Pill className="h-6 w-6" />
+              <Pill className="h-7 w-36" />
+            </span>
+          </div>
           <span
             aria-hidden="true"
             className="mx-1 h-5 w-px shrink-0 bg-[var(--color-line-strong)]"
@@ -215,6 +224,8 @@ export function CuesSkeleton({
   label,
   headerSlot,
   onRestore,
+  bar,
+  actions,
   run,
 }: {
   maximized: boolean
@@ -223,6 +234,11 @@ export function CuesSkeleton({
   label: string
   headerSlot: HTMLElement | null
   onRestore: () => void
+  // What the full editor's heading holds of the toolbar it covers.
+  bar?: React.ReactNode
+  // The room the editor's actions will hold: the line of the last thing done ends beside it,
+  // and would jump on every track stepped to.
+  actions?: React.ReactNode
   run?: SkeletonRun
 }): React.JSX.Element {
   return (
@@ -240,6 +256,8 @@ export function CuesSkeleton({
           label={label}
           measuring={measuring}
           onRestore={onRestore}
+          bar={bar}
+          actions={actions}
           run={run}
         />
       ) : (

@@ -289,6 +289,7 @@ import { AUTO_BOX, FLOW_LINE, FLOW_PICKER_ROOM, flowPair, flowPickerWhole } from
 import { GridFitControl } from './GridFitControl'
 import { GridReviewBadge } from './GridReviewBadge'
 import { GridReviewNotice, type GridReviewProps } from './GridReviewNotice'
+import { MaximizedBarSlot } from './MaximizedBarSlot'
 import { ReplacedNotice, ReplacedPill, ReplacedReason } from './ReplacedPill'
 import { ReviewedButton } from './ReplacedReview'
 import {
@@ -4265,7 +4266,7 @@ function Editing({
         bpm={provisional ? formatFixed(provisional.bpm, 2, i18n.language) : track?.bpm}
         mark={provisional && <ProvisionalMark />}
       />
-      <span className="flex-1" />
+      <MaximizedBarSlot program={programOf(cue.contentId)} />
       {actions}
       <span aria-hidden="true" className="mx-1 h-5 w-px shrink-0 bg-[var(--color-line-strong)]" />
       <CueKeys jumpBars={settings.cueJumpBars} onClose={focusEditor} />
@@ -4477,6 +4478,7 @@ function Editing({
               onLeave={() => void leaveReviewed()}
               onAccept={() => void acceptReviewed()}
               onUndo={() => run({ type: 'undo' })}
+              bar={<MaximizedBarSlot program={programOf(cue.contentId)} up />}
             />
           )}
         </>
@@ -5329,6 +5331,8 @@ export function CuesSection({
         label={cue.label}
         headerSlot={headerSlot}
         onRestore={() => setMaximized(null)}
+        bar={<MaximizedBarSlot program={programOf(cue.contentId)} />}
+        actions={<ActionsRoom contentId={cue.contentId}>{null}</ActionsRoom>}
         run={
           runOn && run
             ? {
@@ -5359,6 +5363,7 @@ export function CuesSection({
                     onLeave={() => {}}
                     onAccept={() => {}}
                     onUndo={undoArriving}
+                    bar={<MaximizedBarSlot program={programOf(cue.contentId)} up />}
                   />
                 ),
               }

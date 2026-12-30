@@ -26,6 +26,9 @@ let store: Record<EditorSection, boolean> = toRecord(DEFAULT_EDITOR_SECTIONS)
 // through the crate, every grid full-screen).
 let maximized: EditorSection | null = null
 let origin: DOMRect | null = null
+// Whether it is really drawn over the window: one the open track cannot show is not, and the
+// toolbar is then in sight.
+let drawn = false
 
 export function maximizedOrigin(): DOMRect | null {
   return origin
@@ -47,7 +50,26 @@ function subscribe(listener: () => void): () => void {
 export function resetEditorSections(): void {
   store = toRecord(DEFAULT_EDITOR_SECTIONS)
   maximized = null
+  drawn = false
   emit()
+}
+
+export function setMaximizedDrawn(value: boolean): void {
+  if (drawn === value) return
+  drawn = value
+  emit()
+}
+
+// The editor that drew it is gone. Told a moment later, still before the window is painted: the
+// editor of the next track usually draws it again at once, and the toolbar has nothing to do.
+export function maximizedEditorGone(): void {
+  drawn = false
+  queueMicrotask(emit)
+}
+
+// A section covers the toolbar, and says in its own heading what the toolbar would.
+export function useMaximizedOpen(): boolean {
+  return useSyncExternalStore(subscribe, () => drawn)
 }
 
 // Drop out of the full-window maximized view, from outside React. Surviving a per-track

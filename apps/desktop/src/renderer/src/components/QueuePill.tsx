@@ -20,7 +20,14 @@ export interface ProgramQueue {
 // What waits for the DJ programs to close, all of them in one pill. It shows how many and
 // nothing else: a sentence there took the room of the last thing done (ActionLine). Which
 // program and what for is in its tooltip and its menu.
-export function QueuePill({ queues }: { queues: ProgramQueue[] }): React.JSX.Element | null {
+export function QueuePill({
+  queues,
+  up = false,
+}: {
+  queues: ProgramQueue[]
+  // At the foot of a window the menu opens over the pill.
+  up?: boolean
+}): React.JSX.Element | null {
   const { t: tr } = useTranslation()
   const [open, setOpen] = useState(false)
   const rootRef = useRef<HTMLDivElement>(null)
@@ -100,7 +107,7 @@ export function QueuePill({ queues }: { queues: ProgramQueue[] }): React.JSX.Ele
       {open && (
         <div
           data-testid="queue-menu"
-          className={`${FLOAT_SURFACE} animate-pop-flat absolute top-full right-0 z-30 mt-1.5 max-h-[calc(100vh-4rem)] w-80 origin-top-right divide-y divide-[var(--color-line)] overflow-auto p-2`}
+          className={`${FLOAT_SURFACE} animate-pop-flat absolute ${up ? 'bottom-full left-0 mb-1.5 max-h-[60vh] origin-bottom-left' : 'top-full right-0 mt-1.5 max-h-[calc(100vh-4rem)] origin-top-right'} z-30 w-80 divide-y divide-[var(--color-line)] overflow-auto p-2`}
         >
           {waiting.map(({ queue, text }) => (
             <QueuePart

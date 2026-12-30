@@ -40,15 +40,30 @@ const drawn = new WeakSet<object>()
 
 // The last thing done, said in one line, and whatever failed until it is seen. It is as wide
 // as its place lets it be: the text gives way, the actions never do.
-export function ActionLine({ store }: { store: ActionLineStore }): React.JSX.Element | null {
+export function ActionLine({
+  store,
+  up = false,
+}: {
+  store: ActionLineStore
+  // At the foot of a window and against its left edge, the menu opens over the line.
+  up?: boolean
+}): React.JSX.Element | null {
   const state = useLineState(store)
   // The pointer and the focus are watched inside, so an emptied line forgets them: a node taken
   // from under the pointer says no goodbye, and the next message would never leave.
   if (!state.message && state.failures.length === 0) return null
-  return <Line store={store} state={state} />
+  return <Line store={store} state={state} up={up} />
 }
 
-function Line({ store, state }: { store: ActionLineStore; state: State }): React.JSX.Element {
+function Line({
+  store,
+  state,
+  up,
+}: {
+  store: ActionLineStore
+  state: State
+  up: boolean
+}): React.JSX.Element {
   const text = useLineText()
   const { message, failures } = state
   const newest = failures.at(-1)
@@ -155,6 +170,7 @@ function Line({ store, state }: { store: ActionLineStore; state: State }): React
           failures={failures}
           shrunk={message !== null}
           fade={fadeOf(newest)}
+          up={up}
           markRef={markRef}
           onToggled={readAgain}
         />
@@ -245,6 +261,7 @@ function Failures({
   failures,
   shrunk,
   fade,
+  up,
   markRef,
   onToggled,
 }: {
@@ -252,6 +269,7 @@ function Failures({
   failures: LineFailure[]
   shrunk: boolean
   fade: string
+  up: boolean
   markRef: React.RefObject<HTMLButtonElement | null>
   onToggled: () => void
 }): React.JSX.Element {
@@ -325,8 +343,8 @@ function Failures({
           data-testid="action-line-failures"
           data-bare={keyed}
           style={{ zIndex: LAYER.overlay }}
-          // Hung from the end of the line, which stays put when the mark shrinks or grows.
-          className={`${MENU_SURFACE} animate-pop-flat absolute top-full right-0 mt-1.5 max-h-[60vh] w-80 origin-top-right divide-y divide-[var(--color-line)] overflow-auto`}
+          // Hung from the end of the line that stays put when the mark shrinks or grows.
+          className={`${MENU_SURFACE} animate-pop-flat absolute ${up ? 'bottom-full left-0 mb-1.5 origin-bottom-left' : 'top-full right-0 mt-1.5 origin-top-right'} max-h-[60vh] w-80 divide-y divide-[var(--color-line)] overflow-auto`}
         >
           {[...failures].reverse().map((failure) => (
             <FailureRow

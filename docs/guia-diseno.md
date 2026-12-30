@@ -101,6 +101,7 @@ Verde, ámbar y rojo (`good`, `warn`, `danger`) solo dicen un estado. Nunca ador
 | Decir lo que hizo un lote, con su Deshacer | `BatchDoneLine` | `components/BatchDoneLine.tsx` |
 | Decir cuántos cambios esperan a que se cierre un programa DJ. Una sola para todos, con su icono y la suma, y lo de cada programa en su `Tooltip` y en su menú | `QueuePill` | `components/QueuePill.tsx` |
 | Decir lo último que se hizo, con su acción, y guardar un fallo hasta que se ve | `ActionLine`, con `useActionLine` | `components/ActionLine.tsx`, `lib/actionLine.ts` |
+| Decir lo mismo que la barra en una sección a toda la ventana, que la tapa. Lleva la línea y, en el editor de cues, la cola de su programa | `MaximizedBarSlot` | `components/MaximizedBarSlot.tsx` |
 | Un control en la cinta de una sección sin plegar | `SectionTitle`, con `trailing` | `components/SectionStrip.tsx` |
 | Decir en la fila por qué un filtro la enseña, como los «15 ms» de «Cues mal». `soft` va en gris si es una sugerencia, y `side` pone la flecha del inicio o del final de la pista. Con dos notas en una lista estrecha cede el formato | `GridNote`, con `noteOf` | `lib/gridNote.ts`, `components/TrackList.tsx` |
 | Explicar un control | `Tooltip` | `components/Tooltip.tsx` |
@@ -122,6 +123,8 @@ La línea dice una sola cosa, la última. El texto cede el ancho y se lee entero
 - **Un aviso sin acción** se queda hasta cerrarlo.
 - **Un fallo** se queda hasta cerrarlo o hasta que la misma operación sale bien. Con un mensaje en la línea se encoge a su marca, que abre un menú con el texto entero, el detalle y Copiar.
 
+La línea se dibuja en un solo sitio a la vez. Una sección a toda la ventana tapa la barra y la lleva en la fila de la pista, antes de sus botones, con el hueco reservado siempre. En la revisión de pistas una a una va abajo a la izquierda, para que el motivo se lea entero, y sus menús se abren hacia arriba. Una sección sin fila de pista la lleva en lo alto de la ventana.
+
 Lo que se dice en una fila, una sección o un deck no lleva región hablada propia. Lo lee `ActionLineAnnouncer`, la única.
 
 ## Una sección del editor
@@ -140,7 +143,7 @@ Mientras se analiza, el esqueleto se dibuja con las mismas piezas y mide lo mism
 
 De arriba abajo, como el editor de cues:
 
-1. **La pista**, con el botón de reducir a la derecha.
+1. **La pista**, con la línea de la barra (`MaximizedBarSlot`) y el botón de reducir a la derecha. Si falta sitio, cede el título.
    En el editor de cues, los cambios sin guardar son un punto en `warn` y Descartar un icono, con su nombre y su `Tooltip`. Los dos tienen su hueco siempre, y al marcar el primer cue no se mueve nada.
 2. **El nombre de la sección y lo que ha encontrado**, con sus cifras a la derecha.
 3. **La canción entera** en una tira de 40 px, si debajo hay una onda. Su caja sale con zoom, y en Recorte hay una por carril.
