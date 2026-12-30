@@ -217,7 +217,7 @@ export function DiscogsWait({
   )
 }
 
-export function MorePill({
+function MorePill({
   testid,
   label,
   onClick,

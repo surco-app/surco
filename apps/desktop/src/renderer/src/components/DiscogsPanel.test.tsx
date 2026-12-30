@@ -1558,88 +1558,27 @@ describe('DiscogsPanel once a match is applied', () => {
     )
   }
 
-  // The match was already applied, so 23 other releases competing with it for the eye made
-  // the DJ choose again what the app had chosen: the applied release stays, the rest wait
-  // behind one counted button instead of being thrown away.
-  it('keeps the applied release and folds the other results behind a counted button', () => {
+  // A DJ who set 50 as the maximum saw one result and a button on every matched track: the
+  // other releases stay in sight, up to the maximum Settings gives.
+  it('keeps every result in sight once a match is applied', () => {
     renderApplied(true)
-    const cards = screen.getAllByTestId('result-card')
-    expect(cards).toHaveLength(1)
-    expect(cards[0]).toHaveTextContent('Dos')
-    const rest = screen.getByTestId('discogs-show-rest')
-    expect(rest).toHaveTextContent(/^Show more$/)
-    expect(rest).toHaveAccessibleName('Show 3 more results')
-  })
-
-  // A search that found only the applied release has nothing waiting behind it: a button
-  // promising "0 more results" opens onto nothing.
-  it('offers no button when the applied release was the only result', () => {
-    renderApplied(true, [results[1]])
-    expect(screen.getAllByTestId('result-card')).toHaveLength(1)
-    expect(screen.queryByTestId('discogs-show-rest')).toBeNull()
-  })
-
-  // A slow catalog answering after the rest folded put a second identical pill under the
-  // first: one pill lets in both, and its name counts both.
-  it('lets the late answers in with the folded rest behind one pill', () => {
-    const showHeld = vi.fn()
-    renderApplied(true, results, { held: { count: 2, providers: ['bandcamp'] }, showHeld })
+    expect(screen.getAllByTestId('result-card')).toHaveLength(4)
     expect(screen.queryByTestId('discogs-held')).toBeNull()
-    const rest = screen.getByTestId('discogs-show-rest')
-    expect(rest).toHaveAccessibleName('Show 5 more results')
-    fireEvent.click(rest)
-    expect(showHeld).toHaveBeenCalled()
-    expect(screen.getAllByTestId('result-card')).toHaveLength(4)
   })
 
-  it('keeps a late answer behind its own pill once the rest is shown', () => {
-    const { rerender } = renderApplied(true)
-    fireEvent.click(screen.getByTestId('discogs-show-rest'))
-    rerender(appliedPanel(true, results, { held: { count: 2, providers: ['bandcamp'] } }))
-    expect(screen.queryByTestId('discogs-show-rest')).toBeNull()
+  // Applying must not move the list under the pointer: the release was picked where it sat.
+  it('leaves the results in their order when one is applied', () => {
+    const titles = () => screen.getAllByTestId('discogs-result-title').map((t) => t.textContent)
+    const { rerender } = renderApplied(false)
+    const before = titles()
+    rerender(appliedPanel(true))
+    expect(titles()).toEqual(before)
+  })
+
+  it('still holds a late answer behind its pill with a match applied', () => {
+    renderApplied(true, results, { held: { count: 2, providers: ['bandcamp'] } })
+    expect(screen.getAllByTestId('result-card')).toHaveLength(4)
     expect(screen.getByTestId('discogs-held')).toHaveAccessibleName('2 more from Bandcamp')
-  })
-
-  it('shows every result once the button is pressed', () => {
-    renderApplied(true)
-    fireEvent.click(screen.getByTestId('discogs-show-rest'))
-    expect(screen.getAllByTestId('result-card')).toHaveLength(4)
-    expect(screen.queryByTestId('discogs-show-rest')).toBeNull()
-  })
-
-  // The other results leaving pulled the applied card up in one frame while its tracklist
-  // was still unfolding: a jump, then a grow. It slides up from where it was instead, so the
-  // fold reads as the same gesture as the tracklist opening.
-  it('slides the applied card up from where it sat when the other results fold away', () => {
-    const offsetTop = vi
-      .spyOn(HTMLElement.prototype, 'offsetTop', 'get')
-      .mockImplementation(function (this: HTMLElement) {
-        const cards = Array.from(document.querySelectorAll('[data-testid="result-card"]'))
-        return cards.indexOf(this) * 50
-      })
-    const animate = vi.fn()
-    HTMLElement.prototype.animate = animate as unknown as HTMLElement['animate']
-    try {
-      const { rerender } = renderApplied(false)
-      rerender(appliedPanel(true))
-
-      const slid = animate.mock.contexts.indexOf(screen.getByTestId('result-card'))
-      expect(slid).toBeGreaterThanOrEqual(0)
-      expect(animate.mock.calls[slid][0]).toEqual([
-        { transform: 'translateY(50px)' },
-        { transform: 'none' },
-      ])
-    } finally {
-      offsetTop.mockRestore()
-      delete (HTMLElement.prototype as Partial<HTMLElement>).animate
-    }
-  })
-
-  // Nothing is applied yet: the DJ still has to pick, so folding would hide the choice.
-  it('lists every result while nothing has been applied', () => {
-    renderApplied(false)
-    expect(screen.getAllByTestId('result-card')).toHaveLength(4)
-    expect(screen.queryByTestId('discogs-show-rest')).toBeNull()
   })
 })
 
@@ -1666,7 +1605,7 @@ describe('unfolding a result', () => {
   })
 })
 
-// What a key does answers on the next frame: the chevron turns, the rest of the list folds
+// What a key does answers on the next frame: the chevron turns
 // and the rows it reveals land with no slide, no FLIP and no entrance. A new search keeps its
 // staggered arrival, which is not an answer to a key.
 describe('DiscogsPanel keyboard answers without motion', () => {
@@ -1675,22 +1614,6 @@ describe('DiscogsPanel keyboard answers without motion', () => {
     { provider: 'discogs', id: 2, title: 'Dos', thumb: '' },
     { provider: 'discogs', id: 3, title: 'Tres', thumb: '' },
   ] as unknown as DiscogsBrowser['results']
-  const dos = {
-    provider: 'discogs' as const,
-    id: 2,
-    title: 'Dos',
-    artists: [],
-    tracklist: [{ position: '1', title: 'Cara A' }],
-  }
-  const applied = (state: Partial<DiscogsBrowser>): React.JSX.Element =>
-    cloneElement(panel(browser({ results, openKey: 'discogs:2', release: dos, ...state })), {
-      appliedTrack: dos.tracklist[0],
-    })
-  const renderFolded = () => {
-    const view = render(panel(browser({ results: [] })))
-    view.rerender(applied({}))
-    return view
-  }
 
   it('turns the chevron without a transition when a key opened the release', () => {
     const { rerender } = renderPanel(browser({ results }))
@@ -1705,34 +1628,6 @@ describe('DiscogsPanel keyboard answers without motion', () => {
     fireEvent.pointerDown(window)
     rerender(panel(browser({ results, openKey: 'discogs:1' })))
     expect(screen.getAllByTestId('discogs-chevron')[0]).toHaveAttribute('data-bare', 'false')
-  })
-
-  it('lands the rows Enter reveals without the entrance', () => {
-    renderFolded()
-    fireEvent.keyDown(window, { key: 'Enter' })
-    fireEvent.click(screen.getByTestId('discogs-show-rest'))
-    const rows = screen.getAllByTestId('discogs-result')
-    expect(rows).toHaveLength(3)
-    for (const row of rows) expect(row).toHaveAttribute('data-entering', 'false')
-  })
-
-  // The flag that a key revealed them clears as soon as the list has changed; the rows must
-  // still count as on screen at the next render, or the entrance plays on them late.
-  it('keeps the rows Enter revealed still on the next render', () => {
-    const { rerender } = renderFolded()
-    fireEvent.keyDown(window, { key: 'Enter' })
-    fireEvent.click(screen.getByTestId('discogs-show-rest'))
-    rerender(applied({}))
-    for (const row of screen.getAllByTestId('discogs-result'))
-      expect(row).toHaveAttribute('data-entering', 'false')
-  })
-
-  it('keeps the entrance of the rows a click reveals', () => {
-    fireEvent.keyDown(window, { key: 'Enter' })
-    renderFolded()
-    fireEvent.pointerDown(window)
-    fireEvent.click(screen.getByTestId('discogs-show-rest'))
-    expect(screen.getAllByTestId('discogs-result')[0]).toHaveAttribute('data-entering', 'true')
   })
 
   it('lands the held rows Enter brings in without the entrance', () => {
@@ -1752,38 +1647,21 @@ describe('DiscogsPanel keyboard answers without motion', () => {
   })
 
   it('still ramps in a new search after Enter revealed rows', () => {
-    const { rerender } = renderFolded()
+    const { rerender } = renderPanel(
+      browser({
+        query: 'x',
+        results: [results[0], results[2]],
+        held: { count: 1, providers: ['discogs'] },
+      }),
+    )
     fireEvent.keyDown(window, { key: 'Enter' })
-    fireEvent.click(screen.getByTestId('discogs-show-rest'))
+    fireEvent.click(screen.getByTestId('discogs-held'))
+    rerender(panel(browser({ query: 'x', results })))
     const later = [
       { provider: 'discogs', id: 7, title: 'Siete', thumb: '' },
     ] as unknown as DiscogsBrowser['results']
     rerender(panel(browser({ results: later, run: 'next' })))
     expect(screen.getByTestId('discogs-result')).toHaveAttribute('data-entering', 'true')
-  })
-
-  it('skips the slide of the cards when a key folded the rest away', () => {
-    const offsetTop = vi
-      .spyOn(HTMLElement.prototype, 'offsetTop', 'get')
-      .mockImplementation(function (this: HTMLElement) {
-        const cards = Array.from(document.querySelectorAll('[data-testid="result-card"]'))
-        return cards.indexOf(this) * 50
-      })
-    const animate = vi.fn()
-    HTMLElement.prototype.animate = animate as unknown as HTMLElement['animate']
-    try {
-      fireEvent.keyDown(window, { key: 'Enter' })
-      const { rerender } = render(
-        cloneElement(panel(browser({ results, openKey: 'discogs:2' })), {
-          appliedTrack: undefined,
-        }),
-      )
-      rerender(applied({}))
-      expect(animate).not.toHaveBeenCalled()
-    } finally {
-      offsetTop.mockRestore()
-      delete (HTMLElement.prototype as Partial<HTMLElement>).animate
-    }
   })
 
   function spyCards() {
@@ -1950,27 +1828,6 @@ describe('DiscogsPanel focus after a button that goes away', () => {
     { provider: 'discogs', id: 2, title: 'Dos', thumb: '' },
     { provider: 'discogs', id: 3, title: 'Tres', thumb: '' },
   ] as unknown as DiscogsBrowser['results']
-  const dos = {
-    provider: 'discogs' as const,
-    id: 2,
-    title: 'Dos',
-    artists: [],
-    tracklist: [{ position: '1', title: 'Cara A' }],
-  }
-
-  it('lands on the first row the rest button shows', () => {
-    render(
-      cloneElement(panel(browser({ results, openKey: 'discogs:2', release: dos })), {
-        appliedTrack: dos.tracklist[0],
-      }),
-    )
-    const rest = screen.getByTestId('discogs-show-rest')
-    rest.focus()
-    fireEvent.click(rest)
-    const [first] = screen.getAllByTestId('discogs-result')
-    expect(first).toHaveTextContent('Uno')
-    expect(first).toHaveFocus()
-  })
 
   it('lands on the first row the held button brings in', () => {
     const { rerender } = renderPanel(

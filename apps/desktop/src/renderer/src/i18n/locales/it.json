@@ -965,8 +965,6 @@
     }
   },
   "editor": {
-    "showRest_one": "Mostra {{count}} altro risultato",
-    "showRest_other": "Mostra altri {{count}} risultati",
     "searchPlaceholder": "Cerca nelle tue sorgenti o incolla un ID release di Discogs…",
     "searchClear": "Cancella la ricerca",
     "searchScope": "Cataloghi",

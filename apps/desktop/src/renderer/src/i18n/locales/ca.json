@@ -965,8 +965,6 @@
     }
   },
   "editor": {
-    "showRest_one": "Veure {{count}} resultat més",
-    "showRest_other": "Veure {{count}} resultats més",
     "searchPlaceholder": "Cerca a les teves fonts o enganxa un ID de release de Discogs…",
     "searchClear": "Esborrar la cerca",
     "searchScope": "Catàlegs",
