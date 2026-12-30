@@ -343,17 +343,28 @@ function sizeOf(file: string): number | null {
 // it comes (a list may hold a file twice), or nothing without one, and it never counts. A
 // track the list holds, or named twice, is skipped so an automatic write run twice adds
 // nothing; with `repeats` (a user gesture) it goes in again as one more row.
+// A link names a line by its place, so it stands only while that line is still the same file.
+function placeOfLink(spans: ReturnType<typeof lineSpans>, id: string): number | null {
+  const link = parseVirtualdjLinkId(id)
+  const row = link && spans[link.index]
+  if (!link || !row || virtualdjPathKey(row.path) !== virtualdjPathKey(link.path)) return null
+  return link.index
+}
+
 function addTracks(
   d: ListsDraft,
   playlistId: string,
   tracks: PlaylistTrackRef[],
   separator: string | null = null,
   repeats = false,
+  beforeLinkId?: string,
 ): { report: PlaylistAddReport } | Refused {
   const node = nodeOf(d, playlistId)
   const xml = node && !d.dirs.has(node.sub) ? textOf(d, node.file) : null
   if (!node || xml === null) return { refused: 'stale' }
   const spans = lineSpans(xml)
+  const before = beforeLinkId === undefined ? spans.length : placeOfLink(spans, beforeLinkId)
+  if (before === null) return { refused: 'stale' }
   const report: PlaylistAddReport = { added: 0, already: 0, notInCollection: 0, ambiguous: 0 }
   const there = new Set(spans.map((s) => virtualdjPathKey(s.path)))
   const placed: ({ path: string; size: number } | null)[] = []
@@ -389,7 +400,7 @@ function addTracks(
         (row) => virtualdjPathKey(row?.path ?? ''),
       ).flatMap((row) => row ?? [])
   report.added = placedRows.filter((row) => row !== blank).length
-  const rows: Row[] = [...spans, ...placedRows]
+  const rows: Row[] = [...spans.slice(0, before), ...placedRows, ...spans.slice(before)]
   const next = rewrittenList(xml, rows)
   if (next === null) return { refused: 'unreadable' }
   put(d, node.file, next)
@@ -407,10 +418,9 @@ function editRows(
   const positions = (ids: string[]): number[] | null => {
     const out: number[] = []
     for (const id of ids) {
-      const link = parseVirtualdjLinkId(id)
-      const row = link && spans[link.index]
-      if (!link || !row || virtualdjPathKey(row.path) !== virtualdjPathKey(link.path)) return null
-      out.push(link.index)
+      const place = placeOfLink(spans, id)
+      if (place === null) return null
+      out.push(place)
     }
     return out
   }
@@ -536,7 +546,7 @@ function applyListEdit(d: ListsDraft, op: EditOp): OpOutcome {
   if (staleList(d, op)) return refused('stale')
   const { edit } = op
   if (edit.kind === 'add') {
-    const added = addTracks(d, edit.playlistId, edit.tracks, null, edit.repeats)
+    const added = addTracks(d, edit.playlistId, edit.tracks, null, edit.repeats, edit.beforeLinkId)
     return 'refused' in added ? refused(added.refused, added.report) : done(added)
   }
   if (edit.kind === 'move' || edit.kind === 'remove' || edit.kind === 'reorder') {

@@ -273,12 +273,16 @@ export function addToPlaylist(
   separator?: string,
   linkIds?: readonly (string | undefined)[],
   repeats = false,
+  beforeLinkId?: string,
 ): { added: number; already: number } {
   requirePlaylist(db, playlistId)
   const stamp = rekordboxStamp(ctx.now)
   const order = links(db, playlistId)
+  if (beforeLinkId !== undefined) requireLinks(order, [beforeLinkId])
   const present = new Set(order.map((l) => l.ContentID))
   let next = lastTrackNo(order)
+  const at = order.findIndex((l) => l.ID === beforeLinkId)
+  const tail = at === -1 ? [] : order.splice(at)
   let added = 0
   let already = 0
   for (const [k, id] of contentIds.entries()) {
@@ -303,7 +307,8 @@ export function addToPlaylist(
     order.push(link)
     added++
   }
-  writeOrder(db, order, stamp)
+  // The new rows were numbered after the last one; the order puts them where they were asked for.
+  writeOrder(db, [...order, ...tail], stamp)
   return { added, already }
 }
 
@@ -491,7 +496,9 @@ export function editProblem(
         ? edit.linkIds
         : edit.kind === 'insertSeparator'
           ? [edit.beforeLinkId]
-          : []
+          : edit.kind === 'add' && edit.beforeLinkId !== undefined
+            ? [edit.beforeLinkId]
+            : []
   if (named.some((id) => !known.has(id))) return 'stale'
   if (edit.kind === 'reorder' && new Set(named).size !== named.length) return 'stale'
   if (edit.kind === 'insertSeparator' && !surcoSeparator && separatorContent(db) === null)

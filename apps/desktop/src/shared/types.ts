@@ -1469,8 +1469,14 @@ export type RekordboxPlaylistEdit =
   // repeats: a user gesture may put a track in a playlist again, or twice at once, as
   // rekordbox, Traktor and VirtualDJ themselves allow. Automatic writes leave it off, so
   // running them twice adds nothing. Engine DJ and Serato cannot hold a track twice and
-  // skip the repeat either way.
-  | { kind: 'add'; playlistId: string; tracks: PlaylistTrackRef[]; repeats?: true }
+  // skip the repeat either way. Without beforeLinkId the tracks go at the end.
+  | {
+      kind: 'add'
+      playlistId: string
+      tracks: PlaylistTrackRef[]
+      repeats?: true
+      beforeLinkId?: string
+    }
   // beforeLinkId null moves the rows to the end.
   | { kind: 'move'; playlistId: string; linkIds: string[]; beforeLinkId: string | null }
   // The rows named go first, in this order; every other row of the playlist follows in the order it had.

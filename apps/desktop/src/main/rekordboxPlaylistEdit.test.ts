@@ -231,6 +231,21 @@ describe('addToPlaylist', () => {
     expect(counter()).toBe(501)
   })
 
+  // The DJ picks the track a new one follows, so it must not land at the end.
+  it('puts the tracks before the row named, in the order given, and renumbers the rest', () => {
+    const [first] = ids('3000')
+    addToPlaylist(db, '3000', ['103', '101'], ctx, undefined, undefined, false, first)
+    expect(contents('3000')).toEqual(['103', '101', '102', '110'])
+    expect(trackNos('3000')).toEqual([1, 2, 3, 4])
+  })
+
+  it('refuses a place the playlist no longer has', () => {
+    expect(() =>
+      addToPlaylist(db, '3000', ['103'], ctx, undefined, undefined, false, 'gone'),
+    ).toThrow(EditRefused)
+    expect(contents('3000')).toEqual(['102', '110'])
+  })
+
   it('refuses a folder as a playlist, so tracks never hang off a folder', () => {
     expect(() => addToPlaylist(db, '1000', ['103'], ctx)).toThrow(EditRefused)
   })
