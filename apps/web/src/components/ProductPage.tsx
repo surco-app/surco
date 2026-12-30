@@ -1,5 +1,6 @@
 import { useTranslation } from 'react-i18next'
 import type { Language } from '../i18n'
+import { guideShot } from '../lib/guideShot'
 import {
   type Block,
   imageOf,
@@ -46,7 +47,30 @@ function Title({ title, lede }: { title: string; lede?: string }) {
   )
 }
 
-function Card({ block }: { block: Extract<Block, { kind: 'rows' }> }) {
+// The guide already says in every language what each of its pictures shows.
+function GuidePicture({ id, className }: { id: string; className: string }) {
+  const { t, i18n } = useTranslation()
+  const sections = t('guide.sections', { returnObjects: true }) as {
+    id: string
+    shotCaption: string
+  }[]
+  return (
+    <img
+      {...guideShot(`${id}-${i18n.language}.webp`)}
+      alt={sections.find((section) => section.id === id)?.shotCaption}
+      loading="lazy"
+      className={`${SHOT} ${className}`}
+    />
+  )
+}
+
+function Card({
+  block,
+  shot,
+}: {
+  block: Extract<Block, { kind: 'rows' }>
+  shot?: 'album' | 'convertir'
+}) {
   const { t, i18n } = useTranslation()
   return (
     <div className="grid items-center gap-x-[clamp(32px,7vw,120px)] gap-y-10 lg:grid-cols-[1.1fr_1fr]">
@@ -61,13 +85,17 @@ function Card({ block }: { block: Extract<Block, { kind: 'rows' }> }) {
           ))}
         </dl>
       </div>
-      <Picture
-        name={`${i18n.language}/ficha`}
-        alt={t('productPages.common.cardAlt')}
-        width={1214}
-        height={1692}
-        className="max-w-[560px] lg:justify-self-end [&>img]:h-auto [&>img]:w-full [&>img]:rounded-[14px] [&>img]:ring-1 [&>img]:ring-line"
-      />
+      {shot ? (
+        <GuidePicture id={shot} className="max-w-[560px] lg:justify-self-end" />
+      ) : (
+        <Picture
+          name={`${i18n.language}/ficha`}
+          alt={t('productPages.common.cardAlt')}
+          width={1214}
+          height={1692}
+          className="max-w-[560px] lg:justify-self-end [&>img]:h-auto [&>img]:w-full [&>img]:rounded-[14px] [&>img]:ring-1 [&>img]:ring-line"
+        />
+      )}
     </div>
   )
 }
@@ -206,10 +234,19 @@ function BlockBody({ block }: { block: Block }) {
   }
 }
 
-function Shot({ kind, alt, eager }: { kind: 'verdict' | 'app'; alt: string; eager?: boolean }) {
+function Shot({
+  kind,
+  alt,
+  eager,
+}: {
+  kind: 'verdict' | 'app' | 'spectrum'
+  alt: string
+  eager?: boolean
+}) {
   const lang = useTranslation().i18n.language
   const className =
     '[&>img]:h-auto [&>img]:w-full [&>img]:rounded-[10px] [&>img]:ring-1 [&>img]:ring-line sm:[&>img]:rounded-[14px]'
+  if (kind === 'spectrum') return <GuidePicture id="calidad" className="max-w-[860px]" />
   return kind === 'app' ? (
     <Picture
       name={`${lang}/first`}
@@ -238,7 +275,7 @@ export default function ProductPage({ id }: { id: ProductPageId }) {
   const { t, i18n } = useTranslation()
   const lang = i18n.language as Language
   const page = productCopy(t, id)
-  const { shot, shotAfter, card } = PRODUCT_PAGES[id]
+  const { shot, shotAfter, card, cardShot } = PRODUCT_PAGES[id]
   const inRoom = (i: number) => page.blocks[i]?.kind === 'spectra' || i === card
   const shotRoom = (
     <Section room>
@@ -281,7 +318,7 @@ export default function ProductPage({ id }: { id: ProductPageId }) {
               }
             >
               {i === card && block.kind === 'rows' ? (
-                <Card block={block} />
+                <Card block={block} shot={cardShot} />
               ) : (
                 <BlockBody block={block} />
               )}

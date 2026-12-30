@@ -66,12 +66,15 @@ type ProductPage = {
   slug: string
   // Spanish pages keep Spanish addresses at the root, like the rest of the site.
   slugEs: string
-  // The window the page shows: the verdict on a fake, or a track found on Discogs. It follows
-  // the first screen unless a block explains it better, and then it follows that block.
-  shot: 'verdict' | 'app'
+  // The window the page shows: the verdict on a fake, a track found on Discogs, or only the panel
+  // that reads the spectrum. It follows the first screen unless a block explains it better, and
+  // then it follows that block.
+  shot: 'verdict' | 'app' | 'spectrum'
   shotAfter?: number
-  // The block that stands next to the card of a finished track.
+  // The block that stands next to a tall picture: the card of a finished track, or the guide's
+  // own picture of what the block tells.
   card?: number
+  cardShot?: 'album' | 'convertir'
   related: Target[]
   software?: true
 }
@@ -95,6 +98,7 @@ export const PRODUCT_PAGES: Record<ProductPageId, ProductPage> = {
     slugEs: 'alternativa-fakin-the-funk',
     shot: 'verdict',
     card: 1,
+    cardShot: 'convertir',
     related: [
       { product: 'fakeFlacDetector' },
       { product: 'spekAlternative' },
@@ -104,7 +108,7 @@ export const PRODUCT_PAGES: Record<ProductPageId, ProductPage> = {
   spekAlternative: {
     slug: 'spek-alternative',
     slugEs: 'alternativa-spek',
-    shot: 'verdict',
+    shot: 'spectrum',
     related: [
       { product: 'fakeFlacDetector' },
       { product: 'fakinTheFunkAlternative' },
@@ -116,6 +120,7 @@ export const PRODUCT_PAGES: Record<ProductPageId, ProductPage> = {
     slugEs: 'etiquetador-discogs',
     shot: 'app',
     card: 3,
+    cardShot: 'album',
     related: [
       { useCase: 'watched-folder' },
       { useCase: 'beatport' },

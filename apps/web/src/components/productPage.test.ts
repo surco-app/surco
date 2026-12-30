@@ -36,7 +36,10 @@ describe.each(cases)('the $id page in $lang', ({ id, lang }) => {
   // A window in another language tells the visitor the app does not speak theirs.
   it('shows the app in the language it is read in', async () => {
     const html = (await page(id, lang)).documentElement.outerHTML
-    const shown = [...html.matchAll(/\/portada\/([a-z]{2}(?:-[A-Z]{2})?)\//g)].map(([, l]) => l)
+    const shown = [
+      ...html.matchAll(/\/portada\/([a-z]{2}(?:-[A-Z]{2})?)\//g),
+      ...html.matchAll(/\/guide\/[a-z]+-([a-z]{2}(?:-[A-Z]{2})?)\.webp/g),
+    ].map(([, l]) => l)
     expect(new Set(shown)).toEqual(new Set([lang]))
   })
 
@@ -165,5 +168,24 @@ describe('the spectra of the fake FLAC detector', () => {
     const css = readFileSync(join(import.meta.dirname, 'scrollHome.css'), 'utf8')
     expect(css).toMatch(/\.spectra:not\(\[data-drawn\]\) picture::after \{/)
     expect(css).not.toMatch(/\.spectra[^{]*img[^{]*\{[^}]*clip-path/)
+  })
+})
+
+// Four pages showed the same finished track and two the same window, so whoever compared them
+// felt they had already read the next one.
+describe('the pictures of the product pages', () => {
+  const pictures = async (id: ProductPageId) =>
+    [...(await page(id, 'es')).querySelectorAll('main img')]
+      .map((img) => img.getAttribute('src') ?? '')
+      .filter((src) => !/covers|spectrum/.test(src))
+
+  it('are their own on each page that explains a different thing', async () => {
+    const seen = new Set<string>()
+    for (const id of ['fakeFlacDetector', 'spekAlternative', 'discogsTagger'] as const)
+      for (const src of await pictures(id)) {
+        expect(seen, `${src} in ${id}`).not.toContain(src)
+        seen.add(src)
+      }
+    expect(await pictures('fakinTheFunkAlternative')).toContain('/guide/convertir-es.webp')
   })
 })
