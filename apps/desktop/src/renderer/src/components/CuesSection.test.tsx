@@ -1617,6 +1617,50 @@ describe('CuesSection', () => {
       expect(hots()).toBe(0)
     })
 
+    // The save leaves the draft no step, and the Reviewed under that cue is not what the DJ asked
+    // for.
+    it.each([
+      ['saved', () => fireEvent.click(screen.getByTestId('cues-save'))],
+      ['discarded', discard],
+    ])(
+      'takes back nothing older when the cue it was for is %s meanwhile, and the next press goes on',
+      async (_, leaveNoStep) => {
+        const reviewed = vi.fn()
+        setupOneByOne()
+        await ready()
+        const finish = slowUndo()
+        undoKey()
+        pushActionUndo({ undo: reviewed })
+        markAt(bar(64))
+        undoKey()
+        leaveNoStep()
+        await waitFor(() => expect(unsavedCueTracks().size).toBe(0))
+        await waitFor(() => expect(screen.getByTestId('cues-step-back')).toBeDisabled())
+        await finish()
+        expect(reviewed).not.toHaveBeenCalled()
+        undoKey()
+        expect(reviewed).toHaveBeenCalledOnce()
+      },
+    )
+
+    it('takes back the Reviewed with a press from after the save, whatever the save left undone', async () => {
+      const reviewed = vi.fn()
+      setupOneByOne()
+      await ready()
+      const finish = slowUndo()
+      undoKey()
+      pushActionUndo({ undo: reviewed })
+      markAt(bar(64))
+      markAt(bar(120))
+      undoKey()
+      fireEvent.click(screen.getByTestId('cues-save'))
+      await waitFor(() => expect(unsavedCueTracks().size).toBe(0))
+      await waitFor(() => expect(screen.getByTestId('cues-step-back')).toBeDisabled())
+      undoKey()
+      await finish()
+      expect(reviewed).toHaveBeenCalledOnce()
+    })
+
     it('changes no cue of the track the DJ moved to meanwhile', async () => {
       const { changeTrack } = setupOneByOne()
       await ready()

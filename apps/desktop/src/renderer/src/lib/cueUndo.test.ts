@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { type DraftSnapshot, startDraft } from '../../../shared/cueDraft'
-import { clearActionUndo, nextStepAt, pushActionUndo } from './actionUndo'
+import { clearActionUndo, nextStepAt, pushActionUndo, queueUndo } from './actionUndo'
 import { forgetAutoSavedGrid, keepAutoSavedGrid } from './autoSavedGrid'
 import { markNewSteps, markOfStep } from './cueStepMarks'
-import { openCueUndo, redoLastStep, type TagUndo, undoLastStep } from './cueUndo'
+import { openCueUndo, redoLastStep, showDraftSteps, type TagUndo, undoLastStep } from './cueUndo'
 
 afterEach(clearActionUndo)
 afterEach(() => forgetAutoSavedGrid())
@@ -78,24 +78,57 @@ describe('⌘Z in the cue editor over the tags', () => {
 })
 
 describe('⌘Z in the cue editor over the grid Auto saved', () => {
+  const SAVED = {
+    contentId: '103',
+    path: '/m/g.wav',
+    label: 'Gowan',
+    flowId: 'mine',
+    grid: { bpm: 120, anchorMs: 0 },
+    cues: [],
+    left: { grid: { bpm: 120, anchorMs: 0 }, cues: [] },
+  }
+  // A Reviewed, then the grid Auto laid, and two ⌘Z waiting while it leaves the draft for the
+  // program: one is for the grid and the other for the Reviewed, whatever the program answers.
+  const twoWaiting = () => {
+    const reviewed = vi.fn()
+    const cues = opened()
+    pushActionUndo({ undo: reviewed })
+    const laid = cueStep()
+    showDraftSteps(cues, [laid], [])
+    queueUndo(() => new Promise(() => {}))
+    const presses = [nextStepAt(), nextStepAt()]
+    showDraftSteps(cues, [], [])
+    return { cues, laid, reviewed, presses }
+  }
+
+  it('counts it once when the program takes it, so the second of two presses goes on', () => {
+    const { cues, laid, reviewed, presses } = twoWaiting()
+    keepAutoSavedGrid(SAVED, markOfStep(laid))
+    undoLastStep(cues, presses[0])
+    expect(cues.unsave).toHaveBeenCalledOnce()
+    expect(reviewed).not.toHaveBeenCalled()
+    forgetAutoSavedGrid()
+    undoLastStep(cues, presses[1])
+    expect(reviewed).toHaveBeenCalledOnce()
+  })
+
+  it('takes the step back when the program turns it down and it returns to the draft', () => {
+    const { cues, laid, reviewed, presses } = twoWaiting()
+    showDraftSteps(cues, [laid], [])
+    undoLastStep(cues, presses[0])
+    expect(cues.back).toHaveBeenCalledOnce()
+    showDraftSteps(cues, [], [cueStep()])
+    undoLastStep(cues, presses[1])
+    expect(reviewed).toHaveBeenCalledOnce()
+  })
+
   // The program took the grid before the editor was drawn on it: going back in the draft alone
   // would leave the grid in the program.
   it('takes back the save while the editor still draws the step it saved', () => {
     const cues = opened()
     const laid = cueStep()
     cues.past = [laid]
-    keepAutoSavedGrid(
-      {
-        contentId: '103',
-        path: '/m/g.wav',
-        label: 'Gowan',
-        flowId: 'mine',
-        grid: { bpm: 120, anchorMs: 0 },
-        cues: [],
-        left: { grid: { bpm: 120, anchorMs: 0 }, cues: [] },
-      },
-      markOfStep(laid),
-    )
+    keepAutoSavedGrid(SAVED, markOfStep(laid))
     undoLastStep(cues, nextStepAt())
     expect(cues.unsave).toHaveBeenCalledOnce()
     expect(cues.back).not.toHaveBeenCalled()

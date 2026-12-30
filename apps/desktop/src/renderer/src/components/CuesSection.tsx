@@ -195,6 +195,7 @@ import {
   autoSaveIsNext,
   type CueUndo,
   redoLastStep,
+  showDraftSteps,
   type TagUndo,
   undoLastStep,
 } from '../lib/cueUndo'
@@ -1026,8 +1027,7 @@ function Editing({
   useLayoutEffect(() => {
     markNewSteps(state.past)
     markNewSteps(state.future)
-    cueUndo.past = state.past
-    cueUndo.future = state.future
+    showDraftSteps(cueUndo, state.past, state.future)
   }, [cueUndo, state.past, state.future])
   const jumping = useRef(false)
   // Anything the DJ does besides the jump itself (a button, a key, undo, a cue) leaves the
