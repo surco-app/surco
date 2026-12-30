@@ -41,7 +41,6 @@ describe('normalizeEditorSections', () => {
     expect(ids).toEqual([
       'library',
       'form',
-      'otherTags',
       'properties',
       'quality',
       'cues',
@@ -50,13 +49,15 @@ describe('normalizeEditorSections', () => {
       'declick',
       'normalize',
       'output',
+      'otherTags',
     ])
   })
 
-  // The file name is the output's name, so it reads best right above the Convert
-  // button — audio sections (quality, normalization) group together above it.
-  it('ships the file name as the last section by default', () => {
-    expect(DEFAULT_EDITOR_SECTIONS.at(-1)?.id).toBe('output')
+  // The third-party tags arrive with the file's full read, a second after the rest of the
+  // editor, and most tracks carry none: anywhere but last they pushed what was under them down.
+  // The file name, which names the output, closes the sections every track has.
+  it('ships Other Metadata last, right below the file name', () => {
+    expect(DEFAULT_EDITOR_SECTIONS.slice(-2).map((s) => s.id)).toEqual(['output', 'otherTags'])
   })
 
   it('keeps the stored order and open flags for known sections', () => {
@@ -73,7 +74,6 @@ describe('normalizeEditorSections', () => {
     expect(normalizeEditorSections(stored)).toEqual([
       { id: 'library', open: true },
       { id: 'form', open: true },
-      { id: 'otherTags', open: false },
       { id: 'normalize', open: false },
       { id: 'output', open: true },
       { id: 'quality', open: false },
@@ -82,6 +82,7 @@ describe('normalizeEditorSections', () => {
       { id: 'matching', open: true },
       { id: 'trim', open: false },
       { id: 'declick', open: false },
+      { id: 'otherTags', open: false },
     ])
   })
 
@@ -93,7 +94,6 @@ describe('normalizeEditorSections', () => {
     expect(ids).toEqual([
       'library',
       'form',
-      'otherTags',
       'properties',
       'quality',
       'cues',
@@ -102,19 +102,16 @@ describe('normalizeEditorSections', () => {
       'declick',
       'normalize',
       'output',
+      'otherTags',
     ])
   })
 
-  // Other Metadata sits in the metadata group right after the form; a store predating it
-  // must receive it there, not appended below File Name.
-  it('inserts otherTags after the form in a store that predates it', () => {
+  it('inserts otherTags last in a store that predates it', () => {
     const result = normalizeEditorSections([
       { id: 'form', open: true },
       { id: 'properties', open: false },
     ])
-    const ids = result.map((s) => s.id)
-    expect(ids).toContain('otherTags')
-    expect(ids.indexOf('otherTags')).toBe(ids.indexOf('form') + 1)
+    expect(result.at(-1)?.id).toBe('otherTags')
   })
 
   // Folded by default, and it renders nothing when the track carries no foreign tags,
@@ -183,7 +180,6 @@ describe('normalizeEditorSections', () => {
     expect(ids).toEqual([
       'library',
       'form',
-      'otherTags',
       'properties',
       'quality',
       'cues',
@@ -192,6 +188,7 @@ describe('normalizeEditorSections', () => {
       'declick',
       'normalize',
       'output',
+      'otherTags',
     ])
   })
 

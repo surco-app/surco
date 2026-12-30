@@ -69,6 +69,8 @@ export interface TrackItem extends TrackOrigin {
   // The failed read found no file at the path: moved or deleted since the row was listed.
   metaFileMissing?: boolean
   metaPartial?: boolean
+  // The full read that brings a partial row its artwork failed: the editor stops waiting for it.
+  artUnreadable?: boolean
   // Set when the quality sweep could not measure this file (ffmpeg refused it, the
   // mount went away mid-run). The sweep used to report only how many failed, which
   // named none of them: with six hundred rows, "12 could not be analyzed" left the

@@ -141,7 +141,10 @@ export function CoverPicker({
         : tr('editor.coversSome', { count: carried.length, total: selectedTracks?.length ?? 0 })
   // Until the tags are read Surco doesn't know whether the file carries artwork, so the
   // well waits as a placeholder instead of inviting the user to add a cover it may have.
-  const readingTags = !isMulti && !!item.loadingMeta
+  // A library row is read first without its artwork, and the rest follows a second later.
+  const artOnItsWay =
+    !!item.metaPartial && !item.artUnreadable && !item.coverRemoved && !displayCover
+  const readingTags = !isMulti && (!!item.loadingMeta || artOnItsWay)
   const handoff = useSkeletonHandoff(readingTags, true)
   const [coverDragging, setCoverDragging] = useState(false)
   const [lightboxOpen, setLightboxOpen] = useState(false)

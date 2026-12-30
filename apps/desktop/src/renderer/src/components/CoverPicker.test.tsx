@@ -365,6 +365,28 @@ describe('CoverPicker while the tags are read', () => {
     expect(screen.queryByText('Drag or click to add artwork')).not.toBeInTheDocument()
   })
 
+  // A library row is read first without its artwork: for a second every track of the library
+  // asked for a cover it had, and the cover then pushed its size line down.
+  it('waits for the artwork of a row read without it, instead of asking for one', () => {
+    renderPicker({ metaPartial: true })
+    expect(screen.getByTestId('cover-skeleton')).toBeInTheDocument()
+    expect(screen.queryByTestId('cover-pick')).not.toBeInTheDocument()
+  })
+
+  it('shows the artwork the library already gave while the file is still to be read', () => {
+    renderPicker({ metaPartial: true, coverUrl: 'data:image/png;base64,AA' })
+    expect(screen.queryByTestId('cover-skeleton')).not.toBeInTheDocument()
+    expect(screen.getByTestId('cover-preview')).toBeInTheDocument()
+  })
+
+  it('stops waiting for a file that cannot be read, or whose cover was taken off', () => {
+    renderPicker({ metaPartial: true, artUnreadable: true })
+    expect(screen.getByTestId('cover-pick')).toBeInTheDocument()
+    cleanup()
+    renderPicker({ metaPartial: true, coverRemoved: true })
+    expect(screen.getByTestId('cover-pick')).toBeInTheDocument()
+  })
+
   it('invites the user to add artwork once the read finds none', () => {
     renderPicker({ loadingMeta: false })
     expect(screen.queryByTestId('cover-skeleton')).not.toBeInTheDocument()

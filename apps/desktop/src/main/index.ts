@@ -394,10 +394,12 @@ import {
   migrateFindReplaceKey,
   migrateImportFields,
   migrateMixInBars,
+  migrateOtherTagsLast,
   migrateProviderDefaults,
   recordConversion,
   recordDonationOpened,
   recordStat,
+  runMigrations,
   sanitizeSettingsPatch,
   saveSettings,
   setConfigDir,
@@ -3862,12 +3864,18 @@ app.whenReady().then(() => {
       deckPcm: deckPcmStream,
     }),
   )
-  migrateProviderDefaults()
-  migrateBackupPolicy()
-  migrateBackupLimits()
-  migrateMixInBars()
-  migrateImportFields()
-  migrateFindReplaceKey()
+  runMigrations(
+    [
+      migrateProviderDefaults,
+      migrateBackupPolicy,
+      migrateBackupLimits,
+      migrateMixInBars,
+      migrateImportFields,
+      migrateOtherTagsLast,
+      migrateFindReplaceKey,
+    ],
+    (message) => log.warn(message),
+  )
   // Deletes any .tmp-* conversions left behind by a crash or force-quit in the previous
   // run. Once the window is up and in the background: those temps sit in the user's own
   // folders, and a stale NAS mount there used to hold the launch on a black screen.
@@ -3918,9 +3926,9 @@ app.whenReady().then(() => {
     const liveWindow = (): BrowserWindow | undefined =>
       BrowserWindow.getAllWindows().find((w) => !w.isDestroyed())
     wireUpdateDelivery(updater, liveWindow, (cb) =>
-      app.on('browser-window-created', (_e, newWin) =>
-        newWin.webContents.once('did-finish-load', () => cb(newWin)),
-      ),
+      // Asked by the page once it listens: it draws after its language loads, which the end of
+      // the load does not wait for, and a version sent before that was lost.
+      ipcMain.on('update:listening', (e) => cb({ webContents: e.sender })),
     )
     const showUpToDate = (): void => {
       const target = liveWindow()

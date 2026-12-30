@@ -5,6 +5,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { QueuedCues, TrackCues } from '../../../shared/types'
 import '../i18n'
+import { stubApi } from '../test/api'
 import { PhraseCountRow } from './PhraseCountRow'
 
 afterEach(cleanup)
@@ -50,6 +51,24 @@ describe('PhraseCountRow', () => {
   it('shows the phrases between the CALLs so the DJ can pair tracks without loading them', () => {
     renderRow(read([0, 64, 304, 564].map(callAt)), '')
     expect(screen.getByTestId('phrase-count-value')).toHaveTextContent('2 - 7 (16) - 8 (4)')
+  })
+
+  // The row came in with the cues and pushed every section under it down on each track.
+  it('holds its place while a rekordbox track is read, and only there', () => {
+    const show = (contentId: string) =>
+      render(
+        <QueryClientProvider client={new QueryClient()}>
+          <PhraseCountRow contentId={contentId} comment="" onApply={vi.fn()} />
+        </QueryClientProvider>,
+      )
+    ;(window as unknown as { api: unknown }).api = stubApi({
+      cues: { trackCues: () => new Promise(() => {}), queued: () => new Promise(() => {}) },
+    })
+    show('7')
+    expect(screen.getByTestId('phrase-count-place')).toBeInTheDocument()
+    cleanup()
+    show('traktor:/m/a.mp3')
+    expect(screen.queryByTestId('phrase-count-place')).toBeNull()
   })
 
   // Only rekordbox keeps CALLs: asked for two on a Traktor track, the DJ placed them and the row

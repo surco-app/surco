@@ -1019,6 +1019,7 @@ export function useTrackLibrary({
       listLabel: s.title || base.fileName,
       loadingMeta: false,
       metaPartial: read.partial,
+      artUnreadable: undefined,
       // The pure read IS the file's state: everything staged on top of this
       // snapshot exists nowhere on disk, which is what the session store persists.
       // Stamped before the restored overlay below, so restored edits keep counting
@@ -1220,6 +1221,7 @@ export function useTrackLibrary({
       const read = await window.api.readMeta(path).catch(() => null)
       if (!read || read.failed) {
         unreadable.current.add(id)
+        enqueueMetaPatch(id, (t) => ({ ...t, artUnreadable: true }))
         return
       }
       unreadable.current.delete(id)
@@ -1239,6 +1241,7 @@ export function useTrackLibrary({
         return {
           ...t,
           metaPartial: false,
+          artUnreadable: undefined,
           foreignTags,
           ...art,
           ...(overReleased && { coverPicked: undefined }),

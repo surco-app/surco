@@ -32,7 +32,7 @@ function browser(overrides: Partial<DiscogsBrowser>): DiscogsBrowser {
     searchProgress: null,
     held: { count: 0, providers: [] },
     showHeld: vi.fn(),
-    choosingBest: false,
+    pinComing: false,
     loading: false,
     busy: false,
     searchPending: false,
@@ -928,10 +928,10 @@ describe('DiscogsPanel stable results', () => {
     expect(screen.queryByTestId('discogs-pending')).toBeNull()
   })
 
-  // The release the auto-match opens is the one the user came for: it has a fixed place at
-  // the top, held open while it is being chosen, so nobody scrolls to find it.
-  it('keeps the top slot while a suggestion is being chosen without calling it the best match before its match is confirmed', () => {
-    renderPanel(browser({ query: 'x', results: rows, choosingBest: true }))
+  // The release the track already carries is on its way to the top: its place is held, so the
+  // rows under it do not move when it lands.
+  it('keeps the top slot for the stored release on its way without calling it the best match', () => {
+    renderPanel(browser({ query: 'x', results: rows, pinComing: true }))
     const slot = screen.getByTestId('best-match-slot')
     expect(slot).not.toHaveTextContent('Best match')
     expect(within(slot).getAllByTestId('skeleton-row')).toHaveLength(1)
@@ -940,10 +940,9 @@ describe('DiscogsPanel stable results', () => {
     )
   })
 
-  // A probe that finds nothing gives the slot back without touching the order, so the rows
-  // were left to jump up its height in one frame, seconds after the list had settled. They
-  // slide into the freed slot instead, as they do when the probe's pick reorders them.
-  it('slides the rows up into the top slot when the probe gives it back empty', () => {
+  // A stored release that fails to load gives the slot back without touching the order: the
+  // rows slide into it instead of jumping its height in one frame.
+  it('slides the rows up into the top slot when the stored release does not load', () => {
     const offsetTop = vi
       .spyOn(HTMLElement.prototype, 'offsetTop', 'get')
       .mockImplementation(function (this: HTMLElement) {
@@ -954,7 +953,7 @@ describe('DiscogsPanel stable results', () => {
     const animate = vi.fn()
     HTMLElement.prototype.animate = animate as unknown as HTMLElement['animate']
     try {
-      const { rerender } = renderPanel(browser({ query: 'x', results: rows, choosingBest: true }))
+      const { rerender } = renderPanel(browser({ query: 'x', results: rows, pinComing: true }))
       rerender(panel(browser({ query: 'x', results: rows })))
 
       const first = animate.mock.contexts.indexOf(screen.getAllByTestId('result-card')[0])
@@ -1067,9 +1066,7 @@ describe('DiscogsPanel while the pointer is over the results', () => {
   // unfolding its tracklist moved every row under a user about to click one, and the
   // click opened a different album. Nothing moves until the pointer leaves the list.
   it('holds the order and the auto-open until the pointer leaves', () => {
-    const { rerender } = renderPanel(
-      browser({ query: 'x', results: [a, b, c], choosingBest: true }),
-    )
+    const { rerender } = renderPanel(browser({ query: 'x', results: [a, b, c], pinComing: true }))
     fireEvent.pointerEnter(screen.getByTestId('discogs-results'))
     rerender(
       panel(
@@ -1706,14 +1703,14 @@ describe('DiscogsPanel keyboard answers without motion', () => {
   it('slides the cards when the best match settles on its own after a key', () => {
     const { animate, restore } = spyCards()
     try {
-      const { rerender } = renderPanel(browser({ query: 'x', results, choosingBest: true }))
+      const { rerender } = renderPanel(browser({ query: 'x', results, pinComing: true }))
       fireEvent.keyDown(window, { key: 'ArrowDown' })
       rerender(
         panel(
           browser({
             query: 'x',
             results: [results[2], results[0], results[1]],
-            choosingBest: false,
+            pinComing: false,
           }),
         ),
       )

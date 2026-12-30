@@ -11,19 +11,19 @@ interface DownloadEvents {
 // Capturing the launch window broke on macOS: ⌘W destroys it while the app (and the
 // updater) keep running, so every later "restart to update" toast went to a destroyed
 // webContents and releases passed silently. A version that lands while no window
-// exists is remembered and replayed to the next window that loads, so a re-check
+// exists is remembered and replayed to the next window that listens, so a re-check
 // that fires with the window closed still surfaces once the user comes back.
 export function wireUpdateDelivery(
   updater: DownloadEvents,
   liveWindow: () => UpdateTarget | undefined,
-  onWindowLoaded: (cb: (win: UpdateTarget) => void) => void,
+  onWindowListening: (cb: (win: UpdateTarget) => void) => void,
 ): void {
   let pending: string | null = null
   updater.on('update-downloaded', (info) => {
     pending = info.version
     liveWindow()?.webContents.send('update:downloaded', info.version)
   })
-  onWindowLoaded((win) => {
+  onWindowListening((win) => {
     if (pending) win.webContents.send('update:downloaded', pending)
   })
 }

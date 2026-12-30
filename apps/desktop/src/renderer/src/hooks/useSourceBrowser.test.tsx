@@ -1416,6 +1416,45 @@ describe('useSourceBrowser', () => {
     expect(result.current.tree?.[1].id).toBe('house')
   })
 
+  // Each row waited for its own count and came in on top, moving every playlist down under a
+  // pointer already on one.
+  it('shows All tracks, Recently added and Matching with the tree, before their counts are read', async () => {
+    const later: Record<string, (value: never) => void> = {}
+    const held = (name: string) =>
+      vi.fn(
+        () =>
+          new Promise<never>((done) => {
+            later[name] = done
+          }),
+      )
+    const { result } = setup({
+      dj: {
+        rekordbox: {
+          trackCount: held('all'),
+          recentCount: held('recent'),
+          matching: held('matching'),
+        },
+      },
+    })
+    act(() => result.current.selectSource('rekordbox'))
+    await waitFor(() => expect(result.current.tree).toBeDefined())
+    const ids = [ALL_TRACKS_ID, RECENTLY_ADDED_ID, MATCHING_ID, 'house']
+    expect(result.current.tree?.map((n) => n.id)).toEqual(ids)
+    expect(result.current.tree?.slice(0, 3).map((n) => n.count)).toEqual([
+      undefined,
+      undefined,
+      undefined,
+    ])
+    await act(async () => {
+      later.all(9 as never)
+      later.recent(3 as never)
+      later.matching([['1', '2']] as never)
+    })
+    await waitFor(() => expect(result.current.tree?.[0].count).toBe(9))
+    expect(result.current.tree?.map((n) => n.id)).toEqual(ids)
+    expect(result.current.tree?.slice(0, 3).map((n) => n.count)).toEqual([9, 3, 2])
+  })
+
   it.each(['rekordbox', 'engine', 'traktor'] as const)(
     'puts All tracks first in %s, the whole collection every other list is cut from, with Recently added right below',
     async (source) => {

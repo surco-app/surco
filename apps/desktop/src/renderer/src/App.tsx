@@ -5784,7 +5784,8 @@ export default function App(): React.JSX.Element {
       : undefined
   // The node is in the tree only while To review is shown in Settings and this program has
   // something in it: the grid block offers no way to a list that is not there.
-  const toReviewNode = browser.tree?.find((n) => n.id === TO_REVIEW_ID)
+  // The row stands in the tree before its tracks are read, with no count until then.
+  const toReviewNode = browser.tree?.find((n) => n.id === TO_REVIEW_ID && n.count !== undefined)
   const inToReview = browser.playlist?.id === TO_REVIEW_ID
   const showGridReview = useStableCallback(() => {
     if (toReviewNode) selectPlaylist(toReviewNode, [])

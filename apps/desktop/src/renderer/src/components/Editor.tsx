@@ -682,7 +682,16 @@ export const Editor = memo(function Editor({
   const [narrow, setNarrow] = useState(false)
   useLayoutEffect(() => {
     const el = scrollRef.current
-    if (!el || typeof ResizeObserver === 'undefined') return
+    if (!el) return
+    // The observer first answers after the paint, and the editor mounts anew on each track: the
+    // header drew its words for a frame before dropping them.
+    const { paddingLeft, paddingRight } = getComputedStyle(el)
+    const width =
+      el.clientWidth -
+      (Number.parseFloat(paddingLeft) || 0) -
+      (Number.parseFloat(paddingRight) || 0)
+    if (el.clientWidth > 0) setNarrow(width < NARROW_EDITOR_PX)
+    if (typeof ResizeObserver === 'undefined') return
     const ro = new ResizeObserver(([entry]) =>
       setNarrow(entry.contentRect.width < NARROW_EDITOR_PX),
     )

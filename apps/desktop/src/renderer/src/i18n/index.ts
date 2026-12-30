@@ -116,7 +116,7 @@ i18n.changeLanguage = ((lng?: string, callback?: (error: unknown, t: unknown) =>
 
 // A non-English OS locale must still end up in its own language, not stuck on the
 // English first paint forever — load it once init's synchronous English resources
-// are in place. This is the one cold-start case that may briefly flash English.
+// are in place. main.tsx draws nothing until the saved language is in (startLanguage.ts).
 if (language !== 'en') void i18n.changeLanguage(language)
 
 export default i18n
