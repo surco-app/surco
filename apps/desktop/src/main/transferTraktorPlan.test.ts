@@ -69,7 +69,11 @@ const silent: Names = async (mounts) => ({ names: {}, silent: mounts })
 // Llevar from rekordbox to Traktor with the real plan, run and Traktor writer, on a collection
 // in a temporary file. Each step asks the disk names on its own, as the app does: the plan,
 // the writer's batches, and the run's lookups (the cues step).
-function llevar(start: string, names: { plan: Names; batch: Names; run: Names }) {
+function llevar(
+  start: string,
+  names: { plan: Names; batch: Names; run: Names },
+  source: TrackCues = SOURCE_CUES,
+) {
   const file = join(mkdtempSync(join(tmpdir(), 'surco-transfer-plan-')), 'collection.nml')
   let nml = start
   writeFileSync(file, nml)
@@ -97,7 +101,7 @@ function llevar(start: string, names: { plan: Names; batch: Names; run: Names })
       p,
       {
         trackCues: async (id: string) =>
-          p === 'rekordbox' ? SOURCE_CUES : readTraktorTrackCues(nml, id),
+          p === 'rekordbox' ? source : readTraktorTrackCues(nml, id),
       },
     ]),
   )
@@ -232,5 +236,42 @@ describe('Llevar a Traktor when a disk does not say its name', () => {
         .filter((e) => e.file)
         .map((e) => e.volume),
     ).toEqual(['BACKUP', 'USB'])
+  })
+})
+
+describe('Llevar onto a track Traktor already holds with work of its own', () => {
+  const cue = (type: number, start: number, hotcue: number, grid = '') =>
+    `<CUE_V2 NAME="n.n." DISPL_ORDER="0" TYPE="${type}" START="${start}.000000" LEN="0.000000" REPEATS="-1" HOTCUE="${hotcue}">${grid}</CUE_V2>`
+  const marker = (start: number) => cue(4, start, -1, '<GRID BPM="120.000000"></GRID>')
+  const holding = (...cues: string[]) =>
+    nmlWith(entry('z.flac', '/:m/:', 'USB', 'u1').replace('</ENTRY>', `${cues.join('')}</ENTRY>`))
+  const source: TrackCues = {
+    ...SOURCE_CUES,
+    grid: Array.from({ length: 64 }, (_, i) => ({ ms: 40 + i * 500, beat: (i % 4) + 1 })),
+    cues: [
+      { id: 'a', ms: 4040, kind: 1, color: 22 },
+      { id: 'b', ms: 8040, kind: 2, color: 22 },
+    ],
+  }
+  const names = { plan: named, batch: named, run: named }
+
+  // Traktor's writer refuses a set that drops a loop, or a grid over several markers: the DJ
+  // pressed Llevar and not one cue of the track arrived.
+  it('brings the cues that fit and leaves the loop on its pad', async () => {
+    const run = llevar(holding(marker(0), cue(5, 2000, 2)), names, source)
+    await run.go()
+    expect(run.events.at(-1)).toMatchObject({ phase: 'done', refused: [] })
+    expect(run.nml()).toContain('TYPE="5" START="2000.000000"')
+    expect(run.nml()).toContain('START="4040.000000"')
+    expect(run.nml()).not.toContain('START="8040.000000"')
+  })
+
+  it('brings the cues to a track with several grid markers and leaves every marker', async () => {
+    const run = llevar(holding(marker(0), marker(60000)), names, source)
+    const planned = await run.go()
+    expect(planned.warnings.noGrid).toEqual([NEW])
+    expect(run.events.at(-1)).toMatchObject({ phase: 'done', refused: [] })
+    expect(run.nml()).toContain('START="4040.000000"')
+    expect(run.nml().match(/TYPE="4"/g)).toHaveLength(2)
   })
 })

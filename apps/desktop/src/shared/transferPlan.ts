@@ -1,7 +1,13 @@
-import type { WantedCue } from './cueRules'
+import type { ExistingCue, WantedCue } from './cueRules'
 import { CUE_SLOTS } from './cueSlots'
 import type { DjProgram } from './djProgram'
-import { type EditableGrid, editableGridOf, SAME_CLOCK_FILE } from './gridEdit'
+import {
+  type EditableGrid,
+  editableGridOf,
+  GRID_BPM_MAX,
+  GRID_BPM_MIN,
+  SAME_CLOCK_FILE,
+} from './gridEdit'
 import { TRAKTOR_BUILT_IN } from './traktorContent'
 import type { SourceNode, TrackCueRow, TrackCues } from './types'
 
@@ -100,7 +106,10 @@ export interface TransferInput {
   playlists: TransferPlaylist[]
   inDestination: Map<
     string,
-    { contentId: string; fingerprint: string; gridFingerprint: string; analysed: boolean }
+    Pick<
+      TrackCues,
+      'contentId' | 'fingerprint' | 'gridFingerprint' | 'analysed' | 'cues' | 'severalGridMarkers'
+    >
   >
   ambiguous: Set<string>
   existingPlaylists: Set<string>
@@ -163,16 +172,20 @@ export interface TransferPlan {
 
 // Only rekordbox has CALLs among the destinations; a Traktor cue without a pad arrives as
 // kind 0 and becomes one there. rekordbox shows only its first CALLs by time, so the rest are
-// counted instead of written. Loops do not travel: WantedCue has no length.
+// counted instead of written. Loops do not travel: WantedCue has no length. The ones the
+// destination holds stay where they are, since its writers refuse a set without them, and a cue
+// that wanted their place is one that does not fit.
 export function carryCues(
   cues: TrackCueRow[],
   to: DjProgram,
   shiftMs: number,
+  held: ExistingCue[] = [],
 ): { wanted: WantedCue[]; calls: number; slots: number } {
+  const loops = held.filter((c) => c.loop)
   const wanted: WantedCue[] = []
   let calls = 0
   let slots = 0
-  let keptCalls = 0
+  let keptCalls = loops.filter((l) => l.kind === 0).length
   const callLimit = to === 'rekordbox' ? (CUE_SLOTS[to].calls ?? Number.POSITIVE_INFINITY) : 0
   for (const cue of [...cues].sort((a, b) => a.ms - b.ms)) {
     if (cue.loop) continue
@@ -181,30 +194,38 @@ export function carryCues(
       continue
     }
     if (cue.kind === 0) keptCalls++
-    if (cue.kind !== 0 && !CUE_SLOTS[to].kinds.includes(cue.kind)) {
+    const fits = CUE_SLOTS[to].kinds.includes(cue.kind) && !loops.some((l) => l.kind === cue.kind)
+    if (cue.kind !== 0 && !fits) {
       slots++
       continue
     }
     // Rounded as seratoCuesWrite rounds a cue moved onto another clock.
     wanted.push({ ms: Math.max(0, Math.round(cue.ms + shiftMs)), kind: cue.kind, color: cue.color })
   }
+  wanted.push(...loops.map(({ id, ms, kind, color }) => ({ id, ms, kind, color })))
   return { wanted, calls, slots }
 }
 
+// A writer refuses the grid outside these tempos, and with it the cues it came with.
+const tempoTaken = (grid: EditableGrid): boolean =>
+  [grid, ...(grid.zones ?? [])].every(({ bpm }) => bpm >= GRID_BPM_MIN && bpm <= GRID_BPM_MAX)
+
 // The source's grid travels, since the source's cues sit on it. Serato's and VirtualDJ's
 // writers refuse any grid, so nothing is said about it there. Traktor and Engine refuse tempo
-// changes, and Engine's clock is only known for files without a codec offset.
+// changes, Traktor also a track where it holds several grid markers (fixed), and Engine's clock
+// is only known for files without a codec offset.
 function carryGrid(
   path: string,
   cues: TrackCues,
   to: DjProgram,
   shiftMs: number,
+  fixed: boolean,
 ): { grid?: EditableGrid; warn: boolean } {
   if (to === 'serato' || to === 'virtualdj') return { warn: false }
-  if (!cues.analysed) return { warn: true }
+  if (!cues.analysed || fixed) return { warn: true }
   if (to === 'engine' && !SAME_CLOCK_FILE.test(path)) return { warn: true }
   const grid = editableGridOf(cues.grid.map((b) => ({ ...b, ms: b.ms + shiftMs })))
-  if (!grid) return { warn: true }
+  if (!grid || !tempoTaken(grid)) return { warn: true }
   if (grid.zones && (to === 'traktor' || to === 'engine')) return { warn: true }
   return { grid, warn: false }
 }
@@ -286,12 +307,18 @@ export function transferPlanner(input: TransferInput): {
       return
     }
     const shiftMs = source.leadTo - source.leadFrom
-    const { wanted, calls, slots } = carryCues(source.cues.cues, to, shiftMs)
+    const { wanted, calls, slots } = carryCues(source.cues.cues, to, shiftMs, there?.cues)
     plan.warnings.calls += calls
     plan.warnings.slots += slots
     if (calls > 0) plan.warnings.callsIn.push(source.path)
     if (slots > 0) plan.warnings.slotsIn.push(source.path)
-    const carriedGrid = carryGrid(source.path, source.cues, to, shiftMs)
+    const carriedGrid = carryGrid(
+      source.path,
+      source.cues,
+      to,
+      shiftMs,
+      there?.severalGridMarkers === true,
+    )
     const grid = takes.grid ? carriedGrid.grid : undefined
     if (carriedGrid.warn || (carriedGrid.grid && !grid)) plan.warnings.noGrid.push(source.path)
     const carried: CarriedTrack = { path: source.path, wanted, ...(grid ? { grid } : {}) }
