@@ -1884,6 +1884,15 @@ describe('Field in the heading', () => {
     <Field name="title" label="Title" value="" onChange={vi.fn()} heading="title" {...over} />
   )
 
+  // What the cover draws on the title's button line looks for this mark to leave it free.
+  it('marks its row as the one of the title', () => {
+    render(heading())
+    expect(screen.getByTestId('field-title').closest('[data-field-row]')).toHaveAttribute(
+      'data-heading',
+      'title',
+    )
+  })
+
   it('shows its name in grey while it is empty, and keeps it as its accessible name', () => {
     render(heading())
     expect(screen.getByTestId('field-title')).toHaveAttribute('placeholder', 'Title')

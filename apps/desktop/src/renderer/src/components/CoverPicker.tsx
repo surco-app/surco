@@ -583,10 +583,11 @@ export function CoverPicker({
       )}
       {/* From 17rem up they go on one line over the title, in the room it keeps at its top and in
           line with its text, so nothing hides the artwork. Out of the flow, neither the size
-          landing nor a release with more images moves the form. */}
+          landing nor a release with more images moves the form. Only the arrows take the pointer:
+          the rest of the line is the title's. */}
       <div
         data-testid="cover-tools"
-        className="flex min-w-0 flex-col items-start gap-1.5 @[17rem]:absolute @[17rem]:top-0 @[17rem]:left-full @[17rem]:z-10 @[17rem]:ml-[19px] @[17rem]:h-6 @[17rem]:w-max @[17rem]:flex-row @[17rem]:items-center @[17rem]:gap-2"
+        className="flex min-w-0 flex-col items-start gap-1.5 @[17rem]:pointer-events-none @[17rem]:absolute @[17rem]:top-0 @[17rem]:left-full @[17rem]:z-10 @[17rem]:ml-[19px] @[17rem]:h-6 @[17rem]:w-max @[17rem]:flex-row @[17rem]:items-center @[17rem]:gap-2"
       >
         {!displayCover && !coversLabel && !readingTags && (
           <p aria-hidden="true" className="text-xs text-fg-faint @[17rem]:hidden">
@@ -596,7 +597,7 @@ export function CoverPicker({
         {stepsCovers && (
           <div
             data-testid="cover-image-picker"
-            className="flex items-center gap-2 @[17rem]:-ml-1.5 @[17rem]:gap-0.5"
+            className="flex items-center gap-2 @[17rem]:pointer-events-auto @[17rem]:-ml-1.5 @[17rem]:gap-0.5"
           >
             <button
               type="button"
@@ -646,7 +647,7 @@ export function CoverPicker({
             data-testid="cover-resolution"
             // The title's own buttons show at the end of this line while it is pointed at or
             // written in. Below 24rem the size reaches them, so it leaves them the room.
-            className="flex min-h-[1lh] items-center gap-1.5 whitespace-nowrap text-label @[17rem]:pointer-events-none @[17rem]:transition-opacity @[17rem]:@max-[24rem]:in-[[data-cover-card]:has([data-field-row]:is(:hover,:focus-within)_[data-heading=title])]:opacity-0"
+            className="flex min-h-[1lh] items-center gap-1.5 whitespace-nowrap text-label @[17rem]:transition-opacity @[17rem]:@max-[24rem]:in-[[data-cover-card]:has([data-heading=title]:is(:hover,:focus-within))]:opacity-0"
           >
             {coverDims && (
               <>

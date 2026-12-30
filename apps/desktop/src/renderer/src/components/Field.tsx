@@ -777,6 +777,7 @@ export const Field = memo(function Field({
       // biome-ignore lint/a11y/noStaticElementInteractions: a pointer-only reach to the box inside, which the keyboard has of its own
       <div
         data-field-row
+        data-heading={heading}
         onMouseDown={focusRowField}
         className={`group ${readOnly ? '' : 'cursor-text'} ${
           wraps ? 'flex min-h-[78px] flex-col justify-end pt-6 compact:min-h-[74px]' : ''

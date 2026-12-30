@@ -1042,8 +1042,12 @@ describe('CoverPicker with its stepper beside the cover', () => {
   it('gives the size up to the title buttons in a narrow form', () => {
     show({ coverUrl: 'http://img/1.jpg' })
     const size = screen.getByTestId('cover-resolution')
-    expect(size).toHaveClass('@[17rem]:pointer-events-none')
-    expect(size.className).toMatch(/@max-\[24rem\]:in-\[.*:hover.*:focus-within.*\]:opacity-0/)
+    expect(size.className).toMatch(
+      /@max-\[24rem\]:in-\[.*\[data-heading=title\]:is\(:hover,:focus-within\).*\]:opacity-0/,
+    )
+    // The strip itself spans the size, so it is the one that has to let the pointer through.
+    expect(screen.getByTestId('cover-tools')).toHaveClass('@[17rem]:pointer-events-none')
+    expect(screen.getByTestId('cover-image-picker')).toHaveClass('@[17rem]:pointer-events-auto')
   })
 
   // Inside of them its clicks would land on the form behind.
