@@ -1233,6 +1233,27 @@ describe('the screen of a quick review', () => {
         expect(reviewRunNow()?.decided).toEqual({ '101': 'left' })
       })
 
+      it('leaves an Accept pressed meanwhile without effect, as the track is decided', async () => {
+        arrive(item('101', { kind: 'split' }, PROPOSAL), { more: [item('102', { kind: 'split' })] })
+        await maximize()
+        await enabled('review-run-accept')
+        let answer = (): void => {}
+        const accept = vi.mocked(window.api.gridReviews.accept)
+        accept.mockImplementationOnce(
+          () =>
+            new Promise<boolean>((resolve) => {
+              answer = () => resolve(true)
+            }),
+        )
+        key('d')
+        await waitFor(() => expect(accept).toHaveBeenCalledOnce())
+        key('a')
+        await settled()
+        expect(window.api.cues.save).not.toHaveBeenCalled()
+        await act(async () => answer())
+        await waitFor(() => expect(reviewRunNow()?.decided).toEqual({ '101': 'left' }))
+      })
+
       it('takes nothing older back when it could not be written', async () => {
         const { answer } = await leaving()
         undoKey()

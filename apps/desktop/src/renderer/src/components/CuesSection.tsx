@@ -3195,11 +3195,14 @@ function Editing({
     pending: pending(c),
     locked: state.locked.includes(c.key),
   }))
+  // An Accept still saving is the track's decision already, and so is a Leave still being written.
+  const leavingRef = useRef<string | null>(null)
   const acceptReviewed = async () => {
     if (!reviewAcceptable || !reviewProposal || !reviewing || !reviewHere?.was) return
     const { grid: next, verdict } = reviewProposal
     const { was, cues: wasCues, beats } = reviewHere
     const contentId = reviewing.contentId
+    if (leavingRef.current === contentId) return
     const before = { grid: was, beats, moveMs: gridMoveMs(was, next, read.durationMs) }
     const savingKey = reviewKey as string
     keepRunSaving(savingKey, true)
@@ -3224,8 +3227,6 @@ function Editing({
       keepRunSaving(savingKey, false)
     }
   }
-  // An Accept still saving is the track's decision already, and so is a Leave still being written.
-  const leavingRef = useRef<string | null>(null)
   const leaveReviewed = async () => {
     if (!reviewing || reviewDecided !== undefined || savingRef.current || runSavingNow(reviewKey))
       return

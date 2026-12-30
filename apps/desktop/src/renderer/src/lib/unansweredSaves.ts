@@ -15,7 +15,10 @@ export const unansweredSave = (contentId: string): UnansweredSave | undefined =>
 
 // save ends once what came of it is told, so that whoever waits for the answer finds it.
 export function keepUnanswered(contentId: string, at: number, save: Promise<void>): Promise<void> {
-  const answered = save.finally(() => unanswered.delete(contentId))
+  const answered = save.finally(() => {
+    // A later save of the track may have taken its place.
+    if (unanswered.get(contentId)?.answered === answered) unanswered.delete(contentId)
+  })
   unanswered.set(contentId, { at, answered })
   return answered
 }
