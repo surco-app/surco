@@ -3,6 +3,7 @@ import { resolve } from 'node:path'
 import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
 import { defineConfig, type Plugin } from 'vite'
+import type {} from 'vite-react-ssg'
 
 type Locale = {
   nav: { languageOffer: unknown }
@@ -29,7 +30,14 @@ export function jsonDigests(): Plugin {
   }
 }
 
+// vite-react-ssg preloads every font the bundle names, alphabets the site never uses included.
+export const keepLatinFonts = (html: string) =>
+  html.replace(/<link rel="preload" as="font"[^>]*>/g, (link) =>
+    /geist(-mono)?-latin-wght/.test(link) ? link : '',
+  )
+
 export default defineConfig({
+  ssgOptions: { onPageRendered: (_, html) => keepLatinFonts(html) },
   plugins: [jsonDigests(), react(), tailwindcss()],
   // The site draws shared cue flows with the desktop's own code. The website never has the
   // private grid engine, so it gets the basic one.
