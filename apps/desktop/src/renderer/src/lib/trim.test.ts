@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { detectOnsets, detectTrim, pairOnsets, refineOnset, trimThresholdDb } from './trim'
+import {
+  detectOnsets,
+  detectTrim,
+  pairOnsets,
+  refineOnset,
+  silentEnds,
+  trimThresholdDb,
+} from './trim'
 
 // 200 buckets over 100 s → 0.5 s per bucket, coarse but plenty for a suggestion
 // the user refines with the handles.
@@ -173,5 +180,19 @@ describe('pairOnsets', () => {
     )
     expect(Math.abs(music(a) - music(b))).toBeLessThanOrEqual(2)
     expect((b?.startSec ?? 0) - (a?.startSec ?? 0)).toBeCloseTo(5, 0)
+  })
+})
+
+// What the row says before the DJ opens the track: how long each end is, not where the cut falls.
+describe('silentEnds', () => {
+  it('gives how long the silence of each end lasts', () => {
+    const ends = silentEnds(wave((sec) => (sec >= 10 && sec < 80 ? MUSIC : NOISE)))
+    expect(ends?.start).toBeCloseTo(9.9, 1)
+    expect(ends?.end).toBeCloseTo(19.9, 1)
+  })
+
+  it('names only the end that has silence, and nothing of a track cut close', () => {
+    expect(silentEnds(wave((sec) => (sec >= 10 ? MUSIC : NOISE)))).toEqual({ start: 9.9 })
+    expect(silentEnds(wave(() => MUSIC))).toBeUndefined()
   })
 })

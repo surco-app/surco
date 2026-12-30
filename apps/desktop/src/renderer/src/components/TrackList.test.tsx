@@ -55,6 +55,7 @@ import {
   MARK_DOT_PX,
   MARK_GAP_PX,
   MARK_ICON_PX,
+  NOTE_ARROW_GAP_PX,
   SPARK_ROOM_PX,
   type TitleMark,
   type TitleMarkFacts,
@@ -1277,6 +1278,43 @@ describe('TrackList', () => {
     const note = screen.getByTestId('track-note')
     expect(note).toHaveAccessibleName(sentence)
     expect(note).not.toHaveTextContent(sentence)
+  })
+
+  // Which end the seconds are cut from is the whole point of the note, and the arrow alone says it.
+  it('puts the arrow of the end each silence note is about on its outer side, and names the end', () => {
+    renderList([track({ id: 'a', inputPath: '/music/a.mp3', fileName: 'a' })], null, [], {
+      noteOf: () => [
+        { text: '2,1 s', title: '2,1 s de silencio al inicio', side: 'start', soft: true },
+        { text: '8,4 s', title: '8,4 s de silencio al final', side: 'end', soft: true },
+      ],
+    })
+    const [start, end] = screen.getAllByTestId('track-note')
+    expect(start).toHaveAccessibleName('2,1 s de silencio al inicio')
+    expect(end).toHaveAccessibleName('8,4 s de silencio al final')
+    expect(within(start).getByTestId('note-side-start').nextSibling).toHaveTextContent('2,1 s')
+    expect(within(end).getByTestId('note-side-end').previousSibling).toHaveTextContent('8,4 s')
+  })
+
+  // The silence of both ends is wider than the room a list at its narrowest leaves, 300 px, and
+  // the format was pushed out of the row. The figures are what the filter is asked for, so the
+  // format is what steps aside, and only on the rows with two notes.
+  it('lets the format give way to the notes of both ends in a narrow list', () => {
+    const side = (end: 'start' | 'end') => ({
+      text: '9,9 s',
+      title: end,
+      side: end,
+      soft: true as const,
+    })
+    renderList(
+      ['both', 'one'].map((id) => track({ id, inputPath: `/music/${id}.mp3`, fileName: id })),
+      null,
+      [],
+      { noteOf: (t) => (t.id === 'both' ? [side('start'), side('end')] : [side('start')]) },
+    )
+    const [both, one] = screen.getAllByTestId('track-format-slot')
+    expect(both).toHaveClass('@max-[16.5rem]:hidden')
+    expect(both.closest('.\\@container')).not.toBeNull()
+    expect(one).not.toHaveClass('@max-[16.5rem]:hidden')
   })
 
   it('draws no cue flags on the wave of a row whose program analysed another audio', () => {
@@ -3845,13 +3883,10 @@ describe('TrackList row state for screen readers', () => {
 })
 
 describe('TrackList review spark', () => {
-  // Measured from the row's right edge it landed on the key, whose pill came to stand there: it
-  // is tied to the room the line keeps for it, which no other mark can fold away.
-  it('ties the spark to a room of its own between the marks and the key', () => {
+  // Among the marks it folded away with them on a narrow row, and the spark lost its place.
+  it('keeps the room of the spark out of the marks that fold, before the key', () => {
     renderList([track({ id: 'a', matchReview: true, meta: { key: '11B' } })])
-    const room = screen.getByTestId('track-review-room')
-    expect(room).toHaveClass('[anchor-name:--review-room]')
-    expect(screen.getByTestId('track-match-review')).toHaveClass('[position-anchor:--review-room]')
+    const room = screen.getByTestId('track-spark-room')
     expect(screen.getByTestId('track-marks')).not.toContainElement(room)
     expect(room.compareDocumentPosition(screen.getByTestId('track-key-slot'))).toBe(
       Node.DOCUMENT_POSITION_FOLLOWING,
@@ -3867,6 +3902,22 @@ describe('TrackList review spark', () => {
     const spark = screen.getByTestId('track-match-review')
     expect(row).not.toContainElement(spark)
     expect(row.parentElement).toContainElement(spark)
+  })
+
+  // Placed by an offset from the row's right edge it went stale as the line gained columns and
+  // sat over the key, where a click on the key accepted the match. Tied to the room the line
+  // keeps for it, it follows that room whatever stands to its right.
+  it('ties the spark to the room its own row keeps for it, not to the edge', () => {
+    renderList([track({ id: 'a', matchReview: true, matchConfidence: 0.7 })])
+    const row = screen.getByTestId('track-row')
+    const spark = screen.getByTestId('track-match-review')
+    expect(within(row).getByTestId('track-spark-room')).toHaveClass('[anchor-name:--review-spark]')
+    expect(spark).toHaveClass(
+      '[position-anchor:--review-spark]',
+      'left-[anchor(center)]',
+      'top-[anchor(center)]',
+    )
+    expect(screen.getByTestId('track-drag-a')).toHaveClass('[anchor-scope:--review-spark]')
   })
 })
 
@@ -5632,7 +5683,7 @@ describe('a row with more marks than its line holds', () => {
     renderList([track({ id: 'a', matchReview: true })], null, [], { player: true, columns: true })
     const box = screen.getByTestId('track-marks').parentElement
     expect(box).toHaveClass('overflow-x-clip')
-    expect(box).not.toContainElement(screen.getByTestId('track-review-room'))
+    expect(box).not.toContainElement(screen.getByTestId('track-spark-room'))
   })
 
   it('shows no +N while every mark fits', () => {
@@ -5807,6 +5858,22 @@ describe('title marks room', () => {
     expect(titleMarksIn(t, f).sort()).toEqual(drawn.sort())
   })
 
+  // The width measured from the note's words knows nothing of the arrow beside them, and a Title
+  // fitted without it cuts the last figure.
+  it('leaves room for the arrow of each silence note', () => {
+    const t = track({ id: 'a' })
+    const words = { text: '2,1 s', title: '' }
+    const plain = titleMarksOf(t, { ...bare, note: [words, words] }).tail
+    const sided = titleMarksOf(t, {
+      ...bare,
+      note: [
+        { ...words, side: 'start' },
+        { ...words, side: 'end' },
+      ],
+    }).tail
+    expect(sided - plain).toBe(2 * (MARK_ICON_PX + NOTE_ARROW_GAP_PX))
+  })
+
   // The marks take at most half the cell, so a short title with many marks still needs twice
   // their room or they fold behind +N.
   it('is the title plus its marks, or twice the marks when they would pass half the cell', () => {
@@ -5872,7 +5939,7 @@ describe('TrackList sides', () => {
     const side = within(row(0))
     expect(side.getByTestId('track-artist')).toHaveTextContent('2 tracks')
     expect(side.getByTestId('track-duration')).toHaveTextContent('14:21')
-    // Empty but there: the line ends where the other rows' do.
+    // Empty but there, so the columns before it stay in line with the other rows.
     expect(side.getByTestId('track-format-slot')).toBeEmptyDOMElement()
     expect(side.queryByTestId('track-quality-stripe')).toBeNull()
     expect(side.queryByTestId('track-status-badge')).toBeNull()

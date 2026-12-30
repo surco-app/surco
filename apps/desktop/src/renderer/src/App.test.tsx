@@ -24884,6 +24884,27 @@ describe('App metadata undo', () => {
     )
   })
 
+  // The filter gathers the tracks with silence to cut, and the DJ still had to open each one to
+  // know whether it was at the start or at the end, and how much.
+  it('says on each row of the silence filter how much is cut from which end, and on none outside it', async () => {
+    const peaks = Array.from({ length: 200 }, (_, i) => (i >= 20 && i < 180 ? 0.3 : 0.0005))
+    setApi({ waveform: vi.fn().mockResolvedValue({ peaks, rms: peaks, durationSec: 100 }) })
+    await renderApp()
+    const rows = await addTwoTracks()
+    fireEvent.click(rows[0])
+    fireEvent.click(await screen.findByRole('button', { name: i18n.t('trim.title') }))
+    fireEvent.click(await screen.findByTestId('quality-filter-trigger'))
+    fireEvent.click(screen.getByTestId('quality-filter-section-attention'))
+    const filter = await screen.findByTestId('quality-filter-silence')
+    await waitFor(() => expect(filter).not.toHaveAttribute('data-empty'))
+    expect(screen.queryByTestId('track-note')).toBeNull()
+    fireEvent.click(filter)
+    await waitFor(() => expect(screen.getAllByTestId('track-note')).toHaveLength(2))
+    const [start, end] = screen.getAllByTestId('track-note')
+    expect(start).toHaveAccessibleName(/9\.9.s of silence at the start/)
+    expect(end).toHaveAccessibleName(/9\.9.s of silence at the end/)
+  })
+
   it('ends a trim over a selection that cut nothing with a line and no ✓, since nothing was done', async () => {
     const peaks = Array.from({ length: 200 }, () => 0.3)
     setApi({ waveform: vi.fn().mockResolvedValue({ peaks, rms: peaks, durationSec: 100 }) })

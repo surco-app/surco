@@ -1,5 +1,7 @@
 import { useVirtualizer } from '@tanstack/react-virtual'
 import {
+  ArrowLeftFromLine,
+  ArrowRightFromLine,
   Check,
   ChevronRight,
   CircleAlert,
@@ -1003,12 +1005,16 @@ const TrackRow = memo(function TrackRow({
         : shown.artist || tr('trackList.noArtist')}
     </span>
   )
+  // Two notes in words, such as the silence of each end, do not fit beside the format in a list
+  // near its 300 px minimum. They are what the filter was opened for, so the format gives way.
+  const notes = [note ?? []].flat()
+  const twoNotes = notes.filter((n) => !n.icon).length > 1
   const formatSlot = (
     <span
       data-testid="track-format-slot"
-      className="flex w-[50px] shrink-0 text-center [&>*]:w-full [&>*]:justify-center"
+      className={`flex w-[50px] shrink-0 text-center [&>*]:w-full [&>*]:justify-center ${twoNotes ? '@max-[16.5rem]:hidden' : ''}`}
     >
-      {/* A side keeps the slot empty, so its line ends where the others do. */}
+      {/* A side keeps the slot empty, so its key stays in line with the rows around it. */}
       {isSide ? null : quality !== 'unanalyzed' ? (
         <QualityPill verdict={quality} format={format} label={tr(qualityLabel[quality])} />
       ) : t.analyzing ? (
@@ -1062,8 +1068,7 @@ const TrackRow = memo(function TrackRow({
   const markedAside =
     gridReview?.kind === 'aside' && gridReview.reason.kind === 'otherAudio' && reviewProgram
   // One mark per reason: the pill of the To review entry stands for the note of the same check.
-  const noteMark = [note ?? []]
-    .flat()
+  const noteMark = notes
     .filter((n) => !(markedAside && n.icon))
     .map((n, i) =>
       n.icon ? (
@@ -1077,6 +1082,29 @@ const TrackRow = memo(function TrackRow({
           }`}
         >
           <CircleAlert className="h-3 w-3" aria-hidden="true" />
+          <Tooltip label={n.title} align="end" scope="dot" />
+        </span>
+      ) : n.side ? (
+        <span
+          key={n.side}
+          data-testid="track-note"
+          role="img"
+          aria-label={n.title}
+          className={`group/dot relative flex shrink-0 items-center gap-1 tabular-nums text-xs ${
+            i === 0 ? 'ml-auto' : ''
+          } ${n.soft ? 'text-fg-muted' : 'text-warn'}`}
+        >
+          {n.side === 'start' && (
+            <ArrowRightFromLine
+              data-testid="note-side-start"
+              className="h-3 w-3"
+              aria-hidden="true"
+            />
+          )}
+          <span>{n.text}</span>
+          {n.side === 'end' && (
+            <ArrowLeftFromLine data-testid="note-side-end" className="h-3 w-3" aria-hidden="true" />
+          )}
           <Tooltip label={n.title} align="end" scope="dot" />
         </span>
       ) : (
@@ -1353,7 +1381,7 @@ const TrackRow = memo(function TrackRow({
       className={`group/dot press flex h-6 w-6 items-center justify-center text-warn ${
         columns
           ? 'pointer-events-auto -mr-1.5 justify-self-end'
-          : 'absolute top-[anchor(center)] left-[anchor(center)] -translate-x-1/2 -translate-y-1/2 [position-anchor:--review-room]'
+          : 'absolute left-[anchor(center)] top-[anchor(center)] -translate-x-1/2 -translate-y-1/2 [position-anchor:--review-spark]'
       }`}
     >
       <Spark />
@@ -1485,7 +1513,7 @@ const TrackRow = memo(function TrackRow({
               {gridMark}
               {marks}
             </span>
-            {reviewPending && <span data-testid="track-review-room" className="w-3 shrink-0" />}
+            {reviewPending && <span data-testid="track-spark-room" className="w-3 shrink-0" />}
           </span>
         )
       case 'artist':
@@ -1620,7 +1648,7 @@ const TrackRow = memo(function TrackRow({
         // content-visibility would otherwise cut it at this row's edge. Not while the row is
         // swiped aside: the margin opens on every side, and the slid row would show over the
         // list's padding.
-        className={`group relative min-h-0 [anchor-scope:--review-room] ${removing ? 'overflow-hidden' : ''} ${
+        className={`group relative min-h-0 [anchor-scope:--review-spark] ${removing ? 'overflow-hidden' : ''} ${
           deferPaint
             ? `[content-visibility:auto] ${swipe === 0 ? '[overflow-clip-margin:8px]' : ''}`
             : ''
@@ -1860,7 +1888,7 @@ const TrackRow = memo(function TrackRow({
                 data-fit
                 className={`relative ml-0.5 flex min-w-0 flex-1 flex-col justify-between ${rowTextHeight(showWaves)}`}
               >
-                <span className="flex flex-col gap-px">
+                <span className={`flex flex-col gap-px ${twoNotes ? '@container' : ''}`}>
                   {/* The duration rides the title line, the way Mail puts the time beside the
                       sender: on the artist line it was one of six fixed columns that left the
                       artist a few letters. */}
@@ -1944,7 +1972,8 @@ const TrackRow = memo(function TrackRow({
                     className={`flex h-4 items-center ${note ? 'gap-1.5' : 'gap-2'}`}
                   >
                     {/* The marks give way first (see their shrink), then the artist, whose name
-                        the row's tooltip says whole; the key and the format never do. */}
+                        the row's tooltip says whole. The key never does, and the format only
+                        beside two notes. */}
                     <span
                       data-testid="track-detail-yielding"
                       className={`flex h-4 min-w-0 flex-1 items-center overflow-x-clip ${note ? 'gap-1.5' : 'gap-2'}`}
@@ -1964,8 +1993,8 @@ const TrackRow = memo(function TrackRow({
                     </span>
                     {reviewPending && (
                       <span
-                        data-testid="track-review-room"
-                        className="h-3 w-3 shrink-0 [anchor-name:--review-room]"
+                        data-testid="track-spark-room"
+                        className="h-3 w-3 shrink-0 [anchor-name:--review-spark]"
                       />
                     )}
                     {!isSide && (
@@ -2105,10 +2134,9 @@ const TrackRow = memo(function TrackRow({
             applied accent sparkle, and gone the moment the track is actually matched. A
             sibling of the row button, not a child, since a button inside the option button
             is invalid and folds the action into the row's name. It is anchored to the empty
-            room the artist line keeps for it before the key, whose width changes with the
-            notation, so no distance from the row's edge would hold. The button is a 24px
-            target (WCAG 2.5.8) centred there, so the 12px glyph lands where the room is.
-            Hidden while the file is read or converted. */}
+            slot the artist line keeps for it, so it follows that slot whatever the line shows
+            to its right, and each row scopes the anchor to itself. The button is a 24px target
+            (WCAG 2.5.8) centred on the 12px slot. Hidden while the file is read or converted. */}
         {!t.loadingMeta &&
           !converting &&
           reviewPending &&
