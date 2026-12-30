@@ -35,20 +35,22 @@ export async function undoDecision(
 
 // The run's last decision, taken back from whichever track is on screen, or from none while the
 // next one arrives. The last by when the DJ made it: a slow Accept is told after a later decision.
-// null: there was nothing to take back.
 export async function undoLastDecision(
   client: QueryClient,
   settings: TwinSettings,
   savable: (contentId: string) => boolean,
-): Promise<'undone' | 'skipped' | 'failed' | null> {
+): Promise<void> {
   const run = reviewRunNow()
   const step = run?.history.toSorted((a, b) => a.at - b.at).at(-1)
   const item = step && run?.queue.find((i) => i.contentId === step.contentId)
-  if (!step || !item) return null
+  if (!run || !step || !item) return
+  dispatchRun({ type: 'undoing' })
   const put = await undoDecision(client, settings, savable, step, item.entry).catch((error) => {
     window.api.logError(String(error))
     return 'failed' as const
   })
+  // The DJ may have closed that review, and started another, by the time the program answers.
+  if (reviewRunNow()?.id !== run.id) return
   if (put === 'undone') dispatchRun({ type: 'undone', contentId: step.contentId })
-  return put
+  else dispatchRun({ type: 'notBack', why: put })
 }

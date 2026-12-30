@@ -1231,17 +1231,27 @@ describe('the screen of a quick review', () => {
       await waitFor(() => expect(reviewRunNow()?.decided).toEqual({ '101': 'left' }))
     })
 
-    it('waits too while the next track arrives, with no editor to press it in', async () => {
-      await twoLeft()
-      key('ArrowRight')
-      await waitFor(() => expect(screen.queryByTestId('cue-detail')).not.toBeInTheDocument())
-      const finish = slowUndo()
-      fireEvent.keyDown(document.activeElement ?? document.body, { key: 'z', metaKey: true })
-      await settled()
-      expect(window.api.gridReviews.add).not.toHaveBeenCalled()
-      await finish()
-      await waitFor(() => expect(reviewRunNow()?.decided).toEqual({ '101': 'left' }))
-    })
+    it.each([
+      [
+        '⌘Z',
+        () =>
+          fireEvent.keyDown(document.activeElement ?? document.body, { key: 'z', metaKey: true }),
+      ],
+      ['the Undo of the run', () => fireEvent.click(screen.getByTestId('review-run-undo'))],
+    ])(
+      'waits too with %s while the next track arrives, with no editor to press it in',
+      async (_, undo) => {
+        await twoLeft()
+        key('ArrowRight')
+        await waitFor(() => expect(screen.queryByTestId('cue-detail')).not.toBeInTheDocument())
+        const finish = slowUndo()
+        undo()
+        await settled()
+        expect(window.api.gridReviews.add).not.toHaveBeenCalled()
+        await finish()
+        await waitFor(() => expect(reviewRunNow()?.decided).toEqual({ '101': 'left' }))
+      },
+    )
 
     it('takes back one decision a press once their turn comes', async () => {
       await twoLeft()
@@ -1250,6 +1260,76 @@ describe('the screen of a quick review', () => {
       key('z', { metaKey: true })
       await finish()
       await waitFor(() => expect(reviewRunNow()?.decided).toEqual({}))
+    })
+
+    // The editor the press was made in is gone by then, and with it whatever it had to say.
+    describe('and the DJ gone on to another track', () => {
+      const mark = () => screen.getByTestId('review-run-not-back')
+      const undoOnTheNext = async (put: { skipped: string[]; failed: boolean }) => {
+        const { show } = arrive(item('101', { kind: 'split' }, PROPOSAL), {
+          more: [
+            item('102', { kind: 'cueJump', ms: 48 }),
+            item('103', { kind: 'cueJump', ms: 48 }),
+          ],
+        })
+        vi.mocked(putGridsBack).mockResolvedValueOnce({ back: [], ...put })
+        await maximize()
+        await enabled('review-run-accept')
+        key('a')
+        await waitFor(() => expect(reviewRunNow()?.decided['101']).toBe('accepted'))
+        const finish = slowUndo()
+        key('z', { metaKey: true })
+        key('ArrowRight')
+        return { finish, show }
+      }
+
+      it.each([
+        [
+          'cannot be put back',
+          { skipped: ['101'], failed: false },
+          '1 no se pudo devolver porque cambió después',
+        ],
+        [
+          'fails to be put back',
+          { skipped: [], failed: true },
+          'No se pudo deshacer. Los cues siguen guardados',
+        ],
+      ])('says on that track that a grid %s, until the next decision', async (_, put, says) => {
+        const { finish, show } = await undoOnTheNext(put)
+        show('102')
+        await waitFor(() => expect(screen.getByTestId('review-run-leave')).toBeEnabled())
+        await finish()
+        await waitFor(() => expect(mark()).toBeVisible())
+        expect(mark()).not.toHaveClass('invisible')
+        expect(mark()).toHaveAccessibleName(says)
+        expect(screen.queryByTestId('cues-save-failed')).toBeNull()
+        key('d')
+        await waitFor(() => expect(reviewRunNow()?.decided['102']).toBe('left'))
+        expect(mark()).toHaveClass('invisible')
+      })
+
+      it('says it while the next track arrives, and in its editor after', async () => {
+        const { finish, show } = await undoOnTheNext({ skipped: ['101'], failed: false })
+        await waitFor(() => expect(screen.queryByTestId('cue-detail')).not.toBeInTheDocument())
+        await finish()
+        await waitFor(() => expect(mark()).not.toHaveClass('invisible'))
+        expect(mark().parentElement).not.toHaveClass('invisible')
+        show('102')
+        await waitFor(() => expect(screen.getByTestId('cue-detail')).toBeInTheDocument())
+        expect(mark()).not.toHaveClass('invisible')
+      })
+
+      it('takes the mark away once a second try puts the grid back', async () => {
+        const { finish, show } = await undoOnTheNext({ skipped: ['101'], failed: false })
+        await finish()
+        show('102')
+        await waitFor(() => expect(screen.getByTestId('cue-detail')).toBeInTheDocument())
+        await waitFor(() => expect(mark()).not.toHaveClass('invisible'))
+        vi.mocked(putGridsBack).mockResolvedValueOnce({ back: ['101'], skipped: [], failed: false })
+        fireEvent.click(screen.getByTestId('review-run-undo'))
+        await waitFor(() => expect(reviewRunNow()?.decided).toEqual({}))
+        expect(mark()).toHaveClass('invisible')
+      })
     })
 
     // The press was for the track before it, and that one is under a newer decision now.

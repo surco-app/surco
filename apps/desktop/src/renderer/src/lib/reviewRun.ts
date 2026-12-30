@@ -30,6 +30,9 @@ export interface ReviewStep {
   before?: GridBefore
 }
 
+// skipped: the program no longer holds what was saved.
+export type NotBack = 'skipped' | 'failed'
+
 export interface ReviewRun {
   id: number
   queue: ReviewItem[]
@@ -38,6 +41,9 @@ export interface ReviewRun {
   decided: Record<string, ReviewDecision>
   history: ReviewStep[]
   advancing: boolean
+  // What became of the last undo, when it gave nothing back. Here and not in the editor it was
+  // pressed in: by the time the program answers, the DJ may be on another track.
+  notBack?: NotBack
 }
 
 export type RunEvent =
@@ -45,7 +51,9 @@ export type RunEvent =
   | { type: 'decided'; step: ReviewStep; stay?: true }
   | { type: 'advance' }
   | { type: 'step'; dir: 1 | -1 }
+  | { type: 'undoing' }
   | { type: 'undone'; contentId: string }
+  | { type: 'notBack'; why: NotBack }
 
 export function reviewQueueOf(
   entries: readonly GridReviewEntry[],
@@ -70,6 +78,7 @@ export function stepRun(run: ReviewRun, e: RunEvent): ReviewRun {
       ...run,
       decided: { ...run.decided, [e.step.contentId]: e.step.kind },
       history: [...run.history, e.step],
+      notBack: undefined,
       // A slow Accept can answer after the DJ moved on: waiting then would skip, unanswered, the
       // track they are looking at.
       advancing: e.stay !== true && run.queue[run.at]?.contentId === e.step.contentId,
@@ -78,6 +87,8 @@ export function stepRun(run: ReviewRun, e: RunEvent): ReviewRun {
   if (e.type === 'advance')
     return run.advancing ? { ...run, at: atOf(run, run.at + 1), advancing: false } : run
   if (e.type === 'step') return { ...run, at: atOf(run, run.at + e.dir), advancing: false }
+  if (e.type === 'undoing') return { ...run, notBack: undefined }
+  if (e.type === 'notBack') return { ...run, notBack: e.why }
   const { [e.contentId]: _, ...decided } = run.decided
   const last = run.history.findLastIndex((s) => s.contentId === e.contentId)
   const at = run.queue.findIndex((i) => i.contentId === e.contentId)

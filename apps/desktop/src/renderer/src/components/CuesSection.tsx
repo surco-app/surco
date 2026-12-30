@@ -99,6 +99,7 @@ import { useLatest } from '../hooks/useLatest'
 import { useReplacedTracks, useReviewReplaced } from '../hooks/useReplacedTracks'
 import { useSettled } from '../hooks/useSettled'
 import { useSkeletonHandoff } from '../hooks/useSkeletonHandoff'
+import { useStableCallback } from '../hooks/useStableCallback'
 import {
   cueDropInputQuery,
   cueWaveFineQuery,
@@ -3266,16 +3267,13 @@ function Editing({
   const puttable = (contentId: string) => canSave || cueProgramOf(contentId).collectionGate === null
   // The run's last decision, taken back from whichever track is on screen. A grid the program no
   // longer holds as Surco saved it is not given back, and the decision stays.
-  const [runNotBack, setRunNotBack] = useState(false)
   const undoRunDecision = async () => {
     if (savingRef.current) return
     savingRef.current = true
     setSaving(true)
-    const put = await undoLastDecision(queryClient, twinSettings, puttable)
+    await undoLastDecision(queryClient, twinSettings, puttable)
     savingRef.current = false
     setSaving(false)
-    setRunNotBack(put === 'skipped')
-    setSaveFailed(put === 'failed')
   }
   const onRunKey = (key: Exclude<RunKey, null>) => {
     if (key === 'accept') void acceptReviewed()
@@ -4522,7 +4520,7 @@ function Editing({
                         : 'off'
               }
               undoable={reviewRun.history.length > 0}
-              notBack={runNotBack}
+              notBack={reviewRun.notBack}
               onPrev={() => dispatchRun({ type: 'step', dir: -1 })}
               onNext={() => dispatchRun({ type: 'step', dir: 1 })}
               onLeave={() => void leaveReviewed()}
@@ -5317,6 +5315,21 @@ export function CuesSection({
   // A and D are kept from the list, which would move the selection off the queue and end the run.
   const runKeysHere = runOn && (arriving || !editable || measuring)
   const appSettings = useAppSettings()
+  const undoArriving = useStableCallback(() => {
+    // Known only once an editor of a Traktor track asked: unknown, nothing is written there.
+    const canSave =
+      queryClient.getQueryData<boolean>(['traktor-can-save', appSettings.traktorNmlPath]) === true
+    const pressedAt = nextStepAt()
+    queueUndo(() =>
+      undoLastStep(null, pressedAt, tagUndo, () =>
+        undoLastDecision(
+          queryClient,
+          twinSettingsOf(appSettings),
+          (id) => canSave || cueProgramOf(id).collectionGate === null,
+        ),
+      ),
+    )
+  })
   useEffect(() => {
     if (!runKeysHere) return
     const onKey = (e: KeyboardEvent) => {
@@ -5332,26 +5345,11 @@ export function CuesSection({
       if (key === 'next' || key === 'prev')
         dispatchRun({ type: 'step', dir: key === 'next' ? 1 : -1 })
       else if (key === 'advance') dispatchRun({ type: 'advance' })
-      else if (key === 'undo') {
-        // Known only once an editor of a Traktor track asked: unknown, nothing is written there.
-        const canSave =
-          queryClient.getQueryData<boolean>(['traktor-can-save', appSettings.traktorNmlPath]) ===
-          true
-        const pressedAt = nextStepAt()
-        queueUndo(() =>
-          undoLastStep(null, pressedAt, tagUndo, async () => {
-            await undoLastDecision(
-              queryClient,
-              twinSettingsOf(appSettings),
-              (id) => canSave || cueProgramOf(id).collectionGate === null,
-            )
-          }),
-        )
-      }
+      else if (key === 'undo') undoArriving()
     }
     window.addEventListener('keydown', onKey, true)
     return () => window.removeEventListener('keydown', onKey, true)
-  }, [runKeysHere, queryClient, appSettings, tagUndo])
+  }, [runKeysHere, undoArriving])
   // A step pressed from the editor leaves the focus waiting for the next one. While that one
   // loads Space is still the preview's; a track with no editor has nobody to hand it to.
   const pending = useSyncExternalStore(subscribeFocusHold, focusPending)
@@ -5403,13 +5401,13 @@ export function CuesSection({
                     canNext={run.at < run.queue.length}
                     canLeave={false}
                     accept={runEnd ? 'off' : 'busy'}
-                    undoable={false}
-                    notBack={false}
+                    undoable={run.history.length > 0}
+                    notBack={run.notBack}
                     onPrev={() => dispatchRun({ type: 'step', dir: -1 })}
                     onNext={() => dispatchRun({ type: 'step', dir: 1 })}
                     onLeave={() => {}}
                     onAccept={() => {}}
-                    onUndo={() => {}}
+                    onUndo={undoArriving}
                   />
                 ),
               }

@@ -5,7 +5,13 @@ import { useTranslation } from 'react-i18next'
 import type { GridReviewEntry } from '../../../shared/gridReview'
 import { gridAsideReason, gridAsideReasonParts } from '../lib/gridAsideReason'
 import { isMacOS } from '../lib/platform'
-import { ADVANCE_MS, dispatchRun, type ReviewRun, type runSummary } from '../lib/reviewRun'
+import {
+  ADVANCE_MS,
+  dispatchRun,
+  type NotBack,
+  type ReviewRun,
+  type runSummary,
+} from '../lib/reviewRun'
 import { formatShortcut } from '../lib/shortcuts'
 import { STAGE_MAX_HEIGHT } from './CueWaveDetail'
 import { pillFigure } from './GridReviewPill'
@@ -186,7 +192,7 @@ export function ReviewRunBar({
   canLeave: boolean
   accept: 'on' | 'off' | 'busy'
   undoable: boolean
-  notBack: boolean
+  notBack: NotBack | undefined
   onPrev(): void
   onNext(): void
   onLeave(): void
@@ -195,7 +201,10 @@ export function ReviewRunBar({
 }): React.JSX.Element {
   const { t: tr } = useTranslation()
   const undoKey = formatShortcut(['mod', 'z'], isMacOS())
-  const notBackSays = tr('editor.cues.gridBatch.notBack', { count: 1 })
+  const notBackSays =
+    notBack === 'failed'
+      ? tr('editor.cues.marks.undoFailed')
+      : tr('editor.cues.gridBatch.notBack', { count: 1 })
   return (
     <div
       data-testid="review-run-bar"

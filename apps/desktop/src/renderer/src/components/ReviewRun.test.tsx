@@ -46,7 +46,7 @@ const bar = (over: Partial<Parameters<typeof ReviewRunBar>[0]> = {}) => ({
   canLeave: true,
   accept: 'on' as const,
   undoable: false,
-  notBack: false,
+  notBack: undefined,
   onPrev: vi.fn(),
   onNext: vi.fn(),
   onLeave: vi.fn(),
@@ -152,7 +152,7 @@ describe('ReviewRunBar', () => {
   it('tells by a warn mark beside Undo that the grid could not be put back', () => {
     const { rerender } = render(<ReviewRunBar {...bar({ undoable: true })} />)
     expect(screen.getByTestId('review-run-not-back')).toHaveClass('invisible')
-    rerender(<ReviewRunBar {...bar({ undoable: true, notBack: true })} />)
+    rerender(<ReviewRunBar {...bar({ undoable: true, notBack: 'skipped' })} />)
     const mark = screen.getByTestId('review-run-not-back')
     expect(mark).not.toHaveClass('invisible')
     expect(mark).toHaveClass('text-warn')

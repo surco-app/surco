@@ -146,9 +146,26 @@ describe('undoLastDecision', () => {
     try {
       dispatchRun({ type: 'decided', step: { at: 2, contentId: '102', kind: 'left' } })
       dispatchRun({ type: 'decided', step: { ...accepted, at: 1 } })
-      expect(await undoLastDecision(client, S, ok)).toBe('undone')
+      await undoLastDecision(client, S, ok)
       expect(reviewRunNow()?.decided).toEqual({ '101': 'accepted' })
       expect(putBack).not.toHaveBeenCalled()
+    } finally {
+      endReviewRun()
+    }
+  })
+
+  // Closed and started again, the review on screen knows nothing of that decision.
+  it('tells nothing to a review started while the program answered', async () => {
+    const queue = [{ contentId: '101', label: 'Track 101', path: '/m/101.mp3', entry: ENTRY }]
+    startReviewRun(queue)
+    dispatchRun({ type: 'decided', step: accepted })
+    putBack.mockImplementation(async () => {
+      startReviewRun(queue)
+      return { back: [], skipped: ['101'], failed: false }
+    })
+    try {
+      await undoLastDecision(client, S, ok)
+      expect(reviewRunNow()?.notBack).toBeUndefined()
     } finally {
       endReviewRun()
     }
