@@ -104,12 +104,10 @@ function withoutPeriod({ period: _, ...rest }: SmartRule): SmartRule {
 // A length typed as 7 reads as seconds as easily as minutes: written 7:00 it is plain.
 function tidied(rule: SmartRule): SmartRule {
   if (smartFieldClass(rule.field) !== 'duration') return rule
-  const { value2 } = rule
-  return {
-    ...rule,
-    value: tidyDuration(rule.value),
-    ...(value2 !== undefined && { value2: tidyDuration(value2) }),
-  }
+  const value = tidyDuration(rule.value)
+  const value2 = rule.value2 === undefined ? undefined : tidyDuration(rule.value2)
+  if (value === rule.value && value2 === rule.value2) return rule
+  return { ...rule, value, ...(value2 !== undefined && { value2 }) }
 }
 
 // What a field starts on when nothing typed for another one means anything there.
@@ -243,6 +241,13 @@ export function SmartListModal({
   useEffect(() => {
     if (!isComplete) incomplete.current()
   }, [isComplete, incomplete])
+
+  // Leaving a field changes nothing in most rules, and rows made anew would take the refusal of
+  // a save off the screen and ask for the counts again.
+  function tidy(id: number): void {
+    const rule = rows.find((r) => r.id === id)?.rule
+    if (rule && tidied(rule) !== rule) change(id, tidied)
+  }
 
   function change(id: number, next: (rule: SmartRule) => SmartRule): void {
     setRows((all) =>
@@ -495,7 +500,7 @@ export function SmartListModal({
                         : e.target.value
                       change(id, (r) => ({ ...r, value }))
                     }}
-                    onBlur={() => change(id, tidied)}
+                    onBlur={() => tidy(id)}
                     placeholder={timed ? '0:00' : undefined}
                     spellCheck={false}
                     className={`${ROW_INPUT} ${dated || timed ? 'tabular-nums' : ''} ${fieldBorder(problem === 'value')}`}
@@ -522,7 +527,7 @@ export function SmartListModal({
                     aria-invalid={problem === 'value2' || problem === 'reversed'}
                     value={rule.value2 ?? ''}
                     onChange={(e) => change(id, (r) => ({ ...r, value2: e.target.value }))}
-                    onBlur={() => change(id, tidied)}
+                    onBlur={() => tidy(id)}
                     placeholder={timed ? '0:00' : undefined}
                     spellCheck={false}
                     className={`${ROW_INPUT} ${timed ? 'tabular-nums' : ''} ${fieldBorder(problem === 'value2' || problem === 'reversed')}`}

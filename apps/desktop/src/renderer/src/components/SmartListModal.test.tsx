@@ -122,6 +122,18 @@ describe('rules on the length and the format', () => {
     )
   })
 
+  // The refusal goes once what was sent changes, and leaving a field changes nothing.
+  it('keeps the refused save on screen when a field is left as it was', async () => {
+    renderModal({ onSave: () => Promise.reject(new Error('disk')) })
+    type('smart-name', 'Long')
+    pick('smart-rule-0-field', SMART_DURATION_FIELD)
+    type('smart-rule-0-value', '7:00')
+    submit()
+    await screen.findByTestId('smart-save-failed')
+    fireEvent.blur(screen.getByTestId('smart-rule-0-value'))
+    expect(screen.getByTestId('smart-save-failed')).toBeInTheDocument()
+  })
+
   it('marks what is no length and does not save it', () => {
     renderModal()
     type('smart-name', 'Long')
