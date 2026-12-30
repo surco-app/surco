@@ -823,6 +823,10 @@
   .portada[data-motion] .intro h1 {
     font-size: calc(min(8.6vw, 3.4rem) * min(1, var(--fit, 1) * 1.1));
   }
+  /* The longest languages take one line more, and the download count ran into the app. */
+  .portada[data-motion] main .intro > p {
+    margin-bottom: 4px;
+  }
 }
 
 .portada[data-motion] .intro > p {
@@ -1018,4 +1022,16 @@
     width: 24svh;
     margin-left: -12svh;
   }
+}
+/* Laid out, the app comes in under this column, so its small print keeps to the width left free.
+   Once the download starts, how to install it takes the place of the offer. */
+@media (min-width: 821px) {
+  .portada[data-motion] main .hero .get p,
+  .portada[data-motion] main .hero .free {
+    max-width: 320px !important;
+    text-wrap: pretty;
+  }
+}
+.portada main .hero .get:has([data-steps]:not(:empty)) ~ .free {
+  display: none;
 }

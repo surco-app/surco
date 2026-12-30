@@ -261,6 +261,7 @@ export default function DownloadButton({
       {/* Always there: a screen reader only announces what changes inside a live region it knew. */}
       <div
         role="status"
+        data-steps
         data-testid="download-steps"
         className={`max-w-md text-sm leading-relaxed text-pretty text-muted ${started ? 'mt-3' : ''} ${
           center ? 'mx-auto text-center' : ''

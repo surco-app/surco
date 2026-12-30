@@ -622,3 +622,15 @@ describe('the look of the scroll home', () => {
     expect(homes[0][1].quality.wall).toMatch(/^17/)
   })
 })
+
+// Copying the link on a phone also speaks through a status inside the same box, and the offer
+// under it came and went, moving what was below twice.
+describe('the offer under the download button', () => {
+  it('gives way only to the steps of a download that has started', () => {
+    const css = readFileSync(join(import.meta.dirname, 'scrollHome.css'), 'utf8')
+    const rule = css.match(/\.get:has\((.+?):not\(:empty\)\) ~ \.free/)?.[1]
+    expect(rule).toBe('[data-steps]')
+    const button = readFileSync(join(import.meta.dirname, 'DownloadButton.tsx'), 'utf8')
+    expect(button).toContain('data-steps')
+  })
+})

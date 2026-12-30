@@ -21,10 +21,10 @@ export default function LatestRelease() {
       >
         {t('hero.latestRelease', { version: latest.version })}
       </span>
-      <span aria-hidden="true" className="text-faint">
+      <span aria-hidden="true" className="text-faint max-[820px]:hidden">
         ·
       </span>
-      <span>
+      <span className="text-balance">
         {latest.title}{' '}
         <span
           aria-hidden="true"
