@@ -36,6 +36,15 @@ export interface Week extends Totals {
   partial?: true
 }
 
+export interface VersionCount {
+  installs: number
+  updates: number
+}
+
+export interface Version extends VersionCount {
+  version: string
+}
+
 export interface Stats {
   days: Day[]
   // The highest totals each release has reached, which the next snapshot counts from.
@@ -44,6 +53,9 @@ export interface Stats {
   // the next snapshot counts from. Absent in a history stored before the page added them up.
   updates?: number
   seenUpdates?: Record<string, number>
+  // What each release added to the totals. Unlike `seen` it stops when the release is replaced,
+  // so a crawl of old installers never reads as new people on an old version.
+  perVersion?: Record<string, VersionCount>
   // Computers that moved to the most updated version of the last month. A figure stored
   // before the page showed it is absent.
   updated?: number
@@ -226,6 +238,15 @@ export function recordSnapshot(
   // fetched on its own from taking installs away and giving them back as new.
   const seen = { ...previous?.seen }
   const seenUpdates = { ...previous?.seenUpdates }
+  // A history stored before this was kept starts from all it had seen of each release.
+  const perVersion: Record<string, VersionCount> = previous?.perVersion
+    ? { ...previous.perVersion }
+    : Object.fromEntries(
+        Object.entries(seen).map(([tag, { mac, windows }]) => [
+          tag,
+          { installs: mac + windows, updates: seenUpdates[tag] ?? 0 },
+        ]),
+      )
   const gained = { mac: 0, windows: 0 }
   let gainedUpdates = 0
   for (const release of published(releases)) {
@@ -239,6 +260,14 @@ export function recordSnapshot(
     const updatesBefore = seenUpdates[release.tag_name] ?? 0
     const { mac, windows } = updatesOf(release)
     seenUpdates[release.tag_name] = Math.max(updatesBefore, mac + windows)
+    // With no history at all, every release starts from what GitHub says today.
+    if (previous?.seen && !current.has(release.tag_name)) continue
+    const installs = after.mac - before.mac + after.windows - before.windows
+    const counted = perVersion[release.tag_name] ?? { installs: 0, updates: 0 }
+    perVersion[release.tag_name] = {
+      installs: counted.installs + installs,
+      updates: counted.updates + seenUpdates[release.tag_name] - updatesBefore,
+    }
     if (!current.has(release.tag_name)) continue
     gained.mac += after.mac - before.mac
     gained.windows += after.windows - before.windows
@@ -269,7 +298,7 @@ export function recordSnapshot(
     previous?.updates === undefined
       ? Object.values(seenUpdates).reduce((sum, count) => sum + count, 0)
       : previous.updates + gainedUpdates
-  return { days, seen, updates, seenUpdates, updated: mostUpdated(releases, now) }
+  return { days, seen, updates, seenUpdates, perVersion, updated: mostUpdated(releases, now) }
 }
 
 export function installsOf(stats: Stats): number {
@@ -278,6 +307,15 @@ export function installsOf(stats: Stats): number {
 }
 
 export const downloadsOf = (stats: Stats) => installsOf(stats) + (stats.updates ?? 0)
+
+// Betas carry a hyphen in their tag and go to a handful of testers.
+export function versions(stats: Stats, limit: number): Version[] {
+  return Object.entries(stats.perVersion ?? {})
+    .filter(([tag]) => !tag.includes('-'))
+    .sort(([a], [b]) => b.localeCompare(a, 'en', { numeric: true }))
+    .slice(0, limit)
+    .map(([tag, count]) => ({ version: tag.replace(/^v/, ''), ...count }))
+}
 
 export function installsInLast(days: Day[], count: number): number {
   const last = days.at(-1)

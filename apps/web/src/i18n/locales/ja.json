@@ -3630,6 +3630,10 @@
     "partialWeekNote": "7 日に満たない週",
     "updated_one": "<n>{{total}}</n>台のコンピュータがこの 1 か月に同じバージョンへアップデートしました",
     "updated_other": "<n>{{total}}</n>台のコンピュータがこの 1 か月に同じバージョンへアップデートしました",
+    "versionsHeading": "最近のバージョン",
+    "versionsVersion": "バージョン",
+    "versionsInstalls": "新規インストール",
+    "versionsUpdates": "アップデート",
     "howHeading": "数え方",
     "howItems": [
       "Surco にテレメトリはありません。数字は GitHub の公開ダウンロード数から、自動プログラムを除いたものです。",

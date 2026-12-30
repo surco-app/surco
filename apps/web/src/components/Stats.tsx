@@ -9,6 +9,8 @@ import {
   recordSnapshot,
   type Stats,
   type StatsRelease,
+  type Version,
+  versions,
   type Week,
   weeklyInstalls,
 } from '../lib/stats'
@@ -130,11 +132,62 @@ function WeeklyBars({ weeks, summary }: { weeks: Week[]; summary: ReactNode }) {
   )
 }
 
+function VersionTable({ rows }: { rows: Version[] }) {
+  const { t } = useTranslation()
+  const format = useFormat()
+  return (
+    <section className="mt-14" data-testid="stats-versions">
+      <div className="text-[0.9375rem] text-muted">
+        <h2>{t('stats.versionsHeading')}</h2>
+      </div>
+      <table className="mt-4 w-full text-[0.9375rem] tabular-nums">
+        <thead>
+          <tr className="align-bottom text-[0.8125rem] text-faint">
+            <th scope="col" className="pb-2 text-left font-normal">
+              {t('stats.versionsVersion')}
+            </th>
+            <th scope="col" className="pb-2 pl-4 text-right font-normal">
+              {t('stats.versionsInstalls')}
+            </th>
+            <th scope="col" className="pb-2 pl-4 text-right font-normal">
+              {t('stats.versionsUpdates')}
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((v) => (
+            <tr key={v.version} className="border-t border-line">
+              <th scope="row" className="py-2.5 text-left font-normal text-muted">
+                {v.version}
+              </th>
+              <td
+                data-testid={`stats-version-installs-${v.version}`}
+                className="py-2.5 pl-4 text-right font-semibold"
+              >
+                {format.number(v.installs)}
+              </td>
+              <td
+                data-testid={`stats-version-updates-${v.version}`}
+                className="py-2.5 pl-4 text-right"
+              >
+                {format.number(v.updates)}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </section>
+  )
+}
+
+const VERSIONS_SHOWN = 8
+
 export function StatsView({ stats }: { stats: Stats }) {
   const { t } = useTranslation()
   const format = useFormat()
   const days = stats.days
   const latest = days[days.length - 1]
+  const latestVersions = versions(stats, VERSIONS_SHOWN)
   const measuredSince = days.find((d) => !d.estimated)?.date ?? latest.date
 
   return (
@@ -194,6 +247,8 @@ export function StatsView({ stats }: { stats: Stats }) {
           />
         </p>
       )}
+
+      {latestVersions.length > 0 && <VersionTable rows={latestVersions} />}
 
       <details className="group mt-14 mb-20 border-y border-line" data-testid="stats-how">
         <summary className="relative cursor-pointer list-none py-3.5 pr-8 font-medium [&::-webkit-details-marker]:hidden">
