@@ -957,6 +957,71 @@ describe.each(['2.18', '3.0.2'] as const)(
       db.close()
     })
 
+    // Another program retagged the file, so the row's size was old before Surco's save. Left
+    // there the save's check warned the DJ on every later save, with nothing they could do.
+    it('takes the new size of a retag onto a row on an old one, the audio being what Engine analysed', async () => {
+      const lib = await analysedLibrary(schema)
+      const before = await positionsOf(lib)
+      await writeFile(lib.oldFile, Buffer.alloc(150))
+      const [result] = await repointEngineTracks(
+        lib.dir,
+        [{ from: lib.oldFile, to: lib.oldFile, fromBytes: 140 }],
+        { audioOf: async () => ({ sampleRate: RATE, seconds: before.lengthSec }) },
+      )
+      expect(result).toEqual({ written: true, id: '1' })
+      expect(await positionsOf(lib)).toEqual(before)
+      const db = await openDb(lib.dbPath)
+      expect(one(db, 'SELECT fileBytes FROM Track')).toEqual({ fileBytes: 150 })
+      db.close()
+    })
+
+    // An earlier cut or resample that never reached Engine leaves the row on the size its retry asks for:
+    // a retag that wrote the new one over it would keep the cues off the audio for good.
+    it.each([
+      [
+        'plays a little shorter than what Engine analysed',
+        async (seconds: number) => ({ sampleRate: RATE, seconds: seconds - 0.02 }),
+      ],
+      [
+        'plays at another rate than what Engine analysed',
+        async (seconds: number) => ({ sampleRate: 48000, seconds }),
+      ],
+      ['cannot be measured', async () => null],
+      ['fails to be measured', () => Promise.reject(new Error('no'))],
+    ])('leaves a row on an old size when the file %s', async (_, measured) => {
+      const lib = await analysedLibrary(schema)
+      const { lengthSec } = await positionsOf(lib)
+      const bytes = await readFile(lib.dbPath)
+      await writeFile(lib.oldFile, Buffer.alloc(150))
+      const [result] = await repointEngineTracks(
+        lib.dir,
+        [{ from: lib.oldFile, to: lib.oldFile, fromBytes: 140 }],
+        { audioOf: () => measured(lengthSec) },
+      )
+      expect(result).toEqual({ written: false, reason: 'no-match' })
+      expect(await readFile(lib.dbPath)).toEqual(bytes)
+    })
+
+    it('never moves the cues of a row on an old size, whatever the file plays', async () => {
+      const lib = await analysedLibrary(schema)
+      const { lengthSec } = await positionsOf(lib)
+      const bytes = await readFile(lib.dbPath)
+      const [result] = await repointEngineTracks(
+        lib.dir,
+        [
+          {
+            from: lib.oldFile,
+            to: lib.oldFile,
+            fromBytes: 140,
+            engineShift: { trimmedMs: TRIM_MS },
+          },
+        ],
+        { audioOf: async () => ({ sampleRate: RATE, seconds: lengthSec }) },
+      )
+      expect(result).toEqual({ written: false, reason: 'no-match' })
+      expect(await readFile(lib.dbPath)).toEqual(bytes)
+    })
+
     // The size guard asks whether the cut already came off, which the row cannot have taken
     // when this same run is only now moving it onto the file.
     it('follows a track whose output was then rewritten in place, moving its cues by both cuts', async () => {
