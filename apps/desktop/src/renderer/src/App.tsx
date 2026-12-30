@@ -881,11 +881,6 @@ export default function App(): React.JSX.Element {
       }),
     [store, tr],
   )
-  // The route out for a failure raised deep in the tree — the quality report, the stats
-  // image, a dragged cover — none of which can reach the store from where they live. Same
-  // red persistent card as setAppError, but taking a ready message: those callers know
-  // exactly what failed, so they translate it themselves rather than squeezing it through
-  // the AppError kinds. Memoized: an unstable value here would re-render every consumer.
   const raiseUndo = useCallback(
     (message: string, onUndo: () => void, key?: string, onGone?: () => void): string => {
       const id = pushToast(store, {
@@ -942,6 +937,11 @@ export default function App(): React.JSX.Element {
     [store, raiseUndo],
   )
   useEffect(() => clearActionUndo, [])
+  // The route out for a failure raised deep in the tree — the quality report, the stats
+  // image, a dragged cover — none of which can reach the store from where they live. Same
+  // red persistent card as setAppError, but taking a ready message: those callers know
+  // exactly what failed, so they translate it themselves rather than squeezing it through
+  // the AppError kinds. Memoized: an unstable value here would re-render every consumer.
   const toastReporter = useMemo<ToastReporter>(
     () => ({
       reportError: (message: string) =>
