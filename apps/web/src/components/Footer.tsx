@@ -36,7 +36,7 @@ export default function Footer() {
         </div>
 
         <div>
-          <h3 className="text-sm font-medium text-faint">{t('footer.product')}</h3>
+          <p className="text-sm font-medium text-faint">{t('footer.product')}</p>
           <nav aria-label={t('footer.product')}>
             <ul className="mt-4 space-y-2.5 text-sm text-muted">
               <li>
@@ -79,7 +79,7 @@ export default function Footer() {
         </div>
 
         <div>
-          <h3 className="text-sm font-medium text-faint">{t('footer.learnHeading')}</h3>
+          <p className="text-sm font-medium text-faint">{t('footer.learnHeading')}</p>
           <nav aria-label={t('footer.learnHeading')}>
             <ul className="mt-4 space-y-2.5 text-sm text-muted">
               <li>
@@ -124,7 +124,7 @@ export default function Footer() {
         </div>
 
         <div>
-          <h3 className="text-sm font-medium text-faint">{t('footer.convertHeading')}</h3>
+          <p className="text-sm font-medium text-faint">{t('footer.convertHeading')}</p>
           <nav aria-label={t('footer.convertHeading')}>
             <ul className="mt-4 space-y-2.5 text-sm text-muted">
               {CONVERT_PAGES.map((page) => (
@@ -143,7 +143,7 @@ export default function Footer() {
         </div>
 
         <div>
-          <h3 className="text-sm font-medium text-faint">{t('footer.projectHeading')}</h3>
+          <p className="text-sm font-medium text-faint">{t('footer.projectHeading')}</p>
           <nav aria-label={t('footer.projectHeading')}>
             <ul className="mt-4 space-y-2.5 text-sm text-muted">
               <li>

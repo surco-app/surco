@@ -94,6 +94,12 @@ describe('header navigation', () => {
     ])
   })
 
+  // As headings they came right after the h1 on the pages with none of their own, two levels down.
+  // Each column is already a landmark with its name.
+  it('names its footer columns without adding headings to every page', () => {
+    expect(render(Footer)).not.toMatch(/<h[1-6]/)
+  })
+
   it('shows the language as its short code and names it for screen readers', () => {
     const toggle = render(Header).match(
       /<button[^>]*data-testid="language-menu-toggle"[\s\S]*?<\/button>/,
